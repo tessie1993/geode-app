@@ -21,9 +21,9 @@
 // surface and carries out what core/stage/StageCore asks for through its port. It decides nothing itself: what a
 // command means and when a frame is drawn is StageCore's, when EGL objects live is StageLifecycle's.
 //
-// The setters may be called from any thread and return at once, setWindow included: a frame late on the stage thread
-// never holds up the caller. The stage holds the client from start() until its release, which is the client's last
-// call, on this thread.
+// The asynchronous setters may be called from any thread and return at once: a frame late on the stage thread never
+// holds up the caller. GameActivity's destroy/redraw contract uses the two bounded synchronous forms below. The stage
+// holds the client from start() until its release, which is the client's last call, on this thread.
 namespace geode::stage::platform {
 
 class StageThread final : private StagePort {
@@ -32,6 +32,9 @@ public:
     // finish.
     static constexpr std::chrono::milliseconds kPushWait{100};
     static constexpr std::chrono::milliseconds kQuitWait{200};
+    // GameActivity's destroy/redraw callbacks run on the main thread and must not return until the stage has
+    // stopped touching the old window or finished the redraw. A wedged driver must not hold that thread forever.
+    static constexpr std::chrono::milliseconds kAckWait{1000};
 
     static std::shared_ptr<StageThread> start(Kind kind, std::shared_ptr<StageClient> client, float capFps);
 
@@ -45,10 +48,14 @@ public:
     // destroy is safe (a swap on a window its owner let go of fails and the surface is rebuilt or dropped), and the state
     // word's surface bit tells when it has happened.
     void setWindow(ANativeWindow* window, int width, int height);
+    // The synchronous forms used by GameActivity's direct callbacks. False means the stage was gone or the
+    // bounded acknowledgement expired; the caller must treat that as a failed handover, not keep using the window.
+    bool setWindowAndWait(ANativeWindow* window, int width, int height);
     void setSize(int width, int height);
     void setMode(RunMode mode);
     void setPaused(bool paused);
     void redraw();
+    bool redrawAndWait();
     void setCap(float capFps);
     // Has the stage thread call the client's service once, between frames.
     void service();
@@ -72,6 +79,8 @@ private:
     void run();
     void loop();
     void push(const Command& command, Merge merge);
+    int64_t enqueueWindowLocked(ANativeWindow* window, int width, int height);
+    bool waitApplied(int64_t sequence);
 
     Outcome createContext(bool& surfaceless) override;
     Outcome createSurface(void* window) override;
@@ -89,6 +98,7 @@ private:
     int64_t lastGpuNs() override { return lastGpuNs_; }
     int64_t nowNs() override;
     void windowApplied(int64_t sequence) override;
+    void redrawApplied(int64_t sequence) override;
     void frameWork(int64_t budgetNs, int64_t cpuNs, int64_t gpuNs, int64_t startNs) override;
     void framesRecorded(const std::string& csv) override;
 

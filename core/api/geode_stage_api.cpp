@@ -259,6 +259,12 @@ void geode_stage_set_window(geode_stage* s, struct ANativeWindow* window, int wi
     onThread(s, "geode_stage_set_window", [&](StageThread& t) { t.setWindow(window, width, height); });
 }
 
+int geode_stage_set_window_sync(geode_stage* s, struct ANativeWindow* window, int width, int height) {
+    bool applied = false;
+    onThread(s, "geode_stage_set_window_sync", [&](StageThread& t) { applied = t.setWindowAndWait(window, width, height); });
+    return applied ? 1 : 0;
+}
+
 void geode_stage_set_size(geode_stage* s, int width, int height) {
     onThread(s, "geode_stage_set_size", [&](StageThread& t) { t.setSize(width, height); });
 }
@@ -294,6 +300,12 @@ void geode_stage_resume(geode_stage* s) {
 
 void geode_stage_redraw(geode_stage* s) {
     onThread(s, "geode_stage_redraw", [](StageThread& t) { t.redraw(); });
+}
+
+int geode_stage_redraw_sync(geode_stage* s) {
+    bool applied = false;
+    onThread(s, "geode_stage_redraw_sync", [&](StageThread& t) { applied = t.redrawAndWait(); });
+    return applied ? 1 : 0;
 }
 
 void geode_stage_set_cap(geode_stage* s, float cap_fps) {

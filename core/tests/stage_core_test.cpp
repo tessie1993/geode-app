@@ -51,6 +51,8 @@ struct Port final : StagePort {
     int paceCalls = 0;
     int vsyncWakes = 0;
     int64_t applied = 0;
+    int64_t redrawSequence = 0;
+    int redrawAppliedCalls = 0;
     bool surfaceAtAck = false;
     int64_t now = 100;
     int64_t swapCost = 0;
@@ -124,6 +126,10 @@ struct Port final : StagePort {
     void windowApplied(int64_t sequence) override {
         applied = sequence;
         surfaceAtAck = surfaceOn != nullptr;
+    }
+    void redrawApplied(int64_t sequence) override {
+        redrawSequence = sequence;
+        redrawAppliedCalls++;
     }
     void frameWork(int64_t targetNs, int64_t cpuNs, int64_t gpuTimeNs, int64_t startNs) override {
         static_cast<void>(startNs);
@@ -641,6 +647,21 @@ void aWindowIsAcknowledgedBeforeTheClientOrAFrame() {
     check(r.port.applied == 2 && !r.port.surfaceAtAck, "a window that went is acknowledged with its surface gone");
 }
 
+void aSynchronousRedrawIsAcknowledgedAfterItsFrame() {
+    Rig r;
+    r.send(command(kStageWindow, 1080, 2340, 0.0f, 0.0f, 1, &windowA));
+    r.send(command(kStageMode, static_cast<int32_t>(RunMode::Stopped)));
+    const int frames = r.client->frames;
+    const int swaps = r.port.swaps;
+    r.client->nextEvents = kFrameNothingNew;
+    r.send(command(kStageRedrawSync, 0, 0, 0.0f, 0.0f, 7));
+    check(r.client->frames == frames + 1, "a synchronous redraw draws its one frame before returning");
+    check(r.port.swaps == swaps + 1, "and presents it even when the renderer reports no semantic change");
+    check(r.port.redrawSequence == 7 && r.port.redrawAppliedCalls == 1, "and acknowledges the exact request after the frame");
+    r.turns(3);
+    check(r.port.redrawAppliedCalls == 1, "an already acknowledged redraw is not acknowledged again");
+}
+
 void endsOutOfTurn() {
     Rig r;
     r.show();
@@ -674,6 +695,7 @@ int main() {
     theVoteIsClearedWhereNothingIsDrawn();
     theFrameRecorderIsOffUntilAskedAndHandsOverAtTheStop();
     aWindowIsAcknowledgedBeforeTheClientOrAFrame();
+    aSynchronousRedrawIsAcknowledgedAfterItsFrame();
     endsOutOfTurn();
     if (failures) {
         std::fprintf(stderr, "%d stage core check(s) failed\n", failures);

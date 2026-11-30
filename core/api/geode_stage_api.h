@@ -12,7 +12,7 @@ extern "C" {
    numbers. Native never calls up into the shell. Every call may come from any thread; only set_window waits. */
 
 /* A handle is never reused, and every call on one that is gone (destroyed, or never made) does nothing and
-   answers 0, from any thread. */
+   answers 0, from any thread. Only the two synchronous hand-over calls below may wait. */
 typedef struct geode_stage geode_stage;
 struct ANativeWindow;
 
@@ -64,6 +64,10 @@ GEODE_API geode_stage* geode_stage_create(int kind, const geode_stage_client* cl
    for a frame. The stage holds its own window reference, so that late destroy is safe, and
    GEODE_STAGE_STATE_SURFACE clears when it has happened. */
 GEODE_API void     geode_stage_set_window(geode_stage*, struct ANativeWindow* window, int width, int height);
+/* GameActivity's destroy callback: 1 after the old EGL surface is detached and the stage has acknowledged the
+   hand-over; 0 when the stage is gone or the bounded wait expired. The caller must not touch the old window after
+   this call either way. */
+GEODE_API int      geode_stage_set_window_sync(geode_stage*, struct ANativeWindow* window, int width, int height);
 GEODE_API void     geode_stage_set_size(geode_stage*, int width, int height);
 /* The app's view: GEODE_STAGE_VIEW_* bits. */
 GEODE_API void     geode_stage_set_view(geode_stage*, unsigned view_flags);
@@ -76,6 +80,8 @@ GEODE_API void     geode_stage_resume(geode_stage*);
 GEODE_API int      geode_stage_gyro_listens(geode_stage*, int wanted);
 /* surfaceRedrawNeeded: one frame now, even while the vsync is stopped. */
 GEODE_API void     geode_stage_redraw(geode_stage*);
+/* GameActivity's redraw callback: 1 after a frame completed, 0 when the stage is gone or the bounded wait expired. */
+GEODE_API int      geode_stage_redraw_sync(geode_stage*);
 GEODE_API void     geode_stage_set_cap(geode_stage*, float cap_fps);
 /* Compatibility ABI: stored_fps and refresh_rates are ignored; the live stage normalizes to fixed 30 FPS. */
 GEODE_API void     geode_stage_set_live_fps(geode_stage*, int stored_fps, const float* refresh_rates, int count);

@@ -152,7 +152,7 @@ fun applyPerformance(settings: PerformanceSettings)
 fun setUiBlurRegion(...)
 ```
 
-The controller below is the target contract. The current `StageSurfaceController.kt` still contains pre-cutover `SurfaceHolder.Callback2` scaffolding; Slice 2 removes that path rather than treating it as final architecture.
+`StageSurfaceController.kt` implements this contract without a competing `SurfaceHolder.Callback2`; the direct GameActivity host is the only native window lifecycle owner.
 
 The controller:
 

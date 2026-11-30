@@ -31,7 +31,7 @@ import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import androidx.test.services.storage.TestStorage
 import dev.geode.data.GeodePrefsFiles
-import dev.geode.ui.MainActivity
+import dev.geode.ui.GeodeGameActivity
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ExecutionException
@@ -40,7 +40,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
 /** The compose rule every tour case runs under. */
-typealias TourRule = AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActivity>
+typealias TourRule = AndroidComposeTestRule<ActivityScenarioRule<GeodeGameActivity>, GeodeGameActivity>
 
 /**
  * One tour case's walk: numbered screenshots, best-effort steps and the report rows that say what
@@ -329,7 +329,7 @@ class UiTour(
         if (resumedActivity() != null) return
         val intent =
             Intent
-                .makeMainActivity(ComponentName(context, MainActivity::class.java))
+                .makeGeodeGameActivity(ComponentName(context, GeodeGameActivity::class.java))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { context.startActivity(intent) }
         SystemClock.sleep(FOREGROUND_SETTLE_MS)

@@ -15,28 +15,18 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * Owns one ActivityScenario, its optional Compose rule, probes, and device-setting checkpoint.
+ * Owns one ActivityScenario and its optional Compose rule.
  *
  * Use [compose] for tests that need Compose semantics and [scenario] for lifecycle/window tests that
- * drive ActivityScenario directly. The inner AndroidX rule performs the launch; this outer rule
- * closes the scenario and every probe after `@After`, then restores shell settings. Cleanup failures
- * are attached to a test failure rather than replacing it.
+ * drive ActivityScenario directly. The inner AndroidX rule performs the launch; this outer rule closes the
+ * scenario after the test. Cleanup failures are attached to a test failure rather than replacing it.
  *
- * The Activity class is deliberately supplied by the test. This file does not depend on MainActivity
- * or on the not-yet-built StageView controller API.
+ * The Activity class is deliberately supplied by the test. Native surface/window probes belong in focused
+ * host tests once their assertions are defined; this rule intentionally does not fake them.
  */
 abstract class GameActivityHostRule<A : Activity> : TestRule {
-    /** The device shell used by this test. It restores every setting changed through its set APIs. */
-    val shell: DeviceShell = DeviceShell()
-
     /** The scenario owned by the selected AndroidX rule; valid after the inner rule has launched. */
     abstract val scenario: ActivityScenario<A>
-
-    /** A fresh surface observer. Bind it before moving the surface into a Presentation. */
-    fun stageProbe(): StageProbe = own(StageProbe(scenario))
-
-    /** A fresh activity-window observer. It reads through the scenario, so recreation is safe. */
-    fun windowProbe(): WindowProbe = WindowProbe(scenario)
 
     final override fun apply(
         base: Statement,
@@ -60,21 +50,7 @@ abstract class GameActivityHostRule<A : Activity> : TestRule {
     /** The AndroidX rule that launches and normally closes the Activity. */
     protected abstract fun launchRule(): TestRule
 
-    private fun <C : AutoCloseable> own(closeable: C): C {
-        closeables += closeable
-        return closeable
-    }
-
     private fun closeResources(failures: MutableList<Throwable>) {
-        closeables.asReversed().forEach { closeable ->
-            try {
-                closeable.close()
-            } catch (t: Throwable) {
-                failures += t
-            }
-        }
-        closeables.clear()
-
         try {
             scenario.close()
         } catch (t: Throwable) {
@@ -83,11 +59,6 @@ abstract class GameActivityHostRule<A : Activity> : TestRule {
             failures += t
         }
 
-        try {
-            shell.close()
-        } catch (t: Throwable) {
-            failures += t
-        }
     }
 
     private fun rethrowWithCleanup(
@@ -104,8 +75,6 @@ abstract class GameActivityHostRule<A : Activity> : TestRule {
             throw cleanup
         }
     }
-
-    private val closeables = mutableListOf<AutoCloseable>()
 
     companion object {
         /** Launches [A] and exposes both ActivityScenario and Compose testing APIs. */

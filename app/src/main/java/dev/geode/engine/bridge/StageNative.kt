@@ -81,14 +81,11 @@ object StageNative {
     /** The fixed-30 live frame budget in ns on the display mode now running; 0 until the pacer has said. */
     external fun stageFrameBudgetNs(stage: Long): Long
 
-    /**
-     * Legacy Kotlin Swappy attachment. The target direct GameActivity host owns attach/detach from
-     * `GameActivity_onCreate` / `onDestroy`; this ABI remains for compatibility during migration.
-     */
-    external fun pacingAttach(activity: Any)
+    /** Binds this retained live Stage to the current GameActivity host, replaying any window that arrived first. */
+    external fun stageBindGameActivity(stage: Long)
 
-    /** Legacy counterpart to [pacingAttach]; the direct GameActivity host is the production owner. */
-    external fun pacingDetach(activity: Any)
+    /** Releases only the GameActivity host's weak ownership of this Stage; the Stage itself stays alive. */
+    external fun stageUnbindGameActivity(stage: Long)
 
     /** A new descriptor, readable while frame events wait and until [stageTakeEvents]; the caller owns it. -1: none. */
     external fun stageEventFd(stage: Long): Int

@@ -15,7 +15,7 @@ HSPLdev/geode/GeodeApp;->**(**)**
 HSPLdev/geode/GeodeContainer;->**(**)**
 HSPLdev/geode/RingLog;->**(**)**
 HSPLdev/geode/di/**;->**(**)**
-HSPLdev/geode/ui/MainActivity;->**(**)**
+HSPLdev/geode/ui/GeodeGameActivity;->**(**)**
 HSPLdev/geode/ui/AppShellKt**;->**(**)**
 HSPLdev/geode/ui/GlobalSearchKt**;->**(**)**
 HSPLdev/geode/ui/GeodeAppState**;->**(**)**
@@ -55,6 +55,6 @@ HPLdev/geode/ui/LibraryScreenKt**;->**(**)**
 HPLdev/geode/ui/VisualsHubKt**;->**(**)**
 
 Ldev/geode/GeodeApp;
-Ldev/geode/ui/MainActivity;
+Ldev/geode/ui/GeodeGameActivity;
 Ldev/geode/ui/PlayerViewModel;
 Ldev/geode/stage/StageView;

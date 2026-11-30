@@ -6,4 +6,4 @@ package dev.geode.stage
  * The Stage keeps only a weak reference so an old Activity cannot keep its surface alive. Implementations
  * must clear that reference when they release or are replaced.
  */
-internal interface StageSurfaceOwner
+interface StageSurfaceOwner

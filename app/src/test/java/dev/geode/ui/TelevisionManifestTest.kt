@@ -76,7 +76,7 @@ class TelevisionManifestTest {
                 "android.intent.category.LEANBACK_LAUNCHER" in categories
             }
         assertEquals(1, launchers.size)
-        assertEquals(".ui.MainActivity", (launchers.single().parentNode as Element).attr("name"))
+        assertEquals(".ui.GeodeGameActivity", (launchers.single().parentNode as Element).attr("name"))
         val banner = elements("application").single().attr("banner")
         assertEquals("@drawable/tv_banner", banner)
         assertTrue(File("src/main/res/drawable/tv_banner.xml").isFile)

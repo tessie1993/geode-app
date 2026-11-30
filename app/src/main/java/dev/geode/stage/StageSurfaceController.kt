@@ -14,8 +14,6 @@ import android.os.Looper
 import android.os.Process
 import android.view.Display
 import android.view.FrameLayout
-import android.view.Surface
-import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
@@ -28,18 +26,16 @@ import dev.geode.geodeContainer
 import java.lang.ref.WeakReference
 
 /**
- * The non-View owner of GameActivity's [SurfaceView]. It tells native what Android tells it (the surface, its
- * size, whether the view is attached, visible and opaque, the host's pause) and decides nothing: when the stage
- * draws, sheds or listens to the tilt sensor is native's answer.
+ * Layout/display/sensor/performance owner for GameActivity's real [SurfaceView].
  *
- * The stage outlives the surface, a detach (a second screen takes the view and gives it back) and the Activity's
- * view itself (an Activity recreation builds a new controller over the same stage), so whoever made the stage
- * ends it with `stage.close()`. [release] only detaches this controller.
+ * This deliberately is not an `android.view.SurfaceHolder.Callback2`. GameActivity's direct native callbacks own
+ * `ANativeWindow` create/resize/redraw/destroy; this controller only tells the retained Stage what the
+ * View can currently show and moves the same View between the Activity and a [Presentation].
  */
 class StageSurfaceController(
     val surfaceView: SurfaceView,
     val activityRoot: FrameLayout,
-) : SurfaceHolder.Callback2,
+) : StageSurfaceOwner,
     SensorEventListener {
     private val context = surfaceView.context
     private val holder = surfaceView.holder
@@ -56,23 +52,10 @@ class StageSurfaceController(
     @Volatile
     private var attachedStage: Stage? = null
 
-    /** Invalidates observer work from an attachment that has been detached or released. */
-    private var ownerGeneration = 0L
-
-    /** A surface must be created before its change/redraw callbacks are current. */
-    private var surfaceGeneration = 0L
-    private var activeHolder: SurfaceHolder? = null
-    private var pendingSurface: Surface? = null
-    private var pendingFormat = 0
-    private var pendingWidth = 0
-    private var pendingHeight = 0
-    private var pendingRedraw = false
-
     /** Null until the host has actually stated pause or resume; native's current state is left alone before then. */
     private var paused: Boolean? = null
     private var pendingPerformance: PerformanceSettings? = null
 
-    // The window buffer's size as last fixed (0: not yet), and the blur region as last set, in this view's terms.
     private var bufferWidth = 0
     private var bufferHeight = 0
     private val blur = FloatArray(BLUR_FIELDS)
@@ -95,7 +78,7 @@ class StageSurfaceController(
     @Volatile
     private var tiltGeneration = 0L
 
-    /** The attached Stage. Compose reads this only after [AppContent] has synchronously attached the retained Stage. */
+    /** The attached Stage. Compose reads this only after `AppContent` has synchronously attached the retained Stage. */
     val stage: Stage
         get() = checkNotNull(currentStage()) { "StageSurfaceController has no attached Stage" }
 
@@ -145,16 +128,14 @@ class StageSurfaceController(
 
     private val globalLayoutListener =
         ViewTreeObserver.OnGlobalLayoutListener {
-            val generation = ownerGeneration
-            if (released || generation != ownerGeneration) return@OnGlobalLayoutListener
+            if (released) return@OnGlobalLayoutListener
             syncDisplay()
             restate()
         }
 
     private val windowVisibilityListener =
         ViewTreeObserver.OnWindowVisibilityChangeListener { visibility ->
-            val generation = ownerGeneration
-            if (released || generation != ownerGeneration) return@OnWindowVisibilityChangeListener
+            if (released) return@OnWindowVisibilityChangeListener
             restate(attached = surfaceView.isAttachedToWindow)
         }
 
@@ -178,16 +159,14 @@ class StageSurfaceController(
         }
 
     init {
-        // GameActivity already owns a callback on this holder; this is only an additional one.
-        holder.addCallback(this)
+        // GameActivity already owns the native callback on this holder. The controller uses it only for buffer sizing.
         surfaceView.addOnAttachStateChangeListener(attachStateListener)
         displays?.registerDisplayListener(displayListener, mainHandler)
-        captureCurrentHolder()
         updateObservers()
         syncDisplay()
     }
 
-    /** Claims this Stage and replays the surface and settings that arrived before the claim. */
+    /** Claims this Stage and replays controller-owned settings that arrived before the claim. */
     fun attach(stage: Stage) {
         if (released) return
         if (attachedStage === stage && stage.view.get() === this) {
@@ -197,9 +176,9 @@ class StageSurfaceController(
         }
         attachedStage?.let(::detach)
         attachedStage = stage
-        ownerGeneration++
         stage.view = WeakReference(this)
-        replayPending(stage)
+        stage.bindGameActivityHost()
+        replaySettings(stage)
     }
 
     /** Detaches only [stage], and only while this controller still owns it. The Stage remains alive. */
@@ -207,10 +186,9 @@ class StageSurfaceController(
         if (released || attachedStage !== stage) return
         val owned = stage.view.get() === this
         attachedStage = null
-        ownerGeneration++
         stopTilt()
         if (owned) {
-            stage.setWindow(null, 0, 0)
+            stage.unbindGameActivityHost()
             stage.setView(0)
             stage.view = WeakReference(null)
         }
@@ -220,28 +198,19 @@ class StageSurfaceController(
     fun release() {
         if (released) return
         released = true
-        ownerGeneration++
-        surfaceGeneration++
         val stage = attachedStage
         val owned = stage != null && stage.view.get() === this
         attachedStage = null
         stopTilt()
         if (owned && stage != null) {
-            stage.setWindow(null, 0, 0)
+            stage.unbindGameActivityHost()
             stage.setView(0)
             stage.view = WeakReference(null)
         }
-        holder.removeCallback(this)
         surfaceView.removeOnAttachStateChangeListener(attachStateListener)
         removeObservers()
         displays?.unregisterDisplayListener(displayListener)
         presentation = null
-        activeHolder = null
-        pendingSurface = null
-        pendingFormat = 0
-        pendingWidth = 0
-        pendingHeight = 0
-        pendingRedraw = false
     }
 
     /**
@@ -324,8 +293,8 @@ class StageSurfaceController(
 
     /**
      * Frosted glass for a Compose sheet floating over this visual. The sheet lives in another layer, so a
-     * `RenderEffect` blur there never sees the visual's pixels; the visual blurs the region under the sheet
-     * itself (`core/viz/UiBlurPass`) and the sheet draws its translucent glass over that.
+     * [android.graphics.RenderEffect] blur there never sees the visual's pixels; the visual blurs the region under the
+     * sheet itself (`core/viz/UiBlurPass`) and the sheet draws its translucent glass over that.
      *
      * [left], [top], [right], [bottom] are the sheet's bounds over this view's width and height, 0..1 with y
      * down. [strength] 0..1 mixes the blur in (0 = off, no GPU work). [cornerPx] is the sheet's corner radius
@@ -349,7 +318,7 @@ class StageSurfaceController(
         sendBlur()
     }
 
-    /** The host's pause and resume (the Activity's). */
+    /** The host's pause and resume (the Activity's), as decided by `StageRunEffect` rather than raw `onPause`. */
     fun onPause() {
         if (released) return
         paused = true
@@ -357,63 +326,12 @@ class StageSurfaceController(
         syncTilt()
     }
 
-    /** The host's pause and resume (the Activity's). */
+    /** The host's pause and resume (the Activity's), as decided by `StageRunEffect` rather than raw `onPause`. */
     fun onResume() {
         if (released) return
         paused = false
         currentStage()?.resume()
         syncTilt()
-    }
-
-    override fun surfaceCreated(holder: SurfaceHolder) {
-        if (released || holder !== this.holder) return
-        surfaceGeneration++
-        activeHolder = holder
-        val frame = holder.surfaceFrame
-        pendingSurface = holder.surface
-        pendingFormat = 0
-        pendingWidth = frame.width()
-        pendingHeight = frame.height()
-        currentStage()?.setWindow(pendingSurface, pendingWidth, pendingHeight)
-    }
-
-    override fun surfaceChanged(
-        holder: SurfaceHolder,
-        format: Int,
-        width: Int,
-        height: Int,
-    ) {
-        if (released || holder !== this.holder || surfaceGeneration == 0L) return
-        if (activeHolder !== holder) captureCurrentHolder()
-        if (activeHolder !== holder) return
-        pendingSurface = holder.surface
-        pendingFormat = format
-        pendingWidth = width
-        pendingHeight = height
-        currentStage()?.setSize(width, height)
-    }
-
-    override fun surfaceRedrawNeeded(holder: SurfaceHolder) {
-        if (released || holder !== this.holder || activeHolder !== holder || surfaceGeneration == 0L) return
-        pendingRedraw = true
-        currentStage()?.let { stage ->
-            stage.redraw()
-            pendingRedraw = false
-        }
-    }
-
-    override fun surfaceDestroyed(holder: SurfaceHolder) {
-        if (released || holder !== this.holder || activeHolder !== holder) return
-        val destroyedGeneration = surfaceGeneration
-        if (destroyedGeneration == 0L) return
-        surfaceGeneration = destroyedGeneration + 1L
-        activeHolder = null
-        pendingSurface = null
-        pendingFormat = 0
-        pendingWidth = 0
-        pendingHeight = 0
-        pendingRedraw = false
-        currentStage()?.setWindow(null, 0, 0)
     }
 
     override fun onSensorChanged(event: SensorEvent) {
@@ -435,16 +353,7 @@ class StageSurfaceController(
         return if (!released && stage.view.get() === this) stage else null
     }
 
-    private fun replayPending(stage: Stage) {
-        val surface = pendingSurface
-        if (surface != null && surface.isValid && activeHolder === holder) {
-            stage.setWindow(surface, pendingWidth, pendingHeight)
-        }
-        if (pendingWidth > 0 && pendingHeight > 0) stage.setSize(pendingWidth, pendingHeight)
-        if (pendingRedraw) {
-            stage.redraw()
-            pendingRedraw = false
-        }
+    private fun replaySettings(stage: Stage) {
         pendingPerformance?.let { settings ->
             stage.performance = settings
             stage.setLiveFps(PerformanceSettings.LIVE_FPS, floatArrayOf())
@@ -456,23 +365,9 @@ class StageSurfaceController(
             false -> stage.resume()
             null -> Unit
         }
-        tiltDisplay = display
         sizeBuffer()
         restate()
         syncTilt()
-    }
-
-    private fun captureCurrentHolder() {
-        if (released || activeHolder === holder) return
-        val surface = holder.surface ?: return
-        if (!surface.isValid) return
-        surfaceGeneration++
-        activeHolder = holder
-        val frame = holder.surfaceFrame
-        pendingSurface = surface
-        pendingFormat = 0
-        pendingWidth = frame.width()
-        pendingHeight = frame.height()
     }
 
     /** What the view sees of itself, as is. */

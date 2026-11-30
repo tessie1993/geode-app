@@ -107,8 +107,18 @@ class Stage(
             if (windowed) value(surfaceWidth, surfaceHeight)
         }
 
-    /** The view drawing this stage now: a late callback from one an Activity recreation replaced changes nothing. */
-    internal var view = WeakReference<StageView>(null)
+    /** The surface owner drawing this stage now: a late callback from one an Activity recreation replaced changes nothing. */
+    internal var view = WeakReference<StageSurfaceOwner>(null)
+
+    /** The direct GameActivity host replays any native window callback that arrived before this Stage was attached. */
+    internal fun bindGameActivityHost() {
+        if (kind == StageNative.STAGE_KIND_VIEW) StageNative.stageBindGameActivity(handle)
+    }
+
+    /** Releases the host's weak ownership without closing this retained Stage. */
+    internal fun unbindGameActivityHost() {
+        if (kind == StageNative.STAGE_KIND_VIEW) StageNative.stageUnbindGameActivity(handle)
+    }
 
     /** The ring handle the stage hears from now on (0: none); native holds it while a frame may read it. */
     fun hear(ring: Long) {

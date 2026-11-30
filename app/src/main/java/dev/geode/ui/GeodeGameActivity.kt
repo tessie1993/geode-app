@@ -1,6 +1,7 @@
 package dev.geode.ui
 
 import android.app.PictureInPictureParams
+import android.app.PictureInPictureUiState
 import android.app.RemoteAction
 import android.app.SearchManager
 import android.content.Context
@@ -11,17 +12,20 @@ import android.content.res.Configuration
 import android.graphics.Rect
 import android.graphics.drawable.Icon
 import android.hardware.display.DisplayManager
+import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.util.Log
 import android.util.Rational
 import android.view.FrameLayout
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.annotation.OptIn
+import androidx.annotation.RequiresApi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,7 +49,6 @@ import dagger.hilt.android.AndroidEntryPoint
 import dev.geode.R
 import dev.geode.cast.CastController
 import dev.geode.engine.bridge.GeodeNative
-import dev.geode.engine.bridge.StageNative
 import dev.geode.model.PresetLink
 import dev.geode.model.ScreenRotation
 import dev.geode.playback.PlaybackService
@@ -60,7 +63,7 @@ import javax.inject.Inject
 /**
  * Picture-in-picture state shared across the Activity/Compose boundary.
  *
- * Compose cannot see the Activity (it only sees a [Context]), and [MainActivity] cannot see
+ * Compose cannot see the Activity (it only sees a [Context]), and [GeodeGameActivity] cannot see
  * Compose state (the current destination lives inside `AppRoot`'s composition), so both sides
  * read and write this object instead of one holding a reference to the other. Every field is
  * written by exactly one side: [visualizerShowing] by `AppRoot` (true only while Visuals shows
@@ -72,6 +75,10 @@ internal object VisualizerPipCoordinator {
     var visualizerShowing by mutableStateOf(false)
 
     var inPictureInPicture by mutableStateOf(false)
+        internal set
+
+    /** A visible Activity can be paused in split-screen/free-form mode and must keep drawing. */
+    var inMultiWindow by mutableStateOf(false)
         internal set
 
     /** Android 15+ starts the PiP animation before the final mode callback; hide chrome immediately. */
@@ -227,19 +234,19 @@ private fun importSharedTemplate(
 }
 
 /**
- * Unwraps to the hosting [MainActivity], if any — `LocalContext.current` is usually it directly,
+ * Unwraps to the hosting [GeodeGameActivity], if any — `LocalContext.current` is usually it directly,
  * but is not guaranteed to be.
  */
-internal tailrec fun Context.findMainActivity(): MainActivity? =
+internal tailrec fun Context.findGeodeGameActivity(): GeodeGameActivity? =
     when (this) {
-        is MainActivity -> this
-        is ContextWrapper -> baseContext.findMainActivity()
+        is GeodeGameActivity -> this
+        is ContextWrapper -> baseContext.findGeodeGameActivity()
         else -> null
     }
 
 @OptIn(UnstableApi::class)
 @AndroidEntryPoint
-class MainActivity : GameActivity() {
+class GeodeGameActivity : GameActivity() {
     companion object {
         init {
             // GameActivity reaches native initialization before AppCompat/Hilt onCreate completes.
@@ -248,6 +255,7 @@ class MainActivity : GameActivity() {
     }
 
     private var stageSurface: StageSurfaceController? = null
+    private var composeView: ComposeView? = null
 
     private val settingsViewModel: SettingsViewModel by viewModels()
 
@@ -331,6 +339,22 @@ class MainActivity : GameActivity() {
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         VisualizerPipCoordinator.inPictureInPicture = isInPictureInPictureMode
+        VisualizerPipCoordinator.transitioningToPip = false
+        if (isInPictureInPictureMode) stageSurface?.setUiBlurRegion(0f, 0f, 0f, 0f, 0f, 0f)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
+    override fun onPictureInPictureUiStateChanged(pipState: PictureInPictureUiState) {
+        super.onPictureInPictureUiStateChanged(pipState)
+        VisualizerPipCoordinator.transitioningToPip = pipState.isTransitioningToPip
+    }
+
+    override fun onMultiWindowModeChanged(
+        isInMultiWindowMode: Boolean,
+        newConfig: Configuration,
+    ) {
+        super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig)
+        VisualizerPipCoordinator.inMultiWindow = isInMultiWindowMode
     }
 
     /**
@@ -347,6 +371,8 @@ class MainActivity : GameActivity() {
         !isTelevision() &&
             settingsViewModel.general.value.autoEnterPip &&
             VisualizerPipCoordinator.visualizerShowing &&
+            !VisualizerPipCoordinator.transitioningToPip &&
+            !ConnectedDisplays.presenting &&
             playerViewModel.uiState.value.isPlaying
 
     private fun buildPipParams(): PictureInPictureParams {
@@ -388,6 +414,7 @@ class MainActivity : GameActivity() {
         super.onStart()
         // A flag left set by a PiP window that ended without its callback would keep the dock away.
         VisualizerPipCoordinator.inPictureInPicture = isInPictureInPictureMode
+        VisualizerPipCoordinator.inMultiWindow = isInMultiWindowMode
         playerViewModel.onAppForeground()
     }
 
@@ -408,6 +435,7 @@ class MainActivity : GameActivity() {
     }
 
     override fun onStop() {
+        VisualizerPipCoordinator.transitioningToPip = false
         super.onStop()
         if (!isChangingConfigurations) playerViewModel.onAppBackground()
     }
@@ -442,7 +470,6 @@ class MainActivity : GameActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen().setKeepOnScreenCondition { !settingsViewModel.userDataLoaded.value }
         super.onCreate(savedInstanceState)
-        StageNative.pacingAttach(this)
         // Cast to TV starts with the app (owner Q38), so a TV picked in the system's output
         // switcher is gated and streamed even before Visuals has shown the Cast button. Posted to
         // the decor view: the first frame's traversal runs ahead of it, so Cast's start-up (Play
@@ -456,9 +483,27 @@ class MainActivity : GameActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         followScreenRotation()
-        setContent {
-            AppRoot()
-        }
+        val contentRoot = findViewById<FrameLayout>(contentViewId)
+        val controller = StageSurfaceController(mSurfaceView, contentRoot)
+        stageSurface = controller
+        val compose =
+            ComposeView(this).apply {
+                id = View.generateViewId()
+                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
+                setContent { AppRoot(controller) }
+            }
+        composeView = compose
+        // GameActivity created mSurfaceView at index 0. Compose is a transparent sibling above it, never a
+        // replacement content view: Activity.setContent would remove the native surface this host renders into.
+        // Mixed View/Compose hosting: kb://android/develop/ui/compose/migrate/interoperability-apis/compose-in-views.
+        contentRoot.addView(
+            compose,
+            1,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
         jankStats = JankStats.createAndTrack(window, jankTally)
         jankTally.stats = jankStats
         if (savedInstanceState == null) {
@@ -468,8 +513,22 @@ class MainActivity : GameActivity() {
         }
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        stageSurface?.onConfigurationChanged(newConfig)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && (currentFocus == null || currentFocus === mSurfaceView)) composeView?.requestFocus()
+    }
+
     override fun onDestroy() {
-        StageNative.pacingDetach(this)
+        // GameActivity's super path destroys the surface and terminates the native host. Release this
+        // Activity-generation controller first so it cannot receive or forward a late window callback.
+        stageSurface?.release()
+        stageSurface = null
+        composeView = null
         super.onDestroy()
     }
 }

@@ -46,6 +46,11 @@ void StageCore::apply(const Command& command, int64_t nowMs) {
             }
             break;
         case kStageRedraw: lifecycle_.redrawNeeded(); break;
+        case kStageRedrawSync:
+            seenRedrawSeq_ = std::max(seenRedrawSeq_, command.t);
+            forceRedraw_ = true;
+            lifecycle_.redrawNeeded();
+            break;
         case kStageCap:
             // The cap is a void event: live callers keep it at 30 FPS, and the budget is derived here once.
             if (command.f == cap_) break;
@@ -95,6 +100,7 @@ void StageCore::drawPaced() {
     paced_.store(fps, std::memory_order_relaxed);
     int64_t drawNs = 0;
     const bool swapped = draw(fps, cap_, presentNs, drawNs);
+    acknowledgeRedraw();
     port_.frameWork(budget_.budgetNs, drawNs, swapped && p.swapPaces ? port_.lastGpuNs() : 0, start);
     util::traceCounter("geode.cpuUs", drawNs / 1000);
     if (const int64_t gpuNs = port_.lastGpuNs(); gpuNs > 0) util::traceCounter("geode.gpuUs", gpuNs / 1000);
@@ -167,6 +173,12 @@ void StageCore::acknowledge() {
     port_.windowApplied(appliedSeq_);
 }
 
+void StageCore::acknowledgeRedraw() {
+    if (seenRedrawSeq_ <= appliedRedrawSeq_) return;
+    appliedRedrawSeq_ = seenRedrawSeq_;
+    port_.redrawApplied(appliedRedrawSeq_);
+}
+
 void StageCore::runActions() {
     for (int i = 0; i < kMaxActions; ++i) {
         const Action action = lifecycle_.next();
@@ -219,6 +231,7 @@ Outcome StageCore::execute(const Action& action) {
             clock_.restart();
             int64_t drawNs = 0;
             draw(paced_.load(std::memory_order_relaxed), cap_, clock_.next(0, port_.nowNs(), budget_.budgetNs, budget_.periodNs), drawNs);
+            acknowledgeRedraw();
             return Outcome::Done;
         }
         case Act::ClientTrimSpares:
@@ -246,7 +259,10 @@ Outcome StageCore::execute(const Action& action) {
 // time, always the PresentClock's. drawNs is set to the client's draw time. True
 // when a new frame was swapped.
 bool StageCore::draw(float pacedFps, float capFps, int64_t presentNs, int64_t& drawNs) {
-    if (!client_) return false;
+    if (!client_) {
+        forceRedraw_ = false;
+        return false;
+    }
     client_->framePresent(presentNs);
     uint32_t events = 0;
     const int64_t start = port_.nowNs();
@@ -256,6 +272,10 @@ bool StageCore::draw(float pacedFps, float capFps, int64_t presentNs, int64_t& d
     }
     drawNs = port_.nowNs() - start;
     events_.fetch_or(events & ~kFrameNothingNew, std::memory_order_relaxed);
+    // GameActivity's redraw callback promises a current-state redraw. Even a renderer that reports no semantic
+    // change must put its freshly drawn buffer on the new/resized surface; ordinary paced frames may skip the swap.
+    if (forceRedraw_) events &= ~kFrameNothingNew;
+    forceRedraw_ = false;
     // The picture is the one already on screen: no new buffer, so no swap, and the display keeps the last.
     if ((events & kFrameNothingNew) != 0) return false;
     Outcome swapped = Outcome::Done;

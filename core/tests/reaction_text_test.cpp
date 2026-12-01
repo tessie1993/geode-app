@@ -168,6 +168,23 @@ void encodeSkipsWhatItCannotName() {
     check(text == "reactions/2\ntrue|SNARE_2|WARP|FOLLOW|0.6|LINEAR|0.03|0.45", "an unknown source is left out, an unknown curve is Linear");
 }
 
+// Routes on the appended sources (the beat-grid waves, the band spikes) save and read back by name.
+void appendedSourcesRoundTrip() {
+    const std::vector<Route> routes = {
+        {true, ReactSource::BeatSin4, LfoTarget::Zoom, ReactMode::Follow, 0.4f, ModCurve::Smooth, 0.0f, 0.0f},
+        {true, ReactSource::BassSpike, LfoTarget::Warp, ReactMode::Follow, 0.8f, ModCurve::Linear, 0.02f, 0.25f},
+    };
+    const std::vector<float> packed = pack(routes);
+    const std::string text = reactiontext::encode(packed.data(), static_cast<int>(routes.size()));
+    check(text == "reactions/2\ntrue|BEAT_SIN_4|ZOOM|FOLLOW|0.4|SMOOTH|0|0\ntrue|BASS_SPIKE|WARP|FOLLOW|0.8|LINEAR|0.02|0.25",
+          "the new sources save by name: " + text);
+    const Decoded d = decode(text);
+    check(d.count == 2 && std::memcmp(d.routes, packed.data(), packed.size() * sizeof(float)) == 0, "and read back to the same routes");
+    const Decoded tri = decode("reactions/2\ntrue|BEAT_TRI_8|TWIST|SPIN|0.3|LINEAR|0.05|0.3\ntrue|PHRASE_RAMP|SWAY|FOLLOW|1|LINEAR|0|0");
+    check(tri.count == 2 && tri.at(0)[1] == static_cast<float>(ReactSource::BeatTri8) && tri.at(1)[1] == static_cast<float>(ReactSource::PhraseRamp),
+          "a saved text naming them reads them");
+}
+
 }  // namespace
 
 int main() {
@@ -178,6 +195,7 @@ int main() {
     numbers();
     cap();
     encodeSkipsWhatItCannotName();
+    appendedSourcesRoundTrip();
     if (failures) {
         std::printf("%d reaction text check(s) failed\n", failures);
         return 1;

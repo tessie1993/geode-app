@@ -244,7 +244,7 @@ void triggersHoldAndSilenceIsQuiet() {
 }
 
 void sourcesReadTheirFieldsInRange() {
-    static_assert(kReactSourceCount == 159, "159 sources: append only, they are saved by name and ordinal");
+    static_assert(kReactSourceCount == 172, "172 sources: append only, they are saved by name and ordinal");
     ReactSignals s;
     GeodeSoundFrame f = silence();
     f.bass = 1.0f;
@@ -1686,7 +1686,7 @@ void followerScalesASoundClockWithoutJumps() {
 
 void sourceCatalogueIsCompleteAndUnique() {
     std::set<std::string> names;
-    const std::set<std::string> groups = {"LEVELS", "DRUMS", "EVENTS", "MELODY", "CLOCKS", "TEXTURE", "EQ", "RHYTHM", "HARMONY", "FORM"};
+    const std::set<std::string> groups = {"LEVELS", "DRUMS", "EVENTS", "MELODY", "CLOCKS", "TEXTURE", "EQ", "RHYTHM", "HARMONY", "FORM", "BEAT_GRID"};
     for (int i = 0; i < kReactSourceCount; ++i) {
         const ReactSourceInfo& s = reactSourceInfo(static_cast<ReactSource>(i));
         check(s.name != nullptr && s.label != nullptr && s.name[0] != '\0' && s.label[0] != '\0', "every source has a name and a label");
@@ -2432,7 +2432,7 @@ void everyRecipeFitsTheMatrixAndListensToSomething() {
         check(recipeRoutesFor(recipe, kShaderStyle).count > 0, "every recipe does something on a shader style");
     }
     const std::set<std::string> want = {"LEVELS", "DRUMS", "EVENTS", "MELODY", "CLOCKS", "TEXTURE", "RHYTHM", "HARMONY", "FORM"};
-    check(groups == want, "the recipes together listen to every sound group but the EQ");
+    check(groups == want, "the recipes together listen to every sound group but the EQ and the beat grid");
 }
 
 void recipeOnThenOffLeavesTheListAsItWas() {

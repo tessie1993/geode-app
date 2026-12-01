@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -83,33 +84,14 @@ internal fun SongEventsPage(
     var open by rememberSaveable { mutableStateOf("") }
     var adding by rememberSaveable { mutableIntStateOf(-1) }
     var undo by remember { mutableStateOf<RowUndo?>(null) }
-    // The event lights and the cost, as the last frame left them.
-    val status by produceState(FloatArray(0)) {
-        while (true) {
-            value = vm.responderStatus()
-            delay(STATUS_POLL_MS)
-        }
-    }
+    val status = rememberResponderStatus(vm::responderStatus)
     Column {
-        SectionHeader(stringResource(R.string.song_events_header))
-        ControlHint(stringResource(R.string.song_events_hint))
-        CostMeter(status)
-        var category = -1
-        catalogue.rows.forEach { info ->
-            if (info.category != category) {
-                category = info.category
-                Text(
-                    catalogue.categories.getOrElse(category) { "" },
-                    modifier = Modifier.padding(top = GeodeSpacing.M).semantics { heading() },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        SongEventsList(catalogue, status) { info, light ->
             val on = rows.getOrElse(info.row * ResponderNative.RESP_ROW_VALUES + ROW_ON) { 0f } > 0.5f
             EventRow(
                 info = info,
                 on = on,
-                light = status.getOrElse(info.row) { 0f },
+                light = light(),
                 chips = remember(reactions, sceneId, seed, handMask) { listedOf(reactions, sceneId, seed, handMask, info.row) },
                 open = open,
                 look = look,
@@ -144,6 +126,42 @@ internal fun SongEventsPage(
             },
             onDismiss = { adding = -1 },
         )
+    }
+}
+
+/** The event lights and the cost, as the last frame left them, polled while the page is shown. */
+@Composable
+internal fun rememberResponderStatus(poll: () -> FloatArray): State<FloatArray> =
+    produceState(FloatArray(0)) {
+        while (true) {
+            value = poll()
+            delay(STATUS_POLL_MS)
+        }
+    }
+
+/** The page's header, cost meter and rows under their category headings; [row] draws one row with its light. */
+@Composable
+internal fun SongEventsList(
+    catalogue: ResponseCatalogue,
+    status: State<FloatArray>,
+    row: @Composable (info: EventRowInfo, light: () -> Float) -> Unit,
+) {
+    val now = status.value
+    SectionHeader(stringResource(R.string.song_events_header))
+    ControlHint(stringResource(R.string.song_events_hint))
+    CostMeter(now)
+    var category = -1
+    catalogue.rows.forEach { info ->
+        if (info.category != category) {
+            category = info.category
+            Text(
+                catalogue.categories.getOrElse(category) { "" },
+                modifier = Modifier.padding(top = GeodeSpacing.M).semantics { heading() },
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        row(info) { now.getOrElse(info.row) { 0f } }
     }
 }
 

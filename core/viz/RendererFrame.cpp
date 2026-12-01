@@ -29,8 +29,9 @@ namespace {
 // Endless zoom fades in and out over this long when it is switched, on the wall clock.
 constexpr float kDiveFadeSeconds = 0.6f;
 const std::string kNoScene;
-// Free for everyone (FreeTier.FIRST_STYLE_ID), so a stand-in never lands on a locked style.
-const std::string kStandInScene = kFirstSceneId;
+// The last stand-in: every free style marches, so this is the one shader style that does not, a single pass of
+// waves on water. It is Pro: shown only when the style on screen and every proven free style will not do.
+const std::string kLightScene = catalogue::kPool;
 // Liquid mode's hand and sound on the flow (clip units per second into FlowField's kicks), and the
 // radius of each kind of kick: a drag moves the liquid about as fast as the finger.
 constexpr float kLiquidPush = 1.0f;
@@ -199,6 +200,8 @@ void Renderer::readSound(const sound::SharedAnalysis& heard, float dt, float fad
 }
 
 Scene* Renderer::resolveActiveScene() {
+    // The quarantine and the stand-in below read which styles an override draws.
+    syncShaderOverrides();
     std::string& requestedId = requestedIdScratch_;
     {
         std::lock_guard<std::mutex> lock(stateLock_);
@@ -214,9 +217,14 @@ Scene* Renderer::resolveActiveScene() {
         }
     }
     // A style turned off for crashing this driver draws a stand-in, every frame it stays requested: the style on
-    // screen, else the app's free first style. An export says the style is off (above) and draws no other.
-    if (!offscreen_.load(std::memory_order_relaxed)) {
-        requestedId = prep_.stageFor(requestedId, activeScene_ ? activeScene_->id() : kNoScene, kStandInScene);
+    // screen, else a free style proven on this driver, else the light one. An export draws no other.
+    if (prep_.quarantined(requestedId) && !offscreen_.load(std::memory_order_relaxed)) {
+        std::vector<std::string> candidates;
+        for (std::string& id : FreeStyles::process().get()) {
+            if (quarantine_.proven(id)) candidates.push_back(std::move(id));
+        }
+        candidates.push_back(kLightScene);
+        requestedId = prep_.stageFor(requestedId, activeScene_ ? activeScene_->id() : kNoScene, candidates);
     }
     // Live, a scene not built yet comes back null for a few frames while it is staged; the frame
     // keeps drawing activeScene_ (or a clear when there is none) until it is whole.
@@ -671,7 +679,8 @@ void Renderer::stepCamera(const SceneParams& p, float dt) {
 
 void Renderer::render(double timeSeconds, GLuint targetFbo) {
     repeated_ = false;
-    if (quarantine_.frame(prep_.target(), monotonicSeconds())) applyQuarantine();
+    // A style turned off after this renderer reported on the request: say it again.
+    if (quarantine_.frame(prep_.target(), monotonicSeconds()) && applyQuarantine()) reportedRequestId_.clear();
     const float wallDt = beginFrame(timeSeconds);
     // The picture's step drives the responder, the waves and the sound; the simulations step by it through the
     // scene clock's scale (never backwards).

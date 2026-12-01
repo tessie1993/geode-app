@@ -281,4 +281,10 @@ object VizNative {
         timesMs: LongArray,
         verdicts: IntArray,
     )
+
+    /** The pids of dead processes whose quarantine sentinels wait under [cacheDir]: the only exit records to read. */
+    external fun styleQuarantineSuspects(cacheDir: String): IntArray
+
+    /** The styles every user may keep (FreeTier), one id a line: a proven one stands in for a quarantined style. */
+    external fun styleQuarantineFreeStyles(ids: String)
 }

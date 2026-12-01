@@ -6,6 +6,7 @@
 
 #include "output/android/EncoderGl.hpp"
 #include "util/Log.hpp"
+#include "util/ThreadName.hpp"
 #include "util/ThreadNice.hpp"
 #include "util/WorkHint.hpp"
 
@@ -66,6 +67,7 @@ bool CastRender::stop(int64_t timeoutMs) {
 }
 
 void CastRender::run() {
+    pthread_setname_np(pthread_self(), util::kCastThreadName);
     // It draws whole scenes at the encoder's rate, as the stage thread does: its rank, not its spawner's.
     if (!util::setThreadNice(util::kDisplayNice)) GEODE_LOGW(kTag, "cast render thread keeps its inherited priority");
     geode_cast_encoder* encoder = geode_cast_encoder_open(setup_.server, setup_.webrtc, setup_.music);

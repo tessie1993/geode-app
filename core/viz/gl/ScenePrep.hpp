@@ -1,6 +1,5 @@
 #pragma once
 #include <algorithm>
-#include <initializer_list>
 #include <string>
 #include <utility>
 #include <vector>
@@ -140,12 +139,15 @@ public:
     void setOverridden(std::vector<std::string> ids) { overridden_ = std::move(ids); }
     bool overridden(const std::string& id) const { return std::find(overridden_.begin(), overridden_.end(), id) != overridden_.end(); }
 
-    // The style a live frame stages for `requested`: itself, unless it is quarantined; then the style on
-    // screen, else `fallback`, whichever has not failed; `requested` again when neither will do.
-    const std::string& stageFor(const std::string& requested, const std::string& onScreen, const std::string& fallback) const {
-        if (!quarantined(requested)) return requested;
-        for (const std::string* candidate : {&onScreen, &fallback}) {
-            if (!candidate->empty() && !failed(*candidate)) return *candidate;
+    // The style a live frame stages for `requested`: itself, unless it is quarantined and not already on screen (a
+    // style drawing in this process when a late quarantine lands keeps drawing); else the style on screen, else the
+    // first of `candidates` that is not the request and has not failed; the request again when none will do.
+    template <typename Candidates>
+    const std::string& stageFor(const std::string& requested, const std::string& onScreen, const Candidates& candidates) const {
+        if (!quarantined(requested) || onScreen == requested) return requested;
+        if (!onScreen.empty() && !failed(onScreen)) return onScreen;
+        for (const std::string& candidate : candidates) {
+            if (!candidate.empty() && candidate != requested && !failed(candidate)) return candidate;
         }
         return requested;
     }

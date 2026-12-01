@@ -465,6 +465,22 @@ Java_dev_geode_engine_bridge_VizNative_styleQuarantineDeaths(JNIEnv* env, jobjec
     geode_style_quarantine_deaths(p.data(), times.data(), v.data(), static_cast<int>(count));
 }
 
+JNIEXPORT jintArray JNICALL
+Java_dev_geode_engine_bridge_VizNative_styleQuarantineSuspects(JNIEnv* env, jobject, jstring cacheDir) {
+    Utf8Chars dir(env, cacheDir);
+    const int count = geode_style_quarantine_suspects(dir.get(), nullptr, 0);
+    std::vector<int> pids(static_cast<size_t>(count));
+    const int written = geode_style_quarantine_suspects(dir.get(), pids.data(), count);
+    pids.resize(static_cast<size_t>(std::min(written, count)));
+    return toJava(env, pids);
+}
+
+JNIEXPORT void JNICALL
+Java_dev_geode_engine_bridge_VizNative_styleQuarantineFreeStyles(JNIEnv* env, jobject, jstring ids) {
+    Utf8Chars text(env, ids);
+    geode_style_quarantine_free_styles(text.get());
+}
+
 JNIEXPORT jstring JNICALL
 Java_dev_geode_engine_bridge_DirectorNative_shaderOverride(JNIEnv* env, jobject, jstring styleId) {
     Utf8Chars id(env, styleId);

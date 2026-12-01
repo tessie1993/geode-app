@@ -500,12 +500,6 @@ Java_dev_geode_engine_bridge_DirectorNative_handSet(JNIEnv*, jobject, jint mask,
     geode_hand_set(static_cast<unsigned>(mask), hasUser ? 1 : 0);
 }
 
-JNIEXPORT jint JNICALL
-Java_dev_geode_engine_bridge_DirectorNative_musicActionsFor(JNIEnv* env, jobject, jstring styleId) {
-    Utf8Chars id(env, styleId);
-    return static_cast<jint>(geode_music_actions_for(id.get()));
-}
-
 JNIEXPORT void JNICALL
 Java_dev_geode_engine_bridge_VizNative_vizRequestScene(JNIEnv* env, jobject, jlong handle, jstring sceneId) {
     Utf8Chars id(env, sceneId);

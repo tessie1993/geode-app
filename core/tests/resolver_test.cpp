@@ -380,7 +380,7 @@ EngineSettings richSettings() {
     EngineSettings s;
     s.director = {1.0f, 7};
     s.bank = shared(turned({0.4f, -0.3f, 0.6f, -0.5f}));
-    s.handMask = hand::bit(geode::viz::Moment::Snare);
+    s.handMask = hand::kAll;
     return s;
 }
 
@@ -468,7 +468,7 @@ void testLatchPinnedAgainstGlobals() {
     using geode::signal::SettingsLatch;
     namespace director = geode::viz::director;
     const macrobank::Bank knobs = turned({0.5f, -0.5f, 0.25f, 1.0f});
-    const std::uint32_t snare = hand::bit(geode::viz::Moment::Snare);
+    const std::uint32_t snare = hand::kAll;
     macrobank::setGlobal(knobs);
     hand::setGlobal(snare, true);
     // The live free taste has run out (amount 0), but a 30 s free export is still directed throughout.
@@ -1397,16 +1397,17 @@ void testSilenceHoldsAKnobStill() {
     check(still, "in silence a wave on a knob moves nothing");
 }
 
-// Customize › Music's moments as triggers: each moment's trigger, the Step rule's edge, and the same count of moments
+// The moments as triggers: each moment's trigger, the Step rule's edge, and the same count of moments
 // at 30, 60 and 120 fps from one pulse train (a kick at 93 bpm, 60 ms long).
 void testMomentWatch() {
     using geode::viz::Moment;
     using geode::viz::MomentWatch;
-    check(hand::trigger(Moment::Kick) == ReactSource::Kick && hand::trigger(Moment::Snare) == ReactSource::Snare &&
-              hand::trigger(Moment::Drop) == ReactSource::Drop && hand::trigger(Moment::NewSection) == ReactSource::SectionChange &&
-              hand::trigger(Moment::ChordChange) == ReactSource::HarmonicChange && hand::trigger(Moment::Note) == ReactSource::NoteChange,
+    using geode::viz::momentTrigger;
+    check(momentTrigger(Moment::Kick) == ReactSource::Kick && momentTrigger(Moment::Snare) == ReactSource::Snare &&
+              momentTrigger(Moment::Drop) == ReactSource::Drop && momentTrigger(Moment::NewSection) == ReactSource::SectionChange &&
+              momentTrigger(Moment::ChordChange) == ReactSource::HarmonicChange && momentTrigger(Moment::Note) == ReactSource::NoteChange,
           "a moment is heard on its event");
-    check(hand::trigger(Moment::Bass) == ReactSource::Bass && hand::trigger(Moment::BuildUp) == ReactSource::BuildUp,
+    check(momentTrigger(Moment::Bass) == ReactSource::Bass && momentTrigger(Moment::BuildUp) == ReactSource::BuildUp,
           "a moment with no event on its first source");
     MomentWatch w;
     std::array<float, geode::viz::kMomentCount> v{};

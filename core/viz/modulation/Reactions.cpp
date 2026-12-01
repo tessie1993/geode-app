@@ -797,8 +797,6 @@ void ReactionEngine::apply(SceneParams& p) const {
     }
 }
 
-namespace hand {
-
 namespace {
 
 using S = ReactSource;
@@ -808,7 +806,7 @@ struct MomentSources {
     std::array<ReactSource, 12> sources;
     int count;
 };
-constexpr std::array<MomentSources, kPageMoments> kMomentSources{{
+constexpr std::array<MomentSources, kSourceMoments> kMomentSources{{
     {{S::KickEnv, S::Kick, S::Kick2, S::Kick4, S::Kick8, S::Kick16, S::KickToggle, S::KickRandom}, 8},
     {{S::SnareEnv, S::Snare, S::Snare2, S::Snare4, S::SnareToggle}, 5},
     {{S::HatEnv, S::Hat}, 2},
@@ -825,11 +823,11 @@ constexpr std::array<MomentSources, kPageMoments> kMomentSources{{
     {{S::Loudness, S::Vol, S::VolAtt, S::Level, S::Intensity, S::CurvedTime}, 6},
 }};
 
-// Each source's moment, or -1: looked up per route per frame by the director, so a table, not a search.
+// Each source's moment, or -1: looked up per route by the Song events page, so a table, not a search.
 constexpr std::array<int, kReactSourceCount> kOwners = [] {
     std::array<int, kReactSourceCount> owners{};
     for (int& o : owners) o = -1;
-    for (int m = 0; m < kPageMoments; ++m) {
+    for (int m = 0; m < kSourceMoments; ++m) {
         const MomentSources& ms = kMomentSources[static_cast<size_t>(m)];
         for (int i = 0; i < ms.count; ++i) owners[static_cast<size_t>(ms.sources[static_cast<size_t>(i)])] = m;
     }
@@ -840,26 +838,12 @@ std::atomic<std::uint32_t> gMask{0};
 
 }  // namespace
 
-int momentOf(ReactSource s) {
+int momentOfSource(ReactSource s) {
     const int i = static_cast<int>(s);
     return i >= 0 && i < kReactSourceCount ? kOwners[static_cast<size_t>(i)] : -1;
 }
 
-ReactSourceMask sources(std::uint32_t mask) {
-    ReactSourceMask out;
-    for (int i = 0; i < kReactSourceCount; ++i) {
-        const int m = kOwners[static_cast<size_t>(i)];
-        const std::uint32_t owner = m < 0 ? kUnclaimed : (1u << m);
-        out[static_cast<size_t>(i)] = (mask & owner) != 0u;
-    }
-    return out;
-}
-
-// One store of the effective mask, so a reader never sees a mask from one push and has-user from another.
-void setGlobal(std::uint32_t mask, bool hasUser) { gMask.store(hasUser ? mask & kAll : 0u, std::memory_order_relaxed); }
-std::uint32_t global() { return gMask.load(std::memory_order_relaxed); }
-
-ReactSource trigger(Moment m) {
+ReactSource momentTrigger(Moment m) {
     const int i = static_cast<int>(m);
     switch (m) {
         case Moment::Beat: return ReactSource::Beat;
@@ -869,13 +853,20 @@ ReactSource trigger(Moment m) {
         case Moment::KeyChange: return ReactSource::KeyHue;
         default: break;
     }
-    if (i < 0 || i >= kPageMoments) return ReactSource::Bass;
+    if (i < 0 || i >= kSourceMoments) return ReactSource::Bass;
     const MomentSources& ms = kMomentSources[static_cast<size_t>(i)];
     for (int k = 0; k < ms.count; ++k) {
         if (reactSourceInfo(ms.sources[static_cast<size_t>(k)]).event) return ms.sources[static_cast<size_t>(k)];
     }
     return ms.sources[0];
 }
+
+namespace hand {
+
+void setGlobal(std::uint32_t mask, bool hasUser) {
+    gMask.store(hasUser && owns(mask) ? kAll : 0u, std::memory_order_relaxed);
+}
+std::uint32_t global() { return gMask.load(std::memory_order_relaxed); }
 
 }  // namespace hand
 
@@ -896,7 +887,7 @@ std::uint32_t MomentWatch::step(const ReactSignals& signals) {
     for (int m = 0; m < kMomentCount; ++m) {
         if (m == static_cast<int>(Moment::Collide)) continue;  // the picture's event: no trigger in the sound
         triggers[static_cast<size_t>(m)] =
-            m == static_cast<int>(Moment::KeyChange) ? signals.keyChange() : signals.value(hand::trigger(static_cast<Moment>(m)));
+            m == static_cast<int>(Moment::KeyChange) ? signals.keyChange() : signals.value(momentTrigger(static_cast<Moment>(m)));
     }
     return step(triggers);
 }

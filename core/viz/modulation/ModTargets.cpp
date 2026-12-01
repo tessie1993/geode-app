@@ -139,14 +139,6 @@ std::string hex(const Mask& mask) {
     return out.empty() ? "0" : out;
 }
 
-std::uint32_t musicActionsFor(const std::string& styleId) {
-    std::uint32_t bits = 0;
-    for (int a = 0; a < kMusicActionCount; ++a) {
-        if (reaches(musicActionTarget(static_cast<MusicAction>(a)), styleId)) bits |= 1u << a;
-    }
-    return bits;
-}
-
 ModPolarity naturalPolarity(ModSource source) {
     return source == ModSource::Lfo || source == ModSource::StereoPan ? ModPolarity::Bipolar : ModPolarity::Positive;
 }

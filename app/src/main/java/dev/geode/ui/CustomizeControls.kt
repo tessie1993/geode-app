@@ -127,7 +127,7 @@ private fun ShellSlider(
 }
 
 /**
- * A panel piece that is not one parameter, by its native id: the macro knobs, the moment rows, the route
+ * A panel piece that is not one parameter, by its native id: the macro knobs, the Song events page, the route
  * editor, the palette pages. [lockKey] is what Pro gates it by, [label] what Pro and the screen reader name it,
  * [text] its button's words. In a Pro section a free user sees it and a tap opens the paywall.
  */
@@ -161,11 +161,6 @@ private fun PanelPiece(
             val reactions by vm.reactions.collectAsStateWithLifecycle()
             val handMask by vm.handMask.collectAsStateWithLifecycle()
             ProGated(lockKey, label) { SongEventsPage(p, reactions, handMask, vm) }
-        }
-        "@moments" -> {
-            val reactions by vm.reactions.collectAsStateWithLifecycle()
-            val handMask by vm.handMask.collectAsStateWithLifecycle()
-            ProGated(lockKey, label) { EventsTab(p, reactions, handMask, vm::editReactions) }
         }
         "@reactions" -> {
             val reactions by vm.reactions.collectAsStateWithLifecycle()

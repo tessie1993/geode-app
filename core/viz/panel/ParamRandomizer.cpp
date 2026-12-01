@@ -92,7 +92,6 @@ const std::vector<Roll>& rolls() {
              p.kaleidoFolds = r.chance(0.3f) ? static_cast<float>(folds[static_cast<size_t>(r.below(static_cast<int>(folds.size())))]) : 1.0f;
          }},
         {T::Shape, "Tile", [](SceneParams& p, Rng& r) { p.tile = r.chance(0.25f) ? drawn(r, ParamSlot::tile) : 1.0f; }},
-        {T::Shape, "Pixelate", [](SceneParams& p, Rng& r) { p.pixelate = maybe(r, 0.15f, ParamSlot::pixelate); }},
         {T::Shape, "Mirror", [](SceneParams& p, Rng& r) { p.mirror = r.chance(0.15f); }},
         {T::Shape, "Particle shape", [](SceneParams& p, Rng& r) { p.particleShape = counted(r, ParamSlot::particleShape); }},
         {T::Shape, "Particle size", [](SceneParams& p, Rng& r) { p.particleSize = drawn(r, ParamSlot::particleSize); }},

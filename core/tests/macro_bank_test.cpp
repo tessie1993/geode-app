@@ -132,13 +132,14 @@ void linkableTargetsWriteLiveParams() {
         check(range.min >= spec.min && range.max <= spec.max, name + " stays inside its schema range");
         check(macrobank::targetNamed(name) == t, name + " is found by name");
     }
-    for (LfoTarget t : {LfoTarget::None, LfoTarget::Retired5, LfoTarget::Retired25, LfoTarget::Lfo1Rate, LfoTarget::Lfo3Depth}) {
+    for (LfoTarget t : {LfoTarget::None, LfoTarget::Retired5, LfoTarget::Retired13, LfoTarget::Retired25, LfoTarget::Lfo1Rate, LfoTarget::Lfo3Depth}) {
         check(!macrobank::linkable(t), std::string("not linkable: ") + modtargets::name(t));
         check(macrobank::rangeOf(t).max == 0.0f, "an unlinkable target has no range");
     }
     check(!macrobank::linkable(static_cast<LfoTarget>(-1)) && !macrobank::linkable(static_cast<LfoTarget>(999)),
           "outside the enum is not linkable");
-    check(macrobank::targetNamed("PULSE") == LfoTarget::None && macrobank::targetNamed("RETIRED_5") == LfoTarget::None && macrobank::targetNamed("nope") == LfoTarget::None &&
+    check(macrobank::targetNamed("PULSE") == LfoTarget::None && macrobank::targetNamed("RETIRED_5") == LfoTarget::None &&
+              macrobank::targetNamed("PIXELATE") == LfoTarget::None && macrobank::targetNamed("pixelate") == LfoTarget::None && macrobank::targetNamed("nope") == LfoTarget::None &&
               macrobank::targetNamed("") == LfoTarget::None,
           "an unlinkable or unknown name is None");
     // The top of a range is what safety::apply lets through, so no travel is clamped away later.
@@ -924,6 +925,8 @@ void garbageDecodesToSomethingValid() {
                                          "link|WARP|0.5|-0.25\n"
                                          "link|NOT_A_TARGET|1|1\n"
                                          "link|PULSE|1|1\n"
+                                         "link|PIXELATE|1|1\n"
+                                         "link|pixelate|1|1\n"
                                          "link|LFO1_RATE|1|1\n"
                                          "link|TWIST|abc|0\n"
                                          "link|TWIST|0.5\n"

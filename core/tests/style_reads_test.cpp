@@ -18,6 +18,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <map>
 #include <set>
@@ -29,6 +30,7 @@
 #include "viz/styles/catalogue/Catalogue.hpp"
 #include "viz/panel/CustomizeMap.hpp"
 #include "viz/glsl/ShaderSource.hpp"
+#include "viz/gl/UniformId.hpp"
 
 using namespace geode::viz;
 
@@ -345,6 +347,18 @@ void noStyleDeclaresAFunctionAhead(const std::string& assetsRoot) {
     }
 }
 
+// Pixelate is retired: no shader declares or reads its uniforms and nothing uploads them.
+void pixelateIsGone(const std::string& assetsRoot) {
+    for (const auto& entry : std::filesystem::directory_iterator(assetsRoot + "shaders")) {
+        std::ifstream in(entry.path(), std::ios::binary);
+        std::ostringstream text;
+        text << in.rdbuf();
+        check(text.str().find("Pixelate") == std::string::npos, entry.path().filename().string() + " names a Pixelate uniform");
+    }
+    for (const char* name : kUniformNames) {
+        check(std::strstr(name, "Pixelate") == nullptr, std::string(name) + " is still uploaded");
+    }
+}
 
 // What carries each SceneParams field Customize can show on a shader style. ShaderScene uploads the field
 // as a uniform and the composite leaves a shader style's geometry and grade to the style (grade::gateFor),
@@ -384,7 +398,6 @@ const std::vector<Carrier>& shaderCarriers() {
         {"shadow", {"uShadow"}},
         {"escapeColor", {"uEscapeColor"}},
         {"tile", {"uTile"}},
-        {"pixelate", {"uPixelate"}},
         {"mirror", {"uMirrorX"}},
         {"marchDetail", {"uSteps"}},
         {"palette", {"uPalBase"}},
@@ -549,9 +562,8 @@ std::string readFile(const std::string& path) {
 // the geometry and stylize group, mirror, invert and the colour grade
 // (zoom and rotation with it) to the fluid family.
 bool compositeApplies(catalogue::Kind, const std::string& field) {
-    static const std::set<std::string> kGeo = {"warp",  "ripple",    "kaleidoFolds", "pixelate", "tile",        "twist",
-                                               "bloom", "posterize", "driftX",       "driftY",   "sway",     "temperature", "solarize",
-                                               "life"};
+    static const std::set<std::string> kGeo = {"warp",   "ripple", "kaleidoFolds", "tile",        "twist",    "bloom", "posterize",
+                                               "driftX", "driftY", "sway",         "temperature", "solarize", "life"};
     static const std::set<std::string> kFluidOnly = {"mirror",   "invert",     "zoom",  "rotation",   "saturation", "brightness",
                                                      "intensity", "contrast", "gamma", "colorShift"};
     if (kGeo.count(field) != 0) return true;
@@ -684,6 +696,7 @@ int main(int argc, char** argv) {
     everyShaderStyleReadsTheLookControls(root);
     thePrototypeReaderFindsOnlyPrototypes();
     noStyleDeclaresAFunctionAhead(root);
+    pixelateIsGone(root);
     everyShownControlReachesItsStyle(root, core, gaps, matrix);
     if (failures == 0) std::printf("style_reads_test: ok\n");
     return failures == 0 ? 0 : 1;

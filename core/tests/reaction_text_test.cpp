@@ -115,6 +115,7 @@ void unknownNames() {
                              "true|KICK|NONE|FOLLOW|0.3|LINEAR|0.05|0.3\n"
                              "true|KICK|PULSE|FOLLOW|0.3|LINEAR|0.05|0.3\n"
                              "true|KICK|GLITCH|FOLLOW|0.3|LINEAR|0.05|0.3\n"
+                             "true|KICK|PIXELATE|FOLLOW|0.3|LINEAR|0.05|0.3\n"
                              "maybe|HAT|TWIST|WOBBLE|0.4|SQUIGGLE|0.05|0.3");
     check(d.count == 1, "an unknown source or target, or the target NONE, drops the route");
     if (d.count != 1) return;

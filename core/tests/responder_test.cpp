@@ -757,6 +757,18 @@ void oldTextStillLoads() {
               bad.responses[0].unit == resp::TimeUnit::Seconds && bad.responses[0].drive == resp::DriveMode::Once &&
               bad.responses[0].everyNth == 1 && bad.responses[0].chance == 1.0f && bad.responses[0].cooldown == 0.0f,
           "a line that names no row or target is dropped, the rest forgive: defaults and clamps");
+
+    const resp::Config crunch = [] {
+        resp::Config c;
+        reactiontext::decodeResponses("reactions/2\n"
+                                      "mute|KICK|PIXELATE\n"
+                                      "response|KICK|true|0|PIXELATE|0.4|LINEAR|0|0|0.15|SECONDS|ONCE|1|1|0|0|0|0|0|0|0\n"
+                                      "response|KICK|true|0|ZOOM|0.5|LINEAR|0.1|0.2|0.3|SECONDS|ONCE|1|1|0|0|0|0|0|0|0",
+                                      c);
+        return c;
+    }();
+    check(crunch.count == 1 && crunch.responses[0].target == LfoTarget::Zoom && crunch.muteCount == 0,
+          "a saved Crunch response and a mute on the retired Pixelate are dropped");
 }
 
 std::string edit(const char* text, int op, int row, int index, int field, float value) {

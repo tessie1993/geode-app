@@ -507,7 +507,7 @@ vec3 sky(vec3 rd, vec2 poleScreen) {
 }
 
 void main() {
-    // view() first, so Zoom, Rotation, Drift, Kaleido, Tiling, Pixelate,
+    // view() first, so Zoom, Rotation, Drift, Kaleido, Tiling,
     // Shake, Twist, Warp, Ripple, Morph and the beat pulse all reach this
     // style the same way they reach every other one. For a raymarcher they act
     // on the RAY DIRECTION field, which is the honest 3D reading of each: Zoom
@@ -603,7 +603,7 @@ void main() {
     //
     // Exactly, that is, for the default view. touchAnchor() is deliberately
     // NOT pushed through view()'s stack (lib_touch says so), and view() is not
-    // invertible in closed form once Kaleido, Tiling or Pixelate are folding
+    // invertible in closed form once Kaleido or Tiling are folding
     // the plane - so with those on, the pole is placed where the finger is on
     // the SURFACE and the fold decides where that appears. Nothing else is
     // available without duplicating view(), and a second copy of view() is the

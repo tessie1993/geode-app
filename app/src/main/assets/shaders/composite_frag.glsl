@@ -51,9 +51,9 @@ uniform float uFisheye;
 // fade graded the already-graded julia frame a second time (a white,
 // over-zoomed flash for the whole fade) and the reverse dropped the fluid
 // grade entirely.
-//   x = geometry/stylize group   (warp, ripple, kaleido, pixelate, tile,
-//                                 twist, bloom, posterize, drift, sway,
-//                                 temp, solarize)
+//   x = geometry/stylize group   (warp, ripple, kaleido, tile, twist,
+//                                 bloom, posterize, drift, sway, temp,
+//                                 solarize)
 //   y = mirror + invert
 //   z = colour grade + zoom/rotation  (the uPostZoom..uPostHue block below)
 //   w = unused
@@ -81,7 +81,6 @@ uniform float uPostWarp;
 uniform float uPostRipple;
 uniform float uPostSymmetry;
 uniform float uPostKaleido;
-uniform float uPostPixelate;
 uniform float uPostTile;
 uniform float uPostTwist;
 uniform vec2 uPostTwistCentre;
@@ -256,10 +255,6 @@ vec2 geo(vec2 uv, vec4 gate, float camOn) {
         // tile boundary (one sat exactly on the centre line at Tile 2), and the
         // Clean macro moves uPostTile live.
         p = 1.0 - abs(1.0 - mod((p - 0.5) * uPostTile + 0.5, 2.0));
-    }
-    if (geoOn && uPostPixelate > 0.001) {
-        float px = mix(512.0, 40.0, uPostPixelate);
-        p = (floor(p * px) + 0.5) / px;
     }
     if (camOn > 0.5) p = mirrorUv(p);
     return p;

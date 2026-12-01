@@ -152,7 +152,6 @@ void CompositePass::uploadGradeUniforms(UniformCache& p, const Inputs& inputs) {
     const SceneParams::KaleidoUniforms kaleido = SceneParams::kaleidoUniforms(fx.kaleidoFolds);
     p.set1f(Uniform::uPostSymmetry, kaleido.folds);
     p.set1f(Uniform::uPostKaleido, kaleido.on);
-    p.set1f(Uniform::uPostPixelate, fx.pixelate);
     p.set1f(Uniform::uPostTile, fx.tile);
     p.set1f(Uniform::uPostTwist, fx.twist);
     {

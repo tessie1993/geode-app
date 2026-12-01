@@ -24,7 +24,7 @@ param|21|ripple|FLOAT|0|0|1|FADE|LIVE
 param|22|symmetry|INT|6|0|16|HOLD|RETIRED
 param|23|kaleidoscope|BOOL|0|0|1|HOLD|RETIRED
 param|24|morph|FLOAT|0|0|1|FADE|LIVE
-param|25|pixelate|FLOAT|0|0|1|FADE|LIVE
+param|25|pixelate|FLOAT|0|0|1|FADE|RETIRED
 param|26|posterize|FLOAT|0|0|1|FADE|LIVE
 param|27|particleShape|INT|0|0|6|HOLD|LIVE
 param|28|particleSize|FLOAT|1|0.3|2.5|FADE|LIVE

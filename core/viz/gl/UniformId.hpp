@@ -81,7 +81,6 @@ namespace geode::viz {
     X(uPalTint) \
     X(uPalStopCount) \
     X(uPalStops) \
-    X(uPixelate) \
     X(uPoolLook) \
     X(uPoolRings) \
     X(uPoolView) \
@@ -99,7 +98,6 @@ namespace geode::viz {
     X(uPostKaleido) \
     X(uPostLife) \
     X(uPostMirror) \
-    X(uPostPixelate) \
     X(uPostPosterize) \
     X(uPostRipple) \
     X(uPostRotation) \

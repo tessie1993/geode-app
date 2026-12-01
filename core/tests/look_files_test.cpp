@@ -214,6 +214,8 @@ void presets(const std::string& folder) {
     const auto legacy = files::readPreset(fixture(folder, "legacy.json"));
     check(legacy && legacy->name == "Old Kyanite" && legacy->params.speed == 1.5f, "an old preset reads its params");
     check(legacy && legacy->sceneId == "tunnel" && !legacy->customShader, "and has no shader");
+    check(legacy && legacy->params.pixelate == 0.0f && files::writePreset(*legacy).find("pixelate") == std::string::npos,
+          "its retired Pixelate is dropped");
 
     const auto hostile = files::readPreset(fixture(folder, "hostile.json"));
     check(hostile && hostile->attack == files::kAttackMax && hostile->decay == files::kDecayMin, "a hostile envelope is clamped");

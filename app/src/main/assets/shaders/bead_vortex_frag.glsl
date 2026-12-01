@@ -265,7 +265,7 @@ void main() {
     // The cord between the beads (Morph), the strands' sway (Warp), the ripple (Turbulence).
     gCord = shellMap(nCord, 0.32, 0.32, 1.0);
     gSway = shellMap(nSway, 0.0, 0.0, 0.5);
-    gRipple = shellMap(nRipple, 0.0, 0.0, 0.1);
+    gRipple = shellMap(nRipple, 0.0, 0.0, 0.1) + 0.1 * clamp(uTurbulence - 1.0, 0.0, 0.5);
 
     // The beads stream on integrated clocks, so a change of rate never slides
     // them; the weave's turn is uTime's alone, which follows Speed and never

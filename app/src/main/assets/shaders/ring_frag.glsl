@@ -143,8 +143,8 @@ float ringField(vec3 p) {
 
     float band = clamp(sndSpectrum(mirror01(secFrac)), 0.0, 1.2);
     float h = hash11(sec + 0.37);
-    float len = 0.06 + band * gGain
-              + gTurb * 0.3 * (0.5 + 0.5 * sin(uTime * (2.0 + 1.5 * h) + h * RG_TAU));
+    float len = min(0.06 + band * gGain
+              + gTurb * 0.3 * (0.5 + 0.5 * sin(uTime * (2.0 + 1.5 * h) + h * RG_TAU)), RG_LMAX);
     float base = gWarp * 0.25 * sin(3.0 * secFrac * RG_TAU + uTime * 0.6);
     vec2 dir = vec2(cos(gLean), sin(gLean));
     vec2 q = vec2(xr - RG_RIN, p.y - base);
@@ -240,7 +240,7 @@ void main() {
     float tiltK = shellMap(nSpace, 0.5, RG_TILT, 0.8);
     float leanMorph = shellMap(nMorph, 0.0, 0.0, 0.85);
     gWarp = shellMap(nWarp, 0.0, 0.0, 1.0);
-    gTurb = shellMap(nTurb, 0.0, 0.0, 1.0);
+    gTurb = shellMap(nTurb, 0.0, 0.0, 1.0) + clamp(uTurbulence - 1.0, 0.0, 0.5);
     // The hooks grow about the crown's centre, the subject; a twin stands 0.75 aside at full Spawn.
     shellSetup3(vec3(0.0), 2.5, 1.0, true);
 

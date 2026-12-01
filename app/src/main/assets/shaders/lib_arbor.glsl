@@ -437,9 +437,9 @@ float arbMorph() {
     return clamp(uMorph, 0.0, 1.0);
 }
 
-/** The Chaos macro, 0..2: uTurbulence plus uWarp, both neutral at 0. Scale per-branch jitter and sway noise by it. */
+/** The Chaos macro, 0..2.5: uTurbulence plus uWarp, both neutral at 0. Scale per-branch jitter and sway noise by it. */
 float arbChaos() {
-    return clamp(uTurbulence, 0.0, 1.0) + clamp(uWarp, 0.0, 1.0);
+    return clamp(uTurbulence, 0.0, 1.5) + clamp(uWarp, 0.0, 1.0);
 }
 
 /**

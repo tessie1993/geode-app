@@ -8,6 +8,7 @@
 // corrector (fluid_maccormack_frag). They live here and not in the library because nothing on the
 // device calls them; what the device does call (the solve plan, the corrector's clamp, the splat
 // falloff, the heat and particle maths) is tested against them.
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <random>
@@ -330,6 +331,23 @@ void heatIsBoundedAndARate() {
     check(math::buoyancyAccel(2.0f, 10.0f) == 2.0f * math::kMaxTemperature, "lift is bounded by the ceiling");
 }
 
+void curlStaysInTheTunedRange() {
+    const float loud = math::curlStrength(50.0f, 1.0f, 1.0f, 1.5f, 1.0f);
+    check(loud <= math::kMaxCurl, "the loudest mids and kick on full curl stay in the vorticity pass's tuned range");
+    check(math::curlStrength(1000.0f, 4.0f, 1.0f, 1.5f, 1.0f) == math::kMaxCurl, "any curl is bounded");
+    for (float user : {0.0f, 5.0f, 12.5f, 30.0f, 45.0f}) {
+        for (float mid : {0.0f, 0.25f, 0.5f, 0.75f}) {
+            for (float kick : {0.0f, 0.5f}) {
+                const float before = std::clamp(user * 1.0f, 0.0f, 50.0f) * (1.0f + 0.5f * mid + kick * 0.5f);
+                if (before <= math::kMaxCurl) {
+                    check(math::curlStrength(user, 1.0f, 0.5f, mid, kick) == before, "a curl under the ceiling is the one it always was");
+                }
+            }
+        }
+    }
+    check(math::curlStrength(30.0f, 1.0f, 0.5f, 1.0f, 0.0f) > math::curlStrength(30.0f, 1.0f, 0.5f, 0.0f, 0.0f), "the mids still raise it");
+}
+
 void drivesBlendSeveralSounds() {
     const GeodeSoundFrame quiet{};
     const math::Drives q = math::drives(quiet);
@@ -501,6 +519,7 @@ int main() {
     macCormackKeepsAPulseSharpWithoutOvershoot();
     splatFalloffAndCutoff();
     heatIsBoundedAndARate();
+    curlStaysInTheTunedRange();
     drivesBlendSeveralSounds();
     particleExposureKeepsLightSane();
     rk2HoldsAVortexOrbit();

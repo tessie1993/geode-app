@@ -70,7 +70,7 @@ void FluidScene::draw(float timeSeconds) {
     sim_.pressureDamp = std::clamp(p.fluidPressure, 0.0f, 1.0f);
     // The style's multipliers sit on the user's values, inside the same clamps.
     sim_.velocityDissipation = std::clamp(p.fluidVelocityDissipation * style_.velocityDissipation, 0.0f, 4.0f);
-    sim_.curlStrength = std::clamp(p.fluidCurl * style_.curl, 0.0f, 50.0f) * (1.0f + p.fluidCurlAudio * live::mid(f) + pcmKick * 0.5f);
+    sim_.curlStrength = fluid::math::curlStrength(p.fluidCurl, style_.curl, p.fluidCurlAudio, live::mid(f), pcmKick);
     sim_.densityDissipation =
         std::clamp(p.fluidDensityDissipation * style_.densityDissipation, 0.0f, 4.0f) * (1.0f + p.fluidFadeAudio * (1.0f - energy));
     sim_.chromaticAging = std::clamp(p.fluidChromaticAging, 0.0f, 1.0f);

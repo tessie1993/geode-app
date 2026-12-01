@@ -239,7 +239,7 @@ void main() {
     float fogK = shellMap(nSpace, 0.08, 0.06, 0.04);
     float morph = shellMap(nMorph, 0.0, 0.0, 1.0);
     gWarp = shellMap(nWarp, 0.0, 0.0, 0.25);
-    gTurb = shellMap(nTurb, 0.0, 0.0, 0.22);
+    gTurb = shellMap(nTurb, 0.0, 0.0, 0.22) + 0.22 * clamp(uTurbulence - 1.0, 0.0, 0.5);
 
     float swell = clamp(SND_INTENSITY, 0.0, 1.5);
     float low = sndShaped(SND_LOW);

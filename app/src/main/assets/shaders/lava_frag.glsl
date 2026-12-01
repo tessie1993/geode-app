@@ -259,7 +259,7 @@ void main() {
     gCeil = shellMap(nSpace, 2.7, LV_CEIL, 3.4);
     gBlend = shellMap(nMorph, 0.35, 0.35, 0.7);
     float ampWarp = shellMap(nWarp, 0.0, 0.0, 0.08);
-    gFreq = shellMap(nTurb, 3.5, 3.5, 5.0);
+    gFreq = shellMap(nTurb, 3.5, 3.5, 5.0) + 1.5 * clamp(uTurbulence - 1.0, 0.0, 0.5);
 
     gT = uTime * 0.55;
     gBass = sndLevel(SND_BASS_ATT);

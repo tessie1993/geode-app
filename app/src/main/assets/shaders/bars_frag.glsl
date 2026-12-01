@@ -289,7 +289,7 @@ void main() {
     gWaveK = shellMap(nSwell, 0.5, 0.7, 0.95);
     gGain = shellMap(nGain, 0.6 * BARS_GAIN, BARS_GAIN, 1.4 * BARS_GAIN);
     float haloK = shellMap(nGain, 0.012, 0.02, 0.03);
-    gScatter = shellMap(nScatter, 0.12, 0.12, 0.47);
+    gScatter = shellMap(nScatter, 0.12, 0.12, 0.47) + 0.35 * clamp(uTurbulence - 1.0, 0.0, 0.5);
     gRound = shellMap(nRound, 0.0, 0.0, 1.0);
     gTurn = shellMap(nTurn, 0.0, 0.0, 3.2);
     gTilt = shellMap(nTilt, -0.8, 0.0, 0.8);

@@ -244,4 +244,25 @@ object VizNative {
     external fun underlayBlendName(blend: Int): String
 
     external fun underlayBlendOf(name: String?): Int
+
+    /** Mirrors GEODE_DEATH_*: a verdict on one exit record, for the style quarantine. */
+    const val DEATH_UNKNOWN = 0
+    const val DEATH_OTHER = 1
+    const val DEATH_CRASH = 2
+
+    /**
+     * How recent processes died, once per process (core/viz/gl/StyleQuarantine): per record its pid, time (ms since
+     * the epoch) and a `DEATH_*` verdict. Only [DEATH_CRASH] strikes; [DEATH_UNKNOWN] keeps the evidence.
+     */
+    external fun styleQuarantineDeaths(
+        pids: IntArray,
+        timesMs: LongArray,
+        verdicts: IntArray,
+    )
+
+    /** The pids of dead processes whose quarantine sentinels wait under [cacheDir]: the only exit records to read. */
+    external fun styleQuarantineSuspects(cacheDir: String): IntArray
+
+    /** The styles every user may keep (FreeTier), one id a line: a proven one stands in for a quarantined style. */
+    external fun styleQuarantineFreeStyles(ids: String)
 }

@@ -59,6 +59,7 @@
 #include "viz/frame/RecordTap.hpp"
 #include "viz/frame/CastTee.hpp"
 #include "viz/glsl/ShaderOverrides.hpp"
+#include "viz/gl/StyleQuarantine.hpp"
 
 struct geode_viz {
     geode_viz(AAssetManager* assets, std::string cacheDir) : renderer(assets, std::move(cacheDir)) {
@@ -460,6 +461,34 @@ void geode_viz_set_sound_tuning(geode_viz* v, const float* saved, int count) {
 
 void geode_shader_override_set(const char* style_id, const char* fragment_source) {
     if (style_id) geode::viz::shader_overrides::set(style_id, fragment_source ? fragment_source : "");
+}
+
+void geode_style_quarantine_deaths(const int* pids, const int64_t* times_ms, const int* verdicts, int count) {
+    using geode::viz::StyleDeaths;
+    std::vector<StyleDeaths::Death> deaths;
+    for (int i = 0; pids && times_ms && verdicts && i < count; ++i) {
+        const auto verdict = verdicts[i] == GEODE_DEATH_CRASH   ? StyleDeaths::Verdict::Crash
+                             : verdicts[i] == GEODE_DEATH_OTHER ? StyleDeaths::Verdict::Other
+                                                                : StyleDeaths::Verdict::Unknown;
+        deaths.push_back({pids[i], static_cast<long long>(times_ms[i]), verdict});
+    }
+    StyleDeaths::process().tell(std::move(deaths));
+}
+
+int geode_style_quarantine_suspects(const char* cache_dir, int* out, int capacity) {
+    if (!cache_dir) return 0;
+    const std::vector<int> pids = geode::viz::StyleQuarantine::suspectPids(cache_dir);
+    for (int i = 0; out && i < capacity && i < static_cast<int>(pids.size()); ++i) out[i] = pids[static_cast<size_t>(i)];
+    return static_cast<int>(pids.size());
+}
+
+void geode_style_quarantine_free_styles(const char* ids) {
+    std::vector<std::string> list;
+    std::istringstream lines(ids ? ids : "");
+    for (std::string id; std::getline(lines, id);) {
+        if (!id.empty()) list.push_back(id);
+    }
+    geode::viz::FreeStyles::process().set(std::move(list));
 }
 
 size_t geode_shader_override(const char* style_id, char* out, size_t capacity) {
@@ -1242,9 +1271,11 @@ void geode_viz_release_scenes(geode_viz* v) {
 }
 
 void geode_viz_trim_spares(geode_viz* v) {
+    if (!v) return;
+    v->renderer.pauseQuarantine();
     // Without a current context (the surface already gone) every GL delete is a no-op: the scenes would be
     // forgotten while their objects stayed in the kept context. Then nothing is shed here.
-    if (!v || eglGetCurrentContext() == EGL_NO_CONTEXT) return;
+    if (eglGetCurrentContext() == EGL_NO_CONTEXT) return;
     v->renderer.trimSpares();
 }
 

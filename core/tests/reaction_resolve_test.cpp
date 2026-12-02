@@ -2,11 +2,9 @@
 // ("Native host tests" in .github/workflows/native-host-tests.yml) with the system compiler; no GL, no device.
 //
 // What is pinned: what the native renderer plays equals the old Kotlin path (StyleReactionsCache): the
-// style's DNA (buildStyleDna) with no list of the user's, else the user's routes merged with the DNA
-// under the hand mask (mergeHand). And it works the routes out again exactly when
-// the seed, the scene, the user's routes or the mask change: never on a repeat of the same inputs, never on
-// a mask change while the user has no list (the mask means nothing then), and once for several changes
-// made between two renders.
+// style's DNA (buildStyleDna) with no list of the user's, else the user's routes (mergeHand). And it works the
+// routes out again exactly when the seed, the scene or the user's routes change: never on a repeat of the same
+// inputs, never on routes that are not a list of the user's, and once for several changes made between two renders.
 #include <cstdint>
 #include <cstdio>
 #include <string_view>
@@ -41,7 +39,7 @@ bool sameRoute(const ReactRoute& a, const ReactRoute& b) {
 }
 
 // The old Kotlin path. No user list: the DNA, padded with disabled routes (ModConfigCodec.packReactions).
-// A list: the hand's routes on its sources and the DNA's on the rest.
+// A list: the user's routes.
 int oldPath(std::string_view scene, int seed, const HandRoutes* user, RouteArray& out) {
     out = RouteArray{};
     const StyleDna dna = buildStyleDna(scene, seed, traitsOf(scene));
@@ -49,9 +47,7 @@ int oldPath(std::string_view scene, int seed, const HandRoutes* user, RouteArray
         for (int i = 0; i < dna.count; ++i) out[static_cast<size_t>(i)] = dna.routes[static_cast<size_t>(i)];
         return dna.count;
     }
-    HandRoutes h = *user;
-    h.mask &= hand::kAll;
-    return mergeHand(h, dna, out);
+    return mergeHand(*user, dna, out);
 }
 
 // Every enabled slot the same, every slot past the count off: what the matrix plays is identical.
@@ -68,10 +64,9 @@ bool plays(const RouteArray& got, const RouteArray& want, int count) {
     return true;
 }
 
-HandRoutes userList(float amount, std::uint32_t mask) {
+HandRoutes userList(float amount) {
     HandRoutes h;
     h.user = true;
-    h.mask = mask;
     h.count = 2;
     ReactRoute& kick = h.routes[0];
     kick.enabled = true;
@@ -101,18 +96,15 @@ bool step(ReactionResolve& r, std::string_view scene, int seed, const HandRoutes
 
 void testMatchesOldPath() {
     const char* scenes[] = {"neon_chrome_sea", "glow_vortex", "fluid", "arbor_1"};
-    const std::uint32_t masks[] = {hand::kAll, hand::bit(Moment::Kick), hand::bit(Moment::Hat) | hand::kUnclaimed, 0u};
     for (const char* scene : scenes) {
         for (int seed : {0, 1, 7, 4242}) {
             ReactionResolve r(&traitsOf);
             r.setScene(scene);
             r.setSeed(seed);
             check(step(r, scene, seed, nullptr, "the DNA alone equals buildStyleDna"), "resolved the DNA");
-            for (std::uint32_t mask : masks) {
-                const HandRoutes user = userList(1.2f, mask);
-                r.setHand(user);
-                check(step(r, scene, seed, &user, "the merge equals mergeHand"), "resolved the merge");
-            }
+            const HandRoutes user = userList(1.2f);
+            r.setHand(user);
+            check(step(r, scene, seed, &user, "the user's list equals mergeHand"), "resolved the user's list");
         }
     }
 }
@@ -137,27 +129,19 @@ void testResolvesExactlyOnChange() {
     check(step(r, "glow_vortex", 4, nullptr, "scene"), "a new scene resolves");
     check(r.resolves() == 3, "one resolve per change");
 
-    HandRoutes none;
-    none.mask = hand::bit(Moment::Kick);
+    HandRoutes none = userList(1.0f);
+    none.user = false;
     r.setHand(none);
-    check(!r.resolve(out), "a mask without a list of the user's does not resolve");
+    check(!r.resolve(out), "routes that are not a list of the user's do not resolve");
 
-    HandRoutes user = userList(1.0f, hand::bit(Moment::Kick));
+    HandRoutes user = userList(1.0f);
     r.setHand(user);
     check(step(r, "glow_vortex", 4, &user, "routes"), "the user's routes resolve");
-    const HandRoutes copy = userList(1.0f, hand::bit(Moment::Kick));
+    const HandRoutes copy = userList(1.0f);
     r.setHand(copy);
     check(!r.resolve(out), "the same routes again (a new list, equal values) do not resolve");
 
-    user = userList(1.0f, hand::bit(Moment::Kick) | hand::bit(Moment::Snare));
-    r.setHand(user);
-    check(step(r, "glow_vortex", 4, &user, "mask"), "a new mask resolves");
-    HandRoutes outside = user;
-    outside.mask |= 1u << 31;  // outside hand::kAll: the same hand once normalised
-    r.setHand(outside);
-    check(!r.resolve(out), "mask bits outside hand::kAll do not resolve");
-
-    user = userList(-0.7f, user.mask);
+    user = userList(-0.7f);
     r.setHand(user);
     check(step(r, "glow_vortex", 4, &user, "route values"), "a changed route resolves");
 
@@ -167,7 +151,7 @@ void testResolvesExactlyOnChange() {
     const int before = r.resolves();
     r.setScene("arbor_1");
     r.setSeed(9);
-    user = userList(0.9f, hand::kAll);
+    user = userList(0.9f);
     r.setHand(user);
     check(step(r, "arbor_1", 9, &user, "coalesced"), "several changes before a render resolve");
     check(r.resolves() == before + 1, "several changes between two renders resolve once");

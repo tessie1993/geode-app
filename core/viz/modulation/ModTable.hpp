@@ -10,7 +10,7 @@
 // A target's ordinal is its wire value (LfoTarget, the lfo_target config row, the routes' and the envelopes' floats). The
 // ordinals 0..82 are the targets as they first shipped, frozen in kLegacy with the name a saved wave, envelope, route
 // or knob link carries and the label the pickers show, so nothing saved or on the wire changes: None, the retired
-// slots (5, 25, 37, 38), the waves' speed and depth (39..44) and Macro (59) write no field. Every other field with a mod
+// slots (5, 13, 25, 37, 38), the waves' speed and depth (39..44) and Macro (59) write no field. Every other field with a mod
 // row follows them, in slot order: saved by its field name (cymaticsRing), labelled with its Customize control's
 // label. Pure data, constexpr, so LfoTarget's last ordinal and the target count are known at compile time.
 namespace geode::viz::modtable {
@@ -38,7 +38,7 @@ inline constexpr std::array<Legacy, 83> kLegacy{{
     {"MORPH", "Morph", GEODE_MOD_SLOT(morph)},
     {"TWIST", "Twist", GEODE_MOD_SLOT(twist)},
     {"TILE", "Tile", GEODE_MOD_SLOT(tile)},
-    {"PIXELATE", "Pixelate", GEODE_MOD_SLOT(pixelate)},
+    {"RETIRED_13", "", kNoSlot},  // was PIXELATE
     {"POSTERIZE", "Posterize", GEODE_MOD_SLOT(posterize)},
     {"COLOR_SHIFT", "Hue shift", GEODE_MOD_SLOT(colorShift)},
     {"PALETTE_MIX", "Palette 2 amount", GEODE_MOD_SLOT(paletteAmount1)},  // was Palette blend

@@ -134,8 +134,8 @@ float strengthOf(Reason reason, float energy) {
 
 bool shuffleMoment(Reason reason, std::uint32_t handMask) {
     switch (reason) {
-        case Reason::Drop: return (handMask & hand::bit(Moment::Drop)) == 0;
-        case Reason::Section: return (handMask & hand::bit(Moment::NewSection)) == 0;
+        case Reason::Drop:
+        case Reason::Section: return !hand::owns(handMask);
         case Reason::Long: return true;
         default: return false;
     }
@@ -303,17 +303,17 @@ void DirectorReach::stepModulation(const GeodeSoundFrame& sound, float dt, const
     cross_ = std::min(1.0f, cross_ + dt / kCrossSeconds);
     const float k = smooth(cross_);
     const float scale = weight_ * (in.reducedMotion ? safety::kReducedMotionScale : 1.0f);
-    const ReactSourceMask userOwned = hand::sources(in.handMask);
+    const bool userList = hand::owns(in.handMask);
     const float ease = std::clamp(dt / kLetGoSeconds, 0.0f, 1.0f);
-    // A modulator eases out when its control is kept or the user moved it, and a follower when the hand
-    // mask gives its source to the user. The engines run unscaled and the result is mixed (applyModulation):
+    // A modulator eases out when its control is kept or the user moved it, and a follower while the user's own
+    // route list plays (the hand mask). The engines run unscaled and the result is mixed (applyModulation):
     // a follower's own smoothing would lag a fade of its amount and snap when the route switched off.
     const auto silenced = [&](const Deal& d, int i) {
         const bool wave = i < kWaves;
         const LfoTarget target = wave ? d.waves[static_cast<size_t>(i)].target : d.followers[static_cast<size_t>(i - kWaves)].target;
         const int slot = paramSlotOf(target);
         if (slot >= 0 && (keptSlots_[static_cast<size_t>(slot)] || left_[static_cast<size_t>(slot)])) return true;
-        return !wave && userOwned[static_cast<size_t>(d.followers[static_cast<size_t>(i - kWaves)].source)];
+        return !wave && userList;
     };
     for (int i = 0; i < kWaves + kFollowers; ++i) {
         const auto m = static_cast<size_t>(i);

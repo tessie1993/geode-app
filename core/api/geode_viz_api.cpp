@@ -59,6 +59,7 @@
 #include "viz/frame/RecordTap.hpp"
 #include "viz/frame/CastTee.hpp"
 #include "viz/glsl/ShaderOverrides.hpp"
+#include "viz/gl/StyleQuarantine.hpp"
 
 struct geode_viz {
     geode_viz(AAssetManager* assets, std::string cacheDir) : renderer(assets, std::move(cacheDir)) {
@@ -462,6 +463,34 @@ void geode_shader_override_set(const char* style_id, const char* fragment_source
     if (style_id) geode::viz::shader_overrides::set(style_id, fragment_source ? fragment_source : "");
 }
 
+void geode_style_quarantine_deaths(const int* pids, const int64_t* times_ms, const int* verdicts, int count) {
+    using geode::viz::StyleDeaths;
+    std::vector<StyleDeaths::Death> deaths;
+    for (int i = 0; pids && times_ms && verdicts && i < count; ++i) {
+        const auto verdict = verdicts[i] == GEODE_DEATH_CRASH   ? StyleDeaths::Verdict::Crash
+                             : verdicts[i] == GEODE_DEATH_OTHER ? StyleDeaths::Verdict::Other
+                                                                : StyleDeaths::Verdict::Unknown;
+        deaths.push_back({pids[i], static_cast<long long>(times_ms[i]), verdict});
+    }
+    StyleDeaths::process().tell(std::move(deaths));
+}
+
+int geode_style_quarantine_suspects(const char* cache_dir, int* out, int capacity) {
+    if (!cache_dir) return 0;
+    const std::vector<int> pids = geode::viz::StyleQuarantine::suspectPids(cache_dir);
+    for (int i = 0; out && i < capacity && i < static_cast<int>(pids.size()); ++i) out[i] = pids[static_cast<size_t>(i)];
+    return static_cast<int>(pids.size());
+}
+
+void geode_style_quarantine_free_styles(const char* ids) {
+    std::vector<std::string> list;
+    std::istringstream lines(ids ? ids : "");
+    for (std::string id; std::getline(lines, id);) {
+        if (!id.empty()) list.push_back(id);
+    }
+    geode::viz::FreeStyles::process().set(std::move(list));
+}
+
 size_t geode_shader_override(const char* style_id, char* out, size_t capacity) {
     if (!style_id) return 0;
     const std::string source = geode::viz::shader_overrides::get(style_id);
@@ -574,7 +603,7 @@ void syncReactions(geode_viz* v) {
     const std::uint32_t mask = v->renderer.handMask();
     std::lock_guard<std::mutex> lock(v->reactLock);
     HandRoutes user = v->userHand;
-    user.mask = user.user ? (mask & hand::kAll) : 0u;
+    user.user = user.user && hand::owns(mask);
     v->reactions.setHand(user);
     if (v->reactions.resolve(routes)) v->renderer.setReactionRoutes(routes);
 }
@@ -625,8 +654,6 @@ private:
     const geode_pcm_ring* ring_;
 };
 
-static_assert(kPageMoments == GEODE_MUSIC_MOMENTS);
-static_assert(kMusicActionCount == GEODE_MUSIC_ACTIONS);
 static_assert(hand::kAll == GEODE_HAND_ALL && hand::kUnclaimed == GEODE_HAND_UNCLAIMED);
 
 }  // namespace
@@ -687,8 +714,8 @@ void geode_viz_set_adsrs(geode_viz* v, const char* adsrs) {
 
 void geode_viz_set_reactions(geode_viz* v, const char* reactions) {
     if (!v) return;
-    // The mask is filled in before each render (syncReactions).
-    const ModDocument doc = reactionsOf(reactions, 0u);
+    // Read as the user's list; the hand mask decides before each render whether it plays (syncReactions).
+    const ModDocument doc = reactionsOf(reactions, GEODE_HAND_ALL);
     {
         std::lock_guard<std::mutex> lock(v->reactLock);
         v->userHand = doc.hand;
@@ -707,9 +734,9 @@ int geode_mod_routes_playing(const char* style_id, int seed, const char* reactio
 int geode_mod_reactions_edit(const char* style_id, int seed, const char* reactions, unsigned mask, int op, int a, int b,
                              float value, char* out, int capacity, unsigned* out_mask) {
     ModDocument doc = reactionsOf(reactions, mask);
-    if (style_id) doc.editReactions(dnaOf(style_id, seed), style_id, op, a, b, value);
+    if (style_id) doc.editReactions(dnaOf(style_id, seed), op, a, b, value);
     const std::string routes = doc.reactionsText();
-    // No routes of the user's own: every moment is the style's DNA again.
+    // No routes of the user's own: the style's DNA plays again.
     if (out_mask) *out_mask = routes.empty() ? 0u : doc.handMask();
     return geode::api::textOut(routes, out, capacity);
 }
@@ -719,20 +746,10 @@ void geode_mod_state_reactions_edit(const char* style_id, int seed, int op, int 
     const StyleDna dna = dnaOf(style_id, seed);
     auto& s = modstate::shared();
     std::lock_guard<std::mutex> lock(s.lock);
-    s.state.editReactions(dna, style_id, op, a, b, value);
+    s.state.editReactions(dna, op, a, b, value);
     const modstate::Hand held = s.state.hand();
     hand::setGlobal(held.mask, held.user);
 } catch (...) {
-}
-
-int geode_mod_music_state(const char* style_id, int seed, const char* reactions, unsigned mask, float* out, int capacity) {
-    if (!style_id) return 0;
-    return reactionsOf(reactions, mask).musicValues(dnaOf(style_id, seed), out, capacity);
-}
-
-unsigned geode_mod_recipe_state(int recipe, const char* style_id, int seed, const char* reactions, unsigned mask) {
-    if (!style_id) return 0u;
-    return reactionsOf(reactions, mask).recipeState(dnaOf(style_id, seed), style_id, recipe);
 }
 
 int geode_resp_rows(const char* reactions, const char* style_id, int seed, unsigned mask, float* out, int capacity) try {
@@ -812,8 +829,6 @@ int geode_viz_responder_status(geode_viz* v, float* out, int capacity) try {
 } catch (...) {
     return 0;
 }
-
-unsigned geode_music_actions_for(const char* style_id) { return style_id ? modtargets::musicActionsFor(style_id) : 0u; }
 
 void geode_director_set(int on, float amount, long long seed) {
     director::setGlobal(on != 0, amount, static_cast<uint64_t>(seed));
@@ -1256,9 +1271,11 @@ void geode_viz_release_scenes(geode_viz* v) {
 }
 
 void geode_viz_trim_spares(geode_viz* v) {
+    if (!v) return;
+    v->renderer.pauseQuarantine();
     // Without a current context (the surface already gone) every GL delete is a no-op: the scenes would be
     // forgotten while their objects stayed in the kept context. Then nothing is shed here.
-    if (!v || eglGetCurrentContext() == EGL_NO_CONTEXT) return;
+    if (eglGetCurrentContext() == EGL_NO_CONTEXT) return;
     v->renderer.trimSpares();
 }
 

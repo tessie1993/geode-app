@@ -54,8 +54,6 @@ using Mask = std::bitset<kTargetCount>;
 Mask offerMask(const std::string& styleId, int picker);
 // A mask in lowercase hex, the highest ordinal's digit first, no leading zeros ("0" for none).
 std::string hex(const Mask& mask);
-// Bit per MusicAction (viz/modulation/ReactionDna) whose target reaches `styleId`: Customize › Music hides the rest.
-std::uint32_t musicActionsFor(const std::string& styleId);
 // An oscillator swings both ways; a follower reads 0 in silence, so a bipolar follower would shove the
 // param negative every time the music stops: followers start up only (stereo pan is centred, so both).
 ModPolarity naturalPolarity(ModSource source);

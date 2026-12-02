@@ -92,7 +92,6 @@ const std::vector<Roll>& rolls() {
              p.kaleidoFolds = r.chance(0.3f) ? static_cast<float>(folds[static_cast<size_t>(r.below(static_cast<int>(folds.size())))]) : 1.0f;
          }},
         {T::Shape, "Tile", [](SceneParams& p, Rng& r) { p.tile = r.chance(0.25f) ? drawn(r, ParamSlot::tile) : 1.0f; }},
-        {T::Shape, "Pixelate", [](SceneParams& p, Rng& r) { p.pixelate = maybe(r, 0.15f, ParamSlot::pixelate); }},
         {T::Shape, "Mirror", [](SceneParams& p, Rng& r) { p.mirror = r.chance(0.15f); }},
         {T::Shape, "Particle shape", [](SceneParams& p, Rng& r) { p.particleShape = counted(r, ParamSlot::particleShape); }},
         {T::Shape, "Particle size", [](SceneParams& p, Rng& r) { p.particleSize = drawn(r, ParamSlot::particleSize); }},
@@ -254,6 +253,7 @@ const std::vector<std::pair<const char*, const char*>>& neverRolled() {
         {"paramFadeSec", "an automation preference, not a look"},
         {"fluidQuality", "a performance setting, not a look"},
         {"fluidAutoQuality", "retired: nothing steps the fluid tier down"},
+        {"pixelate", "retired: the effect is gone"},
         {"fluidSpawnProgress", "how much the song itself drives the look"},
         {"fluidParticlesEnabled", "the fluid particle layer's master switch"},
         {"fluidDyeEnabled", "the fluid ink layer's master switch"},

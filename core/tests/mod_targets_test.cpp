@@ -44,7 +44,7 @@ const std::vector<std::pair<const char*, const char*>> kOldTargets = {
     {"NONE", "UNIVERSAL"}, {"SPEED", "SCENE_CLOCK"}, {"ZOOM", "UNIVERSAL"}, {"ROTATION", "UNIVERSAL"},
     {"SWAY", "UNIVERSAL"}, {"RETIRED_5", "UNIVERSAL"}, {"DRIFT_X", "UNIVERSAL"}, {"DRIFT_Y", "UNIVERSAL"},
     {"WARP", "UNIVERSAL"}, {"RIPPLE", "UNIVERSAL"}, {"MORPH", "SHADER_LOOK"}, {"TWIST", "UNIVERSAL"},
-    {"TILE", "UNIVERSAL"}, {"PIXELATE", "UNIVERSAL"}, {"POSTERIZE", "UNIVERSAL"}, {"COLOR_SHIFT", "UNIVERSAL"},
+    {"TILE", "UNIVERSAL"}, {"RETIRED_13", "UNIVERSAL"}, {"POSTERIZE", "UNIVERSAL"}, {"COLOR_SHIFT", "UNIVERSAL"},
     {"PALETTE_MIX", "SHADER_LOOK"}, {"SATURATION", "UNIVERSAL"}, {"BRIGHTNESS", "UNIVERSAL"}, {"INTENSITY", "UNIVERSAL"},
     {"BLOOM", "UNIVERSAL"}, {"TEMPERATURE", "UNIVERSAL"}, {"TURBULENCE", "TURBULENCE"}, {"CHROMA_AB", "UNIVERSAL"},
     {"VIGNETTE", "UNIVERSAL"}, {"RETIRED_25", "UNIVERSAL"}, {"FISHEYE", "UNIVERSAL"}, {"PARTICLE_SIZE", "PARTICLE_SPRITE"},
@@ -185,12 +185,13 @@ void legacyTargetsKeepTheirLightAndScale() {
         }
         check(kParamMods[static_cast<size_t>(slot)].scale == want, std::string(modtargets::name(t)) + " keeps its scale");
     }
-    check(paramSlotOf(T::None) < 0 && paramSlotOf(T::Macro) < 0 && paramSlotOf(T::Lfo1Rate) < 0 && paramSlotOf(T::Retired25) < 0,
+    check(paramSlotOf(T::None) < 0 && paramSlotOf(T::Macro) < 0 && paramSlotOf(T::Lfo1Rate) < 0 && paramSlotOf(T::Retired13) < 0 &&
+              paramSlotOf(T::Retired25) < 0,
           "None, Macro, the chained and the retired targets write no field");
 }
 
 bool retired(LfoTarget t) {
-    return t == LfoTarget::Retired5 || t == LfoTarget::Retired25 || t == LfoTarget::Retired37 || t == LfoTarget::Retired38;
+    return t == LfoTarget::Retired5 || t == LfoTarget::Retired13 || t == LfoTarget::Retired25 || t == LfoTarget::Retired37 || t == LfoTarget::Retired38;
 }
 
 void onlyTheRetiredSlotsAreHidden() {
@@ -228,23 +229,11 @@ void reachFollowsTheScope() {
     check(modtargets::reaches(LfoTarget::FluidCurl, "fluid"), "Fluid curl reaches Fluid");
     check(!modtargets::reaches(LfoTarget::FluidCurl, "julia"), "Fluid curl does not reach a shader style");
     check(modtargets::reaches(LfoTarget::Lfo2Depth, "fluid"), "a chained target reaches every style");
-    for (LfoTarget t : {LfoTarget::Retired5, LfoTarget::Retired25, LfoTarget::Retired37, LfoTarget::Retired38}) {
+    for (LfoTarget t : {LfoTarget::Retired5, LfoTarget::Retired13, LfoTarget::Retired25, LfoTarget::Retired37, LfoTarget::Retired38}) {
         check(!modtargets::reaches(t, "julia"), "a retired slot reaches nothing");
     }
     check(static_cast<int>(LfoTarget::Retired37) == 37 && static_cast<int>(LfoTarget::Retired38) == 38, "the water slots keep their ordinals");
     check(!modtargets::reaches(static_cast<LfoTarget>(99), "julia"), "an unknown target reaches nothing");
-}
-
-void musicActionsReachWhatTheirTargetsReach() {
-    for (const auto& id : catalogue::allIds()) {
-        std::uint32_t want = 0;
-        for (int a = 0; a < kMusicActionCount; ++a) {
-            if (modtargets::reaches(musicActionTarget(static_cast<MusicAction>(a)), id)) want |= 1u << a;
-        }
-        check(modtargets::musicActionsFor(id) == want, "music actions of " + id);
-    }
-    // Every action's target is a universal one today, so every style offers all seven.
-    check(modtargets::musicActionsFor("fluid") == (1u << kMusicActionCount) - 1u, "Fluid offers every action");
 }
 
 void chainedTargetsSteerTheirSlot() {
@@ -345,7 +334,8 @@ void textCarriesEveryRow() {
     check(t.rfind("modulation|3\n", 0) == 0, "header first");
     check(hasLine(t, "config|2|0.05|60|0.3|3"), "config row: default rate, rate range, default depth, slots");
     check(hasLine(t, "target|10|MORPH|SHADER_LOOK|-1|1"), "a scene target row");
-    check(hasLine(t, "target|5|RETIRED_5|UNIVERSAL|-1|0") && hasLine(t, "target|25|RETIRED_25|UNIVERSAL|-1|0"),
+    check(hasLine(t, "target|5|RETIRED_5|UNIVERSAL|-1|0") && hasLine(t, "target|13|RETIRED_13|UNIVERSAL|-1|0") &&
+              hasLine(t, "target|25|RETIRED_25|UNIVERSAL|-1|0"),
           "the retired rows are not offered");
     check(hasLine(t, "target|37|RETIRED_37|UNIVERSAL|-1|0") && hasLine(t, "target|38|RETIRED_38|UNIVERSAL|-1|0"),
           "nor are the Water style's and the ripple overlay's old slots");
@@ -396,7 +386,6 @@ int main(int argc, char** argv) {
     onlyTheRetiredSlotsAreHidden();
     targetsFollowTheirMetaRow();
     reachFollowsTheScope();
-    musicActionsReachWhatTheirTargetsReach();
     chainedTargetsSteerTheirSlot();
     followersStartUpOnly();
     pickersOfferWhatTheEngineRuns();

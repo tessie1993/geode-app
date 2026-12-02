@@ -134,6 +134,8 @@ director_reach_test | stub | core/tests/director_reach_test.cpp core/viz/resolve
 scene_residency_test | core | core/tests/scene_residency_test.cpp |
 # The program-binary cache's crash sentinel, shared by every renderer in the process (#381).
 cache_sentinels_test | mt | core/tests/cache_sentinels_test.cpp |
+# A style armed alone when its process died in the GPU driver (or in an ANR on the stage), twice, is off for that driver.
+style_quarantine_test | mt | core/tests/style_quarantine_test.cpp core/util/Sha256.cpp |
 sound_test | core | core/tests/sound_test.cpp core/sound/*.cpp |
 # Absolute loudness and the drive: a quiet sparse pad is low, a loud dense loop high, no normalising.
 absolute_level_test | core | core/tests/absolute_level_test.cpp core/sound/*.cpp |
@@ -452,7 +454,7 @@ reaction_text_test | stub | core/tests/reaction_text_test.cpp core/viz/modulatio
 # --- Modulation document host tests
 # The user's modulation (core/viz/modulation/ModDocument, ModCatalog): saved waves, envelopes and routes still read,
 # a forgiving read lands on a default or inside a range, every edit clamps, the pickers list what runs,
-# and Customize › Music's moment and action rows equal core/tests/mod_catalog_music.txt.
+# and the "On a moment" picker's moment rows equal core/tests/mod_catalog_music.txt.
 mod_document_test | stub | core/tests/mod_document_test.cpp core/viz/modulation/ModDocument.cpp core/viz/modulation/ModCatalog.cpp \
     core/api/geode_modulation_api.cpp core/util/Json.cpp core/viz/modulation/ReactionText.cpp core/viz/modulation/ModTargets.cpp \
     core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp \

@@ -147,10 +147,10 @@ inline bool isMuted(const Config& c, int source, int target) {
     return false;
 }
 
-// The row's own routes of the matrix: the route's source belongs to a Moment (hand::momentOf), or is the
+// The row's own routes of the matrix: the route's source belongs to a Moment (momentOfSource), or is the
 // trigger of one of the Responder's. -1 for a source no row claims (a level, an EQ band, the tempo, a phase).
 inline int rowOfSource(ReactSource s) {
-    const int m = hand::momentOf(s);
+    const int m = momentOfSource(s);
     if (m >= 0) return m;
     switch (s) {
         case ReactSource::Beat: return static_cast<int>(Moment::Beat);

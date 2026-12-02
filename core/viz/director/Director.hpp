@@ -36,7 +36,9 @@ namespace geode::viz {
 //               second, where Form has moved the downbeat). How it lands is the feeling's: peace,
 //               tenderness and transcendence glide in over up to two bars, power and joy over a beat
 //               (changeBars). The bar is whatever the tracker hears; no tempo is preferred,
-//               and with none heard the look lands over the tuning's plain seconds (changeSeconds)
+//               and with none heard the look lands over the tuning's plain seconds (changeSeconds). A long
+//               stretch's or a modulation's look due near a phrase's start waits for its first bar
+//               (viz/director/ChangeGate, Tune::PhraseNearBars)
 //   the build   while Form says the song is in a build, the look leans toward the drop over four bars:
 //               faster, closer, rougher. The drop's cut takes it away; a build that fades without one
 //               lets go over a bar. It follows Form's state, never a level or a hit
@@ -271,6 +273,8 @@ private:
     // The song's arc, 0..1, and the phrases heard this song.
     float arc_ = 0.0f;
     int phrases_ = 0;
+    // The metre the beat grid reads (viz/modulation/BeatGrid), for where the phrase is.
+    int meter_ = 4;
 };
 
 namespace director {

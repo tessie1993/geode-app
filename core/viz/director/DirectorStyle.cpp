@@ -16,21 +16,6 @@ namespace {
 std::mutex gLock;
 std::optional<StyleIntent> gIntent;  // guarded by gLock
 
-// The pool as the shell sent it, one id a line, every line kept so an index is the shell's own.
-std::vector<std::string_view> poolOf(std::string_view ids) {
-    std::vector<std::string_view> out;
-    if (ids.empty()) return out;
-    while (true) {
-        const size_t nl = ids.find('\n');
-        std::string_view line = ids.substr(0, nl);
-        if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
-        out.push_back(line);
-        if (nl == std::string_view::npos) break;
-        ids.remove_prefix(nl + 1);
-    }
-    return out;
-}
-
 // splitmix64's finaliser, which spreads the intent's draw over a style's entries.
 uint64_t spread(uint64_t x) {
     x += 0x9E3779B97F4A7C15ull;
@@ -49,8 +34,8 @@ int entriesOf(const std::vector<std::string_view>& pool, std::string_view id) {
 // The pool entry a step to `id` lands on, or -1. A style the shell lists once is that entry. One listed
 // more than once (a saved look of it, once per look), all under its one id: the step lands on one of them from the
 // intent's `draw`, never the one on screen while another is there.
-int entryOf(const std::vector<std::string_view>& pool, std::string_view id, int onScreen, uint64_t draw) {
-    if (id.empty()) return -1;
+int entryOf(const std::vector<std::string_view>& pool, std::string_view id, int onScreen, uint64_t draw, const style_bag::Bag* skip = nullptr) {
+    if (id.empty() || (skip != nullptr && skip->played(id))) return -1;
     std::vector<int> at;
     for (size_t i = 0; i < pool.size(); ++i) {
         if (pool[i] == id) at.push_back(static_cast<int>(i));
@@ -74,7 +59,8 @@ int familyOf(const std::string& id) {
 
 // The next style along the catalogue's order from `from` that the pool holds and is not `from`. With none, and
 // `from` listed more than once (a pool of saved looks of one style alone), another of its own entries.
-int progress(const std::vector<std::string_view>& pool, const std::string& from, int onScreen, uint64_t draw) {
+int progress(const std::vector<std::string_view>& pool, const std::string& from, int onScreen, uint64_t draw,
+             const style_bag::Bag* skip = nullptr) {
     const auto& all = catalogue::allIds();
     const int n = static_cast<int>(all.size());
     if (n == 0) return kKeep;
@@ -89,14 +75,16 @@ int progress(const std::vector<std::string_view>& pool, const std::string& from,
     for (int j = 1; j <= n; ++j) {
         const std::string& next = all[static_cast<size_t>(((at + j) % n + n) % n)];
         if (next == known) continue;
-        const int i = entryOf(pool, next, onScreen, draw);
+        const int i = entryOf(pool, next, onScreen, draw, skip);
         if (i >= 0) return i;
     }
+    if (skip != nullptr) return kKeep;
     return entriesOf(pool, known) > 1 ? entryOf(pool, known, onScreen, draw) : kKeep;
 }
 
 // The first style the pool holds in the family after `from`'s, family by family.
-int leap(const std::vector<std::string_view>& pool, const std::string& from, int onScreen, uint64_t draw) {
+int leap(const std::vector<std::string_view>& pool, const std::string& from, int onScreen, uint64_t draw,
+         const style_bag::Bag* skip = nullptr) {
     const auto& families = catalogue::pickerFamilies();
     const int count = static_cast<int>(families.size());
     const int at = familyOf(from);
@@ -104,11 +92,11 @@ int leap(const std::vector<std::string_view>& pool, const std::string& from, int
         const auto& family = families[static_cast<size_t>(((at + k) % count + count) % count)];
         if (static_cast<int>(&family - families.data()) == at) continue;
         for (const std::string& id : family.ids) {
-            const int i = entryOf(pool, id, onScreen, draw);
+            const int i = entryOf(pool, id, onScreen, draw, skip);
             if (i >= 0) return i;
         }
     }
-    return progress(pool, from, onScreen, draw);
+    return progress(pool, from, onScreen, draw, skip);
 }
 
 // The remembered style's family, `step` styles on from it (wrapping inside the family), the first one the
@@ -132,27 +120,8 @@ int returnTo(const std::vector<std::string_view>& pool, const StyleIntent& inten
     return own >= 0 ? own : progress(pool, from, onScreen, intent.draw);
 }
 
-}  // namespace
-
-void publishStyleIntent(const StyleIntent& intent) {
-    std::lock_guard<std::mutex> guard(gLock);
-    gIntent = intent;
-}
-
-int pickStyle(std::string_view ids, int onScreen) {
-    std::optional<StyleIntent> intent;
-    {
-        std::lock_guard<std::mutex> guard(gLock);
-        intent.swap(gIntent);
-    }
-    if (!intent) return kNoIntent;
-    return pickFor(*intent, ids, onScreen);
-}
-
-int pickFor(const StyleIntent& intent, std::string_view ids, int onScreen) {
-    if (intent.kind == StyleIntent::Kind::None) return kNoIntent;
-    const std::vector<std::string_view> pool = poolOf(ids);
-    if (pool.empty()) return kKeep;
+// The intent's rule over the pool, passing the styles `skip` has played this round.
+int rule(const StyleIntent& intent, const std::vector<std::string_view>& pool, int onScreen, const style_bag::Bag* skip) {
     // The style on screen: the director's own word for it, else the shell's.
     const bool shown = onScreen >= 0 && onScreen < static_cast<int>(pool.size());
     const std::string from = !intent.from.empty() ? intent.from : (shown ? std::string(pool[static_cast<size_t>(onScreen)]) : std::string());
@@ -165,11 +134,62 @@ int pickFor(const StyleIntent& intent, std::string_view ids, int onScreen) {
     switch (intent.kind) {
         case StyleIntent::Kind::Return:
             return intent.remembered.empty() ? progress(pool, from, onScreen, intent.draw) : returnTo(pool, intent, from, onScreen);
-        case StyleIntent::Kind::Leap: return leap(pool, from, onScreen, intent.draw);
-        case StyleIntent::Kind::Progress: return progress(pool, from, onScreen, intent.draw);
+        case StyleIntent::Kind::Leap: return leap(pool, from, onScreen, intent.draw, skip);
+        case StyleIntent::Kind::Progress: return progress(pool, from, onScreen, intent.draw, skip);
         case StyleIntent::Kind::None: break;
     }
     return kNoIntent;
+}
+
+}  // namespace
+
+std::vector<std::string_view> poolOf(std::string_view ids) {
+    std::vector<std::string_view> out;
+    if (ids.empty()) return out;
+    while (true) {
+        const size_t nl = ids.find('\n');
+        std::string_view line = ids.substr(0, nl);
+        if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
+        out.push_back(line);
+        if (nl == std::string_view::npos) break;
+        ids.remove_prefix(nl + 1);
+    }
+    return out;
+}
+
+void publishStyleIntent(const StyleIntent& intent) {
+    std::lock_guard<std::mutex> guard(gLock);
+    gIntent = intent;
+}
+
+int pickStyle(std::string_view ids, int onScreen, style_bag::Bag* bag) {
+    std::optional<StyleIntent> intent;
+    {
+        std::lock_guard<std::mutex> guard(gLock);
+        intent.swap(gIntent);
+    }
+    if (!intent) return kNoIntent;
+    return pickFor(*intent, ids, onScreen, bag);
+}
+
+int pickFor(const StyleIntent& intent, std::string_view ids, int onScreen, style_bag::Bag* bag) {
+    if (intent.kind == StyleIntent::Kind::None) return kNoIntent;
+    const std::vector<std::string_view> pool = poolOf(ids);
+    if (pool.empty()) return kKeep;
+    const bool steps = bag != nullptr && intent.progress &&
+                       (intent.kind == StyleIntent::Kind::Progress || intent.kind == StyleIntent::Kind::Leap);
+    int pick = kKeep;
+    if (steps) {
+        // A step along the catalogue passes what played this round; a round all played starts the next.
+        const std::string_view shown =
+            onScreen >= 0 && onScreen < static_cast<int>(pool.size()) ? pool[static_cast<size_t>(onScreen)] : std::string_view{};
+        const std::vector<std::string_view> styles = style_bag::Bag::distinct(pool);
+        if (bag->spent(styles, shown)) bag->startRound(styles.size());
+        pick = rule(intent, pool, onScreen, bag);
+    }
+    if (!steps || pick < 0) pick = rule(intent, pool, onScreen, nullptr);
+    if (bag != nullptr && pick >= 0 && pick < static_cast<int>(pool.size())) bag->note(pool[static_cast<size_t>(pick)]);
+    return pick;
 }
 
 }  // namespace geode::viz::director

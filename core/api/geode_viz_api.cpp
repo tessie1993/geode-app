@@ -27,11 +27,11 @@
 #include "util/WorkHint.hpp"
 #include "viz/styles/catalogue/Catalogue.hpp"
 #include "audio/ingest/LayerMix.hpp"
-#include "viz/director/AutoDraw.hpp"
 #include "viz/director/AutoPlan.hpp"
 #include "viz/director/Director.hpp"
 #include "viz/director/DirectorReach.hpp"
 #include "viz/director/DirectorStyle.hpp"
+#include "viz/director/StyleBag.hpp"
 #include "viz/input/GyroLook.hpp"
 #include "viz/input/TapAlong.hpp"
 #include "viz/LayerPick.hpp"
@@ -879,12 +879,15 @@ const char* geode_director_tuning_with(const char* tuning, int index, float valu
 
 int geode_auto_pick_among(const char* ids, int on_screen, int director_moment) {
     const std::string pool = text(ids);
+    // Auto's no-repeat bag (viz/director/StyleBag): a draw takes a style not played this round, and a moment's step
+    // along the catalogue passes the played ones.
+    auto& shared = style_bag::detail::shared();
+    std::lock_guard<std::mutex> lock(shared.lock);
     if (director_moment != 0) {
-        const int pick = director::pickStyle(pool, on_screen);
+        const int pick = director::pickStyle(pool, on_screen, &shared.bag);
         if (pick != director::kNoIntent) return pick;
     }
-    const int count = pool.empty() ? 0 : static_cast<int>(std::count(pool.begin(), pool.end(), '\n')) + 1;
-    return auto_draw::pick(count, on_screen);
+    return shared.bag.pick(director::poolOf(pool), on_screen);
 }
 
 const char* geode_auto_draw(const char* locked_styles, const char* current_style, const char* preset_styles,
@@ -902,8 +905,8 @@ const char* geode_auto_draw(const char* locked_styles, const char* current_style
         return out;
     };
     const auto locked = lines(locked_styles);
-    const auto pool = auto_plan::pool(lines(geode_catalogue_style_ids(GEODE_STYLE_AUTO_DRAW)),
-                                      std::set<std::string>(locked.begin(), locked.end()), text(current_style),
+    const auto pool = auto_plan::pool(lines(geode_catalogue_style_ids(GEODE_STYLE_AUTO_DRAW)), auto_plan::refused(locked),
+                                      text(current_style),
                                       lines(preset_styles), preset_on_screen, sources);
     const int pick = geode_auto_pick_among(pool.ids.c_str(), pool.onScreen, (sources & GEODE_AUTO_DRAW_KEEP_LOOK) ? 1 : 0);
     if (pick < 0 || pick >= static_cast<int>(pool.entries.size())) return nullptr;

@@ -10,6 +10,7 @@
 // passed, so it aborts if reached; GlProber's error drain is a no-op.
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -19,6 +20,7 @@
 #include <string>
 #include <vector>
 
+#include "viz/director/ChangeGate.hpp"
 #include "viz/gl/GlProber.hpp"
 #include "viz/gl/ScenePrep.hpp"
 #include "viz/passes/Transition.hpp"
@@ -435,6 +437,9 @@ struct RendererModel {
     std::string requested, active, layer;
     double nowS = 0.0;
     Frame current;
+    // An automatic change's gate (viz/director/ChangeGate), stepped on `grid` as Renderer::resolveActiveScene does.
+    change_gate::Gate gate;
+    change_gate::Grid grid;
 
     explicit RendererModel(TransitionPrograms& programs) : transitions(programs) {}
     ~RendererModel() {
@@ -485,8 +490,14 @@ struct RendererModel {
         builds.beginFrame();
         const int before = fake::gl.compiles;
         if (!pick.empty()) transitions.warm(pick);
+        const bool wholeBefore = builtScenes.count(requested) != 0;
         const bool ready = readyScene(requested);
-        current.switched = ready && requested != active;
+        bool lands = true;
+        if (gate.waiting()) {
+            lands = gate.step(grid, 1.0f / 60.0f, wholeBefore && ready);
+            if (lands || requested == active) gate.clear();
+        }
+        current.switched = ready && requested != active && lands;
         if (current.switched) active = requested;
         if (builds.transitionsMayStep(sceneStager.idle(), current.switched, !ready && prep.active()) &&
             transitions.staging()) {
@@ -540,6 +551,85 @@ void atMostOneBlockingCompilePerFrameAcrossBothStagers() {
     }
 }
 
+// A beat grid at `bpm`, four beats a bar, at time t (0 a phrase's first downbeat), as Rhythm reports it.
+GeodeSoundFrame gridAt(float bpm, float t, float dt) {
+    GeodeSoundFrame f{};
+    f.bpm = bpm;
+    f.beatConf = 0.8f;
+    const float beat = 60.0f / bpm;
+    const double beats = static_cast<double>(t) / beat;
+    const long index = static_cast<long>(std::floor(beats));
+    const float phase = static_cast<float>(beats - static_cast<double>(index));
+    const long bar = (index / 4) % 8;
+    f.beatPhase = phase;
+    f.barPhase = (static_cast<float>(index % 4) + phase) / 4.0f;
+    f.phrasePhase = (static_cast<float>(bar) + f.barPhase) / 8.0f;
+    const bool crossed = std::floor(static_cast<double>(t - dt) / beat) < std::floor(beats);
+    f.beat = crossed ? 1.0f : 0.0f;
+    f.downbeat = crossed && index % 4 == 0 ? 1.0f : 0.0f;
+    f.phrase = f.downbeat > 0.0f && bar == 0 ? 1.0f : 0.0f;
+    return f;
+}
+
+// Pre-warm: Auto's change is asked for mid-bar, its style is staged at once (the scenes' stager compiles it over
+// the next frames, the transitions' warmed pick after), and it comes on screen on the next bar line, on a frame
+// that compiles nothing and builds no scene. Without the gate the same change switched on the frame that built it,
+// mid-bar.
+void aScheduledChangeIsWarmBeforeItsMark() {
+    for (const bool gated : {true, false}) {
+        fake::newContext();
+        const ShaderSource source(&assets);
+        TransitionPrograms programs(source, nullptr);
+        std::string error;
+        programs.create(kVert, &error);
+        RendererModel renderer(programs);
+        renderer.requested = "first";
+        for (int frame = 0; frame < 8 && renderer.active.empty(); ++frame) renderer.frame();
+        const float bpm = 128.0f;
+        const float beat = 60.0f / bpm;
+        const float dt = 1.0f / 60.0f;
+        int meter = 4;
+        float t = 0.0f;
+        const float ask = (2.0f * 4.0f + 1.5f) * beat;
+        std::vector<RendererModel::Frame> frames;
+        int askedFrame = -1;
+        int firstBuild = -1;
+        int switched = -1;
+        change_gate::Grid atSwitch;
+        for (int i = 0; t < 12.0f; ++i, t += dt) {
+            renderer.grid = change_gate::gridOf(gridAt(bpm, t, dt), meter);
+            std::string pick;
+            if (askedFrame < 0 && t >= ask) {
+                askedFrame = i;
+                renderer.requested = "second";
+                if (gated) renderer.gate.request(change_gate::Kind::Look, renderer.grid, {});
+                pick = "a";
+            }
+            frames.push_back(renderer.frame(pick));
+            if (askedFrame >= 0 && firstBuild < 0 && frames.back().sceneWorked) firstBuild = i;
+            if (frames.back().switched) {
+                switched = i;
+                atSwitch = renderer.grid;
+                break;
+            }
+        }
+        if (!gated) {
+            check(switched >= 0 && frames[static_cast<size_t>(switched)].sceneWorked &&
+                      atSwitch.beatsSince(change_gate::Mark::Bar) > change_gate::kLateBeats,
+                  "ungated, the change switches mid-bar on the frame that builds it");
+            continue;
+        }
+        check(firstBuild == askedFrame, "the next style is asked for, and staged, the frame Auto asks");
+        check(switched > firstBuild + 2, "well before its mark");
+        check(switched >= 0 && atSwitch.beatsSince(change_gate::Mark::Bar) <= change_gate::kLateBeats && atSwitch.barInPhrase == 3,
+              "it comes on screen on the next bar line");
+        const RendererModel::Frame& at = frames[static_cast<size_t>(switched)];
+        check(at.compiles == 0 && !at.sceneWorked && at.transitionCompiles == 0, "on a frame that compiles and builds nothing");
+        check(programs.ready("a"), "with its warmed transition compiled in the frames between");
+        for (int i = askedFrame; i < switched; ++i) check(!frames[static_cast<size_t>(i)].switched, "nothing switches before the mark");
+    }
+}
+
 // Kills a random pick's program lingering in the transitions' stager: a pick is warmed, the switch comes before it
 // compiles (so the change crossfades), and the next pick is warmed. Nothing asks for the first one again, so once the
 // stager is idle its program joins the LRU (and leaves with its eviction) instead of staying until release().
@@ -573,6 +663,7 @@ int main() {
     aTransitionStepSpendsTheSliceItIsGiven();
     atMostOneBlockingCompilePerFrameAcrossBothStagers();
     anOrphanedPickDoesNotLingerInTheStager();
+    aScheduledChangeIsWarmBeforeItsMark();
     if (failures != 0) {
         std::printf("%d transition programs check(s) failed\n", failures);
         return 1;

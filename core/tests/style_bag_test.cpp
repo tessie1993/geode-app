@@ -1,0 +1,159 @@
+// Host test of Auto's no-repeat bag (viz/director/StyleBag) and the pool it draws from (viz/director/AutoPlan): no
+// style comes back until every other in the pool has played, and the last of a round is held back from the next's
+// start; a style the entitlement refuses or this driver quarantined is never in the pool; the same seed draws the
+// same order; saved looks of one style are that style; the director's step along the catalogue passes the styles
+// played this round (viz/director/DirectorStyle) and joins it.
+#include <cstdint>
+#include <cstdio>
+#include <set>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "viz/director/AutoPlan.hpp"
+#include "viz/director/DirectorStyle.hpp"
+#include "viz/director/StyleBag.hpp"
+#include "viz/styles/catalogue/Catalogue.hpp"
+
+namespace plan = geode::viz::auto_plan;
+namespace bag = geode::viz::style_bag;
+namespace catalogue = geode::viz::catalogue;
+namespace director = geode::viz::director;
+
+namespace {
+
+int failures = 0;
+
+void check(bool ok, const std::string& what) {
+    if (!ok) {
+        std::printf("FAIL %s\n", what.c_str());
+        ++failures;
+    }
+}
+
+std::vector<std::string_view> views(const std::vector<std::string>& ids) { return {ids.begin(), ids.end()}; }
+
+std::vector<std::string> styles(int n) {
+    std::vector<std::string> out;
+    for (int i = 0; i < n; ++i) out.push_back("style" + std::to_string(i));
+    return out;
+}
+
+// Draws `count` picks as the shell would: each pick goes on screen.
+std::vector<std::string> draws(bag::Bag& b, const std::vector<std::string>& pool, int count, int onScreen = 0) {
+    std::vector<std::string> out;
+    const auto lines = views(pool);
+    for (int i = 0; i < count; ++i) {
+        onScreen = b.pick(lines, onScreen);
+        out.push_back(pool[static_cast<size_t>(onScreen)]);
+    }
+    return out;
+}
+
+void testNoRepeatUntilThePoolHasPlayed() {
+    const auto pool = styles(12);
+    bag::Bag b(7);
+    const auto picks = draws(b, pool, 11 + 11 * 5);
+    // The style on screen when Auto starts counts as played: eleven picks are the other eleven.
+    std::set<std::string> first(picks.begin(), picks.begin() + 11);
+    check(first.size() == 11 && first.count(pool[0]) == 0, "a round draws every other style once");
+    for (size_t at = 11; at + 12 <= picks.size(); at += 12) {
+        const std::set<std::string> round(picks.begin() + static_cast<long>(at), picks.begin() + static_cast<long>(at) + 12);
+        check(round.size() == 12, "each later round draws every style once");
+    }
+    // The last quarter of a round is held back from the start of the next.
+    for (size_t at = 11; at + 3 <= picks.size(); at += 12) {
+        const std::set<std::string> tail(picks.begin() + static_cast<long>(at) - 3, picks.begin() + static_cast<long>(at));
+        for (size_t k = at; k < at + 3 && k < picks.size(); ++k) check(tail.count(picks[k]) == 0, "a round's last styles never open the next");
+    }
+    for (size_t k = 1; k < picks.size(); ++k) check(picks[k] != picks[k - 1], "never the style on screen");
+}
+
+void testSeeded() {
+    const auto pool = styles(9);
+    bag::Bag a(42);
+    bag::Bag again(42);
+    bag::Bag other(43);
+    const auto one = draws(a, pool, 40);
+    check(one == draws(again, pool, 40), "the same seed draws the same order");
+    check(one != draws(other, pool, 40), "another seed another");
+}
+
+void testRefusedAndQuarantinedNeverDrawn() {
+    const auto all = styles(8);
+    const std::vector<std::string> locked{"style2", "style5"};
+    plan::markOff("style6");
+    const auto refused = plan::refused(locked);
+    check(refused.count("style2") == 1 && refused.count("style5") == 1 && refused.count("style6") == 1, "the pool refuses the locked and the quarantined");
+    const plan::Pool pool = plan::pool(all, refused, "style0", {"style6", "style3"}, -1, plan::kDrawStyles | plan::kDrawPresets);
+    bag::Bag b(3);
+    const auto lines = director::poolOf(pool.ids);
+    int onScreen = pool.onScreen;
+    for (int i = 0; i < 200; ++i) {
+        onScreen = b.pick(lines, onScreen);
+        const std::string_view id = lines[static_cast<size_t>(onScreen)];
+        check(id != "style2" && id != "style5" && id != "style6", "a locked or quarantined style is never drawn");
+    }
+}
+
+void testSavedLooksAreTheirStyle() {
+    // Two saved looks of style1 and the styles: style1 is one style of three.
+    const std::vector<std::string> pool{"style0", "style1", "style2", "style1"};
+    bag::Bag b(11);
+    std::vector<std::string> picks = draws(b, pool, 2, 0);
+    check(std::set<std::string>(picks.begin(), picks.end()).size() == 2 && picks[0] != "style0" && picks[1] != "style0",
+          "two saved looks of one style do not make it come back twice a round");
+    // A pool of one style's looks alone steps between them.
+    const std::vector<std::string> looks{"style4", "style4", "style4"};
+    const auto lines = views(looks);
+    int onScreen = 0;
+    for (int i = 0; i < 6; ++i) {
+        const int next = b.pick(lines, onScreen);
+        check(next >= 0 && next != onScreen, "one style's looks: another of them");
+        onScreen = next;
+    }
+    check(b.pick({}, -1) == -1, "an empty pool draws nothing");
+}
+
+void testDirectorStepsPassThePlayed() {
+    const auto& all = catalogue::allIds();
+    check(all.size() > 6, "the catalogue lists styles");
+    std::vector<std::string> some(all.begin(), all.begin() + 6);
+    std::string text;
+    for (const auto& id : some) text += (text.empty() ? "" : "\n") + id;
+    director::StyleIntent step;
+    step.kind = director::StyleIntent::Kind::Progress;
+    step.from = some[0];
+    bag::Bag b(5);
+    b.note(some[1]);
+    check(director::pickFor(step, text, 0, &b) == 2, "a step along the catalogue passes a style played this round");
+    check(b.played(some[2]), "and the style it lands on joins the round");
+    check(director::pickFor(step, text, 0) == 1, "without the bag, the next along as before");
+    for (const auto& id : some) b.note(id);
+    const int again = director::pickFor(step, text, 0, &b);
+    check(again > 0, "a round all played starts the next");
+    director::StyleIntent back;
+    back.kind = director::StyleIntent::Kind::Return;
+    back.from = some[3];
+    back.remembered = some[0];
+    bag::Bag fresh(5);
+    fresh.note(some[0]);
+    const int ret = director::pickFor(back, text, 3, &fresh);
+    check(ret == director::pickFor(back, text, 3), "a return brings its own family back whatever has played");
+}
+
+}  // namespace
+
+int main() {
+    testNoRepeatUntilThePoolHasPlayed();
+    testSeeded();
+    testRefusedAndQuarantinedNeverDrawn();
+    testSavedLooksAreTheirStyle();
+    testDirectorStepsPassThePlayed();
+    if (failures != 0) {
+        std::printf("style_bag_test: %d failed\n", failures);
+        return 1;
+    }
+    std::printf("style_bag_test: all passed\n");
+    return 0;
+}

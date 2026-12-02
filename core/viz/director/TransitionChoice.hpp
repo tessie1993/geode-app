@@ -16,7 +16,7 @@
 //   fades for the length itself. No tempo enters either. Until Settings has a row for the automatic time,
 //   the ratio is the rule.
 // Auto marks its changes here (geode_auto_mark_change) before it makes them; each renderer reads the mark
-// for the style it switches to. Host-tested in
+// for the style as it is asked for (its switch then waits for the music: viz/director/ChangeGate). Host-tested in
 // core/tests/transition_choice_test.cpp.
 namespace geode::viz::transition_choice {
 
@@ -78,7 +78,7 @@ inline std::vector<std::string> pickerIds(const std::vector<std::string>& builtI
 }
 
 // Auto's marks: which style or preset its next change brings, and when. A mark is good for kMarkWindowS
-// (a new style is staged over a few frames before it switches) and is read once by each reader.
+// (the shell asks for the style a moment after marking it) and is read once by each reader.
 inline constexpr double kMarkWindowS = 5.0;
 inline constexpr size_t kMaxMarks = 8;
 

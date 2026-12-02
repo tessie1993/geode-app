@@ -218,6 +218,9 @@ Scene* Renderer::resolveActiveScene() {
             fail("");
         }
     }
+    // An automatic change waits for its mark on the music's grid while its style stages (viz/director/ChangeGate).
+    const change_gate::Grid grid = soundHeard_ ? change_gate::gridOf(soundFrame_, gateMeter_) : change_gate::Grid{};
+    if (requestedId != gateRequestId_) noteRequest(requestedId, grid);
     // A style turned off for crashing this driver draws a stand-in, every frame it stays requested: the style on
     // screen, else a free style proven on this driver, else the light one. An export draws no other.
     if (prep_.quarantined(requestedId) && !offscreen_.load(std::memory_order_relaxed)) {
@@ -230,9 +233,21 @@ Scene* Renderer::resolveActiveScene() {
     }
     // Live, a scene not built yet comes back null for a few frames while it is staged; the frame
     // keeps drawing activeScene_ (or a clear when there is none) until it is whole.
+    // Whole before this frame: the frame an automatic change lands on builds nothing.
+    const bool wholeBefore = builtScene(requestedId) != nullptr;
     Scene* requested = readyScene(requestedId);
     requestedPending_ = requested == nullptr;
     sceneJustSwitched_ = false;
+    if (changeGate_.waiting()) {
+        const bool lands = changeGate_.step(grid, gateDt_, wholeBefore && requested != nullptr);
+        if (lands || activeScene_ == nullptr || requested == activeScene_) {
+            changeGate_.clear();
+            heldParams_.reset();
+        } else if (requested != nullptr) {
+            // Whole, and waiting for its mark: the style on screen keeps drawing.
+            requested = activeScene_;
+        }
+    }
     if (requested && requested != activeScene_) {
         // The build ran inside this frame: the next one steps by 0, not by the build.
         restartClock();
@@ -249,10 +264,8 @@ Scene* Renderer::resolveActiveScene() {
             }
             // A library program still compiling: this change crossfades, and never switches look halfway through.
             if (!compositePass_.transitionReady(switchTransitionId_)) switchTransitionId_ = "fade";
-            // An export replays its switches as the user made them: never Auto's longer fade.
-            const bool automatic =
-                !offscreen_.load(std::memory_order_relaxed) && transition_choice::takeAuto(requested->id(), seenAutoMark_);
-            switchTransitionMs_ = transition_choice::durationMs(frameTransitionDurationMs_, automatic);
+            // An export replays its switches as the user made them: never Auto's longer fade (noteRequest).
+            switchTransitionMs_ = transition_choice::durationMs(frameTransitionDurationMs_, switchAutomatic_);
         }
         activeScene_ = requested;
         sceneJustSwitched_ = true;
@@ -260,6 +273,25 @@ Scene* Renderer::resolveActiveScene() {
         redrawSeconds_ = kRedrawSeconds;
     }
     return activeScene_;
+}
+
+// A new request: Auto's own (it marked the style before asking, transition_choice::markAuto) waits for its mark, a
+// live change by hand lands as soon as it is whole. Auto's change soon after this renderer's director asked for a
+// new style is that moment's (a drop's lands on the beat, a look's on the bar); any other is its timer's or its
+// playlist's (on the phrase). The look the last frame drew with holds until it lands, so a saved look's params
+// come in with its style.
+void Renderer::noteRequest(const std::string& requestedId, const change_gate::Grid& grid) {
+    gateRequestId_ = requestedId;
+    switchAutomatic_ = !offscreen_.load(std::memory_order_relaxed) && transition_choice::takeAuto(requestedId, seenAutoMark_);
+    changeGate_.clear();
+    heldParams_.reset();
+    if (!switchAutomatic_ || activeScene_ == nullptr || activeScene_->id() == requestedId) return;
+    using change_gate::Kind;
+    const Kind kind = sinceStyleMoment_ <= change_gate::kMomentSeconds ? (styleMomentDrop_ ? Kind::Drop : Kind::Look) : Kind::Timer;
+    const director::Tuning& tuning = frameSettings_.directorTuning ? *frameSettings_.directorTuning : director::defaultTuning();
+    changeGate_.request(kind, grid, change_gate::rulesOf(tuning));
+    if (changeGate_.mark() == change_gate::Mark::Now) return;
+    heldParams_ = latchedParams_;
 }
 
 // What the scenes hear: the live frame, or while Clock control holds the last frame, the sound the last drawn frame
@@ -288,8 +320,8 @@ SceneParams Renderer::resolveParams(float dt, float wallDt) {
     {
         // The frame latch: the shell's latest params, morph and configs reach the resolver as copies.
         std::lock_guard<std::mutex> lock(stateLock_);
-        requested = requestedParams_;
-        if (morphRequested_) {
+        requested = heldParams_ ? *heldParams_ : requestedParams_;
+        if (morphRequested_ && !heldParams_) {
             resolver_.beginMorph(morphRequestSec_);
             morphRequested_ = false;
         }
@@ -344,7 +376,11 @@ SceneParams Renderer::resolveParams(float dt, float wallDt) {
         std::lock_guard<std::mutex> lock(responderLock_);
         responderStatus_ = resolver_.responder().status();
     }
+    latchedParams_ = requested;
+    sinceStyleMoment_ += wallDt;
     if (out.styleMoments > 0) {
+        sinceStyleMoment_ = 0.0f;
+        styleMomentDrop_ = resolver_.director().lastReason() == Director::Reason::Drop;
         // The intent first, so a take that sees the count finds the moment's intent with it.
         {
             std::lock_guard<std::mutex> guard(directorIntentLock_);
@@ -702,6 +738,7 @@ void Renderer::renderFrame(double timeSeconds, GLuint targetFbo) {
     // A style turned off after this renderer reported on the request: say it again.
     if (quarantine_.frame(prep_.target(), monotonicSeconds()) && applyQuarantine()) reportedRequestId_.clear();
     const float wallDt = beginFrame(timeSeconds);
+    gateDt_ = wallDt;
     // The picture's step drives the responder, the waves and the sound; the simulations step by it through the
     // scene clock's scale (never backwards).
     const float musicDt = wallDt * musicRate_;

@@ -13,6 +13,7 @@
 #include "util/Trace.hpp"
 #include "viz/gl/BuildReport.hpp"
 #include "viz/styles/catalogue/Catalogue.hpp"
+#include "viz/director/AutoPlan.hpp"
 #include "viz/director/DirectorStyle.hpp"
 #include "viz/gl/GlProber.hpp"
 #include "viz/glsl/ShaderOverrides.hpp"
@@ -722,6 +723,8 @@ void Renderer::openQuarantine() {
 bool Renderer::applyQuarantine() {
     bool added = false;
     for (const std::string& id : quarantine_.quarantined()) {
+        // Auto never draws it, on any renderer of the process.
+        auto_plan::markOff(id);
         if (prep_.quarantined(id)) continue;
         GEODE_LOGW(kTag, "%s is off: it crashed this graphics driver twice", id.c_str());
         prep_.fail(id, build_report::text(id, build_report::Stage::Crash, ""), ScenePrep::Lasting::Yes);

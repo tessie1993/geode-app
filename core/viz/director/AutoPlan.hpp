@@ -165,6 +165,34 @@ inline Shared& shared() {
     return s;
 }
 
+struct Off {
+    std::mutex lock;
+    std::set<std::string> ids;
+};
+
+inline Off& off() {
+    static Off s;
+    return s;
+}
+
 }  // namespace detail
+
+// A style off in this process whatever the entitlement: quarantined for crashing this driver
+// (viz/gl/StyleQuarantine, which every renderer applies). Auto never draws it. Any thread.
+inline void markOff(const std::string& id) {
+    if (id.empty()) return;
+    auto& s = detail::off();
+    std::lock_guard<std::mutex> lock(s.lock);
+    s.ids.insert(id);
+}
+
+// What a draw refuses: the entitlement's `locked` and the styles off.
+inline std::set<std::string> refused(const std::vector<std::string>& locked) {
+    std::set<std::string> out(locked.begin(), locked.end());
+    auto& s = detail::off();
+    std::lock_guard<std::mutex> lock(s.lock);
+    out.insert(s.ids.begin(), s.ids.end());
+    return out;
+}
 
 }  // namespace geode::viz::auto_plan

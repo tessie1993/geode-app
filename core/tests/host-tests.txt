@@ -150,6 +150,13 @@ meter_test | core | core/tests/meter_test.cpp core/sound/*.cpp |
 director_test | stub | core/tests/director_test.cpp core/sound/*.cpp core/viz/director/Director.cpp core/viz/director/DirectorTuning.cpp \
     core/viz/modulation/Reactions.cpp core/viz/modulation/Lfo.cpp core/viz/CameraRig.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp \
     core/viz/modulation/VisualSafety.cpp |
+# When an automatic change lands on Rhythm's grid: a look on the bar or a near phrase, a timer tick on the phrase, a drop
+# on the beat, at once with no tempo, never past the wait; in 4/4 and 3/4, the same at any frame rate.
+change_gate_test | core | core/tests/change_gate_test.cpp |
+# Auto's no-repeat bag: no style twice until the pool has played, none refused or quarantined, seeded; the
+# director's steps pass the played ones.
+style_bag_test | stub | core/tests/style_bag_test.cpp core/viz/director/DirectorStyle.cpp core/viz/styles/catalogue/Catalogue.cpp \
+    core/viz/styles/catalogue/StyleCatalog.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp |
 # The raw-PCM hand-off: each pushed block reaches the scenes once, so a paused pulse decays.
 pcm_handoff_test | core | core/tests/pcm_handoff_test.cpp |
 # The PCM ingest ring: random chunk sizes and a mid-stream rate change, every sample once, in order, with its rate; the C ABI.

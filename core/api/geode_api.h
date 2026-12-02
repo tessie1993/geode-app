@@ -77,11 +77,12 @@ GEODE_API int         geode_director_tuning_range(int index, float* out4);
 GEODE_API float       geode_director_tuning_value(const char* text, int index);
 GEODE_API const char* geode_director_tuning_value_text(const char* text, int index);
 GEODE_API const char* geode_director_tuning_with(const char* text, int index, float value);
-/* Auto's pick at a director moment or a timer tick (core/viz/director/DirectorStyle, core/viz/director/AutoDraw): ids is the
+/* Auto's pick at a director moment or a timer tick (core/viz/director/DirectorStyle, core/viz/director/StyleBag): ids is the
  * shell's pool, one style id a line in its order (a saved look by its style's id);
  * on_screen the entry showing (-1 none). With director_moment, the style the moment's director asks for: a
  * returning section's family stepped on by its returns, else the next style along the catalogue; -1 to
- * keep the style on screen. Without one (or with no intent waiting) Auto's random draw, as geode_auto_pick. */
+ * keep the style on screen. Without one (or with no intent waiting) Auto's no-repeat draw (core/viz/director/StyleBag):
+ * a style not played this round; a moment's step along the catalogue passes the played ones too. */
 GEODE_API int         geode_auto_pick_among(const char* ids, int on_screen, int director_moment);
 /* Customize › Advanced › Layers (core/viz/LayerState, core/viz/LayerPick): a second style over the main one,
  * process-wide like geode_director_set, so live and export both draw it. Native keeps the
@@ -1510,7 +1511,7 @@ GEODE_API int             geode_auto_pick(int count, int on_screen);
  * screen now (after the shell put it up).
  * draw: Auto's draw (restarting the timed wait) among the sources (GEODE_AUTO_DRAW_* bits): the AutoDraw styles,
  * the saved looks (preset_styles, each one's style id a line),
- * none in locked_styles (one a line, what the entitlement refuses). preset_on_screen is the first saved look equal
+ * none in locked_styles (one a line, what the entitlement refuses) and none quarantined on this driver. preset_on_screen is the first saved look equal
  * to the one on screen (-1 for none). KEEP_LOOK is a moment's draw: no saved look,
  * and the style the director asks for (geode_auto_pick_among). Writes the entry's kind (GEODE_AUTO_KIND_*) and its
  * index in that list (the AutoDraw list for a style) to out2 and returns its style id, valid until this thread's

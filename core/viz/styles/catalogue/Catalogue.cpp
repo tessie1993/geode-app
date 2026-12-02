@@ -108,7 +108,8 @@ constexpr const char* kScopeNames[kScopeCount] = {
     "MARCH_DETAIL", "ENDLESS_ZOOM",    "TURBULENCE",  "DYE_DENSITY", "TRAIL_TOGGLE", "TRAIL_LENGTH", "TRAIL_ECHO",
     "PARTICLE_SPRITE", "FLUID_SIM",   "EMITTERS",  "JOURNEY",      "CYMATICS",
     "FLOW_FIELD_SIM",  "SPIN",            "FAMILY_FORM",   "FORMULA",
-    "SHAPES",          "SHADOW",          "ESCAPE",          "KNOBS",
+    "SHAPES",          "SHADOW",          "ESCAPE",          "KNOB_PULSE",      "KNOB_TEXTURE",   "KNOB_FLOW",
+    "KNOB_TONE",       "KNOB_BUILD",      "KNOB_SPACE",
 };
 
 constexpr const char* kLookNames[kLookCount] = {"FLOWING", "LIVING", "PSYCHEDELIC", "FRACTALS", "SPACE",
@@ -199,24 +200,29 @@ const std::vector<std::string>& noTrebleStyles() {
     }();
     return kList;
 }
-const std::vector<std::string>& noKnobStyles() {
-    static const std::vector<std::string> kList = [] {
-        std::vector<std::string> v = {
-#define X(id) id,
-            GEODE_NO_KNOB_STYLES(X)
+// The knobs a style's shader reads, bit k for knob k (StyleKnobReads.inc); every knob for one it does not list.
+struct KnobReads {
+    const char* id;
+    unsigned mask;
+};
+constexpr KnobReads kKnobReads[] = {
+#define X(id, mask) {id, mask},
+    GEODE_STYLE_KNOB_READS(X)
 #undef X
-        };
-        std::sort(v.begin(), v.end());
-        return v;
-    }();
-    return kList;
+};
+constexpr unsigned kEveryKnob = (1u << kStyleKnobs) - 1u;
+unsigned knobMask(const std::string& id) {
+    for (const KnobReads& r : kKnobReads) {
+        if (id == r.id) return r.mask;
+    }
+    return kEveryKnob;
 }
 bool showsBass(const std::string& id) { return readsBass(kindOf(id)) && !inList(noBassStyles(), id); }
 bool showsMid(const std::string& id) { return readsMid(kindOf(id)); }
 bool showsTreble(const std::string& id) { return readsTreble(kindOf(id)) && !inList(noTrebleStyles(), id); }
 
 // Whether a scope reaches every style of a kind. MarchDetail, Spin, FamilyForm, Formula, Shapes, Shadow, Escape and
-// Knobs are per style, so no kind has them.
+// the six knobs are per style, so no kind has them.
 bool reachesKind(Scope s, Kind k) {
     switch (s) {
         case Scope::Universal: return true;
@@ -248,7 +254,12 @@ bool reachesKind(Scope s, Kind k) {
         case Scope::Shapes:
         case Scope::Shadow:
         case Scope::Escape:
-        case Scope::Knobs: return false;
+        case Scope::KnobPulse:
+        case Scope::KnobTexture:
+        case Scope::KnobFlow:
+        case Scope::KnobTone:
+        case Scope::KnobBuild:
+        case Scope::KnobSpace: return false;
     }
     return false;
 }
@@ -300,7 +311,9 @@ std::string build() {
         if (drawsShapes(id)) out += "|SHAPES";
         if (castsShadows(id)) out += "|SHADOW";
         if (colorsByEscape(id)) out += "|ESCAPE";
-        if (readsKnobs(id)) out += "|KNOBS";
+        for (int k = 0; k < kStyleKnobs; ++k) {
+            if (readsKnob(id, k)) out += std::string("|") + kScopeNames[static_cast<int>(Scope::KnobPulse) + k];
+        }
         out += '\n';
     }
     for (const auto& r : kRetired) out += std::string("retired|") + r.id + "|" + r.now + "\n";
@@ -504,9 +517,10 @@ bool castsShadows(const std::string& id) { return flagged(id, Shadow); }
 
 bool colorsByEscape(const std::string& id) { return flagged(id, Escape); }
 
-bool readsKnobs(const std::string& id) {
-    const Kind k = kindOf(id);
-    return (k == Kind::Shader || presentsIn3d(k)) && !inList(noKnobStyles(), id);
+bool readsKnob(const std::string& id, int k) {
+    if (k < 0 || k >= kStyleKnobs) return false;
+    const Kind kind = kindOf(id);
+    return (kind == Kind::Shader || presentsIn3d(kind)) && (knobMask(id) & (1u << k)) != 0;
 }
 
 std::span<const Family> families() { return kFamilies; }
@@ -534,7 +548,9 @@ bool reaches(Scope scope, const std::string& styleId) {
     if (scope == Scope::Shapes) return drawsShapes(styleId);
     if (scope == Scope::Shadow) return castsShadows(styleId);
     if (scope == Scope::Escape) return colorsByEscape(styleId);
-    if (scope == Scope::Knobs) return readsKnobs(styleId);
+    if (scope >= Scope::KnobPulse && scope <= Scope::KnobSpace) {
+        return readsKnob(styleId, static_cast<int>(scope) - static_cast<int>(Scope::KnobPulse));
+    }
     return reachesKind(scope, kindOf(styleId));
 }
 

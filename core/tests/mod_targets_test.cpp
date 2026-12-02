@@ -84,8 +84,8 @@ const std::vector<std::pair<const char*, const char*>> kOldTargets = {
     // Births (viz/passes/Births): every style has Life.
     {"LIFE", "UNIVERSAL"},
     // The style knobs (lib_scene_uniforms' uKnob), saved by their field names: on the styles whose shaders read them.
-    {"knobPulse", "KNOBS"}, {"knobTexture", "KNOBS"}, {"knobFlow", "KNOBS"}, {"knobTone", "KNOBS"}, {"knobBuild", "KNOBS"},
-    {"knobSpace", "KNOBS"},
+    {"knobPulse", "KNOB_PULSE"}, {"knobTexture", "KNOB_TEXTURE"}, {"knobFlow", "KNOB_FLOW"}, {"knobTone", "KNOB_TONE"},
+    {"knobBuild", "KNOB_BUILD"}, {"knobSpace", "KNOB_SPACE"},
 };
 
 void everyTargetKeepsItsNameAndScope() {
@@ -332,7 +332,8 @@ void offerMaskHasABitPerTarget() {
 
 // The style knobs are the first targets past the legacy table, ordinals 83..88 in slot order: each writes its own row,
 // half the range a full unit (a full-depth wave from 0.5 spans 0..1), held to the flash rate, and offered by every
-// picker on a style whose shader reads uKnob, never on one that does not (Morph World, Silk, Fluid, Cymatics).
+// picker on a style whose shader reads that knob, never on one that does not: Morph World, Silk, Fluid and Cymatics
+// read none, Pool reads Tone alone, the Bulb family no Build and Mandala Dome no Flow.
 void theStyleKnobsAreTargets() {
     const char* const fields[] = {"knobPulse", "knobTexture", "knobFlow", "knobTone", "knobBuild", "knobSpace"};
     check(modtargets::kTargetCount == modtable::kLegacyCount + 6, "the six knobs follow the legacy targets");
@@ -343,19 +344,24 @@ void theStyleKnobsAreTargets() {
         check(ordinal == 83 + k, field + " keeps its wire ordinal");
         check(std::string(modtargets::name(t)) == field, field + " is saved by its field name");
         check(paramSlotOf(t) == SceneParams::slotOf(field) && paramSlotOf(t) == 203 + k, field + " writes its own row");
-        check(modtargets::offered(t) && isLuminanceTarget(t) && modtargets::scopeOf(t) == Scope::Knobs, field + ": offered, held to the flash rate");
+        check(modtargets::offered(t) && isLuminanceTarget(t) &&
+                  modtargets::scopeOf(t) == static_cast<Scope>(static_cast<int>(Scope::KnobPulse) + k),
+              field + ": offered on its own knob's scope, held to the flash rate");
         SceneParams p;
         applyLfoTargetInPlace(p, t, 1.0f);
         check(p.get(field) == 1.0f, field + ": a full unit up from 0.5 reaches 1");
         applyLfoTargetInPlace(p, t, -5.0f);
         check(p.get(field) == 0.0f, field + ": held to 0..1");
         for (int picker = modtargets::kPickerReaction; picker < LfoEngine::kSlots; ++picker) {
-            for (const char* id : {"plasma", "neon_city", "arbor_willow", "flame_veil", "glass_gem", "pool", "life_bug"}) {
+            for (const char* id : {"plasma", "neon_city", "arbor_willow", "flame_veil", "glass_gem", "life_bug"}) {
                 check(modtargets::offeredTo(t, id, picker), field + " is offered on " + id);
             }
             for (const char* id : {"morph_world", "silk_web", "fluid_marble", "cymatics"}) {
                 check(!modtargets::offeredTo(t, id, picker), field + " is not offered on " + id);
             }
+            check(modtargets::offeredTo(t, "pool", picker) == (k == 3), field + ": Pool reads Tone alone");
+            check(modtargets::offeredTo(t, "bulb_glow", picker) == (k != 4), field + ": the Bulb family reads every knob but Build");
+            check(modtargets::offeredTo(t, "mandala_dome", picker) == (k != 2), field + ": Mandala Dome reads every knob but Flow");
         }
     }
 }
@@ -391,7 +397,8 @@ void textCarriesEveryRow() {
     check(hasLine(t, "target|80|SHADOW|SHADOW|-1|1"), "Soft shadows' row");
     check(hasLine(t, "target|81|ESCAPE_COLOR|ESCAPE|-1|1"), "Escape colour's row");
     check(hasLine(t, "target|82|LIFE|UNIVERSAL|-1|1"), "Life's row");
-    check(hasLine(t, "target|83|knobPulse|KNOBS|-1|1") && hasLine(t, "target|88|knobSpace|KNOBS|-1|1"), "the style knobs' rows, the last");
+    check(hasLine(t, "target|83|knobPulse|KNOB_PULSE|-1|1") && hasLine(t, "target|88|knobSpace|KNOB_SPACE|-1|1"),
+          "the style knobs' rows, the last");
     for (const auto& id : catalogue::allIds()) check(hasLine(t, row(id)), "reach row of " + id);
     check(hasLine(t, "reach|*" + row("").substr(6)), "the fallback reach row answers as an unknown id");
     check(t.back() == '\n', "ends with a newline");

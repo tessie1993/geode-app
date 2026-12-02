@@ -475,11 +475,22 @@ void pickers() {
     check(doc.adsrTargetsOffered(AdsrEngine::kCount, "", env.data(), 1) == 0, "an unknown envelope lists nothing");
 }
 
+bool hasLine(const std::string& text, const std::string& line);
+
 // The style knobs as targets: a wave, an envelope and a route on one save it by the knob's field name and read it
 // back; every picker lists them on a style that reads uKnob, none on one that does not.
 void styleKnobTargets() {
     const auto flow = static_cast<LfoTarget>(modtable::kLegacyCount + 2);
     const auto tone = static_cast<LfoTarget>(modtable::kLegacyCount + 3);
+    // A picker or a route's summary names a knob with its section, so "Flow" never reads as Flow strength or Flow curl.
+    const char* const labels[] = {"Style · Pulse", "Style · Texture", "Style · Flow", "Style · Tone", "Style · Build", "Style · Space"};
+    for (int k = 0; k < 6; ++k) {
+        const auto t = static_cast<LfoTarget>(modtable::kLegacyCount + k);
+        check(std::string(modcatalog::targetLabel(t)) == labels[k], std::string("a knob target reads ") + labels[k]);
+        check(hasLine(modcatalog::text(), "target|" + std::to_string(83 + k) + "|" + modtargets::name(t) + "|" + labels[k]),
+              std::string("the catalog's target row carries ") + labels[k]);
+    }
+    check(std::string(modcatalog::targetLabel(LfoTarget::Life)) == "Life", "a target outside the Style section keeps its label");
     ModDocument doc;
     doc.readLfos("[{\"enabled\":true,\"source\":\"LFO\",\"target\":\"knobFlow\",\"wave\":\"SINE\",\"rateSeconds\":4,"
                  "\"depth\":0.5,\"polarity\":\"BIPOLAR\",\"curve\":\"LINEAR\",\"beats\":0,\"knob\":0,\"moment\":-1}]");

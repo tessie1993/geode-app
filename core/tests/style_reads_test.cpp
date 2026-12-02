@@ -142,7 +142,8 @@ std::map<std::string, std::set<std::string>> functionsOf(const std::string& s) {
 // VIEW_OWNS_SHAPE drops view()'s generic morph, warp and turbulence); every other #if keeps all its branches.
 // Each #define's body is filed under its name, so a word that names a macro reads what the macro reads
 // (SND_BASS is uSound[0].x).
-std::string preprocess(const std::string& s, std::map<std::string, std::set<std::string>>& macros) {
+std::string preprocess(const std::string& s, std::map<std::string, std::set<std::string>>& macros,
+                       std::map<std::string, std::string>* macroText = nullptr) {
     std::set<std::string> defined;
     std::vector<bool> live{true};
     std::string out;
@@ -167,6 +168,7 @@ std::string preprocess(const std::string& s, std::map<std::string, std::set<std:
             const std::string macro = name.substr(0, name.find('('));
             defined.insert(macro);
             macros[macro].merge(wordsOf(line.substr(line.find(name) + name.size())));
+            if (macroText) (*macroText)[macro] += line.substr(line.find(name) + name.size()) + "\n";
         } else if (live.back()) {
             out += line;
         }
@@ -195,6 +197,68 @@ std::set<std::string> wordsReachedFromMain(const std::string& source, const std:
     return words;
 }
 
+// Every top-level function's text, by name; overloads share an entry.
+std::map<std::string, std::string> functionTextsOf(const std::string& s) {
+    std::map<std::string, std::string> out;
+    int depth = 0;
+    size_t start = 0;
+    std::string name;
+    for (size_t i = 0; i < s.size(); ++i) {
+        if (s[i] == '{') {
+            if (depth++ == 0) {
+                name = functionNameBefore(s, i);
+                start = i;
+            }
+        } else if (s[i] == '}' && depth > 0 && --depth == 0 && !name.empty()) {
+            out[name] += s.substr(start, i - start);
+        }
+    }
+    return out;
+}
+
+// The style knobs (uKnob[0..5]) a function reached from main() reads by a literal index: uKnob[N] or a knob helper
+// called with one (shellKnob(N), neonKnob(N), terraKnobN(N), knob(N) ..). A helper's own body indexes uKnob by its
+// parameter, which names no knob; every style reaches its helper through such literal calls.
+std::set<int> knobsReachedFromMain(const std::string& source) {
+    std::map<std::string, std::set<std::string>> macros;
+    std::map<std::string, std::string> macroText;
+    const std::string code = preprocess(stripComments(source), macros, &macroText);
+    auto functions = functionsOf(code);
+    auto texts = functionTextsOf(code);
+    for (auto& [name, words] : macros) functions[name].merge(words);
+    for (auto& [name, text] : macroText) texts[name] += text;
+    std::set<int> knobs;
+    std::set<std::string> seen;
+    std::vector<std::string> todo{"main"};
+    while (!todo.empty()) {
+        const std::string name = todo.back();
+        todo.pop_back();
+        const auto fn = functions.find(name);
+        if (fn == functions.end() || !seen.insert(name).second) continue;
+        for (const std::string& word : fn->second) {
+            if (functions.count(word) != 0) todo.push_back(word);
+        }
+        const std::string& text = texts[name];
+        for (size_t i = 0; i < text.size(); ++i) {
+            if (!isWord(text[i]) || (i > 0 && isWord(text[i - 1]))) continue;
+            size_t end = i;
+            while (end < text.size() && isWord(text[end])) ++end;
+            const std::string word = text.substr(i, end - i);
+            i = end - 1;
+            if (word.find("Knob") == std::string::npos && word != "knob") continue;
+            size_t at = end;
+            while (at < text.size() && std::isspace(static_cast<unsigned char>(text[at]))) ++at;
+            if (at >= text.size() || (text[at] != '(' && text[at] != '[')) continue;
+            ++at;
+            while (at < text.size() && std::isspace(static_cast<unsigned char>(text[at]))) ++at;
+            if (at + 1 < text.size() && text[at] >= '0' && text[at] <= '5' && !isWord(text[at + 1]) && text[at + 1] != '.') {
+                knobs.insert(text[at] - '0');
+            }
+        }
+    }
+    return knobs;
+}
+
 void theReaderFollowsCallsNotDeclarations() {
     const std::string src =
         "uniform mat3 uCamBasis; // uSteps\n"
@@ -221,6 +285,14 @@ void theReaderFollowsCallsNotDeclarations() {
     const auto read = wordsReachedFromMain(guarded);
     check(read.count("uSound") == 1, "a macro reads what its body reads");
     check(read.count("uWarp") == 0 && read.count("uTwist") == 1, "#ifndef on a name the source defines drops its branch");
+    const std::string knobbed =
+        "#define K_TONE shellKnob(3)\n"
+        "float shellKnob(int i) { return uKnob[i]; }\n"
+        "float unused() { return shellKnob(2) + uKnob[1]; }\n"
+        "float pulse() { return uKnob[ 0 ] * 2.0; }\n"
+        "void main() { float a = pulse() + K_TONE + shellKnob(5) + uKnob[4].x; }\n";
+    check(knobsReachedFromMain(knobbed) == std::set<int>{0, 3, 4, 5},
+          "a knob is read by its literal index from main(), a helper or a macro; an uncalled function's knobs are not");
 }
 
 // The present shader of a dedicated renderer that presents its simulation in 3D (core/viz/styles/life/FieldPresent
@@ -250,9 +322,14 @@ void theCatalogueFollowsTheShaders(const std::string& assetsRoot) {
               id + (rig ? ": reads uCamBasis, the catalogue says no camera rig" : ": no uCamBasis, the catalogue says it flies the rig"));
         check(catalogue::isMarched(id) == steps,
               id + (steps ? ": reads uSteps, the catalogue says not marched" : ": no uSteps, the catalogue says marched"));
-        const bool knobs = words.count("uKnob") != 0;
-        check(catalogue::readsKnobs(id) == knobs,
-              id + (knobs ? ": reads uKnob, StyleKnobReads.inc lists it as reading none" : ": no uKnob, StyleKnobReads.inc should list it"));
+        const std::set<int> knobs = knobsReachedFromMain(*src);
+        check(knobs.empty() == (words.count("uKnob") == 0), id + ": reads uKnob only through literal knob indices");
+        for (int k = 0; k < catalogue::kStyleKnobs; ++k) {
+            const bool reads = knobs.count(k) != 0;
+            check(catalogue::readsKnob(id, k) == reads,
+                  id + (reads ? ": reads knob " : ": never reads knob ") + std::to_string(k) +
+                      ", StyleKnobReads.inc says otherwise (its mask has bit k for each knob read)");
+        }
     }
     check(shaders > 0, "no shader style read under " + assetsRoot);
 }

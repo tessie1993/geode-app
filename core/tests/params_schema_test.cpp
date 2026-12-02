@@ -112,9 +112,10 @@ void theStyleKnobsRestAtTheMiddle() {
         const ParamMeta& m = SceneParams::meta(static_cast<ParamSlot>(slot));
         check(s.kind == ParamKind::Float && s.defaultValue == 0.5f && s.min == 0.0f && s.max == 1.0f && s.fade == ParamFade::Fade,
               std::string(fields[k]) + ": a float 0..1 at 0.5 that glides");
-        check(m.live && std::string(m.label) == labels[k] && m.scope == catalogue::Scope::Knobs && (m.flags & kMod) != 0 &&
+        check(m.live && std::string(m.label) == labels[k] &&
+                  m.scope == static_cast<catalogue::Scope>(static_cast<int>(catalogue::Scope::KnobPulse) + k) && (m.flags & kMod) != 0 &&
                   m.rollLo == 0.0f && m.rollHi == 0.0f,
-              std::string(fields[k]) + ": a target on the knobs' scope, never rolled");
+              std::string(fields[k]) + ": a target on its own knob's scope, never rolled");
         check(SceneParams{}.getSlot(slot) == 0.5f, std::string(fields[k]) + ": SceneParams{} holds it at rest");
         SceneParams p;
         check(p.set(fields[k], 0.8f) && p.get(fields[k]) == 0.8f, std::string(fields[k]) + " is set and read by name");

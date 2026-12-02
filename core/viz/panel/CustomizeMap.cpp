@@ -36,7 +36,7 @@ const std::vector<Section>& table() {
         {C::Shape, "symmetry", false, S::Always, {"Mirror", "Tile"}},
         // Grow and layers: what the family libraries draw (catalogue::Scope::FamilyForm), for the music to move.
         {C::Shape, "grow", false, S::Always, {"Spawn", "Fractal", "Front layer", "Back layer", "Formula", "Shapes"}},
-        // The style knobs: six roles each style reads its own way (catalogue::Scope::Knobs), for the music to move.
+        // The style knobs: six roles each style reads its own way (catalogue::Scope::KnobPulse .. KnobSpace), for the music to move.
         {C::Shape, "style_knobs", false, S::Always, {"Pulse", "Texture", "Flow", "Tone", "Build", "Space"}},
         {C::Shape,
          "particles",

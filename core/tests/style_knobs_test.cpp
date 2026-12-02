@@ -3,6 +3,9 @@
 // program that reads none is never sent them and asks the driver for the name once. GL is faked as call counters;
 // UniformCache's name lookup is a link seam here, as in uniform_memo_test.
 #include <cstdio>
+#include <fstream>
+#include <sstream>
+#include <string>
 #include <string_view>
 
 #include "viz/styles/shader/StyleKnobs.hpp"
@@ -115,9 +118,27 @@ void onlyTheLiveElementsAreSent() {
     CHECK(g_vectorCalls == 1 && g_lastCount == 3 && g_last[2] == 0.25f);
 }
 
+// ShaderScene needs a GL context and the whole scene stack, so its wiring is pinned in its source: uploadParams, the
+// per-frame upload every fragment style runs, hands the scene's params to uploadStyleKnobs.
+void shaderSceneUploadsTheKnobsEveryFrame(const char* path) {
+    std::ifstream in(path);
+    std::stringstream text;
+    text << in.rdbuf();
+    const std::string src = text.str();
+    CHECK(!src.empty());
+    const size_t start = src.find("void ShaderScene::uploadParams() {");
+    const size_t end = start == std::string::npos ? std::string::npos : src.find("\n}\n", start);
+    CHECK(start != std::string::npos && end != std::string::npos);
+    if (start == std::string::npos || end == std::string::npos) return;
+    const std::string body = src.substr(start, end - start);
+    CHECK(body.find("uploadStyleKnobs(uniforms_, p);") != std::string::npos);
+    CHECK(body.find("const SceneParams& p = params_;") != std::string::npos);
+}
+
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    shaderSceneUploadsTheKnobsEveryFrame(argc > 1 ? argv[1] : "core/viz/styles/shader/ShaderScene.cpp");
     theKnobsAreTheParamsInRoleOrder();
     aProgramThatReadsThemIsSentThemOncePerChange();
     aProgramThatReadsNoneIsNeverSentThem();

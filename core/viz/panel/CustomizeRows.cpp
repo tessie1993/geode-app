@@ -62,7 +62,7 @@ const std::vector<Control>& table() {
         {"Formula", W::Slider, "formula", nullptr, kOwn, R::Always, false},
         // Shapes: how far the shape graph melts into a raymarched style's form (catalogue::Scope::Shapes).
         {"Shapes", W::Slider, "shapes", nullptr, kOwn, R::Always, false},
-        // The style knobs (catalogue::Scope::Knobs): each style reads the six roles its own way; 0.5 is as tuned.
+        // The style knobs (catalogue::Scope::KnobPulse .. KnobSpace): each shows where the style reads it; 0.5 is as tuned.
         {"Pulse", W::Slider, "knobPulse", nullptr, kOwn, R::Always, false, "customize_knob_pulse"},
         {"Texture", W::Slider, "knobTexture", nullptr, kOwn, R::Always, false, "customize_knob_texture"},
         {"Flow", W::Slider, "knobFlow", nullptr, kOwn, R::Always, false, "customize_knob_flow"},
@@ -371,7 +371,7 @@ std::string rows(std::string_view keys, const SceneParams& p, const RowContext& 
         switch (c->widget) {
             case Widget::Slider:
                 sliderRow(out, *c, p);
-                if (c->tip) out += std::string("HINT|") + c->key + "|" + panel::ref(c->tip) + "\n";
+                if (c->tip) out += std::string("HINT|") + c->key + "|" + cell(panel::ref(c->tip)) + "\n";
                 break;
             case Widget::IntSlider: intRow(out, *c, p); break;
             case Widget::Check: checkRow(out, *c, p); break;

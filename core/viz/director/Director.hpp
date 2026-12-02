@@ -241,11 +241,13 @@ private:
     int key_ = -1;
     float modulationSeconds_ = 0.0f;
 
+    friend struct DirectorTestAccess;
+
     // Section memory.
     std::array<Section, kSectionSlots> sections_{};
-    // The id the last frame carried, and whether a section event came since it last moved.
-    int lastSection_ = -1;
-    bool sectionPending_ = false;
+    // The musical epoch the last step heard (Emotion::State::epoch), and whether one has been heard.
+    uint32_t epoch_ = 0;
+    bool epochHeard_ = false;
     // The section on screen, and whether this is its first visit (its style is still being learnt: the
     // switch a style moment asks for lands a few frames after it).
     int current_ = -1;

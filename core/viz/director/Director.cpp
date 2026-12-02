@@ -448,14 +448,12 @@ void Director::step(const GeodeSoundFrame& f, const Emotion::State& heard, float
     const int section = std::isfinite(f.sectionId) ? static_cast<int>(std::lround(f.sectionId)) : -1;
     const int state = std::isfinite(f.sectionState) ? static_cast<int>(std::lround(f.sectionState)) : -1;
 
-    // Form names a section only after a section event; an id that moves with none before it is Form starting over (a
-    // seek, a re-warm), whose old numbers mean nothing now.
-    if (sound::sectionChanged(f)) sectionPending_ = true;
-    if (lastSection_ >= 0 && section != lastSection_) {
-        if (!sectionPending_) forgetSections();
-        sectionPending_ = false;
-    }
-    lastSection_ = section;
+    // The analysis started over (a seek, a track boundary, a re-warm: the feeling's epoch moved on): Form numbers its
+    // sections afresh, so the old numbers mean nothing now. Only the epoch says so. Form's reset and its first section
+    // are both id 0, and a paused frame shows ids the speaker has not played, so a moving id proves nothing.
+    if (epochHeard_ && heard.epoch != epoch_) forgetSections();
+    epoch_ = heard.epoch;
+    epochHeard_ = true;
 
     // A modulation counts once it has held six seconds.
     const bool moved = key_ >= 0 && key_ != committedKey_ && f.keyClarity >= 0.3f;

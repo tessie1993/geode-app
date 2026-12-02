@@ -326,6 +326,7 @@ void SoundEngine::step(float dtSeconds, GeodeSoundFrame& out) {
     waveform(out.waveform);
     emotionOut_ = emotion_.state();
     emotionOut_.degreeAccent = accentHeld_;
+    emotionOut_.epoch = epoch_;
     accentHeld_ = 0.0f;
 }
 
@@ -397,6 +398,7 @@ void SoundEngine::analyse() {
     kept.clock = rhythm_.clock();
     kept.frame = out;
     kept.emotion = emotion_.state();
+    kept.emotion.epoch = epoch_;
     hopsRun_++;
     historyHead_ = (historyHead_ + 1) % historyHops_;
     historyCount_ = std::min(historyCount_ + 1, historyHops_);
@@ -439,6 +441,8 @@ void SoundEngine::rewarm() {
     rhythm_.reset();
     harmony_.reset();
     form_.reset();
+    // A new song: Form's section ids begin again, so whatever remembers the old ones forgets them (the epoch).
+    epoch_ = nextEpoch(epoch_);
     resetEmotion();
 }
 
@@ -1109,9 +1113,8 @@ void SoundEngine::reset() {
     hopFrame_.keyMajor = 0.5f;
     hopFrame_.scale = -1.0f;
     hopFrame_.scaleBrightness = 0.5f;
-    emotion_.reset();
-    emotionOut_ = emotion_.state();
-    accentHeld_ = 0.0f;
+    epoch_ = nextEpoch(epoch_);
+    resetEmotion();
     std::fill(wavePrev_.begin(), wavePrev_.end(), 0.0f);
     for (auto& band : bank_) band.clear();
     transient_.reset();

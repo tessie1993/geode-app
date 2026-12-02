@@ -26,6 +26,17 @@ using geode::viz::Director;
 using geode::viz::DirectorConfig;
 using geode::viz::SceneParams;
 
+namespace geode::viz {
+// The director's clocks, which no public reading shows alone.
+struct DirectorTestAccess {
+    static float glide(const Director& d) { return d.glide_; }
+    static float presence(const Director& d) { return d.presence_; }
+    static float amount(const Director& d) { return d.amount_; }
+    static float heard(const Director& d) { return d.heard_; }
+    static float sinceCommit(const Director& d) { return d.sinceCommit_; }
+};
+}  // namespace geode::viz
+
 namespace {
 
 int failures = 0;
@@ -87,15 +98,27 @@ constexpr float kDt = 1.0f / 60.0f;
 
 // The renderer's way: the director hears the feeling the engine stepped on the same frames (here a bare
 // Emotion), which a new play starts over (SharedAnalysis::newPlay).
+// Its epoch is the engine's: a reset, a re-warm or a track boundary moves it on (startOver).
 struct Directed : Director {
     Emotion heard;
     uint64_t seed = 0;
     bool seeded = false;
+    uint32_t epoch = 1;
 
     using Director::step;
     void step(const GeodeSoundFrame& f, float dt) {
         heard.step(f, dt);
-        Director::step(f, heard.state(), dt);
+        Director::step(f, felt(), dt);
+    }
+    Emotion::State felt() const {
+        Emotion::State s = heard.state();
+        s.epoch = epoch;
+        return s;
+    }
+    // The engine starts over: Form numbers its sections afresh and the feeling starts again.
+    void startOver() {
+        heard.reset();
+        epoch++;
     }
     void configure(const DirectorConfig& c) {
         newPlay(c);
@@ -1471,6 +1494,55 @@ void testHoldIsOneRun() {
     check(e.state().scale == scaleIndex("ionian") && e.state().root == 0, "two broken runs of 0.6 and 0.45 s do not commit a new scale");
     play(y, 1.2f);
     check(e.state().scale == scaleIndex("aeolian") && e.state().root == 9, "a whole second in one run does");
+
+    // An unsure reading (no trusted scale, no trusted key) breaks a run too: what comes after it starts counting again.
+    Emotion u;
+    t = 0.0f;
+    const auto hear = [&](const Song& s, float seconds, bool sure) {
+        for (const float end = t + seconds; t < end; t += kDt) {
+            GeodeSoundFrame f = frame(s, t, kDt);
+            if (!sure) {
+                f.scaleFit = 0.05f;
+                f.keyClarity = 0.05f;
+            }
+            u.step(f, kDt);
+        }
+    };
+    hear(x, 5.0f, true);
+    hear(y, 0.6f, true);
+    hear(y, 0.2f, false);
+    hear(y, 0.45f, true);
+    check(u.state().scale == scaleIndex("ionian") && u.state().root == 0,
+          "0.6 s of a rival, an unsure moment, then 0.45 s more do not commit it");
+    hear(y, 0.7f, true);
+    check(u.state().scale == scaleIndex("aeolian") && u.state().root == 9, "a whole second after the unsure moment does");
+}
+
+// With no trusted scale ever, the key alone primes the feeling, but only once it has held the same second as any
+// rival: not on its first frame, and with no confidence before it lands.
+void testKeyAlonePrimesAfterTheHold() {
+    Emotion e;
+    float landed = -1.0f;
+    float before = 0.0f;
+    int scaleBefore = -1;
+    for (float t = 0.0f; t < 3.0f; t += kDt) {
+        GeodeSoundFrame f = frame(kSad, t, kDt);
+        f.scaleFit = 0.05f;  // the scale is never trusted
+        f.keyRoot = 9.0f / 12.0f;
+        f.keyMajor = 0.2f;
+        f.keyClarity = 0.7f;
+        e.step(f, kDt);
+        if (landed < 0.0f && e.state().scale >= 0) landed = t;
+        if (landed < 0.0f) {
+            before = std::max(before, e.state().confidence);
+            scaleBefore = std::max(scaleBefore, e.state().scale);
+        }
+    }
+    check(landed >= 1.0f - 1e-3f && landed <= 1.0f + 3.0f * kDt,
+          "the key-only reading lands after one second, not before (" + std::to_string(landed) + " s)");
+    check(scaleBefore == -1 && before == 0.0f, "and the feeling has no confidence while it has no scale (" + std::to_string(before) + ")");
+    check(e.state().scale == scaleIndex("aeolian") && e.state().root == 9, "A minor, as the key says");
+    check(e.state().confidence > 0.1f, "then its confidence rises (" + std::to_string(e.state().confidence) + ")");
 }
 
 // Every frame is heard, the ones that move no time too (the frame after a clock restart, a still picture): its
@@ -1481,7 +1553,7 @@ void testStillFrameIsHeard() {
     float t = 0.0f;
     run(d, kHappy, 20.0f, t);
     const int commits = d.commits();
-    Emotion::State handed = d.heard.state();
+    Emotion::State handed = d.felt();
     handed.valence = -0.75f;
     handed.degreeAccent = 1.0f;
     handed.gems[Emotion::kSadness] += 0.1f;
@@ -1493,31 +1565,110 @@ void testStillFrameIsHeard() {
     run(d, kHappy, 5.0f, t);
     f = frame(kHappy, t, kDt);
     f.sectionChange = 1.0f;
-    d.Director::step(f, d.heard.state(), 0.0f);
+    d.Director::step(f, d.felt(), 0.0f);
     check(d.naming(), "a section event on one waits for its name");
 }
 
-// Form starting over (a seek, the mic's re-warm) numbers its sections afresh: the id falls back with no section
-// change. The old numbers mean nothing now, so the next section named is new, not a return.
+// Verse, chorus, verse: Form's sections 0, 1, 0, the verse a return.
+void verseChorusVerse(Player& p) {
+    p.play(16.0f);
+    newSection(p, 1);
+    p.play(8.0f);
+    newSection(p, 0);
+    check(p.d.returned(), "the verse returns");
+    p.play(8.0f);
+}
+
+// Form starting over (a seek, a track boundary, the mic's re-warm) numbers its sections afresh, and the engine's epoch
+// says so. The old numbers mean nothing now, so the next section named is new, not a return, whatever id Form was in.
 void testFormStartsOverForgets() {
+    const Song song{"ionian", 0, 0.85f, 93.0f, 0.6f, 0.2f};
+    {
+        // In section 1: the id falls back to 0.
+        Directed d;
+        d.configure({1.0f, 77});
+        Player p{d, song};
+        verseChorusVerse(p);
+        newSection(p, 1);
+        check(d.returned(), "so does the chorus");
+        p.play(8.0f);
+        d.startOver();
+        p.section = 0;
+        p.play(8.0f);
+        newSection(p, 1);
+        check(!d.returned(), "after Form starts over, its section 1 is a new one");
+    }
+    {
+        // In section 0, where Form's reset leaves it and where it names its first section: the id never moves.
+        Directed d;
+        d.configure({1.0f, 77});
+        Player p{d, song};
+        verseChorusVerse(p);
+        d.startOver();
+        p.play(12.0f);
+        newSection(p, 1);
+        check(!d.returned(), "a start over in section 0: the new song's section 1 is a new one, not the old chorus");
+    }
+}
+
+// Paused, the renderer shows where the analysis stands (FrameReader::readStill): a section Form already named past the
+// speaker shows its id with no section event, and the speaker's own id comes back on resume. That is not Form starting
+// over (the epoch holds), so the song's sections stay, and the section, played, returns as it should.
+void testPauseKeepsTheSections() {
     const Song song{"ionian", 0, 0.85f, 93.0f, 0.6f, 0.2f};
     Directed d;
     d.configure({1.0f, 77});
     Player p{d, song};
-    p.play(10.0f);
-    p.play(6.0f);
-    newSection(p, 1);
-    p.play(8.0f);
-    newSection(p, 0);
-    check(d.returned(), "the verse returns");
-    p.play(8.0f);
-    newSection(p, 1);
-    check(d.returned(), "so does the chorus");
-    p.play(8.0f);
+    verseChorusVerse(p);
+    // Paused, ahead: the chorus is named at the head, its event not yet played.
+    p.section = 1;
+    p.play(3.0f);
+    // Resumed: the verse plays out, then the chorus comes as played.
     p.section = 0;
-    p.play(8.0f);
+    p.play(2.0f);
     newSection(p, 1);
-    check(!d.returned(), "after Form starts over, its section 1 is a new one");
+    check(d.returned(), "after a pause across a pending section change, the chorus still returns");
+}
+
+// A frame that moves no time moves nothing that runs on time: not the lean, the arc, the glide, the presence, the
+// switch's ease, nor the seconds heard and since the last look.
+void testStillFrameMovesNoTime() {
+    const Song song{"ionian", 0, 0.85f, 93.0f, 0.6f, 0.2f};
+    Directed d;
+    d.configure({1.0f, 21});
+    Player p{d, song};
+    p.phrases = true;
+    p.play(12.0f);
+    p.state = GEODE_SECTION_BUILD;
+    newSection(p, 1);
+    p.play(1.0f);
+    p.state = GEODE_SECTION_DROP;  // the arc climbs to the peak; the lean lets go
+    p.play(0.3f);
+    const float arcBefore = d.arc();
+    p.step(p.next());
+    using A = geode::viz::DirectorTestAccess;
+    const float lean = d.lean();
+    const float arc = d.arc();
+    check(arc != arcBefore, "mid-way: the arc still moving (" + std::to_string(arcBefore) + " to " + std::to_string(arc) + ")");
+    const float glide = A::glide(d);
+    const float presence = A::presence(d);
+    const float amount = A::amount(d);
+    const float heard = A::heard(d);
+    const float since = A::sinceCommit(d);
+    const Director::Look look = d.look();
+    check(lean > 0.0f && lean < 1.0f && glide > 0.0f && glide < 1.0f && presence < 1.0f && amount < 1.0f,
+          "mid-way: the lean, the glide, the presence and the switch still moving");
+    GeodeSoundFrame f = p.next();
+    f.downbeat = 0.0f;
+    f.phrase = 0.0f;
+    f.onset = 0.0f;
+    d.Director::step(f, d.felt(), 0.0f);
+    check(d.lean() == lean, "a step of 0 leaves the lean (" + std::to_string(d.lean() - lean) + ")");
+    check(d.arc() == arc, "and the arc (" + std::to_string(d.arc() - arc) + ")");
+    check(A::glide(d) == glide && sameLook(d.look(), look), "and the glide (" + std::to_string(A::glide(d) - glide) + ")");
+    check(A::presence(d) == presence && A::amount(d) == amount, "and the presence and the switch's ease");
+    check(A::heard(d) == heard, "and the seconds heard (" + std::to_string(A::heard(d) - heard) + ")");
+    check(A::sinceCommit(d) == since, "and the seconds since the last look (" + std::to_string(A::sinceCommit(d) - since) + ")");
 }
 }  // namespace
 
@@ -1558,8 +1709,11 @@ int main() {
     testNeverSpins();
     testFirstFeelingIsTheScale();
     testHoldIsOneRun();
+    testKeyAlonePrimesAfterTheHold();
     testStillFrameIsHeard();
     testFormStartsOverForgets();
+    testPauseKeepsTheSections();
+    testStillFrameMovesNoTime();
     if (failures) {
         std::printf("director_test: %d failed\n", failures);
         return 1;

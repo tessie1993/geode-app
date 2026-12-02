@@ -670,6 +670,52 @@ void testRewarmStartsTheFeelingOver() {
     CHECK(after < 0.02f, "half a second into the next one, nothing of it is left: confidence %f", after);
 }
 
+// The musical epoch: every start over (a reset, a track boundary, the capture's re-warm) moves it on, carried by every
+// hop's feeling and by step()'s; a new play (resetEmotion) and the player's pause, which keep Form's sections, do not.
+void testEpochs() {
+    const std::function<float(double)> silence = [](double) { return 0.0f; };
+    const std::function<float(double)> song = [](double t) {
+        return static_cast<float>(0.1 * std::sin(kTau * 220.0 * t) + clicks(t, 0.0, 141.0));
+    };
+    std::vector<float> buf;
+    GeodeSoundFrame f{};
+    SoundEngine e(44100);
+    int i = 1;
+    const auto play = [&](const std::function<float(double)>& signal, double seconds) {
+        for (const int end = i + static_cast<int>(seconds * 60.0); i < end; i++) frameOf(e, signal, i, false, f, buf);
+    };
+    play(song, 2.0);
+    const uint32_t first = e.keptHop(0)->emotion.epoch;
+    CHECK(first != 0, "a running engine has an epoch: %u", first);
+    CHECK(e.emotion().epoch == first, "step()'s feeling carries it: %u, %u", e.emotion().epoch, first);
+    CHECK(e.keptHop(e.historyHops() - 1)->emotion.epoch == first, "every hop of it does");
+    e.resetEmotion();
+    play(song, 1.0);
+    CHECK(e.keptHop(0)->emotion.epoch == first, "a new play is no start over: %u, %u", e.keptHop(0)->emotion.epoch, first);
+    frameOf(e, song, i++, true, f, buf);
+    play(song, 0.5);
+    const uint32_t boundary = e.keptHop(0)->emotion.epoch;
+    CHECK(boundary != first && e.emotion().epoch == boundary, "a track boundary moves it on: %u after %u", boundary, first);
+    e.reset();
+    play(song, 0.5);
+    const uint32_t seek = e.keptHop(0)->emotion.epoch;
+    CHECK(seek != boundary && seek != first, "so does a reset (a seek): %u", seek);
+    play(silence, 3.0);
+    CHECK(e.keptHop(0)->emotion.epoch == seek, "silence alone is no start over");
+    play(song, 0.5);
+    const uint32_t rewarmed = e.keptHop(0)->emotion.epoch;
+    CHECK(rewarmed != seek && rewarmed != boundary && rewarmed != first, "the capture's re-warm, sound after 2 s of silence: %u", rewarmed);
+
+    SoundEngine player(44100);
+    player.setPlayerSource(true);
+    i = 1;
+    for (const int end = 2 * 60; i < end; i++) frameOf(player, song, i, false, f, buf);
+    const uint32_t held = player.keptHop(0)->emotion.epoch;
+    for (const int end = i + 3 * 60; i < end; i++) frameOf(player, silence, i, false, f, buf);
+    for (const int end = i + 60; i < end; i++) frameOf(player, song, i, false, f, buf);
+    CHECK(player.keptHop(0)->emotion.epoch == held, "the player's quiet moments hold it, as they hold the song");
+}
+
 // The key's mode is the held key's: at a change from C major to A minor the frame never names C minor or A major,
 // keys that are not there.
 void testKeyNamesItsOwnMode() {
@@ -1019,6 +1065,7 @@ int main() {
     testPauseHoldsTempo();
     testPauseHoldsKey();
     testRewarmStartsTheFeelingOver();
+    testEpochs();
     testKeyNamesItsOwnMode();
     testDeterministic();
     testOffbeatGrooves();

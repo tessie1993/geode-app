@@ -187,6 +187,7 @@ private:
     // The analysis thread's own (or pump()'s caller's).
     audio::ingest::Cursor cursor_;
     std::unique_ptr<SoundEngine> engine_;
+    uint32_t lastEpoch_ = 0;  // the musical epoch of the last engine replaced, which the next one runs on from
     GeodeSoundTuning tuning_{};
     bool tuned_ = false;
     float fadeApplied_ = 1.0f;

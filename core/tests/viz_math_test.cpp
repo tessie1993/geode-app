@@ -454,13 +454,16 @@ void songFormSourcesRead() {
     float progressLast = 0.0f;
     bool rising = true;
     float last = -1.0f;
+    // The feeling the director heard, with the engine's epoch: it moves on only when Form starts over.
+    geode::sound::Emotion::State heard;
+    heard.epoch = 1;
     const auto bar = [&](int n, int id, bool change) {
         f.sectionBars = static_cast<float>(n);
         f.sectionId = static_cast<float>(id);
         f.sectionChange = change ? 0.8f : 0.0f;
         for (int i = 0; i < 120; ++i) {
             f.barPhase = static_cast<float>(i) / 120.0f;
-            s.step(f, kDt);
+            s.step(f, kDt, &heard);
             f.sectionChange = 0.0f;
             returned = returned || s.value(ReactSource::SectionReturn) >= 0.5f;
             const float p = s.value(ReactSource::SectionProgress);
@@ -489,8 +492,20 @@ void songFormSourcesRead() {
     progressLast = s.value(ReactSource::SectionProgress);
     check(progressLast < 0.3f, "and its progress starts again");
     returned = false;
-    bar(42, 1, false);  // renamed with no section change before it: Form started over (a seek, a new track)
+    bar(42, 1, false);  // the id moves with no section change before it (a paused frame shows the head's)
     check(!returned, "a section renamed with no section change is not a return");
+    bar(43, 0, false);  // resumed: the speaker's own id again
+    bar(44, 0, true);
+    bar(45, 1, false);
+    check(returned, "and forgets nothing: section 1, played, comes back as a return");
+    bar(46, 1, true);
+    bar(47, 0, false);
+    returned = false;
+    heard.epoch = 2;  // Form starts over (a seek, a track boundary) in section 0, where its reset leaves it
+    bar(48, 0, false);
+    bar(49, 0, true);
+    bar(50, 1, false);
+    check(!returned, "after Form starts over (a new epoch), its section 1 is new, though the id never moved");
 
     // The chords' motion: still on a held chord, moving with chord changes, the same across the circle's seam.
     const auto motion = [&](float from, float to) {

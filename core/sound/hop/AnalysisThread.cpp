@@ -353,6 +353,8 @@ void AnalysisThread::restartEngine() {
 bool AnalysisThread::ensureEngine(int sampleRateHz) {
     // SoundEngine clamps its rate to 8 kHz: compare the clamped rate, or a lower one rebuilds every take.
     if (engine_ && engine_->sampleRateHz() == std::max(8000, sampleRateHz)) return true;
+    // The epochs run on across engines: a reader never takes the new engine's first song for the old one's.
+    if (engine_) lastEpoch_ = engine_->epoch();
     try {
         engine_ = std::make_unique<SoundEngine>(sampleRateHz, settings_);
     } catch (...) {
@@ -360,6 +362,7 @@ bool AnalysisThread::ensureEngine(int sampleRateHz) {
         engine_.reset();
         return false;
     }
+    engine_->continueEpochs(lastEpoch_);
     if (tuned_) engine_->setTuning(tuning_);
     engine_->setPlayerSource(playerApplied_);
     engine_->setFadeGain(fadeApplied_);

@@ -72,8 +72,9 @@ public:
 
     // Interleaved float PCM; mono feeds both channels, channels past the second are ignored.
     void write(const float* interleaved, int frames, int channels);
-    // The newest hop's frame, as of the samples written so far; dt only times the writer's silence. Tests only, like
-    // frameAt() and emotion(): the renderer reads the published hops (sound/hop/AnalysisThread, interp::FrameReader).
+    // The newest hop's frame, as of the samples written so far; dt only times the writer's silence. For a caller that
+    // owns a bare engine: the tests and tools/sound_bench (frameAt() and emotion() are the tests' alone). The renderer
+    // reads the published hops instead (sound/hop/AnalysisThread, interp::FrameReader).
     void step(float dtSeconds, GeodeSoundFrame& out);
     // step()'s clock alone: the writer's silence is counted and fed, no frame is read. The analysis thread's pass.
     void starve(float dtSeconds);
@@ -114,11 +115,21 @@ public:
     bool silent() const { return state_.silent; }
     // The feeling (Emotion) as of the last step(), stepped every hop with the frame; its degree accent held like a trigger.
     const Emotion::State& emotion() const { return emotionOut_; }
-    // A new play (the auto-director's seed changed): the feeling starts over, the analysis does not.
+    // A new play (the auto-director's seed changed): the feeling starts over, the analysis does not (the epoch stays).
     void resetEmotion() {
         emotion_.reset();
         emotionOut_ = emotion_.state();
+        emotionOut_.epoch = epoch_;
         accentHeld_ = 0.0f;
+    }
+    // The musical epoch (Emotion::State::epoch), which every hop's feeling and step()'s carry: moved on by each start
+    // over of the music (reset(), trackBoundary(), the silence re-warm), never 0.
+    uint32_t epoch() const { return epoch_; }
+    // An engine that takes over from another on the same stream (sound/hop/AnalysisThread at a rate change): its epochs
+    // run on after `last`, the other's, so a reader never takes the new audio for the old song.
+    void continueEpochs(uint32_t last) {
+        epoch_ = nextEpoch(last);
+        emotionOut_.epoch = epoch_;
     }
     // Samples per analysis hop, at the analysis rate: the settings' fftSize / overlap.
     int hopSamples() const { return rhythm_.hopSamples(); }
@@ -131,11 +142,12 @@ public:
     // Clamped to sound/Tuning's ranges, whatever the caller hands in (a NaN slot is its default).
     void setTuning(const GeodeSoundTuning& tuning);
     const GeodeSoundTuning& tuning() const { return tuning_; }
+    // Everything starts over (a seek, a new source), the epoch moves on.
     void reset();
     // A track boundary the player named (core/sound/PlayerSignals): the ring's audio runs on unbroken, but
-    // the song is new, so the musical memory (Rhythm, Harmony, Form) and the feeling start over, the levels warm
-    // up again, and the next step fires sectionChange at full strength. The silence rule does the same on
-    // its own after 2 s of silence, for sources with no player to name their boundaries.
+    // the song is new, so the musical memory (Rhythm, Harmony, Form) and the feeling start over, the epoch moves on,
+    // the levels warm up again, and the next step fires sectionChange at full strength. The silence rule does the same
+    // on its own after 2 s of silence, for sources with no player to name their boundaries.
     void trackBoundary();
     // The player's fade gain, carried as the frame's fadeGain from the next step on: clamped to 0..1, and 1
     // when it is not a number. Not the engine's state: reset() keeps it.
@@ -252,6 +264,8 @@ private:
     bool hitsAllowed() const { return meter_.open() && meter_.momentaryLufs() >= kHitFloorLufs; }
     void estimatePitch(float held, float& midi, float& confidence, float& evenness);
     void rewarm();
+    // The epoch after `e`, skipping 0 (none) when the count wraps.
+    static uint32_t nextEpoch(uint32_t e) { return e + 1 != 0 ? e + 1 : 1; }
 
     // Configuration, fixed after construction.
     int inputRateHz_;
@@ -304,6 +318,7 @@ private:
     Emotion emotion_;
     Emotion::State emotionOut_{};  // step()'s
     float accentHeld_ = 0.0f;
+    uint32_t epoch_ = 0;  // the musical epoch; reset() at construction makes it 1
     // Every hop as it was computed, a ring of historyHops_, the newest at historyHead_ - 1.
     int historyHops_ = 1;
     std::vector<Hop> history_;

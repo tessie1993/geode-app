@@ -127,7 +127,8 @@ void Emotion::stepFingerprint(const GeodeSoundFrame& f, float dt) {
         candidateScale_ = -1;
         candidateSeconds_ = 0.0f;
     }
-    state_.confidence = follow(state_.confidence, scale >= 0 ? confidence : 0.0f, dt, kPrintTau);
+    // No confidence before the first reading lands: a feeling with no scale is trusted for nothing.
+    state_.confidence = follow(state_.confidence, primed_ && scale >= 0 ? confidence : 0.0f, dt, kPrintTau);
     if (state_.scale < 0) return;
     const Fingerprint target = fingerprint(state_.scale, state_.root);
     print_.valence = follow(print_.valence, target.valence, dt, kPrintTau);

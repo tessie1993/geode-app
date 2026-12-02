@@ -70,7 +70,6 @@ void thresholds() {
         {"births", composite::kBirths, [](composite::Look& l, bool on) { l.life = on ? 0.01f : 0.0f; }},
         {"drift", composite::kDrift, [](composite::Look& l, bool on) { l.driftX = on ? 0.0011f : 0.001f; }},
         {"tile", composite::kTile, [](composite::Look& l, bool on) { l.tile = on ? 1.02f : 1.01f; }},
-        {"pixelate", composite::kPixelate, [](composite::Look& l, bool on) { l.pixelate = on ? 0.0011f : 0.001f; }},
         {"bloom", composite::kBloom, [](composite::Look& l, bool on) { l.bloom = on ? 0.0011f : 0.001f; }},
         {"posterize", composite::kPosterize, [](composite::Look& l, bool on) { l.posterize = on ? 0.0011f : 0.001f; }},
         {"hue", composite::kHue, [](composite::Look& l, bool on) { l.hue = on ? 0.00011f : 0.0001f; }},
@@ -169,7 +168,6 @@ void frame() {
     l.driftX = 1.0f;
     l.driftY = -1.0f;
     l.time = 10.0f;
-    l.pixelate = 0.5f;
     l.posterize = 1.0f;
     l.gamma = 2.0f;
     l.temperature = 1.0f;
@@ -183,7 +181,7 @@ void frame() {
     l.camTilt = {0.3f, 0.4f};
     const composite::FrameTerms t = composite::frameTerms(l);
     check(near(t.geo[0], 6.2831853f / 6.0f) && near(t.geo[1], 1.0f) && near(t.geo[2], 0.03f) && near(t.geo[3], 0.06f), "geometry terms");
-    check(near(t.geo2[0], 1.0f) && near(t.geo2[1], -1.0f) && near(t.geo2[2], 276.0f) && near(t.geo2[3], 1.5f), "drift, pixelate cells, twist exponent");
+    check(near(t.geo2[0], 1.0f) && near(t.geo2[1], -1.0f) && near(t.geo2[3], 1.5f), "drift and twist exponent");
     check(near(t.shade[0], 3.0f) && near(t.shade[1], 0.5f) && near(t.shade[2], 0.12f) && near(t.shade[3], 0.25f), "shading terms");
     check(near(t.hueCS[0], std::cos(0.25f * 6.2831f)) && near(t.hueCS[1], std::sin(0.25f * 6.2831f)), "hue's cos and sin");
     check(near(t.lens[1], 0.6f) && near(t.lens[2], 0.03f) && near(t.lens[3], 0.35f) && near(t.lens2[0], 0.25f), "lens terms");

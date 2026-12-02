@@ -152,6 +152,9 @@ void forgivingWaves() {
                  "{\"rateSeconds\":\"4.5\",\"depth\":-2,\"beats\":16,\"knob\":\"12\",\"moment\":\"9\"},"
                  "{\"rateSeconds\":\"fast\",\"depth\":\"\",\"beats\":64,\"knob\":1000000,\"moment\":-7}]");
     const LfoConfig& a = odd.lfos[0];
+    ModDocument pixelate;
+    pixelate.readLfos("[{\"enabled\":true,\"target\":\"PIXELATE\",\"depth\":0.5}]");
+    check(pixelate.lfos[0].target == LfoTarget::None, "a wave saved on the retired Pixelate moves nothing");
     check(a.enabled, "a quoted switch reads");
     check(a.source == ModSource::Lfo && a.target == LfoTarget::None && a.wave == LfoWave::Sine &&
               a.polarity == ModPolarity::Bipolar && a.curve == ModCurve::Linear,
@@ -207,7 +210,7 @@ void forgivingEnvelopes() {
 
     // An envelope from before the gate, the knob and the moment were saved, with targets no build knows.
     ModDocument doc;
-    doc.readAdsrs("[{\"enabled\":true,\"targets\":[\"ZOOM\",\"PULSE\",\"NONE\",7,\"ZOOM\",\"TWIST\"],\"attack\":0,\"decay\":9,"
+    doc.readAdsrs("[{\"enabled\":true,\"targets\":[\"ZOOM\",\"PULSE\",\"PIXELATE\",\"NONE\",7,\"ZOOM\",\"TWIST\"],\"attack\":0,\"decay\":9,"
                   "\"sustain\":-1,\"release\":0.001,\"amount\":4,\"band\":\"SUB\"}]");
     const AdsrConfig& a = doc.adsrs[0];
     check(a.targets.size() == 2 && a.targets[0] == LfoTarget::Zoom && a.targets[1] == LfoTarget::Twist,
@@ -230,9 +233,9 @@ void savedReactionsRead() {
     check(!doc.hand.routes[2].enabled && doc.hand.routes[2].amount == -0.2f, "a route switched off stays, switched off");
     check(doc.reactionsText() == kSavedReactions, "the routes write back as saved: " + doc.reactionsText());
 
-    ModDocument masked;
-    masked.readReactions(kSavedReactions, hand::bit(Moment::Kick) | 0x80000000u);
-    check(masked.handMask() == hand::bit(Moment::Kick), "the mask keeps only bits a moment has");
+    ModDocument stray;
+    stray.readReactions(kSavedReactions, hand::kAll | 0x80000000u);
+    check(stray.hand.user && stray.handMask() == hand::kAll, "a mask's stray bits are dropped");
 
     for (const char* text : {"", "[{\"source\":\"KICK\"}]", "reactions/1\ntrue|KICK|ZOOM|FOLLOW|0.3|LINEAR|0.05|0.3"}) {
         ModDocument none;
@@ -245,6 +248,34 @@ void savedReactionsRead() {
     empty.readReactions("reactions/2", hand::kAll);
     check(empty.hand.user && empty.hand.count == 0 && empty.reactionsText() == "reactions/2",
           "an empty list is the user's: nothing plays");
+}
+
+// The retired Moments page saved a mask with a bit per moment it owned (Kick 1, Snare 2 .. Loudness 1 << 9) and
+// left the route editor's bit (hand::kUnclaimed) off. Its edits do not map onto Song events (stepped and copied
+// routes have no response), so such a list loads as Auto: its routes go, its Song events responses stay.
+void retiredMomentsListsLoadAsAuto() {
+    constexpr std::uint32_t kKickAndDrop = 1u | (1u << 4);
+    ModDocument moments;
+    moments.readReactions(kSavedReactions, kKickAndDrop);
+    check(!moments.hand.user && moments.handMask() == 0u && moments.reactionsText().empty(),
+          "a list only Moments owned is Auto, its routes dropped");
+
+    const std::string withRow = std::string(kSavedReactions) + "\nrow|KICK|true";
+    ModDocument kept;
+    kept.readReactions(withRow, kKickAndDrop);
+    check(!kept.hand.user && kept.reactionsText() == "reactions/2\nroutes|auto\nrow|KICK|true",
+          "its Song events stay: " + kept.reactionsText());
+
+    // A route editor list a moment was later handed back from: the route editor's work stays, as the whole list.
+    ModDocument editor;
+    editor.readReactions(kSavedReactions, hand::kAll & ~kKickAndDrop);
+    check(editor.hand.user && editor.hand.count == 3 && editor.handMask() == hand::kAll,
+          "a route editor list stays the user's whole list");
+
+    const int handAll = static_cast<int>(hand::kAll);
+    check(geode_mod_hand_load(kSavedReactions, 1, static_cast<int>(kKickAndDrop)) == 0, "a Moments-only mask loads as 0");
+    check(geode_mod_hand_load(kSavedReactions, 1, static_cast<int>(hand::kAll & ~kKickAndDrop)) == handAll,
+          "a route editor mask with moments handed back loads whole");
 }
 
 void waveEdits() {
@@ -329,29 +360,30 @@ void reactionEdits() {
     const StyleDna none{};
     const std::string style;
     ModDocument doc;
-    doc.editReactions(none, style, static_cast<int>(ReactionEdit::RouteAdd), 0, 0, 0.0f);
+    doc.editReactions(none, static_cast<int>(ReactionEdit::RouteAdd), 0, 0, 0.0f);
     check(doc.hand.user && doc.hand.count == 1 && doc.handMask() == hand::kAll, "adding a route makes the list the user's");
     check(doc.hand.routes[0].enabled && doc.hand.routes[0].target != LfoTarget::None, "the added route plays and moves something");
 
     const int set = static_cast<int>(ReactionEdit::RouteSet);
-    doc.editReactions(none, style, set, 0, static_cast<int>(RouteField::Amount), 99.0f);
+    doc.editReactions(none, set, 0, static_cast<int>(RouteField::Amount), 99.0f);
     check(doc.hand.routes[0].amount == reactiontext::kMaxAmount, "a route's amount lands inside the matrix's range");
-    doc.editReactions(none, style, set, 0, static_cast<int>(RouteField::Target), static_cast<float>(ordinal(LfoTarget::Twist)));
+    doc.editReactions(none, set, 0, static_cast<int>(RouteField::Target), static_cast<float>(ordinal(LfoTarget::Twist)));
     check(doc.hand.routes[0].target == LfoTarget::Twist, "a route's target sets");
-    doc.editReactions(none, style, set, 0, static_cast<int>(RouteField::Target), 0.0f);
+    doc.editReactions(none, set, 0, static_cast<int>(RouteField::Target), 0.0f);
     check(doc.hand.routes[0].target == LfoTarget::Twist, "a route never moves nothing");
-    doc.editReactions(none, style, set, 0, static_cast<int>(RouteField::ReleaseSeconds), -4.0f);
+    doc.editReactions(none, set, 0, static_cast<int>(RouteField::ReleaseSeconds), -4.0f);
     check(doc.hand.routes[0].releaseSeconds == 0.0f, "a fall time is never negative");
 
     const std::string before = doc.reactionsText();
-    doc.editReactions(none, style, set, 5, 0, 1.0f);
-    doc.editReactions(none, style, set, 0, kRouteFieldCount, 1.0f);
-    doc.editReactions(none, style, kReactionEditCount, 0, 0, 1.0f);
-    doc.editReactions(none, style, -1, 0, 0, 1.0f);
-    doc.editReactions(none, style, static_cast<int>(ReactionEdit::RouteRemove), 3, 0, 0.0f);
-    doc.editReactions(none, style, static_cast<int>(ReactionEdit::RecipeToggle), kEventRecipeCount, 0, 0.0f);
-    doc.editReactions(none, style, static_cast<int>(ReactionEdit::MusicToggle), kPageMoments, 0, 0.0f);
-    check(doc.reactionsText() == before, "an edit that names nothing changes nothing");
+    doc.editReactions(none, set, 5, 0, 1.0f);
+    doc.editReactions(none, set, 0, kRouteFieldCount, 1.0f);
+    doc.editReactions(none, kReactionEditCount, 0, 0, 1.0f);
+    doc.editReactions(none, -1, 0, 0, 1.0f);
+    doc.editReactions(none, static_cast<int>(ReactionEdit::RouteRemove), 3, 0, 0.0f);
+    for (int retired = static_cast<int>(ReactionEdit::Retired3); retired <= static_cast<int>(ReactionEdit::Retired6); ++retired) {
+        doc.editReactions(none, retired, 0, 0, 1.0f);
+    }
+    check(doc.reactionsText() == before, "an edit that names nothing, or a retired one, changes nothing");
 
     ModDocument read;
     read.readReactions(before, doc.handMask());
@@ -360,7 +392,7 @@ void reactionEdits() {
           "an edited list reads back from its text");
 
     for (int i = 0; i < ReactionEngine::kRoutes + 4; ++i) {
-        doc.editReactions(none, style, static_cast<int>(ReactionEdit::RouteAdd), 0, 0, 0.0f);
+        doc.editReactions(none, static_cast<int>(ReactionEdit::RouteAdd), 0, 0, 0.0f);
     }
     check(doc.hand.count == ReactionEngine::kRoutes, "the matrix's room is the limit");
     float playing[ReactionEngine::kRoutes * kRouteValues] = {};
@@ -369,17 +401,11 @@ void reactionEdits() {
     check(playing[static_cast<int>(RouteField::Target)] == static_cast<float>(ordinal(LfoTarget::Twist)),
           "a listed route carries its target's ordinal");
 
-    doc.editReactions(none, style, static_cast<int>(ReactionEdit::RouteRemove), 0, 0, 0.0f);
+    doc.editReactions(none, static_cast<int>(ReactionEdit::RouteRemove), 0, 0, 0.0f);
     check(doc.hand.count == ReactionEngine::kRoutes - 1 && doc.hand.routes[0].target != LfoTarget::Twist,
           "removing a route closes the gap");
-    doc.editReactions(none, style, static_cast<int>(ReactionEdit::Clear), 0, 0, 0.0f);
+    doc.editReactions(none, static_cast<int>(ReactionEdit::Clear), 0, 0, 0.0f);
     check(!doc.hand.user && doc.reactionsText().empty() && doc.handMask() == 0u, "clearing is Auto again");
-
-    check(doc.recipeState(none, style, -1) == 0u && doc.recipeState(none, style, kEventRecipeCount) == 0u,
-          "an unknown recipe has no state");
-    float music[kPageMoments * kMusicValues] = {};
-    check(doc.musicValues(none, music, kPageMoments * kMusicValues) == kPageMoments * kMusicValues, "every moment has a row");
-    check(music[0] == 0.0f && music[1] == 0.0f, "nothing is the hand's and nothing plays while Auto on such a style");
 }
 
 void values() {
@@ -432,7 +458,7 @@ void pickers() {
               holds(route, LfoTarget::Zoom),
           "a route moves scene params only");
     for (const std::vector<int>* list : {&first, &last, &route}) {
-        check(!holds(*list, LfoTarget::Retired5) && !holds(*list, LfoTarget::Retired25), "a retired target is never listed");
+        check(!holds(*list, LfoTarget::Retired5) && !holds(*list, LfoTarget::Retired13) && !holds(*list, LfoTarget::Retired25), "a retired target is never listed");
         for (size_t i = 1; i < list->size(); ++i) check((*list)[i - 1] < (*list)[i], "a picker lists in catalog order");
     }
     check(offeredTo("", LfoEngine::kSlots).empty() && offeredTo("", -7).empty(), "an unknown picker lists nothing");
@@ -464,7 +490,6 @@ void catalog() {
              "range|lfo.depth|0.3|0|1",
              "range|adsr.attack|0.05|0.005|1",
              "range|adsr.release|0.35|0.02|2",
-             "range|music.strength|1|0|2",
              "beats|0|0|Free",
              "beats|1|1|1 beat",
              "beats|6|32|32 beats",
@@ -480,11 +505,14 @@ void catalog() {
              "band|3|RMS|Level",
              "mode|0|FOLLOW|Follow",
              "group|0|LEVELS|Levels",
-             "recipe|0|KICK_PUNCH|Kick punch|When the kick hits, push in",
+             "moment|8|NOTE|Note",
          }) {
         check(hasLine(text, line), std::string("the catalog has the row: ") + line);
     }
     check(&modcatalog::text() == &text, "the catalog is built once");
+    for (const char* gone : {"recipe|", "music|", "range|music."}) {
+        check(text.find(std::string("\n") + gone) == std::string::npos, std::string("the retired Moments rows are gone: ") + gone);
+    }
 
     // Every name the document writes is one it reads.
     for (int i = 0; i < modtargets::kTargetCount; ++i) {
@@ -505,38 +533,25 @@ void catalog() {
           "the beat periods are the picker's");
 }
 
-// Customize › Music's moment and action rows, byte-equal to the copy the shell's JVM tests read
-// (MusicMomentsTest): the Kotlin enums' order is checked against it there.
-void musicRows(const char* fixture) {
+// The "On a moment" picker's rows, byte-equal to the copy the shell's JVM tests read (ModTriggerRowsTest), in
+// wire order: the picker sends back the ordinal it lists.
+void momentRows(const char* fixture) {
     std::string rows;
     std::istringstream lines(modcatalog::text());
     for (std::string line; std::getline(lines, line);) {
-        if (line.rfind("moment|", 0) == 0 || line.rfind("music|", 0) == 0) rows += line + "\n";
+        if (line.rfind("moment|", 0) == 0) rows += line + "\n";
     }
     std::ifstream in(fixture, std::ios::binary);
     std::stringstream want;
     want << in.rdbuf();
-    check(in.good() || in.eof(), std::string("the music fixture reads: ") + fixture);
-    check(rows == want.str(), "the music rows equal " + std::string(fixture) + ":\n" + rows);
-
-    // Every action once, light before motion, so one divider splits the menu.
-    unsigned seen = 0;
-    int groupChanges = 0;
-    std::string group;
-    std::istringstream music(rows);
-    for (std::string line; std::getline(music, line);) {
-        if (line.rfind("music|", 0) != 0) continue;
-        const int ordinal = std::stoi(line.substr(6));
-        check(ordinal >= 0 && ordinal < kMusicActionCount && (seen & (1u << ordinal)) == 0, "an action is listed once: " + line);
-        if (ordinal >= 0 && ordinal < kMusicActionCount) seen |= 1u << ordinal;
-        const std::string g = line.substr(line.rfind('|') + 1);
-        check(g == "LIGHT" || g == "MOTION", "an action is light or motion: " + line);
-        if (!group.empty() && g != group) ++groupChanges;
-        if (group.empty()) check(g == "LIGHT", "the menu opens on the light actions");
-        group = g;
+    check(in.good() || in.eof(), std::string("the moment fixture reads: ") + fixture);
+    check(rows == want.str(), "the moment rows equal " + std::string(fixture) + ":\n" + rows);
+    int n = 0;
+    std::istringstream moments(rows);
+    for (std::string line; std::getline(moments, line); ++n) {
+        check(line.rfind("moment|" + std::to_string(n) + "|", 0) == 0, "the moments are in wire order: " + line);
     }
-    check(seen == (1u << kMusicActionCount) - 1u, "the menu lists every action");
-    check(groupChanges == 1, "each group is one run");
+    check(n == kSourceMoments, "every moment a wave or an envelope can fire on is listed");
 }
 
 void abi() {
@@ -562,7 +577,7 @@ void abi() {
     const int handAll = static_cast<int>(hand::kAll);
     check(geode_mod_hand_load(nullptr, 0, 0) == 0 && geode_mod_hand_load(nullptr, 1, 5) == 0, "no routes saved: the mask is 0");
     check(geode_mod_hand_load(kSavedReactions, 0, 0) == handAll, "routes saved before the mask existed are a whole list of the user's");
-    check(geode_mod_hand_load(kSavedReactions, 1, 5) == 5, "routes with a saved mask keep it");
+    check(geode_mod_hand_load(kSavedReactions, 1, handAll) == handAll, "routes with a saved mask keep it");
     check(geode_mod_hand_load(kSavedReactions, 1, -1) == handAll, "a damaged saved mask stays inside the mask bits and never reads as a drop");
     check(geode_mod_hand_load("[]", 1, 5) == -1 && geode_mod_hand_load("reactions/1|junk", 0, 0) == -1,
           "routes that no longer read are dropped, whatever mask sat beside them");
@@ -598,13 +613,14 @@ int main(int argc, char** argv) {
     savedEnvelopesRead();
     forgivingEnvelopes();
     savedReactionsRead();
+    retiredMomentsListsLoadAsAuto();
     waveEdits();
     envelopeEdits();
     reactionEdits();
     values();
     pickers();
     catalog();
-    musicRows(argc > 1 ? argv[1] : "core/tests/mod_catalog_music.txt");
+    momentRows(argc > 1 ? argv[1] : "core/tests/mod_catalog_music.txt");
     abi();
     if (failures) {
         std::printf("%d modulation document check(s) failed\n", failures);

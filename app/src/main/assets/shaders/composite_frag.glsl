@@ -84,7 +84,7 @@ uniform int uFxFrame;  // the lens stages every texture shares
 uniform vec4 uCamTiltCS;  // cos, sin of yaw, then of pitch
 uniform vec4 uCamRoll;    // cos, sin of roll, 1 / max(zoom, 0.05)
 uniform vec4 uPostGeo;    // kaleido segment, twist * 2, warp * 0.06, ripple * 0.12
-uniform vec4 uPostGeo2;   // drift offset, pixelate cells, 1 + twist bend
+uniform vec4 uPostGeo2;   // drift offset, unused, 1 + twist bend
 uniform vec4 uPostShade;  // posterize levels, 1 / max(gamma, 0.05), temperature * 0.12, 1 / max(zoom, 0.05)
 uniform vec2 uPostHueCS;
 uniform vec4 uPostLens;   // flow * 0.015, fisheye * 0.6, chroma * 0.03, scanlines * 0.35
@@ -103,7 +103,6 @@ const int kRipple = 512;
 const int kBirths = 1024;
 const int kDrift = 2048;
 const int kTile = 4096;
-const int kPixelate = 8192;
 const int kBloom = 16384;
 const int kPosterize = 32768;
 const int kHue = 65536;
@@ -222,10 +221,6 @@ vec2 geo(vec2 uv, int fx, vec2 rot) {
         // tile boundary (one sat exactly on the centre line at Tile 2), and the
         // Clean macro moves uPostTile live.
         p = 1.0 - abs(1.0 - mod((p - 0.5) * uPostTile + 0.5, 2.0));
-    }
-    if (on(fx, kPixelate)) {
-        float px = uPostGeo2.z;
-        p = (floor(p * px) + 0.5) / px;
     }
     if (on(fx, kCameraFold)) p = mirrorUv(p);
     return p;

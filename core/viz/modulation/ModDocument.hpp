@@ -46,27 +46,19 @@ constexpr int kRouteFieldCount = static_cast<int>(RouteField::ReleaseSeconds) + 
 // The fields, then 1 while the target moves something on the style asked about.
 constexpr int kRouteValues = kRouteFieldCount + 1;
 
-// One edit of the reactions. The route and recipe edits act on what plays and make that list the
-// user's; the music edits change one moment and leave every other with whoever had it.
+// One edit of the reactions: each acts on what plays and makes that list the user's. Wire ordinals; the four
+// retired ones (the Moments page's recipes and moment edits) change nothing.
 enum class ReactionEdit {
     RouteSet,       // a = route, b = RouteField, value
     RouteAdd,       // one more route, while the matrix has room
     RouteRemove,    // a = route
-    RecipeToggle,   // a = EventRecipe
-    MusicToggle,    // a = Moment, b = MusicAction
-    MusicStrength,  // a = Moment, value
-    MusicReset,     // a = Moment, back to Auto
+    Retired3,
+    Retired4,
+    Retired5,
+    Retired6,
     Clear,          // every route back to Auto
 };
 constexpr int kReactionEditCount = static_cast<int>(ReactionEdit::Clear) + 1;
-
-// recipeState()'s bits.
-constexpr unsigned kRecipeOn = 1u;       // every route it would add to the style plays
-constexpr unsigned kRecipeFits = 2u;     // turning it on stays within the matrix
-constexpr unsigned kRecipeOffered = 4u;  // it has a route the style can show
-
-// musicValues() per moment: mine, route count, strength, on-action bits, fits-action bits.
-constexpr int kMusicValues = 5;
 
 struct ModDocument {
     using Envelopes = std::array<AdsrConfig, AdsrEngine::kCount>;
@@ -81,7 +73,8 @@ struct ModDocument {
     void readLfos(std::string_view text);
     void readAdsrs(std::string_view text);
     // Text that is no reaction list leaves Auto, whatever the mask. A list that marks itself as holding no routes of
-    // the user's (reactiontext::kAutoLine, written beside responses) reads as Auto too, with its responses.
+    // the user's (reactiontext::kAutoLine, written beside responses) reads as Auto too, with its responses, and so
+    // does one under a mask that does not own the matrix (hand::owns: the retired Moments page's), its routes dropped.
     void readReactions(std::string_view text, std::uint32_t mask);
 
     std::string lfosText() const;
@@ -89,20 +82,18 @@ struct ModDocument {
     // "" while Auto and without responses.
     std::string reactionsText() const;
     // The hand mask to save beside reactionsText(); 0 while Auto.
-    std::uint32_t handMask() const { return hand.user ? hand.mask : 0u; }
+    std::uint32_t handMask() const { return hand.user ? hand::kAll : 0u; }
 
     // One field of one slot. An unknown slot or field, or an ordinal outside its enum, changes nothing;
     // a number lands inside the slot's range. Picking a source also picks the direction it is useful in.
     void setLfo(int slot, int field, float value);
     void setAdsr(int slot, int field, float value);
-    void editReactions(const StyleDna& dna, const std::string& styleId, int op, int a, int b, float value);
+    void editReactions(const StyleDna& dna, int op, int a, int b, float value);
 
     // Each writes at most `capacity` values and returns how many it wrote.
     int lfoValues(int slot, const std::string& styleId, float* out, int capacity) const;
     int adsrValues(int slot, float* out, int capacity) const;
     int playingValues(const StyleDna& dna, const std::string& styleId, float* out, int capacity) const;
-    int musicValues(const StyleDna& dna, float* out, int capacity) const;
-    unsigned recipeState(const StyleDna& dna, const std::string& styleId, int recipe) const;
 
     // The target ordinals a picker lists on a style, in wire order: a wave slot's (0..kSlots-1, with None)
     // or the route editor's (modtargets::kPickerReaction, without None).

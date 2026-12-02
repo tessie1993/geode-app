@@ -561,7 +561,7 @@ private fun RandomPicksRow(
     val names = picks.filter { it.checked }.map { stringResource(it.labelRes) }
     MenuRow(
         label = stringResource(R.string.autoviz_pick_from),
-        value = if (names.isEmpty()) stringResource(R.string.music_moment_none) else names.joinToString(", "),
+        value = if (names.isEmpty()) stringResource(R.string.autoviz_pick_none) else names.joinToString(", "),
     ) {
         picks.forEach { pick ->
             DropdownMenuItem(

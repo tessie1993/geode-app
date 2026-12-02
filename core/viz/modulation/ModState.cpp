@@ -13,7 +13,13 @@ void ModState::load(std::string lfos, std::string adsrs, std::optional<std::stri
     adsrs_ = std::move(adsrs);
     reactions_ = std::move(reactions);
     user_ = reactions_ && !reactiontext::autoMarked(*reactions_);
-    mask_ = user_ ? mask : 0u;
+    if (user_ && !hand::owns(mask)) {
+        ModDocument doc;
+        doc.readReactions(*reactions_, mask);
+        std::string kept = doc.reactionsText();
+        reactions_ = kept.empty() ? std::nullopt : std::optional<std::string>(std::move(kept));
+        user_ = false;
+    }
 }
 
 void ModState::setLfo(int slot, int field, float value) {
@@ -32,18 +38,16 @@ void ModState::setAdsr(int slot, int field, float value) {
 
 void ModState::setLfos(std::string lfos) { lfos_ = std::move(lfos); }
 
-void ModState::editReactions(const StyleDna& dna, const std::string& styleId, int op, int a, int b, float value) {
+void ModState::editReactions(const StyleDna& dna, int op, int a, int b, float value) {
     ModDocument doc;
-    if (reactions_) doc.readReactions(*reactions_, mask_);
-    doc.editReactions(dna, styleId, op, a, b, value);
+    if (reactions_) doc.readReactions(*reactions_, user_ ? hand::kAll : 0u);
+    doc.editReactions(dna, op, a, b, value);
     std::string routes = doc.reactionsText();
     if (routes.empty()) {
         reactions_.reset();
         user_ = false;
-        mask_ = 0u;
         return;
     }
-    mask_ = doc.handMask();
     user_ = doc.hand.user;
     reactions_ = std::move(routes);
 }

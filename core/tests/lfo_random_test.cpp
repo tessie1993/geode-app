@@ -252,7 +252,7 @@ void rolledWavesAreUsable() {
                 check(waves::kindOf(c.target) >= 0, where + ": a target the roll knows");
                 ModChain chain{};
                 check(!chainOf(c.target, chain), where + ": moves the picture, not another wave");
-                check(c.target != LfoTarget::Retired5 && c.target != LfoTarget::Brightness && c.target != LfoTarget::Intensity &&
+                check(c.target != LfoTarget::Retired5 && c.target != LfoTarget::Retired13 && c.target != LfoTarget::Brightness && c.target != LfoTarget::Intensity &&
                           c.target != LfoTarget::CamShake,
                       where + ": no retired or flickering target");
                 check(c.rateSeconds >= 1.0f && c.rateSeconds <= 24.0f, where + ": a period of 1 to 24 s");
@@ -308,6 +308,10 @@ void aCategoryRollOnlyMovesRunningWaves() {
     check(sameWave(rolled[1], mine[1]), "a wave following the bass is left alone");
     check(sameWave(rolled[2], mine[2]) && !rolled[2].enabled, "a wave that is off stays off");
     check(rolled[0].target != LfoTarget::Warp, "and the rolled wave keeps off the other's target");
+    Waves pixelate{};
+    pixelate[0] = wave(LfoWave::Sine, 2.0f, 0.0f, LfoTarget::Retired13);
+    check(waves::randomize(pixelate, params, 7, style, waves::Roll::Running)[0].target != LfoTarget::Retired13,
+          "a wave saved on the retired Pixelate is rolled off it");
     // A wave on a macro knob is the user's link: a category roll leaves it, its knob and its moment alone.
     Waves knob{};
     knob[0] = wave(LfoWave::Saw, 3.0f, 0.0f, LfoTarget::Macro);

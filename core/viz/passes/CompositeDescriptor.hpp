@@ -60,7 +60,6 @@ inline Descriptor describe(const Source& s) {
     look.ripple = fx.ripple;
     look.kaleidoFolds = kaleido.folds;
     look.kaleidoOn = kaleido.on;
-    look.pixelate = fx.pixelate;
     look.tile = fx.tile;
     look.twist = fx.twist;
     look.twistBend = twist.bend;

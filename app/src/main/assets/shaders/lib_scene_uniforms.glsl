@@ -52,7 +52,6 @@ uniform float uRipple;
 uniform float uSymmetry;
 uniform float uKaleido;
 uniform float uMorph;
-uniform float uPixelate;
 uniform float uPosterize;
 uniform float uSway;
 uniform float uDriftX;
@@ -165,10 +164,6 @@ uniform float uSteps;
 vec2 view() {
     vec2 uv = vUv * 2.0 - 1.0;
     uv.x *= uResolution.x / uResolution.y;
-    if (uPixelate > 0.001) {
-        float px = mix(1.0, 12.0, uPixelate) * 24.0;
-        uv = floor(uv * px) / px;
-    }
     if (uMirrorX > 0.5) uv.x = abs(uv.x);
     // VIEW_BENDS_IN_3D: a present that bends its 3D shape by the Kaleidoscope, Twist, Tile and Ripple
     // (lib_field3d) defines it before including this file, so the screen is not bent a second time.

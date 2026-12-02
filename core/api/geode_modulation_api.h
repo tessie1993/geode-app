@@ -62,30 +62,18 @@ extern "C" {
 /* The fields, then 1 while the target moves something on the style asked about. */
 #define GEODE_MOD_ROUTE_VALUES 9
 
-/* geode_mod_reactions_edit's `op`. The route and recipe edits act on what plays and make that whole list the
-   user's; the music edits change one moment and leave every other with whoever had it. */
+/* geode_mod_reactions_edit's `op`: each acts on what plays and makes that whole list the user's. 3 to 6 are retired
+   (the Moments page's recipe and moment edits) and change nothing. */
 #define GEODE_MOD_EDIT_ROUTE_SET 0      /* a = route, b = GEODE_MOD_ROUTE_*, value */
 #define GEODE_MOD_EDIT_ROUTE_ADD 1      /* one more route, while the matrix has room */
 #define GEODE_MOD_EDIT_ROUTE_REMOVE 2   /* a = route */
-#define GEODE_MOD_EDIT_RECIPE_TOGGLE 3  /* a = recipe ordinal */
-#define GEODE_MOD_EDIT_MUSIC_TOGGLE 4   /* a = moment, b = music action */
-#define GEODE_MOD_EDIT_MUSIC_STRENGTH 5 /* a = moment, value */
-#define GEODE_MOD_EDIT_MUSIC_RESET 6    /* a = moment, back to Auto */
 #define GEODE_MOD_EDIT_CLEAR 7          /* every route back to Auto */
-
-/* geode_mod_recipe_state's bits. */
-#define GEODE_MOD_RECIPE_ON 1u      /* every route it would add to the style plays */
-#define GEODE_MOD_RECIPE_FITS 2u    /* turning it on stays within the matrix */
-#define GEODE_MOD_RECIPE_OFFERED 4u /* it has a route the style can show */
-
-/* geode_mod_music_state per moment: mine, route count, strength, on-action bits, fits-action bits. */
-#define GEODE_MOD_MUSIC_VALUES 5
 
 /* geode_mod_targets_offered's `picker`: a wave slot (0 .. GEODE_LFO_SLOTS - 1) or the route editor. */
 #define GEODE_MOD_PICKER_REACTION (-2)
 
 /* What the editors show (core/viz/modulation/ModCatalog): every wave shape, source, direction, curve, band, reaction
-   source and mode, target and recipe with its saved name and its words, the slider ranges and the slot counts,
+   source and mode, target and moment with its saved name and its words, the slider ranges and the slot counts,
    as the line table ModCatalog.hpp documents. Static: the pointer stays valid for the process. */
 GEODE_API const char* geode_mod_catalog_text(void);
 
@@ -112,21 +100,16 @@ GEODE_API int geode_mod_targets_offered(const char* style_id, int picker, int* o
 GEODE_API int geode_mod_adsr_targets_offered(const char* adsrs, int slot, const char* style_id, int* out, int capacity);
 
 /* The reactions. `reactions` is the user's saved routes, NULL (or text that is no list) while Auto; `mask` the
-   hand mask saved beside them (GEODE_HAND_*), which counts as 0 while Auto. style_id and seed (the params'
-   reactSeed) deal the style's own routes. */
-/* What plays (the user's routes on the hand's sources, the style's on the rest): GEODE_MOD_ROUTE_VALUES each. */
+   hand mask saved beside them (GEODE_HAND_*), which counts as 0 while Auto: routes under a mask without
+   GEODE_HAND_UNCLAIMED read as Auto. style_id and seed (the params' reactSeed) deal the style's own routes. */
+/* What plays (the user's list, else the style's): GEODE_MOD_ROUTE_VALUES each. */
 GEODE_API int geode_mod_routes_playing(const char* style_id, int seed, const char* reactions, unsigned mask, float* out,
                                        int capacity);
 /* One edit (GEODE_MOD_EDIT_*). Writes the user's new routes and, into out_mask, the mask to save beside them;
    returns 0 with an empty out and mask 0 when every route is Auto again. An edit that names nothing (an
-   unknown op, route, field, moment or recipe) hands back what came in. */
+   unknown or retired op, route or field) hands back what came in. */
 GEODE_API int geode_mod_reactions_edit(const char* style_id, int seed, const char* reactions, unsigned mask, int op, int a,
                                        int b, float value, char* out, int capacity, unsigned* out_mask);
-/* Every moment's row, GEODE_MOD_MUSIC_VALUES each, in moment order. */
-GEODE_API int geode_mod_music_state(const char* style_id, int seed, const char* reactions, unsigned mask, float* out,
-                                    int capacity);
-/* GEODE_MOD_RECIPE_* for one recipe over what plays; 0 for an unknown recipe or a NULL style. */
-GEODE_API unsigned geode_mod_recipe_state(int recipe, const char* style_id, int seed, const char* reactions, unsigned mask);
 
 /* Randomize for the waves (core/viz/modulation/WaveRandomizer): `lfos` rolled, on the look in `params` (the
    geode_viz_set_params wire). running_only 0 is the wave editor's button: every slot switched on and rolled.
@@ -151,7 +134,8 @@ GEODE_API void geode_viz_set_reactions(geode_viz*, const char* reactions);
 
 /* The hand mask to push when the saved routes load. reactions is the saved route text (NULL: none saved);
    has_mask says a mask was saved beside it, saved_mask is that mask. Routes saved before the mask existed
-   (has_mask 0) were a whole list of the user's: GEODE_HAND_ALL. No routes: 0. Returns -1 when the text is
+   (has_mask 0) were a whole list of the user's: GEODE_HAND_ALL, as is a saved mask with GEODE_HAND_UNCLAIMED; one
+   without it (the retired Moments page's) is 0, and its routes then read as Auto. No routes: 0. Returns -1 when the text is
    saved but is no route list any more (an old or newer version, damaged text): the shell keeps the text aside,
    drops the saved routes and mask, and the mask is 0. */
 GEODE_API int geode_mod_hand_load(const char* reactions, int has_mask, int saved_mask);

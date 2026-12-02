@@ -27,12 +27,8 @@ static_assert(static_cast<int>(viz::AdsrField::Target) == GEODE_MOD_ADSR_TARGET)
 static_assert(viz::kRouteValues == GEODE_MOD_ROUTE_VALUES);
 static_assert(static_cast<int>(viz::RouteField::ReleaseSeconds) == GEODE_MOD_ROUTE_RELEASE_SECONDS);
 static_assert(static_cast<int>(viz::ReactionEdit::RouteSet) == GEODE_MOD_EDIT_ROUTE_SET);
-static_assert(static_cast<int>(viz::ReactionEdit::RecipeToggle) == GEODE_MOD_EDIT_RECIPE_TOGGLE);
-static_assert(static_cast<int>(viz::ReactionEdit::MusicToggle) == GEODE_MOD_EDIT_MUSIC_TOGGLE);
+static_assert(static_cast<int>(viz::ReactionEdit::RouteRemove) == GEODE_MOD_EDIT_ROUTE_REMOVE);
 static_assert(static_cast<int>(viz::ReactionEdit::Clear) == GEODE_MOD_EDIT_CLEAR);
-static_assert(viz::kRecipeOn == GEODE_MOD_RECIPE_ON && viz::kRecipeFits == GEODE_MOD_RECIPE_FITS);
-static_assert(viz::kRecipeOffered == GEODE_MOD_RECIPE_OFFERED);
-static_assert(viz::kMusicValues == GEODE_MOD_MUSIC_VALUES);
 static_assert(viz::modtargets::kPickerReaction == GEODE_MOD_PICKER_REACTION);
 
 std::string_view view(const char* s) { return s ? std::string_view(s) : std::string_view(); }
@@ -89,7 +85,8 @@ int geode_mod_hand_load(const char* reactions, int has_mask, int saved_mask) try
     if (!doc.hand.user) {
         return geode::viz::reactiontext::isList(view(reactions)) && geode::viz::reactiontext::autoMarked(view(reactions)) ? 0 : -1;
     }
-    return has_mask ? static_cast<int>(static_cast<unsigned>(saved_mask) & GEODE_HAND_ALL) : static_cast<int>(GEODE_HAND_ALL);
+    const bool owns = !has_mask || geode::viz::hand::owns(static_cast<unsigned>(saved_mask));
+    return owns ? static_cast<int>(GEODE_HAND_ALL) : 0;
 } catch (...) {
     return 0;
 }

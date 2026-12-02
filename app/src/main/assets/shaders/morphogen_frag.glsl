@@ -795,7 +795,7 @@ vec3 room(vec3 rd, vec2 uv, float hue) {
 }
 
 void main() {
-    // view() first: zoom, rotation, drift, kaleidoscope, tiling, pixelate,
+    // view() first: zoom, rotation, drift, kaleidoscope, tiling,
     // shake, twist, warp, ripple and the beat pulse all live in there, and a
     // style that builds its own uv is a style where fifteen Customize controls
     // silently stop working.

@@ -47,7 +47,6 @@ target|RIPPLE|1|Ripple
 target|MORPH|1|Morph
 target|TWIST|1|Twist
 target|TILE|1|Tile
-target|PIXELATE|1|Pixelate
 target|POSTERIZE|1|Posterize
 target|COLOR_SHIFT|1|Hue shift
 target|PALETTE_MIX|1|Palette 2 amount

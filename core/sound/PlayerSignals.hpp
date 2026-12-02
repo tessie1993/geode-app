@@ -68,6 +68,14 @@ inline bool heardAsPlayer(bool playersRing, bool playerWrites, bool layerAlone) 
     return playersRing && playerWrites && !layerAlone;
 }
 
+// Whether a live renderer's engine hears its source through the automatic input gain (SoundEngine::setAutoGain): every
+// source but the player, whose tracks are mastered and whose loudness the picture reads as it is, and but the output
+// mix (audio/OutputMixCapture), a Visualizer's 8-bit snapshots taken after the volume: they already follow the volume
+// the listener chose, and at a low volume they hold only a few of their 256 steps, so a gain would lift the
+// quantisation as much as the music. Every renderer of one ring answers alike (the ring and the process decide, not
+// the renderer), and the engine waits for an answer to hold before it applies it.
+inline bool autoGained(bool heardAsPlayer, bool outputMixRing) { return !heardAsPlayer && !outputMixRing; }
+
 // Release and acquire: a reader that sees the flag also sees the ring epoch begun before it was set.
 inline void setPlayerIsSource(bool on) { detail::gPlayerIsSource.store(on, std::memory_order_release); }
 inline bool playerIsSource() { return detail::gPlayerIsSource.load(std::memory_order_acquire); }

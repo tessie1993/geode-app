@@ -139,6 +139,9 @@ absolute_level_test | core | core/tests/absolute_level_test.cpp core/sound/*.cpp
 # Transients (core/sound/Transient): every click and pluck fires within a few frames; swells, crescendos, held tones, silence and near-silent clicks never; same at every rate.
 transient_test | core | core/tests/transient_test.cpp core/sound/*.cpp |
 musical_test | core | core/tests/musical_test.cpp core/sound/*.cpp |
+# The automatic input gain (SoundEngine::setAutoGain): room noise never lifted to the gate, a song gap still shuts it for 2 s,
+# quiet music found within 6 s and a loud onset not over-read, the user's trim kept, a gain flipped every frame never reset.
+auto_gain_test | core | core/tests/auto_gain_test.cpp core/sound/*.cpp |
 # The meter: 3/4 and 4/4 accents at 93 and 141 BPM each read as themselves; a backbeat and an even pulse never become 3.
 meter_test | core | core/tests/meter_test.cpp core/sound/*.cpp |
 # The auto-director: the emotion table, the live feeling and the director's decisions.

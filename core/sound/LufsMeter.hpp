@@ -50,6 +50,7 @@ public:
         for (auto& c : state_) c = ChannelState{};
         momentary_ = kSilence;
         shortTerm_ = kSilence;
+        hop_ = kSilence;
         open_ = false;
         belowHops_ = 0;
     }
@@ -65,6 +66,7 @@ public:
     void hop() {
         const double ms = hopSum_ / hopSamples_;
         hopSum_ = 0.0;
+        hop_ = lufs(ms);
         const size_t n = ring_.size();
         const size_t tail = (head_ + n - static_cast<size_t>(momentaryHops_)) % n;  // leaves the momentary window
         if (filled_ >= momentaryHops_) sumM_ -= ring_[tail];
@@ -89,6 +91,36 @@ public:
     }
 
     double momentaryLufs() const { return momentary_; }
+    // The hop being summed so far, as a mean square over the whole hop: what it reads if nothing more comes.
+    double partialHopMeanSquare() const { return hopSum_ / hopSamples_; }
+    // The mean square a loudness reads as.
+    static double meanSquare(double lufs) { return std::pow(10.0, (lufs - kOffset) / 10.0); }
+    // The last hop's own loudness, its mean square alone (about 10 ms): what a floor tracker follows.
+    double hopLufs() const { return hop_; }
+    // The mean of the newest `hops` hops (at most the window's), LUFS: a window shorter than the momentary one.
+    double recentLufs(int hops) const {
+        const size_t n = ring_.size();
+        const int count = std::min({filled_, hops, static_cast<int>(n)});
+        if (count <= 0) return kSilence;
+        double sum = 0.0;
+        for (int i = 0; i < count; i++) sum += ring_[(head_ + n - 1 - static_cast<size_t>(i)) % n];
+        return lufs(sum / count);
+    }
+    // How far the loudest hop in the momentary window is over the quietest, dB: a steady noise or a held tone
+    // spreads a few dB at most, music with any attack in it far more. 0 before the first hop.
+    double momentarySpreadDb() const {
+        const size_t n = ring_.size();
+        const int count = std::min(filled_, momentaryHops_);
+        if (count == 0) return 0.0;
+        double lo = ring_[(head_ + n - 1) % n];
+        double hi = lo;
+        for (int i = 1; i < count; i++) {
+            const double ms = ring_[(head_ + n - 1 - static_cast<size_t>(i)) % n];
+            lo = std::min(lo, ms);
+            hi = std::max(hi, ms);
+        }
+        return 10.0 * std::log10(std::max(hi, 1e-12) / std::max(lo, 1e-12));
+    }
     double shortTermLufs() const { return shortTerm_; }
     // -60..0 LUFS onto 0..1, absolute.
     static float unit(double lufs) { return static_cast<float>(std::clamp((lufs - kFloorLufs) / -kFloorLufs, 0.0, 1.0)); }
@@ -159,6 +191,7 @@ private:
     double hopSum_ = 0.0;
     double momentary_ = kSilence;
     double shortTerm_ = kSilence;
+    double hop_ = kSilence;
     bool open_ = false;
     int belowHops_ = 0;
 };

@@ -878,7 +878,7 @@ void testQuietSourceAutoGain() {
     };
     const auto hear = [](bool player, const std::function<float(double)>& signal, double seconds) {
         SoundEngine e(44100);
-        // As the analysis thread sets them up for its source (AnalysisThread::applyControls).
+        // As a live renderer sets the analysis up for its source (Renderer::beginFrame, PlayerSignals::autoGained).
         e.setPlayerSource(player);
         e.setAutoGain(!player);
         Heard h;

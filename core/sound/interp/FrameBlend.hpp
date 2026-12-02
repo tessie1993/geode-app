@@ -151,12 +151,17 @@ public:
     // are not true of anything, so they clear, and the next read starts from its own position.
     void forget(GeodeSoundFrame& out, Emotion::State& emotion, Hits& hits) {
         restart();
+        autoGainDb_ = 0.0f;
         out = GeodeSoundFrame{};
         emotion = Emotion::State{};
         hits.clear();
     }
     // The writer stopped and the engine runs on silence: its newest hops share one position.
     static bool starved(const AnalysisThread& analysis);
+    // The automatic input gain the last read's hop was heard through (AnalysisThread::Heard::autoGainDb), dB; 0 when
+    // that read found no hop. What a drawing of the same audio (the waveform, the raw PCM) applies to show what the
+    // analysis heard.
+    float autoGainDb() const { return autoGainDb_; }
 
 private:
     void fire(const AnalysisThread::Heard& hop, GeodeSoundFrame& out, Emotion::State& emotion, Hits& hits) const;
@@ -169,6 +174,7 @@ private:
     int64_t stillAt_ = -1;
     int64_t stillFirst_ = -1;
     int64_t stillTo_ = -1;
+    float autoGainDb_ = 0.0f;
 };
 
 }  // namespace geode::sound::interp

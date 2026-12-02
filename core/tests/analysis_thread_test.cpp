@@ -99,7 +99,7 @@ bool same(const Rhythm::Clock& a, const Rhythm::Clock& b) {
 // Field by field: the padding of a published copy is not part of it.
 bool same(const Heard& a, const Heard& b) {
     return a.index == b.index && a.position == b.position && same(a.clock, b.clock) && a.halvings == b.halvings &&
-           same(a.frame, b.frame) && same(a.emotion, b.emotion);
+           a.autoGainDb == b.autoGainDb && same(a.frame, b.frame) && same(a.emotion, b.emotion);
 }
 
 // The bare engine's kept hop at engine position `sample`, newest first as frameAt picks.
@@ -139,7 +139,8 @@ void compareNew(const AnalysisThread& at, const SoundEngine& bare, int64_t base,
         const bool read = at.frameAt(h.position, mine, &feeling) && bare.frameAt(h.position - base, theirs);
         const SoundEngine::Hop* kept = keptAt(bare, h.position - base);
         c.hops++;
-        if (!read || kept == nullptr || !same(mine, theirs) || !same(feeling, kept->emotion) || !same(h.clock, kept->clock)) {
+        if (!read || kept == nullptr || !same(mine, theirs) || !same(feeling, kept->emotion) || !same(h.clock, kept->clock) ||
+            h.autoGainDb != kept->autoGainDb) {
             c.differ++;
         }
         const int64_t between = h.position + 211;
@@ -159,7 +160,9 @@ void inlineMatchesBare(int rate, bool controls) {
     PcmRing ring(kRingFrames, 2, kRunway);
     AnalysisThread at(ring, false);
     SoundEngine bare(rate);
-    bare.setAutoGain(true);  // the thread's source is not the player until it is told otherwise
+    // Heard as the mic or another app's audio until the player becomes the source: the gain from the first sample.
+    at.setAutoGain(true);
+    bare.setAutoGain(true);
     GeodeSoundFrame none{};
     check(!at.frameAt(0, none) && at.newestPosition() == -1, "no hop before any audio");
     Lcg rng{0x5EEDF00Du + static_cast<uint32_t>(rate)};
@@ -187,6 +190,7 @@ void inlineMatchesBare(int rate, bool controls) {
                 bare.trackBoundary();
             } else if (block == 90) {
                 at.setPlayerSource(true);
+                at.setAutoGain(false);
                 at.setFadeGain(0.4f);
                 bare.setPlayerSource(true);
                 bare.setAutoGain(false);
@@ -234,7 +238,8 @@ void inlineSkipAndRate() {
     PcmRing ring(kRingFrames, 2, kRunway);
     AnalysisThread at(ring, false);
     SoundEngine bare48(48000);
-    bare48.setAutoGain(true);  // the thread's source is not the player
+    at.setAutoGain(true);  // the mic or another app's audio, heard through the gain from the first sample
+    bare48.setAutoGain(true);
     Compared c;
     Lcg rng{174u};
     int64_t base = 0;
@@ -649,30 +654,51 @@ void failedPassWakesTheThread() {
 }
 
 // The mic and another app's audio are heard through the engine's automatic input gain, the player as it is: a
-// 220 Hz tone at -66 dBFS (under the -55 LUFS gate, over the gain's floor) opens the gate within 4 s when the
-// source is not the player, and never while it is.
+// 220 Hz tone pulsed on the beat at -62 dBFS over a room at -95 dBFS RMS (under the -55 LUFS gate, well over the
+// room) opens the gate within 6 s when the analysis is told to gain it, and never when it is not. Each published hop
+// carries the gain it was heard through, for the drawings of the same audio. A caller that flips the gain every pass
+// (two surfaces that disagree) leaves it where it was.
 void quietSourceIsGained() {
     for (bool player : {false, true}) {
         const int rate = 48000;
         PcmRing ring(kRingFrames, 2, kRunway);
         AnalysisThread at(ring, false);
         at.setPlayerSource(player);
+        at.setAutoGain(!player);
         std::vector<float> block(2 * 960);
+        Lcg room{99u};
         int64_t written = 0;
         bool opened = false;
-        for (int i = 0; i < 4 * 50; i++) {
+        Heard h;
+        const auto pass = [&]() {
             for (size_t s = 0; s < block.size() / 2; s++) {
                 const double t = static_cast<double>(written + static_cast<int64_t>(s)) / rate;
-                block[2 * s] = block[2 * s + 1] = static_cast<float>(std::pow(10.0, -66.0 / 20.0) * std::sin(kTau * 220.0 * t));
+                const double beat = std::fmod(t, 0.5);
+                const double tone = beat < 0.15 ? std::pow(10.0, -62.0 / 20.0) * std::sin(kTau * 220.0 * t) : 0.0;
+                const double floor = std::pow(10.0, -95.0 / 20.0) * std::sqrt(3.0) * (room.below(2001) / 1000.0 - 1.0);
+                block[2 * s] = block[2 * s + 1] = static_cast<float>(tone + floor);
             }
             ring.writeFloat(block.data(), static_cast<int>(block.size() / 2), 2, rate);
             written += static_cast<int64_t>(block.size() / 2);
             at.pump(0.02f);
             GeodeSoundFrame f{};
             if (at.frameAt(kAll, f) && f.loudnessM > 0.0f) opened = true;
-        }
-        std::printf("  a -66 dBFS tone from %s: the gate %s\n", player ? "the player" : "another source", opened ? "opened" : "stayed shut");
+        };
+        for (int i = 0; i < 6 * 50; i++) pass();
+        const float settled = at.hopAt(kAll, h) ? h.autoGainDb : -1.0f;
+        std::printf("  a pulsed -62 dBFS tone from %s: the gate %s, published gain %+.1f dB\n", player ? "the player" : "another source",
+                    opened ? "opened" : "stayed shut", settled);
         check(opened != player, player ? "the player's quiet track was gained" : "a quiet source other than the player was not gained");
+        check(player ? settled == 0.0f : settled > 10.0f, "each published hop carries the gain it was heard through");
+        if (player) continue;
+        float lowest = settled;
+        for (int i = 0; i < 2 * 50; i++) {
+            at.setAutoGain(i % 2 == 1);
+            pass();
+            if (at.hopAt(kAll, h)) lowest = std::min(lowest, h.autoGainDb);
+        }
+        std::printf("    flipped every pass for 2 s: the gain read %+.1f dB at the lowest\n", lowest);
+        check(lowest > settled - 6.0f, "flipping the gain every pass started it over");
     }
 }
 

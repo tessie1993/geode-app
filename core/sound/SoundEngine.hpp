@@ -102,6 +102,9 @@ public:
         Rhythm::Clock clock;
         GeodeSoundFrame frame{};
         Emotion::State emotion{};
+        // The automatic input gain the hop's last sample was heard through, dB (0 while it is off): what a drawing
+        // of the same audio (the waveform, the raw PCM) applies so it shows what the analysis heard.
+        float autoGainDb = 0.0f;
     };
     // The kept hop `age` hops before the newest (0 = newest), null past the kept ones.
     const Hop* keptHop(int age) const;
@@ -144,13 +147,17 @@ public:
     // only for other sources, and fadeGain reads 1 for them. Off by default: a bare engine guesses at
     // boundaries the way it always has.
     void setPlayerSource(bool on) { playerSource_ = on; }
-    // An automatic input gain (SoundEngine.cpp: kAutoGain*), after the trim and before everything the engine
-    // hears, the loudness and the gate included: for the mic and another app's audio, which arrive at the level
-    // the room and the phone make (the analysis thread turns it on for every source but the player). Off by
-    // default, so a bare engine's loudness is absolute. Turning it on or off starts the gain over at 0 dB.
+    // An automatic input gain (SoundEngine.cpp: kAutoGain*) before everything the engine hears, the loudness and the
+    // gate included, and before the input trim, which applies after it (so the user's trim is an offset on what the
+    // gain found, never cancelled by it): for the mic and another app's audio, which arrive at the level the room
+    // and the phone make. It lifts only music clearly over the floor it measures, and the floor never to the gate.
+    // Off by default, so a bare engine's loudness is absolute. A request applies once it has held for half a second
+    // of hops (at once before the first sample), so a caller that flips it every frame changes nothing; when it
+    // applies, the gain starts over at 0 dB (on) or ramps back to 0 dB over a hop (off).
     void setAutoGain(bool on);
-    // The automatic input gain applied now, dB; 0 while it is off.
-    float autoGainDb() const { return static_cast<float>(autoGainDb_); }
+    // The automatic input gain the newest hop ends on, dB; 0 while it is off. The engine's thread only: another
+    // thread reads it from a published hop (Hop::autoGainDb).
+    float autoGainDb() const { return heardGainDb_; }
 
 private:
     struct BinRange {
@@ -240,6 +247,7 @@ private:
     void readWindow(int count, float* mono, float* left, float* right, int oldest = -1) const;
     void feed(float l, float r);
     void stepAutoGain();
+    void switchAutoGain();
     void resetAutoGain();
     void analyse();
     void feedSilence(float dt);
@@ -293,15 +301,26 @@ private:
     float starvedSeconds_ = 0.0f;
     bool starved_ = false;  // nothing written for a while: the window reads as silence, not a frozen loop
     LufsMeter meter_;          // absolute loudness and the one silence gate
-    float trimGain_ = 1.0f;    // the input trim, linear: analysis only
-    LufsMeter inputMeter_;     // the loudness before the automatic gain, other sources only
-    double autoGainDb_ = 0.0;
+    float trimGain_ = 1.0f;    // the input trim, linear: analysis only, after the auto gain
+    LufsMeter inputMeter_;     // the loudness before the automatic gain (and the trim), while it is on
+    double autoGainDb_ = 0.0;  // where the gain is headed: the end of the hop now being written
+    float heardGainDb_ = 0.0f;  // where the last closed hop ended
     // Linear, ramped sample by sample to autoGainTo_ over each hop: a gain that stepped at the hop would be an
     // attack in every band, and the transient detector hears it.
     float autoGain_ = 1.0f;
     float autoGainTo_ = 1.0f;  // autoGainDb_, linear
     float autoGainSlope_ = 0.0f;
     bool autoGainOn_ = false;
+    bool autoGainWant_ = false;  // the last request, applied once it has held for autoGainSettleHops_
+    int autoGainPending_ = 0;    // hops the request has differed from the gain's state
+    int autoGainSettleHops_ = 1;
+    double autoFloorLufs_ = 0.0;  // the input's floor (kAutoGain*), once a hop has measured one
+    bool autoFloorKnown_ = false;
+    bool autoPresent_ = false;  // music clearly over the floor, with hysteresis
+    int autoSteadyHops_ = 0;    // hops on end whose momentary window held steady
+    int autoAttackHops_ = 0;    // windows with attacks, less those without (0 .. twice the count music needs)
+    int autoOnsetHops_ = 1;     // the window a loud onset is read over
+    double autoHopCeiling_ = 0.0;  // kAutoGainHopCeilingLufs, as a mean square
     std::array<std::array<HalfBand, 2>, 3> decimate_{};  // per halving, per channel
     float dcR_ = 0.0f;         // the DC blocker's pole, from the sample rate
     std::array<float, 2> dcX_{};  // its last input and output, per channel

@@ -289,6 +289,8 @@ void AnalysisThread::setFadeGain(float gain) { fade_.store(gain, std::memory_ord
 
 void AnalysisThread::setPlayerSource(bool on) { player_.store(on, std::memory_order_relaxed); }
 
+void AnalysisThread::setAutoGain(bool on) { autoGain_.store(on, std::memory_order_relaxed); }
+
 void AnalysisThread::applyControls() {
     // Never waits: a sender holding the lock leaves the queue as it is (nothing dropped, count untouched), and its
     // notify() after unlocking brings the next pass, which applies it. try_lock may also fail spuriously with no
@@ -330,10 +332,11 @@ void AnalysisThread::applyControls() {
     }
     fadeApplied_ = fade_.load(std::memory_order_relaxed);
     playerApplied_ = player_.load(std::memory_order_relaxed);
+    autoGainApplied_ = autoGain_.load(std::memory_order_relaxed);
     if (engine_) {
         engine_->setFadeGain(fadeApplied_);
         engine_->setPlayerSource(playerApplied_);
-        engine_->setAutoGain(!playerApplied_);
+        engine_->setAutoGain(autoGainApplied_);
     }
 }
 
@@ -363,7 +366,7 @@ bool AnalysisThread::ensureEngine(int sampleRateHz) {
     }
     if (tuned_) engine_->setTuning(tuning_);
     engine_->setPlayerSource(playerApplied_);
-    engine_->setAutoGain(!playerApplied_);
+    engine_->setAutoGain(autoGainApplied_);
     engine_->setFadeGain(fadeApplied_);
     engineWritten_ = 0;
     hopsSeen_ = 0;
@@ -406,6 +409,7 @@ void AnalysisThread::publish(const SoundEngine::Hop& hop) {
     h.clock.barInPhrase = hop.clock.barInPhrase;
     h.clock.locked = hop.clock.locked;
     h.halvings = engine_->halvings();
+    h.autoGainDb = hop.autoGainDb;
     h.frame = hop.frame;
     h.frame.fadeGain = playerApplied_ ? clampFade(fadeApplied_) : 1.0f;
     h.emotion = hop.emotion;

@@ -614,6 +614,11 @@ void testPlayerSignals() {
     CHECK(!player::heardAsPlayer(false, true, false), "the output mix is never the player, whatever the app ring does");
     CHECK(!player::heardAsPlayer(true, false, false), "another app's audio in the player's ring is not the player");
     CHECK(!player::heardAsPlayer(true, true, true), "the mic heard alone is not the player");
+    // The automatic input gain: the mic and another app's audio, never the player and never the output mix (its 8-bit
+    // snapshots already follow the volume).
+    CHECK(player::autoGained(false, false), "the mic or another app's audio is heard through the auto gain");
+    CHECK(!player::autoGained(true, false), "the player is heard as it is");
+    CHECK(!player::autoGained(false, true), "the output mix is heard as it is");
 }
 
 // A boundary fires one full-strength section change, on the next step only, and survives a reset() between

@@ -132,6 +132,9 @@ public:
 
     // The request is Auto's (its switch plays Auto's longer fade).
     bool automatic() const { return cause_ != transition_choice::kNotAuto; }
+    // What brought it (transition_choice::kTick, kLook, kDrop; kNotAuto by hand): the event its switch plays
+    // (transition_choice::eventOf).
+    int cause() const { return cause_; }
     bool waiting() const { return gate_.waiting(); }
     const change_gate::Gate& gate() const { return gate_; }
 

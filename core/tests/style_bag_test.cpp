@@ -13,8 +13,10 @@
 #include "viz/director/AutoPlan.hpp"
 #include "viz/director/DirectorStyle.hpp"
 #include "viz/director/StyleBag.hpp"
+#include "viz/director/StyleEnergy.hpp"
 #include "viz/styles/catalogue/Catalogue.hpp"
 
+namespace energy = geode::viz::style_energy;
 namespace plan = geode::viz::auto_plan;
 namespace bag = geode::viz::style_bag;
 namespace catalogue = geode::viz::catalogue;
@@ -194,6 +196,94 @@ void testDirectorStepsPlayARoundThrough() {
     check(!repeatsEarly, "no style twice before the round has played through");
 }
 
+// Auto's draw pool as the shell builds it: every style the random draw takes (Catalogue's AutoDraw), one a line.
+std::string autoDrawPool() {
+    std::string text;
+    for (const auto& id : catalogue::allIds()) {
+        if (catalogue::has(catalogue::Trait::AutoDraw, id)) text += (text.empty() ? "" : "\n") + id;
+    }
+    return text;
+}
+
+// Of the first `count` draws of each of `plays` seeded plays, leaning toward `lean`: the share in `tier`, and the mean
+// energy.
+struct Drawn {
+    float share = 0.0f;
+    float mean = 0.0f;
+};
+Drawn drawnOver(const std::string& text, int plays, int count, const energy::Lean& lean, energy::Tier tier) {
+    const auto lines = director::poolOf(text);
+    int in = 0;
+    float sum = 0.0f;
+    for (int s = 1; s <= plays; ++s) {
+        bag::Bag b(static_cast<std::uint64_t>(s));
+        int on = 0;
+        for (int i = 0; i < count; ++i) {
+            on = director::drawLeaning(b, text, on, lean);
+            const float e = energy::of(lines[static_cast<size_t>(on)]);
+            sum += e;
+            in += energy::tierOf(e) == tier ? 1 : 0;
+        }
+    }
+    const float n = static_cast<float>(plays * count);
+    return {static_cast<float>(in) / n, sum / n};
+}
+
+// Match energy: over many seeded plays, Auto's draws at a drop bring up intense styles about twice as often as its
+// plain draws, and in a breakdown calm ones; the round still plays every style once before one comes back, and with
+// no energy (no tempo, no Form, the director off) the draws are the plain bag's, pick for pick.
+void testEnergyLeansTheDraw() {
+    const std::string text = autoDrawPool();
+    const auto lines = director::poolOf(text);
+    check(lines.size() > 100, "the catalogue's draw pool");
+    const float match = geode::viz::director::defaultTuning()[geode::viz::director::Tune::EnergyMatch];
+    const energy::Lean drop{0.9f, match};
+    const energy::Lean breakdown{0.15f, match};
+    constexpr int kPlays = 200;
+    const Drawn plainHot = drawnOver(text, kPlays, 8, {}, energy::Tier::Intense);
+    const Drawn plainCalm = drawnOver(text, kPlays, 8, {}, energy::Tier::Calm);
+    const Drawn hot = drawnOver(text, kPlays, 8, drop, energy::Tier::Intense);
+    const Drawn calm = drawnOver(text, kPlays, 8, breakdown, energy::Tier::Calm);
+    std::printf("energy lean: intense %.3f (plain %.3f), calm %.3f (plain %.3f)\n", static_cast<double>(hot.share), static_cast<double>(plainHot.share), static_cast<double>(calm.share), static_cast<double>(plainCalm.share));
+    check(hot.share > 1.7f * plainHot.share, "a drop's draws bring up intense styles (" + std::to_string(hot.share) + " of them, plain " +
+                                                 std::to_string(plainHot.share) + ")");
+    check(calm.share > 1.7f * plainCalm.share, "a breakdown's draws bring up calm ones (" + std::to_string(calm.share) + ", plain " +
+                                                   std::to_string(plainCalm.share) + ")");
+    check(hot.mean > plainHot.mean + 0.04f && calm.mean < plainHot.mean - 0.04f, "hotter at a drop, calmer in a breakdown (" +
+                                                                                     std::to_string(hot.mean) + ", " + std::to_string(calm.mean) +
+                                                                                     ", plain " + std::to_string(plainHot.mean) + ")");
+    // A weighting, not a filter: a far style still comes up in the first draws now and then.
+    int farDrawn = 0;
+    for (int s = 1; s <= kPlays; ++s) {
+        bag::Bag b(static_cast<std::uint64_t>(s));
+        const int on = director::drawLeaning(b, text, 0, drop);
+        if (energy::tierOf(energy::of(lines[static_cast<size_t>(on)])) == energy::Tier::Calm) ++farDrawn;
+    }
+    check(farDrawn > 0, "a calm style is still drawn at a drop now and then (" + std::to_string(farDrawn) + " of " + std::to_string(kPlays) + ")");
+    // The round holds: every style once before one comes back, the drop's lean on throughout.
+    bag::Bag b(17);
+    std::set<int> round;
+    int on = 0;
+    round.insert(on);
+    for (size_t i = 0; i + 1 < lines.size(); ++i) {
+        on = director::drawLeaning(b, text, on, drop);
+        check(round.insert(on).second, "no style twice in a round while the draw leans");
+    }
+    check(round.size() == lines.size(), "the round played every style");
+    // No energy: the plain bag's draws.
+    bag::Bag a(23);
+    bag::Bag same(23);
+    int x = 0;
+    int y = 0;
+    bool equal = true;
+    for (int i = 0; i < 300; ++i) {
+        x = a.pick(lines, x);
+        y = director::drawLeaning(same, text, y, {});
+        equal = equal && x == y;
+    }
+    check(equal, "with no energy the draws are the plain bag's");
+}
+
 void testOverriddenIsNotRefused() {
     plan::markOff("style7");
     const auto refused = plan::refused({}, {"style7"});
@@ -212,6 +302,7 @@ int main() {
     testRefusedAndQuarantinedNeverDrawn();
     testSavedLooksAreTheirStyle();
     testDirectorStepsPassThePlayed();
+    testEnergyLeansTheDraw();
     if (failures != 0) {
         std::printf("style_bag_test: %d failed\n", failures);
         return 1;

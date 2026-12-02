@@ -48,6 +48,11 @@ enum class Tune : int {
     // phrase, and how near the phrase's first bar must be for a look to wait for it rather than the next bar.
     ChangeWaitSeconds,
     PhraseNearBars,
+    // Energy (viz/director/StyleEnergy): how strongly a new style's energy follows the music's (0: any style, as
+    // before), and the build's lean on the Build knob and on intensity (the Energy axis).
+    EnergyMatch,
+    LeanBuild,
+    LeanEnergy,
     kCount
 };
 constexpr int kTunes = static_cast<int>(Tune::kCount);

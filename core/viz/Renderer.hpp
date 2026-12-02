@@ -28,6 +28,7 @@
 #include "viz/clock/ClockResponse.hpp"
 #include "viz/passes/CompositePass.hpp"
 #include "viz/director/AutoSwitch.hpp"
+#include "viz/director/DropWarm.hpp"
 #include "viz/director/Director.hpp"
 #include "viz/passes/DivePass.hpp"
 #include "viz/passes/FrontPass.hpp"
@@ -300,6 +301,7 @@ private:
     void stepShapeGraph(const SceneParams& p, float dt, float wallDt);
     bool holds(const Scene& scene, const Scene* held) const;
     void resolveLayerScene();
+    void stageDropWarm();
     // beginFrame, under stateLock_: takes the layer layerFollower_ hands over when it changed.
     void syncLayerLocked();
     bool ensureTargets();
@@ -711,6 +713,10 @@ private:
     int gateMeter_ = 4;
     SceneParams frameParams_;
     uint64_t handPicksSeen_ = 0;
+    // A drop's style warmed during a build (viz/director/DropWarm), and whether the analysis ahead of the speaker
+    // (its newest hop, sound/interp/PlayoutClock's latency ahead) already hears the build or the drop.
+    drop_warm::Warm dropWarm_;
+    bool buildAhead_ = false;
     std::string lastError_;
 };
 

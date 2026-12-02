@@ -89,6 +89,7 @@ struct Renderer {
         // driver compiles a staged program in the background between frames).
         bool layerGuarded = false;
         bool heldGuarded = false;
+        bool warmGuarded = false;
         float t = 0.0f;
         cg::Grid grid;
     };
@@ -108,6 +109,7 @@ struct Renderer {
     // A secondary target (the layer, Liquid's next style): staged through the same slot once the requested style is
     // whole, as resolveLayerScene's readySecondary does (`requestedPending_` false), drawn once built.
     std::string layer;
+    std::string warm;
     std::string quarantineDir;
     int buildFrames = 3;
     int stagingLeft = 0;
@@ -137,10 +139,11 @@ struct Renderer {
     Frame frame(bool moment = false) {
         Frame out;
         out.t = t;
-        if (quarantine != nullptr) quarantine->frame(staging, t, sw.held());
+        if (quarantine != nullptr) quarantine->frame(staging, t, sw.held(), warm);
         if (!quarantineDir.empty()) {
             out.layerGuarded = armedOnDisk(quarantineDir, layer);
             out.heldGuarded = armedOnDisk(quarantineDir, asked);
+            out.warmGuarded = !warm.empty() && armedOnDisk(quarantineDir, warm);
         }
         const cg::Grid grid = cg::gridOf(gridAt(t, bpm), meter);
         out.grid = grid;
@@ -163,6 +166,8 @@ struct Renderer {
             out.switched = true;
         }
         if (!layer.empty() && built.count(asked) != 0 && stage(layer) && quarantine != nullptr) quarantine->drew(layer);
+        // A drop's style warmed during a build (viz/director/DropWarm): staged as the layer is, drawn only once asked.
+        if (!warm.empty() && warm != asked && built.count(asked) != 0 && layer.empty()) stage(warm);
         if (quarantine != nullptr && !active.empty()) quarantine->drew(active);
         drawn = sw.params(askedParams);
         if (morphAsked && !sw.holdsMorph()) {

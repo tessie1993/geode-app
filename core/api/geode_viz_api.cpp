@@ -880,28 +880,7 @@ const char* geode_director_tuning_with(const char* tuning, int index, float valu
 }
 
 int geode_auto_pick_among(const char* ids, int on_screen, int director_moment) {
-    const std::string pool = text(ids);
-    // Auto's no-repeat bag (viz/director/StyleBag): a draw takes a style not played this round, and a moment's step
-    // along the catalogue passes the played ones.
-    // Seeded by the play's seed once the director has one, so a play draws its own order.
-    const uint64_t seed = director::global().seed;
-    auto& shared = style_bag::detail::shared();
-    std::lock_guard<std::mutex> lock(shared.lock);
-    if (seed != 0 && seed != shared.seed) {
-        shared.seed = seed;
-        shared.bag.reseed(seed);
-    }
-    if (director_moment != 0) {
-        bool drop = false;
-        const int pick = director::pickStyle(pool, on_screen, &shared.bag, &drop);
-        if (pick != director::kNoIntent) {
-            // The moment this pick answers names the change the shell marks next: another renderer's take since then
-            // (a Cast fallback's) does not.
-            transition_choice::noteMoment(drop);
-            return pick;
-        }
-    }
-    return shared.bag.pick(director::poolOf(pool), on_screen);
+    return director::autoPick(text(ids), on_screen, director_moment != 0, director::global().seed);
 }
 
 const char* geode_auto_draw(const char* locked_styles, const char* current_style, const char* preset_styles,

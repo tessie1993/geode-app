@@ -17,6 +17,7 @@ void MycoScene::init() {
     agents_.reset();
     trail_.reset();
     agentsSeeded_ = false;
+    ticks_ = {};
     std::string error;
     const std::string quad = loader_.source("quad_vert.glsl", &error);
     const auto fail = [&](const char* what) { host_.onShaderError(std::string("Mycelium ") + what + " unavailable: " + error); };
@@ -99,63 +100,72 @@ void MycoScene::simulate() {
     // No hit of its own: the sensor breath and the spore re-aim on every hit (the hit times the retired
     // beat-response slot) are gone with the hidden hit reactions.
 
-    glDisable(GL_BLEND);
+    // The agents, their deposit and the trail's blur step at a fixed 60 Hz (MycoMath): one tick a frame at 60 Hz,
+    // so a 60 fps export is as before, every other frame at 120 Hz, two at 30 Hz, none on a frame with no time.
+    const int ticks = ticks_.advance(dt);
+    if (ticks == 0) return;
+    const float step = myco::stepPerTick(style_.moveStep, speed, envBass_, drive);
+    const float jitter = style_.jitter + 0.35f * envTreble_ * drive + std::clamp(p.turbulence, 0.0f, 1.0f) * 0.5f;
+    const float birthRate = std::min(kTouchBirthPerSecond * myco::kTick, kTouchBirthPerFrameCap);
+    const float decay = std::pow(style_.decay, myco::kTick * 60.0f);
+
     glDisable(GL_DEPTH_TEST);
     glBindVertexArray(vao_);
+    for (int tick = 0; tick < ticks; ++tick) {
+        glDisable(GL_BLEND);
+        glUseProgram(agent_.program());
+        glBindFramebuffer(GL_FRAMEBUFFER, colony.write().fbo());
+        colony.write().discardContents();
+        glViewport(0, 0, colony.width(), colony.height());
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, colony.read().tex());
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D, field.read().tex());
+        glUniform1i(agent_.loc("uAgents"), 0);
+        glUniform1i(agent_.loc("uTrail"), 1);
+        glUniform2f(agent_.loc("uTrailRes"), static_cast<float>(field.width()), static_cast<float>(field.height()));
+        glUniform1f(agent_.loc("uInit"), agentsSeeded_ ? 0.0f : 1.0f);
+        glUniform1f(agent_.loc("uSpeciesMix"), style_.speciesMix);
+        glUniform1f(agent_.loc("uSensorDist"), style_.sensorDist);
+        glUniform1f(agent_.loc("uSensorAngle"), style_.sensorAngle);
+        glUniform1f(agent_.loc("uTurnAngle"), style_.turnAngle);
+        glUniform1f(agent_.loc("uMoveStep"), step);
+        glUniform4f(agent_.loc("uMatrix"), style_.selfA, style_.crossAb, style_.crossBa, style_.selfB);
+        glUniform1f(agent_.loc("uJitter"), jitter);
+        glUniform1f(agent_.loc("uSnap"), style_.snap);
+        // The frame's last tick reads the frame's time; an earlier one the time a tick before, for fresh noise.
+        glUniform1f(agent_.loc("uTime"), time_ - static_cast<float>(ticks - 1 - tick) * myco::kTick);
+        glUniform1f(agent_.loc("uAniso"), style_.aniso);
+        glUniform1f(agent_.loc("uTouchBirth"), birthRate * (touch_ ? touch_->anchorStrength() : 0.0f));
+        uploadSceneTouch(agent_, touch_);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        colony.swap();
+        agentsSeeded_ = true;
 
-    glUseProgram(agent_.program());
-    glBindFramebuffer(GL_FRAMEBUFFER, colony.write().fbo());
-    colony.write().discardContents();
-    glViewport(0, 0, colony.width(), colony.height());
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, colony.read().tex());
-    glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, field.read().tex());
-    glUniform1i(agent_.loc("uAgents"), 0);
-    glUniform1i(agent_.loc("uTrail"), 1);
-    glUniform2f(agent_.loc("uTrailRes"), static_cast<float>(field.width()), static_cast<float>(field.height()));
-    glUniform1f(agent_.loc("uInit"), agentsSeeded_ ? 0.0f : 1.0f);
-    glUniform1f(agent_.loc("uSpeciesMix"), style_.speciesMix);
-    glUniform1f(agent_.loc("uSensorDist"), style_.sensorDist);
-    glUniform1f(agent_.loc("uSensorAngle"), style_.sensorAngle);
-    glUniform1f(agent_.loc("uTurnAngle"), style_.turnAngle);
-    glUniform1f(agent_.loc("uMoveStep"), style_.moveStep * speed * (1.0f + 0.5f * envBass_ * drive));
-    glUniform4f(agent_.loc("uMatrix"), style_.selfA, style_.crossAb, style_.crossBa, style_.selfB);
-    glUniform1f(agent_.loc("uJitter"), style_.jitter + 0.35f * envTreble_ * drive + std::clamp(p.turbulence, 0.0f, 1.0f) * 0.5f);
-    glUniform1f(agent_.loc("uSnap"), style_.snap);
-    glUniform1f(agent_.loc("uTime"), time_);
-    glUniform1f(agent_.loc("uAniso"), style_.aniso);
-    // A rate integrated over dt, so a gesture buds the same at 60 and 120 Hz.
-    const float birthRate = std::min(kTouchBirthPerSecond * dt, kTouchBirthPerFrameCap);
-    glUniform1f(agent_.loc("uTouchBirth"), birthRate * (touch_ ? touch_->anchorStrength() : 0.0f));
-    uploadSceneTouch(agent_, touch_);
-    glDrawArrays(GL_TRIANGLES, 0, 3);
-    colony.swap();
-    agentsSeeded_ = true;
+        glUseProgram(deposit_.program());
+        glBindFramebuffer(GL_FRAMEBUFFER, field.read().fbo());
+        glViewport(0, 0, field.width(), field.height());
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, colony.read().tex());
+        glUniform1i(deposit_.loc("uAgents"), 0);
+        glUniform2f(deposit_.loc("uAgentRes"), static_cast<float>(colony.width()), static_cast<float>(colony.height()));
+        glUniform1f(deposit_.loc("uDeposit"), style_.deposit * (byteTrail_ ? kByteFallbackDeposit : 1.0f));
+        glDrawArrays(GL_POINTS, 0, colony.width() * colony.height());
+        glDisable(GL_BLEND);
 
-    glUseProgram(deposit_.program());
-    glBindFramebuffer(GL_FRAMEBUFFER, field.read().fbo());
-    glViewport(0, 0, field.width(), field.height());
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_ONE, GL_ONE);
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, colony.read().tex());
-    glUniform1i(deposit_.loc("uAgents"), 0);
-    glUniform2f(deposit_.loc("uAgentRes"), static_cast<float>(colony.width()), static_cast<float>(colony.height()));
-    glUniform1f(deposit_.loc("uDeposit"), style_.deposit * (byteTrail_ ? kByteFallbackDeposit : 1.0f));
-    glDrawArrays(GL_POINTS, 0, colony.width() * colony.height());
-    glDisable(GL_BLEND);
-
-    glUseProgram(blur_.program());
-    glBindFramebuffer(GL_FRAMEBUFFER, field.write().fbo());
-    field.write().discardContents();
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, field.read().tex());
-    glUniform1i(blur_.loc("uTrail"), 0);
-    glUniform2f(blur_.loc("uTrailRes"), static_cast<float>(field.width()), static_cast<float>(field.height()));
-    glUniform1f(blur_.loc("uDecay"), std::pow(style_.decay, dt * 60.0f));
-    glDrawArrays(GL_TRIANGLES, 0, 3);
-    field.swap();
+        glUseProgram(blur_.program());
+        glBindFramebuffer(GL_FRAMEBUFFER, field.write().fbo());
+        field.write().discardContents();
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, field.read().tex());
+        glUniform1i(blur_.loc("uTrail"), 0);
+        glUniform2f(blur_.loc("uTrailRes"), static_cast<float>(field.width()), static_cast<float>(field.height()));
+        glUniform1f(blur_.loc("uDecay"), decay);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        field.swap();
+    }
 }
 
 void MycoScene::draw(float timeSeconds) {

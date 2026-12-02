@@ -1,5 +1,7 @@
 #pragma once
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <string>
 #include <utility>
 #include <vector>
@@ -20,13 +22,40 @@ namespace geode::viz {
 // inside its time slice. A blocking compile (no GL_KHR_parallel_shader_compile, so the driver
 // compiles on this thread) is capped at one per frame because its cost has no bound we can see
 // in advance; cache loads and parallel kicks are cheap and only the time slice limits them.
+//
+// The slice is what three quarters of the frame budget (stage/SwapPace's FrameBudget: whole refresh
+// periods of Swappy's swap interval, one period when Swappy does not pace; StageCore hands it to the
+// renderer as its paced rate, never the surface's cap) leaves after the frame's own draw, and never more
+// than the fixed 8 ms slice this replaced: that was a whole 120 Hz frame on top of the draw. The last
+// quarter is for work outside render() (the frame's jobs, the swap, the other stages) and for the last
+// piece, which starts while the slice is not spent and so runs past it. The 8 ms cap stays until a
+// phone trace shows a slow frame clock can spare more. The budget is the CPU's: with Swappy
+// pipelining, the GPU's half runs in the next one.
 class BuildBudget {
 public:
-    static constexpr double kFrameSeconds = 0.008;
     static constexpr int kBlockingPerFrame = 1;
+    // The least slice, for a draw that already fills its frame: builds still move, a little a frame.
+    static constexpr double kMinSliceSeconds = 0.001;
+    // The most a frame gives builds: the fixed slice before the budget sized it.
+    static constexpr double kMaxSliceSeconds = 0.008;
+    // The share of the budget the frame's draw and builds may take.
+    static constexpr double kBudgetShare = 0.75;
+    // The rate a frame is sized at before the frame clock says one (the first frames, a free-running surface).
+    static constexpr float kUnpacedFps = 60.0f;
 
-    void begin(double nowS) {
+    // The slice for a frame budgeted at `budgetFps` (0 when not known) whose draw takes `drawSeconds`, of
+    // which builds earlier in the frame already spent `spentSeconds`.
+    static double sliceFor(float budgetFps, double drawSeconds, double spentSeconds = 0.0) {
+        const float fps = std::isfinite(budgetFps) && budgetFps > 0.0f ? budgetFps : kUnpacedFps;
+        const double draw = std::isfinite(drawSeconds) && drawSeconds > 0.0 ? drawSeconds : 0.0;
+        const double spent = std::isfinite(spentSeconds) && spentSeconds > 0.0 ? spentSeconds : 0.0;
+        const double room = std::min(kMaxSliceSeconds, kBudgetShare / static_cast<double>(fps) - draw);
+        return std::max(kMinSliceSeconds, room - spent);
+    }
+
+    void begin(double nowS, double sliceS) {
         startS_ = nowS;
+        sliceS_ = sliceS;
         pieces_ = 0;
         blocking_ = 0;
     }
@@ -34,7 +63,7 @@ public:
     bool allows(double nowS, bool blocking) const {
         if (blocking && blocking_ >= kBlockingPerFrame) return false;
         if (pieces_ == 0) return true;
-        return nowS - startS_ < kFrameSeconds;
+        return nowS - startS_ < sliceS_;
     }
 
     void spend(bool blocking) {
@@ -46,8 +75,37 @@ public:
 
 private:
     double startS_ = 0.0;
+    double sliceS_ = kMinSliceSeconds;
     int pieces_ = 0;
     int blocking_ = 0;
+};
+
+// A live renderer's frame as its builds see it: the draw (a frame's render less the build work in it, the
+// slowest of the last kDrawFrames, so one quick frame does not hand the next a slice the usual draw cannot
+// spare) and the build work this frame has done so far, so each build step gets what the frame still has.
+class BuildClock {
+public:
+    static constexpr int kDrawFrames = 4;
+
+    void frameBegun(double nowS) {
+        startS_ = nowS;
+        buildS_ = 0.0;
+    }
+    void built(double seconds) { buildS_ += seconds; }
+    void frameEnded(double nowS) {
+        draws_[static_cast<size_t>(next_)] = std::max(0.0, nowS - startS_ - buildS_);
+        next_ = (next_ + 1) % kDrawFrames;
+    }
+
+    // `budgetFps`: the frame budget's rate (StageCore's paced rate), never the surface's cap.
+    double slice(float budgetFps) const { return BuildBudget::sliceFor(budgetFps, drawSeconds(), buildS_); }
+    double drawSeconds() const { return *std::max_element(draws_.begin(), draws_.end()); }
+
+private:
+    double startS_ = 0.0;
+    double buildS_ = 0.0;
+    std::array<double, kDrawFrames> draws_{};
+    int next_ = 0;
 };
 
 // The scene a live frame wants but has not built yet, and what this frame does about it.

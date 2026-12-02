@@ -8,13 +8,17 @@
 // corrector (fluid_maccormack_frag). They live here and not in the library because nothing on the
 // device calls them; what the device does call (the solve plan, the corrector's clamp, the splat
 // falloff, the heat and particle maths) is tested against them.
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <random>
+#include <string>
 #include <vector>
 
 #include "viz/styles/fluid/FluidMath.hpp"
 #include "viz/styles/fluid/FluidQuality.hpp"
+#include "viz/params/Params.hpp"
+#include "viz/styles/catalogue/StyleCatalog.hpp"
 
 using namespace geode::viz::fluid;
 
@@ -330,6 +334,27 @@ void heatIsBoundedAndARate() {
     check(math::buoyancyAccel(2.0f, 10.0f) == 2.0f * math::kMaxTemperature, "lift is bounded by the ceiling");
 }
 
+void curlHearsTheMidsInEveryStyle() {
+    const geode::viz::SceneParams p{};
+    for (const std::string& id : geode::viz::styles::fluidIds()) {
+        const geode::viz::styles::FluidStyle* style = geode::viz::styles::fluid(id);
+        const float half = math::curlStrength(p.fluidCurl, style->curl, p.fluidCurlAudio, 0.5f, 0.0f);
+        const float full = math::curlStrength(p.fluidCurl, style->curl, p.fluidCurlAudio, 1.0f, 0.0f);
+        if (!(full > half)) std::printf("  %s: mid 0.5 -> %.1f, mid 1.0 -> %.1f\n", id.c_str(), half, full);
+        check(full > half, "at the defaults every fluid style curls more at mid 1.0 than at mid 0.5");
+        const float kicked = math::curlStrength(p.fluidCurl, style->curl, p.fluidCurlAudio, 0.5f, 1.0f);
+        check(kicked > half, "at the defaults a kick at a typical mid still adds curl");
+    }
+    for (float user : {0.0f, 5.0f, 30.0f, 45.0f, 80.0f}) {
+        for (float mid : {0.0f, 0.5f, 1.5f}) {
+            for (float kick : {0.0f, 1.0f}) {
+                const float before = std::clamp(user * 1.5f, 0.0f, 50.0f) * (1.0f + 0.5f * mid + kick * 0.5f);
+                check(math::curlStrength(user, 1.5f, 0.5f, mid, kick) == before, "the curl is the one FluidScene always ran");
+            }
+        }
+    }
+}
+
 void drivesBlendSeveralSounds() {
     const GeodeSoundFrame quiet{};
     const math::Drives q = math::drives(quiet);
@@ -501,6 +526,7 @@ int main() {
     macCormackKeepsAPulseSharpWithoutOvershoot();
     splatFalloffAndCutoff();
     heatIsBoundedAndARate();
+    curlHearsTheMidsInEveryStyle();
     drivesBlendSeveralSounds();
     particleExposureKeepsLightSane();
     rk2HoldsAVortexOrbit();

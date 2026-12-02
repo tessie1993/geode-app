@@ -126,20 +126,25 @@ bool threadsBackTo(int before) {
 
 // Every hop published since the last call against a bare engine whose position 0 is ring position `base`: the frame
 // and feeling at the hop, its clock, and a position between hops, where only the phases move.
+// The thread's epochs run on across an engine it rebuilds (a rate change) where a bare engine's start again: `epochs` is
+// how far ahead the thread's count is.
 struct Compared {
     int64_t checked = -1;
     int hops = 0;
     int differ = 0;
+    uint32_t epochs = 0;
 };
 void compareNew(const AnalysisThread& at, const SoundEngine& bare, int64_t base, Compared& c) {
     GeodeSoundFrame mine{};
     GeodeSoundFrame theirs{};
     at.hopsBetween(c.checked, kAll, [&](const Heard& h) {
-        Emotion::State feeling{};
-        const bool read = at.frameAt(h.position, mine, &feeling) && bare.frameAt(h.position - base, theirs);
+        Heard picked;
+        const bool read = at.frameAt(h.position, mine) && at.hopAt(h.position, picked) && bare.frameAt(h.position - base, theirs);
         const SoundEngine::Hop* kept = keptAt(bare, h.position - base);
+        Emotion::State felt = kept != nullptr ? kept->emotion : Emotion::State{};
+        felt.epoch += c.epochs;
         c.hops++;
-        if (!read || kept == nullptr || !same(mine, theirs) || !same(feeling, kept->emotion) || !same(h.clock, kept->clock)) {
+        if (!read || kept == nullptr || !same(mine, theirs) || !same(picked.emotion, felt) || !same(h.clock, kept->clock)) {
             c.differ++;
         }
         const int64_t between = h.position + 211;
@@ -254,7 +259,11 @@ void inlineSkipAndRate() {
         compareNew(at, bare48, base, c);
     }
     const int before = c.hops;
+    Heard last;
+    check(at.hopAt(kAll, last), "the last hop at 48 kHz");
     SoundEngine bare44(44100);
+    // The rebuilt engine's epochs carry on from the last one's, so no reader takes the new rate's audio for the old.
+    c.epochs = last.emotion.epoch;
     base = ring.headFrames();
     const int64_t total44 = static_cast<int64_t>(second.size() / 2);
     for (int64_t done = 0; done < total44;) {
@@ -272,6 +281,9 @@ void inlineSkipAndRate() {
     const int64_t heard44 = total44 / bare44.hopSamples();
     check(skipped && before > heard48 * 4 / 5 && c.hops - before > heard44 * 4 / 5, "hops on both sides of the skip and the switch");
     check(c.differ == 0, "after a skip and a rate change the frames equal a bare engine's");
+    Heard now;
+    check(at.hopAt(kAll, now) && now.emotion.epoch != last.emotion.epoch && now.emotion.epoch != 0,
+          "a rate change is a new epoch");
 }
 
 // The writer stays within one cursor take of the thread (a stall longer than that keeps the newest audio, Cursor's

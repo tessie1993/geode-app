@@ -691,6 +691,12 @@ void Renderer::stepCamera(const SceneParams& p, float dt) {
 }
 
 void Renderer::render(double timeSeconds, GLuint targetFbo) {
+    buildClock_.frameBegun(monotonicSeconds());
+    renderFrame(timeSeconds, targetFbo);
+    buildClock_.frameEnded(monotonicSeconds());
+}
+
+void Renderer::renderFrame(double timeSeconds, GLuint targetFbo) {
     repeated_ = false;
     frameBuilds_.beginFrame();
     // A style turned off after this renderer reported on the request: say it again.
@@ -712,7 +718,10 @@ void Renderer::render(double timeSeconds, GLuint targetFbo) {
     // compile per frame at most, and the switch frame's draw is not held up by one.
     if (compositePass_.stagingTransitions() &&
         frameBuilds_.transitionsMayStep(stager_.idle(), sceneJustSwitched_, requestedPending_ && prep_.active())) {
-        compositePass_.stepTransitions(monotonicSeconds());
+        // Out of the same clock as the scene builds: what this frame has left once its draw and any build so far are in.
+        const double now = monotonicSeconds();
+        compositePass_.stepTransitions(now, buildClock_.slice(budgetFps()));
+        buildClock_.built(monotonicSeconds() - now);
         frameBuilds_.transitionsStepped();
     }
     if (sceneJustSwitched_) {

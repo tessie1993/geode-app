@@ -762,7 +762,7 @@ Scene* Renderer::readyScene(const std::string& id) {
         switch (prep_.next(stager_.idle(), now, stager_.progress())) {
             case ScenePrep::Step::Wait: {
                 const util::TraceSection section("geode.stagerStep");
-                stager_.step(now, buildClock_.slice(pacedFps()));
+                stager_.step(now, buildClock_.slice(budgetFps()));
                 buildClock_.built(monotonicSeconds() - now);
                 return nullptr;
             }

@@ -26,6 +26,7 @@
 #include "viz/modulation/Lfo.hpp"
 #include "viz/modulation/Reactions.hpp"
 #include "viz/gl/ScenePrep.hpp"
+#include "stage/SwapPace.hpp"
 #include "viz/modulation/SpeedClock.hpp"
 #include "viz/passes/TwistShape.hpp"
 
@@ -2150,43 +2151,94 @@ void buildBudgetBoundsAFrame() {
     check(b.pieces() == 0 && b.allows(30.0, true), "a new frame starts a new budget");
 }
 
-// The slice is what the frame clock's budget leaves after the frame's draw, at every rate it paces to.
+// The slice is what three quarters of the frame clock's budget leaves after the frame's draw, never more than main's
+// fixed 8 ms: the last quarter is the work outside render() (the frame's jobs, the swap, the other stages) and the
+// overrun of the last piece, which BuildBudget lets start while the slice is not spent.
 void buildBudgetFollowsThePacer() {
     const auto near = [](double a, double b) { return std::fabs(a - b) < 1e-9; };
-    check(near(BuildBudget::sliceFor(30.0f, 0.010), 1.0 / 30.0 - 0.010), "30 Hz: a 10 ms draw leaves the rest of 33 ms");
-    check(near(BuildBudget::sliceFor(60.0f, 0.010), 1.0 / 60.0 - 0.010), "60 Hz: a 10 ms draw leaves under 7 ms");
-    check(near(BuildBudget::sliceFor(120.0f, 0.005), 1.0 / 120.0 - 0.005), "120 Hz: a 5 ms draw leaves about 3 ms");
-    check(BuildBudget::sliceFor(120.0f, 0.0) < 1.0 / 120.0 + 1e-9, "120 Hz: never more than the whole frame");
-    check(BuildBudget::sliceFor(30.0f, 0.0) > BuildBudget::sliceFor(60.0f, 0.0) &&
-              BuildBudget::sliceFor(60.0f, 0.0) > BuildBudget::sliceFor(120.0f, 0.0),
-          "a slower frame clock leaves builds more of each frame");
-    for (const float fps : {30.0f, 60.0f, 120.0f}) {
+    check(near(BuildBudget::sliceFor(60.0f, 0.010), 0.75 / 60.0 - 0.010), "60 Hz: a 10 ms draw leaves 2.5 ms");
+    check(near(BuildBudget::sliceFor(120.0f, 0.005), 0.75 / 120.0 - 0.005), "120 Hz: a 5 ms draw leaves 1.25 ms");
+    check(near(BuildBudget::sliceFor(120.0f, 0.0), 0.75 / 120.0), "120 Hz: an idle frame keeps a quarter of its period");
+    check(near(BuildBudget::sliceFor(30.0f, 0.010), BuildBudget::kMaxSliceSeconds), "30 Hz: a 10 ms draw still gets 8 ms at most");
+    for (const float fps : {24.0f, 30.0f, 60.0f, 90.0f, 120.0f}) {
+        for (const double draw : {0.0, 0.002, 0.006}) {
+            check(BuildBudget::sliceFor(fps, draw) <= 0.008 + 1e-12, "never more than main's fixed 8 ms slice");
+            check(BuildBudget::sliceFor(fps, draw) <= std::max(BuildBudget::kMinSliceSeconds, 0.75 / fps - draw) + 1e-12,
+                  "never more than three quarters of the budget less the draw");
+        }
         check(near(BuildBudget::sliceFor(fps, 0.050), BuildBudget::kMinSliceSeconds),
               "a draw over the whole budget still leaves the floor, so builds move on");
         check(near(BuildBudget::sliceFor(fps, std::nan("")), BuildBudget::sliceFor(fps, 0.0)), "an unmeasured draw takes nothing");
     }
+    check(BuildBudget::sliceFor(30.0f, 0.004) >= BuildBudget::sliceFor(60.0f, 0.004) &&
+              BuildBudget::sliceFor(60.0f, 0.004) > BuildBudget::sliceFor(120.0f, 0.004),
+          "a slower frame clock leaves builds at least as much of each frame");
     check(near(BuildBudget::sliceFor(0.0f, 0.0), BuildBudget::sliceFor(BuildBudget::kUnpacedFps, 0.0)),
           "no rate from the frame clock yet: a 60 Hz frame");
 
-    // 120 Hz with a 6 ms draw: cheap pieces stop at about 2.3 ms, where the fixed 8 ms let them run the whole frame.
+    // 120 Hz with a 5 ms draw: cheap pieces stop at 1.25 ms, where the fixed 8 ms let them run the whole frame.
     BuildBudget b;
-    b.begin(0.0, BuildBudget::sliceFor(120.0f, 0.006));
+    b.begin(0.0, BuildBudget::sliceFor(120.0f, 0.005));
     b.spend(false);
-    check(b.allows(0.002, false), "120 Hz: cheap work goes on inside what the draw leaves");
-    check(!b.allows(0.003, false), "120 Hz: no work past what the draw leaves");
+    check(b.allows(0.001, false), "120 Hz: cheap work goes on inside what the draw leaves");
+    check(!b.allows(0.0015, false), "120 Hz: no work past what the draw leaves");
+}
 
-    // The draw is the frame's render less the build work in it; this frame's builds come out of its own slice.
+// The rate the slice is sized at is the frame budget's (StageCore's paced rate: whole refresh periods of Swappy's swap
+// interval, one period when Swappy does not pace), never the surface's cap. A 30 fps cap with Swappy off draws on every
+// vsync of a 120 Hz panel, 8.3 ms apart; sized at the cap, a build step would take most of 33 ms.
+void buildSliceReadsTheFrameBudgetNotTheCap() {
+    constexpr int64_t kPeriod120 = 8'333'333;
+    constexpr int64_t kPeriod60 = 16'666'667;
+    const auto stageFps = [](const geode::stage::FrameBudget& budget) {  // as StageCore::drawPaced hands it on
+        return budget.budgetNs > 0 ? static_cast<float>(1.0e9 / static_cast<double>(budget.budgetNs)) : 0.0f;
+    };
+    for (const int64_t period : {kPeriod120, kPeriod60}) {
+        const geode::stage::FrameBudget unpaced = geode::stage::frameBudget(30.0f, period, false);
+        BuildClock clock;
+        clock.frameBegun(0.0);
+        check(clock.slice(stageFps(unpaced)) <= 0.75 * static_cast<double>(period) * 1e-9 + 1e-12,
+              "Swappy off under a 30 fps cap: the slice fits three quarters of one refresh period");
+        const geode::stage::FrameBudget paced = geode::stage::frameBudget(30.0f, period, true);
+        check(std::fabs(clock.slice(stageFps(paced)) - BuildBudget::kMaxSliceSeconds) < 1e-9,
+              "Swappy pacing 30 fps: a 33 ms frame gets the 8 ms cap");
+    }
+}
+
+// The draw the slice leaves room for is the slowest of the last few frames' (their render less the build work in
+// them), not the last one alone: one quick frame does not hand the next a slice the usual draw cannot spare. This
+// frame's builds come out of what is left, so all the frame's steps share one slice.
+void buildClockKeepsHeadroom() {
+    const auto near = [](double a, double b) { return std::fabs(a - b) < 1e-9; };
     BuildClock clock;
-    clock.frameBegun(1.0);
-    clock.built(0.002);
-    clock.frameEnded(1.009);
+    double t = 1.0;
+    const auto frame = [&](double draw, double build) {
+        clock.frameBegun(t);
+        clock.built(build);
+        clock.frameEnded(t + draw + build);
+        t += 1.0;
+    };
+    frame(0.007, 0.002);
     check(near(clock.drawSeconds(), 0.007), "the draw is the render less its build work");
-    clock.frameBegun(2.0);
-    check(near(clock.slice(60.0f), 1.0 / 60.0 - 0.007), "the next frame leaves what the last draw did not take");
+    frame(0.002, 0.0);
+    check(near(clock.drawSeconds(), 0.007), "one quick frame does not shrink the draw the slice leaves room for");
+    frame(0.002, 0.0);
+    frame(0.002, 0.0);
+    check(near(clock.drawSeconds(), 0.007), "the slow frame counts for the last four frames");
+    frame(0.002, 0.0);
+    check(near(clock.drawSeconds(), 0.002), "and then ages out");
+
+    clock.frameBegun(t);
+    check(near(clock.slice(90.0f), 0.75 / 90.0 - 0.002), "the next frame leaves three quarters of the budget less the draw");
     clock.built(0.004);
-    check(near(clock.slice(60.0f), 1.0 / 60.0 - 0.011), "a second build in the frame gets only what is left");
+    check(near(clock.slice(90.0f), 0.75 / 90.0 - 0.006), "a second build in the frame gets only what is left");
     clock.built(0.010);
-    check(near(clock.slice(60.0f), BuildBudget::kMinSliceSeconds), "and never less than the floor");
+    check(near(clock.slice(90.0f), BuildBudget::kMinSliceSeconds), "and never less than the floor");
+
+    clock.frameBegun(t + 1.0);
+    clock.built(0.003);
+    check(near(clock.slice(30.0f), BuildBudget::kMaxSliceSeconds - 0.003),
+          "a slow frame clock's 8 ms cap is for the whole frame: a second step gets what the first left of it");
 }
 
 void scenePrepRetargetsAndCaps() {
@@ -2836,6 +2888,8 @@ int main() {
     endlessZoomReducedMotionScalesTheDiveOnce();
     buildBudgetBoundsAFrame();
     buildBudgetFollowsThePacer();
+    buildSliceReadsTheFrameBudgetNotTheCap();
+    buildClockKeepsHeadroom();
     scenePrepRetargetsAndCaps();
     scenePrepSecondariesTakeTurns();
     scenePrepGivesUpAndRemembersFailures();

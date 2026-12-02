@@ -360,6 +360,8 @@ private:
     // Staged scene builds (live renderers only): the programs being compiled for prep_'s target.
     ProgramStager stager_{&programCache_};
     ScenePrep prep_;
+    // This frame's turn between stager_ and the transitions' stager: one blocking compile a frame in all.
+    FrameBuilds frameBuilds_;
     // Styles that crashed this driver while building or first drawing (opened at the first surface).
     StyleQuarantine quarantine_;
     std::atomic<bool> blockingBuilds_{false};

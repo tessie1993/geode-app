@@ -250,8 +250,8 @@ void theEditsAddATileAndApplyAPreset() {
     check(t == before, "an edit that names nothing hands back what came in");
 
     // A style chip muted on the row (and one on another row) before the reset.
-    const int kick = static_cast<int>(hand::trigger(Moment::Kick));
-    const int snare = static_cast<int>(hand::trigger(Moment::Snare));
+    const int kick = static_cast<int>(momentTrigger(Moment::Kick));
+    const int snare = static_cast<int>(momentTrigger(Moment::Snare));
     const int zoom = static_cast<int>(LfoTarget::Zoom);
     std::vector<char> muted(8192);
     geode_resp_edit(t.c_str(), GEODE_RESP_EDIT_STYLE_MUTE, kick, zoom, 0, 1.0f, muted.data(), static_cast<int>(muted.size()));

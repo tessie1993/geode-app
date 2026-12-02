@@ -532,264 +532,18 @@ StyleDna buildStyleDna(std::string_view styleId, int seed, const StyleTraits& tr
     return b.dna;
 }
 
-// ── Customize › Music ───────────────────────────────────────────────────────────────────────────────
+// ── The user's own routes ───────────────────────────────────────────────────────────────────────────
 
 namespace {
-
-// How a moment is acted on (its sources are hand::momentOf's, in viz/modulation/Reactions.cpp): the source a new smooth
-// action follows (`pulse`), the one a stepped action fires on (`hit`, when it has a single instant), and how
-// much longer every action's fall lasts for the moments that come rarely and should be felt for longer (a
-// drop, a new section).
-struct MomentSpec {
-    ReactSource pulse;
-    bool hasHit;
-    ReactSource hit;
-    float releaseScale;
-};
-
-using S = ReactSource;
-const std::array<MomentSpec, kPageMoments> kMoments{{
-    {S::KickEnv, true, S::Kick, 1.0f},
-    {S::SnareEnv, true, S::Snare, 1.0f},
-    {S::HatEnv, true, S::Hat, 1.0f},
-    {S::BassAtt, false, S::BassAtt, 1.0f},
-    {S::Drop, true, S::Drop, 4.0f},
-    {S::BuildUp, false, S::BuildUp, 2.0f},
-    {S::HarmonicChange, true, S::HarmonicChange, 2.0f},
-    {S::SectionChange, true, S::SectionChange, 3.0f},
-    {S::NoteChange, true, S::NoteChange, 1.0f},
-    {S::Loudness, false, S::Loudness, 2.0f},
-}};
-
-// An action: the target a new route moves, every target that reads as this action on screen (a DNA route on
-// Camera push lights "Zoom", and turning "Zoom" off takes it away), its route's amount at Strength 1×, its
-// smoothing, and whether it jumps once per hit instead of following the moment.
-struct ActionSpec {
-    LfoTarget target;
-    std::array<LfoTarget, 5> family;
-    int familyCount;
-    float amount;
-    float attack;
-    float release;
-    bool stepped;
-};
-
-using T = LfoTarget;
-const std::array<ActionSpec, kMusicActionCount> kActions{{
-    {T::Bloom, {T::Bloom, T::Brightness}, 2, 0.4f, 0.01f, 0.3f, false},
-    {T::Zoom, {T::Zoom, T::CamPush, T::CamFov}, 3, 0.15f, 0.02f, 0.3f, false},
-    {T::CamShake, {T::CamShake}, 1, 0.3f, 0.01f, 0.3f, false},
-    {T::ColorShift, {T::ColorShift, T::PaletteMix, T::Saturation, T::Temperature}, 4, 0.15f, 0.1f, 0.5f, true},
-    {T::CamYaw, {T::CamYaw, T::CamPitch, T::CamRoll, T::CamOrbit, T::CamFly}, 5, 0.25f, 0.3f, 0.6f, true},
-    {T::Warp, {T::Warp, T::Twist, T::Ripple, T::Turbulence}, 4, 0.3f, 0.03f, 0.3f, false},
-}};
-
-// The 1× amount of a route on a target no action claims.
-constexpr float kDefaultAmount = 0.3f;
-// Below this every amount is ~0, and a ratio against it means nothing.
-constexpr float kMinScalable = 0.01f;
-
-const MomentSpec& spec(Moment m) { return kMoments[static_cast<size_t>(m)]; }
-const ActionSpec& spec(MusicAction a) { return kActions[static_cast<size_t>(a)]; }
-
-bool inMoment(ReactSource s, Moment m) { return hand::momentOf(s) == static_cast<int>(m); }
-
-bool inFamily(LfoTarget t, MusicAction a) {
-    const ActionSpec& s = spec(a);
-    for (int i = 0; i < s.familyCount; ++i) {
-        if (s.family[static_cast<size_t>(i)] == t) return true;
-    }
-    return false;
-}
-
-// The 1× amount of whichever action `t` reads as.
-float unitAmount(LfoTarget t) {
-    for (int a = 0; a < kMusicActionCount; ++a) {
-        if (inFamily(t, static_cast<MusicAction>(a))) return kActions[static_cast<size_t>(a)].amount;
-    }
-    return kDefaultAmount;
-}
-
-bool sameSlot(const ReactRoute& a, const ReactRoute& b) { return a.source == b.source && a.target == b.target; }
-
-// The route `action` adds to `m` at `strength`. A stepped action on a moment with no single instant follows
-// it instead, on the target that reads as a move.
-ReactRoute routeFor(Moment m, MusicAction action, float strength) {
-    const MomentSpec& ms = spec(m);
-    const ActionSpec& as = spec(action);
-    ReactRoute r;
-    r.enabled = true;
-    r.curve = ModCurve::Linear;
-    r.amount = std::clamp(as.amount * strength, -2.0f, 2.0f);
-    const float release = std::min(as.release * ms.releaseScale, 10.0f);
-    if (as.stepped && ms.hasHit) {
-        r.source = ms.hit;
-        r.target = as.target;
-        r.mode = ReactMode::Step;
-        r.attackSeconds = release;
-        r.releaseSeconds = release;
-        return r;
-    }
-    r.source = ms.pulse;
-    r.target = as.stepped && action == MusicAction::Camera ? LfoTarget::CamOrbit : as.target;
-    r.mode = ReactMode::Follow;
-    r.attackSeconds = as.attack;
-    r.releaseSeconds = release;
-    return r;
-}
-
-bool isOn(const RouteArray& playing, int count, Moment m, MusicAction a) {
-    for (int i = 0; i < count; ++i) {
-        const ReactRoute& r = playing[static_cast<size_t>(i)];
-        if (r.enabled && inMoment(r.source, m) && inFamily(r.target, a)) return true;
-    }
-    return false;
-}
-
-bool fits(const RouteArray& playing, int count, Moment m, MusicAction a) {
-    const ReactRoute added = routeFor(m, a, 1.0f);
-    for (int i = 0; i < count; ++i) {
-        if (sameSlot(playing[static_cast<size_t>(i)], added)) return true;
-    }
-    return count + 1 <= ReactionEngine::kRoutes;
-}
-
-float strengthOf(const RouteArray& playing, int count, Moment m) {
-    float sum = 0.0f;
-    int n = 0;
-    for (int i = 0; i < count; ++i) {
-        const ReactRoute& r = playing[static_cast<size_t>(i)];
-        if (!inMoment(r.source, m)) continue;
-        sum += std::fabs(r.amount) / unitAmount(r.target);
-        n += 1;
-    }
-    return n == 0 ? 1.0f : std::clamp(sum / static_cast<float>(n), 0.0f, kMaxMomentStrength);
-}
 
 void push(RouteArray& out, int& n, const ReactRoute& r) {
     if (n < ReactionEngine::kRoutes) out[static_cast<size_t>(n++)] = r;
 }
 
-// `mask`'s list: the user's routes it still owns, minus `m`'s, then `m`'s new ones. "All Auto" once the
-// hand owns nothing.
-HandRoutes commit(const HandRoutes& user, std::uint32_t mask, Moment m, const RouteArray& moment, int momentCount) {
-    HandRoutes out;
-    if (mask == 0u) return out;
-    out.user = true;
-    out.mask = mask;
-    const ReactSourceMask keep = hand::sources(mask);
-    if (user.user) {
-        for (int i = 0; i < user.count; ++i) {
-            const ReactRoute& r = user.routes[static_cast<size_t>(i)];
-            if (keep[static_cast<size_t>(r.source)] && !inMoment(r.source, m)) push(out.routes, out.count, r);
-        }
-    }
-    for (int i = 0; i < momentCount; ++i) push(out.routes, out.count, moment[static_cast<size_t>(i)]);
-    return out;
-}
-
-}  // namespace
-
-namespace {
-// A route the style's DNA dealt, marked as the style's.
-void pushStyle(RouteArray& out, int& n, ReactRoute r) {
-    r.styleDefault = true;
-    if (n < ReactionEngine::kRoutes) out[static_cast<size_t>(n++)] = r;
-}
-}  // namespace
-
-int mergeHand(const HandRoutes& user, const StyleDna& dna, RouteArray& out) {
-    out = RouteArray{};
-    int n = 0;
-    if (!user.user) {
-        for (int i = 0; i < dna.count; ++i) pushStyle(out, n, dna.routes[static_cast<size_t>(i)]);
-        return n;
-    }
-    const ReactSourceMask mine = hand::sources(user.mask);
-    for (int i = 0; i < user.count; ++i) {
-        const ReactRoute& r = user.routes[static_cast<size_t>(i)];
-        if (mine[static_cast<size_t>(r.source)]) push(out, n, r);
-    }
-    for (int i = 0; i < dna.count; ++i) {
-        const ReactRoute& r = dna.routes[static_cast<size_t>(i)];
-        if (!mine[static_cast<size_t>(r.source)]) pushStyle(out, n, r);
-    }
-    return n;
-}
-
-MomentState momentState(const HandRoutes& user, const RouteArray& playing, int count, Moment m) {
-    MomentState s;
-    s.mine = user.user && (user.mask & hand::bit(m)) != 0u;
-    for (int i = 0; i < count; ++i) {
-        if (inMoment(playing[static_cast<size_t>(i)].source, m)) s.routes += 1;
-    }
-    s.strength = strengthOf(playing, count, m);
-    for (int a = 0; a < kMusicActionCount; ++a) {
-        const auto action = static_cast<MusicAction>(a);
-        if (isOn(playing, count, m, action)) s.on |= 1u << a;
-        if (fits(playing, count, m, action)) s.fits |= 1u << a;
-    }
-    return s;
-}
-
-HandRoutes editMusic(const HandRoutes& user, const StyleDna& dna, MusicEdit op, Moment m, MusicAction action, float value) {
-    const std::uint32_t had = user.user ? user.mask : 0u;
-    if (op == MusicEdit::ResetToAuto) {
-        if ((had & hand::bit(m)) == 0u) return user;
-        return commit(user, had & ~hand::bit(m), m, RouteArray{}, 0);
-    }
-
-    RouteArray playing;
-    const int count = mergeHand(user, dna, playing);
-    // The moment's routes as they play now, DNA ones included: the hand takes the moment over from there.
-    RouteArray moment{};
-    int n = 0;
-    for (int i = 0; i < count; ++i) {
-        const ReactRoute& r = playing[static_cast<size_t>(i)];
-        if (inMoment(r.source, m)) push(moment, n, r);
-    }
-
-    RouteArray next{};
-    int k = 0;
-    if (op == MusicEdit::Toggle) {
-        if (isOn(playing, count, m, action)) {
-            // Off: every route of the action's family goes, whoever dealt it.
-            for (int i = 0; i < n; ++i) {
-                if (!inFamily(moment[static_cast<size_t>(i)].target, action)) push(next, k, moment[static_cast<size_t>(i)]);
-            }
-        } else {
-            if (!fits(playing, count, m, action)) return user;
-            // On, at the moment's strength, so a moment turned down stays down.
-            const ReactRoute added = routeFor(m, action, strengthOf(playing, count, m));
-            for (int i = 0; i < n; ++i) {
-                if (!sameSlot(moment[static_cast<size_t>(i)], added)) push(next, k, moment[static_cast<size_t>(i)]);
-            }
-            push(next, k, added);
-        }
-    } else {
-        if (n == 0) return user;  // nothing to scale; the page shows no Strength then
-        const float now = strengthOf(playing, count, m);
-        const float target = std::clamp(std::isfinite(value) ? value : 1.0f, 0.0f, kMaxMomentStrength);
-        for (int i = 0; i < n; ++i) {
-            ReactRoute r = moment[static_cast<size_t>(i)];
-            // Every amount ~0: a ratio means nothing, so start again from each action's 1× amount.
-            const float amount = now > kMinScalable ? r.amount * target / now : unitAmount(r.target) * target;
-            r.amount = std::clamp(amount, -2.0f, 2.0f);
-            push(next, k, r);
-        }
-    }
-    return commit(user, had | hand::bit(m), m, next, k);
-}
-
-LfoTarget musicActionTarget(MusicAction action) { return spec(action).target; }
-
-// ── The ready-made recipes ─────────────────────────────────────────────────────────────────────────
-
-namespace {
-
 // The catalogue scope each target moves, as Kotlin's LfoTarget.scope names it: what a route on it can
 // reach. Anything not listed is applied to the finished frame or the camera rig, so every style.
 catalogue::Scope targetScope(LfoTarget t) {
+    using T = LfoTarget;
     using Sc = catalogue::Scope;
     switch (t) {
         case T::Speed: return Sc::SceneClock;
@@ -809,134 +563,23 @@ catalogue::Scope targetScope(LfoTarget t) {
     }
 }
 
-// Smooth: the target follows the source, rising over `attack` and falling over `release` seconds.
-constexpr ReactRoute follow(S source, T target, float amount, float attack, float release) {
-    return {true, source, target, ReactMode::Follow, amount, ModCurve::Linear, attack, release};
-}
-
-// One jump of `amount` per rising edge, glided over `seconds`.
-constexpr ReactRoute step(S source, T target, float amount, float seconds) {
-    return {true, source, target, ReactMode::Step, amount, ModCurve::Linear, seconds, seconds};
-}
-
-// Keeps turning at `amount` per second while the source lasts.
-constexpr ReactRoute spin(S source, T target, float amount) {
-    return {true, source, target, ReactMode::Spin, amount, ModCurve::Linear, 0.5f, 0.5f};
-}
-
-constexpr RecipeRoutes one(const ReactRoute& a) { return {{a}, 1}; }
-constexpr RecipeRoutes two(const ReactRoute& a, const ReactRoute& b) { return {{a, b}, 2}; }
-constexpr RecipeRoutes three(const ReactRoute& a, const ReactRoute& b, const ReactRoute& c) { return {{a, b, c}, 3}; }
-
-const std::array<RecipeRoutes, kEventRecipeCount> kRecipes{{
-    two(follow(S::KickEnv, T::CamPush, 0.4f, 0.015f, 0.25f), follow(S::KickEnv, T::Zoom, 0.12f, 0.015f, 0.22f)),
-    one(follow(S::SnareEnv, T::ChromaAb, 0.5f, 0.01f, 0.18f)),
-    two(follow(S::HatEnv, T::ParticleSize, 0.3f, 0.01f, 0.12f), follow(S::HatEnv, T::Bloom, 0.2f, 0.01f, 0.15f)),
-    two(follow(S::SubAtt, T::Warp, 0.35f, 0.06f, 0.4f), follow(S::SubAtt, T::FluidForce, 0.5f, 0.05f, 0.4f)),
-    two(follow(S::Loudness, T::Brightness, 0.15f, 0.1f, 0.5f), follow(S::Loudness, T::Bloom, 0.25f, 0.1f, 0.5f)),
-    two(follow(S::Intensity, T::CamFov, 0.25f, 0.4f, 0.8f), follow(S::Intensity, T::Vignette, -0.3f, 0.4f, 0.8f)),
-    three(follow(S::EnergyTrend, T::Speed, 0.5f, 0.5f, 0.5f), follow(S::EnergyTrend, T::CamShake, 0.3f, 0.5f, 0.3f),
-          spin(S::EnergyTrend, T::Rotation, 0.3f)),
-    two(step(S::HardCut, T::ColorShift, 0.33f, 1.2f), step(S::HardCut, T::PaletteMix, 0.5f, 1.2f)),
-    one(step(S::Kick, T::CamRoll, 0.15f, 0.08f)),
-    one(step(S::Kick8, T::CamYaw, 0.4f, 0.8f)),
-    one(step(S::NoteChange, T::ColorShift, 0.08f, 0.25f)),
-    two(follow(S::Flux, T::Ripple, 0.3f, 0.03f, 0.3f), follow(S::Flux, T::Twist, 0.2f, 0.03f, 0.3f)),
-    two(follow(S::StereoPan, T::CamYaw, 0.35f, 0.3f, 0.6f), follow(S::StereoWidth, T::CamOrbit, 0.3f, 0.3f, 0.6f)),
-    one(step(S::Kick4, T::ColorShift, 0.1f, 0.2f)),
-    two(follow(S::Onset, T::Turbulence, 0.3f, 0.01f, 0.3f), follow(S::Onset, T::CamShake, 0.15f, 0.01f, 0.3f)),
-    two(follow(S::KickToggle, T::ColorShift, 0.25f, 0.06f, 0.06f), follow(S::KickToggle, T::PaletteMix, 0.6f, 0.06f, 0.06f)),
-    two(follow(S::KickRandom, T::CamYaw, 0.35f, 0.15f, 0.15f), follow(S::KickRandom, T::CamPitch, 0.15f, 0.15f, 0.15f)),
-    one(step(S::Snare2, T::CamRoll, 0.12f, 0.15f)),
-    one(follow(S::PitchHeight, T::CamPitch, 0.3f, 0.3f, 0.6f)),
-    one(follow(S::PitchClass, T::ColorShift, 0.5f, 0.15f, 0.4f)),
-    one(follow(S::Glide, T::Twist, 0.4f, 0.05f, 0.3f)),
-    two(follow(S::Vibrato, T::Ripple, 0.3f, 0.1f, 0.3f), follow(S::Vibrato, T::ChromaAb, 0.2f, 0.1f, 0.3f)),
-    two(follow(S::Legato, T::Warp, 0.25f, 0.05f, 0.5f), follow(S::Legato, T::TrailLength, 0.4f, 0.05f, 0.5f)),
-    two(follow(S::Silence, T::Brightness, -0.4f, 0.3f, 1.5f), follow(S::Silence, T::Vignette, 0.4f, 0.3f, 1.5f)),
-    two(follow(S::Returned, T::Bloom, 0.6f, 0.02f, 1.5f), follow(S::Returned, T::CamPush, 0.5f, 0.02f, 1.5f)),
-    one(follow(S::BassPresence, T::Zoom, 0.2f, 1.0f, 2.0f)),
-    two(spin(S::MidTime, T::CamOrbit, 0.15f), spin(S::MidTime, T::Rotation, 0.1f)),
-    one(step(S::Downbeat, T::CamYaw, 0.25f, 0.6f)),
-    three(follow(S::ScaleBrightness, T::Brightness, 0.15f, 1.0f, 1.0f), follow(S::ScaleTension, T::Turbulence, 0.3f, 1.0f, 1.0f),
-          follow(S::KeyHue, T::ColorShift, 0.5f, 1.5f, 1.5f)),
-    three(follow(S::BuildUp, T::Speed, 0.5f, 0.5f, 0.5f), follow(S::Drop, T::Bloom, 0.7f, 0.02f, 2.0f),
-          follow(S::Drop, T::CamPush, 0.6f, 0.02f, 1.5f)),
-}};
-
-// Whether `r` is on a slot one of the recipe's routes holds.
-bool inRecipe(const RecipeRoutes& mine, const ReactRoute& r) {
-    for (int i = 0; i < mine.count; ++i) {
-        if (sameSlot(mine.routes[static_cast<size_t>(i)], r)) return true;
-    }
-    return false;
-}
-
-bool inCurrent(const RouteArray& current, int count, const ReactRoute& r) {
-    for (int i = 0; i < count; ++i) {
-        if (sameSlot(current[static_cast<size_t>(i)], r)) return true;
-    }
-    return false;
-}
-
-int clampedCount(int count) { return std::clamp(count, 0, ReactionEngine::kRoutes); }
-
 }  // namespace
 
-bool targetReaches(LfoTarget target, const std::string& styleId) { return catalogue::reaches(targetScope(target), styleId); }
-
-RecipeRoutes recipeRoutes(EventRecipe r) {
-    const int i = static_cast<int>(r);
-    return i >= 0 && i < kEventRecipeCount ? kRecipes[static_cast<size_t>(i)] : RecipeRoutes{};
-}
-
-RecipeRoutes recipeRoutesFor(EventRecipe r, const std::string& styleId) {
-    const RecipeRoutes all = recipeRoutes(r);
-    RecipeRoutes out;
-    for (int i = 0; i < all.count; ++i) {
-        const ReactRoute& route = all.routes[static_cast<size_t>(i)];
-        if (targetReaches(route.target, styleId)) out.routes[static_cast<size_t>(out.count++)] = route;
-    }
-    return out;
-}
-
-bool recipeIsOn(EventRecipe r, const RouteArray& current, int count, const std::string& styleId) {
-    const RecipeRoutes mine = recipeRoutesFor(r, styleId);
-    const int n = clampedCount(count);
-    for (int i = 0; i < mine.count; ++i) {
-        if (!inCurrent(current, n, mine.routes[static_cast<size_t>(i)])) return false;
-    }
-    return mine.count > 0;
-}
-
-bool recipeFits(EventRecipe r, const RouteArray& current, int count, const std::string& styleId) {
-    const RecipeRoutes mine = recipeRoutesFor(r, styleId);
-    const int n = clampedCount(count);
-    int added = 0;
-    for (int i = 0; i < mine.count; ++i) {
-        if (!inCurrent(current, n, mine.routes[static_cast<size_t>(i)])) added += 1;
-    }
-    return n + added <= ReactionEngine::kRoutes;
-}
-
-int toggleRecipe(EventRecipe r, const RouteArray& current, int count, const std::string& styleId, RouteArray& out) {
-    const int n = clampedCount(count);
+int mergeHand(const HandRoutes& user, const StyleDna& dna, RouteArray& out) {
     out = RouteArray{};
-    int k = 0;
-    const bool on = recipeIsOn(r, current, n, styleId);
-    if (!on && !recipeFits(r, current, n, styleId)) {
-        for (int i = 0; i < n; ++i) push(out, k, current[static_cast<size_t>(i)]);
-        return k;
+    int n = 0;
+    if (user.user) {
+        for (int i = 0; i < user.count; ++i) push(out, n, user.routes[static_cast<size_t>(i)]);
+        return n;
     }
-    // Off takes every route on the recipe's slots out; on does the same, then adds the recipe's own.
-    const RecipeRoutes mine = recipeRoutesFor(r, styleId);
-    for (int i = 0; i < n; ++i) {
-        if (!inRecipe(mine, current[static_cast<size_t>(i)])) push(out, k, current[static_cast<size_t>(i)]);
+    for (int i = 0; i < dna.count; ++i) {
+        ReactRoute r = dna.routes[static_cast<size_t>(i)];
+        r.styleDefault = true;
+        push(out, n, r);
     }
-    if (!on) {
-        for (int i = 0; i < mine.count; ++i) push(out, k, mine.routes[static_cast<size_t>(i)]);
-    }
-    return k;
+    return n;
 }
+
+bool targetReaches(LfoTarget target, const std::string& styleId) { return catalogue::reaches(targetScope(target), styleId); }
 
 }  // namespace geode::viz

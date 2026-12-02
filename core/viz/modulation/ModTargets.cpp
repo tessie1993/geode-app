@@ -89,7 +89,7 @@ Scope scopeOf(LfoTarget target) {
 }
 
 // None and the chained targets always; a scene target while its field's meta row says kMod. A retired
-// field has no meta row, so its target (RETIRED_5, RETIRED_25, RETIRED_37, RETIRED_38) is never offered.
+// field has no meta row, so its target (RETIRED_5, RETIRED_13, RETIRED_25, RETIRED_37, RETIRED_38) is never offered.
 bool offered(LfoTarget target) {
     if (!known(target)) return false;
     if (target == LfoTarget::None || target == LfoTarget::Macro) return true;
@@ -137,14 +137,6 @@ std::string hex(const Mask& mask) {
         if (digit != 0 || !out.empty()) out += "0123456789abcdef"[digit];
     }
     return out.empty() ? "0" : out;
-}
-
-std::uint32_t musicActionsFor(const std::string& styleId) {
-    std::uint32_t bits = 0;
-    for (int a = 0; a < kMusicActionCount; ++a) {
-        if (reaches(musicActionTarget(static_cast<MusicAction>(a)), styleId)) bits |= 1u << a;
-    }
-    return bits;
 }
 
 ModPolarity naturalPolarity(ModSource source) {

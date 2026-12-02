@@ -18,7 +18,7 @@ section|LOOK|colour_detail|PRO|ALWAYS|Hue shift,Hue range,Temperature,Escape col
 section|LOOK|light_detail|PRO|ALWAYS|Contrast,Gamma,Intensity,Soft shadows|Light detail
 section|SHAPE|basics|BASICS|ALWAYS|Morph,Kaleidoscope,Detail|Basics
 section|SHAPE|form|PRO|ALWAYS|Domain warp,Twist,Ripple,Turbulence,Life|Form
-section|SHAPE|symmetry|PRO|ALWAYS|Mirror,Tile,Pixelate|Symmetry
+section|SHAPE|symmetry|PRO|ALWAYS|Mirror,Tile|Symmetry
 section|SHAPE|grow|PRO|ALWAYS|Spawn,Fractal,Front layer,Back layer,Formula,Shapes|Grow & layers
 section|SHAPE|particles|PRO|PARTICLES|Particle shape,Particle size,Density,Particle life (s),Particle drag|Particles
 section|SHAPE|journey|PRO|ALWAYS|Path,Spawn points,Progression,Catch points,Catch pull,Catch radius|Journey
@@ -37,7 +37,6 @@ section|CAMERA|framing|PRO|THREE_D|Field of view,Swing,Push in,Look turn,Look ti
 section|CAMERA|feel|PRO|THREE_D|Handheld shake,Tilt phone to look,Drag to look,Camera smoothing|Feel
 section|MUSIC|basics|BASICS|ALWAYS|Audio drive,Reaction strength,Reaction DNA|Basics
 section|MUSIC|song_events|PRO|ALWAYS|@song_events|Song events
-section|MUSIC|moments|PRO|ALWAYS|@moments|Moments
 section|MUSIC|listening|PRO|ALWAYS|Bass gain,Mid gain,Treble gain,@rise_fall|Listening
 section|MUSIC|reactions|PRO|ALWAYS|@reactions|Reactions
 section|EFFECTS|basics|BASICS|ALWAYS|Trails,Vignette,@transition_style|Basics

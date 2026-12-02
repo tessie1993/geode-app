@@ -196,7 +196,7 @@ private fun VisualsHubContent(
     StageBuildNote(shaderError, pip)
     // Settings › Displays & casting › Keep the screen on in Visuals: held while this is composed (#337).
     KeepScreenOnWhileShown(behaviour.keepScreenOnVisuals)
-    // The hidden gestures (EasterEggs.kt): shake to screenshot, tap along for new Music moments.
+    // The hidden gestures (EasterEggs.kt): shake to screenshot, tap along for new Music reactions.
     ShakeToScreenshot(enabled = !pip, visualizerView = visualizerView, viewModel = visualsViewModel)
     val tapAlong = rememberTapAlong(visualizerView, visualsViewModel)
     val studioViewModel: StudioViewModel = geodeViewModel()

@@ -267,10 +267,13 @@ liquid_pass_test | fakegl | core/tests/liquid_pass_test.cpp core/viz/liquid/Liqu
     core/viz/gl/Framebuffer.cpp core/viz/gl/Program.cpp core/viz/glsl/ShaderSource.cpp |
 # The GL Transitions library parse the renderer and the shell share, and the shell's table (#438).
 transition_library_test | core | core/tests/transition_library_test.cpp core/util/Json.cpp |
-# The transition programs over a faked GL context: a transition that fails to build is tried once per context, a rebuilt one gets its params again.
+# The transition programs over a faked GL context: a library transition compiles in stager steps, never on the frame
+# that asks for it (an export builds inline); one that fails to build is tried once per context, a rebuilt one gets
+# its params again.
 transition_programs_test | fakegl | core/tests/transition_programs_test.cpp core/viz/passes/Transition.cpp \
-    core/viz/gl/Program.cpp core/viz/glsl/ShaderSource.cpp core/viz/modulation/VisualSafety.cpp core/viz/params/Params.cpp \
-    core/viz/params/ParamsFields.cpp core/viz/modulation/Lfo.cpp core/util/Json.cpp |
+    core/viz/gl/Program.cpp core/viz/gl/ProgramStager.cpp core/util/Sha256.cpp core/viz/glsl/ShaderSource.cpp \
+    core/viz/modulation/VisualSafety.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/modulation/Lfo.cpp \
+    core/util/Json.cpp |
 # The uniform value cache: an unchanged upload is skipped, a changed one sent, a rebuilt program starts empty.
 uniform_memo_test | fakegl | core/tests/uniform_memo_test.cpp |
 # Settings › Performance's tiers, scale choices, preset match and first-run pick (#437).
@@ -451,7 +454,7 @@ reaction_text_test | stub | core/tests/reaction_text_test.cpp core/viz/modulatio
 # --- Modulation document host tests
 # The user's modulation (core/viz/modulation/ModDocument, ModCatalog): saved waves, envelopes and routes still read,
 # a forgiving read lands on a default or inside a range, every edit clamps, the pickers list what runs,
-# and Customize › Music's moment and action rows equal core/tests/mod_catalog_music.txt.
+# and the "On a moment" picker's moment rows equal core/tests/mod_catalog_music.txt.
 mod_document_test | stub | core/tests/mod_document_test.cpp core/viz/modulation/ModDocument.cpp core/viz/modulation/ModCatalog.cpp \
     core/api/geode_modulation_api.cpp core/util/Json.cpp core/viz/modulation/ReactionText.cpp core/viz/modulation/ModTargets.cpp \
     core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp \

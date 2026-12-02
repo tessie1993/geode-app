@@ -558,7 +558,7 @@ float nebPattern(vec3 q) {
 }
 
 void main() {
-    // view() first, so Zoom, Rotation, Drift, Kaleidoscope, Tile, Pixelate,
+    // view() first, so Zoom, Rotation, Drift, Kaleidoscope, Tile,
     // Shake, Twist, Warp, Ripple, Morph, Turbulence and the beat pulse all
     // steer this style exactly as they steer every other one. The ray is built
     // out of what it returns, so those controls move the CAMERA rather than

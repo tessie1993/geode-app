@@ -603,7 +603,7 @@ void syncReactions(geode_viz* v) {
     const std::uint32_t mask = v->renderer.handMask();
     std::lock_guard<std::mutex> lock(v->reactLock);
     HandRoutes user = v->userHand;
-    user.mask = user.user ? (mask & hand::kAll) : 0u;
+    user.user = user.user && hand::owns(mask);
     v->reactions.setHand(user);
     if (v->reactions.resolve(routes)) v->renderer.setReactionRoutes(routes);
 }
@@ -654,8 +654,6 @@ private:
     const geode_pcm_ring* ring_;
 };
 
-static_assert(kPageMoments == GEODE_MUSIC_MOMENTS);
-static_assert(kMusicActionCount == GEODE_MUSIC_ACTIONS);
 static_assert(hand::kAll == GEODE_HAND_ALL && hand::kUnclaimed == GEODE_HAND_UNCLAIMED);
 
 }  // namespace
@@ -716,8 +714,8 @@ void geode_viz_set_adsrs(geode_viz* v, const char* adsrs) {
 
 void geode_viz_set_reactions(geode_viz* v, const char* reactions) {
     if (!v) return;
-    // The mask is filled in before each render (syncReactions).
-    const ModDocument doc = reactionsOf(reactions, 0u);
+    // Read as the user's list; the hand mask decides before each render whether it plays (syncReactions).
+    const ModDocument doc = reactionsOf(reactions, GEODE_HAND_ALL);
     {
         std::lock_guard<std::mutex> lock(v->reactLock);
         v->userHand = doc.hand;
@@ -736,9 +734,9 @@ int geode_mod_routes_playing(const char* style_id, int seed, const char* reactio
 int geode_mod_reactions_edit(const char* style_id, int seed, const char* reactions, unsigned mask, int op, int a, int b,
                              float value, char* out, int capacity, unsigned* out_mask) {
     ModDocument doc = reactionsOf(reactions, mask);
-    if (style_id) doc.editReactions(dnaOf(style_id, seed), style_id, op, a, b, value);
+    if (style_id) doc.editReactions(dnaOf(style_id, seed), op, a, b, value);
     const std::string routes = doc.reactionsText();
-    // No routes of the user's own: every moment is the style's DNA again.
+    // No routes of the user's own: the style's DNA plays again.
     if (out_mask) *out_mask = routes.empty() ? 0u : doc.handMask();
     return geode::api::textOut(routes, out, capacity);
 }
@@ -748,20 +746,10 @@ void geode_mod_state_reactions_edit(const char* style_id, int seed, int op, int 
     const StyleDna dna = dnaOf(style_id, seed);
     auto& s = modstate::shared();
     std::lock_guard<std::mutex> lock(s.lock);
-    s.state.editReactions(dna, style_id, op, a, b, value);
+    s.state.editReactions(dna, op, a, b, value);
     const modstate::Hand held = s.state.hand();
     hand::setGlobal(held.mask, held.user);
 } catch (...) {
-}
-
-int geode_mod_music_state(const char* style_id, int seed, const char* reactions, unsigned mask, float* out, int capacity) {
-    if (!style_id) return 0;
-    return reactionsOf(reactions, mask).musicValues(dnaOf(style_id, seed), out, capacity);
-}
-
-unsigned geode_mod_recipe_state(int recipe, const char* style_id, int seed, const char* reactions, unsigned mask) {
-    if (!style_id) return 0u;
-    return reactionsOf(reactions, mask).recipeState(dnaOf(style_id, seed), style_id, recipe);
 }
 
 int geode_resp_rows(const char* reactions, const char* style_id, int seed, unsigned mask, float* out, int capacity) try {
@@ -841,8 +829,6 @@ int geode_viz_responder_status(geode_viz* v, float* out, int capacity) try {
 } catch (...) {
     return 0;
 }
-
-unsigned geode_music_actions_for(const char* style_id) { return style_id ? modtargets::musicActionsFor(style_id) : 0u; }
 
 void geode_director_set(int on, float amount, long long seed) {
     director::setGlobal(on != 0, amount, static_cast<uint64_t>(seed));

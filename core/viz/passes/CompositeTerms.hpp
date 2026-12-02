@@ -30,7 +30,6 @@ inline constexpr int kRipple = 1 << 9;
 inline constexpr int kBirths = 1 << 10;
 inline constexpr int kDrift = 1 << 11;
 inline constexpr int kTile = 1 << 12;
-inline constexpr int kPixelate = 1 << 13;
 inline constexpr int kBloom = 1 << 14;
 inline constexpr int kPosterize = 1 << 15;
 inline constexpr int kHue = 1 << 16;
@@ -54,7 +53,7 @@ inline constexpr int kVignette = 1 << 5;
 struct Look {
     // SceneParams' post fields
     float chroma = 0.0f, vignette = 0.0f, scanlines = 0.0f, grain = 0.0f, fisheye = 0.0f;
-    float warp = 0.0f, ripple = 0.0f, kaleidoFolds = 0.0f, kaleidoOn = 0.0f, pixelate = 0.0f, tile = 1.0f;
+    float warp = 0.0f, ripple = 0.0f, kaleidoFolds = 0.0f, kaleidoOn = 0.0f, tile = 1.0f;
     float twist = 0.0f, twistBend = 0.0f;
     float bloom = 0.0f, posterize = 0.0f, driftX = 0.0f, driftY = 0.0f, sway = 0.0f, temperature = 0.0f;
     bool solarize = false, mirror = false, invert = false;
@@ -82,8 +81,8 @@ struct FrameTerms {
     std::array<float, 4> camRoll{1.0f, 0.0f, 1.0f, 0.0f};
     // kaleido segment, twist * 2, warp * 0.06, ripple * 0.12
     std::array<float, 4> geo{0.0f, 0.0f, 0.0f, 0.0f};
-    // drift offset x, y (drift * time * 0.1), pixelate cells, 1 + twist bend
-    std::array<float, 4> geo2{0.0f, 0.0f, 512.0f, 1.0f};
+    // drift offset x, y (drift * time * 0.1), unused, 1 + twist bend
+    std::array<float, 4> geo2{0.0f, 0.0f, 0.0f, 1.0f};
     // posterize levels, 1 / max(gamma, 0.05), temperature * 0.12, 1 / max(zoom, 0.05)
     std::array<float, 4> shade{24.0f, 1.0f, 0.0f, 0.0f};
     // the hue rotation's cos, sin
@@ -128,7 +127,6 @@ inline TextureTerms textureTerms(const Look& l, const grade::Gate& g, bool camer
     if (g.geo && l.life > 0.0f) f |= kBirths;
     if (g.geo && std::fabs(l.driftX) + std::fabs(l.driftY) > 0.001f) f |= kDrift;
     if (g.geo && l.tile > 1.01f) f |= kTile;
-    if (g.geo && l.pixelate > 0.001f) f |= kPixelate;
     if (g.geo && l.bloom > 0.001f) f |= kBloom;
     if (g.geo && l.posterize > 0.001f) f |= kPosterize;
     if (g.grade && std::fabs(l.hue) > 0.0001f) f |= kHue;
@@ -158,7 +156,7 @@ inline FrameTerms frameTerms(const Look& l) {
     t.camTiltCS = {std::cos(l.camTilt[0]), std::sin(l.camTilt[0]), std::cos(l.camTilt[1]), std::sin(l.camTilt[1])};
     t.camRoll = {std::cos(l.camFlat[3]), std::sin(l.camFlat[3]), 1.0f / std::max(l.camFlat[2], 0.05f), 0.0f};
     t.geo = {l.kaleidoFolds >= 2.0f ? 6.2831853f / l.kaleidoFolds : 0.0f, l.twist * 2.0f, l.warp * 0.06f, l.ripple * 0.12f};
-    t.geo2 = {l.driftX * l.time * 0.1f, l.driftY * l.time * 0.1f, mix(512.0f, 40.0f, l.pixelate), 1.0f + l.twistBend};
+    t.geo2 = {l.driftX * l.time * 0.1f, l.driftY * l.time * 0.1f, 0.0f, 1.0f + l.twistBend};
     t.shade = {mix(24.0f, 3.0f, l.posterize), 1.0f / std::max(l.gamma, grade::kMinGamma), l.temperature * 0.12f,
                1.0f / std::max(l.zoom, grade::kMinZoom)};
     const float hueAngle = l.hue * 6.2831f;

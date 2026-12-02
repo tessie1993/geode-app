@@ -170,6 +170,9 @@ public:
     // The live feed is the player's ring (one a sink plays). Off for another ring (the output
     // mix): the player's source, fade and boundaries are not this engine's (PlayerSignals::heardAsPlayer).
     void setFedPlayersRing(bool on) { fedPlayersRing_.store(on, std::memory_order_relaxed); }
+    // The live feed is the output mix's ring (a Visualizer's 8-bit snapshots, after the volume): never heard through
+    // the automatic input gain (PlayerSignals::autoGainSource).
+    void setFedOutputMix(bool on) { fedOutputMix_.store(on, std::memory_order_relaxed); }
     // Settings › Audio: kept across engine rebuilds (a new sample rate builds a new engine).
     void setSoundTuning(const GeodeSoundTuning& tuning);
     void setFluidInjectionShaders(const std::string& forceSrc, const std::string& dyeSrc);
@@ -426,6 +429,7 @@ private:
     std::atomic<bool> offscreen_{false};
     std::atomic<bool> layerAlone_{false};
     std::atomic<bool> fedPlayersRing_{true};
+    std::atomic<bool> fedOutputMix_{false};
     std::atomic<int> fixedFps_{0};
     CameraRig camera_;
     // The sound this renderer reads, never analyses on its own thread: the ring's shared analysis (live), or its
@@ -465,6 +469,9 @@ private:
     // belongs to: a new director seed is a new play, and the feeling starts over with it.
     sound::Emotion::State soundEmotion_{};
     bool soundHeard_ = false;
+    // The automatic input gain the frame's hop was heard through, linear (sound/interp/FrameReader::autoGainDb): the
+    // waveform and the raw PCM drawn this frame carry it, so they show what the analysis heard. GL thread.
+    float frameInputGain_ = 1.0f;
     uint64_t emotionSeed_ = 0;
     uint64_t responderSeed_ = 0;
     bool responderSeeded_ = false;

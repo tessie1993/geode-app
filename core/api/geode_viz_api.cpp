@@ -411,6 +411,8 @@ void geode_viz_feed_ring(geode_viz* v, const geode_pcm_ring* ring) {
     const geode_playout* playout = ring->playout.load(std::memory_order_acquire);
     // A ring no sink plays is not the player's: its engine never takes the player's source, fade or boundary.
     v->renderer.setFedPlayersRing(playout != nullptr);
+    // The output mix (a Visualizer's 8-bit snapshots, after the volume) is never heard through the automatic gain.
+    v->renderer.setFedOutputMix(ring->kind == GEODE_PCM_RING_OUTPUT_MIX);
     // Read where the viewer sees the frame, not where it starts drawing: a frame waits in the swap queue.
     const int64_t limit = geode_playout_listen_limit(playout, geode::viz::frame::listenAtNs(nowNs, v->presentNs));
     // The ring is analysed once, on its own thread, ahead of the speaker, for every renderer hearing it; this

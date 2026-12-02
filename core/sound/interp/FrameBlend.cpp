@@ -87,8 +87,10 @@ bool FrameReader::read(const AnalysisThread& analysis, int64_t position, GeodeSo
     if (position < 0 || !analysis.hopAt(position, a)) {
         clearTriggers(out);
         emotion.degreeAccent = 0.0f;
+        autoGainDb_ = 0.0f;
         return false;
     }
+    autoGainDb_ = a.autoGainDb;
     Heard b;
     const bool after = analysis.hopAfter(position, b);
     blendSteps(a, after ? &b : nullptr, position, out);
@@ -137,8 +139,10 @@ bool FrameReader::readStill(const AnalysisThread& analysis, GeodeSoundFrame& out
     if (newest < 0 || !analysis.hopAt(newest, a)) {
         clearTriggers(out);
         emotion.degreeAccent = 0.0f;
+        autoGainDb_ = 0.0f;
         return false;
     }
+    autoGainDb_ = a.autoGainDb;
     blendSteps(a, nullptr, newest, out);
     emotion = a.emotion;
     emotion.degreeAccent = 0.0f;

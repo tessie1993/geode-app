@@ -126,6 +126,7 @@ geode_pcm_ring* geode_pcm_ring_create_kind(int kind) {
     const geode::audio::ingest::RingSpec* spec = geode::audio::ingest::ringSpec(kind);
     if (!spec) return nullptr;
     geode_pcm_ring* r = geode_pcm_ring_create(spec->capacityFrames, spec->channels, spec->maxWriteFrames);
+    if (r) r->kind = kind;
     // Without memory for the stitch the ring still hears the capture, unstitched.
     if (r && spec->snapshots) geode_pcm_ring_set_snapshots(r, 1);
     return r;

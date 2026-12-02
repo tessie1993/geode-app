@@ -110,6 +110,8 @@ float Renderer::beginFrame(double timeSeconds) {
             }
             if (heard) {
                 heard->thread().setPlayerSource(player);
+                heard->thread().setAutoGain(sound::player::autoGainSource(
+                    player, fedOutputMix_.load(std::memory_order_relaxed), sound::player::micSource()));
                 heard->thread().setFadeGain(sound::player::fadeGain());
             }
             if (player) fade = sound::player::fadeGain();
@@ -125,6 +127,7 @@ float Renderer::beginFrame(double timeSeconds) {
             // keep the picture moving (the clock runs on its presence) or its reactions fed.
             soundReader_.forget(soundFrame_, soundEmotion_, soundHits_);
             soundHeard_ = false;
+            frameInputGain_ = 1.0f;
             trimmedValid_ = false;
             sectionChangeOwed_ = false;
             lastListen_ = -1;
@@ -148,8 +151,12 @@ float Renderer::beginFrame(double timeSeconds) {
         frameLayerBlend_ = layerBlend_;
         frameTransitionId_ = transitionId_;
         frameTransitionDurationMs_ = transitionDurationMs_;
-        // The samples heard since the last frame reach this frame's scenes once; none heard, no PCM (PcmHandoff).
-        framePcmCount_ = pcm_.take(pcmDeliverScratch_.data(), pcmSideScratch_.data());
+        // The samples heard since the last frame reach this frame's scenes once; none heard, no PCM (PcmHandoff), and
+        // through the automatic input gain the frame's hop was heard through: the raw PCM is what the analysis heard.
+        // readSound() above set that gain this frame, from the hop at the listen position, which is where the samples
+        // taken here end (both read up to it): no frame of lag. A frame with no analysis keeps the last gain (1 once
+        // the source is gone).
+        framePcmCount_ = pcm_.take(pcmDeliverScratch_.data(), pcmSideScratch_.data(), frameInputGain_);
     }
     for (const auto& [id, src] : pending) {
         if (Scene* scene = builtScene(id)) scene->setFragmentSource(src);
@@ -187,6 +194,7 @@ void Renderer::readSound(const sound::SharedAnalysis& heard, float dt, float fad
     const bool heardNow = paused ? soundReader_.readStill(analysis, soundFrame_, soundEmotion_, soundHits_)
                                  : soundReader_.read(analysis, position, soundFrame_, soundEmotion_, soundHits_);
     if (heardNow) soundHeard_ = true;
+    frameInputGain_ = std::pow(10.0f, soundReader_.autoGainDb() / 20.0f);
     if (sectionChangeOwed_ && soundHeard_) {
         // A boundary is the event (the engine's step fired it): Form was reset and cannot fire for eight bars.
         soundFrame_.sectionChange = 1.0f;
@@ -197,7 +205,7 @@ void Renderer::readSound(const sound::SharedAnalysis& heard, float dt, float fad
     if (paused) {
         std::fill(std::begin(soundFrame_.waveform), std::end(soundFrame_.waveform), 0.0f);
     } else {
-        soundWave_.draw(soundFrame_.waveform);
+        soundWave_.draw(soundFrame_.waveform, frameInputGain_);
     }
 }
 

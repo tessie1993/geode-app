@@ -31,7 +31,7 @@ uniform vec2 uTrailRes;
 uniform float uSensorDist;   // texels of trail space
 uniform float uSensorAngle;  // radians
 uniform float uTurnAngle;    // radians
-uniform float uMoveStep;     // texels per frame
+uniform float uMoveStep;     // texels per tick (MycoScene runs 60 a second)
 uniform vec4 uMatrix;        // (A<-A, A<-B, B<-A, B<-B) sense weights
 uniform float uJitter;       // heading noise, radians
 uniform float uSnap;         // >0: headings quantized to this many radians
@@ -55,7 +55,7 @@ uniform float uSpeciesMix;   // fraction of agents born as species B
 uniform vec4 uTouchPoints[TOUCH_MAX_POINTS];
 /** Occupied slots, including ones still fading after release. 0 = nothing touched. */
 uniform int uTouchCount;
-/** Fraction of the population reborn at a finger THIS FRAME; MycoScene scales it by dt. */
+/** Fraction of the population reborn at a finger THIS TICK (MycoScene runs 60 a second). */
 uniform float uTouchBirth;
 /** Radius of the spore cloud, in trail-space units. */
 #define TOUCH_SPAWN_SPREAD 0.05

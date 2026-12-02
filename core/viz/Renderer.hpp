@@ -275,6 +275,8 @@ private:
     void logResidency(float wallDt);
     std::unique_ptr<Scene> buildScene(const std::string& id);
     float beginFrame(double timeSeconds);
+    // render()'s frame, timed around it by buildClock_.
+    void renderFrame(double timeSeconds, GLuint targetFbo);
     void updatePcmWanted();
     // Under soundLock_: what writeAudio hears without a shared analysis (an export, a layered live feed).
     void hearOwn(const float* interleaved, int frames, int channels, int sampleRateHz);
@@ -363,6 +365,14 @@ private:
     // Staged scene builds (live renderers only): the programs being compiled for prep_'s target.
     ProgramStager stager_{&programCache_};
     ScenePrep prep_;
+    // Sizes each stager step from the frame budget less the recent draws (BuildBudget::sliceFor).
+    BuildClock buildClock_;
+    // The frame budget's rate as StageCore hands it on (Swappy's swap interval, or one refresh period when Swappy does
+    // not pace), 0 while free-running: what a build step is sized at. Not pacedFps(), which applies the surface's cap: a
+    // 30 fps cap Swappy does not pace still draws every vsync, and a step sized at 30 fps would span several of them.
+    float budgetFps() const { return pacedFps_.load(std::memory_order_relaxed); }
+    // This frame's turn between stager_ and the transitions' stager: one blocking compile a frame in all.
+    FrameBuilds frameBuilds_;
     // Styles that crashed this driver while building or first drawing (opened at the first surface).
     StyleQuarantine quarantine_;
     std::atomic<bool> blockingBuilds_{false};

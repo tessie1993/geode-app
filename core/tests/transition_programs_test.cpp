@@ -2,12 +2,14 @@
 // LRU of spliced GL Transitions variants. Built and run by CI ("Native host tests") with the system
 // compiler, from any directory.
 //
-// The seam is the class's public interface (create, programFor, uploadParamsIfNeeded, release). The real
-// ShaderSource, TransitionCatalog and program::build run; only the system boundaries are faked: GL
-// (core/tests/fakegl/GLES3/gl3.h, modelled below as names, compile counts and uniforms per program), the
-// APK's asset store (a small in-memory library) and logcat. ProgramStager and ProgramBinaryCache are link
-// seams: no stager is current and no cache is passed, so they abort if reached.
+// The seam is the class's public interface (create, programFor, ready, step, uploadParamsIfNeeded, release). The
+// real ShaderSource, TransitionCatalog, program::build, ProgramStager, ScenePrep and FrameBuilds run; only the system
+// boundaries are faked: GL (core/tests/fakegl/GLES3/gl3.h, modelled below as names, compile counts, link results
+// and uniforms per program), the
+// APK's asset store (a small in-memory library) and logcat. ProgramBinaryCache is a link seam: no cache is
+// passed, so it aborts if reached; GlProber's error drain is a no-op.
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -17,7 +19,8 @@
 #include <string>
 #include <vector>
 
-#include "viz/gl/ProgramStager.hpp"
+#include "viz/gl/GlProber.hpp"
+#include "viz/gl/ScenePrep.hpp"
 #include "viz/passes/Transition.hpp"
 
 using namespace geode::viz;
@@ -46,8 +49,7 @@ extern "C" void AAsset_close(AAsset* asset) { delete asset; }
 extern "C" int __android_log_print(int, const char*, const char*, ...) { return 0; }
 
 // ---- our own code's link seams --------------------------------------------------------------------------
-geode::viz::ProgramStager* geode::viz::ProgramStager::current() { return nullptr; }
-GLuint geode::viz::ProgramStager::obtain(const std::vector<ShaderStage>&, std::string*, bool*, bool) { std::abort(); }
+void geode::viz::prober::drainErrors() {}
 std::optional<geode::viz::ProgramKey> geode::viz::ProgramBinaryCache::keyFor(const std::string&, const std::string&) {
     std::abort();
 }
@@ -65,6 +67,9 @@ struct Context {
     GLuint nextShader = 1, nextProgram = 1;
     std::set<GLuint> shaders, programs;
     std::map<GLuint, std::string> shaderSource;
+    std::map<GLuint, std::set<GLuint>> attached;
+    // A program links when none of its shaders is broken, as a driver refuses to link an uncompiled shader.
+    std::map<GLuint, bool> linked;
     std::map<GLuint, std::vector<std::string>> locations;
     std::map<GLuint, std::map<std::string, std::vector<float>>> uniforms;
     GLuint program = 0;
@@ -115,9 +120,18 @@ void glGetShaderiv(GLuint shader, GLenum pname, GLint* params) {
 void glGetShaderInfoLog(GLuint, GLsizei, GLsizei* length, GLchar*) {
     if (length) *length = 0;
 }
-void glAttachShader(GLuint, GLuint) {}
-void glLinkProgram(GLuint) {}
-void glGetProgramiv(GLuint, GLenum, GLint* params) { *params = 1; }
+void glAttachShader(GLuint program, GLuint shader) { fake::gl.attached[program].insert(shader); }
+void glDetachShader(GLuint program, GLuint shader) { fake::gl.attached[program].erase(shader); }
+void glLinkProgram(GLuint program) {
+    bool ok = true;
+    for (const GLuint shader : fake::gl.attached[program]) {
+        if (fake::gl.shaderSource[shader].find(fake::kBroken) != std::string::npos) ok = false;
+    }
+    fake::gl.linked[program] = ok;
+}
+void glGetProgramiv(GLuint program, GLenum pname, GLint* params) {
+    *params = pname == GL_LINK_STATUS ? (fake::gl.linked[program] ? 1 : 0) : 1;
+}
 void glGetProgramInfoLog(GLuint, GLsizei, GLsizei* length, GLchar*) {
     if (length) *length = 0;
 }
@@ -176,6 +190,84 @@ AAssetManager assets{{
 }};
 
 constexpr const char* kVert = "#version 300 es\nvoid main() {}\n";
+// A step's slice (BuildClock): the fixed 8 ms cap. Without the parallel extension one blocking compile a step anyway.
+constexpr double kSlice = BuildBudget::kMaxSliceSeconds;
+
+// The frames after a transition is asked for: the renderer steps the stager once per frame until it is idle.
+void settle(TransitionPrograms& programs) {
+    for (int frame = 0; frame < 16 && programs.staging(); ++frame) programs.step(frame / 60.0, kSlice);
+}
+
+// A library transition's program once its staged compile is done.
+UniformCache& built(TransitionPrograms& programs, const std::string& id) {
+    programs.programFor(id);
+    settle(programs);
+    return programs.programFor(id);
+}
+
+// Kills a compile on the render thread's frame path: beginFrame warms the next random transition and
+// CompositePass::draw asks for the drawn one every frame. Neither may compile; the stager does, one blocking
+// compile per step, and until then the base program answers (it draws the crossfade).
+void aLibraryTransitionNeverCompilesOnTheFramePath() {
+    fake::newContext();
+    const ShaderSource source(&assets);
+    TransitionPrograms programs(source, nullptr);
+    std::string error;
+    check(programs.create(kVert, &error), "the base composite program builds");
+    const GLuint base = programs.programFor("fade").program();
+    const int before = fake::gl.compiles;
+    programs.warm("a");
+    for (int frame = 0; frame < 30; ++frame) {
+        check(programs.programFor("b").program() == base, "a transition not built yet draws with the base program");
+    }
+    check(fake::gl.compiles == before, "warming or drawing a library transition does not compile it on the frame");
+    check(!programs.ready("a") && !programs.ready("b"), "a transition still compiling is not ready to start");
+    check(fake::gl.programs.size() == 1, "the stager's stand-ins are deleted, only the base program is left");
+    check(programs.staging(), "the stager holds the asked-for compiles");
+
+    programs.step(0.0, kSlice);
+    check(fake::gl.compiles == before + 2, "one step compiles one program (two shaders), not every queued one");
+    programs.step(1.0 / 60.0, kSlice);
+    check(fake::gl.compiles == before + 4, "the next step compiles the next one");
+    check(!programs.staging(), "each asked-for transition was queued once, however many frames asked");
+
+    const GLuint a = programs.programFor("a").program();
+    check(a != base && programs.programFor("b").program() != base, "a compiled transition draws with its own program");
+    check(programs.ready("a") && programs.ready("b") && programs.ready("fade"), "built and built-in transitions are ready");
+    check(fake::gl.compiles == before + 4, "taking a compiled program from the stager compiles nothing");
+}
+
+// Kills an export losing its library transitions: an offscreen export draws every frame as it was asked for,
+// so it builds a transition's program inline when it starts instead of crossfading while the stager works.
+void anExportBuildsItsTransitionInline() {
+    fake::newContext();
+    const ShaderSource source(&assets);
+    TransitionPrograms programs(source, nullptr);
+    std::string error;
+    programs.create(kVert, &error);
+    programs.setStaged(false);
+    const GLuint base = programs.programFor("fade").program();
+    const int before = fake::gl.compiles;
+    check(programs.ready("a"), "an export's transition is ready the frame it starts");
+    check(programs.programFor("a").program() != base, "it draws with its own program");
+    check(fake::gl.compiles == before + 2 && !programs.staging(), "built inline, nothing left to the stager");
+}
+
+// Kills leaking a staged program: one the stager finished but nobody took yet is deleted with the context's others.
+void releaseDeletesWhatTheStagerHolds() {
+    fake::newContext();
+    const ShaderSource source(&assets);
+    TransitionPrograms programs(source, nullptr);
+    std::string error;
+    programs.create(kVert, &error);
+    programs.warm("a");
+    settle(programs);
+    check(fake::gl.programs.size() == 2, "the stager holds the compiled program beside the base one");
+    programs.release();
+    check(fake::gl.programs.empty(), "release deletes the stager's program too");
+    check(programs.create(kVert, &error) && programs.programFor("a").program() == programs.programFor("fade").program(),
+          "after release the transition is asked for again, not taken from the old context");
+}
 
 // Kills rebuilding a transition the driver already refused: CompositePass::draw asks for the program every
 // frame of the transition, so a failed id must cost one build, fall back to the base program, and be tried
@@ -190,19 +282,21 @@ void aTransitionThatFailsToBuildIsTriedOncePerContext() {
     check(base != 0, "a built-in style draws with the base program");
 
     const int before = fake::gl.compiles;
-    check(programs.programFor("broken").program() == base, "a transition that fails to build draws with the base program");
+    check(built(programs, "broken").program() == base, "a transition that fails to build draws with the base program");
     const int afterFirst = fake::gl.compiles;
-    check(afterFirst > before, "the first frame tries to build it");
+    check(afterFirst > before, "the stager tries to build it");
+    check(!programs.ready("broken"), "a transition that failed to build is not ready: the change crossfades");
     for (int frame = 0; frame < 30; ++frame) {
         check(programs.programFor("broken").program() == base, "later frames still draw with the base program");
+        programs.step(frame / 60.0, kSlice);
     }
     check(fake::gl.compiles == afterFirst, "later frames of the transition do not compile it again");
-    check(programs.programFor("a").program() != base, "a good transition still builds beside a failed one");
+    check(built(programs, "a").program() != base, "a good transition still builds beside a failed one");
 
     programs.release();
     check(programs.create(kVert, &error), "the base program builds again after release");
     const int rebuilt = fake::gl.compiles;
-    programs.programFor("broken");
+    built(programs, "broken");
     check(fake::gl.compiles > rebuilt, "release forgets the failure, so a new context tries once more");
 }
 
@@ -229,16 +323,18 @@ void aRebuiltTransitionGetsItsParamsAgain() {
     TransitionPrograms programs(source, nullptr);
     std::string error;
     programs.create(kVert, &error);
+    built(programs, "a");
     const GLuint first = drawWith(programs, "a");
     check(hasAmount(first), "a library transition's params are uploaded when it is first drawn");
-    programs.programFor("b");
-    programs.programFor("c");
-    programs.programFor("d");
-    programs.programFor("e");
+    built(programs, "b");
+    built(programs, "c");
+    built(programs, "d");
+    built(programs, "e");
     check(fake::gl.programs.count(first) == 0, "a fifth transition evicts the oldest program");
     programs.programFor("b");
     programs.programFor("c");
     programs.programFor("d");
+    built(programs, "a");
     const GLuint rebuilt = drawWith(programs, "a");
     check(rebuilt != first && fake::gl.programs.count(rebuilt) == 1, "the evicted transition is built again");
     check(hasAmount(rebuilt), "the rebuilt program gets its params again");
@@ -287,21 +383,196 @@ void everyBuiltProgramIsToldItsSamplerUnits() {
     std::string error;
     programs.create(kVert, &error);
     check(toldItsUnits(programs.programFor("fade").program()), "the base program is told its sampler units when built");
-    const GLuint first = programs.programFor("a").program();
+    const GLuint first = built(programs, "a").program();
     check(toldItsUnits(first), "a library transition's program is told them when built");
-    for (const char* id : {"b", "c", "d", "e"}) programs.programFor(id);
+    for (const char* id : {"b", "c", "d", "e"}) built(programs, id);
     check(fake::gl.programs.count(first) == 0, "a fifth transition evicts the oldest program");
-    const GLuint rebuilt = programs.programFor("a").program();
+    const GLuint rebuilt = built(programs, "a").program();
     check(rebuilt != first && toldItsUnits(rebuilt), "a program built again is told them again");
+}
+
+double steadySeconds() {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+// Kills a transition step that ignores the frame's clock: with GL_KHR_parallel_shader_compile each kick is cheap and
+// only the slice limits how many go, so a step given what the frame has left (BuildClock::slice) kicks one once that
+// is spent, and more when the frame has room.
+void aTransitionStepSpendsTheSliceItIsGiven() {
+    fake::newContext();
+    const ShaderSource source(&assets);
+    TransitionPrograms programs(source, nullptr);
+    std::string error;
+    programs.create(kVert, &error);
+    programs.onContext(true);
+    for (const char* id : {"a", "b", "c"}) programs.warm(id);
+    int before = fake::gl.compiles;
+    programs.step(steadySeconds(), 0.0);
+    check(fake::gl.compiles == before + 2, "a frame with its slice spent kicks the first program only");
+    before = fake::gl.compiles;
+    programs.step(steadySeconds() - 0.020, 1.0);  // begun 20 ms ago, more than the fixed 8 ms, with a second to spare
+    check(fake::gl.compiles == before + 4, "a frame with room kicks the rest in one step");
+    settle(programs);
+    check(programs.ready("a") && programs.ready("b") && programs.ready("c"), "and every one finishes");
+}
+
+// Renderer::render's builds for one frame, over its two stagers: readyScene stages the requested scene (ScenePrep
+// and the scenes' ProgramStager, as Renderer::readyScene does), the transitions step if FrameBuilds lets them, then
+// a secondary target (the layer) stages if FrameBuilds lets it. A scene draws with one program here.
+struct RendererModel {
+    struct Frame {
+        int compiles = 0;            // shaders compiled in the frame, by either stager
+        int transitionCompiles = 0;  // of which by the transitions' stager
+        bool switched = false;       // the requested scene came on screen this frame
+        bool sceneWorked = false;    // readyScene attempted, stepped or built a scene
+    };
+
+    TransitionPrograms& transitions;
+    ProgramStager sceneStager{nullptr};
+    ScenePrep prep;
+    FrameBuilds builds;
+    std::map<std::string, GLuint> builtScenes;
+    std::string requested, active, layer;
+    double nowS = 0.0;
+    Frame current;
+
+    explicit RendererModel(TransitionPrograms& programs) : transitions(programs) {}
+    ~RendererModel() {
+        for (const auto& scene : builtScenes) glDeleteProgram(scene.second);
+    }
+
+    static std::string sceneSource(const std::string& id) { return "#version 300 es\n// scene " + id + "\nvoid main() {}\n"; }
+
+    bool readyScene(const std::string& id) {
+        if (builtScenes.count(id) != 0) return true;
+        if (!builds.sceneMayStage()) return false;
+        builds.sceneWorked();
+        current.sceneWorked = true;
+        if (prep.retarget(id)) sceneStager.clear();
+        switch (prep.next(sceneStager.idle(), nowS, sceneStager.progress())) {
+            case ScenePrep::Step::Wait:
+                sceneStager.step(nowS, BuildBudget::kMaxSliceSeconds);
+                return false;
+            case ScenePrep::Step::Attempt: {
+                std::string error;
+                GLuint program = 0;
+                bool deferred = false;
+                {
+                    const ProgramStager::Attempt attempt(sceneStager);
+                    program = program::build(kVert, sceneSource(id), nullptr, &error);
+                    deferred = attempt.deferred();
+                }
+                if (deferred) {
+                    glDeleteProgram(program);
+                    return false;
+                }
+                builtScenes[id] = program;
+                break;
+            }
+            case ScenePrep::Step::Block:
+            case ScenePrep::Step::GiveUp:
+                check(false, "the model's scenes build within their attempts");
+                return false;
+        }
+        prep.done();
+        sceneStager.clear();
+        return true;
+    }
+
+    // `pick`: a random transition drawn and warmed this frame, as beginFrame does before the scene resolves.
+    Frame frame(const std::string& pick = {}) {
+        current = Frame{};
+        builds.beginFrame();
+        const int before = fake::gl.compiles;
+        if (!pick.empty()) transitions.warm(pick);
+        const bool ready = readyScene(requested);
+        current.switched = ready && requested != active;
+        if (current.switched) active = requested;
+        if (builds.transitionsMayStep(sceneStager.idle(), current.switched, !ready && prep.active()) &&
+            transitions.staging()) {
+            const int beforeStep = fake::gl.compiles;
+            transitions.step(nowS, kSlice);
+            builds.transitionsStepped();
+            current.transitionCompiles = fake::gl.compiles - beforeStep;
+        }
+        if (!layer.empty() && ready) readyScene(layer);
+        current.compiles = fake::gl.compiles - before;
+        nowS += 1.0 / 60.0;
+        return current;
+    }
+};
+
+// Kills two blocking compiles in one frame: the scenes' stager and the transitions' each compile one program a
+// step (two shaders here), so a frame where both step pays for two. The scenes' stager is idle again on the frame a
+// Wait step finishes its last compile, and on the switch frame (readyScene clears it), so "the scene stager is idle"
+// is not enough: the transitions step only on a frame no scene was built in and that did not switch, and a
+// secondary target waits a frame when the transitions took it.
+void atMostOneBlockingCompilePerFrameAcrossBothStagers() {
+    fake::newContext();
+    const ShaderSource source(&assets);
+    TransitionPrograms programs(source, nullptr);
+    std::string error;
+    programs.create(kVert, &error);
+    RendererModel renderer(programs);
+    renderer.requested = "first";
+    for (int frame = 0; frame < 8 && renderer.active.empty(); ++frame) renderer.frame();
+    check(renderer.active == "first", "the first scene builds across a few frames");
+
+    // A random pick is warmed as the user picks a new style; the next pick is warmed on that style's switch frame.
+    std::vector<RendererModel::Frame> frames;
+    renderer.requested = "second";
+    frames.push_back(renderer.frame("a"));  // the new style's first attempt queues its program
+    frames.push_back(renderer.frame());     // a Wait step compiles it: the scenes' stager is idle after
+    frames.push_back(renderer.frame("b"));  // the attempt takes it and switches
+    check(frames.back().switched, "the new style comes on screen on the third frame");
+    // A layer is asked for while the transitions still have work, and the next pick is warmed with it.
+    renderer.layer = "layer";
+    frames.push_back(renderer.frame("c"));
+    for (int frame = 0; frame < 12; ++frame) frames.push_back(renderer.frame());
+    check(renderer.builtScenes.count("layer") == 1, "the layer builds");
+    check(!programs.staging() && programs.ready("a") && programs.ready("b") && programs.ready("c"),
+          "every warmed transition compiles in the frames after");
+
+    for (const auto& frame : frames) {
+        check(frame.compiles <= 2, "a frame compiles one program at most, across both stagers");
+        check(!frame.switched || frame.transitionCompiles == 0, "the switch frame compiles no transition");
+        check(!(frame.sceneWorked && frame.transitionCompiles > 0), "the transitions step only on a frame no scene was built in");
+    }
+}
+
+// Kills a random pick's program lingering in the transitions' stager: a pick is warmed, the switch comes before it
+// compiles (so the change crossfades), and the next pick is warmed. Nothing asks for the first one again, so once the
+// stager is idle its program joins the LRU (and leaves with its eviction) instead of staying until release().
+void anOrphanedPickDoesNotLingerInTheStager() {
+    fake::newContext();
+    const ShaderSource source(&assets);
+    TransitionPrograms programs(source, nullptr);
+    std::string error;
+    programs.create(kVert, &error);
+    programs.warm("a");
+    check(!programs.ready("a"), "the switch comes before the pick compiles: it crossfades");
+    programs.warm("b");
+    settle(programs);
+    const int compiled = fake::gl.compiles;
+    check(programs.ready("b"), "the next pick is ready for its switch");
+    check(fake::gl.compiles == compiled, "taking it compiles nothing");
+    for (const char* id : {"c", "d", "e"}) built(programs, id);
+    check(fake::gl.programs.size() <= 5, "the base program and an LRU of four: the orphaned pick left with its eviction");
 }
 
 }  // namespace
 
 int main() {
+    aLibraryTransitionNeverCompilesOnTheFramePath();
+    anExportBuildsItsTransitionInline();
+    releaseDeletesWhatTheStagerHolds();
     aTransitionThatFailsToBuildIsTriedOncePerContext();
     aRebuiltTransitionGetsItsParamsAgain();
     anInternedUniformIsResolvedOncePerProgram();
     everyBuiltProgramIsToldItsSamplerUnits();
+    aTransitionStepSpendsTheSliceItIsGiven();
+    atMostOneBlockingCompilePerFrameAcrossBothStagers();
+    anOrphanedPickDoesNotLingerInTheStager();
     if (failures != 0) {
         std::printf("%d transition programs check(s) failed\n", failures);
         return 1;

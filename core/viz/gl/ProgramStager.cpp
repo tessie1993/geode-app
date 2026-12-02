@@ -124,24 +124,30 @@ ProgramStager::Job ProgramStager::kick(const Entry& entry) const {
 void ProgramStager::finish(Entry& entry, Job job) {
     ++progress_;
     std::string error;
-    for (size_t i = 0; i < job.shaders.size() && error.empty(); ++i) {
+    // The status says it failed, not the log: a driver may leave a failed compile's log empty.
+    bool failed = false;
+    for (size_t i = 0; i < job.shaders.size() && !failed; ++i) {
         GLint status = 0;
         glGetShaderiv(job.shaders[i], GL_COMPILE_STATUS, &status);
         if (status == 0) {
+            failed = true;
             error = program::infoLog(job.shaders[i], false);
             if (entry.stages[i].type == GL_COMPUTE_SHADER) error = "compute compile failed: " + error;
         }
     }
-    if (error.empty()) {
+    if (!failed) {
         GLint status = 0;
         glGetProgramiv(job.program, GL_LINK_STATUS, &status);
-        if (status == 0) error = "Link failed: " + program::infoLog(job.program, true);
+        if (status == 0) {
+            failed = true;
+            error = "Link failed: " + program::infoLog(job.program, true);
+        }
     }
     for (const GLuint shader : job.shaders) {
         glDetachShader(job.program, shader);
         glDeleteShader(shader);
     }
-    if (!error.empty()) {
+    if (failed) {
         glDeleteProgram(job.program);
         entry.failed = true;
         entry.error = error;
@@ -152,7 +158,7 @@ void ProgramStager::finish(Entry& entry, Job job) {
     entry.ready.push_back(job.program);
 }
 
-void ProgramStager::step(double nowS) {
+void ProgramStager::step(double nowS, double sliceS) {
     // Collect what the driver finished in the background first: cheap, and it frees kick slots.
     if (parallel_) {
         for (auto& entry : entries_) {
@@ -175,13 +181,13 @@ void ProgramStager::step(double nowS) {
             }
         }
     }
-    startQueued(nowS);
+    startQueued(nowS, sliceS);
     prober::drainErrors();
 }
 
-void ProgramStager::startQueued(double nowS) {
+void ProgramStager::startQueued(double nowS, double sliceS) {
     BuildBudget budget;
-    budget.begin(nowS);
+    budget.begin(nowS, sliceS);
     for (auto& entry : entries_) {
         while (entry.queued > 0 && !entry.failed) {
             if (entry.cacheKey && budget.allows(nowSeconds(), false)) {

@@ -485,6 +485,7 @@ void Renderer::onSurfaceCreated() {
     quadVert_ = *quadVert;
     if (!trailPass_.create(assets_, &programCache_, *fadeVert, &error)) fail(error);
     if (!compositePass_.create(*fadeVert, &error)) fail(error);
+    compositePass_.onContext(stager_.parallel());
     // The glass sheet's blur is an extra: without it the sheet shows the visual unblurred through its tint.
     if (!uiBlurPass_.create(assets_, &programCache_, *fadeVert, &error)) GEODE_LOGW(kTag, "ui blur off: %s", error.c_str());
     // Liquid mode: half float where this GPU renders it, so a deep pour-back does not band.
@@ -751,6 +752,9 @@ Scene* Renderer::readyScene(const std::string& id) {
     }
     // A style that did not build is not built again every frame: the caller keeps what it drew.
     if (prep_.failed(id)) return nullptr;
+    // A secondary target after the transitions compiled this frame: staged next frame.
+    if (!frameBuilds_.sceneMayStage()) return nullptr;
+    frameBuilds_.sceneWorked();
     // Until its first frames are drawn, a death in the driver is blamed on this style; a user's shader is not.
     if (!prep_.overridden(id)) quarantine_.arm(id);
     Scene* scene = nullptr;
@@ -762,7 +766,8 @@ Scene* Renderer::readyScene(const std::string& id) {
         switch (prep_.next(stager_.idle(), now, stager_.progress())) {
             case ScenePrep::Step::Wait: {
                 const util::TraceSection section("geode.stagerStep");
-                stager_.step(now);
+                stager_.step(now, buildClock_.slice(budgetFps()));
+                buildClock_.built(monotonicSeconds() - now);
                 return nullptr;
             }
             case ScenePrep::Step::GiveUp:
@@ -776,6 +781,7 @@ Scene* Renderer::readyScene(const std::string& id) {
                 scene = sceneFor(id);
                 break;
         }
+        buildClock_.built(monotonicSeconds() - now);
     }
     if (scene || prep_.failed(id)) {
         prep_.done();

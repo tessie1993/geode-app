@@ -58,6 +58,9 @@ viz_math_test | stub | core/tests/viz_math_test.cpp core/viz/modulation/Reaction
 # Every analysis output (GeodeSoundFrame) is a reaction source the user can route, or is listed with the reason it is not.
 sound_sources_test | stub | core/tests/sound_sources_test.cpp core/viz/modulation/Reactions.cpp core/viz/modulation/Lfo.cpp \
     core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/modulation/VisualSafety.cpp |
+# The beat-grid waves and band spikes; every earlier source held to main's catalogue row and values.
+beat_sources_test | stub | core/tests/beat_sources_test.cpp core/viz/modulation/Reactions.cpp core/viz/modulation/Lfo.cpp \
+    core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/modulation/VisualSafety.cpp | core/tests/react_sources_main.txt
 # The scene params schema (#346): unique names, slots in wire order, defaults in range, get/set and the wire, fades, the LFO clamps, the text.
 params_schema_test | stub | core/tests/params_schema_test.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp \
     core/viz/modulation/Lfo.cpp core/viz/modulation/VisualSafety.cpp |
@@ -92,7 +95,9 @@ touch_smear_test | stub | core/tests/touch_smear_test.cpp core/viz/params/Params
 # The touch field: a point that is not a number is dropped, not counted as a finger.
 touch_field_test | mt | core/tests/touch_field_test.cpp core/viz/input/TouchField.cpp |
 # The fluid engine: multigrid pressure plan, MacCormack, splat batching, heat, tracers, tiers.
-fluid_math_test | stub | core/tests/fluid_math_test.cpp core/viz/styles/fluid/FluidMath.cpp |
+fluid_math_test | stub | core/tests/fluid_math_test.cpp core/viz/styles/fluid/FluidMath.cpp core/viz/styles/catalogue/StyleCatalog.cpp |
+# The mycelium tick: 60 a second at any display rate, capped per frame, none on a frame with no time.
+myco_math_test | core | core/tests/myco_math_test.cpp core/viz/styles/catalogue/StyleCatalog.cpp |
 # Liquid mode's pure maths: its plan, inject weight, the random dive, gestures, born clock, drop flare.
 liquid_test | stub | core/tests/liquid_test.cpp core/viz/liquid/LiquidMath.cpp |
 # The physics layers' pure maths: off in every look, the plan, back fluid | style | front particles, the music clock, the params.
@@ -272,10 +277,14 @@ liquid_pass_test | fakegl | core/tests/liquid_pass_test.cpp core/viz/liquid/Liqu
     core/viz/gl/Framebuffer.cpp core/viz/gl/Program.cpp core/viz/glsl/ShaderSource.cpp |
 # The GL Transitions library parse the renderer and the shell share, and the shell's table (#438).
 transition_library_test | core | core/tests/transition_library_test.cpp core/util/Json.cpp |
-# The transition programs over a faked GL context: a transition that fails to build is tried once per context, a rebuilt one gets its params again.
+# The transition programs over a faked GL context: a library transition compiles in stager steps, never on the frame
+# that asks for it (an export builds inline), each step within the slice the frame has left; the scenes' and the
+# transitions' stagers take turns, one blocking compile a frame and none on a switch frame; one that fails to build
+# is tried once per context, a rebuilt one gets its params again.
 transition_programs_test | fakegl | core/tests/transition_programs_test.cpp core/viz/passes/Transition.cpp \
-    core/viz/gl/Program.cpp core/viz/glsl/ShaderSource.cpp core/viz/modulation/VisualSafety.cpp core/viz/params/Params.cpp \
-    core/viz/params/ParamsFields.cpp core/viz/modulation/Lfo.cpp core/util/Json.cpp |
+    core/viz/gl/Program.cpp core/viz/gl/ProgramStager.cpp core/util/Sha256.cpp core/viz/glsl/ShaderSource.cpp \
+    core/viz/modulation/VisualSafety.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/modulation/Lfo.cpp \
+    core/util/Json.cpp |
 # The uniform value cache: an unchanged upload is skipped, a changed one sent, a rebuilt program starts empty.
 uniform_memo_test | fakegl | core/tests/uniform_memo_test.cpp |
 # Settings › Performance's tiers, scale choices, preset match and first-run pick (#437).

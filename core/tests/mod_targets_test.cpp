@@ -235,18 +235,6 @@ void reachFollowsTheScope() {
     check(!modtargets::reaches(static_cast<LfoTarget>(99), "julia"), "an unknown target reaches nothing");
 }
 
-void musicActionsReachWhatTheirTargetsReach() {
-    for (const auto& id : catalogue::allIds()) {
-        std::uint32_t want = 0;
-        for (int a = 0; a < kMusicActionCount; ++a) {
-            if (modtargets::reaches(musicActionTarget(static_cast<MusicAction>(a)), id)) want |= 1u << a;
-        }
-        check(modtargets::musicActionsFor(id) == want, "music actions of " + id);
-    }
-    // Every action's target is a universal one today, so every style offers all seven.
-    check(modtargets::musicActionsFor("fluid") == (1u << kMusicActionCount) - 1u, "Fluid offers every action");
-}
-
 void chainedTargetsSteerTheirSlot() {
     for (int i = 0; i < modtargets::kTargetCount; ++i) {
         const auto t = static_cast<LfoTarget>(i);
@@ -396,7 +384,6 @@ int main(int argc, char** argv) {
     onlyTheRetiredSlotsAreHidden();
     targetsFollowTheirMetaRow();
     reachFollowsTheScope();
-    musicActionsReachWhatTheirTargetsReach();
     chainedTargetsSteerTheirSlot();
     followersStartUpOnly();
     pickersOfferWhatTheEngineRuns();

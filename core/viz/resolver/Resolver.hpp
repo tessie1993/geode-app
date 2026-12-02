@@ -136,7 +136,7 @@ private:
     viz::ReactionEngine reactions_;
     std::array<viz::ReactRoute, viz::ReactionEngine::kRoutes> handRoutes_{};
     viz::responder::Bank responder_;
-    // Customize › Music's moments as they come, for the waves and envelopes set "On a moment".
+    // The moments as they come, for the waves and envelopes set "On a moment".
     viz::MomentWatch momentWatch_;
     viz::Director director_;
     int directorCommitsSeen_ = 0;

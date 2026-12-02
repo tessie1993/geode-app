@@ -15,7 +15,7 @@
 // the editors; a renderer still gets them through its look. Host-tested in core/tests/mod_state_test.cpp.
 namespace geode::viz::modstate {
 
-// What geode_hand_set takes: the moments the user's routes own, and whether there is a list of the user's.
+// What geode_hand_set takes: hand::kAll while the user's list plays (0 while Auto), and whether there is a list of the user's.
 struct Hand {
     std::uint32_t mask = 0;
     bool user = false;
@@ -24,7 +24,8 @@ struct Hand {
 class ModState {
 public:
     // The texts as saved: the waves and the envelopes as they are, the user's routes (nullopt while Auto) and
-    // the mask native decided for them when they were read (geode_mod_hand_load). Auto holds no mask.
+    // the mask native decided for them when they were read (geode_mod_hand_load). Auto holds no mask. Routes under
+    // a mask that does not own the matrix (the retired Moments page's) are dropped here, their responses kept.
     void load(std::string lfos, std::string adsrs, std::optional<std::string> reactions, std::uint32_t mask);
 
     // One field of one wave or envelope (ModDocument::setLfo, setAdsr): the texts are written back in full.
@@ -34,8 +35,8 @@ public:
     void setLfos(std::string lfos);
 
     // One reaction edit (ModDocument::editReactions) over the style's own routes in dna. When no route is the
-    // user's any more, every moment is the style's again: Auto, and no mask.
-    void editReactions(const StyleDna& dna, const std::string& styleId, int op, int a, int b, float value);
+    // user's any more, the style's DNA plays again: Auto, and no mask.
+    void editReactions(const StyleDna& dna, int op, int a, int b, float value);
 
     // The keep set as saved, normalised (customize::keepNormalize); and one Keep tap (customize::keepToggle).
     void loadKeep(std::string_view document);
@@ -47,14 +48,13 @@ public:
     const std::string& keep() const { return keep_; }
     // `user` is whether the saved text holds routes of the user's: a text that holds only Event Responder rows and
     // responses (it marks itself, reactiontext::kAutoLine) leaves the style's own routes playing.
-    Hand hand() const { return {user_ ? mask_ : 0u, user_}; }
+    Hand hand() const { return {user_ ? hand::kAll : 0u, user_}; }
 
 private:
     std::string lfos_;
     std::string adsrs_;
     std::optional<std::string> reactions_;
     bool user_ = false;
-    std::uint32_t mask_ = 0;
     std::string keep_;
 };
 

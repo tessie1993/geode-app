@@ -52,8 +52,8 @@ internal class ModulationController(
         fun setSceneParams(params: SceneParams)
     }
 
-    // What was saved goes to native once; native pushes the hand mask process-wide, where every renderer merges
-    // the user's routes with the live DNA and every director keeps off the moments they own.
+    // What was saved goes to native once; native pushes the hand mask process-wide, where every renderer plays the
+    // user's own routes in place of the live DNA and every director keeps off them.
     init {
         ModulationNative.modStateLoad(lfoStore.load(), lfoStore.loadAdsrs(), lfoStore.loadReactions(), lfoStore.loadHandMask())
     }
@@ -68,7 +68,7 @@ internal class ModulationController(
     private val _reactions = MutableStateFlow(held(ModulationNative.MOD_STATE_REACTIONS))
     val reactions: StateFlow<String?> = _reactions
 
-    // Which moments that list owns (Customize › Music: the hand wins per moment), saved beside it.
+    // Whether that list plays in place of the style's DNA (GeodeNative.HAND_ALL, else 0), saved beside it.
     private val _handMask = MutableStateFlow(ModulationNative.modStateHandMask())
     val handMask: StateFlow<Int> = _handMask
 
@@ -214,8 +214,8 @@ internal class ModulationController(
 
     /**
      * One edit of the reactions (a `ModulationNative.MOD_EDIT_*` [op] with its [a], [b] and [value]): an event.
-     * Native works out the user's routes and the moments they own from what plays on this style, hands the
-     * matrix back to the style's DNA when no route is the user's, and pushes the hand mask. A tap: saved at once.
+     * Native works out the user's routes from what plays on this style, hands the matrix back to the style's DNA
+     * when no route is the user's, and pushes the hand mask. A tap: saved at once.
      */
     fun editReactions(
         op: Int,

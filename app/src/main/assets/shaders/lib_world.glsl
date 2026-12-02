@@ -64,7 +64,7 @@
 // domain repetition, reflection folds, iterated function systems, sphere inversion, orbit traps,
 // sphere tracing, emission-absorption volume rendering, value noise, fractional Brownian motion,
 // ridged noise, the Lipschitz bound of a height field). No code was taken from any shader. The
-// baked models and material maps are CC0 assets from BlenderKit (docs/morph-world-assets.md).
+// baked models and material maps are CC0 assets from BlenderKit.
 
 /** The genome and the driver's runtime values; WorldGenome.hpp's Field and Runtime order. */
 uniform vec4 uWorld[24];
@@ -647,6 +647,9 @@ float wTerrain(vec3 p, out vec4 trap) {
 
 /** The chain's matter at distance d joined with the landscape; the nearer one owns the trap. */
 float wWithTerrain(vec3 p, float d) {
+    float relief = WG_TERRAIN * WG_TERRAIN_HEIGHT;
+    float base = WG_FLOOR_Y - (1.0 - WG_TERRAIN) * WG_TERRAIN_SINK;
+    if (p.y - (base + relief * (1.0 + WG_TERRAIN_WALL)) >= d && d <= WG_TERRAIN_FAR) return d;
     vec4 trap;
     float t = wTerrain(p, trap);
     if (t < d) gWTrap = trap;

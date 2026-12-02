@@ -27,18 +27,20 @@ import dev.geode.R
 import dev.geode.data.GeneralSettings
 import dev.geode.data.PerformanceMode
 import dev.geode.data.PerformanceSettings
+import dev.geode.data.ResolutionMirror
 import dev.geode.engine.bridge.PerfNative
 import dev.geode.geodeContainer
 
 /**
  * Settings › Performance › Basics: the quality preset (Saver, Balanced, High), what the live
- * visualizer, wallpaper and dream may spend. Export ignores it.
+ * visualizer may spend. Export ignores it.
  */
 @Composable
 internal fun PerformanceBasics() {
     val store = LocalContext.current.geodeContainer.performance
     val settings by store.settings.collectAsStateWithLifecycle()
-    PerformanceModeControls(settings, store::set)
+    val resolution by store.resolution.collectAsStateWithLifecycle()
+    PerformanceModeControls(settings, resolution, store::set)
 }
 
 /** Settings › Performance › Details: each setting the preset sets, one by one. */
@@ -46,7 +48,8 @@ internal fun PerformanceBasics() {
 internal fun PerformanceDetailsSection() {
     val store = LocalContext.current.geodeContainer.performance
     val settings by store.settings.collectAsStateWithLifecycle()
-    PerformanceDetailControls(settings, store::set)
+    val resolution by store.resolution.collectAsStateWithLifecycle()
+    PerformanceDetailControls(settings, resolution, store::set)
 }
 
 /** Both halves together, for the previews. */
@@ -54,19 +57,21 @@ internal fun PerformanceDetailsSection() {
 internal fun PerformanceSettingsContent(
     settings: PerformanceSettings,
     onChange: (PerformanceSettings) -> Unit,
+    resolution: ResolutionMirror = ResolutionMirror.EMPTY,
 ) {
     Column {
-        PerformanceModeControls(settings, onChange)
-        PerformanceDetailControls(settings, onChange)
+        PerformanceModeControls(settings, resolution, onChange)
+        PerformanceDetailControls(settings, resolution, onChange)
     }
 }
 
 @Composable
 private fun PerformanceModeControls(
     settings: PerformanceSettings,
+    resolution: ResolutionMirror,
     onChange: (PerformanceSettings) -> Unit,
 ) {
-    val mode = settings.mode
+    val mode = resolution.mode
     CrystalSegmented(
         options =
             listOf(
@@ -92,13 +97,10 @@ private fun PerformanceModeControls(
 @Composable
 private fun PerformanceDetailControls(
     settings: PerformanceSettings,
+    resolution: ResolutionMirror,
     onChange: (PerformanceSettings) -> Unit,
 ) {
-    Choice(
-        stringResource(R.string.perf_render_scale),
-        PerformanceSettings.SCALES.map { "${(it * 100).toInt()}%" },
-        PerformanceSettings.SCALES.indexOf(settings.renderScale),
-    ) { onChange(settings.copy(renderScale = PerformanceSettings.SCALES[it])) }
+    ResolutionControls(settings, resolution, onChange)
     val refreshRates = rememberDisplayRefreshRates()
     val fpsCaps = remember(refreshRates) { liveFpsCaps(refreshRates) }
     Column {
@@ -135,6 +137,40 @@ private fun PerformanceDetailControls(
         Hint(stringResource(R.string.perf_post_fx_hint))
     }
     Hint(stringResource(R.string.perf_export_note))
+}
+
+/** The render resolutions native offers on this panel, Native last, and under them what the pick draws on the screen's current mode. */
+@Composable
+private fun ResolutionControls(
+    settings: PerformanceSettings,
+    resolution: ResolutionMirror,
+    onChange: (PerformanceSettings) -> Unit,
+) {
+    Column {
+        Choice(
+            stringResource(R.string.perf_render_scale),
+            resolution.steps.map {
+                if (it == PerfNative.PERF_NATIVE) {
+                    stringResource(R.string.perf_resolution_native)
+                } else {
+                    stringResource(R.string.perf_resolution_value, it)
+                }
+            },
+            resolution.selected,
+        ) { onChange(settings.copy(resolution = resolution.steps[it])) }
+        if (resolution.drawnWidth > 0) {
+            Spacer(Modifier.height(6.dp))
+            Hint(
+                stringResource(
+                    R.string.perf_resolution_hint,
+                    resolution.drawnWidth,
+                    resolution.drawnHeight,
+                    resolution.modeWidth,
+                    resolution.modeHeight,
+                ),
+            )
+        }
+    }
 }
 
 /**
@@ -213,7 +249,7 @@ private fun Hint(text: String) {
 @Composable
 internal fun PerformanceSettingsPreview() {
     CrystalMaterialTheme(GeneralSettings()) {
-        PerformanceSettingsContent(PerformanceSettings.BALANCED) {}
+        PerformanceSettingsContent(PerformanceSettings.BALANCED, onChange = {})
     }
 }
 
@@ -221,6 +257,6 @@ internal fun PerformanceSettingsPreview() {
 @Composable
 internal fun PerformanceSettingsCustomPreview() {
     CrystalMaterialTheme(GeneralSettings()) {
-        PerformanceSettingsContent(PerformanceSettings.SAVER.copy(fpsCap = 60)) {}
+        PerformanceSettingsContent(PerformanceSettings.SAVER.copy(fpsCap = 60), onChange = {})
     }
 }

@@ -36,6 +36,9 @@ struct geode_pcm_ring {
     std::atomic<int> tapEncoding{0};
     // A ring kept for the process (geode_pcm_ring_shared): geode_pcm_ring_destroy leaves it alone.
     bool kept = false;
+    // The kind it was made as (geode_pcm_ring_create_kind, audio/ingest/RingKinds), -1 for a plain one. Set before the
+    // handle is handed out, never after.
+    int kind = -1;
     // The ring's one analysis (sound/hop/SharedAnalysis), made when the first renderer hears the ring
     // (geode_viz_feed_ring) and shared with every later one. Its lock is taken only when a renderer's ring changes.
     mutable std::mutex analysisLock{};

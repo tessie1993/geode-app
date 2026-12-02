@@ -65,7 +65,8 @@ void Waveform::write(const float* interleaved, int frames, int channels, int sam
     }
 }
 
-void Waveform::draw(float* out) {
+void Waveform::draw(float* out, float gain) {
+    if (!std::isfinite(gain) || gain < 0.0f) gain = 1.0f;
     std::lock_guard<std::mutex> guard(lock_);
     const int count = kPoints + kSlack;
     int at = (head_ - count * block_ + kHistory) % kHistory;
@@ -95,8 +96,8 @@ void Waveform::draw(float* out) {
     }
     for (int i = 0; i < kPoints; i++) {
         const size_t k = static_cast<size_t>(i);
-        out[i] = raw_[k + static_cast<size_t>(best)];
-        prev_[k] = out[i];
+        prev_[k] = raw_[k + static_cast<size_t>(best)];
+        out[i] = prev_[k] * gain;
     }
     hasPrev_ = true;
 }

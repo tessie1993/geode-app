@@ -14,8 +14,13 @@ inputs:
       true: route the native build (two ABIs, the third_party libraries) through ccache and restore its
       cache. After the build, a caller that saves the cache first runs
       ccache --evict-older-than "$(( $(date +%s) - CCACHE_RESTORED_AT ))s"
-      and saves it under ccache-debug-<run id>.
+      and saves it under <ccache-key>-<run id>.
     default: "false"
+  ccache-key:
+    description: >-
+      The cache family to restore from. One per set of compiler flags and per job that saves, so two
+      jobs of one run never save the same key: ccache-debug (assembleDebug) or ccache-sideload (R8 smoke).
+    default: ccache-debug
 
 runs:
   using: composite
@@ -71,8 +76,8 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ runner.temp }}/ccache
-        key: ccache-debug-${{ github.run_id }}
-        restore-keys: ccache-debug-
+        key: ${{ inputs.ccache-key }}-${{ github.run_id }}
+        restore-keys: ${{ inputs.ccache-key }}-
 
     # The statistics restored with the cache are every earlier build's; from here they are this one's.
     # A hit refreshes an entry's mtime, so after the build the caller evicts what this build did not

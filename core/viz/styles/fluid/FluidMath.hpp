@@ -107,6 +107,9 @@ struct Drives {
 
 Drives drives(const GeodeSoundFrame& f);
 
+/** The curl the sim runs this frame: the user's times the style's (at most 50), raised by the mids and the kick. */
+float curlStrength(float userCurl, float styleCurl, float curlAudio, float mid, float kick);
+
 // ---- Time step -----------------------------------------------------------------------------------
 
 /** The longest single step the fluid was tuned for: emitters, buoyancy and vorticity stay stable under it. */

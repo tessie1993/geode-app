@@ -62,6 +62,13 @@ const std::vector<Control>& table() {
         {"Formula", W::Slider, "formula", nullptr, kOwn, R::Always, false},
         // Shapes: how far the shape graph melts into a raymarched style's form (catalogue::Scope::Shapes).
         {"Shapes", W::Slider, "shapes", nullptr, kOwn, R::Always, false},
+        // The style knobs (catalogue::Scope::Knobs): each style reads the six roles its own way; 0.5 is as tuned.
+        {"Pulse", W::Slider, "knobPulse", nullptr, kOwn, R::Always, false, "customize_knob_pulse"},
+        {"Texture", W::Slider, "knobTexture", nullptr, kOwn, R::Always, false, "customize_knob_texture"},
+        {"Flow", W::Slider, "knobFlow", nullptr, kOwn, R::Always, false, "customize_knob_flow"},
+        {"Tone", W::Slider, "knobTone", nullptr, kOwn, R::Always, false, "customize_knob_tone"},
+        {"Build", W::Slider, "knobBuild", nullptr, kOwn, R::Always, false, "customize_knob_build"},
+        {"Space", W::Slider, "knobSpace", nullptr, kOwn, R::Always, false, "customize_knob_space"},
         {"Particle shape", W::Chips, "particleShape", nullptr, kOwn, R::Always, false},
         {"Particle size", W::Slider, "particleSize", nullptr, kOwn, R::Always, false},
         {"Density", W::Slider, "density", nullptr, kOwn, R::Always, false},
@@ -362,7 +369,10 @@ std::string rows(std::string_view keys, const SceneParams& p, const RowContext& 
         // A name the map has and this table does not: nothing, rather than a wrong widget.
         if (!c || !reachesHere(*c, p, ctx) || !ruleHolds(*c, p, ctx)) continue;
         switch (c->widget) {
-            case Widget::Slider: sliderRow(out, *c, p); break;
+            case Widget::Slider:
+                sliderRow(out, *c, p);
+                if (c->tip) out += std::string("HINT|") + c->key + "|" + panel::ref(c->tip) + "\n";
+                break;
             case Widget::IntSlider: intRow(out, *c, p); break;
             case Widget::Check: checkRow(out, *c, p); break;
             case Widget::Chips: choiceRow(out, "CHIPS", *c, p); break;

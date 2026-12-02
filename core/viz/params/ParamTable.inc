@@ -713,6 +713,30 @@ GEODE_PARAM_META(paletteStop6, "Palette", Universal, 0, 0, 0)
 GEODE_PARAM(Int, paletteStop7, SceneParams::kNoStop, SceneParams::kNoStop, 16777215, Hold)
 GEODE_PARAM_META(paletteStop7, "Palette", Universal, 0, 0, 0)
 
+// The style knobs (Customize › Shape › Style): lib_scene_uniforms' uKnob[6], six roles each style names in its own
+// header (k0 Pulse .. k5 Space) and reads its own way. 0.5 is the midpoint every style was tuned around, so a look
+// that never names them draws as before. Each is a modulation target (a full-depth wave swings it across 0..1) and
+// held to the flash rate, since a style may spend any of them on light or colour. They reach the styles whose
+// shaders read uKnob (catalogue::Scope::Knobs). No roll deals them. Appended at wire slots 203..208.
+GEODE_PARAM(Float, knobPulse, 0.5f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(knobPulse, "Pulse", Knobs, kMod, 0, 0)
+GEODE_PARAM_MOD(knobPulse, 0.5f, kModLight)
+GEODE_PARAM(Float, knobTexture, 0.5f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(knobTexture, "Texture", Knobs, kMod, 0, 0)
+GEODE_PARAM_MOD(knobTexture, 0.5f, kModLight)
+GEODE_PARAM(Float, knobFlow, 0.5f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(knobFlow, "Flow", Knobs, kMod, 0, 0)
+GEODE_PARAM_MOD(knobFlow, 0.5f, kModLight)
+GEODE_PARAM(Float, knobTone, 0.5f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(knobTone, "Tone", Knobs, kMod, 0, 0)
+GEODE_PARAM_MOD(knobTone, 0.5f, kModLight)
+GEODE_PARAM(Float, knobBuild, 0.5f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(knobBuild, "Build", Knobs, kMod, 0, 0)
+GEODE_PARAM_MOD(knobBuild, 0.5f, kModLight)
+GEODE_PARAM(Float, knobSpace, 0.5f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(knobSpace, "Space", Knobs, kMod, 0, 0)
+GEODE_PARAM_MOD(knobSpace, 0.5f, kModLight)
+
 #ifdef GEODE_PARAM_TABLE_OWN_PARAM
 #undef GEODE_PARAM
 #undef GEODE_PARAM_TABLE_OWN_PARAM

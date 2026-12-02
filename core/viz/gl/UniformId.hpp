@@ -55,6 +55,7 @@ namespace geode::viz {
     X(uIntensity) \
     X(uInvert) \
     X(uKaleido) \
+    X(uKnob) \
     X(uLayerMix) \
     X(uLife) \
     X(uMidRel) \

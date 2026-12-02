@@ -55,8 +55,9 @@ enum class Scope {
     Shapes,         // per STYLE: the raymarched styles that melt the shape graph into their form (uShapeMix)
     Shadow,         // per STYLE: the raymarched styles whose key-lit surface casts soft shadows (uShadow, lib_shade)
     Escape,         // per STYLE: the styles whose fractal folds colour by escape (uEscapeColor, lib_shade)
+    Knobs,          // per STYLE: the styles whose shaders read the style knobs (uKnob, lib_scene_uniforms)
 };
-constexpr int kScopeCount = 27;
+constexpr int kScopeCount = 28;
 
 // The Styles page's group a style is shown in: what it looks like, not which renderer draws it
 // (the owner's groups, 2026-11-02). Per-style metadata is engine data, so the tags live here beside the
@@ -128,6 +129,9 @@ bool drawsShapes(const std::string& id);
 bool castsShadows(const std::string& id);
 // Its fractal folds colour by escape by Escape colour (Scope::Escape, uEscapeColor, lib_shade).
 bool colorsByEscape(const std::string& id);
+// Its shader reads the style knobs, Pulse .. Space (Scope::Knobs, uKnob): every shader style and 3D present but the
+// ones StyleKnobReads.inc lists.
+bool readsKnobs(const std::string& id);
 std::span<const Family> families();
 // The group a style is shown in: a family style by its family, a dedicated renderer's style by its
 // kind, a loose shader style by its own tag. Unknown ids are Silk's, so Flowing.

@@ -475,6 +475,37 @@ void pickers() {
     check(doc.adsrTargetsOffered(AdsrEngine::kCount, "", env.data(), 1) == 0, "an unknown envelope lists nothing");
 }
 
+// The style knobs as targets: a wave, an envelope and a route on one save it by the knob's field name and read it
+// back; every picker lists them on a style that reads uKnob, none on one that does not.
+void styleKnobTargets() {
+    const auto flow = static_cast<LfoTarget>(modtable::kLegacyCount + 2);
+    const auto tone = static_cast<LfoTarget>(modtable::kLegacyCount + 3);
+    ModDocument doc;
+    doc.readLfos("[{\"enabled\":true,\"source\":\"LFO\",\"target\":\"knobFlow\",\"wave\":\"SINE\",\"rateSeconds\":4,"
+                 "\"depth\":0.5,\"polarity\":\"BIPOLAR\",\"curve\":\"LINEAR\",\"beats\":0,\"knob\":0,\"moment\":-1}]");
+    check(doc.lfos[0].enabled && doc.lfos[0].target == flow, "a saved wave on knobFlow reads its target");
+    check(doc.lfosText().find("\"target\":\"knobFlow\"") != std::string::npos, "and writes it back by name");
+    doc.readAdsrs("[{\"enabled\":true,\"targets\":[\"knobTone\",\"ZOOM\"],\"attack\":0.05,\"decay\":0.25,\"sustain\":0.5,"
+                  "\"release\":0.35,\"amount\":0.5,\"band\":\"BASS\",\"gateThreshold\":0.25,\"sustainTrack\":false,"
+                  "\"retrigger\":true,\"knob\":0,\"moment\":-1}]");
+    check(doc.adsrs[0].enabled && doc.adsrsText().find("\"targets\":[\"knobTone\",\"ZOOM\"]") != std::string::npos,
+          "an envelope on knobTone keeps it by name");
+    const StyleDna none{};
+    doc.editReactions(none, static_cast<int>(ReactionEdit::RouteAdd), 0, 0, 0.0f);
+    doc.editReactions(none, static_cast<int>(ReactionEdit::RouteSet), 0, static_cast<int>(RouteField::Target), static_cast<float>(ordinal(tone)));
+    check(doc.hand.routes[0].target == tone, "a route's target sets to a knob");
+    ModDocument read;
+    read.readReactions(doc.reactionsText(), doc.handMask());
+    check(read.hand.count == 1 && read.hand.routes[0].target == tone && doc.reactionsText().find("|knobTone|") != std::string::npos,
+          "a knob route reads back from its text");
+    for (int picker = modtargets::kPickerReaction; picker < LfoEngine::kSlots; ++picker) {
+        check(holds(offeredTo("plasma", picker), flow) && holds(offeredTo("arbor_willow", picker), tone),
+              "every picker lists the knobs on a style that reads them");
+        check(!holds(offeredTo("morph_world", picker), flow) && !holds(offeredTo("silk_web", picker), tone),
+              "and never on one that does not");
+    }
+}
+
 bool hasLine(const std::string& text, const std::string& line) {
     return text.rfind(line + "\n", 0) == 0 || text.find("\n" + line + "\n") != std::string::npos;
 }
@@ -622,6 +653,7 @@ int main(int argc, char** argv) {
     reactionEdits();
     values();
     pickers();
+    styleKnobTargets();
     catalog();
     momentRows(argc > 1 ? argv[1] : "core/tests/mod_catalog_music.txt");
     abi();

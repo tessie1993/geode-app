@@ -9,6 +9,7 @@
 #include "viz/styles/fluid/FluidQuality.hpp"
 #include "viz/styles/cymatics/CymaticsMath.hpp"
 #include "viz/styles/catalogue/StyleBandReads.inc"
+#include "viz/styles/catalogue/StyleKnobReads.inc"
 #include "viz/styles/catalogue/StyleCatalog.hpp"
 
 namespace geode::viz::catalogue {
@@ -107,7 +108,7 @@ constexpr const char* kScopeNames[kScopeCount] = {
     "MARCH_DETAIL", "ENDLESS_ZOOM",    "TURBULENCE",  "DYE_DENSITY", "TRAIL_TOGGLE", "TRAIL_LENGTH", "TRAIL_ECHO",
     "PARTICLE_SPRITE", "FLUID_SIM",   "EMITTERS",  "JOURNEY",      "CYMATICS",
     "FLOW_FIELD_SIM",  "SPIN",            "FAMILY_FORM",   "FORMULA",
-    "SHAPES",          "SHADOW",          "ESCAPE",
+    "SHAPES",          "SHADOW",          "ESCAPE",          "KNOBS",
 };
 
 constexpr const char* kLookNames[kLookCount] = {"FLOWING", "LIVING", "PSYCHEDELIC", "FRACTALS", "SPACE",
@@ -198,12 +199,24 @@ const std::vector<std::string>& noTrebleStyles() {
     }();
     return kList;
 }
+const std::vector<std::string>& noKnobStyles() {
+    static const std::vector<std::string> kList = [] {
+        std::vector<std::string> v = {
+#define X(id) id,
+            GEODE_NO_KNOB_STYLES(X)
+#undef X
+        };
+        std::sort(v.begin(), v.end());
+        return v;
+    }();
+    return kList;
+}
 bool showsBass(const std::string& id) { return readsBass(kindOf(id)) && !inList(noBassStyles(), id); }
 bool showsMid(const std::string& id) { return readsMid(kindOf(id)); }
 bool showsTreble(const std::string& id) { return readsTreble(kindOf(id)) && !inList(noTrebleStyles(), id); }
 
-// Whether a scope reaches every style of a kind. MarchDetail, Spin, FamilyForm, Formula, Shapes, Shadow and Escape
-// are per style, so no kind has them.
+// Whether a scope reaches every style of a kind. MarchDetail, Spin, FamilyForm, Formula, Shapes, Shadow, Escape and
+// Knobs are per style, so no kind has them.
 bool reachesKind(Scope s, Kind k) {
     switch (s) {
         case Scope::Universal: return true;
@@ -234,7 +247,8 @@ bool reachesKind(Scope s, Kind k) {
         case Scope::Formula:
         case Scope::Shapes:
         case Scope::Shadow:
-        case Scope::Escape: return false;
+        case Scope::Escape:
+        case Scope::Knobs: return false;
     }
     return false;
 }
@@ -286,6 +300,7 @@ std::string build() {
         if (drawsShapes(id)) out += "|SHAPES";
         if (castsShadows(id)) out += "|SHADOW";
         if (colorsByEscape(id)) out += "|ESCAPE";
+        if (readsKnobs(id)) out += "|KNOBS";
         out += '\n';
     }
     for (const auto& r : kRetired) out += std::string("retired|") + r.id + "|" + r.now + "\n";
@@ -489,6 +504,11 @@ bool castsShadows(const std::string& id) { return flagged(id, Shadow); }
 
 bool colorsByEscape(const std::string& id) { return flagged(id, Escape); }
 
+bool readsKnobs(const std::string& id) {
+    const Kind k = kindOf(id);
+    return (k == Kind::Shader || presentsIn3d(k)) && !inList(noKnobStyles(), id);
+}
+
 std::span<const Family> families() { return kFamilies; }
 
 Look lookOf(const std::string& id) {
@@ -514,6 +534,7 @@ bool reaches(Scope scope, const std::string& styleId) {
     if (scope == Scope::Shapes) return drawsShapes(styleId);
     if (scope == Scope::Shadow) return castsShadows(styleId);
     if (scope == Scope::Escape) return colorsByEscape(styleId);
+    if (scope == Scope::Knobs) return readsKnobs(styleId);
     return reachesKind(scope, kindOf(styleId));
 }
 

@@ -250,6 +250,9 @@ void theCatalogueFollowsTheShaders(const std::string& assetsRoot) {
               id + (rig ? ": reads uCamBasis, the catalogue says no camera rig" : ": no uCamBasis, the catalogue says it flies the rig"));
         check(catalogue::isMarched(id) == steps,
               id + (steps ? ": reads uSteps, the catalogue says not marched" : ": no uSteps, the catalogue says marched"));
+        const bool knobs = words.count("uKnob") != 0;
+        check(catalogue::readsKnobs(id) == knobs,
+              id + (knobs ? ": reads uKnob, StyleKnobReads.inc lists it as reading none" : ": no uKnob, StyleKnobReads.inc should list it"));
     }
     check(shaders > 0, "no shader style read under " + assetsRoot);
 }
@@ -397,6 +400,13 @@ const std::vector<Carrier>& shaderCarriers() {
         // Escape colour on the families whose folds feed it (kEscapeFamilies).
         {"shadow", {"uShadow"}},
         {"escapeColor", {"uEscapeColor"}},
+        // The style knobs (lib_scene_uniforms' uKnob), on the styles whose shaders read them (StyleKnobReads.inc).
+        {"knobPulse", {"uKnob"}},
+        {"knobTexture", {"uKnob"}},
+        {"knobFlow", {"uKnob"}},
+        {"knobTone", {"uKnob"}},
+        {"knobBuild", {"uKnob"}},
+        {"knobSpace", {"uKnob"}},
         {"tile", {"uTile"}},
         {"mirror", {"uMirrorX"}},
         {"marchDetail", {"uSteps"}},

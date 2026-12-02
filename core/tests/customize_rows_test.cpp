@@ -104,6 +104,39 @@ void slidersCarryTheirRangeDefaultUnitAndSteps() {
     check(s && s->size() == 7, "Spawn points is a whole-number slider");
 }
 
+// Shape › Style: six sliders over the style knobs, 0..1 at 0.5, each with a short tip (shown with Show tips), on a
+// style whose shader reads uKnob and nowhere else.
+void theStyleKnobsAreOneGroup() {
+    const char* const keys[] = {"Pulse", "Texture", "Flow", "Tone", "Build", "Space"};
+    const char* const fields[] = {"knobPulse", "knobTexture", "knobFlow", "knobTone", "knobBuild", "knobSpace"};
+    const char* const words[] = {"customize_knob_pulse", "customize_knob_texture", "customize_knob_flow",
+                                 "customize_knob_tone", "customize_knob_build", "customize_knob_space"};
+    std::vector<std::string> placed;
+    for (const auto& section : customize::sections()) {
+        if (std::string(section.id) == "style_knobs") {
+            check(std::string(customize::name(section.category)) == "SHAPE", "the Style group is Shape's");
+            placed.assign(section.controls.begin(), section.controls.end());
+        }
+    }
+    check(placed == std::vector<std::string>(std::begin(keys), std::end(keys)), "the Style group holds the six knobs in role order");
+    check(customize::sectionTitle("style_knobs") == "Style", "the group reads Style");
+    const SceneParams p;
+    const std::string list = "Pulse\nTexture\nFlow\nTone\nBuild\nSpace";
+    const auto rows = rowsOf(list, p, on("plasma"));
+    check(rows.size() == 13, "a slider and a tip per knob on plasma");
+    for (int k = 0; k < 6; ++k) {
+        const auto* r = rowFor(rows, "SLIDER", keys[k]);
+        check(r && (*r)[2] == fields[k] && (*r)[3] == keys[k] && (*r)[4] == "0.5" && (*r)[5] == "0" && (*r)[6] == "1" && (*r)[7] == "0.5",
+              std::string(keys[k]) + ": its field, 0..1, at its 0.5 default");
+        const auto* tip = rowFor(rows, "HINT", keys[k]);
+        check(tip && (*tip)[2] == std::string("id:") + words[k] && panel::has(words[k]) && panel::argCount(words[k]) == 0,
+              std::string(keys[k]) + ": a tip by its word");
+        check(r && tip && tip == r + 1, std::string(keys[k]) + ": the tip sits under its slider");
+    }
+    check(rowsOf(list, p, on("silk_web")).size() == 1 && rowsOf(list, p, on("morph_world")).size() == 1,
+          "no knob where the style reads none");
+}
+
 void switchesHideWhatTheyGate() {
     SceneParams p;
     const std::string catches = "Catch points\nCatch pull\nCatch radius";
@@ -291,6 +324,7 @@ int main(int argc, char** argv) {
     theOwnersLayoutHolds();
     everyPlacedControlHasOneWidget();
     slidersCarryTheirRangeDefaultUnitAndSteps();
+    theStyleKnobsAreOneGroup();
     switchesHideWhatTheyGate();
     theStyleDecidesWhatShows();
     searchHidesWholePagesAndMatchesWords();

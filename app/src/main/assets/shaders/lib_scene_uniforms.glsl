@@ -117,11 +117,10 @@ uniform vec4 uBirths[6];
 // second declaration in a style would be a redefinition error once pasted
 // beside this one.
 //
-// Nothing drives them any more (the Note & key layer that did is gone): every knob is exactly
-// 0.5, the midpoint each style was tuned around. They are a compile-time constant, not a uniform,
-// so the compiler folds every read and the paths behind it; ShaderScene uploads nothing. A style
-// that reads one still draws its tuned look; do not add a read of a knob.
-const float uKnob[6] = float[6](0.5, 0.5, 0.5, 0.5, 0.5, 0.5);
+// Customize › Shape › Style (ParamTable.inc knobPulse .. knobSpace), for the user, the waves, the
+// envelopes, the routes and the macro knobs to move. At rest every knob is 0.5, the midpoint each style
+// was tuned around. ShaderScene uploads them only to a program that keeps uKnob past linking.
+uniform float uKnob[6];
 
 // ---- where the fingers are ------------------------------------------------
 //

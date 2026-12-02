@@ -36,6 +36,8 @@ const std::vector<Section>& table() {
         {C::Shape, "symmetry", false, S::Always, {"Mirror", "Tile"}},
         // Grow and layers: what the family libraries draw (catalogue::Scope::FamilyForm), for the music to move.
         {C::Shape, "grow", false, S::Always, {"Spawn", "Fractal", "Front layer", "Back layer", "Formula", "Shapes"}},
+        // The style knobs: six roles each style reads its own way (catalogue::Scope::Knobs), for the music to move.
+        {C::Shape, "style_knobs", false, S::Always, {"Pulse", "Texture", "Flow", "Tone", "Build", "Space"}},
         {C::Shape,
          "particles",
          false,
@@ -163,6 +165,13 @@ const std::vector<HeldControl>& held() {
         {"Escape colour", {"escapeColor"}, std::nullopt},
         // Births (viz/passes/Births): Universal, no roll deals it.
         {"Life", {"life"}, std::nullopt},
+        // The style knobs: no roll deals them (ParamRandomizer's neverRolled); their scope is their meta row's.
+        {"Pulse", {"knobPulse"}, std::nullopt},
+        {"Texture", {"knobTexture"}, std::nullopt},
+        {"Flow", {"knobFlow"}, std::nullopt},
+        {"Tone", {"knobTone"}, std::nullopt},
+        {"Build", {"knobBuild"}, std::nullopt},
+        {"Space", {"knobSpace"}, std::nullopt},
         {"Progression", {"fluidSpawnProgress"}, Scope::Journey},
         {"Fluid quality", {"fluidQuality"}, Scope::Emitters},
         {"Particle layer", {"fluidParticlesEnabled"}, Scope::FluidSim},
@@ -208,6 +217,7 @@ constexpr SectionTitle kSectionTitles[] = {
     {"form", "Form"},
     {"symmetry", "Symmetry"},
     {"grow", "Grow & layers"},
+    {"style_knobs", "Style"},
     {"particles", "Particles"},
     {"journey", "Journey"},
     {"emitters", "Emitters"},

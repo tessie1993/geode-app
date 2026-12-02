@@ -11,6 +11,7 @@
 #include "viz/passes/TwistShape.hpp"
 #include "viz/styles/shared/SceneCommon.hpp"
 #include "viz/clock/TimeBase.hpp"
+#include "viz/styles/shader/StyleKnobs.hpp"
 #include "viz/styles/shader/WorldAssets.hpp"
 
 namespace geode::viz {
@@ -236,7 +237,8 @@ void ShaderScene::uploadParams() {
     set1f(Uniform::uSolarize, flag(p.solarize));
     set1f(Uniform::uContrast, p.contrast);
     set1f(Uniform::uGamma, p.gamma);
-    // The style knobs (lib_scene_uniforms' uKnob) are a GLSL constant at 0.5: nothing to upload.
+    // The style knobs (lib_scene_uniforms' uKnob): only to a program that reads them.
+    uploadStyleKnobs(uniforms_, p);
 }
 
 // Every style is handed these; the ones that read none of them link them away

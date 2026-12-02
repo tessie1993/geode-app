@@ -558,7 +558,7 @@ vec3 kifsSky(vec3 rdLocal, float energy) {
 }
 
 void main() {
-    // view() first: zoom, rotation, drift, kaleidoscope, tiling, pixelate,
+    // view() first: zoom, rotation, drift, kaleidoscope, tiling,
     // shake, twist, warp, ripple and the beat pulse all live in there, and a
     // style that builds its own screen coordinates silently drops fifteen of
     // the user's controls.

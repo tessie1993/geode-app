@@ -266,7 +266,7 @@ constexpr OldClamp kOldClamps[] = {
     {LfoTarget::DriftY, "driftY", -1.0f, 1.0f},         {LfoTarget::Warp, "warp", 0.0f, 1.0f},
     {LfoTarget::Ripple, "ripple", 0.0f, 1.0f},          {LfoTarget::Morph, "morph", 0.0f, 1.0f},
     {LfoTarget::Twist, "twist", -1.0f, 1.0f},           {LfoTarget::Tile, "tile", 1.0f, 6.0f},
-    {LfoTarget::Pixelate, "pixelate", 0.0f, 1.0f},      {LfoTarget::Posterize, "posterize", 0.0f, 1.0f},
+    {LfoTarget::Posterize, "posterize", 0.0f, 1.0f},
     {LfoTarget::PaletteMix, "paletteAmount1", 0.0f, 1.0f},  {LfoTarget::Saturation, "saturation", 0.0f, 1.5f},
     {LfoTarget::Brightness, "brightness", 0.2f, 2.0f},  {LfoTarget::Intensity, "intensity", 0.2f, 2.0f},
     {LfoTarget::Bloom, "bloom", 0.0f, 1.0f},            {LfoTarget::Temperature, "temperature", -1.0f, 1.0f},
@@ -347,7 +347,7 @@ void theLfoClampsAreTheTablesRanges() {
     std::vector<float> after(kWireFloats);
     base.toWire(before.data());
     for (LfoTarget t : {LfoTarget::None, LfoTarget::Retired5, LfoTarget::Retired25, LfoTarget::Retired37, LfoTarget::Retired38, LfoTarget::Lfo1Rate,
-                        LfoTarget::Lfo3Depth}) {
+                        LfoTarget::Lfo3Depth, LfoTarget::Retired13}) {
         lfoMoved(base, t, 1.0f).toWire(after.data());
         check(after == before, "a target with no scene field changes nothing");
     }

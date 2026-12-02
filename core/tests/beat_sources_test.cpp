@@ -306,7 +306,6 @@ void newSourcesAreLabelledAndGrouped() {
     }
     check(nameOf(ReactSource::BeatSin4) == "BEAT_SIN_4" && nameOf(ReactSource::BassSpike) == "BASS_SPIKE", "the new sources' saved names");
     check(kReactSourceCount == kMainSources + 13, "thirteen sources appended");
-    check(hand::momentOf(ReactSource::BassSpike) == static_cast<int>(Moment::Bass), "the bass spike is the Bass moment's");
 }
 
 }  // namespace

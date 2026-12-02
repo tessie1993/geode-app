@@ -1,9 +1,8 @@
 package dev.geode.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -45,7 +44,6 @@ import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
@@ -291,13 +289,10 @@ private fun AppContent(tourViewModel: TourViewModel) {
     val settingsViewModel: SettingsViewModel = geodeViewModel()
     val paywallViewModel: PaywallViewModel = geodeViewModel()
     val context = LocalContext.current
-    val visualizerView = remember { StageView(context) }
-    // A cast to a TV or a browser carries this view's own frames (core/viz/frame/CastTee), not a second render.
-    DisposableEffect(visualizerView) {
-        visualizerView.stage.castSource = true
-        // The stage outlives its surface, so the shell that made it ends it.
-        onDispose { visualizerView.stage.close() }
-    }
+    // A cast to a TV or a browser carries this stage's own frames (core/viz/frame/CastTee), not a second render;
+    // Record copies them too.
+    val liveStage = rememberLiveStage(geodeViewModel<StudioViewModel>()::attachRecordStage)
+    val visualizerView = remember(liveStage) { StageView(context, liveStage) }
     val general by settingsViewModel.general.collectAsStateWithLifecycle()
     val onboarding by settingsViewModel.appState.collectAsStateWithLifecycle()
     val visualsSettings by settingsViewModel.visuals.collectAsStateWithLifecycle()
@@ -342,13 +337,8 @@ private fun AppContent(tourViewModel: TourViewModel) {
     // laid out there, so leaving Visuals hides it rather than detaching it (VisualizerCanvasHost).
     val visualsBounds = remember { mutableStateOf(IntRect.Zero) }
 
-    // One frame rate for the whole app: the window asks for the display mode that shows the user's rate evenly,
-    // Compose votes it below, and the stage's surface and frame clock keep it (LiveFrameRate).
-    val performance by context.geodeContainer.performance.settings
-        .collectAsStateWithLifecycle()
-    val liveRate = rememberLiveFrameRate(performance.fpsCap)
-    LiveFrameRateVote(liveRate)
-    VisualizerEngineBindings(viewModel, visualizerView, liveRate)
+    // The stage's surface casts the app's one frame-rate vote; the window and Compose cast none.
+    VisualizerEngineBindings(viewModel, visualizerView)
     val vizState = viewModel.vizState.collectAsStateWithLifecycle()
     // The accent follows the visual: the middle of its palette's hues.
     // Derived, so the root recomposes when the accent changes, not on every Customize slider tick.
@@ -365,7 +355,6 @@ private fun AppContent(tourViewModel: TourViewModel) {
     // Player is home: Back from any other tab goes there, previewed by the gesture (#557). Composed
     // before the theme and every screen, so their own back handlers, registered later, win first.
     val backToPlayer = rememberBackToPlayer(appState, motion)
-    val accent by animateColorAsState(accentTarget, motion.slowEffectsSpec(), label = "accent")
     // The mini player (and on Visuals the tab bar and stage icons) wakes on a new screen or track.
     // A PiP window shows the visual alone (the sheet and the chrome hidden) until it closes.
     val inPip = VisualizerPipCoordinator.inPictureInPicture
@@ -374,9 +363,15 @@ private fun AppContent(tourViewModel: TourViewModel) {
     // Its sleep timer waits while the boot intro or a first-run page covers the shell.
     val shellCovered = (bootAnimEnabled != false && !appState.bootDone) || !onboarding.safetyAcknowledged || !onboarding.setupDone
     val chrome = rememberShellChrome(general.miniPlayerFadeSeconds, inPip, tour.step != null, shellCovered, appState.dest, miniTitle)
-    var dockHeight by remember { mutableStateOf(0.dp) }
-    val visualsReserve by animateDpAsState(dockHeight, motion.defaultSpatialSpec(), label = "dock")
-    CrystalMaterialTheme(general = general, accentSource = accent) {
+    JankState("Tab", appState.dest.name)
+    JankState("Playing", if (playing) "playing" else null)
+    val dockHeight = remember { mutableStateOf(0.dp) }
+    val visualsReserve = remember { Animatable(0.dp, Dp.VectorConverter) }
+    LaunchedEffect(motion) {
+        val spec = motion.defaultSpatialSpec<Dp>()
+        snapshotFlow { dockHeight.value }.collectLatest { visualsReserve.animateTo(it, spec) }
+    }
+    CrystalMaterialTheme(general = general, accentSource = accentTarget) {
         val miniPlayer: @Composable (Modifier) -> Unit = { modifier ->
             FloatingMiniPlayer(
                 title = miniTitle,
@@ -425,7 +420,7 @@ private fun AppContent(tourViewModel: TourViewModel) {
             // The tab fades toward Player as a back gesture travels (rememberBackToPlayer); the banner
             // stays lit, since it belongs to playback, not to the tab.
             if (!inPip) PlaybackNoticeBanner(viewModel)
-            Box(Modifier.liveFrameRate(liveRate).graphicsLayer { alpha = 1f - BACK_TO_PLAYER_FADE * backToPlayer() }) {
+            Box(Modifier.graphicsLayer { alpha = 1f - BACK_TO_PLAYER_FADE * backToPlayer() }) {
                 destinationState.SaveableStateProvider(appState.dest.name) {
                     when (appState.dest) {
                         GeodeDestination.PLAYER ->
@@ -478,7 +473,7 @@ private fun AppContent(tourViewModel: TourViewModel) {
                                     viewModel,
                                     visualizerView,
                                     chrome = chrome,
-                                    bottomReserve = visualsReserve,
+                                    bottomReserve = { visualsReserve.value },
                                     // The glass slider (Visuals quick settings) tunes only the sheet over the visual, so the change shows.
                                     sheetOpacity = general.barOpacity,
                                     onOpenStudioRender = appState::openStudioRender,
@@ -549,7 +544,7 @@ private fun AppContent(tourViewModel: TourViewModel) {
                         pip = inPip,
                         miniPlayer = miniPlayer,
                         dockedPlayer = dockedPlayer,
-                        onDock = { dockHeight = it },
+                        onDock = { dockHeight.value = it },
                         tabLabels = general.tabLabels,
                         content = { destinationContent(false) },
                     )
@@ -565,7 +560,7 @@ private fun AppContent(tourViewModel: TourViewModel) {
                         centerRail = sizeClass.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND),
                         television = television,
                         miniPlayer = miniPlayer,
-                        onDock = { dockHeight = it },
+                        onDock = { dockHeight.value = it },
                         content = { destinationContent(twoPane) },
                     )
                 }
@@ -929,7 +924,7 @@ private fun paletteAccent(
 }
 
 /** Bottom padding whose size is read when the layout runs, so a value that changes every frame never recomposes. */
-private fun Modifier.dockBottomPadding(bottom: () -> Dp): Modifier =
+internal fun Modifier.dockBottomPadding(bottom: () -> Dp): Modifier =
     layout { measurable, constraints ->
         val pad = bottom().roundToPx()
         val placeable = measurable.measure(constraints.offset(vertical = -pad))

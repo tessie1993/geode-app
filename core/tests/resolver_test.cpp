@@ -469,16 +469,16 @@ void testLatchPinnedAgainstGlobals() {
     using geode::signal::SettingsLatch;
     namespace director = geode::viz::director;
     const macrobank::Bank knobs = turned({0.5f, -0.5f, 0.25f, 1.0f});
-    const std::uint32_t snare = hand::kAll;
+    const std::uint32_t whole = hand::kAll;
     macrobank::setGlobal(knobs);
-    hand::setGlobal(snare, true);
+    hand::setGlobal(whole, true);
     // The live free taste has run out (amount 0), but a 30 s free export is still directed throughout.
     director::setGlobal(true, 0.0f, 42);
     SettingsLatch pinned;
     check(!pinned.pinned(), "a latch starts live");
     const std::uint32_t mask = pinned.pinForExport(false, 30'000);
     check(pinned.pinned(), "pinForExport pins the latch");
-    check(mask == snare, "the pin hands back the hand mask it pinned");
+    check(mask == whole, "the pin hands back the hand mask it pinned");
     SettingsLatch live;
     bool held = true;
     bool followed = true;
@@ -490,8 +490,8 @@ void testLatchPinnedAgainstGlobals() {
         director::setGlobal(i % 2 != 0, i % 2 == 0 ? 0.0f : 1.0f, static_cast<uint64_t>(i + 100));
         const bool reduced = i % 2 == 0;
         const EngineSettings p = pinned.latch(reduced);
-        held = held && p.bank && *p.bank == knobs && p.handMask == snare && p.director.amount == 1.0f &&
-               p.director.seed == 42 && p.reducedMotion == reduced && pinned.handMask() == snare;
+        held = held && p.bank && *p.bank == knobs && p.handMask == whole && p.director.amount == 1.0f &&
+               p.director.seed == 42 && p.reducedMotion == reduced && pinned.handMask() == whole;
         const EngineSettings l = live.latch(reduced);
         followed = followed && l.bank && *l.bank == now && l.handMask == (i % 2 == 0 ? hand::kAll : 0u) &&
                    l.director.amount == (i % 2 == 0 ? 0.0f : 1.0f) && l.director.seed == static_cast<uint64_t>(i + 100) &&

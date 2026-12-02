@@ -75,7 +75,7 @@ internal fun ShakeToScreenshot(
 /**
  * Tap along: every tap's touch-down on the visual goes to the renderer's matcher, which compares it
  * with the beat its sound engine already heard and never feeds it back (no tap tempo). A streak on the
- * beat rolls Customize › Music (new moments and reactions, a random roll, Keep respected), with a light
+ * beat rolls Customize › Music (a new roll of reactions, Keep respected), with a light
  * haptic. The tap still does what the gesture map gives it.
  */
 @Composable

@@ -9,6 +9,7 @@
 // APK's asset store (a small in-memory library) and logcat. ProgramBinaryCache is a link seam: no cache is
 // passed, so it aborts if reached; GlProber's error drain is a no-op.
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -189,10 +190,12 @@ AAssetManager assets{{
 }};
 
 constexpr const char* kVert = "#version 300 es\nvoid main() {}\n";
+// A step's slice (BuildClock): the fixed 8 ms cap. Without the parallel extension one blocking compile a step anyway.
+constexpr double kSlice = BuildBudget::kMaxSliceSeconds;
 
 // The frames after a transition is asked for: the renderer steps the stager once per frame until it is idle.
 void settle(TransitionPrograms& programs) {
-    for (int frame = 0; frame < 16 && programs.staging(); ++frame) programs.step(frame / 60.0);
+    for (int frame = 0; frame < 16 && programs.staging(); ++frame) programs.step(frame / 60.0, kSlice);
 }
 
 // A library transition's program once its staged compile is done.
@@ -222,9 +225,9 @@ void aLibraryTransitionNeverCompilesOnTheFramePath() {
     check(fake::gl.programs.size() == 1, "the stager's stand-ins are deleted, only the base program is left");
     check(programs.staging(), "the stager holds the asked-for compiles");
 
-    programs.step(0.0);
+    programs.step(0.0, kSlice);
     check(fake::gl.compiles == before + 2, "one step compiles one program (two shaders), not every queued one");
-    programs.step(1.0 / 60.0);
+    programs.step(1.0 / 60.0, kSlice);
     check(fake::gl.compiles == before + 4, "the next step compiles the next one");
     check(!programs.staging(), "each asked-for transition was queued once, however many frames asked");
 
@@ -285,7 +288,7 @@ void aTransitionThatFailsToBuildIsTriedOncePerContext() {
     check(!programs.ready("broken"), "a transition that failed to build is not ready: the change crossfades");
     for (int frame = 0; frame < 30; ++frame) {
         check(programs.programFor("broken").program() == base, "later frames still draw with the base program");
-        programs.step(frame / 60.0);
+        programs.step(frame / 60.0, kSlice);
     }
     check(fake::gl.compiles == afterFirst, "later frames of the transition do not compile it again");
     check(built(programs, "a").program() != base, "a good transition still builds beside a failed one");
@@ -388,6 +391,31 @@ void everyBuiltProgramIsToldItsSamplerUnits() {
     check(rebuilt != first && toldItsUnits(rebuilt), "a program built again is told them again");
 }
 
+double steadySeconds() {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+// Kills a transition step that ignores the frame's clock: with GL_KHR_parallel_shader_compile each kick is cheap and
+// only the slice limits how many go, so a step given what the frame has left (BuildClock::slice) kicks one once that
+// is spent, and more when the frame has room.
+void aTransitionStepSpendsTheSliceItIsGiven() {
+    fake::newContext();
+    const ShaderSource source(&assets);
+    TransitionPrograms programs(source, nullptr);
+    std::string error;
+    programs.create(kVert, &error);
+    programs.onContext(true);
+    for (const char* id : {"a", "b", "c"}) programs.warm(id);
+    int before = fake::gl.compiles;
+    programs.step(steadySeconds(), 0.0);
+    check(fake::gl.compiles == before + 2, "a frame with its slice spent kicks the first program only");
+    before = fake::gl.compiles;
+    programs.step(steadySeconds() - 0.020, 1.0);  // begun 20 ms ago, more than the fixed 8 ms, with a second to spare
+    check(fake::gl.compiles == before + 4, "a frame with room kicks the rest in one step");
+    settle(programs);
+    check(programs.ready("a") && programs.ready("b") && programs.ready("c"), "and every one finishes");
+}
+
 // Renderer::render's builds for one frame, over its two stagers: readyScene stages the requested scene (ScenePrep
 // and the scenes' ProgramStager, as Renderer::readyScene does), the transitions step if FrameBuilds lets them, then
 // a secondary target (the layer) stages if FrameBuilds lets it. A scene draws with one program here.
@@ -463,7 +491,7 @@ struct RendererModel {
         if (builds.transitionsMayStep(sceneStager.idle(), current.switched, !ready && prep.active()) &&
             transitions.staging()) {
             const int beforeStep = fake::gl.compiles;
-            transitions.step(nowS);
+            transitions.step(nowS, kSlice);
             builds.transitionsStepped();
             current.transitionCompiles = fake::gl.compiles - beforeStep;
         }
@@ -542,6 +570,7 @@ int main() {
     aRebuiltTransitionGetsItsParamsAgain();
     anInternedUniformIsResolvedOncePerProgram();
     everyBuiltProgramIsToldItsSamplerUnits();
+    aTransitionStepSpendsTheSliceItIsGiven();
     atMostOneBlockingCompilePerFrameAcrossBothStagers();
     anOrphanedPickDoesNotLingerInTheStager();
     if (failures != 0) {

@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.lang.ref.Cleaner
+import java.lang.ref.WeakReference
 import java.nio.ByteBuffer
 
 /**
@@ -26,12 +27,11 @@ import java.nio.ByteBuffer
  * change restarts) is native.
  *
  * Native never calls up. The stage hands the main looper a descriptor that is readable while frame events wait, so
- * the main thread wakes for an event, never for a vsync that has none; the sound ring is looked at on a timer.
- * Every callback therefore runs on the main thread.
+ * the main thread wakes for an event, never for a vsync that has none. Every callback therefore runs on the main thread.
  */
 class Stage(
     context: Context,
-    kind: Int,
+    val kind: Int,
     capFps: Float,
 ) {
     private val appContext = context.applicationContext
@@ -69,7 +69,8 @@ class Stage(
     var performance: PerformanceSettings = PerformanceSettings.HIGH
         set(value) {
             field = value
-            StageNative.stageSetQuality(handle, value.renderScale, value.marchScale, value.postFx)
+            // The render scale is the window buffer's size, which the StageView showing this stage fixes.
+            StageNative.stageSetQuality(handle, value.marchScale, value.postFx)
         }
 
     /** The surface's own fps cap; 0 or less is none. */
@@ -80,18 +81,37 @@ class Stage(
             StageNative.stageSetCap(handle, value)
         }
 
+    fun setLiveFps(
+        storedFps: Int,
+        refreshRates: FloatArray,
+    ) = StageNative.stageSetLiveFps(handle, storedFps, refreshRates)
+
+    val frameBudgetNs: Long get() = StageNative.stageFrameBudgetNs(handle)
+
     var onShaderError: (String?) -> Unit = {}
 
     /** The auto-director chose a new look at a new section or a drop; the app's Auto changes style on it. */
     var onDirectorStyleMoment: () -> Unit = {}
 
-    /** Lets the UI re-crop the background image to the surface's new pixel size. */
+    /** Lets the UI re-crop the background image to the surface's new pixel size; one set while a surface is up hears its size at once. */
     var onSurfaceSizeChanged: (width: Int, height: Int) -> Unit = { _, _ -> }
+        set(value) {
+            field = value
+            if (windowed) value(surfaceWidth, surfaceHeight)
+        }
 
-    /** The ring handle the stage hears (0: none), asked every polled frame so a playback session that comes and goes is picked up. */
-    var soundInput: () -> Long = { 0L }
+    /** The view drawing this stage now: a late callback from one an Activity recreation replaced changes nothing. */
+    internal var view = WeakReference<StageView>(null)
 
-    /** This stage is the one a cast carries: the app's stage view sets it, never the wallpaper or the dream. */
+    /** The ring handle the stage hears from now on (0: none); native holds it while a frame may read it. */
+    fun hear(ring: Long) {
+        val h = handle
+        if (h == 0L || ring == heard) return
+        StageNative.stageSetSound(h, ring)
+        heard = ring
+    }
+
+    /** This stage is the one a cast carries: the app's stage view sets it. */
     var castSource = false
         set(on) {
             field = on
@@ -117,10 +137,11 @@ class Stage(
     private var sentUnderlay: LookUnderlay? = null
     private var underlaySent = false
     private var stillThen: ((Bitmap) -> Unit)? = null
+    private var windowed = false
     private var posted = false
     private var pollUntilMs = 0L
     private var eventFd: ParcelFileDescriptor? = null
-    private val ringTick = Runnable { ringPoll() }
+    private val eventTick = Runnable { eventPoll() }
 
     init {
         CLEANER.register(this, owned)
@@ -133,12 +154,13 @@ class Stage(
     fun close() {
         val h = handle
         handle = 0L
-        main.removeCallbacks(ringTick)
+        main.removeCallbacks(eventTick)
         eventFd?.let {
             main.looper.queue.removeOnFileDescriptorEventListener(it.fileDescriptor)
             it.close()
         }
         eventFd = null
+        stillThen = null
         owned.handle = 0L
         if (h == 0L) return
         StageNative.stageSetSound(h, 0L)
@@ -148,7 +170,7 @@ class Stage(
 
     fun availableSceneIds(): List<String> = StageNative.stageSceneIds(handle).split('\n').filter { it.isNotEmpty() }
 
-    /** Process-wide: export, the wallpaper and the dream draw it too (core/viz/ShaderOverrides). */
+    /** Process-wide: export draws it too (core/viz/ShaderOverrides). */
     fun submitShader(
         sceneId: String,
         fragmentSrc: String,
@@ -192,9 +214,6 @@ class Stage(
         cornerPx: Float,
     ) = StageNative.stageSetUiBlurRegion(handle, left, top, right, bottom, strength, cornerPx)
 
-    /** The wallpaper's edge glow options (`core/viz/frame/EdgeGlowPass`). */
-    fun setEdgeGlow(options: FloatArray) = StageNative.stageSetEdgeGlow(handle, options)
-
     /** Tap along: true on the tap that completes a streak on the beat this stage heard. */
     fun tapAlong(uptimeNs: Long): Boolean = StageNative.stageTapAlong(handle, uptimeNs)
 
@@ -205,13 +224,14 @@ class Stage(
         poll()
     }
 
-    /** The surface from `surfaceCreated`, or null from `surfaceDestroyed`; returns once the stage let go of the old one. */
+    /** The surface from `surfaceCreated`, or null from `surfaceDestroyed`; returns at once, the stage applies it between frames. */
     fun setWindow(
         surface: Surface?,
         width: Int,
         height: Int,
     ) {
         StageNative.stageSetWindow(handle, surface, width, height)
+        windowed = surface != null
         if (surface != null) sized(width, height)
         poll()
     }
@@ -230,13 +250,6 @@ class Stage(
         StageNative.stageSetView(handle, flags)
         poll()
     }
-
-    /** The wallpaper's and the dream's `SURFACE_*` bits; answers the run mode native applied. */
-    fun setSurface(
-        flags: Int,
-        animateUntilMs: Long,
-        nowMs: Long,
-    ): Int = StageNative.stageSetSurface(handle, flags, animateUntilMs, nowMs).also { poll() }
 
     fun pause() = StageNative.stagePause(handle)
 
@@ -312,8 +325,9 @@ class Stage(
         }
     }
 
-    /** Keeps the event poll going for a while: what a single frame of a stopped stage says is still read. */
+    /** Without the event descriptor, keeps the event poll going for a while: what a single frame of a stopped stage says is still read. */
     private fun poll() {
+        if (eventFd != null) return
         if (Looper.myLooper() != main.looper) {
             main.post { poll() }
             return
@@ -321,7 +335,7 @@ class Stage(
         pollUntilMs = SystemClock.uptimeMillis() + POLL_LINGER_MS
         if (posted || handle == 0L) return
         posted = true
-        ringPoll()
+        eventPoll()
     }
 
     /** Native's event descriptor on the main looper: [takeEvents] runs when a frame left events, and not otherwise. */
@@ -339,21 +353,16 @@ class Stage(
         }
     }
 
-    /** Hands native the ring the app hears now; goes on while the stage draws or just did. */
-    private fun ringPoll() {
+    /** The events of a stage with no descriptor; goes on while the stage draws or just did. */
+    private fun eventPoll() {
         val h = handle
         if (h == 0L) return
         posted = false
-        val ring = soundInput()
-        if (ring != heard) {
-            StageNative.stageSetSound(h, ring)
-            heard = ring
-        }
-        if (eventFd == null) takeEvents()
+        takeEvents()
         val draws = StageNative.stageState(h) and StageNative.STAGE_STATE_VSYNC != 0
         if (draws || SystemClock.uptimeMillis() < pollUntilMs) {
             posted = true
-            main.postDelayed(ringTick, RING_POLL_MS)
+            main.postDelayed(eventTick, EVENT_POLL_MS)
         }
     }
 
@@ -395,8 +404,8 @@ class Stage(
         /** Long enough for a stopped stage's one frame (a redraw, a still) to finish and be read. */
         const val POLL_LINGER_MS = 5_000L
 
-        /** How often the sound ring is looked at while the stage draws: a session that comes or goes is picked up within this. */
-        const val RING_POLL_MS = 50L
+        /** How often a stage with no event descriptor is asked for its events while it draws. */
+        const val EVENT_POLL_MS = 50L
 
         /** One daemon thread for every stage in the process. */
         val CLEANER: Cleaner = Cleaner.create()

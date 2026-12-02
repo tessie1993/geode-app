@@ -15,7 +15,7 @@ namespace geode::sound::player {
 // change. The seed travels with it so whatever reads the boundary knows which play it starts; the
 // director already takes the same seed through director::setGlobal.
 //
-// Fade gain: the tap sits before the player's volume (docs/AUDIO_CHAIN.md), so the frame never hears a
+// Fade gain: the tap sits before the player's volume, so the frame never hears a
 // pause fade or a crossfade. The player hands the gain over as a number and the frame carries it as
 // fadeGain, a source a reaction route can follow.
 //
@@ -29,7 +29,7 @@ namespace geode::sound::player {
 // Process-wide and latched like the macro bank and the director: written on the main thread, read once per
 // frame on each GL thread. An export renderer reads none of them (Renderer::beginFrame): a render has its
 // own track, no player fades, and counts as the player. The flags are the app ring's: a renderer fed another
-// ring (the wallpaper's output mix, wallpaper/OutputMixCapture) hears no player at all (heardAsPlayer).
+// ring (the output mix, audio/OutputMixCapture) hears no player at all (heardAsPlayer).
 
 struct Boundary {
     uint64_t epoch = 0;  // 0 before the first boundary; each boundary adds one

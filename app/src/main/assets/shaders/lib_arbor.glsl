@@ -46,7 +46,7 @@
 //
 //   variable  driver                    mapped to
 //   levels    Morph                     fold levels, arbLevels: + extra
-//   chaos     Turbulence + Warp, FLOW   0..2, per-branch jitter and sway noise
+//   chaos     Turbulence + Warp, FLOW   0..2.5, per-branch jitter and sway noise
 //   twist     Twist                     the forks' spiral, arborShape: +-0.6 rad
 //   girth     k1 TEXTURE                limb girth, arborShape: x0.75..x1.25
 //   density   k1 TEXTURE                the foliage's size (leaves, pads, polyps,
@@ -486,7 +486,7 @@ ArborIn arborIn() {
     float kSpace = 2.0 * arbKnob(5);
     ArborIn n;
     n.levels = arbMorph();
-    // Half the Chaos macro (0..2) plus FLOW's share, so arbSpan(n.chaos, 0.0, 0.0, 2.0) is the old
+    // Half the Chaos macro (0..2.5, held to 1 here) plus FLOW's share, so arbSpan(n.chaos, 0.0, 0.0, 2.0) is the old
     // arbChaos() + 0.5 * FLOW's offset, floored at none.
     n.chaos = clamp(0.5 * arbChaos() + 0.125 * kFlow, -1.0, 1.0);
     n.twist = clamp(uTwist, -1.0, 1.0);

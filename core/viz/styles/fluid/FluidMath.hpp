@@ -107,10 +107,7 @@ struct Drives {
 
 Drives drives(const GeodeSoundFrame& f);
 
-/** The vorticity confinement strength fluid_vorticity_frag is tuned for: 0..kMaxCurl. */
-constexpr float kMaxCurl = 50.0f;
-
-/** The curl the sim runs this frame: the user's and the style's, raised by the mids and the kick, at most kMaxCurl. */
+/** The curl the sim runs this frame: the user's times the style's (at most 50), raised by the mids and the kick. */
 float curlStrength(float userCurl, float styleCurl, float curlAudio, float mid, float kick);
 
 // ---- Time step -----------------------------------------------------------------------------------

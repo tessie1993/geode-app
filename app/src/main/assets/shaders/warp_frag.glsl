@@ -75,7 +75,8 @@ out vec4 fragColor;
 // Each cell measures only its own capsule, and every capsule stays inside its
 // cell with at least WP_MARGIN to spare: half-length at most 3.4 plus radius
 // 0.09 against a half-cell of 4 along z, jitter 0.35 plus shimmer 0.26 plus
-// radius 0.09 against a half-cell of 1 in xy. Any neighbour's capsule lies
+// radius 0.09 against a half-cell of 1 in xy (at Turbulence 1.5 exactly the
+// margin, no slack). Any neighbour's capsule lies
 // beyond this cell's wall, so the distance is clamped to the wall plus the
 // margin. A column's travel and shimmer move it rigidly, so they change no
 // bound. The bend shifts xy by a function of z whose slope is at most

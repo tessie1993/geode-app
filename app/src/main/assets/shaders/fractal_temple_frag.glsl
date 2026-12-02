@@ -90,8 +90,8 @@ out vec4 fragColor;
 // TF_SPIRE_LIP, which bounds the profile's slope (taper 1.3 / 2.4 at the
 // shortest spire plus the scallop 1.3 * 0.36 * 0.5 * TAU * 0.9 at full Morph,
 // ~1.86; sqrt(1 + 1.86^2) < 2.2). Each cell
-// measures only its own spire, which stays within 1.85 of the cell centre
-// (0.25 jitter, 1.3 radius; the sway shears x only), so the result is clamped to the z cell
+// measures only its own spire, which stays within 1.55 of the cell centre
+// along z (0.25 jitter, 1.3 radius; the sway shears x only), so the result is clamped to the z cell
 // edge plus 0.15, and to the mirror plane plus 3.1 for the other side's
 // column. The Warp bend shifts x by 1.2 * sin(TAU z / 64), slope < 0.12, which
 // the 0.8 step scale absorbs along with the sway's 0.045 shear. A sphere around

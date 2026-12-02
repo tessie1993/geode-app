@@ -73,7 +73,8 @@ out vec4 fragColor;
 // where cap = 0.46 of the smaller spacing bounds every bead and cord radius.
 // The arc is taken at sqrt(r * R), within half a percent of the true chord.
 // The bore bend, the Warp sway and the Turbulence ripple are not isometries
-// but each moves the field by well under 0.15 per world unit, and the strands'
+// but each moves the field by under 0.15 per world unit (the ripple 0.118 at
+// Turbulence 1.5), and the strands'
 // own curvature is small at these radii; the march takes BV_STEP of the
 // estimate to cover all of it. A sphere around the eye is carved out of
 // everything, so the eye is never inside a bead.

@@ -12,10 +12,13 @@
 #include <cmath>
 #include <cstdio>
 #include <random>
+#include <string>
 #include <vector>
 
 #include "viz/styles/fluid/FluidMath.hpp"
 #include "viz/styles/fluid/FluidQuality.hpp"
+#include "viz/params/Params.hpp"
+#include "viz/styles/catalogue/StyleCatalog.hpp"
 
 using namespace geode::viz::fluid;
 
@@ -331,21 +334,25 @@ void heatIsBoundedAndARate() {
     check(math::buoyancyAccel(2.0f, 10.0f) == 2.0f * math::kMaxTemperature, "lift is bounded by the ceiling");
 }
 
-void curlStaysInTheTunedRange() {
-    const float loud = math::curlStrength(50.0f, 1.0f, 1.0f, 1.5f, 1.0f);
-    check(loud <= math::kMaxCurl, "the loudest mids and kick on full curl stay in the vorticity pass's tuned range");
-    check(math::curlStrength(1000.0f, 4.0f, 1.0f, 1.5f, 1.0f) == math::kMaxCurl, "any curl is bounded");
-    for (float user : {0.0f, 5.0f, 12.5f, 30.0f, 45.0f}) {
-        for (float mid : {0.0f, 0.25f, 0.5f, 0.75f}) {
-            for (float kick : {0.0f, 0.5f}) {
-                const float before = std::clamp(user * 1.0f, 0.0f, 50.0f) * (1.0f + 0.5f * mid + kick * 0.5f);
-                if (before <= math::kMaxCurl) {
-                    check(math::curlStrength(user, 1.0f, 0.5f, mid, kick) == before, "a curl under the ceiling is the one it always was");
-                }
+void curlHearsTheMidsInEveryStyle() {
+    const geode::viz::SceneParams p{};
+    for (const std::string& id : geode::viz::styles::fluidIds()) {
+        const geode::viz::styles::FluidStyle* style = geode::viz::styles::fluid(id);
+        const float half = math::curlStrength(p.fluidCurl, style->curl, p.fluidCurlAudio, 0.5f, 0.0f);
+        const float full = math::curlStrength(p.fluidCurl, style->curl, p.fluidCurlAudio, 1.0f, 0.0f);
+        if (!(full > half)) std::printf("  %s: mid 0.5 -> %.1f, mid 1.0 -> %.1f\n", id.c_str(), half, full);
+        check(full > half, "at the defaults every fluid style curls more at mid 1.0 than at mid 0.5");
+        const float kicked = math::curlStrength(p.fluidCurl, style->curl, p.fluidCurlAudio, 0.5f, 1.0f);
+        check(kicked > half, "at the defaults a kick at a typical mid still adds curl");
+    }
+    for (float user : {0.0f, 5.0f, 30.0f, 45.0f, 80.0f}) {
+        for (float mid : {0.0f, 0.5f, 1.5f}) {
+            for (float kick : {0.0f, 1.0f}) {
+                const float before = std::clamp(user * 1.5f, 0.0f, 50.0f) * (1.0f + 0.5f * mid + kick * 0.5f);
+                check(math::curlStrength(user, 1.5f, 0.5f, mid, kick) == before, "the curl is the one FluidScene always ran");
             }
         }
     }
-    check(math::curlStrength(30.0f, 1.0f, 0.5f, 1.0f, 0.0f) > math::curlStrength(30.0f, 1.0f, 0.5f, 0.0f, 0.0f), "the mids still raise it");
 }
 
 void drivesBlendSeveralSounds() {
@@ -519,7 +526,7 @@ int main() {
     macCormackKeepsAPulseSharpWithoutOvershoot();
     splatFalloffAndCutoff();
     heatIsBoundedAndARate();
-    curlStaysInTheTunedRange();
+    curlHearsTheMidsInEveryStyle();
     drivesBlendSeveralSounds();
     particleExposureKeepsLightSane();
     rk2HoldsAVortexOrbit();

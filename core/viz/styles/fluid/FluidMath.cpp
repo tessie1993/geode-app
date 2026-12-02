@@ -110,7 +110,7 @@ Drives drives(const GeodeSoundFrame& f) {
 }
 
 float curlStrength(float userCurl, float styleCurl, float curlAudio, float mid, float kick) {
-    return std::min(std::clamp(userCurl * styleCurl, 0.0f, kMaxCurl) * (1.0f + curlAudio * mid + kick * 0.5f), kMaxCurl);
+    return std::clamp(userCurl * styleCurl, 0.0f, 50.0f) * (1.0f + curlAudio * mid + kick * 0.5f);
 }
 
 float frameSimDt(float dt) {

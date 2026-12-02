@@ -160,9 +160,11 @@ void inlineMatchesBare(int rate, bool controls) {
     PcmRing ring(kRingFrames, 2, kRunway);
     AnalysisThread at(ring, false);
     SoundEngine bare(rate);
-    // Heard as the mic or another app's audio until the player becomes the source: the gain from the first sample.
-    at.setAutoGain(true);
-    bare.setAutoGain(true);
+    // Heard as the mic (on either preset: the source reaches the engine as it is) until the player becomes the source:
+    // the gain from the first sample.
+    const SoundEngine::GainSource source = controls ? SoundEngine::GainSource::kMicVoice : SoundEngine::GainSource::kMic;
+    at.setAutoGain(source);
+    bare.setAutoGain(source);
     GeodeSoundFrame none{};
     check(!at.frameAt(0, none) && at.newestPosition() == -1, "no hop before any audio");
     Lcg rng{0x5EEDF00Du + static_cast<uint32_t>(rate)};

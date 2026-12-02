@@ -93,6 +93,10 @@ public:
     double momentaryLufs() const { return momentary_; }
     // The hop being summed so far, as a mean square over the whole hop: what it reads if nothing more comes.
     double partialHopMeanSquare() const { return hopSum_ / hopSamples_; }
+    // Holds the hop being summed to at most `meanSquare` over the whole hop (0: no limit), before hop() closes it.
+    void limitHop(double meanSquare) {
+        if (meanSquare > 0.0) hopSum_ = std::min(hopSum_, meanSquare * hopSamples_);
+    }
     // The mean square a loudness reads as.
     static double meanSquare(double lufs) { return std::pow(10.0, (lufs - kOffset) / 10.0); }
     // The last hop's own loudness, its mean square alone (about 10 ms): what a floor tracker follows.
@@ -106,18 +110,22 @@ public:
         for (int i = 0; i < count; i++) sum += ring_[(head_ + n - 1 - static_cast<size_t>(i)) % n];
         return lufs(sum / count);
     }
-    // How far the loudest hop in the momentary window is over the quietest, dB: a steady noise or a held tone
-    // spreads a few dB at most, music with any attack in it far more. 0 before the first hop.
-    double momentarySpreadDb() const {
+    // How far the loudest stretch of `blockHops` hops in the momentary window is over the quietest, dB: a steady noise
+    // or a held chord spreads a few dB at most, music with any attack in it far more. A stretch of some 40 ms averages
+    // out a chord's beating (its notes 50 Hz or more apart), which hop by hop reads as attacks. Whole stretches only,
+    // newest first; 0 before the first.
+    double momentarySpreadDb(int blockHops = 1) const {
         const size_t n = ring_.size();
-        const int count = std::min(filled_, momentaryHops_);
-        if (count == 0) return 0.0;
-        double lo = ring_[(head_ + n - 1) % n];
-        double hi = lo;
-        for (int i = 1; i < count; i++) {
-            const double ms = ring_[(head_ + n - 1 - static_cast<size_t>(i)) % n];
-            lo = std::min(lo, ms);
-            hi = std::max(hi, ms);
+        const int block = std::max(1, blockHops);
+        const int blocks = std::min(filled_, momentaryHops_) / block;
+        if (blocks == 0) return 0.0;
+        double lo = 0.0;
+        double hi = 0.0;
+        for (int b = 0; b < blocks; b++) {
+            double ms = 0.0;
+            for (int i = b * block; i < (b + 1) * block; i++) ms += ring_[(head_ + n - 1 - static_cast<size_t>(i)) % n];
+            lo = b == 0 ? ms : std::min(lo, ms);
+            hi = b == 0 ? ms : std::max(hi, ms);
         }
         return 10.0 * std::log10(std::max(hi, 1e-12) / std::max(lo, 1e-12));
     }

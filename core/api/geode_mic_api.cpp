@@ -4,6 +4,7 @@
 #include "api/geode_ingest_handles.hpp"
 #include "audio/ingest/MicInput.hpp"
 #include "audio/ingest/android/OboeMic.hpp"
+#include "sound/PlayerSignals.hpp"
 
 namespace {
 
@@ -19,10 +20,17 @@ extern "C" {
 int geode_mic_start(int device_rate_hz, int unprocessed) {
     const geode_pcm_ring* ring = geode_pcm_ring_shared(GEODE_PCM_RING_MIC);
     if (!ring) return 0;
-    return mic().start(ring->ring, device_rate_hz, unprocessed != 0) ? 1 : 0;
+    if (!mic().start(ring->ring, device_rate_hz, unprocessed != 0)) return 0;
+    // The preset sets the room the analysis's automatic gain assumes until it has heard a quieter one.
+    using geode::sound::player::GainSource;
+    geode::sound::player::setMicSource(unprocessed != 0 ? GainSource::kMic : GainSource::kMicVoice);
+    return 1;
 }
 
-void geode_mic_stop(void) { mic().stop(); }
+void geode_mic_stop(void) {
+    mic().stop();
+    geode::sound::player::setMicSource(geode::sound::player::GainSource::kNone);
+}
 
 int geode_mic_active(void) { return mic().active() ? 1 : 0; }
 

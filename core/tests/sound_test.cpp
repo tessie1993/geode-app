@@ -616,9 +616,18 @@ void testPlayerSignals() {
     CHECK(!player::heardAsPlayer(true, true, true), "the mic heard alone is not the player");
     // The automatic input gain: the mic and another app's audio, never the player and never the output mix (its 8-bit
     // snapshots already follow the volume).
-    CHECK(player::autoGained(false, false), "the mic or another app's audio is heard through the auto gain");
-    CHECK(!player::autoGained(true, false), "the player is heard as it is");
-    CHECK(!player::autoGained(false, true), "the output mix is heard as it is");
+    // The source sets the room the gain assumes: the running mic's preset (it is layered over whatever the ring carries),
+    // else another app's audio.
+    using player::GainSource;
+    CHECK(player::autoGainSource(false, false, GainSource::kNone) == GainSource::kCapture, "another app's audio is a capture");
+    CHECK(player::autoGainSource(false, false, GainSource::kMic) == GainSource::kMic, "the mic on Unprocessed");
+    CHECK(player::autoGainSource(false, false, GainSource::kMicVoice) == GainSource::kMicVoice, "the mic on VoiceRecognition");
+    CHECK(player::autoGainSource(true, false, GainSource::kMic) == GainSource::kNone, "the player is heard as it is");
+    CHECK(player::autoGainSource(false, true, GainSource::kMic) == GainSource::kNone, "the output mix is heard as it is");
+    CHECK(player::micSource() == GainSource::kNone, "no mic runs until one starts");
+    player::setMicSource(GainSource::kMicVoice);
+    CHECK(player::micSource() == GainSource::kMicVoice, "the running mic's preset latches");
+    player::setMicSource(GainSource::kNone);
 }
 
 // A boundary fires one full-strength section change, on the next step only, and survives a reset() between

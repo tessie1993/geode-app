@@ -110,7 +110,8 @@ float Renderer::beginFrame(double timeSeconds) {
             }
             if (heard) {
                 heard->thread().setPlayerSource(player);
-                heard->thread().setAutoGain(sound::player::autoGained(player, fedOutputMix_.load(std::memory_order_relaxed)));
+                heard->thread().setAutoGain(sound::player::autoGainSource(
+                    player, fedOutputMix_.load(std::memory_order_relaxed), sound::player::micSource()));
                 heard->thread().setFadeGain(sound::player::fadeGain());
             }
             if (player) fade = sound::player::fadeGain();
@@ -152,6 +153,9 @@ float Renderer::beginFrame(double timeSeconds) {
         frameTransitionDurationMs_ = transitionDurationMs_;
         // The samples heard since the last frame reach this frame's scenes once; none heard, no PCM (PcmHandoff), and
         // through the automatic input gain the frame's hop was heard through: the raw PCM is what the analysis heard.
+        // readSound() above set that gain this frame, from the hop at the listen position, which is where the samples
+        // taken here end (both read up to it): no frame of lag. A frame with no analysis keeps the last gain (1 once
+        // the source is gone).
         framePcmCount_ = pcm_.take(pcmDeliverScratch_.data(), pcmSideScratch_.data(), frameInputGain_);
     }
     for (const auto& [id, src] : pending) {

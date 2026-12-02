@@ -189,8 +189,8 @@ typedef struct GeodeSoundFrame {
     /* Loudness and drive (core/sound/LufsMeter). From the player, an export and the output mix, absolute: none of
      * these is relative to the song. From the mic and another app's audio, whose level is the room's and the
      * phone's, they are read after the automatic input gain (SoundEngine::setAutoGain), which lifts music clearly
-     * over the room's floor toward -20 LUFS short-term, slowly once near it, and never lifts the floor itself to
-     * the gate: there they are relative to that gain, so a quiet passage still reads quieter than the chorus but a
+     * over the room toward -20 LUFS short-term, slowly once near it, and never lifts the room itself to the gate:
+     * there they are relative to that gain, so a quiet passage still reads quieter than the chorus but a
      * quiet room's music reads about as loud as a loud room's. loudnessM / loudnessS are BS.1770 K-weighted
      * momentary (400 ms) and short-term (3 s) loudness, -60 LUFS = 0 … 0 LUFS = 1. busy is the texture, 0..1 on fixed scales: onsets per second (8 a second = 1),
      * the drums' share and the tracker's beat confidence. drive is THE magnitude of the music, 0..1: short-term

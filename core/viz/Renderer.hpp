@@ -170,7 +170,7 @@ public:
     // mix): the player's source, fade and boundaries are not this engine's (PlayerSignals::heardAsPlayer).
     void setFedPlayersRing(bool on) { fedPlayersRing_.store(on, std::memory_order_relaxed); }
     // The live feed is the output mix's ring (a Visualizer's 8-bit snapshots, after the volume): never heard through
-    // the automatic input gain (PlayerSignals::autoGained).
+    // the automatic input gain (PlayerSignals::autoGainSource).
     void setFedOutputMix(bool on) { fedOutputMix_.store(on, std::memory_order_relaxed); }
     // Settings › Audio: kept across engine rebuilds (a new sample rate builds a new engine).
     void setSoundTuning(const GeodeSoundTuning& tuning);

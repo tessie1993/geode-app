@@ -289,7 +289,9 @@ void AnalysisThread::setFadeGain(float gain) { fade_.store(gain, std::memory_ord
 
 void AnalysisThread::setPlayerSource(bool on) { player_.store(on, std::memory_order_relaxed); }
 
-void AnalysisThread::setAutoGain(bool on) { autoGain_.store(on, std::memory_order_relaxed); }
+void AnalysisThread::setAutoGain(SoundEngine::GainSource source) {
+    autoGain_.store(static_cast<int>(source), std::memory_order_relaxed);
+}
 
 void AnalysisThread::applyControls() {
     // Never waits: a sender holding the lock leaves the queue as it is (nothing dropped, count untouched), and its
@@ -332,7 +334,7 @@ void AnalysisThread::applyControls() {
     }
     fadeApplied_ = fade_.load(std::memory_order_relaxed);
     playerApplied_ = player_.load(std::memory_order_relaxed);
-    autoGainApplied_ = autoGain_.load(std::memory_order_relaxed);
+    autoGainApplied_ = static_cast<SoundEngine::GainSource>(autoGain_.load(std::memory_order_relaxed));
     if (engine_) {
         engine_->setFadeGain(fadeApplied_);
         engine_->setPlayerSource(playerApplied_);

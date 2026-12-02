@@ -5,7 +5,9 @@
 // The gain must lift quiet music so it drives the picture, and never invent music from a room: room noise with
 // nothing playing stays under the gate however long it plays, the silence between two songs still closes the gate
 // long enough (2 s) to start the next song fresh, a loud onset after a quiet stretch is not over-read, the user's
-// input trim is not cancelled, and a caller that flips the gain on and off every frame never starts it over.
+// input trim is not cancelled, and a caller that flips the gain on and off every frame never starts it over. A song
+// already playing when the mic starts, whose quietest moments are its own (a held bass, a pad, a reverb tail), is
+// lifted as far as the same song heard after the room, from each source's prior.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -81,6 +83,25 @@ struct Groove {
     double beat;
     double scale;
     Noise hiss;
+};
+
+// A song with held parts, as a mic hears a mix already playing (the re-review's probe): a 55 Hz kick on every beat,
+// hats on every eighth, and as asked a bass that holds `bassHold` of its level between kicks, a held three-note pad of
+// `pad`, and a room reverb of `tail` seconds on the kick. `peakDbfs` scales the whole. Deterministic.
+struct Song {
+    double bpm = 126.0, peakDbfs = -50.0, bassHold = 0.0, pad = 0.0, tail = 0.0;
+    bool kick = true, hats = true;
+    Noise hat{11};
+    double at(double t) {
+        const double beat = 60.0 / bpm, ph = std::fmod(t, beat), e8 = std::fmod(t, beat / 2.0);
+        double v = 0.0;
+        const double kd = tail > 0.0 ? 0.35 * std::exp(-ph / tail) : 0.0;
+        if (kick) v += (0.9 * std::exp(-ph * 14.0) + kd) * std::sin(kTau * 55.0 * t);
+        if (hats) v += 0.12 * std::exp(-e8 * 60.0) * hat.next();
+        if (bassHold > 0.0) v += 0.25 * (bassHold + 0.4 * std::exp(-ph * 3.0)) * std::sin(kTau * 82.4 * t);
+        if (pad > 0.0) v += pad * (std::sin(kTau * 220.0 * t) + std::sin(kTau * 277.2 * t) + std::sin(kTau * 329.6 * t));
+        return amp(peakDbfs) * v;
+    }
 };
 
 struct Frame {
@@ -302,6 +323,205 @@ void testSwitchHolds() {
           run.back().gainDb);
 }
 
+// What the gain made of a stretch of music: the gain and short-term loudness at its end, and the beats fired in it.
+struct Lifted {
+    float gainDb = 0.0f;
+    float loudnessS = 0.0f;
+    int beats = 0;
+};
+Lifted lifted(const std::vector<Frame>& run, double from) {
+    Lifted l;
+    for (const Frame& fr : run) {
+        if (fr.t > from && fr.f.beat > 0.0f) l.beats++;
+    }
+    l.gainDb = run.back().gainDb;
+    l.loudnessS = run.back().f.loudnessS;
+    return l;
+}
+
+// 8. The mic starts while a song already plays (the usual order is the other way round, but nothing makes the user
+// wait): there is no quiet moment to measure the room from, and a mix with a held bass, a pad or a reverb tail has
+// no hop near the room either. The floor starts from the source's prior (an Unprocessed mic's room) instead of the
+// music's own quietest hops, so a song 35 dB over a -85 dBFS room is lifted toward the target and its tempo read,
+// as the same song is when the room was heard first.
+void testMidSongStart() {
+    std::printf("the mic starts mid-song (room -85 dBFS RMS):\n");
+    struct Mix {
+        const char* name;
+        double bassHold, pad, tail, peak;
+    };
+    const Mix mixes[] = {{"kick+hats", 0.0, 0.0, 0.0, -50.0},
+                         {"+ held bass", 0.6, 0.0, 0.0, -50.0},
+                         {"+ held bass + pad", 0.6, 0.08, 0.0, -50.0},
+                         {"kick+hats, 0.4 s reverb", 0.0, 0.0, 0.4, -50.0},
+                         {"dense mix at -55 dBFS", 0.6, 0.08, 0.0, -55.0}};
+    for (const Mix& mx : mixes) {
+        for (bool lead : {false, true}) {
+            SoundEngine e(kRate);
+            e.setAutoGain(true);
+            Room room(-85.0, 3);
+            Song s;
+            s.bassHold = mx.bassHold;
+            s.pad = mx.pad;
+            s.tail = mx.tail;
+            s.peakDbfs = mx.peak;
+            const double start = lead ? 3.0 : 0.0;
+            const auto run = play(e, [&](double t) { return room.at() + (t >= start ? s.at(t - start) : 0.0); }, start + 30.0);
+            const Lifted l = lifted(run, start);
+            const Frame& at10 = run[static_cast<size_t>(std::lround((start + 10.0) * kFps)) - 1];
+            std::printf("  %-24s %-17s gain at 10 s %+5.1f dB, at 30 s %+5.1f dB, loudnessS %.2f (%.1f LUFS), %d beats\n", mx.name,
+                        lead ? "after 3 s of room" : "mid-song", at10.gainDb, l.gainDb, l.loudnessS, lufs(l.loudnessS), l.beats);
+            CHECK(at10.gainDb >= 20.0f, "%s, %s: only %+.1f dB after 10 s", mx.name, lead ? "room first" : "mid-song", at10.gainDb);
+            CHECK(l.gainDb >= 25.0f && l.loudnessS >= 0.40f && l.beats >= 40,
+                  "%s, %s: after 30 s the gain is %+.1f dB, loudnessS %.2f, %d beats", mx.name, lead ? "room first" : "mid-song",
+                  l.gainDb, l.loudnessS, l.beats);
+        }
+    }
+}
+
+// 9. A long ambient intro: 20 s of a held pad alone (no attack in it, so it is never lifted: nothing tells it from a
+// hum), then the full song. The pad is no steady noise either (it is tonal, not flat), so the floor does not rise to
+// it, and the song is heard over it.
+void testPadIntro() {
+    std::printf("a 20 s pad intro, then the song (room -85 dBFS RMS):\n");
+    SoundEngine e(kRate);
+    e.setAutoGain(true);
+    Room room(-85.0, 3);
+    Song song;
+    song.bassHold = 0.6;
+    song.pad = 0.08;
+    Song intro;
+    intro.kick = intro.hats = false;
+    intro.pad = 0.08;
+    intro.peakDbfs = -48.0;
+    const auto run = play(e, [&](double t) { return room.at() + (t < 20.0 ? intro.at(t) : song.at(t - 20.0)); }, 50.0);
+    const Lifted l = lifted(run, 20.0);
+    const Frame& at30 = run[static_cast<size_t>(std::lround(30.0 * kFps)) - 1];
+    std::printf("  gain at 20 s %+.1f dB, 30 s %+.1f dB, 50 s %+.1f dB; loudnessS %.2f; %d beats in the song\n",
+                run[static_cast<size_t>(std::lround(20.0 * kFps)) - 1].gainDb, at30.gainDb, l.gainDb, l.loudnessS, l.beats);
+    CHECK(at30.gainDb >= 20.0f, "10 s into the song after a pad intro the gain is %+.1f dB", at30.gainDb);
+    CHECK(l.gainDb >= 25.0f && l.loudnessS >= 0.40f && l.beats >= 40, "30 s into the song: %+.1f dB, loudnessS %.2f, %d beats",
+          l.gainDb, l.loudnessS, l.beats);
+}
+
+// 10. Each source has its own prior. A VoiceRecognition mic reads the same room 14-18 dB hotter (CDD 5.4.2 against
+// 5.11), so its quiet room is about -74 dBFS RMS; another app's audio has no room at all. Each lifts a song already
+// playing, and none lifts room noise (or a capture's own hiss) with nothing playing.
+void testSources() {
+    using Source = SoundEngine::GainSource;
+    std::printf("the sources' priors:\n");
+    struct Case {
+        const char* name;
+        Source source;
+        double roomRms;  // 0: digital silence under the song
+        double songPeak;
+    };
+    const Case cases[] = {{"Unprocessed mic", Source::kMic, -85.0, -50.0},
+                          {"VoiceRecognition mic", Source::kMicVoice, -72.0, -36.0},
+                          {"another app's audio", Source::kCapture, 0.0, -62.0}};
+    for (const Case& c : cases) {
+        SoundEngine e(kRate);
+        e.setAutoGain(c.source);
+        Room room(c.roomRms == 0.0 ? -200.0 : c.roomRms, 3);
+        Song s;
+        s.bassHold = 0.6;
+        s.pad = 0.08;
+        s.peakDbfs = c.songPeak;
+        const auto run = play(e, [&](double t) { return room.at() + s.at(t); }, 30.0);
+        const Lifted l = lifted(run, 0.0);
+        std::printf("  %-21s song %.0f dBFS mid-song: gain %+.1f dB, loudnessS %.2f, %d beats\n", c.name, c.songPeak, l.gainDb,
+                    l.loudnessS, l.beats);
+        CHECK(l.gainDb >= 20.0f && l.loudnessS >= 0.40f && l.beats >= 40, "%s: %+.1f dB, loudnessS %.2f, %d beats", c.name, l.gainDb,
+              l.loudnessS, l.beats);
+        for (double rms : {-90.0, -80.0, -74.0, -70.0, -66.0}) {
+            SoundEngine quiet(kRate);
+            quiet.setAutoGain(c.source);
+            SoundEngine off(kRate);
+            Room r1(rms), r2(rms);
+            const auto on = play(quiet, [&](double) { return r1.at(); }, 30.0);
+            const auto ref = play(off, [&](double) { return r2.at(); }, 30.0);
+            double openOn = 0.0, openOff = 0.0;
+            for (size_t i = 0; i < on.size(); i++) {
+                openOn += on[i].f.loudnessM > 0.0f ? 1.0 / kFps : 0.0;
+                openOff += ref[i].f.loudnessM > 0.0f ? 1.0 / kFps : 0.0;
+            }
+            CHECK(on.back().gainDb < 1.0f && openOn <= openOff && on.back().f.loudnessS <= ref.back().f.loudnessS,
+                  "%s: room noise at %.0f dBFS RMS read %+.1f dB, gate open %.2f s (%.2f s without the gain)", c.name, rms,
+                  on.back().gainDb, openOn, openOff);
+        }
+    }
+}
+
+// 11. The gap re-warm when the mic started mid-song over a held mix: the room was never heard before the gap, so the
+// gap's first hops are the first at the room's level. Still 2 s of the 3 s gap close the gate. The limit: a room
+// louder than the prior that the song stands only some 6 dB over (the -55 dBFS mix over -80 dBFS) is told from a quiet
+// passage only once it has held steady, and holds the gate about 2 s into the gap.
+void testMidSongGap() {
+    std::printf("a 3 s gap after a mid-song start over a held mix:\n");
+    const double cases[][2] = {{-50.0, -90.0}, {-50.0, -80.0}, {-55.0, -90.0}, {-55.0, -85.0}};
+    for (const auto& c : cases) {
+        const double peak = c[0], roomRms = c[1];
+        SoundEngine e(kRate);
+        e.setAutoGain(true);
+        Room room(roomRms, 3);
+        Song s;
+        s.bassHold = 0.6;
+        s.pad = 0.08;
+        s.peakDbfs = peak;
+        const auto run = play(e, [&](double t) { return room.at() + (t < 30.0 || t >= 33.0 ? s.at(t) : 0.0); }, 45.0);
+        double closed = 0.0, maxClosed = 0.0;
+        for (const Frame& fr : run) {
+            if (fr.t > 29.0 && fr.t < 34.0) {
+                closed = fr.f.loudnessM <= 0.0f ? closed + 1.0 / kFps : 0.0;
+                maxClosed = std::max(maxClosed, closed);
+            }
+        }
+        const Lifted l = lifted(run, 33.0);
+        std::printf("  song %.0f dBFS, room %.0f dBFS RMS: gain %+.1f dB at 29 s, gate shut %.2f s in the gap, after it %+.1f dB, %d beats\n",
+                    peak, roomRms, run[29 * 60 - 1].gainDb, maxClosed, l.gainDb, l.beats);
+        CHECK(maxClosed >= 2.0, "song %.0f dBFS, room %.0f dBFS: the gate shut only %.2f s of the gap", peak, roomRms, maxClosed);
+        CHECK(l.gainDb >= 20.0f && l.beats >= 15, "after the gap: %+.1f dB, %d beats", l.gainDb, l.beats);
+    }
+}
+
+// 12. The floor no longer follows the room up by itself, so the end of the music must be told some other way: a
+// song played over a steady sound louder than the prior (a fan: flat; a mains hum: tonal), then stops. The steady
+// sound is no more music after the song than before it: the gain falls to where it leaves it under the gate, which
+// shuts within 3 s and stays shut, as without the gain.
+void testSongEndsOverSteadySound() {
+    std::printf("a song stops over a fan or a hum:\n");
+    for (bool hum : {false, true}) {
+        for (double level : {-72.0, -66.0}) {
+            SoundEngine e(kRate);
+            e.setAutoGain(true);
+            SoundEngine off(kRate);
+            Room room(-92.0, 3), fan(level, 11), room2(-92.0, 3), fan2(level, 11);
+            Song s;
+            s.bassHold = 0.6;
+            s.peakDbfs = -40.0;
+            Song s2 = s;
+            // A hum at `level` RMS: 100 Hz and its next two harmonics.
+            const auto steady = [&](double t, Room& noise) {
+                if (!hum) return noise.at();
+                return amp(level) * 0.8 * (std::sin(kTau * 100.0 * t) + 0.6 * std::sin(kTau * 200.0 * t) + 0.4 * std::sin(kTau * 300.0 * t));
+            };
+            const auto on = play(e, [&](double t) { return room.at() + steady(t, fan) + (t < 20.0 ? s.at(t) : 0.0); }, 45.0);
+            const auto ref = play(off, [&](double t) { return room2.at() + steady(t, fan2) + (t < 20.0 ? s2.at(t) : 0.0); }, 45.0);
+            double lastOpen = 0.0, lastOpenOff = 0.0;
+            for (size_t i = 0; i < on.size(); i++) {
+                if (on[i].f.loudnessM > 0.0f) lastOpen = on[i].t;
+                if (ref[i].f.loudnessM > 0.0f) lastOpenOff = ref[i].t;
+            }
+            const float during = on[static_cast<size_t>(std::lround(19.0 * kFps)) - 1].gainDb;
+            std::printf("  %s at %.0f dBFS RMS: gain %+.1f dB in the song, %+.1f dB at 45 s; gate last open at %.2f s (gain off %.2f s)\n",
+                        hum ? "hum" : "fan", level, during, on.back().gainDb, lastOpen, lastOpenOff);
+            CHECK(during > 6.0f, "the song over a %s was not lifted (%+.1f dB)", hum ? "hum" : "fan", during);
+            CHECK(lastOpen <= std::max(23.0, lastOpenOff), "the %s at %.0f dBFS kept the gate open until %.2f s (gain off %.2f s)",
+                  hum ? "hum" : "fan", level, lastOpen, lastOpenOff);
+        }
+    }
+}
+
 }  // namespace
 
 int main() {
@@ -313,6 +533,11 @@ int main() {
     testTrimIsKept();
     testFlippingKeepsTheGain();
     testSwitchHolds();
+    testMidSongStart();
+    testPadIntro();
+    testSources();
+    testMidSongGap();
+    testSongEndsOverSteadySound();
     if (failures == 0) std::printf("auto_gain_test: all passed\n");
     return failures == 0 ? 0 : 1;
 }

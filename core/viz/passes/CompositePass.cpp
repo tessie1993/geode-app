@@ -4,8 +4,6 @@
 
 #include "util/Log.hpp"
 #include "viz/gl/BlueNoise.hpp"
-#include "viz/passes/CompositeGrade.hpp"
-#include "viz/passes/TwistShape.hpp"
 
 namespace geode::viz {
 
@@ -94,13 +92,7 @@ void CompositePass::draw(const Inputs& inputs) {
     uploadFrameUniforms(program, inputs, definition);
     uploadGradeUniforms(program, inputs);
 
-    program.setFloats(Uniform::uGateA, 4, 1, inputs.gateA.data());
-    program.setFloats(Uniform::uGateB, 4, 1, inputs.gateB.data());
-    program.setFloats(Uniform::uCamFlat, 4, 1, inputs.camFlat.data());
-    program.setFloats(Uniform::uCamTilt, 2, 1, inputs.camTilt.data());
-    program.setFloats(Uniform::uCamGate, 2, 1, inputs.camGate.data());
-    program.setFloats(Uniform::uGateL, 4, 1, inputs.gateL.data());
-    program.set1f(Uniform::uCamGateL, inputs.camGateL);
+    program.setFloats(Uniform::uCamFlat, 4, 1, inputs.terms.camFlat.data());
     glBindVertexArray(inputs.quadVao);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindVertexArray(0);
@@ -116,7 +108,6 @@ void CompositePass::bindTextures(UniformCache& p, const Inputs& inputs) {
     bind(composite_unit::kTexA, inputs.texA);
     bind(composite_unit::kTexB, inputs.texB);
     bind(composite_unit::kFlow, inputs.flowTex);
-    p.set1f(Uniform::uFlowStrength, inputs.flowStrength);
     bind(composite_unit::kNoise, noiseTex_.get());
     p.set1f(Uniform::uDither, noiseTex_ ? kDitherAmount : 0.0f);
     // W00: underlay, see the class comment in CompositePass.hpp.
@@ -141,43 +132,28 @@ void CompositePass::uploadFrameUniforms(UniformCache& p, const Inputs& inputs, c
 }
 
 void CompositePass::uploadGradeUniforms(UniformCache& p, const Inputs& inputs) {
-    const SceneParams& fx = inputs.fx;
-    p.set1f(Uniform::uChroma, fx.chromaAb);
-    p.set1f(Uniform::uVignette, fx.vignette);
-    p.set1f(Uniform::uScanline, fx.scanlines);
-    p.set1f(Uniform::uGrain, fx.grain);
-    p.set1f(Uniform::uFisheye, fx.fisheye);
-    p.set1f(Uniform::uPostWarp, fx.warp);
-    p.set1f(Uniform::uPostRipple, fx.ripple);
-    const SceneParams::KaleidoUniforms kaleido = SceneParams::kaleidoUniforms(fx.kaleidoFolds);
-    p.set1f(Uniform::uPostSymmetry, kaleido.folds);
-    p.set1f(Uniform::uPostKaleido, kaleido.on);
-    p.set1f(Uniform::uPostTile, fx.tile);
-    p.set1f(Uniform::uPostTwist, fx.twist);
-    {
-        // The composite's picture spans half a unit each side of the middle where the shader scenes' spans one.
-        const TwistShape twist = twistShape(inputs.twistSeed, inputs.timeSeconds);
-        p.set2f(Uniform::uPostTwistCentre, twist.x * 0.5f, twist.y * 0.5f);
-        p.set1f(Uniform::uPostTwistBend, twist.bend);
-    }
-    p.set1f(Uniform::uPostBloom, fx.bloom);
-    p.set1f(Uniform::uPostPosterize, fx.posterize);
-    p.set1f(Uniform::uPostDriftX, fx.driftX);
-    p.set1f(Uniform::uPostDriftY, fx.driftY);
-    p.set1f(Uniform::uPostSway, fx.sway);
-    p.set1f(Uniform::uPostTemp, fx.temperature);
-    p.set1f(Uniform::uPostSolarize, fx.solarize ? 1.0f : 0.0f);
-    p.set1f(Uniform::uPostMirror, fx.mirror ? 1.0f : 0.0f);
-    p.set1f(Uniform::uPostInvert, fx.invert ? 1.0f : 0.0f);
-    p.set1f(Uniform::uPostZoom, fx.zoom);
-    p.set1f(Uniform::uPostRotation, inputs.postRotationAngle);
-    p.set1f(Uniform::uPostLife, fx.life);
-    p.setFloats(Uniform::uPostBirths, 4, p.arrayCount(Uniform::uPostBirths, 2 * births::kBirths), inputs.postBirths.data());
-    p.set1f(Uniform::uPostSat, fx.saturation);
-    p.set1f(Uniform::uPostBright, grade::brightness(fx.brightness, fx.intensity));
-    p.set1f(Uniform::uPostContrast, fx.contrast);
-    p.set1f(Uniform::uPostGamma, fx.gamma);
-    p.set1f(Uniform::uPostHue, fx.colorShift);
-}
+    const composite::Descriptor& d = inputs.terms;
+    p.set1i(Uniform::uFxA, d.a.flags);
+    p.set1i(Uniform::uFxB, d.b.flags);
+    p.set1i(Uniform::uFxL, d.l.flags);
+    p.set4f(Uniform::uRotAB, d.a.rotCos, d.a.rotSin, d.b.rotCos, d.b.rotSin);
+    p.set2f(Uniform::uRotL, d.l.rotCos, d.l.rotSin);
+    p.set1i(Uniform::uFxFrame, d.frame.frameFlags);
+    p.setFloats(Uniform::uCamTiltCS, 4, 1, d.frame.camTiltCS.data());
+    p.setFloats(Uniform::uCamRoll, 4, 1, d.frame.camRoll.data());
+    p.setFloats(Uniform::uPostGeo, 4, 1, d.frame.geo.data());
+    p.setFloats(Uniform::uPostGeo2, 4, 1, d.frame.geo2.data());
+    p.setFloats(Uniform::uPostShade, 4, 1, d.frame.shade.data());
+    p.set2f(Uniform::uPostHueCS, d.frame.hueCS[0], d.frame.hueCS[1]);
+    p.setFloats(Uniform::uPostLens, 4, 1, d.frame.lens.data());
+    p.setFloats(Uniform::uPostLens2, 4, 1, d.frame.lens2.data());
 
+    p.set1f(Uniform::uPostTile, d.tile);
+    p.set2f(Uniform::uPostTwistCentre, d.twistCentreX, d.twistCentreY);
+    p.set1f(Uniform::uPostBloom, d.bloom);
+    p.setFloats(Uniform::uPostBirths, 4, p.arrayCount(Uniform::uPostBirths, 2 * births::kBirths), inputs.postBirths.data());
+    p.set1f(Uniform::uPostSat, d.saturation);
+    p.set1f(Uniform::uPostBright, d.brightness);
+    p.set1f(Uniform::uPostContrast, d.contrast);
+}
 }  // namespace geode::viz

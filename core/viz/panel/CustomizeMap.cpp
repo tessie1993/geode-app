@@ -90,6 +90,8 @@ const std::vector<Section>& table() {
         {C::Effects, "trail_detail", false, S::Always, {"Trail length", "Trail zoom (echo in/out)", "Trail warp (liquid echo)"}},
         {C::Effects, "lens", false, S::Always, {"Chromatic aberration", "Fisheye"}},
         {C::Effects, "film", false, S::Always, {"Film grain", "Scanlines", "Posterize", "Duotone", "Solarize", "Invert"}},
+        // The screen effects the composite lays over any style (viz/passes/CompositeTerms.hpp), each amount then its detail.
+        {C::Effects, "stylise", false, S::Always, {"Edge glow", "Edge hue", "Halftone", "Dot size"}},
         {C::Effects, "transition_detail", false, S::Always, {"@transition_length", "Glide time"}},
 
         {C::Liquid, "basics", true, S::Always, {"Flow field on", "Flow strength"}},
@@ -172,6 +174,11 @@ const std::vector<HeldControl>& held() {
         {"Tone", {"knobTone"}, std::nullopt},
         {"Build", {"knobBuild"}, std::nullopt},
         {"Space", {"knobSpace"}, std::nullopt},
+        // The screen effects: no roll deals them (ParamRandomizer's neverRolled); Universal, as their meta rows say.
+        {"Edge glow", {"edgeGlow"}, std::nullopt},
+        {"Edge hue", {"edgeHue"}, std::nullopt},
+        {"Halftone", {"halftone"}, std::nullopt},
+        {"Dot size", {"halftoneSize"}, std::nullopt},
         {"Progression", {"fluidSpawnProgress"}, Scope::Journey},
         {"Fluid quality", {"fluidQuality"}, Scope::Emitters},
         {"Particle layer", {"fluidParticlesEnabled"}, Scope::FluidSim},
@@ -235,6 +242,7 @@ constexpr SectionTitle kSectionTitles[] = {
     {"trail_detail", "Trail detail"},
     {"lens", "Lens"},
     {"film", "Film"},
+    {"stylise", "Stylise"},
     {"push_swirl", "Push & swirl"},
     {"surface", "Surface"},
     {"transition_detail", "Transition detail"},

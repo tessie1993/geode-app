@@ -737,6 +737,27 @@ GEODE_PARAM(Float, knobSpace, 0.5f, 0.0f, 1.0f, Fade)
 GEODE_PARAM_META(knobSpace, "Space", KnobSpace, kMod, 0, 0)
 GEODE_PARAM_MOD(knobSpace, 0.5f, kModLight)
 
+// The screen effects (Customize › Effects › Stylise): looks the composite lays over the finished picture of every
+// style (composite_frag.glsl postFx, viz/passes/CompositeTerms.hpp), so no style shader carries them. At 0 the stage is
+// off and the composite draws exactly as before. Each amount and its one detail is a target held to the flash rate.
+// No roll deals them. Appended at wire slots 209..212.
+// Edge glow: outlines where the picture's light changes, added back as a glow in the colour of what they outline,
+// turned round the hue wheel by Edge hue (0: the picture's own colour). Off without Performance's extra effects.
+GEODE_PARAM(Float, edgeGlow, 0.0f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(edgeGlow, "Edge glow", Universal, kMod, 0, 0)
+GEODE_PARAM_MOD(edgeGlow, 1.0f, kModLight)
+GEODE_PARAM(Circular, edgeHue, 0.0f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(edgeHue, "Edge hue", Universal, kMod, 0, 0)
+GEODE_PARAM_MOD(edgeHue, 0.5f, kModLight)
+// Halftone: a print's dot screen, a dot per cell of a 45-degree grid whose area is the picture's light there, in the
+// picture's own colour; Dot size from fine (0) to coarse (1).
+GEODE_PARAM(Float, halftone, 0.0f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(halftone, "Halftone", Universal, kMod, 0, 0)
+GEODE_PARAM_MOD(halftone, 1.0f, kModLight)
+GEODE_PARAM(Float, halftoneSize, 0.5f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(halftoneSize, "Dot size", Universal, kMod, 0, 0)
+GEODE_PARAM_MOD(halftoneSize, 0.5f, kModLight)
+
 #ifdef GEODE_PARAM_TABLE_OWN_PARAM
 #undef GEODE_PARAM
 #undef GEODE_PARAM_TABLE_OWN_PARAM

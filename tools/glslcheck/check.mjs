@@ -38,6 +38,10 @@
 //                                                 # the visual quality gate's input: every style through
 //                                                 # the sound engine's golden song, judged by
 //                                                 # core/tests/visual_gate.cpp (README, "Stills gate")
+//   node check.mjs --composite plasma --composite kifs --out out/comp [--fx edgeGlow=0.5,halftone=1]
+//                  [--composite-frag other/composite_frag.glsl]
+//                                                 # the style, then composite_frag.glsl over its picture as
+//                                                 # CompositePass draws a shader style at rest (see compositeJobs)
 //
 // --sound sets single slots of the sound frame by their lib_sound name (the
 // rest keep the table's mid-loudness groove below), so a
@@ -400,6 +404,78 @@ function liquidJobs(args, registry) {
   return { styleVert: vertexFor(args.liquid, registry), bornVert: vertexFor(bornId, registry), styleFrag, bornFrag, liquidVert: quadVert, liquidFrag, frames, bornSeparate: args.born === 1 || args.born === 2, width: W, height: H };
 }
 
+// ---- The composite (--composite <style>) -------------------------------------
+//
+// The style draws into its own target, then composite_frag.glsl reads it as uTexA (and as the outgoing uTexB) and
+// writes the screen, with the terms core/viz/passes/CompositeDescriptor.hpp describes for a shader style at rest:
+// its gate leaves every texture stage to the style but the camera's fold (kCameraFold), and nothing runs per frame.
+// --fx sets the screen effects by their param names (edgeGlow, edgeHue, halftone, halftoneSize), which run through
+// a copy of CompositeTerms.hpp's screenTerms below; --set overrides any other uniform of either program by name.
+// --composite-frag reads another composite source (an older one, to compare pixels with); a uniform it does not
+// declare is not uploaded. The blue-noise dither is a fixed pattern here, so two runs draw the same pixels.
+const COMPOSITE_VALUES = {
+  uHasLayer: 0, uDither: 1 / 255, uRatio: 1, uProgress: 1, uStyle: 0, uLayerMix: 0.5, uBlendMode: 0, uTime: 37,
+  uCamFlat: [0, 0, 1, 0], uPostTile: 1, uPostTwistCentre: [0, 0], uPostBloom: 0, uPostSat: 1, uPostBright: 1,
+  uPostContrast: 1, uUnderlayBlend: 0, uUnderlayAmount: 0,
+  // composite::kCameraFold for every texture; no frame stage.
+  uFxA: 2, uFxB: 2, uFxL: 2, uRotAB: [1, 0, 1, 0], uRotL: [1, 0], uFxFrame: 0,
+  uCamTiltCS: [1, 0, 1, 0], uCamRoll: [1, 0, 1, 0], uPostGeo: [0, 0, 0, 0], uPostGeo2: [0, 0, 0, 1],
+  uPostShade: [24, 1, 0, 1], uPostHueCS: [1, 0], uPostLens: [0, 0, 0, 0], uPostLens2: [0, 0, 37 * 1.2, 37 * 3],
+  uPostBirths: [0, 0, 0, 0], uPostScreen: [0, 0, 0, 0],
+};
+const COMPOSITE_TEXTURES = { uTexA: 'scene', uTexB: 'scene', uTexL: 'zero', uNoise: 'dither', uFlow: 'zero', uUnderlay: 'zero' };
+// CompositeTerms.hpp's flags and constants for the screen effects.
+const SCREEN = { edgeGlow: 64, halftone: 128, reach: 1.5, fine: 140, coarse: 30, angle: 0.78539816 };
+
+// CompositeTerms.hpp screenTerms and the two frame flags, for a target of w x h drawn at w x h.
+function screenTerms(fx, w, h) {
+  const clamp01 = (v) => Math.min(Math.max(v, 0), 1);
+  const look = { edgeGlow: 0, edgeHue: 0, halftone: 0, halftoneSize: 0.5, ...fx };
+  for (const k of Object.keys(fx)) if (!(k in { edgeGlow: 1, edgeHue: 1, halftone: 1, halftoneSize: 1 })) throw new Error(`--fx: no such screen effect param ${k}`);
+  const hue = look.edgeHue * 6.2831855;
+  const cells = SCREEN.fine + (SCREEN.coarse - SCREEN.fine) * clamp01(look.halftoneSize);
+  const c = Math.cos(SCREEN.angle) * cells, s = Math.sin(SCREEN.angle) * cells, ratio = w / h, pixel = cells / h;
+  const rows = [
+    SCREEN.reach / w, SCREEN.reach / h, clamp01(look.edgeGlow), 0,
+    Math.cos(hue), Math.sin(hue), 0, 0,
+    c * ratio, s * ratio, -s, c,
+    0.5 / pixel, clamp01(look.halftone), 1 / pixel, 0,
+  ];
+  const flags = (look.edgeGlow > 0.001 ? SCREEN.edgeGlow : 0) | (look.halftone > 0.001 ? SCREEN.halftone : 0);
+  return { rows, flags };
+}
+
+function compositeJobs(args, registry) {
+  const W = args.size, H = args.height ?? args.size;
+  const compFile = args.compositeFrag ?? path.join(SHADERS, 'composite_frag.glsl');
+  const compFrag = resolveIncludes(fs.readFileSync(compFile, 'utf8'), registry);
+  const compVert = resolveIncludes(fs.readFileSync(path.join(SHADERS, 'fade_vert.glsl'), 'utf8'), registry);
+  const fx = Object.fromEntries(args.fx.map((kv) => { const [k, v] = kv.split('='); return [k, Number(v)]; }));
+  const screen = screenTerms(fx, W, H);
+  const compValues = { ...COMPOSITE_VALUES, uRatio: W / H, uPostScreen: screen.rows };
+  const styleSets = [];
+  for (const kv of args.set) {
+    const [name, val] = kv.split('=');
+    const nums = val.split(',').map(Number);
+    if (name in compValues) compValues[name] = nums.length === 1 ? nums[0] : nums;
+    else styleSets.push(kv);
+  }
+  // A --set uFxFrame (a lens stage) keeps the screen effects --fx turned on.
+  compValues.uFxFrame |= screen.flags;
+  const compUniforms = plan(parseUniforms(compFrag), compValues, COMPOSITE_TEXTURES, W, H);
+  return args.composite.map((id) => {
+    const file = path.join(SHADERS, `${id}_frag.glsl`);
+    if (!fs.existsSync(file)) throw new Error(`no such fragment style: ${id}`);
+    const frag = resolveIncludes(fs.readFileSync(file, 'utf8'), registry);
+    const values = { ...SHADER_VALUES };
+    if (args.time !== null) values.uTime = args.time;
+    applyOverrides(values, { ...args, set: styleSets });
+    const uniforms = plan(parseUniforms(frag), values, SHADER_TEXTURES, W, H);
+    const assets = uniforms.some((u) => u.texture && u.texture.startsWith('world_')) ? worldAssets() : undefined;
+    return { name: id, vert: vertexFor(id, registry), frag, uniforms, assets, compVert, compFrag, compUniforms, width: W, height: H };
+  });
+}
+
 // ---- Endless zoom (--dive <style>) ------------------------------------------
 //
 // The style, then dive_frag.glsl over its picture (core/viz/passes/DivePass): --frames snapshots spread over
@@ -639,7 +715,7 @@ function parseArgs(argv) {
   const a = {
     size: 240, height: null, shaders: [], all: false, list: false, fluidDisplay: false, out: null, time: null,
     liquid: null, dive: null, diveLook: [], speed: null, frames: 240, born: 1, bornStyle: null, age: 0, surface: 0, liquidity: 0.35, seed: 1, threeD: false,
-    sound: [], set: [], stills: null, shard: null, stillSize: 96, runSize: 32,
+    sound: [], set: [], stills: null, shard: null, stillSize: 96, runSize: 32, composite: [], compositeFrag: null, fx: [],
   };
   for (let i = 0; i < argv.length; i++) {
     const v = argv[i];
@@ -669,6 +745,9 @@ function parseArgs(argv) {
     else if (v === '--shard') a.shard = argv[++i];
     else if (v === '--still-size') a.stillSize = Number(argv[++i]);
     else if (v === '--run-size') a.runSize = Number(argv[++i]);
+    else if (v === '--composite') a.composite.push(...argv[++i].split(','));
+    else if (v === '--composite-frag') a.compositeFrag = argv[++i];
+    else if (v === '--fx') a.fx.push(...argv[++i].split(','));
     else throw new Error(`unknown flag ${v}`);
   }
   return a;
@@ -738,6 +817,26 @@ async function main() {
       await browser.close();
     }
     return;
+  }
+  if (args.composite.length) {
+    const jobs = compositeJobs(args, registry);
+    const browser = await launch();
+    let allOk = true;
+    try {
+      const page = await browser.openPage(pathToFileURL(path.join(HERE, 'page.html')).href);
+      for (const job of jobs) {
+        const r = await page.call('__composite', job);
+        allOk = report(`composite ${job.name}`, r) && allOk;
+        if (args.out && r.png) {
+          fs.mkdirSync(args.out, { recursive: true });
+          fs.writeFileSync(path.join(args.out, `${job.name}.png`), Buffer.from(r.png, 'base64'));
+        }
+      }
+      for (const line of page.drainConsole()) console.log(`  [page] ${line}`);
+    } finally {
+      await browser.close();
+    }
+    process.exit(allOk ? 0 : 1);
   }
   if (args.liquid) {
     const job = liquidJobs(args, registry);

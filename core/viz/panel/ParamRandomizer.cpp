@@ -306,6 +306,11 @@ const std::vector<std::pair<const char*, const char*>>& neverRolled() {
         {"knobTone", "a style knob the music drives through the routes"},
         {"knobBuild", "a style knob the music drives through the routes"},
         {"knobSpace", "a style knob the music drives through the routes"},
+        // The screen effects: 0 draws every style as before, so a roll never lays outlines or dots over a look.
+        {"edgeGlow", "a screen effect: off until the user, a knob or a route raises it"},
+        {"edgeHue", "the outlines' colour, which the user, the routes, waves and knobs turn"},
+        {"halftone", "a screen effect: off until the user, a knob or a route raises it"},
+        {"halftoneSize", "the halftone's dot size, which the user, the routes, waves and knobs move"},
         // Liquid mode's pickers: the user's choice of what the liquid is, not a look to roll.
         {"liquidBorn", "a Liquid mode pick"},
         {"liquidAge", "a Liquid mode pick"},

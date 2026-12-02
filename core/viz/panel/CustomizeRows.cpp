@@ -147,6 +147,11 @@ const std::vector<Control>& table() {
         {"Duotone", W::Check, "duotone", "Two-colour", kOwn, R::Always, false},
         {"Solarize", W::Check, "solarize", nullptr, kOwn, R::Always, false},
         {"Invert", W::Check, "invert", "Invert colours", kOwn, R::Always, false},
+        // The screen effects (Stylise): off at 0 on every style.
+        {"Edge glow", W::Slider, "edgeGlow", nullptr, kOwn, R::Always, false, "customize_edge_glow"},
+        {"Edge hue", W::Slider, "edgeHue", nullptr, kOwn, R::Always, false, "customize_edge_hue"},
+        {"Halftone", W::Slider, "halftone", nullptr, kOwn, R::Always, false, "customize_halftone"},
+        {"Dot size", W::Slider, "halftoneSize", nullptr, kOwn, R::Always, false},
         {"Glide time", W::Slider, "paramFadeSec", nullptr, kSeconds, R::Always, false},
         // Liquid
         {"Flow field on", W::Liquid, "flowEnabled", "Liquid mode", kOwn, R::Always, false},

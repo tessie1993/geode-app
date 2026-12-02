@@ -144,6 +144,44 @@ void theStyleKnobsAreOneGroup() {
     check(dome.size() == 11 && !rowFor(dome, "SLIDER", "Flow") && rowFor(dome, "SLIDER", "Space"), "Mandala Dome shows no Flow");
 }
 
+// Effects › Stylise: the screen effects, each amount then its detail, sliders 0..1 at their defaults (both effects off,
+// Dot size in the middle), a tip under each amount and under Edge hue, on every style kind (the composite draws them).
+void theScreenEffectsAreOneGroup() {
+    const char* const keys[] = {"Edge glow", "Edge hue", "Halftone", "Dot size"};
+    const char* const fields[] = {"edgeGlow", "edgeHue", "halftone", "halftoneSize"};
+    const char* const defaults[] = {"0", "0", "0", "0.5"};
+    const char* const words[] = {"customize_edge_glow", "customize_edge_hue", "customize_halftone", nullptr};
+    std::vector<std::string> placed;
+    for (const auto& section : customize::sections()) {
+        if (std::string(section.id) == "stylise") {
+            check(std::string(customize::name(section.category)) == "EFFECTS", "the Stylise group is Effects'");
+            placed.assign(section.controls.begin(), section.controls.end());
+        }
+    }
+    check(placed == std::vector<std::string>(std::begin(keys), std::end(keys)), "the Stylise group holds the four, each amount then its detail");
+    check(customize::sectionTitle("stylise") == "Stylise", "the group reads Stylise");
+    const SceneParams p;
+    const std::string list = "Edge glow\nEdge hue\nHalftone\nDot size";
+    for (const char* id : {"plasma", "fluid_marble", "cymatics", "silk_web", "morph_world", "life_bug"}) {
+        const auto rows = rowsOf(list, p, on(id));
+        check(rows.size() == 8, std::string("the header, four sliders and three tips on ") + id);
+        for (int k = 0; k < 4; ++k) {
+            const auto* r = rowFor(rows, "SLIDER", keys[k]);
+            check(r && (*r)[2] == fields[k] && (*r)[3] == keys[k] && (*r)[4] == defaults[k] && (*r)[5] == "0" && (*r)[6] == "1" &&
+                      (*r)[7] == defaults[k],
+                  std::string(keys[k]) + ": its field, 0..1, at its default on " + id);
+            const auto* tip = rowFor(rows, "HINT", keys[k]);
+            if (words[k] == nullptr) {
+                check(tip == nullptr, std::string(keys[k]) + ": no tip");
+                continue;
+            }
+            check(tip && (*tip)[2] == std::string("id:") + words[k] && panel::has(words[k]) && panel::argCount(words[k]) == 0,
+                  std::string(keys[k]) + ": a tip by its word");
+            check(r && tip && tip == r + 1, std::string(keys[k]) + ": the tip sits under its slider");
+        }
+    }
+}
+
 void switchesHideWhatTheyGate() {
     SceneParams p;
     const std::string catches = "Catch points\nCatch pull\nCatch radius";
@@ -332,6 +370,7 @@ int main(int argc, char** argv) {
     everyPlacedControlHasOneWidget();
     slidersCarryTheirRangeDefaultUnitAndSteps();
     theStyleKnobsAreOneGroup();
+    theScreenEffectsAreOneGroup();
     switchesHideWhatTheyGate();
     theStyleDecidesWhatShows();
     searchHidesWholePagesAndMatchesWords();

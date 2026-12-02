@@ -86,6 +86,14 @@ makeTexture('palette', 256, 1, (x, y, px) => {
   px[3] = 255;
 });
 makeTexture('white', 2, 2, (x, y, px) => { px[0] = px[1] = px[2] = px[3] = 255; });
+// The composite's stand-ins: the 1x1 zero texture CompositePass binds for an unused sampler, and a fixed 64x64
+// dither tile (a hash, not the app's blue noise) so two runs of --composite draw the same pixels.
+makeTexture('zero', 1, 1, (x, y, px) => { px[0] = px[1] = px[2] = px[3] = 0; });
+makeTexture('dither', 64, 64, (x, y, px) => {
+  let h = Math.imul(x * 374761393 + y * 668265263, 1274126177) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+  px[0] = px[1] = px[2] = (h >>> 24) & 255; px[3] = 255;
+});
 makeTexture('noise', 64, 64, (x, y, px) => { const v = Math.floor(Math.random() * 256); px[0] = px[1] = px[2] = v; px[3] = 255; });
 // A dye field with structure: two soft coloured blobs and a filament, so a
 // look that reads gradients, luminance or hue has something to chew on.
@@ -211,6 +219,58 @@ window.__render = async function (job) {
     out.error = String(e.message || e).replace(/\n/g, ' | ');
   } finally {
     if (program) gl.deleteProgram(program);
+  }
+  return out;
+};
+
+// ---- The composite over a style (check.mjs --composite) ----------------------
+//
+// Renderer::composite's frame graph for one shader style at rest: the style draws into its own target (half
+// float when the context renders to it, as the app's scene targets), then composite_frag.glsl writes the canvas.
+window.__composite = async function (job) {
+  const out = { dropped: [] };
+  const progs = [];
+  try {
+    const W = job.width, H = job.height;
+    canvas.width = W; canvas.height = H;
+    if (job.assets) for (const [name, a] of Object.entries(job.assets)) defineAsset(name, a);
+    const half = !!gl.getExtension('EXT_color_buffer_float');
+    const t0 = performance.now();
+    const styleProg = link(job.vert, job.frag); progs.push(styleProg);
+    const compProg = link(job.compVert, job.compFrag); progs.push(compProg);
+    out.linkMs = performance.now() - t0;
+    const sceneTex = target(W, H, half);
+    const sceneFbo = fbo([sceneTex]);
+    gl.disableVertexAttribArray(0);
+    gl.viewport(0, 0, W, H);
+    gl.disable(gl.BLEND);
+    gl.clearColor(0, 0, 0, 1);
+    gl.useProgram(styleProg);
+    let unit = 0;
+    for (const u of job.uniforms) {
+      if (u.texture) u.unit = unit++;
+      if (!upload(styleProg, u)) out.dropped.push(u.name);
+    }
+    const t1 = performance.now();
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.useProgram(compProg);
+    bindUniforms(compProg, job.compUniforms, { scene: sceneTex });
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const px = new Uint8Array(W * H * 4);
+    gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    out.firstDrawMs = performance.now() - t1;
+    out.drawMs = 0;
+    const err = gl.getError();
+    out.glError = err === gl.NO_ERROR ? 0 : err;
+    Object.assign(out, frameStats(px, W * H));
+    out.png = canvas.toDataURL('image/png').split(',')[1];
+  } catch (e) {
+    out.error = String(e.message || e).replace(/\n/g, ' | ');
+  } finally {
+    for (const p of progs) gl.deleteProgram(p);
   }
   return out;
 };

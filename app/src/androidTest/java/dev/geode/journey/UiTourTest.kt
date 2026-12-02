@@ -16,7 +16,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.performTextInput
 import androidx.media3.common.Player
 import androidx.media3.session.MediaBrowser
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -171,7 +170,7 @@ class UiTourTest {
         }
         tour.step("library", "search", "the search field with a query typed") {
             tour.tapIfPresent(SEARCH)
-            compose.onAllNodes(hasSetTextAction()).onFirst().performTextInput("tone")
+            compose.onAllNodes(hasSetTextAction()).onFirst().setTextWithoutKeyboard("tone")
             null
         }
         tour.back()
@@ -592,13 +591,11 @@ class UiTourTest {
     }
 
     private fun aboutDialogs() {
-        // Licences and the policy are in the About section below Backup, closed until opened.
+        // Licences are in the About section below Backup, closed until opened.
         if (!tour.has(hasText(LICENSES) and hasClickAction())) tour.tapIfPresent(ABOUT_SECTION)
-        for (dialog in listOf(LICENSES, PRIVACY)) {
-            tour.step("settings", "about-${slug(dialog)}", "the $dialog dialog") { tour.tap(dialog) }
-            tour.pages("settings", "about-${slug(dialog)}-body", pages = 2)
-            tour.tapIfPresent(CLOSE)
-        }
+        tour.step("settings", "about-${slug(LICENSES)}", "the $LICENSES dialog") { tour.tap(LICENSES) }
+        tour.pages("settings", "about-${slug(LICENSES)}-body", pages = 2)
+        tour.tapIfPresent(CLOSE)
     }
 
     private fun exportLink() {
@@ -739,7 +736,6 @@ class UiTourTest {
         const val SETTINGS_BACK = "Back to Settings"
         const val EXPORT = "Export & recording"
         const val LICENSES = "Open source licenses"
-        const val PRIVACY = "Privacy policy"
         const val CLOSE = "Close"
         const val OPEN_STUDIO_RENDER = "Open Studio › Render"
         const val GO_PRO = "Go Pro"
@@ -747,7 +743,7 @@ class UiTourTest {
         val LIBRARY_TABS = listOf("Tracks", "Albums", "Artists", "Folders", "Playlists", "Duplicates")
 
         /**
-         * Settings' fifteen tabs in list order (`SettingsGroupKey`, 2026-11-11): the ten groups
+         * Settings' fourteen tabs in list order (`SettingsGroupKey`, 2026-11-11): the ten groups
          * before them were regrouped, Tutorials & help and Backup & about becoming one tab, and
          * Preferences added for small choices like the watermark.
          */
@@ -761,7 +757,6 @@ class UiTourTest {
                 "Sound reaction",
                 "Photosensitivity & motion",
                 "Displays & casting",
-                "Wallpaper & screen saver",
                 "Gestures & controls",
                 "Look",
                 "Performance",

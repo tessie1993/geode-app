@@ -692,6 +692,7 @@ void Renderer::stepCamera(const SceneParams& p, float dt) {
 
 void Renderer::render(double timeSeconds, GLuint targetFbo) {
     repeated_ = false;
+    frameBuilds_.beginFrame();
     // A style turned off after this renderer reported on the request: say it again.
     if (quarantine_.frame(prep_.target(), monotonicSeconds()) && applyQuarantine()) reportedRequestId_.clear();
     const float wallDt = beginFrame(timeSeconds);
@@ -707,8 +708,13 @@ void Renderer::render(double timeSeconds, GLuint targetFbo) {
         restartClock();
     }
     Scene* scene = resolveActiveScene();
-    // Transition programs compile while no scene does: one stager's blocking compile per frame at most.
-    if (stager_.idle()) compositePass_.stepTransitions(monotonicSeconds());
+    // Transition programs compile on a frame no scene was built in and that did not switch: one stager's blocking
+    // compile per frame at most, and the switch frame's draw is not held up by one.
+    if (compositePass_.stagingTransitions() &&
+        frameBuilds_.transitionsMayStep(stager_.idle(), sceneJustSwitched_, requestedPending_ && prep_.active())) {
+        compositePass_.stepTransitions(monotonicSeconds());
+        frameBuilds_.transitionsStepped();
+    }
     if (sceneJustSwitched_) {
         // A new scene starts its clock at rest, and this frame's step with it.
         sceneClock_.reset();

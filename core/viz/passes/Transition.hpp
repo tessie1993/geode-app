@@ -86,7 +86,8 @@ public:
     void setStaged(bool staged) { staged_ = staged; }
     // The new context's GL_KHR_parallel_shader_compile, after create().
     void onContext(bool parallelCompile) { stager_.onContext(parallelCompile); }
-    // Once per frame while staging(): a budgeted slice of the queued compiles.
+    // Once per frame while staging(): a budgeted slice of the queued compiles. The step that finishes the last one
+    // moves every finished program into the LRU.
     void step(double nowS);
     bool staging() const { return !stager_.idle(); }
     void uploadParamsIfNeeded(UniformCache& program, const TransitionCatalog::Def* def);

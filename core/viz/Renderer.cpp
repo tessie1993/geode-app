@@ -752,6 +752,9 @@ Scene* Renderer::readyScene(const std::string& id) {
     }
     // A style that did not build is not built again every frame: the caller keeps what it drew.
     if (prep_.failed(id)) return nullptr;
+    // A secondary target after the transitions compiled this frame: staged next frame.
+    if (!frameBuilds_.sceneMayStage()) return nullptr;
+    frameBuilds_.sceneWorked();
     // Until its first frames are drawn, a death in the driver is blamed on this style; a user's shader is not.
     if (!prep_.overridden(id)) quarantine_.arm(id);
     Scene* scene = nullptr;

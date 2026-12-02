@@ -37,7 +37,7 @@ constexpr std::array<Words, kReactModeCount> kModes{{
 }};
 
 // The reaction sources' groups (ReactSourceInfo::group), in the order the source picker lists them.
-constexpr std::array<Words, 10> kGroups{{
+constexpr std::array<Words, 11> kGroups{{
     {"LEVELS", "Levels"},
     {"DRUMS", "Drums"},
     {"EVENTS", "Events"},
@@ -48,6 +48,7 @@ constexpr std::array<Words, 10> kGroups{{
     {"RHYTHM", "Rhythm"},
     {"HARMONY", "Harmony"},
     {"FORM", "Song form"},
+    {"BEAT_GRID", "Beat grid"},
 }};
 
 struct RecipeWords {

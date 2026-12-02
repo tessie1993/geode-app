@@ -68,9 +68,9 @@ void geode_auto_editing_set(int on, long long now_ms) {
     withPlan([&](plan::Plan& p) { p.setEditing(on != 0, now_ms); });
 }
 
-void geode_auto_hand_pick(long long now_ms) {
+void geode_auto_hand_pick(long long now_ms, const char* scene_id) {
     withPlan([&](plan::Plan& p) { p.handPick(now_ms); });
-    geode::viz::transition_choice::handPicked();
+    geode::viz::transition_choice::handPicked(scene_id ? scene_id : "");
 }
 
 int geode_auto_playlist_tick(int count, int enabled, int playing, int interval_s, long long now_ms) {

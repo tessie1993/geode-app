@@ -104,9 +104,14 @@ int main() {
     tc::markMoment("neon_chrome_sea");
     check(tc::takeAutoCause("neon_chrome_sea", screen) == tc::kLook, "after any other moment, a look's");
     check(tc::takeAutoCause("neon_chrome_sea", screen) == tc::kNotAuto, "read once");
-    const uint64_t hands = tc::handPicks();
-    tc::handPicked();
-    check(tc::handPicks() == hands + 1, "a pick by hand is counted for every renderer");
+    uint64_t screenHands = 0;
+    uint64_t castHands = 0;
+    tc::takeHandPick(screenHands);
+    tc::takeHandPick(castHands);
+    tc::handPicked("hex_hive");
+    check(tc::takeHandPick(screenHands) == "hex_hive" && tc::takeHandPick(castHands) == "hex_hive",
+          "a pick by hand reaches every renderer with its style");
+    check(tc::takeHandPick(screenHands).empty(), "once");
 
     if (failures == 0) std::printf("transition_choice_test: all passed\n");
     return failures == 0 ? 0 : 1;

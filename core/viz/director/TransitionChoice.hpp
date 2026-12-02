@@ -131,8 +131,9 @@ struct Shared {
     Marks marks;
     // Whether the director moment the shell last took was a drop's (Renderer::takeDirectorStyleMoments).
     bool momentDrop = false;
-    // Picks by hand so far (geode_auto_hand_pick): a renderer seeing it move lands Auto's waiting change at once.
+    // Picks by hand so far (geode_auto_hand_pick) and the style the last one chose.
     uint64_t handPicks = 0;
+    std::string handPick;
 };
 
 inline Shared& shared() {
@@ -177,16 +178,21 @@ inline int takeAutoCause(const std::string& key, uint64_t& seenSeq) {
 
 inline bool takeAuto(const std::string& key, uint64_t& seenSeq) { return takeAutoCause(key, seenSeq) != kNotAuto; }
 
-inline void handPicked() {
+// The user picked `key` (a style id) by hand. Any thread.
+inline void handPicked(const std::string& key) {
     auto& s = detail::shared();
     std::lock_guard<std::mutex> lock(s.lock);
     ++s.handPicks;
+    s.handPick = key;
 }
 
-inline uint64_t handPicks() {
+// The style the latest pick by hand chose since `seenSeq`, the reader's own; "" when none came since.
+inline std::string takeHandPick(uint64_t& seenSeq) {
     auto& s = detail::shared();
     std::lock_guard<std::mutex> lock(s.lock);
-    return s.handPicks;
+    if (s.handPicks == seenSeq) return {};
+    seenSeq = s.handPicks;
+    return s.handPick;
 }
 
 }  // namespace geode::viz::transition_choice

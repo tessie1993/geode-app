@@ -42,8 +42,11 @@ internal class AutoVisualsController(
             AutoNative.autoEditingSet(value, SystemClock.elapsedRealtime())
         }
 
-    /** The user picked a style or a preset by hand: native starts Auto's waits over. */
-    fun noteHandPick() = AutoNative.autoHandPick(SystemClock.elapsedRealtime())
+    /**
+     * The user picked [sceneId] (a style or a preset of it) by hand: native starts Auto's waits over, and a change
+     * of Auto's still waiting for its beat gives way to it.
+     */
+    fun noteHandPick(sceneId: String) = AutoNative.autoHandPick(SystemClock.elapsedRealtime(), sceneId)
 
     fun addToVizPlaylist(entry: VizPlaylistEntry) {
         val s = host.vizState.value
@@ -136,7 +139,7 @@ internal class AutoVisualsController(
         SoundNative.autoTimerRestart(SoundNative.AUTO_TIMER_RANDOM, SystemClock.elapsedRealtime())
         // The poll first, so the timer is running before the first look loads.
         advanceRandomMode()
-        if (enabled) randomStepNow()
+        if (enabled) randomStepNow(byHand = true)
         persistAutoVisuals()
     }
 
@@ -181,9 +184,13 @@ internal class AutoVisualsController(
 
     /**
      * A draw from Auto's sources, among the styles the user may keep. With [keepLook] (a director
-     * moment) only the style changes: no preset, so Customize stays as set. Native draws.
+     * moment) only the style changes: no preset, so Customize stays as set. Native draws. [byHand]: the user
+     * switched the draw on, so its first look comes up at once rather than on the music's next phrase.
      */
-    fun randomStepNow(keepLook: Boolean = false) {
+    fun randomStepNow(
+        keepLook: Boolean = false,
+        byHand: Boolean = false,
+    ) {
         val s = host.vizState.value
         var sources = 0
         if (s.randomIncludeStyles) sources = sources or AutoNative.AUTO_DRAW_STYLES
@@ -207,7 +214,13 @@ internal class AutoVisualsController(
                 AutoNative.AUTO_KIND_PRESET -> VizPlaylistEntry(sceneId, presetName = s.presets[i].name, label = s.presets[i].name)
                 else -> VizPlaylistEntry(sceneId = sceneId, label = sceneId)
             }
-        applyVizEntry(entry, if (keepLook) Change.MOMENT else Change.TICK)
+        val change =
+            when {
+                keepLook -> Change.MOMENT
+                byHand -> Change.HAND
+                else -> Change.TICK
+            }
+        applyVizEntry(entry, change)
     }
 
     /** What brought a change: the user's hand, Auto's timer or playlist, or a director moment. */

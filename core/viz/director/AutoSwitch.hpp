@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <optional>
 #include <string>
 
@@ -18,25 +19,33 @@
 // quarantine (viz/gl/StyleQuarantine) until its first draws, as on a switch on the frame it was built.
 //
 // It lets go of a change that will not come: a build that failed, or one still not whole past the wait (it then lands
-// whenever it is, as by hand). A pick by hand of the very style it waits for (transition_choice::handPicks) lands it
-// at once.
+// whenever it is, as by hand). A pick by hand (transition_choice::handPicked, with the style picked) of the very
+// style it waits for lands it at once; one of another style holds it off the screen until the hand's own request
+// arrives and replaces it (the shell counts the pick before its request reaches native).
 namespace geode::viz::auto_switch {
 
 class Switch {
 public:
-    static constexpr float kHandSettleSeconds = 0.25f;
+    // The longest a pick by hand of another style holds Auto's waiting change off the screen for the hand's request.
+    static constexpr float kHandWaitSeconds = 2.0f;
 
-    // Each frame, first: the frame's step.
-    void frame(float dt) {
+    // Each frame, before staging: the frame's request as Renderer::hearRequest hands it over. `id` the style asked for,
+    // `onScreen` the one drawing ("" none), `live` false in an export, `hand` the style a pick by hand chose since the
+    // last frame ("" none), `take(id)` the cause Auto's mark for `id` gives (transition_choice::kTick, kLook, kDrop) or
+    // kNotAuto, read once. A new request is heard with its cause; on the style on screen, Auto's mark is a saved look of
+    // it, a change of its params alone.
+    template <class Take>
+    void ask(const std::string& id, const std::string& onScreen, bool live, const std::string& hand, Take&& take, float dt,
+             const change_gate::Grid& grid, const change_gate::Rules& rules) {
         const float step = std::isfinite(dt) && dt > 0.0f ? dt : 0.0f;
         sinceMoment_ += step;
-        if (handSettle_ <= 0.0f) return;
-        handSettle_ -= step;
-        // Still asked for once the hand's own request had time to arrive: the hand picked this very style.
-        if (handSettle_ <= 0.0f && gate_.waiting()) {
-            release();
-            cause_ = transition_choice::kNotAuto;
-        }
+        handWait_ = std::max(0.0f, handWait_ - step);
+        if (!hand.empty()) handPick(hand);
+        const bool fresh = !heard(id);
+        if (!fresh && (!live || id != onScreen)) return;
+        const int cause = live ? take(id) : transition_choice::kNotAuto;
+        if (!fresh && cause == transition_choice::kNotAuto) return;
+        hear(id, cause, onScreen, grid, rules);
     }
 
     // Whether `id` is the request already heard.
@@ -46,7 +55,7 @@ public:
     // change by hand or an export. `onScreen` the style drawing now ("" none).
     void hear(const std::string& id, int cause, const std::string& onScreen, const change_gate::Grid& grid, const change_gate::Rules& rules) {
         heard_ = true;
-        handSettle_ = 0.0f;
+        handWait_ = 0.0f;
         id_ = id;
         cause_ = cause;
         gate_.clear();
@@ -67,18 +76,23 @@ public:
         if (drawnValid_) held_ = drawn_;
     }
 
-    // A pick by hand, counted before the shell's request for it arrives: what waits holds still for
-    // kHandSettleSeconds. A new request replaces it; the same one still asked for then was the hand's pick of that
-    // very style, and lands as soon as it is whole, with the params asked for.
-    void handPick() {
-        if (gate_.waiting()) handSettle_ = kHandSettleSeconds;
+    // A pick by hand of `id`: of the style that waits, it lands as soon as it is whole with the params asked for; of
+    // another, what waits stays off the screen until the hand's request replaces it (kHandWaitSeconds at most).
+    void handPick(const std::string& id) {
+        if (!gate_.waiting()) return;
+        if (id == id_) {
+            release();
+            cause_ = transition_choice::kNotAuto;
+        } else {
+            handWait_ = kHandWaitSeconds;
+        }
     }
 
     // After staging: whether the requested style may come on screen this frame. `wholeBefore`: it was built before
     // this frame; `ready`: it is built now; `failed`: its build failed for good; `nothingOnScreen`: no style draws.
     bool lands(const change_gate::Grid& grid, float dt, bool wholeBefore, bool ready, bool failed, bool nothingOnScreen) {
         if (!gate_.waiting()) return true;
-        if (handSettle_ > 0.0f && !nothingOnScreen) return false;
+        if (handWait_ > 0.0f && !nothingOnScreen) return false;
         if (failed || nothingOnScreen) {
             release();
             return true;
@@ -112,8 +126,9 @@ public:
         momentOnBeat_ = grid.known && grid.on(change_gate::Mark::Beat);
     }
 
-    // The style the crash quarantine keeps guarded this frame: the one a change waits for, else `staging`.
-    const std::string& guarding(const std::string& staging) const { return gate_.waiting() && !paramsOnly_ ? id_ : staging; }
+    // The style a change waits for, built and held off the screen: the crash quarantine keeps it guarded alongside
+    // whatever stages (StyleQuarantine::frame's `waiting`) until its first draws. "" when none waits.
+    const std::string& held() const { return gate_.waiting() && !paramsOnly_ ? id_ : kNone; }
 
     // The request is Auto's (its switch plays Auto's longer fade).
     bool automatic() const { return cause_ != transition_choice::kNotAuto; }
@@ -135,7 +150,8 @@ private:
     SceneParams drawn_;
     bool drawnValid_ = false;
     float sinceMoment_ = 1.0e9f;
-    float handSettle_ = 0.0f;
+    float handWait_ = 0.0f;
+    inline static const std::string kNone;
     bool momentOnBar_ = false;
     bool momentOnBeat_ = false;
 };

@@ -276,22 +276,15 @@ Scene* Renderer::resolveActiveScene() {
 // The frame's request as Auto's hold hears it (viz/director/AutoSwitch). A new one: Auto's own (the shell marked it,
 // with what brought it: a tick, a moment's look or a drop) waits for its mark; one by hand, or any change in an
 // export, lands as soon as it is whole. A saved look of the style on screen is Auto's change of its params alone. A
-// pick by hand of the very style that waits lands it.
+// pick by hand of the very style that waits lands it; one of another holds it off the screen for the hand's request.
 void Renderer::hearRequest(const std::string& requestedId) {
-    autoSwitch_.frame(gateDt_);
-    const uint64_t hands = transition_choice::handPicks();
-    if (hands != handPicksSeen_) {
-        handPicksSeen_ = hands;
-        autoSwitch_.handPick();
-    }
     const bool live = !offscreen_.load(std::memory_order_relaxed);
-    const std::string& onScreen = activeScene_ ? activeScene_->id() : kNoScene;
-    const bool fresh = !autoSwitch_.heard(requestedId);
-    if (!fresh && (!live || requestedId != onScreen)) return;
-    const int cause = live ? transition_choice::takeAutoCause(requestedId, seenAutoMark_) : transition_choice::kNotAuto;
-    if (!fresh && cause == transition_choice::kNotAuto) return;
+    std::string hand = transition_choice::takeHandPick(handPicksSeen_);
+    if (!hand.empty()) hand = catalogue::resolveId(hand);
     const director::Tuning& tuning = frameSettings_.directorTuning ? *frameSettings_.directorTuning : director::defaultTuning();
-    autoSwitch_.hear(requestedId, cause, onScreen, frameGrid_, change_gate::rulesOf(tuning));
+    autoSwitch_.ask(requestedId, activeScene_ ? activeScene_->id() : kNoScene, live, live ? hand : std::string(),
+                    [this](const std::string& id) { return transition_choice::takeAutoCause(id, seenAutoMark_); }, gateDt_, frameGrid_,
+                    change_gate::rulesOf(tuning));
 }
 
 // What the scenes hear: the live frame, or while Clock control holds the last frame, the sound the last drawn frame
@@ -735,7 +728,7 @@ void Renderer::renderFrame(double timeSeconds, GLuint targetFbo) {
     frameBuilds_.beginFrame();
     // A style turned off after this renderer reported on the request: say it again.
     // A style Auto's change waits for stays guarded until its first draws, as one switched in on its build frame.
-    if (quarantine_.frame(autoSwitch_.guarding(prep_.target()), monotonicSeconds()) && applyQuarantine()) reportedRequestId_.clear();
+    if (quarantine_.frame(prep_.target(), monotonicSeconds(), autoSwitch_.held()) && applyQuarantine()) reportedRequestId_.clear();
     const float wallDt = beginFrame(timeSeconds);
     gateDt_ = wallDt;
     // The picture's step drives the responder, the waves and the sound; the simulations step by it through the

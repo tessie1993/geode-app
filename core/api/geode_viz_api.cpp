@@ -890,8 +890,14 @@ int geode_auto_pick_among(const char* ids, int on_screen, int director_moment) {
         shared.bag.reseed(seed);
     }
     if (director_moment != 0) {
-        const int pick = director::pickStyle(pool, on_screen, &shared.bag);
-        if (pick != director::kNoIntent) return pick;
+        bool drop = false;
+        const int pick = director::pickStyle(pool, on_screen, &shared.bag, &drop);
+        if (pick != director::kNoIntent) {
+            // The moment this pick answers names the change the shell marks next: another renderer's take since then
+            // (a Cast fallback's) does not.
+            transition_choice::noteMoment(drop);
+            return pick;
+        }
     }
     return shared.bag.pick(director::poolOf(pool), on_screen);
 }

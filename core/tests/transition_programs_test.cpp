@@ -491,11 +491,15 @@ struct RendererModel {
         builds.beginFrame();
         const int before = fake::gl.compiles;
         if (!pick.empty()) transitions.warm(pick);
+        hold.ask(requested, active, true, std::string(),
+                 [this](const std::string&) {
+                     const int mark = cause;
+                     cause = transition_choice::kNotAuto;
+                     return mark;
+                 },
+                 1.0f / 60.0f, grid, {});
         const bool wholeBefore = builtScenes.count(requested) != 0;
         const bool ready = readyScene(requested);
-        hold.frame(1.0f / 60.0f);
-        if (!hold.heard(requested)) hold.hear(requested, cause, active, grid, {});
-        cause = transition_choice::kNotAuto;
         const bool lands = hold.lands(grid, 1.0f / 60.0f, wholeBefore, ready, false, active.empty());
         current.switched = ready && requested != active && lands;
         if (current.switched) active = requested;

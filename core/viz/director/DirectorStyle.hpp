@@ -29,7 +29,8 @@ void publishStyleIntent(const StyleIntent& intent);
 // An index into `ids` (the shell's pool, one style id a line, in its order; `onScreen` the entry on screen, or
 // -1), kKeep, or kNoIntent when no intent waits. Reads the waiting intent once. With Auto's `bag`, a step along the
 // catalogue or a leap passes the styles played this round (style_bag::Bag), and the style it lands on joins it.
-int pickStyle(std::string_view ids, int onScreen, style_bag::Bag* bag = nullptr);
+// `drop`, when given: whether the intent read was a drop's moment.
+int pickStyle(std::string_view ids, int onScreen, style_bag::Bag* bag = nullptr, bool* drop = nullptr);
 
 // The same rule for a given intent, without the slot: what pickStyle applies.
 int pickFor(const StyleIntent& intent, std::string_view ids, int onScreen, style_bag::Bag* bag = nullptr);

@@ -1532,7 +1532,10 @@ GEODE_API int             geode_auto_pick(int count, int on_screen);
 #define GEODE_AUTO_INTERVAL_MAX_S 300
 GEODE_API int             geode_auto_interval_s(int requested_s);
 GEODE_API void            geode_auto_editing_set(int on, long long now_ms);
-GEODE_API void            geode_auto_hand_pick(long long now_ms);
+/* A style (or a saved look of it, scene_id its style) picked by hand: both waits start over, and a renderer holding
+ * Auto's change of that style for its beat lands it now; of another, holds it off the screen until the hand's own
+ * request arrives (core/viz/director/AutoSwitch). */
+GEODE_API void            geode_auto_hand_pick(long long now_ms, const char* scene_id);
 GEODE_API int             geode_auto_playlist_tick(int count, int enabled, int playing, int interval_s, long long now_ms);
 GEODE_API int             geode_auto_playlist_step(int count, int step, long long now_ms);
 GEODE_API int             geode_auto_random_tick(int enabled, int playing, int interval_s, long long now_ms);

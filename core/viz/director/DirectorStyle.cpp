@@ -170,13 +170,14 @@ void publishStyleIntent(const StyleIntent& intent) {
     gIntent = intent;
 }
 
-int pickStyle(std::string_view ids, int onScreen, style_bag::Bag* bag) {
+int pickStyle(std::string_view ids, int onScreen, style_bag::Bag* bag, bool* drop) {
     std::optional<StyleIntent> intent;
     {
         std::lock_guard<std::mutex> guard(gLock);
         intent.swap(gIntent);
     }
     if (!intent) return kNoIntent;
+    if (drop != nullptr) *drop = intent->drop;
     return pickFor(*intent, ids, onScreen, bag);
 }
 

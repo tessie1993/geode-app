@@ -72,11 +72,23 @@ SceneParams paramsWith(float speed) {
     return p;
 }
 
+bool armedOnDisk(const std::string& dir, const std::string& id) {
+    std::error_code ec;
+    for (const auto& e : fs::directory_iterator(dir, ec)) {
+        if (e.path().filename().string() == "building-" + id) return true;
+    }
+    return false;
+}
+
 // One renderer, as renderFrame steps it.
 struct Renderer {
     struct Frame {
         bool switched = false;
         bool built = false;  // a scene's build finished in this frame
+        // Guarded between frames: on disk after the quarantine's frame, before this frame arms anything again (a
+        // driver compiles a staged program in the background between frames).
+        bool layerGuarded = false;
+        bool heldGuarded = false;
         float t = 0.0f;
         cg::Grid grid;
     };
@@ -93,6 +105,10 @@ struct Renderer {
     std::set<std::string> built;
     std::set<std::string> failed;
     std::string staging;
+    // A secondary target (the layer, Liquid's next style): staged through the same slot once the requested style is
+    // whole, as resolveLayerScene's readySecondary does (`requestedPending_` false), drawn once built.
+    std::string layer;
+    std::string quarantineDir;
     int buildFrames = 3;
     int stagingLeft = 0;
     std::string active;
@@ -101,8 +117,8 @@ struct Renderer {
     int meter = 4;
     float t = 0.0f;
     float bpm = kBpm;
-    uint64_t hands = 0;
-    uint64_t handsSeen = 0;
+    // The style a pick by hand chose since the last frame (geode_auto_hand_pick, before its request arrives).
+    std::string handPick;
 
     bool stage(const std::string& id) {
         if (built.count(id) != 0) return true;
@@ -121,22 +137,23 @@ struct Renderer {
     Frame frame(bool moment = false) {
         Frame out;
         out.t = t;
-        if (quarantine != nullptr) quarantine->frame(sw.guarding(staging), t);
+        if (quarantine != nullptr) quarantine->frame(staging, t, sw.held());
+        if (!quarantineDir.empty()) {
+            out.layerGuarded = armedOnDisk(quarantineDir, layer);
+            out.heldGuarded = armedOnDisk(quarantineDir, asked);
+        }
         const cg::Grid grid = cg::gridOf(gridAt(t, bpm), meter);
         out.grid = grid;
-        sw.frame(kDt);
-        if (hands != handsSeen) {
-            handsSeen = hands;
-            sw.handPick();
-        }
-        const std::string onScreen = active;
-        // As Renderer::hearRequest: a new request, or Auto's mark on the style on screen (a mark is read once).
-        const bool fresh = !sw.heard(asked);
-        if (fresh || (live && asked == onScreen)) {
-            const int mark = live ? cause : tc::kNotAuto;
-            cause = tc::kNotAuto;
-            if (fresh || mark != tc::kNotAuto) sw.hear(asked, mark, onScreen, grid, {});
-        }
+        // As Renderer::hearRequest: Auto's mark for the request is read once.
+        const std::string hand = live ? handPick : std::string();
+        handPick.clear();
+        sw.ask(asked, active, live, hand,
+               [this](const std::string&) {
+                   const int mark = cause;
+                   cause = tc::kNotAuto;
+                   return mark;
+               },
+               kDt, grid, {});
         const bool wholeBefore = built.count(asked) != 0;
         const bool ready = stage(asked);
         out.built = ready && !wholeBefore;
@@ -145,6 +162,7 @@ struct Renderer {
             active = asked;
             out.switched = true;
         }
+        if (!layer.empty() && built.count(asked) != 0 && stage(layer) && quarantine != nullptr) quarantine->drew(layer);
         if (quarantine != nullptr && !active.empty()) quarantine->drew(active);
         drawn = sw.params(askedParams);
         if (morphAsked && !sw.holdsMorph()) {
@@ -256,23 +274,39 @@ void testHandPicks() {
         r.cause = tc::kTick;
         r.until(at(2, 1.0f));
         check(r.sw.waiting(), "Auto's change waits");
-        r.hands++;
+        r.handPick = "mine";
         r.frame();
         r.asked = "mine";
         r.askedParams = paramsWith(3.0f);
         const auto f = r.untilSwitched();
         check(f.switched && f.built && r.active == "mine" && r.drawn.speed == 3.0f, "a style picked by hand replaces it, at once");
     }
+    // The hand's request reaches native late (a stalled main thread): Auto's waiting style never comes up meanwhile,
+    // even past its own mark.
+    for (const float stall : {0.3f, 1.0f, 1.9f}) {
+        Renderer r = started(at(3, 3.5f));
+        r.asked = "auto";
+        r.cause = tc::kLook;
+        r.until(at(3, 3.7f));
+        check(r.sw.waiting(), "Auto's look waits for the bar");
+        r.handPick = "mine";
+        const float picked = r.t;
+        bool flashed = false;
+        while (r.t < picked + stall) flashed = flashed || r.frame().switched;
+        check(!flashed && r.active == "first", "a pick by hand of another style holds Auto's off the screen for " + std::to_string(stall) + " s");
+        r.asked = "mine";
+        const auto f = r.untilSwitched();
+        check(f.switched && r.active == "mine", "until the hand's request lands");
+    }
     {
         Renderer r = started(at(1, 1.5f));
         r.asked = "auto";
         r.cause = tc::kTick;
         r.until(at(2, 1.0f));
-        r.hands++;
+        r.handPick = "auto";
         const float picked = r.t;
         const auto f = r.untilSwitched();
-        check(f.switched && f.t - picked <= Switch::kHandSettleSeconds + 2.0f * kDt && !onBar(f),
-              "a pick by hand of the very style Auto waits for lands it at once");
+        check(f.switched && f.t - picked <= kDt + 1e-4f && !onBar(f), "a pick by hand of the very style Auto waits for lands it at once");
     }
 }
 
@@ -355,13 +389,6 @@ std::string freshDir() {
     return (dir / "gl-quarantine" / "drv").string();
 }
 
-bool armedOnDisk(const std::string& dir, const std::string& id) {
-    std::error_code ec;
-    for (const auto& e : fs::directory_iterator(dir, ec)) {
-        if (e.path().filename().string() == "building-" + id) return true;
-    }
-    return false;
-}
 
 // #1442: a style held for its mark stays guarded through the hold: its sentinel is on disk at its first draw, as it
 // is on a style switched in on its build frame.
@@ -395,9 +422,45 @@ void testTheHeldStyleStaysGuarded() {
     }
 }
 
+// A secondary target staged while Auto's change waits (the layer follows the requested style, so it stages exactly
+// then) is guarded alongside the style the change waits for: both sentinels stay on disk.
+void testASecondaryStagedDuringTheHoldStaysGuarded() {
+    const std::string dir = freshDir();
+    StyleQuarantine q;
+    q.open(dir, "test", 0);
+    Renderer r = started(at(1, 1.5f));
+    r.quarantine = &q;
+    r.asked = "waits";
+    r.cause = tc::kTick;
+    while (r.built.count("waits") == 0) r.frame();
+    check(r.sw.waiting(), "Auto's change is whole and waits for its mark");
+    r.buildFrames = 12;
+    r.layer = "layer";
+    r.quarantineDir = dir;
+    bool layerGuarded = true;
+    bool heldGuarded = true;
+    int staged = 0;
+    r.frame();  // the layer's first attempt arms it
+    while (r.built.count("layer") == 0 && r.t < 20.0f) {
+        const bool waited = r.sw.waiting();
+        const auto f = r.frame();
+        staged++;
+        layerGuarded = layerGuarded && f.layerGuarded;
+        heldGuarded = heldGuarded && (!waited || f.heldGuarded);
+    }
+    check(staged >= 10, "the layer stages over the hold");
+    check(layerGuarded, "the layer staged during the hold is guarded every frame it stages");
+    check(heldGuarded, "and so is the style the change waits for");
+    r.quarantine = nullptr;
+    q.release();
+    std::error_code ec;
+    fs::remove_all(fs::path(dir).parent_path().parent_path(), ec);
+}
+
 }  // namespace
 
 int main() {
+    testASecondaryStagedDuringTheHoldStaysGuarded();
     testTheCausePicksTheMark();
     testParamsHoldUntilTheChangeLands();
     testHandPicks();

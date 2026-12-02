@@ -443,8 +443,6 @@ void Director::step(const GeodeSoundFrame& f, const Emotion::State& heard, float
     const float change = std::max(0.25f, barKnown ? changeBars(s, T) * bar : changeSeconds(s, T));
     // A return morphs, never cuts: at least the tuning's morph.
     const float morph = std::max(change, barKnown ? T[Tune::ReturnMorphBars] * bar : T[Tune::ReturnMorphSeconds]);
-    // What the lean and the arc count in bars: the bar heard, else the tuning's seconds for one (changeSeconds).
-    const float span = barKnown ? bar : changeSeconds(s, T) / changeBars(s, T);
     // Where a look may land: on a downbeat, or anywhere when there is no beat to land on.
     const bool onBar = downbeat || f.beatConf < 0.3f;
     const int section = std::isfinite(f.sectionId) ? static_cast<int>(std::lround(f.sectionId)) : -1;
@@ -547,19 +545,21 @@ void Director::step(const GeodeSoundFrame& f, const Emotion::State& heard, float
     if (firstVisit_ && current_ >= 0 && current_ < kSectionSlots) sections_[static_cast<size_t>(current_)].style = style_;
 
     // The build's lean: in while Form's state is a build, out when it fades. A drop's cut takes it away
-    // with the cut. Form's state changes on a downbeat, so the lean starts there.
+    // with the cut. Form's state changes on a downbeat, so the lean starts there. Over the tuning's bars, or
+    // its seconds with no bar heard (a bar of 0 would land it in one frame).
+    const auto over = [&](Tune bars, Tune seconds) { return barKnown ? T[bars] * bar : T[seconds]; };
     if (sound::dropped(f)) {
         lean_ = 0.0f;
     } else if (state == GEODE_SECTION_BUILD) {
-        lean_ = std::min(1.0f, lean_ + dt / (T[Tune::LeanInBars] * span));
+        lean_ = std::min(1.0f, lean_ + dt / over(Tune::LeanInBars, Tune::LeanInSeconds));
     } else {
-        lean_ = std::max(0.0f, lean_ - dt / (T[Tune::LeanOutBars] * span));
+        lean_ = std::max(0.0f, lean_ - dt / over(Tune::LeanOutBars, Tune::LeanOutSeconds));
     }
 
     // The song's arc: toward the level of Form's section state and the phrases heard, over the tuning's
-    // bars. Form's state and the phrase count change on downbeats; nothing else moves it.
+    // bars (or seconds). Form's state and the phrase count change on downbeats; nothing else moves it.
     const float arcTo = director::arcLevel(state, phrases_, T);
-    const float arcStep = dt / (T[Tune::ArcBars] * span);
+    const float arcStep = dt / over(Tune::ArcBars, Tune::ArcSeconds);
     arc_ = arc_ < arcTo ? std::min(arcTo, arc_ + arcStep) : std::max(arcTo, arc_ - arcStep);
 
     if (commits_ > 0) presence_ += (1.0f - presence_) * (1.0f - std::exp(-dt / 1.0f));

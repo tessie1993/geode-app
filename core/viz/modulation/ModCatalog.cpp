@@ -50,48 +50,8 @@ constexpr std::array<Words, 10> kGroups{{
     {"FORM", "Song form"},
 }};
 
-struct RecipeWords {
-    const char* name;
-    const char* title;
-    const char* sentence;
-};
-
-// One row per EventRecipe, in the menu's order.
-constexpr std::array<RecipeWords, kEventRecipeCount> kRecipes{{
-    {"KICK_PUNCH", "Kick punch", "When the kick hits, push in"},
-    {"SNARE_CRACK", "Snare crack", "When the snare hits, split the colours"},
-    {"HAT_SHIMMER", "Hi-hat shimmer", "On every hi-hat, sparkle"},
-    {"SUB_WEIGHT", "Sub weight", "The sub bass bends the picture"},
-    {"LOUDNESS_GLOW", "Loudness glow", "The louder it gets, the more it glows"},
-    {"SWELL_BREATHE", "Swell breathe", "The longer it stays loud, the wider the view"},
-    {"BUILDUP_RUSH", "Build-up rush", "As the music rises, speed up and tense"},
-    {"SECTION_COLOURS", "New colours on big moments", "When everything jumps at once, change colour"},
-    {"BEAT_TURN", "Kick turn", "Tilt the camera on every kick"},
-    {"TIMBRE_TURN", "New angle every 8 kicks", "Every eighth kick, look elsewhere"},
-    {"PITCH_TINT", "Melody tint", "When the melody moves to a new note, nudge the hue"},
-    {"FLUX_TEXTURE", "Texture on change", "Busy passages ripple and twist"},
-    {"STEREO_SWAY", "Stereo sway", "Follow the sound left and right"},
-    {"BAR_HUE", "Colour every 4 kicks", "Shift the hue on every fourth kick"},
-    {"HIT_CHAOS", "Chaos on hit", "Every hit roughs the picture up"},
-    {"KICK_SWAP", "Kick colour swap", "Every kick swaps between two colourings"},
-    {"KICK_ANGLE", "New angle each kick", "Every kick looks somewhere new"},
-    {"SNARE_ROLL", "Roll every 2nd snare", "Every second snare rolls the camera"},
-    {"MELODY_LIFT", "Melody lift", "The higher the melody, the higher the camera looks"},
-    {"NOTE_HUE", "A colour for each note", "Each note of the melody has its own hue"},
-    {"GLIDE_TWIST", "Slides twist", "When the pitch slides, twist with it"},
-    {"VIBRATO_SHIMMER", "Vibrato shimmer", "A wobbling note makes the picture shimmer"},
-    {"SLIDE_SMEAR", "Slide smear", "When a note slides into the next, smear"},
-    {"SILENCE_FADE", "Fade in the quiet", "When the music stops, dim and close in"},
-    {"RETURN_FLASH", "Back with a flash", "When the sound comes back, flash and push in"},
-    {"BASS_PULL", "Bass pulls you in", "The busier the bass, the closer the view"},
-    {"CLOCK_ORBIT", "Orbit with the music", "The camera circles as fast as the music moves"},
-    {"BAR_TURN", "Turn on the bar", "On the first beat of every bar, turn the view"},
-    {"SCALE_MOOD", "Scale mood", "Bright scales lift the light, tense scales stir the picture"},
-    {"BUILD_AND_DROP", "Build and drop", "Speed up through the build, glow on the drop"},
-}};
-
-// Customize › Music's rows, one per Moment in wire order. The shell draws its own localised label.
-constexpr std::array<Words, kPageMoments> kMoments{{
+// The moments a wave or an envelope can fire on ("On a moment"), one per Moment in wire order.
+constexpr std::array<Words, kSourceMoments> kMoments{{
     {"KICK", "Kick"},
     {"SNARE", "Snare"},
     {"HAT", "Hi-hat"},
@@ -102,24 +62,6 @@ constexpr std::array<Words, kPageMoments> kMoments{{
     {"NEW_SECTION", "New section"},
     {"NOTE", "Note"},
     {"LOUDNESS", "Loudness"},
-}};
-
-struct ActionWords {
-    MusicAction action;
-    const char* name;
-    const char* label;
-    const char* group;
-};
-
-// A moment's action menu in the page's order: what lights the picture, then what moves it; the shell
-// puts a divider where the group changes. Every MusicAction once (mod_document_test).
-constexpr std::array<ActionWords, kMusicActionCount> kActionMenu{{
-    {MusicAction::Flash, "FLASH", "Flash", "LIGHT"},
-    {MusicAction::Colour, "COLOUR", "Colour shift", "LIGHT"},
-    {MusicAction::Zoom, "ZOOM", "Zoom", "MOTION"},
-    {MusicAction::Shake, "SHAKE", "Shake", "MOTION"},
-    {MusicAction::Camera, "CAMERA", "Camera move", "MOTION"},
-    {MusicAction::Warp, "WARP", "Warp", "MOTION"},
 }};
 
 constexpr std::array<float, kBeatChoices> kBeats{{0.0f, 1.0f, 2.0f, 4.0f, 8.0f, 16.0f, 32.0f}};
@@ -168,7 +110,6 @@ std::string build() {
     rangeRow(out, "route.amount", route.amount, reactiontext::kMinAmount, reactiontext::kMaxAmount);
     rangeRow(out, "route.attackSeconds", route.attackSeconds, 0.0f, kRouteRiseMaxSeconds);
     rangeRow(out, "route.releaseSeconds", route.releaseSeconds, 0.0f, kRouteFallMaxSeconds);
-    rangeRow(out, "music.strength", 1.0f, 0.0f, kMaxMomentStrength);
     for (int i = 0; i < kBeatChoices; ++i) {
         const int beats = static_cast<int>(kBeats[static_cast<size_t>(i)]);
         const std::string label = beats == 0 ? "Free" : std::to_string(beats) + (beats == 1 ? " beat" : " beats");
@@ -208,16 +149,9 @@ std::string build() {
         const ReactSourceInfo& s = reactSourceInfo(static_cast<ReactSource>(i));
         out += row("react", i, s.name, s.label) + "|" + s.group + (s.event ? "|1\n" : "|0\n");
     }
-    for (int i = 0; i < kEventRecipeCount; ++i) {
-        const RecipeWords& r = kRecipes[static_cast<size_t>(i)];
-        out += row("recipe", i, r.name, r.title) + "|" + r.sentence + "\n";
-    }
-    for (int i = 0; i < kPageMoments; ++i) {
+    for (int i = 0; i < kSourceMoments; ++i) {
         const Words& w = kMoments[static_cast<size_t>(i)];
         out += row("moment", i, w.name, w.label) + "\n";
-    }
-    for (const ActionWords& a : kActionMenu) {
-        out += row("music", static_cast<int>(a.action), a.name, a.label) + "|" + a.group + "\n";
     }
     return out;
 }

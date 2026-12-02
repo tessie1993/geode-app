@@ -8,13 +8,12 @@ namespace geode::viz {
 
 // What one renderer's reaction matrix plays, and when to work it out again (#750).
 //
-// The routes are a pure function of four inputs: the scene playing (geode_viz_set_scene, and each switch of
-// an export's style schedule, so a take's later styles play their own DNA, #352), the params' reactSeed, the user's routes and
-// Customize › Music's hand mask. With no list of the user's that is the style's DNA (buildStyleDna); with one
-// it is mergeHand, the hand winning per moment. Building the DNA every frame would be wasted work, so this
-// keeps the inputs and resolves only when they differ from the ones it last resolved. The mask means
-// nothing without a list of the user's, so the hand is normalised first (no user: mask 0) and a mask change
-// alone does not re-resolve the DNA.
+// The routes are a pure function of three inputs: the scene playing (geode_viz_set_scene, and each switch of
+// an export's style schedule, so a take's later styles play their own DNA, #352), the params' reactSeed and the
+// user's list (the caller leaves it Auto while the hand mask does not hand it the matrix). With no list of the
+// user's that is the style's DNA (buildStyleDna); with one it is the user's list (mergeHand). Building the DNA
+// every frame would be wasted work, so this keeps the inputs and resolves only when they differ from the ones it
+// last resolved. A list that is not the user's is normalised to nothing, so its routes alone never re-resolve.
 //
 // Pure: the style's traits come through `traits` (SceneRegistry on the device, a stub on the host), so
 // core/tests/reaction_resolve_test can drive it. Not thread-safe; geode_viz guards it.
@@ -31,7 +30,7 @@ public:
 
     void setSeed(int seed) { seed_ = seed; }
 
-    // The user's side: `hand.user` false is "all Auto", whatever its routes and mask say.
+    // The user's side: `hand.user` false is "all Auto", whatever its routes say.
     void setHand(const HandRoutes& hand) { hand_ = normalised(hand); }
 
     // True when the inputs differ from the ones last resolved (or nothing was resolved yet) and a scene is
@@ -60,7 +59,6 @@ private:
         n.user = true;
         n.count = h.count < 0 ? 0 : (h.count > ReactionEngine::kRoutes ? ReactionEngine::kRoutes : h.count);
         for (int i = 0; i < n.count; ++i) n.routes[static_cast<size_t>(i)] = h.routes[static_cast<size_t>(i)];
-        n.mask = h.mask & hand::kAll;
         return n;
     }
 
@@ -71,7 +69,7 @@ private:
     }
 
     static bool same(const HandRoutes& a, const HandRoutes& b) {
-        if (a.user != b.user || a.count != b.count || a.mask != b.mask) return false;
+        if (a.user != b.user || a.count != b.count) return false;
         for (int i = 0; i < a.count; ++i) {
             if (!same(a.routes[static_cast<size_t>(i)], b.routes[static_cast<size_t>(i)])) return false;
         }

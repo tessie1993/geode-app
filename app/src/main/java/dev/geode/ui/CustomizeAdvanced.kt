@@ -85,12 +85,15 @@ internal fun ProCrown(modifier: Modifier = Modifier) {
     )
 }
 
+/** One edit of the reactions, as `ModulationController.editReactions` takes it: a `ModulationNative.MOD_EDIT_*` and its values. */
+internal typealias ReactionsEdit = (op: Int, a: Int, b: Int, value: Float) -> Unit
+
 /**
  * Music › Reactions: the route list.
  *
  * Shows the style's own reactions until the user edits one; the first edit copies them into the
- * user's own list, and "Use the style's own reactions" drops it again. The moments and their recipes
- * are Music › Moments, and the reaction strength is Music's Basics.
+ * user's own list, and "Use the style's own reactions" drops it again. What happens on each event of the
+ * song is Music › Song events, and the reaction strength is Music's Basics.
  */
 @Composable
 internal fun ReactionsSection(
@@ -109,8 +112,8 @@ internal fun ReactionsSection(
             stringResource(R.string.customize_reactions_hint_own)
         },
     )
-    // What plays: with moments set on Customize › Music, the user's routes there and the live DNA elsewhere
-    // (native's merge), so an edit here starts from the matrix as it sounds and makes the whole list the user's.
+    // What plays (the user's list, else the live DNA), so an edit here starts from the matrix as it sounds and makes
+    // the whole list the user's.
     val routes =
         remember(sceneId, p.int("reactSeed"), reactions, handMask) {
             ModulationNative.modRoutesPlaying(sceneId, p.int("reactSeed"), reactions, handMask)

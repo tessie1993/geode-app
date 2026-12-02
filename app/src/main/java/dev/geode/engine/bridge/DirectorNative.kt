@@ -84,19 +84,13 @@ object DirectorNative {
     external fun shaderOverride(styleId: String): String?
 
     /**
-     * Customize › Music's hand mask (core/viz Reactions.hpp `hand::`): bit i is moment i set by hand,
-     * [HAND_UNCLAIMED] every source no moment claims, [GeodeNative.HAND_ALL] a whole list of the user's. Process-wide like
-     * [directorSet]: every renderer's director keeps its hands off those moments. Without a list of the user's
-     * ([hasUser] false) native counts the mask as 0, so a stale mask cannot switch off the director's routes.
+     * The hand mask (core/viz/modulation/Reactions.hpp `hand::`): [GeodeNative.HAND_ALL] while the user's own route list
+     * plays, 0 while the style's DNA does. Process-wide like [directorSet]: every renderer plays the same list and every
+     * director keeps its hands off it. Without a list of the user's ([hasUser] false) native counts the mask as 0, so a
+     * stale mask cannot switch off the director's routes.
      */
     external fun handSet(
         mask: Int,
         hasUser: Boolean,
     )
-
-    /** Bit per Music action whose target reaches [styleId] (geode_music_actions_for). */
-    external fun musicActionsFor(styleId: String): Int
-
-    /** Mirrors GEODE_HAND_UNCLAIMED. */
-    const val HAND_UNCLAIMED: Int = 0x40000000
 }

@@ -150,20 +150,15 @@ GEODE_API void        geode_style_quarantine_deaths(const int* pids, const int64
 GEODE_API int         geode_style_quarantine_suspects(const char* cache_dir, int* out, int capacity);
 /* The styles every user may keep (the app's FreeTier), one id a line: a proven one stands in for a quarantined style. */
 GEODE_API void        geode_style_quarantine_free_styles(const char* ids);
-/* Customize › Music, "the hand wins per moment" (core/viz Reactions.hpp hand::, ReactionDna.hpp). The hand mask
-   is bit i for moment i (GEODE_MUSIC_MOMENTS, in the page's order) plus GEODE_HAND_UNCLAIMED for every source
-   no moment claims; GEODE_HAND_ALL is a whole list of the user's (the route editor, a list saved before the
-   mask). The routes themselves, and every read and edit of them, are api/geode_modulation_api.h's.
-   geode_hand_set is process-wide like geode_director_set: every renderer's director keeps off those moments.
-   has_user 0 (no list of the user's: the DNA plays) makes the mask count as 0, whatever its bits. */
-#define GEODE_MUSIC_MOMENTS 10
-#define GEODE_MUSIC_ACTIONS 6
+/* The hand mask saved beside the user's reaction routes (core/viz/modulation/Reactions.hpp hand::): GEODE_HAND_ALL while
+   the user's own list (Customize › Music › Reactions) plays in place of the style's DNA, 0 while the DNA plays. A mask
+   without GEODE_HAND_UNCLAIMED (one the retired Moments page saved, a bit per moment) counts as 0. The routes
+   themselves, and every read and edit of them, are api/geode_modulation_api.h's. geode_hand_set is process-wide like
+   geode_director_set: every renderer's director keeps off the user's list. has_user 0 (no list of the user's: the DNA
+   plays) makes the mask count as 0, whatever its bits. */
 #define GEODE_HAND_UNCLAIMED 0x40000000u
 #define GEODE_HAND_ALL 0x400003FFu
 GEODE_API void        geode_hand_set(unsigned mask, int has_user);
-/* Modulation targets (core/viz/modulation/ModTargets, #642): bit per Music action whose target reaches `style_id`, so the
-   shell hides a chip the style ignores. */
-GEODE_API unsigned    geode_music_actions_for(const char* style_id);
 /* The phone's tilt for the camera's "Tilt phone to look" (viz/input/GyroLook): one game rotation vector reading
    (quaternion x, y, z, w) on a screen at display_rotation (Surface.ROTATION_*, 0..3), latched for the next
    geode_viz_frame. The first reading after an off (or on a new handle) starts a session, whose first frame

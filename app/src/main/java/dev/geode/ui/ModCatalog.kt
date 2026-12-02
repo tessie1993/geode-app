@@ -9,13 +9,13 @@ internal data class ModWord(
     val ordinal: Int,
     val name: String,
     val label: String,
-    /** The row's further fields: a reaction source's group key and event mark, a recipe's sentence. */
+    /** The row's further fields: a reaction source's group key and event mark. */
     val more: List<String> = emptyList(),
 )
 
 /**
  * What the modulation editors show, read once from native (core/viz/ModCatalog, `geode_mod_catalog_text`):
- * every wave shape, source, direction, curve, band, mode, target and recipe, Music's moments and actions,
+ * every wave shape, source, direction, curve, band, mode, target and moment,
  * the slider ranges and the slot counts. The editors keep no list, range or default of their own; this
  * only splits the rows.
  *
@@ -41,7 +41,7 @@ internal object ModCatalog {
         }
     }
 
-    /** Every row of one [kind] (`target`, `source`, `wave`, `react`, `recipe`, ...), in native's order. */
+    /** Every row of one [kind] (`target`, `source`, `wave`, `react`, `moment`, ...), in native's order. */
     fun words(kind: String): List<ModWord> = words[kind].orEmpty()
 
     /** The words a picker shows for [ordinal] of [kind]; empty for one native does not list. */
@@ -53,7 +53,7 @@ internal object ModCatalog {
     /** A slot count: `waves`, `envelopes` or `routes`. */
     fun count(name: String): Int = row("count", name)?.getOrNull(2)?.toIntOrNull() ?: 0
 
-    /** A slider's reach, `lfo.depth` to `music.strength`. */
+    /** A slider's reach, `lfo.depth` to `route.releaseSeconds`. */
     fun range(name: String): ClosedFloatingPointRange<Float> {
         val r = row("range", name)
         return (r?.getOrNull(MIN)?.toFloatOrNull() ?: 0f)..(r?.getOrNull(MAX)?.toFloatOrNull() ?: 1f)

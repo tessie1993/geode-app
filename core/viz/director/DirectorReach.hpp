@@ -46,7 +46,8 @@ std::shared_ptr<const Kept> kept();
 //
 // It keeps off: kept controls and categories, controls the style on screen does not reach, the palette
 // and the dials the look already decides, a control the user moved since the last moment (until the
-// next), and the Drop and New section moments and every source the hand mask gives the user.
+// next), and, while the user's own route list plays (the hand mask), the Drop and New section moments and every
+// sound follower.
 //
 // No tempo anywhere: moments come from the director, every time is in seconds.
 // A pure function of (inputs, dt); state resets with the renderer.

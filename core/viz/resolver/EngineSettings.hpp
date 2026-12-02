@@ -26,7 +26,7 @@ struct EngineSettings {
     std::shared_ptr<const viz::director::Kept> kept;          // Customize's keep set; null keeps nothing
     // Customize › Look's palette stack (viz/colour/Palette). Null: the look keeps none and its old colour params draw.
     std::shared_ptr<const viz::palette::Stack> palettes;
-    std::uint32_t handMask = 0;       // Customize › Music: the moments set by hand (viz::hand); an export pins it for its route merge
+    std::uint32_t handMask = 0;       // whether the user's own route list plays (viz::hand); an export pins it for its route merge
     bool reducedMotion = false;       // the system's reduced motion, applied by the clamp
 };
 

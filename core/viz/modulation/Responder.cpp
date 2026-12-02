@@ -33,7 +33,7 @@ bool needsTempo(int row) { return row == static_cast<int>(Moment::Beat) || row =
 float triggerValue(int row, const ReactSignals& signals) {
     if (row == static_cast<int>(Moment::KeyChange)) return signals.keyChange();
     if (row == static_cast<int>(Moment::Collide)) return 0.0f;  // the picture's event: Bank::hear gives its strength
-    return signals.value(hand::trigger(static_cast<Moment>(row)));
+    return signals.value(momentTrigger(static_cast<Moment>(row)));
 }
 
 // How strongly the event holds now: what a While response's gate and a Follow response read.

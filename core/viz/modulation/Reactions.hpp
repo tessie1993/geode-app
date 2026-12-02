@@ -91,7 +91,8 @@ enum class ReactSource {
     LoudnessMomentary, LoudnessShortTerm, Busy, Drive,
     // The beat grid: waves on Rhythm's own phases, 0..1, 1 on the beat. Sin/Tri N run once every N beats, aligned to
     // the bar and phrase (4 is the bar in 4/4); BarSin is once a bar in any metre; PhraseRamp rises through the
-    // 8-bar phrase. While no beat is locked they glide to 0.5 over about a second.
+    // 8-bar phrase (a phase, like PhrasePhase). While no beat is locked they glide to 0.5 over about a second, and
+    // over a jump of Rhythm's grid they dip to 0.5 and back rather than race through the beats between.
     BeatSin1, BeatSin2, BeatSin4, BeatSin8, BeatTri1, BeatTri2, BeatTri4, BeatTri8, BarSin, PhraseRamp,
     // Band spikes: the band's fast envelope over its ~4 s mean, less one, 0..1 (MilkDrop's bass over bass_att):
     // a steady band reads 0, a rise to twice its level reads 1.
@@ -231,13 +232,16 @@ private:
     float candidateSeconds_ = 0.0f;
     bool keyKnown_ = false;
     float keyChange_ = 0.0f;
-    // The beat grid: its own position in the phrase (beats), pulled onto Rhythm's so a re-snapped grid glides; the
-    // metre it reads (3 or 4 beats a bar); whether the beat counts as locked; and the waves' swing, 0 (resting at
-    // 0.5) … 1.
+    // The beat grid: its own position in the phrase (beats), pulled onto Rhythm's; the metre it reads (3 or 4 beats a
+    // bar); whether the beat counts as locked and how long the certainty has held over the lock line; the waves'
+    // swing, 0 (resting at 0.5) … 1; and the dip over a jump of Rhythm's grid, 1 … 0 while it moves there.
     float gridBeats_ = 0.0f;
     int gridMeter_ = 4;
     bool gridLocked_ = false;
+    float gridLockSeconds_ = 0.0f;
     float gridSwing_ = 0.0f;
+    float gridDip_ = 1.0f;
+    bool gridDipping_ = false;
 };
 
 // ── Moments: the music's events ─────────────────────────────────────────────────────────────────────

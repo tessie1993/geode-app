@@ -300,7 +300,7 @@ constexpr std::array<ReactSourceInfo, kReactSourceCount> kSourceInfo = {{
     {"BEAT_TRI_4", "Triangle, every 4 beats", "BEAT_GRID", false},
     {"BEAT_TRI_8", "Triangle, every 8 beats", "BEAT_GRID", false},
     {"BAR_SIN", "Sine, every bar", "BEAT_GRID", false},
-    {"PHRASE_RAMP", "Ramp through the phrase", "BEAT_GRID", false},
+    {"PHRASE_RAMP", "Ramp through the phrase", "BEAT_GRID", false, Circle::Phase},
     {"BASS_SPIKE", "Bass spike", "LEVELS", false},
     {"MID_SPIKE", "Mids spike", "LEVELS", false},
     {"TREBLE_SPIKE", "Treble spike", "LEVELS", false},
@@ -388,12 +388,18 @@ constexpr float kSectionLearn = 0.5f;
 constexpr float kChordMotionSeconds = 1.5f;
 constexpr float kChordMotionFull = 0.25f;
 
-// The beat grid counts as locked from Rhythm's lock line (its kLockOn) until below its unlock line (kTrustedBeat),
-// with a tempo heard. Its position is pulled onto Rhythm's over kGridPullSeconds; the swing fades over
-// kGridFadeSeconds. The metre is the one m for which barPhase × m − beatPhase is whole (residue under kMeterFits,
-// the other over kMeterMisses).
+// The beat grid counts as locked once the certainty has held over Rhythm's lock line (its kLockOn) for its lock delay
+// (kLockAfter: until then Rhythm's phases are its hit clock's), until it falls below the unlock line (kTrustedBeat)
+// or the tempo is gone. Its position is pulled onto Rhythm's over kGridPullSeconds while they are under
+// kGridJumpBeats apart; a jump of Rhythm's grid (a phase re-snap, a re-slotted downbeat, a new phrase start) dips
+// the waves to 0.5 over kGridDipSeconds, moves them there and brings them back, never racing through the beats
+// between. The swing fades over kGridFadeSeconds. The metre is the one m for which barPhase × m − beatPhase is whole
+// (residue under kMeterFits, the other over kMeterMisses).
 constexpr float kGridLockOn = 0.35f;
+constexpr float kGridLockAfter = 1.0f;
 constexpr float kGridPullSeconds = 0.12f;
+constexpr float kGridJumpBeats = 0.25f;
+constexpr float kGridDipSeconds = 0.15f;
 constexpr float kGridFadeSeconds = 1.0f;
 constexpr float kMeterFits = 0.05f;
 constexpr float kMeterMisses = 0.15f;
@@ -460,7 +466,10 @@ void ReactSignals::reset() {
     gridBeats_ = 0.0f;
     gridMeter_ = 4;
     gridLocked_ = false;
+    gridLockSeconds_ = 0.0f;
     gridSwing_ = 0.0f;
+    gridDip_ = 1.0f;
+    gridDipping_ = false;
 }
 
 bool ReactSignals::isTrigger(ReactSource s) {
@@ -679,29 +688,54 @@ void ReactSignals::stepDerived(const GeodeSoundFrame& f, float dt, const sound::
     // The beat grid. Unlocked, the position runs on at the last tempo (or holds with none) while the swing fades.
     const float bpm = std::clamp(clean(f.bpm), 0.0f, GEODE_SOUND_BPM_FASTEST);
     const float conf = clean(f.beatConf);
-    gridLocked_ = bpm > 0.0f && conf >= (gridLocked_ ? kTrustedBeat : kGridLockOn);
-    const float beatPhase = std::clamp(clean(f.beatPhase), 0.0f, 1.0f);
     if (gridLocked_) {
+        gridLocked_ = bpm > 0.0f && conf >= kTrustedBeat;
+        gridLockSeconds_ = 0.0f;
+    } else {
+        gridLockSeconds_ = bpm > 0.0f && conf >= kGridLockOn ? gridLockSeconds_ + dt : 0.0f;
+        gridLocked_ = gridLockSeconds_ >= kGridLockAfter - 1e-4f;
+    }
+    const float beatPhase = std::clamp(clean(f.beatPhase), 0.0f, 1.0f);
+    const auto wrap = [](float b, int meter) {
+        const float phrase = static_cast<float>(kBarsInPhrase * meter);
+        return b - phrase * std::floor(b / phrase);
+    };
+    if (bpm > 0.0f) gridBeats_ += bpm / 60.0f * dt;
+    if (gridLocked_) {
+        // The metre Rhythm's bar shows, and where its grid is in the phrase: whole beats from the phrase phase, the
+        // part beat from the beat phase. A new metre is a jump of the grid like any other.
         const float barPhase = std::clamp(clean(f.barPhase), 0.0f, 1.0f);
         const auto residue = [&](int meter) {
             const float r = barPhase * static_cast<float>(meter) - beatPhase;
             return std::fabs(r - std::round(r));
         };
         const int other = gridMeter_ == 4 ? 3 : 4;
-        if (residue(other) < kMeterFits && residue(gridMeter_) > kMeterMisses) gridMeter_ = other;
-    }
-    const float phraseBeats = static_cast<float>(kBarsInPhrase * gridMeter_);
-    const auto wrap = [phraseBeats](float b) { return b - phraseBeats * std::floor(b / phraseBeats); };
-    if (bpm > 0.0f) gridBeats_ += bpm / 60.0f * dt;
-    if (gridLocked_) {
-        const float whole = std::round(std::clamp(clean(f.phrasePhase), 0.0f, 1.0f) * phraseBeats - beatPhase);
-        float off = wrap(whole + beatPhase) - wrap(gridBeats_);
+        const int meter = residue(other) < kMeterFits && residue(gridMeter_) > kMeterMisses ? other : gridMeter_;
+        const float phraseBeats = static_cast<float>(kBarsInPhrase * meter);
+        const float target = wrap(std::round(std::clamp(clean(f.phrasePhase), 0.0f, 1.0f) * phraseBeats - beatPhase) + beatPhase, meter);
+        float off = target - wrap(gridBeats_, meter);
         off -= phraseBeats * std::round(off / phraseBeats);
-        gridBeats_ += gridSwing_ <= 0.0f ? off : off * onePoleK(dt, kGridPullSeconds);
+        const bool jumped = meter != gridMeter_ || std::fabs(off) >= kGridJumpBeats;
+        if (gridSwing_ > 0.0f && (gridDipping_ || jumped)) {
+            gridDipping_ = true;
+            gridDip_ = std::max(gridDip_ - dt / kGridDipSeconds, 0.0f);
+        }
+        if (gridSwing_ <= 0.0f || (gridDipping_ && gridDip_ <= 0.0f)) {
+            gridBeats_ = target;
+            gridMeter_ = meter;
+            gridDipping_ = false;
+        } else if (!gridDipping_) {
+            gridBeats_ += off * onePoleK(dt, kGridPullSeconds);
+        }
+    } else {
+        gridDipping_ = false;
     }
-    gridBeats_ = wrap(gridBeats_);
+    if (!gridDipping_) gridDip_ = std::min(gridDip_ + dt / kGridDipSeconds, 1.0f);
+    gridBeats_ = wrap(gridBeats_, gridMeter_);
+    const float phraseBeats = static_cast<float>(kBarsInPhrase * gridMeter_);
     gridSwing_ = std::clamp(gridSwing_ + (gridLocked_ ? dt : -dt) / kGridFadeSeconds, 0.0f, 1.0f);
-    const float swing = gridSwing_ * gridSwing_ * (3.0f - 2.0f * gridSwing_);
+    const auto ease = [](float x) { return x * x * (3.0f - 2.0f * x); };
+    const float swing = ease(gridSwing_) * ease(gridDip_);
     const auto rest = [swing](float wave) { return 0.5f + (wave - 0.5f) * swing; };
     const auto sine = [](float phase) { return 0.5f + 0.5f * std::cos(kTwoPi * phase); };
     const auto tri = [](float phase) { return std::fabs(1.0f - 2.0f * phase); };

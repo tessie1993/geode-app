@@ -268,7 +268,7 @@ void aStyleLeftBeforeItsDrawsStopsGuarding() {
     check(!fs::exists(dir + "/last-crash.txt"), "a style picked past is never struck by a later crash");
 }
 
-// The surface stops drawing (home, the lock screen, a hidden wallpaper) and the context is kept.
+// The surface stops drawing (home, the lock screen, an in-app hide) and the context is kept.
 void aPauseDisarmsAndDrawingOnRearms() {
     const std::string dir = freshDir("pause");
     {
@@ -312,13 +312,13 @@ void twoArmedStylesAreNoStrike() {
     {
         Process p(1001);
         StyleQuarantine live(p.sentinels, p.deaths);
-        StyleQuarantine wallpaper(p.sentinels, p.deaths);
+        StyleQuarantine cast(p.sentinels, p.deaths);
         live.open(dir, "Mali-G57", 0);
-        wallpaper.open(dir, "Mali-G57", 0);
+        cast.open(dir, "Mali-G57", 0);
         live.arm("silk_bloom");
-        wallpaper.arm("hollow_roots");
+        cast.arm("hollow_roots");
         live.abandon();
-        wallpaper.abandon();
+        cast.abandon();
     }
     Run run(1002);
     run.open(dir);
@@ -354,22 +354,22 @@ void twoRenderersShareOneSentinel() {
     const std::string dir = freshDir("shared");
     Process p(1201);
     StyleQuarantine live(p.sentinels, p.deaths);
-    StyleQuarantine wallpaper(p.sentinels, p.deaths);
+    StyleQuarantine cast(p.sentinels, p.deaths);
     live.open(dir, "PowerVR D-Series DXT-48-1536", 0);
     live.arm("hollow_roots");
-    wallpaper.open(dir, "PowerVR D-Series DXT-48-1536", 0);
+    cast.open(dir, "PowerVR D-Series DXT-48-1536", 0);
     check(fs::exists(dir + "/building-hollow_roots"), "a second renderer's open does not set a live sentinel aside");
-    wallpaper.arm("hollow_roots");
+    cast.arm("hollow_roots");
     live.release();
     check(fs::exists(dir + "/building-hollow_roots"), "one renderer's release does not unguard the other's build");
     live.arm("hollow_roots");
     prove(live, "hollow_roots");
     check(!fs::exists(dir + "/building-hollow_roots"), "one renderer's proof takes it down for every holder");
-    wallpaper.frame("", 0.0);
-    wallpaper.drew("hollow_roots");
-    check(wallpaper.proven("hollow_roots"), "the other renderer learns it is proven");
-    wallpaper.release();
-    wallpaper.arm("hollow_roots");
+    cast.frame("", 0.0);
+    cast.drew("hollow_roots");
+    check(cast.proven("hollow_roots"), "the other renderer learns it is proven");
+    cast.release();
+    cast.arm("hollow_roots");
     check(!fs::exists(dir + "/building-hollow_roots"), "and never arms it again");
 }
 
@@ -472,26 +472,70 @@ void anOverrideMayTryAQuarantinedStyle() {
           "without the override it is off again");
 }
 
-// Renderer::resolveActiveScene's choice, frame by frame: the id it stages and hands readyScene.
+// Renderer::resolveActiveScene's choice, frame by frame: the id it stages and hands readyScene. The candidates are
+// the proven free styles, then the light fallback (pool).
 void aQuarantinedStyleGetsAStandInEveryFrame() {
     ScenePrep prep;
-    prep.fail("flame_veil", "off", ScenePrep::Lasting::Yes);
-    const std::string requested = "flame_veil";
-    const std::string fallback = "neon_chrome_sea";
+    prep.fail("neon_chrome_sea", "off", ScenePrep::Lasting::Yes);
+    const std::string requested = "neon_chrome_sea";
+    const std::vector<std::string> candidates = {"glass_orb", "pool"};
     std::string onScreen;
     for (int frame = 0; frame < 5; ++frame) {
-        const std::string& staged = prep.stageFor(requested, onScreen, fallback);
-        check(staged == fallback, "with nothing on screen, the free first style stands in, every frame");
+        const std::string& staged = prep.stageFor(requested, onScreen, candidates);
+        check(staged == "glass_orb", "with nothing on screen, a proven free style stands in, every frame");
         onScreen = staged;  // built: the next frame draws it, and nothing stays pending
     }
-    check(prep.stageFor(requested, "glass_orb", fallback) == "glass_orb", "a style already on screen stays");
-    check(prep.stageFor("opal_drop", "glass_orb", fallback) == "opal_drop", "a style that is not off draws itself");
+    check(prep.stageFor(requested, "nebula_dust", candidates) == "nebula_dust", "a style already on screen stays");
+    check(prep.stageFor("opal_drop", "nebula_dust", candidates) == "opal_drop", "a style that is not off draws itself");
     prep.fail("glass_orb", "did not load");
-    check(prep.stageFor(requested, "glass_orb", fallback) == fallback, "a stand-in that failed to build falls through to the next");
-    prep.fail(fallback, "did not load");
-    check(prep.stageFor(requested, "glass_orb", fallback) == requested, "with none left the request stays, as any failed style");
-    prep.setOverridden({"flame_veil"});
-    check(prep.stageFor(requested, "", fallback) == requested, "an overridden style is not stood in for");
+    check(prep.stageFor(requested, "", candidates) == "pool", "a stand-in that failed to build falls through to the next");
+    prep.fail("pool", "did not load");
+    check(prep.stageFor(requested, "", candidates) == requested, "with none left the request stays, as any failed style");
+    prep.setOverridden({"neon_chrome_sea"});
+    check(prep.stageFor(requested, "", candidates) == requested, "an overridden style is not stood in for");
+}
+
+void theFallbackIsNeverTheRequest() {
+    ScenePrep prep;
+    prep.fail("pool", "off", ScenePrep::Lasting::Yes);
+    check(prep.stageFor("pool", "", std::vector<std::string>{"pool", "glass_orb"}) == "glass_orb",
+          "the light fallback quarantined and requested: the next candidate, not itself");
+    check(prep.stageFor("pool", "", std::vector<std::string>{"pool"}) == "pool" && prep.failed("pool"),
+          "with no other candidate nothing is built (it stays failed), never the quarantined style");
+}
+
+// The app's word came after the style was already built and drawing in this process: it has survived here.
+void aLateQuarantineLeavesTheStyleOnScreen() {
+    ScenePrep prep;
+    const std::vector<std::string> candidates = {"glass_orb", "pool"};
+    check(prep.stageFor("flame_veil", "flame_veil", candidates) == "flame_veil", "drawing before the quarantine");
+    prep.fail("flame_veil", "off", ScenePrep::Lasting::Yes);
+    check(prep.stageFor("flame_veil", "flame_veil", candidates) == "flame_veil", "keeps drawing after it, not swapped mid-session");
+    check(prep.stageFor("flame_veil", "glass_orb", candidates) == "glass_orb", "picked again later, it is stood in for");
+}
+
+void aReusedPidMatchesItsFirstDeathAfterTheSentinel() {
+    const std::string dir = freshDir("reuse");
+    dieWhileBuilding(dir, "opal_drop", 1601);
+    Run run(1602);
+    run.open(dir);
+    // pid 1601 died (a driver crash) and was later reused by a process that was swiped away.
+    run.tell({{1601, nowMs() + 60000, Verdict::Other}, {1601, nowMs() + 30000, Verdict::Crash}});
+    check(has(slurp(dir + "/strikes.txt"), "opal_drop 1"), "the earliest record after the sentinel is its death");
+}
+
+void theAppReadsOnlyTheSuspectsRecords() {
+    const std::string root = freshDir("suspects");
+    check(StyleQuarantine::suspectPids(root).empty(), "no list, no suspect");
+    const std::string a = root + "/gl-quarantine/aaaa";
+    const std::string b = root + "/gl-quarantine/bbbb";
+    fs::create_directories(a);
+    fs::create_directories(b);
+    std::ofstream(a + "/building-opal_drop") << "1701 " << nowMs() << "\n";
+    std::ofstream(a + "/building-junk") << "junk\n";
+    std::ofstream(b + "/left-1702-123-silk_web").close();
+    std::ofstream(b + "/strikes.txt") << "silk_web 1\n";
+    check(StyleQuarantine::suspectPids(root) == std::vector<int>{1701, 1702}, "armed and set-aside sentinels name their processes");
 }
 
 }  // namespace
@@ -516,6 +560,10 @@ int main() {
     forgiveKeepsQuarantinedStyles();
     anOverrideMayTryAQuarantinedStyle();
     aQuarantinedStyleGetsAStandInEveryFrame();
+    theFallbackIsNeverTheRequest();
+    aLateQuarantineLeavesTheStyleOnScreen();
+    aReusedPidMatchesItsFirstDeathAfterTheSentinel();
+    theAppReadsOnlyTheSuspectsRecords();
     if (failures == 0) std::printf("style_quarantine_test: all checks passed\n");
     return failures == 0 ? 0 : 1;
 }

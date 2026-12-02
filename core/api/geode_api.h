@@ -145,6 +145,11 @@ GEODE_API size_t      geode_shader_override(const char* style_id, char* out, siz
 #define GEODE_DEATH_OTHER 1
 #define GEODE_DEATH_CRASH 2
 GEODE_API void        geode_style_quarantine_deaths(const int* pids, const int64_t* times_ms, const int* verdicts, int count);
+/* The pids of dead processes whose sentinels wait under cache_dir: the only exit records worth reading. Writes up to
+ * capacity into out; returns how many there are. */
+GEODE_API int         geode_style_quarantine_suspects(const char* cache_dir, int* out, int capacity);
+/* The styles every user may keep (the app's FreeTier), one id a line: a proven one stands in for a quarantined style. */
+GEODE_API void        geode_style_quarantine_free_styles(const char* ids);
 /* Customize › Music, "the hand wins per moment" (core/viz Reactions.hpp hand::, ReactionDna.hpp). The hand mask
    is bit i for moment i (GEODE_MUSIC_MOMENTS, in the page's order) plus GEODE_HAND_UNCLAIMED for every source
    no moment claims; GEODE_HAND_ALL is a whole list of the user's (the route editor, a list saved before the

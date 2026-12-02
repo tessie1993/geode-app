@@ -475,6 +475,22 @@ void geode_style_quarantine_deaths(const int* pids, const int64_t* times_ms, con
     StyleDeaths::process().tell(std::move(deaths));
 }
 
+int geode_style_quarantine_suspects(const char* cache_dir, int* out, int capacity) {
+    if (!cache_dir) return 0;
+    const std::vector<int> pids = geode::viz::StyleQuarantine::suspectPids(cache_dir);
+    for (int i = 0; out && i < capacity && i < static_cast<int>(pids.size()); ++i) out[i] = pids[static_cast<size_t>(i)];
+    return static_cast<int>(pids.size());
+}
+
+void geode_style_quarantine_free_styles(const char* ids) {
+    std::vector<std::string> list;
+    std::istringstream lines(ids ? ids : "");
+    for (std::string id; std::getline(lines, id);) {
+        if (!id.empty()) list.push_back(id);
+    }
+    geode::viz::FreeStyles::process().set(std::move(list));
+}
+
 size_t geode_shader_override(const char* style_id, char* out, size_t capacity) {
     if (!style_id) return 0;
     const std::string source = geode::viz::shader_overrides::get(style_id);

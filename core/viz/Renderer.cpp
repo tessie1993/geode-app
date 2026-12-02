@@ -723,12 +723,15 @@ void Renderer::openQuarantine() {
     applyQuarantine();
 }
 
-void Renderer::applyQuarantine() {
+bool Renderer::applyQuarantine() {
+    bool added = false;
     for (const std::string& id : quarantine_.quarantined()) {
         if (prep_.quarantined(id)) continue;
         GEODE_LOGW(kTag, "%s is off: it crashed this graphics driver twice", id.c_str());
         prep_.fail(id, build_report::text(id, build_report::Stage::Crash, ""), ScenePrep::Lasting::Yes);
+        added = true;
     }
+    return added;
 }
 
 // A live frame's way to the scene it wants: the built scene, or null while it is still being

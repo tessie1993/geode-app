@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -34,8 +35,8 @@
 // style has drawn kProvenDraws frames over kProvenSeconds. The first open in a process sets leftovers
 // aside as left-<pid>-<ms>-<id> and touches nothing else until the app says how earlier processes died
 // (StyleDeaths::tell). A leftover is a strike only when the exit record of its own process, written after
-// it, is a crash in the graphics driver (or an ANR waiting on the stage) and it was that process's only
-// style armed. Two strikes turn the style off. The live view, the wallpaper, the dream and Cast each own a
+// it, is a driver crash on a thread that draws styles (or an ANR with the stage in the driver) and it was its only
+// style armed. Two strikes turn the style off. The live view, Cast and an export each own a
 // renderer, so opening and arming go through CacheSentinels as the program-binary cache does.
 namespace geode::viz {
 
@@ -92,6 +93,27 @@ private:
     std::atomic<uint64_t> generation_{0};
 };
 
+// The styles every user may keep (the app's FreeTier): a proven one stands in for a quarantined style.
+class FreeStyles {
+public:
+    static FreeStyles& process() {
+        static FreeStyles instance;
+        return instance;
+    }
+    void set(std::vector<std::string> ids) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        ids_ = std::move(ids);
+    }
+    std::vector<std::string> get() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return ids_;
+    }
+
+private:
+    mutable std::mutex mutex_;
+    std::vector<std::string> ids_;
+};
+
 class StyleQuarantine {
 public:
     static constexpr int kStrikes = 2;
@@ -113,6 +135,27 @@ public:
         digest.updateFramed(identity.versionString);
         digest.updateFramed(build);
         return cacheDir + "/gl-quarantine/" + Sha256::hex(digest.digest(), 8);
+    }
+
+    // The pids of dead processes whose sentinels wait under `cacheDir` (armed or set aside), for the app to read
+    // only their exit records.
+    static std::vector<int> suspectPids(const std::string& cacheDir) {
+        std::set<int> pids;
+        std::error_code ec;
+        for (std::filesystem::directory_iterator list(cacheDir + "/gl-quarantine", ec); !ec && list != std::filesystem::directory_iterator();
+             list.increment(ec)) {
+            const std::string dir = list->path().string();
+            for (const std::string& name : namesIn(dir, kPrefix)) {
+                long long pid = 0;
+                std::ifstream(dir + "/" + name) >> pid;
+                if (pid > 0) pids.insert(static_cast<int>(pid));
+            }
+            for (const std::string& name : namesIn(dir, kLeft)) {
+                const long long pid = std::atoll(name.c_str() + std::char_traits<char>::length(kLeft));
+                if (pid > 0) pids.insert(static_cast<int>(pid));
+            }
+        }
+        return {pids.begin(), pids.end()};
     }
 
     // `renderer` and `nowS` only go into last-crash.txt.
@@ -417,13 +460,19 @@ private:
             std::string id;
             const bool parsed = static_cast<bool>(fields >> pid >> dash1 >> ms >> dash2) && dash1 == '-' && dash2 == '-' &&
                                 static_cast<bool>(std::getline(fields, id)) && safeName(id);
-            const auto death = std::find_if(deaths.begin(), deaths.end(), [&](const auto& d) { return d.pid == pid && d.timeMs > ms; });
+            // Its own process's death: the first record of that pid after the sentinel (a pid is reused).
+            auto death = deaths.end();
+            for (auto d = deaths.begin(); d != deaths.end(); ++d) {
+                if (d->pid == pid && d->timeMs > ms && (death == deaths.end() || d->timeMs < death->timeMs)) death = d;
+            }
             if (parsed && death != deaths.end() && death->verdict == StyleDeaths::Verdict::Unknown) continue;
             gone.push_back(path);
             if (parsed && death != deaths.end() && death->verdict == StyleDeaths::Verdict::Crash && provenSet.count(id) == 0) {
                 crashed[death->pid].push_back(id);
             }
         }
+        // The evidence goes first: a death between here and the writes below loses a strike, never counts one twice.
+        for (const auto& path : gone) std::remove(path.c_str());
         if (!crashed.empty()) {
             std::string crash = "driver " + renderer + "\ntime " + std::to_string(nowS) + "\n";
             for (const auto& [pid, ids] : crashed) {
@@ -438,7 +487,6 @@ private:
             }
             writeAtomic(dir + "/last-crash.txt", crash);
         }
-        for (const auto& path : gone) std::remove(path.c_str());
     }
 
     static void strike(const std::string& dir, const std::string& id) {

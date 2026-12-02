@@ -47,7 +47,10 @@ import dev.geode.data.prefs.PrefsSettingsRepository
 import dev.geode.data.releaseGrant
 import dev.geode.diag.ExitKind
 import dev.geode.diag.ExitReasons
+import dev.geode.diag.StyleVerdicts
 import dev.geode.engine.bridge.GeodeNative
+import dev.geode.engine.bridge.VizNative
+import dev.geode.pro.FreeTier
 import dev.geode.util.bestEffort
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -71,11 +74,20 @@ class GeodeContainer(
     val lastExit: Deferred<ExitKind?> =
         appScope.async(Dispatchers.IO) {
             bestEffort(TAG, "stamp the version on this process") { ExitReasons.stampVersion(context) }
-            bestEffort(TAG, "tell the style quarantine how recent processes died") { ExitReasons.tellStyleQuarantine(context) }
             runCatching { ExitReasons(context.applicationContext).record() }
                 .onFailure { RingLog.note(TAG, "last exit reason unreadable", it) }
                 .getOrNull()
         }
+
+    init {
+        // Off the crash dialog's wait (lastExit): the style quarantine's stand-ins and how its suspects died.
+        appScope.launch(Dispatchers.IO) {
+            bestEffort(TAG, "tell the style quarantine") {
+                VizNative.styleQuarantineFreeStyles(FreeTier.freeStyleIds.joinToString("\n"))
+                StyleVerdicts.tell(context)
+            }
+        }
+    }
 
     val prefsFiles = GeodePrefsFiles(context)
 

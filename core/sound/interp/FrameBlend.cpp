@@ -94,6 +94,7 @@ bool FrameReader::read(const AnalysisThread& analysis, int64_t position, GeodeSo
     blendSteps(a, after ? &b : nullptr, position, out);
     emotion = a.emotion;
     emotion.degreeAccent = 0.0f;
+    emotion.epoch = played(a.emotion.epoch);
     if (!primed_) {
         // A first read hears from here on: nothing fired before it. Older than every kept hop, `a` is still to come.
         const bool ahead = a.position > position;
@@ -141,6 +142,8 @@ bool FrameReader::readStill(const AnalysisThread& analysis, GeodeSoundFrame& out
     blendSteps(a, nullptr, newest, out);
     emotion = a.emotion;
     emotion.degreeAccent = 0.0f;
+    // The speaker has not played past where it stands: a start over among the hops ahead of it waits for read().
+    emotion.epoch = epochKnown_ ? epoch_ : played(a.emotion.epoch);
     if (stillAt_ != newest) {
         // The newest hop under this position, or the oldest kept when every kept hop stands here: the one after it
         // is the first here, and every later one repeats its position.
@@ -159,6 +162,18 @@ bool FrameReader::readStill(const AnalysisThread& analysis, GeodeSoundFrame& out
         fire(h, out, emotion, hits);
     });
     return true;
+}
+
+// Any change counts, not only a newer epoch: a speaker that steps back across a start over (its hop and the one
+// before it, read in turn) counts more epochs than the analysis made. That is harmless: a reader of the epoch only
+// forgets what it remembers of Form's sections, and the song's are forgotten at the start over anyway.
+uint32_t FrameReader::played(uint32_t heard) {
+    if (!epochKnown_ || heard != heardEpoch_) {
+        epoch_ = epoch_ + 1 != 0 ? epoch_ + 1 : 1;
+        heardEpoch_ = heard;
+        epochKnown_ = true;
+    }
+    return epoch_;
 }
 
 void FrameReader::heardThrough(const AnalysisThread& analysis, int64_t position) {

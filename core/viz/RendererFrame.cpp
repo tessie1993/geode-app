@@ -17,6 +17,7 @@
 #include "viz/passes/CompositeGrade.hpp"
 #include "viz/passes/EndlessZoom.hpp"
 #include "viz/FrameStep.hpp"
+#include "viz/clock/TimeBase.hpp"
 #include "viz/passes/TwistShape.hpp"
 #include "viz/panel/ParamRandomizer.hpp"
 #include "viz/gl/Quad.hpp"
@@ -83,6 +84,7 @@ float Renderer::beginFrame(double timeSeconds) {
     {
         // Before anything reads it this frame. No analysis yet (nothing heard) leaves the frame silent.
         std::lock_guard<std::mutex> lock(soundLock_);
+        latchTuning();
         // The engine settings, latched once per frame for the resolver.
         frameSettings_ = latchEngineSettings();
         sound::SharedAnalysis* heard = sharedSound_ ? sharedSound_.get() : ownSound_.get();
@@ -131,9 +133,7 @@ float Renderer::beginFrame(double timeSeconds) {
     // The scene clock moves by the picture's step through Clock control's scale: a freeze holds it, a reverse or a
     // stutter's loop sends it back.
     sceneStep_ = sceneClock_.step(dt * musicRate_);
-    timeSeconds_ = std::fmod(timeSeconds_ + sceneStep_, static_cast<double>(kTimeWrapSeconds));
-    // A reverse at the start of the clock stops at 0; it never wraps to the end of the period.
-    if (timeSeconds_ < 0.0) timeSeconds_ = 0.0;
+    timebase::step({sceneStep_, soundHeard_ && (soundFrame_.hardCut > 0.0f || soundFrame_.sectionChange > 0.0f)}, timeSeconds_);
     applyStyleSchedule(dt);
     std::vector<std::pair<std::string, std::string>> pending;
     {
@@ -482,12 +482,13 @@ float Renderer::drawSecondaryTargets(const SceneParams& p, float dt) {
         updateScene(*layerScene_, sceneSound(p), dt);
     } else if (layerScene_) {
         heldLayer_ = layerScene_;
-        glBindFramebuffer(GL_FRAMEBUFFER, fboL_.fbo());
-        glViewport(0, 0, renderWidth_, renderHeight_);
-        glClear(GL_COLOR_BUFFER_BIT);
         layerScene_->setParams(p);
         deliverPcm(*layerScene_);
         updateScene(*layerScene_, sceneSound(p), dt);
+        layerScene_->simulate();
+        glBindFramebuffer(GL_FRAMEBUFFER, fboL_.fbo());
+        glViewport(0, 0, renderWidth_, renderHeight_);
+        glClear(GL_COLOR_BUFFER_BIT);
         const SceneTarget target(fboL_.fbo(), renderWidth_, renderHeight_);
         layerScene_->draw(static_cast<float>(timeSeconds_));
     }
@@ -497,11 +498,12 @@ float Renderer::drawSecondaryTargets(const SceneParams& p, float dt) {
             outgoingScene_ = nullptr;
             outgoingParams_.reset();
         } else {
-            bindSecondaryTarget();
             const SceneParams& op = outgoingParams_ ? *outgoingParams_ : p;
             outgoingScene_->setParams(op);
             deliverPcm(*outgoingScene_);
             updateScene(*outgoingScene_, sceneSound(op), dt);
+            outgoingScene_->simulate();
+            bindSecondaryTarget();
             const SceneTarget target(fboB_.fbo(), renderWidth_, renderHeight_);
             outgoingScene_->draw(static_cast<float>(timeSeconds_));
         }
@@ -533,6 +535,10 @@ void Renderer::drawSceneTarget(Scene& scene, const SceneParams& p, float dt) {
     }
     heldScene_ = &scene;
     heldPose_ = camera_.pose();
+    scene.setParams(p);
+    deliverPcm(scene);
+    updateScene(scene, sceneSound(p), dt);
+    scene.simulate();
     glBindFramebuffer(GL_FRAMEBUFFER, fboA_.fbo());
     glViewport(0, 0, renderWidth_, renderHeight_);
     const float keep = scene.trailRetention(p);
@@ -541,9 +547,6 @@ void Renderer::drawSceneTarget(Scene& scene, const SceneParams& p, float dt) {
     } else {
         glClear(GL_COLOR_BUFFER_BIT);
     }
-    scene.setParams(p);
-    deliverPcm(scene);
-    updateScene(scene, sceneSound(p), dt);
     // After the trail pass: its echo trades fboA_'s framebuffer for its own.
     const SceneTarget target(fboA_.fbo(), renderWidth_, renderHeight_);
     scene.draw(static_cast<float>(timeSeconds_));
@@ -558,6 +561,8 @@ void Renderer::composite(const SceneParams& p, float progress, GLuint targetFbo,
         // last frame's colour (or any depth) into tile memory first.
         static constexpr GLenum kSurfaceAttachments[] = {GL_COLOR, GL_DEPTH};
         glInvalidateFramebuffer(GL_FRAMEBUFFER, 2, kSurfaceAttachments);
+    } else {
+        Framebuffer::discardColorAttachments(GL_FRAMEBUFFER, 1);
     }
     CompositePass::Inputs& in = compositeInputs_;
     in.texA = sceneShown_;
@@ -567,7 +572,6 @@ void Renderer::composite(const SceneParams& p, float progress, GLuint targetFbo,
     fluid::FlowField* ff = overlays_.flow();
     const bool smear = smearWarp_ > 0.0f && ff != nullptr && ff->available();
     in.flowTex = smear ? ff->velocityTex() : compositePass_.zeroTex();
-    in.flowStrength = smear ? smearWarp_ : 0.0f;
     in.progress = progress;
     // The Layers page's mix (base) plus what waves, envelopes, routes and knobs add (the layerMix param).
     in.layerMix = safety::layerMix(frameLayerMix_ + p.layerMix, blendModeFromOrdinal(frameLayerBlend_));
@@ -582,23 +586,28 @@ void Renderer::composite(const SceneParams& p, float progress, GLuint targetFbo,
     in.ratio = static_cast<float>(renderWidth_) / static_cast<float>(renderHeight_);
     in.timeSeconds = static_cast<float>(timeSeconds_);
     const SceneParams& fx = lastFinalParams_;
-    in.postRotationAngle = static_cast<float>(ratePhases_.wrapped(ParamSlot::rotation, grade::kTau));
-    in.twistSeed = styleVariantSeed(activeScene_->id());
     const double birthsWrap = static_cast<double>(kTimeWrapSeconds);
     in.postBirths = births::compute(static_cast<float>(ratePhases_.wrapped(ParamSlot::speed, birthsWrap)), fx.life);
     in.quadVao = quadVao_.get();
-    in.fx = fx;
-    in.gateA = grade::gateFor(activeScene_->family(), activeScene_->drawsCamera()).toVec4();
     Scene* other = outgoingScene_ ? outgoingScene_ : activeScene_;
-    in.gateB = grade::gateFor(other->family(), other->drawsCamera()).toVec4();
     Scene* layer = layerScene_ ? layerScene_ : activeScene_;
-    in.gateL = grade::gateFor(layer->family(), layer->drawsCamera()).toVec4();
-    in.camGateL = layer->drawsCamera() ? 0.0f : 1.0f;
     // The rig's flat projection, for every scene that does not march the 3D pose itself.
     const CameraPose& cam = camera_.pose();
-    in.camFlat = cam.flat;
-    in.camTilt = cam.tilt;
-    in.camGate = {activeScene_->drawsCamera() ? 0.0f : 1.0f, other->drawsCamera() ? 0.0f : 1.0f};
+    composite::Source src;
+    src.fx = fx;
+    src.rotation = static_cast<float>(ratePhases_.wrapped(ParamSlot::rotation, grade::kTau));
+    src.flowStrength = smear ? smearWarp_ : 0.0f;
+    src.time = in.timeSeconds;
+    src.camFlat = cam.flat;
+    src.camTilt = cam.tilt;
+    src.twistSeed = styleVariantSeed(activeScene_->id());
+    src.gateA = grade::gateFor(activeScene_->family(), activeScene_->drawsCamera());
+    src.gateB = grade::gateFor(other->family(), other->drawsCamera());
+    src.gateL = grade::gateFor(layer->family(), layer->drawsCamera());
+    src.cameraA = !activeScene_->drawsCamera();
+    src.cameraB = !other->drawsCamera();
+    src.cameraL = !layer->drawsCamera();
+    in.terms = composite::describe(src);
     // W00: read this frame's latched underlay straight from CompositePass (it owns the texture -
     // see CompositePass.hpp), the same way uFlow above is read from Overlays.
     in.underlayTex = compositePass_.underlayTexOrZero();
@@ -671,10 +680,6 @@ void Renderer::renderFrame(double timeSeconds, GLuint targetFbo) {
     // scene clock's scale (never backwards).
     const float musicDt = wallDt * musicRate_;
     float dt = sceneClock_.sim(musicDt);
-    if (userScale_.load(std::memory_order_relaxed) != appliedUserScale_) {
-        applyRenderScale();
-        restartClock();
-    }
     // Memory pressure (#854): shed the spare scenes on this GL thread; what is drawn is pinned. This reaches
     // a surface that is still drawing, so its passes keep their history (#999); one that pauses sheds more
     // at the pause (trimSpares).
@@ -734,9 +739,12 @@ void Renderer::renderFrame(double timeSeconds, GLuint targetFbo) {
     stepCamera(p, dt);
     const float progress = drawSecondaryTargets(p, dt);
     // A shader style paints its whole frame, so its Trails cannot live in the scene target: they are
-    // the feedback pass's sustain. The particle styles keep their own trail (trailRetention).
-    const bool trails = liveLiquid_ == liquid::Mode::Off && p.trails && scene->family() == SceneFamily::Shader &&
-                        scene->trailRetention(p) <= 0.0f && liquidPass_.ensure(renderWidth_, renderHeight_);
+    // the feedback pass's sustain. The particle styles keep their own trail (trailRetention). Without
+    // Performance's extra effects the pass does not run: Trails are one of the optional passes.
+    const bool trails = liquid::shaderTrailsRun(liveLiquid_ == liquid::Mode::Off, p.trails,
+                                                scene->family() == SceneFamily::Shader, scene->trailRetention(p),
+                                                userPostFx_.load(std::memory_order_relaxed)) &&
+                        liquidPass_.ensure(renderWidth_, renderHeight_, false);
     if (!trails) trailsWereOn_ = false;
     if (trails || liveLiquid_ != liquid::Mode::Off) {
         feedbackIdleSeconds_ = 0.0f;
@@ -780,7 +788,6 @@ void Renderer::renderFrame(double timeSeconds, GLuint targetFbo) {
         if (const GLuint f = uiBlurPass_.beginFrame(blurRegion, width_, height_)) frameFbo = f;
     }
     composite(p, progress, frameFbo, shown);
-    drawEdgeGlow(frameFbo, timeSeconds, dt);
     if (compositeHook_) compositeHook_(frameFbo, width_, height_);
     if (frameFbo != targetFbo || blurRegion.active()) uiBlurPass_.draw(blurRegion, targetFbo, width_, height_, quadVao_.get());
     updatePcmWanted();
@@ -811,7 +818,7 @@ bool Renderer::stillRepeats(const Scene& scene, const SceneParams& p, float wall
                        layerScene_ == nullptr && outgoingScene_ == nullptr && !trails && !liquidOn() &&
                        diveMix_ == 0.0f && !p.endlessZoom && CameraRig::flatDive(p) == 0.0f &&
                        !physics::planFor(p).any() && smearWarp_ == 0.0f && !smearLinger_.live() &&
-                       !uiBlurOn_.load(std::memory_order_relaxed) && !edgeGlowOn_.load(std::memory_order_relaxed) &&
+                       !uiBlurOn_.load(std::memory_order_relaxed) &&
                        !offscreen_.load(std::memory_order_relaxed) && targetFbo == 0;
     stillSeconds_ = quiet ? stillSeconds_ + wallDt : 0.0f;
     // Clock control's freeze with "hold last frame": the scene clock stands at 0, so the picture is the one on the
@@ -820,7 +827,7 @@ bool Renderer::stillRepeats(const Scene& scene, const SceneParams& p, float wall
     const bool frozen = sceneClock_.holds() && otherSame && frameStill_ && framePcmCount_ == 0 &&
                         heldScene_ == &scene && !sceneJustSwitched_ &&
                         !requestedPending_ && layerScene_ == nullptr && outgoingScene_ == nullptr &&
-                        !uiBlurOn_.load(std::memory_order_relaxed) && !edgeGlowOn_.load(std::memory_order_relaxed) &&
+                        !uiBlurOn_.load(std::memory_order_relaxed) &&
                         !offscreen_.load(std::memory_order_relaxed) && targetFbo == 0;
     return repeatAllowed_ && ((quiet && stillSeconds_ >= kRepeatAfterSeconds) || frozen);
 }
@@ -861,26 +868,6 @@ bool Renderer::uiBlurWanted(UiBlurRegion& region) {
         region = uiBlurRegion_;
     }
     return region.active();
-}
-
-void Renderer::drawEdgeGlow(GLuint targetFbo, double timeSeconds, float dt) {
-    // Off, the pass still hears the switch, so turning it on again starts its envelope from rest.
-    if (!edgeGlowOn_.load(std::memory_order_relaxed)) {
-        edgeGlowPass_.setOptions(frame::edge_glow::Options{});
-        return;
-    }
-    {
-        std::lock_guard<std::mutex> lock(stateLock_);
-        edgeGlowPass_.setOptions(edgeGlowOptions_);
-    }
-    // The renderer has no surface kind of its own yet: the wallpaper is the only caller that turns the
-    // glow on, so an on glow means a wallpaper frame, unless this renderer is an export's.
-    const frame::Surface surface =
-        offscreen_.load(std::memory_order_relaxed) ? frame::Surface::Export : frame::Surface::Wallpaper;
-    const frame::FrameCtx ctx{width_, height_, timeSeconds, dt, surface, &soundFrame_};
-    if (!edgeGlowPass_.wants(ctx)) return;
-    edgeGlowPass_.prepare(ctx);
-    edgeGlowPass_.draw(frame::PassInputs{}, frame::PassTarget{targetFbo, width_, height_});
 }
 
 void Renderer::stepLiquid(Scene& scene, const SceneParams& p, float dt, float inputDt) {
@@ -1011,7 +998,7 @@ GLuint Renderer::drawTrails(const SceneParams& p, float dt, float wallDt) {
     f.styleWidth = renderWidth_;
     f.styleHeight = renderHeight_;
     f.dt = dt;
-    f.motion = motion::perFrame(heard, wallDt);
+    f.terms = motion::derive(motion::perFrame(heard, wallDt), static_cast<float>(timeSeconds_));
     f.inject = endless::feedback::sustainInject(p.trailLength, dt);
     f.edge = kLiquidEdge;
     f.sharpen = kLiquidSharpen;
@@ -1158,7 +1145,7 @@ GLuint Renderer::drawLiquid(Scene& scene, const SceneParams& p, float dt) {
     const liquid::Plan plan = liquid::planFor(liveLiquid_);
     const int w = std::max(static_cast<int>(static_cast<float>(renderWidth_) * plan.liquidScale), 1);
     const int h = std::max(static_cast<int>(static_cast<float>(renderHeight_) * plan.liquidScale), 1);
-    if (!liquidPass_.ensure(w, h)) return 0;
+    if (!liquidPass_.ensure(w, h, true)) return 0;
     fluid::FlowField* ff = overlays_.flow();
     const bool flowing = ff != nullptr && ff->available() && plan.velocityGrid > 0;
     const bool threeD = scene.drawsCamera();
@@ -1169,10 +1156,12 @@ GLuint Renderer::drawLiquid(Scene& scene, const SceneParams& p, float dt) {
     f.velocityTex = flowing ? ff->velocityTex() : compositePass_.zeroTex();
     f.velScaleX = flowing ? ff->velScaleX() : 0.0f;
     f.velScaleY = flowing ? ff->velScaleY() : 0.0f;
+    f.flowing = flowing;
     f.styleWidth = renderWidth_;
     f.styleHeight = renderHeight_;
     f.dt = dt;
-    f.motion = liquid::motion::fromDive(liquidFrame_, static_cast<float>(w) / static_cast<float>(h));
+    f.terms = liquid::motion::derive(liquid::motion::fromDive(liquidFrame_, static_cast<float>(w) / static_cast<float>(h)),
+                                     static_cast<float>(timeSeconds_));
     f.vpX = liquidFrame_.vpX;
     f.vpY = liquidFrame_.vpY;
     const float liquidity = std::clamp(p.flowStrength, 0.0f, 1.0f);

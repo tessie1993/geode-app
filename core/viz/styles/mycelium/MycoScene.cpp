@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "viz/styles/mycelium/MycoMath.hpp"
 #include "viz/styles/shared/LiveSignal.hpp"
 #include "viz/gl/Quad.hpp"
 #include "viz/gl/SceneTarget.hpp"
@@ -125,7 +126,7 @@ void MycoScene::draw(float timeSeconds) {
     glUniform1f(agent_.loc("uSensorDist"), style_.sensorDist);
     glUniform1f(agent_.loc("uSensorAngle"), style_.sensorAngle);
     glUniform1f(agent_.loc("uTurnAngle"), style_.turnAngle);
-    glUniform1f(agent_.loc("uMoveStep"), style_.moveStep * speed * (1.0f + 0.5f * envBass_ * drive));
+    glUniform1f(agent_.loc("uMoveStep"), myco::moveStep(style_.moveStep * speed * (1.0f + 0.5f * envBass_ * drive), dt));
     glUniform4f(agent_.loc("uMatrix"), style_.selfA, style_.crossAb, style_.crossBa, style_.selfB);
     glUniform1f(agent_.loc("uJitter"), style_.jitter + 0.35f * envTreble_ * drive + std::clamp(p.turbulence, 0.0f, 1.0f) * 0.5f);
     glUniform1f(agent_.loc("uSnap"), style_.snap);

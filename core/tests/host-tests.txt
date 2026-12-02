@@ -88,6 +88,8 @@ touch_smear_test | stub | core/tests/touch_smear_test.cpp core/viz/params/Params
 touch_field_test | mt | core/tests/touch_field_test.cpp core/viz/input/TouchField.cpp |
 # The fluid engine: multigrid pressure plan, MacCormack, splat batching, heat, tracers, tiers.
 fluid_math_test | stub | core/tests/fluid_math_test.cpp core/viz/styles/fluid/FluidMath.cpp |
+# The mycelium agents' step: a rate, so the colony walks as far at 30, 60 and 120 Hz.
+myco_math_test | core | core/tests/myco_math_test.cpp |
 # Liquid mode's pure maths: its plan, inject weight, the random dive, gestures, born clock, drop flare.
 liquid_test | stub | core/tests/liquid_test.cpp core/viz/liquid/LiquidMath.cpp |
 # The physics layers' pure maths: off in every look, the plan, back fluid | style | front particles, the music clock, the params.

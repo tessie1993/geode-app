@@ -202,7 +202,7 @@ void main() {
     float camR = shellMap(nSpace, 1.15 * JQ_CAM_R, JQ_CAM_R, 0.85 * JQ_CAM_R);
     float slide = shellMap(nMorph, 0.0, 0.0, 1.0);
     float sliceWarp = shellMap(nWarp, 0.0, 0.0, 0.35);
-    float orbitTurb = shellMap(nTurb, 1.0, 1.0, 2.5);
+    float orbitTurb = shellMap(nTurb, 1.0, 1.0, 2.5) + 1.5 * clamp(uTurbulence - 1.0, 0.0, 0.5);
     // The hooks grow about the body at the origin; a twin stands 0.6 aside at full Spawn.
     shellSetup3(vec3(0.0), 2.0, 1.0, true);
 

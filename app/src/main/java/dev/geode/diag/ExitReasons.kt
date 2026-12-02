@@ -188,14 +188,14 @@ class ExitReasons(
 
         private const val SEEN_FILE = "exit-reason-seen"
         private const val TAG = "ExitReasons"
-        private const val TRACE_MAX_BYTES = 1 shl 20
+        internal const val TRACE_MAX_BYTES = 1 shl 20
         private const val TRACE_TRIES = 3
         private const val SUMMARY_MAX_BYTES = 128
         private val KILLS = setOf(ExitKind.LOW_MEMORY, ExitKind.SYSTEM_KILL)
         private const val ANR_LINES = 40
 
         /** A driver that crashes usually does so a few frames below its own entry, under libc's abort at most. */
-        private const val DRIVER_FRAMES = 8
+        internal const val DRIVER_FRAMES = 8
 
         /** The vendor GLES, EGL and Vulkan libraries and the system loaders in front of them, by file name. */
         private val GRAPHICS_DRIVER =
@@ -204,6 +204,10 @@ class ExitReasons(
                     """|^eglSubDriver|_(?:adreno|mali)\.so$""",
                 RegexOption.IGNORE_CASE,
             )
+
+        /** A frame's file (a path, or an APK entry after '!') is the vendor's graphics driver or its loader. */
+        internal fun isDriverFile(file: String): Boolean =
+            GRAPHICS_DRIVER.containsMatchIn(file.substringAfterLast('/').substringAfterLast('!'))
 
         private fun rank(kind: ExitKind?): Int = if (kind in KILLS) 0 else 1
 
@@ -224,7 +228,11 @@ class ExitReasons(
         ): LastExit? {
             val am = context.getSystemService(ActivityManager::class.java) ?: return null
             val info = am.getHistoricalProcessExitReasons(context.packageName, pid, 1).firstOrNull() ?: return null
-            return LastExit(
+            return lastExitOf(info)
+        }
+
+        internal fun lastExitOf(info: ApplicationExitInfo): LastExit =
+            LastExit(
                 info.timestamp,
                 info.pid,
                 info.reason,
@@ -233,7 +241,6 @@ class ExitReasons(
                 info.description,
                 info.processStateSummary,
             ) { info.traceInputStream }
-        }
 
         /**
          * Null for an exit that needs no report: the uncaught-exception handler already wrote a JVM crash, the user
@@ -247,10 +254,7 @@ class ExitReasons(
             val inUse = importance <= RunningAppProcessInfo.IMPORTANCE_PERCEPTIBLE
             return when (reason) {
                 ApplicationExitInfo.REASON_CRASH_NATIVE -> {
-                    val inDriver =
-                        frames.take(DRIVER_FRAMES).any {
-                            GRAPHICS_DRIVER.containsMatchIn(it.file.substringAfterLast('/').substringAfterLast('!'))
-                        }
+                    val inDriver = frames.take(DRIVER_FRAMES).any { isDriverFile(it.file) }
                     if (inDriver) ExitKind.DRIVER_CRASH else ExitKind.NATIVE_CRASH
                 }
                 ApplicationExitInfo.REASON_ANR -> ExitKind.NOT_RESPONDING

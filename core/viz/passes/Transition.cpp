@@ -183,9 +183,9 @@ GLuint TransitionPrograms::build(const std::string& id, const TransitionCatalog:
 
 bool TransitionPrograms::ready(const std::string& id) { return TransitionCatalog::builtIn(id) || !isBase(programFor(id)); }
 
-void TransitionPrograms::step(double nowS) {
+void TransitionPrograms::step(double nowS, double sliceS) {
     if (stager_.idle()) return;
-    stager_.step(nowS);
+    stager_.step(nowS, sliceS);
     if (!stager_.idle()) return;
     // Done: each finished program joins the LRU now, not when asked for. A random pick the switch came too early
     // for is never asked for again, and in the stager it would stay until release(); in the LRU it is evicted.

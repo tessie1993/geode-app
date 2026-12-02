@@ -271,8 +271,9 @@ liquid_pass_test | fakegl | core/tests/liquid_pass_test.cpp core/viz/liquid/Liqu
 # The GL Transitions library parse the renderer and the shell share, and the shell's table (#438).
 transition_library_test | core | core/tests/transition_library_test.cpp core/util/Json.cpp |
 # The transition programs over a faked GL context: a library transition compiles in stager steps, never on the frame
-# that asks for it (an export builds inline); one that fails to build is tried once per context, a rebuilt one gets
-# its params again.
+# that asks for it (an export builds inline), each step within the slice the frame has left; the scenes' and the
+# transitions' stagers take turns, one blocking compile a frame and none on a switch frame; one that fails to build
+# is tried once per context, a rebuilt one gets its params again.
 transition_programs_test | fakegl | core/tests/transition_programs_test.cpp core/viz/passes/Transition.cpp \
     core/viz/gl/Program.cpp core/viz/gl/ProgramStager.cpp core/util/Sha256.cpp core/viz/glsl/ShaderSource.cpp \
     core/viz/modulation/VisualSafety.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/modulation/Lfo.cpp \

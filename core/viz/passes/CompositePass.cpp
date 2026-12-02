@@ -149,6 +149,7 @@ void CompositePass::uploadGradeUniforms(UniformCache& p, const Inputs& inputs) {
     p.set2f(Uniform::uPostHueCS, d.frame.hueCS[0], d.frame.hueCS[1]);
     p.setFloats(Uniform::uPostLens, 4, 1, d.frame.lens.data());
     p.setFloats(Uniform::uPostLens2, 4, 1, d.frame.lens2.data());
+    p.setFloats(Uniform::uPostScreen, 4, p.arrayCount(Uniform::uPostScreen, composite::kScreenRows), d.frame.screen[0].data());
 
     p.set1f(Uniform::uPostTile, d.tile);
     p.set2f(Uniform::uPostTwistCentre, d.twistCentreX, d.twistCentreY);

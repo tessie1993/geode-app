@@ -44,7 +44,7 @@ void check(bool ok, const std::string& what) {
 }
 // The geode_viz_set_params frame size. Kotlin's SceneParams.FIELDS counts the schema text's rows; a row
 // added to the table changes both, never one.
-constexpr int kWireFloats = 209;
+constexpr int kWireFloats = 213;
 
 bool integral(float v) { return std::floor(v) == v; }
 
@@ -95,7 +95,42 @@ void theTableIsTheWire() {
               static_cast<int>(ParamSlot::knobFlow) == 205 && static_cast<int>(ParamSlot::knobTone) == 206 &&
               static_cast<int>(ParamSlot::knobBuild) == 207 && static_cast<int>(ParamSlot::knobSpace) == 208,
           "the style knobs are appended after your colours' stops, k0 Pulse .. k5 Space");
-    check(static_cast<int>(ParamSlot::knobSpace) == kWireFloats - 1, "knobSpace is the wire's last float");
+    check(static_cast<int>(ParamSlot::knobSpace) == 208, "knobSpace keeps its slot");
+    check(static_cast<int>(ParamSlot::edgeGlow) == 209 && static_cast<int>(ParamSlot::edgeHue) == 210 &&
+              static_cast<int>(ParamSlot::halftone) == 211 && static_cast<int>(ParamSlot::halftoneSize) == 212,
+          "the screen effects are appended after the style knobs");
+    check(static_cast<int>(ParamSlot::halftoneSize) == kWireFloats - 1, "halftoneSize is the wire's last float");
+}
+
+// The screen effects (Customize › Effects › Stylise): Edge glow and Halftone off at 0, each with one detail, every
+// one a Universal target held to the flash rate, never rolled. A look saved before them loads both effects off.
+void theScreenEffectsStartOff() {
+    struct Row {
+        const char* field;
+        const char* label;
+        ParamKind kind;
+        float def;
+    };
+    const Row rows[] = {{"edgeGlow", "Edge glow", ParamKind::Float, 0.0f},
+                        {"edgeHue", "Edge hue", ParamKind::Circular, 0.0f},
+                        {"halftone", "Halftone", ParamKind::Float, 0.0f},
+                        {"halftoneSize", "Dot size", ParamKind::Float, 0.5f}};
+    for (int k = 0; k < 4; ++k) {
+        const std::string field = rows[k].field;
+        const int slot = SceneParams::slotOf(field);
+        check(slot == 209 + k, field + " sits in its slot");
+        if (slot < 0) continue;
+        const ParamSpec& s = SceneParams::spec(static_cast<ParamSlot>(slot));
+        const ParamMeta& m = SceneParams::meta(static_cast<ParamSlot>(slot));
+        check(s.kind == rows[k].kind && s.defaultValue == rows[k].def && s.min == 0.0f && s.max == 1.0f && s.fade == ParamFade::Fade,
+              field + ": 0..1 at its default, gliding");
+        check(m.live && std::string(m.label) == rows[k].label && m.scope == catalogue::Scope::Universal && (m.flags & kMod) != 0 &&
+                  m.rollLo == 0.0f && m.rollHi == 0.0f,
+              field + ": a Universal target, never rolled");
+        check((kParamMods[static_cast<size_t>(slot)].flags & kModLight) != 0, field + ": held to the flash rate");
+        check(SceneParams{}.getSlot(slot) == rows[k].def, field + ": SceneParams{} holds its default");
+    }
+    check(SceneParams{}.edgeGlow == 0.0f && SceneParams{}.halftone == 0.0f, "both effects are off by default");
 }
 
 // The style knobs (lib_scene_uniforms' uKnob): 0..1 about the 0.5 every style was tuned around, a target on their own
@@ -754,6 +789,7 @@ int main(int argc, char** argv) {
     everyPickerLabelsItsRange();
     theKaleidoscopeIsOneSlider();
     theStyleKnobsRestAtTheMiddle();
+    theScreenEffectsStartOff();
     theTextIsTheTable();
     palettesAreTheShellsOldTable();
     everyLiveRowHasOneMeta();

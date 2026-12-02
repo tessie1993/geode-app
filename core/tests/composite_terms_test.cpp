@@ -4,10 +4,14 @@
 // What is pinned: neutral params run no stage; each stage turns on just past the threshold the shader used to test
 // per pixel and not at it; a texture's gate (grade::gateFor) leaves the stages its scene already applied off; a
 // camera at rest runs only the mirror fold, a camera away from it runs the projection too; the rotation's cos and
-// sin, the sway, and the frame's derived values. What it cannot show: the pixels.
+// sin, the sway, and the frame's derived values; the screen effects' flags and rows, and the shader's names for them.
+// What it cannot show: the pixels.
 #include <cmath>
 #include <cstdio>
+#include <fstream>
 #include <functional>
+#include <sstream>
+#include <string>
 
 #include "viz/passes/CompositeDescriptor.hpp"
 
@@ -192,6 +196,72 @@ void frame() {
     check(composite::frameTerms(composite::Look{}).geo[0] == 0.0f, "no kaleidoscope: no segment");
 }
 
+// The screen effects (Edge glow, Halftone): frame stages, each on just past 0.001 and off at it, whatever the gates
+// (no style shader draws them); their rows are what the shader reads.
+void screenEffects() {
+    check((frameOf([](composite::Look& l) { l.edgeGlow = 0.0011f; }) & composite::kEdgeGlow) != 0, "edge glow past 0.001");
+    check(frameOf([](composite::Look& l) { l.edgeGlow = 0.001f; }) == 0, "edge glow at 0.001 is off");
+    check((frameOf([](composite::Look& l) { l.halftone = 0.0011f; }) & composite::kHalftone) != 0, "halftone past 0.001");
+    check(frameOf([](composite::Look& l) { l.halftone = 0.001f; }) == 0, "halftone at 0.001 is off");
+    check(frameOf([](composite::Look& l) { l.edgeHue = 0.5f; l.halftoneSize = 1.0f; }) == 0, "a detail alone runs no stage");
+    check(flagsOf([](composite::Look& l) { l.edgeGlow = 1.0f; l.halftone = 1.0f; }) == 0, "no texture flag: they are the frame's");
+    check(composite::kEdgeGlow > composite::kVignette && composite::kHalftone > composite::kEdgeGlow, "appended after the lens flags");
+
+    composite::Look l;
+    l.edgeGlow = 0.5f;
+    l.edgeHue = 0.25f;
+    l.halftone = 0.75f;
+    l.halftoneSize = 0.5f;
+    l.texel = {1.0f / 540.0f, 1.0f / 1200.0f};
+    l.outputHeight = 2400.0f;
+    l.ratio = 0.45f;
+    const composite::FrameTerms t = composite::frameTerms(l);
+    const auto& edge = t.screen[composite::kScreenEdge];
+    check(near(edge[0], 1.5f / 540.0f) && near(edge[1], 1.5f / 1200.0f) && near(edge[2], 0.5f), "edge: taps 1.5 texels out, its strength");
+    const auto& hue = t.screen[composite::kScreenEdgeHue];
+    check(near(hue[0], std::cos(0.25f * grade::kTau)) && near(hue[1], std::sin(0.25f * grade::kTau)), "edge hue: cos and sin of the turn");
+    const float cells = 0.5f * (composite::kDotsFine + composite::kDotsCoarse);
+    const float c = std::cos(composite::kDotAngle) * cells, sn = std::sin(composite::kDotAngle) * cells;
+    const auto& dots = t.screen[composite::kScreenDots];
+    check(near(dots[0], c * 0.45f, 1e-4f) && near(dots[1], sn * 0.45f, 1e-4f) && near(dots[2], -sn, 1e-4f) && near(dots[3], c, 1e-4f),
+          "dots: the screen turned 45 degrees, round cells across a ratio-wide picture");
+    // A cell's step along uv: one unit of the picture's height is `cells` cells, whichever way the grid turns.
+    check(near(std::hypot(dots[2], dots[3]), cells, 1e-3f) && near(std::hypot(dots[0], dots[1]), cells * 0.45f, 1e-3f),
+          "dots: `cells` across the height, ratio * cells across the width");
+    const auto& rim = t.screen[composite::kScreenDotRim];
+    const float pixel = cells / 2400.0f;
+    check(near(rim[0], 0.5f / pixel, 1e-2f) && near(rim[1], 0.75f) && near(rim[2], 1.0f / pixel, 1e-2f), "dot rim: a pixel soft, the amount");
+
+    l.halftoneSize = 0.0f;
+    check(near(std::hypot(composite::frameTerms(l).screen[composite::kScreenDots][2], composite::frameTerms(l).screen[composite::kScreenDots][3]),
+               composite::kDotsFine, 1e-3f),
+          "dot size 0: the finest screen");
+    l.halftoneSize = 7.0f;
+    l.edgeGlow = 3.0f;
+    l.halftone = -1.0f;
+    l.outputHeight = 0.0f;
+    const composite::FrameTerms clamped = composite::frameTerms(l);
+    check(near(std::hypot(clamped.screen[composite::kScreenDots][2], clamped.screen[composite::kScreenDots][3]), composite::kDotsCoarse, 1e-3f),
+          "dot size past 1: the coarsest screen");
+    check(clamped.screen[composite::kScreenEdge][2] == 1.0f && clamped.screen[composite::kScreenDotRim][1] == 0.0f, "amounts held to 0..1");
+    check(std::isfinite(clamped.screen[composite::kScreenDotRim][0]) && clamped.screen[composite::kScreenDotRim][0] > 0.0f,
+          "an unknown output height still gives a finite rim");
+}
+
+// composite_frag.glsl names the flags and rows the terms are built for.
+void theShaderAgrees() {
+    std::ifstream in("app/src/main/assets/shaders/composite_frag.glsl");
+    check(in.good(), "composite_frag.glsl not found: run from the repository root");
+    std::stringstream text;
+    text << in.rdbuf();
+    const std::string glsl = text.str();
+    const auto has = [&](const std::string& line) { return glsl.find(line) != std::string::npos; };
+    check(has("const int kEdgeGlow = " + std::to_string(composite::kEdgeGlow) + ";"), "the shader's kEdgeGlow");
+    check(has("const int kHalftone = " + std::to_string(composite::kHalftone) + ";"), "the shader's kHalftone");
+    check(has("uniform vec4 uPostScreen[" + std::to_string(composite::kScreenRows) + "];"), "the shader's uPostScreen rows");
+    check(has("if (on(uFxFrame, kEdgeGlow))") && has("if (on(uFxFrame, kHalftone))"), "each stage behind its flag");
+}
+
 void descriptor() {
     composite::Source s;
     composite::Descriptor d = composite::describe(s);
@@ -215,6 +285,29 @@ void descriptor() {
     check((d.frame.frameFlags & composite::kFlow) != 0 && near(d.frame.lens[0], 0.5f * 0.015f), "the flow strength reaches the lens terms");
     const TwistShape t = twistShape(7u, 3.0f);
     check(near(d.twistCentreX, t.x * 0.5f) && near(d.twistCentreY, t.y * 0.5f), "the twist centre is half the shaders' units");
+
+    // The screen effects reach every texture through the frame's flags; Edge glow only with the extra effects on.
+    composite::Source fx;
+    fx.fx.edgeGlow = 0.6f;
+    fx.fx.edgeHue = 0.5f;
+    fx.fx.halftone = 0.4f;
+    fx.fx.halftoneSize = 1.0f;
+    fx.texel = {0.01f, 0.02f};
+    fx.outputHeight = 100.0f;
+    fx.ratio = 2.0f;
+    d = composite::describe(fx);
+    check((d.frame.frameFlags & (composite::kEdgeGlow | composite::kHalftone)) == (composite::kEdgeGlow | composite::kHalftone),
+          "both screen effects run");
+    check(d.a.flags == 0 && d.b.flags == 0 && d.l.flags == 0, "and no texture stage, whatever the gates");
+    check(near(d.frame.screen[composite::kScreenEdge][0], 0.015f) && near(d.frame.screen[composite::kScreenEdge][2], 0.6f) &&
+              near(d.frame.screen[composite::kScreenEdgeHue][0], -1.0f) && near(d.frame.screen[composite::kScreenDotRim][1], 0.4f),
+          "the params and the texel reach the rows");
+    check(near(std::hypot(d.frame.screen[composite::kScreenDots][0], d.frame.screen[composite::kScreenDots][1]), 2.0f * composite::kDotsCoarse, 1e-3f),
+          "the ratio reaches the dot grid");
+    fx.extraEffects = false;
+    d = composite::describe(fx);
+    check((d.frame.frameFlags & composite::kEdgeGlow) == 0 && (d.frame.frameFlags & composite::kHalftone) != 0,
+          "extra effects off: no edge glow (four fetches), the halftone stays (no fetch)");
 }
 }  // namespace
 
@@ -225,6 +318,8 @@ int main() {
     camera();
     rotation();
     frame();
+    screenEffects();
+    theShaderAgrees();
     descriptor();
     if (failures != 0) {
         std::printf("composite_terms_test: %d failed\n", failures);

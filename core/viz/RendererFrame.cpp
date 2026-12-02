@@ -665,6 +665,11 @@ void Renderer::composite(const SceneParams& p, float progress, GLuint targetFbo,
     src.cameraA = !activeScene_->drawsCamera();
     src.cameraB = !other->drawsCamera();
     src.cameraL = !layer->drawsCamera();
+    src.texel = {1.0f / static_cast<float>(std::max(renderWidth_, 1)), 1.0f / static_cast<float>(std::max(renderHeight_, 1))};
+    src.outputHeight = static_cast<float>(height_);
+    src.ratio = in.ratio;
+    // Settings › Performance's extra effects: Edge glow's four fetches a pixel are one of the optional costs.
+    src.extraEffects = userPostFx_.load(std::memory_order_relaxed);
     in.terms = composite::describe(src);
     // W00: read this frame's latched underlay straight from CompositePass (it owns the texture -
     // see CompositePass.hpp), the same way uFlow above is read from Overlays.

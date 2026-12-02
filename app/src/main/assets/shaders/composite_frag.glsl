@@ -89,6 +89,9 @@ uniform vec4 uPostShade;  // posterize levels, 1 / max(gamma, 0.05), temperature
 uniform vec2 uPostHueCS;
 uniform vec4 uPostLens;   // flow * 0.015, fisheye * 0.6, chroma * 0.03, scanlines * 0.35
 uniform vec4 uPostLens2;  // grain * 0.25, vignette, time * 1.2, time * 3
+// The screen effects' terms, one row each in CompositeTerms.hpp's kScreen* order: Edge glow's tap offset and strength,
+// its hue turn's cos and sin, Halftone's dot grid, and its soft rim and amount.
+uniform vec4 uPostScreen[4];
 
 const int kCamera = 1;
 const int kCameraFold = 2;
@@ -119,6 +122,8 @@ const int kChroma = 4;
 const int kScanlines = 8;
 const int kGrain = 16;
 const int kVignette = 32;
+const int kEdgeGlow = 64;
+const int kHalftone = 128;
 
 bool on(int flags, int stage) { return (flags & stage) != 0; }
 
@@ -180,6 +185,34 @@ vec2 postBirths(vec2 c) {
     return vec2(q.x / uRatio, q.y) * 0.5;
 }
 
+// Edge glow: where the light changes across four diagonal taps around q (the picture's own uv), a glow in the
+// colour of the brighter side, full value, turned round the hue wheel by Edge hue. Four fetches.
+vec3 edgeGlow(sampler2D tex, vec2 q) {
+    vec2 o = uPostScreen[0].xy;
+    vec3 tl = texture(tex, q + vec2(-o.x, o.y)).rgb;
+    vec3 tr = texture(tex, q + o).rgb;
+    vec3 bl = texture(tex, q - o).rgb;
+    vec3 br = texture(tex, q + vec2(o.x, -o.y)).rgb;
+    const vec3 w = vec3(0.299, 0.587, 0.114);
+    vec4 l = vec4(dot(tl, w), dot(tr, w), dot(bl, w), dot(br, w));
+    vec2 g = vec2(l.y + l.w - l.x - l.z, l.x + l.y - l.z - l.w);
+    float e = smoothstep(0.04, 0.5, length(g));
+    vec3 hi = max(max(tl, tr), max(bl, br));
+    vec3 tint = hi / max(max(hi.r, max(hi.g, hi.b)), 0.05);
+    return max(hueRotate(tint, uPostScreen[1].xy), 0.0) * (e * uPostScreen[0].z);
+}
+
+// Halftone: a dot per cell of the rotated grid uPostScreen[2] maps the screen uv onto, its area the light there
+// (radius sqrt(v / pi)), in the pixel's colour at full value, with a one-pixel soft rim. No fetch.
+vec3 halftone(vec3 col, vec2 uv) {
+    vec2 cell = uv.x * uPostScreen[2].xy + uv.y * uPostScreen[2].zw;
+    float d = length(fract(cell) - 0.5);
+    float v = max(col.r, max(col.g, col.b));
+    float r = 0.5642 * sqrt(clamp(v, 0.0, 1.0));
+    float ink = clamp((r - d) * uPostScreen[3].x + 0.5, 0.0, 1.0) * min(r * uPostScreen[3].z, 1.0);
+    return mix(col, col / max(v, 1e-3) * ink, uPostScreen[3].y);
+}
+
 // Applies geometric transforms to a [0,1] uv, operating in centered space. fx is this texture's flags,
 // rot the cos and sin of its rotation.
 vec2 geo(vec2 uv, int fx, vec2 rot) {
@@ -229,8 +262,8 @@ vec2 geo(vec2 uv, int fx, vec2 rot) {
 // Screen-space FX chain applied to the final composited frame, so it works
 // identically for shader and particle scenes and during
 // transitions. Order: geometry -> distortion (fisheye) -> sample
-// (chromatic aberration) -> shading (posterize, scanlines, grain, vignette,
-// bloom, invert).
+// (chromatic aberration) -> shading (bloom, posterize, edge glow, grade,
+// halftone, scanlines, grain, vignette, invert).
 vec3 postFx(sampler2D tex, vec2 uv, int fx, vec2 rot) {
     vec2 p = geo(uv, fx, rot);
     if (on(uFxFrame, kFlow)) {
@@ -261,6 +294,7 @@ vec3 postFx(sampler2D tex, vec2 uv, int fx, vec2 rot) {
         float levels = uPostShade.x;
         col = floor(col * levels + 0.5) / levels;
     }
+    if (on(uFxFrame, kEdgeGlow)) col += edgeGlow(tex, mirrorUv(p));
     // Colour grade: identical chain and order to plasma_frag's grade()
     // (hue -> saturation -> contrast -> gamma, brightness last,
     // just before invert), so a slider value lands the same on every style.
@@ -271,6 +305,7 @@ vec3 postFx(sampler2D tex, vec2 uv, int fx, vec2 rot) {
     }
     if (on(fx, kContrast)) col = (col - 0.5) * uPostContrast + 0.5;
     if (on(fx, kGamma)) col = pow(max(col, 0.0), vec3(uPostShade.y));
+    if (on(uFxFrame, kHalftone)) col = halftone(col, uv);
     if (on(uFxFrame, kScanlines)) {
         col *= 1.0 - uPostLens.w * (0.5 + 0.5 * sin(p.y * 900.0));
     }

@@ -26,6 +26,9 @@
     <string name="customize_knob_tone">On most styles, where its colours sit on the palette.</string>
     <string name="customize_knob_build">On most styles, the glow, haze and light around it.</string>
     <string name="customize_knob_space">On most styles, its depth, reach and fog.</string>
+    <string name="customize_edge_glow">Outlines the picture with a glow in its own colours. Off when Extra effects is off.</string>
+    <string name="customize_edge_hue">Turns the outlines round the colour wheel. At 0 they keep their own colours.</string>
+    <string name="customize_halftone">Breaks the picture into print dots, bigger where it is brighter.</string>
     <string name="customize_reaction_summary">When %1$s → %2$s · %3$s %4$s</string>
     <string name="customize_target_inert">%1$s does nothing on this style.</string>
     <string name="customize_target_inert_pick">%1$s does nothing on this style - pick another.</string>

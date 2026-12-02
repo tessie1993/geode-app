@@ -113,6 +113,10 @@ constexpr std::array<SourceSpec, kReactSourceCount> kSourceTable = {{
     GEODE_DER(ChordMotion, 0),
     GEODE_SRC(LoudnessMomentary, loudnessM, Unit, 0), GEODE_SRC(LoudnessShortTerm, loudnessS, Unit, 0),
     GEODE_SRC(Busy, busy, Unit, 0), GEODE_SRC(Drive, drive, Unit, 0),
+    GEODE_DER(BeatSin1, 0), GEODE_DER(BeatSin2, 0), GEODE_DER(BeatSin4, 0), GEODE_DER(BeatSin8, 0),
+    GEODE_DER(BeatTri1, 0), GEODE_DER(BeatTri2, 0), GEODE_DER(BeatTri4, 0), GEODE_DER(BeatTri8, 0),
+    GEODE_DER(BarSin, 0), GEODE_DER(PhraseRamp, 0),
+    GEODE_DER(BassSpike, 0), GEODE_DER(MidSpike, 0), GEODE_DER(TrebleSpike, 0),
 }};
 
 #undef GEODE_SRC
@@ -287,6 +291,19 @@ constexpr std::array<ReactSourceInfo, kReactSourceCount> kSourceInfo = {{
     {"LOUDNESS_SHORT_TERM", "Loudness, absolute (slow)", "LEVELS", false},
     {"BUSY", "Busy", "TEXTURE", false},
     {"DRIVE", "Drive", "LEVELS", false},
+    {"BEAT_SIN_1", "Sine, every beat", "BEAT_GRID", false},
+    {"BEAT_SIN_2", "Sine, every 2 beats", "BEAT_GRID", false},
+    {"BEAT_SIN_4", "Sine, every 4 beats", "BEAT_GRID", false},
+    {"BEAT_SIN_8", "Sine, every 8 beats", "BEAT_GRID", false},
+    {"BEAT_TRI_1", "Triangle, every beat", "BEAT_GRID", false},
+    {"BEAT_TRI_2", "Triangle, every 2 beats", "BEAT_GRID", false},
+    {"BEAT_TRI_4", "Triangle, every 4 beats", "BEAT_GRID", false},
+    {"BEAT_TRI_8", "Triangle, every 8 beats", "BEAT_GRID", false},
+    {"BAR_SIN", "Sine, every bar", "BEAT_GRID", false},
+    {"PHRASE_RAMP", "Ramp through the phrase", "BEAT_GRID", false, Circle::Phase},
+    {"BASS_SPIKE", "Bass spike", "LEVELS", false},
+    {"MID_SPIKE", "Mids spike", "LEVELS", false},
+    {"TREBLE_SPIKE", "Treble spike", "LEVELS", false},
 }};
 
 // A fired trigger always crosses Step/Jump/Toggle's 0.5 edge, however soft the hit; its strength
@@ -371,6 +388,26 @@ constexpr float kSectionLearn = 0.5f;
 constexpr float kChordMotionSeconds = 1.5f;
 constexpr float kChordMotionFull = 0.25f;
 
+// The beat grid counts as locked once the certainty has held over Rhythm's lock line (its kLockOn) for its lock delay
+// (kLockAfter: until then Rhythm's phases are its hit clock's), until it falls below the unlock line (kTrustedBeat)
+// or the tempo is gone. Its position is pulled onto Rhythm's over kGridPullSeconds while they are under
+// kGridJumpBeats apart; a jump of Rhythm's grid (a phase re-snap, a re-slotted downbeat, a new phrase start) dips
+// the waves to 0.5 over kGridDipSeconds, moves them there and brings them back, never racing through the beats
+// between. The swing fades over kGridFadeSeconds. The metre is the one m for which barPhase × m − beatPhase is whole
+// (residue under kMeterFits, the other over kMeterMisses).
+constexpr float kGridLockOn = 0.35f;
+constexpr float kGridLockAfter = 1.0f;
+constexpr float kGridPullSeconds = 0.12f;
+constexpr float kGridJumpBeats = 0.25f;
+constexpr float kGridDipSeconds = 0.15f;
+constexpr float kGridFadeSeconds = 1.0f;
+constexpr float kMeterFits = 0.05f;
+constexpr float kMeterMisses = 0.15f;
+constexpr std::array<float, 4> kGridPeriods{1.0f, 2.0f, 4.0f, 8.0f};
+constexpr float kTwoPi = 6.28318531f;
+static_assert(static_cast<int>(ReactSource::BeatSin8) - static_cast<int>(ReactSource::BeatSin1) == 3 &&
+              static_cast<int>(ReactSource::BeatTri8) - static_cast<int>(ReactSource::BeatTri1) == 3, "a wave per period, in kGridPeriods order");
+
 // A NaN or infinite frame time (a clock glitch) is a frame that did not
 // happen; anything else is clamped to [0, 0.1] s so one long stall cannot
 // fling an envelope or an accumulator.
@@ -428,6 +465,13 @@ void ReactSignals::reset() {
     keyChange_ = 0.0f;
     hit_.fill(false);
     keyChangeHit_ = false;
+    gridBeats_ = 0.0f;
+    gridMeter_ = 4;
+    gridLocked_ = false;
+    gridLockSeconds_ = 0.0f;
+    gridSwing_ = 0.0f;
+    gridDip_ = 1.0f;
+    gridDipping_ = false;
 }
 
 bool ReactSignals::isTrigger(ReactSource s) {
@@ -654,6 +698,76 @@ void ReactSignals::stepDerived(const GeodeSoundFrame& f, float dt, const sound::
             }
         }
     }
+
+    // The beat grid. Unlocked, the position runs on at the last tempo (or holds with none) while the swing fades.
+    const float bpm = std::clamp(clean(f.bpm), 0.0f, GEODE_SOUND_BPM_FASTEST);
+    const float conf = clean(f.beatConf);
+    if (gridLocked_) {
+        gridLocked_ = bpm > 0.0f && conf >= kTrustedBeat;
+        gridLockSeconds_ = 0.0f;
+    } else {
+        gridLockSeconds_ = bpm > 0.0f && conf >= kGridLockOn ? gridLockSeconds_ + dt : 0.0f;
+        gridLocked_ = gridLockSeconds_ >= kGridLockAfter - 1e-4f;
+    }
+    const float beatPhase = std::clamp(clean(f.beatPhase), 0.0f, 1.0f);
+    const auto wrap = [](float b, int meter) {
+        const float phrase = static_cast<float>(kBarsInPhrase * meter);
+        return b - phrase * std::floor(b / phrase);
+    };
+    if (bpm > 0.0f) gridBeats_ += bpm / 60.0f * dt;
+    if (gridLocked_) {
+        // The metre Rhythm's bar shows, and where its grid is in the phrase: whole beats from the phrase phase, the
+        // part beat from the beat phase. A new metre is a jump of the grid like any other.
+        const float barPhase = std::clamp(clean(f.barPhase), 0.0f, 1.0f);
+        const auto residue = [&](int meter) {
+            const float r = barPhase * static_cast<float>(meter) - beatPhase;
+            return std::fabs(r - std::round(r));
+        };
+        const int other = gridMeter_ == 4 ? 3 : 4;
+        const int meter = residue(other) < kMeterFits && residue(gridMeter_) > kMeterMisses ? other : gridMeter_;
+        const float phraseBeats = static_cast<float>(kBarsInPhrase * meter);
+        const float target = wrap(std::round(std::clamp(clean(f.phrasePhase), 0.0f, 1.0f) * phraseBeats - beatPhase) + beatPhase, meter);
+        float off = target - wrap(gridBeats_, meter);
+        off -= phraseBeats * std::round(off / phraseBeats);
+        const bool jumped = meter != gridMeter_ || std::fabs(off) >= kGridJumpBeats;
+        if (gridSwing_ > 0.0f && (gridDipping_ || jumped)) {
+            gridDipping_ = true;
+            gridDip_ = std::max(gridDip_ - dt / kGridDipSeconds, 0.0f);
+        }
+        if (gridSwing_ <= 0.0f || (gridDipping_ && gridDip_ <= 0.0f)) {
+            gridBeats_ = target;
+            gridMeter_ = meter;
+            gridDipping_ = false;
+        } else if (!gridDipping_) {
+            gridBeats_ += off * onePoleK(dt, kGridPullSeconds);
+        }
+    } else {
+        gridDipping_ = false;
+    }
+    if (!gridDipping_) gridDip_ = std::min(gridDip_ + dt / kGridDipSeconds, 1.0f);
+    gridBeats_ = wrap(gridBeats_, gridMeter_);
+    const float phraseBeats = static_cast<float>(kBarsInPhrase * gridMeter_);
+    gridSwing_ = std::clamp(gridSwing_ + (gridLocked_ ? dt : -dt) / kGridFadeSeconds, 0.0f, 1.0f);
+    const auto ease = [](float x) { return x * x * (3.0f - 2.0f * x); };
+    const float swing = ease(gridSwing_) * ease(gridDip_);
+    const auto rest = [swing](float wave) { return 0.5f + (wave - 0.5f) * swing; };
+    const auto sine = [](float phase) { return 0.5f + 0.5f * std::cos(kTwoPi * phase); };
+    const auto tri = [](float phase) { return std::fabs(1.0f - 2.0f * phase); };
+    for (size_t k = 0; k < kGridPeriods.size(); ++k) {
+        const float b = gridBeats_ / kGridPeriods[k];
+        const float phase = b - std::floor(b);
+        values_[static_cast<size_t>(ReactSource::BeatSin1) + k] = rest(sine(phase));
+        values_[static_cast<size_t>(ReactSource::BeatTri1) + k] = rest(tri(phase));
+    }
+    const float inBars = gridBeats_ / static_cast<float>(gridMeter_);
+    values_[static_cast<size_t>(ReactSource::BarSin)] = rest(sine(inBars - std::floor(inBars)));
+    values_[static_cast<size_t>(ReactSource::PhraseRamp)] = rest(gridBeats_ / phraseBeats);
+
+    // Band spikes: bassAtt is the band's fast envelope already over its ~4 s running mean (fast/slow), so the spike
+    // is that less one; bass/bassAtt is no such pair here, as both are fast.
+    values_[static_cast<size_t>(ReactSource::BassSpike)] = std::clamp(clean(f.bassAtt) - 1.0f, 0.0f, 1.0f);
+    values_[static_cast<size_t>(ReactSource::MidSpike)] = std::clamp(clean(f.midAtt) - 1.0f, 0.0f, 1.0f);
+    values_[static_cast<size_t>(ReactSource::TrebleSpike)] = std::clamp(clean(f.trebleAtt) - 1.0f, 0.0f, 1.0f);
 }
 
 void ReactionEngine::reset() {

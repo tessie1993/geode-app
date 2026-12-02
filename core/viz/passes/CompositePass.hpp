@@ -71,7 +71,7 @@ public:
     bool transitionReady(const std::string& id) { return transitions_.ready(id); }
     void setStagedTransitions(bool staged) { transitions_.setStaged(staged); }
     void onContext(bool parallelCompile) { transitions_.onContext(parallelCompile); }
-    void stepTransitions(double nowS) { transitions_.step(nowS); }
+    void stepTransitions(double nowS, double sliceS) { transitions_.step(nowS, sliceS); }
     bool stagingTransitions() const { return transitions_.staging(); }
     TransitionCatalog& catalog() { return transitions_.catalog(); }
     void draw(const Inputs& inputs);

@@ -186,6 +186,25 @@ void appendedSourcesRoundTrip() {
           "a saved text naming them reads them");
 }
 
+// A route to a style knob (the targets past the legacy table) saves under the knob's field name and reads back to it;
+// the retired PULSE still drops its route and never lands on knobPulse.
+void styleKnobRoutesRoundTrip() {
+    const auto pulse = static_cast<LfoTarget>(modtable::kLegacyCount);
+    const auto space = static_cast<LfoTarget>(modtable::kLegacyCount + 5);
+    const std::vector<Route> routes = {
+        {true, ReactSource::Kick, pulse, ReactMode::Jump, 0.5f, ModCurve::Linear, 0.02f, 0.3f},
+        {true, ReactSource::BassSpike, space, ReactMode::Follow, -0.25f, ModCurve::Smooth, 0.1f, 0.5f},
+    };
+    const std::vector<float> packed = pack(routes);
+    const std::string text = reactiontext::encode(packed.data(), static_cast<int>(routes.size()));
+    check(text == "reactions/2\ntrue|KICK|knobPulse|JUMP|0.5|LINEAR|0.02|0.3\ntrue|BASS_SPIKE|knobSpace|FOLLOW|-0.25|SMOOTH|0.1|0.5",
+          "a knob route saves by the knob's name: " + text);
+    const Decoded d = decode(text);
+    check(d.count == 2 && std::memcmp(d.routes, packed.data(), packed.size() * sizeof(float)) == 0, "and reads back to the same routes");
+    const Decoded old = decode("reactions/2\ntrue|KICK|PULSE|FOLLOW|0.3|LINEAR|0.05|0.3");
+    check(old.count == 0, "the retired PULSE target is still dropped");
+}
+
 }  // namespace
 
 int main() {
@@ -197,6 +216,7 @@ int main() {
     cap();
     encodeSkipsWhatItCannotName();
     appendedSourcesRoundTrip();
+    styleKnobRoutesRoundTrip();
     if (failures) {
         std::printf("%d reaction text check(s) failed\n", failures);
         return 1;

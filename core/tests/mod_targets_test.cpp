@@ -83,6 +83,9 @@ const std::vector<std::pair<const char*, const char*>> kOldTargets = {
     {"SHADOW", "SHADOW"}, {"ESCAPE_COLOR", "ESCAPE"},
     // Births (viz/passes/Births): every style has Life.
     {"LIFE", "UNIVERSAL"},
+    // The style knobs (lib_scene_uniforms' uKnob), saved by their field names: on the styles whose shaders read them.
+    {"knobPulse", "KNOB_PULSE"}, {"knobTexture", "KNOB_TEXTURE"}, {"knobFlow", "KNOB_FLOW"}, {"knobTone", "KNOB_TONE"},
+    {"knobBuild", "KNOB_BUILD"}, {"knobSpace", "KNOB_SPACE"},
 };
 
 void everyTargetKeepsItsNameAndScope() {
@@ -101,7 +104,7 @@ void everyTargetKeepsItsNameAndScope() {
               static_cast<int>(LfoTarget::Spawn) == 74 && static_cast<int>(LfoTarget::BackLayer) == 77 &&
               static_cast<int>(LfoTarget::Formula) == 78 && static_cast<int>(LfoTarget::Shapes) == 79 &&
               static_cast<int>(LfoTarget::Shadow) == 80 && static_cast<int>(LfoTarget::EscapeColor) == 81 &&
-              static_cast<int>(LfoTarget::Life) == 82 && kLastLfoTarget == LfoTarget::Life,
+              static_cast<int>(LfoTarget::Life) == 82 && static_cast<int>(kLastLfoTarget) == 88,
           "wire ordinals");
     check(paramSlotOf(LfoTarget::Spawn) == static_cast<int>(ParamSlot::spawn) &&
               paramSlotOf(LfoTarget::Fractal) == static_cast<int>(ParamSlot::fractal) &&
@@ -327,6 +330,42 @@ void offerMaskHasABitPerTarget() {
     check(modtargets::hex(m) == "4" + std::string(20, '0'), "ordinal 82 is the third bit of the twenty-first digit");
 }
 
+// The style knobs are the first targets past the legacy table, ordinals 83..88 in slot order: each writes its own row,
+// half the range a full unit (a full-depth wave from 0.5 spans 0..1), held to the flash rate, and offered by every
+// picker on a style whose shader reads that knob, never on one that does not: Morph World, Silk, Fluid and Cymatics
+// read none, Pool reads Tone alone, the Bulb family no Build and Mandala Dome no Flow.
+void theStyleKnobsAreTargets() {
+    const char* const fields[] = {"knobPulse", "knobTexture", "knobFlow", "knobTone", "knobBuild", "knobSpace"};
+    check(modtargets::kTargetCount == modtable::kLegacyCount + 6, "the six knobs follow the legacy targets");
+    for (int k = 0; k < 6; ++k) {
+        const int ordinal = modtable::kLegacyCount + k;
+        const auto t = static_cast<LfoTarget>(ordinal);
+        const std::string field = fields[k];
+        check(ordinal == 83 + k, field + " keeps its wire ordinal");
+        check(std::string(modtargets::name(t)) == field, field + " is saved by its field name");
+        check(paramSlotOf(t) == SceneParams::slotOf(field) && paramSlotOf(t) == 203 + k, field + " writes its own row");
+        check(modtargets::offered(t) && isLuminanceTarget(t) &&
+                  modtargets::scopeOf(t) == static_cast<Scope>(static_cast<int>(Scope::KnobPulse) + k),
+              field + ": offered on its own knob's scope, held to the flash rate");
+        SceneParams p;
+        applyLfoTargetInPlace(p, t, 1.0f);
+        check(p.get(field) == 1.0f, field + ": a full unit up from 0.5 reaches 1");
+        applyLfoTargetInPlace(p, t, -5.0f);
+        check(p.get(field) == 0.0f, field + ": held to 0..1");
+        for (int picker = modtargets::kPickerReaction; picker < LfoEngine::kSlots; ++picker) {
+            for (const char* id : {"plasma", "neon_city", "arbor_willow", "flame_veil", "glass_gem", "life_bug"}) {
+                check(modtargets::offeredTo(t, id, picker), field + " is offered on " + id);
+            }
+            for (const char* id : {"morph_world", "silk_web", "fluid_marble", "cymatics"}) {
+                check(!modtargets::offeredTo(t, id, picker), field + " is not offered on " + id);
+            }
+            check(modtargets::offeredTo(t, "pool", picker) == (k == 3), field + ": Pool reads Tone alone");
+            check(modtargets::offeredTo(t, "bulb_glow", picker) == (k != 4), field + ": the Bulb family reads every knob but Build");
+            check(modtargets::offeredTo(t, "mandala_dome", picker) == (k != 2), field + ": Mandala Dome reads every knob but Flow");
+        }
+    }
+}
+
 bool hasLine(const std::string& text, const std::string& line) { return text.find("\n" + line + "\n") != std::string::npos; }
 
 void textCarriesEveryRow() {
@@ -357,7 +396,9 @@ void textCarriesEveryRow() {
     check(hasLine(t, "target|79|SHAPES|SHAPES|-1|1"), "Shapes' row");
     check(hasLine(t, "target|80|SHADOW|SHADOW|-1|1"), "Soft shadows' row");
     check(hasLine(t, "target|81|ESCAPE_COLOR|ESCAPE|-1|1"), "Escape colour's row");
-    check(hasLine(t, "target|82|LIFE|UNIVERSAL|-1|1"), "the last target row");
+    check(hasLine(t, "target|82|LIFE|UNIVERSAL|-1|1"), "Life's row");
+    check(hasLine(t, "target|83|knobPulse|KNOB_PULSE|-1|1") && hasLine(t, "target|88|knobSpace|KNOB_SPACE|-1|1"),
+          "the style knobs' rows, the last");
     for (const auto& id : catalogue::allIds()) check(hasLine(t, row(id)), "reach row of " + id);
     check(hasLine(t, "reach|*" + row("").substr(6)), "the fallback reach row answers as an unknown id");
     check(t.back() == '\n', "ends with a newline");
@@ -390,6 +431,7 @@ int main(int argc, char** argv) {
     followersStartUpOnly();
     pickersOfferWhatTheEngineRuns();
     offerMaskHasABitPerTarget();
+    theStyleKnobsAreTargets();
     textCarriesEveryRow();
     textEqualsTheFixture(argc > 1 ? argv[1] : "core/tests/mod_targets.txt");
     if (failures) {

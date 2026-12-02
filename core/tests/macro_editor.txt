@@ -106,6 +106,12 @@ target|SHAPES|0|Shapes
 target|SHADOW|0|Soft shadows
 target|ESCAPE_COLOR|0|Escape colour
 target|LIFE|1|Life
+target|knobPulse|0|Pulse
+target|knobTexture|0|Texture
+target|knobFlow|0|Flow
+target|knobTone|1|Tone
+target|knobBuild|0|Build
+target|knobSpace|0|Space
 target|audioDrive|1|Audio drive
 target|density|0|Density
 target|marchDetail|0|Detail

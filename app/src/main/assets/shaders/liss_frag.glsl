@@ -56,7 +56,7 @@ out vec4 fragColor;
 // Hard cut (SND_CUT_COUNT)      picks the knot's frequency ratios.
 // SND_ENERGY_TREND              overall level.
 //
-// Knobs (exactly 0.5, neutral, while Note & key reactions are off):
+// Knobs (exactly 0.5, neutral, at rest):
 // k0 PULSE the kick's thickening, k1 TEXTURE the graticule's density,
 // k2 FLOW the knot's tumble rate, k3 TONE the figure's build (a high melody
 // draws it tall and slim, a low one flat and wide, plus a small hue offset),

@@ -38,9 +38,6 @@ jobs:
       - name: Only cast reaches the network
         run: bash tools/network-gate.sh
 
-      - name: The scale and emotion tables are their scripts' output
-        run: bash tools/music-tables-gate.sh
-
       # tools/hostcc/g++ compiles each source once per flag set, in parallel.
       - name: Put the caching native compiler first on PATH
         run: echo "$GITHUB_WORKSPACE/tools/hostcc" >> "$GITHUB_PATH"

@@ -109,6 +109,8 @@ struct StyleIntent {
     // Which entry a step lands on when the pool lists the style more than once (a saved look of it, once per look):
     // from the play's seed and the moment's commit, so each moment draws anew and an export draws as the screen.
     uint64_t draw = 0;
+    // The moment was a drop's: Auto's change for it cuts on the beat (viz/director/ChangeGate).
+    bool drop = false;
 };
 }  // namespace director
 

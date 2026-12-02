@@ -49,8 +49,14 @@ int geode_auto_timer_due(int timer, long long now_ms, int interval_s, int runnin
 
 double geode_auto_timer_hold_s(void) { return auto_timer::liveHoldSeconds(); }
 
-void geode_auto_mark_change(const char* key) {
-    if (key) geode::viz::transition_choice::markAuto(key);
+void geode_auto_mark_change(const char* key, int cause) {
+    namespace tc = geode::viz::transition_choice;
+    if (!key) return;
+    if (cause == GEODE_AUTO_CHANGE_MOMENT) {
+        tc::markMoment(key);
+    } else {
+        tc::markAuto(key, tc::kTick);
+    }
 }
 
 int geode_auto_pick(int count, int on_screen) { return geode::viz::auto_draw::pick(count, on_screen); }
@@ -64,6 +70,7 @@ void geode_auto_editing_set(int on, long long now_ms) {
 
 void geode_auto_hand_pick(long long now_ms) {
     withPlan([&](plan::Plan& p) { p.handPick(now_ms); });
+    geode::viz::transition_choice::handPicked();
 }
 
 int geode_auto_playlist_tick(int count, int enabled, int playing, int interval_s, long long now_ms) {

@@ -186,12 +186,16 @@ inline void markOff(const std::string& id) {
     s.ids.insert(id);
 }
 
-// What a draw refuses: the entitlement's `locked` and the styles off.
-inline std::set<std::string> refused(const std::vector<std::string>& locked) {
+// What a draw refuses: the entitlement's `locked` and the styles off, but for those the user's own shader draws
+// (`overridden`, viz/glsl/ShaderOverrides): a quarantined style with an override builds the override, not the shader
+// that crashed.
+inline std::set<std::string> refused(const std::vector<std::string>& locked, const std::set<std::string>& overridden = {}) {
     std::set<std::string> out(locked.begin(), locked.end());
     auto& s = detail::off();
     std::lock_guard<std::mutex> lock(s.lock);
-    out.insert(s.ids.begin(), s.ids.end());
+    for (const std::string& id : s.ids) {
+        if (overridden.count(id) == 0) out.insert(id);
+    }
     return out;
 }
 

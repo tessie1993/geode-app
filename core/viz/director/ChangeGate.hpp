@@ -19,8 +19,13 @@
 // the next bar line, or the next beat when the bar is past the wait, rather than land between them. With no tempo
 // heard (bpm 0, or the beat not trusted) a change lands as soon as its style is whole, as it always has.
 //
-// A pure function of the frames and their steps: no clock of its own, so an export lands where the screen would.
-// Host-tested in core/tests/change_gate_test.cpp.
+// A director moment's change reaches the renderer after the shell's round trip (its poll, the main thread, JNI, the
+// next frame): one whose moment fell on its mark lands at once while it is within the moment's grace
+// (momentGrace), as if asked on that mark.
+//
+// Live only: an export never gates (it replays the switches it is given, and Auto's live changes are not recorded
+// for one). A pure function of the frames and their steps, with no clock of its own: the same music lands on the
+// same frame. Host-tested in core/tests/change_gate_test.cpp.
 namespace geode::viz::change_gate {
 
 // The beat is trusted as the director trusts it for its bar (Director::step).
@@ -30,6 +35,9 @@ inline constexpr float kLateBeats = 0.25f;
 inline constexpr float kSlackSeconds = 1e-3f;
 // Auto's change this soon after the director asked for a new style is that moment's (the shell picks within frames).
 inline constexpr float kMomentSeconds = 2.0f;
+// How late after its moment a moment's change may still land on the moment's own mark: the shell's round trip, held
+// to half a beat (a cut later than that reads as off the beat), never under the plain late window.
+inline constexpr float kMomentLateSeconds = 0.3f;
 
 enum class Kind { Look, Drop, Timer };
 enum class Mark { Now, Beat, Bar, HalfPhrase, Phrase };
@@ -136,14 +144,21 @@ inline bool waitsForPhrase(const Grid& g, const Rules& r) {
     return g.secondsTo(Mark::Phrase) <= near + kSlackSeconds;
 }
 
+// The moment's grace on this grid.
+inline float momentGrace(const Grid& g) {
+    return std::max(kLateBeats * g.beatSeconds, std::min(kMomentLateSeconds, 0.5f * g.beatSeconds));
+}
+
 class Gate {
 public:
     // An automatic change was asked for on this frame's grid.
-    void request(Kind kind, const Grid& g, const Rules& r) {
+    // `sinceMoment`: for a moment's change, seconds since the moment that fell on this kind's mark; -1 for none.
+    void request(Kind kind, const Grid& g, const Rules& r, float sinceMoment = -1.0f) {
         waiting_ = true;
         kind_ = kind;
         waited_ = 0.0f;
         onMark_ = false;
+        grace_ = sinceMoment >= 0.0f && kind != Kind::Timer && g.known ? momentGrace(g) - sinceMoment : 0.0f;
         wait_ = waitFor(g, r);
         if (!g.known || wait_ <= 0.0f) {
             mark_ = Mark::Now;
@@ -177,6 +192,11 @@ public:
         if (!waiting_) return ready;
         waited_ += std::isfinite(dt) && dt > 0.0f ? dt : 0.0f;
         if (mark_ == Mark::Now || !g.known || waited_ >= wait_ - kSlackSeconds) return ready;
+        if (grace_ > 0.0f) {
+            if (ready) return true;
+            grace_ -= std::isfinite(dt) && dt > 0.0f ? dt : 0.0f;
+            if (grace_ <= 0.0f) onMark_ = true;
+        }
         if (g.on(mark_)) {
             if (ready) return true;
             onMark_ = true;
@@ -201,6 +221,7 @@ private:
     float waited_ = 0.0f;
     float wait_ = 0.0f;
     bool onMark_ = false;
+    float grace_ = 0.0f;
 };
 
 }  // namespace geode::viz::change_gate

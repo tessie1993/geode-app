@@ -881,8 +881,14 @@ int geode_auto_pick_among(const char* ids, int on_screen, int director_moment) {
     const std::string pool = text(ids);
     // Auto's no-repeat bag (viz/director/StyleBag): a draw takes a style not played this round, and a moment's step
     // along the catalogue passes the played ones.
+    // Seeded by the play's seed once the director has one, so a play draws its own order.
+    const uint64_t seed = director::global().seed;
     auto& shared = style_bag::detail::shared();
     std::lock_guard<std::mutex> lock(shared.lock);
+    if (seed != 0 && seed != shared.seed) {
+        shared.seed = seed;
+        shared.bag.reseed(seed);
+    }
     if (director_moment != 0) {
         const int pick = director::pickStyle(pool, on_screen, &shared.bag);
         if (pick != director::kNoIntent) return pick;
@@ -905,7 +911,12 @@ const char* geode_auto_draw(const char* locked_styles, const char* current_style
         return out;
     };
     const auto locked = lines(locked_styles);
-    const auto pool = auto_plan::pool(lines(geode_catalogue_style_ids(GEODE_STYLE_AUTO_DRAW)), auto_plan::refused(locked),
+    // A quarantined style the user's own shader draws builds that shader: Auto may draw it.
+    std::set<std::string> overridden;
+    for (const auto& [id, source] : shader_overrides::snapshot()) {
+        if (!source.empty()) overridden.insert(id);
+    }
+    const auto pool = auto_plan::pool(lines(geode_catalogue_style_ids(GEODE_STYLE_AUTO_DRAW)), auto_plan::refused(locked, overridden),
                                       text(current_style),
                                       lines(preset_styles), preset_on_screen, sources);
     const int pick = geode_auto_pick_among(pool.ids.c_str(), pool.onScreen, (sources & GEODE_AUTO_DRAW_KEEP_LOOK) ? 1 : 0);

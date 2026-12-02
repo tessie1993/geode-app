@@ -106,23 +106,23 @@ internal class AutoVisualsController(
         val s = host.vizState.value
         val now = SystemClock.elapsedRealtime()
         val index = AutoNative.autoPlaylistTick(s.vizPlaylist.size, s.vizPlaylistEnabled, host.soundPlaying, s.vizPlaylistIntervalSec, now)
-        if (index >= 0) applyVizEntry(s.vizPlaylist[index], automatic = true)
+        if (index >= 0) applyVizEntry(s.vizPlaylist[index], Change.TICK)
     }
 
     /**
      * A step by hand (a gesture on the visual): the next entry now, or the previous one for a
      * negative [step], whether or not the playlist is cycling, and its clock restarts so the timer
      * does not jump again a moment later. False when the playlist has fewer than two looks, so the
-     * caller steps the styles instead. [automatic]: a director moment's step, not the user's.
+     * caller steps the styles instead. [moment]: a director moment's step, not the user's.
      */
     fun stepVizPlaylist(
         step: Int = 1,
-        automatic: Boolean = false,
+        moment: Boolean = false,
     ): Boolean {
         val s = host.vizState.value
         val index = AutoNative.autoPlaylistStep(s.vizPlaylist.size, step, SystemClock.elapsedRealtime())
         if (index < 0) return false
-        applyVizEntry(s.vizPlaylist[index], automatic)
+        applyVizEntry(s.vizPlaylist[index], if (moment) Change.MOMENT else Change.HAND)
         return true
     }
 
@@ -168,7 +168,7 @@ internal class AutoVisualsController(
     fun onDirectorMoment() {
         val s = host.vizState.value
         when (AutoNative.autoMoment(s.sceneId, s.params.frame(), s.params.customPaletteId, host.soundPlaying, s.vizPlaylistEnabled)) {
-            AutoNative.AUTO_MOMENT_PLAYLIST -> stepVizPlaylist(automatic = true)
+            AutoNative.AUTO_MOMENT_PLAYLIST -> stepVizPlaylist(moment = true)
             AutoNative.AUTO_MOMENT_RANDOM -> randomStepNow(keepLook = true)
         }
     }
@@ -207,16 +207,24 @@ internal class AutoVisualsController(
                 AutoNative.AUTO_KIND_PRESET -> VizPlaylistEntry(sceneId, presetName = s.presets[i].name, label = s.presets[i].name)
                 else -> VizPlaylistEntry(sceneId = sceneId, label = sceneId)
             }
-        applyVizEntry(entry, automatic = true)
+        applyVizEntry(entry, if (keepLook) Change.MOMENT else Change.TICK)
     }
 
-    /** [automatic]: Auto's own change, which native fades for longer than one by hand. */
+    /** What brought a change: the user's hand, Auto's timer or playlist, or a director moment. */
+    enum class Change { HAND, TICK, MOMENT }
+
+    /**
+     * [change]: Auto's own change (a tick or a moment) native fades for longer than one by hand and lands on the
+     * music: a tick on the phrase, a moment's on the bar or the beat.
+     */
     fun applyVizEntry(
         entry: VizPlaylistEntry,
-        automatic: Boolean = false,
+        change: Change = Change.HAND,
     ) {
-        if (automatic) {
-            SoundNative.autoMarkChange(entry.sceneId)
+        when (change) {
+            Change.TICK -> SoundNative.autoMarkChange(entry.sceneId, SoundNative.AUTO_CHANGE_TICK)
+            Change.MOMENT -> SoundNative.autoMarkChange(entry.sceneId, SoundNative.AUTO_CHANGE_MOMENT)
+            Change.HAND -> Unit
         }
         host.selectScene(entry.sceneId)
         if (entry.presetName != null) {

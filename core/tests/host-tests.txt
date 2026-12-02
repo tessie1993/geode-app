@@ -153,6 +153,11 @@ director_test | stub | core/tests/director_test.cpp core/sound/*.cpp core/viz/di
 # When an automatic change lands on Rhythm's grid: a look on the bar or a near phrase, a timer tick on the phrase, a drop
 # on the beat, at once with no tempo, never past the wait; in 4/4 and 3/4, the same at any frame rate.
 change_gate_test | core | core/tests/change_gate_test.cpp |
+# One renderer's hold on Auto's changes, in renderFrame's order: the cause picks the mark, the landing frame builds
+# nothing, the old params and morph hold, the held style stays quarantine-guarded (#1442), failed or slow builds and
+# picks by hand let go, a saved look of the style on screen waits too, a moment's late change lands on its own mark.
+auto_switch_test | stub-mt | core/tests/auto_switch_test.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp \
+    core/util/Sha256.cpp |
 # Auto's no-repeat bag: no style twice until the pool has played, none refused or quarantined, seeded; the
 # director's steps pass the played ones.
 style_bag_test | stub | core/tests/style_bag_test.cpp core/viz/director/DirectorStyle.cpp core/viz/styles/catalogue/Catalogue.cpp \

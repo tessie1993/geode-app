@@ -27,7 +27,7 @@
 #include "viz/CameraRig.hpp"
 #include "viz/clock/ClockResponse.hpp"
 #include "viz/passes/CompositePass.hpp"
-#include "viz/director/ChangeGate.hpp"
+#include "viz/director/AutoSwitch.hpp"
 #include "viz/director/Director.hpp"
 #include "viz/passes/DivePass.hpp"
 #include "viz/passes/FrontPass.hpp"
@@ -286,7 +286,7 @@ private:
     void applyStyleSchedule(float dt);
     void resizeTargets();
     Scene* resolveActiveScene();
-    void noteRequest(const std::string& requestedId, const change_gate::Grid& grid);
+    void hearRequest(const std::string& requestedId);
     // This frame's engine settings (viz/resolver/EngineSettings): the process globals, or an export's pinned copy.
     signal::EngineSettings latchEngineSettings() { return settingsLatch_.latch(reducedMotion_.load(std::memory_order_relaxed)); }
     // Latches the requested params and configs, steps the resolver, then the device masks.
@@ -696,20 +696,14 @@ private:
     std::string nextRandomTransition_;
     uint64_t transitionRng_ = 0;
     uint64_t seenAutoMark_ = 0;
-    // When an automatic change lands (viz/director/ChangeGate): the request it holds (the raw id the shell asked
-    // for), whether that request is Auto's, the metre the grid reads, and the look the frame before it held, which
-    // the frame keeps drawing with (a saved look's params with its style) until the change lands. The step since the
-    // last frame, and how long ago this renderer's director last asked for a new style, and whether for a drop: an
-    // automatic change soon after one is that moment's, any other a timer's or the playlist's.
-    change_gate::Gate changeGate_;
-    std::string gateRequestId_;
-    bool switchAutomatic_ = false;
-    int gateMeter_ = 4;
+    // When Auto's change lands (viz/director/AutoSwitch): its hold, the frame's step and Rhythm's grid on it (the
+    // metre held across frames), the params latched with the request, and the picks by hand seen so far.
+    auto_switch::Switch autoSwitch_;
     float gateDt_ = 0.0f;
-    std::optional<SceneParams> heldParams_;
-    SceneParams latchedParams_;
-    float sinceStyleMoment_ = 1.0e9f;
-    bool styleMomentDrop_ = false;
+    change_gate::Grid frameGrid_;
+    int gateMeter_ = 4;
+    SceneParams frameParams_;
+    uint64_t handPicksSeen_ = 0;
     std::string lastError_;
 };
 

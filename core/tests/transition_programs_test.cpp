@@ -20,7 +20,7 @@
 #include <string>
 #include <vector>
 
-#include "viz/director/ChangeGate.hpp"
+#include "viz/director/AutoSwitch.hpp"
 #include "viz/gl/GlProber.hpp"
 #include "viz/gl/ScenePrep.hpp"
 #include "viz/passes/Transition.hpp"
@@ -437,9 +437,10 @@ struct RendererModel {
     std::string requested, active, layer;
     double nowS = 0.0;
     Frame current;
-    // An automatic change's gate (viz/director/ChangeGate), stepped on `grid` as Renderer::resolveActiveScene does.
-    change_gate::Gate gate;
+    // Auto's hold (viz/director/AutoSwitch), heard and stepped on `grid` as Renderer::resolveActiveScene does.
+    auto_switch::Switch hold;
     change_gate::Grid grid;
+    int cause = transition_choice::kNotAuto;
 
     explicit RendererModel(TransitionPrograms& programs) : transitions(programs) {}
     ~RendererModel() {
@@ -492,11 +493,10 @@ struct RendererModel {
         if (!pick.empty()) transitions.warm(pick);
         const bool wholeBefore = builtScenes.count(requested) != 0;
         const bool ready = readyScene(requested);
-        bool lands = true;
-        if (gate.waiting()) {
-            lands = gate.step(grid, 1.0f / 60.0f, wholeBefore && ready);
-            if (lands || requested == active) gate.clear();
-        }
+        hold.frame(1.0f / 60.0f);
+        if (!hold.heard(requested)) hold.hear(requested, cause, active, grid, {});
+        cause = transition_choice::kNotAuto;
+        const bool lands = hold.lands(grid, 1.0f / 60.0f, wholeBefore, ready, false, active.empty());
         current.switched = ready && requested != active && lands;
         if (current.switched) active = requested;
         if (builds.transitionsMayStep(sceneStager.idle(), current.switched, !ready && prep.active()) &&
@@ -602,7 +602,7 @@ void aScheduledChangeIsWarmBeforeItsMark() {
             if (askedFrame < 0 && t >= ask) {
                 askedFrame = i;
                 renderer.requested = "second";
-                if (gated) renderer.gate.request(change_gate::Kind::Look, renderer.grid, {});
+                if (gated) renderer.cause = transition_choice::kLook;
                 pick = "a";
             }
             frames.push_back(renderer.frame(pick));

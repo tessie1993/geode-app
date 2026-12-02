@@ -238,6 +238,7 @@ int Renderer::takeDirectorStyleMoments() {
     if (moments > 0) {
         std::lock_guard<std::mutex> guard(directorIntentLock_);
         director::publishStyleIntent(directorIntent_);
+        transition_choice::noteMoment(directorIntent_.drop);
     }
     return moments;
 }

@@ -142,9 +142,71 @@ void testDirectorStepsPassThePlayed() {
     check(ret == director::pickFor(back, text, 3), "a return brings its own family back whatever has played");
 }
 
+// The review's probe (seeds 1, 7, 99): the held-back quarter only holds the start of a round, so the same
+// styles do not close every round.
+void testHeldBackOnlyOpensTheRound() {
+    const auto pool = styles(12);
+    for (const std::uint64_t seed : {1ull, 7ull, 99ull}) {
+        bag::Bag b(seed);
+        const auto picks = draws(b, pool, 11 + 12 * 8);
+        std::set<std::string> closers;
+        for (size_t at = 11; at + 12 <= picks.size(); at += 12) {
+            closers.insert(picks.begin() + static_cast<long>(at) + 9, picks.begin() + static_cast<long>(at) + 12);
+        }
+        check(closers.size() > 3, "seed " + std::to_string(seed) + ": rounds close on different styles");
+    }
+}
+
+// The review's probe: after a timer round, the director's steps along the catalogue play every style once before
+// one comes back, held-back ones included, rather than walking the catalogue again unfiltered.
+void testDirectorStepsPlayARoundThrough() {
+    const auto& all = catalogue::allIds();
+    std::vector<std::string> some(all.begin(), all.begin() + 12);
+    std::string text;
+    for (const auto& id : some) text += (text.empty() ? "" : "\n") + id;
+    const auto lines = director::poolOf(text);
+    bag::Bag b(5);
+    int on = 0;
+    for (int i = 0; i < 11; ++i) on = b.pick(lines, on);  // the round the style on screen opened, played through
+    // Director steps, then steps and timer draws taking turns: a style comes back only once every style has played
+    // since the round it last played in began.
+    std::set<int> round;
+    bool repeatsEarly = false;
+    for (int k = 0; k < 60; ++k) {
+        int p = -1;
+        if (k < 24 || k % 2 == 0) {
+            director::StyleIntent s;
+            s.kind = director::StyleIntent::Kind::Progress;
+            s.from = std::string(lines[static_cast<size_t>(on)]);
+            p = director::pickFor(s, text, on, &b);
+        } else {
+            p = b.pick(lines, on);
+        }
+        check(p >= 0 && p != on, "a step always moves on");
+        if (p < 0) break;
+        on = p;
+        if (round.count(on) != 0) {
+            repeatsEarly = repeatsEarly || round.size() < 12;
+            round.clear();
+        }
+        round.insert(on);
+    }
+    check(!repeatsEarly, "no style twice before the round has played through");
+}
+
+void testOverriddenIsNotRefused() {
+    plan::markOff("style7");
+    const auto refused = plan::refused({}, {"style7"});
+    check(refused.count("style7") == 0, "a quarantined style the user's own shader draws is not refused");
+    check(plan::refused({}, {}).count("style7") == 1, "without an override it is");
+}
+
 }  // namespace
 
 int main() {
+    testHeldBackOnlyOpensTheRound();
+    testDirectorStepsPlayARoundThrough();
+    testOverriddenIsNotRefused();
     testNoRepeatUntilThePoolHasPlayed();
     testSeeded();
     testRefusedAndQuarantinedNeverDrawn();

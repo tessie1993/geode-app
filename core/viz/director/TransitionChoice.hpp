@@ -77,10 +77,16 @@ inline std::vector<std::string> pickerIds(const std::vector<std::string>& builtI
     return out;
 }
 
-// Auto's marks: which style or preset its next change brings, and when. A mark is good for kMarkWindowS
-// (the shell asks for the style a moment after marking it) and is read once by each reader.
+// Auto's marks: which style or preset its next change brings, what brought it, and when. A mark is good for
+// kMarkWindowS (the shell asks for the style a moment after marking it) and is read once by each reader. What
+// brought it decides where it lands (viz/director/ChangeGate): Auto's timer or playlist (a tick), a director moment
+// (a look), or a director moment at a drop.
 inline constexpr double kMarkWindowS = 5.0;
 inline constexpr size_t kMaxMarks = 8;
+inline constexpr int kNotAuto = -1;
+inline constexpr int kTick = 0;
+inline constexpr int kLook = 1;
+inline constexpr int kDrop = 2;
 
 class Marks {
 public:
@@ -88,25 +94,30 @@ public:
         std::string key;
         uint64_t seq = 0;
         double atS = 0.0;
+        int cause = kTick;
     };
 
-    void mark(const std::string& key, double nowS) {
+    void mark(const std::string& key, double nowS, int cause = kTick) {
         if (key.empty()) return;
         marks_.erase(std::remove_if(marks_.begin(), marks_.end(), [&](const Mark& m) { return m.key == key || nowS - m.atS > kMarkWindowS; }),
                      marks_.end());
         if (marks_.size() >= kMaxMarks) marks_.erase(marks_.begin());
-        marks_.push_back(Mark{key, ++seq_, nowS});
+        marks_.push_back(Mark{key, ++seq_, nowS, cause});
     }
 
-    // Whether `key` was marked within the window and after `seenSeq`, the last mark this reader took.
-    bool take(const std::string& key, double nowS, uint64_t& seenSeq) const {
+    // What brought the mark of `key` within the window and after `seenSeq`, the last mark this reader took;
+    // kNotAuto for none.
+    int takeCause(const std::string& key, double nowS, uint64_t& seenSeq) const {
         for (const Mark& m : marks_) {
             if (m.key != key || m.seq <= seenSeq || nowS - m.atS > kMarkWindowS || nowS < m.atS) continue;
             seenSeq = m.seq;
-            return true;
+            return m.cause;
         }
-        return false;
+        return kNotAuto;
     }
+
+    // Whether `key` was marked within the window and after `seenSeq`.
+    bool take(const std::string& key, double nowS, uint64_t& seenSeq) const { return takeCause(key, nowS, seenSeq) != kNotAuto; }
 
 private:
     std::vector<Mark> marks_;
@@ -118,6 +129,10 @@ namespace detail {
 struct Shared {
     std::mutex lock;
     Marks marks;
+    // Whether the director moment the shell last took was a drop's (Renderer::takeDirectorStyleMoments).
+    bool momentDrop = false;
+    // Picks by hand so far (geode_auto_hand_pick): a renderer seeing it move lands Auto's waiting change at once.
+    uint64_t handPicks = 0;
 };
 
 inline Shared& shared() {
@@ -131,18 +146,47 @@ inline double nowSeconds() {
 
 }  // namespace detail
 
-// Auto is about to bring `key` (a style id) on. Any thread.
-inline void markAuto(const std::string& key) {
+// Auto is about to bring `key` (a style id) on, for `cause`. Any thread.
+inline void markAuto(const std::string& key, int cause = kTick) {
     auto& s = detail::shared();
     std::lock_guard<std::mutex> lock(s.lock);
-    s.marks.mark(key, detail::nowSeconds());
+    s.marks.mark(key, detail::nowSeconds(), cause);
 }
 
-// Whether the change to `key` a reader is making now is Auto's. `seenSeq` is the reader's own.
-inline bool takeAuto(const std::string& key, uint64_t& seenSeq) {
+// The shell took a director moment's style change (the last moment's drop or not decides which).
+inline void noteMoment(bool drop) {
     auto& s = detail::shared();
     std::lock_guard<std::mutex> lock(s.lock);
-    return s.marks.take(key, detail::nowSeconds(), seenSeq);
+    s.momentDrop = drop;
+}
+
+// Auto is about to bring `key` on for the director moment the shell last took.
+inline void markMoment(const std::string& key) {
+    auto& s = detail::shared();
+    std::lock_guard<std::mutex> lock(s.lock);
+    s.marks.mark(key, detail::nowSeconds(), s.momentDrop ? kDrop : kLook);
+}
+
+// What brought the change to `key` a reader is asked for now: kNotAuto for a change by hand. `seenSeq` is the
+// reader's own.
+inline int takeAutoCause(const std::string& key, uint64_t& seenSeq) {
+    auto& s = detail::shared();
+    std::lock_guard<std::mutex> lock(s.lock);
+    return s.marks.takeCause(key, detail::nowSeconds(), seenSeq);
+}
+
+inline bool takeAuto(const std::string& key, uint64_t& seenSeq) { return takeAutoCause(key, seenSeq) != kNotAuto; }
+
+inline void handPicked() {
+    auto& s = detail::shared();
+    std::lock_guard<std::mutex> lock(s.lock);
+    ++s.handPicks;
+}
+
+inline uint64_t handPicks() {
+    auto& s = detail::shared();
+    std::lock_guard<std::mutex> lock(s.lock);
+    return s.handPicks;
 }
 
 }  // namespace geode::viz::transition_choice

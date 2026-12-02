@@ -1495,8 +1495,12 @@ GEODE_API float           geode_live_fps_refresh(int fps, const float* rates, in
 GEODE_API void            geode_auto_timer_restart(int timer, long long now_ms);
 GEODE_API int             geode_auto_timer_due(int timer, long long now_ms, int interval_s, int running);
 GEODE_API double          geode_auto_timer_hold_s(void);
-/* Auto is about to bring `key` on (a style id): the renderer that switches to it within a few seconds plays Auto's longer fade (core/viz/director/TransitionChoice). */
-GEODE_API void            geode_auto_mark_change(const char* key);
+/* Auto is about to bring `key` on (a style id), for `cause` (GEODE_AUTO_CHANGE_*): the renderer asked for it within a
+ * few seconds plays Auto's longer fade, and lands it on the music (core/viz/director/TransitionChoice, ChangeGate): a
+ * tick (Auto's timer or playlist) on the phrase, a director moment's on the bar, or on the beat after a drop. */
+#define GEODE_AUTO_CHANGE_TICK   0
+#define GEODE_AUTO_CHANGE_MOMENT 1
+GEODE_API void            geode_auto_mark_change(const char* key, int cause);
 /* Auto's random draw (core/viz/director/AutoDraw): an index in 0..count-1 into the shell's pool of styles and saved looks,
  * never on_screen (the entry on screen, -1 for none) while count > 1. -1 for an empty pool. */
 GEODE_API int             geode_auto_pick(int count, int on_screen);

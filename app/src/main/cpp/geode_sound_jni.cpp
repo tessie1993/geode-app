@@ -115,11 +115,11 @@ Java_dev_geode_engine_bridge_SoundNative_autoTimerRestart(JNIEnv*, jobject, jint
 }
 
 JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_SoundNative_autoMarkChange(JNIEnv* env, jobject, jstring key) {
+Java_dev_geode_engine_bridge_SoundNative_autoMarkChange(JNIEnv* env, jobject, jstring key, jint cause) {
     if (!key) return;
     const geode::jni::Utf8Chars chars(env, key);
     if (!chars.get()) return;
-    geode_auto_mark_change(chars.get());
+    geode_auto_mark_change(chars.get(), cause);
 }
 
 JNIEXPORT jint JNICALL

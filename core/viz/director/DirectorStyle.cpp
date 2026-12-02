@@ -24,6 +24,14 @@ uint64_t spread(uint64_t x) {
     return x ^ (x >> 31);
 }
 
+// The styles a step passes: those played this round in Auto's bag, and with `held` those held back from its first
+// picks too. No bag passes none.
+struct Skip {
+    const style_bag::Bag* bag = nullptr;
+    bool held = true;
+    bool operator()(std::string_view id) const { return bag != nullptr && bag->played(id, held); }
+};
+
 // How many entries the pool holds for `id`.
 int entriesOf(const std::vector<std::string_view>& pool, std::string_view id) {
     int n = 0;
@@ -34,8 +42,8 @@ int entriesOf(const std::vector<std::string_view>& pool, std::string_view id) {
 // The pool entry a step to `id` lands on, or -1. A style the shell lists once is that entry. One listed
 // more than once (a saved look of it, once per look), all under its one id: the step lands on one of them from the
 // intent's `draw`, never the one on screen while another is there.
-int entryOf(const std::vector<std::string_view>& pool, std::string_view id, int onScreen, uint64_t draw, const style_bag::Bag* skip = nullptr) {
-    if (id.empty() || (skip != nullptr && skip->played(id))) return -1;
+int entryOf(const std::vector<std::string_view>& pool, std::string_view id, int onScreen, uint64_t draw, Skip skip = {}) {
+    if (id.empty() || skip(id)) return -1;
     std::vector<int> at;
     for (size_t i = 0; i < pool.size(); ++i) {
         if (pool[i] == id) at.push_back(static_cast<int>(i));
@@ -60,7 +68,7 @@ int familyOf(const std::string& id) {
 // The next style along the catalogue's order from `from` that the pool holds and is not `from`. With none, and
 // `from` listed more than once (a pool of saved looks of one style alone), another of its own entries.
 int progress(const std::vector<std::string_view>& pool, const std::string& from, int onScreen, uint64_t draw,
-             const style_bag::Bag* skip = nullptr) {
+             Skip skip = {}) {
     const auto& all = catalogue::allIds();
     const int n = static_cast<int>(all.size());
     if (n == 0) return kKeep;
@@ -78,13 +86,13 @@ int progress(const std::vector<std::string_view>& pool, const std::string& from,
         const int i = entryOf(pool, next, onScreen, draw, skip);
         if (i >= 0) return i;
     }
-    if (skip != nullptr) return kKeep;
+    if (skip.bag != nullptr) return kKeep;
     return entriesOf(pool, known) > 1 ? entryOf(pool, known, onScreen, draw) : kKeep;
 }
 
 // The first style the pool holds in the family after `from`'s, family by family.
 int leap(const std::vector<std::string_view>& pool, const std::string& from, int onScreen, uint64_t draw,
-         const style_bag::Bag* skip = nullptr) {
+         Skip skip = {}) {
     const auto& families = catalogue::pickerFamilies();
     const int count = static_cast<int>(families.size());
     const int at = familyOf(from);
@@ -121,7 +129,7 @@ int returnTo(const std::vector<std::string_view>& pool, const StyleIntent& inten
 }
 
 // The intent's rule over the pool, passing the styles `skip` has played this round.
-int rule(const StyleIntent& intent, const std::vector<std::string_view>& pool, int onScreen, const style_bag::Bag* skip) {
+int rule(const StyleIntent& intent, const std::vector<std::string_view>& pool, int onScreen, Skip skip) {
     // The style on screen: the director's own word for it, else the shell's.
     const bool shown = onScreen >= 0 && onScreen < static_cast<int>(pool.size());
     const std::string from = !intent.from.empty() ? intent.from : (shown ? std::string(pool[static_cast<size_t>(onScreen)]) : std::string());
@@ -180,15 +188,18 @@ int pickFor(const StyleIntent& intent, std::string_view ids, int onScreen, style
                        (intent.kind == StyleIntent::Kind::Progress || intent.kind == StyleIntent::Kind::Leap);
     int pick = kKeep;
     if (steps) {
-        // A step along the catalogue passes what played this round; a round all played starts the next.
+        // A step along the catalogue passes what played this round (the held-back styles last); a round all played
+        // starts the next.
         const std::string_view shown =
             onScreen >= 0 && onScreen < static_cast<int>(pool.size()) ? pool[static_cast<size_t>(onScreen)] : std::string_view{};
         const std::vector<std::string_view> styles = style_bag::Bag::distinct(pool);
+        bag->note(shown);
         if (bag->spent(styles, shown)) bag->startRound(styles.size());
-        pick = rule(intent, pool, onScreen, bag);
+        pick = rule(intent, pool, onScreen, Skip{bag, true});
+        if (pick < 0) pick = rule(intent, pool, onScreen, Skip{bag, false});
     }
-    if (!steps || pick < 0) pick = rule(intent, pool, onScreen, nullptr);
-    if (bag != nullptr && pick >= 0 && pick < static_cast<int>(pool.size())) bag->note(pool[static_cast<size_t>(pick)]);
+    if (!steps || pick < 0) pick = rule(intent, pool, onScreen, Skip{});
+    if (bag != nullptr && pick >= 0 && pick < static_cast<int>(pool.size())) bag->took(pool[static_cast<size_t>(pick)]);
     return pick;
 }
 

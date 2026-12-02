@@ -221,9 +221,58 @@ void testSameMusicSameLanding() {
           "and at 30 fps on the same bar line");
 }
 
+// A moment's change reaches the renderer after the shell's round trip: one asked `late` seconds after the moment
+// (which fell on its mark) lands at once while that is within the moment's grace, as if it had been asked on it.
+Landing playMoment(const Music& music, cg::Kind kind, float momentAt, float late, float readyAt) {
+    cg::Gate gate;
+    int meter = 4;
+    const float dt = 1.0f / 60.0f;
+    bool asked = false;
+    float askedAt = 0.0f;
+    Landing out;
+    for (int i = 0; i < 60 * 60; ++i) {
+        const float t = static_cast<float>(i) * dt;
+        const cg::Grid g = cg::gridOf(music.frame(t, dt), meter);
+        if (!asked && t >= momentAt + late) {
+            gate.request(kind, g, {}, t - momentAt);
+            out.mark = gate.mark();
+            asked = true;
+            askedAt = t;
+        }
+        if (!asked) continue;
+        if (gate.step(g, dt, readyAt < t)) {
+            out.landed = true;
+            out.frame = i;
+            out.t = t;
+            out.waited = t - askedAt;
+            out.grid = g;
+            return out;
+        }
+    }
+    return out;
+}
+
+void testMomentOnItsMarkIsOnTime() {
+    const float phrase = k128.at(8, 0.0f);
+    const Landing look = playMoment(k128, cg::Kind::Look, phrase, 0.15f, 0.0f);
+    check(look.landed && look.waited == 0.0f && look.grid.barInPhrase == 0, "a look 150 ms after its phrase downbeat lands at once");
+    const Landing drop = playMoment(k128, cg::Kind::Drop, k128.at(2, 0.0f), 0.15f, 0.0f);
+    check(drop.landed && drop.waited == 0.0f, "a drop 150 ms after its beat cuts at once");
+    const Music fast{174.0f, 4};
+    const Landing quick = playMoment(fast, cg::Kind::Drop, fast.at(8, 0.0f), 0.10f, 0.0f);
+    check(quick.landed && quick.waited == 0.0f, "and 100 ms late at 174 BPM");
+    const Landing stale = playMoment(k128, cg::Kind::Look, phrase, 0.6f, 0.0f);
+    check(onBar(stale) && stale.grid.barInPhrase == 1, "a moment long past its grace waits for the next bar line");
+    const Landing slow = playMoment(k128, cg::Kind::Drop, k128.at(2, 0.0f), 0.1f, k128.at(2, 0.0f) + 0.4f);
+    check(onBeat(slow) && slow.grid.beatInBar == 1, "a style not whole within the grace lands on the next beat");
+    const Landing none = play(k128, cg::Kind::Look, phrase + 0.15f, 0.0f);
+    check(onBar(none) && none.grid.barInPhrase == 1, "a change from no moment keeps the plain late window");
+}
+
 }  // namespace
 
 int main() {
+    testMomentOnItsMarkIsOnTime();
     testLookLandsOnTheNextBar();
     testLookWaitsForANearPhrase();
     testTimerSnapsToThePhrase();

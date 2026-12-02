@@ -90,6 +90,24 @@ int main() {
     check(tc::takeAuto("fluid_ink", live), "the process-wide mark reaches a reader");
     check(!tc::takeAuto("fluid_ink", live), "and only once");
 
+    // What brought Auto's change, as the shell names it: every reader reads the same cause, process-wide.
+    uint64_t screen = 0;
+    uint64_t cast = 0;
+    tc::markAuto("hex_hive", tc::kTick);
+    check(tc::takeAutoCause("hex_hive", screen) == tc::kTick && tc::takeAutoCause("hex_hive", cast) == tc::kTick,
+          "a timer's change is a tick to every renderer");
+    tc::noteMoment(true);
+    tc::markMoment("fluid_ink");
+    check(tc::takeAutoCause("fluid_ink", screen) == tc::kDrop && tc::takeAutoCause("fluid_ink", cast) == tc::kDrop,
+          "a moment's change after a drop's moment is a drop's");
+    tc::noteMoment(false);
+    tc::markMoment("neon_chrome_sea");
+    check(tc::takeAutoCause("neon_chrome_sea", screen) == tc::kLook, "after any other moment, a look's");
+    check(tc::takeAutoCause("neon_chrome_sea", screen) == tc::kNotAuto, "read once");
+    const uint64_t hands = tc::handPicks();
+    tc::handPicked();
+    check(tc::handPicks() == hands + 1, "a pick by hand is counted for every renderer");
+
     if (failures == 0) std::printf("transition_choice_test: all passed\n");
     return failures == 0 ? 0 : 1;
 }

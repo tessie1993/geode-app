@@ -253,6 +253,7 @@ const std::vector<std::pair<const char*, const char*>>& neverRolled() {
         {"paramFadeSec", "an automation preference, not a look"},
         {"fluidQuality", "a performance setting, not a look"},
         {"fluidAutoQuality", "retired: nothing steps the fluid tier down"},
+        {"pixelate", "retired: the effect is gone"},
         {"fluidSpawnProgress", "how much the song itself drives the look"},
         {"fluidParticlesEnabled", "the fluid particle layer's master switch"},
         {"fluidDyeEnabled", "the fluid ink layer's master switch"},

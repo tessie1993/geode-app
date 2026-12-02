@@ -243,4 +243,31 @@ private:
     std::vector<std::string> overridden_;
 };
 
+// One frame's turn between a live renderer's two program stagers: the scenes' (readyScene, for the requested
+// scene and the secondaries) and the library transitions' (TransitionPrograms). Each may do one blocking compile
+// a frame, so the frame gets at most one in all only if they take turns; the scenes go first.
+class FrameBuilds {
+public:
+    void beginFrame() {
+        scene_ = false;
+        transitions_ = false;
+    }
+    // readyScene went past a built or failed scene this frame: an attempt, a stager step or an inline build.
+    void sceneWorked() { scene_ = true; }
+    // The transitions may step now, after the requested scene is resolved: only on a frame that built no scene,
+    // did not switch and has none pending. The scenes' stager being idle is not enough: it is idle again on the frame
+    // a Wait step finished its last compile, and on the switch frame (readyScene clears it once the scene is whole).
+    bool transitionsMayStep(bool sceneStagerIdle, bool sceneSwitched, bool scenePending) const {
+        return sceneStagerIdle && !scene_ && !sceneSwitched && !scenePending;
+    }
+    void transitionsStepped() { transitions_ = true; }
+    // A secondary target (the layer, Liquid's next style) stages after the transitions step: it waits a frame when
+    // they took this one.
+    bool sceneMayStage() const { return !transitions_; }
+
+private:
+    bool scene_ = false;
+    bool transitions_ = false;
+};
+
 }  // namespace geode::viz

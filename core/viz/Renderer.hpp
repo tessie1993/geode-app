@@ -368,6 +368,8 @@ private:
     // not pace), 0 while free-running: what a build step is sized at. Not pacedFps(), which applies the surface's cap: a
     // 30 fps cap Swappy does not pace still draws every vsync, and a step sized at 30 fps would span several of them.
     float budgetFps() const { return pacedFps_.load(std::memory_order_relaxed); }
+    // This frame's turn between stager_ and the transitions' stager: one blocking compile a frame in all.
+    FrameBuilds frameBuilds_;
     // Styles that crashed this driver while building or first drawing (opened at the first surface).
     StyleQuarantine quarantine_;
     std::atomic<bool> blockingBuilds_{false};

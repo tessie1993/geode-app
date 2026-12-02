@@ -505,6 +505,9 @@ void catalog() {
              "band|3|RMS|Level",
              "mode|0|FOLLOW|Follow",
              "group|0|LEVELS|Levels",
+             "group|10|BEAT_GRID|Beat grid",
+             "react|169|BASS_SPIKE|Bass spike|LEVELS|0",
+             "react|161|BEAT_SIN_4|Sine, every 4 beats|BEAT_GRID|0",
              "moment|8|NOTE|Note",
          }) {
         check(hasLine(text, line), std::string("the catalog has the row: ") + line);

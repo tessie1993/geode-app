@@ -568,13 +568,16 @@ void ReactSignals::stepDerived(const GeodeSoundFrame& f, float dt, const sound::
 
     // A section comes back: after a section change Form gives the new section the number of one it heard before
     // (it never names the one just left again, so a changed number is always a new section, an old number a
-    // return). A number that changes with no section change before it is no return (a paused frame shows the ids
-    // ahead of the speaker). When the analysis starts over (a seek, a new track: the feeling's epoch moves on), Form's
-    // old numbers mean nothing now: they are forgotten rather than read as returns.
+    // return). A section is seen when the song reaches it: the first id of an epoch, or an id a section change
+    // led to. A number that changes with no section change before it is neither a return nor seen: a paused frame
+    // shows the ids ahead of the speaker, a section Form has made there but nobody has played. When the analysis
+    // starts over (a seek, a new track: the feeling's epoch moves on), Form's old numbers mean nothing now: they are
+    // forgotten rather than read as returns.
     if (feeling != nullptr) {
         if (epochHeard_ && feeling->epoch != epoch_) {
             seenSections_ = 0u;
             sectionPending_ = false;
+            lastSection_ = -1;
         }
         epoch_ = feeling->epoch;
         epochHeard_ = true;
@@ -582,11 +585,15 @@ void ReactSignals::stepDerived(const GeodeSoundFrame& f, float dt, const sound::
     const bool changed = clean(f.sectionChange) > 0.0f;
     if (changed) sectionPending_ = true;
     const int section = std::clamp(static_cast<int>(std::lround(clean(f.sectionId))), 0, kSectionIds - 1);
-    if (lastSection_ >= 0 && section != lastSection_) {
-        if (sectionPending_ && (seenSections_ & (1u << section)) != 0u) fire(ReactSource::SectionReturn, 1.0f);
+    if (lastSection_ < 0) {
+        seenSections_ |= 1u << section;
+    } else if (section != lastSection_) {
+        if (sectionPending_) {
+            if ((seenSections_ & (1u << section)) != 0u) fire(ReactSource::SectionReturn, 1.0f);
+            seenSections_ |= 1u << section;
+        }
         sectionPending_ = false;
     }
-    seenSections_ |= 1u << section;
     lastSection_ = section;
 
     // How far through the section.

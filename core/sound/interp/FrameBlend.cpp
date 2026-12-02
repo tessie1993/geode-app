@@ -164,6 +164,9 @@ bool FrameReader::readStill(const AnalysisThread& analysis, GeodeSoundFrame& out
     return true;
 }
 
+// Any change counts, not only a newer epoch: a speaker that steps back across a start over (its hop and the one
+// before it, read in turn) counts more epochs than the analysis made. That is harmless: a reader of the epoch only
+// forgets what it remembers of Form's sections, and the song's are forgotten at the start over anyway.
 uint32_t FrameReader::played(uint32_t heard) {
     if (!epochKnown_ || heard != heardEpoch_) {
         epoch_ = epoch_ + 1 != 0 ? epoch_ + 1 : 1;

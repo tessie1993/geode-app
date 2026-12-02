@@ -506,6 +506,15 @@ void songFormSourcesRead() {
     bar(49, 0, true);
     bar(50, 1, false);
     check(!returned, "after Form starts over (a new epoch), its section 1 is new, though the id never moved");
+    // Paused, a frame shows the head's id: a section 2 Form has just made there, not yet played. On resume the
+    // speaker's own id comes back, then the section event plays and the id moves to 2: a new section, not a return.
+    bar(51, 0, false);
+    returned = false;
+    bar(52, 2, false);  // paused: the head's new section, no event
+    bar(53, 0, false);  // resumed
+    bar(54, 0, true);
+    bar(55, 2, false);
+    check(!returned, "a section only shown while paused is not seen: played, it is new, not a return");
 
     // The chords' motion: still on a held chord, moving with chord changes, the same across the circle's seam.
     const auto motion = [&](float from, float to) {

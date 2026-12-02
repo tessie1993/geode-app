@@ -22,9 +22,10 @@ namespace geode::viz {
 // compiles on this thread) is capped at one per frame because its cost has no bound we can see
 // in advance; cache loads and parallel kicks are cheap and only the time slice limits them.
 //
-// The slice is what the frame clock's budget (stage/FramePacer: interval x period, which reaches the
-// renderer as its paced rate) leaves after the frame's own draw: a fixed slice was a whole 120 Hz frame
-// on top of the draw, and a needless crawl at 30 Hz.
+// The slice is what the frame budget (stage/SwapPace's FrameBudget: whole refresh periods of Swappy's
+// swap interval, one period without it; StageCore hands it to the renderer as its paced rate) leaves
+// after the frame's own draw: a fixed slice was a whole 120 Hz frame on top of the draw, and a needless
+// crawl at 30 Hz. The budget is the CPU's: with Swappy pipelining, the GPU's half runs in the next one.
 class BuildBudget {
 public:
     static constexpr int kBlockingPerFrame = 1;

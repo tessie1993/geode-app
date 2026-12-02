@@ -1,38 +1,50 @@
 package dev.geode.stage
 
 import android.content.Context
+import android.content.res.Configuration
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Process
+import android.view.Display
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
+import dev.geode.data.DisplayPanel
 import dev.geode.data.PerformanceSettings
 import dev.geode.engine.bridge.StageNative
+import dev.geode.geodeContainer
+import java.lang.ref.WeakReference
 
 /**
  * The surface a [Stage] draws into. It tells native what Android tells it (the surface, its size, whether the
  * view is attached, visible and opaque, the host's pause) and decides nothing: when the stage draws, sheds or
  * listens to the tilt sensor is native's answer.
  *
- * The stage outlives the surface and a detach (a second screen takes the view and gives it back), so whoever
- * made the view ends it with `stage.close()`.
+ * The stage outlives the surface, a detach (a second screen takes the view and gives it back) and the app's view
+ * itself (an Activity recreation builds a new view over the same stage), so whoever made the stage ends it with
+ * `stage.close()`.
  */
 class StageView(
     context: Context,
-    private val kind: Int = StageNative.STAGE_KIND_VIEW,
-    capFps: Float = DEFAULT_CAP_FPS,
+    val stage: Stage,
 ) : SurfaceView(context),
     SurfaceHolder.Callback2,
     SensorEventListener {
-    val stage = Stage(context, kind, capFps)
-
     private val sensors = context.getSystemService(SensorManager::class.java)
 
     // The game rotation vector, not the plain one: no magnetometer, so a speaker cannot swing the view.
     private val tilt = sensors?.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
+
+    @Volatile
     private var tiltOn = false
+    private var tiltThread: HandlerThread? = null
+
+    @Volatile
+    private var tiltDisplay: Display? = null
 
     /** The camera's "Tilt phone to look" setting; native says when the sensor runs. */
     var gyroWanted: Boolean = false
@@ -43,12 +55,61 @@ class StageView(
 
     init {
         holder.addCallback(this)
+        stage.view = WeakReference(this)
     }
 
-    /** Settings › Performance for this surface: quality and the fps cap. */
-    fun applyPerformance(settings: PerformanceSettings) {
+    private val current get() = stage.view.get() === this
+
+    // The window buffer's size as last fixed (0: not yet), and the blur region as last set, in this view's terms.
+    private var bufferWidth = 0
+    private var bufferHeight = 0
+    private val blur = FloatArray(BLUR_FIELDS)
+
+    /**
+     * Settings › Performance for this surface: quality, the render resolution (the window buffer's size) and the
+     * fps cap, which native resolves against [refreshRates].
+     */
+    fun applyPerformance(
+        settings: PerformanceSettings,
+        refreshRates: FloatArray,
+    ) {
         stage.performance = settings
-        stage.capFps = settings.fpsCap.toFloat()
+        stage.setLiveFps(settings.fpsCap, refreshRates)
+        sizeBuffer()
+    }
+
+    override fun onSizeChanged(
+        w: Int,
+        h: Int,
+        oldw: Int,
+        oldh: Int,
+    ) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        sizeBuffer()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        sizeBuffer()
+    }
+
+    /**
+     * The render resolution the Android way: tells native the display's panel and modes and this view's size, then fixes the
+     * window buffer to the size native published, and the display's scaler fills the view, so every pass (scene, composite,
+     * UI blur) shades only the buffer's pixels. Full size follows the layout again. Restated on every layout size
+     * (rotation, a multi-window resize, a fold) and setting; the holder keeps it across a surface's recreation.
+     * Main thread, as `setFixedSize` asks.
+     */
+    private fun sizeBuffer() {
+        val performance = context.geodeContainer.performance
+        performance.view(DisplayPanel.of(display), width, height)
+        val published = performance.resolution.value
+        if (published.bufferWidth <= 0) return
+        if (published.bufferWidth == bufferWidth && published.bufferHeight == bufferHeight) return
+        bufferWidth = published.bufferWidth
+        bufferHeight = published.bufferHeight
+        if (bufferWidth == width && bufferHeight == height) holder.setSizeFromLayout() else holder.setFixedSize(bufferWidth, bufferHeight)
+        if (blur[4] > 0f) sendBlur()
     }
 
     /**
@@ -67,9 +128,23 @@ class StageView(
         bottom: Float,
         strength: Float,
         cornerPx: Float,
-    ) = stage.setUiBlurRegion(left, top, right, bottom, strength, cornerPx)
+    ) {
+        blur[0] = left
+        blur[1] = top
+        blur[2] = right
+        blur[3] = bottom
+        blur[4] = strength
+        blur[5] = cornerPx
+        sendBlur()
+    }
 
-    /** The host's pause and resume (the activity's, or the dream's). */
+    /** The edges are fractions of the view, so they hold; the corner is in pixels, so it is the buffer's. */
+    private fun sendBlur() {
+        val toBuffer = if (width > 0 && bufferWidth > 0) bufferWidth.toFloat() / width else 1f
+        stage.setUiBlurRegion(blur[0], blur[1], blur[2], blur[3], blur[4], blur[5] * toBuffer)
+    }
+
+    /** The host's pause and resume (the activity's). */
     fun onPause() {
         stage.pause()
         syncTilt()
@@ -94,7 +169,9 @@ class StageView(
 
     override fun surfaceRedrawNeeded(holder: SurfaceHolder) = stage.redraw()
 
-    override fun surfaceDestroyed(holder: SurfaceHolder) = stage.setWindow(null, 0, 0)
+    override fun surfaceDestroyed(holder: SurfaceHolder) {
+        if (current) stage.setWindow(null, 0, 0)
+    }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -127,35 +204,44 @@ class StageView(
         if (isAttachedToWindow) restate(attached = true)
     }
 
-    /** What the view sees of itself, as is; a surface stage's rule is its host's ([Stage.setSurface]). */
+    /** What the view sees of itself, as is. */
     private fun restate(attached: Boolean) {
-        if (kind != StageNative.STAGE_KIND_VIEW) return
         val flags =
             (if (attached) StageNative.STAGE_VIEW_ATTACHED else 0) or
                 (if (windowVisibility == VISIBLE) StageNative.STAGE_VIEW_WINDOW_VISIBLE else 0) or
                 (if (isShown) StageNative.STAGE_VIEW_SHOWN else 0) or
                 (if (alpha > 0f) StageNative.STAGE_VIEW_OPAQUE else 0)
-        stage.setView(flags)
+        if (current) stage.setView(flags)
         syncTilt()
     }
 
     private fun syncTilt() {
         val sensor = tilt ?: return
-        val on = stage.gyroListens(gyroWanted)
+        val on = current && stage.gyroListens(gyroWanted)
         if (on == tiltOn) return
         // Only a registration the sensor service took counts as on, so a refused one is tried again next sync.
         if (on) {
-            tiltOn = sensors?.registerListener(this, sensor, SensorManager.SENSOR_DELAY_GAME) == true
+            val thread = HandlerThread("GeodeTilt", Process.THREAD_PRIORITY_DEFAULT).apply { start() }
+            tiltDisplay = display
+            tiltOn = sensors?.registerListener(this, sensor, SensorManager.SENSOR_DELAY_GAME, Handler(thread.looper)) == true
+            if (tiltOn) {
+                tiltThread = thread
+            } else {
+                thread.quitSafely()
+            }
         } else {
             tiltOn = false
             sensors?.unregisterListener(this)
+            tiltThread?.quitSafely()
+            tiltThread = null
+            tiltDisplay = null
         }
     }
 
     override fun onSensorChanged(event: SensorEvent) {
         if (!tiltOn) return // one queued as the sensor stopped would start a new session
         val v = event.values
-        stage.gyroPush(v[0], v[1], v[2], v[3], display?.rotation ?: 0)
+        stage.gyroPush(v[0], v[1], v[2], v[3], tiltDisplay?.rotation ?: 0)
     }
 
     override fun onAccuracyChanged(
@@ -164,6 +250,7 @@ class StageView(
     ) = Unit
 
     private companion object {
-        const val DEFAULT_CAP_FPS = 60f
+        /** [setUiBlurRegion]'s left, top, right, bottom, strength and corner. */
+        const val BLUR_FIELDS = 6
     }
 }

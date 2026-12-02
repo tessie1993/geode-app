@@ -75,8 +75,8 @@
 // gain on every in-shader reaction, 0..2. Colour: pal(). Space: the rig.
 //
 // The six style knobs (uKnob), with the roles lib_flame, lib_opal and
-// lib_hollow give them, each read as its offset from 0.5, so with Note & key
-// reactions off every term is exactly zero and the picture is the tuned one:
+// lib_hollow give them, each read as its offset from 0.5, so with every knob
+// at rest every term is exactly zero and the picture is the tuned one:
 // k0 PULSE the emission (foamFinish; the ink's wash), k1 TEXTURE the cut lines'
 // width, k2 FLOW added to Warp's bend (the bore's wobble and the packing's
 // slide), k3 TONE the palette position, k4 BUILD the glow gathered along the
@@ -88,7 +88,7 @@
 // foamIn()), read from the params and the six knobs and NEVER from the sound
 // frame: what moves on the music is the reaction matrix, which moves those
 // params and knobs (the owner's rule: no hardcoded reactions). A knob input is
-// 0..1 with its rest at exactly 0.5 (Note & key off); an amount (Warp, Morph,
+// 0..1 with its rest at exactly 0.5 (its default); an amount (Warp, Morph,
 // Turbulence) is 0..1 with its rest at 0, their defaults. foamSetup() maps each
 // to its own range in one place (foamAt, foamShift): exactly today's constant
 // at rest, so with the params at their defaults and the knobs at rest every
@@ -242,7 +242,7 @@ struct FoamIn {
     float formula;
 };
 
-/** Style knob i, 0..1: exactly 0.5 while Note & key reactions are off. */
+/** Style knob i, 0..1: exactly 0.5 at rest. */
 float foamKnob(int i) {
     return clamp(uKnob[i], 0.0, 1.0);
 }

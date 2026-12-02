@@ -36,8 +36,8 @@
 // Twist, tile, ripple, kaleidoscope, mirror and zoom stay with
 // view(): they are views of the picture, and apply to these styles as to any.
 // The six style knobs (lib_scene_uniforms' uKnob: PULSE, TEXTURE, FLOW, TONE,
-// BUILD, SPACE) are a third way in: Note & key reactions drive them from the
-// notes and chords, and they rest at exactly 0.5 when it is off. Each style
+// BUILD, SPACE) are a third way in: the user, the routes, waves, envelopes and
+// macro knobs move them, and they rest at exactly 0.5. Each style
 // adds neonKnob(i), the knob's offset from rest, to the look it names, on top
 // of the shared controls and its own sound reads, so at rest it changes nothing.
 //
@@ -59,7 +59,7 @@ float neonChaos() { return clamp(uTurbulence / 1.5, 0.0, 1.0); }
  */
 float neonGlow() { return 0.5 + 0.5 * clamp(uIntensity, 0.0, 2.0); }
 
-/** Style knob i's offset from its rest (0.5): -0.5..0.5, and 0 while nothing drives the knobs. */
+/** Style knob i's offset from its rest (0.5): -0.5..0.5, and 0 at rest. */
 float neonKnob(int i) { return clamp(uKnob[i], 0.0, 1.0) - 0.5; }
 
 /**

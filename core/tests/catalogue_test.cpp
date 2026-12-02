@@ -381,6 +381,10 @@ void textRoundTrips() {
             if (catalogue::drawsShapes(f[1])) perStyle.emplace_back("SHAPES");
             if (catalogue::castsShadows(f[1])) perStyle.emplace_back("SHADOW");
             if (catalogue::colorsByEscape(f[1])) perStyle.emplace_back("ESCAPE");
+            for (const char* knob : {"KNOB_PULSE", "KNOB_TEXTURE", "KNOB_FLOW", "KNOB_TONE", "KNOB_BUILD", "KNOB_SPACE"}) {
+                const int k = static_cast<int>(*catalogue::scopeNamed(knob)) - static_cast<int>(catalogue::Scope::KnobPulse);
+                if (catalogue::readsKnob(f[1], k)) perStyle.emplace_back(knob);
+            }
             check(f.size() >= 4 && std::vector<std::string>(f.begin() + 4, f.end()) == perStyle, "per-style scopes of " + f[1]);
         } else if (f[0] == "kind") {
             ++kinds;
@@ -411,8 +415,25 @@ void textRoundTrips() {
     // took over Spin drift's field on the turning styles' own scope; 84 once the palette cleanup retired Colour map,
     // Palette 2 and Palette blend; 88 with Grow's four (Spawn, Fractal, Front layer, Back layer) on the family scope;
     // 89 with Formula on its own; 90 with Shapes on its own; 92 with Soft shadows and Escape colour, each on its own;
-    // 90 once the two controls of the removed preset-script style went; 89 once the auto quality switch retired with the frame governor.
-    check(kinds == catalogue::kKindCount && families == 19 && keys == 89 && overrides == 8, "row counts");
+    // 90 once the two controls of the removed preset-script style went; 89 once the auto quality switch retired with the frame governor;
+    // 95 with the six style knobs (Pulse .. Space) on their own scope.
+    check(kinds == catalogue::kKindCount && families == 19 && keys == 95 && overrides == 8, "row counts");
+    // The style knobs: each reaches the shader styles and 3D presents whose shaders read it, and nothing else.
+    const char* const knobKeys[] = {"Pulse", "Texture", "Flow", "Tone", "Build", "Space"};
+    for (int k = 0; k < catalogue::kStyleKnobs; ++k) {
+        const auto scope = static_cast<catalogue::Scope>(static_cast<int>(catalogue::Scope::KnobPulse) + k);
+        const std::string knob = knobKeys[k];
+        check(catalogue::scopeOf(knob) == scope, knob + " is on its own knob's scope");
+        check(catalogue::reaches(scope, "plasma") && catalogue::reaches(scope, "arbor_willow") && catalogue::reaches(scope, "life_bug"),
+              knob + " reaches the styles that read every knob");
+        check(!catalogue::reaches(scope, "morph_world") && !catalogue::reaches(scope, "silk_web") && !catalogue::reaches(scope, "fluid_marble"),
+              knob + " reaches no style that reads no knob");
+        check(catalogue::reaches(scope, "pool") == (k == 3), knob + ": Pool reads Tone alone");
+        check(catalogue::reaches(scope, "bulb_classic") == (k != 4) && catalogue::reaches(scope, "bulb_hybrid") == (k != 4),
+              knob + ": the Bulb family reads every knob but Build");
+        check(catalogue::reaches(scope, "mandala_dome") == (k != 2), knob + ": Mandala Dome reads every knob but Flow");
+    }
+    check(!catalogue::readsKnob("plasma", -1) && !catalogue::readsKnob("plasma", catalogue::kStyleKnobs), "no knob outside 0..5");
 }
 
 // The Styles page's dropdown: one flat level, every style once, in the order the stage swipes.

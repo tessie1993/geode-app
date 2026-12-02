@@ -260,6 +260,24 @@ void aLinkOutOfReachIsSkipped() {
     check(sameParams(macrobank::apply(base, bank, macrobank::Reach{}), base), "nothing in reach, nothing moved");
 }
 
+// A macro knob links a style knob by its field name, as any other param: a full turn moves it on a style whose
+// shader reads uKnob, never on one that does not.
+void aMacroKnobMovesAStyleKnob() {
+    const Target pulse = macrobank::targetNamed("knobPulse");
+    const Target space = macrobank::targetNamed("knobSpace");
+    check(macrobank::linkable(pulse) && macrobank::linkable(space) && macrobank::name(pulse) == "knobPulse",
+          "the style knobs are linkable by name");
+    const macrobank::Range range = macrobank::rangeOf(pulse);
+    check(range.min == 0.0f && range.max == 1.0f, "a style knob links across 0..1");
+    const Bank bank = oneKnob({Link{pulse, 1.0f, 1.0f}, Link{space, -1.0f, -1.0f}}, 1.0f);
+    const SceneParams base;
+    const SceneParams on = macrobank::apply(base, bank, "plasma");
+    check(on.knobPulse > base.knobPulse && on.knobSpace < base.knobSpace, "a full turn moves both knobs on plasma");
+    check(on.knobTexture == base.knobTexture, "an unlinked knob stays at rest");
+    check(sameParams(macrobank::apply(base, bank, "silk_web"), base), "Silk reads no knob, so nothing moves");
+    check(sameParams(macrobank::apply(base, bank, "morph_world"), base), "nor does Morph World");
+}
+
 void nonFiniteInputIsIgnored() {
     SceneParams base;
     base.warp = 0.2f;
@@ -1402,6 +1420,7 @@ int main(int argc, char** argv) {
     theHueTurnsUnclamped();
     theOffsetRidesOnTheBase();
     aLinkOutOfReachIsSkipped();
+    aMacroKnobMovesAStyleKnob();
     nonFiniteInputIsIgnored();
     editsValidate();
     theEditorCopiesMovesAndResets();

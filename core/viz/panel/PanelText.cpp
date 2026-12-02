@@ -29,6 +29,13 @@ constexpr Word kWords[] = {
     {"customize_transition_length", 0},
     {"customize_liquid_mode", 0},
     {"customize_shape_held", 1},
+    // The style knobs' tips (Shape › Style), one under each slider.
+    {"customize_knob_pulse", 0},
+    {"customize_knob_texture", 0},
+    {"customize_knob_flow", 0},
+    {"customize_knob_tone", 0},
+    {"customize_knob_build", 0},
+    {"customize_knob_space", 0},
     // A reaction's one-line summary: source, target, mode, amount.
     {"customize_reaction_summary", 4},
     // A reaction or wave aimed at a control this style does not draw (the wave asks for another).

@@ -1,10 +1,10 @@
 // The motion values every style may still name. All are compile-time CONSTANTS but the flow clocks.
 //
 // The CPU-side motion field that used to compute them (relative band levels, brightness, a hue driver, a bar
-// wave, an orbit, a drift angle, a breath and the flow clocks) is gone, and so is the Note & key layer behind
-// the uKnob array: the music no longer moves a picture through them. Each one below is a `const` at the value
-// ShaderScene used to upload, so the compiler folds every read and the dead paths behind it (a uniform it
-// could not). Only uFlowPhase, uFlowTime and uSoundTimeSped stay uniforms; the flow clocks advance at one fixed
+// wave, an orbit, a drift angle, a breath and the flow clocks) is gone: the music no longer moves a picture
+// through them (the style knobs, uKnob, are lib_scene_uniforms' and a uniform). Each one below is a `const` at
+// the value ShaderScene used to upload, so the compiler folds every read and the dead paths behind it (a uniform
+// it could not). Only uFlowPhase, uFlowTime and uSoundTimeSped stay uniforms; the flow clocks advance at one fixed
 // base rate (never for loudness). The u prefix is kept so the styles that still name one need no edit. A style
 // moves on the sound only through what it reads from lib_sound (SND_*, sndShaped(SND_LOW) and its siblings,
 // the SND_*_PRESENCE trends) and through the reaction routes the user can see and edit.

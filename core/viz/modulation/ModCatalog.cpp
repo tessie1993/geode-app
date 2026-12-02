@@ -192,10 +192,16 @@ int bandNamed(std::string_view name) {
 
 // A legacy target's frozen label (a retired one has none); a later one is its field's Customize label.
 const char* targetLabel(LfoTarget target) {
+    // The style knobs read alone under Customize's Style heading; a picker or a summary names the section too, so
+    // "Flow" never reads as Flow strength or Flow curl.
+    static constexpr std::array<const char*, catalogue::kStyleKnobs> kKnobLabels{
+        {"Style · Pulse", "Style · Texture", "Style · Flow", "Style · Tone", "Style · Build", "Style · Space"}};
     const int i = static_cast<int>(target);
     if (i < 0 || i >= modtargets::kTargetCount) return "";
-    return i < modtable::kLegacyCount ? modtable::kLegacy[static_cast<size_t>(i)].label
-                                      : SceneParams::meta(static_cast<ParamSlot>(paramSlotOf(target))).label;
+    if (i < modtable::kLegacyCount) return modtable::kLegacy[static_cast<size_t>(i)].label;
+    const ParamMeta& meta = SceneParams::meta(static_cast<ParamSlot>(paramSlotOf(target)));
+    const int knob = static_cast<int>(meta.scope) - static_cast<int>(catalogue::Scope::KnobPulse);
+    return knob >= 0 && knob < catalogue::kStyleKnobs ? kKnobLabels[static_cast<size_t>(knob)] : meta.label;
 }
 
 const std::string& text() {

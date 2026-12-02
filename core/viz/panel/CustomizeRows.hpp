@@ -51,6 +51,7 @@ struct Control {
     int unit;           // ParamUnit's wire (viz/panel/ParamText.hpp) to name, or -1 for the control's own
     Rule rule;
     bool noDefault;     // no Reset and no "Default" on the value
+    const char* tip = nullptr;  // a PanelText word shown under it as a HINT row (with Show tips); nullptr for none
 };
 
 // Every control the map places, in no particular order; customize_rows_test holds it to the map.

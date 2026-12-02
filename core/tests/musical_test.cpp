@@ -853,7 +853,8 @@ void testGrooveRegressions() {
 // The mic and another app's audio arrive at whatever level the room and the phone make: an unprocessed mic
 // reads 94 dB SPL as about -36 dBFS (CDD 5.11), so music at a quiet room level peaks around -55 dBFS, under
 // the -55 LUFS gate. A four-on-the-floor peaking at -55 dBFS from a source other than the player must still
-// lock within 8 s at its own tempo; the same groove from the player is heard as it is (its loudness is the
+// lock and fire its first beat within 10 s at its own tempo (the gain lifts it once the tracker has been sure of the
+// beat for 3 s, and the beat fires once the gate opens on it); the same groove from the player is heard as it is (its loudness is the
 // track's, no gain), and broadband noise peaking at -80 dBFS, a room with nothing playing, never opens the
 // gate or fires a beat.
 void testQuietSourceAutoGain() {
@@ -905,7 +906,7 @@ void testQuietSourceAutoGain() {
     {
         GrooveSynth synth(g);
         const Heard h = hear(false, [&](double t) { return static_cast<float>(grooveScale * synth.at(t)); }, 20.0);
-        CHECK(h.lockAt > 0.0 && h.lockAt <= 8.0, "a quiet four-on-the-floor from the mic: first beat at %.2f s (by 8 s)", h.lockAt);
+        CHECK(h.lockAt > 0.0 && h.lockAt <= 10.0, "a quiet four-on-the-floor from the mic: first beat at %.2f s (by 10 s)", h.lockAt);
         CHECK(std::fabs(h.last.bpm / g.bpm - 1.0) < 0.02, "a quiet four-on-the-floor from the mic: %.1f BPM read %.2f", g.bpm, h.last.bpm);
     }
     {

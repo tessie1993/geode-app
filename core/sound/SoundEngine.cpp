@@ -35,29 +35,40 @@ constexpr float kDcCornerHz = 10.0f;
 //       heard, and past it only once the input has been a steady, flat noise for 2 s (a spectrum with no note in it:
 //       a fan, the air conditioning, a capture's hiss). So the music's own quietest hops (a held bass, a pad, a
 //       reverb tail: a mic started mid-song) never become the floor, and a tonal pad or hum never raises it.
-//  - The gain moves only while music is heard: the momentary loudness 10 dB over the floor, with attacks in it (its
-//    40 ms stretches spread more than 3 dB over the momentary window: a held chord's beating averages out) for 0.75 s
-//    more than without, so the one step of a fan starting is not music, nor a pad or a hum, however loud. It seeks fast while the music reads more than 10 dB under the target, then rises slowly,
-//    so a quiet passage stays quieter than the chorus; it falls at 6 dB/s, and at once whenever the last 100 ms would
-//    read more than 8 LU over the target (a loud onset after a quiet stretch), within the very hop the onset lands in.
-//    While music is heard, the floor times the gain stays kAutoGainMusicUnderDb under the target.
+//  - A sound is heard when the momentary loudness is 10 dB over the floor, with attacks in it (its 40 ms stretches
+//    spread more than 3 dB over the momentary window: a held chord's beating averages out) for 0.75 s more than without,
+//    so the one step of a fan starting is not heard, nor a pad or a hum, however loud.
+//  - Only music earns more than a modest gain. Talk, a TV, claps and knocks are heard as music is; what they lack is a
+//    beat. So a heard sound is lifted at most kAutoGainUnlockedMaxDb (and never past the idle cap below) until the beat
+//    tracker has been sure of its lock (Rhythm's own lock line) at one tempo for kAutoGainBeatSeconds of it, with no
+//    stretch at the room's level longer than a beat and a quarter: a speaker's phrases, and the syllable "beat" the
+//    tracker may find in them, pause longer than that, a sparse song's hits do not. The tracker hears a heard sound
+//    even behind the closed gate (for kAutoGainListenSeconds after it), so a quiet song locks at the modest gain; what
+//    it hears there fires no beat until the gate opens on it. Once the music has earned it, the gain seeks fast while
+//    the music reads more than 10 dB under the target, then rises slowly, so a quiet passage stays quieter than the
+//    chorus; it never rises while the momentary loudness reads over the target, falls at 6 dB/s, and at once whenever
+//    the last 100 ms would read more than 8 LU over the target (a loud onset after a quiet stretch), within the very
+//    hop the onset lands in. The floor times the gain stays kAutoGainMusicUnderDb under the target. Once the lock is
+//    unsure (under Rhythm's unlock line, without its 2 s of grace) the gain falls back to the modest cap at
+//    kAutoGainUnlockFallDbPerSecond.
 //  - The room is never lifted to the gate. A hop at the room's level (within 6 dB of the floor, or of the room once
 //    the room is 10 dB under the music) reaches the gate no louder than the room under the idle cap, 6 dB under the
 //    gate's -60 LUFS close: so the gap after a song closes the gate as fast as it would without the gain. Once such
-//    hops have run on for kAutoGainGapSeconds (longer than a beat's tail), or the input has held steady for 1.5 s as a
-//    flat noise or at the room's own level (a hum the song played over; a held chord over the room is still the song),
-//    the music has stopped, and the gain itself falls to that cap: the room with nothing playing stays shut however long
-//    it plays, and the next song starts fresh (the 2 s of silence that re-warm). Music back within
-//    kAutoGainResumeSeconds (the next beat after a long tail, a break) is heard at once through the gain it had.
+//    hops have run on for kAutoGainGapSeconds and a beat and a quarter of the music's beat, or the input has held steady
+//    as long as that (1.5 s before a beat is known) as a flat noise or at the room's own level (a hum the song played
+//    over; a held chord over the room is still the song), nothing is heard, and the gain falls to that cap and the
+//    modest one: the room with nothing playing stays shut however long it plays, and a voice in the gap after a song
+//    is not heard through the song's gain. The music must earn its gain again, and two seconds after a lifted song
+//    stopped with no music since, the next sound is a new song (the silence re-warm), a voice in the gap or not.
 constexpr double kAutoGainTargetLufs = -20.0;
 constexpr double kAutoGainMaxDb = 40.0;
 constexpr double kAutoGainCeilingLufs = LufsMeter::kGateCloseLufs - 6.0;
 // The priors. An Unprocessed mic reads a room of about 47 dB SPL (K-weighted; a quiet living room is 35-45) at
-// -80 LUFS: 94 dB SPL at -36 dBFS, both channels (CDD 5.11). VoiceRecognition reads it 14-18 dB hotter (CDD 5.4.2:
-// 90 dB SPL at -22 dBFS), the low end taken so a quiet song still clears the prior. Another app's audio has no room:
+// -80 LUFS: 94 dB SPL at -36 dBFS, both channels (CDD 5.11). VoiceRecognition reads it 17.6 dB hotter (CDD 5.4.2:
+// 90 dB SPL at RMS 2500 of 16-bit, -22.4 dBFS, so 94 dB SPL at -18.4 dBFS). Another app's audio has no room:
 // its only floor is its own quietest moments and a codec's noise, 16-bit dither reading about -98 LUFS.
 constexpr double kAutoGainPriorMicLufs = -80.0;
-constexpr double kAutoGainPriorVoiceLufs = kAutoGainPriorMicLufs + 14.0;
+constexpr double kAutoGainPriorVoiceLufs = kAutoGainPriorMicLufs + 17.0;
 constexpr double kAutoGainPriorCaptureLufs = -90.0;
 constexpr double kAutoGainMusicUnderDb = 16.0;
 constexpr double kAutoGainSignalDb = 10.0;
@@ -70,7 +81,16 @@ constexpr float kAutoGainAttacksSeconds = 0.75f;
 constexpr float kAutoGainSteadySeconds = 1.5f;
 constexpr float kAutoGainNoiseSeconds = 2.0f;
 constexpr float kAutoGainGapSeconds = 0.4f;
-constexpr float kAutoGainResumeSeconds = 1.5f;
+constexpr double kAutoGainGapBeats = 1.25;
+constexpr double kAutoGainUnlockedMaxDb = 6.0;
+constexpr float kAutoGainBeatSeconds = 3.0f;
+// ... at one tempo: a song's beat holds its period, a voice's syllables drift (no tempo is preferred: only its change).
+constexpr float kAutoGainBeatDrift = 0.01f;
+// The tracker hears on this long after a heard sound, so a sparse beat is heard whole, not only where each hit is.
+constexpr float kAutoGainListenSeconds = 2.0f;
+constexpr float kAutoGainLockOn = 0.35f;   // Rhythm's own lock line (Rhythm.cpp: kLockOn) ...
+constexpr float kAutoGainLockOff = 0.2f;   // ... and its unlock line (kLockOff), without its 2 s of grace
+constexpr double kAutoGainUnlockFallDbPerSecond = 30.0;
 constexpr double kAutoGainSilentLufs = -100.0;
 constexpr double kAutoGainFloorRiseDbPerSecond = 3.0;
 constexpr double kAutoGainFloorSteadyDbPerSecond = 12.0;
@@ -237,6 +257,7 @@ SoundEngine::SoundEngine(int sampleRateHz, AnalysisSettings settings)
     autoOnsetHops_ = std::max(1, static_cast<int>(std::lround(kAutoGainOnsetSeconds / hopDt_)));
     autoHopCeiling_ = LufsMeter::meanSquare(kAutoGainHopCeilingLufs);
     autoHopOver_ = LufsMeter::meanSquare(kAutoGainTargetLufs + kAutoGainOverDb);
+    autoListenHops_ = std::max(1, static_cast<int>(std::lround(kAutoGainListenSeconds / hopDt_)));
     forgetAutoGainRoom();
     fluxLag_ = std::max(1, static_cast<int>(std::lround(kFluxLag / hopDt_)));
     prevLogMag_.assign(static_cast<size_t>(fluxLag_) * logMag_.size(), 0.0f);
@@ -345,8 +366,15 @@ void SoundEngine::forgetAutoGainRoom() {
     autoAttackHops_ = 0;
     autoFlatHops_ = 0;
     autoQuietHops_ = 0;
-    autoSinceMusic_ = std::numeric_limits<int>::max();
-    autoMusicDb_ = 0.0;
+    autoMusic_ = false;
+    autoBeatHops_ = 0;
+    autoLevelLufs_ = 0.0;
+    autoSinceHeard_ = 1 << 30;
+    autoRoomRun_ = 0;
+    autoSinceSong_ = -1;
+    autoRewarm_ = false;
+    autoBeatPeriod_ = 0.0f;
+    autoLockHeard_ = false;
     autoGateMs_ = 0.0;
 }
 
@@ -412,9 +440,13 @@ void SoundEngine::stepAutoGain() {
     }
     const bool steady = autoSteadyHops_ >= hops(kAutoGainSteadySeconds);
     const bool attacks = autoAttackHops_ >= attacksNeeded;
-    // A steady noise: steady and flat, for kAutoGainSteadySeconds to end the music, kAutoGainNoiseSeconds to raise the
-    // floor. A held pad is steady but not flat: music, if music was heard before it, and never a reason to lift.
-    const bool flat = autoFlatHops_ >= hops(kAutoGainSteadySeconds);
+    // Once the beat is known, a beat and a quarter with no attack in it says the beat stopped.
+    const Rhythm::Clock clock = rhythm_.clock();
+    const double beatSeconds = autoMusic_ && clock.period > 0.0f ? static_cast<double>(clock.period) * hopDt_ : 0.0;
+    const int beatHops = static_cast<int>(std::lround(kAutoGainGapBeats * beatSeconds / hopDt_));
+    const int stillHops = autoMusic_ ? std::max(hops(kAutoGainGapSeconds), beatHops) : hops(kAutoGainSteadySeconds);
+    // A steady noise: steady and flat, for stillHops to end the sound, kAutoGainNoiseSeconds to raise the floor. A held
+    // pad is steady but not flat: music, if music was heard before it, and never a reason to lift.
     const bool noise = autoSteadyHops_ >= hops(kAutoGainNoiseSeconds) && autoFlatHops_ >= hops(kAutoGainNoiseSeconds);
     if (hop > kAutoGainSilentLufs) {
         // The room: the quietest hop, rising only while no music is heard over it.
@@ -438,36 +470,67 @@ void SoundEngine::stepAutoGain() {
         }
     }
     // The room's level: near the floor, or near the room once the room sits well under the music (before then the
-    // quietest hop may be the music's own, a mic started mid-song).
+    // quietest hop may be the music's own, a mic started mid-song). The music's level is its short-term loudness, held
+    // through a run of hops at the room's level, so the gap itself, as it drags the short-term loudness down, never
+    // moves the line it is measured against.
+    if (!autoPresent_ || autoQuietHops_ == 0) autoLevelLufs_ = s;
     double line = autoFloorLufs_;
-    if (autoRoomKnown_ && autoRoomLufs_ <= s - kAutoGainRoomUnderDb) line = std::max(line, autoRoomLufs_);
+    if (autoRoomKnown_ && autoRoomLufs_ <= autoLevelLufs_ - kAutoGainRoomUnderDb) line = std::max(line, autoRoomLufs_);
     line += kAutoGainQuietDb;
     const bool quiet = hop < line;
-    if (autoSinceMusic_ < std::numeric_limits<int>::max()) autoSinceMusic_++;
-    const bool resume = autoSinceMusic_ <= hops(kAutoGainResumeSeconds);
+    autoRoomRun_ = quiet ? autoRoomRun_ + 1 : 0;
     double db = autoGainDb_;
     if (autoPresent_) {
         autoQuietHops_ = quiet ? autoQuietHops_ + 1 : 0;
-        // Over: a gap at the room's level longer than a beat's tail, or a steady sound that is a noise or the room
-        // itself (a hum the music played over). A held chord over the room is still the song.
-        const bool held = steady && (flat || (autoRoomKnown_ && hop < autoRoomLufs_ + kAutoGainQuietDb));
-        if (held || autoQuietHops_ >= hops(kAutoGainGapSeconds)) {
-            autoPresent_ = false;
-            autoMusicDb_ = db;
-        }
+        // Over: a gap at the room's level longer than a beat's tail (and, once the beat is known, than a beat and a
+        // quarter: the beat stopped), or a steady sound that is a noise or the room itself (a hum the music played
+        // over). A held chord over the room is still the song.
+        const int gap = std::max(hops(kAutoGainGapSeconds), beatHops);
+        const bool still = autoSteadyHops_ >= stillHops;
+        const bool noisy = autoFlatHops_ >= stillHops;
+        const bool held = still && (noisy || (autoRoomKnown_ && hop < autoRoomLufs_ + kAutoGainQuietDb));
+        if (held || autoQuietHops_ >= gap) autoPresent_ = false;
     } else {
         autoQuietHops_ = 0;
-        // Music: clearly over the floor, with attacks; or, just after music, a hop clearly over the room's level.
-        if ((attacks && m >= autoFloorLufs_ + kAutoGainSignalDb) || (resume && !steady && hop >= line + kAutoGainQuietDb)) {
-            autoPresent_ = true;
-            if (resume) db = std::max(db, autoMusicDb_);
-        }
+        // Heard: clearly over the floor, with attacks.
+        if (attacks && m >= autoFloorLufs_ + kAutoGainSignalDb) autoPresent_ = true;
     }
-    if (autoPresent_) autoSinceMusic_ = 0;
+    autoSinceHeard_ = autoPresent_ ? 0 : std::min(autoSinceHeard_ + 1, 1 << 30);
+    if (autoSinceSong_ >= 0 && ++autoSinceSong_ >= hops(kRewarmAfter)) {
+        autoRewarm_ = true;
+        autoSinceSong_ = -1;
+    }
+    // Music: the beat tracker sure of a lock, at one tempo, for kAutoGainBeatSeconds of heard sound while it listens on
+    // (a sparse beat's hits are heard one by one, the count carries across them). It stays music while the sound is
+    // heard and the lock holds and is not unsure, and is earned again after every gap: the tracker's confidence decays
+    // over a second or so, so a voice in the gap after a song cannot ride the song's lock.
+    const float confidence = rhythm_.confidence();
+    if (autoMusic_) {
+        if (!autoPresent_ || !rhythm_.locked() || confidence < kAutoGainLockOff) {
+            autoMusic_ = false;
+            autoBeatHops_ = 0;
+            // The song stopped (its sound, not only its lock): unless music is heard again within the re-warm's two
+            // seconds, the next sound is a new song, a voice between the two included (analyse: autoRewarm_).
+            if (!autoPresent_) autoSinceSong_ = 0;
+        }
+    } else {
+        const float period = rhythm_.clock().period;
+        const bool sure = rhythm_.locked() && confidence > kAutoGainLockOn && period > 0.0f;
+        const bool drifted = autoBeatHops_ > 0 && std::fabs(period / autoBeatPeriod_ - 1.0f) > kAutoGainBeatDrift;
+        // A whole beat and more with nothing heard is no beat: a sparse song's hits come back within the beat, a
+        // speaker's phrases pause for several of the syllable "beats" the tracker may have found.
+        const bool missed = autoRoomRun_ > static_cast<int>(std::lround(kAutoGainGapBeats * period));
+        if (!autoListening() || !sure || drifted || missed) autoBeatHops_ = 0;
+        if (sure && autoBeatHops_ == 0) autoBeatPeriod_ = period;
+        if (sure && autoPresent_) autoBeatHops_++;
+        autoMusic_ = autoPresent_ && autoBeatHops_ >= hops(kAutoGainBeatSeconds);
+        if (autoMusic_) autoSinceSong_ = -1;
+    }
     // The idle cap: the room times the gain 6 dB under the gate's close; before the room is known, nothing is lifted.
     const double idle = autoRoomKnown_ ? std::clamp(kAutoGainCeilingLufs - autoRoomLufs_, 0.0, kAutoGainMaxDb) : 0.0;
     if (autoPresent_) {
-        const double cap = std::clamp(kAutoGainTargetLufs - kAutoGainMusicUnderDb - autoFloorLufs_, 0.0, kAutoGainMaxDb);
+        const double full = std::clamp(kAutoGainTargetLufs - kAutoGainMusicUnderDb - autoFloorLufs_, 0.0, kAutoGainMaxDb);
+        const double cap = autoMusic_ ? full : std::min({full, idle, kAutoGainUnlockedMaxDb});
         const double want = std::clamp(kAutoGainTargetLufs - s, 0.0, cap);
         if (want > db && m + db < kAutoGainTargetLufs) {
             const bool far = s + db < kAutoGainTargetLufs - kAutoGainNearDb;
@@ -476,9 +539,11 @@ void SoundEngine::stepAutoGain() {
         } else if (want < db) {
             db = std::max(want, db - kAutoGainFallDbPerSecond * dt);
         }
-        db = std::min(db, cap);
+        // Over the cap (the lock just went): back down to it within a second.
+        if (db > cap) db = std::max(cap, db - kAutoGainUnlockFallDbPerSecond * dt);
     } else {
-        db = std::min(db, idle);
+        // Nothing heard: the room under the idle cap, and no more than a sound that is not music gets.
+        db = std::min({db, idle, kAutoGainUnlockedMaxDb});
     }
     // A loud onset reads at most kAutoGainOverDb over the target, from the next hop on.
     const double onset = inputMeter_.recentLufs(autoOnsetHops_);
@@ -542,8 +607,10 @@ void SoundEngine::feed(float l, float r) {
         meter_.hop();
         if (autoGainWant_ != autoGainSource_ && ++autoGainPending_ >= autoGainSettleHops_) switchAutoGain();
         std::array<float, Rhythm::kBands> power{};
-        // Behind the closed gate the tracker hears nothing, so the beat does not hunt in the noise floor.
-        const bool gateOpen = meter_.open();
+        // Behind the closed gate the tracker hears nothing, so the beat does not hunt in the noise floor; but for a
+        // sound the automatic gain hears over the room, so a quiet song finds its beat before it earns the gain that
+        // opens the gate (stepAutoGain).
+        const bool gateOpen = meter_.open() || autoListening();
         for (int b = 0; b < kSlices; b++) {
             const float p = bank_[b].takeHopPower();
             if (gateOpen && b < Rhythm::kBands) power[static_cast<size_t>(b)] = p;
@@ -636,9 +703,22 @@ void SoundEngine::analyse() {
     // The one gate: closed until the momentary loudness reaches -55 LUFS, open until 250 ms under -60. Every
     // detector and stage below reads this flag, so they all agree on what silence is.
     const bool silent = !meter_.open();
+    if (autoRewarm_) {
+        // Two seconds since a song the automatic gain lifted stopped, with no music since: the silence re-warm, though
+        // a voice in the gap broke the silence (it is heard over the room, not a song). The lift is earned again too.
+        autoRewarm_ = false;
+        if (!playerSource_) rewarm();
+        s.quietSeconds = 0.0f;
+    }
     if (starved_) {
         // Nothing arrived (a pause, a stall): a transport event, not the music going quiet, so it never
         // counts toward a new track (#368). The player restarts the engine itself on a track change.
+    } else if (silent && autoHeard()) {
+        // A sound the automatic gain hears over the room, still behind the closed gate (a quiet song before it has
+        // earned its gain, a voice): no silence. A new song after two seconds of silence starts fresh as it starts,
+        // before the tracker hears it, not once the gate opens on it.
+        if (s.quietSeconds >= kRewarmAfter && !playerSource_) rewarm();
+        s.quietSeconds = 0.0f;
     } else if (silent) {
         s.quietSeconds += dt;
     } else {
@@ -1333,6 +1413,12 @@ void SoundEngine::musical(float dt, bool warm, bool silent, GeodeSoundFrame& out
     form_.step(in, ticks, count, dt, rhythm_, out);
     rhythm_.read(0, out.hitTime, out);  // the hop's own instant; step() moves the phases to the frame's
     rhythm_.clearFrame();
+    // What the tracker heard behind the closed gate only for the automatic gain (a quiet song finding its beat, a voice
+    // it may lock on) fires no beat until the gate has opened on that lock: the picture hears nothing there, as without
+    // the gain. A lock heard through the open gate ticks on behind it as it always has.
+    if (!rhythm_.locked()) autoLockHeard_ = false;
+    else if (!silent) autoLockHeard_ = true;
+    if (silent && autoGainOn_ && !autoLockHeard_) out.beat = out.downbeat = out.phrase = 0.0f;
 }
 
 // Absolute loudness and the drive. The meter has already stepped this hop (feed); here its readings join the

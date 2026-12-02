@@ -7,12 +7,15 @@
 // long enough (2 s) to start the next song fresh, a loud onset after a quiet stretch is not over-read, the user's
 // input trim is not cancelled, and a caller that flips the gain on and off every frame never starts it over. A song
 // already playing when the mic starts, whose quietest moments are its own (a held bass, a pad, a reverb tail), is
-// lifted as far as the same song heard after the room, from each source's prior.
+// lifted as far as the same song heard after the room, from each source's prior. Only music earns that lift: talk,
+// a TV, claps, knocks and an air conditioner stand over the room too, and are lifted a few dB at most.
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <functional>
+#include <memory>
 #include <numbers>
 #include <vector>
 
@@ -240,8 +243,8 @@ void testSongGapRewarms() {
 }
 
 // 4. Quiet music is found fast and not over-read: another app's audio at a low volume (no room under it), a groove
-// about -48 dBFS at its peak, reaches within 10 dB of the -20 LUFS target within 6 s, not the minute a slow
-// rise from the gate took. When it turns 20 dB louder at once, the momentary loudness reads no more than 8 LU
+// about -48 dBFS at its peak, reaches within 10 dB of the -20 LUFS target within 12 s (the beat must lock, and hold
+// for 3 s, before the gain seeks: only music earns it), not the minute a slow rise from the gate took. When it turns 20 dB louder at once, the momentary loudness reads no more than 8 LU
 // over the target for longer than 0.1 s.
 void testSeekAndOnset() {
     std::printf("quiet music, then 20 dB louder at once:\n");
@@ -264,7 +267,7 @@ void testSeekAndOnset() {
     }
     std::printf("  within 10 dB of the target at %.2f s; after the jump, momentary over -12 LUFS for %.2f s (max %.1f LUFS)\n",
                 within10, over, maxM);
-    CHECK(within10 > 0.0 && within10 <= 6.0, "quiet music reached -30 LUFS short-term at %.2f s (by 6 s)", within10);
+    CHECK(within10 > 0.0 && within10 <= 12.0, "quiet music reached -30 LUFS short-term at %.2f s (by 12 s)", within10);
     CHECK(over <= 0.1, "a 20 dB jump read over -12 LUFS momentary for %.2f s", over);
 }
 
@@ -480,7 +483,8 @@ void testMidSongGap() {
         std::printf("  song %.0f dBFS, room %.0f dBFS RMS: gain %+.1f dB at 29 s, gate shut %.2f s in the gap, after it %+.1f dB, %d beats\n",
                     peak, roomRms, run[29 * 60 - 1].gainDb, maxClosed, l.gainDb, l.beats);
         CHECK(maxClosed >= 2.0, "song %.0f dBFS, room %.0f dBFS: the gate shut only %.2f s of the gap", peak, roomRms, maxClosed);
-        CHECK(l.gainDb >= 20.0f && l.beats >= 15, "after the gap: %+.1f dB, %d beats", l.gainDb, l.beats);
+        // The next song earns its gain again (a sure beat held 3 s): its beats fire once the gate opens on it.
+        CHECK(l.gainDb >= 20.0f && l.beats >= 6, "after the gap: %+.1f dB, %d beats", l.gainDb, l.beats);
     }
 }
 
@@ -522,6 +526,171 @@ void testSongEndsOverSteadySound() {
     }
 }
 
+// Sounds of a lived-in room, none of them music, over a -85 dBFS RMS room (about 45 dB SPL on an Unprocessed mic): the
+// re-review's probes. Each has attacks and stands well over the room, so each passes for music by level alone.
+struct Rng {
+    uint32_t s;
+    double u() {
+        s = s * 1664525u + 1013904223u;
+        return static_cast<double>(s >> 8) / 16777216.0;
+    }
+    double n() { return 2.0 * u() - 1.0; }
+};
+// A voice: 100-160 Hz with 20 harmonics, syllables of 80-250 ms, phrases of 1.5-2.5 s, pauses of 0.4-0.9 s.
+std::function<double(double)> speech(double levelDbfs, uint32_t seed) {
+    auto rng = std::make_shared<Rng>(Rng{seed});
+    auto room = std::make_shared<Room>(-85.0, seed + 99);
+    auto syl = std::make_shared<std::array<double, 4>>(std::array<double, 4>{0.0, 0.0, 2.0, 120.0});  // end, next, phrase end, f0
+    return [=](double t) {
+        auto& [sylEnd, next, phraseEnd, f0] = *syl;
+        if (t > next) {
+            if (t > phraseEnd) {
+                next = t + 0.4 + 0.5 * rng->u();
+                phraseEnd = next + 1.5 + rng->u();
+            } else {
+                sylEnd = t + 0.08 + 0.17 * rng->u();
+                next = sylEnd + 0.03 + 0.08 * rng->u();
+                f0 = 100.0 + 60.0 * rng->u();
+            }
+        }
+        double v = room->at();
+        if (t < sylEnd) {
+            double s = 0.0;
+            for (int h = 1; h <= 20; h++) s += std::sin(kTau * f0 * h * t) / h;
+            const double env = std::sin(std::numbers::pi * std::clamp((sylEnd - t) / 0.15, 0.0, 1.0));
+            v += amp(levelDbfs) * 0.6 * env * (s + 0.2 * rng->n());
+        }
+        return v;
+    };
+}
+// Irregular hits (claps, knocks): about `rate` a second, each decaying over `decay` s, noise or a `lowHz` body.
+std::function<double(double)> hits(double levelDbfs, double rate, double decay, double lowHz, uint32_t seed) {
+    auto rng = std::make_shared<Rng>(Rng{seed});
+    auto room = std::make_shared<Room>(-85.0, seed + 7);
+    auto at = std::make_shared<std::array<double, 2>>(std::array<double, 2>{0.5, -10.0});  // next, last
+    return [=](double t) {
+        auto& [next, last] = *at;
+        if (t >= next) {
+            last = t;
+            next = t + (0.5 + rng->u()) / rate;
+        }
+        const double a = t - last;
+        const double body = lowHz > 0.0 ? std::sin(kTau * lowHz * a) : rng->n();
+        return room->at() + amp(levelDbfs) * std::exp(-a / decay) * body;
+    };
+}
+// An air conditioner: a 120 Hz hum with hiss, its blades beating at 0.8 Hz and the compressor clicking every 7 s.
+std::function<double(double)> airConditioner(double levelDbfs) {
+    auto rng = std::make_shared<Rng>(Rng{5});
+    auto room = std::make_shared<Room>(-85.0, 13);
+    return [=](double t) {
+        double tone = 0.0;
+        for (int h = 1; h <= 6; h++) tone += std::sin(kTau * 120.0 * h * t + h) / h;
+        const double am = (0.7 + 0.3 * std::sin(kTau * 0.8 * t)) * (std::fmod(t, 7.0) < 0.15 ? 2.0 : 1.0);
+        return room->at() + amp(levelDbfs) * am * (0.6 * tone + 0.3 * rng->n());
+    };
+}
+
+// 13. Only music earns the big gain. Talk, a TV, claps, knocks and an air conditioner all have attacks and stand well
+// over the room, so they are lifted no further than the cap for sound that is not yet music (about +14 dB), never
+// toward the target: the picture moves about as little as without the gain, and no beat is invented.
+void testRoomSoundsAreNotMusic() {
+    std::printf("room sounds with no music (room -85 dBFS RMS), 60 s each:\n");
+    struct Case {
+        const char* name;
+        std::function<std::function<double(double)>()> make;
+    };
+    const Case cases[] = {
+        {"conversation, 60 dB SPL", [] { return speech(-64.0, 1); }},
+        {"TV speech, 65 dB SPL", [] { return speech(-59.0, 3); }},
+        {"claps, about 2 a second", [] { return hits(-40.0, 2.0, 0.015, 0.0, 4); }},
+        {"door knocks, about 3 a second", [] { return hits(-55.0, 3.0, 0.03, 180.0, 6); }},
+        {"air conditioner, 0.8 Hz beat", [] { return airConditioner(-68.0); }},
+    };
+    for (const Case& c : cases) {
+        SoundEngine on(kRate);
+        on.setAutoGain(true);
+        SoundEngine off(kRate);
+        const auto a = c.make();
+        const auto b = c.make();
+        const auto runOn = play(on, a, 60.0);
+        const auto runOff = play(off, b, 60.0);
+        float maxGain = 0.0f, maxS = 0.0f, maxSOff = 0.0f, maxDrive = 0.0f, maxDriveOff = 0.0f;
+        int beats = 0, beatsOff = 0;
+        double open = 0.0, openOff = 0.0;
+        for (size_t i = 0; i < runOn.size(); i++) {
+            const GeodeSoundFrame& f = runOn[i].f;
+            const GeodeSoundFrame& g = runOff[i].f;
+            maxGain = std::max(maxGain, runOn[i].gainDb);
+            maxS = std::max(maxS, f.loudnessS);
+            maxSOff = std::max(maxSOff, g.loudnessS);
+            maxDrive = std::max(maxDrive, f.drive);
+            maxDriveOff = std::max(maxDriveOff, g.drive);
+            beats += f.beat > 0.0f ? 1 : 0;
+            beatsOff += g.beat > 0.0f ? 1 : 0;
+            open += f.loudnessM > 0.0f ? 1.0 / kFps : 0.0;
+            openOff += g.loudnessM > 0.0f ? 1.0 / kFps : 0.0;
+        }
+        std::printf("  %-30s gain max %+5.1f dB | gate open %5.1f s (off %5.1f) | loudnessS max %.2f (off %.2f) | drive max %.2f (off %.2f) | %d beats (off %d)\n",
+                    c.name, maxGain, open, openOff, maxS, maxSOff, maxDrive, maxDriveOff, beats, beatsOff);
+        CHECK(maxGain <= 15.0f, "%s was lifted %+.1f dB, as music", c.name, maxGain);
+        CHECK(maxDrive <= maxDriveOff + 0.10f && maxS <= maxSOff + 0.15f,
+              "%s moved the picture: drive %.2f (off %.2f), loudnessS %.2f (off %.2f)", c.name, maxDrive, maxDriveOff, maxS, maxSOff);
+        CHECK(beats <= beatsOff + 10, "%s fired %d beats (off %d)", c.name, beats, beatsOff);
+    }
+}
+
+// 14. A voice in the gap between two songs ("that was great, what's next?", 1.2 s at 60 dB SPL) is no song: it is not
+// heard through the last song's gain, and the gap still closes the gate for the 2 s that start the next song fresh.
+// Also a room loud enough (-75 dBFS RMS) that the room alone is only some 10 dB under a moderate song.
+void testVoiceInTheGap() {
+    std::printf("a 4 s gap between two songs, with and without a voice in it:\n");
+    const double cases[][3] = {{-55.0, -85.0, 1}, {-45.0, -85.0, 1}, {-55.0, -80.0, 1}, {-45.0, -80.0, 1}, {-35.0, -85.0, 1},
+                               {-45.0, -75.0, 0}, {-45.0, -75.0, 1}};
+    for (const auto& c : cases) {
+        const double peak = c[0], roomRms = c[1];
+        const bool voice = c[2] > 0.0;
+        for (bool gained : {false, true}) {
+            SoundEngine e(kRate);
+            e.setAutoGain(gained);
+            Room room(roomRms, 3);
+            Noise hat;
+            hat.state = 11;
+            Rng breath{21};
+            const auto sig = [&](double t) {
+                double x = room.at();
+                if (t < 30.0 || t >= 34.0) {
+                    const double ph = std::fmod(t, 0.5), e8 = std::fmod(t, 0.25);
+                    x += amp(peak) * (0.9 * std::exp(-ph * 14.0) * std::sin(kTau * 55.0 * t) + 0.12 * std::exp(-e8 * 60.0) * hat.next() +
+                                      0.25 * (0.6 + 0.4 * std::exp(-ph * 3.0)) * std::sin(kTau * 82.4 * t) +
+                                      0.08 * (std::sin(kTau * 220.0 * t) + std::sin(kTau * 277.2 * t) + std::sin(kTau * 329.6 * t)));
+                } else if (voice && t >= 31.0 && t < 32.2) {
+                    const double sp = std::fmod(t - 31.0, 0.2);
+                    if (sp < 0.15) {
+                        double s = 0.0;
+                        for (int h = 1; h <= 20; h++) s += std::sin(kTau * 130.0 * h * t) / h;
+                        x += amp(-64.0) * 0.6 * std::sin(std::numbers::pi * sp / 0.15) * (s + 0.2 * breath.n());
+                    }
+                }
+                return x;
+            };
+            const auto run = play(e, sig, 45.0);
+            double closed = 0.0, maxClosed = 0.0;
+            for (const Frame& fr : run) {
+                if (fr.t > 29.5 && fr.t < 34.5) {
+                    closed = fr.f.loudnessM <= 0.0f ? closed + 1.0 / kFps : 0.0;
+                    maxClosed = std::max(maxClosed, closed);
+                }
+            }
+            const Lifted l = lifted(run, 34.0);
+            std::printf("  song %.0f dBFS, room %.0f dBFS RMS, %-8s gain %-3s: gate shut %.2f s in the gap; after it %+.1f dB, %d beats\n",
+                        peak, roomRms, voice ? "voice" : "no voice", gained ? "on" : "off", maxClosed, l.gainDb, l.beats);
+            if (gained) CHECK(maxClosed >= 2.0, "song %.0f, room %.0f, %s: the gate shut only %.2f s of the 4 s gap", peak, roomRms,
+                              voice ? "a voice in the gap" : "no voice", maxClosed);
+        }
+    }
+}
+
 }  // namespace
 
 int main() {
@@ -538,6 +707,8 @@ int main() {
     testSources();
     testMidSongGap();
     testSongEndsOverSteadySound();
+    testRoomSoundsAreNotMusic();
+    testVoiceInTheGap();
     if (failures == 0) std::printf("auto_gain_test: all passed\n");
     return failures == 0 ? 0 : 1;
 }

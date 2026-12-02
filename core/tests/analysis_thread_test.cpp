@@ -657,7 +657,8 @@ void failedPassWakesTheThread() {
 
 // The mic and another app's audio are heard through the engine's automatic input gain, the player as it is: a
 // 220 Hz tone pulsed on the beat at -62 dBFS over a room at -95 dBFS RMS (under the -55 LUFS gate, well over the
-// room) opens the gate within 6 s when the analysis is told to gain it, and never when it is not. Each published hop
+// room) opens the gate within 12 s when the analysis is told to gain it (once the tracker has been sure of its beat
+// for 3 s: only music earns the gain), and never when it is not. Each published hop
 // carries the gain it was heard through, for the drawings of the same audio. A caller that flips the gain every pass
 // (two surfaces that disagree) leaves it where it was.
 void quietSourceIsGained() {
@@ -686,7 +687,7 @@ void quietSourceIsGained() {
             GeodeSoundFrame f{};
             if (at.frameAt(kAll, f) && f.loudnessM > 0.0f) opened = true;
         };
-        for (int i = 0; i < 6 * 50; i++) pass();
+        for (int i = 0; i < 12 * 50; i++) pass();
         const float settled = at.hopAt(kAll, h) ? h.autoGainDb : -1.0f;
         std::printf("  a pulsed -62 dBFS tone from %s: the gate %s, published gain %+.1f dB\n", player ? "the player" : "another source",
                     opened ? "opened" : "stayed shut", settled);

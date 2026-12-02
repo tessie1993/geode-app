@@ -78,7 +78,8 @@ namespace detail {
 inline std::atomic<int> gMicSource{0};  // GainSource: the running mic's preset, kNone while it is stopped
 }  // namespace detail
 
-// The mic's input preset while it runs (geode_mic_start), kNone once it stops. Process-wide, any thread.
+// The mic's input preset while it runs (audio/ingest/MicInput sets it under its lock as the stream starts, and clears it
+// as the stream stops or ends), kNone otherwise. Process-wide, any thread.
 inline void setMicSource(GainSource source) { detail::gMicSource.store(static_cast<int>(source), std::memory_order_relaxed); }
 inline GainSource micSource() { return static_cast<GainSource>(detail::gMicSource.load(std::memory_order_relaxed)); }
 

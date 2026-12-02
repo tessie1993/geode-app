@@ -274,6 +274,28 @@ void keysTypesRetiredUnknownAndSanitize() {
     }
 }
 
+// The style knobs (knobPulse .. knobSpace): a look saved before them names none and loads each at 0.5, the
+// middle every style was tuned around; the retired Pulse it may carry moves nothing. Each saves under its own
+// name, in its own place, and reads back.
+void theStyleKnobsLoadAtRestAndRoundTripByName() {
+    const char* const fields[] = {"knobPulse", "knobTexture", "knobFlow", "knobTone", "knobBuild", "knobSpace"};
+    const SceneParams old = read(R"({"speed":2,"pulse":0.9,"bloom":0.25})");
+    for (const char* f : fields) check(old.get(f) == 0.5f, std::string("an old look loads ") + f + " at 0.5");
+    check(old.speed == 2.0f && old.bloom == 0.25f, "and its own values");
+
+    SceneParams p;
+    const float values[] = {0.0f, 0.25f, 1.0f, 0.75f, 0.125f, 0.875f};
+    for (int k = 0; k < 6; ++k) check(p.set(fields[k], values[k]), std::string(fields[k]) + " is set by name");
+    const std::string text = viz::writeParamsJson(p, "", "");
+    const auto written = entries(text);
+    for (int k = 0; k < 6; ++k) check(written.count(fields[k]) == 1, std::string(fields[k]) + " is written under its name");
+    const SceneParams back = read(text);
+    for (int k = 0; k < 6; ++k) check(back.get(fields[k]) == values[k], std::string(fields[k]) + " reads back");
+    check(wire(back) == wire(p), "nothing else moves");
+    const SceneParams one = read(R"({"knobTone":0.875})");
+    check(one.knobTone == 0.875f && one.knobPulse == 0.5f && one.knobSpace == 0.5f, "a look naming one knob keeps it, the rest at rest");
+}
+
 void theCApiMatches() {
     const auto frame = wire(kDefaults);
     const char* text = geode_params_write_json(frame.data(), SceneParams::kFieldCount, "p", nullptr);
@@ -444,6 +466,7 @@ int main(int argc, char** argv) {
     valuesCoerceAsOrgJsonOptCoerces();
     defaultsAndARandomLookRoundTrip();
     keysTypesRetiredUnknownAndSanitize();
+    theStyleKnobsLoadAtRestAndRoundTripByName();
     theCApiMatches();
     theStoredTextIsReadAsOrgJsonParsedIt();
     anObjectOrArrayIdReadsAsOrgJsonPrintsIt();

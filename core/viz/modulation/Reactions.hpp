@@ -213,6 +213,9 @@ private:
     unsigned int seenSections_ = 0;
     int lastSection_ = -1;
     bool sectionPending_ = false;
+    // The musical epoch of the last feeling heard (Emotion::State::epoch), and whether one has been heard.
+    uint32_t epoch_ = 0;
+    bool epochHeard_ = false;
     // Section progress: the frame's sectionBars last frame, the bars since the section began, and how long this
     // song's sections have run (bars, learned at each boundary; two phrases until the first boundary is heard).
     static constexpr float kFirstSectionBars = 16.0f;

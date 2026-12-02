@@ -114,8 +114,8 @@ public:
     // Readers, any thread. The hop at or before `position`, as SoundEngine::frameAt picks it (older than every
     // kept one reads the oldest, past the newest the newest), its phases moved on to `position`, fadeGain as
     // set now. False before the first hop, and when the writer lapped this reader on every try (it stalled for about
-    // a whole window): no hop it read can be trusted then.
-    bool frameAt(int64_t position, GeodeSoundFrame& out, Emotion::State* emotion = nullptr) const;
+    // a whole window): no hop it read can be trusted then. Tests only: the renderer reads through interp::FrameReader.
+    bool frameAt(int64_t position, GeodeSoundFrame& out) const;
     // The same pick, as published.
     bool hopAt(int64_t position, Heard& out) const;
     // The oldest readable hop past `position`; false when none is published yet (or the reader was lapped).
@@ -195,6 +195,7 @@ private:
     // The analysis thread's own (or pump()'s caller's).
     audio::ingest::Cursor cursor_;
     std::unique_ptr<SoundEngine> engine_;
+    uint32_t lastEpoch_ = 0;  // the musical epoch of the last engine replaced, which the next one runs on from
     GeodeSoundTuning tuning_{};
     bool tuned_ = false;
     float fadeApplied_ = 1.0f;

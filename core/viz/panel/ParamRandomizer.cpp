@@ -299,6 +299,13 @@ const std::vector<std::pair<const char*, const char*>>& neverRolled() {
         {"escapeColor", "how far the escape moves the palette: the user's, which the routes, waves and knobs move"},
         // Births (viz/passes/Births): 0 draws every style as before, so a roll never brings them in.
         {"life", "how much the picture is born and dies: off until the user, a knob or a route raises it"},
+        // The style knobs: 0.5 is each style as tuned, which the user, the routes, waves and knobs move from.
+        {"knobPulse", "a style knob the music drives through the routes"},
+        {"knobTexture", "a style knob the music drives through the routes"},
+        {"knobFlow", "a style knob the music drives through the routes"},
+        {"knobTone", "a style knob the music drives through the routes"},
+        {"knobBuild", "a style knob the music drives through the routes"},
+        {"knobSpace", "a style knob the music drives through the routes"},
         // Liquid mode's pickers: the user's choice of what the liquid is, not a look to roll.
         {"liquidBorn", "a Liquid mode pick"},
         {"liquidAge", "a Liquid mode pick"},

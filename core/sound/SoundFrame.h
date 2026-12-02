@@ -157,7 +157,8 @@ typedef struct GeodeSoundFrame {
     /* Harmony, from core/sound/Harmony: the chroma (below) against Noland's key profiles. */
     float keyHue;       /* the key on the circle of fifths, 0..1 (C = 0, G = 1/12 …; a minor key sits on its relative major) */
     float keyRoot;      /* the key's tonic pitch class, C = 0 … B = 11/12 */
-    float keyMajor;     /* 1 major … 0 minor, 0.5 undecided */
+    float keyMajor;     /* the held key's mode: above 0.5 major, below it minor; the distance from 0.5 is how sure
+                         * (0.01 .. 0.5 either side). Exactly 0.5 only before any key is held. */
     float keyClarity;   /* how well the best key fits, 0..1 */
     float chordHue;     /* the medium chroma's centre on the circle of fifths, 0..1: moves with each chord */
     float tension;      /* dissonance of the medium chroma (seconds, tritones, sevenths sounding together), 0..1 */

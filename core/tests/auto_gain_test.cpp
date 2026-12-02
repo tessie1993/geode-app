@@ -642,14 +642,19 @@ void testRoomSoundsAreNotMusic() {
 
 // 14. A voice in the gap between two songs ("that was great, what's next?", 1.2 s at 60 dB SPL) is no song: it is not
 // heard through the last song's gain, and the gap still closes the gate for the 2 s that start the next song fresh.
-// Also a room loud enough (-75 dBFS RMS) that the room alone is only some 10 dB under a moderate song.
+// Also a room loud enough (-75 dBFS RMS) that the room alone is only some 10 dB under a moderate song. Each gap starts
+// the music over exactly once: the musical epoch moves on by one from song to song, whether a voice spoke in the gap
+// or not, and in a 10 s gap with the voice 3 s into it.
 void testVoiceInTheGap() {
-    std::printf("a 4 s gap between two songs, with and without a voice in it:\n");
-    const double cases[][3] = {{-55.0, -85.0, 1}, {-45.0, -85.0, 1}, {-55.0, -80.0, 1}, {-45.0, -80.0, 1}, {-35.0, -85.0, 1},
-                               {-45.0, -75.0, 0}, {-45.0, -75.0, 1}};
+    std::printf("a gap between two songs, with and without a voice in it:\n");
+    // song peak, room, voice, gap length, voice start (into the gap)
+    const double cases[][5] = {{-55.0, -85.0, 1, 4.0, 1.0}, {-45.0, -85.0, 1, 4.0, 1.0}, {-55.0, -80.0, 1, 4.0, 1.0},
+                               {-45.0, -80.0, 1, 4.0, 1.0}, {-35.0, -85.0, 1, 4.0, 1.0}, {-45.0, -75.0, 0, 4.0, 1.0},
+                               {-45.0, -75.0, 1, 4.0, 1.0}, {-45.0, -85.0, 1, 10.0, 3.0}, {-45.0, -85.0, 0, 10.0, 3.0}};
     for (const auto& c : cases) {
         const double peak = c[0], roomRms = c[1];
         const bool voice = c[2] > 0.0;
+        const double gapEnd = 30.0 + c[3], voiceAt = 30.0 + c[4];
         for (bool gained : {false, true}) {
             SoundEngine e(kRate);
             e.setAutoGain(gained);
@@ -659,13 +664,13 @@ void testVoiceInTheGap() {
             Rng breath{21};
             const auto sig = [&](double t) {
                 double x = room.at();
-                if (t < 30.0 || t >= 34.0) {
+                if (t < 30.0 || t >= gapEnd) {
                     const double ph = std::fmod(t, 0.5), e8 = std::fmod(t, 0.25);
                     x += amp(peak) * (0.9 * std::exp(-ph * 14.0) * std::sin(kTau * 55.0 * t) + 0.12 * std::exp(-e8 * 60.0) * hat.next() +
                                       0.25 * (0.6 + 0.4 * std::exp(-ph * 3.0)) * std::sin(kTau * 82.4 * t) +
                                       0.08 * (std::sin(kTau * 220.0 * t) + std::sin(kTau * 277.2 * t) + std::sin(kTau * 329.6 * t)));
-                } else if (voice && t >= 31.0 && t < 32.2) {
-                    const double sp = std::fmod(t - 31.0, 0.2);
+                } else if (voice && t >= voiceAt && t < voiceAt + 1.2) {
+                    const double sp = std::fmod(t - voiceAt, 0.2);
                     if (sp < 0.15) {
                         double s = 0.0;
                         for (int h = 1; h <= 20; h++) s += std::sin(kTau * 130.0 * h * t) / h;
@@ -674,19 +679,26 @@ void testVoiceInTheGap() {
                 }
                 return x;
             };
-            const auto run = play(e, sig, 45.0);
+            uint32_t epochA = 0;
+            const auto run = play(e, sig, gapEnd + 11.0, [&](int i) {
+                if (i == static_cast<int>(29.5 * kFps)) epochA = e.epoch();
+            });
+            const uint32_t epochs = e.epoch() - epochA;
             double closed = 0.0, maxClosed = 0.0;
             for (const Frame& fr : run) {
-                if (fr.t > 29.5 && fr.t < 34.5) {
+                if (fr.t > 29.5 && fr.t < gapEnd + 0.5) {
                     closed = fr.f.loudnessM <= 0.0f ? closed + 1.0 / kFps : 0.0;
                     maxClosed = std::max(maxClosed, closed);
                 }
             }
-            const Lifted l = lifted(run, 34.0);
-            std::printf("  song %.0f dBFS, room %.0f dBFS RMS, %-8s gain %-3s: gate shut %.2f s in the gap; after it %+.1f dB, %d beats\n",
-                        peak, roomRms, voice ? "voice" : "no voice", gained ? "on" : "off", maxClosed, l.gainDb, l.beats);
-            if (gained) CHECK(maxClosed >= 2.0, "song %.0f, room %.0f, %s: the gate shut only %.2f s of the 4 s gap", peak, roomRms,
-                              voice ? "a voice in the gap" : "no voice", maxClosed);
+            const Lifted l = lifted(run, gapEnd);
+            std::printf("  song %.0f dBFS, room %.0f dBFS RMS, %2.0f s gap, %-8s gain %-3s: gate shut %.2f s in the gap; after it %+.1f dB, %d beats; %u new epoch(s)\n",
+                        peak, roomRms, c[3], voice ? "voice" : "no voice", gained ? "on" : "off", maxClosed, l.gainDb, l.beats, epochs);
+            if (!gained) continue;
+            CHECK(maxClosed >= 2.0, "song %.0f, room %.0f, %s: the gate shut only %.2f s of the %.0f s gap", peak, roomRms,
+                  voice ? "a voice in the gap" : "no voice", maxClosed, c[3]);
+            CHECK(epochs == 1, "song %.0f, room %.0f, %.0f s gap, %s: the music started over %u times, not once", peak, roomRms, c[3],
+                  voice ? "a voice in the gap" : "no voice", epochs);
         }
     }
 }

@@ -330,6 +330,14 @@ void Director::remember(int section) {
     firstVisit_ = true;
 }
 
+void Director::forgetSections() {
+    sections_ = {};
+    current_ = -1;
+    firstVisit_ = false;
+    lastDropSection_ = -1;
+    guessed_ = -1;
+}
+
 void Director::intend(director::StyleIntent::Kind kind, int section) {
     intent_.kind = kind;
     intent_.from = style_;
@@ -406,14 +414,9 @@ void Director::named(int section, float change, float morph) {
     remember(section);
 }
 
-void Director::step(const GeodeSoundFrame& f, float dt) {
-    if (!(dt > 0.0f)) return;
-    emotion_.step(f, dt);
-    step(f, emotion_.state(), dt);
-}
-
-void Director::step(const GeodeSoundFrame& f, const Emotion::State& heard, float dt) {
-    if (!(dt > 0.0f)) return;
+void Director::step(const GeodeSoundFrame& f, const Emotion::State& heard, float frameDt) {
+    // A frame that moves no time (after a clock restart, a still picture) is still heard: its feeling and its events.
+    const float dt = frameDt > 0.0f ? frameDt : 0.0f;
     feeling_ = heard;
     amount_ += (config_.amount - amount_) * (1.0f - std::exp(-dt / 0.7f));
     if (config_.amount <= 0.0f && amount_ < 1e-3f) amount_ = 0.0f;
@@ -444,6 +447,13 @@ void Director::step(const GeodeSoundFrame& f, const Emotion::State& heard, float
     const bool onBar = downbeat || f.beatConf < 0.3f;
     const int section = std::isfinite(f.sectionId) ? static_cast<int>(std::lround(f.sectionId)) : -1;
     const int state = std::isfinite(f.sectionState) ? static_cast<int>(std::lround(f.sectionState)) : -1;
+
+    // The analysis started over (a seek, a track boundary, a re-warm: the feeling's epoch moved on): Form numbers its
+    // sections afresh, so the old numbers mean nothing now. Only the epoch says so. Form's reset and its first section
+    // are both id 0, and a paused frame shows ids the speaker has not played, so a moving id proves nothing.
+    if (epochHeard_ && heard.epoch != epoch_) forgetSections();
+    epoch_ = heard.epoch;
+    epochHeard_ = true;
 
     // A modulation counts once it has held six seconds.
     const bool moved = key_ >= 0 && key_ != committedKey_ && f.keyClarity >= 0.3f;

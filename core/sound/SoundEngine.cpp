@@ -496,7 +496,9 @@ void SoundEngine::stepAutoGain() {
         if (attacks && m >= autoFloorLufs_ + kAutoGainSignalDb) autoPresent_ = true;
     }
     autoSinceHeard_ = autoPresent_ ? 0 : std::min(autoSinceHeard_ + 1, 1 << 30);
-    if (autoSinceSong_ >= 0 && ++autoSinceSong_ >= hops(kRewarmAfter)) {
+    // Two seconds since a lifted song stopped, counted on a hop where nothing is heard: a voice still talking in the
+    // gap is not the next song, and must not take the re-warm from it.
+    if (autoSinceSong_ >= 0 && ++autoSinceSong_ >= hops(kRewarmAfter) && !autoPresent_) {
         autoRewarm_ = true;
         autoSinceSong_ = -1;
     }
@@ -510,7 +512,7 @@ void SoundEngine::stepAutoGain() {
             autoMusic_ = false;
             autoBeatHops_ = 0;
             // The song stopped (its sound, not only its lock): unless music is heard again within the re-warm's two
-            // seconds, the next sound is a new song, a voice between the two included (analyse: autoRewarm_).
+            // seconds, that counts as the re-warm's silence, a voice between the two songs or not (analyse: autoRewarm_).
             if (!autoPresent_) autoSinceSong_ = 0;
         }
     } else {
@@ -680,6 +682,7 @@ void SoundEngine::step(float dtSeconds, GeodeSoundFrame& out) {
     waveform(out.waveform);
     emotionOut_ = emotion_.state();
     emotionOut_.degreeAccent = accentHeld_;
+    emotionOut_.epoch = epoch_;
     accentHeld_ = 0.0f;
 }
 
@@ -704,11 +707,11 @@ void SoundEngine::analyse() {
     // detector and stage below reads this flag, so they all agree on what silence is.
     const bool silent = !meter_.open();
     if (autoRewarm_) {
-        // Two seconds since a song the automatic gain lifted stopped, with no music since: the silence re-warm, though
-        // a voice in the gap broke the silence (it is heard over the room, not a song). The lift is earned again too.
+        // Two seconds since a song the automatic gain lifted stopped, with no music since: that is the silence the
+        // re-warm waits for, though a voice in the gap broke it (heard over the room, not a song). The next sound
+        // re-warms through the one path below, once, as after any silence: the epoch moves on there, never here.
         autoRewarm_ = false;
-        if (!playerSource_) rewarm();
-        s.quietSeconds = 0.0f;
+        s.quietSeconds = std::max(s.quietSeconds, kRewarmAfter);
     }
     if (starved_) {
         // Nothing arrived (a pause, a stall): a transport event, not the music going quiet, so it never
@@ -765,6 +768,7 @@ void SoundEngine::analyse() {
     kept.clock = rhythm_.clock();
     kept.frame = out;
     kept.emotion = emotion_.state();
+    kept.emotion.epoch = epoch_;
     kept.autoGainDb = heardGainDb_;
     hopsRun_++;
     historyHead_ = (historyHead_ + 1) % historyHops_;
@@ -808,6 +812,9 @@ void SoundEngine::rewarm() {
     rhythm_.reset();
     harmony_.reset();
     form_.reset();
+    // A new song: Form's section ids begin again, so whatever remembers the old ones forgets them (the epoch).
+    epoch_ = nextEpoch(epoch_);
+    resetEmotion();
 }
 
 void SoundEngine::trackBoundary() {
@@ -821,8 +828,12 @@ void SoundEngine::trackBoundary() {
     // the last one's tempo, key and form.
     GeodeSoundFrame& f = hopFrame_;
     rhythm_.read(0, f.hitTime, f);
-    f.keyRoot = f.keyHue = f.keyMajor = f.keyClarity = f.chordHue = f.tension = f.harmonicChange = 0.0f;
-    f.scale = f.scaleRoot = f.scaleBrightness = f.scaleTension = f.scaleFit = 0.0f;
+    f.keyRoot = f.keyHue = f.keyClarity = f.chordHue = f.tension = f.harmonicChange = 0.0f;
+    f.scaleRoot = f.scaleTension = f.scaleFit = 0.0f;
+    // What Harmony says before it has heard anything, as reset() leaves the frame.
+    f.keyMajor = 0.5f;
+    f.scale = -1.0f;
+    f.scaleBrightness = 0.5f;
     f.novelty = f.sectionId = f.sectionState = f.sectionBars = f.buildUp = f.drop = 0.0f;
 }
 
@@ -1480,9 +1491,8 @@ void SoundEngine::reset() {
     hopFrame_.keyMajor = 0.5f;
     hopFrame_.scale = -1.0f;
     hopFrame_.scaleBrightness = 0.5f;
-    emotion_.reset();
-    emotionOut_ = emotion_.state();
-    accentHeld_ = 0.0f;
+    epoch_ = nextEpoch(epoch_);
+    resetEmotion();
     std::fill(wavePrev_.begin(), wavePrev_.end(), 0.0f);
     for (auto& band : bank_) band.clear();
     transient_.reset();

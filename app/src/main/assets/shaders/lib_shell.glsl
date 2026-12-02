@@ -12,12 +12,12 @@
 //
 //     n 0 -> lo, n 0.5 -> exactly rest (today's constant), n 1 -> hi.
 //
-// The knobs rest at exactly 0.5 while Note & key reactions are off, and the
+// The knobs rest at exactly 0.5 until something moves them, and the
 // params a style folds in (Morph, Warp, Turbulence: 0 at their defaults) enter
 // as 0.5 + 0.5 x param, so at the defaults every variable is the constant the
 // style was tuned with and the picture at rest is unchanged. The music reaches
-// these inputs only through the params and the knobs (the reaction matrix and
-// Note & key): nothing here reads the sound frame (the owner's rule: no
+// these inputs only through the params and the knobs (the reaction routes, waves,
+// envelopes and macro knobs): nothing here reads the sound frame (the owner's rule: no
 // hardcoded reactions). Nothing here reads uTime either, so no clock times a
 // live dial.
 //

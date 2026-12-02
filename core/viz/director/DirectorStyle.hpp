@@ -1,7 +1,9 @@
 #pragma once
 #include <string_view>
+#include <vector>
 
 #include "viz/director/Director.hpp"
+#include "viz/director/StyleBag.hpp"
 
 // Which style Auto steps to at a director moment (owner: "make it morph and progress"): never a random jump.
 // A returning section brings back a style of its own family, stepped on by its returns; a new section or a
@@ -25,10 +27,15 @@ constexpr int kKeep = -1;
 void publishStyleIntent(const StyleIntent& intent);
 
 // An index into `ids` (the shell's pool, one style id a line, in its order; `onScreen` the entry on screen, or
-// -1), kKeep, or kNoIntent when no intent waits. Reads the waiting intent once.
-int pickStyle(std::string_view ids, int onScreen);
+// -1), kKeep, or kNoIntent when no intent waits. Reads the waiting intent once. With Auto's `bag`, a step along the
+// catalogue or a leap passes the styles played this round (style_bag::Bag), and the style it lands on joins it.
+// `drop`, when given: whether the intent read was a drop's moment.
+int pickStyle(std::string_view ids, int onScreen, style_bag::Bag* bag = nullptr, bool* drop = nullptr);
 
 // The same rule for a given intent, without the slot: what pickStyle applies.
-int pickFor(const StyleIntent& intent, std::string_view ids, int onScreen);
+int pickFor(const StyleIntent& intent, std::string_view ids, int onScreen, style_bag::Bag* bag = nullptr);
+
+// The shell's pool, one id a line, every line kept so an index is the shell's own.
+std::vector<std::string_view> poolOf(std::string_view ids);
 
 }  // namespace geode::viz::director

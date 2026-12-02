@@ -6,6 +6,7 @@
 #include <cstddef>
 
 #include "sound/DriveGain.hpp"
+#include "viz/modulation/BeatGrid.hpp"
 #include "viz/modulation/Slew.hpp"
 
 namespace geode::viz {
@@ -319,7 +320,7 @@ constexpr float kTriggerFloor = 0.5f;
 // bars 1 and 5 of the phrase, and a new section, which restarts the phrase, restarts the counts with it. A
 // bar is Rhythm's bar, whatever metre it reads (four beats or three).
 constexpr float kTrustedBeat = 0.2f;
-constexpr int kBarsInPhrase = 8;
+constexpr int kBarsInPhrase = beat_grid::kBarsInPhrase;
 // Each count: how many bars it spans (the phrase's is counted on the phrase trigger), its hold, its pulse (none
 // for every bar and every phrase: those pulses are Downbeat and Phrase) and its flip.
 struct BarCount {
@@ -393,16 +394,13 @@ constexpr float kChordMotionFull = 0.25f;
 // or the tempo is gone. Its position is pulled onto Rhythm's over kGridPullSeconds while they are under
 // kGridJumpBeats apart; a jump of Rhythm's grid (a phase re-snap, a re-slotted downbeat, a new phrase start) dips
 // the waves to 0.5 over kGridDipSeconds, moves them there and brings them back, never racing through the beats
-// between. The swing fades over kGridFadeSeconds. The metre is the one m for which barPhase × m − beatPhase is whole
-// (residue under kMeterFits, the other over kMeterMisses).
+// between. The swing fades over kGridFadeSeconds. The metre is beat_grid::meterOf's.
 constexpr float kGridLockOn = 0.35f;
 constexpr float kGridLockAfter = 1.0f;
 constexpr float kGridPullSeconds = 0.12f;
 constexpr float kGridJumpBeats = 0.25f;
 constexpr float kGridDipSeconds = 0.15f;
 constexpr float kGridFadeSeconds = 1.0f;
-constexpr float kMeterFits = 0.05f;
-constexpr float kMeterMisses = 0.15f;
 constexpr std::array<float, 4> kGridPeriods{1.0f, 2.0f, 4.0f, 8.0f};
 constexpr float kTwoPi = 6.28318531f;
 static_assert(static_cast<int>(ReactSource::BeatSin8) - static_cast<int>(ReactSource::BeatSin1) == 3 &&
@@ -719,12 +717,7 @@ void ReactSignals::stepDerived(const GeodeSoundFrame& f, float dt, const sound::
         // The metre Rhythm's bar shows, and where its grid is in the phrase: whole beats from the phrase phase, the
         // part beat from the beat phase. A new metre is a jump of the grid like any other.
         const float barPhase = std::clamp(clean(f.barPhase), 0.0f, 1.0f);
-        const auto residue = [&](int meter) {
-            const float r = barPhase * static_cast<float>(meter) - beatPhase;
-            return std::fabs(r - std::round(r));
-        };
-        const int other = gridMeter_ == 4 ? 3 : 4;
-        const int meter = residue(other) < kMeterFits && residue(gridMeter_) > kMeterMisses ? other : gridMeter_;
+        const int meter = beat_grid::meterOf(barPhase, beatPhase, gridMeter_);
         const float phraseBeats = static_cast<float>(kBarsInPhrase * meter);
         const float target = wrap(std::round(std::clamp(clean(f.phrasePhase), 0.0f, 1.0f) * phraseBeats - beatPhase) + beatPhase, meter);
         float off = target - wrap(gridBeats_, meter);

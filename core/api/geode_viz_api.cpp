@@ -27,11 +27,11 @@
 #include "util/WorkHint.hpp"
 #include "viz/styles/catalogue/Catalogue.hpp"
 #include "audio/ingest/LayerMix.hpp"
-#include "viz/director/AutoDraw.hpp"
 #include "viz/director/AutoPlan.hpp"
 #include "viz/director/Director.hpp"
 #include "viz/director/DirectorReach.hpp"
 #include "viz/director/DirectorStyle.hpp"
+#include "viz/director/StyleBag.hpp"
 #include "viz/input/GyroLook.hpp"
 #include "viz/input/TapAlong.hpp"
 #include "viz/LayerPick.hpp"
@@ -881,12 +881,27 @@ const char* geode_director_tuning_with(const char* tuning, int index, float valu
 
 int geode_auto_pick_among(const char* ids, int on_screen, int director_moment) {
     const std::string pool = text(ids);
-    if (director_moment != 0) {
-        const int pick = director::pickStyle(pool, on_screen);
-        if (pick != director::kNoIntent) return pick;
+    // Auto's no-repeat bag (viz/director/StyleBag): a draw takes a style not played this round, and a moment's step
+    // along the catalogue passes the played ones.
+    // Seeded by the play's seed once the director has one, so a play draws its own order.
+    const uint64_t seed = director::global().seed;
+    auto& shared = style_bag::detail::shared();
+    std::lock_guard<std::mutex> lock(shared.lock);
+    if (seed != 0 && seed != shared.seed) {
+        shared.seed = seed;
+        shared.bag.reseed(seed);
     }
-    const int count = pool.empty() ? 0 : static_cast<int>(std::count(pool.begin(), pool.end(), '\n')) + 1;
-    return auto_draw::pick(count, on_screen);
+    if (director_moment != 0) {
+        bool drop = false;
+        const int pick = director::pickStyle(pool, on_screen, &shared.bag, &drop);
+        if (pick != director::kNoIntent) {
+            // The moment this pick answers names the change the shell marks next: another renderer's take since then
+            // (a Cast fallback's) does not.
+            transition_choice::noteMoment(drop);
+            return pick;
+        }
+    }
+    return shared.bag.pick(director::poolOf(pool), on_screen);
 }
 
 const char* geode_auto_draw(const char* locked_styles, const char* current_style, const char* preset_styles,
@@ -904,8 +919,13 @@ const char* geode_auto_draw(const char* locked_styles, const char* current_style
         return out;
     };
     const auto locked = lines(locked_styles);
-    const auto pool = auto_plan::pool(lines(geode_catalogue_style_ids(GEODE_STYLE_AUTO_DRAW)),
-                                      std::set<std::string>(locked.begin(), locked.end()), text(current_style),
+    // A quarantined style the user's own shader draws builds that shader: Auto may draw it.
+    std::set<std::string> overridden;
+    for (const auto& [id, source] : shader_overrides::snapshot()) {
+        if (!source.empty()) overridden.insert(id);
+    }
+    const auto pool = auto_plan::pool(lines(geode_catalogue_style_ids(GEODE_STYLE_AUTO_DRAW)), auto_plan::refused(locked, overridden),
+                                      text(current_style),
                                       lines(preset_styles), preset_on_screen, sources);
     const int pick = geode_auto_pick_among(pool.ids.c_str(), pool.onScreen, (sources & GEODE_AUTO_DRAW_KEEP_LOOK) ? 1 : 0);
     if (pick < 0 || pick >= static_cast<int>(pool.entries.size())) return nullptr;

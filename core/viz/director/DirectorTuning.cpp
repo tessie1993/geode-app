@@ -40,6 +40,8 @@ constexpr std::array<TuneSpec, kTunes> kSpecs = {{
     {"lean_in_seconds", "No beat: build leans in over", "Seconds the build's lean takes to come in when no beat is heard.", 1.0f, 32.0f, 6.0f, 0.5f, " s"},
     {"lean_out_seconds", "No beat: build lets go over", "Seconds it takes to let go when a build fades without a drop and no beat is heard.", 0.25f, 16.0f, 2.0f, 0.25f, " s"},
     {"arc_seconds", "No beat: arc moves over", "Seconds the arc takes to move to a new section's level when no beat is heard.", 1.0f, 32.0f, 8.0f, 0.5f, " s"},
+    {"change_wait_seconds", "Changes wait for the beat up to", "The longest a new style or look waits to land on the bar or the phrase. 0: at once.", 0.0f, 16.0f, 8.0f, 0.5f, " s"},
+    {"phrase_near_bars", "Wait for the phrase within", "A new look waits for the phrase's first bar when it is this many bars away or closer.", 0.0f, 4.0f, 2.0f, 1.0f, " bars"},
 }};
 
 float held(const TuneSpec& s, float v) {

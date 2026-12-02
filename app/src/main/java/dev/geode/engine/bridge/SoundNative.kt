@@ -143,10 +143,13 @@ object SoundNative {
     )
 
     /**
-     * Auto is about to bring [key] on (a style id): the switch to it plays Auto's longer
-     * fade (native `core/viz/TransitionChoice`).
+     * Auto is about to bring [key] on (a style id) for [cause] ([AUTO_CHANGE_TICK], [AUTO_CHANGE_MOMENT]): the
+     * switch to it plays Auto's longer fade and lands on the music (native `core/viz/director/TransitionChoice`).
      */
-    external fun autoMarkChange(key: String)
+    external fun autoMarkChange(
+        key: String,
+        cause: Int,
+    )
 
     /** Auto's random draw (core/viz/AutoDraw): an index in 0 until [count], never [onScreen] while count > 1; -1 for none. */
     external fun autoPick(
@@ -191,4 +194,8 @@ object SoundNative {
 
     const val AUTO_TIMER_PLAYLIST = 0
     const val AUTO_TIMER_RANDOM = 1
+
+    /** Mirrors GEODE_AUTO_CHANGE_*: what brought Auto's change, Auto's timer or playlist, or a director moment. */
+    const val AUTO_CHANGE_TICK = 0
+    const val AUTO_CHANGE_MOMENT = 1
 }

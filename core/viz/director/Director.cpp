@@ -7,6 +7,7 @@
 #include <initializer_list>
 
 #include "sound/Form.hpp"
+#include "viz/director/ChangeGate.hpp"
 
 namespace geode::viz {
 
@@ -342,6 +343,7 @@ void Director::intend(director::StyleIntent::Kind kind, int section) {
     intent_.kind = kind;
     intent_.from = style_;
     intent_.progress = tune()[Tune::StylesProgress] > 0.5f;
+    intent_.drop = reason_ == Reason::Drop;
     // A new draw at each moment, from the play's seed (viz/director/DirectorStyle spreads it).
     intent_.draw = config_.seed ^ (0xD6E8FEB86659FD93ull * static_cast<uint64_t>(commits_));
     if (kind == director::StyleIntent::Kind::Return && section >= 0 && section < kSectionSlots) {
@@ -445,6 +447,8 @@ void Director::step(const GeodeSoundFrame& f, const Emotion::State& heard, float
     const float morph = std::max(change, barKnown ? T[Tune::ReturnMorphBars] * bar : T[Tune::ReturnMorphSeconds]);
     // Where a look may land: on a downbeat, or anywhere when there is no beat to land on.
     const bool onBar = downbeat || f.beatConf < 0.3f;
+    // Rhythm's grid, its metre followed on every frame.
+    const change_gate::Grid grid = change_gate::gridOf(f, meter_);
     const int section = std::isfinite(f.sectionId) ? static_cast<int>(std::lround(f.sectionId)) : -1;
     const int state = std::isfinite(f.sectionState) ? static_cast<int>(std::lround(f.sectionState)) : -1;
 
@@ -527,9 +531,11 @@ void Director::step(const GeodeSoundFrame& f, const Emotion::State& heard, float
         awaitName(false);
     } else if (!naming_) {
         const float longSeconds = T[Tune::LongSeconds];
-        if (modulationSeconds_ >= 6.0f && onBar && sinceCommit_ >= 4.0f) {
+        // A look due on a downbeat waits for the phrase's first bar when it is near (viz/director/ChangeGate).
+        const bool phraseNear = downbeat && change_gate::waitsForPhrase(grid, change_gate::rulesOf(T));
+        if (modulationSeconds_ >= 6.0f && onBar && sinceCommit_ >= 4.0f && !phraseNear) {
             commit(Reason::Modulation, change);
-        } else if ((barsSinceCommit_ >= 32 && f.phrase > 0.0f) || (sinceCommit_ >= longSeconds && onBar) ||
+        } else if ((barsSinceCommit_ >= 32 && f.phrase > 0.0f) || (sinceCommit_ >= longSeconds && onBar && !phraseNear) ||
                    sinceCommit_ >= longSeconds + kUnlockedGraceSeconds) {
             // At a phrase's start; past the long stretch (32 bars of a slow song are longer) on a downbeat;
             // past it and a grace anywhere, for a beat the tracker has not locked.

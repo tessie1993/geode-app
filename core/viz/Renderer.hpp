@@ -27,6 +27,7 @@
 #include "viz/CameraRig.hpp"
 #include "viz/clock/ClockResponse.hpp"
 #include "viz/passes/CompositePass.hpp"
+#include "viz/director/AutoSwitch.hpp"
 #include "viz/director/Director.hpp"
 #include "viz/passes/DivePass.hpp"
 #include "viz/passes/FrontPass.hpp"
@@ -288,6 +289,7 @@ private:
     void applyStyleSchedule(float dt);
     void resizeTargets();
     Scene* resolveActiveScene();
+    void hearRequest(const std::string& requestedId);
     // This frame's engine settings (viz/resolver/EngineSettings): the process globals, or an export's pinned copy.
     signal::EngineSettings latchEngineSettings() { return settingsLatch_.latch(reducedMotion_.load(std::memory_order_relaxed)); }
     // Latches the requested params and configs, steps the resolver, then the device masks.
@@ -701,6 +703,14 @@ private:
     std::string nextRandomTransition_;
     uint64_t transitionRng_ = 0;
     uint64_t seenAutoMark_ = 0;
+    // When Auto's change lands (viz/director/AutoSwitch): its hold, the frame's step and Rhythm's grid on it (the
+    // metre held across frames), the params latched with the request, and the picks by hand seen so far.
+    auto_switch::Switch autoSwitch_;
+    float gateDt_ = 0.0f;
+    change_gate::Grid frameGrid_;
+    int gateMeter_ = 4;
+    SceneParams frameParams_;
+    uint64_t handPicksSeen_ = 0;
     std::string lastError_;
 };
 

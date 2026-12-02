@@ -599,7 +599,7 @@ class PlayerSession internal constructor(
         pendingUnlockSceneId = null
         if (allowsStyle(sceneId)) {
             visual.selectScene(sceneId)
-            autoVisuals.noteHandPick()
+            autoVisuals.noteHandPick(sceneId)
         } else {
             // Kept so that buying Pro from this paywall ends on the style that asked for it.
             pendingUnlockSceneId = sceneId
@@ -644,7 +644,7 @@ class PlayerSession internal constructor(
         pendingUnlockSceneId = null
         if (allowsStyle(preset.sceneId)) {
             visual.applyPreset(preset)
-            autoVisuals.noteHandPick()
+            autoVisuals.noteHandPick(preset.sceneId)
         } else {
             onStyleLocked()
         }

@@ -1421,6 +1421,80 @@ void testLooksLandOnTheBar() {
     check(longOnBar, "and the long stretch's look too");
 }
 
+// A frame of `s` on a whole beat grid of `meter` beats a bar, as Rhythm reports one: the phases and the beat,
+// downbeat and phrase triggers on the frames that cross them. `bar`: the bar in the phrase, 0..7.
+GeodeSoundFrame gridFrame(const Song& s, int meter, float t, float dt, int& bar) {
+    GeodeSoundFrame f = frame(s, t, dt);
+    const float beat = 60.0f / s.bpm;
+    const double beats = static_cast<double>(t) / beat;
+    const long index = static_cast<long>(std::floor(beats));
+    const float phase = static_cast<float>(beats - static_cast<double>(index));
+    const long inBar = index % meter;
+    bar = static_cast<int>((index / meter) % 8);
+    f.beatPhase = phase;
+    f.barPhase = (static_cast<float>(inBar) + phase) / static_cast<float>(meter);
+    f.phrasePhase = (static_cast<float>(bar) + f.barPhase) / 8.0f;
+    const bool crossed = std::floor(static_cast<double>(t - dt) / beat) < std::floor(beats);
+    f.beat = crossed ? 1.0f : 0.0f;
+    f.downbeat = crossed && inBar == 0 ? 1.0f : 0.0f;
+    f.phrase = f.downbeat > 0.0f && bar == 0 ? 1.0f : 0.0f;
+    return f;
+}
+
+// A new look waits for the phrase's first bar when it is near (Tune::PhraseNearBars, two bars): a long stretch
+// that runs out on the seventh or eighth bar of a phrase lands on the next phrase instead, still on a downbeat, in
+// 4/4 and in 3/4.
+void testLooksWaitForANearPhrase() {
+    const Song song{"ionian", 0, 0.85f, 128.0f, 0.6f, 0.2f};
+    for (const int meter : {4, 3}) {
+        int longs = 0;
+        int onPhrase = 0;
+        bool onBar = true;
+        bool nearBar = false;
+        for (const int longSeconds : {30, 35, 40, 45, 50, 55, 60}) {
+            Directed d;
+            const auto tuning = std::make_shared<const vd::Tuning>(vd::parseTuning("long_seconds=" + std::to_string(longSeconds)));
+            d.configure({1.0f, 77}, tuning, "a");
+            float t = 0.0f;
+            for (; t < static_cast<float>(longSeconds) + 22.0f; t += kDt) {
+                int bar = 0;
+                const GeodeSoundFrame f = gridFrame(song, meter, t, kDt, bar);
+                const int before = d.commits();
+                d.step(f, kDt);
+                if (d.commits() == before || d.lastReason() != Director::Reason::Long) continue;
+                longs++;
+                onBar = onBar && f.downbeat > 0.0f;
+                nearBar = nearBar || bar >= 6;
+                onPhrase += bar == 0 ? 1 : 0;
+            }
+        }
+        const std::string in = meter == 4 ? " (4/4)" : " (3/4)";
+        check(longs >= 7, "a long stretch's look in every run" + in);
+        check(onBar, "each on a downbeat" + in);
+        check(!nearBar, "never on the two bars before a phrase" + in);
+        check(onPhrase > 0, "those wait for the phrase's first bar" + in);
+    }
+    // With the near bars set to 0, a look lands on the next downbeat as before.
+    int longs = 0;
+    bool nearBar = false;
+    for (const int longSeconds : {30, 35, 40, 45, 50, 55, 60}) {
+        Directed d;
+        const auto tuning = std::make_shared<const vd::Tuning>(
+            vd::parseTuning("phrase_near_bars=0\nlong_seconds=" + std::to_string(longSeconds)));
+        d.configure({1.0f, 77}, tuning, "a");
+        for (float t = 0.0f; t < static_cast<float>(longSeconds) + 22.0f; t += kDt) {
+            int bar = 0;
+            const GeodeSoundFrame f = gridFrame(song, 4, t, kDt, bar);
+            const int before = d.commits();
+            d.step(f, kDt);
+            if (d.commits() == before || d.lastReason() != Director::Reason::Long) continue;
+            longs++;
+            nearBar = nearBar || bar >= 6;
+        }
+    }
+    check(longs >= 7 && nearBar, "with no near bars a long stretch lands on any bar line");
+}
+
 // Spin (motionDrift) is the user's turn of a turning style (#1181): no look, however calm, and no axis
 // moves it. A calm look used to turn it up by half again.
 void testNeverSpins() {
@@ -1706,6 +1780,7 @@ int main() {
     testStyleIntents();
     testTuningTable();
     testLooksLandOnTheBar();
+    testLooksWaitForANearPhrase();
     testNeverSpins();
     testFirstFeelingIsTheScale();
     testHoldIsOneRun();

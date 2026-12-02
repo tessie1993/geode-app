@@ -34,8 +34,9 @@ Java_dev_geode_engine_bridge_AutoNative_autoEditingSet(JNIEnv*, jobject, jboolea
 }
 
 JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_AutoNative_autoHandPick(JNIEnv*, jobject, jlong nowMs) {
-    geode_auto_hand_pick(nowMs);
+Java_dev_geode_engine_bridge_AutoNative_autoHandPick(JNIEnv* env, jobject, jlong nowMs, jstring sceneId) {
+    const geode::jni::Utf8Chars chars(env, sceneId);
+    geode_auto_hand_pick(nowMs, chars.get() ? chars.get() : "");
 }
 
 JNIEXPORT jint JNICALL

@@ -214,8 +214,11 @@ Scene* Renderer::resolveActiveScene() {
     syncShaderOverrides();
     std::string& requestedId = requestedIdScratch_;
     {
+        // The style and its params in one latch: a look the shell sets between two reads never pairs one's new
+        // params with the other's old style (the hold below keeps what the last frame drew).
         std::lock_guard<std::mutex> lock(stateLock_);
         requestedId = requestedSceneId_;
+        frameParams_ = requestedParams_;
     }
     // Picking a style that failed says why again; picking another takes that report down.
     if (requestedId != reportedRequestId_) {
@@ -226,6 +229,9 @@ Scene* Renderer::resolveActiveScene() {
             fail("");
         }
     }
+    // An automatic change waits for its mark on the music's grid while its style stages (viz/director/AutoSwitch).
+    frameGrid_ = soundHeard_ ? change_gate::gridOf(soundFrame_, gateMeter_) : change_gate::Grid{};
+    hearRequest(requestedId);
     // A style turned off for crashing this driver draws a stand-in, every frame it stays requested: the style on
     // screen, else a free style proven on this driver, else the light one. An export draws no other.
     if (prep_.quarantined(requestedId) && !offscreen_.load(std::memory_order_relaxed)) {
@@ -238,9 +244,16 @@ Scene* Renderer::resolveActiveScene() {
     }
     // Live, a scene not built yet comes back null for a few frames while it is staged; the frame
     // keeps drawing activeScene_ (or a clear when there is none) until it is whole.
+    // Whole before this frame: the frame an automatic change lands on builds nothing.
+    const bool wholeBefore = builtScene(requestedId) != nullptr;
     Scene* requested = readyScene(requestedId);
     requestedPending_ = requested == nullptr;
     sceneJustSwitched_ = false;
+    if (!autoSwitch_.lands(frameGrid_, gateDt_, wholeBefore, requested != nullptr, prep_.failed(requestedId), activeScene_ == nullptr) &&
+        requested != nullptr) {
+        // Whole, and waiting for its mark: the style on screen keeps drawing.
+        requested = activeScene_;
+    }
     if (requested && requested != activeScene_) {
         // The build ran inside this frame: the next one steps by 0, not by the build.
         restartClock();
@@ -257,10 +270,8 @@ Scene* Renderer::resolveActiveScene() {
             }
             // A library program still compiling: this change crossfades, and never switches look halfway through.
             if (!compositePass_.transitionReady(switchTransitionId_)) switchTransitionId_ = "fade";
-            // An export replays its switches as the user made them: never Auto's longer fade.
-            const bool automatic =
-                !offscreen_.load(std::memory_order_relaxed) && transition_choice::takeAuto(requested->id(), seenAutoMark_);
-            switchTransitionMs_ = transition_choice::durationMs(frameTransitionDurationMs_, automatic);
+            // An export replays its switches as the user made them: never Auto's longer fade (hearRequest).
+            switchTransitionMs_ = transition_choice::durationMs(frameTransitionDurationMs_, autoSwitch_.automatic());
         }
         activeScene_ = requested;
         sceneJustSwitched_ = true;
@@ -268,6 +279,20 @@ Scene* Renderer::resolveActiveScene() {
         redrawSeconds_ = kRedrawSeconds;
     }
     return activeScene_;
+}
+
+// The frame's request as Auto's hold hears it (viz/director/AutoSwitch). A new one: Auto's own (the shell marked it,
+// with what brought it: a tick, a moment's look or a drop) waits for its mark; one by hand, or any change in an
+// export, lands as soon as it is whole. A saved look of the style on screen is Auto's change of its params alone. A
+// pick by hand of the very style that waits lands it; one of another holds it off the screen for the hand's request.
+void Renderer::hearRequest(const std::string& requestedId) {
+    const bool live = !offscreen_.load(std::memory_order_relaxed);
+    std::string hand = transition_choice::takeHandPick(handPicksSeen_);
+    if (!hand.empty()) hand = catalogue::resolveId(hand);
+    const director::Tuning& tuning = frameSettings_.directorTuning ? *frameSettings_.directorTuning : director::defaultTuning();
+    autoSwitch_.ask(requestedId, activeScene_ ? activeScene_->id() : kNoScene, live, live ? hand : std::string(),
+                    [this](const std::string& id) { return transition_choice::takeAutoCause(id, seenAutoMark_); }, gateDt_, frameGrid_,
+                    change_gate::rulesOf(tuning));
 }
 
 // What the scenes hear: the live frame, or while Clock control holds the last frame, the sound the last drawn frame
@@ -296,8 +321,8 @@ SceneParams Renderer::resolveParams(float dt, float wallDt) {
     {
         // The frame latch: the shell's latest params, morph and configs reach the resolver as copies.
         std::lock_guard<std::mutex> lock(stateLock_);
-        requested = requestedParams_;
-        if (morphRequested_) {
+        requested = autoSwitch_.params(frameParams_);
+        if (morphRequested_ && !autoSwitch_.holdsMorph()) {
             resolver_.beginMorph(morphRequestSec_);
             morphRequested_ = false;
         }
@@ -352,7 +377,9 @@ SceneParams Renderer::resolveParams(float dt, float wallDt) {
         std::lock_guard<std::mutex> lock(responderLock_);
         responderStatus_ = resolver_.responder().status();
     }
+    autoSwitch_.drew(requested);
     if (out.styleMoments > 0) {
+        autoSwitch_.moment(frameGrid_);
         // The intent first, so a take that sees the count finds the moment's intent with it.
         {
             std::lock_guard<std::mutex> guard(directorIntentLock_);
@@ -708,8 +735,10 @@ void Renderer::renderFrame(double timeSeconds, GLuint targetFbo) {
     repeated_ = false;
     frameBuilds_.beginFrame();
     // A style turned off after this renderer reported on the request: say it again.
-    if (quarantine_.frame(prep_.target(), monotonicSeconds()) && applyQuarantine()) reportedRequestId_.clear();
+    // A style Auto's change waits for stays guarded until its first draws, as one switched in on its build frame.
+    if (quarantine_.frame(prep_.target(), monotonicSeconds(), autoSwitch_.held()) && applyQuarantine()) reportedRequestId_.clear();
     const float wallDt = beginFrame(timeSeconds);
+    gateDt_ = wallDt;
     // The picture's step drives the responder, the waves and the sound; the simulations step by it through the
     // scene clock's scale (never backwards).
     const float musicDt = wallDt * musicRate_;

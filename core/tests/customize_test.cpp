@@ -75,6 +75,7 @@ void aKeepDocumentHoldsOnlyKeepableKeysOnceSorted() {
     const std::string saved = second + "\nno_such_control\n\n#MOTION\n" + first + "\n" + second + "\n#NOPE\n#PRO";
     check(customize::keepNormalize(saved) == "#MOTION\n" + first + "\n" + second + "\n", "keep document: dropped, once, sorted");
     check(customize::keepNormalize("") == "", "an empty keep document keeps nothing");
+    check(customize::keepNormalize("Pixelate\n") == "", "a kept Pixelate, now retired, is dropped");
     check(customize::keepNormalize(customize::keepNormalize(saved)) == customize::keepNormalize(saved), "normalising is stable");
     check(customize::keepHas(saved, first), "keepHas finds a kept control");
     check(!customize::keepHas(saved, "no_such_control"), "keepHas ignores what the document may not hold");

@@ -152,6 +152,9 @@ void forgivingWaves() {
                  "{\"rateSeconds\":\"4.5\",\"depth\":-2,\"beats\":16,\"knob\":\"12\",\"moment\":\"9\"},"
                  "{\"rateSeconds\":\"fast\",\"depth\":\"\",\"beats\":64,\"knob\":1000000,\"moment\":-7}]");
     const LfoConfig& a = odd.lfos[0];
+    ModDocument pixelate;
+    pixelate.readLfos("[{\"enabled\":true,\"target\":\"PIXELATE\",\"depth\":0.5}]");
+    check(pixelate.lfos[0].target == LfoTarget::None, "a wave saved on the retired Pixelate moves nothing");
     check(a.enabled, "a quoted switch reads");
     check(a.source == ModSource::Lfo && a.target == LfoTarget::None && a.wave == LfoWave::Sine &&
               a.polarity == ModPolarity::Bipolar && a.curve == ModCurve::Linear,
@@ -207,7 +210,7 @@ void forgivingEnvelopes() {
 
     // An envelope from before the gate, the knob and the moment were saved, with targets no build knows.
     ModDocument doc;
-    doc.readAdsrs("[{\"enabled\":true,\"targets\":[\"ZOOM\",\"PULSE\",\"NONE\",7,\"ZOOM\",\"TWIST\"],\"attack\":0,\"decay\":9,"
+    doc.readAdsrs("[{\"enabled\":true,\"targets\":[\"ZOOM\",\"PULSE\",\"PIXELATE\",\"NONE\",7,\"ZOOM\",\"TWIST\"],\"attack\":0,\"decay\":9,"
                   "\"sustain\":-1,\"release\":0.001,\"amount\":4,\"band\":\"SUB\"}]");
     const AdsrConfig& a = doc.adsrs[0];
     check(a.targets.size() == 2 && a.targets[0] == LfoTarget::Zoom && a.targets[1] == LfoTarget::Twist,
@@ -455,7 +458,7 @@ void pickers() {
               holds(route, LfoTarget::Zoom),
           "a route moves scene params only");
     for (const std::vector<int>* list : {&first, &last, &route}) {
-        check(!holds(*list, LfoTarget::Retired5) && !holds(*list, LfoTarget::Retired25), "a retired target is never listed");
+        check(!holds(*list, LfoTarget::Retired5) && !holds(*list, LfoTarget::Retired13) && !holds(*list, LfoTarget::Retired25), "a retired target is never listed");
         for (size_t i = 1; i < list->size(); ++i) check((*list)[i - 1] < (*list)[i], "a picker lists in catalog order");
     }
     check(offeredTo("", LfoEngine::kSlots).empty() && offeredTo("", -7).empty(), "an unknown picker lists nothing");

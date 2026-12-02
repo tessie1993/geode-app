@@ -221,7 +221,6 @@ void ShaderScene::uploadParams() {
         const auto b = births::compute(static_cast<float>(shaderTime_), p.life);
         uniforms_.setFloats(Uniform::uBirths, 4, uniforms_.arrayCount(Uniform::uBirths, 2 * births::kBirths), b.data());
     }
-    set1f(Uniform::uPixelate, p.pixelate);
     set1f(Uniform::uPosterize, p.posterize);
     set1f(Uniform::uSway, p.sway);
     set1f(Uniform::uDriftX, p.driftX);

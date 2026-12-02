@@ -70,7 +70,6 @@ namespace geode::viz {
     X(uPalTint) \
     X(uPalStopCount) \
     X(uPalStops) \
-    X(uPixelate) \
     X(uPoolLook) \
     X(uPoolRings) \
     X(uPoolView) \

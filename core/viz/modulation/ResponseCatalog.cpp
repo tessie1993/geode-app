@@ -192,7 +192,6 @@ constexpr Entry kEntries[] = {
      {0, 0, 0, 0, 0, 0}},
     {"Morph jump", "The shape changes to a neighbour", 3, kParam, "MORPH", 0.4f, kPulse, DriveMode::Once, {0, 0, 0, 0, 0, 0}},
     {"Melt into", "One shape melts into another", 3, kThing, nullptr, 0.3f, kSwell, DriveMode::Once, {0, 5, 0, 0, 0, 0}},
-    {"Crunch", "The picture blocks up into big pixels", 3, kParam, "PIXELATE", 0.4f, kSnap, DriveMode::Once, {0, 0, 0, 0, 0, 0}},
     // Light
     {"Flash", "A bright pop that fades", 4, kParam, "BRIGHTNESS", 0.4f, kPulse, DriveMode::Once, {0, 0, 0, 0, 0, 0}},
     {"Colour shift", "The colours step along", 4, kParam, "COLOR_SHIFT", 0.2f, kPulse, DriveMode::Once, {0, 0, 0, 0, 0, 0}},

@@ -33,7 +33,7 @@ const std::vector<Section>& table() {
 
         {C::Shape, "basics", true, S::Always, {"Morph", "Kaleidoscope", "Detail"}},
         {C::Shape, "form", false, S::Always, {"Domain warp", "Twist", "Ripple", "Turbulence", "Life"}},
-        {C::Shape, "symmetry", false, S::Always, {"Mirror", "Tile", "Pixelate"}},
+        {C::Shape, "symmetry", false, S::Always, {"Mirror", "Tile"}},
         // Grow and layers: what the family libraries draw (catalogue::Scope::FamilyForm), for the music to move.
         {C::Shape, "grow", false, S::Always, {"Spawn", "Fractal", "Front layer", "Back layer", "Formula", "Shapes"}},
         {C::Shape,

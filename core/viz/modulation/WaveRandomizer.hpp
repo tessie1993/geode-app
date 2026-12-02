@@ -20,7 +20,7 @@
 //   - colour and camera only glide (sine, triangle, random glide); the stepping shapes are for the rest;
 //   - the direction follows where the control sits: up only from its low end, down only from its high
 //     end, both ways in between.
-// Left out on purpose: brightness and intensity (a wave there reads as flicker), tile, pixelate and
+// Left out on purpose: brightness and intensity (a wave there reads as flicker), tile and
 // posterize (they jump), camera shake, the chained targets and the liquid's controls while Liquid is off.
 namespace geode::viz::waves {
 

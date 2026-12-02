@@ -89,7 +89,7 @@ Scope scopeOf(LfoTarget target) {
 }
 
 // None and the chained targets always; a scene target while its field's meta row says kMod. A retired
-// field has no meta row, so its target (RETIRED_5, RETIRED_25, RETIRED_37, RETIRED_38) is never offered.
+// field has no meta row, so its target (RETIRED_5, RETIRED_13, RETIRED_25, RETIRED_37, RETIRED_38) is never offered.
 bool offered(LfoTarget target) {
     if (!known(target)) return false;
     if (target == LfoTarget::None || target == LfoTarget::Macro) return true;

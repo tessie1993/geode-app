@@ -54,7 +54,6 @@ const std::vector<Control>& table() {
         {"Life", W::Slider, "life", nullptr, kOwn, R::Always, false},
         {"Mirror", W::Check, "mirror", nullptr, kOwn, R::Always, false},
         {"Tile", W::Slider, "tile", nullptr, kOwn, R::Always, false},
-        {"Pixelate", W::Slider, "pixelate", nullptr, kOwn, R::Always, false},
         // Grow & layers: shapes the family libraries draw (catalogue::Scope::FamilyForm), Formula the styles that keep formulas.
         {"Spawn", W::Slider, "spawn", nullptr, kOwn, R::Always, false},
         {"Fractal", W::Slider, "fractal", nullptr, kOwn, R::Always, false},

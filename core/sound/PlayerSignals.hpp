@@ -6,14 +6,16 @@ namespace geode::sound::player {
 
 // What the player tells the sound engines that the tap cannot hear (#460).
 //
-// Track boundary: a gapless or crossfaded next track reaches the ring with no flush and no silence, so the
-// tap's epoch does not move and the 2 s silence rule never fires; the engines would carry the last song's
-// tempo, key and sections into the new one. The player names the boundary instead, with the new play's
-// seed, and every live renderer's sound engine forgets its musical memory at its next frame
-// (SoundEngine::trackBoundary). The seed travels with it so whatever reads the boundary knows which play
-// it starts; the director already takes the same seed through director::setGlobal.
+// Track boundary: a gapless or crossfaded next track reaches the ring with no silence, so the 2 s silence
+// rule never fires. Media3 drains the sink's processors at every stream change, so the tap's flush begins
+// a ring epoch on the new track's first sample and the analysis starts over there (AnalysisThread). The
+// player also names the boundary, with the new play's seed, but only once the speaker plays it, a sink's
+// lead later: the analysis takes it as that same join when it just started over (else, with no epoch at
+// the join, it is what starts the song over: SoundEngine::trackBoundary), and the frame fires its section
+// change. The seed travels with it so whatever reads the boundary knows which play it starts; the
+// director already takes the same seed through director::setGlobal.
 //
-// Fade gain: the tap sits before the player's volume (docs/AUDIO_CHAIN.md), so the frame never hears a
+// Fade gain: the tap sits before the player's volume, so the frame never hears a
 // pause fade or a crossfade. The player hands the gain over as a number and the frame carries it as
 // fadeGain, a source a reaction route can follow.
 //
@@ -27,11 +29,7 @@ namespace geode::sound::player {
 // Process-wide and latched like the macro bank and the director: written on the main thread, read once per
 // frame on each GL thread. An export renderer reads none of them (Renderer::beginFrame): a render has its
 // own track, no player fades, and counts as the player. The flags are the app ring's: a renderer fed another
-// ring (the wallpaper's output mix, wallpaper/OutputMixCapture) hears no player at all (heardAsPlayer).
-//
-// Group C's native ring (core/audio/ingest) carries an epoch with every write; once it lands, the ring can
-// stamp the first sample of the new track with the epoch trackBoundary() returns, so the reset lands on
-// that sample instead of on the next frame.
+// ring (the output mix, audio/OutputMixCapture) hears no player at all (heardAsPlayer).
 
 struct Boundary {
     uint64_t epoch = 0;  // 0 before the first boundary; each boundary adds one
@@ -70,7 +68,36 @@ inline bool heardAsPlayer(bool playersRing, bool playerWrites, bool layerAlone) 
     return playersRing && playerWrites && !layerAlone;
 }
 
-inline void setPlayerIsSource(bool on) { detail::gPlayerIsSource.store(on, std::memory_order_relaxed); }
-inline bool playerIsSource() { return detail::gPlayerIsSource.load(std::memory_order_relaxed); }
+// What the automatic input gain (SoundEngine::setAutoGain) hears, which sets the room it assumes before it has heard
+// one (SoundEngine.cpp: kAutoGainPrior*): none (the gain is off), the mic on the UNPROCESSED input preset, the mic on
+// VOICE_RECOGNITION (the same room some 14-18 dB hotter: CDD 5.4.2 against 5.11), or another app's audio, which has
+// no room at all.
+enum class GainSource : int { kNone = 0, kMic = 1, kMicVoice = 2, kCapture = 3 };
+
+namespace detail {
+inline std::atomic<int> gMicSource{0};  // GainSource: the running mic's preset, kNone while it is stopped
+}  // namespace detail
+
+// The mic's input preset while it runs (audio/ingest/MicInput sets it under its lock as the stream starts, and clears it
+// as the stream stops or ends), kNone otherwise. Process-wide, any thread.
+inline void setMicSource(GainSource source) { detail::gMicSource.store(static_cast<int>(source), std::memory_order_relaxed); }
+inline GainSource micSource() { return static_cast<GainSource>(detail::gMicSource.load(std::memory_order_relaxed)); }
+
+// What a live renderer's engine hears through the automatic input gain: every source but the player, whose tracks are
+// mastered and whose loudness the picture reads as it is, and but the output mix (audio/OutputMixCapture), a
+// Visualizer's 8-bit snapshots taken after the volume: they already follow the volume the listener chose, and at a
+// low volume they hold only a few of their 256 steps, so a gain would lift the quantisation as much as the music.
+// While the mic runs it is layered over whatever else the ring carries (audio/ingest/LayerMix), so the room is in what
+// the engine hears and the mic's preset is the source; else another app's audio is. Every renderer of one ring
+// answers alike (the ring and the process decide, not the renderer), and the engine waits for an answer to hold
+// before it applies it.
+inline GainSource autoGainSource(bool heardAsPlayer, bool outputMixRing, GainSource mic) {
+    if (heardAsPlayer || outputMixRing) return GainSource::kNone;
+    return mic == GainSource::kMic || mic == GainSource::kMicVoice ? mic : GainSource::kCapture;
+}
+
+// Release and acquire: a reader that sees the flag also sees the ring epoch begun before it was set.
+inline void setPlayerIsSource(bool on) { detail::gPlayerIsSource.store(on, std::memory_order_release); }
+inline bool playerIsSource() { return detail::gPlayerIsSource.load(std::memory_order_acquire); }
 
 }  // namespace geode::sound::player

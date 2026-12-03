@@ -4,6 +4,8 @@
 #include <iterator>
 #include <utility>
 
+#include "sound/PlayerSignals.hpp"
+
 namespace geode::audio::ingest {
 
 void ReopenBudget::reset() {
@@ -34,6 +36,9 @@ bool MicInput::start(std::shared_ptr<PcmRing> ring, int deviceRateHz, bool unpro
         return false;
     }
     running_.store(true, std::memory_order_release);
+    // Under the lock, so a stop racing this start never leaves the preset latched: the analysis's automatic gain
+    // assumes the room this preset hears until it has heard a quieter one.
+    sound::player::setMicSource(unprocessed_ ? sound::player::GainSource::kMic : sound::player::GainSource::kMicVoice);
     return true;
 }
 
@@ -44,6 +49,7 @@ void MicInput::stop() {
         std::lock_guard<std::mutex> lock(lock_);
         running_.store(false, std::memory_order_release);
         writing_.store(nullptr, std::memory_order_release);
+        sound::player::setMicSource(sound::player::GainSource::kNone);
         stream = std::move(stream_);
         ring = std::move(ring_);
     }
@@ -96,6 +102,7 @@ bool MicInput::openLocked() {
 
 void MicInput::endLocked() {
     running_.store(false, std::memory_order_release);
+    sound::player::setMicSource(sound::player::GainSource::kNone);
     writing_.store(nullptr, std::memory_order_release);
     ring_.reset();
 }

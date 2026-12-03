@@ -75,7 +75,7 @@ out vec4 fragColor;
 //   gMorph      Morph            sharp crests to broad swells 0 .. 1
 //   gTwist      Warp             the spectrum spiral's twist 0 .. 0.25
 //   gBend       Warp             the bore's bend 0 .. 0.7
-//   gWobble     Turbulence       the cross-section's wobble 0 .. 0.4
+//   gWobble     Turbulence       the cross-section's wobble 0 .. 0.6
 //
 // The rib spacing (2) and every other z period stay constants: each divides
 // the 64 the eye is rebased by. The lobes are a whole number, so the wobble
@@ -206,7 +206,7 @@ void main() {
     gMorph = shellMapS(clamp(uMorph, 0.0, 1.0), -1.0, 0.0, 1.0);
     gTwist = shellMapS(clamp(uWarp, 0.0, 1.0), -0.25, 0.0, 0.25);
     gBend = shellMapS(clamp(uWarp, 0.0, 1.0), -0.7, 0.0, 0.7);
-    gWobble = shellMapS(clamp(uTurbulence, 0.0, 1.0), -0.4, 0.0, 0.4);
+    gWobble = shellMapS(clamp(uTurbulence, 0.0, 1.0), -0.4, 0.0, 0.4) + 0.4 * clamp(uTurbulence - 1.0, 0.0, 0.5);
 
     vec2 uv = view();
 
@@ -223,7 +223,7 @@ void main() {
 
     gKick = clamp(SND_KICK_ENV, 0.0, 1.0);
     gKickAmp = gKick * clamp(1.0 + kPulse, 0.5, 1.5);
-    gLip = TN_LIP * max(1.0, (gRibAmp + 0.12) / 0.3);
+    gLip = TN_LIP * max(1.0, (gRibAmp + 0.12) / 0.3) * (1.0 + 0.2 * clamp(uTurbulence - 1.0, 0.0, 0.5));
 
     vec3 ro;
     vec3 rd;

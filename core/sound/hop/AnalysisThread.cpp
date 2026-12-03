@@ -5,7 +5,10 @@
 #include <cstring>
 #include <limits>
 
+#include "sound/interp/SpeakerSync.hpp"
+
 #ifdef __ANDROID__
+#include <pthread.h>
 #include <sys/resource.h>
 #include <unistd.h>
 #endif
@@ -31,14 +34,19 @@ constexpr float kFlowCapSeconds = 5.0f;
 constexpr float kHeldBackCapSeconds = 1.0f;
 // step()'s own clamp on dt, so the quiet counted here is the quiet the engine counts.
 constexpr float kMaxStepSeconds = 0.25f;
+// A player's boundary (or new play) this soon after the engine started over at a new epoch names the join that epoch
+// already marked: the player sends it when the speaker plays the join, the sink's lead (and the link's) after this
+// thread read it, plus the main thread's dispatch.
+constexpr int64_t kBoundaryGraceMs = interp::kSpeakerLagMs + 1000;
 // A reader's tries at one slot, and at the whole search, before it falls back.
 constexpr int kReadTries = 64;
 constexpr int kLapTries = 4;
 
 #ifdef __ANDROID__
-// One step below the stage thread's nice -4 (StageThread.cpp), still above a default thread: the analysis feeds the
-// picture's next frame, so it is never starved by app threads, and never outranks the thread that draws.
-constexpr int kAnalysisNice = -2;
+// One step below the stage thread's nice -8 (util::kDisplayNice; this module includes nothing outside itself), still above
+// a default thread: the analysis feeds the picture's next frame, so it is never starved by app threads, and never
+// outranks the thread that draws. The stage reads its hops without a lock, so the thread that draws never waits on this one.
+constexpr int kAnalysisNice = -6;
 #endif
 
 std::atomic<AnalysisThread::WorkReporter> gWorkReporter{nullptr};
@@ -100,12 +108,14 @@ void AnalysisThread::notify() {
 
 void AnalysisThread::setWorkReporter(WorkReporter reporter) { gWorkReporter.store(reporter, std::memory_order_relaxed); }
 
-// ADPF: a pass that wrote audio to the engine had that audio's own length to finish in.
+// ADPF: the target is one hop's length (fixed per format, so the session is told it once); the pass's time is scaled to
+// the hops it covered.
 void AnalysisThread::reportWork(std::chrono::steady_clock::time_point started) {
     const WorkReporter reporter = gWorkReporter.load(std::memory_order_relaxed);
     if (!reporter || workFrames_ <= 0 || workRateHz_ <= 0) return;
-    const int64_t audioNs = workFrames_ * 1000000000 / workRateHz_;
-    reporter(audioNs, std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - started).count());
+    const int64_t hopNs = static_cast<int64_t>(settings_.hopSamples()) * 1000000000 / workRateHz_;
+    const int64_t passNs = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - started).count();
+    reporter(hopNs, passNs * settings_.hopSamples() / workFrames_);
 }
 
 // A write the listen limit holds back changes nothing until the limit moves, which only time does: while this thread
@@ -117,6 +127,9 @@ void AnalysisThread::ringWritten() {
 }
 
 void AnalysisThread::run() {
+#ifdef __ANDROID__
+    pthread_setname_np(pthread_self(), "GeodeAnalysis");
+#endif
 #ifdef __ANDROID__
     // Best effort: a refusal leaves the inherited priority. The work done per pass is unchanged.
     setpriority(PRIO_PROCESS, static_cast<id_t>(gettid()), kAnalysisNice);
@@ -208,7 +221,7 @@ AnalysisThread::Next AnalysisThread::pass(float dtSeconds) {
         if (!engine_ || (!heldBack && engine_->silent()) || quietSeconds_ > cap) flowing_ = false;
     }
     if (more) return Next::kNow;
-    if (!flowing_) return Next::kWait;
+    if (!flowing_) return waitUnlessDeferred();
     if (heldBack) {
         limitWait_ = kLimitTick;
         if (engine_) {
@@ -219,7 +232,14 @@ AnalysisThread::Next AnalysisThread::pass(float dtSeconds) {
         }
         return Next::kWaitLimit;
     }
-    return silenceWhenStarved_ ? Next::kWaitTimed : Next::kWait;
+    return silenceWhenStarved_ ? Next::kWaitTimed : waitUnlessDeferred();
+}
+
+// The untimed wait, except once after a pass that left controls queued: a failed try_lock (spurious, or a sender
+// that has not unlocked yet) has no notify() behind it that this thread could count on, so a short timed wait
+// brings the pass that applies them. pump() ignores the wait, so the inline path retries on the caller's next pump.
+AnalysisThread::Next AnalysisThread::waitUnlessDeferred() const {
+    return controlsDeferred_ ? Next::kWaitTimed : Next::kWait;
 }
 
 bool AnalysisThread::send(const Control& control) {
@@ -269,13 +289,25 @@ void AnalysisThread::setFadeGain(float gain) { fade_.store(gain, std::memory_ord
 
 void AnalysisThread::setPlayerSource(bool on) { player_.store(on, std::memory_order_relaxed); }
 
+void AnalysisThread::setAutoGain(SoundEngine::GainSource source) {
+    autoGain_.store(static_cast<int>(source), std::memory_order_relaxed);
+}
+
 void AnalysisThread::applyControls() {
+    // Never waits: a sender holding the lock leaves the queue as it is (nothing dropped, count untouched), and its
+    // notify() after unlocking brings the next pass, which applies it. try_lock may also fail spuriously with no
+    // sender, and then no notify() follows: controlsDeferred_ makes this pass end in a short timed wait instead of
+    // an untimed one (pass()), so a control is late by one hop or one tick, never lost. Inline, pump() retries on
+    // the caller's next pump.
     int count = 0;
     {
-        std::lock_guard<std::mutex> lock(controlLock_);
-        count = controlCount_;
-        std::copy_n(controls_.begin(), count, applying_.begin());
-        controlCount_ = 0;
+        std::unique_lock<std::mutex> lock(controlLock_, std::try_to_lock);
+        controlsDeferred_ = !lock.owns_lock();
+        if (lock.owns_lock()) {
+            count = controlCount_;
+            std::copy_n(controls_.begin(), count, applying_.begin());
+            controlCount_ = 0;
+        }
     }
     for (int i = 0; i < count; ++i) {
         const Control& c = applying_[static_cast<size_t>(i)];
@@ -286,13 +318,13 @@ void AnalysisThread::applyControls() {
                 if (engine_) engine_->setTuning(tuning_);
                 break;
             case Control::kBoundary:
-                if (engine_) engine_->trackBoundary();
+                if (engine_ && !startedOverForBoundary()) engine_->trackBoundary();
                 break;
             case Control::kReset:
                 restartEngine();
                 break;
             case Control::kEmotionReset:
-                if (engine_) engine_->resetEmotion();
+                if (engine_ && !startedOverForBoundary()) engine_->resetEmotion();
                 break;
             case Control::kLimit:
                 limit_ = c.limit;
@@ -302,16 +334,23 @@ void AnalysisThread::applyControls() {
     }
     fadeApplied_ = fade_.load(std::memory_order_relaxed);
     playerApplied_ = player_.load(std::memory_order_relaxed);
+    autoGainApplied_ = static_cast<SoundEngine::GainSource>(autoGain_.load(std::memory_order_relaxed));
     if (engine_) {
         engine_->setFadeGain(fadeApplied_);
         engine_->setPlayerSource(playerApplied_);
+        engine_->setAutoGain(autoGainApplied_);
     }
+}
+
+bool AnalysisThread::startedOverForBoundary() const {
+    return sinceRestart_ >= 0 && sinceRestart_ <= engine_->sampleRateHz() * kBoundaryGraceMs / 1000;
 }
 
 void AnalysisThread::restartEngine() {
     if (!engine_) return;
     engine_->reset();
     engineWritten_ = 0;
+    sinceRestart_ = 0;
     hopsSeen_ = 0;
     // Until the next take re-bases it: a starved engine's silence hops sit where the cursor stands.
     offset_ = cursor_.position();
@@ -320,6 +359,8 @@ void AnalysisThread::restartEngine() {
 bool AnalysisThread::ensureEngine(int sampleRateHz) {
     // SoundEngine clamps its rate to 8 kHz: compare the clamped rate, or a lower one rebuilds every take.
     if (engine_ && engine_->sampleRateHz() == std::max(8000, sampleRateHz)) return true;
+    // The epochs run on across engines: a reader never takes the new engine's first song for the old one's.
+    if (engine_) lastEpoch_ = engine_->epoch();
     try {
         engine_ = std::make_unique<SoundEngine>(sampleRateHz, settings_);
     } catch (...) {
@@ -327,8 +368,10 @@ bool AnalysisThread::ensureEngine(int sampleRateHz) {
         engine_.reset();
         return false;
     }
+    engine_->continueEpochs(lastEpoch_);
     if (tuned_) engine_->setTuning(tuning_);
     engine_->setPlayerSource(playerApplied_);
+    engine_->setAutoGain(autoGainApplied_);
     engine_->setFadeGain(fadeApplied_);
     engineWritten_ = 0;
     hopsSeen_ = 0;
@@ -342,6 +385,7 @@ void AnalysisThread::write(const float* interleaved, int frames, int channels) {
         const int n = std::min(frames - done, chunk);
         engine_->write(interleaved + static_cast<size_t>(done) * static_cast<size_t>(channels), n, channels);
         engineWritten_ += n;
+        if (sinceRestart_ >= 0) sinceRestart_ += n;
         done += n;
         publishNew();
     }
@@ -370,6 +414,7 @@ void AnalysisThread::publish(const SoundEngine::Hop& hop) {
     h.clock.barInPhrase = hop.clock.barInPhrase;
     h.clock.locked = hop.clock.locked;
     h.halvings = engine_->halvings();
+    h.autoGainDb = hop.autoGainDb;
     h.frame = hop.frame;
     h.frame.fadeGain = playerApplied_ ? clampFade(fadeApplied_) : 1.0f;
     h.emotion = hop.emotion;
@@ -444,7 +489,7 @@ bool AnalysisThread::hopAfter(int64_t position, Heard& out) const {
     return false;
 }
 
-bool AnalysisThread::frameAt(int64_t position, GeodeSoundFrame& out, Emotion::State* emotion) const {
+bool AnalysisThread::frameAt(int64_t position, GeodeSoundFrame& out) const {
     Heard h;
     if (!hopAt(position, h)) return false;
     out = h.frame;
@@ -452,7 +497,6 @@ bool AnalysisThread::frameAt(int64_t position, GeodeSoundFrame& out, Emotion::St
     // As SoundEngine::frameAt: the analysis samples since the hop, the input's halvings divided out.
     const int64_t since = position > h.position ? (position - h.position) >> h.halvings : 0;
     Rhythm::phases(h.clock, static_cast<int>(std::min<int64_t>(since, std::numeric_limits<int>::max())), out.hitTime, out);
-    if (emotion != nullptr) *emotion = h.emotion;
     return true;
 }
 

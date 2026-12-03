@@ -36,7 +36,7 @@
 //               never pops; Fractal (uFractal) adds up to two more on top.
 //               Morph and the family's Warp as before.
 //   middle      Warp and k2 FLOW warp the haze; the mid band,
-//               sndShaped(SND_MID) times SND_DRIVE, pushes the warp further
+//               sndShaped(SND_MIDDLE) times SND_DRIVE, pushes the warp further
 //               (motion only, never a colour or a brightness). Its drift
 //               follows uFlowTime.
 //   far         Detail and k4 BUILD grow its iterations, Fractal up to one
@@ -162,7 +162,7 @@ void strataSetup(vec3 far, float haze, float hazeGlow, float farGlow) {
     gStrataFarIters = strataIterations(2.0, 4.0, neonKnob(4)) + 1.5 * grown;
     // The sound, as the families hear it: the absolute drive sets how much, the band only the shape.
     float drive = clamp(SND_DRIVE, 0.0, 1.0);
-    gStrataWarp = 0.35 + 0.5 * clamp(uWarp, 0.0, 1.0) + 0.4 * neonKnob(2) + 0.45 * sndShaped(SND_MID) * drive;
+    gStrataWarp = 0.35 + 0.5 * clamp(uWarp, 0.0, 1.0) + 0.4 * neonKnob(2) + 0.45 * sndShaped(SND_MIDDLE) * drive;
     gStrataBreath = sndShaped(SND_HIGH) * drive;
 }
 

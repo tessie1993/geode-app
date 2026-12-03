@@ -97,6 +97,8 @@ public:
     void harmonyAccent(float strength);
 
     bool locked() const { return locked_; }
+    // The beat confidence the lock hangs on (out.beatConf): over 0.35 for 1 s locks, under 0.2 for 2 s lets go.
+    float confidence() const { return conf_; }
     void reset();
 
 private:

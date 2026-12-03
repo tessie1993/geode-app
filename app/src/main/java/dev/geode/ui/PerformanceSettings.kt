@@ -1,5 +1,8 @@
 package dev.geode.ui
 
+import android.hardware.display.DisplayManager
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -7,9 +10,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -22,20 +27,20 @@ import dev.geode.R
 import dev.geode.data.GeneralSettings
 import dev.geode.data.PerformanceMode
 import dev.geode.data.PerformanceSettings
+import dev.geode.data.ResolutionMirror
 import dev.geode.engine.bridge.PerfNative
 import dev.geode.geodeContainer
-import kotlinx.coroutines.delay
-import kotlin.math.roundToInt
 
 /**
  * Settings › Performance › Basics: the quality preset (Saver, Balanced, High), what the live
- * visualizer, wallpaper and dream may spend. Export ignores it.
+ * visualizer may spend. Export ignores it.
  */
 @Composable
 internal fun PerformanceBasics() {
     val store = LocalContext.current.geodeContainer.performance
     val settings by store.settings.collectAsStateWithLifecycle()
-    PerformanceModeControls(settings, store::set)
+    val resolution by store.resolution.collectAsStateWithLifecycle()
+    PerformanceModeControls(settings, resolution, store::set)
 }
 
 /** Settings › Performance › Details: each setting the preset sets, one by one. */
@@ -43,7 +48,8 @@ internal fun PerformanceBasics() {
 internal fun PerformanceDetailsSection() {
     val store = LocalContext.current.geodeContainer.performance
     val settings by store.settings.collectAsStateWithLifecycle()
-    PerformanceDetailControls(settings, store::set)
+    val resolution by store.resolution.collectAsStateWithLifecycle()
+    PerformanceDetailControls(settings, resolution, store::set)
 }
 
 /** Both halves together, for the previews. */
@@ -51,19 +57,21 @@ internal fun PerformanceDetailsSection() {
 internal fun PerformanceSettingsContent(
     settings: PerformanceSettings,
     onChange: (PerformanceSettings) -> Unit,
+    resolution: ResolutionMirror = ResolutionMirror.EMPTY,
 ) {
     Column {
-        PerformanceModeControls(settings, onChange)
-        PerformanceDetailControls(settings, onChange)
+        PerformanceModeControls(settings, resolution, onChange)
+        PerformanceDetailControls(settings, resolution, onChange)
     }
 }
 
 @Composable
 private fun PerformanceModeControls(
     settings: PerformanceSettings,
+    resolution: ResolutionMirror,
     onChange: (PerformanceSettings) -> Unit,
 ) {
-    val mode = settings.mode
+    val mode = resolution.mode
     CrystalSegmented(
         options =
             listOf(
@@ -89,14 +97,11 @@ private fun PerformanceModeControls(
 @Composable
 private fun PerformanceDetailControls(
     settings: PerformanceSettings,
+    resolution: ResolutionMirror,
     onChange: (PerformanceSettings) -> Unit,
 ) {
-    Choice(
-        stringResource(R.string.perf_render_scale),
-        PerformanceSettings.SCALES.map { "${(it * 100).toInt()}%" },
-        PerformanceSettings.SCALES.indexOf(settings.renderScale),
-    ) { onChange(settings.copy(renderScale = PerformanceSettings.SCALES[it])) }
-    val refreshRates = rememberSeamlessRefreshRates()
+    ResolutionControls(settings, resolution, onChange)
+    val refreshRates = rememberDisplayRefreshRates()
     val fpsCaps = remember(refreshRates) { liveFpsCaps(refreshRates) }
     Column {
         Choice(
@@ -131,70 +136,87 @@ private fun PerformanceDetailControls(
         )
         Hint(stringResource(R.string.perf_post_fx_hint))
     }
-    Column {
-        LabeledSwitch(
-            stringResource(R.string.perf_adaptive),
-            checked = settings.adaptive,
-            onCheckedChange = { onChange(settings.copy(adaptive = it)) },
-        )
-        Hint(stringResource(R.string.perf_adaptive_hint))
-        if (settings.adaptive) AdaptiveNow(settings)
-    }
     Hint(stringResource(R.string.perf_export_note))
 }
 
-/**
- * "Adapt to frame time"'s current step, read back from native once a second (`viz/frame/FrameGovernor`, the surface
- * that drew last): "Now: 60 fps, full quality", or what it has lowered under [settings]. Nothing before a live frame.
- */
+/** The render resolutions native offers on this panel, Native last, and under them what the pick draws on the screen's current mode. */
 @Composable
-private fun AdaptiveNow(settings: PerformanceSettings) {
-    val now by produceState<FloatArray?>(null) {
-        while (true) {
-            val out = FloatArray(PerfNative.PERF_ADAPT_NOW_FLOATS)
-            value = out.takeIf { runCatching { PerfNative.perfAdaptNow(out) }.getOrDefault(false) }
-            delay(ADAPTIVE_NOW_POLL_MS)
+private fun ResolutionControls(
+    settings: PerformanceSettings,
+    resolution: ResolutionMirror,
+    onChange: (PerformanceSettings) -> Unit,
+) {
+    Column {
+        Choice(
+            stringResource(R.string.perf_render_scale),
+            resolution.steps.map {
+                if (it == PerfNative.PERF_NATIVE) {
+                    stringResource(R.string.perf_resolution_native)
+                } else {
+                    stringResource(R.string.perf_resolution_value, it)
+                }
+            },
+            resolution.selected,
+        ) { onChange(settings.copy(resolution = resolution.steps[it])) }
+        if (resolution.drawnWidth > 0) {
+            Spacer(Modifier.height(6.dp))
+            Hint(
+                stringResource(
+                    R.string.perf_resolution_hint,
+                    resolution.drawnWidth,
+                    resolution.drawnHeight,
+                    resolution.modeWidth,
+                    resolution.modeHeight,
+                ),
+            )
         }
     }
-    val v = now ?: return
-    val fps = v[0].roundToInt()
-    if (v[4] < 0f || fps <= 0) return
-    val lowered =
-        buildList {
-            if (v[1] < settings.renderScale) add(stringResource(R.string.perf_adaptive_now_scale, percent(v[1])))
-            if (v[2] < settings.marchScale) add(stringResource(R.string.perf_adaptive_now_march, percent(v[2])))
-            if (v[3] == 0f && settings.postFx) add(stringResource(R.string.perf_adaptive_now_no_fx))
-        }
-    Hint(
-        when {
-            v[4] == 0f -> stringResource(R.string.perf_adaptive_now, fps, stringResource(R.string.perf_adaptive_now_full))
-            lowered.isEmpty() -> stringResource(R.string.perf_adaptive_now_fps, fps)
-            else -> stringResource(R.string.perf_adaptive_now, fps, lowered.joinToString(", "))
-        },
-    )
 }
-
-private fun percent(scale: Float): String = "${(scale * 100).roundToInt()}%"
-
-private const val ADAPTIVE_NOW_POLL_MS = 1_000L
 
 /**
- * The refresh rates the display under [view] can switch to without a blank: its current mode's and that mode's
- * seamless alternatives (`Display.Mode.getAlternativeRefreshRates`), the set the pacer's two-argument
- * `Surface.setFrameRate` can reach. Empty before the view has a display. Only a read: which caps they allow,
- * and how a stored cap snaps to them, is native (`core/viz/frame/LiveFps`).
+ * The refresh rates of the display under [view] at its current resolution (`Display.getSupportedModes`), ascending:
+ * the same set from every mode, so the app's own mode switch never changes it. Empty before the view has a display.
+ * Only a read: which rates they offer, how a stored rate snaps to them and which mode a rate asks for are native
+ * (`core/viz/frame/LiveFps`).
  */
-internal fun seamlessRefreshRates(view: View): FloatArray {
-    val mode = view.display?.mode ?: return FloatArray(0)
-    return floatArrayOf(mode.refreshRate) + mode.alternativeRefreshRates
+internal fun displayRefreshRates(view: View): FloatArray {
+    val display = view.display ?: return FloatArray(0)
+    val current = display.mode
+    return display.supportedModes
+        .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+        .map { it.refreshRate }
+        .distinct()
+        .sorted()
+        .toFloatArray()
 }
 
-/** [seamlessRefreshRates] of this window's display, read again when the configuration changes (a fold, a move). */
+/**
+ * [displayRefreshRates] of this window's display: read at start, again when the configuration changes (a fold, a
+ * move), and whenever the display says its modes changed (`DisplayManager.DisplayListener`).
+ */
 @Composable
-internal fun rememberSeamlessRefreshRates(): FloatArray {
+internal fun rememberDisplayRefreshRates(): FloatArray {
     val view = LocalView.current
     val configuration = LocalConfiguration.current
-    return remember(view, configuration) { seamlessRefreshRates(view) }
+    var rates by remember(view, configuration) { mutableStateOf(displayRefreshRates(view)) }
+    DisposableEffect(view, configuration) {
+        val displays = view.context.getSystemService(DisplayManager::class.java)
+        val listener =
+            object : DisplayManager.DisplayListener {
+                override fun onDisplayAdded(displayId: Int) = Unit
+
+                override fun onDisplayRemoved(displayId: Int) = Unit
+
+                override fun onDisplayChanged(displayId: Int) {
+                    if (displayId != view.display?.displayId) return
+                    val now = displayRefreshRates(view)
+                    if (!now.contentEquals(rates)) rates = now
+                }
+            }
+        displays?.registerDisplayListener(listener, Handler(Looper.getMainLooper()))
+        onDispose { displays?.unregisterDisplayListener(listener) }
+    }
+    return rates
 }
 
 /** The live caps Settings › Performance offers on a display with [refreshRates], ascending, then Follow device (native). */
@@ -227,7 +249,7 @@ private fun Hint(text: String) {
 @Composable
 internal fun PerformanceSettingsPreview() {
     CrystalMaterialTheme(GeneralSettings()) {
-        PerformanceSettingsContent(PerformanceSettings.BALANCED) {}
+        PerformanceSettingsContent(PerformanceSettings.BALANCED, onChange = {})
     }
 }
 
@@ -235,6 +257,6 @@ internal fun PerformanceSettingsPreview() {
 @Composable
 internal fun PerformanceSettingsCustomPreview() {
     CrystalMaterialTheme(GeneralSettings()) {
-        PerformanceSettingsContent(PerformanceSettings.SAVER.copy(fpsCap = 60)) {}
+        PerformanceSettingsContent(PerformanceSettings.SAVER.copy(fpsCap = 60), onChange = {})
     }
 }

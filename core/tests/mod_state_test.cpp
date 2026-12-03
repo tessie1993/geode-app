@@ -1,4 +1,4 @@
-// Host-side checks for the modulation the app holds while it runs (core/viz/ModState, api/geode_mod_state_api.cpp):
+// Host-side checks for the modulation the app holds while it runs (core/viz/modulation/ModState, api/geode_mod_state_api.cpp):
 // a panel event applies the same rules as the document's own edits, the routes go back to Auto when none is the
 // user's, the keep set is normalised and toggled, and the hand mask and the keep set reach the process-wide
 // setters. geode_hand_set and geode_director_keep_set are recorded here instead of reaching a director.
@@ -9,11 +9,11 @@
 #include <vector>
 
 #include "api/geode_modulation_api.h"
-#include "viz/Config.hpp"
-#include "viz/ModDocument.hpp"
-#include "viz/ModState.hpp"
-#include "viz/ParamRandomizer.hpp"
-#include "viz/Reactions.hpp"
+#include "viz/params/Config.hpp"
+#include "viz/modulation/ModDocument.hpp"
+#include "viz/modulation/ModState.hpp"
+#include "viz/panel/ParamRandomizer.hpp"
+#include "viz/modulation/Reactions.hpp"
 
 using namespace geode::viz;
 
@@ -65,9 +65,23 @@ void aLoadHoldsTheSavedTextsAsTheyAre() {
     check(!state.reactions().has_value(), "no saved routes: Auto");
     check(state.hand().mask == 0u && !state.hand().user, "Auto holds no mask, whatever was saved");
 
-    state.load("", "", std::string("reactions/2"), 6u);
+    state.load("", "", std::string("reactions/2"), GEODE_HAND_ALL);
     check(state.reactions() == std::optional<std::string>("reactions/2"), "the user's routes are held");
-    check(state.hand().mask == 6u && state.hand().user, "the user's routes keep their mask");
+    check(state.hand().mask == GEODE_HAND_ALL && state.hand().user, "the user's routes keep their mask");
+}
+
+// A list the retired Moments page saved (a mask of moment bits alone, no GEODE_HAND_UNCLAIMED) loads as Auto: the
+// style's routes play, its own routes are gone from what is held and saved next, its Song events stay.
+void aRetiredMomentsListLoadsAsAuto() {
+    const std::string moments = "reactions/2\ntrue|KICK|ZOOM|FOLLOW|0.3|LINEAR|0.05|0.3\nrow|KICK|true";
+    modstate::ModState state;
+    state.load("", "", moments, 1u);
+    check(!state.hand().user && state.hand().mask == 0u, "the style's routes play");
+    check(state.reactions() == std::optional<std::string>("reactions/2\nroutes|auto\nrow|KICK|true"),
+          "the Song events are held without the Moments routes: " + state.reactions().value_or("(none)"));
+
+    state.load("", "", std::string("reactions/2\ntrue|KICK|ZOOM|FOLLOW|0.3|LINEAR|0.05|0.3"), 1u);
+    check(!state.reactions().has_value() && !state.hand().user, "with no Song events nothing is left: Auto");
 }
 
 void anEventAppliesTheDocumentsOwnEdit() {
@@ -93,21 +107,20 @@ void anEventAppliesTheDocumentsOwnEdit() {
 
 void reactionEventsMakeTheListTheUsersAndClearToAuto() {
     const StyleDna none{};
-    const std::string style;
     modstate::ModState state;
     state.load("", "", std::nullopt, 0u);
-    state.editReactions(none, style, static_cast<int>(ReactionEdit::RouteAdd), 0, 0, 0.0f);
+    state.editReactions(none, static_cast<int>(ReactionEdit::RouteAdd), 0, 0, 0.0f);
     check(state.reactions().has_value() && !state.reactions()->empty(), "adding a route makes a list of the user's");
-    check(state.hand().user && state.hand().mask == hand::kAll, "a whole list of the user's owns every moment");
+    check(state.hand().user && state.hand().mask == hand::kAll, "a list of the user's owns the matrix");
 
     ModDocument doc;
-    doc.editReactions(none, style, static_cast<int>(ReactionEdit::RouteAdd), 0, 0, 0.0f);
+    doc.editReactions(none, static_cast<int>(ReactionEdit::RouteAdd), 0, 0, 0.0f);
     check(*state.reactions() == doc.reactionsText(), "the event is the document's edit");
 
-    state.editReactions(none, style, -1, 0, 0, 0.0f);
+    state.editReactions(none, -1, 0, 0, 0.0f);
     check(*state.reactions() == doc.reactionsText(), "an edit that names nothing changes nothing");
 
-    state.editReactions(none, style, static_cast<int>(ReactionEdit::Clear), 0, 0, 0.0f);
+    state.editReactions(none, static_cast<int>(ReactionEdit::Clear), 0, 0, 0.0f);
     check(!state.reactions().has_value() && state.hand().mask == 0u && !state.hand().user, "clearing is Auto again, no mask");
 }
 
@@ -131,9 +144,11 @@ void theAbiHoldsOneStateAndPushesItsSetters() {
     check(handPushes.size() == 1 && handPushes[0].mask == 0u && handPushes[0].user == 0, "a load with no routes pushes Auto");
     check(textOf(GEODE_MOD_STATE_REACTIONS).empty() && geode_mod_state_hand_mask() == 0u, "Auto reads as no routes, no mask");
 
-    geode_mod_state_load("", "", "reactions/2", 5u);
-    check(handPushes.size() == 2 && handPushes[1].mask == 5u && handPushes[1].user == 1, "a load with routes pushes their mask");
-    check(textOf(GEODE_MOD_STATE_REACTIONS) == "reactions/2" && geode_mod_state_hand_mask() == 5u, "the routes read back");
+    geode_mod_state_load("", "", "reactions/2", GEODE_HAND_ALL);
+    check(handPushes.size() == 2 && handPushes[1].mask == GEODE_HAND_ALL && handPushes[1].user == 1,
+          "a load with routes pushes their mask");
+    check(textOf(GEODE_MOD_STATE_REACTIONS) == "reactions/2" && geode_mod_state_hand_mask() == GEODE_HAND_ALL,
+          "the routes read back");
 
     const int depth = static_cast<int>(LfoField::Depth);
     geode_mod_state_lfo_set(0, depth, 0.25f);
@@ -169,6 +184,7 @@ extern "C" void geode_director_keep_set(const char* keys) { keepPushes.emplace_b
 
 int main() {
     aLoadHoldsTheSavedTextsAsTheyAre();
+    aRetiredMomentsListLoadsAsAuto();
     anEventAppliesTheDocumentsOwnEdit();
     reactionEventsMakeTheListTheUsersAndClearToAuto();
     theKeepSetIsNormalisedAndToggled();

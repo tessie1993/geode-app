@@ -241,7 +241,7 @@ void main() {
     float kick = clamp(SND_KICK_ENV, 0.0, 1.0);
     float drop = clamp(SND_HELD_SURGE, 0.0, 1.0);
     float dropBump = 4.0 * drop * (1.0 - drop);
-    float bass = clamp(sndShaped(SND_BASS_ATT), 0.0, 1.0);
+    float bass = clamp(sndLevel(SND_BASS_ATT), 0.0, 1.0);
     float treble = clamp(SND_TREBLE_PRESENCE, 0.0, 1.0);
     float swell = clamp(SND_ENERGY_TREND, 0.0, 1.5);
     // sndShaped(SND_HIGH) straight into a glow term was the flash in the 2D style: keep it gentle.

@@ -247,6 +247,22 @@ void sideSignalGivesStereoBack() {
           "the newest samples, on both signals");
 }
 
+// The raw PCM is what the analysis heard: the automatic input gain its hop was heard through scales the mono mix and
+// the side signal alike; a gain that is not a number passes the samples as they are.
+void autoGainScalesTheTake() {
+    PcmHandoff handoff(8);
+    std::vector<float> mono(8, 0.0f);
+    std::vector<float> side(8, 0.0f);
+    const float stereo[] = {0.01f, -0.005f, 0.002f, 0.002f};
+    handoff.write(stereo, 2, 2);
+    check(handoff.take(mono.data(), side.data(), 20.0f) == 2 && near(mono[0], 0.05f) && near(side[0], 0.15f) &&
+              near(mono[1], 0.04f) && near(side[1], 0.0f),
+          "the auto gain scales the mono mix and the side signal");
+    handoff.write(stereo, 2, 2);
+    check(handoff.take(mono.data(), side.data(), std::nanf("")) == 2 && near(mono[0], 0.0025f) && near(side[0], 0.0075f),
+          "a gain that is not a number leaves the samples as they are");
+}
+
 void starvedEngineIsFlushedOnce() {
     const float dt = 1.0f / 60.0f;
     PcmStarve never;
@@ -285,6 +301,7 @@ int main() {
     hiResSourcesAreDecimated();
     pulseDecaysWithoutNewPcm();
     sideSignalGivesStereoBack();
+    autoGainScalesTheTake();
     starvedEngineIsFlushedOnce();
     if (failures == 0) std::printf("pcm_handoff_test: all checks passed\n");
     return failures == 0 ? 0 : 1;

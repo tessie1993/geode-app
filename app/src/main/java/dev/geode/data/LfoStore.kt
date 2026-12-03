@@ -33,11 +33,12 @@ class LfoStore(
     fun loadReactions(): String? = prefs.getString(KEY_REACTIONS, null)?.let(readReactions)
 
     /**
-     * Customize › Music's hand mask, saved beside the routes ([DirectorNative.handSet] says what the bits are); native
-     * decides it ([ModulationNative.modHandLoad]). Routes that no longer read (a `reactions/1` list from before the sound
-     * engine's sources moved, a newer build's version this one does not know, or damaged text) are no list at all: the
-     * DNA plays, so they are dropped here and the mask is 0, or a leftover HAND_ALL would have switched off every
-     * director route (#355). Their text is kept whole under [KEY_REACTIONS_UNREAD] first, never destroyed.
+     * The hand mask, saved beside the routes ([DirectorNative.handSet] says what it means); native decides it
+     * ([ModulationNative.modHandLoad]), and a mask the retired Moments page saved loads as 0. Routes that no longer
+     * read (a `reactions/1` list from before the sound engine's sources moved, a newer build's version this one does
+     * not know, or damaged text) are no list at all: the DNA plays, so they are dropped here and the mask is 0, or a
+     * leftover HAND_ALL would have switched off every director route (#355). Their text is kept whole under
+     * [KEY_REACTIONS_UNREAD] first, never destroyed.
      */
     fun loadHandMask(): Int {
         val saved = prefs.getString(KEY_REACTIONS, null)
@@ -64,8 +65,8 @@ class LfoStore(
     }
 
     /**
-     * Pushes the hand mask process-wide ([DirectorNative.handSet]): every renderer merges the user's routes under
-     * it and every native director keeps off those moments. Native counts it only while [hasUser] says a list
+     * Pushes the hand mask process-wide ([DirectorNative.handSet]): every renderer plays the user's routes under
+     * it and every native director keeps off them. Native counts it only while [hasUser] says a list
      * exists (#355). Called where a surface loads the saved routes on its own (LookStore); the app's own load and
      * edits go through native's held modulation (core/viz/ModState), which pushes it there.
      */

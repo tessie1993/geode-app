@@ -9,17 +9,15 @@
 #include <vector>
 
 #include "stage/StageClient.hpp"
-#include "util/WorkHint.hpp"
 
-// A live stage's client (docs/agents/native-stage.md): the renderer behind the app's view, the wallpaper and the
-// dream. It runs on the stage thread what must run there (frames, a transition's warm-up, Record's tee), keeps
+// A live stage's client: the renderer behind the app's view.
+// It runs on the stage thread what must run there (frames, a transition's warm-up, Record's tee), keeps
 // what a frame reported until the shell polls it, and holds the renderer alive for calls from other threads.
 // Pure: the renderer is a LiveViz, which core/api/geode_stage_api.cpp binds to a geode_viz and the host test
 // (core/tests/live_client_test.cpp) to a model.
 namespace geode::stage {
 
 // The frame's event bits. Values are the ABI (GEODE_FRAME_* in geode_api.h).
-inline constexpr uint32_t kFrameClearOnly = 0x1;
 inline constexpr uint32_t kFrameLiquidChanged = 0x4;
 inline constexpr uint32_t kFrameErrorChanged = 0x8;
 inline constexpr uint32_t kFrameDirectorMoment = 0x20;
@@ -49,12 +47,10 @@ public:
     virtual void surfaceCreated() = 0;
     virtual void surfaceChanged(int width, int height) = 0;
     virtual uint32_t frame(const void* ring, float pacedFps, float capFps) = 0;
-    // The vsync time (CLOCK_MONOTONIC ns) of the frame that follows, 0: none (StageClient::frameTime).
-    virtual void frameTime(int64_t vsyncNs) { static_cast<void>(vsyncNs); }
     // The frame's expected presentation time, 0: none (StageClient::framePresent).
     virtual void framePresent(int64_t presentNs) { static_cast<void>(presentNs); }
-    // The cap the renderer's governor wants the stage paced to, 0 for none (StageClient::governedCapFps).
-    virtual float governedCapFps() { return 0.0f; }
+    // The next frame steps by 0 (StageClient::restartClock).
+    virtual void restartClock() {}
     virtual void trimSpares() = 0;
     // Drawing stopped: the renderer stops listening to its ring, so the ring's analysis thread runs only while a
     // surface still draws from it. The next frame listens again.
@@ -82,18 +78,19 @@ public:
     void surfaceCreated() override;
     void surfaceChanged(int width, int height) override;
     uint32_t frame(float pacedFps, float capFps) override;
-    void frameTime(int64_t vsyncNs) override;
     void framePresent(int64_t presentNs) override;
-    float governedCapFps() override { return viz_ ? viz_->governedCapFps() : 0.0f; }
+    void restartClock() override;
     void trimSpares() override;
-    void contextLost() override {}
+    void contextLost() override;
     void service(bool ready) override;
     void release(bool glCurrent) override;
 
     // Any thread from here on.
 
-    // The ring frames hear, or none. Returns once no frame reads the ring it replaced.
-    void setSound(const void* ring);
+    // The ring frames hear, or none. Never waits for a frame: one in flight keeps the ring it began with and the
+    // next frame hears this one. The client holds each ring while a frame may read it, so its owner may drop its
+    // own hold at any time: a frame slower than the stage's bounded quit wait still reads a live ring.
+    void setSound(std::shared_ptr<const void> ring);
     // Each queues work for the stage thread; the caller then asks the stage for a service turn. False once the
     // stage released its renderer: nothing was queued, and for a recording no tee will ever open or close.
     bool warm(std::string id);
@@ -107,7 +104,8 @@ public:
     int liquidMode() const { return liquid_.load(); }
     bool takeStill(Still& out);
 
-    // Holds the renderer for one call from another thread; false (and nothing held) once it is released.
+    // Holds the renderer for one call from another thread; false (and nothing held) once it is released or while it
+    // is being, never waiting for either.
     bool lockViz();
     void unlockViz();
 
@@ -124,11 +122,13 @@ private:
     void closeRecord();
 
     std::unique_ptr<LiveViz> viz_;  // written under vizLock_, on the stage thread
-    util::WorkHint workHint_;       // the stage thread's: what each frame's CPU work took against its paced length
     std::shared_mutex vizLock_;
 
-    std::mutex soundLock_;  // held across a frame's read of ring_
-    const void* ring_ = nullptr;
+    std::mutex soundLock_;  // held only to swap rings, never across a draw
+    std::shared_ptr<const void> ring_;     // the ring the next, or the frame in flight, hears
+    std::shared_ptr<const void> pending_;  // set while a frame is in flight; becomes ring_ as it ends
+    bool pendingSet_ = false;
+    bool inFrame_ = false;
 
     std::mutex jobsLock_;
     std::vector<Job> jobs_;

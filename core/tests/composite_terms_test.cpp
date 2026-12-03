@@ -212,40 +212,89 @@ void screenEffects() {
     l.edgeHue = 0.25f;
     l.halftone = 0.75f;
     l.halftoneSize = 0.5f;
-    l.texel = {1.0f / 540.0f, 1.0f / 1200.0f};
     l.outputHeight = 2400.0f;
     l.ratio = 0.45f;
     const composite::FrameTerms t = composite::frameTerms(l);
+    // The taps sit a fixed share of the picture's height out, whatever the render scale: kEdgeReach of the height up
+    // and down, the same distance across (kEdgeReach / ratio of the width).
     const auto& edge = t.screen[composite::kScreenEdge];
-    check(near(edge[0], 1.5f / 540.0f) && near(edge[1], 1.5f / 1200.0f) && near(edge[2], 0.5f), "edge: taps 1.5 texels out, its strength");
+    check(near(edge[1], composite::kEdgeReach) && near(edge[0], composite::kEdgeReach / 0.45f) && near(edge[2], 0.5f),
+          "edge: taps a share of the height out, round, its strength");
+    check(composite::kEdgeReach > 0.0f && composite::kEdgeReach < 0.005f, "edge: a fine line");
     const auto& hue = t.screen[composite::kScreenEdgeHue];
     check(near(hue[0], std::cos(0.25f * grade::kTau)) && near(hue[1], std::sin(0.25f * grade::kTau)), "edge hue: cos and sin of the turn");
+    // The dot grid is laid on the screen's own pixels (gl_FragCoord): `cells` cells across the output's height,
+    // whichever way it turns, square pixels, so no ratio; every texture, transition and layer reads the same grid.
     const float cells = 0.5f * (composite::kDotsFine + composite::kDotsCoarse);
-    const float c = std::cos(composite::kDotAngle) * cells, sn = std::sin(composite::kDotAngle) * cells;
+    const float c = std::cos(composite::kDotAngle) * cells / 2400.0f, sn = std::sin(composite::kDotAngle) * cells / 2400.0f;
     const auto& dots = t.screen[composite::kScreenDots];
-    check(near(dots[0], c * 0.45f, 1e-4f) && near(dots[1], sn * 0.45f, 1e-4f) && near(dots[2], -sn, 1e-4f) && near(dots[3], c, 1e-4f),
-          "dots: the screen turned 45 degrees, round cells across a ratio-wide picture");
-    // A cell's step along uv: one unit of the picture's height is `cells` cells, whichever way the grid turns.
-    check(near(std::hypot(dots[2], dots[3]), cells, 1e-3f) && near(std::hypot(dots[0], dots[1]), cells * 0.45f, 1e-3f),
-          "dots: `cells` across the height, ratio * cells across the width");
+    check(near(dots[0], c, 1e-6f) && near(dots[1], sn, 1e-6f) && near(dots[2], -sn, 1e-6f) && near(dots[3], c, 1e-6f),
+          "dots: a pixel's step in cells, turned 45 degrees");
+    check(near(std::hypot(dots[2], dots[3]) * 2400.0f, cells, 1e-2f) && near(std::hypot(dots[0], dots[1]) * 2400.0f, cells, 1e-2f),
+          "dots: `cells` across the output's height and as many per height across");
+    l.ratio = 2.0f;
+    check(composite::frameTerms(l).screen[composite::kScreenDots] == dots, "dots: the picture's shape does not move the grid");
+    l.ratio = 0.45f;
+    // The rim: one output pixel from fully inked to bare.
     const auto& rim = t.screen[composite::kScreenDotRim];
-    const float pixel = cells / 2400.0f;
-    check(near(rim[0], 0.5f / pixel, 1e-2f) && near(rim[1], 0.75f) && near(rim[2], 1.0f / pixel, 1e-2f), "dot rim: a pixel soft, the amount");
+    check(near(rim[0], 2400.0f / cells, 1e-2f) && near(rim[1], 0.75f), "dot rim: one pixel soft, the amount");
 
     l.halftoneSize = 0.0f;
-    check(near(std::hypot(composite::frameTerms(l).screen[composite::kScreenDots][2], composite::frameTerms(l).screen[composite::kScreenDots][3]),
-               composite::kDotsFine, 1e-3f),
+    check(near(std::hypot(composite::frameTerms(l).screen[composite::kScreenDots][2], composite::frameTerms(l).screen[composite::kScreenDots][3]) * 2400.0f,
+               composite::kDotsFine, 1e-2f),
           "dot size 0: the finest screen");
     l.halftoneSize = 7.0f;
     l.edgeGlow = 3.0f;
     l.halftone = -1.0f;
     l.outputHeight = 0.0f;
+    l.ratio = 0.0f;
     const composite::FrameTerms clamped = composite::frameTerms(l);
-    check(near(std::hypot(clamped.screen[composite::kScreenDots][2], clamped.screen[composite::kScreenDots][3]), composite::kDotsCoarse, 1e-3f),
-          "dot size past 1: the coarsest screen");
+    check(near(std::hypot(clamped.screen[composite::kScreenDots][2], clamped.screen[composite::kScreenDots][3]) * 1000.0f, composite::kDotsCoarse, 1e-2f),
+          "dot size past 1: the coarsest screen (an unknown height reads as a thousand pixels)");
     check(clamped.screen[composite::kScreenEdge][2] == 1.0f && clamped.screen[composite::kScreenDotRim][1] == 0.0f, "amounts held to 0..1");
-    check(std::isfinite(clamped.screen[composite::kScreenDotRim][0]) && clamped.screen[composite::kScreenDotRim][0] > 0.0f,
-          "an unknown output height still gives a finite rim");
+    check(std::isfinite(clamped.screen[composite::kScreenDotRim][0]) && std::isfinite(clamped.screen[composite::kScreenEdge][0]),
+          "an unknown output height or ratio still gives finite rows");
+}
+
+// The rows for a few looks, as text: core/tests/screen_terms.txt holds them, and glslcheck's own copy of screenTerms
+// (tools/glslcheck/check.mjs) is held to that file, so the two cannot drift.
+std::string screenTermsText() {
+    struct Case {
+        float edgeGlow, edgeHue, halftone, halftoneSize, outputHeight, ratio;
+    };
+    const Case cases[] = {{0.0f, 0.0f, 0.0f, 0.5f, 2400.0f, 0.45f},
+                          {0.5f, 0.25f, 0.75f, 0.5f, 2400.0f, 0.45f},
+                          {1.0f, 0.5f, 1.0f, 1.0f, 320.0f, 0.5625f},
+                          {0.3f, 0.9f, 0.2f, 0.0f, 1080.0f, 1.7778f}};
+    std::string out = "screen|1\n";
+    char line[512];
+    for (const Case& c : cases) {
+        composite::Look l;
+        l.edgeGlow = c.edgeGlow;
+        l.edgeHue = c.edgeHue;
+        l.halftone = c.halftone;
+        l.halftoneSize = c.halftoneSize;
+        l.outputHeight = c.outputHeight;
+        l.ratio = c.ratio;
+        const composite::FrameTerms t = composite::frameTerms(l);
+        std::snprintf(line, sizeof line, "in|%g|%g|%g|%g|%g|%g|flags|%d\n", c.edgeGlow, c.edgeHue, c.halftone, c.halftoneSize, c.outputHeight,
+                      c.ratio, t.frameFlags);
+        out += line;
+        for (const auto& row : t.screen) {
+            std::snprintf(line, sizeof line, "row|%.6g|%.6g|%.6g|%.6g\n", row[0], row[1], row[2], row[3]);
+            out += line;
+        }
+    }
+    return out;
+}
+
+void theFixtureHoldsTheRows(const std::string& path) {
+    std::ifstream in(path);
+    std::stringstream text;
+    text << in.rdbuf();
+    check(in.good() || !text.str().empty(), "core/tests/screen_terms.txt is readable");
+    check(text.str() == screenTermsText(), "screenTerms differs from core/tests/screen_terms.txt: after a deliberate change run "
+                                           "composite_terms_test --write core/tests/screen_terms.txt");
 }
 
 // composite_frag.glsl names the flags and rows the terms are built for.
@@ -260,6 +309,23 @@ void theShaderAgrees() {
     check(has("const int kHalftone = " + std::to_string(composite::kHalftone) + ";"), "the shader's kHalftone");
     check(has("uniform vec4 uPostScreen[" + std::to_string(composite::kScreenRows) + "];"), "the shader's uPostScreen rows");
     check(has("if (on(uFxFrame, kEdgeGlow))") && has("if (on(uFxFrame, kHalftone))"), "each stage behind its flag");
+    // The dot grid is the screen's: built from gl_FragCoord, never from a texture's sample uv (which a Slide, a Zoom,
+    // a Melt or a gl-transition moves per texture).
+    const size_t at = glsl.find("vec3 halftone(");
+    const size_t end = glsl.find("\n}\n", at);
+    const std::string body = at == std::string::npos ? "" : glsl.substr(at, end - at);
+    check(body.find("gl_FragCoord.x * uPostScreen[2].xy + gl_FragCoord.y * uPostScreen[2].zw") != std::string::npos,
+          "the halftone's grid is laid on gl_FragCoord");
+    check(body.find("uv") == std::string::npos && has("col = halftone(col);"), "and reads no texture uv");
+    // Linear light: the dot's area is the value's linear light (v^2.2), so the halftone never lifts the mean.
+    check(body.find("vec3 lin = max(l * (l * (l * 0.3053 + 0.6822) + 0.0125), l * 0.07740);") != std::string::npos &&
+              body.find("float a = max(lin.r, max(lin.g, lin.b));") != std::string::npos && body.find("vec3 on = lin / max(a, 1e-5) * ink;") != std::string::npos &&
+              body.find("sqrt(mix(c * c, dots * dots,") != std::string::npos,
+          "the dot covers the brightest channel's linear light, each channel inked at its share, the amount mixed in linear light");
+    const size_t e = glsl.find("vec3 edgeGlow(");
+    const std::string edge = e == std::string::npos ? "" : glsl.substr(e, glsl.find("\n}\n", e) - e);
+    check(edge.find("hi / max(") == std::string::npos && edge.find("max(max(tl, tr), max(bl, br))") == std::string::npos,
+          "edge glow: the brightest tap's own colour, never lifted to full value or mixed per channel");
 }
 
 void descriptor() {
@@ -292,18 +358,17 @@ void descriptor() {
     fx.fx.edgeHue = 0.5f;
     fx.fx.halftone = 0.4f;
     fx.fx.halftoneSize = 1.0f;
-    fx.texel = {0.01f, 0.02f};
     fx.outputHeight = 100.0f;
     fx.ratio = 2.0f;
     d = composite::describe(fx);
     check((d.frame.frameFlags & (composite::kEdgeGlow | composite::kHalftone)) == (composite::kEdgeGlow | composite::kHalftone),
           "both screen effects run");
     check(d.a.flags == 0 && d.b.flags == 0 && d.l.flags == 0, "and no texture stage, whatever the gates");
-    check(near(d.frame.screen[composite::kScreenEdge][0], 0.015f) && near(d.frame.screen[composite::kScreenEdge][2], 0.6f) &&
+    check(near(d.frame.screen[composite::kScreenEdge][0], composite::kEdgeReach / 2.0f) && near(d.frame.screen[composite::kScreenEdge][2], 0.6f) &&
               near(d.frame.screen[composite::kScreenEdgeHue][0], -1.0f) && near(d.frame.screen[composite::kScreenDotRim][1], 0.4f),
-          "the params and the texel reach the rows");
-    check(near(std::hypot(d.frame.screen[composite::kScreenDots][0], d.frame.screen[composite::kScreenDots][1]), 2.0f * composite::kDotsCoarse, 1e-3f),
-          "the ratio reaches the dot grid");
+          "the params and the ratio reach the rows");
+    check(near(std::hypot(d.frame.screen[composite::kScreenDots][0], d.frame.screen[composite::kScreenDots][1]) * 100.0f, composite::kDotsCoarse, 1e-3f),
+          "the output height reaches the dot grid");
     fx.extraEffects = false;
     d = composite::describe(fx);
     check((d.frame.frameFlags & composite::kEdgeGlow) == 0 && (d.frame.frameFlags & composite::kHalftone) != 0,
@@ -311,7 +376,11 @@ void descriptor() {
 }
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    if (argc == 3 && std::string(argv[1]) == "--write") {
+        std::ofstream(argv[2], std::ios::binary) << screenTermsText();
+        return 0;
+    }
     neutral();
     thresholds();
     gates();
@@ -320,6 +389,7 @@ int main() {
     frame();
     screenEffects();
     theShaderAgrees();
+    theFixtureHoldsTheRows(argc > 1 ? argv[1] : "core/tests/screen_terms.txt");
     descriptor();
     if (failures != 0) {
         std::printf("composite_terms_test: %d failed\n", failures);

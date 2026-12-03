@@ -26,8 +26,7 @@ struct Source {
     bool cameraA = false;
     bool cameraB = false;
     bool cameraL = false;
-    // The picture's sizes, for the screen effects: one scene texel, the output's height in pixels, width / height
-    std::array<float, 2> texel{0.0f, 0.0f};
+    // The picture's sizes, for the screen effects: the output's height in pixels, width / height
     float outputHeight = 0.0f;
     float ratio = 1.0f;
     // Settings › Performance's extra effects: off, Edge glow (four fetches a pixel) is left out.
@@ -89,7 +88,6 @@ inline Descriptor describe(const Source& s) {
     look.edgeHue = fx.edgeHue;
     look.halftone = fx.halftone;
     look.halftoneSize = fx.halftoneSize;
-    look.texel = s.texel;
     look.outputHeight = s.outputHeight;
     look.ratio = s.ratio;
     look.rotation = s.rotation;

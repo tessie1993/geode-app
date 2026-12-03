@@ -504,7 +504,7 @@ void ModDocument::editReactions(const StyleDna& dna, int op, int a, int b, float
 int ModDocument::lfoValues(int slot, const std::string& styleId, float* out, int capacity) const {
     if (slot < 0 || slot >= LfoEngine::kSlots) return 0;
     const LfoConfig& c = lfos[static_cast<size_t>(slot)];
-    const bool reaches = c.target == LfoTarget::None || modtargets::offeredTo(c.target, styleId, slot);
+    const bool reaches = c.target == LfoTarget::None || (modtargets::offeredTo(c.target, styleId, slot) && !modtargets::droppedByTier(c.target));
     const std::array<float, kLfoValues> values{{
         flagValue(c.enabled),
         static_cast<float>(c.source),
@@ -551,7 +551,8 @@ int ModDocument::playingValues(const StyleDna& dna, const std::string& styleId, 
         const ReactRoute& r = playing[static_cast<size_t>(i)];
         float* o = values.data() + i * kRouteValues;
         writeRoute(r, o);
-        o[kRouteFieldCount] = flagValue(modtargets::offeredTo(r.target, styleId, modtargets::kPickerReaction));
+        o[kRouteFieldCount] =
+            flagValue(modtargets::offeredTo(r.target, styleId, modtargets::kPickerReaction) && !modtargets::droppedByTier(r.target));
     }
     return copyOut(values.data(), static_cast<int>(values.size()), out, capacity);
 }

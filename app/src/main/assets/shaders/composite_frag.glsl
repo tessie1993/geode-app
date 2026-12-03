@@ -90,7 +90,7 @@ uniform vec2 uPostHueCS;
 uniform vec4 uPostLens;   // flow * 0.015, fisheye * 0.6, chroma * 0.03, scanlines * 0.35
 uniform vec4 uPostLens2;  // grain * 0.25, vignette, time * 1.2, time * 3
 // The screen effects' terms, one row each in CompositeTerms.hpp's kScreen* order: Edge glow's tap offset and strength,
-// its hue turn's cos and sin, Halftone's dot grid, and its soft rim and amount.
+// its hue turn's cos and sin, Halftone's dot grid (a pixel's step in cells), and its rim and amount.
 uniform vec4 uPostScreen[4];
 
 const int kCamera = 1;
@@ -185,8 +185,9 @@ vec2 postBirths(vec2 c) {
     return vec2(q.x / uRatio, q.y) * 0.5;
 }
 
-// Edge glow: where the light changes across four diagonal taps around q (the picture's own uv), a glow in the
-// colour of the brighter side, full value, turned round the hue wheel by Edge hue. Four fetches.
+// Edge glow: where the light changes across four diagonal taps around q (the picture's own uv), the brightest tap's own
+// colour turned round the hue wheel by Edge hue. Relative to the light already there: a dim picture (low Intensity or
+// Brightness) glows as dimly, and a tap is one colour, never a per-channel mix of two. Four fetches.
 vec3 edgeGlow(sampler2D tex, vec2 q) {
     vec2 o = uPostScreen[0].xy;
     vec3 tl = texture(tex, q + vec2(-o.x, o.y)).rgb;
@@ -197,20 +198,36 @@ vec3 edgeGlow(sampler2D tex, vec2 q) {
     vec4 l = vec4(dot(tl, w), dot(tr, w), dot(bl, w), dot(br, w));
     vec2 g = vec2(l.y + l.w - l.x - l.z, l.x + l.y - l.z - l.w);
     float e = smoothstep(0.04, 0.5, length(g));
-    vec3 hi = max(max(tl, tr), max(bl, br));
-    vec3 tint = hi / max(max(hi.r, max(hi.g, hi.b)), 0.05);
-    return max(hueRotate(tint, uPostScreen[1].xy), 0.0) * (e * uPostScreen[0].z);
+    vec3 top = l.x >= l.y ? tl : tr;
+    vec3 bottom = l.z >= l.w ? bl : br;
+    vec3 brightest = max(l.x, l.y) >= max(l.z, l.w) ? top : bottom;
+    return max(hueRotate(brightest, uPostScreen[1].xy), 0.0) * (e * uPostScreen[0].z);
 }
 
-// Halftone: a dot per cell of the rotated grid uPostScreen[2] maps the screen uv onto, its area the light there
-// (radius sqrt(v / pi)), in the pixel's colour at full value, with a one-pixel soft rim. No fetch.
-vec3 halftone(vec3 col, vec2 uv) {
-    vec2 cell = uv.x * uPostScreen[2].xy + uv.y * uPostScreen[2].zw;
+// Halftone: a dot per cell of a turned grid laid on the output's own pixels (gl_FragCoord, so every texture, transition
+// and layer shares it). Worked in linear light so the frame's mean light holds: the dot covers as much of its cell as
+// the pixel's brightest channel's linear light (radius sqrt(a / pi), grown past the inscribed circle so white fills
+// it), each channel inked at its own share of that light, then encoded again for the screen. A one-pixel rim; the
+// amount mixes in linear light (squared). No fetch.
+vec3 halftone(vec3 col) {
+    vec2 cell = gl_FragCoord.x * uPostScreen[2].xy + gl_FragCoord.y * uPostScreen[2].zw;
     float d = length(fract(cell) - 0.5);
-    float v = max(col.r, max(col.g, col.b));
-    float r = 0.5642 * sqrt(clamp(v, 0.0, 1.0));
-    float ink = clamp((r - d) * uPostScreen[3].x + 0.5, 0.0, 1.0) * min(r * uPostScreen[3].z, 1.0);
-    return mix(col, col / max(v, 1e-3) * ink, uPostScreen[3].y);
+    vec3 c = max(col, 0.0);
+    vec3 l = min(c, 1.0);
+    // sRGB decoded: a cubic fit above its linear toe.
+    vec3 lin = max(l * (l * (l * 0.3053 + 0.6822) + 0.0125), l * 0.07740);
+    float a = max(lin.r, max(lin.g, lin.b));
+    float x = max(a - 0.785, 0.0);
+    float r = 0.5642 * sqrt(a) + 1.8 * x * x;
+    // R, the dot's radius in output pixels. A one-pixel ramp inks pi (R^2 + 1/12) for a dot past half a pixel and
+    // pi (R + 0.5)^3 / 3 for a smaller one; scaled back to the dot's own area, pi R^2, so fine dots keep their light.
+    float R = r * uPostScreen[3].x;
+    float area = R >= 0.5 ? R * R / (R * R + 0.08333) : 3.0 * R * R / ((R + 0.5) * (R + 0.5) * (R + 0.5));
+    float ink = clamp((r - d) * uPostScreen[3].x + 0.5, 0.0, 1.0) * area;
+    // This pixel's light in the dot, sRGB encoded (the toe below 0.0031308, the curve above).
+    vec3 on = lin / max(a, 1e-5) * ink;
+    vec3 dots = mix(1.055 * pow(on, vec3(0.41667)) - 0.055, on * 12.92, step(on, vec3(0.0031308)));
+    return sqrt(mix(c * c, dots * dots, uPostScreen[3].y));
 }
 
 // Applies geometric transforms to a [0,1] uv, operating in centered space. fx is this texture's flags,
@@ -305,7 +322,7 @@ vec3 postFx(sampler2D tex, vec2 uv, int fx, vec2 rot) {
     }
     if (on(fx, kContrast)) col = (col - 0.5) * uPostContrast + 0.5;
     if (on(fx, kGamma)) col = pow(max(col, 0.0), vec3(uPostShade.y));
-    if (on(uFxFrame, kHalftone)) col = halftone(col, uv);
+    if (on(uFxFrame, kHalftone)) col = halftone(col);
     if (on(uFxFrame, kScanlines)) {
         col *= 1.0 - uPostLens.w * (0.5 + 0.5 * sin(p.y * 900.0));
     }

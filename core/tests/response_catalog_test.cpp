@@ -272,7 +272,8 @@ void theEditsAddATileAndApplyAPreset() {
 
 }  // namespace
 
-// Light's two screen-effect tiles: a pulse of Edge glow and one of Halftone, each lifting its effect from off for a moment.
+// Light's two screen-effect tiles: a swell of Edge glow and one of Halftone, each lifting its effect slowly from off, as Glow
+// swell lifts Bloom: a light target is never pulsed on every kick.
 void theScreenEffectsHaveTiles() {
     const struct {
         const char* name;
@@ -287,8 +288,8 @@ void theScreenEffectsHaveTiles() {
         resp::Response r;
         check(at >= 0 && catalog::make(at, 0, r) && r.kind == resp::kParam &&
                   r.target == static_cast<LfoTarget>(modcatalog::targetNamed(tile.target)) && r.amount > 0.0f &&
-                  catalog::presetOf(r) == 1 && r.drive == resp::DriveMode::Once,
-              std::string(tile.name) + ": a Pulse, once, raising " + tile.target);
+                  catalog::presetOf(r) == 2 && r.drive == resp::DriveMode::Long,
+              std::string(tile.name) + ": a slow Swell over several seconds (never a kick's pulse), raising " + tile.target);
         bool light = false;
         for (const auto& e : lines(catalog::text(), "entry")) light = light || (e[4] == tile.name && e[2] == "4");
         check(light, std::string(tile.name) + " is in the Light family");

@@ -39,9 +39,10 @@
 //                                                 # the sound engine's golden song, judged by
 //                                                 # core/tests/visual_gate.cpp (README, "Stills gate")
 //   node check.mjs --composite plasma --composite kifs --out out/comp [--fx edgeGlow=0.5,halftone=1]
-//                  [--composite-frag other/composite_frag.glsl]
+//                  [--transition slide --outgoing kifs] [--layer julia] [--composite-frag other/composite_frag.glsl]
 //                                                 # the style, then composite_frag.glsl over its picture as
 //                                                 # CompositePass draws a shader style at rest (see compositeJobs)
+//   node check.mjs --composite plasma,kifs --flash # the screen effects against the flash depth (flashCheck)
 //
 // --sound sets single slots of the sound frame by their lib_sound name (the
 // rest keep the table's mid-loudness groove below), so a
@@ -406,13 +407,19 @@ function liquidJobs(args, registry) {
 
 // ---- The composite (--composite <style>) -------------------------------------
 //
-// The style draws into its own target, then composite_frag.glsl reads it as uTexA (and as the outgoing uTexB) and
-// writes the screen, with the terms core/viz/passes/CompositeDescriptor.hpp describes for a shader style at rest:
-// its gate leaves every texture stage to the style but the camera's fold (kCameraFold), and nothing runs per frame.
-// --fx sets the screen effects by their param names (edgeGlow, edgeHue, halftone, halftoneSize), which run through
-// a copy of CompositeTerms.hpp's screenTerms below; --set overrides any other uniform of either program by name.
-// --composite-frag reads another composite source (an older one, to compare pixels with); a uniform it does not
-// declare is not uploaded. The blue-noise dither is a fixed pattern here, so two runs draw the same pixels.
+// The style draws into its own target, then composite_frag.glsl reads it as uTexA and writes the screen, with the terms
+// core/viz/passes/CompositeDescriptor.hpp describes for a shader style at rest: its gate leaves every texture stage to
+// the style but the camera's fold (kCameraFold), and nothing runs per frame.
+//   --transition fade|melt|slide|zoom|gl:<name>  a style change half way (--progress, default 0.5) from --outgoing
+//                                                (default: the style itself) drawn as uTexB; gl:<name> splices that
+//                                                gl-transition from assets/gl_transitions.json as TransitionPrograms does
+//   --layer <style> [--layer-mix 0.5] [--blend 1] Customize › Layers: that style drawn as uTexL over the base
+//   --fx edgeGlow=..,edgeHue=..,halftone=..,halftoneSize=..  the screen effects, through screenTerms below
+//   --composite-frag <file>                       another composite source (an older one, to compare pixels with); a
+//                                                 uniform it does not declare is not uploaded
+//   --flash                                       the screen effects' flash check (flashCheck below)
+// --set overrides any other uniform of either program by name. The blue-noise dither is a fixed pattern here, so two
+// runs draw the same pixels.
 const COMPOSITE_VALUES = {
   uHasLayer: 0, uDither: 1 / 255, uRatio: 1, uProgress: 1, uStyle: 0, uLayerMix: 0.5, uBlendMode: 0, uTime: 37,
   uCamFlat: [0, 0, 1, 0], uPostTile: 1, uPostTwistCentre: [0, 0], uPostBloom: 0, uPostSat: 1, uPostBright: 1,
@@ -423,36 +430,127 @@ const COMPOSITE_VALUES = {
   uPostShade: [24, 1, 0, 1], uPostHueCS: [1, 0], uPostLens: [0, 0, 0, 0], uPostLens2: [0, 0, 37 * 1.2, 37 * 3],
   uPostBirths: [0, 0, 0, 0], uPostScreen: [0, 0, 0, 0],
 };
-const COMPOSITE_TEXTURES = { uTexA: 'scene', uTexB: 'scene', uTexL: 'zero', uNoise: 'dither', uFlow: 'zero', uUnderlay: 'zero' };
-// CompositeTerms.hpp's flags and constants for the screen effects.
-const SCREEN = { edgeGlow: 64, halftone: 128, reach: 1.5, fine: 140, coarse: 30, angle: 0.78539816 };
+const COMPOSITE_TEXTURES = { uTexA: 'scene', uTexB: 'outgoing', uTexL: 'layer', uNoise: 'dither', uFlow: 'zero', uUnderlay: 'zero' };
+// TransitionStyle's ordinals (VisualSafety.hpp) and TransitionCatalog::kStyleLibrary.
+const TRANSITION_STYLES = { fade: 1, melt: 2, slide: 3, zoom: 4 };
+const STYLE_LIBRARY = 5;
 
-// CompositeTerms.hpp screenTerms and the two frame flags, for a target of w x h drawn at w x h.
-function screenTerms(fx, w, h) {
+// The screen effects' flags and constants, read from core/viz/passes/CompositeTerms.hpp rather than copied.
+function screenConstants() {
+  const src = fs.readFileSync(path.join(ROOT, 'core', 'viz', 'passes', 'CompositeTerms.hpp'), 'utf8');
+  const int = (name) => {
+    const m = src.match(new RegExp(`inline constexpr int ${name} = (?:1 << (\\d+)|(\\d+));`));
+    if (!m) throw new Error(`CompositeTerms.hpp: no ${name}`);
+    return m[1] !== undefined ? 1 << Number(m[1]) : Number(m[2]);
+  };
+  const float = (name) => {
+    const m = src.match(new RegExp(`inline constexpr float ${name} = ([0-9.eE+-]+)f;`));
+    if (!m) throw new Error(`CompositeTerms.hpp: no ${name}`);
+    return Number(m[1]);
+  };
+  return {
+    edgeGlow: int('kEdgeGlow'), halftone: int('kHalftone'), rows: int('kScreenRows'),
+    reach: float('kEdgeReach'), fine: float('kDotsFine'), coarse: float('kDotsCoarse'), angle: float('kDotAngle'),
+  };
+}
+
+// CompositeTerms.hpp screenTerms and the two frame flags, for an output `height` pixels tall and `ratio` wide.
+function screenTerms(fx, height, ratio) {
+  const K = screenConstants();
   const clamp01 = (v) => Math.min(Math.max(v, 0), 1);
   const look = { edgeGlow: 0, edgeHue: 0, halftone: 0, halftoneSize: 0.5, ...fx };
-  for (const k of Object.keys(fx)) if (!(k in { edgeGlow: 1, edgeHue: 1, halftone: 1, halftoneSize: 1 })) throw new Error(`--fx: no such screen effect param ${k}`);
-  const hue = look.edgeHue * 6.2831855;
-  const cells = SCREEN.fine + (SCREEN.coarse - SCREEN.fine) * clamp01(look.halftoneSize);
-  const c = Math.cos(SCREEN.angle) * cells, s = Math.sin(SCREEN.angle) * cells, ratio = w / h, pixel = cells / h;
+  for (const k of Object.keys(fx)) if (!['edgeGlow', 'edgeHue', 'halftone', 'halftoneSize'].includes(k)) throw new Error(`--fx: no such screen effect param ${k}`);
+  const f32 = Math.fround;
+  const hue = f32(look.edgeHue * 6.2831855);
+  const r = ratio > 0 ? ratio : 1;
+  const cells = f32(K.fine * (1 - clamp01(look.halftoneSize)) + K.coarse * clamp01(look.halftoneSize));
+  const pixel = f32(cells / (height > 0 ? height : 1000));
+  const c = f32(Math.cos(K.angle) * pixel), s = f32(Math.sin(K.angle) * pixel);
   const rows = [
-    SCREEN.reach / w, SCREEN.reach / h, clamp01(look.edgeGlow), 0,
+    K.reach / r, K.reach, clamp01(look.edgeGlow), 0,
     Math.cos(hue), Math.sin(hue), 0, 0,
-    c * ratio, s * ratio, -s, c,
-    0.5 / pixel, clamp01(look.halftone), 1 / pixel, 0,
+    c, s, -s, c,
+    1 / pixel, clamp01(look.halftone), 0, 0,
   ];
-  const flags = (look.edgeGlow > 0.001 ? SCREEN.edgeGlow : 0) | (look.halftone > 0.001 ? SCREEN.halftone : 0);
+  if (rows.length !== K.rows * 4) throw new Error(`screenTerms: ${rows.length / 4} rows, CompositeTerms.hpp has ${K.rows}`);
+  const flags = (look.edgeGlow > 0.001 ? K.edgeGlow : 0) | (look.halftone > 0.001 ? K.halftone : 0);
   return { rows, flags };
 }
 
-function compositeJobs(args, registry) {
+// This copy of screenTerms against core/tests/screen_terms.txt, which composite_terms_test holds to the C++.
+function checkScreenTerms() {
+  const lines = fs.readFileSync(path.join(ROOT, 'core', 'tests', 'screen_terms.txt'), 'utf8').trim().split('\n');
+  if (lines[0] !== 'screen|1') throw new Error('core/tests/screen_terms.txt: unknown version');
+  for (let i = 1; i < lines.length; i += 5) {
+    const f = lines[i].split('|');
+    const [edgeGlow, edgeHue, halftone, halftoneSize, height, ratio] = f.slice(1, 7).map(Number);
+    const t = screenTerms({ edgeGlow, edgeHue, halftone, halftoneSize }, height, ratio);
+    if (t.flags !== Number(f[8])) throw new Error(`screenTerms flags differ from core/tests/screen_terms.txt (${lines[i]})`);
+    for (let row = 0; row < 4; row++) {
+      const want = lines[i + 1 + row].split('|').slice(1).map(Number);
+      for (let k = 0; k < 4; k++) {
+        const got = t.rows[row * 4 + k];
+        if (Math.abs(got - want[k]) > 1e-5 * Math.max(1, Math.abs(want[k]))) {
+          throw new Error(`screenTerms row ${row} differs from core/tests/screen_terms.txt (${lines[i]}): ${got} vs ${want[k]}`);
+        }
+      }
+    }
+  }
+}
+
+function glTransition(name) {
+  const list = JSON.parse(fs.readFileSync(path.join(ROOT, 'app', 'src', 'main', 'assets', 'gl_transitions.json'), 'utf8'));
+  const t = list.find((x) => x.name === name);
+  if (!t) throw new Error(`no gl-transition ${name}`);
+  return t;
+}
+
+// TransitionCatalog::spliceInto.
+function spliceInto(base, glsl) {
+  const versionEnd = base.indexOf('\n') + 1;
+  const withDefine = `${base.slice(0, versionEnd)}#define MV_TRANSITION 1\n${base.slice(versionEnd)}`;
+  return withDefine.replace('// __GL_TRANSITION_SOURCE__', glsl);
+}
+
+function styleJob(id, args, registry, styleSets, W, H) {
+  const file = path.join(SHADERS, `${id}_frag.glsl`);
+  if (!fs.existsSync(file)) throw new Error(`no such fragment style: ${id}`);
+  const frag = resolveIncludes(fs.readFileSync(file, 'utf8'), registry);
+  const values = { ...SHADER_VALUES };
+  if (args.time !== null) values.uTime = args.time;
+  applyOverrides(values, { ...args, set: styleSets });
+  const uniforms = plan(parseUniforms(frag), values, SHADER_TEXTURES, W, H);
+  const assets = uniforms.some((u) => u.texture && u.texture.startsWith('world_')) ? worldAssets() : undefined;
+  return { vert: vertexFor(id, registry), frag, uniforms, assets };
+}
+
+function compositeJobs(args, registry, fx = null) {
+  checkScreenTerms();
   const W = args.size, H = args.height ?? args.size;
   const compFile = args.compositeFrag ?? path.join(SHADERS, 'composite_frag.glsl');
-  const compFrag = resolveIncludes(fs.readFileSync(compFile, 'utf8'), registry);
+  let compFrag = resolveIncludes(fs.readFileSync(compFile, 'utf8'), registry);
   const compVert = resolveIncludes(fs.readFileSync(path.join(SHADERS, 'fade_vert.glsl'), 'utf8'), registry);
-  const fx = Object.fromEntries(args.fx.map((kv) => { const [k, v] = kv.split('='); return [k, Number(v)]; }));
-  const screen = screenTerms(fx, W, H);
+  const effects = fx ?? Object.fromEntries(args.fx.map((kv) => { const [k, v] = kv.split('='); return [k, Number(v)]; }));
+  const screen = screenTerms(effects, H, W / H);
   const compValues = { ...COMPOSITE_VALUES, uRatio: W / H, uPostScreen: screen.rows };
+  if (args.transition) {
+    compValues.uProgress = args.progress;
+    if (args.transition.startsWith('gl:')) {
+      const t = glTransition(args.transition.slice(3));
+      compFrag = spliceInto(compFrag, t.glsl);
+      Object.assign(compValues, t.defaultParams ?? {});
+      for (const [k, type] of Object.entries(t.paramsTypes ?? {})) if (!(k in compValues)) compValues[k] = type.startsWith('vec') ? [0, 0, 0, 0].slice(0, Number(type[3])) : 0;
+      compValues.uStyle = STYLE_LIBRARY;
+    } else {
+      if (!(args.transition in TRANSITION_STYLES)) throw new Error(`--transition: fade, melt, slide, zoom or gl:<name>`);
+      compValues.uStyle = TRANSITION_STYLES[args.transition];
+    }
+  }
+  if (args.layer) {
+    compValues.uHasLayer = 1;
+    compValues.uLayerMix = args.layerMix;
+    compValues.uBlendMode = args.blend;
+  }
   const styleSets = [];
   for (const kv of args.set) {
     const [name, val] = kv.split('=');
@@ -463,17 +561,70 @@ function compositeJobs(args, registry) {
   // A --set uFxFrame (a lens stage) keeps the screen effects --fx turned on.
   compValues.uFxFrame |= screen.flags;
   const compUniforms = plan(parseUniforms(compFrag), compValues, COMPOSITE_TEXTURES, W, H);
-  return args.composite.map((id) => {
-    const file = path.join(SHADERS, `${id}_frag.glsl`);
-    if (!fs.existsSync(file)) throw new Error(`no such fragment style: ${id}`);
-    const frag = resolveIncludes(fs.readFileSync(file, 'utf8'), registry);
-    const values = { ...SHADER_VALUES };
-    if (args.time !== null) values.uTime = args.time;
-    applyOverrides(values, { ...args, set: styleSets });
-    const uniforms = plan(parseUniforms(frag), values, SHADER_TEXTURES, W, H);
-    const assets = uniforms.some((u) => u.texture && u.texture.startsWith('world_')) ? worldAssets() : undefined;
-    return { name: id, vert: vertexFor(id, registry), frag, uniforms, assets, compVert, compFrag, compUniforms, width: W, height: H };
-  });
+  const outgoing = args.transition && args.outgoing ? styleJob(args.outgoing, args, registry, styleSets, W, H) : null;
+  const layer = args.layer ? styleJob(args.layer, args, registry, styleSets, W, H) : null;
+  return args.composite.map((id) => ({
+    name: id, ...styleJob(id, args, registry, styleSets, W, H), outgoing, layer, compVert, compFrag, compUniforms, width: W, height: H,
+  }));
+}
+
+// The screen effects against the flash depth (VisualSafety.hpp): each style at the user's 0 and at 1, then moved by the
+// largest depth any modulation may add (kMaxEdgeGlowSwing, kMaxHalftoneSwing), measured as the frame's mean linear
+// relative luminance (sRGB decoded, Rec. 709 weights: the WCAG measure). Fails when a change passes kMaxFlashDepth.
+// Also prints the change of each effect at full (1.0) from 0, which the user's own slider may set: not a flash.
+async function flashCheck(args, registry) {
+  const safety = fs.readFileSync(path.join(ROOT, 'core', 'viz', 'modulation', 'VisualSafety.hpp'), 'utf8');
+  const constant = (name) => {
+    const m = safety.match(new RegExp(`constexpr float ${name} = ([0-9.]+)f;`));
+    if (!m) throw new Error(`VisualSafety.hpp: no ${name}`);
+    return Number(m[1]);
+  };
+  const depth = constant('kMaxFlashDepth');
+  const swing = { edgeGlow: constant('kMaxEdgeGlowSwing'), halftone: constant('kMaxHalftoneSwing') };
+  const cases = [
+    ['edgeGlow', 0, swing.edgeGlow, true], ['edgeGlow', 1, 1 - swing.edgeGlow, true], ['edgeGlow', 0, 0.7, false], ['edgeGlow', 0, 1, false],
+    ['halftone', 0, swing.halftone, true], ['halftone', 1, 1 - swing.halftone, true], ['halftone', 0, 0.5, true],
+    ['halftone', 0.5, 1, true], ['halftone', 0, 1, false],
+  ];
+  // --fx holds the details for every case (halftoneSize=0, the finest screen; edgeHue=0.5).
+  const extra = Object.fromEntries(args.fx.map((kv) => { const [k, v] = kv.split('='); return [k, Number(v)]; }));
+  const browser = await launch();
+  let ok = true;
+  const rows = [];
+  try {
+    const page = await browser.openPage(pathToFileURL(path.join(HERE, 'page.html')).href);
+    const lum = async (fx) => {
+      const out = {};
+      for (const job of compositeJobs(args, registry, fx)) {
+        const r = await page.call('__composite', job);
+        if (r.error) throw new Error(`${job.name}: ${r.error}`);
+        out[job.name] = r.meanLinear;
+      }
+      return out;
+    };
+    const cache = new Map();
+    const at = async (fx) => {
+      const key = JSON.stringify(fx);
+      if (!cache.has(key)) cache.set(key, await lum(fx));
+      return cache.get(key);
+    };
+    for (const [name, from, to, capped] of cases) {
+      const a = await at({ ...extra, [name]: from }), b = await at({ ...extra, [name]: to });
+      for (const id of Object.keys(a)) {
+        const change = b[id] / Math.max(a[id], 1e-6) - 1;
+        const over = capped && Math.abs(change) > depth;
+        ok = ok && !over;
+        rows.push(`${over ? 'OVER' : 'ok  '} ${id.padEnd(16)} ${name.padEnd(9)} ${from.toFixed(2)} -> ${to.toFixed(2)} ${capped ? 'swing' : 'user '} ` +
+          `${a[id].toFixed(4)} -> ${b[id].toFixed(4)}  ${(change >= 0 ? '+' : '') + (100 * change).toFixed(1)}%`);
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+  console.log(`flash depth ${(100 * depth).toFixed(0)}% of linear luminance; swings: edge glow ${swing.edgeGlow}, halftone ${swing.halftone}` +
+    (args.fx.length ? `; with ${args.fx.join(',')}` : '') + (args.set.length ? `; ${args.set.join(' ')}` : ''));
+  for (const r of rows) console.log(r);
+  process.exit(ok ? 0 : 1);
 }
 
 // ---- Endless zoom (--dive <style>) ------------------------------------------
@@ -715,7 +866,8 @@ function parseArgs(argv) {
   const a = {
     size: 240, height: null, shaders: [], all: false, list: false, fluidDisplay: false, out: null, time: null,
     liquid: null, dive: null, diveLook: [], speed: null, frames: 240, born: 1, bornStyle: null, age: 0, surface: 0, liquidity: 0.35, seed: 1, threeD: false,
-    sound: [], set: [], stills: null, shard: null, stillSize: 96, runSize: 32, composite: [], compositeFrag: null, fx: [],
+    sound: [], set: [], stills: null, shard: null, stillSize: 96, runSize: 32, composite: [], compositeFrag: null, fx: [], transition: null, progress: 0.5, outgoing: null, layer: null,
+    layerMix: 0.5, blend: 1, flash: false,
   };
   for (let i = 0; i < argv.length; i++) {
     const v = argv[i];
@@ -748,6 +900,13 @@ function parseArgs(argv) {
     else if (v === '--composite') a.composite.push(...argv[++i].split(','));
     else if (v === '--composite-frag') a.compositeFrag = argv[++i];
     else if (v === '--fx') a.fx.push(...argv[++i].split(','));
+    else if (v === '--transition') a.transition = argv[++i];
+    else if (v === '--progress') a.progress = Number(argv[++i]);
+    else if (v === '--outgoing') a.outgoing = argv[++i];
+    else if (v === '--layer') a.layer = argv[++i];
+    else if (v === '--layer-mix') a.layerMix = Number(argv[++i]);
+    else if (v === '--blend') a.blend = Number(argv[++i]);
+    else if (v === '--flash') a.flash = true;
     else throw new Error(`unknown flag ${v}`);
   }
   return a;
@@ -816,6 +975,10 @@ async function main() {
     } finally {
       await browser.close();
     }
+    return;
+  }
+  if (args.composite.length && args.flash) {
+    await flashCheck(args, registry);
     return;
   }
   if (args.composite.length) {

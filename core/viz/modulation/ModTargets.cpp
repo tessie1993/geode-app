@@ -2,6 +2,7 @@
 
 #include <array>
 
+#include "viz/frame/ExtraEffects.hpp"
 #include "viz/modulation/ReactionDna.hpp"
 #include "util/TableNumber.hpp"
 
@@ -108,6 +109,11 @@ bool reaches(LfoTarget target, const std::string& styleId) {
     if (!offered(target)) return false;
     if (chainSlot(target) >= 0) return true;
     return catalogue::reaches(scopeOf(target), styleId);
+}
+
+bool droppedByTier(LfoTarget target) {
+    // Edge glow's four fetches a pixel are one of Performance's extra effects (composite::describe leaves it out).
+    return !frame::extraEffects() && paramSlotOf(target) == static_cast<int>(ParamSlot::edgeGlow);
 }
 
 bool offeredTo(LfoTarget target, const std::string& styleId, int picker) {

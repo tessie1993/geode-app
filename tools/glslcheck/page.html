@@ -223,40 +223,59 @@ window.__render = async function (job) {
   return out;
 };
 
+// The frame's mean linear relative luminance: sRGB decoded, Rec. 709 weights (the WCAG measure the flash depth is).
+function meanLinear(px, n) {
+  const lin = new Float64Array(256);
+  for (let i = 0; i < 256; i++) { const c = i / 255; lin[i] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+  let sum = 0;
+  for (let i = 0; i < n; i++) sum += 0.2126 * lin[px[i * 4]] + 0.7152 * lin[px[i * 4 + 1]] + 0.0722 * lin[px[i * 4 + 2]];
+  return sum / n;
+}
+
 // ---- The composite over a style (check.mjs --composite) ----------------------
 //
-// Renderer::composite's frame graph for one shader style at rest: the style draws into its own target (half
-// float when the context renders to it, as the app's scene targets), then composite_frag.glsl writes the canvas.
+// Renderer::composite's frame graph for one shader style at rest: the style (and an outgoing or layer style, when the
+// job has one) draws into its own target (half float when the context renders to it, as the app's scene targets),
+// then composite_frag.glsl writes the canvas.
 window.__composite = async function (job) {
   const out = { dropped: [] };
   const progs = [];
+  const texs = [];
+  const fbos = [];
   try {
     const W = job.width, H = job.height;
     canvas.width = W; canvas.height = H;
-    if (job.assets) for (const [name, a] of Object.entries(job.assets)) defineAsset(name, a);
     const half = !!gl.getExtension('EXT_color_buffer_float');
-    const t0 = performance.now();
-    const styleProg = link(job.vert, job.frag); progs.push(styleProg);
-    const compProg = link(job.compVert, job.compFrag); progs.push(compProg);
-    out.linkMs = performance.now() - t0;
-    const sceneTex = target(W, H, half);
-    const sceneFbo = fbo([sceneTex]);
     gl.disableVertexAttribArray(0);
     gl.viewport(0, 0, W, H);
     gl.disable(gl.BLEND);
     gl.clearColor(0, 0, 0, 1);
-    gl.useProgram(styleProg);
-    let unit = 0;
-    for (const u of job.uniforms) {
-      if (u.texture) u.unit = unit++;
-      if (!upload(styleProg, u)) out.dropped.push(u.name);
-    }
-    const t1 = performance.now();
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const t0 = performance.now();
+    // One style into a target of its own, as Renderer::render draws the active, the outgoing and the layer scene.
+    const draw = (style) => {
+      if (style.assets) for (const [name, a] of Object.entries(style.assets)) defineAsset(name, a);
+      const prog = link(style.vert, style.frag); progs.push(prog);
+      const tex = target(W, H, half); texs.push(tex);
+      const f = fbo([tex]); fbos.push(f);
+      gl.useProgram(prog);
+      let unit = 0;
+      for (const u of style.uniforms) {
+        if (u.texture) u.unit = unit++;
+        if (!upload(prog, u)) out.dropped.push(u.name);
+      }
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      return tex;
+    };
+    const sceneTex = draw(job);
+    const outgoingTex = job.outgoing ? draw(job.outgoing) : sceneTex;
+    const layerTex = job.layer ? draw(job.layer) : textures.zero;
+    const compProg = link(job.compVert, job.compFrag); progs.push(compProg);
+    out.linkMs = performance.now() - t0;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.useProgram(compProg);
-    bindUniforms(compProg, job.compUniforms, { scene: sceneTex });
+    bindUniforms(compProg, job.compUniforms, { scene: sceneTex, outgoing: outgoingTex, layer: layerTex });
+    const t1 = performance.now();
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     const px = new Uint8Array(W * H * 4);
@@ -266,10 +285,15 @@ window.__composite = async function (job) {
     const err = gl.getError();
     out.glError = err === gl.NO_ERROR ? 0 : err;
     Object.assign(out, frameStats(px, W * H));
+    out.meanLinear = meanLinear(px, W * H);
     out.png = canvas.toDataURL('image/png').split(',')[1];
   } catch (e) {
     out.error = String(e.message || e).replace(/\n/g, ' | ');
   } finally {
+    // Each job's targets go with it: hundreds of jobs in one page must not pile up GPU memory.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    for (const f of fbos) gl.deleteFramebuffer(f);
+    for (const t of texs) gl.deleteTexture(t);
     for (const p of progs) gl.deleteProgram(p);
   }
   return out;

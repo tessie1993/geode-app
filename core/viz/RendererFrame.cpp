@@ -665,7 +665,6 @@ void Renderer::composite(const SceneParams& p, float progress, GLuint targetFbo,
     src.cameraA = !activeScene_->drawsCamera();
     src.cameraB = !other->drawsCamera();
     src.cameraL = !layer->drawsCamera();
-    src.texel = {1.0f / static_cast<float>(std::max(renderWidth_, 1)), 1.0f / static_cast<float>(std::max(renderHeight_, 1))};
     src.outputHeight = static_cast<float>(height_);
     src.ratio = in.ratio;
     // Settings › Performance's extra effects: Edge glow's four fetches a pixel are one of the optional costs.

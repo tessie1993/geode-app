@@ -49,7 +49,7 @@ int geode_auto_timer_due(int timer, long long now_ms, int interval_s, int runnin
 
 double geode_auto_timer_hold_s(void) { return auto_timer::liveHoldSeconds(); }
 
-void geode_auto_mark_change(const char* key, int cause) {
+void geode_auto_mark_change(const char* key, int cause) try {
     namespace tc = geode::viz::transition_choice;
     if (!key) return;
     if (cause == GEODE_AUTO_CHANGE_MOMENT) {
@@ -57,6 +57,8 @@ void geode_auto_mark_change(const char* key, int cause) {
     } else {
         tc::markAuto(key, tc::kTick);
     }
+} catch (...) {
+    // No memory for the mark: the change plays as one made by hand.
 }
 
 int geode_auto_pick(int count, int on_screen) { return geode::viz::auto_draw::pick(count, on_screen); }
@@ -68,9 +70,11 @@ void geode_auto_editing_set(int on, long long now_ms) {
     withPlan([&](plan::Plan& p) { p.setEditing(on != 0, now_ms); });
 }
 
-void geode_auto_hand_pick(long long now_ms, const char* scene_id) {
+void geode_auto_hand_pick(long long now_ms, const char* scene_id) try {
     withPlan([&](plan::Plan& p) { p.handPick(now_ms); });
     geode::viz::transition_choice::handPicked(scene_id ? scene_id : "");
+} catch (...) {
+    // No memory for the style's name: the pick still restarted Auto's timers above.
 }
 
 int geode_auto_playlist_tick(int count, int enabled, int playing, int interval_s, long long now_ms) {

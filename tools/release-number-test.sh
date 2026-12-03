@@ -75,4 +75,11 @@ SHA10=$(commit ten)
 git push -q origin HEAD:main
 [ "$(bash "$SCRIPT" 1.8.1 "$SHA10" reserve)" = 21 ]
 
-echo "release-number tests passed: reuse, gaps, concurrency, unrelated and annotated tags"
+# fresh (release.yml): a new number for a commit that already has one, never below the floor.
+[ "$(bash "$SCRIPT" 1.8.1 "$SHA10" fresh)" = 22 ]
+[ "$(bash "$SCRIPT" 1.8.1 "$SHA10" fresh 40)" = 40 ]
+[ "$(bash "$SCRIPT" 1.8.1 "$SHA10" fresh 3)" = 41 ]
+[ "$(bash "$SCRIPT" 1.8.1 "$SHA10" reserve)" = 41 ]
+[ "$(bash "$SCRIPT" 1.8.2 "$SHA10" fresh 42)" = 42 ]
+
+echo "release-number tests passed: reuse, gaps, concurrency, unrelated and annotated tags, fresh numbers"

@@ -1,11 +1,11 @@
-// Host-side checks for the scene and style catalogue (core/viz/Catalogue). Built and run by CI
+// Host-side checks for the scene and style catalogue (core/viz/styles/catalogue/Catalogue). Built and run by CI
 // (.github/workflows/android.yml, "Catalogue host tests") with the system compiler; no GL.
 //
 //   catalogue_test core/tests/catalogue.txt           checks, including text() against the fixture
 //   catalogue_test --update [core/tests/catalogue.txt]   rewrites the fixture from catalogue::text() after a
 //                                                        deliberate change (run from the repo root, built as in CI)
 //
-// The ids, counts and per-style flags are written once, in core/viz/styles/StyleTable.inc; the fixture is
+// The ids, counts and per-style flags are written once, in core/viz/styles/catalogue/StyleTable.inc; the fixture is
 // what pins them, so a style added there is one --update away from a passing run, and the test lists none of
 // them by hand.
 // The fixture is the catalogue as one table, which the tools read (tools/store-stats.sh, tools/glslcheck).
@@ -23,10 +23,10 @@
 #include <utility>
 #include <vector>
 
-#include "viz/Catalogue.hpp"
-#include "viz/TouchField.hpp"
-#include "viz/fluid/FluidQuality.hpp"
-#include "viz/scenes/StyleCatalog.hpp"
+#include "viz/styles/catalogue/Catalogue.hpp"
+#include "viz/input/TouchField.hpp"
+#include "viz/styles/fluid/FluidQuality.hpp"
+#include "viz/styles/catalogue/StyleCatalog.hpp"
 
 using namespace geode::viz;
 using catalogue::Kind;
@@ -79,13 +79,13 @@ std::string describe(const std::string& id) {
     }
     if (const auto* s = styles::acid(id)) {
         return join({"acid", s->id, to_string(s->mode), to_string(s->source), num(s->zoom), num(s->rotate), num(s->hueRate),
-                     num(s->feedback), num(s->modulate), num(s->glitch), num(s->overdrive), num(s->liquid), num(s->scanline),
+                     num(s->feedback), num(s->modulate), num(s->overdrive), num(s->liquid), num(s->scanline),
                      num(s->curve), num(s->saturation), num(s->hueOffset), num(s->hueSpan)});
     }
     if (const auto* s = styles::myco(id)) {
         return join({"myco", s->id, to_string(s->agentRes), num(s->sensorDist), num(s->sensorAngle), num(s->turnAngle),
                      num(s->moveStep), num(s->jitter), num(s->deposit), num(s->decay), num(s->speciesMix), num(s->selfA),
-                     num(s->crossAb), num(s->crossBa), num(s->selfB), num(s->snap), num(s->reaim), num(s->aniso),
+                     num(s->crossAb), num(s->crossBa), num(s->selfB), num(s->snap), num(s->aniso),
                      to_string(s->look), num(s->exposure), num(s->hueOffset), num(s->hueSpan)});
     }
     if (const auto* s = styles::fluid(id)) {
@@ -128,26 +128,26 @@ const char* const kOldTuning[] = {
     "life life_coral 1 1 0 0 0.15 0.017 13 1 1 0 0 0.0545 0.062 0 5 2 8 0.02 1",
     "life life_labyrinth 1 1 0 0 0.15 0.017 13 1 1 0 0 0.026 0.055 0 5 1 7 0.09 1",
     "life life_worms 1 1 0 0 0.15 0.017 13 1 1 0 0 0.078 0.061 0 4 5 10 0 1",
-    "acid acid_tv 0 0 1.01 0.0015 0.04 0.955 0.35 0.3 0.8 0.8 0.25 0.3 1.15 0 1",
-    "acid acid_well 1 1 1.035 0.001 0.015 0.965 0.2 0 0 0 0.45 0.5 0.8 0.33 1",
-    "acid acid_kaleid 2 0 1.014 0.002 0.05 0.95 0.5 0 0 0.5 0 0 1.1 0 1",
-    "acid acid_droste 3 1 1 0.0012 0.03 0.96 0.3 0 0 0 0 0 1.05 0.72 1",
-    "acid acid_prism 4 1 1.008 -0.0014 0.02 0.96 0.35 0 0 0 0 0 1.05 0.45 1",
-    "acid acid_mosh 5 2 1.004 0 0.06 0.945 0.35 1 0.5 0 0 0 1.05 0.18 1",
-    "acid acid_scan 6 2 1.006 0 0.03 0.95 0.35 0.7 0 0 0.8 0.6 1.05 0.55 1",
-    "acid acid_solar 7 1 1.012 0.0018 0.08 0.93 0.35 0 0.3 0 0 0 1.05 0.06 1",
-    "acid acid_mirror 8 0 1.009 0.0008 0.035 0.958 0.45 0 0 0 0 0 1.05 0.85 1",
-    "acid acid_smear 9 3 1.005 0.0005 0.045 0.962 0.35 0 0.6 0.3 0 0 1.05 0.6 1",
-    "myco myco_polycephalum 192 9 0.3927 0.7854 1 0.06 0.12 0.905 0 1 0 0 1 0 0.15 0 0 3.4 0 1",
-    "myco myco_rivals 192 11 0.3927 0.7854 1 0.06 0.12 0.905 0.5 1 -1 -1 1 0 0.2 0 1 2.6 0 1.2",
-    "myco myco_symbiosis 192 8 0.45 0.7854 1 0.06 0.12 0.905 0.5 1 0.35 0.35 1 0 0.15 0 0 3.4 0.1 1",
-    "myco myco_predator 176 12 0.3927 0.7854 1.25 0.06 0.12 0.905 0.35 0.35 1.6 -1.3 1 0 0.25 0 4 3.4 0.03 1",
-    "myco myco_ghosts 160 14 0.3927 0.7854 1 0.12 0.05 0.955 0 1 0 0 1 0 0 0 2 4.2 0.58 1",
-    "myco myco_circuit 176 9 0.6 0.7854 1 0 0.12 0.87 0 1 0 0 1 0.7854 0 0 3 3.2 0.35 1",
-    "myco myco_silkroad 176 22 0.18 0.12 1.35 0.02 0.1 0.93 0 1 0 0 1 0 0 0 1 3.4 -0.2 1",
-    "myco myco_sporestorm 192 8 0.3927 0.7854 1 0.06 0.16 0.87 0 1 0 0 1 0 0.5 0 0 3.4 0.68 1",
-    "myco myco_capillary 208 5 0.85 1.1 0.75 0.06 0.14 0.9 0 1 0 0 1 0 0 0 5 3.8 0.98 1",
-    "myco myco_frostvein 176 10 0.35 0.5 0.9 0.06 0.12 0.915 0 1 0 0 1 0 0 0.8 1 3.4 0.52 1",
+    "acid acid_tv 0 0 1.01 0.0015 0.04 0.955 0.35 0.8 0.8 0.25 0.3 1.15 0 1",
+    "acid acid_well 1 1 1.035 0.001 0.015 0.965 0.2 0 0 0.45 0.5 0.8 0.33 1",
+    "acid acid_kaleid 2 0 1.014 0.002 0.05 0.95 0.5 0 0.5 0 0 1.1 0 1",
+    "acid acid_droste 3 1 1 0.0012 0.03 0.96 0.3 0 0 0 0 1.05 0.72 1",
+    "acid acid_prism 4 1 1.008 -0.0014 0.02 0.96 0.35 0 0 0 0 1.05 0.45 1",
+    "acid acid_mosh 5 2 1.004 0 0.06 0.945 0.35 0.5 0 0 0 1.05 0.18 1",
+    "acid acid_scan 6 2 1.006 0 0.03 0.95 0.35 0 0 0.8 0.6 1.05 0.55 1",
+    "acid acid_solar 7 1 1.012 0.0018 0.08 0.93 0.35 0.3 0 0 0 1.05 0.06 1",
+    "acid acid_mirror 8 0 1.009 0.0008 0.035 0.958 0.45 0 0 0 0 1.05 0.85 1",
+    "acid acid_smear 9 3 1.005 0.0005 0.045 0.962 0.35 0.6 0.3 0 0 1.05 0.6 1",
+    "myco myco_polycephalum 192 9 0.3927 0.7854 1 0.06 0.12 0.905 0 1 0 0 1 0 0 0 3.4 0 1",
+    "myco myco_rivals 192 11 0.3927 0.7854 1 0.06 0.12 0.905 0.5 1 -1 -1 1 0 0 1 2.6 0 1.2",
+    "myco myco_symbiosis 192 8 0.45 0.7854 1 0.06 0.12 0.905 0.5 1 0.35 0.35 1 0 0 0 3.4 0.1 1",
+    "myco myco_predator 176 12 0.3927 0.7854 1.25 0.06 0.12 0.905 0.35 0.35 1.6 -1.3 1 0 0 4 3.4 0.03 1",
+    "myco myco_ghosts 160 14 0.3927 0.7854 1 0.12 0.05 0.955 0 1 0 0 1 0 0 2 4.2 0.58 1",
+    "myco myco_circuit 176 9 0.6 0.7854 1 0 0.12 0.87 0 1 0 0 1 0.7854 0 3 3.2 0.35 1",
+    "myco myco_silkroad 176 22 0.18 0.12 1.35 0.02 0.1 0.93 0 1 0 0 1 0 0 1 3.4 -0.2 1",
+    "myco myco_sporestorm 192 8 0.3927 0.7854 1 0.06 0.16 0.87 0 1 0 0 1 0 0 0 3.4 0.68 1",
+    "myco myco_capillary 208 5 0.85 1.1 0.75 0.06 0.14 0.9 0 1 0 0 1 0 0 5 3.8 0.98 1",
+    "myco myco_frostvein 176 10 0.35 0.5 0.9 0.06 0.12 0.915 0 1 0 0 1 0 0.8 1 3.4 0.52 1",
     "fluid fluid 0 1 1 1 1 1 1 0",
     "fluid fluid_ink 1 0.6 1.6 0.5 1.3 0.7 0.4 0.58",
     "fluid fluid_oilslick 2 1.3 0.7 0.6 1.2 1 0.8 0.12",
@@ -186,7 +186,7 @@ void everyOldStyleKeepsItsNumbersAndKind() {
 // library is on the shader include allow-list (ShaderIncludes.inc, the list ShaderSource and the shader checks read).
 void familiesAreWellFormed() {
     static const std::set<std::string> includes = {
-#include "viz/ShaderIncludes.inc"
+#include "viz/glsl/ShaderIncludes.inc"
     };
     std::set<std::string> seen;
     size_t total = 0;
@@ -258,7 +258,15 @@ void paramScopesMatchTheOldParamScope() {
     // Life's present is a ShaderScene on the shared block (core/viz/present): the bands, the look, Turbulence.
     check(catalogue::reaches(Scope::BassBand, "life_orbium") && catalogue::reaches(Scope::MidBand, "life_orbium") &&
               catalogue::reaches(Scope::TrebleBand, "life_orbium"),
-          "life hears every band");
+          "life reaches every band: a link, a route or a roll may still write a gain there");
+    // A control is SHOWN only where the style reads the band (StyleBandReads.inc); reaches() is never narrowed by it.
+    check(catalogue::shows(Scope::BassBand, "life_orbium") && catalogue::shows(Scope::MidBand, "life_orbium") &&
+              !catalogue::shows(Scope::TrebleBand, "life_orbium") && catalogue::shows(Scope::BandGains, "life_orbium"),
+          "life shows the bass and mid gains, not the treble");
+    check(catalogue::reaches(Scope::BassBand, "tunnel") && !catalogue::shows(Scope::BassBand, "tunnel") &&
+              catalogue::shows(Scope::TrebleBand, "tunnel") && catalogue::shows(Scope::MidBand, "tunnel") &&
+              catalogue::shows(Scope::BassBand, "silk_web"),
+          "a shader style that reads no bass hides Bass gain and keeps the others");
     check(catalogue::reaches(Scope::ShaderLook, "life_orbium") && catalogue::reaches(Scope::Turbulence, "life_orbium") &&
               catalogue::reaches(Scope::MarchDetail, "life_worms") && catalogue::fliesCamera("life_worms"),
           "life reads the shader look, Turbulence and Detail and flies the rig");
@@ -373,6 +381,10 @@ void textRoundTrips() {
             if (catalogue::drawsShapes(f[1])) perStyle.emplace_back("SHAPES");
             if (catalogue::castsShadows(f[1])) perStyle.emplace_back("SHADOW");
             if (catalogue::colorsByEscape(f[1])) perStyle.emplace_back("ESCAPE");
+            for (const char* knob : {"KNOB_PULSE", "KNOB_TEXTURE", "KNOB_FLOW", "KNOB_TONE", "KNOB_BUILD", "KNOB_SPACE"}) {
+                const int k = static_cast<int>(*catalogue::scopeNamed(knob)) - static_cast<int>(catalogue::Scope::KnobPulse);
+                if (catalogue::readsKnob(f[1], k)) perStyle.emplace_back(knob);
+            }
             check(f.size() >= 4 && std::vector<std::string>(f.begin() + 4, f.end()) == perStyle, "per-style scopes of " + f[1]);
         } else if (f[0] == "kind") {
             ++kinds;
@@ -403,8 +415,25 @@ void textRoundTrips() {
     // took over Spin drift's field on the turning styles' own scope; 84 once the palette cleanup retired Colour map,
     // Palette 2 and Palette blend; 88 with Grow's four (Spawn, Fractal, Front layer, Back layer) on the family scope;
     // 89 with Formula on its own; 90 with Shapes on its own; 92 with Soft shadows and Escape colour, each on its own;
-    // 90 once the two controls of the removed preset-script style went.
-    check(kinds == catalogue::kKindCount && families == 19 && keys == 90 && overrides == 8, "row counts");
+    // 90 once the two controls of the removed preset-script style went; 89 once the auto quality switch retired with the frame governor;
+    // 95 with the six style knobs (Pulse .. Space) on their own scope.
+    check(kinds == catalogue::kKindCount && families == 19 && keys == 95 && overrides == 8, "row counts");
+    // The style knobs: each reaches the shader styles and 3D presents whose shaders read it, and nothing else.
+    const char* const knobKeys[] = {"Pulse", "Texture", "Flow", "Tone", "Build", "Space"};
+    for (int k = 0; k < catalogue::kStyleKnobs; ++k) {
+        const auto scope = static_cast<catalogue::Scope>(static_cast<int>(catalogue::Scope::KnobPulse) + k);
+        const std::string knob = knobKeys[k];
+        check(catalogue::scopeOf(knob) == scope, knob + " is on its own knob's scope");
+        check(catalogue::reaches(scope, "plasma") && catalogue::reaches(scope, "arbor_willow") && catalogue::reaches(scope, "life_bug"),
+              knob + " reaches the styles that read every knob");
+        check(!catalogue::reaches(scope, "morph_world") && !catalogue::reaches(scope, "silk_web") && !catalogue::reaches(scope, "fluid_marble"),
+              knob + " reaches no style that reads no knob");
+        check(catalogue::reaches(scope, "pool") == (k == 3), knob + ": Pool reads Tone alone");
+        check(catalogue::reaches(scope, "bulb_classic") == (k != 4) && catalogue::reaches(scope, "bulb_hybrid") == (k != 4),
+              knob + ": the Bulb family reads every knob but Build");
+        check(catalogue::reaches(scope, "mandala_dome") == (k != 2), knob + ": Mandala Dome reads every knob but Flow");
+    }
+    check(!catalogue::readsKnob("plasma", -1) && !catalogue::readsKnob("plasma", catalogue::kStyleKnobs), "no knob outside 0..5");
 }
 
 // The Styles page's dropdown: one flat level, every style once, in the order the stage swipes.
@@ -575,8 +604,8 @@ void textEqualsTheFixture(const char* path) {
     }
 }
 
-// The engine numbers the shell sizes things by: the touch field's finger slots are what the gestures and the
-// wallpaper collect, so they come from the field itself.
+// The engine numbers the shell sizes things by: the touch field's finger slots are what the gestures
+// collect, so they come from the field itself.
 void valuesTheShellReads() {
     const std::string& text = catalogue::text();
     check(text.find("\nvalue|touchPoints|" + std::to_string(TouchField::kMaxPoints) + "\n") != std::string::npos,

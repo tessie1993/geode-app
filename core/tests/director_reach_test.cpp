@@ -1,4 +1,4 @@
-// Host test of the director's reach (viz/DirectorReach): the shuffle and the modulators it adds over the
+// Host test of the director's reach (viz/director/DirectorReach): the shuffle and the modulators it adds over the
 // user's params when Auto's reach asks. Behaviour, by the rules the owner set: the same play gives the
 // same picture; kept controls and categories, the style's scope and the schema ranges hold; nothing jumps,
 // at 30, 60 and 120 fps alike; a modulator is an offset (the base moved by d moves the result by d); Look
@@ -14,12 +14,12 @@
 #include <string>
 #include <vector>
 
-#include "signal/Resolver.hpp"
-#include "viz/CustomizeMap.hpp"
-#include "viz/DirectorReach.hpp"
-#include "viz/ModTargets.hpp"
-#include "viz/ParamRandomizer.hpp"
-#include "viz/VisualSafety.hpp"
+#include "viz/resolver/Resolver.hpp"
+#include "viz/panel/CustomizeMap.hpp"
+#include "viz/director/DirectorReach.hpp"
+#include "viz/modulation/ModTargets.hpp"
+#include "viz/panel/ParamRandomizer.hpp"
+#include "viz/modulation/VisualSafety.hpp"
 
 using geode::signal::EngineSettings;
 using geode::signal::Resolver;
@@ -418,26 +418,24 @@ void testUserEdit() {
 }
 
 void testHandMask() {
-    Rig drops(Reach::Modulate), sections(Reach::Modulate), all(Reach::Modulate);
-    drops.in.handMask = hand::bit(Moment::Drop);
-    drops.moment(Reason::Drop);
-    check(drops.reach.shuffles() == 0, "a drop set by hand is not shuffled");
-    drops.moment(Reason::Section);
-    check(drops.reach.shuffles() == 1, "its sections still are");
-    sections.in.handMask = hand::bit(Moment::NewSection);
-    sections.moment(Reason::Section);
-    check(sections.reach.shuffles() == 0, "a new section set by hand is not shuffled");
-    sections.moment(Reason::Drop);
-    check(sections.reach.shuffles() == 1, "its drops still are");
+    Rig moments(Reach::Modulate), all(Reach::Modulate);
+    // A mask the retired Moments page saved (Drop and New section by hand) owns nothing: both still shuffle.
+    moments.in.handMask = (1u << static_cast<int>(Moment::Drop)) | (1u << static_cast<int>(Moment::NewSection));
+    moments.moment(Reason::Drop);
+    moments.moment(Reason::Section);
+    check(moments.reach.shuffles() == 2, "a Moments mask leaves drops and sections to the director");
 
     all.in.handMask = hand::kAll;
+    all.moment(Reason::Drop);
+    all.moment(Reason::Section);
+    check(all.reach.shuffles() == 0, "the user's own list keeps the director off drops and sections");
     all.moment(Reason::First);
     all.run(4.0f);
     bool dealt = false, silent = true, waves = false;
     for (const auto& f : all.reach.followers()) dealt = dealt || f.enabled;
     for (int i = 0; i < DirectorReach::kFollowers; ++i) silent = silent && all.reach.modulatorMix(DirectorReach::kWaves + i) == 0.0f;
     for (int i = 0; i < DirectorReach::kWaves; ++i) waves = waves || all.reach.modulatorMix(i) == 1.0f;
-    check(dealt && silent, "a follower on a source the hand mask gives the user never plays");
+    check(dealt && silent, "a follower never plays while the user's own list does");
     check(waves, "the waves, which hear no source, still do");
 }
 

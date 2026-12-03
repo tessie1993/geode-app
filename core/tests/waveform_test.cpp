@@ -69,6 +69,37 @@ void writerAndDrawer() {
     }
 }
 
+// The automatic input gain the frame's hop was heard through (sound/interp/FrameReader::autoGainDb) scales the drawing,
+// so the wave drawn is the wave analysed; the offset that holds the wave still is found on the audio before the gain,
+// so a gain that changes from frame to frame never moves the wave sideways.
+void autoGainDrawn() {
+    Waveform plain;
+    Waveform gained;
+    const float gains[] = {1.0f, 8.0f, 3.0f, 31.6f, 8.0f, 1.0f};
+    std::vector<float> pcm(800);
+    double t = 0.0;
+    bool ok = true;
+    for (int frame = 0; frame < 24; frame++) {
+        for (float& v : pcm) {
+            v = static_cast<float>(0.01 * std::sin(2.0 * 3.141592653589793 * 220.0 * t));
+            t += 1.0 / 48000.0;
+        }
+        plain.write(pcm.data(), static_cast<int>(pcm.size()), 1, 48000);
+        gained.write(pcm.data(), static_cast<int>(pcm.size()), 1, 48000);
+        float a[GEODE_SOUND_WAVEFORM_POINTS];
+        float b[GEODE_SOUND_WAVEFORM_POINTS];
+        const float g = gains[frame % 6];
+        plain.draw(a);
+        gained.draw(b, g);
+        for (int i = 0; i < GEODE_SOUND_WAVEFORM_POINTS; i++) ok = ok && std::fabs(b[i] - g * a[i]) <= 1e-6f * g;
+    }
+    std::printf("  auto gain: the drawing is the same wave times the gain: %s\n", ok ? "yes" : "no");
+    if (!ok) {
+        failures++;
+        std::printf("FAIL the drawing under the auto gain is not the plain one times the gain\n");
+    }
+}
+
 }  // namespace
 
 int main() {
@@ -89,6 +120,7 @@ int main() {
         check(std::fabs(peak / expected - 1.0f) < 0.05f, "the drawn block is the engine's", c.rate, c.settings.fftSize, c.block, peak);
     }
     writerAndDrawer();
+    autoGainDrawn();
     if (failures > 0) {
         std::printf("%d failure(s)\n", failures);
         return 1;

@@ -62,6 +62,9 @@ constexpr ByHand kByHand[] = {
     {"bars", 0.75f},        // spectrum bars that jump on every beat
     {"black_hole", 0.5f},   // a slow, heavy spin, more drama than a calm sky
     {"winter", 0.35f},      // a still, snowy scene under a psychedelic grade
+    {"starfield", 0.62f},   // a warp-speed fly through the stars, not a still sky
+    {"plasma", 0.55f},      // fast colour cycling, more than a slow flow
+    {"nebula_flight", 0.52f},  // a flight through the gas, not a drifting cloud
 };
 
 float wordsOf(std::string_view id) {
@@ -76,6 +79,18 @@ float wordsOf(std::string_view id) {
         id.remove_prefix(cut + 1);
     }
     return lift;
+}
+
+// How much of the beat reaches the style, from what its shader reads and how it moves (StyleBandReads, the marched
+// view): a style that pumps with the bass and sparkles with the treble runs hotter than one that reads neither, and
+// one that flies the camera rig hotter than one held still. Spreads styles within a look group.
+float reaction(const std::string& id) {
+    float r = 0.0f;
+    if (catalogue::shows(catalogue::Scope::BassBand, id)) r += 0.04f;
+    if (catalogue::shows(catalogue::Scope::TrebleBand, id)) r += 0.03f;
+    if (catalogue::fliesCamera(id)) r += 0.03f;
+    // Centred, so a group's base stays its middle.
+    return r - 0.05f;
 }
 
 // The dedicated renderers' own motion, from their tables; 0 for a shader style.
@@ -95,6 +110,7 @@ float derive(const std::string& id) {
     float e = kByLook[static_cast<size_t>(catalogue::lookOf(id))];
     e += 0.08f * std::min(std::fabs(catalogue::spinRate(id)), 1.5f);
     e += tableMotion(id);
+    e += reaction(id);
     e += wordsOf(id);
     // Two decimals, so the table pins it exactly.
     return std::round(std::clamp(e, 0.05f, 0.95f) * 100.0f) / 100.0f;

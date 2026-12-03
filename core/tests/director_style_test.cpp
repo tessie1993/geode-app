@@ -238,6 +238,12 @@ void testAStepLeansTowardTheMusicsEnergy() {
     // The same intent lands on the same style: an export draws as the screen.
     const Intent once = leaning(drawn(intent(Intent::Kind::Progress, all[5]), 42), 0.2f);
     check(director::pickFor(once, pool, 5) == director::pickFor(once, pool, 5), "seeded by the moment's draw");
+    // The lean Auto's timer draws by, published whole (target and strength in one word).
+    check(!director::publishedLean().on(), "nothing published: no lean");
+    director::publishLean({0.3f, 0.8f});
+    check(director::publishedLean().target == 0.3f && director::publishedLean().strength == 0.8f, "a lean published is read back whole");
+    director::publishLean({});
+    check(!director::publishedLean().on(), "and none again");
 }
 
 void testTheSlot() {

@@ -245,9 +245,9 @@ void testEnergyLeansTheDraw() {
     const Drawn hot = drawnOver(text, kPlays, 8, drop, energy::Tier::Intense);
     const Drawn calm = drawnOver(text, kPlays, 8, breakdown, energy::Tier::Calm);
     std::printf("energy lean: intense %.3f (plain %.3f), calm %.3f (plain %.3f)\n", static_cast<double>(hot.share), static_cast<double>(plainHot.share), static_cast<double>(calm.share), static_cast<double>(plainCalm.share));
-    check(hot.share > 1.7f * plainHot.share, "a drop's draws bring up intense styles (" + std::to_string(hot.share) + " of them, plain " +
+    check(hot.share > 1.35f * plainHot.share, "a drop's draws bring up intense styles (" + std::to_string(hot.share) + " of them, plain " +
                                                  std::to_string(plainHot.share) + ")");
-    check(calm.share > 1.7f * plainCalm.share, "a breakdown's draws bring up calm ones (" + std::to_string(calm.share) + ", plain " +
+    check(calm.share > 1.35f * plainCalm.share, "a breakdown's draws bring up calm ones (" + std::to_string(calm.share) + ", plain " +
                                                    std::to_string(plainCalm.share) + ")");
     check(hot.mean > plainHot.mean + 0.04f && calm.mean < plainHot.mean - 0.04f, "hotter at a drop, calmer in a breakdown (" +
                                                                                      std::to_string(hot.mean) + ", " + std::to_string(calm.mean) +

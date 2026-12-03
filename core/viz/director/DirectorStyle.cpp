@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -19,8 +20,9 @@ namespace {
 
 std::mutex gLock;
 std::optional<StyleIntent> gIntent;  // guarded by gLock
-std::atomic<float> gLeanTarget{-1.0f};
-std::atomic<float> gLeanStrength{0.0f};
+// The published lean, target and strength in one word (high: the target's bits, low: the strength's), so a reader never
+// pairs one write's target with another's strength. Starts as {-1, 0}: none.
+std::atomic<std::uint64_t> gLean{0xBF80000000000000ull};
 
 // splitmix64's finaliser, which spreads the intent's draw over a style's entries.
 uint64_t spread(uint64_t x) {
@@ -276,12 +278,23 @@ int pickFor(const StyleIntent& intent, std::string_view ids, int onScreen, style
 }
 
 void publishLean(const style_energy::Lean& lean) {
-    gLeanTarget.store(std::isfinite(lean.target) ? lean.target : -1.0f, std::memory_order_relaxed);
-    gLeanStrength.store(std::isfinite(lean.strength) ? lean.strength : 0.0f, std::memory_order_relaxed);
+    const float target = std::isfinite(lean.target) ? lean.target : -1.0f;
+    const float strength = std::isfinite(lean.strength) ? lean.strength : 0.0f;
+    std::uint32_t t = 0;
+    std::uint32_t s = 0;
+    std::memcpy(&t, &target, sizeof t);
+    std::memcpy(&s, &strength, sizeof s);
+    gLean.store((static_cast<std::uint64_t>(t) << 32) | s, std::memory_order_relaxed);
 }
 
 style_energy::Lean publishedLean() {
-    return {gLeanTarget.load(std::memory_order_relaxed), gLeanStrength.load(std::memory_order_relaxed)};
+    const std::uint64_t packed = gLean.load(std::memory_order_relaxed);
+    const auto t = static_cast<std::uint32_t>(packed >> 32);
+    const auto s = static_cast<std::uint32_t>(packed);
+    style_energy::Lean lean;
+    std::memcpy(&lean.target, &t, sizeof t);
+    std::memcpy(&lean.strength, &s, sizeof s);
+    return lean;
 }
 
 int drawLeaning(style_bag::Bag& bag, std::string_view ids, int onScreen, const style_energy::Lean& lean) {

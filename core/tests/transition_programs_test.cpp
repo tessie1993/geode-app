@@ -805,6 +805,41 @@ Show playShow(uint64_t seed, bool warmed, bool timed) {
     return show;
 }
 
+// The warm's own life (viz/director/DropWarm): held through the build and kKeepSeconds after, then let go and handed
+// back once for eviction; a pause lets it go at once (nothing stays pinned while nothing draws); an export warms
+// nothing; a warm whose build gave up quietly is not tried again until the build is over.
+void theWarmLetsGo() {
+    const float dt = 1.0f / 60.0f;
+    std::string named = "a";
+    const auto foresee = [&named] { return named; };
+    drop_warm::Warm w;
+    w.step(true, true, dt, foresee);
+    check(w.id() == "a", "a build names the drop's style");
+    for (int i = 0; i < 60; ++i) w.step(true, false, dt, foresee);
+    check(w.id() == "a" && w.takeLetGo().empty(), "held a second past the build");
+    for (int i = 0; i < 4 * 60; ++i) w.step(true, false, dt, foresee);
+    check(w.id().empty(), "let go kKeepSeconds after it");
+    check(w.takeLetGo() == "a" && w.takeLetGo().empty(), "and handed back once, to be evicted");
+    w.step(true, true, dt, foresee);
+    w.clear();
+    check(w.id().empty() && w.takeLetGo() == "a", "a pause or a memory trim lets it go at once");
+    w.step(true, true, dt, foresee);
+    w.step(false, true, dt, foresee);
+    check(w.id().empty(), "an export warms nothing");
+    w.takeLetGo();
+    w.step(true, true, dt, foresee);
+    w.abandon();
+    for (int i = 0; i < 120; ++i) w.step(true, true, dt, foresee);
+    check(w.id().empty(), "a warm abandoned (its build would error or block) is not tried again during the build");
+    named = "b";
+    for (int i = 0; i < 40; ++i) w.step(true, true, dt, foresee);
+    check(w.id() == "b", "another foreseen style is");
+    named = "a";
+    for (int i = 0; i < 5 * 60; ++i) w.step(true, false, dt, foresee);
+    w.step(true, true, dt, foresee);
+    check(w.id() == "a", "after the build, the abandoned style may be tried again");
+}
+
 // The build-to-drop show (R5c), red then green: while Form says build the drop's style is foreseen and warmed; at the
 // drop Auto picks that very style, and its change lands on the frame Auto asks for it, inside the drop's beat, on a
 // frame that builds and compiles nothing, as a drop's fast transition. As R5a left it the drop's style is built only
@@ -885,6 +920,7 @@ int main() {
     anOrphanedPickDoesNotLingerInTheStager();
     aScheduledChangeIsWarmBeforeItsMark();
     aDropLandsOnItsBeatWarm();
+    theWarmLetsGo();
     if (failures != 0) {
         std::printf("%d transition programs check(s) failed\n", failures);
         return 1;

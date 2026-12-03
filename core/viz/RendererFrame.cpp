@@ -286,7 +286,7 @@ Scene* Renderer::resolveActiveScene() {
             outgoingScene_ = activeScene_;
             outgoingParams_ = lastFinalParams_;
             transitionStartS_ = frameNowS_;
-            const char* eventId = transition_choice::eventId(frameTransitionId_, event);
+            const char* eventId = transition_choice::eventId(frameTransitionId_, event, frameSettings_.reducedMotion);
             if (*eventId != '\0') {
                 // Built into the composite program: the random pick warmed for the next change waits for it.
                 switchTransitionId_ = eventId;
@@ -300,8 +300,12 @@ Scene* Renderer::resolveActiveScene() {
             if (!compositePass_.transitionReady(switchTransitionId_)) switchTransitionId_ = "fade";
             // An export replays its switches as the user made them: never Auto's longer fade (hearRequest).
             switchTransitionMs_ = transition_choice::eventMs(frameTransitionDurationMs_, autoSwitch_.automatic(), event,
-                                                             frameGrid_.known ? frameGrid_.beatSeconds : 0.0f);
+                                                             frameGrid_.known ? frameGrid_.beatSeconds : 0.0f, frameSettings_.reducedMotion);
         }
+        // A style not yet proven on this driver is guarded from its first draw however it was built: a drop's warm the
+        // drop did not use, an Auto hold a newer request replaced, a spare kept from earlier (arm touches nothing for one
+        // proven, armed or drawn by the user's own shader).
+        if (!prep_.overridden(requested->id())) quarantine_.arm(requested->id());
         activeScene_ = requested;
         sceneJustSwitched_ = true;
         // A new style gets about a second of draws even in silence: its build and first load span frames.
@@ -537,21 +541,35 @@ void Renderer::resolveLayerScene() {
 
 // A drop's style, foreseen during a build, staged before its drop as the layer is (viz/director/DropWarm): once the
 // requested style is whole and nothing leaves, one target at a time inside the frame's build budget, and only while the
-// stager works for nobody else, so it never takes the layer's or Liquid's next style's staging from them.
+// stager works for nobody else, so it never takes the layer's or Liquid's next style's staging from them. Its build is
+// quiet: no error shown for a style the user never asked for, never an inline build (one that would is abandoned). A
+// warm let go unused is evicted, unless something else draws it or asks for it.
 void Renderer::stageDropWarm() {
+    const std::string gone = dropWarm_.takeLetGo();
     const std::string& warm = dropWarm_.id();
-    if (warm.empty()) return;
+    if (warm.empty() && gone.empty()) return;
     std::string requestedId;
     {
         std::lock_guard<std::mutex> lock(stateLock_);
         requestedId = requestedSceneId_;
+    }
+    if (!gone.empty() && gone != requestedId && gone != warm && gone != bornSceneId_ && gone != layerAsked_) {
+        const Scene* s = builtScene(gone);
+        if (s != nullptr && s != heldScene_ && s != heldLayer_) dropScene(gone);  // dropScene keeps what draws
     }
     if (!dropWarm_.stages(requestedId, activeScene_ ? activeScene_->id() : kNoScene, builtScene(warm) != nullptr, prep_.failed(warm),
                           requestedPending_, outgoingScene_ != nullptr)) {
         return;
     }
     if (prep_.active() && prep_.target() != warm) return;
+    quietBuild_ = true;
+    quietGaveUp_ = false;
     readyScene(warm);
+    quietBuild_ = false;
+    if (quietGaveUp_) {
+        dropWarm_.abandon();
+        quietGaveUp_ = false;
+    }
 }
 
 bool Renderer::ensureTargets() {

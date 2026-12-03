@@ -309,6 +309,9 @@ private:
     float sectionEnergy_ = -1.0f;
     bool formKnown_ = false;
     bool building_ = false;
+    // The Build knob's share of the lean, which lets go over a drop's fade rather than at its cut.
+    float buildKnob_ = 0.0f;
+    static constexpr float kKnobLetGoSeconds = 0.5f;
 };
 
 namespace director {

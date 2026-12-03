@@ -770,19 +770,29 @@ Scene* Renderer::readyScene(const std::string& id) {
                 return nullptr;
             }
             case ScenePrep::Step::GiveUp:
+                // A drop's warm gives up quietly: no report, and the style is not marked failed for the user's pick.
+                if (quietBuild_) {
+                    quietGaveUp_ = true;
+                    break;
+                }
                 failBuild(id, build_report::text(id, build_report::Stage::Stall, ""));
                 break;
             case ScenePrep::Step::Attempt:
                 scene = attemptScene(id);
                 break;
             case ScenePrep::Step::Block:
+                // A drop's warm never builds inline: the hitch would land in the build, before any drop.
+                if (quietBuild_) {
+                    quietGaveUp_ = true;
+                    break;
+                }
                 GEODE_LOGW(kTag, "%s kept deferring its programs; building it inline", id.c_str());
                 scene = sceneFor(id);
                 break;
         }
         buildClock_.built(monotonicSeconds() - now);
     }
-    if (scene || prep_.failed(id)) {
+    if (scene || prep_.failed(id) || quietGaveUp_) {
         prep_.done();
         stager_.clear();
     }
@@ -842,14 +852,17 @@ Scene* Renderer::admitReported(const std::string& id, std::unique_ptr<Scene> sce
     if (!scene || scene->buildFailed()) {
         failBuild(id, build_report::of(id, errors));
     } else {
-        for (const auto& message : errors) fail(message);
+        // A drop's warm (quietBuild_) reports nothing: the user never asked for it.
+        if (!quietBuild_) {
+            for (const auto& message : errors) fail(message);
+        }
     }
     return admitBuilt(id, std::move(scene));
 }
 
 void Renderer::failBuild(const std::string& id, const std::string& report) {
     prep_.fail(id, report);
-    fail(report);
+    if (!quietBuild_) fail(report);
 }
 
 // A scene that did not build (no scene, or its program failed: the error is already reported) is

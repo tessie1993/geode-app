@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <string>
+#include <utility>
 
 // One renderer's warm of a drop's style (owner: "build/drop show"). While Form hears a build, the director foresees the
 // moment its drop will make (Director::foreseenDrop) and Auto's pick names the style that moment will land on
@@ -11,10 +12,13 @@
 // change lands on the drop's beat (viz/director/ChangeGate) on a frame that builds nothing.
 //
 // The warm style is pinned against eviction and kept guarded by the crash quarantine (StyleQuarantine::frame's `warm`)
-// until it draws or is let go, kKeepSeconds after the build ends (the drop, or a build that fades). A prediction only:
-// when the drop's moment turns out otherwise (another commit came first, a drop that opens no section), Auto's change is
-// R5a's, landing on the next beat once whole. Live only: an export warms nothing (its switches are the recorded ones).
-// Host-tested in core/tests/transition_programs_test.cpp, in renderFrame's order.
+// until it draws or is let go, kKeepSeconds after the build ends (the drop, or a build that fades). One let go unused
+// is handed back once (takeLetGo) so the renderer can evict it; the switch frame arms any style not yet proven, so one
+// drawn later from residency is still guarded. A warm build never shows an error or builds inline: one that would is
+// abandoned, and that style is not tried again until the build is over. A prediction only: when the drop's moment
+// turns out otherwise (another commit came first, a drop that opens no section), Auto's change is R5a's, landing on the
+// next beat once whole. Live only: an export warms nothing (its switches are the recorded ones). Host-tested in
+// core/tests/transition_programs_test.cpp, in renderFrame's order.
 namespace geode::viz::drop_warm {
 
 class Warm {
@@ -31,21 +35,24 @@ public:
     void step(bool live, bool building, float dt, Foresee&& foresee) {
         const float step = std::isfinite(dt) && dt > 0.0f ? dt : 0.0f;
         if (!live) {
-            clear();
+            letGo();
             return;
         }
         if (building) {
-            keep_ = kKeepSeconds;
             recheck_ -= step;
             if (recheck_ <= 0.0f) {
-                id_ = foresee();
+                std::string id = foresee();
+                if (id != id_) letGo();
+                id_ = id == abandoned_ ? std::string() : std::move(id);
                 recheck_ = kRecheckSeconds;
             }
+            keep_ = kKeepSeconds;
             return;
         }
         recheck_ = 0.0f;
+        abandoned_.clear();
         keep_ -= step;
-        if (keep_ <= 0.0f) clear();
+        if (keep_ <= 0.0f) letGo();
     }
 
     // Whether the warm style stages this frame: there is one, it is not built and has not failed, it is neither on
@@ -55,16 +62,33 @@ public:
         return !id_.empty() && id_ != requested && id_ != onScreen && !built && !failed && !requestedPending && !transitionRuns;
     }
 
+    // Its build would have shown an error or built inline: dropped, and not tried again until the build is over.
+    void abandon() {
+        abandoned_ = id_;
+        id_.clear();
+    }
+
     // The style warmed ("" none): pinned and guarded while set.
     const std::string& id() const { return id_; }
+    // The style last let go unused ("" none), once: the renderer evicts it unless it is drawn or asked for.
+    std::string takeLetGo() { return std::exchange(letGo_, std::string()); }
+    // The surface paused, or memory is short: let it go now, pin and guard with it.
     void clear() {
+        letGo();
+        abandoned_.clear();
+    }
+
+private:
+    void letGo() {
+        if (!id_.empty()) letGo_ = std::move(id_);
         id_.clear();
         keep_ = 0.0f;
         recheck_ = 0.0f;
     }
 
-private:
     std::string id_;
+    std::string letGo_;
+    std::string abandoned_;
     float keep_ = 0.0f;
     float recheck_ = 0.0f;
 };

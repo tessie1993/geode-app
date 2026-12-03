@@ -213,6 +213,7 @@ void Director::configure(const DirectorConfig& config) {
         const float presence = presence_;
         const Look shown = now_;
         const float lean = lean_;
+        const float knob = buildKnob_;
         const float arc = arc_;
         reset();
         amount_ = amount;
@@ -221,6 +222,7 @@ void Director::configure(const DirectorConfig& config) {
         // The lean and the arc settle on the new play's frames, not in one jump; the arc climbs again from
         // the new song's first phrase. The remembered sections are not carried: they were the last song's.
         lean_ = lean;
+        buildKnob_ = knob;
         arc_ = arc;
     }
     config_ = config;
@@ -591,6 +593,9 @@ void Director::step(const GeodeSoundFrame& f, const Emotion::State& heard, float
     } else {
         lean_ = std::max(0.0f, lean_ - dt / over(Tune::LeanOutBars, Tune::LeanOutSeconds));
     }
+    // The Build knob's turn follows the lean in, but a drop's cut lets it go over kKnobLetGoSeconds, about the drop's
+    // fade (transition_choice::eventMs), so a drop that keeps the style does not see the knob snap back.
+    buildKnob_ = lean_ >= buildKnob_ ? lean_ : std::max(lean_, buildKnob_ - dt / kKnobLetGoSeconds);
 
     // The song's arc: toward the level of Form's section state and the phrases heard, over the tuning's
     // bars (or seconds). Form's state and the phrase count change on downbeats; nothing else moves it.
@@ -651,7 +656,7 @@ SceneParams Director::applyAxes(const SceneParams& p) const {
     if (p.motionAmount <= 0.0f) o.motionAmount = 0.0f;
     // The build's lean turns the style's Build knob up too: that share of the room left (base plus modulation, so a
     // knob the user turned keeps its whole turn and none goes past the top).
-    const float build = weight() * smooth(lean_) * tune()[Tune::LeanBuild];
+    const float build = weight() * smooth(buildKnob_) * tune()[Tune::LeanBuild];
     if (build > 0.0f && std::isfinite(o.knobBuild) && o.knobBuild < 1.0f) o.knobBuild += std::min(build, 1.0f) * (1.0f - o.knobBuild);
     return o;
 }

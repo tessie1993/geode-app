@@ -1377,11 +1377,25 @@ void testEnergyAndTheDropShow() {
         check(safe.bloom <= geode::viz::safety::kMaxBloom && safe.intensity <= 1.25f, "within the safety caps");
         if (reduced) check(safe.speed <= leant.speed, "and Reduced Motion still turns it down");
     }
-    Director::Look cut;
-    p.state = GEODE_SECTION_DROP;  // Form moves its state with the drop
-    dropSection(p, 6, cut);
+    // The drop, opening a section, as Form fires it (dropSection's steps, with Form's state moved to the drop).
+    p.toDownbeat();
+    p.state = GEODE_SECTION_DROP;
+    GeodeSoundFrame dropped = p.next();
+    dropped.drop = 1.0f;
+    dropped.sectionChange = 1.0f;
+    p.step(dropped);
     check(d.styleIntent() == foreseen, "the drop makes the very moment foreseen: its style was warm");
-    check(d.lean() == 0.0f && d.applyAxes(rest).knobBuild == before.knobBuild, "the drop takes the lean, and the knob's turn, away");
+    const float letting = d.applyAxes(rest).knobBuild;
+    check(d.lean() == 0.0f && letting > before.knobBuild + 0.05f && letting <= leant.knobBuild,
+          "the drop takes the lean away at once, but the Build knob lets go over the drop's fade (" + std::to_string(letting) + ")");
+    p.play(0.25f);
+    const float half = d.applyAxes(rest).knobBuild;
+    check(half < letting && half > before.knobBuild, "gliding down");
+    p.play(0.3f);
+    check(d.applyAxes(rest).knobBuild == before.knobBuild, "and home within half a second");
+    p.toDownbeat();
+    p.section = 6;
+    p.step(p.next());
 
     // A build the tuning leaves alone turns no knob.
     Directed flat;

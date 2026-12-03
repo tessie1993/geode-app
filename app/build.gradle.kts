@@ -1,5 +1,8 @@
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.security.KeyFactory
+import java.security.spec.X509EncodedKeySpec
+import java.util.Base64
 import java.util.Properties
 import java.util.zip.ZipFile
 
@@ -279,8 +282,8 @@ val checkPlayLicenseKey =
             }
             val parses =
                 runCatching {
-                    val spec = java.security.spec.X509EncodedKeySpec(java.util.Base64.getMimeDecoder().decode(key))
-                    java.security.KeyFactory.getInstance("RSA").generatePublic(spec)
+                    val spec = X509EncodedKeySpec(Base64.getMimeDecoder().decode(key))
+                    KeyFactory.getInstance("RSA").generatePublic(spec)
                 }.isSuccess
             if (!parses) {
                 throw GradleException(

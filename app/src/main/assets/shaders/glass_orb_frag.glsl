@@ -355,7 +355,7 @@ void main() {
         }
         vec3 refl = seen(p, reflect(rd, n), c, lk, focus, lk.rough + frost * 0.15);
         col = refr * (1.0 - fr) + refl * fr;
-        col += pal(gHue + 0.15) * pow(1.0 - cosI, 3.0) * 0.08;
+        col += pal(gHue + 0.15) * pow(max(1.0 - cosI, 0.0), 3.0) * 0.08;
         col += glassRim(cosI, gHue, 0.35);
         // The key's crown highlight: it walks with the pitch.
         col += vec3(1.0) * pow(max(dot(reflect(rd, n), L), 0.0), 60.0 + 200.0 * ear.sharp) * (0.5 + 0.5 * ear.sharp) * (1.0 - frost * 0.6);

@@ -3,6 +3,7 @@ package dev.geode.diag
 import android.app.ActivityManager.RunningAppProcessInfo
 import android.app.ApplicationExitInfo
 import dev.geode.BuildConfig
+import dev.geode.engine.bridge.VizNative
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -241,6 +242,101 @@ class ExitReasonsTest {
     }
 
     @Test
+    fun `only a driver crash on a thread that draws styles strikes`() {
+        fun verdict(
+            trace: ByteArray?,
+            reason: Int = ApplicationExitInfo.REASON_CRASH_NATIVE,
+        ): Int {
+            exit(reason, trace = trace, timestamp = 7_000L, pid = 42)
+            return StyleVerdicts.verdictOf(last!!)
+        }
+        assertEquals(VizNative.DEATH_CRASH, verdict(tombstone(DRIVER_FRAMES, thread = "GeodeStage")))
+        assertEquals(VizNative.DEATH_CRASH, verdict(tombstone(DRIVER_FRAMES, thread = "GeodeCast")))
+        assertEquals(VizNative.DEATH_CRASH, verdict(tombstone(DRIVER_FRAMES, thread = "GeodeExport")))
+        assertEquals("a driver worker", VizNative.DEATH_CRASH, verdict(tombstone(DRIVER_FRAMES, thread = "mali-cmar-backe")))
+        assertEquals("HWUI's render thread", VizNative.DEATH_OTHER, verdict(tombstone(DRIVER_FRAMES, thread = "RenderThread")))
+        assertEquals("an HWUI task", VizNative.DEATH_OTHER, verdict(tombstone(DRIVER_FRAMES, thread = "hwuiTask1")))
+        assertEquals("outside the driver", VizNative.DEATH_OTHER, verdict(tombstone(ENGINE_FRAMES, thread = "GeodeStage")))
+        assertEquals("no tombstone yet", VizNative.DEATH_UNKNOWN, verdict(null))
+        assertEquals("no ANR trace", VizNative.DEATH_UNKNOWN, verdict(null, ApplicationExitInfo.REASON_ANR))
+        listOf(
+            ApplicationExitInfo.REASON_CRASH,
+            ApplicationExitInfo.REASON_SIGNALED,
+            ApplicationExitInfo.REASON_LOW_MEMORY,
+            ApplicationExitInfo.REASON_USER_REQUESTED,
+            ApplicationExitInfo.REASON_USER_STOPPED,
+            ApplicationExitInfo.REASON_OTHER,
+            ApplicationExitInfo.REASON_FREEZER,
+            ApplicationExitInfo.REASON_EXIT_SELF,
+        ).forEach { assertEquals("reason $it", VizNative.DEATH_OTHER, verdict(null, it)) }
+    }
+
+    @Test
+    fun `an ANR strikes only while the stage's thread sat in the driver and main waited on the stage`() {
+        fun anr(
+            stageTop: String,
+            mainTop: String,
+        ): Int {
+            val trace =
+                "\"main\" prio=5 tid=1 Waiting\n  native: #00 pc 0004f0b8  /apex/com.android.runtime/lib64/bionic/libc.so (syscall+24)\n" +
+                    "  at $mainTop\n  at android.os.Handler.dispatchMessage(Handler.java:99)\n\n" +
+                    "\"GeodeStage\" prio=10 tid=22 Native\n  | group=\"main\"\n  native: #00 pc 00012345  $stageTop\n" +
+                    "  native: #01 pc 00067890  /data/app/~~x/lib/arm64/libgeode.so (geode::Renderer::render)\n\n"
+            exit(ApplicationExitInfo.REASON_ANR, trace = trace.toByteArray(), timestamp = 7_000L, pid = 42)
+            return StyleVerdicts.verdictOf(last!!)
+        }
+        val driver = "/vendor/lib64/egl/libGLESv2_adreno.so (glFinish+40)"
+        val futex = "/apex/com.android.runtime/lib64/bionic/libc.so (syscall+24)"
+        val stageCall = "dev.geode.engine.bridge.StageNative.stagePause(Native method)"
+        assertEquals(VizNative.DEATH_CRASH, anr(driver, stageCall))
+        assertEquals(VizNative.DEATH_CRASH, anr(driver, "dev.geode.stage.Stage.pause(Stage.kt:120)"))
+        assertEquals("the stage waits on audio or a lock", VizNative.DEATH_OTHER, anr(futex, stageCall))
+        assertEquals("main is elsewhere", VizNative.DEATH_OTHER, anr(driver, "dev.geode.library.Scan.walk(Scan.kt:9)"))
+        val destroy = anr(driver, "dev.geode.viz.NativeViz.destroy(NativeViz.kt:3)")
+        assertEquals("a renderer's destroy is not the stage", VizNative.DEATH_OTHER, destroy)
+    }
+
+    @Test
+    fun `the style quarantine reads only its suspects' records, once, and lets an unknown one go`() {
+        val file = File(noBackupDir, StyleVerdicts.FILE)
+        var now = 1_000L
+        var reads = 0
+        val verdicts = StyleVerdicts(file) { now }
+
+        fun crash(
+            pid: Int,
+            trace: ByteArray?,
+        ) = LastExit(5_000L + pid, pid, ApplicationExitInfo.REASON_CRASH_NATIVE, FOREGROUND, 0, null, null) {
+            reads++
+            trace?.inputStream()
+        }
+        val driver = crash(7, tombstone(DRIVER_FRAMES, thread = "GeodeStage"))
+        val other = crash(8, tombstone(DRIVER_FRAMES, thread = "GeodeStage"))
+        val untold = crash(9, null)
+
+        val first = verdicts.rate(listOf(driver, other, untold), setOf(7, 9))
+        assertEquals(listOf(7, 9), first.map { it.pid })
+        assertEquals(listOf(VizNative.DEATH_CRASH, VizNative.DEATH_UNKNOWN), first.map { it.verdict })
+        assertEquals("a record no sentinel names is never read", 2, reads)
+
+        verdicts.rate(listOf(driver, other, untold), setOf(7, 9))
+        assertEquals("a verdict is kept; only the unknown one is read again", 3, reads)
+        val third = verdicts.rate(listOf(driver, untold), setOf(7, 9))
+        assertEquals("after a few starts a crash with no tombstone is no strike", VizNative.DEATH_OTHER, third[1].verdict)
+        assertEquals(4, reads)
+        verdicts.rate(listOf(driver, untold), setOf(7, 9))
+        assertEquals("and stays so, unread", 4, reads)
+
+        file.delete()
+        verdicts.rate(listOf(untold), setOf(9))
+        now += StyleVerdicts.UNKNOWN_MS
+        assertEquals("or after a day", VizNative.DEATH_OTHER, verdicts.rate(listOf(untold), setOf(9)).single().verdict)
+
+        file.writeText("garbage\n${untold.key} 9 1 0\n")
+        assertEquals("a bad cache line is read again", VizNative.DEATH_UNKNOWN, verdicts.rate(listOf(untold), setOf(9)).single().verdict)
+    }
+
+    @Test
     fun `frame numbers are ASCII digits in any locale`() {
         val default = Locale.getDefault()
         try {
@@ -298,11 +394,12 @@ class ExitReasonsTest {
         frames: List<Pair<String, String>>,
         abort: String? = null,
         padding: Int = 0,
+        thread: String = "GLThread 42",
     ): ByteArray {
         val signal = message { string(2, "SIGSEGV").string(4, "SEGV_MAPERR") }
         val crashing =
             message {
-                varint(1, CRASH_TID).string(2, "GLThread 42")
+                varint(1, CRASH_TID).string(2, thread)
                 frames.forEach { (file, fn) -> bytes(4, message { varint(1, 0x1234).string(4, fn).string(6, file) }) }
             }
         val idle = message { varint(1, 7).string(2, "main").bytes(4, message { string(6, "/vendor/lib64/egl/libGLESv2_adreno.so") }) }

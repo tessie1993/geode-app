@@ -27,6 +27,8 @@
 #include "viz/CameraRig.hpp"
 #include "viz/clock/ClockResponse.hpp"
 #include "viz/passes/CompositePass.hpp"
+#include "viz/director/AutoSwitch.hpp"
+#include "viz/director/DropWarm.hpp"
 #include "viz/director/Director.hpp"
 #include "viz/passes/DivePass.hpp"
 #include "viz/passes/FrontPass.hpp"
@@ -55,6 +57,7 @@
 #include "viz/modulation/Reactions.hpp"
 #include "viz/styles/shared/Scene.hpp"
 #include "viz/gl/ScenePrep.hpp"
+#include "viz/gl/StyleQuarantine.hpp"
 #include "viz/styles/catalogue/SceneRegistry.hpp"
 #include "viz/SceneResidency.hpp"
 #include "viz/styles/catalogue/StyleSchedule.hpp"
@@ -168,6 +171,9 @@ public:
     // The live feed is the player's ring (one a sink plays). Off for another ring (the output
     // mix): the player's source, fade and boundaries are not this engine's (PlayerSignals::heardAsPlayer).
     void setFedPlayersRing(bool on) { fedPlayersRing_.store(on, std::memory_order_relaxed); }
+    // The live feed is the output mix's ring (a Visualizer's 8-bit snapshots, after the volume): never heard through
+    // the automatic input gain (PlayerSignals::autoGainSource).
+    void setFedOutputMix(bool on) { fedOutputMix_.store(on, std::memory_order_relaxed); }
     // Settings › Audio: kept across engine rebuilds (a new sample rate builds a new engine).
     void setSoundTuning(const GeodeSoundTuning& tuning);
     void setFluidInjectionShaders(const std::string& forceSrc, const std::string& dyeSrc);
@@ -239,7 +245,16 @@ public:
     // The surface is about to stop drawing (the host's pause, an in-app hide): the spares,
     // the passes' targets and the two scene targets go now (SceneResidency::shedFor), since the trim signal
     // is only read by a frame and none follows. GL thread, with the context current.
-    void trimSpares() { trimScenes({}, SceneResidency::shedFor(MemoryTrim::UiHidden, false)); }
+    // A drop's warm is let go with them: nothing pins it through a pause.
+    void trimSpares() {
+        dropWarm_.clear();
+        trimScenes({}, SceneResidency::shedFor(MemoryTrim::UiHidden, false));
+    }
+    // The same pause, with or without a context: a kill while nothing draws is not a style's crash.
+    void pauseQuarantine() {
+        dropWarm_.clear();
+        quarantine_.pause();
+    }
     const GlProfile& profile() const { return profile_; }
 
 private:
@@ -269,6 +284,8 @@ private:
     void logResidency(float wallDt);
     std::unique_ptr<Scene> buildScene(const std::string& id);
     float beginFrame(double timeSeconds);
+    // render()'s frame, timed around it by buildClock_.
+    void renderFrame(double timeSeconds, GLuint targetFbo);
     void updatePcmWanted();
     // Under soundLock_: what writeAudio hears without a shared analysis (an export, a layered live feed).
     void hearOwn(const float* interleaved, int frames, int channels, int sampleRateHz);
@@ -280,6 +297,7 @@ private:
     void applyStyleSchedule(float dt);
     void resizeTargets();
     Scene* resolveActiveScene();
+    void hearRequest(const std::string& requestedId);
     // This frame's engine settings (viz/resolver/EngineSettings): the process globals, or an export's pinned copy.
     signal::EngineSettings latchEngineSettings() { return settingsLatch_.latch(reducedMotion_.load(std::memory_order_relaxed)); }
     // Latches the requested params and configs, steps the resolver, then the device masks.
@@ -290,6 +308,7 @@ private:
     void stepShapeGraph(const SceneParams& p, float dt, float wallDt);
     bool holds(const Scene& scene, const Scene* held) const;
     void resolveLayerScene();
+    void stageDropWarm();
     // beginFrame, under stateLock_: takes the layer layerFollower_ hands over when it changed.
     void syncLayerLocked();
     bool ensureTargets();
@@ -345,6 +364,8 @@ private:
     void fail(const std::string& message);
     // Re-applies the process-wide shader overrides (viz/glsl/ShaderOverrides) to resident scenes when they change.
     void syncShaderOverrides();
+    void openQuarantine();
+    bool applyQuarantine();
 
     ShaderSource assets_;
     std::string cacheDir_;
@@ -355,6 +376,16 @@ private:
     // Staged scene builds (live renderers only): the programs being compiled for prep_'s target.
     ProgramStager stager_{&programCache_};
     ScenePrep prep_;
+    // Sizes each stager step from the frame budget less the recent draws (BuildBudget::sliceFor).
+    BuildClock buildClock_;
+    // The frame budget's rate as StageCore hands it on (Swappy's swap interval, or one refresh period when Swappy does
+    // not pace), 0 while free-running: what a build step is sized at. Not pacedFps(), which applies the surface's cap: a
+    // 30 fps cap Swappy does not pace still draws every vsync, and a step sized at 30 fps would span several of them.
+    float budgetFps() const { return pacedFps_.load(std::memory_order_relaxed); }
+    // This frame's turn between stager_ and the transitions' stager: one blocking compile a frame in all.
+    FrameBuilds frameBuilds_;
+    // Styles that crashed this driver while building or first drawing (opened at the first surface).
+    StyleQuarantine quarantine_;
     std::atomic<bool> blockingBuilds_{false};
     // While a staged attempt runs, scene errors wait here: a deferred attempt's errors are about
     // placeholders and are dropped; a whole one's are reported as an inline build would have.
@@ -407,6 +438,7 @@ private:
     std::atomic<bool> offscreen_{false};
     std::atomic<bool> layerAlone_{false};
     std::atomic<bool> fedPlayersRing_{true};
+    std::atomic<bool> fedOutputMix_{false};
     std::atomic<int> fixedFps_{0};
     CameraRig camera_;
     // The sound this renderer reads, never analyses on its own thread: the ring's shared analysis (live), or its
@@ -446,6 +478,9 @@ private:
     // belongs to: a new director seed is a new play, and the feeling starts over with it.
     sound::Emotion::State soundEmotion_{};
     bool soundHeard_ = false;
+    // The automatic input gain the frame's hop was heard through, linear (sound/interp/FrameReader::autoGainDb): the
+    // waveform and the raw PCM drawn this frame carry it, so they show what the analysis heard. GL thread.
+    float frameInputGain_ = 1.0f;
     uint64_t emotionSeed_ = 0;
     uint64_t responderSeed_ = 0;
     bool responderSeeded_ = false;
@@ -677,6 +712,21 @@ private:
     std::string nextRandomTransition_;
     uint64_t transitionRng_ = 0;
     uint64_t seenAutoMark_ = 0;
+    // When Auto's change lands (viz/director/AutoSwitch): its hold, the frame's step and Rhythm's grid on it (the
+    // metre held across frames), the params latched with the request, and the picks by hand seen so far.
+    auto_switch::Switch autoSwitch_;
+    float gateDt_ = 0.0f;
+    change_gate::Grid frameGrid_;
+    int gateMeter_ = 4;
+    SceneParams frameParams_;
+    uint64_t handPicksSeen_ = 0;
+    // A drop's style warmed during a build (viz/director/DropWarm), and whether the analysis ahead of the speaker
+    // (its newest hop, sound/interp/PlayoutClock's latency ahead) already hears the build or the drop.
+    drop_warm::Warm dropWarm_;
+    bool buildAhead_ = false;
+    // A drop's warm builds quietly (readyScene): no error shown, no inline build; whether its build gave up.
+    bool quietBuild_ = false;
+    bool quietGaveUp_ = false;
     std::string lastError_;
 };
 

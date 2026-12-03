@@ -33,9 +33,11 @@ const std::vector<Section>& table() {
 
         {C::Shape, "basics", true, S::Always, {"Morph", "Kaleidoscope", "Detail"}},
         {C::Shape, "form", false, S::Always, {"Domain warp", "Twist", "Ripple", "Turbulence", "Life"}},
-        {C::Shape, "symmetry", false, S::Always, {"Mirror", "Tile", "Pixelate"}},
+        {C::Shape, "symmetry", false, S::Always, {"Mirror", "Tile"}},
         // Grow and layers: what the family libraries draw (catalogue::Scope::FamilyForm), for the music to move.
         {C::Shape, "grow", false, S::Always, {"Spawn", "Fractal", "Front layer", "Back layer", "Formula", "Shapes"}},
+        // The style knobs: six roles each style reads its own way (catalogue::Scope::KnobPulse .. KnobSpace), for the music to move.
+        {C::Shape, "style_knobs", false, S::Always, {"Pulse", "Texture", "Flow", "Tone", "Build", "Space"}},
         {C::Shape,
          "particles",
          false,
@@ -79,7 +81,6 @@ const std::vector<Section>& table() {
         {C::Music, "basics", true, S::Always, {"Audio drive", "Reaction strength", "Reaction DNA"}},
         // Song events (viz/modulation/Responder): each event row and the responses it plays, the page that edits them.
         {C::Music, "song_events", false, S::Always, {"@song_events"}},
-        {C::Music, "moments", false, S::Always, {"@moments"}},
         {C::Music, "listening", false, S::Always, {"Bass gain", "Mid gain", "Treble gain", "@rise_fall"}},
         // What reacts to what stays with the music; the waves and envelopes, slot editors for the deep
         // end, are Expert's (owner, 2026-11-12).
@@ -89,6 +90,8 @@ const std::vector<Section>& table() {
         {C::Effects, "trail_detail", false, S::Always, {"Trail length", "Trail zoom (echo in/out)", "Trail warp (liquid echo)"}},
         {C::Effects, "lens", false, S::Always, {"Chromatic aberration", "Fisheye"}},
         {C::Effects, "film", false, S::Always, {"Film grain", "Scanlines", "Posterize", "Duotone", "Solarize", "Invert"}},
+        // The screen effects the composite lays over any style (viz/passes/CompositeTerms.hpp), each amount then its detail.
+        {C::Effects, "stylise", false, S::Always, {"Edge glow", "Edge hue", "Halftone", "Dot size"}},
         {C::Effects, "transition_detail", false, S::Always, {"@transition_length", "Glide time"}},
 
         {C::Liquid, "basics", true, S::Always, {"Flow field on", "Flow strength"}},
@@ -164,6 +167,18 @@ const std::vector<HeldControl>& held() {
         {"Escape colour", {"escapeColor"}, std::nullopt},
         // Births (viz/passes/Births): Universal, no roll deals it.
         {"Life", {"life"}, std::nullopt},
+        // The style knobs: no roll deals them (ParamRandomizer's neverRolled); their scope is their meta row's.
+        {"Pulse", {"knobPulse"}, std::nullopt},
+        {"Texture", {"knobTexture"}, std::nullopt},
+        {"Flow", {"knobFlow"}, std::nullopt},
+        {"Tone", {"knobTone"}, std::nullopt},
+        {"Build", {"knobBuild"}, std::nullopt},
+        {"Space", {"knobSpace"}, std::nullopt},
+        // The screen effects: no roll deals them (ParamRandomizer's neverRolled); Universal, as their meta rows say.
+        {"Edge glow", {"edgeGlow"}, std::nullopt},
+        {"Edge hue", {"edgeHue"}, std::nullopt},
+        {"Halftone", {"halftone"}, std::nullopt},
+        {"Dot size", {"halftoneSize"}, std::nullopt},
         {"Progression", {"fluidSpawnProgress"}, Scope::Journey},
         {"Fluid quality", {"fluidQuality"}, Scope::Emitters},
         {"Particle layer", {"fluidParticlesEnabled"}, Scope::FluidSim},
@@ -173,7 +188,6 @@ const std::vector<HeldControl>& held() {
         {"@macro_editor", {}, std::nullopt},
         {"@palette_maker", {}, std::nullopt},
         {"@song_events", {}, std::nullopt},
-        {"@moments", {}, std::nullopt},
         {"@rise_fall", {}, Scope::BandGains},
         {"@transition_style", {}, std::nullopt},
         {"@transition_length", {}, std::nullopt},
@@ -210,6 +224,7 @@ constexpr SectionTitle kSectionTitles[] = {
     {"form", "Form"},
     {"symmetry", "Symmetry"},
     {"grow", "Grow & layers"},
+    {"style_knobs", "Style"},
     {"particles", "Particles"},
     {"journey", "Journey"},
     {"emitters", "Emitters"},
@@ -223,11 +238,11 @@ constexpr SectionTitle kSectionTitles[] = {
     {"framing", "Framing"},
     {"feel", "Feel"},
     {"song_events", "Song events"},
-    {"moments", "Moments"},
     {"listening", "Listening"},
     {"trail_detail", "Trail detail"},
     {"lens", "Lens"},
     {"film", "Film"},
+    {"stylise", "Stylise"},
     {"push_swirl", "Push & swirl"},
     {"surface", "Surface"},
     {"transition_detail", "Transition detail"},

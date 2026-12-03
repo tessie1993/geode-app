@@ -27,11 +27,11 @@
 #include "util/WorkHint.hpp"
 #include "viz/styles/catalogue/Catalogue.hpp"
 #include "audio/ingest/LayerMix.hpp"
-#include "viz/director/AutoDraw.hpp"
 #include "viz/director/AutoPlan.hpp"
 #include "viz/director/Director.hpp"
 #include "viz/director/DirectorReach.hpp"
 #include "viz/director/DirectorStyle.hpp"
+#include "viz/director/StyleBag.hpp"
 #include "viz/input/GyroLook.hpp"
 #include "viz/input/TapAlong.hpp"
 #include "viz/LayerPick.hpp"
@@ -59,6 +59,7 @@
 #include "viz/frame/RecordTap.hpp"
 #include "viz/frame/CastTee.hpp"
 #include "viz/glsl/ShaderOverrides.hpp"
+#include "viz/gl/StyleQuarantine.hpp"
 
 struct geode_viz {
     geode_viz(AAssetManager* assets, std::string cacheDir) : renderer(assets, std::move(cacheDir)) {
@@ -410,6 +411,8 @@ void geode_viz_feed_ring(geode_viz* v, const geode_pcm_ring* ring) {
     const geode_playout* playout = ring->playout.load(std::memory_order_acquire);
     // A ring no sink plays is not the player's: its engine never takes the player's source, fade or boundary.
     v->renderer.setFedPlayersRing(playout != nullptr);
+    // The output mix (a Visualizer's 8-bit snapshots, after the volume) is never heard through the automatic gain.
+    v->renderer.setFedOutputMix(ring->kind == GEODE_PCM_RING_OUTPUT_MIX);
     // Read where the viewer sees the frame, not where it starts drawing: a frame waits in the swap queue.
     const int64_t limit = geode_playout_listen_limit(playout, geode::viz::frame::listenAtNs(nowNs, v->presentNs));
     // The ring is analysed once, on its own thread, ahead of the speaker, for every renderer hearing it; this
@@ -460,6 +463,34 @@ void geode_viz_set_sound_tuning(geode_viz* v, const float* saved, int count) {
 
 void geode_shader_override_set(const char* style_id, const char* fragment_source) {
     if (style_id) geode::viz::shader_overrides::set(style_id, fragment_source ? fragment_source : "");
+}
+
+void geode_style_quarantine_deaths(const int* pids, const int64_t* times_ms, const int* verdicts, int count) {
+    using geode::viz::StyleDeaths;
+    std::vector<StyleDeaths::Death> deaths;
+    for (int i = 0; pids && times_ms && verdicts && i < count; ++i) {
+        const auto verdict = verdicts[i] == GEODE_DEATH_CRASH   ? StyleDeaths::Verdict::Crash
+                             : verdicts[i] == GEODE_DEATH_OTHER ? StyleDeaths::Verdict::Other
+                                                                : StyleDeaths::Verdict::Unknown;
+        deaths.push_back({pids[i], static_cast<long long>(times_ms[i]), verdict});
+    }
+    StyleDeaths::process().tell(std::move(deaths));
+}
+
+int geode_style_quarantine_suspects(const char* cache_dir, int* out, int capacity) {
+    if (!cache_dir) return 0;
+    const std::vector<int> pids = geode::viz::StyleQuarantine::suspectPids(cache_dir);
+    for (int i = 0; out && i < capacity && i < static_cast<int>(pids.size()); ++i) out[i] = pids[static_cast<size_t>(i)];
+    return static_cast<int>(pids.size());
+}
+
+void geode_style_quarantine_free_styles(const char* ids) {
+    std::vector<std::string> list;
+    std::istringstream lines(ids ? ids : "");
+    for (std::string id; std::getline(lines, id);) {
+        if (!id.empty()) list.push_back(id);
+    }
+    geode::viz::FreeStyles::process().set(std::move(list));
 }
 
 size_t geode_shader_override(const char* style_id, char* out, size_t capacity) {
@@ -574,7 +605,7 @@ void syncReactions(geode_viz* v) {
     const std::uint32_t mask = v->renderer.handMask();
     std::lock_guard<std::mutex> lock(v->reactLock);
     HandRoutes user = v->userHand;
-    user.mask = user.user ? (mask & hand::kAll) : 0u;
+    user.user = user.user && hand::owns(mask);
     v->reactions.setHand(user);
     if (v->reactions.resolve(routes)) v->renderer.setReactionRoutes(routes);
 }
@@ -625,8 +656,6 @@ private:
     const geode_pcm_ring* ring_;
 };
 
-static_assert(kPageMoments == GEODE_MUSIC_MOMENTS);
-static_assert(kMusicActionCount == GEODE_MUSIC_ACTIONS);
 static_assert(hand::kAll == GEODE_HAND_ALL && hand::kUnclaimed == GEODE_HAND_UNCLAIMED);
 
 }  // namespace
@@ -687,8 +716,8 @@ void geode_viz_set_adsrs(geode_viz* v, const char* adsrs) {
 
 void geode_viz_set_reactions(geode_viz* v, const char* reactions) {
     if (!v) return;
-    // The mask is filled in before each render (syncReactions).
-    const ModDocument doc = reactionsOf(reactions, 0u);
+    // Read as the user's list; the hand mask decides before each render whether it plays (syncReactions).
+    const ModDocument doc = reactionsOf(reactions, GEODE_HAND_ALL);
     {
         std::lock_guard<std::mutex> lock(v->reactLock);
         v->userHand = doc.hand;
@@ -707,9 +736,9 @@ int geode_mod_routes_playing(const char* style_id, int seed, const char* reactio
 int geode_mod_reactions_edit(const char* style_id, int seed, const char* reactions, unsigned mask, int op, int a, int b,
                              float value, char* out, int capacity, unsigned* out_mask) {
     ModDocument doc = reactionsOf(reactions, mask);
-    if (style_id) doc.editReactions(dnaOf(style_id, seed), style_id, op, a, b, value);
+    if (style_id) doc.editReactions(dnaOf(style_id, seed), op, a, b, value);
     const std::string routes = doc.reactionsText();
-    // No routes of the user's own: every moment is the style's DNA again.
+    // No routes of the user's own: the style's DNA plays again.
     if (out_mask) *out_mask = routes.empty() ? 0u : doc.handMask();
     return geode::api::textOut(routes, out, capacity);
 }
@@ -719,20 +748,10 @@ void geode_mod_state_reactions_edit(const char* style_id, int seed, int op, int 
     const StyleDna dna = dnaOf(style_id, seed);
     auto& s = modstate::shared();
     std::lock_guard<std::mutex> lock(s.lock);
-    s.state.editReactions(dna, style_id, op, a, b, value);
+    s.state.editReactions(dna, op, a, b, value);
     const modstate::Hand held = s.state.hand();
     hand::setGlobal(held.mask, held.user);
 } catch (...) {
-}
-
-int geode_mod_music_state(const char* style_id, int seed, const char* reactions, unsigned mask, float* out, int capacity) {
-    if (!style_id) return 0;
-    return reactionsOf(reactions, mask).musicValues(dnaOf(style_id, seed), out, capacity);
-}
-
-unsigned geode_mod_recipe_state(int recipe, const char* style_id, int seed, const char* reactions, unsigned mask) {
-    if (!style_id) return 0u;
-    return reactionsOf(reactions, mask).recipeState(dnaOf(style_id, seed), style_id, recipe);
 }
 
 int geode_resp_rows(const char* reactions, const char* style_id, int seed, unsigned mask, float* out, int capacity) try {
@@ -813,8 +832,6 @@ int geode_viz_responder_status(geode_viz* v, float* out, int capacity) try {
     return 0;
 }
 
-unsigned geode_music_actions_for(const char* style_id) { return style_id ? modtargets::musicActionsFor(style_id) : 0u; }
-
 void geode_director_set(int on, float amount, long long seed) {
     director::setGlobal(on != 0, amount, static_cast<uint64_t>(seed));
 }
@@ -863,13 +880,7 @@ const char* geode_director_tuning_with(const char* tuning, int index, float valu
 }
 
 int geode_auto_pick_among(const char* ids, int on_screen, int director_moment) {
-    const std::string pool = text(ids);
-    if (director_moment != 0) {
-        const int pick = director::pickStyle(pool, on_screen);
-        if (pick != director::kNoIntent) return pick;
-    }
-    const int count = pool.empty() ? 0 : static_cast<int>(std::count(pool.begin(), pool.end(), '\n')) + 1;
-    return auto_draw::pick(count, on_screen);
+    return director::autoPick(text(ids), on_screen, director_moment != 0, director::global().seed);
 }
 
 const char* geode_auto_draw(const char* locked_styles, const char* current_style, const char* preset_styles,
@@ -887,8 +898,13 @@ const char* geode_auto_draw(const char* locked_styles, const char* current_style
         return out;
     };
     const auto locked = lines(locked_styles);
-    const auto pool = auto_plan::pool(lines(geode_catalogue_style_ids(GEODE_STYLE_AUTO_DRAW)),
-                                      std::set<std::string>(locked.begin(), locked.end()), text(current_style),
+    // A quarantined style the user's own shader draws builds that shader: Auto may draw it.
+    std::set<std::string> overridden;
+    for (const auto& [id, source] : shader_overrides::snapshot()) {
+        if (!source.empty()) overridden.insert(id);
+    }
+    const auto pool = auto_plan::pool(lines(geode_catalogue_style_ids(GEODE_STYLE_AUTO_DRAW)), auto_plan::refused(locked, overridden),
+                                      text(current_style),
                                       lines(preset_styles), preset_on_screen, sources);
     const int pick = geode_auto_pick_among(pool.ids.c_str(), pool.onScreen, (sources & GEODE_AUTO_DRAW_KEEP_LOOK) ? 1 : 0);
     if (pick < 0 || pick >= static_cast<int>(pool.entries.size())) return nullptr;
@@ -1256,9 +1272,11 @@ void geode_viz_release_scenes(geode_viz* v) {
 }
 
 void geode_viz_trim_spares(geode_viz* v) {
+    if (!v) return;
+    v->renderer.pauseQuarantine();
     // Without a current context (the surface already gone) every GL delete is a no-op: the scenes would be
     // forgotten while their objects stayed in the kept context. Then nothing is shed here.
-    if (!v || eglGetCurrentContext() == EGL_NO_CONTEXT) return;
+    if (eglGetCurrentContext() == EGL_NO_CONTEXT) return;
     v->renderer.trimSpares();
 }
 

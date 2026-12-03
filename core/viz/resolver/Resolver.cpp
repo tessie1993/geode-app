@@ -10,6 +10,8 @@ namespace geode::signal {
 namespace {
 // The id used when no style is on screen.
 const std::string kNoStyle;
+// The feeling when nothing is heard (FrameReader::forget's).
+const sound::Emotion::State kUnheard{};
 }  // namespace
 
 void Resolver::beginMorph(float seconds) {
@@ -78,12 +80,7 @@ const Resolver::Frame& Resolver::step(const viz::SceneParams& requested, const G
     // the LFOs, the reactions and the safety clamp all still act on top of it.
     // With its settings and the style on screen, which a section remembers and a style moment steps on from.
     director_.configure(settings.director, settings.directorTuning, styleId);
-    // The engine's own feeling when the caller has one (the renderer), else the director steps its own.
-    if (heard != nullptr) {
-        director_.step(sound, *heard, dt);
-    } else {
-        director_.step(sound, dt);
-    }
+    director_.step(sound, heard != nullptr ? *heard : kUnheard, dt);
     frame_.styleMoments = 0;
     const bool committed = director_.commits() != directorCommitsSeen_;
     if (committed) {
@@ -144,6 +141,8 @@ const Resolver::Frame& Resolver::step(const viz::SceneParams& requested, const G
         p.rotation = std::clamp(p.rotation + kSpinRadPerSecond * style.spin * std::clamp(p.motionDrift, 0.0f, 1.0f) * p.speed, -3.0f, 3.0f);
     }
     p = viz::safety::apply(p, settings.reducedMotion);
+    // The screen effects move at most their flash-safe depth from the look the user set (the glided request).
+    p = viz::safety::limitSwing(p, displayed_);
     frame_.params = p;
     frame_.cameraMoves = director_.moves();
     return frame_;

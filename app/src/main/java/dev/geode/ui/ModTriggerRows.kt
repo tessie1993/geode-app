@@ -29,8 +29,8 @@ internal fun MacroKnobRow(
 }
 
 /**
- * "On a moment": none (a wave runs free, an envelope fires on a note start) or one of Customize › Music's moments,
- * by the same ordinal native's Moment has ([MusicMoment]). What a moment is and when it comes is native.
+ * "On a moment": none (a wave runs free, an envelope fires on a note start) or one of the music's moments, as native's
+ * catalog lists them ([ModCatalog] `moment` rows, by native's Moment ordinal). What a moment is and when it comes is native.
  */
 @Composable
 internal fun MomentTriggerRow(
@@ -38,6 +38,9 @@ internal fun MomentTriggerRow(
     none: String,
     onPick: (Int) -> Unit,
 ) {
-    val options = listOf(none) + MusicMoment.entries.map { stringResource(it.label) }
-    DropdownRow(stringResource(R.string.mod_on_moment), options, (moment + 1).coerceIn(0, options.lastIndex)) { onPick(it - 1) }
+    val moments = ModCatalog.words("moment")
+    val options = listOf(none) + moments.map { it.label }
+    DropdownRow(stringResource(R.string.mod_on_moment), options, moments.indexOfFirst { it.ordinal == moment } + 1) {
+        onPick(if (it == 0) -1 else moments[it - 1].ordinal)
+    }
 }

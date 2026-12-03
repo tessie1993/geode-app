@@ -104,6 +104,84 @@ void slidersCarryTheirRangeDefaultUnitAndSteps() {
     check(s && s->size() == 7, "Spawn points is a whole-number slider");
 }
 
+// Shape › Style: six sliders over the style knobs, 0..1 at 0.5, each with a short tip (shown with Show tips), on a
+// style whose shader reads uKnob and nowhere else.
+void theStyleKnobsAreOneGroup() {
+    const char* const keys[] = {"Pulse", "Texture", "Flow", "Tone", "Build", "Space"};
+    const char* const fields[] = {"knobPulse", "knobTexture", "knobFlow", "knobTone", "knobBuild", "knobSpace"};
+    const char* const words[] = {"customize_knob_pulse", "customize_knob_texture", "customize_knob_flow",
+                                 "customize_knob_tone", "customize_knob_build", "customize_knob_space"};
+    std::vector<std::string> placed;
+    for (const auto& section : customize::sections()) {
+        if (std::string(section.id) == "style_knobs") {
+            check(std::string(customize::name(section.category)) == "SHAPE", "the Style group is Shape's");
+            placed.assign(section.controls.begin(), section.controls.end());
+        }
+    }
+    check(placed == std::vector<std::string>(std::begin(keys), std::end(keys)), "the Style group holds the six knobs in role order");
+    check(customize::sectionTitle("style_knobs") == "Style", "the group reads Style");
+    const SceneParams p;
+    const std::string list = "Pulse\nTexture\nFlow\nTone\nBuild\nSpace";
+    const auto rows = rowsOf(list, p, on("plasma"));
+    check(rows.size() == 13, "a slider and a tip per knob on plasma");
+    for (int k = 0; k < 6; ++k) {
+        const auto* r = rowFor(rows, "SLIDER", keys[k]);
+        check(r && (*r)[2] == fields[k] && (*r)[3] == keys[k] && (*r)[4] == "0.5" && (*r)[5] == "0" && (*r)[6] == "1" && (*r)[7] == "0.5",
+              std::string(keys[k]) + ": its field, 0..1, at its 0.5 default");
+        const auto* tip = rowFor(rows, "HINT", keys[k]);
+        check(tip && (*tip)[2] == std::string("id:") + words[k] && panel::has(words[k]) && panel::argCount(words[k]) == 0,
+              std::string(keys[k]) + ": a tip by its word");
+        check(r && tip && tip == r + 1, std::string(keys[k]) + ": the tip sits under its slider");
+    }
+    check(rowsOf(list, p, on("silk_web")).size() == 1 && rowsOf(list, p, on("morph_world")).size() == 1,
+          "no knob where the style reads none");
+    // Only the knobs a style reads: Pool reads Tone alone, the Bulb family every knob but Build, Mandala Dome all but Flow.
+    const auto pool = rowsOf(list, p, on("pool"));
+    check(pool.size() == 3 && rowFor(pool, "SLIDER", "Tone") && rowFor(pool, "HINT", "Tone"), "Pool shows Tone alone");
+    const auto bulb = rowsOf(list, p, on("bulb_glow"));
+    check(bulb.size() == 11 && !rowFor(bulb, "SLIDER", "Build") && !rowFor(bulb, "HINT", "Build"), "a Bulb style shows no Build");
+    const auto dome = rowsOf(list, p, on("mandala_dome"));
+    check(dome.size() == 11 && !rowFor(dome, "SLIDER", "Flow") && rowFor(dome, "SLIDER", "Space"), "Mandala Dome shows no Flow");
+}
+
+// Effects › Stylise: the screen effects, each amount then its detail, sliders 0..1 at their defaults (both effects off,
+// Dot size in the middle), a tip under each amount and under Edge hue, on every style kind (the composite draws them).
+void theScreenEffectsAreOneGroup() {
+    const char* const keys[] = {"Edge glow", "Edge hue", "Halftone", "Dot size"};
+    const char* const fields[] = {"edgeGlow", "edgeHue", "halftone", "halftoneSize"};
+    const char* const defaults[] = {"0", "0", "0", "0.5"};
+    const char* const words[] = {"customize_edge_glow", "customize_edge_hue", "customize_halftone", nullptr};
+    std::vector<std::string> placed;
+    for (const auto& section : customize::sections()) {
+        if (std::string(section.id) == "stylise") {
+            check(std::string(customize::name(section.category)) == "EFFECTS", "the Stylise group is Effects'");
+            placed.assign(section.controls.begin(), section.controls.end());
+        }
+    }
+    check(placed == std::vector<std::string>(std::begin(keys), std::end(keys)), "the Stylise group holds the four, each amount then its detail");
+    check(customize::sectionTitle("stylise") == "Stylise", "the group reads Stylise");
+    const SceneParams p;
+    const std::string list = "Edge glow\nEdge hue\nHalftone\nDot size";
+    for (const char* id : {"plasma", "fluid_marble", "cymatics", "silk_web", "morph_world", "life_bug"}) {
+        const auto rows = rowsOf(list, p, on(id));
+        check(rows.size() == 8, std::string("the header, four sliders and three tips on ") + id);
+        for (int k = 0; k < 4; ++k) {
+            const auto* r = rowFor(rows, "SLIDER", keys[k]);
+            check(r && (*r)[2] == fields[k] && (*r)[3] == keys[k] && (*r)[4] == defaults[k] && (*r)[5] == "0" && (*r)[6] == "1" &&
+                      (*r)[7] == defaults[k],
+                  std::string(keys[k]) + ": its field, 0..1, at its default on " + id);
+            const auto* tip = rowFor(rows, "HINT", keys[k]);
+            if (words[k] == nullptr) {
+                check(tip == nullptr, std::string(keys[k]) + ": no tip");
+                continue;
+            }
+            check(tip && (*tip)[2] == std::string("id:") + words[k] && panel::has(words[k]) && panel::argCount(words[k]) == 0,
+                  std::string(keys[k]) + ": a tip by its word");
+            check(r && tip && tip == r + 1, std::string(keys[k]) + ": the tip sits under its slider");
+        }
+    }
+}
+
 void switchesHideWhatTheyGate() {
     SceneParams p;
     const std::string catches = "Catch points\nCatch pull\nCatch radius";
@@ -291,6 +369,8 @@ int main(int argc, char** argv) {
     theOwnersLayoutHolds();
     everyPlacedControlHasOneWidget();
     slidersCarryTheirRangeDefaultUnitAndSteps();
+    theStyleKnobsAreOneGroup();
+    theScreenEffectsAreOneGroup();
     switchesHideWhatTheyGate();
     theStyleDecidesWhatShows();
     searchHidesWholePagesAndMatchesWords();

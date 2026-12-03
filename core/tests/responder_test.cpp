@@ -137,7 +137,7 @@ void runPlain(Rig& rig, float seconds, float period) {
 // ── The shape ────────────────────────────────────────────────────────────────────────────────────────────
 
 void everyRowStartsOff() {
-    static_assert(kMomentCount == 16 && kPageMoments == 10, "six events appended to the ten of the page");
+    static_assert(kMomentCount == 16 && kSourceMoments == 10, "six events appended to the ten with sources");
     static_assert(ReactionEngine::kRoutes >= 200, "a few hundred routes");
     static_assert(StyleDna::kMaxRoutes == 13, "the DNA is dealt for sixteen slots whatever the matrix holds");
     resp::Config c = resp::newStyleConfig();
@@ -384,9 +384,9 @@ void theNewMoments() {
     f = silent();
     f.surge = 1.0f;
     check(came(f) == bit(Moment::LoudnessPeak), "a surge is a loudness peak");
-    check(hand::momentOf(ReactSource::Surge) == static_cast<int>(Moment::Drop) && hand::kAll == 0x400003FFu &&
-              hand::trigger(Moment::Kick) == ReactSource::Kick,
-          "the page's moments, sources and hand mask are as they were");
+    check(momentOfSource(ReactSource::Surge) == static_cast<int>(Moment::Drop) && hand::kAll == 0x400003FFu &&
+              momentTrigger(Moment::Kick) == ReactSource::Kick,
+          "the moments, their sources and the hand mask are as they were");
 }
 
 void aKeyChangeIsAKeyHeldForAMoment() {
@@ -565,14 +565,13 @@ void aHandRouteAlwaysPlays() {
     StyleDna dna;
     dna.routes[0] = styleRoute(ReactSource::Kick, LfoTarget::Warp, false);
     dna.count = 1;
+    RouteArray merged{};
+    check(mergeHand(HandRoutes{}, dna, merged) == 1 && merged[0].styleDefault, "the merge marks the style's routes");
     HandRoutes user;
     user.user = true;
     user.count = 1;
     user.routes[0] = styleRoute(ReactSource::Snare, LfoTarget::Zoom, false);
-    user.mask = hand::bit(Moment::Snare);
-    RouteArray merged{};
-    const int n = mergeHand(user, dna, merged);
-    check(n == 2 && !merged[0].styleDefault && merged[1].styleDefault, "the merge marks the style's routes and not the user's");
+    check(mergeHand(user, dna, merged) == 1 && !merged[0].styleDefault, "and not the user's");
 }
 
 void aSavedLookWithNoResponderTextIsUntouched() {
@@ -757,6 +756,18 @@ void oldTextStillLoads() {
               bad.responses[0].unit == resp::TimeUnit::Seconds && bad.responses[0].drive == resp::DriveMode::Once &&
               bad.responses[0].everyNth == 1 && bad.responses[0].chance == 1.0f && bad.responses[0].cooldown == 0.0f,
           "a line that names no row or target is dropped, the rest forgive: defaults and clamps");
+
+    const resp::Config crunch = [] {
+        resp::Config c;
+        reactiontext::decodeResponses("reactions/2\n"
+                                      "mute|KICK|PIXELATE\n"
+                                      "response|KICK|true|0|PIXELATE|0.4|LINEAR|0|0|0.15|SECONDS|ONCE|1|1|0|0|0|0|0|0|0\n"
+                                      "response|KICK|true|0|ZOOM|0.5|LINEAR|0.1|0.2|0.3|SECONDS|ONCE|1|1|0|0|0|0|0|0|0",
+                                      c);
+        return c;
+    }();
+    check(crunch.count == 1 && crunch.responses[0].target == LfoTarget::Zoom && crunch.muteCount == 0,
+          "a saved Crunch response and a mute on the retired Pixelate are dropped");
 }
 
 std::string edit(const char* text, int op, int row, int index, int field, float value) {

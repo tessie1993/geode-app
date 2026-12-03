@@ -449,6 +449,38 @@ Java_dev_geode_engine_bridge_DirectorNative_shaderOverrideSet(JNIEnv* env, jobje
     geode_shader_override_set(id.get(), source.get());
 }
 
+JNIEXPORT void JNICALL
+Java_dev_geode_engine_bridge_VizNative_styleQuarantineDeaths(JNIEnv* env, jobject, jintArray pids, jlongArray timesMs,
+                                                             jintArray verdicts) {
+    if (!pids || !timesMs || !verdicts) return;
+    const jsize count = env->GetArrayLength(pids);
+    if (env->GetArrayLength(timesMs) != count || env->GetArrayLength(verdicts) != count) return;
+    std::vector<jint> p(static_cast<size_t>(count));
+    std::vector<jlong> t(static_cast<size_t>(count));
+    std::vector<jint> v(static_cast<size_t>(count));
+    env->GetIntArrayRegion(pids, 0, count, p.data());
+    env->GetLongArrayRegion(timesMs, 0, count, t.data());
+    env->GetIntArrayRegion(verdicts, 0, count, v.data());
+    std::vector<int64_t> times(t.begin(), t.end());
+    geode_style_quarantine_deaths(p.data(), times.data(), v.data(), static_cast<int>(count));
+}
+
+JNIEXPORT jintArray JNICALL
+Java_dev_geode_engine_bridge_VizNative_styleQuarantineSuspects(JNIEnv* env, jobject, jstring cacheDir) {
+    Utf8Chars dir(env, cacheDir);
+    const int count = geode_style_quarantine_suspects(dir.get(), nullptr, 0);
+    std::vector<int> pids(static_cast<size_t>(count));
+    const int written = geode_style_quarantine_suspects(dir.get(), pids.data(), count);
+    pids.resize(static_cast<size_t>(std::min(written, count)));
+    return toJava(env, pids);
+}
+
+JNIEXPORT void JNICALL
+Java_dev_geode_engine_bridge_VizNative_styleQuarantineFreeStyles(JNIEnv* env, jobject, jstring ids) {
+    Utf8Chars text(env, ids);
+    geode_style_quarantine_free_styles(text.get());
+}
+
 JNIEXPORT jstring JNICALL
 Java_dev_geode_engine_bridge_DirectorNative_shaderOverride(JNIEnv* env, jobject, jstring styleId) {
     Utf8Chars id(env, styleId);
@@ -498,12 +530,6 @@ Java_dev_geode_engine_bridge_ResponderNative_responderStatus(JNIEnv* env, jobjec
 JNIEXPORT void JNICALL
 Java_dev_geode_engine_bridge_DirectorNative_handSet(JNIEnv*, jobject, jint mask, jboolean hasUser) {
     geode_hand_set(static_cast<unsigned>(mask), hasUser ? 1 : 0);
-}
-
-JNIEXPORT jint JNICALL
-Java_dev_geode_engine_bridge_DirectorNative_musicActionsFor(JNIEnv* env, jobject, jstring styleId) {
-    Utf8Chars id(env, styleId);
-    return static_cast<jint>(geode_music_actions_for(id.get()));
 }
 
 JNIEXPORT void JNICALL

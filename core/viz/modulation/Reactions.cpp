@@ -6,6 +6,7 @@
 #include <cstddef>
 
 #include "sound/DriveGain.hpp"
+#include "viz/modulation/BeatGrid.hpp"
 #include "viz/modulation/Slew.hpp"
 
 namespace geode::viz {
@@ -113,6 +114,10 @@ constexpr std::array<SourceSpec, kReactSourceCount> kSourceTable = {{
     GEODE_DER(ChordMotion, 0),
     GEODE_SRC(LoudnessMomentary, loudnessM, Unit, 0), GEODE_SRC(LoudnessShortTerm, loudnessS, Unit, 0),
     GEODE_SRC(Busy, busy, Unit, 0), GEODE_SRC(Drive, drive, Unit, 0),
+    GEODE_DER(BeatSin1, 0), GEODE_DER(BeatSin2, 0), GEODE_DER(BeatSin4, 0), GEODE_DER(BeatSin8, 0),
+    GEODE_DER(BeatTri1, 0), GEODE_DER(BeatTri2, 0), GEODE_DER(BeatTri4, 0), GEODE_DER(BeatTri8, 0),
+    GEODE_DER(BarSin, 0), GEODE_DER(PhraseRamp, 0),
+    GEODE_DER(BassSpike, 0), GEODE_DER(MidSpike, 0), GEODE_DER(TrebleSpike, 0),
 }};
 
 #undef GEODE_SRC
@@ -287,6 +292,19 @@ constexpr std::array<ReactSourceInfo, kReactSourceCount> kSourceInfo = {{
     {"LOUDNESS_SHORT_TERM", "Loudness, absolute (slow)", "LEVELS", false},
     {"BUSY", "Busy", "TEXTURE", false},
     {"DRIVE", "Drive", "LEVELS", false},
+    {"BEAT_SIN_1", "Sine, every beat", "BEAT_GRID", false},
+    {"BEAT_SIN_2", "Sine, every 2 beats", "BEAT_GRID", false},
+    {"BEAT_SIN_4", "Sine, every 4 beats", "BEAT_GRID", false},
+    {"BEAT_SIN_8", "Sine, every 8 beats", "BEAT_GRID", false},
+    {"BEAT_TRI_1", "Triangle, every beat", "BEAT_GRID", false},
+    {"BEAT_TRI_2", "Triangle, every 2 beats", "BEAT_GRID", false},
+    {"BEAT_TRI_4", "Triangle, every 4 beats", "BEAT_GRID", false},
+    {"BEAT_TRI_8", "Triangle, every 8 beats", "BEAT_GRID", false},
+    {"BAR_SIN", "Sine, every bar", "BEAT_GRID", false},
+    {"PHRASE_RAMP", "Ramp through the phrase", "BEAT_GRID", false, Circle::Phase},
+    {"BASS_SPIKE", "Bass spike", "LEVELS", false},
+    {"MID_SPIKE", "Mids spike", "LEVELS", false},
+    {"TREBLE_SPIKE", "Treble spike", "LEVELS", false},
 }};
 
 // A fired trigger always crosses Step/Jump/Toggle's 0.5 edge, however soft the hit; its strength
@@ -302,7 +320,7 @@ constexpr float kTriggerFloor = 0.5f;
 // bars 1 and 5 of the phrase, and a new section, which restarts the phrase, restarts the counts with it. A
 // bar is Rhythm's bar, whatever metre it reads (four beats or three).
 constexpr float kTrustedBeat = 0.2f;
-constexpr int kBarsInPhrase = 8;
+constexpr int kBarsInPhrase = beat_grid::kBarsInPhrase;
 // Each count: how many bars it spans (the phrase's is counted on the phrase trigger), its hold, its pulse (none
 // for every bar and every phrase: those pulses are Downbeat and Phrase) and its flip.
 struct BarCount {
@@ -371,6 +389,23 @@ constexpr float kSectionLearn = 0.5f;
 constexpr float kChordMotionSeconds = 1.5f;
 constexpr float kChordMotionFull = 0.25f;
 
+// The beat grid counts as locked once the certainty has held over Rhythm's lock line (its kLockOn) for its lock delay
+// (kLockAfter: until then Rhythm's phases are its hit clock's), until it falls below the unlock line (kTrustedBeat)
+// or the tempo is gone. Its position is pulled onto Rhythm's over kGridPullSeconds while they are under
+// kGridJumpBeats apart; a jump of Rhythm's grid (a phase re-snap, a re-slotted downbeat, a new phrase start) dips
+// the waves to 0.5 over kGridDipSeconds, moves them there and brings them back, never racing through the beats
+// between. The swing fades over kGridFadeSeconds. The metre is beat_grid::meterOf's.
+constexpr float kGridLockOn = 0.35f;
+constexpr float kGridLockAfter = 1.0f;
+constexpr float kGridPullSeconds = 0.12f;
+constexpr float kGridJumpBeats = 0.25f;
+constexpr float kGridDipSeconds = 0.15f;
+constexpr float kGridFadeSeconds = 1.0f;
+constexpr std::array<float, 4> kGridPeriods{1.0f, 2.0f, 4.0f, 8.0f};
+constexpr float kTwoPi = 6.28318531f;
+static_assert(static_cast<int>(ReactSource::BeatSin8) - static_cast<int>(ReactSource::BeatSin1) == 3 &&
+              static_cast<int>(ReactSource::BeatTri8) - static_cast<int>(ReactSource::BeatTri1) == 3, "a wave per period, in kGridPeriods order");
+
 // A NaN or infinite frame time (a clock glitch) is a frame that did not
 // happen; anything else is clamped to [0, 0.1] s so one long stall cannot
 // fling an envelope or an accumulator.
@@ -410,6 +445,8 @@ void ReactSignals::reset() {
     seenSections_ = 0;
     lastSection_ = -1;
     sectionPending_ = false;
+    epoch_ = 0;
+    epochHeard_ = false;
     lastSectionBars_ = 0.0f;
     barsInSection_ = 0.0f;
     sectionLength_ = kFirstSectionBars;
@@ -426,6 +463,13 @@ void ReactSignals::reset() {
     keyChange_ = 0.0f;
     hit_.fill(false);
     keyChangeHit_ = false;
+    gridBeats_ = 0.0f;
+    gridMeter_ = 4;
+    gridLocked_ = false;
+    gridLockSeconds_ = 0.0f;
+    gridSwing_ = 0.0f;
+    gridDip_ = 1.0f;
+    gridDipping_ = false;
 }
 
 bool ReactSignals::isTrigger(ReactSource s) {
@@ -566,20 +610,32 @@ void ReactSignals::stepDerived(const GeodeSoundFrame& f, float dt, const sound::
 
     // A section comes back: after a section change Form gives the new section the number of one it heard before
     // (it never names the one just left again, so a changed number is always a new section, an old number a
-    // return). A number that changes with no section change before it is Form starting over (a seek, a new
-    // track), whose old numbers mean nothing now: it forgets them rather than reading a return.
+    // return). A section is seen when the song reaches it: the first id of an epoch, or an id a section change
+    // led to. A number that changes with no section change before it is neither a return nor seen: a paused frame
+    // shows the ids ahead of the speaker, a section Form has made there but nobody has played. When the analysis
+    // starts over (a seek, a new track: the feeling's epoch moves on), Form's old numbers mean nothing now: they are
+    // forgotten rather than read as returns.
+    if (feeling != nullptr) {
+        if (epochHeard_ && feeling->epoch != epoch_) {
+            seenSections_ = 0u;
+            sectionPending_ = false;
+            lastSection_ = -1;
+        }
+        epoch_ = feeling->epoch;
+        epochHeard_ = true;
+    }
     const bool changed = clean(f.sectionChange) > 0.0f;
     if (changed) sectionPending_ = true;
     const int section = std::clamp(static_cast<int>(std::lround(clean(f.sectionId))), 0, kSectionIds - 1);
-    if (lastSection_ >= 0 && section != lastSection_) {
-        if (!sectionPending_) {
-            seenSections_ = 0u;
-        } else if ((seenSections_ & (1u << section)) != 0u) {
-            fire(ReactSource::SectionReturn, 1.0f);
+    if (lastSection_ < 0) {
+        seenSections_ |= 1u << section;
+    } else if (section != lastSection_) {
+        if (sectionPending_) {
+            if ((seenSections_ & (1u << section)) != 0u) fire(ReactSource::SectionReturn, 1.0f);
+            seenSections_ |= 1u << section;
         }
         sectionPending_ = false;
     }
-    seenSections_ |= 1u << section;
     lastSection_ = section;
 
     // How far through the section.
@@ -640,6 +696,71 @@ void ReactSignals::stepDerived(const GeodeSoundFrame& f, float dt, const sound::
             }
         }
     }
+
+    // The beat grid. Unlocked, the position runs on at the last tempo (or holds with none) while the swing fades.
+    const float bpm = std::clamp(clean(f.bpm), 0.0f, GEODE_SOUND_BPM_FASTEST);
+    const float conf = clean(f.beatConf);
+    if (gridLocked_) {
+        gridLocked_ = bpm > 0.0f && conf >= kTrustedBeat;
+        gridLockSeconds_ = 0.0f;
+    } else {
+        gridLockSeconds_ = bpm > 0.0f && conf >= kGridLockOn ? gridLockSeconds_ + dt : 0.0f;
+        gridLocked_ = gridLockSeconds_ >= kGridLockAfter - 1e-4f;
+    }
+    const float beatPhase = std::clamp(clean(f.beatPhase), 0.0f, 1.0f);
+    const auto wrap = [](float b, int meter) {
+        const float phrase = static_cast<float>(kBarsInPhrase * meter);
+        return b - phrase * std::floor(b / phrase);
+    };
+    if (bpm > 0.0f) gridBeats_ += bpm / 60.0f * dt;
+    if (gridLocked_) {
+        // The metre Rhythm's bar shows, and where its grid is in the phrase: whole beats from the phrase phase, the
+        // part beat from the beat phase. A new metre is a jump of the grid like any other.
+        const float barPhase = std::clamp(clean(f.barPhase), 0.0f, 1.0f);
+        const int meter = beat_grid::meterOf(barPhase, beatPhase, gridMeter_);
+        const float phraseBeats = static_cast<float>(kBarsInPhrase * meter);
+        const float target = wrap(std::round(std::clamp(clean(f.phrasePhase), 0.0f, 1.0f) * phraseBeats - beatPhase) + beatPhase, meter);
+        float off = target - wrap(gridBeats_, meter);
+        off -= phraseBeats * std::round(off / phraseBeats);
+        const bool jumped = meter != gridMeter_ || std::fabs(off) >= kGridJumpBeats;
+        if (gridSwing_ > 0.0f && (gridDipping_ || jumped)) {
+            gridDipping_ = true;
+            gridDip_ = std::max(gridDip_ - dt / kGridDipSeconds, 0.0f);
+        }
+        if (gridSwing_ <= 0.0f || (gridDipping_ && gridDip_ <= 0.0f)) {
+            gridBeats_ = target;
+            gridMeter_ = meter;
+            gridDipping_ = false;
+        } else if (!gridDipping_) {
+            gridBeats_ += off * onePoleK(dt, kGridPullSeconds);
+        }
+    } else {
+        gridDipping_ = false;
+    }
+    if (!gridDipping_) gridDip_ = std::min(gridDip_ + dt / kGridDipSeconds, 1.0f);
+    gridBeats_ = wrap(gridBeats_, gridMeter_);
+    const float phraseBeats = static_cast<float>(kBarsInPhrase * gridMeter_);
+    gridSwing_ = std::clamp(gridSwing_ + (gridLocked_ ? dt : -dt) / kGridFadeSeconds, 0.0f, 1.0f);
+    const auto ease = [](float x) { return x * x * (3.0f - 2.0f * x); };
+    const float swing = ease(gridSwing_) * ease(gridDip_);
+    const auto rest = [swing](float wave) { return 0.5f + (wave - 0.5f) * swing; };
+    const auto sine = [](float phase) { return 0.5f + 0.5f * std::cos(kTwoPi * phase); };
+    const auto tri = [](float phase) { return std::fabs(1.0f - 2.0f * phase); };
+    for (size_t k = 0; k < kGridPeriods.size(); ++k) {
+        const float b = gridBeats_ / kGridPeriods[k];
+        const float phase = b - std::floor(b);
+        values_[static_cast<size_t>(ReactSource::BeatSin1) + k] = rest(sine(phase));
+        values_[static_cast<size_t>(ReactSource::BeatTri1) + k] = rest(tri(phase));
+    }
+    const float inBars = gridBeats_ / static_cast<float>(gridMeter_);
+    values_[static_cast<size_t>(ReactSource::BarSin)] = rest(sine(inBars - std::floor(inBars)));
+    values_[static_cast<size_t>(ReactSource::PhraseRamp)] = rest(gridBeats_ / phraseBeats);
+
+    // Band spikes: bassAtt is the band's fast envelope already over its ~4 s running mean (fast/slow), so the spike
+    // is that less one; bass/bassAtt is no such pair here, as both are fast.
+    values_[static_cast<size_t>(ReactSource::BassSpike)] = std::clamp(clean(f.bassAtt) - 1.0f, 0.0f, 1.0f);
+    values_[static_cast<size_t>(ReactSource::MidSpike)] = std::clamp(clean(f.midAtt) - 1.0f, 0.0f, 1.0f);
+    values_[static_cast<size_t>(ReactSource::TrebleSpike)] = std::clamp(clean(f.trebleAtt) - 1.0f, 0.0f, 1.0f);
 }
 
 void ReactionEngine::reset() {
@@ -809,8 +930,6 @@ void ReactionEngine::apply(SceneParams& p) const {
     }
 }
 
-namespace hand {
-
 namespace {
 
 using S = ReactSource;
@@ -820,7 +939,7 @@ struct MomentSources {
     std::array<ReactSource, 12> sources;
     int count;
 };
-constexpr std::array<MomentSources, kPageMoments> kMomentSources{{
+constexpr std::array<MomentSources, kSourceMoments> kMomentSources{{
     {{S::KickEnv, S::Kick, S::Kick2, S::Kick4, S::Kick8, S::Kick16, S::KickToggle, S::KickRandom}, 8},
     {{S::SnareEnv, S::Snare, S::Snare2, S::Snare4, S::SnareToggle}, 5},
     {{S::HatEnv, S::Hat}, 2},
@@ -837,11 +956,11 @@ constexpr std::array<MomentSources, kPageMoments> kMomentSources{{
     {{S::Loudness, S::Vol, S::VolAtt, S::Level, S::Intensity, S::CurvedTime}, 6},
 }};
 
-// Each source's moment, or -1: looked up per route per frame by the director, so a table, not a search.
+// Each source's moment, or -1: looked up per route by the Song events page, so a table, not a search.
 constexpr std::array<int, kReactSourceCount> kOwners = [] {
     std::array<int, kReactSourceCount> owners{};
     for (int& o : owners) o = -1;
-    for (int m = 0; m < kPageMoments; ++m) {
+    for (int m = 0; m < kSourceMoments; ++m) {
         const MomentSources& ms = kMomentSources[static_cast<size_t>(m)];
         for (int i = 0; i < ms.count; ++i) owners[static_cast<size_t>(ms.sources[static_cast<size_t>(i)])] = m;
     }
@@ -852,26 +971,12 @@ std::atomic<std::uint32_t> gMask{0};
 
 }  // namespace
 
-int momentOf(ReactSource s) {
+int momentOfSource(ReactSource s) {
     const int i = static_cast<int>(s);
     return i >= 0 && i < kReactSourceCount ? kOwners[static_cast<size_t>(i)] : -1;
 }
 
-ReactSourceMask sources(std::uint32_t mask) {
-    ReactSourceMask out;
-    for (int i = 0; i < kReactSourceCount; ++i) {
-        const int m = kOwners[static_cast<size_t>(i)];
-        const std::uint32_t owner = m < 0 ? kUnclaimed : (1u << m);
-        out[static_cast<size_t>(i)] = (mask & owner) != 0u;
-    }
-    return out;
-}
-
-// One store of the effective mask, so a reader never sees a mask from one push and has-user from another.
-void setGlobal(std::uint32_t mask, bool hasUser) { gMask.store(hasUser ? mask & kAll : 0u, std::memory_order_relaxed); }
-std::uint32_t global() { return gMask.load(std::memory_order_relaxed); }
-
-ReactSource trigger(Moment m) {
+ReactSource momentTrigger(Moment m) {
     const int i = static_cast<int>(m);
     switch (m) {
         case Moment::Beat: return ReactSource::Beat;
@@ -881,13 +986,20 @@ ReactSource trigger(Moment m) {
         case Moment::KeyChange: return ReactSource::KeyHue;
         default: break;
     }
-    if (i < 0 || i >= kPageMoments) return ReactSource::Bass;
+    if (i < 0 || i >= kSourceMoments) return ReactSource::Bass;
     const MomentSources& ms = kMomentSources[static_cast<size_t>(i)];
     for (int k = 0; k < ms.count; ++k) {
         if (reactSourceInfo(ms.sources[static_cast<size_t>(k)]).event) return ms.sources[static_cast<size_t>(k)];
     }
     return ms.sources[0];
 }
+
+namespace hand {
+
+void setGlobal(std::uint32_t mask, bool hasUser) {
+    gMask.store(hasUser && owns(mask) ? kAll : 0u, std::memory_order_relaxed);
+}
+std::uint32_t global() { return gMask.load(std::memory_order_relaxed); }
 
 }  // namespace hand
 
@@ -915,7 +1027,7 @@ std::uint32_t MomentWatch::step(const ReactSignals& signals) {
         if (m == static_cast<int>(Moment::KeyChange)) {
             e = {signals.keyChange(), signals.keyChangeHit(), true};
         } else {
-            const ReactSource s = hand::trigger(static_cast<Moment>(m));
+            const ReactSource s = momentTrigger(static_cast<Moment>(m));
             e = {signals.value(s), signals.hit(s), ReactSignals::isTrigger(s)};
         }
     }

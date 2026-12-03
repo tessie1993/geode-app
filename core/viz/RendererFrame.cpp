@@ -22,6 +22,7 @@
 #include "viz/panel/ParamRandomizer.hpp"
 #include "viz/gl/Quad.hpp"
 #include "viz/gl/SceneTarget.hpp"
+#include "viz/director/DirectorStyle.hpp"
 #include "viz/director/TransitionChoice.hpp"
 
 namespace geode::viz {
@@ -29,6 +30,10 @@ namespace geode::viz {
 namespace {
 // Endless zoom fades in and out over this long when it is switched, on the wall clock.
 constexpr float kDiveFadeSeconds = 0.6f;
+const std::string kNoScene;
+// The last stand-in: every free style marches, so this is the one shader style that does not, a single pass of
+// waves on water. It is Pro: shown only when the style on screen and every proven free style will not do.
+const std::string kLightScene = catalogue::kPool;
 // Liquid mode's hand and sound on the flow (clip units per second into FlowField's kicks), and the
 // radius of each kind of kick: a drag moves the liquid about as fast as the finger.
 constexpr float kLiquidPush = 1.0f;
@@ -106,6 +111,8 @@ float Renderer::beginFrame(double timeSeconds) {
             }
             if (heard) {
                 heard->thread().setPlayerSource(player);
+                heard->thread().setAutoGain(sound::player::autoGainSource(
+                    player, fedOutputMix_.load(std::memory_order_relaxed), sound::player::micSource()));
                 heard->thread().setFadeGain(sound::player::fadeGain());
             }
             if (player) fade = sound::player::fadeGain();
@@ -121,6 +128,7 @@ float Renderer::beginFrame(double timeSeconds) {
             // keep the picture moving (the clock runs on its presence) or its reactions fed.
             soundReader_.forget(soundFrame_, soundEmotion_, soundHits_);
             soundHeard_ = false;
+            frameInputGain_ = 1.0f;
             trimmedValid_ = false;
             sectionChangeOwed_ = false;
             lastListen_ = -1;
@@ -144,15 +152,21 @@ float Renderer::beginFrame(double timeSeconds) {
         frameLayerBlend_ = layerBlend_;
         frameTransitionId_ = transitionId_;
         frameTransitionDurationMs_ = transitionDurationMs_;
-        // The samples heard since the last frame reach this frame's scenes once; none heard, no PCM (PcmHandoff).
-        framePcmCount_ = pcm_.take(pcmDeliverScratch_.data(), pcmSideScratch_.data());
+        // The samples heard since the last frame reach this frame's scenes once; none heard, no PCM (PcmHandoff), and
+        // through the automatic input gain the frame's hop was heard through: the raw PCM is what the analysis heard.
+        // readSound() above set that gain this frame, from the hop at the listen position, which is where the samples
+        // taken here end (both read up to it): no frame of lag. A frame with no analysis keeps the last gain (1 once
+        // the source is gone).
+        framePcmCount_ = pcm_.take(pcmDeliverScratch_.data(), pcmSideScratch_.data(), frameInputGain_);
     }
     for (const auto& [id, src] : pending) {
         if (Scene* scene = builtScene(id)) scene->setFragmentSource(src);
     }
     applyUnderlayUpload();
+    // An export builds a transition's program when it starts, so its frames do not depend on the driver's pace.
+    compositePass_.setStagedTransitions(!blockingBuilds_.load(std::memory_order_relaxed));
     if (transition_choice::isRandom(frameTransitionId_) && nextRandomTransition_.empty()) {
-        // Drawn and compiled a change ahead, so a library transition's build never lands on the switch frame.
+        // Drawn a change ahead and handed to the transition stager, so its compile is staged before the switch.
         if (transitionRng_ == 0) {
             transitionRng_ = offscreen_.load(std::memory_order_relaxed)
                                  ? 0x5EEDull
@@ -181,6 +195,24 @@ void Renderer::readSound(const sound::SharedAnalysis& heard, float dt, float fad
     const bool heardNow = paused ? soundReader_.readStill(analysis, soundFrame_, soundEmotion_, soundHits_)
                                  : soundReader_.read(analysis, position, soundFrame_, soundEmotion_, soundHits_);
     if (heardNow) soundHeard_ = true;
+    // The analysis runs ahead of the speaker by the sink's buffer (~0.5-1 s, sound/interp/PlayoutClock). While a build
+    // may be under way, its newest hop says whether it already hears the build or the drop, so the drop's style warms
+    // from then (viz/director/DropWarm). One hop read, live only, and only then; nothing drawn ever reads it.
+    buildAhead_ = false;
+    if (sharedSound_ && heardNow && !paused && !offscreen_.load(std::memory_order_relaxed)) {
+        const auto stateOf = [](const GeodeSoundFrame& f) { return std::isfinite(f.sectionState) ? static_cast<int>(std::lround(f.sectionState)) : -1; };
+        const bool maybe = stateOf(soundFrame_) == GEODE_SECTION_BUILD || (std::isfinite(soundFrame_.buildUp) && soundFrame_.buildUp >= 0.25f);
+        const int64_t newest = maybe ? analysis.newestPosition() : -1;
+        if (newest > position) {
+            sound::AnalysisThread::Heard ahead;
+            if (analysis.hopAt(newest, ahead)) {
+                const GeodeSoundFrame& a = ahead.frame;
+                buildAhead_ = sound::dropped(a) || stateOf(a) == GEODE_SECTION_BUILD || stateOf(a) == GEODE_SECTION_DROP ||
+                              (std::isfinite(a.buildUp) && a.buildUp >= sound::Form::kEventFloor);
+            }
+        }
+    }
+    frameInputGain_ = std::pow(10.0f, soundReader_.autoGainDb() / 20.0f);
     if (sectionChangeOwed_ && soundHeard_) {
         // A boundary is the event (the engine's step fired it): Form was reset and cannot fire for eight bars.
         soundFrame_.sectionChange = 1.0f;
@@ -191,15 +223,20 @@ void Renderer::readSound(const sound::SharedAnalysis& heard, float dt, float fad
     if (paused) {
         std::fill(std::begin(soundFrame_.waveform), std::end(soundFrame_.waveform), 0.0f);
     } else {
-        soundWave_.draw(soundFrame_.waveform);
+        soundWave_.draw(soundFrame_.waveform, frameInputGain_);
     }
 }
 
 Scene* Renderer::resolveActiveScene() {
+    // The quarantine and the stand-in below read which styles an override draws.
+    syncShaderOverrides();
     std::string& requestedId = requestedIdScratch_;
     {
+        // The style and its params in one latch: a look the shell sets between two reads never pairs one's new
+        // params with the other's old style (the hold below keeps what the last frame drew).
         std::lock_guard<std::mutex> lock(stateLock_);
         requestedId = requestedSceneId_;
+        frameParams_ = requestedParams_;
     }
     // Picking a style that failed says why again; picking another takes that report down.
     if (requestedId != reportedRequestId_) {
@@ -210,36 +247,85 @@ Scene* Renderer::resolveActiveScene() {
             fail("");
         }
     }
+    // An automatic change waits for its mark on the music's grid while its style stages (viz/director/AutoSwitch).
+    frameGrid_ = soundHeard_ ? change_gate::gridOf(soundFrame_, gateMeter_) : change_gate::Grid{};
+    hearRequest(requestedId);
+    // A style turned off for crashing this driver draws a stand-in, every frame it stays requested: the style on
+    // screen, else a free style proven on this driver, else the light one. An export draws no other.
+    if (prep_.quarantined(requestedId) && !offscreen_.load(std::memory_order_relaxed)) {
+        std::vector<std::string> candidates;
+        for (std::string& id : FreeStyles::process().get()) {
+            if (quarantine_.proven(id)) candidates.push_back(std::move(id));
+        }
+        candidates.push_back(kLightScene);
+        requestedId = prep_.stageFor(requestedId, activeScene_ ? activeScene_->id() : kNoScene, candidates);
+    }
     // Live, a scene not built yet comes back null for a few frames while it is staged; the frame
     // keeps drawing activeScene_ (or a clear when there is none) until it is whole.
+    // Whole before this frame: the frame an automatic change lands on builds nothing.
+    const bool wholeBefore = builtScene(requestedId) != nullptr;
     Scene* requested = readyScene(requestedId);
     requestedPending_ = requested == nullptr;
     sceneJustSwitched_ = false;
+    if (!autoSwitch_.lands(frameGrid_, gateDt_, wholeBefore, requested != nullptr, prep_.failed(requestedId), activeScene_ == nullptr) &&
+        requested != nullptr) {
+        // Whole, and waiting for its mark: the style on screen keeps drawing.
+        requested = activeScene_;
+    }
     if (requested && requested != activeScene_) {
         // The build ran inside this frame: the next one steps by 0, not by the build.
         restartClock();
         const bool cuts = TransitionCatalog::builtIn(frameTransitionId_) == TransitionStyle::Cut;
+        // What Auto's change answers picks how it plays (transition_choice::Event): a drop comes in fast, with a camera
+        // cut where the style flies the rig; a breakdown or an outro eases back slowly. By hand, or in an export (no
+        // Auto cause), as the user set it.
+        const int formState = soundHeard_ && frameGrid_.known ? static_cast<int>(std::lround(soundFrame_.sectionState)) : -1;
+        const transition_choice::Event event = transition_choice::eventOf(autoSwitch_.cause(), formState);
+        if (event == transition_choice::Event::Drop && catalogue::fliesCamera(requested->id())) camera_.cutOnDrop();
         if (!cuts && activeScene_) {
             outgoingScene_ = activeScene_;
             outgoingParams_ = lastFinalParams_;
             transitionStartS_ = frameNowS_;
-            if (transition_choice::isRandom(frameTransitionId_)) {
+            const char* eventId = transition_choice::eventId(frameTransitionId_, event, frameSettings_.reducedMotion);
+            if (*eventId != '\0') {
+                // Built into the composite program: the random pick warmed for the next change waits for it.
+                switchTransitionId_ = eventId;
+            } else if (transition_choice::isRandom(frameTransitionId_)) {
                 switchTransitionId_ = nextRandomTransition_.empty() ? std::string("fade") : nextRandomTransition_;
                 nextRandomTransition_.clear();
             } else {
                 switchTransitionId_ = frameTransitionId_;
             }
-            // An export replays its switches as the user made them: never Auto's longer fade.
-            const bool automatic =
-                !offscreen_.load(std::memory_order_relaxed) && transition_choice::takeAuto(requested->id(), seenAutoMark_);
-            switchTransitionMs_ = transition_choice::durationMs(frameTransitionDurationMs_, automatic);
+            // A library program still compiling: this change crossfades, and never switches look halfway through.
+            if (!compositePass_.transitionReady(switchTransitionId_)) switchTransitionId_ = "fade";
+            // An export replays its switches as the user made them: never Auto's longer fade (hearRequest).
+            switchTransitionMs_ = transition_choice::eventMs(frameTransitionDurationMs_, autoSwitch_.automatic(), event,
+                                                             frameGrid_.known ? frameGrid_.beatSeconds : 0.0f, frameSettings_.reducedMotion);
         }
+        // A style not yet proven on this driver is guarded from its first draw however it was built: a drop's warm the
+        // drop did not use, an Auto hold a newer request replaced, a spare kept from earlier (arm touches nothing for one
+        // proven, armed or drawn by the user's own shader).
+        if (!prep_.overridden(requested->id())) quarantine_.arm(requested->id());
         activeScene_ = requested;
         sceneJustSwitched_ = true;
         // A new style gets about a second of draws even in silence: its build and first load span frames.
         redrawSeconds_ = kRedrawSeconds;
     }
     return activeScene_;
+}
+
+// The frame's request as Auto's hold hears it (viz/director/AutoSwitch). A new one: Auto's own (the shell marked it,
+// with what brought it: a tick, a moment's look or a drop) waits for its mark; one by hand, or any change in an
+// export, lands as soon as it is whole. A saved look of the style on screen is Auto's change of its params alone. A
+// pick by hand of the very style that waits lands it; one of another holds it off the screen for the hand's request.
+void Renderer::hearRequest(const std::string& requestedId) {
+    const bool live = !offscreen_.load(std::memory_order_relaxed);
+    std::string hand = transition_choice::takeHandPick(handPicksSeen_);
+    if (!hand.empty()) hand = catalogue::resolveId(hand);
+    const director::Tuning& tuning = frameSettings_.directorTuning ? *frameSettings_.directorTuning : director::defaultTuning();
+    autoSwitch_.ask(requestedId, activeScene_ ? activeScene_->id() : kNoScene, live, live ? hand : std::string(),
+                    [this](const std::string& id) { return transition_choice::takeAutoCause(id, seenAutoMark_); }, gateDt_, frameGrid_,
+                    change_gate::rulesOf(tuning));
 }
 
 // What the scenes hear: the live frame, or while Clock control holds the last frame, the sound the last drawn frame
@@ -268,8 +354,8 @@ SceneParams Renderer::resolveParams(float dt, float wallDt) {
     {
         // The frame latch: the shell's latest params, morph and configs reach the resolver as copies.
         std::lock_guard<std::mutex> lock(stateLock_);
-        requested = requestedParams_;
-        if (morphRequested_) {
+        requested = autoSwitch_.params(frameParams_);
+        if (morphRequested_ && !autoSwitch_.holdsMorph()) {
             resolver_.beginMorph(morphRequestSec_);
             morphRequested_ = false;
         }
@@ -324,13 +410,24 @@ SceneParams Renderer::resolveParams(float dt, float wallDt) {
         std::lock_guard<std::mutex> lock(responderLock_);
         responderStatus_ = resolver_.responder().status();
     }
+    autoSwitch_.drew(requested);
     if (out.styleMoments > 0) {
+        autoSwitch_.moment(frameGrid_);
         // The intent first, so a take that sees the count finds the moment's intent with it.
         {
             std::lock_guard<std::mutex> guard(directorIntentLock_);
             directorIntent_ = resolver_.director().styleIntent();
         }
         directorStyleMoments_.fetch_add(out.styleMoments, std::memory_order_acq_rel);
+    }
+    {
+        // Match energy and the drop's warm (viz/director/StyleEnergy, DropWarm): what Auto's timer draws lean toward,
+        // and while a build is heard (here, or ahead in the analysis) the style its drop will bring. Live only.
+        const bool live = !offscreen_.load(std::memory_order_relaxed);
+        const Director& director = resolver_.director();
+        if (live) director::publishLean(director.energyLean());
+        dropWarm_.step(live, director.building() || buildAhead_, wallDt,
+                       [&director] { return director::foresee(director.foreseenDrop()); });
     }
     // The knobs' live modulation for the shell's second arc: an on-screen surface's, never an export's.
     if (!offscreen_.load(std::memory_order_relaxed)) macrobank::publishLive(out.knobMods);
@@ -442,6 +539,39 @@ void Renderer::resolveLayerScene() {
     }
 }
 
+// A drop's style, foreseen during a build, staged before its drop as the layer is (viz/director/DropWarm): once the
+// requested style is whole and nothing leaves, one target at a time inside the frame's build budget, and only while the
+// stager works for nobody else, so it never takes the layer's or Liquid's next style's staging from them. Its build is
+// quiet: no error shown for a style the user never asked for, never an inline build (one that would is abandoned). A
+// warm let go unused is evicted, unless something else draws it or asks for it.
+void Renderer::stageDropWarm() {
+    const std::string gone = dropWarm_.takeLetGo();
+    const std::string& warm = dropWarm_.id();
+    if (warm.empty() && gone.empty()) return;
+    std::string requestedId;
+    {
+        std::lock_guard<std::mutex> lock(stateLock_);
+        requestedId = requestedSceneId_;
+    }
+    if (!gone.empty() && gone != requestedId && gone != warm && gone != bornSceneId_ && gone != layerAsked_) {
+        const Scene* s = builtScene(gone);
+        if (s != nullptr && s != heldScene_ && s != heldLayer_) dropScene(gone);  // dropScene keeps what draws
+    }
+    if (!dropWarm_.stages(requestedId, activeScene_ ? activeScene_->id() : kNoScene, builtScene(warm) != nullptr, prep_.failed(warm),
+                          requestedPending_, outgoingScene_ != nullptr)) {
+        return;
+    }
+    if (prep_.active() && prep_.target() != warm) return;
+    quietBuild_ = true;
+    quietGaveUp_ = false;
+    readyScene(warm);
+    quietBuild_ = false;
+    if (quietGaveUp_) {
+        dropWarm_.abandon();
+        quietGaveUp_ = false;
+    }
+}
+
 bool Renderer::ensureTargets() {
     if (!fboA_.ensure(renderWidth_, renderHeight_)) return false;
     // The outgoing style's target lives only while a transition runs, as the layer's (fboL_) lives only
@@ -491,6 +621,7 @@ float Renderer::drawSecondaryTargets(const SceneParams& p, float dt) {
         glClear(GL_COLOR_BUFFER_BIT);
         const SceneTarget target(fboL_.fbo(), renderWidth_, renderHeight_);
         layerScene_->draw(static_cast<float>(timeSeconds_));
+        quarantine_.drew(layerScene_->id());
     }
     if (outgoingScene_) {
         progress = std::clamp(static_cast<float>((frameNowS_ - transitionStartS_) * 1000.0 / switchTransitionMs_), 0.0f, 1.0f);
@@ -506,6 +637,7 @@ float Renderer::drawSecondaryTargets(const SceneParams& p, float dt) {
             bindSecondaryTarget();
             const SceneTarget target(fboB_.fbo(), renderWidth_, renderHeight_);
             outgoingScene_->draw(static_cast<float>(timeSeconds_));
+            quarantine_.drew(outgoingScene_->id());
         }
     }
     return progress;
@@ -550,6 +682,7 @@ void Renderer::drawSceneTarget(Scene& scene, const SceneParams& p, float dt) {
     // After the trail pass: its echo trades fboA_'s framebuffer for its own.
     const SceneTarget target(fboA_.fbo(), renderWidth_, renderHeight_);
     scene.draw(static_cast<float>(timeSeconds_));
+    quarantine_.drew(scene.id());
 }
 
 void Renderer::composite(const SceneParams& p, float progress, GLuint targetFbo, GLuint liquidTex) {
@@ -607,6 +740,10 @@ void Renderer::composite(const SceneParams& p, float progress, GLuint targetFbo,
     src.cameraA = !activeScene_->drawsCamera();
     src.cameraB = !other->drawsCamera();
     src.cameraL = !layer->drawsCamera();
+    src.outputHeight = static_cast<float>(height_);
+    src.ratio = in.ratio;
+    // Settings › Performance's extra effects: Edge glow's four fetches a pixel are one of the optional costs.
+    src.extraEffects = userPostFx_.load(std::memory_order_relaxed);
     in.terms = composite::describe(src);
     // W00: read this frame's latched underlay straight from CompositePass (it owns the texture -
     // see CompositePass.hpp), the same way uFlow above is read from Overlays.
@@ -668,8 +805,20 @@ void Renderer::stepCamera(const SceneParams& p, float dt) {
 }
 
 void Renderer::render(double timeSeconds, GLuint targetFbo) {
+    buildClock_.frameBegun(monotonicSeconds());
+    renderFrame(timeSeconds, targetFbo);
+    buildClock_.frameEnded(monotonicSeconds());
+}
+
+void Renderer::renderFrame(double timeSeconds, GLuint targetFbo) {
     repeated_ = false;
+    frameBuilds_.beginFrame();
+    // A style turned off after this renderer reported on the request: say it again.
+    // A style Auto's change waits for stays guarded until its first draws, as one switched in on its build frame; so
+    // does a drop's style warmed ahead of its drop.
+    if (quarantine_.frame(prep_.target(), monotonicSeconds(), autoSwitch_.held(), dropWarm_.id()) && applyQuarantine()) reportedRequestId_.clear();
     const float wallDt = beginFrame(timeSeconds);
+    gateDt_ = wallDt;
     // The picture's step drives the responder, the waves and the sound; the simulations step by it through the
     // scene clock's scale (never backwards).
     const float musicDt = wallDt * musicRate_;
@@ -682,6 +831,16 @@ void Renderer::render(double timeSeconds, GLuint targetFbo) {
         restartClock();
     }
     Scene* scene = resolveActiveScene();
+    // Transition programs compile on a frame no scene was built in and that did not switch: one stager's blocking
+    // compile per frame at most, and the switch frame's draw is not held up by one.
+    if (compositePass_.stagingTransitions() &&
+        frameBuilds_.transitionsMayStep(stager_.idle(), sceneJustSwitched_, requestedPending_ && prep_.active())) {
+        // Out of the same clock as the scene builds: what this frame has left once its draw and any build so far are in.
+        const double now = monotonicSeconds();
+        compositePass_.stepTransitions(now, buildClock_.slice(budgetFps()));
+        buildClock_.built(monotonicSeconds() - now);
+        frameBuilds_.transitionsStepped();
+    }
     if (sceneJustSwitched_) {
         // A new scene starts its clock at rest, and this frame's step with it.
         sceneClock_.reset();
@@ -694,7 +853,9 @@ void Renderer::render(double timeSeconds, GLuint targetFbo) {
     // Staging, a fresh switch, a transition's two scenes or a secondary's compiles: not the phone's pace.
     // A target that gave up staging (ScenePrep::Block) and still will not build is not settling.
     const bool staging = requestedPending_ && prep_.active() && prep_.attempts() < ScenePrep::kMaxAttempts;
-    if (staging || sceneJustSwitched_ || outgoingScene_ || !stager_.idle()) noteSettling();
+    if (staging || sceneJustSwitched_ || outgoingScene_ || !stager_.idle() || compositePass_.stagingTransitions()) {
+        noteSettling();
+    }
     if (!offscreen_.load(std::memory_order_relaxed)) logResidency(wallDt);
     if (!scene || !ensureTargets()) {
         stillDrawn_ = false;
@@ -707,6 +868,7 @@ void Renderer::render(double timeSeconds, GLuint targetFbo) {
     const SceneParams p = resolveParams(musicDt, wallDt);
     applyPendingFluidInjection();
     resolveLayerScene();
+    stageDropWarm();
     if (!layerScene_) heldLayer_ = nullptr;
     // Still: the clock is stopped and nothing the scenes draw from changed since the last frame.
     std::array<float, SceneParams::kFieldCount> wire;
@@ -954,7 +1116,9 @@ GLuint Renderer::drawBorn(Scene& scene, const SceneParams& p, float dt) {
     if (bornSceneId_.empty()) {
         std::vector<std::string> pool;
         for (const std::string& id : catalogue::allIds()) {
-            if (id != scene.id() && catalogue::isShaderStyle(id) && !catalogue::isMarched(id) && registry_.knows(id)) pool.push_back(id);
+            if (id != scene.id() && catalogue::isShaderStyle(id) && !catalogue::isMarched(id) && registry_.knows(id) && !prep_.failed(id)) {
+                pool.push_back(id);
+            }
         }
         if (pool.empty()) return sceneShown_;
         bornSceneId_ = pool[static_cast<size_t>(bornClock_.rollSeed() % pool.size())];
@@ -972,6 +1136,7 @@ GLuint Renderer::drawBorn(Scene& scene, const SceneParams& p, float dt) {
     updateScene(*next, sceneSound(p), dt);
     const SceneTarget target(bornFbo_.fbo(), renderWidth_, renderHeight_);
     next->draw(static_cast<float>(timeSeconds_));
+    quarantine_.drew(next->id());
     return bornFbo_.tex();
 }
 

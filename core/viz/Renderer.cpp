@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <ctime>
 #include <utility>
 
 #include "output/PreRoll.hpp"
@@ -12,6 +13,7 @@
 #include "util/Trace.hpp"
 #include "viz/gl/BuildReport.hpp"
 #include "viz/styles/catalogue/Catalogue.hpp"
+#include "viz/director/AutoPlan.hpp"
 #include "viz/director/DirectorStyle.hpp"
 #include "viz/gl/GlProber.hpp"
 #include "viz/glsl/ShaderOverrides.hpp"
@@ -30,6 +32,10 @@ constexpr int kOwnRingMs = 1000;
 constexpr int kOwnRingFrames = sound::budget::ringFrames(kOwnRingMs, sound::budget::kCaptureRateHz);
 static_assert(kOwnRingFrames == 1 << 16, "a renderer's own ring changed size");
 constexpr int kOwnRingRunway = 1 << 14;
+// The app build, from app/build.gradle.kts: an update gets a fresh quarantine (its shaders may be fixed).
+#ifndef GEODE_APP_BUILD
+#define GEODE_APP_BUILD "dev"
+#endif
 }  // namespace
 
 Renderer::Renderer(AAssetManager* assets, std::string cacheDir)
@@ -186,15 +192,10 @@ bool Renderer::endPreRoll(int64_t rangeStartMs) {
     {
         std::lock_guard<std::mutex> lock(soundLock_);
         if (!ownSound_ || ownRing_->headFrames() <= 0) return false;
-        sound::AnalysisThread& analysis = ownSound_->thread();
-        analysis.pump(0.0f);
-        ownUnpumped_ = 0;
-        soundReader_.heardThrough(analysis, ownRing_->headFrames());
-        if (output::preRollFor(rangeStartMs).boundary) {
-            analysis.trackBoundary();
-            analysis.pump(0.0f);
+        if (output::endPreRoll(ownSound_->thread(), soundReader_, ownRing_->headFrames(), output::preRollFor(rangeStartMs))) {
             sectionChangeOwed_ = true;
         }
+        ownUnpumped_ = 0;
     }
     std::lock_guard<std::mutex> lock(stateLock_);
     pcm_.clear();
@@ -237,6 +238,7 @@ int Renderer::takeDirectorStyleMoments() {
     if (moments > 0) {
         std::lock_guard<std::mutex> guard(directorIntentLock_);
         director::publishStyleIntent(directorIntent_);
+        transition_choice::noteMoment(directorIntent_.drop);
     }
     return moments;
 }
@@ -396,6 +398,12 @@ void Renderer::syncShaderOverrides() {
     // An edited source may build where the last one failed.
     prep_.forgive();
     const auto overrides = shader_overrides::snapshot();
+    std::vector<std::string> overridden;
+    for (const auto& entry : overrides) {
+        overridden.push_back(entry.first);
+        quarantine_.leave(entry.first);
+    }
+    prep_.setOverridden(std::move(overridden));
     const std::string stock;
     for (auto& [id, scene] : scenes_) {
         const auto found = overrides.find(id);
@@ -411,6 +419,7 @@ void Renderer::onSurfaceCreated() {
     stillDrawn_ = false;
     profile_ = deviceGl_.profileWithCurrentContext();
     GEODE_LOGI(kTag, "surface created: %s", profile_.summary().c_str());
+    openQuarantine();
     // A new surface rebuilds every program and texture on its first frames.
     noteSettling();
     // The shell's label belongs to the old surface's collectors: say the mode again on the new one.
@@ -473,6 +482,7 @@ void Renderer::onSurfaceCreated() {
     quadVert_ = *quadVert;
     if (!trailPass_.create(assets_, &programCache_, *fadeVert, &error)) fail(error);
     if (!compositePass_.create(*fadeVert, &error)) fail(error);
+    compositePass_.onContext(stager_.parallel());
     // The glass sheet's blur is an extra: without it the sheet shows the visual unblurred through its tint.
     if (!uiBlurPass_.create(assets_, &programCache_, *fadeVert, &error)) GEODE_LOGW(kTag, "ui blur off: %s", error.c_str());
     // Liquid mode: half float where this GPU renders it, so a deep pour-back does not band.
@@ -647,7 +657,7 @@ void Renderer::trimScenes(const std::string& keepId, TrimShed shed) {
         layerId = layerSceneId_;
     }
     const auto pinned = [&](const std::string& id) {
-        if (id == keepId || id == requestedId || id == layerId || id == bornSceneId_) return true;
+        if (id == keepId || id == requestedId || id == layerId || id == bornSceneId_ || id == dropWarm_.id()) return true;
         const Scene* s = builtScene(id);
         return s != nullptr && (s == activeScene_ || s == outgoingScene_ || s == layerScene_);
     };
@@ -701,6 +711,29 @@ Scene* Renderer::builtScene(const std::string& id) {
     return nullptr;
 }
 
+// Once per renderer, on its first context (the driver's name needs one). The first renderer in the process
+// sets aside what a dead process left; every renderer then keeps the quarantined styles off for good.
+void Renderer::openQuarantine() {
+    if (quarantine_.isOpen() || cacheDir_.empty()) return;
+    const GlIdentity identity = prober::identity();
+    quarantine_.open(StyleQuarantine::dirFor(cacheDir_, identity, GEODE_APP_BUILD), identity.renderer,
+                     static_cast<long long>(std::time(nullptr)));
+    applyQuarantine();
+}
+
+bool Renderer::applyQuarantine() {
+    bool added = false;
+    for (const std::string& id : quarantine_.quarantined()) {
+        // Auto never draws it, on any renderer of the process.
+        auto_plan::markOff(id);
+        if (prep_.quarantined(id)) continue;
+        GEODE_LOGW(kTag, "%s is off: it crashed this graphics driver twice", id.c_str());
+        prep_.fail(id, build_report::text(id, build_report::Stage::Crash, ""), ScenePrep::Lasting::Yes);
+        added = true;
+    }
+    return added;
+}
+
 // A live frame's way to the scene it wants: the built scene, or null while it is still being
 // staged (the caller keeps drawing what it drew). Each call does a bounded slice of work: one
 // attempt (setup plus the programs already compiled) or one budgeted ProgramStager step. Exports
@@ -718,6 +751,11 @@ Scene* Renderer::readyScene(const std::string& id) {
     }
     // A style that did not build is not built again every frame: the caller keeps what it drew.
     if (prep_.failed(id)) return nullptr;
+    // A secondary target after the transitions compiled this frame: staged next frame.
+    if (!frameBuilds_.sceneMayStage()) return nullptr;
+    frameBuilds_.sceneWorked();
+    // Until its first frames are drawn, a death in the driver is blamed on this style; a user's shader is not.
+    if (!prep_.overridden(id)) quarantine_.arm(id);
     Scene* scene = nullptr;
     if (blockingBuilds_.load(std::memory_order_relaxed)) {
         scene = sceneFor(id);
@@ -727,22 +765,34 @@ Scene* Renderer::readyScene(const std::string& id) {
         switch (prep_.next(stager_.idle(), now, stager_.progress())) {
             case ScenePrep::Step::Wait: {
                 const util::TraceSection section("geode.stagerStep");
-                stager_.step(now);
+                stager_.step(now, buildClock_.slice(budgetFps()));
+                buildClock_.built(monotonicSeconds() - now);
                 return nullptr;
             }
             case ScenePrep::Step::GiveUp:
+                // A drop's warm gives up quietly: no report, and the style is not marked failed for the user's pick.
+                if (quietBuild_) {
+                    quietGaveUp_ = true;
+                    break;
+                }
                 failBuild(id, build_report::text(id, build_report::Stage::Stall, ""));
                 break;
             case ScenePrep::Step::Attempt:
                 scene = attemptScene(id);
                 break;
             case ScenePrep::Step::Block:
+                // A drop's warm never builds inline: the hitch would land in the build, before any drop.
+                if (quietBuild_) {
+                    quietGaveUp_ = true;
+                    break;
+                }
                 GEODE_LOGW(kTag, "%s kept deferring its programs; building it inline", id.c_str());
                 scene = sceneFor(id);
                 break;
         }
+        buildClock_.built(monotonicSeconds() - now);
     }
-    if (scene || prep_.failed(id)) {
+    if (scene || prep_.failed(id) || quietGaveUp_) {
         prep_.done();
         stager_.clear();
     }
@@ -802,14 +852,17 @@ Scene* Renderer::admitReported(const std::string& id, std::unique_ptr<Scene> sce
     if (!scene || scene->buildFailed()) {
         failBuild(id, build_report::of(id, errors));
     } else {
-        for (const auto& message : errors) fail(message);
+        // A drop's warm (quietBuild_) reports nothing: the user never asked for it.
+        if (!quietBuild_) {
+            for (const auto& message : errors) fail(message);
+        }
     }
     return admitBuilt(id, std::move(scene));
 }
 
 void Renderer::failBuild(const std::string& id, const std::string& report) {
     prep_.fail(id, report);
-    fail(report);
+    if (!quietBuild_) fail(report);
 }
 
 // A scene that did not build (no scene, or its program failed: the error is already reported) is
@@ -858,6 +911,8 @@ std::unique_ptr<Scene> Renderer::buildScene(const std::string& id) {
 }
 
 void Renderer::releaseScenes() {
+    // Builds dropped with their scenes (a lost context, a closed view) ended without a crash.
+    quarantine_.release();
     stager_.clear();
     prep_.done();
     for (auto& entry : scenes_) entry.second->release();

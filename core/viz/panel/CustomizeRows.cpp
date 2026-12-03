@@ -54,7 +54,6 @@ const std::vector<Control>& table() {
         {"Life", W::Slider, "life", nullptr, kOwn, R::Always, false},
         {"Mirror", W::Check, "mirror", nullptr, kOwn, R::Always, false},
         {"Tile", W::Slider, "tile", nullptr, kOwn, R::Always, false},
-        {"Pixelate", W::Slider, "pixelate", nullptr, kOwn, R::Always, false},
         // Grow & layers: shapes the family libraries draw (catalogue::Scope::FamilyForm), Formula the styles that keep formulas.
         {"Spawn", W::Slider, "spawn", nullptr, kOwn, R::Always, false},
         {"Fractal", W::Slider, "fractal", nullptr, kOwn, R::Always, false},
@@ -63,6 +62,13 @@ const std::vector<Control>& table() {
         {"Formula", W::Slider, "formula", nullptr, kOwn, R::Always, false},
         // Shapes: how far the shape graph melts into a raymarched style's form (catalogue::Scope::Shapes).
         {"Shapes", W::Slider, "shapes", nullptr, kOwn, R::Always, false},
+        // The style knobs (catalogue::Scope::KnobPulse .. KnobSpace): each shows where the style reads it; 0.5 is as tuned.
+        {"Pulse", W::Slider, "knobPulse", nullptr, kOwn, R::Always, false, "customize_knob_pulse"},
+        {"Texture", W::Slider, "knobTexture", nullptr, kOwn, R::Always, false, "customize_knob_texture"},
+        {"Flow", W::Slider, "knobFlow", nullptr, kOwn, R::Always, false, "customize_knob_flow"},
+        {"Tone", W::Slider, "knobTone", nullptr, kOwn, R::Always, false, "customize_knob_tone"},
+        {"Build", W::Slider, "knobBuild", nullptr, kOwn, R::Always, false, "customize_knob_build"},
+        {"Space", W::Slider, "knobSpace", nullptr, kOwn, R::Always, false, "customize_knob_space"},
         {"Particle shape", W::Chips, "particleShape", nullptr, kOwn, R::Always, false},
         {"Particle size", W::Slider, "particleSize", nullptr, kOwn, R::Always, false},
         {"Density", W::Slider, "density", nullptr, kOwn, R::Always, false},
@@ -141,6 +147,11 @@ const std::vector<Control>& table() {
         {"Duotone", W::Check, "duotone", "Two-colour", kOwn, R::Always, false},
         {"Solarize", W::Check, "solarize", nullptr, kOwn, R::Always, false},
         {"Invert", W::Check, "invert", "Invert colours", kOwn, R::Always, false},
+        // The screen effects (Stylise): off at 0 on every style.
+        {"Edge glow", W::Slider, "edgeGlow", nullptr, kOwn, R::Always, false, "customize_edge_glow"},
+        {"Edge hue", W::Slider, "edgeHue", nullptr, kOwn, R::Always, false, "customize_edge_hue"},
+        {"Halftone", W::Slider, "halftone", nullptr, kOwn, R::Always, false, "customize_halftone"},
+        {"Dot size", W::Slider, "halftoneSize", nullptr, kOwn, R::Always, false},
         {"Glide time", W::Slider, "paramFadeSec", nullptr, kSeconds, R::Always, false},
         // Liquid
         {"Flow field on", W::Liquid, "flowEnabled", "Liquid mode", kOwn, R::Always, false},
@@ -188,7 +199,6 @@ const std::vector<Control>& table() {
         {"@macro_editor", W::Piece, "", "macro_editor_title", kOwn, R::Always, false},
         {"@palette_maker", W::Piece, "", "customize_your_colours", kOwn, R::Unsearched, false},
         {"@song_events", W::Piece, "", "customize_song_events", kOwn, R::Always, false},
-        {"@moments", W::Piece, "", "customize_moments", kOwn, R::Always, false},
         {"@rise_fall", W::Piece, "", "", kOwn, R::Always, false},
         {"@transition_style", W::Piece, "", "", kOwn, R::Always, false},
         {"@transition_length", W::Piece, "", "customize_transition_length", kSeconds, R::Transition, false},
@@ -364,7 +374,10 @@ std::string rows(std::string_view keys, const SceneParams& p, const RowContext& 
         // A name the map has and this table does not: nothing, rather than a wrong widget.
         if (!c || !reachesHere(*c, p, ctx) || !ruleHolds(*c, p, ctx)) continue;
         switch (c->widget) {
-            case Widget::Slider: sliderRow(out, *c, p); break;
+            case Widget::Slider:
+                sliderRow(out, *c, p);
+                if (c->tip) out += std::string("HINT|") + c->key + "|" + cell(panel::ref(c->tip)) + "\n";
+                break;
             case Widget::IntSlider: intRow(out, *c, p); break;
             case Widget::Check: checkRow(out, *c, p); break;
             case Widget::Chips: choiceRow(out, "CHIPS", *c, p); break;

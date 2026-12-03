@@ -65,8 +65,8 @@ object ModulationNative {
     ): IntArray
 
     /**
-     * What plays on [styleId] (geode_mod_routes_playing): the user's [reactions] (null: Auto) on the hand
-     * [mask]'s sources, the style's own on the rest. [MOD_ROUTE_VALUES] per route.
+     * What plays on [styleId] (geode_mod_routes_playing): the user's [reactions] while the hand [mask] hands them the
+     * matrix, else the style's own (null: Auto). [MOD_ROUTE_VALUES] per route.
      */
     external fun modRoutesPlaying(
         styleId: String,
@@ -90,23 +90,6 @@ object ModulationNative {
         value: Float,
         outMask: IntArray,
     ): String?
-
-    /** Customize › Music's rows, [MOD_MUSIC_VALUES] per moment: mine, route count, strength, on bits, fits bits. */
-    external fun modMusicState(
-        styleId: String,
-        seed: Int,
-        reactions: String?,
-        mask: Int,
-    ): FloatArray
-
-    /** [MOD_RECIPE_ON], [MOD_RECIPE_FITS] and [MOD_RECIPE_OFFERED] for [recipe] on [styleId] over what plays. */
-    external fun modRecipeState(
-        recipe: Int,
-        styleId: String,
-        seed: Int,
-        reactions: String?,
-        mask: Int,
-    ): Int
 
     // Mirrors of GEODE_MOD_LFO_*: a wave's fields.
     const val MOD_LFO_ENABLED: Int = 0
@@ -158,34 +141,19 @@ object ModulationNative {
     /** Mirrors GEODE_MOD_ROUTE_VALUES. */
     const val MOD_ROUTE_VALUES: Int = 9
 
-    // Mirrors of GEODE_MOD_EDIT_*: [modReactionsEdit]'s op.
+    // Mirrors of GEODE_MOD_EDIT_*: [modReactionsEdit]'s op. 3 to 6 are retired.
     const val MOD_EDIT_ROUTE_SET: Int = 0
     const val MOD_EDIT_ROUTE_ADD: Int = 1
     const val MOD_EDIT_ROUTE_REMOVE: Int = 2
-    const val MOD_EDIT_RECIPE_TOGGLE: Int = 3
-    const val MOD_EDIT_MUSIC_TOGGLE: Int = 4
-    const val MOD_EDIT_MUSIC_STRENGTH: Int = 5
-    const val MOD_EDIT_MUSIC_RESET: Int = 6
     const val MOD_EDIT_CLEAR: Int = 7
-
-    /** Mirrors GEODE_MOD_RECIPE_ON: every route the recipe would add to the style already plays. */
-    const val MOD_RECIPE_ON: Int = 1
-
-    /** Mirrors GEODE_MOD_RECIPE_FITS: turning the recipe on stays within the matrix. */
-    const val MOD_RECIPE_FITS: Int = 2
-
-    /** Mirrors GEODE_MOD_RECIPE_OFFERED: the recipe has a route the style can show. */
-    const val MOD_RECIPE_OFFERED: Int = 4
-
-    /** Mirrors GEODE_MOD_MUSIC_VALUES. */
-    const val MOD_MUSIC_VALUES: Int = 5
 
     /** Mirrors GEODE_MOD_PICKER_REACTION: the route editor's target picker. */
     const val MOD_PICKER_REACTION: Int = -2
 
     /**
      * The hand mask for the saved routes [reactions] (null: none saved): 0 with none, [GeodeNative.HAND_ALL] when no mask was saved
-     * beside them ([hasMask] false), else [savedMask]; -1 when the text is no route list any more (geode_mod_hand_load).
+     * beside them ([hasMask] false) or [savedMask] is the route editor's, 0 for the retired Moments page's; -1 when the text
+     * is no route list any more (geode_mod_hand_load).
      */
     external fun modHandLoad(
         reactions: String?,

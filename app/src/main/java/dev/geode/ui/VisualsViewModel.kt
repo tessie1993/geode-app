@@ -145,7 +145,7 @@ class VisualsViewModel
         /** The two-circle gesture's Randomize everything: style, preset, every category; [basicsOnly] without Pro. */
         fun randomizeEverything(basicsOnly: Boolean) = session.randomizeEverything(basicsOnly)
 
-        /** Tap along's roll, free: Customize › Music's randomize (new moments and reactions), Keep respected. */
+        /** Tap along's roll, free: Customize › Music's randomize (new reactions), Keep respected. */
         fun tapAlongRoll() = session.modulation.randomizeParams(CustomizeCategory.MUSIC)
 
         /** Shake to screenshot: saves [still] to Pictures off the main thread; [onSaved] hears whether it landed. */

@@ -10,6 +10,7 @@
 #include "viz/gl/ProgramLoader.hpp"
 #include "viz/styles/shared/SceneCommon.hpp"
 #include "viz/styles/catalogue/StyleCatalog.hpp"
+#include "viz/styles/mycelium/MycoMath.hpp"
 
 namespace geode::viz {
 
@@ -54,6 +55,7 @@ private:
     int height_ = 1;
     float time_ = 0.0f;
     float lastDt_ = 1.0f / 60.0f;
+    myco::TickClock ticks_;
     UniformCache agent_{0};
     UniformCache deposit_{0};
     UniformCache blur_{0};

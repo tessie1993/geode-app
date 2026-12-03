@@ -1,6 +1,5 @@
 #pragma once
 #include <array>
-#include <bitset>
 #include <cstdint>
 
 #include "api/geode_api.h"
@@ -90,13 +89,21 @@ enum class ReactSource {
     // Absolute loudness and drive (core/sound/LufsMeter), none relative to the song: momentary (400 ms) and
     // short-term (3 s) loudness, how busy the texture is, and the drive, the music's magnitude.
     LoudnessMomentary, LoudnessShortTerm, Busy, Drive,
+    // The beat grid: waves on Rhythm's own phases, 0..1, 1 on the beat. Sin/Tri N run once every N beats, aligned to
+    // the bar and phrase (4 is the bar in 4/4); BarSin is once a bar in any metre; PhraseRamp rises through the
+    // 8-bar phrase (a phase, like PhrasePhase). While no beat is locked they glide to 0.5 over about a second, and
+    // over a jump of Rhythm's grid they dip to 0.5 and back rather than race through the beats between.
+    BeatSin1, BeatSin2, BeatSin4, BeatSin8, BeatTri1, BeatTri2, BeatTri4, BeatTri8, BarSin, PhraseRamp,
+    // Band spikes: the band's fast envelope over its ~4 s mean, less one, 0..1 (MilkDrop's bass over bass_att):
+    // a steady band reads 0, a rise to twice its level reads 1.
+    BassSpike, MidSpike, TrebleSpike,
 };
-constexpr int kReactSourceCount = static_cast<int>(ReactSource::Drive) + 1;
+constexpr int kReactSourceCount = static_cast<int>(ReactSource::TrebleSpike) + 1;
 
-// The source catalogue: what the Customize picker, the Events recipes and the saved formats call each
+// The source catalogue: what the Customize picker, Song events and the saved formats call each
 // source. C++ owns it (the user's rule: the reaction feature lives in C++); the shell reads it in
 // viz/modulation/ModCatalog's table and does not keep its own list. `name` is the stable saved name,
-// `group` the picker section (LEVELS, DRUMS, EVENTS, MELODY, CLOCKS, TEXTURE, EQ, RHYTHM, HARMONY, FORM), `event` a trigger
+// `group` the picker section (LEVELS, DRUMS, EVENTS, MELODY, CLOCKS, TEXTURE, EQ, RHYTHM, HARMONY, FORM, BEAT_GRID), `event` a trigger
 // held as an envelope rather than a level, `circle` a value on a circle (a hue, a pitch class, a phase):
 // the route smoothing follows it round the seam (util/Circular.hpp) instead of sweeping back across the
 // whole circle, so the rule is data, not a list in the smoother.
@@ -206,6 +213,9 @@ private:
     unsigned int seenSections_ = 0;
     int lastSection_ = -1;
     bool sectionPending_ = false;
+    // The musical epoch of the last feeling heard (Emotion::State::epoch), and whether one has been heard.
+    uint32_t epoch_ = 0;
+    bool epochHeard_ = false;
     // Section progress: the frame's sectionBars last frame, the bars since the section began, and how long this
     // song's sections have run (bars, learned at each boundary; two phrases until the first boundary is heard).
     static constexpr float kFirstSectionBars = 16.0f;
@@ -225,63 +235,66 @@ private:
     float candidateSeconds_ = 0.0f;
     bool keyKnown_ = false;
     float keyChange_ = 0.0f;
+    // The beat grid: its own position in the phrase (beats), pulled onto Rhythm's; the metre it reads (3 or 4 beats a
+    // bar); whether the beat counts as locked and how long the certainty has held over the lock line; the waves'
+    // swing, 0 (resting at 0.5) … 1; and the dip over a jump of Rhythm's grid, 1 … 0 while it moves there.
+    float gridBeats_ = 0.0f;
+    int gridMeter_ = 4;
+    bool gridLocked_ = false;
+    float gridLockSeconds_ = 0.0f;
+    float gridSwing_ = 0.0f;
+    float gridDip_ = 1.0f;
+    bool gridDipping_ = false;
 };
 
-// ── Customize › Music's moments and the hand mask ───────────────────────────────────────────────────
+// ── Moments: the music's events ─────────────────────────────────────────────────────────────────────
 //
-// The owner's rule: "Auto drives every untouched moment; a hand-set moment shows a 'mine' mark and the
-// director leaves it alone; 'Reset to Auto' is in its ⋮." All of it is native: the moments and
-// the mask here, where the director reads them; the merge with the live DNA and the page's edits in
-// viz/modulation/ReactionDna. Kotlin only labels the rows and passes the mask along.
+// The rows of Song events (viz/modulation/Responder) and the "On a moment" trigger of a wave or an envelope.
 //
 // WHY a moment is a set of sources, not one: the DNA and the director deal routes from every drum signal
 // (the kick's envelope, its hit, every 4th kick, its toggle), and a listener hears all of them as "the
-// kick". The sets never overlap, so a route belongs to at most one moment. Sources no moment claims (the
-// mids, the stereo pan, an EQ band) are the "unclaimed" part, which only the whole-list route editor
-// (Modulate › Reactions) takes over.
+// kick", so Song events lists each of them under its row. The sets never overlap, so a route belongs to at
+// most one moment.
 
-// Wire ordinals, in the page's order; the shell labels them in that order. Append only.
+// Wire ordinals; append only.
 //
-// The first ten are Customize › Music's rows (kPageMoments, GEODE_MUSIC_MOMENTS): they claim sources and take the
-// hand mask's bits. The five after them are the Event Responder's (viz/modulation/Responder): events with no sources
-// of their own to claim, so no saved route or mask changes owner. Beat and Bar come only when a beat is heard.
-// Collide is the picture's own event, not the music's: two Things touched (Responder Bank::hear, fed from
+// The first ten (kSourceMoments) claim sources; a wave or an envelope can be set to fire on them. The five after
+// them are events with no sources of their own to claim. Beat and Bar come only when a beat is heard. Collide is
+// the picture's own event, not the music's: two Things touched (Responder Bank::hear, fed from
 // ThingPool::drainEvents). It has no source and no trigger, so MomentWatch never raises it.
 enum class Moment {
     Kick, Snare, Hat, Bass, Drop, BuildUp, ChordChange, NewSection, Note, Loudness,
     Beat, Bar, Onset, LoudnessPeak, KeyChange, Collide,
 };
-constexpr int kPageMoments = static_cast<int>(Moment::Loudness) + 1;
+constexpr int kSourceMoments = static_cast<int>(Moment::Loudness) + 1;
 constexpr int kMomentCount = static_cast<int>(Moment::Collide) + 1;
 
-using ReactSourceMask = std::bitset<kReactSourceCount>;
+// The moment `s` belongs to, or -1 when no moment claims it. Only the first kSourceMoments claim sources.
+int momentOfSource(ReactSource s);
+// The source a moment is heard on as a trigger: the first event in its set (the kick's hit, a drop, a new section),
+// else its first source (bass, build-up, loudness have no event). Beat, Downbeat, Onset, Surge, and KeyHue for a
+// key change (whose pulse is ReactSignals::keyChange, which MomentWatch reads in its place).
+ReactSource momentTrigger(Moment m);
 
-// The hand mask: bit i is Moment i set by hand; kUnclaimed is every source no moment claims. kAll is the
-// whole list (the route editor's edit, and a list saved before the mask existed).
+// The hand mask, saved beside the user's routes (GEODE_HAND_*): kAll while the user's own list (Customize › Music ›
+// Reactions) plays in place of the style's DNA, 0 while the DNA plays. The retired Moments page saved a bit per
+// moment it owned and left kUnclaimed off; such a mask does not own the matrix, so its list loads as the DNA.
 namespace hand {
 constexpr std::uint32_t kUnclaimed = 1u << 30;
-constexpr std::uint32_t kAll = ((1u << kPageMoments) - 1u) | kUnclaimed;
-constexpr std::uint32_t bit(Moment m) { return 1u << static_cast<int>(m); }
-// Every source the mask hands to the user.
-ReactSourceMask sources(std::uint32_t mask);
-// The moment `s` belongs to, or -1 when no moment claims it. Only the page's moments claim sources.
-int momentOf(ReactSource s);
-// Process-wide like the macro bank and the director, so every renderer's director (screen, export)
-// keeps off the same moments. 0 (nothing the hand's) until the shell pushes the saved mask.
-// A mask counts only while the user has a list of their own (`hasUser`): with none the DNA plays every
-// moment, so a mask left over from a stale or unreadable saved list (#355) must not switch off the
-// director's routes. global() is then 0, whatever mask came with it.
+constexpr std::uint32_t kAll = 0x3FFu | kUnclaimed;
+constexpr bool owns(std::uint32_t mask) { return (mask & kUnclaimed) != 0u; }
+// Process-wide like the macro bank and the director, so every renderer (screen, export) plays the
+// same list and every director keeps off it. 0 until the shell pushes the saved mask. A mask counts only while the
+// user has a list of their own (`hasUser`), so one left over from a stale or unreadable saved list (#355) cannot
+// switch off the director's routes: global() is then 0. Otherwise it is kAll for a mask that owns, else 0.
 void setGlobal(std::uint32_t mask, bool hasUser);
 std::uint32_t global();
-// The source a moment is heard on as a trigger: the first event in its set (the kick's hit, a drop, a new section),
-// else its first source (bass, build-up, loudness have no event). The Responder's: Beat, Downbeat, Onset, Surge, and
-// KeyHue for a key change (whose pulse is ReactSignals::keyChange, which MomentWatch reads in its place).
-ReactSource trigger(Moment m);
 }  // namespace hand
 
-// Customize › Music's moments as triggers, for a wave or an envelope the user set "On a moment" (viz/modulation/Lfo, viz/modulation/Adsr).
-// A moment comes when its trigger (hand::trigger) rises through 0.5, and comes again only after it fell below 0.3: the
-// reaction matrix's Step rule, so a held level is one moment, not one a frame. Silence brings none.
+// The moments as triggers, for a wave or an envelope the user set "On a moment" (viz/modulation/Lfo, viz/modulation/Adsr),
+// and for the Song events rows. A moment comes when its trigger (momentTrigger) rises through 0.5, and comes again
+// only after it fell below 0.3: the reaction matrix's Step rule, so a held level is one moment, not one a frame.
+// Silence brings none.
 class MomentWatch {
 public:
     static constexpr float kRise = edge::kRise;
@@ -298,8 +311,8 @@ private:
 
 class ReactionEngine {
 public:
-    // Room for the style's DNA (its groove, its transient, its bar-count and its melody routes), the user's routes
-    // and the recipes, and the routes the Event Responder compiles its parameter responses into. The DNA still
+    // Room for the style's DNA (its groove, its transient, its bar-count and its melody routes), the user's routes,
+    // and the routes the Event Responder compiles its parameter responses into. The DNA still
     // deals at most StyleDna::kMaxRoutes.
     static constexpr int kRoutes = 256;
     static constexpr int kConfigFloats = 8; // enabled, source, target, mode, amount, curve, attack, release

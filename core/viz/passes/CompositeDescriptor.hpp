@@ -26,6 +26,11 @@ struct Source {
     bool cameraA = false;
     bool cameraB = false;
     bool cameraL = false;
+    // The picture's sizes, for the screen effects: the output's height in pixels, width / height
+    float outputHeight = 0.0f;
+    float ratio = 1.0f;
+    // Settings › Performance's extra effects: off, Edge glow (four fetches a pixel) is left out.
+    bool extraEffects = true;
 };
 
 // The frame's published terms: derived once by the renderer, uploaded as they are by CompositePass.
@@ -60,7 +65,6 @@ inline Descriptor describe(const Source& s) {
     look.ripple = fx.ripple;
     look.kaleidoFolds = kaleido.folds;
     look.kaleidoOn = kaleido.on;
-    look.pixelate = fx.pixelate;
     look.tile = fx.tile;
     look.twist = fx.twist;
     look.twistBend = twist.bend;
@@ -80,6 +84,12 @@ inline Descriptor describe(const Source& s) {
     look.contrast = fx.contrast;
     look.gamma = fx.gamma;
     look.hue = fx.colorShift;
+    look.edgeGlow = s.extraEffects ? fx.edgeGlow : 0.0f;
+    look.edgeHue = fx.edgeHue;
+    look.halftone = fx.halftone;
+    look.halftoneSize = fx.halftoneSize;
+    look.outputHeight = s.outputHeight;
+    look.ratio = s.ratio;
     look.rotation = s.rotation;
     look.flowStrength = s.flowStrength;
     look.time = s.time;

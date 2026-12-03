@@ -12,6 +12,7 @@
 #include "viz/styles/shared/SceneCommon.hpp"
 #include "viz/clock/TimeBase.hpp"
 #include "viz/styles/shader/SceneTerms.hpp"
+#include "viz/styles/shader/StyleKnobs.hpp"
 #include "viz/styles/shader/WorldAssets.hpp"
 
 namespace geode::viz {
@@ -233,7 +234,6 @@ void ShaderScene::uploadParams() {
         const auto b = births::compute(time, p.life);
         uniforms_.setFloats(Uniform::uBirths, 4, uniforms_.arrayCount(Uniform::uBirths, 2 * births::kBirths), b.data());
     }
-    set1f(Uniform::uPixelate, p.pixelate);
     set1f(Uniform::uPosterize, p.posterize);
     set1f(Uniform::uSway, p.sway);
     set1f(Uniform::uDriftX, p.driftX);
@@ -246,7 +246,8 @@ void ShaderScene::uploadParams() {
     set1f(Uniform::uSolarize, flag(p.solarize));
     set1f(Uniform::uContrast, p.contrast);
     set1f(Uniform::uGamma, p.gamma);
-    // The style knobs (lib_scene_uniforms' uKnob) are a GLSL constant at 0.5: nothing to upload.
+    // The style knobs (lib_scene_uniforms' uKnob): only to a program that reads them.
+    uploadStyleKnobs(uniforms_, p);
 }
 
 // Every style is handed these; the ones that read none of them link them away

@@ -103,6 +103,8 @@ float gK;
 float gSwing;
 float gSpace;
 float gJit;
+/** The z bob's share of the 0.25 in ballCentre: gJit * 2, capped at 1 so the bob keeps its 0.6 bound. */
+float gBobJit;
 float gSkin;
 float gTube;
 float gWall;
@@ -125,7 +127,7 @@ vec3 ballCentre(int i, float n) {
     vec2 xy = r * vec2(cos(a), sin(a))
             + gJit * vec2(sin(uTime * 1.3 + h2 * 20.0), cos(uTime * 1.1 + h1 * 20.0));
     // |bob| <= 0.35 + 0.25 = 0.6, the bound the estimate leans on.
-    float bob = 0.35 * sin(uTime * 0.4 + h1 * 9.0) + 0.25 * (gJit * 2.0) * sin(uTime * 1.7 + h2 * 13.0);
+    float bob = 0.35 * sin(uTime * 0.4 + h1 * 9.0) + 0.25 * gBobJit * sin(uTime * 1.7 + h2 * 13.0);
     return vec3(xy, n * MB_P + float(i) * (MB_P / 7.0) + bob);
 }
 
@@ -225,8 +227,8 @@ void main() {
     float fogK = shellMap(nSpace, 0.07, 0.055, 0.04);
     float goo = shellMap(nMorph, 0.0, 0.0, 0.55);
     float skinWarp = shellMap(nWarp, 0.0, 0.0, 0.08);
-    // Half of the 0.25 z bob share above: gJit * 2 <= 1.
-    gJit = shellMap(nTurb, 0.0, 0.0, 0.5);
+    gJit = shellMap(nTurb, 0.0, 0.0, 0.5) + 0.5 * clamp(uTurbulence - 1.0, 0.0, 0.5);
+    gBobJit = min(gJit * 2.0, 1.0);
 
     for (int i = 0; i < MB_BALLS; i++) {
         float b = clamp(sndSpectrum(float(i) / 7.0), 0.0, 1.0);

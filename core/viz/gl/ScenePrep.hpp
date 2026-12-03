@@ -1,5 +1,7 @@
 #pragma once
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <string>
 #include <utility>
 #include <vector>
@@ -20,13 +22,40 @@ namespace geode::viz {
 // inside its time slice. A blocking compile (no GL_KHR_parallel_shader_compile, so the driver
 // compiles on this thread) is capped at one per frame because its cost has no bound we can see
 // in advance; cache loads and parallel kicks are cheap and only the time slice limits them.
+//
+// The slice is what three quarters of the frame budget (stage/SwapPace's FrameBudget: whole refresh
+// periods of Swappy's swap interval, one period when Swappy does not pace; StageCore hands it to the
+// renderer as its paced rate, never the surface's cap) leaves after the frame's own draw, and never more
+// than the fixed 8 ms slice this replaced: that was a whole 120 Hz frame on top of the draw. The last
+// quarter is for work outside render() (the frame's jobs, the swap, the other stages) and for the last
+// piece, which starts while the slice is not spent and so runs past it. The 8 ms cap stays until a
+// phone trace shows a slow frame clock can spare more. The budget is the CPU's: with Swappy
+// pipelining, the GPU's half runs in the next one.
 class BuildBudget {
 public:
-    static constexpr double kFrameSeconds = 0.008;
     static constexpr int kBlockingPerFrame = 1;
+    // The least slice, for a draw that already fills its frame: builds still move, a little a frame.
+    static constexpr double kMinSliceSeconds = 0.001;
+    // The most a frame gives builds: the fixed slice before the budget sized it.
+    static constexpr double kMaxSliceSeconds = 0.008;
+    // The share of the budget the frame's draw and builds may take.
+    static constexpr double kBudgetShare = 0.75;
+    // The rate a frame is sized at before the frame clock says one (the first frames, a free-running surface).
+    static constexpr float kUnpacedFps = 60.0f;
 
-    void begin(double nowS) {
+    // The slice for a frame budgeted at `budgetFps` (0 when not known) whose draw takes `drawSeconds`, of
+    // which builds earlier in the frame already spent `spentSeconds`.
+    static double sliceFor(float budgetFps, double drawSeconds, double spentSeconds = 0.0) {
+        const float fps = std::isfinite(budgetFps) && budgetFps > 0.0f ? budgetFps : kUnpacedFps;
+        const double draw = std::isfinite(drawSeconds) && drawSeconds > 0.0 ? drawSeconds : 0.0;
+        const double spent = std::isfinite(spentSeconds) && spentSeconds > 0.0 ? spentSeconds : 0.0;
+        const double room = std::min(kMaxSliceSeconds, kBudgetShare / static_cast<double>(fps) - draw);
+        return std::max(kMinSliceSeconds, room - spent);
+    }
+
+    void begin(double nowS, double sliceS) {
         startS_ = nowS;
+        sliceS_ = sliceS;
         pieces_ = 0;
         blocking_ = 0;
     }
@@ -34,7 +63,7 @@ public:
     bool allows(double nowS, bool blocking) const {
         if (blocking && blocking_ >= kBlockingPerFrame) return false;
         if (pieces_ == 0) return true;
-        return nowS - startS_ < kFrameSeconds;
+        return nowS - startS_ < sliceS_;
     }
 
     void spend(bool blocking) {
@@ -46,8 +75,37 @@ public:
 
 private:
     double startS_ = 0.0;
+    double sliceS_ = kMinSliceSeconds;
     int pieces_ = 0;
     int blocking_ = 0;
+};
+
+// A live renderer's frame as its builds see it: the draw (a frame's render less the build work in it, the
+// slowest of the last kDrawFrames, so one quick frame does not hand the next a slice the usual draw cannot
+// spare) and the build work this frame has done so far, so each build step gets what the frame still has.
+class BuildClock {
+public:
+    static constexpr int kDrawFrames = 4;
+
+    void frameBegun(double nowS) {
+        startS_ = nowS;
+        buildS_ = 0.0;
+    }
+    void built(double seconds) { buildS_ += seconds; }
+    void frameEnded(double nowS) {
+        draws_[static_cast<size_t>(next_)] = std::max(0.0, nowS - startS_ - buildS_);
+        next_ = (next_ + 1) % kDrawFrames;
+    }
+
+    // `budgetFps`: the frame budget's rate (StageCore's paced rate), never the surface's cap.
+    double slice(float budgetFps) const { return BuildBudget::sliceFor(budgetFps, drawSeconds(), buildS_); }
+    double drawSeconds() const { return *std::max_element(draws_.begin(), draws_.end()); }
+
+private:
+    double startS_ = 0.0;
+    double buildS_ = 0.0;
+    std::array<double, kDrawFrames> draws_{};
+    int next_ = 0;
 };
 
 // The scene a live frame wants but has not built yet, and what this frame does about it.
@@ -107,23 +165,50 @@ public:
         stallSinceS_ = -1.0;
     }
 
+    // Lasting: a style quarantined for crashing this driver (StyleQuarantine), which no new context or
+    // shader edit of another style makes safe to try in this process. A Studio override of the style
+    // itself is a different shader, so it may build (overridden()).
+    enum class Lasting { No, Yes };
+
     // `id` did not build: not asked for again until forgive(). `report` is what the stage says about it.
-    void fail(const std::string& id, const std::string& report = {}) {
-        if (!failed(id)) failed_.emplace_back(id, report);
+    void fail(const std::string& id, const std::string& report = {}, Lasting lasting = Lasting::No) {
+        auto& list = lasting == Lasting::Yes ? lasting_ : failed_;
+        if (!find(list, id)) list.push_back(Failure{id, report});
     }
-    bool failed(const std::string& id) const { return find(id) != nullptr; }
+    bool failed(const std::string& id) const { return find(failed_, id) != nullptr || quarantined(id); }
+    // Off for crashing this driver, and not drawn by an override.
+    bool quarantined(const std::string& id) const { return find(lasting_, id) != nullptr && !overridden(id); }
     // What fail() was told about `id`, said again when the style is picked again; empty for none.
     std::string report(const std::string& id) const {
-        const auto* entry = find(id);
-        return entry ? entry->second : std::string();
+        if (quarantined(id)) return find(lasting_, id)->report;
+        const auto* entry = find(failed_, id);
+        return entry ? entry->report : std::string();
     }
     // True when `text` is the report of a failed style, so it can be taken down for another style.
     bool reported(const std::string& text) const {
         if (text.empty()) return false;
-        return std::any_of(failed_.begin(), failed_.end(), [&](const auto& entry) { return entry.second == text; });
+        const auto same = [&](const Failure& entry) { return entry.report == text; };
+        return std::any_of(failed_.begin(), failed_.end(), same) || std::any_of(lasting_.begin(), lasting_.end(), same);
     }
     // A new context or a changed shader source may build what failed before.
     void forgive() { failed_.clear(); }
+
+    // The styles a Studio shader override draws (viz/glsl/ShaderOverrides).
+    void setOverridden(std::vector<std::string> ids) { overridden_ = std::move(ids); }
+    bool overridden(const std::string& id) const { return std::find(overridden_.begin(), overridden_.end(), id) != overridden_.end(); }
+
+    // The style a live frame stages for `requested`: itself, unless it is quarantined and not already on screen (a
+    // style drawing in this process when a late quarantine lands keeps drawing); else the style on screen, else the
+    // first of `candidates` that has not failed (never the request: it is quarantined); the request again when none will do.
+    template <typename Candidates>
+    const std::string& stageFor(const std::string& requested, const std::string& onScreen, const Candidates& candidates) const {
+        if (!quarantined(requested) || onScreen == requested) return requested;
+        if (!onScreen.empty() && !failed(onScreen)) return onScreen;
+        for (const std::string& candidate : candidates) {
+            if (!candidate.empty() && !failed(candidate)) return candidate;
+        }
+        return requested;
+    }
 
     // True when `id`, a secondary target (the layer, Liquid's next style), must wait because the
     // stager is working for `other`, the other secondary target, which is still wanted. Without this
@@ -144,12 +229,45 @@ private:
     int attempts_ = 0;
     double stallSinceS_ = -1.0;
     int progress_ = 0;
-    const std::pair<std::string, std::string>* find(const std::string& id) const {
-        const auto it = std::find_if(failed_.begin(), failed_.end(), [&](const auto& entry) { return entry.first == id; });
-        return it == failed_.end() ? nullptr : &*it;
+    struct Failure {
+        std::string id;
+        std::string report;
+    };
+    static const Failure* find(const std::vector<Failure>& list, const std::string& id) {
+        const auto it = std::find_if(list.begin(), list.end(), [&](const auto& entry) { return entry.id == id; });
+        return it == list.end() ? nullptr : &*it;
     }
 
-    std::vector<std::pair<std::string, std::string>> failed_;
+    std::vector<Failure> failed_;
+    std::vector<Failure> lasting_;
+    std::vector<std::string> overridden_;
+};
+
+// One frame's turn between a live renderer's two program stagers: the scenes' (readyScene, for the requested
+// scene and the secondaries) and the library transitions' (TransitionPrograms). Each may do one blocking compile
+// a frame, so the frame gets at most one in all only if they take turns; the scenes go first.
+class FrameBuilds {
+public:
+    void beginFrame() {
+        scene_ = false;
+        transitions_ = false;
+    }
+    // readyScene went past a built or failed scene this frame: an attempt, a stager step or an inline build.
+    void sceneWorked() { scene_ = true; }
+    // The transitions may step now, after the requested scene is resolved: only on a frame that built no scene,
+    // did not switch and has none pending. The scenes' stager being idle is not enough: it is idle again on the frame
+    // a Wait step finished its last compile, and on the switch frame (readyScene clears it once the scene is whole).
+    bool transitionsMayStep(bool sceneStagerIdle, bool sceneSwitched, bool scenePending) const {
+        return sceneStagerIdle && !scene_ && !sceneSwitched && !scenePending;
+    }
+    void transitionsStepped() { transitions_ = true; }
+    // A secondary target (the layer, Liquid's next style) stages after the transitions step: it waits a frame when
+    // they took this one.
+    bool sceneMayStage() const { return !transitions_; }
+
+private:
+    bool scene_ = false;
+    bool transitions_ = false;
 };
 
 }  // namespace geode::viz

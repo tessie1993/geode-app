@@ -192,7 +192,6 @@ constexpr Entry kEntries[] = {
      {0, 0, 0, 0, 0, 0}},
     {"Morph jump", "The shape changes to a neighbour", 3, kParam, "MORPH", 0.4f, kPulse, DriveMode::Once, {0, 0, 0, 0, 0, 0}},
     {"Melt into", "One shape melts into another", 3, kThing, nullptr, 0.3f, kSwell, DriveMode::Once, {0, 5, 0, 0, 0, 0}},
-    {"Crunch", "The picture blocks up into big pixels", 3, kParam, "PIXELATE", 0.4f, kSnap, DriveMode::Once, {0, 0, 0, 0, 0, 0}},
     // Light
     {"Flash", "A bright pop that fades", 4, kParam, "BRIGHTNESS", 0.4f, kPulse, DriveMode::Once, {0, 0, 0, 0, 0, 0}},
     {"Colour shift", "The colours step along", 4, kParam, "COLOR_SHIFT", 0.2f, kPulse, DriveMode::Once, {0, 0, 0, 0, 0, 0}},
@@ -200,6 +199,10 @@ constexpr Entry kEntries[] = {
      {0, 0, 0, 0, 0, 0}},
     {"Glow swell", "A slow glow rises and falls", 4, kParam, "BLOOM", 0.6f, kSwell, DriveMode::Long, {0, 0, 0, 0, 0, 0}},
     {"Colour split", "The colour copies slide apart", 4, kParam, "CHROMA_AB", 0.5f, kPulse, DriveMode::Once, {0, 0, 0, 0, 0, 0}},
+    // The screen effects swell slowly, as Glow swell does: a light target is never a kick's pulse (VisualSafety holds their depth).
+    {"Edge flare", "Outlines glow up, then fade", 4, kParam, "edgeGlow", 0.7f, kSwell, DriveMode::Long, {0, 0, 0, 0, 0, 0}},
+    {"Print dots", "The picture slowly breaks into dots, then clears", 4, kParam, "halftone", 0.8f, kSwell, DriveMode::Long,
+     {0, 0, 0, 0, 0, 0}},
     {"Invert sweep", "A band of inverted colour crosses the screen", 4, kFront, nullptr, 0.3f, kSnap, DriveMode::Once,
      {0, 3, 7, 0, 0, 1}},
     // Camera

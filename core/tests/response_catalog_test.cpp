@@ -250,8 +250,8 @@ void theEditsAddATileAndApplyAPreset() {
     check(t == before, "an edit that names nothing hands back what came in");
 
     // A style chip muted on the row (and one on another row) before the reset.
-    const int kick = static_cast<int>(hand::trigger(Moment::Kick));
-    const int snare = static_cast<int>(hand::trigger(Moment::Snare));
+    const int kick = static_cast<int>(momentTrigger(Moment::Kick));
+    const int snare = static_cast<int>(momentTrigger(Moment::Snare));
     const int zoom = static_cast<int>(LfoTarget::Zoom);
     std::vector<char> muted(8192);
     geode_resp_edit(t.c_str(), GEODE_RESP_EDIT_STYLE_MUTE, kick, zoom, 0, 1.0f, muted.data(), static_cast<int>(muted.size()));
@@ -272,6 +272,30 @@ void theEditsAddATileAndApplyAPreset() {
 
 }  // namespace
 
+// Light's two screen-effect tiles: a swell of Edge glow and one of Halftone, each lifting its effect slowly from off, as Glow
+// swell lifts Bloom: a light target is never pulsed on every kick.
+void theScreenEffectsHaveTiles() {
+    const struct {
+        const char* name;
+        const char* target;
+    } tiles[] = {{"Edge flare", "edgeGlow"}, {"Print dots", "halftone"}};
+    for (const auto& tile : tiles) {
+        int at = -1;
+        for (const auto& e : lines(catalog::text(), "entry")) {
+            if (e[4] == tile.name) at = std::stoi(e[1]);
+        }
+        check(at >= 0, std::string(tile.name) + " is a tile");
+        resp::Response r;
+        check(at >= 0 && catalog::make(at, 0, r) && r.kind == resp::kParam &&
+                  r.target == static_cast<LfoTarget>(modcatalog::targetNamed(tile.target)) && r.amount > 0.0f &&
+                  catalog::presetOf(r) == 2 && r.drive == resp::DriveMode::Long,
+              std::string(tile.name) + ": a slow Swell over several seconds (never a kick's pulse), raising " + tile.target);
+        bool light = false;
+        for (const auto& e : lines(catalog::text(), "entry")) light = light || (e[4] == tile.name && e[2] == "4");
+        check(light, std::string(tile.name) + " is in the Light family");
+    }
+}
+
 int main() {
     theTextListsWhatThePageDraws();
     theEnvelopePresetsMapToFadeInHoldAndFadeOut();
@@ -280,6 +304,7 @@ int main() {
     theWordsOfAResponse();
     aChipSaysWhatItDoes();
     theEditsAddATileAndApplyAPreset();
+    theScreenEffectsHaveTiles();
     if (failures != 0) {
         std::printf("response_catalog_test: %d failed\n", failures);
         return 1;

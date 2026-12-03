@@ -289,6 +289,10 @@ void AnalysisThread::setFadeGain(float gain) { fade_.store(gain, std::memory_ord
 
 void AnalysisThread::setPlayerSource(bool on) { player_.store(on, std::memory_order_relaxed); }
 
+void AnalysisThread::setAutoGain(SoundEngine::GainSource source) {
+    autoGain_.store(static_cast<int>(source), std::memory_order_relaxed);
+}
+
 void AnalysisThread::applyControls() {
     // Never waits: a sender holding the lock leaves the queue as it is (nothing dropped, count untouched), and its
     // notify() after unlocking brings the next pass, which applies it. try_lock may also fail spuriously with no
@@ -330,9 +334,11 @@ void AnalysisThread::applyControls() {
     }
     fadeApplied_ = fade_.load(std::memory_order_relaxed);
     playerApplied_ = player_.load(std::memory_order_relaxed);
+    autoGainApplied_ = static_cast<SoundEngine::GainSource>(autoGain_.load(std::memory_order_relaxed));
     if (engine_) {
         engine_->setFadeGain(fadeApplied_);
         engine_->setPlayerSource(playerApplied_);
+        engine_->setAutoGain(autoGainApplied_);
     }
 }
 
@@ -353,6 +359,8 @@ void AnalysisThread::restartEngine() {
 bool AnalysisThread::ensureEngine(int sampleRateHz) {
     // SoundEngine clamps its rate to 8 kHz: compare the clamped rate, or a lower one rebuilds every take.
     if (engine_ && engine_->sampleRateHz() == std::max(8000, sampleRateHz)) return true;
+    // The epochs run on across engines: a reader never takes the new engine's first song for the old one's.
+    if (engine_) lastEpoch_ = engine_->epoch();
     try {
         engine_ = std::make_unique<SoundEngine>(sampleRateHz, settings_);
     } catch (...) {
@@ -360,8 +368,10 @@ bool AnalysisThread::ensureEngine(int sampleRateHz) {
         engine_.reset();
         return false;
     }
+    engine_->continueEpochs(lastEpoch_);
     if (tuned_) engine_->setTuning(tuning_);
     engine_->setPlayerSource(playerApplied_);
+    engine_->setAutoGain(autoGainApplied_);
     engine_->setFadeGain(fadeApplied_);
     engineWritten_ = 0;
     hopsSeen_ = 0;
@@ -404,6 +414,7 @@ void AnalysisThread::publish(const SoundEngine::Hop& hop) {
     h.clock.barInPhrase = hop.clock.barInPhrase;
     h.clock.locked = hop.clock.locked;
     h.halvings = engine_->halvings();
+    h.autoGainDb = hop.autoGainDb;
     h.frame = hop.frame;
     h.frame.fadeGain = playerApplied_ ? clampFade(fadeApplied_) : 1.0f;
     h.emotion = hop.emotion;
@@ -478,7 +489,7 @@ bool AnalysisThread::hopAfter(int64_t position, Heard& out) const {
     return false;
 }
 
-bool AnalysisThread::frameAt(int64_t position, GeodeSoundFrame& out, Emotion::State* emotion) const {
+bool AnalysisThread::frameAt(int64_t position, GeodeSoundFrame& out) const {
     Heard h;
     if (!hopAt(position, h)) return false;
     out = h.frame;
@@ -486,7 +497,6 @@ bool AnalysisThread::frameAt(int64_t position, GeodeSoundFrame& out, Emotion::St
     // As SoundEngine::frameAt: the analysis samples since the hop, the input's halvings divided out.
     const int64_t since = position > h.position ? (position - h.position) >> h.halvings : 0;
     Rhythm::phases(h.clock, static_cast<int>(std::min<int64_t>(since, std::numeric_limits<int>::max())), out.hitTime, out);
-    if (emotion != nullptr) *emotion = h.emotion;
     return true;
 }
 

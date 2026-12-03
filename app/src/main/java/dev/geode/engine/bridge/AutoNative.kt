@@ -20,7 +20,10 @@ object AutoNative {
     )
 
     /** A style or a look picked by hand: both of Auto's waits start over. */
-    external fun autoHandPick(nowMs: Long)
+    external fun autoHandPick(
+        nowMs: Long,
+        sceneId: String,
+    )
 
     /** The visual playlist's entry (of [count]) to put up now, or -1 (core/viz/AutoPlan). */
     external fun autoPlaylistTick(

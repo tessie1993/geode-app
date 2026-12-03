@@ -47,7 +47,6 @@ target|RIPPLE|1|Ripple
 target|MORPH|1|Morph
 target|TWIST|1|Twist
 target|TILE|1|Tile
-target|PIXELATE|1|Pixelate
 target|POSTERIZE|1|Posterize
 target|COLOR_SHIFT|1|Hue shift
 target|PALETTE_MIX|1|Palette 2 amount
@@ -107,6 +106,16 @@ target|SHAPES|0|Shapes
 target|SHADOW|0|Soft shadows
 target|ESCAPE_COLOR|0|Escape colour
 target|LIFE|1|Life
+target|knobPulse|0|Pulse
+target|knobTexture|0|Texture
+target|knobFlow|0|Flow
+target|knobTone|1|Tone
+target|knobBuild|0|Build
+target|knobSpace|0|Space
+target|edgeGlow|1|Edge glow
+target|edgeHue|1|Edge hue
+target|halftone|1|Halftone
+target|halftoneSize|1|Dot size
 target|audioDrive|1|Audio drive
 target|density|0|Density
 target|marchDetail|0|Detail

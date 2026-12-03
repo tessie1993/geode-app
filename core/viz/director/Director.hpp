@@ -8,6 +8,7 @@
 #include "sound/SoundFrame.h"
 #include "viz/CameraRig.hpp"
 #include "viz/director/DirectorTuning.hpp"
+#include "viz/director/StyleEnergy.hpp"
 #include "viz/params/Params.hpp"
 
 namespace geode::viz {
@@ -36,7 +37,9 @@ namespace geode::viz {
 //               second, where Form has moved the downbeat). How it lands is the feeling's: peace,
 //               tenderness and transcendence glide in over up to two bars, power and joy over a beat
 //               (changeBars). The bar is whatever the tracker hears; no tempo is preferred,
-//               and with none heard the look lands over the tuning's plain seconds (changeSeconds)
+//               and with none heard the look lands over the tuning's plain seconds (changeSeconds). A long
+//               stretch's or a modulation's look due near a phrase's start waits for its first bar
+//               (viz/director/ChangeGate, Tune::PhraseNearBars)
 //   the build   while Form says the song is in a build, the look leans toward the drop over four bars:
 //               faster, closer, rougher. The drop's cut takes it away; a build that fades without one
 //               lets go over a bar. It follows Form's state, never a level or a hit
@@ -107,7 +110,22 @@ struct StyleIntent {
     // Which entry a step lands on when the pool lists the style more than once (a saved look of it, once per look):
     // from the play's seed and the moment's commit, so each moment draws anew and an export draws as the screen.
     uint64_t draw = 0;
+    // The moment was a drop's: Auto's change for it cuts on the beat (viz/director/ChangeGate).
+    bool drop = false;
+    // The energy the music asks of the style, 0..1 (sectionEnergy; kDropEnergy at a drop), -1 for none (no tempo or
+    // no Form heard: the step is as it was), and how strongly (Tune::EnergyMatch). A step along the catalogue or a
+    // leap leans toward it (viz/director/StyleEnergy).
+    float energy = -1.0f;
+    float match = 0.0f;
+    bool operator==(const StyleIntent&) const = default;
 };
+
+// The energy a drop's style is drawn toward.
+constexpr float kDropEnergy = 0.9f;
+// The energy the music asks of a new style now, 0..1: Form's section state (an intro or a breakdown low, a verse
+// between, a build high, a drop the top), with the feeling's energy and the loudness trend (energyTrend, 0.5 steady).
+// -1 when Form cannot be read: no tempo heard (Form counts its bars on the beat) or a state it never reports.
+float sectionEnergy(int sectionState, bool formKnown, float feelingEnergy, float energyTrend);
 }  // namespace director
 
 class Director {
@@ -131,10 +149,8 @@ public:
     // The renderer's way: also the tuning to direct by (null: the defaults) and the style on screen, which
     // a section remembers and a style moment steps on from.
     void configure(const DirectorConfig& config, std::shared_ptr<const director::Tuning> tuning, const std::string& style);
-    // Hears the frame and steps its own feeling with it (tests, and a renderer with no sound engine).
-    void step(const GeodeSoundFrame& f, float dt);
-    // Hears the frame with the feeling the sound engine stepped on its own sample clock: the renderer's
-    // way, so the feeling is the same at every frame rate and in an export.
+    // Hears the frame with the feeling the sound engine stepped on its own sample clock, so the feeling is the same at
+    // every frame rate and in an export. A frame of dt 0 is heard too; only what runs on time waits for one.
     void step(const GeodeSoundFrame& f, const sound::Emotion::State& heard, float dt);
 
     // Before the macros: the camera's softness added by the amount, the breath dial turned by a factor
@@ -175,6 +191,18 @@ public:
     }
     // Which style the last style moment asks for.
     const director::StyleIntent& styleIntent() const { return intent_; }
+    // The energy the music asks of a new style on the last frame (director::sectionEnergy), -1 for none.
+    float sectionEnergy() const { return sectionEnergy_; }
+    // What a draw of Auto's (its timer, its playlist) leans toward now: the music's energy at the tuning's strength,
+    // while the director drives; none otherwise.
+    style_energy::Lean energyLean() const;
+    // Form hears a build: its state is a build, or the build is up past Form's event floor (a drop may follow).
+    bool building() const { return building_; }
+    // The style moment a drop would make now, while the director drives and Form can be read (Kind::None otherwise):
+    // what the renderer's drop warm stages ahead of the drop while a build is heard, here or in the analysis ahead
+    // (viz/director/DropWarm). The same intent the drop's commit makes, if nothing else commits first and the drop
+    // opens a section.
+    director::StyleIntent foreseenDrop() const;
     void reset();
 
     // Exposed for tests: the look this feeling would get on commit number `index`.
@@ -211,11 +239,14 @@ private:
     void remember(int section);
     // Form named the section a section event opened: grow its look back, or give it a new one.
     void named(int section, float change, float morph);
+    // Form started over: its section numbers are new.
+    void forgetSections();
     // The intent of the style moment just committed.
     void intend(director::StyleIntent::Kind kind, int section);
+    // The intent a style moment of `kind` makes at commit number `commit`.
+    director::StyleIntent intentFor(director::StyleIntent::Kind kind, int section, int commit, bool drop) const;
 
-    sound::Emotion emotion_;
-    sound::Emotion::State feeling_{};  // what this step heard: its own emotion_'s, or the engine's
+    sound::Emotion::State feeling_{};  // the engine's, as this step heard it
     DirectorConfig config_;
     bool configured_ = false;
     std::shared_ptr<const director::Tuning> tuning_;
@@ -242,8 +273,13 @@ private:
     int key_ = -1;
     float modulationSeconds_ = 0.0f;
 
+    friend struct DirectorTestAccess;
+
     // Section memory.
     std::array<Section, kSectionSlots> sections_{};
+    // The musical epoch the last step heard (Emotion::State::epoch), and whether one has been heard.
+    uint32_t epoch_ = 0;
+    bool epochHeard_ = false;
     // The section on screen, and whether this is its first visit (its style is still being learnt: the
     // switch a style moment asks for lands a few frames after it).
     int current_ = -1;
@@ -267,6 +303,15 @@ private:
     // The song's arc, 0..1, and the phrases heard this song.
     float arc_ = 0.0f;
     int phrases_ = 0;
+    // The metre the beat grid reads (viz/modulation/BeatGrid), for where the phrase is.
+    int meter_ = 4;
+    // The music's energy for a new style, Form readable (a tempo heard), and a build heard, as of the last frame.
+    float sectionEnergy_ = -1.0f;
+    bool formKnown_ = false;
+    bool building_ = false;
+    // The Build knob's share of the lean, which lets go over a drop's fade rather than at its cut.
+    float buildKnob_ = 0.0f;
+    static constexpr float kKnobLetGoSeconds = 0.5f;
 };
 
 namespace director {

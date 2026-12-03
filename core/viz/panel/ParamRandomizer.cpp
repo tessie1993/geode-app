@@ -92,7 +92,6 @@ const std::vector<Roll>& rolls() {
              p.kaleidoFolds = r.chance(0.3f) ? static_cast<float>(folds[static_cast<size_t>(r.below(static_cast<int>(folds.size())))]) : 1.0f;
          }},
         {T::Shape, "Tile", [](SceneParams& p, Rng& r) { p.tile = r.chance(0.25f) ? drawn(r, ParamSlot::tile) : 1.0f; }},
-        {T::Shape, "Pixelate", [](SceneParams& p, Rng& r) { p.pixelate = maybe(r, 0.15f, ParamSlot::pixelate); }},
         {T::Shape, "Mirror", [](SceneParams& p, Rng& r) { p.mirror = r.chance(0.15f); }},
         {T::Shape, "Particle shape", [](SceneParams& p, Rng& r) { p.particleShape = counted(r, ParamSlot::particleShape); }},
         {T::Shape, "Particle size", [](SceneParams& p, Rng& r) { p.particleSize = drawn(r, ParamSlot::particleSize); }},
@@ -254,6 +253,7 @@ const std::vector<std::pair<const char*, const char*>>& neverRolled() {
         {"paramFadeSec", "an automation preference, not a look"},
         {"fluidQuality", "a performance setting, not a look"},
         {"fluidAutoQuality", "retired: nothing steps the fluid tier down"},
+        {"pixelate", "retired: the effect is gone"},
         {"fluidSpawnProgress", "how much the song itself drives the look"},
         {"fluidParticlesEnabled", "the fluid particle layer's master switch"},
         {"fluidDyeEnabled", "the fluid ink layer's master switch"},
@@ -299,6 +299,18 @@ const std::vector<std::pair<const char*, const char*>>& neverRolled() {
         {"escapeColor", "how far the escape moves the palette: the user's, which the routes, waves and knobs move"},
         // Births (viz/passes/Births): 0 draws every style as before, so a roll never brings them in.
         {"life", "how much the picture is born and dies: off until the user, a knob or a route raises it"},
+        // The style knobs: 0.5 is each style as tuned, which the user, the routes, waves and knobs move from.
+        {"knobPulse", "a style knob the music drives through the routes"},
+        {"knobTexture", "a style knob the music drives through the routes"},
+        {"knobFlow", "a style knob the music drives through the routes"},
+        {"knobTone", "a style knob the music drives through the routes"},
+        {"knobBuild", "a style knob the music drives through the routes"},
+        {"knobSpace", "a style knob the music drives through the routes"},
+        // The screen effects: 0 draws every style as before, so a roll never lays outlines or dots over a look.
+        {"edgeGlow", "a screen effect: off until the user, a knob or a route raises it"},
+        {"edgeHue", "the outlines' colour, which the user, the routes, waves and knobs turn"},
+        {"halftone", "a screen effect: off until the user, a knob or a route raises it"},
+        {"halftoneSize", "the halftone's dot size, which the user, the routes, waves and knobs move"},
         // Liquid mode's pickers: the user's choice of what the liquid is, not a look to roll.
         {"liquidBorn", "a Liquid mode pick"},
         {"liquidAge", "a Liquid mode pick"},

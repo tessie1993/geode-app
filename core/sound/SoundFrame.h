@@ -157,7 +157,8 @@ typedef struct GeodeSoundFrame {
     /* Harmony, from core/sound/Harmony: the chroma (below) against Noland's key profiles. */
     float keyHue;       /* the key on the circle of fifths, 0..1 (C = 0, G = 1/12 …; a minor key sits on its relative major) */
     float keyRoot;      /* the key's tonic pitch class, C = 0 … B = 11/12 */
-    float keyMajor;     /* 1 major … 0 minor, 0.5 undecided */
+    float keyMajor;     /* the held key's mode: above 0.5 major, below it minor; the distance from 0.5 is how sure
+                         * (0.01 .. 0.5 either side). Exactly 0.5 only before any key is held. */
     float keyClarity;   /* how well the best key fits, 0..1 */
     float chordHue;     /* the medium chroma's centre on the circle of fifths, 0..1: moves with each chord */
     float tension;      /* dissonance of the medium chroma (seconds, tritones, sevenths sounding together), 0..1 */
@@ -186,9 +187,13 @@ typedef struct GeodeSoundFrame {
      * (1) on the frame it lands, at once rather than on a downbeat: the next song is the biggest section. */
     float fadeGain;     /* the player's fades, 0..1: pause and skip fades times the crossfade; 1 while none runs,
                          * under the mic or another app's audio, and always in an export. The tap is before the volume, so nothing else hears it */
-    /* Absolute loudness and drive (core/sound/LufsMeter): none of these is relative to
-     * the song. loudnessM / loudnessS are BS.1770 K-weighted momentary (400 ms) and short-term (3 s) loudness,
-     * -60 LUFS = 0 … 0 LUFS = 1. busy is the texture, 0..1 on fixed scales: onsets per second (8 a second = 1),
+    /* Loudness and drive (core/sound/LufsMeter). From the player, an export and the output mix, absolute: none of
+     * these is relative to the song. From the mic and another app's audio, whose level is the room's and the
+     * phone's, they are read after the automatic input gain (SoundEngine::setAutoGain), which lifts music (a sound with
+     * a beat the tracker is sure of; talk or claps only by a few dB) over the room toward -20 LUFS short-term, slowly once near it, and never lifts the room itself to the gate:
+     * there they are relative to that gain, so a quiet passage still reads quieter than the chorus but a
+     * quiet room's music reads about as loud as a loud room's. loudnessM / loudnessS are BS.1770 K-weighted
+     * momentary (400 ms) and short-term (3 s) loudness, -60 LUFS = 0 … 0 LUFS = 1. busy is the texture, 0..1 on fixed scales: onsets per second (8 a second = 1),
      * the drums' share and the tracker's beat confidence. drive is THE magnitude of the music, 0..1: short-term
      * loudness × (0.35 + 0.65 · busy), eased (0.5 s up, 1.5 s down). An ambient pad at -25 LUFS reads ~0.2,
      * a loud dense kick and bass at -9 LUFS ~0.75; at equal loudness a sparse passage reads under a dense one.

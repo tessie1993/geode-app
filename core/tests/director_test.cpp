@@ -19,12 +19,24 @@
 #include "sound/Harmony.hpp"
 #include "viz/CameraRig.hpp"
 #include "viz/director/Director.hpp"
+#include "viz/modulation/VisualSafety.hpp"
 
 using geode::sound::Emotion;
 using geode::viz::CameraRig;
 using geode::viz::Director;
 using geode::viz::DirectorConfig;
 using geode::viz::SceneParams;
+
+namespace geode::viz {
+// The director's clocks, which no public reading shows alone.
+struct DirectorTestAccess {
+    static float glide(const Director& d) { return d.glide_; }
+    static float presence(const Director& d) { return d.presence_; }
+    static float amount(const Director& d) { return d.amount_; }
+    static float heard(const Director& d) { return d.heard_; }
+    static float sinceCommit(const Director& d) { return d.sinceCommit_; }
+};
+}  // namespace geode::viz
 
 namespace {
 
@@ -85,13 +97,52 @@ const Song kSad{"aeolian", 9, 0.55f, 72.0f, 0.3f, 1.2f};
 
 constexpr float kDt = 1.0f / 60.0f;
 
-void run(Director& d, const Song& s, float seconds, float& t) {
+// The renderer's way: the director hears the feeling the engine stepped on the same frames (here a bare
+// Emotion), which a new play starts over (SharedAnalysis::newPlay).
+// Its epoch is the engine's: a reset, a re-warm or a track boundary moves it on (startOver).
+struct Directed : Director {
+    Emotion heard;
+    uint64_t seed = 0;
+    bool seeded = false;
+    uint32_t epoch = 1;
+
+    using Director::step;
+    void step(const GeodeSoundFrame& f, float dt) {
+        heard.step(f, dt);
+        Director::step(f, felt(), dt);
+    }
+    Emotion::State felt() const {
+        Emotion::State s = heard.state();
+        s.epoch = epoch;
+        return s;
+    }
+    // The engine starts over: Form numbers its sections afresh and the feeling starts again.
+    void startOver() {
+        heard.reset();
+        epoch++;
+    }
+    void configure(const DirectorConfig& c) {
+        newPlay(c);
+        Director::configure(c);
+    }
+    void configure(const DirectorConfig& c, std::shared_ptr<const geode::viz::director::Tuning> t, const std::string& style) {
+        newPlay(c);
+        Director::configure(c, std::move(t), style);
+    }
+    void newPlay(const DirectorConfig& c) {
+        if (seeded && c.seed != seed) heard.reset();
+        seed = c.seed;
+        seeded = true;
+    }
+};
+
+void run(Directed& d, const Song& s, float seconds, float& t) {
     for (float end = t + seconds; t < end; t += kDt) d.step(frame(s, t, kDt), kDt);
 }
 
 // Form's name for the section a section event opened: one frame whose sectionId has moved on (Form names
 // it on the downbeat after the event; the director decides there).
-void name(Director& d, const Song& s, float& t, int section) {
+void name(Directed& d, const Song& s, float& t, int section) {
     GeodeSoundFrame f = frame(s, t, kDt);
     f.sectionId = static_cast<float>(section);
     d.step(f, kDt);
@@ -173,7 +224,7 @@ void testFeelingIgnoresTheTempo() {
 }
 
 void testPacing() {
-    Director d;
+    Directed d;
     d.configure({1.0f, 42});
     float t = 0.0f;
     run(d, kHappy, 3.0f, t);
@@ -220,7 +271,7 @@ void testWeakEventsDecide() {
     const float weak = 0.45f;
     check(weak >= geode::sound::Form::kEventFloor, "0.45 is an event Form can fire");
     {
-        Director d;
+        Directed d;
         d.configure({1.0f, 42});
         float t = 0.0f;
         run(d, kHappy, 20.0f, t);
@@ -233,7 +284,7 @@ void testWeakEventsDecide() {
         check(d.commits() == 2 && d.lastReason() == Director::Reason::Section, "a section change at 0.45 commits a look");
     }
     {
-        Director d;
+        Directed d;
         d.configure({1.0f, 42});
         float t = 0.0f;
         run(d, kHappy, 20.0f, t);
@@ -244,7 +295,7 @@ void testWeakEventsDecide() {
     }
     {
         // No event, no decision: the frame between events holds 0, whatever else moves.
-        Director d;
+        Directed d;
         d.configure({1.0f, 42});
         float t = 0.0f;
         run(d, kHappy, 20.0f, t);
@@ -295,7 +346,7 @@ void testNeverTouchesColour() {
                 Song s = base;
                 s.scale = geode::sound::scaleInfo(scale).id;
                 s.root = root;
-                Director d;
+                Directed d;
                 d.configure({1.0f, static_cast<uint64_t>(104729 * (scale + 1) + root)});
                 float t = 0.0f;
                 run(d, s, 17.0f, t);
@@ -338,7 +389,7 @@ void testNeverTouchesColour() {
 // director hands on (params, axes, camera moves) follows the frame, however hard the drums, the melody
 // or a build push: what moves then is the reaction matrix alone.
 void testHeldBetweenDecisions() {
-    Director d;
+    Directed d;
     d.configure({1.0f, 42});
     float t = 0.0f;
     run(d, kHappy, 20.0f, t);
@@ -380,7 +431,7 @@ void testNoTempoAssumed() {
     float expected[3] = {};
     const float bpms[3] = {0.0f, 77.0f, 174.0f};
     for (int n = 0; n < 3; ++n) {
-        Director d;
+        Directed d;
         d.configure({1.0f, 42});
         float t = 0.0f;
         run(d, kHappy, 20.0f, t);
@@ -425,8 +476,8 @@ void testFeelingSurvivesTheSeed() {
     int hotter = 0;
     std::set<int> variety;
     for (uint64_t seed = 1; seed <= 20; ++seed) {
-        Director h;
-        Director s;
+        Directed h;
+        Directed s;
         h.configure({1.0f, seed});
         s.configure({1.0f, seed});
         float t1 = 0.0f;
@@ -441,8 +492,8 @@ void testFeelingSurvivesTheSeed() {
 }
 
 void testDeterministicAndOff() {
-    Director a;
-    Director b;
+    Directed a;
+    Directed b;
     a.configure({1.0f, 99});
     b.configure({1.0f, 99});
     float t1 = 0.0f;
@@ -456,7 +507,7 @@ void testDeterministicAndOff() {
     none.motionAmount = none.motionDrift = 0.0f;
     const SceneParams qNone = a.applyAxes(a.apply(none));
     check(qNone.motionAmount == 0.0f && qNone.motionDrift == 0.0f, "a motion dial at 0 stays off under the look and the axes");
-    Director off;
+    Directed off;
     off.configure({0.0f, 99});
     float t3 = 0.0f;
     run(off, kSad, 15.0f, t3);
@@ -601,12 +652,42 @@ void testAxesScaleTheCamera() {
     f.hardCut = 1.0f;
     rig.step(p, {}, 1.0f / 60.0f, false, true, &f);
     check(rig.cuts() == 0, "with Chaos all the way down a big moment does not cut");
+    rig.cutOnDrop();
+    rig.step(p, {}, 1.0f / 60.0f, false, true, &f);
+    check(rig.cuts() == 0, "nor does a drop's change");
+
+    // A drop's style change cuts the camera on the next step, once; never under Reduced Motion, nor right after another.
+    f.hardCut = 0.0f;
+    const auto stepped = [&](CameraRig& r, bool reduced) {
+        for (int i = 0; i < 90; ++i) r.step(p, {}, 1.0f / 60.0f, reduced, true, &f);
+    };
+    CameraRig drop;
+    stepped(drop, false);
+    drop.cutOnDrop();
+    drop.step(p, {}, 1.0f / 60.0f, false, true, &f);
+    check(drop.cuts() == 1, "a drop's change cuts the camera");
+    stepped(drop, false);
+    check(drop.cuts() == 1, "once");
+    drop.cutOnDrop();
+    f.hardCut = 1.0f;
+    drop.step(p, {}, 1.0f / 60.0f, false, true, &f);
+    check(drop.cuts() == 2, "the next drop's, a second and more later, cuts again (one cut, with the music's on that frame)");
+    f.hardCut = 0.0f;
+    drop.cutOnDrop();
+    drop.step(p, {}, 1.0f / 60.0f, false, true, &f);
+    check(drop.cuts() == 2, "not again within a second of a cut");
+    CameraRig calm;
+    stepped(calm, true);
+    calm.cutOnDrop();
+    calm.step(p, {}, 1.0f / 60.0f, true, true, &f);
+    stepped(calm, true);
+    check(calm.cuts() == 0, "Reduced Motion: no cut");
 }
 
 // The look is an offset on the user's dials, so a slider at either end of its range must not be
 // pushed past it.
 void testDialsStayInRange() {
-    Director d;
+    Directed d;
     d.configure({1.0f, 99});
     float t = 0.0f;
     run(d, kSad, 15.0f, t);
@@ -626,7 +707,7 @@ void testDialsStayInRange() {
 // downbeats above 0.5 meant that on a beat held at, say, 0.4 no bar was ever counted and a modulation
 // never landed.
 void testWeakDownbeatsCount() {
-    Director d;
+    Directed d;
     d.configure({1.0f, 42});
     float t = 0.0f;
     run(d, kHappy, 8.0f, t);
@@ -643,7 +724,7 @@ void testWeakDownbeatsCount() {
 // A new track is a new play, but the picture must not fall back to the user's bare settings while the
 // new play waits to make its first decision: the look on screen is carried, and glided from.
 void testLookCarriesAcrossPlays() {
-    Director d;
+    Directed d;
     d.configure({1.0f, 5});
     float t = 0.0f;
     run(d, kHappy, 15.0f, t);
@@ -661,7 +742,7 @@ void testLookCarriesAcrossPlays() {
 
 // Music with no sections and no drops (ambient, a steady groove) still gets a new style now and then.
 void testLongStretchStepsTheStyle() {
-    Director d;
+    Directed d;
     d.configure({1.0f, 42});
     float t = 0.0f;
     run(d, kHappy, 8.0f, t);
@@ -674,7 +755,7 @@ void testLongStretchStepsTheStyle() {
 // none of those commits may step the user's style: that is what once claimed the style.
 void testNoStyleMomentWhenOff() {
     for (const float amount : {0.0f, 1.0f}) {
-        Director d;
+        Directed d;
         d.configure({amount, 42});
         float t = 0.0f;
         run(d, kHappy, 12.0f, t);
@@ -704,7 +785,7 @@ void testNoLookTwistsEveryStyle() {
                 Song s = base;
                 s.scale = geode::sound::scaleInfo(scale).id;
                 s.root = root;
-                Director d;
+                Directed d;
                 d.configure({1.0f, static_cast<uint64_t>(7919 * (scale + 1) + root)});
                 float t = 0.0f;
                 run(d, s, 17.0f, t);
@@ -762,12 +843,12 @@ float apart(const Director::Look& a, const Director::Look& b) {
 std::shared_ptr<const vd::Tuning> tuned(const char* text) { return std::make_shared<const vd::Tuning>(vd::parseTuning(text)); }
 
 // A song as Form hears it: the frame of `song`, carrying Form's section id and state (and, with `phrases`, a
-// phrase on every downbeat, for the arc's count). Steps the director with its own feeling, or with `heard`
+// phrase on every downbeat, for the arc's count). Steps the director with the engine's feeling (Directed), or with `heard`
 // when set; once directed, the renderer's way too: its settings and the style on screen, each frame.
 struct Player {
-    Player(Director& director, const Song& s, const Emotion::State* feeling = nullptr) : d(director), song(s), heard(feeling) {}
+    Player(Directed& director, const Song& s, const Emotion::State* feeling = nullptr) : d(director), song(s), heard(feeling) {}
 
-    Director& d;
+    Directed& d;
     Song song;
     const Emotion::State* heard;
     float t = 0.0f;
@@ -854,7 +935,7 @@ void dropSection(Player& p, int named, Director::Look& cut) {
 void testSectionsGrowWhenTheyReturn() {
     const Song song{"ionian", 0, 0.85f, 93.0f, 0.6f, 0.2f};
     const float bar = 240.0f / 93.0f;
-    const auto script = [&](Director& d, bool checks) {
+    const auto script = [&](Directed& d, bool checks) {
         Player p{d, song};
         p.play(10.0f);
         if (checks) check(d.commits() == 1, "the first look, for the section Form names first");
@@ -889,8 +970,8 @@ void testSectionsGrowWhenTheyReturn() {
         p.play(8.0f);
         return d.look();
     };
-    Director a;
-    Director b;
+    Directed a;
+    Directed b;
     a.configure({1.0f, 77});
     b.configure({1.0f, 77});
     const Director::Look la = script(a, true);
@@ -933,7 +1014,7 @@ void testGrowth() {
 // A section Form never names (Form's name is a bar away; this is the fallback) is decided after two
 // downbeats as a new look, and nothing is remembered for it.
 void testUnnamedSectionStillLands() {
-    Director d;
+    Directed d;
     d.configure({1.0f, 5});
     Player p{d, Song{"ionian", 0, 0.85f, 141.0f, 0.6f, 0.2f}};
     p.play(10.0f);
@@ -957,7 +1038,7 @@ void testUnnamedSectionStillLands() {
 // second drop cuts straight to the first drop's look grown on, and when Form names it so, nothing moves. A
 // drop Form names as another known section morphs on into that one's grown look.
 void testDropsReturnToTheirSection() {
-    Director d;
+    Directed d;
     d.configure({1.0f, 11});
     Player p{d, Song{"ionian", 0, 0.85f, 174.0f, 0.6f, 0.2f}};
     p.play(15.0f);
@@ -1015,7 +1096,7 @@ void testFeelingPicksTheGlide() {
     float returns[2] = {};
     const Emotion::State* states[2] = {&calm, &driven};
     for (int n = 0; n < 2; ++n) {
-        Director d;
+        Directed d;
         d.configure({1.0f, 3});
         Player p{d, Song{"ionian", 0, 0.85f, 141.0f, 0.6f, 0.2f}, states[n]};
         p.play(15.0f);
@@ -1040,9 +1121,9 @@ void testBuildLeansIn() {
     const Song song{"ionian", 0, 0.85f, 174.0f, 0.6f, 0.2f};
     const float bar = 240.0f / 174.0f;
     const auto ax = [](const Director::Axes& x, Director::Axis a) { return x[static_cast<size_t>(a)]; };
-    Director d;
+    Directed d;
     d.configure({1.0f, 9});
-    Director twin;
+    Directed twin;
     twin.configure({1.0f, 9});
     Player p{d, song};
     Player q{twin, song};
@@ -1086,7 +1167,7 @@ void testBuildLeansIn() {
 
     // A build that fades without a drop lets go over a bar, back to the look as it was. (Complexity is the
     // song's arc's, which moves with Form's state on its own time.)
-    Director fade;
+    Directed fade;
     fade.configure({1.0f, 9});
     Player r{fade, song};
     r.play(20.0f);  // long enough for the look to be fully in, so only the lean moves these axes
@@ -1104,10 +1185,10 @@ void testBuildLeansIn() {
     check(fade.lean() == 0.0f && back < 1e-3f, "a bar later the look is as it was");
 
     // The lean's amounts and bars are settings: at 0 a build leans nowhere.
-    Director flat;
+    Directed flat;
     flat.configure({1.0f, 9});
     Player s{flat, song};
-    s.direct({1.0f, 9}, tuned("lean_speed=0\nlean_closer=0\nlean_rough=0\n"), "");
+    s.direct({1.0f, 9}, tuned("lean_speed=0\nlean_closer=0\nlean_rough=0\nlean_energy=0\n"), "");
     s.play(20.0f);
     const Director::Axes still = flat.axes();
     s.state = GEODE_SECTION_BUILD;
@@ -1119,7 +1200,7 @@ void testBuildLeansIn() {
     check(flat.lean() == 1.0f && leaned < 1e-3f, "a lean set to nothing moves nothing");
 
     // Auto off: no lean reaches the picture.
-    Director off;
+    Directed off;
     off.configure({0.0f, 9});
     Player o{off, song};
     o.play(13.0f);
@@ -1160,7 +1241,7 @@ void testSongArc() {
     // The director: the arc climbs in the drops and relaxes in a breakdown, without a decision.
     const Song song{"ionian", 0, 0.85f, 174.0f, 0.6f, 0.2f};
     const auto complexity = [](const Director& d) { return d.axes()[static_cast<size_t>(Director::Axis::Complexity)]; };
-    Director d;
+    Directed d;
     d.configure({1.0f, 17});
     Player s{d, song};
     s.phrases = true;
@@ -1184,7 +1265,7 @@ void testSongArc() {
     check(d.arc() < peak - 0.1f, "a new song starts the climb again (" + std::to_string(d.arc()) + ")");
 
     // At depth 0 the arc moves nothing.
-    Director level;
+    Directed level;
     level.configure({1.0f, 17});
     Player l{level, song};
     l.direct({1.0f, 17}, tuned("arc_depth=0\n"), "");
@@ -1207,7 +1288,7 @@ void testLeanAndArcGlideWithNoTempo() {
     float arcSteps[2] = {};
     for (int n = 0; n < 2; ++n) {
         const float stale = n == 0 ? 0.0f : 93.0f;
-        Director d;
+        Directed d;
         d.configure({1.0f, 9});
         Player p{d, Song{"ionian", 0, 0.85f, 141.0f, 0.6f, 0.2f}};
         float leanStep = 0.0f;
@@ -1245,9 +1326,121 @@ void testLeanAndArcGlideWithNoTempo() {
 // The style each moment asks for (Director::styleIntent): a new section the next along from the style on
 // screen; a returning section its own first style, stepped on by its returns; a drop into a new section a
 // leap; Styles progress off says so.
+// Match energy and the build-to-drop show, as the director sees them. A new section asks its style for the music's
+// energy (a breakdown calm, a verse between), a drop for the top; a build is heard and the drop's moment is foreseen,
+// the very intent the drop then makes (what the renderer warms); the build turns the Build knob up and the look a
+// little more intense, within the safety caps. With no tempo there is no Form to read: no energy, nothing foreseen.
+void testEnergyAndTheDropShow() {
+    using Kind = vd::StyleIntent::Kind;
+    Directed d;
+    d.configure({1.0f, 41});
+    Player p{d, Song{"ionian", 0, 0.85f, 128.0f, 0.6f, 0.2f}};
+    p.direct({1.0f, 41}, nullptr, "first_style");
+    p.play(16.0f);
+    check(d.sectionEnergy() > 0.4f && d.energyLean().strength > 0.0f && d.energyLean().target == d.sectionEnergy(),
+          "a verse asks for a middling energy, and Auto's draws lean to it (" + std::to_string(d.sectionEnergy()) + ")");
+    p.state = GEODE_SECTION_BREAKDOWN;
+    newSection(p, 1);
+    const float calm = d.styleIntent().energy;
+    check(d.styleIntent().kind == Kind::Progress && calm >= 0.0f && calm < 0.4f && d.styleIntent().match > 0.0f,
+          "a breakdown's new section asks its style to be calm (" + std::to_string(calm) + ")");
+    p.style = "calm_style";
+    p.state = GEODE_SECTION_VERSE;
+    p.play(8.0f);
+    newSection(p, 2);
+    check(d.styleIntent().energy > calm + 0.15f, "a verse's asks for more (" + std::to_string(d.styleIntent().energy) + ")");
+    p.style = "verse_style";
+    p.play(8.0f);
+    check(!d.building(), "no build heard yet");
+
+    // The build: heard at once, and the drop's moment foreseen.
+    const SceneParams rest;
+    const SceneParams before = d.applyAxes(rest);
+    p.state = GEODE_SECTION_BUILD;
+    p.toDownbeat();
+    p.step(p.next());
+    check(d.building(), "Form's build is heard");
+    const vd::StyleIntent foreseen = d.foreseenDrop();
+    check(foreseen.kind == Kind::Leap && foreseen.drop && foreseen.from == "verse_style" && foreseen.energy == vd::kDropEnergy,
+          "the drop's moment is foreseen: a leap, a drop, for the top energy");
+    p.play(4.0f * 240.0f / 128.0f + 0.5f);
+    check(d.lean() == 1.0f && d.foreseenDrop() == foreseen, "through the build it stays the same");
+    const SceneParams leant = d.applyAxes(rest);
+    check(leant.knobBuild > before.knobBuild + 0.1f && leant.knobBuild <= 1.0f, "the build turns the Build knob up (" + std::to_string(leant.knobBuild) + ")");
+    check(leant.intensity > before.intensity && leant.intensity - before.intensity < 0.25f, "and the look a little more intense");
+    check(leant.speed > before.speed, "and faster");
+    SceneParams turned = rest;
+    turned.knobBuild = 0.9f;
+    check(d.applyAxes(turned).knobBuild <= 1.0f && d.applyAxes(turned).knobBuild > 0.9f, "a knob turned up keeps its turn, never past the top");
+    for (const bool reduced : {false, true}) {
+        const SceneParams safe = geode::viz::safety::apply(leant, reduced);
+        check(safe.bloom <= geode::viz::safety::kMaxBloom && safe.intensity <= 1.25f, "within the safety caps");
+        if (reduced) check(safe.speed <= leant.speed, "and Reduced Motion still turns it down");
+    }
+    // The drop, opening a section, as Form fires it (dropSection's steps, with Form's state moved to the drop).
+    p.toDownbeat();
+    p.state = GEODE_SECTION_DROP;
+    GeodeSoundFrame dropped = p.next();
+    dropped.drop = 1.0f;
+    dropped.sectionChange = 1.0f;
+    p.step(dropped);
+    check(d.styleIntent() == foreseen, "the drop makes the very moment foreseen: its style was warm");
+    const float letting = d.applyAxes(rest).knobBuild;
+    check(d.lean() == 0.0f && letting > before.knobBuild + 0.05f && letting <= leant.knobBuild,
+          "the drop takes the lean away at once, but the Build knob lets go over the drop's fade (" + std::to_string(letting) + ")");
+    p.play(0.25f);
+    const float half = d.applyAxes(rest).knobBuild;
+    check(half < letting && half > before.knobBuild, "gliding down");
+    p.play(0.3f);
+    check(d.applyAxes(rest).knobBuild == before.knobBuild, "and home within half a second");
+    p.toDownbeat();
+    p.section = 6;
+    p.step(p.next());
+
+    // A build the tuning leaves alone turns no knob.
+    Directed flat;
+    flat.configure({1.0f, 41});
+    Player q{flat, Song{"ionian", 0, 0.85f, 128.0f, 0.6f, 0.2f}};
+    q.direct({1.0f, 41}, tuned("lean_build=0\n"), "first_style");
+    q.play(16.0f);
+    q.state = GEODE_SECTION_BUILD;
+    q.play(6.0f);
+    check(flat.applyAxes(rest).knobBuild == rest.knobBuild, "lean_build at 0: the Build knob stays");
+
+    // No tempo: Form cannot be read, and the director asks nothing of a style's energy (as before energy was matched).
+    Directed none;
+    none.configure({1.0f, 41});
+    Player n{none, Song{"ionian", 0, 0.85f, 128.0f, 0.6f, 0.2f}};
+    n.direct({1.0f, 41}, nullptr, "first_style");
+    const auto untimed = [&](float seconds) {
+        for (const float end = n.t + seconds; n.t < end;) {
+            GeodeSoundFrame f = n.next();
+            f.bpm = 0.0f;
+            f.beatConf = 0.0f;
+            n.step(f);
+        }
+    };
+    untimed(20.0f);
+    n.state = GEODE_SECTION_BUILD;
+    untimed(4.0f);
+    check(none.sectionEnergy() < 0.0f && !none.energyLean().on() && !none.building() && none.foreseenDrop().kind == Kind::None,
+          "no tempo: no energy asked, no build heard, nothing foreseen");
+    untimed(80.0f);
+    check(none.styleIntent().kind == Kind::Progress && none.styleIntent().energy < 0.0f, "and a long stretch's step is the plain one");
+
+    // Auto Director off: nothing leans and nothing is foreseen.
+    Directed off;
+    off.configure({0.0f, 41});
+    Player o{off, Song{"ionian", 0, 0.85f, 128.0f, 0.6f, 0.2f}};
+    o.play(16.0f);
+    o.state = GEODE_SECTION_BUILD;
+    o.play(2.0f);
+    check(!off.energyLean().on() && off.foreseenDrop().kind == Kind::None, "off: no lean, nothing foreseen");
+}
+
 void testStyleIntents() {
     using Kind = vd::StyleIntent::Kind;
-    Director d;
+    Directed d;
     d.configure({1.0f, 31});
     Player p{d, Song{"ionian", 0, 0.85f, 141.0f, 0.6f, 0.2f}};
     p.direct({1.0f, 31}, nullptr, "first_style");
@@ -1259,7 +1452,7 @@ void testStyleIntents() {
     const uint64_t firstDraw = d.styleIntent().draw;
     {
         // Another play of the same song draws its own (which entry a moment lands on, viz/director/DirectorStyle).
-        Director other;
+        Directed other;
         other.configure({1.0f, 32});
         Player o{other, Song{"ionian", 0, 0.85f, 141.0f, 0.6f, 0.2f}};
         o.direct({1.0f, 32}, nullptr, "first_style");
@@ -1294,7 +1487,7 @@ void testStyleIntents() {
     check(d.styleIntent().kind == Kind::Return && d.styleIntent().remembered == "drop_style" && d.styleIntent().step == 1,
           "the next drop returns to the last drop's style, one step on");
 
-    Director stay;
+    Directed stay;
     stay.configure({1.0f, 31});
     Player q{stay, Song{"ionian", 0, 0.85f, 141.0f, 0.6f, 0.2f}};
     q.direct({1.0f, 31}, tuned("styles_progress=0\n"), "first_style");
@@ -1303,7 +1496,7 @@ void testStyleIntents() {
     check(stay.styleIntent().kind == Kind::Progress && !stay.styleIntent().progress, "Styles progress off is said with the intent");
 
     // The long stretch, from its setting.
-    Director patient;
+    Directed patient;
     patient.configure({1.0f, 31});
     Player r{patient, Song{"ionian", 0, 0.85f, 141.0f, 0.6f, 0.2f}};
     r.direct({1.0f, 31}, tuned("long_seconds=30\n"), "first_style");
@@ -1352,7 +1545,7 @@ void testTuningTable() {
 // A look lands on the bar: the first look on a downbeat, and a long stretch's new look on one too (past
 // 75 s, when 32 bars of a slow song are longer).
 void testLooksLandOnTheBar() {
-    Director d;
+    Directed d;
     d.configure({1.0f, 21});
     const Song slow{"ionian", 0, 0.85f, 77.0f, 0.6f, 0.2f};
     float t = 0.0f;
@@ -1371,6 +1564,80 @@ void testLooksLandOnTheBar() {
     check(longOnBar, "and the long stretch's look too");
 }
 
+// A frame of `s` on a whole beat grid of `meter` beats a bar, as Rhythm reports one: the phases and the beat,
+// downbeat and phrase triggers on the frames that cross them. `bar`: the bar in the phrase, 0..7.
+GeodeSoundFrame gridFrame(const Song& s, int meter, float t, float dt, int& bar) {
+    GeodeSoundFrame f = frame(s, t, dt);
+    const float beat = 60.0f / s.bpm;
+    const double beats = static_cast<double>(t) / beat;
+    const long index = static_cast<long>(std::floor(beats));
+    const float phase = static_cast<float>(beats - static_cast<double>(index));
+    const long inBar = index % meter;
+    bar = static_cast<int>((index / meter) % 8);
+    f.beatPhase = phase;
+    f.barPhase = (static_cast<float>(inBar) + phase) / static_cast<float>(meter);
+    f.phrasePhase = (static_cast<float>(bar) + f.barPhase) / 8.0f;
+    const bool crossed = std::floor(static_cast<double>(t - dt) / beat) < std::floor(beats);
+    f.beat = crossed ? 1.0f : 0.0f;
+    f.downbeat = crossed && inBar == 0 ? 1.0f : 0.0f;
+    f.phrase = f.downbeat > 0.0f && bar == 0 ? 1.0f : 0.0f;
+    return f;
+}
+
+// A new look waits for the phrase's first bar when it is near (Tune::PhraseNearBars, two bars): a long stretch
+// that runs out on the seventh or eighth bar of a phrase lands on the next phrase instead, still on a downbeat, in
+// 4/4 and in 3/4.
+void testLooksWaitForANearPhrase() {
+    const Song song{"ionian", 0, 0.85f, 128.0f, 0.6f, 0.2f};
+    for (const int meter : {4, 3}) {
+        int longs = 0;
+        int onPhrase = 0;
+        bool onBar = true;
+        bool nearBar = false;
+        for (const int longSeconds : {30, 35, 40, 45, 50, 55, 60}) {
+            Directed d;
+            const auto tuning = std::make_shared<const vd::Tuning>(vd::parseTuning("long_seconds=" + std::to_string(longSeconds)));
+            d.configure({1.0f, 77}, tuning, "a");
+            float t = 0.0f;
+            for (; t < static_cast<float>(longSeconds) + 22.0f; t += kDt) {
+                int bar = 0;
+                const GeodeSoundFrame f = gridFrame(song, meter, t, kDt, bar);
+                const int before = d.commits();
+                d.step(f, kDt);
+                if (d.commits() == before || d.lastReason() != Director::Reason::Long) continue;
+                longs++;
+                onBar = onBar && f.downbeat > 0.0f;
+                nearBar = nearBar || bar >= 6;
+                onPhrase += bar == 0 ? 1 : 0;
+            }
+        }
+        const std::string in = meter == 4 ? " (4/4)" : " (3/4)";
+        check(longs >= 7, "a long stretch's look in every run" + in);
+        check(onBar, "each on a downbeat" + in);
+        check(!nearBar, "never on the two bars before a phrase" + in);
+        check(onPhrase > 0, "those wait for the phrase's first bar" + in);
+    }
+    // With the near bars set to 0, a look lands on the next downbeat as before.
+    int longs = 0;
+    bool nearBar = false;
+    for (const int longSeconds : {30, 35, 40, 45, 50, 55, 60}) {
+        Directed d;
+        const auto tuning = std::make_shared<const vd::Tuning>(
+            vd::parseTuning("phrase_near_bars=0\nlong_seconds=" + std::to_string(longSeconds)));
+        d.configure({1.0f, 77}, tuning, "a");
+        for (float t = 0.0f; t < static_cast<float>(longSeconds) + 22.0f; t += kDt) {
+            int bar = 0;
+            const GeodeSoundFrame f = gridFrame(song, 4, t, kDt, bar);
+            const int before = d.commits();
+            d.step(f, kDt);
+            if (d.commits() == before || d.lastReason() != Director::Reason::Long) continue;
+            longs++;
+            nearBar = nearBar || bar >= 6;
+        }
+    }
+    check(longs >= 7 && nearBar, "with no near bars a long stretch lands on any bar line");
+}
+
 // Spin (motionDrift) is the user's turn of a turning style (#1181): no look, however calm, and no axis
 // moves it. A calm look used to turn it up by half again.
 void testNeverSpins() {
@@ -1380,7 +1647,7 @@ void testNeverSpins() {
     calm.gems[Emotion::kPeace] = 0.4f;
     calm.gems[Emotion::kNostalgia] = 0.3f;
     calm.gems[Emotion::kTranscendence] = 0.3f;
-    Director d;
+    Directed d;
     d.configure({1.0f, 13});
     Player p{d, Song{"aeolian", 9, 0.55f, 93.0f, 0.3f, 1.2f}, &calm};
     p.play(12.0f);
@@ -1390,6 +1657,235 @@ void testNeverSpins() {
         in.motionDrift = spin;
         check(d.apply(in).motionDrift == spin && d.applyAxes(in).motionDrift == spin, "the look leaves Spin as the user set it");
     }
+}
+
+// A held minor frame: the scale detector names A Aeolian once its fit is trusted (from `trusted` s), while the key
+// already reads the relative major, C, with the clarity to be trusted from the start.
+GeodeSoundFrame minorFrame(float t, float trusted) {
+    GeodeSoundFrame f = frame(kSad, t, kDt);
+    f.loudness = 0.7f;
+    f.keyRoot = 0.0f;
+    f.keyMajor = 0.6f;
+    f.keyClarity = 0.5f;
+    f.scaleFit = t < trusted ? 0.1f : 0.85f;
+    return f;
+}
+
+// The first reading is not the relative major's: the feeling waits for the scale, so the first look of a minor
+// song (about four seconds in) hears it sad.
+void testFirstFeelingIsTheScale() {
+    for (const float trusted : {0.3f, 0.6f, 0.9f}) {
+        Emotion e;
+        int first = -1;
+        int firstRoot = -1;
+        float t = 0.0f;
+        for (; t < 4.0f; t += kDt) {
+            e.step(minorFrame(t, trusted), kDt);
+            if (first < 0 && e.state().scale >= 0) {
+                first = e.state().scale;
+                firstRoot = e.state().root;
+            }
+        }
+        const std::string at = " (scale trusted at " + std::to_string(trusted) + " s)";
+        check(first >= 0 && !Emotion::mode(first).majorThird && firstRoot == 9,
+              "the first feeling is a minor mode on A, not the relative major" + at + ": " +
+                  (first >= 0 ? geode::sound::scaleInfo(first).id : "none") + " on " + std::to_string(firstRoot));
+        check(e.state().valence < 0.0f, "and reads sad by the first look (" + std::to_string(e.state().valence) + ")" + at);
+    }
+}
+
+// A rival reading must hold a whole second in one run: runs broken by the committed reading do not add up.
+void testHoldIsOneRun() {
+    const Song x{"ionian", 0, 0.85f, 132.0f, 0.6f, 0.2f};
+    const Song y{"aeolian", 9, 0.85f, 132.0f, 0.6f, 0.2f};
+    Emotion e;
+    float t = 0.0f;
+    const auto play = [&](const Song& s, float seconds) {
+        for (const float end = t + seconds; t < end; t += kDt) e.step(frame(s, t, kDt), kDt);
+    };
+    play(x, 5.0f);
+    check(e.state().scale == scaleIndex("ionian"), "the first song's scale");
+    play(y, 0.6f);
+    play(x, 10.0f);
+    play(y, 0.45f);
+    check(e.state().scale == scaleIndex("ionian") && e.state().root == 0, "two broken runs of 0.6 and 0.45 s do not commit a new scale");
+    play(y, 1.2f);
+    check(e.state().scale == scaleIndex("aeolian") && e.state().root == 9, "a whole second in one run does");
+
+    // An unsure reading (no trusted scale, no trusted key) breaks a run too: what comes after it starts counting again.
+    Emotion u;
+    t = 0.0f;
+    const auto hear = [&](const Song& s, float seconds, bool sure) {
+        for (const float end = t + seconds; t < end; t += kDt) {
+            GeodeSoundFrame f = frame(s, t, kDt);
+            if (!sure) {
+                f.scaleFit = 0.05f;
+                f.keyClarity = 0.05f;
+            }
+            u.step(f, kDt);
+        }
+    };
+    hear(x, 5.0f, true);
+    hear(y, 0.6f, true);
+    hear(y, 0.2f, false);
+    hear(y, 0.45f, true);
+    check(u.state().scale == scaleIndex("ionian") && u.state().root == 0,
+          "0.6 s of a rival, an unsure moment, then 0.45 s more do not commit it");
+    hear(y, 0.7f, true);
+    check(u.state().scale == scaleIndex("aeolian") && u.state().root == 9, "a whole second after the unsure moment does");
+}
+
+// With no trusted scale ever, the key alone primes the feeling, but only once it has held the same second as any
+// rival: not on its first frame, and with no confidence before it lands.
+void testKeyAlonePrimesAfterTheHold() {
+    Emotion e;
+    float landed = -1.0f;
+    float before = 0.0f;
+    int scaleBefore = -1;
+    for (float t = 0.0f; t < 3.0f; t += kDt) {
+        GeodeSoundFrame f = frame(kSad, t, kDt);
+        f.scaleFit = 0.05f;  // the scale is never trusted
+        f.keyRoot = 9.0f / 12.0f;
+        f.keyMajor = 0.2f;
+        f.keyClarity = 0.7f;
+        e.step(f, kDt);
+        if (landed < 0.0f && e.state().scale >= 0) landed = t;
+        if (landed < 0.0f) {
+            before = std::max(before, e.state().confidence);
+            scaleBefore = std::max(scaleBefore, e.state().scale);
+        }
+    }
+    check(landed >= 1.0f - 1e-3f && landed <= 1.0f + 3.0f * kDt,
+          "the key-only reading lands after one second, not before (" + std::to_string(landed) + " s)");
+    check(scaleBefore == -1 && before == 0.0f, "and the feeling has no confidence while it has no scale (" + std::to_string(before) + ")");
+    check(e.state().scale == scaleIndex("aeolian") && e.state().root == 9, "A minor, as the key says");
+    check(e.state().confidence > 0.1f, "then its confidence rises (" + std::to_string(e.state().confidence) + ")");
+}
+
+// Every frame is heard, the ones that move no time too (the frame after a clock restart, a still picture): its
+// feeling, its events and its accents. Only what integrates time waits for a step.
+void testStillFrameIsHeard() {
+    Directed d;
+    d.configure({1.0f, 42});
+    float t = 0.0f;
+    run(d, kHappy, 20.0f, t);
+    const int commits = d.commits();
+    Emotion::State handed = d.felt();
+    handed.valence = -0.75f;
+    handed.degreeAccent = 1.0f;
+    handed.gems[Emotion::kSadness] += 0.1f;
+    GeodeSoundFrame f = frame(kHappy, t, kDt);
+    f.drop = 1.0f;
+    d.Director::step(f, handed, 0.0f);
+    check(d.commits() == commits + 1 && d.lastReason() == Director::Reason::Drop, "a drop on a frame with no time still cuts");
+    check(std::memcmp(&d.emotion(), &handed, sizeof(Emotion::State)) == 0, "and the feeling is the one handed in");
+    run(d, kHappy, 5.0f, t);
+    f = frame(kHappy, t, kDt);
+    f.sectionChange = 1.0f;
+    d.Director::step(f, d.felt(), 0.0f);
+    check(d.naming(), "a section event on one waits for its name");
+}
+
+// Verse, chorus, verse: Form's sections 0, 1, 0, the verse a return.
+void verseChorusVerse(Player& p) {
+    p.play(16.0f);
+    newSection(p, 1);
+    p.play(8.0f);
+    newSection(p, 0);
+    check(p.d.returned(), "the verse returns");
+    p.play(8.0f);
+}
+
+// Form starting over (a seek, a track boundary, the mic's re-warm) numbers its sections afresh, and the engine's epoch
+// says so. The old numbers mean nothing now, so the next section named is new, not a return, whatever id Form was in.
+void testFormStartsOverForgets() {
+    const Song song{"ionian", 0, 0.85f, 93.0f, 0.6f, 0.2f};
+    {
+        // In section 1: the id falls back to 0.
+        Directed d;
+        d.configure({1.0f, 77});
+        Player p{d, song};
+        verseChorusVerse(p);
+        newSection(p, 1);
+        check(d.returned(), "so does the chorus");
+        p.play(8.0f);
+        d.startOver();
+        p.section = 0;
+        p.play(8.0f);
+        newSection(p, 1);
+        check(!d.returned(), "after Form starts over, its section 1 is a new one");
+    }
+    {
+        // In section 0, where Form's reset leaves it and where it names its first section: the id never moves.
+        Directed d;
+        d.configure({1.0f, 77});
+        Player p{d, song};
+        verseChorusVerse(p);
+        d.startOver();
+        p.play(12.0f);
+        newSection(p, 1);
+        check(!d.returned(), "a start over in section 0: the new song's section 1 is a new one, not the old chorus");
+    }
+}
+
+// Paused, the renderer shows where the analysis stands (FrameReader::readStill): a section Form already named past the
+// speaker shows its id with no section event, and the speaker's own id comes back on resume. That is not Form starting
+// over (the epoch holds), so the song's sections stay, and the section, played, returns as it should.
+void testPauseKeepsTheSections() {
+    const Song song{"ionian", 0, 0.85f, 93.0f, 0.6f, 0.2f};
+    Directed d;
+    d.configure({1.0f, 77});
+    Player p{d, song};
+    verseChorusVerse(p);
+    // Paused, ahead: the chorus is named at the head, its event not yet played.
+    p.section = 1;
+    p.play(3.0f);
+    // Resumed: the verse plays out, then the chorus comes as played.
+    p.section = 0;
+    p.play(2.0f);
+    newSection(p, 1);
+    check(d.returned(), "after a pause across a pending section change, the chorus still returns");
+}
+
+// A frame that moves no time moves nothing that runs on time: not the lean, the arc, the glide, the presence, the
+// switch's ease, nor the seconds heard and since the last look.
+void testStillFrameMovesNoTime() {
+    const Song song{"ionian", 0, 0.85f, 93.0f, 0.6f, 0.2f};
+    Directed d;
+    d.configure({1.0f, 21});
+    Player p{d, song};
+    p.phrases = true;
+    p.play(12.0f);
+    p.state = GEODE_SECTION_BUILD;
+    newSection(p, 1);
+    p.play(1.0f);
+    p.state = GEODE_SECTION_DROP;  // the arc climbs to the peak; the lean lets go
+    p.play(0.3f);
+    const float arcBefore = d.arc();
+    p.step(p.next());
+    using A = geode::viz::DirectorTestAccess;
+    const float lean = d.lean();
+    const float arc = d.arc();
+    check(arc != arcBefore, "mid-way: the arc still moving (" + std::to_string(arcBefore) + " to " + std::to_string(arc) + ")");
+    const float glide = A::glide(d);
+    const float presence = A::presence(d);
+    const float amount = A::amount(d);
+    const float heard = A::heard(d);
+    const float since = A::sinceCommit(d);
+    const Director::Look look = d.look();
+    check(lean > 0.0f && lean < 1.0f && glide > 0.0f && glide < 1.0f && presence < 1.0f && amount < 1.0f,
+          "mid-way: the lean, the glide, the presence and the switch still moving");
+    GeodeSoundFrame f = p.next();
+    f.downbeat = 0.0f;
+    f.phrase = 0.0f;
+    f.onset = 0.0f;
+    d.Director::step(f, d.felt(), 0.0f);
+    check(d.lean() == lean, "a step of 0 leaves the lean (" + std::to_string(d.lean() - lean) + ")");
+    check(d.arc() == arc, "and the arc (" + std::to_string(d.arc() - arc) + ")");
+    check(A::glide(d) == glide && sameLook(d.look(), look), "and the glide (" + std::to_string(A::glide(d) - glide) + ")");
+    check(A::presence(d) == presence && A::amount(d) == amount, "and the presence and the switch's ease");
+    check(A::heard(d) == heard, "and the seconds heard (" + std::to_string(A::heard(d) - heard) + ")");
+    check(A::sinceCommit(d) == since, "and the seconds since the last look (" + std::to_string(A::sinceCommit(d) - since) + ")");
 }
 }  // namespace
 
@@ -1425,9 +1921,18 @@ int main() {
     testSongArc();
     testLeanAndArcGlideWithNoTempo();
     testStyleIntents();
+    testEnergyAndTheDropShow();
     testTuningTable();
     testLooksLandOnTheBar();
+    testLooksWaitForANearPhrase();
     testNeverSpins();
+    testFirstFeelingIsTheScale();
+    testHoldIsOneRun();
+    testKeyAlonePrimesAfterTheHold();
+    testStillFrameIsHeard();
+    testFormStartsOverForgets();
+    testPauseKeepsTheSections();
+    testStillFrameMovesNoTime();
     if (failures) {
         std::printf("director_test: %d failed\n", failures);
         return 1;

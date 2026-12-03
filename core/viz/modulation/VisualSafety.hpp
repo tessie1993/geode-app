@@ -26,8 +26,16 @@ constexpr float kMaxFlashDepth = 0.25f;
 // Owner, 2026-11-12: 0.6, still a limit on the param only (no limiter on the output).
 constexpr float kMaxBloom = 0.6f;
 constexpr float kReducedMotionScale = 0.4f;
+// The screen effects' modulation depth (Edge glow, Halftone): how far every wave, envelope, route, response and knob
+// together may move each from what the user set. Measured, not guessed: at these depths the composite's frame changes by
+// at most kMaxFlashDepth of its linear relative luminance on the styles glslcheck --flash renders (#1510 lists them),
+// kifs, the busiest, the worst: +18% at Edge glow 0.2 at 1080 x 2400.
+constexpr float kMaxEdgeGlowSwing = 0.2f;
+constexpr float kMaxHalftoneSwing = 1.0f;
 
 SceneParams apply(const SceneParams& p, bool reducedMotion = false);
+// The screen effects held within their swing of `base`, what the user set before any modulation.
+SceneParams limitSwing(const SceneParams& p, const SceneParams& base);
 float limitLfoRate(float rateHz, LfoTarget target);
 TransitionStyle transitionStyle(TransitionStyle requested);
 std::string transitionId(const std::string& requested);

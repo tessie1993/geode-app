@@ -84,7 +84,9 @@ GLuint CompositePass::createNoiseTexture() { return blue_noise::createTexture(as
 void CompositePass::draw(const Inputs& inputs) {
     glDisable(GL_BLEND);
     UniformCache& program = transitions_.programFor(inputs.transitionId);
-    const TransitionCatalog::Def* definition = transitions_.definition(inputs.transitionId);
+    // The base program crossfades a library transition still compiling or that failed (uStyle 5 is its melt).
+    const TransitionCatalog::Def* definition =
+        transitions_.isBase(program) ? nullptr : transitions_.definition(inputs.transitionId);
     glUseProgram(program.program());
     transitions_.uploadParamsIfNeeded(program, definition);
 
@@ -147,6 +149,7 @@ void CompositePass::uploadGradeUniforms(UniformCache& p, const Inputs& inputs) {
     p.set2f(Uniform::uPostHueCS, d.frame.hueCS[0], d.frame.hueCS[1]);
     p.setFloats(Uniform::uPostLens, 4, 1, d.frame.lens.data());
     p.setFloats(Uniform::uPostLens2, 4, 1, d.frame.lens2.data());
+    p.setFloats(Uniform::uPostScreen, 4, p.arrayCount(Uniform::uPostScreen, composite::kScreenRows), d.frame.screen[0].data());
 
     p.set1f(Uniform::uPostTile, d.tile);
     p.set2f(Uniform::uPostTwistCentre, d.twistCentreX, d.twistCentreY);

@@ -144,9 +144,8 @@ GEODE_PARAM(Bool, kaleidoscope, false, 0, 1, Hold)
 GEODE_PARAM(Float, morph, 0.0f, 0.0f, 1.0f, Fade)
 GEODE_PARAM_META(morph, "Morph", ShaderLook, kMod, 0.1f, 0.8f)
 GEODE_PARAM_MOD(morph, 1.0f, 0)
+// Retired (SceneParams::retired): Pixelate.
 GEODE_PARAM(Float, pixelate, 0.0f, 0.0f, 1.0f, Fade)
-GEODE_PARAM_META(pixelate, "Pixelate", Universal, kMod, 0.2f, 0.6f)
-GEODE_PARAM_MOD(pixelate, 1.0f, 0)
 GEODE_PARAM(Float, posterize, 0.0f, 0.0f, 1.0f, Fade)
 GEODE_PARAM_META(posterize, "Posterize", Universal, kMod, 0.2f, 0.6f)
 GEODE_PARAM_MOD(posterize, 1.0f, 0)
@@ -713,6 +712,53 @@ GEODE_PARAM(Int, paletteStop6, SceneParams::kNoStop, SceneParams::kNoStop, 16777
 GEODE_PARAM_META(paletteStop6, "Palette", Universal, 0, 0, 0)
 GEODE_PARAM(Int, paletteStop7, SceneParams::kNoStop, SceneParams::kNoStop, 16777215, Hold)
 GEODE_PARAM_META(paletteStop7, "Palette", Universal, 0, 0, 0)
+
+// The style knobs (Customize › Shape › Style): lib_scene_uniforms' uKnob[6], six roles each style names in its own
+// header (k0 Pulse .. k5 Space) and reads its own way. 0.5 is the midpoint every style was tuned around, so a look
+// that never names them draws as before. Each is a modulation target (a full-depth wave swings it across 0..1) and
+// held to the flash rate, since a style may spend any of them on light or colour. Each reaches the styles whose shaders
+// read that knob (catalogue::Scope::KnobPulse .. KnobSpace). No roll deals them. Appended at wire slots 203..208.
+GEODE_PARAM(Float, knobPulse, 0.5f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(knobPulse, "Pulse", KnobPulse, kMod, 0, 0)
+GEODE_PARAM_MOD(knobPulse, 0.5f, kModLight)
+GEODE_PARAM(Float, knobTexture, 0.5f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(knobTexture, "Texture", KnobTexture, kMod, 0, 0)
+GEODE_PARAM_MOD(knobTexture, 0.5f, kModLight)
+GEODE_PARAM(Float, knobFlow, 0.5f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(knobFlow, "Flow", KnobFlow, kMod, 0, 0)
+GEODE_PARAM_MOD(knobFlow, 0.5f, kModLight)
+GEODE_PARAM(Float, knobTone, 0.5f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(knobTone, "Tone", KnobTone, kMod, 0, 0)
+GEODE_PARAM_MOD(knobTone, 0.5f, kModLight)
+GEODE_PARAM(Float, knobBuild, 0.5f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(knobBuild, "Build", KnobBuild, kMod, 0, 0)
+GEODE_PARAM_MOD(knobBuild, 0.5f, kModLight)
+GEODE_PARAM(Float, knobSpace, 0.5f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(knobSpace, "Space", KnobSpace, kMod, 0, 0)
+GEODE_PARAM_MOD(knobSpace, 0.5f, kModLight)
+
+// The screen effects (Customize › Effects › Stylise): looks the composite lays over the finished picture of every
+// style (composite_frag.glsl postFx, viz/passes/CompositeTerms.hpp), so no style shader carries them. At 0 the stage is
+// off and the composite draws exactly as before. Each amount and its one detail is a target held to the flash rate, and
+// all modulation together moves each amount at most its flash-safe depth (safety::limitSwing). No roll deals them.
+// Appended at wire slots 209..212.
+// Edge glow: outlines where the picture's light changes, added back as a glow of the brightest side's own colour (so as
+// bright as the picture there), turned round the hue wheel by Edge hue (0: the picture's own colour). Edge hue is a
+// colour target held to the flash rate as Hue shift is. Off without Performance's extra effects.
+GEODE_PARAM(Float, edgeGlow, 0.0f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(edgeGlow, "Edge glow", Universal, kMod, 0, 0)
+GEODE_PARAM_MOD(edgeGlow, 1.0f, kModLight)
+GEODE_PARAM(Circular, edgeHue, 0.0f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(edgeHue, "Edge hue", Universal, kMod, 0, 0)
+GEODE_PARAM_MOD(edgeHue, 0.5f, kModLight)
+// Halftone: a print's dot screen on the output's pixels, a dot per cell of a 45-degree grid whose area is the picture's
+// linear light there, in the picture's own colour, so the mean light holds; Dot size from fine (0) to coarse (1).
+GEODE_PARAM(Float, halftone, 0.0f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(halftone, "Halftone", Universal, kMod, 0, 0)
+GEODE_PARAM_MOD(halftone, 1.0f, kModLight)
+GEODE_PARAM(Float, halftoneSize, 0.5f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(halftoneSize, "Dot size", Universal, kMod, 0, 0)
+GEODE_PARAM_MOD(halftoneSize, 0.5f, kModLight)
 
 #ifdef GEODE_PARAM_TABLE_OWN_PARAM
 #undef GEODE_PARAM

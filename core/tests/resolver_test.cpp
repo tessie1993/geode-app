@@ -381,7 +381,7 @@ EngineSettings richSettings() {
     EngineSettings s;
     s.director = {1.0f, 7};
     s.bank = shared(turned({0.4f, -0.3f, 0.6f, -0.5f}));
-    s.handMask = hand::bit(geode::viz::Moment::Snare);
+    s.handMask = hand::kAll;
     return s;
 }
 
@@ -469,16 +469,16 @@ void testLatchPinnedAgainstGlobals() {
     using geode::signal::SettingsLatch;
     namespace director = geode::viz::director;
     const macrobank::Bank knobs = turned({0.5f, -0.5f, 0.25f, 1.0f});
-    const std::uint32_t snare = hand::bit(geode::viz::Moment::Snare);
+    const std::uint32_t whole = hand::kAll;
     macrobank::setGlobal(knobs);
-    hand::setGlobal(snare, true);
+    hand::setGlobal(whole, true);
     // The live free taste has run out (amount 0), but a 30 s free export is still directed throughout.
     director::setGlobal(true, 0.0f, 42);
     SettingsLatch pinned;
     check(!pinned.pinned(), "a latch starts live");
     const std::uint32_t mask = pinned.pinForExport(false, 30'000);
     check(pinned.pinned(), "pinForExport pins the latch");
-    check(mask == snare, "the pin hands back the hand mask it pinned");
+    check(mask == whole, "the pin hands back the hand mask it pinned");
     SettingsLatch live;
     bool held = true;
     bool followed = true;
@@ -490,8 +490,8 @@ void testLatchPinnedAgainstGlobals() {
         director::setGlobal(i % 2 != 0, i % 2 == 0 ? 0.0f : 1.0f, static_cast<uint64_t>(i + 100));
         const bool reduced = i % 2 == 0;
         const EngineSettings p = pinned.latch(reduced);
-        held = held && p.bank && *p.bank == knobs && p.handMask == snare && p.director.amount == 1.0f &&
-               p.director.seed == 42 && p.reducedMotion == reduced && pinned.handMask() == snare;
+        held = held && p.bank && *p.bank == knobs && p.handMask == whole && p.director.amount == 1.0f &&
+               p.director.seed == 42 && p.reducedMotion == reduced && pinned.handMask() == whole;
         const EngineSettings l = live.latch(reduced);
         followed = followed && l.bank && *l.bank == now && l.handMask == (i % 2 == 0 ? hand::kAll : 0u) &&
                    l.director.amount == (i % 2 == 0 ? 0.0f : 1.0f) && l.director.seed == static_cast<uint64_t>(i + 100) &&
@@ -524,14 +524,16 @@ void testDeterministic() {
     float t = 0.0f;
     bool same = true;
     int moments = 0;
+    geode::sound::Emotion feeling;
     for (int i = 0; i < 600; ++i, t += kDt) {
         GeodeSoundFrame f = frame(t);
         if (i == 400) f.sectionChange = 1.0f;
         if (i == 300) requested.zoom = 1.6f;
         const std::string& id = i < 300 ? kStyle : kOtherStyle;
         const StyleContext st = style(id, i == 0 || i == 300);
-        const Resolver::Frame& fa = a->step(requested, f, kDt, s, st);
-        const Resolver::Frame& fb = b->step(requested, f, kDt, s, st);
+        feeling.step(f, kDt);
+        const Resolver::Frame& fa = a->step(requested, f, kDt, s, st, &feeling.state());
+        const Resolver::Frame& fb = b->step(requested, f, kDt, s, st, &feeling.state());
         moments += fa.styleMoments;
         same = same && sameBits(wire(fa.params), wire(fb.params)) && fa.styleMoments == fb.styleMoments &&
                std::memcmp(&fa.cameraMoves, &fb.cameraMoves, sizeof(fa.cameraMoves)) == 0;
@@ -636,8 +638,8 @@ struct OldChain {
         reactions.reset();
         director.reset();
     }
-    void resolve(const SceneParams& requested, const GeodeSoundFrame& soundFrame, float dt, const EngineSettings& s, float spin,
-                 const std::string& styleId) {
+    void resolve(const SceneParams& requested, const GeodeSoundFrame& soundFrame, const geode::sound::Emotion::State& heard,
+                 float dt, const EngineSettings& s, float spin, const std::string& styleId) {
         float morph;
         if (morphRemainSec > 0.0f) {
             morphRemainSec -= dt;
@@ -649,7 +651,7 @@ struct OldChain {
         displayedParams = fade <= 0.01f ? requested : viz::lerpParams(displayedParams, requested, viz::slew::alpha(dt, fade));
         const viz::DirectorConfig directorConfig = s.director;
         director.configure(directorConfig);
-        director.step(soundFrame, dt);
+        director.step(soundFrame, heard, dt);
         styleMoments = 0;
         if (director.commits() != directorCommitsSeen) {
             directorCommitsSeen = director.commits();
@@ -833,6 +835,7 @@ void testParityWithTheOldChain() {
         EngineSettings s = randomSettings(g);
         SceneParams requested = randomRequested(g);
         const std::string* id = nullptr;
+        geode::sound::Emotion feeling;
         float spin = 0.0f;
         float t = 0.0f;
         bool same = true;
@@ -873,8 +876,10 @@ void testParityWithTheOldChain() {
             StyleContext st;
             st.id = id;
             st.spin = spin;
-            const Resolver::Frame& a = now->step(requested, f, dt, s, st);
-            old->resolve(requested, f, dt, s, spin, id != nullptr ? *id : std::string());
+            // The engine's feeling, stepped on the same frames (the renderer hands its own in).
+            feeling.step(f, dt);
+            const Resolver::Frame& a = now->step(requested, f, dt, s, st, &feeling.state());
+            old->resolve(requested, f, feeling.state(), dt, s, spin, id != nullptr ? *id : std::string());
             moments += a.styleMoments;
             same = same && sameBits(wire(a.params), wire(old->params)) && a.styleMoments == old->styleMoments &&
                    std::memcmp(&a.cameraMoves, &old->cameraMoves, sizeof(a.cameraMoves)) == 0;
@@ -1401,16 +1406,17 @@ void testSilenceHoldsAKnobStill() {
     check(still, "in silence a wave on a knob moves nothing");
 }
 
-// Customize › Music's moments as triggers: each moment's trigger, the Step rule's edge, and the same count of moments
+// The moments as triggers: each moment's trigger, the Step rule's edge, and the same count of moments
 // at 30, 60 and 120 fps from one pulse train (a kick at 93 bpm, 60 ms long).
 void testMomentWatch() {
     using geode::viz::Moment;
     using geode::viz::MomentWatch;
-    check(hand::trigger(Moment::Kick) == ReactSource::Kick && hand::trigger(Moment::Snare) == ReactSource::Snare &&
-              hand::trigger(Moment::Drop) == ReactSource::Drop && hand::trigger(Moment::NewSection) == ReactSource::SectionChange &&
-              hand::trigger(Moment::ChordChange) == ReactSource::HarmonicChange && hand::trigger(Moment::Note) == ReactSource::NoteChange,
+    using geode::viz::momentTrigger;
+    check(momentTrigger(Moment::Kick) == ReactSource::Kick && momentTrigger(Moment::Snare) == ReactSource::Snare &&
+              momentTrigger(Moment::Drop) == ReactSource::Drop && momentTrigger(Moment::NewSection) == ReactSource::SectionChange &&
+              momentTrigger(Moment::ChordChange) == ReactSource::HarmonicChange && momentTrigger(Moment::Note) == ReactSource::NoteChange,
           "a moment is heard on its event");
-    check(hand::trigger(Moment::Bass) == ReactSource::Bass && hand::trigger(Moment::BuildUp) == ReactSource::BuildUp,
+    check(momentTrigger(Moment::Bass) == ReactSource::Bass && momentTrigger(Moment::BuildUp) == ReactSource::BuildUp,
           "a moment with no event on its first source");
     MomentWatch w;
     std::array<float, geode::viz::kMomentCount> v{};
@@ -1604,6 +1610,76 @@ void testAResponseMovesAParamThroughTheMatrix() {
     check(heard->responder().status().budget > 0, "the resolver hands the page its budget");
 }
 
+// The screen effects' flash cap (safety::limitSwing): every modulation path together (waves, envelopes, routes, the
+// Song events tiles at their largest amount, the macro bank) moves Edge glow and Halftone at most their swing from what
+// the user set, the depth the composite's renders keep inside the relative flash depth (glslcheck --flash).
+void testScreenEffectsSwingAtMostTheirCap() {
+    namespace resp = geode::viz::responder;
+    check(safety::kMaxEdgeGlowSwing > 0.0f && safety::kMaxEdgeGlowSwing < 1.0f && safety::kMaxHalftoneSwing > 0.0f &&
+              safety::kMaxHalftoneSwing <= 1.0f,
+          "both effects have a swing below their full range");
+    SceneParams base;
+    base.edgeGlow = 0.4f;
+    base.halftone = 0.2f;
+    SceneParams asked = base;
+    asked.edgeGlow = 1.0f;
+    asked.halftone = 0.0f;
+    asked.edgeHue = 0.9f;
+    asked.halftoneSize = 0.0f;
+    const SceneParams held = safety::limitSwing(asked, base);
+    check(std::fabs(held.edgeGlow - (0.4f + safety::kMaxEdgeGlowSwing)) < 1e-6f, "edge glow up: held to its swing above the user's");
+    check(std::fabs(held.halftone - std::max(0.2f - safety::kMaxHalftoneSwing, 0.0f)) < 1e-6f, "halftone down: held to its swing below");
+    check(held.edgeHue == 0.9f && held.halftoneSize == 0.0f, "the details are not luminance depths: left alone");
+    check(safety::limitSwing(base, base).edgeGlow == base.edgeGlow, "no modulation, nothing held");
+
+    const int kick = static_cast<int>(geode::viz::Moment::Kick);
+    for (const float user : {0.0f, 0.5f, 1.0f}) {
+        SceneParams requested;
+        requested.edgeGlow = user;
+        requested.halftone = user;
+        EngineSettings s;
+        auto r = std::make_unique<Resolver>();
+        std::array<LfoConfig, LfoEngine::kSlots> lfos{};
+        lfos[0] = sineOn(static_cast<LfoTarget>(89), 3.0f, 1.0f);
+        lfos[1] = sineOn(static_cast<LfoTarget>(91), 3.0f, 1.0f);
+        lfos[2] = sineOn(static_cast<LfoTarget>(91), 3.0f, 0.7f);
+        lfos[2].polarity = geode::viz::ModPolarity::Negative;
+        r->setLfoConfigs(lfos);
+        std::array<ReactRoute, ReactionEngine::kRoutes> routes{};
+        routes[0] = route(ReactSource::Level, static_cast<LfoTarget>(89), 2.0f);
+        routes[1] = route(ReactSource::Bass, static_cast<LfoTarget>(91), -2.0f);
+        r->setReactionRoutes(routes);
+        resp::Config on = resp::newStyleConfig();
+        resp::setRowOn(on, kick, true);
+        for (const LfoTarget t : {static_cast<LfoTarget>(89), static_cast<LfoTarget>(91)}) {
+            resp::Response x;
+            x.row = kick;
+            x.target = t;
+            x.amount = resp::kMaxAmount;
+            x.fadeIn = 0.0f;
+            x.hold = 0.2f;
+            x.fadeOut = 0.2f;
+            resp::addResponse(on, x);
+        }
+        r->setResponses(on);
+        float edgeMove = 0.0f, dotMove = 0.0f, edgeAway = 0.0f, dotAway = 0.0f;
+        float t = 0.0f;
+        for (int i = 0; i < 600; ++i, t += kDt) {
+            GeodeSoundFrame f = frame(t);
+            f.kick = (i % 20) == 0 ? 1.0f : 0.0f;
+            const SceneParams& p = r->step(requested, f, kDt, s, style(kStyle, i == 0)).params;
+            edgeMove = std::max(edgeMove, std::fabs(p.edgeGlow - user));
+            dotMove = std::max(dotMove, std::fabs(p.halftone - user));
+            edgeAway = std::max(edgeAway, std::fabs(p.edgeGlow - user) - safety::kMaxEdgeGlowSwing);
+            dotAway = std::max(dotAway, std::fabs(p.halftone - user) - safety::kMaxHalftoneSwing);
+        }
+        const std::string at = " (the user's at " + std::to_string(user) + ")";
+        check(edgeAway <= 1e-5f && dotAway <= 1e-5f, "no modulation moves edge glow or halftone past its swing" + at);
+        check(user == 1.0f || (edgeMove > 0.5f * safety::kMaxEdgeGlowSwing), "and the music still moves edge glow" + at);
+        check(user == 0.0f || dotMove > 0.25f, "and the halftone" + at + " moved " + std::to_string(dotMove));
+    }
+}
+
 int main() {
     testEveryLookControlReachesTheResolvedParams();
     testOrder();
@@ -1633,6 +1709,7 @@ int main() {
     testMomentWatch();
     testAMomentRestartsAWaveAndFiresAnEnvelope();
     testAResponseMovesAParamThroughTheMatrix();
+    testScreenEffectsSwingAtMostTheirCap();
     if (failures) {
         std::printf("resolver_test: %d failed\n", failures);
         return 1;

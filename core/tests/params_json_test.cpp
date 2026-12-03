@@ -274,6 +274,52 @@ void keysTypesRetiredUnknownAndSanitize() {
     }
 }
 
+// The style knobs (knobPulse .. knobSpace): a look saved before them names none and loads each at 0.5, the
+// middle every style was tuned around; the retired Pulse it may carry moves nothing. Each saves under its own
+// name, in its own place, and reads back.
+void theStyleKnobsLoadAtRestAndRoundTripByName() {
+    const char* const fields[] = {"knobPulse", "knobTexture", "knobFlow", "knobTone", "knobBuild", "knobSpace"};
+    const SceneParams old = read(R"({"speed":2,"pulse":0.9,"bloom":0.25})");
+    for (const char* f : fields) check(old.get(f) == 0.5f, std::string("an old look loads ") + f + " at 0.5");
+    check(old.speed == 2.0f && old.bloom == 0.25f, "and its own values");
+
+    SceneParams p;
+    const float values[] = {0.0f, 0.25f, 1.0f, 0.75f, 0.125f, 0.875f};
+    for (int k = 0; k < 6; ++k) check(p.set(fields[k], values[k]), std::string(fields[k]) + " is set by name");
+    const std::string text = viz::writeParamsJson(p, "", "");
+    const auto written = entries(text);
+    for (int k = 0; k < 6; ++k) check(written.count(fields[k]) == 1, std::string(fields[k]) + " is written under its name");
+    const SceneParams back = read(text);
+    for (int k = 0; k < 6; ++k) check(back.get(fields[k]) == values[k], std::string(fields[k]) + " reads back");
+    check(wire(back) == wire(p), "nothing else moves");
+    const SceneParams one = read(R"({"knobTone":0.875})");
+    check(one.knobTone == 0.875f && one.knobPulse == 0.5f && one.knobSpace == 0.5f, "a look naming one knob keeps it, the rest at rest");
+}
+
+// The screen effects (edgeGlow, edgeHue, halftone, halftoneSize): a look saved before them names none and loads both
+// effects off, Dot size in the middle. Each saves under its own name and reads back; a look naming one keeps it.
+void theScreenEffectsLoadOffAndRoundTripByName() {
+    const char* const fields[] = {"edgeGlow", "edgeHue", "halftone", "halftoneSize"};
+    const SceneParams old = read(R"({"speed":2,"bloom":0.25,"posterize":0.5})");
+    check(old.edgeGlow == 0.0f && old.edgeHue == 0.0f && old.halftone == 0.0f && old.halftoneSize == 0.5f,
+          "an old look loads Edge glow and Halftone off, their details at their defaults");
+    check(old.speed == 2.0f && old.bloom == 0.25f && old.posterize == 0.5f, "and its own values");
+
+    SceneParams p;
+    const float values[] = {0.75f, 0.25f, 1.0f, 0.0f};
+    for (int k = 0; k < 4; ++k) check(p.set(fields[k], values[k]), std::string(fields[k]) + " is set by name");
+    const std::string text = viz::writeParamsJson(p, "", "");
+    const auto written = entries(text);
+    for (int k = 0; k < 4; ++k) check(written.count(fields[k]) == 1, std::string(fields[k]) + " is written under its name");
+    const SceneParams back = read(text);
+    for (int k = 0; k < 4; ++k) check(back.get(fields[k]) == values[k], std::string(fields[k]) + " reads back");
+    check(wire(back) == wire(p), "nothing else moves");
+    const SceneParams one = read(R"({"halftone":0.5})");
+    check(one.halftone == 0.5f && one.edgeGlow == 0.0f && one.halftoneSize == 0.5f, "a look naming one keeps it, the rest at rest");
+    const SceneParams wild = read(R"({"edgeGlow":7,"halftone":-2,"halftoneSize":3})");
+    check(wild.edgeGlow == 1.0f && wild.halftone == 0.0f && wild.halftoneSize == 1.0f, "held to 0..1");
+}
+
 void theCApiMatches() {
     const auto frame = wire(kDefaults);
     const char* text = geode_params_write_json(frame.data(), SceneParams::kFieldCount, "p", nullptr);
@@ -396,6 +442,7 @@ void thePresetFixturesReadAsBefore(const std::string& dir) {
               legacy.fluidCatchPoints == kDefaults.fluidCatchPoints && legacy.liquidBorn == kDefaults.liquidBorn &&
               legacy.noteDrums == kDefaults.noteDrums,
           "legacy.json: keys it never had are the defaults");
+    check(legacy.edgeGlow == 0.0f && legacy.halftone == 0.0f, "legacy.json: no edge glow and no halftone");
     const std::set<std::string> retired = {"pulse", "shake", "beatResponse", "flash", "glitch", "strobe", "waterWaveSpeed",
                                            "waterDamping", "waterRippleStrength", "waterDepth", "waterSpecular", "waterFlow",
                                            "waterLiquid", "waterLiquidFlow", "waterLiquidFade", "rippleOverlayEnabled",
@@ -403,7 +450,7 @@ void thePresetFixturesReadAsBefore(const std::string& dir) {
                                            "symmetry", "kaleidoscope", "palette2", "paletteMix", "palette2BaseOverride",
                                            "palette2RangeOverride", "colorCycle", "cycleSpeed", "paletteLut",
                                            "fluidAutoQuality", "motionBreath", "motionHue", "noteColor",
-                                           "notePitch", "noteIntervals", "noteTension", "noteChords", "noteDrums"};
+                                           "notePitch", "noteIntervals", "noteTension", "noteChords", "noteDrums", "pixelate"};
     std::set<std::string> retiredNow;
     const auto legacyWire = wire(legacy);
     for (ParamSlot r : viz::kRetiredParams) {
@@ -412,7 +459,7 @@ void thePresetFixturesReadAsBefore(const std::string& dir) {
         check(legacyWire[slot] == defaults[slot], std::string("legacy.json: retired ") + SceneParams::schema()[slot].name);
     }
     check(retiredNow == retired, "the retired rows are the twenty PresetGoldenTest named, the old Kaleidoscope pair, Palette 2's four, "
-                                 "the colour cycle's two, Colour map and the auto quality switch");
+                                 "the colour cycle's two, Colour map, the auto quality switch and Pixelate");
     const auto legacyWritten = entries(viz::writeParamsJson(legacy, a, b));
     for (const auto& name : retired) check(legacyWritten.count(name) == 0, "legacy.json: " + name + " not written again");
     check(legacyWritten.count("beatFlash") == 0, "legacy.json: an unknown key is not written");
@@ -444,6 +491,8 @@ int main(int argc, char** argv) {
     valuesCoerceAsOrgJsonOptCoerces();
     defaultsAndARandomLookRoundTrip();
     keysTypesRetiredUnknownAndSanitize();
+    theStyleKnobsLoadAtRestAndRoundTripByName();
+    theScreenEffectsLoadOffAndRoundTripByName();
     theCApiMatches();
     theStoredTextIsReadAsOrgJsonParsedIt();
     anObjectOrArrayIdReadsAsOrgJsonPrintsIt();

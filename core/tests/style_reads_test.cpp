@@ -19,6 +19,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <map>
 #include <set>
@@ -30,6 +31,7 @@
 #include "viz/styles/catalogue/Catalogue.hpp"
 #include "viz/panel/CustomizeMap.hpp"
 #include "viz/glsl/ShaderSource.hpp"
+#include "viz/gl/UniformId.hpp"
 #include "viz/styles/shader/SceneTerms.hpp"
 
 using namespace geode::viz;
@@ -142,7 +144,8 @@ std::map<std::string, std::set<std::string>> functionsOf(const std::string& s) {
 // VIEW_OWNS_SHAPE drops view()'s generic morph, warp and turbulence); every other #if keeps all its branches.
 // Each #define's body is filed under its name, so a word that names a macro reads what the macro reads
 // (SND_BASS is uSound[0].x).
-std::string preprocess(const std::string& s, std::map<std::string, std::set<std::string>>& macros) {
+std::string preprocess(const std::string& s, std::map<std::string, std::set<std::string>>& macros,
+                       std::map<std::string, std::string>* macroText = nullptr) {
     std::set<std::string> defined;
     std::vector<bool> live{true};
     std::string out;
@@ -167,6 +170,7 @@ std::string preprocess(const std::string& s, std::map<std::string, std::set<std:
             const std::string macro = name.substr(0, name.find('('));
             defined.insert(macro);
             macros[macro].merge(wordsOf(line.substr(line.find(name) + name.size())));
+            if (macroText) (*macroText)[macro] += line.substr(line.find(name) + name.size()) + "\n";
         } else if (live.back()) {
             out += line;
         }
@@ -195,6 +199,68 @@ std::set<std::string> wordsReachedFromMain(const std::string& source, const std:
     return words;
 }
 
+// Every top-level function's text, by name; overloads share an entry.
+std::map<std::string, std::string> functionTextsOf(const std::string& s) {
+    std::map<std::string, std::string> out;
+    int depth = 0;
+    size_t start = 0;
+    std::string name;
+    for (size_t i = 0; i < s.size(); ++i) {
+        if (s[i] == '{') {
+            if (depth++ == 0) {
+                name = functionNameBefore(s, i);
+                start = i;
+            }
+        } else if (s[i] == '}' && depth > 0 && --depth == 0 && !name.empty()) {
+            out[name] += s.substr(start, i - start);
+        }
+    }
+    return out;
+}
+
+// The style knobs (uKnob[0..5]) a function reached from main() reads by a literal index: uKnob[N] or a knob helper
+// called with one (shellKnob(N), neonKnob(N), terraKnobN(N), knob(N) ..). A helper's own body indexes uKnob by its
+// parameter, which names no knob; every style reaches its helper through such literal calls.
+std::set<int> knobsReachedFromMain(const std::string& source) {
+    std::map<std::string, std::set<std::string>> macros;
+    std::map<std::string, std::string> macroText;
+    const std::string code = preprocess(stripComments(source), macros, &macroText);
+    auto functions = functionsOf(code);
+    auto texts = functionTextsOf(code);
+    for (auto& [name, words] : macros) functions[name].merge(words);
+    for (auto& [name, text] : macroText) texts[name] += text;
+    std::set<int> knobs;
+    std::set<std::string> seen;
+    std::vector<std::string> todo{"main"};
+    while (!todo.empty()) {
+        const std::string name = todo.back();
+        todo.pop_back();
+        const auto fn = functions.find(name);
+        if (fn == functions.end() || !seen.insert(name).second) continue;
+        for (const std::string& word : fn->second) {
+            if (functions.count(word) != 0) todo.push_back(word);
+        }
+        const std::string& text = texts[name];
+        for (size_t i = 0; i < text.size(); ++i) {
+            if (!isWord(text[i]) || (i > 0 && isWord(text[i - 1]))) continue;
+            size_t end = i;
+            while (end < text.size() && isWord(text[end])) ++end;
+            const std::string word = text.substr(i, end - i);
+            i = end - 1;
+            if (word.find("Knob") == std::string::npos && word != "knob") continue;
+            size_t at = end;
+            while (at < text.size() && std::isspace(static_cast<unsigned char>(text[at]))) ++at;
+            if (at >= text.size() || (text[at] != '(' && text[at] != '[')) continue;
+            ++at;
+            while (at < text.size() && std::isspace(static_cast<unsigned char>(text[at]))) ++at;
+            if (at + 1 < text.size() && text[at] >= '0' && text[at] <= '5' && !isWord(text[at + 1]) && text[at + 1] != '.') {
+                knobs.insert(text[at] - '0');
+            }
+        }
+    }
+    return knobs;
+}
+
 void theReaderFollowsCallsNotDeclarations() {
     const std::string src =
         "uniform mat3 uCamBasis; // uSteps\n"
@@ -221,6 +287,14 @@ void theReaderFollowsCallsNotDeclarations() {
     const auto read = wordsReachedFromMain(guarded);
     check(read.count("uSound") == 1, "a macro reads what its body reads");
     check(read.count("uWarp") == 0 && read.count("uTwist") == 1, "#ifndef on a name the source defines drops its branch");
+    const std::string knobbed =
+        "#define K_TONE shellKnob(3)\n"
+        "float shellKnob(int i) { return uKnob[i]; }\n"
+        "float unused() { return shellKnob(2) + uKnob[1]; }\n"
+        "float pulse() { return uKnob[ 0 ] * 2.0; }\n"
+        "void main() { float a = pulse() + K_TONE + shellKnob(5) + uKnob[4].x; }\n";
+    check(knobsReachedFromMain(knobbed) == std::set<int>{0, 3, 4, 5},
+          "a knob is read by its literal index from main(), a helper or a macro; an uncalled function's knobs are not");
 }
 
 // The CPU side of the shared view()/grade() boundary: the formulas the GLSL used to run per pixel.
@@ -232,7 +306,6 @@ void theSceneTermsMatchTheSharedHelpers() {
     check(neutral.rotation == std::array<float, 4>{1.0f, 0.0f, 0.0f, 1.0f}, "neutral scene rotation is identity");
     check(neutral.motion == std::array<float, 4>{0.0f, 0.0f, 1.0f, 0.0f}, "neutral scene motion is unchanged");
 
-    p.pixelate = 0.5f;
     p.kaleidoFolds = 6.0f;
     p.morph = 0.5f;
     p.sway = 0.0f;
@@ -240,7 +313,7 @@ void theSceneTermsMatchTheSharedHelpers() {
     p.driftY = -1.0f;
     p.warp = 0.8f;
     const shader::SceneViewTerms moved = shader::describeView(p, 1600, 900, 0.25f, 10.0f, 0.25f);
-    check(moved.view[1] == 156.0f, "pixelate scale is resolved on the CPU");
+    check(moved.view[1] == 0.0f, "the retired Pixelate slot stays empty");
     check(std::fabs(moved.view[2] - 6.2831853f / 6.0f) < 1e-6f, "kaleidoscope segment is resolved on the CPU");
     const float morphFade = 0.5f * (0.6f + 0.15f * std::sin(10.0f * 0.31f));
     check(std::fabs(moved.view[3] - morphFade) < 1e-6f, "morph fade is resolved on the CPU");
@@ -289,6 +362,14 @@ void theCatalogueFollowsTheShaders(const std::string& assetsRoot) {
               id + (rig ? ": reads uCamBasis, the catalogue says no camera rig" : ": no uCamBasis, the catalogue says it flies the rig"));
         check(catalogue::isMarched(id) == steps,
               id + (steps ? ": reads uSteps, the catalogue says not marched" : ": no uSteps, the catalogue says marched"));
+        const std::set<int> knobs = knobsReachedFromMain(*src);
+        check(knobs.empty() == (words.count("uKnob") == 0), id + ": reads uKnob only through literal knob indices");
+        for (int k = 0; k < catalogue::kStyleKnobs; ++k) {
+            const bool reads = knobs.count(k) != 0;
+            check(catalogue::readsKnob(id, k) == reads,
+                  id + (reads ? ": reads knob " : ": never reads knob ") + std::to_string(k) +
+                      ", StyleKnobReads.inc says otherwise (its mask has bit k for each knob read)");
+        }
     }
     check(shaders > 0, "no shader style read under " + assetsRoot);
 }
@@ -391,6 +472,18 @@ void noStyleDeclaresAFunctionAhead(const std::string& assetsRoot) {
     }
 }
 
+// Pixelate is retired: no shader declares or reads its uniforms and nothing uploads them.
+void pixelateIsGone(const std::string& assetsRoot) {
+    for (const auto& entry : std::filesystem::directory_iterator(assetsRoot + "shaders")) {
+        std::ifstream in(entry.path(), std::ios::binary);
+        std::ostringstream text;
+        text << in.rdbuf();
+        check(text.str().find("Pixelate") == std::string::npos, entry.path().filename().string() + " names a Pixelate uniform");
+    }
+    for (const char* name : kUniformNames) {
+        check(std::strstr(name, "Pixelate") == nullptr, std::string(name) + " is still uploaded");
+    }
+}
 
 // What carries each SceneParams field Customize can show on a shader style. ShaderScene uploads the field
 // as a uniform and the composite leaves a shader style's geometry and grade to the style (grade::gateFor),
@@ -429,8 +522,14 @@ const std::vector<Carrier>& shaderCarriers() {
         // Escape colour on the families whose folds feed it (kEscapeFamilies).
         {"shadow", {"uShadow"}},
         {"escapeColor", {"uEscapeColor"}},
+        // The style knobs (lib_scene_uniforms' uKnob), on the styles whose shaders read them (StyleKnobReads.inc).
+        {"knobPulse", {"uKnob"}},
+        {"knobTexture", {"uKnob"}},
+        {"knobFlow", {"uKnob"}},
+        {"knobTone", {"uKnob"}},
+        {"knobBuild", {"uKnob"}},
+        {"knobSpace", {"uKnob"}},
         {"tile", {"uTile"}},
-        {"pixelate", {"uPixelate", "uSceneView"}},
         {"mirror", {"uMirrorX"}},
         {"marchDetail", {"uSteps"}},
         {"palette", {"uPalBase"}},
@@ -470,12 +569,14 @@ const std::vector<Carrier>& shaderCarriers() {
 }
 
 // Fields a shared stage applies to every shader style's finished picture, so no style has to read them:
-// the composite's lens and film (chromaAb .. fisheye), Trails and Liquid (LiquidPass), the dive (DivePass),
+// the composite's lens, film and screen effects (chromaAb .. halftoneSize), Trails and Liquid (LiquidPass), the dive (DivePass),
 // the flat camera (the composite's camFlat, or the rig on a style that flies it, which
 // theCatalogueFollowsTheShaders pins), and the reaction and glide settings that move other fields.
 const std::set<std::string>& sharedStageFields() {
     static const std::set<std::string> kShared = {
         "chromaAb", "vignette", "scanlines", "grain", "fisheye",
+        // The screen effects (Effects › Stylise): the composite's frame stages, over every texture whatever its gate.
+        "edgeGlow", "edgeHue", "halftone", "halftoneSize",
         "trails", "trailLength", "trailZoom", "trailWarp",
         "flowEnabled", "flowStrength", "flowForce", "flowCurl", "liquidBorn", "liquidAge", "liquidSurface",
         "endlessZoom", "endlessZoomSpeed", "camFlat",
@@ -597,9 +698,8 @@ std::string readFile(const std::string& path) {
 // the geometry and stylize group, mirror, invert and the colour grade
 // (zoom and rotation with it) to the fluid family.
 bool compositeApplies(catalogue::Kind, const std::string& field) {
-    static const std::set<std::string> kGeo = {"warp",  "ripple",    "kaleidoFolds", "pixelate", "tile",        "twist",
-                                               "bloom", "posterize", "driftX",       "driftY",   "sway",     "temperature", "solarize",
-                                               "life"};
+    static const std::set<std::string> kGeo = {"warp",   "ripple", "kaleidoFolds", "tile",        "twist",    "bloom", "posterize",
+                                               "driftX", "driftY", "sway",         "temperature", "solarize", "life"};
     static const std::set<std::string> kFluidOnly = {"mirror",   "invert",     "zoom",  "rotation",   "saturation", "brightness",
                                                      "intensity", "contrast", "gamma", "colorShift"};
     if (kGeo.count(field) != 0) return true;
@@ -733,6 +833,7 @@ int main(int argc, char** argv) {
     everyShaderStyleReadsTheLookControls(root);
     thePrototypeReaderFindsOnlyPrototypes();
     noStyleDeclaresAFunctionAhead(root);
+    pixelateIsGone(root);
     everyShownControlReachesItsStyle(root, core, gaps, matrix);
     if (failures == 0) std::printf("style_reads_test: ok\n");
     return failures == 0 ? 0 : 1;

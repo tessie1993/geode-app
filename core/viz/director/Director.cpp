@@ -7,6 +7,7 @@
 #include <initializer_list>
 
 #include "sound/Form.hpp"
+#include "viz/director/ChangeGate.hpp"
 
 namespace geode::viz {
 
@@ -95,7 +96,13 @@ using director::Tune;
 // (Huron's ITPRA: tension rises and attention narrows). It is the director's own behaviour over its axes,
 // decided at Form's state changes, never a reaction to a frame: the drums and the build's level move
 // nothing here.
-Director::Axes buildLean(const director::Tuning& t) { return {0.0f, t[Tune::LeanSpeed], 0.0f, -t[Tune::LeanCloser], t[Tune::LeanRough]}; }
+Director::Axes buildLean(const director::Tuning& t) {
+    return {t[Tune::LeanEnergy], t[Tune::LeanSpeed], 0.0f, -t[Tune::LeanCloser], t[Tune::LeanRough]};
+}
+
+// Where each of Form's section states asks a new style's energy to sit (GEODE_SECTION_* order): an intro and a
+// breakdown calm, a verse between, a build high, a drop the top, an outro calm.
+constexpr std::array<float, 6> kEnergyByState = {0.35f, 0.5f, 0.7f, 0.95f, 0.15f, 0.2f};
 
 // A section event Form has not named after this many downbeats, or seconds, is let go unnamed: its look
 // lands as made and nothing is remembered. Form names one on the next downbeat, so this is a mechanism's
@@ -206,6 +213,7 @@ void Director::configure(const DirectorConfig& config) {
         const float presence = presence_;
         const Look shown = now_;
         const float lean = lean_;
+        const float knob = buildKnob_;
         const float arc = arc_;
         reset();
         amount_ = amount;
@@ -214,6 +222,7 @@ void Director::configure(const DirectorConfig& config) {
         // The lean and the arc settle on the new play's frames, not in one jump; the arc climbs again from
         // the new song's first phrase. The remembered sections are not carried: they were the last song's.
         lean_ = lean;
+        buildKnob_ = knob;
         arc_ = arc;
     }
     config_ = config;
@@ -330,20 +339,51 @@ void Director::remember(int section) {
     firstVisit_ = true;
 }
 
-void Director::intend(director::StyleIntent::Kind kind, int section) {
-    intent_.kind = kind;
-    intent_.from = style_;
-    intent_.progress = tune()[Tune::StylesProgress] > 0.5f;
+void Director::forgetSections() {
+    sections_ = {};
+    current_ = -1;
+    firstVisit_ = false;
+    lastDropSection_ = -1;
+    guessed_ = -1;
+}
+
+director::StyleIntent Director::intentFor(director::StyleIntent::Kind kind, int section, int commit, bool drop) const {
+    director::StyleIntent i;
+    i.kind = kind;
+    i.from = style_;
+    i.progress = tune()[Tune::StylesProgress] > 0.5f;
+    i.drop = drop;
     // A new draw at each moment, from the play's seed (viz/director/DirectorStyle spreads it).
-    intent_.draw = config_.seed ^ (0xD6E8FEB86659FD93ull * static_cast<uint64_t>(commits_));
+    i.draw = config_.seed ^ (0xD6E8FEB86659FD93ull * static_cast<uint64_t>(commit));
     if (kind == director::StyleIntent::Kind::Return && section >= 0 && section < kSectionSlots) {
         const Section& s = sections_[static_cast<size_t>(section)];
-        intent_.remembered = s.style;
-        intent_.step = s.returns;
-    } else {
-        intent_.remembered.clear();
-        intent_.step = 0;
+        i.remembered = s.style;
+        i.step = s.returns;
     }
+    // The music's energy, when Form can be read; a drop's the top, whatever the build left.
+    if (sectionEnergy_ >= 0.0f) {
+        i.energy = drop ? director::kDropEnergy : sectionEnergy_;
+        i.match = tune()[Tune::EnergyMatch];
+    }
+    return i;
+}
+
+void Director::intend(director::StyleIntent::Kind kind, int section) { intent_ = intentFor(kind, section, commits_, reason_ == Reason::Drop); }
+
+director::StyleIntent Director::foreseenDrop() const {
+    if (config_.amount <= 0.0f || commits_ == 0 || !formKnown_) return {};
+    // As the drop's commit decides it (step): back to the section the last drop opened, grown, when one is
+    // remembered; else a leap to the next family.
+    const bool guess = lastDropSection_ >= 0 && sections_[static_cast<size_t>(lastDropSection_)].known;
+    director::StyleIntent i = intentFor(guess ? director::StyleIntent::Kind::Return : director::StyleIntent::Kind::Leap,
+                                        guess ? lastDropSection_ : -1, commits_ + 1, true);
+    if (guess) i.step = sections_[static_cast<size_t>(lastDropSection_)].returns + 1;
+    return i;
+}
+
+style_energy::Lean Director::energyLean() const {
+    if (config_.amount <= 0.0f || sectionEnergy_ < 0.0f) return {};
+    return {sectionEnergy_, tune()[Tune::EnergyMatch]};
 }
 
 void Director::named(int section, float change, float morph) {
@@ -406,14 +446,9 @@ void Director::named(int section, float change, float morph) {
     remember(section);
 }
 
-void Director::step(const GeodeSoundFrame& f, float dt) {
-    if (!(dt > 0.0f)) return;
-    emotion_.step(f, dt);
-    step(f, emotion_.state(), dt);
-}
-
-void Director::step(const GeodeSoundFrame& f, const Emotion::State& heard, float dt) {
-    if (!(dt > 0.0f)) return;
+void Director::step(const GeodeSoundFrame& f, const Emotion::State& heard, float frameDt) {
+    // A frame that moves no time (after a clock restart, a still picture) is still heard: its feeling and its events.
+    const float dt = frameDt > 0.0f ? frameDt : 0.0f;
     feeling_ = heard;
     amount_ += (config_.amount - amount_) * (1.0f - std::exp(-dt / 0.7f));
     if (config_.amount <= 0.0f && amount_ < 1e-3f) amount_ = 0.0f;
@@ -442,8 +477,21 @@ void Director::step(const GeodeSoundFrame& f, const Emotion::State& heard, float
     const float morph = std::max(change, barKnown ? T[Tune::ReturnMorphBars] * bar : T[Tune::ReturnMorphSeconds]);
     // Where a look may land: on a downbeat, or anywhere when there is no beat to land on.
     const bool onBar = downbeat || f.beatConf < 0.3f;
+    // Rhythm's grid, its metre followed on every frame.
+    const change_gate::Grid grid = change_gate::gridOf(f, meter_);
     const int section = std::isfinite(f.sectionId) ? static_cast<int>(std::lround(f.sectionId)) : -1;
     const int state = std::isfinite(f.sectionState) ? static_cast<int>(std::lround(f.sectionState)) : -1;
+    // What the music asks of a new style's energy, and whether a build is heard: Form's, so only with a tempo.
+    formKnown_ = barKnown;
+    sectionEnergy_ = director::sectionEnergy(state, formKnown_, s.energy, f.energyTrend);
+    building_ = formKnown_ && (state == GEODE_SECTION_BUILD || (std::isfinite(f.buildUp) && f.buildUp >= sound::Form::kEventFloor));
+
+    // The analysis started over (a seek, a track boundary, a re-warm: the feeling's epoch moved on): Form numbers its
+    // sections afresh, so the old numbers mean nothing now. Only the epoch says so. Form's reset and its first section
+    // are both id 0, and a paused frame shows ids the speaker has not played, so a moving id proves nothing.
+    if (epochHeard_ && heard.epoch != epoch_) forgetSections();
+    epoch_ = heard.epoch;
+    epochHeard_ = true;
 
     // A modulation counts once it has held six seconds.
     const bool moved = key_ >= 0 && key_ != committedKey_ && f.keyClarity >= 0.3f;
@@ -517,9 +565,11 @@ void Director::step(const GeodeSoundFrame& f, const Emotion::State& heard, float
         awaitName(false);
     } else if (!naming_) {
         const float longSeconds = T[Tune::LongSeconds];
-        if (modulationSeconds_ >= 6.0f && onBar && sinceCommit_ >= 4.0f) {
+        // A look due on a downbeat waits for the phrase's first bar when it is near (viz/director/ChangeGate).
+        const bool phraseNear = downbeat && change_gate::waitsForPhrase(grid, change_gate::rulesOf(T));
+        if (modulationSeconds_ >= 6.0f && onBar && sinceCommit_ >= 4.0f && !phraseNear) {
             commit(Reason::Modulation, change);
-        } else if ((barsSinceCommit_ >= 32 && f.phrase > 0.0f) || (sinceCommit_ >= longSeconds && onBar) ||
+        } else if ((barsSinceCommit_ >= 32 && f.phrase > 0.0f) || (sinceCommit_ >= longSeconds && onBar && !phraseNear) ||
                    sinceCommit_ >= longSeconds + kUnlockedGraceSeconds) {
             // At a phrase's start; past the long stretch (32 bars of a slow song are longer) on a downbeat;
             // past it and a grace anywhere, for a beat the tracker has not locked.
@@ -543,6 +593,9 @@ void Director::step(const GeodeSoundFrame& f, const Emotion::State& heard, float
     } else {
         lean_ = std::max(0.0f, lean_ - dt / over(Tune::LeanOutBars, Tune::LeanOutSeconds));
     }
+    // The Build knob's turn follows the lean in, but a drop's cut lets it go over kKnobLetGoSeconds, about the drop's
+    // fade (transition_choice::eventMs), so a drop that keeps the style does not see the knob snap back.
+    buildKnob_ = lean_ >= buildKnob_ ? lean_ : std::max(lean_, buildKnob_ - dt / kKnobLetGoSeconds);
 
     // The song's arc: toward the level of Form's section state and the phrases heard, over the tuning's
     // bars (or seconds). Form's state and the phrase count change on downbeats; nothing else moves it.
@@ -601,6 +654,10 @@ SceneParams Director::applyAxes(const SceneParams& p) const {
     // Energy turns Camera shake too, but a dial held at 0 is the shake switched off, and stays off: the
     // director never switches on a motion the user switched off.
     if (p.motionAmount <= 0.0f) o.motionAmount = 0.0f;
+    // The build's lean turns the style's Build knob up too: that share of the room left (base plus modulation, so a
+    // knob the user turned keeps its whole turn and none goes past the top).
+    const float build = weight() * smooth(buildKnob_) * tune()[Tune::LeanBuild];
+    if (build > 0.0f && std::isfinite(o.knobBuild) && o.knobBuild < 1.0f) o.knobBuild += std::min(build, 1.0f) * (1.0f - o.knobBuild);
     return o;
 }
 
@@ -689,6 +746,15 @@ SceneParams applyArc(const SceneParams& p, float turn, const Tuning& tuning) {
         o.setSlot(slot, f + std::fabs(v) * (end - f));
     }
     return o;
+}
+
+float sectionEnergy(int sectionState, bool formKnown, float feelingEnergy, float energyTrend) {
+    if (!formKnown || sectionState < 0 || sectionState >= static_cast<int>(kEnergyByState.size())) return -1.0f;
+    const float state = kEnergyByState[static_cast<size_t>(sectionState)];
+    const float feeling = std::isfinite(feelingEnergy) ? clamp01(feelingEnergy) : 0.5f;
+    const float trend = std::isfinite(energyTrend) ? std::clamp(energyTrend - 0.5f, -0.5f, 0.5f) : 0.0f;
+    // Form's state leads; the feeling's energy and a rising or falling loudness move it within the state's reach.
+    return clamp01(0.65f * state + 0.35f * feeling + 0.3f * trend);
 }
 
 float arcLevel(int sectionState, int phrases, const Tuning& tuning) {

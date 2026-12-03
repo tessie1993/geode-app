@@ -11,6 +11,7 @@
 // so no target's reach moves unseen; since the scopes are read from the params schema's meta rows
 // (#1005 PR 4a), the three Liquid and dive targets carry their Customize control's scope.
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -24,6 +25,7 @@
 #include "viz/modulation/Lfo.hpp"
 #include "viz/modulation/ModTargets.hpp"
 #include "viz/modulation/ReactionDna.hpp"
+#include "viz/modulation/VisualSafety.hpp"
 
 using namespace geode::viz;
 using catalogue::Scope;
@@ -44,7 +46,7 @@ const std::vector<std::pair<const char*, const char*>> kOldTargets = {
     {"NONE", "UNIVERSAL"}, {"SPEED", "SCENE_CLOCK"}, {"ZOOM", "UNIVERSAL"}, {"ROTATION", "UNIVERSAL"},
     {"SWAY", "UNIVERSAL"}, {"RETIRED_5", "UNIVERSAL"}, {"DRIFT_X", "UNIVERSAL"}, {"DRIFT_Y", "UNIVERSAL"},
     {"WARP", "UNIVERSAL"}, {"RIPPLE", "UNIVERSAL"}, {"MORPH", "SHADER_LOOK"}, {"TWIST", "UNIVERSAL"},
-    {"TILE", "UNIVERSAL"}, {"PIXELATE", "UNIVERSAL"}, {"POSTERIZE", "UNIVERSAL"}, {"COLOR_SHIFT", "UNIVERSAL"},
+    {"TILE", "UNIVERSAL"}, {"RETIRED_13", "UNIVERSAL"}, {"POSTERIZE", "UNIVERSAL"}, {"COLOR_SHIFT", "UNIVERSAL"},
     {"PALETTE_MIX", "SHADER_LOOK"}, {"SATURATION", "UNIVERSAL"}, {"BRIGHTNESS", "UNIVERSAL"}, {"INTENSITY", "UNIVERSAL"},
     {"BLOOM", "UNIVERSAL"}, {"TEMPERATURE", "UNIVERSAL"}, {"TURBULENCE", "TURBULENCE"}, {"CHROMA_AB", "UNIVERSAL"},
     {"VIGNETTE", "UNIVERSAL"}, {"RETIRED_25", "UNIVERSAL"}, {"FISHEYE", "UNIVERSAL"}, {"PARTICLE_SIZE", "PARTICLE_SPRITE"},
@@ -83,6 +85,11 @@ const std::vector<std::pair<const char*, const char*>> kOldTargets = {
     {"SHADOW", "SHADOW"}, {"ESCAPE_COLOR", "ESCAPE"},
     // Births (viz/passes/Births): every style has Life.
     {"LIFE", "UNIVERSAL"},
+    // The style knobs (lib_scene_uniforms' uKnob), saved by their field names: on the styles whose shaders read them.
+    {"knobPulse", "KNOB_PULSE"}, {"knobTexture", "KNOB_TEXTURE"}, {"knobFlow", "KNOB_FLOW"}, {"knobTone", "KNOB_TONE"},
+    {"knobBuild", "KNOB_BUILD"}, {"knobSpace", "KNOB_SPACE"},
+    // The screen effects (the composite's Edge glow and Halftone), saved by their field names: every style has them.
+    {"edgeGlow", "UNIVERSAL"}, {"edgeHue", "UNIVERSAL"}, {"halftone", "UNIVERSAL"}, {"halftoneSize", "UNIVERSAL"},
 };
 
 void everyTargetKeepsItsNameAndScope() {
@@ -101,7 +108,7 @@ void everyTargetKeepsItsNameAndScope() {
               static_cast<int>(LfoTarget::Spawn) == 74 && static_cast<int>(LfoTarget::BackLayer) == 77 &&
               static_cast<int>(LfoTarget::Formula) == 78 && static_cast<int>(LfoTarget::Shapes) == 79 &&
               static_cast<int>(LfoTarget::Shadow) == 80 && static_cast<int>(LfoTarget::EscapeColor) == 81 &&
-              static_cast<int>(LfoTarget::Life) == 82 && kLastLfoTarget == LfoTarget::Life,
+              static_cast<int>(LfoTarget::Life) == 82 && static_cast<int>(kLastLfoTarget) == 92,
           "wire ordinals");
     check(paramSlotOf(LfoTarget::Spawn) == static_cast<int>(ParamSlot::spawn) &&
               paramSlotOf(LfoTarget::Fractal) == static_cast<int>(ParamSlot::fractal) &&
@@ -185,12 +192,13 @@ void legacyTargetsKeepTheirLightAndScale() {
         }
         check(kParamMods[static_cast<size_t>(slot)].scale == want, std::string(modtargets::name(t)) + " keeps its scale");
     }
-    check(paramSlotOf(T::None) < 0 && paramSlotOf(T::Macro) < 0 && paramSlotOf(T::Lfo1Rate) < 0 && paramSlotOf(T::Retired25) < 0,
+    check(paramSlotOf(T::None) < 0 && paramSlotOf(T::Macro) < 0 && paramSlotOf(T::Lfo1Rate) < 0 && paramSlotOf(T::Retired13) < 0 &&
+              paramSlotOf(T::Retired25) < 0,
           "None, Macro, the chained and the retired targets write no field");
 }
 
 bool retired(LfoTarget t) {
-    return t == LfoTarget::Retired5 || t == LfoTarget::Retired25 || t == LfoTarget::Retired37 || t == LfoTarget::Retired38;
+    return t == LfoTarget::Retired5 || t == LfoTarget::Retired13 || t == LfoTarget::Retired25 || t == LfoTarget::Retired37 || t == LfoTarget::Retired38;
 }
 
 void onlyTheRetiredSlotsAreHidden() {
@@ -228,23 +236,11 @@ void reachFollowsTheScope() {
     check(modtargets::reaches(LfoTarget::FluidCurl, "fluid"), "Fluid curl reaches Fluid");
     check(!modtargets::reaches(LfoTarget::FluidCurl, "julia"), "Fluid curl does not reach a shader style");
     check(modtargets::reaches(LfoTarget::Lfo2Depth, "fluid"), "a chained target reaches every style");
-    for (LfoTarget t : {LfoTarget::Retired5, LfoTarget::Retired25, LfoTarget::Retired37, LfoTarget::Retired38}) {
+    for (LfoTarget t : {LfoTarget::Retired5, LfoTarget::Retired13, LfoTarget::Retired25, LfoTarget::Retired37, LfoTarget::Retired38}) {
         check(!modtargets::reaches(t, "julia"), "a retired slot reaches nothing");
     }
     check(static_cast<int>(LfoTarget::Retired37) == 37 && static_cast<int>(LfoTarget::Retired38) == 38, "the water slots keep their ordinals");
     check(!modtargets::reaches(static_cast<LfoTarget>(99), "julia"), "an unknown target reaches nothing");
-}
-
-void musicActionsReachWhatTheirTargetsReach() {
-    for (const auto& id : catalogue::allIds()) {
-        std::uint32_t want = 0;
-        for (int a = 0; a < kMusicActionCount; ++a) {
-            if (modtargets::reaches(musicActionTarget(static_cast<MusicAction>(a)), id)) want |= 1u << a;
-        }
-        check(modtargets::musicActionsFor(id) == want, "music actions of " + id);
-    }
-    // Every action's target is a universal one today, so every style offers all seven.
-    check(modtargets::musicActionsFor("fluid") == (1u << kMusicActionCount) - 1u, "Fluid offers every action");
 }
 
 void chainedTargetsSteerTheirSlot() {
@@ -338,6 +334,77 @@ void offerMaskHasABitPerTarget() {
     check(modtargets::hex(m) == "4" + std::string(20, '0'), "ordinal 82 is the third bit of the twenty-first digit");
 }
 
+// The style knobs are the first targets past the legacy table, ordinals 83..88 in slot order: each writes its own row,
+// half the range a full unit (a full-depth wave from 0.5 spans 0..1), held to the flash rate, and offered by every
+// picker on a style whose shader reads that knob, never on one that does not: Morph World, Silk, Fluid and Cymatics
+// read none, Pool reads Tone alone, the Bulb family no Build and Mandala Dome no Flow.
+void theStyleKnobsAreTargets() {
+    const char* const fields[] = {"knobPulse", "knobTexture", "knobFlow", "knobTone", "knobBuild", "knobSpace"};
+    check(modtargets::kTargetCount >= modtable::kLegacyCount + 6, "the six knobs follow the legacy targets");
+    for (int k = 0; k < 6; ++k) {
+        const int ordinal = modtable::kLegacyCount + k;
+        const auto t = static_cast<LfoTarget>(ordinal);
+        const std::string field = fields[k];
+        check(ordinal == 83 + k, field + " keeps its wire ordinal");
+        check(std::string(modtargets::name(t)) == field, field + " is saved by its field name");
+        check(paramSlotOf(t) == SceneParams::slotOf(field) && paramSlotOf(t) == 203 + k, field + " writes its own row");
+        check(modtargets::offered(t) && isLuminanceTarget(t) &&
+                  modtargets::scopeOf(t) == static_cast<Scope>(static_cast<int>(Scope::KnobPulse) + k),
+              field + ": offered on its own knob's scope, held to the flash rate");
+        SceneParams p;
+        applyLfoTargetInPlace(p, t, 1.0f);
+        check(p.get(field) == 1.0f, field + ": a full unit up from 0.5 reaches 1");
+        applyLfoTargetInPlace(p, t, -5.0f);
+        check(p.get(field) == 0.0f, field + ": held to 0..1");
+        for (int picker = modtargets::kPickerReaction; picker < LfoEngine::kSlots; ++picker) {
+            for (const char* id : {"plasma", "neon_city", "arbor_willow", "flame_veil", "glass_gem", "life_bug"}) {
+                check(modtargets::offeredTo(t, id, picker), field + " is offered on " + id);
+            }
+            for (const char* id : {"morph_world", "silk_web", "fluid_marble", "cymatics"}) {
+                check(!modtargets::offeredTo(t, id, picker), field + " is not offered on " + id);
+            }
+            check(modtargets::offeredTo(t, "pool", picker) == (k == 3), field + ": Pool reads Tone alone");
+            check(modtargets::offeredTo(t, "bulb_glow", picker) == (k != 4), field + ": the Bulb family reads every knob but Build");
+            check(modtargets::offeredTo(t, "mandala_dome", picker) == (k != 2), field + ": Mandala Dome reads every knob but Flow");
+        }
+    }
+}
+
+// The screen effects follow the knobs, ordinals 89..92 in slot order: Edge glow, Edge hue, Halftone, Dot size. Each writes
+// its own row, held to the flash rate and offered by every picker on every style (the composite draws them over any).
+void theScreenEffectsAreTargets() {
+    const char* const fields[] = {"edgeGlow", "edgeHue", "halftone", "halftoneSize"};
+    const float scales[] = {1.0f, 0.5f, 1.0f, 0.5f};
+    check(modtargets::kTargetCount == modtable::kLegacyCount + 10, "the four screen effects follow the knobs, the last targets");
+    for (int k = 0; k < 4; ++k) {
+        const int ordinal = 89 + k;
+        const auto t = static_cast<LfoTarget>(ordinal);
+        const std::string field = fields[k];
+        check(std::string(modtargets::name(t)) == field, field + " is saved by its field name, at its ordinal");
+        check(paramSlotOf(t) == SceneParams::slotOf(field) && paramSlotOf(t) == 209 + k, field + " writes its own row");
+        check(modtargets::offered(t) && isLuminanceTarget(t) && modtargets::scopeOf(t) == Scope::Universal,
+              field + ": offered everywhere, held to the flash rate");
+        check(kParamMods[static_cast<size_t>(paramSlotOf(t))].scale == scales[k], field + ": its scale");
+        for (int picker = modtargets::kPickerReaction; picker < LfoEngine::kSlots; ++picker) {
+            for (const char* id : {"plasma", "morph_world", "silk_web", "fluid_marble", "cymatics", "pool", "life_bug"}) {
+                check(modtargets::offeredTo(t, id, picker), field + " is offered on " + id);
+            }
+        }
+    }
+    SceneParams p;
+    applyLfoTargetInPlace(p, static_cast<LfoTarget>(89), 1.0f);
+    check(p.edgeGlow == 1.0f, "a full unit of Edge glow turns it all the way up");
+    applyLfoTargetInPlace(p, static_cast<LfoTarget>(89), -5.0f);
+    check(p.edgeGlow == 0.0f, "and is held to 0..1");
+    applyLfoTargetInPlace(p, static_cast<LfoTarget>(92), 1.0f);
+    check(p.halftoneSize == 1.0f, "a full unit of Dot size from 0.5 reaches the coarsest");
+    applyLfoTargetInPlace(p, static_cast<LfoTarget>(90), 1.6f);
+    check(std::fabs(p.edgeHue - 0.8f) < 1e-6f, "Edge hue turns unclamped, as a Circular field does");
+    check(safety::limitLfoRate(10.0f, static_cast<LfoTarget>(89)) == safety::kWcagFlashesPerSecond &&
+              safety::limitLfoRate(10.0f, static_cast<LfoTarget>(91)) == safety::kWcagFlashesPerSecond,
+          "a wave on Edge glow or Halftone is held to the flash rate");
+}
+
 bool hasLine(const std::string& text, const std::string& line) { return text.find("\n" + line + "\n") != std::string::npos; }
 
 void textCarriesEveryRow() {
@@ -345,7 +412,8 @@ void textCarriesEveryRow() {
     check(t.rfind("modulation|3\n", 0) == 0, "header first");
     check(hasLine(t, "config|2|0.05|60|0.3|3"), "config row: default rate, rate range, default depth, slots");
     check(hasLine(t, "target|10|MORPH|SHADER_LOOK|-1|1"), "a scene target row");
-    check(hasLine(t, "target|5|RETIRED_5|UNIVERSAL|-1|0") && hasLine(t, "target|25|RETIRED_25|UNIVERSAL|-1|0"),
+    check(hasLine(t, "target|5|RETIRED_5|UNIVERSAL|-1|0") && hasLine(t, "target|13|RETIRED_13|UNIVERSAL|-1|0") &&
+              hasLine(t, "target|25|RETIRED_25|UNIVERSAL|-1|0"),
           "the retired rows are not offered");
     check(hasLine(t, "target|37|RETIRED_37|UNIVERSAL|-1|0") && hasLine(t, "target|38|RETIRED_38|UNIVERSAL|-1|0"),
           "nor are the Water style's and the ripple overlay's old slots");
@@ -367,7 +435,11 @@ void textCarriesEveryRow() {
     check(hasLine(t, "target|79|SHAPES|SHAPES|-1|1"), "Shapes' row");
     check(hasLine(t, "target|80|SHADOW|SHADOW|-1|1"), "Soft shadows' row");
     check(hasLine(t, "target|81|ESCAPE_COLOR|ESCAPE|-1|1"), "Escape colour's row");
-    check(hasLine(t, "target|82|LIFE|UNIVERSAL|-1|1"), "the last target row");
+    check(hasLine(t, "target|82|LIFE|UNIVERSAL|-1|1"), "Life's row");
+    check(hasLine(t, "target|83|knobPulse|KNOB_PULSE|-1|1") && hasLine(t, "target|88|knobSpace|KNOB_SPACE|-1|1"),
+          "the style knobs' rows");
+    check(hasLine(t, "target|89|edgeGlow|UNIVERSAL|-1|1") && hasLine(t, "target|92|halftoneSize|UNIVERSAL|-1|1"),
+          "the screen effects' rows, the last");
     for (const auto& id : catalogue::allIds()) check(hasLine(t, row(id)), "reach row of " + id);
     check(hasLine(t, "reach|*" + row("").substr(6)), "the fallback reach row answers as an unknown id");
     check(t.back() == '\n', "ends with a newline");
@@ -396,11 +468,12 @@ int main(int argc, char** argv) {
     onlyTheRetiredSlotsAreHidden();
     targetsFollowTheirMetaRow();
     reachFollowsTheScope();
-    musicActionsReachWhatTheirTargetsReach();
     chainedTargetsSteerTheirSlot();
     followersStartUpOnly();
     pickersOfferWhatTheEngineRuns();
     offerMaskHasABitPerTarget();
+    theStyleKnobsAreTargets();
+    theScreenEffectsAreTargets();
     textCarriesEveryRow();
     textEqualsTheFixture(argc > 1 ? argv[1] : "core/tests/mod_targets.txt");
     if (failures) {

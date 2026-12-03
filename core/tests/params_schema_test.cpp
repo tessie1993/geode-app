@@ -44,7 +44,7 @@ void check(bool ok, const std::string& what) {
 }
 // The geode_viz_set_params frame size. Kotlin's SceneParams.FIELDS counts the schema text's rows; a row
 // added to the table changes both, never one.
-constexpr int kWireFloats = 203;
+constexpr int kWireFloats = 213;
 
 bool integral(float v) { return std::floor(v) == v; }
 
@@ -90,7 +90,71 @@ void theTableIsTheWire() {
     check(static_cast<int>(ParamSlot::life) == 199, "life keeps its slot");
     check(static_cast<int>(ParamSlot::paletteStop5) == 200 && static_cast<int>(ParamSlot::paletteStop7) == 202,
           "your colours' sixth to eighth stops are appended after life");
-    check(static_cast<int>(ParamSlot::paletteStop7) == kWireFloats - 1, "paletteStop7 is the wire's last float");
+    check(static_cast<int>(ParamSlot::paletteStop7) == 202, "paletteStop7 keeps its slot");
+    check(static_cast<int>(ParamSlot::knobPulse) == 203 && static_cast<int>(ParamSlot::knobTexture) == 204 &&
+              static_cast<int>(ParamSlot::knobFlow) == 205 && static_cast<int>(ParamSlot::knobTone) == 206 &&
+              static_cast<int>(ParamSlot::knobBuild) == 207 && static_cast<int>(ParamSlot::knobSpace) == 208,
+          "the style knobs are appended after your colours' stops, k0 Pulse .. k5 Space");
+    check(static_cast<int>(ParamSlot::knobSpace) == 208, "knobSpace keeps its slot");
+    check(static_cast<int>(ParamSlot::edgeGlow) == 209 && static_cast<int>(ParamSlot::edgeHue) == 210 &&
+              static_cast<int>(ParamSlot::halftone) == 211 && static_cast<int>(ParamSlot::halftoneSize) == 212,
+          "the screen effects are appended after the style knobs");
+    check(static_cast<int>(ParamSlot::halftoneSize) == kWireFloats - 1, "halftoneSize is the wire's last float");
+}
+
+// The screen effects (Customize › Effects › Stylise): Edge glow and Halftone off at 0, each with one detail, every
+// one a Universal target held to the flash rate, never rolled. A look saved before them loads both effects off.
+void theScreenEffectsStartOff() {
+    struct Row {
+        const char* field;
+        const char* label;
+        ParamKind kind;
+        float def;
+    };
+    const Row rows[] = {{"edgeGlow", "Edge glow", ParamKind::Float, 0.0f},
+                        {"edgeHue", "Edge hue", ParamKind::Circular, 0.0f},
+                        {"halftone", "Halftone", ParamKind::Float, 0.0f},
+                        {"halftoneSize", "Dot size", ParamKind::Float, 0.5f}};
+    for (int k = 0; k < 4; ++k) {
+        const std::string field = rows[k].field;
+        const int slot = SceneParams::slotOf(field);
+        check(slot == 209 + k, field + " sits in its slot");
+        if (slot < 0) continue;
+        const ParamSpec& s = SceneParams::spec(static_cast<ParamSlot>(slot));
+        const ParamMeta& m = SceneParams::meta(static_cast<ParamSlot>(slot));
+        check(s.kind == rows[k].kind && s.defaultValue == rows[k].def && s.min == 0.0f && s.max == 1.0f && s.fade == ParamFade::Fade,
+              field + ": 0..1 at its default, gliding");
+        check(m.live && std::string(m.label) == rows[k].label && m.scope == catalogue::Scope::Universal && (m.flags & kMod) != 0 &&
+                  m.rollLo == 0.0f && m.rollHi == 0.0f,
+              field + ": a Universal target, never rolled");
+        check((kParamMods[static_cast<size_t>(slot)].flags & kModLight) != 0, field + ": held to the flash rate");
+        check(SceneParams{}.getSlot(slot) == rows[k].def, field + ": SceneParams{} holds its default");
+    }
+    check(SceneParams{}.edgeGlow == 0.0f && SceneParams{}.halftone == 0.0f, "both effects are off by default");
+}
+
+// The style knobs (lib_scene_uniforms' uKnob): 0..1 about the 0.5 every style was tuned around, a target on their own
+// per-style scope, held to the flash rate, never dealt by the param roll. A look saved before them, which names none,
+// loads each at 0.5; a look that names one keeps it.
+void theStyleKnobsRestAtTheMiddle() {
+    const char* const fields[] = {"knobPulse", "knobTexture", "knobFlow", "knobTone", "knobBuild", "knobSpace"};
+    const char* const labels[] = {"Pulse", "Texture", "Flow", "Tone", "Build", "Space"};
+    for (int k = 0; k < 6; ++k) {
+        const int slot = SceneParams::slotOf(fields[k]);
+        check(slot == 203 + k, std::string(fields[k]) + " sits in its slot");
+        if (slot < 0) continue;
+        const ParamSpec& s = SceneParams::spec(static_cast<ParamSlot>(slot));
+        const ParamMeta& m = SceneParams::meta(static_cast<ParamSlot>(slot));
+        check(s.kind == ParamKind::Float && s.defaultValue == 0.5f && s.min == 0.0f && s.max == 1.0f && s.fade == ParamFade::Fade,
+              std::string(fields[k]) + ": a float 0..1 at 0.5 that glides");
+        check(m.live && std::string(m.label) == labels[k] &&
+                  m.scope == static_cast<catalogue::Scope>(static_cast<int>(catalogue::Scope::KnobPulse) + k) && (m.flags & kMod) != 0 &&
+                  m.rollLo == 0.0f && m.rollHi == 0.0f,
+              std::string(fields[k]) + ": a target on its own knob's scope, never rolled");
+        check(SceneParams{}.getSlot(slot) == 0.5f, std::string(fields[k]) + ": SceneParams{} holds it at rest");
+        SceneParams p;
+        check(p.set(fields[k], 0.8f) && p.get(fields[k]) == 0.8f, std::string(fields[k]) + " is set and read by name");
+    }
 }
 
 void everyRowIsWellFormed() {
@@ -266,7 +330,7 @@ constexpr OldClamp kOldClamps[] = {
     {LfoTarget::DriftY, "driftY", -1.0f, 1.0f},         {LfoTarget::Warp, "warp", 0.0f, 1.0f},
     {LfoTarget::Ripple, "ripple", 0.0f, 1.0f},          {LfoTarget::Morph, "morph", 0.0f, 1.0f},
     {LfoTarget::Twist, "twist", -1.0f, 1.0f},           {LfoTarget::Tile, "tile", 1.0f, 6.0f},
-    {LfoTarget::Pixelate, "pixelate", 0.0f, 1.0f},      {LfoTarget::Posterize, "posterize", 0.0f, 1.0f},
+    {LfoTarget::Posterize, "posterize", 0.0f, 1.0f},
     {LfoTarget::PaletteMix, "paletteAmount1", 0.0f, 1.0f},  {LfoTarget::Saturation, "saturation", 0.0f, 1.5f},
     {LfoTarget::Brightness, "brightness", 0.2f, 2.0f},  {LfoTarget::Intensity, "intensity", 0.2f, 2.0f},
     {LfoTarget::Bloom, "bloom", 0.0f, 1.0f},            {LfoTarget::Temperature, "temperature", -1.0f, 1.0f},
@@ -347,7 +411,7 @@ void theLfoClampsAreTheTablesRanges() {
     std::vector<float> after(kWireFloats);
     base.toWire(before.data());
     for (LfoTarget t : {LfoTarget::None, LfoTarget::Retired5, LfoTarget::Retired25, LfoTarget::Retired37, LfoTarget::Retired38, LfoTarget::Lfo1Rate,
-                        LfoTarget::Lfo3Depth}) {
+                        LfoTarget::Lfo3Depth, LfoTarget::Retired13}) {
         lfoMoved(base, t, 1.0f).toWire(after.data());
         check(after == before, "a target with no scene field changes nothing");
     }
@@ -585,7 +649,7 @@ void everyLiveRowHasOneMeta() {
             ++shared;
             check(o.scope == m.scope, field + ": the fields of " + m.label + " share its scope");
         }
-        // A panel piece ("@moments") is drawn as a block and rolls nothing; a slider or a picker is rolled
+        // A panel piece ("@song_events") is drawn as a block and rolls nothing; a slider or a picker is rolled
         // as one RolledKey, which carries three fields at most.
         check(m.label[0] == '@' || shared <= static_cast<int>(randomizer::kMaxRollFields),
               std::string(m.label) + ": no more fields per control than a roll's RolledKey holds");
@@ -724,6 +788,8 @@ int main(int argc, char** argv) {
     theCataloguesRangesAgree();
     everyPickerLabelsItsRange();
     theKaleidoscopeIsOneSlider();
+    theStyleKnobsRestAtTheMiddle();
+    theScreenEffectsStartOff();
     theTextIsTheTable();
     palettesAreTheShellsOldTable();
     everyLiveRowHasOneMeta();

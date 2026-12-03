@@ -46,6 +46,7 @@ public:
         int64_t position = 0;  // the ring frame just past the hop's last sample (headFrames() units)
         Rhythm::Clock clock;   // the oscillator the phases move on from
         int halvings = 0;      // a position difference >> halvings is analysis samples
+        float autoGainDb = 0.0f;  // the automatic input gain the hop ended on (SoundEngine::Hop), dB
         GeodeSoundFrame frame{};  // the hop's own: phases at its sample, its own triggers, no waveform
         Emotion::State emotion{};
     };
@@ -102,12 +103,19 @@ public:
     // The latest value wins; applied at the next pass.
     void setFadeGain(float gain);
     void setPlayerSource(bool on);
+    // The engine's automatic input gain (SoundEngine::setAutoGain), for the mic and another app's audio, whose level is
+    // the room's and the phone's, not the track's, and the source it hears, which sets the room it assumes
+    // (sound/PlayerSignals: autoGainSource). The latest value wins; the engine applies a value once it has held for
+    // half a second of audio, so callers that disagree change nothing. Off until told: an export's and a bare
+    // engine's loudness is absolute.
+    void setAutoGain(SoundEngine::GainSource source);
+    void setAutoGain(bool on) { setAutoGain(on ? SoundEngine::GainSource::kMic : SoundEngine::GainSource::kNone); }
 
     // Readers, any thread. The hop at or before `position`, as SoundEngine::frameAt picks it (older than every
     // kept one reads the oldest, past the newest the newest), its phases moved on to `position`, fadeGain as
     // set now. False before the first hop, and when the writer lapped this reader on every try (it stalled for about
-    // a whole window): no hop it read can be trusted then.
-    bool frameAt(int64_t position, GeodeSoundFrame& out, Emotion::State* emotion = nullptr) const;
+    // a whole window): no hop it read can be trusted then. Tests only: the renderer reads through interp::FrameReader.
+    bool frameAt(int64_t position, GeodeSoundFrame& out) const;
     // The same pick, as published.
     bool hopAt(int64_t position, Heard& out) const;
     // The oldest readable hop past `position`; false when none is published yet (or the reader was lapped).
@@ -187,10 +195,12 @@ private:
     // The analysis thread's own (or pump()'s caller's).
     audio::ingest::Cursor cursor_;
     std::unique_ptr<SoundEngine> engine_;
+    uint32_t lastEpoch_ = 0;  // the musical epoch of the last engine replaced, which the next one runs on from
     GeodeSoundTuning tuning_{};
     bool tuned_ = false;
     float fadeApplied_ = 1.0f;
     bool playerApplied_ = false;
+    SoundEngine::GainSource autoGainApplied_ = SoundEngine::GainSource::kNone;
     ListenLimit limit_ = nullptr;
     void* limitContext_ = nullptr;
     int64_t engineWritten_ = 0;  // input frames written to the engine since its construction or reset
@@ -210,6 +220,7 @@ private:
     int controlCount_ = 0;
     std::atomic<float> fade_{1.0f};
     std::atomic<bool> player_{false};
+    std::atomic<int> autoGain_{0};  // SoundEngine::GainSource
 
     // Shared with the readers.
     std::unique_ptr<Slot[]> slots_;

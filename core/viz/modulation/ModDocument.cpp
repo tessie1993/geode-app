@@ -90,7 +90,7 @@ float beatsOf(float v) {
 int knobOf(int v) { return v >= 1 && v <= 999999 ? v : 0; }
 
 // A Moment ordinal; anything else is none.
-int momentOf(int v) { return v >= 0 && v < kPageMoments ? v : -1; }
+int momentOf(int v) { return v >= 0 && v < kSourceMoments ? v : -1; }
 
 // The ordinal an edit's value names, or -1 outside 0..count-1.
 int ordinalOf(float value, int count) {
@@ -295,10 +295,9 @@ void ModDocument::readReactions(std::string_view text, std::uint32_t mask) {
     responder::Config config;
     reactiontext::decodeResponses(text, config);
     responses = reactiontext::encodeResponses(config);
-    if (reactiontext::autoMarked(text)) return;
+    if (reactiontext::autoMarked(text) || !hand::owns(mask)) return;
     hand.user = true;
     hand.count = std::min(count, ReactionEngine::kRoutes);
-    hand.mask = mask & hand::kAll;
     for (int i = 0; i < hand.count; ++i) {
         hand.routes[static_cast<size_t>(i)] = routeOf(floats.data() + i * kRouteFloats);
     }
@@ -473,26 +472,14 @@ void ModDocument::setAdsr(int slot, int field, float value) {
     }
 }
 
-void ModDocument::editReactions(const StyleDna& dna, const std::string& styleId, int op, int a, int b, float value) {
+void ModDocument::editReactions(const StyleDna& dna, int op, int a, int b, float value) {
     if (op < 0 || op >= kReactionEditCount) return;
     const auto edit = static_cast<ReactionEdit>(op);
     if (edit == ReactionEdit::Clear) {
         hand = HandRoutes{};
         return;
     }
-    if (edit == ReactionEdit::MusicToggle || edit == ReactionEdit::MusicStrength || edit == ReactionEdit::MusicReset) {
-        if (a < 0 || a >= kPageMoments) return;
-        const auto moment = static_cast<Moment>(a);
-        if (edit == ReactionEdit::MusicToggle) {
-            if (b < 0 || b >= kMusicActionCount) return;
-            hand = editMusic(hand, dna, MusicEdit::Toggle, moment, static_cast<MusicAction>(b), 0.0f);
-        } else if (edit == ReactionEdit::MusicStrength) {
-            if (std::isfinite(value)) hand = editMusic(hand, dna, MusicEdit::Strength, moment, MusicAction::Flash, value);
-        } else {
-            hand = editMusic(hand, dna, MusicEdit::ResetToAuto, moment, MusicAction::Flash, 0.0f);
-        }
-        return;
-    }
+    if (edit != ReactionEdit::RouteSet && edit != ReactionEdit::RouteAdd && edit != ReactionEdit::RouteRemove) return;
 
     // The whole-list edits start from what plays, so the routes the style dealt stay beside the change.
     RouteArray playing{};
@@ -503,27 +490,21 @@ void ModDocument::editReactions(const StyleDna& dna, const std::string& styleId,
     } else if (edit == ReactionEdit::RouteAdd) {
         if (count >= ReactionEngine::kRoutes) return;
         playing[static_cast<size_t>(count++)] = addedRoute();
-    } else if (edit == ReactionEdit::RouteRemove) {
+    } else {
         if (a < 0 || a >= count) return;
         for (int i = a; i + 1 < count; ++i) playing[static_cast<size_t>(i)] = playing[static_cast<size_t>(i + 1)];
         playing[static_cast<size_t>(--count)] = ReactRoute{};
-    } else {
-        if (a < 0 || a >= kEventRecipeCount) return;
-        RouteArray next{};
-        count = toggleRecipe(static_cast<EventRecipe>(a), playing, count, styleId, next);
-        playing = next;
     }
     hand = HandRoutes{};
     hand.routes = playing;
     hand.count = count;
     hand.user = true;
-    hand.mask = hand::kAll;
 }
 
 int ModDocument::lfoValues(int slot, const std::string& styleId, float* out, int capacity) const {
     if (slot < 0 || slot >= LfoEngine::kSlots) return 0;
     const LfoConfig& c = lfos[static_cast<size_t>(slot)];
-    const bool reaches = c.target == LfoTarget::None || modtargets::offeredTo(c.target, styleId, slot);
+    const bool reaches = c.target == LfoTarget::None || (modtargets::offeredTo(c.target, styleId, slot) && !modtargets::droppedByTier(c.target));
     const std::array<float, kLfoValues> values{{
         flagValue(c.enabled),
         static_cast<float>(c.source),
@@ -570,35 +551,10 @@ int ModDocument::playingValues(const StyleDna& dna, const std::string& styleId, 
         const ReactRoute& r = playing[static_cast<size_t>(i)];
         float* o = values.data() + i * kRouteValues;
         writeRoute(r, o);
-        o[kRouteFieldCount] = flagValue(modtargets::offeredTo(r.target, styleId, modtargets::kPickerReaction));
+        o[kRouteFieldCount] =
+            flagValue(modtargets::offeredTo(r.target, styleId, modtargets::kPickerReaction) && !modtargets::droppedByTier(r.target));
     }
     return copyOut(values.data(), static_cast<int>(values.size()), out, capacity);
-}
-
-int ModDocument::musicValues(const StyleDna& dna, float* out, int capacity) const {
-    RouteArray playing{};
-    const int count = mergeHand(hand, dna, playing);
-    std::array<float, static_cast<size_t>(kPageMoments * kMusicValues)> values{};
-    for (int m = 0; m < kPageMoments; ++m) {
-        const MomentState s = momentState(hand, playing, count, static_cast<Moment>(m));
-        float* o = values.data() + m * kMusicValues;
-        o[0] = flagValue(s.mine);
-        o[1] = static_cast<float>(s.routes);
-        o[2] = s.strength;
-        o[3] = static_cast<float>(s.on);
-        o[4] = static_cast<float>(s.fits);
-    }
-    return copyOut(values.data(), static_cast<int>(values.size()), out, capacity);
-}
-
-unsigned ModDocument::recipeState(const StyleDna& dna, const std::string& styleId, int recipe) const {
-    if (recipe < 0 || recipe >= kEventRecipeCount) return 0u;
-    const auto r = static_cast<EventRecipe>(recipe);
-    RouteArray playing{};
-    const int count = mergeHand(hand, dna, playing);
-    return (recipeIsOn(r, playing, count, styleId) ? kRecipeOn : 0u) |
-           (recipeFits(r, playing, count, styleId) ? kRecipeFits : 0u) |
-           (recipeRoutesFor(r, styleId).count > 0 ? kRecipeOffered : 0u);
 }
 
 int ModDocument::targetsOffered(const std::string& styleId, int picker, int* out, int capacity) {

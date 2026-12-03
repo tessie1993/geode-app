@@ -55,6 +55,7 @@ namespace geode::viz {
     X(uIntensity) \
     X(uInvert) \
     X(uKaleido) \
+    X(uKnob) \
     X(uLayerMix) \
     X(uLife) \
     X(uMidRel) \
@@ -70,7 +71,6 @@ namespace geode::viz {
     X(uPalTint) \
     X(uPalStopCount) \
     X(uPalStops) \
-    X(uPixelate) \
     X(uPoolLook) \
     X(uPoolRings) \
     X(uPoolView) \
@@ -86,6 +86,7 @@ namespace geode::viz {
     X(uPostLens) \
     X(uPostLens2) \
     X(uPostSat) \
+    X(uPostScreen) \
     X(uPostShade) \
     X(uPostTile) \
     X(uPostTwistCentre) \

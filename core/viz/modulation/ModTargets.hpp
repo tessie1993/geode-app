@@ -44,6 +44,9 @@ bool reaches(LfoTarget target, const std::string& styleId);
 // (0..LfoEngine::kSlots-1). Anything else is offered nothing.
 constexpr int kPickerReaction = -2;
 constexpr int kPickerEnvelope = -1;
+// Whether Performance's tier leaves the target's effect out right now (Edge glow with Extra effects off): a wave or a
+// route on it then moves nothing, and the panels mark it as missing its target.
+bool droppedByTier(LfoTarget target);
 // Whether `picker` may move `target` on `styleId`: what reaches the style, minus what the engine would
 // not run for that picker. A reaction route moves scene params only (ReactionEngine::apply skips a
 // chained route); an envelope may steer any wave; a wave only a LATER wave, because LfoEngine::step
@@ -54,8 +57,6 @@ using Mask = std::bitset<kTargetCount>;
 Mask offerMask(const std::string& styleId, int picker);
 // A mask in lowercase hex, the highest ordinal's digit first, no leading zeros ("0" for none).
 std::string hex(const Mask& mask);
-// Bit per MusicAction (viz/modulation/ReactionDna) whose target reaches `styleId`: Customize › Music hides the rest.
-std::uint32_t musicActionsFor(const std::string& styleId);
 // An oscillator swings both ways; a follower reads 0 in silence, so a bipolar follower would shove the
 // param negative every time the music stops: followers start up only (stereo pan is centred, so both).
 ModPolarity naturalPolarity(ModSource source);

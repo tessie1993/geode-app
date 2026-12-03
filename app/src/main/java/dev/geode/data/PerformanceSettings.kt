@@ -20,7 +20,7 @@ data class PerformanceSettings(
     val fpsCap: Int,
     /** Multiplier on a 3D style's ray-march step budget (`uSteps`). */
     val marchScale: Float,
-    /** Shader-style Trails, flow distortion and fluid bloom: the optional passes. */
+    /** Shader-style Trails, flow distortion, fluid bloom and edge glow: the optional passes. */
     val postFx: Boolean,
 ) {
     companion object {

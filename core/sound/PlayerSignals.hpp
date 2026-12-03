@@ -68,6 +68,34 @@ inline bool heardAsPlayer(bool playersRing, bool playerWrites, bool layerAlone) 
     return playersRing && playerWrites && !layerAlone;
 }
 
+// What the automatic input gain (SoundEngine::setAutoGain) hears, which sets the room it assumes before it has heard
+// one (SoundEngine.cpp: kAutoGainPrior*): none (the gain is off), the mic on the UNPROCESSED input preset, the mic on
+// VOICE_RECOGNITION (the same room some 14-18 dB hotter: CDD 5.4.2 against 5.11), or another app's audio, which has
+// no room at all.
+enum class GainSource : int { kNone = 0, kMic = 1, kMicVoice = 2, kCapture = 3 };
+
+namespace detail {
+inline std::atomic<int> gMicSource{0};  // GainSource: the running mic's preset, kNone while it is stopped
+}  // namespace detail
+
+// The mic's input preset while it runs (audio/ingest/MicInput sets it under its lock as the stream starts, and clears it
+// as the stream stops or ends), kNone otherwise. Process-wide, any thread.
+inline void setMicSource(GainSource source) { detail::gMicSource.store(static_cast<int>(source), std::memory_order_relaxed); }
+inline GainSource micSource() { return static_cast<GainSource>(detail::gMicSource.load(std::memory_order_relaxed)); }
+
+// What a live renderer's engine hears through the automatic input gain: every source but the player, whose tracks are
+// mastered and whose loudness the picture reads as it is, and but the output mix (audio/OutputMixCapture), a
+// Visualizer's 8-bit snapshots taken after the volume: they already follow the volume the listener chose, and at a
+// low volume they hold only a few of their 256 steps, so a gain would lift the quantisation as much as the music.
+// While the mic runs it is layered over whatever else the ring carries (audio/ingest/LayerMix), so the room is in what
+// the engine hears and the mic's preset is the source; else another app's audio is. Every renderer of one ring
+// answers alike (the ring and the process decide, not the renderer), and the engine waits for an answer to hold
+// before it applies it.
+inline GainSource autoGainSource(bool heardAsPlayer, bool outputMixRing, GainSource mic) {
+    if (heardAsPlayer || outputMixRing) return GainSource::kNone;
+    return mic == GainSource::kMic || mic == GainSource::kMicVoice ? mic : GainSource::kCapture;
+}
+
 // Release and acquire: a reader that sees the flag also sees the ring epoch begun before it was set.
 inline void setPlayerIsSource(bool on) { detail::gPlayerIsSource.store(on, std::memory_order_release); }
 inline bool playerIsSource() { return detail::gPlayerIsSource.load(std::memory_order_acquire); }

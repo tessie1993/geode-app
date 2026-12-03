@@ -1,7 +1,6 @@
 package dev.geode.stage
 
 import android.app.Presentation
-import android.content.res.Configuration
 import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.hardware.Sensor
@@ -252,6 +251,7 @@ class StageSurfaceController(
         this.presentation = presentation
         (surfaceView.parent as? ViewGroup)?.removeView(surfaceView)
         surfaceView.alpha = 1f
+        var moved = false
         try {
             presentation.setContentView(
                 surfaceView,
@@ -260,10 +260,9 @@ class StageSurfaceController(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                 ),
             )
-        } catch (error: Exception) {
-            this.presentation = null
-            restoreToActivity()
-            throw error
+            moved = true
+        } finally {
+            if (!moved) restoreToActivity()
         }
         syncPresentationKeepScreenOn()
         if (!released) {
@@ -286,7 +285,7 @@ class StageSurfaceController(
     }
 
     /** A display, density, orientation or window-size change can alter both the panel and the render buffer. */
-    fun onConfigurationChanged(config: Configuration) {
+    fun onConfigurationChanged() {
         if (released) return
         syncDisplay()
         restate()

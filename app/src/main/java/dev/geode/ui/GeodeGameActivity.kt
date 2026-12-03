@@ -515,7 +515,7 @@ class GeodeGameActivity : GameActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        stageSurface?.onConfigurationChanged(newConfig)
+        stageSurface?.onConfigurationChanged()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

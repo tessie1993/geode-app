@@ -141,6 +141,8 @@ const Resolver::Frame& Resolver::step(const viz::SceneParams& requested, const G
         p.rotation = std::clamp(p.rotation + kSpinRadPerSecond * style.spin * std::clamp(p.motionDrift, 0.0f, 1.0f) * p.speed, -3.0f, 3.0f);
     }
     p = viz::safety::apply(p, settings.reducedMotion);
+    // The screen effects move at most their flash-safe depth from the look the user set (the glided request).
+    p = viz::safety::limitSwing(p, displayed_);
     frame_.params = p;
     frame_.cameraMoves = director_.moves();
     return frame_;

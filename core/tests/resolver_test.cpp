@@ -1610,6 +1610,76 @@ void testAResponseMovesAParamThroughTheMatrix() {
     check(heard->responder().status().budget > 0, "the resolver hands the page its budget");
 }
 
+// The screen effects' flash cap (safety::limitSwing): every modulation path together (waves, envelopes, routes, the
+// Song events tiles at their largest amount, the macro bank) moves Edge glow and Halftone at most their swing from what
+// the user set, the depth the composite's renders keep inside the relative flash depth (glslcheck --flash).
+void testScreenEffectsSwingAtMostTheirCap() {
+    namespace resp = geode::viz::responder;
+    check(safety::kMaxEdgeGlowSwing > 0.0f && safety::kMaxEdgeGlowSwing < 1.0f && safety::kMaxHalftoneSwing > 0.0f &&
+              safety::kMaxHalftoneSwing <= 1.0f,
+          "both effects have a swing below their full range");
+    SceneParams base;
+    base.edgeGlow = 0.4f;
+    base.halftone = 0.2f;
+    SceneParams asked = base;
+    asked.edgeGlow = 1.0f;
+    asked.halftone = 0.0f;
+    asked.edgeHue = 0.9f;
+    asked.halftoneSize = 0.0f;
+    const SceneParams held = safety::limitSwing(asked, base);
+    check(std::fabs(held.edgeGlow - (0.4f + safety::kMaxEdgeGlowSwing)) < 1e-6f, "edge glow up: held to its swing above the user's");
+    check(std::fabs(held.halftone - std::max(0.2f - safety::kMaxHalftoneSwing, 0.0f)) < 1e-6f, "halftone down: held to its swing below");
+    check(held.edgeHue == 0.9f && held.halftoneSize == 0.0f, "the details are not luminance depths: left alone");
+    check(safety::limitSwing(base, base).edgeGlow == base.edgeGlow, "no modulation, nothing held");
+
+    const int kick = static_cast<int>(geode::viz::Moment::Kick);
+    for (const float user : {0.0f, 0.5f, 1.0f}) {
+        SceneParams requested;
+        requested.edgeGlow = user;
+        requested.halftone = user;
+        EngineSettings s;
+        auto r = std::make_unique<Resolver>();
+        std::array<LfoConfig, LfoEngine::kSlots> lfos{};
+        lfos[0] = sineOn(static_cast<LfoTarget>(89), 3.0f, 1.0f);
+        lfos[1] = sineOn(static_cast<LfoTarget>(91), 3.0f, 1.0f);
+        lfos[2] = sineOn(static_cast<LfoTarget>(91), 3.0f, 0.7f);
+        lfos[2].polarity = geode::viz::ModPolarity::Negative;
+        r->setLfoConfigs(lfos);
+        std::array<ReactRoute, ReactionEngine::kRoutes> routes{};
+        routes[0] = route(ReactSource::Level, static_cast<LfoTarget>(89), 2.0f);
+        routes[1] = route(ReactSource::Bass, static_cast<LfoTarget>(91), -2.0f);
+        r->setReactionRoutes(routes);
+        resp::Config on = resp::newStyleConfig();
+        resp::setRowOn(on, kick, true);
+        for (const LfoTarget t : {static_cast<LfoTarget>(89), static_cast<LfoTarget>(91)}) {
+            resp::Response x;
+            x.row = kick;
+            x.target = t;
+            x.amount = resp::kMaxAmount;
+            x.fadeIn = 0.0f;
+            x.hold = 0.2f;
+            x.fadeOut = 0.2f;
+            resp::addResponse(on, x);
+        }
+        r->setResponses(on);
+        float edgeMove = 0.0f, dotMove = 0.0f, edgeAway = 0.0f, dotAway = 0.0f;
+        float t = 0.0f;
+        for (int i = 0; i < 600; ++i, t += kDt) {
+            GeodeSoundFrame f = frame(t);
+            f.kick = (i % 20) == 0 ? 1.0f : 0.0f;
+            const SceneParams& p = r->step(requested, f, kDt, s, style(kStyle, i == 0)).params;
+            edgeMove = std::max(edgeMove, std::fabs(p.edgeGlow - user));
+            dotMove = std::max(dotMove, std::fabs(p.halftone - user));
+            edgeAway = std::max(edgeAway, std::fabs(p.edgeGlow - user) - safety::kMaxEdgeGlowSwing);
+            dotAway = std::max(dotAway, std::fabs(p.halftone - user) - safety::kMaxHalftoneSwing);
+        }
+        const std::string at = " (the user's at " + std::to_string(user) + ")";
+        check(edgeAway <= 1e-5f && dotAway <= 1e-5f, "no modulation moves edge glow or halftone past its swing" + at);
+        check(user == 1.0f || (edgeMove > 0.5f * safety::kMaxEdgeGlowSwing), "and the music still moves edge glow" + at);
+        check(user == 0.0f || dotMove > 0.25f, "and the halftone" + at + " moved " + std::to_string(dotMove));
+    }
+}
+
 int main() {
     testEveryLookControlReachesTheResolvedParams();
     testOrder();
@@ -1639,6 +1709,7 @@ int main() {
     testMomentWatch();
     testAMomentRestartsAWaveAndFiresAnEnvelope();
     testAResponseMovesAParamThroughTheMatrix();
+    testScreenEffectsSwingAtMostTheirCap();
     if (failures) {
         std::printf("resolver_test: %d failed\n", failures);
         return 1;

@@ -6,12 +6,14 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <iterator>
 #include <sstream>
 #include <string>
 #include <vector>
 
 #include "api/geode_modulation_api.h"
 #include "viz/modulation/ModCatalog.hpp"
+#include "viz/frame/ExtraEffects.hpp"
 #include "viz/modulation/ModDocument.hpp"
 #include "viz/modulation/ModTargets.hpp"
 #include "viz/modulation/ReactionText.hpp"
@@ -651,8 +653,45 @@ void abi() {
 
 }  // namespace
 
+// Edge glow is one of Performance's extra effects (four fetches a pixel): with them off it draws nothing, so a wave or a
+// route on it reads as missing its target, as one on a control the style does not draw does. Edge hue, Halftone and Dot
+// size still play.
+void edgeGlowIsInertWithoutExtraEffects() {
+    const auto edge = static_cast<LfoTarget>(89);
+    const auto dots = static_cast<LfoTarget>(91);
+    ModDocument doc;
+    doc.lfos[0].enabled = true;
+    doc.lfos[0].target = edge;
+    doc.lfos[1].enabled = true;
+    doc.lfos[1].target = dots;
+    float lfo[kLfoValues] = {};
+    const auto reaches = [&](int slot) { return doc.lfoValues(slot, "plasma", lfo, kLfoValues) == kLfoValues && lfo[kLfoFieldCount] == 1.0f; };
+    geode::viz::frame::setExtraEffects(true);
+    check(reaches(0) && reaches(1), "with extra effects on, a wave on Edge glow or Halftone reaches the style");
+    check(!modtargets::droppedByTier(edge) && !modtargets::droppedByTier(dots), "nothing is dropped with them on");
+    geode::viz::frame::setExtraEffects(false);
+    check(!reaches(0) && reaches(1), "with them off, a wave on Edge glow misses; one on Halftone still plays");
+    check(modtargets::droppedByTier(edge) && !modtargets::droppedByTier(dots) && !modtargets::droppedByTier(static_cast<LfoTarget>(90)) &&
+              !modtargets::droppedByTier(LfoTarget::Bloom),
+          "only Edge glow is dropped");
+    ReactRoute onEdge{};
+    onEdge.source = ReactSource::Bass;
+    onEdge.target = edge;
+    onEdge.amount = 0.5f;
+    doc.hand.routes[0] = onEdge;
+    doc.hand.count = 1;
+    doc.hand.user = true;
+    float playing[ReactionEngine::kRoutes * kRouteValues] = {};
+    const int wrote = doc.playingValues(StyleDna{}, "plasma", playing, static_cast<int>(std::size(playing)));
+    check(wrote >= kRouteValues && playing[kRouteFieldCount] == 0.0f, "a route on Edge glow misses with extra effects off");
+    geode::viz::frame::setExtraEffects(true);
+    doc.playingValues(StyleDna{}, "plasma", playing, static_cast<int>(std::size(playing)));
+    check(playing[kRouteFieldCount] == 1.0f, "and reaches again with them on");
+}
+
 int main(int argc, char** argv) {
     savedWavesRead();
+    edgeGlowIsInertWithoutExtraEffects();
     olderWavesRead();
     forgivingWaves();
     savedEnvelopesRead();

@@ -48,6 +48,26 @@ inline constexpr int kChroma = 1 << 2;
 inline constexpr int kScanlines = 1 << 3;
 inline constexpr int kGrain = 1 << 4;
 inline constexpr int kVignette = 1 << 5;
+// The screen effects (Customize › Effects › Stylise): looks laid over every texture's picture whatever its gate,
+// since no style shader draws them. Each has a flag here, its rows of uPostScreen below (screenTerms) and one stage
+// in postFx behind the flag, so at 0 it costs a uniform branch. A new one appends all three.
+inline constexpr int kEdgeGlow = 1 << 6;
+inline constexpr int kHalftone = 1 << 7;
+
+// uPostScreen's rows.
+inline constexpr int kScreenEdge = 0;       // the taps' offset x, y in uv, the glow's strength, unused
+inline constexpr int kScreenEdgeHue = 1;    // cos, sin of the outline's hue turn, unused, unused
+inline constexpr int kScreenDots = 2;       // the dot grid: one output pixel's step in cells along x (x, y) and y (z, w)
+inline constexpr int kScreenDotRim = 3;     // 1 / a pixel in cells (the one-pixel rim), the halftone's amount, unused, unused
+inline constexpr int kScreenRows = 4;
+
+// Edge glow's taps sit this share of the picture's height from the pixel (and as far across), so the line is as wide
+// at Saver's render scale, on a 4K export and on every phone.
+inline constexpr float kEdgeReach = 0.001f;
+// Halftone's dots across the output's height at Dot size 0 and 1, and the screen's angle (45 degrees, print's black).
+inline constexpr float kDotsFine = 140.0f;
+inline constexpr float kDotsCoarse = 30.0f;
+inline constexpr float kDotAngle = 0.78539816f;
 
 // What the composite reads of the frame's params, the camera and the clock.
 struct Look {
@@ -58,6 +78,11 @@ struct Look {
     float bloom = 0.0f, posterize = 0.0f, driftX = 0.0f, driftY = 0.0f, sway = 0.0f, temperature = 0.0f;
     bool solarize = false, mirror = false, invert = false;
     float zoom = 1.0f, life = 0.0f, saturation = 1.0f, brightness = 1.0f, contrast = 1.0f, gamma = 1.0f, hue = 0.0f;
+    // The screen effects: Edge glow and its hue, Halftone and its dot size
+    float edgeGlow = 0.0f, edgeHue = 0.0f, halftone = 0.0f, halftoneSize = 0.5f;
+    // The picture: the output's height in pixels, width / height
+    float outputHeight = 0.0f;
+    float ratio = 1.0f;
     // The renderer's: the integrated rotation angle, the flow smear's strength, the clock
     float rotation = 0.0f;
     float flowStrength = 0.0f;
@@ -91,7 +116,11 @@ struct FrameTerms {
     std::array<float, 4> lens{0.0f, 0.0f, 0.0f, 0.0f};
     // grain * 0.25, vignette, time * 1.2, time * 3
     std::array<float, 4> lens2{0.0f, 0.0f, 0.0f, 0.0f};
+    // the screen effects' rows (kScreenEdge ..)
+    std::array<std::array<float, 4>, kScreenRows> screen{};
 };
+// CompositePass uploads the rows as one vec4 array.
+static_assert(sizeof(FrameTerms::screen) == sizeof(float) * 4 * kScreenRows, "uPostScreen's rows are packed");
 
 // GLSL's mix(): x (1 - a) + y a.
 inline float mix(float x, float y, float a) { return x * (1.0f - a) + y * a; }
@@ -142,6 +171,25 @@ inline TextureTerms textureTerms(const Look& l, const grade::Gate& g, bool camer
     return t;
 }
 
+// The screen effects' rows: what Edge glow and Halftone read, worked out once a frame.
+inline std::array<std::array<float, 4>, kScreenRows> screenTerms(const Look& l) {
+    std::array<std::array<float, 4>, kScreenRows> rows{};
+    const float hueAngle = l.edgeHue * grade::kTau;
+    // uv.x runs ratio heights across, so the taps' step across is the reach over the ratio: round, not stretched.
+    const float ratio = l.ratio > 0.0f ? l.ratio : 1.0f;
+    rows[kScreenEdge] = {kEdgeReach / ratio, kEdgeReach, std::clamp(l.edgeGlow, 0.0f, 1.0f), 0.0f};
+    rows[kScreenEdgeHue] = {std::cos(hueAngle), std::sin(hueAngle), 0.0f, 0.0f};
+    // The grid is laid on the output's own pixels (gl_FragCoord), so every texture, transition and layer shares it:
+    // a pixel is cells / height cells, turned by the screen's angle (an unknown height reads as a thousand pixels).
+    const float cells = mix(kDotsFine, kDotsCoarse, std::clamp(l.halftoneSize, 0.0f, 1.0f));
+    const float pixel = cells / (l.outputHeight > 0.0f ? l.outputHeight : 1000.0f);
+    const float c = std::cos(kDotAngle) * pixel;
+    const float s = std::sin(kDotAngle) * pixel;
+    rows[kScreenDots] = {c, s, -s, c};
+    rows[kScreenDotRim] = {1.0f / pixel, std::clamp(l.halftone, 0.0f, 1.0f), 0.0f, 0.0f};
+    return rows;
+}
+
 // The frame's terms every texture shares.
 inline FrameTerms frameTerms(const Look& l) {
     FrameTerms t;
@@ -152,6 +200,8 @@ inline FrameTerms frameTerms(const Look& l) {
     if (l.scanlines > 0.001f) f |= kScanlines;
     if (l.grain > 0.001f) f |= kGrain;
     if (l.vignette > 0.001f) f |= kVignette;
+    if (l.edgeGlow > 0.001f) f |= kEdgeGlow;
+    if (l.halftone > 0.001f) f |= kHalftone;
     t.frameFlags = f;
     t.camTiltCS = {std::cos(l.camTilt[0]), std::sin(l.camTilt[0]), std::cos(l.camTilt[1]), std::sin(l.camTilt[1])};
     t.camRoll = {std::cos(l.camFlat[3]), std::sin(l.camFlat[3]), 1.0f / std::max(l.camFlat[2], 0.05f), 0.0f};
@@ -163,6 +213,7 @@ inline FrameTerms frameTerms(const Look& l) {
     t.hueCS = {std::cos(hueAngle), std::sin(hueAngle)};
     t.lens = {l.flowStrength * 0.015f, l.fisheye * 0.6f, l.chroma * 0.03f, l.scanlines * 0.35f};
     t.lens2 = {l.grain * 0.25f, l.vignette, l.time * 1.2f, l.time * 3.0f};
+    t.screen = screenTerms(l);
     return t;
 }
 

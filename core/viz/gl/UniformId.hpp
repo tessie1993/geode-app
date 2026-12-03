@@ -86,6 +86,7 @@ namespace geode::viz {
     X(uPostLens) \
     X(uPostLens2) \
     X(uPostSat) \
+    X(uPostScreen) \
     X(uPostShade) \
     X(uPostTile) \
     X(uPostTwistCentre) \

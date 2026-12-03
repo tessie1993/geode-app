@@ -59,6 +59,14 @@ SceneParams apply(const SceneParams& p, bool reducedMotion) {
     return out;
 }
 
+SceneParams limitSwing(const SceneParams& p, const SceneParams& base) {
+    SceneParams out = p;
+    const auto held = [](float v, float from, float swing) { return std::clamp(v, from - swing, from + swing); };
+    out.edgeGlow = held(p.edgeGlow, base.edgeGlow, kMaxEdgeGlowSwing);
+    out.halftone = held(p.halftone, base.halftone, kMaxHalftoneSwing);
+    return out;
+}
+
 float limitLfoRate(float rateHz, LfoTarget target) {
     // A wave on a macro knob may move a luminance param through the knob's links, so it is held like one.
     return isLuminanceTarget(target) || target == LfoTarget::Macro ? std::min(rateHz, kWcagFlashesPerSecond) : rateHz;

@@ -112,6 +112,10 @@ target|knobFlow|0|Flow
 target|knobTone|1|Tone
 target|knobBuild|0|Build
 target|knobSpace|0|Space
+target|edgeGlow|1|Edge glow
+target|edgeHue|1|Edge hue
+target|halftone|1|Halftone
+target|halftoneSize|1|Dot size
 target|audioDrive|1|Audio drive
 target|density|0|Density
 target|marchDetail|0|Detail

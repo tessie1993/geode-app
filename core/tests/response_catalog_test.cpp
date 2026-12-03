@@ -272,6 +272,30 @@ void theEditsAddATileAndApplyAPreset() {
 
 }  // namespace
 
+// Light's two screen-effect tiles: a swell of Edge glow and one of Halftone, each lifting its effect slowly from off, as Glow
+// swell lifts Bloom: a light target is never pulsed on every kick.
+void theScreenEffectsHaveTiles() {
+    const struct {
+        const char* name;
+        const char* target;
+    } tiles[] = {{"Edge flare", "edgeGlow"}, {"Print dots", "halftone"}};
+    for (const auto& tile : tiles) {
+        int at = -1;
+        for (const auto& e : lines(catalog::text(), "entry")) {
+            if (e[4] == tile.name) at = std::stoi(e[1]);
+        }
+        check(at >= 0, std::string(tile.name) + " is a tile");
+        resp::Response r;
+        check(at >= 0 && catalog::make(at, 0, r) && r.kind == resp::kParam &&
+                  r.target == static_cast<LfoTarget>(modcatalog::targetNamed(tile.target)) && r.amount > 0.0f &&
+                  catalog::presetOf(r) == 2 && r.drive == resp::DriveMode::Long,
+              std::string(tile.name) + ": a slow Swell over several seconds (never a kick's pulse), raising " + tile.target);
+        bool light = false;
+        for (const auto& e : lines(catalog::text(), "entry")) light = light || (e[4] == tile.name && e[2] == "4");
+        check(light, std::string(tile.name) + " is in the Light family");
+    }
+}
+
 int main() {
     theTextListsWhatThePageDraws();
     theEnvelopePresetsMapToFadeInHoldAndFadeOut();
@@ -280,6 +304,7 @@ int main() {
     theWordsOfAResponse();
     aChipSaysWhatItDoes();
     theEditsAddATileAndApplyAPreset();
+    theScreenEffectsHaveTiles();
     if (failures != 0) {
         std::printf("response_catalog_test: %d failed\n", failures);
         return 1;

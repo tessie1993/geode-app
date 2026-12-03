@@ -524,12 +524,14 @@ const std::vector<Carrier>& shaderCarriers() {
 }
 
 // Fields a shared stage applies to every shader style's finished picture, so no style has to read them:
-// the composite's lens and film (chromaAb .. fisheye), Trails and Liquid (LiquidPass), the dive (DivePass),
+// the composite's lens, film and screen effects (chromaAb .. halftoneSize), Trails and Liquid (LiquidPass), the dive (DivePass),
 // the flat camera (the composite's camFlat, or the rig on a style that flies it, which
 // theCatalogueFollowsTheShaders pins), and the reaction and glide settings that move other fields.
 const std::set<std::string>& sharedStageFields() {
     static const std::set<std::string> kShared = {
         "chromaAb", "vignette", "scanlines", "grain", "fisheye",
+        // The screen effects (Effects › Stylise): the composite's frame stages, over every texture whatever its gate.
+        "edgeGlow", "edgeHue", "halftone", "halftoneSize",
         "trails", "trailLength", "trailZoom", "trailWarp",
         "flowEnabled", "flowStrength", "flowForce", "flowCurl", "liquidBorn", "liquidAge", "liquidSurface",
         "endlessZoom", "endlessZoomSpeed", "camFlat",

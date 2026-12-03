@@ -1,8 +1,8 @@
 import type { Firestore } from "firebase-admin/firestore";
 import { logger } from "firebase-functions";
-import { type Config, IP_LIMIT, MAX_BODY_BYTES, NEW_TOKEN_LIMIT, TOKEN_LIMIT } from "./config";
+import { type Config, INSTALL_TOUCH_MS, IP_LIMIT, MAX_BODY_BYTES, NEW_TOKEN_LIMIT, TOKEN_LIMIT } from "./config";
 import type { PlayApi, PurchaseState } from "./play";
-import { hitRateLimits } from "./rateLimit";
+import { hitRateLimits, type Limit, refundRateLimits } from "./rateLimit";
 import { type PurchaseUpdate, readPurchase, sha256, writePurchase } from "./store";
 
 export interface Deps {
@@ -10,7 +10,7 @@ export interface Deps {
   db: Firestore;
   play: PlayApi;
   now: () => number;
-  /** Rejects when the App Check token is not valid for this project. */
+  /** firebase-admin's verifyToken: rejects for a bad token and when the check itself could not run. */
   verifyAppCheck: (token: string) => Promise<unknown>;
 }
 
@@ -62,8 +62,13 @@ export async function verifyPurchase(deps: Deps, purchaseToken: string, installI
   }
 
   const installHash = installId ? sha256(`install:${installId}`).slice(0, 32) : undefined;
-  const newInstall = installHash !== undefined && !record?.installs.includes(installHash);
-  if (newInstall) update = { ...update, installHash, installCap: config.maxInstallsPerToken };
+  if (installHash !== undefined) {
+    const seenAtMs = record?.installSeenAtMs[installHash];
+    // A cached answer still writes when the install is new or its last-seen time is getting old.
+    if (update !== null || seenAtMs === undefined || now - seenAtMs >= INSTALL_TOUCH_MS) {
+      update = { ...update, installHash, installCap: config.maxInstallsPerToken };
+    }
+  }
 
   const written = update ? await writePurchase(db, purchaseToken, now, update) : null;
   const current = written ?? record!;
@@ -127,9 +132,21 @@ function parseBody(config: Config, body: unknown): { purchaseToken: string; inst
   return { purchaseToken, installId };
 }
 
+// firebase-admin reports a failed public key fetch as invalid-argument, like a forged token; only
+// the wrapped JWT error tells them apart. Anything unrecognised counts as our failure, not the caller's.
+function appCheckTokenRejected(err: unknown): boolean {
+  const { code, cause } = (err ?? {}) as { code?: unknown; cause?: { code?: unknown } };
+  if (code === "app-check/app-check-token-expired") return true;
+  return code === "app-check/invalid-argument" && cause?.code !== "key-fetch-error";
+}
+
 export async function handleVerifyRequest(deps: Deps, req: HttpRequest, res: HttpResponse): Promise<void> {
   res.set("Cache-Control", "no-store");
   const fail = (status: number, error: string) => void res.status(status).json({ error });
+  const unavailable = () => {
+    res.set("Retry-After", "60");
+    fail(503, "unavailable");
+  };
 
   if (req.method !== "POST") return fail(405, "method_not_allowed");
   if ((req.rawBody?.length ?? 0) > MAX_BODY_BYTES) return fail(413, "invalid_request");
@@ -137,11 +154,13 @@ export async function handleVerifyRequest(deps: Deps, req: HttpRequest, res: Htt
 
   if (deps.config.enforceAppCheck) {
     const appCheckToken = header(req, "x-firebase-appcheck");
+    if (!appCheckToken) return fail(401, "unauthorized");
     try {
-      if (!appCheckToken) throw new Error("missing");
       await deps.verifyAppCheck(appCheckToken);
-    } catch {
-      return fail(401, "unauthorized");
+    } catch (err) {
+      if (appCheckTokenRejected(err)) return fail(401, "unauthorized");
+      logger.error("App Check unavailable", { code: (err as { code?: unknown } | null)?.code ?? "unknown" });
+      return unavailable();
     }
   }
 
@@ -150,19 +169,21 @@ export async function handleVerifyRequest(deps: Deps, req: HttpRequest, res: Htt
 
   // Every failure from here on is reported as retryable: an outage of Firestore or Play, or our
   // own misconfiguration, must never read as "this user does not own Pro".
+  const now = deps.now();
+  const tokenLimit: Limit = { name: "token", key: input.purchaseToken, ...TOKEN_LIMIT };
+  let charged = false;
   try {
-    const retryAfter = await hitRateLimits(deps.db, deps.now(), [
-      { name: "ip", key: clientIp(req), ...IP_LIMIT },
-      { name: "token", key: input.purchaseToken, ...TOKEN_LIMIT },
-    ]);
+    const retryAfter = await hitRateLimits(deps.db, now, [{ name: "ip", key: clientIp(req), ...IP_LIMIT }, tokenLimit]);
     if (retryAfter !== null) {
       res.set("Retry-After", String(retryAfter));
       return fail(429, "rate_limited");
     }
+    charged = true;
     res.status(200).json(await verifyPurchase(deps, input.purchaseToken, input.installId));
   } catch (err) {
     logger.error("verifyPurchase failed", { reason: err instanceof Error ? err.message : "unknown" });
-    res.set("Retry-After", "60");
-    fail(503, "unavailable");
+    // "Try again" must not use up the buyer's tries for the hour; the per-IP limit still counts it.
+    if (charged) await refundRateLimits(deps.db, now, [tokenLimit]).catch(() => undefined);
+    unavailable();
   }
 }

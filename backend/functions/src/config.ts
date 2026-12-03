@@ -9,7 +9,8 @@ export const params = {
   // then send its token in the X-Firebase-AppCheck header. Turning this on before the app ships
   // that makes every request fail with 401.
   enforceAppCheck: defineBoolean("ENFORCE_APP_CHECK", { default: false }),
-  // 0 = record distinct installs per purchase but never refuse. N > 0 = refuse installs beyond N.
+  // 0 = record distinct installs per purchase but never refuse. N > 0 = refuse a new install while N
+  // others were seen in the last 90 days.
   maxInstallsPerToken: defineInt("MAX_INSTALLS_PER_TOKEN", { default: 0 }),
   positiveCacheMinutes: defineInt("POSITIVE_CACHE_MINUTES", { default: 720 }),
 };
@@ -40,4 +41,8 @@ export const IP_LIMIT = { limit: 120, windowSec: 600 };
 export const NEW_TOKEN_LIMIT = { limit: 300, windowSec: 600 };
 export const TOKEN_LIMIT = { limit: 12, windowSec: 3600 };
 export const MAX_RECORDED_INSTALLS = 50;
+// An install not seen for this long gives its slot back, so the cap counts installs in recent use.
+export const INSTALL_ACTIVE_MS = 90 * 86_400_000;
+// How stale an install's last-seen time may get before a cached answer costs a write to refresh it.
+export const INSTALL_TOUCH_MS = 86_400_000;
 export const PLAY_TIMEOUT_MS = 10_000;

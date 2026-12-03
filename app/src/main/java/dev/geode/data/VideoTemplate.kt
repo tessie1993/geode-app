@@ -15,6 +15,7 @@ package dev.geode.data
 import android.content.Context
 import dev.geode.RingLog
 import dev.geode.engine.bridge.LooksNative
+import dev.geode.model.ImportLimits
 import dev.geode.model.PresetLink
 import dev.geode.model.SceneParams
 import dev.geode.model.StyleCatalogue
@@ -296,7 +297,12 @@ class TemplateRepository(
     /** Imports from pasted text: a whole template file, or a geode://template link. */
     suspend fun importText(text: String): TemplateImport =
         when (val parse = withContext(Dispatchers.Default) { TemplateCodec.read(text) }) {
-            is TemplateParse.Parsed -> persist(parse.template)
+            is TemplateParse.Parsed ->
+                if (ImportLimits.acceptsShader(parse.template.look.customShader)) {
+                    persist(parse.template)
+                } else {
+                    TemplateImport.Unreadable("its shader code is too long")
+                }
             is TemplateParse.NotATemplate -> TemplateImport.Unreadable(parse.why)
             is TemplateParse.Malformed -> TemplateImport.Unreadable(parse.why)
         }

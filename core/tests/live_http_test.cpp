@@ -600,12 +600,14 @@ void testPair() {
         return true;
     });
     std::string heard;
+    uint32_t from = 0;
     int calls = 0;
     LiveHttp http(stream, kToken, nullptr, [&now] { return now; },
-                  [&](std::string_view typed, int64_t at) {
+                  [&](uint32_t peer, std::string_view typed, int64_t at) {
                       ++calls;
+                      from = peer;
                       heard = std::string(typed);
-                      return pairing.attempt(typed, at);
+                      return pairing.attempt(peer, typed, at);
                   });
     const std::string path = "/" + kToken + "/";
 
@@ -684,6 +686,13 @@ void testPair() {
     const std::string high = "\xff\xfe\x80<script>";
     r = serve(http, typedPost(lengthOf(high), high));
     check(r.out == head(403, Resource::Pair), "bytes that are no code: a wrong try");
+    {
+        now += share::pair::kGapMs;
+        const std::string wrong = "ZZZ-ZZZ";
+        Script s(typedPost(lengthOf(wrong), wrong), SIZE_MAX);
+        http.serve(s, kDeadline, 0xC0A80128u);
+        check(from == 0xC0A80128u && s.out == head(403, Resource::Pair), "the try carries the connection's address");
+    }
 
     // A code typed with spaces, to the cap exactly.
     now += share::pair::kGapMs;
@@ -702,7 +711,7 @@ void testPair() {
     r = serve(bare, typedPost(lengthOf(right), right));
     check(r.out == head(404, Resource::Pair), "no pairing to ask: 404");
 
-    LiveHttp thrower(stream, kToken, nullptr, zero, [](std::string_view, int64_t) -> int { throw 1; });
+    LiveHttp thrower(stream, kToken, nullptr, zero, [](uint32_t, std::string_view, int64_t) -> int { throw 1; });
     Script s(typedPost(lengthOf(right), right));
     check(!thrower.serve(s, kDeadline) && s.out.empty(), "a pairing that throws drops the connection, no more");
 }

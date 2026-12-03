@@ -772,6 +772,7 @@
     <string name="link_offer_replace_title">Replace template?</string>
     <string name="link_offer_replace_body">A link opened BeatRealms with another version of your template \"%1$s\". Importing replaces yours.</string>
     <string name="link_offer_untitled_template">Shared template</string>
+    <string name="link_offer_shader_note">It contains custom shader code, which runs on this device\'s graphics processor. Import it only if you trust where the link came from.</string>
     <string name="link_offer_import">Import</string>
     <string name="link_offer_replace">Replace</string>
     <string name="template_entry_point">Video templates</string>

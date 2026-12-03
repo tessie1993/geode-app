@@ -32,8 +32,27 @@ class HistoryStore(
         val listenedMs: Long = 0L,
     )
 
+    @Volatile
+    private var loaded = false
+
+    // The file is read by the first use, or ahead of it on the writer's thread: never in the constructor, which the
+    // playback session runs on the main thread.
     init {
-        synchronized(lock) { readLocked() }
+        runCatching { writer.execute { ensureLoaded() } }
+    }
+
+    private fun ensureLoaded() {
+        if (loaded) return
+        synchronized(lock) {
+            if (loaded) return
+            readLocked()
+            loaded = true
+        }
+    }
+
+    private fun current(): String {
+        ensureLoaded()
+        return state
     }
 
     private fun readLocked() {
@@ -55,6 +74,7 @@ class HistoryStore(
         title: String,
         artist: String = "",
     ) {
+        ensureLoaded()
         synchronized(lock) {
             state = LibraryNative.historyRecordPlay(state, uri, title, artist, System.currentTimeMillis()) ?: return
         }
@@ -66,6 +86,7 @@ class HistoryStore(
         deltaMs: Long,
     ) {
         if (deltaMs <= 0) return
+        ensureLoaded()
         synchronized(lock) {
             LibraryNative.historyAddListen(state, uri, deltaMs)?.let { state = it }
             dirty = true
@@ -87,10 +108,10 @@ class HistoryStore(
         java.util.concurrent.atomic
             .AtomicBoolean(false)
 
-    fun recentlyPlayed(limit: Int = 20): List<Entry> = entriesOf(LibraryNative.historyRecent(state, limit))
+    fun recentlyPlayed(limit: Int = 20): List<Entry> = entriesOf(LibraryNative.historyRecent(current(), limit))
 
     /** The history as native holds it (history.json's schema): what a smart playlist reads its play counts from. */
-    fun text(): String = state
+    fun text(): String = current()
 
     private fun persist() {
         if (!writeQueued.compareAndSet(false, true)) return
@@ -103,6 +124,7 @@ class HistoryStore(
     }
 
     private fun writeNow() {
+        ensureLoaded()
         if (!readable) return
         runCatching {
             // Cleared before the state is read: a listen added after it sets the flag again and is not lost.

@@ -158,13 +158,15 @@ internal fun PresetsTab(
             onSave = { dialog = PresetDialog.Save(openFolder.orEmpty()) },
             onPaste = {
                 val pasted = clipboardText(context)
-                importNote =
-                    when {
-                        pasted.isNullOrBlank() -> resources.getString(R.string.presets_clipboard_empty)
-                        else ->
-                            visualsViewModel.importPresetLink(pasted)?.let { resources.getString(R.string.presets_added, it) }
+                if (pasted.isNullOrBlank()) {
+                    importNote = resources.getString(R.string.presets_clipboard_empty)
+                } else {
+                    visualsViewModel.importPresetLink(pasted) { name ->
+                        importNote =
+                            name?.let { resources.getString(R.string.presets_added, it) }
                                 ?: resources.getString(R.string.presets_clipboard_not_link)
                     }
+                }
             },
             onOpenFile = { presetFilePicker.launch(arrayOf("*/*")) },
             onRenameFolder = { openFolder?.let { dialog = PresetDialog.RenameFolder(it) } },

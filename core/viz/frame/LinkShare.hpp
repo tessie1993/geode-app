@@ -185,7 +185,7 @@ int step(int* state, int event, int arg);
 //     and the link says "anyone on this Wi-Fi with this link can watch";
 //   - with neither, or from anywhere else (another subnet, a public or zero address), refused.
 // Addresses are IPv4 in host order (a.b.c.d = a << 24 | b << 16 | c << 8 | d), 0 = unknown. prefix is the bound
-// address's prefix length; outside 1..32 it reads as 24.
+// address's prefix length; outside 1..32 the subnet is unknown and nobody is on it (the TV by its own address still is).
 inline constexpr int kWantTv = 1;
 inline constexpr int kWantLink = 2;
 

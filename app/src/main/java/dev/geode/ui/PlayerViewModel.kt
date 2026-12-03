@@ -91,7 +91,10 @@ class PlayerViewModel
             session.listening.flushListenTime()
         }
 
-        fun onAppForeground() = session.captureController.onForeground()
+        fun onAppForeground() {
+            session.captureController.onForeground()
+            session.onUiStarted()
+        }
 
         fun hasMicPermission(): Boolean = session.captureController.hasMicPermission()
 

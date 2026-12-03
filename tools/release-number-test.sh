@@ -79,7 +79,21 @@ git push -q origin HEAD:main
 [ "$(bash "$SCRIPT" 1.8.1 "$SHA10" fresh)" = 22 ]
 [ "$(bash "$SCRIPT" 1.8.1 "$SHA10" fresh 40)" = 40 ]
 [ "$(bash "$SCRIPT" 1.8.1 "$SHA10" fresh 3)" = 41 ]
-[ "$(bash "$SCRIPT" 1.8.1 "$SHA10" reserve)" = 41 ]
+[ "$(bash "$SCRIPT" 1.8.1 "$SHA10" reserve)" = 21 ]
 [ "$(bash "$SCRIPT" 1.8.2 "$SHA10" fresh 42)" = 42 ]
 
-echo "release-number tests passed: reuse, gaps, concurrency, unrelated and annotated tags, fresh numbers"
+# A Play release's number (fresh) is never handed to merge-release (reserve), which would publish a
+# debug pre-release under the Play version name, or delete the tag when its build fails.
+SHA11=$(commit eleven)
+git push -q origin HEAD:main
+[ "$(bash "$SCRIPT" 1.8.2 "$SHA11" fresh)" = 43 ]
+[ "$(bash "$SCRIPT" 1.8.2 "$SHA11" reserve)" = 44 ]
+[ "$(bash "$SCRIPT" 1.8.2 "$SHA11" reserve)" = 44 ]
+[ "$(bash "$SCRIPT" 1.8.2 "$SHA11" fresh)" = 45 ]
+[ "$(bash "$SCRIPT" 1.8.2 "$SHA11" reserve)" = 44 ]
+[ "$(bash "$SCRIPT" 1.8.2 "$SHA11")" = 45 ]
+SHA12=$(commit twelve)
+git push -q origin HEAD:main
+[ "$(bash "$SCRIPT" 1.8.2 "$SHA12" reserve)" = 46 ]
+
+echo "release-number tests passed: reuse, gaps, concurrency, unrelated and annotated tags, fresh numbers, Play numbers"

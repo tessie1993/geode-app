@@ -578,7 +578,11 @@ internal fun TransitionPicker(
     val ctx = LocalContext.current
     // Native leaves "cut" out (VisualSafety plays it as a fade) and offers "random", one per change, never
     // the same twice running (core/viz/TransitionChoice).
-    val choices = remember { transitionChoices(ctx) }
+    // Native reads the library's names from the assets, so the read runs on IO and the picker waits for it.
+    val loaded by produceState<TransitionChoices?>(initialValue = null, ctx) {
+        value = withContext(Dispatchers.IO) { transitionChoices(ctx) }
+    }
+    val choices = loaded ?: return
     val library = choices.library
     val builtIn = choices.builtIn
     DropdownRow(

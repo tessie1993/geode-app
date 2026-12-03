@@ -13,7 +13,7 @@ import androidx.test.filters.LargeTest
 import com.google.common.truth.Truth.assertThat
 import dev.geode.data.FavouritesStore
 import dev.geode.data.GeodePrefsFiles
-import dev.geode.ui.MainActivity
+import dev.geode.ui.GeodeGameActivity
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
@@ -28,7 +28,7 @@ import org.junit.runner.RunWith
 @LargeTest
 @RunWith(AndroidJUnit4::class)
 class PlayerJourneyTest {
-    private val compose = createAndroidComposeRule<MainActivity>()
+    private val compose = createAndroidComposeRule<GeodeGameActivity>()
 
     @get:Rule
     val rules: RuleChain = RuleChain.outerRule(Onboarded()).around(compose)

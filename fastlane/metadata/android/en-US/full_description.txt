@@ -22,7 +22,6 @@ Make a video (Pro)
 • Record (Pro): hold a finger on the visual to record a live video of what it shows and hears, until you stop.
 
 Beyond the app (Pro)
-• A live wallpaper and a screen saver that react to what is playing.
 • Cast the visual and the music to a TV with Google Cast.
 • Show the visual in a web browser on a computer on the same Wi-Fi, through a link or a QR code.
 • Show the visual on a connected display: HDMI, USB-C or a wireless display.

@@ -4,6 +4,7 @@ import android.content.Context
 import com.android.billingclient.api.AcknowledgePurchaseParams
 import com.android.billingclient.api.BillingClient
 import com.android.billingclient.api.BillingClient.BillingResponseCode
+import com.android.billingclient.api.BillingClient.ConnectionState
 import com.android.billingclient.api.BillingClient.ProductType
 import com.android.billingclient.api.BillingClientStateListener
 import com.android.billingclient.api.BillingFlowParams
@@ -22,7 +23,9 @@ import dev.geode.pro.ProductLoad
 import dev.geode.pro.PurchaseStatus
 import dev.geode.pro.RestoreResult
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
@@ -34,6 +37,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 /**
@@ -62,6 +66,9 @@ class PlayBillingRepository(
     PurchasesUpdatedListener {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val connectLock = Mutex()
+
+    /** The connection attempt last started; one that outlived its caller's wait is waited on again, not restarted. */
+    private var setup: CompletableDeferred<Int>? = null
 
     /** Purchase tokens with an acknowledgement under way; main thread only, like all state here. */
     private val acknowledging = mutableSetOf<String>()
@@ -295,15 +302,23 @@ class PlayBillingRepository(
     private suspend fun connect(): Int =
         connectLock.withLock {
             if (client.isReady) return@withLock BillingResponseCode.OK
-            suspendCancellableCoroutine { cont ->
-                client.startConnection(
-                    setupListener {
-                        if (it == BillingResponseCode.SERVICE_DISCONNECTED) RingLog.note(TAG, "billing service disconnected")
-                        if (cont.isActive) cont.resume(it)
-                    },
-                )
-            }
+            awaitSetup(pendingSetup())
         }
+
+    // startConnection while the client is still connecting answers DEVELOPER_ERROR at once, so an
+    // attempt that timed out for one caller is the one the next caller waits on.
+    private fun pendingSetup(): Deferred<Int> {
+        setup?.takeIf { !it.isCompleted && client.connectionState == ConnectionState.CONNECTING }?.let { return it }
+        val attempt = CompletableDeferred<Int>()
+        setup = attempt
+        client.startConnection(
+            setupListener {
+                if (it == BillingResponseCode.SERVICE_DISCONNECTED) RingLog.note(TAG, "billing service disconnected")
+                attempt.complete(it)
+            },
+        )
+        return attempt
+    }
 
     private companion object {
         const val TAG = "PlayBilling"
@@ -322,6 +337,22 @@ internal fun setupListener(onResult: (Int) -> Unit): BillingClientStateListener 
 
         override fun onBillingServiceDisconnected() = onResult(BillingResponseCode.SERVICE_DISCONNECTED)
     }
+
+/**
+ * How [setup], a connection attempt, ended, waiting at most [timeoutMs]. A billing service that
+ * never reports is answered like one that dropped (SERVICE_DISCONNECTED), so refresh, restore and
+ * purchase fail as retriable instead of hanging; [setup] itself is left running for a later caller.
+ */
+internal suspend fun awaitSetup(
+    setup: Deferred<Int>,
+    timeoutMs: Long = CONNECT_TIMEOUT_MS,
+): Int =
+    withTimeoutOrNull(timeoutMs) { setup.await() } ?: run {
+        RingLog.note("PlayBilling", "billing service did not answer in $timeoutMs ms")
+        BillingResponseCode.SERVICE_DISCONNECTED
+    }
+
+internal const val CONNECT_TIMEOUT_MS = 10_000L
 
 /**
  * Where a purchase attempt stands after Play reported purchases: [completed] a paid, verified Pro,

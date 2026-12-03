@@ -33,6 +33,7 @@ enum StageCommand : uint16_t {
     kStageService = 11,    // LastWins: the client has work for the stage thread (StageClient::service)
     kStageTrim = 12,       // LastWins: the system wants memory back (Lifecycle::trimRequested)
     kStageVsync = 13,      // LastWins, from the stage's own Choreographer: the vsync StagePort::wakeAtVsync asked for
+    kStageRedrawSync = 14, // Ordered: t = sequence, acknowledged after the next completed frame
 };
 
 // What the pacer knows before a frame (StagePort::paceTimes).
@@ -76,6 +77,8 @@ public:
     virtual int64_t nowNs() = 0;
     // Every hand-over up to this sequence number is applied: its sender may stop waiting.
     virtual void windowApplied(int64_t sequence) = 0;
+    // A synchronous redraw request is complete. Default keeps the pure host port small; Android overrides it.
+    virtual void redrawApplied(int64_t sequence) { static_cast<void>(sequence); }
     // One paced frame's work against the `targetNs` budget (ADPF's target and actual work duration): the draw on the stage
     // thread took `cpuNs`, never the swap's wait; `gpuNs` is the GPU time the pacer measured for the frame before (0: not
     // known); `startNs` is when the draw began, CLOCK_MONOTONIC.
@@ -120,7 +123,7 @@ public:
     uint32_t state() const { return state_.load(std::memory_order_relaxed); }
     // The rate frames are paced at, 1 / the frame's length; 0 until the pacer says.
     float pacedFps() const { return paced_.load(std::memory_order_relaxed); }
-    // The published mirror of the frame budget, ns: the setting's frame length on the display mode now running; 0 until
+    // The published mirror of the frame budget, ns: the fixed live frame length on the display mode now running; 0 until
     // the platform has said the mode. Read by the UI without waiting.
     int64_t frameBudgetNs() const { return mirror_.load(std::memory_order_relaxed); }
     uint32_t takeEvents() { return events_.exchange(0, std::memory_order_relaxed); }
@@ -130,6 +133,7 @@ private:
     bool paces() const;
     void runActions();
     void acknowledge();
+    void acknowledgeRedraw();
     Outcome execute(const Action& action);
     bool draw(float pacedFps, float capFps, int64_t presentNs, int64_t& drawNs);
     void voteRate(bool on);
@@ -153,6 +157,9 @@ private:
     bool serviceDue_ = false;
     int64_t seenSeq_ = 0;
     int64_t appliedSeq_ = 0;
+    int64_t seenRedrawSeq_ = 0;
+    int64_t appliedRedrawSeq_ = 0;
+    bool forceRedraw_ = false;
     bool unsettled_ = false;
 
     std::atomic<uint32_t> state_{0};

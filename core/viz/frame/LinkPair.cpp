@@ -84,6 +84,23 @@ void Pairing::close() {
     failed_ = false;
     lastWrongMs_ = 0;
     lockedUntilMs_ = 0;
+    for (Peer& peer : peers_) peer = Peer();
+}
+
+Pairing::Peer& Pairing::peerFor(uint32_t address, int64_t nowMs) {
+    Peer& shared = peers_[kPeerSlots];
+    if (address == 0) return shared;
+    Peer* free = nullptr;
+    for (int i = 0; i < kPeerSlots; ++i) {
+        Peer& peer = peers_[i];
+        if (peer.address == address) return peer;
+        const bool idle = peer.address == 0 || (nowMs >= peer.lockedUntilMs && nowMs - peer.lastMs >= kPeerForgetMs);
+        if (idle && !free) free = &peer;
+    }
+    if (!free) return shared;
+    *free = Peer();
+    free->address = address;
+    return *free;
 }
 
 std::string Pairing::code(int64_t nowMs) {
@@ -92,12 +109,15 @@ std::string Pairing::code(int64_t nowMs) {
     return open_ ? code_ : std::string();
 }
 
-int Pairing::attempt(std::string_view typed, int64_t nowMs) {
+int Pairing::attempt(uint32_t address, std::string_view typed, int64_t nowMs) {
     if (!open_) return kClosed;
     if (nowMs < lockedUntilMs_) return kThrottled;
+    Peer& peer = peerFor(address, nowMs);
+    if (nowMs < peer.lockedUntilMs) return kThrottled;
     if (failed_ && nowMs - lastWrongMs_ < kGapMs) return kThrottled;
     failed_ = true;
     lastWrongMs_ = nowMs;
+    peer.lastMs = nowMs;
     if (nowMs - issuedMs_ >= kCodeLifeMs) {
         // The code on the sheet has already moved on: a new one, and this try is not counted against it.
         issue(nowMs);
@@ -106,12 +126,23 @@ int Pairing::attempt(std::string_view typed, int64_t nowMs) {
     if (codeMatches(typed, code_)) {
         failed_ = false;
         spent_ = 0;
+        peer = Peer();
         issue(nowMs);
         return kPaired;
     }
+    if (++peer.wrong >= kTriesPerPeer) {
+        peer.wrong = 0;
+        int64_t lock = kLockMs;
+        for (int i = 0; i < peer.locks && lock < kPeerLockMaxMs; ++i) lock *= 2;
+        ++peer.locks;
+        peer.lockedUntilMs = nowMs + (lock < kPeerLockMaxMs ? lock : kPeerLockMaxMs);
+    }
     if (++wrong_ >= kTriesPerCode) {
         issue(nowMs);
-        if (++spent_ >= kSpentBeforeLock) {
+        // Spent codes count toward the lock only while kSpentBeforeLock of them fall inside the window.
+        for (int i = kSpentBeforeLock - 1; i > 0; --i) spentMs_[i] = spentMs_[i - 1];
+        spentMs_[0] = nowMs;
+        if (++spent_ >= kSpentBeforeLock && nowMs - spentMs_[kSpentBeforeLock - 1] < kSpentWindowMs) {
             spent_ = 0;
             lockedUntilMs_ = nowMs + kLockMs;
         }

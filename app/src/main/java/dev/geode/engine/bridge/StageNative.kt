@@ -33,7 +33,10 @@ object StageNative {
     /** Quits the stage; its thread frees the renderer. Waits at most 200 ms. */
     external fun stageDestroy(stage: Long)
 
-    /** The `android.view.Surface` from surfaceCreated, or null from surfaceDestroyed; returns at once, the stage applies it between frames. */
+    /**
+     * Compatibility JNI surface binding. Production `ANativeWindow` lifecycle belongs to the direct GameActivity
+     * callback host; this entry point remains for older callers and returns without waiting for StageThread.
+     */
     external fun stageSetWindow(
         stage: Long,
         surface: Any?,
@@ -65,6 +68,7 @@ object StageNative {
         capFps: Float,
     )
 
+    /** Compatibility ABI: [storedFps] and [refreshRates] are ignored; the live stage normalizes to fixed 30 FPS. */
     external fun stageSetLiveFps(
         stage: Long,
         storedFps: Int,
@@ -74,14 +78,14 @@ object StageNative {
     /** The STAGE_STATE_* bits. */
     external fun stageState(stage: Long): Int
 
-    /** The stage's frame budget in ns for the rate setting on the display mode now running; 0 until the pacer has said. */
+    /** The fixed-30 live frame budget in ns on the display mode now running; 0 until the pacer has said. */
     external fun stageFrameBudgetNs(stage: Long): Long
 
-    /** Android Frame Pacing is made from the Activity: [activity] is the `MainActivity` from `onCreate`. */
-    external fun pacingAttach(activity: Any)
+    /** Binds this retained live Stage to the current GameActivity host, replaying any window that arrived first. */
+    external fun stageBindGameActivity(stage: Long)
 
-    /** Lets Android Frame Pacing go with the Activity from `onDestroy`. */
-    external fun pacingDetach(activity: Any)
+    /** Releases only the GameActivity host's weak ownership of this Stage; the Stage itself stays alive. */
+    external fun stageUnbindGameActivity(stage: Long)
 
     /** A new descriptor, readable while frame events wait and until [stageTakeEvents]; the caller owns it. -1: none. */
     external fun stageEventFd(stage: Long): Int

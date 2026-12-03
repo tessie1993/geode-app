@@ -96,19 +96,10 @@ class MacroStore internal constructor(
             .getOrDefault(emptyMap())
 
     /** What the waves and envelopes on each knob add to its turn on the visual now; the knob's second arc polls it. */
-    fun liveMods(): Map<Int, MacroLiveMod> =
-        runCatching {
-            val packed = MacroNative.macroBankLiveMods()
-            // The poll runs every frame or so; a still bank hands back the map it last built.
-            if (!packed.contentEquals(livePacked)) {
-                livePacked = packed
-                liveRead = MacroLiveTable.read(packed)
-            }
-            liveRead
-        }.getOrDefault(emptyMap())
+    fun liveMods(): Map<Int, MacroLiveMod> = MacroLiveTable.read(liveModsPacked())
 
-    private var livePacked = FloatArray(0)
-    private var liveRead: Map<Int, MacroLiveMod> = emptyMap()
+    /** [liveMods] as native packs it ([MacroLiveTable]), for a poll that reads the rows only when they changed. */
+    fun liveModsPacked(): FloatArray = runCatching { MacroNative.macroBankLiveMods() }.getOrDefault(NO_LIVE_MODS)
 
     fun rename(
         id: Int,
@@ -270,6 +261,7 @@ class MacroStore internal constructor(
 
     companion object {
         private const val TAG = "MacroStore"
+        private val NO_LIVE_MODS = FloatArray(0)
         internal const val KEY_BANK = "macro_bank"
 
         /** Every key this store writes: a backup files them under Creative, with the presets they shape. */

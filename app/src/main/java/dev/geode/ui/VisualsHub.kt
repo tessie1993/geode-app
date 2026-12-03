@@ -194,13 +194,20 @@ private fun VisualsHubContent(
     val sceneId by remember { derivedStateOf { vizState.value.sceneId } }
     val shaderError by remember { derivedStateOf { vizState.value.shaderError } }
     StageBuildNote(shaderError, pip)
-    // Settings › Displays & casting › Keep the screen on in Visuals: held while this is composed (#337).
-    KeepScreenOnWhileShown(behaviour.keepScreenOnVisuals)
     // The hidden gestures (EasterEggs.kt): shake to screenshot, tap along for new Music reactions.
     ShakeToScreenshot(enabled = !pip, visualizerView = visualizerView, viewModel = visualsViewModel)
     val tapAlong = rememberTapAlong(visualizerView, visualsViewModel)
     val studioViewModel: StudioViewModel = geodeViewModel()
     val record by studioViewModel.recordState.collectAsStateWithLifecycle()
+    // Settings › Displays & casting › Keep the screen on in Visuals (#337): held while Visuals shows and there is
+    // something to watch, so a paused, silent visual lets the screen time out.
+    val playerState = viewModel.uiState.collectAsStateWithLifecycle()
+    val externalAudio = viewModel.externalAudio.collectAsStateWithLifecycle()
+    val micState = viewModel.micState.collectAsStateWithLifecycle()
+    val watching by remember {
+        derivedStateOf { soundPlaying(playerState.value.isPlaying, externalAudio.value, micState.value) }
+    }
+    KeepScreenOnWhileShown(keepsVisualsAwake(behaviour.keepScreenOnVisuals, watching, record.recording))
     val settingsViewModel: SettingsViewModel = geodeViewModel()
     val visualsSettings by settingsViewModel.visuals.collectAsStateWithLifecycle()
     val general by settingsViewModel.general.collectAsStateWithLifecycle()

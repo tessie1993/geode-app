@@ -1,5 +1,8 @@
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.security.KeyFactory
+import java.security.spec.X509EncodedKeySpec
+import java.util.Base64
 import java.util.Properties
 import java.util.zip.ZipFile
 
@@ -9,6 +12,16 @@ plugins {
     id("geode.kotlin-common")
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
+}
+
+// Robolectric's android-all jar, resolved by Gradle (with its retries and cache) rather than
+// downloaded by Robolectric at test time, which makes one attempt and fails every class if it misses.
+val robolectricJars: Configuration by configurations.creating { isTransitive = false }
+
+class RobolectricJarDir(
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY) val jars: FileCollection,
+) : CommandLineArgumentProvider {
+    override fun asArguments() = listOf("-Drobolectric.dependency.dir=${jars.singleFile.parentFile}")
 }
 
 val keystoreProps =
@@ -31,6 +44,9 @@ val hasReleaseSigning =
         releaseStorePassword != null &&
         releaseKeyAlias != null &&
         releaseKeyPassword != null
+
+val playLicenseKey =
+    ((findProperty("muzviz.playLicenseKey") as String?) ?: System.getenv("PLAY_LICENSE_KEY").orEmpty()).trim()
 
 android {
     namespace = "dev.geode"
@@ -66,10 +82,7 @@ android {
         // The public half of the Play licence key (Play Console > Monetization setup > Licensing),
         // used to check purchase signatures on the device. Public, not a secret; with it empty
         // every real purchase is refused (only fake billing passes). Supplied as the muzviz.playLicenseKey property or PLAY_LICENSE_KEY env variable.
-        val playLicenseKey =
-            (findProperty("muzviz.playLicenseKey") as String?)
-                ?: System.getenv("PLAY_LICENSE_KEY").orEmpty()
-        buildConfigField("String", "PLAY_LICENSE_KEY", "\"${playLicenseKey.trim()}\"")
+        buildConfigField("String", "PLAY_LICENSE_KEY", "\"$playLicenseKey\"")
     }
 
     signingConfigs {
@@ -196,6 +209,7 @@ android {
                     "--add-opens=java.base/java.lang=ALL-UNNAMED",
                     "--add-opens=java.base/java.util=ALL-UNNAMED",
                 )
+                it.jvmArgumentProviders.add(RobolectricJarDir(robolectricJars))
             }
         }
     }
@@ -203,7 +217,8 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
-        // Oboe and games-frame-pacing ship as Prefab AARs: the root CMakeLists.txt finds them with find_package.
+        // Oboe, games-activity and games-frame-pacing ship as Prefab AARs: the root CMakeLists.txt
+        // finds them with find_package.
         prefab = true
     }
 }
@@ -261,12 +276,51 @@ fun maxLoadAlignment(bytes: ByteArray): Long {
     return max
 }
 
+// A release build signed with the upload key is one that can reach Play, and there an empty or
+// unparsable licence key refuses every real purchase (PurchaseVerifier). Unsigned release builds
+// (a local R8 check) and the debug and sideload types, which bill against the fake, are left alone.
+val checkPlayLicenseKey =
+    tasks.register("checkPlayLicenseKey") {
+        description = "Fails a signed release build whose Play licence key is missing or not an RSA public key."
+        val key = playLicenseKey
+        val signed = hasReleaseSigning
+        onlyIf("the release build is signed with the upload key") { signed }
+        doLast {
+            val how =
+                "Pass -Pmuzviz.playLicenseKey=<key> or set PLAY_LICENSE_KEY to the Base64 public key from " +
+                    "Play Console > Monetization setup > Licensing."
+            if (key.isEmpty()) {
+                throw GradleException("No Play licence key: this signed release build would refuse every purchase. $how")
+            }
+            val parses =
+                runCatching {
+                    val spec = X509EncodedKeySpec(Base64.getMimeDecoder().decode(key))
+                    KeyFactory.getInstance("RSA").generatePublic(spec)
+                }.isSuccess
+            if (!parses) {
+                throw GradleException(
+                    "The Play licence key is not a Base64 X.509 RSA public key: " +
+                        "this signed release build would refuse every purchase. $how",
+                )
+            }
+        }
+    }
+
+val releaseOutputTasks = setOf("assembleRelease", "bundleRelease", "packageRelease", "packageReleaseBundle", "signReleaseBundle")
+tasks.matching { it.name in releaseOutputTasks }.configureEach { dependsOn(checkPlayLicenseKey) }
+// Ordering only, so the check fails before the native build and R8 rather than after them;
+// lintRelease and the release unit tests still run without a key.
+tasks.matching { it.name == "preReleaseBuild" }.configureEach { mustRunAfter(checkPlayLicenseKey) }
+
 listOf("assembleRelease", "bundleRelease", "assembleSideload").forEach { name ->
     tasks.matching { it.name == name }.configureEach { finalizedBy(checkNativePageAlignment) }
 }
 
 dependencies {
     implementation(libs.core.splashscreen)
+    // GameActivity's AppCompat host and static Prefab bridge; CMake links the bridge into libgeode.so.
+    implementation(libs.appcompat)
+    implementation(libs.games.activity)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.common)
     implementation(libs.media3.session)
@@ -308,6 +362,7 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    robolectricJars(libs.robolectric.android.all)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.org.json)

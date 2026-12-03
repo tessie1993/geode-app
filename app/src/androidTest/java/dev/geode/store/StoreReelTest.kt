@@ -4,7 +4,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
 import dev.geode.journey.awaitEmptyPlayer
-import dev.geode.ui.MainActivity
+import dev.geode.ui.GeodeGameActivity
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
@@ -27,7 +27,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class StoreReelTest {
     private val setup = StoreSetup(gateArg = "storereel", pro = true)
-    private val compose = createAndroidComposeRule<MainActivity>()
+    private val compose = createAndroidComposeRule<GeodeGameActivity>()
 
     @get:Rule
     val rules: RuleChain = RuleChain.outerRule(setup).around(compose)

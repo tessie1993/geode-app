@@ -223,7 +223,7 @@ class PlaybackTileService : TileService() {
  * What a long press on the tile opens: the app, brought forward the way its launcher icon does.
  *
  * System UI starts whichever activity of ours answers `QS_TILE_PREFERENCES`. Pointing that filter
- * at `MainActivity` itself would stack a second instance of it on the task (it is a standard
+ * at `GeodeGameActivity` itself would stack a second instance of it on the task (it is a standard
  * launch mode activity, and every ViewModel and the player session hang off the one instance), so
  * this draws nothing and hands over to [appLaunchIntent], which reuses the running task.
  */

@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { PlayUnavailableError } from "../src/play";
 import type { Firestore } from "firebase-admin/firestore";
 import { sha256, writePurchase } from "../src/store";
+import { ipBucket } from "../src/verify";
 import { purchased, setup, TOKEN } from "./helpers";
 
 describe("verifyPurchase", () => {
@@ -79,6 +80,18 @@ describe("verifyPurchase", () => {
     expect(play.getPurchase).toHaveBeenCalledTimes(1);
   });
 
+  it("does not spend the per-token limit on 'try again' answers, only the per-IP one", async () => {
+    const { verify, play } = setup();
+    play.getPurchase.mockRejectedValue(new PlayUnavailableError("productsv2.get failed: 503"));
+    for (let i = 0; i < 20; i++) expect((await verify()).status).toBe(503);
+    play.getPurchase.mockResolvedValue(purchased());
+    expect((await verify()).status).toBe(200);
+
+    play.getPurchase.mockRejectedValue(new PlayUnavailableError("productsv2.get failed: 503"));
+    for (let i = 0; i < 99; i++) expect((await verify({ purchaseToken: `${TOKEN}${i}` })).status).toBe(503);
+    expect((await verify({ purchaseToken: `${TOKEN}x` })).status).toBe(429);
+  });
+
   it("limits requests per IP, using the address Google appended, and recovers in the next window", async () => {
     const { verify, clock } = setup();
     const from = (spoofed: string) => ({ headers: { "content-type": "application/json", "x-forwarded-for": `${spoofed}, 198.51.100.7` } });
@@ -88,6 +101,33 @@ describe("verifyPurchase", () => {
     expect((await verify({ purchaseToken: `${TOKEN}x` }, from("10.9.9.9"))).status).toBe(429);
     clock.ms += 600_000;
     expect((await verify({ purchaseToken: `${TOKEN}x` }, from("10.9.9.9"))).status).toBe(200);
+  });
+
+  it("keys IPv6 callers by their /64, however the address is written", () => {
+    expect(ipBucket("2600:1f18::dead:beef")).toBe("2600:1f18:0:0");
+    expect(ipBucket("2600:1F18:0:0:1:2:3:4")).toBe("2600:1f18:0:0");
+    expect(ipBucket("2001:db8:1:2::9")).toBe("2001:db8:1:2");
+    expect(ipBucket("::1")).toBe("0:0:0:0");
+    expect(ipBucket("::ffff:198.51.100.7")).toBe("198.51.100.7");
+    expect(ipBucket("198.51.100.7")).toBe("198.51.100.7");
+  });
+
+  it("answers 'try again' once the shared budget for never-seen tokens is spent", async () => {
+    const { verify, play } = setup();
+    play.getPurchase.mockResolvedValue(null);
+    const from = (i: number) => ({ headers: { "content-type": "application/json", "x-forwarded-for": `10.${i >> 8}.${i & 255}.1` } });
+    for (let i = 0; i < 300; i++) expect((await verify({ purchaseToken: `${TOKEN}${i}` }, from(i))).status).toBe(200);
+    expect((await verify({ purchaseToken: `${TOKEN}x` }, from(999))).status).toBe(503);
+    expect(play.getPurchase).toHaveBeenCalledTimes(300);
+  });
+
+  it("drops a Play answer that is older than the stored check", async () => {
+    const { db } = setup();
+    const write = (state: "purchased" | "refunded", startedAtMs: number, checkedAtMs: number) =>
+      writePurchase(db as unknown as Firestore, TOKEN, checkedAtMs, { state, acknowledged: true, startedAtMs, checkedAtMs });
+    await write("refunded", 20, 30);
+    expect((await write("purchased", 10, 40)).state).toBe("refunded");
+    expect((await write("purchased", 35, 45)).state).toBe("purchased");
   });
 
   it("acknowledges once: skips it when Play or the cache already says acknowledged", async () => {
@@ -158,6 +198,48 @@ describe("verifyPurchase", () => {
     expect((await verify()).status).toBe(400);
   });
 
+  it("frees a capped slot once its install has not been seen for 90 days", async () => {
+    const { verify, clock } = setup({ maxInstallsPerToken: 1 });
+    const day = 86_400_000;
+    const [a, b] = ["install-aaaaaaaaaaaa", "install-bbbbbbbbbbbb"];
+    expect((await verify({ installId: a })).body).toMatchObject({ entitled: true });
+    clock.ms += 89 * day;
+    expect((await verify({ installId: b })).body).toMatchObject({ entitled: false, state: "purchased" });
+    clock.ms += 2 * day;
+    expect((await verify({ installId: b })).body).toMatchObject({ entitled: true });
+    expect((await verify({ installId: a })).body).toMatchObject({ entitled: false, state: "purchased" });
+  });
+
+  it("keeps the slot of an install that still checks in, even from the cache", async () => {
+    const { verify, clock, play } = setup({ maxInstallsPerToken: 1, positiveCacheMs: 1000 * 86_400_000 });
+    const [a, b] = ["install-aaaaaaaaaaaa", "install-bbbbbbbbbbbb"];
+    for (let i = 0; i < 5; i++) {
+      expect((await verify({ installId: a })).body).toMatchObject({ entitled: true });
+      clock.ms += 40 * 86_400_000;
+    }
+    expect((await verify({ installId: b })).body).toMatchObject({ entitled: false });
+    expect(play.getPurchase).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads installs stored before they carried a last-seen time, dating them from the last check", async () => {
+    const { verify, clock, db } = setup({ maxInstallsPerToken: 1 });
+    const old = sha256("install:install-aaaaaaaaaaaa").slice(0, 32);
+    db.docs.set(`purchases/${sha256(TOKEN)}`, {
+      state: "purchased",
+      acknowledged: true,
+      orderId: null,
+      firstSeenAt: new Date(clock.ms - 400 * 86_400_000),
+      lastCheckedAt: new Date(clock.ms - 3_600_000),
+      installs: [old],
+      installCount: 1,
+    });
+    expect((await verify({ installId: "install-bbbbbbbbbbbb" })).body).toMatchObject({ entitled: false });
+    expect((await verify({ installId: "install-aaaaaaaaaaaa" })).body).toMatchObject({ entitled: true });
+    clock.ms += 91 * 86_400_000;
+    expect((await verify({ installId: "install-bbbbbbbbbbbb" })).body).toMatchObject({ entitled: true });
+    expect(db.docs.get(`purchases/${sha256(TOKEN)}`)).toMatchObject({ installCount: 1 });
+  });
+
   it("decides the cap from the stored installs, not from what the caller read earlier", async () => {
     const { db } = setup();
     const write = (installHash: string) =>
@@ -174,5 +256,36 @@ describe("verifyPurchase", () => {
     expect((await verify({}, { headers })).status).toBe(401);
     expect((await verify({}, { headers: { ...headers, "x-firebase-appcheck": "forged" } })).status).toBe(401);
     expect((await verify({}, { headers: { ...headers, "x-firebase-appcheck": "good-app-check" } })).status).toBe(200);
+  });
+
+  it("answers 503, not 401, when the App Check verifier itself fails", async () => {
+    const { verify, deps, play } = setup({ enforceAppCheck: true });
+    const check = vi.mocked(deps.verifyAppCheck);
+    const send = () => verify({}, { headers: { "content-type": "application/json", "x-firebase-appcheck": "good-app-check" } });
+    const appCheckError = (code: string, cause?: unknown) => Object.assign(new Error("secret detail"), { code: `app-check/${code}`, cause });
+
+    // firebase-admin wraps a failed public key fetch as invalid-argument; only the cause differs.
+    for (const outage of [
+      appCheckError("invalid-argument", { code: "key-fetch-error" }),
+      appCheckError("invalid-credential"),
+      appCheckError("internal-error"),
+      new Error("getaddrinfo EAI_AGAIN"),
+    ]) {
+      check.mockRejectedValueOnce(outage);
+      const res = await send();
+      expect(res.status).toBe(503);
+      expect(res.body).toEqual({ error: "unavailable" });
+      expect(res.headers["Retry-After"]).toBe("60");
+    }
+    for (const invalid of [
+      appCheckError("app-check-token-expired", { code: "token-expired" }),
+      appCheckError("invalid-argument", { code: "invalid-token" }),
+      appCheckError("invalid-argument", { code: "no-matching-kid-error" }),
+      appCheckError("invalid-argument"),
+    ]) {
+      check.mockRejectedValueOnce(invalid);
+      expect((await send()).status).toBe(401);
+    }
+    expect(play.getPurchase).not.toHaveBeenCalled();
   });
 });

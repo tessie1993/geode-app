@@ -396,7 +396,7 @@ private fun DrawScope.drawChosenGlass() {
  *
  * WHY not rememberSaveable alone: on a phone, rotating swaps the shell's bar layout
  * (`AppShellCompact`) for its rail layout (`AppShellExpanded`), so the whole Visuals subtree leaves
- * the composition and comes back under a different parent. `MainActivity` handles the rotation
+ * the composition and comes back under a different parent. `GeodeGameActivity` handles the rotation
  * itself, so nothing is restored from a bundle (device QA on #252).
  */
 private object StylesFamilyMemory {

@@ -167,10 +167,10 @@ LiveServer::LiveServer(std::string boundDotted, uint32_t bound, int prefix, Live
       bound_(bound),
       prefix_(prefix),
       segments_(&LiveServer::nowMs),
-      http_(segments_, randomToken(), std::move(answer), &LiveServer::nowMs, [this](std::string_view typed, int64_t now) {
+      http_(segments_, randomToken(), std::move(answer), &LiveServer::nowMs, [this](uint32_t peer, std::string_view typed, int64_t now) {
           // The process's one pairing, the same the sheet reads its code from; the path it writes is LiveHttp's.
           char path[GEODE_LINK_TOKEN_CHARS + 3];
-          return geode_link_pair_try(std::string(typed).c_str(), now, http_.token().c_str(), path,
+          return geode_link_pair_try(peer, std::string(typed).c_str(), now, http_.token().c_str(), path,
                                      static_cast<int>(sizeof path));
       }) {}
 
@@ -347,7 +347,8 @@ void LiveServer::workLoop() {
 void LiveServer::serve(const Accepted& client) {
     SocketConnection connection(client.fd, wake_[0], stopping_);
     // Only a file the TV itself got counts: the shell asks by it whether the TV still plays.
-    if (http_.serve(connection, client.deadlineMs) && client.peer == share::kReceiver) lastReceiverFetch_.store(nowMs());
+    const bool served = http_.serve(connection, client.deadlineMs, client.address);
+    if (served && client.peer == share::kReceiver) lastReceiverFetch_.store(nowMs());
     ::close(client.fd);
     perAddress_.release(client.address);
 }

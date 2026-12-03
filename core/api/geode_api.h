@@ -1452,7 +1452,8 @@ GEODE_API int             geode_perf_resolution_for_scale(float render_scale);
    derives the descriptor once; the shell and the screen read it as published (geode_perf_resolution_read) and
    compute nothing. panel_set: the display's largest physical mode (Display.Mode.getPhysicalWidth/Height over
    getSupportedModes) and its current one, in the panel's natural orientation (0 for unknown). view_set: the stage
-   view's size in pixels. settings_set: the user's resolution, fps cap, march scale and post FX (0/1). */
+   view's size in pixels. settings_set: the user's resolution, march scale and post FX (0/1); the retained fps
+   slot is normalized to the fixed live 30 FPS. */
 GEODE_API void            geode_perf_panel_set(int panel_width, int panel_height, int mode_width, int mode_height);
 GEODE_API void            geode_perf_view_set(int view_width, int view_height);
 GEODE_API void            geode_perf_settings_set(int resolution, int fps_cap, float march_scale, int post_fx);
@@ -1474,16 +1475,12 @@ GEODE_API void            geode_perf_settings_set(int resolution, int fps_cap, f
 #define GEODE_PERF_FIELD_STEPS 10
 #define GEODE_PERF_DESCRIPTOR_INTS 17
 GEODE_API int             geode_perf_resolution_read(int* out, int capacity);
-/* Settings › Performance's live frame rate (core/viz/frame/LiveFps): the whole app's rate while the in-app stage
-   is up, never an export or Cast. `rates` are the refresh rates of the stage's display at
-   its current resolution (Display.getSupportedModes), `count` of them; NULL or 0 is an unknown display. choices: the
-   rates offered, ascending, into out (up to capacity); returns how many: every refresh rate divided by a whole number,
-   30 to 120 (30 and 60 for an unknown display), then GEODE_LIVE_FPS_FOLLOW ("Follow
-   device") always. cap: the stored pick as this display runs it: an offered rate or Follow as it is, anything else
-   the nearest offered rate (the lower on a tie), any other value <= 0 the default. refresh: the refresh rate the
-   window asks the display for while `fps` is the live rate, the lowest of `rates` that shows it evenly; 0 (no
-   preference) for Follow device or a rate no mode shows evenly. */
-#define GEODE_LIVE_FPS_DEFAULT 60
+/* Settings › Performance's live frame rate (core/viz/frame/LiveFps): fixed at 30 FPS from creation for the in-app
+   stage, never an export or Cast. The legacy `rates`, `count` and `fps` arguments remain for ABI compatibility and
+   are ignored. choices: writes only 30 into out (up to capacity) and returns 1. cap: normalizes every legacy stored
+   value, including GEODE_LIVE_FPS_FOLLOW, to 30. refresh: retired manual display-mode selection; always returns 0
+   (no preference). The live window's standing 30 FPS vote is made by StageThread, independently of this slot. */
+#define GEODE_LIVE_FPS_DEFAULT 30
 #define GEODE_LIVE_FPS_FOLLOW (-1)
 #define GEODE_LIVE_FPS_MAX_CHOICES 12
 GEODE_API int             geode_live_fps_choices(const float* rates, int count, int* out, int capacity);
@@ -2232,8 +2229,10 @@ GEODE_API int             geode_link_label(const char* token, char* out, int cap
  * One pairing per process, any thread. open (1) starts it with a fresh code from the OS's secure random, a no-op
  * while open; open (0) closes it. code: the code to show now ("ABC-DEF"; size-query convention, 0 while
  * closed), a new one once the last has lived GEODE_LINK_PAIR_CODE_LIFE_MS. try: one POST on GEODE_LINK_PAIR,
- * its body as typed (at most GEODE_LINK_PAIR_BODY_MAX bytes); returns the status (200 right: a single-session
- * code, spent at once; 403 wrong; 404 closed; 429 too soon after a wrong try or locked out) and on 200 writes
+ * its body as typed (at most GEODE_LINK_PAIR_BODY_MAX bytes) from peer (its IPv4 address in host order, 0 =
+ * unknown: wrong tries are counted by peer, so one device cannot lock the others out); returns the status (200
+ * right: a single-session code, spent at once; 403 wrong; 404 closed; 429 too soon after a wrong try or locked
+ * out) and on 200 writes
  * the token's path "/<token>/" into out, NUL-terminated (cap at least GEODE_LINK_TOKEN_CHARS + 3; a try spends
  * the code, so it is no size query). Clocks
  * are one monotonic clock in ms. */
@@ -2242,7 +2241,8 @@ GEODE_API int             geode_link_label(const char* token, char* out, int cap
 GEODE_API int             geode_link_pair_url(uint32_t address, int port, char* out, int cap);
 GEODE_API void            geode_link_pair_open(int open, int64_t now_ms);
 GEODE_API int             geode_link_pair_code(int64_t now_ms, char* out, int cap);
-GEODE_API int             geode_link_pair_try(const char* typed, int64_t now_ms, const char* token, char* out, int cap);
+GEODE_API int             geode_link_pair_try(uint32_t peer, const char* typed, int64_t now_ms, const char* token, char* out,
+                                              int cap);
 /* Who may connect, by source address, before a byte is read (LinkShare's admit): IPv4 in host order, 0 =
  * unknown; prefix the bound address's prefix length; wants GEODE_LINK_WANT_* bits. A TV cast admits the Cast
  * device's address alone (the bound subnet when the SDK names none), a live link any site-local peer on the

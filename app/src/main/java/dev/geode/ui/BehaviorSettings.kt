@@ -280,17 +280,27 @@ internal fun ConnectedDisplaySection() {
 }
 
 /**
+ * Whether Visuals holds the screen awake: the setting ([enabled]), and something to watch, which is sound driving
+ * the visual ([soundPlaying]) or a recording of it. A paused, silent visual lets the screen time out.
+ */
+internal fun keepsVisualsAwake(
+    enabled: Boolean,
+    soundPlaying: Boolean,
+    recording: Boolean,
+): Boolean = enabled && (soundPlaying || recording)
+
+/**
  * Holds `FLAG_KEEP_SCREEN_ON` on the Activity's window while this is composed and [enabled]
- * (Settings › Displays & casting › Keep the screen on in Visuals, #337); `VisualsHub` composes it,
- * so the
- * flag is held only while Visuals shows and is cleared the moment it leaves. Player's own
- * keep-screen-on (`PlayerPrefs.keepScreenOn`, on the visualizer view) is a separate choice.
+ * (Settings › Displays & casting › Keep the screen on in Visuals, #337); `VisualsHub` composes it with
+ * [keepsVisualsAwake], so the flag is held only while Visuals shows something playing and is cleared the moment
+ * it stops or leaves. Player's own keep-screen-on (`PlayerPrefs.keepScreenOn`, on the visualizer view) is a
+ * separate choice.
  */
 @Composable
 internal fun KeepScreenOnWhileShown(enabled: Boolean) {
     val context = LocalContext.current
     DisposableEffect(context, enabled) {
-        val window = context.findMainActivity()?.window
+        val window = context.findGeodeGameActivity()?.window
         if (enabled) window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose {
             if (enabled) window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

@@ -2,7 +2,8 @@ name: Build and lint
 
 # The pull-request and merged-commit gate: native/network/shader checks, the debug APK,
 # the manifest and library promises, JVM unit tests, and the Kotlin/Android linters; beside it,
-# an R8 build, so a change that breaks under minification fails here and not in release.yml.
+# an R8 build with the packaged GameActivity/JNI/16 KB checks, so a change that breaks under
+# minification or packaging fails here and not in release.yml.
 # merge-release.yml calls this on the exact commit it is about to publish.
 
 on:
@@ -38,6 +39,9 @@ jobs:
 
       - name: Only cast reaches the network
         run: bash tools/network-gate.sh
+
+      - name: JNI name parity
+        run: bash tools/jni-parity-gate.sh
 
       # tools/hostcc/g++ compiles each source once per flag set, in parallel.
       - name: Put the caching native compiler first on PATH
@@ -180,6 +184,7 @@ jobs:
           ccache-key: ccache-sideload
 
       - name: Assemble the R8 (sideload) APK
+        id: sideload
         run: ./gradlew :app:assembleSideload --stacktrace --no-daemon
 
       - name: ccache statistics
@@ -203,6 +208,36 @@ jobs:
           apk=$(find app/build/outputs/apk/sideload -name '*.apk' | head -n 1)
           test -n "$apk" || { echo "::error::assembleSideload produced no APK"; exit 1; }
           tools/r8-check.sh sideload "$apk"
+
+      # Keep the exact minified artifact even when a later packaging gate finds a problem.
+      - name: Upload minified sideload APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: geode-sideload-pr${{ github.event.pull_request.number || 'branch' }}-${{ github.run_number }}
+          path: app/build/outputs/apk/sideload/app-sideload.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      # Inspect the packaged .so files: GameActivity's callback must be exported, libgeode.so
+      # must export exactly one JNI_OnLoad, and every native library must have 16 KB ELF and ZIP
+      # alignment. This is deliberately not a device smoke test.
+      - name: Verify packaged GameActivity/JNI symbols and 16 KB alignment
+        run: bash tools/native-packaging-gate.sh app/build/outputs/apk/sideload/app-sideload.apk
+
+      # AGP 9.5.1 provides the standalone analyzer task. Run it even if the packaging gate
+      # above failed, but do not start another Gradle invocation after a failed build.
+      - name: Generate R8 Configuration Analyzer report
+        if: success() || (failure() && steps.sideload.outcome == 'success')
+        run: ./gradlew :app:analyzeReleaseR8Config --stacktrace --no-daemon
+
+      - name: Upload R8 Configuration Analyzer report
+        if: always() && steps.sideload.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: geode-r8-config-analyzer-${{ github.run_number }}
+          path: app/build/reports/r8/r8-config-analyzer-release.html
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Upload the R8 reports when the job fails
         if: failure()

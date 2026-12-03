@@ -18,10 +18,42 @@ object PresetLink {
 
     fun decode(text: String): String? {
         val payload = LooksNative.presetLinkPayload(text) ?: return null
-        return LinkPacking.unpack(payload, LooksNative.presetLinkMaxInflated())?.takeIf(LooksNative::presetLinkBodyAccepted)
+        val cap = minOf(LooksNative.presetLinkMaxInflated(), ImportLimits.MAX_LINK_BODY_BYTES)
+        return LinkPacking.unpack(payload, cap)?.takeIf(LooksNative::presetLinkBodyAccepted)
     }
 
     fun findIn(text: String): String? = LooksNative.presetLinkFind(text)
+}
+
+/**
+ * What a look from outside (a link, a picked file) may hold before the shell takes it. Kotlin, not native, so
+ * the refusal happens before the text is parsed, shown or handed to the GPU driver.
+ */
+object ImportLimits {
+    /**
+     * The longest custom shader accepted. No editor or core limit exists; the largest built-in source is
+     * about 53 KB (assets/shaders/lib_glass.glsl), so twice that with room to spare.
+     */
+    const val MAX_SHADER_CHARS: Int = 128 * 1024
+
+    /** core/viz/looks/LookFiles.hpp, kMaxPresetNameBytes: the store keeps no more of a name. */
+    const val MAX_NAME_CHARS: Int = 100
+
+    /**
+     * The most a link's payload may unpack to. A link holds under 6 KB of gzip (kMaxLinkLength), which a
+     * real look never packs past a few hundred KB; native's 4 MiB cap is left to hostile ones alone.
+     */
+    const val MAX_LINK_BODY_BYTES: Int = 512 * 1024
+
+    fun acceptsShader(shader: String?): Boolean = shader == null || shader.length <= MAX_SHADER_CHARS
+
+    /** [raw] trimmed and held to [MAX_NAME_CHARS], never ending on half a surrogate pair. */
+    fun boundedName(raw: String): String {
+        val name = raw.trim()
+        if (name.length <= MAX_NAME_CHARS) return name
+        val cut = name.substring(0, MAX_NAME_CHARS)
+        return (if (cut.last().isHighSurrogate()) cut.dropLast(1) else cut).trimEnd()
+    }
 }
 
 /** The bytes of a share link's payload: gzip, then URL-safe base64 without padding, and back. */

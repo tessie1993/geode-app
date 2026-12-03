@@ -471,10 +471,14 @@ void testAdmit() {
     check(admit(ip(172, 20, 0, 9), ip(172, 20, 0, 1), 16, 0, share::kWantLink) == share::kBrowser, "link: 172.16/12");
     check(admit(ip(172, 32, 0, 9), ip(172, 32, 0, 1), 16, 0, share::kWantLink) == share::kRefused, "link: 172.32 is not private");
     check(admit(ip(100, 64, 0, 9), ip(100, 64, 0, 1), 16, 0, share::kWantLink) == share::kRefused, "link: carrier NAT is not the LAN");
-    check(admit(ip(192, 168, 1, 99), phone, 0, 0, share::kWantLink) == share::kBrowser &&
-              admit(ip(192, 168, 0, 99), phone, 0, 0, share::kWantLink) == share::kRefused &&
-              admit(ip(192, 168, 0, 99), phone, 40, 0, share::kWantLink) == share::kRefused,
-          "link: a prefix outside 1..32 reads as 24");
+    for (int unknown : {0, -1, 33, 40}) {
+        check(admit(ip(192, 168, 1, 99), phone, unknown, 0, share::kWantLink) == share::kRefused &&
+                  admit(phone, phone, unknown, 0, share::kWantLink) == share::kRefused &&
+                  admit(tv, phone, unknown, 0, share::kWantTv) == share::kRefused &&
+                  admit(laptop, phone, unknown, tv, both) == share::kRefused,
+              "a prefix outside 1..32: no subnet is known, nobody is on it");
+        check(admit(tv, phone, unknown, tv, both) == share::kReceiver, "the TV by its own address still is");
+    }
     check(admit(phone, phone, 32, 0, share::kWantLink) == share::kBrowser && admit(laptop, phone, 32, 0, share::kWantLink) == share::kRefused,
           "link: a /32 is the phone alone");
     // Both: the TV counts as the receiver, the laptop as a browser.

@@ -3,6 +3,7 @@ package dev.geode.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.annotation.WorkerThread
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -10,7 +11,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.geode.data.BackgroundPrefs
 import dev.geode.data.Preset
 import dev.geode.data.PresetFolders
-import dev.geode.data.PresetStore
 import dev.geode.data.StillFiles
 import dev.geode.data.TemplateCodec
 import dev.geode.data.TemplateId
@@ -22,6 +22,7 @@ import dev.geode.data.VizUiState
 import dev.geode.di.PlayerSessionProvider
 import dev.geode.engine.bridge.ResponderNative
 import dev.geode.engine.bridge.StyleChipSwitch
+import dev.geode.model.ImportLimits
 import dev.geode.model.PresetLink
 import dev.geode.model.SceneParams
 import dev.geode.stage.Stage
@@ -67,15 +68,20 @@ sealed interface SharedLinkOffer {
     val link: String
     val name: String
 
+    /** Whether the look carries custom shader code, which the confirm dialog says before anything is imported. */
+    val hasShader: Boolean
+
     data class Preset(
         override val link: String,
         override val name: String,
+        override val hasShader: Boolean = false,
     ) : SharedLinkOffer
 
     data class Template(
         override val link: String,
         override val name: String,
         val replaces: String?,
+        override val hasShader: Boolean = false,
     ) : SharedLinkOffer
 }
 
@@ -253,17 +259,20 @@ class VisualsViewModel
 
         fun presetShareLink(name: String): String? = session.presetLibrary.presetShareLink(name)
 
-        fun importPresetLink(text: String): String? = session.presetLibrary.importPresetLink(text)
+        fun importPresetLink(
+            text: String,
+            onResult: (String?) -> Unit,
+        ) = session.presetLibrary.importPresetLink(text, onResult)
 
-        fun importSharedPreset(data: String): PresetLinkImport =
-            if (!PresetLink.isPresetLink(data)) {
-                PresetLinkImport.NotALink
-            } else {
-                session.presetLibrary
-                    .importPresetLink(data)
-                    ?.let(PresetLinkImport::Imported)
-                    ?: PresetLinkImport.Unreadable
+        fun importSharedPreset(
+            data: String,
+            onResult: (PresetLinkImport) -> Unit,
+        ) {
+            if (!PresetLink.isPresetLink(data)) return onResult(PresetLinkImport.NotALink)
+            session.presetLibrary.importPresetLink(data) { name ->
+                onResult(name?.let(PresetLinkImport::Imported) ?: PresetLinkImport.Unreadable)
             }
+        }
 
         fun importPresetFile(
             uri: Uri,
@@ -315,21 +324,44 @@ class VisualsViewModel
 
         /**
          * Reads a shared link without importing it, for the confirm dialog. Null when [data]
-         * is no link of ours or cannot be read; `MainActivity` then only reports it.
+         * is no link of ours or cannot be read; `GeodeGameActivity` then only reports it.
          */
+        @WorkerThread
         fun offerFor(data: String): SharedLinkOffer? {
             if (PresetLink.isPresetLink(data)) {
-                val json = PresetLink.decode(data) ?: return null
-                val preset = runCatching { PresetStore.fromJson(json) }.getOrNull() ?: return null
-                return SharedLinkOffer.Preset(data, preset.name.trim())
+                val preset = PresetLink.decode(data)?.let(::readImported) ?: return null
+                return SharedLinkOffer.Preset(data, preset.name, hasShader = preset.customShader != null)
             }
             if (!TemplateCodec.hasLink(data)) return null
             val template = (TemplateCodec.read(data) as? TemplateParse.Parsed)?.template ?: return null
+            if (!ImportLimits.acceptsShader(template.look.customShader)) return null
             val replaces =
                 session.templateLibrary.library.value
                     .firstOrNull { it.id == template.id }
                     ?.name
-            return SharedLinkOffer.Template(data, template.name.trim(), replaces)
+            return SharedLinkOffer.Template(
+                data,
+                ImportLimits.boundedName(template.name),
+                replaces,
+                hasShader = template.look.customShader != null,
+            )
+        }
+
+        /**
+         * Where an incoming link leads, read off the main thread: its text is whatever the sender
+         * made it. [onRoute] runs on the main thread.
+         */
+        internal fun readSharedLink(
+            data: String,
+            onRoute: (SharedLinkRoute) -> Unit,
+        ) {
+            viewModelScope.launch {
+                val route =
+                    withContext(Dispatchers.Default) {
+                        sharedLinkRoute(offerFor(data), PresetLink.isPresetLink(data), isTemplateLink(data))
+                    }
+                onRoute(route)
+            }
         }
 
         /** Whether [data] carries a template link at all, before the async import runs. */

@@ -515,6 +515,91 @@ void testPause() {
     check(again == 0, "pause: the silence heard while paused does not fire again");
 }
 
+// 6. The musical epoch through a pause. A track boundary the analysis heard ahead of the speaker is not played yet: a
+// paused frame shows where the analysis stands, but keeps the epoch the speaker played, so the director does not
+// forget the song still playing. On resume the epoch moves on once, when the speaker reaches the boundary.
+void testPauseHoldsTheEpoch() {
+    const std::vector<float> pcm = music(113.0, 6.0);
+    PcmRing ring(kRingFrames, 2, kRunway);
+    AnalysisThread at(ring, true);
+    at.setPlayerSource(true);
+    FrameReader reader;
+    const int64_t lag = 30000;
+    const int64_t step = kRate / 60;
+    const int64_t total = static_cast<int64_t>(pcm.size() / 2);
+    const int64_t boundaryAt = total - lag / 2;  // in the sink's buffer when the writer stops
+    GeodeSoundFrame out{};
+    Emotion::State feel{};
+    Hits hits;
+    int64_t written = 0;
+    int64_t speaker = 0;
+    bool sent = false;
+    while (written < total) {
+        if (!sent && written >= boundaryAt) {
+            check(at.trackBoundary(), "epoch: the boundary is queued");
+            sent = true;
+        }
+        const int n = static_cast<int>(std::min<int64_t>(step, total - written));
+        ring.writeFloat(pcm.data() + static_cast<size_t>(2 * written), n, 2, kRate);
+        written += n;
+        at.pump(0.0f);
+        speaker = std::max<int64_t>(0, written - lag);
+        reader.read(at, speaker, out, feel, hits);
+    }
+    const uint32_t played = feel.epoch;
+    Heard newest;
+    check(at.hopAt(at.newestPosition(), newest), "epoch: the newest hop");
+    Heard under;
+    check(at.hopAt(speaker, under) && under.emotion.epoch != newest.emotion.epoch,
+          "epoch: the analysis started over past the speaker, at the boundary");
+    check(played != 0, "epoch: what the speaker plays has one");
+
+    // Paused: the writer stops, the speaker stands; the frame shows the head, the epoch stays the speaker's.
+    int moved = 0;
+    for (int frame = 0; frame < 120; frame++) {
+        at.pump(1.0f / 60.0f);
+        reader.readStill(at, out, feel, hits);
+        moved += feel.epoch != played ? 1 : 0;
+    }
+    check(moved == 0, "epoch: a paused frame keeps the epoch the speaker played");
+
+    // Resumed: the speaker plays the old song out, then the new one; the epoch moves on once.
+    int changes = 0;
+    uint32_t last = played;
+    bool newAtBoundary = true;
+    while (speaker < written) {
+        speaker = std::min(written, speaker + step);
+        reader.read(at, speaker, out, feel, hits);
+        if (feel.epoch != last) {
+            changes++;
+            Heard h;
+            newAtBoundary = newAtBoundary && at.hopAt(speaker, h) && h.position > boundaryAt;
+        }
+        last = feel.epoch;
+    }
+    check(changes == 1 && newAtBoundary, "epoch: on resume it moves on once, where the speaker reaches the boundary");
+
+    // A reader moved to another analysis (the renderer's hearAnalysis): a new epoch, even when that analysis's own
+    // count matches the last one's.
+    PcmRing other(kRingFrames, 2, kRunway);
+    AnalysisThread second(other, true);
+    second.setPlayerSource(true);
+    other.writeFloat(pcm.data(), 2 * kRate, 2, kRate);
+    second.pump(0.0f);
+    Heard theirs;
+    Heard before;
+    const int64_t beforeBoundary = boundaryAt - kRate / 2;
+    check(second.hopAt(second.newestPosition(), theirs) && at.hopAt(beforeBoundary, before) &&
+              theirs.emotion.epoch == before.emotion.epoch,
+          "epoch: the two analyses' own counts match before the boundary");
+    reader.restart();
+    reader.read(at, beforeBoundary, out, feel, hits);
+    const uint32_t mine = feel.epoch;
+    reader.restart();
+    reader.read(second, second.newestPosition(), out, feel, hits);
+    check(feel.epoch != mine && feel.epoch != 0, "epoch: a reader that moves to another analysis moves on");
+}
+
 }  // namespace
 
 int main() {
@@ -523,6 +608,7 @@ int main() {
     testShared();
     testExportRates();
     testPause();
+    testPauseHoldsTheEpoch();
     if (failures == 0) std::printf("frame_blend_test: all passed\n");
     return failures == 0 ? 0 : 1;
 }

@@ -1,7 +1,7 @@
 // Shader truth: what the catalogue says about a shader style against what its shader reads.
 // ShaderScene treats a program with an active uCamBasis as flying the camera rig and spends the
 // Detail budget through uSteps, so the catalogue's two per-style facts must follow the source.
-// And every Customize control a style is shown (core/viz/CustomizeMap) moves it, but for the known
+// And every Customize control a style is shown (core/viz/panel/CustomizeMap) moves it, but for the known
 // gaps in core/tests/style_param_gaps.txt, which may only shrink.
 // Built and run by CI (.github/workflows/native-host-tests.yml, "Style reads host tests").
 //
@@ -18,16 +18,19 @@
 #include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <map>
 #include <set>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
-#include "viz/Catalogue.hpp"
-#include "viz/CustomizeMap.hpp"
-#include "viz/ShaderSource.hpp"
+#include "viz/styles/catalogue/Catalogue.hpp"
+#include "viz/panel/CustomizeMap.hpp"
+#include "viz/glsl/ShaderSource.hpp"
+#include "viz/gl/UniformId.hpp"
 
 using namespace geode::viz;
 
@@ -139,7 +142,8 @@ std::map<std::string, std::set<std::string>> functionsOf(const std::string& s) {
 // VIEW_OWNS_SHAPE drops view()'s generic morph, warp and turbulence); every other #if keeps all its branches.
 // Each #define's body is filed under its name, so a word that names a macro reads what the macro reads
 // (SND_BASS is uSound[0].x).
-std::string preprocess(const std::string& s, std::map<std::string, std::set<std::string>>& macros) {
+std::string preprocess(const std::string& s, std::map<std::string, std::set<std::string>>& macros,
+                       std::map<std::string, std::string>* macroText = nullptr) {
     std::set<std::string> defined;
     std::vector<bool> live{true};
     std::string out;
@@ -164,6 +168,7 @@ std::string preprocess(const std::string& s, std::map<std::string, std::set<std:
             const std::string macro = name.substr(0, name.find('('));
             defined.insert(macro);
             macros[macro].merge(wordsOf(line.substr(line.find(name) + name.size())));
+            if (macroText) (*macroText)[macro] += line.substr(line.find(name) + name.size()) + "\n";
         } else if (live.back()) {
             out += line;
         }
@@ -192,6 +197,68 @@ std::set<std::string> wordsReachedFromMain(const std::string& source, const std:
     return words;
 }
 
+// Every top-level function's text, by name; overloads share an entry.
+std::map<std::string, std::string> functionTextsOf(const std::string& s) {
+    std::map<std::string, std::string> out;
+    int depth = 0;
+    size_t start = 0;
+    std::string name;
+    for (size_t i = 0; i < s.size(); ++i) {
+        if (s[i] == '{') {
+            if (depth++ == 0) {
+                name = functionNameBefore(s, i);
+                start = i;
+            }
+        } else if (s[i] == '}' && depth > 0 && --depth == 0 && !name.empty()) {
+            out[name] += s.substr(start, i - start);
+        }
+    }
+    return out;
+}
+
+// The style knobs (uKnob[0..5]) a function reached from main() reads by a literal index: uKnob[N] or a knob helper
+// called with one (shellKnob(N), neonKnob(N), terraKnobN(N), knob(N) ..). A helper's own body indexes uKnob by its
+// parameter, which names no knob; every style reaches its helper through such literal calls.
+std::set<int> knobsReachedFromMain(const std::string& source) {
+    std::map<std::string, std::set<std::string>> macros;
+    std::map<std::string, std::string> macroText;
+    const std::string code = preprocess(stripComments(source), macros, &macroText);
+    auto functions = functionsOf(code);
+    auto texts = functionTextsOf(code);
+    for (auto& [name, words] : macros) functions[name].merge(words);
+    for (auto& [name, text] : macroText) texts[name] += text;
+    std::set<int> knobs;
+    std::set<std::string> seen;
+    std::vector<std::string> todo{"main"};
+    while (!todo.empty()) {
+        const std::string name = todo.back();
+        todo.pop_back();
+        const auto fn = functions.find(name);
+        if (fn == functions.end() || !seen.insert(name).second) continue;
+        for (const std::string& word : fn->second) {
+            if (functions.count(word) != 0) todo.push_back(word);
+        }
+        const std::string& text = texts[name];
+        for (size_t i = 0; i < text.size(); ++i) {
+            if (!isWord(text[i]) || (i > 0 && isWord(text[i - 1]))) continue;
+            size_t end = i;
+            while (end < text.size() && isWord(text[end])) ++end;
+            const std::string word = text.substr(i, end - i);
+            i = end - 1;
+            if (word.find("Knob") == std::string::npos && word != "knob") continue;
+            size_t at = end;
+            while (at < text.size() && std::isspace(static_cast<unsigned char>(text[at]))) ++at;
+            if (at >= text.size() || (text[at] != '(' && text[at] != '[')) continue;
+            ++at;
+            while (at < text.size() && std::isspace(static_cast<unsigned char>(text[at]))) ++at;
+            if (at + 1 < text.size() && text[at] >= '0' && text[at] <= '5' && !isWord(text[at + 1]) && text[at + 1] != '.') {
+                knobs.insert(text[at] - '0');
+            }
+        }
+    }
+    return knobs;
+}
+
 void theReaderFollowsCallsNotDeclarations() {
     const std::string src =
         "uniform mat3 uCamBasis; // uSteps\n"
@@ -218,9 +285,17 @@ void theReaderFollowsCallsNotDeclarations() {
     const auto read = wordsReachedFromMain(guarded);
     check(read.count("uSound") == 1, "a macro reads what its body reads");
     check(read.count("uWarp") == 0 && read.count("uTwist") == 1, "#ifndef on a name the source defines drops its branch");
+    const std::string knobbed =
+        "#define K_TONE shellKnob(3)\n"
+        "float shellKnob(int i) { return uKnob[i]; }\n"
+        "float unused() { return shellKnob(2) + uKnob[1]; }\n"
+        "float pulse() { return uKnob[ 0 ] * 2.0; }\n"
+        "void main() { float a = pulse() + K_TONE + shellKnob(5) + uKnob[4].x; }\n";
+    check(knobsReachedFromMain(knobbed) == std::set<int>{0, 3, 4, 5},
+          "a knob is read by its literal index from main(), a helper or a macro; an uncalled function's knobs are not");
 }
 
-// The present shader of a dedicated renderer that presents its simulation in 3D (core/viz/present/FieldPresent
+// The present shader of a dedicated renderer that presents its simulation in 3D (core/viz/styles/life/FieldPresent
 // draws it as a ShaderScene); "" for one that draws flat.
 std::string presentShader(catalogue::Kind kind) { return kind == catalogue::Kind::Life ? "life_show_frag.glsl" : ""; }
 
@@ -247,6 +322,14 @@ void theCatalogueFollowsTheShaders(const std::string& assetsRoot) {
               id + (rig ? ": reads uCamBasis, the catalogue says no camera rig" : ": no uCamBasis, the catalogue says it flies the rig"));
         check(catalogue::isMarched(id) == steps,
               id + (steps ? ": reads uSteps, the catalogue says not marched" : ": no uSteps, the catalogue says marched"));
+        const std::set<int> knobs = knobsReachedFromMain(*src);
+        check(knobs.empty() == (words.count("uKnob") == 0), id + ": reads uKnob only through literal knob indices");
+        for (int k = 0; k < catalogue::kStyleKnobs; ++k) {
+            const bool reads = knobs.count(k) != 0;
+            check(catalogue::readsKnob(id, k) == reads,
+                  id + (reads ? ": reads knob " : ": never reads knob ") + std::to_string(k) +
+                      ", StyleKnobReads.inc says otherwise (its mask has bit k for each knob read)");
+        }
     }
     check(shaders > 0, "no shader style read under " + assetsRoot);
 }
@@ -344,6 +427,18 @@ void noStyleDeclaresAFunctionAhead(const std::string& assetsRoot) {
     }
 }
 
+// Pixelate is retired: no shader declares or reads its uniforms and nothing uploads them.
+void pixelateIsGone(const std::string& assetsRoot) {
+    for (const auto& entry : std::filesystem::directory_iterator(assetsRoot + "shaders")) {
+        std::ifstream in(entry.path(), std::ios::binary);
+        std::ostringstream text;
+        text << in.rdbuf();
+        check(text.str().find("Pixelate") == std::string::npos, entry.path().filename().string() + " names a Pixelate uniform");
+    }
+    for (const char* name : kUniformNames) {
+        check(std::strstr(name, "Pixelate") == nullptr, std::string(name) + " is still uploaded");
+    }
+}
 
 // What carries each SceneParams field Customize can show on a shader style. ShaderScene uploads the field
 // as a uniform and the composite leaves a shader style's geometry and grade to the style (grade::gateFor),
@@ -374,16 +469,22 @@ const std::vector<Carrier>& shaderCarriers() {
         {"backLayer", {"uBackLayer"}},
         // Life's births (lib_grow): every style runs them, in its field loop or its wrappers, or over its picture.
         {"life", {"uLife"}},
-        // Formula: shown only on the styles that keep formulas of their own (the Formula flag in viz/styles/StyleTable.inc).
+        // Formula: shown only on the styles that keep formulas of their own (the Formula flag in viz/styles/catalogue/StyleTable.inc).
         {"formula", {"uFormula"}},
-        // Shapes: shown only on the styles that melt the shape graph in (the Shapes flag in viz/styles/StyleTable.inc, lib_shapes).
+        // Shapes: shown only on the styles that melt the shape graph in (the Shapes flag in viz/styles/catalogue/StyleTable.inc, lib_shapes).
         {"shapes", {"uShapeMix"}},
-        // The shading pass (lib_shade): Soft shadows on the styles with a lit surface (the Shadow flag in viz/styles/StyleTable.inc),
+        // The shading pass (lib_shade): Soft shadows on the styles with a lit surface (the Shadow flag in viz/styles/catalogue/StyleTable.inc),
         // Escape colour on the families whose folds feed it (kEscapeFamilies).
         {"shadow", {"uShadow"}},
         {"escapeColor", {"uEscapeColor"}},
+        // The style knobs (lib_scene_uniforms' uKnob), on the styles whose shaders read them (StyleKnobReads.inc).
+        {"knobPulse", {"uKnob"}},
+        {"knobTexture", {"uKnob"}},
+        {"knobFlow", {"uKnob"}},
+        {"knobTone", {"uKnob"}},
+        {"knobBuild", {"uKnob"}},
+        {"knobSpace", {"uKnob"}},
         {"tile", {"uTile"}},
-        {"pixelate", {"uPixelate"}},
         {"mirror", {"uMirrorX"}},
         {"marchDetail", {"uSteps"}},
         {"palette", {"uPalBase"}},
@@ -411,35 +512,26 @@ const std::vector<Carrier>& shaderCarriers() {
         {"solarize", {"uSolarize"}},
         {"invert", {"uInvert"}},
         // Audio drive is lib_sound's uSoundDrive (SoundUniforms::upload). The band trims scale the frame's
-        // band fields (viz/BandTrim) before the style, its MotionField (uBassRel ..) and the
-        // resolver's MotionField hear them: bass breathes Zoom, treble stirs Turbulence. The mids no longer
-        // turn the drift (owner 2026-11-12, no style spins to the music).
+        // band fields (viz/BandTrim) before the style, which reads them as SND_* fields.
         {"audioDrive", {"uSoundDrive"}},
-        {"bassGain", {"SND_BASS", "SND_BASS_ATT", "SND_LOW", "SND_BASS_PRESENCE", "SND_FLUX_LOW", "uBassRel", "uZoom"}},
-        {"midGain", {"SND_MID", "SND_MID_ATT", "SND_MIDDLE", "SND_MID_PRESENCE", "SND_FLUX_MID", "uMidRel"}},
-        {"trebGain", {"SND_TREBLE", "SND_TREBLE_ATT", "SND_HIGH", "SND_TREBLE_PRESENCE", "SND_FLUX_HIGH", "uTrebRel", "uTurbulence"}},
-        // MotionField's dials land on other fields (MotionField::apply).
-        {"motionAmount", {"uWarp", "uMorph", "uTurbulence", "uTime"}},
-        {"motionBreath", {"uZoom"}},
+        // Spin is the resolver's steady turn on a style that turns (Resolver, kSpinRadPerSecond), added to Rotation.
         {"motionDrift", {"uRotation"}},
-        {"motionHue", {"uColorShift"}},
-        // Note & key's amounts drive the style knobs (NoteResponse).
-        {"notePitch", {"uKnob"}},
-        {"noteIntervals", {"uKnob"}},
-        {"noteTension", {"uKnob"}},
-        {"noteChords", {"uKnob"}},
-        {"noteDrums", {"uKnob"}},
+        {"bassGain", {"SND_BASS", "SND_BASS_ATT", "SND_LOW", "SND_BASS_PRESENCE", "SND_FLUX_LOW"}},
+        {"midGain", {"SND_MID", "SND_MID_ATT", "SND_MIDDLE", "SND_MID_PRESENCE", "SND_FLUX_MID"}},
+        {"trebGain", {"SND_TREBLE", "SND_TREBLE_ATT", "SND_HIGH", "SND_TREBLE_PRESENCE", "SND_FLUX_HIGH"}},
     };
     return kCarriers;
 }
 
 // Fields a shared stage applies to every shader style's finished picture, so no style has to read them:
-// the composite's lens and film (chromaAb .. fisheye), Trails and Liquid (LiquidPass), the dive (DivePass),
+// the composite's lens, film and screen effects (chromaAb .. halftoneSize), Trails and Liquid (LiquidPass), the dive (DivePass),
 // the flat camera (the composite's camFlat, or the rig on a style that flies it, which
 // theCatalogueFollowsTheShaders pins), and the reaction and glide settings that move other fields.
 const std::set<std::string>& sharedStageFields() {
     static const std::set<std::string> kShared = {
         "chromaAb", "vignette", "scanlines", "grain", "fisheye",
+        // The screen effects (Effects › Stylise): the composite's frame stages, over every texture whatever its gate.
+        "edgeGlow", "edgeHue", "halftone", "halftoneSize",
         "trails", "trailLength", "trailZoom", "trailWarp",
         "flowEnabled", "flowStrength", "flowForce", "flowCurl", "liquidBorn", "liquidAge", "liquidSurface",
         "endlessZoom", "endlessZoomSpeed", "camFlat",
@@ -448,8 +540,8 @@ const std::set<std::string>& sharedStageFields() {
         "camPath", "camFly", "camOrbit", "camFov", "camShake", "camPush", "camYaw", "camPitch", "camRoll", "camSmooth",
         "camTouch", "camGyro",
         "reactAmount", "reactSeed", "paramFadeSec",
-        // Read by nothing and drawn by no control (ParamTable.inc); kept in @notes_key's Reset only.
-        "noteColor",
+        // Camera shake (motionAmount) scales the camera rig's shake, which the rig applies to every style's view.
+        "motionAmount",
     };
     return kShared;
 }
@@ -497,12 +589,10 @@ const std::set<std::string> kViews = {"view", "arbView"};
 
 bool soundName(const std::string& name) { return name.rfind("SND_", 0) == 0 || name.rfind("uSound", 0) == 0; }
 
-// Morph World spends Morph, Warp, Turbulence, the sound (Audio drive and the band trims through the frame
-// and the resolver's Turbulence) and the style knobs through its World Genome driver (ShaderScene feeds
-// world::DriverInput), which reaches the shader as uWorld.
+// Morph World spends Morph, Warp, Turbulence, the sound (Audio drive and the band trims through the frame)
+// through its World Genome driver (ShaderScene feeds world::DriverInput), which reaches the shader as uWorld.
 bool worldCarries(const std::string& styleId, const std::string& field) {
-    static const std::set<std::string> kWorld = {"morph",    "warp",         "turbulence",    "audioDrive", "bassGain", "trebGain",
-                                                 "noteDrums", "noteIntervals", "noteTension", "noteChords", "notePitch"};
+    static const std::set<std::string> kWorld = {"morph", "warp", "turbulence", "audioDrive", "bassGain", "trebGain"};
     return styleId == catalogue::kMorphWorld && kWorld.count(field) != 0;
 }
 
@@ -515,9 +605,8 @@ bool poolCarries(const std::string& styleId, const std::string& field) {
 
 bool readsField(const std::string& styleId, const std::string& field, const std::set<std::string>& words,
                 const std::set<std::string>& heard) {
-    // MotionField's spin only turns a style the catalogue gives a spin rate; no sound turns it.
-    const bool spins = catalogue::spinRate(styleId) != 0.0f;
-    if (field == "motionDrift") return spins && words.count("uRotation") != 0;
+    // Spin only turns a style the catalogue gives a spin rate.
+    if (field == "motionDrift") return catalogue::spinRate(styleId) != 0.0f && words.count("uRotation") != 0;
     if (worldCarries(styleId, field)) return words.count("uWorld") != 0;
     if (poolCarries(styleId, field)) return words.count("uPoolWaves") != 0 && words.count("uPoolView") != 0;
     const Carrier* c = carrierOf(field);
@@ -531,21 +620,21 @@ bool readsField(const std::string& styleId, const std::string& field, const std:
 // The scene sources each dedicated renderer reads its SceneParams in, under core/.
 std::vector<std::string> kindSources(catalogue::Kind kind) {
     using K = catalogue::Kind;
-    const std::vector<std::string> fluid = {"viz/scenes/FluidSceneBase.cpp", "viz/fluid/FluidMath.cpp",     "viz/fluid/FluidEmitters.cpp",
-                                            "viz/fluid/FluidChoreography.cpp", "viz/fluid/FluidLook.cpp", "viz/fluid/FluidParticles.cpp",
-                                            "viz/fluid/FluidSim.cpp"};
+    const std::vector<std::string> fluid = {"viz/styles/fluid/FluidSceneBase.cpp", "viz/styles/fluid/FluidMath.cpp",     "viz/styles/fluid/FluidEmitters.cpp",
+                                            "viz/styles/fluid/FluidChoreography.cpp", "viz/styles/fluid/FluidLook.cpp", "viz/styles/shared/FluidParticles.cpp",
+                                            "viz/styles/fluid/FluidSim.cpp"};
     auto with = [&](std::vector<std::string> own) {
         own.insert(own.end(), fluid.begin(), fluid.end());
         return own;
     };
     switch (kind) {
-        case K::Silk: return {"viz/scenes/SilkScene.cpp"};
-        case K::Life: return {"viz/scenes/LifeScene.cpp"};
-        case K::Mycelium: return {"viz/scenes/MycoScene.cpp"};
-        case K::Acid: return {"viz/scenes/AcidScene.cpp"};
-        case K::Cymatics: return {"viz/scenes/CymaticsScene.cpp", "viz/scenes/CymaticsMath.cpp"};
-        case K::Fluid: return with({"viz/scenes/FluidScene.cpp"});
-        case K::CurlFlow: return with({"viz/scenes/CurlFlowScene.cpp"});
+        case K::Silk: return {"viz/styles/silk/SilkScene.cpp"};
+        case K::Life: return {"viz/styles/life/LifeScene.cpp"};
+        case K::Mycelium: return {"viz/styles/mycelium/MycoScene.cpp"};
+        case K::Acid: return {"viz/styles/acid/AcidScene.cpp"};
+        case K::Cymatics: return {"viz/styles/cymatics/CymaticsScene.cpp", "viz/styles/cymatics/CymaticsMath.cpp"};
+        case K::Fluid: return with({"viz/styles/fluid/FluidScene.cpp"});
+        case K::CurlFlow: return with({"viz/styles/fluid/CurlFlowScene.cpp"});
         case K::Shader: break;
     }
     return {};
@@ -562,9 +651,8 @@ std::string readFile(const std::string& path) {
 // the geometry and stylize group, mirror, invert and the colour grade
 // (zoom and rotation with it) to the fluid family.
 bool compositeApplies(catalogue::Kind, const std::string& field) {
-    static const std::set<std::string> kGeo = {"warp",  "ripple",    "kaleidoFolds", "pixelate", "tile",        "twist",
-                                               "bloom", "posterize", "driftX",       "driftY",   "sway",     "temperature", "solarize",
-                                               "life"};
+    static const std::set<std::string> kGeo = {"warp",   "ripple", "kaleidoFolds", "tile",        "twist",    "bloom", "posterize",
+                                               "driftX", "driftY", "sway",         "temperature", "solarize", "life"};
     static const std::set<std::string> kFluidOnly = {"mirror",   "invert",     "zoom",  "rotation",   "saturation", "brightness",
                                                      "intensity", "contrast", "gamma", "colorShift"};
     if (kGeo.count(field) != 0) return true;
@@ -573,7 +661,7 @@ bool compositeApplies(catalogue::Kind, const std::string& field) {
 
 // The words a dedicated renderer's sources name that carry each field it is shown, where the field's own
 // name is not one: the palette through SceneParams::paletteBase/Range, the band trims through the frame's
-// band fields, the motion dials through the fields MotionField moves.
+// band fields.
 bool kindReads(catalogue::Kind kind, const std::string& styleId, const std::string& field, const std::set<std::string>& words) {
     static const std::map<std::string, std::vector<const char*>> kVia = {
         {"palette", {"paletteBase"}},
@@ -590,14 +678,6 @@ bool kindReads(catalogue::Kind kind, const std::string& styleId, const std::stri
         {"bassGain", {"bass", "bassAtt", "low", "bassPresence", "fluxLow"}},
         {"midGain", {"mid", "midAtt", "middle", "midPresence", "fluxMid"}},
         {"trebGain", {"treble", "trebleAtt", "high", "treblePresence", "fluxHigh"}},
-        {"motionAmount", {"speed", "warp", "turbulence"}},
-        {"motionBreath", {"zoom"}},
-        {"motionHue", {"colorShift"}},
-        {"notePitch", {"knobs"}},
-        {"noteIntervals", {"knobs"}},
-        {"noteTension", {"knobs"}},
-        {"noteChords", {"knobs"}},
-        {"noteDrums", {"knobs"}},
     };
     if (field == "motionDrift") return catalogue::spinRate(styleId) != 0.0f;
     // TrailPass echoes (zooms and warps) the kept frame of any scene that keeps one (Scene::trailRetention).
@@ -648,6 +728,18 @@ void everyShownControlReachesItsStyle(const std::string& assetsRoot, const std::
             words = kindWords[kind];
         }
         ++styles;
+        // The other direction of StyleBandReads.inc: a style it lists as reading no bass (or no treble) must not
+        // reach a word that carries the band. The hidden row is only true if the style really is deaf to it.
+        if (shader) {
+            for (const auto& [scope, field] : {std::pair{catalogue::Scope::BassBand, "bassGain"}, std::pair{catalogue::Scope::TrebleBand, "trebGain"}}) {
+                if (!catalogue::reaches(scope, id) || catalogue::shows(scope, id)) continue;
+                std::string read;
+                for (const char* u : carrierOf(field)->anyOf) {
+                    if (heard.count(u) != 0) read = u;
+                }
+                check(read.empty(), id + ": StyleBandReads.inc lists it as reading no " + field + " band, but it reads " + read);
+            }
+        }
         std::string missing;
         for (const auto& [field, control] : shownFields(id)) {
             if (sharedStageFields().count(field) != 0 && (shader || kTrailFields.count(field) == 0)) continue;
@@ -693,6 +785,7 @@ int main(int argc, char** argv) {
     everyShaderStyleReadsTheLookControls(root);
     thePrototypeReaderFindsOnlyPrototypes();
     noStyleDeclaresAFunctionAhead(root);
+    pixelateIsGone(root);
     everyShownControlReachesItsStyle(root, core, gaps, matrix);
     if (failures == 0) std::printf("style_reads_test: ok\n");
     return failures == 0 ? 0 : 1;

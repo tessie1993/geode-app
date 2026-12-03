@@ -4,6 +4,7 @@
 #include <cstdint>
 
 #include "sound/Emotion.hpp"
+#include "sound/OutputPolicy.hpp"
 #include "sound/SoundEngine.hpp"
 #include "sound/SoundFrame.h"
 #include "sound/hop/AnalysisThread.hpp"
@@ -93,6 +94,17 @@ constexpr bool fieldKindsCoverFrame() {
 }
 static_assert(fieldKindsCoverFrame(), "kFieldKinds lists GeodeSoundFrame's fields in order, each once");
 
+// policy::kOutputs (sound/OutputPolicy) is the other half of each field's row: how it is ranged, smoothed and
+// decayed. The two tables list the same fields, in the same order.
+constexpr bool outputPolicyMatchesKinds() {
+    if (policy::kOutputRows != kFieldSpans) return false;
+    for (int i = 0; i < kFieldSpans; ++i) {
+        if (policy::kOutputs[i].offset != kFieldKinds[i].offset || policy::kOutputs[i].count != kFieldKinds[i].count) return false;
+    }
+    return true;
+}
+static_assert(outputPolicyMatchesKinds(), "kOutputs and kFieldKinds list GeodeSoundFrame's fields alike, in order");
+
 constexpr int countKind(FieldKind kind) {
     int n = 0;
     for (const FieldSpan& f : kFieldKinds) n += f.kind == kind ? f.count : 0;
@@ -118,6 +130,11 @@ void blendSteps(const AnalysisThread::Heard& a, const AnalysisThread::Heard* b, 
 // with every trigger of every hop at or before that sample that no earlier read delivered, at its strongest, and
 // where it fired (Hits); the feeling is the earlier hop's, its degree accent collected the same way. Lock-free and
 // allocation-free; one thread.
+//
+// The feeling's epoch (Emotion::State::epoch) is the reader's own count: it moves on when the hop the speaker plays is
+// of another epoch than the last one played (the analysis started over there), and after restart() (a new analysis,
+// whose own count may match the last one's). A paused frame keeps the epoch the speaker played: a start over ahead of
+// the speaker is not heard until read() reaches it.
 class FrameReader {
 public:
     // False when no hop is readable yet or `position` is below 0: then only the triggers (and the accent) clear.
@@ -126,20 +143,42 @@ public:
     // A paused speaker's frame: where the analysis stands now (its newest hop), firing only the hops a starved engine
     // ran on silence. Those repeat the position the writer stopped at and no speaker ever plays them, so each fires
     // here once and read() never fires it again. The hops the speaker has not played yet are left for read(): they
-    // fire when it plays them. False as read().
+    // fire when it plays them, and so does their epoch. False as read().
     bool readStill(const AnalysisThread& analysis, GeodeSoundFrame& out, Emotion::State& emotion, Hits& hits);
     // The next read delivers no trigger of a hop at or before `position` (an export's pre-roll).
     void heardThrough(const AnalysisThread& analysis, int64_t position);
-    // The next read delivers triggers from its own position on, not from history (a new ring, a new surface).
+    // The next read delivers triggers from its own position on, not from history (a new ring, a new surface), and
+    // starts a new epoch.
     void restart() {
         primed_ = false;
         stillAt_ = -1;
+        epochKnown_ = false;
+    }
+    // Nothing is heard any more (the ring's analysis went with the source): the frame, the feeling and the hits it held
+    // are not true of anything, so they clear, and the next read starts from its own position.
+    void forget(GeodeSoundFrame& out, Emotion::State& emotion, Hits& hits) {
+        restart();
+        autoGainDb_ = 0.0f;
+        out = GeodeSoundFrame{};
+        emotion = Emotion::State{};
+        hits.clear();
     }
     // The writer stopped and the engine runs on silence: its newest hops share one position.
     static bool starved(const AnalysisThread& analysis);
+    // The automatic input gain the last read's hop was heard through (AnalysisThread::Heard::autoGainDb), dB; 0 when
+    // that read found no hop. What a drawing of the same audio (the waveform, the raw PCM) applies to show what the
+    // analysis heard.
+    float autoGainDb() const { return autoGainDb_; }
 
 private:
     void fire(const AnalysisThread::Heard& hop, GeodeSoundFrame& out, Emotion::State& emotion, Hits& hits) const;
+    // The reader's epoch for a hop of the analysis's epoch `heard`, as played.
+    uint32_t played(uint32_t heard);
+
+    // The analysis's epoch last played, whether there is one since restart(), and the reader's own count.
+    uint32_t heardEpoch_ = 0;
+    bool epochKnown_ = false;
+    uint32_t epoch_ = 0;
 
     int64_t lastIndex_ = -1;       // the newest hop whose triggers were delivered (Heard::index)
     int64_t lastHopPosition_ = 0;  // and its position: later hops never sit before it
@@ -149,6 +188,7 @@ private:
     int64_t stillAt_ = -1;
     int64_t stillFirst_ = -1;
     int64_t stillTo_ = -1;
+    float autoGainDb_ = 0.0f;
 };
 
 }  // namespace geode::sound::interp

@@ -25,23 +25,16 @@ public:
 
     // An index into `pool`, never `onScreen` while another entry is there; -1 for an empty pool.
     int pick(const std::vector<std::string_view>& pool, int onScreen) {
-        const std::vector<std::string_view> ids = distinct(pool);
-        if (ids.empty()) return -1;
-        const std::string_view shown = onScreen >= 0 && onScreen < static_cast<int>(pool.size()) ? pool[static_cast<size_t>(onScreen)]
-                                                                                              : std::string_view{};
-        note(shown);
-        if (spent(ids, shown)) startRound(ids.size());
-        std::vector<std::string_view> fresh = unplayed(ids, shown, true);
-        if (fresh.empty()) fresh = unplayed(ids, shown, false);
-        // A pool of one style: another of its entries (a saved look of it), else the one on screen.
-        const std::string_view id = fresh.empty() ? ids.front() : fresh[static_cast<size_t>(next() % fresh.size())];
-        took(id);
-        std::vector<int> at;
-        for (size_t i = 0; i < pool.size(); ++i) {
-            if (pool[i] == id && static_cast<int>(i) != onScreen) at.push_back(static_cast<int>(i));
-        }
-        if (at.empty()) return onScreen;
-        return at[static_cast<size_t>(next() % at.size())];
+        auto even = [](std::string_view) { return 1.0f; };
+        return pick(pool, onScreen, even, false);
+    }
+
+    // The same draw with each style not yet played this round weighted by `weight(id)` (the music's energy,
+    // style_energy::Lean): a weighting, never a filter, so the round still plays every style before one comes back.
+    template <class Weight>
+    int pick(const std::vector<std::string_view>& pool, int onScreen, Weight&& weight) {
+        auto& w = weight;
+        return pick(pool, onScreen, w, true);
     }
 
     // Whether `id` played this round; with `held`, or is held back from this round's first picks.
@@ -97,6 +90,47 @@ private:
         return out;
     }
 
+    template <class Weight>
+    int pick(const std::vector<std::string_view>& pool, int onScreen, Weight& weight, bool weighted) {
+        const std::vector<std::string_view> ids = distinct(pool);
+        if (ids.empty()) return -1;
+        const std::string_view shown = onScreen >= 0 && onScreen < static_cast<int>(pool.size()) ? pool[static_cast<size_t>(onScreen)]
+                                                                                              : std::string_view{};
+        note(shown);
+        if (spent(ids, shown)) startRound(ids.size());
+        std::vector<std::string_view> fresh = unplayed(ids, shown, true);
+        if (fresh.empty()) fresh = unplayed(ids, shown, false);
+        // A pool of one style: another of its entries (a saved look of it), else the one on screen.
+        const std::string_view id = fresh.empty() ? ids.front() : fresh[weighted ? weightedIndex(fresh, weight) : static_cast<size_t>(next() % fresh.size())];
+        took(id);
+        std::vector<int> at;
+        for (size_t i = 0; i < pool.size(); ++i) {
+            if (pool[i] == id && static_cast<int>(i) != onScreen) at.push_back(static_cast<int>(i));
+        }
+        if (at.empty()) return onScreen;
+        return at[static_cast<size_t>(next() % at.size())];
+    }
+
+    // One draw over `ids` by weight; uniform when no weight is positive.
+    template <class Weight>
+    size_t weightedIndex(const std::vector<std::string_view>& ids, Weight& weight) {
+        std::vector<double> w(ids.size());
+        double total = 0.0;
+        for (size_t i = 0; i < ids.size(); ++i) {
+            const double v = static_cast<double>(weight(ids[i]));
+            w[i] = v > 0.0 && v < 1e9 ? v : 0.0;
+            total += w[i];
+        }
+        const std::uint64_t r = next();
+        if (!(total > 0.0)) return static_cast<size_t>(r % ids.size());
+        double at = static_cast<double>(r >> 11) * 0x1.0p-53 * total;
+        for (size_t i = 0; i < ids.size(); ++i) {
+            if (at < w[i]) return i;
+            at -= w[i];
+        }
+        return ids.size() - 1;
+    }
+
     // splitmix64, as Auto's other draws.
     std::uint64_t next() {
         state_ += 0x9E3779B97F4A7C15ull;
@@ -119,6 +153,9 @@ struct Shared {
     // The play's seed once the director has one (director::global), else the clock's.
     Bag bag{static_cast<std::uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count())};
     std::uint64_t seed = 0;
+    // The pool Auto's last director moment drew from (geode_auto_pick_among): what a drop's style is foreseen from
+    // during a build (DirectorStyle's foresee).
+    std::string momentPool;
 };
 
 inline Shared& shared() {

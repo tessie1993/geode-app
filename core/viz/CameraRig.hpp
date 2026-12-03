@@ -102,6 +102,12 @@ public:
 
     // Hard cuts closer together than this are ignored.
     static constexpr float kCutGapSeconds = 15.0f;
+    // A drop's style change cuts the camera too, on the next step (the renderer asks on the switch frame of a style
+    // that flies the rig): a jump to a new place on the path, as the music's own hard cut, but never under Reduced
+    // Motion, never where the director's Chaos axis stops cuts or the music moves nothing, and not this soon after
+    // another cut.
+    static constexpr float kDropCutGapSeconds = 1.0f;
+    void cutOnDrop() { cutAsked_ = true; }
 
     static constexpr float kTraumaRadians = 0.04f;
     // Cuts so far: a test hook, and how a scene could tell the view jumped.
@@ -138,6 +144,7 @@ private:
     float trauma_ = 0.0f;
     float traumaClock_ = 0.0f;
     float sinceCut_ = kCutGapSeconds;
+    bool cutAsked_ = false;
     float dollyKick_ = 0.0f;
     int cuts_ = 0;
     unsigned int seed_ = 0x2545F491u;

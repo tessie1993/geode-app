@@ -22,6 +22,7 @@
 #include "viz/panel/ParamRandomizer.hpp"
 #include "viz/gl/Quad.hpp"
 #include "viz/gl/SceneTarget.hpp"
+#include "viz/director/DirectorStyle.hpp"
 #include "viz/director/TransitionChoice.hpp"
 
 namespace geode::viz {
@@ -194,6 +195,23 @@ void Renderer::readSound(const sound::SharedAnalysis& heard, float dt, float fad
     const bool heardNow = paused ? soundReader_.readStill(analysis, soundFrame_, soundEmotion_, soundHits_)
                                  : soundReader_.read(analysis, position, soundFrame_, soundEmotion_, soundHits_);
     if (heardNow) soundHeard_ = true;
+    // The analysis runs ahead of the speaker by the sink's buffer (~0.5-1 s, sound/interp/PlayoutClock). While a build
+    // may be under way, its newest hop says whether it already hears the build or the drop, so the drop's style warms
+    // from then (viz/director/DropWarm). One hop read, live only, and only then; nothing drawn ever reads it.
+    buildAhead_ = false;
+    if (sharedSound_ && heardNow && !paused && !offscreen_.load(std::memory_order_relaxed)) {
+        const auto stateOf = [](const GeodeSoundFrame& f) { return std::isfinite(f.sectionState) ? static_cast<int>(std::lround(f.sectionState)) : -1; };
+        const bool maybe = stateOf(soundFrame_) == GEODE_SECTION_BUILD || (std::isfinite(soundFrame_.buildUp) && soundFrame_.buildUp >= 0.25f);
+        const int64_t newest = maybe ? analysis.newestPosition() : -1;
+        if (newest > position) {
+            sound::AnalysisThread::Heard ahead;
+            if (analysis.hopAt(newest, ahead)) {
+                const GeodeSoundFrame& a = ahead.frame;
+                buildAhead_ = sound::dropped(a) || stateOf(a) == GEODE_SECTION_BUILD || stateOf(a) == GEODE_SECTION_DROP ||
+                              (std::isfinite(a.buildUp) && a.buildUp >= sound::Form::kEventFloor);
+            }
+        }
+    }
     frameInputGain_ = std::pow(10.0f, soundReader_.autoGainDb() / 20.0f);
     if (sectionChangeOwed_ && soundHeard_) {
         // A boundary is the event (the engine's step fired it): Form was reset and cannot fire for eight bars.
@@ -258,11 +276,21 @@ Scene* Renderer::resolveActiveScene() {
         // The build ran inside this frame: the next one steps by 0, not by the build.
         restartClock();
         const bool cuts = TransitionCatalog::builtIn(frameTransitionId_) == TransitionStyle::Cut;
+        // What Auto's change answers picks how it plays (transition_choice::Event): a drop comes in fast, with a camera
+        // cut where the style flies the rig; a breakdown or an outro eases back slowly. By hand, or in an export (no
+        // Auto cause), as the user set it.
+        const int formState = soundHeard_ && frameGrid_.known ? static_cast<int>(std::lround(soundFrame_.sectionState)) : -1;
+        const transition_choice::Event event = transition_choice::eventOf(autoSwitch_.cause(), formState);
+        if (event == transition_choice::Event::Drop && catalogue::fliesCamera(requested->id())) camera_.cutOnDrop();
         if (!cuts && activeScene_) {
             outgoingScene_ = activeScene_;
             outgoingParams_ = lastFinalParams_;
             transitionStartS_ = frameNowS_;
-            if (transition_choice::isRandom(frameTransitionId_)) {
+            const char* eventId = transition_choice::eventId(frameTransitionId_, event, frameSettings_.reducedMotion);
+            if (*eventId != '\0') {
+                // Built into the composite program: the random pick warmed for the next change waits for it.
+                switchTransitionId_ = eventId;
+            } else if (transition_choice::isRandom(frameTransitionId_)) {
                 switchTransitionId_ = nextRandomTransition_.empty() ? std::string("fade") : nextRandomTransition_;
                 nextRandomTransition_.clear();
             } else {
@@ -271,8 +299,13 @@ Scene* Renderer::resolveActiveScene() {
             // A library program still compiling: this change crossfades, and never switches look halfway through.
             if (!compositePass_.transitionReady(switchTransitionId_)) switchTransitionId_ = "fade";
             // An export replays its switches as the user made them: never Auto's longer fade (hearRequest).
-            switchTransitionMs_ = transition_choice::durationMs(frameTransitionDurationMs_, autoSwitch_.automatic());
+            switchTransitionMs_ = transition_choice::eventMs(frameTransitionDurationMs_, autoSwitch_.automatic(), event,
+                                                             frameGrid_.known ? frameGrid_.beatSeconds : 0.0f, frameSettings_.reducedMotion);
         }
+        // A style not yet proven on this driver is guarded from its first draw however it was built: a drop's warm the
+        // drop did not use, an Auto hold a newer request replaced, a spare kept from earlier (arm touches nothing for one
+        // proven, armed or drawn by the user's own shader).
+        if (!prep_.overridden(requested->id())) quarantine_.arm(requested->id());
         activeScene_ = requested;
         sceneJustSwitched_ = true;
         // A new style gets about a second of draws even in silence: its build and first load span frames.
@@ -387,6 +420,15 @@ SceneParams Renderer::resolveParams(float dt, float wallDt) {
         }
         directorStyleMoments_.fetch_add(out.styleMoments, std::memory_order_acq_rel);
     }
+    {
+        // Match energy and the drop's warm (viz/director/StyleEnergy, DropWarm): what Auto's timer draws lean toward,
+        // and while a build is heard (here, or ahead in the analysis) the style its drop will bring. Live only.
+        const bool live = !offscreen_.load(std::memory_order_relaxed);
+        const Director& director = resolver_.director();
+        if (live) director::publishLean(director.energyLean());
+        dropWarm_.step(live, director.building() || buildAhead_, wallDt,
+                       [&director] { return director::foresee(director.foreseenDrop()); });
+    }
     // The knobs' live modulation for the shell's second arc: an on-screen surface's, never an export's.
     if (!offscreen_.load(std::memory_order_relaxed)) macrobank::publishLive(out.knobMods);
     SceneParams p = out.params;
@@ -494,6 +536,39 @@ void Renderer::resolveLayerScene() {
         layerScene_ = nullptr;
     } else if (!kept) {
         heldLayer_ = nullptr;
+    }
+}
+
+// A drop's style, foreseen during a build, staged before its drop as the layer is (viz/director/DropWarm): once the
+// requested style is whole and nothing leaves, one target at a time inside the frame's build budget, and only while the
+// stager works for nobody else, so it never takes the layer's or Liquid's next style's staging from them. Its build is
+// quiet: no error shown for a style the user never asked for, never an inline build (one that would is abandoned). A
+// warm let go unused is evicted, unless something else draws it or asks for it.
+void Renderer::stageDropWarm() {
+    const std::string gone = dropWarm_.takeLetGo();
+    const std::string& warm = dropWarm_.id();
+    if (warm.empty() && gone.empty()) return;
+    std::string requestedId;
+    {
+        std::lock_guard<std::mutex> lock(stateLock_);
+        requestedId = requestedSceneId_;
+    }
+    if (!gone.empty() && gone != requestedId && gone != warm && gone != bornSceneId_ && gone != layerAsked_) {
+        const Scene* s = builtScene(gone);
+        if (s != nullptr && s != heldScene_ && s != heldLayer_) dropScene(gone);  // dropScene keeps what draws
+    }
+    if (!dropWarm_.stages(requestedId, activeScene_ ? activeScene_->id() : kNoScene, builtScene(warm) != nullptr, prep_.failed(warm),
+                          requestedPending_, outgoingScene_ != nullptr)) {
+        return;
+    }
+    if (prep_.active() && prep_.target() != warm) return;
+    quietBuild_ = true;
+    quietGaveUp_ = false;
+    readyScene(warm);
+    quietBuild_ = false;
+    if (quietGaveUp_) {
+        dropWarm_.abandon();
+        quietGaveUp_ = false;
     }
 }
 
@@ -739,8 +814,9 @@ void Renderer::renderFrame(double timeSeconds, GLuint targetFbo) {
     repeated_ = false;
     frameBuilds_.beginFrame();
     // A style turned off after this renderer reported on the request: say it again.
-    // A style Auto's change waits for stays guarded until its first draws, as one switched in on its build frame.
-    if (quarantine_.frame(prep_.target(), monotonicSeconds(), autoSwitch_.held()) && applyQuarantine()) reportedRequestId_.clear();
+    // A style Auto's change waits for stays guarded until its first draws, as one switched in on its build frame; so
+    // does a drop's style warmed ahead of its drop.
+    if (quarantine_.frame(prep_.target(), monotonicSeconds(), autoSwitch_.held(), dropWarm_.id()) && applyQuarantine()) reportedRequestId_.clear();
     const float wallDt = beginFrame(timeSeconds);
     gateDt_ = wallDt;
     // The picture's step drives the responder, the waves and the sound; the simulations step by it through the
@@ -792,6 +868,7 @@ void Renderer::renderFrame(double timeSeconds, GLuint targetFbo) {
     const SceneParams p = resolveParams(musicDt, wallDt);
     applyPendingFluidInjection();
     resolveLayerScene();
+    stageDropWarm();
     if (!layerScene_) heldLayer_ = nullptr;
     // Still: the clock is stopped and nothing the scenes draw from changed since the last frame.
     std::array<float, SceneParams::kFieldCount> wire;

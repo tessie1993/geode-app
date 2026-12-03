@@ -28,6 +28,7 @@
 #include "viz/clock/ClockResponse.hpp"
 #include "viz/passes/CompositePass.hpp"
 #include "viz/director/AutoSwitch.hpp"
+#include "viz/director/DropWarm.hpp"
 #include "viz/director/Director.hpp"
 #include "viz/passes/DivePass.hpp"
 #include "viz/passes/FrontPass.hpp"
@@ -244,9 +245,16 @@ public:
     // The surface is about to stop drawing (the host's pause, an in-app hide): the spares,
     // the passes' targets and the two scene targets go now (SceneResidency::shedFor), since the trim signal
     // is only read by a frame and none follows. GL thread, with the context current.
-    void trimSpares() { trimScenes({}, SceneResidency::shedFor(MemoryTrim::UiHidden, false)); }
+    // A drop's warm is let go with them: nothing pins it through a pause.
+    void trimSpares() {
+        dropWarm_.clear();
+        trimScenes({}, SceneResidency::shedFor(MemoryTrim::UiHidden, false));
+    }
     // The same pause, with or without a context: a kill while nothing draws is not a style's crash.
-    void pauseQuarantine() { quarantine_.pause(); }
+    void pauseQuarantine() {
+        dropWarm_.clear();
+        quarantine_.pause();
+    }
     const GlProfile& profile() const { return profile_; }
 
 private:
@@ -300,6 +308,7 @@ private:
     void stepShapeGraph(const SceneParams& p, float dt, float wallDt);
     bool holds(const Scene& scene, const Scene* held) const;
     void resolveLayerScene();
+    void stageDropWarm();
     // beginFrame, under stateLock_: takes the layer layerFollower_ hands over when it changed.
     void syncLayerLocked();
     bool ensureTargets();
@@ -711,6 +720,13 @@ private:
     int gateMeter_ = 4;
     SceneParams frameParams_;
     uint64_t handPicksSeen_ = 0;
+    // A drop's style warmed during a build (viz/director/DropWarm), and whether the analysis ahead of the speaker
+    // (its newest hop, sound/interp/PlayoutClock's latency ahead) already hears the build or the drop.
+    drop_warm::Warm dropWarm_;
+    bool buildAhead_ = false;
+    // A drop's warm builds quietly (readyScene): no error shown, no inline build; whether its build gave up.
+    bool quietBuild_ = false;
+    bool quietGaveUp_ = false;
     std::string lastError_;
 };
 

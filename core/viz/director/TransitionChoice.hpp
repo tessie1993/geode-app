@@ -7,6 +7,9 @@
 #include <string>
 #include <vector>
 
+#include "sound/SoundFrame.h"
+#include "viz/looks/LookSnapshot.hpp"
+
 // Which transition a style change plays and for how long. A blend picked at random on every
 // change and a shorter fade for a change by hand than for an automatic one is much of what feels alive. Here:
 // - the transition id "random" draws one of the catalogue's transitions per change, never the same one
@@ -87,6 +90,56 @@ inline constexpr int kNotAuto = -1;
 inline constexpr int kTick = 0;
 inline constexpr int kLook = 1;
 inline constexpr int kDrop = 2;
+
+// What an automatic change answers, for how it plays (owner: "build/drop show"): a drop comes in fast, on its beat; a
+// breakdown or an outro eases back slowly; anything else as above. Safety plays no hard cut (VisualSafety turns Cut
+// into a fade), so a drop's is the fastest fade: one beat, held to kDropMinMs..kDropMaxMs and never longer than the
+// user's own Transition length; kDropMinMs is the shortest length the user may set (kTransitionMsMin). Under Reduced
+// Motion a drop plays the user's own fade at the user's own length. An ease is the automatic fade times kEaseRatio, at
+// most kMaxMs.
+enum class Event { Plain, Drop, Ease };
+inline constexpr int64_t kDropMinMs = kTransitionMsMin;
+inline constexpr int64_t kDropMaxMs = 500;
+inline constexpr int64_t kDropNoBeatMs = 300;
+inline constexpr double kEaseRatio = 1.6;
+static_assert(kDropMinMs <= kDropNoBeatMs && kDropNoBeatMs <= kDropMaxMs);
+
+// The event of a change on its landing frame: `cause` what Auto's mark said (kDrop a drop), `sectionState` Form's
+// (GEODE_SECTION_*, -1 none: no tempo, no Form). A change by hand is Plain.
+inline Event eventOf(int cause, int sectionState) {
+    if (cause == kNotAuto) return Event::Plain;
+    if (cause == kDrop) return Event::Drop;
+    if (sectionState == GEODE_SECTION_BREAKDOWN || sectionState == GEODE_SECTION_OUTRO) return Event::Ease;
+    return Event::Plain;
+}
+
+// The fade for `event`, from the user's Transition length; `beatSeconds` 0 for no beat.
+inline int64_t eventMs(int64_t manualMs, bool automatic, Event event, float beatSeconds, bool reducedMotion = false) {
+    const int64_t plain = durationMs(manualMs, automatic);
+    switch (event) {
+        case Event::Drop: {
+            if (reducedMotion) return std::max<int64_t>(manualMs, 1);
+            const int64_t beat = beatSeconds > 0.0f && beatSeconds < 10.0f ? static_cast<int64_t>(beatSeconds * 1000.0f + 0.5f) : kDropNoBeatMs;
+            return std::min(std::clamp(beat, kDropMinMs, kDropMaxMs), std::max(kDropMinMs, manualMs));
+        }
+        case Event::Ease: return std::min(kMaxMs, std::max(plain, static_cast<int64_t>(static_cast<double>(plain) * kEaseRatio + 0.5)));
+        case Event::Plain: break;
+    }
+    return plain;
+}
+
+// The transition `event` plays when the user's is "random": a drop Zoom (a Fade under Reduced Motion), an ease Fade,
+// all built into the composite program, so nothing compiles for them and the random pick warmed for the next change
+// waits. Any transition the user chose is theirs: "" keeps it.
+inline const char* eventId(const std::string& chosen, Event event, bool reducedMotion = false) {
+    if (!isRandom(chosen)) return "";
+    switch (event) {
+        case Event::Drop: return reducedMotion ? "fade" : "zoom";
+        case Event::Ease: return "fade";
+        case Event::Plain: break;
+    }
+    return "";
+}
 
 class Marks {
 public:

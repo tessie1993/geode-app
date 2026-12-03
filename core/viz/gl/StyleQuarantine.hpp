@@ -194,13 +194,15 @@ public:
     // how earlier processes died came after open()). A style neither armed nor drawn in the last frame, nor `building`, was left
     // before its draws proved it, so it stops guarding. One a pause took down goes back up once it draws on
     // (one draw while paused, a still frame, does not), or at once if it never drew. `waiting`: a style built and held
-    // back from the screen until its first draws (viz/director/AutoSwitch), kept as `building` is.
-    bool frame(const std::string& building, double nowS, const std::string& waiting = {}) {
+    // back from the screen until its first draws (viz/director/AutoSwitch), kept as `building` is; `warm`: a drop's style
+    // built ahead of its drop (viz/director/DropWarm), kept the same way.
+    bool frame(const std::string& building, double nowS, const std::string& waiting = {}, const std::string& warm = {}) {
         now_ = nowS;
         const bool grew = open_ && refresh();
         for (auto it = armed_.begin(); it != armed_.end();) {
             Armed& a = it->second;
-            const bool kept = a.seen == frame_ || it->first == building || (!waiting.empty() && it->first == waiting);
+            const bool kept = a.seen == frame_ || it->first == building || (!waiting.empty() && it->first == waiting) ||
+                              (!warm.empty() && it->first == warm);
             if (kept && !a.onDisk && (!a.everDrawn || a.drawnSincePause)) {
                 if (!place(it->first)) {
                     it = armed_.erase(it);

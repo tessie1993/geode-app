@@ -329,7 +329,7 @@ class UiTour(
         if (resumedActivity() != null) return
         val intent =
             Intent
-                .makeGeodeGameActivity(ComponentName(context, GeodeGameActivity::class.java))
+                .makeMainActivity(ComponentName(context, GeodeGameActivity::class.java))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { context.startActivity(intent) }
         SystemClock.sleep(FOREGROUND_SETTLE_MS)

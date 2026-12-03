@@ -4,13 +4,14 @@ import android.app.Activity
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.rules.ActivityScenarioRule
-import org.junit.rules.Description
-import org.junit.rules.Statement
 import org.junit.rules.TestRule
+import org.junit.runner.Description
+import org.junit.runners.model.Statement
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -58,7 +59,6 @@ abstract class GameActivityHostRule<A : Activity> : TestRule {
             // covers a launch failure path and makes this rule's ownership explicit and idempotent.
             failures += t
         }
-
     }
 
     private fun rethrowWithCleanup(
@@ -78,7 +78,7 @@ abstract class GameActivityHostRule<A : Activity> : TestRule {
 
     companion object {
         /** Launches [A] and exposes both ActivityScenario and Compose testing APIs. */
-        inline fun <reified A : Activity> compose(): ComposeGameActivityHostRule<A> =
+        inline fun <reified A : ComponentActivity> compose(): ComposeGameActivityHostRule<A> =
             ComposeGameActivityHostRule(createAndroidComposeRule<A>())
 
         /** Launches [A] without a Compose rule, for lifecycle and platform-window tests. */
@@ -88,14 +88,16 @@ abstract class GameActivityHostRule<A : Activity> : TestRule {
 }
 
 /** [GameActivityHostRule] variant for tests that interact with Compose semantics. */
-class ComposeGameActivityHostRule<A : Activity> internal constructor(
-    val compose: AndroidComposeTestRule<A>,
-) : GameActivityHostRule<A>() {
-    override val scenario: ActivityScenario<A>
-        get() = compose.activityRule.scenario
+class ComposeGameActivityHostRule<A : ComponentActivity>
+    @PublishedApi
+    internal constructor(
+        val compose: AndroidComposeTestRule<ActivityScenarioRule<A>, A>,
+    ) : GameActivityHostRule<A>() {
+        override val scenario: ActivityScenario<A>
+            get() = compose.activityRule.scenario
 
-    override fun launchRule(): TestRule = compose
-}
+        override fun launchRule(): TestRule = compose
+    }
 
 /** [GameActivityHostRule] variant for tests that only need ActivityScenario. */
 class ScenarioGameActivityHostRule<A : Activity> internal constructor(
@@ -108,7 +110,7 @@ class ScenarioGameActivityHostRule<A : Activity> internal constructor(
 }
 
 /** Short factory for the common Compose-backed host test. */
-inline fun <reified A : Activity> gameActivityHostRule(): ComposeGameActivityHostRule<A> =
+inline fun <reified A : ComponentActivity> gameActivityHostRule(): ComposeGameActivityHostRule<A> =
     GameActivityHostRule.compose()
 
 /** Short factory for a lifecycle/window test that does not need Compose semantics. */

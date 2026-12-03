@@ -244,24 +244,60 @@ void testDepthFollowsSection() {
     }
 }
 
-void testReducedMotionStaysCalm() {
+void testReducedMotionPlaysTheStyleOwn() {
     for (const char* name : kStyles) {
         const std::string id = name;
         const StyleTraits t = traitsOf(id);
-        const std::uint32_t key = MusicWatch::songKey(9, 2);
         const StyleDna base = buildStyleDna(id, 1, t);
-        const StyleDna verse = dealStyleDna(id, 1, t, song(key, 3, GEODE_SECTION_VERSE));
-        const StyleDna drop = dealStyleDna(id, 1, t, song(key, 3, GEODE_SECTION_DROP, true, true));
-        const StyleDna rmVerse = dealStyleDna(id, 1, t, song(key, 3, GEODE_SECTION_VERSE, false, true));
-        check(gridRoutes(drop) == 0 && drop.count == base.count, "Reduced Motion deals no grid layer");
-        bool calm = true;
-        for (int i = 0; i < drop.count; ++i) {
-            calm = calm && std::fabs(drop.routes[static_cast<size_t>(i)].amount) <= std::fabs(verse.routes[static_cast<size_t>(i)].amount) + 1e-6f;
-            calm = calm && drop.routes[static_cast<size_t>(i)].amount == rmVerse.routes[static_cast<size_t>(i)].amount;
+        for (std::uint32_t k = 1; k <= 6; ++k) {
+            const std::uint32_t key = MusicWatch::songKey(9, static_cast<int>(k));
+            for (int state : {-1, GEODE_SECTION_INTRO, GEODE_SECTION_VERSE, GEODE_SECTION_DROP, GEODE_SECTION_BREAKDOWN}) {
+                const StyleDna rm = dealStyleDna(id, 1, t, song(key, static_cast<int>(k) % 8, state, state == GEODE_SECTION_DROP, true));
+                check(gridRoutes(rm) == 0 && rm.count == base.count, "Reduced Motion deals no grid layer");
+                bool own = true;
+                bool calm = true;
+                for (int i = 0; i < base.count; ++i) {
+                    const ReactRoute& r = rm.routes[static_cast<size_t>(i)];
+                    const ReactRoute& b = base.routes[static_cast<size_t>(i)];
+                    own = own && r.source == b.source && r.target == b.target && r.mode == b.mode && r.curve == b.curve &&
+                          r.attackSeconds == b.attackSeconds && r.releaseSeconds == b.releaseSeconds;
+                    calm = calm && std::fabs(r.amount) <= std::fabs(b.amount) + 1e-6f;
+                }
+                check(own, "under Reduced Motion the style's own DNA plays: no source heard anew, no target moved");
+                check(calm, "and no depth past its own");
+            }
         }
-        check(calm, "under Reduced Motion a drop goes no deeper than a verse");
+        const StyleDna verse = dealStyleDna(id, 1, t, song(MusicWatch::songKey(9, 2), 3, GEODE_SECTION_VERSE));
         check(gridRoutes(verse) >= 1 && gridRoutes(verse) <= StyleDna::kGridRoutes, "without it the grid layer plays");
     }
+}
+
+// Song and section variations never take a luminance route past the style's own depth (VisualSafety's flash rules).
+void testLuminanceNeverDeeper() {
+    int seen = 0;
+    for (const std::string& id : catalogue::allIds()) {
+        const StyleTraits t = traitsOf(id);
+        for (int seed : {0, 7}) {
+            const StyleDna base = buildStyleDna(id, seed, t);
+            for (int k = 0; k < 6; ++k) {
+                for (int section : {-1, 0, 3, 6}) {
+                    for (int state : {-1, GEODE_SECTION_VERSE, GEODE_SECTION_DROP}) {
+                        const StyleDna d =
+                            dealStyleDna(id, seed, t, song(MusicWatch::songKey(31, k), section, state, state == GEODE_SECTION_DROP));
+                        for (int i = 0; i < base.count; ++i) {
+                            const ReactRoute& b = base.routes[static_cast<size_t>(i)];
+                            const ReactRoute& r = d.routes[static_cast<size_t>(i)];
+                            if (!isLuminanceTarget(r.target)) continue;
+                            ++seen;
+                            check(r.target == b.target, "no route is moved onto a luminance target");
+                            check(std::fabs(r.amount) <= std::fabs(b.amount) + 1e-6f, "a luminance route never goes deeper than the style's own");
+                        }
+                    }
+                }
+            }
+        }
+    }
+    check(seen > 1000, "the deals move luminance (the test can tell)");
 }
 
 // ── The beat grid's layer ──────────────────────────────────────────────────────────────────────────────
@@ -361,15 +397,21 @@ void testCentredReading() {
     check(!ReactSignals::centres(S::KickEnv) && !ReactSignals::centres(S::BassSpike) && !ReactSignals::centres(S::PhraseRamp),
           "and not the ones already at rest");
 
-    // The DNA reads its relative levels and hits from rest.
-    for (const char* name : kStyles) {
-        const StyleDna d = buildStyleDna(name, 0, traitsOf(name));
-        bool fixed = true;
-        for (int i = 0; i < d.count; ++i) {
-            const ReactRoute& r = d.routes[static_cast<size_t>(i)];
-            if (r.mode == ReactMode::Follow) fixed = fixed && !ReactSignals::centres(r.source);
+    // The DNA reads its hits from rest (no floor); its relative levels stay as main dealt them (the resting look).
+    for (const std::string& id : catalogue::allIds()) {
+        for (std::uint32_t k = 0; k < 4; ++k) {
+            const StyleDna d = dealStyleDna(id, 0, traitsOf(id), song(MusicWatch::songKey(3, static_cast<int>(k)), 1, GEODE_SECTION_VERSE));
+            bool hits = true;
+            bool levels = true;
+            for (int i = 0; i < d.count; ++i) {
+                const ReactRoute& r = d.routes[static_cast<size_t>(i)];
+                if (!follows(r.mode)) continue;
+                if (ReactSignals::isTrigger(r.source)) hits = hits && r.mode == ReactMode::Centred;
+                else if (!isGridSource(r.source)) levels = levels && r.mode == ReactMode::Follow;
+            }
+            check(hits, "every dealt route that follows a hit reads it with no floor");
+            check(levels, "every dealt route that follows a level reads it as main did");
         }
-        check(fixed, "no DNA route follows a relative level or a hit with its offset or its floor");
     }
 }
 
@@ -413,13 +455,70 @@ void testHandOverGlides() {
     check(std::fabs(p.zoom - rest) < 1e-4f, "a route dealt away is gone once it has eased out");
 }
 
+// Hand-overs `rounds` in a row, 0.1 s apart (a drop's deal, then its section's a bar later): the largest move of any
+// field a frame.
+float handOverSteps(int rounds) {
+    ReactionEngine e;
+    e.routes[0] = {true, S::BassAtt, LfoTarget::Zoom, ReactMode::Follow, 1.0f, ModCurve::Linear, 0.1f, 0.1f};
+    GeodeSoundFrame f{};
+    f.drive = 1.0f;
+    f.bassAtt = 2.0f;
+    for (int n = 0; n < 60; ++n) e.tick(f, kDt);
+    SceneParams last;
+    e.apply(last);
+    float worst = 0.0f;
+    const LfoTarget next[] = {LfoTarget::Warp, LfoTarget::Fisheye, LfoTarget::Ripple};
+    for (int round = 0; round < rounds; ++round) {
+        e.handOver();
+        e.routes[0].target = next[round];
+        for (int n = 0; n < (round + 1 < rounds ? 6 : 60); ++n) {
+            e.tick(f, kDt);
+            SceneParams p;
+            e.apply(p);
+            worst = std::max({worst, std::fabs(p.zoom - last.zoom), std::fabs(p.warp - last.warp), std::fabs(p.fisheye - last.fisheye),
+                              std::fabs(p.ripple - last.ripple)});
+            last = p;
+        }
+    }
+    return worst;
+}
+
+// What the first hand-over left easing out carries on easing out through the next ones, never snaps away.
+void testTwoHandOversNeverSnap() {
+    const float one = handOverSteps(1);
+    const float three = handOverSteps(3);
+    check(three <= one * 1.05f, "hand-overs 0.1 s apart move no field further a frame than one hand-over's glide");
+}
+
+// A luminance route eases out no faster than its floor allows (ReactionEngine::kLuminanceMinRelease).
+void testLuminanceGhostKeepsItsFloor() {
+    ReactionEngine e;
+    e.routes[0] = {true, S::KickEnv, LfoTarget::Bloom, ReactMode::Follow, 1.0f, ModCurve::Linear, 0.0f, 0.0f};
+    GeodeSoundFrame f{};
+    f.drive = 1.0f;
+    f.kickEnv = 1.0f;
+    for (int n = 0; n < 120; ++n) e.tick(f, kDt);
+    SceneParams before;
+    e.apply(before);
+    const float rest = SceneParams{}.bloom;
+    e.handOver();
+    e.routes[0].enabled = false;
+    for (int n = 0; n < 12; ++n) e.tick(f, kDt);
+    SceneParams p;
+    e.apply(p);
+    const float kept = (p.bloom - rest) / (before.bloom - rest);
+    check(before.bloom - rest > 0.05f, "the bloom route moved the bloom (the test can tell)");
+    check(kept > std::exp(-0.2f / ReactionEngine::kLuminanceMinRelease) - 0.02f, "a luminance route's ghost fades no faster than its floor");
+}
+
 // ── The music the deal is for ──────────────────────────────────────────────────────────────────────────
 
-GeodeSoundFrame part(int id, int state, bool change) {
+GeodeSoundFrame part(int id, int state, bool change, bool drop = false) {
     GeodeSoundFrame f{};
     f.sectionId = static_cast<float>(id);
     f.sectionState = static_cast<float>(state);
     f.sectionChange = change ? 1.0f : 0.0f;
+    f.drop = drop ? 1.0f : 0.0f;
     return f;
 }
 
@@ -431,7 +530,7 @@ void testMusicWatch() {
     const MusicCue first = w.cue();
     check(first.song != 0 && first.section == 0 && first.state == GEODE_SECTION_INTRO, "the play's first song and its first section");
     check(!w.step(42, &heard, part(0, GEODE_SECTION_INTRO, false), kDt, false), "the same music moves nothing");
-    check(!w.step(42, &heard, part(3, GEODE_SECTION_DROP, false), kDt, false) && w.cue() == first,
+    check(!w.step(42, &heard, part(3, GEODE_SECTION_INTRO, false), kDt, false) && w.cue() == first,
           "a number with no section change before it is not a section the song reached");
     check(!w.step(42, &heard, part(1, GEODE_SECTION_VERSE, true), 0.0f, false), "a paused frame moves nothing");
     check(w.step(42, &heard, part(1, GEODE_SECTION_VERSE, true), kDt, false), "a section change moves the cue");
@@ -439,19 +538,68 @@ void testMusicWatch() {
           "to the new section, in the same song");
     w.step(42, &heard, part(0, GEODE_SECTION_VERSE, true), kDt, false);
     check(w.cue().section == 0 && w.cue().returning, "a section heard before returns");
-    check(w.step(42, &heard, part(0, GEODE_SECTION_DROP, false), kDt, false) == false, "a part changing with no event waits");
-    GeodeSoundFrame drop = part(0, GEODE_SECTION_DROP, false);
-    drop.drop = 1.0f;
-    check(w.step(42, &heard, drop, kDt, false) && w.cue().state == GEODE_SECTION_DROP, "a drop moves the part");
 
+    // The song is the analysis's (Emotion::State::song), the same for every reader: an epoch this reader counts on its
+    // own (a re-attached reader, a hop it read twice) forgets the sections but is no new song.
     heard.epoch = 2;
-    check(w.step(42, &heard, part(0, GEODE_SECTION_INTRO, false), kDt, false), "a new epoch is a new song");
-    check(w.cue().song != first.song && w.cue().section == 0 && !w.cue().returning, "with its own key and sections");
+    check(w.step(42, &heard, part(0, GEODE_SECTION_INTRO, false), kDt, false), "a new epoch starts the sections over");
+    check(w.cue().song == first.song && w.cue().section == 0 && !w.cue().returning, "in the same song");
+    heard.song = 1;
+    check(w.step(42, &heard, part(0, GEODE_SECTION_INTRO, false), kDt, false), "the analysis's next song moves the cue");
     check(w.cue().song == MusicWatch::songKey(42, 1), "the play's second song");
-    check(w.step(43, &heard, part(0, GEODE_SECTION_INTRO, false), kDt, false) && w.cue().song == MusicWatch::songKey(43, 0),
-          "a new play starts its songs over");
+    check(w.step(43, &heard, part(0, GEODE_SECTION_INTRO, false), kDt, false) && w.cue().song == MusicWatch::songKey(43, 1),
+          "a new play keys its songs by its own seed");
     check(w.step(43, &heard, part(0, GEODE_SECTION_INTRO, false), kDt, true) && w.cue().reducedMotion, "Reduced Motion moves the cue");
     check(MusicWatch::songKey(0, 0) == 0 && MusicWatch::songKey(1, 0) != 0 && MusicWatch::songKey(0, 1) != 0, "only no play and no song is 0");
+
+    // Two readers of one analysis, one attached late (its own epoch count), deal the same song.
+    MusicWatch early, late;
+    geode::sound::Emotion::State a, b;
+    a.epoch = 1;
+    early.step(5, &a, part(0, GEODE_SECTION_VERSE, false), kDt, false);
+    for (std::uint32_t seek = 1; seek <= 3; ++seek) {
+        a.epoch = 1 + seek;
+        a.song = seek;
+        early.step(5, &a, part(0, GEODE_SECTION_VERSE, false), kDt, false);
+    }
+    b.epoch = 1;
+    b.song = 3;
+    late.step(5, &b, part(0, GEODE_SECTION_VERSE, false), kDt, false);
+    check(early.cue() == late.cue(), "a reader attached late deals the song the early one deals");
+}
+
+// Form's own order: a part changes with no event (a build, a breakdown after a drop, an outro), and a section change
+// (a drop's, or novelty's) fires with the old number, the new one named a bar later.
+void testFormEventOrder() {
+    geode::sound::Emotion::State heard;
+    heard.epoch = 1;
+    const auto bar = [&](MusicWatch& w, const GeodeSoundFrame& f) {
+        w.step(7, &heard, f, kDt, false);
+        for (int n = 1; n < 30; ++n) w.step(7, &heard, part(static_cast<int>(f.sectionId), static_cast<int>(f.sectionState), false), kDt, false);
+    };
+    {
+        MusicWatch w;
+        bar(w, part(0, GEODE_SECTION_VERSE, false));
+        bar(w, part(0, GEODE_SECTION_BUILD, false));
+        check(w.cue().state == GEODE_SECTION_BUILD && w.cue().section == 0, "a build with no event plays at a build's depth");
+    }
+    {
+        MusicWatch w;
+        bar(w, part(0, GEODE_SECTION_BUILD, false));
+        bar(w, part(0, GEODE_SECTION_DROP, true, true));  // the drop opens a section, still under the old number
+        check(w.cue().state == GEODE_SECTION_DROP && w.cue().section == 0, "the drop is heard at once");
+        bar(w, part(1, GEODE_SECTION_DROP, false));       // named a bar later
+        check(w.cue().section == 1 && w.cue().state == GEODE_SECTION_DROP, "the drop's section is the one Form names after it");
+        bar(w, part(1, GEODE_SECTION_BREAKDOWN, false));  // the bass goes: a breakdown, no event
+        check(w.cue().state == GEODE_SECTION_BREAKDOWN && w.cue().section == 1, "a breakdown after a drop plays gentler");
+        const StyleDna calm = dealStyleDna("kifs", 0, traitsOf("kifs"), w.cue());
+        const StyleDna verse = dealStyleDna("kifs", 0, traitsOf("kifs"), song(w.cue().song, 1, GEODE_SECTION_VERSE));
+        check(std::fabs(calm.routes[0].amount) < std::fabs(verse.routes[0].amount), "at a breakdown's depth");
+        bar(w, part(1, GEODE_SECTION_OUTRO, false));
+        check(w.cue().state == GEODE_SECTION_OUTRO, "an outro too");
+        bar(w, part(2, GEODE_SECTION_OUTRO, false));
+        check(w.cue().section == 1, "a number with no section change is still not a section");
+    }
 }
 
 // ── The resolver ───────────────────────────────────────────────────────────────────────────────────────
@@ -510,6 +658,7 @@ void testResolverRedeals() {
     r->step(SceneParams{}, take(400), kDt, s, st, &heard);
     check(!sameRoutes(song1, r->dealtRoutes()), "a new section varies the deal");
     heard.epoch = 2;
+    heard.song = 1;
     r->step(SceneParams{}, take(401), kDt, s, st, &heard);
     const RouteArray song2 = r->dealtRoutes();
     const StyleDna want = dealStyleDna(kStyle, 4, catalogueTraits(kStyle), r->musicCue());
@@ -529,6 +678,7 @@ void testResolverRedeals() {
         const RouteArray given = u->dealtRoutes();
         for (int n = 1; n < 900; ++n) {
             e.epoch = 1 + static_cast<std::uint32_t>(n / 300);
+            e.song = static_cast<std::uint32_t>(n / 300);
             u->step(SceneParams{}, take(n), kDt, us, st, &e);
         }
         check(sameRoutes(given, u->dealtRoutes()), owned ? "a hand mask that owns the matrix keeps the routes as given"
@@ -546,6 +696,7 @@ void testExportDeterminism() {
         geode::sound::Emotion::State heard;
         for (int n = 0; n < 1300; ++n) {
             heard.epoch = n < 650 ? 1u : 2u;
+            heard.song = n < 650 ? 0u : 1u;
             const SceneParams& p = r->step(SceneParams{}, take(n), kDt, s, st, &heard).params;
             std::array<float, SceneParams::kFieldCount> w{};
             p.toWire(w.data());
@@ -569,11 +720,15 @@ int main() {
     testSongDeal();
     testSectionVariation();
     testDepthFollowsSection();
-    testReducedMotionStaysCalm();
+    testReducedMotionPlaysTheStyleOwn();
+    testLuminanceNeverDeeper();
     testGrooveLayer();
     testCentredReading();
     testHandOverGlides();
+    testTwoHandOversNeverSnap();
+    testLuminanceGhostKeepsItsFloor();
     testMusicWatch();
+    testFormEventOrder();
     testResolverRedeals();
     testExportDeterminism();
     if (failures) {

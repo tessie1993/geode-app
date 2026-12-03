@@ -29,7 +29,9 @@ namespace geode::viz {
 // fixed source: each draws its own from a pool of GeodeSoundFrame sources
 // (which kick, which level, what drives hue), so styles that share a
 // personality still listen to different parts of the music. A layer that follows a
-// level relative to the song or a hit reads it Centred (from rest, ReactMode::Centred).
+// hit reads it Centred (its own strength, no floor: ReactMode::Centred); one that
+// follows a level relative to the song reads it as it always has (typical reads 0.5),
+// so the default looks rest where they did.
 //
 // Pure and deterministic: the same id, seed and traits always give the same
 // routes, on every platform, so the live view and an
@@ -107,10 +109,11 @@ StyleTraits catalogueTraits(const std::string& styleId);
 //                 section number, so a chorus that comes back looks as it did.
 //   its energy    every depth scales with the song part: deeper in a drop and a returning section (a chorus), gentler
 //                 in an intro, a breakdown or an outro. Colour and toggles are left alone, and a luminance route
-//                 never deepens past the style's own (VisualSafety clamps the rest).
+//                 never deepens past the style's own, by a song, a section or a part (VisualSafety clamps the rest).
 //   the grid      one or two gentle moves locked to the beat and the bar (BeatSin/BeatTri, read Centred), so steady
 //                 music shows a pulse when its transients are soft; they rest at 0 while no beat is locked.
-//   Reduced Motion  no depth past the style's own and no grid layer.
+//   Reduced Motion  the style's own DNA, undealt: no source heard anew, no target moved, no grid layer, no depth past
+//                 its own (a gentle part still takes some away).
 //
 // Pure and deterministic: the same style, seed, traits and cue always deal the same routes, and the cue comes from
 // the music's own frames and the play's seed (MusicWatch), never a clock, so an export deals as the screen does.
@@ -143,16 +146,18 @@ struct DnaOrigin {
     StyleTraits traits{};
 };
 
-// The music a deal is made for, one frame at a time. The song moves on with each new play (the director's seed,
-// pinned for an export) and with each new musical epoch within it (Emotion::State::epoch: a new track, a seek, a
-// start-over); a section is seen only when the song reaches it (Form's number changes after a section change or a
-// drop, on a frame that plays), as ReactSignals sees one. Cheap: a few compares a frame.
+// The music a deal is made for, one frame at a time. The song is the play (the director's seed, pinned for an export)
+// and the analysis's count of its start-overs since the play began (Emotion::State::song: a new track, a seek, a
+// re-warm), which every reader of one analysis shares, however late it attached. Form's part (intro … outro) is
+// followed on any frame that plays; a section number only when the song reaches it (it changes after a section change,
+// a drop's included, which Form names a bar later), as ReactSignals sees one. A new epoch, this reader's own count,
+// forgets the sections, as the new song's Form numbers them afresh. Cheap: a few compares a frame.
 class MusicWatch {
 public:
     // True when the cue moved on.
     bool step(std::uint64_t play, const sound::Emotion::State* heard, const GeodeSoundFrame& f, float dt, bool reducedMotion);
     const MusicCue& cue() const { return cue_; }
-    // The song's key: 0 only for no play and no song yet.
+    // The song's key: 0 only for no play and its first song.
     static std::uint32_t songKey(std::uint64_t play, int songs);
 
 private:
@@ -161,7 +166,7 @@ private:
     MusicCue cue_{};
     bool primed_ = false;
     std::uint64_t play_ = 0;
-    int songs_ = 0;
+    std::uint32_t song_ = 0;  // the analysis's song of the play (Emotion::State::song), as last heard
     std::uint32_t epoch_ = 0;
     bool epochHeard_ = false;
     unsigned int seen_ = 0;

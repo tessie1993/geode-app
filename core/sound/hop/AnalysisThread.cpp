@@ -277,6 +277,12 @@ bool AnalysisThread::resetEmotion() {
     return send(c);
 }
 
+bool AnalysisThread::beginSongs() {
+    Control c;
+    c.kind = Control::kSongs;
+    return send(c);
+}
+
 bool AnalysisThread::setListenLimit(ListenLimit limit, void* context) {
     Control c;
     c.kind = Control::kLimit;
@@ -325,6 +331,10 @@ void AnalysisThread::applyControls() {
                 break;
             case Control::kEmotionReset:
                 if (engine_ && !startedOverForBoundary()) engine_->resetEmotion();
+                restartSongs();
+                break;
+            case Control::kSongs:
+                restartSongs();
                 break;
             case Control::kLimit:
                 limit_ = c.limit;
@@ -344,6 +354,13 @@ void AnalysisThread::applyControls() {
 
 bool AnalysisThread::startedOverForBoundary() const {
     return sinceRestart_ >= 0 && sinceRestart_ <= engine_->sampleRateHz() * kBoundaryGraceMs / 1000;
+}
+
+void AnalysisThread::restartSongs() {
+    song_ = 0;
+    sincePlay_ = 0;
+    songKnown_ = engine_ != nullptr;
+    if (engine_) songEpoch_ = engine_->epoch();
 }
 
 void AnalysisThread::restartEngine() {
@@ -386,6 +403,7 @@ void AnalysisThread::write(const float* interleaved, int frames, int channels) {
         engine_->write(interleaved + static_cast<size_t>(done) * static_cast<size_t>(channels), n, channels);
         engineWritten_ += n;
         if (sinceRestart_ >= 0) sinceRestart_ += n;
+        if (sincePlay_ >= 0) sincePlay_ += n;
         done += n;
         publishNew();
     }
@@ -418,6 +436,15 @@ void AnalysisThread::publish(const SoundEngine::Hop& hop) {
     h.frame = hop.frame;
     h.frame.fadeGain = playerApplied_ ? clampFade(fadeApplied_) : 1.0f;
     h.emotion = hop.emotion;
+    // Each start over is the play's next song, but the one a new play names as it begins.
+    const uint32_t epoch = hop.emotion.epoch;
+    if (songKnown_ && epoch != songEpoch_) {
+        const bool joining = sincePlay_ >= 0 && sincePlay_ <= engine_->sampleRateHz() * kBoundaryGraceMs / 1000;
+        if (!joining) ++song_;
+    }
+    songEpoch_ = epoch;
+    songKnown_ = true;
+    h.emotion.song = song_;
     std::memcpy(staging_.data(), &h, sizeof h);
     Slot& slot = slots_[index % capacity_];
     const uint32_t seq = slot.seq.load(std::memory_order_relaxed);

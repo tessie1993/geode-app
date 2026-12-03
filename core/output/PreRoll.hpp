@@ -37,14 +37,19 @@ inline PreRoll preRollFor(int64_t rangeStartMs) {
 
 // Ends the pre-roll on the export's analysis (inline, AnalysisThread::pump). Its triggers and accents were heard
 // before the range, so the reader delivers none of them; the boundary, when the plan names one, starts the song over
-// and is true here: the caller fires it on frame 0.
+// and is true here: the caller fires it on frame 0. The play's songs count from the range (beginSongs, after the
+// boundary): the pre-roll's opening and the song starting over are the export's first, as live from the track's start,
+// whichever epoch the first frames read.
 inline bool endPreRoll(sound::AnalysisThread& analysis, sound::interp::FrameReader& reader, int64_t head, const PreRoll& plan) {
     analysis.pump(0.0f);
     reader.heardThrough(analysis, head);
-    if (!plan.boundary) return false;
-    analysis.trackBoundary();
+    if (plan.boundary) {
+        analysis.trackBoundary();
+        analysis.pump(0.0f);
+    }
+    analysis.beginSongs();
     analysis.pump(0.0f);
-    return true;
+    return plan.boundary;
 }
 
 }  // namespace geode::output

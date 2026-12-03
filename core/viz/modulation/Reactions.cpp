@@ -859,13 +859,25 @@ const edge::State& ReactionEngine::edgeOf(size_t k, const ReactRoute& r, float l
     return s;
 }
 
-// What a slot's old cable added to its old target, kept to ease out (a hand-over); its new self starts from rest.
+// What a slot's old cable added to its old target, kept to ease out (a hand-over); its new self starts from rest. It
+// joins what still eases out on that target from an earlier hand-over, so a second deal soon after never snaps it.
 void ReactionEngine::ghostOut(size_t k) {
     const int key = cableKey_[k];
     if (key < 0 || !primed_[k] || out_[k] == 0.0f) return;
-    if (ghost_[k] == 0.0f) ++ghosts_;
-    ghost_[k] = out_[k];
-    ghostTarget_[k] = static_cast<LfoTarget>(key / (kReactSourceCount * kReactModeCount));
+    const auto target = static_cast<LfoTarget>(key / (kReactSourceCount * kReactModeCount));
+    size_t free = ghost_.size();
+    for (size_t g = 0; g < ghost_.size(); ++g) {
+        if (ghost_[g] != 0.0f && ghostTarget_[g] == target) {
+            ghost_[g] += out_[k];
+            out_[k] = 0.0f;
+            return;
+        }
+        if (ghost_[g] == 0.0f && free == ghost_.size()) free = g;
+    }
+    if (free == ghost_.size()) return;  // every entry eases out already: this one snaps, as before hand-overs
+    ghost_[free] = out_[k];
+    ghostTarget_[free] = target;
+    ++ghosts_;
     out_[k] = 0.0f;
 }
 
@@ -876,7 +888,10 @@ void ReactionEngine::tickRoutes() {
         ghosts_ = 0;
         for (size_t k = 0; k < static_cast<size_t>(kRoutes); ++k) {
             if (ghost_[k] == 0.0f) continue;
-            ghost_[k] = slew::step(ghost_[k], 0.0f, dt, kHandOverSeconds / 3.0f);
+            // A luminance target keeps its release floor, as its routes do.
+            const float tau = isLuminanceTarget(ghostTarget_[k]) ? std::max(kHandOverSeconds / 3.0f, kLuminanceMinRelease)
+                                                                 : kHandOverSeconds / 3.0f;
+            ghost_[k] = slew::step(ghost_[k], 0.0f, dt, tau);
             if (std::fabs(ghost_[k]) < 1e-4f) ghost_[k] = 0.0f;
             else ++ghosts_;
         }

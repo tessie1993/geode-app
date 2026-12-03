@@ -98,11 +98,12 @@ public:
         return (mix(twistSalt ^ (static_cast<std::uint32_t>(source) + 1u) * 0x9E3779B9u) & 0x10000u) != 0u ? 1.0f : -1.0f;
     }
 
-    // A route that follows a level relative to the song or a hit reads it from rest (ReactMode::Centred): a typical
-    // level would otherwise hold its target pushed by half its amount, and a ghost hit move it half as far as a slam.
+    // A route that follows a hit reads it from rest (ReactMode::Centred): its own strength, so a ghost hit no longer
+    // moves it half as far as a slam. A level relative to the song is followed as main dealt it (its typical value
+    // reads 0.5, a resting offset the default looks are drawn with, kept until the owner signs a new rest off).
     void add(ReactSource source, LfoTarget target, ReactMode mode, float amount, float attack, float release,
              ModCurve curve = ModCurve::Linear) {
-        if (mode == ReactMode::Follow && ReactSignals::centres(source)) mode = ReactMode::Centred;
+        if (mode == ReactMode::Follow && ReactSignals::isTrigger(source)) mode = ReactMode::Centred;
         if (dna.count >= cap) return;
         for (int i = 0; i < dna.count; ++i) {
             const ReactRoute& r = dna.routes[static_cast<size_t>(i)];
@@ -645,14 +646,14 @@ bool shows(LfoTarget t, std::string_view styleId, const StyleTraits& traits) {
     return targetReaches(t, std::string(styleId));
 }
 
-// The route at `at` hears another of its kind, a Follow route reading it from rest when it is a relative level or a
-// hit. Colour and adding up keep theirs.
+// The route at `at` hears another of its kind, a Follow route reading it from rest when it is a hit. Colour and adding
+// up keep theirs.
 void rehear(StyleDna& d, int at, std::uint32_t pick) {
     ReactRoute& r = d.routes[static_cast<size_t>(at)];
     if (colourTarget(r.target) || r.mode == ReactMode::Spin) return;
     const ReactRoute was = r;
     r.source = kinOf(was.source, pick);
-    if (follows(r.mode)) r.mode = ReactSignals::centres(r.source) ? ReactMode::Centred : ReactMode::Follow;
+    if (follows(r.mode)) r.mode = ReactSignals::isTrigger(r.source) ? ReactMode::Centred : ReactMode::Follow;
     if (doubled(d, at)) r = was;
 }
 
@@ -672,8 +673,8 @@ void repoint(StyleDna& d, int at, std::uint32_t pick, std::string_view styleId, 
     }
 }
 
-// Every depth drawn again within `lo`..`hi` (never deeper than dealt under Reduced Motion); colour and toggles keep
-// theirs. Then `rehears` drawn layers may hear another source and `repoints` drawn structural ones move elsewhere.
+// Every depth drawn again within `lo`..`hi`, a luminance route's never deeper than dealt (VisualSafety's flash
+// rules hold to the style's own); colour and toggles keep theirs. Then `rehears` drawn layers may hear another source and `repoints` drawn structural ones move elsewhere.
 // Every draw is made whatever it lands on, so a layer's draw never moves another's.
 struct Variation {
     float lo;
@@ -682,11 +683,11 @@ struct Variation {
     int repoints;
 };
 
-void vary(StyleDna& d, int count, Draw& draw, const Variation& v, bool reducedMotion, std::string_view styleId, const StyleTraits& traits) {
+void vary(StyleDna& d, int count, Draw& draw, const Variation& v, std::string_view styleId, const StyleTraits& traits) {
     for (int i = 0; i < count; ++i) {
         ReactRoute& r = d.routes[static_cast<size_t>(i)];
         float jitter = draw.range(v.lo, v.hi);
-        if (reducedMotion) jitter = std::min(jitter, 1.0f);
+        if (isLuminanceTarget(r.target)) jitter = std::min(jitter, 1.0f);
         if (colourTarget(r.target) || r.mode == ReactMode::Toggle) continue;
         r.amount = std::clamp(r.amount * jitter, -2.0f, 2.0f);
     }
@@ -783,6 +784,11 @@ std::uint64_t splitmix(std::uint64_t x) {
 
 StyleDna dealStyleDna(std::string_view styleId, int seed, const StyleTraits& traits, const MusicCue& cue) {
     StyleDna d = buildStyleDna(styleId, seed, traits);
+    // Reduced Motion: the style's own DNA, undealt; a gentle part only ever takes depth away.
+    if (cue.reducedMotion) {
+        deepen(d, cue);
+        return d;
+    }
     // The song's seed mixes the style's own (its id and reactSeed) with the song's key.
     const std::uint32_t song = mix(styleSeed(styleId, seed) ^ (cue.song * 0x85EBCA6Bu) ^ 0x50b6u);
     // A new song: every layer drawn again within its kind (its source, its depth, and a target or two); the pulse keeps
@@ -790,11 +796,11 @@ StyleDna dealStyleDna(std::string_view styleId, int seed, const StyleTraits& tra
     if (cue.song != 0u) {
         Draw draw(song);
         const int repoints = draw.coin() ? 2 : 1;
-        vary(d, d.count, draw, Variation{0.75f, 1.25f, d.count, repoints}, cue.reducedMotion, styleId, traits);
+        vary(d, d.count, draw, Variation{0.75f, 1.25f, d.count, repoints}, styleId, traits);
     }
     // The grid layer is the song's: drawn before a section varies the rest, so every section keeps it.
     const int dealt = d.count;
-    if (!cue.reducedMotion) {
+    {
         Draw draw(mix(song ^ 0x67726964u));
         addGrid(d, draw, styleId, traits);
     }
@@ -802,7 +808,7 @@ StyleDna dealStyleDna(std::string_view styleId, int seed, const StyleTraits& tra
     if (cue.section >= 0) {
         Draw draw(mix(song ^ ((static_cast<std::uint32_t>(cue.section) + 1u) * 0xC2B2AE35u)));
         const int repoints = draw.coin() ? 1 : 0;
-        vary(d, dealt, draw, Variation{0.85f, 1.15f, 1, repoints}, cue.reducedMotion, styleId, traits);
+        vary(d, dealt, draw, Variation{0.85f, 1.15f, 1, repoints}, styleId, traits);
     }
     deepen(d, cue);
     for (int i = dealt; i < d.count; ++i) {
@@ -832,38 +838,33 @@ bool MusicWatch::step(std::uint64_t play, const sound::Emotion::State* heard, co
     if (!primed_ || play != play_) {
         primed_ = true;
         play_ = play;
-        songs_ = 0;
-        epochHeard_ = false;
         newSong();
     }
     if (heard != nullptr) {
-        if (epochHeard_ && heard->epoch != epoch_) {
-            ++songs_;
-            newSong();
-        }
+        if ((epochHeard_ && heard->epoch != epoch_) || heard->song != song_) newSong();
         epoch_ = heard->epoch;
+        song_ = heard->song;
         epochHeard_ = true;
     }
-    cue_.song = songKey(play_, songs_);
+    cue_.song = songKey(play_, static_cast<int>(song_));
     cue_.reducedMotion = reducedMotion;
-    // A section the song reaches, on a frame that plays: the song's first, or a number or a part that changed after a
-    // section change or a drop (a paused frame can show Form's numbers ahead of the speaker).
+    // On a frame that plays (a paused one can show Form's numbers and parts ahead of the speaker): the part as Form
+    // names it, and a number that changed after a section change, the first of a song's at once.
     if (dt > 0.0f && std::isfinite(dt)) {
         const auto clean = [](float x) { return std::isfinite(x) ? x : 0.0f; };
         const int id = std::clamp(static_cast<int>(std::lround(clean(f.sectionId))), 0, 7);
         const int state = std::clamp(static_cast<int>(std::lround(clean(f.sectionState))), GEODE_SECTION_INTRO, GEODE_SECTION_OUTRO);
-        if (clean(f.sectionChange) > 0.0f || clean(f.drop) > 0.0f) pending_ = true;
+        if (clean(f.sectionChange) > 0.0f) pending_ = true;
+        cue_.state = state;
         if (cue_.section < 0) {
             cue_.section = id;
-            cue_.state = state;
             cue_.returning = false;
             seen_ |= 1u << id;
             pending_ = false;
-        } else if (pending_ && (id != cue_.section || state != cue_.state)) {
-            if (id != cue_.section) cue_.returning = (seen_ & (1u << id)) != 0u;
+        } else if (pending_ && id != cue_.section) {
+            cue_.returning = (seen_ & (1u << id)) != 0u;
             seen_ |= 1u << id;
             cue_.section = id;
-            cue_.state = state;
             pending_ = false;
         }
     }

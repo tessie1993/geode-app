@@ -2596,6 +2596,40 @@ void beatTimedLfoDropsAGoneTempo() {
     check(worst < 0.05f, "... and carries on from where the beat left it, with no jump");
 }
 
+// A phrase-long wave (the director's, 32 beats) that locks half a phrase from where it ran free eases onto the music
+// over about a bar, not half a second: a half-cycle swing in 0.5 s on a slow, deep wave reads as a lurch.
+float phraseWaveLockStep(float n) {
+    LfoEngine e;
+    e.configs[0] = {true, ModSource::Lfo, LfoTarget::Sway, LfoWave::Sine, 20.0f, 1.0f, ModPolarity::Bipolar, ModCurve::Linear, n};
+    const double dt = 1.0 / 60.0;
+    const float bpm = 128.0f;
+    double beats = 40.0;
+    float prev = 0.0f;
+    for (int i = 0; i < 60 * 4; ++i) {  // locked
+        beats += dt * bpm / 60.0;
+        prev = e.tick(static_cast<float>(dt), clockAt(beats, bpm))[0];
+    }
+    for (int i = 0; i < 60 * 2; ++i) {  // the beat lost: it runs on free at the tempo
+        beats += dt * bpm / 60.0;
+        prev = e.tick(static_cast<float>(dt), clockAt(beats, bpm, 0.1f))[0];
+    }
+    beats += n / 2.0;  // found again half a cycle away
+    float worst = 0.0f;
+    for (int i = 0; i < 60 * 4; ++i) {
+        beats += dt * bpm / 60.0;
+        const float v = e.tick(static_cast<float>(dt), clockAt(beats, bpm))[0];
+        worst = std::max(worst, std::fabs(v - prev));
+        prev = v;
+    }
+    return worst;
+}
+
+void phraseLongWaveEasesOntoTheBeatOverABar() {
+    // The sine's own steepest step a frame at 32 beats, 128 BPM: 2 pi / 15 s / 60.
+    const float natural = 2.0f * 3.14159265f / (32.0f * 60.0f / 128.0f) / 60.0f;
+    check(phraseWaveLockStep(32.0f) < 6.0f * natural, "a phrase-long wave finds the beat again over about a bar");
+}
+
 void randomLfoStepsOnTheBeatAndGlideIsContinuous() {
     LfoEngine a, g;
     a.configs[0] = {true, ModSource::Lfo, LfoTarget::Sway, LfoWave::Random, 2.0f, 1.0f, ModPolarity::Bipolar, ModCurve::Linear, 4.0f};
@@ -2764,6 +2798,7 @@ int main() {
     beatTimedLfoSurvivesTempoChangeAndSilence();
     beatTimedLfoWithNoTempoRunsOnItsOwnSeconds();
     beatTimedLfoDropsAGoneTempo();
+    phraseLongWaveEasesOntoTheBeatOverABar();
     randomLfoStepsOnTheBeatAndGlideIsContinuous();
     if (failures == 0) std::printf("viz_math_test: all passed\n");
     return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;

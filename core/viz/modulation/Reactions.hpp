@@ -370,8 +370,8 @@ private:
     std::array<bool, kRoutes> primed_{};
     // The (target, source, mode) the route resolved last: a route re-pointed in place is a new cable and snaps again.
     std::array<int, kRoutes> cableKey_{};
-    // A hand-over (handOver): pending for the next tick; then, per slot, what the old cable still adds to its old
-    // target as it eases out, and how many slots still ease.
+    // A hand-over (handOver): pending for the next tick; then what old cables still add to their old targets as they
+    // ease out, one entry per target (not per slot), and how many entries still ease.
     bool handOver_ = false;
     std::array<float, kRoutes> ghost_{};
     std::array<LfoTarget, kRoutes> ghostTarget_{};

@@ -50,7 +50,6 @@ Local Gradle and full suites are prohibited in this workspace. CI remains the bu
 - GameActivity 4.4.2 static Prefab library; AppCompat theme; early `libgeode.so` loading.
 - Swappy remains the only live frame-pacing authority at fixed 30 FPS. No second sleep loop or Compose refresh-rate vote.
 - No automatic FPS or quality reduction. ADPF CPU/GPU hints remain scheduling aids only.
-- Performance Tuner, when added, is process-wide, manually ticked, and never used as a game-asset cache. Its upload path is a product-visible privacy/network change: the privacy policy/store description and the Cast/browser-only network gate must be updated narrowly for the Android Performance Parameters endpoint before release.
 - GLSL is limited to pixel/shader math. UI/layout/policy calculations stay in Kotlin/C++ and cross as typed uniforms.
 
 ## Rendering Boundary
@@ -138,9 +137,7 @@ Must not:
 - Fallback uses seamless-only frame-rate hints and the existing one-shot Choreographer vsync path.
 - One frame budget remains derived in `core/stage/SwapPace.hpp`.
 - ADPF work hints report CPU/GPU frame work and never change FPS or quality.
-- Game Mode config opts out of FPS override and downscaling; the app does not advertise adaptive Game Mode quality/FPS behavior.
-- Performance Tuner uses manual ticks, one process-wide controller, lifecycle reporting, and loading groups. It does not add per-frame JNI or cache game assets.
-- Loading, shader compile/link/cache, render CPU/GPU, swap wait, and present interval telemetry are separated and measurable.
+- The app keeps `android:appCategory="audio"`: it is a music app, so Game Mode interventions do not apply and no Game Mode config ships.
 
 ## Testing Strategy
 
@@ -193,8 +190,7 @@ Must not:
 - GameActivity dependency, Prefab/CMake linkage, AppCompat theme, manifest metadata.
 - Real GameActivity surface adoption and Compose sibling overlay.
 - Direct GameActivity callback host, StageSurfaceController adaptation, and second-display reparenting.
-- Fixed-30 Swappy/Choreographer/ADPF/Game Mode contract.
-- Process-wide Performance Tuner and detailed loading/shader/render telemetry.
+- Fixed-30 Swappy/Choreographer/ADPF contract.
 - UI/renderer/GLSL separation and redundant pixel-work removal.
 - Whole-app E2E/instrumented suite redesign and CI wiring.
 - Focused host, uniform, shader, lifecycle, and release tests.
@@ -207,7 +203,6 @@ Must not:
 - Automatic quality/FPS adaptation or thermal-driven scaling.
 - A second native game loop, second renderer surface, or competing pacing authority.
 - New wallpaper/dream runtime support; neither exists at `origin/main`.
-- Performance Tuner upload validation without a Play-signed build, API key, package/SHA-1 restrictions, and Play Console access.
 - Broad package-wide R8 keeps.
 
 ## Acceptance Criteria
@@ -217,7 +212,6 @@ Must not:
 3. Live rendering is fixed 30 FPS with one pacing authority and one-frame budget.
 4. UI-derived values are resolved outside GLSL; shaders read typed precomputed uniforms.
 5. Redundant per-pixel LUT/palette/invariant computations and inactive-feature work are removed.
-6. Performance Tuner and telemetry are process-wide, manual, and free of per-frame JNI/game-asset caching.
-7. The entire journey/E2E suite is migrated and CI-gated.
-8. JNI/R8/16 KB/release checks pass in CI.
-9. No PR is merged without explicit user approval.
+6. The entire journey/E2E suite is migrated and CI-gated.
+7. JNI/R8/16 KB/release checks pass in CI.
+8. No PR is merged without explicit user approval.

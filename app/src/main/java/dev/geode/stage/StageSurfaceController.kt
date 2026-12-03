@@ -274,9 +274,12 @@ class StageSurfaceController(
     /** Re-inserts the surface at index 0, behind the Compose sibling, and restores its remembered host layout. */
     fun restoreToActivity() {
         presentation = null
-        (surfaceView.parent as? ViewGroup)?.removeView(surfaceView)
-        activityRoot.addView(surfaceView, 0, hostLayoutParams())
-        surfaceView.alpha = hostAlpha
+        // Several exit paths call this for one hand-back: a view already home must not lose its surface again.
+        if (surfaceView.parent !== activityRoot || activityRoot.indexOfChild(surfaceView) != 0) {
+            (surfaceView.parent as? ViewGroup)?.removeView(surfaceView)
+            activityRoot.addView(surfaceView, 0, hostLayoutParams())
+        }
+        applyHostLayout()
         if (!released) {
             updateObservers()
             syncDisplay()

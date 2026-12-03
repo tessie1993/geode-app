@@ -4,6 +4,7 @@ import android.app.Application
 import dagger.hilt.android.HiltAndroidApp
 import dev.geode.billing.ForegroundActivityTracker
 import dev.geode.di.MemoryTrim
+import dev.geode.diag.ExitReasons
 import java.io.File
 import javax.inject.Inject
 
@@ -22,7 +23,7 @@ class GeodeApp : Application() {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             runCatching {
-                File(filesDir, "crash-latest.txt").writeText(
+                File(filesDir, ExitReasons.CRASH_FILE).writeText(
                     "BeatRealms ${BuildConfig.VERSION_NAME}\n" +
                         "Thread: ${thread.name}\n\n" +
                         android.util.Log.getStackTraceString(throwable) +
@@ -39,14 +40,14 @@ class GeodeApp : Application() {
         }
         // Builds the container now: it starts the IO load of every settings repository, the prefs the
         // playback session reads while it is constructed on main, and the process-wide engine
-        // configuration (the macro bank, the auto-director, Note & key reactions), which reaches native
-        // as each read is back, before a surface (the app, the wallpaper, the dream, an export) needs it.
+        // configuration (the macro bank, the auto-director), which reaches native
+        // as each read is back, before a surface (the app, an export) needs it.
         container
     }
 
     /**
-     * Memory pressure (#854). The one process serves the app, the wallpaper and the dream, so this one
-     * callback covers all of them. Kotlin only forwards: see [MemoryTrim].
+     * Memory pressure (#854). The one process serves the app, so this one
+     * callback covers the whole process. Kotlin only forwards: see [MemoryTrim].
      */
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)

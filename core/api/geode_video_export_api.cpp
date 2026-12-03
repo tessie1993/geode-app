@@ -19,6 +19,7 @@
 #include "api/AacJobTrack.hpp"
 #include "output/VideoExport.hpp"
 #include "output/android/VideoExportHost.hpp"
+#include "util/ThreadName.hpp"
 
 namespace ve = geode::output::videoexport;
 
@@ -202,6 +203,7 @@ int geode_video_export_set_audio(geode_video_export* h, const geode_aac_job* job
 
 void geode_video_export_run(geode_video_export* h) {
     if (!h) return;
+    const geode::util::ScopedThreadName name(geode::util::kExportThreadName);
     ve::Job* job = nullptr;
     try {
         std::lock_guard<std::mutex> lock(h->lock);

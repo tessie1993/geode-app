@@ -16,7 +16,6 @@ using geode::jni::utf8String;
 // More than any picker lists: the target enum is far smaller.
 constexpr int kMaxTargets = 256;
 constexpr int kRouteValues = GEODE_REACT_ROUTES * GEODE_MOD_ROUTE_VALUES;
-constexpr int kMusicValues = GEODE_MUSIC_MOMENTS * GEODE_MOD_MUSIC_VALUES;
 
 // A text-out call's whole text; `call(out, capacity)` returns the length it needs. An empty text is null
 // where the call means "none" by it.
@@ -127,24 +126,6 @@ Java_dev_geode_engine_bridge_ModulationNative_modReactionsEdit(JNIEnv* env, jobj
         env->SetIntArrayRegion(outMask, 0, 1, &hand);
     }
     return text;
-}
-
-JNIEXPORT jfloatArray JNICALL
-Java_dev_geode_engine_bridge_ModulationNative_modMusicState(JNIEnv* env, jobject, jstring styleId, jint seed, jstring reactions,
-                                                       jint mask) {
-    Utf8Chars id(env, styleId);
-    Utf8Chars saved(env, reactions);
-    float out[kMusicValues] = {};
-    const int n = geode_mod_music_state(id.get(), seed, saved.get(), static_cast<unsigned>(mask), out, kMusicValues);
-    return floatsOf(env, out, n);
-}
-
-JNIEXPORT jint JNICALL
-Java_dev_geode_engine_bridge_ModulationNative_modRecipeState(JNIEnv* env, jobject, jint recipe, jstring styleId, jint seed,
-                                                        jstring reactions, jint mask) {
-    Utf8Chars id(env, styleId);
-    Utf8Chars saved(env, reactions);
-    return static_cast<jint>(geode_mod_recipe_state(recipe, id.get(), seed, saved.get(), static_cast<unsigned>(mask)));
 }
 
 // -1: the saved routes no longer read and are to be dropped.

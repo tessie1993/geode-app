@@ -52,7 +52,6 @@ uniform float uRipple;
 uniform float uSymmetry;
 uniform float uKaleido;
 uniform float uMorph;
-uniform float uPixelate;
 uniform float uPosterize;
 uniform float uSway;
 uniform float uDriftX;
@@ -116,17 +115,11 @@ uniform vec4 uBirths[6];
 // k5 SPACE. They live here rather than in the style files because they are one
 // contract for every style that reads them: the engine fills one array, and a
 // second declaration in a style would be a redefinition error once pasted
-// beside this one. A style that never reads them links the array away, so it
-// costs the others nothing.
+// beside this one.
 //
-// With Settings › Behaviour › Note & key reactions on, core/viz/NoteResponse
-// drives them by meaning, each from several fields of the sound frame and
-// smoothed at a musical rate: k0 PULSE the drums, weighted by how percussive
-// the track is; k1 TEXTURE timbre (brightness, density, noise); k2 FLOW
-// sustained energy; k3 TONE the melody's height; k4 BUILD tension and the
-// feeling's energy; k5 SPACE interval motion and stereo width. Off, every knob
-// is exactly 0.5 (the midpoint each style was tuned around). Either way a
-// style must read a knob as a continuous value and never as a trigger.
+// Customize › Shape › Style (ParamTable.inc knobPulse .. knobSpace), for the user, the waves, the
+// envelopes, the routes and the macro knobs to move. At rest every knob is 0.5, the midpoint each style
+// was tuned around. ShaderScene uploads them only to a program that keeps uKnob past linking.
 uniform float uKnob[6];
 
 // ---- where the fingers are ------------------------------------------------
@@ -170,10 +163,6 @@ uniform float uSteps;
 vec2 view() {
     vec2 uv = vUv * 2.0 - 1.0;
     uv.x *= uResolution.x / uResolution.y;
-    if (uPixelate > 0.001) {
-        float px = mix(1.0, 12.0, uPixelate) * 24.0;
-        uv = floor(uv * px) / px;
-    }
     if (uMirrorX > 0.5) uv.x = abs(uv.x);
     // VIEW_BENDS_IN_3D: a present that bends its 3D shape by the Kaleidoscope, Twist, Tile and Ripple
     // (lib_field3d) defines it before including this file, so the screen is not bent a second time.

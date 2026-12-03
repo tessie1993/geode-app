@@ -16,9 +16,13 @@ namespace geode::viz::frame::link::pair {
 // The code: kCodeChars symbols of Crockford's base32 (no I, L, O or U; typed case-free, O read as 0, I and L
 // as 1, dashes and spaces ignored), kCodeBytes random bytes from the OS, shown as two groups of three. It is
 // single-session: a right code is spent at once and a new one shown. A code lives kCodeLifeMs, then a new one
-// replaces it. Guessing is held back three ways: kTriesPerCode wrong tries spend a code; a try within kGapMs
-// of the last wrong one is not compared at all; kSpentBeforeLock codes spent by wrong tries lock every try out
-// for kLockMs. The compare takes the same time whatever was typed. Pure; core/tests/link_pair_test.cpp.
+// replaces it. Guessing is held back by the peer and over all peers. A peer (its IPv4 address, 0 = unknown) has
+// kTriesPerPeer wrong tries, then is locked out alone for kLockMs, twice as long each time up to
+// kPeerLockMaxMs, until a right try or kPeerForgetMs of quiet. Over all peers: kTriesPerCode wrong tries spend
+// a code; a try within kGapMs of the last wrong one is not compared at all; kSpentBeforeLock codes spent within
+// kSpentWindowMs lock every try out for kLockMs. One peer's tries never reach that last count, so one device
+// cannot lock the others out; a refused try changes nothing. The compare takes the same time whatever was
+// typed. Pure; core/tests/link_pair_test.cpp.
 //
 // What it does not do: the typed code, like the rest of the page, crosses plain http (LinkShare's note), so it
 // keeps out whoever has only the short link, not someone reading the Wi-Fi's traffic.
@@ -30,6 +34,12 @@ inline constexpr int kTriesPerCode = 5;
 inline constexpr int64_t kGapMs = 1'000;
 inline constexpr int kSpentBeforeLock = 3;
 inline constexpr int64_t kLockMs = 60'000;
+inline constexpr int64_t kSpentWindowMs = 2 * kLockMs;
+inline constexpr int kTriesPerPeer = 5;
+inline constexpr int64_t kPeerLockMaxMs = 16 * kLockMs;
+inline constexpr int64_t kPeerForgetMs = 2 * kPeerLockMaxMs;
+// Peers remembered at once; past them the rest share one count.
+inline constexpr int kPeerSlots = 32;
 // The longest body a POST on "/pair" may carry: the code typed with room for spaces and dashes.
 inline constexpr int64_t kBodyMax = 64;
 
@@ -63,11 +73,20 @@ class Pairing {
     // The code to show now ("" while closed), a new one once the last has lived kCodeLifeMs.
     std::string code(int64_t nowMs);
 
-    // One typed try: a Result.
-    int attempt(std::string_view typed, int64_t nowMs);
+    // One typed try from peer: a Result.
+    int attempt(uint32_t peer, std::string_view typed, int64_t nowMs);
 
    private:
+    struct Peer {
+        uint32_t address = 0;
+        int wrong = 0;
+        int locks = 0;
+        int64_t lastMs = 0;
+        int64_t lockedUntilMs = 0;
+    };
+
     void issue(int64_t nowMs);
+    Peer& peerFor(uint32_t address, int64_t nowMs);
 
     Random random_;
     bool open_ = false;
@@ -75,6 +94,8 @@ class Pairing {
     int64_t issuedMs_ = 0;
     int wrong_ = 0;
     int spent_ = 0;
+    int64_t spentMs_[kSpentBeforeLock] = {};
+    Peer peers_[kPeerSlots + 1];   // the last is the shared one
     bool failed_ = false;
     int64_t lastWrongMs_ = 0;
     int64_t lockedUntilMs_ = 0;

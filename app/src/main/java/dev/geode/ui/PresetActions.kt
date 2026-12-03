@@ -53,11 +53,15 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewModelScope
 import dev.geode.R
 import dev.geode.data.Preset
 import dev.geode.engine.bridge.LooksNative
 import dev.geode.model.VizPlaylistEntry
 import dev.geode.ui.theme.GeodeSpacing
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The long-press sheet of a preset row. It and the dialogs below hold no state beyond what is
@@ -388,25 +392,30 @@ internal fun sharePreset(
     name: String,
 ) {
     val link = viewModel.presetShareLink(name)
-    val send =
-        if (link != null) {
+    if (link != null) {
+        val send =
             android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                 type = "text/plain"
                 putExtra(android.content.Intent.EXTRA_SUBJECT, "BeatRealms preset: $name")
                 putExtra(android.content.Intent.EXTRA_TEXT, link)
             }
-        } else {
-            val file = viewModel.presetFile(name) ?: return
-            val uri =
-                androidx.core.content.FileProvider
-                    .getUriForFile(context, context.packageName + ".presets", file)
+        runCatching { context.startActivity(android.content.Intent.createChooser(send, "Share preset")) }
+        return
+    }
+    // Finding the file walks the presets folder, so it is looked up off the main thread.
+    viewModel.viewModelScope.launch {
+        val file = withContext(Dispatchers.IO) { viewModel.presetFile(name) } ?: return@launch
+        val uri =
+            androidx.core.content.FileProvider
+                .getUriForFile(context, context.packageName + ".presets", file)
+        val send =
             android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                 type = "application/json"
                 putExtra(android.content.Intent.EXTRA_STREAM, uri)
                 addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-        }
-    runCatching { context.startActivity(android.content.Intent.createChooser(send, "Share preset")) }
+        runCatching { context.startActivity(android.content.Intent.createChooser(send, "Share preset")) }
+    }
 }
 
 private const val NO_FOLDER = "No folder"

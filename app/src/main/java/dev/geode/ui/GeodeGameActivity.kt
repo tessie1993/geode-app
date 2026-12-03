@@ -49,7 +49,6 @@ import dagger.hilt.android.AndroidEntryPoint
 import dev.geode.R
 import dev.geode.cast.CastController
 import dev.geode.engine.bridge.GeodeNative
-import dev.geode.model.PresetLink
 import dev.geode.model.ScreenRotation
 import dev.geode.playback.PlaybackService
 import dev.geode.pro.PaywallPrompts
@@ -152,6 +151,12 @@ internal fun sharedLinkRoute(
         else -> SharedLinkRoute.NotOurs
     }
 
+/** The confirm dialog's text: what the link holds, then, for a look with shader code, that it does. */
+internal fun sharedLinkBody(
+    body: String,
+    shaderNote: String?,
+): String = if (shaderNote == null) body else "$body\n\n$shaderNote"
+
 /** "Import shared preset?" / "Replace template?" for the link waiting in [SharedLinkInbox]. */
 @Composable
 internal fun SharedLinkConfirm() {
@@ -185,10 +190,11 @@ internal fun SharedLinkConfirm() {
             replaces != null -> R.string.link_offer_replace
             else -> R.string.link_offer_import
         }
+    val shaderNote = if (offer.hasShader) stringResource(R.string.link_offer_shader_note) else null
     AlertDialog(
         onDismissRequest = dismiss,
         title = { Text(stringResource(title)) },
-        text = { Text(body) },
+        text = { Text(sharedLinkBody(body, shaderNote)) },
         confirmButton = {
             TextButton(onClick = {
                 dismiss()
@@ -207,13 +213,15 @@ private fun importSharedPreset(
     visualsViewModel: VisualsViewModel,
     data: String,
 ) {
-    val message =
-        when (val result = visualsViewModel.importSharedPreset(data)) {
-            PresetLinkImport.NotALink -> return
-            is PresetLinkImport.Imported -> context.getString(R.string.preset_link_imported, result.name)
-            PresetLinkImport.Unreadable -> context.getString(R.string.preset_link_unreadable)
-        }
-    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+    visualsViewModel.importSharedPreset(data) { result ->
+        val message =
+            when (result) {
+                PresetLinkImport.NotALink -> null
+                is PresetLinkImport.Imported -> context.getString(R.string.preset_link_imported, result.name)
+                PresetLinkImport.Unreadable -> context.getString(R.string.preset_link_unreadable)
+            }
+        if (message != null) Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+    }
 }
 
 private fun importSharedTemplate(
@@ -316,21 +324,19 @@ class GeodeGameActivity : GameActivity() {
      */
     private fun receiveSharedLink(intent: Intent?) {
         val data = intent?.data?.toString() ?: return
-        val route =
-            sharedLinkRoute(
-                visualsViewModel.offerFor(data),
-                PresetLink.isPresetLink(data),
-                visualsViewModel.isTemplateLink(data),
-            )
-        when (route) {
-            is SharedLinkRoute.Confirm -> SharedLinkInbox.offer = route.offer
-            SharedLinkRoute.UnreadablePreset ->
-                Toast.makeText(this, R.string.preset_link_unreadable, Toast.LENGTH_LONG).show()
-            SharedLinkRoute.UnreadableTemplate ->
-                Toast.makeText(this, R.string.template_link_unreadable, Toast.LENGTH_LONG).show()
-            SharedLinkRoute.NotOurs -> return
+        val app = applicationContext
+        visualsViewModel.readSharedLink(data) { route ->
+            when (route) {
+                is SharedLinkRoute.Confirm -> SharedLinkInbox.offer = route.offer
+                SharedLinkRoute.UnreadablePreset ->
+                    Toast.makeText(app, R.string.preset_link_unreadable, Toast.LENGTH_LONG).show()
+                SharedLinkRoute.UnreadableTemplate ->
+                    Toast.makeText(app, R.string.template_link_unreadable, Toast.LENGTH_LONG).show()
+                SharedLinkRoute.NotOurs -> return@readSharedLink
+            }
+            // Read on another thread, so only the link that was read is consumed, not one that replaced it.
+            if (intent.data?.toString() == data) intent.data = null
         }
-        intent.data = null
     }
 
     override fun onPictureInPictureModeChanged(

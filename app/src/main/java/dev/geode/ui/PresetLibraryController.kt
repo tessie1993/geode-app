@@ -2,6 +2,7 @@ package dev.geode.ui
 
 import android.app.Application
 import android.net.Uri
+import androidx.annotation.WorkerThread
 import dev.geode.data.BuiltInPresets
 import dev.geode.data.MediaStoreSource
 import dev.geode.data.Preset
@@ -11,11 +12,25 @@ import dev.geode.data.PresetStore
 import dev.geode.data.ReadCap
 import dev.geode.data.VizUiState
 import dev.geode.engine.bridge.LooksNative
+import dev.geode.model.ImportLimits
 import dev.geode.model.PresetLink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * A preset from outside (a link, a picked file) as the app takes it: null when its shader is longer than
+ * [ImportLimits] allows, else with its name held to what the store keeps.
+ */
+internal fun importablePreset(preset: Preset): Preset? =
+    preset.takeIf { ImportLimits.acceptsShader(it.customShader) }?.copy(name = ImportLimits.boundedName(preset.name))
+
+/** [json] read as a preset to import, off the main thread; null when it is none or past [ImportLimits]. */
+@WorkerThread
+internal fun readImported(json: String): Preset? =
+    runCatching { PresetStore.fromJson(json) }.getOrNull()?.let(::importablePreset)
 
 internal class PresetLibraryController(
     private val application: Application,
@@ -105,9 +120,18 @@ internal class PresetLibraryController(
         return PresetLink.shareable(PresetStore.toJson(preset))
     }
 
-    fun importPresetLink(text: String): String? {
-        val link = PresetLink.findIn(text) ?: return null
-        return importPresetJson(PresetLink.decode(link) ?: return null)
+    /** Imports the preset link in [text]; [onResult] gets the name it was added under, or null. */
+    fun importPresetLink(
+        text: String,
+        onResult: (String?) -> Unit,
+    ) {
+        scope.launch {
+            val incoming =
+                withContext(Dispatchers.Default) {
+                    PresetLink.findIn(text)?.let(PresetLink::decode)?.let(::readImported)
+                }
+            onResult(incoming?.let(::addImported))
+        }
     }
 
     fun importPresetFile(
@@ -115,13 +139,15 @@ internal class PresetLibraryController(
         onResult: (String?) -> Unit,
     ) {
         scope.launch {
-            val json = runCatching { mediaStore.read(uri, ReadCap.PRESET::text) }.getOrNull()
-            onResult(json?.let { importPresetJson(it) })
+            val incoming =
+                withContext(Dispatchers.Default) {
+                    runCatching { mediaStore.read(uri, ReadCap.PRESET::text) }.getOrNull()?.let(::readImported)
+                }
+            onResult(incoming?.let(::addImported))
         }
     }
 
-    private fun importPresetJson(json: String): String? {
-        val incoming = runCatching { PresetStore.fromJson(json) }.getOrNull() ?: return null
+    private fun addImported(incoming: Preset): String {
         val existing =
             host.vizState.value.presets
                 .map { it.name }

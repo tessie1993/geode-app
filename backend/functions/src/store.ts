@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { DocumentReference, Firestore } from "firebase-admin/firestore";
-import { MAX_RECORDED_INSTALLS } from "./config";
+import { INSTALL_ACTIVE_MS, MAX_RECORDED_INSTALLS } from "./config";
 import type { PurchaseState } from "./play";
 
 export interface PurchaseRecord {
@@ -12,6 +12,8 @@ export interface PurchaseRecord {
   /** Set by a voided-purchase notification. Final: Play is not asked again for this token. */
   voided: boolean;
   installs: string[];
+  /** When each of `installs` last checked in. */
+  installSeenAtMs: Record<string, number>;
   installCount: number;
 }
 
@@ -33,6 +35,9 @@ function millis(value: unknown): number {
 function toRecord(data: Record<string, unknown> | undefined): PurchaseRecord | null {
   if (!data) return null;
   const installs = Array.isArray(data.installs) ? (data.installs as string[]) : [];
+  const seenAt = (data.installSeenAt ?? {}) as Record<string, unknown>;
+  // Documents written before installs carried a time: none can have been seen after the last check.
+  const undated = millis(data.lastCheckedAt) || millis(data.firstSeenAt);
   return {
     state: (data.state as PurchaseState | undefined) ?? "unknown",
     acknowledged: data.acknowledged === true,
@@ -41,6 +46,7 @@ function toRecord(data: Record<string, unknown> | undefined): PurchaseRecord | n
     lastCheckedAtMs: millis(data.lastCheckedAt),
     voided: data.voided === true,
     installs,
+    installSeenAtMs: Object.fromEntries(installs.map((hash) => [hash, millis(seenAt[hash]) || undated])),
     installCount: typeof data.installCount === "number" ? data.installCount : installs.length,
   };
 }
@@ -54,10 +60,12 @@ export interface PurchaseUpdate {
   acknowledged?: boolean;
   orderId?: string | null;
   checkedAtMs?: number;
+  /** When the Play call behind this update began. An answer older than the stored check is dropped. */
+  startedAtMs?: number;
   voidedAtMs?: number;
-  /** Already hashed. Counted once per purchase. */
+  /** Already hashed. Counted once per purchase, and marked as seen now. */
   installHash?: string;
-  /** Above 0: a new install beyond this many is refused instead of recorded. */
+  /** Above 0: a new install is refused, not recorded, while this many others are in recent use. */
   installCap?: number;
 }
 
@@ -77,21 +85,26 @@ export async function writePurchase(
     }
     if (update.voidedAtMs !== undefined) {
       Object.assign(data, { voided: true, voidedAt: new Date(update.voidedAtMs), state: "refunded" });
-    } else if (update.state !== undefined && !existing?.voided) {
-      data.state = update.state;
     }
-    if (update.acknowledged !== undefined) data.acknowledged = update.acknowledged;
-    if (update.orderId) data.orderId = update.orderId;
-    if (update.checkedAtMs !== undefined) data.lastCheckedAt = new Date(update.checkedAtMs);
-    const installs = existing?.installs ?? [];
-    // Capped so a widely shared token cannot grow the document; the count then reads "50 or more".
-    const isNew = update.installHash !== undefined && !installs.includes(update.installHash);
+    const stale = update.startedAtMs !== undefined && (existing?.lastCheckedAtMs ?? 0) > update.startedAtMs;
+    if (!stale) {
+      if (update.voidedAtMs === undefined && update.state !== undefined && !existing?.voided) data.state = update.state;
+      if (update.acknowledged !== undefined) data.acknowledged = update.acknowledged;
+      if (update.orderId) data.orderId = update.orderId;
+      if (update.checkedAtMs !== undefined) data.lastCheckedAt = new Date(update.checkedAtMs);
+    }
+    const seenAtMs = existing?.installSeenAtMs ?? {};
+    // A reinstall gets a new id, so one that stopped checking in gives its slot back.
+    const installs = (existing?.installs ?? []).filter((hash) => nowMs - seenAtMs[hash] < INSTALL_ACTIVE_MS);
+    const hash = update.installHash;
+    const isNew = hash !== undefined && !installs.includes(hash);
     // Decided inside the transaction, so two installs arriving together cannot both take the last slot.
     const installRefused = isNew && (update.installCap ?? 0) > 0 && installs.length >= update.installCap!;
-    if (isNew && !installRefused && installs.length < MAX_RECORDED_INSTALLS) {
-      data.installs = [...installs, update.installHash];
-      data.installCount = installs.length + 1;
-    }
+    // Capped so a widely shared token cannot grow the document; the count then reads "50 or more".
+    if (isNew && !installRefused && installs.length < MAX_RECORDED_INSTALLS) installs.push(hash);
+    data.installs = installs;
+    data.installSeenAt = Object.fromEntries(installs.map((h) => [h, new Date(h === hash ? nowMs : seenAtMs[h])]));
+    data.installCount = installs.length;
     tx.set(ref, data);
     return { ...(toRecord(data) as PurchaseRecord), installRefused };
   });

@@ -85,6 +85,17 @@ internal fun soundPlaying(
     mic: MicState,
 ): Boolean = playerPlaying || mic.active || external.playing
 
+/**
+ * Whether the session's poll has anything to tick for: a playing player (its position, listen time, the A-B loop,
+ * bookmarks), a capture running or waiting for consent (it can end on its own), or the mic (the same). A paused
+ * player with no live input changes only through events, which wake the poll for one pass.
+ */
+internal fun pollWanted(
+    playerPlaying: Boolean,
+    external: ExternalAudioState,
+    mic: MicState,
+): Boolean = playerPlaying || mic.active || external.active || external.awaitingConsent
+
 /** The libgeode captures the controller drives, apart so a JVM test can stand in for them. */
 internal interface CaptureNatives {
     fun micActive(): Boolean

@@ -40,7 +40,7 @@ moved=$(awk '$1 ~ /^dev\.geode\.engine\.bridge\.[A-Za-z0-9_]*Native$/ && $2 == "
 SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK location not set}}"
 DEXDUMP=$(find "$SDK_ROOT/build-tools" -maxdepth 2 -name dexdump | sort -V | tail -n 1)
 test -n "$DEXDUMP" || fail "dexdump not found under $SDK_ROOT/build-tools"
-NM=$(find "$SDK_ROOT/ndk" -path '*/toolchains/llvm/prebuilt/*/bin/llvm-nm' 2>/dev/null | sort -V | tail -n 1)
+NM=$(find "$SDK_ROOT/ndk" -path '*/toolchains/llvm/prebuilt/*/bin/llvm-nm' 2>/dev/null | sort -V | tail -n 1 || true)
 NM=${NM:-$(command -v llvm-nm || command -v nm)}
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/r8-check.XXXXXX")
 trap 'rm -rf "$work"' EXIT

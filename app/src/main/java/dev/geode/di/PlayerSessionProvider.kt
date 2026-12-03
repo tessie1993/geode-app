@@ -94,6 +94,8 @@ class PlayerSessionProvider
                 session.onStyleLocked = {
                     paywall.open(PaywallTrigger.Feature(ProFeature.PREMIUM_STYLES, styleId = session.pendingUnlockSceneId))
                 }
+                session.allowsCustomShaders = { gate.allows(ProFeature.ADVANCED_CUSTOMIZATION) }
+                session.onCustomShaderLocked = { paywall.open(PaywallTrigger.Feature(ProFeature.ADVANCED_CUSTOMIZATION)) }
                 session.allowsRecording = { gate.allows(ProFeature.STUDIO) }
                 session.renderLimits = { gate.renderLimits.withMark(session.watermarkPrefs.value.value) }
                 session.onRecordingLocked = { paywall.open(PaywallTrigger.Feature(ProFeature.STUDIO)) }

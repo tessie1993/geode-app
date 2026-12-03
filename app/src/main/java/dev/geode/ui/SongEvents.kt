@@ -47,6 +47,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.geode.R
 import dev.geode.engine.bridge.ResponderNative
 import dev.geode.engine.bridge.StyleChipSwitch
@@ -84,12 +87,17 @@ internal fun SongEventsPage(
     var open by rememberSaveable { mutableStateOf("") }
     var adding by rememberSaveable { mutableIntStateOf(-1) }
     var undo by remember { mutableStateOf<RowUndo?>(null) }
-    // The event lights and the cost, as the last frame left them.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // The event lights and the cost, as the last frame left them, read only while the screen is started.
     val status =
-        produceState(FloatArray(0)) {
-            while (true) {
-                value = vm.responderStatus()
-                delay(STATUS_POLL_MS)
+        produceState(FloatArray(0), lifecycle) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    // A new array redraws every light; an unchanged frame keeps the one held.
+                    val next = vm.responderStatus()
+                    if (!next.contentEquals(value)) value = next
+                    delay(STATUS_POLL_MS)
+                }
             }
         }
     Column {

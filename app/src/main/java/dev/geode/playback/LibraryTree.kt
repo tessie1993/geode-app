@@ -1,6 +1,8 @@
 package dev.geode.playback
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import dev.geode.R
@@ -34,15 +36,20 @@ class LibraryTree internal constructor(
     // tracks() used to re-run TrackLibrary + DeviceTrackQuery on every call, and children()/rowsFor()/
     // queueFor() each call it independently, so a single browse of e.g. an album folder scanned the
     // MediaStore several times over. Cache the merged row list per instance (this tree is built once in
-    // PlaybackService.onCreate) and invalidate it from onGetLibraryRoot, the one place Media3 re-enters
-    // browsing from the top.
+    // PlaybackService.onCreate) for as long as a browse goes on: it is dropped when a browser re-enters at
+    // the root ([invalidate]) and once nothing has read it for [TRACKS_HOLD_MS], so the whole library is
+    // not held, growing stale, for the life of the service after one browse, voice search or queue end.
     @Volatile
     private var cachedTracks: List<Row>? = null
+
+    private val releaser = Handler(Looper.getMainLooper())
+    private val release = Runnable { cachedTracks = null }
 
     fun root(): MediaItem = folder(ROOT, context.getString(R.string.app_name), MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
 
     /** Coarse cache invalidation: called when a browser re-enters at the root. */
     fun invalidate() {
+        releaser.removeCallbacks(release)
         cachedTracks = null
     }
 
@@ -203,10 +210,15 @@ class LibraryTree internal constructor(
     ): List<MediaItem> = names.distinct().sortedBy { it.lowercase() }.map { folder(folderId(kind, it), it, mediaType) }
 
     /** Memoised merge of device tracks and imported documents; Media3 calls its callbacks on its own executor. */
-    private fun tracks(): List<Row> =
-        cachedTracks ?: synchronized(this) {
-            cachedTracks ?: scan(context).also { cachedTracks = it }
-        }
+    private fun tracks(): List<Row> {
+        val rows =
+            cachedTracks ?: synchronized(this) {
+                cachedTracks ?: scan(context).also { cachedTracks = it }
+            }
+        releaser.removeCallbacks(release)
+        releaser.postDelayed(release, TRACKS_HOLD_MS)
+        return rows
+    }
 
     private fun rowsFor(uris: List<String>): List<Row> {
         val byUri = tracks().associateBy { it.uri }
@@ -278,6 +290,9 @@ class LibraryTree internal constructor(
 
         /** The id search results hang under; the separator is taken out so the id still splits. */
         private fun searchParent(query: String): String = "$SEARCH/" + query.replace(SEPARATOR, " ").trim()
+
+        /** How long the scanned library is kept after its last read: a browse's taps apart, not the service's life. */
+        internal const val TRACKS_HOLD_MS = 60_000L
 
         private const val RECENT_LIMIT = 50
         private const val SIMILAR_LIMIT = 50

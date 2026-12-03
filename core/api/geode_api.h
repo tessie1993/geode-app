@@ -2225,8 +2225,10 @@ GEODE_API int             geode_link_label(const char* token, char* out, int cap
  * One pairing per process, any thread. open (1) starts it with a fresh code from the OS's secure random, a no-op
  * while open; open (0) closes it. code: the code to show now ("ABC-DEF"; size-query convention, 0 while
  * closed), a new one once the last has lived GEODE_LINK_PAIR_CODE_LIFE_MS. try: one POST on GEODE_LINK_PAIR,
- * its body as typed (at most GEODE_LINK_PAIR_BODY_MAX bytes); returns the status (200 right: a single-session
- * code, spent at once; 403 wrong; 404 closed; 429 too soon after a wrong try or locked out) and on 200 writes
+ * its body as typed (at most GEODE_LINK_PAIR_BODY_MAX bytes) from peer (its IPv4 address in host order, 0 =
+ * unknown: wrong tries are counted by peer, so one device cannot lock the others out); returns the status (200
+ * right: a single-session code, spent at once; 403 wrong; 404 closed; 429 too soon after a wrong try or locked
+ * out) and on 200 writes
  * the token's path "/<token>/" into out, NUL-terminated (cap at least GEODE_LINK_TOKEN_CHARS + 3; a try spends
  * the code, so it is no size query). Clocks
  * are one monotonic clock in ms. */
@@ -2235,7 +2237,8 @@ GEODE_API int             geode_link_label(const char* token, char* out, int cap
 GEODE_API int             geode_link_pair_url(uint32_t address, int port, char* out, int cap);
 GEODE_API void            geode_link_pair_open(int open, int64_t now_ms);
 GEODE_API int             geode_link_pair_code(int64_t now_ms, char* out, int cap);
-GEODE_API int             geode_link_pair_try(const char* typed, int64_t now_ms, const char* token, char* out, int cap);
+GEODE_API int             geode_link_pair_try(uint32_t peer, const char* typed, int64_t now_ms, const char* token, char* out,
+                                              int cap);
 /* Who may connect, by source address, before a byte is read (LinkShare's admit): IPv4 in host order, 0 =
  * unknown; prefix the bound address's prefix length; wants GEODE_LINK_WANT_* bits. A TV cast admits the Cast
  * device's address alone (the bound subnet when the SDK names none), a live link any site-local peer on the

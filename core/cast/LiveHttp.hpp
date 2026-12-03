@@ -103,8 +103,9 @@ public:
     // The answer to a browser's WebRTC offer into out: >= 0, or a negative GEODE_WEBRTC_REFUSED_*.
     using Answer = std::function<int(std::string_view offer, std::string& out)>;
 
-    // One try of the code a computer typed on the short link's page, at nowMs: a share::pair::Result.
-    using Pair = std::function<int(std::string_view typed, int64_t nowMs)>;
+    // One try of the code a computer at peer (IPv4, host order, 0 = unknown) typed on the short link's page, at
+    // nowMs: a share::pair::Result.
+    using Pair = std::function<int(uint32_t peer, std::string_view typed, int64_t nowMs)>;
 
     // token: the stream's path token (share::kTokenChars lowercase hex). nowMs: a monotonic clock in ms, the
     // one the connections' deadlines are on. pair: the typed path's pairing; with none, every try finds it closed.
@@ -115,7 +116,7 @@ public:
     // it; each of its writes has its own deadline), then ends the response and reads what the client still
     // sends until it closes, briefly, so the close is clean. True when a file was served (200): the caller
     // counts a TV's fetch by it. Never throws.
-    bool serve(Connection& connection, int64_t deadlineMs);
+    bool serve(Connection& connection, int64_t deadlineMs, uint32_t peer = 0);
 
     // Ends every feed at its next look.
     void stop() { stopped_.store(true); }
@@ -124,10 +125,10 @@ public:
     int64_t notFound() const { return notFound_.load(); }
 
 private:
-    bool answer(Connection& connection, int64_t deadlineMs);
+    bool answer(Connection& connection, int64_t deadlineMs, uint32_t peer);
     bool feed(Connection& connection, bool sendBody, int64_t deadlineMs);
     bool offer(Connection& connection, RequestReader& reader, const Request& request, int64_t deadlineMs);
-    bool pair(Connection& connection, RequestReader& reader, const Request& request, int64_t deadlineMs);
+    bool pair(Connection& connection, RequestReader& reader, const Request& request, int64_t deadlineMs, uint32_t peer);
     // A POST's body, of the length its headers announce and at most max, into body. False when there is none
     // to hand on: no length (answered 411 on resource), a length refused (413), or a client that stopped.
     bool postBody(Connection& connection, RequestReader& reader, const Request& request,

@@ -118,6 +118,14 @@ jobs:
         if: success() || failure()
         run: ./gradlew :app:testDebugUnitTest --continue --stacktrace --no-daemon
 
+      # Nothing else builds app/src/androidTest: without this a device test that no longer compiles goes unseen.
+      # Compiles; runs nothing.
+      - name: Compile device tests
+        if: success() || failure()
+        run: >-
+          ./gradlew :app:compileDebugAndroidTestSources :app:checkDebugAndroidTestDuplicateClasses
+          :app:processDebugAndroidTestManifest --stacktrace --no-daemon
+
       - name: detekt
         if: success() || failure()
         run: ./gradlew :app:detekt --continue --stacktrace --no-daemon

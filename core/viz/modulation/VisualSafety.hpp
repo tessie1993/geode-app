@@ -28,7 +28,8 @@ constexpr float kMaxBloom = 0.6f;
 constexpr float kReducedMotionScale = 0.4f;
 // The screen effects' modulation depth (Edge glow, Halftone): how far every wave, envelope, route, response and knob
 // together may move each from what the user set. Measured, not guessed: at these depths the composite's frame changes by
-// at most kMaxFlashDepth of its linear relative luminance on the styles glslcheck --flash renders (its README table).
+// at most kMaxFlashDepth of its linear relative luminance on the styles glslcheck --flash renders (#1510 lists them),
+// kifs, the busiest, the worst: +18% at Edge glow 0.2 at 1080 x 2400.
 constexpr float kMaxEdgeGlowSwing = 0.2f;
 constexpr float kMaxHalftoneSwing = 1.0f;
 

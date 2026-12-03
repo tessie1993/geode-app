@@ -108,7 +108,7 @@ jobs:
         run: |
           set -euo pipefail
           deps=$(./gradlew :app:dependencies --configuration releaseRuntimeClasspath --no-daemon -q)
-          banned='okhttp|retrofit|ktor|cronet|volley|firebase-(analytics|crashlytics|messaging|perf|config|installations|auth|firestore|database|storage|appcheck|inappmessaging|dynamic-links|ml)|play-services-ads|play-services-measurement|play-services-analytics|crashlytics|sentry|appsflyer|adjust|webrtc|libjingle|io\.getstream|livekit|twilio|agora|org\.jitsi'
+          banned='okhttp|retrofit|ktor|cronet|volley|firebase-(analytics|crashlytics|messaging|perf|config|installations|auth|firestore|database|storage|appcheck|inappmessaging|dynamic-links|ml)|games-performance-tuner|play-services-ads|play-services-measurement|play-services-analytics|crashlytics|sentry|appsflyer|adjust|webrtc|libjingle|io\.getstream|livekit|twilio|agora|org\.jitsi'
           if echo "$deps" | grep -iE "$banned"; then
             echo "::error::A networking, analytics or ads SDK is in the release build; Cast to TV is the only internet use."; exit 1
           fi

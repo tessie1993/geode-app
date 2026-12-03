@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The promises Play and the privacy policy rest on, read from a merged manifest: INTERNET only
-# with the Cast service, no AD_ID, Play Billing present, Android TV's declarations (no required
+# with the Cast service, no AD_ID, Play Billing present, the audio category, Android TV's declarations (no required
 # hardware feature, the TV launcher entry, its banner), targetSdk at Play's floor. For the
 # release manifest also: every permission is listed in tools/release-permissions.txt.
 #
@@ -20,6 +20,13 @@ if grep -q 'com.google.android.gms.permission.AD_ID' "$manifest"; then
 fi
 grep -q 'com.android.vending.BILLING' "$manifest" \
   || { echo "::error::Play Billing's BILLING permission is missing from the merged manifest"; exit 1; }
+# A music app that draws through GameActivity, not a game: the launcher, Play and OEM game spaces
+# go by the category, and Game Mode interventions (FPS override, downscaling) only reach games.
+grep -q 'android:appCategory="audio"' "$manifest" \
+  || { echo "::error::The merged manifest's appCategory is not audio"; exit 1; }
+if grep -q 'android.game_mode_config' "$manifest"; then
+  echo "::error::The merged manifest declares a Game Mode config; the app is not a game."; exit 1
+fi
 # Android TV (TV app quality, TV-ML and TV-MT): a library manifest must not make a hardware feature
 # required, or Play hides the app from every TV; the TV launcher entry and its banner must survive
 # the merge. TelevisionManifestTest holds the main manifest to the same before any build.

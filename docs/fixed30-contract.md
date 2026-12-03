@@ -22,7 +22,7 @@ The live visualizer always targets **30 FPS from creation**. This covers the in-
 - Refresh callbacks update the actual display period only. They do not change the render rate or trigger per-frame mode requests.
 - One frame budget remains derived in `SwapPace.hpp`.
 - ADPF CPU/GPU work hints remain scheduling aids only.
-- Game Mode config sets `supportsBatteryGameMode=false`, `supportsPerformanceGameMode=false`, `allowGameDownscaling=false`, and `allowGameFpsOverride=false`.
+- The app category stays `audio`, so Game Mode interventions (FPS override, downscaling) do not apply and no Game Mode config ships.
 - No thermal/load-driven FPS or quality scaling is introduced.
 
 ## Render FPS versus physical panel refresh rate
@@ -65,7 +65,7 @@ The physical panel may move between these rates while the stage remains live. Th
 - SwapPace tests: the fixed 30 FPS interval and whole-refresh budgets on 60/90/120 Hz physical-panel timing cases.
 - PerformanceStore tests: legacy and malformed stored FPS values migrate to 30; the UI has no FPS selector.
 - Swappy integration review: the interval is set before `SwappyGL_setWindow`.
-- Manifest test: Game Mode opt-outs are present.
+- Manifest test: the app category is `audio` and no Game Mode config is declared.
 - Device/CI Perfetto check: stable approximately 30 FPS with no competing Compose refresh-rate vote. The panel’s physical refresh rate may legitimately be higher.
 
 ## References

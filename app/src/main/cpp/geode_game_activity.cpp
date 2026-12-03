@@ -39,7 +39,12 @@ public:
 
     void unbind(geode_stage* stage = nullptr) {
         if (!stage_ || (stage && stage_ != stage)) return;
-        // The C handle is id-based and ignores a Stage that has already closed.
+        // The window's destroy callback cannot reach a stage unbound here, and nothing may draw into
+        // the window once that callback returns, so the stage lets go of it now. The C handle is
+        // id-based and ignores a Stage that has already closed.
+        if (window_ && !geode_stage_set_window_sync(stage_, nullptr, 0, 0)) {
+            logWarning("stage did not detach from the window when unbound");
+        }
         stage_ = nullptr;
     }
 
@@ -84,15 +89,14 @@ public:
         pendingRedraw_ = false;
     }
 
-    void trim(int level) { geode_memory_trim(level); }
-
 private:
     void replay() {
         if (!stage_ || !window_) return;
         geode_stage_set_window(stage_, window_, width_, height_);
+        // The framework's redraw request returned long ago; nobody waits on this frame.
         if (pendingRedraw_) {
             pendingRedraw_ = false;
-            if (!geode_stage_redraw_sync(stage_)) logWarning("stage did not acknowledge a pending redraw");
+            geode_stage_redraw(stage_);
         }
     }
 
@@ -129,23 +133,6 @@ GameActivityHost* hostOf(GameActivity* activity) {
     return activity ? static_cast<GameActivityHost*>(activity->instance) : nullptr;
 }
 
-void onStart(GameActivity*) {}
-void onResume(GameActivity*) {}
-void onPause(GameActivity*) {}
-void onStop(GameActivity*) {}
-
-void onWindowFocusChanged(GameActivity*, bool) {}
-void onConfigurationChanged(GameActivity*) {}
-void onWindowInsetsChanged(GameActivity*) {}
-void onContentRectChanged(GameActivity*, const ARect*) {}
-void onSoftwareKeyboardVisibilityChanged(GameActivity*, bool) {}
-
-bool onTouchEvent(GameActivity*, const GameActivityMotionEvent*) { return false; }
-bool onKeyDown(GameActivity*, const GameActivityKeyEvent*) { return false; }
-bool onKeyUp(GameActivity*, const GameActivityKeyEvent*) { return false; }
-void onTextInputEvent(GameActivity*, const GameTextInputState*) {}
-bool onEditorAction(GameActivity*, int) { return false; }
-
 void onNativeWindowCreated(GameActivity* activity, ANativeWindow* window) {
     if (auto* host = hostOf(activity)) host->windowCreated(window);
 }
@@ -160,10 +147,6 @@ void onNativeWindowRedrawNeeded(GameActivity* activity, ANativeWindow* window) {
 
 void onNativeWindowDestroyed(GameActivity* activity, ANativeWindow* window) {
     if (auto* host = hostOf(activity)) host->windowDestroyed(window);
-}
-
-void onTrimMemory(GameActivity* activity, int level) {
-    if (auto* host = hostOf(activity)) host->trim(level);
 }
 
 void onDestroy(GameActivity* activity) {
@@ -187,26 +170,13 @@ extern "C" __attribute__((visibility("default"))) void GameActivity_onCreate(Gam
 
     GameActivityCallbacks* callbacks = activity->callbacks;
     *callbacks = GameActivityCallbacks{};
-    callbacks->onStart = onStart;
-    callbacks->onResume = onResume;
-    callbacks->onPause = onPause;
-    callbacks->onStop = onStop;
+    // Every other callback stays null: the library returns false for input (it falls through to
+    // the Activity and Compose) and skips marshalling an event nobody reads. GeodeApp trims memory.
     callbacks->onDestroy = onDestroy;
-    callbacks->onWindowFocusChanged = onWindowFocusChanged;
     callbacks->onNativeWindowCreated = onNativeWindowCreated;
     callbacks->onNativeWindowResized = onNativeWindowResized;
     callbacks->onNativeWindowRedrawNeeded = onNativeWindowRedrawNeeded;
     callbacks->onNativeWindowDestroyed = onNativeWindowDestroyed;
-    callbacks->onConfigurationChanged = onConfigurationChanged;
-    callbacks->onTrimMemory = onTrimMemory;
-    callbacks->onTouchEvent = onTouchEvent;
-    callbacks->onKeyDown = onKeyDown;
-    callbacks->onKeyUp = onKeyUp;
-    callbacks->onTextInputEvent = onTextInputEvent;
-    callbacks->onWindowInsetsChanged = onWindowInsetsChanged;
-    callbacks->onContentRectChanged = onContentRectChanged;
-    callbacks->onSoftwareKeyboardVisibilityChanged = onSoftwareKeyboardVisibilityChanged;
-    callbacks->onEditorAction = onEditorAction;
 }
 
 void geode_game_activity_bind_stage(geode_stage* stage) {

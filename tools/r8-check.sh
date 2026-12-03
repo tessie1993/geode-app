@@ -13,6 +13,9 @@
 #    RegisterNatives), so every native method left in dev.geode.* must still be called what its
 #    Java_... function is called. A renamed class or method is an UnsatisfiedLinkError on first use.
 #    Unused natives may be removed; the bridge classes that remain must keep their names.
+# 4. GameActivity's native half, linked into libgeode.so, finds its Java members by name
+#    (RegisterNatives, GetMethodID, GetFieldID) and aborts the process on a miss. The library marks
+#    them @Keep; this proves the rules that honour @Keep were in force.
 set -euo pipefail
 variant=${1:?usage: tools/r8-check.sh <variant> <apk-or-aab>}
 archive=${2:?usage: tools/r8-check.sh <variant> <apk-or-aab>}
@@ -77,3 +80,21 @@ if missing:
     sys.exit(1)
 print('JNI bridge: %d native methods in the dex, each with its Java_ function in libgeode.so' % len(natives))
 PY
+
+for dex in "$work"/classes*.dex; do "$DEXDUMP" "$dex"; done | awk '
+  /^[ \t]+#[0-9]+[ \t]+: \(in Lcom\/google\/androidgamesdk\// { cls = $0; sub(/^.*\(in L/, "", cls); sub(/;\).*$/, "", cls) }
+  /^[ \t]+#[0-9]+[ \t]+: \(in L/ && $0 !~ /androidgamesdk/ { cls = "" }
+  /^[ \t]+name[ \t]+: \047/ && cls != "" { name = $0; sub(/^[^\047]*\047/, "", name); sub(/\047.*$/, "", name); print cls "." name }' | sort -u > "$work/gamesdk"
+missing=""
+for member in \
+  GameActivity.{initializeNativeCode,terminateNativeCode,onStartNative,onResumeNative,onSaveInstanceStateNative,onPauseNative,onStopNative} \
+  GameActivity.{onConfigurationChangedNative,onTrimMemoryNative,onWindowFocusChangedNative,onSurfaceCreatedNative,onSurfaceChangedNative} \
+  GameActivity.{onSurfaceRedrawNeededNative,onSurfaceDestroyedNative,onTouchEventNative,onKeyDownNative,onKeyUpNative,onTextInputEventNative} \
+  GameActivity.{setInputConnectionNative,onWindowInsetsChangedNative,onContentRectChangedNative,onSoftwareKeyboardVisibilityChangedNative} \
+  GameActivity.{onEditorActionNative,setWindowFlags,getWindowInsets,getWaterfallInsets,setImeEditorInfoFields} \
+  gametextinput/InputConnection.{setState,setSoftKeyboardActive,restartInput} \
+  gametextinput/State.{text,selectionStart,selectionEnd,composingRegionStart,composingRegionEnd,"<init>"}; do
+  grep -qxF "com/google/androidgamesdk/$member" "$work/gamesdk" || missing="$missing $member"
+done
+[ -z "$missing" ] || fail "R8 removed or renamed what GameActivity's native code finds by name:$missing"
+echo "GameActivity: every Java member its native code looks up is in the dex under its own name."

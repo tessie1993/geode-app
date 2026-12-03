@@ -1,12 +1,16 @@
 #include "viz/director/DirectorStyle.hpp"
 
 #include <algorithm>
+#include <atomic>
+#include <cmath>
 #include <cstdint>
 #include <mutex>
 #include <optional>
 #include <string>
 #include <vector>
 
+#include "viz/director/AutoPlan.hpp"
+#include "viz/director/TransitionChoice.hpp"
 #include "viz/styles/catalogue/Catalogue.hpp"
 
 namespace geode::viz::director {
@@ -15,6 +19,8 @@ namespace {
 
 std::mutex gLock;
 std::optional<StyleIntent> gIntent;  // guarded by gLock
+std::atomic<float> gLeanTarget{-1.0f};
+std::atomic<float> gLeanStrength{0.0f};
 
 // splitmix64's finaliser, which spreads the intent's draw over a style's entries.
 uint64_t spread(uint64_t x) {
@@ -65,10 +71,62 @@ int familyOf(const std::string& id) {
     return -1;
 }
 
+// Whether `intent` leans its step toward the music's energy.
+bool leans(const StyleIntent* intent) { return intent != nullptr && intent->energy >= 0.0f && intent->match > 0.0f; }
+
+// One of `found` (pool entries, nearest along the way first), weighted by how near each style's energy is to the
+// intent's and by its place along the way, from the intent's draw.
+int chooseByEnergy(const std::vector<std::string_view>& pool, const std::vector<int>& found, const StyleIntent& intent) {
+    std::vector<double> w(found.size());
+    double total = 0.0;
+    double along = 1.0;
+    const style_energy::Lean lean{intent.energy, intent.match};
+    for (size_t k = 0; k < found.size(); ++k) {
+        w[k] = along * static_cast<double>(lean.weightOf(pool[static_cast<size_t>(found[k])]));
+        total += w[k];
+        along *= kAlong;
+    }
+    if (!(total > 0.0)) return found.front();
+    double at = static_cast<double>(spread(intent.draw ^ 0xE7037ED1A0B428DBull) >> 11) * 0x1.0p-53 * total;
+    for (size_t k = 0; k < found.size(); ++k) {
+        if (at < w[k]) return found[k];
+        at -= w[k];
+    }
+    return found.back();
+}
+
+// Leaning: of each of the next kFamilies families after `from`'s that the pool holds a style of, the style nearest the
+// music's energy, family by family, appended to `found` (no entry twice).
+void familyBest(const std::vector<std::string_view>& pool, const std::string& from, int onScreen, uint64_t draw, Skip skip,
+                const StyleIntent& lean, std::vector<int>& found) {
+    const auto& families = catalogue::pickerFamilies();
+    const int count = static_cast<int>(families.size());
+    const int at = familyOf(from);
+    int taken = 0;
+    for (int k = 1; k <= count && taken < kFamilies; ++k) {
+        const int f = ((at + k) % count + count) % count;
+        if (f == at) continue;
+        int best = -1;
+        float bestFar = 2.0f;
+        for (const std::string& id : families[static_cast<size_t>(f)].ids) {
+            const int i = entryOf(pool, id, onScreen, draw, skip);
+            const float far = std::fabs(style_energy::of(id) - lean.energy);
+            if (i >= 0 && far < bestFar) {
+                bestFar = far;
+                best = i;
+            }
+        }
+        if (best < 0) continue;
+        ++taken;
+        if (std::find(found.begin(), found.end(), best) == found.end()) found.push_back(best);
+    }
+}
+
 // The next style along the catalogue's order from `from` that the pool holds and is not `from`. With none, and
-// `from` listed more than once (a pool of saved looks of one style alone), another of its own entries.
+// `from` listed more than once (a pool of saved looks of one style alone), another of its own entries. Leaning
+// (`lean`), one of the next kCandidates along or of the next kFamilies families' nearest styles, by energy.
 int progress(const std::vector<std::string_view>& pool, const std::string& from, int onScreen, uint64_t draw,
-             Skip skip = {}) {
+             Skip skip = {}, const StyleIntent* lean = nullptr) {
     const auto& all = catalogue::allIds();
     const int n = static_cast<int>(all.size());
     if (n == 0) return kKeep;
@@ -80,19 +138,32 @@ int progress(const std::vector<std::string_view>& pool, const std::string& from,
             break;
         }
     }
+    std::vector<int> found;
     for (int j = 1; j <= n; ++j) {
         const std::string& next = all[static_cast<size_t>(((at + j) % n + n) % n)];
         if (next == known) continue;
         const int i = entryOf(pool, next, onScreen, draw, skip);
-        if (i >= 0) return i;
+        if (i < 0) continue;
+        if (!leans(lean)) return i;
+        found.push_back(i);
+        if (static_cast<int>(found.size()) == kCandidates) break;
     }
+    if (leans(lean)) familyBest(pool, from, onScreen, draw, skip, *lean, found);
+    if (!found.empty()) return chooseByEnergy(pool, found, *lean);
     if (skip.bag != nullptr) return kKeep;
     return entriesOf(pool, known) > 1 ? entryOf(pool, known, onScreen, draw) : kKeep;
 }
 
-// The first style the pool holds in the family after `from`'s, family by family.
+// The first style the pool holds in the family after `from`'s, family by family. Leaning (`lean`), one of the next
+// kFamilies families' styles nearest the music's energy, by energy.
 int leap(const std::vector<std::string_view>& pool, const std::string& from, int onScreen, uint64_t draw,
-         Skip skip = {}) {
+         Skip skip = {}, const StyleIntent* lean = nullptr) {
+    if (leans(lean)) {
+        std::vector<int> found;
+        familyBest(pool, from, onScreen, draw, skip, *lean, found);
+        if (!found.empty()) return chooseByEnergy(pool, found, *lean);
+        return progress(pool, from, onScreen, draw, skip, lean);
+    }
     const auto& families = catalogue::pickerFamilies();
     const int count = static_cast<int>(families.size());
     const int at = familyOf(from);
@@ -142,8 +213,8 @@ int rule(const StyleIntent& intent, const std::vector<std::string_view>& pool, i
     switch (intent.kind) {
         case StyleIntent::Kind::Return:
             return intent.remembered.empty() ? progress(pool, from, onScreen, intent.draw) : returnTo(pool, intent, from, onScreen);
-        case StyleIntent::Kind::Leap: return leap(pool, from, onScreen, intent.draw, skip);
-        case StyleIntent::Kind::Progress: return progress(pool, from, onScreen, intent.draw, skip);
+        case StyleIntent::Kind::Leap: return leap(pool, from, onScreen, intent.draw, skip, &intent);
+        case StyleIntent::Kind::Progress: return progress(pool, from, onScreen, intent.draw, skip, &intent);
         case StyleIntent::Kind::None: break;
     }
     return kNoIntent;
@@ -202,6 +273,73 @@ int pickFor(const StyleIntent& intent, std::string_view ids, int onScreen, style
     if (!steps || pick < 0) pick = rule(intent, pool, onScreen, Skip{});
     if (bag != nullptr && pick >= 0 && pick < static_cast<int>(pool.size())) bag->took(pool[static_cast<size_t>(pick)]);
     return pick;
+}
+
+void publishLean(const style_energy::Lean& lean) {
+    gLeanTarget.store(std::isfinite(lean.target) ? lean.target : -1.0f, std::memory_order_relaxed);
+    gLeanStrength.store(std::isfinite(lean.strength) ? lean.strength : 0.0f, std::memory_order_relaxed);
+}
+
+style_energy::Lean publishedLean() {
+    return {gLeanTarget.load(std::memory_order_relaxed), gLeanStrength.load(std::memory_order_relaxed)};
+}
+
+int drawLeaning(style_bag::Bag& bag, std::string_view ids, int onScreen, const style_energy::Lean& lean) {
+    const std::vector<std::string_view> pool = poolOf(ids);
+    if (!lean.on()) return bag.pick(pool, onScreen);
+    return bag.pick(pool, onScreen, [&lean](std::string_view id) { return lean.weightOf(id); });
+}
+
+int autoPick(std::string_view ids, int onScreen, bool directorMoment, uint64_t seed) {
+    // Auto's no-repeat bag (viz/director/StyleBag): a draw takes a style not played this round, and a moment's step
+    // along the catalogue passes the played ones. Seeded by the play's seed once the director has one, so a play draws
+    // its own order.
+    auto& shared = style_bag::detail::shared();
+    std::lock_guard<std::mutex> lock(shared.lock);
+    if (seed != 0 && seed != shared.seed) {
+        shared.seed = seed;
+        shared.bag.reseed(seed);
+    }
+    if (directorMoment) {
+        shared.momentPool.assign(ids.data(), ids.size());
+        bool drop = false;
+        const int pick = pickStyle(ids, onScreen, &shared.bag, &drop);
+        if (pick != kNoIntent) {
+            // The moment this pick answers names the change the shell marks next: another renderer's take since then
+            // (a Cast fallback's) does not.
+            transition_choice::noteMoment(drop);
+            return pick;
+        }
+    }
+    return drawLeaning(shared.bag, ids, onScreen, publishedLean());
+}
+
+std::string foresee(const StyleIntent& intent) {
+    if (intent.kind == StyleIntent::Kind::None) return {};
+    std::string ids;
+    style_bag::Bag bag;
+    {
+        auto& shared = style_bag::detail::shared();
+        std::lock_guard<std::mutex> lock(shared.lock);
+        if (shared.momentPool.empty()) return {};
+        ids = shared.momentPool;
+        bag = shared.bag;
+    }
+    const std::vector<std::string_view> pool = poolOf(ids);
+    // The style on screen is the director's word for it, as the moment's pick will read it.
+    int onScreen = -1;
+    for (size_t i = 0; i < pool.size(); ++i) {
+        if (!intent.from.empty() && pool[i] == intent.from) {
+            onScreen = static_cast<int>(i);
+            break;
+        }
+    }
+    const int pick = pickFor(intent, ids, onScreen, &bag);
+    if (pick < 0 || pick >= static_cast<int>(pool.size()) || pick == onScreen) return {};
+    std::string id(pool[static_cast<size_t>(pick)]);
+    // Off since that pool was drawn (quarantined on this driver): the moment's own pool will not hold it either.
+    if (auto_plan::refused({}).count(id) != 0) return {};
+    return id;
 }
 
 }  // namespace geode::viz::director

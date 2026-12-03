@@ -8,6 +8,7 @@
 #include "sound/SoundFrame.h"
 #include "viz/CameraRig.hpp"
 #include "viz/director/DirectorTuning.hpp"
+#include "viz/director/StyleEnergy.hpp"
 #include "viz/params/Params.hpp"
 
 namespace geode::viz {
@@ -111,7 +112,20 @@ struct StyleIntent {
     uint64_t draw = 0;
     // The moment was a drop's: Auto's change for it cuts on the beat (viz/director/ChangeGate).
     bool drop = false;
+    // The energy the music asks of the style, 0..1 (sectionEnergy; kDropEnergy at a drop), -1 for none (no tempo or
+    // no Form heard: the step is as it was), and how strongly (Tune::EnergyMatch). A step along the catalogue or a
+    // leap leans toward it (viz/director/StyleEnergy).
+    float energy = -1.0f;
+    float match = 0.0f;
+    bool operator==(const StyleIntent&) const = default;
 };
+
+// The energy a drop's style is drawn toward.
+constexpr float kDropEnergy = 0.9f;
+// The energy the music asks of a new style now, 0..1: Form's section state (an intro or a breakdown low, a verse
+// between, a build high, a drop the top), with the feeling's energy and the loudness trend (energyTrend, 0.5 steady).
+// -1 when Form cannot be read: no tempo heard (Form counts its bars on the beat) or a state it never reports.
+float sectionEnergy(int sectionState, bool formKnown, float feelingEnergy, float energyTrend);
 }  // namespace director
 
 class Director {
@@ -177,6 +191,18 @@ public:
     }
     // Which style the last style moment asks for.
     const director::StyleIntent& styleIntent() const { return intent_; }
+    // The energy the music asks of a new style on the last frame (director::sectionEnergy), -1 for none.
+    float sectionEnergy() const { return sectionEnergy_; }
+    // What a draw of Auto's (its timer, its playlist) leans toward now: the music's energy at the tuning's strength,
+    // while the director drives; none otherwise.
+    style_energy::Lean energyLean() const;
+    // Form hears a build: its state is a build, or the build is up past Form's event floor (a drop may follow).
+    bool building() const { return building_; }
+    // The style moment a drop would make now, while the director drives and Form can be read (Kind::None otherwise):
+    // what the renderer's drop warm stages ahead of the drop while a build is heard, here or in the analysis ahead
+    // (viz/director/DropWarm). The same intent the drop's commit makes, if nothing else commits first and the drop
+    // opens a section.
+    director::StyleIntent foreseenDrop() const;
     void reset();
 
     // Exposed for tests: the look this feeling would get on commit number `index`.
@@ -217,6 +243,8 @@ private:
     void forgetSections();
     // The intent of the style moment just committed.
     void intend(director::StyleIntent::Kind kind, int section);
+    // The intent a style moment of `kind` makes at commit number `commit`.
+    director::StyleIntent intentFor(director::StyleIntent::Kind kind, int section, int commit, bool drop) const;
 
     sound::Emotion::State feeling_{};  // the engine's, as this step heard it
     DirectorConfig config_;
@@ -277,6 +305,10 @@ private:
     int phrases_ = 0;
     // The metre the beat grid reads (viz/modulation/BeatGrid), for where the phrase is.
     int meter_ = 4;
+    // The music's energy for a new style, Form readable (a tempo heard), and a build heard, as of the last frame.
+    float sectionEnergy_ = -1.0f;
+    bool formKnown_ = false;
+    bool building_ = false;
 };
 
 namespace director {

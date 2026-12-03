@@ -657,7 +657,7 @@ void Renderer::trimScenes(const std::string& keepId, TrimShed shed) {
         layerId = layerSceneId_;
     }
     const auto pinned = [&](const std::string& id) {
-        if (id == keepId || id == requestedId || id == layerId || id == bornSceneId_) return true;
+        if (id == keepId || id == requestedId || id == layerId || id == bornSceneId_ || id == dropWarm_.id()) return true;
         const Scene* s = builtScene(id);
         return s != nullptr && (s == activeScene_ || s == outgoingScene_ || s == layerScene_);
     };

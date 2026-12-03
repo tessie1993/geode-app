@@ -113,6 +113,27 @@ int main() {
           "a pick by hand reaches every renderer with its style");
     check(tc::takeHandPick(screenHands).empty(), "once");
 
+    // The event a change answers picks how it plays: a drop fast on its beat, a breakdown or an outro slow.
+    using E = tc::Event;
+    check(tc::eventOf(tc::kDrop, GEODE_SECTION_DROP) == E::Drop && tc::eventOf(tc::kLook, GEODE_SECTION_BREAKDOWN) == E::Ease &&
+              tc::eventOf(tc::kTick, GEODE_SECTION_OUTRO) == E::Ease && tc::eventOf(tc::kLook, GEODE_SECTION_VERSE) == E::Plain &&
+              tc::eventOf(tc::kLook, -1) == E::Plain,
+          "a drop's change, an ease back, anything else");
+    check(tc::eventOf(tc::kNotAuto, GEODE_SECTION_BREAKDOWN) == E::Plain, "a change by hand plays as the user set it");
+    const float beat128 = 60.0f / 128.0f;
+    check(tc::eventMs(1700, true, E::Drop, beat128) == 469, "a drop fades over one beat");
+    check(tc::eventMs(1700, true, E::Drop, 60.0f / 60.0f) == tc::kDropMaxMs && tc::eventMs(1700, true, E::Drop, 60.0f / 200.0f) == 300,
+          "held to half a second, a fast beat's own");
+    check(tc::eventMs(1700, true, E::Drop, 0.05f) == tc::kDropMinMs, "never under the shortest fade: no hard cut");
+    check(tc::eventMs(250, true, E::Drop, beat128) == 250, "never longer than the user's own length");
+    check(tc::eventMs(1700, true, E::Drop, 0.0f) == tc::kDropNoBeatMs, "with no beat, a short fade");
+    check(tc::eventMs(1700, true, E::Ease, beat128) == 4320 && tc::eventMs(4000, true, E::Ease, beat128) == tc::kMaxMs,
+          "an ease back fades longer than Auto's, at most 5 s");
+    check(tc::eventMs(1700, true, E::Plain, beat128) == tc::durationMs(1700, true), "anything else as before");
+    check(std::string(tc::eventId("random", E::Drop)) == "zoom" && std::string(tc::eventId("random", E::Ease)) == "fade" &&
+              std::string(tc::eventId("random", E::Plain)).empty() && std::string(tc::eventId("melt", E::Drop)).empty(),
+          "under random a drop zooms and an ease fades; a transition the user chose is theirs");
+
     if (failures == 0) std::printf("transition_choice_test: all passed\n");
     return failures == 0 ? 0 : 1;
 }

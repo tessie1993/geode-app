@@ -221,6 +221,7 @@ add_library(geode_core STATIC
     viz/director/DirectorReach.cpp
     viz/director/DirectorStyle.cpp
     viz/director/DirectorTuning.cpp
+    viz/director/StyleEnergy.cpp
     viz/LayerPick.cpp
     viz/LayerState.cpp
     viz/passes/UiBlurPass.cpp

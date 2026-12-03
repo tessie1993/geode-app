@@ -89,6 +89,7 @@ struct Renderer {
         // driver compiles a staged program in the background between frames).
         bool layerGuarded = false;
         bool heldGuarded = false;
+        bool warmGuarded = false;
         float t = 0.0f;
         cg::Grid grid;
     };
@@ -108,6 +109,7 @@ struct Renderer {
     // A secondary target (the layer, Liquid's next style): staged through the same slot once the requested style is
     // whole, as resolveLayerScene's readySecondary does (`requestedPending_` false), drawn once built.
     std::string layer;
+    std::string warm;
     std::string quarantineDir;
     int buildFrames = 3;
     int stagingLeft = 0;
@@ -137,10 +139,11 @@ struct Renderer {
     Frame frame(bool moment = false) {
         Frame out;
         out.t = t;
-        if (quarantine != nullptr) quarantine->frame(staging, t, sw.held());
+        if (quarantine != nullptr) quarantine->frame(staging, t, sw.held(), warm);
         if (!quarantineDir.empty()) {
             out.layerGuarded = armedOnDisk(quarantineDir, layer);
             out.heldGuarded = armedOnDisk(quarantineDir, asked);
+            out.warmGuarded = !warm.empty() && armedOnDisk(quarantineDir, warm);
         }
         const cg::Grid grid = cg::gridOf(gridAt(t, bpm), meter);
         out.grid = grid;
@@ -163,6 +166,8 @@ struct Renderer {
             out.switched = true;
         }
         if (!layer.empty() && built.count(asked) != 0 && stage(layer) && quarantine != nullptr) quarantine->drew(layer);
+        // A drop's style warmed during a build (viz/director/DropWarm): staged as the layer is, drawn only once asked.
+        if (!warm.empty() && warm != asked && built.count(asked) != 0 && layer.empty()) stage(warm);
         if (quarantine != nullptr && !active.empty()) quarantine->drew(active);
         drawn = sw.params(askedParams);
         if (morphAsked && !sw.holdsMorph()) {
@@ -457,6 +462,39 @@ void testASecondaryStagedDuringTheHoldStaysGuarded() {
     fs::remove_all(fs::path(dir).parent_path().parent_path(), ec);
 }
 
+// A drop's style warmed during a build (viz/director/DropWarm) is built long before it draws: it stays guarded by the
+// crash quarantine every frame from its build to its first draw at the drop, as a held style does (#1442).
+void testTheDropsWarmStyleStaysGuarded() {
+    const std::string dir = freshDir();
+    StyleQuarantine q;
+    q.open(dir, "test", 0);
+    Renderer r = started(at(1, 1.5f));
+    r.quarantine = &q;
+    r.quarantineDir = dir;
+    r.warm = "dropstyle";
+    while (r.built.count("dropstyle") == 0 && r.t < 5.0f) r.frame();
+    check(r.built.count("dropstyle") != 0, "the warm style builds once the requested one is whole");
+    bool guarded = true;
+    for (int i = 0; i < 300; ++i) guarded = r.frame().warmGuarded && guarded;
+    check(guarded, "it stays guarded through the five seconds of build before the drop");
+    // The drop: Auto asks for it, on the drop's beat.
+    r.asked = "dropstyle";
+    r.cause = tc::kDrop;
+    bool firstDrawGuarded = false;
+    while (r.t < 12.0f) {
+        const auto f = r.frame();
+        if (f.switched) {
+            firstDrawGuarded = armedOnDisk(dir, "dropstyle");
+            break;
+        }
+    }
+    check(firstDrawGuarded, "and is still guarded at its first draw");
+    r.quarantine = nullptr;
+    q.release();
+    std::error_code ec;
+    fs::remove_all(fs::path(dir).parent_path().parent_path(), ec);
+}
+
 }  // namespace
 
 int main() {
@@ -468,6 +506,7 @@ int main() {
     testSameStyleSavedLook();
     testMomentArrivesLate();
     testTheHeldStyleStaysGuarded();
+    testTheDropsWarmStyleStaysGuarded();
     if (failures != 0) {
         std::printf("auto_switch_test: %d failed\n", failures);
         return 1;

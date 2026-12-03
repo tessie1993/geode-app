@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "audio/ingest/MicInput.hpp"
+#include "sound/PlayerSignals.hpp"
 
 using geode::audio::ingest::Cursor;
 using geode::audio::ingest::MicInput;
@@ -95,7 +96,10 @@ void testPlanOrderAndPreset() {
         CHECK(r.capacityFrames == MicInput::kCapacityFrames, "format %zu capacity %d", i, r.capacityFrames);
     }
     CHECK(mic.start(micRing(), 44100, true) && streams.asked.size() == 4, "a second start opens nothing");
+    using geode::sound::player::GainSource;
+    CHECK(geode::sound::player::micSource() == GainSource::kMic, "a running UNPROCESSED mic latches its preset for the auto gain");
     mic.stop();
+    CHECK(geode::sound::player::micSource() == GainSource::kNone, "a stopped mic clears the latch");
 
     FakeStreams unknown;
     MicInput other(unknown);
@@ -103,6 +107,9 @@ void testPlanOrderAndPreset() {
     CHECK(unknown.asked.size() == 1 && unknown.asked[0].format.rateHz == 48000 && unknown.asked[0].format.asFloat,
           "an unknown device rate asks 48 kHz float first");
     CHECK(!unknown.asked[0].unprocessed, "VOICE_RECOGNITION where UNPROCESSED is not supported");
+    CHECK(geode::sound::player::micSource() == GainSource::kMicVoice, "a running VOICE_RECOGNITION mic latches its preset");
+    other.stop();
+    CHECK(geode::sound::player::micSource() == GainSource::kNone, "and clears it on stop");
 }
 
 void testRefusals() {

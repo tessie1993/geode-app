@@ -29,8 +29,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Bedtime
-import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Computer
@@ -80,6 +80,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import androidx.window.core.layout.WindowSizeClass
 import dev.geode.R
+import dev.geode.audio.CaptureEnd
 import dev.geode.model.QueueTrack
 import dev.geode.model.QueueUiState
 import dev.geode.ui.cast.ComputerLinkDoor
@@ -96,7 +97,8 @@ fun PlayerScreen(
     viewModel: PlayerViewModel,
     onOpenSearch: () -> Unit,
     onExpand: () -> Unit,
-    onOpenLibrary: () -> Unit,
+    // Null where the library is already on screen beside the Player: the button would go nowhere.
+    onOpenLibrary: (() -> Unit)?,
     showTimeLeft: Boolean = false,
     showAbLoop: Boolean = true,
 ) {
@@ -387,7 +389,7 @@ private fun PlayerHero(
     favourites: Set<String>,
     canResume: Boolean,
     onExpand: () -> Unit,
-    onOpenLibrary: () -> Unit,
+    onOpenLibrary: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val uri = state.trackUri
@@ -471,6 +473,9 @@ private fun PlayerHero(
                                     external.refusingApp
                                         ?: stringResource(R.string.subtitle_capture_refused_unknown_app),
                                 )
+                            external.ended == CaptureEnd.SCREEN_LOCKED ->
+                                stringResource(R.string.subtitle_capture_ended_locked)
+                            external.ended != null -> stringResource(R.string.subtitle_capture_ended)
                             foreign && external.hearingSilence -> stringResource(R.string.subtitle_capture_silent)
                             foreign ->
                                 foreignTrack?.artist?.ifBlank { null }
@@ -483,10 +488,10 @@ private fun PlayerHero(
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color =
-                            if (external.refusedByApp) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
+                            when {
+                                external.refusedByApp -> MaterialTheme.colorScheme.error
+                                external.ended != null -> accentTextColor()
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
                             },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -550,7 +555,7 @@ private fun PlayerHero(
                 Button(onClick = viewModel::resumeLastPlayed, enabled = canResume) {
                     Text(stringResource(R.string.action_resume_last_played))
                 }
-                FilledTonalButton(onClick = onOpenLibrary) { Text(stringResource(R.string.action_open_library)) }
+                onOpenLibrary?.let { FilledTonalButton(onClick = it) { Text(stringResource(R.string.action_open_library)) } }
             }
         }
     }
@@ -845,42 +850,11 @@ private fun QuickActions(
     canShuffle: Boolean,
     contentPadding: PaddingValues,
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
     // Once Android stops showing the dialog, request() opens the app's Settings page instead, so
     // the button never silently does nothing.
     val micPermission =
         rememberPermissionRequest(android.Manifest.permission.RECORD_AUDIO) { viewModel.setMicEnabled(true) }
-    val projectionLauncher =
-        androidx.activity.compose.rememberLauncherForActivityResult(
-            androidx.activity.result.contract.ActivityResultContracts
-                .StartActivityForResult(),
-        ) { result ->
-            val data = result.data
-            if (result.resultCode == android.app.Activity.RESULT_OK && data != null) {
-                val started =
-                    dev.geode.audio.PlaybackCaptureService
-                        .start(context, result.resultCode, data)
-                if (!started) viewModel.noteExternalAudioConsentDenied()
-            } else {
-                viewModel.noteExternalAudioConsentDenied()
-            }
-        }
-    val capturePermissions =
-        androidx.activity.compose.rememberLauncherForActivityResult(
-            androidx.activity.result.contract.ActivityResultContracts
-                .RequestMultiplePermissions(),
-        ) { granted ->
-            if (granted[android.Manifest.permission.RECORD_AUDIO] != false) {
-                viewModel.noteExternalAudioConsentPending()
-                projectionLauncher.launch(
-                    context
-                        .getSystemService(android.media.projection.MediaProjectionManager::class.java)
-                        .createScreenCaptureIntent(),
-                )
-            } else {
-                viewModel.noteExternalAudioPermissionDenied()
-            }
-        }
+    val capture = rememberExternalCaptureLauncher(viewModel)
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(GeodeSpacing.S),
         contentPadding = contentPadding,
@@ -902,24 +876,15 @@ private fun QuickActions(
         }
         item {
             QuickAction(
-                Icons.Filled.Cast,
+                Icons.Filled.Apps,
                 stringResource(if (external.active) R.string.quick_capturing else R.string.source_other_apps),
                 active = external.active,
             ) {
-                if (external.active) {
-                    viewModel.stopExternalAudio()
-                } else {
-                    capturePermissions.launch(
-                        arrayOf(
-                            android.Manifest.permission.RECORD_AUDIO,
-                            android.Manifest.permission.POST_NOTIFICATIONS,
-                        ),
-                    )
-                }
+                if (external.active) viewModel.stopExternalAudio() else capture.start()
             }
         }
         item {
-            // Share to PC, beside the Cast-shaped source tile (owner): the browser link and its sheet.
+            // Share to PC, beside the other-apps source tile (owner): the browser link and its sheet.
             ComputerLinkDoor { door ->
                 QuickAction(
                     if (door.link.running) Icons.Filled.Computer else Icons.Outlined.Computer,

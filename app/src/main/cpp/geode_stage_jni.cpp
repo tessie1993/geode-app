@@ -5,10 +5,11 @@
 #include <algorithm>
 #include <vector>
 
+#include "api/geode_responder_api.h"
 #include "api/geode_stage_api.h"
 #include "jni_util.hpp"
 
-// The native stage's JNI (docs/agents/native-stage.md): values in, values out. The stage thread never calls up
+// The native stage's JNI: values in, values out. The stage thread never calls up
 // here; the shell polls. A handle that is gone is the C API's to ignore.
 namespace {
 
@@ -68,12 +69,6 @@ Java_dev_geode_engine_bridge_StageNative_stageSetView(JNIEnv*, jobject, jlong st
     geode_stage_set_view(stageOf(stage), static_cast<unsigned>(viewFlags));
 }
 
-JNIEXPORT jint JNICALL
-Java_dev_geode_engine_bridge_StageNative_stageSetSurface(JNIEnv*, jobject, jlong stage, jint surfaceFlags,
-                                                         jlong animateUntilMs, jlong nowMs) {
-    return geode_stage_set_surface(stageOf(stage), static_cast<unsigned>(surfaceFlags), animateUntilMs, nowMs);
-}
-
 JNIEXPORT void JNICALL
 Java_dev_geode_engine_bridge_StageNative_stagePause(JNIEnv*, jobject, jlong stage) {
     geode_stage_pause(stageOf(stage));
@@ -94,9 +89,30 @@ Java_dev_geode_engine_bridge_StageNative_stageSetCap(JNIEnv*, jobject, jlong sta
     geode_stage_set_cap(stageOf(stage), capFps);
 }
 
+JNIEXPORT void JNICALL
+Java_dev_geode_engine_bridge_StageNative_stageSetLiveFps(JNIEnv* env, jobject, jlong stage, jint storedFps, jfloatArray rates) {
+    FloatElements r(env, rates);
+    geode_stage_set_live_fps(stageOf(stage), storedFps, r.get(), r.length());
+}
+
 JNIEXPORT jint JNICALL
 Java_dev_geode_engine_bridge_StageNative_stageState(JNIEnv*, jobject, jlong stage) {
     return static_cast<jint>(geode_stage_state(stageOf(stage)));
+}
+
+JNIEXPORT jlong JNICALL
+Java_dev_geode_engine_bridge_StageNative_stageFrameBudgetNs(JNIEnv*, jobject, jlong stage) {
+    return static_cast<jlong>(geode_stage_frame_budget_ns(stageOf(stage)));
+}
+
+JNIEXPORT void JNICALL
+Java_dev_geode_engine_bridge_StageNative_pacingAttach(JNIEnv* env, jobject, jobject activity) {
+    geode_stage_pacing_attach(env, activity);
+}
+
+JNIEXPORT void JNICALL
+Java_dev_geode_engine_bridge_StageNative_pacingDetach(JNIEnv* env, jobject, jobject activity) {
+    geode_stage_pacing_detach(env, activity);
 }
 
 JNIEXPORT jint JNICALL
@@ -139,14 +155,8 @@ Java_dev_geode_engine_bridge_StageNative_stageSetUnderlay(JNIEnv* env, jobject, 
 }
 
 JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_StageNative_stageSetQuality(JNIEnv*, jobject, jlong stage, jfloat renderScale, jfloat marchScale,
-                                                         jboolean postFx) {
-    geode_viz_set_quality(StageViz(stage), renderScale, marchScale, postFx == JNI_TRUE ? 1 : 0);
-}
-
-JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_StageNative_stageSetAdaptive(JNIEnv*, jobject, jlong stage, jboolean on) {
-    geode_viz_set_adaptive(StageViz(stage), on == JNI_TRUE ? 1 : 0);
+Java_dev_geode_engine_bridge_StageNative_stageSetQuality(JNIEnv*, jobject, jlong stage, jfloat marchScale, jboolean postFx) {
+    geode_viz_set_quality(StageViz(stage), marchScale, postFx == JNI_TRUE ? 1 : 0);
 }
 
 JNIEXPORT void JNICALL
@@ -208,14 +218,6 @@ Java_dev_geode_engine_bridge_StageNative_stageSetUiBlurRegion(JNIEnv*, jobject, 
 }
 
 JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_StageNative_stageSetEdgeGlow(JNIEnv* env, jobject, jlong stage, jfloatArray opts) {
-    const jsize count = opts ? std::min<jsize>(env->GetArrayLength(opts), GEODE_EDGE_GLOW_FLOATS) : 0;
-    float values[GEODE_EDGE_GLOW_FLOATS] = {};
-    if (count > 0) env->GetFloatArrayRegion(opts, 0, count, reinterpret_cast<jfloat*>(values));
-    geode_viz_set_edge_glow(StageViz(stage), opts ? values : nullptr, static_cast<int>(count));
-}
-
-JNIEXPORT void JNICALL
 Java_dev_geode_engine_bridge_StageNative_stageSetCastSource(JNIEnv*, jobject, jlong stage, jboolean on) {
     geode_viz_set_cast_source(StageViz(stage), on == JNI_TRUE ? 1 : 0);
 }
@@ -232,6 +234,22 @@ Java_dev_geode_engine_bridge_StageNative_stageSceneIds(JNIEnv* env, jobject, jlo
     std::vector<char> ids(geode_viz_scene_ids(viz, nullptr, 0) + 1, '\0');
     geode_viz_scene_ids(viz, ids.data(), ids.size());
     return geode::jni::utf8String(env, ids.data());
+}
+
+// The Song events page's picker plays a response on the stage's renderer, and reads its event lights and cost.
+JNIEXPORT void JNICALL
+Java_dev_geode_engine_bridge_StageNative_stageResponsePreview(JNIEnv* env, jobject, jlong stage, jfloatArray values) {
+    FloatElements data(env, values);
+    if (data.get()) geode_viz_response_preview(StageViz(stage), data.get(), data.length());
+}
+
+JNIEXPORT jfloatArray JNICALL
+Java_dev_geode_engine_bridge_StageNative_stageResponderStatus(JNIEnv* env, jobject, jlong stage) {
+    float out[GEODE_RESP_STATUS_VALUES] = {};
+    const int n = geode_viz_responder_status(StageViz(stage), out, GEODE_RESP_STATUS_VALUES);
+    jfloatArray result = env->NewFloatArray(n);
+    if (result && n > 0) env->SetFloatArrayRegion(result, 0, n, out);
+    return result;
 }
 
 JNIEXPORT void JNICALL

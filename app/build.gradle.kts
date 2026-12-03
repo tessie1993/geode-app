@@ -52,7 +52,8 @@ android {
         }
         externalNativeBuild {
             cmake {
-                arguments += listOf("-DANDROID_STL=c++_shared")
+                // Keys the native style quarantine (core/viz/gl/StyleQuarantine): an update retries what crashed.
+                arguments += listOf("-DANDROID_STL=c++_shared", "-DGEODE_APP_BUILD=$versionName+$versionCode")
             }
         }
 
@@ -202,7 +203,7 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
-        // Oboe ships as a Prefab AAR: the root CMakeLists.txt finds it with find_package(oboe).
+        // Oboe and games-frame-pacing ship as Prefab AARs: the root CMakeLists.txt finds them with find_package.
         prefab = true
     }
 }
@@ -273,6 +274,9 @@ dependencies {
     implementation(libs.media3.muxer)
     // The native playback output (core/audio/output): liboboe.so, linked by libgeode.so through Prefab.
     implementation(libs.oboe)
+    // Android Frame Pacing (Swappy): the live stage's swap (core/stage/android/SwappyHost), linked statically into
+    // libgeode.so through Prefab (games-frame-pacing::swappy_static), so no extra .so is packaged.
+    implementation(libs.games.frame.pacing)
     implementation(libs.documentfile)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
@@ -290,17 +294,25 @@ dependencies {
     implementation(libs.compose.material.icons.extended)
     implementation(libs.activity.compose)
     implementation(libs.glance.appwidget)
+    constraints {
+        // Glance's WorkManager 2.7.1 brings Room 2.2.5, whose R8 rule lets full mode strip WorkDatabase_Impl.<init>().
+        implementation(libs.work.runtime)
+    }
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.billing)
     implementation(libs.profileinstaller)
+    implementation(libs.metrics.performance)
+    implementation(libs.tracing)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.org.json)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
 
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)

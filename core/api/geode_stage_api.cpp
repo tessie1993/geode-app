@@ -1,4 +1,5 @@
 #include "api/geode_stage_api.h"
+#include "api/geode_ingest_handles.hpp"
 #include "api/geode_modulation_api.h"
 #include "api/geode_viz_internal.hpp"
 
@@ -16,8 +17,8 @@
 #include "stage/LiveClient.hpp"
 #include "stage/StageLifecycle.hpp"
 #include "stage/android/StageThread.hpp"
+#include "stage/android/SwappyHost.hpp"
 #include "util/Log.hpp"
-#include "viz/SurfaceRun.hpp"
 
 namespace stage = geode::stage;
 using geode::stage::platform::StageThread;
@@ -31,7 +32,7 @@ static_assert(stage::kStateVsync == GEODE_STAGE_STATE_VSYNC && stage::kStatePaus
 static_assert(stage::kStateRefused == GEODE_STAGE_STATE_REFUSED && stage::kStateSurfaceBad == GEODE_STAGE_STATE_SURFACE_BAD);
 static_assert(stage::kStateReleased == GEODE_STAGE_STATE_RELEASED && stage::kStateModeShift == GEODE_STAGE_STATE_MODE_SHIFT);
 static_assert(static_cast<int>(stage::Kind::View) == GEODE_STAGE_KIND_VIEW && static_cast<int>(stage::Kind::Surface) == GEODE_STAGE_KIND_SURFACE);
-static_assert(stage::kFrameClearOnly == GEODE_FRAME_CLEAR_ONLY && stage::kFrameLiquidChanged == GEODE_FRAME_LIQUID_CHANGED);
+static_assert(stage::kFrameLiquidChanged == GEODE_FRAME_LIQUID_CHANGED);
 static_assert(stage::kFrameErrorChanged == GEODE_FRAME_ERROR_CHANGED);
 static_assert(stage::kFrameDirectorMoment == GEODE_FRAME_DIRECTOR_MOMENT && stage::kFrameStillReady == GEODE_FRAME_STILL_READY);
 
@@ -70,11 +71,10 @@ public:
     void surfaceChanged(int width, int height) override { geode_viz_surface_changed(v_, width, height); }
     uint32_t frame(const void* ring, float pacedFps, float capFps) override {
         return static_cast<uint32_t>(
-            geode::api::vizFrameAt(v_, static_cast<const geode_pcm_ring*>(ring), pacedFps, capFps, vsyncNs_, presentNs_, true));
+            geode::api::vizFrameAt(v_, static_cast<const geode_pcm_ring*>(ring), pacedFps, capFps, presentNs_, true));
     }
-    void frameTime(int64_t vsyncNs) override { vsyncNs_ = vsyncNs; }
     void framePresent(int64_t presentNs) override { presentNs_ = presentNs; }
-    float governedCapFps() override { return geode::api::vizGovernedCapFps(v_); }
+    void restartClock() override { geode::api::vizRestartClock(v_); }
     void trimSpares() override { geode_viz_trim_spares(v_); }
     // The feed's cursor and its hold on the ring's analysis go; the next frame's geode_viz_feed_ring makes both
     // again. Other surfaces hearing the ring keep their own hold, so its thread stops only with the last.
@@ -126,7 +126,6 @@ private:
     AAssetManager* assets_;
     geode_export_pass* mark_ = nullptr;  // stage thread
     int64_t presentNs_ = 0;  // stage thread: the next frame's expected presentation time (framePresent), 0 for none
-    int64_t vsyncNs_ = 0;  // stage thread: the next frame's vsync time (frameTime), 0 for none
 };
 
 struct Stage {
@@ -283,12 +282,6 @@ int geode_stage_gyro_listens(geode_stage* s, int wanted) {
     return on ? 1 : 0;
 }
 
-int geode_stage_set_surface(geode_stage* s, unsigned surface_flags, long long animate_until_ms, long long now_ms) {
-    const geode::viz::surface::RunMode mode = geode::viz::surface::mode(surface_flags, animate_until_ms, now_ms);
-    onThread(s, "geode_stage_set_surface", [&](StageThread& t) { t.setMode(mode); });
-    return static_cast<int>(mode);
-}
-
 void geode_stage_pause(geode_stage* s) {
     if (const std::shared_ptr<Stage> stage = find(s)) stage->paused.store(true);
     onThread(s, "geode_stage_pause", [](StageThread& t) { t.setPaused(true); });
@@ -307,9 +300,26 @@ void geode_stage_set_cap(geode_stage* s, float cap_fps) {
     onThread(s, "geode_stage_set_cap", [&](StageThread& t) { t.setCap(cap_fps); });
 }
 
+void geode_stage_set_live_fps(geode_stage* s, int stored_fps, const float* refresh_rates, int count) {
+    geode_stage_set_cap(s, static_cast<float>(geode_live_fps_cap(stored_fps, refresh_rates, count)));
+}
+
 unsigned geode_stage_state(const geode_stage* s) {
     const std::shared_ptr<Stage> stage = find(s);
     return stage ? stage->thread->state() : 0u;
+}
+
+long long geode_stage_frame_budget_ns(const geode_stage* s) {
+    const std::shared_ptr<Stage> stage = find(s);
+    return stage ? stage->thread->frameBudgetNs() : 0;
+}
+
+void geode_stage_pacing_attach(void* env, void* activity) {
+    geode::stage::platform::SwappyHost::process().attach(static_cast<JNIEnv*>(env), static_cast<jobject>(activity));
+}
+
+void geode_stage_pacing_detach(void* env, void* activity) {
+    geode::stage::platform::SwappyHost::process().detach(static_cast<JNIEnv*>(env), static_cast<jobject>(activity));
 }
 
 
@@ -352,7 +362,7 @@ void geode_stage_viz_unlock(void) {
 
 void geode_stage_set_sound(geode_stage* s, const geode_pcm_ring* ring) {
     try {
-        if (const std::shared_ptr<stage::LiveClient> live = liveOf(s)) live->setSound(ring);
+        if (const std::shared_ptr<stage::LiveClient> live = liveOf(s)) live->setSound(geode::api::holdRing(ring));
     } catch (...) {
         GEODE_LOGE(kTag, "geode_stage_set_sound failed");
     }

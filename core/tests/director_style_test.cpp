@@ -1,4 +1,4 @@
-// Host test of Auto's style at a director moment (viz/DirectorStyle): the owner's "make it morph and
+// Host test of Auto's style at a director moment (viz/director/DirectorStyle): the owner's "make it morph and
 // progress, but nothing hardcoded". A returning section brings back a style of its own family stepped on by
 // its returns; a new section steps to the next style along the catalogue; a drop that opens a new section
 // leaps to the next family; with Styles progress off a return brings back its own style and anything else
@@ -10,10 +10,12 @@
 #include <string>
 #include <vector>
 
-#include "viz/Catalogue.hpp"
-#include "viz/DirectorStyle.hpp"
+#include "viz/styles/catalogue/Catalogue.hpp"
+#include "viz/director/DirectorStyle.hpp"
+#include "viz/director/StyleEnergy.hpp"
 
 namespace catalogue = geode::viz::catalogue;
+namespace energy = geode::viz::style_energy;
 namespace director = geode::viz::director;
 using Intent = director::StyleIntent;
 
@@ -169,6 +171,81 @@ void testSeveralEntriesOfOneStyleAreDrawn() {
     check(landed.size() > 1, "on one drawn from the moment, not always the first entry");
 }
 
+Intent leaning(Intent i, float energy, float match = 0.8f) {
+    i.energy = energy;
+    i.match = match;
+    return i;
+}
+
+// Match energy: a moment's step leans toward the music's energy. Over every style on screen and many draws, a step at
+// a drop's energy lands hotter than the plain next style and a breakdown's calmer, each in its own family or one of
+// the next few (a step, never a jump); a drop's leap lands on a hotter family's style; with no energy, or none asked
+// (match 0), every step is the plain one, as before.
+void testAStepLeansTowardTheMusicsEnergy() {
+    const auto& all = catalogue::allIds();
+    const std::string pool = lines(all);
+    const int n = static_cast<int>(all.size());
+    const int families = static_cast<int>(catalogue::pickerFamilies().size());
+    const auto familyIndex = [](const std::string& id) {
+        const auto& fs = catalogue::pickerFamilies();
+        for (size_t f = 0; f < fs.size(); ++f) {
+            for (const auto& member : fs[f].ids) {
+                if (member == id) return static_cast<int>(f);
+            }
+        }
+        return -1;
+    };
+    float plain = 0.0f;
+    float hot = 0.0f;
+    float calm = 0.0f;
+    float leapPlain = 0.0f;
+    float leapHot = 0.0f;
+    int steps = 0;
+    bool near = true;
+    bool same = true;
+    for (int i = 0; i < n; ++i) {
+        for (uint64_t draw = 1; draw <= 6; ++draw) {
+            const Intent step = drawn(intent(Intent::Kind::Progress, all[static_cast<size_t>(i)]), draw * 977u + static_cast<uint64_t>(i));
+            const int p = director::pickFor(step, pool, i);
+            const int h = director::pickFor(leaning(step, director::kDropEnergy), pool, i);
+            const int c = director::pickFor(leaning(step, 0.15f), pool, i);
+            same = same && director::pickFor(leaning(step, -1.0f), pool, i) == p && director::pickFor(leaning(step, 0.9f, 0.0f), pool, i) == p;
+            for (const int k : {h, c}) {
+                const int along = (familyIndex(all[static_cast<size_t>(k)]) - familyIndex(all[static_cast<size_t>(i)]) + families) % families;
+                near = near && k != i && along <= director::kFamilies;
+            }
+            plain += energy::of(all[static_cast<size_t>(p)]);
+            hot += energy::of(all[static_cast<size_t>(h)]);
+            calm += energy::of(all[static_cast<size_t>(c)]);
+            Intent jump = step;
+            jump.kind = Intent::Kind::Leap;
+            leapPlain += energy::of(all[static_cast<size_t>(director::pickFor(jump, pool, i))]);
+            leapHot += energy::of(all[static_cast<size_t>(director::pickFor(leaning(jump, director::kDropEnergy), pool, i))]);
+            ++steps;
+        }
+    }
+    plain /= static_cast<float>(steps);
+    hot /= static_cast<float>(steps);
+    calm /= static_cast<float>(steps);
+    leapPlain /= static_cast<float>(steps);
+    leapHot /= static_cast<float>(steps);
+    check(hot > plain + 0.05f, "a drop's step lands hotter (" + std::to_string(hot) + " vs " + std::to_string(plain) + ")");
+    check(calm < plain - 0.05f, "a breakdown's step lands calmer (" + std::to_string(calm) + " vs " + std::to_string(plain) + ")");
+    check(leapHot > leapPlain + 0.1f, "a drop's leap lands on a hotter style (" + std::to_string(leapHot) + " vs " + std::to_string(leapPlain) + ")");
+    check(near, "a leaning step lands in its own family or one of the next few: a step, never a jump");
+    std::printf("director step energy: plain %.3f, drop %.3f, breakdown %.3f; leap plain %.3f, drop %.3f\n", static_cast<double>(plain), static_cast<double>(hot), static_cast<double>(calm), static_cast<double>(leapPlain), static_cast<double>(leapHot));
+    check(same, "no energy, or no match asked: the plain step");
+    // The same intent lands on the same style: an export draws as the screen.
+    const Intent once = leaning(drawn(intent(Intent::Kind::Progress, all[5]), 42), 0.2f);
+    check(director::pickFor(once, pool, 5) == director::pickFor(once, pool, 5), "seeded by the moment's draw");
+    // The lean Auto's timer draws by, published whole (target and strength in one word).
+    check(!director::publishedLean().on(), "nothing published: no lean");
+    director::publishLean({0.3f, 0.8f});
+    check(director::publishedLean().target == 0.3f && director::publishedLean().strength == 0.8f, "a lean published is read back whole");
+    director::publishLean({});
+    check(!director::publishedLean().on(), "and none again");
+}
+
 void testTheSlot() {
     const auto& all = catalogue::allIds();
     const std::string pool = lines(all);
@@ -190,6 +267,7 @@ int main() {
     testStay();
     testSeveralEntriesOfOneStyleAreDrawn();
     testTheSlot();
+    testAStepLeansTowardTheMusicsEnergy();
     if (failures) {
         std::printf("director_style_test: %d failed\n", failures);
         return 1;

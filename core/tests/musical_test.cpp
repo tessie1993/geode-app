@@ -556,6 +556,16 @@ void testTrackBoundaryKey() {
         if (boundary) {
             CHECK(a.keyClarity < 0.05f, "the key starts over: clarity %f", a.keyClarity);
             CHECK(b.keyClarity > 0.25f, "unnamed, still sure of the old key: clarity %f", b.keyClarity);
+            CHECK(a.scale == -1.0f && a.keyMajor == 0.5f, "no scale and no mode yet, as a reset engine: scale %f, major %f", a.scale,
+                  a.keyMajor);
+            CHECK(named.keptHop(0)->emotion.confidence > 0.3f, "the old song was felt: confidence %f", named.keptHop(0)->emotion.confidence);
+        }
+        if (i == switchFrame + 1) {
+            const Emotion::State& felt = named.keptHop(0)->emotion;
+            CHECK(felt.confidence == 0.0f && felt.scale == -1, "the feeling starts over with the song: confidence %f, scale %d",
+                  felt.confidence, felt.scale);
+            CHECK(unnamed.keptHop(0)->emotion.confidence > 0.3f, "unnamed, the old feeling carries on: confidence %f",
+                  unnamed.keptHop(0)->emotion.confidence);
         }
     }
     // F# major, or its relative D# minor: the same notes, so either says the old key of C is gone.
@@ -629,6 +639,110 @@ void testPauseHoldsKey() {
     CHECK(std::lround(a.keyRoot * 12.0f) % 12 == 0 && a.keyClarity > 0.25f, "the player's pause holds the key: root %f clarity %f",
           a.keyRoot * 12.0f, a.keyClarity);
     CHECK(b.keyClarity < 0.05f, "a capture's silence re-warms the key: clarity %f", b.keyClarity);
+}
+
+// The capture's re-warm after two seconds of silence is a new song for the feeling too: the next hops hear no
+// confidence left from the last one.
+void testRewarmStartsTheFeelingOver() {
+    const std::function<float(double)> silence = [](double) { return 0.0f; };
+    const int chords[4][3] = {{57, 60, 64}, {62, 65, 69}, {64, 68, 71}, {57, 60, 64}};
+    auto song = [&chords](double t) {
+        const int* c = chords[static_cast<int>(t / 1.0) % 4];
+        double v = 0.0;
+        for (int n = 0; n < 3; n++) {
+            const double hz = hzOf(c[n] + 12);
+            v += 0.1 * std::sin(kTau * hz * t) + 0.04 * std::sin(2 * kTau * hz * t);
+        }
+        return static_cast<float>(v);
+    };
+    SoundEngine capture(44100);
+    std::vector<float> buf;
+    GeodeSoundFrame f{};
+    const int pauseFrom = 16 * 60 + 1;
+    const int pauseTo = 20 * 60;
+    float before = 0.0f;
+    for (int i = 1; i <= pauseTo + 30; i++) {
+        frameOf(capture, i >= pauseFrom && i <= pauseTo ? silence : song, i, false, f, buf);
+        if (i == pauseFrom - 1) before = capture.keptHop(0)->emotion.confidence;
+    }
+    CHECK(before > 0.3f, "the first song was felt: confidence %f", before);
+    const float after = capture.keptHop(0)->emotion.confidence;
+    CHECK(after < 0.02f, "half a second into the next one, nothing of it is left: confidence %f", after);
+}
+
+// The musical epoch: every start over (a reset, a track boundary, the capture's re-warm) moves it on, carried by every
+// hop's feeling and by step()'s; a new play (resetEmotion) and the player's pause, which keep Form's sections, do not.
+void testEpochs() {
+    const std::function<float(double)> silence = [](double) { return 0.0f; };
+    const std::function<float(double)> song = [](double t) {
+        return static_cast<float>(0.1 * std::sin(kTau * 220.0 * t) + clicks(t, 0.0, 141.0));
+    };
+    std::vector<float> buf;
+    GeodeSoundFrame f{};
+    SoundEngine e(44100);
+    int i = 1;
+    const auto play = [&](const std::function<float(double)>& signal, double seconds) {
+        for (const int end = i + static_cast<int>(seconds * 60.0); i < end; i++) frameOf(e, signal, i, false, f, buf);
+    };
+    play(song, 2.0);
+    const uint32_t first = e.keptHop(0)->emotion.epoch;
+    CHECK(first != 0, "a running engine has an epoch: %u", first);
+    CHECK(e.emotion().epoch == first, "step()'s feeling carries it: %u, %u", e.emotion().epoch, first);
+    CHECK(e.keptHop(e.historyHops() - 1)->emotion.epoch == first, "every hop of it does");
+    e.resetEmotion();
+    play(song, 1.0);
+    CHECK(e.keptHop(0)->emotion.epoch == first, "a new play is no start over: %u, %u", e.keptHop(0)->emotion.epoch, first);
+    frameOf(e, song, i++, true, f, buf);
+    play(song, 0.5);
+    const uint32_t boundary = e.keptHop(0)->emotion.epoch;
+    CHECK(boundary != first && e.emotion().epoch == boundary, "a track boundary moves it on: %u after %u", boundary, first);
+    e.reset();
+    play(song, 0.5);
+    const uint32_t seek = e.keptHop(0)->emotion.epoch;
+    CHECK(seek != boundary && seek != first, "so does a reset (a seek): %u", seek);
+    play(silence, 3.0);
+    CHECK(e.keptHop(0)->emotion.epoch == seek, "silence alone is no start over");
+    play(song, 0.5);
+    const uint32_t rewarmed = e.keptHop(0)->emotion.epoch;
+    CHECK(rewarmed != seek && rewarmed != boundary && rewarmed != first, "the capture's re-warm, sound after 2 s of silence: %u", rewarmed);
+
+    SoundEngine player(44100);
+    player.setPlayerSource(true);
+    i = 1;
+    for (const int end = 2 * 60; i < end; i++) frameOf(player, song, i, false, f, buf);
+    const uint32_t held = player.keptHop(0)->emotion.epoch;
+    for (const int end = i + 3 * 60; i < end; i++) frameOf(player, silence, i, false, f, buf);
+    for (const int end = i + 60; i < end; i++) frameOf(player, song, i, false, f, buf);
+    CHECK(player.keptHop(0)->emotion.epoch == held, "the player's quiet moments hold it, as they hold the song");
+}
+
+// The key's mode is the held key's: at a change from C major to A minor the frame never names C minor or A major,
+// keys that are not there.
+void testKeyNamesItsOwnMode() {
+    const int major[4][3] = {{60, 64, 67}, {65, 69, 72}, {67, 71, 74}, {60, 64, 67}};
+    const int minor[4][3] = {{57, 60, 64}, {62, 65, 69}, {64, 68, 71}, {57, 60, 64}};
+    constexpr double kSwitch = 20.0;
+    auto song = [&](double t) {
+        const int* c = (t < kSwitch ? major : minor)[static_cast<int>(t / 1.0) % 4];
+        double v = 0.0;
+        for (int n = 0; n < 3; n++) {
+            const double hz = hzOf(c[n] + 12);
+            v += 0.1 * std::sin(kTau * hz * t) + 0.04 * std::sin(2 * kTau * hz * t);
+        }
+        return static_cast<float>(v);
+    };
+    SoundEngine e(44100);
+    std::vector<float> buf;
+    GeodeSoundFrame f{};
+    int wrong = 0;
+    for (int i = 1; i <= 60 * 45; i++) {
+        frameOf(e, song, i, false, f, buf);
+        const long root = std::lround(f.keyRoot * 12.0f) % 12;
+        const bool majorRead = f.keyMajor >= 0.5f;
+        if (f.keyClarity >= 0.2f && ((root == 0 && !majorRead) || (root == 9 && majorRead))) wrong++;
+    }
+    CHECK(wrong == 0, "%d frames named C minor or A major", wrong);
+    CHECK(std::lround(f.keyRoot * 12.0f) % 12 == 9 && f.keyMajor < 0.5f, "the new key: root %f major %f", f.keyRoot * 12.0f, f.keyMajor);
 }
 
 void testDeterministic() {
@@ -850,6 +964,79 @@ void testGrooveRegressions() {
     checkGroove(intro);
 }
 
+// The mic and another app's audio arrive at whatever level the room and the phone make: an unprocessed mic
+// reads 94 dB SPL as about -36 dBFS (CDD 5.11), so music at a quiet room level peaks around -55 dBFS, under
+// the -55 LUFS gate. A four-on-the-floor peaking at -55 dBFS from a source other than the player must still
+// lock and fire its first beat within 10 s at its own tempo (the gain lifts it once the tracker has been sure of the
+// beat for 3 s, and the beat fires once the gate opens on it); the same groove from the player is heard as it is (its loudness is the
+// track's, no gain), and broadband noise peaking at -80 dBFS, a room with nothing playing, never opens the
+// gate or fires a beat.
+void testQuietSourceAutoGain() {
+    std::printf("quiet source auto gain:\n");
+    const std::vector<double> fours = {0, 1, 2, 3};
+    const std::vector<double> eighths = {0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5};
+    const Groove g{"four on the floor", 124.0, {{Voice::kKick, 0.8, fours}, {Voice::kSnare, 0.3, {1, 3}}, {Voice::kClosedHat, 0.15, eighths}}};
+    // The groove's own peak over four bars, to scale it to -55 dBFS.
+    double peak = 0.0;
+    {
+        GrooveSynth probe(g);
+        const int measured = static_cast<int>(4.0 * 4.0 * 60.0 / g.bpm * 44100.0);
+        for (int k = 0; k < measured; k++) peak = std::max(peak, std::fabs(static_cast<double>(probe.at(k / 44100.0))));
+    }
+    const double grooveScale = std::pow(10.0, -55.0 / 20.0) / peak;
+    const double noiseScale = std::pow(10.0, -80.0 / 20.0);  // Noise.next() peaks at 1
+    struct Heard {
+        double lockAt = -1.0;
+        int beats = 0;
+        bool gateOpened = false;
+        GeodeSoundFrame last{};
+    };
+    const auto hear = [](bool player, const std::function<float(double)>& signal, double seconds) {
+        SoundEngine e(44100);
+        // As a live renderer sets the analysis up for its source (Renderer::beginFrame, PlayerSignals::autoGainSource).
+        e.setPlayerSource(player);
+        e.setAutoGain(!player);
+        Heard h;
+        const int rate = e.sampleRateHz();
+        std::vector<float> buf;
+        int64_t done = 0;
+        for (int i = 1; i <= static_cast<int>(seconds * 60.0); i++) {
+            const int64_t end = std::llround(i * rate / 60.0);
+            buf.resize(static_cast<size_t>(2 * (end - done)));
+            for (int64_t k = done; k < end; k++) buf[2 * (k - done)] = buf[2 * (k - done) + 1] = signal(static_cast<double>(k) / rate);
+            e.write(buf.data(), static_cast<int>(end - done), 2);
+            done = end;
+            e.step(1.0f / 60.0f, h.last);
+            if (h.last.beat > 0.0f) {
+                h.beats++;
+                if (h.lockAt < 0.0) h.lockAt = i / 60.0;
+            }
+            if (h.last.loudnessM > 0.0f) h.gateOpened = true;
+        }
+        std::printf("  %s: %.2f BPM, first beat %.2f s, %d beats, loudness M %.2f, auto gain %+.1f dB\n", player ? "player" : "other ",
+                    h.last.bpm, h.lockAt, h.beats, h.last.loudnessM, e.autoGainDb());
+        return h;
+    };
+    {
+        GrooveSynth synth(g);
+        const Heard h = hear(false, [&](double t) { return static_cast<float>(grooveScale * synth.at(t)); }, 20.0);
+        CHECK(h.lockAt > 0.0 && h.lockAt <= 10.0, "a quiet four-on-the-floor from the mic: first beat at %.2f s (by 10 s)", h.lockAt);
+        CHECK(std::fabs(h.last.bpm / g.bpm - 1.0) < 0.02, "a quiet four-on-the-floor from the mic: %.1f BPM read %.2f", g.bpm, h.last.bpm);
+    }
+    {
+        GrooveSynth synth(g);
+        const Heard h = hear(true, [&](double t) { return static_cast<float>(grooveScale * synth.at(t)); }, 20.0);
+        CHECK(h.beats == 0 && !h.gateOpened, "the player's quiet track is heard as it is: %d beats, the gate %s", h.beats,
+              h.gateOpened ? "opened" : "closed");
+    }
+    {
+        Noise noise;
+        const Heard h = hear(false, [&](double) { return static_cast<float>(noiseScale * noise.next()); }, 40.0);
+        CHECK(h.beats == 0 && h.last.bpm == 0.0f, "noise at -80 dBFS: %d beats, %.2f BPM", h.beats, h.last.bpm);
+        CHECK(!h.gateOpened, "noise at -80 dBFS opened the gate");
+    }
+}
+
 
 // Music without a beat never locks: a pad that swells slowly, steady noise, and noise bursts at random
 // times (an irregular texture on no grid). The tracker may guess a tempo; it must not fire beats.
@@ -950,9 +1137,13 @@ int main() {
     testTrackBoundaryKey();
     testPauseHoldsTempo();
     testPauseHoldsKey();
+    testRewarmStartsTheFeelingOver();
+    testEpochs();
+    testKeyNamesItsOwnMode();
     testDeterministic();
     testOffbeatGrooves();
     testGrooveRegressions();
+    testQuietSourceAutoGain();
     testBeatless();
     if (failures == 0) std::printf("musical_test: all passed\n");
     return failures == 0 ? 0 : 1;

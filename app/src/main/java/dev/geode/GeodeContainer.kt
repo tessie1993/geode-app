@@ -18,6 +18,7 @@ import dev.geode.data.AutoDirectorCodec
 import dev.geode.data.AutoDirectorStore
 import dev.geode.data.BehaviourCodec
 import dev.geode.data.BehaviourRepository
+import dev.geode.data.CacheSweeper
 import dev.geode.data.CustomizeGroupsCodec
 import dev.geode.data.CustomizeGroupsStore
 import dev.geode.data.GeneralSettingsCodec
@@ -30,8 +31,6 @@ import dev.geode.data.LookStore
 import dev.geode.data.MacroBankCodec
 import dev.geode.data.MacroStore
 import dev.geode.data.MediaStoreSource
-import dev.geode.data.NoteResponseCodec
-import dev.geode.data.NoteResponseStore
 import dev.geode.data.OpenedAudioSource
 import dev.geode.data.PaletteStackCodec
 import dev.geode.data.PaletteStackStore
@@ -46,10 +45,18 @@ import dev.geode.data.VisualsSettingsRepository
 import dev.geode.data.backup.BackupRepository
 import dev.geode.data.prefs.PrefsSettingsRepository
 import dev.geode.data.releaseGrant
+import dev.geode.diag.ExitKind
+import dev.geode.diag.ExitReasons
+import dev.geode.diag.StyleVerdicts
+import dev.geode.engine.bridge.GeodeNative
+import dev.geode.engine.bridge.VizNative
+import dev.geode.pro.FreeTier
 import dev.geode.util.bestEffort
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -58,6 +65,29 @@ class GeodeContainer(
     context: Context,
 ) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /**
+     * The last process death a JVM handler cannot see (native or driver crash, ANR, a kill while in use), written
+     * to the crash file once ([ExitReasons]). Started with the process; the
+     * crash dialog awaits it before it reads the file.
+     */
+    val lastExit: Deferred<ExitKind?> =
+        appScope.async(Dispatchers.IO) {
+            bestEffort(TAG, "stamp the version on this process") { ExitReasons.stampVersion(context) }
+            runCatching { ExitReasons(context.applicationContext).record() }
+                .onFailure { RingLog.note(TAG, "last exit reason unreadable", it) }
+                .getOrNull()
+        }
+
+    init {
+        // Off the crash dialog's wait (lastExit): the style quarantine's stand-ins and how its suspects died.
+        appScope.launch(Dispatchers.IO) {
+            bestEffort(TAG, "tell the style quarantine") {
+                VizNative.styleQuarantineFreeStyles(FreeTier.freeStyleIds.joinToString("\n"))
+                StyleVerdicts.tell(context)
+            }
+        }
+    }
 
     val prefsFiles = GeodePrefsFiles(context)
 
@@ -78,7 +108,7 @@ class GeodeContainer(
     val appState: AppStateRepository = PrefsSettingsRepository(prefsFiles.general, AppStateCodec, appScope)
 
     // The process-wide engine configuration: each hands its saved value to native as soon as the
-    // read is back, so the app, the wallpaper, the dream and an export all start from it.
+    // read is back, so the app and an export both start from it.
 
     val macros = MacroStore(PrefsSettingsRepository(prefsFiles.general, MacroBankCodec(), appScope), appScope)
 
@@ -96,15 +126,13 @@ class GeodeContainer(
             withContext(Dispatchers.IO) { keepSet.start() }
         }
 
-    val noteResponse = NoteResponseStore(PrefsSettingsRepository(prefsFiles.general, NoteResponseCodec, appScope), appScope)
-
     /** The Styles grid's favourites and recents. */
     val styleShelf = StyleShelfStore(PrefsSettingsRepository(prefsFiles.viz, StyleShelfCodec, appScope), appScope)
 
     /** Customize's tab and the groups the user opened. */
     val customizeGroups = CustomizeGroupsStore(PrefsSettingsRepository(prefsFiles.general, CustomizeGroupsCodec, appScope), appScope)
 
-    /** Settings › Performance; the wallpaper and dream read the same prefs through their own store. */
+    /** Settings › Performance. */
     val performance: PerformanceStore by lazy { PerformanceStore(prefsFiles.general, context.applicationContext) }
 
     /** The `ContentResolver` source the screens and controllers reach consent requests, grants and picked documents through. */
@@ -118,8 +146,10 @@ class GeodeContainer(
     init {
         warmPlaybackPrefs()
         sweepStaleRenderScratch(context.applicationContext.cacheDir)
+        sweepOldShareCopies(context.applicationContext.cacheDir)
         sweepOrphanedPendingExports(context.applicationContext)
         sweepRetiredAnalysisCache(context.applicationContext.filesDir)
+        sweepRetiredWallpaperPrefs(context.applicationContext)
         discardStaleRestore(context.applicationContext)
         deleteUnfinishedOutputs(context.applicationContext)
         sweepStaleTemps(context.applicationContext)
@@ -183,6 +213,16 @@ class GeodeContainer(
     }
 
     /**
+     * Deletes the live wallpaper's options file (`GeodePrefsFiles.RETIRED_WALLPAPER`), which older builds wrote.
+     * The wallpaper is gone, so nothing else would ever remove it.
+     */
+    private fun sweepRetiredWallpaperPrefs(context: Context) {
+        appScope.launch(Dispatchers.IO) {
+            bestEffort(TAG, "sweep retired wallpaper prefs") { context.deleteSharedPreferences(GeodePrefsFiles.RETIRED_WALLPAPER) }
+        }
+    }
+
+    /**
      * Starts the disk load of the two prefs files [dev.geode.playback.PlaybackSession] reads while
      * it is constructed: the player prefs, which its `init` loads and applies (speed, pitch,
      * ReplayGain, shuffle, repeat, bit-perfect), and the audio FX state its `AudioFxController`
@@ -200,9 +240,14 @@ class GeodeContainer(
      * The UI's `PlayerSession`, built on Main before the first frame, reads the library prefs the
      * same way (`MusicLibraryRepository`), and billing, built with it, the Pro cache
      * (`PrefsEntitlementStore`).
+     *
+     * It also loads libgeode (`GeodeNative.ensureLoaded`, which the first `*Native` touch would otherwise
+     * run on Main) and opens the `general` file, so the settings repositories' `current()` is a lookup.
      */
     private fun warmPlaybackPrefs() {
         appScope.launch(Dispatchers.IO) {
+            GeodeNative.ensureLoaded()
+            prefsFiles.general
             prefsFiles.player
             prefsFiles.audioFx
             prefsFiles.library
@@ -225,10 +270,23 @@ class GeodeContainer(
     private fun sweepStaleRenderScratch(cacheDir: File) {
         appScope.launch(Dispatchers.IO) {
             bestEffort(TAG, "sweep stale render scratch") {
-                cacheDir
-                    .listFiles()
-                    .orEmpty()
-                    .filter { file -> file.isFile && isRenderScratch(file.name) }
+                CacheSweeper.withPrefix(cacheDir, RENDER_SCRATCH_PREFIXES).forEach { file -> file.delete() }
+            }
+        }
+    }
+
+    /**
+     * Trims `cacheDir/share`, the copies handed to a share sheet: each share clears the earlier ones,
+     * but the last copy stayed until the next share. A day is long enough for the other app to have
+     * read it; at most [SHARE_COPIES_KEPT] stay whatever their age.
+     */
+    private fun sweepOldShareCopies(cacheDir: File) {
+        appScope.launch(Dispatchers.IO) {
+            bestEffort(TAG, "sweep old share copies") {
+                val shares = File(cacheDir, "share")
+                val cutoff = System.currentTimeMillis() - SHARE_COPY_MAX_AGE_MS
+                (CacheSweeper.olderThan(shares, cutoff) + CacheSweeper.beyondNewest(shares, SHARE_COPIES_KEPT))
+                    .distinct()
                     .forEach { file -> file.delete() }
             }
         }
@@ -324,7 +382,8 @@ class GeodeContainer(
          */
         val RENDER_SCRATCH_PREFIXES = listOf("geode_aac_", "geode_loop_", "studio-", "backup")
 
-        fun isRenderScratch(name: String): Boolean = RENDER_SCRATCH_PREFIXES.any { name.startsWith(it) }
+        const val SHARE_COPY_MAX_AGE_MS = 24 * 60 * 60 * 1000L
+        const val SHARE_COPIES_KEPT = 8
     }
 }
 

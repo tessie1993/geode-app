@@ -10,8 +10,10 @@ import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Rect
 import android.graphics.drawable.Icon
+import android.hardware.display.DisplayManager
 import android.os.Bundle
 import android.provider.MediaStore
+import android.util.Log
 import android.util.Rational
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -34,16 +36,20 @@ import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.PlaybackPendingIntentBuilder
+import androidx.metrics.performance.JankStats
 import dagger.hilt.android.AndroidEntryPoint
 import dev.geode.R
 import dev.geode.cast.CastController
+import dev.geode.engine.bridge.StageNative
 import dev.geode.model.PresetLink
 import dev.geode.model.ScreenRotation
 import dev.geode.playback.PlaybackService
+import dev.geode.pro.PaywallPrompts
 import dev.geode.ui.theme.isTelevision
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 /**
  * Picture-in-picture state shared across the Activity/Compose boundary.
@@ -90,6 +96,10 @@ internal fun pipAspectFraction(
 internal const val PIP_MIN_ASPECT = 1f / 2.39f
 internal const val PIP_MAX_ASPECT = 2.39f
 
+private const val JANK_TAG = "GeodeJank"
+
+private const val NANOS_PER_SECOND = 1_000_000_000f
+
 /**
  * Hands a shared link from the Activity's intent to the UI, which asks before importing
  * ([SharedLinkConfirm], drawn by `AppRoot` inside the theme). Activity-scoped state in a
@@ -98,6 +108,32 @@ internal const val PIP_MAX_ASPECT = 2.39f
 internal object SharedLinkInbox {
     var offer by mutableStateOf<SharedLinkOffer?>(null)
 }
+
+/** What an incoming link leads to. Only [Confirm] can ever import, and only through the user. */
+internal sealed interface SharedLinkRoute {
+    data class Confirm(
+        val offer: SharedLinkOffer,
+    ) : SharedLinkRoute
+
+    data object UnreadablePreset : SharedLinkRoute
+
+    data object UnreadableTemplate : SharedLinkRoute
+
+    data object NotOurs : SharedLinkRoute
+}
+
+/** [offer] as read for the confirm dialog; a preset link is read before a template link, as [VisualsViewModel.offerFor] does. */
+internal fun sharedLinkRoute(
+    offer: SharedLinkOffer?,
+    isPresetLink: Boolean,
+    isTemplateLink: Boolean,
+): SharedLinkRoute =
+    when {
+        offer != null -> SharedLinkRoute.Confirm(offer)
+        isPresetLink -> SharedLinkRoute.UnreadablePreset
+        isTemplateLink -> SharedLinkRoute.UnreadableTemplate
+        else -> SharedLinkRoute.NotOurs
+    }
 
 /** "Import shared preset?" / "Replace template?" for the link waiting in [SharedLinkInbox]. */
 @Composable
@@ -200,6 +236,45 @@ class MainActivity : ComponentActivity() {
 
     private val playerViewModel: PlayerViewModel by viewModels()
 
+    private val jankTally = JankTally(LiveFrameBudget::ns) { displayPeriodNs }
+
+    @Volatile
+    private var displayPeriodNs = 0L
+
+    private val displayListener =
+        object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) = Unit
+
+            override fun onDisplayRemoved(displayId: Int) = Unit
+
+            override fun onDisplayChanged(displayId: Int) {
+                if (displayId == display.displayId) readDisplayPeriod()
+            }
+        }
+
+    private fun readDisplayPeriod() {
+        displayPeriodNs = display.refreshRate.takeIf { it > 0f }?.let { (NANOS_PER_SECOND / it).toLong() } ?: 0L
+    }
+
+    private lateinit var jankStats: JankStats
+
+    @Inject
+    lateinit var paywallPrompts: PaywallPrompts
+
+    /**
+     * Every screen the app opens itself (a file picker, the share sheet, a system settings page) starts
+     * here, so the way back from it is not taken for the user returning to the app ([PaywallPrompts]).
+     */
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun startActivityForResult(
+        intent: Intent,
+        requestCode: Int,
+        options: Bundle?,
+    ) {
+        paywallPrompts.onOutboundLaunch()
+        super.startActivityForResult(intent, requestCode, options)
+    }
+
     private fun playFromSearch(intent: Intent?) {
         if (intent?.action != MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) return
         playerViewModel.playFromSearch(intent.getStringExtra(SearchManager.QUERY).orEmpty())
@@ -208,23 +283,27 @@ class MainActivity : ComponentActivity() {
 
     /**
      * A `geode://preset` or `geode://template` link. Anything can send one, so a readable link
-     * is parked in [SharedLinkInbox] for the user to confirm; an unreadable one goes straight
-     * to the import path, which writes nothing and says why. The intent's data is consumed only
-     * when it was one of ours, so anything else is left for the platform.
+     * is parked in [SharedLinkInbox] for the user to confirm and an unreadable one is only
+     * reported: nothing is imported without the confirm button. The intent's data is consumed
+     * only when it was one of ours, so anything else is left for the platform.
      */
     private fun receiveSharedLink(intent: Intent?) {
         val data = intent?.data?.toString() ?: return
-        val offer = visualsViewModel.offerFor(data)
-        if (offer != null) {
-            SharedLinkInbox.offer = offer
-            intent.data = null
-            return
+        val route =
+            sharedLinkRoute(
+                visualsViewModel.offerFor(data),
+                PresetLink.isPresetLink(data),
+                visualsViewModel.isTemplateLink(data),
+            )
+        when (route) {
+            is SharedLinkRoute.Confirm -> SharedLinkInbox.offer = route.offer
+            SharedLinkRoute.UnreadablePreset ->
+                Toast.makeText(this, R.string.preset_link_unreadable, Toast.LENGTH_LONG).show()
+            SharedLinkRoute.UnreadableTemplate ->
+                Toast.makeText(this, R.string.template_link_unreadable, Toast.LENGTH_LONG).show()
+            SharedLinkRoute.NotOurs -> return
         }
-        if (PresetLink.isPresetLink(data) || visualsViewModel.isTemplateLink(data)) {
-            importSharedPreset(this, visualsViewModel, data)
-            importSharedTemplate(this, visualsViewModel, data)
-            intent.data = null
-        }
+        intent.data = null
     }
 
     override fun onPictureInPictureModeChanged(
@@ -294,6 +373,21 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Not called while the visualizer is in a PiP window, which is still on screen. */
+    override fun onResume() {
+        super.onResume()
+        readDisplayPeriod()
+        getSystemService(DisplayManager::class.java).registerDisplayListener(displayListener, null)
+        jankStats.isTrackingEnabled = true
+        paywallPrompts.onResumed()
+    }
+
+    override fun onPause() {
+        jankStats.isTrackingEnabled = false
+        getSystemService(DisplayManager::class.java).unregisterDisplayListener(displayListener)
+        Log.i(JANK_TAG, jankTally.summary())
+        super.onPause()
+    }
+
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations) playerViewModel.onAppBackground()
@@ -329,6 +423,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen().setKeepOnScreenCondition { !settingsViewModel.userDataLoaded.value }
         super.onCreate(savedInstanceState)
+        StageNative.pacingAttach(this)
         // Cast to TV starts with the app (owner Q38), so a TV picked in the system's output
         // switcher is gated and streamed even before Visuals has shown the Cast button. Posted to
         // the decor view: the first frame's traversal runs ahead of it, so Cast's start-up (Play
@@ -345,10 +440,17 @@ class MainActivity : ComponentActivity() {
         setContent {
             AppRoot()
         }
+        jankStats = JankStats.createAndTrack(window, jankTally)
+        jankTally.stats = jankStats
         if (savedInstanceState == null) {
             receiveSharedLink(intent)
             receiveAudioFile(this, intent, playerViewModel)
             playFromSearch(intent)
         }
+    }
+
+    override fun onDestroy() {
+        StageNative.pacingDetach(this)
+        super.onDestroy()
     }
 }

@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ get: vi.fn(), acknowledge: vi.fn() }));
+const api = vi.hoisted(() => ({ get: vi.fn(), acknowledge: vi.fn(), accessToken: vi.fn() }));
 
 vi.mock("@googleapis/androidpublisher", () => ({
-  auth: { GoogleAuth: class {} },
+  auth: { GoogleAuth: class { getAccessToken = api.accessToken; } },
   androidpublisher: () => ({
     purchases: { productsv2: { getproductpurchasev2: api.get }, products: { acknowledge: api.acknowledge } },
   }),
@@ -58,6 +58,12 @@ describe("Play Developer API client", () => {
   it("throws PlayUnavailableError on a network failure", async () => {
     api.get.mockRejectedValue(Object.assign(new Error("socket hang up"), { code: "ECONNRESET" }));
     await expect(createPlayApi().getPurchase(PACKAGE, PRODUCT, "tok")).rejects.toBeInstanceOf(PlayUnavailableError);
+  });
+
+  it("throws PlayUnavailableError when the credential server answers 404", async () => {
+    api.accessToken.mockRejectedValue(Object.assign(new Error("x"), { status: 404, response: { status: 404 } }));
+    await expect(createPlayApi().getPurchase(PACKAGE, PRODUCT, "tok")).rejects.toBeInstanceOf(PlayUnavailableError);
+    expect(api.get).not.toHaveBeenCalled();
   });
 
   it("acknowledges through purchases.products.acknowledge", async () => {

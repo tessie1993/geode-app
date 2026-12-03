@@ -59,14 +59,14 @@ int geode_link_pair_code(int64_t now_ms, char* out, int cap) {
     return len;
 }
 
-int geode_link_pair_try(const char* typed, int64_t now_ms, const char* token, char* out, int cap) {
+int geode_link_pair_try(uint32_t peer, const char* typed, int64_t now_ms, const char* token, char* out, int cap) {
     if (out && cap > 0) out[0] = '\0';
     const std::string path = share::pairedPath(token ? token : "");
     if (path.empty() || !out || cap < static_cast<int>(path.size()) + 1) return pairing::kClosed;
     int status = pairing::kClosed;
     {
         std::lock_guard<std::mutex> hold(gLock);
-        status = gPairing.attempt(typed ? typed : "", now_ms);
+        status = gPairing.attempt(peer, typed ? typed : "", now_ms);
     }
     if (status == pairing::kPaired) {
         std::memcpy(out, path.data(), path.size());

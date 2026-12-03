@@ -128,12 +128,13 @@ const char* geode_saved_palette_frame_id(const char* look_id, const float* frame
     return hold(out, frame ? files::framePaletteId(textOf(look_id), SceneParams::fromWire(frame)) : std::string());
 }
 
-int geode_preset_read(const char* text, float* out_frame, int n, const char** out_text, float* out_envelope) {
+int geode_preset_read(const char* text, float* out_frame, int n, const char** out_text, float* out_envelope) try {
     if (!out_frame || n < SceneParams::kFieldCount || !out_text || !out_envelope) return 0;
     thread_local files::Preset read;
-    const auto p = files::readPreset(textOf(text));
+    auto p = files::readPreset(textOf(text));
     if (!p) return 0;
-    read = *p;
+    // Nothing below throws: a text that cannot be read leaves every out untouched.
+    read = std::move(*p);
     read.params.toWire(out_frame);
     out_text[0] = read.name.c_str();
     out_text[1] = read.sceneId.c_str();
@@ -142,6 +143,8 @@ int geode_preset_read(const char* text, float* out_frame, int n, const char** ou
     out_envelope[0] = read.attack;
     out_envelope[1] = read.decay;
     return 1;
+} catch (...) {
+    return 0;
 }
 
 const char* geode_preset_write(const char* name, const char* scene_id, float attack, float decay, const char* custom_shader,

@@ -30,14 +30,21 @@ function httpStatus(err: unknown): number | undefined {
 const NOT_A_PURCHASE = new Set([400, 404, 410]);
 
 export function createPlayApi(): PlayApi {
+  const googleAuth = new auth.GoogleAuth({ scopes: ["https://www.googleapis.com/auth/androidpublisher"] });
   const client = androidpublisher({
     version: "v3",
-    auth: new auth.GoogleAuth({ scopes: ["https://www.googleapis.com/auth/androidpublisher"] }),
+    auth: googleAuth,
     timeout: PLAY_TIMEOUT_MS,
   });
 
   return {
     async getPurchase(packageName, productId, token) {
+      // Fetched separately: a 404 from the credential server must not read as Play's "no such purchase".
+      try {
+        await googleAuth.getAccessToken();
+      } catch {
+        throw new PlayUnavailableError("no access token");
+      }
       let data;
       try {
         ({ data } = await client.purchases.productsv2.getproductpurchasev2({ packageName, token }));

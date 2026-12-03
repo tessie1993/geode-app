@@ -73,7 +73,7 @@ export function setup(configOver: Partial<Config> = {}) {
     play,
     now: () => clock.ms,
     verifyAppCheck: vi.fn(async (token: string) => {
-      if (token !== "good-app-check") throw new Error("bad token");
+      if (token !== "good-app-check") throw Object.assign(new Error("bad token"), { code: "app-check/invalid-argument" });
     }),
   };
 

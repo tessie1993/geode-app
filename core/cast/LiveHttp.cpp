@@ -114,9 +114,9 @@ LiveHttp::LiveHttp(const LiveSegments& stream, std::string token, Answer answer,
       nowMs_(std::move(nowMs)),
       pair_(std::move(pair)) {}
 
-bool LiveHttp::serve(Connection& connection, int64_t deadlineMs) {
+bool LiveHttp::serve(Connection& connection, int64_t deadlineMs, uint32_t peer) {
     try {
-        const bool served = answer(connection, deadlineMs);
+        const bool served = answer(connection, deadlineMs, peer);
         connection.shutdownWrite();
         drain(connection, deadlineMs);
         return served;
@@ -126,7 +126,7 @@ bool LiveHttp::serve(Connection& connection, int64_t deadlineMs) {
     }
 }
 
-bool LiveHttp::answer(Connection& connection, int64_t deadlineMs) {
+bool LiveHttp::answer(Connection& connection, int64_t deadlineMs, uint32_t peer) {
     RequestReader reader(connection);
     Request request;
     switch (reader.readHead(deadlineMs, request)) {
@@ -153,7 +153,7 @@ bool LiveHttp::answer(Connection& connection, int64_t deadlineMs) {
     const bool sendBody = method != "HEAD";
     if (route.resource == share::Resource::Stream) return feed(connection, sendBody, deadlineMs);
     if (route.resource == share::Resource::Rtc) return offer(connection, reader, request, deadlineMs);
-    if (route.resource == share::Resource::Pair) return pair(connection, reader, request, deadlineMs);
+    if (route.resource == share::Resource::Pair) return pair(connection, reader, request, deadlineMs, peer);
 
     Bytes held;
     std::string text;
@@ -247,13 +247,14 @@ bool LiveHttp::offer(Connection& connection, RequestReader& reader, const Reques
 // The code a computer typed on the short link's page (POST /pair): its body, at most share::pair::kBodyMax
 // bytes, is one try. Only a right code is answered with the token's path, so the page can go to the stream;
 // every other status carries nothing. Never true: no TV fetch.
-bool LiveHttp::pair(Connection& connection, RequestReader& reader, const Request& request, int64_t deadlineMs) {
+bool LiveHttp::pair(Connection& connection, RequestReader& reader, const Request& request, int64_t deadlineMs,
+                    uint32_t peer) {
     std::string typed;
     if (!postBody(connection, reader, request, share::Resource::Pair, share::pair::kBodyMax, deadlineMs, typed)) return false;
     // A NUL is no code symbol; as '?' it stays a wrong try and the text stays whole wherever it is handed on.
     std::replace(typed.begin(), typed.end(), '\0', '?');
     const std::string path = share::pairedPath(token_);
-    const int status = pair_ && !path.empty() ? pair_(typed, nowMs_()) : static_cast<int>(share::pair::kClosed);
+    const int status = pair_ && !path.empty() ? pair_(peer, typed, nowMs_()) : static_cast<int>(share::pair::kClosed);
     const bool paired = status == kOk;
     respond(connection, status, share::Resource::Pair, paired ? bytesOf(path) : nullptr, paired ? path.size() : 0, true,
             deadlineMs);

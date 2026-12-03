@@ -15,6 +15,15 @@ internal fun sceneAfterPreview(
     mayKeep: (String) -> Boolean,
 ): String = if (mayKeep(shown)) shown else chosen
 
+/**
+ * The shader a preset load hands to the stage: the preset's own, where the user has shader code
+ * (Customize › Expert, Pro). A look from a link or a file can carry one whoever imports it.
+ */
+internal fun shaderToSubmit(
+    preset: Preset,
+    shadersAllowed: Boolean,
+): String? = preset.customShader.takeIf { shadersAllowed }
+
 internal class VisualSettingsController(
     private val vizStateStore: VizStateStore,
     private val host: Host,
@@ -22,6 +31,9 @@ internal class VisualSettingsController(
     interface Host {
         /** Settings › Visuals' blend between looks, in seconds. */
         val presetMorphSeconds: Float
+
+        /** Whether a preset's custom shader may be drawn: the Pro gate of the shader code editor. */
+        val customShadersAllowed: Boolean
     }
 
     private val state get() = vizStateStore.state
@@ -126,7 +138,7 @@ internal class VisualSettingsController(
         }
         vizStateStore.persist()
         emitPresetMorph()
-        preset.customShader?.let {
+        shaderToSubmit(preset, host.customShadersAllowed)?.let {
             _vizApply.tryEmit(VizApply(customShader = it, sceneId = preset.sceneId))
         }
     }

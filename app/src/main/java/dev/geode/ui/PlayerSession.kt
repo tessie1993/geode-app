@@ -75,6 +75,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -83,6 +84,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
@@ -207,6 +209,8 @@ class PlayerSession internal constructor(
             vizStateStore,
             object : VisualSettingsController.Host {
                 override val presetMorphSeconds: Float get() = container.visuals.value.value.presetMorphSeconds
+
+                override val customShadersAllowed: Boolean get() = allowsCustomShaders()
             },
         )
 
@@ -344,6 +348,9 @@ class PlayerSession internal constructor(
     }
 
     private var playerListener: Player.Listener? = null
+
+    // One pending pass for the idle poll: a player event, a capture or mic change, the app coming back on screen.
+    private val pollWake = Channel<Unit>(Channel.CONFLATED)
 
     private fun refresh() {
         val uri = player.currentMediaItem?.localConfiguration?.uri
@@ -584,6 +591,16 @@ class PlayerSession internal constructor(
     internal var onStyleLocked: () -> Unit = {}
 
     /**
+     * The Pro gate for a preset's custom shader, the shader code editor's, set by the provider like
+     * [allowsStyle]; open until set. Asked where the shader is handed to the stage, so every way a
+     * preset is applied (a tap, a template, Auto, Randomize) passes it.
+     */
+    internal var allowsCustomShaders: () -> Boolean = { true }
+
+    /** What a preset applied without its shader does: the provider opens the paywall. */
+    internal var onCustomShaderLocked: () -> Unit = {}
+
+    /**
      * The entitlement's export limits for a recording (Record's cap), set by the provider like
      * [allowsStyle]; open until set.
      */
@@ -640,11 +657,18 @@ class PlayerSession internal constructor(
         liquidModeState.value = mode
     }
 
-    fun applyPreset(preset: Preset) {
+    fun applyPreset(preset: Preset) = applyPreset(preset, shaderUpsell = true)
+
+    private fun applyPreset(
+        preset: Preset,
+        shaderUpsell: Boolean,
+    ) {
         pendingUnlockSceneId = null
         if (allowsStyle(preset.sceneId)) {
             visual.applyPreset(preset)
             autoVisuals.noteHandPick(preset.sceneId)
+            // The look is applied with the style's own shader; the paywall says what was left out.
+            if (shaderUpsell && preset.customShader != null && !allowsCustomShaders()) onCustomShaderLocked()
         } else {
             onStyleLocked()
         }
@@ -672,7 +696,8 @@ class PlayerSession internal constructor(
                 picks,
             ) ?: return
         val preset = viz.presets.getOrNull(picks[0])
-        if (preset != null) applyPreset(preset) else selectScene(style)
+        // No paywall interrupts the gesture: a preset's shader a free user may not draw is just left out.
+        if (preset != null) applyPreset(preset, shaderUpsell = false) else selectScene(style)
         modulation.randomizeAllRoll(viz.params, seed, basicsOnly)
     }
 
@@ -914,6 +939,7 @@ class PlayerSession internal constructor(
                     events: Player.Events,
                 ) {
                     refresh()
+                    pollWake.trySend(Unit)
                     if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
                         currentUri = player.currentMediaItem?.localConfiguration?.uri
                         onTrackChanged()
@@ -947,7 +973,19 @@ class PlayerSession internal constructor(
         if (alreadyLoaded) onTrackChanged()
     }
 
+    /** The app is on screen again: what it shows is read now rather than at the poll's next pass. */
+    internal fun onUiStarted() {
+        if (playerListener != null) refresh()
+        pollWake.trySend(Unit)
+    }
+
+    /**
+     * Ticks while something plays or is captured ([pollWanted]); otherwise it sleeps until [pollWake], since the
+     * player's listener already publishes every change of a paused player. One pass always follows a wake, so the
+     * pause itself, a stale queue and a capture's end are still seen, and passes stay a poll's interval apart.
+     */
     private suspend fun pollPlaybackState(): Nothing {
+        scope.launch { merge(externalAudio, captureController.micState).collect { pollWake.trySend(Unit) } }
         while (true) {
             refresh()
             listening.accrueListenTime()
@@ -959,6 +997,7 @@ class PlayerSession internal constructor(
             autoVisuals.advanceRandomMode()
             bookmarks.onPoll(player)
             delay(POLL_INTERVAL_MS)
+            if (!pollWanted(player.isPlaying, externalAudio.value, captureController.micState.value)) pollWake.receive()
         }
     }
 

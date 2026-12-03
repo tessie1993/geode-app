@@ -5,13 +5,16 @@
 #   tools/release-number.sh <base> <sha> fresh [floor]
 #                                                  release.yml: a new N above every existing one and at
 #                                                  least floor, even when the commit already has one,
-#                                                  since Play refuses a versionCode it has seen
+#                                                  since Play refuses a versionCode it has seen;
+#                                                  also tags apk-v<base>.N-play in the same push
 #   tools/release-number.sh <base> <sha>           the N this commit shipped as; fails when it never
 #                                                  shipped, since any other number could repeat a versionCode
 #
 # Reserving pushes a lightweight tag before the build, and a push onto an existing tag fails, so two
 # runs racing for the same N cannot both get it: the loser takes the next number. A re-run of the same
-# commit gets the highest N already reserved for it. Needs push access to origin; authentication is
+# commit gets the highest N already reserved for it, except a Play release's N (marked -play), which
+# reserve never hands out: merge-release.yml would publish a debug pre-release under the Play version
+# name, or delete the tag when its build fails. Needs push access to origin; authentication is
 # supplied by the caller (tools/ci-git-auth.sh).
 set -euo pipefail
 base=$1 sha=$2 mode=${3:-} floor=${4:-0}
@@ -23,15 +26,22 @@ base=$1 sha=$2 mode=${3:-} floor=${4:-0}
 prefix="refs/tags/apk-v$base."
 mine=0
 max=0
+owned=()
+play=" "
 while read -r object ref; do
   [ -n "$ref" ] || continue
   [[ "$ref" == "$prefix"* ]] || continue
   suffix=${ref#"$prefix"}
+  if [[ "$suffix" =~ ^([0-9]+)-play$ ]]; then play+="$((10#${BASH_REMATCH[1]})) "; continue; fi
   [[ "$suffix" =~ ^[0-9]+$ ]] || continue
   n=$((10#$suffix))
   if [ "$n" -gt "$max" ]; then max=$n; fi
-  if [ "$object" = "$sha" ] && [ "$n" -gt "$mine" ]; then mine=$n; fi
+  if [ "$object" = "$sha" ]; then owned+=("$n"); fi
 done < <(git ls-remote --tags origin "refs/tags/apk-v$base.*")
+for n in ${owned[@]+"${owned[@]}"}; do
+  if [ "$mode" = reserve ] && [[ "$play" == *" $n "* ]]; then continue; fi
+  if [ "$n" -gt "$mine" ]; then mine=$n; fi
+done
 
 if [ "$mine" -gt 0 ] && [ "$mode" != fresh ]; then
   echo "$mine"
@@ -49,7 +59,9 @@ n=$((max + 1))
 if [ "$mode" = fresh ] && [ "$n" -lt "$floor" ]; then n=$floor; fi
 refusal=
 for _ in $(seq 50); do
-  if refusal=$(git push --quiet origin "$sha:refs/tags/apk-v$base.$n" 2>&1); then
+  refs=("$sha:refs/tags/apk-v$base.$n")
+  if [ "$mode" = fresh ]; then refs+=("$sha:refs/tags/apk-v$base.$n-play"); fi
+  if refusal=$(git push --quiet --atomic origin "${refs[@]}" 2>&1); then
     echo "$n"
     exit 0
   fi

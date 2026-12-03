@@ -51,11 +51,15 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import dev.geode.R
 import dev.geode.data.MacroBankState
 import dev.geode.data.MacroEditorKnob
 import dev.geode.data.MacroLiveMod
+import dev.geode.data.MacroLiveTable
 import dev.geode.data.MacroStore
 import dev.geode.engine.bridge.MacroNative
 import dev.geode.model.KnobSize
@@ -90,16 +94,27 @@ internal fun MacrosTab(
     val dial = dialOf(general.knobSize)
     val editor = remember(state, sceneId) { store.editor(sceneId) }
     val draftId = state.draft?.id
-    // The knobs' live modulation, polled while they are on screen; under reduced motion read once, for the still range.
+    // The knobs' live modulation, polled while they are on screen and the screen is started; under reduced motion read
+    // once, for the still range.
     val reduced = LocalReducedMotion.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     // Keyed on the bank's state only while reduced (the one read is for the still range, which an edit moves); live, a
     // drag must not restart the poll. The dials read it in their draw, so a poll redraws them and recomposes nothing.
     val live =
-        produceState(emptyMap<Int, MacroLiveMod>(), reduced, if (reduced) state else null) {
-            value = store.liveMods()
-            while (!reduced) {
-                delay(LIVE_POLL_MS)
-                value = store.liveMods()
+        produceState(emptyMap<Int, MacroLiveMod>(), reduced, if (reduced) state else null, lifecycle) {
+            var packed = store.liveModsPacked()
+            value = MacroLiveTable.read(packed)
+            if (reduced) return@produceState
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    // Nothing moved since the last read: no map, no redraw.
+                    val next = store.liveModsPacked()
+                    if (!next.contentEquals(packed)) {
+                        packed = next
+                        value = MacroLiveTable.read(next)
+                    }
+                    delay(LIVE_POLL_MS)
+                }
             }
         }
     Column {

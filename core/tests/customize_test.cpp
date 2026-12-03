@@ -1,4 +1,4 @@
-// Host-side checks for the Customize panel's map (core/viz/CustomizeMap). Built and run by CI
+// Host-side checks for the Customize panel's map (core/viz/panel/CustomizeMap). Built and run by CI
 // (.github/workflows/android.yml, "Customize map host tests") with the system compiler; no GL.
 //
 //   customize_test core/tests/customize.txt           checks, including text() against the fixture
@@ -16,8 +16,8 @@
 #include <string>
 #include <vector>
 
-#include "viz/CustomizeMap.hpp"
-#include "viz/ParamRandomizer.hpp"
+#include "viz/panel/CustomizeMap.hpp"
+#include "viz/panel/ParamRandomizer.hpp"
 
 using namespace geode::viz;
 using customize::Category;
@@ -75,6 +75,7 @@ void aKeepDocumentHoldsOnlyKeepableKeysOnceSorted() {
     const std::string saved = second + "\nno_such_control\n\n#MOTION\n" + first + "\n" + second + "\n#NOPE\n#PRO";
     check(customize::keepNormalize(saved) == "#MOTION\n" + first + "\n" + second + "\n", "keep document: dropped, once, sorted");
     check(customize::keepNormalize("") == "", "an empty keep document keeps nothing");
+    check(customize::keepNormalize("Pixelate\n") == "", "a kept Pixelate, now retired, is dropped");
     check(customize::keepNormalize(customize::keepNormalize(saved)) == customize::keepNormalize(saved), "normalising is stable");
     check(customize::keepHas(saved, first), "keepHas finds a kept control");
     check(!customize::keepHas(saved, "no_such_control"), "keepHas ignores what the document may not hold");
@@ -387,7 +388,7 @@ void resetPutsBackOnlyItsCategory() {
     changed.grain = 0.4f;           // Effects
     changed.posterize = 0.5f;       // Effects, filed under COLOR
     changed.flowEnabled = true;     // Liquid, never rolled
-    changed.noteColor = 1.7f;       // Music's Notes & key, never rolled
+    changed.reactAmount = 1.7f;     // Music's Reaction strength, never rolled
     const SceneParams defaults;
 
     const SceneParams motion = customize::reset(changed, Category::Motion);
@@ -400,7 +401,7 @@ void resetPutsBackOnlyItsCategory() {
 
     check(customize::reset(changed, Category::Camera).camFly == defaults.camFly, "Camera reset puts Fly speed back");
     check(customize::reset(changed, Category::Liquid).flowEnabled == defaults.flowEnabled, "Liquid reset turns Liquid mode back");
-    check(customize::reset(changed, Category::Music).noteColor == defaults.noteColor, "Music reset puts Notes & key back");
+    check(customize::reset(changed, Category::Music).reactAmount == defaults.reactAmount, "Music reset puts Reaction strength back");
 }
 
 void changedCountCountsLiveFieldsOffTheDefault() {

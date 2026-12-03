@@ -2,10 +2,10 @@
 #include <string>
 
 #include "api/geode_api.h"
-#include "viz/AutoDraw.hpp"
-#include "viz/AutoPlan.hpp"
-#include "viz/AutoTimer.hpp"
-#include "viz/TransitionChoice.hpp"
+#include "viz/director/AutoDraw.hpp"
+#include "viz/director/AutoPlan.hpp"
+#include "viz/director/AutoTimer.hpp"
+#include "viz/director/TransitionChoice.hpp"
 
 namespace auto_timer = geode::viz::auto_timer;
 
@@ -49,8 +49,14 @@ int geode_auto_timer_due(int timer, long long now_ms, int interval_s, int runnin
 
 double geode_auto_timer_hold_s(void) { return auto_timer::liveHoldSeconds(); }
 
-void geode_auto_mark_change(const char* key) {
-    if (key) geode::viz::transition_choice::markAuto(key);
+void geode_auto_mark_change(const char* key, int cause) {
+    namespace tc = geode::viz::transition_choice;
+    if (!key) return;
+    if (cause == GEODE_AUTO_CHANGE_MOMENT) {
+        tc::markMoment(key);
+    } else {
+        tc::markAuto(key, tc::kTick);
+    }
 }
 
 int geode_auto_pick(int count, int on_screen) { return geode::viz::auto_draw::pick(count, on_screen); }
@@ -62,8 +68,9 @@ void geode_auto_editing_set(int on, long long now_ms) {
     withPlan([&](plan::Plan& p) { p.setEditing(on != 0, now_ms); });
 }
 
-void geode_auto_hand_pick(long long now_ms) {
+void geode_auto_hand_pick(long long now_ms, const char* scene_id) {
     withPlan([&](plan::Plan& p) { p.handPick(now_ms); });
+    geode::viz::transition_choice::handPicked(scene_id ? scene_id : "");
 }
 
 int geode_auto_playlist_tick(int count, int enabled, int playing, int interval_s, long long now_ms) {

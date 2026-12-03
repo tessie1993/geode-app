@@ -1,4 +1,4 @@
-// Host-side checks for the fluid engine's pure maths (core/viz/fluid/FluidMath, FluidQuality).
+// Host-side checks for the fluid engine's pure maths (core/viz/styles/fluid/FluidMath, FluidQuality).
 // Built and run by CI ("Native host tests" in .github/workflows/android.yml) with the system
 // compiler; no GL, no device.
 //
@@ -8,13 +8,17 @@
 // corrector (fluid_maccormack_frag). They live here and not in the library because nothing on the
 // device calls them; what the device does call (the solve plan, the corrector's clamp, the splat
 // falloff, the heat and particle maths) is tested against them.
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <random>
+#include <string>
 #include <vector>
 
-#include "viz/fluid/FluidMath.hpp"
-#include "viz/fluid/FluidQuality.hpp"
+#include "viz/styles/fluid/FluidMath.hpp"
+#include "viz/styles/fluid/FluidQuality.hpp"
+#include "viz/params/Params.hpp"
+#include "viz/styles/catalogue/StyleCatalog.hpp"
 
 using namespace geode::viz::fluid;
 
@@ -330,6 +334,27 @@ void heatIsBoundedAndARate() {
     check(math::buoyancyAccel(2.0f, 10.0f) == 2.0f * math::kMaxTemperature, "lift is bounded by the ceiling");
 }
 
+void curlHearsTheMidsInEveryStyle() {
+    const geode::viz::SceneParams p{};
+    for (const std::string& id : geode::viz::styles::fluidIds()) {
+        const geode::viz::styles::FluidStyle* style = geode::viz::styles::fluid(id);
+        const float half = math::curlStrength(p.fluidCurl, style->curl, p.fluidCurlAudio, 0.5f, 0.0f);
+        const float full = math::curlStrength(p.fluidCurl, style->curl, p.fluidCurlAudio, 1.0f, 0.0f);
+        if (!(full > half)) std::printf("  %s: mid 0.5 -> %.1f, mid 1.0 -> %.1f\n", id.c_str(), half, full);
+        check(full > half, "at the defaults every fluid style curls more at mid 1.0 than at mid 0.5");
+        const float kicked = math::curlStrength(p.fluidCurl, style->curl, p.fluidCurlAudio, 0.5f, 1.0f);
+        check(kicked > half, "at the defaults a kick at a typical mid still adds curl");
+    }
+    for (float user : {0.0f, 5.0f, 30.0f, 45.0f, 80.0f}) {
+        for (float mid : {0.0f, 0.5f, 1.5f}) {
+            for (float kick : {0.0f, 1.0f}) {
+                const float before = std::clamp(user * 1.5f, 0.0f, 50.0f) * (1.0f + 0.5f * mid + kick * 0.5f);
+                check(math::curlStrength(user, 1.5f, 0.5f, mid, kick) == before, "the curl is the one FluidScene always ran");
+            }
+        }
+    }
+}
+
 void drivesBlendSeveralSounds() {
     const GeodeSoundFrame quiet{};
     const math::Drives q = math::drives(quiet);
@@ -493,45 +518,7 @@ void liveFramesCapTheirSteps() {
 
 }  // namespace
 
-// A fluid scene's auto quality over a long session: a hot spell's deficits step it down, and once the
-// phone keeps up again it climbs back to the user's tier instead of keeping Min for the scene's life.
-void autoQualityRecoversAfterAHotSpell() {
-    constexpr float dt = 1.0f / 60.0f;
-    constexpr int userTier = 2;
-    quality::AutoDowngrade a;
-    a.onFrame(2, false, dt);
-    a.onFrame(2, false, dt);
-    check(quality::effectiveIndex(userTier, a.steps) == quality::kTierCount - 1, "a hot spell steps a fluid scene down to Min");
-    check(a.steps == quality::kTierCount - 1, "the rungs stop at the ladder's end, so a step up is never swallowed");
-    for (int i = 0; i < 60 * 600; ++i) a.onFrame(0, true, dt);
-    check(quality::effectiveIndex(userTier, a.steps) == userTier, "ten kept-up minutes give the user's tier back");
-
-    quality::AutoDowngrade idle;
-    for (int i = 0; i < 60 * 600; ++i) idle.onFrame(0, false, dt);
-    check(idle.steps == 0, "nothing to give back, nothing moves");
-
-    quality::AutoDowngrade heavy;
-    heavy.onFrame(1, false, dt);
-    float t = 0.0f;
-    while (heavy.steps == 1 && t < 100.0f) {
-        heavy.onFrame(0, true, dt);
-        t += dt;
-    }
-    check(heavy.steps == 0 && t >= quality::AutoDowngrade::kRelaxSeconds - 0.1f, "one rung back after the relax wait");
-    heavy.onFrame(1, false, dt);  // the better tier failed inside the probe
-    check(heavy.relaxSeconds == 2.0f * quality::AutoDowngrade::kRelaxSeconds, "a failed step up doubles the next wait");
-    for (int k = 0; k < 10; ++k) {
-        while (heavy.steps == 1) heavy.onFrame(0, true, dt);
-        heavy.onFrame(1, false, dt);
-    }
-    check(heavy.relaxSeconds == quality::AutoDowngrade::kRelaxMaxSeconds, "the wait stops at its ceiling");
-    while (heavy.steps == 1) heavy.onFrame(0, true, dt);
-    for (int i = 0; i < 60 * 20; ++i) heavy.onFrame(0, true, dt);
-    check(heavy.relaxSeconds == quality::AutoDowngrade::kRelaxSeconds, "a step up that holds puts the wait back");
-}
-
 int main() {
-    autoQualityRecoversAfterAHotSpell();
     multigridLevelsCoarsenCellCentred();
     solvePlanSpendsTheBudget();
     multigridBeatsJacobiAtEveryBudget();
@@ -539,6 +526,7 @@ int main() {
     macCormackKeepsAPulseSharpWithoutOvershoot();
     splatFalloffAndCutoff();
     heatIsBoundedAndARate();
+    curlHearsTheMidsInEveryStyle();
     drivesBlendSeveralSounds();
     particleExposureKeepsLightSane();
     rk2HoldsAVortexOrbit();

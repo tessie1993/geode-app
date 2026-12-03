@@ -212,7 +212,7 @@ void main() {
     gLip = 1.0 + 2.0 * gWarpA * OL_WF;
     // Spheres toward soft cubes.
     gMorph = shellMap(nMorph, 0.0, 0.0, 0.6);
-    gTurb = clamp(uTurbulence, 0.0, 1.0);
+    gTurb = clamp(uTurbulence, 0.0, 1.5);
     // Full kick at k0 = 1.0 gives 0.62 * 1.53 = 0.95, and 0.95 * 1.55 < 2.
     // The three lattices' orb radii (big, mid, small dots) and the flight tube.
     gRadA = shellMap(nTone, 0.806, 0.62, 0.434) * (1.0 + 0.35 * kick);

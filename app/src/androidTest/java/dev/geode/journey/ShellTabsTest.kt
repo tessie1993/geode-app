@@ -77,8 +77,7 @@ class ShellTabsTest {
 
         compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
-        // Under 360 dp only the selected tab is labelled; the others carry their name as the icon's
-        // content description, so the tab is looked for the way tap() finds it.
+        // Under 360 dp only the selected tab keeps its text; the others are named by content description.
         val libraryTab = (hasText("Library") or hasContentDescription("Library")) and hasClickAction()
         compose.awaitNode(libraryTab)
 

@@ -1,5 +1,5 @@
-// Host checks for the look files (core/viz/LookFiles: file names, saved palettes, presets, the template library) and
-// the look's own palette in its params (core/viz/ParamsPalette). Each section is what a Kotlin store or helper decided
+// Host checks for the look files (core/viz/looks/LookFiles: file names, saved palettes, presets, the template library) and
+// the look's own palette in its params (core/viz/params/ParamsPalette). Each section is what a Kotlin store or helper decided
 // before it moved here (PresetStore, PaletteStore, TemplateRepository, the SceneParams palette helpers).
 // Built and run by CI (.github/workflows/native-host-tests.yml).
 #include <cmath>
@@ -13,11 +13,11 @@
 #include <vector>
 
 #include "util/Json.hpp"
-#include "viz/Catalogue.hpp"
-#include "viz/LookFiles.hpp"
-#include "viz/Params.hpp"
-#include "viz/ParamsJson.hpp"
-#include "viz/ParamsPalette.hpp"
+#include "viz/styles/catalogue/Catalogue.hpp"
+#include "viz/looks/LookFiles.hpp"
+#include "viz/params/Params.hpp"
+#include "viz/params/ParamsJson.hpp"
+#include "viz/params/ParamsPalette.hpp"
 
 using namespace geode;
 using viz::SceneParams;
@@ -198,6 +198,9 @@ void presets(const std::string& folder) {
         check(golden->customShader == std::optional<std::string>("void main() {}"), "its shader");
         check(golden->customPaletteId == "palette-a", "its saved palette");
         check(golden->params.speed == 2.03125f && golden->params.paletteStop0 == 0xFF8800, "its params");
+        check(golden->params.edgeGlow == 0.25f && golden->params.edgeHue == 0.625f && golden->params.halftone == 0.75f &&
+                  golden->params.halftoneSize == 0.125f,
+              "its screen effects");
         const std::string written = files::writePreset(*golden);
         const auto again = files::readPreset(written);
         check(again && again->name == golden->name && again->sceneId == golden->sceneId && again->attack == golden->attack &&
@@ -214,6 +217,10 @@ void presets(const std::string& folder) {
     const auto legacy = files::readPreset(fixture(folder, "legacy.json"));
     check(legacy && legacy->name == "Old Kyanite" && legacy->params.speed == 1.5f, "an old preset reads its params");
     check(legacy && legacy->sceneId == "tunnel" && !legacy->customShader, "and has no shader");
+    check(legacy && legacy->params.pixelate == 0.0f && files::writePreset(*legacy).find("pixelate") == std::string::npos,
+          "its retired Pixelate is dropped");
+    check(legacy && legacy->params.edgeGlow == 0.0f && legacy->params.halftone == 0.0f && legacy->params.halftoneSize == 0.5f,
+          "a preset saved before the screen effects opens with both off");
 
     const auto hostile = files::readPreset(fixture(folder, "hostile.json"));
     check(hostile && hostile->attack == files::kAttackMax && hostile->decay == files::kDecayMin, "a hostile envelope is clamped");

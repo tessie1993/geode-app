@@ -12,6 +12,7 @@
 
 #include "api/geode_api.h"
 #include "api/geode_modulation_api.h"
+#include "api/geode_responder_api.h"
 #include "jni_util.hpp"
 
 namespace {
@@ -441,16 +442,43 @@ Java_dev_geode_engine_bridge_DirectorNative_directorTuningWith(JNIEnv* env, jobj
 }
 
 JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_DirectorNative_noteResponseSet(JNIEnv*, jobject, jboolean enabled) {
-    geode_note_response_set(enabled ? 1 : 0);
-}
-
-JNIEXPORT void JNICALL
 Java_dev_geode_engine_bridge_DirectorNative_shaderOverrideSet(JNIEnv* env, jobject, jstring styleId,
                                                            jstring fragmentSource) {
     Utf8Chars id(env, styleId);
     Utf8Chars source(env, fragmentSource);
     geode_shader_override_set(id.get(), source.get());
+}
+
+JNIEXPORT void JNICALL
+Java_dev_geode_engine_bridge_VizNative_styleQuarantineDeaths(JNIEnv* env, jobject, jintArray pids, jlongArray timesMs,
+                                                             jintArray verdicts) {
+    if (!pids || !timesMs || !verdicts) return;
+    const jsize count = env->GetArrayLength(pids);
+    if (env->GetArrayLength(timesMs) != count || env->GetArrayLength(verdicts) != count) return;
+    std::vector<jint> p(static_cast<size_t>(count));
+    std::vector<jlong> t(static_cast<size_t>(count));
+    std::vector<jint> v(static_cast<size_t>(count));
+    env->GetIntArrayRegion(pids, 0, count, p.data());
+    env->GetLongArrayRegion(timesMs, 0, count, t.data());
+    env->GetIntArrayRegion(verdicts, 0, count, v.data());
+    std::vector<int64_t> times(t.begin(), t.end());
+    geode_style_quarantine_deaths(p.data(), times.data(), v.data(), static_cast<int>(count));
+}
+
+JNIEXPORT jintArray JNICALL
+Java_dev_geode_engine_bridge_VizNative_styleQuarantineSuspects(JNIEnv* env, jobject, jstring cacheDir) {
+    Utf8Chars dir(env, cacheDir);
+    const int count = geode_style_quarantine_suspects(dir.get(), nullptr, 0);
+    std::vector<int> pids(static_cast<size_t>(count));
+    const int written = geode_style_quarantine_suspects(dir.get(), pids.data(), count);
+    pids.resize(static_cast<size_t>(std::min(written, count)));
+    return toJava(env, pids);
+}
+
+JNIEXPORT void JNICALL
+Java_dev_geode_engine_bridge_VizNative_styleQuarantineFreeStyles(JNIEnv* env, jobject, jstring ids) {
+    Utf8Chars text(env, ids);
+    geode_style_quarantine_free_styles(text.get());
 }
 
 JNIEXPORT jstring JNICALL
@@ -483,15 +511,25 @@ Java_dev_geode_engine_bridge_VizNative_vizSetReactions(JNIEnv* env, jobject, jlo
     geode_viz_set_reactions(vizOf(handle), text.get());
 }
 
+// The Event Responder's two calls that need a renderer (the rest are geode_responder_jni.cpp's).
+JNIEXPORT void JNICALL
+Java_dev_geode_engine_bridge_ResponderNative_responderPreview(JNIEnv* env, jobject, jlong handle, jfloatArray values) {
+    FloatElements data(env, values);
+    if (data.get()) geode_viz_response_preview(vizOf(handle), data.get(), data.length());
+}
+
+JNIEXPORT jfloatArray JNICALL
+Java_dev_geode_engine_bridge_ResponderNative_responderStatus(JNIEnv* env, jobject, jlong handle) {
+    float out[GEODE_RESP_STATUS_VALUES] = {};
+    const int n = geode_viz_responder_status(vizOf(handle), out, GEODE_RESP_STATUS_VALUES);
+    jfloatArray result = env->NewFloatArray(n);
+    if (result && n > 0) env->SetFloatArrayRegion(result, 0, n, out);
+    return result;
+}
+
 JNIEXPORT void JNICALL
 Java_dev_geode_engine_bridge_DirectorNative_handSet(JNIEnv*, jobject, jint mask, jboolean hasUser) {
     geode_hand_set(static_cast<unsigned>(mask), hasUser ? 1 : 0);
-}
-
-JNIEXPORT jint JNICALL
-Java_dev_geode_engine_bridge_DirectorNative_musicActionsFor(JNIEnv* env, jobject, jstring styleId) {
-    Utf8Chars id(env, styleId);
-    return static_cast<jint>(geode_music_actions_for(id.get()));
 }
 
 JNIEXPORT void JNICALL
@@ -513,12 +551,6 @@ Java_dev_geode_engine_bridge_VizNative_vizLookDefaults(JNIEnv* env, jobject) {
     return geode::jni::utf8String(env, geode_viz_look_defaults());
 }
 
-JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_VizNative_vizSetQuality(JNIEnv*, jobject, jlong handle, jfloat renderScale, jfloat marchScale,
-                                                      jboolean postFx) {
-    geode_viz_set_quality(vizOf(handle), renderScale, marchScale, postFx == JNI_TRUE ? 1 : 0);
-}
-
 // The live frame: the renderer takes from the ring itself, so no sample crosses JNI. A ring handle is valid
 // while its Kotlin holder is reachable, and the caller holds it for this call.
 JNIEXPORT jint JNICALL
@@ -529,22 +561,6 @@ Java_dev_geode_engine_bridge_VizNative_vizFrame(JNIEnv*, jobject, jlong handle, 
 JNIEXPORT void JNICALL
 Java_dev_geode_engine_bridge_VizNative_vizSetOffscreen(JNIEnv*, jobject, jlong handle, jboolean on) {
     geode_viz_set_offscreen(vizOf(handle), on == JNI_TRUE);
-}
-
-JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_VizNative_wallpaperWindow(JNIEnv* env, jobject, jfloat surfaceW, jfloat surfaceH,
-                                                         jfloat displayW, jfloat displayH, jfloatArray offsets,
-                                                         jfloatArray out) {
-    if (!out || env->GetArrayLength(out) < 4) return;
-    float raw[GEODE_WALLPAPER_OFFSETS] = {};
-    jsize count = 0;
-    if (offsets) {
-        count = std::min<jsize>(env->GetArrayLength(offsets), GEODE_WALLPAPER_OFFSETS);
-        env->GetFloatArrayRegion(offsets, 0, count, reinterpret_cast<jfloat*>(raw));
-    }
-    float window[4] = {};
-    geode_wallpaper_window(surfaceW, surfaceH, displayW, displayH, raw, static_cast<int>(count), window);
-    env->SetFloatArrayRegion(out, 0, 4, reinterpret_cast<const jfloat*>(window));
 }
 
 JNIEXPORT jstring JNICALL
@@ -1032,8 +1048,8 @@ Java_dev_geode_engine_bridge_TouchNative_gestureDown(JNIEnv* env, jobject, jlong
 }
 
 JNIEXPORT jlong JNICALL
-Java_dev_geode_engine_bridge_TouchNative_gestureWaitMs(JNIEnv*, jobject, jlong handle) {
-    return geode_gesture_wait_ms(reinterpret_cast<geode_gesture*>(handle));
+Java_dev_geode_engine_bridge_TouchNative_gestureWaitMs(JNIEnv*, jobject, jlong handle, jlong nowMs) {
+    return geode_gesture_wait_ms(reinterpret_cast<geode_gesture*>(handle), nowMs);
 }
 
 JNIEXPORT jint JNICALL
@@ -1250,6 +1266,12 @@ Java_dev_geode_engine_bridge_PerfNative_liveFpsCap(JNIEnv* env, jobject, jint st
     return geode_live_fps_cap(storedFps, r.get(), r.length());
 }
 
+JNIEXPORT jfloat JNICALL
+Java_dev_geode_engine_bridge_PerfNative_liveFpsRefresh(JNIEnv* env, jobject, jint fps, jfloatArray rates) {
+    FloatElements r(env, rates);
+    return geode_live_fps_refresh(fps, r.get(), r.length());
+}
+
 JNIEXPORT jint JNICALL
 Java_dev_geode_engine_bridge_PerfNative_perfModeForDevice(JNIEnv*, jobject, jlong totalRamBytes, jboolean lowRam,
                                                           jint mediaPerformanceClass) {
@@ -1257,18 +1279,8 @@ Java_dev_geode_engine_bridge_PerfNative_perfModeForDevice(JNIEnv*, jobject, jlon
 }
 
 JNIEXPORT jint JNICALL
-Java_dev_geode_engine_bridge_PerfNative_perfModeOf(JNIEnv*, jobject, jfloat renderScale, jint fpsCap, jfloat marchScale,
-                                                   jboolean postFx) {
-    return geode_perf_mode_of(renderScale, fpsCap, marchScale, postFx ? 1 : 0);
-}
-
-JNIEXPORT jboolean JNICALL
-Java_dev_geode_engine_bridge_PerfNative_perfAdaptNow(JNIEnv* env, jobject, jfloatArray out) {
-    if (!out || env->GetArrayLength(out) < GEODE_PERF_ADAPT_NOW_FLOATS) return JNI_FALSE;
-    float values[GEODE_PERF_ADAPT_NOW_FLOATS];
-    if (geode_perf_adapt_now(values, GEODE_PERF_ADAPT_NOW_FLOATS) != GEODE_PERF_ADAPT_NOW_FLOATS) return JNI_FALSE;
-    env->SetFloatArrayRegion(out, 0, GEODE_PERF_ADAPT_NOW_FLOATS, values);
-    return JNI_TRUE;
+Java_dev_geode_engine_bridge_PerfNative_perfResolutionForScale(JNIEnv*, jobject, jfloat renderScale) {
+    return geode_perf_resolution_for_scale(renderScale);
 }
 
 JNIEXPORT jfloatArray JNICALL
@@ -1280,6 +1292,32 @@ Java_dev_geode_engine_bridge_PerfNative_perfScaleChoices(JNIEnv* env, jobject) {
     return out;
 }
 
+// The resolution the app holds (core/viz/frame/ResolutionState): the shell's events return nothing; the descriptor is read as published.
+JNIEXPORT void JNICALL
+Java_dev_geode_engine_bridge_PerfNative_perfPanelSet(JNIEnv*, jobject, jint panelWidth, jint panelHeight, jint modeWidth,
+                                                     jint modeHeight) {
+    geode_perf_panel_set(panelWidth, panelHeight, modeWidth, modeHeight);
+}
+
+JNIEXPORT void JNICALL
+Java_dev_geode_engine_bridge_PerfNative_perfViewSet(JNIEnv*, jobject, jint viewWidth, jint viewHeight) {
+    geode_perf_view_set(viewWidth, viewHeight);
+}
+
+JNIEXPORT void JNICALL
+Java_dev_geode_engine_bridge_PerfNative_perfSettingsSet(JNIEnv*, jobject, jint resolution, jint fpsCap, jfloat marchScale,
+                                                        jboolean postFx) {
+    geode_perf_settings_set(resolution, fpsCap, marchScale, postFx ? 1 : 0);
+}
+
+JNIEXPORT jboolean JNICALL
+Java_dev_geode_engine_bridge_PerfNative_perfResolutionRead(JNIEnv* env, jobject, jintArray out) {
+    if (!out || env->GetArrayLength(out) < GEODE_PERF_DESCRIPTOR_INTS) return JNI_FALSE;
+    int values[GEODE_PERF_DESCRIPTOR_INTS] = {};
+    if (geode_perf_resolution_read(values, GEODE_PERF_DESCRIPTOR_INTS) != GEODE_PERF_DESCRIPTOR_INTS) return JNI_FALSE;
+    env->SetIntArrayRegion(out, 0, GEODE_PERF_DESCRIPTOR_INTS, reinterpret_cast<const jint*>(values));
+    return JNI_TRUE;
+}
 // The background image bake (core/viz/Underlay). The rect comes back as a new int[4] (x, y, width, height).
 JNIEXPORT jintArray JNICALL
 Java_dev_geode_engine_bridge_VizNative_underlayCropRect(JNIEnv* env, jobject, jint srcW, jint srcH, jint targetW, jint targetH) {

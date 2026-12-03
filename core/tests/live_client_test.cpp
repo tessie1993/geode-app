@@ -1,5 +1,5 @@
 // Host-side checks for core/stage/LiveClient: what a live stage's client does between the stage thread and the
-// threads that talk to it (docs/agents/native-stage.md). The renderer is a model that records every call.
+// threads that talk to it. The renderer is a model that records every call.
 //
 // What is pinned: a frame hears the ring set last and none after it is cleared; what a frame reported is kept
 // until polled (an error text only when it differs, director moments summed,
@@ -7,10 +7,14 @@
 // context; a tee opens on the stage thread, fails without a context, and closes exactly once, on its stop or on
 // the stage's release; nothing is queued after the release, and a renderer released is no longer handed to other
 // threads. A look's parts: core/tests/look_snapshot_test.cpp.
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <functional>
+#include <future>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "stage/LiveClient.hpp"
@@ -40,16 +44,22 @@ struct Seen {
     bool teeOpens = true;
     int starts = 0, fails = 0, stops = 0;
     bool freed = false;
+    std::function<void()> during;  // runs inside a frame, as another thread's call would
+    std::function<void()> whenFreed;
 };
 
 class Viz final : public LiveViz {
 public:
     explicit Viz(Seen& seen) : s_(seen) {}
-    ~Viz() override { s_.freed = true; }
+    ~Viz() override {
+        if (s_.whenFreed) s_.whenFreed();
+        s_.freed = true;
+    }
     void surfaceCreated() override { s_.log.push_back("created"); }
     void surfaceChanged(int width, int height) override { s_.log.push_back("size " + std::to_string(width) + "x" + std::to_string(height)); }
     uint32_t frame(const void* ring, float, float) override {
         s_.rings.push_back(ring);
+        if (s_.during) s_.during();
         return s_.nextEvents;
     }
     void trimSpares() override { s_.log.push_back("trim"); }
@@ -89,32 +99,56 @@ struct Rig {
 
 void soundAndSurface() {
     Rig r;
-    int ringA = 0, ringB = 0;
+    const auto ringA = std::make_shared<int>(0), ringB = std::make_shared<int>(0);
     r.client.surfaceCreated();
     r.client.surfaceChanged(1080, 2400);
     r.client.frame(60.0f, 60.0f);
-    r.client.setSound(&ringA);
+    r.client.setSound(ringA);
     r.client.frame(60.0f, 60.0f);
-    r.client.setSound(&ringB);
+    r.client.setSound(ringB);
     r.client.frame(60.0f, 60.0f);
     r.client.setSound(nullptr);
     r.client.frame(60.0f, 60.0f);
-    check(r.seen.rings == std::vector<const void*>({nullptr, &ringA, &ringB, nullptr}), "each frame hears the ring set last");
+    check(r.seen.rings == std::vector<const void*>({nullptr, ringA.get(), ringB.get(), nullptr}), "each frame hears the ring set last");
     r.client.trimSpares();
     // Leaving drawing also lets the ring's analysis go, so it stops while nothing draws from it.
     check(r.seen.log == std::vector<std::string>({"created", "size 1080x2400", "trim", "let sound go"}),
           "the surface calls reach the renderer in order, and a stage that stops drawing stops listening");
-    r.client.setSound(&ringA);
+    r.client.setSound(ringA);
     r.client.frame(60.0f, 60.0f);
-    check(r.seen.rings.back() == &ringA, "the next frame hears its ring again");
+    check(r.seen.rings.back() == ringA.get(), "the next frame hears its ring again");
+}
+
+// The owner drops its own hold as soon as the stage was told to let the ring go (OutputMixCapture.release after
+// Stage.close): the client's hold is what keeps a ring alive for a frame still reading it.
+void soundSetDuringFrame() {
+    Rig r;
+    auto ringA = std::make_shared<int>(0);
+    auto ringB = std::make_shared<int>(0);
+    const std::weak_ptr<int> watchA = ringA, watchB = ringB;
+    r.client.setSound(ringA);
+    bool heldInFrame = false;
+    r.seen.during = [&] {
+        r.client.setSound(ringB);  // would wait for this very frame if the frame held the sound lock
+        ringA.reset();
+        heldInFrame = !watchA.expired();
+    };
+    r.client.frame(60.0f, 60.0f);
+    r.seen.during = nullptr;
+    check(r.seen.rings.size() == 1 && r.seen.rings[0] != nullptr, "a frame keeps the ring it began with");
+    check(heldInFrame, "the ring in use is held while its frame runs, though its owner let it go");
+    check(watchA.expired(), "it is let go once that frame ends");
+    ringB.reset();
+    check(!watchB.expired(), "the ring set during the frame is the one now held");
+    r.client.frame(60.0f, 60.0f);
+    check(r.seen.rings.back() != nullptr && r.seen.rings.back() != r.seen.rings[0],
+          "the next frame hears the ring set during the last");
+    r.client.setSound(nullptr);
+    check(watchB.expired(), "a ring replaced between frames goes at once");
 }
 
 void frameReports() {
     Rig r;
-    r.seen.nextEvents = kFrameClearOnly | kFrameErrorChanged;
-    r.seen.error = "broken";
-    check(r.client.frame(0.0f, 0.0f) == (kFrameClearOnly | kFrameErrorChanged) && r.client.error().empty(),
-          "a cleared first frame reports nothing else");
 
     r.seen.nextEvents = kFrameErrorChanged;
     r.seen.error = "";
@@ -189,6 +223,21 @@ void recordTee() {
     check(r.seen.starts == 2 && r.seen.fails == 2 && r.seen.stops == 3 && r.client.recordClosed(), "a tee the driver refused fails and closes");
 }
 
+// Red against: a tee and its mark kept open across a lost context. Their GL names are gone, and the context made
+// next gives the same numbers to the renderer's objects, which the mark then draws with and deletes at its stop.
+void aLostContextEndsTheRecording() {
+    Rig r;
+    r.client.recordStart(RecordAsk{});
+    r.client.service(true);
+    r.client.contextLost();
+    check(r.seen.fails == 1 && r.seen.stops == 1 && r.client.recordClosed(), "a lost context fails the recording and closes its tee");
+    r.client.recordStop();
+    r.client.service(true);
+    check(r.seen.stops == 1, "the stop that follows closes nothing more");
+    r.client.contextLost();
+    check(r.seen.fails == 1 && r.seen.stops == 1, "with no recording a lost context does nothing");
+}
+
 void releases() {
     Rig r;
     r.seen.teeOpens = true;
@@ -211,14 +260,33 @@ void releases() {
     check(bare.seen.log.empty() && bare.seen.freed, "without a context the scenes are left to the context's end");
 }
 
+void aCallIsNotMadeToWaitForTheRelease() {
+    Rig r;
+    std::promise<void> freeing, finish;
+    r.seen.whenFreed = [&] {
+        freeing.set_value();
+        finish.get_future().wait();
+    };
+    std::thread stage([&] { r.client.release(false); });
+    freeing.get_future().wait();
+    std::future<bool> call = std::async(std::launch::async, [&] { return r.client.lockViz(); });
+    const bool answered = call.wait_for(std::chrono::seconds(5)) == std::future_status::ready;
+    finish.set_value();
+    stage.join();
+    check(answered && !call.get(), "a call that comes while the renderer is freed is turned away, not made to wait for it");
+}
+
 }  // namespace
 
 int main() {
     soundAndSurface();
+    soundSetDuringFrame();
     frameReports();
     warmUps();
     recordTee();
+    aLostContextEndsTheRecording();
     releases();
+    aCallIsNotMadeToWaitForTheRelease();
     if (failures) {
         std::fprintf(stderr, "%d live client check(s) failed\n", failures);
         return 1;

@@ -408,7 +408,8 @@ class PlayerSession internal constructor(
 
                 override fun updateViz(transform: (VizUiState) -> VizUiState) = _vizState.update(transform)
 
-                override val isPlaying: Boolean get() = _uiState.value.isPlaying
+                override val soundPlaying: Boolean
+                    get() = soundPlaying(_uiState.value.isPlaying, externalAudio.value, captureController.micState.value)
 
                 // Auto-visuals only cycles through styles the user may keep; it never opens the
                 // paywall on its own.
@@ -598,7 +599,7 @@ class PlayerSession internal constructor(
         pendingUnlockSceneId = null
         if (allowsStyle(sceneId)) {
             visual.selectScene(sceneId)
-            autoVisuals.noteHandPick()
+            autoVisuals.noteHandPick(sceneId)
         } else {
             // Kept so that buying Pro from this paywall ends on the style that asked for it.
             pendingUnlockSceneId = sceneId
@@ -643,7 +644,7 @@ class PlayerSession internal constructor(
         pendingUnlockSceneId = null
         if (allowsStyle(preset.sceneId)) {
             visual.applyPreset(preset)
-            autoVisuals.noteHandPick()
+            autoVisuals.noteHandPick(preset.sceneId)
         } else {
             onStyleLocked()
         }
@@ -935,7 +936,7 @@ class PlayerSession internal constructor(
                         bookmarks.flush(player)
                         return
                     }
-                    if (externalAudio.value.active) stopExternalAudio()
+                    if (externalAudio.value.holdsSource) stopExternalAudio()
                     fades.ensureAudibleAfterExternalPlay()
                     PlaybackService.ensureRunning(application)
                 }

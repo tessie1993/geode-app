@@ -21,7 +21,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -419,11 +418,9 @@ internal class MenuPick(
 )
 
 /**
- * Several picks from one list (a moment's actions, the ready-made reactions, what an envelope moves)
- * as one button: the [summary] ("Pulse, Zoom") and ▾, opening a menu of checkboxes. The menu stays
- * open while the user ticks, the way a checkable menu does, and closes on a tap outside; a divider
- * goes before each index in [dividersBefore], so a long menu reads as groups.
- * [name] is what TalkBack calls the button; [summary] is read as its state.
+ * Several picks from one list (what an envelope moves) as one button: the [summary] ("Zoom, Bloom") and ▾,
+ * opening a menu of checkboxes. The menu stays open while the user ticks, the way a checkable menu does, and
+ * closes on a tap outside. [name] is what TalkBack calls the button; [summary] is read as its state.
  */
 @Composable
 internal fun MultiPickButton(
@@ -431,7 +428,6 @@ internal fun MultiPickButton(
     summary: String,
     picks: List<MenuPick>,
     modifier: Modifier = Modifier,
-    dividersBefore: Set<Int> = emptySet(),
     onToggle: (Int) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -449,7 +445,6 @@ internal fun MultiPickButton(
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             picks.forEachIndexed { i, pick ->
-                if (i in dividersBefore) HorizontalDivider(Modifier.padding(vertical = GeodeSpacing.XS))
                 DropdownMenuItem(
                     text = { Text(pick.label) },
                     // The trailing box has no click of its own, so the item carries the checked state for TalkBack.
@@ -708,7 +703,7 @@ internal fun CardSubHeader(title: String) {
     if (!sectionVisible()) return
     Text(
         title,
-        modifier = Modifier.padding(top = GeodeSpacing.S, bottom = GeodeSpacing.XXS),
+        modifier = Modifier.padding(top = GeodeSpacing.S, bottom = GeodeSpacing.XXS).semantics { heading() },
         style = MaterialTheme.typography.labelLarge,
         color = accentTextColor(),
     )

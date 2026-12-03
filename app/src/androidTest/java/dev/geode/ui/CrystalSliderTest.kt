@@ -86,10 +86,7 @@ class CrystalSliderTest {
         compose.onAllNodesWithText("Dim: 50%", useUnmergedTree = true).assertCountEquals(0)
     }
 
-    /**
-     * With no label or value description the app adds nothing of its own: TalkBack hears what a
-     * plain Material Slider at the same value says, whatever that is in this Material version.
-     */
+    /** Unlabelled, the app adds nothing: TalkBack hears what a plain Material Slider at that value says. */
     @Test
     fun unlabelledSliderKeepsMaterialsDefaults() {
         compose.setContent {

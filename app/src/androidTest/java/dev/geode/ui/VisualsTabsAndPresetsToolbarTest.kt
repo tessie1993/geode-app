@@ -72,10 +72,9 @@ class VisualsTabsAndPresetsToolbarTest {
     }
 
     /**
-     * Every character is laid out and none is clipped. Not hasVisualOverflow: the result handed out
-     * by GetTextLayoutResult is laid out again at the full width offered but keeps the measured
-     * size, so a label narrower than its room reads as overflowing width
-     * (ParagraphLayoutCache.slowCreateTextLayoutResultOrNull, TextLayoutResult.didOverflowWidth).
+     * Every character laid out, none ellipsized or clipped. Not hasVisualOverflow: GetTextLayoutResult
+     * lays the text out again at the full width offered but keeps the measured size, so a label
+     * narrower than its room reads as overflowing.
      */
     private fun assertWhole(layout: TextLayoutResult) {
         val last = layout.lineCount - 1

@@ -36,9 +36,9 @@ import kotlin.random.Random
  * change on top (Auto visuals' timer, `AutoVisualsPrefsStore`), and a fresh install
  * starts with the director part on. A free user gets the first minute of each song (native director::liveAmount).
  *
- * How far it reaches past its look is [reach] (Visuals › Settings, under Auto Director): the levels and what each
- * does are native (core/viz/DirectorReach); this store keeps the choice and hands it over, with Customize's
- * keep set, which the reach never moves.
+ * How far it reaches past its look is [reach] (Visuals › Settings, under Auto Director), Modulate unless the user
+ * chose otherwise: the levels and what each does are native (core/viz/DirectorReach); this store keeps the choice
+ * and hands it over, with Customize's keep set, which the reach never moves.
  *
  * Its settings ([tuning], Visuals › Settings under Auto Director) are a native table (core/viz/DirectorTuning):
  * the rows, their labels, ranges and values come from native, and this store keeps the text native hands
@@ -182,7 +182,9 @@ class AutoDirectorStore internal constructor(
     companion object {
         private const val TAG = "AutoDirectorStore"
         const val DEFAULT_ENABLED = true
-        const val DEFAULT_REACH = 0
+
+        /** Shuffle and modulate (R4): a fresh install hears the director's own waves and followers too. */
+        const val DEFAULT_REACH = 2
     }
 }
 

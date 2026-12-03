@@ -188,7 +188,8 @@ public:
     uint32_t handMask() const { return settingsLatch_.handMask(); }
     void setLfoConfigs(const std::array<LfoConfig, LfoEngine::kSlots>& configs);
     void setAdsrConfigs(const std::array<AdsrConfig, AdsrEngine::kCount>& configs);
-    void setReactionRoutes(const std::array<ReactRoute, ReactionEngine::kRoutes>& routes);
+    // `origin`: which style's DNA the routes are (empty for the user's own list); the resolver deals it for the music.
+    void setReactionRoutes(const std::array<ReactRoute, ReactionEngine::kRoutes>& routes, const DnaOrigin& origin = {});
     // The Event Responder's rows and responses (viz/modulation/Responder), latched for the next frame like the routes.
     void setResponses(const responder::Config& config);
     // Plays one response once on the next frame, as its event would (the picker's preview). Any thread.
@@ -534,6 +535,7 @@ private:
     std::array<LfoConfig, LfoEngine::kSlots> lfoConfigs_{};
     std::array<AdsrConfig, AdsrEngine::kCount> adsrConfigs_{};
     std::array<ReactRoute, ReactionEngine::kRoutes> reactionRoutes_{};
+    DnaOrigin reactionOrigin_;
     bool lfoConfigsDirty_ = false;
     bool adsrConfigsDirty_ = false;
     bool reactionRoutesDirty_ = false;

@@ -3,7 +3,7 @@
 // same picture; kept controls and categories, the style's scope and the schema ranges hold; nothing jumps,
 // at 30, 60 and 120 fps alike; a modulator is an offset (the base moved by d moves the result by d); Look
 // is today's picture bit for bit; an export keeps the reach it was pinned with; the hand mask's moments and
-// sources are the user's; safety::apply stays last; and no tempo field changes anything.
+// sources are the user's; safety::apply stays last; and a tempo moves only the waves, which run once a phrase on it.
 // Built by CI (.github/workflows/native-host-tests.yml) with the resolver's sources.
 #include <algorithm>
 #include <array>
@@ -27,6 +27,7 @@ using geode::signal::SettingsLatch;
 using geode::signal::StyleContext;
 using geode::viz::Director;
 using geode::viz::DirectorReach;
+using geode::viz::LfoWave;
 using geode::viz::LfoTarget;
 using geode::viz::Moment;
 using geode::viz::ParamFade;
@@ -366,14 +367,15 @@ void testBasePlusModulation() {
 
     bool bounded = true;
     for (const auto& w : a.reach.waves()) {
-        bounded = bounded && w.depth <= DirectorReach::kMaxDepth + 1e-6f && w.beats == 0.0f &&
+        const float beats = w.wave == LfoWave::RandomGlide ? 0.0f : DirectorReach::kWaveBeats;
+        bounded = bounded && w.depth <= DirectorReach::kMaxDepth + 1e-6f && (!w.enabled || w.beats == beats) &&
                   (!w.enabled || (w.rateSeconds >= DirectorReach::kMinWaveSeconds && w.rateSeconds <= DirectorReach::kMaxWaveSeconds));
     }
     for (const auto& f : a.reach.followers()) {
         bounded = bounded && std::fabs(f.amount) <= DirectorReach::kMaxDepth + 1e-6f &&
                   (!f.enabled || (f.attackSeconds >= 0.5f && f.releaseSeconds >= 2.0f));
     }
-    check(bounded, "depth is bounded, waves are slow and free-running, followers are slow");
+    check(bounded, "depth is bounded, waves are slow (a phrase, or their seconds with no tempo), followers are slow");
 }
 
 void testUserEdit() {
@@ -487,8 +489,10 @@ void testReducedMotionAndOff() {
     check(sameBits(play.out(), play.base), "a new play seed lets the last play's shuffle go");
 }
 
-void testNoTempo() {
-    Rig plain(Reach::Modulate), timed(Reach::Modulate);
+// A tempo reaches only the waves (once a phrase while the music gives one): the shuffle is the same with or without,
+// and with every wave a random glide (seconds only) the whole picture is.
+void testTempoMovesOnlyTheWaves() {
+    Rig plain(Reach::Shuffle), timed(Reach::Shuffle);
     timed.tempo = true;
     bool same = true;
     for (int i = 0; i < 6; ++i) {
@@ -498,7 +502,22 @@ void testNoTempo() {
         }
         same = same && sameBits(plain.out(), timed.out());
     }
-    check(same, "tempo, beat and bar fields change nothing");
+    check(same, "tempo, beat and bar fields change no shuffle");
+
+    Rig free(Reach::Modulate), synced(Reach::Modulate);
+    synced.tempo = true;
+    bool differs = false;
+    bool phrase = false;
+    for (int i = 0; i < 6; ++i) {
+        for (Rig* r : {&free, &synced}) {
+            r->moment(Reason::Section, 0.7f);
+            r->run(5.0f);
+        }
+        for (const auto& w : synced.reach.waves()) phrase = phrase || (w.enabled && w.beats == DirectorReach::kWaveBeats);
+        differs = differs || !sameBits(free.out(), synced.out());
+    }
+    check(phrase, "a sine or triangle wave runs once a phrase");
+    check(differs, "and so follows the music's tempo when it gives one");
 }
 
 GeodeSoundFrame song(float t, float dt) {
@@ -600,7 +619,7 @@ int main() {
     testUserEdit();
     testHandMask();
     testReducedMotionAndOff();
-    testNoTempo();
+    testTempoMovesOnlyTheWaves();
     testResolver();
     testExportPin();
     if (failures == 0) std::printf("director_reach_test: all passed\n");

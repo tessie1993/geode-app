@@ -135,11 +135,17 @@ int reactSourceField(ReactSource s);
 //   had its glide (attack + release) to land, so a busy trigger (a hat, a
 //   chord change after chord change) cannot flicker it: the threshold's
 //   re-arm level is the hysteresis, the glide the minimum gap.
+// Centred ("Follow, centred"): Follow, reading the source from its rest
+//   (ReactSignals::centred): a level relative to the song reads 0 at its typical
+//   value rather than 0.5, a hit reads its own strength with no floor, and a
+//   beat-grid wave swings -1..1 about 0, so it rests at 0 while no beat is locked.
 // Step and Spin accumulators are folded through a triangle wave into -1..1, so
 // a target stepped forever stays bounded and never wraps with a pop: stepped on
 // a bar count, it zig-zags up and down the range.
-enum class ReactMode { Follow, Step, Spin, Jump, Toggle, JumpSettled };
-constexpr int kReactModeCount = static_cast<int>(ReactMode::JumpSettled) + 1;
+enum class ReactMode { Follow, Step, Spin, Jump, Toggle, JumpSettled, Centred };
+constexpr int kReactModeCount = static_cast<int>(ReactMode::Centred) + 1;
+// Follow and Centred move the target by the source's level; the others act on its edges or add it up.
+constexpr bool follows(ReactMode m) { return m == ReactMode::Follow || m == ReactMode::Centred; }
 
 struct ReactRoute {
     bool enabled = false;
@@ -171,6 +177,12 @@ public:
     // kind keeps the last one heard).
     void step(const GeodeSoundFrame& f, float dt, const sound::Emotion::State* feeling = nullptr);
     float value(ReactSource s) const { return values_[static_cast<size_t>(s)]; }
+    // The source read from its rest (ReactMode::Centred): a relative level less its typical value (0..1, the band
+    // spike's reading), a hit's own strength through its envelope with no floor, a beat-grid wave as -1..1 about
+    // 0 (0 while no beat is locked); any other source as value().
+    float centred(ReactSource s) const;
+    // Whether centred() reads `s` differently from value().
+    static bool centres(ReactSource s);
     // Whether the frame this step read carried a raw trigger for the source: the once-only hit itself, not its decayed envelope.
     bool hit(ReactSource s) const { return hit_[static_cast<size_t>(s)]; }
     bool keyChangeHit() const { return keyChangeHit_; }
@@ -194,6 +206,8 @@ private:
     void stepDerived(const GeodeSoundFrame& f, float dt, const sound::Emotion::State* feeling);
 
     std::array<float, kReactSourceCount> values_{};
+    // A trigger's envelope at its hit's own strength (no floor), for centred().
+    std::array<float, kReactSourceCount> graded_{};
     std::array<bool, kReactSourceCount> hit_{};
     bool keyChangeHit_ = false;
     // The clocks' values last frame, for their rates.
@@ -329,6 +343,11 @@ public:
     void setExternal(int route, float level);
     // Adds every enabled route's output to its target's field in `p`, in place, scaled by its reactAmount and the drive.
     void apply(SceneParams& p) const;
+    // The routes are about to be dealt again in place (a new song or section, ReactionDna's dealStyleDna). On the
+    // next tick a slot whose cable changed rises from rest by its own smoothing instead of snapping, and what its
+    // old cable added to its old target eases out over kHandOverSeconds, so a re-deal never jumps the picture.
+    void handOver() { handOver_ = true; }
+    static constexpr float kHandOverSeconds = 0.6f;
 
     const ReactSignals& signals() const { return signals_; }
     float output(int route) const { return out_[static_cast<size_t>(route)]; }
@@ -351,6 +370,12 @@ private:
     std::array<bool, kRoutes> primed_{};
     // The (target, source, mode) the route resolved last: a route re-pointed in place is a new cable and snaps again.
     std::array<int, kRoutes> cableKey_{};
+    // A hand-over (handOver): pending for the next tick; then, per slot, what the old cable still adds to its old
+    // target as it eases out, and how many slots still ease.
+    bool handOver_ = false;
+    std::array<float, kRoutes> ghost_{};
+    std::array<LfoTarget, kRoutes> ghostTarget_{};
+    int ghosts_ = 0;
     // The music's absolute reach (core/sound/DriveGain) of the frame last ticked: apply() scales what the audio
     // adds by it, never the params' base values.
     float gain_ = 1.0f;
@@ -368,6 +393,7 @@ private:
     std::array<float, kRoutes> circBlend_{};
 
     float nextJump(int route);
+    void ghostOut(size_t k);
 };
 
 }  // namespace geode::viz

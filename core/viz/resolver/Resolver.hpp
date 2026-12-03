@@ -12,6 +12,7 @@
 #include "viz/modulation/Lfo.hpp"
 #include "viz/modulation/MacroBank.hpp"
 #include "viz/params/Params.hpp"
+#include "viz/modulation/ReactionDna.hpp"
 #include "viz/modulation/Reactions.hpp"
 #include "viz/modulation/Responder.hpp"
 
@@ -26,7 +27,7 @@ namespace geode::signal {
 //   → the director's axes (its behaviour offsets; never a colour) → the director's own modulators (its reach)
 //   → the macro bank (the user's knobs, an offset added to whatever the director left)
 //   → LFOs → envelopes
-//   → reaction routes (the user's or the style's DNA; the director plays no route)
+//   → reaction routes (the user's, or the style's DNA dealt for the song and its section; the director plays no route)
 //   → Spin (a steady turn on a style that turns)
 //   → safety::apply, last, so nothing before it can pass the flash and motion limits
 //
@@ -75,10 +76,19 @@ public:
     // Per-renderer configuration, kept until changed. Plain copies; call from the stepping thread.
     void setLfoConfigs(const std::array<viz::LfoConfig, viz::LfoEngine::kSlots>& configs) { lfo_.configs = configs; }
     void setAdsrConfigs(const std::array<viz::AdsrConfig, viz::AdsrEngine::kCount>& configs) { adsr_.configs = configs; }
-    void setReactionRoutes(const std::array<viz::ReactRoute, viz::ReactionEngine::kRoutes>& routes) {
+    // `origin` names the style DNA the routes are (an empty style: the user's own list, or none). Routes from a
+    // style's DNA are dealt again for the music it hears (viz/modulation/ReactionDna's dealStyleDna): at once, and
+    // whenever the song, its section or Reduced Motion moves on (MusicWatch), never while the user's list plays.
+    void setReactionRoutes(const std::array<viz::ReactRoute, viz::ReactionEngine::kRoutes>& routes, const viz::DnaOrigin& origin = {}) {
         handRoutes_ = routes;
+        origin_ = origin;
+        dealPending_ = !origin_.style.empty();
         recompile();
     }
+    // The routes the matrix plays before the responses: as handed over, or as dealt for the music.
+    const std::array<viz::ReactRoute, viz::ReactionEngine::kRoutes>& dealtRoutes() const { return handRoutes_; }
+    // The music the routes were last dealt for.
+    const viz::MusicCue& musicCue() const { return musicWatch_.cue(); }
     // The Event Responder's rows and responses (viz/modulation/Responder): they compile into the matrix's free slots
     // beside the routes above, and play from the step after.
     void setResponses(const viz::responder::Config& config) {
@@ -135,6 +145,10 @@ private:
     viz::AdsrEngine adsr_;
     viz::ReactionEngine reactions_;
     std::array<viz::ReactRoute, viz::ReactionEngine::kRoutes> handRoutes_{};
+    // Which style's DNA handRoutes_ are, the music they were dealt for, and a deal waiting for the next step.
+    viz::DnaOrigin origin_;
+    viz::MusicWatch musicWatch_;
+    bool dealPending_ = false;
     viz::responder::Bank responder_;
     // The moments as they come, for the waves and envelopes set "On a moment".
     viz::MomentWatch momentWatch_;

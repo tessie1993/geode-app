@@ -49,7 +49,9 @@ std::shared_ptr<const Kept> kept();
 // next), and, while the user's own route list plays (the hand mask), the Drop and New section moments and every
 // sound follower.
 //
-// No tempo anywhere: moments come from the director, every time is in seconds.
+// Moments come from the director and every glide is in seconds. A sine or triangle wave runs once a phrase (kWaveBeats)
+// while the music gives a tempo, so its swell lands with the song's own phrases; with none it runs on its drawn
+// seconds. A random glide always runs on its seconds.
 // A pure function of (inputs, dt); state resets with the renderer.
 class DirectorReach {
 public:
@@ -62,6 +64,8 @@ public:
     static constexpr float kMaxDepth = 0.25f;
     static constexpr float kMinWaveSeconds = 10.0f;
     static constexpr float kMaxWaveSeconds = 45.0f;
+    // A phrase of 4/4 (eight bars): about 11 to 32 seconds from 60 to 174 beats a minute, the waves' own range.
+    static constexpr float kWaveBeats = 32.0f;
 
     struct Inputs {
         director::Reach reach = director::Reach::Look;

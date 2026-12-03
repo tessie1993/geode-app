@@ -34,6 +34,7 @@ constexpr std::array<Words, kBandCount> kBands{{
 }};
 constexpr std::array<Words, kReactModeCount> kModes{{
     {"FOLLOW", "Follow"}, {"STEP", "Step"}, {"SPIN", "Add up"}, {"JUMP", "Jump"}, {"TOGGLE", "Toggle"}, {"JUMP_SETTLED", "Jump, settled"},
+    {"FOLLOW_CENTRED", "Follow, centred"},
 }};
 
 // The reaction sources' groups (ReactSourceInfo::group), in the order the source picker lists them.

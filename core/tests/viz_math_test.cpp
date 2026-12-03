@@ -967,7 +967,7 @@ void playBeats(ReactionEngine& e, int beats, int& count) {
 }
 
 void jumpHoldsANewSeededValuePerHit() {
-    static_assert(kReactModeCount == 6, "Follow, Step, Add up, Jump, Toggle and Jump settled: the shell lists them from ModCatalog");
+    static_assert(kReactModeCount == 7, "Follow, Step, Add up, Jump, Toggle, Jump settled and Follow centred: the shell lists them from ModCatalog");
     ReactionEngine a;
     ReactionEngine b;
     a.reset();

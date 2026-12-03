@@ -37,7 +37,7 @@ class GeodeGameActivityHostTest {
         val surfaces = root.allViews().filterIsInstance<SurfaceView>().toList()
         val composeViews = root.allViews().filterIsInstance<ComposeView>().toList()
         assertEquals("exactly one renderer surface", 1, surfaces.size)
-        assertEquals("GameActivity's built-in surface", "InputEnabledSurfaceView", surfaces.single().javaClass.simpleName)
+        assertEquals("GameActivity's own surface class", "InputEnabledSurfaceView", surfaces.single().javaClass.superclass?.simpleName)
         assertEquals("exactly one Compose overlay", 1, composeViews.size)
         val parent = surfaces.single().parent as ViewGroup
         assertSame("the surface and Compose are siblings", parent, composeViews.single().parent)

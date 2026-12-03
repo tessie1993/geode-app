@@ -18,6 +18,7 @@ import android.provider.MediaStore
 import android.util.Log
 import android.util.Rational
 import android.widget.FrameLayout
+import android.view.SurfaceHolder
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
@@ -524,9 +525,39 @@ class GeodeGameActivity : GameActivity() {
         stageSurface?.onConfigurationChanged()
     }
 
+    // GameActivity hands the surface to the native host in these; the Kotlin Stage hears the same size from here.
+    override fun surfaceChanged(
+        holder: SurfaceHolder,
+        format: Int,
+        width: Int,
+        height: Int,
+    ) {
+        super.surfaceChanged(holder, format, width, height)
+        stageSurface?.surfaceSized(width, height)
+    }
+
+    override fun surfaceDestroyed(holder: SurfaceHolder) {
+        super.surfaceDestroyed(holder)
+        stageSurface?.surfaceGone()
+    }
+
+    /**
+     * GameActivity asks its surface for focus on every window-focus gain, which would take it from the
+     * Compose node that held it (a text field and its keyboard, the D-pad's place on a TV) after each
+     * dialog, popup or shade. Nothing reads keys from the surface, so it declines focus.
+     */
+    private inner class StageSurface : InputEnabledSurfaceView(this) {
+        override fun requestFocus(
+            direction: Int,
+            previouslyFocusedRect: Rect?,
+        ): Boolean = false
+    }
+
+    override fun createSurfaceView(): InputEnabledSurfaceView = StageSurface()
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && (currentFocus == null || currentFocus === mSurfaceView)) composeView?.requestFocus()
+        if (hasFocus && currentFocus == null) composeView?.requestFocus()
     }
 
     override fun onDestroy() {

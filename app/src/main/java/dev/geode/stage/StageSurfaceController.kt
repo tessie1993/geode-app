@@ -58,6 +58,10 @@ class StageSurfaceController(
 
     private var bufferWidth = 0
     private var bufferHeight = 0
+
+    // The surface as the holder last reported it; 0 while there is none.
+    private var surfaceWidth = 0
+    private var surfaceHeight = 0
     private val blur = FloatArray(BLUR_FIELDS)
 
     // Activity layout is remembered while the same view is owned by a Presentation.
@@ -181,6 +185,24 @@ class StageSurfaceController(
         replaySettings(stage)
     }
 
+    /** The Activity's `surfaceChanged`: the size native was just given, for whoever reads it from the Stage (Record, the background crop). */
+    fun surfaceSized(
+        width: Int,
+        height: Int,
+    ) {
+        if (released) return
+        surfaceWidth = width
+        surfaceHeight = height
+        currentStage()?.surfaceSized(width, height)
+    }
+
+    /** The Activity's `surfaceDestroyed`. */
+    fun surfaceGone() {
+        surfaceWidth = 0
+        surfaceHeight = 0
+        currentStage()?.surfaceGone()
+    }
+
     /** Detaches only [stage], and only while this controller still owns it. The Stage remains alive. */
     fun detach(stage: Stage) {
         if (released || attachedStage !== stage) return
@@ -189,6 +211,7 @@ class StageSurfaceController(
         stopTilt()
         if (owned) {
             stage.unbindGameActivityHost()
+            stage.surfaceGone()
             stage.setView(0)
             stage.view = WeakReference(null)
         }
@@ -204,6 +227,7 @@ class StageSurfaceController(
         stopTilt()
         if (owned) {
             stage.unbindGameActivityHost()
+            stage.surfaceGone()
             stage.setView(0)
             stage.view = WeakReference(null)
         }
@@ -369,6 +393,7 @@ class StageSurfaceController(
             null -> Unit
         }
         sizeBuffer()
+        if (surfaceWidth > 0 && surfaceHeight > 0) stage.surfaceSized(surfaceWidth, surfaceHeight) else stage.surfaceGone()
         restate()
         syncTilt()
     }

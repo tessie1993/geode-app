@@ -7,7 +7,6 @@ import android.os.Looper
 import android.os.MessageQueue
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
-import android.view.Surface
 import dev.geode.data.LookSnapshot
 import dev.geode.data.LookUnderlay
 import dev.geode.data.PerformanceSettings
@@ -241,25 +240,19 @@ class Stage(
         poll()
     }
 
-    /** The surface from `surfaceCreated`, or null from `surfaceDestroyed`; returns at once, the stage applies it between frames. */
-    fun setWindow(
-        surface: Surface?,
+    /** The surface's size in pixels, from the SurfaceHolder callback that also tells the native host. */
+    internal fun surfaceSized(
         width: Int,
         height: Int,
     ) {
-        StageNative.stageSetWindow(handle, surface, width, height)
-        windowed = surface != null
-        if (surface != null) sized(width, height)
+        windowed = true
+        sized(width, height)
         poll()
     }
 
-    fun setSize(
-        width: Int,
-        height: Int,
-    ) {
-        StageNative.stageSetSize(handle, width, height)
-        sized(width, height)
-        poll()
+    /** The surface is destroyed, or this stage no longer draws into it. */
+    internal fun surfaceGone() {
+        windowed = false
     }
 
     /** What the app's view sees of itself, as `StageNative.STAGE_VIEW_*` bits. */
@@ -272,12 +265,6 @@ class Stage(
 
     fun resume() {
         StageNative.stageResume(handle)
-        poll()
-    }
-
-    /** `surfaceRedrawNeeded`: one frame now, even while the vsync is stopped. */
-    fun redraw() {
-        StageNative.stageRedraw(handle)
         poll()
     }
 

@@ -33,23 +33,6 @@ object StageNative {
     /** Quits the stage; its thread frees the renderer. Waits at most 200 ms. */
     external fun stageDestroy(stage: Long)
 
-    /**
-     * Compatibility JNI surface binding. Production `ANativeWindow` lifecycle belongs to the direct GameActivity
-     * callback host; this entry point remains for older callers and returns without waiting for StageThread.
-     */
-    external fun stageSetWindow(
-        stage: Long,
-        surface: Any?,
-        width: Int,
-        height: Int,
-    )
-
-    external fun stageSetSize(
-        stage: Long,
-        width: Int,
-        height: Int,
-    )
-
     /** What the app's view sees of itself: the STAGE_VIEW_* bits. The stage moves while all four hold. */
     external fun stageSetView(
         stage: Long,
@@ -59,9 +42,6 @@ object StageNative {
     external fun stagePause(stage: Long)
 
     external fun stageResume(stage: Long)
-
-    /** surfaceRedrawNeeded: one frame now, even while the vsync is stopped. */
-    external fun stageRedraw(stage: Long)
 
     external fun stageSetCap(
         stage: Long,

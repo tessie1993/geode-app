@@ -1,6 +1,5 @@
 #include <jni.h>
 #include <android/asset_manager_jni.h>
-#include <android/native_window_jni.h>
 
 #include <algorithm>
 #include <vector>
@@ -51,20 +50,6 @@ Java_dev_geode_engine_bridge_StageNative_stageDestroy(JNIEnv*, jobject, jlong st
     geode_stage_destroy(stageOf(stage));
 }
 
-// The stage takes its own reference to the window, so this one is let go as soon as the call returns.
-JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_StageNative_stageSetWindow(JNIEnv* env, jobject, jlong stage, jobject surface, jint width,
-                                                        jint height) {
-    ANativeWindow* window = surface ? ANativeWindow_fromSurface(env, surface) : nullptr;
-    geode_stage_set_window(stageOf(stage), window, width, height);
-    if (window) ANativeWindow_release(window);
-}
-
-JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_StageNative_stageSetSize(JNIEnv*, jobject, jlong stage, jint width, jint height) {
-    geode_stage_set_size(stageOf(stage), width, height);
-}
-
 JNIEXPORT void JNICALL
 Java_dev_geode_engine_bridge_StageNative_stageSetView(JNIEnv*, jobject, jlong stage, jint viewFlags) {
     geode_stage_set_view(stageOf(stage), static_cast<unsigned>(viewFlags));
@@ -78,11 +63,6 @@ Java_dev_geode_engine_bridge_StageNative_stagePause(JNIEnv*, jobject, jlong stag
 JNIEXPORT void JNICALL
 Java_dev_geode_engine_bridge_StageNative_stageResume(JNIEnv*, jobject, jlong stage) {
     geode_stage_resume(stageOf(stage));
-}
-
-JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_StageNative_stageRedraw(JNIEnv*, jobject, jlong stage) {
-    geode_stage_redraw(stageOf(stage));
 }
 
 JNIEXPORT void JNICALL

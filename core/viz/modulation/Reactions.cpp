@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstddef>
+#include <utility>
 
 #include "sound/DriveGain.hpp"
 #include "viz/modulation/BeatGrid.hpp"
@@ -434,6 +435,7 @@ int reactSourceField(ReactSource s) {
 
 void ReactSignals::reset() {
     values_.fill(0.0f);
+    graded_.fill(0.0f);
     lastClock_.fill(0.0f);
     clocksPrimed_ = false;
     melodyFast_ = 0.0f;
@@ -477,6 +479,25 @@ bool ReactSignals::isTrigger(ReactSource s) {
     return spec.kind == Kind::Trigger || (spec.kind == Kind::Derived && spec.scale > 0.0f);
 }
 
+namespace {
+// The beat grid's waves that rest at 0.5 (PhraseRamp is a phase, read as it is).
+bool restsAtHalf(ReactSource s) { return s >= ReactSource::BeatSin1 && s <= ReactSource::BarSin; }
+}  // namespace
+
+bool ReactSignals::centres(ReactSource s) {
+    const int i = static_cast<int>(s);
+    if (i < 0 || i >= kReactSourceCount) return false;
+    return kSourceTable[static_cast<size_t>(i)].kind == Kind::Relative || isTrigger(s) || restsAtHalf(s);
+}
+
+float ReactSignals::centred(ReactSource s) const {
+    const size_t k = static_cast<size_t>(s);
+    if (kSourceTable[k].kind == Kind::Relative) return std::clamp(2.0f * values_[k] - 1.0f, 0.0f, 1.0f);
+    if (isTrigger(s)) return graded_[k];
+    if (restsAtHalf(s)) return 2.0f * values_[k] - 1.0f;
+    return values_[k];
+}
+
 void ReactSignals::step(const GeodeSoundFrame& f, float dt, const sound::Emotion::State* feeling) {
     dt = sanitizeDt(dt);
     hit_.fill(false);
@@ -497,16 +518,24 @@ void ReactSignals::step(const GeodeSoundFrame& f, float dt, const sound::Emotion
                 v = dt > 0.0f && delta > 0.0f ? std::clamp(delta / dt * spec.scale, 0.0f, 1.0f) : (dt > 0.0f ? 0.0f : v);
                 break;
             }
-            case Kind::Trigger:
-                v *= std::exp(-dt / spec.scale);
+            case Kind::Trigger: {
+                const float decay = std::exp(-dt / spec.scale);
+                v *= decay;
+                graded_[k] *= decay;
                 if (x > 0.0f) {
                     hit_[k] = true;
                     v = std::max(v, kTriggerFloor + (1.0f - kTriggerFloor) * std::clamp(x, 0.0f, 1.0f));
+                    graded_[k] = std::max(graded_[k], std::clamp(x, 0.0f, 1.0f));
                 }
                 break;
+            }
             case Kind::Derived:
                 // A derived trigger decays here and is raised below; a held value keeps what it had.
-                if (spec.scale > 0.0f) v *= std::exp(-dt / spec.scale);
+                if (spec.scale > 0.0f) {
+                    const float decay = std::exp(-dt / spec.scale);
+                    v *= decay;
+                    graded_[k] *= decay;
+                }
                 break;
         }
     }
@@ -522,6 +551,8 @@ void ReactSignals::stepDerived(const GeodeSoundFrame& f, float dt, const sound::
         hit_[static_cast<size_t>(s)] = true;
         float& v = values_[static_cast<size_t>(s)];
         v = std::max(v, kTriggerFloor + (1.0f - kTriggerFloor) * std::clamp(strength, 0.0f, 1.0f));
+        float& g = graded_[static_cast<size_t>(s)];
+        g = std::max(g, std::clamp(strength, 0.0f, 1.0f));
     };
 
     // Bar counts, on the music's own downbeats only.
@@ -770,6 +801,10 @@ void ReactionEngine::reset() {
     external_.fill(0.0f);
     primed_.fill(false);
     cableKey_.fill(-1);
+    handOver_ = false;
+    ghost_.fill(0.0f);
+    ghostTarget_.fill(LfoTarget::None);
+    ghosts_ = 0;
     high_.fill(edge::State{});
     circ_.fill(0.0f);
     circSource_.fill(0);
@@ -824,21 +859,58 @@ const edge::State& ReactionEngine::edgeOf(size_t k, const ReactRoute& r, float l
     return s;
 }
 
+// What a slot's old cable added to its old target, kept to ease out (a hand-over); its new self starts from rest. It
+// joins what still eases out on that target from an earlier hand-over, so a second deal soon after never snaps it.
+void ReactionEngine::ghostOut(size_t k) {
+    const int key = cableKey_[k];
+    if (key < 0 || !primed_[k] || out_[k] == 0.0f) return;
+    const auto target = static_cast<LfoTarget>(key / (kReactSourceCount * kReactModeCount));
+    size_t free = ghost_.size();
+    for (size_t g = 0; g < ghost_.size(); ++g) {
+        if (ghost_[g] != 0.0f && ghostTarget_[g] == target) {
+            ghost_[g] += out_[k];
+            out_[k] = 0.0f;
+            return;
+        }
+        if (ghost_[g] == 0.0f && free == ghost_.size()) free = g;
+    }
+    if (free == ghost_.size()) return;  // every entry eases out already: this one snaps, as before hand-overs
+    ghost_[free] = out_[k];
+    ghostTarget_[free] = target;
+    ++ghosts_;
+    out_[k] = 0.0f;
+}
+
 void ReactionEngine::tickRoutes() {
     const float dt = dt_;
+    const bool handOver = std::exchange(handOver_, false);
+    if (ghosts_ > 0) {
+        ghosts_ = 0;
+        for (size_t k = 0; k < static_cast<size_t>(kRoutes); ++k) {
+            if (ghost_[k] == 0.0f) continue;
+            // A luminance target keeps its release floor, as its routes do.
+            const float tau = isLuminanceTarget(ghostTarget_[k]) ? std::max(kHandOverSeconds / 3.0f, kLuminanceMinRelease)
+                                                                 : kHandOverSeconds / 3.0f;
+            ghost_[k] = slew::step(ghost_[k], 0.0f, dt, tau);
+            if (std::fabs(ghost_[k]) < 1e-4f) ghost_[k] = 0.0f;
+            else ++ghosts_;
+        }
+    }
     for (int i = 0; i < kRoutes; ++i) {
         const ReactRoute& r = routes[static_cast<size_t>(i)];
         const size_t k = static_cast<size_t>(i);
         if (!r.enabled || r.target == LfoTarget::None) {
+            if (handOver) ghostOut(k);
             out_[k] = 0.0f;
             circSource_[k] = 0;
             primed_[k] = false;
             continue;
         }
-        const float src = r.external ? external_[k] : signals_.value(r.source);
+        const float src = r.external ? external_[k] : (r.mode == ReactMode::Centred ? signals_.centred(r.source) : signals_.value(r.source));
         float target = 0.0f;
         switch (r.mode) {
             case ReactMode::Follow:
+            case ReactMode::Centred:
                 target = shape(src, r.curve) * r.amount;
                 break;
             case ReactMode::Step: {
@@ -873,7 +945,15 @@ void ReactionEngine::tickRoutes() {
             }
         }
         const int cableKey = (static_cast<int>(r.target) * kReactSourceCount + static_cast<int>(r.source)) * kReactModeCount + static_cast<int>(r.mode);
-        if (cableKey != cableKey_[k]) primed_[k] = false;
+        if (cableKey != cableKey_[k]) {
+            if (handOver && primed_[k]) {
+                // Dealt again: the old cable eases out and the new one rises from rest by its own smoothing.
+                ghostOut(k);
+                circSource_[k] = 0;
+            } else {
+                primed_[k] = false;
+            }
+        }
         cableKey_[k] = cableKey;
         const bool first = !primed_[k];
         primed_[k] = true;
@@ -884,7 +964,7 @@ void ReactionEngine::tickRoutes() {
             release = std::max(release, kLuminanceMinRelease);
         }
         const Circle circle = reactSourceInfo(r.source).circle;
-        if (r.mode == ReactMode::Follow && circle != Circle::None) {
+        if (follows(r.mode) && circle != Circle::None) {
             // A hue or a phase has no rest to rise from or fall back to, so it glides by the attack
             // alone, on its circle: 0.95 -> 0.05 goes forward through 1.0 = 0.0, never back through 0.5.
             // Smoothing the source before the curve and the amount (not the output after) is what keeps
@@ -927,6 +1007,11 @@ void ReactionEngine::apply(SceneParams& p) const {
         ModChain chain{};
         if (chainOf(r.target, chain)) continue;
         applyLfoTargetInPlace(p, r.target, out_[static_cast<size_t>(i)] * scale);
+    }
+    if (ghosts_ == 0) return;
+    for (size_t k = 0; k < static_cast<size_t>(kRoutes); ++k) {
+        ModChain chain{};
+        if (ghost_[k] != 0.0f && !chainOf(ghostTarget_[k], chain)) applyLfoTargetInPlace(p, ghostTarget_[k], ghost_[k] * scale);
     }
 }
 
@@ -1035,3 +1120,4 @@ std::uint32_t MomentWatch::step(const ReactSignals& signals) {
 }
 
 }  // namespace geode::viz
+

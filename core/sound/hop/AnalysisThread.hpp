@@ -96,8 +96,13 @@ public:
     bool trackBoundary();
     // The engine starts over (a new source, a seek the shell names); the cursor keeps its place.
     bool reset();
-    // A new play: as trackBoundary, nothing when the engine (its feeling too) just started over at a join.
+    // A new play: as trackBoundary, nothing when the engine (its feeling too) just started over at a join. The play's
+    // songs count from here (beginSongs).
     bool resetEmotion();
+    // The play's songs (Emotion::State::song, in every hop published) count from 0 here, the song now playing the first:
+    // a start over within kBoundaryGraceMs after (the join a new play names, heard a sink's lead apart) is still it.
+    // An export's pre-roll ends with it, so its first song is the play's first, as live.
+    bool beginSongs();
     // `context` must outlive stop() (or the next setListenLimit that replaces it): the thread calls `limit` with it.
     bool setListenLimit(ListenLimit limit, void* context);
     // The latest value wins; applied at the next pass.
@@ -144,7 +149,7 @@ public:
 
 private:
     struct Control {
-        enum Kind : uint8_t { kTuning, kBoundary, kReset, kEmotionReset, kLimit } kind = kBoundary;
+        enum Kind : uint8_t { kTuning, kBoundary, kReset, kEmotionReset, kLimit, kSongs } kind = kBoundary;
         GeodeSoundTuning tuning{};
         ListenLimit limit = nullptr;
         void* context = nullptr;
@@ -175,6 +180,7 @@ private:
     bool ensureEngine(int sampleRateHz);
     void restartEngine();
     bool startedOverForBoundary() const;
+    void restartSongs();
     void write(const float* interleaved, int frames, int channels);
     void publishNew();
     void publish(const SoundEngine::Hop& hop);
@@ -206,6 +212,12 @@ private:
     int64_t engineWritten_ = 0;  // input frames written to the engine since its construction or reset
     int64_t offset_ = 0;         // ring position minus engine position
     int64_t sinceRestart_ = -1;  // input frames written since the engine last started over at a restart, -1 before one
+    // The play's songs: start overs since it began (published as Emotion::State::song), the epoch they were counted
+    // to, whether one was, and the input frames written since the play began (-1 before one).
+    uint32_t song_ = 0;
+    uint32_t songEpoch_ = 0;
+    bool songKnown_ = false;
+    int64_t sincePlay_ = -1;
     int64_t hopsSeen_ = 0;       // engine_->hopsRun() as last published
     bool flowing_ = false;       // audio came, and the engine has not reported silence since
     float quietSeconds_ = 0.0f;  // since audio last came, while flowing

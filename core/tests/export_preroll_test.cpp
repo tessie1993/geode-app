@@ -47,7 +47,7 @@ void check(bool ok, const char* what) {
     }
 }
 
-constexpr int kRate = 48000;
+int kRate = 48000;  // the track's rate: 48 kHz but where a case plays another
 constexpr double kTau = 2.0 * std::numbers::pi;
 constexpr double kBpm = 93.0;
 
@@ -367,8 +367,36 @@ void silentStretchHolds() {
 
 }  // namespace
 
+// One song: an export plays the play's first song (Emotion::State::song 0, what the DNA is dealt for) from frame 0 on,
+// as live from the track's start, at every track rate and frame rate. A hop longer than the first frame leaves frame 0
+// reading the pre-roll's last hop, of the epoch before the boundary: the epoch then moves at frame 1, and that move is
+// the boundary's, not another song's.
+void oneSongAtEveryRate() {
+    struct Case {
+        int rate;
+        int fps;
+    };
+    const Case cases[] = {{48000, 60}, {44100, 60}, {22050, 60}, {16000, 60}, {48000, 120}, {44100, 120}, {22050, 120}, {16000, 120}};
+    int movedAfterFrame0 = 0;
+    for (const Case& c : cases) {
+        kRate = c.rate;
+        const std::vector<float> pcm = track(16.0);
+        for (const int64_t rangeStartMs : {int64_t{0}, int64_t{9000}}) {
+            const Start s = exportStart(pcm, rangeStartMs, c.fps, c.fps * 5);
+            check(s.heard, "the export's pre-roll is heard");
+            bool one = true;
+            for (const Emotion::State& f : s.feelings) one = one && f.song == 0;
+            check(one, "every frame of an export plays the play's first song");
+            for (size_t n = 1; n < s.feelings.size(); ++n) movedAfterFrame0 += s.feelings[n].epoch != s.feelings[0].epoch ? 1 : 0;
+        }
+    }
+    kRate = 48000;
+    check(movedAfterFrame0 > 0, "some frame 0 reads the pre-roll's epoch (the case the count absorbs)");
+}
+
 int main() {
     planCases();
+    oneSongAtEveryRate();
     warmStart();
     feelingStartsWithTheRange();
     loopSeam();

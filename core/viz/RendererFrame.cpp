@@ -368,7 +368,7 @@ SceneParams Renderer::resolveParams(float dt, float wallDt) {
             adsrConfigsDirty_ = false;
         }
         if (reactionRoutesDirty_) {
-            resolver_.setReactionRoutes(reactionRoutes_);
+            resolver_.setReactionRoutes(reactionRoutes_, reactionOrigin_);
             reactionRoutesDirty_ = false;
         }
         if (responsesDirty_) {

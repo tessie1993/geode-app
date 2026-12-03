@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdint>
 
+#include "viz/modulation/ModTable.hpp"
 #include "viz/styles/catalogue/Catalogue.hpp"
 
 namespace geode::viz {
@@ -97,8 +98,12 @@ public:
         return (mix(twistSalt ^ (static_cast<std::uint32_t>(source) + 1u) * 0x9E3779B9u) & 0x10000u) != 0u ? 1.0f : -1.0f;
     }
 
+    // A route that follows a hit reads it from rest (ReactMode::Centred): its own strength, so a ghost hit no longer
+    // moves it half as far as a slam. A level relative to the song is followed as main dealt it (its typical value
+    // reads 0.5, a resting offset the default looks are drawn with, kept until the owner signs a new rest off).
     void add(ReactSource source, LfoTarget target, ReactMode mode, float amount, float attack, float release,
              ModCurve curve = ModCurve::Linear) {
+        if (mode == ReactMode::Follow && ReactSignals::isTrigger(source)) mode = ReactMode::Centred;
         if (dna.count >= cap) return;
         for (int i = 0; i < dna.count; ++i) {
             const ReactRoute& r = dna.routes[static_cast<size_t>(i)];
@@ -229,10 +234,14 @@ float structuralAmount(Draw& d, LfoTarget target) {
     }
 }
 
+std::uint32_t styleSeed(std::string_view styleId, int seed) {
+    return mix(fnv1a(styleId) ^ (static_cast<std::uint32_t>(seed) * 0x9E3779B9u));
+}
+
 }  // namespace
 
 StyleDna buildStyleDna(std::string_view styleId, int seed, const StyleTraits& traits) {
-    Draw d(mix(fnv1a(styleId) ^ (static_cast<std::uint32_t>(seed) * 0x9E3779B9u)));
+    Draw d(styleSeed(styleId, seed));
     Builder b;
     b.twistSalt = mix(fnv1a(styleId) + 0x51ed270bu * (static_cast<std::uint32_t>(seed) + 1u));
 
@@ -247,6 +256,7 @@ StyleDna buildStyleDna(std::string_view styleId, int seed, const StyleTraits& tr
     b.dna.second = pickPersonality(d, traits, groupOf(b.dna.lead));
     addBeat(b, d, b.dna.lead, pick(d, std::array{ReactSource::Kick, ReactSource::Kick, ReactSource::Kick2, ReactSource::KickEnv}));
     addBeat(b, d, b.dna.second, pick(d, std::array{ReactSource::Snare, ReactSource::Snare2, ReactSource::Hat, ReactSource::SnareEnv}));
+    b.dna.pulse = b.dna.count;
 
     // The big moment (a hard cut, or the level surging back): always a surge forward, plus one
     // look the pulse does not already use.
@@ -532,6 +542,335 @@ StyleDna buildStyleDna(std::string_view styleId, int seed, const StyleTraits& tr
     return b.dna;
 }
 
+// ── The DNA dealt for the music ─────────────────────────────────────────────────────────────────────
+
+StyleTraits catalogueTraits(const std::string& styleId) {
+    return {catalogue::spinRate(styleId), catalogue::isShaderStyle(styleId)};
+}
+
+float sectionDepth(int state, bool returning) {
+    float depth = 1.0f;
+    switch (state) {
+        case GEODE_SECTION_INTRO: depth = 0.75f; break;
+        case GEODE_SECTION_BUILD: depth = 1.1f; break;
+        case GEODE_SECTION_DROP: depth = 1.3f; break;
+        case GEODE_SECTION_BREAKDOWN: depth = 0.6f; break;
+        case GEODE_SECTION_OUTRO: depth = 0.7f; break;
+        default: break;
+    }
+    return returning ? depth * 1.15f : depth;
+}
+
+namespace {
+
+// The sources a layer may hear in another song or section: each list is one kind (from the DNA's own pools), any
+// member heard in place of any other. A source in none keeps its place, as do the hats (a busy trigger the DNA
+// settles), a melody's notes (dealt with their own glide) and the colour layer's drivers.
+struct Kin {
+    std::array<ReactSource, 9> sources;
+    int count;
+};
+using RS = ReactSource;
+constexpr std::array<Kin, 17> kKin{{
+    {{RS::Kick, RS::Kick2, RS::Kick4}, 3},
+    {{RS::Snare, RS::Snare2, RS::Snare4}, 3},
+    {{RS::HardCut, RS::Surge}, 2},
+    {{RS::BassAtt, RS::Low, RS::SubAtt, RS::DensitySlow, RS::MidPresence, RS::BassPresence, RS::MidAtt, RS::BassSpike, RS::MidSpike}, 9},
+    {{RS::TrebleAtt, RS::High, RS::HatEnv, RS::Flatness, RS::Centroid, RS::DensityFast, RS::TreblePresence, RS::TrebleSpike}, 8},
+    {{RS::Transient, RS::TransientEnv}, 2},
+    {{RS::Bar4Hold, RS::PhraseHold, RS::Bar2Hold}, 3},
+    {{RS::Bar2Flip, RS::PhraseFlip, RS::Bar4Flip}, 3},
+    {{RS::Bar4Pulse, RS::Phrase, RS::Bar2Pulse}, 3},
+    {{RS::MelodyContour, RS::PitchHeight, RS::MelodyPresence}, 3},
+    {{RS::Tension, RS::KeyClarity, RS::TensionRise, RS::ScaleTension, RS::ChordMotion}, 5},
+    {{RS::HarmonicChange, RS::DegreeAccent}, 2},
+    {{RS::SectionChange, RS::SectionReturn, RS::Drop}, 3},
+    {{RS::BuildUp, RS::Novelty, RS::SectionProgress, RS::InBuild, RS::InDrop, RS::InBreakdown}, 6},
+    {{RS::Valence, RS::FeltTension, RS::ScaleBrightness, RS::KeySharpness, RS::FeelingKind, RS::FeelWonder}, 6},
+    {{RS::Rolloff, RS::Evenness, RS::StereoWidth}, 3},
+    {{RS::RunDensity, RS::Vibrato, RS::Glide, RS::Legato, RS::Interval}, 5},
+}};
+
+// Another of the source's kind, by `pick`; the source itself when it has no kind.
+ReactSource kinOf(ReactSource source, std::uint32_t pick) {
+    for (const Kin& k : kKin) {
+        for (int i = 0; i < k.count; ++i) {
+            if (k.sources[static_cast<size_t>(i)] == source) return k.sources[static_cast<size_t>(pick % static_cast<std::uint32_t>(k.count))];
+        }
+    }
+    return source;
+}
+
+// The palette is the style's and the user's: a deal never deepens, re-points or re-hears a colour route.
+bool colourTarget(LfoTarget t) { return t == LfoTarget::ColorShift || t == LfoTarget::PaletteMix || t == LfoTarget::Temperature; }
+
+// What a layer that moves the shape may move instead, and about how far a layer moves each (structuralAmount's
+// middles), so a route moved elsewhere keeps its depth for its kind.
+constexpr std::array<LfoTarget, 8> kStructural = {LfoTarget::Zoom, LfoTarget::CamFov, LfoTarget::Warp, LfoTarget::Ripple,
+                                                  LfoTarget::Turbulence, LfoTarget::Fisheye, LfoTarget::CamPitch, LfoTarget::Morph};
+
+bool structural(LfoTarget t) { return std::find(kStructural.begin(), kStructural.end(), t) != kStructural.end(); }
+
+float typicalReach(LfoTarget t) {
+    switch (t) {
+        case LfoTarget::Zoom: return 0.15f;
+        case LfoTarget::CamFov: return 0.275f;
+        case LfoTarget::Morph: return 0.4f;
+        case LfoTarget::Turbulence: case LfoTarget::Warp: case LfoTarget::Ripple: return 0.3f;
+        default: return 0.225f;
+    }
+}
+
+bool moves(const StyleDna& d, LfoTarget t) {
+    for (int i = 0; i < d.count; ++i) {
+        if (d.routes[static_cast<size_t>(i)].target == t) return true;
+    }
+    return false;
+}
+
+// Another route already plays the same cable (source and target), which the DNA never deals twice.
+bool doubled(const StyleDna& d, int at) {
+    const ReactRoute& r = d.routes[static_cast<size_t>(at)];
+    for (int i = 0; i < d.count; ++i) {
+        const ReactRoute& o = d.routes[static_cast<size_t>(i)];
+        if (i != at && o.source == r.source && o.target == r.target) return true;
+    }
+    return false;
+}
+
+// A target the style shows: the catalogue's reach, the shader look's own targets only on a shader style, a turn only
+// on a style that turns.
+bool shows(LfoTarget t, std::string_view styleId, const StyleTraits& traits) {
+    if ((t == LfoTarget::Morph || t == LfoTarget::PaletteMix) && !traits.shaderLook) return false;
+    if ((t == LfoTarget::Rotation || t == LfoTarget::CamRoll) && traits.spinRate == 0.0f) return false;
+    return targetReaches(t, std::string(styleId));
+}
+
+// The route at `at` hears another of its kind, a Follow route reading it from rest when it is a hit. Colour and adding
+// up keep theirs.
+void rehear(StyleDna& d, int at, std::uint32_t pick) {
+    ReactRoute& r = d.routes[static_cast<size_t>(at)];
+    if (colourTarget(r.target) || r.mode == ReactMode::Spin) return;
+    const ReactRoute was = r;
+    r.source = kinOf(was.source, pick);
+    if (follows(r.mode)) r.mode = ReactSignals::isTrigger(r.source) ? ReactMode::Centred : ReactMode::Follow;
+    if (doubled(d, at)) r = was;
+}
+
+// The route at `at` moves another structural target the style shows and no route moves yet, at the same depth for
+// its kind. Never one of the pulse's.
+void repoint(StyleDna& d, int at, std::uint32_t pick, std::string_view styleId, const StyleTraits& traits) {
+    if (at < d.pulse || at >= d.count) return;
+    ReactRoute& r = d.routes[static_cast<size_t>(at)];
+    if (!structural(r.target)) return;
+    for (size_t k = 0; k < kStructural.size(); ++k) {
+        const LfoTarget t = kStructural[(pick + k) % kStructural.size()];
+        if (t == r.target || moves(d, t) || !shows(t, styleId, traits)) continue;
+        if (t == LfoTarget::CamPitch && r.mode == ReactMode::Spin) continue;  // the camera's look never adds up
+        r.amount = std::clamp(r.amount * typicalReach(t) / typicalReach(r.target), -2.0f, 2.0f);
+        r.target = t;
+        return;
+    }
+}
+
+// Every depth drawn again within `lo`..`hi`, a luminance route's never deeper than dealt (VisualSafety's flash
+// rules hold to the style's own); colour and toggles keep theirs. Then `rehears` drawn layers may hear another source and `repoints` drawn structural ones move elsewhere.
+// Every draw is made whatever it lands on, so a layer's draw never moves another's.
+struct Variation {
+    float lo;
+    float hi;
+    int rehears;
+    int repoints;
+};
+
+void vary(StyleDna& d, int count, Draw& draw, const Variation& v, std::string_view styleId, const StyleTraits& traits) {
+    for (int i = 0; i < count; ++i) {
+        ReactRoute& r = d.routes[static_cast<size_t>(i)];
+        float jitter = draw.range(v.lo, v.hi);
+        if (isLuminanceTarget(r.target)) jitter = std::min(jitter, 1.0f);
+        if (colourTarget(r.target) || r.mode == ReactMode::Toggle) continue;
+        r.amount = std::clamp(r.amount * jitter, -2.0f, 2.0f);
+    }
+    for (int n = 0; n < v.rehears; ++n) {
+        const int at = draw.below(count);
+        const std::uint32_t pick = draw.next();
+        rehear(d, at, pick);
+    }
+    for (int n = 0; n < v.repoints; ++n) {
+        const int at = d.pulse + draw.below(std::max(1, count - d.pulse));
+        const std::uint32_t pick = draw.next();
+        if (at < count) repoint(d, at, pick, styleId, traits);
+    }
+}
+
+// How far the song part takes every depth: colour and toggles as they are, a luminance route never
+// past the style's own (VisualSafety clamps what the frame adds), nothing deeper under Reduced Motion.
+void deepen(StyleDna& d, const MusicCue& cue) {
+    float depth = sectionDepth(cue.state, cue.returning);
+    if (cue.reducedMotion) depth = std::min(depth, 1.0f);
+    if (depth == 1.0f) return;
+    for (int i = 0; i < d.count; ++i) {
+        ReactRoute& r = d.routes[static_cast<size_t>(i)];
+        if (colourTarget(r.target) || r.mode == ReactMode::Toggle) continue;
+        const float k = isLuminanceTarget(r.target) ? std::min(depth, 1.0f) : depth;
+        r.amount = std::clamp(r.amount * k, -2.0f, 2.0f);
+    }
+}
+
+// The target a style knob's field is (the knobs are fields after the legacy targets); None when none is.
+LfoTarget knobTarget(ParamSlot slot) {
+    for (int i = modtable::kLegacyCount; i < modtable::kCount; ++i) {
+        const auto t = static_cast<LfoTarget>(i);
+        if (paramSlotOf(t) == static_cast<int>(slot)) return t;
+    }
+    return LfoTarget::None;
+}
+
+// A style knob moves only the styles that read it (catalogue::Scope::KnobPulse ..).
+bool knobShows(LfoTarget t, std::string_view styleId) {
+    const int slot = paramSlotOf(t);
+    return slot >= 0 && catalogue::reaches(SceneParams::meta(static_cast<ParamSlot>(slot)).scope, std::string(styleId));
+}
+
+constexpr float kGridMaxAmount = 0.25f;
+constexpr float kGridGlideSeconds = 0.12f;
+
+// The beat grid's layer: a gentle look or swing on a wave of the bar or two, and on half the styles a quicker pulse on
+// a style knob the style reads, or the swing or the flow; each read Centred, so it rests at 0 while no beat is locked.
+void addGrid(StyleDna& d, Draw& draw, std::string_view styleId, const StyleTraits& traits) {
+    const auto add = [&d](ReactSource source, LfoTarget target, float amount) {
+        if (d.count >= StyleDna::kDnaRoutes - 1) return;
+        d.routes[static_cast<size_t>(d.count++)] = {true,  source, target, ReactMode::Centred, amount, ModCurve::Linear,
+                                                    kGridGlideSeconds, kGridGlideSeconds};
+    };
+    {
+        const ReactSource wave = pick(draw, std::array{RS::BeatSin4, RS::BeatSin8, RS::BarSin, RS::BeatTri4, RS::BeatSin2});
+        const std::array sways = {LfoTarget::CamYaw, LfoTarget::CamPitch, LfoTarget::CamOrbit};
+        const int start = draw.below(static_cast<int>(sways.size()));
+        const float sign = draw.sign();
+        const float size = draw.range(0.06f, 0.12f);
+        LfoTarget target = sways[static_cast<size_t>(start)];
+        for (size_t k = 0; k < sways.size(); ++k) {
+            const LfoTarget t = sways[(static_cast<size_t>(start) + k) % sways.size()];
+            if (!moves(d, t)) {
+                target = t;
+                break;
+            }
+        }
+        // The swing's slider sits mid-range, so it sways further than the look turns.
+        add(wave, target, target == LfoTarget::CamOrbit ? 1.6f * size : sign * size);
+    }
+    if (draw.coin()) {
+        const ReactSource wave = pick(draw, std::array{RS::BeatSin2, RS::BeatTri2, RS::BeatSin1});
+        const float size = draw.range(0.1f, 0.2f);
+        static const std::array<LfoTarget, 2> kKnobs = {knobTarget(ParamSlot::knobFlow), knobTarget(ParamSlot::knobPulse)};
+        LfoTarget target = LfoTarget::None;
+        for (LfoTarget k : kKnobs) {
+            if (target == LfoTarget::None && k != LfoTarget::None && !moves(d, k) && knobShows(k, styleId)) target = k;
+        }
+        if (target == LfoTarget::None) target = moves(d, LfoTarget::CamOrbit) ? LfoTarget::FlowStrength : LfoTarget::CamOrbit;
+        if (knobShows(target, styleId) && shows(target, styleId, traits)) add(wave, target, size);
+    }
+}
+
+std::uint64_t splitmix(std::uint64_t x) {
+    x += 0x9E3779B97F4A7C15ull;
+    x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ull;
+    x = (x ^ (x >> 27)) * 0x94D049BB133111EBull;
+    return x ^ (x >> 31);
+}
+
+}  // namespace
+
+StyleDna dealStyleDna(std::string_view styleId, int seed, const StyleTraits& traits, const MusicCue& cue) {
+    StyleDna d = buildStyleDna(styleId, seed, traits);
+    // Reduced Motion: the style's own DNA, undealt; a gentle part only ever takes depth away.
+    if (cue.reducedMotion) {
+        deepen(d, cue);
+        return d;
+    }
+    // The song's seed mixes the style's own (its id and reactSeed) with the song's key.
+    const std::uint32_t song = mix(styleSeed(styleId, seed) ^ (cue.song * 0x85EBCA6Bu) ^ 0x50b6u);
+    // A new song: every layer drawn again within its kind (its source, its depth, and a target or two); the pulse keeps
+    // its targets. Song 0 is the style's own DNA.
+    if (cue.song != 0u) {
+        Draw draw(song);
+        const int repoints = draw.coin() ? 2 : 1;
+        vary(d, d.count, draw, Variation{0.75f, 1.25f, d.count, repoints}, styleId, traits);
+    }
+    // The grid layer is the song's: drawn before a section varies the rest, so every section keeps it.
+    const int dealt = d.count;
+    {
+        Draw draw(mix(song ^ 0x67726964u));
+        addGrid(d, draw, styleId, traits);
+    }
+    // A section: a lighter variation of the song's deal, the same each time the section comes back.
+    if (cue.section >= 0) {
+        Draw draw(mix(song ^ ((static_cast<std::uint32_t>(cue.section) + 1u) * 0xC2B2AE35u)));
+        const int repoints = draw.coin() ? 1 : 0;
+        vary(d, dealt, draw, Variation{0.85f, 1.15f, 1, repoints}, styleId, traits);
+    }
+    deepen(d, cue);
+    for (int i = dealt; i < d.count; ++i) {
+        ReactRoute& r = d.routes[static_cast<size_t>(i)];
+        r.amount = std::clamp(r.amount, -kGridMaxAmount, kGridMaxAmount);
+    }
+    return d;
+}
+
+std::uint32_t MusicWatch::songKey(std::uint64_t play, int songs) {
+    if (play == 0u && songs == 0) return 0u;
+    const std::uint64_t h = splitmix(play ^ splitmix(static_cast<std::uint64_t>(songs) + 1u));
+    return static_cast<std::uint32_t>(h) | 1u;
+}
+
+void MusicWatch::newSong() {
+    cue_.section = -1;
+    cue_.state = -1;
+    cue_.returning = false;
+    seen_ = 0u;
+    pending_ = false;
+}
+
+bool MusicWatch::step(std::uint64_t play, const sound::Emotion::State* heard, const GeodeSoundFrame& f, float dt, bool reducedMotion) {
+    const MusicCue was = cue_;
+    const bool fresh = !primed_;
+    if (!primed_ || play != play_) {
+        primed_ = true;
+        play_ = play;
+        newSong();
+    }
+    if (heard != nullptr) {
+        if ((epochHeard_ && heard->epoch != epoch_) || heard->song != song_) newSong();
+        epoch_ = heard->epoch;
+        song_ = heard->song;
+        epochHeard_ = true;
+    }
+    cue_.song = songKey(play_, static_cast<int>(song_));
+    cue_.reducedMotion = reducedMotion;
+    // On a frame that plays (a paused one can show Form's numbers and parts ahead of the speaker): the part as Form
+    // names it, and a number that changed after a section change, the first of a song's at once.
+    if (dt > 0.0f && std::isfinite(dt)) {
+        const auto clean = [](float x) { return std::isfinite(x) ? x : 0.0f; };
+        const int id = std::clamp(static_cast<int>(std::lround(clean(f.sectionId))), 0, 7);
+        const int state = std::clamp(static_cast<int>(std::lround(clean(f.sectionState))), GEODE_SECTION_INTRO, GEODE_SECTION_OUTRO);
+        if (clean(f.sectionChange) > 0.0f) pending_ = true;
+        cue_.state = state;
+        if (cue_.section < 0) {
+            cue_.section = id;
+            cue_.returning = false;
+            seen_ |= 1u << id;
+            pending_ = false;
+        } else if (pending_ && id != cue_.section) {
+            cue_.returning = (seen_ & (1u << id)) != 0u;
+            seen_ |= 1u << id;
+            cue_.section = id;
+            pending_ = false;
+        }
+    }
+    return fresh || cue_ != was;
+}
+
 // ── The user's own routes ───────────────────────────────────────────────────────────────────────────
 
 namespace {
@@ -583,3 +922,4 @@ int mergeHand(const HandRoutes& user, const StyleDna& dna, RouteArray& out) {
 bool targetReaches(LfoTarget target, const std::string& styleId) { return catalogue::reaches(targetScope(target), styleId); }
 
 }  // namespace geode::viz
+

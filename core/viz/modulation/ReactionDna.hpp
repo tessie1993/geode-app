@@ -28,7 +28,10 @@ namespace geode::viz {
 // what the picture hears. No layer has a
 // fixed source: each draws its own from a pool of GeodeSoundFrame sources
 // (which kick, which level, what drives hue), so styles that share a
-// personality still listen to different parts of the music.
+// personality still listen to different parts of the music. A layer that follows a
+// hit reads it Centred (its own strength, no floor: ReactMode::Centred); one that
+// follows a level relative to the song reads it as it always has (typical reads 0.5),
+// so the default looks rest where they did.
 //
 // Pure and deterministic: the same id, seed and traits always give the same
 // routes, on every platform, so the live view and an
@@ -74,13 +77,101 @@ struct StyleDna {
     static constexpr int kMusicalLayers = 4;
     static_assert(kGrooveRoutes + 1 + kMusicalLayers <= kMaxRoutes, "the beat zoom and the musical layers fit");
 
+    // A deal for the music (dealStyleDna) adds the beat grid's layer after the DNA's own routes, into the slots the
+    // DNA leaves the user, and never past the last.
+    static constexpr int kGridRoutes = 2;
+    static_assert(kMaxRoutes + kGridRoutes < kDnaRoutes, "the grid layer leaves the last slot free");
+
     std::array<ReactRoute, ReactionEngine::kRoutes> routes{};
     int count = 0;
     Personality lead = Personality::Pulse;    // on the kick side
     Personality second = Personality::Chroma; // on the snare side
+    // How many of the first routes are the pulse's (the two personalities): the style's identity, which a deal for
+    // the music never re-points.
+    int pulse = 0;
 };
 
+// The style's own DNA: what Music › Reactions lists, and what a user's first edit copies.
 StyleDna buildStyleDna(std::string_view styleId, int seed, const StyleTraits& traits);
+
+// The style's traits as the catalogue knows them (SceneRegistry's spin rate and shader look).
+StyleTraits catalogueTraits(const std::string& styleId);
+
+// ── The DNA dealt for the music (R4b) ───────────────────────────────────────────────────────────────
+//
+// The DNA above is the style's; what plays while no list of the user's does is that DNA dealt again for the music
+// it hears, so a song, and a chorus against a verse, each look their own while the style stays itself:
+//
+//   a new song    every layer may hear another source of its own kind (another kick, another level), each depth is
+//                 drawn again, and up to two structural layers move somewhere else the style shows. The pulse keeps
+//                 its targets (the style's personalities), so the same style keeps its family of reactions.
+//   a section     a lighter variation of the song's deal: depths, one source, perhaps one target, seeded by Form's
+//                 section number, so a chorus that comes back looks as it did.
+//   its energy    every depth scales with the song part: deeper in a drop and a returning section (a chorus), gentler
+//                 in an intro, a breakdown or an outro. Colour and toggles are left alone, and a luminance route
+//                 never deepens past the style's own, by a song, a section or a part (VisualSafety clamps the rest).
+//   the grid      one or two gentle moves locked to the beat and the bar (BeatSin/BeatTri, read Centred), so steady
+//                 music shows a pulse when its transients are soft; they rest at 0 while no beat is locked.
+//   Reduced Motion  the style's own DNA, undealt: no source heard anew, no target moved, no grid layer, no depth past
+//                 its own (a gentle part still takes some away).
+//
+// Pure and deterministic: the same style, seed, traits and cue always deal the same routes, and the cue comes from
+// the music's own frames and the play's seed (MusicWatch), never a clock, so an export deals as the screen does.
+
+struct MusicCue {
+    // The song: 0 deals the style's own DNA; any other value is a song of its own (MusicWatch::songKey).
+    std::uint32_t song = 0;
+    int section = -1;        // Form's section number in this song, 0..7; -1 before one is heard
+    int state = -1;          // its GEODE_SECTION_* song part; -1 unknown
+    bool returning = false;  // the section was heard before in this song (a chorus coming back)
+    bool reducedMotion = false;
+
+    bool operator==(const MusicCue& o) const {
+        return song == o.song && section == o.section && state == o.state && returning == o.returning &&
+               reducedMotion == o.reducedMotion;
+    }
+    bool operator!=(const MusicCue& o) const { return !(*this == o); }
+};
+
+StyleDna dealStyleDna(std::string_view styleId, int seed, const StyleTraits& traits, const MusicCue& cue);
+
+// How far a song part takes the DNA's depths (1 for a verse or an unknown part).
+float sectionDepth(int state, bool returning);
+
+// Which style's DNA the routes a renderer was handed are, so it can deal them again for the music. An empty style:
+// the routes are the user's own list (or none), never dealt again.
+struct DnaOrigin {
+    std::string style;
+    int seed = 0;
+    StyleTraits traits{};
+};
+
+// The music a deal is made for, one frame at a time. The song is the play (the director's seed, pinned for an export)
+// and the analysis's count of its start-overs since the play began (Emotion::State::song: a new track, a seek, a
+// re-warm), which every reader of one analysis shares, however late it attached. Form's part (intro … outro) is
+// followed on any frame that plays; a section number only when the song reaches it (it changes after a section change,
+// a drop's included, which Form names a bar later), as ReactSignals sees one. A new epoch, this reader's own count,
+// forgets the sections, as the new song's Form numbers them afresh. Cheap: a few compares a frame.
+class MusicWatch {
+public:
+    // True when the cue moved on.
+    bool step(std::uint64_t play, const sound::Emotion::State* heard, const GeodeSoundFrame& f, float dt, bool reducedMotion);
+    const MusicCue& cue() const { return cue_; }
+    // The song's key: 0 only for no play and its first song.
+    static std::uint32_t songKey(std::uint64_t play, int songs);
+
+private:
+    void newSong();
+
+    MusicCue cue_{};
+    bool primed_ = false;
+    std::uint64_t play_ = 0;
+    std::uint32_t song_ = 0;  // the analysis's song of the play (Emotion::State::song), as last heard
+    std::uint32_t epoch_ = 0;
+    bool epochHeard_ = false;
+    unsigned int seen_ = 0;
+    bool pending_ = false;
+};
 
 // ── The user's own routes ───────────────────────────────────────────────────────────────────────────
 

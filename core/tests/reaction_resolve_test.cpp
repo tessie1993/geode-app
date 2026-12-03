@@ -176,10 +176,33 @@ void testScheduleSwitchesFollowTheirStyle() {
     }
 }
 
+// What the renderer is told the routes are, to deal them for the music (R4b): the scene's DNA while no list of the
+// user's plays, nothing to deal while one does.
+void testOriginNamesTheDna() {
+    ReactionResolve r(&traitsOf);
+    check(r.origin().style.empty(), "nothing resolved yet names no DNA");
+    r.setScene("glow_vortex");
+    r.setSeed(6);
+    RouteArray out{};
+    r.resolve(out);
+    const DnaOrigin dna = r.origin();
+    check(dna.style == "glow_vortex" && dna.seed == 6 && dna.traits.spinRate == traitsOf("glow_vortex").spinRate &&
+              dna.traits.shaderLook == traitsOf("glow_vortex").shaderLook,
+          "the DNA playing names its style, seed and traits");
+    const HandRoutes user = userList(0.8f);
+    r.setHand(user);
+    r.resolve(out);
+    check(r.origin().style.empty(), "the user's own list is never dealt again");
+    r.setHand(HandRoutes{});
+    r.resolve(out);
+    check(r.origin().style == "glow_vortex", "back to Auto, the DNA is named again");
+}
+
 }  // namespace
 
 int main() {
     testMatchesOldPath();
+    testOriginNamesTheDna();
     testResolvesExactlyOnChange();
     testScheduleSwitchesFollowTheirStyle();
     if (failures) {

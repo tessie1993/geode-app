@@ -119,6 +119,9 @@ float LfoEngine::syncedPhase(int i, const LfoConfig& c, float dt, const GeodeSou
     constexpr float kLockConf = 0.35f;
     constexpr float kEaseSeconds = 0.5f;
     const float n = std::clamp(c.beats, 1.0f, 32.0f);
+    // The ease onto the beat: half a second, or an eighth of the cycle where that is longer (a bar of a phrase-long
+    // wave), so a slow, deep wave found half a cycle away swings over at about its own pace.
+    const float ease = std::max(kEaseSeconds, lastBpm_ > 0.0f ? n * 60.0f / lastBpm_ / 8.0f : 0.0f);
     const bool locked = sound.bpm > 0.0f && sound.beatConf >= kLockConf;
     // Unlocked, the free clock runs on the tempo the music still reports; at bpm 0 oscillator() runs the slot on its own period.
     const float hz = safety::limitLfoRate(lastBpm_ / 60.0f / n, c.target);
@@ -133,7 +136,7 @@ float LfoEngine::syncedPhase(int i, const LfoConfig& c, float dt, const GeodeSou
             const float d = syncFree_[i] - pos;
             syncJump_[i] = d - std::round(d);
         }
-        syncJump_[i] = slew::step(syncJump_[i], 0.0f, dt, kEaseSeconds);
+        syncJump_[i] = slew::step(syncJump_[i], 0.0f, dt, ease);
         syncFree_[i] = pos;
         ph = pos + syncJump_[i];
     } else {

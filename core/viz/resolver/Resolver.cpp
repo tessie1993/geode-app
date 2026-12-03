@@ -103,6 +103,17 @@ const Resolver::Frame& Resolver::step(const viz::SceneParams& requested, const G
         in.wallDt = glide;
         directorReach_.step(requested, sound, dt, in);
     }
+    // The style's DNA dealt again for the music (R4b): when the routes arrive, and when the song, its section or Reduced
+    // Motion moves on. Never the user's own list. A re-deal glides (ReactionEngine::handOver); a step with no change
+    // costs a few compares.
+    const bool moved = musicWatch_.step(settings.director.seed, heard, sound, dt, settings.reducedMotion);
+    if ((moved || dealPending_) && !origin_.style.empty() && !viz::hand::owns(settings.handMask)) {
+        const viz::StyleDna dna = viz::dealStyleDna(origin_.style, origin_.seed, origin_.traits, musicWatch_.cue());
+        viz::mergeHand(viz::HandRoutes{}, dna, handRoutes_);
+        if (!dealPending_) reactions_.handOver();
+        dealPending_ = false;
+        recompile();
+    }
     // The reaction matrix hears the frame before the waves and envelopes, so a slot set "On a moment" restarts or
     // fires on this frame's moment (MomentWatch, the matrix's Step rule); its routes still land after them. It hears
     // the feeling the director heard too (the degree accent, the mood and its tension are sources like any other).

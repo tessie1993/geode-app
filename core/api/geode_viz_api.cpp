@@ -69,7 +69,7 @@ struct geode_viz {
             geode::viz::RouteArray routes{};
             std::lock_guard<std::mutex> lock(reactLock);
             reactions.setScene(id);
-            if (reactions.resolve(routes)) renderer.setReactionRoutes(routes);
+            if (reactions.resolve(routes)) renderer.setReactionRoutes(routes, reactions.origin());
         });
         renderer.setCompositeHook([this](GLuint fbo, int width, int height) {
             recordFrame(fbo, width, height);
@@ -580,7 +580,7 @@ int appendStyleDefaults(const responder::Config& config, const RouteArray& playi
         d.fadeIn = r.attackSeconds;
         d.hold = 0.0f;
         d.fadeOut = r.releaseSeconds;
-        d.drive = r.mode == ReactMode::Follow ? responder::DriveMode::Follow : responder::DriveMode::Once;
+        d.drive = follows(r.mode) ? responder::DriveMode::Follow : responder::DriveMode::Once;
         const size_t at = out.size();
         out.resize(at + static_cast<size_t>(responder::kListValues));
         responder::fieldValues(d, out.data() + at);
@@ -607,7 +607,7 @@ void syncReactions(geode_viz* v) {
     HandRoutes user = v->userHand;
     user.user = user.user && hand::owns(mask);
     v->reactions.setHand(user);
-    if (v->reactions.resolve(routes)) v->renderer.setReactionRoutes(routes);
+    if (v->reactions.resolve(routes)) v->renderer.setReactionRoutes(routes, v->reactions.origin());
 }
 
 // The live frame's stages, bound to one renderer and this frame's ring (frame::LiveFrame keeps the order).

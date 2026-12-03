@@ -79,9 +79,7 @@ void StageThread::push(const Command& command, Merge merge) {
     if (!inbox_->pushWithin(command, merge, kPushWait)) GEODE_LOGW(kTag, "stage command %u dropped", static_cast<unsigned>(command.kind));
 }
 
-void StageThread::setWindow(ANativeWindow* window, int width, int height) {
-    std::lock_guard<std::mutex> lock(ackLock_);
-    if (finished_) return;
+int64_t StageThread::enqueueWindowLocked(ANativeWindow* window, int width, int height) {
     const int64_t seq = nextSeq_.fetch_add(1) + 1;
     Command c;
     c.kind = window ? kStageWindow : kStageWindowGone;
@@ -96,6 +94,30 @@ void StageThread::setWindow(ANativeWindow* window, int width, int height) {
         if (window) ANativeWindow_release(window);
         GEODE_LOGE(kTag, "window hand-over dropped");
     }
+    return seq;
+}
+
+void StageThread::setWindow(ANativeWindow* window, int width, int height) {
+    std::lock_guard<std::mutex> lock(ackLock_);
+    if (finished_) return;
+    enqueueWindowLocked(window, width, height);
+}
+
+bool StageThread::setWindowAndWait(ANativeWindow* window, int width, int height) {
+    int64_t sequence = 0;
+    {
+        std::lock_guard<std::mutex> lock(ackLock_);
+        if (finished_) return false;
+        sequence = enqueueWindowLocked(window, width, height);
+    }
+    return waitApplied(sequence);
+}
+
+bool StageThread::waitApplied(int64_t sequence) {
+    const auto until = std::chrono::steady_clock::now() + kAckWait;
+    std::unique_lock<std::mutex> lock(ackLock_);
+    const bool applied = ackCv_.wait_until(lock, until, [&] { return finished_ || appliedSeq_ >= sequence; });
+    return applied && !finished_;
 }
 
 void StageThread::setSize(int width, int height) {
@@ -124,6 +146,23 @@ void StageThread::redraw() {
     Command c;
     c.kind = kStageRedraw;
     push(c, Merge::LastWins);
+}
+
+bool StageThread::redrawAndWait() {
+    int64_t sequence = 0;
+    {
+        std::lock_guard<std::mutex> lock(ackLock_);
+        if (finished_) return false;
+        sequence = nextSeq_.fetch_add(1) + 1;
+        Command c;
+        c.kind = kStageRedrawSync;
+        c.t = sequence;
+        if (inbox_->queue.push(c, Merge::Ordered) == Pushed::Full) {
+            GEODE_LOGE(kTag, "redraw hand-over dropped");
+            return false;
+        }
+    }
+    return waitApplied(sequence);
 }
 
 void StageThread::setCap(float capFps) {
@@ -270,8 +309,7 @@ void StageThread::destroyContext() { egl_.destroyContext(); }
 Outcome StageThread::swap() {
     bool revote = false;
     SwappyHost& swappy = SwappyHost::process();
-    const SwappyHost::Swap result =
-        swappy.swap(this, egl_.window(), budget_.swapNs, egl_.display(), egl_.surface(), revote);
+    const SwappyHost::Swap result = swappy.swap(this, egl_.window(), egl_.display(), egl_.surface(), revote);
     if (result == SwappyHost::Swap::Fallback) {
         lastGpuNs_ = 0;
         return outcomeOf(egl_.swap());
@@ -288,9 +326,9 @@ void StageThread::releaseWindow(void* window) {
     ANativeWindow_release(static_cast<ANativeWindow*>(window));
 }
 
-// The surface's one vote, the user's rate (developer.android.com/media/optimize/performance/frame-rate): default
-// compatibility (not video), and only a seamless switch, since a panel that blanks for a moment mid-track is worse than
-// the rate. The vote is the setting's and stays so whatever the platform does with it.
+// The surface's one vote, the fixed live 30 FPS rate (developer.android.com/media/optimize/performance/frame-rate):
+// default compatibility (not video), and only a seamless switch, since a panel that blanks for a moment mid-track is
+// worse than the rate. The vote stays 30 FPS whatever the platform does with it; Swappy remains the swap authority.
 void StageThread::setFrameRate(void* window, float fps) {
     voteWindow_ = window;
     voteFps_ = fps;
@@ -364,8 +402,10 @@ void StageThread::framesRecorded(const std::string& csv) {
 
 void StageThread::windowApplied(int64_t sequence) {
     std::lock_guard<std::mutex> lock(ackLock_);
-    appliedSeq_ = sequence;
+    appliedSeq_ = std::max(appliedSeq_, sequence);
     ackCv_.notify_all();
 }
+
+void StageThread::redrawApplied(int64_t sequence) { windowApplied(sequence); }
 
 }  // namespace geode::stage::platform

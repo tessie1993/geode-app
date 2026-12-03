@@ -300,7 +300,7 @@ internal fun keepsVisualsAwake(
 internal fun KeepScreenOnWhileShown(enabled: Boolean) {
     val context = LocalContext.current
     DisposableEffect(context, enabled) {
-        val window = context.findMainActivity()?.window
+        val window = context.findGeodeGameActivity()?.window
         if (enabled) window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose {
             if (enabled) window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

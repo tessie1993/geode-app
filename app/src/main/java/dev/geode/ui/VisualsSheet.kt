@@ -209,7 +209,7 @@ private fun UiBlurRegion(
     LaunchedEffect(view, active, cornerPx) {
         val loc = IntArray(2)
         snapshotFlow(bounds).collect { inWindow ->
-            view.getLocationInWindow(loc)
+            view.surfaceView.getLocationInWindow(loc)
             val w = view.width.toFloat()
             val h = view.height.toFloat()
             // A rect only once laid out and measured; anything else turns the blur off.

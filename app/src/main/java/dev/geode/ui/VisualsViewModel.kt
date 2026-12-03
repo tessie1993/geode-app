@@ -324,7 +324,7 @@ class VisualsViewModel
 
         /**
          * Reads a shared link without importing it, for the confirm dialog. Null when [data]
-         * is no link of ours or cannot be read; `MainActivity` then only reports it.
+         * is no link of ours or cannot be read; `GeodeGameActivity` then only reports it.
          */
         @WorkerThread
         fun offerFor(data: String): SharedLinkOffer? {

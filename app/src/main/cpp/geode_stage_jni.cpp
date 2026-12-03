@@ -7,6 +7,7 @@
 
 #include "api/geode_responder_api.h"
 #include "api/geode_stage_api.h"
+#include "geode_game_activity_host.h"
 #include "jni_util.hpp"
 
 // The native stage's JNI: values in, values out. The stage thread never calls up
@@ -106,13 +107,13 @@ Java_dev_geode_engine_bridge_StageNative_stageFrameBudgetNs(JNIEnv*, jobject, jl
 }
 
 JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_StageNative_pacingAttach(JNIEnv* env, jobject, jobject activity) {
-    geode_stage_pacing_attach(env, activity);
+Java_dev_geode_engine_bridge_StageNative_stageBindGameActivity(JNIEnv*, jobject, jlong stage) {
+    geode_game_activity_bind_stage(stageOf(stage));
 }
 
 JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_StageNative_pacingDetach(JNIEnv* env, jobject, jobject activity) {
-    geode_stage_pacing_detach(env, activity);
+Java_dev_geode_engine_bridge_StageNative_stageUnbindGameActivity(JNIEnv*, jobject, jlong stage) {
+    geode_game_activity_unbind_stage(stageOf(stage));
 }
 
 JNIEXPORT jint JNICALL

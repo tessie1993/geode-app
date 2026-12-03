@@ -36,6 +36,10 @@ constexpr Word kWords[] = {
     {"customize_knob_tone", 0},
     {"customize_knob_build", 0},
     {"customize_knob_space", 0},
+    // The screen effects' tips (Effects › Stylise).
+    {"customize_edge_glow", 0},
+    {"customize_edge_hue", 0},
+    {"customize_halftone", 0},
     // A reaction's one-line summary: source, target, mode, amount.
     {"customize_reaction_summary", 4},
     // A reaction or wave aimed at a control this style does not draw (the wave asks for another).

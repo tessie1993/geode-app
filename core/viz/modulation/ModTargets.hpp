@@ -44,6 +44,9 @@ bool reaches(LfoTarget target, const std::string& styleId);
 // (0..LfoEngine::kSlots-1). Anything else is offered nothing.
 constexpr int kPickerReaction = -2;
 constexpr int kPickerEnvelope = -1;
+// Whether Performance's tier leaves the target's effect out right now (Edge glow with Extra effects off): a wave or a
+// route on it then moves nothing, and the panels mark it as missing its target.
+bool droppedByTier(LfoTarget target);
 // Whether `picker` may move `target` on `styleId`: what reaches the style, minus what the engine would
 // not run for that picker. A reaction route moves scene params only (ReactionEngine::apply skips a
 // chained route); an envelope may steer any wave; a wave only a LATER wave, because LfoEngine::step

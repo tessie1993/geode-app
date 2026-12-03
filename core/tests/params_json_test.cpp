@@ -296,6 +296,30 @@ void theStyleKnobsLoadAtRestAndRoundTripByName() {
     check(one.knobTone == 0.875f && one.knobPulse == 0.5f && one.knobSpace == 0.5f, "a look naming one knob keeps it, the rest at rest");
 }
 
+// The screen effects (edgeGlow, edgeHue, halftone, halftoneSize): a look saved before them names none and loads both
+// effects off, Dot size in the middle. Each saves under its own name and reads back; a look naming one keeps it.
+void theScreenEffectsLoadOffAndRoundTripByName() {
+    const char* const fields[] = {"edgeGlow", "edgeHue", "halftone", "halftoneSize"};
+    const SceneParams old = read(R"({"speed":2,"bloom":0.25,"posterize":0.5})");
+    check(old.edgeGlow == 0.0f && old.edgeHue == 0.0f && old.halftone == 0.0f && old.halftoneSize == 0.5f,
+          "an old look loads Edge glow and Halftone off, their details at their defaults");
+    check(old.speed == 2.0f && old.bloom == 0.25f && old.posterize == 0.5f, "and its own values");
+
+    SceneParams p;
+    const float values[] = {0.75f, 0.25f, 1.0f, 0.0f};
+    for (int k = 0; k < 4; ++k) check(p.set(fields[k], values[k]), std::string(fields[k]) + " is set by name");
+    const std::string text = viz::writeParamsJson(p, "", "");
+    const auto written = entries(text);
+    for (int k = 0; k < 4; ++k) check(written.count(fields[k]) == 1, std::string(fields[k]) + " is written under its name");
+    const SceneParams back = read(text);
+    for (int k = 0; k < 4; ++k) check(back.get(fields[k]) == values[k], std::string(fields[k]) + " reads back");
+    check(wire(back) == wire(p), "nothing else moves");
+    const SceneParams one = read(R"({"halftone":0.5})");
+    check(one.halftone == 0.5f && one.edgeGlow == 0.0f && one.halftoneSize == 0.5f, "a look naming one keeps it, the rest at rest");
+    const SceneParams wild = read(R"({"edgeGlow":7,"halftone":-2,"halftoneSize":3})");
+    check(wild.edgeGlow == 1.0f && wild.halftone == 0.0f && wild.halftoneSize == 1.0f, "held to 0..1");
+}
+
 void theCApiMatches() {
     const auto frame = wire(kDefaults);
     const char* text = geode_params_write_json(frame.data(), SceneParams::kFieldCount, "p", nullptr);
@@ -418,6 +442,7 @@ void thePresetFixturesReadAsBefore(const std::string& dir) {
               legacy.fluidCatchPoints == kDefaults.fluidCatchPoints && legacy.liquidBorn == kDefaults.liquidBorn &&
               legacy.noteDrums == kDefaults.noteDrums,
           "legacy.json: keys it never had are the defaults");
+    check(legacy.edgeGlow == 0.0f && legacy.halftone == 0.0f, "legacy.json: no edge glow and no halftone");
     const std::set<std::string> retired = {"pulse", "shake", "beatResponse", "flash", "glitch", "strobe", "waterWaveSpeed",
                                            "waterDamping", "waterRippleStrength", "waterDepth", "waterSpecular", "waterFlow",
                                            "waterLiquid", "waterLiquidFlow", "waterLiquidFade", "rippleOverlayEnabled",
@@ -467,6 +492,7 @@ int main(int argc, char** argv) {
     defaultsAndARandomLookRoundTrip();
     keysTypesRetiredUnknownAndSanitize();
     theStyleKnobsLoadAtRestAndRoundTripByName();
+    theScreenEffectsLoadOffAndRoundTripByName();
     theCApiMatches();
     theStoredTextIsReadAsOrgJsonParsedIt();
     anObjectOrArrayIdReadsAsOrgJsonPrintsIt();

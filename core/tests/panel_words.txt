@@ -21,6 +21,9 @@ customize_knob_flow 0
 customize_knob_tone 0
 customize_knob_build 0
 customize_knob_space 0
+customize_edge_glow 0
+customize_edge_hue 0
+customize_halftone 0
 customize_reaction_summary 4
 customize_target_inert 1
 customize_target_inert_pick 1

@@ -44,6 +44,7 @@ section|EFFECTS|basics|BASICS|ALWAYS|Trails,Vignette,@transition_style|Basics
 section|EFFECTS|trail_detail|PRO|ALWAYS|Trail length,Trail zoom (echo in/out),Trail warp (liquid echo)|Trail detail
 section|EFFECTS|lens|PRO|ALWAYS|Chromatic aberration,Fisheye|Lens
 section|EFFECTS|film|PRO|ALWAYS|Film grain,Scanlines,Posterize,Duotone,Solarize,Invert|Film
+section|EFFECTS|stylise|PRO|ALWAYS|Edge glow,Edge hue,Halftone,Dot size|Stylise
 section|EFFECTS|transition_detail|PRO|ALWAYS|@transition_length,Glide time|Transition detail
 section|LIQUID|basics|BASICS|ALWAYS|Flow field on,Flow strength|Basics
 section|LIQUID|push_swirl|PRO|ALWAYS|Flow force,Flow curl|Push & swirl

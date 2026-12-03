@@ -465,7 +465,7 @@ void geode_shader_override_set(const char* style_id, const char* fragment_source
     if (style_id) geode::viz::shader_overrides::set(style_id, fragment_source ? fragment_source : "");
 }
 
-void geode_style_quarantine_deaths(const int* pids, const int64_t* times_ms, const int* verdicts, int count) {
+void geode_style_quarantine_deaths(const int* pids, const int64_t* times_ms, const int* verdicts, int count) try {
     using geode::viz::StyleDeaths;
     std::vector<StyleDeaths::Death> deaths;
     for (int i = 0; pids && times_ms && verdicts && i < count; ++i) {
@@ -475,22 +475,26 @@ void geode_style_quarantine_deaths(const int* pids, const int64_t* times_ms, con
         deaths.push_back({pids[i], static_cast<long long>(times_ms[i]), verdict});
     }
     StyleDeaths::process().tell(std::move(deaths));
+} catch (...) {
 }
 
-int geode_style_quarantine_suspects(const char* cache_dir, int* out, int capacity) {
+int geode_style_quarantine_suspects(const char* cache_dir, int* out, int capacity) try {
     if (!cache_dir) return 0;
     const std::vector<int> pids = geode::viz::StyleQuarantine::suspectPids(cache_dir);
     for (int i = 0; out && i < capacity && i < static_cast<int>(pids.size()); ++i) out[i] = pids[static_cast<size_t>(i)];
     return static_cast<int>(pids.size());
+} catch (...) {
+    return 0;
 }
 
-void geode_style_quarantine_free_styles(const char* ids) {
+void geode_style_quarantine_free_styles(const char* ids) try {
     std::vector<std::string> list;
     std::istringstream lines(ids ? ids : "");
     for (std::string id; std::getline(lines, id);) {
         if (!id.empty()) list.push_back(id);
     }
     geode::viz::FreeStyles::process().set(std::move(list));
+} catch (...) {
 }
 
 size_t geode_shader_override(const char* style_id, char* out, size_t capacity) {

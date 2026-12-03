@@ -323,6 +323,8 @@ cache_touch_policy_test | core | core/tests/cache_touch_policy_test.cpp |
 auto_timer_test | stub | core/tests/auto_timer_test.cpp core/api/geode_auto_api.cpp |
 # Auto visuals' decisions: the playlist's steps and holds, the timed draw, a director moment the user's or Auto's, the draw's pool and the interval's range.
 auto_plan_test | stub | core/tests/auto_plan_test.cpp core/api/geode_auto_api.cpp |
+# Auto's mark and hand pick return when memory runs out (core/tests/throwing_new.hpp refuses every allocation).
+auto_api_oom_test | stub | core/tests/auto_api_oom_test.cpp core/api/geode_auto_api.cpp |
 # Customize's undo: a drag folds into one entry, a discrete write is its own, 64 deep, the palette id travels; the dice's #PRO lock and when the waves roll.
 param_history_test | stub | core/tests/param_history_test.cpp core/api/geode_param_history_api.cpp |
 # What the stage's next/previous style steps: the open tab's list (saved looks on Presets, styles elsewhere), the walk's wrap and locks.

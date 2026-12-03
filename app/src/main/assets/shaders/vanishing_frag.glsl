@@ -576,7 +576,7 @@ vec3 normalAt(vec3 p, float e) {
 }
 
 void main() {
-    // view() first, so Zoom, Rotation, Drift, Kaleido, Tile, Pixelate, Shake,
+    // view() first, so Zoom, Rotation, Drift, Kaleido, Tile, Shake,
     // Twist, Warp, Ripple, Sway, Morph, Mirror and the beat pulse all mean here
     // what they mean everywhere else.
     vec2 uv = view();

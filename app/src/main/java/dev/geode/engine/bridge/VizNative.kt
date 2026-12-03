@@ -1,6 +1,6 @@
 package dev.geode.engine.bridge
 
-// The JNI declarations of geode_viz_jni.cpp for the renderer, its scene and layers (CLAUDE.md).
+// The JNI declarations of geode_viz_jni.cpp for the renderer, its scene and layers.
 object VizNative {
     init {
         GeodeNative.ensureLoaded()
@@ -143,18 +143,10 @@ object VizNative {
      */
     external fun vizLookDefaults(): String
 
-    /** Settings › Performance, latched for the next [vizFrame]. Any thread. */
-    external fun vizSetQuality(
-        handle: Long,
-        renderScale: Float,
-        marchScale: Float,
-        postFx: Boolean,
-    )
-
     /**
      * One whole live frame into framebuffer 0 (geode_viz_frame, `core/viz/frame/LiveFrame`), GL thread: the
-     * renderer hears [ring] (0: nothing) and draws with what was pushed to it. [pacedFps] is the rate this
-     * surface's pacer last drew at (0 free-running) and [capFps] the surface's own cap (the same for a fixed
+     * renderer hears [ring] (0: nothing) and draws with what was pushed to it. [pacedFps] is the
+     * rate the display last presented this surface at (0 not known) and [capFps] the surface's own cap (the same for a fixed
      * rate). Answers the `FRAME_*` events; act on a bit only when it is set.
      */
     external fun vizFrame(
@@ -167,20 +159,6 @@ object VizNative {
     external fun vizSetOffscreen(
         handle: Long,
         on: Boolean,
-    )
-
-    /**
-     * The live wallpaper's on-screen window (`core/viz/frame/WallpaperWindow.hpp`): from the surface and
-     * display sizes and the raw `onOffsetsChanged` values (xOffset, yOffset, xOffsetStep, yOffsetStep,
-     * xPixels, yPixels), writes left, top, width, height into [out] (4 floats), as [StageNative.stageSetEdgeGlow] takes them.
-     */
-    external fun wallpaperWindow(
-        surfaceW: Float,
-        surfaceH: Float,
-        displayW: Float,
-        displayH: Float,
-        offsets: FloatArray?,
-        out: FloatArray,
     )
 
     external fun vizLastError(handle: Long): String
@@ -266,4 +244,25 @@ object VizNative {
     external fun underlayBlendName(blend: Int): String
 
     external fun underlayBlendOf(name: String?): Int
+
+    /** Mirrors GEODE_DEATH_*: a verdict on one exit record, for the style quarantine. */
+    const val DEATH_UNKNOWN = 0
+    const val DEATH_OTHER = 1
+    const val DEATH_CRASH = 2
+
+    /**
+     * How recent processes died, once per process (core/viz/gl/StyleQuarantine): per record its pid, time (ms since
+     * the epoch) and a `DEATH_*` verdict. Only [DEATH_CRASH] strikes; [DEATH_UNKNOWN] keeps the evidence.
+     */
+    external fun styleQuarantineDeaths(
+        pids: IntArray,
+        timesMs: LongArray,
+        verdicts: IntArray,
+    )
+
+    /** The pids of dead processes whose quarantine sentinels wait under [cacheDir]: the only exit records to read. */
+    external fun styleQuarantineSuspects(cacheDir: String): IntArray
+
+    /** The styles every user may keep (FreeTier), one id a line: a proven one stands in for a quarantined style. */
+    external fun styleQuarantineFreeStyles(ids: String)
 }

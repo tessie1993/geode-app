@@ -1,4 +1,4 @@
-// Host-side checks for which transition a style change plays and for how long (core/viz/TransitionChoice).
+// Host-side checks for which transition a style change plays and for how long (core/viz/director/TransitionChoice).
 // No GL, no device.
 //
 // What is pinned:
@@ -15,7 +15,7 @@
 #include <string>
 #include <vector>
 
-#include "viz/TransitionChoice.hpp"
+#include "viz/director/TransitionChoice.hpp"
 
 namespace tc = geode::viz::transition_choice;
 
@@ -89,6 +89,60 @@ int main() {
     tc::markAuto("fluid_ink");
     check(tc::takeAuto("fluid_ink", live), "the process-wide mark reaches a reader");
     check(!tc::takeAuto("fluid_ink", live), "and only once");
+
+    // What brought Auto's change, as the shell names it: every reader reads the same cause, process-wide.
+    uint64_t screen = 0;
+    uint64_t cast = 0;
+    tc::markAuto("hex_hive", tc::kTick);
+    check(tc::takeAutoCause("hex_hive", screen) == tc::kTick && tc::takeAutoCause("hex_hive", cast) == tc::kTick,
+          "a timer's change is a tick to every renderer");
+    tc::noteMoment(true);
+    tc::markMoment("fluid_ink");
+    check(tc::takeAutoCause("fluid_ink", screen) == tc::kDrop && tc::takeAutoCause("fluid_ink", cast) == tc::kDrop,
+          "a moment's change after a drop's moment is a drop's");
+    tc::noteMoment(false);
+    tc::markMoment("neon_chrome_sea");
+    check(tc::takeAutoCause("neon_chrome_sea", screen) == tc::kLook, "after any other moment, a look's");
+    check(tc::takeAutoCause("neon_chrome_sea", screen) == tc::kNotAuto, "read once");
+    uint64_t screenHands = 0;
+    uint64_t castHands = 0;
+    tc::takeHandPick(screenHands);
+    tc::takeHandPick(castHands);
+    tc::handPicked("hex_hive");
+    check(tc::takeHandPick(screenHands) == "hex_hive" && tc::takeHandPick(castHands) == "hex_hive",
+          "a pick by hand reaches every renderer with its style");
+    check(tc::takeHandPick(screenHands).empty(), "once");
+
+    // The event a change answers picks how it plays: a drop fast on its beat, a breakdown or an outro slow.
+    using E = tc::Event;
+    check(tc::eventOf(tc::kDrop, GEODE_SECTION_DROP) == E::Drop && tc::eventOf(tc::kLook, GEODE_SECTION_BREAKDOWN) == E::Ease &&
+              tc::eventOf(tc::kTick, GEODE_SECTION_OUTRO) == E::Ease && tc::eventOf(tc::kLook, GEODE_SECTION_VERSE) == E::Plain &&
+              tc::eventOf(tc::kLook, -1) == E::Plain,
+          "a drop's change, an ease back, anything else");
+    check(tc::eventOf(tc::kNotAuto, GEODE_SECTION_BREAKDOWN) == E::Plain, "a change by hand plays as the user set it");
+    const float beat128 = 60.0f / 128.0f;
+    check(tc::eventMs(1700, true, E::Drop, beat128) == 469, "a drop fades over one beat");
+    check(tc::eventMs(1700, true, E::Drop, 60.0f / 60.0f) == tc::kDropMaxMs && tc::eventMs(1700, true, E::Drop, 60.0f / 200.0f) == 300,
+          "held to half a second, a fast beat's own");
+    check(tc::eventMs(1700, true, E::Drop, 0.05f) == 300 && tc::eventMs(1700, true, E::Drop, 60.0f / 300.0f) == 300,
+          "never under the shortest Transition length the user may set (300 ms): no hard cut");
+    check(tc::eventMs(400, true, E::Drop, beat128) == 400, "never longer than the user's own length");
+    check(tc::eventMs(250, true, E::Drop, beat128) == 300, "nor under the user's minimum when the length handed in is shorter");
+    check(tc::eventMs(1700, true, E::Drop, 0.0f) == tc::kDropNoBeatMs, "with no beat, a short fade");
+    // Reduced Motion: a drop plays the user's own fade at the user's own length, never the fast Zoom.
+    check(tc::eventMs(1700, true, E::Drop, beat128, true) == 1700 && tc::eventMs(900, true, E::Drop, beat128, true) == 900,
+          "Reduced Motion: a drop fades at the user's own length");
+    check(std::string(tc::eventId("random", E::Drop, true)) == "fade" && std::string(tc::eventId("melt", E::Drop, true)).empty(),
+          "and under random a fade, not Zoom; a transition the user chose is theirs");
+    check(tc::eventMs(1700, true, E::Ease, beat128, true) == tc::eventMs(1700, true, E::Ease, beat128) &&
+              std::string(tc::eventId("random", E::Ease, true)) == "fade",
+          "an ease is already slow: the same under Reduced Motion");
+    check(tc::eventMs(1700, true, E::Ease, beat128) == 4320 && tc::eventMs(4000, true, E::Ease, beat128) == tc::kMaxMs,
+          "an ease back fades longer than Auto's, at most 5 s");
+    check(tc::eventMs(1700, true, E::Plain, beat128) == tc::durationMs(1700, true), "anything else as before");
+    check(std::string(tc::eventId("random", E::Drop)) == "zoom" && std::string(tc::eventId("random", E::Ease)) == "fade" &&
+              std::string(tc::eventId("random", E::Plain)).empty() && std::string(tc::eventId("melt", E::Drop)).empty(),
+          "under random a drop zooms and an ease fades; a transition the user chose is theirs");
 
     if (failures == 0) std::printf("transition_choice_test: all passed\n");
     return failures == 0 ? 0 : 1;

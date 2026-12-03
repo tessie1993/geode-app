@@ -1,9 +1,5 @@
 package dev.geode.ui
 
-import android.app.Activity
-import android.media.projection.MediaProjectionManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,52 +14,22 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.R
+import dev.geode.audio.CaptureEnd
 import dev.geode.audio.CaptureFailure
-import dev.geode.audio.PlaybackCaptureService
 
 @Composable
 fun ExternalAudioSettings(viewModel: PlayerViewModel) {
     val context = LocalContext.current
     val external by viewModel.externalAudio.collectAsStateWithLifecycle()
 
-    val projectionLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            val data = result.data
-            if (result.resultCode == Activity.RESULT_OK && data != null) {
-                if (!PlaybackCaptureService.start(context, result.resultCode, data)) viewModel.noteExternalAudioConsentDenied()
-            } else {
-                viewModel.noteExternalAudioConsentDenied()
-            }
-        }
-    val askConsent = {
-        viewModel.noteExternalAudioConsentPending()
-        val manager = context.getSystemService(MediaProjectionManager::class.java)
-        projectionLauncher.launch(manager.createScreenCaptureIntent())
-    }
-    val permissions =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-            if (granted[android.Manifest.permission.RECORD_AUDIO] != false) {
-                askConsent()
-            } else {
-                viewModel.noteExternalAudioPermissionDenied()
-            }
-        }
+    val capture = rememberExternalCaptureLauncher(viewModel)
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         LabeledSwitch(
             stringResource(R.string.ext_visualize_other_apps),
             checked = external.active || external.awaitingConsent,
             onCheckedChange = { want ->
-                if (!want) {
-                    viewModel.stopExternalAudio()
-                } else {
-                    permissions.launch(
-                        arrayOf(
-                            android.Manifest.permission.RECORD_AUDIO,
-                            android.Manifest.permission.POST_NOTIFICATIONS,
-                        ),
-                    )
-                }
+                if (want) capture.start() else viewModel.stopExternalAudio()
             },
         )
         Text(
@@ -72,6 +38,7 @@ fun ExternalAudioSettings(viewModel: PlayerViewModel) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
+        val ended = external.ended
         when {
             external.awaitingConsent ->
                 Text(
@@ -93,9 +60,27 @@ fun ExternalAudioSettings(viewModel: PlayerViewModel) {
                     style = MaterialTheme.typography.bodySmall,
                     color = accentTextColor(),
                 )
+            ended != null -> {
+                // A Resume that was refused says why, over the ending it tried to answer.
+                val refused = external.failure
+                Text(
+                    stringResource(refused?.let(::captureFailureText) ?: captureEndedText(ended)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = accentTextColor(),
+                )
+                if (refused == CaptureFailure.PERMISSION) {
+                    CrystalButton(onClick = { context.openAppSettings() }, compact = true, filled = false) {
+                        Text(stringResource(R.string.permission_open_settings))
+                    }
+                } else {
+                    CrystalButton(onClick = capture::start, compact = true, filled = false) {
+                        Text(stringResource(R.string.capture_resume))
+                    }
+                }
+            }
             else ->
                 external.failure?.let { failure ->
-                    Text(stringResource(failureText(failure)), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(captureFailureText(failure)), style = MaterialTheme.typography.bodySmall)
                     // Once Android stops asking for the mic, its page in Settings is the only way back.
                     if (failure == CaptureFailure.PERMISSION) {
                         CrystalButton(onClick = { context.openAppSettings() }, compact = true, filled = false) {
@@ -169,7 +154,13 @@ private fun RefusedNotice(
     }
 }
 
-private fun failureText(failure: CaptureFailure): Int =
+internal fun captureEndedText(reason: CaptureEnd): Int =
+    when (reason) {
+        CaptureEnd.SCREEN_LOCKED -> R.string.capture_ended_locked
+        CaptureEnd.SYSTEM -> R.string.capture_ended_system
+    }
+
+internal fun captureFailureText(failure: CaptureFailure): Int =
     when (failure) {
         CaptureFailure.PERMISSION -> R.string.ext_fail_permission
         CaptureFailure.CONSENT -> R.string.ext_fail_consent

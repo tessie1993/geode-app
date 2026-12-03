@@ -31,7 +31,6 @@ constexpr const char* kAudioFx = "geode-audiofx";
 constexpr const char* kModulation = "geode-mod";
 constexpr const char* kLibrary = "geode-library";
 constexpr const char* kBackground = "geode-background";
-constexpr const char* kWallpaper = "geode-wallpaper";
 
 constexpr const char* kPrefsDir = "prefs/";
 constexpr const char* kPrefsSuffix = ".json";
@@ -48,7 +47,7 @@ struct Section {
 const std::vector<Section>& sectionTable() {
     static const std::vector<Section> table = {
         {"settings",
-         {kGeneral, kViz, kPlayer, kAudioFx, kLibrary, kBackground, kWallpaper},
+         {kGeneral, kViz, kPlayer, kAudioFx, kLibrary, kBackground},
          {},
          {},
          {}},
@@ -76,13 +75,12 @@ const std::set<std::string>* deviceLocal(const std::string& file) {
     static const std::map<std::string, std::set<std::string>> table = {
         {kGeneral,
          {"gui_safety_acknowledged", "gui_setup_done", "gui_tutorial_seen", "gui_tutorial_done", "gui_tutorial_resume",
-          "gui_tutorial_tips", "gui_tutorial_off", "preset_mirror_uri", "perf_render_scale", "perf_fps_cap",
+          "gui_tutorial_tips", "gui_tutorial_off", "preset_mirror_uri", "perf_resolution", "perf_render_scale", "perf_fps_cap",
           "perf_march_scale", "perf_post_fx", "perf_adapt_frame_time", "perf_adaptive", "perf_liquid_hot", "macro_knobs", "macro_locks",
           "macro_presets", "customize_open_groups", "customize_tab"}},
         {kLibrary, {"roots"}},
         {kPlayer, {"picture_delay_ms"}},
         {kBackground, {"background_uri"}},
-        {kWallpaper, {"mix_refused"}},
     };
     const auto it = table.find(file);
     return it == table.end() ? nullptr : &it->second;
@@ -384,6 +382,9 @@ Failure decodePrefs(const std::string& text, std::vector<PrefEntry>& out) {
     const auto root = js::parseLeading(text);
     if (!root || root->kind() != js::Value::Kind::Object) return fail(Problem::Damaged, "prefs file is not valid JSON");
     for (const std::string& key : root->keys()) {
+        // The shell reads a key up to its first NUL, so "a\u0000b" would be checked here as one key and
+        // written there as another, past the device-local and section filters.
+        if (key.find('\0') != std::string::npos) return fail(Problem::Damaged, "prefs key holds a NUL");
         const js::Value* typed = getObject(*root, key);
         std::string type;
         if (!typed || !getString(*typed, "type", type)) return fail(Problem::Damaged, "prefs file is not valid JSON");

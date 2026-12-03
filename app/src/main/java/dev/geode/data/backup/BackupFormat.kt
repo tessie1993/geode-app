@@ -19,7 +19,6 @@ import dev.geode.data.LibrarySettingsCodec
 import dev.geode.data.LookStore
 import dev.geode.data.MEDIA_ROOTS_PREF_KEYS
 import dev.geode.data.MacroStore
-import dev.geode.data.NoteResponseCodec
 import dev.geode.data.PaletteStackStore
 import dev.geode.data.PerformanceStore
 import dev.geode.data.PlayerPrefsCodec
@@ -32,7 +31,6 @@ import dev.geode.data.WatermarkPrefsCodec
 import dev.geode.data.prefs.PrefKey
 import dev.geode.data.prefs.PrefType
 import dev.geode.engine.bridge.BackupNative
-import dev.geode.wallpaper.WallpaperPrefsStore
 import java.time.LocalDate
 
 // What the shell keeps of a backup's rules. The rules themselves (sections, paths, caps, migration, manifest, plans)
@@ -84,11 +82,11 @@ object BackupFormat {
         GeneralSettingsCodec.keys + SoundInputSettingsCodec.keys + VisualsSettingsCodec.keys + LibrarySettingsCodec.keys +
             AppStateCodec.keys + BehaviourCodec.keys + ExportPrefsStore.PREF_KEYS + StudioPrefsStore.PREF_KEYS +
             BootAnimationStore.PREF_KEYS + CustomizeGroupsCodec.keys + MacroStore.PREF_KEYS + PaletteStackStore.PREF_KEYS +
-            LfoStore.PREF_KEYS + AutoDirectorCodec.keys + NoteResponseCodec.keys + RecordPrefsStore.PREF_KEYS +
+            LfoStore.PREF_KEYS + AutoDirectorCodec.keys + RecordPrefsStore.PREF_KEYS +
             WatermarkPrefsCodec.keys + PerformanceStore.PREF_KEYS + LookStore.PREF_KEYS + AutoVisualsPrefsStore.PREF_KEYS +
             StyleShelfCodec.keys + PlayerPrefsCodec.keys + BookmarkStore.PREF_KEYS +
             AudioFxController.PREF_KEYS + LibraryPrefsStore.PREF_KEYS + MEDIA_ROOTS_PREF_KEYS + BackgroundPrefsStore.PREF_KEYS +
-            WallpaperPrefsStore.PREF_KEYS + FavouritesStore.PREF_KEYS + KeepSetStore.PREF_KEYS
+            FavouritesStore.PREF_KEYS + KeepSetStore.PREF_KEYS
     }
 
     /**

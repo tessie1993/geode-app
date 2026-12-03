@@ -26,7 +26,7 @@ target_include_directories(geode_sound PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_options(geode_sound PRIVATE ${GEODE_COMPILE_OPTIONS})
 target_link_libraries(geode_sound PUBLIC geode_pcm)
 
-# The player (docs/superpowers/specs/2026-11-18-native-engine-architecture.md, step 2.1): the queue and the
+# The player: the queue and the
 # transport as pure logic. It includes only itself, reads no clock and opens no file; nothing calls it yet.
 add_library(geode_player STATIC
     player/Queue.cpp
@@ -51,26 +51,30 @@ add_library(geode_core STATIC
     api/geode_params_api.cpp
     api/geode_gesture_api.cpp
     api/geode_params_json_api.cpp
-    viz/ParamsJson.cpp
-    viz/ParamsPalette.cpp
+    viz/params/ParamsJson.cpp
+    viz/params/ParamsPalette.cpp
     api/geode_looks_api.cpp
-    viz/LookFiles.cpp
-    viz/TemplateFile.cpp
+    viz/looks/LookFiles.cpp
+    viz/looks/TemplateFile.cpp
     api/geode_param_text_api.cpp
     api/geode_slider_api.cpp
     api/geode_colour_api.cpp
     api/geode_palette_api.cpp
     api/geode_customize_rows_api.cpp
     api/geode_modulation_api.cpp
-    viz/ModCatalog.cpp
-    viz/ModDocument.cpp
+    api/geode_responder_api.cpp
+    api/geode_responder_catalog_api.cpp
+    viz/modulation/Responder.cpp
+    viz/modulation/ResponseCatalog.cpp
+    viz/modulation/ModCatalog.cpp
+    viz/modulation/ModDocument.cpp
     api/geode_mod_state_api.cpp
-    viz/ModState.cpp
+    viz/modulation/ModState.cpp
     api/geode_mod_controls_api.cpp
-    viz/ModControls.cpp
+    viz/panel/ModControls.cpp
     api/geode_studio_api.cpp
     studio/StudioEdit.cpp
-    viz/ReactionText.cpp
+    viz/modulation/ReactionText.cpp
     api/geode_randomize_all_api.cpp
     api/geode_shake_api.cpp
     api/geode_macro_bank_api.cpp
@@ -89,7 +93,6 @@ add_library(geode_core STATIC
     stage/LiveClient.cpp
     stage/StageCore.cpp
     stage/StageLifecycle.cpp
-    stage/StagePacing.cpp
     api/geode_auto_api.cpp
     api/geode_param_history_api.cpp
     api/geode_stage_step_api.cpp
@@ -101,8 +104,8 @@ add_library(geode_core STATIC
     api/geode_capture_java_api.cpp
     api/geode_audio_out_api.cpp
     api/geode_art_palette_api.cpp
-    viz/ArtPalette.cpp
-    viz/Births.cpp
+    viz/colour/ArtPalette.cpp
+    viz/passes/Births.cpp
     api/geode_widget_glow_api.cpp
     viz/WidgetGlow.cpp
     library/Tags.cpp
@@ -142,7 +145,6 @@ add_library(geode_core STATIC
     audio/dsp/GainStage.cpp
     audio/dsp/Equalizer.cpp
     audio/dsp/Crossfeed.cpp
-    audio/dsp/Limiter.cpp
     audio/dsp/PlaybackControls.cpp
     api/geode_playback_api.cpp
     audio/dsp/TrackBookmark.cpp
@@ -150,8 +152,8 @@ add_library(geode_core STATIC
     audio/dsp/PcmResampler.cpp
     audio/dsp/Loudness.cpp
     api/geode_export_dsp_api.cpp
-    signal/EngineSettings.cpp
-    signal/Resolver.cpp
+    viz/resolver/EngineSettings.cpp
+    viz/resolver/Resolver.cpp
     api/geode_export_pass_api.cpp
     api/geode_export_api.cpp
     api/geode_export_run_api.cpp
@@ -192,104 +194,104 @@ add_library(geode_core STATIC
     api/geode_render_plan_api.cpp
     output/LoudnessScan.cpp
     api/geode_export_audio_api.cpp
-    viz/ShaderSource.cpp
-    viz/GlCaps.cpp
-    viz/GlProber.cpp
-    viz/GlProfile.cpp
-    viz/Compute.cpp
-    viz/Sha256.cpp
-    viz/ProgramBinaryCache.cpp
-    viz/Program.cpp
-    viz/ProgramStager.cpp
-    viz/StyleSchedule.cpp
-    viz/ShaderOverrides.cpp
-    viz/Texture.cpp
-    viz/Framebuffer.cpp
-    viz/Quad.cpp
-    viz/Params.cpp
-    viz/ParamText.cpp
-    viz/Palette.cpp
-    viz/ParamsFields.cpp
-    viz/ConfigFields.cpp
-    viz/Lfo.cpp
-    viz/ModTargets.cpp
-    viz/MacroBank.cpp
-    viz/MacroControls.cpp
-    viz/Director.cpp
-    viz/DirectorReach.cpp
-    viz/DirectorStyle.cpp
-    viz/DirectorTuning.cpp
+    viz/glsl/ShaderSource.cpp
+    viz/gl/GlCaps.cpp
+    viz/gl/GlProber.cpp
+    viz/gl/GlProfile.cpp
+    viz/gl/Compute.cpp
+    util/Sha256.cpp
+    viz/gl/ProgramBinaryCache.cpp
+    viz/gl/Program.cpp
+    viz/gl/ProgramStager.cpp
+    viz/styles/catalogue/StyleSchedule.cpp
+    viz/glsl/ShaderOverrides.cpp
+    viz/gl/Texture.cpp
+    viz/gl/Framebuffer.cpp
+    viz/gl/Quad.cpp
+    viz/params/Params.cpp
+    viz/panel/ParamText.cpp
+    viz/colour/Palette.cpp
+    viz/params/ParamsFields.cpp
+    viz/params/ConfigFields.cpp
+    viz/modulation/Lfo.cpp
+    viz/modulation/ModTargets.cpp
+    viz/modulation/MacroBank.cpp
+    viz/modulation/MacroControls.cpp
+    viz/director/Director.cpp
+    viz/director/DirectorReach.cpp
+    viz/director/DirectorStyle.cpp
+    viz/director/DirectorTuning.cpp
+    viz/director/StyleEnergy.cpp
     viz/LayerPick.cpp
     viz/LayerState.cpp
-    viz/NoteResponse.cpp
-    viz/UiBlurPass.cpp
-    viz/DivePass.cpp
-    viz/Underlay.cpp
+    viz/passes/UiBlurPass.cpp
+    viz/passes/DivePass.cpp
+    viz/passes/FrontPass.cpp
+    viz/passes/ThingPass.cpp
+    viz/passes/FieldPass.cpp
+    viz/passes/Underlay.cpp
     viz/frame/ExportPasses.cpp
-    viz/frame/EdgeGlowPass.cpp
     viz/frame/RecordTap.cpp
     viz/frame/CastTee.cpp
     api/geode_cast_tee_api.cpp
-    viz/Adsr.cpp
-    viz/MotionField.cpp
-    viz/ShapeGraph.cpp
-    viz/ReactionDna.cpp
-    viz/Reactions.cpp
+    viz/modulation/Adsr.cpp
+    viz/styles/shared/ShapeGraph.cpp
+    viz/modulation/ReactionDna.cpp
+    viz/modulation/Reactions.cpp
     viz/CameraRig.cpp
-    viz/VisualSafety.cpp
-    viz/TouchField.cpp
-    viz/Transition.cpp
-    viz/CompositeGrade.cpp
-    viz/CompositePass.cpp
-    viz/TrailPass.cpp
-    viz/Catalogue.cpp
-    viz/CataloguePresets.cpp
-    viz/ParamRandomizer.cpp
-    viz/CustomizeMap.cpp
-    viz/CustomizeRows.cpp
-    viz/PanelText.cpp
-    viz/PalettePanel.cpp
-    viz/StyleNames.cpp
-    viz/RandomizeAll.cpp
-    viz/WaveRandomizer.cpp
-    viz/SceneRegistry.cpp
+    viz/modulation/VisualSafety.cpp
+    viz/input/TouchField.cpp
+    viz/passes/Transition.cpp
+    viz/passes/CompositePass.cpp
+    viz/passes/TrailPass.cpp
+    viz/styles/catalogue/Catalogue.cpp
+    viz/styles/catalogue/CataloguePresets.cpp
+    viz/panel/ParamRandomizer.cpp
+    viz/panel/CustomizeMap.cpp
+    viz/panel/CustomizeRows.cpp
+    viz/panel/PanelText.cpp
+    viz/panel/PalettePanel.cpp
+    viz/styles/catalogue/StyleNames.cpp
+    viz/panel/RandomizeAll.cpp
+    viz/modulation/WaveRandomizer.cpp
+    viz/styles/catalogue/SceneRegistry.cpp
     viz/Renderer.cpp
     viz/RendererFrame.cpp
-    viz/scenes/ShaderScene.cpp
-    viz/SoundUniforms.cpp
-    viz/BlueNoise.cpp
-    viz/Overlays.cpp
-    viz/compute/SimField.cpp
-    viz/compute/SimGlsl.cpp
-    viz/compute/SimPass.cpp
-    viz/fluid/FluidBuffers.cpp
-    viz/fluid/FluidMath.cpp
-    viz/fluid/FluidChoreography.cpp
-    viz/fluid/FluidEmitters.cpp
-    viz/fluid/FluidSim.cpp
-    viz/fluid/FluidParticles.cpp
-    viz/fluid/FluidLook.cpp
-    viz/fluid/FlowField.cpp
-    viz/pool/PoolMath.cpp
+    viz/styles/shader/ShaderScene.cpp
+    viz/glsl/SoundUniforms.cpp
+    viz/gl/BlueNoise.cpp
+    viz/passes/Overlays.cpp
+    viz/styles/silk/SimField.cpp
+    viz/styles/silk/SimGlsl.cpp
+    viz/styles/silk/SimPass.cpp
+    viz/gl/FluidBuffers.cpp
+    viz/styles/fluid/FluidMath.cpp
+    viz/styles/fluid/FluidChoreography.cpp
+    viz/styles/fluid/FluidEmitters.cpp
+    viz/styles/fluid/FluidSim.cpp
+    viz/styles/shared/FluidParticles.cpp
+    viz/styles/fluid/FluidLook.cpp
+    viz/styles/shared/FlowField.cpp
+    viz/styles/shader/PoolMath.cpp
     viz/liquid/LiquidMath.cpp
     viz/liquid/LiquidPass.cpp
     viz/physics/PhysicsLayers.cpp
     viz/physics/PhysicsPlan.cpp
-    viz/world/WorldGenome.cpp
-    viz/world/MorphDriver.cpp
-    viz/world/WorldAssets.cpp
-    viz/scenes/StyleCatalog.cpp
-    viz/scenes/CymaticsMath.cpp
-    viz/scenes/CymaticsScene.cpp
-    viz/scenes/SilkScene.cpp
-    viz/scenes/LifeScene.cpp
-    viz/present/FieldGeometry.cpp
-    viz/present/FieldPresent.cpp
-    viz/scenes/MycoScene.cpp
-    viz/scenes/AcidScene.cpp
-    viz/scenes/FluidSceneBase.cpp
-    viz/scenes/FluidScene.cpp
-    viz/scenes/CurlFlowScene.cpp
+    viz/styles/shader/WorldGenome.cpp
+    viz/styles/shader/MorphDriver.cpp
+    viz/styles/shader/WorldAssets.cpp
+    viz/styles/catalogue/StyleCatalog.cpp
+    viz/styles/cymatics/CymaticsMath.cpp
+    viz/styles/cymatics/CymaticsScene.cpp
+    viz/styles/silk/SilkScene.cpp
+    viz/styles/life/LifeScene.cpp
+    viz/styles/life/FieldGeometry.cpp
+    viz/styles/life/FieldPresent.cpp
+    viz/styles/mycelium/MycoScene.cpp
+    viz/styles/acid/AcidScene.cpp
+    viz/styles/fluid/FluidSceneBase.cpp
+    viz/styles/fluid/FluidScene.cpp
+    viz/styles/fluid/CurlFlowScene.cpp
     util/Json.cpp
 )
 target_include_directories(geode_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -300,6 +302,10 @@ target_include_directories(geode_core PRIVATE
     ${CMAKE_SOURCE_DIR}/third_party/taglib/taglib/toolkit
     ${CMAKE_BINARY_DIR}/third_party/taglib)
 target_compile_options(geode_core PRIVATE ${GEODE_COMPILE_OPTIONS})
+# The app build keys the style quarantine (viz/gl/StyleQuarantine); only Renderer.cpp rebuilds when it changes.
+if(DEFINED GEODE_APP_BUILD)
+    set_source_files_properties(viz/Renderer.cpp PROPERTIES COMPILE_DEFINITIONS "GEODE_APP_BUILD=\"${GEODE_APP_BUILD}\"")
+endif()
 # nativewindow: AHardwareBuffer, the GPU buffers Cast's tee hands the stage's picture over in (viz/frame/CastTee).
 # mediandk: AMediaCodec and AMediaMuxer, Record's encoders and file (output/android/MediaCodecSink), and
 # AMediaExtractor, an export's track decode (audio/ingest/android/TrackDecoder.cpp).
@@ -310,15 +316,16 @@ target_link_libraries(geode_core PUBLIC oboe::oboe)
 # mediandk: AMediaExtractor and AMediaCodec, an export's track decode (audio/ingest/android/TrackDecoder.cpp).
 target_link_libraries(geode_core PUBLIC mediandk)
 
-# The native stage's platform layer (docs/agents/native-stage.md): looper threads, AChoreographer, EGL on an
+# The native stage's platform layer: looper threads, AChoreographer, EGL on an
 # ANativeWindow, ANativeWindow_setFrameRate. Android only and in no host-test line; android, EGL and nativewindow
 # are linked above. Every call it makes is available at minSdk 33.
 if(ANDROID)
     target_sources(geode_core PRIVATE
         stage/android/EglWindow.cpp
-        stage/android/VsyncThread.cpp
+        stage/android/SwappyHost.cpp
         stage/android/StageThread.cpp
         api/geode_stage_api.cpp)
+    target_link_libraries(geode_core PUBLIC games-frame-pacing::swappy_static)
 endif()
 
 # glTF import (core/scene/object, #474): cgltf is header-only (its one implementation is compiled in

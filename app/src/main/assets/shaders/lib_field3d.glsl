@@ -27,8 +27,8 @@
 //   Kaleidoscope, Twist, Tile and Ripple bend the SHAPE, not the finished picture: the terrain is
 //   folded into wedges and twisted about the eye's place on the ground, an object about its own axis,
 //   Tile repeats the field over the surface (a whole number of times round an object, so it closes)
-//   and Ripple runs rings through the relief. view() keeps Zoom, Rotation, Drift, Sway, Mirror and
-//   Pixelate (VIEW_BENDS_IN_3D), and the composite applies none of these to a scene that draws the rig
+//   and Ripple runs rings through the relief. view() keeps Zoom, Rotation, Drift, Sway and Mirror
+//   (VIEW_BENDS_IN_3D), and the composite applies none of these to a scene that draws the rig
 //   itself (grade::gateFor).
 //   k0 PULSE the emission, k1 TEXTURE the contour lines' width, k2 FLOW the bend, k3 TONE the
 //   palette position, k4 BUILD the glow of new matter, k5 SPACE the reach.

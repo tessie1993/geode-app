@@ -7,7 +7,7 @@
 
 #include "api/geode_api.h"
 #include "throwing_new.hpp"
-#include "viz/Params.hpp"
+#include "viz/params/Params.hpp"
 
 namespace {
 

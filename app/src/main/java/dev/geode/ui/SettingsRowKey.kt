@@ -47,7 +47,6 @@ enum class SettingsRowKey {
     // Sound reaction
     LIVE_INPUT,
     OTHER_APPS_AUDIO,
-    NOTE_RESPONSE,
     SOUND_TUNING,
 
     // Photosensitivity & motion
@@ -59,13 +58,6 @@ enum class SettingsRowKey {
     KEEP_SCREEN_ON_WITH_VISUAL,
     CONNECTED_DISPLAY,
     PIP_AUTO_ENTER,
-
-    // Wallpaper & screen saver
-    LIVE_WALLPAPER,
-    DREAM_BRIGHT,
-    DREAM_CLOCK,
-    DREAM_NOW_PLAYING,
-    DREAM_OTHER_APPS,
 
     // Gestures & controls
     GESTURE_MAP,

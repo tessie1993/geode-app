@@ -1,6 +1,5 @@
 #include "stage/LiveClient.hpp"
 
-#include <chrono>
 #include <iterator>
 #include <utility>
 
@@ -16,32 +15,37 @@ void LiveClient::surfaceChanged(int width, int height) {
     if (viz_) viz_->surfaceChanged(width, height);
 }
 
-void LiveClient::frameTime(int64_t vsyncNs) {
-    if (viz_) viz_->frameTime(vsyncNs);
-}
-
 void LiveClient::framePresent(int64_t presentNs) {
     if (viz_) viz_->framePresent(presentNs);
 }
 
 uint32_t LiveClient::frame(float pacedFps, float capFps) {
     if (!viz_) return 0;
-    // ADPF: this frame's work against the paced frame's length, reported on the way out by whichever return.
-    struct Reported {
-        util::WorkHint& hint;
-        int64_t target;
-        std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
-        ~Reported() {
-            hint.report(target, std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start).count());
-        }
-    } reported{workHint_, util::WorkHint::targetNs(pacedFps)};
+    // ADPF is the stage thread's: the frame's draw against the paced frame's length (StagePort::frameWork).
     runJobs(true);
     uint32_t events = 0;
     {
-        std::lock_guard<std::mutex> sound(soundLock_);
-        events = viz_->frame(ring_, pacedFps, capFps);
+        // The lock is held only to latch the ring and to hand a newer one in; the draw runs outside it. The latched
+        // hold outlives `done`, so a ring replaced during the frame is let go after it, outside the lock.
+        std::shared_ptr<const void> ring;
+        {
+            std::lock_guard<std::mutex> sound(soundLock_);
+            inFrame_ = true;
+            ring = ring_;
+        }
+        struct Done {
+            LiveClient& c;
+            ~Done() {
+                std::lock_guard<std::mutex> sound(c.soundLock_);
+                c.inFrame_ = false;
+                if (c.pendingSet_) c.ring_ = std::move(c.pending_);
+                c.pending_.reset();
+                c.pendingSet_ = false;
+            }
+        } done{*this};
+        events = viz_->frame(ring.get(), pacedFps, capFps);
     }
-    if (events == 0 || (events & kFrameClearOnly) != 0) return events;
+    if (events == 0) return events;
     if ((events & kFrameLiquidChanged) != 0) liquid_.store(viz_->liquidMode());
     if ((events & kFrameErrorChanged) != 0) {
         std::string text = viz_->error();
@@ -75,11 +79,24 @@ uint32_t LiveClient::frame(float pacedFps, float capFps) {
     return events;
 }
 
+void LiveClient::restartClock() {
+    if (viz_) viz_->restartClock();
+}
+
 // The stage asks for this as it leaves drawing (Lifecycle::noteDrawing): no frame comes until it draws again.
 void LiveClient::trimSpares() {
     if (!viz_) return;
     viz_->trimSpares();
     viz_->letSoundGo();
+}
+
+// Every GL name is gone and the next context hands the same numbers to other objects: a tee and its mark left open
+// would draw with, and at their stop delete, names that are then the renderer's. The recording ends as failed and
+// the tee closes here, with no context current, so nothing of the new context is touched.
+void LiveClient::contextLost() {
+    if (!viz_ || !record_) return;
+    viz_->recordFailed(*record_);
+    closeRecord();
 }
 
 void LiveClient::service(bool ready) { runJobs(ready); }
@@ -111,9 +128,17 @@ void LiveClient::release(bool glCurrent) {
     viz_.reset();
 }
 
-void LiveClient::setSound(const void* ring) {
+void LiveClient::setSound(std::shared_ptr<const void> ring) {
+    // The hold replaced goes after the lock: the last one frees its ring.
+    std::shared_ptr<const void> replaced;
     std::lock_guard<std::mutex> sound(soundLock_);
-    ring_ = ring;
+    if (inFrame_) {
+        replaced = std::exchange(pending_, std::move(ring));  // the frame in flight keeps the ring it latched
+        pendingSet_ = true;
+    } else {
+        replaced = std::exchange(ring_, std::move(ring));
+        pendingSet_ = false;
+    }
 }
 
 bool LiveClient::queue(Job job) {
@@ -185,7 +210,7 @@ bool LiveClient::takeStill(Still& out) {
 }
 
 bool LiveClient::lockViz() {
-    vizLock_.lock_shared();
+    if (!vizLock_.try_lock_shared()) return false;
     if (viz_) return true;
     vizLock_.unlock_shared();
     return false;

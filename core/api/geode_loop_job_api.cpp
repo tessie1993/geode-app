@@ -14,7 +14,8 @@
 
 #include "output/LoopRender.hpp"
 #include "output/android/LoopRenderHost.hpp"
-#include "viz/LookSnapshot.hpp"
+#include "viz/looks/LookSnapshot.hpp"
+#include "util/ThreadName.hpp"
 
 namespace lr = geode::output::looprender;
 
@@ -222,6 +223,7 @@ void geode_loop_job_set_mark(geode_loop_job* h, const uint8_t* rgba, int tile_w,
 
 void geode_loop_job_run(geode_loop_job* h) {
     if (!h) return;
+    const geode::util::ScopedThreadName name(geode::util::kExportThreadName);
     lr::Job* job = nullptr;
     try {
         std::lock_guard<std::mutex> lock(h->lock);

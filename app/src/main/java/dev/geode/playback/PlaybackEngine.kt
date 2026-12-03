@@ -8,6 +8,7 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import dev.geode.audio.AudioBus
 import dev.geode.audio.AudioFxController
 import dev.geode.audio.AudioFxPresets
 import dev.geode.audio.TapRenderersFactory
@@ -21,6 +22,7 @@ import dev.geode.engine.bridge.GeodeNative
 import dev.geode.engine.bridge.IngestNative
 import dev.geode.engine.bridge.PlayoutNative
 import dev.geode.geodeContainer
+import dev.geode.util.backgroundThreadFactory
 import dev.geode.util.bestEffort
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -150,7 +152,7 @@ class PlaybackSession internal constructor(
         player.addListener(crossfade)
         player.addListener(recorder)
         IngestNative.pcmRingSetPlayout(sampleRing, PlaybackEngine.playout)
-        IngestNative.pcmRingSetLive(true)
+        AudioBus.sessionLive(true)
         // The saved options go on here, not only when the UI attaches: a session the service starts
         // alone (a headset button, Android Auto or System UI resuming playback) has no PlayerSession,
         // and without this it would ignore pause-on-unplug, ReplayGain, shuffle and repeat until the
@@ -202,7 +204,7 @@ class PlaybackSession internal constructor(
                 player.playbackState != Player.STATE_ENDED
 
     internal fun release() {
-        IngestNative.pcmRingSetLive(false)
+        AudioBus.sessionLive(false)
         recorder.release()
         scope.cancel()
         player.removeListener(replayGain)
@@ -221,9 +223,8 @@ class PlaybackSession internal constructor(
 
         /** One file, written in order off the main thread; a daemon, like the history writer. */
         private val sessionWriter: java.util.concurrent.ExecutorService =
-            java.util.concurrent.Executors.newSingleThreadExecutor { r ->
-                Thread(r, "geode-session").apply { isDaemon = true }
-            }
+            java.util.concurrent.Executors
+                .newSingleThreadExecutor(backgroundThreadFactory("geode-session"))
     }
 }
 
@@ -284,6 +285,10 @@ object PlaybackEngine {
         if (serviceHolds > 0) serviceHolds--
         releaseIfUnused()
     }
+
+    /** Whether a live session holds a queue. Builds nothing; main thread, as the player is. */
+    @Synchronized
+    fun hasQueue(): Boolean = (session?.player?.mediaItemCount ?: 0) > 0
 
     private fun releaseIfUnused() {
         if (uiHolds > 0 || serviceHolds > 0) return

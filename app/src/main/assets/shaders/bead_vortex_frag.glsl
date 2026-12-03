@@ -73,7 +73,8 @@ out vec4 fragColor;
 // where cap = 0.46 of the smaller spacing bounds every bead and cord radius.
 // The arc is taken at sqrt(r * R), within half a percent of the true chord.
 // The bore bend, the Warp sway and the Turbulence ripple are not isometries
-// but each moves the field by well under 0.15 per world unit, and the strands'
+// but each moves the field by under 0.15 per world unit (the ripple 0.118 at
+// Turbulence 1.5), and the strands'
 // own curvature is small at these radii; the march takes BV_STEP of the
 // estimate to cover all of it. A sphere around the eye is carved out of
 // everything, so the eye is never inside a bead.
@@ -265,7 +266,7 @@ void main() {
     // The cord between the beads (Morph), the strands' sway (Warp), the ripple (Turbulence).
     gCord = shellMap(nCord, 0.32, 0.32, 1.0);
     gSway = shellMap(nSway, 0.0, 0.0, 0.5);
-    gRipple = shellMap(nRipple, 0.0, 0.0, 0.1);
+    gRipple = shellMap(nRipple, 0.0, 0.0, 0.1) + 0.1 * clamp(uTurbulence - 1.0, 0.0, 0.5);
 
     // The beads stream on integrated clocks, so a change of rate never slides
     // them; the weave's turn is uTime's alone, which follows Speed and never

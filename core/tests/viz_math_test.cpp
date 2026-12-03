@@ -14,19 +14,21 @@
 #include <string_view>
 
 #include "viz/BandTrim.hpp"
-#include "viz/BuildReport.hpp"
+#include "viz/gl/BuildReport.hpp"
 #include "viz/CameraRig.hpp"
-#include "viz/Catalogue.hpp"
-#include "viz/Circular.hpp"
-#include "viz/VisualSafety.hpp"
-#include "viz/EndlessZoom.hpp"
-#include "viz/MotionField.hpp"
-#include "viz/ReactionDna.hpp"
-#include "viz/Lfo.hpp"
-#include "viz/Reactions.hpp"
-#include "viz/ScenePrep.hpp"
-#include "viz/SpeedClock.hpp"
-#include "viz/TwistShape.hpp"
+#include "viz/styles/catalogue/Catalogue.hpp"
+#include "util/Circular.hpp"
+#include "viz/modulation/VisualSafety.hpp"
+#include "viz/passes/EndlessZoom.hpp"
+#include "sound/DriveGain.hpp"
+#include "viz/params/Params.hpp"
+#include "viz/modulation/ReactionDna.hpp"
+#include "viz/modulation/Lfo.hpp"
+#include "viz/modulation/Reactions.hpp"
+#include "viz/gl/ScenePrep.hpp"
+#include "stage/SwapPace.hpp"
+#include "viz/modulation/SpeedClock.hpp"
+#include "viz/passes/TwistShape.hpp"
 
 using namespace geode::viz;
 
@@ -74,7 +76,7 @@ void followRouteTracksSource() {
     check(std::fabs(p.zoom - 1.4f) < 1e-4f, "follow route lands on its target param");
 }
 
-// ---- Circular sources (viz/Circular.hpp): hues take the short arc, phases only go forward ----
+// ---- Circular sources (util/Circular.hpp): hues take the short arc, phases only go forward ----
 
 void circularHelpersTakeTheShortWay() {
     check(std::fabs(circular::arcDelta(0.95f, 0.05f) - 0.1f) < 1e-5f, "0.95 -> 0.05 is +0.1 round the seam, not -0.9");
@@ -161,6 +163,68 @@ void luminanceRoutesAreSlewLimited() {
     check(e.output(0) < 0.25f, "a brightness route cannot reach full depth in one frame");
 }
 
+// A route's first resolved frame lands on its target, whatever its smoothing; after that it glides by its time constant.
+void aRouteSnapsOnItsFirstFrame() {
+    ReactionEngine e;
+    e.routes[0] = {true, ReactSource::KickEnv, LfoTarget::Zoom, ReactMode::Follow, 0.5f, ModCurve::Linear, 1.0f, 1.0f};
+    GeodeSoundFrame f = silence();
+    f.kickEnv = 0.8f;
+    e.tick(f, 1.0f / 60.0f);
+    check(std::fabs(e.output(0) - 0.4f) < 1e-4f, "the first frame snaps to amount * source, not a glide in from 0");
+    f.kickEnv = 0.2f;
+    e.tick(f, 1.0f / 60.0f);
+    check(e.output(0) < 0.4f && e.output(0) > 0.35f, "the second frame glides by the route's time constant");
+    e.routes[0].enabled = false;
+    e.tick(f, 1.0f / 60.0f);
+    e.routes[0].enabled = true;
+    f.kickEnv = 0.8f;
+    e.tick(f, 1.0f / 60.0f);
+    check(std::fabs(e.output(0) - 0.4f) < 1e-4f, "a route switched back on snaps again");
+}
+
+// A route re-pointed in place (a new target, source or mode) is a new cable: it snaps to its target again.
+void aRepointedRouteSnapsAgain() {
+    ReactionEngine e;
+    e.routes[0] = {true, ReactSource::KickEnv, LfoTarget::Zoom, ReactMode::Follow, 0.5f, ModCurve::Linear, 1.0f, 1.0f};
+    GeodeSoundFrame f = silence();
+    f.kickEnv = 0.8f;
+    e.tick(f, 1.0f / 60.0f);
+    f.kickEnv = 0.2f;
+    e.tick(f, 1.0f / 60.0f);
+    check(e.output(0) > 0.3f, "the unchanged route is still gliding");
+    e.routes[0].target = LfoTarget::Warp;
+    e.tick(f, 1.0f / 60.0f);
+    check(std::fabs(e.output(0) - 0.1f) < 1e-4f, "a new target snaps to amount * source");
+    f.kickEnv = 0.8f;
+    e.tick(f, 1.0f / 60.0f);
+    check(e.output(0) < 0.4f && e.output(0) > 0.1f, "and glides again after");
+    e.routes[0].source = ReactSource::SnareEnv;
+    f.snareEnv = 0.6f;
+    e.tick(f, 1.0f / 60.0f);
+    check(std::fabs(e.output(0) - 0.3f) < 1e-4f, "a new source snaps");
+    e.routes[0].mode = ReactMode::Toggle;
+    e.tick(f, 1.0f / 60.0f);
+    check(std::fabs(e.output(0)) < 1e-4f || std::fabs(e.output(0) - 0.5f) < 1e-4f, "a new mode snaps to its own value");
+}
+
+// The same sound through the same route at 30, 60, 90 and 144 fps reads the same at equal times (the steps sit on frame boundaries).
+void aRouteSmoothsTheSameAtAnyFrameRate() {
+    float at[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    int n = 0;
+    for (int fps : {30, 60, 90, 144}) {
+        ReactionEngine e;
+        e.routes[0] = {true, ReactSource::KickEnv, LfoTarget::Zoom, ReactMode::Follow, 1.0f, ModCurve::Linear, 0.25f, 0.5f};
+        GeodeSoundFrame f = silence();
+        for (int i = 0; i < 2 * fps; ++i) {
+            f.kickEnv = i < fps / 2 ? 0.2f : (i < fps ? 0.9f : 0.3f);
+            e.tick(f, 1.0f / static_cast<float>(fps));
+        }
+        at[n++] = e.output(0);
+    }
+    check(std::fabs(at[0] - at[1]) < 1e-3f && std::fabs(at[0] - at[2]) < 1e-3f && std::fabs(at[0] - at[3]) < 1e-3f,
+          "a smoothed route agrees at 30, 60, 90 and 144 fps");
+}
+
 void triggersHoldAndSilenceIsQuiet() {
     ReactSignals s;
     GeodeSoundFrame f = silence();
@@ -181,7 +245,7 @@ void triggersHoldAndSilenceIsQuiet() {
 }
 
 void sourcesReadTheirFieldsInRange() {
-    static_assert(kReactSourceCount == 155, "155 sources: append only, they are saved by name and ordinal");
+    static_assert(kReactSourceCount == 172, "172 sources: append only, they are saved by name and ordinal");
     ReactSignals s;
     GeodeSoundFrame f = silence();
     f.bass = 1.0f;
@@ -192,6 +256,10 @@ void sourcesReadTheirFieldsInRange() {
     f.fadeGain = 0.25f;
     f.transientEnv = 0.6f;
     f.transientSharpness = 0.8f;
+    f.loudnessM = 0.3f;
+    f.loudnessS = 0.45f;
+    f.busy = 0.65f;
+    f.drive = 0.35f;
     f.bassTime = 0.0f;
     s.step(f, 0.1f);
     f.bassTime = 0.1f;  // one second of clock per second
@@ -202,6 +270,10 @@ void sourcesReadTheirFieldsInRange() {
     check(std::fabs(s.value(ReactSource::FadeGain) - 0.25f) < 1e-5f, "the player's fade gain reads as it is");
     check(std::fabs(s.value(ReactSource::TransientEnv) - 0.6f) < 1e-5f && std::fabs(s.value(ReactSource::TransientSharpness) - 0.8f) < 1e-5f,
           "the transient's envelope and sharpness read as they are");
+    check(std::fabs(s.value(ReactSource::LoudnessMomentary) - 0.3f) < 1e-5f && std::fabs(s.value(ReactSource::LoudnessShortTerm) - 0.45f) < 1e-5f,
+          "the absolute loudness reads as it is, momentary and short-term");
+    check(std::fabs(s.value(ReactSource::Busy) - 0.65f) < 1e-5f && std::fabs(s.value(ReactSource::Drive) - 0.35f) < 1e-5f,
+          "how busy the music is and its drive read as they are");
     check(std::fabs(s.value(ReactSource::Eq1k5) - 0.5f) < 1e-5f, "an EQ band reads its own band, halved");
     check(s.value(ReactSource::Eq22k) == 1.0f && s.value(ReactSource::Eq25) == 0.0f, "the last EQ band is the 22 kHz one");
     check(std::fabs(s.value(ReactSource::BassTime) - 0.5f) < 1e-4f, "a clock reads its rate");
@@ -383,13 +455,16 @@ void songFormSourcesRead() {
     float progressLast = 0.0f;
     bool rising = true;
     float last = -1.0f;
+    // The feeling the director heard, with the engine's epoch: it moves on only when Form starts over.
+    geode::sound::Emotion::State heard;
+    heard.epoch = 1;
     const auto bar = [&](int n, int id, bool change) {
         f.sectionBars = static_cast<float>(n);
         f.sectionId = static_cast<float>(id);
         f.sectionChange = change ? 0.8f : 0.0f;
         for (int i = 0; i < 120; ++i) {
             f.barPhase = static_cast<float>(i) / 120.0f;
-            s.step(f, kDt);
+            s.step(f, kDt, &heard);
             f.sectionChange = 0.0f;
             returned = returned || s.value(ReactSource::SectionReturn) >= 0.5f;
             const float p = s.value(ReactSource::SectionProgress);
@@ -418,8 +493,29 @@ void songFormSourcesRead() {
     progressLast = s.value(ReactSource::SectionProgress);
     check(progressLast < 0.3f, "and its progress starts again");
     returned = false;
-    bar(42, 1, false);  // renamed with no section change before it: Form started over (a seek, a new track)
+    bar(42, 1, false);  // the id moves with no section change before it (a paused frame shows the head's)
     check(!returned, "a section renamed with no section change is not a return");
+    bar(43, 0, false);  // resumed: the speaker's own id again
+    bar(44, 0, true);
+    bar(45, 1, false);
+    check(returned, "and forgets nothing: section 1, played, comes back as a return");
+    bar(46, 1, true);
+    bar(47, 0, false);
+    returned = false;
+    heard.epoch = 2;  // Form starts over (a seek, a track boundary) in section 0, where its reset leaves it
+    bar(48, 0, false);
+    bar(49, 0, true);
+    bar(50, 1, false);
+    check(!returned, "after Form starts over (a new epoch), its section 1 is new, though the id never moved");
+    // Paused, a frame shows the head's id: a section 2 Form has just made there, not yet played. On resume the
+    // speaker's own id comes back, then the section event plays and the id moves to 2: a new section, not a return.
+    bar(51, 0, false);
+    returned = false;
+    bar(52, 2, false);  // paused: the head's new section, no event
+    bar(53, 0, false);  // resumed
+    bar(54, 0, true);
+    bar(55, 2, false);
+    check(!returned, "a section only shown while paused is not seen: played, it is new, not a return");
 
     // The chords' motion: still on a held chord, moving with chord changes, the same across the circle's seam.
     const auto motion = [&](float from, float to) {
@@ -1106,10 +1202,10 @@ void kickAndSnareSidesAnswerDifferently() {
 void everyStyleAnswersTheDrums() {
     using S = ReactSource;
     for (const S s : {S::Kick, S::Kick2, S::KickEnv}) {
-        check(hand::momentOf(s) == static_cast<int>(Moment::Kick), "the kick side is the Kick row");
+        check(momentOfSource(s) == static_cast<int>(Moment::Kick), "the kick side is the Kick row");
     }
     for (const S s : {S::Snare, S::Snare2, S::SnareEnv, S::Hat, S::HatEnv}) {
-        check(hand::momentOf(s) == static_cast<int>(Moment::Snare) || hand::momentOf(s) == static_cast<int>(Moment::Hat),
+        check(momentOfSource(s) == static_cast<int>(Moment::Snare) || momentOfSource(s) == static_cast<int>(Moment::Hat),
               "the snare side is the Snare or the Hat row");
     }
     std::set<int> kickTargets;
@@ -1541,84 +1637,7 @@ void traumaShakeIsBoundedAndFinite() {
     check(std::isfinite(rig.pose().yaw) && std::isfinite(rig.pose().focal), "a wild frame leaves the camera finite");
 }
 
-void motionFieldVariantsDiffer() {
-    std::set<int> hues;
-    GeodeSoundFrame f = playing();
-    f.pitchClass = 0.25f;
-    f.pitchConfidence = 1.0f;
-    f.centroid = 0.75f;
-    f.noteRandom = 0.5f;
-    f.kickRandom = 0.0f;
-    for (int i = 0; i < kStyleCount; ++i) {
-        MotionField m;
-        m.setVariant(styleVariantSeed(kStyleIds[i]));
-        for (int k = 0; k < 600; ++k) m.step(f, 1.0f / 30.0f);
-        hues.insert(static_cast<int>(std::lround(m.state().hue * 100.0f)));
-    }
-    check(hues.size() >= 3, "styles follow different hue drivers");
-}
-
-// The bar wave rides the music's own bar while the beat is sure, the style's clock while it is not, and eases
-// between them without a jump. The clocks stand still here, so the clock's wave reads 0.
-void motionFieldBarWaveFollowsTheHeardBar() {
-    MotionField m;
-    GeodeSoundFrame f = playing();
-    f.beatConf = 0.9f;
-    f.barPhase = 0.25f;  // a quarter into the bar: the wave's crest
-    for (int k = 0; k < 300; ++k) m.step(f, 1.0f / 60.0f);
-    check(m.state().barOsc > 0.95f, "a sure beat puts the bar wave on the heard bar");
-    float last = m.state().barOsc;
-    float jump = 0.0f;
-    f.beatConf = 0.0f;
-    for (int k = 0; k < 300; ++k) {
-        m.step(f, 1.0f / 60.0f);
-        jump = std::max(jump, std::fabs(m.state().barOsc - last));
-        last = m.state().barOsc;
-    }
-    check(std::fabs(m.state().barOsc - 0.5f) < 0.02f, "with no beat heard the wave is the clock's again, not a stand-in bar");
-    check(jump < 0.05f, "losing the beat eases the wave over, never jumps it");
-}
-// ---- Speed-integrated clocks (viz/SpeedClock, MotionField::State::flowTime) ----
-
-// A frame whose loudness wanders, so the flow rate is not a constant.
-GeodeSoundFrame wandering(int k) {
-    GeodeSoundFrame f = playing();
-    f.volAtt = 1.0f + 0.8f * std::sin(0.013f * static_cast<float>(k));
-    return f;
-}
-
-void flowTimeIsFlowPhaseAtSpeedOne() {
-    MotionField m;
-    bool same = true;
-    for (int k = 0; k < 30 * 600; ++k) {
-        // Hitches past MotionField's 0.1 s dt clamp too: both clocks see the clamped dt.
-        m.step(wandering(k), k % 997 == 0 ? 0.4f : 1.0f / 30.0f);
-        same = same && m.state().flowTime == m.state().flowPhase;
-    }
-    check(same, "uFlowTime equals uFlowPhase at Speed 1, bit for bit, so no Speed-1 look changes");
-}
-
-void flowTimeRunsAtSpeedAndNeverJumps() {
-    // Ten minutes at Speed 1, then nudge Speed to 1.05 and step once.
-    MotionField m;
-    const float dt = 1.0f / 30.0f;
-    for (int k = 0; k < 30 * 600; ++k) m.step(wandering(k), dt, 1.0f);
-    const float phase = m.state().flowPhase;
-    const float before = m.state().flowTime;
-    m.step(wandering(30 * 600), dt, 1.05f);
-    const float step = m.state().flowTime - before;
-    // The old uFlowPhase * uSpeed moved by phase * 0.05 in that one frame: many seconds of flow.
-    check(phase * 0.05f > 1.0f, "the old flowPhase * speed would have jumped by over a second of flow");
-    check(step > 0.0f && step < 0.05f, "uFlowTime moves by one frame of flow when Speed changes, never a jump");
-    // Rate follows Speed: at 2, two seconds of clock take one second.
-    MotionField a;
-    MotionField b;
-    for (int k = 0; k < 300; ++k) {
-        a.step(playing(), dt, 1.0f);
-        b.step(playing(), dt, 2.0f);
-    }
-    check(std::fabs(b.state().flowTime - 2.0f * a.state().flowTime) < 1e-3f, "uFlowTime runs at Speed's rate");
-}
+// ---- Speed-integrated clocks (viz/modulation/SpeedClock) ----
 
 // A clock that has run for hours must still advance at a slow rate: one float ulp past 4096 s is
 // 0.000488 s, which swallows a frame's 0.0002 s step whole. The accumulators are doubles.
@@ -1642,6 +1661,28 @@ void speedClockAdvancesAtASlowRateLateInASession() {
     }
     check(std::fabs((f.value - start) - 0.02 * 0.016 * frames) < 0.5 * 0.02 * 0.016 * frames,
           "the follower keeps moving at a slow Speed late in a session");
+}
+
+// The flow clocks run at one fixed base rate with no sound at all, and uFlowTime follows Speed.
+void flowClockAdvancesInSilenceAndScalesWithSpeed() {
+    speedclock::FlowClock one;
+    speedclock::FlowClock two;
+    speedclock::FlowClock still;
+    const float dt = 1.0f / 60.0f;
+    for (int k = 0; k < 600; ++k) {  // ten seconds, no sound frame anywhere
+        one.step(1.0f, dt);
+        two.step(2.0f, dt);
+        still.step(0.0f, dt);
+    }
+    check(one.phase > 0.0 && std::fabs(one.phase - 10.0 * speedclock::FlowClock::kBaseHz) < 1e-3, "the flow phase runs at its base rate in silence");
+    check(one.time == one.phase, "uFlowTime equals uFlowPhase at Speed 1, bit for bit");
+    check(std::fabs(two.time - 2.0 * one.time) < 1e-3 && std::fabs(two.phase - one.phase) < 1e-9, "uFlowTime runs at Speed's rate, the phase does not");
+    check(still.time == 0.0 && still.phase > 0.0, "at Speed 0 the time clock holds while the phase runs");
+    const double before = one.time;
+    one.step(1.05f, dt);
+    check(one.time > before && one.time - before < 0.01, "a Speed change moves the clock by one frame of flow, never a jump");
+    one.reset();
+    check(one.phase == 0.0 && one.time == 0.0, "a scene's reset starts the clocks over");
 }
 
 void followerScalesASoundClockWithoutJumps() {
@@ -1668,88 +1709,9 @@ void followerScalesASoundClockWithoutJumps() {
     check(one.value == at, "a Speed change with no source advance leaves the clock where it is");
 }
 
-// #359: the drift's spin is a rate, so it must stay bounded and never jump. It used to add the
-// wrapped drift angle itself: the spin climbed to the clamp, then reversed in one frame at the wrap.
-void motionFieldDriftSpinIsBoundedAndContinuous() {
-    GeodeSoundFrame f = playing();
-    f.midAtt = 2.0f;  // the loudest mids, which no longer speed the drift
-    SceneParams p;
-    p.rotation = 0.0f;
-    p.motionDrift = 1.0f;
-    const float spin = 1.4f;  // bead_vortex, the fastest turning style
-    const float bound = 0.9f * spin + 1e-3f;
-    MotionField m;
-    float prev = 0.0f;
-    float peak = 0.0f;
-    bool bounded = true;
-    bool smooth = true;
-    for (int k = 0; k < 60 * 300; ++k) {   // five minutes at 60 fps: past two old wrap cycles
-        f.hardCut = (k % (60 * 20) == 0) ? 1.0f : 0.0f;  // big moments, which no longer re-aim the drift
-        m.step(f, 1.0f / 60.0f);
-        const float r = m.apply(p, false, spin).rotation;
-        if (!(std::fabs(r) <= bound)) bounded = false;
-        if (k > 0 && std::fabs(r - prev) > 0.05f) smooth = false;
-        peak = std::max(peak, std::fabs(r));
-        prev = r;
-    }
-    check(bounded, "the drift spin stays under its bound, far from the rotation clamp");
-    check(smooth, "the drift spin never jumps between frames");
-    check(peak > 0.1f, "the drift still spins a turning style");
-    check(m.apply(p, false, 0.0f).rotation == 0.0f, "a style that does not turn gets no drift spin");
-}
-
-// Reduced motion scales a rate once: MotionField leaves rotation, sway and turbulence to
-// safety::apply, which scales them right after it, so the pair lands at 0.4 of full, not 0.16.
-void motionFieldReducedMotionScalesRatesOnce() {
-    GeodeSoundFrame f = playing();
-    f.midAtt = 1.0f;
-    f.trebleAtt = 2.0f;
-    f.hitTime = 0.3f;  // a bar phase off zero
-    SceneParams p;
-    p.rotation = 0.0f;
-    p.sway = 0.3f;  // the user's sway: the bar wave no longer adds to it (no sound turns a style)
-    p.turbulence = 0.2f;
-    p.motionAmount = 1.0f;
-    p.motionDrift = 1.0f;
-    MotionField m;
-    for (int k = 0; k < 120; ++k) m.step(f, 1.0f / 60.0f);
-    const SceneParams full = safety::apply(m.apply(p, false, 1.0f), false);
-    const SceneParams calm = safety::apply(m.apply(p, true, 1.0f), true);
-    const float s = safety::kReducedMotionScale;
-    check(std::fabs(full.rotation) > 1e-3f && std::fabs(calm.rotation - s * full.rotation) < 1e-5f,
-          "reduced motion scales the drift spin once");
-    check(full.sway > 1e-3f && std::fabs(calm.sway - s * full.sway) < 1e-5f, "reduced motion scales the sway once");
-    check(std::fabs(calm.turbulence - s * full.turbulence) < 1e-5f, "reduced motion scales the turbulence once");
-}
-
-// uDrift is an angle the styles turn by, times a fixed multiplier (bulb_prism 0.3 and 0.07,
-// chrys_* 0.08 to 0.25, lucid_mandala 0.35, bulb_hybrid 0.5). Its wrap must land each of those on a
-// whole turn, or the style pops at the wrap; the old 4 pi wrap popped 0.3 * uDrift by 3.8 rad.
-void motionFieldDriftWrapNeverPopsAStyle() {
-    const float multipliers[] = {0.07f, 0.08f, 0.1f, 0.12f, 0.15f, 0.25f, 0.3f, 0.35f, 0.5f};
-    GeodeSoundFrame f = playing();
-    f.midAtt = 2.0f;  // loud mids, which no longer change the drift's one rate
-    MotionField m;
-    float prev = m.state().drift;
-    bool wrapped = false;
-    bool seamless = true;
-    for (int k = 0; k < 70000; ++k) {  // 7000 s at dt 0.1: past one wrap at the drift's one rate (6283 s)
-        m.step(f, 0.1f);
-        const float d = m.state().drift;
-        if (d < prev - 1.0f) wrapped = true;
-        for (const float mul : multipliers) {
-            const float step = std::remainder(mul * d - mul * prev, 6.2831853f);
-            if (std::fabs(step) > 0.02f) seamless = false;
-        }
-        prev = d;
-    }
-    check(wrapped, "the drift angle wraps on a long session");
-    check(seamless, "every style's turn is seamless across the wrap");
-}
-
 void sourceCatalogueIsCompleteAndUnique() {
     std::set<std::string> names;
-    const std::set<std::string> groups = {"LEVELS", "DRUMS", "EVENTS", "MELODY", "CLOCKS", "TEXTURE", "EQ", "RHYTHM", "HARMONY", "FORM"};
+    const std::set<std::string> groups = {"LEVELS", "DRUMS", "EVENTS", "MELODY", "CLOCKS", "TEXTURE", "EQ", "RHYTHM", "HARMONY", "FORM", "BEAT_GRID"};
     for (int i = 0; i < kReactSourceCount; ++i) {
         const ReactSourceInfo& s = reactSourceInfo(static_cast<ReactSource>(i));
         check(s.name != nullptr && s.label != nullptr && s.name[0] != '\0' && s.label[0] != '\0', "every source has a name and a label");
@@ -2147,40 +2109,6 @@ void driveScalesTheMagnitudeOfMotion() {
     const float quietMove = quietMoved.zoom - base;
     check(loudMove > 0.0f && quietMove > 0.0f && quietMove < 0.4f * loudMove, "a route's audio part follows the drive");
 
-    MotionField loud;
-    MotionField quiet;
-    for (int k = 0; k < 600; ++k) {
-        loud.step(fat, 1.0f / 60.0f);
-        quiet.step(pad, 1.0f / 60.0f);
-    }
-    check(quiet.state().energyRel < 0.4f * loud.state().energyRel, "the motion field's energy follows the drive");
-    check(quiet.state().midRel < 0.4f * loud.state().midRel, "so does the mid level");
-    check(loud.apply(SceneParams{}, false, 1.0f).speed > quiet.apply(SceneParams{}, false, 1.0f).speed, "and the speed it adds");
-    // Speed used to follow the loudness whatever the dial said. It is under the Motion dial like every
-    // other term: at 0 the music leaves the user's Speed alone.
-    SceneParams undriven;
-    undriven.motionAmount = 0.0f;
-    undriven.speed = 1.3f;
-    check(loud.apply(undriven, false, 1.0f).speed == 1.3f && quiet.apply(undriven, false, 1.0f).speed == 1.3f, "Motion at 0: the music does not touch Speed");
-    // A steady passage sits on the song's own average: its size, density and trails stay the user's.
-    GeodeSoundFrame steady = pad;
-    steady.volAtt = steady.bassAtt = steady.midAtt = steady.trebleAtt = 1.0f;
-    SceneParams dial;
-    dial.motionAmount = 1.0f;
-    MotionField level;
-    for (int k = 0; k < 600; ++k) level.step(steady, 1.0f / 60.0f);
-    const SceneParams held = level.apply(dial, false, 1.0f);
-    check(std::fabs(level.state().energySwing) < 1e-3f && std::fabs(level.state().midSwing) < 1e-3f, "a steady quiet passage has no swing");
-    check(std::fabs(held.particleSize - dial.particleSize) < 1e-3f && std::fabs(held.density - dial.density) < 1e-3f &&
-              std::fabs(held.fluidStirrerSpeed - dial.fluidStirrerSpeed) < 1e-3f,
-          "so quiet music does not shrink the particles, the density or the stirrer");
-    GeodeSoundFrame swell = steady;
-    swell.volAtt = 1.8f;
-    MotionField rising;
-    for (int k = 0; k < 600; ++k) rising.step(swell, 1.0f / 60.0f);
-    check(rising.state().energySwing > 0.0f && rising.apply(dial, false, 1.0f).particleSize > held.particleSize,
-          "and a swell above the average still grows them");
-
     SceneParams p;
     p.camFly = 1.0f;
     // The bass's lens breath (bassAtt 2 above): no sound turns the view any more, so the breath is
@@ -2231,19 +2159,110 @@ void endlessZoomReducedMotionScalesTheDiveOnce() {
 }
 
 void buildBudgetBoundsAFrame() {
+    constexpr double kSlice = 0.004;
     BuildBudget b;
-    b.begin(10.0);
+    b.begin(10.0, kSlice);
     check(b.allows(10.5, true), "the first piece goes even when the frame is already late");
     b.spend(true);
     check(!b.allows(10.0, true), "a second blocking compile waits for the next frame");
     check(!b.allows(10.5, false), "nothing more goes once the frame's slice is spent");
-    b.begin(20.0);
+    b.begin(20.0, kSlice);
     b.spend(false);
-    check(b.allows(20.0 + BuildBudget::kFrameSeconds * 0.5, false), "cheap work goes on inside the slice");
-    check(b.allows(20.0 + BuildBudget::kFrameSeconds * 0.5, true), "one blocking compile may follow cheap work in the slice");
-    check(!b.allows(20.0 + BuildBudget::kFrameSeconds * 1.5, false), "nothing goes past the slice");
-    b.begin(30.0);
+    check(b.allows(20.0 + kSlice * 0.5, false), "cheap work goes on inside the slice");
+    check(b.allows(20.0 + kSlice * 0.5, true), "one blocking compile may follow cheap work in the slice");
+    check(!b.allows(20.0 + kSlice * 1.5, false), "nothing goes past the slice");
+    b.begin(30.0, kSlice);
     check(b.pieces() == 0 && b.allows(30.0, true), "a new frame starts a new budget");
+}
+
+// The slice is what three quarters of the frame clock's budget leaves after the frame's draw, never more than main's
+// fixed 8 ms: the last quarter is the work outside render() (the frame's jobs, the swap, the other stages) and the
+// overrun of the last piece, which BuildBudget lets start while the slice is not spent.
+void buildBudgetFollowsThePacer() {
+    const auto near = [](double a, double b) { return std::fabs(a - b) < 1e-9; };
+    check(near(BuildBudget::sliceFor(60.0f, 0.010), 0.75 / 60.0 - 0.010), "60 Hz: a 10 ms draw leaves 2.5 ms");
+    check(near(BuildBudget::sliceFor(120.0f, 0.005), 0.75 / 120.0 - 0.005), "120 Hz: a 5 ms draw leaves 1.25 ms");
+    check(near(BuildBudget::sliceFor(120.0f, 0.0), 0.75 / 120.0), "120 Hz: an idle frame keeps a quarter of its period");
+    check(near(BuildBudget::sliceFor(30.0f, 0.010), BuildBudget::kMaxSliceSeconds), "30 Hz: a 10 ms draw still gets 8 ms at most");
+    for (const float fps : {24.0f, 30.0f, 60.0f, 90.0f, 120.0f}) {
+        for (const double draw : {0.0, 0.002, 0.006}) {
+            check(BuildBudget::sliceFor(fps, draw) <= 0.008 + 1e-12, "never more than main's fixed 8 ms slice");
+            check(BuildBudget::sliceFor(fps, draw) <= std::max(BuildBudget::kMinSliceSeconds, 0.75 / fps - draw) + 1e-12,
+                  "never more than three quarters of the budget less the draw");
+        }
+        check(near(BuildBudget::sliceFor(fps, 0.050), BuildBudget::kMinSliceSeconds),
+              "a draw over the whole budget still leaves the floor, so builds move on");
+        check(near(BuildBudget::sliceFor(fps, std::nan("")), BuildBudget::sliceFor(fps, 0.0)), "an unmeasured draw takes nothing");
+    }
+    check(BuildBudget::sliceFor(30.0f, 0.004) >= BuildBudget::sliceFor(60.0f, 0.004) &&
+              BuildBudget::sliceFor(60.0f, 0.004) > BuildBudget::sliceFor(120.0f, 0.004),
+          "a slower frame clock leaves builds at least as much of each frame");
+    check(near(BuildBudget::sliceFor(0.0f, 0.0), BuildBudget::sliceFor(BuildBudget::kUnpacedFps, 0.0)),
+          "no rate from the frame clock yet: a 60 Hz frame");
+
+    // 120 Hz with a 5 ms draw: cheap pieces stop at 1.25 ms, where the fixed 8 ms let them run the whole frame.
+    BuildBudget b;
+    b.begin(0.0, BuildBudget::sliceFor(120.0f, 0.005));
+    b.spend(false);
+    check(b.allows(0.001, false), "120 Hz: cheap work goes on inside what the draw leaves");
+    check(!b.allows(0.0015, false), "120 Hz: no work past what the draw leaves");
+}
+
+// The rate the slice is sized at is the frame budget's (StageCore's paced rate: whole refresh periods of Swappy's swap
+// interval, one period when Swappy does not pace), never the surface's cap. A 30 fps cap with Swappy off draws on every
+// vsync of a 120 Hz panel, 8.3 ms apart; sized at the cap, a build step would take most of 33 ms.
+void buildSliceReadsTheFrameBudgetNotTheCap() {
+    constexpr int64_t kPeriod120 = 8'333'333;
+    constexpr int64_t kPeriod60 = 16'666'667;
+    const auto stageFps = [](const geode::stage::FrameBudget& budget) {  // as StageCore::drawPaced hands it on
+        return budget.budgetNs > 0 ? static_cast<float>(1.0e9 / static_cast<double>(budget.budgetNs)) : 0.0f;
+    };
+    for (const int64_t period : {kPeriod120, kPeriod60}) {
+        const geode::stage::FrameBudget unpaced = geode::stage::frameBudget(30.0f, period, false);
+        BuildClock clock;
+        clock.frameBegun(0.0);
+        check(clock.slice(stageFps(unpaced)) <= 0.75 * static_cast<double>(period) * 1e-9 + 1e-12,
+              "Swappy off under a 30 fps cap: the slice fits three quarters of one refresh period");
+        const geode::stage::FrameBudget paced = geode::stage::frameBudget(30.0f, period, true);
+        check(std::fabs(clock.slice(stageFps(paced)) - BuildBudget::kMaxSliceSeconds) < 1e-9,
+              "Swappy pacing 30 fps: a 33 ms frame gets the 8 ms cap");
+    }
+}
+
+// The draw the slice leaves room for is the slowest of the last few frames' (their render less the build work in
+// them), not the last one alone: one quick frame does not hand the next a slice the usual draw cannot spare. This
+// frame's builds come out of what is left, so all the frame's steps share one slice.
+void buildClockKeepsHeadroom() {
+    const auto near = [](double a, double b) { return std::fabs(a - b) < 1e-9; };
+    BuildClock clock;
+    double t = 1.0;
+    const auto frame = [&](double draw, double build) {
+        clock.frameBegun(t);
+        clock.built(build);
+        clock.frameEnded(t + draw + build);
+        t += 1.0;
+    };
+    frame(0.007, 0.002);
+    check(near(clock.drawSeconds(), 0.007), "the draw is the render less its build work");
+    frame(0.002, 0.0);
+    check(near(clock.drawSeconds(), 0.007), "one quick frame does not shrink the draw the slice leaves room for");
+    frame(0.002, 0.0);
+    frame(0.002, 0.0);
+    check(near(clock.drawSeconds(), 0.007), "the slow frame counts for the last four frames");
+    frame(0.002, 0.0);
+    check(near(clock.drawSeconds(), 0.002), "and then ages out");
+
+    clock.frameBegun(t);
+    check(near(clock.slice(90.0f), 0.75 / 90.0 - 0.002), "the next frame leaves three quarters of the budget less the draw");
+    clock.built(0.004);
+    check(near(clock.slice(90.0f), 0.75 / 90.0 - 0.006), "a second build in the frame gets only what is left");
+    clock.built(0.010);
+    check(near(clock.slice(90.0f), BuildBudget::kMinSliceSeconds), "and never less than the floor");
+
+    clock.frameBegun(t + 1.0);
+    clock.built(0.003);
+    check(near(clock.slice(30.0f), BuildBudget::kMaxSliceSeconds - 0.003),
+          "a slow frame clock's 8 ms cap is for the whole frame: a second step gets what the first left of it");
 }
 
 void scenePrepRetargetsAndCaps() {
@@ -2377,7 +2396,7 @@ void stagedBuildFinishesInBoundedFrames() {
         switch (prep.next(queued == 0)) {
             case ScenePrep::Step::Wait: {
                 BuildBudget budget;
-                budget.begin(0.0);
+                budget.begin(0.0, BuildBudget::sliceFor(60.0f, 0.0));
                 while (queued > 0 && budget.allows(0.0, true)) {
                     budget.spend(true);
                     --queued;
@@ -2410,177 +2429,13 @@ void stagedBuildFinishesInBoundedFrames() {
     check(mostCompilesInAFrame == 1, "no frame compiles more than one program without the parallel extension");
 }
 
-// ── Customize › Music's ready-made recipes (EventRecipe in ReactionDna), pinned to the old Kotlin table ──
+// ── What a route can move on a style, and the user's own list ──────────────────────────────────────────
 
 const std::string kShaderStyle = "plasma";
 const std::string kFluidStyle = "fluid";
 
-struct RecipeRow {
-    ReactSource source;
-    LfoTarget target;
-    ReactMode mode;
-    float amount;
-    float attack;
-    float release;
-};
-
-struct RecipeExpect {
-    EventRecipe recipe;
-    int count;
-    std::array<RecipeRow, kMaxRecipeRoutes> rows;
-};
-
-constexpr ReactMode kF = ReactMode::Follow;
-constexpr ReactMode kS = ReactMode::Step;
-constexpr ReactMode kP = ReactMode::Spin;
-using RS = ReactSource;
-using LT = LfoTarget;
-using ER = EventRecipe;
-
-// Every recipe's routes exactly as dev.geode.render.EventRecipe held them before the port (follow, step
-// over `seconds` both ways, spin at 0.5 s both ways).
-const std::array<RecipeExpect, kEventRecipeCount> kRecipeExpect{{
-    {ER::KickPunch, 2, {{{RS::KickEnv, LT::CamPush, kF, 0.4f, 0.015f, 0.25f}, {RS::KickEnv, LT::Zoom, kF, 0.12f, 0.015f, 0.22f}}}},
-    {ER::SnareCrack, 1, {{{RS::SnareEnv, LT::ChromaAb, kF, 0.5f, 0.01f, 0.18f}}}},
-    {ER::HatShimmer, 2, {{{RS::HatEnv, LT::ParticleSize, kF, 0.3f, 0.01f, 0.12f}, {RS::HatEnv, LT::Bloom, kF, 0.2f, 0.01f, 0.15f}}}},
-    {ER::SubWeight, 2, {{{RS::SubAtt, LT::Warp, kF, 0.35f, 0.06f, 0.4f}, {RS::SubAtt, LT::FluidForce, kF, 0.5f, 0.05f, 0.4f}}}},
-    {ER::LoudnessGlow, 2, {{{RS::Loudness, LT::Brightness, kF, 0.15f, 0.1f, 0.5f}, {RS::Loudness, LT::Bloom, kF, 0.25f, 0.1f, 0.5f}}}},
-    {ER::SwellBreathe, 2, {{{RS::Intensity, LT::CamFov, kF, 0.25f, 0.4f, 0.8f}, {RS::Intensity, LT::Vignette, kF, -0.3f, 0.4f, 0.8f}}}},
-    {ER::BuildupRush, 3, {{{RS::EnergyTrend, LT::Speed, kF, 0.5f, 0.5f, 0.5f}, {RS::EnergyTrend, LT::CamShake, kF, 0.3f, 0.5f, 0.3f},
-                          {RS::EnergyTrend, LT::Rotation, kP, 0.3f, 0.5f, 0.5f}}}},
-    {ER::SectionColours, 2, {{{RS::HardCut, LT::ColorShift, kS, 0.33f, 1.2f, 1.2f}, {RS::HardCut, LT::PaletteMix, kS, 0.5f, 1.2f, 1.2f}}}},
-    {ER::BeatTurn, 1, {{{RS::Kick, LT::CamRoll, kS, 0.15f, 0.08f, 0.08f}}}},
-    {ER::TimbreTurn, 1, {{{RS::Kick8, LT::CamYaw, kS, 0.4f, 0.8f, 0.8f}}}},
-    {ER::PitchTint, 1, {{{RS::NoteChange, LT::ColorShift, kS, 0.08f, 0.25f, 0.25f}}}},
-    {ER::FluxTexture, 2, {{{RS::Flux, LT::Ripple, kF, 0.3f, 0.03f, 0.3f}, {RS::Flux, LT::Twist, kF, 0.2f, 0.03f, 0.3f}}}},
-    {ER::StereoSway, 2, {{{RS::StereoPan, LT::CamYaw, kF, 0.35f, 0.3f, 0.6f}, {RS::StereoWidth, LT::CamOrbit, kF, 0.3f, 0.3f, 0.6f}}}},
-    {ER::BarHue, 1, {{{RS::Kick4, LT::ColorShift, kS, 0.1f, 0.2f, 0.2f}}}},
-    {ER::HitChaos, 2, {{{RS::Onset, LT::Turbulence, kF, 0.3f, 0.01f, 0.3f}, {RS::Onset, LT::CamShake, kF, 0.15f, 0.01f, 0.3f}}}},
-    {ER::KickSwap, 2, {{{RS::KickToggle, LT::ColorShift, kF, 0.25f, 0.06f, 0.06f}, {RS::KickToggle, LT::PaletteMix, kF, 0.6f, 0.06f, 0.06f}}}},
-    {ER::KickAngle, 2, {{{RS::KickRandom, LT::CamYaw, kF, 0.35f, 0.15f, 0.15f}, {RS::KickRandom, LT::CamPitch, kF, 0.15f, 0.15f, 0.15f}}}},
-    {ER::SnareRoll, 1, {{{RS::Snare2, LT::CamRoll, kS, 0.12f, 0.15f, 0.15f}}}},
-    {ER::MelodyLift, 1, {{{RS::PitchHeight, LT::CamPitch, kF, 0.3f, 0.3f, 0.6f}}}},
-    {ER::NoteHue, 1, {{{RS::PitchClass, LT::ColorShift, kF, 0.5f, 0.15f, 0.4f}}}},
-    {ER::GlideTwist, 1, {{{RS::Glide, LT::Twist, kF, 0.4f, 0.05f, 0.3f}}}},
-    {ER::VibratoShimmer, 2, {{{RS::Vibrato, LT::Ripple, kF, 0.3f, 0.1f, 0.3f}, {RS::Vibrato, LT::ChromaAb, kF, 0.2f, 0.1f, 0.3f}}}},
-    {ER::SlideSmear, 2, {{{RS::Legato, LT::Warp, kF, 0.25f, 0.05f, 0.5f}, {RS::Legato, LT::TrailLength, kF, 0.4f, 0.05f, 0.5f}}}},
-    {ER::SilenceFade, 2, {{{RS::Silence, LT::Brightness, kF, -0.4f, 0.3f, 1.5f}, {RS::Silence, LT::Vignette, kF, 0.4f, 0.3f, 1.5f}}}},
-    {ER::ReturnFlash, 2, {{{RS::Returned, LT::Bloom, kF, 0.6f, 0.02f, 1.5f}, {RS::Returned, LT::CamPush, kF, 0.5f, 0.02f, 1.5f}}}},
-    {ER::BassPull, 1, {{{RS::BassPresence, LT::Zoom, kF, 0.2f, 1.0f, 2.0f}}}},
-    {ER::ClockOrbit, 2, {{{RS::MidTime, LT::CamOrbit, kP, 0.15f, 0.5f, 0.5f}, {RS::MidTime, LT::Rotation, kP, 0.1f, 0.5f, 0.5f}}}},
-    {ER::BarTurn, 1, {{{RS::Downbeat, LT::CamYaw, kS, 0.25f, 0.6f, 0.6f}}}},
-    {ER::ScaleMood, 3, {{{RS::ScaleBrightness, LT::Brightness, kF, 0.15f, 1.0f, 1.0f}, {RS::ScaleTension, LT::Turbulence, kF, 0.3f, 1.0f, 1.0f},
-                        {RS::KeyHue, LT::ColorShift, kF, 0.5f, 1.5f, 1.5f}}}},
-    {ER::BuildAndDrop, 3, {{{RS::BuildUp, LT::Speed, kF, 0.5f, 0.5f, 0.5f}, {RS::Drop, LT::Bloom, kF, 0.7f, 0.02f, 2.0f},
-                           {RS::Drop, LT::CamPush, kF, 0.6f, 0.02f, 1.5f}}}},
-}};
-
-ReactRoute recipeRoute(ReactSource s, LfoTarget t, float amount = 0.3f) {
-    ReactRoute r;
-    r.enabled = true;
-    r.source = s;
-    r.target = t;
-    r.amount = amount;
-    return r;
-}
-
-RouteArray routesOf(std::initializer_list<ReactRoute> list, int& count) {
-    RouteArray out{};
-    count = 0;
-    for (const ReactRoute& r : list) out[static_cast<size_t>(count++)] = r;
-    return out;
-}
-
-bool sameRoute(const ReactRoute& a, const ReactRoute& b) {
-    return a.enabled == b.enabled && a.source == b.source && a.target == b.target && a.mode == b.mode && a.amount == b.amount &&
-           a.curve == b.curve && a.attackSeconds == b.attackSeconds && a.releaseSeconds == b.releaseSeconds;
-}
-
-void everyRecipeHoldsItsOldRoutes() {
-    for (int i = 0; i < kEventRecipeCount; ++i) {
-        const RecipeExpect& e = kRecipeExpect[static_cast<size_t>(i)];
-        check(static_cast<int>(e.recipe) == i, "the expected table is in wire order");
-        const RecipeRoutes got = recipeRoutes(e.recipe);
-        check(got.count == e.count, "each recipe holds its old number of routes");
-        for (int k = 0; k < std::min(got.count, e.count); ++k) {
-            const ReactRoute& r = got.routes[static_cast<size_t>(k)];
-            const RecipeRow& x = e.rows[static_cast<size_t>(k)];
-            check(r.enabled && r.curve == ModCurve::Linear, "recipe routes are enabled and linear");
-            check(r.source == x.source && r.target == x.target && r.mode == x.mode, "recipe route source, target and mode");
-            check(r.amount == x.amount && r.attackSeconds == x.attack && r.releaseSeconds == x.release,
-                  "recipe route amount, attack and release");
-        }
-    }
-    check(recipeRoutes(static_cast<EventRecipe>(kEventRecipeCount)).count == 0, "an unknown recipe holds nothing");
-}
-
-void everyRecipeFitsTheMatrixAndListensToSomething() {
-    std::set<std::string> groups;
-    for (int i = 0; i < kEventRecipeCount; ++i) {
-        const auto recipe = static_cast<EventRecipe>(i);
-        const RecipeRoutes all = recipeRoutes(recipe);
-        check(all.count > 0 && all.count <= ReactionEngine::kRoutes, "every recipe has routes and fits the matrix");
-        for (int k = 0; k < all.count; ++k) {
-            const ReactRoute& r = all.routes[static_cast<size_t>(k)];
-            check(r.target != LfoTarget::None, "every recipe route moves something");
-            check(r.amount >= -2.0f && r.amount <= 2.0f, "recipe amounts within what native accepts");
-            groups.insert(reactSourceInfo(r.source).group);
-        }
-        check(recipeRoutesFor(recipe, kShaderStyle).count > 0, "every recipe does something on a shader style");
-    }
-    const std::set<std::string> want = {"LEVELS", "DRUMS", "EVENTS", "MELODY", "CLOCKS", "TEXTURE", "RHYTHM", "HARMONY", "FORM"};
-    check(groups == want, "the recipes together listen to every sound group but the EQ");
-}
-
-void recipeOnThenOffLeavesTheListAsItWas() {
-    int n = 0;
-    const RouteArray start = routesOf({recipeRoute(RS::Bass, LT::Zoom)}, n);
-    RouteArray on;
-    const int onCount = toggleRecipe(ER::KickPunch, start, n, kShaderStyle, on);
-    check(onCount == 3, "on appends the recipe's two routes");
-    check(sameRoute(on[0], start[0]), "on keeps what was there first");
-    check(sameRoute(on[1], recipeRoutes(ER::KickPunch).routes[0]) && sameRoute(on[2], recipeRoutes(ER::KickPunch).routes[1]),
-          "on adds the recipe's routes after, in order");
-    check(recipeIsOn(ER::KickPunch, on, onCount, kShaderStyle), "the recipe reads as on");
-    RouteArray off;
-    const int offCount = toggleRecipe(ER::KickPunch, on, onCount, kShaderStyle, off);
-    check(!recipeIsOn(ER::KickPunch, off, offCount, kShaderStyle), "the recipe reads as off");
-    check(offCount == n && sameRoute(off[0], start[0]), "off leaves the list as it was");
-    check(!off[1].enabled, "slots past the count are disabled");
-}
-
-void recipeReplacesTheSameSlotInsteadOfStacking() {
-    int n = 0;
-    const RouteArray start = routesOf({recipeRoute(RS::KickEnv, LT::CamPush, 0.9f)}, n);
-    check(!recipeIsOn(ER::KickPunch, start, n, kShaderStyle), "half a recipe is not on");
-    RouteArray on;
-    const int count = toggleRecipe(ER::KickPunch, start, n, kShaderStyle, on);
-    int kickPush = 0;
-    for (int i = 0; i < count; ++i) {
-        if (on[static_cast<size_t>(i)].source == RS::KickEnv && on[static_cast<size_t>(i)].target == LT::CamPush) {
-            kickPush += 1;
-            check(on[static_cast<size_t>(i)].amount == 0.4f, "the recipe's amount replaces the old one");
-        }
-    }
-    check(count == 2 && kickPush == 1, "one route per source and target");
-    // A recipe whose slots are all taken by other amounts is on: off then takes those routes out.
-    int m = 0;
-    const RouteArray taken = routesOf({recipeRoute(RS::SnareEnv, LT::ChromaAb, 1.5f), recipeRoute(RS::Bass, LT::Zoom)}, m);
-    check(recipeIsOn(ER::SnareCrack, taken, m, kShaderStyle), "on means every slot is held, whatever the amount");
-    RouteArray off;
-    const int offCount = toggleRecipe(ER::SnareCrack, taken, m, kShaderStyle, off);
-    check(offCount == 1 && off[0].source == RS::Bass, "off takes the slot's route out, whoever set it");
-}
-
-void recipeOnlyAddsWhatTheStyleCanShow() {
-    const RecipeRoutes shader = recipeRoutesFor(ER::SubWeight, kShaderStyle);
-    check(shader.count == 1 && shader.routes[0].target == LT::Warp, "fluid splat force has nothing to push on a shader style");
-    const RecipeRoutes fluid = recipeRoutesFor(ER::SubWeight, kFluidStyle);
-    check(fluid.count == 2 && fluid.routes[1].target == LT::FluidForce, "a fluid style takes both");
-    RouteArray on;
-    const int count = toggleRecipe(ER::SubWeight, RouteArray{}, 0, kShaderStyle, on);
-    check(count == 1 && on[0].target == LT::Warp, "toggling on adds only what the style shows");
-    check(recipeIsOn(ER::SubWeight, on, count, kShaderStyle), "and then reads as on");
+void targetsReachTheirScopes() {
+    using LT = LfoTarget;
     check(targetReaches(LT::Speed, kShaderStyle), "a shader style takes the scene clock");
     check(targetReaches(LT::PaletteMix, kShaderStyle) && !targetReaches(LT::PaletteMix, kFluidStyle), "palette blend is a shader look");
     check(targetReaches(LT::CamYaw, kFluidStyle) && targetReaches(LT::Bloom, kFluidStyle), "camera and composite targets are universal");
@@ -2591,38 +2446,39 @@ void recipeOnlyAddsWhatTheStyleCanShow() {
           "trail and turbulence scopes");
 }
 
-void aFullMatrixRefusesARecipeRatherThanDroppingRoutes() {
-    RouteArray full{};
-    for (int i = 0; i < ReactionEngine::kRoutes; ++i) full[static_cast<size_t>(i)] = recipeRoute(RS::High, LT::Warp);
-    check(!recipeFits(ER::KickPunch, full, ReactionEngine::kRoutes, kShaderStyle), "a full matrix has no room");
-    RouteArray out;
-    const int count = toggleRecipe(ER::KickPunch, full, ReactionEngine::kRoutes, kShaderStyle, out);
-    bool same = count == ReactionEngine::kRoutes;
-    for (int i = 0; i < count; ++i) same = same && sameRoute(out[static_cast<size_t>(i)], full[static_cast<size_t>(i)]);
-    check(same, "a refused recipe leaves the list as it was");
-    // One slot short of full: a two-route recipe does not fit, one that replaces a held slot does.
-    RouteArray almost = full;
-    almost[0] = recipeRoute(RS::KickEnv, LT::CamPush);
-    const int eleven = ReactionEngine::kRoutes - 1;
-    check(!recipeFits(ER::LoudnessGlow, almost, eleven, kShaderStyle), "two new routes do not fit in one free slot");
-    check(recipeFits(ER::KickPunch, almost, eleven, kShaderStyle), "a recipe that reuses a held slot needs only one");
-    check(!recipeIsOn(ER::KickPunch, RouteArray{}, 0, kShaderStyle) && recipeFits(ER::KickPunch, RouteArray{}, 0, kShaderStyle),
-          "an empty list has room and nothing on");
+// The user's list plays whole in place of the DNA; without one the DNA plays, each route marked the style's.
+void theUsersListReplacesTheDna() {
+    const StyleDna dna = buildStyleDna("kifs", 0, StyleTraits{});
+    RouteArray out{};
+    const int styled = mergeHand(HandRoutes{}, dna, out);
+    bool marked = styled == dna.count;
+    for (int i = 0; i < styled; ++i) marked = marked && out[static_cast<size_t>(i)].styleDefault;
+    check(styled > 0 && marked, "Auto plays the DNA, every route the style's");
+
+    HandRoutes user;
+    user.user = true;
+    user.count = 1;
+    user.routes[0].enabled = true;
+    user.routes[0].source = ReactSource::Kick;
+    user.routes[0].target = LfoTarget::Warp;
+    const int mine = mergeHand(user, dna, out);
+    check(mine == 1 && out[0].target == LfoTarget::Warp && !out[0].styleDefault && !out[1].enabled,
+          "a list of the user's plays alone");
 }
 
 // #355: a hand mask only counts while the user has a list of their own. A stale or unreadable saved list
-// used to push HAND_ALL with the DNA playing, so the director claimed no source and played no route.
+// used to push HAND_ALL with the DNA playing, so the director claimed no source and played no route. A mask
+// the retired Moments page saved (moment bits, no kUnclaimed) does not own the matrix either.
 void handMaskCountsOnlyWithAUserList() {
     check(hand::global() == 0u, "the process starts with nothing the hand's");
     hand::setGlobal(hand::kAll, false);
     check(hand::global() == 0u, "HAND_ALL with no user list is no mask");
-    check(hand::sources(hand::global()).none(), "so the director keeps every source");
     hand::setGlobal(hand::kAll, true);
     check(hand::global() == hand::kAll, "with a user list the mask stands");
-    check(hand::sources(hand::global()).all(), "and HAND_ALL claims every source");
-    hand::setGlobal(hand::bit(Moment::Kick) | (1u << 20), true);
-    check(hand::global() == hand::bit(Moment::Kick), "one moment stands, and bits past the moments are dropped");
-    check(hand::sources(hand::global()).any() && !hand::sources(hand::global()).all(), "it claims only its own sources");
+    hand::setGlobal(1u | (1u << 4), true);
+    check(hand::global() == 0u, "a Moments mask is no mask");
+    hand::setGlobal(hand::kUnclaimed | (1u << 20), true);
+    check(hand::global() == hand::kAll, "a route editor mask is the whole list, stray bits dropped");
     hand::setGlobal(hand::kAll, false);
     check(hand::global() == 0u, "and dropping the list clears it again");
 }
@@ -2830,6 +2686,9 @@ int main() {
     phaseRouteStaysMonotonic();
     stepRouteJumpsOncePerEdge();
     luminanceRoutesAreSlewLimited();
+    aRouteSnapsOnItsFirstFrame();
+    aRepointedRouteSnapsAgain();
+    aRouteSmoothsTheSameAtAnyFrameRate();
     triggersHoldAndSilenceIsQuiet();
     sourcesReadTheirFieldsInRange();
     barCountsFollowTheMusicsBars();
@@ -2873,15 +2732,9 @@ int main() {
     hardCutsJumpWithoutATweenAndKeepTheirGap();
     silenceAndTheMotionDialStillTheMusicMoves();
     traumaShakeIsBoundedAndFinite();
-    motionFieldVariantsDiffer();
-    motionFieldBarWaveFollowsTheHeardBar();
-    flowTimeIsFlowPhaseAtSpeedOne();
-    flowTimeRunsAtSpeedAndNeverJumps();
+    flowClockAdvancesInSilenceAndScalesWithSpeed();
     followerScalesASoundClockWithoutJumps();
     speedClockAdvancesAtASlowRateLateInASession();
-    motionFieldDriftSpinIsBoundedAndContinuous();
-    motionFieldReducedMotionScalesRatesOnce();
-    motionFieldDriftWrapNeverPopsAStyle();
     sourceCatalogueIsCompleteAndUnique();
     endlessZoomIsOneSeamlessTunnel();
     endlessZoomDrawsNoRidges();
@@ -2895,17 +2748,16 @@ int main() {
     endlessZoomLeavesTheRigAlone();
     endlessZoomReducedMotionScalesTheDiveOnce();
     buildBudgetBoundsAFrame();
+    buildBudgetFollowsThePacer();
+    buildSliceReadsTheFrameBudgetNotTheCap();
+    buildClockKeepsHeadroom();
     scenePrepRetargetsAndCaps();
     scenePrepSecondariesTakeTurns();
     scenePrepGivesUpAndRemembersFailures();
     buildReportNamesStyleStageAndLog();
     stagedBuildFinishesInBoundedFrames();
-    everyRecipeHoldsItsOldRoutes();
-    everyRecipeFitsTheMatrixAndListensToSomething();
-    recipeOnThenOffLeavesTheListAsItWas();
-    recipeReplacesTheSameSlotInsteadOfStacking();
-    recipeOnlyAddsWhatTheStyleCanShow();
-    aFullMatrixRefusesARecipeRatherThanDroppingRoutes();
+    targetsReachTheirScopes();
+    theUsersListReplacesTheDna();
     handMaskCountsOnlyWithAUserList();
     beatTimedLfoLocksToTheMusicClock();
     beatTimedLfoIsAtZeroOnMultiples();

@@ -1,4 +1,4 @@
-// Host-side checks for the uniform value cache (core/viz/gl/UniformMemo.hpp and UniformCache::set1f ... setFloats in
+// Host-side checks for the uniform value cache (core/viz/gl/UniformMemo.hpp and UniformCache::set1f ... setFloats, setMatrix3 in
 // core/viz/gl/Program.hpp): an upload of a value the program already holds is skipped, a changed one is sent, and a
 // rebuilt program (a new UniformCache), a forgetValues() and a location of -1 behave. GL is faked as call counters;
 // UniformCache's name lookup is a link seam here (Program.cpp builds shaders and needs the whole stager).
@@ -19,6 +19,7 @@ namespace {
 int g_calls = 0;
 float g_last[4] = {};
 int g_lastCount = 0;
+int g_matrixCalls = 0;
 
 }  // namespace
 
@@ -31,6 +32,7 @@ void glUniform1fv(GLint, GLsizei n, const GLfloat* v) { ++g_calls; g_lastCount =
 void glUniform2fv(GLint, GLsizei n, const GLfloat* v) { ++g_calls; g_lastCount = n; g_last[0] = v[0]; }
 void glUniform3fv(GLint, GLsizei n, const GLfloat* v) { ++g_calls; g_lastCount = n; g_last[0] = v[0]; }
 void glUniform4fv(GLint, GLsizei n, const GLfloat* v) { ++g_calls; g_lastCount = n; g_last[0] = v[0]; }
+void glUniformMatrix3fv(GLint, GLsizei n, GLboolean, const GLfloat* v) { ++g_calls; ++g_matrixCalls; g_lastCount = n; g_last[0] = v[8]; }
 
 namespace geode::viz {
 // Every name the fake program knows is at location 3; "uZoom" is the one the program never reads (-1).
@@ -100,6 +102,14 @@ void cacheSkipsUnchanged() {
     // Two uniforms with the same value do not share a memo.
     cache.set1f(Uniform::uSat, 2.0f);
     CHECK(g_calls == 8);
+    // A mat3 goes through the matrix entry point, whole, and is skipped while it stays the same.
+    float basis[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+    cache.setMatrix3(Uniform::uCamBasis, basis);
+    cache.setMatrix3(Uniform::uCamBasis, basis);
+    CHECK(g_calls == 9 && g_matrixCalls == 1 && g_lastCount == 1);
+    basis[8] = -1.0f;
+    cache.setMatrix3(Uniform::uCamBasis, basis);
+    CHECK(g_calls == 10 && g_matrixCalls == 2 && g_last[0] == -1.0f);
 }
 
 void unreadNamesSendNothing() {

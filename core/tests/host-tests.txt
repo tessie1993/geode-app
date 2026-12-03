@@ -307,6 +307,9 @@ transition_programs_test | fakegl | core/tests/transition_programs_test.cpp core
     core/viz/director/StyleEnergy.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp |
 # The uniform value cache: an unchanged upload is skipped, a changed one sent, a rebuilt program starts empty.
 uniform_memo_test | fakegl | core/tests/uniform_memo_test.cpp |
+# Every uniform upload against the type the shaders declare the name with: a vec3 call on a mat3, or a float call on an
+# int, is an INVALID_OPERATION the driver answers by leaving the uniform unset, and the fake GL has no types to see it.
+uniform_types_test | core | core/tests/uniform_types_test.cpp | app/src/main/assets/shaders core/viz core/stage
 # The style knobs' upload (StyleKnobs.hpp): sent to a program that reads uKnob once per change, never to one that does not;
 # ShaderScene::uploadParams calls it (pinned in the source, which needs no GL to read).
 style_knobs_test | fakegl | core/tests/style_knobs_test.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp | core/viz/styles/shader/ShaderScene.cpp

@@ -284,7 +284,7 @@ void ShaderScene::uploadCamera() {
         const CameraPose& c = *camera_;
         const float basis[9] = {c.right[0], c.right[1], c.right[2], c.up[0], c.up[1], c.up[2], c.fwd[0], c.fwd[1], c.fwd[2]};
         uniforms_.setFloats(Uniform::uCamPos, 3, 1, c.pos.data());
-        uniforms_.setFloats(Uniform::uCamBasis, 3, 3, basis);
+        uniforms_.setMatrix3(Uniform::uCamBasis, basis);
         set1f(Uniform::uCamFocal, c.focal);
         set1f(Uniform::uCamTravel, c.travel);
         set1f(Uniform::uCamDolly, c.dolly);

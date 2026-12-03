@@ -7,11 +7,11 @@
 //
 // The fragment style ids are the SHADER-kind `style|` lines of
 // core/tests/catalogue.txt, the catalogue's text table (catalogue::text()).
-// catalogue_test checks that file against core/viz/Catalogue.cpp, so the list
+// catalogue_test checks that file against core/viz/styles/catalogue/Catalogue.cpp, so the list
 // here is the list the app ships.
 //
-// Includes are resolved the way core/viz/ShaderSource.cpp resolves them: the
-// registered names are read from core/viz/ShaderIncludes.inc, the allow-list
+// Includes are resolved the way core/viz/glsl/ShaderSource.cpp resolves them: the
+// registered names are read from core/viz/glsl/ShaderIncludes.inc, the allow-list
 // ShaderSource.cpp compiles in (kIncludes), the line pattern
 // is the same anchored `//#include <name>`, and an unknown name is a hard
 // error - so a library added to the app without registering it fails here
@@ -38,6 +38,11 @@
 //                                                 # the visual quality gate's input: every style through
 //                                                 # the sound engine's golden song, judged by
 //                                                 # core/tests/visual_gate.cpp (README, "Stills gate")
+//   node check.mjs --composite plasma --composite kifs --out out/comp [--fx edgeGlow=0.5,halftone=1]
+//                  [--transition slide --outgoing kifs] [--layer julia] [--composite-frag other/composite_frag.glsl]
+//                                                 # the style, then composite_frag.glsl over its picture as
+//                                                 # CompositePass draws a shader style at rest (see compositeJobs)
+//   node check.mjs --composite plasma,kifs --flash # the screen effects against the flash depth (flashCheck)
 //
 // --sound sets single slots of the sound frame by their lib_sound name (the
 // rest keep the table's mid-loudness groove below), so a
@@ -52,9 +57,9 @@ import { launch } from './cdp.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
 const SHADERS = path.join(ROOT, 'app', 'src', 'main', 'assets', 'shaders');
-const SHADER_INCLUDES_INC = path.join(ROOT, 'core', 'viz', 'ShaderIncludes.inc');
+const SHADER_INCLUDES_INC = path.join(ROOT, 'core', 'viz', 'glsl', 'ShaderIncludes.inc');
 const CATALOGUE_TXT = path.join(ROOT, 'core', 'tests', 'catalogue.txt');
-const FLUID_LOOK_HPP = path.join(ROOT, 'core', 'viz', 'fluid', 'FluidLook.hpp');
+const FLUID_LOOK_HPP = path.join(ROOT, 'core', 'viz', 'styles', 'fluid', 'FluidLook.hpp');
 // Written on demand by core/tests/sound_rate_test --write; nothing is committed.
 const GOLDEN_SONG = process.env.GEODE_SOUND_FRAMES || path.join(HERE, 'out', 'sound_frames.tsv');
 const VISUAL_GATE_CPP = path.join(ROOT, 'core', 'tests', 'visual_gate.cpp');
@@ -92,6 +97,13 @@ function resolveIncludes(source, registry, chain = []) {
     out.push(resolveIncludes(fs.readFileSync(file, 'utf8'), registry, [...chain, m[1]]));
   }
   return out.join('\n');
+}
+
+// The vertex stage a style draws with (SceneRegistry::create): its own <id>_vert.glsl when it has one, else quad_vert.glsl.
+function vertexFor(id, registry) {
+  const own = path.join(SHADERS, `${id}_vert.glsl`);
+  const file = fs.existsSync(own) ? own : path.join(SHADERS, 'quad_vert.glsl');
+  return resolveIncludes(fs.readFileSync(file, 'utf8'), registry);
 }
 
 // `style|<id>|<KIND>|<LOOK>[|MARCH_DETAIL]`, in catalogue order; SHADER is the kind
@@ -177,7 +189,7 @@ const SHADER_VALUES = {
   uZoom: 1, uRotation: 0, uColorShift: 0, uHueRange: 1, uSat: 1, uBright: 1,
   uInvert: 0, uIntensity: 1, uMirrorX: 0, uTurbulence: 0, uPalBase: 0, uPalRange: 1,
   uContrast: 1, uGamma: 1, uDuotone: 0, uBloom: 0, uWarp: 0,
-  uRipple: 0, uSymmetry: 6, uKaleido: 0, uMorph: 0, uPixelate: 0, uPosterize: 0, uSway: 0,
+  uRipple: 0, uSymmetry: 6, uKaleido: 0, uMorph: 0, uPosterize: 0, uSway: 0,
   uDriftX: 0, uDriftY: 0, uTile: 1, uTwist: 0, uTwistCentre: [0, 0], uTwistBend: 0, uTemperature: 0, uSolarize: 0,
   // Grow and layers (lib_scene_uniforms) at their defaults, where every family library draws as before.
   uSpawn: 0, uFractal: 0, uFrontLayer: 0, uBackLayer: 0, uFormula: 0,
@@ -190,19 +202,18 @@ const SHADER_VALUES = {
   uLife: 0, uBirths: [0, 0, 0, 0],
   uTouchAnchor: [0, 0, 0, 0], uTouchPoints: [0, 0, 0, 0], uTouchCount: 0, uTouchGesture: 0, uTouchAxis: [0, 0],
   uTouchSpin: 0,
-  // The style knobs (lib_scene_uniforms): every knob at the 0.5 ShaderScene holds them at (array fill).
+  // The style knobs (lib_scene_uniforms): every knob at rest, 0.5 (array fill).
   uKnob: [0.5],
   uSteps: 96,
   uPalLutMix: 0, uPalLutRow: 0.5,
   // Your colours (lib_palette): none picked, so the cosine ramp draws.
   uPalStops: new Array(15).fill(0), uPalStopCount: 0,
-  uMoveDir: [0.8, 0.6], uSpawnSeed: 0.37, uSpawnAge: 4.0, uFormPhase: 0.62, uFlowPhase: 12.5,
-  uEnergyRel: 0.5, uBassRel: 0.5, uMidRel: 0.5, uTrebRel: 0.5, uMotionBright: 0.5, uHarmony: 0.6,
-  uKeyHue: 0.3, uKeyStrength: 0.5, uBarOsc: 0.6, uOrbit: [0.3, -0.2], uDrift: 0.2,
-  uBreath: 0.5,
-  // The Speed-integrated clocks (core/viz/SpeedClock.hpp) at Speed 1, where they equal the unscaled
-  // ones: uFlowTime is uFlowPhase, uSoundTimeSped the BASS_TIME MID_TIME TREBLE_TIME scalars below.
-  uFlowTime: 12.5, uSoundTimeSped: [37, 35, 33],
+  // The flow clocks (lib_scene_motion; they run at 0.08 a second, below). The rest of that file and the
+  // style knobs are GLSL constants, not uniforms.
+  uFlowPhase: 1, uFlowTime: 1,
+  // The Speed-integrated sound clocks (core/viz/modulation/SpeedClock.hpp) at Speed 1, where they equal the
+  // unscaled ones: the BASS_TIME MID_TIME TREBLE_TIME scalars below.
+  uSoundTimeSped: [37, 35, 33],
   // SoundUniforms::upload: the frame, the Audio drive slider at its default, held events, counts.
   uSound: SOUND_SCALARS, uSoundDrive: 1, uSoundEvents: [0.2, 0, 0, 0], uSoundCounts: [41, 3],
   // CameraRig at rest: eye on the path at the base height, looking down +z, base focal.
@@ -211,7 +222,7 @@ const SHADER_VALUES = {
   // Morph World's genome (lib_world): seed 0, Bubble Nave, as `world_genome_test --dump 0` prints it.
   // Every seed: `--set uWorld=$(world_genome_test --dump <i>)`.
   uWorld: [1, 6, 5, 1, 0.5, 0.6, 0, 3, 1.6, 0.3, 0.3, 0.8, 0.8, 0.8, 0.6, 1.1, 0, 0.6, 0, 0, 6, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1.6, 0.05, 0, 1.4, 8, 1.6, 2, 0.8, 0.2, 0, 0.12, 0.2, 0, 0, 0.8, 0.55, 0.4, 0.9, 0.04, 1.6, 0, 0, 1, 0, 0, 1, 0.0, -3.0, 0.5, 0.0, 0.5, 0.0, 0.0, 1.5, 0.15, 0.0, 0.0, 0.0, 0.0, -0.2, 0.6, 0, 0, 1, 2, 0, 1.47569, 5, 0, 0, 0, 1.9, 1, 0, 1, 0, 0],
-  // Pool's surface (core/viz/pool): 7 s into a song with a finger down for the last 0.4 s, as
+  // Pool's surface (core/viz/styles/shader/PoolMath): 7 s into a song with a finger down for the last 0.4 s, as
   // `pool_test --dump` prints it.
   uPoolWaves: [0.503715, 2.24416, 0.0864489, 0.0105, -2.06546, 2.31169, 1.11166, 0.00735, 3.75111, 2.29982, 2.52679, 0.00525, -4.283, -4.05782, 3.91859, 0.00315, 6.83771, 8.6166, 1.36347, 0.0011475, -14.1333, 5.02482, 3.70015, 0.000945, -4.92838, -18.3497, 5.74104, 0.0007425, 22.6801, -7.84932, 1.72615, 0.00054],
   uPoolRings: [-0.306354, 1.757, 5.63365, 0.0036, 0.645344, 1.786, 7.73365, 0.00315, -0.309969, 2.70161, 9.93365, 0.00225],
@@ -222,7 +233,7 @@ const SHADER_VALUES = {
 
 const SHADER_TEXTURES = { uSoundTex: 'sound', uPalLut: 'palette', uWorldShapes: 'world_shapes', uWorldTex: 'world_tex' };
 
-// Morph World's baked assets (core/viz/world/WorldAssets), handed to the page as the app uploads them:
+// Morph World's baked assets (core/viz/styles/shader/WorldAssets), handed to the page as the app uploads them:
 // the shape volumes repacked as ShaderScene does (WorldAssets::packAtlas: the file's 32^3 slabs, stacked
 // in z, laid out as a 6 x 4 tile atlas, one 192 x 128 x 32 R8 TEXTURE_3D), the detail maps as an
 // 8-layer R8 TEXTURE_2D_ARRAY.
@@ -305,15 +316,18 @@ function injectWeight(l, dt) {
   return 1 - Math.pow(1 - per60, dt * 60);
 }
 const bornRadius = (l) => 0.12 + 0.08 * l;
-// liquid::motion::fromDive: the dive about the vanishing point as lib_feedback's FrameMotion uniforms.
+// liquid::motion::fromDive, then motion::derive: the dive about the vanishing point as lib_feedback's
+// per-frame terms (no warp, zoomExp 1, so only the moves flag can be set).
 function fromDive(scale, twist, vpX, vpY, aspect) {
   const k = 0.5 * (aspect > 1 ? 1 / aspect : 1);
   const cx = 0.5 + vpX * k, cy = 0.5 - vpY * k;
   const pull = 1 - 1 / scale, ox = (0.5 - cx) * pull, oy = (0.5 - cy) * pull;
   const c = Math.cos(twist), s = Math.sin(twist);
+  const dx = ox * c - oy * s, dy = ox * s + oy * c;
+  const moves = scale !== 1 || twist !== 0 || dx !== 0 || dy !== 0;
   return {
-    uZoom: scale, uZoomExp: 1, uRot: twist, uCx: cx, uCy: cy, uDx: ox * c - oy * s, uDy: ox * s + oy * c,
-    uSx: 1, uSy: 1, uWarp: 0, uWarpScale: 1, uWarpSpeed: 1,
+    uMotionFlags: moves ? 1 : 0, uZoom: scale, uZoomExp: 1, uCx: cx, uCy: cy, uDx: dx, uDy: dy,
+    uSx: 1, uSy: 1, uRotCS: [c, s], uWarp: 0, uWarpInvScale: 1, uWarpFreq: [0, 0, 0, 0], uWarpPhase: [0, 0, 0, 0],
   };
 }
 const ease = (v, t, tau, dt) => v + (t - v) * (1 - Math.exp(-dt / tau));
@@ -321,7 +335,7 @@ const ease = (v, t, tau, dt) => v + (t - v) * (1 - Math.exp(-dt / tau));
 function liquidJobs(args, registry) {
   const W = args.size, H = args.height ?? args.size;
   const aspect = W / H;
-  const quadVert = fs.readFileSync(path.join(SHADERS, 'quad_vert.glsl'), 'utf8');
+  const quadVert = vertexFor('quad', registry);
   const styleFile = (id) => {
     const f = path.join(SHADERS, `${id}_frag.glsl`);
     if (!fs.existsSync(f)) throw new Error(`no such fragment style: ${id}`);
@@ -377,6 +391,8 @@ function liquidJobs(args, registry) {
       uInject: injectWeight(args.liquidity, dt), uEdge: 0.6 * (1 - args.liquidity * 0.5), uSharpen: 0.35,
       uBornR: bornRadius(args.liquidity), uBornGain: threeD ? 0 : gain, uBornMode: args.born === 3 ? 3 : 0,
       uAge: args.age, uSurface: args.surface, uFeedback: 1, uShimmer: 0.35, uLight: 0.5, uTime: t,
+      // liquid::passFlags: the flow always, the born disc while its gain is not 0.
+      uPassFlags: 1 | ((threeD ? 0 : gain) !== 0 ? 2 : 0),
     };
     frames.push({
       time: t,
@@ -386,18 +402,240 @@ function liquidJobs(args, registry) {
       liquid: plan(liquidU, liquidValues, { uPrev: 'prev', uStyle: 'style', uBorn: 'born', uVel: 'vel' }, W, H),
     });
   }
-  return { styleVert: quadVert, styleFrag, bornFrag, liquidVert: quadVert, liquidFrag, frames, bornSeparate: args.born === 1 || args.born === 2, width: W, height: H };
+  return { styleVert: vertexFor(args.liquid, registry), bornVert: vertexFor(bornId, registry), styleFrag, bornFrag, liquidVert: quadVert, liquidFrag, frames, bornSeparate: args.born === 1 || args.born === 2, width: W, height: H };
+}
+
+// ---- The composite (--composite <style>) -------------------------------------
+//
+// The style draws into its own target, then composite_frag.glsl reads it as uTexA and writes the screen, with the terms
+// core/viz/passes/CompositeDescriptor.hpp describes for a shader style at rest: its gate leaves every texture stage to
+// the style but the camera's fold (kCameraFold), and nothing runs per frame.
+//   --transition fade|melt|slide|zoom|gl:<name>  a style change half way (--progress, default 0.5) from --outgoing
+//                                                (default: the style itself) drawn as uTexB; gl:<name> splices that
+//                                                gl-transition from assets/gl_transitions.json as TransitionPrograms does
+//   --layer <style> [--layer-mix 0.5] [--blend 1] Customize › Layers: that style drawn as uTexL over the base
+//   --fx edgeGlow=..,edgeHue=..,halftone=..,halftoneSize=..  the screen effects, through screenTerms below
+//   --composite-frag <file>                       another composite source (an older one, to compare pixels with); a
+//                                                 uniform it does not declare is not uploaded
+//   --flash                                       the screen effects' flash check (flashCheck below)
+// --set overrides any other uniform of either program by name. The blue-noise dither is a fixed pattern here, so two
+// runs draw the same pixels.
+const COMPOSITE_VALUES = {
+  uHasLayer: 0, uDither: 1 / 255, uRatio: 1, uProgress: 1, uStyle: 0, uLayerMix: 0.5, uBlendMode: 0, uTime: 37,
+  uCamFlat: [0, 0, 1, 0], uPostTile: 1, uPostTwistCentre: [0, 0], uPostBloom: 0, uPostSat: 1, uPostBright: 1,
+  uPostContrast: 1, uUnderlayBlend: 0, uUnderlayAmount: 0,
+  // composite::kCameraFold for every texture; no frame stage.
+  uFxA: 2, uFxB: 2, uFxL: 2, uRotAB: [1, 0, 1, 0], uRotL: [1, 0], uFxFrame: 0,
+  uCamTiltCS: [1, 0, 1, 0], uCamRoll: [1, 0, 1, 0], uPostGeo: [0, 0, 0, 0], uPostGeo2: [0, 0, 0, 1],
+  uPostShade: [24, 1, 0, 1], uPostHueCS: [1, 0], uPostLens: [0, 0, 0, 0], uPostLens2: [0, 0, 37 * 1.2, 37 * 3],
+  uPostBirths: [0, 0, 0, 0], uPostScreen: [0, 0, 0, 0],
+};
+const COMPOSITE_TEXTURES = { uTexA: 'scene', uTexB: 'outgoing', uTexL: 'layer', uNoise: 'dither', uFlow: 'zero', uUnderlay: 'zero' };
+// TransitionStyle's ordinals (VisualSafety.hpp) and TransitionCatalog::kStyleLibrary.
+const TRANSITION_STYLES = { fade: 1, melt: 2, slide: 3, zoom: 4 };
+const STYLE_LIBRARY = 5;
+
+// The screen effects' flags and constants, read from core/viz/passes/CompositeTerms.hpp rather than copied.
+function screenConstants() {
+  const src = fs.readFileSync(path.join(ROOT, 'core', 'viz', 'passes', 'CompositeTerms.hpp'), 'utf8');
+  const int = (name) => {
+    const m = src.match(new RegExp(`inline constexpr int ${name} = (?:1 << (\\d+)|(\\d+));`));
+    if (!m) throw new Error(`CompositeTerms.hpp: no ${name}`);
+    return m[1] !== undefined ? 1 << Number(m[1]) : Number(m[2]);
+  };
+  const float = (name) => {
+    const m = src.match(new RegExp(`inline constexpr float ${name} = ([0-9.eE+-]+)f;`));
+    if (!m) throw new Error(`CompositeTerms.hpp: no ${name}`);
+    return Number(m[1]);
+  };
+  return {
+    edgeGlow: int('kEdgeGlow'), halftone: int('kHalftone'), rows: int('kScreenRows'),
+    reach: float('kEdgeReach'), fine: float('kDotsFine'), coarse: float('kDotsCoarse'), angle: float('kDotAngle'),
+  };
+}
+
+// CompositeTerms.hpp screenTerms and the two frame flags, for an output `height` pixels tall and `ratio` wide.
+function screenTerms(fx, height, ratio) {
+  const K = screenConstants();
+  const clamp01 = (v) => Math.min(Math.max(v, 0), 1);
+  const look = { edgeGlow: 0, edgeHue: 0, halftone: 0, halftoneSize: 0.5, ...fx };
+  for (const k of Object.keys(fx)) if (!['edgeGlow', 'edgeHue', 'halftone', 'halftoneSize'].includes(k)) throw new Error(`--fx: no such screen effect param ${k}`);
+  const f32 = Math.fround;
+  const hue = f32(look.edgeHue * 6.2831855);
+  const r = ratio > 0 ? ratio : 1;
+  const cells = f32(K.fine * (1 - clamp01(look.halftoneSize)) + K.coarse * clamp01(look.halftoneSize));
+  const pixel = f32(cells / (height > 0 ? height : 1000));
+  const c = f32(Math.cos(K.angle) * pixel), s = f32(Math.sin(K.angle) * pixel);
+  const rows = [
+    K.reach / r, K.reach, clamp01(look.edgeGlow), 0,
+    Math.cos(hue), Math.sin(hue), 0, 0,
+    c, s, -s, c,
+    1 / pixel, clamp01(look.halftone), 0, 0,
+  ];
+  if (rows.length !== K.rows * 4) throw new Error(`screenTerms: ${rows.length / 4} rows, CompositeTerms.hpp has ${K.rows}`);
+  const flags = (look.edgeGlow > 0.001 ? K.edgeGlow : 0) | (look.halftone > 0.001 ? K.halftone : 0);
+  return { rows, flags };
+}
+
+// This copy of screenTerms against core/tests/screen_terms.txt, which composite_terms_test holds to the C++.
+function checkScreenTerms() {
+  const lines = fs.readFileSync(path.join(ROOT, 'core', 'tests', 'screen_terms.txt'), 'utf8').trim().split('\n');
+  if (lines[0] !== 'screen|1') throw new Error('core/tests/screen_terms.txt: unknown version');
+  for (let i = 1; i < lines.length; i += 5) {
+    const f = lines[i].split('|');
+    const [edgeGlow, edgeHue, halftone, halftoneSize, height, ratio] = f.slice(1, 7).map(Number);
+    const t = screenTerms({ edgeGlow, edgeHue, halftone, halftoneSize }, height, ratio);
+    if (t.flags !== Number(f[8])) throw new Error(`screenTerms flags differ from core/tests/screen_terms.txt (${lines[i]})`);
+    for (let row = 0; row < 4; row++) {
+      const want = lines[i + 1 + row].split('|').slice(1).map(Number);
+      for (let k = 0; k < 4; k++) {
+        const got = t.rows[row * 4 + k];
+        if (Math.abs(got - want[k]) > 1e-5 * Math.max(1, Math.abs(want[k]))) {
+          throw new Error(`screenTerms row ${row} differs from core/tests/screen_terms.txt (${lines[i]}): ${got} vs ${want[k]}`);
+        }
+      }
+    }
+  }
+}
+
+function glTransition(name) {
+  const list = JSON.parse(fs.readFileSync(path.join(ROOT, 'app', 'src', 'main', 'assets', 'gl_transitions.json'), 'utf8'));
+  const t = list.find((x) => x.name === name);
+  if (!t) throw new Error(`no gl-transition ${name}`);
+  return t;
+}
+
+// TransitionCatalog::spliceInto.
+function spliceInto(base, glsl) {
+  const versionEnd = base.indexOf('\n') + 1;
+  const withDefine = `${base.slice(0, versionEnd)}#define MV_TRANSITION 1\n${base.slice(versionEnd)}`;
+  return withDefine.replace('// __GL_TRANSITION_SOURCE__', glsl);
+}
+
+function styleJob(id, args, registry, styleSets, W, H) {
+  const file = path.join(SHADERS, `${id}_frag.glsl`);
+  if (!fs.existsSync(file)) throw new Error(`no such fragment style: ${id}`);
+  const frag = resolveIncludes(fs.readFileSync(file, 'utf8'), registry);
+  const values = { ...SHADER_VALUES };
+  if (args.time !== null) values.uTime = args.time;
+  applyOverrides(values, { ...args, set: styleSets });
+  const uniforms = plan(parseUniforms(frag), values, SHADER_TEXTURES, W, H);
+  const assets = uniforms.some((u) => u.texture && u.texture.startsWith('world_')) ? worldAssets() : undefined;
+  return { vert: vertexFor(id, registry), frag, uniforms, assets };
+}
+
+function compositeJobs(args, registry, fx = null) {
+  checkScreenTerms();
+  const W = args.size, H = args.height ?? args.size;
+  const compFile = args.compositeFrag ?? path.join(SHADERS, 'composite_frag.glsl');
+  let compFrag = resolveIncludes(fs.readFileSync(compFile, 'utf8'), registry);
+  const compVert = resolveIncludes(fs.readFileSync(path.join(SHADERS, 'fade_vert.glsl'), 'utf8'), registry);
+  const effects = fx ?? Object.fromEntries(args.fx.map((kv) => { const [k, v] = kv.split('='); return [k, Number(v)]; }));
+  const screen = screenTerms(effects, H, W / H);
+  const compValues = { ...COMPOSITE_VALUES, uRatio: W / H, uPostScreen: screen.rows };
+  if (args.transition) {
+    compValues.uProgress = args.progress;
+    if (args.transition.startsWith('gl:')) {
+      const t = glTransition(args.transition.slice(3));
+      compFrag = spliceInto(compFrag, t.glsl);
+      Object.assign(compValues, t.defaultParams ?? {});
+      for (const [k, type] of Object.entries(t.paramsTypes ?? {})) if (!(k in compValues)) compValues[k] = type.startsWith('vec') ? [0, 0, 0, 0].slice(0, Number(type[3])) : 0;
+      compValues.uStyle = STYLE_LIBRARY;
+    } else {
+      if (!(args.transition in TRANSITION_STYLES)) throw new Error(`--transition: fade, melt, slide, zoom or gl:<name>`);
+      compValues.uStyle = TRANSITION_STYLES[args.transition];
+    }
+  }
+  if (args.layer) {
+    compValues.uHasLayer = 1;
+    compValues.uLayerMix = args.layerMix;
+    compValues.uBlendMode = args.blend;
+  }
+  const styleSets = [];
+  for (const kv of args.set) {
+    const [name, val] = kv.split('=');
+    const nums = val.split(',').map(Number);
+    if (name in compValues) compValues[name] = nums.length === 1 ? nums[0] : nums;
+    else styleSets.push(kv);
+  }
+  // A --set uFxFrame (a lens stage) keeps the screen effects --fx turned on.
+  compValues.uFxFrame |= screen.flags;
+  const compUniforms = plan(parseUniforms(compFrag), compValues, COMPOSITE_TEXTURES, W, H);
+  const outgoing = args.transition && args.outgoing ? styleJob(args.outgoing, args, registry, styleSets, W, H) : null;
+  const layer = args.layer ? styleJob(args.layer, args, registry, styleSets, W, H) : null;
+  return args.composite.map((id) => ({
+    name: id, ...styleJob(id, args, registry, styleSets, W, H), outgoing, layer, compVert, compFrag, compUniforms, width: W, height: H,
+  }));
+}
+
+// The screen effects against the flash depth (VisualSafety.hpp): each style at the user's 0 and at 1, then moved by the
+// largest depth any modulation may add (kMaxEdgeGlowSwing, kMaxHalftoneSwing), measured as the frame's mean linear
+// relative luminance (sRGB decoded, Rec. 709 weights: the WCAG measure). Fails when a change passes kMaxFlashDepth.
+// Also prints the change of each effect at full (1.0) from 0, which the user's own slider may set: not a flash.
+async function flashCheck(args, registry) {
+  const safety = fs.readFileSync(path.join(ROOT, 'core', 'viz', 'modulation', 'VisualSafety.hpp'), 'utf8');
+  const constant = (name) => {
+    const m = safety.match(new RegExp(`constexpr float ${name} = ([0-9.]+)f;`));
+    if (!m) throw new Error(`VisualSafety.hpp: no ${name}`);
+    return Number(m[1]);
+  };
+  const depth = constant('kMaxFlashDepth');
+  const swing = { edgeGlow: constant('kMaxEdgeGlowSwing'), halftone: constant('kMaxHalftoneSwing') };
+  const cases = [
+    ['edgeGlow', 0, swing.edgeGlow, true], ['edgeGlow', 1, 1 - swing.edgeGlow, true], ['edgeGlow', 0, 0.7, false], ['edgeGlow', 0, 1, false],
+    ['halftone', 0, swing.halftone, true], ['halftone', 1, 1 - swing.halftone, true], ['halftone', 0, 0.5, true],
+    ['halftone', 0.5, 1, true], ['halftone', 0, 1, false],
+  ];
+  // --fx holds the details for every case (halftoneSize=0, the finest screen; edgeHue=0.5).
+  const extra = Object.fromEntries(args.fx.map((kv) => { const [k, v] = kv.split('='); return [k, Number(v)]; }));
+  const browser = await launch();
+  let ok = true;
+  const rows = [];
+  try {
+    const page = await browser.openPage(pathToFileURL(path.join(HERE, 'page.html')).href);
+    const lum = async (fx) => {
+      const out = {};
+      for (const job of compositeJobs(args, registry, fx)) {
+        const r = await page.call('__composite', job);
+        if (r.error) throw new Error(`${job.name}: ${r.error}`);
+        out[job.name] = r.meanLinear;
+      }
+      return out;
+    };
+    const cache = new Map();
+    const at = async (fx) => {
+      const key = JSON.stringify(fx);
+      if (!cache.has(key)) cache.set(key, await lum(fx));
+      return cache.get(key);
+    };
+    for (const [name, from, to, capped] of cases) {
+      const a = await at({ ...extra, [name]: from }), b = await at({ ...extra, [name]: to });
+      for (const id of Object.keys(a)) {
+        const change = b[id] / Math.max(a[id], 1e-6) - 1;
+        const over = capped && Math.abs(change) > depth;
+        ok = ok && !over;
+        rows.push(`${over ? 'OVER' : 'ok  '} ${id.padEnd(16)} ${name.padEnd(9)} ${from.toFixed(2)} -> ${to.toFixed(2)} ${capped ? 'swing' : 'user '} ` +
+          `${a[id].toFixed(4)} -> ${b[id].toFixed(4)}  ${(change >= 0 ? '+' : '') + (100 * change).toFixed(1)}%`);
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+  console.log(`flash depth ${(100 * depth).toFixed(0)}% of linear luminance; swings: edge glow ${swing.edgeGlow}, halftone ${swing.halftone}` +
+    (args.fx.length ? `; with ${args.fx.join(',')}` : '') + (args.set.length ? `; ${args.set.join(' ')}` : ''));
+  for (const r of rows) console.log(r);
+  process.exit(ok ? 0 : 1);
 }
 
 // ---- Endless zoom (--dive <style>) ------------------------------------------
 //
-// The style, then dive_frag.glsl over its picture (core/viz/DivePass): --frames snapshots spread over
+// The style, then dive_frag.glsl over its picture (core/viz/passes/DivePass): --frames snapshots spread over
 // one step of travel at --speed octaves a second (negative rises out), so the first and the one
 // after the last are the same picture. --look <name>=<value> sets a Dive control (spacing, twist, aimX,
 // aimY, shape, blend, fog, lens). Look at them in order: every copy only grows, none pops, no ridges.
 function diveJob(args, registry) {
   const W = args.size, H = args.height ?? args.size;
-  const quadVert = fs.readFileSync(path.join(SHADERS, 'quad_vert.glsl'), 'utf8');
+  const quadVert = vertexFor('quad', registry);
   const file = path.join(SHADERS, `${args.dive}_frag.glsl`);
   if (!fs.existsSync(file)) throw new Error(`no such fragment style: ${args.dive}`);
   const styleFrag = resolveIncludes(fs.readFileSync(file, 'utf8'), registry);
@@ -434,7 +672,7 @@ function diveJob(args, registry) {
       dive: plan(diveU, { uTexel: [1 / W, 1 / H], uPhase: phase, uMix: 1, ...look }, { uScene: 'style' }, W, H),
     });
   }
-  return { vert: quadVert, styleFrag, diveFrag, frames, width: W, height: H };
+  return { vert: quadVert, styleVert: vertexFor(args.dive, registry), styleFrag, diveFrag, frames, width: W, height: H };
 }
 
 // ---- driving the page ------------------------------------------------------
@@ -548,14 +786,11 @@ function goldenSong() {
 // One frame's uniform values: the table, with everything the song moves taken from the song.
 function songValues(row) {
   const t = TIME_OFFSET + row.t;
-  const beat = row.snd('beatPhase'), bar = row.snd('barPhase');
   return {
     ...SHADER_VALUES,
+    uFlowPhase: 0.08 * t, uFlowTime: 0.08 * t,
     uTime: t, uSound: row.sound, uSoundEvents: row.events, uSoundCounts: row.counts,
     uSoundTimeSped: [row.snd('bassTime'), row.snd('midTime'), row.snd('trebleTime')],
-    uFlowPhase: 0.5 * t, uFlowTime: 0.5 * t,
-    uBarOsc: 0.5 + 0.5 * Math.cos(6.2831853 * bar),
-    uKeyHue: row.snd('keyHue'), uHarmony: row.snd('keyClarity'),
     uCamPos: [0, 0, t], uCamTravel: t,
   };
 }
@@ -565,7 +800,6 @@ async function runStills(args, registry) {
   const side = probeGridSide();
   const at = (t) => song[Math.min(song.length - 1, Math.max(0, Math.round(t * 60) - 1))];
   const textures = { ...SHADER_TEXTURES, uSoundTex: 'soundLive' };
-  const quadVert = fs.readFileSync(path.join(SHADERS, 'quad_vert.glsl'), 'utf8');
   let ids = args.shaders.length ? args.shaders : shaderIds();
   if (args.shard) {
     const [k, n] = args.shard.split('/').map(Number);
@@ -593,7 +827,7 @@ async function runStills(args, registry) {
       try {
         // A uniform missing from the table is this style's failure (render), not the whole shard's.
         r = await page.call('__stills', {
-          vert: quadVert, frag, side, png: !!args.out, stillSize: args.stillSize, runSize: args.runSize,
+          vert: vertexFor(id, registry), frag, side, png: !!args.out, stillSize: args.stillSize, runSize: args.runSize,
           stills: STILL_TIMES.map((t) => frame(at(t), args.stillSize)),
           frames: runRows.map((row) => frame(row, args.runSize)),
         });
@@ -632,7 +866,8 @@ function parseArgs(argv) {
   const a = {
     size: 240, height: null, shaders: [], all: false, list: false, fluidDisplay: false, out: null, time: null,
     liquid: null, dive: null, diveLook: [], speed: null, frames: 240, born: 1, bornStyle: null, age: 0, surface: 0, liquidity: 0.35, seed: 1, threeD: false,
-    sound: [], set: [], stills: null, shard: null, stillSize: 96, runSize: 32,
+    sound: [], set: [], stills: null, shard: null, stillSize: 96, runSize: 32, composite: [], compositeFrag: null, fx: [], transition: null, progress: 0.5, outgoing: null, layer: null,
+    layerMix: 0.5, blend: 1, flash: false,
   };
   for (let i = 0; i < argv.length; i++) {
     const v = argv[i];
@@ -662,6 +897,16 @@ function parseArgs(argv) {
     else if (v === '--shard') a.shard = argv[++i];
     else if (v === '--still-size') a.stillSize = Number(argv[++i]);
     else if (v === '--run-size') a.runSize = Number(argv[++i]);
+    else if (v === '--composite') a.composite.push(...argv[++i].split(','));
+    else if (v === '--composite-frag') a.compositeFrag = argv[++i];
+    else if (v === '--fx') a.fx.push(...argv[++i].split(','));
+    else if (v === '--transition') a.transition = argv[++i];
+    else if (v === '--progress') a.progress = Number(argv[++i]);
+    else if (v === '--outgoing') a.outgoing = argv[++i];
+    else if (v === '--layer') a.layer = argv[++i];
+    else if (v === '--layer-mix') a.layerMix = Number(argv[++i]);
+    else if (v === '--blend') a.blend = Number(argv[++i]);
+    else if (v === '--flash') a.flash = true;
     else throw new Error(`unknown flag ${v}`);
   }
   return a;
@@ -732,6 +977,30 @@ async function main() {
     }
     return;
   }
+  if (args.composite.length && args.flash) {
+    await flashCheck(args, registry);
+    return;
+  }
+  if (args.composite.length) {
+    const jobs = compositeJobs(args, registry);
+    const browser = await launch();
+    let allOk = true;
+    try {
+      const page = await browser.openPage(pathToFileURL(path.join(HERE, 'page.html')).href);
+      for (const job of jobs) {
+        const r = await page.call('__composite', job);
+        allOk = report(`composite ${job.name}`, r) && allOk;
+        if (args.out && r.png) {
+          fs.mkdirSync(args.out, { recursive: true });
+          fs.writeFileSync(path.join(args.out, `${job.name}.png`), Buffer.from(r.png, 'base64'));
+        }
+      }
+      for (const line of page.drainConsole()) console.log(`  [page] ${line}`);
+    } finally {
+      await browser.close();
+    }
+    process.exit(allOk ? 0 : 1);
+  }
   if (args.liquid) {
     const job = liquidJobs(args, registry);
     const browser = await launch();
@@ -754,7 +1023,6 @@ async function main() {
     return;
   }
   const jobs = [];
-  const quadVert = fs.readFileSync(path.join(SHADERS, 'quad_vert.glsl'), 'utf8');
   const targets = args.all ? ids : args.shaders;
   for (const id of targets) {
     const file = path.join(SHADERS, `${id}_frag.glsl`);
@@ -769,12 +1037,12 @@ async function main() {
     const dt = 1, fly = 0.8;
     const later = args.all
       ? plan(parseUniforms(frag), {
-          ...values, uTime: values.uTime + dt, uFlowPhase: values.uFlowPhase + 0.5 * dt, uFlowTime: values.uFlowTime + 0.5 * dt,
+          ...values, uTime: values.uTime + dt, uFlowPhase: values.uFlowPhase + 0.08 * dt, uFlowTime: values.uFlowTime + 0.08 * dt,
           uSoundTimeSped: values.uSoundTimeSped.map((v) => v + dt), uSound: soundLater(values.uSound, dt),
           uCamPos: [values.uCamPos[0], values.uCamPos[1], values.uCamPos[2] + fly], uCamTravel: values.uCamTravel + fly,
         }, SHADER_TEXTURES, args.size, args.height ?? args.size).filter((u) => !u.texture)
       : undefined;
-    jobs.push({ name: id, vert: quadVert, frag, uniforms, assets, later });
+    jobs.push({ name: id, vert: vertexFor(id, registry), frag, uniforms, assets, later });
   }
   if (args.fluidDisplay) {
     const vert = fs.readFileSync(path.join(SHADERS, 'fluid_base_vert.glsl'), 'utf8');

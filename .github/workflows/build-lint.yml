@@ -1,56 +1,26 @@
 name: Build and lint
 
-# The pull-request gate: the debug APK (Kotlin and the native core through CMake).
-# Then the manifest promise checks and the release build's banned-SDK scan.
-# Then the JVM unit tests of every module.
-# Then the linters: detekt, Android lint, ktlint.
-# The native host tests (native-host-tests.yml) and the gates (arch-map.yml) run beside it.
-# Only the emulator tests stay manual (android.yml): the emulator takes minutes to boot.
+# The pull-request and merged-commit gate: native/network/shader checks, the debug APK,
+# the manifest and library promises, JVM unit tests, and the Kotlin/Android linters; beside it,
+# an R8 build, so a change that breaks under minification fails here and not in release.yml.
+# merge-release.yml calls this on the exact commit it is about to publish.
 
 on:
   workflow_dispatch:
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
 
+# A newer push to a pull request replaces its older run.
 concurrency:
-  group: build-lint-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}
+  group: build-lint-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
-  # A pull request that changes only documents (tools/ci-docs-only.sh) skips the heavy job below.
-  # The heavy job is skipped, not filtered out by `paths`, so its check still reports on the pull
-  # request and a required check is never left waiting. It runs unless this job said "true".
-  changed:
-    name: Changed paths
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      docs_only: ${{ steps.docs.outputs.docs_only }}
-    steps:
-      # The merge commit and its two parents: the first parent is the base, so the diff is the pull request's.
-      - name: Check out tools/ at the merge commit
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 2
-          sparse-checkout: tools
-      - name: Only documents changed
-        id: docs
-        shell: bash
-        run: |
-          docs_only=false
-          if git rev-parse -q --verify HEAD^2 >/dev/null; then
-            docs_only=$(git diff --name-only --no-renames HEAD^1 HEAD | bash tools/ci-docs-only.sh)
-          fi
-          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
-          echo "docs_only=$docs_only"
-
   build-lint:
     name: Build and lint
-    needs: changed
-    if: ${{ !cancelled() && needs.changed.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -60,10 +30,27 @@ jobs:
           # third_party/* are submodules; the root CMakeLists.txt builds them.
           submodules: recursive
 
+      - name: Every action is pinned to a commit SHA
+        run: bash tools/actions-pin-gate.sh
+
+      - name: Release number regression test
+        run: bash tools/release-number-test.sh
+
+      - name: Only cast reaches the network
+        run: bash tools/network-gate.sh
+
+      # tools/hostcc/g++ compiles each source once per flag set, in parallel.
+      - name: Put the caching native compiler first on PATH
+        run: echo "$GITHUB_WORKSPACE/tools/hostcc" >> "$GITHUB_PATH"
+
+      - name: Native host tests
+        run: bash tools/host-tests.sh main
+
+      # Pull requests and manual runs read the shared cache but never replace it.
       - name: Set up the Android build
         uses: ./.github/actions/android-build-setup
         with:
-          gradle-cache-read-only: ${{ github.event_name == 'pull_request' }}
+          gradle-cache-read-only: true
           ccache: true
 
       - name: Assemble debug APK
@@ -73,16 +60,21 @@ jobs:
         if: always()
         run: ccache -s || true
 
+      # Keep the pull request's ccache entries under its run id.
+      - name: Keep only the ccache entries this build used
+        if: github.event_name != 'workflow_dispatch'
+        run: ccache --evict-older-than "$(( $(date +%s) - CCACHE_RESTORED_AT ))s"
+
       - name: Save the ccache
+        if: github.event_name != 'workflow_dispatch'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/ccache
           key: ccache-debug-${{ github.run_id }}
 
       # The APK this gate just built, downloadable from the run's Summary page, so every
-      # pull request has an installable debug build.
-      # Uploaded before the linters, so a lint finding still leaves the APK to try.
-      # Debug-signed with app/debug.keystore, so it installs over the other CI builds.
+      # pull request has an installable debug build. Uploaded before the linters, so a lint
+      # finding still leaves the APK to try. Debug-signed with app/debug.keystore.
       - name: Upload debug APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -91,12 +83,19 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      # The promises Play and the privacy policy rest on, from one script, so the promise in release.yml holds.
+      - name: Compile every shader and include
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK location not set on runner}}"
+          GLSLC=$(find "$SDK_ROOT/ndk/28.0.13004108/shader-tools" -type f -name glslc -print -quit)
+          test -n "$GLSLC" || { echo "::error::NDK glslc not found"; exit 1; }
+          python3 tools/check_shaders.py "$GLSLC"
+
       - name: Check the merged manifest against the app's promises
         run: tools/check-manifest.sh
 
-      # Cast is the app's only internet use. tools/network-gate.sh (arch-map.yml) reads the code and the
-      # submodules; this reads what Gradle resolves for the release build.
+      # Cast is the app's only internet use. This reads what Gradle resolves for the release build.
       # Firebase by product: Cast's own logging (datatransport) brings firebase-encoders, which only
       # serialises its anonymous log records and opens no connection (Data safety declares it).
       # No WebRTC SDK from Maven: Show on a computer uses the native libdatachannel submodule.
@@ -146,5 +145,64 @@ jobs:
             app/build/test-results/
             engine/*/build/reports/
             engine/*/build/test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The store build's code path (release.yml): R8 full mode, resource shrinking, the release native
+  # flags. The sideload build type is release signed with the committed debug key, so it needs no secret.
+  r8-smoke:
+    name: R8 smoke build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # third_party/* are submodules; the root CMakeLists.txt builds them.
+          submodules: recursive
+          persist-credentials: false
+
+      # Its own ccache family: the release compiler flags share no entry with the debug build's,
+      # and the two jobs of one run must not save the same key.
+      - name: Set up the Android build
+        uses: ./.github/actions/android-build-setup
+        with:
+          gradle-cache-read-only: true
+          ccache: true
+          ccache-key: ccache-sideload
+
+      - name: Assemble the R8 (sideload) APK
+        run: ./gradlew :app:assembleSideload --stacktrace --no-daemon
+
+      - name: ccache statistics
+        if: always()
+        run: ccache -s || true
+
+      - name: Keep only the ccache entries this build used
+        if: github.event_name != 'workflow_dispatch'
+        run: ccache --evict-older-than "$(( $(date +%s) - CCACHE_RESTORED_AT ))s"
+
+      - name: Save the ccache
+        if: github.event_name != 'workflow_dispatch'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-sideload-${{ github.run_id }}
+
+      - name: R8 ran and kept the JNI bridge and the classes built by name
+        run: |
+          set -euo pipefail
+          apk=$(find app/build/outputs/apk/sideload -name '*.apk' | head -n 1)
+          test -n "$apk" || { echo "::error::assembleSideload produced no APK"; exit 1; }
+          tools/r8-check.sh sideload "$apk"
+
+      - name: Upload the R8 reports when the job fails
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: r8-smoke-reports-${{ github.run_number }}
+          path: |
+            app/build/outputs/mapping/sideload/
+            app/build/reports/
           if-no-files-found: ignore
           retention-days: 14

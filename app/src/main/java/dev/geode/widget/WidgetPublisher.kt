@@ -95,7 +95,6 @@ class WidgetPublisher(
         val playing = player.isPlaying
         val position = player.currentPosition.coerceAtLeast(0L)
         val duration = durationOf(player)
-        nowPlaying = NowPlaying(title, artist, playing)
         stateScope.launch {
             // No widget placed: nothing to write or redraw. The next event with one placed brings the state up to date.
             if (!hasWidgets()) return@launch
@@ -142,17 +141,20 @@ class WidgetPublisher(
 
     fun clear() {
         stopTick()
-        nowPlaying = nowPlaying?.copy(playing = false)
-        // The publisher's own scopes are cancelled right below, which would cancel this write and
-        // redraw before they dispatch and leave the widget showing a stale "playing" state; run
-        // them on the process-scoped appScope instead so they survive the publisher's teardown.
+        val jobs =
+            listOf(
+                requireNotNull(scope.coroutineContext[Job]),
+                requireNotNull(stateScope.coroutineContext[Job]),
+                requireNotNull(mainScope.coroutineContext[Job]),
+            )
+        // The final write must follow every publish, tick and artwork decode already in flight. The
+        // process scope survives the publisher's teardown; joining its cancelled jobs supplies the order.
         appContext.geodeContainer.appScope.launch(Dispatchers.IO) {
-            WidgetState.update(appContext) { it.copy(playing = false) }
-            NowPlayingWidget().updateAll(appContext)
+            afterCancelled(jobs) {
+                WidgetState.update(appContext) { it.copy(playing = false) }
+                NowPlayingWidget().updateAll(appContext)
+            }
         }
-        scope.cancel()
-        stateScope.cancel()
-        mainScope.cancel()
     }
 
     private fun startTick() {
@@ -211,22 +213,15 @@ class WidgetPublisher(
         uri: String?,
     ): String = metadata.title?.toString()?.ifBlank { null } ?: uri?.substringAfterLast('/').orEmpty()
 
-    /** The session's track as a publisher last read it: memory only, so it costs nothing with no widget placed. */
-    data class NowPlaying(
-        val title: String,
-        val artist: String,
-        val playing: Boolean,
-    )
-
-    companion object {
-        /**
-         * Kept on every player event whether or not a widget is placed (the [WidgetState] write is
-         * skipped without one), so the screen saver's now-playing line (`wallpaper/DreamOverlay`) is
-         * always current. Null until the playback service publishes in this process.
-         */
-        @Volatile
-        var nowPlaying: NowPlaying? = null
-            private set
+    internal companion object {
+        suspend fun afterCancelled(
+            jobs: List<Job>,
+            action: suspend () -> Unit,
+        ) {
+            jobs.forEach { it.cancel() }
+            jobs.forEach { it.join() }
+            action()
+        }
 
         /**
          * How often a playing, visible widget redraws its progress and visual (#878). Every redraw wakes

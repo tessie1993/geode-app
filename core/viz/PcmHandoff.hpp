@@ -9,7 +9,7 @@ namespace geode::viz {
 // The raw PCM (every scene's PcmPulse): the mono mix of exactly the
 // samples this renderer's sound engine heard since the last frame. Renderer::writeAudio hands each block it
 // writes into the engine here as well, so the raw tail comes from the same ring and the same each-sample-once
-// cursor as the sound frame, on every surface that hears sound (live, cast, wallpaper, dream), with no
+// cursor as the sound frame, on every surface that hears sound (live, cast), with no
 // second Kotlin ring and no push from the app (#360). The GL thread takes it once per frame; take() empties
 // it, so a frame with no new samples (paused, starved, silent source gone) hands the scenes nothing:
 // re-delivering the last block would hold every PcmPulse at its last peak and feed a consumer the same
@@ -71,11 +71,14 @@ public:
     }
 
     // Copies the pending samples into `out` (room for capacity() samples) and marks them consumed;
-    // `sideOut`, when given, gets their side signal (all zero for a mono source).
-    int take(float* out, float* sideOut = nullptr) {
+    // `sideOut`, when given, gets their side signal (all zero for a mono source). Both times `gain`: the automatic
+    // input gain the analysis heard this audio through (sound/interp/FrameReader::autoGainDb, linear), so the raw
+    // PCM is what the analysis heard.
+    int take(float* out, float* sideOut = nullptr, float gain = 1.0f) {
         const int n = count_;
-        if (n > 0) std::copy(pending_.begin(), pending_.begin() + n, out);
-        if (n > 0 && sideOut) std::copy(side_.begin(), side_.begin() + n, sideOut);
+        if (!std::isfinite(gain) || gain < 0.0f) gain = 1.0f;
+        if (n > 0) std::transform(pending_.begin(), pending_.begin() + n, out, [gain](float v) { return v * gain; });
+        if (n > 0 && sideOut) std::transform(side_.begin(), side_.begin() + n, sideOut, [gain](float v) { return v * gain; });
         count_ = 0;
         return n;
     }

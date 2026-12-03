@@ -4,18 +4,18 @@
 #include <optional>
 #include <string>
 
-#include "viz/Framebuffer.hpp"
-#include "viz/Program.hpp"
-#include "viz/fluid/FluidBuffers.hpp"
-#include "viz/fluid/FluidParticles.hpp"
-#include "viz/fluid/FluidSim.hpp"
+#include "viz/gl/Framebuffer.hpp"
+#include "viz/gl/Program.hpp"
+#include "viz/gl/FluidBuffers.hpp"
+#include "viz/styles/shared/FluidParticles.hpp"
+#include "viz/styles/fluid/FluidSim.hpp"
 #include "viz/physics/PhysicsPlan.hpp"
-#include "viz/scenes/ProgramLoader.hpp"
+#include "viz/gl/ProgramLoader.hpp"
 
 namespace geode::viz::physics {
 
-// The physics layers' GL side (PhysicsPlan.hpp has the why and the maths). One per renderer, so live, the
-// wallpaper, the dream and an export all draw them the same way, after Trails, Liquid and the dive and before the
+// The physics layers' GL side (PhysicsPlan.hpp has the why and the maths). One per renderer, so live and
+// an export both draw them the same way, after Trails, Liquid and the dive and before the
 // composite. Each frame, with a plan that asks for anything:
 //
 //   1. the fluid (a fluid::FluidSim at the plan's low-res grids, the solver every fluid style runs) takes its

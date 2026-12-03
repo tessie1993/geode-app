@@ -1,12 +1,13 @@
 #pragma once
 #include <array>
+#include <cstdint>
 
 #include "sound/SoundFrame.h"
 
 namespace geode::sound {
 
 // What the music feels like right now, from the sound frame the musical layer already fills. It never
-// names the feeling to the user; the auto-director (viz/Director) turns it into behaviour decisions (its
+// names the feeling to the user; the auto-director (viz/director/Director) turns it into behaviour decisions (its
 // axes, camera, motion dials), never a colour or a route.
 //
 //   key + scale ─► fingerprint (EmotionTable.inc: three quarters the mode's measured emotion, a quarter
@@ -62,6 +63,11 @@ public:
         float degreeValence = 0.0f; // its pull, held while it sounds
         float degreeTension = 0.0f;
         float degreeAccent = 0.0f;  // trigger: the leading degree changed
+        // Which start of the music this feeling belongs to, not a feeling: it moves on whenever the analysis starts
+        // over (SoundEngine::reset, rewarm, trackBoundary), and a FrameReader also moves it on for a new analysis.
+        // Form's section ids, the key and the feeling then begin again, so whatever a reader remembers of them (the
+        // director's sections) goes with it. Only compared for a change; 0 is none (a bare Emotion, State{}).
+        uint32_t epoch = 0;
     };
 
     void step(const GeodeSoundFrame& f, float dt);

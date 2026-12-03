@@ -1,17 +1,15 @@
 name: Play release bundle
 
-# Builds the Android App Bundle (.aab) that goes to Play Console, and checks the
-# things Play and the app's own promises depend on before anyone uploads it.
+# Builds the Android App Bundle (.aab) that goes to Play Console, signs it with the upload key, and
+# checks the things Play and the app's own promises depend on before anyone uploads it.
 #
-# Runs only on request (Actions > Play release bundle > Run workflow): pull requests and
-# tags don't build it. It signs with the upload key; without the key it fails, unless the run
-# asks for an unsigned bundle (a dry run, never for Play). It also fails when a check on the
-# commit is red. The manifest promise checks (INTERNET only with Cast, no AD_ID, targetSdk) also run
-# on every PR in build-lint.yml (tools/check-manifest.sh), against the debug build.
+# Runs only on request (Actions > Play release bundle > Run workflow). It uploads nothing to Play:
+# download the run's artifact and upload the .aab and mapping.txt in Play Console by hand.
+# It fails when a check on the commit is red, and when a secret or the licence key is missing.
 #
 # Repository secrets (Settings > Secrets and variables > Actions > Secrets):
 #   MUZVIZ_UPLOAD_KEYSTORE_BASE64   base64 of the upload keystore (.jks):
-#                                   base64 -w0 beatrealms-upload.jks (docs/store/UPLOAD.md)
+#                                   base64 -w0 beatrealms-upload.jks
 #   MUZVIZ_UPLOAD_STORE_PASSWORD    the keystore password
 #   MUZVIZ_UPLOAD_KEY_ALIAS         the key alias inside it
 #   MUZVIZ_UPLOAD_KEY_PASSWORD      the key password
@@ -20,217 +18,279 @@ name: Play release bundle
 #   PLAY_LICENSE_KEY   Play Console > Monetize with Play > Monetization setup >
 #                      Licensing: the Base64 RSA public key. Public, not a secret;
 #                      the app checks purchase signatures with it.
+#
+# Version: every run reserves a new release number N (tag apk-v<base>.N, the sequence
+# merge-release.yml numbers its pre-releases from) and records the bundle's versionCode as a
+# play-vc-<code> tag. N is never the commit's pre-release number: those are handed out in the order
+# checks finish, not commit order, and restart at 1 with a new geode.versionBase, and Play refuses a
+# versionCode at or below one it has seen. A failed run's number is not handed back.
 
 on:
   workflow_dispatch:
-    inputs:
-      allow_unsigned:
-        description: "Dry run: build an UNSIGNED bundle when the upload key is missing (not for Play)"
-        type: boolean
-        default: false
 
 permissions:
   contents: read
-  checks: read
 
+# One release at a time, whatever the ref: two runs must not race for a versionCode.
 concurrency:
-  group: geode-release-${{ github.ref }}
+  group: geode-play-release
   cancel-in-progress: false
 
 jobs:
-  bundle:
-    name: Build release AAB
+  # The only job with a write token, and it runs no build: it pushes the two tags.
+  preflight:
+    name: Preflight and release number
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      checks: read
+    outputs:
+      n: ${{ steps.number.outputs.n }}
+      version_name: ${{ steps.number.outputs.version_name }}
+      version_code: ${{ steps.number.outputs.version_code }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # third_party/* are submodules; the root CMakeLists.txt builds them.
-          submodules: recursive
+          persist-credentials: false
 
-      # The release job runs no tests of its own: the commit's own checks (unit tests, lint, host
-      # tests, the gates) are the gate, so a red or still-running one stops the bundle.
+      # The release runs no tests of its own: the commit's own checks (build-lint.yml, on the pull
+      # request or the merge) are the gate, so a red, running or missing one stops the bundle.
       - name: The commit's checks are green
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          runs=$(gh api "repos/${{ github.repository }}/commits/$(git rev-parse HEAD)/check-runs?per_page=100" --paginate \
-            --jq '.check_runs[] | select(.name != "Build release AAB") | "\(.status)\t\(.conclusion)\t\(.name)"')
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=100" --paginate \
+            --jq '.check_runs[] | select(.name != "Preflight and release number" and .name != "Build release AAB") | "\(.status)\t\(.conclusion)\t\(.name)"')
           echo "$runs"
-          echo "$runs" | grep -q "Native host tests" || { echo "::error::No Native host tests run on this commit."; exit 1; }
+          echo "$runs" | awk -F'\t' '$1 == "completed" && $2 == "success" && $3 ~ /Build and lint/ { ok = 1 } END { exit !ok }' \
+            || { echo "::error::No green Build and lint run on $GITHUB_SHA."; exit 1; }
           bad=$(echo "$runs" | awk -F'\t' '$1 != "completed" || ($2 != "success" && $2 != "skipped" && $2 != "neutral")')
           if [ -n "$bad" ]; then
             echo "::error::Checks on this commit are not green: $(echo "$bad" | cut -f3 | paste -sd, -)"
             exit 1
           fi
 
-      # bundleRelease compiles the native core with the NDK and CMake this installs.
-      - name: Set up the Android build
-        uses: ./.github/actions/android-build-setup
-
-      # Only a manual run on the repository's own branches reaches this, so the upload key is
-      # never readable by pull request code. A missing key fails, unless the run asked for unsigned.
-      - name: Decode upload keystore
-        id: keystore
+      # Before a number is reserved. Without the licence key the app refuses every real purchase
+      # (billing/PurchaseVerifier.kt), so a store build without it is an error, not a warning.
+      - name: The upload key and the licence key are set
         env:
           KEYSTORE_BASE64: ${{ secrets.MUZVIZ_UPLOAD_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.MUZVIZ_UPLOAD_STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.MUZVIZ_UPLOAD_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.MUZVIZ_UPLOAD_KEY_PASSWORD }}
           LICENSE_KEY: ${{ vars.PLAY_LICENSE_KEY }}
-          ALLOW_UNSIGNED: ${{ inputs.allow_unsigned }}
         run: |
           set -euo pipefail
-          # A key that is set must be a Base64 X.509 RSA public key (billing/PurchaseVerifier.kt
-          # refuses every purchase otherwise), signed bundle or not.
-          if [ -n "${LICENSE_KEY:-}" ] && ! echo "$LICENSE_KEY" | base64 -d | openssl rsa -pubin -inform DER -noout 2>/dev/null; then
+          missing=
+          [ -n "${KEYSTORE_BASE64:-}" ] || missing="$missing secret MUZVIZ_UPLOAD_KEYSTORE_BASE64,"
+          [ -n "${STORE_PASSWORD:-}" ] || missing="$missing secret MUZVIZ_UPLOAD_STORE_PASSWORD,"
+          [ -n "${KEY_ALIAS:-}" ] || missing="$missing secret MUZVIZ_UPLOAD_KEY_ALIAS,"
+          [ -n "${KEY_PASSWORD:-}" ] || missing="$missing secret MUZVIZ_UPLOAD_KEY_PASSWORD,"
+          [ -n "${LICENSE_KEY:-}" ] || missing="$missing variable PLAY_LICENSE_KEY,"
+          if [ -n "$missing" ]; then
+            echo "::error::Not set in this repository:${missing%,}. Each is described at the top of release.yml."
+            exit 1
+          fi
+          if ! printf '%s' "$LICENSE_KEY" | base64 -d 2>/dev/null | openssl rsa -pubin -inform DER -noout 2>/dev/null; then
             echo "::error::PLAY_LICENSE_KEY (repository variable) is not a Base64 X.509 RSA public key."
             exit 1
           fi
-          if [ -z "${KEYSTORE_BASE64:-}" ] || [ -z "${STORE_PASSWORD:-}" ] || [ -z "${KEY_ALIAS:-}" ] || [ -z "${KEY_PASSWORD:-}" ]; then
-            if [ "$ALLOW_UNSIGNED" != "true" ]; then
-              echo "::error::Upload key secrets incomplete (the four MUZVIZ_UPLOAD_* secrets at the top of release.yml). Run with allow_unsigned for a dry run."
-              exit 1
-            fi
-            [ -n "${LICENSE_KEY:-}" ] || echo "::warning::PLAY_LICENSE_KEY (repository variable) is not set either."
-            echo "::warning::Upload key secrets incomplete: building an UNSIGNED bundle. The four MUZVIZ_UPLOAD_* secrets are listed at the top of release.yml."
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          # A signed bundle can go to Play, and without the licence key it would refuse every purchase
-          # (billing/PurchaseVerifier.kt), so signing requires it.
-          if [ -z "${LICENSE_KEY:-}" ]; then
-            echo "::error::PLAY_LICENSE_KEY (repository variable) is not set; a signed store build must verify purchase signatures."
-            exit 1
-          fi
-          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
-          echo "signed=true" >> "$GITHUB_OUTPUT"
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/upload.jks"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks" 2>/dev/null \
+            || { echo "::error::MUZVIZ_UPLOAD_KEYSTORE_BASE64 is not base64."; exit 1; }
+          entries=$(keytool -list -keystore "$RUNNER_TEMP/upload.jks" -storepass:env STORE_PASSWORD 2>/dev/null) \
+            || { echo "::error::The keystore in MUZVIZ_UPLOAD_KEYSTORE_BASE64 does not open with MUZVIZ_UPLOAD_STORE_PASSWORD."; exit 1; }
+          found=false
+          while IFS= read -r line; do
+            case "$line" in *PrivateKeyEntry*) ;; *) continue ;; esac
+            alias=${line%%,*}
+            if [ "${alias,,}" = "${KEY_ALIAS,,}" ]; then found=true; fi
+          done <<< "$entries"
+          $found || { echo "::error::The keystore has no private key under the alias in MUZVIZ_UPLOAD_KEY_ALIAS."; exit 1; }
+          echo "Upload keystore, alias and licence key: present and well formed."
 
-      # app/build.gradle.kts reads the GEODE_* names; all four are required to sign.
-      # Same version rule as the pre-releases (root build.gradle.kts): the AAB carries the
-      # number this commit shipped as (tag apk-v<base>.N), so it matches that pre-release.
-      # A commit that never shipped has no number and fails here: borrowing the latest one could
-      # repeat a versionCode already uploaded to Play.
-      - name: Release number
+      - name: Reserve the release number and the versionCode
         id: number
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          source tools/ci-git-auth.sh
           BASE=$(sed -n 's/^geode\.versionBase=//p' gradle.properties | tr -d '\r')
-          N=$(tools/release-number.sh "$BASE" "$(git rev-parse HEAD)")
-          case "$N" in
-            ''|*[!0-9]*) echo "::error::No release number for this commit (got '$N')."; exit 1 ;;
-          esac
-          echo "Version $BASE.$N"
-          echo "n=$N" >> "$GITHUB_OUTPUT"
+          CODE_BASE=$(sed -n 's/^geode\.versionCodeBase=//p' gradle.properties | tr -d '\r')
+          [[ "$BASE" =~ ^[0-9A-Za-z.]+$ ]] || { echo "::error::$BASE is not a safe version base"; exit 1; }
+          [[ "$CODE_BASE" =~ ^[0-9]+$ ]] || { echo "::error::$CODE_BASE is not a versionCode base"; exit 1; }
+          # The highest versionCode any earlier run built a signed bundle with, whatever the
+          # version base was then. A failed listing must stop the run, not read as "none".
+          tags=$(git ls-remote --tags origin 'refs/tags/play-vc-*')
+          PLAY_MAX=0
+          while read -r _ ref; do
+            code=${ref#refs/tags/play-vc-}
+            [[ "$code" =~ ^[0-9]+$ ]] || continue
+            if [ "$((10#$code))" -gt "$PLAY_MAX" ]; then PLAY_MAX=$((10#$code)); fi
+          done <<< "$tags"
+          FLOOR=$((PLAY_MAX - CODE_BASE + 1))
+          if [ "$FLOOR" -lt 0 ]; then FLOOR=0; fi
+          N=$(tools/release-number.sh "$BASE" "$GITHUB_SHA" fresh "$FLOOR")
+          [[ "$N" =~ ^[0-9]+$ ]] || { echo "::error::No release number (got '$N')."; exit 1; }
+          CODE=$((CODE_BASE + N))
+          (( CODE > PLAY_MAX && CODE <= 2100000000 )) \
+            || { echo "::error::versionCode $CODE is not above $PLAY_MAX or is outside Android's range"; exit 1; }
+          # An existing tag refuses the push, so no versionCode is ever handed out twice.
+          git push --quiet origin "$GITHUB_SHA:refs/tags/play-vc-$CODE" \
+            || { echo "::error::Could not record versionCode $CODE (tag play-vc-$CODE)."; exit 1; }
+          echo "Version $BASE.$N, versionCode $CODE (highest before: $PLAY_MAX)"
+          {
+            echo "n=$N"
+            echo "version_name=$BASE.$N"
+            echo "version_code=$CODE"
+          } >> "$GITHUB_OUTPUT"
 
-      - name: Build release AAB
+  bundle:
+    name: Build release AAB
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      AAB: app/build/outputs/bundle/release/app-release.aab
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # third_party/* are submodules; the root CMakeLists.txt builds them.
+          submodules: recursive
+          persist-credentials: false
+
+      # No ccache, and the Gradle cache is only read: the store build compiles its native code itself.
+      - name: Set up the Android build
+        uses: ./.github/actions/android-build-setup
+        with:
+          gradle-cache-read-only: true
+
+      - name: Decode upload keystore
         env:
-          GEODE_KEYSTORE: ${{ steps.keystore.outputs.signed == 'true' && format('{0}/upload.jks', runner.temp) || '' }}
-          GEODE_KEYSTORE_PASSWORD: ${{ steps.keystore.outputs.signed == 'true' && secrets.MUZVIZ_UPLOAD_STORE_PASSWORD || '' }}
-          GEODE_KEY_ALIAS: ${{ steps.keystore.outputs.signed == 'true' && secrets.MUZVIZ_UPLOAD_KEY_ALIAS || '' }}
-          GEODE_KEY_PASSWORD: ${{ steps.keystore.outputs.signed == 'true' && secrets.MUZVIZ_UPLOAD_KEY_PASSWORD || '' }}
-          PLAY_LICENSE_KEY: ${{ vars.PLAY_LICENSE_KEY }}
+          KEYSTORE_BASE64: ${{ secrets.MUZVIZ_UPLOAD_KEYSTORE_BASE64 }}
         run: |
           set -euo pipefail
-          # Empty values must read as unset, or the build tries to sign with "".
-          for v in GEODE_KEYSTORE GEODE_KEYSTORE_PASSWORD GEODE_KEY_ALIAS GEODE_KEY_PASSWORD; do
-            [ -n "${!v}" ] || unset "$v"
-          done
-          ./gradlew :app:bundleRelease -PreleaseNumber=${{ steps.number.outputs.n }} --stacktrace --no-daemon
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+
+      # app/build.gradle.kts reads the GEODE_* names and PLAY_LICENSE_KEY from the environment.
+      - name: Build release AAB
+        env:
+          GEODE_KEYSTORE: ${{ runner.temp }}/upload.jks
+          GEODE_KEYSTORE_PASSWORD: ${{ secrets.MUZVIZ_UPLOAD_STORE_PASSWORD }}
+          GEODE_KEY_ALIAS: ${{ secrets.MUZVIZ_UPLOAD_KEY_ALIAS }}
+          GEODE_KEY_PASSWORD: ${{ secrets.MUZVIZ_UPLOAD_KEY_PASSWORD }}
+          PLAY_LICENSE_KEY: ${{ vars.PLAY_LICENSE_KEY }}
+          N: ${{ needs.preflight.outputs.n }}
+        run: |
+          set -euo pipefail
+          [[ "$N" =~ ^[0-9]+$ ]] || { echo "::error::No release number from the preflight job (got '$N')."; exit 1; }
+          ./gradlew :app:bundleRelease -PreleaseNumber="$N" --stacktrace --no-daemon
+
+      # jarsigner exits 0 on an UNSIGNED jar ("jar is unsigned"), so the verdict is read from its
+      # output. The certificate is then compared with the keystore's: signed, and with this key.
+      - name: The bundle is signed with the upload key
+        env:
+          STORE_PASSWORD: ${{ secrets.MUZVIZ_UPLOAD_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.MUZVIZ_UPLOAD_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          test -f "$AAB" || { echo "::error::$AAB was not produced"; exit 1; }
+          verdict=$(jarsigner -verify "$AAB" 2>&1 || true)
+          echo "$verdict" | tail -n 3
+          echo "$verdict" | grep -q '^jar verified' || { echo "::error::$AAB is not signed"; exit 1; }
+          signed_with=$(keytool -printcert -jarfile "$AAB" | sed -n 's/^[[:space:]]*SHA256: //p' | head -n 1)
+          upload_key=
+          alias=
+          while IFS= read -r line; do
+            case "$line" in
+              "Alias name: "*) alias=${line#Alias name: } ;;
+              *"SHA256: "*) if [ "${alias,,}" = "${KEY_ALIAS,,}" ] && [ -z "$upload_key" ]; then upload_key=${line##*SHA256: }; fi ;;
+            esac
+          done < <(keytool -list -v -keystore "$RUNNER_TEMP/upload.jks" -storepass:env STORE_PASSWORD)
+          if [ -z "$signed_with" ] || [ "$signed_with" != "$upload_key" ]; then
+            echo "::error::$AAB is signed with certificate '$signed_with', not the upload key's."
+            exit 1
+          fi
+          echo "Signed with the upload key, certificate SHA-256 $signed_with"
 
       - name: Check the bundle against Play and the app's promises
         env:
-          SIGNED: ${{ steps.keystore.outputs.signed }}
+          VERSION_NAME: ${{ needs.preflight.outputs.version_name }}
+          VERSION_CODE: ${{ needs.preflight.outputs.version_code }}
         run: |
           set -euo pipefail
-          aab=app/build/outputs/bundle/release/app-release.aab
-          test -f "$aab" || { echo "::error::$aab was not produced"; exit 1; }
-          ls -l "$aab"
+          ls -l "$AAB"
 
-          manifest=$(find app/build/intermediates -path '*release*' -name AndroidManifest.xml \
-            -path '*merged_manifest*' | head -n 1)
-          test -n "$manifest" || { echo "::error::merged release manifest not found"; exit 1; }
-          echo "Merged manifest: $manifest"
+          # The manifest promises build-lint.yml checks on every pull request, and the permission list.
+          tools/check-manifest.sh release
 
-          # The privacy policy and Data safety answers say Cast to TV is the only internet use.
-          if grep -q 'android.permission.INTERNET"' "$manifest" && ! grep -q 'dev.geode.cast.CastService' "$manifest"; then
-            echo "::error::The merged release manifest requests INTERNET without Cast; Cast to TV is the only internet use."
+          # The bundle carries the reserved version, not <base>-dev or another run's number.
+          manifests=$(find app/build/intermediates -path "*merged_manifest*/release/*" -name AndroidManifest.xml)
+          codes=$(echo "$manifests" | xargs sed -n 's/.*android:versionCode="\([0-9]*\)".*/\1/p' | sort -u)
+          names=$(echo "$manifests" | xargs sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' | sort -u)
+          if [ "$codes" != "$VERSION_CODE" ] || [ "$names" != "$VERSION_NAME" ]; then
+            echo "::error::The release manifest is version '$names' ($codes), expected $VERSION_NAME ($VERSION_CODE)."
             exit 1
           fi
-          # The console's Advertising ID declaration says "not used".
-          if grep -q 'com.google.android.gms.permission.AD_ID' "$manifest"; then
-            echo "::error::The merged release manifest carries AD_ID; the Advertising ID declaration says it is unused."
-            exit 1
-          fi
-          grep -q 'com.android.vending.BILLING' "$manifest" \
-            || { echo "::error::Play Billing's BILLING permission is missing from the merged manifest"; exit 1; }
-
-          # Every permission the store build asks for is one somebody approved: a library update
-          # must not add one unseen. tools/release-permissions.txt is the list and says how to
-          # update it. The names are read as XML, since the merger may put android:name on its
-          # own line.
-          requested=$(python3 - "$manifest" <<'PY' | LC_ALL=C sort -u
-          import sys
-          import xml.etree.ElementTree as ET
-
-          NAME = "{http://schemas.android.com/apk/res/android}name"
-          for element in ET.parse(sys.argv[1]).getroot():
-              if element.tag.startswith("uses-permission") and element.get(NAME):
-                  print(element.get(NAME))
-          PY
-          )
-          test -n "$requested" || { echo "::error::No <uses-permission> read from the merged manifest"; exit 1; }
-          echo "Permissions requested:"; echo "$requested" | sed 's/^/  /'
-          unexpected=$(comm -23 <(echo "$requested") <(grep -v '^#' tools/release-permissions.txt | sed '/^$/d' | LC_ALL=C sort -u))
-          if [ -n "$unexpected" ]; then
-            echo "::error::The merged release manifest requests permissions that are not in tools/release-permissions.txt: $(echo $unexpected). See that file's header."
-            exit 1
-          fi
-
-          # Play's target API requirement (API 36 for new apps and updates since 31 Aug 2026).
-          target=$(sed -n 's/.*android:targetSdkVersion="\([0-9]*\)".*/\1/p' "$manifest" | head -n 1)
-          echo "targetSdkVersion=$target"
-          [ "${target:-0}" -ge 36 ] || { echo "::error::targetSdkVersion $target is below Play's requirement (36)"; exit 1; }
+          echo "Version $names (versionCode $codes)"
 
           # R8 full mode is AGP's default; it is only off if gradle.properties turns it off.
           if grep -Eq '^\s*android\.enableR8\.fullMode\s*=\s*false' gradle.properties; then
             echo "::error::R8 full mode is disabled in gradle.properties"; exit 1
           fi
-          test -s app/build/outputs/mapping/release/mapping.txt \
-            || { echo "::error::No R8 mapping: the release build was not minified"; exit 1; }
           grep -Eq 'isShrinkResources\s*=\s*true' app/build.gradle.kts \
             || { echo "::error::Resource shrinking is off for release"; exit 1; }
 
-          # The baseline profile ships inside the bundle.
-          unzip -l "$aab" | grep -q 'BUNDLE-METADATA/com.android.tools.build.profiles/baseline.prof' \
-            && echo "Baseline profile: present" \
-            || echo "::warning::No baseline profile in the bundle"
+          # What Play reads from the bundle beside the code: the baseline profile it installs with
+          # the app, and libgeode.so's symbols for both ABIs, which name the frames of native
+          # crashes and ANRs in Play Console.
+          entries=$(unzip -Z1 "$AAB")
+          for entry in \
+            BUNDLE-METADATA/com.android.tools.build.profiles/baseline.prof \
+            BUNDLE-METADATA/com.android.tools.build.debugsymbols/arm64-v8a/libgeode.so.sym \
+            BUNDLE-METADATA/com.android.tools.build.debugsymbols/x86_64/libgeode.so.sym; do
+            grep -qxF "$entry" <<<"$entries" || { echo "::error::The bundle lacks $entry"; exit 1; }
+          done
+          echo "Baseline profile and native symbols: present"
 
-          if [ "$SIGNED" = "true" ]; then
-            # jarsigner exits 0 on an UNSIGNED jar ("jar is unsigned"), so the verdict is read
-            # from its output, not its exit code.
-            verdict=$(jarsigner -verify "$aab" 2>&1 || true)
-            echo "$verdict" | tail -n 3
-            echo "$verdict" | grep -q '^jar verified'               || { echo "::error::$aab is not signed with the upload key"; exit 1; }
-            echo "Signed with the upload key."
-          else
-            echo "::warning::Unsigned dry-run bundle: do not upload it to Play."
-          fi
+      - name: R8 ran and kept the JNI bridge and the classes built by name
+        run: tools/r8-check.sh release "$AAB"
 
+      - name: Package the bundle, its mapping and native symbols
+        env:
+          VERSION_NAME: ${{ needs.preflight.outputs.version_name }}
+          VERSION_CODE: ${{ needs.preflight.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist symbols
+          cp "$AAB" "dist/BeatRealms3D-$VERSION_NAME.aab"
+          cp app/build/outputs/mapping/release/mapping.txt "dist/mapping-$VERSION_NAME.txt"
+          # The same symbols Play reads from the bundle, kept beside it for symbolicating by hand.
+          unzip -q "$AAB" 'BUNDLE-METADATA/com.android.tools.build.debugsymbols/*' -d symbols
+          (cd symbols/BUNDLE-METADATA/com.android.tools.build.debugsymbols && zip -q -r "$GITHUB_WORKSPACE/dist/native-debug-symbols-$VERSION_NAME.zip" .)
+          (cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
+          {
+            echo "### BeatRealms 3D $VERSION_NAME (versionCode $VERSION_CODE)"
+            echo
+            echo "- Commit: \`$GITHUB_SHA\`"
+            echo "- Not uploaded to Play: download the artifact, then upload the .aab and mapping.txt in Play Console."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # mapping.txt is the only way back from an obfuscated crash trace of this version.
       - name: Upload AAB, R8 mapping and native symbols
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: beatrealms-3d-release-${{ github.run_number }}
-          # Upload mapping.txt to Play Console with the bundle, or crash traces
-          # stay obfuscated. Native debug symbols are embedded in the AAB.
-          path: |
-            app/build/outputs/bundle/release/app-release.aab
-            app/build/outputs/mapping/release/mapping.txt
+          name: beatrealms-3d-release-${{ needs.preflight.outputs.version_name }}
+          path: dist/
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
 
       - name: Clean up keystore
         if: always()

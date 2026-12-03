@@ -175,7 +175,7 @@ internal fun PaletteDropdown(
             options = options.map { it[3] },
             selectedIndex = head[2].toInt(),
             lockKey = lockKey,
-            placeholder = head[3],
+            placeholder = cellText(head[3]),
         ) { i ->
             // Native names the pick: a built-in by its index, else one of the saved palettes by its place.
             val own = options[i][2].toInt()
@@ -189,7 +189,7 @@ internal fun PaletteDropdown(
 /**
  * Your colours (Customize › Look, Pro): up to eight colour stops (native's cap) made the Photoshop way, a
  * square and a hue strip and a hex field. Every change plays on the
- * visual at once (the stops are scene params, so the wallpaper, dream, Cast, export and presets carry
+ * visual at once (the stops are scene params, so Cast, export and presets carry
  * them as they carry any palette); Save names them and lists them beside the built-ins. The editor is
  * native's (core/viz/PalettePanel): the stops, the selected one, the limits and the words; this draws it.
  */
@@ -273,12 +273,13 @@ private fun StopsRow(
     FlowRow(itemVerticalAlignment = Alignment.CenterVertically) {
         stops.forEach { f ->
             val on = f[3] == "1"
+            val heard = cellText(f[4])
             Box(
                 Modifier
                     .size(GeodeSpacing.TouchTarget)
                     .clickable(role = Role.Tab) { onSelect(f[1].toInt()) }
                     .semantics {
-                        contentDescription = f[4]
+                        contentDescription = heard
                         selected = on
                     },
                 contentAlignment = Alignment.Center,

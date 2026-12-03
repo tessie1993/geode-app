@@ -14,7 +14,6 @@
 #include "audio/ingest/PcmRing.hpp"
 #include "audio/ingest/RingKinds.hpp"
 #include "audio/ingest/TrackFeed.hpp"
-#include "sound/Silence.hpp"
 
 namespace {
 
@@ -73,7 +72,22 @@ const ProcessRings& processRings() {
 // A playback session holds the player's ring (geode_pcm_ring_set_live).
 std::atomic<bool> gPlayerLive{false};
 
+void dropRing(const geode_pcm_ring* r) {
+    if (r->holds.fetch_sub(1, std::memory_order_acq_rel) == 1) delete r;
+}
+
 }  // namespace
+
+namespace geode::api {
+
+std::shared_ptr<const geode_pcm_ring> holdRing(const geode_pcm_ring* ring) {
+    if (!ring) return nullptr;
+    ring->holds.fetch_add(1, std::memory_order_relaxed);
+    // Without memory for the control block, shared_ptr calls the deleter: the hold just taken is dropped.
+    return std::shared_ptr<const geode_pcm_ring>(ring, dropRing);
+}
+
+}  // namespace geode::api
 
 struct geode_aiff {
     std::unique_ptr<geode::audio::ingest::AiffReader> reader;
@@ -112,6 +126,7 @@ geode_pcm_ring* geode_pcm_ring_create_kind(int kind) {
     const geode::audio::ingest::RingSpec* spec = geode::audio::ingest::ringSpec(kind);
     if (!spec) return nullptr;
     geode_pcm_ring* r = geode_pcm_ring_create(spec->capacityFrames, spec->channels, spec->maxWriteFrames);
+    if (r) r->kind = kind;
     // Without memory for the stitch the ring still hears the capture, unstitched.
     if (r && spec->snapshots) geode_pcm_ring_set_snapshots(r, 1);
     return r;
@@ -134,8 +149,8 @@ geode_pcm_ring* geode_pcm_ring_live(void) {
 }
 
 void geode_pcm_ring_destroy(geode_pcm_ring* r) {
-    if (r && r->kept) return;
-    std::unique_ptr<geode_pcm_ring> owned(r);
+    if (!r || r->kept) return;
+    dropRing(r);
 }
 
 int geode_pcm_ring_max_write_frames(const geode_pcm_ring* r) {
@@ -224,21 +239,6 @@ void geode_pcm_ring_set_playout(geode_pcm_ring* r, const geode_playout* clock) {
 
 int64_t geode_pcm_ring_written(const geode_pcm_ring* r) {
     return r ? r->ring->writtenFrames() : 0;
-}
-
-long long geode_pcm_ring_heard_at(const geode_pcm_ring* r, int frames, long long now_ms, long long heard_at_ms) {
-    // Checked against the ring before anything is allocated for it.
-    if (!r || frames <= 0 || frames > r->ring->capacityFrames()) return heard_at_ms;
-    try {
-        std::vector<float> latest(static_cast<size_t>(frames) * static_cast<size_t>(r->ring->channelCount()));
-        if (!r->ring->snapshotLatest(latest.data(), frames)) return heard_at_ms;
-        // Any sample above the rule's level counts, whichever channel it is in, so the interleaved block
-        // is judged as one run of samples.
-        const float* block = latest.data();
-        return geode::sound::silence::heardAt(&block, 1, static_cast<int>(latest.size()), now_ms, heard_at_ms);
-    } catch (...) {
-        return heard_at_ms;
-    }
 }
 
 geode_pcm_cursor* geode_pcm_cursor_create(const geode_pcm_ring* r, int max_frames) {

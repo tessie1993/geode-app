@@ -14,13 +14,20 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <map>
 #include <optional>
 #include <set>
 #include <string>
 #include <vector>
 
+#include "sound/Emotion.hpp"
 #include "viz/director/AutoSwitch.hpp"
+#include "viz/director/Director.hpp"
+#include "viz/director/DirectorStyle.hpp"
+#include "viz/director/DropWarm.hpp"
+#include "viz/director/StyleEnergy.hpp"
+#include "viz/styles/catalogue/Catalogue.hpp"
 #include "viz/gl/GlProber.hpp"
 #include "viz/gl/ScenePrep.hpp"
 #include "viz/passes/Transition.hpp"
@@ -178,6 +185,7 @@ void check(bool ok, const char* what) {
         ++failures;
     }
 }
+void check(bool ok, const std::string& what) { check(ok, what.c_str()); }
 
 std::string entry(const char* name, const char* glsl) {
     return std::string("{\"name\":\"") + name + "\",\"glsl\":\"" + glsl +
@@ -441,6 +449,10 @@ struct RendererModel {
     auto_switch::Switch hold;
     change_gate::Grid grid;
     int cause = transition_choice::kNotAuto;
+    // The drop's style warmed during a build (viz/director/DropWarm), staged as Renderer::stageDropWarm does; and what
+    // Renderer::resolveParams does between the scene and the secondaries (the director's step, the warm's).
+    drop_warm::Warm warm;
+    std::function<void()> params;
 
     explicit RendererModel(TransitionPrograms& programs) : transitions(programs) {}
     ~RendererModel() {
@@ -510,7 +522,13 @@ struct RendererModel {
             builds.transitionsStepped();
             current.transitionCompiles = fake::gl.compiles - beforeStep;
         }
+        if (params) params();
         if (!layer.empty() && ready) readyScene(layer);
+        // Renderer::stageDropWarm: once the requested style is whole, while the stager works for nobody else.
+        const std::string w = warm.id();
+        if (warm.stages(requested, active, builtScenes.count(w) != 0, false, !ready, false) && !(prep.active() && prep.target() != w)) {
+            readyScene(w);
+        }
         current.compiles = fake::gl.compiles - before;
         nowS += 1.0 / 60.0;
         return current;
@@ -634,6 +652,239 @@ void aScheduledChangeIsWarmBeforeItsMark() {
     }
 }
 
+// Auto's draw pool as the shell builds it: every style its random draw takes (Catalogue's AutoDraw), one a line.
+std::string autoDrawPool() {
+    std::string text;
+    for (const auto& id : catalogue::allIds()) {
+        if (catalogue::has(catalogue::Trait::AutoDraw, id)) text += (text.empty() ? "" : "\n") + id;
+    }
+    return text;
+}
+
+// One play of the show (R5c), as the renderer hears it: what it warmed and when its drop's change landed.
+struct Show {
+    float dropAt = -1.0f;          // the drop's frame
+    float askedAt = -1.0f;         // Auto's change for it reached the renderer (the shell's round trip on)
+    float switchAt = -1.0f;        // and came on screen
+    std::string warmAtDrop;        // the style warmed when the drop came
+    bool warmWholeAtDrop = false;  // built by then
+    bool everWarm = false;
+    std::string dropPick;
+    bool stagedAfterDrop = false;  // a style built between the drop's ask and its switch
+    RendererModel::Frame atSwitch;
+    change_gate::Grid gridAtSwitch;
+    transition_choice::Event dropEvent = transition_choice::Event::Plain;
+    float dropIntentEnergy = -2.0f;
+    std::string breakdownPick;
+    float breakdownIntentEnergy = -2.0f;
+};
+
+// A synthetic song at 128 BPM in 4/4 through the real director (Director), Auto's pick as the shell makes it
+// (DirectorStyle's autoPick, `kRoundTrip` frames after the moment), the drop's warm (DropWarm, DirectorStyle's
+// foresee) and the renderer model: a verse, a new section named at bar 7, Form's build from bar 10, the drop opening a
+// section at bar 18, a breakdown at bar 26. `warmed` false: the renderer as R5a left it. `timed` false: no tempo heard.
+Show playShow(uint64_t seed, bool warmed, bool timed) {
+    constexpr int kRoundTrip = 6;
+    {
+        // A new process's Auto: an empty bag, no moment drawn yet.
+        auto& shared = style_bag::detail::shared();
+        std::lock_guard<std::mutex> lock(shared.lock);
+        shared.bag = style_bag::Bag();
+        shared.seed = 0;
+        shared.momentPool.clear();
+    }
+    fake::newContext();
+    const ShaderSource source(&assets);
+    TransitionPrograms programs(source, nullptr);
+    std::string error;
+    programs.create(kVert, &error);
+    RendererModel renderer(programs);
+    const std::string pool = autoDrawPool();
+    const auto lines = director::poolOf(pool);
+    renderer.requested = "plasma";
+    for (int frame = 0; frame < 8 && renderer.active.empty(); ++frame) renderer.frame();
+    Director dir;
+    geode::sound::Emotion::State feeling;
+    feeling.energy = 0.7f;
+    feeling.confidence = 1.0f;
+    feeling.scale = 0;
+    feeling.gems[geode::sound::Emotion::kPower] = 0.5f;
+    feeling.gems[geode::sound::Emotion::kJoy] = 0.5f;
+    feeling.epoch = 1;
+    const float bpm = 128.0f;
+    const float bar = 4.0f * 60.0f / bpm;
+    const float dt = 1.0f / 60.0f;
+    int meter = 4;
+    float t = 0.0f;
+    GeodeSoundFrame f{};
+    int commits = 0;
+    int pending = -1;
+    int pendingCause = transition_choice::kNotAuto;
+    director::StyleIntent pendingIntent;
+    bool asked = false;
+    Show show;
+    renderer.params = [&] {
+        dir.configure({1.0f, seed}, nullptr, renderer.active);
+        dir.step(f, feeling, dt);
+        if (dir.commits() != commits) {
+            commits = dir.commits();
+            if (dir.styleMoment()) {
+                // Renderer::resolveParams: the moment on this frame's grid, its intent handed to the shell.
+                renderer.hold.moment(renderer.grid);
+                pendingIntent = dir.styleIntent();
+                pendingCause = pendingIntent.drop ? transition_choice::kDrop : transition_choice::kLook;
+                pending = kRoundTrip;
+            }
+        }
+        if (f.drop > 0.0f) {
+            show.dropAt = t;
+            show.warmAtDrop = renderer.warm.id();
+            show.warmWholeAtDrop = !show.warmAtDrop.empty() && renderer.builtScenes.count(show.warmAtDrop) != 0;
+        }
+        if (warmed) renderer.warm.step(true, dir.building(), dt, [&] { return director::foresee(dir.foreseenDrop()); });
+        show.everWarm = show.everWarm || !renderer.warm.id().empty();
+    };
+    for (int i = 0; t < 30.0f * bar; ++i, t += dt) {
+        f = gridAt(bpm, t, dt);
+        const int barNo = static_cast<int>(std::floor(t / bar));
+        const bool downbeat = f.downbeat > 0.0f;
+        f.loudness = 0.8f;
+        f.keyClarity = 0.7f;
+        f.keyMajor = 1.0f;
+        f.energyTrend = 0.5f;
+        f.sectionId = static_cast<float>(barNo >= 27 ? 3 : barNo >= 19 ? 2 : barNo >= 7 ? 1 : 0);
+        f.sectionState = static_cast<float>(barNo >= 26 ? GEODE_SECTION_BREAKDOWN : barNo >= 18 ? GEODE_SECTION_DROP
+                                                                                  : barNo >= 10 ? GEODE_SECTION_BUILD
+                                                                                                : GEODE_SECTION_VERSE);
+        f.buildUp = barNo >= 10 && barNo < 18 ? 0.7f : 0.0f;
+        if (downbeat && (barNo == 6 || barNo == 18 || barNo == 26)) f.sectionChange = 1.0f;
+        if (downbeat && barNo == 18) f.drop = 1.0f;
+        if (!timed) {
+            f.bpm = 0.0f;
+            f.beatConf = 0.0f;
+        }
+        renderer.grid = change_gate::gridOf(f, meter);
+        if (pending == 0) {
+            // The shell's round trip: it takes the moment, Auto picks, the style is asked for with its mark.
+            director::publishStyleIntent(pendingIntent);
+            int onScreen = -1;
+            for (size_t k = 0; k < lines.size(); ++k) {
+                if (lines[k] == renderer.active) onScreen = static_cast<int>(k);
+            }
+            const int pick = director::autoPick(pool, onScreen, true, seed);
+            if (pick >= 0) {
+                renderer.requested = std::string(lines[static_cast<size_t>(pick)]);
+                renderer.cause = pendingCause;
+            }
+            if (pendingCause == transition_choice::kDrop) {
+                show.askedAt = t;
+                show.dropPick = renderer.requested;
+                show.dropIntentEnergy = pendingIntent.energy;
+                asked = true;
+            } else if (pendingIntent.energy >= 0.0f && pendingIntent.energy < 0.4f) {
+                show.breakdownPick = renderer.requested;
+                show.breakdownIntentEnergy = pendingIntent.energy;
+            } else if (!timed && barNo >= 26) {
+                show.breakdownIntentEnergy = pendingIntent.energy;
+            }
+        }
+        if (pending >= 0) --pending;
+        const RendererModel::Frame frame = renderer.frame();
+        if (asked && show.switchAt < 0.0f) {
+            if (frame.switched) {
+                show.switchAt = t;
+                show.atSwitch = frame;
+                show.gridAtSwitch = renderer.grid;
+                const int state = renderer.grid.known ? static_cast<int>(std::lround(f.sectionState)) : -1;
+                show.dropEvent = transition_choice::eventOf(renderer.hold.cause(), state);
+            } else if (frame.sceneWorked) {
+                show.stagedAfterDrop = true;
+            }
+        }
+    }
+    return show;
+}
+
+// The warm's own life (viz/director/DropWarm): held through the build and kKeepSeconds after, then let go and handed
+// back once for eviction; a pause lets it go at once (nothing stays pinned while nothing draws); an export warms
+// nothing; a warm whose build gave up quietly is not tried again until the build is over.
+void theWarmLetsGo() {
+    const float dt = 1.0f / 60.0f;
+    std::string named = "a";
+    const auto foresee = [&named] { return named; };
+    drop_warm::Warm w;
+    w.step(true, true, dt, foresee);
+    check(w.id() == "a", "a build names the drop's style");
+    for (int i = 0; i < 60; ++i) w.step(true, false, dt, foresee);
+    check(w.id() == "a" && w.takeLetGo().empty(), "held a second past the build");
+    for (int i = 0; i < 4 * 60; ++i) w.step(true, false, dt, foresee);
+    check(w.id().empty(), "let go kKeepSeconds after it");
+    check(w.takeLetGo() == "a" && w.takeLetGo().empty(), "and handed back once, to be evicted");
+    w.step(true, true, dt, foresee);
+    w.clear();
+    check(w.id().empty() && w.takeLetGo() == "a", "a pause or a memory trim lets it go at once");
+    w.step(true, true, dt, foresee);
+    w.step(false, true, dt, foresee);
+    check(w.id().empty(), "an export warms nothing");
+    w.takeLetGo();
+    w.step(true, true, dt, foresee);
+    w.abandon();
+    for (int i = 0; i < 120; ++i) w.step(true, true, dt, foresee);
+    check(w.id().empty(), "a warm abandoned (its build would error or block) is not tried again during the build");
+    named = "b";
+    for (int i = 0; i < 40; ++i) w.step(true, true, dt, foresee);
+    check(w.id() == "b", "another foreseen style is");
+    named = "a";
+    for (int i = 0; i < 5 * 60; ++i) w.step(true, false, dt, foresee);
+    w.step(true, true, dt, foresee);
+    check(w.id() == "a", "after the build, the abandoned style may be tried again");
+}
+
+// The build-to-drop show (R5c), red then green: while Form says build the drop's style is foreseen and warmed; at the
+// drop Auto picks that very style, and its change lands on the frame Auto asks for it, inside the drop's beat, on a
+// frame that builds and compiles nothing, as a drop's fast transition. As R5a left it the drop's style is built only
+// after the drop. A breakdown asks for a calmer style than the drop brought; with no tempo nothing is foreseen.
+void aDropLandsOnItsBeatWarm() {
+    float dropEnergy = 0.0f;
+    float breakdownEnergy = 0.0f;
+    int breakdowns = 0;
+    const float beat = 60.0f / 128.0f;
+    for (const uint64_t seed : {3ull, 11ull, 29ull, 47ull, 83ull}) {
+        const std::string tag = "seed " + std::to_string(seed) + ": ";
+        const Show warm = playShow(seed, true, true);
+        check(warm.dropAt > 0.0f && warm.askedAt > warm.dropAt && warm.switchAt > 0.0f, tag + "the drop came, Auto asked, its change landed");
+        check(!warm.warmAtDrop.empty() && warm.warmWholeAtDrop, tag + "the drop's style was warmed, whole, before the drop");
+        check(warm.dropPick == warm.warmAtDrop, tag + "and the drop's pick is that very style (" + warm.dropPick + " / " + warm.warmAtDrop + ")");
+        check(!warm.stagedAfterDrop && warm.switchAt == warm.askedAt, tag + "it lands on the frame Auto asks for it, building nothing after the drop");
+        check(warm.switchAt - warm.dropAt <= beat, tag + "within the drop's beat (" + std::to_string(warm.switchAt - warm.dropAt) + " s)");
+        check(warm.atSwitch.compiles == 0 && !warm.atSwitch.sceneWorked, tag + "on a frame that compiles and builds nothing");
+        check(warm.dropEvent == transition_choice::Event::Drop, tag + "as a drop's fast transition");
+        check(warm.dropIntentEnergy == director::kDropEnergy, tag + "the drop asked for the top energy");
+        dropEnergy += style_energy::of(warm.dropPick);
+        if (!warm.breakdownPick.empty()) {
+            breakdownEnergy += style_energy::of(warm.breakdownPick);
+            ++breakdowns;
+        }
+        check(warm.breakdownIntentEnergy >= 0.0f && warm.breakdownIntentEnergy < 0.4f, tag + "the breakdown asked for a calm style");
+
+        const Show cold = playShow(seed, false, true);
+        check(cold.dropPick == warm.dropPick, tag + "R5a picks the same drop style");
+        check(cold.stagedAfterDrop && cold.switchAt > warm.switchAt, tag + "but builds it only after the drop, and lands later (" +
+                                                                         std::to_string(cold.switchAt - cold.dropAt) + " s after it)");
+        check(cold.atSwitch.compiles == 0 && !cold.atSwitch.sceneWorked, tag + "still on a frame that builds nothing (R5a's hold)");
+
+        std::printf("%sdrop style %s (energy %.2f): warmed lands %.3f s after the drop, R5a %.3f s; breakdown style %s (%.2f)\n", tag.c_str(),
+                    warm.dropPick.c_str(), static_cast<double>(style_energy::of(warm.dropPick)), static_cast<double>(warm.switchAt - warm.dropAt),
+                    static_cast<double>(cold.switchAt - cold.dropAt), warm.breakdownPick.c_str(), static_cast<double>(style_energy::of(warm.breakdownPick)));
+        const Show untimed = playShow(seed, true, false);
+        check(!untimed.everWarm, tag + "no tempo: nothing is foreseen or warmed");
+        check(untimed.dropIntentEnergy == -1.0f && untimed.breakdownIntentEnergy == -1.0f, tag + "and no energy is asked: R5a's steps");
+    }
+    check(breakdowns == 5 && breakdownEnergy / 5.0f + 0.2f < dropEnergy / 5.0f,
+          "a breakdown's styles run calmer than the drops' (" + std::to_string(breakdownEnergy / std::max(1, breakdowns)) + " vs " +
+              std::to_string(dropEnergy / 5.0f) + ")");
+}
+
 // Kills a random pick's program lingering in the transitions' stager: a pick is warmed, the switch comes before it
 // compiles (so the change crossfades), and the next pick is warmed. Nothing asks for the first one again, so once the
 // stager is idle its program joins the LRU (and leaves with its eviction) instead of staying until release().
@@ -668,6 +919,8 @@ int main() {
     atMostOneBlockingCompilePerFrameAcrossBothStagers();
     anOrphanedPickDoesNotLingerInTheStager();
     aScheduledChangeIsWarmBeforeItsMark();
+    aDropLandsOnItsBeatWarm();
+    theWarmLetsGo();
     if (failures != 0) {
         std::printf("%d transition programs check(s) failed\n", failures);
         return 1;

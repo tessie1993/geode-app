@@ -19,6 +19,7 @@
 #include "sound/Harmony.hpp"
 #include "viz/CameraRig.hpp"
 #include "viz/director/Director.hpp"
+#include "viz/modulation/VisualSafety.hpp"
 
 using geode::sound::Emotion;
 using geode::viz::CameraRig;
@@ -651,6 +652,36 @@ void testAxesScaleTheCamera() {
     f.hardCut = 1.0f;
     rig.step(p, {}, 1.0f / 60.0f, false, true, &f);
     check(rig.cuts() == 0, "with Chaos all the way down a big moment does not cut");
+    rig.cutOnDrop();
+    rig.step(p, {}, 1.0f / 60.0f, false, true, &f);
+    check(rig.cuts() == 0, "nor does a drop's change");
+
+    // A drop's style change cuts the camera on the next step, once; never under Reduced Motion, nor right after another.
+    f.hardCut = 0.0f;
+    const auto stepped = [&](CameraRig& r, bool reduced) {
+        for (int i = 0; i < 90; ++i) r.step(p, {}, 1.0f / 60.0f, reduced, true, &f);
+    };
+    CameraRig drop;
+    stepped(drop, false);
+    drop.cutOnDrop();
+    drop.step(p, {}, 1.0f / 60.0f, false, true, &f);
+    check(drop.cuts() == 1, "a drop's change cuts the camera");
+    stepped(drop, false);
+    check(drop.cuts() == 1, "once");
+    drop.cutOnDrop();
+    f.hardCut = 1.0f;
+    drop.step(p, {}, 1.0f / 60.0f, false, true, &f);
+    check(drop.cuts() == 2, "the next drop's, a second and more later, cuts again (one cut, with the music's on that frame)");
+    f.hardCut = 0.0f;
+    drop.cutOnDrop();
+    drop.step(p, {}, 1.0f / 60.0f, false, true, &f);
+    check(drop.cuts() == 2, "not again within a second of a cut");
+    CameraRig calm;
+    stepped(calm, true);
+    calm.cutOnDrop();
+    calm.step(p, {}, 1.0f / 60.0f, true, true, &f);
+    stepped(calm, true);
+    check(calm.cuts() == 0, "Reduced Motion: no cut");
 }
 
 // The look is an offset on the user's dials, so a slider at either end of its range must not be
@@ -1157,7 +1188,7 @@ void testBuildLeansIn() {
     Directed flat;
     flat.configure({1.0f, 9});
     Player s{flat, song};
-    s.direct({1.0f, 9}, tuned("lean_speed=0\nlean_closer=0\nlean_rough=0\n"), "");
+    s.direct({1.0f, 9}, tuned("lean_speed=0\nlean_closer=0\nlean_rough=0\nlean_energy=0\n"), "");
     s.play(20.0f);
     const Director::Axes still = flat.axes();
     s.state = GEODE_SECTION_BUILD;
@@ -1295,6 +1326,118 @@ void testLeanAndArcGlideWithNoTempo() {
 // The style each moment asks for (Director::styleIntent): a new section the next along from the style on
 // screen; a returning section its own first style, stepped on by its returns; a drop into a new section a
 // leap; Styles progress off says so.
+// Match energy and the build-to-drop show, as the director sees them. A new section asks its style for the music's
+// energy (a breakdown calm, a verse between), a drop for the top; a build is heard and the drop's moment is foreseen,
+// the very intent the drop then makes (what the renderer warms); the build turns the Build knob up and the look a
+// little more intense, within the safety caps. With no tempo there is no Form to read: no energy, nothing foreseen.
+void testEnergyAndTheDropShow() {
+    using Kind = vd::StyleIntent::Kind;
+    Directed d;
+    d.configure({1.0f, 41});
+    Player p{d, Song{"ionian", 0, 0.85f, 128.0f, 0.6f, 0.2f}};
+    p.direct({1.0f, 41}, nullptr, "first_style");
+    p.play(16.0f);
+    check(d.sectionEnergy() > 0.4f && d.energyLean().strength > 0.0f && d.energyLean().target == d.sectionEnergy(),
+          "a verse asks for a middling energy, and Auto's draws lean to it (" + std::to_string(d.sectionEnergy()) + ")");
+    p.state = GEODE_SECTION_BREAKDOWN;
+    newSection(p, 1);
+    const float calm = d.styleIntent().energy;
+    check(d.styleIntent().kind == Kind::Progress && calm >= 0.0f && calm < 0.4f && d.styleIntent().match > 0.0f,
+          "a breakdown's new section asks its style to be calm (" + std::to_string(calm) + ")");
+    p.style = "calm_style";
+    p.state = GEODE_SECTION_VERSE;
+    p.play(8.0f);
+    newSection(p, 2);
+    check(d.styleIntent().energy > calm + 0.15f, "a verse's asks for more (" + std::to_string(d.styleIntent().energy) + ")");
+    p.style = "verse_style";
+    p.play(8.0f);
+    check(!d.building(), "no build heard yet");
+
+    // The build: heard at once, and the drop's moment foreseen.
+    const SceneParams rest;
+    const SceneParams before = d.applyAxes(rest);
+    p.state = GEODE_SECTION_BUILD;
+    p.toDownbeat();
+    p.step(p.next());
+    check(d.building(), "Form's build is heard");
+    const vd::StyleIntent foreseen = d.foreseenDrop();
+    check(foreseen.kind == Kind::Leap && foreseen.drop && foreseen.from == "verse_style" && foreseen.energy == vd::kDropEnergy,
+          "the drop's moment is foreseen: a leap, a drop, for the top energy");
+    p.play(4.0f * 240.0f / 128.0f + 0.5f);
+    check(d.lean() == 1.0f && d.foreseenDrop() == foreseen, "through the build it stays the same");
+    const SceneParams leant = d.applyAxes(rest);
+    check(leant.knobBuild > before.knobBuild + 0.1f && leant.knobBuild <= 1.0f, "the build turns the Build knob up (" + std::to_string(leant.knobBuild) + ")");
+    check(leant.intensity > before.intensity && leant.intensity - before.intensity < 0.25f, "and the look a little more intense");
+    check(leant.speed > before.speed, "and faster");
+    SceneParams turned = rest;
+    turned.knobBuild = 0.9f;
+    check(d.applyAxes(turned).knobBuild <= 1.0f && d.applyAxes(turned).knobBuild > 0.9f, "a knob turned up keeps its turn, never past the top");
+    for (const bool reduced : {false, true}) {
+        const SceneParams safe = geode::viz::safety::apply(leant, reduced);
+        check(safe.bloom <= geode::viz::safety::kMaxBloom && safe.intensity <= 1.25f, "within the safety caps");
+        if (reduced) check(safe.speed <= leant.speed, "and Reduced Motion still turns it down");
+    }
+    // The drop, opening a section, as Form fires it (dropSection's steps, with Form's state moved to the drop).
+    p.toDownbeat();
+    p.state = GEODE_SECTION_DROP;
+    GeodeSoundFrame dropped = p.next();
+    dropped.drop = 1.0f;
+    dropped.sectionChange = 1.0f;
+    p.step(dropped);
+    check(d.styleIntent() == foreseen, "the drop makes the very moment foreseen: its style was warm");
+    const float letting = d.applyAxes(rest).knobBuild;
+    check(d.lean() == 0.0f && letting > before.knobBuild + 0.05f && letting <= leant.knobBuild,
+          "the drop takes the lean away at once, but the Build knob lets go over the drop's fade (" + std::to_string(letting) + ")");
+    p.play(0.25f);
+    const float half = d.applyAxes(rest).knobBuild;
+    check(half < letting && half > before.knobBuild, "gliding down");
+    p.play(0.3f);
+    check(d.applyAxes(rest).knobBuild == before.knobBuild, "and home within half a second");
+    p.toDownbeat();
+    p.section = 6;
+    p.step(p.next());
+
+    // A build the tuning leaves alone turns no knob.
+    Directed flat;
+    flat.configure({1.0f, 41});
+    Player q{flat, Song{"ionian", 0, 0.85f, 128.0f, 0.6f, 0.2f}};
+    q.direct({1.0f, 41}, tuned("lean_build=0\n"), "first_style");
+    q.play(16.0f);
+    q.state = GEODE_SECTION_BUILD;
+    q.play(6.0f);
+    check(flat.applyAxes(rest).knobBuild == rest.knobBuild, "lean_build at 0: the Build knob stays");
+
+    // No tempo: Form cannot be read, and the director asks nothing of a style's energy (as before energy was matched).
+    Directed none;
+    none.configure({1.0f, 41});
+    Player n{none, Song{"ionian", 0, 0.85f, 128.0f, 0.6f, 0.2f}};
+    n.direct({1.0f, 41}, nullptr, "first_style");
+    const auto untimed = [&](float seconds) {
+        for (const float end = n.t + seconds; n.t < end;) {
+            GeodeSoundFrame f = n.next();
+            f.bpm = 0.0f;
+            f.beatConf = 0.0f;
+            n.step(f);
+        }
+    };
+    untimed(20.0f);
+    n.state = GEODE_SECTION_BUILD;
+    untimed(4.0f);
+    check(none.sectionEnergy() < 0.0f && !none.energyLean().on() && !none.building() && none.foreseenDrop().kind == Kind::None,
+          "no tempo: no energy asked, no build heard, nothing foreseen");
+    untimed(80.0f);
+    check(none.styleIntent().kind == Kind::Progress && none.styleIntent().energy < 0.0f, "and a long stretch's step is the plain one");
+
+    // Auto Director off: nothing leans and nothing is foreseen.
+    Directed off;
+    off.configure({0.0f, 41});
+    Player o{off, Song{"ionian", 0, 0.85f, 128.0f, 0.6f, 0.2f}};
+    o.play(16.0f);
+    o.state = GEODE_SECTION_BUILD;
+    o.play(2.0f);
+    check(!off.energyLean().on() && off.foreseenDrop().kind == Kind::None, "off: no lean, nothing foreseen");
+}
+
 void testStyleIntents() {
     using Kind = vd::StyleIntent::Kind;
     Directed d;
@@ -1778,6 +1921,7 @@ int main() {
     testSongArc();
     testLeanAndArcGlideWithNoTempo();
     testStyleIntents();
+    testEnergyAndTheDropShow();
     testTuningTable();
     testLooksLandOnTheBar();
     testLooksWaitForANearPhrase();

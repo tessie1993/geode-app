@@ -165,9 +165,13 @@ change_gate_test | core | core/tests/change_gate_test.cpp |
 auto_switch_test | stub-mt | core/tests/auto_switch_test.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp \
     core/util/Sha256.cpp |
 # Auto's no-repeat bag: no style twice until the pool has played, none refused or quarantined, seeded; the
-# director's steps pass the played ones.
-style_bag_test | stub | core/tests/style_bag_test.cpp core/viz/director/DirectorStyle.cpp core/viz/styles/catalogue/Catalogue.cpp \
-    core/viz/styles/catalogue/StyleCatalog.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp |
+# director's steps pass the played ones; the music's energy leans the draws without breaking the round.
+style_bag_test | stub | core/tests/style_bag_test.cpp core/viz/director/DirectorStyle.cpp core/viz/director/StyleEnergy.cpp core/viz/director/DirectorTuning.cpp \
+    core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp |
+# Every style's energy (viz/director/StyleEnergy) against core/tests/style_energy.txt, the one table of the tags, and the
+# weighting the draws lean by.
+style_energy_test | core | core/tests/style_energy_test.cpp core/viz/director/StyleEnergy.cpp core/viz/styles/catalogue/Catalogue.cpp \
+    core/viz/styles/catalogue/StyleCatalog.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp | core/tests/style_energy.txt
 # The raw-PCM hand-off: each pushed block reaches the scenes once, so a paused pulse decays.
 pcm_handoff_test | core | core/tests/pcm_handoff_test.cpp |
 # The PCM ingest ring: random chunk sizes and a mid-stream rate change, every sample once, in order, with its rate; the C ABI.
@@ -257,8 +261,9 @@ layer_blend_test | stub | core/tests/layer_blend_test.cpp core/viz/modulation/Vi
 layer_pick_test | core | core/tests/layer_pick_test.cpp core/viz/LayerPick.cpp core/viz/LayerState.cpp \
     core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp |
 # Auto Director's style at its moments: a return's own family stepped on, the next along the catalogue, a drop's leap, stay; never random.
-director_style_test | stub | core/tests/director_style_test.cpp core/viz/director/DirectorStyle.cpp core/viz/styles/catalogue/Catalogue.cpp \
-    core/viz/styles/catalogue/StyleCatalog.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp |
+# With the music's energy, a step or a leap leans toward it (a breakdown calmer, a drop intense); without, as before.
+director_style_test | stub | core/tests/director_style_test.cpp core/viz/director/DirectorStyle.cpp core/viz/director/StyleEnergy.cpp \
+    core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp |
 # Settings › Audio's saved tuning as the engine hears it: clamped, an older save without the trim, any other length the defaults.
 sound_tuning_test | stub | core/tests/sound_tuning_test.cpp core/api/geode_sound_api.cpp core/sound/Tuning.cpp |
 # Phone tilt to camera look (#755): baseline capture and recapture, the yaw wrap at +-pi, the clamp, the recentre.
@@ -293,11 +298,13 @@ transition_library_test | core | core/tests/transition_library_test.cpp core/uti
 # The transition programs over a faked GL context: a library transition compiles in stager steps, never on the frame
 # that asks for it (an export builds inline), each step within the slice the frame has left; the scenes' and the
 # transitions' stagers take turns, one blocking compile a frame and none on a switch frame; one that fails to build
-# is tried once per context, a rebuilt one gets its params again.
+# is tried once per context, a rebuilt one gets its params again. The build-to-drop show through the real director and
+# Auto's pick: the drop's style warmed during the build lands on the drop's beat building nothing; a breakdown calmer.
 transition_programs_test | fakegl | core/tests/transition_programs_test.cpp core/viz/passes/Transition.cpp \
     core/viz/gl/Program.cpp core/viz/gl/ProgramStager.cpp core/util/Sha256.cpp core/viz/glsl/ShaderSource.cpp \
     core/viz/modulation/VisualSafety.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/modulation/Lfo.cpp \
-    core/util/Json.cpp |
+    core/util/Json.cpp core/viz/director/Director.cpp core/viz/director/DirectorTuning.cpp core/viz/director/DirectorStyle.cpp \
+    core/viz/director/StyleEnergy.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp |
 # The uniform value cache: an unchanged upload is skipped, a changed one sent, a rebuilt program starts empty.
 uniform_memo_test | fakegl | core/tests/uniform_memo_test.cpp |
 # The style knobs' upload (StyleKnobs.hpp): sent to a program that reads uKnob once per change, never to one that does not;

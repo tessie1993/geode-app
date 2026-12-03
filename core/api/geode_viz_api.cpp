@@ -18,46 +18,48 @@
 #include "api/geode_api.h"
 #include "api/geode_ingest_handles.hpp"
 #include "api/geode_modulation_api.h"
+#include "api/geode_responder_api.h"
 #include "api/geode_text_out.hpp"
 #include "api/geode_record_handles.hpp"
 #include "api/geode_viz_internal.hpp"
 #include "sound/Tuning.hpp"
 #include "sound/hop/SharedAnalysis.hpp"
 #include "util/WorkHint.hpp"
-#include "viz/Catalogue.hpp"
+#include "viz/styles/catalogue/Catalogue.hpp"
 #include "audio/ingest/LayerMix.hpp"
-#include "viz/AutoDraw.hpp"
-#include "viz/AutoPlan.hpp"
-#include "viz/Director.hpp"
-#include "viz/DirectorReach.hpp"
-#include "viz/DirectorStyle.hpp"
-#include "viz/GyroLook.hpp"
-#include "viz/TapAlong.hpp"
-#include "viz/NoteResponse.hpp"
+#include "viz/director/AutoPlan.hpp"
+#include "viz/director/Director.hpp"
+#include "viz/director/DirectorReach.hpp"
+#include "viz/director/DirectorStyle.hpp"
+#include "viz/director/StyleBag.hpp"
+#include "viz/input/GyroLook.hpp"
+#include "viz/input/TapAlong.hpp"
 #include "viz/LayerPick.hpp"
 #include "viz/LayerState.hpp"
-#include "viz/LookSnapshot.hpp"
-#include "viz/MacroBank.hpp"
-#include "viz/ModDocument.hpp"
-#include "viz/ModState.hpp"
-#include "viz/ModTargets.hpp"
-#include "viz/ReactionDna.hpp"
-#include "viz/ReactionResolve.hpp"
+#include "viz/looks/LookSnapshot.hpp"
+#include "viz/modulation/MacroBank.hpp"
+#include "viz/modulation/ModDocument.hpp"
+#include "viz/modulation/ModState.hpp"
+#include "viz/modulation/ModTargets.hpp"
+#include "viz/modulation/ReactionDna.hpp"
+#include "viz/modulation/ReactionResolve.hpp"
+#include "viz/modulation/ReactionText.hpp"
+#include "viz/modulation/Responder.hpp"
 #include "viz/Renderer.hpp"
-#include "viz/SceneRegistry.hpp"
+#include "viz/styles/catalogue/SceneRegistry.hpp"
 #include "viz/SceneResidency.hpp"
-#include "viz/ShaderSource.hpp"
-#include "viz/Transition.hpp"
-#include "viz/TransitionChoice.hpp"
-#include "viz/TransitionLibrary.hpp"
-#include "viz/VisualSafety.hpp"
+#include "viz/glsl/ShaderSource.hpp"
+#include "viz/passes/Transition.hpp"
+#include "viz/director/TransitionChoice.hpp"
+#include "viz/passes/TransitionLibrary.hpp"
+#include "viz/modulation/VisualSafety.hpp"
 #include "viz/frame/LiveFps.hpp"
 #include "viz/frame/LiveFrame.hpp"
-#include "viz/frame/Pacer.hpp"
+#include "viz/frame/PresentTime.hpp"
 #include "viz/frame/RecordTap.hpp"
 #include "viz/frame/CastTee.hpp"
-#include "viz/ShaderOverrides.hpp"
-#include "viz/frame/WallpaperWindow.hpp"
+#include "viz/glsl/ShaderOverrides.hpp"
+#include "viz/gl/StyleQuarantine.hpp"
 
 struct geode_viz {
     geode_viz(AAssetManager* assets, std::string cacheDir) : renderer(assets, std::move(cacheDir)) {
@@ -87,8 +89,11 @@ struct geode_viz {
             castTee = std::move(now);
         }
         if (!castTee) return;
+        // Stamped when the viewer sees the frame, as the picture and the sound are: the copy cadence (one per cast frame) then
+        // counts the stage's presentations, which are evenly spaced, not its draws, which jitter. The cast's own clock sets
+        // the stream's PTS, so the stamp paces nothing downstream.
         const auto since = std::chrono::steady_clock::now().time_since_epoch();
-        castTee->publish(fbo, width, height, std::chrono::duration_cast<std::chrono::nanoseconds>(since).count());
+        castTee->publish(fbo, width, height, geode::viz::frame::listenAtNs(std::chrono::duration_cast<std::chrono::nanoseconds>(since).count(), presentNs));
     }
 
     // Shake to screenshot (geode_viz_still_request): the finished visual read back once, flipped to rows
@@ -145,7 +150,7 @@ struct geode_viz {
     // (Renderer::onSurfaceCreated forgets GL objects and the stages' motion, never what the shell set), so the
     // shell never sends the look again for a new surface.
     geode::viz::frame::LiveFrame live;
-    // The time the last live frame was drawn at (seconds, CLOCK_BOOTTIME), so the next never runs back. GL thread only.
+    // The time the last live frame was drawn at (seconds, CLOCK_MONOTONIC), so the next never runs back. GL thread only.
     double liveSeconds = 0.0;
     // The shell's whole look as set last (geode_viz_set_look), so only the parts that differ reach the renderer; a new
     // handle starts with none, so it gets the whole look. lookLock: the compare and its sets never interleave.
@@ -213,9 +218,6 @@ static_assert(LfoEngine::kSlots == GEODE_LFO_SLOTS);
 static_assert(AdsrEngine::kCount == GEODE_ADSR_SLOTS);
 static_assert(ReactionEngine::kRoutes == GEODE_REACT_ROUTES);
 static_assert(ReactionEngine::kConfigFloats == GEODE_REACT_ROUTE_FLOATS);
-static_assert(frame::edge_glow::kFloats == GEODE_EDGE_GLOW_FLOATS);
-static_assert(frame::wallpaper::kOffsetFloats == GEODE_WALLPAPER_OFFSETS);
-static_assert(frame::kEventClearOnly == GEODE_FRAME_CLEAR_ONLY);
 static_assert(frame::kEventLiquidChanged == GEODE_FRAME_LIQUID_CHANGED);
 static_assert(frame::kEventErrorChanged == GEODE_FRAME_ERROR_CHANGED);
 static_assert(frame::kEventDirectorMoment == GEODE_FRAME_DIRECTOR_MOMENT);
@@ -233,11 +235,10 @@ static_assert(static_cast<int>(layer_state::Source::Director) == GEODE_LAYER_SOU
 static_assert(static_cast<int>(layer_state::Source::Macro) == GEODE_LAYER_SOURCE_MACRO);
 static_assert(layer_state::kSources == 3);
 
-// A live frame's time: CLOCK_BOOTTIME, since boot with deep sleep counted, the clock SystemClock.elapsedRealtimeNanos
-// reads, so the picture's clock runs on as it did when the shell stamped each frame.
-double bootSeconds() {
+// The picture's clock: CLOCK_MONOTONIC, the clock the vsync's frame time and expected presentation time are on.
+double monotonicSeconds() {
     timespec ts{};
-    clock_gettime(CLOCK_BOOTTIME, &ts);
+    clock_gettime(CLOCK_MONOTONIC, &ts);
     return static_cast<double>(ts.tv_sec) + static_cast<double>(ts.tv_nsec) * 1e-9;
 }
 
@@ -317,10 +318,6 @@ const char* geode_viz_param_name(int index) {
 void geode_viz_set_params(geode_viz* v, const float* values, int count) {
     if (!v || !values || count != SceneParams::kFieldCount) return;
     SceneParams p = SceneParams::fromWire(values);
-    // Quality never adapts downward in an export: its wall-clock frame time is the encoder's pace.
-    // The renderer takes this one value: a second setParams of the raw wire used to follow and put
-    // the user's switch back, so an export's fluid lowered its quality whenever the encoder was slow.
-    if (v->offline.load(std::memory_order_relaxed)) p.fluidAutoQuality = false;
     {
         std::lock_guard<std::mutex> lock(v->reactLock);
         v->reactions.setSeed(p.reactSeed);
@@ -414,6 +411,8 @@ void geode_viz_feed_ring(geode_viz* v, const geode_pcm_ring* ring) {
     const geode_playout* playout = ring->playout.load(std::memory_order_acquire);
     // A ring no sink plays is not the player's: its engine never takes the player's source, fade or boundary.
     v->renderer.setFedPlayersRing(playout != nullptr);
+    // The output mix (a Visualizer's 8-bit snapshots, after the volume) is never heard through the automatic gain.
+    v->renderer.setFedOutputMix(ring->kind == GEODE_PCM_RING_OUTPUT_MIX);
     // Read where the viewer sees the frame, not where it starts drawing: a frame waits in the swap queue.
     const int64_t limit = geode_playout_listen_limit(playout, geode::viz::frame::listenAtNs(nowNs, v->presentNs));
     // The ring is analysed once, on its own thread, ahead of the speaker, for every renderer hearing it; this
@@ -466,6 +465,34 @@ void geode_shader_override_set(const char* style_id, const char* fragment_source
     if (style_id) geode::viz::shader_overrides::set(style_id, fragment_source ? fragment_source : "");
 }
 
+void geode_style_quarantine_deaths(const int* pids, const int64_t* times_ms, const int* verdicts, int count) {
+    using geode::viz::StyleDeaths;
+    std::vector<StyleDeaths::Death> deaths;
+    for (int i = 0; pids && times_ms && verdicts && i < count; ++i) {
+        const auto verdict = verdicts[i] == GEODE_DEATH_CRASH   ? StyleDeaths::Verdict::Crash
+                             : verdicts[i] == GEODE_DEATH_OTHER ? StyleDeaths::Verdict::Other
+                                                                : StyleDeaths::Verdict::Unknown;
+        deaths.push_back({pids[i], static_cast<long long>(times_ms[i]), verdict});
+    }
+    StyleDeaths::process().tell(std::move(deaths));
+}
+
+int geode_style_quarantine_suspects(const char* cache_dir, int* out, int capacity) {
+    if (!cache_dir) return 0;
+    const std::vector<int> pids = geode::viz::StyleQuarantine::suspectPids(cache_dir);
+    for (int i = 0; out && i < capacity && i < static_cast<int>(pids.size()); ++i) out[i] = pids[static_cast<size_t>(i)];
+    return static_cast<int>(pids.size());
+}
+
+void geode_style_quarantine_free_styles(const char* ids) {
+    std::vector<std::string> list;
+    std::istringstream lines(ids ? ids : "");
+    for (std::string id; std::getline(lines, id);) {
+        if (!id.empty()) list.push_back(id);
+    }
+    geode::viz::FreeStyles::process().set(std::move(list));
+}
+
 size_t geode_shader_override(const char* style_id, char* out, size_t capacity) {
     if (!style_id) return 0;
     const std::string source = geode::viz::shader_overrides::get(style_id);
@@ -497,8 +524,8 @@ const char* geode_transition_picker(AAssetManager* assets) {
 int geode_live_fps_choices(const float* rates, int count, int* out, int capacity) {
     static_assert(geode::viz::frame::kLiveFpsDefault == GEODE_LIVE_FPS_DEFAULT);
     static_assert(geode::viz::frame::kLiveFpsFollow == GEODE_LIVE_FPS_FOLLOW);
-    // Every rung, then Follow device.
-    static_assert(static_cast<int>(geode::viz::frame::kLiveFpsRungs.size()) + 1 == GEODE_LIVE_FPS_MAX_CHOICES);
+    // Every rate, then Follow device.
+    static_assert(geode::viz::frame::kLiveFpsMaxRates + 1 == GEODE_LIVE_FPS_MAX_CHOICES);
     return geode::viz::frame::liveFpsChoices(rates, std::max(count, 0), out, std::max(capacity, 0));
 }
 
@@ -506,19 +533,8 @@ int geode_live_fps_cap(int stored_fps, const float* rates, int count) {
     return geode::viz::frame::liveFpsCap(stored_fps, rates, std::max(count, 0));
 }
 
-double geode_pacer_on_vsync(long long* state, long long frame_time_ns, float cap_fps) {
-    namespace frame = geode::viz::frame;
-    static_assert(frame::kPacerStateLongs == GEODE_PACER_STATE_LONGS);
-    static_assert(sizeof(long long) == sizeof(int64_t));
-    auto* wire = reinterpret_cast<int64_t*>(state);
-    static_assert(frame::kPacerCapSlot == GEODE_PACER_CAP_SLOT);
-    static_assert(frame::kPacerPacedSlot == GEODE_PACER_PACED_SLOT);
-    frame::PacerState s = frame::unpack(wire);
-    // Follow device takes its cap from the panel the state has measured (frame::followCapFps).
-    const float cap = frame::pacerCapFps(s, cap_fps);
-    const double dt = frame::Pacer::onVsync(s, frame_time_ns, cap);
-    frame::pack(s, wire);
-    return dt;
+float geode_live_fps_refresh(int fps, const float* rates, int count) {
+    return geode::viz::frame::refreshRateFor(fps, rates, std::max(count, 0));
 }
 
 void geode_memory_trim(int android_level) {
@@ -526,14 +542,6 @@ void geode_memory_trim(int android_level) {
     geode::viz::SceneResidency::trimSignal().request(trim);
     // The signal is read inside a frame; a stage that draws none is told on its own thread.
     if (trim != geode::viz::MemoryTrim::None) geode::api::trimStages();
-}
-
-void geode_pacer_resume(long long* state) {
-    namespace frame = geode::viz::frame;
-    auto* wire = reinterpret_cast<int64_t*>(state);
-    frame::PacerState s = frame::unpack(wire);
-    frame::Pacer::resume(s);
-    frame::pack(s, wire);
 }
 
 }  // extern "C"
@@ -549,13 +557,55 @@ ModDocument reactionsOf(const char* reactions, unsigned mask) {
     return doc;
 }
 
+// The Event Responder's rows and responses in a saved reactions text. No text (or one saved before they existed) has
+// none; the page's edits start a new style's from geode_resp_default_text.
+responder::Config responderConfigOf(const char* reactions) {
+    responder::Config config;
+    if (reactions) reactiontext::decodeResponses(reactions, config);
+    return config;
+}
+
+// The style's routes of the matrix that sit on `row`, as listed responses (GEODE_RESP_ORIGIN_STYLE), appended to `out`.
+int appendStyleDefaults(const responder::Config& config, const RouteArray& playing, int count, int row, std::vector<float>& out) {
+    int added = 0;
+    for (int i = 0; i < count; ++i) {
+        const ReactRoute& r = playing[static_cast<size_t>(i)];
+        if (!r.styleDefault || responder::rowOfSource(r.source) != row) continue;
+        responder::Response d;
+        d.enabled = r.enabled && !responder::isMuted(config, static_cast<int>(r.source), static_cast<int>(r.target));
+        d.row = row;
+        d.target = r.target;
+        d.amount = r.amount;
+        d.strength = r.curve;
+        d.fadeIn = r.attackSeconds;
+        d.hold = 0.0f;
+        d.fadeOut = r.releaseSeconds;
+        d.drive = r.mode == ReactMode::Follow ? responder::DriveMode::Follow : responder::DriveMode::Once;
+        const size_t at = out.size();
+        out.resize(at + static_cast<size_t>(responder::kListValues));
+        responder::fieldValues(d, out.data() + at);
+        out[at + static_cast<size_t>(responder::kFieldCount)] = static_cast<float>(static_cast<int>(responder::Origin::StyleDefault));
+        out[at + static_cast<size_t>(responder::kFieldCount) + 1] = static_cast<float>(i);
+        out[at + static_cast<size_t>(responder::kFieldCount) + 2] = static_cast<float>(static_cast<int>(r.source));
+        out[at + static_cast<size_t>(responder::kFieldCount) + 3] = static_cast<float>(static_cast<int>(r.target));
+        ++added;
+    }
+    return added;
+}
+
+int copyFloats(const std::vector<float>& values, float* out, int capacity) {
+    const int n = out ? std::min(static_cast<int>(values.size()), std::max(capacity, 0)) : 0;
+    for (int i = 0; i < n; ++i) out[i] = values[static_cast<size_t>(i)];
+    return n;
+}
+
 // Before a render: what plays, worked out again only when the scene, seed, routes or mask changed.
 void syncReactions(geode_viz* v) {
     RouteArray routes{};
     const std::uint32_t mask = v->renderer.handMask();
     std::lock_guard<std::mutex> lock(v->reactLock);
     HandRoutes user = v->userHand;
-    user.mask = user.user ? (mask & hand::kAll) : 0u;
+    user.user = user.user && hand::owns(mask);
     v->reactions.setHand(user);
     if (v->reactions.resolve(routes)) v->renderer.setReactionRoutes(routes);
 }
@@ -563,17 +613,15 @@ void syncReactions(geode_viz* v) {
 // The live frame's stages, bound to one renderer and this frame's ring (frame::LiveFrame keeps the order).
 class VizStages final : public frame::LiveStages {
 public:
-    VizStages(geode_viz& v, const geode_pcm_ring* ring, int64_t vsyncNs, int64_t presentNs, float pacedFps, bool mayRepeat)
-        : v_(v), ring_(ring), vsyncNs_(vsyncNs), pacedFps_(pacedFps) {
+    VizStages(geode_viz& v, const geode_pcm_ring* ring, int64_t presentNs, bool mayRepeat) : v_(v), ring_(ring) {
         v_.presentNs = presentNs;
         v_.mayRepeat = mayRepeat;
     }
 
     void setPacedFps(float pacedFps, float capFps) override { v_.renderer.setPacedFps(pacedFps, capFps); }
     void applyQuality(const frame::UserQuality& q) override {
-        v_.renderer.setUserQuality(q.renderScale, q.marchScale, q.postFx);
+        v_.renderer.setUserQuality(q.marchScale, q.postFx);
     }
-    void clearToBlack() override { v_.renderer.clearToBlack(0); }
     int takeLiquidMode() override { return v_.renderer.takeLiquidMode(); }
     void gyroReset() override {
         const GyroLook::Look look = v_.gyro.reset();
@@ -592,20 +640,13 @@ public:
     bool frameRepeated() override { return v_.renderer.frameRepeated(); }
 
 private:
-    // The frame's time: the vsync it was asked for at, on the boot clock, so the step is the vsyncs' own spacing and
-    // not the thread hop's jitter; with no vsync (the cast's fallback) the clock at the draw. Never earlier than the
-    // last frame's, and never later than now. A vsync older than 1.5 draw intervals is stale (the stage was behind):
-    // the step is then the clock at the draw, the time that really passed (frame::freshAgoSeconds).
+    // The frame's time: when the display is expected to show it (the stage's pacer, stage/SwapPace's PresentClock),
+    // so the picture's step is the presentations' own spacing and not the draw's jitter. The stage gives every frame one
+    // (a still frame no pacer asked for included); only a caller outside the stage (geode_viz_frame) has none and draws at
+    // the clock now. Never earlier than the last frame's.
     double frameSeconds() {
-        const double boot = bootSeconds();
-        double seconds = boot;
-        if (vsyncNs_ > 0) {
-            timespec mono{};
-            clock_gettime(CLOCK_MONOTONIC, &mono);
-            const double ago = static_cast<double>(mono.tv_sec) + static_cast<double>(mono.tv_nsec) * 1e-9 -
-                               static_cast<double>(vsyncNs_) * 1e-9;
-            seconds = boot - frame::freshAgoSeconds(ago, pacedFps_);
-        }
+        double seconds = monotonicSeconds();
+        if (v_.presentNs > 0) seconds = static_cast<double>(v_.presentNs) * 1e-9;
         seconds = std::max(seconds, v_.liveSeconds);
         v_.liveSeconds = seconds;
         return seconds;
@@ -613,12 +654,8 @@ private:
 
     geode_viz& v_;
     const geode_pcm_ring* ring_;
-    int64_t vsyncNs_;
-    float pacedFps_;
 };
 
-static_assert(kMomentCount == GEODE_MUSIC_MOMENTS);
-static_assert(kMusicActionCount == GEODE_MUSIC_ACTIONS);
 static_assert(hand::kAll == GEODE_HAND_ALL && hand::kUnclaimed == GEODE_HAND_UNCLAIMED);
 
 }  // namespace
@@ -626,13 +663,13 @@ static_assert(hand::kAll == GEODE_HAND_ALL && hand::kUnclaimed == GEODE_HAND_UNC
 // The two below are defined by qualified name, so each must match its declaration in api/geode_viz_internal.hpp:
 // a drift is a compile error here, not a new overload that geode_stage_api.cpp fails to link against.
 
-// geode_viz_frame for a frame a vsync asked for (declared in api/geode_viz_internal.hpp): vsyncNs, CLOCK_MONOTONIC,
-// is the vsync's frame time, the picture's clock for this frame; 0 draws at the clock now. presentNs, CLOCK_MONOTONIC, is when
-// the display is expected to show it (0: none); the sound is read there. Not part of the C ABI.
-int geode::api::vizFrameAt(geode_viz* v, const geode_pcm_ring* ring, float pacedFps, float capFps, int64_t vsyncNs, int64_t presentNs, bool mayRepeat) {
+// geode_viz_frame for a frame the stage's pacer asked for (declared in api/geode_viz_internal.hpp): presentNs,
+// CLOCK_MONOTONIC, is when the display is expected to show it, the picture's clock for this frame and where the sound
+// is read; 0 draws at the clock now. Not part of the C ABI.
+int geode::api::vizFrameAt(geode_viz* v, const geode_pcm_ring* ring, float pacedFps, float capFps, int64_t presentNs, bool mayRepeat) {
     if (!v) return 0;
     try {
-        VizStages stages(*v, ring, vsyncNs, presentNs, pacedFps, mayRepeat);
+        VizStages stages(*v, ring, presentNs, mayRepeat);
         return static_cast<int>(v->live.run(stages, pacedFps, capFps));
     } catch (...) {
         // Nothing to tell the shell this frame; the next one starts over.
@@ -640,9 +677,9 @@ int geode::api::vizFrameAt(geode_viz* v, const geode_pcm_ring* ring, float paced
     }
 }
 
-// The cap "Adapt to frame time" paces the stage to instead of the user's, 0 for none (declared in
-// api/geode_viz_internal.hpp). Not part of the C ABI.
-float geode::api::vizGovernedCapFps(const geode_viz* v) { return v ? v->renderer.governedCapFps() : 0.0f; }
+void geode::api::vizRestartClock(geode_viz* v) {
+    if (v) v->renderer.restartClock();
+}
 
 // geode_viz_still_read without the copy (declared in api/geode_viz_internal.hpp): the still's buffer itself is
 // handed over. False, nothing touched, when none is ready. Render thread. Not part of the C ABI.
@@ -679,10 +716,14 @@ void geode_viz_set_adsrs(geode_viz* v, const char* adsrs) {
 
 void geode_viz_set_reactions(geode_viz* v, const char* reactions) {
     if (!v) return;
-    // The mask is filled in before each render (syncReactions).
-    const ModDocument doc = reactionsOf(reactions, 0u);
-    std::lock_guard<std::mutex> lock(v->reactLock);
-    v->userHand = doc.hand;
+    // Read as the user's list; the hand mask decides before each render whether it plays (syncReactions).
+    const ModDocument doc = reactionsOf(reactions, GEODE_HAND_ALL);
+    {
+        std::lock_guard<std::mutex> lock(v->reactLock);
+        v->userHand = doc.hand;
+    }
+    // The Event Responder's rows and responses ride in the same text; the renderer latches them for its next frame.
+    v->renderer.setResponses(responderConfigOf(reactions));
 }
 
 void geode_hand_set(unsigned mask, int has_user) { hand::setGlobal(static_cast<std::uint32_t>(mask), has_user != 0); }
@@ -695,9 +736,9 @@ int geode_mod_routes_playing(const char* style_id, int seed, const char* reactio
 int geode_mod_reactions_edit(const char* style_id, int seed, const char* reactions, unsigned mask, int op, int a, int b,
                              float value, char* out, int capacity, unsigned* out_mask) {
     ModDocument doc = reactionsOf(reactions, mask);
-    if (style_id) doc.editReactions(dnaOf(style_id, seed), style_id, op, a, b, value);
+    if (style_id) doc.editReactions(dnaOf(style_id, seed), op, a, b, value);
     const std::string routes = doc.reactionsText();
-    // No routes of the user's own: every moment is the style's DNA again.
+    // No routes of the user's own: the style's DNA plays again.
     if (out_mask) *out_mask = routes.empty() ? 0u : doc.handMask();
     return geode::api::textOut(routes, out, capacity);
 }
@@ -707,23 +748,89 @@ void geode_mod_state_reactions_edit(const char* style_id, int seed, int op, int 
     const StyleDna dna = dnaOf(style_id, seed);
     auto& s = modstate::shared();
     std::lock_guard<std::mutex> lock(s.lock);
-    s.state.editReactions(dna, style_id, op, a, b, value);
+    s.state.editReactions(dna, op, a, b, value);
     const modstate::Hand held = s.state.hand();
     hand::setGlobal(held.mask, held.user);
 } catch (...) {
 }
 
-int geode_mod_music_state(const char* style_id, int seed, const char* reactions, unsigned mask, float* out, int capacity) {
+int geode_resp_rows(const char* reactions, const char* style_id, int seed, unsigned mask, float* out, int capacity) try {
     if (!style_id) return 0;
-    return reactionsOf(reactions, mask).musicValues(dnaOf(style_id, seed), out, capacity);
+    const ModDocument doc = reactionsOf(reactions, mask);
+    const responder::Config config = reactions ? responderConfigOf(reactions) : responder::newStyleConfig();
+    RouteArray playing{};
+    const int count = mergeHand(doc.hand, dnaOf(style_id, seed), playing);
+    std::vector<float> values(static_cast<size_t>(responder::kRows * GEODE_RESP_ROW_VALUES));
+    for (int row = 0; row < responder::kRows; ++row) {
+        float* o = values.data() + row * GEODE_RESP_ROW_VALUES;
+        std::vector<float> styled;
+        o[0] = config.rowOn[static_cast<size_t>(row)] ? 1.0f : 0.0f;
+        o[1] = static_cast<float>(responder::rowCount(config, row));
+        o[2] = static_cast<float>(appendStyleDefaults(config, playing, count, row, styled));
+        int muted = 0;
+        for (size_t at = 0; at < styled.size(); at += static_cast<size_t>(responder::kListValues)) muted += styled[at] > 0.5f ? 0 : 1;
+        o[3] = static_cast<float>(muted);
+    }
+    return copyFloats(values, out, capacity);
+} catch (...) {
+    return 0;
 }
 
-unsigned geode_mod_recipe_state(int recipe, const char* style_id, int seed, const char* reactions, unsigned mask) {
-    if (!style_id) return 0u;
-    return reactionsOf(reactions, mask).recipeState(dnaOf(style_id, seed), style_id, recipe);
+int geode_resp_values(const char* reactions, const char* style_id, int seed, unsigned mask, int row, float* out,
+                      int capacity) try {
+    if (!style_id || row < 0 || row >= responder::kRows) return 0;
+    const ModDocument doc = reactionsOf(reactions, mask);
+    const responder::Config config = reactions ? responderConfigOf(reactions) : responder::newStyleConfig();
+    RouteArray playing{};
+    const int count = mergeHand(doc.hand, dnaOf(style_id, seed), playing);
+    std::vector<float> values;
+    for (int i = 0; i < config.count; ++i) {
+        const responder::Response& r = config.responses[static_cast<size_t>(i)];
+        if (r.row != row) continue;
+        const size_t at = values.size();
+        values.resize(at + static_cast<size_t>(responder::kListValues));
+        responder::fieldValues(r, values.data() + at);
+        values[at + static_cast<size_t>(responder::kFieldCount)] = static_cast<float>(static_cast<int>(responder::Origin::User));
+        values[at + static_cast<size_t>(responder::kFieldCount) + 1] = -1.0f;
+        values[at + static_cast<size_t>(responder::kFieldCount) + 2] = -1.0f;
+        values[at + static_cast<size_t>(responder::kFieldCount) + 3] = -1.0f;
+    }
+    appendStyleDefaults(config, playing, count, row, values);
+    return copyFloats(values, out, capacity);
+} catch (...) {
+    return 0;
 }
 
-unsigned geode_music_actions_for(const char* style_id) { return style_id ? modtargets::musicActionsFor(style_id) : 0u; }
+void geode_viz_response_preview(geode_viz* v, const float* values, int count) try {
+    if (!v || !values || count < responder::kFieldCount) return;
+    // The fields go through the edit's own checks, so a card's values land as the page's edits would.
+    responder::Config card;
+    responder::addResponse(card, responder::Response{});
+    constexpr int kRowField = static_cast<int>(responder::Field::Row);
+    responder::setField(card, 0, 0, kRowField, values[kRowField]);
+    const int row = card.responses[0].row;
+    for (int field = 0; field < responder::kFieldCount; ++field) {
+        if (field != kRowField) responder::setField(card, row, 0, field, values[field]);
+    }
+    v->renderer.previewResponse(card.responses[0]);
+} catch (...) {
+}
+
+int geode_viz_responder_status(geode_viz* v, float* out, int capacity) try {
+    if (!v || !out) return 0;
+    const responder::Status s = v->renderer.responderStatus();
+    std::vector<float> values(static_cast<size_t>(GEODE_RESP_STATUS_VALUES));
+    for (int row = 0; row < responder::kRows; ++row) values[static_cast<size_t>(row)] = s.lit[static_cast<size_t>(row)];
+    values[GEODE_RESP_STATUS_COST] = static_cast<float>(s.cost);
+    values[GEODE_RESP_STATUS_BUDGET] = static_cast<float>(s.budget);
+    values[GEODE_RESP_STATUS_LEVEL] = static_cast<float>(s.level);
+    values[GEODE_RESP_STATUS_ACTIVE] = static_cast<float>(s.active);
+    values[GEODE_RESP_STATUS_DROPPED] = static_cast<float>(s.dropped);
+    values[GEODE_RESP_STATUS_ROUTES] = static_cast<float>(s.enabledRoutes);
+    return copyFloats(values, out, capacity);
+} catch (...) {
+    return 0;
+}
 
 void geode_director_set(int on, float amount, long long seed) {
     director::setGlobal(on != 0, amount, static_cast<uint64_t>(seed));
@@ -773,13 +880,7 @@ const char* geode_director_tuning_with(const char* tuning, int index, float valu
 }
 
 int geode_auto_pick_among(const char* ids, int on_screen, int director_moment) {
-    const std::string pool = text(ids);
-    if (director_moment != 0) {
-        const int pick = director::pickStyle(pool, on_screen);
-        if (pick != director::kNoIntent) return pick;
-    }
-    const int count = pool.empty() ? 0 : static_cast<int>(std::count(pool.begin(), pool.end(), '\n')) + 1;
-    return auto_draw::pick(count, on_screen);
+    return director::autoPick(text(ids), on_screen, director_moment != 0, director::global().seed);
 }
 
 const char* geode_auto_draw(const char* locked_styles, const char* current_style, const char* preset_styles,
@@ -797,8 +898,13 @@ const char* geode_auto_draw(const char* locked_styles, const char* current_style
         return out;
     };
     const auto locked = lines(locked_styles);
-    const auto pool = auto_plan::pool(lines(geode_catalogue_style_ids(GEODE_STYLE_AUTO_DRAW)),
-                                      std::set<std::string>(locked.begin(), locked.end()), text(current_style),
+    // A quarantined style the user's own shader draws builds that shader: Auto may draw it.
+    std::set<std::string> overridden;
+    for (const auto& [id, source] : shader_overrides::snapshot()) {
+        if (!source.empty()) overridden.insert(id);
+    }
+    const auto pool = auto_plan::pool(lines(geode_catalogue_style_ids(GEODE_STYLE_AUTO_DRAW)), auto_plan::refused(locked, overridden),
+                                      text(current_style),
                                       lines(preset_styles), preset_on_screen, sources);
     const int pick = geode_auto_pick_among(pool.ids.c_str(), pool.onScreen, (sources & GEODE_AUTO_DRAW_KEEP_LOOK) ? 1 : 0);
     if (pick < 0 || pick >= static_cast<int>(pool.entries.size())) return nullptr;
@@ -813,8 +919,6 @@ const char* geode_auto_draw(const char* locked_styles, const char* current_style
     picked = std::string(ids.substr(at, ids.find('\n', at) - at));
     return picked.c_str();
 }
-
-void geode_note_response_set(int enabled) { note_response::setGlobal(enabled != 0); }
 
 void geode_layer_set(const char* layer) { layer_state::set(layer_state::decode(text(layer))); }
 
@@ -948,13 +1052,10 @@ const char* geode_viz_look_defaults(void) {
     return defaults.c_str();
 }
 
-void geode_viz_set_quality(geode_viz* v, float render_scale, float march_scale, int post_fx) {
-    if (v) v->live.setQuality(frame::UserQuality{render_scale, march_scale, post_fx != 0});
+void geode_viz_set_quality(geode_viz* v, float march_scale, int post_fx) {
+    if (v) v->live.setQuality(frame::UserQuality{march_scale, post_fx != 0});
 }
 
-void geode_viz_set_adaptive(geode_viz* v, int on) {
-    if (v) v->renderer.setAdaptive(on != 0);
-}
 
 int geode_viz_frame(geode_viz* v, const geode_pcm_ring* ring, float paced_fps, float cap_fps) {
     return geode::api::vizFrameAt(v, ring, paced_fps, cap_fps, 0);
@@ -993,22 +1094,6 @@ void geode_viz_set_ui_blur_region(geode_viz* v, float left, float top, float rig
     region.strength = strength;
     region.cornerPx = corner_px;
     v->renderer.setUiBlurRegion(region);
-}
-
-void geode_viz_set_edge_glow(geode_viz* v, const float* opts, int count) {
-    if (!v) return;
-    v->renderer.setEdgeGlow(geode::viz::frame::edge_glow::parse(opts, count));
-}
-
-void geode_wallpaper_window(float surface_w, float surface_h, float display_w, float display_h,
-                            const float* offsets, int count, float* out) {
-    if (!out) return;
-    namespace wp = geode::viz::frame::wallpaper;
-    const wp::Window w = wp::window(surface_w, surface_h, display_w, display_h, wp::parseOffsets(offsets, count));
-    out[0] = w.left;
-    out[1] = w.top;
-    out[2] = w.width;
-    out[3] = w.height;
 }
 
 int geode_viz_knows(geode_viz* v, const char* scene_id) {
@@ -1106,8 +1191,6 @@ void geode_viz_cut(geode_viz* v) {
 void geode_viz_render(geode_viz* v, double time_seconds, uint32_t target_fbo) {
     if (!v) return;
     syncReactions(v);
-    // A recording copies these frames into a fixed-rate video: "Adapt to frame time" leaves them as the user set.
-    v->renderer.setGovernorHeld(v->recorder != nullptr);
     v->recordPtsNs = v->recorder
         ? v->recorder->frame(geode_record_now_ns(), v->renderer.width(), v->renderer.height())
         : -1;
@@ -1117,8 +1200,10 @@ void geode_viz_render(geode_viz* v, double time_seconds, uint32_t target_fbo) {
     v->renderer.render(time_seconds, target_fbo);
     const GeodeSoundFrame& heard = v->renderer.soundFrame();
     std::lock_guard<std::mutex> lock(v->tapLock);
-    v->tapAlong.frame(static_cast<double>(geode_record_now_ns()) * 1e-9, heard.beatPhase, heard.bpm, heard.beatConf,
-                      heard.presence);
+    // The beat phase is the sound the viewer hears when the frame is shown (read at the present time), so it holds at that
+    // time, not at the draw's: a tap compares its own time with this one.
+    v->tapAlong.frame(static_cast<double>(geode::viz::frame::listenAtNs(geode_record_now_ns(), v->presentNs)) * 1e-9, heard.beatPhase,
+                      heard.bpm, heard.beatConf, heard.presence);
 }
 
 void geode_viz_still_request(geode_viz* v) {
@@ -1187,9 +1272,11 @@ void geode_viz_release_scenes(geode_viz* v) {
 }
 
 void geode_viz_trim_spares(geode_viz* v) {
+    if (!v) return;
+    v->renderer.pauseQuarantine();
     // Without a current context (the surface already gone) every GL delete is a no-op: the scenes would be
     // forgotten while their objects stayed in the kept context. Then nothing is shed here.
-    if (!v || eglGetCurrentContext() == EGL_NO_CONTEXT) return;
+    if (eglGetCurrentContext() == EGL_NO_CONTEXT) return;
     v->renderer.trimSpares();
 }
 

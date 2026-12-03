@@ -1,4 +1,4 @@
-// Host-side checks for the saved text of the user's reaction routes (core/viz/ReactionText):
+// Host-side checks for the saved text of the user's reaction routes (core/viz/modulation/ReactionText):
 // text an earlier build saved reads back the same, version line, dropped lines, defaults, clamps, the 12-route cap. Built and run by CI
 // (.github/workflows/native-host-tests.yml, "Reaction text host tests"); no GL.
 #include <cstdio>
@@ -6,9 +6,9 @@
 #include <string>
 #include <vector>
 
-#include "viz/Lfo.hpp"
-#include "viz/ReactionText.hpp"
-#include "viz/Reactions.hpp"
+#include "viz/modulation/Lfo.hpp"
+#include "viz/modulation/ReactionText.hpp"
+#include "viz/modulation/Reactions.hpp"
 
 using namespace geode::viz;
 
@@ -115,6 +115,7 @@ void unknownNames() {
                              "true|KICK|NONE|FOLLOW|0.3|LINEAR|0.05|0.3\n"
                              "true|KICK|PULSE|FOLLOW|0.3|LINEAR|0.05|0.3\n"
                              "true|KICK|GLITCH|FOLLOW|0.3|LINEAR|0.05|0.3\n"
+                             "true|KICK|PIXELATE|FOLLOW|0.3|LINEAR|0.05|0.3\n"
                              "maybe|HAT|TWIST|WOBBLE|0.4|SQUIGGLE|0.05|0.3");
     check(d.count == 1, "an unknown source or target, or the target NONE, drops the route");
     if (d.count != 1) return;
@@ -149,14 +150,14 @@ void numbers() {
 }
 
 void cap() {
-    const std::vector<Route> many(40, Route{true, ReactSource::Kick, LfoTarget::Zoom, ReactMode::Follow, 0.3f, ModCurve::Linear, 0.05f, 0.3f});
+    const std::vector<Route> many(ReactionEngine::kRoutes + 8, Route{true, ReactSource::Kick, LfoTarget::Zoom, ReactMode::Follow, 0.3f, ModCurve::Linear, 0.05f, 0.3f});
     const std::vector<float> packed = pack(many);
     const std::string text = reactiontext::encode(packed.data(), static_cast<int>(many.size()));
     int lines = 1;
     for (char c : text) lines += c == '\n' ? 1 : 0;
     check(lines == ReactionEngine::kRoutes + 1, "encode writes at most the matrix's routes");
     std::string longText = "reactions/2";
-    for (int i = 0; i < 40; ++i) longText += "\ntrue|KICK|ZOOM|FOLLOW|0.3|LINEAR|0.05|0.3";
+    for (int i = 0; i < ReactionEngine::kRoutes + 8; ++i) longText += "\ntrue|KICK|ZOOM|FOLLOW|0.3|LINEAR|0.05|0.3";
     check(decode(longText).count == ReactionEngine::kRoutes, "decode reads at most the matrix's routes");
 }
 
@@ -166,6 +167,42 @@ void encodeSkipsWhatItCannotName() {
     packed[kFloats + 5] = 77.0f;
     const std::string text = reactiontext::encode(packed.data(), 2);
     check(text == "reactions/2\ntrue|SNARE_2|WARP|FOLLOW|0.6|LINEAR|0.03|0.45", "an unknown source is left out, an unknown curve is Linear");
+}
+
+// Routes on the appended sources (the beat-grid waves, the band spikes) save and read back by name.
+void appendedSourcesRoundTrip() {
+    const std::vector<Route> routes = {
+        {true, ReactSource::BeatSin4, LfoTarget::Zoom, ReactMode::Follow, 0.4f, ModCurve::Smooth, 0.0f, 0.0f},
+        {true, ReactSource::BassSpike, LfoTarget::Warp, ReactMode::Follow, 0.8f, ModCurve::Linear, 0.02f, 0.25f},
+    };
+    const std::vector<float> packed = pack(routes);
+    const std::string text = reactiontext::encode(packed.data(), static_cast<int>(routes.size()));
+    check(text == "reactions/2\ntrue|BEAT_SIN_4|ZOOM|FOLLOW|0.4|SMOOTH|0|0\ntrue|BASS_SPIKE|WARP|FOLLOW|0.8|LINEAR|0.02|0.25",
+          "the new sources save by name: " + text);
+    const Decoded d = decode(text);
+    check(d.count == 2 && std::memcmp(d.routes, packed.data(), packed.size() * sizeof(float)) == 0, "and read back to the same routes");
+    const Decoded tri = decode("reactions/2\ntrue|BEAT_TRI_8|TWIST|SPIN|0.3|LINEAR|0.05|0.3\ntrue|PHRASE_RAMP|SWAY|FOLLOW|1|LINEAR|0|0");
+    check(tri.count == 2 && tri.at(0)[1] == static_cast<float>(ReactSource::BeatTri8) && tri.at(1)[1] == static_cast<float>(ReactSource::PhraseRamp),
+          "a saved text naming them reads them");
+}
+
+// A route to a style knob (the targets past the legacy table) saves under the knob's field name and reads back to it;
+// the retired PULSE still drops its route and never lands on knobPulse.
+void styleKnobRoutesRoundTrip() {
+    const auto pulse = static_cast<LfoTarget>(modtable::kLegacyCount);
+    const auto space = static_cast<LfoTarget>(modtable::kLegacyCount + 5);
+    const std::vector<Route> routes = {
+        {true, ReactSource::Kick, pulse, ReactMode::Jump, 0.5f, ModCurve::Linear, 0.02f, 0.3f},
+        {true, ReactSource::BassSpike, space, ReactMode::Follow, -0.25f, ModCurve::Smooth, 0.1f, 0.5f},
+    };
+    const std::vector<float> packed = pack(routes);
+    const std::string text = reactiontext::encode(packed.data(), static_cast<int>(routes.size()));
+    check(text == "reactions/2\ntrue|KICK|knobPulse|JUMP|0.5|LINEAR|0.02|0.3\ntrue|BASS_SPIKE|knobSpace|FOLLOW|-0.25|SMOOTH|0.1|0.5",
+          "a knob route saves by the knob's name: " + text);
+    const Decoded d = decode(text);
+    check(d.count == 2 && std::memcmp(d.routes, packed.data(), packed.size() * sizeof(float)) == 0, "and reads back to the same routes");
+    const Decoded old = decode("reactions/2\ntrue|KICK|PULSE|FOLLOW|0.3|LINEAR|0.05|0.3");
+    check(old.count == 0, "the retired PULSE target is still dropped");
 }
 
 }  // namespace
@@ -178,6 +215,8 @@ int main() {
     numbers();
     cap();
     encodeSkipsWhatItCannotName();
+    appendedSourcesRoundTrip();
+    styleKnobRoutesRoundTrip();
     if (failures) {
         std::printf("%d reaction text check(s) failed\n", failures);
         return 1;

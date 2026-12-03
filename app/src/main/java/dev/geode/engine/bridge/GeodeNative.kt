@@ -1,6 +1,6 @@
 package dev.geode.engine.bridge
 
-// The JNI declarations of geode_jni.cpp, and the one that loads libgeode (CLAUDE.md). The other native files' declarations
+// The JNI declarations of geode_jni.cpp, and the one that loads libgeode. The other native files' declarations
 // are the sibling `*Native` objects of this package, one per JNI source file (geode_viz_jni.cpp's are split by topic).
 object GeodeNative {
     init {
@@ -176,11 +176,6 @@ object GeodeNative {
         enabled: Boolean,
     )
 
-    external fun dspSetLimiter(
-        handle: Long,
-        enabled: Boolean,
-    )
-
     /** Settings › Playback's pitch row (audio/dsp/PlaybackControls): the rate a shift of [semitones] plays at. */
     external fun playbackPitchRatio(semitones: Float): Float
 
@@ -262,7 +257,7 @@ object GeodeNative {
         channels: Int,
     ): Int
 
-    /** Mirrors GEODE_HAND_ALL: every moment and every unclaimed source, the whole list the user's. */
+    /** Mirrors GEODE_HAND_ALL: the user's own route list plays. */
     const val HAND_ALL: Int = 0x400003FF
 
     /** What to do with a track's bookmark at [positionMs] of [durationMs]: [BOOKMARK_IGNORE], [BOOKMARK_CLEAR] or [BOOKMARK_SAVE]. */

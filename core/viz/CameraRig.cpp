@@ -2,9 +2,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include "sound/DriveGain.hpp"
-#include "viz/VisualSafety.hpp"
+#include "viz/modulation/VisualSafety.hpp"
 
 namespace geode::viz {
 
@@ -87,6 +88,7 @@ void CameraRig::reset() {
     sinceCut_ = kCutGapSeconds;
     dollyKick_ = 0.0f;
     cuts_ = 0;
+    cutAsked_ = false;
     seed_ = 0x2545F491u;
 }
 
@@ -158,8 +160,9 @@ float CameraRig::flatDive(const SceneParams& p) {
 
 void CameraRig::step(const SceneParams& p, const LookInput& look, float dt, bool reducedMotion, bool bankFlat,
                      const GeodeSoundFrame* sound) {
-    // Same frame-time rule as viz/Reactions: non-finite is no time at all.
+    // Same frame-time rule as viz/modulation/Reactions: non-finite is no time at all.
     dt = std::isfinite(dt) ? std::clamp(dt, 0.0f, 0.1f) : 0.0f;
+    const bool cutAsked = std::exchange(cutAsked_, false);
     const float g = reducedMotion ? safety::kReducedMotionScale : 1.0f;
     // Every float read from p and look goes through finiteOr: a move reads as none, the lens as plain (1),
     // the smoothing as its default.
@@ -199,7 +202,10 @@ void CameraRig::step(const SceneParams& p, const LookInput& look, float dt, bool
         const Moves& m = moves_;
         // The director's Chaos axis shortens the gap between cuts (cut 2 = half) or stops them (cut 0).
         const float cutGap = m.cut > 0.05f ? kCutGapSeconds / m.cut : INFINITY;
-        if (val(s.hardCut) > 0.0f && sinceCut_ >= cutGap && amp > 0.0f) {
+        // A drop's style change asked for one (cutOnDrop): never under Reduced Motion, nor where the Chaos axis stops
+        // cuts, nor right after one the music made itself.
+        const bool dropCut = cutAsked && !reducedMotion && m.cut > 0.05f && sinceCut_ >= kDropCutGapSeconds;
+        if ((val(s.hardCut) > 0.0f && sinceCut_ >= cutGap && amp > 0.0f) || (dropCut && amp > 0.0f)) {
             cut = true;
             sinceCut_ = 0.0f;
             travel_ = std::fmod(travel_ + 40.0f + 160.0f * nextRandom(), kTravelWrap);

@@ -1,21 +1,19 @@
-// Host test of the scene params resolver (signal/Resolver), the chain as a whole rather than each stage
+// Host test of the scene params resolver (viz/resolver/Resolver), the chain as a whole rather than each stage
 // alone: that the director's look lies under the macro bank and an LFO moves on top of both, that reduced
 // motion is applied exactly once, that a resolver given explicit engine settings never hears the process
-// globals, that an export's settings latch (signal/EngineSettings, #350) holds its pin while the globals flip
+// globals, that an export's settings latch (viz/resolver/EngineSettings, #350) holds its pin while the globals flip
 // and decides the export's director as the free-taste rule says, that two resolvers given the same inputs
 // give the same bits over 600 frames, and that no stage can push the luminance past safety::apply, which
-// runs last. Behaviour, not golden numbers: the stages' own maths is pinned by viz_math_test, director_test
-// and note_response_test.
+// runs last. Behaviour, not golden numbers: the stages' own maths is pinned by viz_math_test and director_test.
 // Then, for #528's mutants: parity with the old chain (main's Renderer::resolveParams before #344) bit for
-// bit over seeded random setups, the preset morph and param fade by hand-worked frames, the motion field
-// before the clamp, the style moments, disabled stages as exact identity, and live beside export.
-// Then the macro bank (viz/MacroBank, process-wide through geode_macro_bank_set): its offset reaches the
+// bit over seeded random setups, the preset morph and param fade by hand-worked frames, the style moments, disabled stages as exact identity, and live beside export.
+// Then the macro bank (viz/modulation/MacroBank, process-wide through geode_macro_bank_set): its offset reaches the
 // resolved params, an export's pin keeps the bank it was pinned with, and the director never touches it.
 // Then a wave and an envelope on a macro knob (LfoTarget::Macro): they turn the knob where the bank runs, so the
 // knob's links move, the user's turn is never rewritten, safety stays last, 30/60/120 fps agree, silence holds still;
 // and "On a moment" (MomentWatch): a moment restarts a wave's cycle and fires an envelope, the same at any frame rate.
-// Built by CI (.github/workflows/android.yml, "Native host tests") with core/signal/Resolver.cpp,
-// core/signal/EngineSettings.cpp, core/sound/*.cpp and the GL-free stage sources it links (no GL header anywhere).
+// Built by CI (.github/workflows/android.yml, "Native host tests") with core/viz/resolver/Resolver.cpp,
+// core/viz/resolver/EngineSettings.cpp, core/sound/*.cpp and the GL-free stage sources it links (no GL header anywhere).
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -27,16 +25,15 @@
 #include <string>
 #include <vector>
 
-#include "signal/Resolver.hpp"
+#include "viz/resolver/Resolver.hpp"
 #include "sound/Harmony.hpp"
-#include "viz/CustomizeMap.hpp"
-#include "viz/Director.hpp"
-#include "viz/MacroBank.hpp"
-#include "viz/MotionField.hpp"
-#include "viz/NoteResponse.hpp"
-#include "viz/Palette.hpp"
-#include "viz/Reactions.hpp"
-#include "viz/VisualSafety.hpp"
+#include "viz/panel/CustomizeMap.hpp"
+#include "viz/director/Director.hpp"
+#include "viz/modulation/MacroBank.hpp"
+#include "viz/modulation/Slew.hpp"
+#include "viz/colour/Palette.hpp"
+#include "viz/modulation/Reactions.hpp"
+#include "viz/modulation/VisualSafety.hpp"
 
 using geode::signal::EngineSettings;
 using geode::signal::Resolver;
@@ -78,7 +75,7 @@ int scaleIndex(const char* id) {
 }
 
 // A steady, loud, major song at 132 bpm (director_test's happy song), with a kick on every onset so the
-// envelopes, the reactions and the note layer all have something to hear.
+// envelopes and the reactions all have something to hear.
 GeodeSoundFrame frame(float t) {
     GeodeSoundFrame f{};
     f.loudness = 0.85f;
@@ -144,11 +141,9 @@ int knobId(const char* name) {
     std::exit(1);
 }
 
-StyleContext style(const std::string& id, bool switched) {
+StyleContext style(const std::string& id, bool /*switched: a style change no longer reaches the chain*/) {
     StyleContext s;
     s.id = &id;
-    s.spin = 1.0f;
-    s.switched = switched;
     return s;
 }
 
@@ -222,7 +217,7 @@ void testOrder() {
     check(maxLfo > 0.2f, "an LFO moves on top of the director and the bank (peak " + std::to_string(maxLfo) + ")");
 }
 
-// The owner's two rules, held on the whole chain with Auto and Note & key reactions both on.
+// The owner's two rules, held on the whole chain with Auto on.
 //
 // "No colour narrowing": every colour param the scene is drawn with is the one the user set, through a
 // song with kicks, a melody, a drop and a new section. (Hue drift is the user's own Motion dial; it is
@@ -271,8 +266,6 @@ GeodeSoundFrame busy(float t, int i) {
 void testNoColourNarrowingNoFixedReactions() {
     EngineSettings s;
     s.director = {1.0f, 42};
-    s.notesOn = true;
-    s.noteEntropy = 0xABCDull;
     SceneParams requested;
     requested.palette = 6;
     requested.hueRange = 0.7f;
@@ -303,7 +296,6 @@ void testNoColourNarrowingNoFixedReactions() {
 
     auto coloured = std::make_unique<Resolver>();
     std::string strayed;
-    float knobTravel = 0.0f;
     const int frames = static_cast<int>(40.0f / kDt);
     float t = 0.0f;
     for (int i = 0; i < frames; ++i, t += kDt) {
@@ -314,11 +306,9 @@ void testNoColourNarrowingNoFixedReactions() {
         for (const char* name : kColour) {
             if (strayed.empty() && p.get(name) != requested.get(name)) strayed = name;
         }
-        for (float k : coloured->noteUniforms().knobs) knobTravel = std::max(knobTravel, std::fabs(k - 0.5f));
     }
     check(coloured->director().commits() >= 3 && coloured->director().weight() > 0.9f, "the director decided, at the drop and the section too");
-    check(coloured->notes().amount() > 0.9f && knobTravel > 0.2f, "the note layer is in and its knobs move");
-    check(strayed.empty(), "with Auto and Note & key on every colour param is the user's (strayed: " + strayed + ")");
+    check(strayed.empty(), "with Auto on every colour param is the user's (strayed: " + strayed + ")");
 
     SceneParams still = requested;
     still.motionAmount = still.motionBreath = still.motionDrift = still.motionHue = 0.0f;
@@ -386,14 +376,12 @@ void testReducedMotionOnce() {
     check(once, "reduced motion scales the fly-through and the dive exactly once");
 }
 
-// A rich setup, so every stage runs: the director, notes, LFOs, an envelope, user routes and the bank.
+// A rich setup, so every stage runs: the director, LFOs, an envelope, user routes and the bank.
 EngineSettings richSettings() {
     EngineSettings s;
     s.director = {1.0f, 7};
     s.bank = shared(turned({0.4f, -0.3f, 0.6f, -0.5f}));
-    s.notesOn = true;
-    s.handMask = hand::bit(geode::viz::Moment::Snare);
-    s.noteEntropy = 0x1234ABCDull;
+    s.handMask = hand::kAll;
     return s;
 }
 
@@ -432,13 +420,11 @@ void testPinnedAgainstGlobals() {
     for (int i = 0; i < 600; ++i, t += kDt) {
         const float x = (i % 3 == 0) ? 1.0f : -1.0f;
         macrobank::setGlobal(turned({x, -x, x, -x}));
-        geode::viz::note_response::setGlobal(i % 2 == 0);
         hand::setGlobal(i % 2 == 0 ? hand::kAll : 0u, true);
         geode::viz::director::setGlobal(i % 2 != 0, i % 2 == 0 ? 0.0f : 1.0f, static_cast<uint64_t>(i));
         same = same && sameBits(calm[static_cast<size_t>(i)], wire(r->step(requested, frame(t), kDt, s, style(kStyle, i == 0)).params));
     }
     macrobank::setGlobal(macrobank::defaultBank());
-    geode::viz::note_response::setGlobal(false);
     hand::setGlobal(0u, false);
     geode::viz::director::setGlobal(false, 0.0f, 0);
     check(same, "changing the process globals mid-run never reaches a resolver's frames");
@@ -476,24 +462,23 @@ void testDirectorForExport() {
     check(director::liveAmount(true, false, -1, true) == 0.0f, "free gets no taste from a position before the song");
 }
 
-// A pinned latch (an export, #350) keeps the macro bank, the Note & key switch, the hand mask and the director it
-// was pinned with, with no note entropy, while every process global flips each frame; a live latch follows
+// A pinned latch (an export, #350) keeps the macro bank, the hand mask and the director it
+// was pinned with while every process global flips each frame; a live latch follows
 // the globals. Reduced motion is the renderer's own and passes through either way.
 void testLatchPinnedAgainstGlobals() {
     using geode::signal::SettingsLatch;
     namespace director = geode::viz::director;
     const macrobank::Bank knobs = turned({0.5f, -0.5f, 0.25f, 1.0f});
-    const std::uint32_t snare = hand::bit(geode::viz::Moment::Snare);
+    const std::uint32_t whole = hand::kAll;
     macrobank::setGlobal(knobs);
-    geode::viz::note_response::setGlobal(true);
-    hand::setGlobal(snare, true);
+    hand::setGlobal(whole, true);
     // The live free taste has run out (amount 0), but a 30 s free export is still directed throughout.
     director::setGlobal(true, 0.0f, 42);
     SettingsLatch pinned;
     check(!pinned.pinned(), "a latch starts live");
     const std::uint32_t mask = pinned.pinForExport(false, 30'000);
     check(pinned.pinned(), "pinForExport pins the latch");
-    check(mask == snare, "the pin hands back the hand mask it pinned");
+    check(mask == whole, "the pin hands back the hand mask it pinned");
     SettingsLatch live;
     bool held = true;
     bool followed = true;
@@ -501,20 +486,18 @@ void testLatchPinnedAgainstGlobals() {
         const float x = (i % 3 == 0) ? 1.0f : -1.0f;
         const macrobank::Bank now = turned({x, -x, x, -x});
         macrobank::setGlobal(now);
-        geode::viz::note_response::setGlobal(i % 2 == 0);
         hand::setGlobal(i % 2 == 0 ? hand::kAll : 0u, true);
         director::setGlobal(i % 2 != 0, i % 2 == 0 ? 0.0f : 1.0f, static_cast<uint64_t>(i + 100));
         const bool reduced = i % 2 == 0;
         const EngineSettings p = pinned.latch(reduced);
-        held = held && p.bank && *p.bank == knobs && p.notesOn && p.handMask == snare && p.director.amount == 1.0f &&
-               p.director.seed == 42 && p.noteEntropy == 0 && p.reducedMotion == reduced && pinned.handMask() == snare;
+        held = held && p.bank && *p.bank == knobs && p.handMask == whole && p.director.amount == 1.0f &&
+               p.director.seed == 42 && p.reducedMotion == reduced && pinned.handMask() == whole;
         const EngineSettings l = live.latch(reduced);
-        followed = followed && l.bank && *l.bank == now && l.notesOn == (i % 2 == 0) && l.handMask == (i % 2 == 0 ? hand::kAll : 0u) &&
+        followed = followed && l.bank && *l.bank == now && l.handMask == (i % 2 == 0 ? hand::kAll : 0u) &&
                    l.director.amount == (i % 2 == 0 ? 0.0f : 1.0f) && l.director.seed == static_cast<uint64_t>(i + 100) &&
                    l.reducedMotion == reduced && live.handMask() == (i % 2 == 0 ? hand::kAll : 0u);
     }
     macrobank::setGlobal(macrobank::defaultBank());
-    geode::viz::note_response::setGlobal(false);
     hand::setGlobal(0u, false);
     director::setGlobal(false, 0.0f, 0);
     check(held, "a pinned latch never hears the process globals again");
@@ -528,7 +511,7 @@ void testLatchPinnedAgainstGlobals() {
     director::setGlobal(false, 0.0f, 0);
 }
 
-// Same inputs, same bits: params, camera moves and the note uniforms, over 600 frames
+// Same inputs, same bits: params and camera moves, over 600 frames
 // with a style switch halfway.
 void testDeterministic() {
     const EngineSettings s = richSettings();
@@ -541,21 +524,21 @@ void testDeterministic() {
     float t = 0.0f;
     bool same = true;
     int moments = 0;
+    geode::sound::Emotion feeling;
     for (int i = 0; i < 600; ++i, t += kDt) {
         GeodeSoundFrame f = frame(t);
         if (i == 400) f.sectionChange = 1.0f;
         if (i == 300) requested.zoom = 1.6f;
         const std::string& id = i < 300 ? kStyle : kOtherStyle;
         const StyleContext st = style(id, i == 0 || i == 300);
-        const Resolver::Frame& fa = a->step(requested, f, kDt, s, st);
-        const Resolver::Frame& fb = b->step(requested, f, kDt, s, st);
+        feeling.step(f, kDt);
+        const Resolver::Frame& fa = a->step(requested, f, kDt, s, st, &feeling.state());
+        const Resolver::Frame& fb = b->step(requested, f, kDt, s, st, &feeling.state());
         moments += fa.styleMoments;
         same = same && sameBits(wire(fa.params), wire(fb.params)) && fa.styleMoments == fb.styleMoments &&
-               std::memcmp(&fa.cameraMoves, &fb.cameraMoves, sizeof(fa.cameraMoves)) == 0 &&
-               std::memcmp(&a->noteUniforms(), &b->noteUniforms(), sizeof(geode::viz::NoteUniforms)) == 0;
+               std::memcmp(&fa.cameraMoves, &fb.cameraMoves, sizeof(fa.cameraMoves)) == 0;
     }
     check(same, "two resolvers given the same inputs give bit-identical frames over 600 frames");
-    check(a->notes().amount() > 0.5f, "the note layer is in");
     check(a->director().commits() >= 1, "the director decided (moments this run: " + std::to_string(moments) + ")");
 }
 
@@ -564,7 +547,6 @@ void testSafetyLast() {
     EngineSettings s;
     s.director = {1.0f, 3};
     s.bank = shared(turned({1.0f, 1.0f, 1.0f, 1.0f}));
-    s.notesOn = true;
     auto r = std::make_unique<Resolver>();
     std::array<LfoConfig, LfoEngine::kSlots> lfos{};
     lfos[0] = sineOn(LfoTarget::Brightness, 2.0f, 0.4f);
@@ -601,7 +583,7 @@ void testSafetyLast() {
 }
 
 // ---- The chain against its own spec (tests for #528) ------------------------------------------------------
-// Each case below names the mutants of signal/Resolver.cpp it kills. Expected values come from hand-worked
+// Each case below names the mutants of viz/resolver/Resolver.cpp it kills. Expected values come from hand-worked
 // literals, the safety module's published caps, or the old chain as it stood in Renderer::resolveParams
 // on main before #344 (the move this PR makes); never from the resolver itself.
 
@@ -625,7 +607,7 @@ struct Rng {
 
 // The per-frame chain as Renderer::resolveParams ran it before #344, the stages called in that order on
 // stages of its own, less what changed since: the owner's rules took out the director's palette and routes
-// and the note layer's params; the old macro knobs became the director's axes and then the user's bank
+// the note layer's params and the note and motion stages; the old macro knobs became the director's axes and then the user's bank
 // (step 2 of the macro bank); the camera's moves are director.moves(); the matrix hears the feeling the director
 // heard. The oracle takes the bank's reach per
 // frame from the style id, where the resolver caches it per style, so the cache is held to it too. The
@@ -636,8 +618,6 @@ struct OldChain {
     viz::ReactionEngine reactions;
     viz::Director director;
     int directorCommitsSeen = 0;
-    viz::NoteResponse notes;
-    viz::MotionField motionField;
     SceneParams displayedParams;
     float morphFadeSec = 0.0f;
     float morphRemainSec = 0.0f;
@@ -655,16 +635,11 @@ struct OldChain {
     }
     // Renderer::onSurfaceCreated's resets.
     void surfaceCreated() {
-        motionField.reset();
         reactions.reset();
         director.reset();
-        notes.reset();
     }
-    // Renderer::resolveActiveScene, on a new style.
-    void sceneSwitched(const std::string& id) { motionField.setVariant(viz::styleVariantSeed(id)); }
-
-    void resolve(const SceneParams& requested, const GeodeSoundFrame& soundFrame, float dt, const EngineSettings& s, float spin,
-                 const std::string& styleId) {
+    void resolve(const SceneParams& requested, const GeodeSoundFrame& soundFrame, const geode::sound::Emotion::State& heard,
+                 float dt, const EngineSettings& s, float spin, const std::string& styleId) {
         float morph;
         if (morphRemainSec > 0.0f) {
             morphRemainSec -= dt;
@@ -673,26 +648,15 @@ struct OldChain {
             morph = 0.0f;
         }
         const float fade = std::max(requested.paramFadeSec, morph);
-        displayedParams = fade <= 0.01f ? requested : viz::lerpParams(displayedParams, requested, std::clamp(dt / fade, 0.0f, 1.0f));
+        displayedParams = fade <= 0.01f ? requested : viz::lerpParams(displayedParams, requested, viz::slew::alpha(dt, fade));
         const viz::DirectorConfig directorConfig = s.director;
         director.configure(directorConfig);
-        director.step(soundFrame, dt);
+        director.step(soundFrame, heard, dt);
         styleMoments = 0;
         if (director.commits() != directorCommitsSeen) {
             directorCommitsSeen = director.commits();
             // A section or drop the director commits at, only while it drives (Director::styleMoment).
             if (director.styleMoment()) styleMoments += 1;
-        }
-        notes.configure({s.notesOn, directorConfig.seed ^ s.noteEntropy});
-        {
-            const SceneParams& own = displayedParams;
-            viz::NoteResponse::Inputs in;
-            in.pitch = own.notePitch;
-            in.intervals = own.noteIntervals;
-            in.tension = own.noteTension;
-            in.chords = own.noteChords;
-            in.drums = own.noteDrums;
-            notes.step(soundFrame, director.emotion(), in, dt);
         }
         const auto& envValues = adsr.tick(dt, soundFrame);
         AdsrEngine::lfoOffsets(adsr.configs, envValues, envRate, envDepth);
@@ -703,8 +667,8 @@ struct OldChain {
         AdsrEngine::apply(p, adsr.configs, envValues);
         reactions.tick(soundFrame, dt, &director.emotion());
         reactions.apply(p);
-        motionField.step(soundFrame, dt);
-        p = motionField.apply(p, s.reducedMotion, spin);
+        // Spin: a steady turn at 0.5 rad/s x the style's rate x the Spin dial x Speed, on a style that turns.
+        if (spin != 0.0f) p.rotation = std::clamp(p.rotation + 0.5f * spin * std::clamp(p.motionDrift, 0.0f, 1.0f) * p.speed, -3.0f, 3.0f);
         p = safety::apply(p, s.reducedMotion);
         params = p;
         // Renderer::stepCamera, after the chain.
@@ -781,10 +745,8 @@ EngineSettings randomSettings(Rng& g) {
     static constexpr float kAmounts[] = {0.0f, 0.5f, 1.0f, 1.0f};
     s.director.amount = kAmounts[g.below(4)];
     s.director.seed = g.raw64();
-    s.notesOn = g.coin();
     s.handMask = g.raw() & hand::kAll;
     s.reducedMotion = g.below(4) == 0;
-    s.noteEntropy = g.raw64();
     return s;
 }
 
@@ -849,20 +811,15 @@ float randomDt(Rng& g) {
     }
 }
 
-// Parity: the resolver gives the old chain's frames bit for bit (params, style moments, camera moves,
-// note uniforms) over 16 seeded runs of 900 frames, with configs, settings, requests,
+// Parity: the resolver gives the old chain's frames bit for bit (params, style moments, camera moves)
+// over 16 seeded runs of 900 frames, with configs, settings, requests,
 // style switches, preset morphs and new surfaces changing at random. Kills any two stages swapped (director/
-// director/axes/bank/LFO nesting, LFO/envelope, envelope/reactions, reactions/motion
-// field/safety), any stage dropped, the morph's x3 and <= 0, the fade's 0.01 cut, max, clamp and dt/fade,
-// the note seed's ^ entropy, the note inputs read from the faded
-// params, the style moments' Section || Drop and their reset each frame, the
-// camera moves read from the director's axes, the bank's reach per style, reducedMotion and spin passed to the motion field, the style
-// switch's variant, and every reset() of a stage.
-// The same frames also hold the flash caps (safety last) and, under reduced motion, the speed under
-// 0.4 x the motion field's top speed 4.
+// director/axes/bank/LFO nesting, LFO/envelope, envelope/reactions, reactions/safety), any stage dropped, the morph's x3 and <= 0, the fade's 0.01 cut, max, slew and dt/fade,
+// the style moments' Section || Drop and their reset each frame, the
+// camera moves read from the director's axes, the bank's reach per style, reducedMotion passed to the clamp, and every reset() of a stage.
+// The same frames also hold the flash caps (safety last).
 void testParityWithTheOldChain() {
     static const std::array<std::string, 3> kIds = {"neon_chrome_sea", "glow_vortex", "black_hole"};
-    static constexpr float kSpins[] = {1.0f, 0.0f, -0.5f};
     const float top = 1.0f + safety::kMaxFlashDepth + 1e-6f;
     int mismatchRuns = 0;
     int capBreaks = 0;
@@ -870,6 +827,7 @@ void testParityWithTheOldChain() {
     int switches = 0;
     int morphs = 0;
     int resets = 0;
+    static constexpr float kSpins[] = {1.0f, 0.0f, -0.5f};
     for (std::uint32_t seed = 1; seed <= 16; ++seed) {
         Rng g(seed);
         auto now = std::make_unique<Resolver>();
@@ -877,7 +835,8 @@ void testParityWithTheOldChain() {
         EngineSettings s = randomSettings(g);
         SceneParams requested = randomRequested(g);
         const std::string* id = nullptr;
-        float spin = 1.0f;
+        geode::sound::Emotion feeling;
+        float spin = 0.0f;
         float t = 0.0f;
         bool same = true;
         for (int i = 0; i < 900; ++i) {
@@ -900,13 +859,10 @@ void testParityWithTheOldChain() {
                 old->surfaceCreated();
                 ++resets;
             }
-            bool switched = false;
             if (i == 30 || g.below(120) == 0) {
                 id = &kIds[static_cast<size_t>(g.below(3))];
                 g.coin();  // once the palette wheel's pick; drawn still, so the runs keep their sequence
                 spin = kSpins[g.below(3)];
-                switched = true;
-                old->sceneSwitched(*id);
                 ++switches;
             }
             if (g.below(200) == 0) {
@@ -920,18 +876,17 @@ void testParityWithTheOldChain() {
             StyleContext st;
             st.id = id;
             st.spin = spin;
-            st.switched = switched;
-            const Resolver::Frame& a = now->step(requested, f, dt, s, st);
-            old->resolve(requested, f, dt, s, spin, id != nullptr ? *id : std::string());
+            // The engine's feeling, stepped on the same frames (the renderer hands its own in).
+            feeling.step(f, dt);
+            const Resolver::Frame& a = now->step(requested, f, dt, s, st, &feeling.state());
+            old->resolve(requested, f, feeling.state(), dt, s, spin, id != nullptr ? *id : std::string());
             moments += a.styleMoments;
             same = same && sameBits(wire(a.params), wire(old->params)) && a.styleMoments == old->styleMoments &&
-                   std::memcmp(&a.cameraMoves, &old->cameraMoves, sizeof(a.cameraMoves)) == 0 &&
-                   std::memcmp(&now->noteUniforms(), &old->notes.uniforms(), sizeof(viz::NoteUniforms)) == 0;
+                   std::memcmp(&a.cameraMoves, &old->cameraMoves, sizeof(a.cameraMoves)) == 0;
             const SceneParams& p = a.params;
             const bool capped = p.brightness <= top && p.intensity <= top && p.contrast <= top &&
                                 p.bloom <= safety::kMaxBloom + 1e-6f &&
-                                p.brightness >= 0.0f && p.intensity >= 0.0f && p.contrast >= 0.0f &&
-                                (!s.reducedMotion || p.speed <= 4.0f * 0.4f + 1e-6f);
+                                p.brightness >= 0.0f && p.intensity >= 0.0f && p.contrast >= 0.0f;
             if (!capped) ++capBreaks;
             t += dt;
         }
@@ -941,15 +896,15 @@ void testParityWithTheOldChain() {
         }
     }
     check(mismatchRuns == 0, "the resolver gives the old chain's frames bit for bit (" + std::to_string(mismatchRuns) + " of 16 runs differ)");
-    check(capBreaks == 0, "no random setup passes the flash caps or reduced motion's speed (" + std::to_string(capBreaks) + " frames)");
+    check(capBreaks == 0, "no random setup passes the flash caps (" + std::to_string(capBreaks) + " frames)");
     // Not vacuous: the runs crossed every event the chain treats specially.
     check(moments > 0 && switches > 16 && morphs > 0 && resets > 0,
           "the parity runs saw style moments, switches, morphs and resets (" + std::to_string(moments) + ", " +
               std::to_string(switches) + ", " + std::to_string(morphs) + ", " + std::to_string(resets) + ")");
 }
 
-// A preset morph: a 1 s morph from saturation 0 to 1 at dt 0.1 covers a tenth of what is left each frame
-// (0.1, 0.19, 0.6513, 0.9282 at 2.5 s, 0.9529 at 2.9 s), for three times its length, then the params land on
+// A preset morph: a 1 s morph from saturation 0 to 1 closes the gap with a 1 s time constant, 1 - exp(-t)
+// (0.0952 at 0.1 s, 0.1813, 0.6321, 0.9179 at 2.5 s, 0.9450 at 2.9 s), for three times its length, then the params land on
 // the request exactly. A new surface (reset) mid-glide keeps it. Every stage is off, and saturation is a
 // field only the director, the bank and the routes write, so it shows the fade alone.
 // Kills: x3 -> x1 or x2 (lands by 2.9 s), max -> min of the style's fade and the morph (cuts at once),
@@ -970,7 +925,7 @@ void testPresetMorphGlidesForThreeTimesItsLength() {
         int k;
         float sat;
     };
-    static constexpr Expect kGlide[] = {{1, 0.1f}, {2, 0.19f}, {10, 0.6513216f}, {25, 0.9282102f}, {29, 0.9528987f}};
+    static constexpr Expect kGlide[] = {{1, 0.0951626f}, {2, 0.1812692f}, {10, 0.6321206f}, {25, 0.9179150f}, {29, 0.9449774f}};
     float t = dt;
     bool glide = true;
     bool landed = true;
@@ -985,14 +940,14 @@ void testPresetMorphGlidesForThreeTimesItsLength() {
         }
         if (k >= 32) landed = landed && sat == 1.0f;
     }
-    check(glide, "a 1 s preset morph glides a tenth of the rest each 0.1 s frame for its three seconds, through a reset");
+    check(glide, "a 1 s preset morph closes the gap with a 1 s time constant for its three seconds, through a reset");
     check(landed, "after three times its length the morph ends and the params sit exactly on the request");
 }
 
 // The style's own param fade, from the default saturation 1 toward 0. A fade of 10 ms or less is a cut; a
-// fade shorter than the frame lands exactly on the request, never past it; a 0.5 s fade at dt 0.1 covers a
-// fifth of what is left each frame: 0.8, then 0.64.
-// Kills: <= 0.01 -> < 0.01, the clamp of dt / fade removed (overshoots to -1), dt / fade inverted (cuts),
+// fade shorter than the frame keeps exp(-dt / fade) of the gap, never past it; a 0.5 s fade has a 0.5 s
+// time constant, the same in seconds at 30, 60 and 120 fps.
+// Kills: <= 0.01 -> < 0.01, dt / fade inverted (cuts), a fixed fraction a frame (the three rates differ),
 // the lerp's ends swapped (0.2), the fade restarting from the request instead of the last faded params.
 void testParamFadeCutsLandsAndGlides() {
     const EngineSettings off;
@@ -1009,10 +964,13 @@ void testParamFadeCutsLandsAndGlides() {
     const std::vector<float> cut = run(0.01f, 0.001f, 1);
     check(cut[0] == 0.0f, "a 10 ms param fade is a cut (got " + std::to_string(cut[0]) + ")");
     const std::vector<float> lands = run(0.05f, 0.1f, 1);
-    check(lands[0] == 0.0f, "a fade shorter than the frame lands exactly on the request (got " + std::to_string(lands[0]) + ")");
+    check(std::fabs(lands[0] - std::exp(-2.0f)) < 1e-6f, "a fade shorter than the frame keeps exp(-dt / fade) of the gap (got " + std::to_string(lands[0]) + ")");
     const std::vector<float> glide = run(0.5f, 0.1f, 2);
-    check(std::fabs(glide[0] - 0.8f) < 1e-6f && std::fabs(glide[1] - 0.64f) < 1e-6f,
-          "a 0.5 s fade at dt 0.1 goes 1 -> 0.8 -> 0.64 (got " + std::to_string(glide[0]) + ", " + std::to_string(glide[1]) + ")");
+    check(std::fabs(glide[0] - std::exp(-0.2f)) < 1e-6f && std::fabs(glide[1] - std::exp(-0.4f)) < 1e-6f,
+          "a 0.5 s fade at dt 0.1 goes 1 -> exp(-0.2) -> exp(-0.4) (got " + std::to_string(glide[0]) + ", " + std::to_string(glide[1]) + ")");
+    const float at30 = run(0.5f, 1.0f / 30.0f, 30).back();
+    check(std::fabs(run(0.5f, 1.0f / 60.0f, 60).back() - at30) < 1e-5f && std::fabs(run(0.5f, 1.0f / 120.0f, 120).back() - at30) < 1e-5f,
+          "a 0.5 s fade is the same after 1 s at 30, 60 and 120 fps (got " + std::to_string(at30) + ")");
 }
 
 // In silence the renderer's step is 0 (no sound, no movement), but a slider moved then still arrives: the
@@ -1025,18 +983,42 @@ void testAStoppedClockStillGlidesToTheRequest() {
     requested.paramFadeSec = 0.5f;
     const float first = r.step(requested, frame(0.0f), 0.0f, off, style(kStyle, true), nullptr, 0.1f).params.saturation;
     const float second = r.step(requested, frame(0.0f), 0.0f, off, style(kStyle, false), nullptr, 0.1f).params.saturation;
-    check(std::fabs(first - 0.8f) < 1e-6f && std::fabs(second - 0.64f) < 1e-6f,
+    check(std::fabs(first - std::exp(-0.2f)) < 1e-6f && std::fabs(second - std::exp(-0.4f)) < 1e-6f,
           "a stopped clock glides on the wall step (got " + std::to_string(first) + ", " + std::to_string(second) + ")");
     Resolver held;
     const float stuck = held.step(requested, frame(0.0f), 0.0f, off, style(kStyle, true)).params.saturation;
     check(stuck == 1.0f, "with no wall step the glide follows dt (got " + std::to_string(stuck) + ")");
 }
 
-// The motion field runs before the clamp, so reduced motion is the last word on speed: the field caps speed
-// at 4, and reduced motion then scales it to exactly 4 x 0.4 = 1.6 (4 without it). Requested 20, every
-// other stage off.
-// Kills: safety::apply and the motion field swapped (20 x 0.4 = 8, then capped at 4), the safety clamp
-// handed reducedMotion = false.
+// Spin turns a style that turns at a steady rate, in silence and in music alike: 0.5 rad/s x the style's rate x the
+// Spin dial x Speed. A style that holds still, or the dial at 0, turns nothing. No sound sets it.
+// Kills: a spin that follows the sound, ignores Speed, the dial or the style's rate.
+void testSpinIsASteadyTurn() {
+    const EngineSettings s;
+    GeodeSoundFrame silent{};
+    const auto rotation = [&](float spin, float dial, float speed) {
+        Resolver r;
+        SceneParams requested;
+        requested.paramFadeSec = 0.0f;
+        requested.rotation = 0.0f;
+        requested.motionDrift = dial;
+        requested.speed = speed;
+        StyleContext st;
+        st.id = &kStyle;
+        st.spin = spin;
+        float out = 0.0f;
+        for (int i = 0; i < 30; ++i) out = r.step(requested, silent, kDt, s, st).params.rotation;
+        return out;
+    };
+    check(std::fabs(rotation(1.0f, 0.5f, 1.0f) - 0.25f) < 1e-6f, "a turning style turns at a steady rate in silence");
+    check(std::fabs(rotation(1.0f, 0.5f, 2.0f) - 0.5f) < 1e-6f, "the turn scales with Speed");
+    check(std::fabs(rotation(-0.5f, 1.0f, 1.0f) + 0.25f) < 1e-6f, "the style's rate signs and scales it, the dial scales it");
+    check(rotation(0.0f, 0.5f, 1.0f) == 0.0f && rotation(1.0f, 0.0f, 1.0f) == 0.0f, "a style that holds still, or Spin at 0, turns nothing");
+}
+
+// Reduced motion is applied to speed exactly once, by the clamp that runs last: Speed's top, 4, reaches the
+// scene as 4 x 0.4 = 1.6 (4 without it). Every other stage off.
+// Kills: the safety clamp handed reducedMotion = false, the scale applied twice.
 void testReducedMotionHasTheLastWordOnSpeed() {
     EngineSettings on;
     on.reducedMotion = true;
@@ -1044,7 +1026,7 @@ void testReducedMotionHasTheLastWordOnSpeed() {
     auto a = std::make_unique<Resolver>();
     auto b = std::make_unique<Resolver>();
     SceneParams requested;
-    requested.speed = 20.0f;
+    requested.speed = 4.0f;
     float t = 0.0f;
     bool reduced = true;
     bool full = true;
@@ -1053,7 +1035,7 @@ void testReducedMotionHasTheLastWordOnSpeed() {
         reduced = reduced && std::fabs(a->step(requested, f, kDt, on, style(kStyle, i == 0)).params.speed - 1.6f) < 1e-6f;
         full = full && std::fabs(b->step(requested, f, kDt, off, style(kStyle, i == 0)).params.speed - 4.0f) < 1e-6f;
     }
-    check(reduced, "under reduced motion the motion field's top speed 4 reaches the scene as exactly 1.6");
+    check(reduced, "under reduced motion Speed's top 4 reaches the scene as exactly 1.6");
     check(full, "without reduced motion the top speed stays 4");
 }
 
@@ -1144,54 +1126,6 @@ void testDisabledStagesAreExactIdentity() {
     check(same, "LFOs, envelopes and routes switched off change no bit of the params");
 }
 
-// The note layer switched off is exact identity whatever the play's entropy: the knobs sit at exactly 0.5
-// and the params match bit for bit. Switched on, a new entropy swings the chord changes another way (the
-// SPACE knob), and still changes no param: the layer writes none.
-// Kills: the note layer configured on whatever the switch, the entropy left out of the note seed.
-void testNoteLayerOffIgnoresEntropyOnHearsIt() {
-    EngineSettings a = richSettings();
-    a.notesOn = false;
-    EngineSettings b = a;
-    b.noteEntropy = ~a.noteEntropy;
-    auto ra = std::make_unique<Resolver>();
-    auto rb = std::make_unique<Resolver>();
-    const SceneParams requested;
-    float t = 0.0f;
-    bool same = true;
-    bool rest = true;
-    for (int i = 0; i < 600; ++i, t += kDt) {
-        const GeodeSoundFrame f = frame(t);
-        const StyleContext st = style(kStyle, i == 0);
-        const Wire wa = wire(ra->step(requested, f, kDt, a, st).params);
-        const Wire wb = wire(rb->step(requested, f, kDt, b, st).params);
-        same = same && sameBits(wa, wb);
-        const viz::NoteUniforms& u = ra->noteUniforms();
-        for (float k : u.knobs) rest = rest && k == 0.5f;
-        rest = rest && u.amount == 0.0f;
-    }
-    check(same, "with the note layer off, the play's entropy changes nothing");
-    check(rest, "with the note layer off its knobs sit at exactly 0.5");
-
-    a.notesOn = true;
-    b.notesOn = true;
-    auto ca = std::make_unique<Resolver>();
-    auto cb = std::make_unique<Resolver>();
-    t = 0.0f;
-    bool differ = false;
-    bool paramsSame = true;
-    for (int i = 0; i < 600; ++i, t += kDt) {
-        GeodeSoundFrame f = frame(t);
-        if (i % 120 == 60) f.harmonicChange = 0.7f;
-        const StyleContext st = style(kStyle, i == 0);
-        const Wire wa = wire(ca->step(requested, f, kDt, a, st).params);
-        const Wire wb = wire(cb->step(requested, f, kDt, b, st).params);
-        paramsSame = paramsSame && sameBits(wa, wb);
-        differ = differ || std::memcmp(&ca->noteUniforms(), &cb->noteUniforms(), sizeof(viz::NoteUniforms)) != 0;
-    }
-    check(differ, "with the note layer on, a new play's entropy swings the chord changes another way");
-    check(paramsSame, "and the note layer still writes no param");
-}
-
 // A live renderer and an export render share one process: three resolvers stepped in turn (live at
 // jittered frame times; the export at a fixed 1/30 s with its own pinned settings; and a live one whose
 // frames happen to come at that same fixed 1/30 s, given the export's settings) each give exactly the
@@ -1204,7 +1138,6 @@ void testLiveAndExportNeverHearEachOther() {
     pinned.director.seed = 99;
     pinned.reducedMotion = true;
     pinned.bank = shared(turned({-0.5f, 0.8f, 0.0f, -1.0f}));
-    pinned.noteEntropy = 0xC0FFEEull;
     constexpr int kFrames = 600;
     Rng g(2026);
     std::vector<float> liveDt(kFrames);
@@ -1473,16 +1406,17 @@ void testSilenceHoldsAKnobStill() {
     check(still, "in silence a wave on a knob moves nothing");
 }
 
-// Customize › Music's moments as triggers: each moment's trigger, the Step rule's edge, and the same count of moments
+// The moments as triggers: each moment's trigger, the Step rule's edge, and the same count of moments
 // at 30, 60 and 120 fps from one pulse train (a kick at 93 bpm, 60 ms long).
 void testMomentWatch() {
     using geode::viz::Moment;
     using geode::viz::MomentWatch;
-    check(hand::trigger(Moment::Kick) == ReactSource::Kick && hand::trigger(Moment::Snare) == ReactSource::Snare &&
-              hand::trigger(Moment::Drop) == ReactSource::Drop && hand::trigger(Moment::NewSection) == ReactSource::SectionChange &&
-              hand::trigger(Moment::ChordChange) == ReactSource::HarmonicChange && hand::trigger(Moment::Note) == ReactSource::NoteChange,
+    using geode::viz::momentTrigger;
+    check(momentTrigger(Moment::Kick) == ReactSource::Kick && momentTrigger(Moment::Snare) == ReactSource::Snare &&
+              momentTrigger(Moment::Drop) == ReactSource::Drop && momentTrigger(Moment::NewSection) == ReactSource::SectionChange &&
+              momentTrigger(Moment::ChordChange) == ReactSource::HarmonicChange && momentTrigger(Moment::Note) == ReactSource::NoteChange,
           "a moment is heard on its event");
-    check(hand::trigger(Moment::Bass) == ReactSource::Bass && hand::trigger(Moment::BuildUp) == ReactSource::BuildUp,
+    check(momentTrigger(Moment::Bass) == ReactSource::Bass && momentTrigger(Moment::BuildUp) == ReactSource::BuildUp,
           "a moment with no event on its first source");
     MomentWatch w;
     std::array<float, geode::viz::kMomentCount> v{};
@@ -1587,11 +1521,9 @@ void testEveryLookControlReachesTheResolvedParams() {
         s.director = {amount, 7};
         StyleContext style;
         style.id = &kStyle;
-        style.switched = true;
         SceneParams out;
         for (int i = 0; i < 600; ++i) {
             out = r.step(req, frame(static_cast<float>(i) * kDt), kDt, s, style, nullptr).params;
-            style.switched = false;
         }
         return out;
     };
@@ -1625,6 +1557,129 @@ void testEveryLookControlReachesTheResolvedParams() {
     check(controls >= 10, "Look has its controls");
 }
 
+// The Event Responder (viz/modulation/Responder) through the resolver's own chain: a response compiled into the
+// matrix moves a param when its event comes and not before, a row that is off moves nothing, a preview plays whatever
+// the row says, and a resolver with no responses is the resolver it was.
+void testAResponseMovesAParamThroughTheMatrix() {
+    namespace resp = geode::viz::responder;
+    const int kick = static_cast<int>(geode::viz::Moment::Kick);
+    SceneParams requested;
+    EngineSettings s;
+    resp::Response r;
+    r.row = kick;
+    r.target = LfoTarget::Zoom;
+    r.amount = 0.5f;
+    r.fadeIn = 0.05f;
+    r.hold = 0.3f;
+    r.fadeOut = 0.3f;
+    resp::Config on = resp::newStyleConfig();
+    resp::setRowOn(on, kick, true);
+    resp::addResponse(on, r);
+    resp::Config off = resp::newStyleConfig();
+    resp::addResponse(off, r);
+
+    auto plain = std::make_unique<Resolver>();
+    auto heard = std::make_unique<Resolver>();
+    auto muted = std::make_unique<Resolver>();
+    auto asked = std::make_unique<Resolver>();
+    heard->setResponses(on);
+    muted->setResponses(off);
+    asked->setResponses(off);
+    asked->previewResponse(r);
+    float before = 0.0f;
+    float moved = 0.0f;
+    float mutedMoved = 0.0f;
+    float previewed = 0.0f;
+    for (int i = 0; i < 120; ++i) {
+        GeodeSoundFrame f{};
+        f.drive = 1.0f;
+        if (i == 60) f.kick = 1.0f;
+        const float base = plain->step(requested, f, kDt, s, style(kStyle, i == 0)).params.zoom;
+        const float a = heard->step(requested, f, kDt, s, style(kStyle, i == 0)).params.zoom;
+        const float b = muted->step(requested, f, kDt, s, style(kStyle, i == 0)).params.zoom;
+        const float c = asked->step(requested, f, kDt, s, style(kStyle, i == 0)).params.zoom;
+        if (i < 60) before = std::max(before, std::fabs(a - base));
+        if (i >= 60) moved = std::max(moved, std::fabs(a - base));
+        mutedMoved = std::max(mutedMoved, std::fabs(b - base));
+        if (i < 40) previewed = std::max(previewed, std::fabs(c - base));
+    }
+    check(before == 0.0f, "a response moves nothing before its event");
+    check(moved > 0.01f, "and the event moves the param through the matrix");
+    check(mutedMoved == 0.0f, "a row that is off moves nothing");
+    check(previewed > 0.01f, "a preview plays at once, whatever its row says");
+    check(heard->responder().status().budget > 0, "the resolver hands the page its budget");
+}
+
+// The screen effects' flash cap (safety::limitSwing): every modulation path together (waves, envelopes, routes, the
+// Song events tiles at their largest amount, the macro bank) moves Edge glow and Halftone at most their swing from what
+// the user set, the depth the composite's renders keep inside the relative flash depth (glslcheck --flash).
+void testScreenEffectsSwingAtMostTheirCap() {
+    namespace resp = geode::viz::responder;
+    check(safety::kMaxEdgeGlowSwing > 0.0f && safety::kMaxEdgeGlowSwing < 1.0f && safety::kMaxHalftoneSwing > 0.0f &&
+              safety::kMaxHalftoneSwing <= 1.0f,
+          "both effects have a swing below their full range");
+    SceneParams base;
+    base.edgeGlow = 0.4f;
+    base.halftone = 0.2f;
+    SceneParams asked = base;
+    asked.edgeGlow = 1.0f;
+    asked.halftone = 0.0f;
+    asked.edgeHue = 0.9f;
+    asked.halftoneSize = 0.0f;
+    const SceneParams held = safety::limitSwing(asked, base);
+    check(std::fabs(held.edgeGlow - (0.4f + safety::kMaxEdgeGlowSwing)) < 1e-6f, "edge glow up: held to its swing above the user's");
+    check(std::fabs(held.halftone - std::max(0.2f - safety::kMaxHalftoneSwing, 0.0f)) < 1e-6f, "halftone down: held to its swing below");
+    check(held.edgeHue == 0.9f && held.halftoneSize == 0.0f, "the details are not luminance depths: left alone");
+    check(safety::limitSwing(base, base).edgeGlow == base.edgeGlow, "no modulation, nothing held");
+
+    const int kick = static_cast<int>(geode::viz::Moment::Kick);
+    for (const float user : {0.0f, 0.5f, 1.0f}) {
+        SceneParams requested;
+        requested.edgeGlow = user;
+        requested.halftone = user;
+        EngineSettings s;
+        auto r = std::make_unique<Resolver>();
+        std::array<LfoConfig, LfoEngine::kSlots> lfos{};
+        lfos[0] = sineOn(static_cast<LfoTarget>(89), 3.0f, 1.0f);
+        lfos[1] = sineOn(static_cast<LfoTarget>(91), 3.0f, 1.0f);
+        lfos[2] = sineOn(static_cast<LfoTarget>(91), 3.0f, 0.7f);
+        lfos[2].polarity = geode::viz::ModPolarity::Negative;
+        r->setLfoConfigs(lfos);
+        std::array<ReactRoute, ReactionEngine::kRoutes> routes{};
+        routes[0] = route(ReactSource::Level, static_cast<LfoTarget>(89), 2.0f);
+        routes[1] = route(ReactSource::Bass, static_cast<LfoTarget>(91), -2.0f);
+        r->setReactionRoutes(routes);
+        resp::Config on = resp::newStyleConfig();
+        resp::setRowOn(on, kick, true);
+        for (const LfoTarget t : {static_cast<LfoTarget>(89), static_cast<LfoTarget>(91)}) {
+            resp::Response x;
+            x.row = kick;
+            x.target = t;
+            x.amount = resp::kMaxAmount;
+            x.fadeIn = 0.0f;
+            x.hold = 0.2f;
+            x.fadeOut = 0.2f;
+            resp::addResponse(on, x);
+        }
+        r->setResponses(on);
+        float edgeMove = 0.0f, dotMove = 0.0f, edgeAway = 0.0f, dotAway = 0.0f;
+        float t = 0.0f;
+        for (int i = 0; i < 600; ++i, t += kDt) {
+            GeodeSoundFrame f = frame(t);
+            f.kick = (i % 20) == 0 ? 1.0f : 0.0f;
+            const SceneParams& p = r->step(requested, f, kDt, s, style(kStyle, i == 0)).params;
+            edgeMove = std::max(edgeMove, std::fabs(p.edgeGlow - user));
+            dotMove = std::max(dotMove, std::fabs(p.halftone - user));
+            edgeAway = std::max(edgeAway, std::fabs(p.edgeGlow - user) - safety::kMaxEdgeGlowSwing);
+            dotAway = std::max(dotAway, std::fabs(p.halftone - user) - safety::kMaxHalftoneSwing);
+        }
+        const std::string at = " (the user's at " + std::to_string(user) + ")";
+        check(edgeAway <= 1e-5f && dotAway <= 1e-5f, "no modulation moves edge glow or halftone past its swing" + at);
+        check(user == 1.0f || (edgeMove > 0.5f * safety::kMaxEdgeGlowSwing), "and the music still moves edge glow" + at);
+        check(user == 0.0f || dotMove > 0.25f, "and the halftone" + at + " moved " + std::to_string(dotMove));
+    }
+}
+
 int main() {
     testEveryLookControlReachesTheResolvedParams();
     testOrder();
@@ -1640,9 +1695,9 @@ int main() {
     testParamFadeCutsLandsAndGlides();
     testAStoppedClockStillGlidesToTheRequest();
     testReducedMotionHasTheLastWordOnSpeed();
+    testSpinIsASteadyTurn();
     testStyleMomentsOnlyAtDropsAndSections();
     testDisabledStagesAreExactIdentity();
-    testNoteLayerOffIgnoresEntropyOnHearsIt();
     testLiveAndExportNeverHearEachOther();
     testBankReachesTheParams();
     testExportPinKeepsItsBank();
@@ -1653,6 +1708,8 @@ int main() {
     testSilenceHoldsAKnobStill();
     testMomentWatch();
     testAMomentRestartsAWaveAndFiresAnEnvelope();
+    testAResponseMovesAParamThroughTheMatrix();
+    testScreenEffectsSwingAtMostTheirCap();
     if (failures) {
         std::printf("resolver_test: %d failed\n", failures);
         return 1;

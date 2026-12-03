@@ -340,8 +340,8 @@ float lucidFbm(vec2 p, int kind, int octaves) {
 // recursive warp, is a second, cruder warp fighting the real one. lucidView()
 // is view() minus those three (and minus the retired beat terms), so here
 // uMorph can mean "more detail" and uTurbulence/uWarp can mean "a wilder
-// nest" without the domain being bent twice. Everything else - pixelate,
-// mirror, the drift ping-pong, rotation, sway, zoom with its phase, twist,
+// nest" without the domain being bent twice. Everything else - mirror,
+// the drift ping-pong, rotation, sway, zoom with its phase, twist,
 // tile, ripple - is kept verbatim so those sliders still mean one thing.
 
 /**
@@ -352,10 +352,6 @@ float lucidFbm(vec2 p, int kind, int octaves) {
 vec2 lucidView(bool fold) {
     vec2 uv = vUv * 2.0 - 1.0;
     uv.x *= uResolution.x / uResolution.y;
-    if (uPixelate > 0.001) {
-        float px = mix(1.0, 12.0, uPixelate) * 24.0;
-        uv = floor(uv * px) / px;
-    }
     if (uMirrorX > 0.5) uv.x = abs(uv.x);
     if (fold && uKaleido > 0.5 && uSymmetry >= 2.0) {
         float ang = atan(uv.y, uv.x);

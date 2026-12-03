@@ -15,7 +15,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -31,10 +30,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The reaction editor (Advanced › Reactions) under the Events page's recipes, driven through
- * their hoisted state exactly as CustomizePanel drives them: the pages only report edits, and
- * this test plays the ViewModel, handing each edit to native as ModulationController does.
- * The class keeps its name because CI and the device checklist refer to it.
+ * The reaction editor (Music › Reactions), driven through its hoisted state exactly as CustomizePanel
+ * drives it: the page only reports edits, and this test plays the ViewModel, handing each edit to
+ * native as ModulationController does. The class keeps its name because CI and the device checklist
+ * refer to it.
  */
 @RunWith(AndroidJUnit4::class)
 class ReactivityTabTest {
@@ -76,17 +75,11 @@ class ReactivityTabTest {
         return "$source → $target"
     }
 
-    private val seed: Int get() = params.int("reactSeed")
-
-    private fun recipeState(recipe: ModWord) = ModulationNative.modRecipeState(recipe.ordinal, sceneId, seed, reactions, handMask)
-
     private fun setTab(restoration: StateRestorationTester? = null) {
         val content: @androidx.compose.runtime.Composable () -> Unit = {
             MaterialTheme {
                 CompositionLocalProvider(LocalSceneId provides sceneId) {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
-                        EventsTab(p = params, reactions = reactions, handMask = handMask, onEdit = ::edit)
-                        // Advanced › Reactions, the route list the recipes write into.
                         ReactionsSection(
                             p = params,
                             reactions = reactions,
@@ -110,9 +103,8 @@ class ReactivityTabTest {
         text: String,
         substring: Boolean = false,
     ) {
-        // The click action itself, not a touch at the node's centre: the panel above the routes
-        // (recipe chips, a slot note that comes and goes) can move a row between the scroll and
-        // the tap, and a coordinate tap then lands on whatever slid under it.
+        // The click action itself, not a touch at the node's centre: a row that moves between the
+        // scroll and the tap would let a coordinate tap land on whatever slid under it.
         compose
             .onNodeWithText(text, substring = substring)
             .performScrollTo()
@@ -192,32 +184,6 @@ class ReactivityTabTest {
         restoration.emulateSavedInstanceStateRestore()
 
         compose.onNodeWithText("Remove").performScrollTo().assertIsDisplayed()
-    }
-
-    @Test
-    fun aRecipeChipAddsItsRoutesAndTakesThemBackOff() {
-        setTab()
-        val before = dna(0)
-        // Whichever recipe the style's DNA leaves room for and does not already play.
-        val wanted = ModulationNative.MOD_RECIPE_OFFERED or ModulationNative.MOD_RECIPE_FITS
-        val recipe =
-            ModCatalog.words("recipe").first {
-                recipeState(it) and (wanted or ModulationNative.MOD_RECIPE_ON) == wanted
-            }
-        // The recipes are one checkable menu now; it stays open while ticking.
-        compose
-            .onNodeWithContentDescription("Ready-made reactions")
-            .performScrollTo()
-            .performSemanticsAction(SemanticsActions.OnClick)
-        clickText(recipe.label)
-        val on = userRoutes()
-        assertTrue(recipeState(recipe) and ModulationNative.MOD_RECIPE_ON != 0)
-        assertTrue("the recipe should add routes", on.size > before.size)
-        assertShown(on)
-
-        clickText(recipe.label)
-        assertEquals(0, recipeState(recipe) and ModulationNative.MOD_RECIPE_ON)
-        assertTrue("turning it off should take routes away", userRoutes().size < on.size)
     }
 
     /** The routes after an edit, which must have made them the user's own. */

@@ -3,8 +3,8 @@
 
 #include "viz/SurfaceRun.hpp"
 
-// When a stage creates, uses and destroys its EGL context and window surface, runs its vsync and tells its client
-// (docs/agents/native-stage.md). Pure, with no EGL and no Android, so the host can test it
+// When a stage creates, uses and destroys its EGL context and window surface, runs its vsync and tells its client.
+// Pure, with no EGL and no Android, so the host can test it
 // (core/tests/stage_lifecycle_test.cpp); core/stage/android only carries out what it asks for.
 //
 // It compares what is wanted (from the events so far) with what exists (from the outcomes of its own actions)
@@ -15,7 +15,7 @@ namespace geode::stage {
 using RunMode = viz::surface::RunMode;
 
 // A view stage keeps its surface while hidden (the app's view at alpha 0 keeps its Surface); a surface stage
-// (the live wallpaper, the dream) pauses when its rule says Stopped, as both services called onPause there.
+// pauses when its rule says Stopped.
 enum class Kind : int { View = 0, Surface = 1 };
 
 // What the shell observes of the app's view. Values are the ABI (GEODE_STAGE_VIEW_* in geode_stage_api.h).

@@ -1,27 +1,31 @@
-// Host-side checks for what Customize draws (core/viz/CustomizeRows, PanelText, StyleNames): every control the
+// Host-side checks for what Customize draws (core/viz/panel/CustomizeRows, PanelText, StyleNames): every control the
 // map places draws as one widget over a live param its meta row names, hides where the panel hid it, and carries
-// the words, range, default, unit and steps the shell used to hold. Built and run by CI
+// the range, default, unit and steps the shell used to hold; the panel's own words cross as ids. Built and run by CI
 // (.github/workflows/native-host-tests.yml, "Customize rows host tests"); no GL.
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
 #include <set>
 #include <sstream>
 #include <string>
 #include <vector>
 
 #include "api/geode_api.h"
-#include "viz/Catalogue.hpp"
-#include "viz/CustomizeMap.hpp"
-#include "viz/CustomizeRows.hpp"
-#include "viz/PanelText.hpp"
-#include "viz/StyleNames.hpp"
+#include "viz/styles/catalogue/Catalogue.hpp"
+#include "viz/panel/CustomizeMap.hpp"
+#include "viz/panel/CustomizeRows.hpp"
+#include "viz/panel/PanelText.hpp"
+#include "viz/styles/catalogue/StyleNames.hpp"
 
 using namespace geode::viz;
 
 namespace {
 
 int failures = 0;
+
+// What parts a word's id from what fills it (viz/panel/PanelText `ref`).
+const std::string kUnit = "\x1f";
 
 void check(bool ok, const std::string& what) {
     if (!ok) {
@@ -68,8 +72,8 @@ void everyPlacedControlHasOneWidget() {
         check(drawn.insert(c.key).second, std::string("one widget per control: ") + c.key);
         check(placed.count(c.key) == 1, std::string("a drawn control is placed: ") + c.key);
         if (c.widget == customize::Widget::Piece) {
-            check(c.label != nullptr && (std::strlen(c.label) == 0 || std::strlen(panel::text(c.label)) > 0),
-                  std::string("a piece's words are in PanelText: ") + c.key);
+            check(c.label != nullptr && (std::strlen(c.label) == 0 || panel::has(c.label)),
+                  std::string("a piece's words are a PanelText id: ") + c.key);
             continue;
         }
         const int slot = SceneParams::slotOf(c.field);
@@ -100,8 +104,86 @@ void slidersCarryTheirRangeDefaultUnitAndSteps() {
     check(s && s->size() == 7, "Spawn points is a whole-number slider");
 }
 
-void switchesHideWhatTheyGate() {
+// Shape › Style: six sliders over the style knobs, 0..1 at 0.5, each with a short tip (shown with Show tips), on a
+// style whose shader reads uKnob and nowhere else.
+void theStyleKnobsAreOneGroup() {
+    const char* const keys[] = {"Pulse", "Texture", "Flow", "Tone", "Build", "Space"};
+    const char* const fields[] = {"knobPulse", "knobTexture", "knobFlow", "knobTone", "knobBuild", "knobSpace"};
+    const char* const words[] = {"customize_knob_pulse", "customize_knob_texture", "customize_knob_flow",
+                                 "customize_knob_tone", "customize_knob_build", "customize_knob_space"};
+    std::vector<std::string> placed;
+    for (const auto& section : customize::sections()) {
+        if (std::string(section.id) == "style_knobs") {
+            check(std::string(customize::name(section.category)) == "SHAPE", "the Style group is Shape's");
+            placed.assign(section.controls.begin(), section.controls.end());
+        }
+    }
+    check(placed == std::vector<std::string>(std::begin(keys), std::end(keys)), "the Style group holds the six knobs in role order");
+    check(customize::sectionTitle("style_knobs") == "Style", "the group reads Style");
     const SceneParams p;
+    const std::string list = "Pulse\nTexture\nFlow\nTone\nBuild\nSpace";
+    const auto rows = rowsOf(list, p, on("plasma"));
+    check(rows.size() == 13, "a slider and a tip per knob on plasma");
+    for (int k = 0; k < 6; ++k) {
+        const auto* r = rowFor(rows, "SLIDER", keys[k]);
+        check(r && (*r)[2] == fields[k] && (*r)[3] == keys[k] && (*r)[4] == "0.5" && (*r)[5] == "0" && (*r)[6] == "1" && (*r)[7] == "0.5",
+              std::string(keys[k]) + ": its field, 0..1, at its 0.5 default");
+        const auto* tip = rowFor(rows, "HINT", keys[k]);
+        check(tip && (*tip)[2] == std::string("id:") + words[k] && panel::has(words[k]) && panel::argCount(words[k]) == 0,
+              std::string(keys[k]) + ": a tip by its word");
+        check(r && tip && tip == r + 1, std::string(keys[k]) + ": the tip sits under its slider");
+    }
+    check(rowsOf(list, p, on("silk_web")).size() == 1 && rowsOf(list, p, on("morph_world")).size() == 1,
+          "no knob where the style reads none");
+    // Only the knobs a style reads: Pool reads Tone alone, the Bulb family every knob but Build, Mandala Dome all but Flow.
+    const auto pool = rowsOf(list, p, on("pool"));
+    check(pool.size() == 3 && rowFor(pool, "SLIDER", "Tone") && rowFor(pool, "HINT", "Tone"), "Pool shows Tone alone");
+    const auto bulb = rowsOf(list, p, on("bulb_glow"));
+    check(bulb.size() == 11 && !rowFor(bulb, "SLIDER", "Build") && !rowFor(bulb, "HINT", "Build"), "a Bulb style shows no Build");
+    const auto dome = rowsOf(list, p, on("mandala_dome"));
+    check(dome.size() == 11 && !rowFor(dome, "SLIDER", "Flow") && rowFor(dome, "SLIDER", "Space"), "Mandala Dome shows no Flow");
+}
+
+// Effects › Stylise: the screen effects, each amount then its detail, sliders 0..1 at their defaults (both effects off,
+// Dot size in the middle), a tip under each amount and under Edge hue, on every style kind (the composite draws them).
+void theScreenEffectsAreOneGroup() {
+    const char* const keys[] = {"Edge glow", "Edge hue", "Halftone", "Dot size"};
+    const char* const fields[] = {"edgeGlow", "edgeHue", "halftone", "halftoneSize"};
+    const char* const defaults[] = {"0", "0", "0", "0.5"};
+    const char* const words[] = {"customize_edge_glow", "customize_edge_hue", "customize_halftone", nullptr};
+    std::vector<std::string> placed;
+    for (const auto& section : customize::sections()) {
+        if (std::string(section.id) == "stylise") {
+            check(std::string(customize::name(section.category)) == "EFFECTS", "the Stylise group is Effects'");
+            placed.assign(section.controls.begin(), section.controls.end());
+        }
+    }
+    check(placed == std::vector<std::string>(std::begin(keys), std::end(keys)), "the Stylise group holds the four, each amount then its detail");
+    check(customize::sectionTitle("stylise") == "Stylise", "the group reads Stylise");
+    const SceneParams p;
+    const std::string list = "Edge glow\nEdge hue\nHalftone\nDot size";
+    for (const char* id : {"plasma", "fluid_marble", "cymatics", "silk_web", "morph_world", "life_bug"}) {
+        const auto rows = rowsOf(list, p, on(id));
+        check(rows.size() == 8, std::string("the header, four sliders and three tips on ") + id);
+        for (int k = 0; k < 4; ++k) {
+            const auto* r = rowFor(rows, "SLIDER", keys[k]);
+            check(r && (*r)[2] == fields[k] && (*r)[3] == keys[k] && (*r)[4] == defaults[k] && (*r)[5] == "0" && (*r)[6] == "1" &&
+                      (*r)[7] == defaults[k],
+                  std::string(keys[k]) + ": its field, 0..1, at its default on " + id);
+            const auto* tip = rowFor(rows, "HINT", keys[k]);
+            if (words[k] == nullptr) {
+                check(tip == nullptr, std::string(keys[k]) + ": no tip");
+                continue;
+            }
+            check(tip && (*tip)[2] == std::string("id:") + words[k] && panel::has(words[k]) && panel::argCount(words[k]) == 0,
+                  std::string(keys[k]) + ": a tip by its word");
+            check(r && tip && tip == r + 1, std::string(keys[k]) + ": the tip sits under its slider");
+        }
+    }
+}
+
+void switchesHideWhatTheyGate() {
+    SceneParams p;
     const std::string catches = "Catch points\nCatch pull\nCatch radius";
     p.fluidCatchPoints = 0;
     check(!rowFor(rowsOf(catches, p, on("fluid")), "SLIDER", "Catch pull"), "no Catch pull without catch points");
@@ -141,7 +223,7 @@ void theStyleDecidesWhatShows() {
     }
     const auto plate = rowsOf("Geometry", p, on("chladni_sand"));
     const auto* hint = rowFor(plate, "HINT", "Geometry");
-    check(hint && (*hint)[2] == "Shape set by this style: Chladni plate.", "the tip names the plate");
+    check(hint && (*hint)[2] == std::string("id:customize_shape_held") + kUnit + "Chladni plate", "the tip names its word and the plate");
     // The stack draws on the shader styles; elsewhere the look's palette is one list.
     check(rowFor(rowsOf("Palette", p, on("julia")), "PIECE", "@palette_stack") != nullptr, "the stack on a shader style");
     check(rowFor(rowsOf("Palette", p, on("fluid")), "PIECE", "@palette_list") != nullptr, "the palette list on Fluid");
@@ -156,12 +238,21 @@ void searchHidesWholePagesAndMatchesWords() {
               rowFor(rows, "PIECE", "@personality"),
           "every piece with no search");
     const auto* waves = rowFor(rows, "PIECE", "@waves");
-    check(waves && (*waves)[3] == "Waves" && (*waves)[4] == "Randomize waves", "Waves and its button, worded");
+    check(waves && (*waves)[3] == "id:customize_waves" && (*waves)[4] == "id:customize_randomize_waves", "Waves and its button, by word id");
+    const auto song = rowsOf("@song_events", p, ctx);
+    const auto* events = rowFor(song, "PIECE", "@song_events");
+    check(events && (*events)[2] == "@song_events" && (*events)[3] == "id:customize_song_events", "Song events is a piece, worded");
     ctx.query = "pers";
     rows = rowsOf(keys, p, ctx);
     check(!rowFor(rows, "PIECE", "@art_palette") && !rowFor(rows, "PIECE", "@waves") && !rowFor(rows, "PIECE", "@palette_maker"),
           "a search hides the whole pages");
-    check(rowFor(rows, "PIECE", "@personality") != nullptr, "Personality is found by its words");
+    // The words are the shell's, so the shell matches a search to them: the row is there under any search.
+    const auto* personality = rowFor(rows, "PIECE", "@personality");
+    check(personality && (*personality)[2] == "Reaction DNA" && (*personality)[3] == "id:customize_personality",
+          "Personality stays in the rows, with its lock key and its word");
+    ctx.query = "zoom";
+    check(rowFor(rowsOf(keys, p, ctx), "PIECE", "@personality") != nullptr, "and under a search that is not its own");
+    ctx.query = "pers";
     check(!rowFor(rows, "PIECE", "@palette_stack"), "Palette is not found by 'pers'");
     check(customize::matches("\tpal\t", "Palette") && customize::matches("  ", "") && !customize::matches("Palettes", "Palette") &&
               customize::matches("Look", "Look") && customize::matches(" a b ", "Make a b"),
@@ -184,32 +275,34 @@ void shellSlidersAndNotes() {
 }
 
 void wordsAndNames() {
-    check(panel::format("palette_stop", {"2", "5", "#FF8800"}) == "Colour 2 of 5, #FF8800", "a placeholder row fills");
-    check(panel::format("palette_stack_remove", {}) == "Remove ", "a placeholder past the arguments drops");
-    check(std::string(panel::text("no_such_id")).empty(), "an unknown id is empty");
+    check(panel::ref("palette_stop", {"2", "5", "#FF8800"}) == std::string("id:palette_stop") + kUnit + "2" + kUnit + "5" + kUnit + "#FF8800",
+          "a word and what fills it");
+    check(panel::ref("palette_save") == "id:palette_save" && panel::ref("").empty(), "a word alone, and none");
+    check(panel::ref("palette_stack_remove", {std::string("a") + kUnit + "b"}) == std::string("id:palette_stack_remove") + kUnit + "a b",
+          "an argument cannot split the cell");
+    check(panel::has("palette_save") && !panel::has("no_such_id") && !panel::has(""), "the ids the panel has");
+    check(panel::argCount("palette_stop") == 3 && panel::argCount("palette_save") == 0 && panel::argCount("no_such_id") == -1,
+          "each word's placeholder count");
+    check(panel::ref("palette_stop", {"2"}) == std::string("id:palette_stop") + kUnit + "2" + kUnit + kUnit,
+          "a missing argument is blank, so the shell's format never runs short");
+    check(panel::ref("palette_stack_up", {"Fire", "extra"}) == std::string("id:palette_stack_up") + kUnit + "Fire",
+          "an extra argument is dropped");
+    check(panel::ref("palette_save", {"extra"}) == "id:palette_save", "a word with no placeholders takes no argument");
     std::istringstream ids(panel::ids());
     std::set<std::string> seen;
-    for (std::string id; std::getline(ids, id);) {
+    for (std::string line; std::getline(ids, line);) {
+        const size_t space = line.find(' ');
+        check(space != std::string::npos, "a line is an id and a count: " + line);
+        const std::string id = line.substr(0, space);
+        check(line.substr(space + 1) == std::to_string(panel::argCount(id)), "a line carries the word's count: " + line);
         check(seen.insert(id).second, "a word listed once: " + id);
-        check(std::strlen(panel::text(id)) > 0 && !std::strchr(panel::text(id), '|'), "a word that crosses a row: " + id);
+        check(!id.empty() && id.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_") == std::string::npos,
+              "an id a string resource can be named: " + id);
     }
     check(catalogue::styleLabel("silk_web") == "Halvorsen Web", "a named style");
     check(catalogue::styleLabel("neon_city") == "Neon City", "an id in words");
     check(catalogue::familyLabel("foam") == "Sphere Foam" && catalogue::familyLabel("arbor") == "Arbor", "family names");
     check(std::string(geode_style_label("fluid")) == "Original · Dye", "the C ABI's style name");
-    check(std::strcmp(geode_panel_text("palette_save"), "Save palette") == 0, "the C ABI's words");
-    const char* reaction[] = {"Beat", "Zoom", "Add", "+25%"};
-    check(std::string(geode_panel_format("customize_reaction_summary", reaction, 4)) == "When Beat \xe2\x86\x92 Zoom \xc2\xb7 Add +25%",
-          "a reaction's summary line");
-    const char* target[] = {"Zoom"};
-    check(std::string(geode_panel_format("customize_target_inert", target, 1)) == "Zoom does nothing on this style.",
-          "a target the style ignores");
-    check(std::string(geode_panel_format("customize_target_inert_pick", target, 1)) ==
-              "Zoom does nothing on this style - pick another.",
-          "a wave's target the style ignores");
-    const char* labelled[] = {"Speed", "3"};
-    check(std::string(geode_panel_format("customize_label_value", labelled, 2)) == "Speed \xc2\xb7 3", "a label and its value");
-    check(std::string(geode_panel_format("no_such_id", labelled, 2)).empty(), "an unknown id formats to nothing");
     check(geode_customize_query_blank(nullptr) == 1 && geode_customize_query_blank("") == 1 && geode_customize_query_blank(" \t ") == 1,
           "a blank search");
     check(geode_customize_query_blank(" x ") == 0, "a search with something in it");
@@ -255,6 +348,18 @@ void theOwnersLayoutHolds() {
     check(std::find(colour.begin(), colour.end(), "Hue shift") != colour.end(), "Hue shift in Look's colour detail");
 }
 
+}  // namespace
+
+// The ids as the shell's tests read them (PanelWordsTest holds a string resource for each).
+void wordIdsEqualTheFixture(const char* path) {
+    std::ifstream in(path, std::ios::binary);
+    std::stringstream fixture;
+    fixture << in.rdbuf();
+    check(in.good() || in.eof(), std::string("the fixture opens: ") + path);
+    check(fixture.str() == panel::ids(),
+          std::string("PanelText's ids differ from ") + path + "; after a deliberate change run customize_rows_test --write " + path);
+}
+
 // The panel's one read: each section's rows after its SECTION line, the same rows a read of that section alone gives.
 void sectionsReadInOneCall() {
     const SceneParams p;
@@ -272,19 +377,24 @@ void sectionsReadInOneCall() {
     check(api != nullptr && out == api, "the C ABI hands the same text");
 }
 
-}  // namespace
-
-int main() {
-    sectionsReadInOneCall();
+int main(int argc, char** argv) {
+    if (argc == 3 && std::strcmp(argv[1], "--write") == 0) {
+        std::ofstream(argv[2], std::ios::binary) << panel::ids();
+        return 0;
+    }
+    wordIdsEqualTheFixture(argc > 1 ? argv[1] : "core/tests/panel_words.txt");
     theOwnersLayoutHolds();
     everyPlacedControlHasOneWidget();
     slidersCarryTheirRangeDefaultUnitAndSteps();
+    theStyleKnobsAreOneGroup();
+    theScreenEffectsAreOneGroup();
     switchesHideWhatTheyGate();
     theStyleDecidesWhatShows();
     searchHidesWholePagesAndMatchesWords();
     shellSlidersAndNotes();
     wordsAndNames();
     titlesAreTheMapsOwn();
+    sectionsReadInOneCall();
     if (failures == 0) std::printf("customize_rows_test: all checks passed\n");
     return failures;
 }

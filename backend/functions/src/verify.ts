@@ -1,6 +1,6 @@
 import type { Firestore } from "firebase-admin/firestore";
 import { logger } from "firebase-functions";
-import { type Config, IP_LIMIT, MAX_BODY_BYTES, TOKEN_LIMIT } from "./config";
+import { type Config, IP_LIMIT, MAX_BODY_BYTES, NEW_TOKEN_LIMIT, TOKEN_LIMIT } from "./config";
 import type { PlayApi, PurchaseState } from "./play";
 import { hitRateLimits } from "./rateLimit";
 import { type PurchaseUpdate, readPurchase, sha256, writePurchase } from "./store";
@@ -26,6 +26,7 @@ const INSTALL_ID_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
 
 export async function checkWithPlay(deps: Deps, purchaseToken: string): Promise<PurchaseUpdate | null> {
   const { config, play } = deps;
+  const startedAtMs = deps.now();
   const purchase = await play.getPurchase(config.packageName, config.productId, purchaseToken);
   if (!purchase) return null;
   let acknowledged = purchase.acknowledged;
@@ -38,7 +39,7 @@ export async function checkWithPlay(deps: Deps, purchaseToken: string): Promise<
       logger.warn("acknowledge failed");
     }
   }
-  return { state: purchase.state, acknowledged, orderId: purchase.orderId, checkedAtMs: deps.now() };
+  return { state: purchase.state, acknowledged, orderId: purchase.orderId, startedAtMs, checkedAtMs: deps.now() };
 }
 
 export async function verifyPurchase(deps: Deps, purchaseToken: string, installId?: string): Promise<VerifyResult> {
@@ -52,6 +53,10 @@ export async function verifyPurchase(deps: Deps, purchaseToken: string, installI
     (record.voided ||
       (record.state === "purchased" && record.acknowledged && now - record.lastCheckedAtMs < config.positiveCacheMs));
   if (!cached) {
+    // A token nobody has stored costs a Play call every time, so all such lookups share one budget.
+    if (record === null && (await hitRateLimits(db, now, [{ name: "new", key: "all", ...NEW_TOKEN_LIMIT }])) !== null) {
+      throw new Error("new-token budget spent");
+    }
     update = await checkWithPlay(deps, purchaseToken);
     if (!update) return { entitled: false, state: "unknown", acknowledged: false, checkedAt: now };
   }
@@ -93,9 +98,23 @@ function header(req: HttpRequest, name: string): string | undefined {
 // trustworthy; earlier ones are whatever the caller sent.
 export function clientIp(req: HttpRequest): string {
   const forwarded = header(req, "x-forwarded-for")?.split(",").pop()?.trim();
-  const ip = forwarded || req.ip || "unknown";
-  // One IPv6 customer usually holds a whole /64.
-  return ip.includes(":") ? ip.split(":").slice(0, 4).join(":") : ip;
+  return ipBucket(forwarded || req.ip || "unknown");
+}
+
+// One IPv6 customer usually holds a whole /64, so the key is the expanded first four groups.
+export function ipBucket(ip: string): string {
+  if (!ip.includes(":")) return ip;
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
+  if (mapped) return mapped[1];
+  const [head, tail] = ip.split("%")[0].split("::");
+  const before = head ? head.split(":") : [];
+  const after = tail ? tail.split(":") : [];
+  const groups =
+    tail === undefined ? before : [...before, ...Array(Math.max(0, 8 - before.length - after.length)).fill("0"), ...after];
+  return groups
+    .slice(0, 4)
+    .map((g) => g.replace(/^0+(?=.)/, "").toLowerCase())
+    .join(":");
 }
 
 function parseBody(config: Config, body: unknown): { purchaseToken: string; installId?: string } | null {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { PlayUnavailableError } from "../src/play";
 import type { Firestore } from "firebase-admin/firestore";
 import { sha256, writePurchase } from "../src/store";
+import { ipBucket } from "../src/verify";
 import { purchased, setup, TOKEN } from "./helpers";
 
 describe("verifyPurchase", () => {
@@ -88,6 +89,33 @@ describe("verifyPurchase", () => {
     expect((await verify({ purchaseToken: `${TOKEN}x` }, from("10.9.9.9"))).status).toBe(429);
     clock.ms += 600_000;
     expect((await verify({ purchaseToken: `${TOKEN}x` }, from("10.9.9.9"))).status).toBe(200);
+  });
+
+  it("keys IPv6 callers by their /64, however the address is written", () => {
+    expect(ipBucket("2600:1f18::dead:beef")).toBe("2600:1f18:0:0");
+    expect(ipBucket("2600:1F18:0:0:1:2:3:4")).toBe("2600:1f18:0:0");
+    expect(ipBucket("2001:db8:1:2::9")).toBe("2001:db8:1:2");
+    expect(ipBucket("::1")).toBe("0:0:0:0");
+    expect(ipBucket("::ffff:198.51.100.7")).toBe("198.51.100.7");
+    expect(ipBucket("198.51.100.7")).toBe("198.51.100.7");
+  });
+
+  it("answers 'try again' once the shared budget for never-seen tokens is spent", async () => {
+    const { verify, play } = setup();
+    play.getPurchase.mockResolvedValue(null);
+    const from = (i: number) => ({ headers: { "content-type": "application/json", "x-forwarded-for": `10.${i >> 8}.${i & 255}.1` } });
+    for (let i = 0; i < 300; i++) expect((await verify({ purchaseToken: `${TOKEN}${i}` }, from(i))).status).toBe(200);
+    expect((await verify({ purchaseToken: `${TOKEN}x` }, from(999))).status).toBe(503);
+    expect(play.getPurchase).toHaveBeenCalledTimes(300);
+  });
+
+  it("drops a Play answer that is older than the stored check", async () => {
+    const { db } = setup();
+    const write = (state: "purchased" | "refunded", startedAtMs: number, checkedAtMs: number) =>
+      writePurchase(db as unknown as Firestore, TOKEN, checkedAtMs, { state, acknowledged: true, startedAtMs, checkedAtMs });
+    await write("refunded", 20, 30);
+    expect((await write("purchased", 10, 40)).state).toBe("refunded");
+    expect((await write("purchased", 35, 45)).state).toBe("purchased");
   });
 
   it("acknowledges once: skips it when Play or the cache already says acknowledged", async () => {

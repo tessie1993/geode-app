@@ -54,6 +54,8 @@ export interface PurchaseUpdate {
   acknowledged?: boolean;
   orderId?: string | null;
   checkedAtMs?: number;
+  /** When the Play call behind this update began. An answer older than the stored check is dropped. */
+  startedAtMs?: number;
   voidedAtMs?: number;
   /** Already hashed. Counted once per purchase. */
   installHash?: string;
@@ -77,12 +79,14 @@ export async function writePurchase(
     }
     if (update.voidedAtMs !== undefined) {
       Object.assign(data, { voided: true, voidedAt: new Date(update.voidedAtMs), state: "refunded" });
-    } else if (update.state !== undefined && !existing?.voided) {
-      data.state = update.state;
     }
-    if (update.acknowledged !== undefined) data.acknowledged = update.acknowledged;
-    if (update.orderId) data.orderId = update.orderId;
-    if (update.checkedAtMs !== undefined) data.lastCheckedAt = new Date(update.checkedAtMs);
+    const stale = update.startedAtMs !== undefined && (existing?.lastCheckedAtMs ?? 0) > update.startedAtMs;
+    if (!stale) {
+      if (update.voidedAtMs === undefined && update.state !== undefined && !existing?.voided) data.state = update.state;
+      if (update.acknowledged !== undefined) data.acknowledged = update.acknowledged;
+      if (update.orderId) data.orderId = update.orderId;
+      if (update.checkedAtMs !== undefined) data.lastCheckedAt = new Date(update.checkedAtMs);
+    }
     const installs = existing?.installs ?? [];
     // Capped so a widely shared token cannot grow the document; the count then reads "50 or more".
     const isNew = update.installHash !== undefined && !installs.includes(update.installHash);

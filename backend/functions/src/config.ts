@@ -36,6 +36,8 @@ export function runtimeConfig(): Config {
 export const MAX_BODY_BYTES = 4096;
 // Generous per IP because mobile carriers put many users behind one address.
 export const IP_LIMIT = { limit: 120, windowSec: 600 };
+// Across all callers: real first-time checks are as rare as purchases, made-up tokens are not.
+export const NEW_TOKEN_LIMIT = { limit: 300, windowSec: 600 };
 export const TOKEN_LIMIT = { limit: 12, windowSec: 3600 };
 export const MAX_RECORDED_INSTALLS = 50;
 export const PLAY_TIMEOUT_MS = 10_000;

@@ -55,6 +55,13 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: The run is on the default branch
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          [ "$GITHUB_REF" = "refs/heads/$DEFAULT_BRANCH" ] \
+            || { echo "::error::Play bundles are built from $DEFAULT_BRANCH only, not $GITHUB_REF."; exit 1; }
+
       # The release runs no tests of its own: the commit's own checks (build-lint.yml, on the pull
       # request or the merge) are the gate, so a red, running or missing one stops the bundle.
       - name: The commit's checks are green

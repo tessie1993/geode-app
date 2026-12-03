@@ -33,5 +33,6 @@
   "cycleSpeed": 0.2,
   "paletteLut": 3,
   "beatFlash": 0.5,
+  "pixelate": 0.5,
   "customPaletteId": "old-palette"
 }

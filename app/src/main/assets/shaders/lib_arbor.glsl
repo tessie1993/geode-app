@@ -46,7 +46,7 @@
 //
 //   variable  driver                    mapped to
 //   levels    Morph                     fold levels, arbLevels: + extra
-//   chaos     Turbulence + Warp, FLOW   0..2, per-branch jitter and sway noise
+//   chaos     Turbulence + Warp, FLOW   0..2.5, per-branch jitter and sway noise
 //   twist     Twist                     the forks' spiral, arborShape: +-0.6 rad
 //   girth     k1 TEXTURE                limb girth, arborShape: x0.75..x1.25
 //   density   k1 TEXTURE                the foliage's size (leaves, pads, polyps,
@@ -386,17 +386,13 @@ ArborHit arborDendrite2(vec2 p, float side, float mainRatio, float sideRatio, fl
  * spiral in the forks). view() would ALSO bend the finished picture with
  * them, and a marched style's rays with it, so a Complexity of 1 turned the
  * scene into a polar smear instead of a denser tree. Everything else view()
- * does (aspect, pixelate, mirror, kaleidoscope, drift, rotation and sway, the
+ * does (aspect, mirror, kaleidoscope, drift, rotation and sway, the
  * beat pulse and zoom, ripple) is kept line for line, so those sliders mean
  * what they mean on every other style.
  */
 vec2 arbView() {
     vec2 uv = vUv * 2.0 - 1.0;
     uv.x *= uResolution.x / uResolution.y;
-    if (uPixelate > 0.001) {
-        float px = mix(1.0, 12.0, uPixelate) * 24.0;
-        uv = floor(uv * px) / px;
-    }
     if (uMirrorX > 0.5) uv.x = abs(uv.x);
     if (uKaleido > 0.5 && uSymmetry >= 2.0) {
         float ang = (abs(uv.y) + abs(uv.x) > 0.0 ? atan(uv.y, uv.x) : 0.0);
@@ -437,9 +433,9 @@ float arbMorph() {
     return clamp(uMorph, 0.0, 1.0);
 }
 
-/** The Chaos macro, 0..2: uTurbulence plus uWarp, both neutral at 0. Scale per-branch jitter and sway noise by it. */
+/** The Chaos macro, 0..2.5: uTurbulence plus uWarp, both neutral at 0. Scale per-branch jitter and sway noise by it. */
 float arbChaos() {
-    return clamp(uTurbulence, 0.0, 1.0) + clamp(uWarp, 0.0, 1.0);
+    return clamp(uTurbulence, 0.0, 1.5) + clamp(uWarp, 0.0, 1.0);
 }
 
 /**
@@ -486,7 +482,7 @@ ArborIn arborIn() {
     float kSpace = 2.0 * arbKnob(5);
     ArborIn n;
     n.levels = arbMorph();
-    // Half the Chaos macro (0..2) plus FLOW's share, so arbSpan(n.chaos, 0.0, 0.0, 2.0) is the old
+    // Half the Chaos macro (0..2.5, held to 1 here) plus FLOW's share, so arbSpan(n.chaos, 0.0, 0.0, 2.0) is the old
     // arbChaos() + 0.5 * FLOW's offset, floored at none.
     n.chaos = clamp(0.5 * arbChaos() + 0.125 * kFlow, -1.0, 1.0);
     n.twist = clamp(uTwist, -1.0, 1.0);

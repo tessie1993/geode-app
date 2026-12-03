@@ -1,4 +1,4 @@
-// Host-side checks for the macro bank (core/viz/MacroBank): the user's knobs as weighted offsets on
+// Host-side checks for the macro bank (core/viz/modulation/MacroBank): the user's knobs as weighted offsets on
 // scene params. Centre is the identity, a full turn each way moves every linked field by its weight
 // and never past its range, a link the style cannot show is skipped, the offset rides on a moved
 // base, every edit validates, the text survives a round trip and garbage, and the four built-in
@@ -25,13 +25,13 @@
 #include <vector>
 
 #include "api/geode_api.h"
-#include "viz/Catalogue.hpp"
-#include "viz/CustomizeMap.hpp"
-#include "viz/Lfo.hpp"
-#include "viz/MacroBank.hpp"
-#include "viz/ModTargets.hpp"
-#include "viz/Params.hpp"
-#include "viz/VisualSafety.hpp"
+#include "viz/styles/catalogue/Catalogue.hpp"
+#include "viz/panel/CustomizeMap.hpp"
+#include "viz/modulation/Lfo.hpp"
+#include "viz/modulation/MacroBank.hpp"
+#include "viz/modulation/ModTargets.hpp"
+#include "viz/params/Params.hpp"
+#include "viz/modulation/VisualSafety.hpp"
 
 using namespace geode::viz;
 using macrobank::Bank;
@@ -108,6 +108,19 @@ EngineStyles engineStyles() {
     return s;
 }
 
+// Bass gain is not shown on a style that reads no bass (StyleBandReads.inc), but a macro link to it is still
+// applied there: the hiding is display only.
+void aBandGainLinkStillAppliesWhereTheRowIsHidden() {
+    const std::string style = "tunnel";
+    check(catalogue::reaches(catalogue::Scope::BassBand, style) && !catalogue::shows(catalogue::Scope::BassBand, style),
+          "tunnel reaches the bass band but shows no Bass gain");
+    const Target gain = macrobank::targetNamed("bassGain");
+    check(macrobank::linkable(gain), "Bass gain is a linkable target");
+    const SceneParams base;
+    const SceneParams out = macrobank::apply(base, oneKnob({Link{gain, 1.0f, 1.0f}}, 1.0f), style);
+    check(out.bassGain != base.bassGain, "a knob linked to Bass gain still moves it on a style that hides the row");
+}
+
 void linkableTargetsWriteLiveParams() {
     const auto targets = linkableTargets();
     check(targets.size() > 30u, "most modulation targets can be linked");
@@ -119,13 +132,14 @@ void linkableTargetsWriteLiveParams() {
         check(range.min >= spec.min && range.max <= spec.max, name + " stays inside its schema range");
         check(macrobank::targetNamed(name) == t, name + " is found by name");
     }
-    for (LfoTarget t : {LfoTarget::None, LfoTarget::Retired5, LfoTarget::Retired25, LfoTarget::Lfo1Rate, LfoTarget::Lfo3Depth}) {
+    for (LfoTarget t : {LfoTarget::None, LfoTarget::Retired5, LfoTarget::Retired13, LfoTarget::Retired25, LfoTarget::Lfo1Rate, LfoTarget::Lfo3Depth}) {
         check(!macrobank::linkable(t), std::string("not linkable: ") + modtargets::name(t));
         check(macrobank::rangeOf(t).max == 0.0f, "an unlinkable target has no range");
     }
     check(!macrobank::linkable(static_cast<LfoTarget>(-1)) && !macrobank::linkable(static_cast<LfoTarget>(999)),
           "outside the enum is not linkable");
-    check(macrobank::targetNamed("PULSE") == LfoTarget::None && macrobank::targetNamed("RETIRED_5") == LfoTarget::None && macrobank::targetNamed("nope") == LfoTarget::None &&
+    check(macrobank::targetNamed("PULSE") == LfoTarget::None && macrobank::targetNamed("RETIRED_5") == LfoTarget::None &&
+              macrobank::targetNamed("PIXELATE") == LfoTarget::None && macrobank::targetNamed("pixelate") == LfoTarget::None && macrobank::targetNamed("nope") == LfoTarget::None &&
               macrobank::targetNamed("") == LfoTarget::None,
           "an unlinkable or unknown name is None");
     // The top of a range is what safety::apply lets through, so no travel is clamped away later.
@@ -244,6 +258,24 @@ void aLinkOutOfReachIsSkipped() {
         }
     }
     check(sameParams(macrobank::apply(base, bank, macrobank::Reach{}), base), "nothing in reach, nothing moved");
+}
+
+// A macro knob links a style knob by its field name, as any other param: a full turn moves it on a style whose
+// shader reads uKnob, never on one that does not.
+void aMacroKnobMovesAStyleKnob() {
+    const Target pulse = macrobank::targetNamed("knobPulse");
+    const Target space = macrobank::targetNamed("knobSpace");
+    check(macrobank::linkable(pulse) && macrobank::linkable(space) && macrobank::name(pulse) == "knobPulse",
+          "the style knobs are linkable by name");
+    const macrobank::Range range = macrobank::rangeOf(pulse);
+    check(range.min == 0.0f && range.max == 1.0f, "a style knob links across 0..1");
+    const Bank bank = oneKnob({Link{pulse, 1.0f, 1.0f}, Link{space, -1.0f, -1.0f}}, 1.0f);
+    const SceneParams base;
+    const SceneParams on = macrobank::apply(base, bank, "plasma");
+    check(on.knobPulse > base.knobPulse && on.knobSpace < base.knobSpace, "a full turn moves both knobs on plasma");
+    check(on.knobTexture == base.knobTexture, "an unlinked knob stays at rest");
+    check(sameParams(macrobank::apply(base, bank, "silk_web"), base), "Silk reads no knob, so nothing moves");
+    check(sameParams(macrobank::apply(base, bank, "morph_world"), base), "nor does Morph World");
 }
 
 void nonFiniteInputIsIgnored() {
@@ -911,6 +943,8 @@ void garbageDecodesToSomethingValid() {
                                          "link|WARP|0.5|-0.25\n"
                                          "link|NOT_A_TARGET|1|1\n"
                                          "link|PULSE|1|1\n"
+                                         "link|PIXELATE|1|1\n"
+                                         "link|pixelate|1|1\n"
                                          "link|LFO1_RATE|1|1\n"
                                          "link|TWIST|abc|0\n"
                                          "link|TWIST|0.5\n"
@@ -1379,12 +1413,14 @@ int main(int argc, char** argv) {
         return 0;
     }
     linkableTargetsWriteLiveParams();
+    aBandGainLinkStillAppliesWhereTheRowIsHidden();
     centreIsTheIdentity();
     aFullTurnMovesEveryLinkByItsWeight();
     neverPastTheRange();
     theHueTurnsUnclamped();
     theOffsetRidesOnTheBase();
     aLinkOutOfReachIsSkipped();
+    aMacroKnobMovesAStyleKnob();
     nonFiniteInputIsIgnored();
     editsValidate();
     theEditorCopiesMovesAndResets();

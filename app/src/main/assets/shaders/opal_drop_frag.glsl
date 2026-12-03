@@ -4,6 +4,8 @@ precision highp float;
 precision highp sampler2D;
 
 in vec2 vUv;
+#define FRAME_SLOTS 1
+//#include lib_frame_frag
 out vec4 fragColor;
 
 //#include lib_scene_uniforms
@@ -21,7 +23,7 @@ out vec4 fragColor;
 // free droplets. Worst case 100 steps and 4 skins, no noise.
 
 vec2 opalMap(vec3 p) {
-    p.xz = opalRot(uTime * OPAL_RATE(60)) * p.xz;
+    frameTurnXZ(gFrame.a, p);
     float body = length(p * vec3(1.0, 1.0 + 0.15 * sin(uTime * OPAL_RATE(700)), 1.0)) - 1.15;
     float seg = OPAL_TAU / 8.0;
     float a = mod((abs(p.z) + abs(p.x) > 0.0 ? atan(p.z, p.x) : 0.0) + 0.5 * seg, seg) - 0.5 * seg;

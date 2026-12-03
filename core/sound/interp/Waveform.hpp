@@ -20,7 +20,10 @@ public:
     explicit Waveform(AnalysisSettings settings = {});
     // Interleaved PCM in play order; channels past the second are ignored, mono feeds both.
     void write(const float* interleaved, int frames, int channels, int sampleRateHz);
-    void draw(float* out);
+    // `gain` is the automatic input gain the frame's hop was heard through (sound/interp/FrameReader::autoGainDb,
+    // linear): the engine's drawing heard it too, so the wave drawn is the wave analysed. The search for the offset
+    // that holds the wave still reads the audio before it, so a gain that moves never moves the wave sideways.
+    void draw(float* out, float gain = 1.0f);
     // The analysis's input trim (GeodeSoundTuning::inputTrimDb), which the engine's drawing heard too.
     void setTrimDb(float db);
     void reset();

@@ -6,6 +6,8 @@ import dev.geode.audio.AudioFxLimits
 import dev.geode.audio.dsp.NativeDspProcessor
 import dev.geode.billing.CachedEntitlement
 import dev.geode.billing.PrefsEntitlementStore
+import dev.geode.billing.PrefsPromptStore
+import dev.geode.billing.PrefsShareBonusRepository
 import dev.geode.billing.PrefsTrialStore
 import dev.geode.data.AppState
 import dev.geode.data.AppStateCodec
@@ -36,7 +38,6 @@ import dev.geode.data.LookStore
 import dev.geode.data.MEDIA_ROOTS_PREF_KEYS
 import dev.geode.data.MacroBankCodec
 import dev.geode.data.MacroStore
-import dev.geode.data.NoteResponseCodec
 import dev.geode.data.PaletteStackCodec
 import dev.geode.data.PaletteStackStore
 import dev.geode.data.PerformanceStore
@@ -64,8 +65,6 @@ import dev.geode.model.TestTourRules
 import dev.geode.model.TourProgress
 import dev.geode.model.TourSpot
 import dev.geode.model.VizPlaylistEntry
-import dev.geode.wallpaper.WallpaperPrefsStore
-import dev.geode.wallpaper.WallpaperSettings
 import dev.geode.widget.WidgetState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -144,7 +143,6 @@ class PrefsSchemaTest {
             Owner("$DATA/AutoDirectorStore.kt", AutoDirectorCodec.keys) {
                 AutoDirectorCodec.save(it[general], AutoDirectorSettings(enabled = false))
             },
-            Owner("$DATA/NoteResponseStore.kt", NoteResponseCodec.keys) { NoteResponseCodec.save(it[general], false) },
             Owner("$DATA/AutoVisualsPrefsStore.kt", AutoVisualsPrefsStore.PREF_KEYS) {
                 AutoVisualsPrefsStore(it[GeodePrefsFiles.VIZ], EmptyPlaylistRules).save(VizUiState())
             },
@@ -183,10 +181,6 @@ class PrefsSchemaTest {
                 it[general].edit().also { editor -> WatermarkPrefsCodec.write(editor, WatermarkPrefsCodec.defaults) }.apply()
             },
             Owner("$DATA/RecordSaveStore.kt", RecordSaveStore.PREF_KEYS) { RecordSaveStore(it).choose(SaveTarget.VideosLibrary) },
-            Owner("$APP/wallpaper/WallpaperPrefs.kt", WallpaperPrefsStore.PREF_KEYS) {
-                WallpaperPrefsStore(it[GeodePrefsFiles.WALLPAPER]).save(WallpaperSettings())
-                WallpaperPrefsStore(it[GeodePrefsFiles.WALLPAPER]).saveMixRefused(true)
-            },
             Owner("$APP/widget/WidgetState.kt", WidgetState.PREF_KEYS) {
                 WidgetState.save(it[GeodePrefsFiles.WIDGET], WidgetState(artPath = "/cache/art.png", styleId = "plasma"))
             },
@@ -198,9 +192,21 @@ class PrefsSchemaTest {
                 PrefsTrialStore(it[PrefsEntitlementStore.PREFS_FILE]).saveEndNoticeShown()
                 PrefsTrialStore(it[PrefsEntitlementStore.PREFS_FILE]).saveLastSeen(1L)
             },
+            Owner("$APP/billing/PrefsShareBonusRepository.kt", PrefsShareBonusRepository.PREF_KEYS) {
+                PrefsShareBonusRepository(it[PrefsEntitlementStore.PREFS_FILE]).grant("glow_vortex")
+            },
+            Owner("$APP/billing/PrefsPromptStore.kt", PrefsPromptStore.PREF_KEYS) {
+                PrefsPromptStore(it[PrefsEntitlementStore.PREFS_FILE]).run {
+                    saveSessions(1)
+                    saveVisualsMs(1L)
+                    saveMilestoneShown()
+                    saveStoppedAt(1L)
+                }
+            },
             Owner("$DATA/PerformanceStore.kt", PerformanceStore.PREF_KEYS),
             Owner("$DATA/LookStore.kt", LookStore.PREF_KEYS),
             Owner("$DATA/MusicLibraryRepository.kt", MEDIA_ROOTS_PREF_KEYS),
+            Owner("$DATA/GeodePrefsFiles.kt", GeodePrefsFiles.RETIRED_WALLPAPER_KEYS),
         )
 
     /**
@@ -212,6 +218,7 @@ class PrefsSchemaTest {
             "$DATA/PerformanceStore.kt" to "its first load and its fallback read the native tier table",
             "$DATA/LookStore.kt" to "VizStateStore writes these, and builds on the native bundled presets",
             "$DATA/MusicLibraryRepository.kt" to "needs an Application, MediaStore and a folder scan",
+            "$DATA/GeodePrefsFiles.kt" to "the live wallpaper's retired file: nothing writes it any more",
         )
 
     /**
@@ -228,8 +235,6 @@ class PrefsSchemaTest {
             "$APP/di/DataModule.kt",
             "$APP/cast/CastStream.kt",
             "$APP/playback/NotificationButtons.kt",
-            "$APP/wallpaper/VisualizerWallpaperService.kt",
-            "$APP/wallpaper/VisualizerDreamService.kt",
         )
 
     /**

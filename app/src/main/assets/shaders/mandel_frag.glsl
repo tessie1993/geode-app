@@ -3,6 +3,7 @@
 // wave), not on the rays, so view() must not bend the picture a second time.
 #define VIEW_OWNS_SHAPE
 precision highp float;
+precision highp int;
 // GLSL ES 3.00 defaults fragment sampler2D to LOWP (range [-2,2), ~8
 // fraction bits). uSoundTex is R32F; on GPUs honoring sampler precision
 // (Mali) every read is clamped and quantized.
@@ -115,8 +116,6 @@ float gTerrF;
 /** The escape iterations this frame may spend: MB_ITERS whenever the march has 64 steps or more (every Detail at full quality), fewer on a scaled-down march. */
 int gIters;
 
-// 32-bit integer maths: fragment int and uint default to mediump in GLSL ES 3.00 (4.5.4), which may be 16 bits.
-precision highp int;
 /**
  * A hashed point in the unit disc for event number `n` (PCG integer hash, so
  * it is exact on every device). Used to pick where the next glide goes.

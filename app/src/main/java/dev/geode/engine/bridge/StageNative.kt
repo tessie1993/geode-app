@@ -1,6 +1,6 @@
 package dev.geode.engine.bridge
 
-// The JNI declarations of geode_stage_jni.cpp (CLAUDE.md).
+// The JNI declarations of geode_stage_jni.cpp.
 object StageNative {
     init {
         GeodeNative.ensureLoaded()
@@ -33,7 +33,7 @@ object StageNative {
     /** Quits the stage; its thread frees the renderer. Waits at most 200 ms. */
     external fun stageDestroy(stage: Long)
 
-    /** The `android.view.Surface` from surfaceCreated, or null from surfaceDestroyed; returns once the stage let go of the old one (bounded). */
+    /** The `android.view.Surface` from surfaceCreated, or null from surfaceDestroyed; returns at once, the stage applies it between frames. */
     external fun stageSetWindow(
         stage: Long,
         surface: Any?,
@@ -53,14 +53,6 @@ object StageNative {
         viewFlags: Int,
     )
 
-    /** The wallpaper and the dream: the SURFACE_* bits through the surface run rule; answers the run mode applied. */
-    external fun stageSetSurface(
-        stage: Long,
-        surfaceFlags: Int,
-        animateUntilMs: Long,
-        nowMs: Long,
-    ): Int
-
     external fun stagePause(stage: Long)
 
     external fun stageResume(stage: Long)
@@ -73,8 +65,23 @@ object StageNative {
         capFps: Float,
     )
 
+    external fun stageSetLiveFps(
+        stage: Long,
+        storedFps: Int,
+        refreshRates: FloatArray,
+    )
+
     /** The STAGE_STATE_* bits. */
     external fun stageState(stage: Long): Int
+
+    /** The stage's frame budget in ns for the rate setting on the display mode now running; 0 until the pacer has said. */
+    external fun stageFrameBudgetNs(stage: Long): Long
+
+    /** Android Frame Pacing is made from the Activity: [activity] is the `MainActivity` from `onCreate`. */
+    external fun pacingAttach(activity: Any)
+
+    /** Lets Android Frame Pacing go with the Activity from `onDestroy`. */
+    external fun pacingDetach(activity: Any)
 
     /** A new descriptor, readable while frame events wait and until [stageTakeEvents]; the caller owns it. -1: none. */
     external fun stageEventFd(stage: Long): Int
@@ -82,7 +89,7 @@ object StageNative {
     /** The `FRAME_*` events of the frames since the last call, OR-ed. */
     external fun stageTakeEvents(stage: Long): Int
 
-    /** The ring frames hear (a `pcmRing*` handle), or 0. Returns once no frame reads the ring it replaced. */
+    /** The ring frames hear (a `pcmRing*` handle), or 0. Never waits for a frame; a frame in flight keeps the ring it began with. */
     external fun stageSetSound(
         stage: Long,
         ring: Long,
@@ -115,17 +122,11 @@ object StageNative {
         amount: Float,
     )
 
+    /** March scale and post FX; the render resolution is the window buffer's size, native's ([PerfNative.perfResolutionRead]). */
     external fun stageSetQuality(
         stage: Long,
-        renderScale: Float,
         marchScale: Float,
         postFx: Boolean,
-    )
-
-    /** Settings › Performance's "Adapt to frame time" (native `viz/frame/FrameGovernor`); every rule is native. */
-    external fun stageSetAdaptive(
-        stage: Long,
-        on: Boolean,
     )
 
     external fun stageBeginParamMorph(
@@ -186,12 +187,6 @@ object StageNative {
         cornerPx: Float,
     )
 
-    /** The edge glow's floats, or null for none. */
-    external fun stageSetEdgeGlow(
-        stage: Long,
-        opts: FloatArray?,
-    )
-
     external fun stageSetCastSource(
         stage: Long,
         on: Boolean,
@@ -204,6 +199,15 @@ object StageNative {
 
     /** The scene ids the renderer has, newline-joined. */
     external fun stageSceneIds(stage: Long): String
+
+    /** The Song events page's picker plays a response (its `ResponderNative.RESP_FIELDS` fields) once on the stage's renderer. */
+    external fun stageResponsePreview(
+        stage: Long,
+        values: FloatArray,
+    )
+
+    /** The stage renderer's rows' event lights, then its cost budget (`ResponderNative.RESP_STATUS_*`); empty when it is gone. */
+    external fun stageResponderStatus(stage: Long): FloatArray
 
     /** Builds a transition's program on the stage thread, once it has a context. */
     external fun stageWarmTransition(
@@ -254,7 +258,6 @@ object StageNative {
     ): Boolean
 
     const val STAGE_KIND_VIEW = 0
-    const val STAGE_KIND_SURFACE = 1
     const val STAGE_VIEW_ATTACHED = 1 shl 0
     const val STAGE_VIEW_WINDOW_VISIBLE = 1 shl 1
     const val STAGE_VIEW_SHOWN = 1 shl 2

@@ -92,7 +92,7 @@
 // terraIn()), read from the params and the six knobs and NEVER from the sound
 // frame: what moves on the music is the reaction matrix, which moves those
 // params and knobs (the owner's rule: no hardcoded reactions). A knob input is
-// 0..1 resting at exactly 0.5 (Note & key off); an amount (Warp, Morph,
+// 0..1 resting at exactly 0.5 (its default); an amount (Warp, Morph,
 // Turbulence) 0..1 resting at 0, its default. terraSetup() maps the shared
 // ones to their ranges in one place (terraAt, terraShift), and a style maps its
 // own from gTerraIn in one block of its main(): at rest each is exactly the
@@ -141,7 +141,7 @@ const mat2 TERRA_OCT = mat2(2.0, -1.0, 1.0, 2.0);
 //
 // The style knobs (uKnob), with the roles lib_flame, lib_opal and lib_hollow
 // give them as far as a landscape has them, read through the normalization
-// shell (terraIn), so with Note & key reactions off every one is exactly at
+// shell (terraIn), so with every knob at rest every one is exactly at
 // its rest: k0 PULSE the emission of the sun's glow and the stars (terraSky,
 // terraStars), k1 TEXTURE the ground's grain (terraOctaves) and each style's
 // feature width, k2 FLOW added to Warp's bend (terraChaosAmp) and each style's
@@ -183,7 +183,7 @@ struct TerraIn {
     float formula;
 };
 
-/** Style knob i, 0..1: exactly 0.5 while Note & key reactions are off. */
+/** Style knob i, 0..1: exactly 0.5 at rest. */
 float terraKnobN(int i) {
     return clamp(uKnob[i], 0.0, 1.0);
 }

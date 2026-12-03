@@ -86,6 +86,14 @@ makeTexture('palette', 256, 1, (x, y, px) => {
   px[3] = 255;
 });
 makeTexture('white', 2, 2, (x, y, px) => { px[0] = px[1] = px[2] = px[3] = 255; });
+// The composite's stand-ins: the 1x1 zero texture CompositePass binds for an unused sampler, and a fixed 64x64
+// dither tile (a hash, not the app's blue noise) so two runs of --composite draw the same pixels.
+makeTexture('zero', 1, 1, (x, y, px) => { px[0] = px[1] = px[2] = px[3] = 0; });
+makeTexture('dither', 64, 64, (x, y, px) => {
+  let h = Math.imul(x * 374761393 + y * 668265263, 1274126177) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+  px[0] = px[1] = px[2] = (h >>> 24) & 255; px[3] = 255;
+});
 makeTexture('noise', 64, 64, (x, y, px) => { const v = Math.floor(Math.random() * 256); px[0] = px[1] = px[2] = v; px[3] = 255; });
 // A dye field with structure: two soft coloured blobs and a filament, so a
 // look that reads gradients, luminance or hue has something to chew on.
@@ -100,7 +108,7 @@ makeTexture('dye', 128, 128, (x, y, px) => {
   px[3] = 255;
 });
 
-// The app's FullscreenTriangle (core/viz/Quad.cpp): three vertices at
+// The app's FullscreenTriangle (core/viz/gl/Quad.cpp): three vertices at
 // location 0. quad_vert.glsl builds its triangle from gl_VertexID and needs
 // no buffer; fluid_base_vert.glsl reads aPosition and does.
 const triangle = gl.createBuffer();
@@ -215,6 +223,82 @@ window.__render = async function (job) {
   return out;
 };
 
+// The frame's mean linear relative luminance: sRGB decoded, Rec. 709 weights (the WCAG measure the flash depth is).
+function meanLinear(px, n) {
+  const lin = new Float64Array(256);
+  for (let i = 0; i < 256; i++) { const c = i / 255; lin[i] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+  let sum = 0;
+  for (let i = 0; i < n; i++) sum += 0.2126 * lin[px[i * 4]] + 0.7152 * lin[px[i * 4 + 1]] + 0.0722 * lin[px[i * 4 + 2]];
+  return sum / n;
+}
+
+// ---- The composite over a style (check.mjs --composite) ----------------------
+//
+// Renderer::composite's frame graph for one shader style at rest: the style (and an outgoing or layer style, when the
+// job has one) draws into its own target (half float when the context renders to it, as the app's scene targets),
+// then composite_frag.glsl writes the canvas.
+window.__composite = async function (job) {
+  const out = { dropped: [] };
+  const progs = [];
+  const texs = [];
+  const fbos = [];
+  try {
+    const W = job.width, H = job.height;
+    canvas.width = W; canvas.height = H;
+    const half = !!gl.getExtension('EXT_color_buffer_float');
+    gl.disableVertexAttribArray(0);
+    gl.viewport(0, 0, W, H);
+    gl.disable(gl.BLEND);
+    gl.clearColor(0, 0, 0, 1);
+    const t0 = performance.now();
+    // One style into a target of its own, as Renderer::render draws the active, the outgoing and the layer scene.
+    const draw = (style) => {
+      if (style.assets) for (const [name, a] of Object.entries(style.assets)) defineAsset(name, a);
+      const prog = link(style.vert, style.frag); progs.push(prog);
+      const tex = target(W, H, half); texs.push(tex);
+      const f = fbo([tex]); fbos.push(f);
+      gl.useProgram(prog);
+      let unit = 0;
+      for (const u of style.uniforms) {
+        if (u.texture) u.unit = unit++;
+        if (!upload(prog, u)) out.dropped.push(u.name);
+      }
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      return tex;
+    };
+    const sceneTex = draw(job);
+    const outgoingTex = job.outgoing ? draw(job.outgoing) : sceneTex;
+    const layerTex = job.layer ? draw(job.layer) : textures.zero;
+    const compProg = link(job.compVert, job.compFrag); progs.push(compProg);
+    out.linkMs = performance.now() - t0;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.useProgram(compProg);
+    bindUniforms(compProg, job.compUniforms, { scene: sceneTex, outgoing: outgoingTex, layer: layerTex });
+    const t1 = performance.now();
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const px = new Uint8Array(W * H * 4);
+    gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    out.firstDrawMs = performance.now() - t1;
+    out.drawMs = 0;
+    const err = gl.getError();
+    out.glError = err === gl.NO_ERROR ? 0 : err;
+    Object.assign(out, frameStats(px, W * H));
+    out.meanLinear = meanLinear(px, W * H);
+    out.png = canvas.toDataURL('image/png').split(',')[1];
+  } catch (e) {
+    out.error = String(e.message || e).replace(/\n/g, ' | ');
+  } finally {
+    // Each job's targets go with it: hundreds of jobs in one page must not pile up GPU memory.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    for (const f of fbos) gl.deleteFramebuffer(f);
+    for (const t of texs) gl.deleteTexture(t);
+    for (const p of progs) gl.deleteProgram(p);
+  }
+  return out;
+};
+
 // ---- Liquid mode: many frames of feedback (check.mjs --liquid) -------------
 //
 // The same frame graph as Renderer::render with Liquid on: the style draws into its own target, the
@@ -283,7 +367,7 @@ window.__liquid = async function (job) {
     const half = !!gl.getExtension('EXT_color_buffer_float');
     out.half = half;
     const styleProg = link(job.styleVert, job.styleFrag); progs.push(styleProg);
-    const bornProg = link(job.styleVert, job.bornFrag); progs.push(bornProg);
+    const bornProg = link(job.bornVert ?? job.styleVert, job.bornFrag); progs.push(bornProg);
     const liquidProg = link(job.liquidVert, job.liquidFrag); progs.push(liquidProg);
     const styleTex = target(W, H, false), bornTex = target(W, H, false);
     const styleFbo = fbo([styleTex]), bornFbo = fbo([bornTex]);
@@ -348,7 +432,7 @@ window.__dive = async function (job) {
   try {
     const W = job.width, H = job.height;
     canvas.width = W; canvas.height = H;
-    const styleProg = link(job.vert, job.styleFrag); progs.push(styleProg);
+    const styleProg = link(job.styleVert ?? job.vert, job.styleFrag); progs.push(styleProg);
     const diveProg = link(job.vert, job.diveFrag); progs.push(diveProg);
     const styleTex = target(W, H, false);
     const styleFbo = fbo([styleTex]);

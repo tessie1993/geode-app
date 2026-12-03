@@ -1,0 +1,178 @@
+import { describe, expect, it } from "vitest";
+import { PlayUnavailableError } from "../src/play";
+import type { Firestore } from "firebase-admin/firestore";
+import { sha256, writePurchase } from "../src/store";
+import { purchased, setup, TOKEN } from "./helpers";
+
+describe("verifyPurchase", () => {
+  it("grants a purchased token, acknowledges it and stores it under the token's hash", async () => {
+    const { verify, play, db, clock } = setup();
+    const res = await verify();
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ entitled: true, state: "purchased", acknowledged: true, checkedAt: clock.ms });
+    expect(play.acknowledge).toHaveBeenCalledTimes(1);
+    const doc = db.docs.get(`purchases/${sha256(TOKEN)}`);
+    expect(doc).toMatchObject({ state: "purchased", acknowledged: true, orderId: "GPA.1234-5678-9012-34567" });
+    expect(doc?.firstSeenAt).toEqual(new Date(clock.ms));
+    expect(doc?.lastCheckedAt).toEqual(new Date(clock.ms));
+    expect(JSON.stringify([...db.docs])).not.toContain(TOKEN);
+    expect(JSON.stringify([...db.docs])).not.toContain("198.51.100.7");
+  });
+
+  it("does not grant or acknowledge a pending purchase", async () => {
+    const { verify, play } = setup();
+    play.getPurchase.mockResolvedValue(purchased({ state: "pending" }));
+    const res = await verify();
+    expect(res.body).toMatchObject({ entitled: false, state: "pending", acknowledged: false });
+    expect(play.acknowledge).not.toHaveBeenCalled();
+  });
+
+  it("reports a purchase Play has cancelled as refunded", async () => {
+    const { verify, play } = setup();
+    play.getPurchase.mockResolvedValue(purchased({ state: "refunded", acknowledged: true }));
+    expect((await verify()).body).toMatchObject({ entitled: false, state: "refunded" });
+  });
+
+  it("answers unknown, and stores nothing, for a token Play does not know", async () => {
+    const { verify, play, db } = setup();
+    play.getPurchase.mockResolvedValue(null);
+    const res = await verify();
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ entitled: false, state: "unknown" });
+    expect(db.purchases()).toHaveLength(0);
+  });
+
+  it.each([
+    ["wrong package", { packageName: "com.other.app" }],
+    ["wrong product", { productId: "other_product" }],
+    ["short token", { purchaseToken: "abc" }],
+    ["token with illegal characters", { purchaseToken: "a".repeat(30) + " <script>" }],
+    ["non-string token", { purchaseToken: { $ne: "" } }],
+    ["oversized token", { purchaseToken: "a".repeat(2001) }],
+    ["bad install id", { installId: "x" }],
+  ])("rejects %s without calling Play", async (_name, over) => {
+    const { verify, play, db } = setup();
+    const res = await verify(over);
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: "invalid_request" });
+    expect(play.getPurchase).not.toHaveBeenCalled();
+    expect(db.docs.size).toBe(0);
+  });
+
+  it("rejects non-POST, non-JSON, non-object and oversized requests", async () => {
+    const { verify, post, play } = setup();
+    expect((await verify({}, { method: "GET" })).status).toBe(405);
+    expect((await verify({}, { headers: { "content-type": "text/plain" } })).status).toBe(400);
+    expect((await post("not json")).status).toBe(400);
+    expect((await post([1, 2])).status).toBe(400);
+    expect((await verify({}, { rawBody: Buffer.alloc(4097) })).status).toBe(413);
+    expect(play.getPurchase).not.toHaveBeenCalled();
+  });
+
+  it("limits requests per token", async () => {
+    const { verify, play } = setup();
+    for (let i = 0; i < 12; i++) expect((await verify()).status).toBe(200);
+    const res = await verify({}, { headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.9" } });
+    expect(res.status).toBe(429);
+    expect(res.body).toEqual({ error: "rate_limited" });
+    expect(Number(res.headers["Retry-After"])).toBeGreaterThan(0);
+    expect(play.getPurchase).toHaveBeenCalledTimes(1);
+  });
+
+  it("limits requests per IP, using the address Google appended, and recovers in the next window", async () => {
+    const { verify, clock } = setup();
+    const from = (spoofed: string) => ({ headers: { "content-type": "application/json", "x-forwarded-for": `${spoofed}, 198.51.100.7` } });
+    for (let i = 0; i < 120; i++) {
+      expect((await verify({ purchaseToken: `${TOKEN}${i}` }, from(`10.0.0.${i}`))).status).toBe(200);
+    }
+    expect((await verify({ purchaseToken: `${TOKEN}x` }, from("10.9.9.9"))).status).toBe(429);
+    clock.ms += 600_000;
+    expect((await verify({ purchaseToken: `${TOKEN}x` }, from("10.9.9.9"))).status).toBe(200);
+  });
+
+  it("acknowledges once: skips it when Play or the cache already says acknowledged", async () => {
+    const { verify, play, clock } = setup();
+    play.getPurchase.mockResolvedValue(purchased({ acknowledged: true }));
+    expect((await verify()).body).toMatchObject({ entitled: true, acknowledged: true });
+    expect(play.acknowledge).not.toHaveBeenCalled();
+
+    clock.ms += 60_000;
+    const again = await verify();
+    expect(again.body).toMatchObject({ entitled: true, acknowledged: true, checkedAt: clock.ms - 60_000 });
+    expect(play.getPurchase).toHaveBeenCalledTimes(1);
+  });
+
+  it("still grants when acknowledging fails, and tries again on the next check", async () => {
+    const { verify, play } = setup();
+    play.acknowledge.mockRejectedValueOnce(new Error("409"));
+    expect((await verify()).body).toMatchObject({ entitled: true, acknowledged: false });
+    expect((await verify()).body).toMatchObject({ entitled: true, acknowledged: true });
+    expect(play.acknowledge).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks Play again once the cached result is older than the cache window", async () => {
+    const { verify, play, clock } = setup();
+    await verify();
+    clock.ms += 12 * 3_600_000 + 1;
+    play.getPurchase.mockResolvedValue(purchased({ state: "refunded", acknowledged: true }));
+    expect((await verify()).body).toMatchObject({ entitled: false, state: "refunded" });
+  });
+
+  it("answers 503, never entitled:false, when Play is down, and keeps the stored state", async () => {
+    const { verify, play, db, clock } = setup();
+    await verify();
+    clock.ms += 13 * 3_600_000;
+    play.getPurchase.mockRejectedValue(new PlayUnavailableError("productsv2.get failed: 503"));
+    const res = await verify();
+    expect(res.status).toBe(503);
+    expect(res.body).toEqual({ error: "unavailable" });
+    expect(res.headers["Retry-After"]).toBe("60");
+    expect(db.docs.get(`purchases/${sha256(TOKEN)}`)).toMatchObject({ state: "purchased" });
+  });
+
+  it("answers 503 when Firestore fails", async () => {
+    const { verify, db } = setup();
+    db.runTransaction = async () => {
+      throw new Error("deadline exceeded: secret internal detail");
+    };
+    const res = await verify();
+    expect(res.status).toBe(503);
+    expect(JSON.stringify(res.body)).not.toContain("secret");
+  });
+
+  it("counts distinct installs without refusing any while the cap is off", async () => {
+    const { verify, db } = setup();
+    for (const id of ["install-aaaaaaaaaaaa", "install-bbbbbbbbbbbb", "install-aaaaaaaaaaaa"]) {
+      expect((await verify({ installId: id })).body).toMatchObject({ entitled: true });
+    }
+    const doc = db.docs.get(`purchases/${sha256(TOKEN)}`);
+    expect(doc?.installCount).toBe(2);
+    expect(JSON.stringify(doc)).not.toContain("install-a");
+  });
+
+  it("refuses installs beyond the cap when one is configured", async () => {
+    const { verify } = setup({ maxInstallsPerToken: 1 });
+    expect((await verify({ installId: "install-aaaaaaaaaaaa" })).body).toMatchObject({ entitled: true });
+    expect((await verify({ installId: "install-bbbbbbbbbbbb" })).body).toMatchObject({ entitled: false, state: "purchased" });
+    expect((await verify({ installId: "install-aaaaaaaaaaaa" })).body).toMatchObject({ entitled: true });
+    expect((await verify()).status).toBe(400);
+  });
+
+  it("decides the cap from the stored installs, not from what the caller read earlier", async () => {
+    const { db } = setup();
+    const write = (installHash: string) =>
+      writePurchase(db as unknown as Firestore, TOKEN, 1, { state: "purchased", installHash, installCap: 1 });
+    // Both callers read an empty record before either wrote.
+    const [first, second] = await Promise.all([write("a".repeat(32)), write("b".repeat(32))]);
+    expect([first.installRefused, second.installRefused]).toEqual([false, true]);
+    expect(second.installCount).toBe(1);
+  });
+
+  it("requires a valid App Check token only when enforcement is on", async () => {
+    const { verify } = setup({ enforceAppCheck: true });
+    const headers = { "content-type": "application/json" };
+    expect((await verify({}, { headers })).status).toBe(401);
+    expect((await verify({}, { headers: { ...headers, "x-firebase-appcheck": "forged" } })).status).toBe(401);
+    expect((await verify({}, { headers: { ...headers, "x-firebase-appcheck": "good-app-check" } })).status).toBe(200);
+  });
+});

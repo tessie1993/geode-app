@@ -1,9 +1,9 @@
 // Host-side checks for core/stage/StageLifecycle: when a stage makes, uses and frees its EGL context and window
-// surface, runs its vsync and tells its client (docs/agents/native-stage.md). No EGL: a model executor carries out
+// surface, runs its vsync and tells its client. No EGL: a model executor carries out
 // each action, checks it was allowed, and can fail the creates the way a driver does.
 //
 // What is pinned: the action order of the common paths (a view shown, paused and resumed with its context kept,
-// hidden while resumed, rotated, its context lost; a wallpaper's still frame with its settle burst, a restated
+// hidden while resumed, rotated, its context lost; a surface stage's still frame with its settle burst, a restated
 // still frame, Dark; a refused context; three losses in a row), and, over every sequence of four events from a
 // twenty-event alphabet and thousands of longer random ones, for both kinds: no GL call without a current context,
 // no surface on a gone or replaced window once the events are applied, every create matched by its destroy after
@@ -302,12 +302,54 @@ void trimReachesIdleStages() {
     same(settle(lc, m), {}, "a trim after quit does nothing");
 }
 
+// Red against: a redraw (or a restated still frame) asked for while a still frame settles being dropped because the
+// vsync was still on. One that lands after the settle's last drawn frame then never draws: the vsync stops, the
+// frame request in flight is dropped, and the surface keeps a stale picture.
+void aRedrawDuringTheSettleIsNotLost() {
+    const auto settling = [](Lifecycle& lc, Model& m) {
+        m.window = 1;
+        lc.windowSet(1440, 3120);
+        lc.setMode(RunMode::Animated, 0);
+        settle(lc, m);
+        lc.setMode(RunMode::Stopped, 100);
+        settle(lc, m);
+        lc.setMode(RunMode::Still, 1000);
+        settle(lc, m);
+    };
+    {
+        Lifecycle lc(Kind::Surface);
+        Model m;
+        settling(lc, m);
+        lc.redrawNeeded();
+        same(settle(lc, m), {}, "a redraw while the settle paces waits for a frame");
+        lc.tick(3000);
+        same(settle(lc, m), {Act::StopVsync, Act::DrawOnce}, "with no frame drawn since, it draws once the settle ends");
+    }
+    {
+        Lifecycle lc(Kind::Surface);
+        Model m;
+        settling(lc, m);
+        lc.redrawNeeded();
+        lc.frameDrawn();
+        lc.tick(3000);
+        same(settle(lc, m), {Act::StopVsync}, "a frame drawn after the request answers it");
+    }
+    {
+        Lifecycle lc(Kind::Surface);
+        Model m;
+        settling(lc, m);
+        lc.setMode(RunMode::Still, 1500);
+        lc.tick(3000);
+        same(settle(lc, m), {Act::StopVsync, Act::DrawOnce}, "a still frame restated during the settle draws once it ends");
+    }
+}
+
 void surfacePaths() {
     Lifecycle lc(Kind::Surface);
     Model m;
     m.window = 1;
     lc.windowSet(1440, 3120);
-    same(settle(lc, m), {}, "a wallpaper builds nothing while its rule says stopped");
+    same(settle(lc, m), {}, "a surface stage builds nothing while its rule says stopped");
     lc.setMode(RunMode::Animated, 0);
     same(settle(lc, m), {Act::CreateContext, Act::CreateSurface, Act::MakeCurrent, Act::ClientSurfaceCreated, Act::ClientSurfaceChanged, Act::StartVsync},
          "animated builds and paces");
@@ -337,7 +379,7 @@ void surfacePaths() {
     lc.setMode(RunMode::Still, 7000);
     same(settle(lc, m), {Act::StartVsync}, "dark to still settles too");
 
-    // A rotation replaces the wallpaper's surface: the old one goes before the new one is made.
+    // A rotation replaces the surface stage's window: the old one goes before the new one is made.
     m.window = 2;
     lc.windowSet(3120, 1440);
     same(settle(lc, m), {Act::DestroySurface, Act::CreateSurface, Act::MakeCurrent, Act::ClientSurfaceChanged},
@@ -563,6 +605,7 @@ int main() {
     viewPaths();
     trimReachesIdleStages();
     surfacePaths();
+    aRedrawDuringTheSettleIsNotLost();
     refusedAndLost();
     eventsBeforeTheWindow();
     exhaustive();

@@ -64,7 +64,7 @@
 // domain repetition, reflection folds, iterated function systems, sphere inversion, orbit traps,
 // sphere tracing, emission-absorption volume rendering, value noise, fractional Brownian motion,
 // ridged noise, the Lipschitz bound of a height field). No code was taken from any shader. The
-// baked models and material maps are CC0 assets from BlenderKit (docs/morph-world-assets.md).
+// baked models and material maps are CC0 assets from BlenderKit.
 
 /** The genome and the driver's runtime values; WorldGenome.hpp's Field and Runtime order. */
 uniform vec4 uWorld[24];
@@ -557,8 +557,9 @@ float wPrims(vec3 q) {
 /** The blend's slope per unit of relief: smoothstep's 1.5 over the 400-unit stretch, rounded up. */
 #define WG_WRAP_SLOPE 0.004
 
-// 32-bit integer maths: fragment int and uint default to mediump in GLSL ES 3.00 (4.5.4), which may be 16 bits.
+// The fragment default int is mediump, 16 bits on Mali and PowerVR: the hashes need all 32.
 precision highp int;
+
 /** A lattice point's hash: Knuth's multiplicative hash per axis, then xor-shift-multiply rounds. */
 uint wHash(int x, int y) {
     uint h = (uint(x) * 0x9E3779B1u) ^ (uint(y) * 0x85EBCA77u);
@@ -646,6 +647,9 @@ float wTerrain(vec3 p, out vec4 trap) {
 
 /** The chain's matter at distance d joined with the landscape; the nearer one owns the trap. */
 float wWithTerrain(vec3 p, float d) {
+    float relief = WG_TERRAIN * WG_TERRAIN_HEIGHT;
+    float base = WG_FLOOR_Y - (1.0 - WG_TERRAIN) * WG_TERRAIN_SINK;
+    if (p.y - (base + relief * (1.0 + WG_TERRAIN_WALL)) >= d && d <= WG_TERRAIN_FAR) return d;
     vec4 trap;
     float t = wTerrain(p, trap);
     if (t < d) gWTrap = trap;

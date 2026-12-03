@@ -90,11 +90,11 @@ out vec4 fragColor;
 // TF_SPIRE_LIP, which bounds the profile's slope (taper 1.3 / 2.4 at the
 // shortest spire plus the scallop 1.3 * 0.36 * 0.5 * TAU * 0.9 at full Morph,
 // ~1.86; sqrt(1 + 1.86^2) < 2.2). Each cell
-// measures only its own spire, which stays within 1.85 of the cell centre
-// (0.25 jitter, 1.3 radius, 0.3 sway), so the result is clamped to the z cell
+// measures only its own spire, which stays within 1.55 of the cell centre
+// along z (0.25 jitter, 1.3 radius; the sway shears x only), so the result is clamped to the z cell
 // edge plus 0.15, and to the mirror plane plus 3.1 for the other side's
 // column. The Warp bend shifts x by 1.2 * sin(TAU z / 64), slope < 0.12, which
-// the 0.8 step scale absorbs along with the sway's 0.03 shear. A sphere around
+// the 0.8 step scale absorbs along with the sway's 0.045 shear. A sphere around
 // the eye is carved out of everything, so the eye is never inside the temple.
 
 #define TF_MAX_STEPS 100
@@ -335,7 +335,7 @@ void main() {
     gW1 = gS1 * bar;
 
     gBend = shellMap(nBend, 0.0, 0.0, 1.2);
-    gLean = shellMap(nSway, 0.0, 0.0, 0.03);
+    gLean = shellMap(nSway, 0.0, 0.0, 0.03) + 0.03 * clamp(uTurbulence - 1.0, 0.0, 0.5);
     gScal = shellMap(nScallop, 0.12, 0.12, 0.36);
     gRD = domeR + 3.0 * swell;
     gRingR = 3.8 * (1.0 + 0.05 * clamp(kick, 0.0, 1.6)) * spanK;

@@ -18,6 +18,7 @@
 #include <cstring>
 #include <filesystem>
 #include <limits>
+#include <mutex>
 #include <numbers>
 #include <thread>
 #include <vector>
@@ -32,6 +33,20 @@ using geode::sound::Emotion;
 using geode::sound::Rhythm;
 using geode::sound::SoundEngine;
 using Heard = AnalysisThread::Heard;
+
+namespace geode::sound {
+// The test's way to the control queue: hold its lock from another thread, count what waits.
+struct AnalysisThreadTestAccess {
+    static std::mutex& lock(AnalysisThread& at) { return at.controlLock_; }
+    static int waiting(AnalysisThread& at) {
+        std::lock_guard<std::mutex> l(at.controlLock_);
+        return at.controlCount_;
+    }
+    // The applied tuning: read only with the thread stopped or never started.
+    static GeodeSoundTuning tuning(const AnalysisThread& at) { return at.tuning_; }
+};
+}  // namespace geode::sound
+using geode::sound::AnalysisThreadTestAccess;
 using Clock = std::chrono::steady_clock;
 
 namespace {
@@ -84,7 +99,7 @@ bool same(const Rhythm::Clock& a, const Rhythm::Clock& b) {
 // Field by field: the padding of a published copy is not part of it.
 bool same(const Heard& a, const Heard& b) {
     return a.index == b.index && a.position == b.position && same(a.clock, b.clock) && a.halvings == b.halvings &&
-           same(a.frame, b.frame) && same(a.emotion, b.emotion);
+           a.autoGainDb == b.autoGainDb && same(a.frame, b.frame) && same(a.emotion, b.emotion);
 }
 
 // The bare engine's kept hop at engine position `sample`, newest first as frameAt picks.
@@ -111,20 +126,26 @@ bool threadsBackTo(int before) {
 
 // Every hop published since the last call against a bare engine whose position 0 is ring position `base`: the frame
 // and feeling at the hop, its clock, and a position between hops, where only the phases move.
+// The thread's epochs run on across an engine it rebuilds (a rate change) where a bare engine's start again: `epochs` is
+// how far ahead the thread's count is.
 struct Compared {
     int64_t checked = -1;
     int hops = 0;
     int differ = 0;
+    uint32_t epochs = 0;
 };
 void compareNew(const AnalysisThread& at, const SoundEngine& bare, int64_t base, Compared& c) {
     GeodeSoundFrame mine{};
     GeodeSoundFrame theirs{};
     at.hopsBetween(c.checked, kAll, [&](const Heard& h) {
-        Emotion::State feeling{};
-        const bool read = at.frameAt(h.position, mine, &feeling) && bare.frameAt(h.position - base, theirs);
+        Heard picked;
+        const bool read = at.frameAt(h.position, mine) && at.hopAt(h.position, picked) && bare.frameAt(h.position - base, theirs);
         const SoundEngine::Hop* kept = keptAt(bare, h.position - base);
+        Emotion::State felt = kept != nullptr ? kept->emotion : Emotion::State{};
+        felt.epoch += c.epochs;
         c.hops++;
-        if (!read || kept == nullptr || !same(mine, theirs) || !same(feeling, kept->emotion) || !same(h.clock, kept->clock)) {
+        if (!read || kept == nullptr || !same(mine, theirs) || !same(picked.emotion, felt) || !same(h.clock, kept->clock) ||
+            h.autoGainDb != kept->autoGainDb) {
             c.differ++;
         }
         const int64_t between = h.position + 211;
@@ -144,6 +165,11 @@ void inlineMatchesBare(int rate, bool controls) {
     PcmRing ring(kRingFrames, 2, kRunway);
     AnalysisThread at(ring, false);
     SoundEngine bare(rate);
+    // Heard as the mic (on either preset: the source reaches the engine as it is) until the player becomes the source:
+    // the gain from the first sample.
+    const SoundEngine::GainSource source = controls ? SoundEngine::GainSource::kMicVoice : SoundEngine::GainSource::kMic;
+    at.setAutoGain(source);
+    bare.setAutoGain(source);
     GeodeSoundFrame none{};
     check(!at.frameAt(0, none) && at.newestPosition() == -1, "no hop before any audio");
     Lcg rng{0x5EEDF00Du + static_cast<uint32_t>(rate)};
@@ -171,8 +197,10 @@ void inlineMatchesBare(int rate, bool controls) {
                 bare.trackBoundary();
             } else if (block == 90) {
                 at.setPlayerSource(true);
+                at.setAutoGain(false);
                 at.setFadeGain(0.4f);
                 bare.setPlayerSource(true);
+                bare.setAutoGain(false);
                 bare.setFadeGain(0.4f);
             } else if (block == 110) {
                 check(at.resetEmotion(), "an emotion reset is queued");
@@ -217,6 +245,8 @@ void inlineSkipAndRate() {
     PcmRing ring(kRingFrames, 2, kRunway);
     AnalysisThread at(ring, false);
     SoundEngine bare48(48000);
+    at.setAutoGain(true);  // the mic or another app's audio, heard through the gain from the first sample
+    bare48.setAutoGain(true);
     Compared c;
     Lcg rng{174u};
     int64_t base = 0;
@@ -239,7 +269,12 @@ void inlineSkipAndRate() {
         compareNew(at, bare48, base, c);
     }
     const int before = c.hops;
+    Heard last;
+    check(at.hopAt(kAll, last), "the last hop at 48 kHz");
     SoundEngine bare44(44100);
+    bare44.setAutoGain(true);
+    // The rebuilt engine's epochs carry on from the last one's, so no reader takes the new rate's audio for the old.
+    c.epochs = last.emotion.epoch;
     base = ring.headFrames();
     const int64_t total44 = static_cast<int64_t>(second.size() / 2);
     for (int64_t done = 0; done < total44;) {
@@ -257,6 +292,9 @@ void inlineSkipAndRate() {
     const int64_t heard44 = total44 / bare44.hopSamples();
     check(skipped && before > heard48 * 4 / 5 && c.hops - before > heard44 * 4 / 5, "hops on both sides of the skip and the switch");
     check(c.differ == 0, "after a skip and a rate change the frames equal a bare engine's");
+    Heard now;
+    check(at.hopAt(kAll, now) && now.emotion.epoch != last.emotion.epoch && now.emotion.epoch != 0,
+          "a rate change is a new epoch");
 }
 
 // The writer stays within one cursor take of the thread (a stall longer than that keeps the newest audio, Cursor's
@@ -531,8 +569,230 @@ void heldBackSleepsThroughWrites() {
     at.stop();
 }
 
+// A sender holding the control lock never stalls a pass: the pass runs, the controls stay queued, and the next pass
+// after the lock is free applies them, in the order sent.
+static void controlLockNeverBlocksAPass() {
+    PcmRing ring(kRingFrames, 2, kRunway);
+    AnalysisThread at(ring, false);
+    check(at.setTuning(SoundEngine::defaultTuning()) && at.trackBoundary() && at.reset(), "controls queue");
+    check(AnalysisThreadTestAccess::waiting(at) == 3, "three wait");
+
+    std::atomic<bool> held{false};
+    std::atomic<bool> release{false};
+    std::thread sender([&] {
+        std::lock_guard<std::mutex> lock(AnalysisThreadTestAccess::lock(at));
+        held.store(true);
+        while (!release.load()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    });
+    while (!held.load()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+
+    std::atomic<bool> passed{false};
+    std::thread pass([&] {
+        at.pump(0.01f);
+        passed.store(true);
+    });
+    const auto deadline = Clock::now() + std::chrono::seconds(10);
+    while (!passed.load() && Clock::now() < deadline) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    check(passed.load(), "a pass completes while another thread holds the control lock");
+    release.store(true);
+    sender.join();
+    pass.join();
+    check(AnalysisThreadTestAccess::waiting(at) == 3, "the held pass applied nothing and dropped nothing");
+
+    at.pump(0.01f);
+    check(AnalysisThreadTestAccess::waiting(at) == 0, "the next pass applies all three");
+    check(at.setTuning(SoundEngine::defaultTuning()), "and the queue takes more");
+}
+
+GeodeSoundTuning gained(float gain) {
+    GeodeSoundTuning t = SoundEngine::defaultTuning();
+    t.gain[0] = gain;
+    return t;
+}
+
+// The lock, held by another thread until let() releases it.
+struct LockHolder {
+    explicit LockHolder(AnalysisThread& at) {
+        holder = std::thread([this, &at] {
+            std::lock_guard<std::mutex> lock(AnalysisThreadTestAccess::lock(at));
+            held.store(true);
+            while (!release.load()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        });
+        while (!held.load()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    void let() {
+        release.store(true);
+        holder.join();
+    }
+    std::atomic<bool> held{false};
+    std::atomic<bool> release{false};
+    std::thread holder;
+};
+
+// A pass that could not take the lock leaves the queue whole: the controls sent after it join the back, and the
+// next pass applies all of them in the order sent (the last tuning wins).
+void orderSurvivesAFailedPass() {
+    PcmRing ring(kRingFrames, 2, kRunway);
+    AnalysisThread at(ring, false);
+    check(at.setTuning(gained(2.0f)), "tuning X queues");
+    {
+        LockHolder held(at);
+        at.pump(0.01f);
+        held.let();
+    }
+    check(AnalysisThreadTestAccess::waiting(at) == 1, "the failed pass left X queued");
+    check(at.trackBoundary() && at.setTuning(gained(3.0f)), "boundary and tuning Y queue after the failed pass");
+    check(AnalysisThreadTestAccess::waiting(at) == 3, "X, boundary, Y wait in that order");
+    at.pump(0.01f);
+    check(AnalysisThreadTestAccess::waiting(at) == 0, "the next pass applies all three");
+    check(AnalysisThreadTestAccess::tuning(at).gain[0] == 3.0f, "the last tuning sent (Y) is the one applied");
+}
+
+// The thread's first pass fails on the held lock with a control waiting and no writer or sender left to notify:
+// it must come back by itself once the lock is free.
+void failedPassWakesTheThread() {
+    PcmRing ring(kRingFrames, 2, kRunway);
+    AnalysisThread at(ring, false);
+    check(at.setTuning(gained(2.5f)), "tuning queues before the thread starts");
+    LockHolder held(at);
+    check(at.start(), "thread starts");
+    const auto spun = Clock::now() + std::chrono::seconds(10);
+    while (at.passes() == 0 && Clock::now() < spun) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    held.let();
+    const auto deadline = Clock::now() + std::chrono::seconds(10);
+    while (AnalysisThreadTestAccess::waiting(at) != 0 && Clock::now() < deadline) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    check(AnalysisThreadTestAccess::waiting(at) == 0, "the thread applies the control with no write and no notify");
+    at.stop();
+    check(AnalysisThreadTestAccess::tuning(at).gain[0] == 2.5f, "and it applied the tuning queued");
+}
+
+// The mic and another app's audio are heard through the engine's automatic input gain, the player as it is: a
+// 220 Hz tone pulsed on the beat at -62 dBFS over a room at -95 dBFS RMS (under the -55 LUFS gate, well over the
+// room) opens the gate within 12 s when the analysis is told to gain it (once the tracker has been sure of its beat
+// for 3 s: only music earns the gain), and never when it is not. Each published hop
+// carries the gain it was heard through, for the drawings of the same audio. A caller that flips the gain every pass
+// (two surfaces that disagree) leaves it where it was.
+void quietSourceIsGained() {
+    for (bool player : {false, true}) {
+        const int rate = 48000;
+        PcmRing ring(kRingFrames, 2, kRunway);
+        AnalysisThread at(ring, false);
+        at.setPlayerSource(player);
+        at.setAutoGain(!player);
+        std::vector<float> block(2 * 960);
+        Lcg room{99u};
+        int64_t written = 0;
+        bool opened = false;
+        Heard h;
+        const auto pass = [&]() {
+            for (size_t s = 0; s < block.size() / 2; s++) {
+                const double t = static_cast<double>(written + static_cast<int64_t>(s)) / rate;
+                const double beat = std::fmod(t, 0.5);
+                const double tone = beat < 0.15 ? std::pow(10.0, -62.0 / 20.0) * std::sin(kTau * 220.0 * t) : 0.0;
+                const double floor = std::pow(10.0, -95.0 / 20.0) * std::sqrt(3.0) * (room.below(2001) / 1000.0 - 1.0);
+                block[2 * s] = block[2 * s + 1] = static_cast<float>(tone + floor);
+            }
+            ring.writeFloat(block.data(), static_cast<int>(block.size() / 2), 2, rate);
+            written += static_cast<int64_t>(block.size() / 2);
+            at.pump(0.02f);
+            GeodeSoundFrame f{};
+            if (at.frameAt(kAll, f) && f.loudnessM > 0.0f) opened = true;
+        };
+        for (int i = 0; i < 12 * 50; i++) pass();
+        const float settled = at.hopAt(kAll, h) ? h.autoGainDb : -1.0f;
+        std::printf("  a pulsed -62 dBFS tone from %s: the gate %s, published gain %+.1f dB\n", player ? "the player" : "another source",
+                    opened ? "opened" : "stayed shut", settled);
+        check(opened != player, player ? "the player's quiet track was gained" : "a quiet source other than the player was not gained");
+        check(player ? settled == 0.0f : settled > 10.0f, "each published hop carries the gain it was heard through");
+        if (player) continue;
+        float lowest = settled;
+        for (int i = 0; i < 2 * 50; i++) {
+            at.setAutoGain(i % 2 == 1);
+            pass();
+            if (at.hopAt(kAll, h)) lowest = std::min(lowest, h.autoGainDb);
+        }
+        std::printf("    flipped every pass for 2 s: the gain read %+.1f dB at the lowest\n", lowest);
+        check(lowest > settled - 6.0f, "flipping the gain every pass started it over");
+    }
+}
+
+// A gapless join as the player makes it: 90 BPM for 20 s, the next track at 128 BPM with no gap. The ring's new epoch
+// (the tap's flush at the join) marks its first sample, and the player names the boundary only once the speaker
+// plays it, a sink buffer after the analysis heard it. What one run read.
+struct Join {
+    int64_t join = 0;       // the ring position of the new track's first sample
+    int64_t relock = -1;    // the first locked hop at 128 BPM after the join, -1 for none
+    bool bpmCleared = false;  // a hop between the late boundary and 2 s after it read no tempo
+    std::vector<Heard> heard;  // every hop published after the join
+};
+Join gaplessJoin(bool epochAtJoin, bool lateBoundary, bool seekBefore) {
+    constexpr int rate = 48000;
+    constexpr double kOld = 20.0;
+    constexpr double kNew = 12.0;
+    constexpr int64_t kLate = rate;  // the speaker's lead: 1 s of audio
+    const std::vector<float> first = clicks(rate, 90.0, kOld);
+    const std::vector<float> second = clicks(rate, 128.0, kNew);
+    PcmRing ring(kRingFrames, 2, kRunway);
+    AnalysisThread at(ring, false);
+    Join out;
+    int64_t boundaryAt = -1;
+    int64_t checked = -1;
+    auto feed = [&](const std::vector<float>& pcm, bool joinSide) {
+        const int64_t total = static_cast<int64_t>(pcm.size() / 2);
+        for (int64_t done = 0; done < total;) {
+            if (!joinSide && seekBefore && done == 5 * rate) ring.beginEpoch();
+            if (joinSide && lateBoundary && boundaryAt < 0 && ring.headFrames() - out.join >= kLate) {
+                // The new play's seed reaches the analysis with the boundary (Renderer::newPlay).
+                check(at.trackBoundary() && at.resetEmotion(), "the late boundary and new play are queued");
+                boundaryAt = ring.headFrames();
+            }
+            const int size = static_cast<int>(std::min<int64_t>(total - done, 1024));
+            ring.writeFloat(pcm.data() + 2 * done, size, 2, rate);
+            done += size;
+            at.pump(0.01f);
+            at.hopsBetween(checked, kAll, [&](const Heard& h) {
+                checked = h.position;
+                if (!joinSide) return;
+                out.heard.push_back(h);
+                if (out.relock < 0 && h.clock.locked && std::fabs(h.frame.bpm / 128.0f - 1.0f) < 0.02f) out.relock = h.position;
+                if (boundaryAt >= 0 && h.position > boundaryAt && h.position < boundaryAt + 2 * rate && h.frame.bpm == 0.0f) {
+                    out.bpmCleared = true;
+                }
+            });
+        }
+    };
+    feed(first, false);
+    if (epochAtJoin) ring.beginEpoch();
+    out.join = ring.headFrames();
+    feed(second, true);
+    return out;
+}
+
+// The engine starts over on the join's own sample (the epoch), and the player's late boundary for that same join must
+// not start it over a second time: the new tempo locks as soon as it would with the epoch alone. With no epoch at the
+// join (a ring or player that does not flush there), the boundary is still what starts the new song over.
+void gaplessBoundaryOnTheJoin() {
+    constexpr double rate = 48000.0;
+    const Join epochOnly = gaplessJoin(true, false, false);
+    const Join both = gaplessJoin(true, true, false);
+    const Join named = gaplessJoin(false, true, true);
+    auto after = [&](const Join& j) { return j.relock < 0 ? -1.0 : static_cast<double>(j.relock - j.join) / rate; };
+    std::printf("  gapless join: 128 BPM locks %.2f s after the join with the epoch, %.2f s with the late boundary too, "
+                "%.2f s with only the boundary\n",
+                after(epochOnly), after(both), after(named));
+    check(epochOnly.relock >= 0 && after(epochOnly) <= 5.0, "the epoch alone relocks on the new tempo within 5 s");
+    check(both.relock == epochOnly.relock, "the late boundary for a join the epoch marked does not delay the relock");
+    check(both.heard.size() == epochOnly.heard.size() &&
+              std::equal(both.heard.begin(), both.heard.end(), epochOnly.heard.begin(),
+                         [](const Heard& a, const Heard& b) { return same(a, b); }),
+          "the late boundary and new play change no hop after a join the epoch marked: tempo, key, form, feeling");
+    check(named.bpmCleared && named.relock >= 0, "with no epoch at the join the boundary starts the tempo over");
+}
+
 int main() {
     std::printf("analysis thread: one engine off the draw thread, hops by ring position\n");
+    quietSourceIsGained();
     for (int rate : {48000, 96000}) inlineMatchesBare(rate, false);
     inlineMatchesBare(48000, true);
     inlineSkipAndRate();
@@ -540,6 +800,10 @@ int main() {
     startStop();
     writerStops();
     heldBackSleepsThroughWrites();
+    controlLockNeverBlocksAPass();
+    orderSurvivesAFailedPass();
+    failedPassWakesTheThread();
+    gaplessBoundaryOnTheJoin();
     if (failures.load() == 0) std::printf("analysis_thread_test: all checks passed\n");
     return failures.load() == 0 ? 0 : 1;
 }

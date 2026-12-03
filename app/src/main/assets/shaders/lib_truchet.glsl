@@ -138,9 +138,9 @@
 //
 // Integer hashing on the cell index. A cell id is a whole number, and an
 // arithmetic float hash of a whole number loses its fraction on mediump-leaning
-// GPUs and stripes; uint arithmetic is exact once it is highp: fragment int and
-// uint default to mediump in GLSL ES 3.00 (4.5.4), which may be 16 bits. The
-// mixer is a xorshift-multiply avalanche (public-domain construction).
+// GPUs and stripes; uint arithmetic is exact, but only at highp: ES 3.00 makes
+// mediump the fragment default for int, which Mali and PowerVR run at 16 bits.
+// The mixer is a xorshift-multiply avalanche (public-domain construction).
 precision highp int;
 
 uint truchetMix(uint x) {

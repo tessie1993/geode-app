@@ -34,15 +34,15 @@ internal fun ShakeToScreenshot(
     viewModel: VisualsViewModel,
 ) {
     val context = LocalContext.current
+    val app = context.applicationContext
     val view = LocalView.current
     val shot by rememberUpdatedState {
         view.performStoneHaptic(StoneHapticCue.TAP)
+        // The stage outlives this view and Activity, so the still goes on to the save without them.
         visualizerView.stage.requestStill { still ->
-            view.post {
-                viewModel.saveStill(still) { saved ->
-                    val text = if (saved) R.string.visuals_screenshot_saved else R.string.visuals_screenshot_failed
-                    Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
-                }
+            viewModel.saveStill(still) { saved ->
+                val text = if (saved) R.string.visuals_screenshot_saved else R.string.visuals_screenshot_failed
+                Toast.makeText(app, text, Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -75,7 +75,7 @@ internal fun ShakeToScreenshot(
 /**
  * Tap along: every tap's touch-down on the visual goes to the renderer's matcher, which compares it
  * with the beat its sound engine already heard and never feeds it back (no tap tempo). A streak on the
- * beat rolls Customize › Music (new moments and reactions, a random roll, Keep respected), with a light
+ * beat rolls Customize › Music (a new roll of reactions, Keep respected), with a light
  * haptic. The tap still does what the gesture map gives it.
  */
 @Composable

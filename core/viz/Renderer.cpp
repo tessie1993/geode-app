@@ -3,18 +3,21 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <ctime>
 #include <utility>
 
 #include "output/PreRoll.hpp"
 #include "sound/Budget.hpp"
 #include "sound/Tuning.hpp"
 #include "util/Log.hpp"
-#include "viz/BuildReport.hpp"
-#include "viz/Catalogue.hpp"
-#include "viz/DirectorStyle.hpp"
-#include "viz/GlProber.hpp"
-#include "viz/ShaderOverrides.hpp"
-#include "viz/Underlay.hpp"
+#include "util/Trace.hpp"
+#include "viz/gl/BuildReport.hpp"
+#include "viz/styles/catalogue/Catalogue.hpp"
+#include "viz/director/AutoPlan.hpp"
+#include "viz/director/DirectorStyle.hpp"
+#include "viz/gl/GlProber.hpp"
+#include "viz/glsl/ShaderOverrides.hpp"
+#include "viz/passes/Underlay.hpp"
 #include "util/WorkHint.hpp"
 
 namespace geode::viz {
@@ -29,6 +32,10 @@ constexpr int kOwnRingMs = 1000;
 constexpr int kOwnRingFrames = sound::budget::ringFrames(kOwnRingMs, sound::budget::kCaptureRateHz);
 static_assert(kOwnRingFrames == 1 << 16, "a renderer's own ring changed size");
 constexpr int kOwnRingRunway = 1 << 14;
+// The app build, from app/build.gradle.kts: an update gets a fresh quarantine (its shaders may be fixed).
+#ifndef GEODE_APP_BUILD
+#define GEODE_APP_BUILD "dev"
+#endif
 }  // namespace
 
 Renderer::Renderer(AAssetManager* assets, std::string cacheDir)
@@ -37,21 +44,21 @@ Renderer::Renderer(AAssetManager* assets, std::string cacheDir)
       deviceGl_(cacheDir_),
       registry_(assets_, &programCache_, &profile_,
                 SceneHost{[this](const std::string& m) { fail(m); },
-                          [this] { return pacedFps(); },
-                          // The user's march scale under the governor's steps (frame::FrameGovernor).
-                          [this] { return governor_.governed().marchScale; },
-                          [this] { return &resolver_.noteUniforms(); },
+                          [this] { return marchScale_.load(std::memory_order_relaxed); },
                           [this] { return settingsLatch_.directorSeed(); },
                           [this] { return offscreen_.load(std::memory_order_relaxed); },
-                          [this] { return settling(); },
                           [this] { return paletteRamp_.active() ? paletteRampTex_.get() : GLuint{0}; },
                           [this] { return &shapeGraph_.packed(); },
-                          [this] { return governor_.enabled(); }}),
+                          [this] { return &fields_; }}),
       compositePass_(assets_, &programCache_),
       pcm_(kPcmCapacity),
       pcmDeliverScratch_(kPcmCapacity, 0.0f),
       pcmSideScratch_(kPcmCapacity, 0.0f) {
     programCache_.install(cacheDir_);
+    resolver_.registerResponseKind(responder::kClock, &clockKind_);
+    resolver_.registerResponseKind(responder::kThing, &thingKind_);
+    resolver_.registerResponseKind(responder::kFront, &frontKind_);
+    resolver_.registerResponseKind(responder::kField, &fieldKind_);
 }
 
 Renderer::~Renderer() = default;
@@ -71,7 +78,7 @@ void Renderer::pinLayer(bool on) {
 }
 
 // Under stateLock_, once a frame from beginFrame. The layer is process-wide (viz/LayerState, #364), so
-// the live screen, an export, the wallpaper and the dream all draw what Customize › Layers set; the
+// the live screen and an export both draw what Customize › Layers set; the
 // follower hands it over only when it changed (or once, pinned, in an export). resolveLayerScene turns
 // the setting into this renderer's style (viz/LayerPick), and an export's blocking build makes the layer
 // scene whole on the first frame that asks for it, like the main scene.
@@ -118,6 +125,7 @@ void Renderer::writeAudio(const float* interleaved, int frames, int channels, in
 
 // Under soundLock_: audio only this renderer hears, into its own ring and analysis.
 void Renderer::hearOwn(const float* interleaved, int frames, int channels, int sampleRateHz) {
+    latchTuning();
     const bool offscreen = offscreen_.load(std::memory_order_relaxed);
     if (!ownSound_) {
         try {
@@ -157,6 +165,7 @@ void Renderer::hearOwn(const float* interleaved, int frames, int channels, int s
 
 void Renderer::hearAnalysis(std::shared_ptr<sound::SharedAnalysis> analysis) {
     std::lock_guard<std::mutex> lock(soundLock_);
+    latchTuning();
     if (analysis == sharedSound_) return;
     sharedSound_ = std::move(analysis);
     sharedHeard_.store(sharedSound_ != nullptr, std::memory_order_release);
@@ -183,15 +192,10 @@ bool Renderer::endPreRoll(int64_t rangeStartMs) {
     {
         std::lock_guard<std::mutex> lock(soundLock_);
         if (!ownSound_ || ownRing_->headFrames() <= 0) return false;
-        sound::AnalysisThread& analysis = ownSound_->thread();
-        analysis.pump(0.0f);
-        ownUnpumped_ = 0;
-        soundReader_.heardThrough(analysis, ownRing_->headFrames());
-        if (output::preRollFor(rangeStartMs).boundary) {
-            analysis.trackBoundary();
-            analysis.pump(0.0f);
+        if (output::endPreRoll(ownSound_->thread(), soundReader_, ownRing_->headFrames(), output::preRollFor(rangeStartMs))) {
             sectionChangeOwed_ = true;
         }
+        ownUnpumped_ = 0;
     }
     std::lock_guard<std::mutex> lock(stateLock_);
     pcm_.clear();
@@ -199,12 +203,23 @@ bool Renderer::endPreRoll(int64_t rangeStartMs) {
 }
 
 void Renderer::setSoundTuning(const GeodeSoundTuning& tuning) {
-    std::lock_guard<std::mutex> lock(soundLock_);
     // Clamped here, so a NaN Reactivity reaches the engine as the default one, not a NaN.
-    soundTuning_ = sound::tuning::clamp(tuning);
+    const GeodeSoundTuning clamped = sound::tuning::clamp(tuning);
+    soundWave_.setTrimDb(clamped.inputTrimDb);
+    std::lock_guard<std::mutex> lock(tuningLock_);
+    tuningNext_ = clamped;
+    tuningNew_.store(true, std::memory_order_release);
+}
+
+void Renderer::latchTuning() {
+    if (!tuningNew_.load(std::memory_order_acquire)) return;
+    {
+        std::lock_guard<std::mutex> lock(tuningLock_);
+        soundTuning_ = tuningNext_;
+        tuningNew_.store(false, std::memory_order_relaxed);
+    }
     if (sharedSound_) sharedSound_->thread().setTuning(soundTuning_);
     if (ownSound_) ownSound_->thread().setTuning(soundTuning_);
-    soundWave_.setTrimDb(soundTuning_.inputTrimDb);
 }
 
 double Renderer::monotonicSeconds() {
@@ -223,6 +238,7 @@ int Renderer::takeDirectorStyleMoments() {
     if (moments > 0) {
         std::lock_guard<std::mutex> guard(directorIntentLock_);
         director::publishStyleIntent(directorIntent_);
+        transition_choice::noteMoment(directorIntent_.drop);
     }
     return moments;
 }
@@ -330,6 +346,23 @@ void Renderer::setReactionRoutes(const std::array<ReactRoute, ReactionEngine::kR
     reactionRoutesDirty_ = true;
 }
 
+void Renderer::setResponses(const responder::Config& config) {
+    std::lock_guard<std::mutex> lock(stateLock_);
+    responses_ = config;
+    responsesDirty_ = true;
+}
+
+void Renderer::previewResponse(const responder::Response& response) {
+    std::lock_guard<std::mutex> lock(stateLock_);
+    previewRequest_ = response;
+    previewDirty_ = true;
+}
+
+responder::Status Renderer::responderStatus() const {
+    std::lock_guard<std::mutex> lock(responderLock_);
+    return responderStatus_;
+}
+
 void Renderer::fail(const std::string& message) {
     if (holdingErrors_) {
         heldErrors_.push_back(message);
@@ -354,7 +387,7 @@ std::string Renderer::lastError() const {
 }
 
 // GL thread, from readyScene (every frame's way to its scenes). The overrides are process-wide
-// (viz/ShaderOverrides, #364): when their generation moves, every resident scene whose override
+// (viz/glsl/ShaderOverrides, #364): when their generation moves, every resident scene whose override
 // changed gets the new source (or "" = its built-in one) and recompiles on its next draw through the
 // same path a first build takes, so a compile error still reaches lastError(). One atomic load a
 // frame otherwise.
@@ -365,6 +398,12 @@ void Renderer::syncShaderOverrides() {
     // An edited source may build where the last one failed.
     prep_.forgive();
     const auto overrides = shader_overrides::snapshot();
+    std::vector<std::string> overridden;
+    for (const auto& entry : overrides) {
+        overridden.push_back(entry.first);
+        quarantine_.leave(entry.first);
+    }
+    prep_.setOverridden(std::move(overridden));
     const std::string stock;
     for (auto& [id, scene] : scenes_) {
         const auto found = overrides.find(id);
@@ -380,6 +419,7 @@ void Renderer::onSurfaceCreated() {
     stillDrawn_ = false;
     profile_ = deviceGl_.profileWithCurrentContext();
     GEODE_LOGI(kTag, "surface created: %s", profile_.summary().c_str());
+    openQuarantine();
     // A new surface rebuilds every program and texture on its first frames.
     noteSettling();
     // The shell's label belongs to the old surface's collectors: say the mode again on the new one.
@@ -395,12 +435,14 @@ void Renderer::onSurfaceCreated() {
     // context never made is a no-op, so releasing first is safe whether or not the context is new.
     releaseScenes();
     // The frame passes (frame::Pass) drop their names before anything below generates new ones.
-    edgeGlowPass_.release();
     trailPass_.release();
     compositePass_.release();
     uiBlurPass_.release();
     liquidPass_.release();
     divePass_.release();
+    frontPass_.release();
+    thingPass_.release();
+    fieldPass_.release();
     physicsLayers_.release();
     overlays_.release();
     paletteLutTex_.reset();
@@ -440,14 +482,17 @@ void Renderer::onSurfaceCreated() {
     quadVert_ = *quadVert;
     if (!trailPass_.create(assets_, &programCache_, *fadeVert, &error)) fail(error);
     if (!compositePass_.create(*fadeVert, &error)) fail(error);
+    compositePass_.onContext(stager_.parallel());
     // The glass sheet's blur is an extra: without it the sheet shows the visual unblurred through its tint.
     if (!uiBlurPass_.create(assets_, &programCache_, *fadeVert, &error)) GEODE_LOGW(kTag, "ui blur off: %s", error.c_str());
-    // And the wallpaper's edge glow: without it the wallpaper shows the full visual instead of the rim.
-    if (!edgeGlowPass_.create(assets_, &programCache_, *fadeVert, &error)) GEODE_LOGW(kTag, "edge glow off: %s", error.c_str());
     // Liquid mode: half float where this GPU renders it, so a deep pour-back does not band.
     if (!liquidPass_.create(assets_, &programCache_, *fadeVert, fluid::probeFormats().ok, &error)) fail(error);
     // Endless zoom is an extra: without its pass the picture shows undived.
     if (!divePass_.create(assets_, &programCache_, *fadeVert, &error)) GEODE_LOGW(kTag, "endless zoom off: %s", error.c_str());
+    // Fronts are an extra: without the pass the picture shows without them.
+    if (!frontPass_.create(assets_, &programCache_, *fadeVert, &error)) GEODE_LOGW(kTag, "fronts off: %s", error.c_str());
+    if (!thingPass_.create(assets_, &programCache_, *fadeVert, &error)) GEODE_LOGW(kTag, "things off: %s", error.c_str());
+    if (!fieldPass_.create(assets_, &programCache_, *fadeVert, &error)) GEODE_LOGW(kTag, "fields off: %s", error.c_str());
 
     // The cyclic palette LUT: five 256-entry RGB rows.
     const auto palette = assets_.readAsset("shaders/cyclic_palettes.bin");
@@ -466,7 +511,9 @@ void Renderer::onSurfaceCreated() {
     quadVao_.reset(gl_gen::vertexArray());
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     lastTimeS_ = -1.0;
+    sceneClock_.reset();
     resolver_.reset();
+    ratePhases_.reset();
     camera_.reset();
 }
 
@@ -476,22 +523,14 @@ void Renderer::surfaceChanged(int width, int height) {
     width_ = std::max(width, 1);
     height_ = std::max(height, 1);
     glViewport(0, 0, width_, height_);
-    applyRenderScale();
+    resizeTargets();
+    // The targets were rebuilt: the next frame steps by 0, not by that.
+    restartClock();
 }
 
-void Renderer::clearToBlack(GLuint targetFbo) {
-    stillDrawn_ = false;
-    glBindFramebuffer(GL_FRAMEBUFFER, targetFbo);
-    glViewport(0, 0, width_, height_);
-    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT);
-}
-
-void Renderer::setUserQuality(float renderScale, float marchScale, bool postFx) {
-    // std::clamp passes NaN through, and a NaN scale would never equal appliedUserScale_ again,
-    // resizing every frame; a corrupt pref means full quality instead.
+void Renderer::setUserQuality(float marchScale, bool postFx) {
+    // std::clamp passes NaN through; a corrupt pref means full quality instead.
     const auto unit = [](float v) { return std::isfinite(v) ? std::clamp(v, 0.25f, 1.0f) : 1.0f; };
-    userScale_.store(unit(renderScale), std::memory_order_relaxed);
     marchScale_.store(unit(marchScale), std::memory_order_relaxed);
     userPostFx_.store(postFx, std::memory_order_relaxed);
 }
@@ -514,21 +553,14 @@ void Renderer::setUiBlurRegion(const UiBlurRegion& region) {
     uiBlurOn_.store(r.active(), std::memory_order_relaxed);
 }
 
-void Renderer::setEdgeGlow(const frame::edge_glow::Options& options) {
-    std::lock_guard<std::mutex> lock(stateLock_);
-    edgeGlowOptions_ = options;
-    edgeGlowOn_.store(options.enabled, std::memory_order_relaxed);
-}
-
-void Renderer::applyRenderScale() {
-    // The user's scale under the governor's steps (frame::FrameGovernor), as of this frame.
-    appliedUserScale_ = governor_.governed().renderScale;
-    // The scene target is the surface's pixels times that scale and never more: a scale of 1 draws
-    // each pixel once.
-    renderWidth_ = std::max(static_cast<int>(width_ * appliedUserScale_), 1);
-    renderHeight_ = std::max(static_cast<int>(height_ * appliedUserScale_), 1);
+void Renderer::resizeTargets() {
+    // The scene targets are the surface's pixels, one to one. Settings › Performance's render resolution
+    // is the surface's size: the shell sizes the window buffer and the display's scaler fills the screen,
+    // so the composite, the UI blur and the final pass shade the same pixels the scene does.
+    renderWidth_ = width_;
+    renderHeight_ = height_;
     // Spares over the budget go before anything is resized (#378). Then only the scenes drawn this frame
-    // are resized; a spare is resized when readyScene hands it out again, so a scale change costs one
+    // are resized; a spare is resized when readyScene hands it out again, so a size change costs one
     // resize per scene shown, not one per scene ever built.
     ++sizeStamp_;
     trimScenes({});
@@ -625,7 +657,7 @@ void Renderer::trimScenes(const std::string& keepId, TrimShed shed) {
         layerId = layerSceneId_;
     }
     const auto pinned = [&](const std::string& id) {
-        if (id == keepId || id == requestedId || id == layerId || id == bornSceneId_) return true;
+        if (id == keepId || id == requestedId || id == layerId || id == bornSceneId_ || id == dropWarm_.id()) return true;
         const Scene* s = builtScene(id);
         return s != nullptr && (s == activeScene_ || s == outgoingScene_ || s == layerScene_);
     };
@@ -634,6 +666,9 @@ void Renderer::trimScenes(const std::string& keepId, TrimShed shed) {
         // sides and their display alone are five screens of pixels). Each is built again by the frame that needs it.
         liquidPass_.releaseTargets();
         divePass_.releaseTarget();
+        frontPass_.releaseTarget();
+        thingPass_.releaseTarget();
+        fieldPass_.releaseTarget();
         trailPass_.releaseTargets();
         uiBlurPass_.releaseTargets();
         physicsLayers_.releaseTargets();
@@ -676,6 +711,29 @@ Scene* Renderer::builtScene(const std::string& id) {
     return nullptr;
 }
 
+// Once per renderer, on its first context (the driver's name needs one). The first renderer in the process
+// sets aside what a dead process left; every renderer then keeps the quarantined styles off for good.
+void Renderer::openQuarantine() {
+    if (quarantine_.isOpen() || cacheDir_.empty()) return;
+    const GlIdentity identity = prober::identity();
+    quarantine_.open(StyleQuarantine::dirFor(cacheDir_, identity, GEODE_APP_BUILD), identity.renderer,
+                     static_cast<long long>(std::time(nullptr)));
+    applyQuarantine();
+}
+
+bool Renderer::applyQuarantine() {
+    bool added = false;
+    for (const std::string& id : quarantine_.quarantined()) {
+        // Auto never draws it, on any renderer of the process.
+        auto_plan::markOff(id);
+        if (prep_.quarantined(id)) continue;
+        GEODE_LOGW(kTag, "%s is off: it crashed this graphics driver twice", id.c_str());
+        prep_.fail(id, build_report::text(id, build_report::Stage::Crash, ""), ScenePrep::Lasting::Yes);
+        added = true;
+    }
+    return added;
+}
+
 // A live frame's way to the scene it wants: the built scene, or null while it is still being
 // staged (the caller keeps drawing what it drew). Each call does a bounded slice of work: one
 // attempt (setup plus the programs already compiled) or one budgeted ProgramStager step. Exports
@@ -693,6 +751,11 @@ Scene* Renderer::readyScene(const std::string& id) {
     }
     // A style that did not build is not built again every frame: the caller keeps what it drew.
     if (prep_.failed(id)) return nullptr;
+    // A secondary target after the transitions compiled this frame: staged next frame.
+    if (!frameBuilds_.sceneMayStage()) return nullptr;
+    frameBuilds_.sceneWorked();
+    // Until its first frames are drawn, a death in the driver is blamed on this style; a user's shader is not.
+    if (!prep_.overridden(id)) quarantine_.arm(id);
     Scene* scene = nullptr;
     if (blockingBuilds_.load(std::memory_order_relaxed)) {
         scene = sceneFor(id);
@@ -700,22 +763,36 @@ Scene* Renderer::readyScene(const std::string& id) {
         if (prep_.retarget(id)) stager_.clear();
         const double now = monotonicSeconds();
         switch (prep_.next(stager_.idle(), now, stager_.progress())) {
-            case ScenePrep::Step::Wait:
-                stager_.step(now);
+            case ScenePrep::Step::Wait: {
+                const util::TraceSection section("geode.stagerStep");
+                stager_.step(now, buildClock_.slice(budgetFps()));
+                buildClock_.built(monotonicSeconds() - now);
                 return nullptr;
+            }
             case ScenePrep::Step::GiveUp:
+                // A drop's warm gives up quietly: no report, and the style is not marked failed for the user's pick.
+                if (quietBuild_) {
+                    quietGaveUp_ = true;
+                    break;
+                }
                 failBuild(id, build_report::text(id, build_report::Stage::Stall, ""));
                 break;
             case ScenePrep::Step::Attempt:
                 scene = attemptScene(id);
                 break;
             case ScenePrep::Step::Block:
+                // A drop's warm never builds inline: the hitch would land in the build, before any drop.
+                if (quietBuild_) {
+                    quietGaveUp_ = true;
+                    break;
+                }
                 GEODE_LOGW(kTag, "%s kept deferring its programs; building it inline", id.c_str());
                 scene = sceneFor(id);
                 break;
         }
+        buildClock_.built(monotonicSeconds() - now);
     }
-    if (scene || prep_.failed(id)) {
+    if (scene || prep_.failed(id) || quietGaveUp_) {
         prep_.done();
         stager_.clear();
     }
@@ -732,6 +809,7 @@ Scene* Renderer::readySecondary(const std::string& id, const std::string& other)
 // One staged build of `id`: the whole setup buildScene does, with every program build answered
 // by the stager. Deferred (a program still compiling) drops the scene and its placeholders.
 Scene* Renderer::attemptScene(const std::string& id) {
+    const util::TraceSection section("geode.sceneAttempt");
     std::unique_ptr<Scene> scene;
     bool deferred = false;
     holdingErrors_ = true;
@@ -757,6 +835,7 @@ Scene* Renderer::attemptScene(const std::string& id) {
 
 Scene* Renderer::sceneFor(const std::string& id) {
     if (Scene* scene = builtScene(id)) return scene;
+    const util::TraceSection section("geode.sceneBuild");
     holdingErrors_ = true;
     heldErrors_.clear();
     auto built = buildScene(id);
@@ -768,19 +847,22 @@ Scene* Renderer::sceneFor(const std::string& id) {
 }
 
 // A build's held errors: a scene that built says them as they came, one that did not gets one
-// report naming the style and the stage (viz/BuildReport), which the stage shows.
+// report naming the style and the stage (viz/gl/BuildReport), which the stage shows.
 Scene* Renderer::admitReported(const std::string& id, std::unique_ptr<Scene> scene, const std::vector<std::string>& errors) {
     if (!scene || scene->buildFailed()) {
         failBuild(id, build_report::of(id, errors));
     } else {
-        for (const auto& message : errors) fail(message);
+        // A drop's warm (quietBuild_) reports nothing: the user never asked for it.
+        if (!quietBuild_) {
+            for (const auto& message : errors) fail(message);
+        }
     }
     return admitBuilt(id, std::move(scene));
 }
 
 void Renderer::failBuild(const std::string& id, const std::string& report) {
     prep_.fail(id, report);
-    fail(report);
+    if (!quietBuild_) fail(report);
 }
 
 // A scene that did not build (no scene, or its program failed: the error is already reported) is
@@ -819,8 +901,7 @@ std::unique_ptr<Scene> Renderer::buildScene(const std::string& id) {
     scene->init();
     scene->setParams(initialParams);
     scene->resize(renderWidth_, renderHeight_);
-    // The user's edited source for this style, whichever renderer this is (live, export, wallpaper,
-    // dream): one process-wide table (viz/ShaderOverrides, #364). Recorded so syncShaderOverrides
+    // The user's edited source for this style, whichever renderer this is (live or export): one process-wide table (viz/glsl/ShaderOverrides, #364). Recorded so syncShaderOverrides
     // only re-applies what changed after this build.
     const std::string custom = shader_overrides::get(id);
     appliedShaders_[id] = custom;
@@ -830,6 +911,8 @@ std::unique_ptr<Scene> Renderer::buildScene(const std::string& id) {
 }
 
 void Renderer::releaseScenes() {
+    // Builds dropped with their scenes (a lost context, a closed view) ended without a crash.
+    quarantine_.release();
     stager_.clear();
     prep_.done();
     for (auto& entry : scenes_) entry.second->release();

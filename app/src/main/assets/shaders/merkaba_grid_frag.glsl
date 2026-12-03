@@ -299,7 +299,7 @@ void main() {
     float swell = clamp(SND_LEVEL, 0.0, 1.5);
     float intensity = clamp(uIntensity, 0.0, 2.0);
     float warp = clamp(uWarp, 0.0, 1.0);
-    float turb = clamp(uTurbulence, 0.0, 1.0);
+    float turb = clamp(uTurbulence, 0.0, 1.5);
     // A spike steps the density between three plateaus and holds it there.
     float plateau = floor(clamp(uFormPhase, 0.0, 0.999) * 3.0);
     float h = 2.0 / (1.0 + plateau);

@@ -48,7 +48,7 @@ whether a purchase token is still good; `playRtdn` (Pub/Sub) records refunds. No
   quota; a void notification overrides it at once. Limits: 120 requests per IP per 10 min and 12
   per token per hour (`functions/src/config.ts`).
 - `ENFORCE_APP_CHECK=true` needs the App Check SDK (Play Integrity) in the app, sending the header
-  `X-Firebase-AppCheck`. `MAX_INSTALLS_PER_TOKEN=N` refuses installs beyond N per token and makes
+  `X-Firebase-AppCheck`. `MAX_INSTALLS_PER_TOKEN=N` (at most 50) refuses installs beyond N per token and makes
   `installId` mandatory; at 0 (default) installs are only counted (`installCount`).
 - Stored per purchase, keyed by the token's SHA-256: orderId, state, timestamps, hashed install ids.
 

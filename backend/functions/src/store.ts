@@ -57,6 +57,8 @@ export interface PurchaseUpdate {
   voidedAtMs?: number;
   /** Already hashed. Counted once per purchase. */
   installHash?: string;
+  /** Above 0: a new install beyond this many is refused instead of recorded. */
+  installCap?: number;
 }
 
 export async function writePurchase(
@@ -64,7 +66,7 @@ export async function writePurchase(
   purchaseToken: string,
   nowMs: number,
   update: PurchaseUpdate,
-): Promise<PurchaseRecord> {
+): Promise<PurchaseRecord & { installRefused: boolean }> {
   const ref = purchaseRef(db, purchaseToken);
   return db.runTransaction(async (tx) => {
     const data: Record<string, unknown> = { ...(await tx.get(ref)).data() };
@@ -83,11 +85,14 @@ export async function writePurchase(
     if (update.checkedAtMs !== undefined) data.lastCheckedAt = new Date(update.checkedAtMs);
     const installs = existing?.installs ?? [];
     // Capped so a widely shared token cannot grow the document; the count then reads "50 or more".
-    if (update.installHash && !installs.includes(update.installHash) && installs.length < MAX_RECORDED_INSTALLS) {
+    const isNew = update.installHash !== undefined && !installs.includes(update.installHash);
+    // Decided inside the transaction, so two installs arriving together cannot both take the last slot.
+    const installRefused = isNew && (update.installCap ?? 0) > 0 && installs.length >= update.installCap!;
+    if (isNew && !installRefused && installs.length < MAX_RECORDED_INSTALLS) {
       data.installs = [...installs, update.installHash];
       data.installCount = installs.length + 1;
     }
     tx.set(ref, data);
-    return toRecord(data) as PurchaseRecord;
+    return { ...(toRecord(data) as PurchaseRecord), installRefused };
   });
 }

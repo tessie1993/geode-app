@@ -58,12 +58,12 @@ export async function verifyPurchase(deps: Deps, purchaseToken: string, installI
 
   const installHash = installId ? sha256(`install:${installId}`).slice(0, 32) : undefined;
   const newInstall = installHash !== undefined && !record?.installs.includes(installHash);
-  const overCap = config.maxInstallsPerToken > 0 && newInstall && (record?.installCount ?? 0) >= config.maxInstallsPerToken;
-  if (newInstall && !overCap) update = { ...update, installHash };
+  if (newInstall) update = { ...update, installHash, installCap: config.maxInstallsPerToken };
 
-  const current = update ? await writePurchase(db, purchaseToken, now, update) : record!;
+  const written = update ? await writePurchase(db, purchaseToken, now, update) : null;
+  const current = written ?? record!;
   return {
-    entitled: current.state === "purchased" && !overCap,
+    entitled: current.state === "purchased" && !written?.installRefused,
     state: current.state,
     acknowledged: current.acknowledged,
     checkedAt: current.lastCheckedAtMs || now,

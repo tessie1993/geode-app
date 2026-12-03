@@ -23,11 +23,18 @@ export class FakeFirestore {
     };
   }
 
+  private tail: Promise<unknown> = Promise.resolve();
+
+  // One at a time, as Firestore's retry on contention makes transactions on one document behave.
   async runTransaction<T>(fn: (tx: unknown) => Promise<T>): Promise<T> {
-    return fn({
-      get: (ref: { get: () => Promise<unknown> }) => ref.get(),
-      set: (ref: { path: string }, data: Record<string, unknown>) => this.docs.set(ref.path, structuredClone(data)),
-    });
+    const run = this.tail.then(() =>
+      fn({
+        get: (ref: { get: () => Promise<unknown> }) => ref.get(),
+        set: (ref: { path: string }, data: Record<string, unknown>) => this.docs.set(ref.path, structuredClone(data)),
+      }),
+    );
+    this.tail = run.catch(() => undefined);
+    return run;
   }
 
   purchases() {

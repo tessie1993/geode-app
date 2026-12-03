@@ -27,7 +27,8 @@ export function runtimeConfig(): Config {
     packageName: params.packageName.value(),
     productId: params.productId.value(),
     enforceAppCheck: params.enforceAppCheck.value(),
-    maxInstallsPerToken: params.maxInstallsPerToken.value(),
+    // Only MAX_RECORDED_INSTALLS installs are remembered, so a higher cap could never be reached.
+    maxInstallsPerToken: Math.min(params.maxInstallsPerToken.value(), MAX_RECORDED_INSTALLS),
     positiveCacheMs: params.positiveCacheMinutes.value() * 60_000,
   };
 }

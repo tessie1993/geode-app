@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PlayUnavailableError } from "../src/play";
-import { sha256 } from "../src/store";
+import type { Firestore } from "firebase-admin/firestore";
+import { sha256, writePurchase } from "../src/store";
 import { purchased, setup, TOKEN } from "./helpers";
 
 describe("verifyPurchase", () => {
@@ -155,6 +156,16 @@ describe("verifyPurchase", () => {
     expect((await verify({ installId: "install-bbbbbbbbbbbb" })).body).toMatchObject({ entitled: false, state: "purchased" });
     expect((await verify({ installId: "install-aaaaaaaaaaaa" })).body).toMatchObject({ entitled: true });
     expect((await verify()).status).toBe(400);
+  });
+
+  it("decides the cap from the stored installs, not from what the caller read earlier", async () => {
+    const { db } = setup();
+    const write = (installHash: string) =>
+      writePurchase(db as unknown as Firestore, TOKEN, 1, { state: "purchased", installHash, installCap: 1 });
+    // Both callers read an empty record before either wrote.
+    const [first, second] = await Promise.all([write("a".repeat(32)), write("b".repeat(32))]);
+    expect([first.installRefused, second.installRefused]).toEqual([false, true]);
+    expect(second.installCount).toBe(1);
   });
 
   it("requires a valid App Check token only when enforcement is on", async () => {

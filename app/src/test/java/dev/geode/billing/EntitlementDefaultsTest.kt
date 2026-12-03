@@ -28,8 +28,7 @@ class EntitlementDefaultsTest {
     private val keyed = PurchaseVerifier(Base64.getEncoder().encodeToString(pair.public.encoded), pkg)
     private val fakeBuild = PurchaseVerifier("", pkg, allowUnsigned = true)
 
-    private fun trialState(nowMs: Long): TrialState =
-        TrialState.at(trial.startedAtMs(), trial.endNoticeShown(), nowMs, trial.lastSeenMs())
+    private fun trialState(nowMs: Long): TrialState = TrialState.at(trial.startedAtMs(), trial.endNoticeShown(), nowMs, trial.lastSeenMs())
 
     @Test
     fun `an empty file is neither Pro nor a running trial`() {

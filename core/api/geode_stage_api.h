@@ -84,7 +84,7 @@ GEODE_API unsigned geode_stage_state(const geode_stage*);
 GEODE_API long long geode_stage_frame_budget_ns(const geode_stage*);
 /* Android Frame Pacing (Swappy) is made from an Activity and paces the app's live stage: attach with the Activity's
    JNIEnv* and jobject in its onCreate and detach with them in its onDestroy. A stage with no Swappy is paced by
-   Choreographer, one frame per vsync. */
+   Choreographer, a frame on each vsync the cap allows. */
 GEODE_API void     geode_stage_pacing_attach(void* env, void* activity);
 GEODE_API void     geode_stage_pacing_detach(void* env, void* activity);
 /* A new file descriptor, readable while frame events wait and until geode_stage_take_events takes them, for the

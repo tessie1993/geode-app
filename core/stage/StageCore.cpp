@@ -15,7 +15,7 @@ constexpr int kMaxActions = 64;
 }  // namespace
 
 StageCore::StageCore(Kind kind, std::shared_ptr<StageClient> client, float capFps, StagePort& port)
-    : lifecycle_(kind), client_(std::move(client)), port_(port), cap_(capFps), budget_(frameBudget(capFps, 0, false)), paced_(0.0f) {}
+    : lifecycle_(kind), client_(std::move(client)), port_(port), cap_(capFps), budget_(frameBudget(capFps, 0)), paced_(0.0f) {}
 
 void StageCore::apply(const Command& command, int64_t nowMs) {
     switch (command.kind) {
@@ -90,6 +90,18 @@ void StageCore::drawPaced() {
     const PaceTimes p = port_.paceTimes();
     deriveBudget(p.periodNs, p.swapPaces);
     const int64_t start = port_.nowNs();
+    if (p.swapPaces) {
+        vsyncFrameNs_ = 0;
+    } else {
+        // No swap holds a frame to the cap here: the vsyncs between two frames are waited out.
+        const int64_t tick = p.desiredNs > 0 ? p.desiredNs : start;
+        if (!vsyncFrameDue(tick, vsyncFrameNs_, budget_.budgetNs, budget_.periodNs)) {
+            vsyncWait_ = true;
+            port_.wakeAtVsync();
+            return;
+        }
+        vsyncFrameNs_ = tick;
+    }
     const int64_t presentNs = clock_.next(p.desiredNs, start, budget_.budgetNs, budget_.periodNs);
     const float fps = budget_.budgetNs > 0 ? static_cast<float>(1.0e9 / static_cast<double>(budget_.budgetNs)) : 0.0f;
     paced_.store(fps, std::memory_order_relaxed);
@@ -122,7 +134,7 @@ void StageCore::deriveBudget(int64_t periodNs, bool swapPaces) {
     // Swappy's time and the vsync's are different bases of the same clock: the switch re-anchors the count, it never steps back.
     if (swapPaces != swapPaces_) clock_.reanchor();
     swapPaces_ = swapPaces;
-    const FrameBudget next = frameBudget(cap_, periodNs, swapPaces);
+    const FrameBudget next = frameBudget(cap_, periodNs);
     if (next == budget_) return;
     const bool voteChanged = next.voteFps != budget_.voteFps;
     budget_ = next;
@@ -203,6 +215,7 @@ Outcome StageCore::execute(const Action& action) {
             if (client_) client_->restartClock();
             clock_.restart();
             lastShownNs_ = 0;
+            vsyncFrameNs_ = 0;
             vsyncWait_ = false;
             port_.pace(true, budget_);
             voteRate(true);

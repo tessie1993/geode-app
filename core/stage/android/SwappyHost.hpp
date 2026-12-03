@@ -12,8 +12,8 @@
 // Swappy is process-wide, paces one window, and is made from an Activity: SwappyGL_init reads the display's timings
 // through Activity.getWindowManager. So it lives with MainActivity (attach on create, detach on destroy) and paces the
 // app's live stage. A stage that cannot have it (a second stage while the first one holds it; a device where Swappy is
-// disabled or fails to initialise, which the docs allow for) is paced by Choreographer instead, one frame per vsync,
-// under the window's frame-rate vote (StageThread): the docs' alternative when SwappyGL_isEnabled is false.
+// disabled or fails to initialise, which the docs allow for) is paced by Choreographer instead, a frame on each vsync the
+// cap allows, under the window's frame-rate vote (StageThread): the docs' alternative when SwappyGL_isEnabled is false.
 //
 // Every Swappy call is made under one lock, so an Activity that goes while a stage swaps waits for that swap (at most
 // one frame) before Swappy is destroyed, and no stage swaps through a Swappy being remade.
@@ -45,8 +45,8 @@ public:
 
     // Stage thread. `owner` swaps through Swappy when Swappy is made and enabled and no other stage holds it; it then
     // holds it until release. Swappy is given the owner's window and the swap interval for its cap first, when they
-    // changed (0: no cap, Follow device, Swappy's pacing off). `revote` is set when Swappy may have voted a frame rate
-    // of its own in this swap (a new window, interval or pacing switch), so the owner states its own vote again.
+    // changed (Follow device: one refresh period; 0: Swappy's own period). `revote` is set when Swappy may have voted a
+    // frame rate of its own in this swap (a new window or interval), so the owner states its own vote again.
     Swap swap(const void* owner, ANativeWindow* window, int64_t swapNs, EGLDisplay display, EGLSurface surface, bool& revote);
     // The owner lets go (its pacing stopped, its window went, it ends): Swappy forgets the window. Nothing when it
     // does not hold Swappy.
@@ -77,7 +77,6 @@ private:
     const void* owner_ = nullptr;
     ANativeWindow* window_ = nullptr;  // the window Swappy was given last (it holds its own reference)
     int64_t swapNs_ = -1;              // the interval Swappy was given last, -1 none
-    bool pacing_ = true;               // whether Swappy's pacing is on (its default)
     // Tracer data, written inside SwappyGL_swap on the owner's thread (lock_ held), read by it after.
     SwappyTimes times_;
     int64_t waitStartNs_ = 0;

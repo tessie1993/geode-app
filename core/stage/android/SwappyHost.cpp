@@ -5,6 +5,7 @@
 
 #include <chrono>
 
+#include "stage/SwapPace.hpp"
 #include "util/Log.hpp"
 
 namespace geode::stage::platform {
@@ -52,7 +53,6 @@ void SwappyHost::attach(JNIEnv* env, jobject activity) {
     owner_ = nullptr;
     window_ = nullptr;
     swapNs_ = -1;
-    pacing_ = true;
     times_ = {};
 }
 
@@ -84,8 +84,8 @@ SwappyHost::Swap SwappyHost::swap(const void* owner, ANativeWindow* window, int6
         window_ = nullptr;
         times_ = {};
     }
-    // Swappy states a frame rate of its own on a new window, a new swap interval and a pacing toggle (1e9 / the interval, or
-    // the display's starting rate); the owner's vote follows each of them so it is the one standing.
+    // Swappy states a frame rate of its own on a new window and a new swap interval (1e9 / the interval, or the
+    // display's starting rate); the owner's vote follows each of them so it is the one standing.
     if (window_ != window) {
         // Until setWindow succeeds there is no attached window to pace. Keep the owner so another
         // stage cannot take Swappy while this surface is being retried, but report fallback.
@@ -96,14 +96,13 @@ SwappyHost::Swap SwappyHost::swap(const void* owner, ANativeWindow* window, int6
         window_ = window;
         revote = true;
     }
-    if (swapNs != swapNs_) {
-        const bool pacing = swapNs > 0;
-        if (pacing) SwappyGL_setSwapIntervalNS(static_cast<uint64_t>(swapNs));
-        if (pacing != pacing_) {
-            SwappyGL_enableFramePacing(pacing);
-            pacing_ = pacing;
-        }
-        swapNs_ = swapNs;
+    // Swappy's pacing stays on (its default) for every setting: Follow device is one refresh period a frame, the
+    // interval rounding to a single period of whatever mode runs (SwappyCommon::calculateSwapInterval).
+    const int64_t interval =
+        swappyIntervalNs(swapNs, swapNs > 0 ? 0 : static_cast<int64_t>(SwappyGL_getRefreshPeriodNanos()));
+    if (interval != swapNs_) {
+        if (interval > 0) SwappyGL_setSwapIntervalNS(static_cast<uint64_t>(interval));
+        swapNs_ = interval;
         revote = true;
     }
     return SwappyGL_swap(display, surface) ? Swap::Done : Swap::Failed;

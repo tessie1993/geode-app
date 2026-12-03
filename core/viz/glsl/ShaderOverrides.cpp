@@ -28,18 +28,20 @@ void bump() { counter().fetch_add(1, std::memory_order_acq_rel); }
 
 }  // namespace
 
-void set(const std::string& styleId, const std::string& source) {
-    if (styleId.empty()) return;
+bool set(const std::string& styleId, const std::string& source) {
+    if (styleId.empty()) return false;
+    const bool accepted = source.size() <= kMaxSourceBytes;
     std::lock_guard<std::mutex> guard(tableLock());
     auto& t = table();
-    if (source.empty()) {
+    if (source.empty() || !accepted) {
         if (t.erase(styleId) > 0) bump();
-        return;
+        return accepted;
     }
     const auto it = t.find(styleId);
-    if (it != t.end() && it->second == source) return;
+    if (it != t.end() && it->second == source) return true;
     t[styleId] = source;
     bump();
+    return true;
 }
 
 void clear(const std::string& styleId) { set(styleId, std::string()); }

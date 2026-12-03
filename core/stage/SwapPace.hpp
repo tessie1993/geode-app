@@ -16,12 +16,25 @@ inline float frameRateHint(float capFps) {
     return std::isfinite(capFps) && capFps > 0.0f ? capFps : 0.0f;
 }
 
-// The swap interval Swappy is given for a cap (SwappyGL_setSwapIntervalNS): one frame at the cap, rounded down so
-// a cap the display shows evenly is a whole number of its refresh periods. 0 for no cap (Follow device): pacing off,
-// every vsync of whatever rate the system runs.
+// One frame at the cap, rounded down so a cap the display shows evenly is a whole number of its refresh periods. 0 for
+// no cap (Follow device): the frame's length is then the display's own period (paceIntervalNs).
 inline int64_t swapIntervalNs(float capFps) {
     const float rate = frameRateHint(capFps);
     return rate > 0.0f ? static_cast<int64_t>(1.0e9 / static_cast<double>(rate)) : 0;
+}
+
+// The interval a frame is paced to on a display `periodNs` apart: the cap's, or for Follow device one refresh period of
+// whatever mode the system runs (0 while that is not known). Swappy is given it (SwappyGL_setSwapIntervalNS, its
+// pacing on); without Swappy the vsyncs are counted by it (vsyncFrameDue).
+inline int64_t paceIntervalNs(float capFps, int64_t periodNs) {
+    const int64_t cap = swapIntervalNs(capFps);
+    return cap > 0 ? cap : (periodNs > 0 ? periodNs : 0);
+}
+
+// What Swappy is given for a pace interval: the interval, or with none yet Swappy's own refresh period, so its pacing
+// is never switched off (a swap with pacing off returns at once and nothing holds the stage to the display's rate).
+inline int64_t swappyIntervalNs(int64_t paceNs, int64_t swappyPeriodNs) {
+    return paceNs > 0 ? paceNs : (swappyPeriodNs > 0 ? swappyPeriodNs : 0);
 }
 
 // Within this, a swap interval just over a whole number of refresh periods is that number: Swappy's own rounding
@@ -47,7 +60,8 @@ inline int64_t frameLengthNs(int64_t swapNs, int64_t periodNs) {
 struct FrameBudget {
     // The refresh period of the display mode running, ns; 0 until the platform has said.
     int64_t periodNs = 0;
-    // The swap interval Swappy is given (0: its pacing is off, Follow device or a stage Swappy does not pace).
+    // The interval a frame is paced to (paceIntervalNs): Swappy's swap interval, or without Swappy what the vsyncs are
+    // counted by. 0: Follow device on a display whose period is not known yet.
     int64_t swapNs = 0;
     // One frame's length: whole refresh periods of the swap interval; 0 while the period is not known.
     int64_t budgetNs = 0;
@@ -57,15 +71,22 @@ struct FrameBudget {
     bool operator==(const FrameBudget&) const = default;
 };
 
-// `swapPaces`: Swappy holds each frame to its slot. Without it the vsync paces one frame per refresh, so no swap interval is
-// handed on and the budget is one period.
-inline FrameBudget frameBudget(float capFps, int64_t periodNs, bool swapPaces) {
+// The same whoever paces: Swappy holds each frame to its slot, and without it the stage draws on the vsyncs a slot apart.
+inline FrameBudget frameBudget(float capFps, int64_t periodNs) {
     FrameBudget b;
     b.periodNs = periodNs > 0 ? periodNs : 0;
-    b.swapNs = swapPaces ? swapIntervalNs(capFps) : 0;
+    b.swapNs = paceIntervalNs(capFps, b.periodNs);
     b.budgetNs = frameLengthNs(b.swapNs, b.periodNs);
     b.voteFps = frameRateHint(capFps);
     return b;
+}
+
+// Without Swappy: whether the vsync at `tickNs` (its expected presentation time) starts a frame, the last frame having
+// started on the one at `lastNs` (0: none). A frame of one period is every vsync; a longer one waits out the vsyncs
+// between, by time and not by count, so a platform that already thins the callbacks to the voted rate is not halved again.
+inline bool vsyncFrameDue(int64_t tickNs, int64_t lastNs, int64_t frameNs, int64_t periodNs) {
+    if (lastNs <= 0 || periodNs <= 0 || frameNs <= periodNs || tickNs < lastNs) return true;
+    return tickNs - lastNs >= frameNs - periodNs / 2;
 }
 
 // The presentation time each frame is drawn for: the picture's clock (its step) and where the sound is read. The

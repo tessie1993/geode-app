@@ -947,7 +947,7 @@ void Renderer::renderFrame(double timeSeconds, GLuint targetFbo) {
     if (compositeHook_) compositeHook_(frameFbo, width_, height_);
     if (frameFbo != targetFbo || blurRegion.active()) uiBlurPass_.draw(blurRegion, targetFbo, width_, height_, quadVao_.get());
     updatePcmWanted();
-    noteStillDrawn();
+    noteStillDrawn(blurRegion);
 }
 
 // How long every input must have stood the same before a frame is left undrawn: past the idle windows that free
@@ -961,20 +961,22 @@ static_assert(kRepeatAfterSeconds > kFeedbackIdleSeconds && kRepeatAfterSeconds 
 // Every input the picture reads: the clock stopped (frameStill_: dt 0, same params, no redraw owed), the sound
 // frame the shader uniforms and the sound texture come from (and no new PCM block), the touch points, the camera, the size; and no pass
 // that runs on the wall clock or feeds back on itself (trails, Liquid mode, dive, physics layers, smear, a layer or
-// outgoing scene, the blur and the edge glow, the recording, cast and still taps, an offscreen target). Only a
-// shader style, a function of its clock; the others keep their own hold.
+// outgoing scene, the recording, cast and still taps, an offscreen target). The sheet's blur is a function of the
+// finished frame and its region alone, so only a region other than the one the window was last drawn under (the
+// sheet moved, opened or closed) draws again. Only a shader style, a function of its clock; the others keep their own hold.
 bool Renderer::stillRepeats(const Scene& scene, const SceneParams& p, float wallDt, bool trails, GLuint targetFbo) {
     const auto lookYaw = lookYaw_.load(std::memory_order_relaxed);
     const auto lookPitch = lookPitch_.load(std::memory_order_relaxed);
+    UiBlurRegion blur;
+    if (!uiBlurWanted(blur)) blur = UiBlurRegion{};
     const bool otherSame = stillDrawn_ && stillTouch_ == touchField_.points() && stillPose_ == camera_.pose() &&
-                           stillYaw_ == lookYaw && stillPitch_ == lookPitch;
+                           stillYaw_ == lookYaw && stillPitch_ == lookPitch && stillBlur_.drawsAs(blur);
     const bool inputsSame = otherSame && std::memcmp(&stillSound_, &soundFrame_, sizeof soundFrame_) == 0;
     const bool quiet = inputsSame && frameStill_ && framePcmCount_ == 0 && heldScene_ == &scene && !sceneJustSwitched_ &&
                        scene.family() == SceneFamily::Shader && !requestedPending_ && stager_.idle() &&
                        layerScene_ == nullptr && outgoingScene_ == nullptr && !trails && !liquidOn() &&
                        diveMix_ == 0.0f && !p.endlessZoom && CameraRig::flatDive(p) == 0.0f &&
                        !physics::planFor(p).any() && smearWarp_ == 0.0f && !smearLinger_.live() &&
-                       !uiBlurOn_.load(std::memory_order_relaxed) &&
                        !offscreen_.load(std::memory_order_relaxed) && targetFbo == 0;
     stillSeconds_ = quiet ? stillSeconds_ + wallDt : 0.0f;
     // Clock control's freeze with "hold last frame": the scene clock stands at 0, so the picture is the one on the
@@ -983,14 +985,14 @@ bool Renderer::stillRepeats(const Scene& scene, const SceneParams& p, float wall
     const bool frozen = sceneClock_.holds() && otherSame && frameStill_ && framePcmCount_ == 0 &&
                         heldScene_ == &scene && !sceneJustSwitched_ &&
                         !requestedPending_ && layerScene_ == nullptr && outgoingScene_ == nullptr &&
-                        !uiBlurOn_.load(std::memory_order_relaxed) &&
                         !offscreen_.load(std::memory_order_relaxed) && targetFbo == 0;
     return repeatAllowed_ && ((quiet && stillSeconds_ >= kRepeatAfterSeconds) || frozen);
 }
 
 // After a frame that drew: what it saw, for the next frame to compare with.
-void Renderer::noteStillDrawn() {
+void Renderer::noteStillDrawn(const UiBlurRegion& blur) {
     stillDrawn_ = true;
+    stillBlur_ = blur;
     stillSound_ = soundFrame_;
     stillTouch_ = touchField_.points();
     stillPose_ = camera_.pose();

@@ -494,9 +494,40 @@ void theFrameBudgetFollowsTheModeAndTheWorkIsTheDraw() {
     check(near(r.client->paced, 45.0f), "and the rate the frame is told");
     check(r.port.rateCalls == hints && r.port.rate == vote, "the vote does not follow the mode");
     r.send(command(kStageCap, 0, 0, -1.0f));
-    check(r.port.rate == 0.0f && r.port.paceBudget.swapNs == 0 && r.port.paceBudget.voteFps == 0.0f, "Follow device votes no rate and hands the pacer no interval");
+    check(r.port.rate == 0.0f && r.port.paceBudget.swapNs == kPeriod90 && r.port.paceBudget.voteFps == 0.0f, "Follow device votes no rate and paces to the refresh period of the mode running");
     r.turns(1);
     check(r.core.frameBudgetNs() == kPeriod90, "and its budget is one refresh period of the mode the system runs");
+    r.port.times.periodNs = kPeriod60;
+    r.turns(1);
+    check(r.port.paceBudget.swapNs == kPeriod60 && r.core.frameBudgetNs() == kPeriod60 && r.port.rate == 0.0f, "a mode the system moves to is followed, still with no vote");
+}
+
+// Red against: a stage Swappy does not pace drawing every vsync whatever the cap.
+void withoutSwappyTheCapStillHolds() {
+    Rig r;
+    r.port.times.swapPaces = false;
+    r.port.times.desiredNs = 1'000'000'000;
+    r.show();
+    r.send(command(kStageCap, 0, 0, 30.0f));
+    const int before = r.client->frames;
+    const int wakes = r.port.vsyncWakes;
+    int64_t tick = 1'000'000'000;
+    for (int i = 0; i < 60; ++i) {
+        tick += kPeriod60;
+        r.port.times.desiredNs = tick;
+        r.send(command(kStageVsync));
+    }
+    check(r.client->frames - before == 30, "30 on a 60 Hz display with no Swappy: a frame every second vsync");
+    check(r.port.vsyncWakes - wakes == 60, "every vsync is still waited for, drawn on or not");
+    check(r.core.frameBudgetNs() == 2 * kPeriod60 && near(r.client->paced, 30.0f), "the budget and the rate told are the cap's");
+    r.send(command(kStageCap, 0, 0, -1.0f));
+    const int follow = r.client->frames;
+    for (int i = 0; i < 20; ++i) {
+        tick += kPeriod60;
+        r.port.times.desiredNs = tick;
+        r.send(command(kStageVsync));
+    }
+    check(r.client->frames - follow == 20, "Follow device with no Swappy: every vsync");
 }
 
 void pauseAndLoss() {
@@ -668,6 +699,7 @@ int main() {
     aFrameThatRepeatsThePictureIsNotSwapped();
     withoutSwappyTheVsyncPacesEachFrame();
     theFrameBudgetFollowsTheModeAndTheWorkIsTheDraw();
+    withoutSwappyTheCapStillHolds();
     pauseAndLoss();
     serviceAndQuit();
     theRateVoteFollowsTheCapNotTheFrames();

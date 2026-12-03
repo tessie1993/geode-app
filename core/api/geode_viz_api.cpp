@@ -461,8 +461,14 @@ void geode_viz_set_sound_tuning(geode_viz* v, const float* saved, int count) {
     v->renderer.setSoundTuning(t);
 }
 
+static_assert(geode::viz::shader_overrides::kMaxSourceBytes == GEODE_SHADER_SOURCE_MAX_BYTES);
+
 void geode_shader_override_set(const char* style_id, const char* fragment_source) {
-    if (style_id) geode::viz::shader_overrides::set(style_id, fragment_source ? fragment_source : "");
+    if (!style_id) return;
+    // Measured before it is copied: a source past the cap is cleared, never held or compiled.
+    const char* source = fragment_source ? fragment_source : "";
+    const bool fits = strnlen(source, GEODE_SHADER_SOURCE_MAX_BYTES + 1) <= GEODE_SHADER_SOURCE_MAX_BYTES;
+    geode::viz::shader_overrides::set(style_id, fits ? source : "");
 }
 
 void geode_style_quarantine_deaths(const int* pids, const int64_t* times_ms, const int* verdicts, int count) {

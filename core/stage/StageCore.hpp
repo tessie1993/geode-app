@@ -42,7 +42,7 @@ struct PaceTimes {
     // The refresh period of the display mode running, as the platform reports it; 0: not known.
     int64_t periodNs = 0;
     // Swappy holds each frame to its slot inside the swap. False: nothing in the swap does, so the platform's vsync
-    // (Choreographer, wakeAtVsync) paces the stage, one frame per vsync, and desiredNs is that vsync's presentation time.
+    // (Choreographer, wakeAtVsync) paces the stage, a frame on each vsync the cap allows, and desiredNs is that vsync's presentation time.
     bool swapPaces = false;
 };
 
@@ -147,6 +147,8 @@ private:
     // The one frame budget: derived when the cap or the display mode changes (deriveBudget), then only read.
     FrameBudget budget_;
     bool swapPaces_ = false;
+    // Without Swappy: the vsync the last frame started on (its expected presentation time), 0 since a start.
+    int64_t vsyncFrameNs_ = 0;
     // The last drawn frame's presentation time, 0 since a start.
     int64_t lastShownNs_ = 0;
     FrameRecorder recorder_;

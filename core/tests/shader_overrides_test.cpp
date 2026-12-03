@@ -52,6 +52,22 @@ void setReplaceClear() {
     check(so::snapshot().empty(), "an empty style id is never stored");
 }
 
+// Red against: a source of any length held and handed to every renderer's compile on its render thread.
+void anOversizeSourceIsRefused() {
+    so::clearAll();
+    check(so::kMaxSourceBytes == 128 * 1024, "the cap is the shell's import limit");
+    const std::string most(so::kMaxSourceBytes, 'a');
+    check(so::set("glow_vortex", most) && so::get("glow_vortex").size() == so::kMaxSourceBytes, "a source at the cap is taken");
+    const uint64_t before = so::generation();
+    check(!so::set("glow_vortex", most + "a"), "one byte over is refused");
+    check(so::get("glow_vortex").empty() && so::generation() > before, "and the style draws its built-in shader, not the last edit");
+    const uint64_t cleared = so::generation();
+    check(!so::set("glow_vortex", std::string(4 * so::kMaxSourceBytes, 'a')) && !so::set("black_hole", most + "a"), "again, and for a style with none");
+    check(so::snapshot().empty() && so::generation() == cleared, "nothing is stored and nothing moves when nothing changed");
+    check(so::set("glow_vortex", "void main(){}") && so::get("glow_vortex") == "void main(){}", "a source that fits is taken after");
+    so::clearAll();
+}
+
 void generationMovesOnChangeOnly() {
     so::clearAll();
     const uint64_t g0 = so::generation();
@@ -291,6 +307,7 @@ void forgettingEveryOverrideMovesTheGeneration() {
 int main() {
     unknownIdIsEmpty();
     setReplaceClear();
+    anOversizeSourceIsRefused();
     generationMovesOnChangeOnly();
     snapshotIsACopy();
     everyRendererThreadReadsTheOneTable();

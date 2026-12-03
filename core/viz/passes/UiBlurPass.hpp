@@ -22,6 +22,13 @@ struct UiBlurRegion {
     float cornerPx = 0.0f;
 
     bool active() const { return strength > 0.0f && right > left && bottom > top; }
+    // The pass draws the same over the same frame: both off (whatever else they hold), or the same rect, strength and
+    // corner. The blur keeps nothing from frame to frame, so a still frame under an unchanged region need not be redrawn.
+    bool drawsAs(const UiBlurRegion& o) const {
+        if (!active() || !o.active()) return active() == o.active();
+        return left == o.left && top == o.top && right == o.right && bottom == o.bottom && strength == o.strength &&
+               cornerPx == o.cornerPx;
+    }
 };
 
 // The UI blur: frosted glass for the Compose sheet that floats over the visual.

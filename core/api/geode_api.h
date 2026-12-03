@@ -134,7 +134,10 @@ GEODE_API void        geode_viz_write_audio(geode_viz*, const float* interleaved
 GEODE_API void        geode_viz_set_sound_tuning(geode_viz*, const float* saved, int count);  /* a saved tuning, resolved as geode_sound_tuning_resolve */
 /* Customize › Advanced › Shader code (core/viz/glsl/ShaderOverrides): the user's fragment source for a style, process-wide
  * like geode_director_set, so live and export both draw it. A null or empty source clears it
- * (the built-in style again). Every renderer applies it at scene build and to its resident scenes on the next frame. */
+ * (the built-in style again), as does one longer than GEODE_SHADER_SOURCE_MAX_BYTES (the shell's
+ * ImportLimits.MAX_SHADER_CHARS), which is refused. Every renderer applies it at scene build and to its resident
+ * scenes on the next frame. */
+#define GEODE_SHADER_SOURCE_MAX_BYTES 131072
 GEODE_API void        geode_shader_override_set(const char* style_id, const char* fragment_source);
 /* The style's override; returns its full length, 0 when it draws the built-in style. */
 GEODE_API size_t      geode_shader_override(const char* style_id, char* out, size_t capacity);

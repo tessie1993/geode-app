@@ -3,7 +3,7 @@ package dev.geode.stage
 import android.app.Presentation
 import android.content.res.Configuration
 import android.graphics.Rect
-import android.hardware.DisplayManager
+import android.hardware.display.DisplayManager
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -13,7 +13,8 @@ import android.os.HandlerThread
 import android.os.Looper
 import android.os.Process
 import android.view.Display
-import android.view.FrameLayout
+import android.view.Gravity
+import android.widget.FrameLayout
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
@@ -202,7 +203,7 @@ class StageSurfaceController(
         val owned = stage != null && stage.view.get() === this
         attachedStage = null
         stopTilt()
-        if (owned && stage != null) {
+        if (owned) {
             stage.unbindGameActivityHost()
             stage.setView(0)
             stage.view = WeakReference(null)
@@ -449,19 +450,34 @@ class StageSurfaceController(
     }
 
     private fun hostLayoutParams(): FrameLayout.LayoutParams {
-        val rect = hostRect
-        return FrameLayout.LayoutParams(
-            rect?.left ?: 0,
-            rect?.top ?: 0,
-            rect?.width()?.coerceAtLeast(0) ?: ViewGroup.LayoutParams.MATCH_PARENT,
-            rect?.height()?.coerceAtLeast(0) ?: ViewGroup.LayoutParams.MATCH_PARENT,
-        )
+        val rect =
+            hostRect ?: return FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+        // Physical left/top: the rect is in Activity-root pixels, so it must not mirror in RTL.
+        return FrameLayout
+            .LayoutParams(rect.width().coerceAtLeast(0), rect.height().coerceAtLeast(0), Gravity.TOP or Gravity.LEFT)
+            .apply {
+                leftMargin = rect.left
+                topMargin = rect.top
+            }
     }
 
     private fun applyHostLayout() {
         if (surfaceView.parent !== activityRoot) return
-        surfaceView.layoutParams = hostLayoutParams()
-        surfaceView.alpha = hostAlpha
+        val next = hostLayoutParams()
+        val now = surfaceView.layoutParams as? FrameLayout.LayoutParams
+        val same =
+            now != null &&
+                now.width == next.width &&
+                now.height == next.height &&
+                now.gravity == next.gravity &&
+                now.leftMargin == next.leftMargin &&
+                now.topMargin == next.topMargin
+        // Called from Compose's layout pass: an unchanged rect must not request another View layout.
+        if (!same) surfaceView.layoutParams = next
+        if (surfaceView.alpha != hostAlpha) surfaceView.alpha = hostAlpha
     }
 
     private fun syncPresentationKeepScreenOn() {

@@ -301,7 +301,10 @@ private fun AppContent(
     // Record copies them too. Attach synchronously before any binding reads controller.stage; the native host has
     // already replayed any window callback that arrived while this retained Stage was being created.
     val liveStage = rememberLiveStage(geodeViewModel<StudioViewModel>()::attachRecordStage)
-    remember(stageSurface, liveStage) { stageSurface.attach(liveStage) }
+    remember(stageSurface, liveStage) {
+        stageSurface.attach(liveStage)
+        Unit
+    }
     DisposableEffect(stageSurface, liveStage) {
         onDispose { stageSurface.detach(liveStage) }
     }

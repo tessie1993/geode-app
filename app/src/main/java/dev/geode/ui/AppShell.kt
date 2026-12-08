@@ -301,11 +301,8 @@ private fun AppContent(
     // Record copies them too. Attach synchronously before any binding reads controller.stage; the native host has
     // already replayed any window callback that arrived while this retained Stage was being created.
     val liveStage = rememberLiveStage(geodeViewModel<StudioViewModel>()::attachRecordStage)
-    remember(stageSurface, liveStage) {
-        stageSurface.attach(liveStage)
-        Unit
-    }
     DisposableEffect(stageSurface, liveStage) {
+        stageSurface.attach(liveStage)
         onDispose { stageSurface.detach(liveStage) }
     }
     val visualizerView = stageSurface
@@ -800,7 +797,7 @@ private fun AppShellCompact(
                     }
                     FloatingTabBar(
                         items = tabItems,
-                        // A destination can be hidden while still being the current one — reaching
+                        // A destination can be hidden while still being the current one ÔÇö reaching
                         // Studio from a track menu, say. Fall back to the first tab rather than -1.
                         selected = navEntries.indexOfFirst { it.destination == appState.dest }.coerceAtLeast(0),
                         onSelect = { appState.navigateTo(navEntries[it].destination) },

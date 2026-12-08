@@ -797,7 +797,7 @@ private fun AppShellCompact(
                     }
                     FloatingTabBar(
                         items = tabItems,
-                        // A destination can be hidden while still being the current one ÔÇö reaching
+                        // A destination can be hidden while still being the current one — reaching
                         // Studio from a track menu, say. Fall back to the first tab rather than -1.
                         selected = navEntries.indexOfFirst { it.destination == appState.dest }.coerceAtLeast(0),
                         onSelect = { appState.navigateTo(navEntries[it].destination) },

@@ -302,6 +302,14 @@ target_include_directories(geode_core PRIVATE
     ${CMAKE_SOURCE_DIR}/third_party/taglib/taglib/toolkit
     ${CMAKE_BINARY_DIR}/third_party/taglib)
 target_compile_options(geode_core PRIVATE ${GEODE_COMPILE_OPTIONS})
+# The Rust port of the playlist reader (rust/geode-engine): with GEODE_ENGINE_RUST, Playlist.cpp
+# compiles as its shim over the Rust library and PlaylistRust.cpp is the C ABI conversion; without,
+# the C++ original is the whole reader.
+if(GEODE_ENGINE_RUST)
+    target_sources(geode_core PRIVATE library/PlaylistRust.cpp)
+    target_include_directories(geode_core PRIVATE ${CMAKE_SOURCE_DIR}/rust/geode-engine/include)
+    target_compile_definitions(geode_core PRIVATE GEODE_PLAYLIST_RUST)
+endif()
 # The app build keys the style quarantine (viz/gl/StyleQuarantine); only Renderer.cpp rebuilds when it changes.
 if(DEFINED GEODE_APP_BUILD)
     set_source_files_properties(viz/Renderer.cpp PROPERTIES COMPILE_DEFINITIONS "GEODE_APP_BUILD=\"${GEODE_APP_BUILD}\"")

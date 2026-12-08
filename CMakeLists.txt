@@ -9,6 +9,13 @@ set(GEODE_PAGE_FLAGS "-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384")
 set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} ${GEODE_PAGE_FLAGS}")
 set(CMAKE_MODULE_LINKER_FLAGS "${CMAKE_MODULE_LINKER_FLAGS} ${GEODE_PAGE_FLAGS}")
 
+# The Rust port of engine modules (rust/, docs/rust-port.md): ON builds the Rust engine library
+# and compiles the ported modules' C++ as a shim over it; OFF builds the C++ originals only.
+option(GEODE_ENGINE_RUST "Build and use the Rust engine library for ported modules" ON)
+if(GEODE_ENGINE_RUST)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/rust/GeodeRust.cmake)
+endif()
+
 set(GEODE_COMPILE_OPTIONS
     -std=c++20
     -fvisibility=hidden
@@ -124,3 +131,9 @@ target_compile_options(geode PRIVATE ${GEODE_COMPILE_OPTIONS})
 # GameActivity_onCreate and must stay unextracted; geode_game_activity.cpp supplies the direct callback.
 target_link_options(geode PRIVATE ${GEODE_LINK_OPTIONS} "-Wl,-u,Java_com_google_androidgamesdk_GameActivity_initializeNativeCode")
 target_link_libraries(geode PRIVATE geode_core game-activity::game-activity_static log android)
+if(GEODE_ENGINE_RUST)
+    # The Rust engine library (rust/GeodeRust.cmake) is built first and linked last, so its std
+    # resolves against the NDK's libc/libunwind like the C++ does.
+    add_dependencies(geode geode_engine_rust_build)
+    target_link_libraries(geode PRIVATE geode_engine_rust)
+endif()

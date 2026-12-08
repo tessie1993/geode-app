@@ -47,6 +47,30 @@ jobs:
       - name: Put the caching native compiler first on PATH
         run: echo "$GITHUB_WORKSPACE/tools/hostcc" >> "$GITHUB_PATH"
 
+      # The Rust engine library the ported modules are built and linked against (rust/,
+      # docs/rust-port.md): rust/rust-toolchain.toml pins the toolchain, and rustup installs it on
+      # first use. The host target is the runner's own; the Android targets are the Gradle build's
+      # (android-build-setup).
+      - name: Restore the Rust cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: rust-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: rust-${{ runner.os }}-
+
+      - name: Rust engine checks
+        run: |
+          cd rust
+          cargo fmt --all --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+
+      - name: Rust engine header matches its exports
+        run: bash tools/rust-header-gate.sh
+
       - name: Native host tests
         run: bash tools/host-tests.sh main
 
@@ -75,6 +99,16 @@ jobs:
         with:
           path: ${{ runner.temp }}/ccache
           key: ccache-debug-${{ github.run_id }}
+
+      - name: Save the Rust cache
+        if: github.event_name != 'workflow_dispatch'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: rust-${{ runner.os }}-${{ github.run_id }}
 
       # The APK this gate just built, downloadable from the run's Summary page, so every
       # pull request has an installable debug build. Uploaded before the linters, so a lint

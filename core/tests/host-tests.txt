@@ -50,6 +50,10 @@ ROWS_SRC="core/viz/panel/CustomizeRows.cpp core/viz/panel/CustomizeMap.cpp core/
     core/viz/panel/PalettePanel.cpp core/viz/colour/Palette.cpp core/api/geode_customize_rows_api.cpp \
     core/api/geode_palette_api.cpp core/viz/panel/ParamRandomizer.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp \
     core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp"
+# The Rust engine library: the header's include, the staticlib `@pre rust` builds, and std's native
+# libraries. PLAYLIST_RUST also switches the playlist reader's C++ to its Rust shim (Playlist.cpp).
+RUST_LINK="$RUST_INCLUDE $RUST_STATICLIB $RUST_NATIVE_LIBS"
+PLAYLIST_RUST="-DGEODE_PLAYLIST_RUST $RUST_LINK"
 
 # --- Native host tests
 viz_math_test | stub | core/tests/viz_math_test.cpp core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp \
@@ -364,7 +368,13 @@ library_search_test | stub | core/tests/library_search_test.cpp core/library/Sea
 # The lyrics parse and the line sung at a position (Player's Lyrics panel).
 lyrics_test | stub | core/tests/lyrics_test.cpp core/library/Lyrics.cpp core/api/geode_lyrics_api.cpp |
 # A picked playlist file (core/library/Playlist): M3U, PLS and XSPF, names, durations, the DOCTYPE refusal.
-playlist_test | stub | core/tests/playlist_test.cpp core/library/Playlist.cpp core/api/geode_playlist_api.cpp |
+# The default reader is the Rust one (rust/geode-engine); playlist_cpp_test is the same test over the
+# C++ original, and playlist_diff_test holds the two to the same inputs, byte for byte.
+@pre rust
+playlist_test | stub | core/tests/playlist_test.cpp core/library/Playlist.cpp core/library/PlaylistRust.cpp core/api/geode_playlist_api.cpp $PLAYLIST_RUST |
+playlist_cpp_test | stub | core/tests/playlist_test.cpp core/library/Playlist.cpp core/api/geode_playlist_api.cpp |
+@pre rust
+playlist_diff_test | o2 | core/tests/playlist_diff_test.cpp core/library/Playlist.cpp core/library/PlaylistRust.cpp $RUST_LINK |
 # A Studio project's kind and edit (core/studio): saved edits read back the same, in order, with old
 # defaults; newer or unknown files are refused; a new project holds its song and its look.
 studio_edit_test | stub | core/tests/studio_edit_test.cpp core/studio/StudioEdit.cpp core/api/geode_studio_api.cpp \
@@ -753,6 +763,11 @@ encode_sink_asan | asan-stub | @encode_sink_test | | ASAN_OPTIONS=$ASAN_OPTS UBS
 mod_state_asan | asan-stub | @mod_state_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 touch_field_asan | asan | @touch_field_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 shader_overrides_asan | asan | @shader_overrides_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
+# The playlist reader over the Rust engine library: the C++ shim is instrumented, the Rust staticlib
+# is not (ASan still intercepts the allocations on both sides of the boundary). No TSan entry: the
+# reader is single-threaded and has no shared state, and TSan cannot instrument Rust code anyway.
+@pre rust
+playlist_rust_asan | asan-stub | @playlist_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 @pre basisu
 gltf_import_asan | asan-gltf | @gltf_import_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 

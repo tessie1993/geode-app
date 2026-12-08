@@ -88,3 +88,23 @@ runs:
       run: |
         ccache -z
         echo "CCACHE_RESTORED_AT=$(date +%s)" >> "$GITHUB_ENV"
+
+    # The Rust engine library (rust/, docs/rust-port.md) the native build links. The toolchain
+    # is rust/rust-toolchain.toml's (rustup reads it from rust/), and the two ABIs the bundle
+    # ships need their Rust targets. No new GitHub action: plain rustup.
+    - name: Set up Rust for the native build
+      shell: bash
+      run: |
+        cd rust
+        rustup target add aarch64-linux-android x86_64-linux-android
+
+    # rust/target is what cargo compiles into; the registry is the crates it downloads.
+    - name: Restore the Rust cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          rust/target
+        key: rust-${{ runner.os }}-${{ github.run_id }}
+        restore-keys: rust-${{ runner.os }}-

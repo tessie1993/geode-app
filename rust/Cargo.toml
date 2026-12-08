@@ -1,0 +1,26 @@
+# The Rust side of the engine port. A workspace of its own, at the repository root level, so the
+# Gradle/CMake tree is untouched by Cargo's layout and `cargo` run from anywhere under rust/ finds
+# one lock file and one target directory.
+#
+# tools/rust/int-precision-late-rs (a developer tool) is deliberately NOT a member: it is a
+# standalone crate with its own lock file, it is not part of the engine, and adding it here would
+# make every engine build resolve its dependencies too. It keeps building exactly as before with
+# `cargo build` in its own directory. If it ever moves into this workspace, add it to `members`.
+[workspace]
+resolver = "2"
+members = ["geode-engine"]
+
+# The mobile shared library's release profile. Each setting is justified, with its measured size,
+# in docs/rust-port.md:
+#   opt-level = 3     the engine's hot loops (parsers, DSP) matter more than the last KiB;
+#   lto = "fat"       one codegen unit across the whole staticlib: dead std code dropped, smaller;
+#   codegen-units = 1 the whole crate optimised as one unit: smaller and faster, slower to build;
+#   panic = "unwind"  every extern "C" entry catches a panic at the boundary (never crosses into
+#                     the app); abort would save code but turn a parser bug into a process kill;
+#   strip = "debuginfo"  no debug sections in the shipped staticlib.
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "unwind"
+strip = "debuginfo"

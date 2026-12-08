@@ -160,7 +160,7 @@ with zipfile.ZipFile(apk) as archive:
             definitions = [symbol for symbol in symbols if symbol[0] == required]
             exported = [
                 symbol for symbol in definitions
-                if symbol[1] == 1  # STB_GLOBAL
+                if symbol[1] in (1, 2)  # STB_GLOBAL or STB_WEAK
                 and symbol[2] == 2  # STT_FUNC
                 and symbol[3] == 0  # STV_DEFAULT
             ]

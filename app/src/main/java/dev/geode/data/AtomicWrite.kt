@@ -4,6 +4,8 @@ import dev.geode.util.bestEffort
 import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 object AtomicWrite {
     const val TEMP_SUFFIX = ".tmp"
@@ -41,7 +43,10 @@ object AtomicWrite {
                         out.flush()
                         out.fd.sync()
                     }
-                    temp.renameTo(file)
+                    // Files.move replaces an existing file on every platform (rename() on Android,
+                    // MoveFileEx on Windows); File.renameTo fails where the target exists.
+                    Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                    true
                 }.onFailure { dev.geode.RingLog.note(TAG, "write threw: ${file.name}", it) }.getOrDefault(false)
             if (!ok) {
                 bestEffort(TAG, "temp.delete()") { temp.delete() }

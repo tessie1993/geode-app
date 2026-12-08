@@ -1,0 +1,67 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "check_shaders.py",
+  "language": "python",
+  "kind": "pyo3",
+  "crate_name": "int-precision-late-rs",
+  "exports": [
+    {
+      "name": "int_precision_late",
+      "file": "check_shaders.py",
+      "line": 136,
+      "params": [
+        {
+          "name": "text",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "speed_twice",
+      "file": "check_shaders.py",
+      "line": 83,
+      "reason": "not hot in the profiled run; `go` ports one function"
+    },
+    {
+      "name": "check_speed_rule",
+      "file": "check_shaders.py",
+      "line": 114,
+      "reason": "not hot in the profiled run; `go` ports one function"
+    },
+    {
+      "name": "check_int_precision",
+      "file": "check_shaders.py",
+      "line": 147,
+      "reason": "not hot in the profiled run; `go` ports one function"
+    },
+    {
+      "name": "allow_list",
+      "file": "check_shaders.py",
+      "line": 160,
+      "reason": "not hot in the profiled run; `go` ports one function"
+    },
+    {
+      "name": "resolve",
+      "file": "check_shaders.py",
+      "line": 172,
+      "reason": "not hot in the profiled run; `go` ports one function"
+    },
+    {
+      "name": "main",
+      "file": "check_shaders.py",
+      "line": 190,
+      "reason": "a command-line entry point: it stays in Python, and `app front-door` takes the command line over when the whole app moves"
+    }
+  ]
+}

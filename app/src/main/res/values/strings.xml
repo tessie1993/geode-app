@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">BeatRealms 3D</string>
+    <string name="app_name">BeatRealms 3D Rust</string>
     <string name="wallpaper_label">BeatRealms 3D</string>
     <string name="wallpaper_description">Your last BeatRealms style, reacting to whatever the app is playing and drifting gently when it is not.</string>
     <string name="dream_label">BeatRealms 3D</string>

@@ -1,16 +1,28 @@
 #include "library/Playlist.hpp"
 
+#if defined(GEODE_PLAYLIST_RUST)
+// The reader is the Rust engine library's (rust/geode-engine/src/playlist.rs): this file keeps the
+// C++ interface and playlistWire. Without the macro the original C++ below is the whole reader,
+// which is what the differential test (core/tests/playlist_diff_test.cpp) builds beside the Rust.
+#include "library/PlaylistRust.hpp"
+#else
 #include <climits>
 #include <map>
 #include <optional>
+#endif
 
 namespace geode::library {
 
 namespace {
-
-constexpr size_t kDetectWindow = 512;
+// The wire's field and record separators (playlistWire; inside a field they become spaces).
 constexpr char kFieldSep = '\x1f';
 constexpr char kRecordSep = '\x1e';
+}  // namespace
+
+#if !defined(GEODE_PLAYLIST_RUST)
+namespace {
+
+constexpr size_t kDetectWindow = 512;
 
 // The code point at `i`; a byte that starts no whole sequence reads as U+FFFD and takes one byte.
 char32_t decodeAt(std::string_view s, size_t i, size_t& len) {
@@ -382,12 +394,24 @@ Playlist parseXspf(std::string_view fileName, std::string_view text) {
     return parsed(PlaylistFormat::Xspf, name.empty() ? stemOf(fileName) : std::move(name), std::move(entries));
 }
 
+}  // namespace
+#endif
+
+namespace {
 void appendField(std::string& out, std::string_view field) {
     for (const char c : field) out += (c == kFieldSep || c == kRecordSep || c == '\0') ? ' ' : c;
 }
-
 }  // namespace
 
+#if defined(GEODE_PLAYLIST_RUST)
+Playlist parsePlaylist(std::string_view fileName, std::string_view bytes) {
+    return parsePlaylistRust(fileName, bytes);
+}
+
+std::string playlistBaseName(std::string_view location) {
+    return playlistBaseNameRust(location);
+}
+#else
 std::string playlistBaseName(std::string_view location) {
     std::string_view path = location;
     if (location.find("://") != std::string_view::npos) {
@@ -413,6 +437,7 @@ Playlist parsePlaylist(std::string_view fileName, std::string_view bytes) {
     }
     return unreadable("not an M3U, PLS or XSPF playlist");
 }
+#endif
 
 std::string playlistWire(const Playlist& playlist) {
     std::string out = playlist.ok ? "O" : "E";

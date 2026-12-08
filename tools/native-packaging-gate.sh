@@ -81,7 +81,7 @@ def exported_function_symbols(data, label):
         sh_size = unpack("<Q", data, at + 0x20, label)[0]
         sh_link = unpack("<I", data, at + 0x28, label)[0]
         sh_entsize = unpack("<Q", data, at + 0x38, label)[0]
-        if sh_offset + sh_size > len(data):
+        if sh_offset + sh_size > len(data) and sh_type != 8:  # SHT_NOBITS occupies no file space
             raise ValueError(f"{label}: section {index} extends past EOF")
         sections.append((sh_type, sh_offset, sh_size, sh_link, sh_entsize))
 
@@ -160,7 +160,7 @@ with zipfile.ZipFile(apk) as archive:
             definitions = [symbol for symbol in symbols if symbol[0] == required]
             exported = [
                 symbol for symbol in definitions
-                if symbol[1] == 1  # STB_GLOBAL
+                if symbol[1] in (1, 2)  # STB_GLOBAL or STB_WEAK
                 and symbol[2] == 2  # STT_FUNC
                 and symbol[3] == 0  # STV_DEFAULT
             ]

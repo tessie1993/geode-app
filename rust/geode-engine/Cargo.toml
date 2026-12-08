@@ -1,0 +1,13 @@
+[package]
+name = "geode-engine"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "The Rust port of Geode's C++ engine modules, linked into libgeode.so"
+license = "LicenseRef-Geode-Proprietary"
+
+[lib]
+name = "geode_engine"
+# staticlib: what CMake links into libgeode.so (and what the host tests link with g++/clang).
+# rlib: what `cargo test` and the Rust unit tests build against.
+crate-type = ["staticlib", "rlib"]

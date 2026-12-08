@@ -7,6 +7,7 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
@@ -390,14 +391,16 @@ class StageSurfaceController(
         removeObservers()
         observedTree = next
         next?.addOnGlobalLayoutListener(globalLayoutListener)
-        next?.addOnWindowVisibilityChangeListener(windowVisibilityListener)
+        // ViewTreeObserver.addOnWindowVisibilityChangeListener arrived in API 34; older phones rely on the
+        // layout listener and restate on attach/detach.
+        if (Build.VERSION.SDK_INT >= 34) next?.addOnWindowVisibilityChangeListener(windowVisibilityListener)
     }
 
     private fun removeObservers() {
         val tree = observedTree ?: return
         if (tree.isAlive) {
             tree.removeOnGlobalLayoutListener(globalLayoutListener)
-            tree.removeOnWindowVisibilityChangeListener(windowVisibilityListener)
+            if (Build.VERSION.SDK_INT >= 34) tree.removeOnWindowVisibilityChangeListener(windowVisibilityListener)
         }
         observedTree = null
     }

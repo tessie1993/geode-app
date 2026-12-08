@@ -4,6 +4,8 @@ build/
 .cxx/
 .kotlin/
 local.properties
+# Cargo's output (rust/); the lock file is committed.
+rust/target/
 
 # Upload-key material — never commit.
 keystore.properties

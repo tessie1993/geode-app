@@ -166,6 +166,9 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = false
+            // androidx.graphics:graphics-path ships an optional native accelerator; the packaging check
+            // allows only this app's libraries, and Compose falls back to Java without it.
+            excludes += setOf("**/libandroidx.graphics.path.so")
         }
         // minSdk 28+ makes AGP store dex uncompressed, which took the debug APK from
         // ~40 MB (1.8.1.137, minSdk 26) to ~98 MB. Compress it again, as before.

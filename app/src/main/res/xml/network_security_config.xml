@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Enforce TLS with system Certificate Authorities only (no user-installed CAs,
+         no outbound cleartext HTTP). Cast to TV serves its local LAN stream from
+         core/cast/LiveServer on the phone itself rather than initiating cleartext requests. -->
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

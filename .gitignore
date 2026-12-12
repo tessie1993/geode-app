@@ -47,3 +47,4 @@ tasks/
 .idea/misc.xml
 .idea/shelf/
 *.iml
+.env.aikido

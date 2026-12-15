@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
+#include <cstring>
 
 #include "util/Log.hpp"
 #include "viz/passes/Births.hpp"
@@ -11,6 +13,7 @@
 #include "viz/passes/TwistShape.hpp"
 #include "viz/styles/shared/SceneCommon.hpp"
 #include "viz/clock/TimeBase.hpp"
+#include "viz/gl/ScenePrep.hpp"
 #include "viz/styles/shader/SceneTerms.hpp"
 #include "viz/styles/shader/StyleKnobs.hpp"
 #include "viz/styles/shader/WorldAssets.hpp"
@@ -35,6 +38,15 @@ float paletteRowCoordinate(int index) {
 
 float flag(bool on) { return on ? 1.0f : 0.0f; }
 
+double nowSeconds() {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+bool hasExtension(const char* name) {
+    const char* extensions = reinterpret_cast<const char*>(glGetString(GL_EXTENSIONS));
+    return extensions != nullptr && std::strstr(extensions, name) != nullptr;
+}
+
 }  // namespace
 
 ShaderScene::ShaderScene(std::string id, std::string vertexSrc, std::string fragmentSrc, ProgramBinaryCache* cache, SceneHost host)
@@ -43,7 +55,8 @@ ShaderScene::ShaderScene(std::string id, std::string vertexSrc, std::string frag
       currentFragment_(std::move(fragmentSrc)),
       stockFragment_(currentFragment_),
       cache_(cache),
-      host_(std::move(host)) {
+      host_(std::move(host)),
+      worldStager_(cache) {
     pendingFragment_ = currentFragment_;
     if (id_ == catalogue::kMorphWorld) world_ = std::make_unique<world::MorphDriver>();
     if (id_ == catalogue::kPool) pool_ = std::make_unique<pool::Pool>();
@@ -69,6 +82,10 @@ void ShaderScene::init() {
     program_ = 0;
     uniforms_ = UniformCache(0);
     worldParts_ = 0;
+    stockProgram_ = 0;
+    stockUniforms_ = UniformCache(0);
+    worldAsked_ = 0;
+    if (world_) worldStager_.onContext(hasExtension("GL_KHR_parallel_shader_compile"));
     {
         std::lock_guard<std::mutex> lock(pendingLock_);
         pendingFragment_ = currentFragment_;
@@ -402,82 +419,81 @@ void ShaderScene::uploadShapes() {
     set1f(Uniform::uShapeMelt, g->melt);
 }
 
+void ShaderScene::dropWorldVariant() {
+    worldStager_.clear();
+    worldAsked_ = 0;
+    worldParts_ = 0;
+    if (stockProgram_ == 0) return;
+    glDeleteProgram(program_);
+    program_ = stockProgram_;
+    uniforms_ = std::move(stockUniforms_);
+    stockProgram_ = 0;
+    stockUniforms_ = UniformCache(0);
+    drawsCamera_ = uniforms_.loc(Uniform::uCamBasis) >= 0;
+}
+
 void ShaderScene::specializeWorld() {
     // A user's shader override keeps its own source.
     if (!world_ || currentFragment_ != stockFragment_) return;
     const uint32_t want = world_->parts();
-    takeWorldAnswer(want);
-    if (worldParts_ != 0 && (want & ~worldParts_) == 0) return;
-    // The drawn program lacks a part: the stock one, which has every part, draws from this frame.
-    restoreWorldStock();
-    if (want == world::MorphDriver::kAllParts) return;
-    // Asked for already, or a build that covers these parts is.
-    if (worldTicket_ != 0 && (want & ~worldAsked_) == 0) return;
-    if (worldTicket_ != 0) host_.programs->cancel(worldTicket_);
-    worldTicket_ = 0;
-    worldAsked_ = want;
-    const std::string fragment = world::withParts(stockFragment_, want);
-    const auto answered = [this, want](GLuint built, const std::string& error) {
-        if (built == 0) GEODE_LOGW(kTag, "Morph World parts %u did not build, drawing every part: %s", want, error.c_str());
-        worldTicket_ = 0;
-        if (worldAnswer_.program != 0) glDeleteProgram(worldAnswer_.program);
-        worldAnswer_ = {true, built, want};
-    };
-    if (host_.programs) {
-        // A live renderer compiles it on later frames and the stock program draws until then. An export is
-        // answered here, in the frame that retargeted, before it draws: it renders the same frames.
-        worldTicket_ = host_.programs->request("Morph World parts", vertexSrc_, fragment, answered);
+    if (want == world::MorphDriver::kAllParts || (worldParts_ != 0 && (want & ~worldParts_) == 0)) return;
+    // The variant on screen lacks a part: the stock program, which has every part, draws until the new one is
+    // built, so a retarget's new parts are never missing from the frame that first needs them.
+    if (stockProgram_ != 0) dropWorldVariant();
+    std::string error;
+    GLuint built = 0;
+    if (host_.offscreen && host_.offscreen()) {
+        // An export renders the same frames whatever the compile takes: built here, before the frame draws.
+        built = program::build(vertexSrc_, world::withParts(stockFragment_, want), cache_, &error);
     } else {
-        std::string error;
-        const GLuint built = program::build(vertexSrc_, fragment, cache_, &error);
-        answered(built, error);
+        // Live, the compile is the stager's: in the driver's background where it can (or a cached binary), polled
+        // a frame at a time, never a link the frame waits for while another program can draw.
+        const double now = nowSeconds();
+        if (worldAsked_ != want) {
+            worldStager_.clear();
+            worldAsked_ = want;
+            worldAskedAtS_ = now;
+        } else if (!worldStager_.idle()) {
+            worldStager_.step(now, BuildBudget::kMinSliceSeconds);
+            if (!worldStager_.idle()) {
+                if (now - worldAskedAtS_ <= ScenePrep::kStallSeconds) return;
+                GEODE_LOGW(kTag, "Morph World parts %u never finished building, drawing every part", want);
+                worldStager_.clear();
+                worldAsked_ = 0;
+                worldParts_ = want;
+                return;
+            }
+        }
+        const std::string fragment = world::withParts(stockFragment_, want);
+        for (int pass = 0; pass < 2; ++pass) {
+            bool deferred = false;
+            {
+                const ProgramStager::Attempt attempt(worldStager_);
+                built = program::build(vertexSrc_, fragment, cache_, &error);
+                deferred = attempt.deferred();
+            }
+            if (!deferred) break;
+            glDeleteProgram(built);  // the stager's empty stand-in
+            built = 0;
+            if (pass == 1) return;
+            worldStager_.step(now, BuildBudget::kMinSliceSeconds);
+            if (!worldStager_.idle()) return;
+        }
+        worldStager_.clear();
+        worldAsked_ = 0;
     }
-    takeWorldAnswer(want);
-}
-
-// The build asked for, on the first draw after it was answered: drawn with from this frame when it has every
-// part this frame wants, deleted when the world moved on while it compiled.
-void ShaderScene::takeWorldAnswer(uint32_t want) {
-    if (!worldAnswer_.there) return;
-    const WorldAnswer answer = worldAnswer_;
-    worldAnswer_ = {};
-    worldAsked_ = 0;
-    if (answer.program != 0 && (want & ~answer.parts) != 0) {
-        glDeleteProgram(answer.program);
+    // On a failure the stock program keeps drawing; marking the parts done keeps a broken driver from being
+    // asked again every frame.
+    worldParts_ = want;
+    if (built == 0) {
+        GEODE_LOGW(kTag, "Morph World parts %u did not build, drawing every part: %s", want, error.c_str());
         return;
     }
-    restoreWorldStock();
-    // On a failure the stock program keeps drawing; marking the parts done keeps a broken driver from
-    // being asked again every frame.
-    worldParts_ = answer.parts;
-    if (answer.program == 0) return;
-    worldStock_ = {program_, std::move(uniforms_), drawsCamera_};
-    program_ = answer.program;
-    uniforms_ = UniformCache(program_);
+    stockProgram_ = program_;
+    stockUniforms_ = std::move(uniforms_);
+    program_ = built;
+    uniforms_ = UniformCache(built);
     drawsCamera_ = uniforms_.loc(Uniform::uCamBasis) >= 0;
-}
-
-// The stock program draws again, with the uniform values it was left holding.
-void ShaderScene::restoreWorldStock() {
-    worldParts_ = 0;
-    if (worldStock_.program == 0) return;
-    glDeleteProgram(program_);
-    program_ = worldStock_.program;
-    uniforms_ = std::move(worldStock_.uniforms);
-    drawsCamera_ = worldStock_.drawsCamera;
-    worldStock_ = {};
-}
-
-// program_ is going or was replaced: the builds made from the old stock source go with it.
-void ShaderScene::dropWorldBuilds() {
-    if (worldTicket_ != 0) host_.programs->cancel(worldTicket_);
-    worldTicket_ = 0;
-    worldAsked_ = 0;
-    if (worldAnswer_.program != 0) glDeleteProgram(worldAnswer_.program);
-    worldAnswer_ = {};
-    if (worldStock_.program != 0) glDeleteProgram(worldStock_.program);
-    worldStock_ = {};
-    worldParts_ = 0;
 }
 
 void ShaderScene::set1f(Uniform id, float value) { uniforms_.set1f(id, value); }
@@ -507,8 +523,8 @@ void ShaderScene::compilePendingIfAny() {
         host_.onShaderError(error);
         return;
     }
+    dropWorldVariant();
     if (program_ != 0) glDeleteProgram(program_);
-    dropWorldBuilds();
     program_ = built;
     uniforms_ = UniformCache(built);
     drawsCamera_ = uniforms_.loc(Uniform::uCamBasis) >= 0;
@@ -517,8 +533,12 @@ void ShaderScene::compilePendingIfAny() {
 }
 
 void ShaderScene::release() {
+    worldStager_.clear();
+    worldAsked_ = 0;
+    if (stockProgram_ != 0) glDeleteProgram(stockProgram_);
+    stockProgram_ = 0;
+    stockUniforms_ = UniformCache(0);
     if (program_ != 0) glDeleteProgram(program_);
-    dropWorldBuilds();
     if (vao_ != 0) glDeleteVertexArrays(1, &vao_);
     sound_.release();
     if (worldShapesTex_ != 0) glDeleteTextures(1, &worldShapesTex_);

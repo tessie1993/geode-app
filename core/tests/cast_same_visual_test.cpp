@@ -63,7 +63,9 @@ constexpr unsigned kMultiWindow = 1u << 5;  // STAGE_MULTI_WINDOW / stage::kMult
 void theStageDrawsWhileAnyWindowCanSeeIt() {
     check(geode_stage_run(GEODE_STAGE_STARTED | GEODE_STAGE_RESUMED) == GEODE_STAGE_DRAWS,
           "started and resumed: the stage draws");
-    check(geode_stage_run(GEODE_STAGE_STARTED) == 0, "started but merely paused: the stage waits");
+    check(geode_stage_run(GEODE_STAGE_STARTED) == GEODE_STAGE_DRAWS,
+          "started but paused (a permission dialog, another app's translucent window): still visible, the stage draws");
+    check(geode_stage_run(0) == 0 && geode_stage_run(GEODE_STAGE_RESUMED) == 0, "stopped: the stage waits");
     check(geode_stage_run(GEODE_STAGE_STARTED | GEODE_STAGE_PIP) == GEODE_STAGE_DRAWS,
           "started in PiP: the stage draws");
     check(geode_stage_run(GEODE_STAGE_STARTED | GEODE_STAGE_SECOND_SCREEN) == GEODE_STAGE_DRAWS,
@@ -72,8 +74,9 @@ void theStageDrawsWhileAnyWindowCanSeeIt() {
           "started in multi-window mode: the stage draws");
     check(geode_stage_run(kMultiWindow | GEODE_STAGE_PIP | GEODE_STAGE_SECOND_SCREEN) == 0,
           "not started: no visible-window flag makes the stage draw");
-    check(geode_stage_run(GEODE_STAGE_STARTED | GEODE_STAGE_CASTING) == GEODE_STAGE_CAST_LEADS_AUTO,
-          "paused while casting: the cast leads Auto");
+    check(geode_stage_run(GEODE_STAGE_STARTED | GEODE_STAGE_CASTING) == GEODE_STAGE_DRAWS,
+          "paused while casting: the stage still draws and keeps Auto");
+    check(geode_stage_run(GEODE_STAGE_CASTING) == GEODE_STAGE_CAST_LEADS_AUTO, "stopped while casting: the cast leads Auto");
     check(geode_stage_run(GEODE_STAGE_STARTED | kMultiWindow | GEODE_STAGE_CASTING) == GEODE_STAGE_DRAWS,
           "multi-window stage keeps Auto while casting");
 }

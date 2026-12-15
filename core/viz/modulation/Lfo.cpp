@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 
 #include "viz/modulation/Slew.hpp"
 #include "viz/modulation/VisualSafety.hpp"
@@ -66,15 +67,19 @@ int paramSlotOf(LfoTarget target) { return modtable::slotOf(static_cast<int>(tar
 
 const std::array<float, LfoEngine::kSlots>& LfoEngine::tick(float dt, const GeodeSoundFrame& sound, const float* extRateAdd,
                                                              const float* extDepthAdd, std::uint32_t moments) {
+    // A step that is no time is a stopped step, and an offset that is no number is none: either would stay in the
+    // phases for good.
+    if (!std::isfinite(dt)) dt = 0.0f;
     for (int i = 0; i < kSlots; i++) {
         out_[i] = 0.0f;
-        rateAdd_[i] = extRateAdd ? extRateAdd[i] : 0.0f;
-        depthAdd_[i] = extDepthAdd ? extDepthAdd[i] : 0.0f;
+        rateAdd_[i] = extRateAdd && std::isfinite(extRateAdd[i]) ? extRateAdd[i] : 0.0f;
+        depthAdd_[i] = extDepthAdd && std::isfinite(extDepthAdd[i]) ? extDepthAdd[i] : 0.0f;
     }
     for (int i = 0; i < kSlots; i++) {
         const LfoConfig& c = configs[i];
         if (!c.enabled || c.target == LfoTarget::None) continue;
-        const float depth = std::clamp(c.depth + depthAdd_[i], config::spec(config::Slot::lfo_depth).min, kMaxModulatedDepth);
+        const float depth = std::clamp((std::isfinite(c.depth) ? c.depth : 0.0f) + depthAdd_[i],
+                                       config::spec(config::Slot::lfo_depth).min, kMaxModulatedDepth);
         // On a moment: the cycle starts over from 0, and a new random value is drawn, each time the moment comes.
         if (c.moment >= 0 && c.moment < 32 && ((moments >> c.moment) & 1u) != 0) {
             phases_[i] = 0.0f;
@@ -162,18 +167,21 @@ float LfoEngine::held(int i, std::uint32_t cycle) const {
 
 float LfoEngine::oscillator(int i, const LfoConfig& c, float dt, const GeodeSoundFrame& sound) {
     // bpm 0 is no tempo (none heard yet, or a whole window without a beat): nothing is kept to stand in for it.
-    lastBpm_ = sound.bpm > 0.0f ? sound.bpm : 0.0f;
+    lastBpm_ = sound.bpm > 0.0f && std::isfinite(sound.bpm) ? sound.bpm : 0.0f;
     float ph;
     // Beat timing needs a tempo the music gives: without one the slot runs on its own period, on from where the
     // beat left it. A slot on a moment runs on its own period from each one.
     if (c.beats >= 1.0f && lastBpm_ > 0.0f && c.moment < 0) {
         ph = phases_[i] = syncedPhase(i, c, dt, sound);
     } else {
-        const float period = std::clamp(c.rateSeconds, LfoConfig::kMinRateSeconds, LfoConfig::kMaxRateSeconds);
+        // clamp passes NaN: a period that is no number runs at the default.
+        const float period = std::clamp(std::isfinite(c.rateSeconds) ? c.rateSeconds : LfoConfig::kDefaultRateSeconds,
+                                        LfoConfig::kMinRateSeconds, LfoConfig::kMaxRateSeconds);
         const float rate = safety::limitLfoRate(std::clamp(1.0f / period + rateAdd_[i], kMinRateHz, kMaxRateHz), c.target);
         const float turned = phases_[i] + rate * dt;
         const float whole = std::floor(turned);
-        cycle_[i] += static_cast<std::uint32_t>(whole);
+        // The count wraps as an unsigned does. A negative or huge float converted straight to uint32_t is undefined.
+        cycle_[i] += static_cast<std::uint32_t>(static_cast<std::int64_t>(std::fmod(whole, 4294967296.0f)));
         ph = phases_[i] = turned - whole;
         // Where a beat-timed slot eases from once the tempo arrives.
         syncFree_[i] = ph;

@@ -42,7 +42,7 @@ vec2 hollowMap(vec3 p) {
 void main() {
     vec2 uv = view();
     hollowSetup();
-    gHollowStride = 0.5;
+    gHollowStride = 0.5 * clamp(67.2 / HOLLOW_STEPS, 1.0, 2.0);
     vec3 ro;
     vec3 rd;
     camFly(uv, ro, rd);

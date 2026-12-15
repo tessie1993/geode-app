@@ -33,7 +33,7 @@ enum StageCommand : uint16_t {
     kStageService = 11,    // LastWins: the client has work for the stage thread (StageClient::service)
     kStageTrim = 12,       // LastWins: the system wants memory back (Lifecycle::trimRequested)
     kStageVsync = 13,      // LastWins, from the stage's own Choreographer: the vsync StagePort::wakeAtVsync asked for
-    kStageRedrawSync = 14, // Ordered: t = sequence, acknowledged after the next completed frame
+    kStageRedrawSync = 14, // Ordered: t = sequence, acknowledged after the next frame, or at once when none can be drawn
 };
 
 // What the pacer knows before a frame (StagePort::paceTimes).
@@ -161,7 +161,6 @@ private:
     int64_t appliedSeq_ = 0;
     int64_t seenRedrawSeq_ = 0;
     int64_t appliedRedrawSeq_ = 0;
-    bool forceRedraw_ = false;
     bool unsettled_ = false;
 
     std::atomic<uint32_t> state_{0};

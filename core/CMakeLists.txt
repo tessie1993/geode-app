@@ -215,6 +215,7 @@ add_library(geode_core STATIC
     viz/params/ParamsFields.cpp
     viz/params/ConfigFields.cpp
     viz/modulation/Lfo.cpp
+    viz/modulation/ModMatrix.cpp
     viz/modulation/ModTargets.cpp
     viz/modulation/MacroBank.cpp
     viz/modulation/MacroControls.cpp

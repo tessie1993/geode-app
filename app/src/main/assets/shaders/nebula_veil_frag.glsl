@@ -138,6 +138,8 @@ vec3 vvWarp(vec3 p, float t) {
 /** The frame's gas motion, set in main() before the march: the drift along the front and the churn along z. */
 float gDrift;
 float gChurn;
+/** Scales the fbm about 0.5 so a budget-cut octave count keeps the full count's spread, and the threads their share of the sheet. */
+float gFit;
 
 /**
  * What the field holds at a point (lib_nebula_field): the band across the shock front (its density
@@ -159,7 +161,7 @@ NebHit nebMap(vec3 p, float oct) {
     h.n = 0.5;
     if (h.dens > 0.004) {
         vec3 q = vvWarp(vec3(h.across * 1.1, v * 0.32 + gDrift, p.z + gChurn), gT);
-        h.n = nebFbm3(vec3(q.xy, q.z * 0.5), oct);
+        h.n = 0.5 + (nebFbm3(vec3(q.xy, q.z * 0.5), oct) - 0.5) * gFit;
     }
     return h;
 }
@@ -178,6 +180,7 @@ void main() {
     float hats = clamp(SND_HAT_ENV, 0.0, 1.0);
     float kick = clamp(SND_KICK_ENV, 0.0, 1.0);
     float oct = nebVolOctaves(3.0);
+    gFit = nebFbmSpread(nebVolOctavesFull(3.0)) / nebFbmSpread(oct);
     float key = nebKeyShift(0.1);
 
     float kPulse = clamp(1.0 + 2.0 * (gNebIn.pulse - 0.5), 0.0, 2.0);

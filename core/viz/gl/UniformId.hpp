@@ -8,7 +8,6 @@ namespace geode::viz {
 // then reads a slot, so a frame never hashes a name. A new per-frame uniform is one X() line in its group here.
 #define GEODE_FRAME_UNIFORMS(X) \
     X(uBackLayer) \
-    X(uBassRel) \
     X(uBirths) \
     X(uBlendMode) \
     X(uBloom) \
@@ -44,21 +43,15 @@ namespace geode::viz {
     X(uFractal) \
     X(uFrontLayer) \
     X(uGamma) \
-    X(uGateA) \
-    X(uGateB) \
-    X(uGateL) \
-    X(uGrain) \
     X(uHarmony) \
     X(uHasLayer) \
     X(uHueRange) \
-    X(uHue) \
     X(uIntensity) \
     X(uInvert) \
     X(uKaleido) \
     X(uKnob) \
     X(uLayerMix) \
     X(uLife) \
-    X(uMidRel) \
     X(uMirrorX) \
     X(uMorph) \
     X(uNoise) \
@@ -67,8 +60,6 @@ namespace geode::viz {
     X(uPalLutMix) \
     X(uPalLutRow) \
     X(uPalRange) \
-    X(uPalSpan) \
-    X(uPalTint) \
     X(uPalStopCount) \
     X(uPalStops) \
     X(uPoolLook) \
@@ -135,7 +126,6 @@ namespace geode::viz {
     X(uTouchGesture) \
     X(uTouchPoints) \
     X(uTouchSpin) \
-    X(uTrebRel) \
     X(uTurbulence) \
     X(uTwist) \
     X(uTwistBend) \

@@ -258,14 +258,14 @@ void main() {
                 continue;
             }
         }
-        if (d < eps) {
+        if (d < eps || float(i + 1) >= min(uSteps, float(GC_MAX_STEPS))) {
             vec3 hitQ = gQ;
             vec3 n = normalAt(p, max(0.0015, 0.0012 * t));
             // The side of the film that faces the eye.
             if (dot(n, rd) > 0.0) n = -n;
             float ndv = clamp(dot(n, -rd), 0.0, 1.0);
             float fres = pow(1.0 - ndv, 3.0);
-            float ao = clamp(1.0 - float(i) / max(uSteps, 1.0) * 1.2, 0.25, 1.0);
+            float ao = clamp(1.0 - float(i) / 96.0 * 1.2, 0.25, 1.0);
             float spec = pow(max(dot(reflect(rd, n), -rd), 0.0), 40.0);
 
             // Thin film: the optical path grows toward grazing angles, and the

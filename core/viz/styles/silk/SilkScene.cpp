@@ -133,7 +133,7 @@ void SilkScene::stepSound(const GeodeSoundFrame& f, float dt) {
     const float dHit = clockStep(f.hitTime, lastHitTime_);
     slabTurn_ = std::fmod(slabTurn_ + (dt * 0.25f + dBass) * style_.slabRate * speed, 1.0f);
     foldPhase_ = std::fmod(foldPhase_ + (dt * 0.01f + dMid * 0.05f + dHit * 0.04f) * speed * kTwoPi, kTwoPi);
-    drift_ = std::fmod(drift_ + (dt * 0.01f + dCurved * 0.06f) * speed, 1024.0f);
+    stepDrift(drift_, (static_cast<double>(dt) * 0.01 + static_cast<double>(dCurved) * 0.06) * static_cast<double>(speed));
     bPhase_ = std::fmod(bPhase_ + (dt * 0.2f + dCurved) / std::max(style_.bPeriod, 1.0f), 1.0f);
     melodyPhase_ = std::fmod(melodyPhase_ + dNote * 0.13f + dMid * 0.015f, 1.0f);
 
@@ -264,7 +264,7 @@ void SilkScene::bindStep(sim::SimUniforms& u) {
     u.f1("uSlabX", std::cos(slabTurn_ * kTwoPi));
     u.f1("uSlabY", std::sin(slabTurn_ * kTwoPi));
     u.f1("uSeedEpoch", seedEpoch_);
-    u.f1("uDrift", drift_);
+    u.f1("uDrift", static_cast<float>(drift_));
     u.f1("uStrokes", style_.strokes * (1.0f + 0.4f * surge_));
     u.f1("uElong", style_.elong);
     u.f1("uDrive", stepDrive_);

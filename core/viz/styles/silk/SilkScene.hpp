@@ -1,6 +1,7 @@
 #pragma once
 #include <GLES3/gl3.h>
 
+#include <cmath>
 #include <memory>
 #include <string>
 
@@ -40,6 +41,15 @@ public:
     void acceptPcm(const float* samples, int count) override { pcmPulse_.accept(samples, count); }
     bool readsPcm() const override { return true; }
     void setTouchField(const TouchField* field) override { touch_ = field; }
+
+    // uDrift's wrap: 163 turns of the writhe (silk_step reads sin(uDrift * 5.0)), so the wrap does not step it.
+    static constexpr double kDriftWrap = 163.0 * 6.283185307179586;
+    // Kept in double: late in a session a float's step near the wrap is larger than a slow frame's advance,
+    // and the drift stood still. A non-finite or backward advance holds it.
+    static void stepDrift(double& drift, double advance) {
+        if (!(advance > 0.0) || !std::isfinite(advance)) return;
+        drift = std::fmod(drift + advance, kDriftWrap);
+    }
 
 private:
     static constexpr int kSimRes = 320;
@@ -92,7 +102,7 @@ private:
     // Phases, each only ever moving forward.
     float slabTurn_ = 0.0f;
     float foldPhase_ = 0.0f;
-    float drift_ = 0.0f;
+    double drift_ = 0.0;
     float bPhase_ = 0.0f;
     float melodyPhase_ = 0.0f;
     // Slewed shapes of the music.

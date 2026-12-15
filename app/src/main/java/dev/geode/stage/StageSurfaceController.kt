@@ -14,6 +14,7 @@ import android.os.Looper
 import android.os.Process
 import android.view.Display
 import android.view.Gravity
+import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
@@ -32,7 +33,8 @@ import java.lang.ref.WeakReference
  *
  * This deliberately is not an `android.view.SurfaceHolder.Callback2`. GameActivity's direct native callbacks own
  * `ANativeWindow` create/resize/redraw/destroy; this controller only tells the retained Stage what the
- * View can currently show and moves the same View between the Activity and a [Presentation].
+ * View can currently show and how large its surface is, and moves the same View between the Activity and a
+ * [Presentation].
  */
 class StageSurfaceController(
     val surfaceView: SurfaceView,
@@ -62,6 +64,10 @@ class StageSurfaceController(
     private var bufferWidth = 0
     private var bufferHeight = 0
     private val blur = FloatArray(BLUR_FIELDS)
+    private var blurInWindow = false
+    private val sentBlur = FloatArray(BLUR_FIELDS)
+    private var blurSent = false
+    private val windowLocation = IntArray(2)
 
     // Activity layout is remembered while the same view is owned by a Presentation.
     private var hostRect: Rect? = null
@@ -134,6 +140,25 @@ class StageSurfaceController(
             if (released) return@OnGlobalLayoutListener
             syncDisplay()
             restate()
+            sendBlur()
+        }
+
+    private val surfaceCallback =
+        object : SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: SurfaceHolder) = Unit
+
+            override fun surfaceChanged(
+                holder: SurfaceHolder,
+                format: Int,
+                width: Int,
+                height: Int,
+            ) {
+                currentStage()?.surfaceSized(width, height)
+            }
+
+            override fun surfaceDestroyed(holder: SurfaceHolder) {
+                currentStage()?.surfaceGone()
+            }
         }
 
     private fun windowVisibilityChanged() {
@@ -172,6 +197,7 @@ class StageSurfaceController(
     init {
         // GameActivity already owns the native callback on this holder. The controller uses it only for buffer sizing.
         surfaceView.addOnAttachStateChangeListener(attachStateListener)
+        holder.addCallback(surfaceCallback)
         displays?.registerDisplayListener(displayListener, mainHandler)
         updateObservers()
         syncDisplay()
@@ -189,7 +215,9 @@ class StageSurfaceController(
         attachedStage = stage
         stage.view = WeakReference(this)
         stage.bindGameActivityHost()
+        blurSent = false
         replaySettings(stage)
+        replaySurfaceSize(stage)
     }
 
     /** Detaches only [stage], and only while this controller still owns it. The Stage remains alive. */
@@ -200,6 +228,7 @@ class StageSurfaceController(
         stopTilt()
         if (owned) {
             stage.unbindGameActivityHost()
+            stage.surfaceGone()
             stage.setView(0)
             stage.view = WeakReference(null)
         }
@@ -215,10 +244,12 @@ class StageSurfaceController(
         stopTilt()
         if (owned) {
             stage.unbindGameActivityHost()
+            stage.surfaceGone()
             stage.setView(0)
             stage.view = WeakReference(null)
         }
         surfaceView.removeOnAttachStateChangeListener(attachStateListener)
+        holder.removeCallback(surfaceCallback)
         removeObservers()
         displays?.unregisterDisplayListener(displayListener)
         presentation = null
@@ -265,6 +296,7 @@ class StageSurfaceController(
         if (presentation != null) return
         applyHostLayout()
         restate()
+        sendBlur()
     }
 
     /** Moves this same surface into [presentation]; the caller still owns show, dismiss and failure recovery. */
@@ -334,6 +366,35 @@ class StageSurfaceController(
         cornerPx: Float,
     ) {
         if (released) return
+        blurInWindow = false
+        storeBlur(left, top, right, bottom, strength, cornerPx)
+    }
+
+    /**
+     * [setUiBlurRegion] with the sheet's bounds in window pixels. The fractions are worked out against this view's
+     * place and size whenever either changes, so the region follows a rotation, a resize or a first layout.
+     */
+    fun setUiBlurWindowRect(
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
+        strength: Float,
+        cornerPx: Float,
+    ) {
+        if (released) return
+        blurInWindow = true
+        storeBlur(left, top, right, bottom, strength, cornerPx)
+    }
+
+    private fun storeBlur(
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
+        strength: Float,
+        cornerPx: Float,
+    ) {
         blur[0] = left
         blur[1] = top
         blur[2] = right
@@ -473,11 +534,58 @@ class StageSurfaceController(
         if (blur[4] > 0f) sendBlur()
     }
 
-    /** The edges are fractions of the view, so they hold; the corner is in pixels, so it is the buffer's. */
+    /** The edges are fractions of the view; the corner is in pixels, so it is the buffer's. Only a change is sent. */
     private fun sendBlur() {
         val stage = currentStage() ?: return
-        val toBuffer = if (width > 0 && bufferWidth > 0) bufferWidth.toFloat() / width else 1f
-        stage.setUiBlurRegion(blur[0], blur[1], blur[2], blur[3], blur[4], blur[5] * toBuffer)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val toBuffer = if (w > 0f && bufferWidth > 0) bufferWidth / w else 1f
+        val corner = blur[5] * toBuffer
+        if (!blurInWindow) {
+            sendBlur(stage, blur[0], blur[1], blur[2], blur[3], blur[4], corner)
+        } else if (w > 0f && h > 0f) {
+            surfaceView.getLocationInWindow(windowLocation)
+            val x = windowLocation[0]
+            val y = windowLocation[1]
+            sendBlur(stage, (blur[0] - x) / w, (blur[1] - y) / h, (blur[2] - x) / w, (blur[3] - y) / h, blur[4], corner)
+        } else {
+            sendBlur(stage, 0f, 0f, 0f, 0f, 0f, corner)
+        }
+    }
+
+    private fun sendBlur(
+        stage: Stage,
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
+        strength: Float,
+        cornerPx: Float,
+    ) {
+        val same =
+            blurSent &&
+                sentBlur[0] == left &&
+                sentBlur[1] == top &&
+                sentBlur[2] == right &&
+                sentBlur[3] == bottom &&
+                sentBlur[4] == strength &&
+                sentBlur[5] == cornerPx
+        if (same) return
+        sentBlur[0] = left
+        sentBlur[1] = top
+        sentBlur[2] = right
+        sentBlur[3] = bottom
+        sentBlur[4] = strength
+        sentBlur[5] = cornerPx
+        blurSent = true
+        stage.setUiBlurRegion(left, top, right, bottom, strength, cornerPx)
+    }
+
+    /** The surface may already be up when a Stage is claimed: its size is stated at once, never its window. */
+    private fun replaySurfaceSize(stage: Stage) {
+        if (!holder.surface.isValid) return
+        val frame = holder.surfaceFrame
+        if (frame.width() > 0 && frame.height() > 0) stage.surfaceSized(frame.width(), frame.height())
     }
 
     private fun syncDisplayKey() {

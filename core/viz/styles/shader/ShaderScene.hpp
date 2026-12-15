@@ -10,7 +10,7 @@
 #include "viz/modulation/SpeedClock.hpp"
 #include "viz/params/Params.hpp"
 #include "viz/gl/Program.hpp"
-#include "viz/gl/StagedPrograms.hpp"
+#include "viz/gl/ProgramStager.hpp"
 #include "viz/styles/shared/Scene.hpp"
 #include "viz/glsl/SoundUniforms.hpp"
 #include "viz/gl/Texture.hpp"
@@ -79,9 +79,7 @@ private:
     void uploadShapes();
     pool::Controls poolControls() const;
     void specializeWorld();
-    void takeWorldAnswer(uint32_t want);
-    void restoreWorldStock();
-    void dropWorldBuilds();
+    void dropWorldVariant();
     void set1f(Uniform id, float value);
     float marchSteps(float detail);
 
@@ -140,24 +138,14 @@ private:
     // The lib_world parts (MorphDriver::parts) the program in program_ was built with; 0 while it is
     // the stock source, which has every part.
     uint32_t worldParts_ = 0;
-    // While a program built for some parts draws, the stock one waits here with its uniform cache and its
-    // drawsCamera_: a world that needs a part the drawn program lacks is drawn with it at once.
-    struct WorldProgram {
-        GLuint program = 0;
-        UniformCache uniforms{0};
-        bool drawsCamera = false;
-    };
-    WorldProgram worldStock_;
-    // The build asked of host_.programs and not answered yet, and the parts it is for.
-    StagedPrograms::Ticket worldTicket_ = 0;
+    // The every-part stock program, kept while a variant draws: a retarget that needs parts the variant lacks
+    // draws it again until the next variant is built, which a live scene never does on the frame (worldStager_).
+    GLuint stockProgram_ = 0;
+    UniformCache stockUniforms_;
+    ProgramStager worldStager_;
+    // The parts the stager is building (0: none) and when they were asked for.
     uint32_t worldAsked_ = 0;
-    // An answer the next draw() takes: the program built for `parts`, 0 when it did not build.
-    struct WorldAnswer {
-        bool there = false;
-        GLuint program = 0;
-        uint32_t parts = 0;
-    };
-    WorldAnswer worldAnswer_;
+    double worldAskedAtS_ = 0.0;
 
     // Pool (shaders/pool_frag): the surface's waves, rings and wakes, built only for that style.
     std::unique_ptr<pool::Pool> pool_;

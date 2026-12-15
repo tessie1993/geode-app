@@ -61,7 +61,12 @@ public:
         gate_.clear();
         held_.reset();
         paramsOnly_ = false;
-        if (cause == transition_choice::kNotAuto || onScreen.empty()) return;
+        // A change that waits for no mark still waits for its build: the style on screen keeps its own params.
+        const bool builds = !onScreen.empty() && id != onScreen && drawnValid_;
+        if (cause == transition_choice::kNotAuto || onScreen.empty()) {
+            if (builds) held_ = drawn_;
+            return;
+        }
         paramsOnly_ = id == onScreen;
         using change_gate::Kind;
         const Kind kind = cause == transition_choice::kDrop ? Kind::Drop : cause == transition_choice::kLook ? Kind::Look : Kind::Timer;
@@ -71,6 +76,7 @@ public:
         gate_.request(kind, grid, rules, late);
         if (gate_.mark() == change_gate::Mark::Now) {
             gate_.clear();
+            if (builds) held_ = drawn_;
             return;
         }
         if (drawnValid_) held_ = drawn_;
@@ -91,7 +97,10 @@ public:
     // After staging: whether the requested style may come on screen this frame. `wholeBefore`: it was built before
     // this frame; `ready`: it is built now; `failed`: its build failed for good; `nothingOnScreen`: no style draws.
     bool lands(const change_gate::Grid& grid, float dt, bool wholeBefore, bool ready, bool failed, bool nothingOnScreen) {
-        if (!gate_.waiting()) return true;
+        if (!gate_.waiting()) {
+            if (ready || failed || nothingOnScreen) held_.reset();
+            return true;
+        }
         if (handWait_ > 0.0f && !nothingOnScreen) return false;
         if (failed || nothingOnScreen) {
             release();

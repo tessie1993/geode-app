@@ -55,6 +55,7 @@ void Lifecycle::windowSet(int width, int height) {
     surfaceBad_ = false;
     refused_ = false;
     lostInARow_ = 0;
+    surfaceRetries_ = 0;
     noteDrawing(before);
 }
 
@@ -132,11 +133,19 @@ void Lifecycle::contextLost() {
 
 void Lifecycle::surfaceBad() {
     if (quit_ || !surface_) return;
-    surfaceBad_ = true;
+    // A swap can fail once for a reason that is gone by the next: the surface is made again on the same window
+    // before the stage parks until a new one.
+    if (surfaceRetries_ < kMaxSurfaceRetries) {
+        ++surfaceRetries_;
+        stale_ = true;
+    } else {
+        surfaceBad_ = true;
+    }
 }
 
 void Lifecycle::frameDrawn() {
     lostInARow_ = 0;
+    surfaceRetries_ = 0;
     drawOnce_ = false;
 }
 
@@ -255,7 +264,7 @@ void Lifecycle::done(const Action& action, Outcome outcome) {
             drawOnce_ = false;  // the next vsync draws anyway
             break;
         case Act::StopVsync: vsync_ = false; break;
-        case Act::DrawOnce: drawOnce_ = false; break;
+        case Act::DrawOnce: drawOnce_ = stale_; break;  // a frame whose swap failed is owed again on the remade surface
         case Act::ClientTrimSpares: trimDue_ = false; break;
         case Act::ClientContextLost:
             clientCreated_ = false;

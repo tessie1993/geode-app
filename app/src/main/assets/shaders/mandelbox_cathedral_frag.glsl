@@ -459,7 +459,7 @@ vec3 shaftColour(vec3 p) {
 /** The fractal's surface: iridescent glass-chrome with orbit filigree. */
 vec3 fractalColour(vec3 rd, vec3 n, vec4 tr, float filGain) {
     float cosV = max(dot(n, -rd), 0.0);
-    float fres = 0.08 + 0.92 * pow(1.0 - cosV, 4.0);
+    float fres = 0.08 + 0.92 * pow(max(1.0 - cosV, 0.0), 4.0);
     // Thin film through the ramp, kept to its cool half by a triangle wave:
     // dark orange reads as brown, so the warm end stays for the filigree.
     float film = 1.0 + 2.5 * tr.w + 1.2 * tr.y;
@@ -472,7 +472,7 @@ vec3 fractalColour(vec3 rd, vec3 n, vec4 tr, float filGain) {
 /** Glass-chrome stone: dark, a thin film over the view angle, the vault's neon reflected. */
 vec3 stoneColour(vec3 rd, vec3 n, float y, float occ) {
     float cosV = max(dot(n, -rd), 0.0);
-    float fres = 0.06 + 0.94 * pow(1.0 - cosV, 5.0);
+    float fres = 0.06 + 0.94 * pow(max(1.0 - cosV, 0.0), 5.0);
     vec3 refl = reflect(rd, n);
     vec3 irid = neon(0.35 + 0.25 * abs(2.0 * fract(1.7 * (0.5 + cosV) + 0.3 * y) - 1.0));
     vec3 env = neon(0.1 + 0.2 * refl.y) * (0.2 + 0.8 * smoothstep(-0.3, 1.0, refl.y));
@@ -652,7 +652,7 @@ void main() {
                 rt += rd2 * 0.9;
                 if (rt > MC_FAR * 0.5) break;
             }
-            float fres = 0.04 + 0.96 * pow(1.0 - max(-rd.y, 0.0), 5.0);
+            float fres = 0.04 + 0.96 * pow(max(1.0 - max(-rd.y, 0.0), 0.0), 5.0);
             col += rcol * mix(0.18, 0.5, fres) * exp(-rt * 0.06);
         } else if (mat == MAT_RIB) {
             // A neon tube: a hot core over a coloured sheath.

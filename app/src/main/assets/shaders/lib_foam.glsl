@@ -713,7 +713,7 @@ FoamSurf foamSurface(vec3 ro, vec3 rd, FoamHit h) {
     s.cut = h.cut;
     s.lit = sndSpectrum(s.trapR);
     s.head = foamSat(dot(s.n, -rd));
-    s.fres = pow(1.0 - s.head, 3.0);
+    s.fres = pow(max(1.0 - s.head, 0.0), 3.0);
     return s;
 }
 

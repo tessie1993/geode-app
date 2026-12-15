@@ -2,8 +2,11 @@
 #include <GLES3/gl3.h>
 
 #include <condition_variable>
+#include <cstddef>
+#include <cstdint>
 #include <deque>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -34,12 +37,13 @@ public:
 private:
     enum class State { Unprimed, Off, On };
     struct Entry {
-        GLenum format;
-        std::vector<unsigned char> payload;
+        GLenum format = 0;
+        size_t size = 0;
+        std::unique_ptr<unsigned char[]> payload;
     };
 
     void openStore();
-    std::optional<Entry> readEntry(const std::string& file) const;
+    std::optional<Entry> readEntry(int fd, uintmax_t size) const;
     void loadGuarded(GLuint program, const Entry& entry);
     void submit(std::function<void()> work);
     void writerLoop();

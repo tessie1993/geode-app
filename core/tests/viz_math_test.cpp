@@ -1709,6 +1709,55 @@ void followerScalesASoundClockWithoutJumps() {
     check(one.value == at, "a Speed change with no source advance leaves the clock where it is");
 }
 
+void followerHoldsThroughASmallStepBack() {
+    using speedclock::Follower;
+    Follower f;
+    float source = 3000.0f;
+    f.step(source, 1.5f, 7100.0f);
+    for (int k = 0; k < 60; ++k) {
+        source += 0.02f;
+        f.step(source, 1.5f, 7100.0f);
+    }
+    const double held = f.value;
+    source -= 0.1f;
+    f.step(source, 1.5f, 7100.0f);
+    check(f.value == held, "a small step back of the source is not a wrap: the follower holds");
+    source += 0.02f;
+    f.step(source, 1.5f, 7100.0f);
+    check(f.value > held && f.value - held < 0.05, "and carries on from there at the source's rate");
+    Follower w;
+    w.step(3599.99f, 2.0f, 7100.0f);
+    const double before = w.value;
+    w.step(0.01f, 2.0f, 7100.0f);
+    check(w.value > before && w.value - before < 0.05, "a genuine wrap of the source is one small step forward");
+}
+
+void shakeIsContinuousAcrossItsClockWrap() {
+    const float dt = 1.0f / 60.0f;
+    SceneParams p;
+    p.camShake = 1.0f;
+    CameraRig hand;
+    float last = 0.0f;
+    float worst = 0.0f;
+    for (int i = 0; i < 60 * 1030; ++i) {
+        hand.step(p, {}, dt, false, true, nullptr);
+        if (i > 60) worst = std::fmax(worst, std::fabs(hand.pose().yaw - last));
+        last = hand.pose().yaw;
+    }
+    check(worst < 0.006f, "the handheld shake never jumps, across its clock's wrap too");
+    SceneParams q;
+    CameraRig hit;
+    GeodeSoundFrame f = playing();
+    f.kick = 1.0f;
+    worst = 0.0f;
+    for (int i = 0; i < 60 * 600; ++i) {
+        hit.step(q, {}, dt, false, true, &f);
+        if (i > 60) worst = std::fmax(worst, std::fabs(hit.pose().yaw - last));
+        last = hit.pose().yaw;
+    }
+    check(worst < 0.012f, "the trauma shake never jumps, across its clock's wrap too");
+}
+
 void sourceCatalogueIsCompleteAndUnique() {
     std::set<std::string> names;
     const std::set<std::string> groups = {"LEVELS", "DRUMS", "EVENTS", "MELODY", "CLOCKS", "TEXTURE", "EQ", "RHYTHM", "HARMONY", "FORM", "BEAT_GRID"};
@@ -2733,8 +2782,10 @@ int main() {
     hardCutsJumpWithoutATweenAndKeepTheirGap();
     silenceAndTheMotionDialStillTheMusicMoves();
     traumaShakeIsBoundedAndFinite();
+    shakeIsContinuousAcrossItsClockWrap();
     flowClockAdvancesInSilenceAndScalesWithSpeed();
     followerScalesASoundClockWithoutJumps();
+    followerHoldsThroughASmallStepBack();
     speedClockAdvancesAtASlowRateLateInASession();
     sourceCatalogueIsCompleteAndUnique();
     endlessZoomIsOneSeamlessTunnel();

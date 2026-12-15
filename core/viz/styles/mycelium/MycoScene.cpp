@@ -105,7 +105,7 @@ void MycoScene::simulate() {
     const int ticks = ticks_.advance(dt);
     if (ticks == 0) return;
     const float step = myco::stepPerTick(style_.moveStep, speed, envBass_, drive);
-    const float jitter = style_.jitter + 0.35f * envTreble_ * drive + std::clamp(p.turbulence, 0.0f, 1.0f) * 0.5f;
+    const float jitter = style_.jitter + 0.35f * envTreble_ * drive + std::clamp(p.turbulence, 0.0f, 1.5f) * (0.5f / 1.5f);
     const float birthRate = std::min(kTouchBirthPerSecond * myco::kTick, kTouchBirthPerFrameCap);
     const float decay = std::pow(style_.decay, myco::kTick * 60.0f);
 

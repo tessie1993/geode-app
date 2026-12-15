@@ -275,6 +275,34 @@ void testParamsHoldUntilTheChangeLands() {
     check(f.switched && r.drawn.speed == 2.0f && r.morphed, "and come in on the frame it does");
 }
 
+void testAHandChangeHoldsTheOldLook() {
+    Renderer r = started(at(1, 1.5f));
+    r.asked = "hand";
+    r.askedParams = paramsWith(2.0f);
+    r.morphAsked = true;
+    bool held = true;
+    Renderer::Frame f;
+    while (r.t < 20.0f) {
+        f = r.frame();
+        if (f.switched) break;
+        held = held && r.drawn.speed == 1.0f && !r.morphed;
+    }
+    check(held, "while a style picked by hand builds, the style on screen keeps its own params");
+    check(f.switched && f.built && r.drawn.speed == 2.0f && r.morphed, "and the new params come in with the new style");
+
+    r.asked = "broken";
+    r.failed.insert("broken");
+    r.askedParams = paramsWith(3.0f);
+    r.frame();
+    r.frame();
+    check(r.active == "hand" && r.drawn.speed == 3.0f, "a build that failed holds nothing");
+
+    r.asked = "hand";
+    r.askedParams = paramsWith(4.0f);
+    r.frame();
+    check(r.drawn.speed == 4.0f, "a change of the style on screen's own params is not held");
+}
+
 void testHandPicks() {
     {
         Renderer r = started(at(1, 1.5f));
@@ -554,6 +582,7 @@ int main() {
     testASecondaryStagedDuringTheHoldStaysGuarded();
     testTheCausePicksTheMark();
     testParamsHoldUntilTheChangeLands();
+    testAHandChangeHoldsTheOldLook();
     testHandPicks();
     testItLetsGo();
     testSameStyleSavedLook();

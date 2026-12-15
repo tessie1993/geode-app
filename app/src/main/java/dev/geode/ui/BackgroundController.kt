@@ -69,6 +69,9 @@ internal class BackgroundController(
         }
     }
 
+    /** A slider's last move goes to disk now rather than after its quiet period. */
+    fun flush() = saver.flush()
+
     fun pick(uri: Uri) {
         storeScope.launch { mediaStore.keepReadAccess(listOf(uri)) }
         releasePermission(_prefs.value.uri)

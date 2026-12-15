@@ -2,23 +2,25 @@ package dev.geode.stage
 
 import android.app.Presentation
 import android.graphics.Rect
-import android.hardware.display.DisplayManager
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.hardware.display.DisplayManager
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.os.Process
 import android.view.Display
 import android.view.Gravity
-import android.widget.FrameLayout
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.WindowManager
+import android.widget.FrameLayout
+import androidx.annotation.RequiresApi
 import dev.geode.data.DisplayPanel
 import dev.geode.data.PerformanceSettings
 import dev.geode.engine.bridge.StageNative
@@ -133,11 +135,19 @@ class StageSurfaceController(
             restate()
         }
 
-    private val windowVisibilityListener =
-        ViewTreeObserver.OnWindowVisibilityChangeListener { visibility ->
-            if (released) return@OnWindowVisibilityChangeListener
-            restate(attached = surfaceView.isAttachedToWindow)
+    private fun windowVisibilityChanged() {
+        if (!released) restate(attached = surfaceView.isAttachedToWindow)
+    }
+
+    // API 34 has a tree listener. On 33 a zero-size sibling in the same window hears the change instead.
+    private val windowVisibilityListener: Any? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            WindowVisibilityApi34.listener(::windowVisibilityChanged)
+        } else {
+            null
         }
+    private val windowVisibilityProbe: View? =
+        if (windowVisibilityListener == null) WindowVisibilityProbe(surfaceView, ::windowVisibilityChanged) else null
 
     private val displayListener =
         object : DisplayManager.DisplayListener {
@@ -390,16 +400,33 @@ class StageSurfaceController(
         removeObservers()
         observedTree = next
         next?.addOnGlobalLayoutListener(globalLayoutListener)
-        next?.addOnWindowVisibilityChangeListener(windowVisibilityListener)
+        if (next == null) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            windowVisibilityListener?.let { WindowVisibilityApi34.add(next, it) }
+        } else {
+            // Posted: this runs inside the parent's attach dispatch, which must not see its children change.
+            surfaceView.post(::placeWindowVisibilityProbe)
+        }
     }
 
     private fun removeObservers() {
         val tree = observedTree ?: return
         if (tree.isAlive) {
             tree.removeOnGlobalLayoutListener(globalLayoutListener)
-            tree.removeOnWindowVisibilityChangeListener(windowVisibilityListener)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                windowVisibilityListener?.let { WindowVisibilityApi34.remove(tree, it) }
+            }
         }
         observedTree = null
+    }
+
+    private fun placeWindowVisibilityProbe() {
+        val probe = windowVisibilityProbe ?: return
+        if (released || observedTree == null) return
+        val parent = surfaceView.parent as? ViewGroup ?: return
+        if (probe.parent === parent) return
+        (probe.parent as? ViewGroup)?.removeView(probe)
+        parent.addView(probe, ViewGroup.LayoutParams(0, 0))
     }
 
     private fun syncDisplay() {
@@ -533,5 +560,34 @@ class StageSurfaceController(
     private companion object {
         /** [setUiBlurRegion]'s left, top, right, bottom, strength and corner. */
         const val BLUR_FIELDS = 6
+    }
+}
+
+@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+private object WindowVisibilityApi34 {
+    fun listener(changed: () -> Unit): Any = ViewTreeObserver.OnWindowVisibilityChangeListener { changed() }
+
+    fun add(
+        tree: ViewTreeObserver,
+        listener: Any,
+    ) = tree.addOnWindowVisibilityChangeListener(listener as ViewTreeObserver.OnWindowVisibilityChangeListener)
+
+    fun remove(
+        tree: ViewTreeObserver,
+        listener: Any,
+    ) = tree.removeOnWindowVisibilityChangeListener(listener as ViewTreeObserver.OnWindowVisibilityChangeListener)
+}
+
+private class WindowVisibilityProbe(
+    host: View,
+    private val changed: () -> Unit,
+) : View(host.context) {
+    init {
+        visibility = GONE
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        changed()
     }
 }

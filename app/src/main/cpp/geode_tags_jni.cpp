@@ -231,6 +231,8 @@ Java_dev_geode_engine_bridge_TagsNative_searchSheet(JNIEnv* env, jobject, jobjec
 // An .lrc as the wire form of core/library/Lyrics (see geode_lyrics_parse). Only marshalling here.
 JNIEXPORT jbyteArray JNICALL
 Java_dev_geode_engine_bridge_TagsNative_lyricsParse(JNIEnv* env, jobject, jbyteArray text) {
+    // Lyrics embedded in a track are as long as its tags say: past the lyrics limit they are not copied, and are none.
+    if (text && env->GetArrayLength(text) > GEODE_LYRICS_MAX_BYTES) return env->NewByteArray(0);
     const std::string source = textOf(env, text);
     const int len = static_cast<int>(source.size());
     std::string wire(static_cast<size_t>(geode_lyrics_parse(source.data(), len, nullptr, 0)), '\0');
@@ -255,6 +257,8 @@ Java_dev_geode_engine_bridge_TagsNative_lyricsIndexAt(JNIEnv* env, jobject, jlon
 // here; both cross as byte[] so a name or title outside the BMP survives.
 JNIEXPORT jbyteArray JNICALL
 Java_dev_geode_engine_bridge_TagsNative_playlistParse(JNIEnv* env, jobject, jbyteArray fileName, jbyteArray data) {
+    // A file past the limit is refused before it is copied, with the record geode_playlist_parse gives it.
+    if (data && env->GetArrayLength(data) > GEODE_PLAYLIST_MAX_BYTES) return utf8Bytes(env, "E\x1flarger than a playlist file");
     const std::string name = textOf(env, fileName);
     const std::string bytes = textOf(env, data);
     const auto* raw = reinterpret_cast<const unsigned char*>(bytes.data());

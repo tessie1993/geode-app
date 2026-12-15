@@ -13,7 +13,9 @@
 // - an AIFF skips the frames before the start (audio::samplesBeforeUs) and is stamped by every byte it fed;
 // - a range ends after the last decoded buffer at or before start + maxDuration (a decoder) or once the fed
 //   audio passes maxDuration (an AIFF); maxDuration 0 runs to the end of the track;
-// - kMaxIdleSteps steps in a row without anything moving is a stall.
+// - kMaxIdleSteps steps in a row without anything moving is a stall;
+// - a source more than kMaxUpsample times slower than the encoder is refused (a file's header may claim any
+//   rate, 1 Hz included), and a step resamples at most kMaxStepOutFrames, the rest of its buffer in later steps.
 //
 // One thread. step() until it returns false, then read the outcome. Pure: core/tests/aac_transcode_test.cpp
 // drives it with a fake decoder and encoder.
@@ -47,6 +49,11 @@ inline constexpr int kMaxIdleSteps = 1000;
 inline constexpr int kBitRate = 192'000;
 // Samples per AIFF read, less what leaves a part frame.
 inline constexpr int kAiffReadSamples = 16384;
+// The encoder's rate over the source's, at most: 4 kHz into a 48 kHz mix.
+inline constexpr int kMaxUpsample = 12;
+// Frames one step resamples into the carry, at most (0.5 MB of stereo): what a step allocates, and how long it
+// runs before its caller can cancel, do not follow the source's rate.
+inline constexpr size_t kMaxStepOutFrames = size_t{1} << 17;
 
 // One encoded access unit in the Host's file.
 struct Sample {
@@ -108,6 +115,8 @@ public:
     int64_t bytes() const { return outBytes_; }
     // The last access unit's PTS plus one AAC frame at the encoder's rate; 0 for an empty track.
     int64_t durationUs() const;
+    // For tests: the resampled samples waiting for the encoder.
+    size_t carrySamples() const { return carry_.size(); }
 
 private:
     void stepAiff(bool* moved);
@@ -118,6 +127,8 @@ private:
     int feedEncoder();
     int drainEncoder();
     void resample(const int16_t* in, size_t frames);
+    // The next slice of the buffer resample() took, into the empty carry.
+    void resampleNext();
     bool fail(Failure failure, const char* detail = nullptr);
     int failStep(Failure failure, const char* detail);
 
@@ -147,6 +158,9 @@ private:
 
     std::vector<int16_t> carry_;
     size_t carryAt_ = 0;  // samples of carry_ already queued
+    const int16_t* pendingIn_ = nullptr;  // the taken buffer's frames not yet resampled (in read_, pcm_ or folded_)
+    size_t pendingFrames_ = 0;
+    size_t stepInFrames_ = 0;  // input frames a step resamples: kMaxStepOutFrames of output
     int64_t carryTimeUs_ = 0;
     int64_t fedBytes_ = 0;  // the AIFF's bytes queued in all
     int64_t outBytes_ = 0;

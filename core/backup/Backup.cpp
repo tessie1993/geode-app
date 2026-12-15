@@ -169,6 +169,9 @@ double javaFloat(double d) {
     return static_cast<double>(static_cast<float>(d));
 }
 
+// What a manifest or a prefs file may hold: read before any of the format's own checks, so the bound is on the parse.
+constexpr js::Limits kJsonLimits{kMaxJsonArrayItems, kMaxJsonObjectMembers, kMaxJsonValues};
+
 // ---- org.json getters (Android JSONObject.getString/getInt/..., which coerce like util/Json) ----------------------
 
 const js::Value* member(const js::Value& obj, const std::string& key) { return obj.get(key); }
@@ -379,7 +382,7 @@ Failure encodePrefs(const std::vector<PrefEntry>& values, std::string& out) {
 
 Failure decodePrefs(const std::string& text, std::vector<PrefEntry>& out) {
     out.clear();
-    const auto root = js::parseLeading(text);
+    const auto root = js::parseLeading(text, kJsonLimits);
     if (!root || root->kind() != js::Value::Kind::Object) return fail(Problem::Damaged, "prefs file is not valid JSON");
     for (const std::string& key : root->keys()) {
         // The shell reads a key up to its first NUL, so "a\u0000b" would be checked here as one key and
@@ -409,6 +412,8 @@ Failure decodePrefs(const std::string& text, std::vector<PrefEntry>& out) {
             const auto d = js::asDouble(*raw);
             ok = d.has_value();
             if (ok) v.real = javaFloat(*d);
+            // A float that is not a number (or overflows one) is no preference the app wrote: encodePrefs refuses it.
+            if (ok && !std::isfinite(v.real)) return fail(Problem::Damaged, "non-finite float for " + key);
         } else if (ok && type == "boolean") {
             v.type = PrefType::Boolean;
             const auto b = js::asBoolean(*raw);
@@ -459,7 +464,7 @@ std::string encodeManifest(const Manifest& m) {
 }
 
 Failure decodeManifest(const std::string& text, Manifest& out) {
-    const auto root = js::parseLeading(text);
+    const auto root = js::parseLeading(text, kJsonLimits);
     if (!root || root->kind() != js::Value::Kind::Object) return fail(Problem::NotABackup, "manifest is not JSON");
     if (root->optString("format") != kFormatId) {
         return fail(Problem::NotABackup, "format is '" + root->optString("format") + "'");

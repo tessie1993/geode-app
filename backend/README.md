@@ -29,8 +29,17 @@ whether a purchase token is still good; `playRtdn` (Pub/Sub) records refunds. No
 
 ```json
 {"packageName": "com.beatrealms3d.app", "productId": "beatrealms3d_pro",
- "purchaseToken": "<Purchase.getPurchaseToken()>", "installId": "<optional, 16-64 chars of A-Z a-z 0-9 _ ->"}
+ "purchaseToken": "<Purchase.getPurchaseToken()>", "installId": "<optional, 16-64 chars of A-Z a-z 0-9 _ ->",
+ "installKey": "<base64>", "installSignedAt": 1796212800000, "installSignature": "<base64>"}
 ```
+
+The three `install*` fields go together and are optional until `MAX_INSTALLS_PER_TOKEN` is set. They
+prove the install holds a key, which is then its identity: `installKey` is the DER
+SubjectPublicKeyInfo (`PublicKey.getEncoded()`) of an EC P-256 key that the app generates once in
+the Android Keystore; `installSignature` is its `SHA256withECDSA` signature over the UTF-8 text
+`install-proof-v1\n<packageName>\n<purchaseToken>\n<installSignedAt>`, with `installSignedAt` the
+current epoch ms. A signing time more than 10 min from the server's gets `400`
+`{"error": "stale_install_proof", "serverTime": <epoch ms>}`: sign again with `serverTime`.
 
 `200`: `{"entitled": true, "state": "purchased", "acknowledged": true, "checkedAt": 1796212800000}`
 
@@ -38,7 +47,7 @@ whether a purchase token is still good; `playRtdn` (Pub/Sub) records refunds. No
   `checkedAt`: epoch ms of the Play check behind the answer. `entitled` needs `purchased`.
 - Revoke Pro only on a `200` with `state: "refunded"`.
 - Anything else is `{"error": "..."}` and must leave the cached entitlement alone: `400`
-  invalid request, `401` App Check failed, `429` rate limited and `503` Play or the backend is
+  invalid request, `401` App Check failed or its token is another app's, `429` rate limited and `503` Play or the backend is
   unavailable (both carry `Retry-After` seconds), likewise timeouts and no network.
 - Keep acknowledging on the device; the server does too. Debug builds (`.debug` package) get `400`.
 
@@ -46,11 +55,19 @@ whether a purchase token is still good; `playRtdn` (Pub/Sub) records refunds. No
 
 - A purchased, acknowledged answer is reused for 12 h (`POSITIVE_CACHE_MINUTES`) to save Play
   quota; a void notification overrides it at once. Limits: 120 requests per IP per 10 min and 12
-  per token per hour, not counting `503` answers (`functions/src/config.ts`).
+  per token per hour, not counting `503` answers (`functions/src/config.ts`). A token seen for the
+  first time that Play does not confirm also counts against its IP (5 per 10 min, then `429`) and a
+  shared ceiling (300 per 10 min, then `503` for first-time tokens); confirmed purchases count against neither.
 - `ENFORCE_APP_CHECK=true` needs the App Check SDK (Play Integrity) in the app, sending the header
-  `X-Firebase-AppCheck`. `MAX_INSTALLS_PER_TOKEN=N` (at most 50) refuses a new install while N others checked in during the last 90 days and makes
-  `installId` mandatory; at 0 (default) installs are only counted (`installCount`).
-- Stored per purchase, keyed by the token's SHA-256: orderId, state, timestamps, hashed install ids.
+  `X-Firebase-AppCheck`, and `APP_CHECK_APP_ID` set to the Android app's Firebase App ID: tokens of
+  any other app in the project get `401`, and while it is unset every request gets `503`.
+- `MAX_INSTALLS_PER_TOKEN=N` (at most 50) refuses a new install while N others checked in during
+  the last 90 days and makes the install proof mandatory; an `installId` alone is then a `400`. At
+  0 (default) installs are only counted (`installCount`). The proof shows possession of a key, not
+  that the key lives in hardware: use the cap together with `ENFORCE_APP_CHECK`, so that the key
+  was made by the genuine app.
+- Stored per purchase, keyed by the token's SHA-256: orderId, state, timestamps, hashed install ids
+  and install keys.
 
 ## Play Data safety form
 

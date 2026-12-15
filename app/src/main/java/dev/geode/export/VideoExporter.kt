@@ -8,7 +8,6 @@ import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.net.Uri
 import android.os.ParcelFileDescriptor
-import android.provider.DocumentsContract
 import android.provider.MediaStore
 import androidx.annotation.StringRes
 import dev.geode.R
@@ -243,23 +242,24 @@ class VideoExporter(
         onProgress: (Float, Boolean) -> Unit,
         isCancelled: () -> Boolean,
     ): Result {
-        val resolver = context.contentResolver
-        val pfd =
-            resolver.openFileDescriptor(destination, "w")
-                ?: return failed(R.string.export_error_destination_write)
+        // A picked file that was already there is the user's: see PickedOutput for what a failure may delete.
+        val output = PickedOutput.of(context, destination)
         return try {
+            val pfd = output.open()
+            if (pfd == null) {
+                output.discard()
+                return failed(R.string.export_error_destination_write)
+            }
             val kept = pfd.use { encodeInto(it, render, onProgress, isCancelled) }
             if (!kept) {
-                bestEffort(
-                    TAG,
-                    "DocumentsContract.deleteDocument(resolver, de...",
-                ) { DocumentsContract.deleteDocument(resolver, destination) }
+                output.discard()
                 Result.Cancelled
             } else {
+                output.commit()
                 Result.Saved(destination, measureLoudness(destination, loudnessTarget))
             }
         } catch (e: Exception) {
-            bestEffort(TAG, "DocumentsContract.deleteDocument(resolver, de...") { DocumentsContract.deleteDocument(resolver, destination) }
+            output.discard()
             throw e
         }
     }

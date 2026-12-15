@@ -473,7 +473,7 @@
 
     <!-- Settings › Audio › Other apps (playback capture). -->
     <string name="ext_visualize_other_apps">Visualize other apps</string>
-    <string name="ext_explainer">Drives the visuals from whatever is already playing on this device — a streaming app, a video, a game — instead of from a file in your library. Android asks for microphone access, which covers any audio capture, and then for permission to capture. An app that blocks capture is heard through the phone\'s own sound output instead, which is rougher. The audio is analysed live on this device and is not stored or sent anywhere, except inside a video you choose to record.</string>
+    <string name="ext_explainer">Drives the visuals from whatever is already playing on this device — a streaming app, a video, a game — instead of from a file in your library. Android asks for microphone access, which covers any audio capture, and then for permission to capture. An app that blocks capture is not heard: Android hands over silence for it. The audio is analysed live on this device and is not stored or sent anywhere, except inside a video you choose to record.</string>
     <string name="ext_disclosure_title">Listen to other apps?</string>
     <string name="ext_disclosure_continue">Continue</string>
     <string name="ext_disclosure_mic_denied">Microphone access was refused. Android requires it for audio capture of any kind, so nothing can be heard without it.</string>
@@ -1148,4 +1148,5 @@
     <string name="presets_name_replaces">You already have \"%1$s\". Saving replaces its look; there is no undo.</string>
     <string name="presets_folder">Folder</string>
     <string name="presets_move_title">Move \"%1$s\"</string>
+    <string name="library_scan_partial">A folder was too large to scan completely. Some of its music was not added.</string>
 </resources>

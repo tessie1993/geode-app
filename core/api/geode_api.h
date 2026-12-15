@@ -531,7 +531,9 @@ GEODE_API int         geode_search_sheet(const char* const* tracks, const unsign
  * not the end) into the wire form: "S" (timed, sorted by time) or "P" (plain) and a newline, then one "<timeMs>\t<text>\n" per line, timeMs -1 on a plain line; "" = no
  * lyrics. The text goes out as geode::api::textOut does (the return is the length needed). _index_at takes the
  * ascending times of the lines and returns the line sung at `position_ms`: -1 before the first, with no lines,
- * or when plain (first time -1). */
+ * or when plain (first time -1). A text longer than GEODE_LYRICS_MAX_BYTES is no lyrics: a caller checks the
+ * length before it copies the text, as this does before it reads it. */
+#define GEODE_LYRICS_MAX_BYTES (1 << 20)
 GEODE_API int         geode_lyrics_parse(const char* text, int len, char* out, int capacity);
 GEODE_API int         geode_lyrics_index_at(const long long* times_ms, int count, long long position_ms);
 
@@ -539,7 +541,11 @@ GEODE_API int         geode_lyrics_index_at(const long long* times_ms, int count
  * (a hint for the format, and the playlist's name when the file has none). Text goes into `out`, NUL-terminated;
  * the return is the length the whole text needs. Record 0 is "O", name or "E", reason; then one record per entry:
  * location, title, duration in ms (-1 unknown), file name inside the location with its case kept. Fields are split
- * by U+001F, records by U+001E. A playlist with a DOCTYPE is refused. Pure, any thread. */
+ * by U+001F, records by U+001E. A playlist with a DOCTYPE is refused, and so is one longer than
+ * GEODE_PLAYLIST_MAX_BYTES or of more than GEODE_PLAYLIST_MAX_ENTRIES entries (record 0 is then "E" and the reason,
+ * alone). Pure, any thread. */
+#define GEODE_PLAYLIST_MAX_BYTES (8 << 20)
+#define GEODE_PLAYLIST_MAX_ENTRIES 100000
 GEODE_API int         geode_playlist_parse(const char* file_name, const unsigned char* data, int len, char* out,
                                            int capacity);
 
@@ -657,6 +663,7 @@ GEODE_API int         geode_track_walk_actions(const char* const* names, const c
 GEODE_API int         geode_track_title_refresh(const char* const* title_artist, int count, int* out);
 GEODE_API const char* geode_track_device_rows(const char* const* rows, const long long* durations_ms, int count,
                                               int min_seconds, const char* const* fallbacks);
+/* NULL for more than GEODE_PLAYLIST_MAX_ENTRIES entries: no playlist file read here holds as many. */
 GEODE_API const char* geode_track_resolve_entries(const char* const* base_names, int entry_count,
                                                   const char* const* library, int track_count);
 /* The backup's rules (core/backup/Backup). The shell reads and writes the zip, files and SharedPreferences, and hashes

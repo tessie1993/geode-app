@@ -4,7 +4,6 @@ import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.os.ParcelFileDescriptor
-import android.provider.DocumentsContract
 import android.provider.MediaStore
 import dev.geode.R
 import dev.geode.data.pendingRows
@@ -177,7 +176,8 @@ class LoopExtend(
         class Opened(
             val uri: Uri,
             val descriptor: ParcelFileDescriptor,
-            val viaMediaStore: Boolean,
+            /** The picked document this writes, or null for a Videos library row. */
+            val picked: PickedOutput?,
         ) : Target
 
         class Failed(
@@ -369,12 +369,13 @@ class LoopExtend(
     ): Target {
         val resolver = context.contentResolver
         if (destination != null) {
-            val descriptor =
-                resolver.openFileDescriptor(destination, "w")
-                    ?: return Target.Failed(
-                        context.getString(R.string.export_error_destination_write),
-                    )
-            return Target.Opened(destination, descriptor, viaMediaStore = false)
+            val picked = PickedOutput.of(context, destination)
+            val descriptor = runCatching { picked.open() }.getOrNull()
+            if (descriptor == null) {
+                picked.discard()
+                return Target.Failed(context.getString(R.string.export_error_destination_write))
+            }
+            return Target.Opened(destination, descriptor, picked)
         }
         val values =
             ContentValues().apply {
@@ -393,18 +394,23 @@ class LoopExtend(
             bestEffort(TAG, "resolver.delete(uri, null, null)") { resolver.delete(uri, null, null) }
             return Target.Failed(context.getString(R.string.export_error_library_open))
         }
-        return Target.Opened(uri, descriptor, viaMediaStore = true)
+        return Target.Opened(uri, descriptor, picked = null)
     }
 
-    private fun publish(target: Target.Opened): Boolean =
-        !target.viaMediaStore || publishPending(context.contentResolver.pendingRows(), target.uri)
+    /** A picked document takes the finished file (a failed copy throws); a library row is published. */
+    private fun publish(target: Target.Opened): Boolean {
+        val picked = target.picked ?: return publishPending(context.contentResolver.pendingRows(), target.uri)
+        picked.commit()
+        return true
+    }
 
+    /** Only what this export made goes: its library row, or what [PickedOutput.discard] says is the render's own. */
     private fun discard(target: Target.Opened) {
-        val resolver = context.contentResolver
-        if (target.viaMediaStore) {
-            bestEffort(TAG, "resolver.delete(target.uri, null, null)") { resolver.delete(target.uri, null, null) }
+        val picked = target.picked
+        if (picked == null) {
+            bestEffort(TAG, "resolver.delete(target.uri, null, null)") { context.contentResolver.delete(target.uri, null, null) }
         } else {
-            bestEffort(TAG, "DocumentsContract.deleteDocument(resolve...") { DocumentsContract.deleteDocument(resolver, target.uri) }
+            picked.discard()
         }
     }
 

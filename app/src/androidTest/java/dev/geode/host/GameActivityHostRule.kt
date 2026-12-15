@@ -110,8 +110,7 @@ class ScenarioGameActivityHostRule<A : Activity> internal constructor(
 }
 
 /** Short factory for the common Compose-backed host test. */
-inline fun <reified A : ComponentActivity> gameActivityHostRule(): ComposeGameActivityHostRule<A> =
-    GameActivityHostRule.compose()
+inline fun <reified A : ComponentActivity> gameActivityHostRule(): ComposeGameActivityHostRule<A> = GameActivityHostRule.compose()
 
 /** Short factory for a lifecycle/window test that does not need Compose semantics. */
 fun <A : Activity> gameActivityScenarioRule(activityClass: Class<A>): ScenarioGameActivityHostRule<A> =

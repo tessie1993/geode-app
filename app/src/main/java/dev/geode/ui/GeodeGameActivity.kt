@@ -3,7 +3,6 @@ package dev.geode.ui
 import android.app.PictureInPictureParams
 import android.app.PictureInPictureUiState
 import android.app.RemoteAction
-import android.app.SearchManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -14,12 +13,11 @@ import android.graphics.drawable.Icon
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Bundle
-import android.provider.MediaStore
 import android.util.Log
 import android.util.Rational
-import android.widget.FrameLayout
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
@@ -38,8 +36,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.core.view.ViewCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.viewModelScope
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.PlaybackPendingIntentBuilder
@@ -49,14 +47,22 @@ import dagger.hilt.android.AndroidEntryPoint
 import dev.geode.R
 import dev.geode.cast.CastController
 import dev.geode.engine.bridge.GeodeNative
+import dev.geode.model.PresetLink
 import dev.geode.model.ScreenRotation
 import dev.geode.playback.PlaybackService
 import dev.geode.pro.PaywallPrompts
 import dev.geode.stage.StageSurfaceController
 import dev.geode.ui.theme.isTelevision
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
@@ -150,6 +156,50 @@ internal fun sharedLinkRoute(
         isTemplateLink -> SharedLinkRoute.UnreadableTemplate
         else -> SharedLinkRoute.NotOurs
     }
+
+/**
+ * Where a link longer than any the app mints or accepts leads, from its uri's scheme and host alone:
+ * it is reported like any other unreadable link of ours, and its text is never parsed.
+ */
+internal fun oversizedLinkRoute(
+    scheme: String?,
+    host: String?,
+): SharedLinkRoute =
+    when {
+        !scheme.equals("geode", ignoreCase = true) -> SharedLinkRoute.NotOurs
+        host.equals("preset", ignoreCase = true) -> SharedLinkRoute.UnreadablePreset
+        host.equals("template", ignoreCase = true) -> SharedLinkRoute.UnreadableTemplate
+        else -> SharedLinkRoute.NotOurs
+    }
+
+/**
+ * Reads incoming links one at a time, and only the newest: any app can send links as fast as it
+ * likes, and each read inflates and parses the link off the main thread. A link that arrives while
+ * one is being read waits for it and replaces any link already waiting, so at most one read runs
+ * and one waits however many arrive. [read] is not interrupted; [onRoute] runs in [scope] and only
+ * for a link nothing replaced.
+ */
+internal class SharedLinkReads(
+    private val scope: CoroutineScope,
+    private val read: suspend (String) -> SharedLinkRoute,
+) {
+    private val oneAtATime = Mutex()
+    private var newest: Job? = null
+
+    fun submit(
+        data: String,
+        onRoute: (SharedLinkRoute) -> Unit,
+    ) {
+        newest?.cancel()
+        newest =
+            scope.launch {
+                val route = oneAtATime.withLock { read(data) }
+                // A read is not interrupted, so one that was replaced still ends here; its route is dropped.
+                ensureActive()
+                onRoute(route)
+            }
+    }
+}
 
 /** The confirm dialog's text: what the link holds, then, for a look with shader code, that it does. */
 internal fun sharedLinkBody(
@@ -310,32 +360,54 @@ class GeodeGameActivity : GameActivity() {
         super.startActivityForResult(intent, requestCode, options)
     }
 
-    private fun playFromSearch(intent: Intent?) {
-        if (intent?.action != MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) return
-        playerViewModel.playFromSearch(intent.getStringExtra(SearchManager.QUERY).orEmpty())
-        intent.action = null
+    // In the view model's scope, as the read always was: a link being read survives the activity being recreated.
+    private val sharedLinkReads by lazy {
+        SharedLinkReads(visualsViewModel.viewModelScope) { data ->
+            withContext(Dispatchers.Default) {
+                sharedLinkRoute(
+                    visualsViewModel.offerFor(data),
+                    PresetLink.isPresetLink(data),
+                    visualsViewModel.isTemplateLink(data),
+                )
+            }
+        }
     }
 
     /**
      * A `geode://preset` or `geode://template` link. Anything can send one, so a readable link
      * is parked in [SharedLinkInbox] for the user to confirm and an unreadable one is only
      * reported: nothing is imported without the confirm button. The intent's data is consumed
-     * only when it was one of ours, so anything else is left for the platform.
+     * only when it was one of ours, so anything else is left for the platform. A link past
+     * [PresetLink.MAX_LINK_LENGTH] is refused here, before any thread or parser is spent on it.
      */
     private fun receiveSharedLink(intent: Intent?) {
-        val data = intent?.data?.toString() ?: return
+        val uri = intent?.data ?: return
+        val data = uri.toString()
         val app = applicationContext
-        visualsViewModel.readSharedLink(data) { route ->
-            when (route) {
-                is SharedLinkRoute.Confirm -> SharedLinkInbox.offer = route.offer
-                SharedLinkRoute.UnreadablePreset ->
-                    Toast.makeText(app, R.string.preset_link_unreadable, Toast.LENGTH_LONG).show()
-                SharedLinkRoute.UnreadableTemplate ->
-                    Toast.makeText(app, R.string.template_link_unreadable, Toast.LENGTH_LONG).show()
-                SharedLinkRoute.NotOurs -> return@readSharedLink
-            }
+        val deliver: (SharedLinkRoute) -> Unit = { route ->
+            val ours =
+                when (route) {
+                    is SharedLinkRoute.Confirm -> {
+                        SharedLinkInbox.offer = route.offer
+                        true
+                    }
+                    SharedLinkRoute.UnreadablePreset -> {
+                        Toast.makeText(app, R.string.preset_link_unreadable, Toast.LENGTH_LONG).show()
+                        true
+                    }
+                    SharedLinkRoute.UnreadableTemplate -> {
+                        Toast.makeText(app, R.string.template_link_unreadable, Toast.LENGTH_LONG).show()
+                        true
+                    }
+                    SharedLinkRoute.NotOurs -> false
+                }
             // Read on another thread, so only the link that was read is consumed, not one that replaced it.
-            if (intent.data?.toString() == data) intent.data = null
+            if (ours && intent.data?.toString() == data) intent.data = null
+        }
+        if (data.length > PresetLink.MAX_LINK_LENGTH) {
+            deliver(oversizedLinkRoute(uri.scheme, uri.host))
+        } else {
+            sharedLinkReads.submit(data, deliver)
         }
     }
 
@@ -451,7 +523,6 @@ class GeodeGameActivity : GameActivity() {
         setIntent(intent)
         receiveSharedLink(intent)
         receiveAudioFile(this, intent, playerViewModel)
-        playFromSearch(intent)
     }
 
     /**
@@ -515,7 +586,6 @@ class GeodeGameActivity : GameActivity() {
         if (savedInstanceState == null) {
             receiveSharedLink(intent)
             receiveAudioFile(this, intent, playerViewModel)
-            playFromSearch(intent)
         }
     }
 

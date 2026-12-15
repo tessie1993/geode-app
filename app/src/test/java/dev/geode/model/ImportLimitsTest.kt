@@ -20,8 +20,21 @@ class ImportLimitsTest {
     @Test
     fun `every built-in shader fits the cap twice over`() {
         val dir = listOf(File("src/main/assets/shaders"), File("app/src/main/assets/shaders")).first { it.isDirectory }
-        val largest = dir.listFiles().orEmpty().maxOf { it.length() }
+        // The folder also holds baked tables (world_shapes.bin); only the sources are shader text.
+        val sources = dir.listFiles().orEmpty().filter { it.extension == "glsl" }
+        val largest = sources.maxOf { it.length() }
         assertTrue("largest built-in is $largest bytes", largest * 2 <= ImportLimits.MAX_SHADER_CHARS)
+    }
+
+    @Test
+    fun `reaction routes past native's byte or line cap are refused`() {
+        assertTrue(ImportLimits.acceptsReactionText(""))
+        assertTrue(ImportLimits.acceptsReactionText("x".repeat(ImportLimits.MAX_REACTION_TEXT_BYTES)))
+        assertFalse(ImportLimits.acceptsReactionText("x".repeat(ImportLimits.MAX_REACTION_TEXT_BYTES + 1)))
+        // Under the cap in chars, over it in UTF-8 bytes.
+        assertFalse(ImportLimits.acceptsReactionText("é".repeat(ImportLimits.MAX_REACTION_TEXT_BYTES / 2 + 1)))
+        assertTrue(ImportLimits.acceptsReactionText("a\n".repeat(ImportLimits.MAX_REACTION_LINES)))
+        assertFalse(ImportLimits.acceptsReactionText("\n".repeat(ImportLimits.MAX_REACTION_LINES + 1)))
     }
 
     @Test

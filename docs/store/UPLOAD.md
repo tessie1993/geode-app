@@ -1,0 +1,163 @@
+# Getting BeatRealms 3D onto Google Play
+
+The owner's steps, in order. Package `com.beatrealms3d.app` (permanent once uploaded), one
+in-app product `beatrealms3d_pro`.
+
+Restored from before b907a2e8 for the rollback plan (#1585). Of the files it points at, only
+[permissions.md](permissions.md) came back with it: the other `docs/store/` pages, the privacy
+policy sources, `pages.yml` and the Store assets workflow are not in the repository today.
+
+## 1. Before you start
+
+- [ ] Fill the placeholder `CONTACT_EMAIL` in `docs/privacy-policy.md`,
+      `app/src/main/assets/privacy_policy.md` (identical to the first; a unit test checks) and
+      `docs/privacy-policy.html`, in one PR, and merge it.
+- [ ] Turn on GitHub Pages (repository Settings › Pages › Source: GitHub Actions). `pages.yml`
+      publishes on the next push to `main`. Open the privacy policy URL from the header of
+      `.github/workflows/pages.yml` and check it shows the new text. (Pages on a private
+      repository needs a paid GitHub plan; otherwise host the same HTML anywhere public.)
+- [ ] A Google Play developer account (play.google.com/console, one-time fee, identity
+      verification). Note whether it is a **personal** or an **organisation** account: it
+      decides step 6.
+
+## 2. Make the upload key (on your own computer, once)
+
+```bash
+keytool -genkeypair -v -keystore beatrealms-upload.jks -alias upload \
+  -keyalg RSA -keysize 4096 -validity 10000
+```
+
+It asks for a keystore password, a key password and a name. Keep the `.jks` and both
+passwords in a password manager and a second safe place. **Never commit the file or the
+passwords**, never paste them in an issue or chat. If the upload key is lost, Play can reset it
+(Play App Signing holds the real signing key), but it takes a support request.
+
+## 3. Create the app in Play Console
+
+- [ ] Home › Create app: name "BeatRealms 3D Music Visualizer" (`fastlane/.../title.txt`),
+      default language English (United States), App, Free (Pro is an in-app purchase), accept
+      the declarations.
+- [ ] Monetize with Play › Monetization setup › Licensing: copy the **Base64 RSA public key**.
+      The build needs it (step 4) to check purchase signatures.
+
+## 4. The signing environment, its secrets and the variable, then the bundle
+
+The names are the ones `.github/workflows/release.yml` reads. They keep the old `MUZVIZ_`
+prefix on purpose: the old product name stays in secret names.
+
+The two jobs of `release.yml` that read the upload key run in the **`play-release`**
+environment, check out nothing and run no code from the repository. Put the four secrets in that
+environment, not in the repository: a repository secret can be read by a workflow file that
+anyone with write access pushes to any branch, an environment secret only from the branches the
+environment allows.
+
+- [ ] Settings › Environments › New environment › `play-release`. Deployment branches and
+      tags › Selected branches and tags › add `main` and `release`. Required reviewers: yourself
+      (each run then waits for your approval twice: before the key is checked, and before the
+      built bundle is signed).
+
+```bash
+base64 -w0 beatrealms-upload.jks > upload.b64        # macOS: base64 -i beatrealms-upload.jks > upload.b64
+gh secret set MUZVIZ_UPLOAD_KEYSTORE_BASE64 --env play-release < upload.b64
+gh secret set MUZVIZ_UPLOAD_STORE_PASSWORD --env play-release    # prompts; paste the keystore password
+gh secret set MUZVIZ_UPLOAD_KEY_ALIAS --env play-release --body upload
+gh secret set MUZVIZ_UPLOAD_KEY_PASSWORD --env play-release      # prompts; paste the key password
+gh variable set PLAY_LICENSE_KEY --body '<the Base64 key from step 3>'
+rm upload.b64
+```
+
+(Or in the browser: the four **Secrets** on the environment's page; `PLAY_LICENSE_KEY` is a
+repository **Variable** under Settings › Secrets and variables › Actions. If the four already
+exist as repository secrets, delete them there once the environment has them.)
+
+- [ ] Build: Actions › **Play release bundle** › Run workflow on `main` or `release`, or
+      `gh workflow run release.yml --ref main`. A push to the `release` branch starts it too. The
+      run repeats the pull-request gate (Build and lint, R8 smoke build) on the commit, builds
+      the bundle unsigned, then signs it with `jarsigner` in a job of its own.
+- [ ] Download the artifact `beatrealms-3d-release-<version>`: `BeatRealms3D-<version>.aab`,
+      `mapping-<version>.txt`, the native symbols and `SHA256SUMS` (`gh run download <run id>`).
+      The run's summary shows the upload certificate's SHA-256; it must be the one Play Console
+      shows under Test and release › App integrity › Upload key certificate.
+
+## 5. Internal testing (first upload)
+
+- [ ] Test and release › Testing › Internal testing › Create new release. Accept **Play App
+      Signing** (Google holds the app signing key; your key is the upload key). Upload the AAB,
+      paste the notes from `fastlane/metadata/android/en-US/changelogs/default.txt`, and upload
+      `mapping.txt` under the bundle's App bundle explorer › Downloads, so crash traces read.
+- [ ] Add testers (an email list), roll out, install from the opt-in link.
+- [ ] Monetize with Play › Products › One-time products (needs a bundle with the billing
+      permission uploaded, which this is): create product ID **`beatrealms3d_pro`**, name
+      "BeatRealms 3D Pro", a description, a buy option at your price, then **Activate**.
+- [ ] Settings › License testing: add your testers' Google accounts, so they can buy Pro
+      without being charged. Check that buying, restoring after reinstall and the one-hour
+      trial all work.
+
+## 6. Closed testing
+
+- [ ] Testing › Closed testing › create a track, promote the same release, add testers.
+- [ ] **Personal accounts created after 13 November 2023:** Play requires a closed test with
+      **at least 12 testers opted in for at least 14 days in a row** before you can apply for
+      production; a tester who leaves restarts their count
+      ([answer/14151465](https://support.google.com/googleplay/android-developer/answer/14151465),
+      read 2026-11-11). Then Dashboard › Apply for production and answer the questions about
+      the test. Organisation accounts skip this rule (a closed test is still wise).
+
+## 7. Fill the store page and App content (while the test runs)
+
+| Console page | Fill from |
+|---|---|
+| Grow users › Store presence › Main store listing: name, short and full description | `fastlane/metadata/android/en-US/title.txt`, `short_description.txt`, `full_description.txt` |
+| Same page › Graphics: icon, feature graphic (with alt text), screenshots | `docs/brand/beatrealms-icon-512.png`, `docs/brand/beatrealms-feature-graphic-1024x500.png`, [screenshots.md](screenshots.md) (run the **Store assets** workflow for the screenshots) |
+| Store settings: category, tags, contact email, website | [category-tags.md](category-tags.md) |
+| App content › Privacy policy | the Pages URL checked in step 1 |
+| App content › App access, Ads, Content rating, Target audience, News, Health apps, Government, Financial, Advertising ID | [content-rating.md](content-rating.md) |
+| App content › Data safety | [data-safety.md](data-safety.md) |
+| App content › Foreground service permissions (one video per type, unlisted on YouTube) | [permissions.md](permissions.md) |
+| Monetize › the Pro product's price and countries | yours |
+
+Before pasting, run `bash tools/store-check.sh` and `bash tools/store-stats.sh`.
+
+## 8. Production
+
+- [ ] Once production access is granted: Production › Create new release, promote the tested
+      release (or a newer bundle from step 4), choose countries, roll out. A first review can
+      take several days; the Target audience form alone may take up to 7.
+- [ ] Every later release: a new bundle from step 4 (its version code comes from the release
+      number, so it is always higher), new notes in `changelogs/`, and re-check
+      [permissions.md](permissions.md) if the manifest changed.
+
+## 9. Rollback
+
+Play cannot downgrade an installed app: a rollback is a halt, then a new release of older code
+under a higher version code.
+
+Roll out in steps so there is something to halt: internal track, closed test (step 6), then
+production at 5-10%, 50%, 100%. Hold each step 24 to 48 hours and watch Quality › Android vitals
+(crash and ANR rate; the bundle carries native symbols, and `mapping-<version>.txt` reads the
+Kotlin frames) and the pre-launch report.
+
+1. **Halt.** Play Console › Test and release › Production › the release › **Halt rollout**. New
+   installs and updates stop at once; people who already have the release keep it.
+2. **Revert in git.** `git revert` the bad change (or changes) in a pull request to `main`, and
+   to `release` when the bundle came from there. Wait for Build and lint and R8 smoke build to
+   pass, then merge. Do not rewrite history and do not check out an old commit to build from:
+   the fix is a new commit on top.
+3. **Build a new bundle.** Run **Play release bundle** (step 4) on the reverted branch. Every
+   run reserves a new release number `N`, and the version code is `geode.versionCodeBase + N`
+   (`gradle.properties`), so it is always above every bundle built before, the halted one
+   included. Each code is recorded as a `play-vc-<code>` tag and is never used twice. Never
+   upload a bundle a second time, and never lower `geode.versionCodeBase`.
+4. **Release it.** Upload the new `.aab` and its `mapping-<version>.txt` to the track that was
+   halted and roll out in the same steps. The halted release is replaced; nobody is moved back
+   to the old binary, they move forward to the reverted code.
+5. **Write it down.** In the release notes of the new bundle, record the last good `N` and the
+   `N` that was halted.
+
+If the damage is in data the bad release wrote (preferences, the library database), a revert of
+the code does not undo it: the new release has to read what the bad one left.
+
+Testers can fall back sooner than Play reviews a bundle: every merge to `main` publishes a
+debug-signed APK as a GitHub pre-release (`apk-v<base>.N`, `merge-release.yml`). It has the
+application id `com.beatrealms3d.app.debug`, installs beside the Play copy and shares no data
+with it, so it is a way to check a revert, not a replacement for the store release.

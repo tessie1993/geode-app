@@ -1,4 +1,5 @@
 #pragma once
+#include <cstddef>
 #include <string>
 #include <string_view>
 
@@ -34,6 +35,13 @@ constexpr float kMinAmount = -2.0f;
 constexpr float kMaxAmount = 2.0f;
 constexpr float kMaxAttackSeconds = 5.0f;
 constexpr float kMaxReleaseSeconds = 10.0f;
+
+// The text is a preference a backup can restore, so every reader below bounds it before it reads: a text longer than
+// kMaxTextBytes or of more than kMaxLines lines is no list at all, and a line longer than kMaxLineBytes is dropped.
+// A full list (every route, mute, row and response) is under a quarter of each.
+constexpr size_t kMaxTextBytes = 256 * 1024;
+constexpr size_t kMaxLines = 2048;
+constexpr size_t kMaxLineBytes = 1024;
 
 // At most ReactionEngine::kRoutes routes; one whose source, target or mode is outside its enum is left out.
 std::string encode(const float* routes, int routeCount);

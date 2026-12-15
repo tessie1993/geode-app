@@ -6,6 +6,7 @@
 #include <tpropertymap.h>
 #include <tvariant.h>
 
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <cstdlib>
@@ -14,7 +15,11 @@ namespace geode::library {
 
 namespace {
 
-std::string utf8(const TagLib::String& s) { return s.toCString(true); }
+std::string utf8(const TagLib::String& s) {
+    std::string text = s.toCString(true);
+    clipTagText(text);
+    return text;
+}
 
 TagLib::String fromUtf8(const std::string& s) { return TagLib::String(s, TagLib::String::UTF8); }
 
@@ -44,21 +49,53 @@ std::string firstOf(const TagLib::PropertyMap& map, const char* key) {
     return values.isEmpty() ? std::string() : utf8(values.front());
 }
 
-size_t pictureBytes(const TagLib::FileRef& ref) {
-    size_t total = 0;
-    for (const TagLib::VariantMap& picture : ref.complexProperties("PICTURE")) {
+// The pictures' bytes together; false when there are more of them, or more bytes, than a track's art may be.
+bool pictureBytes(const TagLib::FileRef& ref, size_t& total) {
+    total = 0;
+    const TagLib::List<TagLib::VariantMap> pictures = ref.complexProperties("PICTURE");
+    if (pictures.size() > kMaxTagPictures) return false;
+    for (const TagLib::VariantMap& picture : pictures) {
         if (picture.contains("data")) total += picture["data"].toByteVector().size();
     }
-    return total;
+    return tagArtAllowed(pictures.size(), total);
+}
+
+// The file as TagLib reads it for readTags: every block comes out of the budget, so a length field in the file
+// cannot make TagLib allocate or scan more than the budget holds.
+class BudgetedStream : public TagLib::FileStream {
+public:
+    explicit BudgetedStream(int fd) : TagLib::FileStream(fd, true) {}
+
+    TagLib::ByteVector readBlock(size_t length) override {
+        TagLib::ByteVector block = TagLib::FileStream::readBlock(budget_.grant(length));
+        budget_.charge(block.size());
+        return block;
+    }
+
+    bool spent() const { return budget_.spent; }
+
+private:
+    TagReadBudget budget_;
+};
+
+bool sizeAllowed(int fd) {
+    struct stat st {};
+    return ::fstat(fd, &st) == 0 && tagFileSizeAllowed(static_cast<long long>(st.st_size));
 }
 
 }  // namespace
 
 bool readTags(int fd, TrackTags& out) {
-    TagLib::FileStream stream(fd, true);
+    if (!sizeAllowed(fd)) {
+        ::close(fd);
+        return false;
+    }
+    BudgetedStream stream(fd);
     if (!opened(stream, fd)) return false;
     TagLib::FileRef ref(&stream, true, TagLib::AudioProperties::Average);
-    if (ref.isNull()) return false;
+    if (ref.isNull() || stream.spent()) return false;
+    size_t artBytes = 0;
+    if (!pictureBytes(ref, artBytes)) return false;
     if (const TagLib::Tag* tag = ref.tag()) {
         out.title = utf8(tag->title());
         out.artist = utf8(tag->artist());
@@ -74,7 +111,7 @@ bool readTags(int fd, TrackTags& out) {
     out.hasTrackPeak = parseFloat(map, "REPLAYGAIN_TRACK_PEAK", out.trackPeak);
     out.hasAlbumGain = parseFloat(map, "REPLAYGAIN_ALBUM_GAIN", out.albumGainDb);
     out.hasAlbumPeak = parseFloat(map, "REPLAYGAIN_ALBUM_PEAK", out.albumPeak);
-    out.artBytes = pictureBytes(ref);
+    out.artBytes = artBytes;
     if (const TagLib::AudioProperties* props = ref.audioProperties()) out.durationMs = props->lengthInMilliseconds();
     return true;
 }

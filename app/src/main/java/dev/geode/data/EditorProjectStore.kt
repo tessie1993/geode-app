@@ -90,7 +90,7 @@ class EditorProjectStore(
         parse: (String) -> T,
     ): T? {
         if (!file.isFile) return null
-        return runCatching { parse(file.readText()) }
+        return runCatching { parse(EditorProjectJson.readText(file)) }
             .onFailure {
                 RingLog.note(TAG, "unreadable Studio file quarantined: ${file.parentFile?.name}/${file.name}", it)
                 AtomicWrite.quarantine(file)

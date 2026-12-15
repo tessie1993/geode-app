@@ -15,12 +15,12 @@ import java.util.Base64
 /**
  * What the stores answer from a prefs file that is empty, partly written or written by hand: never
  * Pro, and never a running trial. The one deliberate exception is the fake-billing build, which
- * trusts an unsigned cache.
+ * trusts an unsigned cache, though only one this installation sealed.
  */
 class EntitlementDefaultsTest {
     private val pkg = "com.beatrealms3d.app"
     private val file = RecordingPrefs()
-    private val entitlements = PrefsEntitlementStore(file.prefs)
+    private val entitlements = PrefsEntitlementStore(file.prefs, InstallBinding { "sealed-here:$it" })
     private val trial = PrefsTrialStore(file.prefs)
 
     private val noKey = PurchaseVerifier("", pkg)
@@ -28,8 +28,7 @@ class EntitlementDefaultsTest {
     private val keyed = PurchaseVerifier(Base64.getEncoder().encodeToString(pair.public.encoded), pkg)
     private val fakeBuild = PurchaseVerifier("", pkg, allowUnsigned = true)
 
-    private fun trialState(nowMs: Long): TrialState =
-        TrialState.at(trial.startedAtMs(), trial.endNoticeShown(), nowMs, trial.lastSeenMs())
+    private fun trialState(nowMs: Long): TrialState = TrialState.at(trial.startedAtMs(), trial.endNoticeShown(), nowMs, trial.lastSeenMs())
 
     @Test
     fun `an empty file is neither Pro nor a running trial`() {
@@ -43,13 +42,21 @@ class EntitlementDefaultsTest {
     }
 
     @Test
-    fun `the owned flag alone is Pro only in a fake-billing build`() {
+    fun `the owned flag written by hand is Pro in no build`() {
         file.values["pro_owned"] = true
         file.values["pro_verified_at"] = Long.MAX_VALUE
-        assertTrue(entitlements.load().owned)
+        assertFalse(entitlements.load().owned)
         assertFalse(entitlements.load().vouchesForPro(noKey::isGenuine))
         assertFalse(entitlements.load().vouchesForPro(keyed::isGenuine))
+        assertFalse("an unsigned cache is trusted there, an unsealed one is not", entitlements.load().vouchesForPro(fakeBuild::isGenuine))
+    }
+
+    @Test
+    fun `an unsigned cache the fake-billing build saved itself is Pro there and nowhere else`() {
+        entitlements.save(CachedEntitlement(owned = true, verifiedAtMs = NOW))
         assertTrue(entitlements.load().vouchesForPro(fakeBuild::isGenuine))
+        assertFalse(entitlements.load().vouchesForPro(noKey::isGenuine))
+        assertFalse(entitlements.load().vouchesForPro(keyed::isGenuine))
     }
 
     @Test

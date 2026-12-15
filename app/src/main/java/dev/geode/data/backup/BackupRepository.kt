@@ -8,10 +8,19 @@ import android.provider.DocumentsContract
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.geode.BuildConfig
 import dev.geode.RingLog
+import dev.geode.data.GeodePrefsFiles
+import dev.geode.data.LfoStore
 import dev.geode.di.IoDispatcher
 import dev.geode.engine.bridge.BackupNative
+import dev.geode.engine.bridge.ModulationNative
+import dev.geode.export.StudioClips
+import dev.geode.model.ImportLimits
 import dev.geode.util.bestEffort
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
@@ -60,6 +69,12 @@ class BackupRepository
 
         @Volatile private var staged: BackupPreview? = null
 
+        /** One inspect or restore at a time: an inspect that was called off still unwinds over the same staging. */
+        private val staging = Mutex()
+
+        /** Native's reading of reaction routes; a seam for JVM tests, which have no libgeode. */
+        internal var readReactions: (String) -> String? = { ModulationNative.modReactionsRead(it) }
+
         /** Writes every section to [destination]. */
         suspend fun export(destination: Uri) =
             withContext(io) {
@@ -104,18 +119,18 @@ class BackupRepository
 
         /** Reads and checks [source] into staging. Nothing outside staging changes. */
         suspend fun inspect(source: Uri): BackupPreview =
-            withContext(io) {
+            onStaging {
                 guarded("inspect") {
                     discardStaging()
                     val archive = File(workDir, "import.zip")
                     try {
-                        copyIn(source, archive)
+                        copyIn(source, archive) { isActive }
                         val unpacked = BackupArchive.unpack(archive, stagedDir, layout)
-                        BackupPreview(
-                            unpacked.createdAtMs,
-                            unpacked.appVersionCode,
-                            unpacked.sections.mapNotNull(BackupSection::fromId).toSet(),
-                        ).also { staged = it }
+                        // A section the archive names but holds nothing of is not offered: there is nothing to restore.
+                        val held = stagedSections(stagedDir, layout.sections)
+                        val sections = unpacked.sections.filter { it in held }.mapNotNullTo(HashSet(), BackupSection::fromId)
+                        if (sections.isEmpty()) fail(BackupProblem.DAMAGED, "the backup holds nothing to restore")
+                        BackupPreview(unpacked.createdAtMs, unpacked.appVersionCode, sections).also { staged = it }
                     } finally {
                         archive.delete()
                         // Any failure, checked or not, leaves no half-unpacked staging behind.
@@ -126,11 +141,14 @@ class BackupRepository
 
         /** Replaces [sections] with what [inspect] staged, then drops the staging directory. */
         suspend fun restore(sections: Set<BackupSection>) =
-            withContext(io) {
+            onStaging {
                 guarded("restore") {
                     var wrote = false
                     try {
-                        for (section in restorePlan(staged, sections)) {
+                        val plan = restorePlan(staged, sections)
+                        // Before the first swap: what My videos lists now is the app's own, what a backup brings is not.
+                        StudioClips.seedFrom(context)
+                        for (section in plan) {
                             swapFiles(section)
                             // Files are on disk from here: the stores still hold the old copy in memory.
                             wrote = true
@@ -147,7 +165,9 @@ class BackupRepository
                 }
             }
 
-        suspend fun discard() = withContext(io) { discardStaging() }
+        suspend fun discard() = onStaging { discardStaging() }
+
+        private suspend fun <T> onStaging(block: suspend CoroutineScope.() -> T): T = withContext(io) { staging.withLock { block() } }
 
         private fun discardStaging() {
             staged = null
@@ -220,25 +240,26 @@ class BackupRepository
         private fun copyIn(
             source: Uri,
             archive: File,
+            isActive: () -> Boolean,
         ) {
             archive.parentFile?.mkdirs()
-            val input =
-                context.contentResolver.openInputStream(source)
-                    ?: fail(BackupProblem.IO_FAILED, "no input stream for the chosen file")
             // The archive itself is compressed, so it can only exceed the uncompressed cap by
             // zip overhead; native's cap includes the slack that keeps an honest backup of
             // incompressible files inside it.
-            val hashed = input.use { stream -> archive.outputStream().use { BackupArchive.copyHashed(stream, it, layout.maxArchiveBytes) } }
+            val hashed =
+                BackupArchive.copyFromProvider(archive, layout.maxArchiveBytes, isActive = isActive) {
+                    context.contentResolver.openInputStream(source)
+                }
             if (hashed.overBudget) fail(BackupProblem.TOO_LARGE, "over the size cap")
         }
 
-        private class PrefsPlan(
+        internal class PrefsPlan(
             val file: String,
             val remove: List<String>,
             val put: List<Pair<String, Any?>>,
         )
 
-        private class SectionPlan(
+        internal class SectionPlan(
             val id: String,
             val targets: List<String>,
             val carryOver: List<String>,
@@ -266,7 +287,8 @@ class BackupRepository
                     }.distinct()
                     .filter { File(stagedDir, it).isFile }
             request += stagedPrefs.size.toString()
-            stagedPrefs.forEach { request += listOf(it, File(stagedDir, it).readText()) }
+            val texts = BackupArchive.TextBudget()
+            stagedPrefs.forEach { request += listOf(it, texts.read(File(stagedDir, it))) }
             for (name in layout.prefsFiles) {
                 val keys = prefsFile(name).all.keys
                 request += listOf(name, keys.size.toString())
@@ -291,13 +313,16 @@ class BackupRepository
         }
 
         /**
-         * Renames every target of [section] aside, then every staged target into place. If a
+         * Renames every target of [section] the backup holds aside, then the staged one into place. If a
          * rename fails part-way, what was placed is removed and what was set aside goes back, so
          * the section is either all old or all new. Cache subtrees ([SectionPlan.carryOver]) move
          * from the old copy into the new one before the old one is deleted.
+         *
+         * A target the backup holds nothing of stays as it is on the phone: an archive that names a section and
+         * leaves it empty would otherwise delete everything the section holds.
          */
-        private fun swapFiles(section: SectionPlan) {
-            val targets = section.targets
+        internal fun swapFiles(section: SectionPlan) {
+            val targets = section.targets.filter { File(stagedDir, it).exists() }
             val setAside = mutableListOf<String>()
             val placed = mutableListOf<String>()
             try {
@@ -305,7 +330,7 @@ class BackupRepository
                     move(File(filesDir, target), File(asideDir, target))
                     setAside += target
                 }
-                for (target in targets.filter { File(stagedDir, it).exists() }) {
+                for (target in targets) {
                     move(File(stagedDir, target), File(filesDir, target))
                     placed += target
                 }
@@ -346,7 +371,7 @@ class BackupRepository
         private fun restorePrefs(plan: PrefsPlan) {
             val editor = prefsFile(plan.file).edit()
             plan.remove.forEach(editor::remove)
-            for ((key, value) in plan.put) {
+            for ((key, value) in restorablePrefs(plan.file, plan.put, readReactions)) {
                 if (value == null || !BackupFormat.hasDeclaredType(plan.file, key, value)) continue
                 when (value) {
                     is String -> editor.putString(key, value)
@@ -377,9 +402,48 @@ class BackupRepository
             } catch (e: SecurityException) {
                 RingLog.note(TAG, "$what failed", e)
                 throw BackupException(BackupProblem.IO_FAILED, "$what: no access to the chosen file", e)
+            } catch (e: NumberFormatException) {
+                RingLog.note(TAG, "$what failed", e)
+                throw BackupException(BackupProblem.DAMAGED, "$what: a number in the backup does not read", e)
             }
 
-        private companion object {
-            const val TAG = "Backup"
+        internal companion object {
+            private const val TAG = "Backup"
+
+            /** The ids of [sections] that [stagedDir] holds at least one file of: a settings file, or a file under a root. */
+            fun stagedSections(
+                stagedDir: File,
+                sections: List<BackupLayout.Section>,
+            ): Set<String> =
+                sections
+                    .filter { section ->
+                        section.prefs.any { (_, path) -> File(stagedDir, path).isFile } ||
+                            section.roots.any { root -> File(stagedDir, root).walkTopDown().any { it.isFile } }
+                    }.mapTo(HashSet()) { it.id }
+
+            /**
+             * [put] as a restore writes it to [file]. Reaction routes are text native parses at every start, so
+             * routes past [ImportLimits] are left out, and routes [readReactions] cannot read are kept under
+             * [LfoStore.KEY_REACTIONS_UNREAD] with their hand mask dropped, as [LfoStore.loadHandMask] would.
+             */
+            fun restorablePrefs(
+                file: String,
+                put: List<Pair<String, Any?>>,
+                readReactions: (String) -> String?,
+            ): List<Pair<String, Any?>> {
+                if (file != GeodePrefsFiles.GENERAL) return put
+                val sized =
+                    put.filterNot { (key, value) ->
+                        key in REACTION_TEXT_KEYS && value is String && !ImportLimits.acceptsReactionText(value)
+                    }
+                val routes = sized.firstOrNull { it.first == LfoStore.KEY_REACTIONS }?.second as? String
+                if (routes != null && readReactions(routes) != null) return sized
+                // No routes left (or none that read): their mask must not outlive them.
+                val rest = sized.filterNot { it.first == LfoStore.KEY_REACTIONS || it.first == LfoStore.KEY_REACTIONS_HAND }
+                if (routes == null) return rest
+                return rest.filterNot { it.first == LfoStore.KEY_REACTIONS_UNREAD } + (LfoStore.KEY_REACTIONS_UNREAD to routes)
+            }
+
+            private val REACTION_TEXT_KEYS = setOf(LfoStore.KEY_REACTIONS, LfoStore.KEY_REACTIONS_UNREAD)
         }
     }

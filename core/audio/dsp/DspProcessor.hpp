@@ -37,14 +37,18 @@ namespace geode::audio {
 // and runs on every block a live chain processes, before it. While bit-perfect is live it stands still too.
 //
 // Threads: configure, flush and process (and the gain's beginStream and endStream) run on the playback
-// thread; the setters may run on any thread. Every chain ever built stays owned here until destruction,
-// so a setter racing a flush never reaches a
-// freed chain, and there is at most one chain per format (a format seen again reuses its chain).
+// thread; the setters may run on any thread. There is at most one chain per format (a format seen again
+// reuses its chain) and at most kMaxChains in all: configure() drops the least recently configured chain
+// that is not live, under the mutex the setters hold, so neither a setter nor the old format's tail ever
+// reaches a freed chain.
 class DspProcessor {
 public:
     // Sample encodings, numbered as Android's AudioFormat.ENCODING_PCM_* (and Media3's C.ENCODING_PCM_*).
     static constexpr int kEncodingPcm16 = 2;
     static constexpr int kEncodingFloat = 4;
+
+    // The most chains kept: every distinct input format once cost a chain for the life of the session.
+    static constexpr size_t kMaxChains = 8;
 
     // Whether the chain runs a format at all: 16-bit or float, mono or stereo. The shell's processor stays
     // inactive for any other (a 5.1 file, 24-bit PCM), so Media3 passes that track through rather than
@@ -90,6 +94,7 @@ public:
     int liveChannels() const;
     int liveSampleRate() const;
     bool bitPerfectLive() const;
+    size_t chainCount();
 
 private:
     struct Settings {

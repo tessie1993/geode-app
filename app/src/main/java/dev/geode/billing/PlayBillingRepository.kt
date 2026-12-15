@@ -43,8 +43,9 @@ import kotlin.coroutines.resume
 /**
  * [BillingRepository] on the Play Billing Library (PBL 9).
  *
- * Client-only, because the app has no backend: every exchange is IPC to
- * the Play Store app, which does the networking. That shapes three things here:
+ * Client-first: every exchange is IPC to the Play Store app, which does the networking, and Pro
+ * never waits on anything else. A [ServerVerifier], were one passed in, is asked after the fact
+ * and can only report a refund. That shapes three things here:
  * - Purchases are verified on the device ([PurchaseVerifier]) and acknowledged from the device.
  *   An unacknowledged purchase is refunded by Play after three days, so acknowledgement is retried
  *   with backoff, and again on every [refresh] until it sticks.
@@ -62,6 +63,8 @@ class PlayBillingRepository(
     private val store: EntitlementStore,
     private val verifier: PurchaseVerifier,
     private val clock: WallClock,
+    /** The verification backend; no build passes one today (see [ServerVerifier]). */
+    private val server: ServerVerifier? = null,
 ) : BillingRepository,
     PurchasesUpdatedListener {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -72,6 +75,9 @@ class PlayBillingRepository(
 
     /** Purchase tokens with an acknowledgement under way; main thread only, like all state here. */
     private val acknowledging = mutableSetOf<String>()
+
+    /** Purchase tokens the backend has answered for, or is being asked about, in this process; main thread only. */
+    private val askedServer = mutableSetOf<String>()
 
     private val client: BillingClient =
         BillingClient
@@ -220,12 +226,15 @@ class PlayBillingRepository(
             pro.filter {
                 it.purchaseState == Purchase.PurchaseState.PURCHASED && verifier.isGenuine(it.originalJson, it.signature)
             }
-        val genuine = completed.firstOrNull()?.let { SignedPurchase(it.originalJson, it.signature) }
+        val cache = store.load()
+        val granted = completed.filterNot { cache.refuses(it.purchaseToken) }
+        val genuine = granted.firstOrNull()?.let { SignedPurchase(it.originalJson, it.signature) }
         settle(if (fullList) PlayAnswer.FullList(genuine) else PlayAnswer.Update(genuine))
-        completed.filterNot { it.isAcknowledged }.forEach { acknowledge(it) }
+        granted.filterNot { it.isAcknowledged }.forEach { acknowledge(it) }
+        completed.forEach { askServer(it.purchaseToken) }
         status.value =
             status.value.after(
-                completed = completed.isNotEmpty(),
+                completed = granted.isNotEmpty(),
                 pending = pro.any { it.purchaseState == Purchase.PurchaseState.PENDING },
                 anyPro = pro.isNotEmpty(),
                 fullList = fullList,
@@ -238,6 +247,30 @@ class PlayBillingRepository(
         val next = previous.after(answer, clock.nowMs())
         if (next != previous) store.save(next)
         isPro.value = next.vouchesForPro(verifier::isGenuine)
+    }
+
+    /**
+     * Asks the backend about [token] once per process, off the caller's path: Pro is granted from
+     * Play's signed purchase at once and never waits on the network. What the answer may change is
+     * [CachedEntitlement.after]'s rule; an error says nothing and is asked again on the next refresh.
+     */
+    private fun askServer(token: String) {
+        val backend = server ?: return
+        if (!askedServer.add(token)) return
+        scope.launch {
+            val answer = backend.check(token)
+            if (answer == ServerAnswer.NO_ANSWER) {
+                askedServer.remove(token)
+                return@launch
+            }
+            val previous = store.load()
+            val next = previous.after(answer, token, clock.nowMs())
+            if (next == previous) return@launch
+            store.save(next)
+            isPro.value = next.vouchesForPro(verifier::isGenuine)
+            // The refund was withdrawn (or never was one): let Play's list grant the purchase again.
+            if (answer == ServerAnswer.ENTITLED) queryOwned()
+        }
     }
 
     /**

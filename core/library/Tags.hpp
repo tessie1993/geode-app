@@ -39,7 +39,42 @@ struct TrackTagEdit {
     int track = 0;
 };
 
-// Both take a file descriptor they own; it is closed before they return.
+// What one read may cost. The file is whatever the user's storage holds, and TagLib takes a tag's length from the
+// file: without these a few header bytes ask it for hundreds of megabytes. A file past any of them reads as one
+// TagLib cannot parse, and plays without its tags.
+constexpr long long kMaxTagFileBytes = 4LL << 30;
+// Every byte TagLib reads from the file, tags, pictures and the frames it measures the length by together.
+constexpr size_t kMaxTagReadBytes = size_t{64} << 20;
+constexpr size_t kMaxTagPictures = 64;
+constexpr size_t kMaxTagArtBytes = size_t{32} << 20;
+
+// The bytes one read may still take from the file: each block asked for is cut to what is left.
+struct TagReadBudget {
+    size_t left = kMaxTagReadBytes;
+    bool spent = false;  // a block was cut short: what was parsed is not the file
+
+    // How much of a block of `wanted` bytes may be read.
+    size_t grant(size_t wanted) {
+        if (wanted > left) spent = true;
+        return wanted < left ? wanted : left;
+    }
+    void charge(size_t read) { left -= read < left ? read : left; }
+};
+
+// The most of one text field that is handed on: a title or a comment longer than this is cut at a character's edge.
+constexpr size_t kMaxTagTextBytes = size_t{64} << 10;
+inline void clipTagText(std::string& text) {
+    if (text.size() <= kMaxTagTextBytes) return;
+    size_t end = kMaxTagTextBytes;
+    while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0) == 0x80) --end;
+    text.resize(end);
+}
+
+inline bool tagFileSizeAllowed(long long bytes) { return bytes >= 0 && bytes <= kMaxTagFileBytes; }
+inline bool tagArtAllowed(size_t pictures, size_t bytes) { return pictures <= kMaxTagPictures && bytes <= kMaxTagArtBytes; }
+
+// Both take a file descriptor they own; it is closed before they return. readTags is false for a file TagLib cannot
+// parse and for one past the limits above.
 bool readTags(int fd, TrackTags& out);
 bool writeTags(int fd, const TrackTagEdit& edit);
 

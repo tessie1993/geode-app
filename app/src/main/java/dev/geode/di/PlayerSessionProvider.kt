@@ -59,6 +59,7 @@ class PlayerSessionProvider
                     gateKnown = true
                     instance?.let(::leaveLockedStyle)
                     instance?.let(::chooseUnlockedStyle)
+                    instance?.visual?.onCustomShaderAccess(it.allows(ProFeature.ADVANCED_CUSTOMIZATION))
                 }
             }
         }
@@ -101,6 +102,7 @@ class PlayerSessionProvider
                 session.onRecordingLocked = { paywall.open(PaywallTrigger.Feature(ProFeature.STUDIO)) }
                 instance = session
                 leaveLockedStyle(session)
+                if (gateKnown) session.visual.onCustomShaderAccess(gate.allows(ProFeature.ADVANCED_CUSTOMIZATION))
             }
 
         /**

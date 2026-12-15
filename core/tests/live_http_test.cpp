@@ -210,6 +210,64 @@ void testPerAddressLimit() {
     check(!none.tryAcquire(phone), "a limit of 0 admits nobody");
 }
 
+// The pool LiveServer runs: 24 places and 8 workers, 4 and 2 of them the TV's while one is cast to.
+void testAdmissionBudget() {
+    using geode::cast::AdmissionBudget;
+    const AdmissionBudget::Limits limits{24, 8, 4, 2};
+    const int browser = share::kBrowser;
+    const int tv = share::kReceiver;
+    {
+        // Four subnet addresses at six connections each took every place; a fifth, a sixth: no more.
+        AdmissionBudget budget(limits);
+        int admitted = 0;
+        for (int address = 0; address < 40; ++address) {
+            for (int i = 0; i < 6; ++i) admitted += budget.tryAdmit(browser, true) ? 1 : 0;
+        }
+        check(admitted == 20, "browsers fill the places less the TV's reserve, from however many addresses");
+        check(budget.tryAdmit(tv, true) && budget.tryAdmit(tv, true), "the TV is still let in");
+        check(budget.tryAdmit(tv, true) && budget.tryAdmit(tv, true) && !budget.tryAdmit(tv, true), "up to the pool's size");
+        check(budget.inFlight() == 24, "the pool is never passed");
+        budget.release(browser);
+        check(budget.tryAdmit(tv, true) && !budget.tryAdmit(browser, true), "a freed place is anyone's but a browser past its share");
+        budget.release(tv);
+        budget.release(browser);
+        check(budget.tryAdmit(browser, true), "a browser's place freed is a browser's again");
+
+        int served = 0;
+        for (int i = 0; i < 20; ++i) served += budget.tryServe(browser, true) ? 1 : 0;
+        check(served == 6, "browsers hold the workers less the TV's reserve");
+        check(budget.tryServe(tv, true) && budget.tryServe(tv, true) && !budget.tryServe(tv, true), "the TV's fetches get the rest at once");
+        budget.served(tv);
+        check(!budget.tryServe(browser, true), "a worker the TV freed is not a browser's past its share");
+        budget.served(browser);
+        check(budget.tryServe(browser, true), "a browser's worker freed serves the next browser");
+    }
+    {
+        // A link with no TV: nothing to keep free.
+        AdmissionBudget budget(limits);
+        int admitted = 0;
+        int served = 0;
+        for (int i = 0; i < 40; ++i) admitted += budget.tryAdmit(browser, false) ? 1 : 0;
+        for (int i = 0; i < 40; ++i) served += budget.tryServe(browser, false) ? 1 : 0;
+        check(admitted == 24 && served == 8, "with no TV cast to, browsers have the whole pool");
+        // The TV joins: what is in flight stays, and browsers take nothing new until they are under their share.
+        check(!budget.tryAdmit(tv, true), "a full pool is full for the TV too");
+        for (int i = 0; i < 4; ++i) budget.release(browser);
+        check(!budget.tryAdmit(browser, true) && budget.tryAdmit(tv, true), "places freed after a TV joined are kept for it");
+        budget.served(browser);
+        budget.served(browser);
+        check(!budget.tryServe(browser, true) && budget.tryServe(tv, true), "and so are workers");
+    }
+    {
+        AdmissionBudget budget(limits);
+        budget.release(browser);
+        budget.served(tv);
+        int admitted = 0;
+        for (int i = 0; i < 40; ++i) admitted += budget.tryAdmit(browser, true) ? 1 : 0;
+        check(admitted == 20, "a release too many gives nothing away");
+    }
+}
+
 // ---- A stream to serve ----
 
 using Buf = std::vector<uint8_t>;
@@ -580,6 +638,73 @@ void testOffer() {
     check(r.out == head(405, Resource::Rtc), "rtc takes POST alone");
 }
 
+// "Show on a computer" switched off while the stream runs on for a TV (#1529): the browsers it already feeds
+// stop, not only the ones that would connect next, and the TV's files are served as before.
+void testLinkRevoked() {
+    LiveSegments stream(zero);
+    int offers = 0;
+    LiveHttp http(stream, kToken,
+                  [&](std::string_view, std::string& out) {
+                      ++offers;
+                      out = "v=0\r\n";
+                      return 0;
+                  },
+                  zero);
+    add(stream, header());
+    for (uint8_t n = 0; n < 4; ++n) add(stream, fragment(n));
+    const std::string playing = head(200, Resource::Stream) + text(header()) + text(fragment(3));
+
+    // Two browsers on the feed; the link ends while they wait for the next fragment.
+    Script first(get("stream.mp4"));
+    Script second(get("stream.mp4"));
+    first.onPause = [&](int n) {
+        if (n == 1) http.serve(second, kDeadline);
+    };
+    second.onPause = [&](int n) {
+        if (n == 2) http.setLink(false);
+        if (n == 3) add(stream, fragment(4));
+    };
+    http.serve(first, kDeadline);
+    check(first.out == playing && second.out == playing, "both were fed until the link ended, and nothing after");
+    check(first.shut && second.shut && second.pauses == 2 && first.pauses == 1, "every feed ends at its next look");
+
+    // A fragment in hand does not carry a feed past the end either.
+    http.setLink(true);
+    Script busy(get("stream.mp4"));
+    int cut = 4;
+    busy.onPause = [&](int n) {
+        if (n == 1) {
+            for (int i = 0; i < 3; ++i) add(stream, fragment(static_cast<uint8_t>(++cut)));
+            http.setLink(false);
+        }
+    };
+    http.serve(busy, kDeadline);
+    check(busy.pauses == 1 && busy.out.size() < playing.size() + 2 * fragment(0).size(), "a feed with fragments waiting ends too");
+
+    // While it is off: no feed and no WebRTC answer, on a connection let in earlier as well.
+    Served r = serve(http, get("stream.mp4"));
+    check(!r.counted && r.out == head(404, Resource::None) && r.shut, "no feed while the link is off");
+    const std::string sdp = "v=0\r\no=- 1 1 IN IP4 0.0.0.0\r\n";
+    r = serve(http, post("Content-Length: " + std::to_string(sdp.size()) + "\r\n", sdp));
+    check(offers == 0 && r.out == head(share::rtcStatus(GEODE_WEBRTC_REFUSED_FAILED), Resource::Rtc), "an offer is refused, the answerer not asked");
+    check(http.notFound() == 0, "neither is a stranger's 404");
+
+    // The TV's session is its playlist and segments: untouched.
+    r = serve(http, get("init.mp4"));
+    check(r.counted && r.out == head(200, Resource::Init, header().size()) + text(header()), "the TV still gets its files");
+    r = serve(http, get("live.m3u8"));
+    check(r.counted, "and its playlist");
+
+    // Shared again: a new feed and a new offer are taken.
+    http.setLink(true);
+    Script again(get("stream.mp4"));
+    again.stopping = true;
+    http.serve(again, kDeadline);
+    check(again.out.rfind(head(200, Resource::Stream) + text(header()), 0) == 0, "shared again, a browser is fed again");
+    r = serve(http, post("Content-Length: " + std::to_string(sdp.size()) + "\r\n", sdp));
+    check(offers == 1, "and an offer answered");
+}
+
 // ---- The typed code ----
 
 std::string typedPost(const std::string& headers, const std::string& body) {
@@ -721,11 +846,13 @@ void testPair() {
 int main() {
     testReader();
     testPerAddressLimit();
+    testAdmissionBudget();
     testFiles();
     testHostile();
     testFeed();
     testFeedEnds();
     testFeedCap();
+    testLinkRevoked();
     testOffer();
     testPair();
     if (failures == 0) std::printf("live_http_test: all passed\n");

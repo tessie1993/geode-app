@@ -29,8 +29,7 @@ internal fun importablePreset(preset: Preset): Preset? =
 
 /** [json] read as a preset to import, off the main thread; null when it is none or past [ImportLimits]. */
 @WorkerThread
-internal fun readImported(json: String): Preset? =
-    runCatching { PresetStore.fromJson(json) }.getOrNull()?.let(::importablePreset)
+internal fun readImported(json: String): Preset? = runCatching { PresetStore.fromJson(json) }.getOrNull()?.let(::importablePreset)
 
 internal class PresetLibraryController(
     private val application: Application,

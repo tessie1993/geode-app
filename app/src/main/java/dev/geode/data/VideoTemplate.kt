@@ -13,6 +13,7 @@
 package dev.geode.data
 
 import android.content.Context
+import androidx.annotation.WorkerThread
 import dev.geode.RingLog
 import dev.geode.engine.bridge.LooksNative
 import dev.geode.model.ImportLimits
@@ -268,6 +269,13 @@ class TemplateRepository(
 
     suspend fun find(id: TemplateId): VideoTemplate? = withContext(Dispatchers.IO) { fileOf(id)?.let(::readOrSkip) }
 
+    /**
+     * The name of the saved template [id] names, read from the folder itself: [templates] is empty until its first
+     * [refresh], so at a cold start it cannot say what an import would replace.
+     */
+    @WorkerThread
+    fun savedName(id: TemplateId): String? = fileOf(id)?.let(::readOrSkip)?.name
+
     /** A new template of [look] under [name], not yet saved. */
     fun create(
         name: String,
@@ -294,12 +302,18 @@ class TemplateRepository(
         atMs: Long = System.currentTimeMillis(),
     ): TemplateImport = persist(TemplateCodec.newCopy(starter, starter.name, atMs))
 
-    /** Imports from pasted text: a whole template file, or a geode://template link. */
-    suspend fun importText(text: String): TemplateImport =
+    /**
+     * Imports from pasted text: a whole template file, or a geode://template link. With [allowReplace] false (the
+     * user was asked to add, not to replace) nothing is written when a template of the same id is already saved.
+     */
+    suspend fun importText(
+        text: String,
+        allowReplace: Boolean = true,
+    ): TemplateImport =
         when (val parse = withContext(Dispatchers.Default) { TemplateCodec.read(text) }) {
             is TemplateParse.Parsed ->
                 if (ImportLimits.acceptsShader(parse.template.look.customShader)) {
-                    persist(parse.template)
+                    persist(parse.template, allowReplace)
                 } else {
                     TemplateImport.Unreadable("its shader code is too long")
                 }
@@ -331,11 +345,16 @@ class TemplateRepository(
         return dir.listFiles().orEmpty().firstOrNull { it.isFile && it.name.endsWith(tail) }
     }
 
-    private suspend fun persist(incoming: VideoTemplate): TemplateImport {
+    private suspend fun persist(
+        incoming: VideoTemplate,
+        allowReplace: Boolean = true,
+    ): TemplateImport {
         val outcome =
             withContext(Dispatchers.IO) {
                 val existing = readAll()
-                val replaces = existing.any { it.id == incoming.id }
+                val replaced = existing.firstOrNull { it.id == incoming.id }
+                unconfirmedReplace(replaced?.name, allowReplace)?.let { return@withContext it }
+                val replaces = replaced != null
                 val taken = existing.map { it.name }.toTypedArray()
                 val unique = if (replaces) incoming.name else LooksNative.templateUniqueName(incoming.name, taken)
                 val stored = if (unique == incoming.name) incoming else TemplateCodec.renamed(incoming, unique)
@@ -399,6 +418,16 @@ class TemplateRepository(
 
         /** A template is kilobytes; anything past this is not one, so readers stop early. */
         private const val MAX_FILE_BYTES: Int = 4 * 1024 * 1024
+
+        /**
+         * The refusal of an import that would overwrite the saved template [replacedName] when the user only agreed
+         * to add one; null when nothing is replaced or the replace was allowed.
+         */
+        internal fun unconfirmedReplace(
+            replacedName: String?,
+            allowReplace: Boolean,
+        ): TemplateImport.WriteFailed? =
+            if (replacedName == null || allowReplace) null else TemplateImport.WriteFailed("it would replace \"$replacedName\"")
 
         /** Share copies live in cacheDir: the OS can reclaim them once the chat app has what it needs. */
         fun from(context: Context): TemplateRepository =

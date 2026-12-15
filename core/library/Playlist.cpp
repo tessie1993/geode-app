@@ -111,18 +111,30 @@ long long secondsToMs(std::optional<long long> seconds) {
     return *seconds * 1000;
 }
 
-std::vector<std::string_view> splitLines(std::string_view s) {
-    std::vector<std::string_view> lines;
-    size_t start = 0;
-    for (size_t i = 0; i < s.size(); ++i) {
-        if (s[i] != '\n' && s[i] != '\r') continue;
-        lines.push_back(s.substr(start, i - start));
-        if (s[i] == '\r' && i + 1 < s.size() && s[i + 1] == '\n') ++i;
-        start = i + 1;
+// The lines of a text, ended by "\r\n", "\n" or "\r", one at a time: a vector of them would be as long as the file.
+class Lines {
+public:
+    explicit Lines(std::string_view text) : text_(text) {}
+
+    bool next(std::string_view& line) {
+        if (done_) return false;
+        size_t i = start_;
+        while (i < text_.size() && text_[i] != '\n' && text_[i] != '\r') ++i;
+        line = text_.substr(start_, i - start_);
+        if (i >= text_.size()) {
+            done_ = true;
+            return true;
+        }
+        if (text_[i] == '\r' && i + 1 < text_.size() && text_[i + 1] == '\n') ++i;
+        start_ = i + 1;
+        return true;
     }
-    lines.push_back(s.substr(start));
-    return lines;
-}
+
+private:
+    std::string_view text_;
+    size_t start_ = 0;
+    bool done_ = false;
+};
 
 std::string stemOf(std::string_view fileName) {
     const size_t slash = fileName.find_last_of("/\\");
@@ -187,6 +199,8 @@ Playlist unreadable(std::string why) {
     return out;
 }
 
+Playlist tooManyEntries() { return unreadable("more than " + std::to_string(kMaxPlaylistEntries) + " tracks"); }
+
 Playlist parseM3u(std::string_view fileName, std::string_view text) {
     constexpr std::string_view kExtInf = "#EXTINF:";
     constexpr std::string_view kPlaylistName = "#PLAYLIST:";
@@ -194,10 +208,12 @@ Playlist parseM3u(std::string_view fileName, std::string_view text) {
     std::string title;
     long long durationMs = kUnknownDuration;
     std::vector<PlaylistEntry> entries;
-    for (const std::string_view raw : splitLines(text)) {
+    Lines lines(text);
+    for (std::string_view raw; lines.next(raw);) {
         const std::string_view line = trim(raw);
         if (line.empty()) continue;
         if (line[0] != '#') {
+            if (entries.size() >= kMaxPlaylistEntries) return tooManyEntries();
             entries.push_back({std::string(line), title, durationMs, {}});
             title.clear();
             durationMs = kUnknownDuration;
@@ -217,7 +233,8 @@ Playlist parsePls(std::string_view fileName, std::string_view text) {
     std::map<int, std::string> files;
     std::map<int, std::string> titles;
     std::map<int, long long> lengths;
-    for (const std::string_view line : splitLines(text)) {
+    Lines lines(text);
+    for (std::string_view line; lines.next(line);) {
         const size_t eq = line.find('=');
         if (eq == std::string_view::npos || eq == 0) continue;
         const std::string key = lower(trim(line.substr(0, eq)));
@@ -227,6 +244,10 @@ Playlist parsePls(std::string_view fileName, std::string_view text) {
         if (!index || *index > INT_MAX) continue;
         const std::string_view value = trim(line.substr(eq + 1));
         const int at = static_cast<int>(*index);
+        // Titles and lengths count too: a file of only those would fill their maps and name no track.
+        if (files.size() > kMaxPlaylistEntries || titles.size() > kMaxPlaylistEntries || lengths.size() > kMaxPlaylistEntries) {
+            return tooManyEntries();
+        }
         if (key.rfind("file", 0) == 0) {
             files[at] = std::string(value);
         } else if (key.rfind("title", 0) == 0) {
@@ -235,6 +256,7 @@ Playlist parsePls(std::string_view fileName, std::string_view text) {
             lengths[at] = parseLong(value).value_or(kUnknownDuration);
         }
     }
+    if (files.size() > kMaxPlaylistEntries) return tooManyEntries();
     std::vector<PlaylistEntry> entries;
     for (const auto& [at, location] : files) {
         const auto title = titles.find(at);
@@ -375,6 +397,7 @@ Playlist parseXspf(std::string_view fileName, std::string_view text) {
          track = findElement(list.content, "track", track.end, false)) {
         std::string location = childText(track.content, "location");
         if (location.empty()) continue;
+        if (entries.size() >= kMaxPlaylistEntries) return tooManyEntries();
         const std::optional<long long> duration = parseLong(childText(track.content, "duration"));
         entries.push_back({std::move(location), childText(track.content, "title"),
                            duration && *duration >= 0 ? *duration : kUnknownDuration, {}});
@@ -400,6 +423,7 @@ std::string playlistBaseName(std::string_view location) {
 }
 
 Playlist parsePlaylist(std::string_view fileName, std::string_view bytes) {
+    if (bytes.size() > kMaxPlaylistBytes) return unreadable("larger than a playlist file");
     if (bytes.substr(0, 3) == "\xEF\xBB\xBF") bytes.remove_prefix(3);
     switch (formatOf(fileName, bytes)) {
         case PlaylistFormat::M3u:
@@ -427,6 +451,7 @@ std::string playlistWire(const Playlist& playlist) {
         out += std::to_string(e.durationMs);
         out += kFieldSep;
         appendField(out, e.baseName);
+        if (out.size() > kMaxPlaylistWireBytes) return playlistWire(unreadable("too large to hand over"));
     }
     return out;
 }

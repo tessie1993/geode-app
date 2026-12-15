@@ -313,7 +313,7 @@ class VisualsViewModel
         fun importTemplateText(
             text: String,
             onResult: (TemplateImport) -> Unit,
-        ) = session.importTemplateText(text, onResult)
+        ) = session.importTemplateText(text, onResult = onResult)
 
         fun importTemplateFile(
             uri: Uri,
@@ -321,6 +321,9 @@ class VisualsViewModel
         ) = session.importTemplateFile(uri, onResult)
 
         fun templateShareLink(template: VideoTemplate): String? = session.templateLibrary.shareLink(template)
+
+        /** The template link last offered for confirmation, and whether that offer said it replaces a saved template. */
+        @Volatile private var offeredTemplate: Pair<String, Boolean>? = null
 
         /**
          * Reads a shared link without importing it, for the confirm dialog. Null when [data]
@@ -335,33 +338,15 @@ class VisualsViewModel
             if (!TemplateCodec.hasLink(data)) return null
             val template = (TemplateCodec.read(data) as? TemplateParse.Parsed)?.template ?: return null
             if (!ImportLimits.acceptsShader(template.look.customShader)) return null
-            val replaces =
-                session.templateLibrary.library.value
-                    .firstOrNull { it.id == template.id }
-                    ?.name
+            // From the folder, not the library's list: at a cold start the link arrives before the list's first read.
+            val replaces = session.templateLibrary.savedName(template.id)
+            offeredTemplate = data to (replaces != null)
             return SharedLinkOffer.Template(
                 data,
                 ImportLimits.boundedName(template.name),
                 replaces,
                 hasShader = template.look.customShader != null,
             )
-        }
-
-        /**
-         * Where an incoming link leads, read off the main thread: its text is whatever the sender
-         * made it. [onRoute] runs on the main thread.
-         */
-        internal fun readSharedLink(
-            data: String,
-            onRoute: (SharedLinkRoute) -> Unit,
-        ) {
-            viewModelScope.launch {
-                val route =
-                    withContext(Dispatchers.Default) {
-                        sharedLinkRoute(offerFor(data), PresetLink.isPresetLink(data), isTemplateLink(data))
-                    }
-                onRoute(route)
-            }
         }
 
         /** Whether [data] carries a template link at all, before the async import runs. */
@@ -371,7 +356,9 @@ class VisualsViewModel
             data: String,
             onResult: (TemplateLinkImport) -> Unit,
         ) {
-            session.importTemplateText(data) { outcome ->
+            // Only the offer the user just confirmed says a replace was agreed to; any other link may only add.
+            val allowReplace = offeredTemplate?.takeIf { it.first == data }?.second == true
+            session.importTemplateText(data, allowReplace) { outcome ->
                 onResult(
                     when (outcome) {
                         is TemplateImport.Added -> TemplateLinkImport.Imported(outcome.template.name)

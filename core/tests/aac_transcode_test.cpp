@@ -2,6 +2,7 @@
 // the AIFF and decoder paths, the start skip and trim, the range's end, the fold to two channels, float input, the
 // resample to a forced rate, the sample table and duration, and each failure. Built and run by CI
 // (.github/workflows/native-host-tests.yml, "AAC transcode host test"); no device.
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -298,6 +299,67 @@ void aiffResampled() {
     check(frames > 47'000 && frames <= 48'000, "aiff forced rate: a second in is about a second out");
 }
 
+// A header may claim any rate. At 1 Hz into a forced 48 kHz one read was 16384 frames in and 786 million out,
+// sized and resampled in a single step.
+void aiffRateTooLow() {
+    for (const uint32_t rate : {1u, 100u, 3999u}) {
+        FakeHost host;
+        aac::Transcode job({0, 0, 48'000}, aiff(rate, 20'000), host);
+        check(!job.step() && job.failure() == aac::Failure::Codec, "a rate far below the encoder's: refused");
+        check(job.detail() == "Audio track's sample rate is too low", "too low a rate: its words");
+        check(!host.enc->configured && job.carrySamples() == 0, "too low a rate: no encoder opened, nothing resampled");
+    }
+    FakeHost host;
+    auto port = std::make_unique<FakePort>(std::vector<Buffer>{s16(4096, 1, 50, 0, 0)});
+    aac::Transcode job({0, 0, 48'000}, std::move(port), host);
+    run(job);
+    check(job.failure() == aac::Failure::Codec && !host.enc->configured, "a decoder's rate too low: refused");
+}
+
+// Steps `job` to its end; the most samples the carry ever held.
+size_t worstCarry(aac::Transcode& job) {
+    size_t worst = 0;
+    for (int i = 0; i < 1'000'000 && job.step(); ++i) worst = std::max(worst, job.carrySamples());
+    return worst;
+}
+
+// The lowest rate taken, where one buffer resamples to more than a step's budget: it goes in slices, every frame
+// of it, stamped as one run.
+void resampleBudget() {
+    {
+        FakeHost host;
+        const uint32_t frames = 3 * aac::kAiffReadSamples;
+        aac::Transcode job({0, 0, 48'000}, aiff(4000, frames), host);
+        const size_t worst = worstCarry(job);
+        check(job.state() == aac::State::Done, "aiff at the lowest rate: done");
+        check(worst > 0 && worst <= aac::kMaxStepOutFrames + 2, "aiff at the lowest rate: a step holds its budget at most");
+        const size_t out = pcmBytes(*host.enc) / 2;
+        check(out > frames * 12 - 1000 && out <= frames * 12, "aiff at the lowest rate: every frame resampled");
+        check((host.enc->inputs.back().flags & sink::kFlagEndOfStream) != 0, "aiff at the lowest rate: end of stream last");
+    }
+    {
+        FakeHost host;
+        const int frames = 50'000;
+        auto port = std::make_unique<FakePort>(std::vector<Buffer>{s16(frames, 2, 4000, 5000, 0)});
+        aac::Transcode job({0, 0, 48'000}, std::move(port), host);
+        const size_t worst = worstCarry(job);
+        check(job.state() == aac::State::Done, "one large decoded buffer: done");
+        check(worst > 0 && worst <= (aac::kMaxStepOutFrames + 2) * 2, "one large decoded buffer: a step holds its budget at most");
+        const size_t out = pcmBytes(*host.enc) / 4;
+        check(out > static_cast<size_t>(frames) * 12 - 1000 && out <= static_cast<size_t>(frames) * 12,
+              "one large decoded buffer: every frame resampled");
+        int64_t fed = 0;
+        bool stamped = true;
+        for (const Queued& q : host.enc->inputs) {
+            if (q.bytes == 0) continue;
+            const int64_t want = 5000 + geode::audio::s16BytesToUs(fed, 48'000, 2);
+            stamped = stamped && q.ptsUs >= want - 200 && q.ptsUs <= want + 200;
+            fed += static_cast<int64_t>(q.bytes);
+        }
+        check(stamped, "one large decoded buffer: its slices stamped as one run from the buffer's PTS");
+    }
+}
+
 void decoderStereo() {
     FakeHost host;
     std::vector<Buffer> buffers;
@@ -464,6 +526,8 @@ int main() {
     aiffWhole();
     aiffRange();
     aiffResampled();
+    aiffRateTooLow();
+    resampleBudget();
     decoderStereo();
     decoderFold();
     decoderFloat();

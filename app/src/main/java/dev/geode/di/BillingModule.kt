@@ -43,7 +43,7 @@ object BillingModule {
     @Singleton
     fun provideEntitlementStore(
         @ApplicationContext context: Context,
-    ): EntitlementStore = PrefsEntitlementStore(PrefsEntitlementStore.open(context))
+    ): EntitlementStore = PrefsEntitlementStore.of(context)
 
     @Provides
     @Singleton

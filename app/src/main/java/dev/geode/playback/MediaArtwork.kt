@@ -30,7 +30,10 @@ object MediaArtwork {
         maxPx: Int = DEFAULT_MAX_PX,
     ): Bitmap? = runCatching { decodeEmbeddedOrThrow(context, uri, maxPx) }.getOrNull()
 
-    /** Null only when the file has no picture; a file that cannot be read, or a decode that fails, throws. */
+    /**
+     * Null when the file has no picture, or one past the limits of [artworkSampleSize]; a file that
+     * cannot be read, or a decode that fails, throws.
+     */
     fun decodeEmbeddedOrThrow(
         context: Context,
         uri: String,
@@ -56,14 +59,44 @@ object MediaArtwork {
         bytes: ByteArray,
         maxPx: Int,
     ): Bitmap? {
+        // The retriever hands the picture over whole, so its size can only be refused, not bounded, here.
+        if (bytes.size > MAX_ENCODED_BYTES) return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        val longest = maxOf(bounds.outWidth, bounds.outHeight)
-        if (longest <= 0) return null
-        var sample = 1
-        while ((longest / (sample * 2)) >= maxPx) sample *= 2
+        val sample = artworkSampleSize(bytes.size, bounds.outWidth, bounds.outHeight, maxPx)
+        if (sample == 0) return null
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
     }
 
+    /**
+     * The `inSampleSize` that decodes a [width] x [height] picture of [encodedBytes] to under twice
+     * [maxPx] on its longer side, or 0 when it is not decoded at all: no picture, or one past
+     * [MAX_ENCODED_BYTES] or [MAX_SOURCE_PIXELS]. The picture comes out of a file anyone may have
+     * made, and a decoder's working memory follows the picture's own size, not the sampled one.
+     */
+    internal fun artworkSampleSize(
+        encodedBytes: Int,
+        width: Int,
+        height: Int,
+        maxPx: Int,
+    ): Int {
+        if (encodedBytes > MAX_ENCODED_BYTES || width <= 0 || height <= 0) return 0
+        if (width.toLong() * height.toLong() > MAX_SOURCE_PIXELS) return 0
+        val longest = maxOf(width, height)
+        val target = maxPx.coerceIn(1, MAX_DECODED_PX)
+        var sample = 1
+        while (longest / (sample * 2) >= target) sample *= 2
+        return sample
+    }
+
     const val DEFAULT_MAX_PX: Int = 384
+
+    /** Cover art runs from tens of kilobytes to a few megabytes; a scan at print size is still under this. */
+    internal const val MAX_ENCODED_BYTES: Int = 16 * 1024 * 1024
+
+    /** 4900 x 4900: above any cover art, below what a decoder needs hundreds of megabytes to open. */
+    internal const val MAX_SOURCE_PIXELS: Long = 24_000_000L
+
+    /** The longest side any caller may ask for; the decoded bitmap is under twice this on each side. */
+    internal const val MAX_DECODED_PX: Int = 2048
 }

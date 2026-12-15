@@ -92,6 +92,39 @@ private:
     std::unordered_map<uint32_t, int> open_;
 };
 
+// The connections in flight, split by who sent them. A live link's subnet peers (share::kBrowser) are let in by
+// address alone, before any token is read, and four of them at their per-address share once held every place
+// and every worker, so the TV's next fetch was closed unread or waited out their deadlines. While a TV is cast
+// to (reserve), browsers get the places and the workers less a reserve; the TV's own connections may use any.
+// Not locked: its owner's lock covers it.
+class AdmissionBudget {
+public:
+    struct Limits {
+        int places;            // in flight at most: queued or being served
+        int workers;           // served at once at most
+        int reservedPlaces;    // of places, kept from browsers
+        int reservedWorkers;   // of workers, kept from browsers
+    };
+
+    explicit AdmissionBudget(const Limits& limits) : limits_(limits) {}
+
+    // A place for a connection from a share::Peer; false when its kind has none left.
+    bool tryAdmit(int peer, bool reserve);
+    void release(int peer);
+    // A worker for an admitted connection; false while its kind has none left (it waits in its place).
+    bool tryServe(int peer, bool reserve);
+    void served(int peer);
+
+    int inFlight() const { return browsers_ + receivers_; }
+
+private:
+    const Limits limits_;
+    int browsers_ = 0;
+    int receivers_ = 0;
+    int browsersServed_ = 0;
+    int receiversServed_ = 0;
+};
+
 class LiveHttp {
 public:
     // How often an idle feed looks for the next fragment, and how long one write to a browser may take: a
@@ -121,6 +154,12 @@ public:
     // Ends every feed at its next look.
     void stop() { stopped_.store(true); }
 
+    // Whether a browser link is shared (open until told otherwise). Closing it ends every browser's feed at its
+    // next look and refuses new feeds and WebRTC offers, on connections let in before as well: "Show on a
+    // computer" switched off stops what its browsers already play, not only who may connect next. The TV's
+    // files are served as before.
+    void setLink(bool open);
+
     const std::string& token() const { return token_; }
     int64_t notFound() const { return notFound_.load(); }
 
@@ -144,6 +183,8 @@ private:
     const std::function<int64_t()> nowMs_;
     const Pair pair_;
     std::atomic<int> feeds_{0};  // browsers on the live feed now
+    std::atomic<bool> link_{true};
+    std::atomic<uint32_t> linkClosed_{0};  // how often the link was closed: a feed ends when it moves
     std::atomic<bool> stopped_{false};
     std::atomic<int64_t> notFound_{0};
 };

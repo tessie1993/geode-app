@@ -165,13 +165,12 @@ class PlayerViewModel
 
         fun playNext(uri: String) = session.queueController.playNext(uri)
 
-        fun playFromSearch(query: String) = session.playFromSearch(query)
-
         /** An audio file another app opened; [onResult] is false when it was refused. */
         fun openAudio(
             uri: Uri,
+            readGrantDelivered: Boolean,
             onResult: (Boolean) -> Unit,
-        ) = session.openAudio(uri, onResult)
+        ) = session.openAudio(uri, readGrantDelivered, onResult)
 
         fun enqueue(uri: String) = session.queueController.enqueue(uri)
 

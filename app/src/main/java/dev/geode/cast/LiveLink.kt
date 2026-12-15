@@ -44,7 +44,8 @@ internal class LiveLink(
 
     /**
      * Lets in the Cast device at [tv] while [forTv], and the bound subnet while [forLink]; nobody else. Native
-     * opens the typed code's pairing with it while [forLink], and closes it otherwise and at [stop].
+     * opens the typed code's pairing with it while [forLink], and closes it otherwise and at [stop]. Once
+     * [forLink] is false the browsers already let in are ended as well (their feeds and WebRTC peers).
      */
     fun admit(
         tv: InetAddress?,

@@ -1,10 +1,13 @@
 #include "scene/object/GltfImport.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
 #include <memory>
+#include <new>
+#include <stdexcept>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
@@ -21,8 +24,15 @@ namespace {
 constexpr uint32_t kGlbMagic = 0x46546C67u;  // "glTF", little-endian
 
 // EXT_meshopt_compression can expand a small file a long way; past this the file is treated as an
-// attack on memory, not a model, whatever its size on disk.
+// attack on memory, not a model, whatever its size on disk. The decoded views are charged to the
+// import's Ledger as well, where they share one budget with everything else the import holds.
 constexpr std::size_t kMaxDecodedBytes = 256u * 1024u * 1024u;
+
+// What meshopt_simplify and meshopt_simplifySloppy allocate while they run, as an upper estimate per
+// vertex and per index (their remap, adjacency, quadric and collapse tables). The simplifier takes its
+// memory from operator new, so this is charged before it runs rather than counted as it goes.
+constexpr std::size_t kSimplifyBytesPerVertex = 128;
+constexpr std::size_t kSimplifyBytesPerIndex = 32;
 
 // #455's accept list: extensions the engine reads (meshopt, quantization, basisu textures, texture
 // transform, handed on in each TextureSlot), plus two material ones that only simplify the
@@ -51,6 +61,70 @@ struct DataFree {
 };
 using DataPtr = std::unique_ptr<cgltf_data, DataFree>;
 
+// Every byte the import holds at once is charged here, so the budget is one number and not one per
+// stage. cgltf allocates through alloc and free (cgltf_options.memory, which cgltf_free uses again);
+// its free hands back only the pointer, so each block keeps its size in a header in front of it.
+class Ledger {
+public:
+    explicit Ledger(std::size_t limit) : limit_(limit) {}
+
+    bool charge(std::size_t bytes) {
+        if (bytes > limit_ - used_) {
+            exhausted_ = true;
+            return false;
+        }
+        used_ += bytes;
+        peak_ = std::max(peak_, used_);
+        return true;
+    }
+    // `count` things of `each` bytes: the counts come from the file, so the product may not fit.
+    bool charge(std::size_t count, std::size_t each) {
+        if (each != 0 && count > SIZE_MAX / each) {
+            exhausted_ = true;
+            return false;
+        }
+        return charge(count * each);
+    }
+    void release(std::size_t bytes) { used_ -= std::min(bytes, used_); }
+    // A charge was turned down, or the system had no memory for one that was let through.
+    bool exhausted() const { return exhausted_; }
+    std::size_t peak() const { return peak_; }
+
+    static void* alloc(void* user, cgltf_size size) {
+        auto* self = static_cast<Ledger*>(user);
+        if (size > SIZE_MAX - kHeader || !self->charge(size + kHeader)) {
+            self->exhausted_ = true;
+            return nullptr;
+        }
+        void* block = std::malloc(size + kHeader);
+        if (block == nullptr) {
+            self->release(size + kHeader);
+            self->exhausted_ = true;
+            return nullptr;
+        }
+        std::memcpy(block, &size, sizeof(size));
+        return static_cast<unsigned char*>(block) + kHeader;
+    }
+
+    static void free(void* user, void* ptr) {
+        if (ptr == nullptr) return;
+        void* block = static_cast<unsigned char*>(ptr) - kHeader;
+        std::size_t size = 0;
+        std::memcpy(&size, block, sizeof(size));
+        static_cast<Ledger*>(user)->release(size + kHeader);
+        std::free(block);
+    }
+
+private:
+    static constexpr std::size_t kHeader = alignof(std::max_align_t);
+    static_assert(kHeader >= sizeof(std::size_t));
+
+    std::size_t limit_;
+    std::size_t used_ = 0;
+    std::size_t peak_ = 0;
+    bool exhausted_ = false;
+};
+
 void refuse(ImportResult& r, Refusal code, std::string detail = {}) {
     r.refusals.push_back({code, std::move(detail)});
 }
@@ -59,10 +133,13 @@ void warn(ImportResult& r, Warning code, std::string detail = {}) {
     r.warnings.push_back({code, std::move(detail)});
 }
 
+std::string countOf(uint64_t n, const char* what) { return std::to_string(n) + " " + what; }
+
 // Decodes every EXT_meshopt_compression view into memory the view owns (cgltf_free releases it with
-// the default free, hence malloc). After this every accessor reads plain data through
-// cgltf_buffer_view_data, compressed or not.
-bool decodeMeshopt(cgltf_data* data) {
+// the allocator the file was parsed with, hence the ledger's). After this every accessor reads plain
+// data through cgltf_buffer_view_data, compressed or not. False with the ledger exhausted when the
+// views are more than the import may hold; false without when the file is wrong.
+bool decodeMeshopt(cgltf_data* data, Ledger& ledger) {
     std::size_t total = 0;
     for (cgltf_size i = 0; i < data->buffer_views_count; ++i) {
         cgltf_buffer_view& view = data->buffer_views[i];
@@ -83,7 +160,7 @@ bool decodeMeshopt(cgltf_data* data) {
         if (mc.filter == cgltf_meshopt_compression_filter_exponential && mc.stride % 4 != 0) return false;
         total += bytes;
         if (total > kMaxDecodedBytes) return false;
-        void* out = std::malloc(bytes > 0 ? bytes : 1);
+        void* out = Ledger::alloc(&ledger, bytes > 0 ? bytes : 1);
         if (out == nullptr) return false;
         view.data = out;
         const auto* source = static_cast<const unsigned char*>(mc.buffer->data) + mc.offset;
@@ -137,6 +214,61 @@ uint64_t primitiveTriangles(const cgltf_primitive& p) {
     return n >= 3 ? n - 2 : 0;
 }
 
+// Node counts, mesh and primitive counts and the depth of every parent chain, before anything walks them:
+// cgltf_validate's own cycle check and cgltf_node_transform_world both climb a node's whole chain, so an
+// unchecked chain of n nodes costs n² steps. cgltf has already given every node at most one parent, so the
+// children over all nodes are no more than the nodes. False with the refusal added.
+bool checkStructure(const cgltf_data* data, const ImportLimits& limits, ImportResult& r) {
+    if (data->nodes_count > limits.maxNodes) {
+        refuse(r, Refusal::TooComplex, countOf(data->nodes_count, "nodes"));
+        return false;
+    }
+    uint64_t primitives = 0;
+    for (cgltf_size i = 0; i < data->meshes_count && primitives <= limits.maxPrimitives; ++i) {
+        primitives += data->meshes[i].primitives_count;
+    }
+    if (data->meshes_count > limits.maxPrimitives || primitives > limits.maxPrimitives) {
+        refuse(r, Refusal::TooComplex, countOf(std::max<uint64_t>(data->meshes_count, primitives), "meshes or primitives"));
+        return false;
+    }
+    for (cgltf_size i = 0; i < data->scenes_count; ++i) {
+        if (data->scenes[i].nodes_count > limits.maxNodes) {
+            refuse(r, Refusal::TooComplex, countOf(data->scenes[i].nodes_count, "scene nodes"));
+            return false;
+        }
+    }
+
+    // Per node, the nodes on its chain up to the root, itself included; 0 while unknown. Each climb stops
+    // at the first node already known and then fills in what it passed, so all of them together touch
+    // every node a constant number of times.
+    std::vector<uint32_t> depth(data->nodes_count, 0);
+    for (cgltf_size i = 0; i < data->nodes_count; ++i) {
+        const cgltf_node* top = &data->nodes[i];
+        uint32_t climbed = 0;
+        while (top != nullptr && depth[static_cast<std::size_t>(top - data->nodes)] == 0 && climbed <= limits.maxNodeDepth) {
+            ++climbed;
+            top = top->parent;
+        }
+        const uint32_t above = top != nullptr ? depth[static_cast<std::size_t>(top - data->nodes)] : 0;
+        if (climbed > limits.maxNodeDepth || above + climbed > limits.maxNodeDepth) {
+            // Too deep, or a cycle, which has no root to reach: a chain longer than the file has nodes is one.
+            cgltf_size chain = 0;
+            for (const cgltf_node* n = &data->nodes[i]; n != nullptr && chain <= data->nodes_count; n = n->parent) ++chain;
+            if (chain > data->nodes_count) {
+                refuse(r, Refusal::Malformed, "node cycle");
+            } else {
+                refuse(r, Refusal::TooComplex, countOf(chain, "nodes deep"));
+            }
+            return false;
+        }
+        uint32_t at = above + climbed;
+        for (const cgltf_node* n = &data->nodes[i]; climbed > 0; --climbed, n = n->parent) {
+            depth[static_cast<std::size_t>(n - data->nodes)] = at--;
+        }
+    }
+    return true;
+}
+
 // The primitives the default scene draws (every root when the file names no scene), each stored once,
 // and one instance per node that places one. Every placement is counted (placed, and uses per primitive), but
 // only the first `keep` are stored: the counts come from the file (a node per primitive per placement), and a
@@ -147,13 +279,24 @@ struct Gathered {
     std::vector<ModelInstance> instances;
     uint64_t placed = 0;
     uint64_t skippedNonTriangle = 0;
+    bool overBudget = false;  // the walk was given up: more nodes, steps or pending work than the limits allow
 };
 
-Gathered gather(const cgltf_data* data, uint64_t keep) {
+// The walk holds its own limits, whatever checkStructure found: nodes visited, steps taken (a node or a
+// primitive looked at is one) and nodes waiting on the stack. Past any of them it stops at once.
+Gathered gather(const cgltf_data* data, uint64_t keep, const ImportLimits& limits) {
     Gathered g;
+    // A primitive's index in prims, or why it is not there; judged once however many nodes place it.
+    constexpr uint32_t kNotTriangles = UINT32_MAX;
+    constexpr uint32_t kNoPositions = UINT32_MAX - 1;
     std::unordered_map<const cgltf_primitive*, uint32_t> meshOf;
     std::vector<const cgltf_node*> stack;
+    const std::size_t maxPending = 2 * static_cast<std::size_t>(limits.maxNodes);
     const cgltf_scene* scene = data->scene != nullptr ? data->scene : (data->scenes_count > 0 ? &data->scenes[0] : nullptr);
+    if ((scene != nullptr ? scene->nodes_count : data->nodes_count) > limits.maxNodes) {
+        g.overBudget = true;
+        return g;
+    }
     // Everything goes on the stack in reverse, so it comes off in the file's order: instances are a
     // pre-order walk of the scene (roots in the scene's order, each node before its children, children
     // in their listed order). A plain push would hand them back reversed, and a caller that pairs an
@@ -165,29 +308,53 @@ Gathered gather(const cgltf_data* data, uint64_t keep) {
             if (data->nodes[i].parent == nullptr) stack.push_back(&data->nodes[i]);
         }
     }
+    // A node is walked once: a scene that lists a root twice (the schema forbids it) would otherwise walk
+    // the whole subtree again for every two bytes of JSON.
+    std::vector<uint8_t> seen(data->nodes_count, 0);
+    uint64_t visited = 0;
+    uint64_t steps = 0;
     // Iterative, so a hostile chain of nested nodes cannot overflow the stack.
     while (!stack.empty()) {
         const cgltf_node* node = stack.back();
         stack.pop_back();
         if (node == nullptr) continue;
+        uint8_t& mark = seen[static_cast<std::size_t>(node - data->nodes)];
+        if (mark != 0) continue;
+        mark = 1;
+        if (++visited > limits.maxNodes || ++steps > limits.maxTraversalSteps ||
+            node->children_count > maxPending - std::min(stack.size(), maxPending)) {
+            g.overBudget = true;
+            return g;
+        }
         for (cgltf_size i = node->children_count; i-- > 0;) stack.push_back(node->children[i]);
         if (node->mesh == nullptr) continue;
+        // Worked out only for a node whose placement is stored: it climbs the node's whole parent chain.
         float world[16];
-        cgltf_node_transform_world(node, world);
+        bool haveWorld = false;
         for (cgltf_size p = 0; p < node->mesh->primitives_count; ++p) {
+            if (++steps > limits.maxTraversalSteps) {
+                g.overBudget = true;
+                return g;
+            }
             const cgltf_primitive* prim = &node->mesh->primitives[p];
-            if (!drawsTriangles(*prim)) {
-                ++g.skippedNonTriangle;
-                continue;
+            auto [it, added] = meshOf.try_emplace(prim, kNotTriangles);
+            if (added && drawsTriangles(*prim)) {
+                if (attribute(*prim, cgltf_attribute_type_position, 0) == nullptr) {
+                    it->second = kNoPositions;
+                } else {
+                    it->second = static_cast<uint32_t>(g.prims.size());
+                    g.prims.push_back(prim);
+                    g.uses.push_back(0);
+                }
             }
-            if (attribute(*prim, cgltf_attribute_type_position, 0) == nullptr) continue;
-            auto [it, added] = meshOf.try_emplace(prim, static_cast<uint32_t>(g.prims.size()));
-            if (added) {
-                g.prims.push_back(prim);
-                g.uses.push_back(0);
-            }
+            if (it->second == kNotTriangles) ++g.skippedNonTriangle;
+            if (it->second == kNotTriangles || it->second == kNoPositions) continue;
             ++g.uses[it->second];
             if (++g.placed > keep) continue;
+            if (!haveWorld) {
+                cgltf_node_transform_world(node, world);
+                haveWorld = true;
+            }
             ModelInstance inst;
             inst.mesh = it->second;
             std::memcpy(inst.world, world, sizeof(world));
@@ -199,20 +366,20 @@ Gathered gather(const cgltf_data* data, uint64_t keep) {
 
 // Reads one primitive into a triangle list over its own vertices. False when the data is not what
 // its accessors claim (unreadable, short, or an index past the last vertex: meshoptimizer trusts
-// indices, so an unchecked one would read out of bounds). `budget` is what is left of the bytes the whole
-// import may unpack (kMaxDecodedBytes at the start): the counts come from the file, so they are charged
-// before anything is allocated for them.
-bool readMesh(const cgltf_data* data, const cgltf_primitive& p, ModelMesh& m, std::size_t& budget) {
+// indices, so an unchecked one would read out of bounds), or with the ledger exhausted when it is more than
+// the import may hold: the counts come from the file, so they are charged before anything is allocated
+// for them.
+bool readMesh(const cgltf_data* data, const cgltf_primitive& p, ModelMesh& m, Ledger& ledger) {
     const cgltf_accessor* pos = attribute(p, cgltf_attribute_type_position, 0);
     if (!readable(pos) || pos->type != cgltf_type_vec3) return false;
     const std::size_t vertices = pos->count;
     // Positions, normals and UVs: 8 floats a vertex. Then the index list, 4 bytes an entry.
     constexpr std::size_t kVertexBytes = 8 * sizeof(float);
-    if (vertices > budget / kVertexBytes) return false;
-    budget -= vertices * kVertexBytes;
+    if (!ledger.charge(vertices, kVertexBytes)) return false;
     const std::size_t entries = p.indices != nullptr ? p.indices->count : vertices;
-    if (entries > budget / sizeof(uint32_t)) return false;
-    budget -= entries * sizeof(uint32_t);
+    if (!ledger.charge(entries, sizeof(uint32_t))) return false;
+    // A strip or a fan is unrolled into three indices a triangle, beside the list it was read from.
+    if (p.type != cgltf_primitive_type_triangles && entries >= 3 && !ledger.charge(entries - 2, 3 * sizeof(uint32_t))) return false;
     m.positions.resize(vertices * 3);
     if (cgltf_accessor_unpack_floats(pos, m.positions.data(), m.positions.size()) != m.positions.size()) return false;
 
@@ -349,8 +516,6 @@ void checkExtensions(const cgltf_data* data, ImportResult& r) {
     }
 }
 
-std::string countOf(uint64_t n, const char* what) { return std::to_string(n) + " " + what; }
-
 // The image a texture reads: its KHR_texture_basisu KTX2 when it has one (the core source is then a
 // fallback for viewers without Basis, or absent), else the core PNG or JPEG.
 const cgltf_image* imageOf(const cgltf_texture* t) {
@@ -460,35 +625,75 @@ uint32_t triangleCount(const ImportResult& model, bool lowDetail) {
     return static_cast<uint32_t>(std::min<uint64_t>(total, UINT32_MAX));
 }
 
+namespace {
+
+// The ledger is the caller's so that what it peaked at is reported however the import ends.
+void importInto(ImportResult& r, Ledger& ledger, const uint8_t* bytes, std::size_t size, const ImportLimits& limits);
+
+}  // namespace
+
 ImportResult importGlb(const uint8_t* bytes, std::size_t size, const ImportLimits& limits) {
     ImportResult r;
     r.counts.fileBytes = size;
+    Ledger ledger(limits.memoryBudgetBytes);
+    // The ledger counts what the import asks for; the device may still have less. The vectors here and
+    // meshoptimizer's simplifier allocate with operator new, and the import is promised not to throw.
+    try {
+        importInto(r, ledger, bytes, size, limits);
+    } catch (const std::bad_alloc&) {
+        refuse(r, Refusal::TooComplex, "out of memory");
+    } catch (const std::length_error&) {
+        refuse(r, Refusal::TooComplex, "out of memory");
+    }
+    if (!r.refusals.empty()) {
+        r.ok = false;
+        r.meshes.clear();
+        r.instances.clear();
+        r.materials.clear();
+        r.textures.clear();
+    }
+    r.counts.memoryPeakBytes = ledger.peak();
+    return r;
+}
+
+namespace {
+
+void importInto(ImportResult& r, Ledger& ledger, const uint8_t* bytes, std::size_t size, const ImportLimits& limits) {
+    // Over the ledger is the file asking for too much; anything else that fails is the file being wrong.
+    const auto refuseFailed = [&r, &ledger](const char* what) {
+        refuse(r, ledger.exhausted() ? Refusal::TooComplex : Refusal::Malformed, what);
+    };
 
     // Size first: a 2 GB file is refused without reading a byte of it.
     if (size > limits.fileRefuseBytes) {
         refuse(r, Refusal::TooLarge, countOf(size, "bytes"));
-        return r;
+        return;
     }
     uint32_t magic = 0;
     if (bytes != nullptr && size >= 12) std::memcpy(&magic, bytes, sizeof(magic));
     if (magic != kGlbMagic) {
         refuse(r, Refusal::NotGlb);
-        return r;
+        return;
     }
     if (size > limits.fileBudgetBytes) warn(r, Warning::OverFileBudget, countOf(size, "bytes"));
 
+    // Parsed through the ledger: cgltf sizes its token and node arrays from the JSON, which a 50 MB file
+    // can make several gigabytes of.
     cgltf_options options{};
     options.type = cgltf_file_type_glb;
+    options.memory.alloc_func = &Ledger::alloc;
+    options.memory.free_func = &Ledger::free;
+    options.memory.user_data = &ledger;
     cgltf_data* raw = nullptr;
     const cgltf_result parsed = cgltf_parse(&options, bytes, size, &raw);
     DataPtr data(raw);
     if (parsed == cgltf_result_unknown_format || parsed == cgltf_result_legacy_gltf) {
         refuse(r, Refusal::NotGlb);
-        return r;
+        return;
     }
     if (parsed != cgltf_result_success) {
-        refuse(r, Refusal::Malformed, "parse");
-        return r;
+        refuseFailed("parse");
+        return;
     }
     // A .glb arrives as bytes with no folder around it, so a buffer may only be the BIN chunk or a
     // data: URI. Checked before cgltf_load_buffers, which would otherwise go looking for the file.
@@ -496,25 +701,30 @@ ImportResult importGlb(const uint8_t* bytes, std::size_t size, const ImportLimit
         const char* uri = data->buffers[i].uri;
         if (uri != nullptr && std::strncmp(uri, "data:", 5) != 0) {
             refuse(r, Refusal::ExternalBuffer, uri);
-            return r;
+            return;
         }
     }
+    if (!checkStructure(data.get(), limits, r)) return;
     if (cgltf_load_buffers(&options, data.get(), nullptr) != cgltf_result_success ||
         cgltf_validate(data.get()) != cgltf_result_success) {
-        refuse(r, Refusal::Malformed, "buffers");
-        return r;
+        refuseFailed("buffers");
+        return;
     }
 
     checkExtensions(data.get(), r);
-    if (!r.refusals.empty()) return r;
-    if (!decodeMeshopt(data.get())) {
-        refuse(r, Refusal::Malformed, "EXT_meshopt_compression");
-        return r;
+    if (!r.refusals.empty()) return;
+    if (!decodeMeshopt(data.get(), ledger)) {
+        refuseFailed("EXT_meshopt_compression");
+        return;
     }
 
     // The most triangles the fit tries, and the most placements kept: a model placed more often is refused.
     const double triangleCap = static_cast<double>(limits.flagship.maxTriangles) * limits.maxFitRatio;
-    Gathered g = gather(data.get(), static_cast<uint64_t>(triangleCap));
+    Gathered g = gather(data.get(), static_cast<uint64_t>(triangleCap), limits);
+    if (g.overBudget) {
+        refuse(r, Refusal::TooComplex, "scene walk");
+        return;
+    }
     if (g.skippedNonTriangle > 0) {
         warn(r, Warning::NonTrianglePrimitiveSkipped, countOf(g.skippedNonTriangle, "primitives"));
     }
@@ -557,7 +767,7 @@ ImportResult importGlb(const uint8_t* bytes, std::size_t size, const ImportLimit
     if (c.materials > top.maxMaterials) refuse(r, Refusal::TooManyMaterials, countOf(c.materials, "materials"));
     if (maxJoints > top.maxJoints) refuse(r, Refusal::TooManyJoints, countOf(maxJoints, "joints"));
     if (maxTargets > top.maxMorphTargets) refuse(r, Refusal::TooManyMorphTargets, countOf(maxTargets, "morph targets"));
-    if (!r.refusals.empty()) return r;
+    if (!r.refusals.empty()) return;
 
     if (extraWeights) warn(r, Warning::ExtraSkinWeightsDropped);
     if (c.materials > low.maxMaterials) warn(r, Warning::SimplifiedMaterials, countOf(c.materials, "materials"));
@@ -565,12 +775,29 @@ ImportResult importGlb(const uint8_t* bytes, std::size_t size, const ImportLimit
     if (maxTargets > low.maxMorphTargets) warn(r, Warning::SimplifiedMorphTargetsOff, countOf(maxTargets, "morph targets"));
 
     std::vector<ModelMesh> meshes(g.prims.size());
-    std::size_t unpackBudget = kMaxDecodedBytes;
     for (std::size_t i = 0; i < g.prims.size(); ++i) {
-        if (!readMesh(data.get(), *g.prims[i], meshes[i], unpackBudget)) {
-            refuse(r, Refusal::Malformed, "mesh " + std::to_string(i));
-            return r;
+        if (!readMesh(data.get(), *g.prims[i], meshes[i], ledger)) {
+            refuseFailed(("mesh " + std::to_string(i)).c_str());
+            return;
         }
+    }
+
+    // The fit holds three more copies of every index list (the source, the flagship fit and the low-detail
+    // one) and, while a mesh is simplified, a fourth of that mesh and the simplifier's working memory.
+    std::size_t indexBytes = 0;
+    std::size_t simplifyBytes = 0;
+    uint64_t sourceTriangles = 0;
+    for (std::size_t i = 0; i < meshes.size(); ++i) {
+        const ModelMesh& m = meshes[i];
+        indexBytes += m.indices.size() * sizeof(uint32_t);
+        simplifyBytes = std::max(simplifyBytes, m.vertexCount() * kSimplifyBytesPerVertex +
+                                                    m.indices.size() * (kSimplifyBytesPerIndex + sizeof(uint32_t)));
+        sourceTriangles += m.indices.size() / 3 * uses[i];
+    }
+    if (sourceTriangles <= std::min(top.maxTriangles, low.maxTriangles)) simplifyBytes = 0;  // nothing is simplified
+    if (!ledger.charge(indexBytes, 3) || !ledger.charge(simplifyBytes)) {
+        refuse(r, Refusal::TooComplex, "memory");
+        return;
     }
 
     std::vector<std::vector<uint32_t>> source(meshes.size());
@@ -579,14 +806,15 @@ ImportResult importGlb(const uint8_t* bytes, std::size_t size, const ImportLimit
     const uint64_t flagshipTris = drawn(flagship, uses);
     if (flagshipTris > top.maxTriangles) {
         refuse(r, Refusal::StillOverAfterFit, countOf(flagshipTris, "triangles"));
-        return r;
+        return;
     }
     std::vector<std::vector<uint32_t>> lowDetail = fitToCap(meshes, flagship, uses, low.maxTriangles, true);
     const uint64_t lowTris = drawn(lowDetail, uses);
     if (lowTris > low.maxTriangles) {
         refuse(r, Refusal::LowDetailOverCap, countOf(lowTris, "triangles"));
-        return r;
+        return;
     }
+    ledger.release(simplifyBytes);
     for (std::size_t i = 0; i < meshes.size(); ++i) {
         meshes[i].indices = std::move(flagship[i]);
         meshes[i].lowDetailIndices = std::move(lowDetail[i]);
@@ -621,7 +849,7 @@ ImportResult importGlb(const uint8_t* bytes, std::size_t size, const ImportLimit
     if (built.overBudget) {
         refuse(r, Refusal::TextureMemoryOverBudget, countOf(built.bytesBeforeFit, "bytes"));
         r.materials.clear();
-        return r;
+        return;
     }
     if (built.fittedToBudget) {
         warn(r, Warning::TexturesFitToBudget,
@@ -646,7 +874,8 @@ ImportResult importGlb(const uint8_t* bytes, std::size_t size, const ImportLimit
     r.meshes = std::move(meshes);
     r.instances = std::move(g.instances);
     r.ok = true;
-    return r;
 }
+
+}  // namespace
 
 }  // namespace geode::scene::object

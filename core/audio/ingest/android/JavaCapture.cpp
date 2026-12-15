@@ -1,8 +1,6 @@
 #include "audio/ingest/android/JavaCapture.hpp"
 
 #include <algorithm>
-#include <chrono>
-#include <condition_variable>
 #include <cstring>
 #include <mutex>
 #include <utility>
@@ -24,15 +22,8 @@ constexpr jint kStateInitialized = 1;         // AudioRecord.STATE_INITIALIZED
 constexpr jint kChannelInMono = 0x10;         // AudioFormat.CHANNEL_IN_MONO
 constexpr jint kChannelInStereo = 0x0C;       // AudioFormat.CHANNEL_IN_STEREO
 constexpr jint kEncodingPcm16 = 2;            // AudioFormat.ENCODING_PCM_16BIT
-constexpr jint kEncodingPcm8 = 3;             // AudioFormat.ENCODING_PCM_8BIT
 constexpr jint kEncodingFloat = 4;            // AudioFormat.ENCODING_PCM_FLOAT
 constexpr jint kCapturedUsages[] = {1, 14, 0};  // AudioAttributes.USAGE_MEDIA, USAGE_GAME, USAGE_UNKNOWN
-constexpr jint kVisualizerSuccess = 0;        // Visualizer.SUCCESS
-constexpr jint kScalingAsPlayed = 1;          // Visualizer.SCALING_MODE_AS_PLAYED
-constexpr jint kOutputMixSession = 0;
-constexpr int kFallbackRateHz = 48000;
-constexpr int kFallbackCaptureRateMhz = 20000;
-constexpr int kMilli = 1000;
 constexpr jint kLocalFrame = 16;
 
 // Logs and clears a pending exception (a refused constructor or call); true when there was one.
@@ -174,79 +165,6 @@ private:
     jmethodID release_ = nullptr;
     jmethodID start_ = nullptr;
     jmethodID state_ = nullptr;
-};
-
-class VisualizerReader final : public JavaReader {
-public:
-    // `visualizer` enabled with capture size captureSize; owned from here on.
-    VisualizerReader(JavaVM* vm, JNIEnv* env, jobject visualizer, int captureSize, int keepBytes, int periodMs)
-        : JavaReader(vm, "geode-output-mix"), size_(std::min(keepBytes, captureSize)), period_(periodMs) {
-        jclass type = env->GetObjectClass(visualizer);
-        getWaveForm_ = method(env, type, "getWaveForm", "([B)I");
-        setEnabled_ = method(env, type, "setEnabled", "(Z)I");
-        release_ = method(env, type, "release", "()V");
-        env->DeleteLocalRef(type);
-        visualizer_ = env->NewGlobalRef(visualizer);
-        // getWaveForm fills a whole capture whatever the array's length, so the array holds one.
-        jbyteArray array = env->NewByteArray(captureSize);
-        cleared(env);
-        if (array) {
-            array_ = static_cast<jbyteArray>(env->NewGlobalRef(array));
-            env->DeleteLocalRef(array);
-        }
-    }
-
-    bool ready() const { return visualizer_ && array_ && getWaveForm_ && setEnabled_ && release_ && size_ > 0; }
-
-    int read(void* data, int capacity) override {
-        {
-            std::unique_lock<std::mutex> lock(waitLock_);
-            if (wake_.wait_until(lock, next_, [this] { return interrupted_; })) return 0;
-            next_ = std::chrono::steady_clock::now() + period_;
-        }
-        if (!env_ || !visualizer_) return -1;
-        const jint status = env_->CallIntMethod(visualizer_, getWaveForm_, array_);
-        if (cleared(env_)) return -1;
-        // A capture the effect could not give this time is skipped, as the listener skipped it.
-        if (status != kVisualizerSuccess) return 0;
-        const int n = std::min(size_, capacity);
-        env_->GetByteArrayRegion(array_, 0, n, static_cast<jbyte*>(data));
-        return cleared(env_) ? -1 : n;
-    }
-
-    void interrupt() override {
-        {
-            std::lock_guard<std::mutex> lock(waitLock_);
-            interrupted_ = true;
-        }
-        wake_.notify_all();
-    }
-
-private:
-    void release(JNIEnv* env) override {
-        if (visualizer_) {
-            if (setEnabled_) env->CallIntMethod(visualizer_, setEnabled_, JNI_FALSE);
-            cleared(env);
-            if (release_) env->CallVoidMethod(visualizer_, release_);
-            cleared(env);
-            env->DeleteGlobalRef(visualizer_);
-        }
-        if (array_) env->DeleteGlobalRef(array_);
-        visualizer_ = nullptr;
-        array_ = nullptr;
-    }
-
-    int size_;
-    std::chrono::milliseconds period_;
-    jobject visualizer_ = nullptr;
-    jbyteArray array_ = nullptr;
-    jmethodID getWaveForm_ = nullptr;
-    jmethodID setEnabled_ = nullptr;
-    jmethodID release_ = nullptr;
-    std::mutex waitLock_;
-    std::condition_variable wake_;
-    bool interrupted_ = false;
-    std::chrono::steady_clock::time_point next_{};
 };
 
 JavaVM* vmOf(JNIEnv* env) {
@@ -401,75 +319,8 @@ std::unique_ptr<CaptureReader> playbackCaptureReader(JNIEnv* env, jobject projec
     return made;
 }
 
-std::unique_ptr<CaptureReader> outputMixReader(JNIEnv* env, int maxBytes, JavaCaptureFormat* format) {
-    JavaVM* vm = vmOf(env);
-    if (!vm || maxBytes <= 0 || !format) return nullptr;
-    if (env->PushLocalFrame(kLocalFrame) != JNI_OK) {
-        cleared(env);
-        return nullptr;
-    }
-    std::unique_ptr<CaptureReader> made;
-    jclass type = findClass(env, "android/media/audiofx/Visualizer");
-    const jmethodID create = method(env, type, "<init>", "(I)V");
-    const jmethodID setEnabled = method(env, type, "setEnabled", "(Z)I");
-    const jmethodID sizeRange = staticMethod(env, type, "getCaptureSizeRange", "()[I");
-    const jmethodID setCaptureSize = method(env, type, "setCaptureSize", "(I)I");
-    const jmethodID setScalingMode = method(env, type, "setScalingMode", "(I)I");
-    const jmethodID samplingRate = method(env, type, "getSamplingRate", "()I");
-    const jmethodID captureSize = method(env, type, "getCaptureSize", "()I");
-    const jmethodID maxCaptureRate = staticMethod(env, type, "getMaxCaptureRate", "()I");
-    const jmethodID release = method(env, type, "release", "()V");
-    const bool found = create && setEnabled && sizeRange && setCaptureSize && setScalingMode && samplingRate &&
-                       captureSize && maxCaptureRate && release;
-    // The constructor throws (UnsupportedOperationException, RuntimeException) on a device that refuses the
-    // output mix or while another app holds it.
-    jobject visualizer = found ? env->NewObject(type, create, kOutputMixSession) : nullptr;
-    if (cleared(env) || !visualizer) {
-        GEODE_LOGW(kTag, "output mix refused");
-        env->PopLocalFrame(nullptr);
-        return nullptr;
-    }
-    // The capture size can only change while the effect is disabled. As played, not normalized: normalized
-    // lifts every capture to full scale, so a quiet passage hit as hard as a drop and room noise never read
-    // as silence.
-    bool ok = true;
-    env->CallIntMethod(visualizer, setEnabled, JNI_FALSE);
-    ok = ok && !cleared(env);
-    auto range = ok ? static_cast<jintArray>(env->CallStaticObjectMethod(type, sizeRange)) : nullptr;
-    ok = ok && !cleared(env) && range && env->GetArrayLength(range) >= 2;
-    jint bounds[2] = {0, 0};
-    if (ok) env->GetIntArrayRegion(range, 0, 2, bounds);
-    ok = ok && !cleared(env);
-    if (ok) env->CallIntMethod(visualizer, setCaptureSize, std::min(bounds[1], static_cast<jint>(maxBytes)));
-    ok = ok && !cleared(env);
-    if (ok) env->CallIntMethod(visualizer, setScalingMode, kScalingAsPlayed);
-    ok = ok && !cleared(env);
-    const jint size = ok ? env->CallIntMethod(visualizer, captureSize) : 0;
-    ok = ok && !cleared(env) && size > 0;
-    const jint rateMhz = ok ? env->CallIntMethod(visualizer, samplingRate) : 0;
-    ok = ok && !cleared(env);
-    const jint captureRateMhz = ok ? env->CallStaticIntMethod(type, maxCaptureRate) : 0;
-    ok = ok && !cleared(env);
-    if (ok) env->CallIntMethod(visualizer, setEnabled, JNI_TRUE);
-    ok = ok && !cleared(env);
-    if (ok) {
-        const int keep = std::min(static_cast<int>(size), maxBytes);
-        const int periodMs = kMilli * kMilli / (captureRateMhz > 0 ? captureRateMhz : kFallbackCaptureRateMhz);
-        auto reader = std::make_unique<VisualizerReader>(vm, env, visualizer, size, keep, std::max(periodMs, 1));
-        if (reader->ready()) {
-            const int rateHz = rateMhz / kMilli > 0 ? rateMhz / kMilli : kFallbackRateHz;
-            *format = JavaCaptureFormat{rateHz, 1, kEncodingPcm8, keep};
-            made = std::move(reader);
-        } else {
-            reader->end();  // disables and releases the effect
-        }
-    } else {
-        GEODE_LOGW(kTag, "output mix setup failed");
-        env->CallVoidMethod(visualizer, release);
-        cleared(env);
-    }
-    env->PopLocalFrame(nullptr);
-    return made;
+std::unique_ptr<CaptureReader> outputMixReader(JNIEnv*, int, JavaCaptureFormat*) {
+    return nullptr;
 }
 
 }  // namespace geode::audio::ingest

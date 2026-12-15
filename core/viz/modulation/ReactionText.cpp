@@ -3,7 +3,6 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
-#include <vector>
 
 #include "viz/modulation/ModTargets.hpp"
 #include "viz/modulation/Reactions.hpp"
@@ -37,26 +36,68 @@ std::string_view trim(std::string_view s) {
     return s;
 }
 
-// Lines end at "\r\n", "\n" or "\r".
-std::vector<std::string_view> linesOf(std::string_view text) {
-    std::vector<std::string_view> lines;
-    size_t start = 0;
-    for (size_t i = 0; i < text.size(); ++i) {
-        if (text[i] != '\n' && text[i] != '\r') continue;
-        lines.push_back(text.substr(start, i - start));
-        if (text[i] == '\r' && i + 1 < text.size() && text[i + 1] == '\n') ++i;
-        start = i + 1;
+// Lines end at "\r\n", "\n" or "\r". Read one at a time: the text is a restored preference, and a vector of its lines
+// would be as long as whoever wrote the backup liked.
+class Lines {
+public:
+    explicit Lines(std::string_view text) : text_(text) {}
+
+    bool next(std::string_view& line) {
+        if (done_) return false;
+        size_t i = start_;
+        while (i < text_.size() && text_[i] != '\n' && text_[i] != '\r') ++i;
+        line = text_.substr(start_, i - start_);
+        if (i >= text_.size()) {
+            done_ = true;
+            return true;
+        }
+        if (text_[i] == '\r' && i + 1 < text_.size() && text_[i + 1] == '\n') ++i;
+        start_ = i + 1;
+        return true;
     }
-    lines.push_back(text.substr(start));
-    return lines;
+
+private:
+    std::string_view text_;
+    size_t start_ = 0;
+    bool done_ = false;
+};
+
+std::string_view firstLine(std::string_view text) {
+    std::string_view line;
+    Lines(text).next(line);
+    return line;
 }
 
-std::vector<std::string_view> fieldsOf(std::string_view line) {
-    std::vector<std::string_view> fields;
+// Whether the text is small enough to be a saved list at all; one that is not reads as no list.
+bool bounded(std::string_view text) {
+    if (text.size() > kMaxTextBytes) return false;
+    size_t lines = 0;
+    std::string_view line;
+    for (Lines all(text); all.next(line);) {
+        if (++lines > kMaxLines) return false;
+    }
+    return true;
+}
+
+bool isListText(std::string_view text) { return bounded(text) && trim(firstLine(text)) == kVersion; }
+
+// A line's fields, in place: no line this build reads has more than a response's, so one with more (or one longer
+// than any line written) has `count` 0 and is dropped like any other line of the wrong shape.
+struct Fields {
+    std::array<std::string_view, kResponseFields> f{};
+    size_t count = 0;
+    size_t size() const { return count; }
+    std::string_view operator[](size_t i) const { return f[i]; }
+};
+
+Fields fieldsOf(std::string_view line) {
+    Fields fields;
+    if (line.size() > kMaxLineBytes) return fields;
     size_t start = 0;
     for (size_t i = 0; i <= line.size(); ++i) {
         if (i < line.size() && line[i] != '|') continue;
-        fields.push_back(line.substr(start, i - start));
+        if (fields.count == fields.f.size()) return Fields{};
+        fields.f[fields.count++] = line.substr(start, i - start);
         start = i + 1;
     }
     return fields;
@@ -99,7 +140,7 @@ float number(std::string_view field, float fallback) {
 float clampTo(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
 bool decodeRoute(std::string_view line, float* out) {
-    const std::vector<std::string_view> f = fieldsOf(line);
+    const Fields f = fieldsOf(line);
     if (f.size() != kFields) return false;
     const int source = sourceNamed(f[1]);
     const int target = targetNamed(f[2]);
@@ -156,21 +197,25 @@ std::string encode(const float* routes, int routeCount) {
 }
 
 int decode(std::string_view text, float* out) {
-    const std::vector<std::string_view> lines = linesOf(text);
-    if (trim(lines.front()) != kVersion) return -1;
+    if (!isListText(text)) return -1;
     int count = 0;
-    for (size_t i = 1; i < lines.size() && count < ReactionEngine::kRoutes; ++i) {
-        const std::string_view line = trim(lines[i]);
+    Lines lines(text);
+    std::string_view raw;
+    lines.next(raw);
+    while (count < ReactionEngine::kRoutes && lines.next(raw)) {
+        const std::string_view line = trim(raw);
         if (line.empty()) continue;
         if (decodeRoute(line, out + static_cast<size_t>(count) * kFloats)) ++count;
     }
     return count;
 }
 
-bool isList(std::string_view text) { return trim(linesOf(text).front()) == kVersion; }
+bool isList(std::string_view text) { return isListText(text); }
 
 bool autoMarked(std::string_view text) {
-    for (const std::string_view line : linesOf(text)) {
+    if (!bounded(text)) return false;
+    std::string_view line;
+    for (Lines lines(text); lines.next(line);) {
         if (trim(line) == kAutoLine) return true;
     }
     return false;
@@ -235,10 +280,12 @@ std::string encodeResponses(const responder::Config& config) {
 
 void decodeResponses(std::string_view text, responder::Config& config) {
     config = responder::Config{};
-    const std::vector<std::string_view> lines = linesOf(text);
-    if (trim(lines.front()) != kVersion) return;
-    for (size_t i = 1; i < lines.size(); ++i) {
-        const std::vector<std::string_view> f = fieldsOf(trim(lines[i]));
+    if (!isListText(text)) return;
+    Lines lines(text);
+    std::string_view raw;
+    lines.next(raw);
+    while (lines.next(raw)) {
+        const Fields f = fieldsOf(trim(raw));
         if (f.size() == 2 && f[0] == "gate") {
             // Saved by a build whose rows held back the style's routes; the rows no longer do, so it means nothing.
         } else if (f.size() == 3 && f[0] == "mute") {

@@ -16,10 +16,20 @@ bool DspProcessor::configure(int sampleRate, int channels) {
     DspChain* target = nullptr;
     if (runs) {
         std::lock_guard<std::mutex> lock(mutex_);
-        for (auto& chain : chains_) {
-            if (chain->sampleRate() == sampleRate && chain->channels() == channels) target = chain.get();
-        }
-        if (!target) {
+        const auto hit = std::find_if(chains_.begin(), chains_.end(), [&](const std::unique_ptr<DspChain>& chain) {
+            return chain->sampleRate() == sampleRate && chain->channels() == channels;
+        });
+        if (hit != chains_.end()) {
+            // Most recently configured last, so the front is the one to evict.
+            std::rotate(hit, hit + 1, chains_.end());
+            target = chains_.back().get();
+        } else {
+            // The live chain may still drain through process() until the next flush(); every other chain is
+            // idle (an unflushed staged one is replaced by this call), and the setters hold mutex_ too.
+            const DspChain* live = live_.load(std::memory_order_acquire);
+            for (auto it = chains_.begin(); chains_.size() >= kMaxChains && it != chains_.end();) {
+                it = it->get() == live ? it + 1 : chains_.erase(it);
+            }
             // Built here, on the playback thread at configure time, never in process().
             chains_.push_back(std::make_unique<DspChain>(sampleRate, channels));
             target = chains_.back().get();
@@ -131,6 +141,11 @@ int DspProcessor::liveChannels() const {
 int DspProcessor::liveSampleRate() const {
     const DspChain* chain = live_.load(std::memory_order_acquire);
     return chain ? chain->sampleRate() : 0;
+}
+
+size_t DspProcessor::chainCount() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return chains_.size();
 }
 
 void DspProcessor::applyTo(DspChain& chain, const Settings& s) {

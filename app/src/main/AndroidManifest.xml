@@ -105,6 +105,16 @@
         </intent>
     </queries>
 
+    <!-- Guards the presets FileProvider below. Declared, never requested: the app reaches its own
+         provider without it, and a signature permission is granted to no one else. -->
+    <permission
+        android:name="${applicationId}.permission.PRESET_FILES"
+        android:protectionLevel="signature" />
+
+    <!-- allowBackup stays on: what the user made here (presets, playlists, templates, settings) lives
+         only on the device, and Auto Backup is how it reaches a new phone. The app keeps no account,
+         password or token; what must not travel is excluded in backup_rules.xml and
+         data_extraction_rules.xml (BackupRulesCoverageTest). -->
     <application
         android:name=".GeodeApp"
         android:allowBackup="true"
@@ -116,14 +126,18 @@
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:localeConfig="@xml/locales_config"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:theme="@android:style/Theme.Material.NoActionBar"
+        tools:ignore="MissingIntentFilterForMediaSearch">
+        <!-- No activity takes MEDIA_PLAY_FROM_SEARCH: an activity cannot tell who sent it. Voice search
+             reaches PlaybackService's session, which checks the caller. -->
         <!-- Fixed-30 live pacing: no OEM FPS override/downscaling and no adaptive Game Mode promise. -->
         <meta-data
             android:name="android.game_mode_config"
             android:resource="@xml/game_mode_config" />
         <!--
-          singleTask: one GeodeGameActivity, so a geode:// link or a voice search from another app's
+          singleTask: one GeodeGameActivity, so a geode:// link or a file opened from another app's
           task reaches the running one through onNewIntent instead of stacking a second activity
           with its own GL context and player session.
         -->
@@ -175,12 +189,9 @@
                 <data android:mimeType="application/ogg" />
                 <data android:mimeType="application/x-flac" />
             </intent-filter>
-            <!-- Voice search: "play <something> on Geode" arrives here
-                 with a query, and the activity plays the first library match. -->
-            <intent-filter>
-                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
+            <!-- No MEDIA_PLAY_FROM_SEARCH filter: an activity cannot tell who sent an intent, so a
+                 voice search here would let any app play library matches by query. "Play X" reaches
+                 PlaybackService's session instead, where LibraryAccess decides who may ask. -->
         </activity>
 
         <!--
@@ -191,9 +202,10 @@
           Exported, unlike every other component here, because the things that
           drive it are other processes: the notification and the lock screen,
           Bluetooth and wired headset buttons, watches, Android Auto. The
-          MediaSession is the only surface any of them reach, and it exposes
-          transport and the current track's own tags — nothing else, and
-          nothing off the device (the app's only internet use is Cast to TV).
+          MediaSession is the only surface any of them reach, and what each gets
+          from it is decided there (playback.LibraryAccess): the system's own
+          surfaces the track's tags and the library, any other app the transport
+          alone. Nothing leaves the device (the app's only internet use is Cast to TV).
         -->
         <service
             android:name=".playback.PlaybackService"
@@ -300,10 +312,12 @@
             </intent-filter>
         </service>
 
-        <!-- Home-screen widget: artwork, title and transport, driven by the playback service's session. -->
+        <!-- Home-screen widget: artwork, title and transport, driven by the playback service's session.
+             Not exported: its broadcasts come from the system's widget service, which reaches
+             unexported receivers; no other app has a reason to send it one. -->
         <receiver
             android:name=".widget.NowPlayingWidgetReceiver"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/widget_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -346,12 +360,16 @@
 
         <!-- Sharing a preset too long to be a link sends its .json; a raw
              file:// uri cannot leave the app, so it goes out through here.
-             Scoped to the presets directory alone (preset_paths.xml). -->
+             Scoped to the presets directory alone (preset_paths.xml). Not exported, and behind a
+             signature permission no other app can hold: the only way in is the one-file read grant
+             the share intent carries. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.presets"
             android:exported="false"
-            android:grantUriPermissions="true">
+            android:grantUriPermissions="true"
+            android:readPermission="${applicationId}.permission.PRESET_FILES"
+            android:writePermission="${applicationId}.permission.PRESET_FILES">
             <meta-data
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/preset_paths" />

@@ -365,6 +365,8 @@ library_search_test | stub | core/tests/library_search_test.cpp core/library/Sea
 lyrics_test | stub | core/tests/lyrics_test.cpp core/library/Lyrics.cpp core/api/geode_lyrics_api.cpp |
 # A picked playlist file (core/library/Playlist): M3U, PLS and XSPF, names, durations, the DOCTYPE refusal.
 playlist_test | stub | core/tests/playlist_test.cpp core/library/Playlist.cpp core/api/geode_playlist_api.cpp |
+# The budget a tag read runs under (core/library/Tags.hpp): TagLib is not built for the host, the budget is.
+tags_budget_test | core | core/tests/tags_budget_test.cpp |
 # A Studio project's kind and edit (core/studio): saved edits read back the same, in order, with old
 # defaults; newer or unknown files are refused; a new project holds its song and its look.
 studio_edit_test | stub | core/tests/studio_edit_test.cpp core/studio/StudioEdit.cpp core/api/geode_studio_api.cpp \
@@ -416,7 +418,7 @@ cast_same_visual_test | stub | core/tests/cast_same_visual_test.cpp core/api/geo
 # Show on a computer: the browser link's routes and token check, every response head, the codecs from the init segment, the page's files, the share's state, the browser's live feed, WebRTC's signalling and the link maker.
 link_share_test | stub | core/tests/link_share_test.cpp core/api/geode_link_api.cpp core/viz/frame/LinkShare.cpp \
     core/util/QrCode.cpp |
-# Its typed path for a computer with no scanner: the code (random, case-free, constant-time compare), one per session, its lifetime, the tries, gap and lock-out, the routes off the token and the C ABI.
+# Its typed path for a computer with no scanner: the code (random, case-free, constant-time compare), one per session, its lifetime, a peer's own tries, gap and lock-out (several addresses cannot lock pairing between them), the routes off the token and the C ABI.
 link_pair_test | stub | core/tests/link_pair_test.cpp core/api/geode_link_api.cpp core/api/geode_link_pair_api.cpp \
     core/viz/frame/LinkShare.cpp core/viz/frame/LinkPair.cpp core/util/QrCode.cpp |
 # Show on a computer over WebRTC (core/viz/frame/WebRtcRule): the encoder's H.264 as sent, the browser's offer read, the LAN-only candidates both ways, the RTP clock.
@@ -568,6 +570,9 @@ dsp_handoff_test | stub | core/tests/dsp_handoff_test.cpp core/api/geode_dsp_api
 # typed calls run them, part frames dropped; plus the encodings and AudioOutNative's event bits, pinned.
 dsp_bytes_test | stub | core/tests/dsp_bytes_test.cpp core/api/geode_dsp_api.cpp core/audio/dsp/DspProcessor.cpp \
     core/audio/dsp/GainStage.cpp core/audio/dsp/Equalizer.cpp core/audio/dsp/Crossfeed.cpp | app/src/main/java/dev/geode/engine/bridge/AudioOutNative.kt
+# The per-format chain cache is bounded: the live chain is never the one dropped, and no setter reaches a freed one.
+dsp_chain_cache_test | stub | core/tests/dsp_chain_cache_test.cpp core/audio/dsp/DspProcessor.cpp \
+    core/audio/dsp/GainStage.cpp core/audio/dsp/Equalizer.cpp core/audio/dsp/Crossfeed.cpp |
 # Which formats the playback DSP runs (16-bit or float, mono or stereo); any other passes through.
 dsp_runs_test | stub | core/tests/dsp_runs_test.cpp core/api/geode_dsp_api.cpp core/audio/dsp/DspProcessor.cpp \
     core/audio/dsp/GainStage.cpp core/audio/dsp/Equalizer.cpp core/audio/dsp/Crossfeed.cpp |
@@ -742,6 +747,7 @@ pcm_ring_kinds_asan | asan-stub | @pcm_ring_kinds_test | | ASAN_OPTIONS=$ASAN_OP
 pcm_tap_asan | asan-stub | @pcm_tap_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 track_feed_asan | asan-stub | @track_feed_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 aiff_header_asan | asan-stub | @aiff_header_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
+dsp_chain_cache_asan | asan-stub | @dsp_chain_cache_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 layer_mix_asan | asan-stub | @layer_mix_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 mic_input_asan | asan | @mic_input_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 capture_pump_asan | asan-fakegl | @capture_pump_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS

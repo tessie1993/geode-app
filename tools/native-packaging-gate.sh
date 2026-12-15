@@ -23,7 +23,7 @@ import zipfile
 
 apk = sys.argv[1]
 abis = {"arm64-v8a", "x86_64"}
-allowed_libraries = {"libgeode.so", "liboboe.so", "libc++_shared.so"}
+allowed_libraries = {"libgeode.so", "liboboe.so", "libc++_shared.so", "libandroidx.graphics.path.so"}
 problems = []
 geode_abis = set()
 seen_entries = set()
@@ -81,7 +81,7 @@ def exported_function_symbols(data, label):
         sh_size = unpack("<Q", data, at + 0x20, label)[0]
         sh_link = unpack("<I", data, at + 0x28, label)[0]
         sh_entsize = unpack("<Q", data, at + 0x38, label)[0]
-        if sh_offset + sh_size > len(data):
+        if sh_type != 8 and sh_offset + sh_size > len(data):  # SHT_NOBITS holds no file bytes
             raise ValueError(f"{label}: section {index} extends past EOF")
         sections.append((sh_type, sh_offset, sh_size, sh_link, sh_entsize))
 
@@ -152,21 +152,22 @@ with zipfile.ZipFile(apk) as archive:
         except ValueError as error:
             fail(str(error))
             continue
-        for required in (
-            "GameActivity_onCreate",
-            "Java_com_google_androidgamesdk_GameActivity_initializeNativeCode",
-            "JNI_OnLoad",
+        # GameActivity's JNI_OnLoad is a weak definition; an app-side strong one would replace it.
+        for required, bindings in (
+            ("GameActivity_onCreate", {1}),
+            ("Java_com_google_androidgamesdk_GameActivity_initializeNativeCode", {1}),
+            ("JNI_OnLoad", {1, 2}),
         ):
             definitions = [symbol for symbol in symbols if symbol[0] == required]
             exported = [
                 symbol for symbol in definitions
-                if symbol[1] == 1  # STB_GLOBAL
+                if symbol[1] in bindings  # STB_GLOBAL, or STB_WEAK where allowed
                 and symbol[2] == 2  # STT_FUNC
                 and symbol[3] == 0  # STV_DEFAULT
             ]
             if len(definitions) != 1 or len(exported) != 1:
                 fail(
-                    f"{label}: expected exactly one exported global/default {required} function; "
+                    f"{label}: expected exactly one exported default-visibility {required} function; "
                     f"found {len(definitions)} defined and {len(exported)} exported"
                 )
             else:

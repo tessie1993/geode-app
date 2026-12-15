@@ -63,8 +63,9 @@ internal fun ShakeToScreenshot(
                     accuracy: Int,
                 ) = Unit
             }
-        // Main-thread callbacks, so the unregister below comes before the handle goes.
-        sensors.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME)
+        // Main-thread callbacks, so the unregister below comes before the handle goes. Delivered in batches: the
+        // samples carry their own times, and fifty wake-ups a second kept the main thread from sleeping.
+        sensors.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME, SHAKE_BATCH_US)
         onPauseOrDispose {
             sensors.unregisterListener(listener)
             TouchNative.shakeDestroy(shake)
@@ -92,3 +93,4 @@ internal fun rememberTapAlong(
 }
 
 private const val NANOS_PER_MILLI = 1_000_000L
+private const val SHAKE_BATCH_US = 200_000

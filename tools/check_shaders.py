@@ -36,6 +36,8 @@ TRANSITION_MARKER = "// __GL_TRANSITION_SOURCE__"
 DEFINES = {
     "fluid_display_frag.glsl": [f"#define LOOK {look}\n" for look in range(9)]
     + [f"#define LOOK {look}\n#define SHADING\n#define BLOOM\n#define SUNRAYS\n" for look in range(9)],
+    # TransitionPrograms: the full composite, and the steady one with no transition, layer or underlay.
+    "composite_frag.glsl": ["", "#define MV_STEADY 1\n"],
 }
 INCLUDE = re.compile(r"^[ \t]*//#include[ \t]+(\w+)[ \t]*$", re.M)
 

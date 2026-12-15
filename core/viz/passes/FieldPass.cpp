@@ -4,12 +4,12 @@
 
 namespace geode::viz {
 
-bool FieldPass::create(const ShaderSource& assets, ProgramBinaryCache* cache, const std::string& vert, std::string* error) {
+bool FieldPass::create(const ShaderSource& assets, StagedPrograms& programs, const std::string& vert, std::string* error) {
     release();
     const auto frag = assets.load("fields_frag.glsl", error);
     if (!frag) return false;
-    uniforms_.reset(program::build(vert, *frag, cache, error));
-    return uniforms_.program() != 0;
+    programs.request("fields", vert, *frag, [this](GLuint program, const std::string&) { uniforms_.reset(program); });
+    return true;
 }
 
 void FieldPass::release() {

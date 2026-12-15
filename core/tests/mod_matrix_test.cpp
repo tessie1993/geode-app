@@ -332,6 +332,35 @@ void envelopeStages() {
     check(finite, "the envelope stays 0..1");
 }
 
+void envelopeKeepsTimeAcrossStages() {
+    ReactSignals probe;
+    probe.step(kick(), 1.0f / 60.0f);
+    if (!probe.hit(ReactSource::Kick)) return;
+    const auto at = [](float dt, int frames) {
+        Engine e;
+        EnvConfig c;
+        c.attack = 0.1f;
+        c.hold = 0.1f;
+        c.decay = 0.2f;
+        c.sustain = 0.0f;
+        c.attackCurve = c.decayCurve = 0.0f;
+        e.doc.envs[0] = c;
+        e.doc.rows[0] = row({SourceKind::Env, 0}, LfoTarget::Zoom, 1.0f);
+        const GeodeSoundFrame quiet{};
+        ReactSignals sig;
+        sig.step(kick(), dt);
+        e.tick(dt, kick(), sig);
+        for (int f = 0; f < frames; ++f) {
+            sig.step(quiet, dt);
+            e.tick(dt, quiet, sig);
+        }
+        return e.envValue(0);
+    };
+    const float coarse = at(0.07f, 3);
+    const float fine = at(0.004f, 69);
+    check(near(coarse, fine, 0.02f), "a stage's overshoot carries into the next, so 0.28 s reads alike at any frame rate");
+}
+
 void auxScalesAndLightIsSlowed() {
     Engine e;
     e.doc.lfos[0] = freeHz(1.0f, ShapePreset::Square);
@@ -379,6 +408,7 @@ int main() {
     delayRiseAndSmooth();
     randomAndChaosStayInRange();
     envelopeStages();
+    envelopeKeepsTimeAcrossStages();
     auxScalesAndLightIsSlowed();
     if (failures == 0) std::printf("mod_matrix_test: ok\n");
     return failures == 0 ? 0 : 1;

@@ -33,7 +33,9 @@ struct Cache {
     int stores = 0;
     int loads = 0;
     int deadStores = 0;
+    int unhintedStores = 0;
     std::vector<GLuint> stored;
+    std::set<GLuint> hinted;
 };
 Cache cache;
 
@@ -88,11 +90,12 @@ GLuint geode::viz::ProgramBinaryCache::load(const ProgramKey&) {
     ++fake::cache.loads;
     return 0;
 }
-void geode::viz::ProgramBinaryCache::markRetrievable(GLuint) {}
+void geode::viz::ProgramBinaryCache::markRetrievable(GLuint program) { fake::cache.hinted.insert(program); }
 void geode::viz::ProgramBinaryCache::store(const ProgramKey&, GLuint program) {
     ++fake::cache.stores;
     if (fake::gl.programs.count(program) == 0) ++fake::cache.deadStores;
     fake::cache.stored.push_back(program);
+    if (fake::cache.hinted.count(program) == 0) ++fake::cache.unhintedStores;
 }
 
 namespace {
@@ -274,6 +277,48 @@ void theSameSourcesAreOneProgram() {
     stager.clear();
 }
 
+void aLaterCachedRequestTakesTheCache() {
+    fake::reset();
+    ProgramBinaryCache cache;
+    ProgramStager stager{&cache};
+    stager.onContext(true);
+    for (const bool cached : {false, true}) {
+        const ProgramStager::Attempt open(stager);
+        std::string error;
+        bool placeholder = false;
+        glDeleteProgram(stager.obtain(pair(0), &error, &placeholder, cached));
+    }
+    for (int i = 0; i < 4; ++i) stepFreely(stager);
+    check(fake::cache.loads + fake::cache.stores > 0, "a pair first asked for uncached joins the cache when asked for cached");
+    stager.clear();
+}
+
+void aBuildStartedUncachedIsNotStored() {
+    fake::reset();
+    ProgramBinaryCache cache;
+    ProgramStager stager{&cache};
+    stager.onContext(true);
+    std::vector<GLuint> got;
+    fake::gl.completes = false;
+    {
+        const ProgramStager::Attempt open(stager);
+        got.push_back(stager.obtain(pair(0), nullptr, nullptr, false));
+    }
+    stepFreely(stager);
+    check(fake::gl.links == 1, "the uncached build is in flight");
+    {
+        const ProgramStager::Attempt open(stager);
+        got.push_back(stager.obtain(pair(0), nullptr, nullptr, true));
+    }
+    fake::gl.completes = true;
+    for (const GLuint program : fake::gl.programs) fake::gl.complete.insert(program);
+    for (int i = 0; i < 6; ++i) stepFreely(stager);
+    check(fake::cache.unhintedStores == 0, "only a program linked as retrievable is stored");
+    check(fake::cache.stores == 1, "the cached copy is stored");
+    for (const GLuint program : got) glDeleteProgram(program);
+    stager.clear();
+}
+
 }  // namespace
 
 int main() {
@@ -284,6 +329,8 @@ int main() {
     clearDropsOwedStoresWithTheirPrograms();
     aBlockingCompileDoesNotStoreOnItsOwnStep();
     theSameSourcesAreOneProgram();
+    aLaterCachedRequestTakesTheCache();
+    aBuildStartedUncachedIsNotStored();
     if (failures != 0) {
         std::printf("program_stager_test: %d failure(s)\n", failures);
         return 1;

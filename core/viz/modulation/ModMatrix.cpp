@@ -246,35 +246,36 @@ void Engine::tickEnv(int i, float dt, const ReactSignals& signals) {
     // A stage of no length passes in the same frame; five stages, so five turns at most.
     for (int turn = 0; turn < 5; ++turn) {
         const auto progress = [&s](float seconds) { return seconds > 1e-4f ? s.t / seconds : 1.0f; };
-        const auto next = [&s](Stage stage) {
+        // The time past a stage's end is the next stage's start, so a stage lasts as long at any frame rate.
+        const auto next = [&s](Stage stage, float seconds) {
             s.stage = stage;
-            s.t = 0.0f;
+            s.t = seconds > 1e-4f ? std::max(s.t - seconds, 0.0f) : s.t;
         };
         if (s.stage == Stage::Attack) {
             const float x = progress(c.attack);
             s.level = s.from + (1.0f - s.from) * bend(x, c.attackCurve);
             if (x < 1.0f) break;
-            next(Stage::Hold);
+            next(Stage::Hold, c.attack);
         } else if (s.stage == Stage::Hold) {
             s.level = 1.0f;
             if (progress(c.hold) < 1.0f) break;
-            next(Stage::Decay);
+            next(Stage::Decay, c.hold);
         } else if (s.stage == Stage::Decay) {
             const float x = progress(c.decay);
             s.level = 1.0f + (sustain - 1.0f) * bend(x, c.decayCurve);
             if (x < 1.0f) break;
-            next(Stage::Sustain);
+            next(Stage::Sustain, c.decay);
         } else if (s.stage == Stage::Sustain) {
             s.level = sustain;
             if (s.gate) break;
             s.from = s.level;
-            next(Stage::Release);
+            next(Stage::Release, s.t);
         } else if (s.stage == Stage::Release) {
             const float x = progress(c.release);
             s.level = s.from * (1.0f - bend(x, c.releaseCurve));
             if (x < 1.0f) break;
             s.level = 0.0f;
-            next(Stage::Idle);
+            next(Stage::Idle, c.release);
         } else {
             s.level = 0.0f;
             break;

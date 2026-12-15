@@ -39,6 +39,7 @@ void main() {
     float t = 0.05 + hash13(vec3(gl_FragCoord.xy, 5.0)) * 0.05;
     vec3 acc = vec3(0.0);
     float rings = 0.0;
+    float pace = float(GH_STEPS) / clamp(uSteps, 1.0, float(GH_STEPS));
     for (int i = 0; i < GH_STEPS; i++) {
         if (float(i) >= uSteps) break;
         vec3 p = ro + rd * t;
@@ -46,7 +47,7 @@ void main() {
         float ad = abs(f.foamD);
         // Inside the bore step by the bore's distance; among the shells, by the
         // distance to the nearest one either side, floored so the walk goes on.
-        float stepLen = f.mask < 0.5 ? max(f.d, 0.03) : max(ad * 0.8, 0.025);
+        float stepLen = pace * (f.mask < 0.5 ? max(f.d, 0.03) : max(ad * 0.8, 0.025));
         float trap = foamSat(sqrt(min(f.orb.w, FOAM_TRAP_FAR)) * 0.75);
         float shell = exp(-ad * 45.0) * f.mask;
         acc += foamColor(0.2 + 0.6 * trap) * shell * stepLen * (0.5 + 0.9 * sndSpectrum(trap)) * exp(-0.12 * t / gFoamReach);

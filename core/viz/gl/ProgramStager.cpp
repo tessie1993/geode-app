@@ -53,17 +53,25 @@ void ProgramStager::onContext(bool parallelCompile) {
 }
 
 ProgramStager::Entry& ProgramStager::entryFor(const std::vector<ShaderStage>& stages, bool cached) {
+    Entry* found = nullptr;
     for (auto& entry : entries_) {
-        if (sameStages(entry.stages, stages)) return entry;
+        if (sameStages(entry.stages, stages)) {
+            found = &entry;
+            break;
+        }
     }
-    Entry entry;
-    entry.stages = stages;
-    // The same key program::build uses, so staged and inline builds share binaries.
-    if (cached && cache_ && stages.size() == 2 && stages[0].type == GL_VERTEX_SHADER && stages[1].type == GL_FRAGMENT_SHADER) {
-        entry.cacheKey = cache_->keyFor(stages[0].source, stages[1].source);
+    if (!found) {
+        entries_.emplace_back();
+        found = &entries_.back();
+        found->stages = stages;
     }
-    entries_.push_back(std::move(entry));
-    return entries_.back();
+    // The same key program::build uses, so staged and inline builds share binaries. A pair first asked for uncached
+    // takes the key when a later request wants the cache.
+    if (cached && !found->cacheKey && cache_ && stages.size() == 2 && stages[0].type == GL_VERTEX_SHADER &&
+        stages[1].type == GL_FRAGMENT_SHADER) {
+        found->cacheKey = cache_->keyFor(stages[0].source, stages[1].source);
+    }
+    return *found;
 }
 
 GLuint ProgramStager::obtain(const std::vector<ShaderStage>& stages, std::string* error, bool* placeholder, bool cached) {
@@ -123,7 +131,10 @@ ProgramStager::Job ProgramStager::kick(const Entry& entry) const {
         glAttachShader(job.program, shader);
         job.shaders.push_back(shader);
     }
-    if (entry.cacheKey) cache_->markRetrievable(job.program);
+    if (entry.cacheKey) {
+        cache_->markRetrievable(job.program);
+        job.retrievable = true;
+    }
     // With the parallel extension none of these calls waits; the status queries in finish() would.
     glLinkProgram(job.program);
     return job;
@@ -162,7 +173,7 @@ void ProgramStager::finish(Entry& entry, Job job) {
         entry.queued = 0;
         return;
     }
-    if (entry.cacheKey && !entry.stored) {
+    if (job.retrievable && !entry.stored) {
         entry.stored = true;
         entry.unstored = job.program;
     }

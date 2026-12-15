@@ -162,6 +162,12 @@ android {
         }
     }
 
+    // Fake billing (and its tester code) is compiled into debug and sideload only; src/release binds Play alone.
+    sourceSets {
+        named("debug") { kotlin.directories += "src/fakeBilling/java" }
+        named("sideload") { kotlin.directories += "src/fakeBilling/java" }
+    }
+
     // Builds libgeode.so from the root CMakeLists.txt; liboboe.so comes prebuilt
     // from the Oboe AAR (Prefab), and libgeode.so links it.
     externalNativeBuild {

@@ -13,15 +13,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** What the fake's next purchase does. The debug panel on the paywall switches between these. */
-enum class FakePurchaseOutcome {
-    SUCCEED,
-    PENDING,
-    CANCEL,
-    FAIL_NETWORK,
-    FAIL_UNAVAILABLE,
-}
-
 /**
  * [BillingRepository] with no Play Store behind it: what debug builds run (their `.debug`
  * application id is unknown to Play Console, so real billing could not work there anyway) and what
@@ -45,22 +36,23 @@ class FakeBillingRepository(
     requiresTesterCode: Boolean = false,
     /** Whether a typed code is the tester code; tests pass their own so the real one stays out of the repo. */
     private val isTesterCode: (String) -> Boolean = TesterCode::matches,
-) : BillingRepository {
+) : BillingRepository,
+    DebugBilling {
     private val isPro = MutableStateFlow(store.load().owned)
 
     private val unlocked = MutableStateFlow(!requiresTesterCode || isPro.value)
 
     /** Whether the tester code was entered (or never needed): the debug controls and purchases work. */
-    val testerUnlocked: StateFlow<Boolean> = unlocked.asStateFlow()
+    override val testerUnlocked: StateFlow<Boolean> = unlocked.asStateFlow()
     private val productState = MutableStateFlow<ProductLoad>(ProductLoad.Loading)
     private val status = MutableStateFlow<PurchaseStatus>(PurchaseStatus.Idle)
 
     /** What the next [launchPurchase] does. */
-    val nextOutcome = MutableStateFlow(FakePurchaseOutcome.SUCCEED)
+    override val nextOutcome = MutableStateFlow(FakePurchaseOutcome.SUCCEED)
 
     /** True while a simulated pending payment is waiting for [completePending]. */
     private val pending = MutableStateFlow(false)
-    val hasPending: StateFlow<Boolean> = pending.asStateFlow()
+    override val hasPending: StateFlow<Boolean> = pending.asStateFlow()
 
     override fun isProStream(): Flow<Boolean> = isPro.asStateFlow()
 
@@ -118,7 +110,7 @@ class FakeBillingRepository(
     }
 
     /** Simulates the slow payment clearing, as Play would report it on the next refresh. */
-    fun completePending() {
+    override fun completePending() {
         if (!pending.value) return
         pending.value = false
         setOwned(true)
@@ -126,7 +118,7 @@ class FakeBillingRepository(
     }
 
     /** The tester code: right, and Pro is granted and the debug controls open. False when it is wrong. */
-    fun unlockWithCode(code: String): Boolean {
+    override fun unlockWithCode(code: String): Boolean {
         if (!isTesterCode(code)) return false
         unlocked.value = true
         setOwned(true)
@@ -134,7 +126,7 @@ class FakeBillingRepository(
     }
 
     /** Grants or revokes Pro outright: the debug toggle, and a refund in tests. */
-    fun setOwned(owned: Boolean) {
+    override fun setOwned(owned: Boolean) {
         store.save(CachedEntitlement(owned = owned, verifiedAtMs = clock.nowMs()))
         isPro.value = owned
     }

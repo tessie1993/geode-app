@@ -151,6 +151,8 @@ class Stage(
     private var stillThen: ((Bitmap) -> Unit)? = null
     private var windowed = false
     private var stillReading = false
+    private var stillAsked = 0
+    private var stillReadyFor = -1
     private var posted = false
     private var pollUntilMs = 0L
     private var eventFd: ParcelFileDescriptor? = null
@@ -233,6 +235,7 @@ class Stage(
     /** The next finished visual (no app UI), handed to [then] on the main thread. */
     fun requestStill(then: (Bitmap) -> Unit) {
         stillThen = then
+        stillAsked++
         StageNative.stageStillRequest(handle)
         poll()
     }
@@ -407,14 +410,25 @@ class Stage(
 
     /** The still to whoever asked; one that cannot be read is asked for again. */
     private fun deliverStill(h: Long) {
-        if (stillThen == null || stillReading) return
+        if (stillThen == null) return
+        if (stillReading) {
+            stillReadyFor = stillAsked
+            return
+        }
         stillReading = true
+        stillReadyFor = -1
+        val asked = stillAsked
         thread(name = "GeodeStill", isDaemon = true) {
             val still = readStill(h)
             main.post {
                 stillReading = false
                 val then = stillThen
                 if (handle != h || then == null) return@post
+                if (asked != stillAsked) {
+                    // Asked for again mid-read: this frame is the older request's; a frame readied for the latest ask is read now.
+                    if (stillReadyFor == stillAsked) deliverStill(h)
+                    return@post
+                }
                 if (still == null) {
                     StageNative.stageStillRequest(h)
                     return@post

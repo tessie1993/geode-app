@@ -82,6 +82,7 @@ private:
     struct Job {
         GLuint program = 0;
         std::vector<GLuint> shaders;
+        bool retrievable = false;
     };
     struct Entry {
         std::vector<ShaderStage> stages;

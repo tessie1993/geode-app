@@ -161,10 +161,11 @@ class CaptureControllerEndTest {
     // #1528: the session-0 output mix (a Visualizer) heard those apps anyway. No seam is left to open it through.
     @Test
     fun noOutputMixCanBeOpened() {
-        val seam = CaptureNatives::class.java.methods.map { it.name }.toSet()
-        assertEquals(setOf("micActive", "getCapturing", "getQuiet", "startCapture", "stopCapture"), seam)
-        val natives = (IngestNative::class.java.declaredMethods + CastNative::class.java.declaredMethods).map { it.name }
-        assertEquals(emptyList<String>(), natives.filter { it.contains("mix", ignoreCase = true) || it.contains("DeviceRing") })
+        val seam = CaptureNatives::class.java.methods
+        assertEquals(setOf("micActive", "getCapturing", "getQuiet", "startCapture", "stopCapture"), seam.map { it.name }.toSet())
+        val natives = IngestNative::class.java.declaredMethods + CastNative::class.java.declaredMethods
+        val mixes = natives.map { it.name }.filter { it.contains("mix", ignoreCase = true) || it.contains("DeviceRing") }
+        assertEquals(emptyList<String>(), mixes)
         assertTrue(runCatching { Class.forName("dev.geode.audio.OutputMixCapture") }.isFailure)
     }
 

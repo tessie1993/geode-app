@@ -247,6 +247,32 @@ void aLibraryTransitionNeverCompilesOnTheFramePath() {
     check(fake::gl.compiles == before + 4, "taking a compiled program from the stager compiles nothing");
 }
 
+// Kills the steady composite (no transition, layer or underlay) compiling on a frame, a frame drawn with a program
+// that is not there yet, and an export waiting for it.
+void theSteadyProgramIsBuiltOffTheFramePath() {
+    fake::newContext();
+    const ShaderSource source(&assets);
+    TransitionPrograms programs(source, nullptr);
+    std::string error;
+    programs.create(kVert, &error);
+    UniformCache& base = programs.programFor("fade");
+    const int before = fake::gl.compiles;
+    for (int frame = 0; frame < 30; ++frame) check(&programs.steady(base) == &base, "until it is built the full program answers");
+    check(fake::gl.compiles == before && programs.staging(), "asking for it compiles nothing on the frame");
+    settle(programs);
+    UniformCache& steady = programs.steady(base);
+    check(&steady != &base && steady.program() != 0 && steady.program() != base.program(), "once built it is its own program");
+    check(fake::gl.compiles == before + 2, "it was compiled once");
+    check(&programs.steady(base) == &steady && fake::gl.compiles == before + 2, "and is not built again");
+
+    fake::newContext();
+    TransitionPrograms exported(source, nullptr);
+    exported.create(kVert, &error);
+    exported.setStaged(false);
+    UniformCache& full = exported.programFor("fade");
+    check(&exported.steady(full) != &full, "an export has it the frame it asks");
+}
+
 // Kills an export losing its library transitions: an offscreen export draws every frame as it was asked for,
 // so it builds a transition's program inline when it starts instead of crossfading while the stager works.
 void anExportBuildsItsTransitionInline() {
@@ -909,6 +935,7 @@ void anOrphanedPickDoesNotLingerInTheStager() {
 
 int main() {
     aLibraryTransitionNeverCompilesOnTheFramePath();
+    theSteadyProgramIsBuiltOffTheFramePath();
     anExportBuildsItsTransitionInline();
     releaseDeletesWhatTheStagerHolds();
     aTransitionThatFailsToBuildIsTriedOncePerContext();

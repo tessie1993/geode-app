@@ -151,7 +151,7 @@ void main() {
         vec3 p = ro + rd * hitT;
         vec3 n = bulbNormal(p, bulbEps(hitT));
         float ndv = max(dot(n, -rd), 0.0);
-        float ao = bulbStepAO(used);
+        float ao = clamp(1.0 - used / 96.0 * 1.3, 0.18, 1.0);
         vec3 metal = mix(vec3(0.9, 0.92, 0.95), tone(gHue + 0.1), 0.12);
         float fres = 0.75 + 0.25 * pow(max(1.0 - ndv, 0.0), 4.0);
         col = studio(reflect(rd, n)) * metal * fres * ao;
@@ -159,7 +159,7 @@ void main() {
         col += tone(gHue + 0.6 + 0.5 * ndv + shadeEscape(trap.w)) * ndv * (1.0 - ndv) * 0.35 * ao;
     }
     // The step glow (lib_shade): a halo where a ray crept along the metal, by Bloom.
-    col += tone(gHue + 0.6) * 0.4 * shadeStepGlow(used, uSteps);
+    col += tone(gHue + 0.6) * 0.4 * shadeStepGlow(used, 96.0);
 
     col *= 0.85 + 0.15 * swell;
     fragColor = vec4(grade(col), 1.0);

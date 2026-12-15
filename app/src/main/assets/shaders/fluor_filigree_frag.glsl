@@ -82,7 +82,7 @@ void main() {
     vec2 uv = view();
     fluorSetup();
     strataSetup(vec3(2.0, 0.0, 3.0), 0.0, 0.4, 0.7);
-    gFluorStride = 0.7;
+    gFluorStride = 0.7 * clamp(67.2 / FLUOR_STEPS, 1.0, 2.0);
     vec3 ro;
     vec3 rd;
     camFly(uv, ro, rd);

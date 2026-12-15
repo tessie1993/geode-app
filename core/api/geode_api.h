@@ -1486,17 +1486,12 @@ GEODE_API int             geode_perf_resolution_read(int* out, int capacity);
    is up, never an export or Cast. `rates` are the refresh rates of the stage's display at
    its current resolution (Display.getSupportedModes), `count` of them; NULL or 0 is an unknown display. choices: the
    rates offered, ascending, into out (up to capacity); returns how many: every refresh rate divided by a whole number,
-   30 to 120 (30 and 60 for an unknown display), then GEODE_LIVE_FPS_FOLLOW ("Follow
-   device") always. cap: the stored pick as this display runs it: an offered rate or Follow as it is, anything else
-   the nearest offered rate (the lower on a tie), any other value <= 0 the default. refresh: the refresh rate the
-   window asks the display for while `fps` is the live rate, the lowest of `rates` that shows it evenly; 0 (no
-   preference) for Follow device or a rate no mode shows evenly. */
+   30 to 120 (30 and 60 for an unknown display). cap: the stored pick as this display runs it: an offered rate as it
+   is, anything else the nearest offered rate (the lower on a tie), a value <= 0 the default. */
 #define GEODE_LIVE_FPS_DEFAULT 60
-#define GEODE_LIVE_FPS_FOLLOW (-1)
 #define GEODE_LIVE_FPS_MAX_CHOICES 12
 GEODE_API int             geode_live_fps_choices(const float* rates, int count, int* out, int capacity);
 GEODE_API int             geode_live_fps_cap(int stored_fps, const float* rates, int count);
-GEODE_API float           geode_live_fps_refresh(int fps, const float* rates, int count);
 /* Auto's style timer (core/viz/director/AutoTimer), one per source, process-wide: the wait before the next look is the
  * user's interval plus a random spread drawn per look (a quarter of it, 10 s at most), never shorter than the
  * interval. now_ms is the shell's monotonic clock. restart: a look just went up. due: 1 once the wait is over

@@ -105,12 +105,11 @@ public:
         pacedFps_.store(pacedFps, std::memory_order_relaxed);
         ownCapFps_.store(ownCapFps, std::memory_order_relaxed);
     }
-    // The rate this surface really draws at: its paced rate under its own cap. Follow device has no cap of its
-    // own: its paced rate is the rate, free-running until a vsync says one. The fluid scenes read it.
+    // The rate this surface really draws at: its paced rate under its own cap. A stage with no cap of its
+    // own runs at its paced rate, free-running until a vsync says one. The fluid scenes read it.
     float pacedFps() const {
         const float paced = pacedFps_.load(std::memory_order_relaxed);
         const float own = ownCapFps_.load(std::memory_order_relaxed);
-        if (frame::isLiveFpsFollow(own)) return paced > 0.0f ? paced : 0.0f;
         return frame::effectiveCapFps(paced, own);
     }
     // Export (geode_viz_set_offscreen): every scene is built whole on the frame that first asks for

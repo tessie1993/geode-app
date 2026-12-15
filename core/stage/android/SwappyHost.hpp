@@ -45,7 +45,7 @@ public:
 
     // Stage thread. `owner` swaps through Swappy when Swappy is made and enabled and no other stage holds it; it then
     // holds it until release. Swappy is given the owner's window and the swap interval for its cap first, when they
-    // changed (0: no cap, Follow device, Swappy's pacing off). `revote` is set when Swappy may have voted a frame rate
+    // changed (0: no cap, Swappy's pacing off). `revote` is set when Swappy may have voted a frame rate
     // of its own in this swap (a new window, interval or pacing switch), so the owner states its own vote again.
     Swap swap(const void* owner, ANativeWindow* window, int64_t swapNs, EGLDisplay display, EGLSurface surface, bool& revote);
     // The owner lets go (its pacing stopped, its window went, it ends): Swappy forgets the window. Nothing when it

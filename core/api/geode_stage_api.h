@@ -56,7 +56,7 @@ typedef struct geode_stage_client {
 #define GEODE_STAGE_STATE_MODE_SHIFT         12
 
 /* NULL when the client lacks a function or the thread could not start. cap_fps is the surface's own fps cap
-   (Settings › Performance's, GEODE_LIVE_FPS_FOLLOW; 0 every vsync). */
+   (Settings › Performance's; 0 every vsync). */
 GEODE_API geode_stage* geode_stage_create(int kind, const geode_stage_client* client, float cap_fps);
 /* A window (from ANativeWindow_fromSurface; the stage takes its own reference, the caller keeps and releases
    its own) or NULL when the surface is destroyed. Returns at once, the stage applying it between frames: call it

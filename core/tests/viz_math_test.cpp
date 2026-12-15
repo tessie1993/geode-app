@@ -2209,7 +2209,7 @@ void buildBudgetFollowsThePacer() {
 }
 
 // The rate the slice is sized at is the frame budget's (StageCore's paced rate: whole refresh periods of the rate
-// setting, with or without Swappy), and Follow device's is one period of the mode running.
+// setting, with or without Swappy), and a stage with no cap's is one period of the mode running.
 void buildSliceReadsTheFrameBudgetNotTheCap() {
     constexpr int64_t kPeriod120 = 8'333'333;
     constexpr int64_t kPeriod60 = 16'666'667;
@@ -2217,11 +2217,11 @@ void buildSliceReadsTheFrameBudgetNotTheCap() {
         return budget.budgetNs > 0 ? static_cast<float>(1.0e9 / static_cast<double>(budget.budgetNs)) : 0.0f;
     };
     for (const int64_t period : {kPeriod120, kPeriod60}) {
-        const geode::stage::FrameBudget follow = geode::stage::frameBudget(-1.0f, period, true);
+        const geode::stage::FrameBudget uncapped = geode::stage::frameBudget(0.0f, period, true);
         BuildClock clock;
         clock.frameBegun(0.0);
-        check(clock.slice(stageFps(follow)) <= 0.75 * static_cast<double>(period) * 1e-9 + 1e-12,
-              "Follow device: the slice fits three quarters of one refresh period");
+        check(clock.slice(stageFps(uncapped)) <= 0.75 * static_cast<double>(period) * 1e-9 + 1e-12,
+              "no cap: the slice fits three quarters of one refresh period");
         for (const bool swappy : {true, false}) {
             const geode::stage::FrameBudget paced = geode::stage::frameBudget(30.0f, period, swappy);
             check(std::fabs(clock.slice(stageFps(paced)) - BuildBudget::kMaxSliceSeconds) < 1e-9,

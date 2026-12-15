@@ -16,7 +16,7 @@ data class PerformanceSettings(
      * display scales it up (`core/viz/frame/Quality`).
      */
     val resolution: Int,
-    /** The live frame-rate cap handed to the stage as the window's frame-rate hint: 30 to 120, or Follow device (`PerfNative.LIVE_FPS_FOLLOW`). */
+    /** The live frame-rate cap handed to the stage as the window's frame-rate hint: 30 to 120. */
     val fpsCap: Int,
     /** Multiplier on a 3D style's ray-march step budget (`uSteps`). */
     val marchScale: Float,

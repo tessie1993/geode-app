@@ -162,12 +162,6 @@ android {
         }
     }
 
-    // Fake billing (and its tester code) is compiled into debug and sideload only; src/release binds Play alone.
-    sourceSets {
-        named("debug") { kotlin.directories += "src/fakeBilling/java" }
-        named("sideload") { kotlin.directories += "src/fakeBilling/java" }
-    }
-
     // Builds libgeode.so from the root CMakeLists.txt; liboboe.so comes prebuilt
     // from the Oboe AAR (Prefab), and libgeode.so links it.
     externalNativeBuild {
@@ -323,6 +317,14 @@ val checkPlayLicenseKey =
 // Fake billing grants Pro without Play, so the build type Play gets must never ask for it. BillingBuild
 // refuses it at run time as well; this stops the build before such an artifact exists.
 androidComponents {
+    // Fake billing, its debug panel and the tester code go into debug and sideload only; src/release
+    // binds Play alone. Added per variant: one directory cannot belong to two source sets.
+    onVariants { variant ->
+        if (variant.buildType != "release") {
+            variant.sources.kotlin?.addStaticSourceDirectory("src/fakeBilling/java")
+            variant.sources.res?.addStaticSourceDirectory("src/fakeBilling/res")
+        }
+    }
     onVariants(selector().withBuildType("release")) { variant ->
         val fields = variant.buildConfigFields
         val check =

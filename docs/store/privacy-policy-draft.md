@@ -1,42 +1,145 @@
-# Privacy policy — DRAFT, not published
+# BeatRealms 3D — Privacy Policy
 
-Draft for the owner to review, complete and host at a public URL. The bracketed items are not
-known to the repository. This is not legal advice.
+Last updated: 15 December 2026
 
-**BeatRealms 3D** — [developer name], [contact email]. Last updated [date].
+BeatRealms 3D ("BeatRealms", "the app") is a music player, music visualizer and music video studio for Android, made by Bear2Bear Creations ("we", "the developer"). This policy describes what the app does with your information. The short version: **the app has no accounts, no ads and no analytics, and sells nothing. The only thing it sends to our server is a check of your BeatRealms Pro purchase, and only if you have bought Pro.** That check sends Google Play's purchase token for your purchase and a few technical details, described under *Buying BeatRealms Pro* below. Nothing else goes to us: not your music, your listening history, your microphone or your settings. Two other things involve Google: Google Play, which handles the payment, and Google's Cast component, which sends Google anonymous usage logs (see *Cast to TV* below). The optional *Cast to TV* and *Show on a computer* stream only on your own network.
 
-## What stays on your device
-Your music, playlists, listening history, settings, presets, templates and the videos you make are
-stored on your device. The app has no account, no ads and no analytics, and does not use the
-advertising ID. If Android backup is on, settings, history and what you created are included in
-your own Android backup; purchase records are excluded from it.
+## Information the app does not collect
 
-## Microphone and other apps' audio
-Live input and Visualize other apps are optional and off until you turn them on. The sound is
-analysed in memory to drive the visuals and is not sent anywhere. It is written to a file only if
-you record a video while one of them is on; that video stays on your device until you share it.
+Apart from the Pro purchase check, BeatRealms does **not** collect, transmit, sell or share personal information. The app has:
 
-## When the app uses the internet
-- **Cast to TV / Show on a computer.** The app finds the TV and streams the visuals over your own
-  Wi-Fi. The Google Cast SDK communicates with Google and sends Google usage and diagnostic logs
-  under Google's privacy policy.
-- **Checking a Pro purchase.** When the app checks a Pro purchase it sends, over HTTPS, to the
-  developer's server ([hosting provider and region]): the app's package name, the product id, the
-  Google Play purchase token, and a public key generated on your device with a signature made by
-  it. The server sees your IP address and keeps a hash of it for about a day to limit abuse. It
-  stores, per purchase, the order id, purchase state, timestamps and hashes of the install keys,
-  for [retention period]. This is used only to confirm the purchase and to detect refunds and
-  misuse. It is not sold or shared, except with Google Play to validate the purchase.
+- no user accounts, sign-in or registration;
+- no analytics, telemetry, crash-reporting or advertising SDKs;
+- no advertising identifier;
+- no internet use except *Cast to TV* and *Show on a computer*, which talk only to Google Cast, the TV and the computer on your own Wi-Fi, and the Pro purchase check, which talks to our server (see below).
 
-Purchases themselves are handled by Google Play under Google's terms.
+## Information the app uses on your device
 
-## Your choices
-You can turn off Android backup for the app in system settings, revoke the microphone permission
-at any time, and delete all on-device data by clearing the app's storage or uninstalling. To ask
-for the purchase-check records tied to your purchase to be deleted, contact [contact email].
+To do its job BeatRealms reads data that never leaves your device:
+
+| What | Why | Where it goes |
+|---|---|---|
+| Audio files and their tags (title, artist, album, genre, year, duration, artwork) | To list, play and analyse your music | Read from device storage; stays on the device |
+| Audio waveform data | Levels, spectrum, drum hits, note onsets and melody that drive the visuals | Analysed in memory, frame by frame, while it plays; nothing is stored |
+| Microphone audio — only while the optional *Live input* feature is on | So the visuals can react to the room | Analysed in memory only; never transmitted, and not stored unless you record a video while it is on (see *Record and screenshots*) |
+| Audio other apps are playing — only while the optional *Visualize other apps* feature is on | So the visuals can react to music from another app | Analysed in memory only; never transmitted, and not stored unless you record a video while it is on (see *Record and screenshots*) |
+| Audio any app is playing — only while the live wallpaper's or the screen saver's optional *Hear other apps* setting is on (off by default) | So the wallpaper or screen saver can react to music from another app | Analysed in memory only; never recorded, stored or transmitted |
+| The name of the app and track playing elsewhere — only with the optional notification access | To label what the visuals are reacting to | Shown on screen; not stored or transmitted |
+| Folders you pick | Optional music folders and preset folders | Granted by you through the Android file picker; revocable at any time |
+| Your presets, playlists, projects, track edits and settings | To remember your setup | The app's private storage |
+| Your listening history (which tracks you played, when, how often and for how long) | To show what you played recently and how often | The app's private storage |
+| Whether you own BeatRealms Pro, and when your free trial started | To unlock Pro features, including offline | The app's private storage, left out of Android's backup (see *Backups*). The purchase itself is also checked with our server (see *Buying BeatRealms Pro*) |
+| Motion sensors (accelerometer, gyroscope, proximity) — no permission needed | A shake on the visual saves a screenshot, tilting the phone can turn the camera, and the screen saver goes dark when the phone is covered | Read while that screen shows; nothing is stored or transmitted |
+| Crash details | The in-app "last crash" report you can read and copy yourself | A file in the app's private storage; nothing is sent |
+
+## Buying BeatRealms Pro (Google Play)
+
+BeatRealms Pro is a one-time in-app purchase made through **Google Play Billing**. When you buy it, Google Play handles the whole payment: your payment method, billing address and the order are processed by Google under the [Google Payments privacy notice](https://payments.google.com/payments/apis-secure/get_legal_document?ldo=0&ldt=privacynotice) and the [Google Privacy Policy](https://policies.google.com/privacy). BeatRealms never sees your payment details.
+
+To unlock Pro, the app asks the Google Play Store app on your device which purchases your Google account owns. Play returns a purchase record (product, purchase time, order ID and a purchase token). The app checks its signature on the device and confirms ("acknowledges") the purchase back to Google Play, as Google Play requires. It keeps that signed purchase record on the device, with the time it last checked, so Pro keeps working when the Play Store can't be reached; it is removed when Play reports the purchase is no longer owned. This record is kept out of Android's device backup (see *Backups*). This exchange goes between BeatRealms and the Play Store app on your device.
+
+### The purchase check with our server
+
+Once Google Play has told the app that you own Pro, the app also asks our server to check the purchase with Google Play, as Google recommends for in-app purchases. It does this in the background after Pro is already unlocked, so Pro never waits for it. The app asks again at most once each time it is started, and again later if the server could not be reached. If you have not bought Pro, nothing is sent. The free trial sends nothing either.
+
+**What the app sends**, over an encrypted HTTPS connection:
+
+- the app's package name (`com.beatrealms3d.app`) and the product ID of Pro;
+- the Google Play purchase token of your purchase;
+- a public key that the app generated on your device the first time it needed one (the matching private key stays in the Android Keystore and cannot be exported), and a signature made with that private key over the package name, the purchase token and the current time. This lets the server count how many installs use one purchase. It is not tied to your name, account or hardware.
+
+The app sends no name, email address, Google account, advertising ID, device model or list of your music. Like any internet request, the request reaches the server together with your IP address.
+
+**Where it goes.** The server is run by us on Google Cloud (Firebase: Cloud Functions and the Firestore database), in the `us-central1` region (Iowa, United States). Google Cloud is our hosting provider. Because your IP address and the purchase check pass through it, they are processed in the United States.
+
+**What the server does with it.** It asks the Google Play Developer API whether the purchase token is a valid, completed purchase of Pro, and acknowledges the purchase with Google Play if the app has not already done so. Google Play also tells the server when a purchase is refunded or cancelled, so that Pro can be taken away from that purchase. It answers the app with the purchase state, and the app takes Pro away only if the answer says the purchase was refunded.
+
+**What the server keeps.**
+
+- *Per purchase:* one record, filed under a hash (SHA-256) of the purchase token, not under the token. It holds the Google Play order ID, the purchase state (purchased, pending or refunded), whether it was acknowledged, when the purchase was first seen and last checked, whether and when it was refunded, and hashes of the install keys that have used the purchase, with the time each last checked in (up to 50 are kept). It does not hold the purchase token, the public key itself, your IP address, your name or your email address. **These records have no automatic expiry.** We keep them for as long as we need them to confirm the purchase and to detect refunds and misuse, and we delete them when you ask (see *Deleting your data*).
+- *For rate limiting:* to stop someone from flooding the server, it counts requests per IP address and per purchase token. The counters are filed under a one-way hash (a shortened SHA-256) of the IP address (for IPv6, of its first 64 bits) or of the purchase token, together with a count. Each counter is valid for a 10-minute window (for the purchase token, one hour) and is then set to expire; Firestore deletes expired entries automatically, usually within about a day after they expire. A hash of an IP address can still, in principle, be matched back to it, so we treat it as personal data.
+- *Google Cloud's own logs:* Google Cloud may also write its standard request logs for the server, which can include the IP address, and keeps them under its default log retention. Our code adds no IP address or purchase token to its own log lines.
+
+**Why.** Only to confirm with Google Play that a Pro purchase is real, to detect refunds, and to detect misuse such as one purchase being shared across many installs. We do not use it for advertising or analytics, we do not sell it, and we share it with no one except Google Play, which receives the purchase token to validate the purchase, and Google Cloud, which hosts the server. The database is closed to the public; only the server's own code can read or write it.
+
+A build of the app that has no server address set sends nothing to any server of ours.
+
+The free one-hour trial of Pro runs entirely on your device: the app stores when it started, and nothing else.
+
+## Cast to TV (Google Cast, Pro)
+
+If you cast to a TV, your phone draws the visuals and streams them, with the sound, to the TV over your own Wi-Fi. The stream goes from your phone straight to the TV on your local network; it is never sent to BeatRealms or stored anywhere. Google's own Cast receiver plays it on the TV. Only the music BeatRealms plays goes to the TV: while *Live input* or *Visualize other apps* drives the visuals, the TV gets the picture but not that sound.
+
+To find and connect to the TV the app uses the **Google Cast SDK**. Google says the SDK logs how it is used (discovery and session events, device and app information) and sends that to Google, aggregated, without identifiers that trace back to you, encrypted in transit and kept for a short time, to improve Cast ([Google's Cast SDK disclosure](https://developers.google.com/cast/docs/android_sender/data_disclosure)). Neither you nor BeatRealms can turn that logging off or delete it. The SDK starts when you open the app, so that the Cast button and Android's own output switcher can find your TV, and it looks for TVs on your network while the Cast button is on screen.
+
+The stream is plain HTTP on your local network, with a random secret in its address, because Google's Cast receiver cannot play a stream from a phone over HTTPS. Anyone on the same Wi-Fi who learns that address while you cast could watch the stream. The app listens only on your Wi-Fi address, accepts short requests only, and stops when you stop casting.
+
+### Show on a computer (Pro)
+
+*Show on a computer* streams the same picture and sound to a web browser on a computer on the same Wi-Fi, without a Chromecast. The app shows an address and a QR code; the browser plays the stream straight from your phone, and the page it opens loads nothing from the internet. Where the browser supports it, the picture and sound travel over WebRTC, encrypted between your phone and that browser (DTLS-SRTP), with no server in between and nothing asked of the internet. The page, the address and the messages that set that connection up are plain HTTP on your local network with a random secret in the address (no browser can trust a certificate for a phone's local address), and a browser that cannot use WebRTC gets the stream unencrypted, so anyone on the same Wi-Fi who learns that address could watch. The address shows your phone's Wi-Fi address written as one number; that hides it from a glance, not from your network. The app answers only on your Wi-Fi address, and stops serving the moment you stop sharing, the Wi-Fi changes or Pro ends.
+
+## Permissions
+
+- **`READ_MEDIA_AUDIO`**: to find and play the music on your device.
+- **`RECORD_AUDIO`**: only for the optional *Live input* and *Visualize other apps* features and the live wallpaper's and screen saver's optional *Hear other apps* setting (Android requires it for its playback-capture and audio-visualizer APIs). Requested when you turn one of them on, never at launch.
+- **`POST_NOTIFICATIONS`** (Android 13+): playback controls, and the ongoing notifications Android requires while *Visualize other apps* or a video render runs.
+- **`FOREGROUND_SERVICE`** with the media-playback, media-projection, media-processing and data-sync types: lets playback, casting, capture and video rendering continue while the app is not on screen, always with a visible notification. With the microphone type, only while you cast to a TV with *Live input* on: the microphone keeps driving the TV's visuals with the app in the background, analysed in memory as above.
+- **`com.android.vending.BILLING`**: lets the app talk to the Google Play Store app to sell and restore BeatRealms Pro.
+- **`INTERNET`** and **`ACCESS_NETWORK_STATE`**: for *Cast to TV* and *Show on a computer*: to find the TV, talk to Google Cast and stream to the TV or the computer on your Wi-Fi; and for the Pro purchase check with our server (see *Buying BeatRealms Pro*). The app uses the internet for nothing else.
+- **`MODIFY_AUDIO_SETTINGS`**: for bit-perfect USB audio output to an external DAC.
+- **`VIBRATE`**: haptic feedback for the app's controls.
+- **`WAKE_LOCK`**: keeps the music playing while the screen is off.
+
+BeatRealms requests no camera, contacts or location permission.
+
+## Visualize other apps (playback capture)
+
+If you turn this on, Android shows its own consent dialog first and an ongoing notification for as long as it runs. The device's audio output is read only to animate the visuals. It passes through an in-memory buffer and is never sent anywhere. It is saved only if you record a video while it is on (see *Record and screenshots*).
+
+## Now playing (notification access)
+
+Optionally, you can give BeatRealms *notification access* so it can show which app and track is playing elsewhere. It reads only the media sessions Android exposes through that access; notification contents are not read, stored or sent. You can revoke it in system settings at any time.
+
+## Lyrics search
+
+*Search the web* in Settings › Library & lyrics opens your browser or search app with the playing track's title and artist followed by "lyrics". BeatRealms does not make that search itself; what you search for goes to the browser and search engine you use, under their policies, and only when you tap the button.
+
+## Video export
+
+Exported videos are MP4 files saved where you choose. They stay on your device unless *you* share them; the app you share to handles them under its own policy. Making videos needs Pro; exports made during the free trial are limited to one minute and carry a "BeatRealms 3D" watermark.
+
+## Record and screenshots
+
+*Record* (Pro) makes a live video of the visual and the sound the visual is reacting to, from when you start it until you stop it. That sound is the music BeatRealms plays and, only if you have turned them on, the microphone (*Live input*) or the other app's audio (*Visualize other apps*). So a recording made with *Live input* on contains what the microphone heard. The video is an MP4 file saved on your device, where you choose. Nothing is recorded unless you start it.
+
+A screenshot of the visual is a PNG picture saved to *Pictures/BeatRealms* on your device.
+
+Recordings and screenshots stay on your device unless *you* share them.
+
+## Backups
+
+If Android backup is on, your BeatRealms settings, presets, playlists and listening history may be included in your Google account backup, handled by Google. **The Pro purchase record, your free-trial start time and the paywall's counters are excluded**, both from the cloud backup and from a phone-to-phone transfer, because a backup can be restored under another Google account; Google Play hands your purchase back to you when you start the app. The crash file is excluded too; recordings are saved as videos, like exports, outside the backup. The key used in the purchase check (see above) stays in the Android Keystore and is never part of a backup, so a restored or reinstalled app makes a new one. You can turn backup off in your device settings.
+
+Settings › Backup can also save one zip file, only when you ask it to, to a place you choose with the system file picker. It holds your settings, presets, palettes, templates, editor projects, playlists, library list and listening history, and your MilkDrop presets. BeatRealms never sends it anywhere; restoring reads it back from where you saved it.
 
 ## Children
-The app is not directed at children under [age]. [Confirm against the Play target-audience answer.]
 
-## Changes
-Changes to this policy will be posted at [policy URL].
+BeatRealms is not directed at children under 13. It contains no ads, no chat and no content from other users, and it asks for no personal information. The only thing it sends to our server is the Pro purchase check described above, and only after a purchase.
+
+## Deleting your data
+
+**On your device.** Everything the app stores on your device lives in its private storage. Uninstalling the app, or *Settings → Apps → BeatRealms 3D → Storage → Clear data*, removes it, including the cached purchase record, the trial start time and the key used for the purchase check. Your Pro purchase itself stays with your Google account and is restored automatically after reinstalling. Exported videos, recordings and screenshots are ordinary files and are deleted like any other file.
+
+**On our server.** Deleting the app does not delete the purchase-check record about your purchase. To have it deleted, email [tt.i.bogers@gmail.com](mailto:tt.i.bogers@gmail.com) and include the Google Play order ID from your purchase receipt (it looks like `GPA.1234-5678-9012-34567`); we can find the record by the order ID. The record holds no name or email address, so the order ID is how we match it to you. After deletion, Pro keeps working on your device from Google Play's own record. The short-lived rate-limit counters need no request: they delete themselves (see above). Your payment and order are held by Google, not by us; to delete or ask about those, use your Google account.
+
+## Third-party components
+
+BeatRealms bundles open-source libraries (including libprojectM, AndroidX/Jetpack and Media3), the Google Play Billing Library and the Google Cast SDK. None of them collect or transmit data in this app to anyone but Google, apart from the purchase exchange with Google Play and the Cast logging described above. The purchase check with our server is made by the app's own code, not by a library, and our server uses the Google Play Developer API to validate the purchase, under Google's terms. The open-source notices are in the app under Settings.
+
+## Changes to this policy
+
+If this policy changes, the new version is published at the same address as before and the date above changes.
+
+## Contact
+
+BeatRealms 3D is published by Bear2Bear Creations. Questions about this policy, or requests to delete purchase-check records: [tt.i.bogers@gmail.com](mailto:tt.i.bogers@gmail.com)

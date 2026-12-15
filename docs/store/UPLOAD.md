@@ -9,8 +9,8 @@ policy sources, `pages.yml` and the Store assets workflow are not in the reposit
 
 ## 1. Before you start
 
-- [ ] Write a privacy policy and host it at a public URL. None is in the repository today: no
-      policy text, no copy in the app's assets, no test for one and no `pages.yml` to publish it.
+- [ ] Host the privacy policy at a public URL. The text is `docs/store/privacy-policy-draft.md`;
+      there is no copy in the app's assets, no test for one and no `pages.yml` to publish it.
       (GitHub Pages on a private repository needs a paid GitHub plan; otherwise host the HTML
       anywhere public.)
 - [ ] A Google Play developer account (play.google.com/console, one-time fee, identity

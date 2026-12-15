@@ -653,6 +653,8 @@ private:
     double timeSeconds_ = 0.0;  // double, wrapped as one; cast to float where a scene or uniform takes it
     // The music's rate on the picture's clock this frame (sound::motionRate): 0 in silence.
     float musicRate_ = 0.0f;
+    // The rate the picture's own clock runs at: musicRate_, or the idle pace a live picture keeps without sound.
+    float pictureRate_ = 0.0f;
     // Clock control (viz/clock): the one scale the scene's clocks run at, which responses of kind Clock drive; its
     // signed move this frame (stepped in beginFrame, so a response fired in a frame takes hold on the next).
     sceneclock::SceneClock sceneClock_;

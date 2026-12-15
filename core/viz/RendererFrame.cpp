@@ -138,9 +138,13 @@ float Renderer::beginFrame(double timeSeconds) {
     // No sound, no movement: the picture's clock is the frame's step times the music's rate. A renderer
     // nothing feeds stays still.
     musicRate_ = soundHeard_ ? sound::motionRate(soundFrame_) : 0.0f;
+    // On screen the picture idles through a pause or a silence instead of stopping (owner 2026-12-15). An export
+    // follows its sound alone, so its frames are as before, and Remove animations still stills it.
+    const bool idles = !offscreen_.load(std::memory_order_relaxed) && !frameSettings_.reducedMotion;
+    pictureRate_ = idles ? std::max(musicRate_, sound::kMotionIdle) : musicRate_;
     // The scene clock moves by the picture's step through Clock control's scale: a freeze holds it, a reverse or a
     // stutter's loop sends it back.
-    sceneStep_ = sceneClock_.step(dt * musicRate_);
+    sceneStep_ = sceneClock_.step(dt * pictureRate_);
     timebase::step({sceneStep_, soundHeard_ && (soundFrame_.hardCut > 0.0f || soundFrame_.sectionChange > 0.0f)}, timeSeconds_);
     applyStyleSchedule(dt);
     std::vector<std::pair<std::string, std::string>> pending;
@@ -823,7 +827,7 @@ void Renderer::renderFrame(double timeSeconds, GLuint targetFbo) {
     gateDt_ = wallDt;
     // The picture's step drives the responder, the waves and the sound; the simulations step by it through the
     // scene clock's scale (never backwards).
-    const float musicDt = wallDt * musicRate_;
+    const float musicDt = wallDt * pictureRate_;
     float dt = sceneClock_.sim(musicDt);
     // Memory pressure (#854): shed the spare scenes on this GL thread; what is drawn is pinned. This reaches
     // a surface that is still drawing, so its passes keep their history (#999); one that pauses sheds more
@@ -972,9 +976,8 @@ static_assert(kRepeatAfterSeconds > kFeedbackIdleSeconds && kRepeatAfterSeconds 
 // Every input the picture reads: the clock stopped (frameStill_: dt 0, same params, no redraw owed), the sound
 // frame the shader uniforms and the sound texture come from (and no new PCM block), the touch points, the camera, the size; and no pass
 // that runs on the wall clock or feeds back on itself (trails, Liquid mode, dive, physics layers, smear, a layer or
-// outgoing scene, the blur and the edge glow, the recording, cast and still taps, an offscreen target). A shader
-// style is a function of its clock; a simulation or particle style is held on these same frames (holds: its
-// target keeps the picture, nothing steps), so its composite and swap would repeat too.
+// outgoing scene, the blur and the edge glow, the recording, cast and still taps, an offscreen target). Only a
+// shader style, a function of its clock; the others keep their own hold.
 bool Renderer::stillRepeats(const Scene& scene, const SceneParams& p, float wallDt, bool trails, GLuint targetFbo) {
     const auto lookYaw = lookYaw_.load(std::memory_order_relaxed);
     const auto lookPitch = lookPitch_.load(std::memory_order_relaxed);
@@ -982,7 +985,7 @@ bool Renderer::stillRepeats(const Scene& scene, const SceneParams& p, float wall
                            stillYaw_ == lookYaw && stillPitch_ == lookPitch;
     const bool inputsSame = otherSame && std::memcmp(&stillSound_, &soundFrame_, sizeof soundFrame_) == 0;
     const bool quiet = inputsSame && frameStill_ && sceneStep_ == 0.0f && framePcmCount_ == 0 && heldScene_ == &scene && !sceneJustSwitched_ &&
-                       !requestedPending_ && stager_.idle() &&
+                       scene.family() == SceneFamily::Shader && !requestedPending_ && stager_.idle() &&
                        layerScene_ == nullptr && outgoingScene_ == nullptr && !trails && !liquidOn() &&
                        diveMix_ == 0.0f && !p.endlessZoom && CameraRig::flatDive(p) == 0.0f &&
                        !physics::planFor(p).any() && smearWarp_ == 0.0f && !smearLinger_.live() &&

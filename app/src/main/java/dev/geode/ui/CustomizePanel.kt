@@ -60,7 +60,9 @@ import dev.geode.ui.theme.LocalUiSounds
 import dev.geode.ui.theme.UiSound
 import dev.geode.ui.tour.LocalTourNudge
 import dev.geode.ui.tour.tourTarget
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
 /**
@@ -86,6 +88,7 @@ internal fun CustomizePanel(
     val gate by paywall.gate.collectAsStateWithLifecycle()
     val vizState = viewModel.vizState.collectAsStateWithLifecycle()
     val sceneId by remember { derivedStateOf { vizState.value.sceneId } }
+    val liquidMode = visualsViewModel.liquidMode.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
     var showTips by rememberSaveable { mutableStateOf(false) }
@@ -165,7 +168,7 @@ internal fun CustomizePanel(
                             verticalArrangement = Arrangement.spacedBy(GeodeSpacing.XS),
                         ) {
                             items(categories.flatMap(sectionsOf), key = { it.path }) { section ->
-                                Column(Modifier.fillMaxWidth()) { CustomizeControls(section.controls, host) }
+                                Column(Modifier.fillMaxWidth()) { CustomizeControls(section.controls, host, vizState, liquidMode) }
                             }
                         }
                     }
@@ -183,7 +186,7 @@ internal fun CustomizePanel(
                         sectionLocked = { !proLock.unlocked && !FreeTier.customizeSectionFree(it.basics) },
                         modifier = Modifier.fillMaxSize(),
                         header = header,
-                    ) { section -> CustomizeControls(section.controls, host) }
+                    ) { section -> CustomizeControls(section.controls, host, vizState, liquidMode) }
                 }
             }
         }
@@ -214,7 +217,7 @@ private fun CustomizeHeader(
 ) {
     val visualsViewModel: VisualsViewModel = geodeViewModel()
     val changed by remember(viewModel) {
-        viewModel.vizState.map { changedCount(it.params) }.distinctUntilChanged()
+        viewModel.vizState.map { changedCount(it.params) }.distinctUntilChanged().flowOn(Dispatchers.Default)
     }.collectAsStateWithLifecycle(remember(viewModel) { changedCount(viewModel.vizState.value.params) })
     val history by visualsViewModel.paramHistory.collectAsStateWithLifecycle()
     var menuOpen by remember { mutableStateOf(false) }

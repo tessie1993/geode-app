@@ -692,7 +692,7 @@ void testLinkRevoked() {
     // The TV's session is its playlist and segments: untouched.
     r = serve(http, get("init.mp4"));
     check(r.counted && r.out == head(200, Resource::Init, header().size()) + text(header()), "the TV still gets its files");
-    r = serve(http, get("index.m3u8"));
+    r = serve(http, get("live.m3u8"));
     check(r.counted, "and its playlist");
 
     // Shared again: a new feed and a new offer are taken.

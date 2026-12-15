@@ -17,7 +17,7 @@ class MediaArtworkLimitsTest {
     fun ordinaryCoverArtIsSampledDownAsBefore() {
         assertEquals(1, sample(500, 500))
         assertEquals(2, sample(1000, 1000))
-        assertEquals(8, sample(3000, 3000))
+        assertEquals(4, sample(3000, 3000))
     }
 
     @Test

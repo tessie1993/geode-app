@@ -2,6 +2,7 @@ package dev.geode.data
 
 import dev.geode.export.StudioClips
 import dev.geode.model.ImportLimits
+import dev.geode.model.TestCatalogue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -17,6 +18,10 @@ import java.io.RandomAccessFile
  * Each is held to a size before it is read whole, and to what it may list before anything is made of it.
  */
 class RestoredFileLimitsTest {
+    init {
+        TestCatalogue.install()
+    }
+
     @get:Rule
     val tmp = TemporaryFolder()
 

@@ -52,7 +52,15 @@ class BackupProviderReadTest {
         val late = Stuck()
         assertThrows(BackupException::class.java) {
             BackupArchive.copyFromProvider(target, budget = 1024, stallMs = 50) {
-                release.await()
+                // A call into another process does not end when its thread is interrupted.
+                while (true) {
+                    try {
+                        release.await()
+                        break
+                    } catch (ignored: InterruptedException) {
+                        continue
+                    }
+                }
                 late
             }
         }

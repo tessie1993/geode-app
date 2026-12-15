@@ -2,6 +2,7 @@ package dev.geode.ui
 
 import dev.geode.data.CustomPalette
 import dev.geode.model.SceneParams
+import dev.geode.model.TestCatalogue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -13,6 +14,10 @@ import org.junit.Test
  * does not match the saved list must pick nothing rather than index past it.
  */
 class PaletteRowsTest {
+    init {
+        TestCatalogue.install()
+    }
+
     @Test
     fun `a name with a line break or a field separator stays one line and one field`() {
         val names = listOf("Dusk", "evil\nextra\r\nrows", "a|b", "tab\there")

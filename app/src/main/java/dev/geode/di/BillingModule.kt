@@ -17,7 +17,6 @@ import dev.geode.billing.PrefsPromptStore
 import dev.geode.billing.PrefsShareBonusRepository
 import dev.geode.billing.PrefsTrialStore
 import dev.geode.billing.PurchaseVerifier
-import dev.geode.billing.ServerVerifier
 import dev.geode.billing.StoredTrialRepository
 import dev.geode.billing.WallClock
 import dev.geode.pro.BillingRepository
@@ -62,14 +61,7 @@ object BillingModule {
         if (BillingBuild.usesFake) {
             fake.get()
         } else {
-            PlayBillingRepository(
-                context,
-                activities,
-                store,
-                PurchaseVerifier.forThisBuild(),
-                WallClock.SYSTEM,
-                ServerVerifier.forThisBuild { PrefsEntitlementStore.of(context).installId() },
-            )
+            PlayBillingRepository(context, activities, store, PurchaseVerifier.forThisBuild(), WallClock.SYSTEM)
         }
 
     @Provides

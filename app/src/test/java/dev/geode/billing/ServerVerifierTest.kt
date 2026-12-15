@@ -1,15 +1,12 @@
 package dev.geode.billing
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The client half of backend/README.md's contract: what is sent, and what each answer may do. */
+/** The client half of backend/README.md's contract: what each answer may do. */
 class ServerVerifierTest {
-    private val pkg = "com.beatrealms3d.app"
     private val token = "abcdefghijklmnop.AO-J1Oz_token"
-    private val installId = "0123456789abcdef0123456789abcdef"
 
     @Test
     fun `only a 200 that says refunded reads as a refund`() {
@@ -31,21 +28,6 @@ class ServerVerifierTest {
         assertEquals(ServerAnswer.NO_ANSWER, ServerVerifier.answerOf(503, """{"error":"unavailable"}"""))
         assertEquals("a captive portal's page", ServerAnswer.NO_ANSWER, ServerVerifier.answerOf(200, "<html>Sign in</html>"))
         assertEquals(ServerAnswer.NO_ANSWER, ServerVerifier.answerOf(200, ""))
-    }
-
-    @Test
-    fun `the request names the package, the product, the token and the install`() {
-        assertEquals(
-            """{"packageName":"$pkg","productId":"beatrealms3d_pro","purchaseToken":"$token","installId":"$installId"}""",
-            ServerVerifier.requestBody(pkg, token, installId),
-        )
-    }
-
-    @Test
-    fun `a token or install id that could break out of the JSON is never sent`() {
-        assertNull(ServerVerifier.requestBody(pkg, "$token\",\"productId\":\"x", installId))
-        assertNull(ServerVerifier.requestBody(pkg, "short", installId))
-        assertNull(ServerVerifier.requestBody(pkg, token, "not an id"))
     }
 
     @Test

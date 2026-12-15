@@ -8,7 +8,6 @@ import dev.geode.data.prefs.prefKeys
 import dev.geode.geodeContainer
 import dev.geode.pro.BillingRepository
 import java.security.MessageDigest
-import java.util.UUID
 
 /**
  * The last entitlement Play confirmed, kept so Pro survives a slow, missing or offline Play Store.
@@ -259,17 +258,8 @@ class PrefsEntitlementStore(
             .putLong(KEY_MISSING_SEEN, entitlement.missingSeenMs)
             .putString(KEY_REFUNDED_TOKEN, entitlement.refundedToken)
             .putString(KEY_BINDING, seal)
-            .putString(KEY_INSTALL_ID, installId())
             .apply()
     }
-
-    /**
-     * A random id for this installation, made on first use: what the verification backend counts
-     * installs by ([ServerVerifier]). It names no device and no account, and is not backed up.
-     */
-    fun installId(): String =
-        prefs.getString(KEY_INSTALL_ID, null)?.takeIf { it.isNotEmpty() }
-            ?: UUID.randomUUID().toString().replace("-", "").also { prefs.edit().putString(KEY_INSTALL_ID, it).apply() }
 
     private fun CachedEntitlement.sealPayload(): String = "$purchaseJson\n$signature"
 
@@ -283,13 +273,12 @@ class PrefsEntitlementStore(
         private const val KEY_MISSING_SEEN = "pro_missing_seen"
         private const val KEY_REFUNDED_TOKEN = "pro_refunded_token"
         private const val KEY_BINDING = "pro_binding"
-        private const val KEY_INSTALL_ID = "pro_install_id"
 
         internal val PREF_KEYS =
             prefKeys(PREFS_FILE) {
                 cache(PrefType.BOOLEAN, KEY_OWNED)
                 cache(PrefType.LONG, KEY_VERIFIED_AT, KEY_MISSING_SINCE, KEY_MISSING_SEEN)
-                cache(PrefType.STRING, KEY_PURCHASE_JSON, KEY_SIGNATURE, KEY_REFUNDED_TOKEN, KEY_BINDING, KEY_INSTALL_ID)
+                cache(PrefType.STRING, KEY_PURCHASE_JSON, KEY_SIGNATURE, KEY_REFUNDED_TOKEN, KEY_BINDING)
             }
 
         fun open(context: Context): SharedPreferences = context.geodeContainer.prefsFiles.pro

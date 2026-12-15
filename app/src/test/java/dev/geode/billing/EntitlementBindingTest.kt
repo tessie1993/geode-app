@@ -4,7 +4,6 @@ import dev.geode.data.prefs.RecordingPrefs
 import dev.geode.pro.BillingRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
@@ -92,14 +91,6 @@ class EntitlementBindingTest {
             "and a later update does not change that",
             PrefsEntitlementStore(restored.prefs, install("here"), adoptUnsealed = true).load().owned,
         )
-    }
-
-    @Test
-    fun `the install id is random, stable and what the backend accepts`() {
-        val id = here.installId()
-        assertEquals(id, here.installId())
-        assertTrue(id, Regex("^[A-Za-z0-9_-]{16,64}$").matches(id))
-        assertNotEquals(id, PrefsEntitlementStore(RecordingPrefs().prefs, install("here")).installId())
     }
 
     private fun xml(name: String): Element {

@@ -422,8 +422,9 @@ class StageSurfaceController(
 
     private fun placeWindowVisibilityProbe() {
         val probe = windowVisibilityProbe ?: return
-        val parent = surfaceView.parent as? ViewGroup
-        if (released || observedTree == null || parent == null || probe.parent === parent) return
+        if (released || observedTree == null) return
+        val parent = surfaceView.parent as? ViewGroup ?: return
+        if (probe.parent === parent) return
         (probe.parent as? ViewGroup)?.removeView(probe)
         parent.addView(probe, ViewGroup.LayoutParams(0, 0))
     }

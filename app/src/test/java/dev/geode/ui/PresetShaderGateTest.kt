@@ -97,6 +97,13 @@ class PresetShaderGateTest {
     }
 
     @Test
+    fun `a free user's preset load keeps Rise and Fall and an entitled one takes the preset's`() {
+        val current = 0.3f to 0.2f
+        assertEquals(current, reactivityToApply(preset(), current, shadersAllowed(FeatureGate.FREE)))
+        assertEquals(0.5f to 0.1f, reactivityToApply(preset(), current, shadersAllowed(FeatureGate(Entitlement.Pro))))
+    }
+
+    @Test
     fun `an imported preset with an oversized shader is refused`() {
         assertNull(importablePreset(preset(customShader = "x".repeat(ImportLimits.MAX_SHADER_CHARS + 1))))
     }

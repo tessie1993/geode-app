@@ -30,10 +30,7 @@ object IngestNative {
         ring: Long,
     ): Long
 
-    /** The output mix (a `Visualizer` on session 0), built, read and released natively into [ring]. 0 when refused. */
-    external fun javaCaptureOutputMix(ring: Long): Long
-
-    /** Stops and frees a [javaCapturePlayback] or [javaCaptureOutputMix] and its Java object; no write follows. Takes 0. */
+    /** Stops and frees a [javaCapturePlayback] and its Java object; no write follows. Takes 0. */
     external fun javaCaptureStop(handle: Long)
 
     /** False after stop, or once the capture ended itself (a read error). */
@@ -145,7 +142,6 @@ object IngestNative {
     // native (core/audio/ingest/RingKinds).
     const val PCM_RING_PLAYER: Int = 0
     const val PCM_RING_MIC: Int = 1
-    const val PCM_RING_OUTPUT_MIX: Int = 2
 
     /** The process's ring of [kind] ([PCM_RING_PLAYER], or [PCM_RING_MIC] layered over it), never freed; 0 for another kind. */
     external fun pcmRingShared(kind: Int): Long
@@ -155,12 +151,6 @@ object IngestNative {
 
     /** The player's ring while a playback session holds it, else 0: the sound a surface with no session hears. Any thread. */
     external fun pcmRingLive(): Long
-
-    /** A new ring of [kind] ([PCM_RING_OUTPUT_MIX]), its owner's to free with [pcmRingDestroy]; 0 without memory. */
-    external fun pcmRingCreateKind(kind: Int): Long
-
-    /** Drops the owner's hold; the ring goes once no cursor reads it and no stage hears it. Never while a thread writes through it. */
-    external fun pcmRingDestroy(handle: Long)
 
     /** The most frames one write publishes (the runway). */
     external fun pcmRingMaxWriteFrames(handle: Long): Int

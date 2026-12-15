@@ -2,16 +2,13 @@ package dev.geode.ui
 
 import android.Manifest
 import android.app.Application
-import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.media.projection.MediaProjection
 import androidx.core.content.ContextCompat
-import dev.geode.audio.AudioBus
 import dev.geode.audio.CaptureEnd
 import dev.geode.audio.CaptureFailure
 import dev.geode.audio.NowPlayingBridge
-import dev.geode.audio.OutputMixCapture
 import dev.geode.audio.PlaybackCapture
 import dev.geode.audio.PlaybackCaptureService
 import dev.geode.cast.CastService
@@ -57,7 +54,7 @@ data class ExternalAudioState(
     /** The other app while it is the sound source and its media session answers: the transport is its, not the player's. */
     val driven: NowPlayingBridge.External? get() = nowPlaying.takeIf { active }
 
-    /** Heard, and its session (when read) not paused: the device mix that stands in for a quiet capture hears silence too. */
+    /** Heard, and its session (when read) not paused. */
     val playing: Boolean get() = active && !hearingSilence && driven?.playing != false
 
     /** Capturing without notification access: the other app can be heard but not named or driven. */
@@ -108,13 +105,6 @@ internal interface CaptureNatives {
     fun startCapture(projection: MediaProjection): CaptureFailure?
 
     fun stopCapture()
-
-    /** The phone's output mix ([OutputMixCapture]), which the stage hears while it runs. */
-    val mixRunning: Boolean
-
-    fun startMix(context: Context): Boolean
-
-    fun stopMix()
 }
 
 private class LibgeodeCaptures(
@@ -131,25 +121,6 @@ private class LibgeodeCaptures(
     override fun startCapture(projection: MediaProjection) = playback.start(projection)
 
     override fun stopCapture() = playback.stop()
-
-    override val mixRunning get() = deviceMix.running
-
-    override fun startMix(context: Context): Boolean {
-        if (!deviceMix.start(context)) return false
-        AudioBus.deviceInput = deviceMix.soundInput
-        return true
-    }
-
-    /** The stage goes back to the player's ring before the mix stops being written. */
-    override fun stopMix() {
-        AudioBus.deviceInput = 0L
-        deviceMix.stop()
-    }
-
-    private companion object {
-        /** One for the process: its ring is read by the stage's drawing thread, so it is never freed. */
-        val deviceMix = OutputMixCapture()
-    }
 }
 
 internal class CaptureController(
@@ -287,7 +258,7 @@ internal class CaptureController(
 
     /**
      * The capture's projection went without the app stopping it: by the notification's Stop ([reason] null) or by
-     * Android. Nothing is listened to after it, not even the mix: Android ended the capture the person agreed to.
+     * Android. Nothing is listened to after it: Android ended the capture the person agreed to.
      */
     private fun onProjectionGone(reason: CaptureEnd?) {
         projectionInUse = null
@@ -296,11 +267,9 @@ internal class CaptureController(
         _notice.value = reason?.let(CaptureNotice::Ended)
     }
 
-    /** The other app's capture and the mix it may have opened stop, and the ring goes back to the player. */
+    /** The other app's capture stops, and the ring goes back to the player. */
     private fun releaseCapture() {
         nowPlayingBridge.unwatch()
-        stopDeviceAudio()
-        deviceMixRefused = false
         natives.stopCapture()
         host.resetSound(!externalAudioOwnsRing())
     }
@@ -364,22 +333,6 @@ internal class CaptureController(
         _externalAudio.update { it.copy(awaitingConsent = true, failure = null) }
     }
 
-    /**
-     * The phone's output mix in place of a capture that hears only digital zero: an app that refuses capture
-     * (most streaming apps) is still in the mix. Coarser than the capture (see [OutputMixCapture]), so it runs
-     * only while the capture is quiet, and a phone that refuses the mix is asked once per capture.
-     */
-    private fun hearDeviceMix(wanted: Boolean) {
-        if (wanted == natives.mixRunning) return
-        if (!wanted || deviceMixRefused) {
-            stopDeviceAudio()
-            return
-        }
-        if (!natives.startMix(application)) deviceMixRefused = true
-    }
-
-    private var deviceMixRefused = false
-
     /** The other app's transport, through its media session: needs the notification access [refreshExternalAudio] reports. */
     fun externalPlayPause() = control { nowPlayingBridge.playPause() }
 
@@ -397,8 +350,6 @@ internal class CaptureController(
     private fun control(action: () -> Unit) {
         scope.launch(Dispatchers.IO) { action() }
     }
-
-    private fun stopDeviceAudio() = natives.stopMix()
 
     /** The person cancelled Android's dialog: their answer, so said in Settings only. */
     fun noteExternalAudioConsentDenied() {
@@ -423,9 +374,6 @@ internal class CaptureController(
     }
 
     private fun startPlaybackCapture(projection: MediaProjection) {
-        // A new capture starts without the mix and may ask for it again.
-        stopDeviceAudio()
-        deviceMixRefused = false
         _notice.value = null
         if (!hasMicPermission()) {
             // No capture without the permission: the service and its projection go, as when a start fails below.
@@ -510,16 +458,14 @@ internal class CaptureController(
                     _externalAudio.update { it.copy(hasSessionAccess = access) }
                     return@launch
                 }
+                // A quiet capture stays silence: nothing else is opened to hear an app that refuses capture (#1528).
                 val quiet = capturing && natives.quiet
-                hearDeviceMix(quiet)
-                // On the mix the app is heard after all, so neither notice applies.
-                val unheard = quiet && !natives.mixRunning
                 _externalAudio.update {
                     it.copy(
                         active = capturing,
                         hasSessionAccess = access,
-                        refusedByApp = unheard && (it.nowPlaying?.playing ?: false),
-                        hearingSilence = unheard,
+                        refusedByApp = quiet && (it.nowPlaying?.playing ?: false),
+                        hearingSilence = quiet,
                     )
                 }
                 followSession()
@@ -546,7 +492,6 @@ internal class CaptureController(
         // a pump left running here keeps an AudioRecord and its reader thread alive, writing into
         // a released playback session, for the rest of the process.
         if (natives.capturing || _externalAudio.value.active || projectionInUse != null) stopExternalAudio()
-        stopDeviceAudio()
         // The playback session outlives this one: its tap must not stay shut out of its own ring.
         host.resetSound(playerOwnsRing = true)
     }

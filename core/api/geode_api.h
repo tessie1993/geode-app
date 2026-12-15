@@ -2383,8 +2383,7 @@ GEODE_API int             geode_cast_fallback_release(int64_t now_ns, int64_t dr
  *             server and WebRTC may be freed only after that, however late; free joins and frees.
  *   failed:   1 once the thread ended on an error it was not asked to (the cast should end).
  *   take_director_moments: the fallback renderer's Auto moments since the last call.
- *   set_stage_flags: what the shell last saw of the stage (GEODE_STAGE_*), kept for the process; set_device_ring:
- *             the phone's output-mix ring while the app hears other apps, NULL for the player's. Any thread. */
+ *   set_stage_flags: what the shell last saw of the stage (GEODE_STAGE_*), kept for the process. Any thread. */
 typedef struct geode_cast_render geode_cast_render;
 GEODE_API geode_cast_render* geode_cast_render_start(int64_t server, int64_t webrtc, const geode_pcm_ring* music,
                                                      AAssetManager* assets, const char* cache_dir);
@@ -2394,7 +2393,6 @@ GEODE_API int             geode_cast_render_failed(const geode_cast_render*);
 GEODE_API int             geode_cast_render_take_director_moments(geode_cast_render*);
 GEODE_API void            geode_cast_render_free(geode_cast_render*);
 GEODE_API void            geode_cast_render_set_stage_flags(unsigned flags);
-GEODE_API void            geode_cast_render_set_device_ring(const geode_pcm_ring* ring);
 
 /* A QR code (util/QrCode): byte mode, level M, versions 1..10, the best mask. Writes side * side modules (1 =
  * dark, row-major) into out (GEODE_QR_MAX_MODULES bytes) and returns side; 0 when size > GEODE_QR_MAX_BYTES. */

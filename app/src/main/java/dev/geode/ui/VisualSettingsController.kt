@@ -3,6 +3,7 @@ package dev.geode.ui
 import dev.geode.data.Preset
 import dev.geode.data.VizStateStore
 import dev.geode.engine.bridge.DirectorNative
+import dev.geode.engine.bridge.ParamsNative
 import dev.geode.engine.bridge.TouchNative
 import dev.geode.model.SceneParams
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -48,6 +49,26 @@ internal fun lookToApply(
 ): SceneParams = if (advancedAllowed) look else freeLook(current, look)
 
 /**
+ * [look]'s Basics over [current]: every field a Basics control writes is the look's, every control below
+ * a Basics stays as it is. Which fields those are is native (core/viz/panel/CustomizeMap `keepBasics`).
+ * The palette is a Basics control, so the saved palette named is the look's.
+ */
+internal fun basicsOfLook(
+    current: SceneParams,
+    look: SceneParams,
+): SceneParams = SceneParams.fromFrame(ParamsNative.paramsKeepBasics(current.frame(), look.frame()), look)
+
+/**
+ * The Rise and Fall a preset load puts up: the preset's with Advanced Customization, else [current]'s,
+ * as both sit below Music's Basics.
+ */
+internal fun reactivityToApply(
+    preset: Preset,
+    current: Pair<Float, Float>,
+    advancedAllowed: Boolean,
+): Pair<Float, Float> = if (advancedAllowed) preset.attack to preset.decay else current
+
+/**
  * The styles drawing a preset's shader. The override table is process-wide (core/viz/glsl/ShaderOverrides:
  * export and Cast draw it too) and outlives the screen, so what was submitted is remembered here to be
  * taken back when the entitlement goes. [set] is native's setter, where "" clears.
@@ -76,14 +97,12 @@ internal class PresetShaders(
 internal class VisualSettingsController(
     private val vizStateStore: VizStateStore,
     private val host: Host,
-    private val shaders: PresetShaders = PresetShaders.process,
     /**
      * A look as a user without Advanced Customization may apply it over the live params: its Basics,
-     * with every Pro control left as it is. Which fields a control writes is native
-     * (core/viz/panel/CustomizeMap `fieldsOf`) and it offers no such merge yet, so until one is
-     * handed in here the whole look is applied.
+     * with every Pro control left as it is ([basicsOfLook] in the app).
      */
-    private val freeLook: (current: SceneParams, look: SceneParams) -> SceneParams = { _, look -> look },
+    private val freeLook: (current: SceneParams, look: SceneParams) -> SceneParams,
+    private val shaders: PresetShaders = PresetShaders.process,
 ) {
     interface Host {
         /** Settings › Visuals' blend between looks, in seconds. */
@@ -199,11 +218,12 @@ internal class VisualSettingsController(
         // A preset is a choice: it ends any style preview rather than being saved under it.
         vizStateStore.committedSceneId = null
         state.update {
+            val (attack, decay) = reactivityToApply(preset, it.attack to it.decay, advanced)
             it.copy(
                 sceneId = preset.sceneId,
                 params = lookToApply(preset.params, it.params, advanced, freeLook).keepingInputsOf(it.params),
-                attack = preset.attack,
-                decay = preset.decay,
+                attack = attack,
+                decay = decay,
             )
         }
         vizStateStore.persist()

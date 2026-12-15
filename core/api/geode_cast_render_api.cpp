@@ -53,5 +53,3 @@ int geode_cast_render_take_director_moments(geode_cast_render* r) { return r ? r
 void geode_cast_render_free(geode_cast_render* r) { delete r; }
 
 void geode_cast_render_set_stage_flags(unsigned flags) { CastRender::setStageFlags(flags); }
-
-void geode_cast_render_set_device_ring(const geode_pcm_ring* ring) { CastRender::setDeviceRing(ring); }

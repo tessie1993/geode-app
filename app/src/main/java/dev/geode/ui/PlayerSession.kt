@@ -213,6 +213,7 @@ class PlayerSession internal constructor(
 
                 override val customShadersAllowed: Boolean get() = allowsCustomShaders()
             },
+            ::basicsOfLook,
         )
 
     val player: Player = playback.player

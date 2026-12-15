@@ -82,11 +82,6 @@ Java_dev_geode_engine_bridge_CastNative_castRenderSetStageFlags(JNIEnv*, jobject
     geode_cast_render_set_stage_flags(static_cast<unsigned>(flags));
 }
 
-JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_CastNative_castRenderSetDeviceRing(JNIEnv*, jobject, jlong ring) {
-    geode_cast_render_set_device_ring(reinterpret_cast<const geode_pcm_ring*>(ring));
-}
-
 JNIEXPORT jint JNICALL
 Java_dev_geode_engine_bridge_CastNative_castWatch(JNIEnv*, jobject, jboolean announced, jlong nowMs, jlong waitingSinceMs,
                                                    jboolean playlistReady, jlong segmentAgeMs, jboolean addressHere) {

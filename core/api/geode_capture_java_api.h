@@ -20,10 +20,6 @@ typedef struct geode_java_capture geode_java_capture;
    none would record. */
 GEODE_API geode_java_capture* geode_java_capture_playback(JNIEnv* env, jobject media_projection,
                                                           geode_pcm_ring* ring);
-/* The output mix: a Visualizer on audio session 0, its capture cut to the ring's runway, polled at its fastest
-   capture rate, its unsigned 8-bit mono written as it comes after a new epoch of `ring`. NULL when the platform
-   refuses it (no RECORD_AUDIO, a device without it, another app holding it). */
-GEODE_API geode_java_capture* geode_java_capture_output_mix(JNIEnv* env, geode_pcm_ring* ring);
 /* Stops and frees the capture and releases its Java object: no write follows. */
 GEODE_API void geode_java_capture_stop(geode_java_capture*);
 /* 0 after stop, or once the object ended the capture (a read error). */

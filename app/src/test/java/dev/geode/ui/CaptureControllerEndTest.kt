@@ -3,7 +3,6 @@ package dev.geode.ui
 import android.Manifest
 import android.app.Application
 import android.app.KeyguardManager
-import android.content.Context
 import android.content.Intent
 import android.media.projection.MediaProjection
 import android.os.Looper
@@ -13,6 +12,8 @@ import dev.geode.audio.CaptureFailure
 import dev.geode.audio.FakeProjection
 import dev.geode.audio.MediaProjectionHolder
 import dev.geode.audio.PlaybackCaptureService
+import dev.geode.engine.bridge.CastNative
+import dev.geode.engine.bridge.IngestNative
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -49,27 +50,16 @@ class CaptureControllerEndTest {
 
         override var quiet = false
 
-        override var mixRunning = false
-
-        var mixStarts = 0
+        var captureStarts = 0
 
         override fun startCapture(projection: MediaProjection): CaptureFailure? {
+            captureStarts++
             capturing = true
             return null
         }
 
         override fun stopCapture() {
             capturing = false
-        }
-
-        override fun startMix(context: Context): Boolean {
-            mixStarts++
-            mixRunning = true
-            return true
-        }
-
-        override fun stopMix() {
-            mixRunning = false
         }
     }
 
@@ -133,7 +123,7 @@ class CaptureControllerEndTest {
         natives.quiet = true
         controller.refreshExternalAudio()
         runCurrent()
-        assertTrue(natives.mixRunning)
+        assertTrue(controller.externalAudio.value.hearingSilence)
     }
 
     private fun ended(controller: CaptureController): CaptureEnd? = (controller.notice.value as? CaptureNotice.Ended)?.reason
@@ -147,23 +137,50 @@ class CaptureControllerEndTest {
             assertEquals(CaptureEnd.SCREEN_LOCKED, controller.externalAudio.value.ended)
             assertFalse(controller.externalAudio.value.active)
             assertFalse(natives.capturing)
-            assertEquals(0, natives.mixStarts)
-            assertFalse(natives.mixRunning)
             assertTrue(host.playerOwnsRing.last())
         }
 
+    // #1528: an app that opted out of playback capture is silence, and stays the capture the person agreed to.
     @Test
-    fun androidsEndingStopsTheMixAQuietCaptureOpened() =
+    fun aQuietCaptureIsSilenceAndNothingElseIsOpened() =
+        runTest {
+            val controller = capturing()
+            hearsQuiet(controller)
+            val state = controller.externalAudio.value
+            assertTrue(state.active)
+            assertFalse(state.playing)
+            assertFalse(soundPlaying(playerPlaying = false, external = state, mic = MicState()))
+            assertTrue(natives.capturing)
+            assertEquals(1, natives.captureStarts)
+            natives.quiet = false
+            controller.refreshExternalAudio()
+            runCurrent()
+            assertFalse(controller.externalAudio.value.hearingSilence)
+        }
+
+    // #1528: the session-0 output mix (a Visualizer) heard those apps anyway. No seam is left to open it through.
+    @Test
+    fun noOutputMixCanBeOpened() {
+        val seam = CaptureNatives::class.java.methods.map { it.name }.toSet()
+        assertEquals(setOf("micActive", "getCapturing", "getQuiet", "startCapture", "stopCapture"), seam)
+        val natives = (IngestNative::class.java.declaredMethods + CastNative::class.java.declaredMethods).map { it.name }
+        assertEquals(emptyList<String>(), natives.filter { it.contains("mix", ignoreCase = true) || it.contains("DeviceRing") })
+        assertTrue(runCatching { Class.forName("dev.geode.audio.OutputMixCapture") }.isFailure)
+    }
+
+    @Test
+    fun androidsEndingOfAQuietCaptureLeavesNothingListening() =
         runTest {
             val controller = capturing()
             hearsQuiet(controller)
             androidStops(locked = false)
             assertEquals(CaptureEnd.SYSTEM, ended(controller))
-            assertFalse(natives.mixRunning)
-            assertEquals(1, natives.mixStarts)
+            assertFalse(natives.capturing)
             controller.refreshExternalAudio()
             runCurrent()
-            assertFalse(natives.mixRunning)
+            assertFalse(controller.externalAudio.value.active)
+            assertFalse(controller.externalAudio.value.hearingSilence)
+            assertEquals(1, natives.captureStarts)
         }
 
     @Test
@@ -176,7 +193,7 @@ class CaptureControllerEndTest {
             assertNull(controller.notice.value)
             assertNull(controller.externalAudio.value.ended)
             assertFalse(controller.externalAudio.value.active)
-            assertFalse(natives.mixRunning)
+            assertFalse(natives.capturing)
         }
 
     @Test

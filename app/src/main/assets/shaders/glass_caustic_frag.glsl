@@ -280,7 +280,7 @@ void main() {
             col = through * (1.0 - fr) * 1.3 + glassEnv(rr, lkSea) * fr;
             col += vec3(1.0, 0.97, 0.9) * 3.0 * pow(max(dot(rr, sunDir), 0.0), 180.0);
             col += glassRim(cosI, hue, 1.0);
-            col += mix(water, vec3(1.0), 0.5) * pow(1.0 - cosI, 3.0) * 0.4;
+            col += mix(water, vec3(1.0), 0.5) * pow(max(1.0 - cosI, 0.0), 3.0) * 0.4;
             col += vec3(0.9, 0.97, 1.0) * glassGlint(p, 9.0, ear.hat) * (0.3 + fr);
         } else if (hit > 0.0) {
             tHit = hit;

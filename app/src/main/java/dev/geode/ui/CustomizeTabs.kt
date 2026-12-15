@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -524,6 +525,9 @@ internal fun LabeledSlider(
     val locked = !lock.allows(label)
     // The value before a locked drag began, put back on release.
     var before by remember(label) { mutableStateOf<Float?>(null) }
+    // A try of a locked control stays out of undo, or Undo would bring the tried value back to keep.
+    val history = PanelHistory.process
+    DisposableEffect(label) { onDispose { if (before != null) history.trying = false } }
     val offDefault = remember(value, default) { default?.takeIf { ParamsNative.sliderOffDefault(value, it) } }
     val reset: (() -> Unit)? = offDefault?.let { d -> { onChange(d) } }
     val resetLabel = stringResource(R.string.customize_a11y_reset)
@@ -567,16 +571,20 @@ internal fun LabeledSlider(
         Slider(
             value = value,
             onValueChange = { v ->
-                if (locked && before == null) before = value
+                if (locked && before == null) {
+                    before = value
+                    history.trying = true
+                }
                 onChange(v)
             },
             valueRange = range,
             steps = steps,
             onValueChangeFinished =
-                if (locked) {
+                if (locked || before != null) {
                     {
                         before?.let(onChange)
                         before = null
+                        history.trying = false
                         lock.onLocked()
                     }
                 } else {

@@ -305,6 +305,22 @@ transition_programs_test | fakegl | core/tests/transition_programs_test.cpp core
     core/viz/modulation/VisualSafety.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/modulation/Lfo.cpp \
     core/util/Json.cpp core/viz/director/Director.cpp core/viz/director/DirectorTuning.cpp core/viz/director/DirectorStyle.cpp \
     core/viz/director/StyleEnergy.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp |
+# Morph World's part variants over a faked GL (ShaderScene::specializeWorld): a live frame never waits for a variant's
+# link, the every-part program draws until it is whole, an export builds on the frame, a failed variant is asked once,
+# every name is deleted; and the silk's drift clock late in a session (SilkScene::stepDrift).
+long_session_test | fakegl | core/tests/long_session_test.cpp core/viz/styles/shader/ShaderScene.cpp \
+    core/viz/gl/Program.cpp core/viz/gl/ProgramStager.cpp core/util/Sha256.cpp core/viz/styles/shader/MorphDriver.cpp \
+    core/viz/styles/shader/WorldGenome.cpp core/viz/styles/shader/WorldAssets.cpp core/viz/styles/shader/PoolMath.cpp \
+    core/viz/glsl/SoundUniforms.cpp core/viz/gl/Texture.cpp core/viz/passes/Births.cpp core/viz/modulation/Reactions.cpp \
+    core/viz/modulation/ReactionDna.cpp core/viz/CameraRig.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp \
+    core/viz/modulation/VisualSafety.cpp core/viz/modulation/Lfo.cpp core/viz/styles/catalogue/Catalogue.cpp \
+    core/viz/styles/catalogue/StyleCatalog.cpp |
+# ProgramStager's step over a faked GL: finished programs are collected inside the frame's slice, a binary is stored
+# on a later step with nothing else to do, and a program taken or cleared first is never stored dead.
+program_stager_test | fakegl | core/tests/program_stager_test.cpp core/viz/gl/ProgramStager.cpp |
+# ProgramBinaryCache over a faked GL and a real folder: a stored binary loads byte for byte in a later run, a damaged
+# entry is refused and deleted.
+program_binary_cache_test | fakegl-mt | core/tests/program_binary_cache_test.cpp core/viz/gl/ProgramBinaryCache.cpp core/util/Sha256.cpp |
 # The uniform value cache: an unchanged upload is skipped, a changed one sent, a rebuilt program starts empty.
 uniform_memo_test | fakegl | core/tests/uniform_memo_test.cpp |
 # Every uniform upload against the type the shaders declare the name with: a vec3 call on a mat3, or a float call on an
@@ -539,6 +555,11 @@ mod_state_test | stub-mt | core/tests/mod_state_test.cpp core/viz/modulation/Mod
     core/viz/panel/CustomizeMap.cpp core/viz/panel/ParamRandomizer.cpp core/viz/modulation/ReactionText.cpp core/viz/modulation/ModTargets.cpp \
     core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp \
     core/viz/modulation/Lfo.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/modulation/VisualSafety.cpp |
+
+# The mappable modulators (core/viz/modulation/ModMatrix): LFOs and envelopes as sources, rows onto many parameters.
+mod_matrix_test | stub | core/tests/mod_matrix_test.cpp core/viz/modulation/ModMatrix.cpp core/viz/modulation/Reactions.cpp \
+    core/viz/modulation/ReactionDna.cpp core/viz/modulation/ModTargets.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp core/viz/modulation/Lfo.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp \
+    core/viz/modulation/VisualSafety.cpp |
 
 # --- Random waves host tests
 # Random on waves: the two random wave shapes (a value per cycle, the same at 30/60/120 fps, per slot and seed,

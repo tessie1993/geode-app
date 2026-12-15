@@ -53,8 +53,13 @@ int64_t Recorder::frame(int64_t nowNs, int stageWidth, int stageHeight) {
     }
     if (!started()) {
         startNs_.store(nowNs, std::memory_order_release);
+        drawnNs_.store(nowNs, std::memory_order_release);
         started_.store(true, std::memory_order_release);
+    } else if (nowNs - drawnNs_.load(std::memory_order_relaxed) >= kStallNs) {
+        stop(Stop::User, nowNs);
+        return -1;
     }
+    drawnNs_.store(nowNs, std::memory_order_release);
     const int64_t elapsed = std::max<int64_t>(nowNs - startNs_.load(std::memory_order_relaxed), 0);
     if (limitNs_ > 0 && elapsed >= limitNs_) {
         stop(Stop::MaxLength, nowNs);
@@ -107,11 +112,19 @@ void Recorder::stop(Stop why, int64_t nowNs) {
     stopLocked(why, nowNs);
 }
 
+int64_t Recorder::stallEndNs() const {
+    return drawnNs_.load(std::memory_order_acquire) + kStallNs - kLookbackMs * kNsPerMs;
+}
+
 void Recorder::stopLocked(Stop why, int64_t nowNs) {
     if (why == Stop::None || stopped() != Stop::None) return;
     int64_t at = nowNs;
     if (started()) {
         const int64_t start = startNs_.load(std::memory_order_relaxed);
+        if (nowNs - drawnNs_.load(std::memory_order_acquire) >= kStallNs) {
+            at = stallEndNs();
+            if (why == Stop::MaxLength && (limitNs_ <= 0 || at - start < limitNs_)) why = Stop::User;
+        }
         at = std::max(at, start);
         if (limitNs_ > 0) at = why == Stop::MaxLength ? start + limitNs_ : std::min(at, start + limitNs_);
     }
@@ -121,7 +134,7 @@ void Recorder::stopLocked(Stop why, int64_t nowNs) {
 
 int64_t Recorder::recordedMs(int64_t nowNs) const {
     if (!started()) return 0;
-    const int64_t end = stopped() != Stop::None ? stopNs_.load(std::memory_order_acquire) : nowNs;
+    const int64_t end = stopped() != Stop::None ? stopNs_.load(std::memory_order_acquire) : std::min(nowNs, stallEndNs());
     int64_t elapsed = std::max<int64_t>(end - startNs_.load(std::memory_order_relaxed), 0);
     if (limitNs_ > 0) elapsed = std::min(elapsed, limitNs_);
     return elapsed / kNsPerMs;
@@ -221,7 +234,13 @@ int Recorder::takeAudio(int64_t nowNs, int16_t* out, int capacityFrames, int64_t
     if (!out || capacityFrames <= 0 || !started()) return 0;
     std::lock_guard<std::mutex> lock(audioLock_);
     const int64_t start = startNs_.load(std::memory_order_relaxed);
-    if (stopped() == Stop::None && limitNs_ > 0 && nowNs - start >= limitNs_) stopLocked(Stop::MaxLength, nowNs);
+    if (stopped() == Stop::None) {
+        if (limitNs_ > 0 && nowNs - start >= limitNs_) {
+            stopLocked(Stop::MaxLength, nowNs);
+        } else if (nowNs - drawnNs_.load(std::memory_order_acquire) >= kStallNs) {
+            stopLocked(Stop::User, nowNs);
+        }
+    }
     const bool ended = stopped() != Stop::None;
     const int64_t until = ended ? stopNs_.load(std::memory_order_relaxed) - start : nowNs - start - kLookbackMs * kNsPerMs;
     const int64_t due = position(until) - emitted_;

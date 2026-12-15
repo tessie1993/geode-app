@@ -129,7 +129,7 @@ void main() {
     }
 
     // Frame-rate-independent inertia: uDrag is the per-1/60s blend factor.
-    float k = 1.0 - pow(1.0 - uDrag, uDt * 60.0);
+    float k = 1.0 - pow(max(1.0 - uDrag, 1.0e-6), uDt * 60.0);
     // Midpoint: a trial velocity from the start, the field read half a step on.
     vec2 stir = stirAt(p);
     vec2 trial = v + (flowAt(p, stir) - v) * k;

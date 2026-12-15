@@ -86,6 +86,8 @@ class Lifecycle {
 public:
     // Losses in a row, with no frame drawn between them, before the context counts as refused.
     static constexpr int kMaxLostInARow = 3;
+    // Failed swaps, with no frame drawn between them, answered by making the surface again on the same window.
+    static constexpr int kMaxSurfaceRetries = 1;
 
     explicit Lifecycle(Kind kind) : kind_(kind) {}
 
@@ -158,6 +160,7 @@ private:
     bool refused_ = false;
     bool surfaceBad_ = false;
     int lostInARow_ = 0;
+    int surfaceRetries_ = 0;
     bool released_ = false;
     uint32_t reported_ = ~0u;
 };

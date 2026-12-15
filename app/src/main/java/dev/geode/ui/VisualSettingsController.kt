@@ -103,6 +103,7 @@ internal class VisualSettingsController(
      */
     private val freeLook: (current: SceneParams, look: SceneParams) -> SceneParams,
     private val shaders: PresetShaders = PresetShaders.process,
+    private val history: PanelHistory = PanelHistory.process,
 ) {
     interface Host {
         /** Settings › Visuals' blend between looks, in seconds. */
@@ -187,7 +188,9 @@ internal class VisualSettingsController(
             p
                 .with("zoom", TouchNative.touchZoom(p["zoom"], zoomFactor))
                 .with("rotation", TouchNative.touchRotation(p["rotation"], degrees))
-        if (next != p) setSceneParams(next)
+        if (next == p) return
+        history.record(p, state.value.sceneId, discrete = false)
+        setSceneParams(next)
     }
 
     fun reportShaderError(error: String?) {
@@ -217,6 +220,7 @@ internal class VisualSettingsController(
         val advanced = host.customShadersAllowed
         // A preset is a choice: it ends any style preview rather than being saved under it.
         vizStateStore.committedSceneId = null
+        val before = state.value
         state.update {
             val (attack, decay) = reactivityToApply(preset, it.attack to it.decay, advanced)
             it.copy(
@@ -226,6 +230,7 @@ internal class VisualSettingsController(
                 decay = decay,
             )
         }
+        if (state.value.params != before.params) history.record(before.params, before.sceneId, discrete = true)
         vizStateStore.persist()
         emitPresetMorph()
         if (!advanced) shaders.revoke()

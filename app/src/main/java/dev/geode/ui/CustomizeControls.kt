@@ -8,6 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -33,24 +34,56 @@ import dev.geode.ui.theme.UiSound
 internal fun CustomizeControls(
     keys: List<String>,
     host: AdvancedHost,
+    vizState: State<VizUiState>,
+    liquidMode: State<Int>,
 ) {
-    // One collector for the whole section, not one per control: a slider drag wakes one section.
-    val vizState = host.viewModel.vizState.collectAsStateWithLifecycle()
-    val viz = vizState.value
-    val liquidMode by host.visualsViewModel.liquidMode.collectAsStateWithLifecycle()
     val sceneId = LocalSceneId.current
     val query = LocalParamQuery.current
-    val transition = viz.transitionId != null
-    val rows =
-        remember(keys, sceneId, query, viz.params, transition, liquidMode) {
-            CustomizeNative
-                .customizeRows(sceneId, keys.joinToString("\n"), query, transition, liquidMode, viz.params.frame())
-                .lines()
-                .drop(1)
-                .filter { it.isNotEmpty() }
-                .map { ControlFields(it.split('|')) }
+    // Read through a derived state, not in composition: a slider drag recomposes only a section whose rows changed.
+    val rows by remember(keys, sceneId, query, vizState, liquidMode) {
+        val section = SectionRows(sceneId, keys, query)
+        derivedStateOf {
+            val viz = vizState.value
+            section.of(viz.params, viz.transitionId != null, liquidMode.value)
         }
+    }
     rows.forEach { ControlRow(it, host, vizState) }
+}
+
+/** One section's rows as native last gave them: asked for again on a new look, parsed again only when the text differs. */
+private class SectionRows(
+    private val sceneId: String,
+    keys: List<String>,
+    private val query: String,
+) {
+    private val keys = keys.joinToString("\n")
+    private var params: SceneParams? = null
+    private var transition = false
+    private var liquidMode = 0
+    private var text: String? = null
+    private var rows: List<ControlFields> = emptyList()
+
+    fun of(
+        params: SceneParams,
+        transition: Boolean,
+        liquidMode: Int,
+    ): List<ControlFields> {
+        if (params == this.params && transition == this.transition && liquidMode == this.liquidMode) return rows
+        this.params = params
+        this.transition = transition
+        this.liquidMode = liquidMode
+        val next = CustomizeNative.customizeRows(sceneId, keys, query, transition, liquidMode, params.frame())
+        if (next != text) {
+            text = next
+            rows =
+                next
+                    .lines()
+                    .drop(1)
+                    .filter { it.isNotEmpty() }
+                    .map { ControlFields(it.split('|')) }
+        }
+        return rows
+    }
 }
 
 /** One native row's fields; structural equality, so a row whose fields did not change skips recomposition. */

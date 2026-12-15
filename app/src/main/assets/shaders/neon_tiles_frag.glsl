@@ -371,7 +371,7 @@ void main() {
         float t2 = marchHall(p2, d2, NT_FAR, budget2, used2);
         vec3 through = shadeHall(p2, d2, t2, used2, budget2, pxScale);
         vec3 refl = hallEnv(p1, reflect(rd, n1), pxScale);
-        float fres = pow(1.0 - max(dot(n1, -rd), 0.0), 3.0);
+        float fres = pow(max(1.0 - max(dot(n1, -rd), 0.0), 0.0), 3.0);
         vec3 orb = mix(through, refl, fres) * 1.15 + pal(0.75 + gHue) * 0.05;
         // Anti-aliased rim: the ray's miss distance from the sphere, in pixels.
         float miss = sqrt(max(dot(oc, oc) - ob * ob, 0.0));

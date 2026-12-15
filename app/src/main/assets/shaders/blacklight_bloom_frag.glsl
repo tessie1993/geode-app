@@ -411,6 +411,13 @@ void main() {
         }
         t += adv;
     }
+    if (hitT <= 0.0 && done + t <= BB_FAR) {
+        map(o + dir * t);
+        hitT = max(t, 1.0e-4);
+        hitMat = gMat;
+        hitLocal = gLocal;
+        hitSeed = gSeed;
+    }
     float total = done + (hitT > 0.0 ? hitT : t);
     if (!bent) hasBubble = false;
 
@@ -426,7 +433,7 @@ void main() {
         float mat = gMat;
         float ndv = clamp(dot(n, -dir), 0.0, 1.0);
         float fres = pow(1.0 - ndv, 3.0);
-        float ao = clamp(1.0 - used / max(uSteps, 1.0) * 1.1, 0.3, 1.0);
+        float ao = clamp(1.0 - used / 96.0 * 1.1, 0.3, 1.0);
         float px = total * 2.0 / (max(uCamFocal, 0.1) * uResolution.y);
         float sp = split * (bent ? 1.8 : 1.0);
         float lineW = (0.012 + 0.010 * min(bass, 1.0)) * lineK;

@@ -48,7 +48,6 @@ void StageCore::apply(const Command& command, int64_t nowMs) {
         case kStageRedraw: lifecycle_.redrawNeeded(); break;
         case kStageRedrawSync:
             seenRedrawSeq_ = std::max(seenRedrawSeq_, command.t);
-            forceRedraw_ = true;
             lifecycle_.redrawNeeded();
             break;
         case kStageCap:
@@ -72,6 +71,8 @@ void StageCore::step(int64_t nowMs) {
     runActions();
     // Already acknowledged inside runActions when the surface moved; this is for a hand-over that moved none.
     acknowledge();
+    // A stage that cannot draw owes the redraw's sender no frame: it must not wait for one.
+    if (!lifecycle_.canDraw()) acknowledgeRedraw();
     if (serviceDue_) {
         serviceDue_ = false;
         if (client_) client_->service(lifecycle_.canDraw());
@@ -259,10 +260,7 @@ Outcome StageCore::execute(const Action& action) {
 // time, always the PresentClock's. drawNs is set to the client's draw time. True
 // when a new frame was swapped.
 bool StageCore::draw(float pacedFps, float capFps, int64_t presentNs, int64_t& drawNs) {
-    if (!client_) {
-        forceRedraw_ = false;
-        return false;
-    }
+    if (!client_) return false;
     client_->framePresent(presentNs);
     uint32_t events = 0;
     const int64_t start = port_.nowNs();
@@ -272,11 +270,8 @@ bool StageCore::draw(float pacedFps, float capFps, int64_t presentNs, int64_t& d
     }
     drawNs = port_.nowNs() - start;
     events_.fetch_or(events & ~kFrameNothingNew, std::memory_order_relaxed);
-    // GameActivity's redraw callback promises a current-state redraw. Even a renderer that reports no semantic
-    // change must put its freshly drawn buffer on the new/resized surface; ordinary paced frames may skip the swap.
-    if (forceRedraw_) events &= ~kFrameNothingNew;
-    forceRedraw_ = false;
-    // The picture is the one already on screen: no new buffer, so no swap, and the display keeps the last.
+    // The picture is the one already on screen: no new buffer, so no swap, and the display keeps the last. A requested
+    // redraw is no exception: the client drew nothing into the back buffer, and a new or resized surface always draws.
     if ((events & kFrameNothingNew) != 0) return false;
     Outcome swapped = Outcome::Done;
     {

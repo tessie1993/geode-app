@@ -65,7 +65,7 @@ out vec4 fragColor;
 
 #define DU_FAR 28.0
 /** Extinction of the dust per world unit at full ridge. */
-#define DU_SIGMA 1.4
+#define DU_SIGMA 0.5
 /** Hue sway along the path: a 64-unit period, which divides the rig's 8192 wrap. */
 #define DU_Z_FREQ 0.09817477
 
@@ -75,6 +75,10 @@ vec3 gDustDrift;
 float gThr;
 float gRidgeLo;
 float gGasOct;
+/** Scales the gas about 0.5 so a trimmed octave count keeps the spread of three, and with it the glow's share of the sky. */
+float gGasFit;
+/** The dust's fade by the eye this step; where it is 0 the dust is not read. */
+float gDustFade;
 
 /**
  * What the field holds at a point (lib_nebula_field): the dust's optical depth (its density here,
@@ -93,12 +97,15 @@ NebHit nebMap(vec3 p, float oct) {
     NebHit h;
     h.z = p.z;
     // Emission: the crests of the gas field.
-    h.gas = nebFbm3(p * 0.25 + gGasDrift, gGasOct);
+    h.gas = 0.5 + (nebFbm3(p * 0.25 + gGasDrift, gGasOct) - 0.5) * gGasFit;
     h.glow = smoothstep(gThr, gThr + 0.36, h.gas);
     // Dust: winding sheets along the field's mid contour, globules at its peaks.
-    float dust = nebFbm3(p * 0.5 + gDustDrift, oct);
-    float ridge = 1.0 - abs(2.0 * dust - 1.0);
-    h.dens = smoothstep(gRidgeLo, 0.95, ridge) + 1.6 * smoothstep(0.66, 0.86, dust);
+    h.dens = 0.0;
+    if (gDustFade > 0.0) {
+        float dust = nebFbm3(p * 0.5 + gDustDrift, oct);
+        float ridge = 1.0 - abs(2.0 * dust - 1.0);
+        h.dens = smoothstep(gRidgeLo, 1.0, ridge) + 1.6 * smoothstep(0.66, 0.86, dust);
+    }
     return h;
 }
 
@@ -115,6 +122,7 @@ void main() {
     float hats = clamp(SND_HAT_ENV, 0.0, 1.0);
     float oct = nebVolOctaves(3.0);
     gGasOct = min(oct, 3.0);
+    gGasFit = nebFbmSpread(min(nebVolOctavesFull(3.0), 3.0)) / nebFbmSpread(gGasOct);
     float key = nebKeyShift(0.12);
 
     float kPulse = gNebIn.pulse - 0.5;
@@ -128,7 +136,7 @@ void main() {
     // The gas crest threshold: bass and FLOW spread the glow lower.
     gThr = 0.46 - 0.08 * bass - 0.06 * kFlow;
     // The dust ridge: TEXTURE thins the sheets, bass thickens them.
-    gRidgeLo = 0.58 + 0.12 * kTexture - 0.06 * bass;
+    gRidgeLo = 0.90 + 0.12 * kTexture - 0.06 * bass;
     float dustK = DU_SIGMA * (1.0 + 0.8 * bass) * (1.0 + 0.8 * kSpace);
     float gain = 0.16 * (0.85 + 0.25 * bass) * (1.0 + 0.6 * kPulse);
     float heat = 0.18 + 0.3 * kBuild;
@@ -151,6 +159,7 @@ void main() {
         // uSteps is the user's Detail; this loop's own bound is the constant.
         if (float(i) >= uSteps) break;
         if (tt > DU_FAR) break;
+        gDustFade = smoothstep(0.3, 1.6, tt) * (1.0 - smoothstep(3.0, 8.0, tt));
         NebHit at = nebField(ro + rd * tt, oct);
         float dt = nebVolDt(tt, 0.12, 0.035);
 
@@ -162,7 +171,7 @@ void main() {
 
         // Dust: the field's sheets and globules, faded in past the eye.
         float tau = at.dens;
-        tau *= smoothstep(0.3, 1.6, tt);
+        tau *= gDustFade;
         // Dust faintly scatters the gas light back, reddened: lanes are brown, not holes.
         emit += tint * absorb.zyx * 0.012 * tau * glow;
 

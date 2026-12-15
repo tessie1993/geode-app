@@ -65,7 +65,7 @@ out vec4 fragColor;
 
 #define DU_FAR 28.0
 /** Extinction of the dust per world unit at full ridge. */
-#define DU_SIGMA 1.4
+#define DU_SIGMA 0.5
 /** Hue sway along the path: a 64-unit period, which divides the rig's 8192 wrap. */
 #define DU_Z_FREQ 0.09817477
 
@@ -98,7 +98,7 @@ NebHit nebMap(vec3 p, float oct) {
     // Dust: winding sheets along the field's mid contour, globules at its peaks.
     float dust = nebFbm3(p * 0.5 + gDustDrift, oct);
     float ridge = 1.0 - abs(2.0 * dust - 1.0);
-    h.dens = smoothstep(gRidgeLo, 0.95, ridge) + 1.6 * smoothstep(0.66, 0.86, dust);
+    h.dens = smoothstep(gRidgeLo, 1.0, ridge) + 1.6 * smoothstep(0.66, 0.86, dust);
     return h;
 }
 
@@ -128,7 +128,7 @@ void main() {
     // The gas crest threshold: bass and FLOW spread the glow lower.
     gThr = 0.46 - 0.08 * bass - 0.06 * kFlow;
     // The dust ridge: TEXTURE thins the sheets, bass thickens them.
-    gRidgeLo = 0.58 + 0.12 * kTexture - 0.06 * bass;
+    gRidgeLo = 0.90 + 0.12 * kTexture - 0.06 * bass;
     float dustK = DU_SIGMA * (1.0 + 0.8 * bass) * (1.0 + 0.8 * kSpace);
     float gain = 0.16 * (0.85 + 0.25 * bass) * (1.0 + 0.6 * kPulse);
     float heat = 0.18 + 0.3 * kBuild;
@@ -162,7 +162,7 @@ void main() {
 
         // Dust: the field's sheets and globules, faded in past the eye.
         float tau = at.dens;
-        tau *= smoothstep(0.3, 1.6, tt);
+        tau *= smoothstep(0.3, 1.6, tt) * (1.0 - smoothstep(3.0, 8.0, tt));
         // Dust faintly scatters the gas light back, reddened: lanes are brown, not holes.
         emit += tint * absorb.zyx * 0.012 * tau * glow;
 

@@ -30,7 +30,7 @@ class ManifestSecurityTest {
 
     private fun Element.attr(name: String): String = getAttributeNS(android, name)
 
-    private val components = listOf("activity", "service", "receiver", "provider").flatMap(manifest::all)
+    private val components = listOf("activity", "service", "receiver", "provider").flatMap { manifest.all(it) }
 
     /** Each one is driven by another process; a component added to this list needs that reason too. */
     @Test

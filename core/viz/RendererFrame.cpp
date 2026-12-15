@@ -961,8 +961,9 @@ static_assert(kRepeatAfterSeconds > kFeedbackIdleSeconds && kRepeatAfterSeconds 
 // Every input the picture reads: the clock stopped (frameStill_: dt 0, same params, no redraw owed), the sound
 // frame the shader uniforms and the sound texture come from (and no new PCM block), the touch points, the camera, the size; and no pass
 // that runs on the wall clock or feeds back on itself (trails, Liquid mode, dive, physics layers, smear, a layer or
-// outgoing scene, the blur and the edge glow, the recording, cast and still taps, an offscreen target). Only a
-// shader style, a function of its clock; the others keep their own hold.
+// outgoing scene, the blur and the edge glow, the recording, cast and still taps, an offscreen target). A shader
+// style is a function of its clock; a simulation or particle style is held on these same frames (holds: its
+// target keeps the picture, nothing steps), so its composite and swap would repeat too.
 bool Renderer::stillRepeats(const Scene& scene, const SceneParams& p, float wallDt, bool trails, GLuint targetFbo) {
     const auto lookYaw = lookYaw_.load(std::memory_order_relaxed);
     const auto lookPitch = lookPitch_.load(std::memory_order_relaxed);
@@ -970,7 +971,7 @@ bool Renderer::stillRepeats(const Scene& scene, const SceneParams& p, float wall
                            stillYaw_ == lookYaw && stillPitch_ == lookPitch;
     const bool inputsSame = otherSame && std::memcmp(&stillSound_, &soundFrame_, sizeof soundFrame_) == 0;
     const bool quiet = inputsSame && frameStill_ && framePcmCount_ == 0 && heldScene_ == &scene && !sceneJustSwitched_ &&
-                       scene.family() == SceneFamily::Shader && !requestedPending_ && stager_.idle() &&
+                       !requestedPending_ && stager_.idle() &&
                        layerScene_ == nullptr && outgoingScene_ == nullptr && !trails && !liquidOn() &&
                        diveMix_ == 0.0f && !p.endlessZoom && CameraRig::flatDive(p) == 0.0f &&
                        !physics::planFor(p).any() && smearWarp_ == 0.0f && !smearLinger_.live() &&

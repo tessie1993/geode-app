@@ -135,7 +135,7 @@ Fidelity parameters:
 - Render resolution.
 - March scale.
 - Post-FX enabled.
-- Live FPS fixed at 30.
+- Live FPS is the rate picked in Settings › Performance.
 - Export FPS where relevant.
 
 The validation tool or `protoc` must generate binaries in CI/release preparation. Do not commit a real API key. Use a checked-in template and a protected CI property/secret for release settings generation.
@@ -158,4 +158,4 @@ Telemetry failure must never affect rendering, playback, export, or Cast:
 - Release/sideload minified smoke.
 - Play-signed internal-track validation with API key and Console access.
 - Confirm no per-frame JNI calls in traces.
-- Confirm fixed 30 FPS and no automatic quality changes under thermal/load stress.
+- Confirm the picked frame rate holds and no automatic quality changes under thermal/load stress.

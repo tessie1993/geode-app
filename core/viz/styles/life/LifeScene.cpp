@@ -345,6 +345,14 @@ void LifeScene::simulate() {
         startCensus(*field, 0);
     }
 
+    // The style's steps are per 1/60 s, so the field grows as fast at any frame rate; at most kMaxSteps a frame, the
+    // rest dropped. A quarter step of slack keeps a jittering 60 Hz frame at its whole count.
+    const float speed = std::clamp(p.speed, 0.05f, 4.0f);
+    stepCarry_ += static_cast<float>(style_.substeps) * speed * dt * 60.0f;
+    const int substeps = std::min(static_cast<int>(stepCarry_ + 0.25f), kMaxSteps);
+    stepCarry_ = substeps == kMaxSteps ? 0.0f : stepCarry_ - static_cast<float>(substeps);
+    if (substeps <= 0) return;
+
     // Whole texels of drift go into the solver (an exact shift, no smear); the remainder is drawn by
     // the present pass, so the motion is smooth at any speed.
     const float shiftX = std::trunc(driftX_);
@@ -356,8 +364,6 @@ void LifeScene::simulate() {
     std::array<float, TouchField::kMaxPoints * TouchField::kPointStride> touched{};
     const int touchedCount = mapTouch(*field, touched);
 
-    const float speed = std::clamp(p.speed, 0.05f, 4.0f);
-    const int substeps = std::clamp(static_cast<int>(std::lround(style_.substeps * speed)), 1, 8);
 
     glDisable(GL_BLEND);
     glDisable(GL_DEPTH_TEST);

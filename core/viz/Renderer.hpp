@@ -378,9 +378,8 @@ private:
     ScenePrep prep_;
     // Sizes each stager step from the frame budget less the recent draws (BuildBudget::sliceFor).
     BuildClock buildClock_;
-    // The frame budget's rate as StageCore hands it on (Swappy's swap interval, or one refresh period when Swappy does
-    // not pace), 0 while free-running: what a build step is sized at. Not pacedFps(), which applies the surface's cap: a
-    // 30 fps cap Swappy does not pace still draws every vsync, and a step sized at 30 fps would span several of them.
+    // The frame budget's rate as StageCore hands it on (whole refresh periods of the rate setting), 0 while free-running:
+    // what a build step is sized at.
     float budgetFps() const { return pacedFps_.load(std::memory_order_relaxed); }
     // This frame's turn between stager_ and the transitions' stager: one blocking compile a frame in all.
     FrameBuilds frameBuilds_;

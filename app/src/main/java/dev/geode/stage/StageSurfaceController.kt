@@ -57,6 +57,7 @@ class StageSurfaceController(
     /** Null until the host has actually stated pause or resume; native's current state is left alone before then. */
     private var paused: Boolean? = null
     private var pendingPerformance: PerformanceSettings? = null
+    private var liveRates = FloatArray(0)
 
     private var bufferWidth = 0
     private var bufferHeight = 0
@@ -225,18 +226,29 @@ class StageSurfaceController(
 
     /**
      * Settings › Performance for this surface: quality and the render resolution (the window buffer's size).
-     * Live frame rate is fixed at 30 FPS; display refresh rates are not a Compose-side vote. Before [attach],
-     * the values wait for replay.
+     * The frame rate is the stored pick as this surface's display runs it; the surface alone votes it. Before
+     * [attach], the values wait for replay.
      */
     fun applyPerformance(settings: PerformanceSettings) {
         if (released) return
-        val fixed = settings.withFixedLiveFps()
-        pendingPerformance = fixed
+        pendingPerformance = settings
         currentStage()?.let { stage ->
-            stage.performance = fixed
-            stage.setLiveFps(PerformanceSettings.LIVE_FPS, floatArrayOf())
+            stage.performance = settings
+            stage.setLiveFps(settings.fpsCap, refreshRates())
         }
         sizeBuffer()
+    }
+
+    /** The refresh rates of this surface's display at its current resolution; empty before it has a display. */
+    private fun refreshRates(): FloatArray {
+        val current = display ?: return FloatArray(0)
+        val mode = current.mode
+        return current.supportedModes
+            .filter { it.physicalWidth == mode.physicalWidth && it.physicalHeight == mode.physicalHeight }
+            .map { it.refreshRate }
+            .distinct()
+            .sorted()
+            .toFloatArray()
     }
 
     /**
@@ -369,7 +381,7 @@ class StageSurfaceController(
     private fun replaySettings(stage: Stage) {
         pendingPerformance?.let { settings ->
             stage.performance = settings
-            stage.setLiveFps(PerformanceSettings.LIVE_FPS, floatArrayOf())
+            stage.setLiveFps(settings.fpsCap, refreshRates())
         }
         // A retained Stage may still carry the previous controller's blur when none has been set yet.
         sendBlur()
@@ -433,7 +445,14 @@ class StageSurfaceController(
         if (released) return
         syncDisplayKey()
         tiltDisplay = display
-        if (display != null) sizeBuffer()
+        if (display == null) return
+        sizeBuffer()
+        // A move to another display (a fold, a second screen) can change which rates show the stored pick.
+        val rates = refreshRates()
+        if (!rates.contentEquals(liveRates)) {
+            liveRates = rates
+            pendingPerformance?.let { currentStage()?.setLiveFps(it.fpsCap, rates) }
+        }
     }
 
     /**

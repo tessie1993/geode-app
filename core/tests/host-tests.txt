@@ -540,6 +540,11 @@ mod_state_test | stub-mt | core/tests/mod_state_test.cpp core/viz/modulation/Mod
     core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp \
     core/viz/modulation/Lfo.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/modulation/VisualSafety.cpp |
 
+# The mappable modulators (core/viz/modulation/ModMatrix): LFOs and envelopes as sources, rows onto many parameters.
+mod_matrix_test | stub | core/tests/mod_matrix_test.cpp core/viz/modulation/ModMatrix.cpp core/viz/modulation/Reactions.cpp \
+    core/viz/modulation/ReactionDna.cpp core/viz/modulation/ModTargets.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp core/viz/modulation/Lfo.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp \
+    core/viz/modulation/VisualSafety.cpp |
+
 # --- Random waves host tests
 # Random on waves: the two random wave shapes (a value per cycle, the same at 30/60/120 fps, per slot and seed,
 # a tempo only once the music gives one) and the roll of a set of waves (core/viz/modulation/WaveRandomizer).

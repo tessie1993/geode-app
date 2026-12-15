@@ -28,6 +28,8 @@ mine=0
 max=0
 owned=()
 play=" "
+# Listed first, on its own: a failed listing must stop the run, not read as "no tags yet" and hand out 1.
+tags=$(git ls-remote --tags origin "refs/tags/apk-v$base.*")
 while read -r object ref; do
   [ -n "$ref" ] || continue
   [[ "$ref" == "$prefix"* ]] || continue
@@ -37,7 +39,7 @@ while read -r object ref; do
   n=$((10#$suffix))
   if [ "$n" -gt "$max" ]; then max=$n; fi
   if [ "$object" = "$sha" ]; then owned+=("$n"); fi
-done < <(git ls-remote --tags origin "refs/tags/apk-v$base.*")
+done <<< "$tags"
 for n in ${owned[@]+"${owned[@]}"}; do
   if [ "$mode" = reserve ] && [[ "$play" == *" $n "* ]]; then continue; fi
   if [ "$n" -gt "$mine" ]; then mine=$n; fi

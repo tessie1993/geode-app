@@ -499,6 +499,40 @@ void freshTitles() {
 
 }  // namespace
 
+void treeRemoval() {
+    const std::string base = "content://com.android.externalstorage.documents/tree/";
+    const std::string music = base + "primary%3AMusic";
+    const std::string inMusic = music + "/document/primary%3AMusic%2Fa.mp3";
+    const std::string inSub = music + "/document/primary%3AMusic%2FSub%2Fb.mp3";
+    const std::string sibling = base + "primary%3AMusic2/document/primary%3AMusic2%2Fc.mp3";
+    const std::string subTree = base + "primary%3AMusic%2FSub/document/primary%3AMusic%2FSub%2Fb.mp3";
+    const std::string otherProvider = "content://other.documents/tree/primary%3AMusic/document/primary%3AMusic%2Fa.mp3";
+    const std::string device = "content://media/external/audio/media/7";
+    const std::string held = doc({track(inMusic, "a"), track(inSub, "b"), track(sibling, "c"), track(subTree, "d"),
+                                  track(otherProvider, "e"), track(device, "f"), track(music, "g")});
+
+    LibraryEdit e = removeTracksUnderTree(held, music);
+    check(e.changed && !e.corruptInput, "removing a tree's tracks is a change");
+    eq(uris(e), std::vector<std::string>({sibling, subTree, otherProvider, device, music}),
+       "only documents built from the tree go: not a sibling tree, a tree inside it, another provider or the tree itself");
+    eq(e.json, doc(e.tracks), "json is the document of the result");
+
+    e = removeTracksUnderTree(held, base + "primary%3AMusic%2FSub");
+    eq(uris(e), std::vector<std::string>({inMusic, inSub, sibling, otherProvider, device, music}),
+       "a track the outer tree scanned stays when the inner tree goes");
+    e = removeTracksUnderTree(held, music + "/");
+    eq(e.tracks.size(), size_t{5}, "a trailing slash names the same tree");
+
+    e = removeTracksUnderTree(held, base + "primary%3AMus");
+    check(!e.changed && e.tracks.size() == 7, "a tree holding none of the tracks changes nothing");
+    e = removeTracksUnderTree(held, "");
+    check(!e.changed && e.tracks.size() == 7, "no tree removes nothing");
+    e = removeTracksUnderTree(doc({track("/document/x", "x")}), "/");
+    check(!e.changed && e.tracks.size() == 1, "a bare slash is no tree");
+    e = removeTracksUnderTree("not json", music);
+    check(e.corruptInput && !e.changed && e.tracks.empty(), "a corrupt file is set aside and nothing is written");
+}
+
 int main() {
     tagChain();
     walk();
@@ -510,6 +544,7 @@ int main() {
     merging();
     infoEdits();
     freshTitles();
+    treeRemoval();
     if (failures == 0) std::printf("library_tracks_test: all passed\n");
     return failures == 0 ? 0 : 1;
 }

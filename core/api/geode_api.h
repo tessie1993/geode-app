@@ -640,6 +640,7 @@ GEODE_API const char* geode_session_write(const char* const* tracks, int count, 
  * An edit answers a record of changed ("1" or "0"), corrupt input ("1": the old file did not read as a library and
  * is set aside) and the json to write when changed, then one record per track of the library after the edit.
  * _apply_fresh takes 3 strings per re-read title (uri, title, artist) and keeps each track's other info.
+ * _remove_under_tree drops the tracks whose uri is a document uri built from the picked folder's tree uri.
  * _tag_fallbacks: per file 9 strings (title, artist, album, genre, year, track number as the reader gave them, NULL
  * for none; uri; display name; last path segment, NULL for none) and its size; a track record per file.
  * _walk_actions: per entry its name and MIME type (NULL for none) and is_dir; out[i] is 0 skip, 1 descend, 2 keep.
@@ -656,6 +657,7 @@ GEODE_API const char* geode_track_library_save_info(const char* text, const char
                                                     const char* artist, const char* album, const char* genre, int year,
                                                     int track_no, const char* comment);
 GEODE_API const char* geode_track_library_apply_fresh(const char* text, const char* const* fresh, int count);
+GEODE_API const char* geode_track_library_remove_under_tree(const char* text, const char* tree_uri);
 GEODE_API const char* geode_track_tag_fallbacks(const char* const* files, const long long* sizes, int count,
                                                 const char* untitled);
 GEODE_API int         geode_track_walk_actions(const char* const* names, const char* const* mimes, const int* is_dir,

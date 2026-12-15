@@ -67,4 +67,9 @@ struct FreshTitle {
 // as saveTitleArtist; `changed` when any was.
 LibraryEdit applyFreshTitles(std::string_view libraryText, const std::vector<FreshTitle>& fresh);
 
+// Drops the tracks a picked folder's scan added: those whose uri is a document uri built from `treeUri`, i.e. starts
+// with `treeUri` + "/document/" (the '/' ends the tree's id, so a tree whose id merely starts the same keeps its
+// tracks). A track scanned through another tree has that tree's uri and stays. `changed` when any was dropped.
+LibraryEdit removeTracksUnderTree(std::string_view libraryText, std::string_view treeUri);
+
 }  // namespace geode::library

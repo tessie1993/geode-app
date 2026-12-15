@@ -3,7 +3,7 @@ package dev.geode.ui.pro
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dev.geode.billing.FakeBillingRepository
+import dev.geode.billing.DebugBilling
 import dev.geode.billing.FakePurchaseOutcome
 import dev.geode.pro.BillingRepository
 import dev.geode.pro.FeatureGate
@@ -40,7 +40,7 @@ sealed interface RestoreUiState {
 }
 
 /**
- * The fake billing controls, present only when the build bills against [FakeBillingRepository].
+ * The fake billing controls, present only when the build bills against a [DebugBilling].
  * Until [unlocked] (the tester code was entered) only the code field shows.
  */
 data class DebugBillingUiState(
@@ -95,7 +95,7 @@ class PaywallViewModel
         private val prompts: PaywallPrompts,
     ) : ViewModel() {
         private val restore = MutableStateFlow<RestoreUiState>(RestoreUiState.Idle)
-        private val fake = billing as? FakeBillingRepository
+        private val fake = billing as? DebugBilling
 
         /** For gates outside the paywall itself: the Studio tab, the Settings row. */
         val gate: StateFlow<FeatureGate> = getFeatureGate().stateIn(viewModelScope, SharingStarted.Eagerly, FeatureGate.FREE)

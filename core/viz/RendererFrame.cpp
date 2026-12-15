@@ -970,7 +970,7 @@ bool Renderer::stillRepeats(const Scene& scene, const SceneParams& p, float wall
     const bool otherSame = stillDrawn_ && stillTouch_ == touchField_.points() && stillPose_ == camera_.pose() &&
                            stillYaw_ == lookYaw && stillPitch_ == lookPitch;
     const bool inputsSame = otherSame && std::memcmp(&stillSound_, &soundFrame_, sizeof soundFrame_) == 0;
-    const bool quiet = inputsSame && frameStill_ && framePcmCount_ == 0 && heldScene_ == &scene && !sceneJustSwitched_ &&
+    const bool quiet = inputsSame && frameStill_ && sceneStep_ == 0.0f && framePcmCount_ == 0 && heldScene_ == &scene && !sceneJustSwitched_ &&
                        !requestedPending_ && stager_.idle() &&
                        layerScene_ == nullptr && outgoingScene_ == nullptr && !trails && !liquidOn() &&
                        diveMix_ == 0.0f && !p.endlessZoom && CameraRig::flatDive(p) == 0.0f &&

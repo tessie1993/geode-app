@@ -245,8 +245,8 @@ val checkNativePageAlignment =
                         .filter { it.name.endsWith(".so") }
                         .forEach { entry ->
                             val bytes = zip.getInputStream(entry).use { it.readBytes() }
-                            val align = maxLoadAlignment(bytes)
-                            if (align in 1 until 16384) bad += "${archive.name}!${entry.name} aligned to $align"
+                            val align = minLoadAlignment(bytes)
+                            if (align < 16384) bad += "${archive.name}!${entry.name} has PT_LOAD alignment $align"
                         }
                 }
             }
@@ -261,19 +261,19 @@ val checkNativePageAlignment =
         }
     }
 
-fun maxLoadAlignment(bytes: ByteArray): Long {
+fun minLoadAlignment(bytes: ByteArray): Long {
     if (bytes.size < 0x40 || bytes[0] != 0x7F.toByte() || bytes[4].toInt() != 2) return 0
     val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
     val phoff = buf.getLong(0x20)
     val phentsize = buf.getShort(0x36).toInt()
     val phnum = buf.getShort(0x38).toInt()
-    var max = 0L
+    var min = Long.MAX_VALUE
     for (i in 0 until phnum) {
         val at = (phoff + i.toLong() * phentsize).toInt()
-        if (at + 0x38 > bytes.size) return max
-        if (buf.getInt(at) == 1) max = maxOf(max, buf.getLong(at + 0x30))
+        if (at < 0 || at + 0x38 > bytes.size) return 0
+        if (buf.getInt(at) == 1) min = minOf(min, buf.getLong(at + 0x30))
     }
-    return max
+    return if (min == Long.MAX_VALUE) 0 else min
 }
 
 // A release build signed with the upload key is one that can reach Play, and there an empty or

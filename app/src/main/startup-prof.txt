@@ -1,0 +1,40 @@
+# Startup profile for R8 DEX layout optimization (app cold-start path).
+# AGP feeds this file to R8 in full mode so classes and methods on the startup
+# path are packed into the primary DEX for faster cold start (15-30% faster TTID).
+# Keep in sync with the HSPL startup rules in app/src/main/baseline-prof.txt.
+
+HSPLdev/geode/GeodeApp;->**(**)**
+HSPLdev/geode/GeodeContainer;->**(**)**
+HSPLdev/geode/RingLog;->**(**)**
+HSPLdev/geode/di/**;->**(**)**
+HSPLdev/geode/ui/GeodeGameActivity;->**(**)**
+HSPLdev/geode/ui/AppShellKt**;->**(**)**
+HSPLdev/geode/ui/GlobalSearchKt**;->**(**)**
+HSPLdev/geode/ui/GeodeAppState**;->**(**)**
+HSPLdev/geode/ui/PlayerViewModel**;->**(**)**
+HSPLdev/geode/ui/SettingsViewModel**;->**(**)**
+HSPLdev/geode/ui/PlayerSession**;->**(**)**
+HSPLdev/geode/ui/PlayerScreenKt**;->**(**)**
+HSPLdev/geode/ui/BootIntroKt**;->**(**)**
+HSPLdev/geode/data/prefs/**;->**(**)**
+HSPLdev/geode/data/GeneralSettings**;->**(**)**
+HSPLdev/geode/data/AppState**;->**(**)**
+HSPLdev/geode/data/GeodePrefsFiles;->**(**)**
+HSPLdev/geode/data/PlayerPrefs**;->**(**)**
+HSPLdev/geode/playback/PlaybackEngine**;->**(**)**
+HSPLdev/geode/stage/StageView**;->**(**)**
+HSPLdev/geode/stage/Stage**;->**(**)**
+HSPLdev/geode/pro/**;->**(**)**
+HSPLdev/geode/billing/**;->**(**)**
+HSPLdev/geode/ui/theme/**;->**(**)**
+HSPLdev/geode/ui/CrystalKt**;->**(**)**
+HSPLdev/geode/ui/CrystalControlsKt**;->**(**)**
+HSPLdev/geode/ui/ShellChromeKt**;->**(**)**
+HSPLdev/geode/ui/PlayerPanelsKt**;->**(**)**
+HSPLdev/geode/ui/EnginePlumbingKt**;->**(**)**
+HSPLdev/geode/ui/*Controller**;->**(**)**
+
+Ldev/geode/GeodeApp;
+Ldev/geode/ui/GeodeGameActivity;
+Ldev/geode/ui/PlayerViewModel;
+Ldev/geode/stage/StageView;

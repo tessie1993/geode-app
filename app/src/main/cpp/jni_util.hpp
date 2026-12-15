@@ -116,7 +116,7 @@ class FloatElements {
 public:
     FloatElements(JNIEnv* env, jfloatArray array)
         : env_(env), array_(array), data_(array ? env->GetFloatArrayElements(array, nullptr) : nullptr),
-          length_(array ? env->GetArrayLength(array) : 0) {}
+          length_(data_ ? env->GetArrayLength(array) : 0) {}
     ~FloatElements() { if (data_) env_->ReleaseFloatArrayElements(array_, data_, JNI_ABORT); }
     FloatElements(const FloatElements&) = delete;
     FloatElements& operator=(const FloatElements&) = delete;

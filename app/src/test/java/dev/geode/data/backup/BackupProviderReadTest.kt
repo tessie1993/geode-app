@@ -53,14 +53,8 @@ class BackupProviderReadTest {
         assertThrows(BackupException::class.java) {
             BackupArchive.copyFromProvider(target, budget = 1024, stallMs = 50) {
                 // A call into another process does not end when its thread is interrupted.
-                while (true) {
-                    try {
-                        release.await()
-                        break
-                    } catch (ignored: InterruptedException) {
-                        continue
-                    }
-                }
+                var waiting = true
+                while (waiting) waiting = runCatching { release.await() }.isFailure
                 late
             }
         }

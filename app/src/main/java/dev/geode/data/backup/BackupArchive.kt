@@ -234,10 +234,10 @@ internal object BackupArchive {
                 val input = open() ?: fail(BackupProblem.IO_FAILED, "no input stream for the chosen file")
                 opened.set(input)
                 input.use { stream ->
-                    if (abandoned.get()) throw IOException("opened after the wait ended")
+                    stillAwaited(abandoned)
                     target.outputStream().use { out ->
                         copyHashed(stream, out, budget) {
-                            if (abandoned.get()) throw IOException("read after the wait ended")
+                            stillAwaited(abandoned)
                             lastByte.set(System.nanoTime())
                         }
                     }
@@ -261,6 +261,10 @@ internal object BackupArchive {
                 fail(BackupProblem.IO_FAILED, "the chosen file stopped answering")
             }
         }
+    }
+
+    private fun stillAwaited(abandoned: AtomicBoolean) {
+        if (abandoned.get()) throw IOException("the provider answered after the wait ended")
     }
 
     /**

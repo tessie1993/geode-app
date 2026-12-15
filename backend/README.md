@@ -21,7 +21,8 @@ whether a purchase token is still good; `playRtdn` (Pub/Sub) records refunds. No
 8. Play Console > Monetize > Monetization setup > Real-time developer notifications: topic
    `projects/<project-id>/topics/play-rtdn`, choose **Get all notifications for subscriptions and
    one-time products**, press **Send test message** (the `playRtdn` log shows "test notification").
-9. Put the `verifyPurchase` URL that the deploy prints into the app build.
+9. Put the `verifyPurchase` URL that the deploy prints into the app build: `-Pmuzviz.verifyUrl=<url>`
+   or the `VERIFY_URL` environment variable (HTTPS only). Without it the app sends nothing.
 
 ## Client contract
 
@@ -66,11 +67,19 @@ current epoch ms. A signing time more than 10 min from the server's gets `400`
   0 (default) installs are only counted (`installCount`). The proof shows possession of a key, not
   that the key lives in hardware: use the cap together with `ENFORCE_APP_CHECK`, so that the key
   was made by the genuine app.
+- The app has no Firebase SDK and no App Check provider, and sends no `X-Firebase-AppCheck`
+  header: leave `ENFORCE_APP_CHECK` off until it ships one, or every request gets `401`. Until
+  then the install proof is possession of a key only, with no attestation that the genuine app on
+  a real device made it, so a modified client can mint a new key per request.
+- The app (`billing/HttpServerVerifier.kt`) sends the install proof and no `installId`, asks after
+  Pro is granted from Play's signature, and takes Pro away only on `state: "refunded"`; an answer
+  refused by the install cap (`entitled: false`, `state: "purchased"`) changes nothing on the device.
 - Stored per purchase, keyed by the token's SHA-256: orderId, state, timestamps, hashed install ids
   and install keys.
 
 ## Play Data safety form
 
 Declare **Financial info > Purchase history**: collected, not shared, encrypted in transit, for
-app functionality and fraud prevention; with `installId`, also **Device or other IDs**. A hash of
+app functionality and fraud prevention; for the install key (an identifier of the installation) and
+any `installId`, also **Device or other IDs**. A hash of
 the IP address is kept for rate limiting until the TTL policy deletes it (about a day).

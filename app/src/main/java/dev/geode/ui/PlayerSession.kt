@@ -3,12 +3,14 @@ package dev.geode.ui
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import dev.geode.audio.CaptureFailure
+import dev.geode.cast.CastMirror
 import dev.geode.data.AutoVisualsPrefsStore
 import dev.geode.data.BackgroundPrefsStore
 import dev.geode.data.EditorProjectStore
@@ -46,6 +48,7 @@ import dev.geode.data.persistGrant
 import dev.geode.data.prefs.PrefsSettingsRepository
 import dev.geode.data.releaseGrant
 import dev.geode.editor.ProjectId
+import dev.geode.engine.bridge.DirectorNative
 import dev.geode.engine.bridge.IngestNative
 import dev.geode.engine.bridge.ParamsNative
 import dev.geode.engine.bridge.SoundNative
@@ -417,8 +420,11 @@ class PlayerSession internal constructor(
 
                 override fun updateViz(transform: (VizUiState) -> VizUiState) = _vizState.update(transform)
 
+                // Auto holds while nobody sees the visual: the app stopped and no cast showing it.
                 override val soundPlaying: Boolean
-                    get() = soundPlaying(_uiState.value.isPlaying, externalAudio.value, captureController.micState.value)
+                    get() =
+                        (uiStarted || CastMirror.streaming.value) &&
+                            soundPlaying(_uiState.value.isPlaying, externalAudio.value, captureController.micState.value)
 
                 // Auto-visuals only cycles through styles the user may keep; it never opens the
                 // paywall on its own.
@@ -840,7 +846,10 @@ class PlayerSession internal constructor(
         // Queue every outstanding write BEFORE the pending set is snapshotted below, or the store
         // scope's cancellation races the very writes this teardown exists to preserve.
         listening.flushListenTime()
-        storeScope.launch { vizStateStore.flushIfDirty() }
+        storeScope.launch {
+            vizStateStore.flushIfDirty()
+            backgroundController.flush()
+        }
         val pendingStoreWrites =
             storeScope.coroutineContext.job.children
                 .toList()
@@ -889,6 +898,11 @@ class PlayerSession internal constructor(
         presetLibrary.refreshInitial()
         templateLibrary.refreshInitial()
         musicLibrary.refresh()
+        // The saved look's own shader comes back with it; noted, so a lapsed entitlement still takes it away.
+        vizStateStore.savedShader?.let { (sceneId, source) ->
+            DirectorNative.shaderOverrideSet(sceneId, source)
+            PresetShaders.process.note(VizApply(customShader = source, sceneId = sceneId))
+        }
         // The home-screen widget shows the chosen style, and its style buttons step it like the stage swipe.
         // Only the style a burst of changes lands on: each publish is a prefs write and a widget redraw.
         scope.launch {
@@ -972,8 +986,29 @@ class PlayerSession internal constructor(
         if (alreadyLoaded) onTrackChanged()
     }
 
+    @Volatile
+    private var uiStarted = false
+
+    /** The app left the screen (the Activity stopped): what a quiet period would have written goes to disk now. */
+    internal fun onUiStopped() {
+        uiStarted = false
+        storeScope.launch {
+            vizStateStore.flushIfDirty()
+            backgroundController.flush()
+        }
+    }
+
     /** The app is on screen again: what it shows is read now rather than at the poll's next pass. */
     internal fun onUiStarted() {
+        if (!uiStarted) {
+            uiStarted = true
+            // The look left on screen gets its whole wait, not a switch the moment the app is back.
+            if (!CastMirror.streaming.value) {
+                val now = SystemClock.elapsedRealtime()
+                SoundNative.autoTimerRestart(SoundNative.AUTO_TIMER_PLAYLIST, now)
+                SoundNative.autoTimerRestart(SoundNative.AUTO_TIMER_RANDOM, now)
+            }
+        }
         if (playerListener != null) refresh()
         pollWake.trySend(Unit)
     }

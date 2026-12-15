@@ -89,6 +89,7 @@ class PlayerViewModel
         fun onAppBackground() {
             session.captureController.onBackground()
             session.listening.flushListenTime()
+            session.onUiStopped()
         }
 
         fun onAppForeground() {

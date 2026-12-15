@@ -33,21 +33,21 @@ GLuint DivePass::run(GLuint sceneTex, int srcWidth, int srcHeight, int width, in
     glUseProgram(uniforms_.program());
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, sceneTex);
-    glUniform1i(uniforms_.loc("uScene"), 0);
-    glUniform2f(uniforms_.loc("uTexel"), 1.0f / static_cast<float>(std::max(srcWidth, 1)),
+    uniforms_.set1i(Uniform::uScene, 0);
+    uniforms_.set2f(Uniform::uTexel, 1.0f / static_cast<float>(std::max(srcWidth, 1)),
                 1.0f / static_cast<float>(std::max(srcHeight, 1)));
-    glUniform1f(uniforms_.loc("uPhase"), phase);
-    glUniform1f(uniforms_.loc("uMix"), mix);
-    glUniform1f(uniforms_.loc("uAspect"), look.aspect);
-    glUniform1i(uniforms_.loc("uInner"), look.inner);
-    glUniform1i(uniforms_.loc("uBase"), look.base);
-    glUniform1f(uniforms_.loc("uStep"), look.step);
-    glUniform1f(uniforms_.loc("uTwist"), look.twist);
-    glUniform2f(uniforms_.loc("uCentre"), look.cx, look.cy);
-    glUniform1f(uniforms_.loc("uShape"), look.shape);
-    glUniform1f(uniforms_.loc("uBlend"), look.blend);
-    glUniform1f(uniforms_.loc("uFog"), look.fog);
-    glUniform1f(uniforms_.loc("uLens"), look.lens);
+    uniforms_.set1f(Uniform::uPhase, phase);
+    uniforms_.set1f(Uniform::uMix, mix);
+    uniforms_.set1f(Uniform::uAspect, look.aspect);
+    uniforms_.set1i(Uniform::uInner, look.inner);
+    uniforms_.set1i(Uniform::uBase, look.base);
+    uniforms_.set1f(Uniform::uStep, look.step);
+    uniforms_.set1f(Uniform::uTwist, look.twist);
+    uniforms_.set2f(Uniform::uCentre, look.cx, look.cy);
+    uniforms_.set1f(Uniform::uShape, look.shape);
+    uniforms_.set1f(Uniform::uBlend, look.blend);
+    uniforms_.set1f(Uniform::uFog, look.fog);
+    uniforms_.set1f(Uniform::uLens, look.lens);
     glBindVertexArray(quadVao);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindVertexArray(0);

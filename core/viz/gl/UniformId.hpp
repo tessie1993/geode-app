@@ -236,11 +236,51 @@ namespace geode::viz {
     X(uStrength) \
     X(uTexScale)
 
+// The dive and liquid passes upload (viz/passes/DivePass, viz/liquid/LiquidPass), interned the same way.
+#define GEODE_FEEDBACK_UNIFORMS(X) \
+    X(uAge) \
+    X(uBase) \
+    X(uBlend) \
+    X(uBornGain) \
+    X(uBornMode) \
+    X(uBornR) \
+    X(uCentre) \
+    X(uCx) \
+    X(uCy) \
+    X(uDy) \
+    X(uEdge) \
+    X(uFeedback) \
+    X(uFog) \
+    X(uInject) \
+    X(uInner) \
+    X(uLens) \
+    X(uLight) \
+    X(uMix) \
+    X(uMotionFlags) \
+    X(uPassFlags) \
+    X(uPhase) \
+    X(uRotCS) \
+    X(uScene) \
+    X(uSharpen) \
+    X(uShimmer) \
+    X(uStyleTexel) \
+    X(uSurface) \
+    X(uSx) \
+    X(uSy) \
+    X(uTexel) \
+    X(uVelScale) \
+    X(uVp) \
+    X(uWarpFreq) \
+    X(uWarpInvScale) \
+    X(uWarpPhase) \
+    X(uZoomExp)
+
 enum class Uniform : uint16_t {
 #define GEODE_UNIFORM_ENUM(name) name,
     GEODE_FRAME_UNIFORMS(GEODE_UNIFORM_ENUM)
     GEODE_FLUID_UNIFORMS(GEODE_UNIFORM_ENUM)
     GEODE_UI_BLUR_UNIFORMS(GEODE_UNIFORM_ENUM)
+    GEODE_FEEDBACK_UNIFORMS(GEODE_UNIFORM_ENUM)
 #undef GEODE_UNIFORM_ENUM
     kCount
 };
@@ -250,6 +290,7 @@ inline constexpr const char* kUniformNames[] = {
     GEODE_FRAME_UNIFORMS(GEODE_UNIFORM_NAME)
     GEODE_FLUID_UNIFORMS(GEODE_UNIFORM_NAME)
     GEODE_UI_BLUR_UNIFORMS(GEODE_UNIFORM_NAME)
+    GEODE_FEEDBACK_UNIFORMS(GEODE_UNIFORM_NAME)
 #undef GEODE_UNIFORM_NAME
 };
 

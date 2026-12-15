@@ -7,6 +7,7 @@
 #include "viz/fronts/FrontField.hpp"
 #include "viz/gl/Framebuffer.hpp"
 #include "viz/gl/Program.hpp"
+#include "viz/gl/StagedPrograms.hpp"
 #include "viz/glsl/ShaderSource.hpp"
 
 namespace geode::viz {
@@ -21,7 +22,8 @@ public:
     FrontPass(const FrontPass&) = delete;
     FrontPass& operator=(const FrontPass&) = delete;
 
-    bool create(const ShaderSource& assets, ProgramBinaryCache* cache, const std::string& vert, std::string* error);
+    // Asks for the program: it arrives on a later frame (at once in an export), and until then run() draws nothing.
+    bool create(const ShaderSource& assets, StagedPrograms& programs, const std::string& vert, std::string* error);
     void release();
     // The context is gone: drops the program and target without a GL call.
     void forget();

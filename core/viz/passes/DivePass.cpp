@@ -4,12 +4,12 @@
 
 namespace geode::viz {
 
-bool DivePass::create(const ShaderSource& assets, ProgramBinaryCache* cache, const std::string& vert, std::string* error) {
+bool DivePass::create(const ShaderSource& assets, StagedPrograms& programs, const std::string& vert, std::string* error) {
     release();
     const auto frag = assets.load("dive_frag.glsl", error);
     if (!frag) return false;
-    uniforms_.reset(program::build(vert, *frag, cache, error));
-    return uniforms_.program() != 0;
+    programs.request("endless zoom", vert, *frag, [this](GLuint program, const std::string&) { uniforms_.reset(program); });
+    return true;
 }
 
 void DivePass::release() {

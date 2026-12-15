@@ -57,6 +57,7 @@
 #include "viz/modulation/Reactions.hpp"
 #include "viz/styles/shared/Scene.hpp"
 #include "viz/gl/ScenePrep.hpp"
+#include "viz/gl/StagedPrograms.hpp"
 #include "viz/gl/StyleQuarantine.hpp"
 #include "viz/styles/catalogue/SceneRegistry.hpp"
 #include "viz/SceneResidency.hpp"
@@ -374,13 +375,16 @@ private:
     ProgramLoader loader_{assets_, &programCache_};
     // Staged scene builds (live renderers only): the programs being compiled for prep_'s target.
     ProgramStager stager_{&programCache_};
+    // The programs a frame can draw without (the extras' passes, Morph World's parts), built off the frame path.
+    // Before the scenes, which cancel what they asked for as they go.
+    StagedPrograms stagedPrograms_{&programCache_};
     ScenePrep prep_;
     // Sizes each stager step from the frame budget less the recent draws (BuildBudget::sliceFor).
     BuildClock buildClock_;
     // The frame budget's rate as StageCore hands it on (whole refresh periods of the rate setting), 0 while free-running:
     // what a build step is sized at.
     float budgetFps() const { return pacedFps_.load(std::memory_order_relaxed); }
-    // This frame's turn between stager_ and the transitions' stager: one blocking compile a frame in all.
+    // This frame's turn between stager_, stagedPrograms_ and the transitions' stager: one blocking compile a frame in all.
     FrameBuilds frameBuilds_;
     // Styles that crashed this driver while building or first drawing (opened at the first surface).
     StyleQuarantine quarantine_;

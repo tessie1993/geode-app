@@ -165,6 +165,8 @@ float Renderer::beginFrame(double timeSeconds) {
     applyUnderlayUpload();
     // An export builds a transition's program when it starts, so its frames do not depend on the driver's pace.
     compositePass_.setStagedTransitions(!blockingBuilds_.load(std::memory_order_relaxed));
+    // And whatever its surface asked for before it was told it is an export, before this frame draws.
+    stagedPrograms_.setStaged(!blockingBuilds_.load(std::memory_order_relaxed));
     if (transition_choice::isRandom(frameTransitionId_) && nextRandomTransition_.empty()) {
         // Drawn a change ahead and handed to the transition stager, so its compile is staged before the switch.
         if (transitionRng_ == 0) {
@@ -831,8 +833,16 @@ void Renderer::renderFrame(double timeSeconds, GLuint targetFbo) {
         restartClock();
     }
     Scene* scene = resolveActiveScene();
-    // Transition programs compile on a frame no scene was built in and that did not switch: one stager's blocking
-    // compile per frame at most, and the switch frame's draw is not held up by one.
+    // The staged programs (the extras' passes, Morph World's parts) and the transitions compile on a frame no scene
+    // was built in and that did not switch, the staged programs first: one stager's blocking compile per frame at
+    // most, and the switch frame's draw is not held up by one.
+    if (stagedPrograms_.pending() &&
+        frameBuilds_.programsMayStep(stager_.idle(), sceneJustSwitched_, requestedPending_ && prep_.active())) {
+        const double now = monotonicSeconds();
+        stagedPrograms_.step(now, buildClock_.slice(budgetFps()));
+        buildClock_.built(monotonicSeconds() - now);
+        frameBuilds_.programsStepped();
+    }
     if (compositePass_.stagingTransitions() &&
         frameBuilds_.transitionsMayStep(stager_.idle(), sceneJustSwitched_, requestedPending_ && prep_.active())) {
         // Out of the same clock as the scene builds: what this frame has left once its draw and any build so far are in.
@@ -853,7 +863,8 @@ void Renderer::renderFrame(double timeSeconds, GLuint targetFbo) {
     // Staging, a fresh switch, a transition's two scenes or a secondary's compiles: not the phone's pace.
     // A target that gave up staging (ScenePrep::Block) and still will not build is not settling.
     const bool staging = requestedPending_ && prep_.active() && prep_.attempts() < ScenePrep::kMaxAttempts;
-    if (staging || sceneJustSwitched_ || outgoingScene_ || !stager_.idle() || compositePass_.stagingTransitions()) {
+    if (staging || sceneJustSwitched_ || outgoingScene_ || !stager_.idle() || compositePass_.stagingTransitions() ||
+        stagedPrograms_.pending()) {
         noteSettling();
     }
     if (!offscreen_.load(std::memory_order_relaxed)) logResidency(wallDt);

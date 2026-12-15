@@ -1,6 +1,7 @@
 #include "viz/liquid/LiquidPass.hpp"
 
 #include <algorithm>
+#include <utility>
 
 #include "util/Log.hpp"
 #include "viz/gl/Framebuffer.hpp"
@@ -40,21 +41,26 @@ void drawBuffersFor(bool display) {
 }
 }  // namespace
 
-bool LiquidPass::create(const ShaderSource& assets, ProgramBinaryCache* cache, const std::string& vert, bool halfFloat,
-                        std::string* error) {
+bool LiquidPass::create(const ShaderSource& assets, StagedPrograms& programs, const std::string& vert, bool halfFloat,
+                        std::string* error, std::function<void(const std::string&)> failed) {
     release();
     const auto frag = assets.load("liquid_frag.glsl", error);
     if (!frag) return false;
-    program_ = program::build(vert, *frag, cache, error);
-    if (program_ == 0) return false;
-    uniforms_ = UniformCache(program_);
-    // The samplers' units, once: a uniform keeps its value until the program is linked again.
-    glUseProgram(program_);
-    glUniform1i(uniforms_.loc("uPrev"), kUnitPrev);
-    glUniform1i(uniforms_.loc("uStyle"), kUnitStyle);
-    glUniform1i(uniforms_.loc("uBorn"), kUnitBorn);
-    glUniform1i(uniforms_.loc("uVel"), kUnitVel);
     halfFloat_ = halfFloat;
+    programs.request("liquid", vert, *frag, [this, failed = std::move(failed)](GLuint program, const std::string& reason) {
+        if (program == 0) {
+            if (failed) failed(reason);
+            return;
+        }
+        program_ = program;
+        uniforms_ = UniformCache(program_);
+        // The samplers' units, once: a uniform keeps its value until the program is linked again.
+        glUseProgram(program_);
+        glUniform1i(uniforms_.loc("uPrev"), kUnitPrev);
+        glUniform1i(uniforms_.loc("uStyle"), kUnitStyle);
+        glUniform1i(uniforms_.loc("uBorn"), kUnitBorn);
+        glUniform1i(uniforms_.loc("uVel"), kUnitVel);
+    });
     return true;
 }
 

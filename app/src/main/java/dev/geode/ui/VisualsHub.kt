@@ -101,12 +101,6 @@ import dev.geode.ui.tour.fits
  * ([LocalDockedMiniPlayer]) and their glass runs on down behind the tab bar: sheet, player and
  * tabs are one slab, the player and tabs alone when the options are hidden.
  */
-/**
- * Whether the options sheet is on screen. A hidden sheet stays composed at zero size, so what polls native for its
- * pages reads this and stops; true outside the sheet (the Macros drawer).
- */
-internal val LocalOptionsVisible = compositionLocalOf { true }
-
 @Composable
 internal fun VisualsHub(
     viewModel: PlayerViewModel,
@@ -536,3 +530,9 @@ internal fun tapRestoresOptions(
     chromeAwake: Boolean,
     sheetShown: Boolean,
 ): Boolean = chromeAwake && !sheetShown
+
+/**
+ * Whether the options sheet is on screen. A hidden sheet stays composed at zero size, so what polls native for its
+ * pages reads this and stops; true outside the sheet (the Macros drawer).
+ */
+internal val LocalOptionsVisible = compositionLocalOf { true }

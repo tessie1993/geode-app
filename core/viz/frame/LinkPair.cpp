@@ -66,7 +66,6 @@ void Pairing::issue(int64_t nowMs) {
     }
     code_ = codeFrom(bytes);
     issuedMs_ = nowMs;
-    wrong_ = 0;
 }
 
 void Pairing::open(int64_t nowMs) {
@@ -79,11 +78,6 @@ void Pairing::close() {
     open_ = false;
     code_.assign(code_.size(), '\0');
     code_.clear();
-    wrong_ = 0;
-    spent_ = 0;
-    failed_ = false;
-    lastWrongMs_ = 0;
-    lockedUntilMs_ = 0;
     for (Peer& peer : peers_) peer = Peer();
 }
 
@@ -111,12 +105,11 @@ std::string Pairing::code(int64_t nowMs) {
 
 int Pairing::attempt(uint32_t address, std::string_view typed, int64_t nowMs) {
     if (!open_) return kClosed;
-    if (nowMs < lockedUntilMs_) return kThrottled;
+    // Every count below is this peer's own: no other address's tries hold this one up.
     Peer& peer = peerFor(address, nowMs);
     if (nowMs < peer.lockedUntilMs) return kThrottled;
-    if (failed_ && nowMs - lastWrongMs_ < kGapMs) return kThrottled;
-    failed_ = true;
-    lastWrongMs_ = nowMs;
+    if (peer.failed && nowMs - peer.lastMs < kGapMs) return kThrottled;
+    peer.failed = true;
     peer.lastMs = nowMs;
     if (nowMs - issuedMs_ >= kCodeLifeMs) {
         // The code on the sheet has already moved on: a new one, and this try is not counted against it.
@@ -124,8 +117,6 @@ int Pairing::attempt(uint32_t address, std::string_view typed, int64_t nowMs) {
         return open_ ? kWrong : kClosed;
     }
     if (codeMatches(typed, code_)) {
-        failed_ = false;
-        spent_ = 0;
         peer = Peer();
         issue(nowMs);
         return kPaired;
@@ -137,17 +128,7 @@ int Pairing::attempt(uint32_t address, std::string_view typed, int64_t nowMs) {
         ++peer.locks;
         peer.lockedUntilMs = nowMs + (lock < kPeerLockMaxMs ? lock : kPeerLockMaxMs);
     }
-    if (++wrong_ >= kTriesPerCode) {
-        issue(nowMs);
-        // Spent codes count toward the lock only while kSpentBeforeLock of them fall inside the window.
-        for (int i = kSpentBeforeLock - 1; i > 0; --i) spentMs_[i] = spentMs_[i - 1];
-        spentMs_[0] = nowMs;
-        if (++spent_ >= kSpentBeforeLock && nowMs - spentMs_[kSpentBeforeLock - 1] < kSpentWindowMs) {
-            spent_ = 0;
-            lockedUntilMs_ = nowMs + kLockMs;
-        }
-    }
-    return open_ ? kWrong : kClosed;
+    return kWrong;
 }
 
 }  // namespace geode::viz::frame::link::pair

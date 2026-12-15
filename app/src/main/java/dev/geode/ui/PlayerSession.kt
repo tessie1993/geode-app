@@ -538,10 +538,11 @@ class PlayerSession internal constructor(
      */
     fun openAudio(
         uri: Uri,
+        readGrantDelivered: Boolean,
         onResult: (Boolean) -> Unit,
     ) {
         scope.launch {
-            val inspection = container.openedAudio.inspect(uri)
+            val inspection = container.openedAudio.inspect(uri, readGrantDelivered)
             if (inspection !is OpenedAudioSource.Inspection.Playable) {
                 onResult(false)
                 return@launch
@@ -759,7 +760,8 @@ class PlayerSession internal constructor(
             },
         )
 
-    internal val editor: EditorController = EditorController(EditorProjectStore(application), storeScope).also { it.start() }
+    internal val editor: EditorController =
+        EditorController(EditorProjectStore(application), storeScope) { StudioClips.created(application, it) }.also { it.start() }
 
     // W02: the background image behind the scene - see BackgroundController for why it takes no Host.
     internal val backgroundController: BackgroundController =

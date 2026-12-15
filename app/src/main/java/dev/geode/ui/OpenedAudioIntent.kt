@@ -41,7 +41,9 @@ internal fun receiveAudioFile(
     intent.data = null
     if (route == OpenedAudio.Route.Stale) return
     val app = context.applicationContext
-    playerViewModel.openAudio(uri) { ok ->
+    // The sender's proof that it could read the file itself (data/OpenedAudioSource.inspect).
+    val readGrantDelivered = (intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0
+    playerViewModel.openAudio(uri, readGrantDelivered) { ok ->
         if (ok) {
             OpenedAudioInbox.opened = true
         } else {

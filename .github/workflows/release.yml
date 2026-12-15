@@ -3,11 +3,18 @@ name: Play release bundle
 # Builds the Android App Bundle (.aab) that goes to Play Console, signs it with the upload key, and
 # checks the things Play and the app's own promises depend on before anyone uploads it.
 #
-# Runs only on request (Actions > Play release bundle > Run workflow). It uploads nothing to Play:
-# download the run's artifact and upload the .aab and mapping.txt in Play Console by hand.
-# It fails when a check on the commit is red, and when a secret or the licence key is missing.
+# Runs on request (Actions > Play release bundle > Run workflow, on main or release) and on every
+# push to the release branch. It uploads nothing to Play: download the run's artifact and upload the
+# .aab and mapping.txt in Play Console by hand. It fails when a check on the commit is red, and when
+# a secret or the licence key is missing.
 #
-# Repository secrets (Settings > Secrets and variables > Actions > Secrets):
+# The upload key never meets code from this repository (#1518, #1531). Gradle builds an UNSIGNED
+# bundle in a job that has no secret; the two jobs that read the key check out nothing and run only
+# the runner's keytool and jarsigner, on the artifact whose SHA-256 the build job reported.
+# Both name the play-release environment. Until that environment holds the secrets and limits its
+# branches, a workflow file changed on any other branch can still read them: see docs/store/UPLOAD.md.
+#
+# Secrets, in the play-release environment (Settings > Environments), or the repository's:
 #   MUZVIZ_UPLOAD_KEYSTORE_BASE64   base64 of the upload keystore (.jks):
 #                                   base64 -w0 beatrealms-upload.jks
 #   MUZVIZ_UPLOAD_STORE_PASSWORD    the keystore password
@@ -27,6 +34,9 @@ name: Play release bundle
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - release
 
 permissions:
   contents: read
@@ -37,72 +47,61 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # The only job with a write token, and it runs no build: it pushes the two tags.
-  preflight:
-    name: Preflight and release number
+  # Seconds, before the 45-minute gate: the wrong branch or a missing licence key stops here.
+  source:
+    name: Release source and licence key
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-      checks: read
-    outputs:
-      n: ${{ steps.number.outputs.n }}
-      version_name: ${{ steps.number.outputs.version_name }}
-      version_code: ${{ steps.number.outputs.version_code }}
+    timeout-minutes: 5
+    permissions: {}
     steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: The run is on the default branch
+      - name: The run is on the default branch or release
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          [ "$GITHUB_REF" = "refs/heads/$DEFAULT_BRANCH" ] \
-            || { echo "::error::Play bundles are built from $DEFAULT_BRANCH only, not $GITHUB_REF."; exit 1; }
-
-      # The release runs no tests of its own: the commit's own checks (build-lint.yml, on the pull
-      # request or the merge) are the gate, so a red, running or missing one stops the bundle.
-      - name: The commit's checks are green
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          runs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=100" --paginate \
-            --jq '.check_runs[] | select(.name != "Preflight and release number" and .name != "Build release AAB") | "\(.status)\t\(.conclusion)\t\(.name)"')
-          echo "$runs"
-          echo "$runs" | awk -F'\t' '$1 == "completed" && $2 == "success" && $3 ~ /Build and lint/ { ok = 1 } END { exit !ok }' \
-            || { echo "::error::No green Build and lint run on $GITHUB_SHA."; exit 1; }
-          bad=$(echo "$runs" | awk -F'\t' '$1 != "completed" || ($2 != "success" && $2 != "skipped" && $2 != "neutral")')
-          if [ -n "$bad" ]; then
-            echo "::error::Checks on this commit are not green: $(echo "$bad" | cut -f3 | paste -sd, -)"
+          if [ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ] && [ "$GITHUB_REF" != refs/heads/release ]; then
+            echo "::error::Play bundles are built from $DEFAULT_BRANCH or release only, not $GITHUB_REF."
             exit 1
           fi
 
-      # Before a number is reserved. Without the licence key the app refuses every real purchase
-      # (billing/PurchaseVerifier.kt), so a store build without it is an error, not a warning.
-      - name: The upload key and the licence key are set
+      # Without the licence key the app refuses every real purchase (billing/PurchaseVerifier.kt),
+      # so a store build without it is an error, not a warning. The unsigned build below skips
+      # Gradle's own checkPlayLicenseKey, which runs for signed builds only.
+      - name: The licence key is set
+        env:
+          LICENSE_KEY: ${{ vars.PLAY_LICENSE_KEY }}
+        run: |
+          set -euo pipefail
+          [ -n "${LICENSE_KEY:-}" ] \
+            || { echo "::error::Variable PLAY_LICENSE_KEY is not set in this repository. It is described at the top of release.yml."; exit 1; }
+          if ! printf '%s' "$LICENSE_KEY" | base64 -d 2>/dev/null | openssl rsa -pubin -inform DER -noout 2>/dev/null; then
+            echo "::error::PLAY_LICENSE_KEY (repository variable) is not a Base64 X.509 RSA public key."
+            exit 1
+          fi
+
+  # Before a number is reserved. No checkout: nothing from the repository runs beside the key.
+  upload-key:
+    name: Upload key is usable
+    needs: source
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: play-release
+    permissions: {}
+    steps:
+      - name: The upload key is set and opens
         env:
           KEYSTORE_BASE64: ${{ secrets.MUZVIZ_UPLOAD_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.MUZVIZ_UPLOAD_STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.MUZVIZ_UPLOAD_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.MUZVIZ_UPLOAD_KEY_PASSWORD }}
-          LICENSE_KEY: ${{ vars.PLAY_LICENSE_KEY }}
         run: |
           set -euo pipefail
           missing=
-          [ -n "${KEYSTORE_BASE64:-}" ] || missing="$missing secret MUZVIZ_UPLOAD_KEYSTORE_BASE64,"
-          [ -n "${STORE_PASSWORD:-}" ] || missing="$missing secret MUZVIZ_UPLOAD_STORE_PASSWORD,"
-          [ -n "${KEY_ALIAS:-}" ] || missing="$missing secret MUZVIZ_UPLOAD_KEY_ALIAS,"
-          [ -n "${KEY_PASSWORD:-}" ] || missing="$missing secret MUZVIZ_UPLOAD_KEY_PASSWORD,"
-          [ -n "${LICENSE_KEY:-}" ] || missing="$missing variable PLAY_LICENSE_KEY,"
+          [ -n "${KEYSTORE_BASE64:-}" ] || missing="$missing MUZVIZ_UPLOAD_KEYSTORE_BASE64,"
+          [ -n "${STORE_PASSWORD:-}" ] || missing="$missing MUZVIZ_UPLOAD_STORE_PASSWORD,"
+          [ -n "${KEY_ALIAS:-}" ] || missing="$missing MUZVIZ_UPLOAD_KEY_ALIAS,"
+          [ -n "${KEY_PASSWORD:-}" ] || missing="$missing MUZVIZ_UPLOAD_KEY_PASSWORD,"
           if [ -n "$missing" ]; then
-            echo "::error::Not set in this repository:${missing%,}. Each is described at the top of release.yml."
-            exit 1
-          fi
-          if ! printf '%s' "$LICENSE_KEY" | base64 -d 2>/dev/null | openssl rsa -pubin -inform DER -noout 2>/dev/null; then
-            echo "::error::PLAY_LICENSE_KEY (repository variable) is not a Base64 X.509 RSA public key."
+            echo "::error::Secrets not set:${missing%,}. Each is described at the top of release.yml."
             exit 1
           fi
           umask 077
@@ -118,7 +117,51 @@ jobs:
             if [ "${alias,,}" = "${KEY_ALIAS,,}" ]; then found=true; fi
           done <<< "$entries"
           $found || { echo "::error::The keystore has no private key under the alias in MUZVIZ_UPLOAD_KEY_ALIAS."; exit 1; }
-          echo "Upload keystore, alias and licence key: present and well formed."
+          echo "Upload keystore and alias: present and well formed."
+
+  # The gate every pull request runs, here on the exact commit and in this run: the release depends
+  # on these jobs, not on an earlier check found by its display name (#1519, #1534).
+  checks:
+    name: Build and lint
+    needs: source
+    uses: ./.github/workflows/build-lint.yml
+
+  # The only job with a write token, and it runs no build and holds no secret: it pushes the two tags.
+  preflight:
+    name: Preflight and release number
+    needs: [checks, upload-key]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      checks: read
+    outputs:
+      n: ${{ steps.number.outputs.n }}
+      version_name: ${{ steps.number.outputs.version_name }}
+      version_code: ${{ steps.number.outputs.version_code }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Beside this run's own gate: nothing else that reported on the commit (merge-release.yml, a
+      # pull request's run, an outside scanner) is red or still running. This run's jobs are told
+      # apart by its run id, not by name. This can only stop a release, never allow one.
+      - name: No other check on the commit is red
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ ]]
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=100" --paginate \
+            --jq ".check_runs[] | select((.details_url // \"\") | contains(\"/actions/runs/$GITHUB_RUN_ID/\") | not) | \"\(.status)\t\(.conclusion)\t\(.name)\"")
+          echo "$runs"
+          bad=$(echo "$runs" | awk -F'\t' 'NF && ($1 != "completed" || ($2 != "success" && $2 != "skipped" && $2 != "neutral"))')
+          if [ -n "$bad" ]; then
+            echo "::error::Checks on this commit are not green: $(echo "$bad" | cut -f3 | paste -sd, -)"
+            exit 1
+          fi
 
       - name: Reserve the release number and the versionCode
         id: number
@@ -157,13 +200,16 @@ jobs:
             echo "version_code=$CODE"
           } >> "$GITHUB_OUTPUT"
 
+  # Repository code (Gradle, its plugins, CMake, the tools/ scripts) runs here, so no secret does.
   bundle:
-    name: Build release AAB
+    name: Build unsigned release AAB
     needs: preflight
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
       AAB: app/build/outputs/bundle/release/app-release.aab
+    outputs:
+      aab_sha256: ${{ steps.stage.outputs.aab_sha256 }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -178,21 +224,10 @@ jobs:
         with:
           gradle-cache-read-only: true
 
-      - name: Decode upload keystore
-        env:
-          KEYSTORE_BASE64: ${{ secrets.MUZVIZ_UPLOAD_KEYSTORE_BASE64 }}
-        run: |
-          set -euo pipefail
-          umask 077
-          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
-
-      # app/build.gradle.kts reads the GEODE_* names and PLAY_LICENSE_KEY from the environment.
+      # app/build.gradle.kts reads PLAY_LICENSE_KEY from the environment. With no GEODE_KEYSTORE*
+      # it gives the release build no signing config, and bundleRelease leaves the bundle unsigned.
       - name: Build release AAB
         env:
-          GEODE_KEYSTORE: ${{ runner.temp }}/upload.jks
-          GEODE_KEYSTORE_PASSWORD: ${{ secrets.MUZVIZ_UPLOAD_STORE_PASSWORD }}
-          GEODE_KEY_ALIAS: ${{ secrets.MUZVIZ_UPLOAD_KEY_ALIAS }}
-          GEODE_KEY_PASSWORD: ${{ secrets.MUZVIZ_UPLOAD_KEY_PASSWORD }}
           PLAY_LICENSE_KEY: ${{ vars.PLAY_LICENSE_KEY }}
           N: ${{ needs.preflight.outputs.n }}
         run: |
@@ -200,32 +235,15 @@ jobs:
           [[ "$N" =~ ^[0-9]+$ ]] || { echo "::error::No release number from the preflight job (got '$N')."; exit 1; }
           ./gradlew :app:bundleRelease -PreleaseNumber="$N" --stacktrace --no-daemon
 
-      # jarsigner exits 0 on an UNSIGNED jar ("jar is unsigned"), so the verdict is read from its
-      # output. The certificate is then compared with the keystore's: signed, and with this key.
-      - name: The bundle is signed with the upload key
-        env:
-          STORE_PASSWORD: ${{ secrets.MUZVIZ_UPLOAD_STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.MUZVIZ_UPLOAD_KEY_ALIAS }}
+      # A committed keystore.properties would sign here with a key of the commit's choosing, and
+      # jarsigner would then add the upload key's signature beside it.
+      - name: The bundle is unsigned
         run: |
           set -euo pipefail
           test -f "$AAB" || { echo "::error::$AAB was not produced"; exit 1; }
           verdict=$(jarsigner -verify "$AAB" 2>&1 || true)
-          echo "$verdict" | tail -n 3
-          echo "$verdict" | grep -q '^jar verified' || { echo "::error::$AAB is not signed"; exit 1; }
-          signed_with=$(keytool -printcert -jarfile "$AAB" | sed -n 's/^[[:space:]]*SHA256: //p' | head -n 1)
-          upload_key=
-          alias=
-          while IFS= read -r line; do
-            case "$line" in
-              "Alias name: "*) alias=${line#Alias name: } ;;
-              *"SHA256: "*) if [ "${alias,,}" = "${KEY_ALIAS,,}" ] && [ -z "$upload_key" ]; then upload_key=${line##*SHA256: }; fi ;;
-            esac
-          done < <(keytool -list -v -keystore "$RUNNER_TEMP/upload.jks" -storepass:env STORE_PASSWORD)
-          if [ -z "$signed_with" ] || [ "$signed_with" != "$upload_key" ]; then
-            echo "::error::$AAB is signed with certificate '$signed_with', not the upload key's."
-            exit 1
-          fi
-          echo "Signed with the upload key, certificate SHA-256 $signed_with"
+          echo "$verdict" | grep -q '^jar is unsigned' \
+            || { echo "$verdict" | tail -n 3; echo "::error::$AAB already carries a signature; the sign job signs an unsigned bundle only."; exit 1; }
 
       - name: Check the bundle against Play and the app's promises
         env:
@@ -270,23 +288,106 @@ jobs:
       - name: R8 ran and kept the JNI bridge and the classes built by name
         run: tools/r8-check.sh release "$AAB"
 
-      - name: Package the bundle, its mapping and native symbols
+      - name: R8 ran and kept the JNI bridge and the classes built by name
+        run: tools/r8-check.sh release "$AAB"
+
+      - name: Stage the bundle, its mapping and native symbols
+        id: stage
         env:
           VERSION_NAME: ${{ needs.preflight.outputs.version_name }}
-          VERSION_CODE: ${{ needs.preflight.outputs.version_code }}
         run: |
           set -euo pipefail
-          mkdir -p dist symbols
-          cp "$AAB" "dist/BeatRealms3D-$VERSION_NAME.aab"
-          cp app/build/outputs/mapping/release/mapping.txt "dist/mapping-$VERSION_NAME.txt"
+          mkdir -p unsigned symbols
+          cp "$AAB" "unsigned/BeatRealms3D-$VERSION_NAME.aab"
+          cp app/build/outputs/mapping/release/mapping.txt "unsigned/mapping-$VERSION_NAME.txt"
           # The same symbols Play reads from the bundle, kept beside it for symbolicating by hand.
           unzip -q "$AAB" 'BUNDLE-METADATA/com.android.tools.build.debugsymbols/*' -d symbols
-          (cd symbols/BUNDLE-METADATA/com.android.tools.build.debugsymbols && zip -q -r "$GITHUB_WORKSPACE/dist/native-debug-symbols-$VERSION_NAME.zip" .)
+          (cd symbols/BUNDLE-METADATA/com.android.tools.build.debugsymbols && zip -q -r "$GITHUB_WORKSPACE/unsigned/native-debug-symbols-$VERSION_NAME.zip" .)
+          echo "aab_sha256=$(sha256sum "unsigned/BeatRealms3D-$VERSION_NAME.aab" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Hand the unsigned bundle to the sign job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: beatrealms-3d-unsigned-${{ needs.preflight.outputs.version_name }}
+          path: unsigned/
+          if-no-files-found: error
+          retention-days: 1
+
+  # The only job that signs. No checkout, no Gradle, no script from the repository: the runner's
+  # jarsigner and keytool, on the bundle whose SHA-256 the build job reported.
+  sign:
+    name: Sign release AAB
+    needs: [preflight, bundle]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: play-release
+    permissions: {}
+    steps:
+      - name: Fetch the unsigned bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: beatrealms-3d-unsigned-${{ needs.preflight.outputs.version_name }}
+          path: dist
+
+      # jarsigner exits 0 on an UNSIGNED jar ("jar is unsigned"), so the verdict is read from its
+      # output. The certificate is then compared with the keystore's: signed, and with this key.
+      - name: Sign the bundle with the upload key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.MUZVIZ_UPLOAD_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.MUZVIZ_UPLOAD_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.MUZVIZ_UPLOAD_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.MUZVIZ_UPLOAD_KEY_PASSWORD }}
+          VERSION_NAME: ${{ needs.preflight.outputs.version_name }}
+          VERSION_CODE: ${{ needs.preflight.outputs.version_code }}
+          AAB_SHA256: ${{ needs.bundle.outputs.aab_sha256 }}
+        run: |
+          set -euo pipefail
+          AAB="dist/BeatRealms3D-$VERSION_NAME.aab"
+          test -f "$AAB" || { echo "::error::The build job handed over no $AAB"; exit 1; }
+          [[ "$AAB_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::No bundle checksum from the build job."; exit 1; }
+          echo "$AAB_SHA256  $AAB" | sha256sum -c - \
+            || { echo "::error::$AAB is not the bundle the build job checked."; exit 1; }
+          verdict=$(jarsigner -verify "$AAB" 2>&1 || true)
+          echo "$verdict" | grep -q '^jar is unsigned' \
+            || { echo "::error::$AAB already carries a signature."; exit 1; }
+          unzip -Z1 "$AAB" | LC_ALL=C sort > "$RUNNER_TEMP/entries-before"
+
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/upload.jks"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          # The algorithms AGP signs a bundle with; Play's upload keys are RSA.
+          jarsigner -sigalg SHA256withRSA -digestalg SHA-256 \
+            -keystore "$RUNNER_TEMP/upload.jks" -storepass:env STORE_PASSWORD -keypass:env KEY_PASSWORD \
+            "$AAB" "$KEY_ALIAS" | tail -n 3
+
+          verdict=$(jarsigner -verify "$AAB" 2>&1 || true)
+          echo "$verdict" | tail -n 3
+          echo "$verdict" | grep -q '^jar verified' || { echo "::error::$AAB is not signed"; exit 1; }
+          signed_with=$(keytool -printcert -jarfile "$AAB" | sed -n 's/^[[:space:]]*SHA256: //p' | LC_ALL=C sort -u)
+          upload_key=
+          alias=
+          while IFS= read -r line; do
+            case "$line" in
+              "Alias name: "*) alias=${line#Alias name: } ;;
+              *"SHA256: "*) if [ "${alias,,}" = "${KEY_ALIAS,,}" ] && [ -z "$upload_key" ]; then upload_key=${line##*SHA256: }; fi ;;
+            esac
+          done < <(keytool -list -v -keystore "$RUNNER_TEMP/upload.jks" -storepass:env STORE_PASSWORD)
+          if [ -z "$signed_with" ] || [ "$signed_with" != "$upload_key" ]; then
+            echo "::error::$AAB is signed with certificate '$signed_with', not the upload key's alone."
+            exit 1
+          fi
+          echo "Signed with the upload key, certificate SHA-256 $signed_with"
+
+          # Signing adds META-INF/MANIFEST.MF and the signature pair, and nothing else changes.
+          added=$(unzip -Z1 "$AAB" | LC_ALL=C sort | comm -3 "$RUNNER_TEMP/entries-before" - | tr -d '\t' | grep -v '^META-INF/' || true)
+          [ -z "$added" ] || { echo "::error::Signing changed the bundle's entries: $added"; exit 1; }
+
           (cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
           {
             echo "### BeatRealms 3D $VERSION_NAME (versionCode $VERSION_CODE)"
             echo
             echo "- Commit: \`$GITHUB_SHA\`"
+            echo "- Upload certificate SHA-256: \`$signed_with\`"
             echo "- Not uploaded to Play: download the artifact, then upload the .aab and mapping.txt in Play Console."
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -298,7 +399,3 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: 90
-
-      - name: Clean up keystore
-        if: always()
-        run: rm -f "$RUNNER_TEMP/upload.jks"

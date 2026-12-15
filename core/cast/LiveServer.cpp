@@ -241,11 +241,13 @@ void LiveServer::halt() {
     for (std::thread& worker : workers_)
         if (worker.joinable()) worker.join();
     workers_.clear();
-    for (Accepted& waiting : queue_) {
-        perAddress_.release(waiting.address);
-        closeFd(waiting.fd);
+    for (std::deque<Accepted>* queue : {&receivers_, &browsers_}) {
+        for (Accepted& waiting : *queue) {
+            perAddress_.release(waiting.address);
+            closeFd(waiting.fd);
+        }
+        queue->clear();
     }
-    queue_.clear();
     closeFd(listenFd_);
     closeFd(wake_[0]);
     closeFd(wake_[1]);
@@ -304,11 +306,12 @@ void LiveServer::take(int fd, uint32_t address) {
     if (prepare(fd)) {
         try {
             std::lock_guard<std::mutex> hold(lock_);
-            if (inFlight_ < kWorkers + kQueue) {
-                queue_.push_back({fd, address, peer, nowMs() + kConnectionMs});
-                ++inFlight_;
-                queued = true;
-            } else {
+            const bool reserve = (wants_.load() & share::kWantTv) != 0;
+            // Admitted last: a push that throws has taken no place.
+            (peer == share::kReceiver ? receivers_ : browsers_).push_back({fd, address, peer, nowMs() + kConnectionMs});
+            queued = budget_.tryAdmit(peer, reserve);
+            if (!queued) {
+                (peer == share::kReceiver ? receivers_ : browsers_).pop_back();
                 overflow_.fetch_add(1);
             }
         } catch (...) {
@@ -323,6 +326,17 @@ void LiveServer::take(int fd, uint32_t address) {
     ready_.notify_one();
 }
 
+bool LiveServer::next(Accepted& client) {
+    const bool reserve = (wants_.load() & share::kWantTv) != 0;
+    for (std::deque<Accepted>* queue : {&receivers_, &browsers_}) {
+        if (queue->empty() || !budget_.tryServe(queue->front().peer, reserve)) continue;
+        client = queue->front();
+        queue->pop_front();
+        return true;
+    }
+    return false;
+}
+
 void LiveServer::workLoop() {
     util::setThreadNice(util::kDefaultNice);
     try {
@@ -330,14 +344,14 @@ void LiveServer::workLoop() {
             Accepted client = {};
             {
                 std::unique_lock<std::mutex> hold(lock_);
-                ready_.wait(hold, [this] { return stopping_.load() || !queue_.empty(); });
-                if (stopping_.load()) return;   // halt() closes what still waits
-                client = queue_.front();
-                queue_.pop_front();
+                bool taken = false;
+                ready_.wait(hold, [&] { return stopping_.load() || (taken = next(client)); });
+                if (!taken) return;   // stopping: halt() closes what still waits
             }
             serve(client);
             std::lock_guard<std::mutex> hold(lock_);
-            --inFlight_;
+            budget_.served(client.peer);
+            budget_.release(client.peer);
         }
     } catch (...) {
         // A lock that fails: this worker ends, the others serve on.

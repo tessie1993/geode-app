@@ -16,6 +16,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <functional>
+#include <new>
 #include <string>
 #include <vector>
 
@@ -486,8 +487,9 @@ void topologies() {
           "odd strip triangles keep their winding");
 }
 
-void meshoptCompressionDecodes() {
-    const Grid g = grid(20);
+// `g` as a meshopt-compressed model, and `spare` more compressed views that no accessor reads (every view is
+// decoded all the same).
+Glb meshoptModel(const Grid& g, int spare = 0) {
     const std::size_t vertices = g.positions.size() / 3;
     std::vector<unsigned char> vtx(meshopt_encodeVertexBufferBound(vertices, 12));
     vtx.resize(meshopt_encodeVertexBuffer(vtx.data(), vtx.size(), g.positions.data(), vertices, 12));
@@ -509,16 +511,165 @@ void meshoptCompressionDecodes() {
     };
     const int pos = glb.addAccessor(compressed(vtx, 12, vertices, "ATTRIBUTES"), 5126, vertices, "VEC3");
     const int ind = glb.addAccessor(compressed(idx, 4, g.indices.size(), "TRIANGLES"), 5125, g.indices.size(), "SCALAR");
+    for (int i = 0; i < spare; ++i) compressed(vtx, 12, vertices, "ATTRIBUTES");
     glb.buffers.push_back("{\"byteLength\":" + std::to_string(vertices * 12 + g.indices.size() * 4) +
                           ",\"extensions\":{\"EXT_meshopt_compression\":{\"fallback\":true}}}");
     glb.addNode("\"mesh\":" + std::to_string(glb.addMesh(trianglesPrimitive(pos, ind))));
     glb.used = glb.required = {"EXT_meshopt_compression"};
+    return glb;
+}
 
-    const ImportResult r = run(glb);
+void meshoptCompressionDecodes() {
+    const Grid g = grid(20);
+    const ImportResult r = run(meshoptModel(g));
     check(r.ok && r.warnings.empty(), "a meshopt-compressed model imports");
     check(r.ok && r.counts.trianglesSource == 800, "its triangles are counted from the decoded indices");
     check(r.ok && r.meshes[0].positions == g.positions && canonical(r.meshes[0].indices) == canonical(g.indices),
           "and decode to exactly the source");
+}
+
+// ---- What the file's size does not bound (#1547, #1541, #1537) ----
+
+bool tooComplex(const ImportResult& r) {
+    return !r.ok && r.refusedFor(Refusal::TooComplex) && r.meshes.empty() && r.instances.empty();
+}
+
+// `depth` nodes, each the only child of the one before and one unit along x from it; the last places a mesh
+// (every one does with `meshOnEach`).
+Glb chain(int depth, bool meshOnEach = false) {
+    Glb glb;
+    const Grid g = grid(1);
+    const int mesh = glb.addMesh(trianglesPrimitive(glb.addPositions(g.positions), glb.addIndices(g.indices)));
+    for (int i = 0; i < depth; ++i) {
+        std::string body = "\"translation\":[1,0,0]";
+        if (i + 1 < depth) body += ",\"children\":[" + std::to_string(i + 1) + "]";
+        if (meshOnEach || i + 1 == depth) body += ",\"mesh\":" + std::to_string(mesh);
+        glb.addNode(body, i == 0);
+    }
+    return glb;
+}
+
+void deepNodeChainsAreRefused() {
+    const ImportResult atLimit = run(chain(256));
+    check(atLimit.ok && atLimit.instances.size() == 1 && atLimit.instances[0].world[12] == 256.0f,
+          "a chain at the depth limit imports with its world matrix", atLimit);
+    check(tooComplex(run(chain(257))), "a chain one node deeper is refused");
+    // Every node places a mesh: unchecked, each placement climbs its whole chain, 60,000² / 2 steps.
+    check(tooComplex(run(chain(60000, true))), "a 60,000-deep chain is refused before anything climbs it");
+
+    ImportLimits limits;
+    limits.maxNodeDepth = 4;
+    check(run(chain(4), limits).ok && tooComplex(run(chain(5), limits)), "the depth limit is the caller's to set");
+}
+
+void nodeCyclesAreRefused() {
+    // The scene's own nodes cannot be in a cycle (cgltf refuses a root with a parent), so the cycle sits beside it.
+    Glb pair = gridModel(1);
+    pair.addNode("\"children\":[2]", false);
+    pair.addNode("\"children\":[1]", false);
+    const ImportResult two = run(pair);
+    check(!two.ok && two.refusedFor(Refusal::Malformed) && two.refusals[0].detail == "node cycle", "two nodes that parent each other", two);
+
+    Glb self = gridModel(1);
+    self.addNode("\"children\":[1]", false);
+    const ImportResult one = run(self);
+    check(!one.ok && one.refusedFor(Refusal::Malformed) && one.refusals[0].detail == "node cycle", "a node that is its own child", one);
+
+    // A long cycle with a tail leading into it, past the depth limit as well: still a cycle, not a deep chain.
+    Glb ring = gridModel(1);
+    const int n = 1000;
+    for (int i = 1; i <= n; ++i) {
+        ring.addNode("\"children\":[" + std::to_string(i == n ? 1 : i + 1) + (i == 500 ? "," + std::to_string(n + 1) : "") + "]", false);
+    }
+    ring.addNode("", false);
+    const ImportResult big = run(ring);
+    check(!big.ok && big.refusedFor(Refusal::Malformed) && big.refusals[0].detail == "node cycle", "a 1000-node cycle", big);
+}
+
+void sceneGraphIsBounded() {
+    Glb nodes = gridModel(1);
+    for (int i = 0; i < 65535; ++i) nodes.addNode("", false);
+    const ImportResult atLimit = run(nodes);
+    check(atLimit.ok && atLimit.counts.instances == 1, "65,536 nodes import", atLimit);
+    nodes.addNode("", false);
+    check(tooComplex(run(nodes)), "one node more is refused");
+
+    // A root listed over and over costs two bytes a time and, walked each time, its whole subtree.
+    Glb repeated = gridModel(1);
+    repeated.sceneNodes.assign(1000, 0);
+    const ImportResult once = run(repeated);
+    check(once.ok && once.counts.instances == 1 && once.instances.size() == 1, "a root the scene lists 1000 times is walked once", once);
+    repeated.sceneNodes.assign(65537, 0);
+    check(tooComplex(run(repeated)), "a scene with more references than nodes are allowed is refused");
+
+    Glb prims;
+    const Grid g = grid(1);
+    const std::string prim = trianglesPrimitive(prims.addPositions(g.positions), prims.addIndices(g.indices));
+    prims.addNode("\"mesh\":" + std::to_string(prims.addMesh(prim + "," + prim + "," + prim + "," + prim + "," + prim)));
+    ImportLimits limits;
+    limits.maxPrimitives = 5;
+    const ImportResult five = run(prims, limits);
+    check(five.ok && five.counts.meshes == 5, "primitives at the limit import", five);
+    limits.maxPrimitives = 4;
+    check(tooComplex(run(prims, limits)), "primitives over the limit are refused");
+
+    // 20 nodes, one primitive each: 40 steps.
+    ImportLimits walk;
+    walk.maxTraversalSteps = 40;
+    check(run(gridModel(1, 20), walk).ok, "a walk within its steps imports");
+    walk.maxTraversalSteps = 39;
+    check(tooComplex(run(gridModel(1, 20), walk)), "a walk past its steps is given up");
+    ImportLimits few;
+    few.maxNodes = 19;
+    check(tooComplex(run(gridModel(1, 20), few)), "the node limit is the caller's to set");
+}
+
+void parserMemoryIsBounded() {
+    // 20,000 empty nodes are 60 KB of JSON and several megabytes once cgltf has an array of them.
+    Glb glb = gridModel(1);
+    for (int i = 0; i < 20000; ++i) glb.addNode("", false);
+    const ImportResult whole = run(glb);
+    check(whole.ok && whole.counts.memoryPeakBytes > 1024u * 1024u, "the parser's allocations are on the ledger", whole);
+    ImportLimits limits;
+    limits.memoryBudgetBytes = 1024u * 1024u;
+    const ImportResult capped = run(glb, limits);
+    check(tooComplex(capped) && capped.counts.memoryPeakBytes <= limits.memoryBudgetBytes, "a parse over the memory budget is refused within it");
+}
+
+void memoryBudgetIsAggregate() {
+    const Grid g = grid(20);
+    const std::size_t vertices = g.positions.size() / 3;
+    const std::size_t decoded = vertices * 12 + g.indices.size() * 4;
+    const std::size_t unpacked = vertices * 32 + g.indices.size() * 4;
+    const ImportResult whole = run(meshoptModel(g));
+    const std::size_t peak = whole.counts.memoryPeakBytes;
+    check(whole.ok && peak >= decoded + unpacked, "decoded views and unpacked meshes are counted together");
+
+    ImportLimits limits;
+    limits.memoryBudgetBytes = peak;
+    check(run(meshoptModel(g), limits).ok, "an import that peaks at the budget fits it");
+    limits.memoryBudgetBytes = peak - 1;
+    check(decoded < peak - 1 && unpacked < peak - 1 && tooComplex(run(meshoptModel(g), limits)),
+          "one byte under is refused, though each stage alone would fit");
+
+    // 200 more views of 5 KB each: any one fits a megabyte, all of them do not.
+    limits.memoryBudgetBytes = 1024u * 1024u;
+    check(run(meshoptModel(g, 100), limits).ok, "spare views within the budget are decoded and dropped");
+    check(tooComplex(run(meshoptModel(g, 200), limits)), "many small meshopt views are refused by their sum");
+    check(run(meshoptModel(g, 200)).ok, "and import under the default budget");
+}
+
+void* noMemory(std::size_t) { throw std::bad_alloc(); }
+
+void allocationFailureIsARefusal() {
+    // The simplifier's memory comes from operator new through this hook; a device out of memory throws there.
+    meshopt_Allocator::Storage& storage = meshopt_Allocator::storage();
+    const meshopt_Allocator::Storage normal = storage;
+    storage.allocate = noMemory;
+    const ImportResult r = run(gridModel(160));  // over the cap, so it is simplified
+    storage = normal;
+    check(tooComplex(r) && r.refusals.size() == 1 && r.refusals[0].detail == "out of memory", "running out of memory is a refusal, not a crash", r);
+    check(run(gridModel(160)).ok, "and the next import is unharmed");
 }
 
 // ---- Textures (#474 part 2) ----
@@ -906,6 +1057,12 @@ int main() {
     morphLimits();
     topologies();
     meshoptCompressionDecodes();
+    deepNodeChainsAreRefused();
+    nodeCyclesAreRefused();
+    sceneGraphIsBounded();
+    parserMemoryIsBounded();
+    memoryBudgetIsAggregate();
+    allocationFailureIsARefusal();
     textureLimitsMatchTheTable();
     pngBaseColourIsMade();
     downscalesToTheRoleCaps();

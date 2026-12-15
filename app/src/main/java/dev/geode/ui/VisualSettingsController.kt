@@ -2,6 +2,7 @@ package dev.geode.ui
 
 import dev.geode.data.Preset
 import dev.geode.data.VizStateStore
+import dev.geode.engine.bridge.DirectorNative
 import dev.geode.engine.bridge.TouchNative
 import dev.geode.model.SceneParams
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -24,15 +25,74 @@ internal fun shaderToSubmit(
     shadersAllowed: Boolean,
 ): String? = preset.customShader.takeIf { shadersAllowed }
 
+/**
+ * What a preset load tells the stage about the style's shader, always: the preset's own, or "" to
+ * clear the override. Without the clear a style kept the last shader submitted for it, under a look
+ * that has none and for a user who may not draw one.
+ */
+internal fun shaderApplyFor(
+    preset: Preset,
+    shadersAllowed: Boolean,
+): VizApply = VizApply(customShader = shaderToSubmit(preset, shadersAllowed).orEmpty(), sceneId = preset.sceneId)
+
+/**
+ * The params a preset load puts up: the whole look with Advanced Customization, else [freeLook] of
+ * it over [current]. Every preset reaches the stage through here, whether it was saved, bundled,
+ * imported from a file, a link or the clipboard, or came from a template.
+ */
+internal fun lookToApply(
+    look: SceneParams,
+    current: SceneParams,
+    advancedAllowed: Boolean,
+    freeLook: (current: SceneParams, look: SceneParams) -> SceneParams,
+): SceneParams = if (advancedAllowed) look else freeLook(current, look)
+
+/**
+ * The styles drawing a preset's shader. The override table is process-wide (core/viz/glsl/ShaderOverrides:
+ * export and Cast draw it too) and outlives the screen, so what was submitted is remembered here to be
+ * taken back when the entitlement goes. [set] is native's setter, where "" clears.
+ */
+internal class PresetShaders(
+    private val set: (sceneId: String, source: String) -> Unit,
+) {
+    private val styles = mutableSetOf<String>()
+
+    fun note(apply: VizApply) {
+        val sceneId = apply.sceneId ?: return
+        if (apply.customShader.isNullOrEmpty()) styles -= sceneId else styles += sceneId
+    }
+
+    /** Clears every override a preset set, at once: no renderer, resident or new, draws one after this. */
+    fun revoke() {
+        styles.forEach { set(it, "") }
+        styles.clear()
+    }
+
+    companion object {
+        val process: PresetShaders by lazy { PresetShaders(DirectorNative::shaderOverrideSet) }
+    }
+}
+
 internal class VisualSettingsController(
     private val vizStateStore: VizStateStore,
     private val host: Host,
+    private val shaders: PresetShaders = PresetShaders.process,
+    /**
+     * A look as a user without Advanced Customization may apply it over the live params: its Basics,
+     * with every Pro control left as it is. Which fields a control writes is native
+     * (core/viz/panel/CustomizeMap `fieldsOf`) and it offers no such merge yet, so until one is
+     * handed in here the whole look is applied.
+     */
+    private val freeLook: (current: SceneParams, look: SceneParams) -> SceneParams = { _, look -> look },
 ) {
     interface Host {
         /** Settings › Visuals' blend between looks, in seconds. */
         val presetMorphSeconds: Float
 
-        /** Whether a preset's custom shader may be drawn: the Pro gate of the shader code editor. */
+        /**
+         * Whether a preset's custom shader may be drawn: the Pro gate of the shader code editor,
+         * `ADVANCED_CUSTOMIZATION`, which is also the gate of every control below a Basics.
+         */
         val customShadersAllowed: Boolean
     }
 
@@ -125,22 +185,33 @@ internal class VisualSettingsController(
         vizStateStore.persist()
     }
 
+    /**
+     * The entitlement as it stands now, told on every change. Without Advanced Customization no
+     * preset's shader stays in the table: a trial that ran out or a refund takes them all back.
+     */
+    fun onCustomShaderAccess(allowed: Boolean) {
+        if (!allowed) shaders.revoke()
+    }
+
     fun applyPreset(preset: Preset) {
+        // Read once, here: the entitlement is enforced where the look is applied, whoever asked.
+        val advanced = host.customShadersAllowed
         // A preset is a choice: it ends any style preview rather than being saved under it.
         vizStateStore.committedSceneId = null
         state.update {
             it.copy(
                 sceneId = preset.sceneId,
-                params = preset.params.keepingInputsOf(it.params),
+                params = lookToApply(preset.params, it.params, advanced, freeLook).keepingInputsOf(it.params),
                 attack = preset.attack,
                 decay = preset.decay,
             )
         }
         vizStateStore.persist()
         emitPresetMorph()
-        shaderToSubmit(preset, host.customShadersAllowed)?.let {
-            _vizApply.tryEmit(VizApply(customShader = it, sceneId = preset.sceneId))
-        }
+        if (!advanced) shaders.revoke()
+        val apply = shaderApplyFor(preset, advanced)
+        shaders.note(apply)
+        _vizApply.tryEmit(apply)
     }
 
     /**

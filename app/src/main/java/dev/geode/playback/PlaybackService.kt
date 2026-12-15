@@ -103,9 +103,9 @@ class PlaybackService : MediaLibraryService() {
     ) : MediaLibrarySession.Callback {
         /**
          * Who may browse the library, and who may only press play: [LibraryAccess] decides,
-         * and an untrusted caller gets the transport (play, pause, skip, seek) and what is
-         * playing now. Media3 then refuses the library commands to it before any callback runs;
-         * the checks in the browse callbacks below only back that up.
+         * and an untrusted caller gets the transport (play, pause, skip, seek) and nothing to read
+         * ([TRANSPORT_ONLY]). Media3 then refuses the library commands to it before any callback
+         * runs; the checks in the browse callbacks below only back that up.
          */
         override fun onConnect(
             session: MediaSession,
@@ -166,19 +166,26 @@ class PlaybackService : MediaLibraryService() {
             buttons.onCustomCommand(customCommand)?.let { Futures.immediateFuture(it) }
                 ?: super.onCustomCommand(session, controller, customCommand, args)
 
+        /**
+         * Media3 asks this for any controller that presses play on an empty player, whatever
+         * [onConnect] gave it, so who may have the saved queue loaded is decided here again. The
+         * headset and notification keys arrive as this app's own controller, System UI as a system app.
+         */
         @OptIn(UnstableApi::class)
         override fun onPlaybackResumption(
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
             isForPlayback: Boolean,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
-            Futures.submit(
-                java.util.concurrent.Callable {
-                    lastPlayedResumption(context)
-                        ?: throw UnsupportedOperationException("nothing was ever played")
-                },
-                resumptionExecutor,
-            )
+            resumptionFor(mayBrowse(controller)) {
+                Futures.submit(
+                    java.util.concurrent.Callable {
+                        lastPlayedResumption(context)
+                            ?: throw UnsupportedOperationException("nothing was ever played")
+                    },
+                    resumptionExecutor,
+                )
+            }
 
         override fun onGetLibraryRoot(
             session: MediaLibrarySession,
@@ -446,15 +453,23 @@ class PlaybackService : MediaLibraryService() {
                 ).build()
 
         /**
-         * An untrusted controller's player commands: Media3's read-only set (state, position,
-         * the current item and its metadata) minus the timeline, which is the whole queue,
-         * plus the transport a headset or a third-party remote needs.
+         * An untrusted controller's player commands: the transport a third-party remote needs, and
+         * of Media3's read-only set only what names no track (volume, audio attributes). Not the
+         * timeline, which is the whole queue, and not the current item or its metadata either:
+         * with skip (or a seek to a track's end) a caller that may read "now playing" reads the
+         * queue one title at a time. Media3 sends such a controller a placeholder item and empty
+         * metadata. Play state, position and duration are not commands and stay readable.
          */
-        private val TRANSPORT_ONLY: Player.Commands =
+        internal val TRANSPORT_ONLY: Player.Commands =
             MediaSession.ConnectionResult.DEFAULT_UNTRUSTED_PLAYER_COMMANDS
                 .buildUpon()
-                .remove(Player.COMMAND_GET_TIMELINE)
-                .addAll(
+                .removeAll(
+                    Player.COMMAND_GET_TIMELINE,
+                    Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
+                    Player.COMMAND_GET_METADATA,
+                    Player.COMMAND_GET_TRACKS,
+                    Player.COMMAND_GET_TEXT,
+                ).addAll(
                     Player.COMMAND_PLAY_PAUSE,
                     Player.COMMAND_PREPARE,
                     Player.COMMAND_STOP,
@@ -578,6 +593,16 @@ internal data class CallerFacts(
     /** The package that installed it; null when sideloaded or unknown. */
     val installer: String?,
 )
+
+/**
+ * The saved queue for a controller that may have it ([allowed]), from [load]; for any other a failed
+ * future, which Media3 answers by pressing play on the player as it is, with nothing loaded.
+ */
+internal fun <T> resumptionFor(
+    allowed: Boolean,
+    load: () -> ListenableFuture<T>,
+): ListenableFuture<T> =
+    if (allowed) load() else Futures.immediateFailedFuture(SecurityException("this controller may not resume the saved queue"))
 
 /**
  * A queued item as the player gets it. Media3 hands a controller's own uri across processes, and the player

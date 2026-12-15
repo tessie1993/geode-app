@@ -24,7 +24,9 @@ struct JavaCaptureFormat {
 // record. Caller's thread (attached).
 std::unique_ptr<CaptureReader> playbackCaptureReader(JNIEnv* env, jobject projection, JavaCaptureFormat* format);
 
-// There is no reader for the output mix (a Visualizer on audio session 0): it hears every app, the ones that
-// opted out of playback capture included, so a capture the platform hands silence for stays silent.
+// The output mix (a Visualizer on audio session 0) is never opened: always null, which callers take as the
+// platform refusing it. The mix holds every app's audio, the ones that opted out of playback capture included,
+// and it stood in for a capture Android handed silence for (#1528); that capture now stays silent.
+std::unique_ptr<CaptureReader> outputMixReader(JNIEnv* env, int maxBytes, JavaCaptureFormat* format);
 
 }  // namespace geode::audio::ingest

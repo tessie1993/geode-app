@@ -144,6 +144,8 @@ void resolving() {
     }
     const auto none = records(geode_track_resolve_entries(nullptr, 0, nullptr, 0));
     check(none.size() == 3 && none[0].empty() && none[1].empty() && none[2].empty(), "nothing in, three empty records");
+    // #1542: no playlist file reads as more entries than this, so a longer list is refused before it is copied.
+    check(geode_track_resolve_entries(nullptr, GEODE_PLAYLIST_MAX_ENTRIES + 1, library, 4) == nullptr, "too many entries is no answer");
 }
 
 }  // namespace

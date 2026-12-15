@@ -1,0 +1,59 @@
+package dev.geode.billing
+
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import dev.geode.RingLog
+import java.security.KeyStore
+import java.util.Base64
+import javax.crypto.KeyGenerator
+import javax.crypto.Mac
+import javax.crypto.SecretKey
+
+/**
+ * Seals the entitlement cache to this installation. A seal is a MAC of what was cached under a key
+ * that never leaves the device, so a cache copied here from somewhere else (a cloud restore, a
+ * phone-to-phone transfer, a prefs file from another install) carries a seal this installation
+ * cannot reproduce.
+ */
+fun interface InstallBinding {
+    /** The seal for [payload], or null when this installation cannot make one; then nothing counts as sealed. */
+    fun seal(payload: String): String?
+}
+
+/**
+ * [InstallBinding] on an Android Keystore HMAC key: made on first use, not exportable, not part of
+ * any backup, and gone with the app's data. Fails closed: a Keystore that will not answer seals
+ * nothing, and Pro then waits for Play to list the purchase.
+ */
+object KeystoreInstallBinding : InstallBinding {
+    private const val TAG = "InstallBinding"
+    private const val STORE = "AndroidKeyStore"
+    private const val ALIAS = "geode-pro-binding"
+    private const val MAC = "HmacSHA256"
+
+    // ProSnapshot reads the cache on playback and export paths; one Keystore round trip per payload is enough.
+    @Volatile
+    private var last: Pair<String, String>? = null
+
+    private var warned = false
+
+    override fun seal(payload: String): String? {
+        last?.let { (sealedPayload, seal) -> if (sealedPayload == payload) return seal }
+        return runCatching {
+            val mac = Mac.getInstance(MAC).apply { init(key()) }
+            Base64.getEncoder().encodeToString(mac.doFinal(payload.toByteArray(Charsets.UTF_8)))
+        }.onSuccess { last = payload to it }
+            .onFailure {
+                if (!warned) RingLog.note(TAG, "no install key: ${it.javaClass.simpleName}")
+                warned = true
+            }.getOrNull()
+    }
+
+    @Synchronized
+    private fun key(): SecretKey {
+        val store = KeyStore.getInstance(STORE).apply { load(null) }
+        (store.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        val spec = KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_SIGN).build()
+        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_HMAC_SHA256, STORE).apply { init(spec) }.generateKey()
+    }
+}

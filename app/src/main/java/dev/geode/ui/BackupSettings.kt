@@ -46,7 +46,7 @@ internal fun BackupSection() {
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) viewModel.inspect(uri)
         }
-    val idle = state != BackupUiState.Working && state != BackupUiState.Restored
+    val idle = !state.isBusy && state != BackupUiState.Restored
     Text(
         stringResource(R.string.backup_body),
         style = MaterialTheme.typography.bodySmall,
@@ -57,7 +57,7 @@ internal fun BackupSection() {
         onExport = { exportPicker.launch(BackupFormat.defaultFileName(LocalDate.now())) },
         onImport = { importPicker.launch(zipMimeTypes) },
     )
-    BackupStatus(state, onDismiss = viewModel::dismiss)
+    BackupStatus(state, onDismiss = viewModel::dismiss, onCancel = viewModel::cancelInspect)
     BackupDialogs(state, viewModel)
 }
 
@@ -93,10 +93,11 @@ private fun BackupDialogs(
 private fun BackupStatus(
     state: BackupUiState,
     onDismiss: () -> Unit,
+    onCancel: () -> Unit,
 ) {
     val (text, isError) =
         when (state) {
-            BackupUiState.Working -> stringResource(R.string.backup_working) to false
+            BackupUiState.Working, BackupUiState.Reading -> stringResource(R.string.backup_working) to false
             BackupUiState.Exported -> stringResource(R.string.backup_exported) to false
             is BackupUiState.Failed -> stringResource(problemText(state.problem)) to true
             else -> return
@@ -108,8 +109,11 @@ private fun BackupStatus(
             style = MaterialTheme.typography.bodySmall,
             color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (state != BackupUiState.Working) {
-            CrystalButton(onClick = onDismiss, filled = false, compact = true) { Text(stringResource(R.string.action_dismiss)) }
+        when (state) {
+            BackupUiState.Working -> Unit
+            BackupUiState.Reading ->
+                CrystalButton(onClick = onCancel, filled = false, compact = true) { Text(stringResource(R.string.action_cancel)) }
+            else -> CrystalButton(onClick = onDismiss, filled = false, compact = true) { Text(stringResource(R.string.action_dismiss)) }
         }
     }
 }

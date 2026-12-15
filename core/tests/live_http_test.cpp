@@ -210,6 +210,64 @@ void testPerAddressLimit() {
     check(!none.tryAcquire(phone), "a limit of 0 admits nobody");
 }
 
+// The pool LiveServer runs: 24 places and 8 workers, 4 and 2 of them the TV's while one is cast to.
+void testAdmissionBudget() {
+    using geode::cast::AdmissionBudget;
+    const AdmissionBudget::Limits limits{24, 8, 4, 2};
+    const int browser = share::kBrowser;
+    const int tv = share::kReceiver;
+    {
+        // Four subnet addresses at six connections each took every place; a fifth, a sixth: no more.
+        AdmissionBudget budget(limits);
+        int admitted = 0;
+        for (int address = 0; address < 40; ++address) {
+            for (int i = 0; i < 6; ++i) admitted += budget.tryAdmit(browser, true) ? 1 : 0;
+        }
+        check(admitted == 20, "browsers fill the places less the TV's reserve, from however many addresses");
+        check(budget.tryAdmit(tv, true) && budget.tryAdmit(tv, true), "the TV is still let in");
+        check(budget.tryAdmit(tv, true) && budget.tryAdmit(tv, true) && !budget.tryAdmit(tv, true), "up to the pool's size");
+        check(budget.inFlight() == 24, "the pool is never passed");
+        budget.release(browser);
+        check(budget.tryAdmit(tv, true) && !budget.tryAdmit(browser, true), "a freed place is anyone's but a browser past its share");
+        budget.release(tv);
+        budget.release(browser);
+        check(budget.tryAdmit(browser, true), "a browser's place freed is a browser's again");
+
+        int served = 0;
+        for (int i = 0; i < 20; ++i) served += budget.tryServe(browser, true) ? 1 : 0;
+        check(served == 6, "browsers hold the workers less the TV's reserve");
+        check(budget.tryServe(tv, true) && budget.tryServe(tv, true) && !budget.tryServe(tv, true), "the TV's fetches get the rest at once");
+        budget.served(tv);
+        check(!budget.tryServe(browser, true), "a worker the TV freed is not a browser's past its share");
+        budget.served(browser);
+        check(budget.tryServe(browser, true), "a browser's worker freed serves the next browser");
+    }
+    {
+        // A link with no TV: nothing to keep free.
+        AdmissionBudget budget(limits);
+        int admitted = 0;
+        int served = 0;
+        for (int i = 0; i < 40; ++i) admitted += budget.tryAdmit(browser, false) ? 1 : 0;
+        for (int i = 0; i < 40; ++i) served += budget.tryServe(browser, false) ? 1 : 0;
+        check(admitted == 24 && served == 8, "with no TV cast to, browsers have the whole pool");
+        // The TV joins: what is in flight stays, and browsers take nothing new until they are under their share.
+        check(!budget.tryAdmit(tv, true), "a full pool is full for the TV too");
+        for (int i = 0; i < 4; ++i) budget.release(browser);
+        check(!budget.tryAdmit(browser, true) && budget.tryAdmit(tv, true), "places freed after a TV joined are kept for it");
+        budget.served(browser);
+        budget.served(browser);
+        check(!budget.tryServe(browser, true) && budget.tryServe(tv, true), "and so are workers");
+    }
+    {
+        AdmissionBudget budget(limits);
+        budget.release(browser);
+        budget.served(tv);
+        int admitted = 0;
+        for (int i = 0; i < 40; ++i) admitted += budget.tryAdmit(browser, true) ? 1 : 0;
+        check(admitted == 20, "a release too many gives nothing away");
+    }
+}
+
 // ---- A stream to serve ----
 
 using Buf = std::vector<uint8_t>;
@@ -721,6 +779,7 @@ void testPair() {
 int main() {
     testReader();
     testPerAddressLimit();
+    testAdmissionBudget();
     testFiles();
     testHostile();
     testFeed();

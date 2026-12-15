@@ -36,6 +36,8 @@ data class EditorUiState(
 internal class EditorController(
     private val store: EditorProjectStore,
     private val storeScope: CoroutineScope,
+    /** Told the URI of each render the app itself lists, on [storeScope]: what My videos may later delete or share. */
+    private val onRenderListed: (String) -> Unit = {},
 ) {
     private val _state = MutableStateFlow(EditorUiState())
     val state: StateFlow<EditorUiState> = _state
@@ -57,7 +59,7 @@ internal class EditorController(
         render: ProjectRender,
     ) {
         storeScope.launch {
-            newProject(render.label.ifBlank { nextName(store.list()) }, track, null, render)?.let(store::save)
+            newProject(render.label.ifBlank { nextName(store.list()) }, track, null, render)?.let(::saveNew)
             refreshLists()
         }
     }
@@ -73,9 +75,14 @@ internal class EditorController(
         render: ProjectRender,
     ) {
         storeScope.launch {
-            newProject(track.title.ifBlank { nextName(store.list()) }, track, sceneId, render)?.let(store::save)
+            newProject(track.title.ifBlank { nextName(store.list()) }, track, sceneId, render)?.let(::saveNew)
             refreshLists()
         }
+    }
+
+    private fun saveNew(project: StudioProject) {
+        project.renders.forEach { onRenderListed(it.uri) }
+        store.save(project)
     }
 
     /** A new project listing [render], its edit made by native; null only when native could not make one. */

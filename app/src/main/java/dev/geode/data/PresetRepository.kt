@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.annotation.VisibleForTesting
 import androidx.annotation.WorkerThread
 import dev.geode.engine.bridge.LooksNative
+import dev.geode.model.ImportLimits
 import dev.geode.model.SceneParams
 import dev.geode.model.StyleCatalogue
 import kotlinx.coroutines.Dispatchers
@@ -44,7 +45,7 @@ class PresetStore(
         if (migrated) return
         migrated = true
         jsonFiles().forEach { f ->
-            val stem = runCatching { safeFileName(fromJson(f.readText()).name) }.getOrNull() ?: return@forEach
+            val stem = runCatching { safeFileName(readFile(f).name) }.getOrNull() ?: return@forEach
             val target = File(f.parentFile, "$stem.json")
             if (f.nameWithoutExtension == stem || target.exists()) return@forEach
             f.renameTo(target)
@@ -103,7 +104,7 @@ class PresetStore(
         ensureMigrated()
         val read =
             jsonFiles().mapNotNull { f ->
-                runCatching { fromJson(f.readText()) }
+                runCatching { readFile(f) }
                     .onFailure { dev.geode.RingLog.note("PresetStore", "unreadable preset skipped: ${f.name}", it) }
                     .getOrNull()
             }
@@ -172,6 +173,19 @@ class PresetStore(
                 customShader = strings[2],
                 params = SceneParams.read(frame, strings[3].orEmpty()),
             )
+        }
+
+        /**
+         * [file] as a preset the folder lists. The folder is also what a backup restores into, so a file is held
+         * to what a picked one is ([ReadCap.PRESET], [ImportLimits]) before it is read whole or its shader is
+         * listed; one past either throws, and callers skip it like any other unreadable preset.
+         */
+        internal fun readFile(
+            file: File,
+            parse: (String) -> Preset = ::fromJson,
+        ): Preset {
+            require(file.length() <= ReadCap.PRESET.bytes) { "larger than a preset file" }
+            return parse(file.readText()).also { require(ImportLimits.acceptsShader(it.customShader)) { "its shader code is too long" } }
         }
 
         fun safeFileName(name: String): String = fileStem(name)

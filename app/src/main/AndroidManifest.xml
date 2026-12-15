@@ -199,9 +199,10 @@
           Exported, unlike every other component here, because the things that
           drive it are other processes: the notification and the lock screen,
           Bluetooth and wired headset buttons, watches, Android Auto. The
-          MediaSession is the only surface any of them reach, and it exposes
-          transport and the current track's own tags — nothing else, and
-          nothing off the device (the app's only internet use is Cast to TV).
+          MediaSession is the only surface any of them reach, and what each gets
+          from it is decided there (playback.LibraryAccess): the system's own
+          surfaces the track's tags and the library, any other app the transport
+          alone. Nothing leaves the device (the app's only internet use is Cast to TV).
         -->
         <service
             android:name=".playback.PlaybackService"

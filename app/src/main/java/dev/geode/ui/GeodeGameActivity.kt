@@ -57,6 +57,7 @@ import dev.geode.ui.theme.isTelevision
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -191,7 +192,13 @@ internal class SharedLinkReads(
         onRoute: (SharedLinkRoute) -> Unit,
     ) {
         newest?.cancel()
-        newest = scope.launch { onRoute(oneAtATime.withLock { read(data) }) }
+        newest =
+            scope.launch {
+                val route = oneAtATime.withLock { read(data) }
+                // A read is not interrupted, so one that was replaced still ends here; its route is dropped.
+                ensureActive()
+                onRoute(route)
+            }
     }
 }
 

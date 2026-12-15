@@ -105,6 +105,34 @@ void PerAddressLimit::release(uint32_t address) {
     if (--it->second <= 0) open_.erase(it);
 }
 
+// ---- AdmissionBudget ----
+
+bool AdmissionBudget::tryAdmit(int peer, bool reserve) {
+    const bool browser = peer != share::kReceiver;
+    const int most = limits_.places - (browser && reserve ? limits_.reservedPlaces : 0);
+    if (inFlight() >= limits_.places || (browser && browsers_ >= most)) return false;
+    ++(browser ? browsers_ : receivers_);
+    return true;
+}
+
+void AdmissionBudget::release(int peer) {
+    int& count = peer != share::kReceiver ? browsers_ : receivers_;
+    if (count > 0) --count;
+}
+
+bool AdmissionBudget::tryServe(int peer, bool reserve) {
+    const bool browser = peer != share::kReceiver;
+    const int most = limits_.workers - (browser && reserve ? limits_.reservedWorkers : 0);
+    if (browsersServed_ + receiversServed_ >= limits_.workers || (browser && browsersServed_ >= most)) return false;
+    ++(browser ? browsersServed_ : receiversServed_);
+    return true;
+}
+
+void AdmissionBudget::served(int peer) {
+    int& count = peer != share::kReceiver ? browsersServed_ : receiversServed_;
+    if (count > 0) --count;
+}
+
 // ---- LiveHttp ----
 
 LiveHttp::LiveHttp(const LiveSegments& stream, std::string token, Answer answer, std::function<int64_t()> nowMs, Pair pair)

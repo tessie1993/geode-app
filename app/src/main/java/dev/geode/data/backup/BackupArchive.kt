@@ -3,9 +3,17 @@ package dev.geode.data.backup
 import dev.geode.engine.bridge.BackupNative
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.MessageDigest
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.ZipEntry
 import java.util.zip.ZipException
 import java.util.zip.ZipFile
@@ -18,6 +26,33 @@ import java.util.zip.ZipOutputStream
  */
 internal object BackupArchive {
     private const val BUFFER_BYTES = 64 * 1024
+
+    /** A provider that hands over no byte for this long has stopped answering. */
+    const val PROVIDER_STALL_MS = 30_000L
+
+    /** The longest the chosen file is read for, however slowly it trickles in. */
+    const val PROVIDER_TOTAL_MS = 10 * 60_000L
+    private const val PROVIDER_POLL_MS = 100L
+
+    /** The most one staged settings file, and all of them together, may be before they are read whole. */
+    const val MAX_PREFS_FILE_BYTES = 4L * 1024 * 1024
+    const val MAX_PREFS_TOTAL_BYTES = 16L * 1024 * 1024
+
+    /**
+     * Reads staged settings files whole, each and all of them held to a size first: they are whatever the archive
+     * held, and each is copied again on its way to native.
+     */
+    class TextBudget(
+        private var left: Long = MAX_PREFS_TOTAL_BYTES,
+        private val perFile: Long = MAX_PREFS_FILE_BYTES,
+    ) {
+        fun read(file: File): String {
+            val size = file.length()
+            if (size > perFile || size > left) fail(BackupProblem.TOO_LARGE, "${file.name} is larger than a settings file")
+            left -= size
+            return file.readText()
+        }
+    }
 
     /** One source of a backup zip: [bytes] when native holds the content, else the file at [path] under filesDir. */
     class Source(
@@ -91,9 +126,10 @@ internal object BackupArchive {
                 throw BackupException(BackupProblem.NOT_A_BACKUP, "not a readable zip", e)
             }
         val request = arrayListOf(manifestText)
+        val texts = TextBudget()
         for (path in readForFinish) {
             val file = File(staging, path)
-            if (file.isFile) request += listOf(path, file.readText())
+            if (file.isFile) request += listOf(path, texts.read(file))
         }
         val answer = BackupWire.of(BackupNative.finishUnpack(request.toTypedArray()))
         answer.failure()
@@ -176,13 +212,66 @@ internal object BackupArchive {
     private fun flag(on: Boolean): String = if (on) "1" else "0"
 
     /**
+     * [copyHashed] from a document provider into [target], on a thread of its own: the provider is another app, and
+     * neither its open nor its read is bound to ever return. When no byte arrives for [stallMs], [totalMs] pass or
+     * [isActive] turns false, the stream is closed (which fails a read blocked on it) and the thread is left
+     * behind, so the caller always gets an answer.
+     */
+    fun copyFromProvider(
+        target: File,
+        budget: Long,
+        stallMs: Long = PROVIDER_STALL_MS,
+        totalMs: Long = PROVIDER_TOTAL_MS,
+        isActive: () -> Boolean = { true },
+        open: () -> InputStream?,
+    ): Hashed {
+        val started = System.nanoTime()
+        val lastByte = AtomicLong(started)
+        val opened = AtomicReference<InputStream?>()
+        val abandoned = AtomicBoolean(false)
+        val task =
+            FutureTask {
+                val input = open() ?: fail(BackupProblem.IO_FAILED, "no input stream for the chosen file")
+                opened.set(input)
+                input.use { stream ->
+                    if (abandoned.get()) throw IOException("opened after the wait ended")
+                    target.outputStream().use { out ->
+                        copyHashed(stream, out, budget) {
+                            if (abandoned.get()) throw IOException("read after the wait ended")
+                            lastByte.set(System.nanoTime())
+                        }
+                    }
+                }
+            }
+        Thread(task, "backup-provider-read").apply { isDaemon = true }.start()
+        while (true) {
+            try {
+                return task.get(PROVIDER_POLL_MS, TimeUnit.MILLISECONDS)
+            } catch (e: ExecutionException) {
+                throw e.cause ?: e
+            } catch (ignored: TimeoutException) {
+                val now = System.nanoTime()
+                val stalled = now - lastByte.get() > TimeUnit.MILLISECONDS.toNanos(stallMs)
+                val late = now - started > TimeUnit.MILLISECONDS.toNanos(totalMs)
+                if (!stalled && !late && isActive()) continue
+                abandoned.set(true)
+                // Closing is what ends a read blocked in the provider; an open still blocked is closed when it returns.
+                runCatching { opened.get()?.close() }
+                task.cancel(true)
+                fail(BackupProblem.IO_FAILED, "the chosen file stopped answering")
+            }
+        }
+    }
+
+    /**
      * Copies [input] to [out] and returns the byte count and lowercase hex SHA-256. Stops, flagged over budget, as
-     * soon as more than [budget] bytes have passed, before they reach the disk.
+     * soon as more than [budget] bytes have passed, before they reach the disk. [onRead] hears every read that returned.
      */
     fun copyHashed(
         input: InputStream,
         out: OutputStream,
         budget: Long,
+        onRead: () -> Unit = {},
     ): Hashed {
         val digest = MessageDigest.getInstance("SHA-256")
         val buffer = ByteArray(BUFFER_BYTES)
@@ -190,6 +279,7 @@ internal object BackupArchive {
         while (true) {
             val n = input.read(buffer)
             if (n < 0) break
+            onRead()
             size += n
             if (size > budget) return Hashed(size, "", true)
             digest.update(buffer, 0, n)

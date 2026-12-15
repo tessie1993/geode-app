@@ -7,6 +7,8 @@ import dev.geode.data.prefs.PrefType
 import dev.geode.data.prefs.prefKeys
 import dev.geode.geodeContainer
 import dev.geode.pro.BillingRepository
+import java.security.MessageDigest
+import java.util.UUID
 
 /**
  * The last entitlement Play confirmed, kept so Pro survives a slow, missing or offline Play Store.
@@ -20,6 +22,11 @@ import dev.geode.pro.BillingRepository
  * it. [vouchesForPro] re-checks them against the licence key every time the cache is read, by the
  * same rule as the live check, so a hand-edited prefs file saying `owned` is worth nothing when a
  * key is configured. Pro is taken away only by Play itself: see [after].
+ *
+ * The signed purchase is the same bytes on every device, so on its own it would also vouch on an
+ * install it was copied or restored to, under another Play account. [PrefsEntitlementStore] therefore
+ * seals what it saves to this installation ([InstallBinding]) and reads anything else as not owned
+ * until Play lists the purchase here.
  */
 data class CachedEntitlement(
     val owned: Boolean,
@@ -29,6 +36,10 @@ data class CachedEntitlement(
     val signature: String = "",
     /** When Play first listed this account's purchases without Pro while the cache held it; 0 while Play agrees. See [after]. */
     val missingSinceMs: Long = 0L,
+    /** The wall clock at the last list without Pro, so a clock moved back is seen as one; 0 while Play agrees. */
+    val missingSeenMs: Long = 0L,
+    /** SHA-256 of a purchase token the verification backend reported refunded ([ServerVerifier]); it grants nothing. */
+    val refundedToken: String = "",
 ) {
     /**
      * Whether the cache alone vouches for Pro, with [isGenuine] the licence-key check
@@ -57,6 +68,10 @@ data class CachedEntitlement(
      * after its data is cleared or right after signing in, and says OK all the same. So the first
      * such list only starts [missingSinceMs], and Pro goes when a list at least [REVOKE_GRACE_MS]
      * later still lacks it. A list with the purchase in between clears the mark.
+     *
+     * The wait is the wall clock's, which the user can set. A clock moved back takes the mark back
+     * with it, so the time already waited still counts and only time the clock really ran is added:
+     * rolling it back before each start no longer starts the day again.
      */
     fun after(
         answer: PlayAnswer,
@@ -70,12 +85,42 @@ data class CachedEntitlement(
 
     private fun missing(nowMs: Long): CachedEntitlement =
         when {
-            !owned -> CachedEntitlement(owned = false, verifiedAtMs = nowMs)
-            // A mark in the future is a clock that was moved back: the wait starts again.
-            missingSinceMs <= 0L || nowMs < missingSinceMs -> copy(missingSinceMs = nowMs)
-            nowMs - missingSinceMs >= REVOKE_GRACE_MS -> CachedEntitlement(owned = false, verifiedAtMs = nowMs)
-            else -> this
+            !owned -> revoked(nowMs)
+            missingSinceMs <= 0L -> copy(missingSinceMs = nowMs, missingSeenMs = nowMs)
+            else -> {
+                val seen = maxOf(missingSeenMs, missingSinceMs)
+                val since = if (nowMs < seen) (missingSinceMs - (seen - nowMs)).coerceAtLeast(1L) else missingSinceMs
+                if (nowMs - since >= REVOKE_GRACE_MS) revoked(nowMs) else copy(missingSinceMs = since, missingSeenMs = nowMs)
+            }
         }
+
+    private fun revoked(nowMs: Long): CachedEntitlement =
+        CachedEntitlement(owned = false, verifiedAtMs = nowMs, refundedToken = refundedToken)
+
+    /**
+     * The cache after the verification backend's [answer] about [purchaseToken]. Only
+     * [ServerAnswer.REFUNDED] takes Pro away, and the token is then remembered ([refuses]): Play's
+     * list on the device can go on naming a refunded purchase for a while, and its signature still
+     * checks out. A later [ServerAnswer.ENTITLED] for the same token forgets it again. Every other
+     * answer, an error above all, leaves the cache as it is.
+     */
+    fun after(
+        answer: ServerAnswer,
+        purchaseToken: String,
+        nowMs: Long,
+    ): CachedEntitlement {
+        val hash = ServerVerifier.tokenHash(purchaseToken)
+        return when (answer) {
+            ServerAnswer.REFUNDED ->
+                // Pro held through another purchase (bought again since) is not this refund's to take.
+                if (owned && purchaseToken !in purchaseJson) copy(refundedToken = hash) else revoked(nowMs).copy(refundedToken = hash)
+            ServerAnswer.ENTITLED -> if (refundedToken == hash) copy(refundedToken = "") else this
+            ServerAnswer.NOT_ENTITLED, ServerAnswer.NO_ANSWER -> this
+        }
+    }
+
+    /** Whether [purchaseToken] is the one the backend reported refunded, which grants nothing however Play lists it. */
+    fun refuses(purchaseToken: String): Boolean = refundedToken.isNotEmpty() && refundedToken == ServerVerifier.tokenHash(purchaseToken)
 
     private fun owning(
         purchase: SignedPurchase,
@@ -164,17 +209,46 @@ class InMemoryEntitlementStore(
  */
 class PrefsEntitlementStore(
     private val prefs: SharedPreferences,
+    private val binding: InstallBinding = KeystoreInstallBinding,
+    /**
+     * Whether an owned cache with no seal at all may be sealed here: only the first read after an
+     * update from a version that wrote none ([of]). Anywhere else such a cache was put there.
+     */
+    private val adoptUnsealed: Boolean = false,
 ) : EntitlementStore {
-    override fun load(): CachedEntitlement =
-        CachedEntitlement(
-            owned = prefs.getBoolean(KEY_OWNED, false),
-            verifiedAtMs = prefs.getLong(KEY_VERIFIED_AT, 0L),
-            purchaseJson = prefs.getString(KEY_PURCHASE_JSON, null).orEmpty(),
-            signature = prefs.getString(KEY_SIGNATURE, null).orEmpty(),
-            missingSinceMs = prefs.getLong(KEY_MISSING_SINCE, 0L),
-        )
+    /**
+     * The cache, owned only while its seal is this installation's. One restored from a backup, moved
+     * from another phone or copied into the file reads as not owned, so it grants nothing until Play
+     * lists the purchase for the account signed in here.
+     */
+    override fun load(): CachedEntitlement {
+        val stored =
+            CachedEntitlement(
+                owned = prefs.getBoolean(KEY_OWNED, false),
+                verifiedAtMs = prefs.getLong(KEY_VERIFIED_AT, 0L),
+                purchaseJson = prefs.getString(KEY_PURCHASE_JSON, null).orEmpty(),
+                signature = prefs.getString(KEY_SIGNATURE, null).orEmpty(),
+                missingSinceMs = prefs.getLong(KEY_MISSING_SINCE, 0L),
+                missingSeenMs = prefs.getLong(KEY_MISSING_SEEN, 0L),
+                refundedToken = prefs.getString(KEY_REFUNDED_TOKEN, null).orEmpty(),
+            )
+        return if (stored.owned && !sealedHere(stored)) stored.copy(owned = false) else stored
+    }
+
+    private fun sealedHere(stored: CachedEntitlement): Boolean {
+        val expected = binding.seal(stored.sealed())
+        if (prefs.contains(KEY_BINDING)) {
+            val seal = prefs.getString(KEY_BINDING, null).orEmpty()
+            return expected != null && seal.isNotEmpty() && MessageDigest.isEqual(seal.toByteArray(), expected.toByteArray())
+        }
+        // No seal was ever written: settle it once, so a later update cannot adopt what was refused here.
+        val adopted = adoptUnsealed && expected != null
+        prefs.edit().putString(KEY_BINDING, if (adopted) expected else "").apply()
+        return adopted
+    }
 
     override fun save(entitlement: CachedEntitlement) {
+        val seal = if (entitlement.owned) binding.seal(entitlement.sealed()).orEmpty() else ""
         prefs
             .edit()
             .putBoolean(KEY_OWNED, entitlement.owned)
@@ -182,8 +256,22 @@ class PrefsEntitlementStore(
             .putString(KEY_PURCHASE_JSON, entitlement.purchaseJson)
             .putString(KEY_SIGNATURE, entitlement.signature)
             .putLong(KEY_MISSING_SINCE, entitlement.missingSinceMs)
+            .putLong(KEY_MISSING_SEEN, entitlement.missingSeenMs)
+            .putString(KEY_REFUNDED_TOKEN, entitlement.refundedToken)
+            .putString(KEY_BINDING, seal)
+            .putString(KEY_INSTALL_ID, installId())
             .apply()
     }
+
+    /**
+     * A random id for this installation, made on first use: what the verification backend counts
+     * installs by ([ServerVerifier]). It names no device and no account, and is not backed up.
+     */
+    fun installId(): String =
+        prefs.getString(KEY_INSTALL_ID, null)?.takeIf { it.isNotEmpty() }
+            ?: UUID.randomUUID().toString().replace("-", "").also { prefs.edit().putString(KEY_INSTALL_ID, it).apply() }
+
+    private fun CachedEntitlement.sealed(): String = "$purchaseJson\n$signature"
 
     companion object {
         const val PREFS_FILE: String = GeodePrefsFiles.PRO
@@ -192,14 +280,32 @@ class PrefsEntitlementStore(
         private const val KEY_PURCHASE_JSON = "pro_purchase_json"
         private const val KEY_SIGNATURE = "pro_purchase_signature"
         private const val KEY_MISSING_SINCE = "pro_missing_since"
+        private const val KEY_MISSING_SEEN = "pro_missing_seen"
+        private const val KEY_REFUNDED_TOKEN = "pro_refunded_token"
+        private const val KEY_BINDING = "pro_binding"
+        private const val KEY_INSTALL_ID = "pro_install_id"
 
         internal val PREF_KEYS =
             prefKeys(PREFS_FILE) {
                 cache(PrefType.BOOLEAN, KEY_OWNED)
-                cache(PrefType.LONG, KEY_VERIFIED_AT, KEY_MISSING_SINCE)
-                cache(PrefType.STRING, KEY_PURCHASE_JSON, KEY_SIGNATURE)
+                cache(PrefType.LONG, KEY_VERIFIED_AT, KEY_MISSING_SINCE, KEY_MISSING_SEEN)
+                cache(PrefType.STRING, KEY_PURCHASE_JSON, KEY_SIGNATURE, KEY_REFUNDED_TOKEN, KEY_BINDING, KEY_INSTALL_ID)
             }
 
         fun open(context: Context): SharedPreferences = context.geodeContainer.prefsFiles.pro
+
+        /** The app's store: sealed to this installation, taking over the unsealed cache of the version before on an update. */
+        fun of(context: Context): PrefsEntitlementStore =
+            PrefsEntitlementStore(open(context), KeystoreInstallBinding, adoptUnsealed = wasUpdated(context))
+
+        /**
+         * Whether this installation has been updated since it was installed. A fresh install, which is
+         * where a restored or transferred file lands, has one time for both.
+         */
+        private fun wasUpdated(context: Context): Boolean =
+            runCatching {
+                val info = context.packageManager.getPackageInfo(context.packageName, 0)
+                info.lastUpdateTime > info.firstInstallTime
+            }.getOrDefault(false)
     }
 }

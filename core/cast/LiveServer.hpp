@@ -29,6 +29,9 @@ namespace geode::cast {
 // at once (so many addresses can't pile up sockets); one remote address holds at most kMaxPerAddress (a
 // browser opens up to six to one host); a connection gets one kConnectionMs deadline from accept however
 // slowly it sends or reads. A browser's feed alone outlives it, each of its writes under its own deadline.
+// While a TV is cast to, a live link's peers (let in by address, before any token is read) share the places
+// and workers less kReservedPlaces and kReservedWorkers, and the TV's connections are served first, so no
+// number of subnet addresses can keep the TV's fetches out (AdmissionBudget).
 //
 // Accepted risks, written down: the stream is plain HTTP with the token in the path (no certificate can be
 // trusted for a LAN address, and the Default Media Receiver can't do TLS to one), so anyone on the Wi-Fi who
@@ -44,6 +47,9 @@ public:
     static constexpr int kQueue = 16;
     static constexpr int64_t kConnectionMs = 10'000;
     static constexpr int kMaxPerAddress = 6;
+    // Kept for the TV from a live link's peers; a player has one or two connections in flight.
+    static constexpr int kReservedPlaces = 4;
+    static constexpr int kReservedWorkers = 2;
     static constexpr size_t kTokenBytes = 16;
 
     // boundDotted and bound: the address to listen on, dotted and as IPv4 in host order; prefix its prefix
@@ -99,6 +105,7 @@ private:
     void workLoop();
     void take(int fd, uint32_t address);
     void serve(const Accepted& client);
+    bool next(Accepted& client);   // under lock_: the connection a worker may serve now
     void halt();   // stop()'s work, under life_
 
     const std::string boundDotted_;
@@ -120,10 +127,11 @@ private:
     std::atomic<int64_t> overflow_{0};
 
     std::mutex life_;                  // start() and stop() one at a time: started_, the threads, the descriptors
-    std::mutex lock_;                  // queue_, inFlight_
+    std::mutex lock_;                  // the queues, budget_
     std::condition_variable ready_;
-    std::deque<Accepted> queue_;
-    int inFlight_ = 0;                 // queued or being served
+    std::deque<Accepted> receivers_;   // the TV's, waiting for a worker: served before browsers_
+    std::deque<Accepted> browsers_;
+    AdmissionBudget budget_{{kWorkers + kQueue, kWorkers, kReservedPlaces, kReservedWorkers}};
     bool started_ = false;
     std::thread acceptThread_;
     std::vector<std::thread> workers_;

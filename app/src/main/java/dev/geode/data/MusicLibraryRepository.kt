@@ -4,9 +4,12 @@ import android.app.Application
 import android.content.SharedPreferences
 import android.database.ContentObserver
 import android.net.Uri
+import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
+import android.provider.DocumentsContract
 import android.provider.MediaStore
+import android.widget.Toast
 import dev.geode.data.prefs.PrefType
 import dev.geode.data.prefs.prefKeys
 import dev.geode.engine.bridge.LibraryNative
@@ -18,8 +21,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.awaitClose
-import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -66,6 +70,84 @@ internal fun Flow<Unit>.libraryRescans(quietMs: Long = RESCAN_QUIET_MS): Flow<Un
 private const val RESCAN_QUIET_MS = 1_000L
 
 internal const val KEY_ROOTS = "roots"
+
+/**
+ * What a folder scan takes from a documents provider, which is another app and may list anything:
+ * at most [perDirectory] entries of one folder, [visited] entries in all and [kept] audio files. A
+ * scan that meets one of them stops there and says so ([walkTreeBounded] answers true).
+ */
+internal data class TreeScanLimits(
+    val perDirectory: Int = 10_000,
+    val visited: Int = 100_000,
+    val kept: Int = 50_000,
+)
+
+/** One row of a folder listing: [mimeType] is null for a folder, as `DocumentFile.getType` has it. */
+internal class TreeEntry(
+    val documentId: String,
+    val name: String?,
+    val mimeType: String?,
+    val isDirectory: Boolean,
+)
+
+/** A folder's first rows; [truncated] when the provider had more than were asked for. */
+internal class TreeListing(
+    val entries: List<TreeEntry>,
+    val truncated: Boolean,
+)
+
+/**
+ * Walks the tree under [rootId] within [limits], handing each audio file to [keep] as it is found, so
+ * nothing but the folders on the current path is held. [list] reads at most `max` rows of a folder,
+ * [actions] says what each row is (`LibraryNative.trackWalkActions`, which also bounds the depth),
+ * and [isActive] is asked between rows. True when a limit cut the walk short.
+ */
+internal fun walkTreeBounded(
+    rootId: String,
+    limits: TreeScanLimits,
+    isActive: () -> Boolean,
+    list: (documentId: String, max: Int) -> TreeListing,
+    actions: (entries: List<TreeEntry>, parentDepth: Int) -> IntArray,
+    keep: (TreeEntry) -> Unit,
+): Boolean {
+    var visited = 0
+    var kept = 0
+    var partial = false
+
+    fun walk(
+        documentId: String,
+        depth: Int,
+    ) {
+        val room = minOf(limits.perDirectory, limits.visited - visited)
+        if (room <= 0) {
+            partial = true
+            return
+        }
+        val listing = list(documentId, room)
+        // take: a lister that returned more than it was asked for is still held to the limit.
+        val entries = listing.entries.take(room)
+        if (listing.truncated || entries.size < listing.entries.size) partial = true
+        visited += entries.size
+        val what = actions(entries, depth)
+        entries.forEachIndexed { at, entry ->
+            if (kept >= limits.kept) {
+                // Full with rows still unread: whatever they are, the scan did not see them.
+                partial = true
+                return
+            }
+            if (!isActive()) return
+            when (what.getOrNull(at)) {
+                LibraryNative.WALK_DESCEND -> walk(entry.documentId, depth + 1)
+                LibraryNative.WALK_KEEP_AUDIO -> {
+                    kept++
+                    keep(entry)
+                }
+            }
+        }
+    }
+    walk(rootId, 0)
+    return partial
+}
 
 /** The music folders saved in `geode-library`, for a caller with no repository at hand. */
 internal fun savedMusicFolders(context: android.content.Context): Set<String> =
@@ -351,6 +433,11 @@ internal class MusicLibraryRepository(
     private val _libraryScanning = MutableStateFlow(false)
     override val libraryScanning: StateFlow<Boolean> = _libraryScanning
 
+    private val _libraryScanPartial = MutableStateFlow(false)
+
+    /** True when the last folder scan met a [TreeScanLimits] cap and left part of a folder out. */
+    val libraryScanPartial: StateFlow<Boolean> = _libraryScanPartial
+
     override fun importFolder(treeUri: Uri) {
         application.contentResolver.persistGrant(treeUri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
         _mediaRoots.update { it + treeUri.toString() }
@@ -358,10 +445,19 @@ internal class MusicLibraryRepository(
         scope.launch(Dispatchers.IO) {
             _libraryScanning.value = true
             try {
-                scanTreeBlocking(treeUri)
+                reportScan(partial = scanTreeBlocking(treeUri))
             } finally {
                 _libraryScanning.value = false
             }
+        }
+    }
+
+    /** A scan that stopped at a cap added only part of the folder; the user is told, once per scan. */
+    private suspend fun reportScan(partial: Boolean) {
+        _libraryScanPartial.value = partial
+        if (!partial) return
+        withContext(Dispatchers.Main) {
+            Toast.makeText(application, dev.geode.R.string.library_scan_partial, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -382,9 +478,11 @@ internal class MusicLibraryRepository(
         scope.launch(Dispatchers.IO) {
             _libraryScanning.value = true
             try {
+                var partial = false
                 for (root in _mediaRoots.value) {
-                    scanTreeBlocking(Uri.parse(root))
+                    if (scanTreeBlocking(Uri.parse(root))) partial = true
                 }
+                reportScan(partial)
             } finally {
                 _libraryScanning.value = false
             }
@@ -392,45 +490,94 @@ internal class MusicLibraryRepository(
     }
 
     /**
-     * Walks a picked folder, one metadata read per audio file. It is blocking work with no
-     * suspension point, so it asks its job between files: once the session's scope is cancelled it
-     * stops walking, and it never writes what a cancelled scan found.
+     * Walks a picked folder within [TreeScanLimits], one metadata read per audio file, writing the
+     * tracks [SCAN_BATCH] at a time. The listing and the reads are blocking calls into another app,
+     * so the walk asks its job between entries and cancels the query it is waiting on: once the
+     * session's scope is cancelled it stops, and writes nothing more. True when a cap cut it short.
      */
-    private suspend fun scanTreeBlocking(treeUri: Uri) {
-        val job = currentCoroutineContext().job
-        val found = mutableListOf<RawFile>()
-        runCatching {
-            val root =
-                androidx.documentfile.provider.DocumentFile
-                    .fromTreeUri(application, treeUri) ?: return@runCatching
-
-            // One native call per folder listing says what each entry is (`core/library/TrackRules`, `walkAction`).
-            fun walk(
-                dir: androidx.documentfile.provider.DocumentFile,
-                depth: Int,
-            ) {
-                val entries = dir.listFiles()
-                val actions =
-                    LibraryNative.trackWalkActions(
-                        Array(entries.size) { entries[it].name },
-                        Array(entries.size) { entries[it].type },
-                        IntArray(entries.size) { if (entries[it].isDirectory) 1 else 0 },
-                        depth,
-                    )
-                entries.forEachIndexed { at, f ->
-                    if (!job.isActive) return
-                    when (actions.getOrNull(at)) {
-                        LibraryNative.WALK_DESCEND -> walk(f, depth + 1)
-                        LibraryNative.WALK_KEEP_AUDIO -> found += rawFor(f.uri)
+    private suspend fun scanTreeBlocking(treeUri: Uri): Boolean =
+        coroutineScope {
+            val job = coroutineContext.job
+            val signal = CancellationSignal()
+            // Unconfined: the signal is cancelled on the cancelling thread, while this one is inside a query.
+            val watch =
+                launch(Dispatchers.Unconfined) {
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        signal.cancel()
                     }
                 }
+            val found = ArrayList<RawFile>(SCAN_BATCH)
+
+            fun flush() {
+                if (!job.isActive) return
+                val tracks = libraryTracksFor(found)
+                found.clear()
+                if (tracks.isNotEmpty()) writeTracks { it.addAll(tracks) }
             }
-            walk(root, 0)
+
+            val partial =
+                runCatching {
+                    walkTreeBounded(
+                        rootId = treeRootId(treeUri),
+                        limits = TreeScanLimits(),
+                        isActive = { job.isActive },
+                        list = { documentId, max -> listChildren(treeUri, documentId, max, signal) },
+                        // One native call per folder listing says what each entry is (`core/library/TrackRules`, `walkAction`).
+                        actions = { entries, depth ->
+                            LibraryNative.trackWalkActions(
+                                Array(entries.size) { entries[it].name },
+                                Array(entries.size) { entries[it].mimeType },
+                                IntArray(entries.size) { if (entries[it].isDirectory) 1 else 0 },
+                                depth,
+                            )
+                        },
+                        keep = { entry ->
+                            found += rawFor(DocumentsContract.buildDocumentUriUsingTree(treeUri, entry.documentId))
+                            if (found.size >= SCAN_BATCH) flush()
+                        },
+                    )
+                }.getOrDefault(false)
+            watch.cancel()
+            // Outside the runCatching above, which would swallow the cancellation.
+            job.ensureActive()
+            flush()
+            partial
         }
-        // Outside the runCatching above, which would swallow the cancellation.
-        job.ensureActive()
-        val tracks = libraryTracksFor(found)
-        if (tracks.isNotEmpty()) writeTracks { it.addAll(tracks) }
+
+    /** The document a picked tree uri stands for, as `DocumentFile.fromTreeUri` reads it. */
+    private fun treeRootId(treeUri: Uri): String =
+        if (DocumentsContract.isDocumentUri(application, treeUri)) {
+            DocumentsContract.getDocumentId(treeUri)
+        } else {
+            DocumentsContract.getTreeDocumentId(treeUri)
+        }
+
+    /** The first [max] children of a folder, read row by row: the provider's cursor is never copied whole. */
+    private fun listChildren(
+        treeUri: Uri,
+        documentId: String,
+        max: Int,
+        signal: CancellationSignal,
+    ): TreeListing {
+        val entries = ArrayList<TreeEntry>()
+        var truncated = false
+        application.contentResolver
+            .query(DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, documentId), CHILD_COLUMNS, null, null, null, signal)
+            ?.use { c ->
+                while (c.moveToNext()) {
+                    if (entries.size >= max) {
+                        truncated = true
+                        break
+                    }
+                    val id = c.getString(0) ?: continue
+                    val mime = c.getString(2)
+                    val directory = mime == DocumentsContract.Document.MIME_TYPE_DIR
+                    entries += TreeEntry(id, c.getString(1), mime.takeUnless { directory }, directory)
+                }
+            }
+        return TreeListing(entries, truncated)
     }
 
     /**
@@ -532,3 +679,13 @@ internal class MusicLibraryRepository(
 }
 
 private const val TAG = "MusicLibraryRepository"
+
+/** Audio files read before their tracks are written: one native call and one library write per batch. */
+private const val SCAN_BATCH = 256
+
+private val CHILD_COLUMNS =
+    arrayOf(
+        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+        DocumentsContract.Document.COLUMN_MIME_TYPE,
+    )

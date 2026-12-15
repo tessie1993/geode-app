@@ -365,6 +365,8 @@ library_search_test | stub | core/tests/library_search_test.cpp core/library/Sea
 lyrics_test | stub | core/tests/lyrics_test.cpp core/library/Lyrics.cpp core/api/geode_lyrics_api.cpp |
 # A picked playlist file (core/library/Playlist): M3U, PLS and XSPF, names, durations, the DOCTYPE refusal.
 playlist_test | stub | core/tests/playlist_test.cpp core/library/Playlist.cpp core/api/geode_playlist_api.cpp |
+# The budget a tag read runs under (core/library/Tags.hpp): TagLib is not built for the host, the budget is.
+tags_budget_test | core | core/tests/tags_budget_test.cpp |
 # A Studio project's kind and edit (core/studio): saved edits read back the same, in order, with old
 # defaults; newer or unknown files are refused; a new project holds its song and its look.
 studio_edit_test | stub | core/tests/studio_edit_test.cpp core/studio/StudioEdit.cpp core/api/geode_studio_api.cpp \

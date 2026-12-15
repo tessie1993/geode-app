@@ -10,6 +10,8 @@ import dev.geode.data.backup.BackupPreview
 import dev.geode.data.backup.BackupProblem
 import dev.geode.data.backup.BackupRepository
 import dev.geode.data.backup.BackupSection
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,6 +23,9 @@ sealed interface BackupUiState {
     data object Idle : BackupUiState
 
     data object Working : BackupUiState
+
+    /** The chosen file is being read from its provider, which may never answer: the one step the user can call off. */
+    data object Reading : BackupUiState
 
     data object Exported : BackupUiState
 
@@ -36,6 +41,8 @@ sealed interface BackupUiState {
     data class Failed(
         val problem: BackupProblem,
     ) : BackupUiState
+
+    val isBusy: Boolean get() = this == Working || this == Reading
 }
 
 @HiltViewModel
@@ -53,11 +60,23 @@ class BackupViewModel
                 BackupUiState.Exported
             }
 
-        fun inspect(source: Uri) =
-            launchStep {
-                val preview = repository.inspect(source)
-                BackupUiState.Choosing(preview, preview.sections)
-            }
+        private var reading: Job? = null
+
+        fun inspect(source: Uri) {
+            reading =
+                launchStep(BackupUiState.Reading) {
+                    val preview = repository.inspect(source)
+                    BackupUiState.Choosing(preview, preview.sections)
+                }
+        }
+
+        /** Calls off the read of the chosen file; the repository closes it and drops what it staged. */
+        fun cancelInspect() {
+            if (state.value != BackupUiState.Reading) return
+            reading?.cancel()
+            state.value = BackupUiState.Idle
+            viewModelScope.launch { repository.discard() }
+        }
 
         fun toggle(section: BackupSection) {
             val choosing = state.value as? BackupUiState.Choosing ?: return
@@ -86,11 +105,14 @@ class BackupViewModel
             if (current is BackupUiState.Exported || current is BackupUiState.Failed) state.value = BackupUiState.Idle
         }
 
-        private fun launchStep(block: suspend () -> BackupUiState) {
-            if (state.value == BackupUiState.Working || state.value == BackupUiState.Restored) return
-            state.value = BackupUiState.Working
-            viewModelScope.launch {
-                state.value =
+        private fun launchStep(
+            busy: BackupUiState = BackupUiState.Working,
+            block: suspend () -> BackupUiState,
+        ): Job? {
+            if (state.value.isBusy || state.value == BackupUiState.Restored) return null
+            state.value = busy
+            return viewModelScope.launch {
+                val next =
                     try {
                         block()
                     } catch (e: BackupException) {
@@ -98,6 +120,9 @@ class BackupViewModel
                         // Some sections are already on disk while the stores keep the old copy: restart.
                         if (e.wroteSomething) BackupUiState.Restored else BackupUiState.Failed(e.problem)
                     }
+                // A step that was called off has already left its state; its late answer is not shown.
+                ensureActive()
+                state.value = next
             }
         }
     }

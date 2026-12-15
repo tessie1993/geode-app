@@ -442,6 +442,7 @@ internal class MusicLibraryRepository(
             if (scansRunning.decrementAndGet() == 0) _libraryScanning.value = false
         }
     }
+
     override val libraryScanning: StateFlow<Boolean> = _libraryScanning
 
     private val _libraryScanPartial = MutableStateFlow(false)

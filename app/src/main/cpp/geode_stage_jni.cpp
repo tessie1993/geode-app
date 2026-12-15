@@ -247,7 +247,8 @@ Java_dev_geode_engine_bridge_StageNative_stageResponsePreview(JNIEnv* env, jobje
 JNIEXPORT jfloatArray JNICALL
 Java_dev_geode_engine_bridge_StageNative_stageResponderStatus(JNIEnv* env, jobject, jlong stage) {
     float out[GEODE_RESP_STATUS_VALUES] = {};
-    const int n = geode_viz_responder_status(StageViz(stage), out, GEODE_RESP_STATUS_VALUES);
+    const int raw = geode_viz_responder_status(StageViz(stage), out, GEODE_RESP_STATUS_VALUES);
+    const int n = std::clamp(raw, 0, GEODE_RESP_STATUS_VALUES);
     jfloatArray result = env->NewFloatArray(n);
     if (result && n > 0) env->SetFloatArrayRegion(result, 0, n, out);
     return result;
@@ -265,7 +266,9 @@ JNIEXPORT jboolean JNICALL
 Java_dev_geode_engine_bridge_StageNative_stageRecordStart(JNIEnv* env, jobject, jlong stage, jlong recorder, jlong session,
                                                           jobject tile, jint tileWidth, jint tileHeight, jint placement,
                                                           jint corner) {
-    const jlong needed = static_cast<jlong>(tileWidth) * static_cast<jlong>(tileHeight) * 4;
+    const jlong needed = (tileWidth > 0 && tileHeight > 0)
+                             ? static_cast<jlong>(tileWidth) * static_cast<jlong>(tileHeight) * 4
+                             : 0;
     auto* bytes = tile ? static_cast<const uint8_t*>(env->GetDirectBufferAddress(tile)) : nullptr;
     const bool fits = bytes && needed > 0 && env->GetDirectBufferCapacity(tile) >= needed;
     return geode_stage_record_start(stageOf(stage), reinterpret_cast<geode_recorder*>(recorder),

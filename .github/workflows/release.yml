@@ -288,9 +288,6 @@ jobs:
       - name: R8 ran and kept the JNI bridge and the classes built by name
         run: tools/r8-check.sh release "$AAB"
 
-      - name: R8 ran and kept the JNI bridge and the classes built by name
-        run: tools/r8-check.sh release "$AAB"
-
       - name: Stage the bundle, its mapping and native symbols
         id: stage
         env:

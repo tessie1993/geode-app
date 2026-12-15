@@ -1,5 +1,6 @@
 package dev.geode.ui
 
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
@@ -320,6 +321,7 @@ private fun AppContent(
     val bootAnimEnabled by produceState<Boolean?>(null) {
         value = withContext(Dispatchers.IO) { BootAnimationStore(context.geodeContainer.prefsFiles.general).load() }
     }
+    ReportDrawnWhen { bootAnimEnabled != null && settingsViewModel.userDataLoaded.value }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val external by viewModel.externalAudio.collectAsStateWithLifecycle()
     val playing = external.driven?.playing ?: state.isPlaying

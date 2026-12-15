@@ -142,6 +142,11 @@ LiveHttp::LiveHttp(const LiveSegments& stream, std::string token, Answer answer,
       nowMs_(std::move(nowMs)),
       pair_(std::move(pair)) {}
 
+void LiveHttp::setLink(bool open) {
+    link_.store(open);
+    if (!open) linkClosed_.fetch_add(1);
+}
+
 bool LiveHttp::serve(Connection& connection, int64_t deadlineMs, uint32_t peer) {
     try {
         const bool served = answer(connection, deadlineMs, peer);
@@ -216,8 +221,10 @@ bool LiveHttp::answer(Connection& connection, int64_t deadlineMs, uint32_t peer)
 // fragment reaches the browser as soon as it exists and the page can hold half a second. At most
 // share::kMaxStreams at once (503 past it; the page retries). Never true: a TV's fetches are its own requests.
 bool LiveHttp::feed(Connection& connection, bool sendBody, int64_t deadlineMs) {
+    // Read before the link is looked at: a close after that look still ends this feed.
+    const uint32_t closed = linkClosed_.load();
     const Bytes init = stream_.init();
-    if (!init) {
+    if (!init || !link_.load()) {
         respond(connection, kNotFound, share::Resource::None, nullptr, 0, false, deadlineMs);
         return false;
     }
@@ -241,7 +248,7 @@ bool LiveHttp::feed(Connection& connection, bool sendBody, int64_t deadlineMs) {
     bool open = connection.write(bytesOf(head), head.size(), startBy) && connection.write(init->data(), init->size(), startBy);
     int64_t sent = -1;
     LiveSegments::Next next;
-    while (open && !stopped_.load()) {
+    while (open && !stopped_.load() && linkClosed_.load() == closed) {
         if (stream_.nextAfter(sent, next)) {
             sent = next.sequence;
             open = connection.write(next.bytes->data(), next.bytes->size(), nowMs_() + kFeedWriteMs);
@@ -262,7 +269,7 @@ bool LiveHttp::offer(Connection& connection, RequestReader& reader, const Reques
     int result = GEODE_WEBRTC_REFUSED_MALFORMED;
     // An SDP is text: an empty one, or one with a NUL in it, is nobody's offer.
     if (!body.empty() && body.find('\0') == std::string::npos) {
-        result = answer_ ? answer_(body, sdp) : GEODE_WEBRTC_REFUSED_FAILED;
+        result = answer_ && link_.load() ? answer_(body, sdp) : GEODE_WEBRTC_REFUSED_FAILED;
         if (result >= 0 && sdp.size() + 1 > static_cast<size_t>(GEODE_WEBRTC_ANSWER_CAP)) result = GEODE_WEBRTC_REFUSED_FAILED;
     }
     const int status = share::rtcStatus(result);

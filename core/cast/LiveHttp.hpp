@@ -154,6 +154,12 @@ public:
     // Ends every feed at its next look.
     void stop() { stopped_.store(true); }
 
+    // Whether a browser link is shared (open until told otherwise). Closing it ends every browser's feed at its
+    // next look and refuses new feeds and WebRTC offers, on connections let in before as well: "Show on a
+    // computer" switched off stops what its browsers already play, not only who may connect next. The TV's
+    // files are served as before.
+    void setLink(bool open);
+
     const std::string& token() const { return token_; }
     int64_t notFound() const { return notFound_.load(); }
 
@@ -177,6 +183,8 @@ private:
     const std::function<int64_t()> nowMs_;
     const Pair pair_;
     std::atomic<int> feeds_{0};  // browsers on the live feed now
+    std::atomic<bool> link_{true};
+    std::atomic<uint32_t> linkClosed_{0};  // how often the link was closed: a feed ends when it moves
     std::atomic<bool> stopped_{false};
     std::atomic<int64_t> notFound_{0};
 };

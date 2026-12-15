@@ -162,7 +162,8 @@ int64_t LiveServer::nowMs() {
     return static_cast<int64_t>(now.tv_sec) * 1000 + now.tv_nsec / 1'000'000;
 }
 
-LiveServer::LiveServer(std::string boundDotted, uint32_t bound, int prefix, LiveHttp::Answer answer)
+LiveServer::LiveServer(std::string boundDotted, uint32_t bound, int prefix, LiveHttp::Answer answer,
+                       std::function<void(bool)> link)
     : boundDotted_(std::move(boundDotted)),
       bound_(bound),
       prefix_(prefix),
@@ -172,7 +173,8 @@ LiveServer::LiveServer(std::string boundDotted, uint32_t bound, int prefix, Live
           char path[GEODE_LINK_TOKEN_CHARS + 3];
           return geode_link_pair_try(peer, std::string(typed).c_str(), now, http_.token().c_str(), path,
                                      static_cast<int>(sizeof path));
-      }) {}
+      }),
+      link_(std::move(link)) {}
 
 LiveServer::~LiveServer() { stop(); }
 
@@ -256,6 +258,11 @@ void LiveServer::halt() {
 void LiveServer::admit(uint32_t tv, int wants) {
     tv_.store(tv);
     wants_.store(wants);
+    // Before this only who may connect next changed: a browser already on the feed or on WebRTC played on after
+    // "Show on a computer" was switched off.
+    const bool link = (wants & share::kWantLink) != 0;
+    http_.setLink(link);
+    if (link_) link_(link);
     // A code to type exists only while a browser link is wanted; a stopped server opens none (lock_: not
     // while halt() closes it).
     std::lock_guard<std::mutex> hold(lock_);
@@ -360,8 +367,10 @@ void LiveServer::workLoop() {
 
 void LiveServer::serve(const Accepted& client) {
     SocketConnection connection(client.fd, wake_[0], stopping_);
+    // A browser let in while the link was shared and not yet served when it ended is closed unread.
+    const bool revoked = client.peer == share::kBrowser && (wants_.load() & share::kWantLink) == 0;
     // Only a file the TV itself got counts: the shell asks by it whether the TV still plays.
-    const bool served = http_.serve(connection, client.deadlineMs, client.address);
+    const bool served = !revoked && http_.serve(connection, client.deadlineMs, client.address);
     if (served && client.peer == share::kReceiver) lastReceiverFetch_.store(nowMs());
     ::close(client.fd);
     perAddress_.release(client.address);

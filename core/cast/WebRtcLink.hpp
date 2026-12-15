@@ -38,6 +38,10 @@ public:
     void video(const uint8_t* data, size_t size, int64_t ptsUs, bool key);
     void audio(const uint8_t* data, size_t size, int64_t ptsUs);
     int peers() const;
+    // Whether browsers are shared with (they are until told otherwise). False ends every peer now and refuses
+    // offers, one being answered included, until true again: the link was switched off while the stream runs on
+    // for a TV.
+    void admitBrowsers(bool open);
     void close();
 
     struct Peer;
@@ -54,6 +58,7 @@ private:
     std::vector<uint8_t> unit_;                  // lock_: the frame video() sends, reused frame to frame
     viz::frame::webrtc::H264 profile_;           // lock_: read from config_
     bool closed_ = false;                        // lock_
+    bool refusing_ = false;                      // lock_: admitBrowsers(false)
 };
 
 }  // namespace geode::cast

@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -53,8 +54,10 @@ public:
     static constexpr size_t kTokenBytes = 16;
 
     // boundDotted and bound: the address to listen on, dotted and as IPv4 in host order; prefix its prefix
-    // length (the subnet a live link admits). answer: a browser's WebRTC offer, see LiveHttp::Answer.
-    LiveServer(std::string boundDotted, uint32_t bound, int prefix, LiveHttp::Answer answer);
+    // length (the subnet a live link admits). answer: a browser's WebRTC offer, see LiveHttp::Answer. link: told
+    // at each admit() whether a browser link is wanted, so the WebRTC peers end with it (WebRtcLink::admitBrowsers).
+    LiveServer(std::string boundDotted, uint32_t bound, int prefix, LiveHttp::Answer answer,
+               std::function<void(bool)> link = nullptr);
     ~LiveServer();
     LiveServer(const LiveServer&) = delete;
     LiveServer& operator=(const LiveServer&) = delete;
@@ -66,7 +69,8 @@ public:
 
     // Who the stream is for (share::kWant* bits) and the Cast device's IPv4 address (0 = none named). Opens the
     // typed path's pairing (geode_link_pair_open) while a browser link is wanted, closes it otherwise; stop()
-    // closes it too.
+    // closes it too. A link no longer wanted also ends what its browsers already hold: their connections, their
+    // feeds and their WebRTC peers. The TV's connections are not touched.
     void admit(uint32_t tv, int wants);
 
     LiveSegments& segments() { return segments_; }
@@ -113,6 +117,7 @@ private:
     const int prefix_;
     LiveSegments segments_;
     LiveHttp http_;
+    const std::function<void(bool)> link_;
     PerAddressLimit perAddress_{kMaxPerAddress};
 
     int listenFd_ = -1;

@@ -1,0 +1,133 @@
+name: Play upload
+
+# Sends a bundle that "Play release bundle" (release.yml) already built, signed and checked to a
+# Play testing track. It builds nothing and runs no repository code with the Play key in reach:
+# the bundle comes from that run's artifact, and fastlane supply is the only thing given the key.
+#
+# Repository secret (Settings > Secrets and variables > Actions > Secrets):
+#   PLAY_SERVICE_ACCOUNT_JSON   the JSON key of a Google Cloud service account that Play Console >
+#                               Users and permissions has invited with "Release to testing tracks".
+#
+# Play accepts API uploads only once the app exists in Play Console and its first bundle has been
+# uploaded there by hand. Until the app is published, Play accepts draft releases only.
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Run id of the green "Play release bundle" run whose bundle to upload
+        required: true
+        type: string
+      track:
+        description: Play track
+        required: true
+        default: internal
+        type: choice
+        options: [internal, alpha, beta]
+      release_status:
+        description: draft stays unpublished until you roll it out in Play Console
+        required: true
+        default: draft
+        type: choice
+        options: [draft, completed]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: geode-play-upload
+  cancel-in-progress: false
+
+env:
+  PACKAGE_NAME: com.beatrealms3d.app
+  FASTLANE_VERSION: 2.243.0
+  FASTLANE_SKIP_UPDATE_CHECK: "1"
+  FASTLANE_OPT_OUT_USAGE: "1"
+
+jobs:
+  upload:
+    name: Upload bundle to Play
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # Only for the changelog under fastlane/metadata; nothing from the checkout is executed.
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The run is on the default branch and the Play key is set
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          PLAY_KEY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          set -euo pipefail
+          [ "$GITHUB_REF" = "refs/heads/$DEFAULT_BRANCH" ] \
+            || { echo "::error::Play uploads run from $DEFAULT_BRANCH only, not $GITHUB_REF."; exit 1; }
+          [ -n "${PLAY_KEY:-}" ] \
+            || { echo "::error::Secret PLAY_SERVICE_ACCOUNT_JSON is not set (see the top of play-upload.yml)."; exit 1; }
+          printf '%s' "$PLAY_KEY" | jq -e '.type == "service_account" and (.client_email | length > 0)' >/dev/null \
+            || { echo "::error::PLAY_SERVICE_ACCOUNT_JSON is not a service account JSON key."; exit 1; }
+
+      - name: Fetch the bundle from the release run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::run_id must be a number."; exit 1; }
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID")
+          path=$(jq -r '.path' <<<"$run")
+          conclusion=$(jq -r '.conclusion' <<<"$run")
+          sha=$(jq -r '.head_sha' <<<"$run")
+          [ "$path" = ".github/workflows/release.yml" ] \
+            || { echo "::error::Run $RUN_ID is from $path, not the Play release bundle workflow."; exit 1; }
+          [ "$conclusion" = "success" ] \
+            || { echo "::error::Run $RUN_ID did not succeed ($conclusion)."; exit 1; }
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/dist"
+          dir=$(find "$RUNNER_TEMP/dist" -name SHA256SUMS -printf '%h\n' | head -n 1)
+          [ -n "$dir" ] || { echo "::error::Run $RUN_ID has no bundle artifact."; exit 1; }
+          (cd "$dir" && sha256sum -c SHA256SUMS)
+          aab=$(find "$dir" -maxdepth 1 -name '*.aab')
+          mapping=$(find "$dir" -maxdepth 1 -name 'mapping-*.txt')
+          [ "$(wc -l <<<"$aab")" = 1 ] && [ -f "$aab" ] && [ -f "$mapping" ] \
+            || { echo "::error::Expected one .aab and its mapping in the artifact."; exit 1; }
+          {
+            echo "AAB=$aab"
+            echo "MAPPING=$mapping"
+            echo "BUNDLE_SHA=$sha"
+          } >> "$GITHUB_ENV"
+
+      - name: Install fastlane
+        run: |
+          set -euo pipefail
+          gem install fastlane -v "$FASTLANE_VERSION" --no-document --user-install
+          echo "$(ruby -e 'print Gem.user_dir')/bin" >> "$GITHUB_PATH"
+
+      - name: Upload to Play
+        env:
+          PLAY_KEY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          TRACK: ${{ inputs.track }}
+          RELEASE_STATUS: ${{ inputs.release_status }}
+        run: |
+          set -euo pipefail
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/play.json"' EXIT
+          printf '%s' "$PLAY_KEY" > "$RUNNER_TEMP/play.json"
+          fastlane supply \
+            --package_name "$PACKAGE_NAME" \
+            --json_key "$RUNNER_TEMP/play.json" \
+            --aab "$AAB" \
+            --mapping "$MAPPING" \
+            --track "$TRACK" \
+            --release_status "$RELEASE_STATUS" \
+            --metadata_path fastlane/metadata/android \
+            --skip_upload_metadata true \
+            --skip_upload_images true \
+            --skip_upload_screenshots true
+          {
+            echo "### Uploaded $(basename "$AAB") to the $TRACK track ($RELEASE_STATUS)"
+            echo
+            echo "- Built from commit $BUNDLE_SHA"
+          } >> "$GITHUB_STEP_SUMMARY"

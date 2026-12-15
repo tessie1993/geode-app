@@ -638,6 +638,73 @@ void testOffer() {
     check(r.out == head(405, Resource::Rtc), "rtc takes POST alone");
 }
 
+// "Show on a computer" switched off while the stream runs on for a TV (#1529): the browsers it already feeds
+// stop, not only the ones that would connect next, and the TV's files are served as before.
+void testLinkRevoked() {
+    LiveSegments stream(zero);
+    int offers = 0;
+    LiveHttp http(stream, kToken,
+                  [&](std::string_view, std::string& out) {
+                      ++offers;
+                      out = "v=0\r\n";
+                      return 0;
+                  },
+                  zero);
+    add(stream, header());
+    for (uint8_t n = 0; n < 4; ++n) add(stream, fragment(n));
+    const std::string playing = head(200, Resource::Stream) + text(header()) + text(fragment(3));
+
+    // Two browsers on the feed; the link ends while they wait for the next fragment.
+    Script first(get("stream.mp4"));
+    Script second(get("stream.mp4"));
+    first.onPause = [&](int n) {
+        if (n == 1) http.serve(second, kDeadline);
+    };
+    second.onPause = [&](int n) {
+        if (n == 2) http.setLink(false);
+        if (n == 3) add(stream, fragment(4));
+    };
+    http.serve(first, kDeadline);
+    check(first.out == playing && second.out == playing, "both were fed until the link ended, and nothing after");
+    check(first.shut && second.shut && second.pauses == 2 && first.pauses == 1, "every feed ends at its next look");
+
+    // A fragment in hand does not carry a feed past the end either.
+    http.setLink(true);
+    Script busy(get("stream.mp4"));
+    int cut = 4;
+    busy.onPause = [&](int n) {
+        if (n == 1) {
+            for (int i = 0; i < 3; ++i) add(stream, fragment(static_cast<uint8_t>(++cut)));
+            http.setLink(false);
+        }
+    };
+    http.serve(busy, kDeadline);
+    check(busy.pauses == 1 && busy.out.size() < playing.size() + 2 * fragment(0).size(), "a feed with fragments waiting ends too");
+
+    // While it is off: no feed and no WebRTC answer, on a connection let in earlier as well.
+    Served r = serve(http, get("stream.mp4"));
+    check(!r.counted && r.out == head(404, Resource::None) && r.shut, "no feed while the link is off");
+    const std::string sdp = "v=0\r\no=- 1 1 IN IP4 0.0.0.0\r\n";
+    r = serve(http, post("Content-Length: " + std::to_string(sdp.size()) + "\r\n", sdp));
+    check(offers == 0 && r.out == head(share::rtcStatus(GEODE_WEBRTC_REFUSED_FAILED), Resource::Rtc), "an offer is refused, the answerer not asked");
+    check(http.notFound() == 0, "neither is a stranger's 404");
+
+    // The TV's session is its playlist and segments: untouched.
+    r = serve(http, get("init.mp4"));
+    check(r.counted && r.out == head(200, Resource::Init, header().size()) + text(header()), "the TV still gets its files");
+    r = serve(http, get("index.m3u8"));
+    check(r.counted, "and its playlist");
+
+    // Shared again: a new feed and a new offer are taken.
+    http.setLink(true);
+    Script again(get("stream.mp4"));
+    again.stopping = true;
+    http.serve(again, kDeadline);
+    check(again.out.rfind(head(200, Resource::Stream) + text(header()), 0) == 0, "shared again, a browser is fed again");
+    r = serve(http, post("Content-Length: " + std::to_string(sdp.size()) + "\r\n", sdp));
+    check(offers == 1, "and an offer answered");
+}
+
 // ---- The typed code ----
 
 std::string typedPost(const std::string& headers, const std::string& body) {
@@ -785,6 +852,7 @@ int main() {
     testFeed();
     testFeedEnds();
     testFeedCap();
+    testLinkRevoked();
     testOffer();
     testPair();
     if (failures == 0) std::printf("live_http_test: all passed\n");

@@ -19,6 +19,7 @@ namespace {
 
 // A palette swatch's colours as a Java int[]; at most kMaxSwatch, which no swatch needs more of.
 jintArray toJava(JNIEnv* env, const std::vector<int>& values) {
+    if (env->ExceptionCheck()) return nullptr;
     jintArray out = env->NewIntArray(static_cast<jsize>(values.size()));
     if (out) env->SetIntArrayRegion(out, 0, static_cast<jsize>(values.size()), reinterpret_cast<const jint*>(values.data()));
     return out;
@@ -478,6 +479,7 @@ Java_dev_geode_engine_bridge_VizNative_styleQuarantineSuspects(JNIEnv* env, jobj
 JNIEXPORT void JNICALL
 Java_dev_geode_engine_bridge_VizNative_styleQuarantineFreeStyles(JNIEnv* env, jobject, jstring ids) {
     Utf8Chars text(env, ids);
+    if (ids && !text.get()) return;  // could not read the list: keep the last one
     geode_style_quarantine_free_styles(text.get());
 }
 

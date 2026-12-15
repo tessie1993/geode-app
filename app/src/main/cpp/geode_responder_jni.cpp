@@ -26,6 +26,7 @@ jstring textOf(JNIEnv* env, Call call) {
 }
 
 jfloatArray floatsOf(JNIEnv* env, const float* values, int count) {
+    if (env->ExceptionCheck()) return nullptr;
     jfloatArray out = env->NewFloatArray(count);
     if (out && count > 0) env->SetFloatArrayRegion(out, 0, count, values);
     return out;

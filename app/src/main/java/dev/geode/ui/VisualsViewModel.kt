@@ -349,23 +349,6 @@ class VisualsViewModel
             )
         }
 
-        /**
-         * Where an incoming link leads, read off the main thread: its text is whatever the sender
-         * made it. [onRoute] runs on the main thread.
-         */
-        internal fun readSharedLink(
-            data: String,
-            onRoute: (SharedLinkRoute) -> Unit,
-        ) {
-            viewModelScope.launch {
-                val route =
-                    withContext(Dispatchers.Default) {
-                        sharedLinkRoute(offerFor(data), PresetLink.isPresetLink(data), isTemplateLink(data))
-                    }
-                onRoute(route)
-            }
-        }
-
         /** Whether [data] carries a template link at all, before the async import runs. */
         fun isTemplateLink(data: String): Boolean = TemplateCodec.hasLink(data)
 

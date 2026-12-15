@@ -8,6 +8,7 @@ import android.net.Uri
 import dev.geode.R
 import dev.geode.engine.bridge.VizNative
 import dev.geode.model.SceneParams
+import dev.geode.playback.MediaArtwork
 import dev.geode.viz.ArtPalette
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -83,6 +84,7 @@ internal class TrackColorController(
                 } ?: return null
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (MediaArtwork.artworkSampleSize(bytes.size, bounds.outWidth, bounds.outHeight, maxSide) == 0) return null
             val sample = VizNative.underlaySampleSize(bounds.outWidth, bounds.outHeight, maxSide, maxSide, fit = true)
             val opts = BitmapFactory.Options().apply { inSampleSize = sample }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)

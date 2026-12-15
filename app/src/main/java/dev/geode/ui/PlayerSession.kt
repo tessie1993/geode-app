@@ -11,7 +11,6 @@ import androidx.media3.common.util.Util
 import dev.geode.audio.CaptureFailure
 import dev.geode.data.AutoVisualsPrefsStore
 import dev.geode.data.BackgroundPrefsStore
-import dev.geode.data.DeviceTrackQuery
 import dev.geode.data.EditorProjectStore
 import dev.geode.data.FavouritesRepository
 import dev.geode.data.FilePresetRepository
@@ -514,16 +513,6 @@ class PlayerSession internal constructor(
         )
 
     fun playTrack(uri: String) = queueController.playTrack(uri)
-
-    /** Voice search: the library matches for [query] as a queue, or everything when the query is blank. */
-    fun playFromSearch(query: String) {
-        scope.launch {
-            val all = withContext(Dispatchers.IO) { DeviceTrackQuery.query(application) }
-            val matches = LibraryBrowse.search(all, query)
-            val queue = matches.map(PlaybackQueue::queueTrack)
-            if (queue.isNotEmpty()) playFrom(queue, queue.first().uri)
-        }
-    }
 
     fun playFrom(
         tracks: List<QueueTrack>,

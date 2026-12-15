@@ -128,8 +128,14 @@ void LifeScene::init() {
 }
 
 void LifeScene::resize(int width, int height) {
-    width_ = std::max(width, 1);
-    height_ = std::max(height, 1);
+    width = std::max(width, 1);
+    height = std::max(height, 1);
+    // The size it already has, with the field alive (a spare handed out again after the size went away and came
+    // back): rebuilding would reseed the colony for nothing. After init() (a new context) there is no field, so
+    // that path still sizes everything.
+    if (state_ && width == width_ && height == height_) return;
+    width_ = width;
+    height_ = height;
     if (state_) state_->release();
     state_.reset();
     // A census in flight read the old field.

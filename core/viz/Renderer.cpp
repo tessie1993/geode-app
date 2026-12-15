@@ -905,7 +905,9 @@ std::unique_ptr<Scene> Renderer::buildScene(const std::string& id) {
     scene->setCamera(&camera_.pose());
     scene->init();
     scene->setParams(initialParams);
-    scene->resize(renderWidth_, renderHeight_);
+    // A staged attempt that already holds a placeholder is dropped whole: its buffers are not sized for nothing.
+    const ProgramStager* const staging = ProgramStager::current();
+    if (staging == nullptr || !staging->deferred()) scene->resize(renderWidth_, renderHeight_);
     // The user's edited source for this style, whichever renderer this is (live or export): one process-wide table (viz/glsl/ShaderOverrides, #364). Recorded so syncShaderOverrides
     // only re-applies what changed after this build.
     const std::string custom = shader_overrides::get(id);

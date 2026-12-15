@@ -36,7 +36,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.core.view.ViewCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.Player
@@ -587,7 +586,7 @@ class GeodeGameActivity : GameActivity() {
         if (savedInstanceState == null) {
             receiveSharedLink(intent)
             receiveAudioFile(this, intent, playerViewModel)
-            }
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

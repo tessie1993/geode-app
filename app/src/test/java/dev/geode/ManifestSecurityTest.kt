@@ -68,7 +68,11 @@ class ManifestSecurityTest {
     @Test
     fun everyProviderIsUnexportedBehindASignaturePermission() {
         val signature =
-            manifest.all("permission").filter { it.attr("protectionLevel") == "signature" }.map { it.attr("name") }.toSet()
+            manifest
+                .all("permission")
+                .filter { it.attr("protectionLevel") == "signature" }
+                .map { it.attr("name") }
+                .toSet()
         val providers = manifest.all("provider")
         assertTrue(providers.isNotEmpty())
         providers.forEach { provider ->

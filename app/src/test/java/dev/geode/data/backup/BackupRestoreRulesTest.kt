@@ -94,7 +94,8 @@ class BackupRestoreRulesTest {
 
     @Test
     fun `routes native cannot read are set aside with their mask dropped`() {
-        val kept = restorable(LfoStore.KEY_REACTIONS to "not routes", LfoStore.KEY_REACTIONS_HAND to 3, LfoStore.KEY_REACTIONS_UNREAD to "older")
+        val unread = LfoStore.KEY_REACTIONS_UNREAD to "older"
+        val kept = restorable(LfoStore.KEY_REACTIONS to "not routes", LfoStore.KEY_REACTIONS_HAND to 3, unread)
         assertEquals(listOf<Pair<String, Any?>>(LfoStore.KEY_REACTIONS_UNREAD to "not routes"), kept)
     }
 

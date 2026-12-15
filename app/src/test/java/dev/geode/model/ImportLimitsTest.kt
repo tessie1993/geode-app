@@ -21,7 +21,8 @@ class ImportLimitsTest {
     fun `every built-in shader fits the cap twice over`() {
         val dir = listOf(File("src/main/assets/shaders"), File("app/src/main/assets/shaders")).first { it.isDirectory }
         // The folder also holds baked tables (world_shapes.bin); only the sources are shader text.
-        val largest = dir.listFiles().orEmpty().filter { it.extension == "glsl" }.maxOf { it.length() }
+        val sources = dir.listFiles().orEmpty().filter { it.extension == "glsl" }
+        val largest = sources.maxOf { it.length() }
         assertTrue("largest built-in is $largest bytes", largest * 2 <= ImportLimits.MAX_SHADER_CHARS)
     }
 

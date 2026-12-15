@@ -87,7 +87,8 @@ class RecordingProvider : ContentProvider() {
             deleted.clear()
             calls.clear()
             opened.clear()
-            context.cacheDir.listFiles().orEmpty().forEach { it.delete() }
+            val left = context.cacheDir.listFiles().orEmpty()
+            left.forEach { it.delete() }
             Robolectric.setupContentProvider(RecordingProvider::class.java, AUTHORITY)
         }
     }

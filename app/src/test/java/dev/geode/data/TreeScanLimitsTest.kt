@@ -26,10 +26,8 @@ class TreeScanLimitsTest {
         }
     }
 
-    private fun actions(
-        entries: List<TreeEntry>,
-        depth: Int,
-    ): IntArray = IntArray(entries.size) { if (entries[it].isDirectory) LibraryNative.WALK_DESCEND else LibraryNative.WALK_KEEP_AUDIO }
+    private fun actions(entries: List<TreeEntry>): IntArray =
+        IntArray(entries.size) { if (entries[it].isDirectory) LibraryNative.WALK_DESCEND else LibraryNative.WALK_KEEP_AUDIO }
 
     private fun scan(
         tree: Tree,
@@ -38,7 +36,7 @@ class TreeScanLimitsTest {
         list: (String, Int) -> TreeListing = tree::list,
     ): Pair<List<String>, Boolean> {
         val kept = mutableListOf<String>()
-        val partial = walkTreeBounded("root/", limits, isActive, list, ::actions) { kept += it.documentId }
+        val partial = walkTreeBounded("root/", limits, isActive, list, { entries, _ -> actions(entries) }) { kept += it.documentId }
         return kept to partial
     }
 

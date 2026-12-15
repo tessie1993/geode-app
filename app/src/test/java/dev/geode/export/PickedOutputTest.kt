@@ -56,7 +56,8 @@ class PickedOutputTest {
         output.commit()
 
         assertEquals("the render", existing.readText())
-        assertFalse("nothing staged is left", context.cacheDir.listFiles().orEmpty().any { it.name.startsWith("studio-out-") })
+        val left = context.cacheDir.listFiles().orEmpty()
+        assertFalse("nothing staged is left", left.any { it.name.startsWith("studio-out-") })
     }
 
     @Test

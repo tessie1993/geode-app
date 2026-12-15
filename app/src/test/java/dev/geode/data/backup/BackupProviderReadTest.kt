@@ -112,7 +112,8 @@ class BackupProviderReadTest {
         val small = File(tmp.root, "a.json").apply { writeText("x".repeat(10)) }
         val large = File(tmp.root, "b.json").apply { writeText("x".repeat(101)) }
         assertEquals("x".repeat(10), BackupArchive.TextBudget(left = 15, perFile = 100).read(small))
-        assertEquals(BackupProblem.TOO_LARGE, assertThrows(BackupException::class.java) { BackupArchive.TextBudget(1000, 100).read(large) }.problem)
+        val overPerFile = assertThrows(BackupException::class.java) { BackupArchive.TextBudget(1000, 100).read(large) }
+        assertEquals(BackupProblem.TOO_LARGE, overPerFile.problem)
         val budget = BackupArchive.TextBudget(left = 15, perFile = 100)
         budget.read(small)
         // #1571: the second file fits the per-file cap, not what is left of the total.

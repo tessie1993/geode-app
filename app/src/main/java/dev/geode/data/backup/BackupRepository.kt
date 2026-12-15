@@ -128,7 +128,7 @@ class BackupRepository
                         val unpacked = BackupArchive.unpack(archive, stagedDir, layout)
                         // A section the archive names but holds nothing of is not offered: there is nothing to restore.
                         val held = stagedSections(stagedDir, layout.sections)
-                        val sections = unpacked.sections.filter { it in held }.mapNotNull(BackupSection::fromId).toSet()
+                        val sections = unpacked.sections.filter { it in held }.mapNotNullTo(HashSet(), BackupSection::fromId)
                         if (sections.isEmpty()) fail(BackupProblem.DAMAGED, "the backup holds nothing to restore")
                         BackupPreview(unpacked.createdAtMs, unpacked.appVersionCode, sections).also { staged = it }
                     } finally {

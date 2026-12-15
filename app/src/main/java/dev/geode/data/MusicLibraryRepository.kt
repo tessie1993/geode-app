@@ -566,16 +566,16 @@ internal class MusicLibraryRepository(
         application.contentResolver
             .query(DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, documentId), CHILD_COLUMNS, null, null, null, signal)
             ?.use { c ->
-                while (c.moveToNext()) {
-                    if (entries.size >= max) {
-                        truncated = true
-                        break
-                    }
-                    val id = c.getString(0) ?: continue
+                // Rows are counted as read, so one without an id (it cannot be opened or entered) still spends the limit.
+                var read = 0
+                while (read < max && c.moveToNext()) {
+                    read++
+                    val id = c.getString(0)
                     val mime = c.getString(2)
                     val directory = mime == DocumentsContract.Document.MIME_TYPE_DIR
-                    entries += TreeEntry(id, c.getString(1), mime.takeUnless { directory }, directory)
+                    if (id != null) entries += TreeEntry(id, c.getString(1), mime.takeUnless { directory }, directory)
                 }
+                truncated = read >= max && c.moveToNext()
             }
         return TreeListing(entries, truncated)
     }

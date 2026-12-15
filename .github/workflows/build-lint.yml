@@ -60,6 +60,9 @@ jobs:
       - name: Native host tests
         run: bash tools/host-tests.sh main
 
+      - name: Native host tests under ThreadSanitizer, and the sound golden
+        run: bash tools/host-tests.sh tsan golden
+
       # Pull requests and manual runs read the shared cache but never replace it.
       - name: Set up the Android build
         uses: ./.github/actions/android-build-setup

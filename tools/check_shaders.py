@@ -9,10 +9,13 @@ wraps them in. Before compiling it lints every shader and lib for the time
 rule (see speed_twice) and every resolved fragment shader for an int precision
 before its first 32-bit uint hash (see int_precision_late). glslc will not take `#version 300 es`
 for SPIR-V, so the check bumps it to 310 es: it catches syntax, type and
-undeclared-name errors, not ES 3.00-only restrictions.
+undeclared-name errors, not ES 3.00-only restrictions. With no shader named it
+also compiles every library transition (gl_transitions.json) spliced into
+composite_frag.glsl the way TransitionCatalog::spliceInto does.
 
 Usage: python tools/check_shaders.py <glslc> [shader ...]
 """
+import json
 import pathlib
 import re
 import subprocess
@@ -22,6 +25,10 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SHADERS = ROOT / "app/src/main/assets/shaders"
 INCLUDES_INC = ROOT / "core/viz/glsl/ShaderIncludes.inc"
+TRANSITIONS = ROOT / "app/src/main/assets/gl_transitions.json"
+TRANSITION_HOST = "composite_frag.glsl"
+# core/viz/passes/Transition.cpp, kSourceMarker.
+TRANSITION_MARKER = "// __GL_TRANSITION_SOURCE__"
 # Shaders the engine compiles with defines prepended, one entry per variant it
 # builds. FluidLook prepends LOOK (one per fluid style's material) and the
 # SHADING / BLOOM / SUNRAYS keywords; each look's code sits behind its own #if,
@@ -194,6 +201,26 @@ def resolve(text, path):
     return INCLUDE.sub(expand, text)
 
 
+def transition_variants():
+    """(label, source) per library transition, built as TransitionCatalog::spliceInto builds it."""
+    base = resolve((SHADERS / TRANSITION_HOST).read_text(encoding="utf-8"), ())
+    if TRANSITION_MARKER not in base:
+        raise SystemExit(f"{TRANSITION_HOST} has no {TRANSITION_MARKER!r} line")
+    version, rest = base.split("\n", 1)
+    host = version.replace("#version 300 es", "#version 310 es") + "\n#define MV_TRANSITION 1\n" + rest
+    defs = json.loads(TRANSITIONS.read_text(encoding="utf-8"))
+    if not defs:
+        raise SystemExit(f"no transitions in {TRANSITIONS}")
+    return [(f"transition {d['name']}", host.replace(TRANSITION_MARKER, d["glsl"], 1)) for d in defs]
+
+
+def compiles(glslc, stage, path):
+    return subprocess.run(
+        [glslc, f"-fshader-stage={stage}", "--target-env=opengl", "-fauto-map-locations",
+         "-fauto-bind-uniforms", "-o", str(path) + ".spv", str(path)],
+        capture_output=True, text=True)
+
+
 def main():
     speed_failed = check_speed_rule()
     precision_failed = check_int_precision()
@@ -218,14 +245,19 @@ def main():
                     src = text.replace("#version 300 es", "#version 310 es\n" + defines, 1)
                 out = pathlib.Path(tmp) / f"{i}_{name}"
                 out.write_text(src, encoding="utf-8")
-                r = subprocess.run(
-                    [glslc, f"-fshader-stage={stage}", "--target-env=opengl", "-fauto-map-locations",
-                     "-fauto-bind-uniforms", "-o", str(out) + ".spv", str(out)],
-                    capture_output=True, text=True)
+                r = compiles(glslc, stage, out)
                 if r.returncode != 0:
                     label = f"{name} [{defines.strip()}]" if defines else name
                     failed.append(label)
                     print(f"FAIL {label}\n{r.stderr.strip()}\n")
+        for i, (label, src) in enumerate([] if sys.argv[2:] else transition_variants()):
+            total += 1
+            out = pathlib.Path(tmp) / f"transition_{i}.glsl"
+            out.write_text(src, encoding="utf-8")
+            r = compiles(glslc, "frag", out)
+            if r.returncode != 0:
+                failed.append(label)
+                print(f"FAIL {label}\n{r.stderr.strip()}\n")
     print(f"{total - len(failed)}/{total} shaders compiled")
     if speed_failed:
         print(f"{len(speed_failed)} statement(s) multiply an accumulated clock by uSpeed")

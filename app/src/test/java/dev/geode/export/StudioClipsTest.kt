@@ -1,0 +1,147 @@
+package dev.geode.export
+
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.content.Context
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.net.Uri
+import android.os.Bundle
+import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
+import androidx.test.core.app.ApplicationProvider
+import dev.geode.data.EditorProjectStore
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import java.io.File
+
+/** A provider that holds one document per path and notes every delete and every `call` (a document delete is one). */
+class RecordingProvider : ContentProvider() {
+    override fun onCreate(): Boolean = true
+
+    private fun file(uri: Uri) = File(requireNotNull(context).cacheDir, "doc-" + uri.lastPathSegment)
+
+    override fun query(
+        uri: Uri,
+        projection: Array<String>?,
+        selection: String?,
+        selectionArgs: Array<String>?,
+        sortOrder: String?,
+    ): Cursor = MatrixCursor(arrayOf(OpenableColumns.SIZE)).apply { addRow(arrayOf<Any>(file(uri).length())) }
+
+    override fun openFile(
+        uri: Uri,
+        mode: String,
+    ): ParcelFileDescriptor {
+        opened += mode
+        return ParcelFileDescriptor.open(file(uri), ParcelFileDescriptor.parseMode(mode))
+    }
+
+    override fun delete(
+        uri: Uri,
+        selection: String?,
+        selectionArgs: Array<String>?,
+    ): Int {
+        deleted += uri
+        return 1
+    }
+
+    override fun call(
+        method: String,
+        arg: String?,
+        extras: Bundle?,
+    ): Bundle? {
+        calls += method
+        return Bundle()
+    }
+
+    override fun getType(uri: Uri): String? = null
+
+    override fun insert(
+        uri: Uri,
+        values: ContentValues?,
+    ): Uri? = null
+
+    override fun update(
+        uri: Uri,
+        values: ContentValues?,
+        selection: String?,
+        selectionArgs: Array<String>?,
+    ): Int = 0
+
+    companion object {
+        const val AUTHORITY = "dev.geode.test.docs"
+        val deleted = mutableListOf<Uri>()
+        val calls = mutableListOf<String>()
+        val opened = mutableListOf<String>()
+
+        fun uri(name: String): Uri = Uri.parse("content://$AUTHORITY/$name")
+
+        fun install(context: Context) {
+            deleted.clear()
+            calls.clear()
+            opened.clear()
+            context.cacheDir.listFiles().orEmpty().forEach { it.delete() }
+            Robolectric.setupContentProvider(RecordingProvider::class.java, AUTHORITY)
+        }
+    }
+}
+
+/**
+ * #1548: a project restored from a backup can list any URI as a render. Only one the app itself listed is deleted
+ * (or handed to another app); for any other the delete touches nothing.
+ */
+@RunWith(RobolectricTestRunner::class)
+class StudioClipsTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val mine = RecordingProvider.uri("mine.mp4").toString()
+    private val theirs = RecordingProvider.uri("someone-elses-document").toString()
+
+    @Before
+    fun provider() = RecordingProvider.install(context)
+
+    private fun project(
+        id: String,
+        uri: String,
+    ) = File(context.filesDir, "${EditorProjectStore.PROJECTS_DIR}/$id/${EditorProjectStore.PROJECT_FILE}")
+        .apply { parentFile?.mkdirs() }
+        .writeText("""{"renders":[{"uri":"$uri"}]}""")
+
+    @Test
+    fun `a render the app listed is deleted and one it never listed is not`() {
+        StudioClips.created(context, mine)
+
+        assertFalse(StudioClips.delete(context, theirs))
+        assertTrue(RecordingProvider.deleted.isEmpty())
+
+        assertTrue(StudioClips.delete(context, mine))
+        assertEquals(listOf(Uri.parse(mine)), RecordingProvider.deleted)
+        assertFalse("a deleted render is no longer the app's", StudioClips.isAppCreated(context, mine))
+    }
+
+    @Test
+    fun `what the projects list before a restore is the app's, what a restore brings is not`() {
+        project("before", mine)
+        StudioClips.seedFrom(context)
+        // The restore swaps the project folders; the seed has already run and does not run again.
+        project("restored", theirs)
+
+        assertTrue(StudioClips.isAppCreated(context, mine))
+        assertFalse(StudioClips.isAppCreated(context, theirs))
+        assertFalse(StudioClips.delete(context, theirs))
+        assertTrue(RecordingProvider.deleted.isEmpty())
+    }
+
+    @Test
+    fun `a uri that carries a second line is never noted`() {
+        StudioClips.created(context, "$mine\n$theirs")
+        assertFalse(StudioClips.isAppCreated(context, theirs))
+        assertFalse(StudioClips.isAppCreated(context, mine))
+    }
+}

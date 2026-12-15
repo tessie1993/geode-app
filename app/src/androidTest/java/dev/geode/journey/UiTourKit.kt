@@ -248,12 +248,15 @@ class UiTour(
 
     fun tap(what: SemanticsMatcher) {
         val matcher = what and hasClickAction()
-        compose.scrollLazyListsTo(matcher)
+        // Each of these idles Compose on the main thread first, several times over while it looks for the node.
+        bounded("scrolling to ${what.description}", TAP_LIMIT_MS) { compose.scrollLazyListsTo(matcher) }
         check(waitFor(matcher)) { "no clickable node with ${what.description}" }
-        val node = compose.onAllNodes(matcher).onFirst()
-        runCatching { node.performScrollTo() }
-        node.performClick()
-        runCatching { compose.waitForIdle() }
+        bounded("tapping ${what.description}", TAP_LIMIT_MS) {
+            val node = compose.onAllNodes(matcher).onFirst()
+            runCatching { node.performScrollTo() }
+            node.performClick()
+            runCatching { compose.waitForIdle() }
+        }
     }
 
     /** Taps [label] if it is there; true when it was. For the optional bits of a screen. */
@@ -268,9 +271,11 @@ class UiTour(
     fun customAction(label: String): Boolean {
         val node = nodes(hasCustomAction(label)).firstOrNull() ?: return false
         val action = node.config.getOrNull(SemanticsActions.CustomActions)?.firstOrNull { it.label == label } ?: return false
-        val done = compose.runOnUiThread { action.action() }
-        runCatching { compose.waitForIdle() }
-        return done
+        return bounded("running the action $label") {
+            val done = compose.runOnUiThread { action.action() }
+            runCatching { compose.waitForIdle() }
+            done
+        }
     }
 
     /** The first matching node's bounds in its window, or null. */
@@ -311,7 +316,7 @@ class UiTour(
     /** Back, then a moment for the screen it lands on. */
     fun back() {
         UiTourTouch.back()
-        runCatching { compose.waitForIdle() }
+        bounded("waiting for Compose to idle") { runCatching { compose.waitForIdle() } }
         SystemClock.sleep(SHORT_SETTLE_MS)
     }
 
@@ -344,7 +349,7 @@ class UiTour(
 
     /**
      * Runs [block], a wait on the app's main thread, on a thread of its own for at most
-     * [MAIN_THREAD_LIMIT_MS]. These waits (Compose's idling, the semantics tree, the activity
+     * [limitMs]. These waits (Compose's idling, the semantics tree, the activity
      * monitor) hand work to the main thread and wait for it with no limit, so they never return
      * once that thread stops: Espresso's idling timeout runs on the main thread too. Run out, the
      * case ends here with a report row and a [TourStuck] saying where the wait and the main thread
@@ -352,13 +357,14 @@ class UiTour(
      */
     private fun <T> bounded(
         what: String,
+        limitMs: Long = MAIN_THREAD_LIMIT_MS,
         block: () -> T,
     ): T {
         val task = FutureTask(block)
         val waiter = Thread(task, "UiTour: $what").apply { isDaemon = true }
         waiter.start()
         return try {
-            task.get(MAIN_THREAD_LIMIT_MS, TimeUnit.MILLISECONDS)
+            task.get(limitMs, TimeUnit.MILLISECONDS)
         } catch (e: ExecutionException) {
             throw e.cause ?: e
         } catch (e: TimeoutException) {
@@ -561,6 +567,10 @@ class UiTour(
          * main thread that has stopped reaches this one.
          */
         private const val MAIN_THREAD_LIMIT_MS = 90_000L
+
+        /** A tap idles Compose several times (up to 60 s each at Espresso's limit) around its search and its click. */
+        private const val TAP_LIMIT_MS = 300_000L
+
         private const val PNG_QUALITY = 100
         private const val DEFAULT_PAGES = 4
         private const val FINGERPRINT_NODES = 40

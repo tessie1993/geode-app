@@ -2,12 +2,14 @@ package dev.geode.ui
 
 import dev.geode.data.Preset
 import dev.geode.model.ImportLimits
+import dev.geode.model.SceneParams
 import dev.geode.model.TestCatalogue
 import dev.geode.pro.Entitlement
 import dev.geode.pro.FeatureGate
 import dev.geode.pro.FreeTier
 import dev.geode.pro.ProFeature
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -48,6 +50,50 @@ class PresetShaderGateTest {
     @Test
     fun `a preset without a shader submits none for anyone`() {
         assertNull(shaderToSubmit(preset(customShader = null), shadersAllowed = true))
+    }
+
+    @Test
+    fun `every preset load sets the style's shader or clears it`() {
+        val style = FreeTier.FALLBACK_STYLE_ID
+        assertEquals(VizApply(customShader = shader, sceneId = style), shaderApplyFor(preset(), shadersAllowed = true))
+        assertEquals("a look without one", VizApply(customShader = "", sceneId = style), shaderApplyFor(preset(customShader = null), true))
+        assertEquals("a user who may not draw it", VizApply(customShader = "", sceneId = style), shaderApplyFor(preset(), false))
+    }
+
+    @Test
+    fun `losing the entitlement clears every shader a preset set, once`() {
+        val cleared = mutableListOf<String>()
+        val shaders = PresetShaders { sceneId, source -> cleared += "$sceneId=$source" }
+
+        fun load(
+            sceneId: String,
+            source: String?,
+        ) = shaders.note(shaderApplyFor(preset(customShader = source).copy(sceneId = sceneId), shadersAllowed = true))
+        load("arbor_grove", shader)
+        load("glass_orb", shader)
+        load("glass_orb", null)
+
+        shaders.revoke()
+        shaders.revoke()
+        assertEquals("the style a later look already cleared is not cleared again", listOf("arbor_grove="), cleared)
+    }
+
+    @Test
+    fun `a free user's preset load keeps the Pro controls as they were and an entitled one takes the whole look`() {
+        // Stands in for native's Basics merge: Speed is a Basics control, Hue shift is below one.
+        val basics: (SceneParams, SceneParams) -> SceneParams = { current, look -> current.with("speed", look["speed"]) }
+        val current = SceneParams.DEFAULT
+        val look = current.with("speed", 2f).with("colorShift", 0.5f)
+
+        val free = lookToApply(look, current, advancedAllowed = false, freeLook = basics)
+        assertEquals(2f, free["speed"], 0f)
+        assertEquals("the Pro control is not the preset's", current["colorShift"], free["colorShift"], 0f)
+        assertNotEquals(look["colorShift"], free["colorShift"], 0f)
+
+        for (gate in listOf(FeatureGate(Entitlement.Pro), FeatureGate(Entitlement.Trial(endsAtMs = 1L)))) {
+            assertEquals(look, lookToApply(look, current, shadersAllowed(gate), basics))
+        }
+        assertEquals(free, lookToApply(look, current, shadersAllowed(FeatureGate.FREE), basics))
     }
 
     @Test

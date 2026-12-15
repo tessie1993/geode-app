@@ -39,14 +39,16 @@ object KeystoreInstallBinding : InstallBinding {
 
     override fun seal(payload: String): String? {
         last?.let { (sealedPayload, seal) -> if (sealedPayload == payload) return seal }
-        return runCatching {
-            val mac = Mac.getInstance(MAC).apply { init(key()) }
-            Base64.getEncoder().encodeToString(mac.doFinal(payload.toByteArray(Charsets.UTF_8)))
-        }.onSuccess { last = payload to it }
-            .onFailure {
-                if (!warned) RingLog.note(TAG, "no install key: ${it.javaClass.simpleName}")
-                warned = true
-            }.getOrNull()
+        val made =
+            runCatching {
+                val mac = Mac.getInstance(MAC).apply { init(key()) }
+                Base64.getEncoder().encodeToString(mac.doFinal(payload.toByteArray(Charsets.UTF_8)))
+            }
+        made.onFailure {
+            if (!warned) RingLog.note(TAG, "no install key: ${it.javaClass.simpleName}")
+            warned = true
+        }
+        return made.getOrNull()?.also { last = payload to it }
     }
 
     @Synchronized

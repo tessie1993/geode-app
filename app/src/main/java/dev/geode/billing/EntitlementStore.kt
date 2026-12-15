@@ -236,7 +236,7 @@ class PrefsEntitlementStore(
     }
 
     private fun sealedHere(stored: CachedEntitlement): Boolean {
-        val expected = binding.seal(stored.sealed())
+        val expected = binding.seal(stored.sealPayload())
         if (prefs.contains(KEY_BINDING)) {
             val seal = prefs.getString(KEY_BINDING, null).orEmpty()
             return expected != null && seal.isNotEmpty() && MessageDigest.isEqual(seal.toByteArray(), expected.toByteArray())
@@ -248,7 +248,7 @@ class PrefsEntitlementStore(
     }
 
     override fun save(entitlement: CachedEntitlement) {
-        val seal = if (entitlement.owned) binding.seal(entitlement.sealed()).orEmpty() else ""
+        val seal = if (entitlement.owned) binding.seal(entitlement.sealPayload()).orEmpty() else ""
         prefs
             .edit()
             .putBoolean(KEY_OWNED, entitlement.owned)
@@ -271,7 +271,7 @@ class PrefsEntitlementStore(
         prefs.getString(KEY_INSTALL_ID, null)?.takeIf { it.isNotEmpty() }
             ?: UUID.randomUUID().toString().replace("-", "").also { prefs.edit().putString(KEY_INSTALL_ID, it).apply() }
 
-    private fun CachedEntitlement.sealed(): String = "$purchaseJson\n$signature"
+    private fun CachedEntitlement.sealPayload(): String = "$purchaseJson\n$signature"
 
     companion object {
         const val PREFS_FILE: String = GeodePrefsFiles.PRO

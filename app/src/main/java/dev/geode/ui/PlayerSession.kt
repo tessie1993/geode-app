@@ -54,7 +54,9 @@ import dev.geode.export.ExportAspect
 import dev.geode.export.ExportCodec
 import dev.geode.export.ExportRange
 import dev.geode.export.ExportRun
+import dev.geode.export.PickedOutput
 import dev.geode.export.SceneFactory
+import dev.geode.export.StudioClips
 import dev.geode.geodeContainer
 import dev.geode.model.DeviceTrack
 import dev.geode.model.LibraryTrack
@@ -726,8 +728,9 @@ class PlayerSession internal constructor(
 
     fun importTemplateText(
         text: String,
+        allowReplace: Boolean = true,
         onResult: (TemplateImport) -> Unit,
-    ) = templateLibrary.importTemplateText(text, onResult)
+    ) = templateLibrary.importTemplateText(text, allowReplace, onResult)
 
     fun importTemplateFile(
         uri: Uri,
@@ -787,7 +790,7 @@ class PlayerSession internal constructor(
 
     /**
      * Follows the render just started (only when [ExportRun] runs one) on the app's scope, so a render
-     * that outlives this screen is still followed. The file it writes at a picked [destination] is
+     * that outlives this screen is still followed. The file it writes at a picked [destination] it created is
      * noted ([UnfinishedOutputs], with a grant that outlives the process) until it ends, so one the process
      * does not outlive is deleted at the next start. Once it ends, however it ends, the read grants on
      * the loop render's [clips] go back, except a song the library holds.
@@ -799,12 +802,15 @@ class PlayerSession internal constructor(
         if (!ExportRun.running || (destination == null && clips.isEmpty())) return
         container.appScope.launch(Dispatchers.IO) {
             val unfinished = UnfinishedOutputs(application)
-            destination?.let {
+            // Only a document the picker just created is the render's to delete; one that was already there is
+            // written last, from a staged copy (PickedOutput), and is never noted for deletion.
+            val created = destination?.takeIf { PickedOutput.isNew(application.contentResolver, it) }
+            created?.let {
                 application.contentResolver.persistGrant(it, RENDER_GRANT)
                 unfinished.begin(it.toString())
             }
             ExportRun.state.first { !it.running }
-            destination?.let {
+            created?.let {
                 unfinished.end(it.toString())
                 application.contentResolver.releaseGrant(it, RENDER_GRANT)
             }

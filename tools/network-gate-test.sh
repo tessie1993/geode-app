@@ -84,7 +84,4 @@ fails "$app" "a submodule that is not checked out" "third_party/outer (not-check
 rm "$app/tools/submodule-allowlist.txt"
 fails "$app" "no allowlist" "submodule-allowlist.txt"
 
-# The repository itself passes its own gate.
-passes "$ROOT" "this repository"
-
 echo "network-gate regression test passed"

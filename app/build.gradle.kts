@@ -314,13 +314,19 @@ val checkPlayLicenseKey =
 
 // Fake billing grants Pro without Play, so the build type Play gets must never ask for it. BillingBuild
 // refuses it at run time as well; this stops the build before such an artifact exists.
-afterEvaluate {
-    val flag =
-        android.buildTypes
-            .getByName("release")
-            .buildConfigFields["USE_FAKE_BILLING"]
-            ?.value
-    if (flag != "false") throw GradleException("The release build type must set USE_FAKE_BILLING to false, not '$flag'.")
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        val fields = variant.buildConfigFields
+        val check =
+            tasks.register("checkReleaseBillsAgainstPlay") {
+                description = "Fails a release build whose BuildConfig asks for fake billing."
+                doLast {
+                    val flag = fields?.get()?.get("USE_FAKE_BILLING")?.value?.toString()
+                    if (flag != "false") throw GradleException("The release build type must set USE_FAKE_BILLING to false, not '$flag'.")
+                }
+            }
+        tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(check) }
+    }
 }
 
 val releaseOutputTasks = setOf("assembleRelease", "bundleRelease", "packageRelease", "packageReleaseBundle", "signReleaseBundle")

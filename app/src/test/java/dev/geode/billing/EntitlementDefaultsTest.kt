@@ -48,7 +48,7 @@ class EntitlementDefaultsTest {
         assertFalse(entitlements.load().owned)
         assertFalse(entitlements.load().vouchesForPro(noKey::isGenuine))
         assertFalse(entitlements.load().vouchesForPro(keyed::isGenuine))
-        assertFalse("the fake-billing build trusts an unsigned cache, not an unsealed one", entitlements.load().vouchesForPro(fakeBuild::isGenuine))
+        assertFalse("an unsigned cache is trusted there, an unsealed one is not", entitlements.load().vouchesForPro(fakeBuild::isGenuine))
     }
 
     @Test

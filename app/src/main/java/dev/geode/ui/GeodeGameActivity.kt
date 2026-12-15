@@ -385,7 +385,7 @@ class GeodeGameActivity : GameActivity() {
         val uri = intent?.data ?: return
         val data = uri.toString()
         val app = applicationContext
-        val deliver = { route: SharedLinkRoute ->
+        val deliver: (SharedLinkRoute) -> Unit = { route ->
             val ours =
                 when (route) {
                     is SharedLinkRoute.Confirm -> {

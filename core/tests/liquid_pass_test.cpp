@@ -23,6 +23,7 @@
 #include <string>
 #include <vector>
 
+#include "viz/gl/GlProber.hpp"
 #include "viz/gl/ProgramStager.hpp"
 #include "viz/liquid/LiquidPass.hpp"
 
@@ -54,8 +55,7 @@ extern "C" void AAsset_close(AAsset* asset) { delete asset; }
 extern "C" int __android_log_print(int, const char*, const char*, ...) { return 0; }
 
 // ---- our own code's link seams (as in edge_glow_pass_test.cpp) ------------------------------------------
-geode::viz::ProgramStager* geode::viz::ProgramStager::current() { return nullptr; }
-GLuint geode::viz::ProgramStager::obtain(const std::vector<ShaderStage>&, std::string*, bool*, bool) { std::abort(); }
+void geode::viz::prober::drainErrors() {}
 std::optional<geode::viz::ProgramKey> geode::viz::ProgramBinaryCache::keyFor(const std::string&, const std::string&) {
     std::abort();
 }
@@ -132,6 +132,7 @@ void glGetShaderInfoLog(GLuint, GLsizei, GLsizei* length, GLchar*) {
     if (length) *length = 0;
 }
 void glAttachShader(GLuint program, GLuint shader) { fake::gl.programSource[program] += fake::gl.shaderSource[shader]; }
+void glDetachShader(GLuint, GLuint) {}
 void glLinkProgram(GLuint) {}
 void glGetProgramiv(GLuint, GLenum, GLint* params) { *params = 1; }
 void glGetProgramInfoLog(GLuint, GLsizei, GLsizei* length, GLchar*) {
@@ -258,7 +259,16 @@ std::string fadeVert() {
 bool build(liquid::LiquidPass& pass, bool halfFloat) {
     fake::gl = fake::Context{};
     std::string error;
-    const bool ok = pass.create(geode::viz::ShaderSource(&repoAssets), nullptr, fadeVert(), halfFloat, &error);
+    // An export's programs: built inside create().
+    geode::viz::StagedPrograms programs(nullptr);
+    programs.setStaged(false);
+    bool built = true;
+    const bool asked = pass.create(geode::viz::ShaderSource(&repoAssets), programs, fadeVert(), halfFloat, &error,
+                                   [&](const std::string& reason) {
+                                       built = false;
+                                       error = reason;
+                                   });
+    const bool ok = asked && built;
     if (!ok) std::printf("build failed: %s\n", error.c_str());
     return ok;
 }

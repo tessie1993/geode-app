@@ -33,6 +33,8 @@ inline float driveGain(const GeodeSoundFrame& f) { return driveGain(f.drive); }
 // pause eases the picture to a stop and the first sound eases it back in.
 inline constexpr float kMotionStill = 0.05f;
 inline constexpr float kMotionFull = 0.5f;
+// The pace a live picture keeps with no sound (a pause, silence, nothing fed yet): it idles, it does not stop.
+inline constexpr float kMotionIdle = 0.3f;
 
 inline float motionRate(const GeodeSoundFrame& f) {
     if (!std::isfinite(f.presence)) return 0.0f;

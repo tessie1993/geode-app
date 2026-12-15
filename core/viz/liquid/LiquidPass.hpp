@@ -1,9 +1,11 @@
 #pragma once
 #include <GLES3/gl3.h>
 
+#include <functional>
 #include <string>
 
 #include "viz/gl/Program.hpp"
+#include "viz/gl/StagedPrograms.hpp"
 #include "viz/glsl/ShaderSource.hpp"
 #include "viz/liquid/FeedbackMotion.hpp"
 #include "viz/liquid/LiquidMath.hpp"
@@ -58,7 +60,10 @@ public:
     // Owns its program and targets: neither copied nor moved (viz/gl/GlHandle.hpp).
     LiquidPass(const LiquidPass&) = delete;
     LiquidPass& operator=(const LiquidPass&) = delete;
-    bool create(const ShaderSource& assets, ProgramBinaryCache* cache, const std::string& vert, bool halfFloat, std::string* error);
+    // Asks for the program: it arrives on a later frame (at once in an export), and until then ensure() and run()
+    // refuse. `failed` hears the driver's log when it does not build.
+    bool create(const ShaderSource& assets, StagedPrograms& programs, const std::string& vert, bool halfFloat, std::string* error,
+                std::function<void(const std::string&)> failed = {});
     void release();
     // Sizes the targets; a new size starts the liquid over (black, filled by the next pours). `display`
     // keeps the lit display beside the liquid (Liquid mode); without it run() returns the liquid itself

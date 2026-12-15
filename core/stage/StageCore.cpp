@@ -24,7 +24,7 @@ void StageCore::apply(const Command& command, int64_t nowMs) {
             window_ = command.target;
             seenSeq_ = std::max(seenSeq_, command.t);
             lifecycle_.windowSet(command.a, command.b);
-            // A new window is a new Surface, and the frame-rate vote lives on the surface.
+            // A new window is a new Surface, and the rate preference lives on the surface.
             if (lifecycle_.vsyncOn()) voteRate(true);
             break;
         case kStageWindowGone:
@@ -51,7 +51,7 @@ void StageCore::apply(const Command& command, int64_t nowMs) {
             lifecycle_.redrawNeeded();
             break;
         case kStageCap:
-            // The cap is a void event: live callers keep it at 30 FPS, and the budget is derived here once.
+            // The setting is a void event: the budget is derived from it here, once, and handed on whole.
             if (command.f == cap_) break;
             cap_ = command.f;
             deriveBudget(budget_.periodNs, swapPaces_);
@@ -95,6 +95,15 @@ int64_t StageCore::waitMs(int64_t nowMs) const {
 void StageCore::drawPaced() {
     const PaceTimes p = port_.paceTimes();
     deriveBudget(p.periodNs, p.swapPaces);
+    if (!p.swapPaces) {
+        // No Swappy holds the frame to its slot: the stage keeps the rate itself, on the vsyncs it lands on.
+        if (!forceRedraw_ && !vsyncDraws(p.desiredNs, lastVsyncNs_, budget_.budgetNs, budget_.periodNs)) {
+            vsyncWait_ = true;
+            port_.wakeAtVsync();
+            return;
+        }
+        lastVsyncNs_ = p.desiredNs;
+    }
     const int64_t start = port_.nowNs();
     const int64_t presentNs = clock_.next(p.desiredNs, start, budget_.budgetNs, budget_.periodNs);
     const float fps = budget_.budgetNs > 0 ? static_cast<float>(1.0e9 / static_cast<double>(budget_.budgetNs)) : 0.0f;
@@ -122,12 +131,15 @@ void StageCore::drawPaced() {
     }
 }
 
-// The one place the frame budget is worked out: the stage cap (fixed at 30 FPS for live rendering) and the platform's
-// display mode in, the descriptor out. A new one is published for the UI, traced, handed to the pacer (the swap interval)
-// and, when the rate it votes changed, to the window. The swap, the vote, the work target and the UI only read it.
+// The one place the frame budget is worked out: the setting and the display mode in, the descriptor out. A new one is
+// published for the UI, traced, handed to the pacer (the swap interval) and, when the rate it votes changed, to the window.
+// The swap, the vote, the work target and the UI only read it.
 void StageCore::deriveBudget(int64_t periodNs, bool swapPaces) {
     // Swappy's time and the vsync's are different bases of the same clock: the switch re-anchors the count, it never steps back.
-    if (swapPaces != swapPaces_) clock_.reanchor();
+    if (swapPaces != swapPaces_) {
+        clock_.reanchor();
+        lastVsyncNs_ = 0;
+    }
     swapPaces_ = swapPaces;
     const FrameBudget next = frameBudget(cap_, periodNs, swapPaces);
     if (next == budget_) return;
@@ -158,10 +170,10 @@ void StageCore::close() {
     window_ = nullptr;
 }
 
-// The window is asked for the stage's rate while it draws (fixed at 30 FPS for live rendering; one vote, restated only for
-// a new surface, size or rate), and the vote is cleared when the stage stops while the surface stays visible: a surface that
-// is not being drawn must not hold the display at a rate (kb://android/media/optimize/performance/frame-rate). The pacer
-// keeps the rate whether or not the display follows it.
+// The window is asked for the user's rate while the stage draws (one vote, restated only for a new surface, size or rate), and
+// the vote is cleared when the stage stops while the surface stays visible: a surface that is not being drawn must not hold
+// the display at a rate (kb://android/media/optimize/performance/frame-rate). The pacer keeps the rate whether or not the
+// display follows it.
 void StageCore::voteRate(bool on) {
     if (window_) port_.setFrameRate(window_, on ? budget_.voteFps : 0.0f);
 }
@@ -216,6 +228,7 @@ Outcome StageCore::execute(const Action& action) {
             if (client_) client_->restartClock();
             clock_.restart();
             lastShownNs_ = 0;
+            lastVsyncNs_ = 0;
             vsyncWait_ = false;
             port_.pace(true, budget_);
             voteRate(true);

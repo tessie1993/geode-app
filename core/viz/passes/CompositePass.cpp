@@ -83,10 +83,13 @@ GLuint CompositePass::createNoiseTexture() { return blue_noise::createTexture(as
 
 void CompositePass::draw(const Inputs& inputs) {
     glDisable(GL_BLEND);
-    UniformCache& program = transitions_.programFor(inputs.transitionId);
+    // Asked for on every frame, steady ones too: the ask is what builds a library transition ahead of its switch.
+    UniformCache& full = transitions_.programFor(inputs.transitionId);
+    const bool steady = !inputs.hasOutgoing && !inputs.hasLayer && !(inputs.underlayAmount > kUnderlayOff);
+    UniformCache& program = steady ? transitions_.steady(full) : full;
     // The base program crossfades a library transition still compiling or that failed (uStyle 5 is its melt).
     const TransitionCatalog::Def* definition =
-        transitions_.isBase(program) ? nullptr : transitions_.definition(inputs.transitionId);
+        &program != &full || transitions_.isBase(program) ? nullptr : transitions_.definition(inputs.transitionId);
     glUseProgram(program.program());
     transitions_.uploadParamsIfNeeded(program, definition);
 

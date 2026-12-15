@@ -68,7 +68,7 @@ object StageNative {
         capFps: Float,
     )
 
-    /** Compatibility ABI: [storedFps] and [refreshRates] are ignored; the live stage normalizes to fixed 30 FPS. */
+    /** The stored live rate as a display with [refreshRates] runs it (core/viz/frame/LiveFps) becomes the stage's cap. */
     external fun stageSetLiveFps(
         stage: Long,
         storedFps: Int,
@@ -78,7 +78,7 @@ object StageNative {
     /** The STAGE_STATE_* bits. */
     external fun stageState(stage: Long): Int
 
-    /** The fixed-30 live frame budget in ns on the display mode now running; 0 until the pacer has said. */
+    /** The stage's frame budget in ns for the rate setting on the display mode now running; 0 until the pacer has said. */
     external fun stageFrameBudgetNs(stage: Long): Long
 
     /** Binds this retained live Stage to the current GameActivity host, replaying any window that arrived first. */

@@ -351,6 +351,17 @@ void LifeScene::simulate() {
         startCensus(*field, 0);
     }
 
+    // The style's steps are per 1/60 s, so the field grows as fast at any frame rate; at most kMaxSteps a frame, the
+    // rest dropped. A quarter step of slack keeps a jittering 60 Hz frame at its whole count.
+    const float speed = std::clamp(p.speed, 0.05f, 4.0f);
+    stepCarry_ += static_cast<float>(style_.substeps) * speed * dt * 60.0f;
+    const int substeps = std::min(static_cast<int>(stepCarry_ + 0.25f), kMaxSteps);
+    stepCarry_ = substeps == kMaxSteps ? 0.0f : stepCarry_ - static_cast<float>(substeps);
+    // A field just made (a new size, a new rule) on a stopped clock still takes its seeds: one step, or a paused
+    // rotation would leave it empty until the music plays.
+    const bool seeding = seedRemain_ > 0.0f && !(dt > 0.0f);
+    if (substeps <= 0 && !seeding) return;
+
     // Whole texels of drift go into the solver (an exact shift, no smear); the remainder is drawn by
     // the present pass, so the motion is smooth at any speed.
     const float shiftX = std::trunc(driftX_);
@@ -362,8 +373,6 @@ void LifeScene::simulate() {
     std::array<float, TouchField::kMaxPoints * TouchField::kPointStride> touched{};
     const int touchedCount = mapTouch(*field, touched);
 
-    const float speed = std::clamp(p.speed, 0.05f, 4.0f);
-    const int substeps = std::clamp(static_cast<int>(std::lround(style_.substeps * speed)), 1, 8);
 
     glDisable(GL_BLEND);
     glDisable(GL_DEPTH_TEST);
@@ -393,7 +402,7 @@ void LifeScene::simulate() {
     glUniform1f(stepLocs_.loc("uTime"), time_);
     glUniform2f(stepLocs_.loc("uBudPos"), budX_, budY_);
     glUniform1f(stepLocs_.loc("uInk"), ink_);
-    for (int pass = 0; pass < substeps; ++pass) {
+    for (int pass = 0; pass < std::max(substeps, 1); ++pass) {
         glBindFramebuffer(GL_FRAMEBUFFER, field->write().fbo());
         field->write().discardContents();
         glActiveTexture(GL_TEXTURE0);

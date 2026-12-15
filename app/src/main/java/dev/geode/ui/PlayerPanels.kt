@@ -80,7 +80,9 @@ fun PositionClock(
     positionMs: () -> Long,
     format: (Long) -> String = ::formatClock,
 ) {
-    Text(format(positionMs()), style = MaterialTheme.typography.labelSmall)
+    // The position ticks twice a second; the text changes once.
+    val text by remember(positionMs, format) { derivedStateOf { format(positionMs()) } }
+    Text(text, style = MaterialTheme.typography.labelSmall)
 }
 
 @Composable

@@ -427,6 +427,10 @@ void Renderer::onSurfaceCreated() {
     programCache_.prime();
     // The old context's staged programs died with it: drop their ids before releaseScenes clears.
     stager_.onContext(profile_.report.extensions.count("GL_KHR_parallel_shader_compile") > 0);
+    // Deleted, as the passes' names below are: nothing asked of the old context is answered in this one.
+    stagedPrograms_.release();
+    stagedPrograms_.onContext(stager_.parallel());
+    stagedPrograms_.setStaged(!blockingBuilds_.load(std::memory_order_relaxed));
     prep_.forgive();
     // Every name the old context made is released here, before this context's first glGen* (#374).
     // GL numbers names per context from 1, so an old name deleted after a new object was made can be
@@ -483,16 +487,21 @@ void Renderer::onSurfaceCreated() {
     if (!trailPass_.create(assets_, &programCache_, *fadeVert, &error)) fail(error);
     if (!compositePass_.create(*fadeVert, &error)) fail(error);
     compositePass_.onContext(stager_.parallel());
+    // The passes below draw nothing until their program is there, so a live surface only asks for them here and
+    // the frames after compile them (stagedPrograms_); an export has them before its first frame.
     // The glass sheet's blur is an extra: without it the sheet shows the visual unblurred through its tint.
-    if (!uiBlurPass_.create(assets_, &programCache_, *fadeVert, &error)) GEODE_LOGW(kTag, "ui blur off: %s", error.c_str());
+    if (!uiBlurPass_.create(assets_, stagedPrograms_, *fadeVert, &error)) GEODE_LOGW(kTag, "ui blur off: %s", error.c_str());
     // Liquid mode: half float where this GPU renders it, so a deep pour-back does not band.
-    if (!liquidPass_.create(assets_, &programCache_, *fadeVert, fluid::probeFormats().ok, &error)) fail(error);
+    if (!liquidPass_.create(assets_, stagedPrograms_, *fadeVert, fluid::probeFormats().ok, &error,
+                            [this](const std::string& reason) { fail(reason); })) {
+        fail(error);
+    }
     // Endless zoom is an extra: without its pass the picture shows undived.
-    if (!divePass_.create(assets_, &programCache_, *fadeVert, &error)) GEODE_LOGW(kTag, "endless zoom off: %s", error.c_str());
+    if (!divePass_.create(assets_, stagedPrograms_, *fadeVert, &error)) GEODE_LOGW(kTag, "endless zoom off: %s", error.c_str());
     // Fronts are an extra: without the pass the picture shows without them.
-    if (!frontPass_.create(assets_, &programCache_, *fadeVert, &error)) GEODE_LOGW(kTag, "fronts off: %s", error.c_str());
-    if (!thingPass_.create(assets_, &programCache_, *fadeVert, &error)) GEODE_LOGW(kTag, "things off: %s", error.c_str());
-    if (!fieldPass_.create(assets_, &programCache_, *fadeVert, &error)) GEODE_LOGW(kTag, "fields off: %s", error.c_str());
+    if (!frontPass_.create(assets_, stagedPrograms_, *fadeVert, &error)) GEODE_LOGW(kTag, "fronts off: %s", error.c_str());
+    if (!thingPass_.create(assets_, stagedPrograms_, *fadeVert, &error)) GEODE_LOGW(kTag, "things off: %s", error.c_str());
+    if (!fieldPass_.create(assets_, stagedPrograms_, *fadeVert, &error)) GEODE_LOGW(kTag, "fields off: %s", error.c_str());
 
     // The cyclic palette LUT: five 256-entry RGB rows.
     const auto palette = assets_.readAsset("shaders/cyclic_palettes.bin");

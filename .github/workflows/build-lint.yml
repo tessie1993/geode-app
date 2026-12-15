@@ -30,6 +30,7 @@ jobs:
         with:
           # third_party/* are submodules; the root CMakeLists.txt builds them.
           submodules: recursive
+          persist-credentials: false
 
       - name: Every action is pinned to a commit SHA
         run: bash tools/actions-pin-gate.sh
@@ -37,8 +38,14 @@ jobs:
       - name: Release number regression test
         run: bash tools/release-number-test.sh
 
+      - name: Network gate regression test
+        run: bash tools/network-gate-test.sh
+
       - name: Only cast reaches the network
         run: bash tools/network-gate.sh
+
+      - name: Asset fetch allowlist regression test
+        run: python3 tools/morph_world_assets/fetch_test.py
 
       - name: JNI name parity
         run: bash tools/jni-parity-gate.sh

@@ -315,7 +315,7 @@ void main() {
         vec3 p = ro + rd * t;
         vec3 n = calcNormal(p);
         float cosV = max(dot(n, -rd), 0.0);
-        float fres = 0.04 + 0.96 * pow(1.0 - cosV, 5.0);
+        float fres = 0.04 + 0.96 * pow(max(1.0 - cosV, 0.0), 5.0);
         // Chrome with a thin-film sheen: reflect the neon bore (the portal
         // colour and the coils' hues), tinted by interference.
         vec3 refl = reflect(rd, n);

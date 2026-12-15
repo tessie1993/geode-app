@@ -41,7 +41,7 @@ class PlayerViewModel
         getFeatureGate: GetFeatureGateUseCase,
         private val paywall: PaywallNavigator,
     ) : ViewModel() {
-        private val session: PlayerSession = sessions.get()
+        private val session: PlayerSession = sessions.retain()
 
         /** What exports may do (resolution, frame rate, wordmark), and which styles are locked. */
         val gate: StateFlow<FeatureGate> = getFeatureGate().stateIn(viewModelScope, SharingStarted.Eagerly, FeatureGate.FREE)
@@ -351,6 +351,6 @@ class PlayerViewModel
          * whole UI is going away — see [dev.geode.di.PlayerSessionProvider].
          */
         override fun onCleared() {
-            sessions.shutdown()
+            sessions.release()
         }
     }

@@ -322,6 +322,8 @@ class VisualsViewModel
 
         fun templateShareLink(template: VideoTemplate): String? = session.templateLibrary.shareLink(template)
 
+        suspend fun templateShareFile(template: VideoTemplate): java.io.File? = session.templateLibrary.stageForShare(template)
+
         /** The template link last offered for confirmation, and whether that offer said it replaces a saved template. */
         @Volatile private var offeredTemplate: Pair<String, Boolean>? = null
 

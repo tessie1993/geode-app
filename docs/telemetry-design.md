@@ -4,14 +4,16 @@
 
 Add process-wide Android Performance Tuner and detailed native loading/shader/render telemetry without adding per-frame JNI, competing frame pacing, automatic quality/FPS adaptation, or game-asset caching.
 
+Status: design only. Performance Tuner (Tuning Fork) is not implemented; nothing in `app/` or `core/` uses it.
+
 ## Privacy and network boundary
 
-Performance Tuner uploads frame/loading telemetry to Google Play through the Android Performance Parameters API. This is a product-visible change from the current “no analytics” wording and the current Cast/browser-only network gate.
+Performance Tuner uploads frame/loading telemetry to Google Play through the Android Performance Parameters API. This would be a product-visible change from the current “no analytics” wording: today the app uses the network only for Cast, the browser link, and one HTTPS purchase-verification request to the owner's own server.
 
 Required before release:
 
-- Update the privacy policy and store description to disclose performance telemetry and its purpose.
-- Narrow the CI network allowlist to the Android Performance Parameters endpoint; do not add a generic HTTP stack.
+- Update the store description (and the privacy policy; none exists in the repository yet) to disclose performance telemetry and its purpose.
+- Admit only what Performance Tuner needs through the CI network gates (`tools/network-gate.sh` for third-party submodules, `tools/native-network-gate.sh` and `tools/native-network-manifest.txt` for native library symbols); do not add a generic HTTP stack.
 - Supply an API key restricted to the release package name, SHA-1 certificate, and Android Performance Parameters API.
 - Validate with a Play-signed build and Play Console access.
 - Keep upload disabled/unavailable in debug/sideload builds unless explicitly configured for validation.
@@ -114,7 +116,7 @@ Use `TuningFork_LoadingTimeMetadata::SHADER_COMPILATION`, `APK`, `DEVICE_STORAGE
 
 ## Settings and assets
 
-Add under `app/src/main/assets/tuningfork/`:
+Add under `app/src/main/assets/tuningfork/` (the directory does not exist yet):
 
 - `dev_tuningfork.proto` with `Annotation` and `FidelityParams`.
 - `tuningfork_settings.txt` plus generated `tuningfork_settings.bin`.

@@ -58,7 +58,7 @@
          connection is the purchase check (billing.HttpServerVerifier), made only by a build
          given a VERIFY_URL; without one Cast is the app's only internet use. Play Billing
          goes through the Play Store app. CI fails the build if AD_ID appears
-         (android.yml, release.yml); Data safety and the privacy policy describe both. -->
+         (tools/check-manifest.sh in build-lint.yml and release.yml); Data safety and the privacy policy describe both. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- A haptic cue the device has no feedback constant for falls back to a

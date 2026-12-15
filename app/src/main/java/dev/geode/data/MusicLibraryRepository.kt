@@ -431,6 +431,17 @@ internal class MusicLibraryRepository(
     override val mediaRoots: StateFlow<Set<String>> = _mediaRoots
 
     private val _libraryScanning = MutableStateFlow(false)
+    private val scansRunning = AtomicInteger(0)
+
+    private suspend fun <T> scanning(block: suspend () -> T): T {
+        scansRunning.incrementAndGet()
+        _libraryScanning.value = true
+        try {
+            return block()
+        } finally {
+            if (scansRunning.decrementAndGet() == 0) _libraryScanning.value = false
+        }
+    }
     override val libraryScanning: StateFlow<Boolean> = _libraryScanning
 
     private val _libraryScanPartial = MutableStateFlow(false)
@@ -443,21 +454,21 @@ internal class MusicLibraryRepository(
         _mediaRoots.update { it + treeUri.toString() }
         libraryPrefs.edit().putStringSet(KEY_ROOTS, _mediaRoots.value).apply()
         scope.launch(Dispatchers.IO) {
-            _libraryScanning.value = true
-            try {
-                reportScan(partial = scanTreeBlocking(treeUri))
-            } finally {
-                _libraryScanning.value = false
-            }
+            scanning { reportScan(scanTreeBlocking(treeUri)) }
         }
     }
 
     /** A scan that stopped at a cap added only part of the folder; the user is told, once per scan. */
-    private suspend fun reportScan(partial: Boolean) {
-        _libraryScanPartial.value = partial
-        if (!partial) return
+    private suspend fun reportScan(outcome: ScanOutcome) {
+        _libraryScanPartial.value = outcome != ScanOutcome.COMPLETE
+        val message =
+            when (outcome) {
+                ScanOutcome.COMPLETE -> return
+                ScanOutcome.PARTIAL -> dev.geode.R.string.library_scan_partial
+                ScanOutcome.FAILED -> dev.geode.R.string.library_scan_failed
+            }
         withContext(Dispatchers.Main) {
-            Toast.makeText(application, dev.geode.R.string.library_scan_partial, Toast.LENGTH_LONG).show()
+            Toast.makeText(application, message, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -476,15 +487,12 @@ internal class MusicLibraryRepository(
     override fun rescanMediaRoots() {
         if (_libraryScanning.value) return
         scope.launch(Dispatchers.IO) {
-            _libraryScanning.value = true
-            try {
-                var partial = false
+            scanning {
+                var worst = ScanOutcome.COMPLETE
                 for (root in _mediaRoots.value) {
-                    if (scanTreeBlocking(Uri.parse(root))) partial = true
+                    worst = maxOf(worst, scanTreeBlocking(Uri.parse(root)))
                 }
-                reportScan(partial)
-            } finally {
-                _libraryScanning.value = false
+                reportScan(worst)
             }
         }
     }
@@ -493,9 +501,9 @@ internal class MusicLibraryRepository(
      * Walks a picked folder within [TreeScanLimits], one metadata read per audio file, writing the
      * tracks [SCAN_BATCH] at a time. The listing and the reads are blocking calls into another app,
      * so the walk asks its job between entries and cancels the query it is waiting on: once the
-     * session's scope is cancelled it stops, and writes nothing more. True when a cap cut it short.
+     * session's scope is cancelled it stops, and writes nothing more.
      */
-    private suspend fun scanTreeBlocking(treeUri: Uri): Boolean =
+    private suspend fun scanTreeBlocking(treeUri: Uri): ScanOutcome =
         coroutineScope {
             val job = coroutineContext.job
             val signal = CancellationSignal()
@@ -517,7 +525,7 @@ internal class MusicLibraryRepository(
                 if (tracks.isNotEmpty()) writeTracks { it.addAll(tracks) }
             }
 
-            val partial =
+            val outcome =
                 runCatching {
                     walkTreeBounded(
                         rootId = treeRootId(treeUri),
@@ -538,13 +546,18 @@ internal class MusicLibraryRepository(
                             if (found.size >= SCAN_BATCH) flush()
                         },
                     )
-                }.getOrDefault(false)
+                }.fold(
+                    onSuccess = { partial -> if (partial) ScanOutcome.PARTIAL else ScanOutcome.COMPLETE },
+                    onFailure = { ScanOutcome.FAILED },
+                )
             watch.cancel()
             // Outside the runCatching above, which would swallow the cancellation.
             job.ensureActive()
             flush()
-            partial
+            outcome
         }
+
+    private enum class ScanOutcome { COMPLETE, PARTIAL, FAILED }
 
     /** The document a picked tree uri stands for, as `DocumentFile.fromTreeUri` reads it. */
     private fun treeRootId(treeUri: Uri): String =

@@ -846,6 +846,7 @@ class PlayerSession internal constructor(
                 .toList()
 
         record.stop()
+        fades.release()
         captureController.shutdown()
         playerListener?.let { player.removeListener(it) }
         queueController.release()

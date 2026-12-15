@@ -44,8 +44,13 @@ class HttpServerVerifierTest {
 
         override fun publicKey(): ByteArray = pair.public.encoded
 
-        override fun sign(message: ByteArray): ByteArray? =
-            if (signs) Signature.getInstance("SHA256withECDSA").run { initSign(pair.private).also { update(message) }.let { sign() } } else null
+        override fun sign(message: ByteArray): ByteArray? {
+            if (!signs) return null
+            val signature = Signature.getInstance("SHA256withECDSA")
+            signature.initSign(pair.private)
+            signature.update(message)
+            return signature.sign()
+        }
     }
 
     private object NoKey : InstallKey {
@@ -118,7 +123,8 @@ class HttpServerVerifierTest {
             val key = SoftwareKey()
             verifier(transport, key).check(token)
             val json = transport.sent.single().second
-            assertTrue(json, json.startsWith("""{"packageName":"$pkg","productId":"beatrealms3d_pro","purchaseToken":"$token","installKey":""""))
+            val start = """{"packageName":"$pkg","productId":"beatrealms3d_pro","purchaseToken":"$token","installKey":""""
+            assertTrue(json, json.startsWith(start))
             assertEquals(Base64.getEncoder().encodeToString(key.publicKey()), field(json, "installKey"))
             assertEquals("a JSON number, as Number.isSafeInteger wants", now.toString(), field(json, "installSignedAt"))
             assertTrue(""""installSignedAt":$now,""" in json)
@@ -221,7 +227,8 @@ class HttpServerVerifierTest {
         assertNull(HttpServerVerifier.staleProofServerTime(HttpReply(400, """{"error":"invalid_request"}""")))
         assertNull(HttpServerVerifier.staleProofServerTime(HttpReply(200, """{"error":"stale_install_proof","serverTime":5}""")))
         assertNull(HttpServerVerifier.staleProofServerTime(HttpReply(400, """{"error":"stale_install_proof"}""")))
-        assertNull(HttpServerVerifier.staleProofServerTime(HttpReply(400, """{"error":"stale_install_proof","serverTime":12345678901234567}""")))
+        val absurd = """{"error":"stale_install_proof","serverTime":12345678901234567}"""
+        assertNull(HttpServerVerifier.staleProofServerTime(HttpReply(400, absurd)))
     }
 
     @Test
@@ -251,7 +258,8 @@ class HttpServerVerifierTest {
         const val BACKEND_FIXTURE =
             """{"packageName":"com.beatrealms3d.app","productId":"beatrealms3d_pro",""" +
                 """"purchaseToken":"abcdefghijklmnop.AO-J1Oz_example-purchase-token_0123456789",""" +
-                """"installKey":"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8a1vn9506lTB/kopFihiHjJ2W965qDROnOTeZJg+PTkEb/UmL2yo1RkpMXttN0YcNM3RJvAev29ltFylalLV7w==",""" +
+                """"installKey":"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8a1vn9506lTB/kopFihiHjJ2W965qDROnOTeZJg+PTkEb/UmL2yo1RkpMXtt""" +
+                """N0YcNM3RJvAev29ltFylalLV7w==",""" +
                 """"installSignedAt":1796212800000,""" +
                 """"installSignature":"MEUCIQCkqEPtYZNWJw3V1UJiM9GjGpozWYyOoHnkIYVHfc9PEgIgSLyzSLKme/hdkRHuLNpRDHJqfZoZUM7tb/a43h0SFoI="}"""
     }

@@ -2,10 +2,12 @@
 # Runs :app:connectedDebugAndroidTest on the CI emulator, keeps evidence, and retries once
 # when the failure is the emulator's fault rather than the code's.
 #
-# Called from android.yml inside reactivecircus/android-emulator-runner, after the APKs were
-# built in an earlier step (so Gradle here only installs and runs).
+# No workflow calls this today: android.yml, which ran it inside
+# reactivecircus/android-emulator-runner, is gone. It expects the APKs to have been built in an
+# earlier step (so Gradle here only installs and runs).
 #
-# Why a retry at all: the API 30 swiftshader emulator on a 4-vCPU runner loses adb ("device
+# Why a retry at all: the swiftshader emulator on a 4-vCPU runner (API 30 when these runs were
+# made; minSdk is 33 now, so it has to be API 33 or newer) loses adb ("device
 # 'emulator-5554' not found", "device offline") or stalls the app's main thread for seconds
 # while the GL thread renders its first frame in software, which the system answers by killing
 # the instrumented process ("Test instrumentation process crashed"). Runs 41178519245,

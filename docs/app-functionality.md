@@ -19,17 +19,17 @@ The GameActivity rebuild must preserve product behavior and process-wide ownersh
 | Gestures, tilt, remote | Compose gesture map plus native touch field; game-rotation sensor on a dedicated thread; TalkBack actions; TV D-pad focus. | Compose input overlay, native recognizer, sensor lifecycle, display rotation, focus. |
 | Record and stills | Stage frame tee + audio, entitlement/watermark, save flow; shake-to-screenshot and native still readback. | Valid live surface/size, MediaCodec, storage, sensors, Pro gate. |
 | Studio and export | Single/batch/loop renders, 720p–4K, 24–60 FPS, H.264/HEVC, aspect templates, MediaStore/SAF output, My Videos. | Foreground service, native GL/MediaCodec workers, wake lock, process-wide cancellation; independent of Activity lifetime. |
-| Settings and performance | Playback/EQ/output/library/visual/sound/safety/displays/gestures/look/performance/export/preferences/help. Live FPS is being fixed to 30; quality remains user-controlled. | Preferences, DisplayManager, window/configuration changes, native Perf state, surface buffer. |
+| Settings and performance | Playback/EQ/output/library/visual/sound/safety/displays/gestures/look/performance/export/preferences/help. Live FPS is fixed at 30 with no live FPS setting (`docs/fixed30-contract.md`); quality remains user-controlled. | Preferences, DisplayManager, window/configuration changes, native Perf state, surface buffer. |
 | Google Cast | Default Media Receiver, Pro gate, CastService, playlist transfer, receiver health, playback/wake/Wi-Fi locks. | MediaRouter/Cast SDK, foreground service, LAN, entitlement, session lifecycle. |
 | Browser/computer link | Local WebRTC stream, QR/share/pair URL, independent TV/link targets. | LAN/WebRTC server, CastService, pair state, entitlement. |
 | Second display | Same surface View moves into a `Presentation`; retry/failure/removal handling. | DisplayManager, Presentation context/window, explicit restore on every exit path. |
 | PiP | Source rect/aspect, auto-enter eligibility, play/pause/next remote actions, chrome suppression. | Activity PiP params/callbacks, continued rendering while paused, playback state. |
 | Playback service, notification, Android Auto, TV | MediaLibraryService/MediaLibrarySession, trusted controller checks, media-button receiver, Leanback launcher, TV focus/overscan. | Exported service/manifest, Media3 notification, TV input focus. |
 | Widget and Quick Settings tile | Glance widget metadata/artwork/progress/actions; tile controls playback or launches app. | SessionToken/MediaController, service pending intents, lock-screen state. |
-| Deep links, opened audio, voice search | Preset/template confirmation, content URI validation/grant checks, one-shot intent consumption, voice query. | `onCreate` vs `onNewIntent`, singleTask, URI grants, navigation. |
+| Deep links, opened audio, voice search | Preset/template confirmation, content URI validation/grant checks, one-shot intent consumption. Voice search is not an Activity intent (the manifest has no `MEDIA_PLAY_FROM_SEARCH` filter): “play X” reaches `PlaybackService`'s media session (`VoiceSearch`). | `onCreate` vs `onNewIntent`, singleTask, URI grants, navigation. |
 | Pro, billing, paywall | Free/Trial/Pro entitlement, signed purchase cache, one-hour trial, feature gates, purchase/restore/pending flows. | Foreground Activity for billing UI, persistent entitlement/paywall state. |
 | Themes, motion, accessibility | Always-dark Crystal/Material theme, visual accent, reduced motion, font scale, TalkBack semantics, contrast, TV focus. | Compose CompositionLocals, system settings, edge-to-edge, semantics. |
-| Wallpaper/dream | No current `WallpaperService` or `DreamService`; only retired preference cleanup and stale store copy. | Not implemented; requires separate feature/surface design. |
+| Wallpaper/dream | No current `WallpaperService` or `DreamService`; only retired preference cleanup. The store listing does not mention either. | Not implemented; requires separate feature/surface design. |
 
 ## Non-negotiable preservation scenarios
 
@@ -41,7 +41,7 @@ The GameActivity rebuild must preserve product behavior and process-wide ownersh
 6. Service-only playback and media controls.
 7. Export continuing through Activity recreation and cancellation.
 8. Cast TV disconnect while browser link remains active.
-9. Opened-audio, shared-link, and voice-search intents without duplicate playback/import.
+9. Opened-audio and shared-link intents, and voice search through the media session, without duplicate playback/import.
 10. Font scale, TalkBack, reduced motion, contrast, and TV D-pad behavior.
 
 ## Ownership rules

@@ -113,8 +113,8 @@ exist as repository secrets, delete them there once the environment has them.)
 | Console page | Fill from |
 |---|---|
 | Grow users › Store presence › Main store listing: name, short and full description | `fastlane/metadata/android/en-US/title.txt`, `short_description.txt`, `full_description.txt` |
-| Same page › Graphics: icon, feature graphic (with alt text), screenshots | `fastlane/metadata/android/en-US/images/icon.png`, `fastlane/metadata/android/en-US/images/featureGraphic.png`; no screenshots are in the repository today |
-| Store settings: category, tags, contact email, website | yours (no page for it in the repository today) |
+| Same page › Graphics: icon, feature graphic (with alt text), screenshots | `fastlane/metadata/android/en-US/images/icon.png`, `fastlane/metadata/android/en-US/images/featureGraphic.png`; screenshots from your device, shot list in [LISTING.md](LISTING.md) |
+| Store settings: category, tags, contact email, website | [LISTING.md](LISTING.md) › Play Console fields |
 | App content › Privacy policy | the public URL from step 1 |
 | App content › App access, Ads, Content rating, Target audience, News, Health apps, Government, Financial, Advertising ID | yours (no page for it in the repository today) |
 | App content › Data safety | yours (no page for it in the repository today) |

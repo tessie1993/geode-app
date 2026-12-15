@@ -22,12 +22,35 @@ API = "https://www.blenderkit.com/api/v1"
 HERE = pathlib.Path(__file__).resolve().parent
 
 
+# The only hosts this script talks to: the API, and the CDN its download links point at.
+ALLOWED_HOSTS = frozenset({"www.blenderkit.com", "assets.blendkit.com"})
+
+
+def checked(url):
+    """Returns url if it is https on an allowed host; the API's answers choose the later URLs."""
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme != "https" or parts.hostname not in ALLOWED_HOSTS or parts.port not in (None, 443):
+        raise SystemExit(f"refusing to fetch {url!r}: not https on one of {sorted(ALLOWED_HOSTS)}")
+    if parts.username is not None or parts.password is not None:
+        raise SystemExit(f"refusing to fetch {url!r}: credentials in the URL")
+    return url
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise SystemExit(f"refusing the redirect from {req.full_url!r} to {newurl!r}")
+
+
+OPENER = urllib.request.build_opener(NoRedirect)
+
+
 def get(url, as_json=True):
-    req = urllib.request.Request(url, headers={"User-Agent": "geode-morph-world-assets"})
+    req = urllib.request.Request(checked(url), headers={"User-Agent": "geode-morph-world-assets"})
     key = os.environ.get("BLENDERKIT_API_KEY")
-    if key:
+    # The key is for the API alone, never the CDN.
+    if key and urllib.parse.urlsplit(url).hostname == urllib.parse.urlsplit(API).hostname:
         req.add_header("Authorization", f"Bearer {key}")
-    with urllib.request.urlopen(req, timeout=120) as r:
+    with OPENER.open(req, timeout=120) as r:
         data = r.read()
     return json.loads(data) if as_json else data
 

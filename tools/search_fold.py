@@ -29,7 +29,8 @@ def main() -> None:
             to = fold(ch)
             if to == ch:
                 continue
-            assert 1 <= len(to) <= 2, (hex(cp), to)
+            if not 1 <= len(to) <= 2:
+                raise ValueError(f"U+{cp:04X} folds to {to!r}: SearchFold.inc holds one or two code points")
             second = ord(to[1]) if len(to) == 2 else 0
             rows.append(f"{{0x{cp:04X}, {{0x{ord(to[0]):04X}, 0x{second:04X}}}}},  // {ch} {to}")
     out = pathlib.Path(__file__).resolve().parent.parent / "core" / "library" / "SearchFold.inc"

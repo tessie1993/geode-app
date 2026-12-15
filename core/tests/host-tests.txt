@@ -568,6 +568,9 @@ dsp_handoff_test | stub | core/tests/dsp_handoff_test.cpp core/api/geode_dsp_api
 # typed calls run them, part frames dropped; plus the encodings and AudioOutNative's event bits, pinned.
 dsp_bytes_test | stub | core/tests/dsp_bytes_test.cpp core/api/geode_dsp_api.cpp core/audio/dsp/DspProcessor.cpp \
     core/audio/dsp/GainStage.cpp core/audio/dsp/Equalizer.cpp core/audio/dsp/Crossfeed.cpp | app/src/main/java/dev/geode/engine/bridge/AudioOutNative.kt
+# The per-format chain cache is bounded: the live chain is never the one dropped, and no setter reaches a freed one.
+dsp_chain_cache_test | stub | core/tests/dsp_chain_cache_test.cpp core/audio/dsp/DspProcessor.cpp \
+    core/audio/dsp/GainStage.cpp core/audio/dsp/Equalizer.cpp core/audio/dsp/Crossfeed.cpp |
 # Which formats the playback DSP runs (16-bit or float, mono or stereo); any other passes through.
 dsp_runs_test | stub | core/tests/dsp_runs_test.cpp core/api/geode_dsp_api.cpp core/audio/dsp/DspProcessor.cpp \
     core/audio/dsp/GainStage.cpp core/audio/dsp/Equalizer.cpp core/audio/dsp/Crossfeed.cpp |
@@ -742,6 +745,7 @@ pcm_ring_kinds_asan | asan-stub | @pcm_ring_kinds_test | | ASAN_OPTIONS=$ASAN_OP
 pcm_tap_asan | asan-stub | @pcm_tap_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 track_feed_asan | asan-stub | @track_feed_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 aiff_header_asan | asan-stub | @aiff_header_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
+dsp_chain_cache_asan | asan-stub | @dsp_chain_cache_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 layer_mix_asan | asan-stub | @layer_mix_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 mic_input_asan | asan | @mic_input_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 capture_pump_asan | asan-fakegl | @capture_pump_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS

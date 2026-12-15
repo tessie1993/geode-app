@@ -25,7 +25,10 @@
 // - materials, joints and morph targets over the flagship caps are refused; over the simplified
 //   caps they only warn, because the simplified mode will draw less of them, not refuse the model;
 // - every model gets a low-detail copy (more index lists over the same vertices) for the
-//   simplified mode.
+//   simplified mode;
+// - what the file's size does not bound is bounded too: the scene graph (nodes, their depth, meshes,
+//   primitives, the walk over them) and the memory the import holds at once, the parser's included.
+//   Past either the file is refused as TooComplex.
 //
 // Undo of an automatic fit is the caller's: it still holds the original bytes, so undoing is
 // dropping this result. The scene-wide limits (300k triangles and 128 draws per Scene, texture
@@ -59,12 +62,24 @@ struct ImportLimits {
     // Texture caps per role, memory per model, and the decode limit (#455: 2048² / 1024² and 32 MB
     // flagship, 1024² / 512² and 8 MB simplified).
     TextureLimits textures;
+    // The scene graph a file may describe, whatever its size on disk: a node is a few bytes of JSON and
+    // a reference to one fewer, so the byte limit alone bounds neither the parse nor the walk.
+    uint32_t maxNodes = 65536;
+    uint32_t maxNodeDepth = 256;     // nodes on one root-to-leaf chain
+    uint32_t maxPrimitives = 65536;  // over every mesh; meshes are held to the same number
+    // Nodes visited plus primitives looked at while the scene is walked.
+    uint64_t maxTraversalSteps = 1u << 20;
+    // Everything the import holds at once, in one ledger: what cgltf allocates, the decoded
+    // EXT_meshopt_compression views, the unpacked vertices and indices, the fit's index lists and the
+    // simplifier's working memory. Textures have their own budget (TextureLimits).
+    std::size_t memoryBudgetBytes = 256u * 1024u * 1024u;
 };
 
 enum class Refusal {
     NotGlb,                    // not a binary glTF 2.0 container
     TooLarge,                  // over fileRefuseBytes
-    Malformed,                 // cgltf could not parse or validate it, or an index is out of range
+    Malformed,                 // cgltf could not parse or validate it, an index is out of range, or nodes form a cycle
+    TooComplex,                // over the scene-graph limits or the memory budget, or memory ran out
     ExternalBuffer,            // a buffer points outside the file
     UnknownRequiredExtension,  // extensionsRequired names something the engine cannot do
     DracoUnsupported,          // Draco is required; re-encoding it is a follow-up
@@ -180,6 +195,7 @@ struct ImportCounts {
     uint32_t maxJoints = 0;           // the largest skin
     uint32_t maxMorphTargets = 0;     // the most targets on one primitive
     uint32_t animations = 0;
+    std::size_t memoryPeakBytes = 0;  // the most the memory ledger held (see ImportLimits::memoryBudgetBytes)
 };
 
 struct ImportResult {

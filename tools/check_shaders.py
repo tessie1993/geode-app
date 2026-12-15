@@ -111,16 +111,23 @@ def speed_twice(text):
     return hits
 
 
+def expect(rule, source, want):
+    """A rule's self-test. Raises, not asserts: `python -O` strips asserts and the gate would pass blind."""
+    got = rule(source)
+    if got != want:
+        raise RuntimeError(f"{rule.__name__}({source!r}) is {got!r}, expected {want!r}")
+
+
 def check_speed_rule():
     # The guard guards itself first, so a regex slip cannot pass everything.
-    assert speed_twice("float t = uTime * uSpeed;") == [1]
-    assert speed_twice("// uTime * uSpeed\nx = 1.0 +\n  uTime * 0.3 * uSpeed;") == [3]
-    assert speed_twice("#define T (uTime * 0.1)\nfloat w = uSpeed * 2.0;") == []
-    assert speed_twice("#define T (uTime * uSpeed)\nfloat w = 2.0;") == [1]
-    assert speed_twice("float f = uFlowPhase * 0.6 * uSpeed;") == [1]
-    assert speed_twice("float spd = uSpeed;\nfloat c = SND_MID_TIME * spd;") == [2]
-    assert speed_twice("float f = uFlowTime * uSpeed;") == [1]
-    assert speed_twice("float t = uTime * 0.3;\nfloat f = uFlowTime; float w = uSpeed * 2.0; // uTime * uSpeed") == []
+    expect(speed_twice, "float t = uTime * uSpeed;", [1])
+    expect(speed_twice, "// uTime * uSpeed\nx = 1.0 +\n  uTime * 0.3 * uSpeed;", [3])
+    expect(speed_twice, "#define T (uTime * 0.1)\nfloat w = uSpeed * 2.0;", [])
+    expect(speed_twice, "#define T (uTime * uSpeed)\nfloat w = 2.0;", [1])
+    expect(speed_twice, "float f = uFlowPhase * 0.6 * uSpeed;", [1])
+    expect(speed_twice, "float spd = uSpeed;\nfloat c = SND_MID_TIME * spd;", [2])
+    expect(speed_twice, "float f = uFlowTime * uSpeed;", [1])
+    expect(speed_twice, "float t = uTime * 0.3;\nfloat f = uFlowTime; float w = uSpeed * 2.0; // uTime * uSpeed", [])
     bad = [f"{p.name}:{line}" for p in sorted(SHADERS.glob("*.glsl"))
            for line in speed_twice(p.read_text(encoding="utf-8"))]
     for b in bad:
@@ -145,11 +152,11 @@ def int_precision_late(text):
 
 
 def check_int_precision():
-    assert int_precision_late("uint h = x * 0x9e3779b9u;")
-    assert int_precision_late("// precision highp int;\nuint h = x * 747796405u;")
-    assert int_precision_late("uint b = floatBitsToUint(f);\nprecision highp int;")
-    assert not int_precision_late("precision highp int;\nuint h = x * 0x9e3779b9u;")
-    assert not int_precision_late("uint i = 3u; float x = 123456.0;")
+    expect(int_precision_late, "uint h = x * 0x9e3779b9u;", True)
+    expect(int_precision_late, "// precision highp int;\nuint h = x * 747796405u;", True)
+    expect(int_precision_late, "uint b = floatBitsToUint(f);\nprecision highp int;", True)
+    expect(int_precision_late, "precision highp int;\nuint h = x * 0x9e3779b9u;", False)
+    expect(int_precision_late, "uint i = 3u; float x = 123456.0;", False)
     bad = [p.name for p in sorted(SHADERS.glob("*_frag.glsl"))
            if int_precision_late(resolve(p.read_text(encoding="utf-8"), ()))]
     for b in bad:

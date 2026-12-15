@@ -319,6 +319,13 @@ void geode_customize_borrow(const char* category, const float* in, const float* 
     unchanged(in, out);
 }
 
+void geode_customize_keep_basics(const float* current, const float* look, float* out) try {
+    if (!current || !look || !out) return;
+    customize::keepBasics(SceneParams::fromWire(current), SceneParams::fromWire(look)).toWire(out);
+} catch (...) {
+    unchanged(current, out);
+}
+
 void geode_customize_reset(const char* category, const float* in, float* out) try {
     const SceneParams current = SceneParams::fromWire(in);
     const auto which = category ? customize::categoryNamed(category) : std::nullopt;

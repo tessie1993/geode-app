@@ -1,8 +1,9 @@
 name: Merge release
 
 # Every merge to main is verified on its exact commit, including the minified/R8/native packaging
-# gates, then builds a versioned debug APK, reserves the next pre-release number, and publishes
-# the APK plus its checksum as a GitHub pre-release.
+# gates, then reserves the next pre-release number, builds the versioned sideload APK (R8, not
+# debuggable, signed with the committed debug key), and publishes it plus its checksum as a GitHub
+# pre-release. The debuggable debug build is never published (#1573).
 
 on:
   push:
@@ -25,7 +26,7 @@ jobs:
     uses: ./.github/workflows/build-lint.yml
 
   release:
-    name: Build and publish debug APK
+    name: Build and publish sideload APK
     needs: checks
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -45,6 +46,7 @@ jobs:
         with:
           gradle-cache-read-only: false
           ccache: true
+          ccache-key: ccache-sideload
 
       - name: Reserve release number
         id: number
@@ -68,10 +70,10 @@ jobs:
           (( CODE > 0 && CODE <= 2100000000 )) || { echo "::error::versionCode $CODE is outside Android's supported range"; exit 1; }
           echo "Release number $N (version $BASE.$N, versionCode $CODE)"
 
-      - name: Assemble debug APK
+      - name: Assemble sideload APK
         env:
           N: ${{ steps.number.outputs.n }}
-        run: ./gradlew :app:assembleDebug -PreleaseNumber="$N" --stacktrace --no-daemon
+        run: ./gradlew :app:assembleSideload -PreleaseNumber="$N" --stacktrace --no-daemon
 
       - name: ccache statistics
         if: always()
@@ -86,13 +88,13 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/ccache
-          key: ccache-debug-${{ github.run_id }}
+          key: ccache-sideload-${{ github.run_id }}
 
-      - name: Upload debug APK
+      - name: Upload sideload APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: geode-merge-${{ github.run_number }}
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/sideload/app-sideload.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -106,7 +108,15 @@ jobs:
         run: |
           set -euo pipefail
           AAPT2="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/36.0.0/aapt2"
-          BADGING=$("$AAPT2" dump badging app/build/outputs/apk/debug/app-debug.apk)
+          APK=app/build/outputs/apk/sideload/app-sideload.apk
+          BADGING=$("$AAPT2" dump badging "$APK")
+          # This APK is public: a debuggable one lets anyone attach to it or read its data with run-as.
+          if grep -qx 'application-debuggable' <<< "$BADGING"; then
+            echo "::error::$APK is debuggable; only a non-debuggable build is published"
+            exit 1
+          fi
+          grep -q "^package: name='com\.beatrealms3d\.app\.debug' " <<< "$BADGING" \
+            || { echo "::error::$APK does not have the application id com.beatrealms3d.app.debug"; exit 1; }
           VERSION_NAME=$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" <<< "$BADGING")
           VERSION_CODE=$(sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" <<< "$BADGING")
           EXPECTED_CODE=$((CODE_BASE + N))
@@ -119,9 +129,9 @@ jobs:
             exit 1
           fi
           BUILT_SHA=$(git rev-parse HEAD)
-          FILE_NAME="BeatRealms3D-${VERSION_NAME}-debug.apk"
+          FILE_NAME="BeatRealms3D-${VERSION_NAME}-sideload.apk"
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk "dist/$FILE_NAME"
+          cp "$APK" "dist/$FILE_NAME"
           (cd dist && sha256sum "$FILE_NAME" > "$FILE_NAME.sha256")
           {
             echo "file_name=$FILE_NAME"
@@ -150,7 +160,7 @@ jobs:
             exit 1
           fi
           NOTES=$(cat <<EOF
-          Debug-signed BeatRealms 3D APK built after merge to main.
+          BeatRealms 3D test APK built after merge to main: minified, not debuggable, for testing only.
 
           | | |
           | --- | --- |
@@ -163,7 +173,8 @@ jobs:
           with \`sha256sum -c $FILE_NAME.sha256\`.
 
           This build uses the debug signing key and application id
-          \`com.beatrealms3d.app.debug\`, so it installs beside a Play copy.
+          \`com.beatrealms3d.app.debug\`, so it installs beside a Play copy. It cannot
+          reach Play Billing under that id: purchases in it are simulated and are not real.
           EOF
           )
           if gh release view "$TAG" >/dev/null 2>&1; then

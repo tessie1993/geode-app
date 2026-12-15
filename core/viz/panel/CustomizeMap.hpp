@@ -144,6 +144,10 @@ SceneParams randomizeAll(const SceneParams& current, uint64_t seed, const std::s
 // one bin loaded from another preset.
 SceneParams borrow(const SceneParams& current, const SceneParams& from, Category category);
 
+// current with every field a Basics control writes taken from look: the part of a look a user without
+// the sections below Basics may apply.
+SceneParams keepBasics(const SceneParams& current, const SceneParams& look);
+
 // current with every field the category's controls write put back to its default.
 SceneParams reset(const SceneParams& current, Category category);
 

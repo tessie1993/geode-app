@@ -1107,6 +1107,9 @@ GEODE_API int         geode_customize_changed_count(const float* in);
 /* in with every field the category's controls write taken from the look in from (same wire); an unknown category
  * copies in. */
 GEODE_API void        geode_customize_borrow(const char* category, const float* in, const float* from, float* out);
+/* current with every field a Basics control writes taken from look (same wire): what a preset load applies without
+ * Advanced Customization. On failure out is current, so nothing below a Basics is ever taken. */
+GEODE_API void        geode_customize_keep_basics(const float* current, const float* look, float* out);
 /* Customize's rows (core/viz/panel/CustomizeRows): what each control in keys (one CustomizeMap key a line, a section's order)
  * draws as on the look params (the geode_viz_set_params wire) and style_id: the widget, field, words, value, range,
  * default, unit, steps, or nothing where it does not draw. query is the panel's search text, transition 1 while a style

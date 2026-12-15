@@ -820,6 +820,14 @@ Java_dev_geode_engine_bridge_ParamsNative_paramsKeepInputs(JNIEnv* env, jobject,
     return editedFrame(env, look, [&](const float* in, float* out) { geode_params_keep_inputs(live.get(), in, out); });
 }
 
+JNIEXPORT jfloatArray JNICALL
+Java_dev_geode_engine_bridge_ParamsNative_paramsKeepBasics(JNIEnv* env, jobject, jfloatArray current, jfloatArray look) {
+    FloatElements from(env, look);
+    // A frame that cannot be merged leaves the live one: this is what holds a look to Basics.
+    if (!from.get() || from.length() < geode_viz_param_count()) return current;
+    return editedFrame(env, current, [&](const float* in, float* out) { geode_customize_keep_basics(in, from.get(), out); });
+}
+
 JNIEXPORT jstring JNICALL
 Java_dev_geode_engine_bridge_ParamsNative_paramsWriteJson(JNIEnv* env, jobject, jfloatArray frame, jstring customPaletteId,
                                                          jstring customPalette2Id) {

@@ -102,6 +102,15 @@ object ParamsNative {
     ): FloatArray
 
     /**
+     * [current] with every field a Customize Basics control writes taken from [look], as a new array
+     * (core/viz/panel/CustomizeMap `keepBasics`); [current] when either frame is short.
+     */
+    external fun paramsKeepBasics(
+        current: FloatArray,
+        look: FloatArray,
+    ): FloatArray
+
+    /**
      * The scene params object of a preset, link, template look or saved live look (core/viz/ParamsJson): every live
      * row of the wire [frame] under its name as org.json wrote it, then the two palette slot ids, as compact JSON
      * (`geode_params_write_json`). Null for a short frame. Pure.

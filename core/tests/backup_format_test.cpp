@@ -295,8 +295,36 @@ void prefs() {
     }
     check(decodePrefs("{\"a\": {\"type\": \"int\", \"value\": \"12\"}}", back).ok() && back[0].value.integer == 12,
           "org.json reads a text int");
-    check(decodePrefs("{\"a\": {\"type\": \"float\", \"value\": 1e300}}", back).ok() && std::isinf(back[0].value.real),
-          "toFloat overflows to infinity");
+    // #1574: a float that is not finite reached the shell as "nan" or "inf" and threw there; it is a damaged file.
+    for (const char* value : {"1e300", "-1e300", "NaN", "Infinity", "-Infinity", "\"NaN\"", "\"Infinity\"", "\"1e300\""}) {
+        const std::string text = std::string("{\"a\": {\"type\": \"float\", \"value\": ") + value + "}}";
+        check(decodePrefs(text, back).problem == Problem::Damaged, std::string("a non-finite float is damaged: ") + value);
+    }
+    check(decodePrefs("{\"a\": {\"type\": \"float\", \"value\": \"2.5\"}}", back).ok() && back[0].value.real == 2.5,
+          "a finite text float still reads");
+
+    // #1561: the JSON of an archive is bounded as it is parsed, array by array and in all.
+    const auto setOf = [](size_t n) {
+        std::string text = "{\"a\": {\"type\": \"stringSet\", \"value\": [";
+        for (size_t i = 0; i < n; ++i) text += i ? ",\"\"" : "\"\"";
+        return text + "]}}";
+    };
+    check(decodePrefs(setOf(kMaxJsonArrayItems), back).ok() && back[0].value.items.size() == 1, "a set at the array bound reads");
+    check(decodePrefs(setOf(kMaxJsonArrayItems + 1), back).problem == Problem::Damaged, "a set over the array bound is damaged");
+    std::string nested = "{\"a\": {\"type\": \"stringSet\", \"value\": [";
+    for (size_t i = 0; i < kMaxJsonValues / 2; ++i) nested += "[1],";
+    check(decodePrefs(nested + "1]}}", back).problem == Problem::Damaged, "small arrays past the value bound are damaged");
+    std::string members = "{";
+    for (size_t i = 0; i <= kMaxJsonObjectMembers; ++i) members += "\"k\": 1,";
+    check(decodePrefs(members + "\"k\": 1}", back).problem == Problem::Damaged, "members past the bound are damaged, repeated or not");
+    Manifest bounded;
+    std::string manifest = "{\"format\": \"muzviz-backup\", \"version\": 2, \"appVersionCode\": 1, \"createdAtMs\": 1, \"entries\": [], \"sections\": [";
+    for (size_t i = 0; i <= kMaxJsonArrayItems; ++i) manifest += "\"s\",";
+    check(decodeManifest(manifest + "\"s\"]}", bounded).problem == Problem::NotABackup, "a manifest over the array bound is not read");
+    std::string fullManifest = "{\"format\": \"muzviz-backup\", \"version\": 2, \"appVersionCode\": 1, \"createdAtMs\": 1, \"sections\": [], \"entries\": [";
+    for (int i = 0; i < kMaxEntries; ++i) fullManifest += std::string(i ? "," : "") + "{\"path\": \"p\", \"size\": 1, \"sha256\": \"h\"}";
+    check(decodeManifest(fullManifest + "]}", bounded).ok() && bounded.entries.size() == static_cast<size_t>(kMaxEntries),
+          "a manifest of the most entries reads");
     check(decodePrefs("{\"a\": {\"type\": \"string\", \"value\": 5}}", back).ok() && back[0].value.text == "5",
           "getString coerces a number");
     check(decodePrefs("{}", back).ok() && back.empty(), "empty object");

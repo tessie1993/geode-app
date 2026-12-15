@@ -26,7 +26,7 @@ namespace {
 
 class Parser {
 public:
-    Parser(const std::string& text, bool standard) : text_(text), standard_(standard) {}
+    Parser(const std::string& text, bool standard, const Limits& limits = {}) : text_(text), standard_(standard), limits_(limits) {}
 
     std::optional<Value> document() {
         skipSpace();
@@ -63,6 +63,8 @@ private:
 
     std::optional<Value> value() {
         if (pos_ >= text_.size()) return std::nullopt;
+        if (values_ >= limits_.maxValues) return std::nullopt;
+        ++values_;
         const char c = text_[pos_];
         if (c == '{' || c == '[') {
             // Nesting this deep is no file the app writes, and recursing on would end a hostile link in a crash.
@@ -215,6 +217,7 @@ private:
         if (consume(']')) return Value::array(std::move(items));
         while (true) {
             skipSpace();
+            if (items.size() >= limits_.maxArrayItems) return std::nullopt;
             auto v = value();
             if (!v) return std::nullopt;
             items.push_back(std::move(*v));
@@ -230,7 +233,8 @@ private:
         std::vector<std::string> keys;
         skipSpace();
         if (consume('}')) return Value::object(std::move(members));
-        while (true) {
+        for (size_t count = 0;; ++count) {
+            if (count >= limits_.maxObjectMembers) return std::nullopt;
             skipSpace();
             auto key = string();
             if (!key) return std::nullopt;
@@ -251,6 +255,8 @@ private:
     static constexpr int kMaxDepth = 256;
 
     const bool standard_;
+    const Limits limits_;
+    size_t values_ = 0;
     size_t pos_ = 0;
     int depth_ = 0;
 };
@@ -267,6 +273,14 @@ std::optional<Value> parseStandard(const std::string& text) {
 
 std::optional<Value> parseLeading(const std::string& text) {
     return Parser(text, false).leading();
+}
+
+std::optional<Value> parse(const std::string& text, const Limits& limits) {
+    return Parser(text, false, limits).document();
+}
+
+std::optional<Value> parseLeading(const std::string& text, const Limits& limits) {
+    return Parser(text, false, limits).leading();
 }
 
 namespace {

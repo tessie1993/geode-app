@@ -44,6 +44,11 @@ constexpr const char* kManifestPath = "manifest.json";
 constexpr int64_t kMaxManifestBytes = 8LL * 1024 * 1024;
 constexpr int64_t kMaxTotalBytes = 512LL * 1024 * 1024;
 constexpr int kMaxEntries = 20000;
+// The manifest and the prefs files are JSON from the archive: an 8 MiB text of one-byte values would otherwise parse
+// into hundreds of megabytes. A manifest of kMaxEntries entries is four values an entry.
+constexpr size_t kMaxJsonArrayItems = 65536;
+constexpr size_t kMaxJsonObjectMembers = 65536;
+constexpr size_t kMaxJsonValues = 262144;
 constexpr int64_t kArchiveSlackBytes = 64LL * 1024 * 1024;  // the zip itself may exceed the cap by its overhead
 constexpr int kMaxPathLength = 512;
 

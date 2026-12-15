@@ -1,4 +1,5 @@
 #pragma once
+#include <cstddef>
 #include <map>
 #include <memory>
 #include <optional>
@@ -54,6 +55,15 @@ private:
     std::vector<std::string> keys_;
 };
 
+// What a parse may build, for text from outside the app: the most elements of one array, members of one object (a
+// repeated key counts each time), and values in the whole document. Past any of them the parse fails as a syntax
+// error does. No limit by default: the app's own documents (a library of tracks) are as large as the user's data.
+struct Limits {
+    size_t maxArrayItems = static_cast<size_t>(-1);
+    size_t maxObjectMembers = static_cast<size_t>(-1);
+    size_t maxValues = static_cast<size_t>(-1);
+};
+
 // Parses a whole JSON document; nullopt on any syntax error.
 std::optional<Value> parse(const std::string& text);
 // parse() taking only standard JSON numbers, plus org.json's NaN, Infinity and -Infinity: a document org.json
@@ -62,6 +72,8 @@ std::optional<Value> parseStandard(const std::string& text);
 // The first value of `text`, leading whitespace skipped and whatever follows it ignored, as org.json's
 // JSONObject(String) read: a template pasted with a sentence after it still reads.
 std::optional<Value> parseLeading(const std::string& text);
+std::optional<Value> parse(const std::string& text, const Limits& limits);
+std::optional<Value> parseLeading(const std::string& text, const Limits& limits);
 
 // org.json's reading of a value as another type (Android's JSONObject opt*, through its JSON.to* coercions):
 // nullopt wherever org.json falls back to the caller's default.

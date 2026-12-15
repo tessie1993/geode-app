@@ -217,7 +217,10 @@ private fun CustomizeHeader(
 ) {
     val visualsViewModel: VisualsViewModel = geodeViewModel()
     val changed by remember(viewModel) {
-        viewModel.vizState.map { changedCount(it.params) }.distinctUntilChanged().flowOn(Dispatchers.Default)
+        viewModel.vizState
+            .map { changedCount(it.params) }
+            .distinctUntilChanged()
+            .flowOn(Dispatchers.Default)
     }.collectAsStateWithLifecycle(remember(viewModel) { changedCount(viewModel.vizState.value.params) })
     val history by visualsViewModel.paramHistory.collectAsStateWithLifecycle()
     var menuOpen by remember { mutableStateOf(false) }

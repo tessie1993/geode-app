@@ -319,8 +319,4 @@ std::unique_ptr<CaptureReader> playbackCaptureReader(JNIEnv* env, jobject projec
     return made;
 }
 
-std::unique_ptr<CaptureReader> outputMixReader(JNIEnv*, int, JavaCaptureFormat*) {
-    return nullptr;
-}
-
 }  // namespace geode::audio::ingest

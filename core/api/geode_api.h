@@ -640,6 +640,7 @@ GEODE_API const char* geode_session_write(const char* const* tracks, int count, 
  * An edit answers a record of changed ("1" or "0"), corrupt input ("1": the old file did not read as a library and
  * is set aside) and the json to write when changed, then one record per track of the library after the edit.
  * _apply_fresh takes 3 strings per re-read title (uri, title, artist) and keeps each track's other info.
+ * _remove_under_tree drops the tracks whose uri is a document uri built from the picked folder's tree uri.
  * _tag_fallbacks: per file 9 strings (title, artist, album, genre, year, track number as the reader gave them, NULL
  * for none; uri; display name; last path segment, NULL for none) and its size; a track record per file.
  * _walk_actions: per entry its name and MIME type (NULL for none) and is_dir; out[i] is 0 skip, 1 descend, 2 keep.
@@ -656,6 +657,7 @@ GEODE_API const char* geode_track_library_save_info(const char* text, const char
                                                     const char* artist, const char* album, const char* genre, int year,
                                                     int track_no, const char* comment);
 GEODE_API const char* geode_track_library_apply_fresh(const char* text, const char* const* fresh, int count);
+GEODE_API const char* geode_track_library_remove_under_tree(const char* text, const char* tree_uri);
 GEODE_API const char* geode_track_tag_fallbacks(const char* const* files, const long long* sizes, int count,
                                                 const char* untitled);
 GEODE_API int         geode_track_walk_actions(const char* const* names, const char* const* mimes, const int* is_dir,
@@ -1107,6 +1109,9 @@ GEODE_API int         geode_customize_changed_count(const float* in);
 /* in with every field the category's controls write taken from the look in from (same wire); an unknown category
  * copies in. */
 GEODE_API void        geode_customize_borrow(const char* category, const float* in, const float* from, float* out);
+/* current with every field a Basics control writes taken from look (same wire): what a preset load applies without
+ * Advanced Customization. On failure out is current, so nothing below a Basics is ever taken. */
+GEODE_API void        geode_customize_keep_basics(const float* current, const float* look, float* out);
 /* Customize's rows (core/viz/panel/CustomizeRows): what each control in keys (one CustomizeMap key a line, a section's order)
  * draws as on the look params (the geode_viz_set_params wire) and style_id: the widget, field, words, value, range,
  * default, unit, steps, or nothing where it does not draw. query is the panel's search text, transition 1 while a style
@@ -2380,8 +2385,7 @@ GEODE_API int             geode_cast_fallback_release(int64_t now_ns, int64_t dr
  *             server and WebRTC may be freed only after that, however late; free joins and frees.
  *   failed:   1 once the thread ended on an error it was not asked to (the cast should end).
  *   take_director_moments: the fallback renderer's Auto moments since the last call.
- *   set_stage_flags: what the shell last saw of the stage (GEODE_STAGE_*), kept for the process; set_device_ring:
- *             the phone's output-mix ring while the app hears other apps, NULL for the player's. Any thread. */
+ *   set_stage_flags: what the shell last saw of the stage (GEODE_STAGE_*), kept for the process. Any thread. */
 typedef struct geode_cast_render geode_cast_render;
 GEODE_API geode_cast_render* geode_cast_render_start(int64_t server, int64_t webrtc, const geode_pcm_ring* music,
                                                      AAssetManager* assets, const char* cache_dir);
@@ -2391,7 +2395,6 @@ GEODE_API int             geode_cast_render_failed(const geode_cast_render*);
 GEODE_API int             geode_cast_render_take_director_moments(geode_cast_render*);
 GEODE_API void            geode_cast_render_free(geode_cast_render*);
 GEODE_API void            geode_cast_render_set_stage_flags(unsigned flags);
-GEODE_API void            geode_cast_render_set_device_ring(const geode_pcm_ring* ring);
 
 /* A QR code (util/QrCode): byte mode, level M, versions 1..10, the best mask. Writes side * side modules (1 =
  * dark, row-major) into out (GEODE_QR_MAX_MODULES bytes) and returns side; 0 when size > GEODE_QR_MAX_BYTES. */

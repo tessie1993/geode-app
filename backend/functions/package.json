@@ -22,5 +22,8 @@
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0",
     "vitest": "5.1.2"
+  },
+  "overrides": {
+    "yargs": "18.1.0"
   }
 }

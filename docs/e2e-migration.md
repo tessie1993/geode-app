@@ -6,9 +6,9 @@ Migrate the complete instrumented/journey suite from a Compose-only `MainActivit
 
 ## Current baseline
 
-- 33 Kotlin files under `app/src/androidTest`: 23 test classes, 10 helpers, 65 `@Test` methods.
-- Nine test classes launch `MainActivity` through `createAndroidComposeRule<MainActivity>()`.
-- `UiTour`/store rules use concrete `ActivityScenarioRule<MainActivity>` aliases.
+- The instrumented suite lives under `app/src/androidTest`.
+- Its Activity-launching test classes use `createAndroidComposeRule<GeodeGameActivity>()`; none references `MainActivity`.
+- `UiTour`/store rules use concrete `ActivityScenarioRule<GeodeGameActivity>` aliases.
 - Strong Compose/navigation/control coverage; weak native surface, input, recreation, multi-window, second-display, export, and Cast coverage.
 - Current PR CI runs JVM tests but no connected instrumented suite.
 
@@ -69,7 +69,7 @@ Add focused tests:
 - `GameActivityInputTest`: touch, multi-touch, key, D-pad, IME, overlay-vs-native routing, no duplicate/lost events.
 - `WindowModeTest`: runtime rotation, PiP enter/exit/auto-enter/actions, split-screen, free-form resize, rapid resize, focus loss.
 - `SecondDisplayTest`: display add/remove/change, Presentation/fallback, same View restoration.
-- `DeepLinkJourneyTest`: cold and `onNewIntent`, confirmation/cancel, malformed links, audio URI grants, voice search.
+- `DeepLinkJourneyTest`: cold and `onNewIntent`, confirmation/cancel, malformed links, audio URI grants. Voice search is not an Activity intent; it is a media-session request to `PlaybackService` and is tested there.
 - `ExportPipelineTest`: short real export, output validation, rotation/background/recreate, cancellation/failure.
 - `CastJourneyTest`: no-route/locked UI on emulator; real receiver on physical hardware.
 
@@ -120,7 +120,7 @@ Remain user-controlled:
 ## CI
 
 - Existing build/lint workflow remains the fast PR gate.
-- Add a connected instrumented emulator job for host/lifecycle/input/window/deep-link/short-export tests.
+- Add a connected instrumented emulator job for host/lifecycle/input/window/deep-link/short-export tests. None exists yet: the workflows are `build-lint.yml`, `merge-release.yml`, and `release.yml`, and nothing calls `tools/connected-tests.sh`.
 - Keep long UiTour/store capture opt-in.
 - Upload screenshots, recordings, logs, and device metadata as artifacts.
 - Do not treat permissive artifact generators as regression gates without assertions.

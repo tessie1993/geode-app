@@ -22,9 +22,9 @@ enum class ServerAnswer {
  * `backend/`, which asks Google Play's servers and so also learns of a refund that Play's list on
  * the device has not caught up with.
  *
- * Only the contract's reading side lives here: what each answer may change. No build has an
- * implementation that makes the request, because Cast is the app's only internet use
- * (tools/network-gate.sh holds that); [PlayBillingRepository] takes one when the owner decides otherwise.
+ * The contract's reading side lives here: what each answer may change. [HttpServerVerifier] makes
+ * the request, and only in a build given the function's URL (`VERIFY_URL`); without one, the
+ * default, nothing is sent.
  *
  * It cannot stop a modified copy of the app from ignoring every check made on the device,
  * this one included; nothing that runs on the user's phone can.

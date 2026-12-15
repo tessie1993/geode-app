@@ -14,6 +14,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -156,12 +157,14 @@ private fun RestoreChoiceDialog(
 }
 
 /**
- * Not dismissable: every store read its data at startup and still holds the old copy, and the
- * next save from any of them would write it back over the restore.
+ * Every store read its data at startup and still holds the old copy, and the next save from any of
+ * them (a track change, a minute of listening) would write it back over the restore. So the app
+ * restarts at once; the dialog is what is left on screen only if the restart could not be started.
  */
 @Composable
 private fun RestartDialog() {
     val context = LocalContext.current
+    LaunchedEffect(Unit) { restartApp(context) }
     AlertDialog(
         onDismissRequest = {},
         title = { Text(stringResource(R.string.backup_restored_title)) },

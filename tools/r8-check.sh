@@ -26,7 +26,7 @@ renamed=$(awk '/^[^ \t#].* -> .*:$/ { to = $NF; sub(/:$/, "", to); if ($1 != to)
 [ "$renamed" -ge 100 ] || fail "$mapping renames only $renamed classes: R8 did not obfuscate the $variant build"
 echo "R8 renamed $renamed classes."
 
-test -f "$usage" || fail "No R8 usage.txt at $usage: the $variant build was not shrunk"
+test -s "$usage" || fail "No R8 usage.txt at $usage: the $variant build was not shrunk"
 awk -v classes="androidx.work.impl.WorkDatabase_Impl dev.geode.cast.CastOptionsProvider dev.geode.widget.WidgetTransportAction dev.geode.widget.WidgetStyleAction" '
   BEGIN { split(classes, c, " "); for (i in c) want[c[i]] = 1 }
   /^[^ \t]/ { cls = $0; sub(/:$/, "", cls); if ($0 !~ /:$/ && cls in want) { print "::error::R8 removed " cls; bad = 1 } next }

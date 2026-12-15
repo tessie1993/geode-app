@@ -81,7 +81,7 @@
 
     <!-- Settings › About. -->
     <string name="about_version">Version %1$s (%2$d)</string>
-    <string name="about_blurb">Plays music from your device and renders it. No account, no ads, no analytics — nothing leaves the phone unless you export a video and share it.</string>
+    <string name="about_blurb">Plays music from your device and renders it. No account, no ads, no analytics. Your music and your videos stay on the phone unless you share them; the internet is used only for Cast and to check a Pro purchase.</string>
     <string name="about_licenses">Open source licenses</string>
     <string name="about_licenses_unavailable">Third-party notices could not be loaded.</string>
     <string name="about_licenses_loading">Loading…</string>
@@ -1149,4 +1149,5 @@
     <string name="presets_folder">Folder</string>
     <string name="presets_move_title">Move \"%1$s\"</string>
     <string name="library_scan_partial">A folder was too large to scan completely. Some of its music was not added.</string>
+    <string name="library_scan_failed">A folder could not be read. Some of its music may be missing.</string>
 </resources>

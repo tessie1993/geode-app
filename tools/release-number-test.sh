@@ -96,4 +96,12 @@ SHA12=$(commit twelve)
 git push -q origin HEAD:main
 [ "$(bash "$SCRIPT" 1.8.2 "$SHA12" reserve)" = 46 ]
 
-echo "release-number tests passed: reuse, gaps, concurrency, unrelated and annotated tags, fresh numbers, Play numbers"
+# A listing that fails while pushes still work is an error, never "no tags yet" (which would hand out 1).
+mkdir "$TMP/bin"
+REAL_GIT=$(command -v git)
+printf '#!/usr/bin/env bash\n[ "$1" = ls-remote ] && exit 128\nexec "%s" "$@"\n' "$REAL_GIT" > "$TMP/bin/git"
+chmod +x "$TMP/bin/git"
+if PATH="$TMP/bin:$PATH" bash "$SCRIPT" 1.8.2 "$SHA12" fresh 2>/dev/null; then echo "a failed listing yielded a number"; exit 1; fi
+[ "$(bash "$SCRIPT" 1.8.2 "$SHA12")" = 46 ]
+
+echo "release-number tests passed: reuse, gaps, concurrency, unrelated and annotated tags, fresh numbers, Play numbers, unreadable remote"

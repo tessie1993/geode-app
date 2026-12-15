@@ -4,9 +4,11 @@ name: Play release bundle
 # checks the things Play and the app's own promises depend on before anyone uploads it.
 #
 # Runs on request (Actions > Play release bundle > Run workflow, on main or release) and on every
-# push to the release branch. It uploads nothing to Play: download the run's artifact and upload the
-# .aab and mapping.txt in Play Console by hand. It fails when a check on the commit is red, and when
-# a secret or the licence key is missing.
+# push to the release branch. By default it uploads nothing to Play: download the run's artifact and
+# upload the .aab and mapping.txt in Play Console by hand. Run by hand with play_track = internal, it
+# also sends the signed bundle to the internal testing track as a DRAFT release, which someone still
+# has to roll out in Play Console. It fails when a check on the commit is red, and when a secret or
+# the licence key is missing.
 #
 # The upload key never meets code from this repository (#1518, #1531). Gradle builds an UNSIGNED
 # bundle in a job that has no secret; the two jobs that read the key check out nothing and run only
@@ -15,11 +17,14 @@ name: Play release bundle
 # branches, a workflow file changed on any other branch can still read them: see docs/store/UPLOAD.md.
 #
 # Secrets, in the play-release environment (Settings > Environments), or the repository's:
-#   MUZVIZ_UPLOAD_KEYSTORE_BASE64   base64 of the upload keystore (.jks):
+#   BEATREALMS_UPLOAD_KEYSTORE_BASE64   base64 of the upload keystore (.jks):
 #                                   base64 -w0 beatrealms-upload.jks
-#   MUZVIZ_UPLOAD_STORE_PASSWORD    the keystore password
-#   MUZVIZ_UPLOAD_KEY_ALIAS         the key alias inside it
-#   MUZVIZ_UPLOAD_KEY_PASSWORD      the key password
+#   BEATREALMS_UPLOAD_STORE_PASSWORD    the keystore password
+#   BEATREALMS_UPLOAD_KEY_ALIAS         the key alias inside it
+#   BEATREALMS_UPLOAD_KEY_PASSWORD      the key password
+#   PLAY_SERVICE_ACCOUNT_JSON       only for play_track: the JSON key of a Google Cloud service
+#                                   account invited in Play Console (Users and permissions) with
+#                                   "Release to testing tracks" on this app
 #
 # Repository variable (Settings > Secrets and variables > Actions > Variables):
 #   PLAY_LICENSE_KEY   Play Console > Monetize with Play > Monetization setup >
@@ -34,6 +39,12 @@ name: Play release bundle
 
 on:
   workflow_dispatch:
+    inputs:
+      play_track:
+        description: "Also send the signed bundle to Play as a DRAFT release on this track"
+        type: choice
+        options: [none, internal]
+        default: none
   push:
     branches:
       - release
@@ -89,17 +100,17 @@ jobs:
     steps:
       - name: The upload key is set and opens
         env:
-          KEYSTORE_BASE64: ${{ secrets.MUZVIZ_UPLOAD_KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.MUZVIZ_UPLOAD_STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.MUZVIZ_UPLOAD_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.MUZVIZ_UPLOAD_KEY_PASSWORD }}
+          KEYSTORE_BASE64: ${{ secrets.BEATREALMS_UPLOAD_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.BEATREALMS_UPLOAD_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.BEATREALMS_UPLOAD_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.BEATREALMS_UPLOAD_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           missing=
-          [ -n "${KEYSTORE_BASE64:-}" ] || missing="$missing MUZVIZ_UPLOAD_KEYSTORE_BASE64,"
-          [ -n "${STORE_PASSWORD:-}" ] || missing="$missing MUZVIZ_UPLOAD_STORE_PASSWORD,"
-          [ -n "${KEY_ALIAS:-}" ] || missing="$missing MUZVIZ_UPLOAD_KEY_ALIAS,"
-          [ -n "${KEY_PASSWORD:-}" ] || missing="$missing MUZVIZ_UPLOAD_KEY_PASSWORD,"
+          [ -n "${KEYSTORE_BASE64:-}" ] || missing="$missing BEATREALMS_UPLOAD_KEYSTORE_BASE64,"
+          [ -n "${STORE_PASSWORD:-}" ] || missing="$missing BEATREALMS_UPLOAD_STORE_PASSWORD,"
+          [ -n "${KEY_ALIAS:-}" ] || missing="$missing BEATREALMS_UPLOAD_KEY_ALIAS,"
+          [ -n "${KEY_PASSWORD:-}" ] || missing="$missing BEATREALMS_UPLOAD_KEY_PASSWORD,"
           if [ -n "$missing" ]; then
             echo "::error::Secrets not set:${missing%,}. Each is described at the top of release.yml."
             exit 1
@@ -107,16 +118,16 @@ jobs:
           umask 077
           trap 'rm -f "$RUNNER_TEMP/upload.jks"' EXIT
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks" 2>/dev/null \
-            || { echo "::error::MUZVIZ_UPLOAD_KEYSTORE_BASE64 is not base64."; exit 1; }
+            || { echo "::error::BEATREALMS_UPLOAD_KEYSTORE_BASE64 is not base64."; exit 1; }
           entries=$(keytool -list -keystore "$RUNNER_TEMP/upload.jks" -storepass:env STORE_PASSWORD 2>/dev/null) \
-            || { echo "::error::The keystore in MUZVIZ_UPLOAD_KEYSTORE_BASE64 does not open with MUZVIZ_UPLOAD_STORE_PASSWORD."; exit 1; }
+            || { echo "::error::The keystore in BEATREALMS_UPLOAD_KEYSTORE_BASE64 does not open with BEATREALMS_UPLOAD_STORE_PASSWORD."; exit 1; }
           found=false
           while IFS= read -r line; do
             case "$line" in *PrivateKeyEntry*) ;; *) continue ;; esac
             alias=${line%%,*}
             if [ "${alias,,}" = "${KEY_ALIAS,,}" ]; then found=true; fi
           done <<< "$entries"
-          $found || { echo "::error::The keystore has no private key under the alias in MUZVIZ_UPLOAD_KEY_ALIAS."; exit 1; }
+          $found || { echo "::error::The keystore has no private key under the alias in BEATREALMS_UPLOAD_KEY_ALIAS."; exit 1; }
           echo "Upload keystore and alias: present and well formed."
 
   # The gate every pull request runs, here on the exact commit and in this run: the release depends
@@ -229,6 +240,8 @@ jobs:
       - name: Build release AAB
         env:
           PLAY_LICENSE_KEY: ${{ vars.PLAY_LICENSE_KEY }}
+          # Empty (variable unset) builds an app that makes no purchase check; see backend/README.md.
+          VERIFY_URL: ${{ vars.VERIFY_URL }}
           N: ${{ needs.preflight.outputs.n }}
         run: |
           set -euo pipefail
@@ -288,6 +301,10 @@ jobs:
       - name: R8 ran and kept the JNI bridge and the classes built by name
         run: tools/r8-check.sh release "$AAB"
 
+      # On the bundle that is signed and uploaded, not only on the sideload APK the checks job built.
+      - name: Native libraries link and import only what the manifest approves
+        run: bash tools/native-network-gate.sh "$AAB"
+
       - name: Stage the bundle, its mapping and native symbols
         id: stage
         env:
@@ -330,10 +347,10 @@ jobs:
       # output. The certificate is then compared with the keystore's: signed, and with this key.
       - name: Sign the bundle with the upload key
         env:
-          KEYSTORE_BASE64: ${{ secrets.MUZVIZ_UPLOAD_KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.MUZVIZ_UPLOAD_STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.MUZVIZ_UPLOAD_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.MUZVIZ_UPLOAD_KEY_PASSWORD }}
+          KEYSTORE_BASE64: ${{ secrets.BEATREALMS_UPLOAD_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.BEATREALMS_UPLOAD_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.BEATREALMS_UPLOAD_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.BEATREALMS_UPLOAD_KEY_PASSWORD }}
           VERSION_NAME: ${{ needs.preflight.outputs.version_name }}
           VERSION_CODE: ${{ needs.preflight.outputs.version_code }}
           AAB_SHA256: ${{ needs.bundle.outputs.aab_sha256 }}
@@ -396,3 +413,77 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: 90
+
+  # Optional, on request only. Like the sign job: no checkout and no script from the repository,
+  # only curl, openssl and jq against the Google Play Developer API (androidpublisher v3). The
+  # release it creates is a draft; nothing reaches a tester until it is rolled out in Play Console.
+  publish:
+    name: Send the bundle to Play (draft)
+    if: github.event_name == 'workflow_dispatch' && inputs.play_track != 'none'
+    needs: [preflight, sign]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: play-release
+    permissions: {}
+    steps:
+      - name: Fetch the signed bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: beatrealms-3d-release-${{ needs.preflight.outputs.version_name }}
+          path: dist
+
+      - name: Upload the bundle and its mapping as a draft release
+        env:
+          SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          TRACK: ${{ inputs.play_track }}
+          VERSION_NAME: ${{ needs.preflight.outputs.version_name }}
+          VERSION_CODE: ${{ needs.preflight.outputs.version_code }}
+          PACKAGE: com.beatrealms3d.app
+        run: |
+          set -euo pipefail
+          [ -n "$SERVICE_ACCOUNT_JSON" ] || { echo "::error::PLAY_SERVICE_ACCOUNT_JSON is not set in the play-release environment."; exit 1; }
+          AAB="dist/BeatRealms3D-$VERSION_NAME.aab"
+          MAPPING="dist/mapping-$VERSION_NAME.txt"
+          test -f "$AAB" && test -f "$MAPPING" || { echo "::error::The sign job handed over no bundle or mapping."; exit 1; }
+          (cd dist && sha256sum -c SHA256SUMS)
+
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/sa.pem"' EXIT
+          email=$(jq -er .client_email <<< "$SERVICE_ACCOUNT_JSON")
+          jq -er .private_key <<< "$SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/sa.pem"
+          b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+          now=$(date +%s)
+          header=$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)
+          claims=$(jq -cn --arg iss "$email" --argjson iat "$now" --argjson exp "$((now + 900))" \
+            '{iss:$iss,scope:"https://www.googleapis.com/auth/androidpublisher",aud:"https://oauth2.googleapis.com/token",iat:$iat,exp:$exp}' | b64url)
+          signature=$(printf '%s.%s' "$header" "$claims" | openssl dgst -sha256 -sign "$RUNNER_TEMP/sa.pem" | b64url)
+          token=$(curl -fsS https://oauth2.googleapis.com/token \
+            --data-urlencode grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer \
+            --data-urlencode "assertion=$header.$claims.$signature" | jq -er .access_token)
+          echo "::add-mask::$token"
+
+          api="https://androidpublisher.googleapis.com/androidpublisher/v3/applications/$PACKAGE"
+          upload="https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications/$PACKAGE"
+          # Prints the reply; on an HTTP error shows Google's message and stops.
+          call() {
+            local out status
+            out=$(mktemp)
+            status=$(curl -sS -o "$out" -w '%{http_code}' -H "Authorization: Bearer $token" "$@")
+            if [ "$status" -lt 200 ] || [ "$status" -ge 300 ]; then
+              echo "::error::Play answered HTTP $status: $(jq -r '.error.message // .' "$out" 2>/dev/null | head -c 600)" >&2
+              return 1
+            fi
+            cat "$out"
+          }
+
+          edit=$(call -X POST "$api/edits" | jq -er .id)
+          uploaded=$(call -X POST -H 'Content-Type: application/octet-stream' --data-binary "@$AAB" \
+            "$upload/edits/$edit/bundles?uploadType=media" | jq -er .versionCode)
+          [ "$uploaded" = "$VERSION_CODE" ] || { echo "::error::Play read versionCode $uploaded, expected $VERSION_CODE."; exit 1; }
+          call -X POST -H 'Content-Type: application/octet-stream' --data-binary "@$MAPPING" \
+            "$upload/edits/$edit/apks/$VERSION_CODE/deobfuscationFiles/proguard?uploadType=media" > /dev/null
+          release=$(jq -cn --arg track "$TRACK" --arg name "$VERSION_NAME" --arg code "$VERSION_CODE" \
+            '{track:$track,releases:[{name:$name,versionCodes:[$code],status:"draft"}]}')
+          call -X PUT -H 'Content-Type: application/json' --data "$release" "$api/edits/$edit/tracks/$TRACK" > /dev/null
+          call -X POST "$api/edits/$edit:commit" > /dev/null
+          echo "- Sent to Play: draft release $VERSION_NAME ($VERSION_CODE) on the $TRACK track. Add the release notes and roll it out in Play Console." >> "$GITHUB_STEP_SUMMARY"

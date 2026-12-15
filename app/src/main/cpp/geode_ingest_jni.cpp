@@ -8,7 +8,7 @@
 #include "api/geode_capture_java_api.h"
 
 // The PCM ingest ring (core/audio/ingest/PcmRing): values in, values out, nothing else. The player's and
-// the mic's handles are never freed; the output mix's is freed by its owner.
+// the mic's handles are never freed.
 
 namespace {
 geode_pcm_ring* ringOf(jlong handle) { return reinterpret_cast<geode_pcm_ring*>(handle); }
@@ -143,14 +143,6 @@ JNIEXPORT jlong JNICALL Java_dev_geode_engine_bridge_IngestNative_pcmRingLive(JN
     return reinterpret_cast<jlong>(geode_pcm_ring_live());
 }
 
-JNIEXPORT jlong JNICALL Java_dev_geode_engine_bridge_IngestNative_pcmRingCreateKind(JNIEnv*, jobject, jint kind) {
-    return reinterpret_cast<jlong>(geode_pcm_ring_create_kind(kind));
-}
-
-JNIEXPORT void JNICALL Java_dev_geode_engine_bridge_IngestNative_pcmRingDestroy(JNIEnv*, jobject, jlong handle) {
-    geode_pcm_ring_destroy(ringOf(handle));
-}
-
 // The tap's buffer: a direct one read where it lies, a heap one through one bulk copy (writeHeap).
 JNIEXPORT jint JNICALL Java_dev_geode_engine_bridge_IngestNative_pcmTapWrite(JNIEnv* env, jobject, jlong handle,
                                                                             jobject buffer, jint position,
@@ -281,11 +273,6 @@ JNIEXPORT jboolean JNICALL Java_dev_geode_engine_bridge_IngestNative_micActive(J
 JNIEXPORT jlong JNICALL Java_dev_geode_engine_bridge_IngestNative_javaCapturePlayback(JNIEnv* env, jobject,
                                                                                      jobject projection, jlong ring) {
     return reinterpret_cast<jlong>(geode_java_capture_playback(env, projection, ringOf(ring)));
-}
-
-JNIEXPORT jlong JNICALL Java_dev_geode_engine_bridge_IngestNative_javaCaptureOutputMix(JNIEnv* env, jobject,
-                                                                                      jlong ring) {
-    return reinterpret_cast<jlong>(geode_java_capture_output_mix(env, ringOf(ring)));
 }
 
 JNIEXPORT void JNICALL Java_dev_geode_engine_bridge_IngestNative_javaCaptureStop(JNIEnv*, jobject, jlong handle) {

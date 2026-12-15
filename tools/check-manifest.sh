@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The promises Play and the privacy policy rest on, read from a merged manifest: INTERNET only
-# with the Cast service, no AD_ID, Play Billing present, Android TV's declarations (no required
+# The promises Play and the privacy policy rest on, read from a merged manifest:
+# no AD_ID, Play Billing present, Android TV's declarations (no required
 # hardware feature, the TV launcher entry, its banner), targetSdk at Play's floor. For the
 # release manifest also: every permission is listed in tools/release-permissions.txt.
 #
@@ -12,9 +12,6 @@ variant=${1:-debug}
 manifest=$(find app/build/intermediates -path "*merged_manifest*/$variant/*" -name AndroidManifest.xml | head -n 1)
 test -n "$manifest" || { echo "::error::merged $variant manifest not found"; exit 1; }
 echo "Merged manifest: $manifest"
-if grep -q 'android.permission.INTERNET"' "$manifest" && ! grep -q 'dev.geode.cast.CastService' "$manifest"; then
-  echo "::error::The merged manifest requests INTERNET without Cast; Cast to TV is the only internet use."; exit 1
-fi
 if grep -q 'com.google.android.gms.permission.AD_ID' "$manifest"; then
   echo "::error::The merged manifest carries AD_ID; the Advertising ID declaration says it is unused."; exit 1
 fi

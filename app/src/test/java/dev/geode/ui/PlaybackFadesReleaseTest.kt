@@ -1,0 +1,58 @@
+package dev.geode.ui
+
+import androidx.media3.common.Player
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.StandardTestDispatcher
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import java.lang.reflect.Proxy
+
+/** A session torn down mid fade-out must not leave the service's player running in silence. */
+class PlaybackFadesReleaseTest {
+    private val calls = mutableListOf<String>()
+
+    private val player =
+        Proxy.newProxyInstance(Player::class.java.classLoader, arrayOf(Player::class.java)) { _, method, _ ->
+            when (method.name) {
+                "isPlaying" -> true
+                "pause" -> calls.add("pause").let { }
+                else -> null
+            }
+        } as Player
+
+    private val host =
+        object : PlaybackFades.Host {
+            override val player: Player get() = this@PlaybackFadesReleaseTest.player
+            override val fadeMs = 200
+
+            override fun rampTo(
+                audible: Boolean,
+                ms: Int,
+            ) {
+                calls += "ramp($audible,$ms)"
+            }
+        }
+
+    @Test
+    fun `release finishes a pending pause and restores the level`() {
+        // Never advanced: the fade's own timer does not fire, as when the scope is about to be cancelled.
+        val scope = CoroutineScope(Job() + StandardTestDispatcher())
+        val fades = PlaybackFades(scope, host)
+
+        fades.togglePlayPauseFaded()
+        assertEquals(listOf("ramp(false,200)"), calls)
+
+        fades.release()
+        scope.cancel()
+        assertEquals(listOf("ramp(false,200)", "pause", "ramp(true,0)"), calls)
+    }
+
+    @Test
+    fun `release with nothing pending does nothing`() {
+        val scope = CoroutineScope(Job() + StandardTestDispatcher())
+        PlaybackFades(scope, host).release()
+        assertEquals(emptyList<String>(), calls)
+    }
+}

@@ -1,0 +1,55 @@
+# What each native library in the shipped APK/AAB links (needed = DT_NEEDED) and which
+# network-capable symbols it imports (#1534). tools/native-network-gate.sh fails the R8 smoke job
+# and the release bundle when the artifact differs from this list in either direction, so a change
+# to it is reviewed here. Format: <library> needed|import <name>; the union over both ABIs.
+# Regenerate the lines with: tools/native-network-gate.sh --print <apk or aab>
+#
+# libgeode.so's socket and resolver imports are core/cast/LiveServer (the cast's HTTP server) and
+# the statically linked libdatachannel, libjuice, usrsctp and Mbed TLS (Show on a computer).
+# syscall, dlopen and dlsym are listed because they can reach the socket API without importing it.
+libandroidx.graphics.path.so needed libc.so
+libandroidx.graphics.path.so needed libdl.so
+libandroidx.graphics.path.so needed libm.so
+libc++_shared.so import syscall
+libc++_shared.so needed libc.so
+libc++_shared.so needed libdl.so
+libc++_shared.so needed libm.so
+libgeode.so import __recvfrom_chk
+libgeode.so import accept
+libgeode.so import bind
+libgeode.so import connect
+libgeode.so import dlopen
+libgeode.so import dlsym
+libgeode.so import freeaddrinfo
+libgeode.so import getaddrinfo
+libgeode.so import getnameinfo
+libgeode.so import getsockname
+libgeode.so import getsockopt
+libgeode.so import inet_pton
+libgeode.so import listen
+libgeode.so import recvfrom
+libgeode.so import sendto
+libgeode.so import setsockopt
+libgeode.so import shutdown
+libgeode.so import socket
+libgeode.so import syscall
+libgeode.so needed libEGL.so
+libgeode.so needed libGLESv3.so
+libgeode.so needed libandroid.so
+libgeode.so needed libc++_shared.so
+libgeode.so needed libc.so
+libgeode.so needed libdl.so
+libgeode.so needed liblog.so
+libgeode.so needed libm.so
+libgeode.so needed libmediandk.so
+libgeode.so needed libnativewindow.so
+libgeode.so needed liboboe.so
+liboboe.so import dlopen
+liboboe.so import dlsym
+liboboe.so import syscall
+liboboe.so needed libOpenSLES.so
+liboboe.so needed libc++_shared.so
+liboboe.so needed libc.so
+liboboe.so needed libdl.so
+liboboe.so needed liblog.so
+liboboe.so needed libm.so

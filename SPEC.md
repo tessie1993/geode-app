@@ -16,7 +16,7 @@ BeatRealms 3D is an offline, no-account music player, real-time GPU music visual
 - Beyond the Activity: Google Cast, browser/WebRTC link, connected-display `Presentation`, PiP, home-screen widget, Quick Settings tile, playback service/MediaSession, Android Auto/TV entry points, deep links, audio-file intents, and voice search.
 - Product shell: safety/photosensitivity notice, setup, tutorial, free/Pro entitlement, trial, paywall, themes, reduced motion, accessibility, and multi-pane/adaptive layouts.
 
-The store listing advertises live wallpaper and screensaver output, but `origin/main` has no `WallpaperService`, `DreamService`, or manifest component for either. This rebuild preserves implemented behavior only; restoring wallpaper/dream requires a separate feature and surface-lifecycle design.
+The store listing does not advertise live wallpaper or screensaver output, and the app has no `WallpaperService`, `DreamService`, or manifest component for either. This rebuild preserves implemented behavior only; restoring wallpaper/dream requires a separate feature and surface-lifecycle design.
 
 ## Commands
 
@@ -28,8 +28,8 @@ Local Gradle and full suites are prohibited in this workspace. CI remains the bu
 - `./gradlew ktlintCheck --continue --stacktrace --no-daemon` — CI formatting.
 - `./gradlew :app:detekt --continue --stacktrace --no-daemon` — CI static analysis.
 - `bash tools/jni-parity-gate.sh` — local/CI JNI name parity check.
-- `bash tools/check_shaders.py <glslc>` — CI shader compilation check.
-- Instrumented journey/E2E tests — CI emulator/device gate after the suite is migrated.
+- `python3 tools/check_shaders.py <glslc>` — CI shader compilation check.
+- Instrumented journey/E2E tests — intended CI emulator/device gate; no workflow runs them today.
 
 ## Project Structure
 
@@ -39,8 +39,8 @@ Local Gradle and full suites are prohibited in this workspace. CI remains the bu
 - `app/src/main/java/dev/geode/ui/AppShell.kt`, `Crystal.kt`, `ConnectedDisplays.kt`, `StageRun.kt`, `EnginePlumbing.kt` — Compose UI and surface placement/policy.
 - `app/src/main/cpp/geode_game_activity.cpp` — direct `GameActivity_onCreate` plus `GameActivityCallbacks` host; owns native window lifecycle, with no `native_app_glue` or `android_main`.
 - `core/stage/android/StageThread.cpp`, `SwappyHost.cpp`, `EglWindow.cpp` — the one native game/render loop and ownership of GL thread, EGL, Swappy, Choreographer, and ADPF.
-- `core/viz/gl/Program.*`, `UniformCache.*`, `Renderer*`, `UiBlurPass.*`, `CompositePass.*` — typed uniform upload and pass selection.
-- `core/viz/glsl/**` — clean GLSL includes and shaders; UI policy and redundant per-pixel work removed.
+- `core/viz/gl/Program.*`, `core/viz/gl/UniformMemo.hpp`, `core/viz/Renderer*`, `core/viz/passes/UiBlurPass.*`, `core/viz/passes/CompositePass.*` — typed uniform upload and pass selection.
+- `app/src/main/assets/shaders/**` — clean GLSL includes and shaders; UI policy and redundant per-pixel work removed.
 - `app/src/androidTest/**` — redesigned whole-app journey/E2E suite for the GameActivity host.
 
 ## Code Style
@@ -50,7 +50,7 @@ Local Gradle and full suites are prohibited in this workspace. CI remains the bu
 - GameActivity 4.4.2 static Prefab library; AppCompat theme; early `libgeode.so` loading.
 - Swappy remains the only live frame-pacing authority at fixed 30 FPS. No second sleep loop or Compose refresh-rate vote.
 - No automatic FPS or quality reduction. ADPF CPU/GPU hints remain scheduling aids only.
-- Performance Tuner, when added, is process-wide, manually ticked, and never used as a game-asset cache. Its upload path is a product-visible privacy/network change: the privacy policy/store description and the Cast/browser-only network gate must be updated narrowly for the Android Performance Parameters endpoint before release.
+- Performance Tuner is not implemented. When added, it is process-wide, manually ticked, and never used as a game-asset cache. Its upload path is a product-visible privacy/network change: the store description (and a privacy policy; none exists in the repository yet) and the CI network gates (`tools/network-gate.sh` for third-party submodules, `tools/native-network-gate.sh` for native library symbols) must be updated narrowly for the Android Performance Parameters endpoint before release.
 - GLSL is limited to pixel/shader math. UI/layout/policy calculations stay in Kotlin/C++ and cross as typed uniforms.
 
 ## Rendering Boundary
@@ -139,15 +139,15 @@ Must not:
 - One frame budget remains derived in `core/stage/SwapPace.hpp`.
 - ADPF work hints report CPU/GPU frame work and never change FPS or quality.
 - Game Mode config opts out of FPS override and downscaling; the app does not advertise adaptive Game Mode quality/FPS behavior.
-- Performance Tuner uses manual ticks, one process-wide controller, lifecycle reporting, and loading groups. It does not add per-frame JNI or cache game assets.
+- Performance Tuner (not implemented yet) is to use manual ticks, one process-wide controller, lifecycle reporting, and loading groups. It must not add per-frame JNI or cache game assets.
 - Loading, shader compile/link/cache, render CPU/GPU, swap wait, and present interval telemetry are separated and measurable.
 
 ## Testing Strategy
 
 ### Current baseline and migration risks
 
-- The instrumented suite contains 33 Kotlin files, 23 test classes, 10 helpers, and 65 `@Test` methods.
-- Nine test classes launch `MainActivity` through `createAndroidComposeRule<MainActivity>()`; tour/store rules also use concrete `ActivityScenarioRule<MainActivity>` aliases.
+- The instrumented suite lives under `app/src/androidTest`.
+- Its Activity-launching test classes use `createAndroidComposeRule<GeodeGameActivity>()`; tour/store rules use concrete `ActivityScenarioRule<GeodeGameActivity>` aliases. No test references `MainActivity`.
 - Current coverage is strong for Compose semantics, navigation, dialogs, controls, playback service behavior, and offscreen EGL smoke tests.
 - Current coverage does not prove native surface creation, first-frame presentation, surface destruction, GameActivity input delivery, real Activity recreation with surface reattachment, runtime rotation, multi-window, second-display reparenting, full export output, or Cast lifecycle.
 - PiP coverage is observational rather than assertive.
@@ -177,7 +177,7 @@ Must not:
 - Migrate all `MainActivity`/Compose rule assumptions to `GeodeGameActivity` and its direct native callback host.
 - Cover first run, player/library, visuals/gestures, customize/presets, studio/export, settings, deep links, audio intents, voice search, PiP, rotation/multi-window, second display, Cast, recording, playback backgrounding, widgets/tiles, and process recreation where feasible.
 - Prefer semantic/user-visible assertions; avoid Activity implementation details except in host-contract tests.
-- CI runs the migrated instrumented suite on an emulator; physical-device validation remains user-controlled.
+- CI is to run the migrated instrumented suite on an emulator; no workflow does today (`.github/workflows` holds only `build-lint.yml`, `merge-release.yml`, and `release.yml`). Physical-device validation remains user-controlled.
 
 ### Release
 
@@ -194,7 +194,7 @@ Must not:
 - Real GameActivity surface adoption and Compose sibling overlay.
 - Direct GameActivity callback host, StageSurfaceController adaptation, and second-display reparenting.
 - Fixed-30 Swappy/Choreographer/ADPF/Game Mode contract.
-- Process-wide Performance Tuner and detailed loading/shader/render telemetry.
+- Process-wide Performance Tuner (not implemented yet) and detailed loading/shader/render telemetry.
 - UI/renderer/GLSL separation and redundant pixel-work removal.
 - Whole-app E2E/instrumented suite redesign and CI wiring.
 - Focused host, uniform, shader, lifecycle, and release tests.
@@ -217,7 +217,7 @@ Must not:
 3. Live rendering is fixed 30 FPS with one pacing authority and one-frame budget.
 4. UI-derived values are resolved outside GLSL; shaders read typed precomputed uniforms.
 5. Redundant per-pixel LUT/palette/invariant computations and inactive-feature work are removed.
-6. Performance Tuner and telemetry are process-wide, manual, and free of per-frame JNI/game-asset caching.
-7. The entire journey/E2E suite is migrated and CI-gated.
+6. Performance Tuner and telemetry are process-wide, manual, and free of per-frame JNI/game-asset caching. (Not met: Performance Tuner is not implemented.)
+7. The entire journey/E2E suite is migrated and CI-gated. (Not met: no CI workflow runs the instrumented suite.)
 8. JNI/R8/16 KB/release checks pass in CI.
 9. No PR is merged without explicit user approval.

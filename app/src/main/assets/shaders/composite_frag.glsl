@@ -1,5 +1,6 @@
 #version 300 es
 precision highp float;
+precision highp int;
 // GLSL ES 3.00 defaults fragment sampler2D to LOWP (range [-2,2), ~8
 // fraction bits). uTexA/uTexB hold HDR scene colour; on GPUs honoring
 // sampler precision (Mali) every read is clamped and quantized. (uFlow

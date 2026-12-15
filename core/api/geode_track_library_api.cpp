@@ -151,6 +151,13 @@ const char* geode_track_library_apply_fresh(const char* text, const char* const*
     return nullptr;
 }
 
+const char* geode_track_library_remove_under_tree(const char* text, const char* tree_uri) try {
+    thread_local std::string out;
+    return hold(out, editWire(removeTracksUnderTree(textOf(text), textOf(tree_uri))));
+} catch (...) {
+    return nullptr;
+}
+
 const char* geode_track_tag_fallbacks(const char* const* files, const long long* sizes, int count,
                                       const char* untitled) try {
     thread_local std::string out;

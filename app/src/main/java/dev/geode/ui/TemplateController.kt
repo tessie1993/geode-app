@@ -123,4 +123,6 @@ internal class TemplateController(
     }
 
     fun shareLink(template: VideoTemplate): String? = templates.shareLink(template)
+
+    suspend fun stageForShare(template: VideoTemplate): java.io.File? = templates.stageForShare(template)
 }

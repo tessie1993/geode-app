@@ -672,6 +672,8 @@ slider_map_test | stub | core/tests/slider_map_test.cpp core/api/geode_slider_ap
 # The Customize panel's nine categories, their sections and per-category roll and reset (core/viz/panel/CustomizeMap).
 customize_test | core | core/tests/customize_test.cpp core/viz/panel/CustomizeMap.cpp core/viz/panel/ParamRandomizer.cpp \
     core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp | core/tests/customize.txt
+customize_keep_basics_test | core | core/tests/customize_keep_basics_test.cpp core/viz/panel/CustomizeMap.cpp core/viz/panel/ParamRandomizer.cpp \
+    core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp |
 
 # --- Customize rows host tests
 # What Customize draws (core/viz/panel/CustomizeRows, PanelText, StyleNames, PalettePanel): each control's widget, words,
@@ -727,6 +729,12 @@ analysis_thread_test | mt | core/tests/analysis_thread_test.cpp core/sound/hop/A
 # --- Analysis thread (ThreadSanitizer)
 analysis_thread_tsan | tsan | core/tests/analysis_thread_test.cpp core/sound/hop/AnalysisThread.cpp core/sound/*.cpp \
     core/audio/ingest/PcmRing.cpp |  | TSAN_OPTIONS="halt_on_error=1 second_deadlock_stack=1"
+
+# --- The other threaded tests that build with the plain include path
+live_client_tsan | tsan | @live_client_test | | TSAN_OPTIONS="halt_on_error=1 second_deadlock_stack=1"
+command_queue_tsan | tsan | @command_queue_test | | TSAN_OPTIONS="halt_on_error=1 second_deadlock_stack=1"
+output_fifo_tsan | tsan | @output_fifo_test | | TSAN_OPTIONS="halt_on_error=1 second_deadlock_stack=1"
+frame_blend_tsan | tsan | @frame_blend_test | | TSAN_OPTIONS="halt_on_error=1 second_deadlock_stack=1"
 
 @group asan
 

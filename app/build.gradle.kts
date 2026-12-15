@@ -48,6 +48,13 @@ val hasReleaseSigning =
 val playLicenseKey =
     ((findProperty("muzviz.playLicenseKey") as String?) ?: System.getenv("PLAY_LICENSE_KEY").orEmpty()).trim()
 
+// The deployed verifyPurchase function (backend/README.md). Empty, the default, means the app has no
+// purchase verification request in it to make.
+val verifyUrl = ((findProperty("muzviz.verifyUrl") as String?) ?: System.getenv("VERIFY_URL").orEmpty()).trim()
+if (verifyUrl.isNotEmpty() && !Regex("https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?").matches(verifyUrl)) {
+    throw GradleException("muzviz.verifyUrl / VERIFY_URL must be a plain https:// URL, not '$verifyUrl'.")
+}
+
 android {
     namespace = "dev.geode"
     // 37 is the floor the Compose 1.12 / lifecycle 2.11 / hilt-navigation 1.4
@@ -83,6 +90,7 @@ android {
         // used to check purchase signatures on the device. Public, not a secret; with it empty
         // every real purchase is refused (only fake billing passes). Supplied as the muzviz.playLicenseKey property or PLAY_LICENSE_KEY env variable.
         buildConfigField("String", "PLAY_LICENSE_KEY", "\"$playLicenseKey\"")
+        buildConfigField("String", "VERIFY_URL", "\"$verifyUrl\"")
     }
 
     signingConfigs {

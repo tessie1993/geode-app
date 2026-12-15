@@ -9,13 +9,10 @@ policy sources, `pages.yml` and the Store assets workflow are not in the reposit
 
 ## 1. Before you start
 
-- [ ] Fill the placeholder `CONTACT_EMAIL` in `docs/privacy-policy.md`,
-      `app/src/main/assets/privacy_policy.md` (identical to the first; a unit test checks) and
-      `docs/privacy-policy.html`, in one PR, and merge it.
-- [ ] Turn on GitHub Pages (repository Settings › Pages › Source: GitHub Actions). `pages.yml`
-      publishes on the next push to `main`. Open the privacy policy URL from the header of
-      `.github/workflows/pages.yml` and check it shows the new text. (Pages on a private
-      repository needs a paid GitHub plan; otherwise host the same HTML anywhere public.)
+- [ ] Write a privacy policy and host it at a public URL. None is in the repository today: no
+      policy text, no copy in the app's assets, no test for one and no `pages.yml` to publish it.
+      (GitHub Pages on a private repository needs a paid GitHub plan; otherwise host the HTML
+      anywhere public.)
 - [ ] A Google Play developer account (play.google.com/console, one-time fee, identity
       verification). Note whether it is a **personal** or an **organisation** account: it
       decides step 6.
@@ -58,10 +55,10 @@ environment allows.
 
 ```bash
 base64 -w0 beatrealms-upload.jks > upload.b64        # macOS: base64 -i beatrealms-upload.jks > upload.b64
-gh secret set MUZVIZ_UPLOAD_KEYSTORE_BASE64 --env play-release < upload.b64
-gh secret set MUZVIZ_UPLOAD_STORE_PASSWORD --env play-release    # prompts; paste the keystore password
-gh secret set MUZVIZ_UPLOAD_KEY_ALIAS --env play-release --body upload
-gh secret set MUZVIZ_UPLOAD_KEY_PASSWORD --env play-release      # prompts; paste the key password
+gh secret set BEATREALMS_UPLOAD_KEYSTORE_BASE64 --env play-release < upload.b64
+gh secret set BEATREALMS_UPLOAD_STORE_PASSWORD --env play-release    # prompts; paste the keystore password
+gh secret set BEATREALMS_UPLOAD_KEY_ALIAS --env play-release --body upload
+gh secret set BEATREALMS_UPLOAD_KEY_PASSWORD --env play-release      # prompts; paste the key password
 gh variable set PLAY_LICENSE_KEY --body '<the Base64 key from step 3>'
 rm upload.b64
 ```
@@ -78,6 +75,14 @@ exist as repository secrets, delete them there once the environment has them.)
       `mapping-<version>.txt`, the native symbols and `SHA256SUMS` (`gh run download <run id>`).
       The run's summary shows the upload certificate's SHA-256; it must be the one Play Console
       shows under Test and release › App integrity › Upload key certificate.
+
+- [ ] Optional, from the second bundle on: let the run send the bundle to Play itself. In Google
+      Cloud create a service account and a JSON key; in Play Console › Users and permissions
+      invite its email with **Release to testing tracks** on this app; then
+      `gh secret set PLAY_SERVICE_ACCOUNT_JSON --env play-release < key.json` and delete the
+      file. Run the workflow with **play_track = internal**: the signed bundle and its mapping
+      arrive as a **draft** release on the internal track, which you still roll out in Play
+      Console. Not yet run against Play; the first bundle of a new app goes in by hand (step 5).
 
 ## 5. Internal testing (first upload)
 
@@ -108,11 +113,11 @@ exist as repository secrets, delete them there once the environment has them.)
 | Console page | Fill from |
 |---|---|
 | Grow users › Store presence › Main store listing: name, short and full description | `fastlane/metadata/android/en-US/title.txt`, `short_description.txt`, `full_description.txt` |
-| Same page › Graphics: icon, feature graphic (with alt text), screenshots | `docs/brand/beatrealms-icon-512.png`, `docs/brand/beatrealms-feature-graphic-1024x500.png`, [screenshots.md](screenshots.md) (run the **Store assets** workflow for the screenshots) |
-| Store settings: category, tags, contact email, website | [category-tags.md](category-tags.md) |
-| App content › Privacy policy | the Pages URL checked in step 1 |
-| App content › App access, Ads, Content rating, Target audience, News, Health apps, Government, Financial, Advertising ID | [content-rating.md](content-rating.md) |
-| App content › Data safety | [data-safety.md](data-safety.md) |
+| Same page › Graphics: icon, feature graphic (with alt text), screenshots | `fastlane/metadata/android/en-US/images/icon.png`, `fastlane/metadata/android/en-US/images/featureGraphic.png`; no screenshots are in the repository today |
+| Store settings: category, tags, contact email, website | yours (no page for it in the repository today) |
+| App content › Privacy policy | the public URL from step 1 |
+| App content › App access, Ads, Content rating, Target audience, News, Health apps, Government, Financial, Advertising ID | yours (no page for it in the repository today) |
+| App content › Data safety | yours (no page for it in the repository today) |
 | App content › Foreground service permissions (one video per type, unlisted on YouTube) | [permissions.md](permissions.md) |
 | Monetize › the Pro product's price and countries | yours |
 

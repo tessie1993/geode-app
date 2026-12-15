@@ -169,9 +169,6 @@ object CastNative {
     /** What the shell last saw of the stage (the `StageNative.STAGE_*` bits), kept for the process; any thread. */
     external fun castRenderSetStageFlags(flags: Int)
 
-    /** The phone's output-mix ring while the app hears other apps, 0 for the player's; kept for the process. */
-    external fun castRenderSetDeviceRing(ring: Long)
-
     /** [castWatch]'s verdicts (GEODE_CAST_WATCH_*). */
     const val CAST_WATCH_WAIT = 0
     const val CAST_WATCH_READY = 1

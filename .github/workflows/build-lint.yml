@@ -1,6 +1,6 @@
 name: Build and lint
 
-# The pull-request and merged-commit gate: native/network/shader checks, the debug APK,
+# The pull-request and merged-commit gate: native/submodule/shader checks, the debug APK,
 # the manifest and library promises, JVM unit tests, and the Kotlin/Android linters; beside it,
 # an R8 build with the packaged GameActivity/JNI/16 KB checks, so a change that breaks under
 # minification or packaging fails here and not in release.yml.
@@ -41,7 +41,10 @@ jobs:
       - name: Network gate regression test
         run: bash tools/network-gate-test.sh
 
-      - name: Only cast reaches the network
+      - name: Native network gate regression test
+        run: bash tools/native-network-gate-test.sh
+
+      - name: Submodules are the reviewed ones
         run: bash tools/network-gate.sh
 
       - name: Asset fetch allowlist regression test
@@ -56,6 +59,9 @@ jobs:
 
       - name: Native host tests
         run: bash tools/host-tests.sh main
+
+      - name: Native host tests under ThreadSanitizer, and the sound golden
+        run: bash tools/host-tests.sh tsan golden
 
       # Pull requests and manual runs read the shared cache but never replace it.
       - name: Set up the Android build
@@ -106,18 +112,17 @@ jobs:
       - name: Check the merged manifest against the app's promises
         run: tools/check-manifest.sh
 
-      # Cast is the app's only internet use. This reads what Gradle resolves for the release build.
-      # Firebase by product: Cast's own logging (datatransport) brings firebase-encoders, which only
-      # serialises its anonymous log records and opens no connection (Data safety declares it).
-      # No WebRTC SDK from Maven: Show on a computer uses the native libdatachannel submodule.
-      - name: No networking, analytics or ads SDK in the release build
+      # The Data safety form declares no analytics, ads or crash reporting. This reads what Gradle
+      # resolves for the release build. Firebase by product: Cast's own logging (datatransport) brings
+      # firebase-encoders, which only serialises its anonymous log records and opens no connection.
+      - name: No analytics, ads or crash-reporting SDK in the release build
         if: success() || failure()
         run: |
           set -euo pipefail
           deps=$(./gradlew :app:dependencies --configuration releaseRuntimeClasspath --no-daemon -q)
-          banned='okhttp|retrofit|ktor|cronet|volley|firebase-(analytics|crashlytics|messaging|perf|config|installations|auth|firestore|database|storage|appcheck|inappmessaging|dynamic-links|ml)|play-services-ads|play-services-measurement|play-services-analytics|crashlytics|sentry|appsflyer|adjust|webrtc|libjingle|io\.getstream|livekit|twilio|agora|org\.jitsi'
+          banned='firebase-(analytics|crashlytics|messaging|perf|config|installations|auth|firestore|database|storage|appcheck|inappmessaging|dynamic-links|ml)|play-services-ads|play-services-measurement|play-services-analytics|crashlytics|sentry|bugsnag|appsflyer|adjust|amplitude|mixpanel'
           if echo "$deps" | grep -iE "$banned"; then
-            echo "::error::A networking, analytics or ads SDK is in the release build; Cast to TV is the only internet use."; exit 1
+            echo "::error::An analytics, ads or crash-reporting SDK is in the release build; the Data safety form declares none."; exit 1
           fi
 
       # A red unit test fails the pull request here, not a day later in a manual run.
@@ -230,6 +235,12 @@ jobs:
       # alignment. This is deliberately not a device smoke test.
       - name: Verify packaged GameActivity/JNI symbols and 16 KB alignment
         run: bash tools/native-packaging-gate.sh app/build/outputs/apk/sideload/app-sideload.apk
+
+      # What the linker produced, against tools/native-network-manifest.txt: a library that gains a
+      # dependency or a socket import fails until the manifest is changed in review (#1534).
+      - name: Native libraries link and import only what the manifest approves
+        if: success() || (failure() && steps.sideload.outcome == 'success')
+        run: bash tools/native-network-gate.sh app/build/outputs/apk/sideload/app-sideload.apk
 
       # AGP 9.5.1 provides the standalone analyzer task. Run it even if the packaging gate
       # above failed, but do not start another Gradle invocation after a failed build.

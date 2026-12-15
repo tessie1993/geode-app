@@ -48,6 +48,11 @@ class TrackLibraryTest {
             text: String,
             fresh: List<TrackLibrary.Fresh>,
         ) = edit(text, changed)
+
+        override fun removeUnderTree(
+            text: String,
+            treeUri: String,
+        ) = edit(text, changed)
     }
 
     private fun library(rules: TrackLibrary.Rules): TrackLibrary {
@@ -85,6 +90,15 @@ class TrackLibraryTest {
         val library = library(stand(changed = false, written = "{new}"))
         assertEquals(held, library.applyFreshTitles(listOf(TrackLibrary.Fresh("content://a", "A", ""))))
         assertFalse(file.exists())
+    }
+
+    @Test
+    fun removingAFoldersTracksWritesOnlyWhenNativeDroppedSome() {
+        file.writeText("ok")
+        library(stand(changed = false, written = "{new}")).removeUnderTree("content://docs/tree/a")
+        assertEquals("ok", file.readText())
+        assertEquals(held, library(stand(changed = true, written = "{new}")).removeUnderTree("content://docs/tree/a"))
+        assertEquals("{new}", file.readText())
     }
 
     @Test

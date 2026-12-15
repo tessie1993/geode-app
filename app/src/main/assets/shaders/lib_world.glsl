@@ -924,7 +924,8 @@ vec3 worldRender(vec3 ro, vec3 rd, float budget, float jitter) {
                 float pattern = mix(1.0, 2.0 * detail, WG_TEX_EMIT);
                 vec3 l = normalize(uCamBasis[1] * 0.8 - rd * 0.6 + vec3(0.0, 0.3, 0.0));
                 float diff = max(dot(n, l), 0.0);
-                float rim = pow(1.0 - max(dot(n, -rd), 0.0), 3.0);
+                float rimBase = 1.0 - clamp(dot(n, -rd), 0.0, 1.0);
+                float rim = rimBase * rimBase * rimBase;
                 float occ = clamp(1.0 - used / max(budget, 1.0), 0.15, 1.0) * clamp(0.35 + sqrt(trap.w) * 0.5, 0.25, 1.0);
                 // The far ground is seen at a grazing angle, where the rim would light all of it: damp it there.
                 surf = base * (0.12 + 1.0 * diff) * occ + base * rim * 0.45 * WG_EMISSION * pattern * (1.0 - 0.7 * ground);
@@ -933,7 +934,7 @@ vec3 worldRender(vec3 ro, vec3 rd, float budget, float jitter) {
                 float gloss = ground * WG_FLOOR_GLOSS;
                 if (gloss > 0.02) {
                     // A glossy ground: Schlick's fresnel weighs what it mirrors, more at grazing angles.
-                    float fres = 0.04 + 0.96 * pow(1.0 - max(dot(n, -rd), 0.0), 5.0);
+                    float fres = 0.04 + 0.96 * pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 5.0);
                     mix_ = gloss * (0.25 + 0.75 * fres);
                     o = hp + n * 0.01;
                     dir = reflect(rd, n);

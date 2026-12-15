@@ -94,7 +94,7 @@ void CurlFlowScene::simulate() {
         glUniform2f(fieldUniforms_.loc(Uniform::uInvRes), 1.0f / static_cast<float>(fld.width()), 1.0f / static_cast<float>(fld.height()));
         glUniform1f(fieldUniforms_.loc(Uniform::uAspect), aspect_);
         glUniform1f(fieldUniforms_.loc(Uniform::uTime), noiseTime_);
-        glUniform1f(fieldUniforms_.loc(Uniform::uFreq), 1.2f * (0.5f + std::clamp(params_.turbulence, 0.1f, 2.0f)));
+        glUniform1f(fieldUniforms_.loc(Uniform::uFreq), 1.2f * (0.6f + std::clamp(params_.turbulence, 0.0f, 1.5f) * (1.4f / 1.5f)));
         glUniform1f(fieldUniforms_.loc(Uniform::uDetail), std::clamp(live::treble(f) * 3.0f + pcmKick_ * 0.8f, 0.0f, 1.5f));
         glUniform1f(fieldUniforms_.loc(Uniform::uAmp), fluid::curl::fieldAmp(params_.audioDrive) * (1.0f + pcmKick_ * 0.35f));
         glUniform2f(fieldUniforms_.loc(Uniform::uPeriod), 0.0f, 0.0f);

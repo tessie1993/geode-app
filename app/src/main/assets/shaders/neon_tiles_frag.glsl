@@ -88,7 +88,7 @@ vec3 gEye;
 
 vec2 kaleido(vec2 p, float n) {
     float w = NT_TAU / n;
-    float a = mod(atan(p.y, p.x), w);
+    float a = mod((abs(p.y) + abs(p.x) > 0.0 ? atan(p.y, p.x) : 0.0), w);
     a = abs(a - 0.5 * w);
     return length(p) * vec2(cos(a), sin(a));
 }
@@ -206,7 +206,7 @@ float marchHall(vec3 ro, vec3 rd, float tMax, float budget, out float used) {
 }
 
 float neon(float d, float w) {
-    return smoothstep(w, 0.0, abs(d)) + 0.25 * smoothstep(w * 6.0, 0.0, abs(d));
+    return (1.0 - smoothstep(0.0, w, abs(d))) + 0.25 * (1.0 - smoothstep(0.0, w * 6.0, abs(d)));
 }
 
 float gWidth;

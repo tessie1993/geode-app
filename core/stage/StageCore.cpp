@@ -97,8 +97,7 @@ void StageCore::drawPaced() {
     deriveBudget(p.periodNs, p.swapPaces);
     if (!p.swapPaces) {
         // No Swappy holds the frame to its slot: the stage keeps the rate itself, on the vsyncs it lands on.
-        const bool redrawOwed = seenRedrawSeq_ > appliedRedrawSeq_;
-        if (!redrawOwed && !vsyncDraws(p.desiredNs, lastVsyncNs_, budget_.budgetNs, budget_.periodNs)) {
+        if (!vsyncDraws(p.desiredNs, lastVsyncNs_, budget_.budgetNs, budget_.periodNs)) {
             vsyncWait_ = true;
             port_.wakeAtVsync();
             return;

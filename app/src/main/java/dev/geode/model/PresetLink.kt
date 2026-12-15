@@ -45,7 +45,17 @@ object ImportLimits {
      */
     const val MAX_LINK_BODY_BYTES: Int = 512 * 1024
 
+    /** core/viz/modulation/ReactionText.hpp, kMaxTextBytes and kMaxLines: past either, native reads no route list. */
+    const val MAX_REACTION_TEXT_BYTES: Int = 256 * 1024
+    const val MAX_REACTION_LINES: Int = 2048
+
     fun acceptsShader(shader: String?): Boolean = shader == null || shader.length <= MAX_SHADER_CHARS
+
+    /** Whether reaction routes from outside (a backup) are small enough to store and hand to native. */
+    fun acceptsReactionText(text: String): Boolean =
+        text.length <= MAX_REACTION_TEXT_BYTES &&
+            text.count { it == '\n' } <= MAX_REACTION_LINES &&
+            text.toByteArray(Charsets.UTF_8).size <= MAX_REACTION_TEXT_BYTES
 
     /** [raw] trimmed and held to [MAX_NAME_CHARS], never ending on half a surrogate pair. */
     fun boundedName(raw: String): String {

@@ -24,10 +24,7 @@ struct JavaCaptureFormat {
 // record. Caller's thread (attached).
 std::unique_ptr<CaptureReader> playbackCaptureReader(JNIEnv* env, jobject projection, JavaCaptureFormat* format);
 
-// The output mix: a Visualizer on audio session 0, its largest capture size cut to maxBytes, scaled as played,
-// enabled here and polled with getWaveForm at its fastest capture rate; end disables and releases it. Null when
-// the platform refuses it (no permission, a device without it, another app holding it). Caller's thread
-// (attached).
-std::unique_ptr<CaptureReader> outputMixReader(JNIEnv* env, int maxBytes, JavaCaptureFormat* format);
+// There is no reader for the output mix (a Visualizer on audio session 0): it hears every app, the ones that
+// opted out of playback capture included, so a capture the platform hands silence for stays silent.
 
 }  // namespace geode::audio::ingest

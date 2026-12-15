@@ -21,6 +21,18 @@ export function sha256(value: string): string {
   return createHash("sha256").update(value).digest("hex");
 }
 
+// Marks the hash of an install that proved it holds its key. Never a hex digit, so no hash of a
+// caller-chosen installId can pass for one.
+const PROVEN_INSTALL_PREFIX = "k";
+
+export function provenInstallHash(publicKeyDer: Buffer): string {
+  return PROVEN_INSTALL_PREFIX + sha256(publicKeyDer.toString("base64")).slice(0, 32);
+}
+
+function isProvenInstall(hash: string): boolean {
+  return hash.startsWith(PROVEN_INSTALL_PREFIX);
+}
+
 export function purchaseRef(db: Firestore, purchaseToken: string): DocumentReference {
   return db.collection("purchases").doc(sha256(purchaseToken));
 }
@@ -65,7 +77,10 @@ export interface PurchaseUpdate {
   voidedAtMs?: number;
   /** Already hashed. Counted once per purchase, and marked as seen now. */
   installHash?: string;
-  /** Above 0: a new install is refused, not recorded, while this many others are in recent use. */
+  /**
+   * Above 0: a new install is refused, not recorded, while this many others are in recent use.
+   * Only proven installs (`provenInstallHash`) count or get in; an installId the caller made up does neither.
+   */
   installCap?: number;
 }
 
@@ -99,7 +114,9 @@ export async function writePurchase(
     const hash = update.installHash;
     const isNew = hash !== undefined && !installs.includes(hash);
     // Decided inside the transaction, so two installs arriving together cannot both take the last slot.
-    const installRefused = isNew && (update.installCap ?? 0) > 0 && installs.length >= update.installCap!;
+    const cap = update.installCap ?? 0;
+    const held = installs.filter(isProvenInstall).length;
+    const installRefused = hash !== undefined && cap > 0 && (!isProvenInstall(hash) || (isNew && held >= cap));
     // Capped so a widely shared token cannot grow the document; the count then reads "50 or more".
     if (isNew && !installRefused && installs.length < MAX_RECORDED_INSTALLS) installs.push(hash);
     data.installs = installs;

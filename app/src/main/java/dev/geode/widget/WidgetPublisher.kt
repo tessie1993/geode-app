@@ -57,6 +57,8 @@ class WidgetPublisher(
                 context: Context,
                 intent: Intent,
             ) {
+                // Registered unexported for one protected system action; anything else is not that broadcast.
+                if (intent.action != Intent.ACTION_SCREEN_ON) return
                 if (player.isPlaying) refreshProgress(advanceTick = false)
             }
         }

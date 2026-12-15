@@ -229,6 +229,8 @@ jobs:
       - name: Build release AAB
         env:
           PLAY_LICENSE_KEY: ${{ vars.PLAY_LICENSE_KEY }}
+          # Empty (variable unset) builds an app that makes no purchase check; see backend/README.md.
+          VERIFY_URL: ${{ vars.VERIFY_URL }}
           N: ${{ needs.preflight.outputs.n }}
         run: |
           set -euo pipefail

@@ -10,8 +10,8 @@ import dev.geode.data.WriteCoalescer
 import dev.geode.engine.bridge.VizNative
 import dev.geode.viz.BackgroundImage
 import dev.geode.viz.BackgroundPixels
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -141,18 +141,13 @@ internal class BackgroundController(
                 // A slider still mid-drag cancels this delay (redecodeJob?.cancel() above) before
                 // it ever reaches the decode itself, so a fast drag never queues more than one.
                 if (debounceMs > 0) delay(debounceMs)
-                var outOfMemory = false
-                val decoded =
-                    try {
+                val attempt =
+                    runCatching {
                         BackgroundImage.decode(application, Uri.parse(uri), renderWidth, renderHeight, p.blurRadius, p.dim)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: OutOfMemoryError) {
-                        outOfMemory = true
-                        null
-                    } catch (e: Exception) {
-                        null
                     }
+                (attempt.exceptionOrNull() as? CancellationException)?.let { throw it }
+                val decoded = attempt.getOrNull()
+                val outOfMemory = attempt.exceptionOrNull() is OutOfMemoryError
                 withContext(Dispatchers.Main.immediate) {
                     // A newer pick/resize/pref change already started its own decode; this one is stale.
                     if (generation != decodeGeneration) return@withContext

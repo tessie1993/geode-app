@@ -213,7 +213,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: apk-v${{ steps.number.outputs.base }}.${{ steps.number.outputs.n }}
         run: |
-          DRAFT=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || echo none)
+          # Only "not found" means there is no release; any other failure says nothing, so the tag stays.
+          if ! DRAFT=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>&1); then
+            if grep -qi 'release not found' <<< "$DRAFT"; then
+              DRAFT=none
+            else
+              echo "::warning::Could not read the release for $TAG ($DRAFT); leaving the tag."
+              exit 0
+            fi
+          fi
           if [ "$DRAFT" = false ]; then
             echo "$TAG has a published release; keeping it."
           elif [ "$DRAFT" = true ]; then

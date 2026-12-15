@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.currentTime
@@ -179,9 +180,11 @@ class HttpServerVerifierTest {
     @Test
     fun `cancelling the caller cancels the request`() =
         runTest {
-            val asking = async { verifier(Transport(Unit)).check(token) }
+            val transport = Transport(Unit)
+            val asking = async { verifier(transport).check(token) }
             runCurrent()
-            asking.cancel()
+            assertEquals(1, transport.sent.size)
+            asking.cancelAndJoin()
             assertThrows(CancellationException::class.java) { asking.getCompleted() }
         }
 
@@ -245,14 +248,11 @@ class HttpServerVerifierTest {
 
     private companion object {
         /** A request this code built; backend/functions/test/verify.test.ts sends the same text to the function. */
-        const val BACKEND_FIXTURE = "FIXTURE"
+        const val BACKEND_FIXTURE =
+            """{"packageName":"com.beatrealms3d.app","productId":"beatrealms3d_pro",""" +
+                """"purchaseToken":"abcdefghijklmnop.AO-J1Oz_example-purchase-token_0123456789",""" +
+                """"installKey":"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8a1vn9506lTB/kopFihiHjJ2W965qDROnOTeZJg+PTkEb/UmL2yo1RkpMXttN0YcNM3RJvAev29ltFylalLV7w==",""" +
+                """"installSignedAt":1796212800000,""" +
+                """"installSignature":"MEUCIQCkqEPtYZNWJw3V1UJiM9GjGpozWYyOoHnkIYVHfc9PEgIgSLyzSLKme/hdkRHuLNpRDHJqfZoZUM7tb/a43h0SFoI="}"""
     }
-
-    @Test
-    fun `prints a fixture`() =
-        runTest {
-            val transport = Transport(entitled)
-            verifier(transport, SoftwareKey()).check(token)
-            println("FIXTURE>>" + transport.sent.single().second)
-        }
 }

@@ -267,6 +267,24 @@ describe("verifyPurchase", () => {
     expect(play.getPurchase).toHaveBeenCalledTimes(1);
   });
 
+  it("accepts the install proof the Android app builds", async () => {
+    // Built by the app's HttpServerVerifier with a software P-256 key; HttpServerVerifierTest.kt holds the same text.
+    const fromTheApp =
+      '{"packageName":"com.beatrealms3d.app","productId":"beatrealms3d_pro",' +
+      '"purchaseToken":"abcdefghijklmnop.AO-J1Oz_example-purchase-token_0123456789",' +
+      '"installKey":"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8a1vn9506lTB/kopFihiHjJ2W965qDROnOTeZJg+PTkEb/UmL2yo1RkpMXttN0YcNM3RJvAev29ltFylalLV7w==",' +
+      '"installSignedAt":1796212800000,' +
+      '"installSignature":"MEUCIQCkqEPtYZNWJw3V1UJiM9GjGpozWYyOoHnkIYVHfc9PEgIgSLyzSLKme/hdkRHuLNpRDHJqfZoZUM7tb/a43h0SFoI="}';
+    const { post, clock, db } = setup({ maxInstallsPerToken: 1 });
+    expect(JSON.parse(fromTheApp).installSignedAt).toBe(clock.ms);
+    const res = await post(JSON.parse(fromTheApp), { rawBody: Buffer.from(fromTheApp) });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ entitled: true, state: "purchased" });
+    expect(db.docs.get(`purchases/${sha256(TOKEN)}`)).toMatchObject({ installCount: 1 });
+    const tampered = fromTheApp.replace("MEUCIQCk", "MEUCIQCl");
+    expect((await post(JSON.parse(tampered))).status).toBe(400);
+  });
+
   it("does not count installs recorded from a bare installId towards a cap turned on later", async () => {
     const { verify, clock, deps, db } = setup();
     for (const installId of ["install-aaaaaaaaaaaa", "install-bbbbbbbbbbbb"]) await verify({ installId });

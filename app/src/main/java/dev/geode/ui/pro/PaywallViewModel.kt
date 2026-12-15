@@ -102,7 +102,7 @@ class PaywallViewModel
 
         private val debug: Flow<DebugBillingUiState?> =
             fake?.let { f ->
-                combine(f.isProStream(), f.nextOutcome, f.hasPending, f.testerUnlocked) { owned, next, pending, unlocked ->
+                combine(billing.isProStream(), f.nextOutcome, f.hasPending, f.testerUnlocked) { owned, next, pending, unlocked ->
                     DebugBillingUiState(owned, next, pending, unlocked)
                 }
             } ?: flowOf(null)

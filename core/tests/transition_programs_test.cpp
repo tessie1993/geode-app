@@ -1050,6 +1050,16 @@ void aNewSurfaceAnswersNoOldRequest() {
     check(gone.answers == 1 && gone.got.count(99) == 0, "a cancelled request is not answered");
     gone.release();
     check(fake::gl.programs.empty(), "and its program does not stay in the stager");
+
+    // Morph World retargeting while its parts compile: the first build is cancelled with nothing else asked for.
+    const auto first = programs.request("first", kVert, PassPrograms::frag(98), [&](GLuint, const std::string&) { ++gone.answers; });
+    const auto second = programs.request("second", kVert, PassPrograms::frag(97), [&](GLuint, const std::string&) { ++gone.answers; });
+    programs.step(0.0, kSlice);
+    check(fake::gl.programs.size() == 1, "one of the two is compiled and waits in the stager");
+    programs.cancel(first);
+    programs.cancel(second);
+    check(!programs.pending() && gone.answers == 1, "the last request cancelled leaves nothing pending or answered");
+    check(fake::gl.programs.empty() && fake::gl.shaders.empty(), "and nothing compiled for them stays");
 }
 
 // Kills a pass waiting for ever on a shader that does not build: it is answered once, with no program.

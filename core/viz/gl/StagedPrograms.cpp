@@ -42,6 +42,11 @@ StagedPrograms::Ticket StagedPrograms::request(std::string what, const std::stri
 void StagedPrograms::cancel(Ticket ticket) {
     if (ticket == 0) return;
     std::erase_if(requests_, [ticket](const Request& request) { return request.ticket == ticket; });
+    // step() runs only while something is asked for: what was compiling for this one would stay.
+    if (requests_.empty()) {
+        stager_.clear();
+        movedS_ = -1.0;
+    }
 }
 
 void StagedPrograms::answer(const Request& request, GLuint program, const std::string& error) const {

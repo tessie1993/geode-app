@@ -19,6 +19,8 @@ class FieldSet;
 
 namespace geode::viz {
 
+class StagedPrograms;
+
 enum class SceneFamily { Shader, Fluid };
 
 // A scene, plus the optional hooks the renderer wires by capability rather than by class.
@@ -101,6 +103,9 @@ struct SceneHost {
     // The live Fields (viz/fields/FieldSet), read only: the fluid takes each as a force on its flow and its
     // particles. Unset reads as none.
     std::function<const fields::FieldSet*()> fieldSet;
+    // Where a scene asks for a program it can draw without for a few frames (viz/gl/StagedPrograms): a live
+    // renderer compiles it off the frame path, an export at once. Unset builds inline.
+    StagedPrograms* programs = nullptr;
 };
 
 }  // namespace geode::viz

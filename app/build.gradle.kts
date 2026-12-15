@@ -315,7 +315,12 @@ androidComponents {
             tasks.register("checkReleaseBillsAgainstPlay") {
                 description = "Fails a release build whose BuildConfig asks for fake billing."
                 doLast {
-                    val flag = fields?.get()?.get("USE_FAKE_BILLING")?.value?.toString()
+                    val flag =
+                        fields
+                            ?.get()
+                            ?.get("USE_FAKE_BILLING")
+                            ?.value
+                            ?.toString()
                     if (flag != "false") throw GradleException("The release build type must set USE_FAKE_BILLING to false, not '$flag'.")
                 }
             }

@@ -76,6 +76,14 @@ exist as repository secrets, delete them there once the environment has them.)
       The run's summary shows the upload certificate's SHA-256; it must be the one Play Console
       shows under Test and release › App integrity › Upload key certificate.
 
+- [ ] Optional, from the second bundle on: let the run send the bundle to Play itself. In Google
+      Cloud create a service account and a JSON key; in Play Console › Users and permissions
+      invite its email with **Release to testing tracks** on this app; then
+      `gh secret set PLAY_SERVICE_ACCOUNT_JSON --env play-release < key.json` and delete the
+      file. Run the workflow with **play_track = internal**: the signed bundle and its mapping
+      arrive as a **draft** release on the internal track, which you still roll out in Play
+      Console. Not yet run against Play; the first bundle of a new app goes in by hand (step 5).
+
 ## 5. Internal testing (first upload)
 
 - [ ] Test and release › Testing › Internal testing › Create new release. Accept **Play App

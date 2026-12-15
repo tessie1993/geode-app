@@ -1,0 +1,999 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BeatRealms 3D チュートリアル：音楽ビジュアライザーの使い方</title>
+<meta name="description" content="BeatRealms 3D の使い方をステップごとに解説。音楽の再生、スタイルの変更、Customize でのルック調整、Auto モード、ミュージックビデオ作成、録画、テレビへのキャスト、ライブ壁紙の設定まで。">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+<meta name="theme-color" content="#06050B">
+<link rel="canonical" href="https://beatrealms3d.pages.dev/ja/tutorials">
+<link rel="icon" type="image/png" sizes="192x192" href="../assets/icon-192.png">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="BeatRealms 3D">
+<meta property="og:url" content="https://beatrealms3d.pages.dev/ja/tutorials">
+<meta property="og:locale" content="ja_JP">
+<meta property="og:title" content="BeatRealms 3D の使い方">
+<meta property="og:description" content="最初の 1 曲から 4K のミュージックビデオまで、アプリの各機能のガイドを、ジェスチャーやよくある問題の解決方法とあわせて紹介します。">
+<meta property="og:image" content="https://beatrealms3d.pages.dev/assets/og-image.png">
+<meta property="og:image:width" content="1024">
+<meta property="og:image:height" content="500">
+<meta property="og:image:alt" content="音の波でできた BeatRealms 3D の目のロゴと、その背後に広がる光のスペクトル">
+<meta name="twitter:card" content="summary_large_image">
+<!-- i18n:alternates -->
+<link rel="alternate" hreflang="en" href="https://beatrealms3d.pages.dev/tutorials">
+<link rel="alternate" hreflang="de" href="https://beatrealms3d.pages.dev/de/tutorials">
+<link rel="alternate" hreflang="fr" href="https://beatrealms3d.pages.dev/fr/tutorials">
+<link rel="alternate" hreflang="es" href="https://beatrealms3d.pages.dev/es/tutorials">
+<link rel="alternate" hreflang="pt-BR" href="https://beatrealms3d.pages.dev/pt-br/tutorials">
+<link rel="alternate" hreflang="ja" href="https://beatrealms3d.pages.dev/ja/tutorials">
+<link rel="alternate" hreflang="it" href="https://beatrealms3d.pages.dev/it/tutorials">
+<link rel="alternate" hreflang="x-default" href="https://beatrealms3d.pages.dev/tutorials">
+<!-- /i18n:alternates -->
+<!-- i18n:ld -->
+<link rel="alternate" type="text/markdown" href="https://beatrealms3d.pages.dev/ja/tutorials.md">
+<link rel="describedby" href="https://beatrealms3d.pages.dev/llms.txt">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "WebSite",
+   "@id": "https://beatrealms3d.pages.dev/#site",
+   "url": "https://beatrealms3d.pages.dev/",
+   "name": "BeatRealms 3D",
+   "inLanguage": [
+    "en",
+    "de",
+    "fr",
+    "es",
+    "pt-BR",
+    "ja",
+    "it"
+   ]
+  },
+  {
+   "@type": "WebPage",
+   "@id": "https://beatrealms3d.pages.dev/ja/tutorials",
+   "url": "https://beatrealms3d.pages.dev/ja/tutorials",
+   "name": "BeatRealms 3D チュートリアル：音楽ビジュアライザーの使い方",
+   "description": "BeatRealms 3D の使い方をステップごとに解説。音楽の再生、スタイルの変更、Customize でのルック調整、Auto モード、ミュージックビデオ作成、録画、テレビへのキャスト、ライブ壁紙の設定まで。",
+   "inLanguage": "ja",
+   "isPartOf": {
+    "@id": "https://beatrealms3d.pages.dev/#site"
+   },
+   "about": {
+    "@id": "https://beatrealms3d.pages.dev/#app"
+   }
+  },
+  {
+   "@type": [
+    "SoftwareApplication",
+    "MobileApplication"
+   ],
+   "@id": "https://beatrealms3d.pages.dev/#app",
+   "name": "BeatRealms 3D",
+   "description": "BeatRealms 3D の使い方をステップごとに解説。音楽の再生、スタイルの変更、Customize でのルック調整、Auto モード、ミュージックビデオ作成、録画、テレビへのキャスト、ライブ壁紙の設定まで。",
+   "applicationCategory": "MultimediaApplication",
+   "applicationSubCategory": "Music visualizer",
+   "operatingSystem": "Android 13 or newer",
+   "url": "https://beatrealms3d.pages.dev/ja/",
+   "installUrl": "https://play.google.com/store/apps/details?id=com.beatrealms3d.app",
+   "inLanguage": "ja",
+   "image": "https://beatrealms3d.pages.dev/assets/og-image.png",
+   "screenshot": [
+    "https://beatrealms3d.pages.dev/assets/shots/screen-player.webp",
+    "https://beatrealms3d.pages.dev/assets/shots/visuals-star.webp",
+    "https://beatrealms3d.pages.dev/assets/shots/screen-studio.webp",
+    "https://beatrealms3d.pages.dev/assets/shots/visuals-tunnel.webp"
+   ],
+   "offers": {
+    "@type": "Offer",
+    "price": 0,
+    "priceCurrency": "USD",
+    "category": "free"
+   }
+  },
+  {
+   "@type": "FAQPage",
+   "@id": "https://beatrealms3d.pages.dev/ja/tutorials#faq",
+   "url": "https://beatrealms3d.pages.dev/ja/tutorials",
+   "inLanguage": "ja",
+   "mainEntity": [
+    {
+     "@type": "Question",
+     "name": "Library に音楽が表示されない",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "BeatRealms は、Android がすでにインデックスしているオーディオを読み込みます。音楽が SD カードや Downloads にある場合は、 Settings › Library でそのフォルダを追加してください。ごく短いトラックを非表示にする設定も、そこにあります。"
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "音楽が止まると映像も止まる",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "これは意図した動作です。音がなければ、ビジュアルも動きません。音楽が止まると映像は静かに止まり、音が戻るとまた動き出します。"
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "他のアプリの音楽でビジュアルが動かない",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "一部の音楽アプリや動画アプリは、他のアプリによる音声のキャプチャを許可しておらず、Android はその設定に従います。その場合、キャプチャは動作していても無音しか聞こえません。別のアプリか、マイクを試してください。"
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Cast でテレビが見つからない",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "スマートフォンをテレビと同じ Wi-Fi に接続し、VPN をオフにしてから、もう一度お試しください。テレビへの Cast と Show on a computer は Pro の機能です。"
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "イコライザーに「まず何か再生してください」と表示される",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "イコライザーは、音が流れ始めると接続されます。曲を再生してから、もう一度 Settings › Sound & equalizer を開いてください。"
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "ライブ壁紙が静止画のまま",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "動く壁紙は Pro の機能です。また、Android のバッテリーセーバーや「アニメーションの削除」がオンのとき、アプリや通知シェードに覆われているときも、静止画のままになります。"
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "動画はどこにありますか？",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Studio › My videos と、スマートフォン内の Movies/BeatRealms、または選んだフォルダにあります。"
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "ツアーをもう一度見るには？",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Settings › Backup, help & about › Tutorials を開くと、好きなチャプターを再生し直したり、ヒントのオン・オフを切り替えたりできます。"
+     }
+    }
+   ]
+  },
+  {
+   "@type": "HowTo",
+   "@id": "https://beatrealms3d.pages.dev/ja/tutorials#start",
+   "url": "https://beatrealms3d.pages.dev/ja/tutorials#start",
+   "name": "最初の曲を再生する",
+   "inLanguage": "ja",
+   "step": [
+    {
+     "@type": "HowToStep",
+     "position": 1,
+     "text": "タブバーの Library をタップします。初回は、音楽へのアクセスを許可するよう Android から求められます。BeatRealms が読み込むのは、Android がすでに把握しているオーディオだけです。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 2,
+     "text": "曲をタップすると再生されます。タブバーの上にミニプレーヤーが表示されます。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 3,
+     "text": "Visuals をタップすると、曲が光になって見えます。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 4,
+     "text": "Player を開きたいときは、いつでもミニプレーヤーを上にスワイプします。A–B ループ、シャッフル、リピート、キュー、歌詞が使えます。"
+    }
+   ]
+  },
+  {
+   "@type": "HowTo",
+   "@id": "https://beatrealms3d.pages.dev/ja/tutorials#visuals",
+   "url": "https://beatrealms3d.pages.dev/ja/tutorials#visuals",
+   "name": "Visuals でルックを見つける",
+   "inLanguage": "ja",
+   "step": [
+    {
+     "@type": "HowToStep",
+     "position": 1,
+     "text": "ビジュアルの上で横にスワイプするか、‹ と › をタップして、スタイルを順に切り替えます。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 2,
+     "text": "オプションを引き上げて Styles を開きます。一覧からファミリーを選び、次にスタイルを選びます。一覧の横にある Random をタップすると、スタイルが自動で選ばれます。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 3,
+     "text": "保存したルックを適用するには Presets を、クラシックなプリセットを使うには MilkDrop を開きます。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 4,
+     "text": "ビジュアルをダブルタップすると、オプションが隠れて映像だけが表示されます。"
+    }
+   ]
+  },
+  {
+   "@type": "HowTo",
+   "@id": "https://beatrealms3d.pages.dev/ja/tutorials#customize",
+   "url": "https://beatrealms3d.pages.dev/ja/tutorials#customize",
+   "name": "Customize でルックを調整する",
+   "inLanguage": "ja",
+   "step": [
+    {
+     "@type": "HowToStep",
+     "position": 1,
+     "text": "ビジュアルの上で下にスワイプすると、クイックノブが開きます。 Glow、 Heat、 Bend、 Flow は、それぞれルック全体を一度に動かします。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 2,
+     "text": "さらに細かく調整するには、オプションを引き上げて Customize を開きます。各タブはルックの一部分を担当します（Look、Shape、Motion、Music など）。グループをタップすると開きます。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 3,
+     "text": "サイコロをタップすると、表示中のタブの設定がランダムに振り直されます。横のメニューからは、すべてのタブを振り直せます。 Undo で元に戻せます。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 4,
+     "text": "Music タブでは、キック、ノート、ドロップで何が動くかを決められます。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 5,
+     "text": "気に入ったら、 Presets を開いて Save look をタップします。プリセットを長押しすると、共有、名前の変更、フォルダへの整理ができます。"
+    }
+   ]
+  },
+  {
+   "@type": "HowTo",
+   "@id": "https://beatrealms3d.pages.dev/ja/tutorials#auto",
+   "url": "https://beatrealms3d.pages.dev/ja/tutorials#auto",
+   "name": "Auto モードに演出を任せる",
+   "inLanguage": "ja",
+   "step": [
+    {
+     "@type": "HowToStep",
+     "position": 1,
+     "text": "Visuals を開き、上部の歯車 Visual settings をタップします。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 2,
+     "text": "Auto をオンにします。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 3,
+     "text": "あとは眺めるだけ。ビルドアップやドロップで、映像が曲とともに次へ進みます。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 4,
+     "text": "色はあなたのものです。Auto が、選んだパレットの幅を狭めることはありません。"
+    }
+   ]
+  },
+  {
+   "@type": "HowTo",
+   "@id": "https://beatrealms3d.pages.dev/ja/tutorials#studio",
+   "url": "https://beatrealms3d.pages.dev/ja/tutorials#studio",
+   "name": "ミュージックビデオをレンダリングする",
+   "inLanguage": "ja",
+   "step": [
+    {
+     "@type": "HowToStep",
+     "position": 1,
+     "text": "タブバーから Studio を開くか、Visuals の Studio アイコンをタップします。 Render が開いた状態で表示されます。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 2,
+     "text": "Source ：再生中の曲、再生キュー、プレイリスト、または選んだトラック。キューとプレイリストは、1 曲ずつ順にレンダリングされます。 Pro"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 3,
+     "text": "Look ：現在のルック、またはプリセットのひとつ。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 4,
+     "text": "Format ：プリセット（YouTube、Shorts、TikTok、Feed、Square、Master）から始め、必要に応じてサイズ、フレームレート、画面比率を変更します。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 5,
+     "text": "Length ：曲全体、曲の一部、またはつなぎ目のないループ。ループには Pro が必要です。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 6,
+     "text": "Render をタップします。アプリを離れてもレンダリングは続きます。完了したら、開く、共有する、フォルダで表示する、から選べます。"
+    }
+   ]
+  },
+  {
+   "@type": "HowTo",
+   "@id": "https://beatrealms3d.pages.dev/ja/tutorials#record",
+   "url": "https://beatrealms3d.pages.dev/ja/tutorials#record",
+   "name": "ライブテイクの録画",
+   "inLanguage": "ja",
+   "step": [
+    {
+     "@type": "HowToStep",
+     "position": 1,
+     "text": "曲を再生して Visuals を開きます。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 2,
+     "text": "右下の Record をタップするか、赤いリングが満ちるまでビジュアルを長押しします。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 3,
+     "text": "パフォーマンスしましょう。スタイルを変えたり、ノブを回したり、映像に触れたりできます。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 4,
+     "text": "もう一度 Record をタップすると停止します。動画は Studio › My videos にあります。"
+    }
+   ]
+  },
+  {
+   "@type": "HowTo",
+   "@id": "https://beatrealms3d.pages.dev/ja/tutorials#cast",
+   "url": "https://beatrealms3d.pages.dev/ja/tutorials#cast",
+   "name": "テレビやパソコンに表示する",
+   "inLanguage": "ja",
+   "step": [
+    {
+     "@type": "HowToStep",
+     "position": 1,
+     "text": "スマートフォンを、テレビまたはパソコンと同じ Wi-Fi に接続します。VPN がオンになっている場合はオフにしてください。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 2,
+     "text": "テレビ ：Visuals の上部にある Cast をタップし、テレビを選びます。映像と音がテレビで再生されます。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 3,
+     "text": "パソコン ： Show on a computer をタップし、パソコンのブラウザでリンクを開くか、QR コードを読み取ります。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 4,
+     "text": "ケーブルでつなぐ画面 ：HDMI または USB-C のディスプレイを接続するか、ワイヤレスディスプレイに接続すると、ビジュアルだけが表示されます。 Settings › Displays & casting で選択します。"
+    }
+   ]
+  },
+  {
+   "@type": "HowTo",
+   "@id": "https://beatrealms3d.pages.dev/ja/tutorials#wallpaper",
+   "url": "https://beatrealms3d.pages.dev/ja/tutorials#wallpaper",
+   "name": "ライブ壁紙とスクリーンセーバーを設定する",
+   "inLanguage": "ja",
+   "step": [
+    {
+     "@type": "HowToStep",
+     "position": 1,
+     "text": "Settings › Wallpaper & screen saver を開いて Set as live wallpaper をタップし、Android のプレビューで確定します。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 2,
+     "text": "壁紙のオプションで、 Home screen、 Lock screen 、またはその両方を選び、 Full （全体の映像）か Edge glow を選びます。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 3,
+     "text": "React to any app をオンにすると、どのアプリの音楽にも合わせて動きます。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 4,
+     "text": "スクリーンセーバーを使うには、Android のスクリーンセーバー設定で BeatRealms 3D を選びます。時刻、日付、再生中の曲を表示できます。"
+    }
+   ]
+  },
+  {
+   "@type": "HowTo",
+   "@id": "https://beatrealms3d.pages.dev/ja/tutorials#other-apps",
+   "url": "https://beatrealms3d.pages.dev/ja/tutorials#other-apps",
+   "name": "他のアプリや周囲の音をビジュアライズする",
+   "inLanguage": "ja",
+   "step": [
+    {
+     "@type": "HowToStep",
+     "position": 1,
+     "text": "Settings › Sound reaction を開きます。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 2,
+     "text": "他のアプリの音に追従させるには、 Visualize other apps を選びます。開始するたびに、Android が画面と音声のキャプチャの許可を求めます。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 3,
+     "text": "または、マイク（ Live input ）を選ぶと、周囲の音に追従します。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 4,
+     "text": "音はスマートフォン上で解析され、どこにも送信されません。"
+    }
+   ]
+  },
+  {
+   "@type": "HowTo",
+   "@id": "https://beatrealms3d.pages.dev/ja/tutorials#lyrics",
+   "url": "https://beatrealms3d.pages.dev/ja/tutorials#lyrics",
+   "name": "タイミング同期歌詞を追加する",
+   "inLanguage": "ja",
+   "step": [
+    {
+     "@type": "HowToStep",
+     "position": 1,
+     "text": "曲と同じ名前で拡張子が .lrc のファイルを、曲と同じ場所に置きます。音楽に合わせて、タイミングよく表示されます。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 2,
+     "text": "ファイル自体のタグに書き込まれた歌詞も読み込まれます。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 3,
+     "text": "まだ歌詞がない場合は、 Search the web をタップするとブラウザが開きます。歌詞を .lrc ファイルとして保存してください。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 4,
+     "text": "Load .lrc をタップしてファイルを選びます。歌詞はその曲に紐づけて保存されます。"
+    }
+   ]
+  },
+  {
+   "@type": "HowTo",
+   "@id": "https://beatrealms3d.pages.dev/ja/tutorials#sound",
+   "url": "https://beatrealms3d.pages.dev/ja/tutorials#sound",
+   "name": "サウンドを調整する",
+   "inLanguage": "ja",
+   "step": [
+    {
+     "@type": "HowToStep",
+     "position": 1,
+     "text": "まず何か再生してください。イコライザーは、音が流れ始めると接続されます。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 2,
+     "text": "Settings › Sound & equalizer を開きます。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 3,
+     "text": "プリセット（Flat、Bass、Treble、Vocal、Rock、Electronic）を選ぶか、各バンドを自分で設定し、好みに合わせて低音ブーストとラウドネスを加えます。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 4,
+     "text": "クロスフェード、フェード、スリープタイマー、再生速度、ReplayGain は Settings › Playback にあります。USB DAC とビットパーフェクト出力は Settings › Output & devices にあります。"
+    }
+   ]
+  },
+  {
+   "@type": "HowTo",
+   "@id": "https://beatrealms3d.pages.dev/ja/tutorials#backup",
+   "url": "https://beatrealms3d.pages.dev/ja/tutorials#backup",
+   "name": "バックアップ、または新しいスマートフォンへの移行",
+   "inLanguage": "ja",
+   "step": [
+    {
+     "@type": "HowToStep",
+     "position": 1,
+     "text": "Settings › Backup, help & about を開き、 Export backup… をタップします。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 2,
+     "text": "このファイルには、設定、プリセット、パレットとノブ、テンプレートとプロジェクト、プレイリスト、お気に入り、再生履歴、トラックの編集内容、読み込んだ Milk プリセットが含まれます。音楽ファイルそのものは含まれません。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 3,
+     "text": "新しいスマートフォンで Import backup… をタップし、復元するものを選びます。選んだものは、そのスマートフォンにある内容と置き換わります。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 4,
+     "text": "読み込みを反映するには、BeatRealms を再起動してください。"
+    }
+   ]
+  },
+  {
+   "@type": "HowTo",
+   "@id": "https://beatrealms3d.pages.dev/ja/tutorials#smooth",
+   "url": "https://beatrealms3d.pages.dev/ja/tutorials#smooth",
+   "name": "なめらかに、発熱を抑えて使う",
+   "inLanguage": "ja",
+   "step": [
+    {
+     "@type": "HowToStep",
+     "position": 1,
+     "text": "レイマーチングで描く 3D スタイルでは、Customize で Detail を下げてください。ひとつの調整項目としては最も効果が大きく、ルックへの影響は思ったより小さく済みます。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 2,
+     "text": "Settings › Performance では、画面表示、壁紙、スクリーンセーバーの画質を設定できます。"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 3,
+     "text": "書き出しは、ここでの設定にかかわらず、常にフル画質でレンダリングされます。"
+    }
+   ]
+  }
+ ]
+}
+</script>
+<!-- /i18n:ld -->
+<script>document.documentElement.classList.add("js")</script>
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">コンテンツへスキップ</a>
+
+<nav class="nav" aria-label="メイン">
+  <div class="wrap nav-inner">
+    <a class="nav-logo" href="./"><img src="../assets/wordmark.svg" alt="BeatRealms 3D ホーム" width="100" height="40"></a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links" aria-label="メニュー"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#menu"/></svg></button>
+    <ul class="nav-links" id="nav-links">
+      <li><a href="#start"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#music"/></svg>First steps</a></li>
+      <li><a href="#visuals"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#eye"/></svg>Visuals</a></li>
+      <li><a href="#customize"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sliders"/></svg>Customize</a></li>
+      <li><a href="#studio"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#film"/></svg>Make a video</a></li>
+      <li><a href="#faq"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#lyrics"/></svg>Fixes</a></li>
+      <li><a class="nav-cta" href="https://play.google.com/store/apps/details?id=com.beatrealms3d.app"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#download"/></svg>Get the app</a></li>
+    </ul>
+  </div>
+</nav>
+
+<header class="page-hero">
+  <div class="wrap">
+    <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sparkles"/></svg> Tutorials and how-to guides</p>
+    <h1>BeatRealms 3D の使い方</h1>
+    <p class="lede">アプリの各機能をステップごとに解説するガイドです。最初の 1 曲の再生、Visuals でのルック探し、Customize、Auto モード、Studio でのミュージックビデオのレンダリング、録画、キャスト、ライブ壁紙などを取り上げます。どのガイドも、アプリの実際の画面と表記に沿って説明しています。</p>
+    <p class="hero-note">アプリにはガイドツアーもあります。<b>Settings › Backup, help &amp; about › Tutorials</b> でいつでも見直せます。</p>
+    <nav class="toc-box" aria-label="ガイド">
+      <ol class="toc">
+        <li><a href="#start">最初の曲を再生する</a></li>
+        <li><a href="#visuals">Visuals でルックを見つける</a></li>
+        <li><a href="#gestures">ビジュアル上のジェスチャー</a></li>
+        <li><a href="#customize">Customize でルックを調整する</a></li>
+        <li><a href="#auto">Auto モードに演出を任せる</a></li>
+        <li><a href="#studio">ミュージックビデオをレンダリングする</a></li>
+        <li><a href="#record">ライブテイクを録画する</a></li>
+        <li><a href="#cast">テレビやパソコンに表示する</a></li>
+        <li><a href="#wallpaper">ライブ壁紙とスクリーンセーバー</a></li>
+        <li><a href="#other-apps">他のアプリや周囲の音をビジュアライズする</a></li>
+        <li><a href="#lyrics">タイミング同期歌詞を追加する</a></li>
+        <li><a href="#sound">サウンドを調整する</a></li>
+        <li><a href="#backup">バックアップと新しいスマートフォンへの移行</a></li>
+        <li><a href="#smooth">なめらかに、発熱を抑えて使う</a></li>
+        <li><a href="#faq">問題を解決する</a></li>
+      </ol>
+    </nav>
+  </div>
+</header>
+<main id="main">
+  <section class="guide" id="start" aria-labelledby="h-start">
+    <div class="wrap guide-grid">
+      <div class="reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#music"/></svg> Guide 01</p>
+        <h2 id="h-start">最初の曲を再生する</h2>
+        <p class="intro">BeatRealms 3D を初めて開くと、点滅する光についての短い注意事項が表示されます。その後は短いツアーが、使いながら実際のボタンを案内します。</p>
+        <ol class="howto">
+          <li>タブバーの <b>Library</b> をタップします。初回は、音楽へのアクセスを許可するよう Android から求められます。BeatRealms が読み込むのは、Android がすでに把握しているオーディオだけです。</li>
+          <li>曲をタップすると再生されます。タブバーの上にミニプレーヤーが表示されます。</li>
+          <li><b>Visuals</b> をタップすると、曲が光になって見えます。</li>
+          <li><b>Player</b> を開きたいときは、いつでもミニプレーヤーを上にスワイプします。A–B ループ、シャッフル、リピート、キュー、歌詞が使えます。</li>
+        </ol>
+        <p class="tip"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sparkles"/></svg><span>SD カードや Downloads にある音楽が表示されない場合は、<b>Settings › Library</b> でそのフォルダを追加してください。</span></p>
+      </div>
+      <figure class="tshot reveal" data-drift="0.05"><img src="../assets/shots/screen-player.webp" alt="Player 画面：再生中の曲、A–B ループ、シャッフル、リピート、タブバー" loading="lazy" width="720" height="1403" style="object-position:center 70%"><figcaption>Player：曲とその再生位置、A–B ループ。下にはタブバー。</figcaption></figure>
+    </div>
+  </section>
+  <section class="guide flip" id="visuals" aria-labelledby="h-visuals">
+    <div class="wrap guide-grid">
+      <div class="reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#eye"/></svg> Guide 02</p>
+        <h2 id="h-visuals">Visuals でルックを見つける</h2>
+        <p class="intro">Visuals では、音楽が全画面の映像になります。オプションは、引き上げたり下げたり隠したりできるシートにまとまっていて、映像上の各ボタンには、下の一覧と対応する番号が付いています。</p>
+        <ol class="howto">
+          <li>ビジュアルの上で横にスワイプするか、‹ と › をタップして、スタイルを順に切り替えます。</li>
+          <li>オプションを引き上げて <b>Styles</b> を開きます。一覧からファミリーを選び、次にスタイルを選びます。一覧の横にある <b>Random</b> をタップすると、スタイルが自動で選ばれます。</li>
+          <li>保存したルックを適用するには <b>Presets</b> を、クラシックなプリセットを使うには <b>MilkDrop</b> を開きます。</li>
+          <li>ビジュアルをダブルタップすると、オプションが隠れて映像だけが表示されます。</li>
+        </ol>
+        <ol class="legend">
+          <li><b>Cast</b><span>ビジュアルと音楽をテレビに送ります。<span class="tag pro">Pro</span></span></li>
+          <li><b>Show on a computer</b><span>同じ Wi-Fi 上のパソコンのブラウザでビジュアルを開きます。<span class="tag pro">Pro</span></span></li>
+          <li><b>Visual settings</b><span>歯車のアイコンです。Auto はここにあり、音楽に合わせてスタイルを切り替えます。</span></li>
+          <li><b>Studio</b><span>見ている映像を動画にします。</span></li>
+          <li><b>全画面</b><span>ビジュアルだけを表示します。ビジュアルをダブルタップすると、オプションが戻ります。</span></li>
+          <li><b>前へ・次へ</b><span>前または次のスタイルに切り替えます。横にスワイプしても同じです。</span></li>
+          <li><b>Record</b><span>ビジュアルと音楽を動画として録画します。<span class="tag pro">Pro</span></span></li>
+          <li><b>ミニプレーヤー</b><span>再生中の曲です。上にスワイプすると Player が開きます。</span></li>
+          <li><b>タブバー</b><span>Player、Library、Visuals、Studio、Settings。</span></li>
+        </ol>
+        <p class="note"><span class="tag free">無料</span> 60 を超えるスタイル（各ファミリーの先頭のもの）。<span class="tag pro">Pro</span> 334 のスタイルすべて。Pro のスタイルも、アプリが Pro を案内している間は再生されるので、先に見てみることができます。</p>
+      </div>
+      <figure class="annot reveal">
+        <div class="annot-img">
+          <img src="../assets/shots/visuals-star.webp" alt="ボタンに番号を付けた Visuals 画面：上の列、左右の矢印、Record、ミニプレーヤー、タブバー" loading="lazy" width="720" height="1403">
+          <span class="pin" style="left:35.5%;top:9.6%">1</span>
+          <span class="pin" style="left:50%;top:9.6%">2</span>
+          <span class="pin" style="left:63%;top:9.6%">3</span>
+          <span class="pin" style="left:76%;top:9.6%">4</span>
+          <span class="pin" style="left:90%;top:9.6%">5</span>
+          <span class="pin" style="left:17%;top:36%">6</span>
+          <span class="pin" style="left:83%;top:36%">6</span>
+          <span class="pin" style="left:78.5%;top:74.5%">7</span>
+          <span class="pin" style="left:22%;top:84%">8</span>
+          <span class="pin" style="left:5.5%;top:91.6%">9</span>
+        </div>
+        <figcaption>スマートフォンでの Visuals 画面。曲名はぼかしています。</figcaption>
+      </figure>
+    </div>
+  </section>
+  <section class="guide" id="gestures" aria-labelledby="h-gestures">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#phone"/></svg> Guide 03</p>
+        <h2 id="h-gestures">ビジュアル上のジェスチャー</h2>
+        <p class="intro">Visuals の各ボタンには対になるジェスチャーがあるので、ボタンを探さなくてもアプリを操作できます。各ジェスチャーの動作は <b>Settings › Gestures &amp; controls</b> で変更できます。</p>
+      </div>
+      <div class="gest-grid">
+        <div class="gest card reveal"><b>タップ</b><span>ボタンとミニプレーヤーを表示します。</span></div>
+        <div class="gest card reveal"><b>ダブルタップ</b><span>オプションを隠したり、戻したりします。</span></div>
+        <div class="gest card reveal"><b>横にスワイプ</b><span>次または前のスタイルへ。</span></div>
+        <div class="gest card reveal"><b>上にスワイプ</b><span>ミニプレーヤーを表示します。</span></div>
+        <div class="gest card reveal"><b>下にスワイプ</b><span>クイックノブ（Glow、Heat、Bend、Flow）を開きます。</span></div>
+        <div class="gest card reveal"><b>2 本の指</b><span>映像に触れて遊べます。どのスタイルも、触れた場所を読み取ります。消失点になったり、何かが生まれる場所になったり、形が伸びていく先になったりします。</span></div>
+        <div class="gest card reveal"><b>長押し <span class="tag pro">Pro</span></b><span>赤いリングが満ちると、動画を録画します。</span></div>
+        <div class="gest card reveal"><b>円を 2 つ描く <span class="tag pro">Pro</span></b><span>ランダムなスタイルと、そのスタイル用のプリセット、新しい設定を適用します。</span></div>
+      </div>
+        <p class="note">Android TV では、リモコンで同じ操作ができます。全画面表示では十字キーでスタイルを切り替え、決定ボタンでオプションを表示・非表示にします。</p>
+    </div>
+  </section>
+  <section class="guide" id="customize" aria-labelledby="h-customize">
+    <div class="wrap guide-grid">
+      <div class="reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sliders"/></svg> Guide 04</p>
+        <h2 id="h-customize">Customize でルックを調整する</h2>
+        <p class="intro">スタイルは映像そのもので、プリセットはスタイルにその周りのすべてのコントロールを加えたものです。Customize は画面に表示中のものを変更し、変更した内容はすべて保存して共有できます。</p>
+        <ol class="howto">
+          <li>ビジュアルの上で下にスワイプすると、クイックノブが開きます。<b>Glow</b>、<b>Heat</b>、<b>Bend</b>、<b>Flow</b> は、それぞれルック全体を一度に動かします。</li>
+          <li>さらに細かく調整するには、オプションを引き上げて <b>Customize</b> を開きます。各タブはルックの一部分を担当します（Look、Shape、Motion、Music など）。グループをタップすると開きます。</li>
+          <li>サイコロをタップすると、表示中のタブの設定がランダムに振り直されます。横のメニューからは、すべてのタブを振り直せます。<b>Undo</b> で元に戻せます。</li>
+          <li><b>Music</b> タブでは、キック、ノート、ドロップで何が動くかを決められます。</li>
+          <li>気に入ったら、<b>Presets</b> を開いて <b>Save look</b> をタップします。プリセットを長押しすると、共有、名前の変更、フォルダへの整理ができます。</li>
+        </ol>
+        <p class="tip"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sparkles"/></svg><span>空のセクションは故障ではありません。Customize は、画面に表示中のスタイルで使えないコントロールを隠しています。</span></p>
+        <p class="note"><span class="tag free">無料</span> クイックノブと基本コントロール。<span class="tag pro">Pro</span> すべてのコントロール、カーブ・波形・エンベロープを使った自分だけのノブ、手持ちの .milk プリセット。</p>
+      </div>
+      <figure class="tshot reveal" data-drift="0.05"><img src="../assets/shots/magenta-bloom.webp" alt="Customize で作ったルック、マゼンタの光の花" loading="lazy" width="720" height="1403"><figcaption>ひとつのスタイルを、ノブで作り変えたもの。</figcaption></figure>
+    </div>
+  </section>
+  <section class="guide flip" id="auto" aria-labelledby="h-auto">
+    <div class="wrap guide-grid">
+      <div class="reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sparkles"/></svg> Guide 05</p>
+        <h2 id="h-auto">Auto モードに演出を任せる</h2>
+        <p class="intro">Auto モードは、曲を追いかけるディレクターです。音楽がひとつのパートから次へ進むのに合わせて、スタイル、カメラ、モーションを切り替えます。</p>
+        <ol class="howto">
+          <li><b>Visuals</b> を開き、上部の歯車 <b>Visual settings</b> をタップします。</li>
+          <li><b>Auto</b> をオンにします。</li>
+          <li>あとは眺めるだけ。ビルドアップやドロップで、映像が曲とともに次へ進みます。</li>
+          <li>色はあなたのものです。Auto が、選んだパレットの幅を狭めることはありません。</li>
+        </ol>
+        <p class="note"><span class="tag free">無料</span> 各曲の最初の 1 分間。<span class="tag pro">Pro</span> 曲全体。</p>
+      </div>
+      <figure class="tshot reveal" data-drift="0.05"><img src="../assets/shots/visuals-tunnel.webp" alt="Visuals 画面の、光の筋でできた金色のトンネル" loading="lazy" width="720" height="1403"><figcaption>曲が次へ進むと、Auto モードが次の世界を選びます。</figcaption></figure>
+    </div>
+  </section>
+  <section class="guide" id="studio" aria-labelledby="h-studio">
+    <div class="wrap guide-grid">
+      <div class="reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#film"/></svg> Guide 06</p>
+        <h2 id="h-studio">ミュージックビデオをレンダリングする</h2>
+        <p class="intro">Studio は、スマートフォンにあるどの曲も、ビジュアルを重ねた MP4 にします。YouTube、Shorts、TikTok、大画面にそのまま使えます。</p>
+        <ol class="howto">
+          <li>タブバーから <b>Studio</b> を開くか、Visuals の Studio アイコンをタップします。<b>Render</b> が開いた状態で表示されます。</li>
+          <li><b>Source</b>：再生中の曲、再生キュー、プレイリスト、または選んだトラック。キューとプレイリストは、1 曲ずつ順にレンダリングされます。<span class="tag pro">Pro</span></li>
+          <li><b>Look</b>：現在のルック、またはプリセットのひとつ。</li>
+          <li><b>Format</b>：プリセット（YouTube、Shorts、TikTok、Feed、Square、Master）から始め、必要に応じてサイズ、フレームレート、画面比率を変更します。</li>
+          <li><b>Length</b>：曲全体、曲の一部、またはつなぎ目のないループ。ループには <span class="tag pro">Pro</span> が必要です。</li>
+          <li><b>Render</b> をタップします。アプリを離れてもレンダリングは続きます。完了したら、開く、共有する、フォルダで表示する、から選べます。</li>
+        </ol>
+        <p class="tip"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sparkles"/></svg><span>動画はすべて Movies/BeatRealms または選んだフォルダに保存され、<b>Studio › My videos</b> に一覧表示されます。</span></p>
+        <p class="note"><span class="tag free">無料</span> 最大 1080p・30 fps、1 分間、ウォーターマーク付き。<span class="tag pro">Pro</span> 最大 4K・60 fps、フルレングス、ウォーターマークなし。</p>
+      </div>
+      <figure class="tshot reveal" data-drift="0.05"><img src="../assets/shots/screen-studio.webp" alt="Studio の Render タブ：ソース、ルック、4K・60 fps に設定したフォーマット" loading="lazy" width="720" height="1403" style="object-position:center 40%"><figcaption>Studio の Render タブ：ソース、ルック、フォーマットを決めて、Render。</figcaption></figure>
+    </div>
+  </section>
+  <section class="guide flip" id="record" aria-labelledby="h-record">
+    <div class="wrap guide-grid">
+      <div class="reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#record"/></svg> Guide 07 <span class="tag pro">Pro</span></p>
+        <h2 id="h-record">ライブテイクの録画</h2>
+        <p class="intro">Record は、操作しながら画面で起きていることを、ビジュアルと音楽ごと動画として記録します。</p>
+        <ol class="howto">
+          <li>曲を再生して <b>Visuals</b> を開きます。</li>
+          <li>右下の <b>Record</b> をタップするか、赤いリングが満ちるまでビジュアルを長押しします。</li>
+          <li>パフォーマンスしましょう。スタイルを変えたり、ノブを回したり、映像に触れたりできます。</li>
+          <li>もう一度 Record をタップすると停止します。動画は <b>Studio › My videos</b> にあります。</li>
+        </ol>
+        <p class="note">録画の設定は <b>Settings › Export &amp; recording</b> にあります。スクリーンショットは無料です。</p>
+      </div>
+      <figure class="tshot reveal" data-drift="0.05"><img src="../assets/shots/visuals-gold.webp" alt="Visuals 画面で弾ける金色の万華鏡と、右下の Record ボタン" loading="lazy" width="720" height="1403"><figcaption>丸い Record ボタンは、Visuals の右下にあります。</figcaption></figure>
+    </div>
+  </section>
+  <section class="guide" id="cast" aria-labelledby="h-cast">
+    <div class="wrap guide-grid">
+      <div class="reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#cast"/></svg> Guide 08 <span class="tag pro">Pro</span></p>
+        <h2 id="h-cast">テレビやパソコンに表示する</h2>
+        <p class="intro">ビジュアルをもっと大きな画面に映しましょう。映像はスマートフォンが描画し、音と一緒にご自身の Wi-Fi 経由で送ります。</p>
+        <ol class="howto">
+          <li>スマートフォンを、テレビまたはパソコンと同じ Wi-Fi に接続します。VPN がオンになっている場合はオフにしてください。</li>
+          <li><b>テレビ</b>：Visuals の上部にある <b>Cast</b> をタップし、テレビを選びます。映像と音がテレビで再生されます。</li>
+          <li><b>パソコン</b>：<b>Show on a computer</b> をタップし、パソコンのブラウザでリンクを開くか、QR コードを読み取ります。</li>
+          <li><b>ケーブルでつなぐ画面</b>：HDMI または USB-C のディスプレイを接続するか、ワイヤレスディスプレイに接続すると、ビジュアルだけが表示されます。<b>Settings › Displays &amp; casting</b> で選択します。</li>
+        </ol>
+        <p class="tip"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sparkles"/></svg><span>停止するには、通知の <b>Stop casting</b> を使います。音はスマートフォンに戻ります。</span></p>
+      </div>
+      <figure class="tshot reveal" data-drift="0.05"><img src="../assets/shots/visuals-blue.webp" alt="上部に Cast と Show on a computer がある、Visuals 画面の青いクリスタルのトンネル" loading="lazy" width="720" height="1403"><figcaption>Cast と Show on a computer は、上部の最初の 2 つのアイコンです。</figcaption></figure>
+    </div>
+  </section>
+  <section class="guide flip" id="wallpaper" aria-labelledby="h-wallpaper">
+    <div class="wrap guide-grid">
+      <div class="reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#wallpaper"/></svg> Guide 09 <span class="tag pro">Pro</span></p>
+        <h2 id="h-wallpaper">ライブ壁紙とスクリーンセーバーを設定する</h2>
+        <p class="intro">ホーム画面を音楽に合わせて動かせます。壁紙には最後に使った BeatRealms のスタイルが表示され、アプリで再生中の音に反応し、再生していないときはゆっくりと漂います。</p>
+        <ol class="howto">
+          <li><b>Settings › Wallpaper &amp; screen saver</b> を開いて <b>Set as live wallpaper</b> をタップし、Android のプレビューで確定します。</li>
+          <li>壁紙のオプションで、<b>Home screen</b>、<b>Lock screen</b>、またはその両方を選び、<b>Full</b>（全体の映像）か <b>Edge glow</b> を選びます。</li>
+          <li><b>React to any app</b> をオンにすると、どのアプリの音楽にも合わせて動きます。</li>
+          <li>スクリーンセーバーを使うには、Android のスクリーンセーバー設定で BeatRealms 3D を選びます。時刻、日付、再生中の曲を表示できます。</li>
+        </ol>
+        <p class="tip"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sparkles"/></svg><span>Edge glow は中央を黒のままにします。OLED 画面ではバッテリーにやさしく、アイコンや時計も見やすいままです。<b>Rest when silent</b> は、静かな状態が数秒続くと壁紙を静止させます。</span></p>
+        <p class="note"><span class="tag free">無料</span> 静止画。<span class="tag pro">Pro</span> 動く壁紙とスクリーンセーバー。</p>
+      </div>
+      <figure class="tshot reveal" data-drift="0.05"><img src="../assets/shots/neon-flowers.webp" alt="ライブ壁紙として、闇へと渦を巻いて吸い込まれていく青いネオンの花" loading="lazy" width="720" height="1403"><figcaption>スタイルを壁紙に。音楽に合わせて動きます。</figcaption></figure>
+    </div>
+  </section>
+  <section class="guide" id="other-apps" aria-labelledby="h-other-apps">
+    <div class="wrap guide-grid">
+      <div class="reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#wave"/></svg> Guide 10</p>
+        <h2 id="h-other-apps">他のアプリや周囲の音をビジュアライズする</h2>
+        <p class="intro">ビジュアルは、BeatRealms 自身のプレーヤーに追従するだけではありません。他のアプリの音や、マイクの音に追従させることもできます。</p>
+        <ol class="howto">
+          <li><b>Settings › Sound reaction</b> を開きます。</li>
+          <li>他のアプリの音に追従させるには、<b>Visualize other apps</b> を選びます。開始するたびに、Android が画面と音声のキャプチャの許可を求めます。</li>
+          <li>または、マイク（<b>Live input</b>）を選ぶと、周囲の音に追従します。</li>
+          <li>音はスマートフォン上で解析され、どこにも送信されません。</li>
+        </ol>
+        <p class="tip"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sparkles"/></svg><span>動きはあるのに音楽に反応しない場合：一部の音楽アプリや動画アプリは、他のアプリによる音声のキャプチャを許可しておらず、Android はその設定に従います。別のアプリか、マイクを試してください。</span></p>
+      </div>
+      <figure class="tshot reveal" data-drift="0.05"><img src="../assets/shots/ribbon-vortex.webp" alt="内側へ渦を巻く緑と紫の光のリボン" loading="lazy" width="720" height="1403"><figcaption>他のアプリの音を、目に見える形に。</figcaption></figure>
+    </div>
+  </section>
+  <section class="guide flip" id="lyrics" aria-labelledby="h-lyrics">
+    <div class="wrap guide-grid">
+      <div class="reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#lyrics"/></svg> Guide 11</p>
+        <h2 id="h-lyrics">タイミング同期歌詞を追加する</h2>
+        <p class="intro">歌詞は曲に合わせてスクロールし、行をタップするとその位置へジャンプします。BeatRealms が歌詞を自動で検索することはありません。</p>
+        <ol class="howto">
+          <li>曲と同じ名前で拡張子が .lrc のファイルを、曲と同じ場所に置きます。音楽に合わせて、タイミングよく表示されます。</li>
+          <li>ファイル自体のタグに書き込まれた歌詞も読み込まれます。</li>
+          <li>まだ歌詞がない場合は、<b>Search the web</b> をタップするとブラウザが開きます。歌詞を .lrc ファイルとして保存してください。</li>
+          <li><b>Load .lrc</b> をタップしてファイルを選びます。歌詞はその曲に紐づけて保存されます。</li>
+        </ol>
+        <p class="note">歌詞の設定は <b>Settings › Library</b> にあります。</p>
+      </div>
+
+    </div>
+  </section>
+  <section class="guide" id="sound" aria-labelledby="h-sound">
+    <div class="wrap guide-grid">
+      <div class="reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sliders"/></svg> Guide 12</p>
+        <h2 id="h-sound">サウンドを調整する</h2>
+        <p class="intro">イコライザー、低音ブースト、ラウドネスで聞こえ方を整え、再生設定で曲から次の曲への移り変わりを整えます。</p>
+        <ol class="howto">
+          <li>まず何か再生してください。イコライザーは、音が流れ始めると接続されます。</li>
+          <li><b>Settings › Sound &amp; equalizer</b> を開きます。</li>
+          <li>プリセット（Flat、Bass、Treble、Vocal、Rock、Electronic）を選ぶか、各バンドを自分で設定し、好みに合わせて低音ブーストとラウドネスを加えます。</li>
+          <li>クロスフェード、フェード、スリープタイマー、再生速度、ReplayGain は <b>Settings › Playback</b> にあります。USB DAC とビットパーフェクト出力は <b>Settings › Output &amp; devices</b> にあります。</li>
+        </ol>
+
+      </div>
+      <figure class="tshot reveal" data-drift="0.05"><img src="../assets/shots/screen-settings.webp" alt="Settings 画面：Playback、Sound and equalizer、Output and devices、Library" loading="lazy" width="720" height="1403" style="object-position:center 30%"><figcaption>Settings：各セクションへはワンタップ。</figcaption></figure>
+    </div>
+  </section>
+  <section class="guide flip" id="backup" aria-labelledby="h-backup">
+    <div class="wrap guide-grid">
+      <div class="reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#download"/></svg> Guide 13</p>
+        <h2 id="h-backup">バックアップ、または新しいスマートフォンへの移行</h2>
+        <p class="intro">作ったものも設定したものも、すべてひとつのファイルにまとまります。新しいスマートフォンでも、すぐにいつもの環境で使えます。</p>
+        <ol class="howto">
+          <li><b>Settings › Backup, help &amp; about</b> を開き、<b>Export backup…</b> をタップします。</li>
+          <li>このファイルには、設定、プリセット、パレットとノブ、テンプレートとプロジェクト、プレイリスト、お気に入り、再生履歴、トラックの編集内容、読み込んだ Milk プリセットが含まれます。音楽ファイルそのものは含まれません。</li>
+          <li>新しいスマートフォンで <b>Import backup…</b> をタップし、復元するものを選びます。選んだものは、そのスマートフォンにある内容と置き換わります。</li>
+          <li>読み込みを反映するには、BeatRealms を再起動してください。</li>
+        </ol>
+
+      </div>
+
+    </div>
+  </section>
+  <section class="guide" id="smooth" aria-labelledby="h-smooth">
+    <div class="wrap guide-grid">
+      <div class="reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#screen-4k"/></svg> Guide 14</p>
+        <h2 id="h-smooth">なめらかに、発熱を抑えて使う</h2>
+        <p class="intro">スマートフォンで重い 3D を動かすと熱が出ます。BeatRealms は本体が温まると自ら画質を下げます。その際は、まずフレームレートから下げます。</p>
+        <ol class="howto">
+          <li>レイマーチングで描く 3D スタイルでは、Customize で <b>Detail</b> を下げてください。ひとつの調整項目としては最も効果が大きく、ルックへの影響は思ったより小さく済みます。</li>
+          <li><b>Settings › Performance</b> では、画面表示、壁紙、スクリーンセーバーの画質を設定できます。</li>
+          <li>書き出しは、ここでの設定にかかわらず、常にフル画質でレンダリングされます。</li>
+        </ol>
+
+      </div>
+
+    </div>
+  </section>
+
+  <section id="faq" aria-labelledby="faq-title">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#shield"/></svg> Troubleshooting</p>
+        <h2 id="faq-title">問題を解決する</h2>
+        <p class="intro">アプリを使い始めた方からよく寄せられる質問です。アプリが求める権限とその理由については、<a href="features.html#faq">機能のページ</a>をご覧ください。</p>
+      </div>
+      <div class="faq">
+      <details class="reveal">
+        <summary>Library に音楽が表示されない</summary>
+        <p>BeatRealms は、Android がすでにインデックスしているオーディオを読み込みます。音楽が SD カードや Downloads にある場合は、<b>Settings › Library</b> でそのフォルダを追加してください。ごく短いトラックを非表示にする設定も、そこにあります。</p>
+      </details>
+      <details class="reveal">
+        <summary>音楽が止まると映像も止まる</summary>
+        <p>これは意図した動作です。音がなければ、ビジュアルも動きません。音楽が止まると映像は静かに止まり、音が戻るとまた動き出します。</p>
+      </details>
+      <details class="reveal">
+        <summary>他のアプリの音楽でビジュアルが動かない</summary>
+        <p>一部の音楽アプリや動画アプリは、他のアプリによる音声のキャプチャを許可しておらず、Android はその設定に従います。その場合、キャプチャは動作していても無音しか聞こえません。別のアプリか、マイクを試してください。</p>
+      </details>
+      <details class="reveal">
+        <summary>Cast でテレビが見つからない</summary>
+        <p>スマートフォンをテレビと同じ Wi-Fi に接続し、VPN をオフにしてから、もう一度お試しください。テレビへの Cast と Show on a computer は Pro の機能です。</p>
+      </details>
+      <details class="reveal">
+        <summary>イコライザーに「まず何か再生してください」と表示される</summary>
+        <p>イコライザーは、音が流れ始めると接続されます。曲を再生してから、もう一度 <b>Settings › Sound &amp; equalizer</b> を開いてください。</p>
+      </details>
+      <details class="reveal">
+        <summary>ライブ壁紙が静止画のまま</summary>
+        <p>動く壁紙は Pro の機能です。また、Android のバッテリーセーバーや「アニメーションの削除」がオンのとき、アプリや通知シェードに覆われているときも、静止画のままになります。</p>
+      </details>
+      <details class="reveal">
+        <summary>動画はどこにありますか？</summary>
+        <p><b>Studio › My videos</b> と、スマートフォン内の Movies/BeatRealms、または選んだフォルダにあります。</p>
+      </details>
+      <details class="reveal">
+        <summary>ツアーをもう一度見るには？</summary>
+        <p><b>Settings › Backup, help &amp; about › Tutorials</b> を開くと、好きなチャプターを再生し直したり、ヒントのオン・オフを切り替えたりできます。</p>
+      </details>
+      </div>
+    </div>
+  </section>
+  <section class="cta-band">
+    <div class="wrap reveal">
+      <h2>自分の音楽で試してみましょう</h2>
+      <p>インストールは無料。アカウント不要、広告なし。</p>
+      <a href="https://play.google.com/store/apps/details?id=com.beatrealms3d.app"><img src="../assets/badges/ja.png" alt="Google Play で手に入れよう" width="186" height="72"></a>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="foot-grid">
+      <div class="foot-brand">
+        <img class="wm" src="../assets/wordmark.svg" alt="BeatRealms 3D" width="100" height="40">
+        <p>音楽プレーヤー、音を聴くビジュアライザー、そして自分だけのミュージックビデオをつくるスタジオ。Android 13 以降に対応しています。</p>
+        <a href="https://play.google.com/store/apps/details?id=com.beatrealms3d.app"><img src="../assets/badges/ja.png" alt="Google Play で手に入れよう" width="155" height="60" style="height:60px;width:auto"></a>
+      </div>
+      <div>
+        <h4>詳しく見る</h4>
+        <ul>
+          <li><a href="features.html"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sparkles"/></svg>All features</a></li>
+          <li><a href="./"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#eye"/></svg>Home</a></li>
+          <li><a href="features.html#customize"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sliders"/></svg>Customize</a></li>
+          <li><a href="features.html#everything"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sparkles"/></svg>Everything</a></li>
+          <li><a href="features.html#included"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#star"/></svg>Free and Pro</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>ヘルプ</h4>
+        <ul>
+          <li><a href="features.html#faq"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#lyrics"/></svg>Questions</a></li>
+          <li><a href="#faq"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#shield"/></svg>Fix a problem</a></li>
+          <li><a href="mailto:tt.i.bogers@gmail.com"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#mail"/></svg>Contact</a></li>
+          <li><a href="../privacy-policy.html"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#shield"/></svg>Privacy policy</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>入手する</h4>
+        <ul>
+          <li><a href="https://play.google.com/store/apps/details?id=com.beatrealms3d.app"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#android"/></svg>Google Play</a></li>
+        </ul>
+      </div>
+    </div>
+    <!-- i18n:switcher -->
+    <nav aria-label="言語">
+      <ul class="langs">
+        <li><a href="../../tutorials.html" lang="en" hreflang="en">English</a></li>
+        <li><a href="../../de/tutorials.html" lang="de" hreflang="de">Deutsch</a></li>
+        <li><a href="../../fr/tutorials.html" lang="fr" hreflang="fr">Français</a></li>
+        <li><a href="../../es/tutorials.html" lang="es" hreflang="es">Español</a></li>
+        <li><a href="../../pt-br/tutorials.html" lang="pt-BR" hreflang="pt-BR">Português (Brasil)</a></li>
+        <li><a href="../../ja/tutorials.html" lang="ja" hreflang="ja" aria-current="page">日本語</a></li>
+        <li><a href="../../it/tutorials.html" lang="it" hreflang="it">Italiano</a></li>
+      </ul>
+    </nav>
+    <!-- /i18n:switcher -->
+    <div class="foot-legal">
+      <p>スクリーンショットは、スマートフォンで音楽を再生中のアプリを撮影したものです。曲名はぼかしています。</p>
+      <p>Google Play および Google Play ロゴは Google LLC の商標です。</p>
+    </div>
+  </div>
+</footer>
+
+<script>
+  const seen = new IntersectionObserver(entries => entries.forEach(e => {
+    if (e.isIntersecting) { e.target.classList.add('seen'); seen.unobserve(e.target); }
+  }), { threshold: .12 });
+  document.querySelectorAll('.reveal').forEach(el => seen.observe(el));
+</script>
+<script src="../assets/nav.js"></script>
+<script src="../assets/vendor/motion.min.js"></script>
+<script src="../assets/motion.js"></script>
+</body>
+</html>

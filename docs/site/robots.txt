@@ -1,0 +1,5 @@
+# Every page of this site may be read and indexed, by search engines and AI assistants alike.
+User-agent: *
+Allow: /
+
+Sitemap: https://beatrealms3d.pages.dev/sitemap.xml

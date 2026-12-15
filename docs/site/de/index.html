@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BeatRealms 3D: 3D-Musikvisualisierer & Musikvideo-Maker für Android</title>
+<meta name="description" content="BeatRealms 3D: Musikplayer für Android mit 334 3D-Stilen, die auf Bass, Drums, Töne und Drops reagieren. Musikvideos bis 4K rendern. Offline, ohne Werbung.">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+<meta name="theme-color" content="#06050B">
+<link rel="canonical" href="https://beatrealms3d.pages.dev/de/">
+<link rel="icon" type="image/png" sizes="192x192" href="../assets/icon-192.png">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="BeatRealms 3D">
+<meta property="og:url" content="https://beatrealms3d.pages.dev/de/">
+<meta property="og:locale" content="de_DE">
+<meta property="og:title" content="BeatRealms 3D: Mach das Unsichtbare sichtbar">
+<meta property="og:description" content="Ein Musikplayer, dessen 3D-Visuals jeden Beat, jeden Ton und jeden Drop hören. Mach jeden Look zu deinem eigenen und rendere ihn als Musikvideo in bis zu 4K. Offline, ohne Werbung, ohne Konto.">
+<meta property="og:image" content="https://beatrealms3d.pages.dev/assets/og-image.png">
+<meta property="og:image:width" content="1024">
+<meta property="og:image:height" content="500">
+<meta property="og:image:alt" content="Das Augen-Logo von BeatRealms 3D, geformt aus Schallwellen, über einem Lichtspektrum">
+<meta name="twitter:card" content="summary_large_image">
+<!-- i18n:alternates -->
+<link rel="alternate" hreflang="en" href="https://beatrealms3d.pages.dev/">
+<link rel="alternate" hreflang="de" href="https://beatrealms3d.pages.dev/de/">
+<link rel="alternate" hreflang="fr" href="https://beatrealms3d.pages.dev/fr/">
+<link rel="alternate" hreflang="es" href="https://beatrealms3d.pages.dev/es/">
+<link rel="alternate" hreflang="pt-BR" href="https://beatrealms3d.pages.dev/pt-br/">
+<link rel="alternate" hreflang="ja" href="https://beatrealms3d.pages.dev/ja/">
+<link rel="alternate" hreflang="it" href="https://beatrealms3d.pages.dev/it/">
+<link rel="alternate" hreflang="x-default" href="https://beatrealms3d.pages.dev/">
+<!-- /i18n:alternates -->
+<!-- i18n:ld -->
+<link rel="alternate" type="text/markdown" href="https://beatrealms3d.pages.dev/de/index.md">
+<link rel="describedby" href="https://beatrealms3d.pages.dev/llms.txt">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "WebSite",
+   "@id": "https://beatrealms3d.pages.dev/#site",
+   "url": "https://beatrealms3d.pages.dev/",
+   "name": "BeatRealms 3D",
+   "inLanguage": [
+    "en",
+    "de",
+    "fr",
+    "es",
+    "pt-BR",
+    "ja",
+    "it"
+   ]
+  },
+  {
+   "@type": "WebPage",
+   "@id": "https://beatrealms3d.pages.dev/de/",
+   "url": "https://beatrealms3d.pages.dev/de/",
+   "name": "BeatRealms 3D: 3D-Musikvisualisierer & Musikvideo-Maker für Android",
+   "description": "BeatRealms 3D: Musikplayer für Android mit 334 3D-Stilen, die auf Bass, Drums, Töne und Drops reagieren. Musikvideos bis 4K rendern. Offline, ohne Werbung.",
+   "inLanguage": "de",
+   "isPartOf": {
+    "@id": "https://beatrealms3d.pages.dev/#site"
+   },
+   "about": {
+    "@id": "https://beatrealms3d.pages.dev/#app"
+   }
+  },
+  {
+   "@type": [
+    "SoftwareApplication",
+    "MobileApplication"
+   ],
+   "@id": "https://beatrealms3d.pages.dev/#app",
+   "name": "BeatRealms 3D",
+   "description": "BeatRealms 3D: Musikplayer für Android mit 334 3D-Stilen, die auf Bass, Drums, Töne und Drops reagieren. Musikvideos bis 4K rendern. Offline, ohne Werbung.",
+   "applicationCategory": "MultimediaApplication",
+   "applicationSubCategory": "Music visualizer",
+   "operatingSystem": "Android 13 or newer",
+   "url": "https://beatrealms3d.pages.dev/de/",
+   "installUrl": "https://play.google.com/store/apps/details?id=com.beatrealms3d.app",
+   "inLanguage": "de",
+   "image": "https://beatrealms3d.pages.dev/assets/og-image.png",
+   "screenshot": [
+    "https://beatrealms3d.pages.dev/assets/shots/screen-player.webp",
+    "https://beatrealms3d.pages.dev/assets/shots/visuals-star.webp",
+    "https://beatrealms3d.pages.dev/assets/shots/screen-studio.webp",
+    "https://beatrealms3d.pages.dev/assets/shots/visuals-tunnel.webp"
+   ],
+   "offers": {
+    "@type": "Offer",
+    "price": 0,
+    "priceCurrency": "USD",
+    "category": "free"
+   }
+  },
+  {
+   "@type": "FAQPage",
+   "@id": "https://beatrealms3d.pages.dev/de/#faq",
+   "url": "https://beatrealms3d.pages.dev/de/",
+   "inLanguage": "de",
+   "mainEntity": [
+    {
+     "@type": "Question",
+     "name": "Was ist BeatRealms 3D?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Eine Android-App, die deine Musik abspielt und sie in 3D-Visuals verwandelt, die auf den Song reagieren, während er läuft. Sie kann diese Visuals auch als Musikvideo rendern, in bis zu 4K. Sie läuft auf Android 13 oder neuer."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Ist BeatRealms 3D kostenlos?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Ja. Die kostenlose Version enthält den kompletten Musikplayer, mehr als 60 Stile, die schnellen Regler und Videos bis 1080p mit 30 fps, eine Minute lang, mit Wasserzeichen. BeatRealms Pro ist ein einmaliger In-App-Kauf, kein Abo, und schaltet alles andere frei. Du kannst Pro vorher eine Stunde lang testen. Keine der beiden Versionen enthält Werbung."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Worauf reagiert der Visualizer?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Lautstärke; Bässe, Mitten und Höhen; Kick, Snare und Hi-Hat; Töne, Akkorde und die Tonart; und die Build-ups und Drops. In Customize kannst du sehen und ändern, was sich bei jedem davon bewegt."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Kann ich damit ein Musikvideo erstellen?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Ja. Studio rendert einen Song als MP4 in 720p, 1080p oder 4K, mit 24 bis 60 fps, in 16:9, 9:16, 1:1, 4:5, 4:3 oder 21:9. Presets per Fingertipp richten alles für YouTube, Shorts und TikTok ein. Das Video wird auf deinem Smartphone gespeichert, bereit zum Teilen."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Welche Musik kann ich visualisieren?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Die Musik, die auf deinem Smartphone gespeichert ist. Die Visuals können auch dem Ton einer anderen App folgen, über die eigene Bildschirm- und Audioaufnahme von Android, oder über das Mikrofon dem Raum um dich herum."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Braucht die App Internet oder ein Konto?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Nein. Die App funktioniert offline und verlangt nie eine Registrierung. Das Internet wird nur genutzt, um per Cast auf einen Fernseher zu übertragen oder das Visual auf einem Computer anzuzeigen, über dein eigenes WLAN."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Funktioniert die App auf einem Fernseher?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Ja. Dieselbe App läuft auf Android TV. Mit Pro kannst du das Visual und die Musik auch per Cast auf einen Fernseher übertragen, es in einem Browser auf einem Computer anzeigen oder ein HDMI-, USB-C- oder kabelloses Display nutzen."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Wie wechsle ich den Stil?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Wisch seitlich über das Visual oder tipp auf die Pfeile an den Seiten. Um einen Stil nach Namen auszuwählen, zieh die Optionen hoch und öffne Styles. Die Anleitung zu Visuals zeigt jede Schaltfläche."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Wo werden meine Videos gespeichert?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "In Studio unter My videos und auf dem Smartphone in Movies/BeatRealms oder in einem Ordner deiner Wahl. Nichts, was du erstellst, verlässt das Smartphone, außer du teilst es."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Kann ich meine eigenen MilkDrop-Presets verwenden?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Ja, mit Pro: Importiere deine eigenen .milk-Presets und Texturen. Mehr als 700 Looks sind für alle schon dabei."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Gibt es eine Anleitung?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Ja. Die App hat eine kurze geführte Tour, die du unter Settings › Backup, help & about › Tutorials erneut abspielen kannst, und diese Website hat Schritt-für-Schritt-Anleitungen für jeden Teil der App."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Ist die App sicher, wenn ich empfindlich auf blinkendes Licht reagiere?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Die Visuals sind hell und können blinken. Die App begrenzt, wie stark und wie schnell ihre eigenen Effekte die Helligkeit ändern, aber sie kann sie nicht für alle sicher machen. Lies den Warnhinweis zur Photosensibilität weiter unten, bevor du die App nutzt."
+     }
+    }
+   ]
+  }
+ ]
+}
+</script>
+<!-- /i18n:ld -->
+<script>document.documentElement.classList.add("js")</script>
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Zum Inhalt springen</a>
+
+<div class="splash" aria-hidden="true">
+  <img class="eye" src="../assets/eye.webp" alt="">
+  <img class="mark" src="../assets/wordmark.svg" alt="">
+</div>
+
+<nav class="nav" aria-label="Hauptnavigation">
+  <div class="wrap nav-inner">
+    <a class="nav-logo" href="./"><img src="../assets/wordmark.svg" alt="Startseite von BeatRealms 3D" width="100" height="40"></a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links" aria-label="Menü"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#menu"/></svg></button>
+    <ul class="nav-links" id="nav-links">
+      <li><a href="#what"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#eye"/></svg>What it does</a></li>
+      <li><a href="#customize"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sliders"/></svg>Customize</a></li>
+      <li><a href="#pro"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#star"/></svg>Free and Pro</a></li>
+      <li><a href="features.html"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sparkles"/></svg>Features</a></li>
+      <li><a href="tutorials.html"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#lyrics"/></svg>Tutorials</a></li>
+      <li><a class="nav-cta" href="https://play.google.com/store/apps/details?id=com.beatrealms3d.app"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#download"/></svg>Get the app</a></li>
+    </ul>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap">
+    <div>
+      <span class="shine"><img class="wordmark" src="../assets/wordmark.svg" alt="BeatRealms 3D" width="200" height="80"></span>
+      <h1 class="headline"><span>Mach das Unsichtbare sichtbar</span></h1>
+      <p class="subhead">Ein 3D-Musikvisualisierer, Musikplayer und Musikvideo-Maker für Android.</p>
+      <p class="lede">BeatRealms 3D spielt die Musik auf deinem Smartphone ab und verwandelt sie in lebendige 3D-Welten. Seine 334 Stile hören den Song selbst, von jedem Basston und jedem Drum-Schlag bis zu den Akkorden, dem Build-up und dem Drop. Mach jeden Look zu deinem eigenen und rendere ihn als Musikvideo in bis zu 4K mit 60 fps. Offline, ohne Konto, ohne Werbung und ohne Tracking.</p>
+      <div class="cta"><a href="https://play.google.com/store/apps/details?id=com.beatrealms3d.app"> <img src="../assets/badges/de.png" alt="Jetzt bei Google Play" width="186" height="72"> </a> <small>Android 13 oder neuer · <a href="features.html">Alle Funktionen</a></small></div>
+    </div>
+    <div>
+      <div class="hero-visual">
+        <canvas class="vortex" data-vortex aria-hidden="true"></canvas>
+        <div class="hero-phone" id="hero-phone">
+          <video id="hero-video" muted loop playsinline preload="auto" poster="../assets/hero-loop-poster.jpg" aria-label="Der Startclip der App: ein Neon-Auge, das aus Licht entsteht">
+            <source src="../assets/hero-loop.mp4" type="video/mp4">
+          </video>
+        </div>
+        <span class="chip c1">334 visuelle Stile</span>
+        <span class="chip c2">Video in 4K · 60 fps</span>
+        <span class="chip c3">Keine Werbung · funktioniert offline</span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<section class="stats" aria-label="In Zahlen">
+  <div class="wrap stats-grid">
+    <div class="reveal"><b data-count="334">334</b><span>visuelle Stile</span></div>
+    <div class="reveal"><b data-count="19">19</b><span>Stilfamilien</span></div>
+    <div class="reveal"><b data-count="700" data-suffix="+">700+</b><span>mitgelieferte Looks</span></div>
+    <div class="reveal"><b>4K</b><span>Video, bis zu 60 fps</span></div>
+  </div>
+</section>
+
+<section class="marquee" id="styles" aria-labelledby="styles-title">
+  <div class="wrap section-head">
+    <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#palette"/></svg> 334 styles · 19 families</p>
+    <h2 id="styles-title">334 Stile: eine neue Welt für jeden Song</h2>
+    <p class="intro">Flieg durch 3D-Szenen, Fraktale, Sternennebel, Landschaften, Glas, Flüssigkeiten und Partikel. Jede der 19 Familien hat ihre eigene Art, sich zu bewegen, und jeder Stil folgt dem, was du abspielst, während es läuft. Das sind echte Screenshots von einem Smartphone.</p>
+  </div>
+  <div class="marquee-track">
+      <img src="../assets/shots/visuals-glass.webp" alt="Glasringe in einem grünen Tunnel auf dem Visuals-Bildschirm" loading="lazy" width="720" height="1403">
+      <img src="../assets/shots/ember-spire.webp" alt="Eine rote, glühende Turmspitze aus gefaltetem Licht" loading="lazy" width="720" height="1403">
+      <img src="../assets/shots/visuals-blue.webp" alt="Ein blauer Kristalltunnel auf dem Visuals-Bildschirm" loading="lazy" width="720" height="1403">
+      <img src="../assets/shots/teal-kaleido.webp" alt="Ein Kaleidoskop-Tunnel in Petrol und Bernstein" loading="lazy" width="720" height="1403">
+      <img src="../assets/shots/neon-flowers.webp" alt="Blaue Neonblumen, die sich ins Dunkel winden" loading="lazy" width="720" height="1403">
+      <img src="../assets/shots/visuals-tunnel.webp" alt="Ein goldener Tunnel aus Lichtstreifen auf dem Visuals-Bildschirm" loading="lazy" width="720" height="1403">
+      <img src="../assets/shots/ribbon-vortex.webp" alt="Bänder aus grünem und violettem Licht, die sich nach innen winden" loading="lazy" width="720" height="1403">
+      <img src="../assets/shots/visuals-kaleido.webp" alt="Ringe aus farbigem Licht auf dem Visuals-Bildschirm" loading="lazy" width="720" height="1403">
+      <img src="../assets/shots/screen-player.webp" alt="Der Player-Bildschirm mit seinen Wiedergabe-Steuerelementen" loading="lazy" width="720" height="1403">
+      <img src="../assets/shots/visuals-gold.webp" alt="Ein goldener Kaleidoskop-Ausbruch auf dem Visuals-Bildschirm" loading="lazy" width="720" height="1403">
+      <img src="../assets/shots/fire-storm.webp" alt="Oranges Licht, das wie Feuer strömt" loading="lazy" width="720" height="1403">
+      <img src="../assets/shots/screen-studio.webp" alt="Studio, bereit, ein Video in 4K mit 60 fps zu rendern" loading="lazy" width="720" height="1403">
+      <img src="../assets/shots/amber-web.webp" alt="Ein bernsteinfarbenes Netz aus Lichtlinien" loading="lazy" width="720" height="1403">
+      <img src="../assets/shots/visuals-star.webp" alt="Ein pink-oranger Stern, der auf dem Visuals-Bildschirm aufblüht" loading="lazy" width="720" height="1403">
+      <img src="../assets/shots/ribbon-storm.webp" alt="Ein Sturm aus Regenbogenbändern" loading="lazy" width="720" height="1403">
+      <img src="../assets/shots/magenta-bloom.webp" alt="Eine magentafarbene Lichtblume um ein leuchtendes Sechseck" loading="lazy" width="720" height="1403">
+      <img src="../assets/shots/visuals-glass.webp" alt="" aria-hidden="true" loading="lazy" width="720" height="1403">
+      <img src="../assets/shots/ember-spire.webp" alt="" aria-hidden="true" loading="lazy" width="720" height="1403">
+      <img src="../assets/shots/visuals-blue.webp" alt="" aria-hidden="true" loading="lazy" width="720" height="1403">
+      <img src="../assets/shots/teal-kaleido.webp" alt="" aria-hidden="true" loading="lazy" width="720" height="1403">
+      <img src="../assets/shots/neon-flowers.webp" alt="" aria-hidden="true" loading="lazy" width="720" height="1403">
+      <img src="../assets/shots/visuals-tunnel.webp" alt="" aria-hidden="true" loading="lazy" width="720" height="1403">
+      <img src="../assets/shots/ribbon-vortex.webp" alt="" aria-hidden="true" loading="lazy" width="720" height="1403">
+      <img src="../assets/shots/visuals-kaleido.webp" alt="" aria-hidden="true" loading="lazy" width="720" height="1403">
+      <img src="../assets/shots/screen-player.webp" alt="" aria-hidden="true" loading="lazy" width="720" height="1403">
+      <img src="../assets/shots/visuals-gold.webp" alt="" aria-hidden="true" loading="lazy" width="720" height="1403">
+      <img src="../assets/shots/fire-storm.webp" alt="" aria-hidden="true" loading="lazy" width="720" height="1403">
+      <img src="../assets/shots/screen-studio.webp" alt="" aria-hidden="true" loading="lazy" width="720" height="1403">
+      <img src="../assets/shots/amber-web.webp" alt="" aria-hidden="true" loading="lazy" width="720" height="1403">
+      <img src="../assets/shots/visuals-star.webp" alt="" aria-hidden="true" loading="lazy" width="720" height="1403">
+      <img src="../assets/shots/ribbon-storm.webp" alt="" aria-hidden="true" loading="lazy" width="720" height="1403">
+      <img src="../assets/shots/magenta-bloom.webp" alt="" aria-hidden="true" loading="lazy" width="720" height="1403">
+  </div>
+</section>
+
+<main id="main">
+  <section id="about" aria-labelledby="about-title">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#wave"/></svg> What is BeatRealms 3D?</p>
+        <h2 id="about-title">Ein Musikvisualisierer, der den Song hört</h2>
+        <p class="intro">BeatRealms 3D ist Musikplayer, 3D-Musikvisualisierer in Echtzeit und Musikvideo-Maker in einer Android-App. Während ein Song läuft, erkennt die App den Bass, die Drums, die Töne, die Akkorde und die Tonart und formt jedes Bild aus dem, was sie hört. Das Bild folgt der Musik, die du gerade hörst, nicht einem festen Muster.</p>
+      </div>
+      <ol class="steps">
+        <li class="card reveal"><span class="step-n" aria-hidden="true">1</span><h3>Spiel deine Musik ab</h3><p>Öffne die Songs, die auf deinem Smartphone gespeichert sind. Die Visuals können auch dem Ton einer anderen App folgen oder über das Mikrofon dem Raum um dich herum.</p></li>
+        <li class="card reveal"><span class="step-n" aria-hidden="true">2</span><h3>Sieh zu, wie es lebendig wird</h3><p>Wähl einen von 334 Stilen oder lass den Auto mode den Stil, die Kamera und die Bewegung wählen, während sich der Song aufbaut und in den Drop geht.</p></li>
+        <li class="card reveal"><span class="step-n" aria-hidden="true">3</span><h3>Mach ein Video daraus</h3><p>Gestalte den Look in Customize und rendere den Song dann als MP4 für YouTube, Shorts oder TikTok, in bis zu 4K mit 60 fps.</p></li>
+      </ol>
+    </div>
+  </section>
+  <section id="what" aria-labelledby="what-title">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#eye"/></svg> What it does</p>
+        <h2 id="what-title">Spiel es ab. Schau zu. Mach es zu deinem.</h2>
+        <p class="intro">Ein kompletter Offline-Musikplayer, ein 3D-Visualizer, der zuhört, während der Song läuft, und ein Studio, das ihn als Musikvideo rendert – alles in einer App. <a href="features.html">Sieh dir die vollständige Übersicht aller Funktionen an</a>.</p>
+      </div>
+      <div class="fcards">
+        <a class="fcard card reveal" href="features.html#player">
+          <div class="fcard-media"><img src="../assets/shots/screen-player.webp" alt="Der Player-Bildschirm" style="object-position:center 74%" loading="lazy" width="720" height="1403"></div>
+          <div class="fcard-body"><span class="ibadge"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#music"/></svg></span><h3>Spiel deine Musik ab</h3><p>Alben, Künstler, Ordner und Playlists, mit A–B-Schleife, Überblendung, Sleep-Timer, Equalizer und synchronisierten Songtexten.</p><span class="more">The player <svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#arrow"/></svg></span></div>
+        </a>
+        <a class="fcard card reveal" href="features.html#visuals">
+          <div class="fcard-media"><img src="../assets/shots/visuals-star.webp" alt="Ein pink-oranger Stern auf dem Visuals-Bildschirm" loading="lazy" width="720" height="1403"></div>
+          <div class="fcard-body"><span class="ibadge"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#eye"/></svg></span><h3>Sieh zu, wie es sich bewegt</h3><p>334 Stile, die den Bass, die Drums, die Töne, die Tonart und die Drops hören, und ein Auto-Modus, der sie für dich inszeniert.</p><span class="more">The visuals <svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#arrow"/></svg></span></div>
+        </a>
+        <a class="fcard card reveal" href="features.html#studio">
+          <div class="fcard-media"><img src="../assets/shots/screen-studio.webp" alt="Studio, bereit zum Rendern in 4K mit 60 fps" style="object-position:center 66%" loading="lazy" width="720" height="1403"></div>
+          <div class="fcard-body"><span class="ibadge"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#film"/></svg></span><h3>Mach ein Video</h3><p>Rendere jeden Song als MP4 in bis zu 4K mit 60 fps, mit Formaten für YouTube, Shorts und TikTok per Fingertipp.</p><span class="more">The studio <svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#arrow"/></svg></span></div>
+        </a>
+        <a class="fcard card reveal" href="features.html#beyond">
+          <div class="fcard-media"><img src="../assets/shots/neon-flowers.webp" alt="Blaue Neonblumen, die sich ins Dunkel winden" loading="lazy" width="720" height="1403"></div>
+          <div class="fcard-body"><span class="ibadge"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#cast"/></svg></span><h3>Geh noch weiter</h3><p>Als Live-Hintergrund und Bildschirmschoner, per Cast auf deinem Fernseher oder auf einem Computer oder zweiten Bildschirm.</p><span class="more">Beyond the phone <svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#arrow"/></svg></span></div>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <section id="customize" class="customize" aria-labelledby="customize-title">
+    <div class="wrap custom-grid">
+      <div class="knob-panel card reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sliders"/></svg> Quick knobs</p>
+        <div class="knobs">
+        <figure class="knob-wrap">
+          <svg class="knob" viewBox="0 0 100 100" aria-hidden="true" style="--c:var(--cyan);--d:7s;--delay:0s">
+            <circle class="k-track" cx="50" cy="50" r="38" pathLength="100"/>
+            <circle class="k-val" cx="50" cy="50" r="38" pathLength="100"/>
+            <circle class="k-cap" cx="50" cy="50" r="27"/>
+            <line class="k-ptr" x1="50" y1="50" x2="50" y2="31"/>
+          </svg>
+          <figcaption>Glow</figcaption>
+        </figure>
+        <figure class="knob-wrap">
+          <svg class="knob" viewBox="0 0 100 100" aria-hidden="true" style="--c:var(--amber);--d:9s;--delay:-3s">
+            <circle class="k-track" cx="50" cy="50" r="38" pathLength="100"/>
+            <circle class="k-val" cx="50" cy="50" r="38" pathLength="100"/>
+            <circle class="k-cap" cx="50" cy="50" r="27"/>
+            <line class="k-ptr" x1="50" y1="50" x2="50" y2="31"/>
+          </svg>
+          <figcaption>Heat</figcaption>
+        </figure>
+        <figure class="knob-wrap">
+          <svg class="knob" viewBox="0 0 100 100" aria-hidden="true" style="--c:var(--violet-light);--d:8s;--delay:-5s">
+            <circle class="k-track" cx="50" cy="50" r="38" pathLength="100"/>
+            <circle class="k-val" cx="50" cy="50" r="38" pathLength="100"/>
+            <circle class="k-cap" cx="50" cy="50" r="27"/>
+            <line class="k-ptr" x1="50" y1="50" x2="50" y2="31"/>
+          </svg>
+          <figcaption>Bend</figcaption>
+        </figure>
+        <figure class="knob-wrap">
+          <svg class="knob" viewBox="0 0 100 100" aria-hidden="true" style="--c:var(--lilac);--d:10s;--delay:-2s">
+            <circle class="k-track" cx="50" cy="50" r="38" pathLength="100"/>
+            <circle class="k-val" cx="50" cy="50" r="38" pathLength="100"/>
+            <circle class="k-cap" cx="50" cy="50" r="27"/>
+            <line class="k-ptr" x1="50" y1="50" x2="50" y2="31"/>
+          </svg>
+          <figcaption>Flow</figcaption>
+        </figure>
+        </div>
+        <p class="knob-note">Dreh an einem Regler, und der ganze Look folgt. Mit Pro baust du eigene Regler.</p>
+        <img class="knob-shot" src="../assets/shots/magenta-bloom.webp" alt="Eine magentafarbene Lichtblume, einer der Looks" loading="lazy" width="720" height="1403">
+      </div>
+      <div class="reveal">
+        <div class="section-head">
+          <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sparkles"/></svg> Customize</p>
+          <h2 id="customize-title">Mach jedes Visual zu deinem</h2>
+          <p class="intro">Fang mit einem einzigen Regler an oder geh elf Gruppen tief. Alles, was du änderst, kannst du speichern, teilen und zurückholen.</p>
+        </div>
+        <ul class="custom-list">
+          <li><span class="ibadge"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sliders"/></svg></span><div><b>Vier schnelle Regler</b><span>Glow, Heat, Bend und Flow ändern das ganze Gefühl mit einer Drehung.</span></div></li>
+          <li><span class="ibadge"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sparkles"/></svg></span><div><b>Eigene Regler <span class="tag pro inline">Pro</span></b><span>Verknüpfe beliebige Parameter mit einem Regler, forme ihn mit einer Kurve und lass ihn von einer Welle oder einer Hüllkurve für dich drehen.</span></div></li>
+          <li><span class="ibadge"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#wave"/></svg></span><div><b>Du wählst, was reagiert</b><span>Sieh und bearbeite, was sich bei einem Kick, einem Ton oder einem Drop bewegt. Misch es neu oder kehr zur Vorgabe des Stils zurück.</span></div></li>
+          <li><span class="ibadge"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#palette"/></svg></span><div><b>Deine Farben</b><span>Nimm die Palette aus dem Album-Cover oder wähl deine eigene. Der Auto-Modus schränkt sie nie ein.</span></div></li>
+          <li><span class="ibadge"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#phone"/></svg></span><div><b>Fass es an</b><span>Zoom und dreh das Bild mit zwei Fingern, verwische es mit den Fingern oder schieb den Flüssigmodus herum.</span></div></li>
+          <li><span class="ibadge"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#library"/></svg></span><div><b>Presets und Vorlagen</b><span>Speichere jeden Look, übernimm Teile aus einem anderen, teile ihn als Vorlage. Über 700 Looks sind schon dabei, und mit Pro deine eigenen .milk-Presets.</span></div></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="why" aria-labelledby="why-title">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#star"/></svg> Why BeatRealms</p>
+        <h2 id="why-title">Gemacht für die Musik, nicht für Werbung</h2>
+      </div>
+      <div class="why">
+        <div class="reveal"><span class="ibadge"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#offline"/></svg></span><b>Funktioniert offline</b><span>Abspielen, zuschauen und rendern ohne Verbindung. Das Internet dient nur für Cast und die Verbindung zum Computer.</span></div>
+        <div class="reveal"><span class="ibadge"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#no-ads"/></svg></span><b>Keine Werbung, niemals</b><span>Weder in der kostenlosen Version noch in Pro. Nichts unterbricht die Musik.</span></div>
+        <div class="reveal"><span class="ibadge"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#user-off"/></svg></span><b>Kein Konto</b><span>Keine Registrierung und keine Anmeldung. Installieren und abspielen.</span></div>
+        <div class="reveal"><span class="ibadge"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#screen-4k"/></svg></span><b>4K mit 60 fps</b><span>Musikvideos in 720p, 1080p oder 4K, in sechs Formaten von 9:16 bis 21:9.</span></div>
+        <div class="reveal"><span class="ibadge"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#lyrics"/></svg></span><b>Synchronisierte Songtexte</b><span>Synchronisierte Songtexte aus einer .lrc-Datei oder den Tags des Songs. Tipp auf eine Zeile, um dorthin zu springen.</span></div>
+        <div class="reveal"><span class="ibadge"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#wallpaper"/></svg></span><b>Live-Hintergrund</b><span>Dein Startbildschirm und dein Bildschirmschoner bewegen sich mit der Musik.</span></div>
+        <div class="reveal"><span class="ibadge"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#tv"/></svg></span><b>Große Bildschirme</b><span>Per Cast auf einen Fernseher übertragen, in einem Browser auf einem Computer öffnen oder auf Android TV nutzen.</span></div>
+        <div class="reveal"><span class="ibadge"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#shield"/></svg></span><b>Sichern und Wiederherstellen</b><span>Playlists, Favoriten, Einstellungen und Presets in einer Datei.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="pro" aria-labelledby="pro-title">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#star"/></svg> Free and Pro</p>
+        <h2 id="pro-title">Kostenlos starten. Pro einmal kaufen, dauerhaft behalten.</h2>
+        <p class="intro">In keiner Version Werbung. Pro ist ein einmaliger In-App-Kauf, kein Abo, und du kannst es vorher eine Stunde lang testen.</p>
+      </div>
+      <div class="grid">
+        <article class="card reveal">
+          <h3><span class="ibadge"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#music"/></svg></span>Free</h3>
+          <ul class="checks">
+            <li>Der komplette Musikplayer</li>
+            <li>Mehr als 60 Stile, der erste aus jeder Familie</li>
+            <li>Die schnellen Regler und Grundeinstellungen in Customize</li>
+            <li>Video bis 1080p mit 30 fps, eine Minute, mit Wasserzeichen</li>
+            <li>Auto-Modus für die erste Minute jedes Songs</li>
+          </ul>
+        </article>
+        <article class="card pro reveal">
+          <h3><span class="ibadge"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#star"/></svg></span>Pro</h3>
+          <ul class="checks">
+            <li>Alle 334 Stile, jede Einstellung und eigene Regler</li>
+            <li>4K und 60 fps, volle Länge, ohne Wasserzeichen</li>
+            <li>Loop-Renderings, Playlist-Renderings und Live-Aufnahmen</li>
+            <li>Live-Hintergrund, Bildschirmschoner, Cast und externe Displays</li>
+            <li>Auto-Modus für den ganzen Song</li>
+          </ul>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq" aria-labelledby="faq-title">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sparkles"/></svg> Questions</p>
+        <h2 id="faq-title">Häufige Fragen</h2>
+      </div>
+      <div class="faq">
+      <details class="reveal">
+        <summary>Was ist BeatRealms 3D?</summary>
+        <p>Eine Android-App, die deine Musik abspielt und sie in 3D-Visuals verwandelt, die auf den Song reagieren, während er läuft. Sie kann diese Visuals auch als Musikvideo rendern, in bis zu 4K. Sie läuft auf Android 13 oder neuer.</p>
+      </details>
+      <details class="reveal">
+        <summary>Ist BeatRealms 3D kostenlos?</summary>
+        <p>Ja. Die kostenlose Version enthält den kompletten Musikplayer, mehr als 60 Stile, die schnellen Regler und Videos bis 1080p mit 30 fps, eine Minute lang, mit Wasserzeichen. BeatRealms Pro ist ein einmaliger In-App-Kauf, kein Abo, und schaltet alles andere frei. Du kannst Pro vorher eine Stunde lang testen. Keine der beiden Versionen enthält Werbung.</p>
+      </details>
+      <details class="reveal">
+        <summary>Worauf reagiert der Visualizer?</summary>
+        <p>Lautstärke; Bässe, Mitten und Höhen; Kick, Snare und Hi-Hat; Töne, Akkorde und die Tonart; und die Build-ups und Drops. In Customize kannst du sehen und ändern, was sich bei jedem davon bewegt.</p>
+      </details>
+      <details class="reveal">
+        <summary>Kann ich damit ein Musikvideo erstellen?</summary>
+        <p>Ja. Studio rendert einen Song als MP4 in 720p, 1080p oder 4K, mit 24 bis 60 fps, in 16:9, 9:16, 1:1, 4:5, 4:3 oder 21:9. Presets per Fingertipp richten alles für YouTube, Shorts und TikTok ein. Das Video wird auf deinem Smartphone gespeichert, bereit zum Teilen.</p>
+      </details>
+      <details class="reveal">
+        <summary>Welche Musik kann ich visualisieren?</summary>
+        <p>Die Musik, die auf deinem Smartphone gespeichert ist. Die Visuals können auch dem Ton einer anderen App folgen, über die eigene Bildschirm- und Audioaufnahme von Android, oder über das Mikrofon dem Raum um dich herum.</p>
+      </details>
+      <details class="reveal">
+        <summary>Braucht die App Internet oder ein Konto?</summary>
+        <p>Nein. Die App funktioniert offline und verlangt nie eine Registrierung. Das Internet wird nur genutzt, um per Cast auf einen Fernseher zu übertragen oder das Visual auf einem Computer anzuzeigen, über dein eigenes WLAN.</p>
+      </details>
+      <details class="reveal">
+        <summary>Funktioniert die App auf einem Fernseher?</summary>
+        <p>Ja. Dieselbe App läuft auf Android TV. Mit Pro kannst du das Visual und die Musik auch per Cast auf einen Fernseher übertragen, es in einem Browser auf einem Computer anzeigen oder ein HDMI-, USB-C- oder kabelloses Display nutzen.</p>
+      </details>
+      <details class="reveal">
+        <summary>Wie wechsle ich den Stil?</summary>
+        <p>Wisch seitlich über das Visual oder tipp auf die Pfeile an den Seiten. Um einen Stil nach Namen auszuwählen, zieh die Optionen hoch und öffne Styles. Die <a href="tutorials.html#visuals">Anleitung zu Visuals</a> zeigt jede Schaltfläche.</p>
+      </details>
+      <details class="reveal">
+        <summary>Wo werden meine Videos gespeichert?</summary>
+        <p>In Studio unter My videos und auf dem Smartphone in Movies/BeatRealms oder in einem Ordner deiner Wahl. Nichts, was du erstellst, verlässt das Smartphone, außer du teilst es.</p>
+      </details>
+      <details class="reveal">
+        <summary>Kann ich meine eigenen MilkDrop-Presets verwenden?</summary>
+        <p>Ja, mit Pro: Importiere deine eigenen .milk-Presets und Texturen. Mehr als 700 Looks sind für alle schon dabei.</p>
+      </details>
+      <details class="reveal">
+        <summary>Gibt es eine Anleitung?</summary>
+        <p>Ja. Die App hat eine kurze geführte Tour, die du unter Settings › Backup, help &amp; about › Tutorials erneut abspielen kannst, und diese Website hat <a href="tutorials.html">Schritt-für-Schritt-Anleitungen</a> für jeden Teil der App.</p>
+      </details>
+      <details class="reveal">
+        <summary>Ist die App sicher, wenn ich empfindlich auf blinkendes Licht reagiere?</summary>
+        <p>Die Visuals sind hell und können blinken. Die App begrenzt, wie stark und wie schnell ihre eigenen Effekte die Helligkeit ändern, aber sie kann sie nicht für alle sicher machen. Lies den Warnhinweis zur Photosensibilität weiter unten, bevor du die App nutzt.</p>
+      </details>
+      </div>
+      <p class="reveal more-q"><a href="tutorials.html">Schritt-für-Schritt-Anleitungen für jeden Teil der App</a> · <a href="features.html#faq">Jede Berechtigung und warum die App sie braucht</a></p>
+    </div>
+  </section>
+  <section id="privacy" aria-labelledby="privacy-title">
+    <div class="wrap grid">
+      <div class="reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#shield"/></svg> Privacy</p>
+        <h2 id="privacy-title">Datenschutz von Grund auf</h2>
+        <p class="intro">Kein Konto, keine Werbung, keine Analysen. Deine Musik, dein Verlauf, deine Einstellungen und deine Videos bleiben auf deinem Smartphone. Das Internet wird nur für Cast auf den Fernseher und für die Anzeige des Visuals auf einem Computer genutzt, über dein eigenes WLAN. Diese Website setzt keine Cookies und lädt nichts von anderen Quellen.</p>
+        <p><a href="../privacy-policy.html">Datenschutzerklärung lesen</a></p>
+      </div>
+      <div class="warning reveal" role="note">
+        <h2>Warnhinweis zur Photosensibilität</h2>
+        <p>Die Visuals sind hell, schnell und bildschirmfüllend, und sie können blinken. Bei einer kleinen Zahl von Menschen kann es zu einem Anfall kommen, wenn sie blinkende Lichter oder Muster sehen, auch wenn bei ihnen noch nie eine Epilepsie aufgetreten ist. Die App begrenzt, wie stark und wie schnell ihre eigenen Effekte die Helligkeit ändern, und folgt der Android-Einstellung „Animationen entfernen“, kann die Visuals aber nicht für alle sicher machen. Wenn du oder jemand, der zusieht, empfindlich auf blinkendes Licht reagiert, nutze die Visuals nicht, und hör sofort auf, wenn du dich unwohl fühlst.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="foot-grid">
+      <div class="foot-brand">
+        <img class="wm" src="../assets/wordmark.svg" alt="BeatRealms 3D" width="100" height="40">
+        <p>Ein Musikplayer, ein Visualizer, der zuhört, und ein Studio für deine eigenen Musikvideos. Für Android 13 und neuer.</p>
+        <a href="https://play.google.com/store/apps/details?id=com.beatrealms3d.app"><img src="../assets/badges/de.png" alt="Jetzt bei Google Play" width="155" height="60" style="height:60px;width:auto"></a>
+      </div>
+      <div>
+        <h4>Entdecken</h4>
+        <ul>
+          <li><a href="features.html"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sparkles"/></svg>All features</a></li>
+          <li><a href="#customize"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sliders"/></svg>Customize</a></li>
+          <li><a href="#styles"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#palette"/></svg>Styles</a></li>
+          <li><a href="#pro"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#star"/></svg>Free and Pro</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Hilfe</h4>
+        <ul>
+          <li><a href="tutorials.html"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#play"/></svg>Tutorials</a></li>
+          <li><a href="#faq"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#lyrics"/></svg>Questions</a></li>
+          <li><a href="mailto:tt.i.bogers@gmail.com"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#mail"/></svg>Contact</a></li>
+          <li><a href="../privacy-policy.html"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#shield"/></svg>Privacy policy</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Herunterladen</h4>
+        <ul>
+          <li><a href="https://play.google.com/store/apps/details?id=com.beatrealms3d.app"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#android"/></svg>Google Play</a></li>
+          <li><a href="features.html#included"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#check"/></svg>What's included</a></li>
+        </ul>
+      </div>
+    </div>
+    <!-- i18n:switcher -->
+    <nav aria-label="Sprache">
+      <ul class="langs">
+        <li><a href="../../" lang="en" hreflang="en">English</a></li>
+        <li><a href="../../de/" lang="de" hreflang="de" aria-current="page">Deutsch</a></li>
+        <li><a href="../../fr/" lang="fr" hreflang="fr">Français</a></li>
+        <li><a href="../../es/" lang="es" hreflang="es">Español</a></li>
+        <li><a href="../../pt-br/" lang="pt-BR" hreflang="pt-BR">Português (Brasil)</a></li>
+        <li><a href="../../ja/" lang="ja" hreflang="ja">日本語</a></li>
+        <li><a href="../../it/" lang="it" hreflang="it">Italiano</a></li>
+      </ul>
+    </nav>
+    <!-- /i18n:switcher -->
+    <div class="foot-legal">
+      <p>BeatRealms 3D. Erfordert Android 13 oder neuer.</p>
+      <p>Google Play und das Google Play-Logo sind Marken von Google LLC.</p>
+    </div>
+  </div>
+</footer>
+
+<script>
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const seen = new IntersectionObserver(entries => entries.forEach(e => {
+    if (e.isIntersecting) { e.target.classList.add('seen'); seen.unobserve(e.target); }
+  }), { threshold: .15 });
+  document.querySelectorAll('.reveal').forEach(el => seen.observe(el));
+
+  // The hero loop is cut from before the splash's one bright flash (peak luma 63 of 255,
+  // no frame-to-frame jump above 5), so it may play by itself; never under reduced motion.
+  const heroVideo = document.getElementById('hero-video');
+  if (!still) heroVideo.play().catch(() => {});
+</script>
+<script src="../assets/nav.js"></script>
+<script type="module" src="../assets/vortex.js"></script>
+<script src="../assets/vendor/motion.min.js"></script>
+<script src="../assets/motion.js"></script>
+</body>
+</html>

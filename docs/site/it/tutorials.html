@@ -1,0 +1,999 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutorial di BeatRealms 3D: come usare il visualizzatore musicale</title>
+<meta name="description" content="Guide passo passo per BeatRealms 3D: musica, stili, Customize, modalità Auto, video musicali, registrazione, Cast sulla TV e sfondo animato.">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+<meta name="theme-color" content="#06050B">
+<link rel="canonical" href="https://beatrealms3d.pages.dev/it/tutorials">
+<link rel="icon" type="image/png" sizes="192x192" href="../assets/icon-192.png">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="BeatRealms 3D">
+<meta property="og:url" content="https://beatrealms3d.pages.dev/it/tutorials">
+<meta property="og:locale" content="it_IT">
+<meta property="og:title" content="Come usare BeatRealms 3D">
+<meta property="og:description" content="Guide per ogni parte dell'app, dalla prima canzone a un video musicale in 4K, con i gesti e le soluzioni ai problemi comuni.">
+<meta property="og:image" content="https://beatrealms3d.pages.dev/assets/og-image.png">
+<meta property="og:image:width" content="1024">
+<meta property="og:image:height" content="500">
+<meta property="og:image:alt" content="Il logo di BeatRealms 3D, un occhio fatto di onde sonore, su uno spettro di luce">
+<meta name="twitter:card" content="summary_large_image">
+<!-- i18n:alternates -->
+<link rel="alternate" hreflang="en" href="https://beatrealms3d.pages.dev/tutorials">
+<link rel="alternate" hreflang="de" href="https://beatrealms3d.pages.dev/de/tutorials">
+<link rel="alternate" hreflang="fr" href="https://beatrealms3d.pages.dev/fr/tutorials">
+<link rel="alternate" hreflang="es" href="https://beatrealms3d.pages.dev/es/tutorials">
+<link rel="alternate" hreflang="pt-BR" href="https://beatrealms3d.pages.dev/pt-br/tutorials">
+<link rel="alternate" hreflang="ja" href="https://beatrealms3d.pages.dev/ja/tutorials">
+<link rel="alternate" hreflang="it" href="https://beatrealms3d.pages.dev/it/tutorials">
+<link rel="alternate" hreflang="x-default" href="https://beatrealms3d.pages.dev/tutorials">
+<!-- /i18n:alternates -->
+<!-- i18n:ld -->
+<link rel="alternate" type="text/markdown" href="https://beatrealms3d.pages.dev/it/tutorials.md">
+<link rel="describedby" href="https://beatrealms3d.pages.dev/llms.txt">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "WebSite",
+   "@id": "https://beatrealms3d.pages.dev/#site",
+   "url": "https://beatrealms3d.pages.dev/",
+   "name": "BeatRealms 3D",
+   "inLanguage": [
+    "en",
+    "de",
+    "fr",
+    "es",
+    "pt-BR",
+    "ja",
+    "it"
+   ]
+  },
+  {
+   "@type": "WebPage",
+   "@id": "https://beatrealms3d.pages.dev/it/tutorials",
+   "url": "https://beatrealms3d.pages.dev/it/tutorials",
+   "name": "Tutorial di BeatRealms 3D: come usare il visualizzatore musicale",
+   "description": "Guide passo passo per BeatRealms 3D: musica, stili, Customize, modalità Auto, video musicali, registrazione, Cast sulla TV e sfondo animato.",
+   "inLanguage": "it",
+   "isPartOf": {
+    "@id": "https://beatrealms3d.pages.dev/#site"
+   },
+   "about": {
+    "@id": "https://beatrealms3d.pages.dev/#app"
+   }
+  },
+  {
+   "@type": [
+    "SoftwareApplication",
+    "MobileApplication"
+   ],
+   "@id": "https://beatrealms3d.pages.dev/#app",
+   "name": "BeatRealms 3D",
+   "description": "Guide passo passo per BeatRealms 3D: musica, stili, Customize, modalità Auto, video musicali, registrazione, Cast sulla TV e sfondo animato.",
+   "applicationCategory": "MultimediaApplication",
+   "applicationSubCategory": "Music visualizer",
+   "operatingSystem": "Android 13 or newer",
+   "url": "https://beatrealms3d.pages.dev/it/",
+   "installUrl": "https://play.google.com/store/apps/details?id=com.beatrealms3d.app",
+   "inLanguage": "it",
+   "image": "https://beatrealms3d.pages.dev/assets/og-image.png",
+   "screenshot": [
+    "https://beatrealms3d.pages.dev/assets/shots/screen-player.webp",
+    "https://beatrealms3d.pages.dev/assets/shots/visuals-star.webp",
+    "https://beatrealms3d.pages.dev/assets/shots/screen-studio.webp",
+    "https://beatrealms3d.pages.dev/assets/shots/visuals-tunnel.webp"
+   ],
+   "offers": {
+    "@type": "Offer",
+    "price": 0,
+    "priceCurrency": "USD",
+    "category": "free"
+   }
+  },
+  {
+   "@type": "FAQPage",
+   "@id": "https://beatrealms3d.pages.dev/it/tutorials#faq",
+   "url": "https://beatrealms3d.pages.dev/it/tutorials",
+   "inLanguage": "it",
+   "mainEntity": [
+    {
+     "@type": "Question",
+     "name": "La mia musica non compare in Library",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "BeatRealms legge l'audio che Android ha già indicizzato. Se la tua musica è su una scheda SD o in Download, aggiungi quella cartella in Settings › Library. Lì puoi anche nascondere i brani molto brevi."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "L'immagine si ferma quando si ferma la musica",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "È voluto: niente suono, niente immagini. Quando la musica si ferma, l'immagine si placa, e torna a muoversi quando torna il suono."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "La musica di un'altra app non muove l'effetto visivo",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Alcune app di musica e video non permettono ad altre app di acquisire il loro suono, e Android lo rispetta; l'acquisizione parte ma sente solo silenzio. Prova un'altra app o il microfono."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Cast non trova la mia TV",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Collega il telefono alla stessa rete Wi-Fi della TV e disattiva eventuali VPN, poi riprova. Cast sulla TV e Show on a computer fanno parte di Pro."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "L'equalizzatore dice di riprodurre prima qualcosa",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "L'equalizzatore si aggancia al suono quando parte. Riproduci una canzone, poi apri di nuovo Settings › Sound & equalizer."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Lo sfondo animato è un'immagine fissa",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Lo sfondo in movimento fa parte di Pro. Resta inoltre fermo mentre sono attivi il risparmio energetico di Android o Rimuovi animazioni, e mentre un'app o la tendina delle notifiche lo coprono."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Dove sono i miei video?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "In Studio › My videos, e sul telefono in Movies/BeatRealms o nella cartella che hai scelto."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Come rivedo il tour?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Apri Settings › Backup, help & about › Tutorials per rivedere un capitolo qualsiasi, o per attivare e disattivare i suggerimenti."
+     }
+    }
+   ]
+  },
+  {
+   "@type": "HowTo",
+   "@id": "https://beatrealms3d.pages.dev/it/tutorials#start",
+   "url": "https://beatrealms3d.pages.dev/it/tutorials#start",
+   "name": "Ascolta la tua prima canzone",
+   "inLanguage": "it",
+   "step": [
+    {
+     "@type": "HowToStep",
+     "position": 1,
+     "text": "Tocca Library nella barra delle schede. La prima volta, Android ti chiede di consentire l'accesso alla tua musica; BeatRealms legge solo l'audio che Android conosce già."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 2,
+     "text": "Tocca una canzone qualsiasi per riprodurla. Il mini player compare sopra la barra delle schede."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 3,
+     "text": "Tocca Visuals per vedere la canzone diventare luce."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 4,
+     "text": "Scorri verso l'alto il mini player quando vuoi aprire Player: loop A–B, riproduzione casuale, ripetizione, coda e testi."
+    }
+   ]
+  },
+  {
+   "@type": "HowTo",
+   "@id": "https://beatrealms3d.pages.dev/it/tutorials#visuals",
+   "url": "https://beatrealms3d.pages.dev/it/tutorials#visuals",
+   "name": "Trova il tuo look in Visuals",
+   "inLanguage": "it",
+   "step": [
+    {
+     "@type": "HowToStep",
+     "position": 1,
+     "text": "Scorri di lato sull'effetto visivo, o tocca ‹ e ›, per passare da uno stile all'altro."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 2,
+     "text": "Solleva le opzioni e apri Styles. Scegli una famiglia dall'elenco, poi uno stile. Random, accanto all'elenco, ne sceglie uno per te."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 3,
+     "text": "Apri Presets per applicare un look salvato, o MilkDrop per i preset classici."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 4,
+     "text": "Tocca due volte l'effetto visivo per nascondere le opzioni e vedere solo l'immagine."
+    }
+   ]
+  },
+  {
+   "@type": "HowTo",
+   "@id": "https://beatrealms3d.pages.dev/it/tutorials#customize",
+   "url": "https://beatrealms3d.pages.dev/it/tutorials#customize",
+   "name": "Personalizza un look",
+   "inLanguage": "it",
+   "step": [
+    {
+     "@type": "HowToStep",
+     "position": 1,
+     "text": "Scorri verso il basso sull'effetto visivo per le manopole rapide. Glow, Heat, Bend e Flow muovono ciascuna tutto il look in una volta."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 2,
+     "text": "Per andare oltre, solleva le opzioni e apri Customize. Ogni scheda copre una parte del look: Look, Shape, Motion, Music e altre. Tocca un gruppo per aprirlo."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 3,
+     "text": "Tocca il dado per generare nuove impostazioni per la scheda in cui sei; il menu accanto le genera per tutte le schede. Undo le annulla."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 4,
+     "text": "Nella scheda Music, decidi cosa si muove su una cassa, una nota o un drop."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 5,
+     "text": "Ti piace? Apri Presets e tocca Save look. Tieni premuto un preset per condividerlo, rinominarlo o metterlo in una cartella."
+    }
+   ]
+  },
+  {
+   "@type": "HowTo",
+   "@id": "https://beatrealms3d.pages.dev/it/tutorials#auto",
+   "url": "https://beatrealms3d.pages.dev/it/tutorials#auto",
+   "name": "Lascia dirigere la modalità Auto",
+   "inLanguage": "it",
+   "step": [
+    {
+     "@type": "HowToStep",
+     "position": 1,
+     "text": "Apri Visuals e tocca l'ingranaggio in alto, Visual settings."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 2,
+     "text": "Attiva Auto."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 3,
+     "text": "Rilassati. A ogni crescendo o drop, l'immagine va avanti con la canzone."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 4,
+     "text": "I tuoi colori restano tuoi: Auto non restringe mai la tavolozza che hai scelto."
+    }
+   ]
+  },
+  {
+   "@type": "HowTo",
+   "@id": "https://beatrealms3d.pages.dev/it/tutorials#studio",
+   "url": "https://beatrealms3d.pages.dev/it/tutorials#studio",
+   "name": "Esporta un video musicale",
+   "inLanguage": "it",
+   "step": [
+    {
+     "@type": "HowToStep",
+     "position": 1,
+     "text": "Apri Studio dalla barra delle schede, o tocca l'icona di Studio in Visuals. Si apre su Render."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 2,
+     "text": "Source: la canzone in riproduzione, la coda di riproduzione, una playlist o i brani che scegli. Code e playlist vengono esportate un brano dopo l'altro. Pro"
+    },
+    {
+     "@type": "HowToStep",
+     "position": 3,
+     "text": "Look: il look attuale o uno dei tuoi preset."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 4,
+     "text": "Format: parti da un preset (YouTube, Shorts, TikTok, Feed, Square o Master), poi cambia se vuoi la risoluzione, la frequenza fotogrammi e il formato."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 5,
+     "text": "Length: tutta la canzone, una parte o un loop senza stacchi. Pro per i loop."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 6,
+     "text": "Tocca Render. L'esportazione continua anche se esci dall'app. Quando il video è pronto, aprilo, condividilo o mostralo nella sua cartella."
+    }
+   ]
+  },
+  {
+   "@type": "HowTo",
+   "@id": "https://beatrealms3d.pages.dev/it/tutorials#record",
+   "url": "https://beatrealms3d.pages.dev/it/tutorials#record",
+   "name": "Registrazione dal vivo",
+   "inLanguage": "it",
+   "step": [
+    {
+     "@type": "HowToStep",
+     "position": 1,
+     "text": "Riproduci una canzone e apri Visuals."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 2,
+     "text": "Tocca Record, in basso a destra, o tieni premuto sull'effetto visivo finché l'anello rosso non si riempie."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 3,
+     "text": "Esibisciti: cambia stile, gira le manopole, tocca l'immagine."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 4,
+     "text": "Tocca di nuovo Record per fermarti. Il video si trova in Studio › My videos."
+    }
+   ]
+  },
+  {
+   "@type": "HowTo",
+   "@id": "https://beatrealms3d.pages.dev/it/tutorials#cast",
+   "url": "https://beatrealms3d.pages.dev/it/tutorials#cast",
+   "name": "Mostralo su una TV o un computer",
+   "inLanguage": "it",
+   "step": [
+    {
+     "@type": "HowToStep",
+     "position": 1,
+     "text": "Collega il telefono alla stessa rete Wi-Fi della TV o del computer. Disattiva la VPN, se è attiva."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 2,
+     "text": "TV: tocca Cast in alto in Visuals e scegli la tua TV. L'immagine e il suono vengono riprodotti sulla TV."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 3,
+     "text": "Computer: tocca Show on a computer e apri il link in un browser sul computer, oppure scansiona il suo codice QR."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 4,
+     "text": "Uno schermo via cavo: collega uno schermo HDMI o USB-C, o connettine uno wireless, e mostrerà solo l'effetto visivo. Sceglilo in Settings › Displays & casting."
+    }
+   ]
+  },
+  {
+   "@type": "HowTo",
+   "@id": "https://beatrealms3d.pages.dev/it/tutorials#wallpaper",
+   "url": "https://beatrealms3d.pages.dev/it/tutorials#wallpaper",
+   "name": "Imposta lo sfondo animato e il salvaschermo",
+   "inLanguage": "it",
+   "step": [
+    {
+     "@type": "HowToStep",
+     "position": 1,
+     "text": "Apri Settings › Wallpaper & screen saver e tocca Set as live wallpaper, poi conferma nell'anteprima di Android."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 2,
+     "text": "Nelle opzioni dello sfondo, scegli Home screen, Lock screen o entrambe, e un'immagine Full o Edge glow."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 3,
+     "text": "Attiva React to any app perché si muova con la musica di qualsiasi app."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 4,
+     "text": "Per il salvaschermo, scegli BeatRealms 3D nelle impostazioni del salvaschermo di Android. Può mostrare l'ora, la data e ciò che è in riproduzione."
+    }
+   ]
+  },
+  {
+   "@type": "HowTo",
+   "@id": "https://beatrealms3d.pages.dev/it/tutorials#other-apps",
+   "url": "https://beatrealms3d.pages.dev/it/tutorials#other-apps",
+   "name": "Visualizza altre app o la stanza",
+   "inLanguage": "it",
+   "step": [
+    {
+     "@type": "HowToStep",
+     "position": 1,
+     "text": "Apri Settings › Sound reaction."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 2,
+     "text": "Scegli Visualize other apps per seguire il suono di un'altra app. Android chiede l'autorizzazione per l'acquisizione di schermo e audio ogni volta che inizi."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 3,
+     "text": "Oppure scegli il microfono, Live input, per seguire la stanza intorno a te."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 4,
+     "text": "Il suono viene analizzato sul telefono e non viene mai inviato da nessuna parte."
+    }
+   ]
+  },
+  {
+   "@type": "HowTo",
+   "@id": "https://beatrealms3d.pages.dev/it/tutorials#lyrics",
+   "url": "https://beatrealms3d.pages.dev/it/tutorials#lyrics",
+   "name": "Aggiungi testi sincronizzati",
+   "inLanguage": "it",
+   "step": [
+    {
+     "@type": "HowToStep",
+     "position": 1,
+     "text": "Metti un file .lrc accanto alla canzone, con lo stesso nome e l'estensione .lrc. Il testo compare sincronizzato e segue la musica."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 2,
+     "text": "Vengono letti anche i testi scritti nei tag del file stesso."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 3,
+     "text": "Ancora nessun testo? Tocca Search the web: si apre il browser. Salva le parole in un file .lrc."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 4,
+     "text": "Tocca Load .lrc e scegli il file. Il testo resta associato a quella canzone."
+    }
+   ]
+  },
+  {
+   "@type": "HowTo",
+   "@id": "https://beatrealms3d.pages.dev/it/tutorials#sound",
+   "url": "https://beatrealms3d.pages.dev/it/tutorials#sound",
+   "name": "Regola il suono",
+   "inLanguage": "it",
+   "step": [
+    {
+     "@type": "HowToStep",
+     "position": 1,
+     "text": "Prima riproduci qualcosa: l'equalizzatore si aggancia al suono quando parte."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 2,
+     "text": "Apri Settings › Sound & equalizer."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 3,
+     "text": "Scegli un preset (Flat, Bass, Treble, Vocal, Rock o Electronic) o regola tu le bande, poi aggiungi a piacere potenziamento dei bassi e loudness."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 4,
+     "text": "Dissolvenza incrociata, dissolvenze, timer di spegnimento, velocità e ReplayGain sono in Settings › Playback. Un DAC USB e l'uscita bit-perfect sono in Settings › Output & devices."
+    }
+   ]
+  },
+  {
+   "@type": "HowTo",
+   "@id": "https://beatrealms3d.pages.dev/it/tutorials#backup",
+   "url": "https://beatrealms3d.pages.dev/it/tutorials#backup",
+   "name": "Fai un backup o passa a un nuovo telefono",
+   "inLanguage": "it",
+   "step": [
+    {
+     "@type": "HowToStep",
+     "position": 1,
+     "text": "Apri Settings › Backup, help & about e tocca Export backup…."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 2,
+     "text": "Il file contiene impostazioni, preset, tavolozze e manopole, modelli e progetti, playlist, preferiti, cronologia, modifiche ai brani e preset Milk importati. I tuoi file musicali non sono inclusi."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 3,
+     "text": "Sul nuovo telefono, tocca Import backup… e scegli cosa ripristinare. Ciò che scegli sostituisce quello che c'è su quel telefono."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 4,
+     "text": "Riavvia BeatRealms per caricarlo."
+    }
+   ]
+  },
+  {
+   "@type": "HowTo",
+   "@id": "https://beatrealms3d.pages.dev/it/tutorials#smooth",
+   "url": "https://beatrealms3d.pages.dev/it/tutorials#smooth",
+   "name": "Mantienila fluida e fresca",
+   "inLanguage": "it",
+   "step": [
+    {
+     "@type": "HowToStep",
+     "position": 1,
+     "text": "Negli stili 3D in ray marching, abbassa Detail in Customize. È la singola leva più efficace, e toglie al look meno di quanto ti aspetteresti."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 2,
+     "text": "Settings › Performance imposta la qualità per lo schermo, lo sfondo animato e il salvaschermo."
+    },
+    {
+     "@type": "HowToStep",
+     "position": 3,
+     "text": "Le esportazioni usano sempre la qualità piena, qualunque cosa imposti qui."
+    }
+   ]
+  }
+ ]
+}
+</script>
+<!-- /i18n:ld -->
+<script>document.documentElement.classList.add("js")</script>
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Vai al contenuto</a>
+
+<nav class="nav" aria-label="Principale">
+  <div class="wrap nav-inner">
+    <a class="nav-logo" href="./"><img src="../assets/wordmark.svg" alt="Home di BeatRealms 3D" width="100" height="40"></a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links" aria-label="Menu"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#menu"/></svg></button>
+    <ul class="nav-links" id="nav-links">
+      <li><a href="#start"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#music"/></svg>First steps</a></li>
+      <li><a href="#visuals"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#eye"/></svg>Visuals</a></li>
+      <li><a href="#customize"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sliders"/></svg>Customize</a></li>
+      <li><a href="#studio"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#film"/></svg>Make a video</a></li>
+      <li><a href="#faq"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#lyrics"/></svg>Fixes</a></li>
+      <li><a class="nav-cta" href="https://play.google.com/store/apps/details?id=com.beatrealms3d.app"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#download"/></svg>Get the app</a></li>
+    </ul>
+  </div>
+</nav>
+
+<header class="page-hero">
+  <div class="wrap">
+    <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sparkles"/></svg> Tutorials and how-to guides</p>
+    <h1>Come usare BeatRealms 3D</h1>
+    <p class="lede">Guide passo passo per ogni parte dell'app: la prima canzone, trovare un look in Visuals, Customize, la modalità Auto, esportare un video musicale in Studio, registrare, trasmettere, lo sfondo animato e altro. Ogni guida segue le schermate e le parole dell'app.</p>
+    <p class="hero-note">L'app ha anche un tour guidato. Puoi rivederlo quando vuoi in <b>Settings › Backup, help &amp; about › Tutorials</b>.</p>
+    <nav class="toc-box" aria-label="Guide">
+      <ol class="toc">
+        <li><a href="#start">Ascolta la tua prima canzone</a></li>
+        <li><a href="#visuals">Trova il tuo look in Visuals</a></li>
+        <li><a href="#gestures">Gesti sull'effetto visivo</a></li>
+        <li><a href="#customize">Personalizza un look</a></li>
+        <li><a href="#auto">Lascia dirigere la modalità Auto</a></li>
+        <li><a href="#studio">Esporta un video musicale</a></li>
+        <li><a href="#record">Registra dal vivo</a></li>
+        <li><a href="#cast">Mostralo su una TV o un computer</a></li>
+        <li><a href="#wallpaper">Sfondo animato e salvaschermo</a></li>
+        <li><a href="#other-apps">Visualizza altre app o la stanza</a></li>
+        <li><a href="#lyrics">Aggiungi testi sincronizzati</a></li>
+        <li><a href="#sound">Regola il suono</a></li>
+        <li><a href="#backup">Fai un backup o passa a un nuovo telefono</a></li>
+        <li><a href="#smooth">Mantienila fluida e fresca</a></li>
+        <li><a href="#faq">Risolvi un problema</a></li>
+      </ol>
+    </nav>
+  </div>
+</header>
+<main id="main">
+  <section class="guide" id="start" aria-labelledby="h-start">
+    <div class="wrap guide-grid">
+      <div class="reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#music"/></svg> Guide 01</p>
+        <h2 id="h-start">Ascolta la tua prima canzone</h2>
+        <p class="intro">La prima volta che apri BeatRealms 3D vedi un breve avviso sulle luci lampeggianti. Subito dopo, un breve tour ti indica i pulsanti veri mentre procedi.</p>
+        <ol class="howto">
+          <li>Tocca <b>Library</b> nella barra delle schede. La prima volta, Android ti chiede di consentire l'accesso alla tua musica; BeatRealms legge solo l'audio che Android conosce già.</li>
+          <li>Tocca una canzone qualsiasi per riprodurla. Il mini player compare sopra la barra delle schede.</li>
+          <li>Tocca <b>Visuals</b> per vedere la canzone diventare luce.</li>
+          <li>Scorri verso l'alto il mini player quando vuoi aprire <b>Player</b>: loop A–B, riproduzione casuale, ripetizione, coda e testi.</li>
+        </ol>
+        <p class="tip"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sparkles"/></svg><span>Manca la musica su una scheda SD o in Download? Aggiungi quella cartella in <b>Settings › Library</b>.</span></p>
+      </div>
+      <figure class="tshot reveal" data-drift="0.05"><img src="../assets/shots/screen-player.webp" alt="La schermata Player: la canzone in riproduzione, il loop A–B, la riproduzione casuale, la ripetizione e la barra delle schede" loading="lazy" width="720" height="1403" style="object-position:center 70%"><figcaption>Player: la canzone, il suo avanzamento e il loop A–B, con la barra delle schede sotto.</figcaption></figure>
+    </div>
+  </section>
+  <section class="guide flip" id="visuals" aria-labelledby="h-visuals">
+    <div class="wrap guide-grid">
+      <div class="reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#eye"/></svg> Guide 02</p>
+        <h2 id="h-visuals">Trova il tuo look in Visuals</h2>
+        <p class="intro">Visuals è la tua musica come immagine a schermo intero. Le sue opzioni stanno in un pannello che puoi sollevare, abbassare o nascondere, e ogni pulsante sull'immagine ha un numero qui sotto.</p>
+        <ol class="howto">
+          <li>Scorri di lato sull'effetto visivo, o tocca ‹ e ›, per passare da uno stile all'altro.</li>
+          <li>Solleva le opzioni e apri <b>Styles</b>. Scegli una famiglia dall'elenco, poi uno stile. <b>Random</b>, accanto all'elenco, ne sceglie uno per te.</li>
+          <li>Apri <b>Presets</b> per applicare un look salvato, o <b>MilkDrop</b> per i preset classici.</li>
+          <li>Tocca due volte l'effetto visivo per nascondere le opzioni e vedere solo l'immagine.</li>
+        </ol>
+        <ol class="legend">
+          <li><b>Cast</b><span>Invia l'effetto visivo e la musica a una TV. <span class="tag pro">Pro</span></span></li>
+          <li><b>Show on a computer</b><span>Apri l'effetto visivo in un browser sulla stessa rete Wi-Fi. <span class="tag pro">Pro</span></span></li>
+          <li><b>Visual settings</b><span>L'ingranaggio. Qui trovi Auto: cambia lo stile insieme alla musica.</span></li>
+          <li><b>Studio</b><span>Trasforma ciò che vedi in un video.</span></li>
+          <li><b>Schermo intero</b><span>Mostra solo l'effetto visivo. Tocca due volte l'effetto visivo per far tornare le opzioni.</span></li>
+          <li><b>Precedente e successivo</b><span>Passa allo stile precedente o successivo. Uno scorrimento laterale fa lo stesso.</span></li>
+          <li><b>Record</b><span>Registra l'effetto visivo e la musica come video. <span class="tag pro">Pro</span></span></li>
+          <li><b>Mini player</b><span>La canzone in riproduzione. Scorrilo verso l'alto per aprire Player.</span></li>
+          <li><b>Barra delle schede</b><span>Player, Library, Visuals, Studio e Settings.</span></li>
+        </ol>
+        <p class="note"><span class="tag free">Gratis</span> più di 60 stili, il primo di ogni famiglia. <span class="tag pro">Pro</span> tutti i 334. Uno stile Pro viene comunque riprodotto mentre l'app ti propone Pro, così puoi vederlo prima.</p>
+      </div>
+      <figure class="annot reveal">
+        <div class="annot-img">
+          <img src="../assets/shots/visuals-star.webp" alt="La schermata Visuals con i pulsanti numerati: la fila in alto, le frecce laterali, Record, il mini player e la barra delle schede" loading="lazy" width="720" height="1403">
+          <span class="pin" style="left:35.5%;top:9.6%">1</span>
+          <span class="pin" style="left:50%;top:9.6%">2</span>
+          <span class="pin" style="left:63%;top:9.6%">3</span>
+          <span class="pin" style="left:76%;top:9.6%">4</span>
+          <span class="pin" style="left:90%;top:9.6%">5</span>
+          <span class="pin" style="left:17%;top:36%">6</span>
+          <span class="pin" style="left:83%;top:36%">6</span>
+          <span class="pin" style="left:78.5%;top:74.5%">7</span>
+          <span class="pin" style="left:22%;top:84%">8</span>
+          <span class="pin" style="left:5.5%;top:91.6%">9</span>
+        </div>
+        <figcaption>La schermata Visuals su un telefono. I titoli dei brani sono sfocati.</figcaption>
+      </figure>
+    </div>
+  </section>
+  <section class="guide" id="gestures" aria-labelledby="h-gestures">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#phone"/></svg> Guide 03</p>
+        <h2 id="h-gestures">Gesti sull'effetto visivo</h2>
+        <p class="intro">Ogni pulsante di Visuals ha un gesto gemello, così puoi usare l'app senza cercare i pulsanti. Cambia cosa fa ciascuno in <b>Settings › Gestures &amp; controls</b>.</p>
+      </div>
+      <div class="gest-grid">
+        <div class="gest card reveal"><b>Tocco</b><span>Riattiva i pulsanti e il mini player.</span></div>
+        <div class="gest card reveal"><b>Doppio tocco</b><span>Nasconde o fa tornare le opzioni.</span></div>
+        <div class="gest card reveal"><b>Scorrimento laterale</b><span>Lo stile successivo o precedente.</span></div>
+        <div class="gest card reveal"><b>Scorrimento verso l'alto</b><span>Fa comparire il mini player.</span></div>
+        <div class="gest card reveal"><b>Scorrimento verso il basso</b><span>Apre le manopole rapide: Glow, Heat, Bend e Flow.</span></div>
+        <div class="gest card reveal"><b>Due dita</b><span>Gioca con l'immagine. Ogni stile legge dove tocchi: un punto di fuga, un punto da cui nascono le forme, un punto verso cui si allungano.</span></div>
+        <div class="gest card reveal"><b>Tieni premuto <span class="tag pro">Pro</span></b><span>Registra un video quando l'anello rosso si riempie.</span></div>
+        <div class="gest card reveal"><b>Disegna due cerchi <span class="tag pro">Pro</span></b><span>Uno stile casuale, un preset fatto per lui e nuove impostazioni.</span></div>
+      </div>
+        <p class="note">Su Android TV il telecomando fa lo stesso: il D-pad passa da uno stile all'altro a schermo intero e il tasto centrale mostra o nasconde le opzioni.</p>
+    </div>
+  </section>
+  <section class="guide" id="customize" aria-labelledby="h-customize">
+    <div class="wrap guide-grid">
+      <div class="reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sliders"/></svg> Guide 04</p>
+        <h2 id="h-customize">Personalizza un look</h2>
+        <p class="intro">Uno stile è l'immagine; un preset è uno stile più tutti i controlli intorno. Customize cambia quello sullo schermo, e tutto ciò che cambi si può salvare e condividere.</p>
+        <ol class="howto">
+          <li>Scorri verso il basso sull'effetto visivo per le manopole rapide. <b>Glow</b>, <b>Heat</b>, <b>Bend</b> e <b>Flow</b> muovono ciascuna tutto il look in una volta.</li>
+          <li>Per andare oltre, solleva le opzioni e apri <b>Customize</b>. Ogni scheda copre una parte del look: Look, Shape, Motion, Music e altre. Tocca un gruppo per aprirlo.</li>
+          <li>Tocca il dado per generare nuove impostazioni per la scheda in cui sei; il menu accanto le genera per tutte le schede. <b>Undo</b> le annulla.</li>
+          <li>Nella scheda <b>Music</b>, decidi cosa si muove su una cassa, una nota o un drop.</li>
+          <li>Ti piace? Apri <b>Presets</b> e tocca <b>Save look</b>. Tieni premuto un preset per condividerlo, rinominarlo o metterlo in una cartella.</li>
+        </ol>
+        <p class="tip"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sparkles"/></svg><span>Una sezione vuota non è un errore: Customize nasconde i controlli che lo stile sullo schermo non può usare.</span></p>
+        <p class="note"><span class="tag free">Gratis</span> le manopole rapide e i controlli di base. <span class="tag pro">Pro</span> ogni controllo, manopole tutte tue con curve, onde e inviluppi, e i tuoi preset .milk.</p>
+      </div>
+      <figure class="tshot reveal" data-drift="0.05"><img src="../assets/shots/magenta-bloom.webp" alt="Un fiore di luce magenta, un look creato in Customize" loading="lazy" width="720" height="1403"><figcaption>Uno stile, rimodellato con le manopole.</figcaption></figure>
+    </div>
+  </section>
+  <section class="guide flip" id="auto" aria-labelledby="h-auto">
+    <div class="wrap guide-grid">
+      <div class="reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sparkles"/></svg> Guide 05</p>
+        <h2 id="h-auto">Lascia dirigere la modalità Auto</h2>
+        <p class="intro">La modalità Auto è un regista che segue la canzone: cambia lo stile, la telecamera e il movimento mentre la musica passa da una parte all'altra.</p>
+        <ol class="howto">
+          <li>Apri <b>Visuals</b> e tocca l'ingranaggio in alto, <b>Visual settings</b>.</li>
+          <li>Attiva <b>Auto</b>.</li>
+          <li>Rilassati. A ogni crescendo o drop, l'immagine va avanti con la canzone.</li>
+          <li>I tuoi colori restano tuoi: Auto non restringe mai la tavolozza che hai scelto.</li>
+        </ol>
+        <p class="note"><span class="tag free">Gratis</span> il primo minuto di ogni canzone. <span class="tag pro">Pro</span> tutta la canzone.</p>
+      </div>
+      <figure class="tshot reveal" data-drift="0.05"><img src="../assets/shots/visuals-tunnel.webp" alt="Un tunnel dorato di scie luminose nella schermata Visuals" loading="lazy" width="720" height="1403"><figcaption>La modalità Auto passa al mondo successivo quando lo fa la canzone.</figcaption></figure>
+    </div>
+  </section>
+  <section class="guide" id="studio" aria-labelledby="h-studio">
+    <div class="wrap guide-grid">
+      <div class="reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#film"/></svg> Guide 06</p>
+        <h2 id="h-studio">Esporta un video musicale</h2>
+        <p class="intro">Studio trasforma qualsiasi canzone sul tuo telefono in un MP4 con l'effetto visivo sopra, pronto per YouTube, Shorts, TikTok o un grande schermo.</p>
+        <ol class="howto">
+          <li>Apri <b>Studio</b> dalla barra delle schede, o tocca l'icona di Studio in Visuals. Si apre su <b>Render</b>.</li>
+          <li><b>Source</b>: la canzone in riproduzione, la coda di riproduzione, una playlist o i brani che scegli. Code e playlist vengono esportate un brano dopo l'altro. <span class="tag pro">Pro</span></li>
+          <li><b>Look</b>: il look attuale o uno dei tuoi preset.</li>
+          <li><b>Format</b>: parti da un preset (YouTube, Shorts, TikTok, Feed, Square o Master), poi cambia se vuoi la risoluzione, la frequenza fotogrammi e il formato.</li>
+          <li><b>Length</b>: tutta la canzone, una parte o un loop senza stacchi. <span class="tag pro">Pro</span> per i loop.</li>
+          <li>Tocca <b>Render</b>. L'esportazione continua anche se esci dall'app. Quando il video è pronto, aprilo, condividilo o mostralo nella sua cartella.</li>
+        </ol>
+        <p class="tip"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sparkles"/></svg><span>Ogni video viene salvato in Movies/BeatRealms, o in una cartella a tua scelta, ed elencato in <b>Studio › My videos</b>.</span></p>
+        <p class="note"><span class="tag free">Gratis</span> fino a 1080p a 30 fps, un minuto, con filigrana. <span class="tag pro">Pro</span> fino a 4K a 60 fps, durata completa, senza filigrana.</p>
+      </div>
+      <figure class="tshot reveal" data-drift="0.05"><img src="../assets/shots/screen-studio.webp" alt="Studio, scheda Render: la sorgente, il look e il formato impostato su 4K a 60 fps" loading="lazy" width="720" height="1403" style="object-position:center 40%"><figcaption>La scheda Render di Studio: sorgente, look e formato, poi Render.</figcaption></figure>
+    </div>
+  </section>
+  <section class="guide flip" id="record" aria-labelledby="h-record">
+    <div class="wrap guide-grid">
+      <div class="reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#record"/></svg> Guide 07 <span class="tag pro">Pro</span></p>
+        <h2 id="h-record">Registrazione dal vivo</h2>
+        <p class="intro">Record registra ciò che succede sullo schermo mentre lo usi: l'effetto visivo e la musica, in un video.</p>
+        <ol class="howto">
+          <li>Riproduci una canzone e apri <b>Visuals</b>.</li>
+          <li>Tocca <b>Record</b>, in basso a destra, o tieni premuto sull'effetto visivo finché l'anello rosso non si riempie.</li>
+          <li>Esibisciti: cambia stile, gira le manopole, tocca l'immagine.</li>
+          <li>Tocca di nuovo Record per fermarti. Il video si trova in <b>Studio › My videos</b>.</li>
+        </ol>
+        <p class="note">Le impostazioni di registrazione sono in <b>Settings › Export &amp; recording</b>. Gli screenshot sono gratis.</p>
+      </div>
+      <figure class="tshot reveal" data-drift="0.05"><img src="../assets/shots/visuals-gold.webp" alt="Un'esplosione caleidoscopica dorata nella schermata Visuals, con il pulsante Record in basso a destra" loading="lazy" width="720" height="1403"><figcaption>Il pulsante rotondo Record si trova in basso a destra in Visuals.</figcaption></figure>
+    </div>
+  </section>
+  <section class="guide" id="cast" aria-labelledby="h-cast">
+    <div class="wrap guide-grid">
+      <div class="reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#cast"/></svg> Guide 08 <span class="tag pro">Pro</span></p>
+        <h2 id="h-cast">Mostralo su una TV o un computer</h2>
+        <p class="intro">Porta l'effetto visivo su uno schermo più grande. Il telefono disegna l'immagine e la invia, insieme al suono, tramite la tua rete Wi-Fi.</p>
+        <ol class="howto">
+          <li>Collega il telefono alla stessa rete Wi-Fi della TV o del computer. Disattiva la VPN, se è attiva.</li>
+          <li><b>TV</b>: tocca <b>Cast</b> in alto in Visuals e scegli la tua TV. L'immagine e il suono vengono riprodotti sulla TV.</li>
+          <li><b>Computer</b>: tocca <b>Show on a computer</b> e apri il link in un browser sul computer, oppure scansiona il suo codice QR.</li>
+          <li><b>Uno schermo via cavo</b>: collega uno schermo HDMI o USB-C, o connettine uno wireless, e mostrerà solo l'effetto visivo. Sceglilo in <b>Settings › Displays &amp; casting</b>.</li>
+        </ol>
+        <p class="tip"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sparkles"/></svg><span>Per fermarti, usa <b>Stop casting</b> nella notifica. Il suono torna sul telefono.</span></p>
+      </div>
+      <figure class="tshot reveal" data-drift="0.05"><img src="../assets/shots/visuals-blue.webp" alt="Un tunnel di cristallo blu nella schermata Visuals, con Cast e Show on a computer in alto" loading="lazy" width="720" height="1403"><figcaption>Cast e Show on a computer sono le prime due icone in alto.</figcaption></figure>
+    </div>
+  </section>
+  <section class="guide flip" id="wallpaper" aria-labelledby="h-wallpaper">
+    <div class="wrap guide-grid">
+      <div class="reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#wallpaper"/></svg> Guide 09 <span class="tag pro">Pro</span></p>
+        <h2 id="h-wallpaper">Imposta lo sfondo animato e il salvaschermo</h2>
+        <p class="intro">La tua schermata Home può muoversi con la musica: lo sfondo mostra il tuo ultimo stile di BeatRealms, reagisce a ciò che l'app riproduce e si muove piano quando non suona nulla.</p>
+        <ol class="howto">
+          <li>Apri <b>Settings › Wallpaper &amp; screen saver</b> e tocca <b>Set as live wallpaper</b>, poi conferma nell'anteprima di Android.</li>
+          <li>Nelle opzioni dello sfondo, scegli <b>Home screen</b>, <b>Lock screen</b> o entrambe, e un'immagine <b>Full</b> o <b>Edge glow</b>.</li>
+          <li>Attiva <b>React to any app</b> perché si muova con la musica di qualsiasi app.</li>
+          <li>Per il salvaschermo, scegli BeatRealms 3D nelle impostazioni del salvaschermo di Android. Può mostrare l'ora, la data e ciò che è in riproduzione.</li>
+        </ol>
+        <p class="tip"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sparkles"/></svg><span>Edge glow lascia nero il centro: consuma meno batteria sugli schermi OLED, e le icone e l'orologio restano facili da leggere. <b>Rest when silent</b> ferma lo sfondo dopo qualche secondo di silenzio.</span></p>
+        <p class="note"><span class="tag free">Gratis</span> un'immagine fissa. <span class="tag pro">Pro</span> uno sfondo in movimento e il salvaschermo.</p>
+      </div>
+      <figure class="tshot reveal" data-drift="0.05"><img src="../assets/shots/neon-flowers.webp" alt="Fiori al neon blu che girano a spirale nel buio, come sfondo animato" loading="lazy" width="720" height="1403"><figcaption>Uno stile come sfondo, che si muove con la musica.</figcaption></figure>
+    </div>
+  </section>
+  <section class="guide" id="other-apps" aria-labelledby="h-other-apps">
+    <div class="wrap guide-grid">
+      <div class="reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#wave"/></svg> Guide 10</p>
+        <h2 id="h-other-apps">Visualizza altre app o la stanza</h2>
+        <p class="intro">Gli effetti visivi non devono per forza seguire il player di BeatRealms. Possono seguire il suono di un'altra app o il microfono.</p>
+        <ol class="howto">
+          <li>Apri <b>Settings › Sound reaction</b>.</li>
+          <li>Scegli <b>Visualize other apps</b> per seguire il suono di un'altra app. Android chiede l'autorizzazione per l'acquisizione di schermo e audio ogni volta che inizi.</li>
+          <li>Oppure scegli il microfono, <b>Live input</b>, per seguire la stanza intorno a te.</li>
+          <li>Il suono viene analizzato sul telefono e non viene mai inviato da nessuna parte.</li>
+        </ol>
+        <p class="tip"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sparkles"/></svg><span>Movimento ma niente musica? Alcune app di musica e video non permettono ad altre app di acquisire il loro suono, e Android lo rispetta. Prova un'altra app o il microfono.</span></p>
+      </div>
+      <figure class="tshot reveal" data-drift="0.05"><img src="../assets/shots/ribbon-vortex.webp" alt="Nastri di luce verde e viola che girano a spirale verso il centro" loading="lazy" width="720" height="1403"><figcaption>Il suono di un'altra app, reso visibile.</figcaption></figure>
+    </div>
+  </section>
+  <section class="guide flip" id="lyrics" aria-labelledby="h-lyrics">
+    <div class="wrap guide-grid">
+      <div class="reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#lyrics"/></svg> Guide 11</p>
+        <h2 id="h-lyrics">Aggiungi testi sincronizzati</h2>
+        <p class="intro">I testi scorrono a tempo con la canzone e toccando una riga salti lì. BeatRealms non cerca mai i testi da solo.</p>
+        <ol class="howto">
+          <li>Metti un file .lrc accanto alla canzone, con lo stesso nome e l'estensione .lrc. Il testo compare sincronizzato e segue la musica.</li>
+          <li>Vengono letti anche i testi scritti nei tag del file stesso.</li>
+          <li>Ancora nessun testo? Tocca <b>Search the web</b>: si apre il browser. Salva le parole in un file .lrc.</li>
+          <li>Tocca <b>Load .lrc</b> e scegli il file. Il testo resta associato a quella canzone.</li>
+        </ol>
+        <p class="note">Le impostazioni dei testi sono in <b>Settings › Library</b>.</p>
+      </div>
+
+    </div>
+  </section>
+  <section class="guide" id="sound" aria-labelledby="h-sound">
+    <div class="wrap guide-grid">
+      <div class="reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sliders"/></svg> Guide 12</p>
+        <h2 id="h-sound">Regola il suono</h2>
+        <p class="intro">L'equalizzatore, il potenziamento dei bassi e il loudness modellano ciò che senti, e le impostazioni di riproduzione decidono come una canzone lascia il posto alla successiva.</p>
+        <ol class="howto">
+          <li>Prima riproduci qualcosa: l'equalizzatore si aggancia al suono quando parte.</li>
+          <li>Apri <b>Settings › Sound &amp; equalizer</b>.</li>
+          <li>Scegli un preset (Flat, Bass, Treble, Vocal, Rock o Electronic) o regola tu le bande, poi aggiungi a piacere potenziamento dei bassi e loudness.</li>
+          <li>Dissolvenza incrociata, dissolvenze, timer di spegnimento, velocità e ReplayGain sono in <b>Settings › Playback</b>. Un DAC USB e l'uscita bit-perfect sono in <b>Settings › Output &amp; devices</b>.</li>
+        </ol>
+
+      </div>
+      <figure class="tshot reveal" data-drift="0.05"><img src="../assets/shots/screen-settings.webp" alt="La schermata Settings: Playback, Sound and equalizer, Output and devices e Library" loading="lazy" width="720" height="1403" style="object-position:center 30%"><figcaption>Settings: ogni sezione è a un tocco.</figcaption></figure>
+    </div>
+  </section>
+  <section class="guide flip" id="backup" aria-labelledby="h-backup">
+    <div class="wrap guide-grid">
+      <div class="reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#download"/></svg> Guide 13</p>
+        <h2 id="h-backup">Fai un backup o passa a un nuovo telefono</h2>
+        <p class="intro">Un unico file contiene tutto ciò che hai creato e impostato, così un nuovo telefono sembra subito tuo.</p>
+        <ol class="howto">
+          <li>Apri <b>Settings › Backup, help &amp; about</b> e tocca <b>Export backup…</b>.</li>
+          <li>Il file contiene impostazioni, preset, tavolozze e manopole, modelli e progetti, playlist, preferiti, cronologia, modifiche ai brani e preset Milk importati. I tuoi file musicali non sono inclusi.</li>
+          <li>Sul nuovo telefono, tocca <b>Import backup…</b> e scegli cosa ripristinare. Ciò che scegli sostituisce quello che c'è su quel telefono.</li>
+          <li>Riavvia BeatRealms per caricarlo.</li>
+        </ol>
+
+      </div>
+
+    </div>
+  </section>
+  <section class="guide" id="smooth" aria-labelledby="h-smooth">
+    <div class="wrap guide-grid">
+      <div class="reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#screen-4k"/></svg> Guide 14</p>
+        <h2 id="h-smooth">Mantienila fluida e fresca</h2>
+        <p class="intro">Il 3D pesante su un telefono scalda. BeatRealms abbassa già da sé la qualità quando il telefono si scalda, e per prima cosa abbassa la frequenza fotogrammi.</p>
+        <ol class="howto">
+          <li>Negli stili 3D in ray marching, abbassa <b>Detail</b> in Customize. È la singola leva più efficace, e toglie al look meno di quanto ti aspetteresti.</li>
+          <li><b>Settings › Performance</b> imposta la qualità per lo schermo, lo sfondo animato e il salvaschermo.</li>
+          <li>Le esportazioni usano sempre la qualità piena, qualunque cosa imposti qui.</li>
+        </ol>
+
+      </div>
+
+    </div>
+  </section>
+
+  <section id="faq" aria-labelledby="faq-title">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="eyebrow"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#shield"/></svg> Troubleshooting</p>
+        <h2 id="faq-title">Risolvi un problema</h2>
+        <p class="intro">Le domande più frequenti di chi usa già l'app. Per sapere quali autorizzazioni chiede l'app, e perché, vedi <a href="features.html#faq">la pagina delle funzioni</a>.</p>
+      </div>
+      <div class="faq">
+      <details class="reveal">
+        <summary>La mia musica non compare in Library</summary>
+        <p>BeatRealms legge l'audio che Android ha già indicizzato. Se la tua musica è su una scheda SD o in Download, aggiungi quella cartella in <b>Settings › Library</b>. Lì puoi anche nascondere i brani molto brevi.</p>
+      </details>
+      <details class="reveal">
+        <summary>L'immagine si ferma quando si ferma la musica</summary>
+        <p>È voluto: niente suono, niente immagini. Quando la musica si ferma, l'immagine si placa, e torna a muoversi quando torna il suono.</p>
+      </details>
+      <details class="reveal">
+        <summary>La musica di un'altra app non muove l'effetto visivo</summary>
+        <p>Alcune app di musica e video non permettono ad altre app di acquisire il loro suono, e Android lo rispetta; l'acquisizione parte ma sente solo silenzio. Prova un'altra app o il microfono.</p>
+      </details>
+      <details class="reveal">
+        <summary>Cast non trova la mia TV</summary>
+        <p>Collega il telefono alla stessa rete Wi-Fi della TV e disattiva eventuali VPN, poi riprova. Cast sulla TV e Show on a computer fanno parte di Pro.</p>
+      </details>
+      <details class="reveal">
+        <summary>L'equalizzatore dice di riprodurre prima qualcosa</summary>
+        <p>L'equalizzatore si aggancia al suono quando parte. Riproduci una canzone, poi apri di nuovo <b>Settings › Sound &amp; equalizer</b>.</p>
+      </details>
+      <details class="reveal">
+        <summary>Lo sfondo animato è un'immagine fissa</summary>
+        <p>Lo sfondo in movimento fa parte di Pro. Resta inoltre fermo mentre sono attivi il risparmio energetico di Android o Rimuovi animazioni, e mentre un'app o la tendina delle notifiche lo coprono.</p>
+      </details>
+      <details class="reveal">
+        <summary>Dove sono i miei video?</summary>
+        <p>In <b>Studio › My videos</b>, e sul telefono in Movies/BeatRealms o nella cartella che hai scelto.</p>
+      </details>
+      <details class="reveal">
+        <summary>Come rivedo il tour?</summary>
+        <p>Apri <b>Settings › Backup, help &amp; about › Tutorials</b> per rivedere un capitolo qualsiasi, o per attivare e disattivare i suggerimenti.</p>
+      </details>
+      </div>
+    </div>
+  </section>
+  <section class="cta-band">
+    <div class="wrap reveal">
+      <h2>Provala con la tua musica</h2>
+      <p>Installazione gratuita. Nessun account, niente pubblicità.</p>
+      <a href="https://play.google.com/store/apps/details?id=com.beatrealms3d.app"><img src="../assets/badges/it.png" alt="Disponibile su Google Play" width="186" height="72"></a>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="foot-grid">
+      <div class="foot-brand">
+        <img class="wm" src="../assets/wordmark.svg" alt="BeatRealms 3D" width="100" height="40">
+        <p>Un lettore musicale, un visualizzatore che ascolta e uno studio per i tuoi video musicali. Per Android 13 e versioni successive.</p>
+        <a href="https://play.google.com/store/apps/details?id=com.beatrealms3d.app"><img src="../assets/badges/it.png" alt="Disponibile su Google Play" width="155" height="60" style="height:60px;width:auto"></a>
+      </div>
+      <div>
+        <h4>Esplora</h4>
+        <ul>
+          <li><a href="features.html"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sparkles"/></svg>All features</a></li>
+          <li><a href="./"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#eye"/></svg>Home</a></li>
+          <li><a href="features.html#customize"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sliders"/></svg>Customize</a></li>
+          <li><a href="features.html#everything"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#sparkles"/></svg>Everything</a></li>
+          <li><a href="features.html#included"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#star"/></svg>Free and Pro</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Aiuto</h4>
+        <ul>
+          <li><a href="features.html#faq"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#lyrics"/></svg>Questions</a></li>
+          <li><a href="#faq"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#shield"/></svg>Fix a problem</a></li>
+          <li><a href="mailto:tt.i.bogers@gmail.com"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#mail"/></svg>Contact</a></li>
+          <li><a href="../privacy-policy.html"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#shield"/></svg>Privacy policy</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Scaricala</h4>
+        <ul>
+          <li><a href="https://play.google.com/store/apps/details?id=com.beatrealms3d.app"><svg class="ico" aria-hidden="true"><use href="../assets/icons.svg#android"/></svg>Google Play</a></li>
+        </ul>
+      </div>
+    </div>
+    <!-- i18n:switcher -->
+    <nav aria-label="Lingua">
+      <ul class="langs">
+        <li><a href="../../tutorials.html" lang="en" hreflang="en">English</a></li>
+        <li><a href="../../de/tutorials.html" lang="de" hreflang="de">Deutsch</a></li>
+        <li><a href="../../fr/tutorials.html" lang="fr" hreflang="fr">Français</a></li>
+        <li><a href="../../es/tutorials.html" lang="es" hreflang="es">Español</a></li>
+        <li><a href="../../pt-br/tutorials.html" lang="pt-BR" hreflang="pt-BR">Português (Brasil)</a></li>
+        <li><a href="../../ja/tutorials.html" lang="ja" hreflang="ja">日本語</a></li>
+        <li><a href="../../it/tutorials.html" lang="it" hreflang="it" aria-current="page">Italiano</a></li>
+      </ul>
+    </nav>
+    <!-- /i18n:switcher -->
+    <div class="foot-legal">
+      <p>Gli screenshot mostrano l'app su un telefono durante la riproduzione di musica. I titoli dei brani sono sfocati.</p>
+      <p>Google Play e il logo Google Play sono marchi di Google LLC.</p>
+    </div>
+  </div>
+</footer>
+
+<script>
+  const seen = new IntersectionObserver(entries => entries.forEach(e => {
+    if (e.isIntersecting) { e.target.classList.add('seen'); seen.unobserve(e.target); }
+  }), { threshold: .12 });
+  document.querySelectorAll('.reveal').forEach(el => seen.observe(el));
+</script>
+<script src="../assets/nav.js"></script>
+<script src="../assets/vendor/motion.min.js"></script>
+<script src="../assets/motion.js"></script>
+</body>
+</html>

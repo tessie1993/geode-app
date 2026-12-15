@@ -482,6 +482,8 @@ internal class MusicLibraryRepository(
             )
         }
         libraryPrefs.edit().putStringSet(KEY_ROOTS, _mediaRoots.value).apply()
+        // The folder's tracks are document uris built from its tree; without the grant they are dead rows.
+        scope.launch(Dispatchers.IO) { writeTracks { it.removeUnderTree(uriStr) } }
     }
 
     override fun rescanMediaRoots() {

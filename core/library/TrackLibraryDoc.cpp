@@ -273,9 +273,8 @@ LibraryEdit removeTracksUnderTree(std::string_view libraryText, std::string_view
     while (!treeUri.empty() && treeUri.back() == '/') treeUri.remove_suffix(1);
     if (treeUri.empty()) return finish(std::move(cur.tracks), false, cur.corrupt);
     const std::string prefix = std::string(treeUri) + "/document/";
-    const size_t held = cur.tracks.size();
-    std::erase_if(cur.tracks, [&](const LibraryTrack& t) { return t.uri.starts_with(prefix); });
-    return finish(std::move(cur.tracks), cur.tracks.size() != held, cur.corrupt);
+    const bool changed = std::erase_if(cur.tracks, [&](const LibraryTrack& t) { return t.uri.starts_with(prefix); }) > 0;
+    return finish(std::move(cur.tracks), changed, cur.corrupt);
 }
 
 }  // namespace geode::library

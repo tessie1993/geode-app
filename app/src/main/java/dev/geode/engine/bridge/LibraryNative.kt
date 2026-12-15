@@ -186,6 +186,12 @@ object LibraryNative {
         fresh: Array<String>,
     ): String?
 
+    /** [text] without the tracks whose uri is a document uri built from [treeUri] (`geode_track_library_remove_under_tree`). */
+    external fun trackLibraryRemoveUnderTree(
+        text: String,
+        treeUri: String,
+    ): String?
+
     /**
      * One track record per file (`geode_track_tag_fallbacks`). [files] holds nine strings per file: the reader's
      * title, artist, album, genre, year and track number (null for none), the uri, the display name ("" for none) and

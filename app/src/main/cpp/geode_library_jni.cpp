@@ -225,6 +225,14 @@ JNIEXPORT jstring JNICALL Java_dev_geode_engine_bridge_LibraryNative_trackLibrar
     return utf8String(env, geode_track_library_apply_fresh(textOf(held), cells.pointers.data(), cells.count() / 3));
 }
 
+JNIEXPORT jstring JNICALL Java_dev_geode_engine_bridge_LibraryNative_trackLibraryRemoveUnderTree(JNIEnv* env, jobject,
+                                                                                                jstring text,
+                                                                                                jstring treeUri) {
+    Utf8Chars held(env, text);
+    Utf8Chars tree(env, treeUri);
+    return utf8String(env, geode_track_library_remove_under_tree(textOf(held), textOf(tree)));
+}
+
 JNIEXPORT jstring JNICALL Java_dev_geode_engine_bridge_LibraryNative_trackTagFallbacks(JNIEnv* env, jobject,
                                                                                       jobjectArray files,
                                                                                       jlongArray sizes,

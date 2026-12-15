@@ -433,13 +433,15 @@ internal class MusicLibraryRepository(
     private val _libraryScanning = MutableStateFlow(false)
     private val scansRunning = AtomicInteger(0)
 
+    // The count and the flag change together, or one scan's end could clear the flag another just set.
+    private fun scanCount(delta: Int) = synchronized(scansRunning) { _libraryScanning.value = scansRunning.addAndGet(delta) > 0 }
+
     private suspend fun <T> scanning(block: suspend () -> T): T {
-        scansRunning.incrementAndGet()
-        _libraryScanning.value = true
+        scanCount(+1)
         try {
             return block()
         } finally {
-            if (scansRunning.decrementAndGet() == 0) _libraryScanning.value = false
+            scanCount(-1)
         }
     }
 
@@ -461,7 +463,7 @@ internal class MusicLibraryRepository(
 
     /** A scan that stopped at a cap added only part of the folder; the user is told, once per scan. */
     private suspend fun reportScan(outcome: ScanOutcome) {
-        _libraryScanPartial.value = outcome != ScanOutcome.COMPLETE
+        _libraryScanPartial.value = outcome == ScanOutcome.PARTIAL
         val message =
             when (outcome) {
                 ScanOutcome.COMPLETE -> return
@@ -520,12 +522,15 @@ internal class MusicLibraryRepository(
                     }
                 }
             val found = ArrayList<RawFile>(SCAN_BATCH)
+            val root = treeUri.toString()
 
             fun flush() {
                 if (!job.isActive) return
                 val tracks = libraryTracksFor(found)
                 found.clear()
-                if (tracks.isNotEmpty()) writeTracks { it.addAll(tracks) }
+                // Asked under the write lock: a folder removed mid-scan takes its tracks with it
+                // (removeMediaRoot), and a batch still in hand must not put them back.
+                if (tracks.isNotEmpty()) writeTracks { if (root in _mediaRoots.value) it.addAll(tracks) else null }
             }
 
             val outcome =

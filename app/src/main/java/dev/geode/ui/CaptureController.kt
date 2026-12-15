@@ -44,7 +44,8 @@ data class ExternalAudioState(
     /** A capture, or what one Android ended left behind: the player's own play or the mic replaces it. */
     val holdsSource: Boolean get() = active || ended != null
 
-    fun stopped(): ExternalAudioState = copy(active = false, awaitingConsent = false, refusedByApp = false, ended = null)
+    fun stopped(): ExternalAudioState =
+        copy(active = false, awaitingConsent = false, refusedByApp = false, hearingSilence = false, ended = null)
 
     /** The capture stopped writing: [reason] is Android's when its projection went, null otherwise. */
     fun ended(reason: CaptureEnd?): ExternalAudioState = copy(active = false, refusedByApp = false, hearingSilence = false, ended = reason)

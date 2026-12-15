@@ -177,7 +177,12 @@ jobs:
           reach Play Billing under that id: purchases in it are simulated and are not real.
           EOF
           )
-          if gh release view "$TAG" >/dev/null 2>&1; then
+          # A published release keeps the file people already downloaded: a re-run builds a
+          # different binary, and replacing it would change the APK and checksum under them.
+          STATE=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || echo none)
+          if [ "$STATE" = false ]; then
+            echo "::notice::$TAG is already published; its files are left as they are."
+          elif [ "$STATE" = true ]; then
             gh release upload "$TAG" "dist/$FILE_NAME" "dist/$FILE_NAME.sha256" --clobber
           else
             gh release create "$TAG" \

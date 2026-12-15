@@ -274,6 +274,22 @@ void theSameSourcesAreOneProgram() {
     stager.clear();
 }
 
+void aLaterCachedRequestTakesTheCache() {
+    fake::reset();
+    ProgramBinaryCache cache;
+    ProgramStager stager{&cache};
+    stager.onContext(true);
+    for (const bool cached : {false, true}) {
+        const ProgramStager::Attempt open(stager);
+        std::string error;
+        bool placeholder = false;
+        glDeleteProgram(stager.obtain(pair(0), &error, &placeholder, cached));
+    }
+    for (int i = 0; i < 4; ++i) stepFreely(stager);
+    check(fake::cache.loads + fake::cache.stores > 0, "a pair first asked for uncached joins the cache when asked for cached");
+    stager.clear();
+}
+
 }  // namespace
 
 int main() {
@@ -284,6 +300,7 @@ int main() {
     clearDropsOwedStoresWithTheirPrograms();
     aBlockingCompileDoesNotStoreOnItsOwnStep();
     theSameSourcesAreOneProgram();
+    aLaterCachedRequestTakesTheCache();
     if (failures != 0) {
         std::printf("program_stager_test: %d failure(s)\n", failures);
         return 1;

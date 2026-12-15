@@ -485,8 +485,9 @@ internal fun LayersPage() {
     val active = LocalSceneId.current
     var edits by remember { mutableIntStateOf(0) }
     // Read again now and then too: what Auto Director or a knob draws moves without an edit here.
-    val shown by produceState(VizNative.layerShown(active), active, edits) {
-        while (true) {
+    val visible = LocalOptionsVisible.current
+    val shown by produceState(VizNative.layerShown(active), active, edits, visible) {
+        while (visible) {
             value = VizNative.layerShown(active)
             delay(LAYER_SHOWN_POLL_MS)
         }

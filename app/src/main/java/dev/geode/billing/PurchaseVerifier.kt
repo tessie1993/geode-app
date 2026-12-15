@@ -12,8 +12,8 @@ import java.util.Base64
  * Checks that a purchase really came from Play before Pro is granted.
  *
  * Play signs every purchase's JSON with the app's licence key. The usual place to verify that is a
- * backend; this app calls none (its only network use is Cast; [ServerVerifier] is the contract
- * for one), so it verifies on the
+ * backend; this app never waits on one (a build may have a [ServerVerifier], asked afterwards about
+ * refunds), so it verifies on the
  * device against the public half of the key, which Play Console shows under Monetization setup >
  * Licensing. It is a public key, not a secret, and reaches the build as `PLAY_LICENSE_KEY`.
  *

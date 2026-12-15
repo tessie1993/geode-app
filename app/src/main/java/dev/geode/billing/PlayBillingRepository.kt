@@ -44,8 +44,8 @@ import kotlin.coroutines.resume
  * [BillingRepository] on the Play Billing Library (PBL 9).
  *
  * Client-first: every exchange is IPC to the Play Store app, which does the networking, and Pro
- * never waits on anything else. A [ServerVerifier], were one passed in, is asked after the fact
- * and can only report a refund. That shapes three things here:
+ * never waits on anything else. A [ServerVerifier], when the build has one, is asked after the
+ * fact and can only report a refund. That shapes three things here:
  * - Purchases are verified on the device ([PurchaseVerifier]) and acknowledged from the device.
  *   An unacknowledged purchase is refunded by Play after three days, so acknowledgement is retried
  *   with backoff, and again on every [refresh] until it sticks.
@@ -63,7 +63,7 @@ class PlayBillingRepository(
     private val store: EntitlementStore,
     private val verifier: PurchaseVerifier,
     private val clock: WallClock,
-    /** The verification backend; no build passes one today (see [ServerVerifier]). */
+    /** The verification backend; null unless the build names its URL ([HttpServerVerifier.forBuild]). */
     private val server: ServerVerifier? = null,
 ) : BillingRepository,
     PurchasesUpdatedListener {

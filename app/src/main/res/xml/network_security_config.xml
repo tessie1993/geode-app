@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- TLS only, trusting the system's certificate authorities and no user-installed one. Cast to TV is
-     the app's only network use: the Cast SDK speaks TLS, and the stream the TV fetches from the
-     phone is served by native sockets (core/cast/LiveServer), which this policy does not govern and
-     which make no outbound request. -->
+<!-- TLS only, trusting the system's certificate authorities and no user-installed one. This governs
+     the Cast SDK and, in a build given a VERIFY_URL, the purchase check (billing.HttpServerVerifier).
+     The stream the TV fetches from the phone is served by native sockets (core/cast/LiveServer),
+     which this policy does not govern and which make no outbound request. -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false">
         <trust-anchors>

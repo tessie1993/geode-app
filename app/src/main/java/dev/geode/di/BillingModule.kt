@@ -11,6 +11,7 @@ import dev.geode.billing.BillingBuild
 import dev.geode.billing.EntitlementStore
 import dev.geode.billing.FakeBillingRepository
 import dev.geode.billing.ForegroundActivityTracker
+import dev.geode.billing.HttpServerVerifier
 import dev.geode.billing.PlayBillingRepository
 import dev.geode.billing.PrefsEntitlementStore
 import dev.geode.billing.PrefsPromptStore
@@ -31,7 +32,8 @@ import javax.inject.Singleton
  * locked until a tester enters the tester code on the paywall, after which its debug panel switches
  * the outcomes. [BillingBuild.usesFake] decides (the
  * `USE_FAKE_BILLING` flag, and never in the `release` build type), and `-Pmuzviz.fakeBilling=false` turns
- * the real client on in a debug build.
+ * the real client on in a debug build. The real client also asks the verification backend, when the
+ * build names one ([HttpServerVerifier.forBuild]).
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -61,7 +63,8 @@ object BillingModule {
         if (BillingBuild.usesFake) {
             fake.get()
         } else {
-            PlayBillingRepository(context, activities, store, PurchaseVerifier.forThisBuild(), WallClock.SYSTEM)
+            val server = HttpServerVerifier.forBuild()
+            PlayBillingRepository(context, activities, store, PurchaseVerifier.forThisBuild(), WallClock.SYSTEM, server)
         }
 
     @Provides

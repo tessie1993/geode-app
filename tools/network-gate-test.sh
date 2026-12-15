@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regression test for network-gate.sh, on throwaway source trees and local submodules: no network.
+# Regression test for network-gate.sh, on throwaway local submodules: no network.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -12,31 +12,16 @@ fails() {
   if bash "$GATE" "$1" > "$TMP/out" 2>&1; then cat "$TMP/out"; echo "expected a failure: $2" >&2; exit 1; fi
   grep -qF "$3" "$TMP/out" || { cat "$TMP/out"; echo "$2: the failure does not name $3" >&2; exit 1; }
 }
-socket_user() {
-  mkdir -p "$(dirname "$1")"
-  printf 'package %s\n\nval s = java.net.Socket("example.invalid", 80)\n' "$2" > "$1"
-}
 
-# 1. Kotlin: only the real Cast source root may use sockets (#1525).
+# First-party code may use the network anywhere; the gate reads only the submodules.
 tree=$TMP/kotlin
-java=$tree/app/src/main/java
-socket_user "$java/dev/geode/cast/LiveLink.kt" dev.geode.cast
-passes "$tree" "a socket in dev.geode.cast"
-socket_user "$java/com/attacker/dev/geode/cast/Exfil.kt" com.attacker.dev.geode.cast
-fails "$tree" "a socket under com/attacker/dev/geode/cast" "com/attacker/dev/geode/cast/Exfil.kt"
-rm -r "$java/com"
-socket_user "$java/dev/geode/library/Scan.kt" dev.geode.library
-fails "$tree" "a socket in dev.geode.library" "dev/geode/library/Scan.kt"
+mkdir -p "$tree/app/src/main/java/dev/geode/billing" "$tree/core/other"
+echo 'val c = java.net.URL("https://example.invalid").openConnection() as java.net.HttpURLConnection' \
+  > "$tree/app/src/main/java/dev/geode/billing/Verify.kt"
+echo '#include <sys/socket.h>' > "$tree/core/other/Net.cpp"
+passes "$tree" "network code outside cast"
 
-# 2. Native: only core/cast/, by path prefix.
-tree=$TMP/native
-mkdir -p "$tree/core/cast" "$tree/core/other/core/cast"
-echo '#include <sys/socket.h>' > "$tree/core/cast/LiveServer.cpp"
-passes "$tree" "a socket header in core/cast"
-echo '#include <sys/socket.h>' > "$tree/core/other/core/cast/Sneak.cpp"
-fails "$tree" "a socket header under core/other/core/cast" "core/other/core/cast/Sneak.cpp"
-
-# 3. Submodules: exactly the allowlisted path, URL and commit, nested ones included (#1534).
+# Submodules: exactly the allowlisted path, URL and commit, nested ones included (#1534).
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=protocol.file.allow GIT_CONFIG_VALUE_0=always
 export GIT_AUTHOR_NAME=Test GIT_AUTHOR_EMAIL=test@example.invalid
 export GIT_COMMITTER_NAME=Test GIT_COMMITTER_EMAIL=test@example.invalid

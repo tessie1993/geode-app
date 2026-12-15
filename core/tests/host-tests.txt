@@ -672,6 +672,8 @@ slider_map_test | stub | core/tests/slider_map_test.cpp core/api/geode_slider_ap
 # The Customize panel's nine categories, their sections and per-category roll and reset (core/viz/panel/CustomizeMap).
 customize_test | core | core/tests/customize_test.cpp core/viz/panel/CustomizeMap.cpp core/viz/panel/ParamRandomizer.cpp \
     core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp | core/tests/customize.txt
+customize_keep_basics_test | core | core/tests/customize_keep_basics_test.cpp core/viz/panel/CustomizeMap.cpp core/viz/panel/ParamRandomizer.cpp \
+    core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp |
 
 # --- Customize rows host tests
 # What Customize draws (core/viz/panel/CustomizeRows, PanelText, StyleNames, PalettePanel): each control's widget, words,

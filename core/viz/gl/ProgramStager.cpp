@@ -131,7 +131,10 @@ ProgramStager::Job ProgramStager::kick(const Entry& entry) const {
         glAttachShader(job.program, shader);
         job.shaders.push_back(shader);
     }
-    if (entry.cacheKey) cache_->markRetrievable(job.program);
+    if (entry.cacheKey) {
+        cache_->markRetrievable(job.program);
+        job.retrievable = true;
+    }
     // With the parallel extension none of these calls waits; the status queries in finish() would.
     glLinkProgram(job.program);
     return job;
@@ -170,7 +173,7 @@ void ProgramStager::finish(Entry& entry, Job job) {
         entry.queued = 0;
         return;
     }
-    if (entry.cacheKey && !entry.stored) {
+    if (job.retrievable && !entry.stored) {
         entry.stored = true;
         entry.unstored = job.program;
     }

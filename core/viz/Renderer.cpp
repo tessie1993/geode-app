@@ -557,18 +557,23 @@ void Renderer::resizeTargets() {
     // The scene targets are the surface's pixels, one to one. Settings › Performance's render resolution
     // is the surface's size: the shell sizes the window buffer and the display's scaler fills the screen,
     // so the composite, the UI blur and the final pass shade the same pixels the scene does.
+    // A new window of the size the scenes already have (a resume) leaves them as they are: a resize
+    // restarts a simulation. A lost context released every scene, and each is sized as it is built.
+    const bool sameSize = sizeStamp_ != 0 && width_ == renderWidth_ && height_ == renderHeight_;
     renderWidth_ = width_;
     renderHeight_ = height_;
     // Spares over the budget go before anything is resized (#378). Then only the scenes drawn this frame
     // are resized; a spare is resized when readyScene hands it out again, so a size change costs one
     // resize per scene shown, not one per scene ever built.
-    ++sizeStamp_;
     trimScenes({});
-    for (auto& entry : scenes_) {
-        Scene* s = entry.second.get();
-        if (s != activeScene_ && s != outgoingScene_ && s != layerScene_) continue;
-        s->resize(renderWidth_, renderHeight_);
-        residency_.markSized(entry.first, sizeStamp_);
+    if (!sameSize) {
+        ++sizeStamp_;
+        for (auto& entry : scenes_) {
+            Scene* s = entry.second.get();
+            if (s != activeScene_ && s != outgoingScene_ && s != layerScene_) continue;
+            s->resize(renderWidth_, renderHeight_);
+            residency_.markSized(entry.first, sizeStamp_);
+        }
     }
     overlays_.resize(renderWidth_, renderHeight_);
     fboA_.ensure(renderWidth_, renderHeight_);

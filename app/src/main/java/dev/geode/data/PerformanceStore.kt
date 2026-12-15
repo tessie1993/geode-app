@@ -118,7 +118,6 @@ class PerformanceStore(
             .map(bridge::modeSettings)
             .firstOrNull { it.resolution == resolution && it.marchScale == marchScale && it.postFx == postFx }
             ?.fpsCap
-    }
 
     private fun save(settings: PerformanceSettings) =
         prefs.edit {

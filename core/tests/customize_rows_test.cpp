@@ -360,6 +360,23 @@ void wordIdsEqualTheFixture(const char* path) {
           std::string("PanelText's ids differ from ") + path + "; after a deliberate change run customize_rows_test --write " + path);
 }
 
+// The panel's one read: each section's rows after its SECTION line, the same rows a read of that section alone gives.
+void sectionsReadInOneCall() {
+    const SceneParams p;
+    const auto ctx = on("");
+    const std::string first = "Brightness\nSaturation";
+    const std::string second = "Speed\nZoom";
+    const std::string out = customize::sectionRows(first + "\n\n" + second, p, ctx);
+    const std::string header = "rows|" + std::to_string(customize::kRowsVersion) + "\n";
+    const auto body = [&](const std::string& keys) { return customize::rows(keys, p, ctx).substr(header.size()); };
+    check(out == header + "SECTION|0\n" + body(first) + "SECTION|1\n" + body(second), "two sections in one read");
+    check(!body(first).empty() && !body(second).empty(), "both sections draw rows");
+    check(customize::sectionRows("Brightness\n\n\n\nSpeed", p, ctx).find("SECTION|2\n") != std::string::npos,
+          "an empty section keeps its line");
+    const char* api = geode_customize_section_rows("", (first + "\n\n" + second).c_str(), "", 0, 0, nullptr);
+    check(api != nullptr && out == api, "the C ABI hands the same text");
+}
+
 int main(int argc, char** argv) {
     if (argc == 3 && std::strcmp(argv[1], "--write") == 0) {
         std::ofstream(argv[2], std::ios::binary) << panel::ids();
@@ -377,6 +394,7 @@ int main(int argc, char** argv) {
     shellSlidersAndNotes();
     wordsAndNames();
     titlesAreTheMapsOwn();
+    sectionsReadInOneCall();
     if (failures == 0) std::printf("customize_rows_test: all checks passed\n");
     return failures;
 }

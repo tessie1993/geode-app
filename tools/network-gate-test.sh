@@ -38,6 +38,8 @@ fails "$tree" "a socket header under core/other/core/cast" "core/other/core/cast
 
 # 3. Submodules: exactly the allowlisted path, URL and commit, nested ones included (#1534).
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=protocol.file.allow GIT_CONFIG_VALUE_0=always
+export GIT_AUTHOR_NAME=Test GIT_AUTHOR_EMAIL=test@example.invalid
+export GIT_COMMITTER_NAME=Test GIT_COMMITTER_EMAIL=test@example.invalid
 repo() {
   git init -q --initial-branch=main "$1"
   git -C "$1" config user.name Test

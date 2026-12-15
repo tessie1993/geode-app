@@ -55,10 +55,10 @@ environment allows.
 
 ```bash
 base64 -w0 beatrealms-upload.jks > upload.b64        # macOS: base64 -i beatrealms-upload.jks > upload.b64
-gh secret set MUZVIZ_UPLOAD_KEYSTORE_BASE64 --env play-release < upload.b64
-gh secret set MUZVIZ_UPLOAD_STORE_PASSWORD --env play-release    # prompts; paste the keystore password
-gh secret set MUZVIZ_UPLOAD_KEY_ALIAS --env play-release --body upload
-gh secret set MUZVIZ_UPLOAD_KEY_PASSWORD --env play-release      # prompts; paste the key password
+gh secret set BEATREALMS_UPLOAD_KEYSTORE_BASE64 --env play-release < upload.b64
+gh secret set BEATREALMS_UPLOAD_STORE_PASSWORD --env play-release    # prompts; paste the keystore password
+gh secret set BEATREALMS_UPLOAD_KEY_ALIAS --env play-release --body upload
+gh secret set BEATREALMS_UPLOAD_KEY_PASSWORD --env play-release      # prompts; paste the key password
 gh variable set PLAY_LICENSE_KEY --body '<the Base64 key from step 3>'
 rm upload.b64
 ```

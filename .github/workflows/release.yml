@@ -17,11 +17,11 @@ name: Play release bundle
 # branches, a workflow file changed on any other branch can still read them: see docs/store/UPLOAD.md.
 #
 # Secrets, in the play-release environment (Settings > Environments), or the repository's:
-#   MUZVIZ_UPLOAD_KEYSTORE_BASE64   base64 of the upload keystore (.jks):
+#   BEATREALMS_UPLOAD_KEYSTORE_BASE64   base64 of the upload keystore (.jks):
 #                                   base64 -w0 beatrealms-upload.jks
-#   MUZVIZ_UPLOAD_STORE_PASSWORD    the keystore password
-#   MUZVIZ_UPLOAD_KEY_ALIAS         the key alias inside it
-#   MUZVIZ_UPLOAD_KEY_PASSWORD      the key password
+#   BEATREALMS_UPLOAD_STORE_PASSWORD    the keystore password
+#   BEATREALMS_UPLOAD_KEY_ALIAS         the key alias inside it
+#   BEATREALMS_UPLOAD_KEY_PASSWORD      the key password
 #   PLAY_SERVICE_ACCOUNT_JSON       only for play_track: the JSON key of a Google Cloud service
 #                                   account invited in Play Console (Users and permissions) with
 #                                   "Release to testing tracks" on this app
@@ -100,17 +100,17 @@ jobs:
     steps:
       - name: The upload key is set and opens
         env:
-          KEYSTORE_BASE64: ${{ secrets.MUZVIZ_UPLOAD_KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.MUZVIZ_UPLOAD_STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.MUZVIZ_UPLOAD_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.MUZVIZ_UPLOAD_KEY_PASSWORD }}
+          KEYSTORE_BASE64: ${{ secrets.BEATREALMS_UPLOAD_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.BEATREALMS_UPLOAD_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.BEATREALMS_UPLOAD_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.BEATREALMS_UPLOAD_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           missing=
-          [ -n "${KEYSTORE_BASE64:-}" ] || missing="$missing MUZVIZ_UPLOAD_KEYSTORE_BASE64,"
-          [ -n "${STORE_PASSWORD:-}" ] || missing="$missing MUZVIZ_UPLOAD_STORE_PASSWORD,"
-          [ -n "${KEY_ALIAS:-}" ] || missing="$missing MUZVIZ_UPLOAD_KEY_ALIAS,"
-          [ -n "${KEY_PASSWORD:-}" ] || missing="$missing MUZVIZ_UPLOAD_KEY_PASSWORD,"
+          [ -n "${KEYSTORE_BASE64:-}" ] || missing="$missing BEATREALMS_UPLOAD_KEYSTORE_BASE64,"
+          [ -n "${STORE_PASSWORD:-}" ] || missing="$missing BEATREALMS_UPLOAD_STORE_PASSWORD,"
+          [ -n "${KEY_ALIAS:-}" ] || missing="$missing BEATREALMS_UPLOAD_KEY_ALIAS,"
+          [ -n "${KEY_PASSWORD:-}" ] || missing="$missing BEATREALMS_UPLOAD_KEY_PASSWORD,"
           if [ -n "$missing" ]; then
             echo "::error::Secrets not set:${missing%,}. Each is described at the top of release.yml."
             exit 1
@@ -118,16 +118,16 @@ jobs:
           umask 077
           trap 'rm -f "$RUNNER_TEMP/upload.jks"' EXIT
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks" 2>/dev/null \
-            || { echo "::error::MUZVIZ_UPLOAD_KEYSTORE_BASE64 is not base64."; exit 1; }
+            || { echo "::error::BEATREALMS_UPLOAD_KEYSTORE_BASE64 is not base64."; exit 1; }
           entries=$(keytool -list -keystore "$RUNNER_TEMP/upload.jks" -storepass:env STORE_PASSWORD 2>/dev/null) \
-            || { echo "::error::The keystore in MUZVIZ_UPLOAD_KEYSTORE_BASE64 does not open with MUZVIZ_UPLOAD_STORE_PASSWORD."; exit 1; }
+            || { echo "::error::The keystore in BEATREALMS_UPLOAD_KEYSTORE_BASE64 does not open with BEATREALMS_UPLOAD_STORE_PASSWORD."; exit 1; }
           found=false
           while IFS= read -r line; do
             case "$line" in *PrivateKeyEntry*) ;; *) continue ;; esac
             alias=${line%%,*}
             if [ "${alias,,}" = "${KEY_ALIAS,,}" ]; then found=true; fi
           done <<< "$entries"
-          $found || { echo "::error::The keystore has no private key under the alias in MUZVIZ_UPLOAD_KEY_ALIAS."; exit 1; }
+          $found || { echo "::error::The keystore has no private key under the alias in BEATREALMS_UPLOAD_KEY_ALIAS."; exit 1; }
           echo "Upload keystore and alias: present and well formed."
 
   # The gate every pull request runs, here on the exact commit and in this run: the release depends
@@ -347,10 +347,10 @@ jobs:
       # output. The certificate is then compared with the keystore's: signed, and with this key.
       - name: Sign the bundle with the upload key
         env:
-          KEYSTORE_BASE64: ${{ secrets.MUZVIZ_UPLOAD_KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.MUZVIZ_UPLOAD_STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.MUZVIZ_UPLOAD_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.MUZVIZ_UPLOAD_KEY_PASSWORD }}
+          KEYSTORE_BASE64: ${{ secrets.BEATREALMS_UPLOAD_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.BEATREALMS_UPLOAD_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.BEATREALMS_UPLOAD_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.BEATREALMS_UPLOAD_KEY_PASSWORD }}
           VERSION_NAME: ${{ needs.preflight.outputs.version_name }}
           VERSION_CODE: ${{ needs.preflight.outputs.version_code }}
           AAB_SHA256: ${{ needs.bundle.outputs.aab_sha256 }}

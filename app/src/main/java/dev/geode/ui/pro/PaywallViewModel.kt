@@ -16,12 +16,10 @@ import dev.geode.pro.RestoreResult
 import dev.geode.pro.ShareBonusRepository
 import dev.geode.pro.TrialRepository
 import dev.geode.pro.TrialState
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject

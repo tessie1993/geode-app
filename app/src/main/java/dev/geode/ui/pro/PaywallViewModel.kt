@@ -3,8 +3,6 @@ package dev.geode.ui.pro
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dev.geode.billing.DebugBilling
-import dev.geode.billing.FakePurchaseOutcome
 import dev.geode.pro.BillingRepository
 import dev.geode.pro.FeatureGate
 import dev.geode.pro.GetFeatureGateUseCase
@@ -39,17 +37,6 @@ sealed interface RestoreUiState {
     ) : RestoreUiState
 }
 
-/**
- * The fake billing controls, present only when the build bills against a [DebugBilling].
- * Until [unlocked] (the tester code was entered) only the code field shows.
- */
-data class DebugBillingUiState(
-    val owned: Boolean,
-    val nextOutcome: FakePurchaseOutcome,
-    val hasPending: Boolean,
-    val unlocked: Boolean = true,
-)
-
 data class PaywallUiState(
     /** Null while the paywall is closed. */
     val trigger: PaywallTrigger? = null,
@@ -58,7 +45,6 @@ data class PaywallUiState(
     val purchase: PurchaseStatus = PurchaseStatus.Idle,
     val trial: TrialState = TrialState.Available,
     val restore: RestoreUiState = RestoreUiState.Idle,
-    val debug: DebugBillingUiState? = null,
 ) {
     val visible: Boolean get() = trigger != null
 
@@ -95,17 +81,9 @@ class PaywallViewModel
         private val prompts: PaywallPrompts,
     ) : ViewModel() {
         private val restore = MutableStateFlow<RestoreUiState>(RestoreUiState.Idle)
-        private val fake = billing as? DebugBilling
 
         /** For gates outside the paywall itself: the Studio tab, the Settings row. */
         val gate: StateFlow<FeatureGate> = getFeatureGate().stateIn(viewModelScope, SharingStarted.Eagerly, FeatureGate.FREE)
-
-        private val debug: Flow<DebugBillingUiState?> =
-            fake?.let { f ->
-                combine(billing.isProStream(), f.nextOutcome, f.hasPending, f.testerUnlocked) { owned, next, pending, unlocked ->
-                    DebugBillingUiState(owned, next, pending, unlocked)
-                }
-            } ?: flowOf(null)
 
         private val billingState =
             combine(billing.getProductStream(), billing.getPurchaseStatusStream(), restore) { product, purchase, restoring ->
@@ -113,7 +91,7 @@ class PaywallViewModel
             }
 
         val uiState: StateFlow<PaywallUiState> =
-            combine(navigator.request, gate, billingState, trial.getTrialStream(), debug) { trigger, gate, billing, trial, debug ->
+            combine(navigator.request, gate, billingState, trial.getTrialStream()) { trigger, gate, billing, trial ->
                 PaywallUiState(
                     trigger = trigger,
                     gate = gate,
@@ -121,7 +99,6 @@ class PaywallViewModel
                     purchase = billing.second,
                     trial = trial,
                     restore = billing.third,
-                    debug = debug,
                 )
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), PaywallUiState())
 
@@ -195,21 +172,6 @@ class PaywallViewModel
             billing.clearPurchaseStatus()
             restore.value = RestoreUiState.Idle
             navigator.dismiss()
-        }
-
-        /** The tester code typed on the paywall of a debug or sideload build; false when it is wrong. */
-        fun enterTesterCode(code: String): Boolean = fake?.unlockWithCode(code) ?: false
-
-        fun setDebugOwned(owned: Boolean) {
-            fake?.setOwned(owned)
-        }
-
-        fun setDebugOutcome(outcome: FakePurchaseOutcome) {
-            fake?.nextOutcome?.value = outcome
-        }
-
-        fun completeDebugPending() {
-            fake?.completePending()
         }
 
         private companion object {

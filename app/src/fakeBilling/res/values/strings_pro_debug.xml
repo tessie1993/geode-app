@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pro_debug_title" translatable="false">Debug billing (fake)</string>
+    <string name="pro_debug_owned" translatable="false">Owns Pro</string>
+    <string name="pro_debug_next" translatable="false">Next purchase</string>
+    <string name="pro_debug_complete_pending" translatable="false">Complete pending payment</string>
+    <string name="pro_debug_code_label" translatable="false">Tester code</string>
+    <string name="pro_debug_code_unlock" translatable="false">Unlock</string>
+    <string name="pro_debug_code_wrong" translatable="false">That is not the tester code</string>
+</resources>

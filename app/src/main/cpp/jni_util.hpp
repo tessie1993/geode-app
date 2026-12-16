@@ -55,7 +55,7 @@ inline const StringCalls* stringCalls(JNIEnv* env) {
 class Utf8Chars {
 public:
     Utf8Chars(JNIEnv* env, jstring str) {
-        if (!str) return;
+        if (!str || env->ExceptionCheck()) return;
         const detail::StringCalls* calls = detail::stringCalls(env);
         auto* bytes = calls ? static_cast<jbyteArray>(env->CallObjectMethod(str, calls->getBytes, calls->charset)) : nullptr;
         // With an exception pending (out of memory) only the deletes below are legal: the text stays invalid and
@@ -79,7 +79,7 @@ private:
 
 // A Java String from standard UTF-8; malformed bytes become U+FFFD. Null when out of memory.
 inline jstring utf8String(JNIEnv* env, const char* text) {
-    if (!text) return nullptr;
+    if (!text || env->ExceptionCheck()) return nullptr;
     const auto n = static_cast<jsize>(std::strlen(text));
     jbyteArray bytes = env->NewByteArray(n);
     if (!bytes) return nullptr;
@@ -104,7 +104,10 @@ inline jobjectArray utf8Lines(JNIEnv* env, const char* text) {
     jobjectArray out = calls ? env->NewObjectArray(static_cast<jsize>(entries.size()), calls->type, nullptr) : nullptr;
     for (size_t i = 0; out && i < entries.size(); ++i) {
         jstring entry = utf8String(env, entries[i].c_str());
-        if (!entry) return nullptr;
+        if (!entry) {
+            env->DeleteLocalRef(out);
+            return nullptr;
+        }
         env->SetObjectArrayElement(out, static_cast<jsize>(i), entry);
         env->DeleteLocalRef(entry);
     }
@@ -115,7 +118,7 @@ inline jobjectArray utf8Lines(JNIEnv* env, const char* text) {
 class FloatElements {
 public:
     FloatElements(JNIEnv* env, jfloatArray array)
-        : env_(env), array_(array), data_(array ? env->GetFloatArrayElements(array, nullptr) : nullptr),
+        : env_(env), array_(array), data_(array && !env->ExceptionCheck() ? env->GetFloatArrayElements(array, nullptr) : nullptr),
           length_(data_ ? env->GetArrayLength(array) : 0) {}
     ~FloatElements() { if (data_) env_->ReleaseFloatArrayElements(array_, data_, JNI_ABORT); }
     FloatElements(const FloatElements&) = delete;
@@ -137,7 +140,8 @@ public:
     LookArgs(JNIEnv* env, jstring sceneId, jfloatArray params, jstring lfos, jstring adsrs, jfloatArray tuning,
              jstring reactions, jboolean reducedMotion, jstring transitionId, jlong transitionMs)
         : scene_(env, sceneId), transition_(env, transitionId), params_(env, params), lfos_(env, lfos),
-          adsrs_(env, adsrs), reactions_(env, reactions), tuning_(env, tuning), ok_(!reactions || reactions_.get()) {
+          adsrs_(env, adsrs), reactions_(env, reactions), tuning_(env, tuning),
+          ok_(!env->ExceptionCheck() && (!reactions || reactions_.get())) {
         look_.scene_id = scene_.get();
         look_.params = params_.get();
         look_.param_count = params_.length();
@@ -166,6 +170,34 @@ private:
     bool ok_;
     geode_viz_look look_{};
 };
+
+// Runs a JNI entry's body; a C++ exception becomes a pending Java OutOfMemoryError (or RuntimeException)
+// and `fallback` is returned, rather than std::terminate unwinding through the JNI frame.
+template <class R, class Body>
+R guarded(JNIEnv* env, R fallback, Body&& body) noexcept {
+    const char* type = "java/lang/RuntimeException";
+    try {
+        return body();
+    } catch (const std::bad_alloc&) {
+        type = "java/lang/OutOfMemoryError";
+    } catch (...) {
+    }
+    if (!env->ExceptionCheck()) {
+        if (jclass cls = env->FindClass(type)) {
+            env->ThrowNew(cls, "native");
+            env->DeleteLocalRef(cls);
+        }
+    }
+    return fallback;
+}
+
+template <class Body>
+void guarded(JNIEnv* env, Body&& body) noexcept {
+    guarded(env, 0, [&] {
+        body();
+        return 0;
+    });
+}
 
 }  // namespace geode::jni
 

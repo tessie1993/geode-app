@@ -23,13 +23,12 @@ To do its job BeatRealms reads data that never leaves your device:
 | Audio waveform data | Levels, spectrum, drum hits, note onsets and melody that drive the visuals | Analysed in memory, frame by frame, while it plays; nothing is stored |
 | Microphone audio — only while the optional *Live input* feature is on | So the visuals can react to the room | Analysed in memory only; never transmitted, and not stored unless you record a video while it is on (see *Record and screenshots*) |
 | Audio other apps are playing — only while the optional *Visualize other apps* feature is on | So the visuals can react to music from another app | Analysed in memory only; never transmitted, and not stored unless you record a video while it is on (see *Record and screenshots*) |
-| Audio any app is playing — only while the live wallpaper's or the screen saver's optional *Hear other apps* setting is on (off by default) | So the wallpaper or screen saver can react to music from another app | Analysed in memory only; never recorded, stored or transmitted |
 | The name of the app and track playing elsewhere — only with the optional notification access | To label what the visuals are reacting to | Shown on screen; not stored or transmitted |
 | Folders you pick | Optional music folders and preset folders | Granted by you through the Android file picker; revocable at any time |
 | Your presets, playlists, projects, track edits and settings | To remember your setup | The app's private storage |
 | Your listening history (which tracks you played, when, how often and for how long) | To show what you played recently and how often | The app's private storage |
 | Whether you own BeatRealms Pro, and when your free trial started | To unlock Pro features, including offline | The app's private storage, left out of Android's backup (see *Backups*). The purchase itself is also checked with our server (see *Buying BeatRealms Pro*) |
-| Motion sensors (accelerometer, gyroscope, proximity) — no permission needed | A shake on the visual saves a screenshot, tilting the phone can turn the camera, and the screen saver goes dark when the phone is covered | Read while that screen shows; nothing is stored or transmitted |
+| Motion sensors (accelerometer, gyroscope) — no permission needed | A shake on the visual saves a screenshot, and tilting the phone can turn the camera | Read while that screen shows; nothing is stored or transmitted |
 | Crash details | The in-app "last crash" report you can read and copy yourself | A file in the app's private storage; nothing is sent |
 
 ## Buying BeatRealms Pro (Google Play)
@@ -81,7 +80,7 @@ The stream is plain HTTP on your local network, with a random secret in its addr
 ## Permissions
 
 - **`READ_MEDIA_AUDIO`**: to find and play the music on your device.
-- **`RECORD_AUDIO`**: only for the optional *Live input* and *Visualize other apps* features and the live wallpaper's and screen saver's optional *Hear other apps* setting (Android requires it for its playback-capture and audio-visualizer APIs). Requested when you turn one of them on, never at launch.
+- **`RECORD_AUDIO`**: only for the optional *Live input* and *Visualize other apps* features (Android requires it for its playback-capture and audio-visualizer APIs). Requested when you turn one of them on, never at launch.
 - **`POST_NOTIFICATIONS`** (Android 13+): playback controls, and the ongoing notifications Android requires while *Visualize other apps* or a video render runs.
 - **`FOREGROUND_SERVICE`** with the media-playback, media-projection, media-processing and data-sync types: lets playback, casting, capture and video rendering continue while the app is not on screen, always with a visible notification. With the microphone type, only while you cast to a TV with *Live input* on: the microphone keeps driving the TV's visuals with the app in the background, analysed in memory as above.
 - **`com.android.vending.BILLING`**: lets the app talk to the Google Play Store app to sell and restore BeatRealms Pro.

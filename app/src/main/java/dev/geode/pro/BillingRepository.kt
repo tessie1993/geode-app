@@ -96,6 +96,9 @@ enum class BillingError {
     /** The product is not set up or not available in this country. */
     PRODUCT_UNAVAILABLE,
 
+    /** The payment method was declined for insufficient funds; another method can work. */
+    PAYMENT_DECLINED,
+
     /** Anything else, including Play's own internal errors. Retrying is reasonable. */
     UNKNOWN,
 }

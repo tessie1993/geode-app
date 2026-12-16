@@ -505,6 +505,7 @@ private fun errorText(error: BillingError): Int =
         BillingError.BILLING_UNAVAILABLE -> R.string.pro_error_unavailable
         BillingError.NETWORK -> R.string.pro_error_network
         BillingError.PRODUCT_UNAVAILABLE -> R.string.pro_error_product
+        BillingError.PAYMENT_DECLINED -> R.string.pro_error_declined
         BillingError.UNKNOWN -> R.string.pro_error_unknown
     }
 

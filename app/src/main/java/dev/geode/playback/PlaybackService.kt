@@ -653,8 +653,12 @@ internal object LibraryAccess {
     fun mayBrowse(caller: CallerFacts): Boolean =
         caller.trusted ||
             (caller.packageVerified && caller.systemApp) ||
-            (caller.packageVerified && caller.packageName in GOOGLE_BROWSERS && caller.installer == PLAY_STORE &&
-                caller.initiator != SHELL)
+            (
+                caller.packageVerified &&
+                    caller.packageName in GOOGLE_BROWSERS &&
+                    caller.installer == PLAY_STORE &&
+                    caller.initiator != SHELL
+            )
 }
 
 /**

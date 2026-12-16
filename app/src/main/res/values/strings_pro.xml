@@ -78,6 +78,7 @@
     <string name="pro_error_unavailable">Google Play isn\'t available on this device or account, so Pro can\'t be bought here.</string>
     <string name="pro_error_network">Google Play couldn\'t be reached. Check your connection and try again.</string>
     <string name="pro_error_product">Pro isn\'t available in your country yet.</string>
+    <string name="pro_error_declined">Your payment method was declined for insufficient funds. Try another payment method in Google Play.</string>
     <string name="pro_error_unknown">Something went wrong with Google Play. Please try again.</string>
     <string name="pro_restore_running">Checking your purchases…</string>
     <string name="pro_restore_done">Pro restored. Welcome back.</string>

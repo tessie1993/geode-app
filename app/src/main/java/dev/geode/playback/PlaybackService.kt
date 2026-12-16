@@ -8,7 +8,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
-import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
@@ -140,21 +139,18 @@ class PlaybackService : MediaLibraryService() {
                     pm.getApplicationInfo(pkg, 0).flags and
                         (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
                 }.getOrDefault(false)
+            val source = runCatching { pm.getInstallSourceInfo(pkg) }.getOrNull()
             return LibraryAccess.mayBrowse(
                 CallerFacts(
                     packageName = pkg,
                     trusted = false,
                     packageVerified = controller.isPackageNameVerified,
                     systemApp = systemApp,
-                    installer = runCatching { installerOf(pm, pkg) }.getOrNull(),
+                    installer = source?.installingPackageName,
+                    initiator = source?.initiatingPackageName,
                 ),
             )
         }
-
-        private fun installerOf(
-            pm: PackageManager,
-            pkg: String,
-        ): String? = pm.getInstallSourceInfo(pkg).installingPackageName
 
         /** The media notification's extra buttons ([NotificationButtons]); anything else is not ours. */
         override fun onCustomCommand(
@@ -592,6 +588,8 @@ internal data class CallerFacts(
     val systemApp: Boolean,
     /** The package that installed it; null when sideloaded or unknown. */
     val installer: String?,
+    /** The package that started the install; the shell for `adb install`, whatever installer it claims. */
+    val initiator: String? = null,
 )
 
 /**
@@ -635,8 +633,8 @@ internal fun requestedItem(
  *   unit's media centre, the OEM's own launcher), when the name is verified;
  * - Android Auto, Wear OS and the Google app installed from the store, recognised by name *and*
  *   by Google Play being the installer. Play never lets anyone else publish under those package
- *   names, so an app that borrows one gets nothing unless it was sideloaded and also lies about
- *   its installer, which takes adb. A signature check would be stricter in theory, but it needs
+ *   names, and an `adb install -i` that claims Play as installer still shows the shell as the
+ *   initiator, so it is refused. A signature check would be stricter in theory, but it needs
  *   those apps' certificates pinned here, and a pin that is wrong or rotated silently cuts
  *   Android Auto off.
  */
@@ -650,11 +648,13 @@ internal object LibraryAccess {
         )
 
     private const val PLAY_STORE = "com.android.vending"
+    private const val SHELL = "com.android.shell"
 
     fun mayBrowse(caller: CallerFacts): Boolean =
         caller.trusted ||
             (caller.packageVerified && caller.systemApp) ||
-            (caller.packageVerified && caller.packageName in GOOGLE_BROWSERS && caller.installer == PLAY_STORE)
+            (caller.packageVerified && caller.packageName in GOOGLE_BROWSERS && caller.installer == PLAY_STORE &&
+                caller.initiator != SHELL)
 }
 
 /**

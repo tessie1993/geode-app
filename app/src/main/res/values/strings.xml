@@ -86,6 +86,7 @@
     <string name="about_version">Version %1$s (%2$d)</string>
     <string name="about_blurb">Plays music from your device and renders it. No account, no ads, no analytics. Your music and your videos stay on the phone unless you share them; the internet is used only for Cast and to check a Pro purchase.</string>
     <string name="about_licenses">Open source licenses</string>
+    <string name="about_privacy_policy">Privacy policy</string>
     <string name="about_licenses_unavailable">Third-party notices could not be loaded.</string>
     <string name="about_licenses_loading">Loading…</string>
 
@@ -576,6 +577,8 @@
     <string name="export_notification_permission_title">Show render progress?</string>
     <string name="export_notification_permission_body">BeatRealms can show a notification with the render\'s progress and time remaining, so you can check on it without reopening this dialog. Without it, the render still finishes — you just won\'t see progress outside the app.</string>
     <string name="export_notification_permission_skip">Not now</string>
+    <string name="capture_notification_permission_title">Show when BeatRealms is listening?</string>
+    <string name="capture_notification_permission_body">While BeatRealms listens to other apps, a notification shows it\'s on and lets you stop it. Without it, Android still shows its capture indicator, but you\'ll have to open the app to stop listening.</string>
 
     <!-- Export: platform presets. Brand names stay as the platforms spell them. -->
     <string name="export_preset_tiktok">TikTok</string>

@@ -215,7 +215,7 @@ internal fun Context.showRendersFolder(): Boolean {
             Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_FILES),
         )
     return attempts.any { intent ->
-        runCatching { startActivity(intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }.isSuccess
+        runCatching { startActivity(intent) }.isSuccess
     }
 }
 

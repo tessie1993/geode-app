@@ -28,6 +28,7 @@ constexpr jint kMaxSwatch = 256;
 
 using geode::jni::FloatElements;
 using geode::jni::Utf8Chars;
+using geode::jni::guarded;
 
 // Liveness of every renderer handed to Kotlin (#853). Kotlin checks `handle != 0L` and then calls,
 // and destroy() on another thread can run between the two; a raw pointer would then be freed
@@ -191,12 +192,14 @@ Java_dev_geode_engine_bridge_VizNative_vizTakeDirectorStyleMoments(JNIEnv*, jobj
 JNIEXPORT void JNICALL
 Java_dev_geode_engine_bridge_VizNative_vizWriteAudio(JNIEnv* env, jobject, jlong handle, jfloatArray interleaved,
                                                        jint frames, jint channels, jint sampleRate) {
-    if (!interleaved || frames <= 0 || channels <= 0) return;
-    const jint available = env->GetArrayLength(interleaved) / channels;
-    const jint count = frames < available ? frames : available;
-    std::vector<float> data(static_cast<size_t>(count) * static_cast<size_t>(channels));
-    env->GetFloatArrayRegion(interleaved, 0, static_cast<jsize>(data.size()), data.data());
-    geode_viz_write_audio(vizOf(handle), data.data(), count, channels, sampleRate);
+    guarded(env, [&] {
+        if (!interleaved || frames <= 0 || channels <= 0) return;
+        const jint available = env->GetArrayLength(interleaved) / channels;
+        const jint count = frames < available ? frames : available;
+        std::vector<float> data(static_cast<size_t>(count) * static_cast<size_t>(channels));
+        env->GetFloatArrayRegion(interleaved, 0, static_cast<jsize>(data.size()), data.data());
+        geode_viz_write_audio(vizOf(handle), data.data(), count, channels, sampleRate);
+    });
 }
 
 JNIEXPORT void JNICALL
@@ -1343,13 +1346,15 @@ Java_dev_geode_engine_bridge_VizNative_underlaySampleSize(JNIEnv*, jobject, jint
 JNIEXPORT void JNICALL
 Java_dev_geode_engine_bridge_VizNative_underlayFinish(JNIEnv* env, jobject, jintArray pixels, jint width, jint height,
                                                         jint blurRadius, jfloat dim) {
-    if (!pixels || width <= 0 || height <= 0) return;
-    const jlong count = static_cast<jlong>(width) * static_cast<jlong>(height);
-    if (count > env->GetArrayLength(pixels)) return;
-    std::vector<uint32_t> data(static_cast<size_t>(count));
-    env->GetIntArrayRegion(pixels, 0, static_cast<jsize>(count), reinterpret_cast<jint*>(data.data()));
-    geode_underlay_finish(data.data(), width, height, blurRadius, dim);
-    env->SetIntArrayRegion(pixels, 0, static_cast<jsize>(count), reinterpret_cast<const jint*>(data.data()));
+    guarded(env, [&] {
+        if (!pixels || width <= 0 || height <= 0) return;
+        const jlong count = static_cast<jlong>(width) * static_cast<jlong>(height);
+        if (count > env->GetArrayLength(pixels)) return;
+        std::vector<uint32_t> data(static_cast<size_t>(count));
+        env->GetIntArrayRegion(pixels, 0, static_cast<jsize>(count), reinterpret_cast<jint*>(data.data()));
+        geode_underlay_finish(data.data(), width, height, blurRadius, dim);
+        env->SetIntArrayRegion(pixels, 0, static_cast<jsize>(count), reinterpret_cast<const jint*>(data.data()));
+    });
 }
 
 JNIEXPORT jfloat JNICALL

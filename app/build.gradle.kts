@@ -55,6 +55,12 @@ if (verifyUrl.isNotEmpty() && !Regex("https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0
     throw GradleException("muzviz.verifyUrl / VERIFY_URL must be a plain https:// URL, not '$verifyUrl'.")
 }
 
+// Where privacy-policy-draft.md is hosted; About shows a link to it when set.
+val privacyUrl = ((findProperty("muzviz.privacyUrl") as String?) ?: System.getenv("PRIVACY_POLICY_URL").orEmpty()).trim()
+if (privacyUrl.isNotEmpty() && !Regex("https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?").matches(privacyUrl)) {
+    throw GradleException("muzviz.privacyUrl / PRIVACY_POLICY_URL must be a plain https:// URL, not '$privacyUrl'.")
+}
+
 android {
     namespace = "dev.geode"
     // 37 is the floor the Compose 1.12 / lifecycle 2.11 / hilt-navigation 1.4
@@ -91,6 +97,7 @@ android {
         // every real purchase is refused (only fake billing passes). Supplied as the muzviz.playLicenseKey property or PLAY_LICENSE_KEY env variable.
         buildConfigField("String", "PLAY_LICENSE_KEY", "\"$playLicenseKey\"")
         buildConfigField("String", "VERIFY_URL", "\"$verifyUrl\"")
+        buildConfigField("String", "PRIVACY_POLICY_URL", "\"$privacyUrl\"")
     }
 
     signingConfigs {

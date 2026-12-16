@@ -1,5 +1,6 @@
 package dev.geode.billing
 
+import com.android.billingclient.api.BillingClient
 import com.android.billingclient.api.BillingClient.BillingResponseCode
 import dev.geode.pro.BillingError
 import dev.geode.pro.PurchaseStatus
@@ -122,5 +123,13 @@ class PlayBillingRulesTest {
         assertEquals(BillingError.PRODUCT_UNAVAILABLE, billingErrorFor(BillingResponseCode.ITEM_UNAVAILABLE))
         assertEquals("not a country restriction", BillingError.UNKNOWN, billingErrorFor(BillingResponseCode.DEVELOPER_ERROR))
         assertEquals(BillingError.UNKNOWN, billingErrorFor(BillingResponseCode.ERROR))
+    }
+
+    @Test
+    fun `a payment declined for insufficient funds is worded as such`() {
+        val declined = BillingClient.OnPurchasesUpdatedSubResponseCode.PAYMENT_DECLINED_DUE_TO_INSUFFICIENT_FUNDS
+        val none = BillingClient.OnPurchasesUpdatedSubResponseCode.NO_APPLICABLE_SUB_RESPONSE_CODE
+        assertEquals(BillingError.PAYMENT_DECLINED, billingErrorFor(BillingResponseCode.ERROR, declined))
+        assertEquals("otherwise the response code decides", BillingError.NETWORK, billingErrorFor(BillingResponseCode.NETWORK_ERROR, none))
     }
 }

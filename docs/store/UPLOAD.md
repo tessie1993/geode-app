@@ -13,6 +13,8 @@ policy sources, `pages.yml` and the Store assets workflow are not in the reposit
       there is no copy in the app's assets, no test for one and no `pages.yml` to publish it.
       (GitHub Pages on a private repository needs a paid GitHub plan; otherwise host the HTML
       anywhere public.)
+      Then set the `PRIVACY_POLICY_URL` repository variable to it: the release build links it from
+      About and refuses to build without it.
 - [ ] A Google Play developer account (play.google.com/console, one-time fee, identity
       verification). Note whether it is a **personal** or an **organisation** account: it
       decides step 6.

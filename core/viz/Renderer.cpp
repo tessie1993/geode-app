@@ -340,9 +340,10 @@ void Renderer::setAdsrConfigs(const std::array<AdsrConfig, AdsrEngine::kCount>& 
     adsrConfigsDirty_ = true;
 }
 
-void Renderer::setReactionRoutes(const std::array<ReactRoute, ReactionEngine::kRoutes>& routes) {
+void Renderer::setReactionRoutes(const std::array<ReactRoute, ReactionEngine::kRoutes>& routes, const DnaOrigin& origin) {
     std::lock_guard<std::mutex> lock(stateLock_);
     reactionRoutes_ = routes;
+    reactionOrigin_ = origin;
     reactionRoutesDirty_ = true;
 }
 

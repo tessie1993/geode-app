@@ -49,6 +49,13 @@ public:
         return true;
     }
 
+    // Which style's DNA the routes last resolved are, for the renderer to deal again for the music (Resolver): the
+    // scene and seed, or no style while the user's list plays.
+    DnaOrigin origin() const {
+        if (!resolved_ || lastHand_.user) return {};
+        return {lastScene_, lastSeed_, traits_ ? traits_(lastScene_) : StyleTraits{}};
+    }
+
     // How many times the routes were worked out (the test's count).
     int resolves() const { return resolves_; }
 

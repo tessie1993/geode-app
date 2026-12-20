@@ -105,6 +105,34 @@ void PerAddressLimit::release(uint32_t address) {
     if (--it->second <= 0) open_.erase(it);
 }
 
+// ---- AdmissionBudget ----
+
+bool AdmissionBudget::tryAdmit(int peer, bool reserve) {
+    const bool browser = peer != share::kReceiver;
+    const int most = limits_.places - (browser && reserve ? limits_.reservedPlaces : 0);
+    if (inFlight() >= limits_.places || (browser && browsers_ >= most)) return false;
+    ++(browser ? browsers_ : receivers_);
+    return true;
+}
+
+void AdmissionBudget::release(int peer) {
+    int& count = peer != share::kReceiver ? browsers_ : receivers_;
+    if (count > 0) --count;
+}
+
+bool AdmissionBudget::tryServe(int peer, bool reserve) {
+    const bool browser = peer != share::kReceiver;
+    const int most = limits_.workers - (browser && reserve ? limits_.reservedWorkers : 0);
+    if (browsersServed_ + receiversServed_ >= limits_.workers || (browser && browsersServed_ >= most)) return false;
+    ++(browser ? browsersServed_ : receiversServed_);
+    return true;
+}
+
+void AdmissionBudget::served(int peer) {
+    int& count = peer != share::kReceiver ? browsersServed_ : receiversServed_;
+    if (count > 0) --count;
+}
+
 // ---- LiveHttp ----
 
 LiveHttp::LiveHttp(const LiveSegments& stream, std::string token, Answer answer, std::function<int64_t()> nowMs, Pair pair)
@@ -114,9 +142,14 @@ LiveHttp::LiveHttp(const LiveSegments& stream, std::string token, Answer answer,
       nowMs_(std::move(nowMs)),
       pair_(std::move(pair)) {}
 
-bool LiveHttp::serve(Connection& connection, int64_t deadlineMs) {
+void LiveHttp::setLink(bool open) {
+    link_.store(open);
+    if (!open) linkClosed_.fetch_add(1);
+}
+
+bool LiveHttp::serve(Connection& connection, int64_t deadlineMs, uint32_t peer) {
     try {
-        const bool served = answer(connection, deadlineMs);
+        const bool served = answer(connection, deadlineMs, peer);
         connection.shutdownWrite();
         drain(connection, deadlineMs);
         return served;
@@ -126,7 +159,7 @@ bool LiveHttp::serve(Connection& connection, int64_t deadlineMs) {
     }
 }
 
-bool LiveHttp::answer(Connection& connection, int64_t deadlineMs) {
+bool LiveHttp::answer(Connection& connection, int64_t deadlineMs, uint32_t peer) {
     RequestReader reader(connection);
     Request request;
     switch (reader.readHead(deadlineMs, request)) {
@@ -153,7 +186,7 @@ bool LiveHttp::answer(Connection& connection, int64_t deadlineMs) {
     const bool sendBody = method != "HEAD";
     if (route.resource == share::Resource::Stream) return feed(connection, sendBody, deadlineMs);
     if (route.resource == share::Resource::Rtc) return offer(connection, reader, request, deadlineMs);
-    if (route.resource == share::Resource::Pair) return pair(connection, reader, request, deadlineMs);
+    if (route.resource == share::Resource::Pair) return pair(connection, reader, request, deadlineMs, peer);
 
     Bytes held;
     std::string text;
@@ -188,8 +221,10 @@ bool LiveHttp::answer(Connection& connection, int64_t deadlineMs) {
 // fragment reaches the browser as soon as it exists and the page can hold half a second. At most
 // share::kMaxStreams at once (503 past it; the page retries). Never true: a TV's fetches are its own requests.
 bool LiveHttp::feed(Connection& connection, bool sendBody, int64_t deadlineMs) {
+    // Read before the link is looked at: a close after that look still ends this feed.
+    const uint32_t closed = linkClosed_.load();
     const Bytes init = stream_.init();
-    if (!init) {
+    if (!init || !link_.load()) {
         respond(connection, kNotFound, share::Resource::None, nullptr, 0, false, deadlineMs);
         return false;
     }
@@ -213,7 +248,7 @@ bool LiveHttp::feed(Connection& connection, bool sendBody, int64_t deadlineMs) {
     bool open = connection.write(bytesOf(head), head.size(), startBy) && connection.write(init->data(), init->size(), startBy);
     int64_t sent = -1;
     LiveSegments::Next next;
-    while (open && !stopped_.load()) {
+    while (open && !stopped_.load() && linkClosed_.load() == closed) {
         if (stream_.nextAfter(sent, next)) {
             sent = next.sequence;
             open = connection.write(next.bytes->data(), next.bytes->size(), nowMs_() + kFeedWriteMs);
@@ -234,7 +269,7 @@ bool LiveHttp::offer(Connection& connection, RequestReader& reader, const Reques
     int result = GEODE_WEBRTC_REFUSED_MALFORMED;
     // An SDP is text: an empty one, or one with a NUL in it, is nobody's offer.
     if (!body.empty() && body.find('\0') == std::string::npos) {
-        result = answer_ ? answer_(body, sdp) : GEODE_WEBRTC_REFUSED_FAILED;
+        result = answer_ && link_.load() ? answer_(body, sdp) : GEODE_WEBRTC_REFUSED_FAILED;
         if (result >= 0 && sdp.size() + 1 > static_cast<size_t>(GEODE_WEBRTC_ANSWER_CAP)) result = GEODE_WEBRTC_REFUSED_FAILED;
     }
     const int status = share::rtcStatus(result);
@@ -247,13 +282,14 @@ bool LiveHttp::offer(Connection& connection, RequestReader& reader, const Reques
 // The code a computer typed on the short link's page (POST /pair): its body, at most share::pair::kBodyMax
 // bytes, is one try. Only a right code is answered with the token's path, so the page can go to the stream;
 // every other status carries nothing. Never true: no TV fetch.
-bool LiveHttp::pair(Connection& connection, RequestReader& reader, const Request& request, int64_t deadlineMs) {
+bool LiveHttp::pair(Connection& connection, RequestReader& reader, const Request& request, int64_t deadlineMs,
+                    uint32_t peer) {
     std::string typed;
     if (!postBody(connection, reader, request, share::Resource::Pair, share::pair::kBodyMax, deadlineMs, typed)) return false;
     // A NUL is no code symbol; as '?' it stays a wrong try and the text stays whole wherever it is handed on.
     std::replace(typed.begin(), typed.end(), '\0', '?');
     const std::string path = share::pairedPath(token_);
-    const int status = pair_ && !path.empty() ? pair_(typed, nowMs_()) : static_cast<int>(share::pair::kClosed);
+    const int status = pair_ && !path.empty() ? pair_(peer, typed, nowMs_()) : static_cast<int>(share::pair::kClosed);
     const bool paired = status == kOk;
     respond(connection, status, share::Resource::Pair, paired ? bytesOf(path) : nullptr, paired ? path.size() : 0, true,
             deadlineMs);

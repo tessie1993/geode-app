@@ -286,7 +286,7 @@ void main() {
             fld = chrysField(p + n * 0.08);
             float o2 = fld.d;
             float ao = clamp(1.0 - 4.0 * ((0.03 - o1) + 0.5 * (0.08 - o2)), 0.35, 1.0);
-            ao *= clamp(1.0 - used / max(uSteps, 1.0) * 0.6, 0.5, 1.0);
+            ao *= clamp(1.0 - used / 96.0 * 0.6, 0.5, 1.0);
             // The hit at p again for the shading, after the shading taps.
             fld = chrysField(p);
 

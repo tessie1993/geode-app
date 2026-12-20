@@ -1,0 +1,80 @@
+package dev.geode.export
+
+import android.content.Context
+import android.os.ParcelFileDescriptor
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.io.File
+
+/**
+ * #1554: the picker hands a render either a new, empty document or a file the user already had. A failed or
+ * cancelled render deletes only the first, and never writes the second until the render is whole.
+ */
+@RunWith(RobolectricTestRunner::class)
+class PickedOutputTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+
+    @Before
+    fun provider() = RecordingProvider.install(context)
+
+    private fun document(
+        name: String,
+        text: String,
+    ): File = File(context.cacheDir, "doc-$name").apply { writeText(text) }
+
+    private fun write(
+        pfd: ParcelFileDescriptor?,
+        text: String,
+    ) = ParcelFileDescriptor.AutoCloseOutputStream(requireNotNull(pfd)).use { it.write(text.toByteArray()) }
+
+    @Test
+    fun `a cancelled render leaves a file that was already there as it was`() {
+        val existing = document("holiday.mp4", "the user's video")
+        val output = PickedOutput.of(context, RecordingProvider.uri("holiday.mp4"))
+
+        write(output.open(), "half a render")
+        output.discard()
+
+        assertEquals("the user's video", existing.readText())
+        assertTrue("no delete reached the provider", RecordingProvider.calls.isEmpty() && RecordingProvider.deleted.isEmpty())
+        assertTrue("the document was never opened", RecordingProvider.opened.isEmpty())
+    }
+
+    @Test
+    fun `a finished render replaces a file that was already there`() {
+        val existing = document("holiday.mp4", "the user's video, which is longer than the render")
+        val output = PickedOutput.of(context, RecordingProvider.uri("holiday.mp4"))
+
+        write(output.open(), "the render")
+        assertEquals("the user's video, which is longer than the render", existing.readText())
+        output.commit()
+
+        assertEquals("the render", existing.readText())
+        val left = context.cacheDir.listFiles().orEmpty()
+        assertFalse("nothing staged is left", left.any { it.name.startsWith("studio-out-") })
+    }
+
+    @Test
+    fun `a cancelled render deletes the empty document the picker made for it`() {
+        document("new.mp4", "")
+        val uri = RecordingProvider.uri("new.mp4")
+        assertTrue(PickedOutput.isNew(context.contentResolver, uri))
+        val output = PickedOutput.of(context, uri)
+
+        write(output.open(), "half a render")
+        output.discard()
+
+        assertEquals(1, RecordingProvider.calls.size)
+    }
+
+    @Test
+    fun `a document whose size nobody answers is not taken for a new one`() {
+        assertFalse(PickedOutput.isNew(context.contentResolver, android.net.Uri.parse("content://dev.geode.test.nobody/x")))
+    }
+}

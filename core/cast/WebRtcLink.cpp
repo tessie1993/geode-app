@@ -81,6 +81,16 @@ void WebRtcLink::close() {
     for (auto& p : gone) p->shut();
 }
 
+void WebRtcLink::admitBrowsers(bool open) {
+    std::vector<std::shared_ptr<Peer>> gone;
+    {
+        std::lock_guard<std::mutex> l(lock_);
+        refusing_ = !open;
+        if (!open) gone.swap(peers_);
+    }
+    for (auto& p : gone) p->shut();
+}
+
 void WebRtcLink::prune() {
     for (auto it = peers_.begin(); it != peers_.end();) {
         if (live(**it)) {
@@ -96,7 +106,7 @@ int WebRtcLink::answer(std::string_view offer, std::string& out) {
     rule::H264 profile;
     {
         std::lock_guard<std::mutex> l(lock_);
-        if (closed_) return GEODE_WEBRTC_REFUSED_FAILED;
+        if (closed_ || refusing_) return GEODE_WEBRTC_REFUSED_FAILED;
         prune();
         if (static_cast<int>(peers_.size()) >= rule::kMaxPeers) return GEODE_WEBRTC_REFUSED_FULL;
         profile = profile_;
@@ -179,10 +189,10 @@ int WebRtcLink::answer(std::string_view offer, std::string& out) {
         return GEODE_WEBRTC_REFUSED_FAILED;
     }
     std::lock_guard<std::mutex> l(lock_);
-    if (closed_ || static_cast<int>(peers_.size()) >= rule::kMaxPeers) {
+    if (closed_ || refusing_ || static_cast<int>(peers_.size()) >= rule::kMaxPeers) {
         peer->shut();
         out.clear();
-        return closed_ ? GEODE_WEBRTC_REFUSED_FAILED : GEODE_WEBRTC_REFUSED_FULL;
+        return closed_ || refusing_ ? GEODE_WEBRTC_REFUSED_FAILED : GEODE_WEBRTC_REFUSED_FULL;
     }
     peers_.push_back(peer);
     return static_cast<int>(out.size());

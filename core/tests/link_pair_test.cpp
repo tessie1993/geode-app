@@ -3,8 +3,8 @@
 // .github/workflows/native-host-tests.yml).
 //
 // What is pinned: the code (Crockford base32 from the OS's random bytes, typed case-free with separators, the
-// compare's full loop); one code per session, spent by a right try; its lifetime; the tries a code takes, the gap
-// after a wrong one and the lock-out; a closed pairing; the routes off the token (the page, its script, the style,
+// compare's full loop); one code per session, spent by a right try; its lifetime; a peer's own gap after a wrong
+// try and its own lock-out, which no number of other addresses can add to (#1545); a closed pairing; the routes off the token (the page, its script, the style,
 // POST /pair; nothing of the stream, the token's routes unchanged); their heads; the page's files; the short link
 // and the token's path; and the C ABI on the OS's random.
 #include <cstdint>
@@ -39,6 +39,8 @@ bool has(const std::string& s, const char* part) { return s.find(part) != std::s
 const std::string kToken = "0123456789abcdef0123456789abcdef";
 
 // A stand-in for the OS's random: a counter, so every code is known in advance and differs from the last.
+constexpr uint32_t kLaptop = 0xC0A80128u, kOther = 0xC0A80129u, kThird = 0xC0A8012Au;
+
 struct Counter {
     uint8_t next = 1;
     bool fail = false;
@@ -87,17 +89,17 @@ void testSession() {
     Counter random;
     pairing::Pairing p([&random](uint8_t* out, size_t n) { return random(out, n); });
     check(!p.isOpen() && p.code(0).empty(), "closed: no code");
-    check(p.attempt("000000", 0) == pairing::kClosed, "closed: 404");
+    check(p.attempt(kLaptop, "000000", 0) == pairing::kClosed, "closed: 404");
     p.open(1'000);
     const std::string first = p.code(1'000);
     check(p.isOpen() && first.size() == static_cast<size_t>(pairing::kCodeChars), "open: a code");
     p.open(2'000);
     check(p.code(2'000) == first, "opening again keeps the code");
 
-    check(p.attempt(pairing::display(first), 3'000) == pairing::kPaired, "the right code pairs");
+    check(p.attempt(kLaptop, pairing::display(first), 3'000) == pairing::kPaired, "the right code pairs");
     const std::string second = p.code(3'000);
     check(!second.empty() && second != first, "a right code is spent at once: a new one shows");
-    check(p.attempt(first, 5'000) == pairing::kWrong, "the spent code no longer pairs");
+    check(p.attempt(kLaptop, first, 5'000) == pairing::kWrong, "the spent code no longer pairs");
 
     // Lifetime: the code moves on, and the sheet's new one pairs.
     pairing::Pairing q([&random](uint8_t* out, size_t n) { return random(out, n); });
@@ -106,18 +108,18 @@ void testSession() {
     check(q.code(pairing::kCodeLifeMs - 1) == early, "a code lives its lifetime");
     const std::string later = q.code(pairing::kCodeLifeMs);
     check(later != early, "then a new one replaces it");
-    check(q.attempt(early, pairing::kCodeLifeMs + 10) == pairing::kWrong, "the old one is wrong");
-    check(q.attempt(later, pairing::kCodeLifeMs + 10 + pairing::kGapMs) == pairing::kPaired, "the new one pairs");
+    check(q.attempt(kLaptop, early, pairing::kCodeLifeMs + 10) == pairing::kWrong, "the old one is wrong");
+    check(q.attempt(kLaptop, later, pairing::kCodeLifeMs + 10 + pairing::kGapMs) == pairing::kPaired, "the new one pairs");
 
     // A try at an expired code, with no read of the code between: a new one, the try not counted.
     pairing::Pairing r([&random](uint8_t* out, size_t n) { return random(out, n); });
     r.open(0);
     const std::string stale = r.code(0);
-    check(r.attempt(stale, pairing::kCodeLifeMs) == pairing::kWrong, "an expired code is wrong");
+    check(r.attempt(kLaptop, stale, pairing::kCodeLifeMs) == pairing::kWrong, "an expired code is wrong");
     check(r.code(pairing::kCodeLifeMs) != stale, "and replaced");
 
     p.close();
-    check(!p.isOpen() && p.code(10'000).empty() && p.attempt(second, 10'000) == pairing::kClosed, "closed again: nothing pairs");
+    check(!p.isOpen() && p.code(10'000).empty() && p.attempt(kLaptop, second, 10'000) == pairing::kClosed, "closed again: nothing pairs");
 }
 
 void testLimits() {
@@ -126,57 +128,153 @@ void testLimits() {
     p.open(0);
     const std::string code = p.code(0);
     int64_t t = 10'000;
-    check(p.attempt("ZZZZZZ", t) == pairing::kWrong, "a wrong try: 403");
-    check(p.attempt(code, t + pairing::kGapMs - 1) == pairing::kThrottled, "even the right code waits out the gap");
+    check(p.attempt(kLaptop, "ZZZZZZ", t) == pairing::kWrong, "a wrong try: 403");
+    check(p.attempt(kLaptop, code, t + pairing::kGapMs - 1) == pairing::kThrottled, "even the right code waits out the gap");
     check(p.code(t) == code, "a throttled try is not compared or counted");
+    check(p.attempt(kOther, "ZZZZZZ", t + pairing::kGapMs - 1) == pairing::kWrong, "the gap is the peer's own: another's try is compared");
     t += pairing::kGapMs;
-    for (int i = 1; i < pairing::kTriesPerCode - 1; ++i, t += pairing::kGapMs) check(p.attempt("ZZZZZZ", t) == pairing::kWrong, "wrong");
-    check(p.code(t) == code, "the code holds until its last try");
-    check(p.attempt("ZZZZZZ", t) == pairing::kWrong, "the last wrong try");
-    check(p.code(t) != code, "spends the code: a new one shows");
-    t += pairing::kGapMs;
-    check(p.attempt(code, t) == pairing::kWrong, "the spent code is wrong");
+    for (int i = 1; i < pairing::kTriesPerPeer; ++i, t += pairing::kGapMs) check(p.attempt(kLaptop, "ZZZZZZ", t) == pairing::kWrong, "wrong");
+    check(p.code(t) == code, "wrong tries never spend the code the sheet shows");
+    check(p.attempt(kLaptop, code, t) == pairing::kThrottled, "they lock out the peer that made them");
+    check(p.attempt(kThird, code, t) == pairing::kPaired, "and nobody else");
 
-    // Codes spent by wrong tries lock every try out.
-    pairing::Pairing q([&random](uint8_t* out, size_t n) { return random(out, n); });
-    q.open(0);
-    t = 1'000;
-    for (int spent = 0; spent < pairing::kSpentBeforeLock; ++spent)
-        for (int i = 0; i < pairing::kTriesPerCode; ++i, t += pairing::kGapMs) q.attempt("ZZZZZZ", t);
-    const int64_t locked = t - pairing::kGapMs;
-    const std::string now = q.code(t);
-    check(q.attempt(now, t) == pairing::kThrottled, "locked: even the right code waits");
-    check(q.attempt(now, locked + pairing::kLockMs - 1) == pairing::kThrottled, "for the whole lock");
-    check(q.attempt(now, locked + pairing::kLockMs) == pairing::kPaired, "then the shown code pairs");
-
-    // A right try resets the count of spent codes.
-    pairing::Pairing r([&random](uint8_t* out, size_t n) { return random(out, n); });
-    r.open(0);
-    t = 1'000;
-    for (int i = 0; i < pairing::kTriesPerCode; ++i, t += pairing::kGapMs) r.attempt("ZZZZZZ", t);
-    check(r.attempt(r.code(t), t) == pairing::kPaired, "pairs after one spent code");
-    t += pairing::kGapMs;
-    for (int spent = 0; spent < pairing::kSpentBeforeLock - 1; ++spent)
-        for (int i = 0; i < pairing::kTriesPerCode; ++i, t += pairing::kGapMs) r.attempt("ZZZZZZ", t);
-    check(r.attempt(r.code(t), t) == pairing::kPaired, "not locked: the count started over");
-
-    // Guessing at the fastest pace allowed: a bounded number of compares a minute.
-    pairing::Pairing g([&random](uint8_t* out, size_t n) { return random(out, n); });
-    g.open(0);
-    int compared = 0;
-    for (int64_t ms = 0; ms < 60'000; ms += 10)
-        if (g.attempt("ZZZZZZ", ms) == pairing::kWrong) ++compared;
-    check(compared <= pairing::kTriesPerCode * pairing::kSpentBeforeLock, "at most the tries before a lock in a minute");
+    // Guessing at the fastest pace allowed, from one address, a few, or every address of a /24: each address
+    // gets its own tries and its own doubling lock, and no more.
+    for (uint32_t addresses : {1u, 3u, 254u}) {
+        pairing::Pairing g([&random](uint8_t* out, size_t n) { return random(out, n); });
+        g.open(0);
+        int minute = 0, hour = 0;
+        uint32_t turn = 0;
+        for (int64_t ms = 0; ms < 3'600'000; ms += 50) {
+            if (g.attempt(0xC0A80101u + turn++ % addresses, "ZZZZZZ", ms) != pairing::kWrong) continue;
+            ++hour;
+            if (ms < 60'000) ++minute;
+        }
+        const int peers = static_cast<int>(addresses);
+        check(minute <= peers * pairing::kTriesPerPeer, "in a minute at most each address's tries before its lock");
+        check(hour <= peers * pairing::kTriesPerPeer * 8, "over an hour a handful of compares an address");
+    }
 
     // No secure random: closed, never a guessable code.
     Counter broken;
     broken.fail = true;
     pairing::Pairing b([&broken](uint8_t* out, size_t n) { return broken(out, n); });
     b.open(0);
-    check(!b.isOpen() && b.code(0).empty() && b.attempt("000000", 0) == pairing::kClosed, "no random: closed");
+    check(!b.isOpen() && b.code(0).empty() && b.attempt(kLaptop, "000000", 0) == pairing::kClosed, "no random: closed");
     pairing::Pairing none(nullptr);
     none.open(0);
     check(!none.isOpen(), "no source at all: closed");
+}
+
+// One device on the Wi-Fi guessing as fast as it can never keeps another from pairing.
+void testOnePeerCannotLockOthers() {
+    Counter random;
+    pairing::Pairing p([&random](uint8_t* out, size_t n) { return random(out, n); });
+    p.open(0);
+    int64_t t = 1'000;
+    for (int i = 0; i < pairing::kTriesPerPeer; ++i, t += pairing::kGapMs) check(p.attempt(kOther, "ZZZZZZ", t) == pairing::kWrong, "its tries");
+    const int64_t lockedAt = t - pairing::kGapMs;
+    check(p.attempt(kOther, p.code(t), t) == pairing::kThrottled, "then it is locked out, even with the right code");
+    check(p.attempt(kOther, "ZZZZZZ", lockedAt + pairing::kLockMs - 1) == pairing::kThrottled, "for its whole lock");
+    check(p.attempt(kLaptop, p.code(t), t) == pairing::kPaired, "another peer pairs at once");
+    check(p.attempt(kOther, "ZZZZZZ", lockedAt + pairing::kLockMs) == pairing::kWrong, "its lock ends");
+
+    // A whole hour of it, a try every 100 ms: the other peer's code pairs whenever it is typed, at worst
+    // a gap later, and the attacker's own lock grows.
+    pairing::Pairing h([&random](uint8_t* out, size_t n) { return random(out, n); });
+    h.open(0);
+    int compared = 0, paired = 0, late = 0, codes = 0;
+    std::string shown = h.code(0);
+    for (int64_t ms = 0; ms < 3'600'000; ms += 100) {
+        if (h.attempt(kOther, "ZZZZZZ", ms) == pairing::kWrong) ++compared;
+        const std::string code = h.code(ms);
+        if (code != shown) ++codes;
+        shown = code;
+        if (ms % 20'000 != 10'000) continue;
+        int status = h.attempt(kLaptop, code, ms + 50);
+        if (status == pairing::kThrottled) {
+            ++late;
+            status = h.attempt(kLaptop, h.code(ms + 50), ms + 50 + pairing::kGapMs);
+        }
+        if (status == pairing::kPaired) ++paired;
+        shown = h.code(ms + 50 + pairing::kGapMs);
+    }
+    check(paired == 180 && late == 0, "every one of the other peer's tries pairs, at once");
+    check(compared <= pairing::kTriesPerPeer * 8, "the attacker's lock doubles: a handful of compares in the hour");
+    check(codes <= 12, "and the shown code changes with its lifetime alone");
+
+    // More peers than are remembered share one count: the table cannot be flooded into forgetting a lock.
+    pairing::Pairing f([&random](uint8_t* out, size_t n) { return random(out, n); });
+    f.open(0);
+    int wrongs = 0;
+    const uint32_t flood = 4 * static_cast<uint32_t>(pairing::kPeerSlots);
+    for (t = 0; t < 2 * pairing::kTriesPerPeer * pairing::kGapMs; t += pairing::kGapMs)
+        for (uint32_t a = 1; a <= flood; ++a)
+            if (f.attempt(0x0A000000u + a, "ZZZZZZ", t) == pairing::kWrong) ++wrongs;
+    check(wrongs == pairing::kTriesPerPeer * (pairing::kPeerSlots + 1),
+          "many addresses: the remembered ones their own tries, the rest one peer's tries between them");
+    check(f.attempt(0x0A000001u, f.code(t), t) == pairing::kThrottled && f.attempt(0x0A000000u + flood, f.code(t), t) == pairing::kThrottled,
+          "and the flood made it forget no lock");
+
+    // An unknown peer (0) is counted as one.
+    pairing::Pairing z([&random](uint8_t* out, size_t n) { return random(out, n); });
+    z.open(0);
+    t = 0;
+    for (int i = 0; i < pairing::kTriesPerPeer; ++i, t += pairing::kGapMs) z.attempt(0, "ZZZZZZ", t);
+    check(z.attempt(0, z.code(t), t) == pairing::kThrottled && z.attempt(kThird, z.code(t), t) == pairing::kPaired,
+          "unknown peers lock out together, a known one still pairs");
+}
+
+// Several devices on the Wi-Fi guessing together (#1545). A try is let in by its address alone, so the counts
+// their tries feed are their own: three addresses once spent three codes between them and locked every try out,
+// and five wrong tries from anywhere replaced the code a person was still typing.
+void testManyPeersCannotLockOthers() {
+    Counter random;
+    for (uint32_t attackers : {2u, 3u, 16u, 250u}) {
+        pairing::Pairing p([&random](uint8_t* out, size_t n) { return random(out, n); });
+        p.open(0);
+        std::string shown = p.code(0);
+        int paired = 0, refused = 0, compared = 0;
+        bool held = true;
+        // Four minutes (inside one code's life) of every attacker trying ten times a second; every 10 s the
+        // laptop types what the sheet shows.
+        for (int64_t ms = 0; ms < 240'000; ms += 100) {
+            for (uint32_t a = 0; a < attackers; ++a) {
+                const int status = p.attempt(0xC0A80201u + a, "ZZZZZZ", ms);
+                if (status == pairing::kWrong) ++compared;
+                if (status != pairing::kWrong && status != pairing::kThrottled) held = false;
+            }
+            if (ms % 10'000 != 5'000) continue;
+            if (p.code(ms) != shown) held = false;
+            if (p.attempt(kLaptop, shown, ms) == pairing::kPaired) {
+                ++paired;
+            } else {
+                ++refused;
+            }
+            shown = p.code(ms);   // a right try spends the code: the next one to type
+        }
+        check(held, "wrong tries from many addresses never replace the shown code");
+        check(paired == 24 && refused == 0, "the code on the sheet pairs every time, whatever the others try");
+        check(compared <= static_cast<int>(attackers) * pairing::kTriesPerPeer * 3, "each attacker is locked out on its own count");
+    }
+
+    // The same through the C ABI's process-wide pairing, as POST /pair reaches it from LiveServer.
+    geode_link_pair_open(1, 0);
+    char shown[16] = {};
+    char path[GEODE_LINK_TOKEN_CHARS + 3] = {};
+    check(geode_link_pair_code(0, shown, sizeof shown) > 0, "the C ABI's code");
+    int64_t t = 0;
+    for (int round = 0; round < 3 * pairing::kTriesPerPeer; ++round, t += pairing::kGapMs)
+        for (uint32_t a = 0; a < 8; ++a) geode_link_pair_try(0xC0A80101u + a, "ZZZ-ZZZ", t, kToken.c_str(), path, sizeof path);
+    char now[16] = {};
+    geode_link_pair_code(t, now, sizeof now);
+    check(std::strcmp(now, shown) == 0, "C ABI: eight addresses' wrong tries leave the code as shown");
+    check(geode_link_pair_try(0xC0A80101u, shown, t, kToken.c_str(), path, sizeof path) == pairing::kThrottled,
+          "C ABI: each of them is locked out");
+    check(geode_link_pair_try(kLaptop, shown, t, kToken.c_str(), path, sizeof path) == pairing::kPaired &&
+              path == "/" + kToken + "/",
+          "C ABI: a ninth address pairs at once");
+    geode_link_pair_open(0, 0);
 }
 
 share::Route get(const std::string& target, const char* method = "GET") { return share::route(method, target, kToken); }
@@ -276,20 +374,20 @@ void testAbi() {
     char path[64];
     geode_link_pair_open(0, 0);
     check(geode_link_pair_code(0, code, sizeof code) == 0 && code[0] == '\0', "abi: closed, no code");
-    check(geode_link_pair_try("000000", 0, kToken.c_str(), path, sizeof path) == 404, "abi: closed, 404");
+    check(geode_link_pair_try(kLaptop, "000000", 0, kToken.c_str(), path, sizeof path) == 404, "abi: closed, 404");
     geode_link_pair_open(1, 1'000);
     check(geode_link_pair_code(1'000, code, sizeof code) == 7 && code[3] == '-', "abi: a code from the OS's random, shown ABC-DEF");
     const std::string first = code;
     check(geode_link_pair_code(1'000, nullptr, 0) == 7, "abi: size query");
-    check(geode_link_pair_try(first.c_str(), 2'000, kToken.c_str(), path, 10) == 404, "abi: no room for the path, no try");
-    check(geode_link_pair_try(first.c_str(), 2'000, "ABC", path, sizeof path) == 404, "abi: a malformed token, no try");
-    check(geode_link_pair_try(first.c_str(), 2'000, kToken.c_str(), path, sizeof path) == 200 && std::string(path) == "/" + kToken + "/",
+    check(geode_link_pair_try(kLaptop, first.c_str(), 2'000, kToken.c_str(), path, 10) == 404, "abi: no room for the path, no try");
+    check(geode_link_pair_try(kLaptop, first.c_str(), 2'000, "ABC", path, sizeof path) == 404, "abi: a malformed token, no try");
+    check(geode_link_pair_try(kLaptop, first.c_str(), 2'000, kToken.c_str(), path, sizeof path) == 200 && std::string(path) == "/" + kToken + "/",
           "abi: the shown code pairs and gets the token's path");
     geode_link_pair_code(2'000, code, sizeof code);
     check(first != code, "abi: then a new code");
-    check(geode_link_pair_try(first.c_str(), 3'000, kToken.c_str(), path, sizeof path) == 403 && path[0] == '\0',
+    check(geode_link_pair_try(kLaptop, first.c_str(), 3'000, kToken.c_str(), path, sizeof path) == 403 && path[0] == '\0',
           "abi: the spent code is wrong, no path");
-    check(geode_link_pair_try(nullptr, 3'500, kToken.c_str(), path, sizeof path) == 429, "abi: too soon after a wrong try");
+    check(geode_link_pair_try(kLaptop, nullptr, 3'500, kToken.c_str(), path, sizeof path) == 429, "abi: too soon after a wrong try");
     std::set<std::string> seen;
     for (int i = 0; i < 64; ++i) {
         geode_link_pair_open(0, 0);
@@ -308,6 +406,8 @@ int main() {
     testCode();
     testSession();
     testLimits();
+    testOnePeerCannotLockOthers();
+    testManyPeersCannotLockOthers();
     testRoutes();
     testHeads();
     testPage();

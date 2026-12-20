@@ -3,10 +3,7 @@ package dev.geode.ui
 import android.app.Presentation
 import android.content.Context
 import android.hardware.display.DisplayManager
-import android.os.Bundle
 import android.view.Display
-import android.view.ViewGroup
-import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -16,7 +13,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -26,7 +22,7 @@ import dev.geode.R
 import dev.geode.engine.bridge.SoundNative
 import dev.geode.pro.PaywallTrigger
 import dev.geode.pro.ProFeature
-import dev.geode.stage.StageView
+import dev.geode.stage.StageSurfaceController
 import dev.geode.ui.pro.PaywallViewModel
 
 /**
@@ -171,29 +167,23 @@ internal fun ConnectedDisplayWatch() {
 @Composable
 fun SecondScreenCanvas(
     display: Display,
-    view: StageView,
+    view: StageSurfaceController,
 ) {
     val context = LocalContext.current
-    val host = LocalView.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var attempt by remember(display) { mutableIntStateOf(0) }
     DisposableEffect(display, view, attempt) {
         var ours = false
+        var shown = false
+        var stopping = false
+        var previousKeepScreenOn = view.keepScreenOn
         var retryAtStart: DefaultLifecycleObserver? = null
-        val presentation =
-            object : Presentation(context, display) {
-                override fun onCreate(savedInstanceState: Bundle?) {
-                    super.onCreate(savedInstanceState)
-                    (view.parent as? ViewGroup)?.removeView(view)
-                    setContentView(view)
-                    window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                }
-            }
+        val presentation = Presentation(context, display)
         presentation.setOnDismissListener {
             if (ours) return@setOnDismissListener
+            view.restoreToActivity()
             ConnectedDisplays.presenting = false
-            (view.parent as? ViewGroup)?.removeView(view)
-            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            if (!stopping && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
                 ConnectedDisplays.failed(display.displayId)
                 attempt++
             } else {
@@ -208,23 +198,42 @@ fun SecondScreenCanvas(
                 lifecycle.addObserver(retry)
             }
         }
-        val shown = runCatching { presentation.show() }.isSuccess
-        if (shown) {
+        val stops =
+            object : DefaultLifecycleObserver {
+                override fun onStop(owner: LifecycleOwner) {
+                    if (!shown) return
+                    stopping = true
+                    // A stopped Activity hides its windows. Give the surface back before dismissing so the
+                    // normal GameActivity destroy/create callbacks rebind the same retained Stage on return.
+                    view.restoreToActivity()
+                    ConnectedDisplays.presenting = false
+                    runCatching { presentation.dismiss() }
+                }
+            }
+        lifecycle.addObserver(stops)
+        runCatching {
+            presentation.show()
+            shown = true
+            view.moveToPresentation(presentation)
+            previousKeepScreenOn = view.keepScreenOn
+            view.keepScreenOn = true
             ConnectedDisplays.presenting = true
-            host.keepScreenOn = true
-        } else {
-            // show() runs onCreate before the window is refused, so the view may already have moved.
-            (view.parent as? ViewGroup)?.removeView(view)
+        }.onFailure {
+            ours = true
+            view.restoreToActivity()
+            ConnectedDisplays.presenting = false
+            runCatching { presentation.dismiss() }
             ConnectedDisplays.failed(display.displayId)
             attempt++
         }
         onDispose {
             ours = true
+            lifecycle.removeObserver(stops)
             retryAtStart?.let(lifecycle::removeObserver)
-            host.keepScreenOn = false
+            view.restoreToActivity()
+            view.keepScreenOn = previousKeepScreenOn
             ConnectedDisplays.presenting = false
             if (shown) runCatching { presentation.dismiss() }
-            (view.parent as? ViewGroup)?.removeView(view)
         }
     }
 }

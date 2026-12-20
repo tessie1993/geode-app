@@ -48,5 +48,5 @@ private class Owned<T : Any>(
     override fun onUnused() = close(value)
 }
 
-// Until Settings › Performance's cap lands (VisualizerEngineBindings).
+// Until Settings › Performance's rate lands (StageSurfaceController.applyPerformance).
 private const val LIVE_CAP_FPS = 60f

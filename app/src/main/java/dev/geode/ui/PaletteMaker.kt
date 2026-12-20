@@ -133,13 +133,34 @@ private const val OPAQUE = 0xFF000000.toInt()
 internal fun swatchColours(text: String): List<Color> =
     text
         .split(',')
-        .filter { it.isNotEmpty() }
-        .map { packedColour(it.toInt(HEX)) }
+        .mapNotNull { it.toIntOrNull(HEX) }
+        .map(::packedColour)
 
 private const val HEX = 16
 
 /** A native row's fields, one row a line. */
 internal fun nativeRows(text: String): List<List<String>> = text.lines().filter { it.isNotEmpty() }.map { it.split('|') }
+
+/**
+ * [texts] as the one-a-line list native takes. A palette file can come from a backup, so its name is whatever
+ * its author wrote: a line break in one would shift every row after it, and a '|' would cut its row short.
+ */
+internal fun rowList(texts: List<String>): String =
+    texts.joinToString("\n") { text -> text.map { if (it == '|' || it.isISOControl()) ' ' else it }.joinToString("") }
+
+/**
+ * What picking [row] of the palette list makes of [p]: a built-in by its index, else the saved palette at the
+ * place native names. Null when the row names neither, so a row that does not match [saved] picks nothing.
+ */
+internal fun pickedPalette(
+    p: SceneParams,
+    row: List<String>,
+    saved: List<CustomPalette>,
+): SceneParams? {
+    val own = row.getOrNull(2)?.toIntOrNull() ?: return null
+    if (own >= 0) return saved.getOrNull(own)?.let { p.withSavedPalette(it) }
+    return row.getOrNull(1)?.toFloatOrNull()?.let { p.with("palette", it).withoutCustomPalette() }
+}
 
 @Composable
 internal fun PaletteSwatch(
@@ -164,25 +185,23 @@ internal fun PaletteDropdown(
     val saved = palettes.items
     val rows =
         remember(p, saved) {
-            val ids = saved.joinToString("\n") { it.id }
-            nativeRows(CustomizeNative.paletteListView(p.frame(), p.customPaletteId, ids, saved.joinToString("\n") { it.name }))
+            val ids = rowList(saved.map { it.id })
+            nativeRows(CustomizeNative.paletteListView(p.frame(), p.customPaletteId, ids, rowList(saved.map { it.name })))
         }
-    val head = rows.first()
+    val head = rows.firstOrNull() ?: return
     val options = rows.drop(1)
     Column {
         DropdownRow(
             name = lockKey,
-            options = options.map { it[3] },
-            selectedIndex = head[2].toInt(),
+            options = options.map { it.getOrNull(3).orEmpty() },
+            selectedIndex = head.getOrNull(2)?.toIntOrNull() ?: -1,
             lockKey = lockKey,
-            placeholder = cellText(head[3]),
+            placeholder = cellText(head.getOrNull(3).orEmpty()),
         ) { i ->
             // Native names the pick: a built-in by its index, else one of the saved palettes by its place.
-            val own = options[i][2].toInt()
-            val picked = if (own < 0) p.with("palette", options[i][1].toFloat()).withoutCustomPalette() else p.withSavedPalette(saved[own])
-            onChange(picked)
+            options.getOrNull(i)?.let { pickedPalette(p, it, saved) }?.let(onChange)
         }
-        PaletteSwatch(swatchColours(head[4]), Modifier.fillMaxWidth())
+        PaletteSwatch(swatchColours(head.getOrNull(4).orEmpty()), Modifier.fillMaxWidth())
     }
 }
 

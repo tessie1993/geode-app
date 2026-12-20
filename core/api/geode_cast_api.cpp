@@ -48,7 +48,11 @@ int64_t geode_cast_server_open(const char* bound_dotted, uint32_t bound, int pre
                 return GEODE_WEBRTC_REFUSED_FAILED;
             }
         };
-        return static_cast<int64_t>(reinterpret_cast<intptr_t>(new LiveServer(bound_dotted, bound, prefix, answer)));
+        // The link switched off ends its WebRTC peers too (geode_cast_server_admit).
+        auto shared = [link](bool open) {
+            if (link) link->admitBrowsers(open);
+        };
+        return static_cast<int64_t>(reinterpret_cast<intptr_t>(new LiveServer(bound_dotted, bound, prefix, answer, shared)));
     } catch (...) {
         return 0;
     }

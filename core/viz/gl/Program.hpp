@@ -82,6 +82,11 @@ public:
             default: glUniform4fv(at, count, data); break;
         }
     }
+    // One column-major mat3 (glUniformMatrix3fv): a matrix uniform takes no glUniform3fv.
+    void setMatrix3(Uniform id, const float* columns) {
+        const GLint at = loc(id);
+        if (at >= 0 && memo_.changed(index(id), columns, 9 * sizeof(float))) glUniformMatrix3fv(at, 1, GL_FALSE, columns);
+    }
     // Every remembered value is unknown again (the program's uniforms were written some other way).
     void forgetValues() { memo_.clear(); }
 

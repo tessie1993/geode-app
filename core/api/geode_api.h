@@ -531,7 +531,9 @@ GEODE_API int         geode_search_sheet(const char* const* tracks, const unsign
  * not the end) into the wire form: "S" (timed, sorted by time) or "P" (plain) and a newline, then one "<timeMs>\t<text>\n" per line, timeMs -1 on a plain line; "" = no
  * lyrics. The text goes out as geode::api::textOut does (the return is the length needed). _index_at takes the
  * ascending times of the lines and returns the line sung at `position_ms`: -1 before the first, with no lines,
- * or when plain (first time -1). */
+ * or when plain (first time -1). A text longer than GEODE_LYRICS_MAX_BYTES is no lyrics: a caller checks the
+ * length before it copies the text, as this does before it reads it. */
+#define GEODE_LYRICS_MAX_BYTES (1 << 20)
 GEODE_API int         geode_lyrics_parse(const char* text, int len, char* out, int capacity);
 GEODE_API int         geode_lyrics_index_at(const long long* times_ms, int count, long long position_ms);
 
@@ -539,7 +541,11 @@ GEODE_API int         geode_lyrics_index_at(const long long* times_ms, int count
  * (a hint for the format, and the playlist's name when the file has none). Text goes into `out`, NUL-terminated;
  * the return is the length the whole text needs. Record 0 is "O", name or "E", reason; then one record per entry:
  * location, title, duration in ms (-1 unknown), file name inside the location with its case kept. Fields are split
- * by U+001F, records by U+001E. A playlist with a DOCTYPE is refused. Pure, any thread. */
+ * by U+001F, records by U+001E. A playlist with a DOCTYPE is refused, and so is one longer than
+ * GEODE_PLAYLIST_MAX_BYTES or of more than GEODE_PLAYLIST_MAX_ENTRIES entries (record 0 is then "E" and the reason,
+ * alone). Pure, any thread. */
+#define GEODE_PLAYLIST_MAX_BYTES (8 << 20)
+#define GEODE_PLAYLIST_MAX_ENTRIES 100000
 GEODE_API int         geode_playlist_parse(const char* file_name, const unsigned char* data, int len, char* out,
                                            int capacity);
 
@@ -634,6 +640,7 @@ GEODE_API const char* geode_session_write(const char* const* tracks, int count, 
  * An edit answers a record of changed ("1" or "0"), corrupt input ("1": the old file did not read as a library and
  * is set aside) and the json to write when changed, then one record per track of the library after the edit.
  * _apply_fresh takes 3 strings per re-read title (uri, title, artist) and keeps each track's other info.
+ * _remove_under_tree drops the tracks whose uri is a document uri built from the picked folder's tree uri.
  * _tag_fallbacks: per file 9 strings (title, artist, album, genre, year, track number as the reader gave them, NULL
  * for none; uri; display name; last path segment, NULL for none) and its size; a track record per file.
  * _walk_actions: per entry its name and MIME type (NULL for none) and is_dir; out[i] is 0 skip, 1 descend, 2 keep.
@@ -650,6 +657,7 @@ GEODE_API const char* geode_track_library_save_info(const char* text, const char
                                                     const char* artist, const char* album, const char* genre, int year,
                                                     int track_no, const char* comment);
 GEODE_API const char* geode_track_library_apply_fresh(const char* text, const char* const* fresh, int count);
+GEODE_API const char* geode_track_library_remove_under_tree(const char* text, const char* tree_uri);
 GEODE_API const char* geode_track_tag_fallbacks(const char* const* files, const long long* sizes, int count,
                                                 const char* untitled);
 GEODE_API int         geode_track_walk_actions(const char* const* names, const char* const* mimes, const int* is_dir,
@@ -657,6 +665,7 @@ GEODE_API int         geode_track_walk_actions(const char* const* names, const c
 GEODE_API int         geode_track_title_refresh(const char* const* title_artist, int count, int* out);
 GEODE_API const char* geode_track_device_rows(const char* const* rows, const long long* durations_ms, int count,
                                               int min_seconds, const char* const* fallbacks);
+/* NULL for more than GEODE_PLAYLIST_MAX_ENTRIES entries: no playlist file read here holds as many. */
 GEODE_API const char* geode_track_resolve_entries(const char* const* base_names, int entry_count,
                                                   const char* const* library, int track_count);
 /* The backup's rules (core/backup/Backup). The shell reads and writes the zip, files and SharedPreferences, and hashes
@@ -1100,6 +1109,9 @@ GEODE_API int         geode_customize_changed_count(const float* in);
 /* in with every field the category's controls write taken from the look in from (same wire); an unknown category
  * copies in. */
 GEODE_API void        geode_customize_borrow(const char* category, const float* in, const float* from, float* out);
+/* current with every field a Basics control writes taken from look (same wire): what a preset load applies without
+ * Advanced Customization. On failure out is current, so nothing below a Basics is ever taken. */
+GEODE_API void        geode_customize_keep_basics(const float* current, const float* look, float* out);
 /* Customize's rows (core/viz/panel/CustomizeRows): what each control in keys (one CustomizeMap key a line, a section's order)
  * draws as on the look params (the geode_viz_set_params wire) and style_id: the widget, field, words, value, range,
  * default, unit, steps, or nothing where it does not draw. query is the panel's search text, transition 1 while a style
@@ -1474,17 +1486,12 @@ GEODE_API int             geode_perf_resolution_read(int* out, int capacity);
    is up, never an export or Cast. `rates` are the refresh rates of the stage's display at
    its current resolution (Display.getSupportedModes), `count` of them; NULL or 0 is an unknown display. choices: the
    rates offered, ascending, into out (up to capacity); returns how many: every refresh rate divided by a whole number,
-   30 to 120 (30 and 60 for an unknown display), then GEODE_LIVE_FPS_FOLLOW ("Follow
-   device") always. cap: the stored pick as this display runs it: an offered rate or Follow as it is, anything else
-   the nearest offered rate (the lower on a tie), any other value <= 0 the default. refresh: the refresh rate the
-   window asks the display for while `fps` is the live rate, the lowest of `rates` that shows it evenly; 0 (no
-   preference) for Follow device or a rate no mode shows evenly. */
+   30 to 120 (30 and 60 for an unknown display). cap: the stored pick as this display runs it: an offered rate as it
+   is, anything else the nearest offered rate (the lower on a tie), a value <= 0 the default. */
 #define GEODE_LIVE_FPS_DEFAULT 60
-#define GEODE_LIVE_FPS_FOLLOW (-1)
 #define GEODE_LIVE_FPS_MAX_CHOICES 12
 GEODE_API int             geode_live_fps_choices(const float* rates, int count, int* out, int capacity);
 GEODE_API int             geode_live_fps_cap(int stored_fps, const float* rates, int count);
-GEODE_API float           geode_live_fps_refresh(int fps, const float* rates, int count);
 /* Auto's style timer (core/viz/director/AutoTimer), one per source, process-wide: the wait before the next look is the
  * user's interval plus a random spread drawn per look (a quarter of it, 10 s at most), never shorter than the
  * interval. now_ms is the shell's monotonic clock. restart: a look just went up. due: 1 once the wait is over
@@ -2228,8 +2235,10 @@ GEODE_API int             geode_link_label(const char* token, char* out, int cap
  * One pairing per process, any thread. open (1) starts it with a fresh code from the OS's secure random, a no-op
  * while open; open (0) closes it. code: the code to show now ("ABC-DEF"; size-query convention, 0 while
  * closed), a new one once the last has lived GEODE_LINK_PAIR_CODE_LIFE_MS. try: one POST on GEODE_LINK_PAIR,
- * its body as typed (at most GEODE_LINK_PAIR_BODY_MAX bytes); returns the status (200 right: a single-session
- * code, spent at once; 403 wrong; 404 closed; 429 too soon after a wrong try or locked out) and on 200 writes
+ * its body as typed (at most GEODE_LINK_PAIR_BODY_MAX bytes) from peer (its IPv4 address in host order, 0 =
+ * unknown: wrong tries are counted by peer, so one device cannot lock the others out); returns the status (200
+ * right: a single-session code, spent at once; 403 wrong; 404 closed; 429 too soon after a wrong try or locked
+ * out) and on 200 writes
  * the token's path "/<token>/" into out, NUL-terminated (cap at least GEODE_LINK_TOKEN_CHARS + 3; a try spends
  * the code, so it is no size query). Clocks
  * are one monotonic clock in ms. */
@@ -2238,7 +2247,8 @@ GEODE_API int             geode_link_label(const char* token, char* out, int cap
 GEODE_API int             geode_link_pair_url(uint32_t address, int port, char* out, int cap);
 GEODE_API void            geode_link_pair_open(int open, int64_t now_ms);
 GEODE_API int             geode_link_pair_code(int64_t now_ms, char* out, int cap);
-GEODE_API int             geode_link_pair_try(const char* typed, int64_t now_ms, const char* token, char* out, int cap);
+GEODE_API int             geode_link_pair_try(uint32_t peer, const char* typed, int64_t now_ms, const char* token, char* out,
+                                              int cap);
 /* Who may connect, by source address, before a byte is read (LinkShare's admit): IPv4 in host order, 0 =
  * unknown; prefix the bound address's prefix length; wants GEODE_LINK_WANT_* bits. A TV cast admits the Cast
  * device's address alone (the bound subnet when the SDK names none), a live link any site-local peer on the
@@ -2373,8 +2383,7 @@ GEODE_API int             geode_cast_fallback_release(int64_t now_ns, int64_t dr
  *             server and WebRTC may be freed only after that, however late; free joins and frees.
  *   failed:   1 once the thread ended on an error it was not asked to (the cast should end).
  *   take_director_moments: the fallback renderer's Auto moments since the last call.
- *   set_stage_flags: what the shell last saw of the stage (GEODE_STAGE_*), kept for the process; set_device_ring:
- *             the phone's output-mix ring while the app hears other apps, NULL for the player's. Any thread. */
+ *   set_stage_flags: what the shell last saw of the stage (GEODE_STAGE_*), kept for the process. Any thread. */
 typedef struct geode_cast_render geode_cast_render;
 GEODE_API geode_cast_render* geode_cast_render_start(int64_t server, int64_t webrtc, const geode_pcm_ring* music,
                                                      AAssetManager* assets, const char* cache_dir);
@@ -2384,7 +2393,6 @@ GEODE_API int             geode_cast_render_failed(const geode_cast_render*);
 GEODE_API int             geode_cast_render_take_director_moments(geode_cast_render*);
 GEODE_API void            geode_cast_render_free(geode_cast_render*);
 GEODE_API void            geode_cast_render_set_stage_flags(unsigned flags);
-GEODE_API void            geode_cast_render_set_device_ring(const geode_pcm_ring* ring);
 
 /* A QR code (util/QrCode): byte mode, level M, versions 1..10, the best mask. Writes side * side modules (1 =
  * dark, row-major) into out (GEODE_QR_MAX_MODULES bytes) and returns side; 0 when size > GEODE_QR_MAX_BYTES. */

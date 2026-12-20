@@ -53,10 +53,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.R
 import dev.geode.editor.ProjectId
+import dev.geode.export.StudioClips
 import dev.geode.geodeContainer
 import dev.geode.ui.theme.floatingGlass
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Studio › My videos: everything Studio made, newest first, in one grid: each render and each
@@ -96,6 +99,16 @@ internal fun MyVideosTab(viewModel: StudioViewModel) {
         }
     }
 
+    // Playing and sharing grant another app the URI. One the app did not write (a restored project can list any)
+    // is not handed out.
+    val unavailableText = stringResource(R.string.my_videos_thumbnail_unavailable)
+    val handOut: (MyVideo, (Uri) -> Unit) -> Unit = { item, act ->
+        scope.launch {
+            val own = withContext(Dispatchers.IO) { StudioClips.isAppCreated(context, item.uri) }
+            if (own) act(Uri.parse(item.uri)) else snackbar.showSnackbar(unavailableText, duration = SnackbarDuration.Short)
+        }
+    }
+
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 160.dp),
@@ -117,8 +130,8 @@ internal fun MyVideosTab(viewModel: StudioViewModel) {
             items(shown, key = { it.key }) { item ->
                 MyVideoCard(
                     item = item,
-                    onPlay = { context.viewVideo(Uri.parse(item.uri)) },
-                    onShare = { context.shareVideo(Uri.parse(item.uri), chooserTitle, item.title) },
+                    onPlay = { handOut(item) { context.viewVideo(it) } },
+                    onShare = { handOut(item) { context.shareVideo(it, chooserTitle, item.title) } },
                     onDelete = { delete(item) },
                 )
             }

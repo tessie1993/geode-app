@@ -33,8 +33,8 @@ std::unique_ptr<Scene> SceneRegistry::create(const std::string& id, const std::s
             return nullptr;
         }
         std::string vertex = quadVert;
-        if (loader_.assets.readAsset("shaders/" + id + "_vert.glsl")) {
-            const auto own = loader_.assets.load(id + "_vert.glsl", &error);
+        if (const auto raw = loader_.assets.readAsset("shaders/" + id + "_vert.glsl")) {
+            const auto own = loader_.assets.resolveIncludes(*raw, &error);
             if (!own) {
                 host_.onShaderError(error);
                 return nullptr;

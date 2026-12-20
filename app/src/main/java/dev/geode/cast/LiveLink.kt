@@ -13,8 +13,8 @@ import kotlin.concurrent.write
 /**
  * The shell's handle on the cast's HTTP server (core/cast/LiveServer): the live stream served over the local
  * network, to the TV's Cast receiver and to a browser through "Show on a computer". With the Cast SDK's own
- * traffic and [WebRtcLink], this is the one thing the app's INTERNET permission is for (the owner's rule: Cast is
- * the only internet use).
+ * traffic and [WebRtcLink], this is what the app's INTERNET permission is for; the one other use is the purchase
+ * check of a build given a `VERIFY_URL` (billing.HttpServerVerifier).
  *
  * Everything is native: the listening socket on the phone's own Wi-Fi or Ethernet address (never the wildcard),
  * who is let in, the request parser and its bounds, the segment window, the playlist and every response, and the
@@ -44,7 +44,8 @@ internal class LiveLink(
 
     /**
      * Lets in the Cast device at [tv] while [forTv], and the bound subnet while [forLink]; nobody else. Native
-     * opens the typed code's pairing with it while [forLink], and closes it otherwise and at [stop].
+     * opens the typed code's pairing with it while [forLink], and closes it otherwise and at [stop]. Once
+     * [forLink] is false the browsers already let in are ended as well (their feeds and WebRTC peers).
      */
     fun admit(
         tv: InetAddress?,

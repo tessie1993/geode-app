@@ -24,16 +24,9 @@ object PerfNative {
     const val LIVE_FPS_MAX_CHOICES = 12
 
     /**
-     * Mirrors GEODE_LIVE_FPS_FOLLOW: Settings › Performance's "Follow device", stored as the live cap but
-     * stating no rate. The stage runs at the rate the display runs now and states no rate of its own.
-     */
-    const val LIVE_FPS_FOLLOW = -1
-
-    /**
      * Settings › Performance's live frame rates (core/viz/frame/LiveFps) on a display with [refreshRates],
      * ascending into [out]; returns how many. Every refresh rate divided by a whole number (30 to 120; 30 and 60
-     * for an unknown display), then [LIVE_FPS_FOLLOW]. The in-app stage only: the
-     * export and Cast keep their own.
+     * for an unknown display). The in-app stage only: the export and Cast keep their own.
      */
     external fun liveFpsChoices(
         refreshRates: FloatArray,
@@ -45,15 +38,6 @@ object PerfNative {
         storedFps: Int,
         refreshRates: FloatArray,
     ): Int
-
-    /**
-     * The refresh rate the window asks the display for while [fps] is the live rate: the lowest of [refreshRates]
-     * that shows it evenly (60 on a 60/90 Hz panel runs the 60 Hz mode, 45 the 90 Hz one); 0 for no preference.
-     */
-    external fun liveFpsRefresh(
-        fps: Int,
-        refreshRates: FloatArray,
-    ): Float
 
     /** The first-run mode for this phone on the panel last sent ([perfPanelSet]); [totalRamBytes] 0 = unknown. */
     external fun perfModeForDevice(

@@ -9,15 +9,14 @@
 // alone (developer.android.com/games/sdk/frame-pacing); where Swappy cannot pace a stage, plain eglSwapBuffers.
 namespace geode::stage {
 
-// The rate the window is asked for (ANativeWindow_setFrameRate): the cap; 0 (no preference) for Follow device or no
-// cap. Follow device states no rate: the system keeps choosing the panel's mode. A rate that is not a number is none.
+// The rate the window is asked for (ANativeWindow_setFrameRate): the cap; 0 (no preference) for a stage
+// with no cap. A rate that is not a number is none.
 inline float frameRateHint(float capFps) {
-    if (viz::frame::isLiveFpsFollow(capFps)) return 0.0f;
     return std::isfinite(capFps) && capFps > 0.0f ? capFps : 0.0f;
 }
 
 // The swap interval Swappy is given for a cap (SwappyGL_setSwapIntervalNS): one frame at the cap, rounded down so
-// a cap the display shows evenly is a whole number of its refresh periods. 0 for no cap (Follow device): pacing off,
+// a cap the display shows evenly is a whole number of its refresh periods. 0 for no cap: pacing off,
 // every vsync of whatever rate the system runs.
 inline int64_t swapIntervalNs(float capFps) {
     const float rate = frameRateHint(capFps);
@@ -47,25 +46,34 @@ inline int64_t frameLengthNs(int64_t swapNs, int64_t periodNs) {
 struct FrameBudget {
     // The refresh period of the display mode running, ns; 0 until the platform has said.
     int64_t periodNs = 0;
-    // The swap interval Swappy is given (0: its pacing is off, Follow device or a stage Swappy does not pace).
+    // The swap interval Swappy is given (0: its pacing is off, no cap or a stage Swappy does not pace).
     int64_t swapNs = 0;
     // One frame's length: whole refresh periods of the swap interval; 0 while the period is not known.
     int64_t budgetNs = 0;
-    // The rate the window is voted: the setting's own, 0 for Follow device. It never follows what the platform does.
+    // The rate the window is voted: the setting's own, 0 for no cap. It never follows what the platform does.
     float voteFps = 0.0f;
 
     bool operator==(const FrameBudget&) const = default;
 };
 
-// `swapPaces`: Swappy holds each frame to its slot. Without it the vsync paces one frame per refresh, so no swap interval is
-// handed on and the budget is one period.
+// `swapPaces`: Swappy holds each frame to its slot, so it is handed the swap interval. Without it the vsync paces the
+// stage and no interval is handed on, but the frame is as long: the stage draws on the vsyncs the rate lands on
+// (vsyncDraws), since a rate under the display's has to be kept by the app (kb://android/media/optimize/performance/frame-rate).
 inline FrameBudget frameBudget(float capFps, int64_t periodNs, bool swapPaces) {
     FrameBudget b;
+    const int64_t capNs = swapIntervalNs(capFps);
     b.periodNs = periodNs > 0 ? periodNs : 0;
-    b.swapNs = swapPaces ? swapIntervalNs(capFps) : 0;
-    b.budgetNs = frameLengthNs(b.swapNs, b.periodNs);
+    b.swapNs = swapPaces ? capNs : 0;
+    b.budgetNs = frameLengthNs(capNs, b.periodNs);
     b.voteFps = frameRateHint(capFps);
     return b;
+}
+
+// Without Swappy: whether the vsync presenting at `presentNs` is one the stage draws on, `lastNs` being the vsync it
+// drew on last (0: none yet). A vsync within half a period of a whole frame after the last one is; an earlier one is skipped.
+inline bool vsyncDraws(int64_t presentNs, int64_t lastNs, int64_t budgetNs, int64_t periodNs) {
+    if (lastNs <= 0 || presentNs <= 0 || periodNs <= 0 || budgetNs <= periodNs) return true;
+    return presentNs - lastNs >= budgetNs - periodNs / 2;
 }
 
 // The presentation time each frame is drawn for: the picture's clock (its step) and where the sound is read. The

@@ -4,6 +4,8 @@ import android.content.Context
 import com.android.billingclient.api.AcknowledgePurchaseParams
 import com.android.billingclient.api.BillingClient
 import com.android.billingclient.api.BillingClient.BillingResponseCode
+import com.android.billingclient.api.BillingClient.ConnectionState
+import com.android.billingclient.api.BillingClient.OnPurchasesUpdatedSubResponseCode
 import com.android.billingclient.api.BillingClient.ProductType
 import com.android.billingclient.api.BillingClientStateListener
 import com.android.billingclient.api.BillingFlowParams
@@ -22,7 +24,9 @@ import dev.geode.pro.ProductLoad
 import dev.geode.pro.PurchaseStatus
 import dev.geode.pro.RestoreResult
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
@@ -34,13 +38,15 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 /**
  * [BillingRepository] on the Play Billing Library (PBL 9).
  *
- * Client-only, because the app has no backend: every exchange is IPC to
- * the Play Store app, which does the networking. That shapes three things here:
+ * Client-first: every exchange is IPC to the Play Store app, which does the networking, and Pro
+ * never waits on anything else. A [ServerVerifier], when the build has one, is asked after the
+ * fact and can only report a refund. That shapes three things here:
  * - Purchases are verified on the device ([PurchaseVerifier]) and acknowledged from the device.
  *   An unacknowledged purchase is refunded by Play after three days, so acknowledgement is retried
  *   with backoff, and again on every [refresh] until it sticks.
@@ -58,13 +64,21 @@ class PlayBillingRepository(
     private val store: EntitlementStore,
     private val verifier: PurchaseVerifier,
     private val clock: WallClock,
+    /** The verification backend; null unless the build names its URL ([HttpServerVerifier.forBuild]). */
+    private val server: ServerVerifier? = null,
 ) : BillingRepository,
     PurchasesUpdatedListener {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val connectLock = Mutex()
 
+    /** The connection attempt last started; one that outlived its caller's wait is waited on again, not restarted. */
+    private var setup: CompletableDeferred<Int>? = null
+
     /** Purchase tokens with an acknowledgement under way; main thread only, like all state here. */
     private val acknowledging = mutableSetOf<String>()
+
+    /** Purchase tokens the backend has answered for, or is being asked about, in this process; main thread only. */
+    private val askedServer = mutableSetOf<String>()
 
     private val client: BillingClient =
         BillingClient
@@ -152,7 +166,7 @@ class PlayBillingRepository(
             BillingResponseCode.OK -> Unit // The result arrives in onPurchasesUpdated.
             BillingResponseCode.ITEM_ALREADY_OWNED -> settleAlreadyOwned()
             BillingResponseCode.USER_CANCELED -> status.value = PurchaseStatus.Cancelled
-            else -> status.value = PurchaseStatus.Failed(billingErrorFor(launched.responseCode))
+            else -> status.value = PurchaseStatus.Failed(billingErrorFor(launched))
         }
     }
 
@@ -173,7 +187,7 @@ class PlayBillingRepository(
                 }
             BillingResponseCode.USER_CANCELED -> status.value = PurchaseStatus.Cancelled
             BillingResponseCode.ITEM_ALREADY_OWNED -> scope.launch { settleAlreadyOwned() }
-            else -> status.value = PurchaseStatus.Failed(billingErrorFor(result.responseCode))
+            else -> status.value = PurchaseStatus.Failed(billingErrorFor(result))
         }
     }
 
@@ -213,12 +227,15 @@ class PlayBillingRepository(
             pro.filter {
                 it.purchaseState == Purchase.PurchaseState.PURCHASED && verifier.isGenuine(it.originalJson, it.signature)
             }
-        val genuine = completed.firstOrNull()?.let { SignedPurchase(it.originalJson, it.signature) }
+        val cache = store.load()
+        val granted = completed.filterNot { cache.refuses(it.purchaseToken) }
+        val genuine = granted.firstOrNull()?.let { SignedPurchase(it.originalJson, it.signature) }
         settle(if (fullList) PlayAnswer.FullList(genuine) else PlayAnswer.Update(genuine))
-        completed.filterNot { it.isAcknowledged }.forEach { acknowledge(it) }
+        granted.filterNot { it.isAcknowledged }.forEach { acknowledge(it) }
+        completed.forEach { askServer(it.purchaseToken) }
         status.value =
             status.value.after(
-                completed = completed.isNotEmpty(),
+                completed = granted.isNotEmpty(),
                 pending = pro.any { it.purchaseState == Purchase.PurchaseState.PENDING },
                 anyPro = pro.isNotEmpty(),
                 fullList = fullList,
@@ -231,6 +248,30 @@ class PlayBillingRepository(
         val next = previous.after(answer, clock.nowMs())
         if (next != previous) store.save(next)
         isPro.value = next.vouchesForPro(verifier::isGenuine)
+    }
+
+    /**
+     * Asks the backend about [token] once per process, off the caller's path: Pro is granted from
+     * Play's signed purchase at once and never waits on the network. What the answer may change is
+     * [CachedEntitlement.after]'s rule; an error says nothing and is asked again on the next refresh.
+     */
+    private fun askServer(token: String) {
+        val backend = server ?: return
+        if (!askedServer.add(token)) return
+        scope.launch {
+            val answer = backend.check(token)
+            if (answer == ServerAnswer.NO_ANSWER) {
+                askedServer.remove(token)
+                return@launch
+            }
+            val previous = store.load()
+            val next = previous.after(answer, token, clock.nowMs())
+            if (next == previous) return@launch
+            store.save(next)
+            isPro.value = next.vouchesForPro(verifier::isGenuine)
+            // The refund was withdrawn (or never was one): let Play's list grant the purchase again.
+            if (answer == ServerAnswer.ENTITLED) queryOwned()
+        }
     }
 
     /**
@@ -295,15 +336,23 @@ class PlayBillingRepository(
     private suspend fun connect(): Int =
         connectLock.withLock {
             if (client.isReady) return@withLock BillingResponseCode.OK
-            suspendCancellableCoroutine { cont ->
-                client.startConnection(
-                    setupListener {
-                        if (it == BillingResponseCode.SERVICE_DISCONNECTED) RingLog.note(TAG, "billing service disconnected")
-                        if (cont.isActive) cont.resume(it)
-                    },
-                )
-            }
+            awaitSetup(pendingSetup())
         }
+
+    // startConnection while the client is still connecting answers DEVELOPER_ERROR at once, so an
+    // attempt that timed out for one caller is the one the next caller waits on.
+    private fun pendingSetup(): Deferred<Int> {
+        setup?.takeIf { !it.isCompleted && client.connectionState == ConnectionState.CONNECTING }?.let { return it }
+        val attempt = CompletableDeferred<Int>()
+        setup = attempt
+        client.startConnection(
+            setupListener {
+                if (it == BillingResponseCode.SERVICE_DISCONNECTED) RingLog.note(TAG, "billing service disconnected")
+                attempt.complete(it)
+            },
+        )
+        return attempt
+    }
 
     private companion object {
         const val TAG = "PlayBilling"
@@ -322,6 +371,22 @@ internal fun setupListener(onResult: (Int) -> Unit): BillingClientStateListener 
 
         override fun onBillingServiceDisconnected() = onResult(BillingResponseCode.SERVICE_DISCONNECTED)
     }
+
+/**
+ * How [setup], a connection attempt, ended, waiting at most [timeoutMs]. A billing service that
+ * never reports is answered like one that dropped (SERVICE_DISCONNECTED), so refresh, restore and
+ * purchase fail as retriable instead of hanging; [setup] itself is left running for a later caller.
+ */
+internal suspend fun awaitSetup(
+    setup: Deferred<Int>,
+    timeoutMs: Long = CONNECT_TIMEOUT_MS,
+): Int =
+    withTimeoutOrNull(timeoutMs) { setup.await() } ?: run {
+        RingLog.note("PlayBilling", "billing service did not answer in $timeoutMs ms")
+        BillingResponseCode.SERVICE_DISCONNECTED
+    }
+
+internal const val CONNECT_TIMEOUT_MS = 10_000L
 
 /**
  * Where a purchase attempt stands after Play reported purchases: [completed] a paid, verified Pro,
@@ -379,6 +444,20 @@ private val ACKNOWLEDGE_RETRIABLE =
         BillingResponseCode.SERVICE_UNAVAILABLE,
         BillingResponseCode.ERROR,
     )
+
+/** The paywall's wording for a failed purchase, its sub-response code first (PBL 8+). */
+internal fun billingErrorFor(result: BillingResult): BillingError =
+    billingErrorFor(result.responseCode, result.onPurchasesUpdatedSubResponseCode)
+
+internal fun billingErrorFor(
+    responseCode: Int,
+    subResponseCode: Int,
+): BillingError =
+    if (subResponseCode == OnPurchasesUpdatedSubResponseCode.PAYMENT_DECLINED_DUE_TO_INSUFFICIENT_FUNDS) {
+        BillingError.PAYMENT_DECLINED
+    } else {
+        billingErrorFor(responseCode)
+    }
 
 /** The paywall's wording for a failed `BillingResponseCode`. */
 internal fun billingErrorFor(responseCode: Int): BillingError =

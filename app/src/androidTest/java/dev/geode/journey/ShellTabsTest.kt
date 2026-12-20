@@ -9,7 +9,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
 import androidx.test.rule.GrantPermissionRule
-import dev.geode.ui.MainActivity
+import dev.geode.ui.GeodeGameActivity
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -19,7 +19,7 @@ import org.junit.runner.RunWith
 @LargeTest
 @RunWith(AndroidJUnit4::class)
 class ShellTabsTest {
-    private val compose = createAndroidComposeRule<MainActivity>()
+    private val compose = createAndroidComposeRule<GeodeGameActivity>()
 
     @get:Rule
     val rules: RuleChain = RuleChain.outerRule(Onboarded()).around(compose)

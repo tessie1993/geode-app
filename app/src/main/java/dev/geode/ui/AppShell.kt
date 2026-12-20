@@ -1,5 +1,6 @@
 package dev.geode.ui
 
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
@@ -44,6 +45,7 @@ import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
@@ -112,7 +114,7 @@ import dev.geode.model.TourPlace
 import dev.geode.model.TourSpot
 import dev.geode.pro.PaywallTrigger
 import dev.geode.pro.ProFeature
-import dev.geode.stage.StageView
+import dev.geode.stage.StageSurfaceController
 import dev.geode.ui.cast.CastHost
 import dev.geode.ui.pro.PaywallHost
 import dev.geode.ui.pro.PaywallViewModel
@@ -203,12 +205,14 @@ private data class NavEntry(
 )
 
 @Composable
-fun AppRoot() {
+fun AppRoot(stageSurface: StageSurfaceController) {
     val tourViewModel: TourViewModel = geodeViewModel()
     val nudge = remember(tourViewModel) { tourViewModel::nudge }
     val context = LocalContext.current
     val television = remember(context) { context.isTelevision() }
-    CompositionLocalProvider(LocalTourNudge provides nudge, LocalTelevision provides television) { AppContent(tourViewModel) }
+    CompositionLocalProvider(LocalTourNudge provides nudge, LocalTelevision provides television) {
+        AppContent(tourViewModel, stageSurface)
+    }
 }
 
 @Composable
@@ -286,15 +290,26 @@ private val ExitKind.body: Int
         }
 
 @Composable
-private fun AppContent(tourViewModel: TourViewModel) {
+private fun AppContent(
+    tourViewModel: TourViewModel,
+    stageSurface: StageSurfaceController,
+) {
     val viewModel: PlayerViewModel = geodeViewModel()
     val settingsViewModel: SettingsViewModel = geodeViewModel()
     val paywallViewModel: PaywallViewModel = geodeViewModel()
     val context = LocalContext.current
     // A cast to a TV or a browser carries this stage's own frames (core/viz/frame/CastTee), not a second render;
-    // Record copies them too.
+    // Record copies them too. Attach synchronously before any binding reads controller.stage; the native host has
+    // already replayed any window callback that arrived while this retained Stage was being created.
     val liveStage = rememberLiveStage(geodeViewModel<StudioViewModel>()::attachRecordStage)
-    val visualizerView = remember(liveStage) { StageView(context, liveStage) }
+    remember(stageSurface, liveStage) {
+        stageSurface.attach(liveStage)
+        liveStage
+    }
+    DisposableEffect(stageSurface, liveStage) {
+        onDispose { stageSurface.detach(liveStage) }
+    }
+    val visualizerView = stageSurface
     val general by settingsViewModel.general.collectAsStateWithLifecycle()
     val onboarding by settingsViewModel.appState.collectAsStateWithLifecycle()
     val visualsSettings by settingsViewModel.visuals.collectAsStateWithLifecycle()
@@ -306,6 +321,7 @@ private fun AppContent(tourViewModel: TourViewModel) {
     val bootAnimEnabled by produceState<Boolean?>(null) {
         value = withContext(Dispatchers.IO) { BootAnimationStore(context.geodeContainer.prefsFiles.general).load() }
     }
+    ReportDrawnWhen { bootAnimEnabled != null && settingsViewModel.userDataLoaded.value }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val external by viewModel.externalAudio.collectAsStateWithLifecycle()
     val playing = external.driven?.playing ?: state.isPlaying
@@ -329,9 +345,15 @@ private fun AppContent(tourViewModel: TourViewModel) {
     val miniDurationMs = if (foreign) external.driven?.durationMs ?: 0L else state.durationMs
     // Not delegated: only the mini player's seek bar and progress line read .value, in their own scope.
     val position = viewModel.positionMs.collectAsStateWithLifecycle()
-    // A connected display shows the visual alone while the switch is on and Cast's entitlement allows it.
+    // PiP is the user-enabled background window and takes precedence over a connected-display Presentation.
+    val inPip = VisualizerPipCoordinator.inPictureInPicture || VisualizerPipCoordinator.transitioningToPip
     val proGate by paywallViewModel.gate.collectAsStateWithLifecycle()
-    val secondScreen = ConnectedDisplays.target(wanted = visualsSettings.secondScreen, entitled = proGate.allows(ProFeature.CAST))
+    val secondScreen =
+        if (inPip) {
+            null
+        } else {
+            ConnectedDisplays.target(wanted = visualsSettings.secondScreen, entitled = proGate.allows(ProFeature.CAST))
+        }
     val onSecondScreen = secondScreen != null
     secondScreen?.let { SecondScreenCanvas(it, visualizerView) }
     StageRunEffect(visualizerView, onSecondScreen, viewModel::onDirectorStyleMoment)
@@ -359,7 +381,6 @@ private fun AppContent(tourViewModel: TourViewModel) {
     val backToPlayer = rememberBackToPlayer(appState, motion)
     // The mini player (and on Visuals the tab bar and stage icons) wakes on a new screen or track.
     // A PiP window shows the visual alone (the sheet and the chrome hidden) until it closes.
-    val inPip = VisualizerPipCoordinator.inPictureInPicture
     val tour by tourViewModel.uiState.collectAsStateWithLifecycle()
     // A pointer lights real controls, so the ones that fade stay lit while it is up.
     // Its sleep timer waits while the boot intro or a first-run page covers the shell.
@@ -509,7 +530,8 @@ private fun AppContent(tourViewModel: TourViewModel) {
                 }
             }
         }
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        // Transparent wherever Visuals draws nothing: GameActivity's native surface supplies the picture.
+        Box(Modifier.fillMaxSize()) {
             val sizeClass = currentWindowAdaptiveInfo().windowSizeClass
             // Two panes only where both get a usable width and the Player pane can show more than
             // its artwork: from 840dp, and not on a short landscape phone. A foldable or a phone on
@@ -576,7 +598,7 @@ private fun AppContent(tourViewModel: TourViewModel) {
                 }
             }
             CrashReportDialog()
-            // Read by MainActivity to decide whether leaving the app should be treated as "enter
+            // Read by GeodeGameActivity to decide whether leaving the app should be treated as "enter
             // PiP" at all: only Visuals shows the visual, and every other screen has nothing worth
             // shrinking into a window. Not while a connected display holds the visual either: this
             // phone then shows Visuals without it, and a PiP window of that would carry nothing.
@@ -586,14 +608,14 @@ private fun AppContent(tourViewModel: TourViewModel) {
             }
             // Keeps the platform's own auto-enter flag (API 31+) and the PiP window's play/pause
             // remote action in step with what is actually true.
-            LaunchedEffect(general.autoEnterPip, state.isPlaying, visualShowing) {
-                context.findMainActivity()?.refreshPipParams()
+            LaunchedEffect(general.autoEnterPip, state.isPlaying, visualShowing, ConnectedDisplays.presenting) {
+                context.findGeodeGameActivity()?.refreshPipParams()
             }
             // The aspect ratio and the source rect hint follow the canvas: after first layout, a
             // rotation or a window resize (a snapshotFlow, so a bounds change never recomposes AppRoot).
             LaunchedEffect(Unit) {
                 snapshotFlow { VisualizerPipCoordinator.canvasBoundsPx }
-                    .collect { context.findMainActivity()?.refreshPipParams() }
+                    .collect { context.findGeodeGameActivity()?.refreshPipParams() }
             }
             if ((bootAnimEnabled == false || appState.bootDone) && !onboarding.safetyAcknowledged) {
                 SafetyConsent(
@@ -682,8 +704,8 @@ private fun AppShellCompact(
         // instead of being covered by it (owner: no overlap), and never jumps. Never less than the
         // bar's own place, so the first frame, before the dock is measured, is not padded short.
         // A provider, not a value: dockDrawn changes every frame of the mini player's expand and
-        // shrink, so it is read in the layout phase (dockBottomPadding, DockInsets) and only Player,
-        // which sizes its content by it, reads it in composition.
+        // shrink, so it is read in the layout phase only (dockBottomPadding, DockInsets, and Player
+        // through LocalDockReserve).
         val bottom: () -> Dp = { maxOf(dockDrawn, navInset + barHeight + DOCK_GAP) + DOCK_GAP }
         val latestBottom by rememberUpdatedState(bottom)
         val dockInsets = remember { DockInsets { latestBottom() } }
@@ -713,7 +735,7 @@ private fun AppShellCompact(
                 ),
         ) {
             CompositionLocalProvider(
-                LocalDockReserve provides if (padsItself) bottom() else 0.dp,
+                LocalDockReserve provides { if (padsItself) latestBottom() else 0.dp },
                 LocalDockedMiniPlayer provides if (onVisuals && showsPlayer && !pip) dockedPlayer else null,
             ) { content() }
         }
@@ -980,9 +1002,10 @@ private val DOCK_GAP = 8.dp
 
 /**
  * The bottom of a screen the floating dock covers, for a screen that scrolls under the glass and
- * pads its own content (Player); 0 for a screen the shell already pads above the dock.
+ * pads its own content (Player); 0 for a screen the shell already pads above the dock. A provider
+ * read in layout ([dockBottomPadding]): it changes every frame of the dock's expand and shrink.
  */
-val LocalDockReserve = compositionLocalOf { 0.dp }
+val LocalDockReserve = compositionLocalOf<() -> Dp> { { 0.dp } }
 
 /**
  * The mini player docked to the Visuals options, provided by the phone shell while something is

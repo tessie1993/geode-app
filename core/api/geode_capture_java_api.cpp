@@ -76,16 +76,6 @@ geode_java_capture* geode_java_capture_playback(JNIEnv* env, jobject media_proje
     return run(std::move(reader), ring, format);
 }
 
-geode_java_capture* geode_java_capture_output_mix(JNIEnv* env, geode_pcm_ring* ring) {
-    if (!ring) return nullptr;
-    ingest::JavaCaptureFormat format;
-    auto reader = ingest::outputMixReader(env, geode_pcm_ring_max_write_frames(ring), &format);
-    if (!reader) return nullptr;
-    // A new run is a new stream: the renderer's cursor restarts instead of reading a seam.
-    geode_pcm_ring_begin_epoch(ring);
-    return run(std::move(reader), ring, format);
-}
-
 void geode_java_capture_stop(geode_java_capture* handle) {
     const std::shared_ptr<geode_java_capture> capture = delist(handle);
     if (capture && capture->pump) capture->pump->stop();

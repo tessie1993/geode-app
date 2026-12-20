@@ -9,6 +9,8 @@
 
 namespace geode::viz {
 
+class BuildBudget;
+
 struct ShaderStage {
     GLenum type;
     std::string source;
@@ -64,8 +66,10 @@ public:
                   bool cached = true);
     // Outside attempts, once per frame while the stager is not idle, within `sliceS` (BuildBudget::sliceFor).
     void step(double nowS, double sliceS);
-    // Nothing queued and nothing compiling.
+    // Nothing queued, nothing compiling and no binary still to store.
     bool idle() const;
+    // Inside an Attempt: a placeholder was already handed out.
+    bool deferred() const { return deferred_; }
     // GL thread with the context that made them: deletes everything held.
     void clear();
     // The context is gone: drops everything held without GL calls.
@@ -78,9 +82,9 @@ private:
     struct Job {
         GLuint program = 0;
         std::vector<GLuint> shaders;
+        bool retrievable = false;
     };
     struct Entry {
-        std::string id;
         std::vector<ShaderStage> stages;
         std::optional<ProgramKey> cacheKey;
         int queued = 0;
@@ -88,12 +92,19 @@ private:
         std::vector<Job> inFlight;
         bool failed = false;
         std::string error;
+        bool missed = false;
+        bool stored = false;
+        GLuint unstored = 0;
     };
 
     Entry& entryFor(const std::vector<ShaderStage>& stages, bool cached);
     Job kick(const Entry& entry) const;
     void finish(Entry& entry, Job job);
-    void startQueued(double nowS, double sliceS);
+    void collectFinished(BuildBudget& budget);
+    void startQueued(BuildBudget& budget);
+    void storeFinished(BuildBudget& budget);
+    void storeOwed(Entry& entry);
+    bool building() const;
     int inFlightCount() const;
 
     ProgramBinaryCache* cache_;

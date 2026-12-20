@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -194,13 +195,20 @@ private fun VisualsHubContent(
     val sceneId by remember { derivedStateOf { vizState.value.sceneId } }
     val shaderError by remember { derivedStateOf { vizState.value.shaderError } }
     StageBuildNote(shaderError, pip)
-    // Settings › Displays & casting › Keep the screen on in Visuals: held while this is composed (#337).
-    KeepScreenOnWhileShown(behaviour.keepScreenOnVisuals)
     // The hidden gestures (EasterEggs.kt): shake to screenshot, tap along for new Music reactions.
     ShakeToScreenshot(enabled = !pip, visualizerView = visualizerView, viewModel = visualsViewModel)
     val tapAlong = rememberTapAlong(visualizerView, visualsViewModel)
     val studioViewModel: StudioViewModel = geodeViewModel()
     val record by studioViewModel.recordState.collectAsStateWithLifecycle()
+    // Settings › Displays & casting › Keep the screen on in Visuals (#337): held while Visuals shows and there is
+    // something to watch, so a paused, silent visual lets the screen time out.
+    val playerState = viewModel.uiState.collectAsStateWithLifecycle()
+    val externalAudio = viewModel.externalAudio.collectAsStateWithLifecycle()
+    val micState = viewModel.micState.collectAsStateWithLifecycle()
+    val watching by remember {
+        derivedStateOf { soundPlaying(playerState.value.isPlaying, externalAudio.value, micState.value) }
+    }
+    KeepScreenOnWhileShown(keepsVisualsAwake(behaviour.keepScreenOnVisuals, watching, record.recording))
     val settingsViewModel: SettingsViewModel = geodeViewModel()
     val visualsSettings by settingsViewModel.visuals.collectAsStateWithLifecycle()
     val general by settingsViewModel.general.collectAsStateWithLifecycle()
@@ -375,7 +383,10 @@ private fun VisualsHubContent(
         val swallowTaps = if (nav.sheetShown || playerComposed) Modifier.pointerInput(Unit) { detectTapGestures { } } else Modifier
         // On a TV the options are one focus group the remote enters from the stage (StageRemote).
         val remoteEntry = if (television) Modifier.focusRequester(optionsFocus).focusGroup() else Modifier
-        CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
+        CompositionLocalProvider(
+            LocalGlassBackdrop provides backdrop,
+            LocalOptionsVisible provides (nav.sheetShown && !pip && !dropInOpen),
+        ) {
             VisualsOptions(
                 nav = nav,
                 side = side,
@@ -519,3 +530,9 @@ internal fun tapRestoresOptions(
     chromeAwake: Boolean,
     sheetShown: Boolean,
 ): Boolean = chromeAwake && !sheetShown
+
+/**
+ * Whether the options sheet is on screen. A hidden sheet stays composed at zero size, so what polls native for its
+ * pages reads this and stops; true outside the sheet (the Macros drawer).
+ */
+internal val LocalOptionsVisible = compositionLocalOf { true }

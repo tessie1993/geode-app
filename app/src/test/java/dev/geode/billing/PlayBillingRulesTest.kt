@@ -1,13 +1,23 @@
 package dev.geode.billing
 
+import com.android.billingclient.api.BillingClient
 import com.android.billingclient.api.BillingClient.BillingResponseCode
 import dev.geode.pro.BillingError
 import dev.geode.pro.PurchaseStatus
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 /** The decisions [PlayBillingRepository] makes on Play's answers, apart from the client itself. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class PlayBillingRulesTest {
     private val failed = PurchaseStatus.Failed(BillingError.UNKNOWN)
 
@@ -66,6 +76,37 @@ class PlayBillingRulesTest {
     }
 
     @Test
+    fun `a service that never answers setup fails like a dropped one once the wait runs out`() =
+        runTest {
+            val setup = CompletableDeferred<Int>()
+            val connected = async { awaitSetup(setup) }
+
+            advanceTimeBy(CONNECT_TIMEOUT_MS - 1)
+            runCurrent()
+            assertFalse("still inside the wait", connected.isCompleted)
+
+            advanceTimeBy(1)
+            runCurrent()
+            assertEquals(BillingResponseCode.SERVICE_DISCONNECTED, connected.await())
+            assertEquals("worded as a failure the user can retry", BillingError.NETWORK, billingErrorFor(connected.await()))
+            assertFalse("the attempt itself is left for the next caller", setup.isCancelled)
+
+            setup.complete(BillingResponseCode.OK)
+            assertEquals("which gets its late answer", BillingResponseCode.OK, awaitSetup(setup))
+        }
+
+    @Test
+    fun `a setup that answers in time reports Play's own code without waiting`() =
+        runTest {
+            assertEquals(BillingResponseCode.OK, awaitSetup(CompletableDeferred(BillingResponseCode.OK)))
+            assertEquals(
+                BillingResponseCode.BILLING_UNAVAILABLE,
+                awaitSetup(CompletableDeferred(BillingResponseCode.BILLING_UNAVAILABLE)),
+            )
+            assertEquals(0L, currentTime)
+        }
+
+    @Test
     fun `a failed acknowledgement is retried with a doubling wait, three tries in all`() {
         assertEquals(2_000L, acknowledgeRetryDelayMs(BillingResponseCode.SERVICE_UNAVAILABLE, tries = 1))
         assertEquals(4_000L, acknowledgeRetryDelayMs(BillingResponseCode.NETWORK_ERROR, tries = 2))
@@ -82,5 +123,13 @@ class PlayBillingRulesTest {
         assertEquals(BillingError.PRODUCT_UNAVAILABLE, billingErrorFor(BillingResponseCode.ITEM_UNAVAILABLE))
         assertEquals("not a country restriction", BillingError.UNKNOWN, billingErrorFor(BillingResponseCode.DEVELOPER_ERROR))
         assertEquals(BillingError.UNKNOWN, billingErrorFor(BillingResponseCode.ERROR))
+    }
+
+    @Test
+    fun `a payment declined for insufficient funds is worded as such`() {
+        val declined = BillingClient.OnPurchasesUpdatedSubResponseCode.PAYMENT_DECLINED_DUE_TO_INSUFFICIENT_FUNDS
+        val none = BillingClient.OnPurchasesUpdatedSubResponseCode.NO_APPLICABLE_SUB_RESPONSE_CODE
+        assertEquals(BillingError.PAYMENT_DECLINED, billingErrorFor(BillingResponseCode.ERROR, declined))
+        assertEquals("otherwise the response code decides", BillingError.NETWORK, billingErrorFor(BillingResponseCode.NETWORK_ERROR, none))
     }
 }

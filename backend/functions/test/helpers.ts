@@ -1,8 +1,9 @@
+import { generateKeyPairSync, type KeyObject, sign } from "node:crypto";
 import type { Firestore } from "firebase-admin/firestore";
 import { vi } from "vitest";
 import type { Config } from "../src/config";
 import type { PlayApi, PlayPurchase } from "../src/play";
-import { type Deps, handleVerifyRequest, type HttpRequest } from "../src/verify";
+import { type Deps, handleVerifyRequest, type HttpRequest, installProofMessage } from "../src/verify";
 
 /** The few Firestore calls the functions make, over a Map. */
 export class FakeFirestore {
@@ -45,6 +46,23 @@ export class FakeFirestore {
 export const PACKAGE = "com.beatrealms3d.app";
 export const PRODUCT = "beatrealms3d_pro";
 export const TOKEN = "abcdefghijklmnop.AO-J1Oz_example-purchase-token_0123456789";
+export const APP_ID = "1:1234567890:android:0a1b2c3d4e5f67890";
+export const APP_CHECK_TOKENS: Record<string, string> = {
+  "good-app-check": APP_ID,
+  "other-app-check": "1:1234567890:web:fedcba9876543210",
+};
+
+/** An install as the app would hold it: a key pair, and the request fields proving it. */
+export function newInstall(curve = "prime256v1") {
+  const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: curve });
+  const installKey = publicKey.export({ format: "der", type: "spki" }).toString("base64");
+  const fields = (signedAtMs: number, purchaseToken = TOKEN, signer: KeyObject = privateKey) => ({
+    installKey,
+    installSignedAt: signedAtMs,
+    installSignature: sign("sha256", installProofMessage(PACKAGE, purchaseToken, signedAtMs), signer).toString("base64"),
+  });
+  return { publicKey, privateKey, installKey, fields };
+}
 
 export const purchased = (over: Partial<PlayPurchase> = {}): PlayPurchase => ({
   state: "purchased",
@@ -65,6 +83,7 @@ export function setup(configOver: Partial<Config> = {}) {
       packageName: PACKAGE,
       productId: PRODUCT,
       enforceAppCheck: false,
+      appCheckAppId: APP_ID,
       maxInstallsPerToken: 0,
       positiveCacheMs: 12 * 3_600_000,
       ...configOver,
@@ -73,7 +92,9 @@ export function setup(configOver: Partial<Config> = {}) {
     play,
     now: () => clock.ms,
     verifyAppCheck: vi.fn(async (token: string) => {
-      if (token !== "good-app-check") throw new Error("bad token");
+      const appId = APP_CHECK_TOKENS[token];
+      if (!appId) throw Object.assign(new Error("bad token"), { code: "app-check/invalid-argument" });
+      return { appId };
     }),
   };
 

@@ -45,10 +45,8 @@ public:
     // The fallback renderer's director moments since the last call (Auto steps on them while the stage draws nothing).
     int takeDirectorMoments() { return moments_.exchange(0); }
 
-    // Process-wide, kept across streams: what the shell last saw of the stage (GEODE_STAGE_* bits), and the ring of
-    // the phone's output mix while the app hears other apps (null: the player's, native holds it).
+    // Process-wide, kept across streams: what the shell last saw of the stage (GEODE_STAGE_* bits).
     static void setStageFlags(unsigned flags);
-    static void setDeviceRing(const geode_pcm_ring* ring);
 
 private:
     void run();

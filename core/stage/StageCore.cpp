@@ -46,6 +46,10 @@ void StageCore::apply(const Command& command, int64_t nowMs) {
             }
             break;
         case kStageRedraw: lifecycle_.redrawNeeded(); break;
+        case kStageRedrawSync:
+            seenRedrawSeq_ = std::max(seenRedrawSeq_, command.t);
+            lifecycle_.redrawNeeded();
+            break;
         case kStageCap:
             // The setting is a void event: the budget is derived from it here, once, and handed on whole.
             if (command.f == cap_) break;
@@ -67,6 +71,8 @@ void StageCore::step(int64_t nowMs) {
     runActions();
     // Already acknowledged inside runActions when the surface moved; this is for a hand-over that moved none.
     acknowledge();
+    // A stage that cannot draw owes the redraw's sender no frame: it must not wait for one.
+    if (!lifecycle_.canDraw()) acknowledgeRedraw();
     if (serviceDue_) {
         serviceDue_ = false;
         if (client_) client_->service(lifecycle_.canDraw());
@@ -89,12 +95,22 @@ int64_t StageCore::waitMs(int64_t nowMs) const {
 void StageCore::drawPaced() {
     const PaceTimes p = port_.paceTimes();
     deriveBudget(p.periodNs, p.swapPaces);
+    if (!p.swapPaces) {
+        // No Swappy holds the frame to its slot: the stage keeps the rate itself, on the vsyncs it lands on.
+        if (!vsyncDraws(p.desiredNs, lastVsyncNs_, budget_.budgetNs, budget_.periodNs)) {
+            vsyncWait_ = true;
+            port_.wakeAtVsync();
+            return;
+        }
+        lastVsyncNs_ = p.desiredNs;
+    }
     const int64_t start = port_.nowNs();
     const int64_t presentNs = clock_.next(p.desiredNs, start, budget_.budgetNs, budget_.periodNs);
     const float fps = budget_.budgetNs > 0 ? static_cast<float>(1.0e9 / static_cast<double>(budget_.budgetNs)) : 0.0f;
     paced_.store(fps, std::memory_order_relaxed);
     int64_t drawNs = 0;
     const bool swapped = draw(fps, cap_, presentNs, drawNs);
+    acknowledgeRedraw();
     port_.frameWork(budget_.budgetNs, drawNs, swapped && p.swapPaces ? port_.lastGpuNs() : 0, start);
     util::traceCounter("geode.cpuUs", drawNs / 1000);
     if (const int64_t gpuNs = port_.lastGpuNs(); gpuNs > 0) util::traceCounter("geode.gpuUs", gpuNs / 1000);
@@ -120,7 +136,10 @@ void StageCore::drawPaced() {
 // The swap, the vote, the work target and the UI only read it.
 void StageCore::deriveBudget(int64_t periodNs, bool swapPaces) {
     // Swappy's time and the vsync's are different bases of the same clock: the switch re-anchors the count, it never steps back.
-    if (swapPaces != swapPaces_) clock_.reanchor();
+    if (swapPaces != swapPaces_) {
+        clock_.reanchor();
+        lastVsyncNs_ = 0;
+    }
     swapPaces_ = swapPaces;
     const FrameBudget next = frameBudget(cap_, periodNs, swapPaces);
     if (next == budget_) return;
@@ -167,6 +186,12 @@ void StageCore::acknowledge() {
     port_.windowApplied(appliedSeq_);
 }
 
+void StageCore::acknowledgeRedraw() {
+    if (seenRedrawSeq_ <= appliedRedrawSeq_) return;
+    appliedRedrawSeq_ = seenRedrawSeq_;
+    port_.redrawApplied(appliedRedrawSeq_);
+}
+
 void StageCore::runActions() {
     for (int i = 0; i < kMaxActions; ++i) {
         const Action action = lifecycle_.next();
@@ -203,6 +228,7 @@ Outcome StageCore::execute(const Action& action) {
             if (client_) client_->restartClock();
             clock_.restart();
             lastShownNs_ = 0;
+            lastVsyncNs_ = 0;
             vsyncWait_ = false;
             port_.pace(true, budget_);
             voteRate(true);
@@ -219,6 +245,7 @@ Outcome StageCore::execute(const Action& action) {
             clock_.restart();
             int64_t drawNs = 0;
             draw(paced_.load(std::memory_order_relaxed), cap_, clock_.next(0, port_.nowNs(), budget_.budgetNs, budget_.periodNs), drawNs);
+            acknowledgeRedraw();
             return Outcome::Done;
         }
         case Act::ClientTrimSpares:
@@ -256,7 +283,8 @@ bool StageCore::draw(float pacedFps, float capFps, int64_t presentNs, int64_t& d
     }
     drawNs = port_.nowNs() - start;
     events_.fetch_or(events & ~kFrameNothingNew, std::memory_order_relaxed);
-    // The picture is the one already on screen: no new buffer, so no swap, and the display keeps the last.
+    // The picture is the one already on screen: no new buffer, so no swap, and the display keeps the last. A requested
+    // redraw is no exception: the client drew nothing into the back buffer, and a new or resized surface always draws.
     if ((events & kFrameNothingNew) != 0) return false;
     Outcome swapped = Outcome::Done;
     {

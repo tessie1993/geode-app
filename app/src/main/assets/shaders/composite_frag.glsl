@@ -1,5 +1,6 @@
 #version 300 es
 precision highp float;
+precision highp int;
 // GLSL ES 3.00 defaults fragment sampler2D to LOWP (range [-2,2), ~8
 // fraction bits). uTexA/uTexB hold HDR scene colour; on GPUs honoring
 // sampler precision (Mali) every read is clamped and quantized. (uFlow
@@ -130,7 +131,8 @@ bool on(int flags, int stage) { return (flags & stage) != 0; }
 // Hue rotation about the grey axis, by the angle whose cos and sin are cs.
 vec3 hueRotate(vec3 c, vec2 cs) {
     const vec3 w = vec3(0.299, 0.587, 0.114);
-    return vec3(dot(c, w)) + (c - vec3(dot(c, w))) * cs.x + cross(vec3(0.57735), c) * cs.y;
+    float lum = dot(c, w);
+    return vec3(lum) + (c - vec3(lum)) * cs.x + cross(vec3(0.57735), c) * cs.y;
 }
 
 // Intersects the view ray through centred point c with the tilted image
@@ -425,6 +427,10 @@ vec3 layerBlend(vec3 base, vec3 top, int mode) {
  * output, and an early `return` in main() used to skip it.
  */
 vec3 blended() {
+#ifdef MV_STEADY
+    // The steady variant (TransitionPrograms::steady): no transition, layer or underlay runs, so none is compiled in.
+    return postFx(uTexA, vUv, uFxA, uRotAB.xy);
+#else
 #ifdef MV_TRANSITION
     // uStyle 5 is "a spliced library transition is running". The variant stays
     // bound outside transitions too - swapping programs per frame would cost
@@ -433,11 +439,11 @@ vec3 blended() {
         return transition(vUv).rgb;
     }
 #endif
-    vec3 a = postFx(uTexA, vUv, uFxA, uRotAB.xy);
     if (uStyle == 0 || uProgress >= 1.0) {
-        return a;
+        return postFx(uTexA, vUv, uFxA, uRotAB.xy);
     }
     if (uStyle == 1) {
+        vec3 a = postFx(uTexA, vUv, uFxA, uRotAB.xy);
         vec3 b = postFx(uTexB, vUv, uFxB, uRotAB.zw);
         return mix(b, a, uProgress);
     } else if (uStyle == 3) {
@@ -453,12 +459,14 @@ vec3 blended() {
         vec3 aZoom = postFx(uTexA, mirrorUv(aUv), uFxA, uRotAB.xy);
         return mix(bZoom, aZoom, sh);
     } else {
+        vec3 a = postFx(uTexA, vUv, uFxA, uRotAB.xy);
         float lumB = dot(texture(uTexB, vUv).rgb, vec3(0.299, 0.587, 0.114));
         vec2 melted = vUv + vec2(0.0, uProgress * (0.25 + lumB * 0.6));
         vec3 bMelt = postFx(uTexB, clamp(melted, 0.0, 1.0), uFxB, uRotAB.zw);
         float reveal = smoothstep(0.0, 1.0, uProgress * 1.4 - lumB * 0.4);
         return mix(bMelt, a, clamp(reveal, 0.0, 1.0));
     }
+#endif
 }
 
 void main() {
@@ -467,6 +475,7 @@ void main() {
     // the style changes), the active style the base. Its own uniform, not a
     // uStyle value: a layer is a setting, a transition a timer, and the two run
     // at once. uLayerMix 0 is the active style alone, 1 the full blend.
+#ifndef MV_STEADY
     if (uHasLayer == 1) {
         vec3 l = postFx(uTexL, vUv, uFxL, uRotL);
         col = mix(col, layerBlend(col, l, uBlendMode), clamp(uLayerMix, 0.0, 1.0));
@@ -486,6 +495,7 @@ void main() {
         }
         col = mix(col, clamp(underlayBlended, 0.0, 1.0), clamp(uUnderlayAmount, 0.0, 1.0));
     }
+#endif
     // Dither LAST, after every grade and effect, sampled one texel per output
     // pixel: this is fighting the 8-bit quantization of the surface being
     // written, so it has to be measured in that surface's own steps. Every

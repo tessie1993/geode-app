@@ -4,7 +4,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
-import dev.geode.ui.MainActivity
+import dev.geode.ui.GeodeGameActivity
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -17,7 +17,7 @@ import org.junit.runner.RunWith
 @LargeTest
 @RunWith(AndroidJUnit4::class)
 class AppLaunchSmokeTest {
-    private val compose = createAndroidComposeRule<MainActivity>()
+    private val compose = createAndroidComposeRule<GeodeGameActivity>()
 
     /** Only the boot animation is skipped: the onboarding itself is what this test walks. */
     @get:Rule

@@ -485,8 +485,9 @@ internal fun LayersPage() {
     val active = LocalSceneId.current
     var edits by remember { mutableIntStateOf(0) }
     // Read again now and then too: what Auto Director or a knob draws moves without an edit here.
-    val shown by produceState(VizNative.layerShown(active), active, edits) {
-        while (true) {
+    val visible = LocalOptionsVisible.current
+    val shown by produceState(VizNative.layerShown(active), active, edits, visible) {
+        while (visible) {
             value = VizNative.layerShown(active)
             delay(LAYER_SHOWN_POLL_MS)
         }
@@ -577,7 +578,11 @@ internal fun TransitionPicker(
     val ctx = LocalContext.current
     // Native leaves "cut" out (VisualSafety plays it as a fade) and offers "random", one per change, never
     // the same twice running (core/viz/TransitionChoice).
-    val choices = remember { transitionChoices(ctx) }
+    // Native reads the library's names from the assets, so the read runs on IO and the picker waits for it.
+    val loaded by produceState<TransitionChoices?>(initialValue = null, ctx) {
+        value = withContext(Dispatchers.IO) { transitionChoices(ctx) }
+    }
+    val choices = loaded ?: return
     val library = choices.library
     val builtIn = choices.builtIn
     DropdownRow(

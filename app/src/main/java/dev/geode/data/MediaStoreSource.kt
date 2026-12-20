@@ -177,6 +177,7 @@ class MediaStoreSource(
             ) {
                 if (depth > maxDepth) return
                 for (child in dir.listFiles()) {
+                    if (out.size >= MAX_TREE_FILES) return
                     when {
                         child.isDirectory -> walk(child, depth + 1)
                         child.isFile -> child.name?.let { out.add(it to child.uri) }
@@ -224,3 +225,4 @@ class MediaStoreSource(
 
 /** What a picked folder is kept with: read and write, for the preset mirror and Record. */
 private const val FOLDER_FLAGS = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+private const val MAX_TREE_FILES = 50_000

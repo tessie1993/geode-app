@@ -21,14 +21,26 @@
         <exclude
             domain="file"
             path="project-takes" />
+        <!-- The Pro purchase cache, the trial and the paywall's own counters (GeodePrefsFiles.PRO).
+             A backup can be restored under another Play account, so the purchase must not ride in
+             one: Play hands it back to its owner on the first start. EntitlementBackupRulesTest pins this. -->
+        <exclude
+            domain="sharedpref"
+            path="geode-pro.xml" />
     </cloud-backup>
     <!-- A direct phone-to-phone copy has no cloud quota, so the excludes above
          are not repeated here: the takes come across whole.
          Only the crash file is dropped, because it describes hardware the
-         user just stopped using. -->
+         user just stopped using, and the Pro file, below. -->
     <device-transfer>
         <exclude
             domain="file"
             path="crash-latest.txt" />
+        <!-- The Pro purchase cache, the trial and the paywall's own counters (GeodePrefsFiles.PRO).
+             The other phone may be signed in to another Play account, so the purchase does not come
+             across: Play hands it back to its owner on the first start. EntitlementBackupRulesTest pins this. -->
+        <exclude
+            domain="sharedpref"
+            path="geode-pro.xml" />
     </device-transfer>
 </data-extraction-rules>

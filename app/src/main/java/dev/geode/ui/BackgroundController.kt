@@ -10,6 +10,7 @@ import dev.geode.data.WriteCoalescer
 import dev.geode.engine.bridge.VizNative
 import dev.geode.viz.BackgroundImage
 import dev.geode.viz.BackgroundPixels
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -67,6 +68,9 @@ internal class BackgroundController(
             }
         }
     }
+
+    /** A slider's last move goes to disk now rather than after its quiet period. */
+    fun flush() = saver.flush()
 
     fun pick(uri: Uri) {
         storeScope.launch { mediaStore.keepReadAccess(listOf(uri)) }
@@ -140,18 +144,29 @@ internal class BackgroundController(
                 // A slider still mid-drag cancels this delay (redecodeJob?.cancel() above) before
                 // it ever reaches the decode itself, so a fast drag never queues more than one.
                 if (debounceMs > 0) delay(debounceMs)
-                val decoded =
+                val attempt =
                     runCatching {
                         BackgroundImage.decode(application, Uri.parse(uri), renderWidth, renderHeight, p.blurRadius, p.dim)
-                    }.getOrNull()
+                    }
+                (attempt.exceptionOrNull() as? CancellationException)?.let { throw it }
+                val decoded = attempt.getOrNull()
+                val outOfMemory = attempt.exceptionOrNull() is OutOfMemoryError
                 withContext(Dispatchers.Main.immediate) {
                     // A newer pick/resize/pref change already started its own decode; this one is stale.
                     if (generation != decodeGeneration) return@withContext
-                    if (decoded == null) {
-                        RingLog.note(TAG, "background image failed to decode, clearing")
-                        clear()
-                    } else {
-                        _push.value = BackgroundPushState(decoded, VizNative.underlayBlendOf(p.blend), p.amount)
+                    // Blend and amount can change without a redecode, so read them now, not from [p].
+                    val now = _prefs.value
+                    val blend = VizNative.underlayBlendOf(now.blend)
+                    when {
+                        decoded != null -> _push.value = BackgroundPushState(decoded, blend, now.amount)
+                        outOfMemory -> {
+                            RingLog.note(TAG, "background image did not fit in memory, keeping the choice")
+                            _push.value = BackgroundPushState(null, blend, now.amount)
+                        }
+                        else -> {
+                            RingLog.note(TAG, "background image failed to decode, clearing")
+                            clear()
+                        }
                     }
                 }
             }

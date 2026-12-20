@@ -1,5 +1,8 @@
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.security.KeyFactory
+import java.security.spec.X509EncodedKeySpec
+import java.util.Base64
 import java.util.Properties
 import java.util.zip.ZipFile
 
@@ -9,6 +12,16 @@ plugins {
     id("geode.kotlin-common")
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
+}
+
+// Robolectric's android-all jar, resolved by Gradle (with its retries and cache) rather than
+// downloaded by Robolectric at test time, which makes one attempt and fails every class if it misses.
+val robolectricJars: Configuration by configurations.creating { isTransitive = false }
+
+class RobolectricJarDir(
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY) val jars: FileCollection,
+) : CommandLineArgumentProvider {
+    override fun asArguments() = listOf("-Drobolectric.dependency.dir=${jars.singleFile.parentFile}")
 }
 
 val keystoreProps =
@@ -31,6 +44,22 @@ val hasReleaseSigning =
         releaseStorePassword != null &&
         releaseKeyAlias != null &&
         releaseKeyPassword != null
+
+val playLicenseKey =
+    ((findProperty("muzviz.playLicenseKey") as String?) ?: System.getenv("PLAY_LICENSE_KEY").orEmpty()).trim()
+
+// The deployed verifyPurchase function (backend/README.md). Empty, the default, means the app has no
+// purchase verification request in it to make.
+val verifyUrl = ((findProperty("muzviz.verifyUrl") as String?) ?: System.getenv("VERIFY_URL").orEmpty()).trim()
+if (verifyUrl.isNotEmpty() && !Regex("https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?").matches(verifyUrl)) {
+    throw GradleException("muzviz.verifyUrl / VERIFY_URL must be a plain https:// URL, not '$verifyUrl'.")
+}
+
+// Where privacy-policy-draft.md is hosted; About shows a link to it when set.
+val privacyUrl = ((findProperty("muzviz.privacyUrl") as String?) ?: System.getenv("PRIVACY_POLICY_URL").orEmpty()).trim()
+if (privacyUrl.isNotEmpty() && !Regex("https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?").matches(privacyUrl)) {
+    throw GradleException("muzviz.privacyUrl / PRIVACY_POLICY_URL must be a plain https:// URL, not '$privacyUrl'.")
+}
 
 android {
     namespace = "dev.geode"
@@ -66,10 +95,9 @@ android {
         // The public half of the Play licence key (Play Console > Monetization setup > Licensing),
         // used to check purchase signatures on the device. Public, not a secret; with it empty
         // every real purchase is refused (only fake billing passes). Supplied as the muzviz.playLicenseKey property or PLAY_LICENSE_KEY env variable.
-        val playLicenseKey =
-            (findProperty("muzviz.playLicenseKey") as String?)
-                ?: System.getenv("PLAY_LICENSE_KEY").orEmpty()
-        buildConfigField("String", "PLAY_LICENSE_KEY", "\"${playLicenseKey.trim()}\"")
+        buildConfigField("String", "PLAY_LICENSE_KEY", "\"$playLicenseKey\"")
+        buildConfigField("String", "VERIFY_URL", "\"$verifyUrl\"")
+        buildConfigField("String", "PRIVACY_POLICY_URL", "\"$privacyUrl\"")
     }
 
     signingConfigs {
@@ -196,6 +224,7 @@ android {
                     "--add-opens=java.base/java.lang=ALL-UNNAMED",
                     "--add-opens=java.base/java.util=ALL-UNNAMED",
                 )
+                it.jvmArgumentProviders.add(RobolectricJarDir(robolectricJars))
             }
         }
     }
@@ -203,7 +232,8 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
-        // Oboe and games-frame-pacing ship as Prefab AARs: the root CMakeLists.txt finds them with find_package.
+        // Oboe, games-activity and games-frame-pacing ship as Prefab AARs: the root CMakeLists.txt
+        // finds them with find_package.
         prefab = true
     }
 }
@@ -230,8 +260,8 @@ val checkNativePageAlignment =
                         .filter { it.name.endsWith(".so") }
                         .forEach { entry ->
                             val bytes = zip.getInputStream(entry).use { it.readBytes() }
-                            val align = maxLoadAlignment(bytes)
-                            if (align in 1 until 16384) bad += "${archive.name}!${entry.name} aligned to $align"
+                            val align = minLoadAlignment(bytes)
+                            if (align < 16384) bad += "${archive.name}!${entry.name} has PT_LOAD alignment $align"
                         }
                 }
             }
@@ -246,20 +276,86 @@ val checkNativePageAlignment =
         }
     }
 
-fun maxLoadAlignment(bytes: ByteArray): Long {
+fun minLoadAlignment(bytes: ByteArray): Long {
     if (bytes.size < 0x40 || bytes[0] != 0x7F.toByte() || bytes[4].toInt() != 2) return 0
     val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
     val phoff = buf.getLong(0x20)
     val phentsize = buf.getShort(0x36).toInt()
     val phnum = buf.getShort(0x38).toInt()
-    var max = 0L
+    var min = Long.MAX_VALUE
     for (i in 0 until phnum) {
         val at = (phoff + i.toLong() * phentsize).toInt()
-        if (at + 0x38 > bytes.size) return max
-        if (buf.getInt(at) == 1) max = maxOf(max, buf.getLong(at + 0x30))
+        if (at < 0 || at + 0x38 > bytes.size) return 0
+        if (buf.getInt(at) == 1) min = minOf(min, buf.getLong(at + 0x30))
     }
-    return max
+    return if (min == Long.MAX_VALUE) 0 else min
 }
+
+// A release build signed with the upload key is one that can reach Play, and there an empty or
+// unparsable licence key refuses every real purchase (PurchaseVerifier). Unsigned release builds
+// (a local R8 check) and the debug and sideload types, which bill against the fake, are left alone.
+val checkPlayLicenseKey =
+    tasks.register("checkPlayLicenseKey") {
+        description = "Fails a signed release build whose Play licence key is missing or not an RSA public key."
+        val key = playLicenseKey
+        val signed = hasReleaseSigning
+        onlyIf("the release build is signed with the upload key") { signed }
+        doLast {
+            val how =
+                "Pass -Pmuzviz.playLicenseKey=<key> or set PLAY_LICENSE_KEY to the Base64 public key from " +
+                    "Play Console > Monetization setup > Licensing."
+            if (key.isEmpty()) {
+                throw GradleException("No Play licence key: this signed release build would refuse every purchase. $how")
+            }
+            val parses =
+                runCatching {
+                    val spec = X509EncodedKeySpec(Base64.getMimeDecoder().decode(key))
+                    KeyFactory.getInstance("RSA").generatePublic(spec)
+                }.isSuccess
+            if (!parses) {
+                throw GradleException(
+                    "The Play licence key is not a Base64 X.509 RSA public key: " +
+                        "this signed release build would refuse every purchase. $how",
+                )
+            }
+        }
+    }
+
+// Fake billing grants Pro without Play, so the build type Play gets must never ask for it. BillingBuild
+// refuses it at run time as well; this stops the build before such an artifact exists.
+androidComponents {
+    // Fake billing, its debug panel and the tester code go into debug and sideload only; src/release
+    // binds Play alone. Added per variant: one directory cannot belong to two source sets.
+    onVariants { variant ->
+        if (variant.buildType != "release") {
+            variant.sources.kotlin?.addStaticSourceDirectory("src/fakeBilling/java")
+            variant.sources.res?.addStaticSourceDirectory("src/fakeBilling/res")
+        }
+    }
+    onVariants(selector().withBuildType("release")) { variant ->
+        val fields = variant.buildConfigFields
+        val check =
+            tasks.register("checkReleaseBillsAgainstPlay") {
+                description = "Fails a release build whose BuildConfig asks for fake billing."
+                doLast {
+                    val flag =
+                        fields
+                            ?.get()
+                            ?.get("USE_FAKE_BILLING")
+                            ?.value
+                            ?.toString()
+                    if (flag != "false") throw GradleException("The release build type must set USE_FAKE_BILLING to false, not '$flag'.")
+                }
+            }
+        tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(check) }
+    }
+}
+
+val releaseOutputTasks = setOf("assembleRelease", "bundleRelease", "packageRelease", "packageReleaseBundle", "signReleaseBundle")
+tasks.matching { it.name in releaseOutputTasks }.configureEach { dependsOn(checkPlayLicenseKey) }
+// Ordering only, so the check fails before the native build and R8 rather than after them;
+// lintRelease and the release unit tests still run without a key.
+tasks.matching { it.name == "preReleaseBuild" }.configureEach { mustRunAfter(checkPlayLicenseKey) }
 
 listOf("assembleRelease", "bundleRelease", "assembleSideload").forEach { name ->
     tasks.matching { it.name == name }.configureEach { finalizedBy(checkNativePageAlignment) }
@@ -267,6 +363,9 @@ listOf("assembleRelease", "bundleRelease", "assembleSideload").forEach { name ->
 
 dependencies {
     implementation(libs.core.splashscreen)
+    // GameActivity's AppCompat host and static Prefab bridge; CMake links the bridge into libgeode.so.
+    implementation(libs.appcompat)
+    implementation(libs.games.activity)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.common)
     implementation(libs.media3.session)
@@ -308,6 +407,7 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    robolectricJars(libs.robolectric.android.all)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.org.json)

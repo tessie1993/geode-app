@@ -3,6 +3,8 @@
 // calls (api/geode_looks_api.cpp). Built and run by CI (.github/workflows/native-host-tests.yml).
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <new>
 #include <set>
 #include <string>
 #include <vector>
@@ -13,6 +15,16 @@
 #include "viz/looks/LookFiles.hpp"
 #include "viz/params/Params.hpp"
 #include "viz/looks/TemplateFile.hpp"
+
+// Allocation fails while set, so a read that throws can be shown to stop at the C ABI. Out of line, as cast_audio_test's.
+static bool gNoMemory = false;
+[[gnu::noinline]] void* operator new(std::size_t size) {
+    if (gNoMemory) throw std::bad_alloc();
+    if (void* p = std::malloc(size ? size : 1)) return p;
+    throw std::bad_alloc();
+}
+[[gnu::noinline]] void operator delete(void* p) noexcept { std::free(p); }
+[[gnu::noinline]] void operator delete(void* p, std::size_t) noexcept { std::free(p); }
 
 using namespace geode;
 using viz::SceneParams;
@@ -412,7 +424,30 @@ void api() {
 
 }  // namespace
 
+void presetReadBoundary() {
+    std::vector<float> frame(static_cast<size_t>(SceneParams::kFieldCount), -7.0f);
+    const char* text[4] = {};
+    float envelope[2] = {-7.0f, -7.0f};
+    files::Preset p;
+    p.name = "A look";
+    p.sceneId = "aurora";
+    p.attack = 0.4f;
+    p.decay = 0.06f;
+    const std::string written = files::writePreset(p);
+    for (const char* bad : {"", "x", "{", "[]", "{\"name\":", "{\"name\":1,\"sceneId\":{},\"attack\":[],\"decay\":null}"})
+        check(geode_preset_read(bad, frame.data(), SceneParams::kFieldCount, text, envelope) == 0, "a malformed preset is no preset");
+    gNoMemory = true;
+    const int thrown = geode_preset_read(written.c_str(), frame.data(), SceneParams::kFieldCount, text, envelope);
+    gNoMemory = false;
+    check(thrown == 0, "a read that throws ends at the C ABI as no preset");
+    check(frame[0] == -7.0f && text[0] == nullptr && envelope[0] == -7.0f, "and nothing is written");
+    check(geode_preset_read(written.c_str(), frame.data(), SceneParams::kFieldCount, text, envelope) == 1 && orEmpty(text[0]) == "A look" &&
+              orEmpty(text[1]) == "aurora" && text[2] == nullptr && envelope[0] == 0.4f,
+          "the same text reads once it can");
+}
+
 int main() {
+    presetReadBoundary();
     starters();
     defaults();
     writtenText();

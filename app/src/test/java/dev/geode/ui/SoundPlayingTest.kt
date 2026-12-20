@@ -35,4 +35,19 @@ class SoundPlayingTest {
     fun theMicDrives() {
         assertTrue(soundPlaying(false, idle, MicState(active = true)))
     }
+
+    @Test
+    fun thePollRestsWhileNothingPlaysOrIsCaptured() {
+        assertFalse(pollWanted(playerPlaying = false, external = idle, mic = micOff))
+        assertFalse(pollWanted(false, ExternalAudioState(nowPlaying = session(playing = true), hasSessionAccess = true), micOff))
+    }
+
+    @Test
+    fun thePollRunsForAPlayingPlayerACaptureOrTheMic() {
+        assertTrue(pollWanted(true, idle, micOff))
+        assertTrue(pollWanted(false, idle, MicState(active = true)))
+        // A capture can end on its own, heard or not, so it is watched even while it drives nothing.
+        assertTrue(pollWanted(false, ExternalAudioState(active = true, hearingSilence = true), micOff))
+        assertTrue(pollWanted(false, ExternalAudioState(awaitingConsent = true), micOff))
+    }
 }

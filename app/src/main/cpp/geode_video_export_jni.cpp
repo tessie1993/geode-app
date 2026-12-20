@@ -71,8 +71,9 @@ JNIEXPORT void JNICALL Java_dev_geode_engine_bridge_VideoExportNative_videoExpor
                                                                                        jint width, jint height,
                                                                                        jint blend, jfloat amount) {
     jint* data = pixels ? env->GetIntArrayElements(pixels, nullptr) : nullptr;
+    if (pixels && !data) return;
     geode_video_export_set_underlay(jobOf(job), reinterpret_cast<const uint32_t*>(data),
-                                    pixels ? env->GetArrayLength(pixels) : 0, width, height, blend, amount);
+                                    data ? env->GetArrayLength(pixels) : 0, width, height, blend, amount);
     if (data) env->ReleaseIntArrayElements(pixels, data, JNI_ABORT);
 }
 
@@ -82,10 +83,13 @@ JNIEXPORT jboolean JNICALL Java_dev_geode_engine_bridge_VideoExportNative_videoE
                                                                                        jobject rgba, jint tileWidth,
                                                                                        jint tileHeight, jint placement,
                                                                                        jint corner) {
-    const jlong needed = static_cast<jlong>(tileWidth) * static_cast<jlong>(tileHeight) * 4;
+    const jlong needed = (tileWidth > 0 && tileHeight > 0)
+                             ? static_cast<jlong>(tileWidth) * static_cast<jlong>(tileHeight) * 4
+                             : 0;
     auto* bytes = rgba ? static_cast<const uint8_t*>(env->GetDirectBufferAddress(rgba)) : nullptr;
     const bool whole = bytes && needed > 0 && env->GetDirectBufferCapacity(rgba) >= needed;
-    geode_video_export_set_mark(jobOf(job), whole ? bytes : nullptr, tileWidth, tileHeight, placement, corner);
+    geode_video_export_set_mark(jobOf(job), whole ? bytes : nullptr, whole ? tileWidth : 0, whole ? tileHeight : 0,
+                                placement, corner);
     return whole ? JNI_TRUE : JNI_FALSE;
 }
 

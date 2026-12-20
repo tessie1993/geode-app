@@ -70,6 +70,9 @@
 vec3 gLayerPick = vec3(1.0, 0.0, 0.0);
 /** How far the fractals' iteration has grown, 0..1. */
 float gLayerIter = 0.5;
+/** The midground's breathing scale and sideways drift: uniform-only, so resolved once in layerSetup. */
+float gLayerBreath = 1.0;
+vec2 gLayerDrift = vec2(0.0);
 float gLayerMid;
 float gLayerWarp;
 float gLayerFar;
@@ -133,6 +136,8 @@ void layerSetup(vec3 p0, vec3 p1, vec3 p2, vec3 p3, vec3 p4, float tone, float f
     gLayerWarp = 0.35 + 0.55 * flow + 0.3 * min(swell, 1.0);
     gLayerFar = 1.0 + 0.6 * neonKnob(5);
     gLayerTone = tone + 0.5 * neonKnob(3);
+    gLayerBreath = 1.0 + 0.1 * sin(uTime * LAYER_RATE(97));
+    gLayerDrift = 0.6 * vec2(sin(uTime * LAYER_RATE(53)), cos(uTime * LAYER_RATE(41)));
     gLayerPal0 = p0;
     gLayerPal1 = p1;
     gLayerPal2 = p2;
@@ -210,8 +215,8 @@ vec3 layerKifs(vec3 p, float count, vec3 shift, float ang, float grow, out float
 float layerMidField(vec3 p, out float hue) {
     p = layerWrapZ(p);
     // Breathing and a slow sideways drift.
-    p *= 1.0 + 0.1 * sin(uTime * LAYER_RATE(97));
-    p.xy += 0.6 * vec2(sin(uTime * LAYER_RATE(53)), cos(uTime * LAYER_RATE(41)));
+    p *= gLayerBreath;
+    p.xy += gLayerDrift;
     // Two passes of domain warp; z only at whole cycles of the period, so the field repeats with the world.
     float w = gLayerWarp;
     vec3 q = p + w * 0.55 * sin(p.yzx * vec3(0.9, 0.7, 1.1) + vec3(0.0, 1.7, 3.1) + uTime * LAYER_RATE(130));

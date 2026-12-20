@@ -8,7 +8,7 @@
 # ---------------------------------------------------------------------------
 # JNI bridge to libgeode.so
 # ---------------------------------------------------------------------------
-# The geode_*jni.cpp files use static symbol registration
+# The geode_*jni.cpp files use name-based JNI symbol discovery
 # (Java_dev_geode_engine_bridge_<X>Native_*), so both the class name and the
 # method names have to survive minification exactly.
 -keepclasseswithmembernames,includedescriptorclasses class dev.geode.engine.bridge.*Native {
@@ -27,24 +27,6 @@
 # (games-frame-pacing/extras/lib-proguard-rules.txt).
 -keep public class com.google.androidgamesdk.ChoreographerCallback { *; }
 -keep public class com.google.androidgamesdk.SwappyDisplayManager { *; }
-
-# ---------------------------------------------------------------------------
-# Media3 / ExoPlayer
-# ---------------------------------------------------------------------------
-# Media3 resolves extractors, decoders and audio-processor implementations by
-# name at runtime; it ships consumer rules for its own classes, but the
-# reflective renderer lookup also touches platform audiofx wrappers.
-# Both rules are wider than they need to be (the dontwarn now also hides
-# media3-cast and media3-muxer warnings); narrow them only with a device check
-# of playback, since they sit on the audio path.
--dontwarn androidx.media3.**
--keep class androidx.media3.exoplayer.audio.** { *; }
-
-# ---------------------------------------------------------------------------
-# Kotlin / coroutines
-# ---------------------------------------------------------------------------
-# kotlinx.coroutines ships its own R8 rules (its volatile fields included).
--dontwarn kotlinx.coroutines.**
 
 # ---------------------------------------------------------------------------
 # Crash reports

@@ -105,17 +105,17 @@ fun PlayerScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     // Not delegated: only the seek bar and the clock read .value, so a tick recomposes just those.
     val position = viewModel.positionMs.collectAsStateWithLifecycle()
-    val viz by viewModel.vizState.collectAsStateWithLifecycle()
+    val viz = viewModel.vizState.collectAsStateWithLifecycle()
     val mic by viewModel.micState.collectAsStateWithLifecycle()
     val external by viewModel.externalAudio.collectAsStateWithLifecycle()
     val abLoop by viewModel.abLoop.collectAsStateWithLifecycle()
     val queue by viewModel.queue.collectAsStateWithLifecycle()
     val favourites by viewModel.favourites.collectAsStateWithLifecycle()
     val tick by viewModel.historyTick.collectAsStateWithLifecycle()
-    val sleepRemainingMs by viewModel.sleepTimerRemainingMs.collectAsStateWithLifecycle()
+    val sleepRemainingMs = viewModel.sleepTimerRemainingMs.collectAsStateWithLifecycle()
     // Derived: only a change of scene or of running/stopped recomposes, not every parameter or timer tick.
-    val sceneId by remember { derivedStateOf { viz.sceneId } }
-    val sleepRunning by remember { derivedStateOf { sleepRemainingMs != null } }
+    val sceneId by remember { derivedStateOf { viz.value.sceneId } }
+    val sleepRunning by remember { derivedStateOf { sleepRemainingMs.value != null } }
     val canShuffle = remember(tick) { viewModel.recentlyPlayed().isNotEmpty() }
     // The secondary groups under the transport are an accordion: all closed at first, so the
     // screen opens as an overview, and at most one open, so it never grows into a long column.
@@ -214,7 +214,7 @@ fun PlayerScreen(
 
     // The pane ends above the floating dock (the phone shell's reserve), as every other screen
     // does: the dock's glass is translucent, so a card left under it read through the tab labels.
-    BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = LocalDockReserve.current)) {
+    BoxWithConstraints(Modifier.fillMaxSize().dockBottomPadding(LocalDockReserve.current)) {
         // Two columns in landscape or at expanded width: art and transport on one side, the cards
         // on the other. The window says when; this pane's width says whether there is room, so the
         // Player half of the two-pane Library stays one column.

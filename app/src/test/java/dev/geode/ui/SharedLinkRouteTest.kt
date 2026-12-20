@@ -29,4 +29,18 @@ class SharedLinkRouteTest {
     fun anythingElseIsLeftAlone() {
         assertEquals(SharedLinkRoute.NotOurs, sharedLinkRoute(null, isPresetLink = false, isTemplateLink = false))
     }
+
+    /** #1562: a link past the accepted length is routed from its scheme and host, never parsed. */
+    @Test
+    fun anOversizedLinkOfOursIsReportedUnread() {
+        assertEquals(SharedLinkRoute.UnreadablePreset, oversizedLinkRoute("geode", "preset"))
+        assertEquals(SharedLinkRoute.UnreadableTemplate, oversizedLinkRoute("GEODE", "Template"))
+    }
+
+    @Test
+    fun anOversizedUriOfAnotherKindIsLeftAlone() {
+        assertEquals(SharedLinkRoute.NotOurs, oversizedLinkRoute("content", "preset"))
+        assertEquals(SharedLinkRoute.NotOurs, oversizedLinkRoute("geode", "other"))
+        assertEquals(SharedLinkRoute.NotOurs, oversizedLinkRoute(null, null))
+    }
 }

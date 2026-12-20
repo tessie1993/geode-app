@@ -2,6 +2,7 @@ package dev.geode.ui
 
 import android.app.Application
 import android.net.Uri
+import androidx.annotation.WorkerThread
 import dev.geode.data.MediaStoreSource
 import dev.geode.data.TemplateId
 import dev.geode.data.TemplateImport
@@ -92,13 +93,21 @@ internal class TemplateController(
         storeScope.launch { templates.delete(id) }
     }
 
-    /** Imports a whole template file, or a geode://template link, pasted as text. */
+    /** The saved template [id] names, as the folder holds it now: what an import of that id would replace. */
+    @WorkerThread
+    fun savedName(id: TemplateId): String? = templates.savedName(id)
+
+    /**
+     * Imports a whole template file, or a geode://template link, pasted as text. [allowReplace] false writes
+     * nothing when a template of the same id is saved: the user agreed to add one, not to replace theirs.
+     */
     fun importTemplateText(
         text: String,
+        allowReplace: Boolean = true,
         onResult: (TemplateImport) -> Unit,
     ) {
         storeScope.launch {
-            val result = templates.importText(text)
+            val result = templates.importText(text, allowReplace)
             withContext(Dispatchers.Main.immediate) { onResult(result) }
         }
     }
@@ -114,4 +123,6 @@ internal class TemplateController(
     }
 
     fun shareLink(template: VideoTemplate): String? = templates.shareLink(template)
+
+    suspend fun stageForShare(template: VideoTemplate): java.io.File? = templates.stageForShare(template)
 }

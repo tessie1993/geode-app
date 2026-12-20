@@ -151,6 +151,13 @@ const char* geode_track_library_apply_fresh(const char* text, const char* const*
     return nullptr;
 }
 
+const char* geode_track_library_remove_under_tree(const char* text, const char* tree_uri) try {
+    thread_local std::string out;
+    return hold(out, editWire(removeTracksUnderTree(textOf(text), textOf(tree_uri))));
+} catch (...) {
+    return nullptr;
+}
+
 const char* geode_track_tag_fallbacks(const char* const* files, const long long* sizes, int count,
                                       const char* untitled) try {
     thread_local std::string out;
@@ -235,6 +242,7 @@ const char* geode_track_device_rows(const char* const* rows, const long long* du
 const char* geode_track_resolve_entries(const char* const* base_names, int entry_count, const char* const* library,
                                         int track_count) try {
     thread_local std::string out;
+    if (entry_count > GEODE_PLAYLIST_MAX_ENTRIES) return nullptr;
     std::vector<std::string> names;
     for (int i = 0; base_names && i < entry_count; ++i) names.push_back(textOf(base_names[i]));
     std::vector<std::string> fileNames;

@@ -445,6 +445,33 @@ void refusedAndLost() {
     check(n.context && (again.stateWord() & kStateRefused) == 0, "losses with frames between them rebuild every time");
 }
 
+void aFailedSwapRemakesTheSurfaceOnce() {
+    Lifecycle lc(Kind::View);
+    Model m;
+    m.window = 1;
+    lc.windowSet(800, 600);
+    lc.setMode(RunMode::Animated, 0);
+    settle(lc, m);
+    lc.frameDrawn();
+    lc.surfaceBad();
+    same(settle(lc, m), {Act::DestroySurface, Act::CreateSurface, Act::MakeCurrent, Act::ClientSurfaceChanged},
+         "one failed swap remakes the surface on the same window, the vsync kept");
+    check(lc.canDraw() && (lc.stateWord() & kStateSurfaceBad) == 0, "and the stage draws on");
+    lc.surfaceBad();
+    same(settle(lc, m), {Act::StopVsync, Act::DestroySurface}, "a second failure with no frame between parks the stage");
+    check((lc.stateWord() & kStateSurfaceBad) != 0 && !lc.canDraw(), "reported bad");
+    lc.windowSet(800, 600);
+    settle(lc, m);
+    check(lc.canDraw(), "a new window starts again");
+    lc.surfaceBad();
+    settle(lc, m);
+    check(lc.canDraw(), "with its own retry");
+    lc.frameDrawn();
+    lc.surfaceBad();
+    settle(lc, m);
+    check(lc.canDraw(), "and a drawn frame earns another");
+}
+
 void eventsBeforeTheWindow() {
     Lifecycle lc(Kind::View);
     Model m;
@@ -607,6 +634,7 @@ int main() {
     surfacePaths();
     aRedrawDuringTheSettleIsNotLost();
     refusedAndLost();
+    aFailedSwapRemakesTheSurfaceOnce();
     eventsBeforeTheWindow();
     exhaustive();
     randomLong();

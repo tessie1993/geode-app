@@ -41,7 +41,7 @@ class PlayerViewModel
         getFeatureGate: GetFeatureGateUseCase,
         private val paywall: PaywallNavigator,
     ) : ViewModel() {
-        private val session: PlayerSession = sessions.get()
+        private val session: PlayerSession = sessions.retain()
 
         /** What exports may do (resolution, frame rate, wordmark), and which styles are locked. */
         val gate: StateFlow<FeatureGate> = getFeatureGate().stateIn(viewModelScope, SharingStarted.Eagerly, FeatureGate.FREE)
@@ -89,9 +89,13 @@ class PlayerViewModel
         fun onAppBackground() {
             session.captureController.onBackground()
             session.listening.flushListenTime()
+            session.onUiStopped()
         }
 
-        fun onAppForeground() = session.captureController.onForeground()
+        fun onAppForeground() {
+            session.captureController.onForeground()
+            session.onUiStarted()
+        }
 
         fun hasMicPermission(): Boolean = session.captureController.hasMicPermission()
 
@@ -162,13 +166,12 @@ class PlayerViewModel
 
         fun playNext(uri: String) = session.queueController.playNext(uri)
 
-        fun playFromSearch(query: String) = session.playFromSearch(query)
-
         /** An audio file another app opened; [onResult] is false when it was refused. */
         fun openAudio(
             uri: Uri,
+            readGrantDelivered: Boolean,
             onResult: (Boolean) -> Unit,
-        ) = session.openAudio(uri, onResult)
+        ) = session.openAudio(uri, readGrantDelivered, onResult)
 
         fun enqueue(uri: String) = session.queueController.enqueue(uri)
 
@@ -349,6 +352,6 @@ class PlayerViewModel
          * whole UI is going away — see [dev.geode.di.PlayerSessionProvider].
          */
         override fun onCleared() {
-            sessions.shutdown()
+            sessions.release()
         }
     }

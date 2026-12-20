@@ -3,6 +3,7 @@ package dev.geode.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.annotation.WorkerThread
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -10,7 +11,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.geode.data.BackgroundPrefs
 import dev.geode.data.Preset
 import dev.geode.data.PresetFolders
-import dev.geode.data.PresetStore
 import dev.geode.data.StillFiles
 import dev.geode.data.TemplateCodec
 import dev.geode.data.TemplateId
@@ -22,6 +22,7 @@ import dev.geode.data.VizUiState
 import dev.geode.di.PlayerSessionProvider
 import dev.geode.engine.bridge.ResponderNative
 import dev.geode.engine.bridge.StyleChipSwitch
+import dev.geode.model.ImportLimits
 import dev.geode.model.PresetLink
 import dev.geode.model.SceneParams
 import dev.geode.stage.Stage
@@ -67,15 +68,20 @@ sealed interface SharedLinkOffer {
     val link: String
     val name: String
 
+    /** Whether the look carries custom shader code, which the confirm dialog says before anything is imported. */
+    val hasShader: Boolean
+
     data class Preset(
         override val link: String,
         override val name: String,
+        override val hasShader: Boolean = false,
     ) : SharedLinkOffer
 
     data class Template(
         override val link: String,
         override val name: String,
         val replaces: String?,
+        override val hasShader: Boolean = false,
     ) : SharedLinkOffer
 }
 
@@ -253,17 +259,20 @@ class VisualsViewModel
 
         fun presetShareLink(name: String): String? = session.presetLibrary.presetShareLink(name)
 
-        fun importPresetLink(text: String): String? = session.presetLibrary.importPresetLink(text)
+        fun importPresetLink(
+            text: String,
+            onResult: (String?) -> Unit,
+        ) = session.presetLibrary.importPresetLink(text, onResult)
 
-        fun importSharedPreset(data: String): PresetLinkImport =
-            if (!PresetLink.isPresetLink(data)) {
-                PresetLinkImport.NotALink
-            } else {
-                session.presetLibrary
-                    .importPresetLink(data)
-                    ?.let(PresetLinkImport::Imported)
-                    ?: PresetLinkImport.Unreadable
+        fun importSharedPreset(
+            data: String,
+            onResult: (PresetLinkImport) -> Unit,
+        ) {
+            if (!PresetLink.isPresetLink(data)) return onResult(PresetLinkImport.NotALink)
+            session.presetLibrary.importPresetLink(data) { name ->
+                onResult(name?.let(PresetLinkImport::Imported) ?: PresetLinkImport.Unreadable)
             }
+        }
 
         fun importPresetFile(
             uri: Uri,
@@ -304,7 +313,7 @@ class VisualsViewModel
         fun importTemplateText(
             text: String,
             onResult: (TemplateImport) -> Unit,
-        ) = session.importTemplateText(text, onResult)
+        ) = session.importTemplateText(text, onResult = onResult)
 
         fun importTemplateFile(
             uri: Uri,
@@ -313,23 +322,33 @@ class VisualsViewModel
 
         fun templateShareLink(template: VideoTemplate): String? = session.templateLibrary.shareLink(template)
 
+        suspend fun templateShareFile(template: VideoTemplate): java.io.File? = session.templateLibrary.stageForShare(template)
+
+        /** The template link last offered for confirmation, and whether that offer said it replaces a saved template. */
+        @Volatile private var offeredTemplate: Pair<String, Boolean>? = null
+
         /**
          * Reads a shared link without importing it, for the confirm dialog. Null when [data]
-         * is no link of ours or cannot be read; `MainActivity` then only reports it.
+         * is no link of ours or cannot be read; `GeodeGameActivity` then only reports it.
          */
+        @WorkerThread
         fun offerFor(data: String): SharedLinkOffer? {
             if (PresetLink.isPresetLink(data)) {
-                val json = PresetLink.decode(data) ?: return null
-                val preset = runCatching { PresetStore.fromJson(json) }.getOrNull() ?: return null
-                return SharedLinkOffer.Preset(data, preset.name.trim())
+                val preset = PresetLink.decode(data)?.let(::readImported) ?: return null
+                return SharedLinkOffer.Preset(data, preset.name, hasShader = preset.customShader != null)
             }
             if (!TemplateCodec.hasLink(data)) return null
             val template = (TemplateCodec.read(data) as? TemplateParse.Parsed)?.template ?: return null
-            val replaces =
-                session.templateLibrary.library.value
-                    .firstOrNull { it.id == template.id }
-                    ?.name
-            return SharedLinkOffer.Template(data, template.name.trim(), replaces)
+            if (!ImportLimits.acceptsShader(template.look.customShader)) return null
+            // From the folder, not the library's list: at a cold start the link arrives before the list's first read.
+            val replaces = session.templateLibrary.savedName(template.id)
+            offeredTemplate = data to (replaces != null)
+            return SharedLinkOffer.Template(
+                data,
+                ImportLimits.boundedName(template.name),
+                replaces,
+                hasShader = template.look.customShader != null,
+            )
         }
 
         /** Whether [data] carries a template link at all, before the async import runs. */
@@ -339,7 +358,9 @@ class VisualsViewModel
             data: String,
             onResult: (TemplateLinkImport) -> Unit,
         ) {
-            session.importTemplateText(data) { outcome ->
+            // Only the offer the user just confirmed says a replace was agreed to; any other link may only add.
+            val allowReplace = offeredTemplate?.takeIf { it.first == data }?.second == true
+            session.importTemplateText(data, allowReplace) { outcome ->
                 onResult(
                     when (outcome) {
                         is TemplateImport.Added -> TemplateLinkImport.Imported(outcome.template.name)

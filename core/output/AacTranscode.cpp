@@ -109,7 +109,12 @@ bool Transcode::openEncoder(int sourceRate, int sourceChannels) {
     channels_ = std::min(sourceChannels, kMaxChannels);
     encoderRate_ = request_.outputRateHz > 0 ? request_.outputRateHz : audio::aacRateFor(sourceRate);
     if (sourceRate <= 0 || channels_ <= 0 || encoderRate_ <= 0) return fail(Failure::Codec, "Audio track has no rate or channels");
-    if (encoderRate_ != sourceRate) resampler_ = std::make_unique<audio::PcmResampler>(sourceRate, encoderRate_, channels_);
+    if (encoderRate_ / kMaxUpsample > sourceRate) return fail(Failure::Codec, "Audio track's sample rate is too low");
+    if (encoderRate_ != sourceRate) {
+        resampler_ = std::make_unique<audio::PcmResampler>(sourceRate, encoderRate_, channels_);
+        const int64_t in = static_cast<int64_t>(kMaxStepOutFrames) * sourceRate / encoderRate_;
+        stepInFrames_ = static_cast<size_t>(std::max<int64_t>(in, 1));
+    }
     encoder_ = host_.createEncoder();
     if (!encoder_) return fail(Failure::Codec, "No AAC encoder on this device");
     sink::AudioFormat format;
@@ -123,14 +128,28 @@ bool Transcode::openEncoder(int sourceRate, int sourceChannels) {
 
 void Transcode::resample(const int16_t* in, size_t frames) {
     carryAt_ = 0;
-    const size_t samples = frames * static_cast<size_t>(channels_);
     if (!resampler_) {
-        carry_.assign(in, in + samples);
+        carry_.assign(in, in + frames * static_cast<size_t>(channels_));
         return;
     }
-    carry_.resize(resampler_->maxOutFrames(frames) * static_cast<size_t>(channels_));
-    const size_t out = resampler_->process(in, frames, carry_.data());
-    carry_.resize(out * static_cast<size_t>(channels_));
+    pendingIn_ = in;
+    pendingFrames_ = frames;
+    resampleNext();
+}
+
+void Transcode::resampleNext() {
+    carryAt_ = 0;
+    carry_.clear();
+    const auto stride = static_cast<size_t>(channels_);
+    // The resampler keeps its state across calls, so slicing a buffer changes no sample.
+    while (carry_.empty() && pendingFrames_ > 0) {
+        const size_t frames = std::min(pendingFrames_, stepInFrames_);
+        carry_.resize(resampler_->maxOutFrames(frames) * stride);
+        const size_t out = resampler_->process(pendingIn_, frames, carry_.data());
+        carry_.resize(out * stride);
+        pendingIn_ += frames * stride;
+        pendingFrames_ -= frames;
+    }
 }
 
 bool Transcode::step() {
@@ -138,6 +157,10 @@ bool Transcode::step() {
     bool moved = false;
     bool waited = false;
     try {
+        if (carryAt_ >= carry_.size() && pendingFrames_ > 0) {
+            resampleNext();
+            moved = true;
+        }
         if (aiff_) {
             stepAiff(&moved);
         } else {
@@ -155,7 +178,7 @@ bool Transcode::step() {
             int fed = 0;
             if (carryAt_ < carry_.size()) {
                 fed = feedEncoder();
-            } else if (sourceDone_ && !eosSent_) {
+            } else if (sourceDone_ && pendingFrames_ == 0 && !eosSent_) {
                 const int index = encoder_->dequeueInput();
                 if (index == sink::Encoder::kInputError) return fail(Failure::Codec, "AAC encoder input failed");
                 if (index >= 0) {
@@ -191,7 +214,7 @@ bool Transcode::step() {
 }
 
 void Transcode::stepAiff(bool* moved) {
-    if (carryAt_ < carry_.size() || sourceDone_) return;
+    if (carryAt_ < carry_.size() || pendingFrames_ > 0 || sourceDone_) return;
     *moved = true;
     const int64_t maxUs = request_.maxDurationMs * kUsPerMs;
     if (maxUs > 0 && carryTimeUs_ > maxUs) {
@@ -220,7 +243,7 @@ void Transcode::stepDecoder(bool* moved, bool* waited) {
         inputDone_ = port_->feedInput();
         *waited = true;
     }
-    if (sourceDone_ || carryAt_ < carry_.size()) return;
+    if (sourceDone_ || carryAt_ < carry_.size() || pendingFrames_ > 0) return;
     audio::ingest::DecodedChunk chunk;
     *waited = true;
     if (!port_->takeOutput(chunk)) return;

@@ -47,6 +47,9 @@ vec4 twinBody(vec3 p, int rule) {
     vec2 trap = vec2(1.0e3);
     float hue = 0.0;
     float n = layerIters(4.0, 6.0);
+    // The last level's share, and the body's distance one level back.
+    float last = 1.0;
+    float dBack = 0.0;
     for (int i = 0; i < 6; i++) {
         float a = layerShare(n, i);
         if (a <= 0.0) break;
@@ -71,13 +74,19 @@ vec4 twinBody(vec3 p, int rule) {
             f = 2.0 * foldOcta(q) - corner;
             sn = min(s * 2.0, 1.0e8);
         }
-        q = mix(q, f, a);
-        s = mix(s, sn, a);
+        // A part level blends the two bodies' distances, never the point with its folded image: those lie on
+        // opposite sides of a mirror, so their blend falls short of both and the distance with it.
+        if (a < 1.0) {
+            last = a;
+            dBack = (length(q) - 1.0) / s;
+        }
+        q = f;
+        s = sn;
         if (i < 3) trap = min(trap, vec2(abs(q.y), abs(q.z)) / s);
         if (i == 1) hue = 0.2 * length(q);
         if (dot(q, q) > 1.0e4) break;
     }
-    return vec4((length(q) - 1.0) / s, hue + 0.2 * float(rule), trap);
+    return vec4(mix(dBack, (length(q) - 1.0) / s, last), hue + 0.2 * float(rule), trap);
 }
 
 vec4 foldMap(vec3 p) {
@@ -96,9 +105,9 @@ vec4 foldMap(vec3 p) {
 void main() {
     vec2 uv = view();
     foldSetup();
-    gFoldStride = 0.7;
-    gFoldCap = 0.15;
+    gFoldStride = 1.0;
     gFoldFar = 8.5 * (1.0 + 0.4 * neonKnob(5));
+    gFoldCap = max(0.15, 2.0 * gFoldFar / max(FOLD_PAIR_STEPS, 1.0));
     vec3 ro;
     vec3 rd;
     camAround(uv, 5.0, CAM_SPIN_UNIT, ro, rd);

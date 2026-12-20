@@ -21,7 +21,7 @@ import androidx.media3.session.MediaBrowser
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
 import androidx.test.platform.app.InstrumentationRegistry
-import dev.geode.ui.MainActivity
+import dev.geode.ui.GeodeGameActivity
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
@@ -54,7 +54,7 @@ import java.util.concurrent.TimeUnit
 @RunWith(AndroidJUnit4::class)
 class UiTourTest {
     private val setup = TourSetup()
-    private val compose = createAndroidComposeRule<MainActivity>()
+    private val compose = createAndroidComposeRule<GeodeGameActivity>()
 
     /**
      * Each case gets [CASE_LIMIT_MINUTES], so a case that never returns fails alone (with the

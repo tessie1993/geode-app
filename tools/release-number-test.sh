@@ -79,7 +79,29 @@ git push -q origin HEAD:main
 [ "$(bash "$SCRIPT" 1.8.1 "$SHA10" fresh)" = 22 ]
 [ "$(bash "$SCRIPT" 1.8.1 "$SHA10" fresh 40)" = 40 ]
 [ "$(bash "$SCRIPT" 1.8.1 "$SHA10" fresh 3)" = 41 ]
-[ "$(bash "$SCRIPT" 1.8.1 "$SHA10" reserve)" = 41 ]
+[ "$(bash "$SCRIPT" 1.8.1 "$SHA10" reserve)" = 21 ]
 [ "$(bash "$SCRIPT" 1.8.2 "$SHA10" fresh 42)" = 42 ]
 
-echo "release-number tests passed: reuse, gaps, concurrency, unrelated and annotated tags, fresh numbers"
+# A Play release's number (fresh) is never handed to merge-release (reserve), which would publish a
+# debug pre-release under the Play version name, or delete the tag when its build fails.
+SHA11=$(commit eleven)
+git push -q origin HEAD:main
+[ "$(bash "$SCRIPT" 1.8.2 "$SHA11" fresh)" = 43 ]
+[ "$(bash "$SCRIPT" 1.8.2 "$SHA11" reserve)" = 44 ]
+[ "$(bash "$SCRIPT" 1.8.2 "$SHA11" reserve)" = 44 ]
+[ "$(bash "$SCRIPT" 1.8.2 "$SHA11" fresh)" = 45 ]
+[ "$(bash "$SCRIPT" 1.8.2 "$SHA11" reserve)" = 44 ]
+[ "$(bash "$SCRIPT" 1.8.2 "$SHA11")" = 45 ]
+SHA12=$(commit twelve)
+git push -q origin HEAD:main
+[ "$(bash "$SCRIPT" 1.8.2 "$SHA12" reserve)" = 46 ]
+
+# A listing that fails while pushes still work is an error, never "no tags yet" (which would hand out 1).
+mkdir "$TMP/bin"
+REAL_GIT=$(command -v git)
+printf '#!/usr/bin/env bash\n[ "$1" = ls-remote ] && exit 128\nexec "%s" "$@"\n' "$REAL_GIT" > "$TMP/bin/git"
+chmod +x "$TMP/bin/git"
+if PATH="$TMP/bin:$PATH" bash "$SCRIPT" 1.8.2 "$SHA12" fresh 2>/dev/null; then echo "a failed listing yielded a number"; exit 1; fi
+[ "$(bash "$SCRIPT" 1.8.2 "$SHA12")" = 46 ]
+
+echo "release-number tests passed: reuse, gaps, concurrency, unrelated and annotated tags, fresh numbers, Play numbers, unreadable remote"

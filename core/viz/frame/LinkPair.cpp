@@ -66,7 +66,6 @@ void Pairing::issue(int64_t nowMs) {
     }
     code_ = codeFrom(bytes);
     issuedMs_ = nowMs;
-    wrong_ = 0;
 }
 
 void Pairing::open(int64_t nowMs) {
@@ -79,11 +78,23 @@ void Pairing::close() {
     open_ = false;
     code_.assign(code_.size(), '\0');
     code_.clear();
-    wrong_ = 0;
-    spent_ = 0;
-    failed_ = false;
-    lastWrongMs_ = 0;
-    lockedUntilMs_ = 0;
+    for (Peer& peer : peers_) peer = Peer();
+}
+
+Pairing::Peer& Pairing::peerFor(uint32_t address, int64_t nowMs) {
+    Peer& shared = peers_[kPeerSlots];
+    if (address == 0) return shared;
+    Peer* free = nullptr;
+    for (int i = 0; i < kPeerSlots; ++i) {
+        Peer& peer = peers_[i];
+        if (peer.address == address) return peer;
+        const bool idle = peer.address == 0 || (nowMs >= peer.lockedUntilMs && nowMs - peer.lastMs >= kPeerForgetMs);
+        if (idle && !free) free = &peer;
+    }
+    if (!free) return shared;
+    *free = Peer();
+    free->address = address;
+    return *free;
 }
 
 std::string Pairing::code(int64_t nowMs) {
@@ -92,31 +103,32 @@ std::string Pairing::code(int64_t nowMs) {
     return open_ ? code_ : std::string();
 }
 
-int Pairing::attempt(std::string_view typed, int64_t nowMs) {
+int Pairing::attempt(uint32_t address, std::string_view typed, int64_t nowMs) {
     if (!open_) return kClosed;
-    if (nowMs < lockedUntilMs_) return kThrottled;
-    if (failed_ && nowMs - lastWrongMs_ < kGapMs) return kThrottled;
-    failed_ = true;
-    lastWrongMs_ = nowMs;
+    // Every count below is this peer's own: no other address's tries hold this one up.
+    Peer& peer = peerFor(address, nowMs);
+    if (nowMs < peer.lockedUntilMs) return kThrottled;
+    if (peer.failed && nowMs - peer.lastMs < kGapMs) return kThrottled;
+    peer.failed = true;
+    peer.lastMs = nowMs;
     if (nowMs - issuedMs_ >= kCodeLifeMs) {
         // The code on the sheet has already moved on: a new one, and this try is not counted against it.
         issue(nowMs);
         return open_ ? kWrong : kClosed;
     }
     if (codeMatches(typed, code_)) {
-        failed_ = false;
-        spent_ = 0;
+        peer = Peer();
         issue(nowMs);
         return kPaired;
     }
-    if (++wrong_ >= kTriesPerCode) {
-        issue(nowMs);
-        if (++spent_ >= kSpentBeforeLock) {
-            spent_ = 0;
-            lockedUntilMs_ = nowMs + kLockMs;
-        }
+    if (++peer.wrong >= kTriesPerPeer) {
+        peer.wrong = 0;
+        int64_t lock = kLockMs;
+        for (int i = 0; i < peer.locks && lock < kPeerLockMaxMs; ++i) lock *= 2;
+        ++peer.locks;
+        peer.lockedUntilMs = nowMs + (lock < kPeerLockMaxMs ? lock : kPeerLockMaxMs);
     }
-    return open_ ? kWrong : kClosed;
+    return kWrong;
 }
 
 }  // namespace geode::viz::frame::link::pair

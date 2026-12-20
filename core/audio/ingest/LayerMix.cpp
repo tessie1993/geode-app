@@ -111,6 +111,8 @@ LayerMix::Alone LayerMix::takeAlone() {
     if (rate_ <= 0) return {};
     if (outRate_ <= 0) outRate_ = rate_;
     const int frames = render(block_.data(), kAloneBlockFrames, channels_, false);
+    // A block's worth at a far higher primary rate drains less than the layer writes: the bound holds here too.
+    trim();
     if (frames <= 0) return {};
     heardAlone_ = true;
     return {block_.data(), frames, channels_, outRate_};

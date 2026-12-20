@@ -37,16 +37,21 @@ internal class PlaybackFades(
 
     private var fadeJob: Job? = null
 
+    /** What the fade-out in flight will do when it lands; [release] does it early. */
+    private var pending: (() -> Unit)? = null
+
     /** Fades to silence, then runs [then] once the faded audio has reached the speaker. */
     private fun fadeOutThen(then: () -> Unit) {
         val durationMs = host.fadeMs
         fadeJob?.cancel()
         silenced = true
+        pending = then
         host.rampTo(false, durationMs)
         lateinit var self: Job
         self =
             scope.launch {
                 delay(durationMs + PlaybackEngine.sinkLagMs())
+                pending = null
                 then()
                 // `then()` (skipFaded's fade-in) may have started a new fadeJob; only clear our own.
                 if (fadeJob === self) fadeJob = null
@@ -57,6 +62,7 @@ internal class PlaybackFades(
     private fun fadeIn() {
         fadeJob?.cancel()
         fadeJob = null
+        pending = null
         silenced = false
         host.rampTo(true, host.fadeMs)
     }
@@ -91,5 +97,19 @@ internal class PlaybackFades(
 
     fun ensureAudibleAfterExternalPlay() {
         if (silenced && fadeJob?.isActive != true) fadeIn()
+    }
+
+    /**
+     * The session is going away while the player lives on in the service: finishes a fade-out in
+     * flight now and leaves the level at full, so nothing plays on in silence with no one to undo it.
+     */
+    fun release() {
+        fadeJob?.cancel()
+        fadeJob = null
+        pending?.also { pending = null }?.invoke()
+        if (silenced) {
+            silenced = false
+            host.rampTo(true, 0)
+        }
     }
 }

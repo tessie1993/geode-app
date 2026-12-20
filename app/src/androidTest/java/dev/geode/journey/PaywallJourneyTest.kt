@@ -8,7 +8,7 @@ import androidx.test.filters.LargeTest
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
 import dev.geode.BuildConfig
-import dev.geode.ui.MainActivity
+import dev.geode.ui.GeodeGameActivity
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
@@ -24,7 +24,7 @@ import org.junit.runner.RunWith
 @LargeTest
 @RunWith(AndroidJUnit4::class)
 class PaywallJourneyTest {
-    private val compose = createAndroidComposeRule<MainActivity>()
+    private val compose = createAndroidComposeRule<GeodeGameActivity>()
 
     @get:Rule
     val rules: RuleChain = RuleChain.outerRule(Onboarded()).around(compose)

@@ -7,7 +7,6 @@
 #include "viz/gl/GlProber.hpp"
 #include "viz/gl/Program.hpp"
 #include "viz/gl/ScenePrep.hpp"
-#include "util/Sha256.hpp"
 #include "util/Trace.hpp"
 
 #ifndef GL_COMPLETION_STATUS_KHR
@@ -24,19 +23,17 @@ thread_local ProgramStager* tCurrent = nullptr;
 
 // Parallel kicks still occupy driver threads and memory; more than this many at once buys nothing.
 constexpr int kMaxInFlight = 4;
-constexpr size_t kIdBytes = 16;
 
 double nowSeconds() {
     return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
-std::string idOf(const std::vector<ShaderStage>& stages) {
-    Sha256 digest;
-    for (const auto& stage : stages) {
-        digest.updateInt(stage.type);
-        digest.updateFramed(stage.source);
+bool sameStages(const std::vector<ShaderStage>& a, const std::vector<ShaderStage>& b) {
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); ++i) {
+        if (a[i].type != b[i].type || a[i].source != b[i].source) return false;
     }
-    return Sha256::hex(digest.digest(), kIdBytes);
+    return true;
 }
 
 }  // namespace
@@ -56,19 +53,25 @@ void ProgramStager::onContext(bool parallelCompile) {
 }
 
 ProgramStager::Entry& ProgramStager::entryFor(const std::vector<ShaderStage>& stages, bool cached) {
-    const std::string id = idOf(stages);
+    Entry* found = nullptr;
     for (auto& entry : entries_) {
-        if (entry.id == id) return entry;
+        if (sameStages(entry.stages, stages)) {
+            found = &entry;
+            break;
+        }
     }
-    Entry entry;
-    entry.id = id;
-    entry.stages = stages;
-    // The same key program::build uses, so staged and inline builds share binaries.
-    if (cached && cache_ && stages.size() == 2 && stages[0].type == GL_VERTEX_SHADER && stages[1].type == GL_FRAGMENT_SHADER) {
-        entry.cacheKey = cache_->keyFor(stages[0].source, stages[1].source);
+    if (!found) {
+        entries_.emplace_back();
+        found = &entries_.back();
+        found->stages = stages;
     }
-    entries_.push_back(std::move(entry));
-    return entries_.back();
+    // The same key program::build uses, so staged and inline builds share binaries. A pair first asked for uncached
+    // takes the key when a later request wants the cache.
+    if (cached && !found->cacheKey && cache_ && stages.size() == 2 && stages[0].type == GL_VERTEX_SHADER &&
+        stages[1].type == GL_FRAGMENT_SHADER) {
+        found->cacheKey = cache_->keyFor(stages[0].source, stages[1].source);
+    }
+    return *found;
 }
 
 GLuint ProgramStager::obtain(const std::vector<ShaderStage>& stages, std::string* error, bool* placeholder, bool cached) {
@@ -81,6 +84,7 @@ GLuint ProgramStager::obtain(const std::vector<ShaderStage>& stages, std::string
     if (!entry.ready.empty()) {
         const GLuint program = entry.ready.back();
         entry.ready.pop_back();
+        if (program == entry.unstored) storeOwed(entry);
         return program;
     }
     // One more copy wanted (a scene may build the same pair twice); the attempt cannot finish.
@@ -98,9 +102,21 @@ int ProgramStager::inFlightCount() const {
 
 bool ProgramStager::idle() const {
     for (const auto& entry : entries_) {
-        if (entry.queued > 0 || !entry.inFlight.empty()) return false;
+        if (entry.queued > 0 || !entry.inFlight.empty() || entry.unstored != 0) return false;
     }
     return true;
+}
+
+bool ProgramStager::building() const {
+    for (const auto& entry : entries_) {
+        if (entry.queued > 0 || !entry.inFlight.empty()) return true;
+    }
+    return false;
+}
+
+void ProgramStager::storeOwed(Entry& entry) {
+    cache_->store(*entry.cacheKey, entry.unstored);
+    entry.unstored = 0;
 }
 
 ProgramStager::Job ProgramStager::kick(const Entry& entry) const {
@@ -115,7 +131,10 @@ ProgramStager::Job ProgramStager::kick(const Entry& entry) const {
         glAttachShader(job.program, shader);
         job.shaders.push_back(shader);
     }
-    if (entry.cacheKey) cache_->markRetrievable(job.program);
+    if (entry.cacheKey) {
+        cache_->markRetrievable(job.program);
+        job.retrievable = true;
+    }
     // With the parallel extension none of these calls waits; the status queries in finish() would.
     glLinkProgram(job.program);
     return job;
@@ -154,43 +173,52 @@ void ProgramStager::finish(Entry& entry, Job job) {
         entry.queued = 0;
         return;
     }
-    if (entry.cacheKey) cache_->store(*entry.cacheKey, job.program);
+    if (job.retrievable && !entry.stored) {
+        entry.stored = true;
+        entry.unstored = job.program;
+    }
     entry.ready.push_back(job.program);
 }
 
 void ProgramStager::step(double nowS, double sliceS) {
-    // Collect what the driver finished in the background first: cheap, and it frees kick slots.
-    if (parallel_) {
-        for (auto& entry : entries_) {
-            for (size_t i = 0; i < entry.inFlight.size();) {
-                GLint done = GL_FALSE;
-                glGetProgramiv(entry.inFlight[i].program, GL_COMPLETION_STATUS_KHR, &done);
-                if (done == GL_FALSE) {
-                    ++i;
-                    continue;
-                }
-                Job job = entry.inFlight[i];
-                entry.inFlight.erase(entry.inFlight.begin() + static_cast<std::ptrdiff_t>(i));
-                if (!entry.failed) {
-                    finish(entry, job);
-                } else {
-                    ++progress_;
-                    for (const GLuint shader : job.shaders) glDeleteShader(shader);
-                    glDeleteProgram(job.program);
-                }
-            }
-        }
-    }
-    startQueued(nowS, sliceS);
+    BuildBudget budget;
+    budget.begin(nowS, sliceS);
+    if (parallel_) collectFinished(budget);
+    startQueued(budget);
+    if (!building()) storeFinished(budget);
     prober::drainErrors();
 }
 
-void ProgramStager::startQueued(double nowS, double sliceS) {
-    BuildBudget budget;
-    budget.begin(nowS, sliceS);
+void ProgramStager::collectFinished(BuildBudget& budget) {
+    for (auto& entry : entries_) {
+        for (size_t i = 0; i < entry.inFlight.size();) {
+            GLint done = GL_FALSE;
+            glGetProgramiv(entry.inFlight[i].program, GL_COMPLETION_STATUS_KHR, &done);
+            if (done == GL_FALSE) {
+                ++i;
+                continue;
+            }
+            if (entry.failed) {
+                const Job job = entry.inFlight[i];
+                entry.inFlight.erase(entry.inFlight.begin() + static_cast<std::ptrdiff_t>(i));
+                ++progress_;
+                for (const GLuint shader : job.shaders) glDeleteShader(shader);
+                glDeleteProgram(job.program);
+                continue;
+            }
+            if (!budget.allows(nowSeconds(), false)) return;
+            const Job job = entry.inFlight[i];
+            entry.inFlight.erase(entry.inFlight.begin() + static_cast<std::ptrdiff_t>(i));
+            finish(entry, job);
+            budget.spend(false);
+        }
+    }
+}
+
+void ProgramStager::startQueued(BuildBudget& budget) {
     for (auto& entry : entries_) {
         while (entry.queued > 0 && !entry.failed) {
-            if (entry.cacheKey && budget.allows(nowSeconds(), false)) {
+            if (entry.cacheKey && !entry.missed && budget.allows(nowSeconds(), false)) {
                 const GLuint cached = cache_->load(*entry.cacheKey);
                 budget.spend(false);
                 if (cached != 0) {
@@ -199,6 +227,7 @@ void ProgramStager::startQueued(double nowS, double sliceS) {
                     entry.queued--;
                     continue;
                 }
+                entry.missed = true;
             }
             const bool blocking = !parallel_;
             if (parallel_ && inFlightCount() >= kMaxInFlight) return;
@@ -212,6 +241,16 @@ void ProgramStager::startQueued(double nowS, double sliceS) {
                 entry.inFlight.push_back(job);
             }
         }
+    }
+}
+
+void ProgramStager::storeFinished(BuildBudget& budget) {
+    for (auto& entry : entries_) {
+        if (entry.unstored == 0) continue;
+        if (!budget.allows(nowSeconds(), false)) return;
+        storeOwed(entry);
+        budget.spend(false);
+        ++progress_;
     }
 }
 

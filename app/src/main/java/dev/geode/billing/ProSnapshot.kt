@@ -9,8 +9,10 @@ import dev.geode.pro.TrialState
  * A synchronous [FeatureGate] for the code outside the UI's injection graph: Cast, an export and the
  * auto-director feed, which must decide without waiting on the billing repository.
  *
- * Reads the same two prefs the repositories write, so a purchase or a trial is seen here the next
- * time they ask. Debug builds' fake billing writes the same cache, so the debug toggle reaches them too.
+ * Reads the same two prefs the repositories write, so a purchase, a revocation or a trial is seen
+ * here the next time they ask. Debug builds' fake billing writes the same cache, so the debug toggle
+ * reaches them too. The store is the app's own ([PrefsEntitlementStore.of]), so a cache that was
+ * restored or copied onto this installation is not Pro here either.
  */
 object ProSnapshot {
     // The cached purchase is re-verified on every read, by the same rule as PlayBillingRepository,
@@ -21,9 +23,15 @@ object ProSnapshot {
     fun gate(context: Context): FeatureGate {
         val prefs = PrefsEntitlementStore.open(context)
         val now = WallClock.SYSTEM.nowMs()
-        if (PrefsEntitlementStore(prefs).load().vouchesForPro(verifier::isGenuine)) return FeatureGate(Entitlement.Pro)
+        if (PrefsEntitlementStore.of(context).load().vouchesForPro(verifier::isGenuine)) return FeatureGate(Entitlement.Pro)
         val trialStore = PrefsTrialStore(prefs)
-        val trial = TrialState.at(trialStore.startedAtMs(), trialStore.endNoticeShown(), now, trialStore.lastSeenMs())
+        val startedAt = trialStore.startedAtMs()
+        val lastSeen = trialStore.lastSeenMs()
+        val trial = TrialState.at(startedAt, trialStore.endNoticeShown(), now, lastSeen)
+        if (startedAt != null) {
+            val seen = TrialState.lastSeenAfter(trial, startedAt, now, lastSeen)
+            if (seen > lastSeen) trialStore.saveLastSeen(seen)
+        }
         return if (trial is TrialState.Active) FeatureGate(Entitlement.Trial(trial.endsAtMs)) else FeatureGate.FREE
     }
 }

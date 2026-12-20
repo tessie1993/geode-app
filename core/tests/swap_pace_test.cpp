@@ -1,7 +1,7 @@
 // Host-side checks for core/stage/SwapPace: how the stage paces its swaps. Built and run by CI ("Native host tests")
 // with the system compiler; no GL.
 //
-// What is pinned: the rate the window is voted (the cap, none for Follow device or a cap that is not a rate), the swap
+// What is pinned: the rate the window is voted (the cap, none for no cap or a cap that is not a rate), the swap
 // interval Swappy is given for a cap, the frame's length in whole refresh periods with Swappy's own rounding, and the
 // presentation time each frame is drawn for (the pacer's time snapped to whole refresh periods, never two frames on one
 // refresh, two frames ahead where the pacer says none).
@@ -28,21 +28,19 @@ constexpr int64_t k60 = 16'666'667;
 constexpr int64_t k90 = 11'111'111;
 constexpr int64_t k120 = 8'333'333;
 
-// Red against: Follow device stated as a rate, a cap that is not a number stated as one, and a stated rate that is not
+// Red against: no cap stated as a rate, a cap that is not a number stated as one, and a stated rate that is not
 // the cap.
 void theVoteIsTheCapOrNothing() {
     check(frameRateHint(60.0f) == 60.0f && frameRateHint(45.0f) == 45.0f, "a cap is the rate the window is voted");
-    check(frameRateHint(static_cast<float>(geode::viz::frame::kLiveFpsFollow)) == 0.0f, "Follow device states none");
     check(frameRateHint(0.0f) == 0.0f && frameRateHint(-5.0f) == 0.0f, "no cap, or a negative one, states none");
     check(frameRateHint(NAN) == 0.0f && frameRateHint(INFINITY) == 0.0f, "a cap that is not a number states none");
 }
 
-// Red against: an interval rounded up (a 60 cap would be 59.99), Follow device given an interval (Swappy would pace
+// Red against: an interval rounded up (a 60 cap would be 59.99), no cap given an interval (Swappy would pace
 // it), and a cap that is not a rate given one.
 void theSwapIntervalIsOneFrameAtTheCap() {
     check(swapIntervalNs(60.0f) == 16'666'666, "60: one frame, rounded down");
     check(swapIntervalNs(30.0f) == 33'333'333 && swapIntervalNs(120.0f) == 8'333'333, "30 and 120");
-    check(swapIntervalNs(static_cast<float>(geode::viz::frame::kLiveFpsFollow)) == 0, "Follow device: none, so Swappy's pacing is off");
     check(swapIntervalNs(0.0f) == 0 && swapIntervalNs(NAN) == 0, "no cap: none");
 }
 
@@ -61,7 +59,7 @@ void aFrameSpansWholeRefreshPeriods() {
     check(periodsPerFrame(0, k90) == 1, "no interval: every refresh");
     check(periodsPerFrame(swapIntervalNs(60.0f), 0) == 1, "no period known: one");
     check(frameLengthNs(swapIntervalNs(60.0f), k90) == 2 * k90, "a frame's length is its periods");
-    check(frameLengthNs(0, k90) == k90, "Follow device: one refresh period of the mode the system runs");
+    check(frameLengthNs(0, k90) == k90, "no cap: one refresh period of the mode the system runs");
     check(frameLengthNs(swapIntervalNs(60.0f), 0) == 0, "no period known: no length");
 }
 
@@ -176,10 +174,18 @@ void theBudgetIsOneDescriptor() {
           "60 on a 90 Hz mode: its swap interval, two periods, the setting's own vote");
     const FrameBudget moved = frameBudget(60.0f, k120, true);
     check(moved.voteFps == at60.voteFps && moved.swapNs == at60.swapNs && moved.budgetNs == 2 * k120, "a new mode moves the budget, never the vote or the interval");
-    const FrameBudget follow = frameBudget(static_cast<float>(geode::viz::frame::kLiveFpsFollow), k90, true);
-    check(follow.swapNs == 0 && follow.voteFps == 0.0f && follow.budgetNs == k90, "Follow device: no interval, no vote, one period of whatever mode runs");
+    const FrameBudget uncapped = frameBudget(0.0f, k90, true);
+    check(uncapped.swapNs == 0 && uncapped.voteFps == 0.0f && uncapped.budgetNs == k90, "no cap: no interval, no vote, one period of whatever mode runs");
     const FrameBudget vsync = frameBudget(30.0f, k60, false);
-    check(vsync.swapNs == 0 && vsync.budgetNs == k60 && vsync.voteFps == 30.0f, "no Swappy: no interval, one frame per refresh, the vote still the setting's");
+    check(vsync.swapNs == 0 && vsync.budgetNs == 2 * k60 && vsync.voteFps == 30.0f, "no Swappy: no interval handed on, the frame as long, the vote still the setting's");
+    check(frameBudget(0.0f, k90, false).budgetNs == k90, "no Swappy, no cap: every vsync");
+    // Red against: a stage without Swappy drawing every vsync of a 120 Hz panel under a 30 fps setting.
+    constexpr int64_t t0 = 1'000'000'000;
+    check(vsyncDraws(t0, 0, 4 * k120, k120), "the first vsync draws");
+    check(!vsyncDraws(t0 + k120, t0, 4 * k120, k120) && !vsyncDraws(t0 + 3 * k120, t0, 4 * k120, k120), "30 on 120 Hz: the three vsyncs between are skipped");
+    check(vsyncDraws(t0 + 4 * k120, t0, 4 * k120, k120) && vsyncDraws(t0 + 4 * k120 - 300'000, t0, 4 * k120, k120), "the fourth draws, a jittered one too");
+    check(vsyncDraws(t0 + 9 * k120, t0, 4 * k120, k120), "a late vsync draws");
+    check(vsyncDraws(t0 + k60, t0, k60, k60) && vsyncDraws(t0 + k60, t0, 0, k60) && vsyncDraws(t0 + k60, t0, 2 * k60, 0), "a one-period frame, no budget or no period: every vsync");
     const FrameBudget unknown = frameBudget(60.0f, 0, true);
     check(unknown.budgetNs == 0 && unknown.swapNs == swapIntervalNs(60.0f), "no period known: no budget yet, the interval and vote already");
     check(frameBudget(60.0f, k90, true) == at60 && !(moved == at60), "equal settings on equal modes are equal descriptors");

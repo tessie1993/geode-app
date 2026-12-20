@@ -138,8 +138,8 @@ void main() {
     vec3 p = ro + rd * max(hitT, 0.0);
     if (hitT > 0.0) {
         vec3 n = bulbNormal(p, bulbEps(hitT));
-        rim = pow(1.0 - max(dot(n, -rd), 0.0), 2.5);
-        ao = bulbStepAO(used);
+        rim = pow(max(1.0 - max(dot(n, -rd), 0.0), 0.0), 2.5);
+        ao = clamp(1.0 - used / 96.0 * 1.3, 0.18, 1.0);
         fA = log2(max(trap.x, 1e-4)) * 2.2 - phase;
         fB = length(p) * 16.0 * dense - phase;
     }
@@ -169,7 +169,7 @@ void main() {
         col += tone(hue + 0.33 + esc) * lB * 0.55 * ao;
     }
     // The step glow (lib_shade): a halo where a ray crept along the crust, by Bloom.
-    col += tone(hue + 0.55) * 0.4 * shadeStepGlow(used, uSteps);
+    col += tone(hue + 0.55) * 0.4 * shadeStepGlow(used, 96.0);
 
     col *= 0.85 + 0.15 * swell;
     fragColor = vec4(grade(col), 1.0);

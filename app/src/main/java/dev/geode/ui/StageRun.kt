@@ -29,8 +29,10 @@ internal fun StageRunEffect(
     val activity = LocalContext.current.findActivity()
     val run = remember(view) { StageRun(view) }
     val inPip = VisualizerPipCoordinator.inPictureInPicture
+    val inMultiWindow = VisualizerPipCoordinator.inMultiWindow
     SideEffect {
         run.pip = inPip
+        run.multiWindow = inMultiWindow
         run.secondScreen = onSecondScreen
         run.restate()
     }
@@ -40,6 +42,7 @@ internal fun StageRunEffect(
                 // The mode is already set when a move into PiP pauses the Activity; the callback that
                 // tells Compose may come later.
                 run.pip = activity?.isInPictureInPictureMode ?: run.pip
+                run.multiWindow = activity?.isInMultiWindowMode ?: run.multiWindow
                 run.state = event.targetState
                 run.restate()
             }
@@ -59,6 +62,7 @@ private class StageRun(
 ) {
     var state = Lifecycle.State.INITIALIZED
     var pip = false
+    var multiWindow = false
     var secondScreen = false
     private var draws = false
     private var stated = -1
@@ -68,6 +72,7 @@ private class StageRun(
         if (state.isAtLeast(Lifecycle.State.STARTED)) flags = flags or SoundNative.STAGE_STARTED
         if (state.isAtLeast(Lifecycle.State.RESUMED)) flags = flags or SoundNative.STAGE_RESUMED
         if (pip) flags = flags or SoundNative.STAGE_PIP
+        if (multiWindow) flags = flags or SoundNative.STAGE_MULTI_WINDOW
         if (secondScreen) flags = flags or SoundNative.STAGE_SECOND_SCREEN
         if (flags == stated) return
         stated = flags

@@ -474,7 +474,8 @@ int admit(uint32_t peer, uint32_t bound, int prefix, uint32_t tv, int wants) {
     const bool forTv = (wants & kWantTv) != 0;
     const bool forLink = (wants & kWantLink) != 0;
     if (forTv && tv != 0 && peer == tv) return kReceiver;
-    if (prefix < 1 || prefix > 32) prefix = 24;
+    // No known prefix is no known subnet: nobody is on it.
+    if (prefix < 1 || prefix > 32) return kRefused;
     const uint32_t mask = prefix == 32 ? 0xFFFFFFFFu : ~(0xFFFFFFFFu >> prefix);
     const bool onSubnet = bound != 0 && siteLocal(peer) && siteLocal(bound) && (peer & mask) == (bound & mask);
     if (!onSubnet) return kRefused;

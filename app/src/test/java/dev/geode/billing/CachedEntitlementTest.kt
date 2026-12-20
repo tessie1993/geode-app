@@ -72,7 +72,9 @@ class CachedEntitlementTest {
         assertTrue("Play's empty cache is not a refund", first.vouchesForPro(keyed))
         assertEquals(99_000L, first.missingSinceMs)
 
-        assertSame(first, first.after(PlayAnswer.FullList(genuine = null), 99_000L + grace - 1))
+        val waiting = first.after(PlayAnswer.FullList(genuine = null), 99_000L + grace - 1)
+        assertTrue(waiting.vouchesForPro(keyed))
+        assertEquals("the mark stays where the first list put it", 99_000L, waiting.missingSinceMs)
         assertSame("errors do not run the wait out", first, first.after(PlayAnswer.NoAnswer, 99_000L + grace * 2))
 
         val after = first.after(PlayAnswer.FullList(genuine = null), 99_000L + grace)
@@ -92,10 +94,53 @@ class CachedEntitlementTest {
     }
 
     @Test
-    fun `a clock moved back restarts the wait and a free cache stays free`() {
-        val missing = owned.after(PlayAnswer.FullList(genuine = null), 99_000L)
-        assertEquals(50_000L, missing.after(PlayAnswer.FullList(genuine = null), 50_000L).missingSinceMs)
+    fun `a clock moved back does not start the wait again`() {
+        val grace = CachedEntitlement.REVOKE_GRACE_MS
+        val start = 10 * grace
+        var cache = owned.after(PlayAnswer.FullList(genuine = null), start)
+        // Most of the day goes by, then the clock is set back to before the first list, again and again.
+        cache = cache.after(PlayAnswer.FullList(genuine = null), start + grace - 1_000L)
+        repeat(3) {
+            cache = cache.after(PlayAnswer.FullList(genuine = null), start - grace)
+            assertTrue("the time already waited is not undone, nor is Pro taken early", cache.vouchesForPro(keyed))
+            cache = cache.after(PlayAnswer.FullList(genuine = null), start - grace + 400L)
+        }
+        assertFalse("the last of the day, by a clock that ran, ends it", cache.owned)
+    }
+
+    @Test
+    fun `a rolled back clock held still buys nothing either`() {
+        val grace = CachedEntitlement.REVOKE_GRACE_MS
+        val first = owned.after(PlayAnswer.FullList(genuine = null), 5 * grace)
+        val back = first.after(PlayAnswer.FullList(genuine = null), 2 * grace)
+        assertTrue(back.vouchesForPro(keyed))
+        assertFalse(back.after(PlayAnswer.FullList(genuine = null), 3 * grace).owned)
         assertFalse(CachedEntitlement.NONE.after(PlayAnswer.FullList(genuine = null), 5L).owned)
+    }
+
+    @Test
+    fun `only a refund from the backend takes Pro away, and that purchase grants nothing after`() {
+        val token = "token-of-the-refunded-purchase"
+        val bought = owned.copy(purchaseJson = """{"productId":"${BillingRepository.PRO_PRODUCT_ID}","purchaseToken":"$token"}""")
+        for (answer in listOf(ServerAnswer.NO_ANSWER, ServerAnswer.NOT_ENTITLED, ServerAnswer.ENTITLED)) {
+            assertSame("$answer", bought, bought.after(answer, token, 9_000L))
+        }
+        val refunded = bought.after(ServerAnswer.REFUNDED, token, 9_000L)
+        assertFalse(refunded.owned)
+        assertTrue(refunded.refuses(token))
+        assertFalse(refunded.refuses("another-purchase-token"))
+        assertFalse("the token itself is not kept", token in refunded.refundedToken)
+
+        val stillListed = refunded.after(PlayAnswer.FullList(genuine = null), 10_000L)
+        assertTrue("Play's lists do not forget it", stillListed.refuses(token))
+        assertFalse("the backend taking it back does", refunded.after(ServerAnswer.ENTITLED, token, 11_000L).refuses(token))
+    }
+
+    @Test
+    fun `a refund of an earlier purchase leaves Pro bought again`() {
+        val refunded = owned.after(ServerAnswer.REFUNDED, "the-first-purchase-token", 9_000L)
+        assertTrue(refunded.vouchesForPro(keyed))
+        assertTrue(refunded.refuses("the-first-purchase-token"))
     }
 
     @Test

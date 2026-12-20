@@ -130,7 +130,18 @@ void stampsPerLine() {
     check(bytes <= kMaxLyricsTextBytes, "the timed text stays within the budget");
 }
 
+// #1559: lyrics embedded in a track's tags are as long as the file says; the C ABI takes no more than a lyrics file.
+void inputLimit() {
+    std::string text(static_cast<size_t>(GEODE_LYRICS_MAX_BYTES), 'a');
+    check(geode_lyrics_parse(text.data(), static_cast<int>(text.size()), nullptr, 0) > 0, "a text at the limit is read");
+    text += 'a';
+    check(geode_lyrics_parse(text.data(), static_cast<int>(text.size()), nullptr, 0) == 0, "a longer text is no lyrics");
+    char out[4] = {'x', 'x', 'x', 'x'};
+    check(geode_lyrics_parse(text.data(), static_cast<int>(text.size()), out, 4) == 0 && out[0] == '\0', "and writes an empty text");
+}
+
 int main() {
+    inputLimit();
     timedLines();
     stamps();
     stampsPerLine();

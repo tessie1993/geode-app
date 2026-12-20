@@ -162,17 +162,19 @@ int64_t LiveServer::nowMs() {
     return static_cast<int64_t>(now.tv_sec) * 1000 + now.tv_nsec / 1'000'000;
 }
 
-LiveServer::LiveServer(std::string boundDotted, uint32_t bound, int prefix, LiveHttp::Answer answer)
+LiveServer::LiveServer(std::string boundDotted, uint32_t bound, int prefix, LiveHttp::Answer answer,
+                       std::function<void(bool)> link)
     : boundDotted_(std::move(boundDotted)),
       bound_(bound),
       prefix_(prefix),
       segments_(&LiveServer::nowMs),
-      http_(segments_, randomToken(), std::move(answer), &LiveServer::nowMs, [this](std::string_view typed, int64_t now) {
+      http_(segments_, randomToken(), std::move(answer), &LiveServer::nowMs, [this](uint32_t peer, std::string_view typed, int64_t now) {
           // The process's one pairing, the same the sheet reads its code from; the path it writes is LiveHttp's.
           char path[GEODE_LINK_TOKEN_CHARS + 3];
-          return geode_link_pair_try(std::string(typed).c_str(), now, http_.token().c_str(), path,
+          return geode_link_pair_try(peer, std::string(typed).c_str(), now, http_.token().c_str(), path,
                                      static_cast<int>(sizeof path));
-      }) {}
+      }),
+      link_(std::move(link)) {}
 
 LiveServer::~LiveServer() { stop(); }
 
@@ -241,11 +243,13 @@ void LiveServer::halt() {
     for (std::thread& worker : workers_)
         if (worker.joinable()) worker.join();
     workers_.clear();
-    for (Accepted& waiting : queue_) {
-        perAddress_.release(waiting.address);
-        closeFd(waiting.fd);
+    for (std::deque<Accepted>* queue : {&receivers_, &browsers_}) {
+        for (Accepted& waiting : *queue) {
+            perAddress_.release(waiting.address);
+            closeFd(waiting.fd);
+        }
+        queue->clear();
     }
-    queue_.clear();
     closeFd(listenFd_);
     closeFd(wake_[0]);
     closeFd(wake_[1]);
@@ -254,6 +258,11 @@ void LiveServer::halt() {
 void LiveServer::admit(uint32_t tv, int wants) {
     tv_.store(tv);
     wants_.store(wants);
+    // Before this only who may connect next changed: a browser already on the feed or on WebRTC played on after
+    // "Show on a computer" was switched off.
+    const bool link = (wants & share::kWantLink) != 0;
+    http_.setLink(link);
+    if (link_) link_(link);
     // A code to type exists only while a browser link is wanted; a stopped server opens none (lock_: not
     // while halt() closes it).
     std::lock_guard<std::mutex> hold(lock_);
@@ -304,11 +313,12 @@ void LiveServer::take(int fd, uint32_t address) {
     if (prepare(fd)) {
         try {
             std::lock_guard<std::mutex> hold(lock_);
-            if (inFlight_ < kWorkers + kQueue) {
-                queue_.push_back({fd, address, peer, nowMs() + kConnectionMs});
-                ++inFlight_;
-                queued = true;
-            } else {
+            const bool reserve = (wants_.load() & share::kWantTv) != 0;
+            // Admitted last: a push that throws has taken no place.
+            (peer == share::kReceiver ? receivers_ : browsers_).push_back({fd, address, peer, nowMs() + kConnectionMs});
+            queued = budget_.tryAdmit(peer, reserve);
+            if (!queued) {
+                (peer == share::kReceiver ? receivers_ : browsers_).pop_back();
                 overflow_.fetch_add(1);
             }
         } catch (...) {
@@ -323,6 +333,17 @@ void LiveServer::take(int fd, uint32_t address) {
     ready_.notify_one();
 }
 
+bool LiveServer::next(Accepted& client) {
+    const bool reserve = (wants_.load() & share::kWantTv) != 0;
+    for (std::deque<Accepted>* queue : {&receivers_, &browsers_}) {
+        if (queue->empty() || !budget_.tryServe(queue->front().peer, reserve)) continue;
+        client = queue->front();
+        queue->pop_front();
+        return true;
+    }
+    return false;
+}
+
 void LiveServer::workLoop() {
     util::setThreadNice(util::kDefaultNice);
     try {
@@ -330,14 +351,14 @@ void LiveServer::workLoop() {
             Accepted client = {};
             {
                 std::unique_lock<std::mutex> hold(lock_);
-                ready_.wait(hold, [this] { return stopping_.load() || !queue_.empty(); });
-                if (stopping_.load()) return;   // halt() closes what still waits
-                client = queue_.front();
-                queue_.pop_front();
+                bool taken = false;
+                ready_.wait(hold, [&] { return stopping_.load() || (taken = next(client)); });
+                if (!taken) return;   // stopping: halt() closes what still waits
             }
             serve(client);
             std::lock_guard<std::mutex> hold(lock_);
-            --inFlight_;
+            budget_.served(client.peer);
+            budget_.release(client.peer);
         }
     } catch (...) {
         // A lock that fails: this worker ends, the others serve on.
@@ -346,8 +367,11 @@ void LiveServer::workLoop() {
 
 void LiveServer::serve(const Accepted& client) {
     SocketConnection connection(client.fd, wake_[0], stopping_);
+    // A browser let in while the link was shared and not yet served when it ended is closed unread.
+    const bool revoked = client.peer == share::kBrowser && (wants_.load() & share::kWantLink) == 0;
     // Only a file the TV itself got counts: the shell asks by it whether the TV still plays.
-    if (http_.serve(connection, client.deadlineMs) && client.peer == share::kReceiver) lastReceiverFetch_.store(nowMs());
+    const bool served = !revoked && http_.serve(connection, client.deadlineMs, client.address);
+    if (served && client.peer == share::kReceiver) lastReceiverFetch_.store(nowMs());
     ::close(client.fd);
     perAddress_.release(client.address);
 }

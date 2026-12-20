@@ -15,8 +15,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,11 +35,8 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -52,14 +47,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -67,7 +59,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -83,16 +74,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -100,7 +87,6 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.R
-import dev.geode.billing.FakePurchaseOutcome
 import dev.geode.pro.BillingError
 import dev.geode.pro.FreeTier
 import dev.geode.pro.PaywallTrigger
@@ -142,15 +128,8 @@ fun PaywallHost(reducedMotion: Boolean) {
     if (!state.visible) return
     val context = LocalContext.current
     val shareForStyle: () -> Unit = { if (shareApp(context)) viewModel.keepStyleForShare() }
-    val debugActions =
-        DebugActions(
-            onOwnedChange = viewModel::setDebugOwned,
-            onOutcomeChange = viewModel::setDebugOutcome,
-            onCompletePending = viewModel::completeDebugPending,
-            onTesterCode = viewModel::enterTesterCode,
-        )
     if (state.highlighted == ProFeature.PREMIUM_STYLES) {
-        StylePaywallSheet(state, viewModel, debugActions, shareForStyle)
+        StylePaywallSheet(state, viewModel, shareForStyle)
     } else {
         Dialog(
             onDismissRequest = viewModel::dismiss,
@@ -164,7 +143,7 @@ fun PaywallHost(reducedMotion: Boolean) {
                 onRetry = viewModel::retry,
                 onStartTrial = viewModel::startTrial,
                 onClose = viewModel::dismiss,
-                debugActions = debugActions,
+                debugPanel = { BillingDebugPanel() },
                 onShareForStyle = shareForStyle,
             )
         }
@@ -185,7 +164,6 @@ fun PaywallHost(reducedMotion: Boolean) {
 private fun StylePaywallSheet(
     state: PaywallUiState,
     viewModel: PaywallViewModel,
-    debugActions: DebugActions,
     onShareForStyle: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -211,19 +189,12 @@ private fun StylePaywallSheet(
             onRetry = viewModel::retry,
             onStartTrial = viewModel::startTrial,
             onClose = close,
-            debugActions = debugActions,
+            debugPanel = { BillingDebugPanel() },
             onShareForStyle = onShareForStyle,
             asSheet = true,
         )
     }
 }
-
-class DebugActions(
-    val onOwnedChange: (Boolean) -> Unit,
-    val onOutcomeChange: (FakePurchaseOutcome) -> Unit,
-    val onCompletePending: () -> Unit,
-    val onTesterCode: (String) -> Boolean = { false },
-)
 
 /**
  * The paywall itself: stateless, so previews and screenshot tests can drive every state.
@@ -241,7 +212,7 @@ fun PaywallScreen(
     onRetry: () -> Unit,
     onStartTrial: () -> Unit,
     onClose: () -> Unit,
-    debugActions: DebugActions? = null,
+    debugPanel: @Composable () -> Unit = {},
     onShareForStyle: () -> Unit = {},
     asSheet: Boolean = false,
 ) {
@@ -286,10 +257,7 @@ fun PaywallScreen(
                             OfferContent(state, onRestore, onStartTrial, onShareForStyle)
                         }
                     }
-                    if (state.debug != null && debugActions != null) {
-                        Spacer(Modifier.height(24.dp))
-                        DebugPanel(state.debug, debugActions)
-                    }
+                    debugPanel()
                     Spacer(Modifier.height(24.dp))
                 }
             }
@@ -537,6 +505,7 @@ private fun errorText(error: BillingError): Int =
         BillingError.BILLING_UNAVAILABLE -> R.string.pro_error_unavailable
         BillingError.NETWORK -> R.string.pro_error_network
         BillingError.PRODUCT_UNAVAILABLE -> R.string.pro_error_product
+        BillingError.PAYMENT_DECLINED -> R.string.pro_error_declined
         BillingError.UNKNOWN -> R.string.pro_error_unknown
     }
 
@@ -753,52 +722,6 @@ private fun OwnedContent(onDone: () -> Unit) {
     }
 }
 
-@Composable
-private fun DebugPanel(
-    debug: DebugBillingUiState,
-    actions: DebugActions,
-) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .border(1.dp, ProColors.error.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(stringResource(R.string.pro_debug_title), style = MaterialTheme.typography.titleSmall, color = ProColors.error)
-        if (!debug.unlocked) {
-            TesterCodeField(actions.onTesterCode)
-            return@Column
-        }
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = MIN_TOUCH)
-                .toggleable(value = debug.owned, role = Role.Switch, onValueChange = actions.onOwnedChange),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(stringResource(R.string.pro_debug_owned), Modifier.weight(1f), color = Color.White)
-            Switch(checked = debug.owned, onCheckedChange = null)
-        }
-        Text(stringResource(R.string.pro_debug_next), style = MaterialTheme.typography.labelMedium, color = ProColors.muted)
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        ) {
-            FakePurchaseOutcome.entries.forEach { outcome ->
-                FilterChip(
-                    selected = debug.nextOutcome == outcome,
-                    onClick = { actions.onOutcomeChange(outcome) },
-                    label = { Text(outcome.name.lowercase().replace('_', ' '), style = MaterialTheme.typography.labelSmall) },
-                )
-            }
-        }
-        if (debug.hasPending) {
-            OutlinedButton(onClick = actions.onCompletePending) { Text(stringResource(R.string.pro_debug_complete_pending)) }
-        }
-    }
-}
-
 /**
  * Opens the share sheet with the app's store link. True once it opened: Android cannot report whether
  * anything was posted, so that is what earns the share bonus.
@@ -820,30 +743,6 @@ private fun shareApp(context: Context): Boolean {
 
 /** The Play listing, named by the store build's id (debug and sideload ids carry `.debug`). */
 private const val PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com.beatrealms3d.app"
-
-/** A debug or sideload build's tester code: the only way to Pro there before the debug controls open. */
-@Composable
-private fun TesterCodeField(onSubmit: (String) -> Boolean) {
-    var code by remember { mutableStateOf("") }
-    var wrong by remember { mutableStateOf(false) }
-    val submit = { wrong = !onSubmit(code) }
-    OutlinedTextField(
-        value = code,
-        onValueChange = {
-            code = it
-            wrong = false
-        },
-        label = { Text(stringResource(R.string.pro_debug_code_label)) },
-        isError = wrong,
-        supportingText = if (wrong) ({ Text(stringResource(R.string.pro_debug_code_wrong)) }) else null,
-        singleLine = true,
-        visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { submit() }),
-        modifier = Modifier.fillMaxWidth(),
-    )
-    OutlinedButton(onClick = { submit() }, enabled = code.isNotBlank()) { Text(stringResource(R.string.pro_debug_code_unlock)) }
-}
 
 /**
  * The hero: a stand-in for the visualizer drawn in Compose, a ring of spectrum bars over drifting

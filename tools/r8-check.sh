@@ -26,7 +26,7 @@ renamed=$(awk '/^[^ \t#].* -> .*:$/ { to = $NF; sub(/:$/, "", to); if ($1 != to)
 [ "$renamed" -ge 100 ] || fail "$mapping renames only $renamed classes: R8 did not obfuscate the $variant build"
 echo "R8 renamed $renamed classes."
 
-test -f "$usage" || fail "No R8 usage.txt at $usage: the $variant build was not shrunk"
+test -s "$usage" || fail "No R8 usage.txt at $usage: the $variant build was not shrunk"
 awk -v classes="androidx.work.impl.WorkDatabase_Impl dev.geode.cast.CastOptionsProvider dev.geode.widget.WidgetTransportAction dev.geode.widget.WidgetStyleAction" '
   BEGIN { split(classes, c, " "); for (i in c) want[c[i]] = 1 }
   /^[^ \t]/ { cls = $0; sub(/:$/, "", cls); if ($0 !~ /:$/ && cls in want) { print "::error::R8 removed " cls; bad = 1 } next }
@@ -40,7 +40,7 @@ moved=$(awk '$1 ~ /^dev\.geode\.engine\.bridge\.[A-Za-z0-9_]*Native$/ && $2 == "
 SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK location not set}}"
 DEXDUMP=$(find "$SDK_ROOT/build-tools" -maxdepth 2 -name dexdump | sort -V | tail -n 1)
 test -n "$DEXDUMP" || fail "dexdump not found under $SDK_ROOT/build-tools"
-NM=$(find "$SDK_ROOT/ndk" -path '*/toolchains/llvm/prebuilt/*/bin/llvm-nm' 2>/dev/null | sort -V | tail -n 1)
+NM=$(find "$SDK_ROOT/ndk" -path '*/toolchains/llvm/prebuilt/*/bin/llvm-nm' 2>/dev/null | sort -V | tail -n 1 || true)
 NM=${NM:-$(command -v llvm-nm || command -v nm)}
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/r8-check.XXXXXX")
 trap 'rm -rf "$work"' EXIT

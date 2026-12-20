@@ -3,7 +3,6 @@ package dev.geode.ui
 import android.Manifest
 import android.app.Activity
 import android.content.Context
-import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.os.Build
@@ -24,7 +23,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import dev.geode.R
 import dev.geode.audio.PlaybackCaptureService
 
@@ -52,7 +50,8 @@ fun rememberExternalCaptureLauncher(
 ): ExternalCaptureLauncher {
     val context = LocalContext.current
     val currentOnStarted by rememberUpdatedState(onStarted)
-    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val askNotifications =
+        rememberNotificationAsk(R.string.capture_notification_permission_title, R.string.capture_notification_permission_body)
     val projection =
         rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             val data = result.data
@@ -61,9 +60,9 @@ fun rememberExternalCaptureLauncher(
             } else if (!PlaybackCaptureService.start(context, result.resultCode, data)) {
                 viewModel.noteExternalAudioStartFailed()
             } else {
-                if (!CaptureDisclosure.notificationsAsked && !context.granted(Manifest.permission.POST_NOTIFICATIONS)) {
+                if (!CaptureDisclosure.notificationsAsked) {
                     CaptureDisclosure.notificationsAsked = true
-                    notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    askNotifications()
                 }
                 currentOnStarted()
             }
@@ -187,6 +186,3 @@ private fun Context.screenCaptureIntent() =
             manager.createScreenCaptureIntent()
         }
     }
-
-private fun Context.granted(permission: String): Boolean =
-    ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED

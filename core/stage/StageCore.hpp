@@ -33,6 +33,7 @@ enum StageCommand : uint16_t {
     kStageService = 11,    // LastWins: the client has work for the stage thread (StageClient::service)
     kStageTrim = 12,       // LastWins: the system wants memory back (Lifecycle::trimRequested)
     kStageVsync = 13,      // LastWins, from the stage's own Choreographer: the vsync StagePort::wakeAtVsync asked for
+    kStageRedrawSync = 14, // Ordered: t = sequence, acknowledged after the next frame, or at once when none can be drawn
 };
 
 // What the pacer knows before a frame (StagePort::paceTimes).
@@ -42,7 +43,7 @@ struct PaceTimes {
     // The refresh period of the display mode running, as the platform reports it; 0: not known.
     int64_t periodNs = 0;
     // Swappy holds each frame to its slot inside the swap. False: nothing in the swap does, so the platform's vsync
-    // (Choreographer, wakeAtVsync) paces the stage, one frame per vsync, and desiredNs is that vsync's presentation time.
+    // (Choreographer, wakeAtVsync) paces the stage on the vsyncs its rate lands on, and desiredNs is that vsync's presentation time.
     bool swapPaces = false;
 };
 
@@ -76,6 +77,8 @@ public:
     virtual int64_t nowNs() = 0;
     // Every hand-over up to this sequence number is applied: its sender may stop waiting.
     virtual void windowApplied(int64_t sequence) = 0;
+    // A synchronous redraw request is complete. Default keeps the pure host port small; Android overrides it.
+    virtual void redrawApplied(int64_t sequence) { static_cast<void>(sequence); }
     // One paced frame's work against the `targetNs` budget (ADPF's target and actual work duration): the draw on the stage
     // thread took `cpuNs`, never the swap's wait; `gpuNs` is the GPU time the pacer measured for the frame before (0: not
     // known); `startNs` is when the draw began, CLOCK_MONOTONIC.
@@ -130,6 +133,7 @@ private:
     bool paces() const;
     void runActions();
     void acknowledge();
+    void acknowledgeRedraw();
     Outcome execute(const Action& action);
     bool draw(float pacedFps, float capFps, int64_t presentNs, int64_t& drawNs);
     void voteRate(bool on);
@@ -149,10 +153,14 @@ private:
     bool swapPaces_ = false;
     // The last drawn frame's presentation time, 0 since a start.
     int64_t lastShownNs_ = 0;
+    // Without Swappy: the presentation time of the vsync the last frame was drawn on, 0 since a start.
+    int64_t lastVsyncNs_ = 0;
     FrameRecorder recorder_;
     bool serviceDue_ = false;
     int64_t seenSeq_ = 0;
     int64_t appliedSeq_ = 0;
+    int64_t seenRedrawSeq_ = 0;
+    int64_t appliedRedrawSeq_ = 0;
     bool unsettled_ = false;
 
     std::atomic<uint32_t> state_{0};

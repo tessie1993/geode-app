@@ -126,7 +126,53 @@ void cAbiHandsOverTheWireText() {
 
 }  // namespace
 
+// #1542: a file is refused by its length, by its entries and by its wire text, each before the next is built.
+void limitsRefuseTheWholeFile() {
+    using geode::library::kMaxPlaylistBytes;
+    using geode::library::kMaxPlaylistEntries;
+    using geode::library::playlistWire;
+    const auto refused = [](const Playlist& p) { return !p.ok && p.entries.empty() && !p.why.empty(); };
+
+    std::string m3u = "#EXTM3U\n";
+    for (size_t i = 0; i < kMaxPlaylistEntries; ++i) m3u += "a\n";
+    check(parsePlaylist("x.m3u", m3u).entries.size() == kMaxPlaylistEntries, "an m3u of the most entries reads");
+    check(refused(parsePlaylist("x.m3u", m3u + "a\n")), "one more entry is refused");
+    check(parsePlaylist("x.m3u", m3u + "\n#comment\n\n").ok, "lines that are no entry do not count");
+
+    std::string pls = "[playlist]\n";
+    for (size_t i = 1; i <= kMaxPlaylistEntries; ++i) pls += "File" + std::to_string(i) + "=a\n";
+    check(parsePlaylist("x.pls", pls).entries.size() == kMaxPlaylistEntries, "a pls of the most entries reads");
+    check(refused(parsePlaylist("x.pls", pls + "File0=a\n")), "one more file is refused");
+    std::string titles = "[playlist]\n";
+    for (size_t i = 0; i < kMaxPlaylistEntries + 2; ++i) titles += "Title" + std::to_string(i) + "=a\n";
+    check(refused(parsePlaylist("x.pls", titles)), "titles with no file are counted too");
+
+    std::string xspf = "<playlist><trackList>";
+    for (size_t i = 0; i < kMaxPlaylistEntries; ++i) xspf += "<track><location>a</location></track>";
+    check(parsePlaylist("x.xspf", xspf + "</trackList></playlist>").entries.size() == kMaxPlaylistEntries,
+          "an xspf of the most tracks reads");
+    check(refused(parsePlaylist("x.xspf", xspf + "<track><location>a</location></track></trackList></playlist>")),
+          "one more track is refused");
+
+    std::string big = "#EXTM3U\n" + std::string(kMaxPlaylistBytes, 'a');
+    check(refused(parsePlaylist("x.m3u", big)), "a file over the byte limit is refused");
+    big.resize(kMaxPlaylistBytes);
+    check(parsePlaylist("x.m3u", big).entries.size() == 1, "one at the limit reads");
+
+    Playlist wide;
+    wide.ok = true;
+    wide.entries.assign(4, {std::string(geode::library::kMaxPlaylistWireBytes / 4, 'a'), "", kUnknownDuration, ""});
+    const std::string wire = playlistWire(wide);
+    check(wire.rfind("E\x1f", 0) == 0 && wire.find('\x1e') == std::string::npos, "a wire text over its limit is the refusal alone");
+
+    char out[64];
+    const std::string over(static_cast<size_t>(GEODE_PLAYLIST_MAX_BYTES) + 1, '\n');
+    geode_playlist_parse("x.m3u", reinterpret_cast<const unsigned char*>(over.data()), static_cast<int>(over.size()), out, sizeof out);
+    check(out[0] == 'E', "the C ABI refuses a longer input");
+}
+
 int main() {
+    limitsRefuseTheWholeFile();
     m3uKeepsTitlesAndDurationsPerEntry();
     m3uWithoutAHeaderOrNameUsesTheFileName();
     plsIsOrderedByItsNumbers();

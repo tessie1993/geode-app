@@ -349,6 +349,30 @@ void testQueueBoundedUnderDrift() {
     CHECK(jumps >= 3 && jumps <= 12, "drift is dropped in a few trims, got %d", jumps);
 }
 
+// Alone, a block is at most kAloneBlockFrames at the primary's last rate: at a rate far above the mic's that
+// drains less than the mic writes, and the queue grew without limit.
+void testQueueBoundedAlone() {
+    Feed feed;
+    constexpr int kPrimaryRate = 8000000;
+    for (int f = 0; f < 4; ++f) {
+        feed.writePrimary(800, 0.0f, kPrimaryRate);
+        feed.frame();
+    }
+    float worst = 0.0f;
+    size_t seen = feed.left.size();
+    for (int f = 0; f < 600; ++f) {
+        feed.writeLayer(800, 48000);
+        feed.frame();
+        if (f < 60 || feed.left.size() == seen) continue;
+        seen = feed.left.size();
+        worst = std::fmax(worst, ramp(feed.layerWritten) - feed.left.back());
+    }
+    CHECK(feed.mix.heardAlone() && feed.aloneRate == kPrimaryRate, "the mic alone at the primary's rate, got %d",
+          feed.aloneRate);
+    const float limit = static_cast<float>(LayerMix::kMaxSeconds * 48000.0 + 2048.0) * kRampStep;
+    CHECK(worst > 0.0f && worst <= limit, "alone, the mic trails by %g, limit %g", worst, limit);
+}
+
 void testMonoLayerRingAndStereoMic() {
     // A one-channel layer ring under a stereo primary: its channel goes to both.
     Feed mono(1);
@@ -405,6 +429,7 @@ int main() {
     testPauseAndResume();
     testEpochs();
     testQueueBoundedUnderDrift();
+    testQueueBoundedAlone();
     testMonoLayerRingAndStereoMic();
     testCAbi();
     if (failures) {

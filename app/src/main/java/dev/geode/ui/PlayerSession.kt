@@ -3,15 +3,16 @@ package dev.geode.ui
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import dev.geode.audio.CaptureFailure
+import dev.geode.cast.CastMirror
 import dev.geode.data.AutoVisualsPrefsStore
 import dev.geode.data.BackgroundPrefsStore
-import dev.geode.data.DeviceTrackQuery
 import dev.geode.data.EditorProjectStore
 import dev.geode.data.FavouritesRepository
 import dev.geode.data.FilePresetRepository
@@ -47,6 +48,7 @@ import dev.geode.data.persistGrant
 import dev.geode.data.prefs.PrefsSettingsRepository
 import dev.geode.data.releaseGrant
 import dev.geode.editor.ProjectId
+import dev.geode.engine.bridge.DirectorNative
 import dev.geode.engine.bridge.IngestNative
 import dev.geode.engine.bridge.ParamsNative
 import dev.geode.engine.bridge.SoundNative
@@ -54,7 +56,9 @@ import dev.geode.export.ExportAspect
 import dev.geode.export.ExportCodec
 import dev.geode.export.ExportRange
 import dev.geode.export.ExportRun
+import dev.geode.export.PickedOutput
 import dev.geode.export.SceneFactory
+import dev.geode.export.StudioClips
 import dev.geode.geodeContainer
 import dev.geode.model.DeviceTrack
 import dev.geode.model.LibraryTrack
@@ -75,6 +79,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -83,6 +88,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
@@ -207,7 +213,10 @@ class PlayerSession internal constructor(
             vizStateStore,
             object : VisualSettingsController.Host {
                 override val presetMorphSeconds: Float get() = container.visuals.value.value.presetMorphSeconds
+
+                override val customShadersAllowed: Boolean get() = allowsCustomShaders()
             },
+            ::basicsOfLook,
         )
 
     val player: Player = playback.player
@@ -345,6 +354,9 @@ class PlayerSession internal constructor(
 
     private var playerListener: Player.Listener? = null
 
+    // One pending pass for the idle poll: a player event, a capture or mic change, the app coming back on screen.
+    private val pollWake = Channel<Unit>(Channel.CONFLATED)
+
     private fun refresh() {
         val uri = player.currentMediaItem?.localConfiguration?.uri
         // While another app is the source and its session is followed, the playhead shown is its.
@@ -408,8 +420,11 @@ class PlayerSession internal constructor(
 
                 override fun updateViz(transform: (VizUiState) -> VizUiState) = _vizState.update(transform)
 
+                // Auto holds while nobody sees the visual: the app stopped and no cast showing it.
                 override val soundPlaying: Boolean
-                    get() = soundPlaying(_uiState.value.isPlaying, externalAudio.value, captureController.micState.value)
+                    get() =
+                        (uiStarted || CastMirror.streaming.value) &&
+                            soundPlaying(_uiState.value.isPlaying, externalAudio.value, captureController.micState.value)
 
                 // Auto-visuals only cycles through styles the user may keep; it never opens the
                 // paywall on its own.
@@ -506,16 +521,6 @@ class PlayerSession internal constructor(
 
     fun playTrack(uri: String) = queueController.playTrack(uri)
 
-    /** Voice search: the library matches for [query] as a queue, or everything when the query is blank. */
-    fun playFromSearch(query: String) {
-        scope.launch {
-            val all = withContext(Dispatchers.IO) { DeviceTrackQuery.query(application) }
-            val matches = LibraryBrowse.search(all, query)
-            val queue = matches.map(PlaybackQueue::queueTrack)
-            if (queue.isNotEmpty()) playFrom(queue, queue.first().uri)
-        }
-    }
-
     fun playFrom(
         tracks: List<QueueTrack>,
         startUri: String,
@@ -531,10 +536,11 @@ class PlayerSession internal constructor(
      */
     fun openAudio(
         uri: Uri,
+        readGrantDelivered: Boolean,
         onResult: (Boolean) -> Unit,
     ) {
         scope.launch {
-            val inspection = container.openedAudio.inspect(uri)
+            val inspection = container.openedAudio.inspect(uri, readGrantDelivered)
             if (inspection !is OpenedAudioSource.Inspection.Playable) {
                 onResult(false)
                 return@launch
@@ -582,6 +588,16 @@ class PlayerSession internal constructor(
 
     /** What a refused style does: the provider opens the paywall. */
     internal var onStyleLocked: () -> Unit = {}
+
+    /**
+     * The Pro gate for a preset's custom shader, the shader code editor's, set by the provider like
+     * [allowsStyle]; open until set. Asked where the shader is handed to the stage, so every way a
+     * preset is applied (a tap, a template, Auto, Randomize) passes it.
+     */
+    internal var allowsCustomShaders: () -> Boolean = { true }
+
+    /** What a preset applied without its shader does: the provider opens the paywall. */
+    internal var onCustomShaderLocked: () -> Unit = {}
 
     /**
      * The entitlement's export limits for a recording (Record's cap), set by the provider like
@@ -640,11 +656,18 @@ class PlayerSession internal constructor(
         liquidModeState.value = mode
     }
 
-    fun applyPreset(preset: Preset) {
+    fun applyPreset(preset: Preset) = applyPreset(preset, shaderUpsell = true)
+
+    private fun applyPreset(
+        preset: Preset,
+        shaderUpsell: Boolean,
+    ) {
         pendingUnlockSceneId = null
         if (allowsStyle(preset.sceneId)) {
             visual.applyPreset(preset)
             autoVisuals.noteHandPick(preset.sceneId)
+            // The look is applied with the style's own shader; the paywall says what was left out.
+            if (shaderUpsell && preset.customShader != null && !allowsCustomShaders()) onCustomShaderLocked()
         } else {
             onStyleLocked()
         }
@@ -672,7 +695,8 @@ class PlayerSession internal constructor(
                 picks,
             ) ?: return
         val preset = viz.presets.getOrNull(picks[0])
-        if (preset != null) applyPreset(preset) else selectScene(style)
+        // No paywall interrupts the gesture: a preset's shader a free user may not draw is just left out.
+        if (preset != null) applyPreset(preset, shaderUpsell = false) else selectScene(style)
         modulation.randomizeAllRoll(viz.params, seed, basicsOnly)
     }
 
@@ -700,8 +724,9 @@ class PlayerSession internal constructor(
 
     fun importTemplateText(
         text: String,
+        allowReplace: Boolean = true,
         onResult: (TemplateImport) -> Unit,
-    ) = templateLibrary.importTemplateText(text, onResult)
+    ) = templateLibrary.importTemplateText(text, allowReplace, onResult)
 
     fun importTemplateFile(
         uri: Uri,
@@ -734,7 +759,8 @@ class PlayerSession internal constructor(
             },
         )
 
-    internal val editor: EditorController = EditorController(EditorProjectStore(application), storeScope).also { it.start() }
+    internal val editor: EditorController =
+        EditorController(EditorProjectStore(application), storeScope) { StudioClips.created(application, it) }.also { it.start() }
 
     // W02: the background image behind the scene - see BackgroundController for why it takes no Host.
     internal val backgroundController: BackgroundController =
@@ -760,7 +786,7 @@ class PlayerSession internal constructor(
 
     /**
      * Follows the render just started (only when [ExportRun] runs one) on the app's scope, so a render
-     * that outlives this screen is still followed. The file it writes at a picked [destination] is
+     * that outlives this screen is still followed. The file it writes at a picked [destination] it created is
      * noted ([UnfinishedOutputs], with a grant that outlives the process) until it ends, so one the process
      * does not outlive is deleted at the next start. Once it ends, however it ends, the read grants on
      * the loop render's [clips] go back, except a song the library holds.
@@ -772,12 +798,15 @@ class PlayerSession internal constructor(
         if (!ExportRun.running || (destination == null && clips.isEmpty())) return
         container.appScope.launch(Dispatchers.IO) {
             val unfinished = UnfinishedOutputs(application)
-            destination?.let {
+            // Only a document the picker just created is the render's to delete; one that was already there is
+            // written last, from a staged copy (PickedOutput), and is never noted for deletion.
+            val created = destination?.takeIf { PickedOutput.isNew(application.contentResolver, it) }
+            created?.let {
                 application.contentResolver.persistGrant(it, RENDER_GRANT)
                 unfinished.begin(it.toString())
             }
             ExportRun.state.first { !it.running }
-            destination?.let {
+            created?.let {
                 unfinished.end(it.toString())
                 application.contentResolver.releaseGrant(it, RENDER_GRANT)
             }
@@ -817,12 +846,16 @@ class PlayerSession internal constructor(
         // Queue every outstanding write BEFORE the pending set is snapshotted below, or the store
         // scope's cancellation races the very writes this teardown exists to preserve.
         listening.flushListenTime()
-        storeScope.launch { vizStateStore.flushIfDirty() }
+        storeScope.launch {
+            vizStateStore.flushIfDirty()
+            backgroundController.flush()
+        }
         val pendingStoreWrites =
             storeScope.coroutineContext.job.children
                 .toList()
 
         record.stop()
+        fades.release()
         captureController.shutdown()
         playerListener?.let { player.removeListener(it) }
         queueController.release()
@@ -865,6 +898,11 @@ class PlayerSession internal constructor(
         presetLibrary.refreshInitial()
         templateLibrary.refreshInitial()
         musicLibrary.refresh()
+        // The saved look's own shader comes back with it; noted, so a lapsed entitlement still takes it away.
+        vizStateStore.savedShader?.let { (sceneId, source) ->
+            DirectorNative.shaderOverrideSet(sceneId, source)
+            PresetShaders.process.note(VizApply(customShader = source, sceneId = sceneId))
+        }
         // The home-screen widget shows the chosen style, and its style buttons step it like the stage swipe.
         // Only the style a burst of changes lands on: each publish is a prefs write and a widget redraw.
         scope.launch {
@@ -914,6 +952,7 @@ class PlayerSession internal constructor(
                     events: Player.Events,
                 ) {
                     refresh()
+                    pollWake.trySend(Unit)
                     if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
                         currentUri = player.currentMediaItem?.localConfiguration?.uri
                         onTrackChanged()
@@ -947,7 +986,40 @@ class PlayerSession internal constructor(
         if (alreadyLoaded) onTrackChanged()
     }
 
+    @Volatile
+    private var uiStarted = false
+
+    /** The app left the screen (the Activity stopped): what a quiet period would have written goes to disk now. */
+    internal fun onUiStopped() {
+        uiStarted = false
+        storeScope.launch {
+            vizStateStore.flushIfDirty()
+            backgroundController.flush()
+        }
+    }
+
+    /** The app is on screen again: what it shows is read now rather than at the poll's next pass. */
+    internal fun onUiStarted() {
+        if (!uiStarted) {
+            uiStarted = true
+            // The look left on screen gets its whole wait, not a switch the moment the app is back.
+            if (!CastMirror.streaming.value) {
+                val now = SystemClock.elapsedRealtime()
+                SoundNative.autoTimerRestart(SoundNative.AUTO_TIMER_PLAYLIST, now)
+                SoundNative.autoTimerRestart(SoundNative.AUTO_TIMER_RANDOM, now)
+            }
+        }
+        if (playerListener != null) refresh()
+        pollWake.trySend(Unit)
+    }
+
+    /**
+     * Ticks while something plays or is captured ([pollWanted]); otherwise it sleeps until [pollWake], since the
+     * player's listener already publishes every change of a paused player. One pass always follows a wake, so the
+     * pause itself, a stale queue and a capture's end are still seen, and passes stay a poll's interval apart.
+     */
     private suspend fun pollPlaybackState(): Nothing {
+        scope.launch { merge(externalAudio, captureController.micState).collect { pollWake.trySend(Unit) } }
         while (true) {
             refresh()
             listening.accrueListenTime()
@@ -959,6 +1031,7 @@ class PlayerSession internal constructor(
             autoVisuals.advanceRandomMode()
             bookmarks.onPoll(player)
             delay(POLL_INTERVAL_MS)
+            if (!pollWanted(player.isPlaying, externalAudio.value, captureController.micState.value)) pollWake.receive()
         }
     }
 

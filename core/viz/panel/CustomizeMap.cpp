@@ -508,6 +508,17 @@ SceneParams borrow(const SceneParams& current, const SceneParams& from, Category
     return out;
 }
 
+SceneParams keepBasics(const SceneParams& current, const SceneParams& look) {
+    SceneParams out = current;
+    for (const auto& section : table()) {
+        if (!section.basics) continue;
+        for (const char* control : section.controls) {
+            for (const char* field : fieldsOf(control)) out.set(field, look.get(field));
+        }
+    }
+    return out;
+}
+
 SceneParams reset(const SceneParams& current, Category category) { return borrow(current, SceneParams{}, category); }
 
 int changedCount(const SceneParams& current) {

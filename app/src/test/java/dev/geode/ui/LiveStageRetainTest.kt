@@ -38,7 +38,7 @@ class LiveStageRetainTest {
 
     class Probe : ViewModel()
 
-    /** Holds its value the way AppShell holds the live stage, composed from onCreate like MainActivity. */
+    /** Holds its value the way AppShell holds the live stage, composed from onCreate like GeodeGameActivity. */
     class Host : ComponentActivity() {
         lateinit var log: Log
 

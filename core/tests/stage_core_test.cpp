@@ -51,6 +51,8 @@ struct Port final : StagePort {
     int paceCalls = 0;
     int vsyncWakes = 0;
     int64_t applied = 0;
+    int64_t redrawSequence = 0;
+    int redrawAppliedCalls = 0;
     bool surfaceAtAck = false;
     int64_t now = 100;
     int64_t swapCost = 0;
@@ -124,6 +126,10 @@ struct Port final : StagePort {
     void windowApplied(int64_t sequence) override {
         applied = sequence;
         surfaceAtAck = surfaceOn != nullptr;
+    }
+    void redrawApplied(int64_t sequence) override {
+        redrawSequence = sequence;
+        redrawAppliedCalls++;
     }
     void frameWork(int64_t targetNs, int64_t cpuNs, int64_t gpuTimeNs, int64_t startNs) override {
         static_cast<void>(startNs);
@@ -517,9 +523,33 @@ void pauseAndLoss() {
 
     check(r.core.waitMs(0) == -1 && r.port.vsyncWakes == 1, "a frame that swapped nothing waits for the vsync, whatever the reason");
     r.send(command(kStageVsync));
+    const int creates = r.port.surfaceCreates;
     r.port.nextSwap = Outcome::BadSurface;
     r.turns(1);
-    check((r.core.state() & kStateSurfaceBad) != 0 && r.port.surfaceOn == nullptr && !r.port.pacing, "a bad surface is destroyed and reported, the pacing stopped");
+    check((r.core.state() & kStateSurfaceBad) == 0 && r.port.surfaceOn == &windowA && r.port.surfaceCreates == creates + 1 && r.port.pacing,
+          "one failed swap makes the surface again on the same window");
+    const int before = r.client->frames;
+    r.send(command(kStageVsync));
+    check(r.client->frames == before + 1 && r.core.waitMs(0) == 0, "and the next frame draws on it");
+    r.port.nextSwap = Outcome::BadSurface;
+    r.turns(1);
+    check(r.port.surfaceCreates == creates + 2 && r.port.pacing, "a frame drawn between two failures gives the next one its retry");
+    r.port.nextSwap = Outcome::BadSurface;
+    r.send(command(kStageVsync));
+    check((r.core.state() & kStateSurfaceBad) != 0 && r.port.surfaceOn == nullptr && !r.port.pacing && r.port.surfaceCreates == creates + 2,
+          "a second failure with no frame between is destroyed and reported, the pacing stopped");
+}
+
+void aFailedSwapOfAStillFrameIsDrawnAgain() {
+    Rig r;
+    r.send(command(kStageWindow, 1080, 2340, 0.0f, 0.0f, 1, &windowA));
+    r.send(command(kStageMode, static_cast<int32_t>(RunMode::Stopped)));
+    const int frames = r.client->frames;
+    const int swaps = r.port.swaps;
+    r.port.nextSwap = Outcome::BadSurface;
+    r.send(command(kStageRedraw));
+    check(r.client->frames == frames + 2 && r.port.swaps == swaps + 2 && r.port.surfaceOn == &windowA && (r.core.state() & kStateSurfaceBad) == 0,
+          "a redraw whose swap failed is drawn again on the remade surface");
 }
 
 void serviceAndQuit() {
@@ -641,6 +671,43 @@ void aWindowIsAcknowledgedBeforeTheClientOrAFrame() {
     check(r.port.applied == 2 && !r.port.surfaceAtAck, "a window that went is acknowledged with its surface gone");
 }
 
+void aSynchronousRedrawIsAcknowledgedAfterItsFrame() {
+    Rig r;
+    r.send(command(kStageWindow, 1080, 2340, 0.0f, 0.0f, 1, &windowA));
+    r.send(command(kStageMode, static_cast<int32_t>(RunMode::Stopped)));
+    const int frames = r.client->frames;
+    const int swaps = r.port.swaps;
+    r.client->nextEvents = kFrameNothingNew;
+    r.send(command(kStageRedrawSync, 0, 0, 0.0f, 0.0f, 7));
+    check(r.client->frames == frames + 1, "a synchronous redraw draws its one frame before returning");
+    check(r.port.swaps == swaps, "a frame the renderer did not draw is not swapped: the window already shows it");
+    check(r.port.redrawSequence == 7 && r.port.redrawAppliedCalls == 1, "and acknowledges the exact request after the frame");
+    r.turns(3);
+    check(r.port.redrawAppliedCalls == 1, "an already acknowledged redraw is not acknowledged again");
+}
+
+void aSynchronousRedrawThatCannotDrawIsAcknowledgedAtOnce() {
+    Rig r;
+    r.show();
+    r.send(command(kStagePause, 1));
+    const int frames = r.client->frames;
+    r.send(command(kStageRedrawSync, 0, 0, 0.0f, 0.0f, 3));
+    check(r.client->frames == frames && r.port.redrawSequence == 3, "a paused stage acknowledges a synchronous redraw without a frame");
+
+    Rig none;
+    none.send(command(kStageRedrawSync, 0, 0, 0.0f, 0.0f, 4));
+    check(none.port.redrawSequence == 4, "as does a stage with no window");
+
+    Rig waits;
+    waits.show();
+    waits.client->nextEvents = kFrameNothingNew;
+    waits.turns(1);
+    waits.send(command(kStageRedrawSync, 0, 0, 0.0f, 0.0f, 5));
+    check(waits.port.redrawSequence == 0, "a pacing stage waiting for its vsync acknowledges after that frame");
+    waits.send(command(kStageVsync));
+    check(waits.port.redrawSequence == 5, "which the vsync brings");
+}
+
 void endsOutOfTurn() {
     Rig r;
     r.show();
@@ -674,6 +741,9 @@ int main() {
     theVoteIsClearedWhereNothingIsDrawn();
     theFrameRecorderIsOffUntilAskedAndHandsOverAtTheStop();
     aWindowIsAcknowledgedBeforeTheClientOrAFrame();
+    aSynchronousRedrawIsAcknowledgedAfterItsFrame();
+    aSynchronousRedrawThatCannotDrawIsAcknowledgedAtOnce();
+    aFailedSwapOfAStillFrameIsDrawnAgain();
     endsOutOfTurn();
     if (failures) {
         std::fprintf(stderr, "%d stage core check(s) failed\n", failures);

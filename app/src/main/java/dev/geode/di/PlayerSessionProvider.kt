@@ -59,6 +59,7 @@ class PlayerSessionProvider
                     gateKnown = true
                     instance?.let(::leaveLockedStyle)
                     instance?.let(::chooseUnlockedStyle)
+                    instance?.visual?.onCustomShaderAccess(it.allows(ProFeature.ADVANCED_CUSTOMIZATION))
                 }
             }
         }
@@ -94,19 +95,34 @@ class PlayerSessionProvider
                 session.onStyleLocked = {
                     paywall.open(PaywallTrigger.Feature(ProFeature.PREMIUM_STYLES, styleId = session.pendingUnlockSceneId))
                 }
+                session.allowsCustomShaders = { gate.allows(ProFeature.ADVANCED_CUSTOMIZATION) }
+                session.onCustomShaderLocked = { paywall.open(PaywallTrigger.Feature(ProFeature.ADVANCED_CUSTOMIZATION)) }
                 session.allowsRecording = { gate.allows(ProFeature.STUDIO) }
                 session.renderLimits = { gate.renderLimits.withMark(session.watermarkPrefs.value.value) }
                 session.onRecordingLocked = { paywall.open(PaywallTrigger.Feature(ProFeature.STUDIO)) }
                 instance = session
                 leaveLockedStyle(session)
+                if (gateKnown) session.visual.onCustomShaderAccess(gate.allows(ProFeature.ADVANCED_CUSTOMIZATION))
             }
 
+        private var owners = 0
+
+        /** [get] for a ViewModel that will [release] the session when it is cleared. */
+        @Synchronized
+        fun retain(): PlayerSession {
+            owners++
+            return get()
+        }
+
         /**
-         * Tears the session down and forgets it. Only the owning ViewModel may call this; a later
-         * [get] builds a fresh session, which is what a new Activity should get.
+         * Tears the session down and forgets it once its last owner lets go, so a later [get] builds
+         * a fresh one. A new Activity can be created before the old one's ViewModel is cleared; the
+         * count keeps that late clear from tearing down the session the new Activity is using.
          */
         @Synchronized
-        fun shutdown() {
+        fun release() {
+            if (owners > 0) owners--
+            if (owners > 0) return
             instance?.shutdown()
             instance = null
         }

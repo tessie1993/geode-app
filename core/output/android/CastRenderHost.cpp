@@ -21,17 +21,13 @@ constexpr int kHighTier = 2;
 
 // What the shell last said; read by every stream's thread.
 std::atomic<unsigned> gStageFlags{0};
-std::atomic<const geode_pcm_ring*> gDeviceRing{nullptr};
 
 int64_t nowNs() {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
-// The ring the visuals hear now: the phone's mix while the app hears other apps, else the player's.
-const geode_pcm_ring* heardRing() {
-    const geode_pcm_ring* device = gDeviceRing.load();
-    return device ? device : geode_pcm_ring_live();
-}
+// The ring the visuals hear now: the player's.
+const geode_pcm_ring* heardRing() { return geode_pcm_ring_live(); }
 
 // What the render thread holds, released in the order a frame no longer needs them: the tee and the fallback
 // renderer need the context current, so the context goes last.
@@ -48,7 +44,6 @@ struct Held {
 }  // namespace
 
 void CastRender::setStageFlags(unsigned flags) { gStageFlags.store(flags); }
-void CastRender::setDeviceRing(const geode_pcm_ring* ring) { gDeviceRing.store(ring); }
 
 CastRender::CastRender(CastRenderSetup setup) : setup_(std::move(setup)) {}
 

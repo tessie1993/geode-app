@@ -34,7 +34,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import dev.geode.R
 import dev.geode.data.TemplateImport
 import dev.geode.data.TemplateWrite
@@ -42,6 +44,7 @@ import dev.geode.data.VideoTemplate
 import dev.geode.stage.StageView
 import dev.geode.ui.theme.StoneIcon
 import dev.geode.ui.theme.StoneIconArt
+import kotlinx.coroutines.launch
 
 /**
  * Save-load-share for video templates, opened next to the preset library it mirrors
@@ -245,12 +248,30 @@ private fun shareTemplate(
     viewModel: VisualsViewModel,
     template: VideoTemplate,
 ) {
-    val link = viewModel.templateShareLink(template) ?: return
-    val send =
-        Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, context.getString(R.string.template_share_subject, template.name))
-            putExtra(Intent.EXTRA_TEXT, link)
-        }
-    runCatching { context.startActivity(Intent.createChooser(send, context.getString(R.string.template_share))) }
+    val subject = context.getString(R.string.template_share_subject, template.name)
+    val title = context.getString(R.string.template_share)
+    val link = viewModel.templateShareLink(template)
+    if (link != null) {
+        val send =
+            Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, subject)
+                putExtra(Intent.EXTRA_TEXT, link)
+            }
+        runCatching { context.startActivity(Intent.createChooser(send, title)) }
+        return
+    }
+    // Too long for a link: the template goes as a file instead.
+    viewModel.viewModelScope.launch {
+        val file = viewModel.templateShareFile(template) ?: return@launch
+        val uri = FileProvider.getUriForFile(context, context.packageName + ".presets", file)
+        val send =
+            Intent(Intent.ACTION_SEND).apply {
+                type = "application/json"
+                putExtra(Intent.EXTRA_SUBJECT, subject)
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        runCatching { context.startActivity(Intent.createChooser(send, title)) }
+    }
 }

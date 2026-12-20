@@ -13,9 +13,12 @@ internal class BackupWire private constructor(
 
     fun str(): String = items.getOrNull(at++) ?: fail(BackupProblem.IO_FAILED, "native answer ended early")
 
-    fun int(): Int = str().toInt()
+    // A number native wrote that does not read back is a damaged answer, never an exception of the JVM's own.
+    fun int(): Int = str().toIntOrNull() ?: notANumber()
 
-    fun long(): Long = str().toLong()
+    fun long(): Long = str().toLongOrNull() ?: notANumber()
+
+    private fun notANumber(): Nothing = fail(BackupProblem.DAMAGED, "a number in the backup does not read")
 
     fun flag(): Boolean = str() == "1"
 
@@ -37,9 +40,10 @@ internal class BackupWire private constructor(
         val value: Any? =
             when (type) {
                 "s" -> text
-                "i" -> text.toInt()
-                "l" -> text.toLong()
-                "f" -> text.toDouble().toFloat()
+                "i" -> text.toIntOrNull() ?: notANumber()
+                "l" -> text.toLongOrNull() ?: notANumber()
+                // "inf" and "nan" are what a non-finite float prints as; neither is a preference the app wrote.
+                "f" -> text.toDoubleOrNull()?.toFloat()?.takeIf(Float::isFinite) ?: notANumber()
                 "b" -> text == "1"
                 "t" -> items.toSet()
                 else -> null

@@ -49,6 +49,11 @@ class TrackLibrary(
             text: String,
             fresh: List<Fresh>,
         ): Edit?
+
+        fun removeUnderTree(
+            text: String,
+            treeUri: String,
+        ): Edit?
     }
 
     fun list(): List<LibraryTrack> = synchronized(lock) { edit { rules.read(it) }?.tracks ?: emptyList() }
@@ -57,6 +62,9 @@ class TrackLibrary(
 
     /** Every re-read title and artist of one batch, written once; one that matches what is held is left alone. */
     fun applyFreshTitles(fresh: List<Fresh>): List<LibraryTrack>? = mutate { rules.applyFresh(it, fresh) }
+
+    /** Drops the tracks a picked folder's scan added: once its grant is given back they cannot be read. */
+    fun removeUnderTree(treeUri: String): List<LibraryTrack>? = mutate { rules.removeUnderTree(it, treeUri) }
 
     fun updateMetadata(
         uri: String,
@@ -137,6 +145,11 @@ class TrackLibrary(
         ) = TrackWire.edit(
             LibraryNative.trackLibraryApplyFresh(text, fresh.flatMap { listOf(it.uri, it.title, it.artist) }.toTypedArray()),
         )
+
+        override fun removeUnderTree(
+            text: String,
+            treeUri: String,
+        ) = TrackWire.edit(LibraryNative.trackLibraryRemoveUnderTree(text, treeUri))
     }
 
     companion object {

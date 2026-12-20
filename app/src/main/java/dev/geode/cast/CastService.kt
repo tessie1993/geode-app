@@ -166,7 +166,8 @@ class CastService : Service() {
     /**
      * Who the server lets in, by address (native, `geode_link_admit`): the Cast device alone while a TV casts,
      * the Wi-Fi's subnet while a link is shared. Anyone on the Wi-Fi can read the playlist's URL from the TV's
-     * receiver, so on a TV cast the token alone would not keep them out.
+     * receiver, so on a TV cast the token alone would not keep them out. A link released while the TV keeps the
+     * stream ends there too: native closes the browsers' connections, feeds and WebRTC peers, not the TV's.
      */
     private fun applyPeers() {
         val s = stream ?: return

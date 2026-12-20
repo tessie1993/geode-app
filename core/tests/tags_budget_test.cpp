@@ -1,0 +1,70 @@
+// Host-side checks for the budget a tag read runs under (core/library/Tags.hpp, #1563): the bytes TagLib may take
+// from one file, the file's size, its pictures, and the length of a text field. TagLib itself is not built here.
+#include <cstdio>
+#include <string>
+
+#include "library/Tags.hpp"
+
+using namespace geode::library;
+
+namespace {
+
+int failures = 0;
+
+void check(bool ok, const char* what) {
+    if (!ok) {
+        std::printf("FAIL: %s\n", what);
+        ++failures;
+    }
+}
+
+void readBudget() {
+    TagReadBudget b;
+    check(b.grant(1024) == 1024 && !b.spent, "a block inside the budget is read whole");
+    b.charge(1024);
+    check(b.left == kMaxTagReadBytes - 1024, "and is taken from it");
+    check(b.grant(b.left) == b.left && !b.spent, "the last of the budget may be read");
+    // The length an ID3v2 header can claim: 256 MB.
+    const size_t huge = size_t{1} << 28;
+    check(b.grant(huge) == b.left && b.spent, "a block past the budget is cut to what is left");
+    b.charge(b.left);
+    check(b.left == 0 && b.grant(1) == 0 && b.grant(huge) == 0, "a spent budget reads nothing more");
+    b.charge(10);
+    check(b.left == 0, "and never goes below nothing");
+    TagReadBudget many;
+    for (size_t i = 0; i <= kMaxTagReadBytes / 4096; ++i) many.charge(many.grant(4096));
+    check(many.spent && many.left == 0, "small blocks run it out as one large one does");
+}
+
+void sizes() {
+    check(tagFileSizeAllowed(0) && tagFileSizeAllowed(kMaxTagFileBytes), "a file up to the limit is read");
+    check(!tagFileSizeAllowed(kMaxTagFileBytes + 1) && !tagFileSizeAllowed(-1), "a larger one, or no size, is not");
+    check(tagArtAllowed(0, 0) && tagArtAllowed(kMaxTagPictures, kMaxTagArtBytes), "art up to both limits is counted");
+    check(!tagArtAllowed(kMaxTagPictures + 1, 0), "too many pictures is over");
+    check(!tagArtAllowed(1, kMaxTagArtBytes + 1), "too many bytes of them is over");
+    check(kMaxTagArtBytes < kMaxTagReadBytes, "the art fits inside what may be read");
+}
+
+void text() {
+    std::string shortText = "title";
+    clipTagText(shortText);
+    check(shortText == "title", "a short field is kept");
+    std::string longText(kMaxTagTextBytes + 100, 'a');
+    clipTagText(longText);
+    check(longText.size() == kMaxTagTextBytes, "a long one is cut to the limit");
+    // U+00E9 is two bytes; an odd start puts one across the limit.
+    std::string accented = "a";
+    while (accented.size() < kMaxTagTextBytes + 8) accented += "\xC3\xA9";
+    clipTagText(accented);
+    check(accented.size() == kMaxTagTextBytes - 1 && static_cast<unsigned char>(accented.back()) == 0xA9, "the cut falls between characters");
+}
+
+}  // namespace
+
+int main() {
+    readBudget();
+    sizes();
+    text();
+    if (failures == 0) std::printf("tags_budget_test: all passed\n");
+    return failures == 0 ? 0 : 1;
+}

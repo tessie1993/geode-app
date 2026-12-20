@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -89,11 +90,15 @@ internal class KnobSlot(
     val movedBy: String,
     private val asking: MutableState<Boolean>,
 ) {
-    val showing: Boolean get() = asking.value
+    /** Up only while the knob editor is still the user's: a dialog left open when the entitlement lapsed is not. */
+    val showing: Boolean get() = knobDialogShowing(asking.value, links.lock)
 
     fun open() {
         if (links.lock.allows(EDITOR_KEY)) asking.value = true else links.lock.onLocked()
     }
+
+    /** Runs [change], a knob edit, if the editor is still unlocked; otherwise closes the dialog and changes nothing. */
+    fun edit(change: () -> Unit): Boolean = links.lock.knobEdit(change).also { allowed -> if (!allowed) close() }
 
     fun close() {
         asking.value = false
@@ -135,7 +140,20 @@ internal fun AddToKnobHost(
 ) {
     val links = slot.links
     var making by rememberSaveable(slot.key) { mutableStateOf(false) }
-    MacroDraftHost(links.bank, links.store, links.sceneId, showing = making, onClosed = { making = false })
+    val editable = links.lock.allows(EDITOR_KEY)
+    // The lock is read again on every pass and at every write below: the dialog and its draft outlive
+    // the tap that opened them, and the trial can run out (or a refund land) while they are up.
+    MacroDraftHost(links.bank, links.store, links.sceneId, showing = making && editable, onClosed = { making = false })
+    if (!editable) {
+        SideEffect {
+            slot.close()
+            if (making) {
+                links.store.discardDraft()
+                making = false
+            }
+        }
+        return
+    }
     if (!slot.showing) return
     val editor = remember(links.bank, links.sceneId) { links.store.editor(links.sceneId) }
     val draftId = links.bank.draft?.id
@@ -155,7 +173,7 @@ internal fun AddToKnobHost(
                             .heightIn(min = GeodeSpacing.TouchTarget)
                             .alpha(if (enabled) 1f else DISABLED_ALPHA)
                             .clickable(enabled = enabled, role = Role.Checkbox) {
-                                if (linked) links.store.removeLink(knob.id, target) else links.store.addLink(knob.id, target)
+                                slot.edit { if (linked) links.store.removeLink(knob.id, target) else links.store.addLink(knob.id, target) }
                             }.semantics { if (linked) stateDescription = movesIt },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -168,9 +186,11 @@ internal fun AddToKnobHost(
                 }
                 TextButton(
                     onClick = {
-                        if (links.store.newDraftFor(slot.key) != null) {
-                            slot.close()
-                            making = true
+                        slot.edit {
+                            if (links.store.newDraftFor(slot.key) != null) {
+                                slot.close()
+                                making = true
+                            }
                         }
                     },
                     enabled = editor.canAdd,
@@ -187,6 +207,20 @@ internal fun AddToKnobHost(
 
 /** The knob editor's section key in the Customize map, whose lock every knob edit follows. */
 internal const val EDITOR_KEY = "@macro_editor"
+
+/** Whether "Add to knob" is up: asked for, and the knob editor still unlocked. */
+internal fun knobDialogShowing(
+    asking: Boolean,
+    lock: ProLock,
+): Boolean = asking && lock.allows(EDITOR_KEY)
+
+/** Runs [change] only while this lock allows the knob editor; false when it was refused. */
+internal fun ProLock.knobEdit(change: () -> Unit): Boolean {
+    if (!allows(EDITOR_KEY)) return false
+    change()
+    return true
+}
+
 private val MARK_SIZE = 16.dp
 private val LIST_MAX_HEIGHT = 420.dp
 private const val DISABLED_ALPHA = 0.5f

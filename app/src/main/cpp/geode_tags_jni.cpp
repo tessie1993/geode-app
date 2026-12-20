@@ -14,6 +14,7 @@
 
 namespace {
 
+using geode::jni::guarded;
 using TagsHandle = std::unique_ptr<geode_tags, decltype(&geode_tags_destroy)>;
 
 jbyteArray utf8Bytes(JNIEnv* env, const char* text) {
@@ -28,6 +29,7 @@ jbyteArray utf8Bytes(JNIEnv* env, const char* text) {
 // One element of a byte[][] as a std::string; a null element (the caller means "leave unchanged") reads
 // as std::nullopt rather than "".
 std::optional<std::string> stringAt(JNIEnv* env, jobjectArray texts, jsize index) {
+    if (env->ExceptionCheck()) return std::nullopt;
     auto bytes = static_cast<jbyteArray>(env->GetObjectArrayElement(texts, index));
     if (!bytes) return std::nullopt;
     const jsize n = env->GetArrayLength(bytes);
@@ -89,72 +91,78 @@ extern "C" {
 JNIEXPORT jint JNICALL
 Java_dev_geode_engine_bridge_TagsNative_tagsRead(JNIEnv* env, jobject, jint fd, jobjectArray texts, jintArray ints,
                                                   jfloatArray gains) {
-    TagsHandle tags(geode_tags_read(fd), &geode_tags_destroy);
-    if (!tags || !texts || !ints || !gains) return -1;
-    if (env->GetArrayLength(texts) < GEODE_TAG_TEXT_COUNT || env->GetArrayLength(ints) < 4 ||
-        env->GetArrayLength(gains) < 4) {
-        return -1;
-    }
-    for (int i = 0; i < GEODE_TAG_TEXT_COUNT; ++i) {
-        jbyteArray bytes = utf8Bytes(env, geode_tags_text(tags.get(), static_cast<GeodeTagText>(i)));
-        env->SetObjectArrayElement(texts, i, bytes);
-        env->DeleteLocalRef(bytes);
-    }
-    const size_t art = std::min<size_t>(geode_tags_art_bytes(tags.get()), static_cast<size_t>(INT32_MAX));
-    const std::array<jint, 4> numbers{geode_tags_year(tags.get()), geode_tags_track(tags.get()),
-                                      geode_tags_duration_ms(tags.get()), static_cast<jint>(art)};
-    env->SetIntArrayRegion(ints, 0, 4, numbers.data());
-    std::array<jfloat, 4> replayGain{};
-    const int mask = geode_tags_replaygain(tags.get(), &replayGain[0], &replayGain[1], &replayGain[2], &replayGain[3]);
-    env->SetFloatArrayRegion(gains, 0, 4, replayGain.data());
-    return mask;
+    return guarded(env, jint{}, [&]() -> jint {
+        TagsHandle tags(geode_tags_read(fd), &geode_tags_destroy);
+        if (!tags || !texts || !ints || !gains) return -1;
+        if (env->GetArrayLength(texts) < GEODE_TAG_TEXT_COUNT || env->GetArrayLength(ints) < 4 ||
+            env->GetArrayLength(gains) < 4) {
+            return -1;
+        }
+        for (int i = 0; i < GEODE_TAG_TEXT_COUNT; ++i) {
+            jbyteArray bytes = utf8Bytes(env, geode_tags_text(tags.get(), static_cast<GeodeTagText>(i)));
+            env->SetObjectArrayElement(texts, i, bytes);
+            env->DeleteLocalRef(bytes);
+        }
+        const size_t art = std::min<size_t>(geode_tags_art_bytes(tags.get()), static_cast<size_t>(INT32_MAX));
+        const std::array<jint, 4> numbers{geode_tags_year(tags.get()), geode_tags_track(tags.get()),
+                                          geode_tags_duration_ms(tags.get()), static_cast<jint>(art)};
+        env->SetIntArrayRegion(ints, 0, 4, numbers.data());
+        std::array<jfloat, 4> replayGain{};
+        const int mask = geode_tags_replaygain(tags.get(), &replayGain[0], &replayGain[1], &replayGain[2], &replayGain[3]);
+        env->SetFloatArrayRegion(gains, 0, 4, replayGain.data());
+        return mask;
+    });
 }
 
 JNIEXPORT jboolean JNICALL
 Java_dev_geode_engine_bridge_TagsNative_tagsWrite(JNIEnv* env, jobject, jint fd, jobjectArray texts, jint year,
                                                    jint track) {
-    // A slot beyond the caller's array, or a null element within it, means "leave this field unchanged":
-    // both must reach geode_tags_write as a null pointer, not "".
-    std::array<std::optional<std::string>, GEODE_TAG_TEXT_COUNT> owned;
-    std::array<const char*, GEODE_TAG_TEXT_COUNT> pointers{};
-    const jsize count = texts ? env->GetArrayLength(texts) : 0;
-    for (int i = 0; i < GEODE_TAG_TEXT_COUNT; ++i) {
-        if (i < count) owned[static_cast<size_t>(i)] = stringAt(env, texts, i);
-        const std::optional<std::string>& value = owned[static_cast<size_t>(i)];
-        pointers[static_cast<size_t>(i)] = value ? value->c_str() : nullptr;
-    }
-    return geode_tags_write(fd, pointers.data(), year, track) ? JNI_TRUE : JNI_FALSE;
+    return guarded(env, jboolean{}, [&]() -> jboolean {
+        // A slot beyond the caller's array, or a null element within it, means "leave this field unchanged":
+        // both must reach geode_tags_write as a null pointer, not "".
+        std::array<std::optional<std::string>, GEODE_TAG_TEXT_COUNT> owned;
+        std::array<const char*, GEODE_TAG_TEXT_COUNT> pointers{};
+        const jsize count = texts ? env->GetArrayLength(texts) : 0;
+        for (int i = 0; i < GEODE_TAG_TEXT_COUNT; ++i) {
+            if (i < count) owned[static_cast<size_t>(i)] = stringAt(env, texts, i);
+            const std::optional<std::string>& value = owned[static_cast<size_t>(i)];
+            pointers[static_cast<size_t>(i)] = value ? value->c_str() : nullptr;
+        }
+        return geode_tags_write(fd, pointers.data(), year, track) ? JNI_TRUE : JNI_FALSE;
+    });
 }
 
 JNIEXPORT jint JNICALL
 Java_dev_geode_engine_bridge_TagsNative_librarySearch(JNIEnv* env, jobject, jobjectArray rows, jobjectArray request,
                                                        jintArray out) {
-    // rows: 3 UTF-8 byte arrays per track (title, artist, album); request: query, focus, artist, album, title,
-    // a null element meaning absent. Only marshalling here; the matching is core/library/Search.
-    if (!rows || !request || !out) return 0;
-    const jsize cells = env->GetArrayLength(rows);
-    std::vector<std::string> owned(static_cast<size_t>(cells));
-    std::vector<const char*> pointers(static_cast<size_t>(cells));
-    for (jsize i = 0; i < cells; ++i) {
-        owned[static_cast<size_t>(i)] = stringAt(env, rows, i).value_or(std::string());
-        pointers[static_cast<size_t>(i)] = owned[static_cast<size_t>(i)].c_str();
-    }
-    std::array<std::optional<std::string>, 5> asked;
-    std::array<const char*, 5> askedPointers{};
-    const jsize askedCount = env->GetArrayLength(request);
-    for (jsize i = 0; i < 5 && i < askedCount; ++i) {
-        asked[static_cast<size_t>(i)] = stringAt(env, request, i);
-        const std::optional<std::string>& value = asked[static_cast<size_t>(i)];
-        askedPointers[static_cast<size_t>(i)] = value ? value->c_str() : nullptr;
-    }
-    const jsize capacity = env->GetArrayLength(out);
-    std::vector<jint> hits(static_cast<size_t>(capacity));
-    const int total = geode_library_search(pointers.data(), static_cast<int>(cells / 3), askedPointers[0],
-                                           askedPointers[1], askedPointers[2], askedPointers[3], askedPointers[4],
-                                           hits.data(), static_cast<int>(capacity));
-    const jsize written = std::min<jsize>(capacity, static_cast<jsize>(total));
-    if (written > 0) env->SetIntArrayRegion(out, 0, written, hits.data());
-    return total;
+    return guarded(env, jint{}, [&]() -> jint {
+        // rows: 3 UTF-8 byte arrays per track (title, artist, album); request: query, focus, artist, album, title,
+        // a null element meaning absent. Only marshalling here; the matching is core/library/Search.
+        if (!rows || !request || !out) return 0;
+        const jsize cells = env->GetArrayLength(rows);
+        std::vector<std::string> owned(static_cast<size_t>(cells));
+        std::vector<const char*> pointers(static_cast<size_t>(cells));
+        for (jsize i = 0; i < cells; ++i) {
+            owned[static_cast<size_t>(i)] = stringAt(env, rows, i).value_or(std::string());
+            pointers[static_cast<size_t>(i)] = owned[static_cast<size_t>(i)].c_str();
+        }
+        std::array<std::optional<std::string>, 5> asked;
+        std::array<const char*, 5> askedPointers{};
+        const jsize askedCount = env->GetArrayLength(request);
+        for (jsize i = 0; i < 5 && i < askedCount; ++i) {
+            asked[static_cast<size_t>(i)] = stringAt(env, request, i);
+            const std::optional<std::string>& value = asked[static_cast<size_t>(i)];
+            askedPointers[static_cast<size_t>(i)] = value ? value->c_str() : nullptr;
+        }
+        const jsize capacity = env->GetArrayLength(out);
+        std::vector<jint> hits(static_cast<size_t>(capacity));
+        const int total = geode_library_search(pointers.data(), static_cast<int>(cells / 3), askedPointers[0],
+                                               askedPointers[1], askedPointers[2], askedPointers[3], askedPointers[4],
+                                               hits.data(), static_cast<int>(capacity));
+        const jsize written = std::min<jsize>(capacity, static_cast<jsize>(total));
+        if (written > 0) env->SetIntArrayRegion(out, 0, written, hits.data());
+        return total;
+    });
 }
 
 // The Library screen's index (core/library/Search): rows as in librarySearch, a duration and an added time
@@ -162,19 +170,21 @@ Java_dev_geode_engine_bridge_TagsNative_librarySearch(JNIEnv* env, jobject, jobj
 JNIEXPORT jlong JNICALL
 Java_dev_geode_engine_bridge_TagsNative_libraryIndexCreate(JNIEnv* env, jobject, jobjectArray rows,
                                                             jlongArray durationsMs, jlongArray addedSec) {
-    if (!rows) return 0;
-    const jsize cells = env->GetArrayLength(rows);
-    std::vector<std::string> owned(static_cast<size_t>(cells));
-    std::vector<const char*> pointers(static_cast<size_t>(cells));
-    for (jsize i = 0; i < cells; ++i) {
-        owned[static_cast<size_t>(i)] = stringAt(env, rows, i).value_or(std::string());
-        pointers[static_cast<size_t>(i)] = owned[static_cast<size_t>(i)].c_str();
-    }
-    const jsize count = cells / 3;
-    const std::vector<long long> durations = longsOf(env, durationsMs, count);
-    const std::vector<long long> added = longsOf(env, addedSec, count);
-    return reinterpret_cast<jlong>(
-        geode_library_index_create(pointers.data(), durations.data(), added.data(), static_cast<int>(count)));
+    return guarded(env, jlong{}, [&]() -> jlong {
+        if (!rows) return 0;
+        const jsize cells = env->GetArrayLength(rows);
+        std::vector<std::string> owned(static_cast<size_t>(cells));
+        std::vector<const char*> pointers(static_cast<size_t>(cells));
+        for (jsize i = 0; i < cells; ++i) {
+            owned[static_cast<size_t>(i)] = stringAt(env, rows, i).value_or(std::string());
+            pointers[static_cast<size_t>(i)] = owned[static_cast<size_t>(i)].c_str();
+        }
+        const jsize count = cells / 3;
+        const std::vector<long long> durations = longsOf(env, durationsMs, count);
+        const std::vector<long long> added = longsOf(env, addedSec, count);
+        return reinterpret_cast<jlong>(
+            geode_library_index_create(pointers.data(), durations.data(), added.data(), static_cast<int>(count)));
+    });
 }
 
 JNIEXPORT void JNICALL
@@ -184,24 +194,28 @@ Java_dev_geode_engine_bridge_TagsNative_libraryIndexDestroy(JNIEnv*, jobject, jl
 
 JNIEXPORT jintArray JNICALL
 Java_dev_geode_engine_bridge_TagsNative_libraryIndexOrder(JNIEnv* env, jobject, jlong handle, jint sort) {
-    const geode_library_index* index = libraryIndexOf(handle);
-    std::vector<jint> rows(static_cast<size_t>(geode_library_index_order(index, sort, nullptr, 0)));
-    geode_library_index_order(index, sort, rows.data(), static_cast<int>(rows.size()));
-    return intsOf(env, rows);
+    return guarded(env, jintArray{}, [&]() -> jintArray {
+        const geode_library_index* index = libraryIndexOf(handle);
+        std::vector<jint> rows(static_cast<size_t>(geode_library_index_order(index, sort, nullptr, 0)));
+        geode_library_index_order(index, sort, rows.data(), static_cast<int>(rows.size()));
+        return intsOf(env, rows);
+    });
 }
 
 JNIEXPORT jintArray JNICALL
 Java_dev_geode_engine_bridge_TagsNative_libraryIndexSearch(JNIEnv* env, jobject, jlong handle, jbyteArray query) {
-    std::string text;
-    if (query) {
-        const jsize n = env->GetArrayLength(query);
-        text.resize(static_cast<size_t>(n));
-        if (n > 0) env->GetByteArrayRegion(query, 0, n, reinterpret_cast<jbyte*>(text.data()));
-    }
-    const geode_library_index* index = libraryIndexOf(handle);
-    std::vector<jint> packed(static_cast<size_t>(geode_library_index_search(index, text.c_str(), nullptr, 0)));
-    geode_library_index_search(index, text.c_str(), packed.data(), static_cast<int>(packed.size()));
-    return intsOf(env, packed);
+    return guarded(env, jintArray{}, [&]() -> jintArray {
+        std::string text;
+        if (query) {
+            const jsize n = env->GetArrayLength(query);
+            text.resize(static_cast<size_t>(n));
+            if (n > 0) env->GetByteArrayRegion(query, 0, n, reinterpret_cast<jbyte*>(text.data()));
+        }
+        const geode_library_index* index = libraryIndexOf(handle);
+        std::vector<jint> packed(static_cast<size_t>(geode_library_index_search(index, text.c_str(), nullptr, 0)));
+        geode_library_index_search(index, text.c_str(), packed.data(), static_cast<int>(packed.size()));
+        return intsOf(env, packed);
+    });
 }
 
 // The global search sheet (core/library/Search): GEODE_SEARCH_SHEET_FIELDS UTF-8 cells per track, one preferred
@@ -210,66 +224,78 @@ Java_dev_geode_engine_bridge_TagsNative_libraryIndexSearch(JNIEnv* env, jobject,
 JNIEXPORT jintArray JNICALL
 Java_dev_geode_engine_bridge_TagsNative_searchSheet(JNIEnv* env, jobject, jobjectArray tracks, jbooleanArray preferred,
                                                      jobjectArray playlists, jobjectArray presets, jbyteArray query) {
-    const Cells trackCells = cellsOf(env, tracks);
-    const Cells playlistNames = cellsOf(env, playlists);
-    const Cells presetNames = cellsOf(env, presets);
-    const auto count = static_cast<jsize>(trackCells.pointers.size() / GEODE_SEARCH_SHEET_FIELDS);
-    std::vector<jboolean> flags(static_cast<size_t>(count), JNI_FALSE);
-    const jsize flagged = preferred ? std::min(count, env->GetArrayLength(preferred)) : 0;
-    if (flagged > 0) env->GetBooleanArrayRegion(preferred, 0, flagged, flags.data());
-    const std::string text = textOf(env, query);
-    const size_t capacity = 3 + static_cast<size_t>(count) + playlistNames.pointers.size() + presetNames.pointers.size();
-    std::vector<jint> packed(capacity);
-    const int total = geode_search_sheet(trackCells.pointers.data(), flags.data(), static_cast<int>(count),
-                                         playlistNames.pointers.data(), static_cast<int>(playlistNames.pointers.size()),
-                                         presetNames.pointers.data(), static_cast<int>(presetNames.pointers.size()),
-                                         text.c_str(), packed.data(), static_cast<int>(capacity));
-    packed.resize(std::min(capacity, static_cast<size_t>(std::max(total, 0))));
-    return intsOf(env, packed);
+    return guarded(env, jintArray{}, [&]() -> jintArray {
+        const Cells trackCells = cellsOf(env, tracks);
+        const Cells playlistNames = cellsOf(env, playlists);
+        const Cells presetNames = cellsOf(env, presets);
+        const auto count = static_cast<jsize>(trackCells.pointers.size() / GEODE_SEARCH_SHEET_FIELDS);
+        std::vector<jboolean> flags(static_cast<size_t>(count), JNI_FALSE);
+        const jsize flagged = preferred ? std::min(count, env->GetArrayLength(preferred)) : 0;
+        if (flagged > 0) env->GetBooleanArrayRegion(preferred, 0, flagged, flags.data());
+        const std::string text = textOf(env, query);
+        const size_t capacity = 3 + static_cast<size_t>(count) + playlistNames.pointers.size() + presetNames.pointers.size();
+        std::vector<jint> packed(capacity);
+        const int total = geode_search_sheet(trackCells.pointers.data(), flags.data(), static_cast<int>(count),
+                                             playlistNames.pointers.data(), static_cast<int>(playlistNames.pointers.size()),
+                                             presetNames.pointers.data(), static_cast<int>(presetNames.pointers.size()),
+                                             text.c_str(), packed.data(), static_cast<int>(capacity));
+        packed.resize(std::min(capacity, static_cast<size_t>(std::max(total, 0))));
+        return intsOf(env, packed);
+    });
 }
 
 // An .lrc as the wire form of core/library/Lyrics (see geode_lyrics_parse). Only marshalling here.
 JNIEXPORT jbyteArray JNICALL
 Java_dev_geode_engine_bridge_TagsNative_lyricsParse(JNIEnv* env, jobject, jbyteArray text) {
-    const std::string source = textOf(env, text);
-    const int len = static_cast<int>(source.size());
-    std::string wire(static_cast<size_t>(geode_lyrics_parse(source.data(), len, nullptr, 0)), '\0');
-    geode_lyrics_parse(source.data(), len, wire.data(), static_cast<int>(wire.size()) + 1);
-    // By its length: a NUL in the lyrics stays in their text.
-    jbyteArray out = env->NewByteArray(static_cast<jsize>(wire.size()));
-    if (out && !wire.empty()) {
-        env->SetByteArrayRegion(out, 0, static_cast<jsize>(wire.size()), reinterpret_cast<const jbyte*>(wire.data()));
-    }
-    return out;
+    return guarded(env, jbyteArray{}, [&]() -> jbyteArray {
+        // Lyrics embedded in a track are as long as its tags say: past the lyrics limit they are not copied, and are none.
+        if (text && env->GetArrayLength(text) > GEODE_LYRICS_MAX_BYTES) return env->NewByteArray(0);
+        const std::string source = textOf(env, text);
+        const int len = static_cast<int>(source.size());
+        std::string wire(static_cast<size_t>(geode_lyrics_parse(source.data(), len, nullptr, 0)), '\0');
+        geode_lyrics_parse(source.data(), len, wire.data(), static_cast<int>(wire.size()) + 1);
+        // By its length: a NUL in the lyrics stays in their text.
+        jbyteArray out = env->NewByteArray(static_cast<jsize>(wire.size()));
+        if (out && !wire.empty()) {
+            env->SetByteArrayRegion(out, 0, static_cast<jsize>(wire.size()), reinterpret_cast<const jbyte*>(wire.data()));
+        }
+        return out;
+    });
 }
 
 JNIEXPORT jint JNICALL
 Java_dev_geode_engine_bridge_TagsNative_lyricsIndexAt(JNIEnv* env, jobject, jlongArray timesMs, jlong positionMs) {
-    if (!timesMs) return -1;
-    const jsize count = env->GetArrayLength(timesMs);
-    const std::vector<long long> times = longsOf(env, timesMs, count);
-    return geode_lyrics_index_at(times.data(), static_cast<int>(count), positionMs);
+    return guarded(env, jint{}, [&]() -> jint {
+        if (!timesMs) return -1;
+        const jsize count = env->GetArrayLength(timesMs);
+        const std::vector<long long> times = longsOf(env, timesMs, count);
+        return geode_lyrics_index_at(times.data(), static_cast<int>(count), positionMs);
+    });
 }
 
 // A picked playlist file (core/library/Playlist): the file's name and bytes in, the wire text out. Only marshalling
 // here; both cross as byte[] so a name or title outside the BMP survives.
 JNIEXPORT jbyteArray JNICALL
 Java_dev_geode_engine_bridge_TagsNative_playlistParse(JNIEnv* env, jobject, jbyteArray fileName, jbyteArray data) {
-    const std::string name = textOf(env, fileName);
-    const std::string bytes = textOf(env, data);
-    const auto* raw = reinterpret_cast<const unsigned char*>(bytes.data());
-    std::string text(4096, '\0');
-    const int need = geode_playlist_parse(name.c_str(), raw, static_cast<int>(bytes.size()), text.data(),
-                                          static_cast<int>(text.size()));
-    if (static_cast<size_t>(need) >= text.size()) {
-        text.assign(static_cast<size_t>(need) + 1, '\0');
-        geode_playlist_parse(name.c_str(), raw, static_cast<int>(bytes.size()), text.data(), static_cast<int>(text.size()));
-    }
-    jbyteArray out = env->NewByteArray(static_cast<jsize>(need));
-    if (out && need > 0) {
-        env->SetByteArrayRegion(out, 0, static_cast<jsize>(need), reinterpret_cast<const jbyte*>(text.data()));
-    }
-    return out;
+    return guarded(env, jbyteArray{}, [&]() -> jbyteArray {
+        // A file past the limit is refused before it is copied, with the record geode_playlist_parse gives it.
+        if (data && env->GetArrayLength(data) > GEODE_PLAYLIST_MAX_BYTES) return utf8Bytes(env, "E\x1flarger than a playlist file");
+        const std::string name = textOf(env, fileName);
+        const std::string bytes = textOf(env, data);
+        const auto* raw = reinterpret_cast<const unsigned char*>(bytes.data());
+        std::string text(4096, '\0');
+        const int need = geode_playlist_parse(name.c_str(), raw, static_cast<int>(bytes.size()), text.data(),
+                                              static_cast<int>(text.size()));
+        if (static_cast<size_t>(need) >= text.size()) {
+            text.assign(static_cast<size_t>(need) + 1, '\0');
+            geode_playlist_parse(name.c_str(), raw, static_cast<int>(bytes.size()), text.data(), static_cast<int>(text.size()));
+        }
+        jbyteArray out = env->NewByteArray(static_cast<jsize>(need));
+        if (out && need > 0) {
+            env->SetByteArrayRegion(out, 0, static_cast<jsize>(need), reinterpret_cast<const jbyte*>(text.data()));
+        }
+        return out;
+    });
 }
 
 }  // extern "C"

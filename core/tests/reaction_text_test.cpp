@@ -207,7 +207,40 @@ void styleKnobRoutesRoundTrip() {
 
 }  // namespace
 
+// #1539, #1572: the text is a preference a backup restores, so no reader may do work or hold memory in proportion
+// to a text or a line that no build writes.
+void bounds() {
+    const std::string route = "\ntrue|KICK|ZOOM|FOLLOW|0.3|LINEAR|0.05|0.3";
+    std::string full = "reactions/2";
+    for (int i = 0; i < ReactionEngine::kRoutes; ++i) full += route;
+    check(full.size() * 4 < reactiontext::kMaxTextBytes, "a full matrix is far inside the byte bound");
+    check(decode(full).count == ReactionEngine::kRoutes, "and reads whole");
+
+    // Delimiters without end: the line is dropped, its neighbours read.
+    const std::string pipes(reactiontext::kMaxLineBytes - 1, '|');
+    check(decode("reactions/2\n" + pipes + route).count == 1, "a line of only delimiters is dropped");
+    check(decode("reactions/2\ntrue|KICK|ZOOM|FOLLOW|0.3|LINEAR|0.05|0.3|" + route).count == 1, "nine fields is no route");
+    const std::string head = "true|KICK|ZOOM|FOLLOW|0.3|LINEAR|0.05|";
+    const auto padded = [&head](size_t size) { return "reactions/2\n" + head + std::string(size - head.size() - 3, ' ') + "0.3"; };
+    check(decode(padded(reactiontext::kMaxLineBytes)).count == 1, "a line at the bound reads");
+    check(decode(padded(reactiontext::kMaxLineBytes + 1) + route).count == 1, "a line over the bound is dropped");
+
+    std::string lines = "reactions/2";
+    for (size_t i = 0; i + 2 < reactiontext::kMaxLines; ++i) lines += '\n';
+    check(decode(lines + route).count == 1 && reactiontext::isList(lines), "a text of the most lines reads");
+    lines += "\n\n";
+    check(decode(lines + route).count == -1, "one of more lines is no list");
+    check(!reactiontext::isList(lines), "nor a list to ask about");
+    check(!reactiontext::autoMarked(lines + "\nroutes|auto"), "nor marked");
+
+    std::string big = "reactions/2\nroutes|auto" + route;
+    check(decode(big).count == 1 && reactiontext::autoMarked(big), "a marked list reads");
+    big.append(reactiontext::kMaxTextBytes, ' ');
+    check(decode(big).count == -1 && !reactiontext::isList(big) && !reactiontext::autoMarked(big), "a text over the byte bound is no list");
+}
+
 int main() {
+    bounds();
     roundTrip();
     emptyAndMissing();
     corruptedLines();

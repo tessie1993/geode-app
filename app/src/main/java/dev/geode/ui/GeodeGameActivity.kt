@@ -1,8 +1,8 @@
 package dev.geode.ui
 
 import android.app.PictureInPictureParams
+import android.app.PictureInPictureUiState
 import android.app.RemoteAction
-import android.app.SearchManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -11,17 +11,19 @@ import android.content.res.Configuration
 import android.graphics.Rect
 import android.graphics.drawable.Icon
 import android.hardware.display.DisplayManager
+import android.os.Build
 import android.os.Bundle
-import android.provider.MediaStore
 import android.util.Log
 import android.util.Rational
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.Toast
-import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
-import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.annotation.OptIn
+import androidx.annotation.RequiresApi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -29,32 +31,44 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.viewModelScope
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.PlaybackPendingIntentBuilder
 import androidx.metrics.performance.JankStats
+import com.google.androidgamesdk.GameActivity
 import dagger.hilt.android.AndroidEntryPoint
 import dev.geode.R
 import dev.geode.cast.CastController
-import dev.geode.engine.bridge.StageNative
+import dev.geode.engine.bridge.GeodeNative
 import dev.geode.model.PresetLink
 import dev.geode.model.ScreenRotation
 import dev.geode.playback.PlaybackService
 import dev.geode.pro.PaywallPrompts
+import dev.geode.stage.StageSurfaceController
 import dev.geode.ui.theme.isTelevision
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
  * Picture-in-picture state shared across the Activity/Compose boundary.
  *
- * Compose cannot see the Activity (it only sees a [Context]), and [MainActivity] cannot see
+ * Compose cannot see the Activity (it only sees a [Context]), and [GeodeGameActivity] cannot see
  * Compose state (the current destination lives inside `AppRoot`'s composition), so both sides
  * read and write this object instead of one holding a reference to the other. Every field is
  * written by exactly one side: [visualizerShowing] by `AppRoot` (true only while Visuals shows
@@ -66,6 +80,14 @@ internal object VisualizerPipCoordinator {
     var visualizerShowing by mutableStateOf(false)
 
     var inPictureInPicture by mutableStateOf(false)
+        internal set
+
+    /** A visible Activity can be paused in split-screen/free-form mode and must keep drawing. */
+    var inMultiWindow by mutableStateOf(false)
+        internal set
+
+    /** Android 15+ starts the PiP animation before the final mode callback; hide chrome immediately. */
+    var transitioningToPip by mutableStateOf(false)
         internal set
 
     /**
@@ -135,6 +157,56 @@ internal fun sharedLinkRoute(
         else -> SharedLinkRoute.NotOurs
     }
 
+/**
+ * Where a link longer than any the app mints or accepts leads, from its uri's scheme and host alone:
+ * it is reported like any other unreadable link of ours, and its text is never parsed.
+ */
+internal fun oversizedLinkRoute(
+    scheme: String?,
+    host: String?,
+): SharedLinkRoute =
+    when {
+        !scheme.equals("geode", ignoreCase = true) -> SharedLinkRoute.NotOurs
+        host.equals("preset", ignoreCase = true) -> SharedLinkRoute.UnreadablePreset
+        host.equals("template", ignoreCase = true) -> SharedLinkRoute.UnreadableTemplate
+        else -> SharedLinkRoute.NotOurs
+    }
+
+/**
+ * Reads incoming links one at a time, and only the newest: any app can send links as fast as it
+ * likes, and each read inflates and parses the link off the main thread. A link that arrives while
+ * one is being read waits for it and replaces any link already waiting, so at most one read runs
+ * and one waits however many arrive. [read] is not interrupted; [onRoute] runs in [scope] and only
+ * for a link nothing replaced.
+ */
+internal class SharedLinkReads(
+    private val scope: CoroutineScope,
+    private val read: suspend (String) -> SharedLinkRoute,
+) {
+    private val oneAtATime = Mutex()
+    private var newest: Job? = null
+
+    fun submit(
+        data: String,
+        onRoute: (SharedLinkRoute) -> Unit,
+    ) {
+        newest?.cancel()
+        newest =
+            scope.launch {
+                val route = oneAtATime.withLock { read(data) }
+                // A read is not interrupted, so one that was replaced still ends here; its route is dropped.
+                ensureActive()
+                onRoute(route)
+            }
+    }
+}
+
+/** The confirm dialog's text: what the link holds, then, for a look with shader code, that it does. */
+internal fun sharedLinkBody(
+    body: String,
+    shaderNote: String?,
+): String = if (shaderNote == null) body else "$body\n\n$shaderNote"
+
 /** "Import shared preset?" / "Replace template?" for the link waiting in [SharedLinkInbox]. */
 @Composable
 internal fun SharedLinkConfirm() {
@@ -168,10 +240,11 @@ internal fun SharedLinkConfirm() {
             replaces != null -> R.string.link_offer_replace
             else -> R.string.link_offer_import
         }
+    val shaderNote = if (offer.hasShader) stringResource(R.string.link_offer_shader_note) else null
     AlertDialog(
         onDismissRequest = dismiss,
         title = { Text(stringResource(title)) },
-        text = { Text(body) },
+        text = { Text(sharedLinkBody(body, shaderNote)) },
         confirmButton = {
             TextButton(onClick = {
                 dismiss()
@@ -190,13 +263,15 @@ private fun importSharedPreset(
     visualsViewModel: VisualsViewModel,
     data: String,
 ) {
-    val message =
-        when (val result = visualsViewModel.importSharedPreset(data)) {
-            PresetLinkImport.NotALink -> return
-            is PresetLinkImport.Imported -> context.getString(R.string.preset_link_imported, result.name)
-            PresetLinkImport.Unreadable -> context.getString(R.string.preset_link_unreadable)
-        }
-    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+    visualsViewModel.importSharedPreset(data) { result ->
+        val message =
+            when (result) {
+                PresetLinkImport.NotALink -> null
+                is PresetLinkImport.Imported -> context.getString(R.string.preset_link_imported, result.name)
+                PresetLinkImport.Unreadable -> context.getString(R.string.preset_link_unreadable)
+            }
+        if (message != null) Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+    }
 }
 
 private fun importSharedTemplate(
@@ -217,19 +292,29 @@ private fun importSharedTemplate(
 }
 
 /**
- * Unwraps to the hosting [MainActivity], if any — `LocalContext.current` is usually it directly,
+ * Unwraps to the hosting [GeodeGameActivity], if any — `LocalContext.current` is usually it directly,
  * but is not guaranteed to be.
  */
-internal tailrec fun Context.findMainActivity(): MainActivity? =
+internal tailrec fun Context.findGeodeGameActivity(): GeodeGameActivity? =
     when (this) {
-        is MainActivity -> this
-        is ContextWrapper -> baseContext.findMainActivity()
+        is GeodeGameActivity -> this
+        is ContextWrapper -> baseContext.findGeodeGameActivity()
         else -> null
     }
 
 @OptIn(UnstableApi::class)
 @AndroidEntryPoint
-class MainActivity : ComponentActivity() {
+class GeodeGameActivity : GameActivity() {
+    companion object {
+        init {
+            // GameActivity reaches native initialization before AppCompat/Hilt onCreate completes.
+            GeodeNative.ensureLoaded()
+        }
+    }
+
+    private var stageSurface: StageSurfaceController? = null
+    private var composeView: ComposeView? = null
+
     private val settingsViewModel: SettingsViewModel by viewModels()
 
     private val visualsViewModel: VisualsViewModel by viewModels()
@@ -275,35 +360,55 @@ class MainActivity : ComponentActivity() {
         super.startActivityForResult(intent, requestCode, options)
     }
 
-    private fun playFromSearch(intent: Intent?) {
-        if (intent?.action != MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) return
-        playerViewModel.playFromSearch(intent.getStringExtra(SearchManager.QUERY).orEmpty())
-        intent.action = null
+    // In the view model's scope, as the read always was: a link being read survives the activity being recreated.
+    private val sharedLinkReads by lazy {
+        SharedLinkReads(visualsViewModel.viewModelScope) { data ->
+            withContext(Dispatchers.Default) {
+                sharedLinkRoute(
+                    visualsViewModel.offerFor(data),
+                    PresetLink.isPresetLink(data),
+                    visualsViewModel.isTemplateLink(data),
+                )
+            }
+        }
     }
 
     /**
      * A `geode://preset` or `geode://template` link. Anything can send one, so a readable link
      * is parked in [SharedLinkInbox] for the user to confirm and an unreadable one is only
      * reported: nothing is imported without the confirm button. The intent's data is consumed
-     * only when it was one of ours, so anything else is left for the platform.
+     * only when it was one of ours, so anything else is left for the platform. A link past
+     * [PresetLink.MAX_LINK_LENGTH] is refused here, before any thread or parser is spent on it.
      */
     private fun receiveSharedLink(intent: Intent?) {
-        val data = intent?.data?.toString() ?: return
-        val route =
-            sharedLinkRoute(
-                visualsViewModel.offerFor(data),
-                PresetLink.isPresetLink(data),
-                visualsViewModel.isTemplateLink(data),
-            )
-        when (route) {
-            is SharedLinkRoute.Confirm -> SharedLinkInbox.offer = route.offer
-            SharedLinkRoute.UnreadablePreset ->
-                Toast.makeText(this, R.string.preset_link_unreadable, Toast.LENGTH_LONG).show()
-            SharedLinkRoute.UnreadableTemplate ->
-                Toast.makeText(this, R.string.template_link_unreadable, Toast.LENGTH_LONG).show()
-            SharedLinkRoute.NotOurs -> return
+        val uri = intent?.data ?: return
+        val data = uri.toString()
+        val app = applicationContext
+        val deliver: (SharedLinkRoute) -> Unit = { route ->
+            val ours =
+                when (route) {
+                    is SharedLinkRoute.Confirm -> {
+                        SharedLinkInbox.offer = route.offer
+                        true
+                    }
+                    SharedLinkRoute.UnreadablePreset -> {
+                        Toast.makeText(app, R.string.preset_link_unreadable, Toast.LENGTH_LONG).show()
+                        true
+                    }
+                    SharedLinkRoute.UnreadableTemplate -> {
+                        Toast.makeText(app, R.string.template_link_unreadable, Toast.LENGTH_LONG).show()
+                        true
+                    }
+                    SharedLinkRoute.NotOurs -> false
+                }
+            // Read on another thread, so only the link that was read is consumed, not one that replaced it.
+            if (ours && intent.data?.toString() == data) intent.data = null
         }
-        intent.data = null
+        if (data.length > PresetLink.MAX_LINK_LENGTH) {
+            deliver(oversizedLinkRoute(uri.scheme, uri.host))
+        } else {
+            sharedLinkReads.submit(data, deliver)
+        }
     }
 
     override fun onPictureInPictureModeChanged(
@@ -312,6 +417,22 @@ class MainActivity : ComponentActivity() {
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         VisualizerPipCoordinator.inPictureInPicture = isInPictureInPictureMode
+        VisualizerPipCoordinator.transitioningToPip = false
+        if (isInPictureInPictureMode) stageSurface?.setUiBlurRegion(0f, 0f, 0f, 0f, 0f, 0f)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
+    override fun onPictureInPictureUiStateChanged(pipState: PictureInPictureUiState) {
+        super.onPictureInPictureUiStateChanged(pipState)
+        VisualizerPipCoordinator.transitioningToPip = pipState.isTransitioningToPip
+    }
+
+    override fun onMultiWindowModeChanged(
+        isInMultiWindowMode: Boolean,
+        newConfig: Configuration,
+    ) {
+        super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig)
+        VisualizerPipCoordinator.inMultiWindow = isInMultiWindowMode
     }
 
     /**
@@ -328,6 +449,8 @@ class MainActivity : ComponentActivity() {
         !isTelevision() &&
             settingsViewModel.general.value.autoEnterPip &&
             VisualizerPipCoordinator.visualizerShowing &&
+            !VisualizerPipCoordinator.transitioningToPip &&
+            !ConnectedDisplays.presenting &&
             playerViewModel.uiState.value.isPlaying
 
     private fun buildPipParams(): PictureInPictureParams {
@@ -369,6 +492,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         // A flag left set by a PiP window that ended without its callback would keep the dock away.
         VisualizerPipCoordinator.inPictureInPicture = isInPictureInPictureMode
+        VisualizerPipCoordinator.inMultiWindow = isInMultiWindowMode
         playerViewModel.onAppForeground()
     }
 
@@ -389,6 +513,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        VisualizerPipCoordinator.transitioningToPip = false
         super.onStop()
         if (!isChangingConfigurations) playerViewModel.onAppBackground()
     }
@@ -398,7 +523,6 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         receiveSharedLink(intent)
         receiveAudioFile(this, intent, playerViewModel)
-        playFromSearch(intent)
     }
 
     /**
@@ -423,7 +547,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen().setKeepOnScreenCondition { !settingsViewModel.userDataLoaded.value }
         super.onCreate(savedInstanceState)
-        StageNative.pacingAttach(this)
         // Cast to TV starts with the app (owner Q38), so a TV picked in the system's output
         // switcher is gated and streamed even before Visuals has shown the Cast button. Posted to
         // the decor view: the first frame's traversal runs ahead of it, so Cast's start-up (Play
@@ -437,20 +560,51 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         followScreenRotation()
-        setContent {
-            AppRoot()
-        }
+        val contentRoot = findViewById<FrameLayout>(contentViewId)
+        val controller = StageSurfaceController(mSurfaceView, contentRoot)
+        stageSurface = controller
+        val compose =
+            ComposeView(this).apply {
+                id = View.generateViewId()
+                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
+                setContent { AppRoot(controller) }
+            }
+        composeView = compose
+        // GameActivity created mSurfaceView at index 0. Compose is a transparent sibling above it, never a
+        // replacement content view: Activity.setContent would remove the native surface this host renders into.
+        // Mixed View/Compose hosting: kb://android/develop/ui/compose/migrate/interoperability-apis/compose-in-views.
+        contentRoot.addView(
+            compose,
+            1,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
         jankStats = JankStats.createAndTrack(window, jankTally)
         jankTally.stats = jankStats
         if (savedInstanceState == null) {
             receiveSharedLink(intent)
             receiveAudioFile(this, intent, playerViewModel)
-            playFromSearch(intent)
         }
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        stageSurface?.onConfigurationChanged()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && (currentFocus == null || currentFocus === mSurfaceView)) composeView?.requestFocus()
+    }
+
     override fun onDestroy() {
-        StageNative.pacingDetach(this)
+        // GameActivity's super path destroys the surface and terminates the native host. Release this
+        // Activity-generation controller first so it cannot receive or forward a late window callback.
+        stageSurface?.release()
+        stageSurface = null
+        composeView = null
         super.onDestroy()
     }
 }

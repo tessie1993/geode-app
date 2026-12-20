@@ -144,6 +144,18 @@ void resolving() {
     }
     const auto none = records(geode_track_resolve_entries(nullptr, 0, nullptr, 0));
     check(none.size() == 3 && none[0].empty() && none[1].empty() && none[2].empty(), "nothing in, three empty records");
+    // #1542: no playlist file reads as more entries than this, so a longer list is refused before it is copied.
+    check(geode_track_resolve_entries(nullptr, GEODE_PLAYLIST_MAX_ENTRIES + 1, library, 4) == nullptr, "too many entries is no answer");
+}
+
+void removingATree() {
+    const std::string tree = "content://docs/tree/primary%3AMusic";
+    const std::string held = "{\"version\":3,\"tracks\":[{\"uri\":\"" + tree + "/document/primary%3AMusic%2Fa.mp3\",\"title\":\"a\"},"
+                             "{\"uri\":\"content://docs/tree/primary%3AMusic2/document/primary%3AMusic2%2Fb.mp3\",\"title\":\"b\"}]}";
+    const auto edit = records(geode_track_library_remove_under_tree(held.c_str(), tree.c_str()));
+    check(edit.size() == 2 && edit[0][0] == "1" && edit[0][1] == "0" && edit[1][1] == "b", "the tree's track goes, its sibling's stays");
+    const auto none = records(geode_track_library_remove_under_tree(held.c_str(), nullptr));
+    check(none.size() == 3 && none[0][0] == "0", "no tree changes nothing");
 }
 
 }  // namespace
@@ -155,6 +167,7 @@ int main() {
     walking();
     refreshAndRows();
     resolving();
+    removingATree();
     if (failures) {
         std::printf("%d failures\n", failures);
         return 1;

@@ -12,12 +12,13 @@ import java.util.Base64
  * Checks that a purchase really came from Play before Pro is granted.
  *
  * Play signs every purchase's JSON with the app's licence key. The usual place to verify that is a
- * backend; this app has none (its only network use is Cast, on the LAN), so it verifies on the
+ * backend; this app never waits on one (a build may have a [ServerVerifier], asked afterwards about
+ * refunds), so it verifies on the
  * device against the public half of the key, which Play Console shows under Monetization setup >
  * Licensing. It is a public key, not a secret, and reaches the build as `PLAY_LICENSE_KEY`.
  *
  * Fails closed: with a blank or unparsable key every purchase is refused, and the reason is logged
- * once. Only a build that bills against [FakeBillingRepository] (`BuildConfig.USE_FAKE_BILLING`)
+ * once. Only a build that bills against `FakeBillingRepository` (`BuildConfig.USE_FAKE_BILLING`)
  * passes [allowUnsigned], because its cache holds no signed purchase to check. The caller says so
  * explicitly; an empty key never means "skip". A usable key is always checked, and what it signed must
  * name this install's [packageName] (with the debug build's `.debug` suffix when that is what runs).
@@ -67,7 +68,7 @@ class PurchaseVerifier(
     companion object {
         /**
          * The verifier this build's real billing uses: the configured key, unchecked only when the
-         * build bills against [FakeBillingRepository], whose cache holds no signed purchase to
+         * build bills against `FakeBillingRepository`, whose cache holds no signed purchase to
          * check. [ProSnapshot] needs the same rule as [PlayBillingRepository] without the injection
          * graph.
          */

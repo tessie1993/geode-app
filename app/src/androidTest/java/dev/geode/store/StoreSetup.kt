@@ -43,7 +43,7 @@ import dev.geode.journey.onMain
 import dev.geode.journey.stopAndRelease
 import dev.geode.journey.tap
 import dev.geode.pro.FreeTier
-import dev.geode.ui.MainActivity
+import dev.geode.ui.GeodeGameActivity
 import org.junit.Assume.assumeTrue
 import org.junit.rules.TestRule
 import org.junit.runner.Description
@@ -51,7 +51,7 @@ import org.junit.runners.model.Statement
 import java.util.Locale
 
 /** The compose rule every store capture runs under. */
-internal typealias StoreRule = AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActivity>
+internal typealias StoreRule = AndroidComposeTestRule<ActivityScenarioRule<GeodeGameActivity>, GeodeGameActivity>
 
 /**
  * One store capture: its number in the set, its file name, and the style on screen when the app

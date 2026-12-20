@@ -7,6 +7,7 @@
 
 #include "api/geode_responder_api.h"
 #include "api/geode_stage_api.h"
+#include "geode_game_activity_host.h"
 #include "jni_util.hpp"
 
 // The native stage's JNI: values in, values out. The stage thread never calls up
@@ -106,13 +107,13 @@ Java_dev_geode_engine_bridge_StageNative_stageFrameBudgetNs(JNIEnv*, jobject, jl
 }
 
 JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_StageNative_pacingAttach(JNIEnv* env, jobject, jobject activity) {
-    geode_stage_pacing_attach(env, activity);
+Java_dev_geode_engine_bridge_StageNative_stageBindGameActivity(JNIEnv*, jobject, jlong stage) {
+    geode_game_activity_bind_stage(stageOf(stage));
 }
 
 JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_StageNative_pacingDetach(JNIEnv* env, jobject, jobject activity) {
-    geode_stage_pacing_detach(env, activity);
+Java_dev_geode_engine_bridge_StageNative_stageUnbindGameActivity(JNIEnv*, jobject, jlong stage) {
+    geode_game_activity_unbind_stage(stageOf(stage));
 }
 
 JNIEXPORT jint JNICALL
@@ -246,7 +247,8 @@ Java_dev_geode_engine_bridge_StageNative_stageResponsePreview(JNIEnv* env, jobje
 JNIEXPORT jfloatArray JNICALL
 Java_dev_geode_engine_bridge_StageNative_stageResponderStatus(JNIEnv* env, jobject, jlong stage) {
     float out[GEODE_RESP_STATUS_VALUES] = {};
-    const int n = geode_viz_responder_status(StageViz(stage), out, GEODE_RESP_STATUS_VALUES);
+    const int raw = geode_viz_responder_status(StageViz(stage), out, GEODE_RESP_STATUS_VALUES);
+    const int n = std::clamp(raw, 0, GEODE_RESP_STATUS_VALUES);
     jfloatArray result = env->NewFloatArray(n);
     if (result && n > 0) env->SetFloatArrayRegion(result, 0, n, out);
     return result;
@@ -264,7 +266,9 @@ JNIEXPORT jboolean JNICALL
 Java_dev_geode_engine_bridge_StageNative_stageRecordStart(JNIEnv* env, jobject, jlong stage, jlong recorder, jlong session,
                                                           jobject tile, jint tileWidth, jint tileHeight, jint placement,
                                                           jint corner) {
-    const jlong needed = static_cast<jlong>(tileWidth) * static_cast<jlong>(tileHeight) * 4;
+    const jlong needed = (tileWidth > 0 && tileHeight > 0)
+                             ? static_cast<jlong>(tileWidth) * static_cast<jlong>(tileHeight) * 4
+                             : 0;
     auto* bytes = tile ? static_cast<const uint8_t*>(env->GetDirectBufferAddress(tile)) : nullptr;
     const bool fits = bytes && needed > 0 && env->GetDirectBufferCapacity(tile) >= needed;
     return geode_stage_record_start(stageOf(stage), reinterpret_cast<geode_recorder*>(recorder),

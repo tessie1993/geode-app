@@ -138,7 +138,6 @@ void presetMatch() {
     check(modeOf(kNativeResolution, 60, 1.0f, true, 1440) == 2, "High's values are High");
     check(modeOf(kNativeResolution, 60, 0.75f, true, 720) == 1, "Balanced on a 720p panel draws Native: still Balanced");
     check(modeOf(kNativeResolution, 30, 1.0f, true, 1080) == -1, "High at 30 fps is Custom");
-    check(modeOf(kNativeResolution, GEODE_LIVE_FPS_FOLLOW, 1.0f, true, 1080) == -1, "Follow device is no tier's cap");
     check(modeOf(720, 60, 0.75f, true, 1080) == -1, "Balanced at 720 is Custom");
     check(modeOf(900, 60, 0.75f, false, 1080) == -1, "Balanced without post FX is Custom");
 }

@@ -19,4 +19,10 @@
     <exclude
         domain="file"
         path="project-takes" />
+    <!-- The Pro purchase cache, the trial and the paywall's own counters (GeodePrefsFiles.PRO).
+         A backup can be restored under another Play account, so the purchase must not ride in
+         one: Play hands it back to its owner on the first start. EntitlementBackupRulesTest pins this. -->
+    <exclude
+        domain="sharedpref"
+        path="geode-pro.xml" />
 </full-backup-content>

@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
+#include <cstring>
 
 #include "util/Log.hpp"
 #include "viz/passes/Births.hpp"
@@ -11,6 +13,8 @@
 #include "viz/passes/TwistShape.hpp"
 #include "viz/styles/shared/SceneCommon.hpp"
 #include "viz/clock/TimeBase.hpp"
+#include "viz/gl/ScenePrep.hpp"
+#include "viz/styles/shader/SceneTerms.hpp"
 #include "viz/styles/shader/StyleKnobs.hpp"
 #include "viz/styles/shader/WorldAssets.hpp"
 
@@ -34,6 +38,15 @@ float paletteRowCoordinate(int index) {
 
 float flag(bool on) { return on ? 1.0f : 0.0f; }
 
+double nowSeconds() {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+bool hasExtension(const char* name) {
+    const char* extensions = reinterpret_cast<const char*>(glGetString(GL_EXTENSIONS));
+    return extensions != nullptr && std::strstr(extensions, name) != nullptr;
+}
+
 }  // namespace
 
 ShaderScene::ShaderScene(std::string id, std::string vertexSrc, std::string fragmentSrc, ProgramBinaryCache* cache, SceneHost host)
@@ -42,7 +55,8 @@ ShaderScene::ShaderScene(std::string id, std::string vertexSrc, std::string frag
       currentFragment_(std::move(fragmentSrc)),
       stockFragment_(currentFragment_),
       cache_(cache),
-      host_(std::move(host)) {
+      host_(std::move(host)),
+      worldStager_(cache) {
     pendingFragment_ = currentFragment_;
     if (id_ == catalogue::kMorphWorld) world_ = std::make_unique<world::MorphDriver>();
     if (id_ == catalogue::kPool) pool_ = std::make_unique<pool::Pool>();
@@ -68,6 +82,10 @@ void ShaderScene::init() {
     program_ = 0;
     uniforms_ = UniformCache(0);
     worldParts_ = 0;
+    stockProgram_ = 0;
+    stockUniforms_ = UniformCache(0);
+    worldAsked_ = 0;
+    if (world_) worldStager_.onContext(hasExtension("GL_KHR_parallel_shader_compile"));
     {
         std::lock_guard<std::mutex> lock(pendingLock_);
         pendingFragment_ = currentFragment_;
@@ -131,7 +149,7 @@ void ShaderScene::draw(float timeSeconds) {
     glDisable(GL_BLEND);
     glUseProgram(program_);
     uploadParams();
-    glUniform2f(uniforms_.loc(Uniform::uResolution), static_cast<float>(width_), static_cast<float>(height_));
+    uniforms_.set2f(Uniform::uResolution, static_cast<float>(width_), static_cast<float>(height_));
     const SceneParams& p = params_;
     // The look's palette stack draws through the colour map's path: one ramp, read along pal(t). Without a
     // stack the look's own palette draws (Colour map, which once chose a row of the atlas here, is retired).
@@ -139,7 +157,7 @@ void ShaderScene::draw(float timeSeconds) {
     const GLuint lut = ramp != 0 ? ramp : paletteLutTex_;
     const bool lutSelected = ramp != 0;
     // The sampler unit is assigned with or without a texture: left at 0 it shares a unit with another sampler.
-    glUniform1i(uniforms_.loc(Uniform::uPalLut), 2);
+    uniforms_.set1i(Uniform::uPalLut, 2);
     if (lut != 0) {
         glActiveTexture(GL_TEXTURE2);
         glBindTexture(GL_TEXTURE_2D, lut);
@@ -165,7 +183,18 @@ void ShaderScene::draw(float timeSeconds) {
 
 void ShaderScene::uploadParams() {
     const SceneParams& p = params_;
-    set1f(Uniform::uTime, static_cast<float>(shaderTime_));
+    const float time = static_cast<float>(shaderTime_);
+    const TwistShape twist = twistShape(styleVariantSeed(id_), time);
+    // The shared view()/grade() helpers read these packed terms. Legacy uniforms stay uploaded below for
+    // style-specific reads and user shader overrides; UniformCache skips each name the program linked away.
+    const shader::SceneViewTerms view = shader::describeView(p, width_, height_, rotationAngle_, time, twist.bend);
+    uniforms_.setFloats(Uniform::uSceneView, 4, 1, view.view.data());
+    uniforms_.setFloats(Uniform::uSceneRotation, 4, 1, view.rotation.data());
+    uniforms_.setFloats(Uniform::uSceneViewMotion, 4, 1, view.motion.data());
+    const shader::SceneGradeTerms grade = shader::describeGrade(p);
+    uniforms_.setFloats(Uniform::uSceneGrade, 4, 1, grade.shade.data());
+
+    set1f(Uniform::uTime, time);
     set1f(Uniform::uZoom, p.zoom);
     set1f(Uniform::uRotation, rotationAngle_);
     // The bare phase, for user-written styles that still spell their own zoom; no bundled style reads it.
@@ -219,7 +248,7 @@ void ShaderScene::uploadParams() {
     // birth passes are all skipped.
     set1f(Uniform::uLife, p.life);
     {
-        const auto b = births::compute(static_cast<float>(shaderTime_), p.life);
+        const auto b = births::compute(time, p.life);
         uniforms_.setFloats(Uniform::uBirths, 4, uniforms_.arrayCount(Uniform::uBirths, 2 * births::kBirths), b.data());
     }
     set1f(Uniform::uPosterize, p.posterize);
@@ -228,11 +257,8 @@ void ShaderScene::uploadParams() {
     set1f(Uniform::uDriftY, p.driftY);
     set1f(Uniform::uTile, p.tile);
     set1f(Uniform::uTwist, p.twist);
-    {
-        const TwistShape twist = twistShape(styleVariantSeed(id_), static_cast<float>(shaderTime_));
-        uniforms_.set2f(Uniform::uTwistCentre, twist.x, twist.y);
-        set1f(Uniform::uTwistBend, twist.bend);
-    }
+    uniforms_.set2f(Uniform::uTwistCentre, twist.x, twist.y);
+    set1f(Uniform::uTwistBend, twist.bend);
     set1f(Uniform::uTemperature, p.temperature);
     set1f(Uniform::uSolarize, flag(p.solarize));
     set1f(Uniform::uContrast, p.contrast);
@@ -275,7 +301,7 @@ void ShaderScene::uploadCamera() {
         const CameraPose& c = *camera_;
         const float basis[9] = {c.right[0], c.right[1], c.right[2], c.up[0], c.up[1], c.up[2], c.fwd[0], c.fwd[1], c.fwd[2]};
         uniforms_.setFloats(Uniform::uCamPos, 3, 1, c.pos.data());
-        glUniformMatrix3fv(uniforms_.loc(Uniform::uCamBasis), 1, GL_FALSE, basis);
+        uniforms_.setMatrix3(Uniform::uCamBasis, basis);
         set1f(Uniform::uCamFocal, c.focal);
         set1f(Uniform::uCamTravel, c.travel);
         set1f(Uniform::uCamDolly, c.dolly);
@@ -386,10 +412,24 @@ void ShaderScene::uploadShapes() {
     static const shapes::Packed kNone{};
     const shapes::Packed* g = host_.shapeGraph ? host_.shapeGraph() : nullptr;
     if (!g) g = &kNone;
-    glUniform4fv(at, uniforms_.arrayCount(Uniform::uShapes, shapes::kMaxShapes * shapes::kVec4PerShape), g->shapes.data());
+    uniforms_.setFloats(Uniform::uShapes, 4, uniforms_.arrayCount(Uniform::uShapes, shapes::kMaxShapes * shapes::kVec4PerShape),
+                        g->shapes.data());
     uniforms_.set1i(Uniform::uShapeCount, g->count);
     uniforms_.setFloats(Uniform::uShapeFold, 4, 1, g->fold.data());
     set1f(Uniform::uShapeMelt, g->melt);
+}
+
+void ShaderScene::dropWorldVariant() {
+    worldStager_.clear();
+    worldAsked_ = 0;
+    worldParts_ = 0;
+    if (stockProgram_ == 0) return;
+    glDeleteProgram(program_);
+    program_ = stockProgram_;
+    uniforms_ = std::move(stockUniforms_);
+    stockProgram_ = 0;
+    stockUniforms_ = UniformCache(0);
+    drawsCamera_ = uniforms_.loc(Uniform::uCamBasis) >= 0;
 }
 
 void ShaderScene::specializeWorld() {
@@ -397,27 +437,66 @@ void ShaderScene::specializeWorld() {
     if (!world_ || currentFragment_ != stockFragment_) return;
     const uint32_t want = world_->parts();
     if (want == world::MorphDriver::kAllParts || (worldParts_ != 0 && (want & ~worldParts_) == 0)) return;
-    // Built here, in the frame that retargeted, before it draws: an export renders the same frames, and
-    // a retarget's new parts are never missing from the frame that first needs them.
+    // The variant on screen lacks a part: the stock program, which has every part, draws until the new one is
+    // built, so a retarget's new parts are never missing from the frame that first needs them.
+    if (stockProgram_ != 0) dropWorldVariant();
     std::string error;
-    const GLuint built = program::build(vertexSrc_, world::withParts(stockFragment_, want), cache_, &error);
-    // On a failure the stock program, which has every part, keeps drawing; marking the parts done
-    // keeps a broken driver from being asked again every frame.
+    GLuint built = 0;
+    if (host_.offscreen && host_.offscreen()) {
+        // An export renders the same frames whatever the compile takes: built here, before the frame draws.
+        built = program::build(vertexSrc_, world::withParts(stockFragment_, want), cache_, &error);
+    } else {
+        // Live, the compile is the stager's: in the driver's background where it can (or a cached binary), polled
+        // a frame at a time, never a link the frame waits for while another program can draw.
+        const double now = nowSeconds();
+        if (worldAsked_ != want) {
+            worldStager_.clear();
+            worldAsked_ = want;
+            worldAskedAtS_ = now;
+        } else if (!worldStager_.idle()) {
+            worldStager_.step(now, BuildBudget::kMinSliceSeconds);
+            if (!worldStager_.idle()) {
+                if (now - worldAskedAtS_ <= ScenePrep::kStallSeconds) return;
+                GEODE_LOGW(kTag, "Morph World parts %u never finished building, drawing every part", want);
+                worldStager_.clear();
+                worldAsked_ = 0;
+                worldParts_ = want;
+                return;
+            }
+        }
+        const std::string fragment = world::withParts(stockFragment_, want);
+        for (int pass = 0; pass < 2; ++pass) {
+            bool deferred = false;
+            {
+                const ProgramStager::Attempt attempt(worldStager_);
+                built = program::build(vertexSrc_, fragment, cache_, &error);
+                deferred = attempt.deferred();
+            }
+            if (!deferred) break;
+            glDeleteProgram(built);  // the stager's empty stand-in
+            built = 0;
+            if (pass == 1) return;
+            worldStager_.step(now, BuildBudget::kMinSliceSeconds);
+            if (!worldStager_.idle()) return;
+        }
+        worldStager_.clear();
+        worldAsked_ = 0;
+    }
+    // On a failure the stock program keeps drawing; marking the parts done keeps a broken driver from being
+    // asked again every frame.
     worldParts_ = want;
     if (built == 0) {
         GEODE_LOGW(kTag, "Morph World parts %u did not build, drawing every part: %s", want, error.c_str());
         return;
     }
-    glDeleteProgram(program_);
+    stockProgram_ = program_;
+    stockUniforms_ = std::move(uniforms_);
     program_ = built;
     uniforms_ = UniformCache(built);
     drawsCamera_ = uniforms_.loc(Uniform::uCamBasis) >= 0;
 }
 
-void ShaderScene::set1f(Uniform id, float value) {
-    const GLint location = uniforms_.loc(id);
-    if (location != -1) glUniform1f(location, value);
-}
+void ShaderScene::set1f(Uniform id, float value) { uniforms_.set1f(id, value); }
 
 float ShaderScene::marchSteps(float detail) {
     if (detail != stepsDetail_) {
@@ -444,16 +523,21 @@ void ShaderScene::compilePendingIfAny() {
         host_.onShaderError(error);
         return;
     }
+    dropWorldVariant();
     if (program_ != 0) glDeleteProgram(program_);
     program_ = built;
     uniforms_ = UniformCache(built);
     drawsCamera_ = uniforms_.loc(Uniform::uCamBasis) >= 0;
-    worldParts_ = 0;
     currentFragment_ = *pending;
     host_.onShaderError("");
 }
 
 void ShaderScene::release() {
+    worldStager_.clear();
+    worldAsked_ = 0;
+    if (stockProgram_ != 0) glDeleteProgram(stockProgram_);
+    stockProgram_ = 0;
+    stockUniforms_ = UniformCache(0);
     if (program_ != 0) glDeleteProgram(program_);
     if (vao_ != 0) glDeleteVertexArrays(1, &vao_);
     sound_.release();

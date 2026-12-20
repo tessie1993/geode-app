@@ -1,10 +1,12 @@
 #pragma once
 #include <GLES3/gl3.h>
 
+#include <array>
 #include <string>
 
 #include "viz/gl/Framebuffer.hpp"
 #include "viz/gl/Program.hpp"
+#include "viz/gl/StagedPrograms.hpp"
 #include "viz/glsl/ShaderSource.hpp"
 
 namespace geode::viz {
@@ -22,6 +24,13 @@ struct UiBlurRegion {
     float cornerPx = 0.0f;
 
     bool active() const { return strength > 0.0f && right > left && bottom > top; }
+};
+
+// The mask shader's frame-dependent terms, in window pixels with GL y-up.
+struct UiBlurMaskTerms {
+    std::array<float, 2> center{};
+    std::array<float, 2> halfSize{};
+    float cornerRadius = 0.0f;
 };
 
 // The UI blur: frosted glass for the Compose sheet that floats over the visual.
@@ -52,7 +61,8 @@ public:
     UiBlurPass(const UiBlurPass&) = delete;
     UiBlurPass& operator=(const UiBlurPass&) = delete;
 
-    bool create(const ShaderSource& assets, ProgramBinaryCache* cache, const std::string& fadeVert, std::string* error);
+    // Asks for both programs: they arrive on later frames (at once in an export), and until then nothing is blurred.
+    bool create(const ShaderSource& assets, StagedPrograms& programs, const std::string& fadeVert, std::string* error);
     void release();
     // The context is gone: drops the programs and targets without a GL call.
     void forget();

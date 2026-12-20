@@ -113,7 +113,9 @@ object LyricsLoader {
                 } finally {
                     retriever.release()
                 }
-            raw?.takeIf { it.isNotBlank() }?.let { parse(it, context.getString(R.string.lyrics_source_tags)) }
+            raw
+                ?.takeIf { it.isNotBlank() && it.length <= ReadCap.LYRICS.bytes }
+                ?.let { parse(it, context.getString(R.string.lyrics_source_tags)) }
         }.getOrNull()
 
     /** The lines of [text] (an .lrc or plain lyrics), read by core/library/Lyrics; null when there is nothing to show. */

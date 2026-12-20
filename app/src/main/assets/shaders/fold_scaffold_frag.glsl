@@ -89,8 +89,9 @@ void main() {
     vec2 uv = view();
     foldSetup();
     gFoldAxial = 1.0;
-    gFoldStride = 0.7;
-    gFoldCap = 0.12;
+    float relax = clamp(45.12 / FOLD_PAIR_STEPS, 1.0, 2.0);
+    gFoldStride = 0.7 * relax;
+    gFoldCap = 0.12 * relax;
     vec3 ro;
     vec3 rd;
     camFly(uv, ro, rd);

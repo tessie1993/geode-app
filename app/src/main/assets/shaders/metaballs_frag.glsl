@@ -134,9 +134,18 @@ vec3 ballCentre(int i, float n) {
 /** The wax: the field the grow hooks act on (map() hands it to its shell wrapper). */
 float metaField(vec3 w) {
     float d = MB_CLAMP;
+    float reach = 4.0 * max(gK, 1.0e-5);
     for (int i = 0; i < MB_BALLS; i++) {
-        float n0 = floor((w.z - float(i) * (MB_P / 7.0)) / MB_P);
-        float di = min(length(w - ballCentre(i, n0)), length(w - ballCentre(i, n0 + 1.0))) - gRad[i];
+        float u = w.z - float(i) * (MB_P / 7.0);
+        float n0 = floor(u / MB_P);
+        // An instance further off along z than the clamp, or than smin's reach past d, leaves d as it is.
+        float lo = u - n0 * MB_P;
+        float cut = (i == 0 ? MB_CLAMP : min(MB_CLAMP, d + reach)) + gRad[i] + 0.61;
+        float l0 = 1.0e3;
+        float l1 = 1.0e3;
+        if (lo < cut) l0 = length(w - ballCentre(i, n0));
+        if (MB_P - lo < cut) l1 = length(w - ballCentre(i, n0 + 1.0));
+        float di = min(l0, l1) - gRad[i];
         di = min(di, MB_CLAMP);
         d = i == 0 ? di : smin(d, di, gK);
     }
@@ -284,7 +293,7 @@ void main() {
         float hue = hueBase + blobHue(p);
         float ndv = clamp(dot(n, -rd), 0.0, 1.0);
         float fres = pow(1.0 - ndv, 3.0);
-        float ao = clamp(1.0 - used / max(uSteps, 1.0) * 1.1, 0.3, 1.0);
+        float ao = clamp(1.0 - used / float(MB_MAX_STEPS) * 1.1, 0.3, 1.0);
 
         vec3 L = normalize(vec3(-0.3, 0.8, 0.5));
         float dif = max(dot(n, L), 0.0);

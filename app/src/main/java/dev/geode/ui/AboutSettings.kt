@@ -20,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -43,6 +44,12 @@ fun AboutSection() {
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { showLicenses = true }) { Text(stringResource(R.string.about_licenses)) }
+            if (BuildConfig.PRIVACY_POLICY_URL.isNotEmpty()) {
+                val uris = LocalUriHandler.current
+                OutlinedButton(onClick = { runCatching { uris.openUri(BuildConfig.PRIVACY_POLICY_URL) } }) {
+                    Text(stringResource(R.string.about_privacy_policy))
+                }
+            }
         }
     }
     if (showLicenses) {

@@ -55,6 +55,12 @@ if (verifyUrl.isNotEmpty() && !Regex("https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0
     throw GradleException("muzviz.verifyUrl / VERIFY_URL must be a plain https:// URL, not '$verifyUrl'.")
 }
 
+// Where privacy-policy-draft.md is hosted; About shows a link to it when set.
+val privacyUrl = ((findProperty("muzviz.privacyUrl") as String?) ?: System.getenv("PRIVACY_POLICY_URL").orEmpty()).trim()
+if (privacyUrl.isNotEmpty() && !Regex("https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?").matches(privacyUrl)) {
+    throw GradleException("muzviz.privacyUrl / PRIVACY_POLICY_URL must be a plain https:// URL, not '$privacyUrl'.")
+}
+
 android {
     namespace = "dev.geode"
     // 37 is the floor the Compose 1.12 / lifecycle 2.11 / hilt-navigation 1.4
@@ -91,6 +97,7 @@ android {
         // every real purchase is refused (only fake billing passes). Supplied as the muzviz.playLicenseKey property or PLAY_LICENSE_KEY env variable.
         buildConfigField("String", "PLAY_LICENSE_KEY", "\"$playLicenseKey\"")
         buildConfigField("String", "VERIFY_URL", "\"$verifyUrl\"")
+        buildConfigField("String", "PRIVACY_POLICY_URL", "\"$privacyUrl\"")
     }
 
     signingConfigs {
@@ -317,6 +324,14 @@ val checkPlayLicenseKey =
 // Fake billing grants Pro without Play, so the build type Play gets must never ask for it. BillingBuild
 // refuses it at run time as well; this stops the build before such an artifact exists.
 androidComponents {
+    // Fake billing, its debug panel and the tester code go into debug and sideload only; src/release
+    // binds Play alone. Added per variant: one directory cannot belong to two source sets.
+    onVariants { variant ->
+        if (variant.buildType != "release") {
+            variant.sources.kotlin?.addStaticSourceDirectory("src/fakeBilling/java")
+            variant.sources.res?.addStaticSourceDirectory("src/fakeBilling/res")
+        }
+    }
     onVariants(selector().withBuildType("release")) { variant ->
         val fields = variant.buildConfigFields
         val check =

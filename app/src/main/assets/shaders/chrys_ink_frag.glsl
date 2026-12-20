@@ -116,6 +116,10 @@ float gOpen;
 float gSplat;
 float gOnset;
 bool gLowQ;
+// The primary ray while it marches at rest (step(0, rd), 1 / |rd|): a splatter cell is then left in one step.
+bool gRayOn = false;
+vec3 gRayFwd;
+vec3 gRayInv;
 // Leaf frames, built once per pixel in main: base, across, normal, along.
 vec3 gLO[2];
 vec3 gLS[2];
@@ -172,6 +176,9 @@ vec4 quillRing(vec3 q, int ring, out float edge) {
     vec2 c = p0 + rad * vec2(-sin(el), cos(el));
     vec2 v0 = p0 - c;
     vec2 vx = x - c;
+    // Every quill of the ring lies on this circle turned about the axis (its elevation within the chaos of this one's).
+    float ringD = min(abs(length(vec2(rho, q.y) - c) - abs(rad)), abs(length(vec2(-rho, q.y) - c) - abs(rad)));
+    edge = max(edge, ringD - IK_ROOT[ring] - 0.25 * gChaos * IK_LEN[ring] * (1.17 + 0.33 * gChaos));
     float th = atan(v0.x * vx.y - v0.y * vx.x, dot(v0, vx));
     float u = (th / kb) / l;
     // Capped inside the sector, so no quill crosses its edge plane.
@@ -186,6 +193,13 @@ vec4 quillRing(vec3 q, int ring, out float edge) {
         d = max(length(vec2(dn, side)) - r, -u * l);
     }
     return vec4(d / lip, u, side / max(r, 1e-4), pid);
+}
+
+/** The splatter bead of cell cc: its radius in cells (0 where the cell is empty) and its seed. */
+float inkBead(vec3 cc, out float seed) {
+    float sr = length(cc + 0.5) * IK_CELL;
+    seed = chrysHash(cc.xy + cc.z * vec2(7.13, 3.71) + gOnset * vec2(0.37, 0.71));
+    return min(0.16 * gSplat * step(0.72, seed) * (1.0 - smoothstep(1.6, 2.4, sr)) * smoothstep(1.0, 1.4, sr), 0.3);
 }
 
 /** The style's world at p: its distance, and in `found` what is there (mat 0 heart, 1 + ring on a quill, 5 stem, 6 leaf, 7 splatter; a.x u, a.y v, a.z the quill or leaf id, a.w the winner's unclamped distance (the normal's)). */
@@ -208,7 +222,7 @@ float mapAt(vec3 p, inout ChrysHit found) {
         if (envD >= found.a.w) continue;
         float edge;
         vec4 pr = quillRing(q, i, edge);
-        d = min(d, min(pr.x, max(edge, envD)));
+        d = min(d, max(min(pr.x, edge), envD));
         if (pr.x < found.a.w) {
             found.a.w = pr.x;
             found.mat = 1.0 + k;
@@ -242,7 +256,8 @@ float mapAt(vec3 p, inout ChrysHit found) {
         vec3 lc = gLO[i] + gLF[i] * (0.5 * len);
         float bs = length(p - lc) - (0.55 * len + 0.15);
         if (bs > 0.0) {
-            d = min(d, bs);
+            // The blade keeps 0.14 inside its sphere, so the sphere's own rim is never a place to stall.
+            d = min(d, bs + 0.1);
             continue;
         }
         vec3 o = p - gLO[i];
@@ -268,14 +283,32 @@ float mapAt(vec3 p, inout ChrysHit found) {
         if (rq < IK_SPLAT_R) {
             vec3 sp = hp / IK_CELL;
             vec3 cc = floor(sp);
-            float sr = length(cc + 0.5) * IK_CELL;
-            float seed = chrysHash(cc.xy + cc.z * vec2(7.13, 3.71) + gOnset * vec2(0.37, 0.71));
+            float seed;
+            float rr = inkBead(cc, seed);
             vec3 jit = (vec3(seed, fract(seed * 13.7), fract(seed * 71.3)) - 0.5) * 0.3;
-            float rr = min(0.16 * gSplat * step(0.72, seed) * (1.0 - smoothstep(1.6, 2.4, sr)) * smoothstep(1.0, 1.4, sr), 0.3);
-            vec3 f = abs(fract(sp) - 0.5);
-            float toEdge = (0.5 - max(max(f.x, f.y), f.z)) * IK_CELL;
+            vec3 fr = fract(sp);
+            vec3 f = abs(fr - 0.5);
+            // A neighbour's bead keeps this far inside its own walls (jitter 0.15 and its radius, in cells).
+            float toEdge = (0.85 - max(max(f.x, f.y), f.z) - min(0.16 * gSplat, 0.3)) * IK_CELL;
+            if (gRayOn) {
+                vec3 w = mix(fr, 1.0 - fr, gRayFwd) * gRayInv;
+                float tx = min(min(w.x, w.y), w.z);
+                // From an empty cell, on through the empty cells ahead to the first that holds a bead.
+                if (rr <= 0.001) {
+                    vec3 cw = cc;
+                    for (int j = 0; j < 3; j++) {
+                        vec3 m = vec3(lessThanEqual(w, vec3(tx)));
+                        cw += m * (2.0 * gRayFwd - 1.0);
+                        float s2;
+                        if (inkBead(cw, s2) > 0.001) break;
+                        w += m * gRayInv;
+                        tx = min(min(w.x, w.y), w.z);
+                    }
+                }
+                toEdge = (tx * IK_CELL + 0.01) / 0.85;
+            }
             float raw = rr > 0.001 ? (length(sp - (cc + 0.5 + jit)) - rr) * IK_CELL : 1e9;
-            d = min(d, min(raw, toEdge + 0.02));
+            d = min(d, min(raw, toEdge));
             if (raw < found.a.w) {
                 found.a.w = raw;
                 found.mat = 7.0;
@@ -371,6 +404,9 @@ void main() {
         float used = 0.0;
         float dmin = 1e9;
         float minMat = 0.0;
+        gRayOn = growIdle();
+        gRayFwd = step(0.0, rd);
+        gRayInv = 1.0 / max(abs(rd), 1e-6);
         for (int i = 0; i < IK_MAX_STEPS; i++) {
             // uSteps is the user's Detail; this loop's own bound is the constant.
             if (float(i) >= uSteps) break;
@@ -389,6 +425,7 @@ void main() {
             }
             tm += max(d * 0.85, eps * 1.2);
         }
+        gRayOn = false;
 
         if (hitT > 0.0) {
             vec3 p = ro + rd * hitT;
@@ -403,7 +440,7 @@ void main() {
             // Wet ink pools along the edge a stroke turns away on.
             float rim = 1.0 - abs(dot(n, rd));
             rim *= rim;
-            float ao = clamp(1.0 - used / max(uSteps, 1.0) * 1.1, 0.3, 1.0);
+            float ao = clamp(1.0 - used * 0.04, 0.3, 1.0);
             if (mat < 0.5) {
                 vec3 q = toFlower(p);
                 float speck = 0.5 + 0.5 * sin(q.x * 60.0) * sin(q.z * 60.0);

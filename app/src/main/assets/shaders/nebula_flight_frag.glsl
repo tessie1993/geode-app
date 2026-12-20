@@ -113,7 +113,8 @@ void main() {
         if (tt > FL_FAR * reach) break;
         vec3 p = ro + rd * tt;
         float dt = nebVolDt(tt, 0.1, 0.03);
-        float dens = nebField(p, oct).dens * smoothstep(0.4, 2.2, tt);
+        float near = smoothstep(0.4, 2.2, tt);
+        float dens = near > 0.0 ? nebField(p, oct).dens * near : 0.0;
         if (dens > 0.002) {
             float dl = nebField(p + L * 0.6, 2.0).dens;
             float lit = nebLightTap(dl, 3.0);

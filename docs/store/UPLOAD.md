@@ -9,10 +9,12 @@ policy sources, `pages.yml` and the Store assets workflow are not in the reposit
 
 ## 1. Before you start
 
-- [ ] Write a privacy policy and host it at a public URL. None is in the repository today: no
-      policy text, no copy in the app's assets, no test for one and no `pages.yml` to publish it.
+- [ ] Host the privacy policy at a public URL. The text is `docs/store/privacy-policy-draft.md`;
+      there is no copy in the app's assets, no test for one and no `pages.yml` to publish it.
       (GitHub Pages on a private repository needs a paid GitHub plan; otherwise host the HTML
       anywhere public.)
+      Then set the `PRIVACY_POLICY_URL` repository variable to it: the release build links it from
+      About and refuses to build without it.
 - [ ] A Google Play developer account (play.google.com/console, one-time fee, identity
       verification). Note whether it is a **personal** or an **organisation** account: it
       decides step 6.
@@ -113,8 +115,8 @@ exist as repository secrets, delete them there once the environment has them.)
 | Console page | Fill from |
 |---|---|
 | Grow users › Store presence › Main store listing: name, short and full description | `fastlane/metadata/android/en-US/title.txt`, `short_description.txt`, `full_description.txt` |
-| Same page › Graphics: icon, feature graphic (with alt text), screenshots | `fastlane/metadata/android/en-US/images/icon.png`, `fastlane/metadata/android/en-US/images/featureGraphic.png`; no screenshots are in the repository today |
-| Store settings: category, tags, contact email, website | yours (no page for it in the repository today) |
+| Same page › Graphics: icon, feature graphic (with alt text), screenshots | `fastlane/metadata/android/en-US/images/icon.png`, `fastlane/metadata/android/en-US/images/featureGraphic.png`; screenshots from your device, shot list in [LISTING.md](LISTING.md) |
+| Store settings: category, tags, contact email, website | [LISTING.md](LISTING.md) › Play Console fields |
 | App content › Privacy policy | the public URL from step 1 |
 | App content › App access, Ads, Content rating, Target audience, News, Health apps, Government, Financial, Advertising ID | yours (no page for it in the repository today) |
 | App content › Data safety | yours (no page for it in the repository today) |

@@ -133,7 +133,7 @@
         tools:ignore="MissingIntentFilterForMediaSearch">
         <!-- No activity takes MEDIA_PLAY_FROM_SEARCH: an activity cannot tell who sent it. Voice search
              reaches PlaybackService's session, which checks the caller. -->
-        <!-- Fixed-30 live pacing: no OEM FPS override/downscaling and no adaptive Game Mode promise. -->
+        <!-- The user picks the live rate: no OEM FPS override/downscaling and no adaptive Game Mode promise. -->
         <meta-data
             android:name="android.game_mode_config"
             android:resource="@xml/game_mode_config" />

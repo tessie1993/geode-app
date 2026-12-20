@@ -427,6 +427,10 @@ void Renderer::onSurfaceCreated() {
     programCache_.prime();
     // The old context's staged programs died with it: drop their ids before releaseScenes clears.
     stager_.onContext(profile_.report.extensions.count("GL_KHR_parallel_shader_compile") > 0);
+    // Deleted, as the passes' names below are: nothing asked of the old context is answered in this one.
+    stagedPrograms_.release();
+    stagedPrograms_.onContext(stager_.parallel());
+    stagedPrograms_.setStaged(!blockingBuilds_.load(std::memory_order_relaxed));
     prep_.forgive();
     // Every name the old context made is released here, before this context's first glGen* (#374).
     // GL numbers names per context from 1, so an old name deleted after a new object was made can be
@@ -483,16 +487,21 @@ void Renderer::onSurfaceCreated() {
     if (!trailPass_.create(assets_, &programCache_, *fadeVert, &error)) fail(error);
     if (!compositePass_.create(*fadeVert, &error)) fail(error);
     compositePass_.onContext(stager_.parallel());
+    // The passes below draw nothing until their program is there, so a live surface only asks for them here and
+    // the frames after compile them (stagedPrograms_); an export has them before its first frame.
     // The glass sheet's blur is an extra: without it the sheet shows the visual unblurred through its tint.
-    if (!uiBlurPass_.create(assets_, &programCache_, *fadeVert, &error)) GEODE_LOGW(kTag, "ui blur off: %s", error.c_str());
+    if (!uiBlurPass_.create(assets_, stagedPrograms_, *fadeVert, &error)) GEODE_LOGW(kTag, "ui blur off: %s", error.c_str());
     // Liquid mode: half float where this GPU renders it, so a deep pour-back does not band.
-    if (!liquidPass_.create(assets_, &programCache_, *fadeVert, fluid::probeFormats().ok, &error)) fail(error);
+    if (!liquidPass_.create(assets_, stagedPrograms_, *fadeVert, fluid::probeFormats().ok, &error,
+                            [this](const std::string& reason) { fail(reason); })) {
+        fail(error);
+    }
     // Endless zoom is an extra: without its pass the picture shows undived.
-    if (!divePass_.create(assets_, &programCache_, *fadeVert, &error)) GEODE_LOGW(kTag, "endless zoom off: %s", error.c_str());
+    if (!divePass_.create(assets_, stagedPrograms_, *fadeVert, &error)) GEODE_LOGW(kTag, "endless zoom off: %s", error.c_str());
     // Fronts are an extra: without the pass the picture shows without them.
-    if (!frontPass_.create(assets_, &programCache_, *fadeVert, &error)) GEODE_LOGW(kTag, "fronts off: %s", error.c_str());
-    if (!thingPass_.create(assets_, &programCache_, *fadeVert, &error)) GEODE_LOGW(kTag, "things off: %s", error.c_str());
-    if (!fieldPass_.create(assets_, &programCache_, *fadeVert, &error)) GEODE_LOGW(kTag, "fields off: %s", error.c_str());
+    if (!frontPass_.create(assets_, stagedPrograms_, *fadeVert, &error)) GEODE_LOGW(kTag, "fronts off: %s", error.c_str());
+    if (!thingPass_.create(assets_, stagedPrograms_, *fadeVert, &error)) GEODE_LOGW(kTag, "things off: %s", error.c_str());
+    if (!fieldPass_.create(assets_, stagedPrograms_, *fadeVert, &error)) GEODE_LOGW(kTag, "fields off: %s", error.c_str());
 
     // The cyclic palette LUT: five 256-entry RGB rows.
     const auto palette = assets_.readAsset("shaders/cyclic_palettes.bin");
@@ -557,18 +566,23 @@ void Renderer::resizeTargets() {
     // The scene targets are the surface's pixels, one to one. Settings › Performance's render resolution
     // is the surface's size: the shell sizes the window buffer and the display's scaler fills the screen,
     // so the composite, the UI blur and the final pass shade the same pixels the scene does.
+    // A new window of the size the scenes already have (a resume) leaves them as they are: a resize
+    // restarts a simulation. A lost context released every scene, and each is sized as it is built.
+    const bool sameSize = sizeStamp_ != 0 && width_ == renderWidth_ && height_ == renderHeight_;
     renderWidth_ = width_;
     renderHeight_ = height_;
     // Spares over the budget go before anything is resized (#378). Then only the scenes drawn this frame
     // are resized; a spare is resized when readyScene hands it out again, so a size change costs one
     // resize per scene shown, not one per scene ever built.
-    ++sizeStamp_;
     trimScenes({});
-    for (auto& entry : scenes_) {
-        Scene* s = entry.second.get();
-        if (s != activeScene_ && s != outgoingScene_ && s != layerScene_) continue;
-        s->resize(renderWidth_, renderHeight_);
-        residency_.markSized(entry.first, sizeStamp_);
+    if (!sameSize) {
+        ++sizeStamp_;
+        for (auto& entry : scenes_) {
+            Scene* s = entry.second.get();
+            if (s != activeScene_ && s != outgoingScene_ && s != layerScene_) continue;
+            s->resize(renderWidth_, renderHeight_);
+            residency_.markSized(entry.first, sizeStamp_);
+        }
     }
     overlays_.resize(renderWidth_, renderHeight_);
     fboA_.ensure(renderWidth_, renderHeight_);
@@ -900,7 +914,9 @@ std::unique_ptr<Scene> Renderer::buildScene(const std::string& id) {
     scene->setCamera(&camera_.pose());
     scene->init();
     scene->setParams(initialParams);
-    scene->resize(renderWidth_, renderHeight_);
+    // A staged attempt that already holds a placeholder is dropped whole: its buffers are not sized for nothing.
+    const ProgramStager* const staging = ProgramStager::current();
+    if (staging == nullptr || !staging->deferred()) scene->resize(renderWidth_, renderHeight_);
     // The user's edited source for this style, whichever renderer this is (live or export): one process-wide table (viz/glsl/ShaderOverrides, #364). Recorded so syncShaderOverrides
     // only re-applies what changed after this build.
     const std::string custom = shader_overrides::get(id);

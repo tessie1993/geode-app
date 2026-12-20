@@ -48,5 +48,5 @@ private class Owned<T : Any>(
     override fun onUnused() = close(value)
 }
 
-// Fixed before the first surface is attached; Settings › Performance can no longer change or reduce it.
-private const val LIVE_CAP_FPS = 30f
+// Until Settings › Performance's rate lands (StageSurfaceController.applyPerformance).
+private const val LIVE_CAP_FPS = 60f

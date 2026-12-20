@@ -242,9 +242,11 @@ jobs:
           PLAY_LICENSE_KEY: ${{ vars.PLAY_LICENSE_KEY }}
           # Empty (variable unset) builds an app that makes no purchase check; see backend/README.md.
           VERIFY_URL: ${{ vars.VERIFY_URL }}
+          PRIVACY_POLICY_URL: ${{ vars.PRIVACY_POLICY_URL }}
           N: ${{ needs.preflight.outputs.n }}
         run: |
           set -euo pipefail
+          [[ -n "$PRIVACY_POLICY_URL" ]] || { echo "::error::Set the PRIVACY_POLICY_URL repository variable: Play requires the policy linked in the app."; exit 1; }
           [[ "$N" =~ ^[0-9]+$ ]] || { echo "::error::No release number from the preflight job (got '$N')."; exit 1; }
           ./gradlew :app:bundleRelease -PreleaseNumber="$N" --stacktrace --no-daemon
 

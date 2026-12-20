@@ -14,19 +14,14 @@ int ceil4(int v) { return (v + 3) & ~3; }
 
 }  // namespace
 
-bool UiBlurPass::create(const ShaderSource& assets, ProgramBinaryCache* cache, const std::string& fadeVert, std::string* error) {
+bool UiBlurPass::create(const ShaderSource& assets, StagedPrograms& programs, const std::string& fadeVert, std::string* error) {
     release();
     const auto blurFrag = assets.load("ui_blur_frag.glsl", error);
     if (!blurFrag) return false;
     const auto maskFrag = assets.load("ui_blur_mask_frag.glsl", error);
     if (!maskFrag) return false;
-    blurUniforms_.reset(program::build(fadeVert, *blurFrag, cache, error));
-    if (blurUniforms_.program() == 0) return false;
-    maskUniforms_.reset(program::build(fadeVert, *maskFrag, cache, error));
-    if (maskUniforms_.program() == 0) {
-        release();
-        return false;
-    }
+    programs.request("ui blur", fadeVert, *blurFrag, [this](GLuint program, const std::string&) { blurUniforms_.reset(program); });
+    programs.request("ui blur mask", fadeVert, *maskFrag, [this](GLuint program, const std::string&) { maskUniforms_.reset(program); });
     return true;
 }
 

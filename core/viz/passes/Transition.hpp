@@ -81,6 +81,10 @@ public:
     // A transition about to start: its own program is built (a built-in style always is). False: crossfade instead.
     bool ready(const std::string& id);
     bool isBase(const UniformCache& program) const { return &program == &base_; }
+    // The program for a frame with no transition, layer or underlay: composite_frag.glsl with those left out
+    // (MV_STEADY), so the pass every frame runs carries only what it uses (kb://android/games/optimize/materials).
+    // Built off the frame path like a library transition; until it is, or if it fails, `full` answers.
+    UniformCache& steady(UniformCache& full);
     void warm(const std::string& id);
     // Live (true, the default) or an export (false: programFor builds inline).
     void setStaged(bool staged) { staged_ = staged; }
@@ -95,13 +99,15 @@ public:
 
 private:
     // `id`'s spliced program: built inline, or from the stager (0 and `placeholder` while it compiles).
-    GLuint build(const std::string& id, const TransitionCatalog::Def& def, std::string* error, bool* placeholder);
+    GLuint build(const std::string& id, const std::string& source, std::string* error, bool* placeholder);
     static constexpr size_t kMaxPrograms = 4;
 
     TransitionCatalog catalog_;
     const ShaderSource& assets_;
     ProgramBinaryCache* cache_;
     OwnedProgram base_;
+    OwnedProgram steady_;
+    bool steadyFailed_ = false;
     std::string source_;
     std::string fadeVert_;
     std::list<std::pair<std::string, std::unique_ptr<OwnedProgram>>> lru_;

@@ -50,12 +50,14 @@ out vec4 fragColor;
 #define CR_FAR 20.0
 #define CR_FLOOR -2.7
 #define CR_CELL 4.0
+#define CR_SKIP 0.5
 
 ArborForm gF;
 float gGrow;
 float gPolyp;
 float gChaos;
 float gSurge;
+float gReach;
 vec3 gEye;
 
 float sc0(float h2) {
@@ -72,17 +74,21 @@ ArborHit arborMap(vec3 p) {
     q.xz -= cell * CR_CELL + (vec2(h, h2) - 0.5) * 0.8;
     // The trunk is buried: staghorn forks from the sand, it has no bole.
     q.y -= CR_FLOOR - 0.45 * sc0(h2);
-    q.xz = rot2(h * 6.2831) * q.xz;
     float sc = sc0(h2);
-
-    ArborForm f = gF;
-    f.tilt += (h - 0.5) * (0.2 + 0.4 * gChaos);
-    f.twist += (h2 - 0.5) * 1.2 * gChaos + gSurge * (h - 0.3);
-    ArborHit hit = arborTree(q / sc, f, gGrow);
-    float tree = hit.d * sc;
-    float polyp = hit.tip * sc - gPolyp * sc;
-    float coral = smin(tree, polyp, 0.05 * sc);
-    hit.mat.x = 1.0 - smoothstep(-0.02, 0.02, polyp - tree);
+    ArborHit hit = arbHit(0.0);
+    // Every limb and polyp lies within gReach of the root: past it the colony is its ball, no fold taken.
+    float coral = (length(q) / sc - gReach) * sc;
+    if (coral < CR_SKIP) {
+        q.xz = rot2(h * 6.2831) * q.xz;
+        ArborForm f = gF;
+        f.tilt += (h - 0.5) * (0.2 + 0.4 * gChaos);
+        f.twist += (h2 - 0.5) * 1.2 * gChaos + gSurge * (h - 0.3);
+        hit = arborTree(q / sc, f, gGrow);
+        float tree = hit.d * sc;
+        float polyp = hit.tip * sc - gPolyp * sc;
+        coral = smin(tree, polyp, 0.05 * sc);
+        hit.mat.x = 1.0 - smoothstep(-0.02, 0.02, polyp - tree);
+    }
     hit.mat.y = h;
 
     float sand = p.y - CR_FLOOR - 0.035 * sin(p.x * 4.0 + 2.0 * sin(p.z * 1.3));
@@ -118,6 +124,12 @@ void main() {
     gPolyp = polypR + 0.035 * kick;
     gF = arborShape(ArborForm(3.0, 0.72, -0.38 + arbMidBow(), 0.75, 0.80, 0.60, 0.12, 0.80), N);
 
+    gReach = max(gF.girth * gF.len, gPolyp) + 0.05;
+    float limb = gF.len;
+    for (int i = 0; i <= ARB_MAX_LEVELS; i++) {
+        gReach += limb * clamp(gGrow - float(i), 0.0, 1.0);
+        limb *= gF.ratio;
+    }
     vec3 ro;
     vec3 rd;
     camFly(uv, ro, rd);
@@ -157,7 +169,7 @@ void main() {
         vec3 n = arborNormal(p, 0.0012 * hitT + 0.0006);
         vec3 sun = normalize(vec3(0.2, 1.0, 0.3));
         vec3 lit = arbLight(n, rd, sun, 0.4, 24.0);
-        float ao = arbStepAO(used, uSteps);
+        float ao = arbStepAO(used, 96.0);
         // Caustics: two crossed travelling sines, sharpened, from above only.
         float c1 = sin(p.x * 3.7 + sin(p.z * 2.3 + t * 0.9) + t * 0.6);
         float c2 = sin(p.z * 4.1 + sin(p.x * 2.9 - t * 0.7) - t * 0.5);

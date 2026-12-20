@@ -1709,6 +1709,55 @@ void followerScalesASoundClockWithoutJumps() {
     check(one.value == at, "a Speed change with no source advance leaves the clock where it is");
 }
 
+void followerHoldsThroughASmallStepBack() {
+    using speedclock::Follower;
+    Follower f;
+    float source = 3000.0f;
+    f.step(source, 1.5f, 7100.0f);
+    for (int k = 0; k < 60; ++k) {
+        source += 0.02f;
+        f.step(source, 1.5f, 7100.0f);
+    }
+    const double held = f.value;
+    source -= 0.1f;
+    f.step(source, 1.5f, 7100.0f);
+    check(f.value == held, "a small step back of the source is not a wrap: the follower holds");
+    source += 0.02f;
+    f.step(source, 1.5f, 7100.0f);
+    check(f.value > held && f.value - held < 0.05, "and carries on from there at the source's rate");
+    Follower w;
+    w.step(3599.99f, 2.0f, 7100.0f);
+    const double before = w.value;
+    w.step(0.01f, 2.0f, 7100.0f);
+    check(w.value > before && w.value - before < 0.05, "a genuine wrap of the source is one small step forward");
+}
+
+void shakeIsContinuousAcrossItsClockWrap() {
+    const float dt = 1.0f / 60.0f;
+    SceneParams p;
+    p.camShake = 1.0f;
+    CameraRig hand;
+    float last = 0.0f;
+    float worst = 0.0f;
+    for (int i = 0; i < 60 * 1030; ++i) {
+        hand.step(p, {}, dt, false, true, nullptr);
+        if (i > 60) worst = std::fmax(worst, std::fabs(hand.pose().yaw - last));
+        last = hand.pose().yaw;
+    }
+    check(worst < 0.006f, "the handheld shake never jumps, across its clock's wrap too");
+    SceneParams q;
+    CameraRig hit;
+    GeodeSoundFrame f = playing();
+    f.kick = 1.0f;
+    worst = 0.0f;
+    for (int i = 0; i < 60 * 600; ++i) {
+        hit.step(q, {}, dt, false, true, &f);
+        if (i > 60) worst = std::fmax(worst, std::fabs(hit.pose().yaw - last));
+        last = hit.pose().yaw;
+    }
+    check(worst < 0.012f, "the trauma shake never jumps, across its clock's wrap too");
+}
+
 void sourceCatalogueIsCompleteAndUnique() {
     std::set<std::string> names;
     const std::set<std::string> groups = {"LEVELS", "DRUMS", "EVENTS", "MELODY", "CLOCKS", "TEXTURE", "EQ", "RHYTHM", "HARMONY", "FORM", "BEAT_GRID"};
@@ -2208,9 +2257,8 @@ void buildBudgetFollowsThePacer() {
     check(!b.allows(0.0015, false), "120 Hz: no work past what the draw leaves");
 }
 
-// The rate the slice is sized at is the frame budget's (StageCore's paced rate: whole refresh periods of Swappy's swap
-// interval, one period when Swappy does not pace), never the surface's cap. A 30 fps cap with Swappy off draws on every
-// vsync of a 120 Hz panel, 8.3 ms apart; sized at the cap, a build step would take most of 33 ms.
+// The rate the slice is sized at is the frame budget's (StageCore's paced rate: whole refresh periods of the rate
+// setting, with or without Swappy), and a stage with no cap's is one period of the mode running.
 void buildSliceReadsTheFrameBudgetNotTheCap() {
     constexpr int64_t kPeriod120 = 8'333'333;
     constexpr int64_t kPeriod60 = 16'666'667;
@@ -2218,14 +2266,16 @@ void buildSliceReadsTheFrameBudgetNotTheCap() {
         return budget.budgetNs > 0 ? static_cast<float>(1.0e9 / static_cast<double>(budget.budgetNs)) : 0.0f;
     };
     for (const int64_t period : {kPeriod120, kPeriod60}) {
-        const geode::stage::FrameBudget unpaced = geode::stage::frameBudget(30.0f, period, false);
+        const geode::stage::FrameBudget uncapped = geode::stage::frameBudget(0.0f, period, true);
         BuildClock clock;
         clock.frameBegun(0.0);
-        check(clock.slice(stageFps(unpaced)) <= 0.75 * static_cast<double>(period) * 1e-9 + 1e-12,
-              "Swappy off under a 30 fps cap: the slice fits three quarters of one refresh period");
-        const geode::stage::FrameBudget paced = geode::stage::frameBudget(30.0f, period, true);
-        check(std::fabs(clock.slice(stageFps(paced)) - BuildBudget::kMaxSliceSeconds) < 1e-9,
-              "Swappy pacing 30 fps: a 33 ms frame gets the 8 ms cap");
+        check(clock.slice(stageFps(uncapped)) <= 0.75 * static_cast<double>(period) * 1e-9 + 1e-12,
+              "no cap: the slice fits three quarters of one refresh period");
+        for (const bool swappy : {true, false}) {
+            const geode::stage::FrameBudget paced = geode::stage::frameBudget(30.0f, period, swappy);
+            check(std::fabs(clock.slice(stageFps(paced)) - BuildBudget::kMaxSliceSeconds) < 1e-9,
+                  "30 fps, paced by Swappy or the vsync: a 33 ms frame gets the 8 ms cap");
+        }
     }
 }
 
@@ -2732,8 +2782,10 @@ int main() {
     hardCutsJumpWithoutATweenAndKeepTheirGap();
     silenceAndTheMotionDialStillTheMusicMoves();
     traumaShakeIsBoundedAndFinite();
+    shakeIsContinuousAcrossItsClockWrap();
     flowClockAdvancesInSilenceAndScalesWithSpeed();
     followerScalesASoundClockWithoutJumps();
+    followerHoldsThroughASmallStepBack();
     speedClockAdvancesAtASlowRateLateInASession();
     sourceCatalogueIsCompleteAndUnique();
     endlessZoomIsOneSeamlessTunnel();

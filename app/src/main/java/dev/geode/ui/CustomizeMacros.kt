@@ -314,7 +314,7 @@ private fun KnobMenu(
                     explaining = true
                 })
             }
-            DropdownMenuItem(text = { Text("Reset") }, enabled = !centred, onClick = {
+            DropdownMenuItem(text = { Text(stringResource(R.string.action_reset)) }, enabled = !centred, onClick = {
                 open = false
                 onReset()
             })

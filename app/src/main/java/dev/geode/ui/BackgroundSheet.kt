@@ -263,6 +263,10 @@ private fun SliderCard(
     val turn by animateFloatAsState(if (expanded) 180f else 0f, motion.defaultSpatialSpec(), label = "chevron")
     val name = text.substringBefore(':').trim()
     val value = text.substringAfter(':', "").trim()
+    val stateLabel =
+        stringResource(
+            if (expanded) R.string.customize_card_expanded else R.string.customize_card_collapsed,
+        )
     OptionSurface {
         Column {
             OptionHeader(
@@ -271,7 +275,7 @@ private fun SliderCard(
                 modifier =
                     Modifier
                         .clickable(role = Role.Button, onClick = onToggle)
-                        .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" },
+                        .semantics { stateDescription = stateLabel },
             ) {
                 Icon(Icons.Filled.ExpandMore, contentDescription = null, modifier = Modifier.graphicsLayer { rotationZ = turn })
             }

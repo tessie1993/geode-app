@@ -678,7 +678,7 @@ private fun GroupRow(
     Column(
         Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .heightIn(min = 48.dp)
             .padding(horizontal = GeodeSpacing.L, vertical = 10.dp),
         verticalArrangement = Arrangement.Center,
@@ -966,7 +966,7 @@ private fun FavouritesRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(onClick = onToggle)
+            .clickable(role = Role.Button, onClick = onToggle)
             .semantics {
                 if (open) {
                     collapse {

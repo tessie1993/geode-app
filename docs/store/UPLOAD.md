@@ -41,8 +41,9 @@ passwords**, never paste them in an issue or chat. If the upload key is lost, Pl
 
 ## 4. The signing environment, its secrets and the variable, then the bundle
 
-The names are the ones `.github/workflows/release.yml` reads. They keep the old `MUZVIZ_`
-prefix on purpose: the old product name stays in secret names.
+The names are the ones `.github/workflows/release.yml` reads (`BEATREALMS_UPLOAD_*` for the
+upload keystore, `PLAY_LICENSE_KEY` for Play Billing signature verification, and optionally
+`PLAY_SERVICE_ACCOUNT_JSON` for draft uploads).
 
 The two jobs of `release.yml` that read the upload key run in the **`play-release`**
 environment, check out nothing and run no code from the repository. Put the four secrets in that
@@ -165,6 +166,7 @@ If the damage is in data the bad release wrote (preferences, the library databas
 the code does not undo it: the new release has to read what the bad one left.
 
 Testers can fall back sooner than Play reviews a bundle: every merge to `main` publishes a
-debug-signed APK as a GitHub pre-release (`apk-v<base>.N`, `merge-release.yml`). It has the
+minified, non-debuggable `sideload` APK (signed with the debug key) as a GitHub pre-release
+(`apk-v<base>.N`, `merge-release.yml`). It has the
 application id `com.beatrealms3d.app.debug`, installs beside the Play copy and shares no data
 with it, so it is a way to check a revert, not a replacement for the store release.

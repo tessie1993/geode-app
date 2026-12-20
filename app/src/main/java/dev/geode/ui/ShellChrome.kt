@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -437,7 +438,7 @@ private fun Modifier.miniPlayerGestures(
                 }
             },
         ) { _, delta -> dy += delta }
-    }.clickable(onClickLabel = libraryLabel) {
+    }.clickable(role = Role.Button, onClickLabel = libraryLabel) {
         // A tap goes to Library; the tip says a swipe up opens Player.
         nudge(GestureTip.SWIPE_UP_PLAYER)
         tap(onOpenLibrary)
@@ -480,7 +481,7 @@ internal fun MiniPlayerHandle(
             .height(GeodeSpacing.TouchTarget)
             .pointerInput(Unit) {
                 detectVerticalDragGestures { _, delta -> if (delta < 0f) onWake() }
-            }.clickable(onClickLabel = label) {
+            }.clickable(role = Role.Button, onClickLabel = label) {
                 view.performStoneHaptic(StoneHapticCue.TAP)
                 onWake()
             }.semantics {

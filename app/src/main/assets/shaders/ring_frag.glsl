@@ -115,6 +115,7 @@ float gWarp;
 float gTurb;
 float gCore;
 float gTh;
+float gBoundY;
 
 float gMat;
 float gBand;
@@ -159,7 +160,7 @@ float ringField(vec3 p) {
     float toEdge = max(sw * xr - cw * abs(zt), 0.0);
     // The annulus every blade lives in, as a box in (r, y).
     vec2 bc = vec2(RG_RIN + 0.5 * RG_LMAX, 0.0);
-    vec2 bh = vec2(0.5 * RG_LMAX + 0.5, RG_LMAX + 0.5);
+    vec2 bh = vec2(0.5 * RG_LMAX + 0.5, gBoundY);
     vec2 bq = abs(vec2(r, p.y) - bc) - bh;
     float dBound = length(max(bq, 0.0)) + min(max(bq.x, bq.y), 0.0);
     float dBlades = min(dOwn, max(toEdge + RG_GAP, dBound));
@@ -258,6 +259,7 @@ void main() {
     gPhase = fract(uTime * 0.02 + orbit / RG_TAU);
     gLean = clamp(leanMorph + leanTone, -0.7, 1.2);
     gCore = coreR + 0.16 * kick * kickGain;
+    gBoundY = 0.25 * gWarp + RG_LMAX * abs(sin(gLean)) + 0.11 * gThick * abs(cos(gLean)) + RG_ROUND + 0.1;
 
     vec3 ro;
     vec3 rd;

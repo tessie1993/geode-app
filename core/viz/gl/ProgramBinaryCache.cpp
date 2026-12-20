@@ -1,10 +1,15 @@
 #include "viz/gl/ProgramBinaryCache.hpp"
 
 #include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include "util/Log.hpp"
 #include "viz/gl/CacheSentinels.hpp"
@@ -55,6 +60,30 @@ bool ensureDir(const std::string& dir) {
     std::error_code ec;
     fs::create_directories(dir, ec);
     return fs::is_directory(dir, ec);
+}
+
+// -1 unless `path` opens as a regular file; `size` is its length.
+int openEntry(const std::string& path, uintmax_t* size) {
+    const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return -1;
+    struct stat info {};
+    if (::fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size < 0) {
+        ::close(fd);
+        return -1;
+    }
+    *size = static_cast<uintmax_t>(info.st_size);
+    return fd;
+}
+
+bool readAll(int fd, unsigned char* into, size_t count) {
+    while (count > 0) {
+        const ssize_t got = ::read(fd, into, count);
+        if (got < 0 && errno == EINTR) continue;
+        if (got <= 0) return false;
+        into += got;
+        count -= static_cast<size_t>(got);
+    }
+    return true;
 }
 
 std::vector<fs::directory_entry> filesIn(const std::string& dir) {
@@ -113,12 +142,18 @@ void ProgramBinaryCache::markRetrievable(GLuint program) {
 
 GLuint ProgramBinaryCache::load(const ProgramKey& key) {
     if (state_ != State::On) return 0;
-    const std::string promoted = proven_ + "/" + key.hex;
-    const bool fromProbation = !isFile(promoted);
-    const std::string file = fromProbation ? probation_ + "/" + key.hex : promoted;
-    if (!isFile(file)) return 0;
+    std::string file = proven_ + "/" + key.hex;
+    uintmax_t size = 0;
+    int fd = openEntry(file, &size);
+    const bool fromProbation = fd < 0;
+    if (fromProbation) {
+        file = probation_ + "/" + key.hex;
+        fd = openEntry(file, &size);
+    }
+    if (fd < 0) return 0;
 
-    const auto entry = readEntry(file);
+    const auto entry = readEntry(fd, size);
+    ::close(fd);
     if (!entry) {
         submit([file] { std::remove(file.c_str()); });
         return 0;
@@ -210,21 +245,22 @@ void ProgramBinaryCache::openStore() {
     GEODE_LOGI(kTag, "program binary cache at %s, %d format(s)", fs::path(namespace_).filename().c_str(), count);
 }
 
-std::optional<ProgramBinaryCache::Entry> ProgramBinaryCache::readEntry(const std::string& file) const {
-    std::ifstream in(file, std::ios::binary);
-    if (!in) return std::nullopt;
-    std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    if (bytes.size() <= kHeaderBytes) return std::nullopt;
-    const uint32_t magic = readBigEndian(bytes.data());
-    const uint32_t schema = readBigEndian(bytes.data() + 4);
-    const uint32_t format = readBigEndian(bytes.data() + 8);
-    const uint32_t length = readBigEndian(bytes.data() + 12);
+std::optional<ProgramBinaryCache::Entry> ProgramBinaryCache::readEntry(int fd, uintmax_t size) const {
+    if (size <= kHeaderBytes || size - kHeaderBytes > static_cast<uintmax_t>(kMaxEntryBytes)) return std::nullopt;
+    unsigned char header[kHeaderBytes];
+    if (!readAll(fd, header, kHeaderBytes)) return std::nullopt;
+    const uint32_t magic = readBigEndian(header);
+    const uint32_t schema = readBigEndian(header + 4);
+    const uint32_t format = readBigEndian(header + 8);
+    const uint32_t length = readBigEndian(header + 12);
     if (magic != kMagic || schema != kSchema) return std::nullopt;
-    if (length == 0 || bytes.size() - kHeaderBytes != length) return std::nullopt;
+    if (length == 0 || size - kHeaderBytes != length) return std::nullopt;
     if (std::find(formats_.begin(), formats_.end(), static_cast<GLint>(format)) == formats_.end()) return std::nullopt;
     Entry entry;
     entry.format = format;
-    entry.payload.assign(bytes.begin() + static_cast<std::ptrdiff_t>(kHeaderBytes), bytes.end());
+    entry.size = length;
+    entry.payload.reset(new unsigned char[length]);
+    if (!readAll(fd, entry.payload.get(), length)) return std::nullopt;
     return entry;
 }
 
@@ -236,7 +272,7 @@ void ProgramBinaryCache::loadGuarded(GLuint program, const Entry& entry) {
         sentinelSpent_ = true;
         CacheSentinels::process().arm(sentinel_, [this] { std::ofstream(sentinel_).close(); });
     }
-    glProgramBinary(program, entry.format, entry.payload.data(), static_cast<GLsizei>(entry.payload.size()));
+    glProgramBinary(program, entry.format, entry.payload.get(), static_cast<GLsizei>(entry.size));
     if (arming) CacheSentinels::process().disarm(sentinel_, [this] { std::remove(sentinel_.c_str()); });
 }
 

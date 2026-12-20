@@ -764,7 +764,7 @@ vec3 glassDusk(vec3 d, GlassLook l) {
     // An aurora curtain hanging over the far hills: folded ribbons that drift on the music's clock.
     float az = atan(d.x, d.z);
     float fold = az * 4.0 + 1.4 * sin(az * 2.3 + l.flow * 1.3) + 0.6 * sin(az * 7.0 - l.flow * 2.1) * l.warp;
-    float curtain = pow(1.0 - abs(sin(fold)), 5.0) * smoothstep(0.05, 0.25, d.y) * (1.0 - smoothstep(0.55, 0.9, d.y));
+    float curtain = pow(max(1.0 - abs(sin(fold)), 0.0), 5.0) * smoothstep(0.05, 0.25, d.y) * (1.0 - smoothstep(0.55, 0.9, d.y));
     curtain *= 0.6 + 0.4 * sin(d.y * 30.0 + az * 3.0 + l.flow * 4.0);
     col += mix(pal(l.hue + 0.35), pal(l.hue + 0.6), smoothstep(0.2, 0.7, d.y)) * curtain * 1.4 * glassKeep(0.05, s);
     float sun = glassDisc(d, key, 0.04, s);
@@ -874,6 +874,8 @@ vec3 glassFractal(vec3 d, GlassLook l) {
     float rough = clamp(l.rough * 6.0, 0.0, 1.0);
     // High adds a third, finer depth (glassMarchBounces: the same budget gate as the second interior march).
     int layers = glassMarchBounces() ? 3 : 2;
+    float iterNorm = pow(9.0 / float(iters), 0.8);
+    float tintNorm = iterNorm * (layers < 3 ? 0.56 / 0.46 : 1.0);
     for (int layer = 0; layer < 3; layer++) {
         if (layer >= layers) break;
         float depth = 0.55 + 0.45 * float(layer);
@@ -894,10 +896,13 @@ vec3 glassFractal(vec3 d, GlassLook l) {
             acc += edge;
             tint += edge * pal(l.hue + float(i) * 0.15 + 0.33 * float(layer) + 0.1 * r);
         }
+        tint *= tintNorm;
+        acc *= iterNorm;
         col += glassVivid(tint, 0.9) * (layer == 0 ? 0.3 : (layer == 1 ? 0.16 : 0.1));
         // The membrane: a soft coloured haze where the orbit lingered, filling the gaps.
         col += glassVivid(tint, 0.5) * 0.02 * acc;
     }
+    if (layers < 3) col *= 1.22 - 0.22 * rough;
     // Spirals: a log-spiral lattice round the key's direction, the eye of the vortex. They
     // turn on time alone, at l.flow's typical rate: no sound turns them (owner 2026-11-12,
     // no style spins to the music).
@@ -1115,7 +1120,7 @@ float glassEps(float t) {
 
 /** Occlusion from the step count: a ray that spent most of its budget crept along a crease. */
 float glassStepAO(float used) {
-    return clamp(1.0 - used / max(uSteps, 1.0) * 1.2, 0.25, 1.0);
+    return clamp(1.0 - used / 96.0 * 1.2, 0.25, 1.0);
 }
 
 // ---- water and caustics ----------------------------------------------------------

@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -100,11 +101,12 @@ internal fun MacrosTab(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     // Keyed on the bank's state only while reduced (the one read is for the still range, which an edit moves); live, a
     // drag must not restart the poll. The dials read it in their draw, so a poll redraws them and recomposes nothing.
+    val visible = LocalOptionsVisible.current
     val live =
-        produceState(emptyMap<Int, MacroLiveMod>(), reduced, if (reduced) state else null, lifecycle) {
+        produceState(emptyMap<Int, MacroLiveMod>(), reduced, if (reduced) state else null, lifecycle, visible) {
             var packed = store.liveModsPacked()
             value = MacroLiveTable.read(packed)
-            if (reduced) return@produceState
+            if (reduced || !visible) return@produceState
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (true) {
                     // Nothing moved since the last read: no map, no redraw.
@@ -258,7 +260,8 @@ private fun MacroKnobDial(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Canvas(Modifier.size(dial.size)) {
+            // Its own layer: a poll redraws the dial, not the list it sits in.
+            Canvas(Modifier.size(dial.size).graphicsLayer()) {
                 val stroke = dial.stroke.toPx()
                 val inset = stroke / 2f
                 val arcSize = Size(size.width - stroke, size.height - stroke)

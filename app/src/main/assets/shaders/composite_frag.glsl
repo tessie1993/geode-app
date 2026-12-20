@@ -427,6 +427,10 @@ vec3 layerBlend(vec3 base, vec3 top, int mode) {
  * output, and an early `return` in main() used to skip it.
  */
 vec3 blended() {
+#ifdef MV_STEADY
+    // The steady variant (TransitionPrograms::steady): no transition, layer or underlay runs, so none is compiled in.
+    return postFx(uTexA, vUv, uFxA, uRotAB.xy);
+#else
 #ifdef MV_TRANSITION
     // uStyle 5 is "a spliced library transition is running". The variant stays
     // bound outside transitions too - swapping programs per frame would cost
@@ -462,6 +466,7 @@ vec3 blended() {
         float reveal = smoothstep(0.0, 1.0, uProgress * 1.4 - lumB * 0.4);
         return mix(bMelt, a, clamp(reveal, 0.0, 1.0));
     }
+#endif
 }
 
 void main() {
@@ -470,6 +475,7 @@ void main() {
     // the style changes), the active style the base. Its own uniform, not a
     // uStyle value: a layer is a setting, a transition a timer, and the two run
     // at once. uLayerMix 0 is the active style alone, 1 the full blend.
+#ifndef MV_STEADY
     if (uHasLayer == 1) {
         vec3 l = postFx(uTexL, vUv, uFxL, uRotL);
         col = mix(col, layerBlend(col, l, uBlendMode), clamp(uLayerMix, 0.0, 1.0));
@@ -489,6 +495,7 @@ void main() {
         }
         col = mix(col, clamp(underlayBlended, 0.0, 1.0), clamp(uUnderlayAmount, 0.0, 1.0));
     }
+#endif
     // Dither LAST, after every grade and effect, sampled one texel per output
     // pixel: this is fighting the 8-bit quantization of the surface being
     // written, so it has to be measured in that surface's own steps. Every

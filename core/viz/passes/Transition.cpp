@@ -16,6 +16,14 @@ constexpr const char* kTag = "Transitions";
 float at(const std::vector<float>& v, size_t i) { return i < v.size() ? v[i] : 0.0f; }
 
 // A program just built: its samplers' units (composite_unit), set once. Leaves the program current.
+// The stager's key for the steady variant: no catalogue id starts with a control character.
+constexpr const char* kSteadyId = "\x01steady";
+
+std::string steadySource(const std::string& base) {
+    const size_t versionEnd = base.find('\n') + 1;
+    return base.substr(0, versionEnd) + "#define MV_STEADY 1\n" + base.substr(versionEnd);
+}
+
 void assignUnits(UniformCache& p) {
     glUseProgram(p.program());
     glUniform1i(p.loc(Uniform::uTexA), composite_unit::kTexA);
@@ -104,6 +112,8 @@ bool TransitionPrograms::create(const std::string& fadeVert, std::string* error)
 
 void TransitionPrograms::release() {
     base_.release();
+    steady_.release();
+    steadyFailed_ = false;
     lru_.clear();  // each program goes with its entry
     failed_.clear();
     stager_.clear();
@@ -114,6 +124,8 @@ void TransitionPrograms::release() {
 
 void TransitionPrograms::forget() {
     base_.forget();
+    steady_.forget();
+    steadyFailed_ = false;
     for (auto& entry : lru_) entry.second->forget();
     lru_.clear();
     failed_.clear();
@@ -121,6 +133,23 @@ void TransitionPrograms::forget() {
     pending_.clear();
     uploadedFor_ = nullptr;
     uploadedDef_ = nullptr;
+}
+
+UniformCache& TransitionPrograms::steady(UniformCache& full) {
+    if (steady_.program() != 0) return steady_;
+    if (steadyFailed_ || source_.empty()) return full;
+    std::string error;
+    bool placeholder = false;
+    const GLuint program = build(kSteadyId, steadySource(source_), &error, &placeholder);
+    if (placeholder) return full;
+    if (program == 0) {
+        GEODE_LOGW(kTag, "the steady composite failed to link: %s", error.c_str());
+        steadyFailed_ = true;
+        return full;
+    }
+    steady_.reset(program);
+    assignUnits(steady_);
+    return steady_;
 }
 
 UniformCache& TransitionPrograms::programFor(const std::string& id) {
@@ -136,7 +165,7 @@ UniformCache& TransitionPrograms::programFor(const std::string& id) {
     if (!def) return base_;
     std::string error;
     bool placeholder = false;
-    const GLuint program = build(id, *def, &error, &placeholder);
+    const GLuint program = build(id, TransitionCatalog::spliceInto(source_, *def), &error, &placeholder);
     if (placeholder) return base_;
     if (program == 0) {
         GEODE_LOGW(kTag, "\"%s\" failed to link: %s", id.c_str(), error.c_str());
@@ -152,12 +181,12 @@ UniformCache& TransitionPrograms::programFor(const std::string& id) {
     return *lru_.back().second;
 }
 
-GLuint TransitionPrograms::build(const std::string& id, const TransitionCatalog::Def& def, std::string* error,
+GLuint TransitionPrograms::build(const std::string& id, const std::string& source, std::string* error,
                                  bool* placeholder) {
     *placeholder = false;
     if (!staged_) {
         const util::TraceSection section("geode.transitionCompile");
-        return program::build(fadeVert_, TransitionCatalog::spliceInto(source_, def), cache_, error);
+        return program::build(fadeVert_, source, cache_, error);
     }
     // Asked again only once the stager is idle: each ask for a program it has not finished queues another copy.
     if (pending_.count(id) != 0 && !stager_.idle()) {
@@ -168,7 +197,7 @@ GLuint TransitionPrograms::build(const std::string& id, const TransitionCatalog:
     bool deferred = false;
     {
         const ProgramStager::Attempt attempt(stager_);
-        program = program::build(fadeVert_, TransitionCatalog::spliceInto(source_, def), cache_, error);
+        program = program::build(fadeVert_, source, cache_, error);
         deferred = attempt.deferred();
     }
     if (deferred) {
@@ -190,7 +219,13 @@ void TransitionPrograms::step(double nowS, double sliceS) {
     // Done: each finished program joins the LRU now, not when asked for. A random pick the switch came too early
     // for is never asked for again, and in the stager it would stay until release(); in the LRU it is evicted.
     const std::set<std::string> finished = pending_;
-    for (const std::string& id : finished) programFor(id);
+    for (const std::string& id : finished) {
+        if (id == kSteadyId) {
+            steady(base_);
+        } else {
+            programFor(id);
+        }
+    }
     stager_.clear();
 }
 

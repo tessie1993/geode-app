@@ -1,6 +1,7 @@
 #include "viz/resolver/Resolver.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 #include "viz/modulation/Slew.hpp"
 #include "viz/modulation/VisualSafety.hpp"
@@ -12,6 +13,13 @@ namespace {
 const std::string kNoStyle;
 // The feeling when nothing is heard (FrameReader::forget's).
 const sound::Emotion::State kUnheard{};
+
+bool allFinite(const viz::SceneParams& p) {
+    for (int i = 0; i < viz::SceneParams::kFieldCount; ++i) {
+        if (!std::isfinite(p.getSlot(i))) return false;
+    }
+    return true;
+}
 }  // namespace
 
 void Resolver::beginMorph(float seconds) {
@@ -57,11 +65,25 @@ void Resolver::newPlay() {
     momentWatch_.reset();
 }
 
-const Resolver::Frame& Resolver::step(const viz::SceneParams& requested, const GeodeSoundFrame& sound, float dt,
+const Resolver::Frame& Resolver::step(const viz::SceneParams& asked, const GeodeSoundFrame& sound, float dt,
                                       const EngineSettings& settings, const StyleContext& style,
                                       const sound::Emotion::State* heard, float fadeDt) {
     using viz::SceneParams;
     const std::string& styleId = style.id != nullptr ? *style.id : kNoStyle;
+    // One bad step must not stay in the stages' state: a non-finite or negative dt is a stopped step, a non-finite
+    // wall step is none, and a non-finite requested value holds what is displayed.
+    if (!std::isfinite(dt) || dt < 0.0f) dt = 0.0f;
+    if (!std::isfinite(fadeDt)) fadeDt = -1.0f;
+    SceneParams held;
+    const SceneParams* wanted = &asked;
+    if (!allFinite(asked)) {
+        held = asked;
+        for (int i = 0; i < SceneParams::kFieldCount; ++i) {
+            if (!std::isfinite(held.getSlot(i))) held.setSlot(i, displayed_.getSlot(i));
+        }
+        wanted = &held;
+    }
+    const SceneParams& requested = *wanted;
 
     // The glide to what the user asked for runs on the caller's own step when it gives one: the renderer's
     // dt stops in silence, and a slider moved then must still arrive.

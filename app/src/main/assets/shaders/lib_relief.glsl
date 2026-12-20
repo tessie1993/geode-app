@@ -229,7 +229,7 @@ vec3 reliefShade(int look, vec3 albedo, Relief r, vec3 light, float sparkle) {
         // Glass: Schlick Fresnel against a studio sky; the body shows the field through it with a
         // channel-split shift along the slope (dispersion), and the slopes' convergence (the ao
         // crease term inverted) gathers caustic light.
-        float f = 0.04 + 0.96 * pow(1.0 - ndv, 5.0);
+        float f = 0.04 + 0.96 * pow(max(1.0 - ndv, 0.0), 5.0);
         vec3 refl = rlSky(reflect(-v, n), albedo);
         float slope = length(n.xy);
         vec3 disp = vec3(rlHue(albedo, 0.06 * slope).r, albedo.g, rlHue(albedo, -0.06 * slope).b);
@@ -247,7 +247,7 @@ vec3 reliefShade(int look, vec3 albedo, Relief r, vec3 light, float sparkle) {
     } else if (look == RELIEF_NEON) {
         // Neon: black ground, the slopes glow (the rim term) and the ridges burn; the light only
         // adds a moving hot edge on the side it faces.
-        float rim = pow(1.0 - ndv, 1.4);
+        float rim = pow(max(1.0 - ndv, 0.0), 1.4);
         float ridge = smoothstep(0.55, 0.95, r.h);
         float edge = rlSat(ndl) * rim;
         col = albedo * (rim * 2.2 + ridge * 0.7 + 0.03) + rlHue(albedo, 0.5) * edge * 0.6 * kick;
@@ -268,7 +268,7 @@ vec3 reliefShade(int look, vec3 albedo, Relief r, vec3 light, float sparkle) {
         // and a solid core where the field is high, a second material with its own shading. A
         // hot complementary spark rides the specular.
         float diff = rlSat((ndl + 0.6) / 1.6);
-        float rim = pow(1.0 - ndv, 3.0);
+        float rim = pow(max(1.0 - ndv, 0.0), 3.0);
         float spec = pow(max(dot(n, hv), 0.0), 32.0);
         float core = smoothstep(0.7, 0.95, r.h);
         vec3 face = albedo * 0.12 * diff;

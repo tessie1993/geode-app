@@ -195,9 +195,9 @@ internal fun VisualsOptions(
 
 /**
  * Tells the native blur where the options surface is ([bounds], in the window) so the live visual
- * frosts under it. Only a change of the bounds or of [active] calls through (one small command
- * to the stage each); strength is 1 while the surface is shown, 0 when it is hidden or has no
- * size, and 0 again on dispose so leaving Visuals clears it.
+ * frosts under it. Only a change of the bounds or of [active] calls through; the stage's view places
+ * the rect against its own bounds and keeps it placed as they change. Strength is 1 while the surface
+ * is shown, 0 when it is hidden or has no size, and 0 again on dispose so leaving Visuals clears it.
  */
 @Composable
 private fun UiBlurRegion(
@@ -207,24 +207,12 @@ private fun UiBlurRegion(
 ) {
     val cornerPx = with(LocalDensity.current) { GeodeRadius.Floating.toPx() }
     LaunchedEffect(view, active, cornerPx) {
-        val loc = IntArray(2)
         snapshotFlow(bounds).collect { inWindow ->
-            view.surfaceView.getLocationInWindow(loc)
-            val w = view.width.toFloat()
-            val h = view.height.toFloat()
-            // A rect only once laid out and measured; anything else turns the blur off.
-            val rect = inWindow?.takeIf { !it.isEmpty && w > 0f && h > 0f }
+            val rect = inWindow?.takeIf { !it.isEmpty }
             if (rect == null || !active) {
                 view.setUiBlurRegion(0f, 0f, 0f, 0f, 0f, cornerPx)
             } else {
-                view.setUiBlurRegion(
-                    (rect.left - loc[0]) / w,
-                    (rect.top - loc[1]) / h,
-                    (rect.right - loc[0]) / w,
-                    (rect.bottom - loc[1]) / h,
-                    1f,
-                    cornerPx,
-                )
+                view.setUiBlurWindowRect(rect.left, rect.top, rect.right, rect.bottom, 1f, cornerPx)
             }
         }
     }

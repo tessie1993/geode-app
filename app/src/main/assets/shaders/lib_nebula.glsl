@@ -430,6 +430,21 @@ float nebFbm3(vec3 p, float oct) {
 
 // ---- Chaos: a curl-like domain warp -----------------------------------------------
 
+/** nebVolOctaves before the Detail budget's cut: what the count would be with the budget to spare. */
+float nebVolOctavesFull(float full) {
+    return min(clamp(full + 2.0 * gNebIn.detail, 1.0, float(NEB_MAX_OCT)), float(NEB_VOL_OCT));
+}
+
+/**
+ * How widely nebFbm3 spreads about 0.5 at `oct` octaves, relative units. Fewer octaves spread wider, so a
+ * threshold on the fbm passes more of it: scale the fbm about 0.5 by nebFbmSpread(full) / nebFbmSpread(cut)
+ * and a budget-cut count fills the share of space the full count does. Uniform-only: call it in main().
+ */
+float nebFbmSpread(float oct) {
+    vec4 w = vec4(0.5, 0.25, 0.125, 0.0625) * clamp(oct - vec4(0.0, 1.0, 2.0, 3.0), 0.0, 1.0);
+    return length(w) / max(w.x + w.y + w.z + w.w, 1e-4);
+}
+
 /**
  * Chaos in 2D: displace p along the curl of a slow value-noise potential (the
  * gradient turned a quarter turn). A curl field is divergence-free, so the
@@ -571,7 +586,7 @@ vec3 nebAbsorption(float t) {
 float nebSpiralWave(vec2 p, float arms, float pitch, float phase) {
     float m = max(floor(arms + 0.5), 1.0);
     float r = max(length(p), 1e-4);
-    float th = atan(p.y, p.x);
+    float th = (abs(p.y) + abs(p.x) > 0.0 ? atan(p.y, p.x) : 0.0);
     float w = cos(m * (th - log(r) / tan(pitch)) - phase);
     return w * smoothstep(0.02, 0.1, r);
 }
@@ -625,10 +640,12 @@ void nebVolEmit(inout vec4 acc, vec3 emission, float sigma, float dt) {
 
 /**
  * The step length at distance t: dt0 + t * grow, lengthened when the Detail
- * budget is short so the march still reaches the far side of the volume.
+ * budget is short so the march still reaches the far side of the volume. Never
+ * shortened for a budget past NEB_VOL_MAX: the loop cannot spend those steps,
+ * so a shorter step there only stopped the march short of the far side.
  */
 float nebVolDt(float t, float dt0, float grow) {
-    return (dt0 + t * grow) * clamp(96.0 / max(uSteps, 1.0), 0.75, 2.5);
+    return (dt0 + t * grow) * clamp(96.0 / max(uSteps, 1.0), 96.0 / float(NEB_VOL_MAX), 2.5);
 }
 
 /** A per-pixel 0..1 offset for the first step: banding becomes fine grain. */

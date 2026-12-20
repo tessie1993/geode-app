@@ -54,9 +54,10 @@ struct FlowClock {
 // Follows a clock that something else integrates (the sound engine's band
 // clocks, whose rate this side does not know) by its per-frame increment,
 // times speed. It starts on the source's own value, so at speed 1 it reads the
-// same as the source. A step backwards is the source wrapping or restarting
-// (a new track); either way the true increment is at most one frame, so the
-// follower takes the source's new value as the increment and never jumps.
+// same as the source. A step backwards that lands nearer zero than it fell is
+// the source wrapping or restarting (a new track): the true increment is at
+// most one frame, so the follower takes the source's new value as the
+// increment. Any other step backwards (a resume) holds the follower still.
 struct Follower {
     double value = 0.0;
     float last = 0.0f;
@@ -67,7 +68,8 @@ struct Follower {
             primed = true;
             value = source;
         } else {
-            const float delta = source >= last ? source - last : source;
+            const float back = last - source;
+            const float delta = back <= 0.0f ? -back : (source < back ? source : 0.0f);
             value = std::fmod(value + static_cast<double>(delta * speed), static_cast<double>(wrap));
         }
         last = source;

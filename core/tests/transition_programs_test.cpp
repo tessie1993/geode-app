@@ -8,6 +8,9 @@
 // and uniforms per program), the
 // APK's asset store (a small in-memory library) and logcat. ProgramBinaryCache is a link seam: no cache is
 // passed, so it aborts if reached; GlProber's error drain is a no-op.
+//
+// StagedPrograms (core/viz/gl/StagedPrograms.hpp) is checked here too, over the same model: what a live surface asks
+// for at creation compiles on later frames, an export has it at once, and it takes its turn with the other stagers.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -30,6 +33,7 @@
 #include "viz/styles/catalogue/Catalogue.hpp"
 #include "viz/gl/GlProber.hpp"
 #include "viz/gl/ScenePrep.hpp"
+#include "viz/gl/StagedPrograms.hpp"
 #include "viz/passes/Transition.hpp"
 
 using namespace geode::viz;
@@ -245,6 +249,32 @@ void aLibraryTransitionNeverCompilesOnTheFramePath() {
     check(a != base && programs.programFor("b").program() != base, "a compiled transition draws with its own program");
     check(programs.ready("a") && programs.ready("b") && programs.ready("fade"), "built and built-in transitions are ready");
     check(fake::gl.compiles == before + 4, "taking a compiled program from the stager compiles nothing");
+}
+
+// Kills the steady composite (no transition, layer or underlay) compiling on a frame, a frame drawn with a program
+// that is not there yet, and an export waiting for it.
+void theSteadyProgramIsBuiltOffTheFramePath() {
+    fake::newContext();
+    const ShaderSource source(&assets);
+    TransitionPrograms programs(source, nullptr);
+    std::string error;
+    programs.create(kVert, &error);
+    UniformCache& base = programs.programFor("fade");
+    const int before = fake::gl.compiles;
+    for (int frame = 0; frame < 30; ++frame) check(&programs.steady(base) == &base, "until it is built the full program answers");
+    check(fake::gl.compiles == before && programs.staging(), "asking for it compiles nothing on the frame");
+    settle(programs);
+    UniformCache& steady = programs.steady(base);
+    check(&steady != &base && steady.program() != 0 && steady.program() != base.program(), "once built it is its own program");
+    check(fake::gl.compiles == before + 2, "it was compiled once");
+    check(&programs.steady(base) == &steady && fake::gl.compiles == before + 2, "and is not built again");
+
+    fake::newContext();
+    TransitionPrograms exported(source, nullptr);
+    exported.create(kVert, &error);
+    exported.setStaged(false);
+    UniformCache& full = exported.programFor("fade");
+    check(&exported.steady(full) != &full, "an export has it the frame it asks");
 }
 
 // Kills an export losing its library transitions: an offscreen export draws every frame as it was asked for,
@@ -905,10 +935,196 @@ void anOrphanedPickDoesNotLingerInTheStager() {
     check(fake::gl.programs.size() <= 5, "the base program and an LRU of four: the orphaned pick left with its eviction");
 }
 
+// ---- StagedPrograms (core/viz/gl/StagedPrograms.hpp) ----------------------------------------------------
+
+// The seven pass programs Renderer::onSurfaceCreated asks for, each its own fragment; `got` is what arrived.
+struct PassPrograms {
+    static constexpr int kCount = 7;
+    std::map<int, GLuint> got;
+    int answers = 0;
+
+    static std::string frag(int i, const char* body = "") {
+        return "#version 300 es\n// pass " + std::to_string(i) + "\n" + body + "\nvoid main() {}\n";
+    }
+    void ask(StagedPrograms& programs, int i, const char* body = "") {
+        programs.request("pass " + std::to_string(i), kVert, frag(i, body), [this, i](GLuint program, const std::string&) {
+            got[i] = program;
+            ++answers;
+        });
+    }
+    void askAll(StagedPrograms& programs) {
+        for (int i = 0; i < kCount; ++i) ask(programs, i);
+    }
+    int built() const {
+        int n = 0;
+        for (const auto& entry : got) n += entry.second != 0 ? 1 : 0;
+        return n;
+    }
+    void release() {
+        for (const auto& entry : got) glDeleteProgram(entry.second);
+        got.clear();
+    }
+};
+
+// Kills the surface's first frame compiling the extras' passes: a live surface only asks for the seven, and the
+// frames after build them, one blocking compile a step. Each arrives once, and the stager keeps nothing.
+void aLiveSurfaceCompilesNoPassProgramOnTheCreatingFrame() {
+    fake::newContext();
+    StagedPrograms programs(nullptr);
+    PassPrograms passes;
+    passes.askAll(programs);
+    check(fake::gl.compiles == 0 && fake::gl.programs.empty(), "asking for the pass programs compiles and creates nothing");
+    check(passes.answers == 0 && programs.pending(), "none is there on the creating frame");
+    int frames = 0;
+    for (; frames < 32 && programs.pending(); ++frames) {
+        const int before = fake::gl.compiles;
+        programs.step(frames / 60.0, kSlice);
+        check(fake::gl.compiles - before <= 2, "a step compiles one program (two shaders) at most");
+    }
+    check(!programs.pending() && passes.answers == PassPrograms::kCount && passes.built() == PassPrograms::kCount,
+          "every pass program arrives, once, in the frames after");
+    check(frames >= PassPrograms::kCount, "over at least a frame each");
+    check(fake::gl.compiles == 2 * PassPrograms::kCount, "each compiled once");
+    check(fake::gl.programs.size() == static_cast<size_t>(PassPrograms::kCount), "the passes own every program left");
+    passes.release();
+    check(fake::gl.programs.empty() && fake::gl.shaders.empty(), "nothing is left behind");
+}
+
+// Kills an export's first frames missing a pass: with blocking builds each program is there when it is asked for,
+// and one asked for before the renderer was told it is an export is built as it is told.
+void anExportHasItsPassProgramsAtOnce() {
+    fake::newContext();
+    StagedPrograms programs(nullptr);
+    programs.setStaged(false);
+    PassPrograms passes;
+    passes.askAll(programs);
+    check(passes.built() == PassPrograms::kCount && !programs.pending(), "an export's pass programs are built as they are asked for");
+    passes.release();
+
+    StagedPrograms late(nullptr);
+    PassPrograms asked;
+    asked.askAll(late);
+    late.step(0.0, kSlice);
+    late.setStaged(false);
+    check(asked.built() == PassPrograms::kCount && asked.answers == PassPrograms::kCount && !late.pending(),
+          "going to blocking builds builds what was still asked for");
+    asked.release();
+    check(fake::gl.programs.empty(), "and the stager's own copies are deleted");
+}
+
+// Kills a stale program reaching a pass: a surface made again releases what was asked for (a lost context forgets
+// it), and neither answers the old requests; a cancelled request is not answered and its program does not linger.
+void aNewSurfaceAnswersNoOldRequest() {
+    fake::newContext();
+    StagedPrograms programs(nullptr);
+    PassPrograms old;
+    old.askAll(programs);
+    programs.step(0.0, kSlice);
+    programs.step(1.0 / 60.0, kSlice);
+    programs.release();
+    check(fake::gl.programs.empty() && fake::gl.shaders.empty(), "release deletes what the stager compiled");
+    check(!programs.pending() && old.answers == 0, "and answers nothing");
+
+    old.askAll(programs);
+    programs.step(0.0, kSlice);
+    programs.forget();
+    fake::newContext();
+    programs.onContext(false);
+    PassPrograms fresh;
+    fresh.askAll(programs);
+    for (int frame = 0; frame < 32 && programs.pending(); ++frame) programs.step(frame / 60.0, kSlice);
+    check(old.answers == 0, "a lost context's requests are never answered");
+    check(fresh.built() == PassPrograms::kCount, "the new context's are");
+    for (const auto& entry : fresh.got) check(fake::gl.programs.count(entry.second) == 1, "with a program of the new context");
+    fresh.release();
+
+    PassPrograms gone;
+    const auto ticket = programs.request("gone", kVert, PassPrograms::frag(99), [&](GLuint program, const std::string&) {
+        gone.got[99] = program;
+        ++gone.answers;
+    });
+    gone.ask(programs, 1);
+    programs.step(0.0, kSlice);
+    programs.cancel(ticket);
+    for (int frame = 1; frame < 8 && programs.pending(); ++frame) programs.step(frame / 60.0, kSlice);
+    check(gone.answers == 1 && gone.got.count(99) == 0, "a cancelled request is not answered");
+    gone.release();
+    check(fake::gl.programs.empty(), "and its program does not stay in the stager");
+
+    // Morph World retargeting while its parts compile: the first build is cancelled with nothing else asked for.
+    const auto first = programs.request("first", kVert, PassPrograms::frag(98), [&](GLuint, const std::string&) { ++gone.answers; });
+    const auto second = programs.request("second", kVert, PassPrograms::frag(97), [&](GLuint, const std::string&) { ++gone.answers; });
+    programs.step(0.0, kSlice);
+    check(fake::gl.programs.size() == 1, "one of the two is compiled and waits in the stager");
+    programs.cancel(first);
+    programs.cancel(second);
+    check(!programs.pending() && gone.answers == 1, "the last request cancelled leaves nothing pending or answered");
+    check(fake::gl.programs.empty() && fake::gl.shaders.empty(), "and nothing compiled for them stays");
+}
+
+// Kills a pass waiting for ever on a shader that does not build: it is answered once, with no program.
+void aPassProgramThatFailsToBuildIsAnsweredWithNone() {
+    fake::newContext();
+    StagedPrograms programs(nullptr);
+    PassPrograms passes;
+    passes.ask(programs, 0, fake::kBroken);
+    passes.ask(programs, 1);
+    for (int frame = 0; frame < 8 && programs.pending(); ++frame) programs.step(frame / 60.0, kSlice);
+    check(passes.answers == 2 && passes.got[0] == 0 && passes.got[1] != 0, "the broken one is answered with 0, the other built");
+    passes.release();
+    check(fake::gl.programs.empty() && fake::gl.shaders.empty(), "the failed build leaves nothing");
+}
+
+// Kills a second blocking compile in a frame from the third stager: the staged programs take the transitions' turn
+// while they have work, the transitions the frames after, a secondary scene a frame neither took, and none of
+// them a frame a scene was built in or that switched.
+void theStagedProgramsTakeTheirTurn() {
+    FrameBuilds builds;
+    builds.beginFrame();
+    check(builds.programsMayStep(true, false, false) && builds.transitionsMayStep(true, false, false), "a quiet frame is free");
+    builds.programsStepped();
+    check(!builds.transitionsMayStep(true, false, false), "the transitions wait a frame the staged programs took");
+    check(!builds.sceneMayStage(), "and so does a secondary scene");
+    builds.beginFrame();
+    builds.sceneWorked();
+    check(!builds.programsMayStep(true, false, false), "no staged program compiles on a frame a scene was built in");
+    builds.beginFrame();
+    check(!builds.programsMayStep(false, false, false) && !builds.programsMayStep(true, true, false) &&
+              !builds.programsMayStep(true, false, true),
+          "nor while the scenes' stager works, on the switch frame or with the requested scene pending");
+
+    fake::newContext();
+    const ShaderSource source(&assets);
+    TransitionPrograms transitions(source, nullptr);
+    std::string error;
+    transitions.create(kVert, &error);
+    StagedPrograms programs(nullptr);
+    PassPrograms passes;
+    passes.askAll(programs);
+    transitions.warm("a");
+    transitions.warm("b");
+    for (int frame = 0; frame < 32 && (programs.pending() || transitions.staging()); ++frame) {
+        const int before = fake::gl.compiles;
+        builds.beginFrame();
+        if (programs.pending() && builds.programsMayStep(true, false, false)) {
+            programs.step(frame / 60.0, kSlice);
+            builds.programsStepped();
+        }
+        if (transitions.staging() && builds.transitionsMayStep(true, false, false)) {
+            transitions.step(frame / 60.0, kSlice);
+            builds.transitionsStepped();
+        }
+        check(fake::gl.compiles - before <= 2, "a frame compiles one program at most, across the staged programs and the transitions");
+    }
+    check(passes.built() == PassPrograms::kCount && transitions.ready("a") && transitions.ready("b"), "and both finish");
+    passes.release();
+}
+
 }  // namespace
 
 int main() {
     aLibraryTransitionNeverCompilesOnTheFramePath();
+    theSteadyProgramIsBuiltOffTheFramePath();
     anExportBuildsItsTransitionInline();
     releaseDeletesWhatTheStagerHolds();
     aTransitionThatFailsToBuildIsTriedOncePerContext();
@@ -921,6 +1137,11 @@ int main() {
     aScheduledChangeIsWarmBeforeItsMark();
     aDropLandsOnItsBeatWarm();
     theWarmLetsGo();
+    aLiveSurfaceCompilesNoPassProgramOnTheCreatingFrame();
+    anExportHasItsPassProgramsAtOnce();
+    aNewSurfaceAnswersNoOldRequest();
+    aPassProgramThatFailsToBuildIsAnsweredWithNone();
+    theStagedProgramsTakeTheirTurn();
     if (failures != 0) {
         std::printf("%d transition programs check(s) failed\n", failures);
         return 1;

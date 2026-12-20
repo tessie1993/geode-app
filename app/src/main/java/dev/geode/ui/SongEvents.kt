@@ -89,8 +89,10 @@ internal fun SongEventsPage(
     var undo by remember { mutableStateOf<RowUndo?>(null) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     // The event lights and the cost, as the last frame left them, read only while the screen is started.
+    val visible = LocalOptionsVisible.current
     val status =
-        produceState(FloatArray(0), lifecycle) {
+        produceState(FloatArray(0), lifecycle, visible) {
+            if (!visible) return@produceState
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (true) {
                     // A new array redraws every light; an unchanged frame keeps the one held.

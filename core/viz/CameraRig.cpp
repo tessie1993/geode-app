@@ -46,7 +46,10 @@ float facingOf(float speed) {
     return k * k * (3.0f - 2.0f * k);
 }
 
-float wobble(float t, float a, float b) { return 0.6f * std::sin(t * a) + 0.4f * std::sin(t * b + 1.7f); }
+// The rates snap to whole turns per kPathPeriod, so a clock that wraps there carries the wobble across unbroken.
+float wobble(float t, float a, float b) {
+    return 0.6f * std::sin(t * (kW * std::round(a / kW))) + 0.4f * std::sin(t * (kW * std::round(b / kW)) + 1.7f);
+}
 
 // An input the rig reads, with a NaN or an infinity read as the given neutral value: std::clamp passes a NaN
 // through, and a spring that takes one keeps it.

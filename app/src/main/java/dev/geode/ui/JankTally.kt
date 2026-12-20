@@ -13,9 +13,14 @@ internal object LiveFrameBudget {
     fun ns(): Long = stage?.frameBudgetNs ?: 0L
 }
 
+/**
+ * Counts the main window's janky frames. Those are Compose's, drawn at the display's rate whatever the stage's
+ * cap is, so JankStats keeps its own threshold against the display's frame deadline.
+ */
+@Suppress("UNUSED_PARAMETER")
 internal class JankTally(
-    private val budgetNs: () -> Long,
-    private val periodNs: () -> Long,
+    budgetNs: () -> Long,
+    periodNs: () -> Long,
 ) : JankStats.OnFrameListener {
     @Volatile
     var stats: JankStats? = null
@@ -23,17 +28,8 @@ internal class JankTally(
     private val frames = AtomicLong()
     private val janky = AtomicLong()
     private val worstNanos = AtomicLong()
-    private var seenBudget = 0L
-    private var seenPeriod = 0L
 
     override fun onFrame(volatileFrameData: FrameData) {
-        val budget = budgetNs()
-        val period = periodNs()
-        if (budget != seenBudget || period != seenPeriod) {
-            seenBudget = budget
-            seenPeriod = period
-            stats?.jankHeuristicMultiplier = jankMultiplier(budget, period)
-        }
         frames.incrementAndGet()
         if (!volatileFrameData.isJank) return
         worstNanos.accumulateAndGet(volatileFrameData.frameDurationUiNanos) { a, b -> maxOf(a, b) }
@@ -44,13 +40,6 @@ internal class JankTally(
 
     companion object {
         const val COUNTER = "geode.jankyFrames"
-
-        const val DEFAULT_MULTIPLIER = 2f
-
-        fun jankMultiplier(
-            budgetNs: Long,
-            periodNs: Long,
-        ): Float = if (budgetNs <= 0L || periodNs <= 0L) DEFAULT_MULTIPLIER else DEFAULT_MULTIPLIER * budgetNs / periodNs
 
         fun summaryOf(
             frames: Long,

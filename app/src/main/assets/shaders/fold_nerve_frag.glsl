@@ -33,10 +33,13 @@ out vec4 fragColor;
 // Morph turns each level a little further, and the threads swing round into
 // a new knotwork. Worst case 64 samples and 7 fold iterations, no noise.
 
+/** Each level's turn, the same at every sample of a frame: set once in main. */
+mat2 gNerveTurn;
+
 vec4 nerveBody(vec3 p, int rule) {
     vec3 q = foldRepeat(p, 2.0);
     float s = 1.0;
-    mat2 turn = foldRot(0.2 + 0.15 * gFoldForm);
+    mat2 turn = gNerveTurn;
     vec2 trap = vec2(1.0e3);
     float hue = 0.0;
     float n = layerIters(5.0, 7.0);
@@ -90,6 +93,7 @@ vec4 foldMap(vec3 p) {
 void main() {
     vec2 uv = view();
     foldSetup();
+    gNerveTurn = foldRot(0.2 + 0.15 * gFoldForm);
     gFoldAxial = 1.0;
     gFoldDense = 0.35;
     vec3 ro;

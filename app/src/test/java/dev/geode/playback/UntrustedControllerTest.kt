@@ -95,5 +95,6 @@ class UntrustedControllerTest {
         val auto = stranger.copy(packageName = "com.google.android.projection.gearhead")
         assertTrue(LibraryAccess.mayBrowse(auto))
         assertFalse(LibraryAccess.mayBrowse(auto.copy(installer = null)))
+        assertFalse(LibraryAccess.mayBrowse(auto.copy(initiator = "com.android.shell")))
     }
 }

@@ -5,12 +5,12 @@
 
 namespace geode::viz {
 
-bool FrontPass::create(const ShaderSource& assets, ProgramBinaryCache* cache, const std::string& vert, std::string* error) {
+bool FrontPass::create(const ShaderSource& assets, StagedPrograms& programs, const std::string& vert, std::string* error) {
     release();
     const auto frag = assets.load("fronts_frag.glsl", error);
     if (!frag) return false;
-    uniforms_.reset(program::build(vert, *frag, cache, error));
-    return uniforms_.program() != 0;
+    programs.request("fronts", vert, *frag, [this](GLuint program, const std::string&) { uniforms_.reset(program); });
+    return true;
 }
 
 void FrontPass::release() {

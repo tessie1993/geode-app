@@ -1,6 +1,7 @@
 package dev.geode.data
 
 import android.content.SharedPreferences
+import dev.geode.engine.bridge.DirectorNative
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -9,7 +10,12 @@ internal class VizStateStore(
     private val prefs: SharedPreferences,
     private val scope: CoroutineScope,
     autoVisualsPrefsStore: AutoVisualsPrefsStore,
+    private val shaderOf: (sceneId: String) -> String? = DirectorNative::shaderOverride,
 ) {
+    /** The shader the saved look's style drew (a preset's own), as (style, source): the session hands it back to the stage. */
+    var savedShader: Pair<String, String>? = null
+        private set
+
     val state = MutableStateFlow(restore(autoVisualsPrefsStore))
 
     /**
@@ -38,6 +44,7 @@ internal class VizStateStore(
         val json = prefs.getString(KEY_LIVE_STATE, null) ?: return base
         return runCatching {
             val p = PresetStore.fromJson(json)
+            savedShader = p.customShader?.takeIf { it.isNotEmpty() }?.let { p.sceneId to it }
             base.copy(sceneId = p.sceneId, attack = p.attack, decay = p.decay, params = p.params)
         }.getOrDefault(base)
     }
@@ -51,7 +58,8 @@ internal class VizStateStore(
     private fun write() {
         val s = state.value
         val sceneId = committedSceneId ?: s.sceneId
-        val json = PresetStore.toJson(Preset("__live__", sceneId, s.attack, s.decay, null, s.params))
+        val shader = shaderOf(sceneId)?.takeIf { it.isNotEmpty() }
+        val json = PresetStore.toJson(Preset("__live__", sceneId, s.attack, s.decay, shader, s.params))
         val now = listOf(json, s.transitionId, s.transitionDurationSec)
         if (now == written) return
         written = now

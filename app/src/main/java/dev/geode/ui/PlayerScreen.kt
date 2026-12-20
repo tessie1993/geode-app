@@ -773,7 +773,7 @@ private fun UpNextCard(
                     t.title.ifBlank { untitled },
                     Modifier
                         .fillMaxWidth()
-                        .clickable(onClick = onOpenQueue)
+                        .clickable(role = Role.Button, onClick = onOpenQueue)
                         .heightIn(min = GeodeSpacing.TouchTarget)
                         .wrapContentHeight(),
                     style = MaterialTheme.typography.bodyMedium,

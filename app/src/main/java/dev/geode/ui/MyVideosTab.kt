@@ -48,6 +48,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -164,8 +165,11 @@ private fun MyVideoCard(
         Modifier
             .fillMaxWidth()
             .floatingGlass()
-            .clickable(onClickLabel = stringResource(R.string.my_videos_play), onClick = onPlay)
-            .padding(12.dp),
+            .clickable(
+                role = Role.Button,
+                onClickLabel = stringResource(R.string.my_videos_play),
+                onClick = onPlay,
+            ).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         VideoThumbnail(item.uri)

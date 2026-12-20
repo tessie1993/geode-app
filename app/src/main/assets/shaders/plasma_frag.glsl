@@ -262,6 +262,8 @@ void main() {
         }
         t += max(d * 0.85, eps);
     }
+    bool stalled = hitT <= 0.0 && t <= PL_FAR;
+    if (stalled) hitT = t;
 
     float ahead = pow(max(rd.z, 0.0), 6.0);
     vec3 fogCol = pal(hue + 0.55) * (0.03 + 0.10 * ahead) + vec3(0.004, 0.002, 0.006);
@@ -277,8 +279,8 @@ void main() {
     if (hitT > 0.0) {
         vec3 n = normalAt(p, max(0.0015, 0.0012 * hitT));
         float ndv = clamp(dot(n, -rd), 0.0, 1.0);
-        float fres = pow(1.0 - ndv, 3.0);
-        float ao = clamp(1.0 - used / max(uSteps, 1.0) * 1.1, 0.3, 1.0);
+        float fres = stalled ? 0.0 : pow(1.0 - ndv, 3.0);
+        float ao = clamp(1.0 - used / 96.0 * 1.1, 0.3, 1.0);
         vec3 L = normalize(vec3(0.3, 0.6, 0.75));
         float dif = max(dot(n, L), 0.0);
         float spec = pow(max(dot(reflect(rd, n), L), 0.0), 36.0);

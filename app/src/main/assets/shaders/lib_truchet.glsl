@@ -375,7 +375,7 @@ TruchetArc truchetQuarter(vec2 f, float parity, float bit) {
     bool first = l1 < l2;
     vec2 w = first ? w1 : w2;
     float l = max(first ? l1 : l2, 1e-5);
-    float a = atan(w.y, w.x) * (2.0 / TRUCHET_PI);
+    float a = (abs(w.y) + abs(w.x) > 0.0 ? atan(w.y, w.x) : 0.0) * (2.0 / TRUCHET_PI);
     TruchetArc r;
     r.d = l - 0.5;
     r.s = parity > 0.5 ? a : 1.0 - a;

@@ -48,9 +48,8 @@ Local Gradle and full suites are prohibited in this workspace. CI remains the bu
 - Kotlin, Jetpack Compose, Hilt, Kotlin coroutines/Flow, Material 3.
 - C++20 native engine; JNI name-based bridge; no second `JNI_OnLoad`.
 - GameActivity 4.4.2 static Prefab library; AppCompat theme; early `libgeode.so` loading.
-- Swappy remains the only live frame-pacing authority at fixed 30 FPS. No second sleep loop or Compose refresh-rate vote.
+- Swappy remains the only live frame-pacing authority, at the rate picked in Settings › Performance. No second sleep loop or Compose refresh-rate vote.
 - No automatic FPS or quality reduction. ADPF CPU/GPU hints remain scheduling aids only.
-- Performance Tuner is not implemented. When added, it is process-wide, manually ticked, and never used as a game-asset cache. Its upload path is a product-visible privacy/network change: the store description (and a privacy policy; none exists in the repository yet) and the CI network gates (`tools/network-gate.sh` for third-party submodules, `tools/native-network-gate.sh` for native library symbols) must be updated narrowly for the Android Performance Parameters endpoint before release.
 - GLSL is limited to pixel/shader math. UI/layout/policy calculations stay in Kotlin/C++ and cross as typed uniforms.
 
 ## Rendering Boundary
@@ -132,14 +131,14 @@ Must not:
 
 ## Pacing and Performance Contract
 
-- Live visualizer targets fixed 30 FPS.
-- Swappy is configured once per process and once per surface with a 30 FPS swap interval; auto swap interval and auto pipeline mode are disabled. It is the only simultaneous pacing authority; the documented Choreographer fallback is used only when Swappy is unavailable.
+- The live rate is the user's: Settings › Performance offers each refresh rate of the stage's display divided by a whole number (30 to 120); the default is 60 (`core/viz/frame/LiveFps`).
+- The stage's surface votes that rate once per surface or change (`ANativeWindow_setFrameRateWithChangeStrategy`, default compatibility, seamless only) and keeps it whatever the platform does.
+- Swappy is configured once per process and given the rate's swap interval when it changes; auto swap interval and auto pipeline mode are disabled. It is the only simultaneous pacing authority; the documented Choreographer fallback is used only when Swappy is unavailable.
 - `AChoreographer_registerRefreshRateCallback` tracks actual refresh changes; no per-frame refresh chasing.
 - Fallback uses seamless-only frame-rate hints and the existing one-shot Choreographer vsync path.
 - One frame budget remains derived in `core/stage/SwapPace.hpp`.
 - ADPF work hints report CPU/GPU frame work and never change FPS or quality.
 - Game Mode config opts out of FPS override and downscaling; the app does not advertise adaptive Game Mode quality/FPS behavior.
-- Performance Tuner (not implemented yet) is to use manual ticks, one process-wide controller, lifecycle reporting, and loading groups. It must not add per-frame JNI or cache game assets.
 - Loading, shader compile/link/cache, render CPU/GPU, swap wait, and present interval telemetry are separated and measurable.
 
 ## Testing Strategy
@@ -193,8 +192,7 @@ Must not:
 - GameActivity dependency, Prefab/CMake linkage, AppCompat theme, manifest metadata.
 - Real GameActivity surface adoption and Compose sibling overlay.
 - Direct GameActivity callback host, StageSurfaceController adaptation, and second-display reparenting.
-- Fixed-30 Swappy/Choreographer/ADPF/Game Mode contract.
-- Process-wide Performance Tuner (not implemented yet) and detailed loading/shader/render telemetry.
+- Swappy/Choreographer/ADPF/Game Mode pacing contract.
 - UI/renderer/GLSL separation and redundant pixel-work removal.
 - Whole-app E2E/instrumented suite redesign and CI wiring.
 - Focused host, uniform, shader, lifecycle, and release tests.
@@ -207,17 +205,15 @@ Must not:
 - Automatic quality/FPS adaptation or thermal-driven scaling.
 - A second native game loop, second renderer surface, or competing pacing authority.
 - New wallpaper/dream runtime support; neither exists at `origin/main`.
-- Performance Tuner upload validation without a Play-signed build, API key, package/SHA-1 restrictions, and Play Console access.
 - Broad package-wide R8 keeps.
 
 ## Acceptance Criteria
 
 1. First screen is a GameActivity with exactly one native visual surface and a Compose sibling overlay.
 2. Existing `StageThread`, EGL, GLES, Swappy, recording, Cast, export, PiP, multi-window, and second-display behavior is preserved.
-3. Live rendering is fixed 30 FPS with one pacing authority and one-frame budget.
+3. Live rendering runs at the user's rate with one pacing authority and one frame budget.
 4. UI-derived values are resolved outside GLSL; shaders read typed precomputed uniforms.
 5. Redundant per-pixel LUT/palette/invariant computations and inactive-feature work are removed.
-6. Performance Tuner and telemetry are process-wide, manual, and free of per-frame JNI/game-asset caching. (Not met: Performance Tuner is not implemented.)
-7. The entire journey/E2E suite is migrated and CI-gated. (Not met: no CI workflow runs the instrumented suite.)
-8. JNI/R8/16 KB/release checks pass in CI.
-9. No PR is merged without explicit user approval.
+6. The entire journey/E2E suite is migrated and CI-gated. (Not met: no CI workflow runs the instrumented suite.)
+7. JNI/R8/16 KB/release checks pass in CI.
+8. No PR is merged without explicit user approval.

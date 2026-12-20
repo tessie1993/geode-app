@@ -382,13 +382,13 @@ void limits() {
         check(s.recorder->stopped() == Stop::MaxLength && s.recorder->audioFrames() == 5 * kRate, "a cap under the maximum wins");
         check(s.recorder->limitNs() == 5 * kSec, "the limit is the shorter of the two");
     }
-    {   // A stage that stopped drawing still ends on time, from the encoder thread.
+    {   // A stage that stopped drawing for a moment still ends on time, from the encoder thread.
         Stage s;
         s.config.maxSec = 15;
         s.begin();
-        s.run(10'000);
+        s.run(14'500);
         s.drawing = false;
-        s.run(7'000);
+        s.run(1'000);
         check(s.recorder->stopped() == Stop::MaxLength && s.recorder->audioFrames() == 15 * kRate,
               "the limit holds when no frame is drawn");
     }
@@ -461,6 +461,39 @@ void slowFrames() {
         s.scan(kRate / 2, s.body(), &silent, &breaks);
         check(silent > 0 && silent < 3 * kRate / 2, "a stall past the lookback is silence, no longer than the stall");
         check(s.worstSyncNs(4 * kSec) <= kToleranceNs, "and the sound is back with the picture");
+    }
+}
+
+// The stage stops drawing for good (the app left the screen): the recording ends there, not on the wall clock.
+void backgrounded() {
+    Stage s;
+    s.config.maxSec = 120;
+    s.begin();
+    s.run(3'000);
+    const size_t frames = s.pts.size();
+    s.drawing = false;
+    s.run(60'000);
+    check(s.recorder->stopped() == Stop::User, "a stage that no longer draws ends the recording");
+    const int64_t ms = s.recorder->recordedMs(s.nowNs);
+    check(ms >= 3'000 && ms <= 3'000 + Recorder::kStallNs / kMs, "its length is the time it drew, not the time away");
+    check(std::llabs(s.recorder->audioFrames() - ms * kRate / 1000) <= kRate / 100, "and the sound is that long too");
+    s.drawing = true;
+    s.run(2'000);
+    check(s.pts.size() == frames, "coming back adds nothing to it");
+    check(s.recorder->recordedMs(s.nowNs) == ms, "and its length stays");
+    {   // With no encoder thread asking, the frame after the gap ends it the same way.
+        Recorder r(record::Config{1080, 2400, 30, 0, 0});
+        check(r.frame(kT0, 1080, 2400) == 0, "rolling");
+        check(r.frame(kT0 + kSec, 1080, 2400) > 0, "a second on");
+        check(r.frame(kT0 + 61 * kSec, 1080, 2400) == -1 && r.stopped() == Stop::User, "a minute away ends it");
+        check(r.recordedMs(kT0 + 62 * kSec) <= 1'000 + Recorder::kStallNs / kMs, "at the last frame, not a minute later");
+    }
+    {   // A stop that arrives while away is placed where the picture ended.
+        Recorder r(record::Config{1080, 2400, 30, 0, 0});
+        r.frame(kT0, 1080, 2400);
+        r.frame(kT0 + kSec, 1080, 2400);
+        r.stop(Stop::User, kT0 + 61 * kSec);
+        check(r.recordedMs(kT0 + 62 * kSec) <= 1'000 + Recorder::kStallNs / kMs, "a late stop is not a minute of nothing");
     }
 }
 
@@ -562,6 +595,7 @@ int main() {
     rateChange();
     limits();
     slowFrames();
+    backgrounded();
     drift();
     plan();
     abi();

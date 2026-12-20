@@ -138,9 +138,13 @@ float Renderer::beginFrame(double timeSeconds) {
     // No sound, no movement: the picture's clock is the frame's step times the music's rate. A renderer
     // nothing feeds stays still.
     musicRate_ = soundHeard_ ? sound::motionRate(soundFrame_) : 0.0f;
+    // On screen the picture idles through a pause or a silence instead of stopping (owner 2026-12-15). An export
+    // follows its sound alone, so its frames are as before, and Remove animations still stills it.
+    const bool idles = !offscreen_.load(std::memory_order_relaxed) && !frameSettings_.reducedMotion;
+    pictureRate_ = idles ? std::max(musicRate_, sound::kMotionIdle) : musicRate_;
     // The scene clock moves by the picture's step through Clock control's scale: a freeze holds it, a reverse or a
     // stutter's loop sends it back.
-    sceneStep_ = sceneClock_.step(dt * musicRate_);
+    sceneStep_ = sceneClock_.step(dt * pictureRate_);
     timebase::step({sceneStep_, soundHeard_ && (soundFrame_.hardCut > 0.0f || soundFrame_.sectionChange > 0.0f)}, timeSeconds_);
     applyStyleSchedule(dt);
     std::vector<std::pair<std::string, std::string>> pending;
@@ -165,6 +169,8 @@ float Renderer::beginFrame(double timeSeconds) {
     applyUnderlayUpload();
     // An export builds a transition's program when it starts, so its frames do not depend on the driver's pace.
     compositePass_.setStagedTransitions(!blockingBuilds_.load(std::memory_order_relaxed));
+    // And whatever its surface asked for before it was told it is an export, before this frame draws.
+    stagedPrograms_.setStaged(!blockingBuilds_.load(std::memory_order_relaxed));
     if (transition_choice::isRandom(frameTransitionId_) && nextRandomTransition_.empty()) {
         // Drawn a change ahead and handed to the transition stager, so its compile is staged before the switch.
         if (transitionRng_ == 0) {
@@ -821,7 +827,7 @@ void Renderer::renderFrame(double timeSeconds, GLuint targetFbo) {
     gateDt_ = wallDt;
     // The picture's step drives the responder, the waves and the sound; the simulations step by it through the
     // scene clock's scale (never backwards).
-    const float musicDt = wallDt * musicRate_;
+    const float musicDt = wallDt * pictureRate_;
     float dt = sceneClock_.sim(musicDt);
     // Memory pressure (#854): shed the spare scenes on this GL thread; what is drawn is pinned. This reaches
     // a surface that is still drawing, so its passes keep their history (#999); one that pauses sheds more
@@ -831,8 +837,16 @@ void Renderer::renderFrame(double timeSeconds, GLuint targetFbo) {
         restartClock();
     }
     Scene* scene = resolveActiveScene();
-    // Transition programs compile on a frame no scene was built in and that did not switch: one stager's blocking
-    // compile per frame at most, and the switch frame's draw is not held up by one.
+    // The staged programs (the extras' passes, Morph World's parts) and the transitions compile on a frame no scene
+    // was built in and that did not switch, the staged programs first: one stager's blocking compile per frame at
+    // most, and the switch frame's draw is not held up by one.
+    if (stagedPrograms_.pending() &&
+        frameBuilds_.programsMayStep(stager_.idle(), sceneJustSwitched_, requestedPending_ && prep_.active())) {
+        const double now = monotonicSeconds();
+        stagedPrograms_.step(now, buildClock_.slice(budgetFps()));
+        buildClock_.built(monotonicSeconds() - now);
+        frameBuilds_.programsStepped();
+    }
     if (compositePass_.stagingTransitions() &&
         frameBuilds_.transitionsMayStep(stager_.idle(), sceneJustSwitched_, requestedPending_ && prep_.active())) {
         // Out of the same clock as the scene builds: what this frame has left once its draw and any build so far are in.
@@ -853,7 +867,8 @@ void Renderer::renderFrame(double timeSeconds, GLuint targetFbo) {
     // Staging, a fresh switch, a transition's two scenes or a secondary's compiles: not the phone's pace.
     // A target that gave up staging (ScenePrep::Block) and still will not build is not settling.
     const bool staging = requestedPending_ && prep_.active() && prep_.attempts() < ScenePrep::kMaxAttempts;
-    if (staging || sceneJustSwitched_ || outgoingScene_ || !stager_.idle() || compositePass_.stagingTransitions()) {
+    if (staging || sceneJustSwitched_ || outgoingScene_ || !stager_.idle() || compositePass_.stagingTransitions() ||
+        stagedPrograms_.pending()) {
         noteSettling();
     }
     if (!offscreen_.load(std::memory_order_relaxed)) logResidency(wallDt);
@@ -969,7 +984,7 @@ bool Renderer::stillRepeats(const Scene& scene, const SceneParams& p, float wall
     const bool otherSame = stillDrawn_ && stillTouch_ == touchField_.points() && stillPose_ == camera_.pose() &&
                            stillYaw_ == lookYaw && stillPitch_ == lookPitch;
     const bool inputsSame = otherSame && std::memcmp(&stillSound_, &soundFrame_, sizeof soundFrame_) == 0;
-    const bool quiet = inputsSame && frameStill_ && framePcmCount_ == 0 && heldScene_ == &scene && !sceneJustSwitched_ &&
+    const bool quiet = inputsSame && frameStill_ && sceneStep_ == 0.0f && framePcmCount_ == 0 && heldScene_ == &scene && !sceneJustSwitched_ &&
                        scene.family() == SceneFamily::Shader && !requestedPending_ && stager_.idle() &&
                        layerScene_ == nullptr && outgoingScene_ == nullptr && !trails && !liquidOn() &&
                        diveMix_ == 0.0f && !p.endlessZoom && CameraRig::flatDive(p) == 0.0f &&

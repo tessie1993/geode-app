@@ -242,6 +242,7 @@ void main() {
     // Per-pixel dither of the first sample, fixed in time, hides step banding.
     float t = 0.1 + 0.3 * hash13(vec3(gl_FragCoord.xy, 1.0));
     vec3 acc = vec3(0.0);
+    float stretch = float(AU_MAX_STEPS) / clamp(uSteps, 1.0, float(AU_MAX_STEPS));
     for (int i = 0; i < AU_MAX_STEPS; i++) {
         // uSteps is the user's Detail; this loop's own bound is the constant.
         if (float(i) >= uSteps) break;
@@ -260,7 +261,7 @@ void main() {
         }
         // Fade near the eye so flying through a curtain is a veil, and haze far off.
         e *= smoothstep(0.4, 2.4, t) * exp(-t * 0.025);
-        float dt = clamp(max(0.6 * (dMin - 2.5 * gW), dSlab), 0.07 + 0.012 * t, 1.6);
+        float dt = clamp(max(0.6 * (dMin - 2.5 * gW), dSlab), 0.07 + 0.012 * t, 1.6) * stretch;
         acc += e * dt;
         t += dt;
     }

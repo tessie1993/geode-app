@@ -20,6 +20,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <random>
 #include <string>
@@ -1680,6 +1681,45 @@ void testScreenEffectsSwingAtMostTheirCap() {
     }
 }
 
+void testABadStepIsAStoppedStep() {
+    const EngineSettings s = richSettings();
+    const float nan = std::nanf("");
+    const float inf = std::numeric_limits<float>::infinity();
+    auto bad = std::make_unique<Resolver>();
+    auto control = std::make_unique<Resolver>();
+    configureRich(*bad);
+    configureRich(*control);
+    SceneParams requested;
+    requested.paramFadeSec = 0.5f;
+    requested.zoom = 1.4f;
+    const float badDts[] = {nan, inf, -inf, -1.0f};
+    float t = 0.0f;
+    bool finite = true;
+    bool same = true;
+    for (int i = 0; i < 400; ++i) {
+        const GeodeSoundFrame f = frame(t);
+        const StyleContext st = style(kStyle, i == 0);
+        float dt = kDt;
+        float fadeDt = -1.0f;
+        float controlFade = -1.0f;
+        SceneParams asked = requested;
+        if (i >= 100 && i < 104) dt = badDts[i - 100];
+        if (i == 150) fadeDt = nan;
+        if (i == 151) fadeDt = inf;
+        if (i == 200) asked.saturation = nan;
+        if (i == 201) asked.paramFadeSec = nan;
+        const bool stopped = i >= 100 && i < 104;
+        const Resolver::Frame& fb = bad->step(asked, f, dt, s, st, nullptr, fadeDt);
+        const Wire wb = wire(fb.params);
+        for (float v : wb) finite = finite && std::isfinite(v);
+        const Resolver::Frame& fc = control->step(requested, f, stopped ? 0.0f : kDt, s, st, nullptr, controlFade);
+        if (i != 200 && i != 201) same = same && sameBits(wb, wire(fc.params));
+        if (!stopped) t += kDt;
+    }
+    check(finite, "no NaN or infinite dt, wall step or requested value leaves a non-finite param");
+    check(same, "a non-finite or negative dt is a stopped step and a non-finite wall step is none: the frames after match bit for bit");
+}
+
 int main() {
     testEveryLookControlReachesTheResolvedParams();
     testOrder();
@@ -1710,6 +1750,7 @@ int main() {
     testAMomentRestartsAWaveAndFiresAnEnvelope();
     testAResponseMovesAParamThroughTheMatrix();
     testScreenEffectsSwingAtMostTheirCap();
+    testABadStepIsAStoppedStep();
     if (failures) {
         std::printf("resolver_test: %d failed\n", failures);
         return 1;

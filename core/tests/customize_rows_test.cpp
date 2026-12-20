@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <map>
 #include <set>
 #include <sstream>
 #include <string>
@@ -360,6 +361,29 @@ void wordIdsEqualTheFixture(const char* path) {
           std::string("PanelText's ids differ from ") + path + "; after a deliberate change run customize_rows_test --write " + path);
 }
 
+void noTwoRowsReadAlike() {
+    std::map<std::string, std::string> keyOf;
+    std::map<std::string, std::string> shown;
+    for (const auto& c : customize::controls()) {
+        if (c.widget == customize::Widget::Piece) continue;
+        keyOf[c.key] = c.key;
+    }
+    for (const auto& c : customize::controls()) {
+        if (c.widget == customize::Widget::Piece) continue;
+        const std::string words = c.label ? c.label : c.key;
+        const auto first = shown.emplace(words, c.key);
+        check(first.second, "two rows read \"" + words + "\": " + first.first->second + ", " + c.key);
+        const auto other = keyOf.find(words);
+        check(other == keyOf.end() || other->second == c.key, std::string(c.key) + " reads as another control's name: " + words);
+    }
+    int shakes = 0;
+    for (const auto& c : customize::controls()) {
+        const std::string words = c.label ? c.label : c.key;
+        if (words.find("shake") != std::string::npos) ++shakes;
+    }
+    check(shakes == 1, "one row is called a shake");
+}
+
 int main(int argc, char** argv) {
     if (argc == 3 && std::strcmp(argv[1], "--write") == 0) {
         std::ofstream(argv[2], std::ios::binary) << panel::ids();
@@ -377,6 +401,7 @@ int main(int argc, char** argv) {
     shellSlidersAndNotes();
     wordsAndNames();
     titlesAreTheMapsOwn();
+    noTwoRowsReadAlike();
     if (failures == 0) std::printf("customize_rows_test: all checks passed\n");
     return failures;
 }

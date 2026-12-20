@@ -7,14 +7,10 @@
 
 // When the app's own stage (the one visual the Activity hosts) draws, and who feeds Auto while it does not.
 //
-// The stage draws for as long as somebody can see it, which is not the same as the Activity being resumed:
-// - resumed: it draws;
-// - paused but still started, in a picture-in-picture window, on a second screen, or in multi-window mode: it
-//   draws (older Android versions can leave a visible Activity started in multi-window; Android pauses an
-//   Activity in PiP and keeps showing it, and the phone's own window may be behind a dialog while the second
-//   screen still shows the visual);
-// - paused otherwise (behind a dialog, losing focus), or stopped (another app in front, the screen off): it
-//   does not. A stopped Activity's windows are hidden, the PiP window and the second screen's included.
+// The stage draws for as long as somebody can see it, which is the Activity being started, not resumed: Android
+// pauses an Activity and keeps showing it in multi-window, in a picture-in-picture window, on a second screen and
+// behind a permission dialog or another translucent window. A stopped Activity's windows are hidden (another app
+// in front, the screen off), the PiP window and the second screen's included, so it does not draw.
 //
 // A cast carries the stage's frames while the stage draws, and draws on its own renderer only while it does not.
 // The auto-director's style moments are counted by one surface only, so Auto steps once per moment: the stage
@@ -37,10 +33,7 @@ enum Flag : uint32_t {
 inline constexpr uint32_t kDraws = 1u << 0;
 inline constexpr uint32_t kCastLeadsAuto = 1u << 1;
 
-inline bool draws(uint32_t flags) {
-    if ((flags & kStarted) == 0) return false;
-    return (flags & (kResumed | kPip | kSecondScreen | kMultiWindow)) != 0;
-}
+inline bool draws(uint32_t flags) { return (flags & kStarted) != 0; }
 
 inline bool castLeadsAuto(uint32_t flags) { return (flags & kCasting) != 0 && !draws(flags); }
 

@@ -170,14 +170,21 @@ vec3 mazeRod(vec3 cell) {
 
 /** Lower bound of the distance from maze point q to the nearest rod, maze units. */
 float mazeDist(vec3 q) {
-    vec3 v = floor(q + 0.5);
+    // The eight cells round the nearest lattice vertex, q's own cell first: its rod is usually the nearest,
+    // and a cell whose box is already farther than the best rod found is skipped before its hash.
+    vec3 own = floor(q);
+    vec3 toV = floor(q + 0.5) - own;
+    vec3 side = 2.0 * toV - 1.0;
     float d = 0.5 - TM_RMAX;
     for (int k = 0; k < 8; k++) {
-        vec3 cell = v - 1.0 + vec3(float(k & 1), float((k >> 1) & 1), float((k >> 2) & 1));
+        vec3 cell = own + side * vec3(float(k & 1), float((k >> 1) & 1), float((k >> 2) & 1));
+        vec3 pa = q - (cell + 0.5);
+        vec3 box = max(abs(pa) - 0.5, 0.0);
+        float reach = d + gR;
+        if (dot(box, box) >= reach * reach) continue;
         vec3 h = mazeRod(cell);
         float hh = dot(h, h);
         if (hh < 0.01) continue;
-        vec3 pa = q - (cell + 0.5);
         float a = clamp(dot(pa, h) / hh, -1.0, 1.0);
         d = min(d, length(pa - h * a) - gR);
     }

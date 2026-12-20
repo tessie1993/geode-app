@@ -57,6 +57,7 @@
 #include "viz/modulation/Reactions.hpp"
 #include "viz/styles/shared/Scene.hpp"
 #include "viz/gl/ScenePrep.hpp"
+#include "viz/gl/StagedPrograms.hpp"
 #include "viz/gl/StyleQuarantine.hpp"
 #include "viz/styles/catalogue/SceneRegistry.hpp"
 #include "viz/SceneResidency.hpp"
@@ -105,12 +106,11 @@ public:
         pacedFps_.store(pacedFps, std::memory_order_relaxed);
         ownCapFps_.store(ownCapFps, std::memory_order_relaxed);
     }
-    // The rate this surface really draws at: its paced rate under its own cap. Follow device has no cap of its
-    // own: its paced rate is the rate, free-running until a vsync says one. The fluid scenes read it.
+    // The rate this surface really draws at: its paced rate under its own cap. A stage with no cap of its
+    // own runs at its paced rate, free-running until a vsync says one. The fluid scenes read it.
     float pacedFps() const {
         const float paced = pacedFps_.load(std::memory_order_relaxed);
         const float own = ownCapFps_.load(std::memory_order_relaxed);
-        if (frame::isLiveFpsFollow(own)) return paced > 0.0f ? paced : 0.0f;
         return frame::effectiveCapFps(paced, own);
     }
     // Export (geode_viz_set_offscreen): every scene is built whole on the frame that first asks for
@@ -375,14 +375,16 @@ private:
     ProgramLoader loader_{assets_, &programCache_};
     // Staged scene builds (live renderers only): the programs being compiled for prep_'s target.
     ProgramStager stager_{&programCache_};
+    // The programs a frame can draw without (the extras' passes, Morph World's parts), built off the frame path.
+    // Before the scenes, which cancel what they asked for as they go.
+    StagedPrograms stagedPrograms_{&programCache_};
     ScenePrep prep_;
     // Sizes each stager step from the frame budget less the recent draws (BuildBudget::sliceFor).
     BuildClock buildClock_;
-    // The frame budget's rate as StageCore hands it on (Swappy's swap interval, or one refresh period when Swappy does
-    // not pace), 0 while free-running: what a build step is sized at. Not pacedFps(), which applies the surface's cap: a
-    // 30 fps cap Swappy does not pace still draws every vsync, and a step sized at 30 fps would span several of them.
+    // The frame budget's rate as StageCore hands it on (whole refresh periods of the rate setting), 0 while free-running:
+    // what a build step is sized at.
     float budgetFps() const { return pacedFps_.load(std::memory_order_relaxed); }
-    // This frame's turn between stager_ and the transitions' stager: one blocking compile a frame in all.
+    // This frame's turn between stager_, stagedPrograms_ and the transitions' stager: one blocking compile a frame in all.
     FrameBuilds frameBuilds_;
     // Styles that crashed this driver while building or first drawing (opened at the first surface).
     StyleQuarantine quarantine_;
@@ -651,6 +653,8 @@ private:
     double timeSeconds_ = 0.0;  // double, wrapped as one; cast to float where a scene or uniform takes it
     // The music's rate on the picture's clock this frame (sound::motionRate): 0 in silence.
     float musicRate_ = 0.0f;
+    // The rate the picture's own clock runs at: musicRate_, or the idle pace a live picture keeps without sound.
+    float pictureRate_ = 0.0f;
     // Clock control (viz/clock): the one scale the scene's clocks run at, which responses of kind Clock drive; its
     // signed move this frame (stepped in beginFrame, so a response fired in a frame takes hold on the next).
     sceneclock::SceneClock sceneClock_;

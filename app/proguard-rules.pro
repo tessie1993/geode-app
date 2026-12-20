@@ -29,24 +29,6 @@
 -keep public class com.google.androidgamesdk.SwappyDisplayManager { *; }
 
 # ---------------------------------------------------------------------------
-# Media3 / ExoPlayer
-# ---------------------------------------------------------------------------
-# Media3 resolves extractors, decoders and audio-processor implementations by
-# name at runtime; it ships consumer rules for its own classes, but the
-# reflective renderer lookup also touches platform audiofx wrappers.
-# Both rules are wider than they need to be (the dontwarn now also hides
-# media3-cast and media3-muxer warnings); narrow them only with a device check
-# of playback, since they sit on the audio path.
--dontwarn androidx.media3.**
--keep class androidx.media3.exoplayer.audio.** { *; }
-
-# ---------------------------------------------------------------------------
-# Kotlin / coroutines
-# ---------------------------------------------------------------------------
-# kotlinx.coroutines ships its own R8 rules (its volatile fields included).
--dontwarn kotlinx.coroutines.**
-
-# ---------------------------------------------------------------------------
 # Crash reports
 # ---------------------------------------------------------------------------
 # GeodeApp writes crash-latest.txt for the in-app crash banner. Keeping

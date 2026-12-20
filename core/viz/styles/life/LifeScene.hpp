@@ -100,6 +100,8 @@ private:
     int height_ = 1;
     float time_ = 0.0f;
     float lastDt_ = 1.0f / 60.0f;
+    static constexpr int kMaxSteps = 8;
+    float stepCarry_ = 0.0f;  // steps owed, carried between frames
     GLuint stepProgram_ = 0;
     UniformCache stepLocs_{0};
     present::FieldPresent present_;

@@ -238,7 +238,7 @@ void main() {
     vec3 v = rd;
     vec3 hv = cross(p, v);
     float h2 = dot(hv, hv);
-    float budget = clamp(96.0 / max(uSteps, 1.0), 0.75, 2.5);
+    float budget = clamp(96.0 / max(uSteps, 1.0), 96.0 / float(NEB_VOL_MAX), 2.5);
     float minR = 1e4;
 
     vec3 col = vec3(0.0);

@@ -22,6 +22,7 @@ typedef float GLfloat;
 typedef char GLchar;
 typedef unsigned char GLboolean;
 typedef unsigned int GLbitfield;
+typedef unsigned char GLubyte;
 
 #define GL_ZERO 0
 #define GL_ONE 1
@@ -73,6 +74,28 @@ typedef unsigned int GLbitfield;
 #define GL_COLOR_ATTACHMENT1 0x8CE1
 #define GL_RGBA16F 0x881A
 #define GL_HALF_FLOAT 0x140B
+
+#define GL_EXTENSIONS 0x1F03
+#define GL_RED 0x1903
+#define GL_R8 0x8229
+#define GL_R32F 0x822E
+#define GL_LINEAR_MIPMAP_LINEAR 0x2703
+#define GL_REPEAT 0x2901
+#define GL_TEXTURE_3D 0x806F
+#define GL_TEXTURE_WRAP_R 0x8072
+#define GL_MAX_3D_TEXTURE_SIZE 0x8073
+#define GL_MIRRORED_REPEAT 0x8370
+#define GL_TEXTURE1 0x84C1
+#define GL_TEXTURE2 0x84C2
+#define GL_TEXTURE3 0x84C3
+#define GL_TEXTURE4 0x84C4
+#define GL_TEXTURE5 0x84C5
+#define GL_TEXTURE_2D_ARRAY 0x8C1A
+
+#define GL_PROGRAM_BINARY_RETRIEVABLE_HINT 0x8257
+#define GL_PROGRAM_BINARY_LENGTH 0x8741
+#define GL_NUM_PROGRAM_BINARY_FORMATS 0x87FE
+#define GL_PROGRAM_BINARY_FORMATS 0x87FF
 
 typedef ptrdiff_t GLsizeiptr;
 
@@ -157,6 +180,14 @@ void glClearColor(GLfloat red, GLfloat green, GLfloat blue, GLfloat alpha);
 void glClear(GLbitfield mask);
 void glInvalidateFramebuffer(GLenum target, GLsizei numAttachments, const GLenum* attachments);
 void glDrawBuffers(GLsizei n, const GLenum* bufs);
+void glGetIntegerv(GLenum pname, GLint* data);
+const GLubyte* glGetString(GLenum name);
+void glTexImage3D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLsizei depth, GLint border,
+                  GLenum format, GLenum type, const void* pixels);
+void glGenerateMipmap(GLenum target);
+void glProgramParameteri(GLuint program, GLenum pname, GLint value);
+void glGetProgramBinary(GLuint program, GLsizei bufSize, GLsizei* length, GLenum* binaryFormat, void* binary);
+void glProgramBinary(GLuint program, GLenum binaryFormat, const void* binary, GLsizei length);
 
 #ifdef __cplusplus
 }

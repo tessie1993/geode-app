@@ -8,7 +8,6 @@ namespace geode::viz {
 // then reads a slot, so a frame never hashes a name. A new per-frame uniform is one X() line in its group here.
 #define GEODE_FRAME_UNIFORMS(X) \
     X(uBackLayer) \
-    X(uBassRel) \
     X(uBirths) \
     X(uBlendMode) \
     X(uBloom) \
@@ -44,21 +43,15 @@ namespace geode::viz {
     X(uFractal) \
     X(uFrontLayer) \
     X(uGamma) \
-    X(uGateA) \
-    X(uGateB) \
-    X(uGateL) \
-    X(uGrain) \
     X(uHarmony) \
     X(uHasLayer) \
     X(uHueRange) \
-    X(uHue) \
     X(uIntensity) \
     X(uInvert) \
     X(uKaleido) \
     X(uKnob) \
     X(uLayerMix) \
     X(uLife) \
-    X(uMidRel) \
     X(uMirrorX) \
     X(uMorph) \
     X(uNoise) \
@@ -67,8 +60,6 @@ namespace geode::viz {
     X(uPalLutMix) \
     X(uPalLutRow) \
     X(uPalRange) \
-    X(uPalSpan) \
-    X(uPalTint) \
     X(uPalStopCount) \
     X(uPalStops) \
     X(uPoolLook) \
@@ -135,7 +126,6 @@ namespace geode::viz {
     X(uTouchGesture) \
     X(uTouchPoints) \
     X(uTouchSpin) \
-    X(uTrebRel) \
     X(uTurbulence) \
     X(uTwist) \
     X(uTwistBend) \
@@ -236,11 +226,51 @@ namespace geode::viz {
     X(uStrength) \
     X(uTexScale)
 
+// The dive and liquid passes upload (viz/passes/DivePass, viz/liquid/LiquidPass), interned the same way.
+#define GEODE_FEEDBACK_UNIFORMS(X) \
+    X(uAge) \
+    X(uBase) \
+    X(uBlend) \
+    X(uBornGain) \
+    X(uBornMode) \
+    X(uBornR) \
+    X(uCentre) \
+    X(uCx) \
+    X(uCy) \
+    X(uDy) \
+    X(uEdge) \
+    X(uFeedback) \
+    X(uFog) \
+    X(uInject) \
+    X(uInner) \
+    X(uLens) \
+    X(uLight) \
+    X(uMix) \
+    X(uMotionFlags) \
+    X(uPassFlags) \
+    X(uPhase) \
+    X(uRotCS) \
+    X(uScene) \
+    X(uSharpen) \
+    X(uShimmer) \
+    X(uStyleTexel) \
+    X(uSurface) \
+    X(uSx) \
+    X(uSy) \
+    X(uTexel) \
+    X(uVelScale) \
+    X(uVp) \
+    X(uWarpFreq) \
+    X(uWarpInvScale) \
+    X(uWarpPhase) \
+    X(uZoomExp)
+
 enum class Uniform : uint16_t {
 #define GEODE_UNIFORM_ENUM(name) name,
     GEODE_FRAME_UNIFORMS(GEODE_UNIFORM_ENUM)
     GEODE_FLUID_UNIFORMS(GEODE_UNIFORM_ENUM)
     GEODE_UI_BLUR_UNIFORMS(GEODE_UNIFORM_ENUM)
+    GEODE_FEEDBACK_UNIFORMS(GEODE_UNIFORM_ENUM)
 #undef GEODE_UNIFORM_ENUM
     kCount
 };
@@ -250,6 +280,7 @@ inline constexpr const char* kUniformNames[] = {
     GEODE_FRAME_UNIFORMS(GEODE_UNIFORM_NAME)
     GEODE_FLUID_UNIFORMS(GEODE_UNIFORM_NAME)
     GEODE_UI_BLUR_UNIFORMS(GEODE_UNIFORM_NAME)
+    GEODE_FEEDBACK_UNIFORMS(GEODE_UNIFORM_NAME)
 #undef GEODE_UNIFORM_NAME
 };
 

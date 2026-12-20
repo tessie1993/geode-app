@@ -115,7 +115,7 @@ void main() {
         float dif = max(dot(n, key), 0.0) * shade;
         float sky = 0.5 + 0.5 * n.y;
         float ndv = max(dot(n, -rd), 0.0);
-        float rim = pow(1.0 - ndv, 3.0);
+        float rim = pow(max(1.0 - ndv, 0.0), 3.0);
         float spec = pow(max(dot(reflect(rd, n), key), 0.0), 20.0) * shade;
         // Creases: the trap's closest approach plus the step count.
         float ao = bulbStepAO(used) * (0.4 + 0.6 * smoothstep(0.12, 0.95, trap.x));

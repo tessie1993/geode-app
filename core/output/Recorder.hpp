@@ -75,6 +75,8 @@ public:
     static constexpr int64_t kHoldMaxMs = 2'000;
     // Where the file stops itself: under what a render's bit rate aims for, with the index still to write.
     static constexpr int64_t kFileLimitBytes = encode::kTargetBytes;
+    // A stage that drew nothing for this long has left the screen: the recording ends where its sound stands.
+    static constexpr int64_t kStallNs = 2'000'000'000;
 
     explicit Recorder(const Config& config);
 
@@ -119,6 +121,7 @@ private:
     int64_t position(int64_t elapsedNs) const;
     int64_t held() const { return static_cast<int64_t>(hold_.size()) / kChannels; }
     void stopLocked(Stop why, int64_t nowNs);
+    int64_t stallEndNs() const;
     void place(int64_t frames, int64_t nowNs);
     int64_t eatPad(int64_t frames);
     void fillGap(int64_t frames);
@@ -130,6 +133,7 @@ private:
     std::atomic<int> stop_{0};
     std::atomic<int64_t> startNs_{0};
     std::atomic<int64_t> stopNs_{0};
+    std::atomic<int64_t> drawnNs_{0};
     std::atomic<int64_t> encoded_{0};
     std::atomic<int64_t> taken_{0};
     std::atomic<int64_t> dropped_{0};

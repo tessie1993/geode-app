@@ -33,7 +33,7 @@ enum StageCommand : uint16_t {
     kStageService = 11,    // LastWins: the client has work for the stage thread (StageClient::service)
     kStageTrim = 12,       // LastWins: the system wants memory back (Lifecycle::trimRequested)
     kStageVsync = 13,      // LastWins, from the stage's own Choreographer: the vsync StagePort::wakeAtVsync asked for
-    kStageRedrawSync = 14, // Ordered: t = sequence, acknowledged after the next completed frame
+    kStageRedrawSync = 14, // Ordered: t = sequence, acknowledged after the next frame, or at once when none can be drawn
 };
 
 // What the pacer knows before a frame (StagePort::paceTimes).
@@ -43,7 +43,7 @@ struct PaceTimes {
     // The refresh period of the display mode running, as the platform reports it; 0: not known.
     int64_t periodNs = 0;
     // Swappy holds each frame to its slot inside the swap. False: nothing in the swap does, so the platform's vsync
-    // (Choreographer, wakeAtVsync) paces the stage, one frame per vsync, and desiredNs is that vsync's presentation time.
+    // (Choreographer, wakeAtVsync) paces the stage on the vsyncs its rate lands on, and desiredNs is that vsync's presentation time.
     bool swapPaces = false;
 };
 
@@ -123,7 +123,7 @@ public:
     uint32_t state() const { return state_.load(std::memory_order_relaxed); }
     // The rate frames are paced at, 1 / the frame's length; 0 until the pacer says.
     float pacedFps() const { return paced_.load(std::memory_order_relaxed); }
-    // The published mirror of the frame budget, ns: the fixed live frame length on the display mode now running; 0 until
+    // The published mirror of the frame budget, ns: the setting's frame length on the display mode now running; 0 until
     // the platform has said the mode. Read by the UI without waiting.
     int64_t frameBudgetNs() const { return mirror_.load(std::memory_order_relaxed); }
     uint32_t takeEvents() { return events_.exchange(0, std::memory_order_relaxed); }
@@ -153,13 +153,14 @@ private:
     bool swapPaces_ = false;
     // The last drawn frame's presentation time, 0 since a start.
     int64_t lastShownNs_ = 0;
+    // Without Swappy: the presentation time of the vsync the last frame was drawn on, 0 since a start.
+    int64_t lastVsyncNs_ = 0;
     FrameRecorder recorder_;
     bool serviceDue_ = false;
     int64_t seenSeq_ = 0;
     int64_t appliedSeq_ = 0;
     int64_t seenRedrawSeq_ = 0;
     int64_t appliedRedrawSeq_ = 0;
-    bool forceRedraw_ = false;
     bool unsettled_ = false;
 
     std::atomic<uint32_t> state_{0};

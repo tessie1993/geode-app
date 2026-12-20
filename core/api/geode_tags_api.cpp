@@ -2,6 +2,8 @@
 #include <optional>
 #include <string>
 
+#include <unistd.h>
+
 #include "api/geode_api.h"
 #include "library/Tags.hpp"
 
@@ -20,12 +22,19 @@ void setIfPresent(std::optional<std::string>& field, const char* value) {
 
 extern "C" {
 
-geode_tags* geode_tags_read(int fd) try {
-    auto handle = std::make_unique<geode_tags>();
-    if (!geode::library::readTags(fd, handle->tags)) return nullptr;
-    return handle.release();
-} catch (...) {
-    return nullptr;
+geode_tags* geode_tags_read(int fd) {
+    std::unique_ptr<geode_tags> handle;
+    try {
+        handle = std::make_unique<geode_tags>();
+    } catch (...) {
+        ::close(fd);
+        return nullptr;
+    }
+    try {
+        return geode::library::readTags(fd, handle->tags) ? handle.release() : nullptr;
+    } catch (...) {
+        return nullptr;
+    }
 }
 
 void geode_tags_destroy(geode_tags* h) { std::unique_ptr<geode_tags> owned(h); }
@@ -69,21 +78,28 @@ int geode_tags_replaygain(const geode_tags* h, float* track_gain_db, float* trac
     return mask;
 }
 
-int geode_tags_write(int fd, const char* const* texts, int year, int track) try {
+int geode_tags_write(int fd, const char* const* texts, int year, int track) {
     geode::library::TrackTagEdit edit;
-    if (texts) {
-        setIfPresent(edit.title, texts[GEODE_TAG_TITLE]);
-        setIfPresent(edit.artist, texts[GEODE_TAG_ARTIST]);
-        setIfPresent(edit.album, texts[GEODE_TAG_ALBUM]);
-        setIfPresent(edit.albumArtist, texts[GEODE_TAG_ALBUM_ARTIST]);
-        setIfPresent(edit.genre, texts[GEODE_TAG_GENRE]);
-        setIfPresent(edit.comment, texts[GEODE_TAG_COMMENT]);
+    try {
+        if (texts) {
+            setIfPresent(edit.title, texts[GEODE_TAG_TITLE]);
+            setIfPresent(edit.artist, texts[GEODE_TAG_ARTIST]);
+            setIfPresent(edit.album, texts[GEODE_TAG_ALBUM]);
+            setIfPresent(edit.albumArtist, texts[GEODE_TAG_ALBUM_ARTIST]);
+            setIfPresent(edit.genre, texts[GEODE_TAG_GENRE]);
+            setIfPresent(edit.comment, texts[GEODE_TAG_COMMENT]);
+        }
+    } catch (...) {
+        ::close(fd);
+        return 0;
     }
     edit.year = year;
     edit.track = track;
-    return geode::library::writeTags(fd, edit) ? 1 : 0;
-} catch (...) {
-    return 0;
+    try {
+        return geode::library::writeTags(fd, edit) ? 1 : 0;
+    } catch (...) {
+        return 0;
+    }
 }
 
 }  // extern "C"

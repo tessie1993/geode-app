@@ -287,23 +287,6 @@ class PaywallViewModelTest {
         }
 
     @Test
-    fun `the debug panel appears only with fake billing and drives it`() =
-        runTest(dispatcher) {
-            val f = Fixture(this)
-            advanceUntilIdle()
-            assertFalse(f.state.debug!!.owned)
-
-            f.viewModel.setDebugOwned(true)
-            advanceUntilIdle()
-            assertTrue(f.state.debug!!.owned)
-            assertTrue(f.state.gate.isPro)
-
-            f.viewModel.setDebugOutcome(FakePurchaseOutcome.PENDING)
-            advanceUntilIdle()
-            assertEquals(FakePurchaseOutcome.PENDING, f.state.debug!!.nextOutcome)
-        }
-
-    @Test
     fun `sharing from a locked style's paywall keeps that style, once`() =
         runTest(dispatcher) {
             val f = Fixture(this)

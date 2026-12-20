@@ -5,6 +5,7 @@ import com.android.billingclient.api.AcknowledgePurchaseParams
 import com.android.billingclient.api.BillingClient
 import com.android.billingclient.api.BillingClient.BillingResponseCode
 import com.android.billingclient.api.BillingClient.ConnectionState
+import com.android.billingclient.api.BillingClient.OnPurchasesUpdatedSubResponseCode
 import com.android.billingclient.api.BillingClient.ProductType
 import com.android.billingclient.api.BillingClientStateListener
 import com.android.billingclient.api.BillingFlowParams
@@ -165,7 +166,7 @@ class PlayBillingRepository(
             BillingResponseCode.OK -> Unit // The result arrives in onPurchasesUpdated.
             BillingResponseCode.ITEM_ALREADY_OWNED -> settleAlreadyOwned()
             BillingResponseCode.USER_CANCELED -> status.value = PurchaseStatus.Cancelled
-            else -> status.value = PurchaseStatus.Failed(billingErrorFor(launched.responseCode))
+            else -> status.value = PurchaseStatus.Failed(billingErrorFor(launched))
         }
     }
 
@@ -186,7 +187,7 @@ class PlayBillingRepository(
                 }
             BillingResponseCode.USER_CANCELED -> status.value = PurchaseStatus.Cancelled
             BillingResponseCode.ITEM_ALREADY_OWNED -> scope.launch { settleAlreadyOwned() }
-            else -> status.value = PurchaseStatus.Failed(billingErrorFor(result.responseCode))
+            else -> status.value = PurchaseStatus.Failed(billingErrorFor(result))
         }
     }
 
@@ -443,6 +444,20 @@ private val ACKNOWLEDGE_RETRIABLE =
         BillingResponseCode.SERVICE_UNAVAILABLE,
         BillingResponseCode.ERROR,
     )
+
+/** The paywall's wording for a failed purchase, its sub-response code first (PBL 8+). */
+internal fun billingErrorFor(result: BillingResult): BillingError =
+    billingErrorFor(result.responseCode, result.onPurchasesUpdatedSubResponseCode)
+
+internal fun billingErrorFor(
+    responseCode: Int,
+    subResponseCode: Int,
+): BillingError =
+    if (subResponseCode == OnPurchasesUpdatedSubResponseCode.PAYMENT_DECLINED_DUE_TO_INSUFFICIENT_FUNDS) {
+        BillingError.PAYMENT_DECLINED
+    } else {
+        billingErrorFor(responseCode)
+    }
 
 /** The paywall's wording for a failed `BillingResponseCode`. */
 internal fun billingErrorFor(responseCode: Int): BillingError =

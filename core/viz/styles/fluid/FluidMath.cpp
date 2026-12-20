@@ -122,9 +122,10 @@ float liveFrameSimDt(float dt) { return std::min(frameSimDt(dt), kMaxSimStep * s
 
 Substeps substeps(float dt) {
     const float total = frameSimDt(dt);
-    // A hair under 1 so a step of exactly kMaxSimStep (a 30 fps frame) stays one step after rounding.
-    const int n = std::clamp(static_cast<int>(std::ceil(total / kMaxSimStep - 1e-4f)), 1, kMaxSubsteps);
-    return {n, total / static_cast<float>(n)};
+    // A frame up to kStepSlack over a whole number of steps keeps that number, each held to kMaxSimStep: a 30 fps
+    // frame the pacer delivers a little late is one solve, not two.
+    const int n = std::clamp(static_cast<int>(std::ceil(total / kMaxSimStep - kStepSlack)), 1, kMaxSubsteps);
+    return {n, std::min(total / static_cast<float>(n), kMaxSimStep)};
 }
 
 float heatInjection(float heatDrive, float heatGain, float dt) {

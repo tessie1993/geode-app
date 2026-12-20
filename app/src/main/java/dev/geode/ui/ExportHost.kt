@@ -1,9 +1,9 @@
 package dev.geode.ui
 
-import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -13,9 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.R
 import dev.geode.export.ExportAspect
@@ -140,24 +138,35 @@ private val PendingLoopExportSaver =
  * Returns the ask; the rationale dialog is drawn where this is called.
  */
 @Composable
-internal fun rememberRenderNotificationAsk(): () -> Unit {
-    val context = LocalContext.current
+internal fun rememberRenderNotificationAsk(): () -> Unit =
+    rememberNotificationAsk(R.string.export_notification_permission_title, R.string.export_notification_permission_body)
+
+/**
+ * Asks once per screen for the notification permission behind [body]; once Android stops showing
+ * its dialog, the same rationale offers the app's Settings page instead.
+ */
+@Composable
+internal fun rememberNotificationAsk(
+    @StringRes title: Int,
+    @StringRes body: Int,
+): () -> Unit {
     var asked by rememberSaveable { mutableStateOf(false) }
     var rationaleVisible by rememberSaveable { mutableStateOf(false) }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val permission = rememberPermissionRequest(android.Manifest.permission.POST_NOTIFICATIONS)
     if (rationaleVisible) {
+        val settings = permission.status == PermissionStatus.PERMANENTLY_DENIED
         PermissionRationales.Shown()
         AlertDialog(
             onDismissRequest = { rationaleVisible = false },
-            title = { Text(stringResource(R.string.export_notification_permission_title)) },
-            text = { Text(stringResource(R.string.export_notification_permission_body)) },
+            title = { Text(stringResource(title)) },
+            text = { Text(stringResource(body)) },
             confirmButton = {
                 TextButton(
                     onClick = {
                         rationaleVisible = false
-                        permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                        permission.request()
                     },
-                ) { Text(stringResource(R.string.action_ok)) }
+                ) { Text(stringResource(if (settings) R.string.permission_open_settings else R.string.action_ok)) }
             },
             dismissButton = {
                 TextButton(onClick = { rationaleVisible = false }) {
@@ -167,10 +176,7 @@ internal fun rememberRenderNotificationAsk(): () -> Unit {
         )
     }
     return {
-        val alreadyGranted =
-            ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) ==
-                PackageManager.PERMISSION_GRANTED
-        if (!asked && !alreadyGranted) {
+        if (!asked && !permission.granted) {
             asked = true
             rationaleVisible = true
         }

@@ -357,7 +357,7 @@ void main() {
         float dif = max(dot(n, L), 0.0);
         float fres = pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 4.0);
         float spec = pow(max(dot(reflect(rd, n), L), 0.0), 40.0);
-        float ao = clamp(1.0 - used / max(uSteps, 1.0) * 0.9, 0.3, 1.0);
+        float ao = clamp(1.0 - used / 96.0 * 0.9, 0.3, 1.0);
 
         if (gMat > 0.5) {
             // The abyss floor: dark, faintly tinted by the bands above it.

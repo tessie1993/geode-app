@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -382,7 +383,10 @@ private fun VisualsHubContent(
         val swallowTaps = if (nav.sheetShown || playerComposed) Modifier.pointerInput(Unit) { detectTapGestures { } } else Modifier
         // On a TV the options are one focus group the remote enters from the stage (StageRemote).
         val remoteEntry = if (television) Modifier.focusRequester(optionsFocus).focusGroup() else Modifier
-        CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
+        CompositionLocalProvider(
+            LocalGlassBackdrop provides backdrop,
+            LocalOptionsVisible provides (nav.sheetShown && !pip && !dropInOpen),
+        ) {
             VisualsOptions(
                 nav = nav,
                 side = side,
@@ -526,3 +530,9 @@ internal fun tapRestoresOptions(
     chromeAwake: Boolean,
     sheetShown: Boolean,
 ): Boolean = chromeAwake && !sheetShown
+
+/**
+ * Whether the options sheet is on screen. A hidden sheet stays composed at zero size, so what polls native for its
+ * pages reads this and stops; true outside the sheet (the Macros drawer).
+ */
+internal val LocalOptionsVisible = compositionLocalOf { true }

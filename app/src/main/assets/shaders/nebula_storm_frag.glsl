@@ -74,11 +74,13 @@ float nebDensity(vec3 p, float oct) {
     float rad = length(p.xz);
     float radial = smoothstep(0.14, 0.34, rad) * (1.0 - smoothstep(1.0, 1.6, rad));
     if (radial <= 0.0) return 0.0;
+    float eyeD = (rad - 0.36) / 0.1;
+    float taper = 1.0 - 0.4 * smoothstep(0.6, 1.5, rad);
+    float wall = 0.16 * exp(-eyeD * eyeD);
+    if (abs(p.y) >= max(((0.3 + 0.1 * gBand) * taper + wall) * gThick, 0.02)) return 0.0;
     float th = atan(p.z, p.x);
     float band = cos(3.0 * th + 3.2 * log(max(rad, 0.05)) - gT * 0.12);
-    float eyeD = (rad - 0.36) / 0.1;
-    float h = (0.2 + 0.1 * band * (1.0 + gBand)) * (1.0 - 0.4 * smoothstep(0.6, 1.5, rad))
-            + 0.16 * exp(-eyeD * eyeD);
+    float h = (0.2 + 0.1 * band * (1.0 + gBand)) * taper + wall;
     h *= gThick;
     float vert = 1.0 - smoothstep(0.0, max(h, 0.02), abs(p.y));
     float shape = vert * radial * (0.65 + 0.35 * band);
@@ -152,7 +154,21 @@ void main() {
     vec4 acc = vec4(0.0, 0.0, 0.0, 1.0);
     // The bounding sphere, widened by growSlack while a grow control is on (lib_grow: a twin, children, a
     // layer opened); as it was at rest.
-    vec2 tb = nebSphere(ro, rd, vec3(0.0), 1.65 + growSlack(1.65, 1.0, 0.2));
+    float slack = growSlack(1.65, 1.0, 0.2);
+    vec2 tb = nebSphere(ro, rd, vec3(0.0), 1.65 + slack);
+    if (slack == 0.0) {
+        // At rest the disk lies inside a slab of its tallest cloud top: march only the ray's stretch of it.
+        float top = max((0.46 + 0.1 * gBand) * gThick, 0.02);
+        float oy = stormFrame(ro).y;
+        float dy = stormFrame(rd).y;
+        if (abs(dy) > 1e-4) {
+            float ta = (-top - oy) / dy;
+            float tc = (top - oy) / dy;
+            tb = vec2(max(tb.x, min(ta, tc)), min(tb.y, max(ta, tc)));
+        } else if (abs(oy) >= top) {
+            tb.y = -1.0;
+        }
+    }
     if (tb.y > 0.0) {
         float tt = tb.x + nebDither() * 0.035;
         for (int i = 0; i < NEB_VOL_MAX; i++) {

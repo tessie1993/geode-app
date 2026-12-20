@@ -20,12 +20,12 @@ class PerformanceStoreTest {
     }
 
     @Test
-    fun legacyStoredFpsIsIgnoredNormalizedAndPersisted() {
-        val prefs = prefs("performance-legacy-fps")
+    fun aStoredRateIsReadAsStored() {
+        val prefs = prefs("performance-stored-fps")
         prefs
             .edit()
             .putInt(PerformanceStore.KEY_RESOLUTION, 900)
-            .putInt(PerformanceStore.KEY_FPS, 60)
+            .putInt(PerformanceStore.KEY_FPS, 120)
             .putFloat(PerformanceStore.KEY_MARCH, 0.75f)
             .putBoolean(PerformanceStore.KEY_POST_FX, true)
             .commit()
@@ -33,73 +33,93 @@ class PerformanceStoreTest {
 
         val loaded = store(prefs, bridge).settings.value
 
-        assertEquals(PerformanceSettings.LIVE_FPS, loaded.fpsCap)
-        assertEquals(900, loaded.resolution)
-        assertEquals(0.75f, loaded.marchScale, 0f)
-        assertEquals(true, loaded.postFx)
-        assertEquals(PerformanceSettings.LIVE_FPS, prefs.getInt(PerformanceStore.KEY_FPS, -1))
-        assertEquals(PerformanceSettings.LIVE_FPS, bridge.sent.single().fpsCap)
+        assertEquals(PerformanceSettings(900, 120, 0.75f, true), loaded)
+        assertEquals(120, bridge.sent.single().fpsCap)
     }
 
     @Test
-    fun legacyFollowAndMalformedFpsTypesAlsoMigrateToThirty() {
-        for ((name, legacy) in listOf("performance-legacy-follow" to -1, "performance-malformed-fps" to "120")) {
-            val prefs = prefs(name)
-            prefs
-                .edit()
-                .putInt(PerformanceStore.KEY_RESOLUTION, 900)
-                .putFloat(PerformanceStore.KEY_MARCH, 0.75f)
-                .putBoolean(PerformanceStore.KEY_POST_FX, true)
-                .apply()
-            when (legacy) {
-                is Int -> prefs.edit().putInt(PerformanceStore.KEY_FPS, legacy).apply()
-                is String -> prefs.edit().putString(PerformanceStore.KEY_FPS, legacy).apply()
-            }
-
-            assertEquals(PerformanceSettings.LIVE_FPS, store(prefs, FakeBridge()).settings.value.fpsCap)
-            assertEquals(PerformanceSettings.LIVE_FPS, prefs.getInt(PerformanceStore.KEY_FPS, -1))
-        }
-    }
-
-    @Test
-    fun firstRunKeepsTheDeviceQualityPickButNotItsLegacyFps() {
-        val prefs = prefs("performance-first-run")
-        val bridge =
-            FakeBridge(
-                mode = PerformanceSettings(540, 60, 0.5f, false),
-            )
-
-        val loaded = store(prefs, bridge, deviceMode = { PerformanceMode.SAVER }).settings.value
-
-        assertEquals(540, loaded.resolution)
-        assertEquals(0.5f, loaded.marchScale, 0f)
-        assertFalse(loaded.postFx)
-        assertEquals(PerformanceSettings.LIVE_FPS, loaded.fpsCap)
-        assertEquals(PerformanceSettings.LIVE_FPS, prefs.getInt(PerformanceStore.KEY_FPS, -1))
-    }
-
-    @Test
-    fun setNormalizesAnOlderCallerBeforeNativeStateAndPreferences() {
-        val prefs = prefs("performance-set")
+    fun aRateTheLockOverwroteComesBackAsItsPresets() {
+        val prefs = prefs("performance-locked-fps")
         prefs
             .edit()
             .putInt(PerformanceStore.KEY_RESOLUTION, 900)
-            .putInt(PerformanceStore.KEY_FPS, 30)
+            .putInt(PerformanceStore.RETIRED_FPS_CAP, 30)
             .putFloat(PerformanceStore.KEY_MARCH, 0.75f)
             .putBoolean(PerformanceStore.KEY_POST_FX, true)
             .commit()
+
+        val loaded = store(prefs, FakeBridge()).settings.value
+
+        assertEquals(60, loaded.fpsCap)
+        assertEquals(60, prefs.getInt(PerformanceStore.KEY_FPS, -1))
+        assertFalse(prefs.contains(PerformanceStore.RETIRED_FPS_CAP))
+    }
+
+    @Test
+    fun aLockedSaverInstallStaysAtThirty() {
+        val prefs = prefs("performance-locked-saver")
+        prefs
+            .edit()
+            .putInt(PerformanceStore.KEY_RESOLUTION, 540)
+            .putInt(PerformanceStore.RETIRED_FPS_CAP, 30)
+            .putFloat(PerformanceStore.KEY_MARCH, 0.5f)
+            .putBoolean(PerformanceStore.KEY_POST_FX, false)
+            .commit()
+
+        assertEquals(30, store(prefs, FakeBridge()).settings.value.fpsCap)
+    }
+
+    @Test
+    fun aLockedCustomInstallTakesTheDefaultRate() {
+        val prefs = prefs("performance-locked-custom")
+        prefs
+            .edit()
+            .putInt(PerformanceStore.KEY_RESOLUTION, 720)
+            .putInt(PerformanceStore.RETIRED_FPS_CAP, 30)
+            .putFloat(PerformanceStore.KEY_MARCH, 1.0f)
+            .putBoolean(PerformanceStore.KEY_POST_FX, true)
+            .commit()
+
+        assertEquals(60, store(prefs, FakeBridge()).settings.value.fpsCap)
+    }
+
+    @Test
+    fun aMalformedRateReadsAsTheDefault() {
+        val prefs = prefs("performance-malformed-fps")
+        prefs
+            .edit()
+            .putInt(PerformanceStore.KEY_RESOLUTION, 900)
+            .putString(PerformanceStore.KEY_FPS, "120")
+            .putFloat(PerformanceStore.KEY_MARCH, 0.75f)
+            .putBoolean(PerformanceStore.KEY_POST_FX, true)
+            .commit()
+
+        assertEquals(60, store(prefs, FakeBridge()).settings.value.fpsCap)
+    }
+
+    @Test
+    fun firstRunKeepsTheDevicePick() {
+        val prefs = prefs("performance-first-run")
+
+        val loaded = store(prefs, FakeBridge(), deviceMode = { PerformanceMode.SAVER }).settings.value
+
+        assertEquals(PerformanceSettings(540, 30, 0.5f, false), loaded)
+        assertEquals(30, prefs.getInt(PerformanceStore.KEY_FPS, -1))
+    }
+
+    @Test
+    fun setStoresAndSendsTheRatePicked() {
+        val prefs = prefs("performance-set")
         val bridge = FakeBridge()
-        val store = store(prefs, bridge)
+        val store = store(prefs, bridge, deviceMode = { PerformanceMode.HIGH })
         store.settings.value
         bridge.sent.clear()
 
         store.set(PerformanceSettings(720, 120, 1.0f, true))
 
-        val saved = store.settings.value
-        assertEquals(720, saved.resolution)
-        assertEquals(PerformanceSettings.LIVE_FPS, saved.fpsCap)
-        assertEquals(PerformanceSettings.LIVE_FPS, prefs.getInt(PerformanceStore.KEY_FPS, -1))
-        assertEquals(PerformanceSettings.LIVE_FPS, bridge.sent.single().fpsCap)
+        assertEquals(120, store.settings.value.fpsCap)
+        assertEquals(120, prefs.getInt(PerformanceStore.KEY_FPS, -1))
+        assertEquals(120, bridge.sent.single().fpsCap)
     }
 
     private fun prefs(name: String): SharedPreferences =
@@ -118,9 +138,7 @@ class PerformanceStoreTest {
             panel = { DisplayPanel(1080, 2400, 1080, 2400) },
         ).also { it.bridge = bridge }
 
-    private class FakeBridge(
-        private val mode: PerformanceSettings = PerformanceSettings(0, 60, 1.0f, true),
-    ) : PerformanceStore.Bridge {
+    private class FakeBridge : PerformanceStore.Bridge {
         val sent = mutableListOf<PerformanceSettings>()
 
         override fun panelSet(panel: DisplayPanel) = Unit
@@ -136,8 +154,13 @@ class PerformanceStoreTest {
 
         override fun resolutionRead(): ResolutionMirror = ResolutionMirror.EMPTY
 
-        override fun modeSettings(mode: PerformanceMode): PerformanceSettings = this.mode
+        override fun modeSettings(mode: PerformanceMode): PerformanceSettings =
+            when (mode) {
+                PerformanceMode.SAVER -> PerformanceSettings(540, 30, 0.5f, false)
+                PerformanceMode.BALANCED -> PerformanceSettings(900, 60, 0.75f, true)
+                PerformanceMode.HIGH -> PerformanceSettings(0, 60, 1.0f, true)
+            }
 
-        override fun high(): PerformanceSettings = mode
+        override fun high(): PerformanceSettings = modeSettings(PerformanceMode.HIGH)
     }
 }

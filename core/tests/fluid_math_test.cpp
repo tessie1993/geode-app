@@ -479,6 +479,10 @@ void frameTimeSplitsAtTheEdges() {
     // (here 0.005 %) must stay one step, not split into two half steps.
     const auto longThirty = substeps(kMaxSimStep * 1.00005f);
     check(longThirty.count == 1, "a 30 fps frame a hair long stays one step");
+    // Red against: a 30 fps frame the pacer delivers 1 ms late solving twice (85 passes become 170).
+    const auto lateThirty = substeps(kMaxSimStep + 0.001f);
+    check(lateThirty.count == 1 && lateThirty.step == kMaxSimStep, "a 30 fps frame 1 ms late is one step at the limit");
+    check(substeps(kMaxSimStep * 1.11f).count == 2, "past the slack it is two steps");
     // Kills: ceil turned into floor or round: 20 and 10 fps need 2 and 3 steps.
     const auto at20 = substeps(1.0f / 20.0f);
     check(at20.count == 2 && near(at20.step, 0.025f, 1e-6f), "20 fps is two steps of 25 ms");

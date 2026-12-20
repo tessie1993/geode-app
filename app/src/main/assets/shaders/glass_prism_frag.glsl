@@ -421,8 +421,9 @@ void main() {
     vec3 nIn;
     vec2 bar = barEnter(ro, rd, nIn);
     bool onGlass = bar.x < bar.y && bar.y > 0.0 && bar.x > 0.0;
-    float tStage;
-    vec3 col = stage(ro, rd, tStage);
+    float tStage = 0.0;
+    vec3 col = vec3(0.0);
+    if (!onGlass) col = stage(ro, rd, tStage);
     float tEnd = onGlass ? bar.x : tStage;
     float pulseAt = (1.0 - clamp(SND_SNARE_ENV, 0.0, 1.0)) * 9.0 - 6.0;
     float pulseK = ear.snare * (1.0 + 1.4 * k0);

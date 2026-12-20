@@ -93,11 +93,11 @@ const std::vector<Control>& table() {
         // Motion
         {"Speed", W::Slider, "speed", nullptr, kOwn, R::Always, false},
         {"Zoom", W::Slider, "zoom", nullptr, kOwn, R::Always, false},
-        {"Rotation", W::Slider, "rotation", "Spin", kOwn, R::Always, false},
+        {"Rotation", W::Slider, "rotation", nullptr, kOwn, R::Always, false},
         {"Sway", W::Slider, "sway", nullptr, kOwn, R::Always, false},
         {"Drift X", W::Slider, "driftX", "Drift sideways", kOwn, R::Always, false},
         {"Drift Y", W::Slider, "driftY", "Drift up and down", kOwn, R::Always, false},
-        {"Camera shake", W::Slider, "motionAmount", nullptr, kOwn, R::Always, false},
+        {"Camera shake", W::Slider, "motionAmount", "Camera shake from music", kOwn, R::Always, false},
         {"Spin", W::Slider, "motionDrift", nullptr, kOwn, R::Always, false},
         // Dive
         {"Endless zoom", W::Check, "endlessZoom", nullptr, kOwn, R::Always, false},
@@ -121,7 +121,7 @@ const std::vector<Control>& table() {
         {"Look turn", W::Slider, "camYaw", nullptr, kOwn, R::Always, false},
         {"Look tilt", W::Slider, "camPitch", nullptr, kOwn, R::Always, false},
         {"Roll", W::Slider, "camRoll", nullptr, kOwn, R::Always, false},
-        {"Handheld shake", W::Slider, "camShake", nullptr, kOwn, R::Always, false},
+        {"Handheld shake", W::Slider, "camShake", "Handheld wobble", kOwn, R::Always, false},
         {"Tilt phone to look", W::Check, "camGyro", nullptr, kOwn, R::Always, false},
         // One finger never reaches the visual (ui/VisualGestures); the look follows a two-finger drag.
         {"Drag to look", W::Check, "camTouch", "Two-finger drag to look", kOwn, R::Always, false},
@@ -171,8 +171,8 @@ const std::vector<Control>& table() {
         {"Curl from mids", W::Slider, "fluidCurlAudio", "Swirl from the mids", kOwn, R::Always, false},
         {"Fade when quiet", W::Slider, "fluidFadeAudio", nullptr, kOwn, R::Always, false},
         {"Shading (embossed ink)", W::Check, "fluidShading", "Embossed ink", kOwn, R::Always, false},
-        {"Glow (fluid)", W::Check, "fluidBloom", "Fluid glow", kOwn, R::Always, false},
-        {"Fluid glow", W::Slider, "fluidBloomIntensity", "Glow amount", kOwn, R::FluidGlow, false},
+        {"Glow (fluid)", W::Check, "fluidBloom", "Fluid glow on", kOwn, R::Always, false},
+        {"Fluid glow", W::Slider, "fluidBloomIntensity", "Fluid glow amount", kOwn, R::FluidGlow, false},
         {"Glow threshold", W::Slider, "fluidBloomThreshold", nullptr, kOwn, R::FluidGlow, false},
         {"Glow from loudness", W::Slider, "fluidBloomAudio", "Glow from volume", kOwn, R::Always, false},
         {"Sunrays", W::Check, "fluidSunrays", nullptr, kOwn, R::Always, false},

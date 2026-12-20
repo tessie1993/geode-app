@@ -23,6 +23,47 @@ data class ParamHistoryState(
 )
 
 /**
+ * The panel's undo history as every writer of the look reaches it. Native holds the entries, process-wide
+ * (core/viz/panel/ParamHistory); this records into it and mirrors its buttons.
+ */
+internal class PanelHistory(
+    private val recordLook: (before: FloatArray, palette: String, style: String, nowMs: Long, discrete: Boolean) -> Int,
+    private val now: () -> Long,
+) {
+    private val _state = MutableStateFlow(ParamHistoryState())
+    val state: StateFlow<ParamHistoryState> = _state
+
+    /** True while a control the user may not keep is tried: the look is shown and put back, never recorded. */
+    @Volatile
+    var trying = false
+
+    fun record(
+        before: SceneParams,
+        style: String,
+        discrete: Boolean,
+    ) {
+        if (trying) return
+        show(recordLook(before.frame(), before.customPaletteId, style, now(), discrete))
+    }
+
+    fun show(bits: Int) {
+        _state.value =
+            ParamHistoryState(
+                canUndo = bits and PanelNative.PARAM_HISTORY_UNDO != 0,
+                canRedo = bits and PanelNative.PARAM_HISTORY_REDO != 0,
+            )
+    }
+
+    companion object {
+        val process: PanelHistory by lazy {
+            PanelHistory({ before, palette, style, nowMs, discrete ->
+                PanelNative.paramHistoryRecord(before, palette, style, nowMs, discrete)
+            }, { SystemClock.elapsedRealtime() })
+        }
+    }
+}
+
+/**
  * Everything the Customize panel does to a parameter set that is not "type a new number".
  *
  * Modulation slots and envelopes, the per-parameter randomize locks and the panel's undo/redo
@@ -43,6 +84,7 @@ internal class ModulationController(
     private val keepSet: KeepSetStore,
     private val host: Host,
     scope: CoroutineScope,
+    private val panelHistory: PanelHistory = PanelHistory.process,
 ) {
     interface Host {
         val params: SceneParams
@@ -80,8 +122,7 @@ internal class ModulationController(
 
     val lockedParams: StateFlow<Set<String>> get() = keepSet.keys
 
-    private val _history = MutableStateFlow(ParamHistoryState())
-    val history: StateFlow<ParamHistoryState> = _history
+    val history: StateFlow<ParamHistoryState> get() = panelHistory.state
 
     /** A Keep tap: native toggles [label] in the set it holds and hands the director the new set. */
     fun toggleParamLock(label: String) = keepSet.tap(label)
@@ -105,17 +146,17 @@ internal class ModulationController(
     ) {
         val previous = host.params
         if (params == previous) return
-        val now = SystemClock.elapsedRealtime()
-        _history.value = historyOf(PanelNative.paramHistoryRecord(previous.frame(), previous.customPaletteId, host.sceneId, now, discrete))
+        panelHistory.record(previous, host.sceneId, discrete)
         host.setSceneParams(params)
     }
 
     private fun step(redo: Boolean) {
         val current = host.params
         val out = FloatArray(SceneParams.FIELDS)
-        val palette = PanelNative.paramHistoryStep(redo, current.frame(), current.customPaletteId, host.sceneId, out) ?: return
-        host.setSceneParams(SceneParams.read(out, palette))
-        _history.value = historyOf(PanelNative.paramHistoryState())
+        val palette = PanelNative.paramHistoryStep(redo, current.frame(), current.customPaletteId, host.sceneId, out)
+        // A step that puts nothing up may still have dropped another style's entries.
+        panelHistory.show(PanelNative.paramHistoryState())
+        if (palette != null) host.setSceneParams(SceneParams.read(out, palette))
     }
 
     /**
@@ -291,11 +332,5 @@ internal class ModulationController(
     companion object {
         /** How long a wave or envelope drag rests before what native holds is saved. */
         private const val SAVE_QUIET_MS = 400L
-
-        private fun historyOf(bits: Int) =
-            ParamHistoryState(
-                canUndo = bits and PanelNative.PARAM_HISTORY_UNDO != 0,
-                canRedo = bits and PanelNative.PARAM_HISTORY_REDO != 0,
-            )
     }
 }

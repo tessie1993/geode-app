@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.lang.ref.Cleaner
 import java.lang.ref.WeakReference
 import java.nio.ByteBuffer
+import kotlin.concurrent.thread
 
 /**
  * One native stage (`core/stage`): a surface's render thread, EGL context, vsync and renderer, behind one
@@ -36,11 +37,6 @@ class Stage(
 ) {
     private val appContext = context.applicationContext
 
-    // A view is always fixed at 30 FPS, from creation and on every later cap call. Other stage kinds retain their
-    // own cap; offline exports do not use StageThread and keep their separate 24–60 FPS ladder.
-    private val initialCapFps =
-        if (kind == StageNative.STAGE_KIND_VIEW) PerformanceSettings.LIVE_FPS.toFloat() else capFps
-
     // Kept referenced for as long as the native AAssetManager resolved from it may be used.
     private val assets = appContext.assets
     private val main = Handler(Looper.getMainLooper())
@@ -53,7 +49,7 @@ class Stage(
                 assets,
                 appContext.cacheDir.absolutePath,
                 kind,
-                initialCapFps,
+                capFps,
             ),
         )
 
@@ -69,7 +65,7 @@ class Stage(
             pushLook(value)
         }
 
-    /** Settings › Performance's quality. A view's fps cap is fixed at [PerformanceSettings.LIVE_FPS]. */
+    /** Settings › Performance's quality; the frame rate goes through [setLiveFps]. */
     @Volatile
     var performance: PerformanceSettings = PerformanceSettings.HIGH
         set(value) {
@@ -78,16 +74,15 @@ class Stage(
             StageNative.stageSetQuality(handle, value.marchScale, value.postFx)
         }
 
-    /** The surface's own fps cap; a view is fixed at 30 FPS, while another kind may state its own or none. */
+    /** The surface's own fps cap. */
     @Volatile
-    var capFps: Float = initialCapFps
+    var capFps: Float = capFps
         set(value) {
-            val fixed = if (kind == StageNative.STAGE_KIND_VIEW) PerformanceSettings.LIVE_FPS.toFloat() else value
-            field = fixed
-            StageNative.stageSetCap(handle, fixed)
+            field = value
+            StageNative.stageSetCap(handle, value)
         }
 
-    /** Compatibility entry point: native normalizes every legacy stored rate to the fixed live 30 FPS. */
+    /** Settings › Performance's stored rate; native resolves it against the display's [refreshRates]. */
     fun setLiveFps(
         storedFps: Int,
         refreshRates: FloatArray,
@@ -155,6 +150,9 @@ class Stage(
     private var underlaySent = false
     private var stillThen: ((Bitmap) -> Unit)? = null
     private var windowed = false
+    private var stillReading = false
+    private var stillAsked = 0
+    private var stillReadyFor = -1
     private var posted = false
     private var pollUntilMs = 0L
     private var eventFd: ParcelFileDescriptor? = null
@@ -237,6 +235,7 @@ class Stage(
     /** The next finished visual (no app UI), handed to [then] on the main thread. */
     fun requestStill(then: (Bitmap) -> Unit) {
         stillThen = then
+        stillAsked++
         StageNative.stageStillRequest(handle)
         poll()
     }
@@ -260,6 +259,22 @@ class Stage(
         StageNative.stageSetSize(handle, width, height)
         sized(width, height)
         poll()
+    }
+
+    /** The size of the surface native owns, as its holder reports it; the window itself never passes through here. */
+    internal fun surfaceSized(
+        width: Int,
+        height: Int,
+    ) {
+        if (windowed && width == surfaceWidth && height == surfaceHeight) return
+        windowed = true
+        sized(width, height)
+    }
+
+    internal fun surfaceGone() {
+        windowed = false
+        surfaceWidth = 0
+        surfaceHeight = 0
     }
 
     /** What the app's view sees of itself, as `StageNative.STAGE_VIEW_*` bits. */
@@ -395,15 +410,41 @@ class Stage(
 
     /** The still to whoever asked; one that cannot be read is asked for again. */
     private fun deliverStill(h: Long) {
-        val then = stillThen ?: return
-        val size = IntArray(2)
-        val pixels = if (StageNative.stageStillSize(h, size)) ByteBuffer.allocateDirect(size[0] * size[1] * 4) else null
-        if (pixels == null || !StageNative.stageStillRead(h, pixels)) {
-            StageNative.stageStillRequest(h)
+        if (stillThen == null) return
+        if (stillReading) {
+            stillReadyFor = stillAsked
             return
         }
-        stillThen = null
-        then(Bitmap.createBitmap(size[0], size[1], Bitmap.Config.ARGB_8888).apply { copyPixelsFromBuffer(pixels) })
+        stillReading = true
+        stillReadyFor = -1
+        val asked = stillAsked
+        thread(name = "GeodeStill", isDaemon = true) {
+            val still = readStill(h)
+            main.post {
+                stillReading = false
+                val then = stillThen
+                if (handle != h || then == null) return@post
+                if (asked != stillAsked) {
+                    // Asked for again mid-read: this frame is the older request's; a frame readied for the latest ask is read now.
+                    if (stillReadyFor == stillAsked) deliverStill(h)
+                    return@post
+                }
+                if (still == null) {
+                    StageNative.stageStillRequest(h)
+                    return@post
+                }
+                stillThen = null
+                then(still)
+            }
+        }
+    }
+
+    private fun readStill(h: Long): Bitmap? {
+        val size = IntArray(2)
+        if (!StageNative.stageStillSize(h, size)) return null
+        val pixels = ByteBuffer.allocateDirect(size[0] * size[1] * 4)
+        if (!StageNative.stageStillRead(h, pixels)) return null
+        return Bitmap.createBitmap(size[0], size[1], Bitmap.Config.ARGB_8888).apply { copyPixelsFromBuffer(pixels) }
     }
 
     /** Holds no reference to its [Stage], or the Cleaner could never run it. */

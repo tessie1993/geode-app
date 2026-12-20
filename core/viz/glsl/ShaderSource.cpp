@@ -64,6 +64,20 @@ std::optional<std::string> ShaderSource::readAsset(const std::string& path) cons
     return out;
 }
 
+std::optional<std::string> ShaderSource::library(const std::string& name) const {
+    {
+        std::lock_guard<std::mutex> hold(libraries_->lock);
+        const auto found = libraries_->text.find(name);
+        if (found != libraries_->text.end()) return found->second;
+    }
+    auto read = readAsset("shaders/" + name + ".glsl");
+    if (read) {
+        std::lock_guard<std::mutex> hold(libraries_->lock);
+        libraries_->text.emplace(name, *read);
+    }
+    return read;
+}
+
 std::optional<std::string> ShaderSource::resolveIncludes(const std::string& source, std::string* error) const {
     std::vector<std::string> visited;
     return resolveIncludes(source, error, visited);
@@ -88,7 +102,7 @@ std::optional<std::string> ShaderSource::resolveIncludes(const std::string& sour
                 if (error) *error = "circular shader include '" + *name + "'";
                 return std::nullopt;
             }
-            const auto included = readAsset("shaders/" + *name + ".glsl");
+            const auto included = library(*name);
             if (!included) {
                 if (error) *error = "missing shader include '" + *name + "'";
                 return std::nullopt;

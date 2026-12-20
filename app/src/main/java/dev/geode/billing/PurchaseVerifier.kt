@@ -18,7 +18,7 @@ import java.util.Base64
  * Licensing. It is a public key, not a secret, and reaches the build as `PLAY_LICENSE_KEY`.
  *
  * Fails closed: with a blank or unparsable key every purchase is refused, and the reason is logged
- * once. Only a build that bills against [FakeBillingRepository] (`BuildConfig.USE_FAKE_BILLING`)
+ * once. Only a build that bills against `FakeBillingRepository` (`BuildConfig.USE_FAKE_BILLING`)
  * passes [allowUnsigned], because its cache holds no signed purchase to check. The caller says so
  * explicitly; an empty key never means "skip". A usable key is always checked, and what it signed must
  * name this install's [packageName] (with the debug build's `.debug` suffix when that is what runs).
@@ -68,7 +68,7 @@ class PurchaseVerifier(
     companion object {
         /**
          * The verifier this build's real billing uses: the configured key, unchecked only when the
-         * build bills against [FakeBillingRepository], whose cache holds no signed purchase to
+         * build bills against `FakeBillingRepository`, whose cache holds no signed purchase to
          * check. [ProSnapshot] needs the same rule as [PlayBillingRepository] without the injection
          * graph.
          */

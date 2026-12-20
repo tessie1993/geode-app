@@ -31,6 +31,8 @@ namespace geode::viz {
 class CompositePass {
 public:
     static constexpr float kDitherAmount = 1.0f / 255.0f;
+    // composite_frag.glsl blends the underlay above this amount only.
+    static constexpr float kUnderlayOff = 0.0001f;
 
     struct Inputs {
         GLuint texA = 0;

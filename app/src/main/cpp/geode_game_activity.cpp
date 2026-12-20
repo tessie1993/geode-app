@@ -39,7 +39,11 @@ public:
 
     void unbind(geode_stage* stage = nullptr) {
         if (!stage_ || (stage && stage_ != stage)) return;
-        // The C handle is id-based and ignores a Stage that has already closed.
+        // The retained Stage hears nothing from this host afterwards: it lets the window go now, before the
+        // Activity destroys it. The C handle is id-based and ignores a Stage that has already closed.
+        if (window_ && !geode_stage_set_window_sync(stage_, nullptr, 0, 0)) {
+            logWarning("stage did not detach from the window before unbinding");
+        }
         stage_ = nullptr;
     }
 

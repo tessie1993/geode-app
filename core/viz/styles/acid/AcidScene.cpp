@@ -207,7 +207,7 @@ void AcidScene::simulate() {
     const float feedback = std::pow(std::min(style_.feedback + feedbackTrim_, kFeedbackCap), frames);
     const float flux = std::clamp(finiteOr(f.flux, 1.0f), 0.0f, 2.0f);
     const float modulate = style_.modulate * (0.5f + 0.5f * flux);
-    const float liquid = style_.liquid + std::clamp(p.turbulence, 0.0f, 1.0f) * 0.6f + 0.5f * wobble_;
+    const float liquid = style_.liquid + std::clamp(p.turbulence, 0.0f, 1.5f) * (0.6f / 1.5f) + 0.5f * wobble_;
     const float baseHue = hue::base(p.paletteBase()) + style_.hueOffset + hue_;
     const float hueSpan = hue::span(p.hueRange, p.paletteRange()) * style_.hueSpan;
     const float pitchClass = std::clamp(f.pitchClass, 0.0f, 1.0f);

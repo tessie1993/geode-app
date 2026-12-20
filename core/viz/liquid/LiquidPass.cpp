@@ -1,6 +1,7 @@
 #include "viz/liquid/LiquidPass.hpp"
 
 #include <algorithm>
+#include <utility>
 
 #include "util/Log.hpp"
 #include "viz/gl/Framebuffer.hpp"
@@ -40,21 +41,26 @@ void drawBuffersFor(bool display) {
 }
 }  // namespace
 
-bool LiquidPass::create(const ShaderSource& assets, ProgramBinaryCache* cache, const std::string& vert, bool halfFloat,
-                        std::string* error) {
+bool LiquidPass::create(const ShaderSource& assets, StagedPrograms& programs, const std::string& vert, bool halfFloat,
+                        std::string* error, std::function<void(const std::string&)> failed) {
     release();
     const auto frag = assets.load("liquid_frag.glsl", error);
     if (!frag) return false;
-    program_ = program::build(vert, *frag, cache, error);
-    if (program_ == 0) return false;
-    uniforms_ = UniformCache(program_);
-    // The samplers' units, once: a uniform keeps its value until the program is linked again.
-    glUseProgram(program_);
-    glUniform1i(uniforms_.loc("uPrev"), kUnitPrev);
-    glUniform1i(uniforms_.loc("uStyle"), kUnitStyle);
-    glUniform1i(uniforms_.loc("uBorn"), kUnitBorn);
-    glUniform1i(uniforms_.loc("uVel"), kUnitVel);
     halfFloat_ = halfFloat;
+    programs.request("liquid", vert, *frag, [this, failed = std::move(failed)](GLuint program, const std::string& reason) {
+        if (program == 0) {
+            if (failed) failed(reason);
+            return;
+        }
+        program_ = program;
+        uniforms_ = UniformCache(program_);
+        // The samplers' units, once: a uniform keeps its value until the program is linked again.
+        glUseProgram(program_);
+        glUniform1i(uniforms_.loc("uPrev"), kUnitPrev);
+        glUniform1i(uniforms_.loc("uStyle"), kUnitStyle);
+        glUniform1i(uniforms_.loc("uBorn"), kUnitBorn);
+        glUniform1i(uniforms_.loc("uVel"), kUnitVel);
+    });
     return true;
 }
 
@@ -171,43 +177,43 @@ GLuint LiquidPass::run(const Frame& f) {
     bind(kUnitStyle, f.styleTex);
     bind(kUnitBorn, f.bornTex != 0 ? f.bornTex : f.styleTex);
     bind(kUnitVel, f.velocityTex);
-    glUniform2f(uniforms_.loc("uVelScale"), f.velScaleX, f.velScaleY);
-    glUniform2f(uniforms_.loc("uTexel"), 1.0f / static_cast<float>(width_), 1.0f / static_cast<float>(height_));
-    glUniform2f(uniforms_.loc("uStyleTexel"), 1.0f / static_cast<float>(std::max(f.styleWidth, 1)),
+    uniforms_.set2f(Uniform::uVelScale, f.velScaleX, f.velScaleY);
+    uniforms_.set2f(Uniform::uTexel, 1.0f / static_cast<float>(width_), 1.0f / static_cast<float>(height_));
+    uniforms_.set2f(Uniform::uStyleTexel, 1.0f / static_cast<float>(std::max(f.styleWidth, 1)),
                 1.0f / static_cast<float>(std::max(f.styleHeight, 1)));
-    glUniform1f(uniforms_.loc("uDt"), f.dt);
-    glUniform1f(uniforms_.loc("uAspect"), static_cast<float>(width_) / static_cast<float>(height_));
-    glUniform2f(uniforms_.loc("uVp"), f.vpX, f.vpY);
+    uniforms_.set1f(Uniform::uDt, f.dt);
+    uniforms_.set1f(Uniform::uAspect, static_cast<float>(width_) / static_cast<float>(height_));
+    uniforms_.set2f(Uniform::uVp, f.vpX, f.vpY);
     const motion::FrameTerms& m = f.terms;
-    glUniform1i(uniforms_.loc("uMotionFlags"), m.flags);
-    glUniform1f(uniforms_.loc("uZoom"), m.zoom);
-    glUniform1f(uniforms_.loc("uZoomExp"), m.zoomExp);
-    glUniform1f(uniforms_.loc("uCx"), m.cx);
-    glUniform1f(uniforms_.loc("uCy"), m.cy);
-    glUniform1f(uniforms_.loc("uDx"), m.dx);
-    glUniform1f(uniforms_.loc("uDy"), m.dy);
-    glUniform1f(uniforms_.loc("uSx"), m.sx);
-    glUniform1f(uniforms_.loc("uSy"), m.sy);
-    glUniform2f(uniforms_.loc("uRotCS"), m.rotCos, m.rotSin);
-    glUniform1f(uniforms_.loc("uWarp"), m.warp);
-    glUniform1f(uniforms_.loc("uWarpInvScale"), m.warpInvScale);
-    glUniform4fv(uniforms_.loc("uWarpFreq"), 1, m.warpFreq);
-    glUniform4fv(uniforms_.loc("uWarpPhase"), 1, m.warpPhase);
+    uniforms_.set1i(Uniform::uMotionFlags, m.flags);
+    uniforms_.set1f(Uniform::uZoom, m.zoom);
+    uniforms_.set1f(Uniform::uZoomExp, m.zoomExp);
+    uniforms_.set1f(Uniform::uCx, m.cx);
+    uniforms_.set1f(Uniform::uCy, m.cy);
+    uniforms_.set1f(Uniform::uDx, m.dx);
+    uniforms_.set1f(Uniform::uDy, m.dy);
+    uniforms_.set1f(Uniform::uSx, m.sx);
+    uniforms_.set1f(Uniform::uSy, m.sy);
+    uniforms_.set2f(Uniform::uRotCS, m.rotCos, m.rotSin);
+    uniforms_.set1f(Uniform::uWarp, m.warp);
+    uniforms_.set1f(Uniform::uWarpInvScale, m.warpInvScale);
+    uniforms_.setFloats(Uniform::uWarpFreq, 4, 1, m.warpFreq);
+    uniforms_.setFloats(Uniform::uWarpPhase, 4, 1, m.warpPhase);
     // The first frame after a reset pours the whole style in, so the liquid starts as the style.
-    glUniform1f(uniforms_.loc("uInject"), fresh_ ? 1.0f : f.inject);
-    glUniform1f(uniforms_.loc("uEdge"), perFrameWeight(f.edge, f.dt));
-    glUniform1f(uniforms_.loc("uSharpen"), f.sharpen);
-    glUniform1f(uniforms_.loc("uBornR"), f.bornRadius);
+    uniforms_.set1f(Uniform::uInject, fresh_ ? 1.0f : f.inject);
+    uniforms_.set1f(Uniform::uEdge, perFrameWeight(f.edge, f.dt));
+    uniforms_.set1f(Uniform::uSharpen, f.sharpen);
+    uniforms_.set1f(Uniform::uBornR, f.bornRadius);
     const float bornGain = fresh_ ? 0.0f : f.bornGain;
-    glUniform1f(uniforms_.loc("uBornGain"), bornGain);
-    glUniform1i(uniforms_.loc("uPassFlags"), passFlags(f.flowing, bornGain));
-    glUniform1i(uniforms_.loc("uBornMode"), f.bornMode);
-    glUniform1i(uniforms_.loc("uAge"), f.age);
-    glUniform1i(uniforms_.loc("uSurface"), f.surface);
-    glUniform1i(uniforms_.loc("uFeedback"), f.feedback ? 1 : 0);
-    glUniform1f(uniforms_.loc("uShimmer"), f.shimmer * frames60(f.dt));
-    glUniform1f(uniforms_.loc("uLight"), f.light);
-    glUniform1f(uniforms_.loc("uTime"), f.time);
+    uniforms_.set1f(Uniform::uBornGain, bornGain);
+    uniforms_.set1i(Uniform::uPassFlags, passFlags(f.flowing, bornGain));
+    uniforms_.set1i(Uniform::uBornMode, f.bornMode);
+    uniforms_.set1i(Uniform::uAge, f.age);
+    uniforms_.set1i(Uniform::uSurface, f.surface);
+    uniforms_.set1i(Uniform::uFeedback, f.feedback ? 1 : 0);
+    uniforms_.set1f(Uniform::uShimmer, f.shimmer * frames60(f.dt));
+    uniforms_.set1f(Uniform::uLight, f.light);
+    uniforms_.set1f(Uniform::uTime, f.time);
     glBindVertexArray(f.quadVao);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindVertexArray(0);

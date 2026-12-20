@@ -297,7 +297,7 @@ void main() {
         float field = fld.a.x;
         float ndv = clamp(dot(n, -rd), 0.0, 1.0);
         float fres = pow(1.0 - ndv, 3.0);
-        float ao = clamp(1.0 - used / max(uSteps, 1.0) * 1.1, 0.25, 1.0);
+        float ao = clamp(1.0 - used / float(LAT_MAX_STEPS) * 1.1, 0.25, 1.0);
         vec3 L = normalize(vec3(-0.4, 0.7, 0.55));
         float dif = 0.5 + 0.5 * dot(n, L);
         // Cracked sheets read as glass: a tighter, harder highlight.

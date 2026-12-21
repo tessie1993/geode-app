@@ -388,4 +388,4 @@ class GeodeContainer(
 }
 
 val Context.geodeContainer: GeodeContainer
-    get() = (applicationContext as GeodeApp).container
+    get() = (applicationContext as GeodeBaseApplication).container

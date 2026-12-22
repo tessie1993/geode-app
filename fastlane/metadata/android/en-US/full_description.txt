@@ -3,7 +3,7 @@ BeatRealms 3D is a music visualizer and a music player in one app. Play the song
 Music visualizer
 • 333 visual styles: 3D scenes you fly through, fractals, nebulae, terrain, glass, fluid and particle simulations.
 • An audio visualizer that listens to the sound itself: loudness, bass, mids and treble, drum hits, notes, chords and key, and the build-ups and drops of a song. No sound, no visuals: when the music stops, the picture comes to rest.
-• Auto mode changes the style, the camera and the motion as the song moves from one part to the next. Your colors stay yours.
+• Auto mode changes the style, the camera and the motion as the song moves from one part to the next. Your colors stay yours. Each play gets a new take.
 • Customize in up to eleven groups, from quick knobs to camera, motion, the endless dive, effects and a liquid mode you can push around with your fingers. With Pro you can build your own knobs.
 • More than 700 bundled presets, and you can save, organize and share your own.
 • The visualizer can also follow the microphone, or the sound of another app that allows it, if you turn that on.

@@ -25,6 +25,7 @@ import androidx.test.services.storage.TestStorage
 import dev.geode.BuildConfig
 import dev.geode.billing.CachedEntitlement
 import dev.geode.billing.PrefsEntitlementStore
+import dev.geode.data.AppStateCodec
 import dev.geode.data.GeodePrefsFiles
 import dev.geode.data.PerformanceMode
 import dev.geode.data.PerformanceStore
@@ -40,6 +41,7 @@ import dev.geode.journey.awaitNode
 import dev.geode.journey.connectBrowser
 import dev.geode.journey.hasCustomAction
 import dev.geode.journey.onMain
+import dev.geode.journey.publishSeededAppState
 import dev.geode.journey.stopAndRelease
 import dev.geode.journey.tap
 import dev.geode.pro.FreeTier
@@ -123,6 +125,9 @@ internal class StoreSetup(
         val context = ApplicationProvider.getApplicationContext<Context>()
         val general = context.getSharedPreferences(GeodePrefsFiles.GENERAL, Context.MODE_PRIVATE)
         PerformanceStore(general, context).set(qualityFromArgs().settings)
+        // No gesture tips: one would lie over the picture and hold the chrome on screen.
+        general.edit(commit = true) { putBoolean(AppStateCodec.KEY_TUTORIAL_OFF, true) }
+        publishSeededAppState(context)
         val fresh = VizUiState()
         val look = Preset(LIVE_LOOK_NAME, shot.styleId, fresh.attack, fresh.decay, null, fresh.params)
         context.getSharedPreferences(GeodePrefsFiles.VIZ, Context.MODE_PRIVATE).edit(commit = true) {
@@ -193,14 +198,25 @@ internal class StoreStage(
 
     /** The visual alone: the options hidden by their × (or its TalkBack action), the chrome left to fade. */
     fun visualAlone() {
-        val close = hasContentDescription(HIDE_OPTIONS) and hasClickAction()
-        if (compose.onAllNodes(close).fetchSemanticsNodes().isNotEmpty()) {
-            compose.onAllNodes(close).onFirst().performClick()
-        } else {
-            customAction(HIDE_OPTIONS)
+        // More than one try: on the software-rendered emulator a tap can land before the sheet has settled.
+        repeat(HIDE_TRIES) {
+            if (closeOnScreen()) compose.onAllNodes(CLOSE).onFirst().performClick() else customAction(HIDE_OPTIONS)
+            SystemClock.sleep(HIDE_SETTLE_MS)
+            if (!closeOnScreen()) {
+                // The fade's timer runs on the compose rule's clock, which a real sleep does not move.
+                compose.mainClock.advanceTimeBy(CHROME_FADE_MS)
+                SystemClock.sleep(HIDE_SETTLE_MS)
+                return
+            }
         }
-        SystemClock.sleep(CHROME_FADE_MS)
+        error("the options are still over the visual")
     }
+
+    /**
+     * Whether the options' × is on screen. Hidden options keep their nodes: VisualsSheet measures
+     * them to nothing and does not place them, so a node that merely exists says nothing.
+     */
+    private fun closeOnScreen(): Boolean = compose.onAllNodes(CLOSE).fetchSemanticsNodes().any { it.layoutInfo.isPlaced }
 
     /** Lets the visual run on the music before a capture, so it is mid-groove and not at its rest pose. */
     fun warmUp(ms: Long = WARM_UP_MS) = SystemClock.sleep(ms)
@@ -263,12 +279,15 @@ internal class StoreStage(
     private companion object {
         const val TAG = "StoreShots"
         const val HIDE_OPTIONS = "Hide the options"
+        val CLOSE = hasContentDescription(HIDE_OPTIONS) and hasClickAction()
         const val PNG_QUALITY = 100
         const val REEL_DIR = "/sdcard/store-assets/promo"
         const val REEL_BIT_RATE = 16_000_000
 
         /** The mini player and stage icons fade 6 s after the last touch (GeneralSettings.miniPlayerFadeSeconds). */
-        const val CHROME_FADE_MS = 9_000L
+        const val CHROME_FADE_MS = 20_000L
+        const val HIDE_TRIES = 4
+        const val HIDE_SETTLE_MS = 4_000L
         const val WARM_UP_MS = 6_000L
 
         /** screenrecord writes the MP4's index after its time is up. */

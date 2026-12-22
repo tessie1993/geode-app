@@ -858,6 +858,7 @@ class PlayerSession internal constructor(
         storeScope.launch {
             vizStateStore.flushIfDirty()
             backgroundController.flush()
+            modulation.flush()
         }
         val pendingStoreWrites =
             storeScope.coroutineContext.job.children
@@ -1004,6 +1005,7 @@ class PlayerSession internal constructor(
         storeScope.launch {
             vizStateStore.flushIfDirty()
             backgroundController.flush()
+            modulation.flush()
         }
     }
 

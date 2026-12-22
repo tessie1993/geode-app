@@ -7,7 +7,6 @@
 #include "viz/modulation/ModCatalog.hpp"
 #include "viz/modulation/ModDocument.hpp"
 #include "viz/modulation/ModMatrixDocument.hpp"
-#include "viz/modulation/ModMatrixDocument.hpp"
 #include "viz/modulation/ModTargets.hpp"
 #include "viz/modulation/ReactionText.hpp"
 
@@ -43,7 +42,17 @@ std::string_view view(const char* s) { return s ? std::string_view(s) : std::str
 
 std::string text(const char* s) { return s ? std::string(s) : std::string(); }
 
-mm::Document matrixOf(const char* matrix) { return mm::readDocument(view(matrix), {}); }
+// The editors read one value block per LFO, envelope and row of the same text after every edit, so the last
+// text read is kept parsed (per thread).
+const mm::Document& matrixOf(const char* matrix) {
+    thread_local std::string last;
+    thread_local mm::Document doc = mm::readDocument({}, {});
+    if (view(matrix) != last) {
+        doc = mm::readDocument(view(matrix), {});
+        last = text(matrix);
+    }
+    return doc;
+}
 
 }  // namespace
 

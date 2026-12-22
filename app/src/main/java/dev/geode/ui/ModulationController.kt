@@ -128,6 +128,12 @@ internal class ModulationController(
         }
     }
 
+    /** Saves now what a quiet period would have saved: called when the app leaves the screen or shuts down. */
+    fun flush() {
+        lfoStore.save(_matrix.value)
+        lfoStore.saveReactions(_reactions.value, _handMask.value)
+    }
+
     val lockedParams: StateFlow<Set<String>> get() = keepSet.keys
 
     val history: StateFlow<ParamHistoryState> get() = panelHistory.state

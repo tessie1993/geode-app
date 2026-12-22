@@ -6,6 +6,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -162,6 +163,9 @@ void testScan() {
     check(energy(2) > energy(1) && energy(1) > energy(0), "the chorus is the song's peak, the pad its rest");
     check(map->sections.front().state == GEODE_SECTION_INTRO && map->sections.back().state == GEODE_SECTION_OUTRO, "its ends are an intro and an outro");
     check(std::fabs(map->bpm - 120.0f) <= 2.0f, "the tempo heard is the song's");
+    const auto level = [&](double seconds) { return static_cast<int>(map->levels[static_cast<size_t>(seconds / 136.0 * songmap::kLevels)]); };
+    check(*std::max_element(map->levels.begin(), map->levels.end()) == 255, "the loudest stretch is the top of the picture");
+    check(level(56) > level(10) + 40 && level(104) > level(126) + 40, "the chorus stands above the pad in it");
     const MapPtr again = scanned(pcm, 137);
     check(again && *again == *map, "the same song gives the same map, however it is sliced");
 }
@@ -226,6 +230,7 @@ Map sample() {
     add(20'000, 1, GEODE_SECTION_VERSE, 0.5f, false, 20'000);
     add(50'000, 2, GEODE_SECTION_DROP, 1.0f, true, 42'000);
     add(70'000, 0, GEODE_SECTION_OUTRO, 0.2f, false, 70'000);
+    for (size_t i = 0; i < m.levels.size(); ++i) m.levels[i] = static_cast<uint8_t>(i);
     return m;
 }
 
@@ -248,6 +253,17 @@ void testFile() {
     wrong = m;
     wrong.sections[1].id = songmap::kIds;
     check(!songmap::decode(songmap::encode(wrong)), "an id past the director's slots is refused");
+}
+
+void testShape() {
+    Map m = sample();
+    const std::string text = songmap::shapeText(std::make_shared<const Map>(m));
+    check(text.rfind("90000\n0 1 2 ", 0) == 0, "a shape opens with the length and the levels");
+    check(text.substr(text.find('\n', 6)) == "\n0 0\n20000 1\n42000 2\n50000 3\n70000 5", "then its sections, the build before the drop one of them");
+    m.sections[2].buildMs = 20'000;
+    const std::string whole = songmap::shapeText(std::make_shared<const Map>(m));
+    check(whole.substr(whole.find('\n', 6)) == "\n0 0\n20000 2\n50000 3\n70000 5", "a section that is all build is shown once");
+    check(songmap::shapeText(nullptr).empty(), "no map, no shape");
 }
 
 void testStore() {
@@ -346,6 +362,7 @@ int main() {
     testPlain();
     testBuild();
     testFile();
+    testShape();
     testStore();
     testFollower();
     testClock();

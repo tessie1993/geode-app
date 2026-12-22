@@ -88,6 +88,20 @@ class SongAnalyser(
         speed: Float,
     ) = bestEffort(TAG, "tell the live song") { SongMapNative.songMapTell(positionMs, playing, speed) }
 
+    /** The song playing as it is drawn, once [plan] is [SongPlan.Ready]; null before. */
+    fun shape(): SongShape? = runCatching { SongShape.parse(SongMapNative.songMapShape()) }.getOrNull()
+
+    /** [track] as it is drawn when it was analysed before; null, without analysing it, when not. */
+    suspend fun keptShape(track: Uri): SongShape? =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                context.contentResolver.openAssetFileDescriptor(track, "r")?.use { afd ->
+                    val (offset, length) = span(afd)
+                    SongShape.parse(SongMapNative.songMapKeptShape(afd.parcelFileDescriptor.fd, offset, length))
+                }
+            }.getOrNull()
+        }
+
     /** [finished] gets the job once it has run, 0 when the track could not be opened, and not at all when cancelled. */
     private suspend fun analyse(
         track: Uri,
@@ -122,11 +136,15 @@ class SongAnalyser(
     ): Long =
         runCatching {
             val afd = context.contentResolver.openAssetFileDescriptor(track, "r") ?: return 0L
-            val length = afd.declaredLength
-            val offset = if (length == AssetFileDescriptor.UNKNOWN_LENGTH) 0L else afd.startOffset
+            val (offset, length) = span(afd)
             // Closed natively.
             SongMapNative.songMapJobCreate(afd.parcelFileDescriptor.detachFd(), offset, length, durationMs)
         }.getOrDefault(0L)
+
+    private fun span(afd: AssetFileDescriptor): Pair<Long, Long> {
+        val length = afd.declaredLength
+        return (if (length == AssetFileDescriptor.UNKNOWN_LENGTH) 0L else afd.startOffset) to length
+    }
 
     companion object {
         private const val TAG = "SongAnalyser"

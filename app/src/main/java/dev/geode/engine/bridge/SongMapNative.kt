@@ -49,6 +49,19 @@ object SongMapNative {
         length: Long,
     ): String?
 
+    /**
+     * The live song as it is drawn: its length in ms, then its 200 loudness levels (0..255), then a line a section, its
+     * start in ms and its `GEODE_SECTION_*`. "" when it has no map. `SongShape` reads it.
+     */
+    external fun songMapShape(): String?
+
+    /** The same of the track at [fd] (borrowed; [offset] and [length] its descriptor's span) if its map is kept; never analyses. */
+    external fun songMapKeptShape(
+        fd: Int,
+        offset: Long,
+        length: Long,
+    ): String?
+
     /** No song is live: another track began, and its map is not there yet. */
     external fun songMapClear()
 

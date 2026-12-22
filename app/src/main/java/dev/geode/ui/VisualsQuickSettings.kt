@@ -66,6 +66,7 @@ import dev.geode.R
 import dev.geode.data.AutoDirectorStore
 import dev.geode.data.AutoVisualsPrefsStore
 import dev.geode.data.GeneralSettings
+import dev.geode.data.SongPlan
 import dev.geode.data.VizUiState
 import dev.geode.engine.bridge.DirectorNative
 import dev.geode.geodeContainer
@@ -246,9 +247,31 @@ internal fun AutoDirectorRows() {
         description = stringResource(R.string.visuals_qs_auto_about),
     )
     if (directorOn) {
+        SongPlanLine()
         ReachRow(reach, director::setReach)
         DirectorTuningRows(director)
     }
+}
+
+/** Whether the track playing has been analysed: the director works from an analysed song only. */
+@Composable
+private fun SongPlanLine() {
+    val context = LocalContext.current
+    val analyser = remember { context.geodeContainer.songAnalyser }
+    val plan by analyser.plan.collectAsStateWithLifecycle()
+    val text =
+        when (val p = plan) {
+            SongPlan.None -> stringResource(R.string.visuals_qs_song_none)
+            is SongPlan.Analysing ->
+                if (p.progress > 0f) {
+                    stringResource(R.string.visuals_qs_song_analysing_percent, (p.progress * PERCENT).toInt())
+                } else {
+                    stringResource(R.string.visuals_qs_song_analysing)
+                }
+            is SongPlan.Ready -> pluralStringResource(R.plurals.visuals_qs_song_ready, p.sections, p.sections)
+            SongPlan.Unavailable -> stringResource(R.string.visuals_qs_song_unavailable)
+        }
+    SettingsHint(text)
 }
 
 /**
@@ -305,6 +328,7 @@ private fun DirectorTuningRow(
 private const val TUNING_MIN = 0
 private const val TUNING_MAX = 1
 private const val TUNING_SWITCH = 3
+private const val PERCENT = 100
 
 /** The timer's source as the rows show it, and the user's own pick while the timer is off. */
 private class TimerSourceState(

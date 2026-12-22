@@ -32,6 +32,9 @@ import kotlin.random.Random
  * director::forExport), so the player moving on (a new seed, or past the free taste) never reaches a render
  * in progress.
  *
+ * It directs only a track that has been analysed ([SongAnalyser]): until its song map is live, and for the mic or
+ * another app's audio, native holds the amount at 0 (signal::SettingsLatch) and the user's own look stays.
+ *
  * On by default: Auto is one mode now, the director driving the look with an optional timed style
  * change on top (Auto visuals' timer, `AutoVisualsPrefsStore`), and a fresh install
  * starts with the director part on. A free user gets the first minute of each song (native director::liveAmount).

@@ -62,9 +62,13 @@ import dev.geode.data.ExportDefaults
 import dev.geode.data.ExportDestination
 import dev.geode.data.ExportFps
 import dev.geode.data.ExportPrefsStore
+import dev.geode.data.RenderPlay
 import dev.geode.data.StudioPrefsStore
+import dev.geode.data.Take
 import dev.geode.data.exportCodecLabel
 import dev.geode.data.exportQualityLabel
+import dev.geode.editor.TrackRef
+import dev.geode.engine.bridge.ExportNative
 import dev.geode.engine.bridge.RenderPlanNative
 import dev.geode.export.ExportAspect
 import dev.geode.export.ExportCodec
@@ -184,6 +188,7 @@ fun StudioHub(
             }
         },
     )
+    val renderTake = rememberTakeRender(viewModel, visualizerView, studioViewModel) { select(StudioSection.RENDER) }
     Column(Modifier.fillMaxSize()) {
         ScreenHeading(stringResource(R.string.nav_studio)) {
             ScreenMenu { pick ->
@@ -217,12 +222,49 @@ fun StudioHub(
                     ) {
                         when (tab) {
                             StudioSection.RENDER -> StudioRenderTab(viewModel, visualizerView, gate)
-                            StudioSection.MY_VIDEOS -> MyVideosTab(studioViewModel)
+                            StudioSection.MY_VIDEOS -> MyVideosTab(studioViewModel, renderTake)
                         }
                     }
                 }
             }
         }
+    }
+}
+
+/**
+ * My videos' "Render in 4K": the recording's take, played again over its song at the recording's own shape and frame
+ * rate and listed in My videos when it is done. [onShown] opens the Render tab, whose bar shows the progress; a render
+ * already running keeps going and is shown instead.
+ */
+@Composable
+private fun rememberTakeRender(
+    viewModel: PlayerViewModel,
+    visualizerView: StageView,
+    studioViewModel: StudioViewModel,
+    onShown: () -> Unit,
+): (Take, String) -> Unit {
+    val context = LocalContext.current
+    val start = rememberVisualizerExport(viewModel, visualizerView, studioViewModel::renderStartTried)
+    return { take, title ->
+        if (!studioViewModel.exportState.value.phase.isBusy) {
+            val quality = ExportQuality.UHD4K
+            val size = IntArray(2)
+            ExportNative.exportFrameSize(quality.shortSide, take.width, take.height, size)
+            studioViewModel.keepNextRenderAsProject(TrackRef(take.song, title, take.durationMs), take.sceneId)
+            start(
+                PendingExport(
+                    aspect = ExportAspect(size[0], size[1], quality.bitRate),
+                    fps = take.fps,
+                    sceneId = take.sceneId,
+                    rangeStartMs = take.startMs,
+                    rangeDurationMs = take.durationMs,
+                    codec = ExportPrefsStore(context.geodeContainer.prefsFiles.general).load().codec,
+                    play = RenderPlay(takePath = take.path, song = take.song),
+                ),
+                false,
+            )
+        }
+        onShown()
     }
 }
 
@@ -285,6 +327,7 @@ internal fun StudioRenderTab(
     }
     var length by rememberSaveable(stateSaver = RenderLengthSaver) { mutableStateOf(RenderLength()) }
     var askWhere by rememberSaveable { mutableStateOf(false) }
+    var newSeed by rememberSaveable { mutableStateOf(false) }
     var choosing by rememberSaveable { mutableStateOf(false) }
     var moreOpen by rememberSaveable { mutableStateOf(false) }
     var loopOpen by rememberSaveable { mutableStateOf(false) }
@@ -350,6 +393,7 @@ internal fun StudioRenderTab(
                 rangeStartMs = range?.startMs ?: 0L,
                 rangeDurationMs = range?.durationMs ?: 0L,
                 codec = chosen.codec,
+                play = RenderPlay(newSeed = newSeed),
             ),
             askWhere,
         )
@@ -395,7 +439,7 @@ internal fun StudioRenderTab(
                         ).joinToString(" · "),
                     onClick = { choosing = true },
                 )
-                RenderVideoOptions(options, update)
+                RenderVideoOptions(options, update, newSeed) { newSeed = it }
                 FoldRow(
                     stringResource(R.string.render_more_options),
                     listOfNotNull(
@@ -439,7 +483,7 @@ internal fun StudioRenderTab(
                         tracks = batchTracks,
                         aspect = ExportAspect.of(options.quality, options.ratio),
                         fps = options.fps,
-                        sceneFactory = renderer.exportSceneFactory(sceneId),
+                        sceneFactory = renderer.exportSceneFactory(sceneId, RenderPlay(newSeed = newSeed)),
                         sceneParams = look?.params,
                         codec = options.codec,
                     )
@@ -618,6 +662,8 @@ private val RenderLengthSaver =
 private fun RenderVideoOptions(
     options: ExportDefaults,
     update: (ExportDefaults) -> Unit,
+    newSeed: Boolean,
+    onNewSeed: (Boolean) -> Unit,
 ) {
     ChoiceRow(
         stringResource(R.string.render_shape),
@@ -637,6 +683,12 @@ private fun RenderVideoOptions(
         ExportFps.options.map { it.toString() },
         ExportFps.options.indexOf(options.fps),
         { update(options.copy(fps = ExportFps.options[it])) },
+    )
+    ChoiceRow(
+        stringResource(R.string.render_group_play),
+        listOf(stringResource(R.string.render_play_same), stringResource(R.string.render_play_new)),
+        if (newSeed) 1 else 0,
+        { onNewSeed(it == 1) },
     )
     ChoiceRow(
         stringResource(R.string.render_codec),

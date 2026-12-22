@@ -1,5 +1,6 @@
 package dev.geode.ui
 
+import android.util.LruCache
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusable
@@ -8,6 +9,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -27,6 +29,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -35,9 +38,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.C
 import dev.geode.R
+import dev.geode.data.SongPlan
+import dev.geode.data.SongShape
+import dev.geode.geodeContainer
 import dev.geode.ui.theme.GroundTint
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlin.math.max
 
 /** A song's loudness from start to end, 0..1 a bar: what its waveform draws. */
@@ -61,12 +71,43 @@ internal class SongOutline(
 )
 
 /**
- * What song [uri] looks like, or null while nothing has analysed it. Nothing keeps a song's shape yet, so every song
- * draws its plain band.
+ * What song [uri] looks like, or null while nothing has analysed it. An analysed song's map is read once and kept while
+ * the app runs, so a list scrolls over it. A song without one is looked up again when an analysis finishes.
  */
-@Suppress("UNUSED_PARAMETER", "FunctionOnlyReturningConstant", "ktlint:standard:function-expression-body")
 @Composable
-internal fun rememberSongOutline(uri: String?): SongOutline? = null
+internal fun rememberSongOutline(uri: String?): SongOutline? {
+    val context = LocalContext.current
+    val analyser = remember(context) { context.geodeContainer.songAnalyser }
+    val ready by remember(analyser) { analyser.plan.map { it is SongPlan.Ready }.distinctUntilChanged() }
+        .collectAsStateWithLifecycle(false)
+    var outline by remember(uri) { mutableStateOf(uri?.let(outlines::get)) }
+    LaunchedEffect(uri, ready) {
+        if (uri == null || outline != null) return@LaunchedEffect
+        outline = analyser.keptShape(uri.toUri())?.let(::outlineOf)?.also { outlines.put(uri, it) }
+    }
+    return outline
+}
+
+private fun outlineOf(shape: SongShape) =
+    SongOutline(
+        SongLevels(shape.levels.toFloatArray()),
+        shape.sections.map { SongPart(it.startMs, partName(it.kind)) },
+    )
+
+@StringRes
+private fun partName(kind: SongShape.Kind): Int =
+    when (kind) {
+        SongShape.Kind.INTRO -> R.string.part_intro
+        SongShape.Kind.VERSE -> R.string.part_verse
+        SongShape.Kind.BUILD -> R.string.part_build
+        SongShape.Kind.DROP -> R.string.part_drop
+        SongShape.Kind.BREAKDOWN -> R.string.part_breakdown
+        SongShape.Kind.OUTRO -> R.string.part_outro
+    }
+
+/** The outlines already read, by song. */
+private val outlines = LruCache<String, SongOutline>(OUTLINES_KEPT)
+private const val OUTLINES_KEPT = 200
 
 /**
  * The song as its seek bar: tap or drag anywhere on it to seek. With [levels] it draws the song's own waveform, the

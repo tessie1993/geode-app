@@ -27,6 +27,7 @@
     <string name="my_videos_deleted">Deleted %1$s</string>
     <string name="my_videos_undo">Undo</string>
     <string name="my_videos_play">Play</string>
+    <string name="my_videos_render_4k">Render in 4K</string>
     <string name="my_videos_share">Share</string>
     <string name="my_videos_delete">Delete</string>
     <string name="my_videos_thumbnail_unavailable">Video unavailable</string>

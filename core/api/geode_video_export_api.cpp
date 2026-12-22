@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <memory>
 #include <mutex>
+#include <random>
 #include <string>
 #include <utility>
 #include <vector>
@@ -131,6 +132,22 @@ void geode_video_export_set_scene(geode_video_export* h, AAssetManager* assets,
         h->setup.sceneId = scene_id ? scene_id : "";
         h->setup.entitled = entitled != 0;
     } catch (...) {
+    }
+}
+
+int geode_video_export_set_play(geode_video_export* h, const char* take_path, int new_seed) {
+    if (!h) return 0;
+    try {
+        h->setup.take = take_path && *take_path ? geode::output::take::load(take_path) : nullptr;
+        if (take_path && *take_path && !h->setup.take) return 0;
+        h->setup.seed.reset();
+        if (new_seed != 0) {
+            std::random_device random;
+            h->setup.seed = (static_cast<uint64_t>(random()) << 32) ^ random();
+        }
+        return 1;
+    } catch (...) {
+        return 0;
     }
 }
 

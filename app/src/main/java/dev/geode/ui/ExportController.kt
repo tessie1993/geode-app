@@ -120,7 +120,7 @@ internal class ExportController(
         codec: ExportCodec = ExportCodec.H264,
         watermark: WatermarkChoice = WatermarkChoice.NONE,
     ) {
-        val uri = host.exportUri ?: return
+        val uri = sceneFactory.play.song?.toUri() ?: host.exportUri ?: return
         if (_exportState.value.phase.isBusy || ExportRun.running) return
         exportCancelled = false
         _exportState.value =
@@ -370,14 +370,8 @@ internal class ExportController(
      * straight into [destination], hearing [song] from [range]'s start (the whole song when null), with
      * the loudness readout, background image and watermark.
      *
-     * This was the direct branch of the Studio project render (#232), which planned every render as a
-     * project and composed anything else through Media3 Transformer. The owner dropped video editing
-     * (#227), so the one-tap Render became that render's only caller and its project was
-     * always this one: a single scene clip over a single song clip of the same span, which the plan
-     * always made direct. The plan, the composition and the Studio exporter went with the editor.
-     *
-     * The checks keep the plan's order: a range shorter than [StudioNative.studioMinClipMs] has no stretch of
-     * song to draw over (the plan skipped it), then the style is checked against the entitlement.
+     * A range shorter than [StudioNative.studioMinClipMs] has no stretch of song to draw over; then the style is
+     * checked against the entitlement.
      */
     private suspend fun renderOneTap(
         song: Uri,

@@ -199,21 +199,22 @@ internal class StoreStage(
     /** The visual alone: the options hidden by their × (or its TalkBack action), the chrome left to fade. */
     fun visualAlone() {
         // More than one try: on the software-rendered emulator a tap can land before the sheet has settled.
-        val close = hasContentDescription(HIDE_OPTIONS) and hasClickAction()
         repeat(HIDE_TRIES) {
-            if (compose.onAllNodes(close).fetchSemanticsNodes().isNotEmpty()) {
-                compose.onAllNodes(close).onFirst().performClick()
-            } else {
-                customAction(HIDE_OPTIONS)
-            }
+            if (closeOnScreen()) compose.onAllNodes(CLOSE).onFirst().performClick() else customAction(HIDE_OPTIONS)
             SystemClock.sleep(HIDE_SETTLE_MS)
-            if (compose.onAllNodes(close).fetchSemanticsNodes().isEmpty()) {
+            if (!closeOnScreen()) {
                 SystemClock.sleep(CHROME_FADE_MS)
                 return
             }
         }
         error("the options are still over the visual")
     }
+
+    /**
+     * Whether the options' × is on screen. Hidden options keep their nodes: VisualsSheet measures
+     * them to nothing and does not place them, so a node that merely exists says nothing.
+     */
+    private fun closeOnScreen(): Boolean = compose.onAllNodes(CLOSE).fetchSemanticsNodes().any { it.layoutInfo.isPlaced }
 
     /** Lets the visual run on the music before a capture, so it is mid-groove and not at its rest pose. */
     fun warmUp(ms: Long = WARM_UP_MS) = SystemClock.sleep(ms)
@@ -276,6 +277,7 @@ internal class StoreStage(
     private companion object {
         const val TAG = "StoreShots"
         const val HIDE_OPTIONS = "Hide the options"
+        val CLOSE = hasContentDescription(HIDE_OPTIONS) and hasClickAction()
         const val PNG_QUALITY = 100
         const val REEL_DIR = "/sdcard/store-assets/promo"
         const val REEL_BIT_RATE = 16_000_000

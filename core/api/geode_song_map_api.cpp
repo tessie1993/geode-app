@@ -26,6 +26,22 @@ struct geode_song_map_job {
     geode::output::SongAnalysis analysis;
 };
 
+namespace {
+
+template <typename MapOf>
+const char* shapeOf(MapOf mapOf) {
+    thread_local std::string out;
+    out.clear();
+    try {
+        out = songmap::shapeText(mapOf());
+    } catch (...) {
+        out.clear();
+    }
+    return out.c_str();
+}
+
+}  // namespace
+
 extern "C" {
 
 void geode_song_map_directory(const char* path) {
@@ -89,6 +105,12 @@ const char* geode_take_find(int fd, int64_t offset, int64_t length) {
         out.clear();
     }
     return out.c_str();
+}
+
+const char* geode_song_map_shape(void) { return shapeOf([] { return songmap::live().map; }); }
+
+const char* geode_song_map_kept_shape(int fd, int64_t offset, int64_t length) {
+    return shapeOf([&] { return songmap::Store::load(songmap::Store::pathFor(fd, offset, length)); });
 }
 
 void geode_song_map_clear(void) { songmap::setLive(nullptr); }

@@ -32,7 +32,7 @@ constexpr double kMostBuildMs = 32000.0;
 
 constexpr char kMagic[4] = {'G', 'S', 'M', 'P'};
 // Raised whenever the bytes or what the builder reads change: an older file is then analysed again.
-constexpr uint32_t kVersion = 1;
+constexpr uint32_t kVersion = 2;
 constexpr size_t kHeaderBytes = 16;
 constexpr size_t kMaxSections = 1024;
 constexpr size_t kMaxFileBytes = size_t{1} << 20;
@@ -113,7 +113,7 @@ void Builder::hop(double ms, float seconds, const GeodeSoundFrame& f, const soun
         r.v[static_cast<size_t>(d++)] += seconds * 0.25f * sum;
     }
     for (const float c : f.chroma) r.v[static_cast<size_t>(d++)] += seconds * c;
-    r.v[static_cast<size_t>(d++)] += seconds * f.loudnessM;
+    r.v[static_cast<size_t>(d++)] += seconds * f.loudnessM;  // kLoudness
     r.v[static_cast<size_t>(d++)] += seconds * f.busy;
     r.v[static_cast<size_t>(d)] += seconds * f.centroid;
     r.weight += seconds;
@@ -417,7 +417,31 @@ Map Builder::finish(int64_t durationMs) const {
             s.state = GEODE_SECTION_BREAKDOWN;
         }
     }
+    map.levels = levels();
     return map;
+}
+
+std::array<uint8_t, kLevels> Builder::levels() const {
+    std::array<uint8_t, kLevels> out{};
+    if (rows_.empty()) return out;
+    std::array<float, kLevels> loud{};
+    for (size_t i = 0; i < loud.size(); ++i) {
+        // Every row a stretch touches; a song shorter than kLevels rows gives neighbours the same one.
+        const size_t from = i * rows_.size() / loud.size();
+        const size_t to = std::max(from + 1, (i + 1) * rows_.size() / loud.size());
+        float sum = 0.0f;
+        float seconds = 0.0f;
+        for (size_t r = from; r < to; ++r) {
+            sum += rows_[r].v[kLoudness];
+            seconds += rows_[r].weight;
+        }
+        if (seconds > 0.0f) loud[i] = std::max(0.0f, sum / seconds);
+    }
+    const float peak = *std::max_element(loud.begin(), loud.end());
+    if (!(peak > 0.0f)) return out;
+    // Loudness is in decibels (60 of them over 0..1) and would draw nearly flat; as amplitude it draws as a waveform does.
+    for (size_t i = 0; i < loud.size(); ++i) out[i] = static_cast<uint8_t>(std::lround(255.0f * std::pow(10.0f, 3.0f * (loud[i] - peak))));
+    return out;
 }
 
 std::string encode(const Map& map) {
@@ -441,6 +465,7 @@ std::string encode(const Map& map) {
         body.i32(s.scale);
         body.i32(s.root);
     }
+    for (const uint8_t level : map.levels) body.out.push_back(static_cast<char>(level));
     Writer file;
     file.out.assign(kMagic, sizeof kMagic);
     file.u32(kVersion);
@@ -482,7 +507,27 @@ MapPtr decode(const std::string& bytes) {
         last = s.startMs;
         map->sections.push_back(s);
     }
-    return in.at == bytes.size() ? map : nullptr;
+    if (bytes.size() - in.at != map->levels.size()) return nullptr;
+    for (uint8_t& level : map->levels) level = static_cast<uint8_t>(bytes[in.at++]);
+    return map;
+}
+
+std::string shapeText(const MapPtr& map) {
+    if (!map || map->sections.empty()) return "";
+    std::string out = std::to_string(map->durationMs) + '\n';
+    for (size_t i = 0; i < map->levels.size(); ++i) out += (i > 0 ? " " : "") + std::to_string(map->levels[i]);
+    const auto line = [&out](int64_t ms, int kind) { out += '\n' + std::to_string(ms) + ' ' + std::to_string(kind); };
+    int64_t last = -1;
+    for (const Section& s : map->sections) {
+        // A build as long as the whole section before it takes that one's place.
+        if (s.drop && s.buildMs < s.startMs) {
+            if (s.buildMs <= last) out.resize(out.rfind('\n'));
+            line(s.buildMs, GEODE_SECTION_BUILD);
+        }
+        line(s.startMs, s.state);
+        last = s.startMs;
+    }
+    return out;
 }
 
 void Store::setDirectory(const std::string& path) {

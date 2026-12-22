@@ -35,6 +35,8 @@ namespace geode::viz::songmap {
 
 // Ids are Form's slots: Director::kSectionSlots of them.
 inline constexpr int kIds = 8;
+// How finely a map keeps the song's loudness, for the picture of it the player draws.
+inline constexpr int kLevels = 200;
 
 struct Section {
     int64_t startMs = 0;
@@ -72,6 +74,7 @@ struct Map {
     float bpm = 0.0f;  // the tempo heard longest, 0 for none
     int key = -1;      // tonic 0..11, + 12 for minor; -1 for none
     std::vector<Section> sections;  // by startMs, the first at 0; never empty in a usable map
+    std::array<uint8_t, kLevels> levels{};  // the loudness of equal stretches of the song, 255 its loudest
     bool operator==(const Map&) const = default;
 
     // The section playing at `ms`; the first one before the start, the last past the end.
@@ -237,6 +240,10 @@ inline Now live(std::chrono::steady_clock::time_point at = std::chrono::steady_c
     return n;
 }
 
+// The song as the shell draws it: its length in ms; its levels, 0..255 with a space between; then a line a section, its
+// start in ms and what it is (GEODE_SECTION_*), the build that leads to a drop as a section of its own. "" for no map.
+std::string shapeText(const MapPtr& map);
+
 // Collects what the engine hears of a whole track, hop by hop, and reads it back as a map.
 class Builder {
 public:
@@ -250,6 +257,7 @@ public:
 private:
     // 16 spectrum bands, 12 pitch classes, loudness, busyness, brightness.
     static constexpr int kDims = 31;
+    static constexpr size_t kLoudness = 28;
     using Vec = std::array<float, kDims>;
     struct Row {
         Vec v{};
@@ -264,6 +272,7 @@ private:
     };
 
     std::vector<Vec> standardised() const;
+    std::array<uint8_t, kLevels> levels() const;
     std::vector<int> boundaries(const std::vector<Vec>& rows) const;
 
     std::vector<Row> rows_;

@@ -35,6 +35,13 @@ GEODE_API void geode_song_map_clear(void);
 /* Where the player is in the live song, now; renderers run on from it at `speed` while it is playing. */
 GEODE_API void geode_song_map_tell(int64_t position_ms, int playing, float speed);
 
+/* The song as the shell draws it, so a player can show its shape and its sections: its length in ms; 200 loudness levels
+   over it, 0..255 of its loudest, a space between; then a line a section, "start_ms kind", the kind a GEODE_SECTION_*.
+   The live song's; or the kept map's of the track at fd (borrowed; offset and length as a job's), which is only looked
+   up, never analysed. "" when there is no map. Valid until this thread's next call of either. */
+GEODE_API const char* geode_song_map_shape(void);
+GEODE_API const char* geode_song_map_kept_shape(int fd, int64_t offset, int64_t length);
+
 /* A recording's take (output/Take): how it was played, kept in the same folder when it can be rendered again from the
    song's file. For the video at fd (borrowed; offset and length as a job's): the song's URI, where in it the video
    starts and its length in ms, its width, height and frame rate, the style it opens on, and the file the export is given

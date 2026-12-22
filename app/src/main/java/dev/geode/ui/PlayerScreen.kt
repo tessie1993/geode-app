@@ -47,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -91,6 +92,8 @@ import dev.geode.ui.theme.StoneIcon
 import dev.geode.ui.theme.StoneIconArt
 import dev.geode.ui.theme.canvasCard
 import dev.geode.ui.theme.selectedGlow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun PlayerScreen(
@@ -116,7 +119,10 @@ fun PlayerScreen(
     // Derived: only a change of scene or of running/stopped recomposes, not every parameter or timer tick.
     val sceneId by remember { derivedStateOf { viz.value.sceneId } }
     val sleepRunning by remember { derivedStateOf { sleepRemainingMs.value != null } }
-    val canShuffle = remember(tick) { viewModel.recentlyPlayed().isNotEmpty() }
+    // Off the main thread: the first read waits for the history's file. Saved, so coming back to the Player
+    // does not show its buttons disabled for a moment.
+    var canShuffle by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(tick) { canShuffle = withContext(Dispatchers.IO) { viewModel.recentlyPlayed().isNotEmpty() } }
     // The secondary groups under the transport are an accordion: all closed at first, so the
     // screen opens as an overview, and at most one open, so it never grows into a long column.
     // The art, title, seek bar and transport are never inside it.

@@ -25,10 +25,12 @@ export interface Deps {
   auth: AuthApi;
 }
 
-/** The two Firebase Authentication calls the account endpoint makes. */
+/** The Firebase Authentication calls the account endpoint makes. */
 export interface AuthApi {
   /** firebase-admin's verifyIdToken with its revocation check: also rejects a disabled or deleted user. */
   verifyIdToken: (token: string) => Promise<{ uid: string }>;
+  /** The same without that check: who a genuine, unexpired token was issued to, even if since deleted. */
+  issuedTo: (token: string) => Promise<{ uid: string }>;
   deleteUser: (uid: string) => Promise<void>;
 }
 

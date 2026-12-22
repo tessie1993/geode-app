@@ -23,6 +23,7 @@ function deps(): Deps {
       verifyAppCheck: (token) => getAppCheck().verifyToken(token),
       auth: {
         verifyIdToken: (token) => getAuth().verifyIdToken(token, true),
+        issuedTo: (token) => getAuth().verifyIdToken(token),
         deleteUser: (uid) => getAuth().deleteUser(uid),
       },
     };

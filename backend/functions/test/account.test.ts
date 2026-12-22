@@ -192,6 +192,14 @@ describe("deleting the account", () => {
     expect((await link(BOB)).body).toMatchObject({ linked: true });
   });
 
+  it("finishes the cleanup on a retry after the user is gone", async () => {
+    const { link, remove, deps, db } = accounts();
+    await link(ANN);
+    deps.auth.verifyIdToken = () => Promise.reject(authError("auth/user-not-found"));
+    expect((await remove(ANN)).body).toEqual({ deleted: true });
+    expect(db.docs.get(DOC)).not.toHaveProperty("uid");
+  });
+
   it("asks to try again when the user could not be deleted", async () => {
     const { remove, deps } = accounts();
     deps.auth.deleteUser = () => Promise.reject(authError("auth/internal-error"));

@@ -115,6 +115,7 @@ export function setup(configOver: Partial<Config> = {}) {
         if (!uid) throw authError("auth/argument-error");
         return { uid };
       }),
+      issuedTo: async (token) => ({ uid: ID_TOKENS[token] }),
       deleteUser: vi.fn<AuthApi["deleteUser"]>().mockResolvedValue(undefined),
     },
   };

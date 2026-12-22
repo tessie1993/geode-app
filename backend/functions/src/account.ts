@@ -83,8 +83,11 @@ export async function handleAccountRequest(deps: Deps, req: HttpRequest, res: Ht
     try {
       ({ uid } = await deps.auth.verifyIdToken(idToken));
     } catch (err) {
-      // An earlier try deleted the account and its answer was lost on the way.
-      if (deleting && errorCode(err) === "auth/user-not-found") return void res.status(200).json({ deleted: true });
+      // An earlier try deleted the account, but its answer was lost or its last cleanup failed.
+      if (deleting && errorCode(err) === "auth/user-not-found") {
+        await unlinkPurchases(deps.db, (await deps.auth.issuedTo(idToken)).uid);
+        return void res.status(200).json({ deleted: true });
+      }
       if (idTokenRejected(err)) return fail(401, "unauthorized");
       throw err;
     }

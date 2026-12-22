@@ -176,8 +176,9 @@ struct geode_viz {
     // The ring layered over it (geode_pcm_ring_set_layer) and this renderer's mix of the two.
     std::shared_ptr<const geode::audio::ingest::PcmRing> feedLayerRing;
     std::unique_ptr<geode::audio::ingest::LayerMix> feedLayer;
-    // This renderer listening to the ring's shared analysis; none while the mic is layered in, which only this
-    // renderer hears (Renderer::writeAudio analyses it on its own thread). Declared after feedRing.
+    // This renderer's hold on the ring's shared analysis, kept while the mic is layered in too: that mix only this
+    // renderer hears and analyses (Renderer::writeAudio), and once the mic is off the shared one knows the song still.
+    // Declared after feedRing.
     geode::sound::SharedAnalysis::Listening feedListening;
     // Record (geode_viz_record_start): the recording's clock, shared with the encoder thread's handle, the
     // GL copy into the encoder and the frame's PTS, -1 for a frame the clock left out. Render thread only.
@@ -383,7 +384,7 @@ void geode_viz_feed_ring(geode_viz* v, const geode_pcm_ring* ring) {
         v->feedListening = {};
         return;
     }
-    if (auto layer = ring->layerRing(); layer != v->feedLayerRing) {
+    if (auto layer = ring->heardLayer(); layer != v->feedLayerRing) {
         v->feedLayer.reset();
         v->feedLayerRing = std::move(layer);
         try {
@@ -417,20 +418,18 @@ void geode_viz_feed_ring(geode_viz* v, const geode_pcm_ring* ring) {
     const int64_t limit = geode_playout_listen_limit(playout, geode::viz::frame::listenAtNs(nowNs, v->presentNs));
     // The ring is analysed once, on its own thread, ahead of the speaker, for every renderer hearing it; this
     // frame reads it at the speaker's sample. The mic layered over it is heard by this renderer alone.
-    const bool shared = v->feedLayer == nullptr;
     const auto& listening = v->feedListening.shared();
-    if (shared ? !(listening && listening->hears(*v->feedRing)) : listening != nullptr) {
-        geode::sound::SharedAnalysis::Listening next(shared ? ringAnalysis(*ring) : nullptr);
-        v->renderer.hearAnalysis(next.shared());
-        v->feedListening = std::move(next);
+    if (!(listening && listening->hears(*v->feedRing))) {
+        v->feedListening = geode::sound::SharedAnalysis::Listening(ringAnalysis(*ring));
     }
+    v->renderer.hearAnalysis(v->feedLayer ? nullptr : listening);
     v->renderer.setListenPosition(limit);
     // A take ends where the rate changes, so a frame that straddles one takes twice; the bound keeps a
     // writer that outruns this loop from holding the frame.
     for (int run = 0; run < kFeedRunsPerFrame; ++run) {
         const geode::audio::ingest::Cursor::Take take = v->feedCursor->take(limit);
         if (take.restarted) {
-            v->renderer.resetAudio();
+            v->renderer.resetAudio(v->feedCursor->position() - take.frames);
             if (v->recorder) v->recorder->restarted();
         }
         if (take.frames <= 0) break;

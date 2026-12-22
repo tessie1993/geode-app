@@ -126,3 +126,33 @@ export async function writePurchase(
     return { ...(toRecord(data) as PurchaseRecord), installRefused };
   });
 }
+
+/**
+ * Files the purchase under the signed-in user. A purchase belongs to one account at a time: false,
+ * and nothing written, when another holds it. The purchase must already be stored.
+ */
+export async function linkPurchase(db: Firestore, purchaseToken: string, uid: string, nowMs: number): Promise<boolean> {
+  const ref = purchaseRef(db, purchaseToken);
+  return db.runTransaction(async (tx) => {
+    const data = (await tx.get(ref)).data();
+    if (!data) throw new Error("purchase to link is not stored");
+    if (data.uid === uid) return true;
+    if (data.uid !== undefined) return false;
+    tx.set(ref, { ...data, uid, linkedAt: new Date(nowMs) });
+    return true;
+  });
+}
+
+/** Takes the user off every purchase filed under them; the purchase records themselves stay. */
+export async function unlinkPurchases(db: Firestore, uid: string): Promise<void> {
+  const held = await db.collection("purchases").where("uid", "==", uid).get();
+  for (const { ref } of held.docs) {
+    await db.runTransaction(async (tx) => {
+      const data = { ...(await tx.get(ref)).data() };
+      if (data.uid !== uid) return;
+      delete data.uid;
+      delete data.linkedAt;
+      tx.set(ref, data);
+    });
+  }
+}

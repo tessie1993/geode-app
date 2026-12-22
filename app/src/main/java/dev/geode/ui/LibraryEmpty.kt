@@ -123,7 +123,7 @@ internal fun LibraryEmptyHost(
     val minTrackSeconds by libraryViewModel.minTrackSeconds.collectAsStateWithLifecycle()
     val micPermission =
         rememberPermissionRequest(android.Manifest.permission.RECORD_AUDIO) {
-            if (playerViewModel.setMicEnabled(true) == null) onOpenVisuals()
+            playerViewModel.setMicEnabled(true, onOpened = onOpenVisuals)
         }
     val capture = rememberExternalCaptureLauncher(playerViewModel, onStarted = onOpenVisuals)
     LibraryEmpty(
@@ -135,7 +135,7 @@ internal fun LibraryEmptyHost(
         onListenToMic = {
             // A mic that fails to open keeps the user here rather than on a visual with nothing to hear.
             if (playerViewModel.hasMicPermission()) {
-                if (playerViewModel.setMicEnabled(true) == null) onOpenVisuals()
+                playerViewModel.setMicEnabled(true, onOpened = onOpenVisuals)
             } else {
                 micPermission.request()
             }

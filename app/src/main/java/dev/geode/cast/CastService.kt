@@ -69,6 +69,9 @@ class CastService : Service() {
     /** Set when the trial ran out mid-cast: the cast ends when this song does. */
     private var stopAtSongEnd = false
     private var failed = false
+
+    /** The newest start this service was given; [end] stops for that one only. */
+    private var lastStartId = 0
     private val wakeLock by lazy { ServiceWakeLock(this, TAG) }
 
     /**
@@ -91,10 +94,15 @@ class CastService : Service() {
             override fun onMediaItemTransition(
                 mediaItem: androidx.media3.common.MediaItem?,
                 reason: Int,
-            ) = endIfTrialOver()
+            ) = songEnded()
 
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_ENDED) endIfTrialOver()
+                if (playbackState == Player.STATE_ENDED) songEnded()
+            }
+
+            // Once the player is done telling: ending the cast can give the player up.
+            private fun songEnded() {
+                if (stopAtSongEnd) handler.post(::endIfTrialOver)
             }
         }
 
@@ -106,7 +114,7 @@ class CastService : Service() {
             CastController.get(this).onTrialEnded()
         }
         if (forLink) ComputerLink.onFailed(CastNative.LINK_REASON_TRIAL)
-        stopSelf()
+        end()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -116,11 +124,12 @@ class CastService : Service() {
         flags: Int,
         startId: Int,
     ): Int {
+        lastStartId = startId
         val action = intent?.action
         if (action == ACTION_STOP) {
             if (forTv) CastController.get(this).stop()
             if (forLink) ComputerLink.onServiceStopped()
-            stopSelf()
+            end()
             return START_NOT_STICKY
         }
         if (action == ACTION_RELEASE_TV || action == ACTION_RELEASE_LINK) {
@@ -128,14 +137,15 @@ class CastService : Service() {
             if (!forTv) tvLoadAtMs = 0L
             applyPeers()
             // The other one keeps the stream; its notification says who has it now.
-            if (forTv || forLink) bestEffort(TAG, "startInForeground()") { startInForeground() } else stopSelf()
+            if (forTv || forLink) bestEffort(TAG, "startInForeground()") { startInForeground() } else end()
             return START_NOT_STICKY
         }
         // A mic change reaching a cast that has already ended must not bring the service back.
         if (action == ACTION_MIC && stream == null) {
-            stopSelf()
+            end()
             return START_NOT_STICKY
         }
+        if (action != ACTION_MIC && startsInFlight > 0) startsInFlight--
         when (action) {
             ACTION_LINK -> forLink = true
             ACTION_MIC -> Unit
@@ -206,7 +216,17 @@ class CastService : Service() {
         failed = true
         if (forTv) CastController.get(this).onStreamFailed(reason)
         if (forLink) ComputerLink.onFailed(reason.linkReason)
-        stopSelf()
+        end()
+    }
+
+    /**
+     * Stops the service, unless a newer start is already on its way to it: a plain `stopSelf()` stops for
+     * that one too, and a cast started right after another ended died with it. The service then stays for
+     * the new start, which finds it as a fresh one: the stream that ended is taken down here, not in [onDestroy].
+     */
+    private fun end() {
+        running = false
+        if (!stopSelfResult(lastStartId)) endStream()
     }
 
     private val recheckPro: Runnable =
@@ -304,6 +324,18 @@ class CastService : Service() {
 
     override fun onDestroy() {
         running = false
+        endStream()
+        super.onDestroy()
+    }
+
+    /** Ends the stream, gives the phone its sound back and forgets who wanted it. */
+    private fun endStream() {
+        forTv = false
+        forLink = false
+        ready = false
+        tvLoadAtMs = 0L
+        stopAtSongEnd = false
+        failed = false
         micHeldFlow.value = false
         handler.removeCallbacksAndMessages(null)
         wakeLock.release()
@@ -313,7 +345,6 @@ class CastService : Service() {
         stream = null
         // Stopping joins the render thread and closes the codecs: off the main thread.
         if (s != null) backgroundThreadFactory("cast-stop", daemon = false).newThread { s.stop() }.start()
-        super.onDestroy()
     }
 
     private fun startInForeground() {
@@ -385,6 +416,9 @@ class CastService : Service() {
         @Volatile
         private var running = false
 
+        /** Starts Android accepted and [onStartCommand] has not seen yet; main thread, like every caller. */
+        private var startsInFlight = 0
+
         @Volatile
         private var micWanted = false
         private val micHeldFlow = MutableStateFlow(false)
@@ -418,16 +452,20 @@ class CastService : Service() {
             val intent = Intent(context, CastService::class.java)
             if (target == Target.LINK) intent.action = ACTION_LINK
             return runCatching { context.startForegroundService(intent) }
+                .onSuccess { startsInFlight++ }
                 .onFailure { RingLog.note(TAG, "start refused: $it") }
                 .exceptionOrNull()
         }
 
-        /** [target] no longer wants the stream; it stops once nobody does. */
+        /**
+         * [target] no longer wants the stream; it stops once nobody does. Sent after a start still on its way too:
+         * commands arrive in order, and dropped here it would leave a stream running that nobody wants.
+         */
         fun release(
             context: Context,
             target: Target,
         ) {
-            if (!running) return
+            if (!running && startsInFlight == 0) return
             val action = if (target == Target.TV) ACTION_RELEASE_TV else ACTION_RELEASE_LINK
             runCatching { context.startService(Intent(context, CastService::class.java).setAction(action)) }
                 .onFailure { RingLog.note(TAG, "release refused: $it") }

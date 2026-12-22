@@ -45,6 +45,13 @@
 -keep class * implements androidx.glance.appwidget.action.ActionCallback { public <init>(); }
 
 # ---------------------------------------------------------------------------
+# Sign in with Google
+# ---------------------------------------------------------------------------
+# Credential Manager builds its Play services provider from a class name in the manifest.
+-if class androidx.credentials.CredentialManager
+-keep class androidx.credentials.playservices.** { *; }
+
+# ---------------------------------------------------------------------------
 # Cast
 # ---------------------------------------------------------------------------
 # CastContext builds the OptionsProvider named in the manifest from its class name; the Cast

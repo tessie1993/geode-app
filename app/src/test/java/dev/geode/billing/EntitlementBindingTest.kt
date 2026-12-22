@@ -71,6 +71,53 @@ class EntitlementBindingTest {
         assertFalse(broken.load().owned)
     }
 
+    /** Two stores of one process on a phone whose Keystore seals nothing: billing's and a [ProSnapshot]'s. */
+    private fun brokenKeystore(process: UnsealedGrant) = PrefsEntitlementStore(file.prefs, InstallBinding { null }, unsealed = process)
+
+    @Test
+    fun `a purchase Play confirmed but this phone cannot seal is Pro to every reader of the process`() {
+        val process = UnsealedGrant()
+        val billing = brokenKeystore(process)
+        billing.save(billing.load().after(PlayAnswer.FullList(purchase), 1_000L))
+        assertTrue(brokenKeystore(process).load().vouchesForPro(signedAnything))
+        assertFalse("its signature still counts", brokenKeystore(process).load().vouchesForPro { _, _ -> false })
+    }
+
+    @Test
+    fun `an unsealed record is not Pro after a restart, nor once it was changed`() {
+        val process = UnsealedGrant()
+        brokenKeystore(process).save(owned)
+        assertFalse("the next process", brokenKeystore(UnsealedGrant()).load().owned)
+
+        file.values["pro_purchase_json"] = purchase.json.replace("\"t\"", "\"another\"")
+        assertFalse(brokenKeystore(process).load().owned)
+    }
+
+    @Test
+    fun `a refund or a revocation takes the unsealed grant from every reader`() {
+        val process = UnsealedGrant()
+        val billing = brokenKeystore(process)
+        val snapshot = brokenKeystore(process)
+
+        billing.save(owned)
+        billing.save(billing.load().after(ServerAnswer.REFUNDED, "t", 2_000L))
+        assertFalse(snapshot.load().owned)
+
+        billing.save(owned)
+        billing.save(billing.load().after(PlayAnswer.FullList(genuine = null), 3_000L))
+        assertTrue("one list without it is not yet a refund", snapshot.load().owned)
+        billing.save(billing.load().after(PlayAnswer.FullList(genuine = null), 3_000L + CachedEntitlement.REVOKE_GRACE_MS))
+        assertFalse(snapshot.load().owned)
+    }
+
+    @Test
+    fun `a sealed save leaves nothing remembered`() {
+        val process = UnsealedGrant()
+        brokenKeystore(process).save(owned)
+        PrefsEntitlementStore(file.prefs, install("here"), unsealed = process).save(owned)
+        assertFalse(PrefsEntitlementStore(file.prefs, install("there"), unsealed = process).load().owned)
+    }
+
     @Test
     fun `the cache of the version before is taken over on an update and only then`() {
         fun legacyFile() =

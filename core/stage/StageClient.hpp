@@ -9,6 +9,9 @@ namespace geode::stage {
 // A bit of frame()'s answer that is the stage's own, never the shell's: the frame drew nothing because it would have
 // repeated the one on screen, so the stage skips the swap. Mirrors viz::frame::kEventNothingNew.
 inline constexpr uint32_t kFrameNothingNew = 1u << 7;
+// A bit the stage itself adds to the events the shell takes: StageCore::redrawnSequence moved on. Mirrors
+// GEODE_FRAME_REDRAWN.
+inline constexpr uint32_t kFrameRedrawn = 1u << 8;
 
 class StageClient {
 public:

@@ -35,9 +35,6 @@ sealed interface BackupUiState {
         val selected: Set<BackupSection>,
     ) : BackupUiState
 
-    /** Data is on disk but the running app still holds the old copy in memory. */
-    data object Restored : BackupUiState
-
     data class Failed(
         val problem: BackupProblem,
     ) : BackupUiState
@@ -88,8 +85,9 @@ class BackupViewModel
             val choosing = state.value as? BackupUiState.Choosing ?: return
             if (choosing.selected.isEmpty()) return
             launchStep {
+                // Restarts the app when it worked, so what follows is never seen.
                 repository.restore(choosing.selected)
-                BackupUiState.Restored
+                BackupUiState.Idle
             }
         }
 
@@ -109,7 +107,7 @@ class BackupViewModel
             busy: BackupUiState = BackupUiState.Working,
             block: suspend () -> BackupUiState,
         ): Job? {
-            if (state.value.isBusy || state.value == BackupUiState.Restored) return null
+            if (state.value.isBusy) return null
             state.value = busy
             return viewModelScope.launch {
                 val next =
@@ -117,8 +115,7 @@ class BackupViewModel
                         block()
                     } catch (e: BackupException) {
                         RingLog.note("Backup", "${e.problem}: ${e.message}")
-                        // Some sections are already on disk while the stores keep the old copy: restart.
-                        if (e.wroteSomething) BackupUiState.Restored else BackupUiState.Failed(e.problem)
+                        BackupUiState.Failed(e.problem)
                     }
                 // A step that was called off has already left its state; its late answer is not shown.
                 ensureActive()

@@ -386,6 +386,17 @@ Buying and restoring BeatRealms Pro uses the Google Play Billing Library
 under the Android Software Development Kit License Agreement
 (https://developer.android.com/studio/terms).
 
+Firebase Authentication and Sign in with Google
+-----------------------------------------------
+The optional sign-in uses the Firebase Android SDK (com.google.firebase,
+https://github.com/firebase/firebase-android-sdk) and AndroidX Credentials
+(androidx.credentials). Copyright Google LLC and The Android Open Source
+Project. Licensed under the Apache License, Version 2.0 (full text at the
+end of this file). Firebase Authentication itself (firebase-auth) and
+Google's ID library (com.google.android.libraries.identity.googleid) are not
+open source: Google provides them under the Android Software Development Kit
+License Agreement (https://developer.android.com/studio/terms).
+
 Robolectric, JUnit (test-only; not shipped in the APK)
 ------------------------------------------------------
 Robolectric: MIT License. JUnit: Eclipse Public License 1.0/2.0.

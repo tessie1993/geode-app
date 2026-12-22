@@ -13,8 +13,8 @@
 // shell. The device side is audio/ingest/android/JavaCapture; a fake in
 // core/tests/capture_pump_test.cpp.
 //
-// Threads: start, stop, active and quiet on the caller's (the main thread); the reader's begin, read and end on
-// the pump's own thread; interrupt on the caller's, while stop waits.
+// Threads: start and stop on the caller's (never the main thread: stop waits); active and quiet on any; the
+// reader's begin, read and end on the pump's own thread; interrupt on the caller's, while stop waits.
 namespace geode::audio::ingest {
 
 class CaptureReader {

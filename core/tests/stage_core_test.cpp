@@ -51,8 +51,6 @@ struct Port final : StagePort {
     int paceCalls = 0;
     int vsyncWakes = 0;
     int64_t applied = 0;
-    int64_t redrawSequence = 0;
-    int redrawAppliedCalls = 0;
     bool surfaceAtAck = false;
     int64_t now = 100;
     int64_t swapCost = 0;
@@ -126,10 +124,6 @@ struct Port final : StagePort {
     void windowApplied(int64_t sequence) override {
         applied = sequence;
         surfaceAtAck = surfaceOn != nullptr;
-    }
-    void redrawApplied(int64_t sequence) override {
-        redrawSequence = sequence;
-        redrawAppliedCalls++;
     }
     void frameWork(int64_t targetNs, int64_t cpuNs, int64_t gpuTimeNs, int64_t startNs) override {
         static_cast<void>(startNs);
@@ -671,54 +665,57 @@ void aWindowIsAcknowledgedBeforeTheClientOrAFrame() {
     check(r.port.applied == 2 && !r.port.surfaceAtAck, "a window that went is acknowledged with its surface gone");
 }
 
-void aSynchronousRedrawIsAcknowledgedAfterItsFrame() {
+void aRedrawIsAnsweredAfterItsFrame() {
     Rig r;
     r.send(command(kStageWindow, 1080, 2340, 0.0f, 0.0f, 1, &windowA));
     r.send(command(kStageMode, static_cast<int32_t>(RunMode::Stopped)));
     const int frames = r.client->frames;
     const int swaps = r.port.swaps;
     r.client->nextEvents = kFrameNothingNew;
-    r.send(command(kStageRedrawSync, 0, 0, 0.0f, 0.0f, 7));
-    check(r.client->frames == frames + 1, "a synchronous redraw draws its one frame before returning");
+    r.send(command(kStageRedraw, 0, 0, 0.0f, 0.0f, 7));
+    check(r.client->frames == frames + 1, "a redraw draws its one frame");
     check(r.port.swaps == swaps, "a frame the renderer did not draw is not swapped: the window already shows it");
-    check(r.port.redrawSequence == 7 && r.port.redrawAppliedCalls == 1, "and acknowledges the exact request after the frame");
+    check(r.core.hasEvents() && r.core.redrawnSequence() == 7, "and answers the exact request after the frame");
+    check((r.core.takeEvents() & kFrameRedrawn) != 0, "through the events the shell sleeps on");
     r.turns(3);
-    check(r.port.redrawAppliedCalls == 1, "an already acknowledged redraw is not acknowledged again");
+    check((r.core.takeEvents() & kFrameRedrawn) == 0, "an answered redraw is not answered again");
+    r.send(command(kStageRedraw, 0, 0, 0.0f, 0.0f, 9));
+    check(r.core.redrawnSequence() == 9, "one request that took the place of another answers both");
 }
 
-void aSynchronousRedrawThatCannotDrawIsAcknowledgedAtOnce() {
+void aRedrawThatCannotDrawIsAnsweredAtOnce() {
     Rig r;
     r.show();
     r.send(command(kStagePause, 1));
     const int frames = r.client->frames;
-    r.send(command(kStageRedrawSync, 0, 0, 0.0f, 0.0f, 3));
-    check(r.client->frames == frames && r.port.redrawSequence == 3, "a paused stage acknowledges a synchronous redraw without a frame");
+    r.send(command(kStageRedraw, 0, 0, 0.0f, 0.0f, 3));
+    check(r.client->frames == frames && r.core.redrawnSequence() == 3, "a paused stage answers a redraw without a frame");
 
     Rig none;
-    none.send(command(kStageRedrawSync, 0, 0, 0.0f, 0.0f, 4));
-    check(none.port.redrawSequence == 4, "as does a stage with no window");
+    none.send(command(kStageRedraw, 0, 0, 0.0f, 0.0f, 4));
+    check(none.core.redrawnSequence() == 4, "as does a stage with no window");
 
     Rig waits;
     waits.show();
     waits.client->nextEvents = kFrameNothingNew;
     waits.turns(1);
-    waits.send(command(kStageRedrawSync, 0, 0, 0.0f, 0.0f, 5));
-    check(waits.port.redrawSequence == 0, "a pacing stage waiting for its vsync acknowledges after that frame");
+    waits.send(command(kStageRedraw, 0, 0, 0.0f, 0.0f, 5));
+    check(waits.core.redrawnSequence() == 0, "a pacing stage waiting for its vsync answers after that frame");
     waits.send(command(kStageVsync));
-    check(waits.port.redrawSequence == 5, "which the vsync brings");
+    check(waits.core.redrawnSequence() == 5, "which the vsync brings");
 }
 
 // Red against: a redraw taken in the same batch as the mode that stops the pacing being left to a paced frame that
-// never comes: nothing drew it and nothing acknowledged it, so the shell's main thread slept its whole wait.
-void aSynchronousRedrawTakenAsThePacingStopsIsAnswered() {
+// never comes: nothing drew it and nothing answered it, so the system held the window back for the whole time limit.
+void aRedrawTakenAsThePacingStopsIsAnswered() {
     Rig r;
     r.show();
     int frames = r.client->frames;
     r.core.apply(command(kStageMode, static_cast<int32_t>(RunMode::Stopped)), r.now);
     r.core.apply(command(kStageSize, 2340, 1080), r.now);
-    r.core.apply(command(kStageRedrawSync, 0, 0, 0.0f, 0.0f, 8), r.now);
+    r.core.apply(command(kStageRedraw, 0, 0, 0.0f, 0.0f, 8), r.now);
     r.core.step(r.now);
-    check(r.port.redrawSequence == 8 && r.port.redrawAppliedCalls == 1, "a redraw taken with the stop is acknowledged in that turn");
+    check(r.core.redrawnSequence() == 8 && (r.core.takeEvents() & kFrameRedrawn) != 0, "a redraw taken with the stop is answered in that turn");
     check(r.client->frames == frames + 1 && r.client->width == 2340, "after its one frame, at the new size, as a stage already stopped draws it");
     check(!r.port.pacing && r.core.waitMs(r.now) == -1, "and the stage sleeps");
 
@@ -727,11 +724,11 @@ void aSynchronousRedrawTakenAsThePacingStopsIsAnswered() {
     later.show();
     later.client->nextEvents = kFrameNothingNew;
     later.turns(1);
-    later.send(command(kStageRedrawSync, 0, 0, 0.0f, 0.0f, 9));
-    check(later.port.redrawSequence == 0, "a redraw left to the next vsync waits for it");
+    later.send(command(kStageRedraw, 0, 0, 0.0f, 0.0f, 9));
+    check(later.core.redrawnSequence() == 0, "a redraw left to the next vsync waits for it");
     frames = later.client->frames;
     later.send(command(kStageMode, static_cast<int32_t>(RunMode::Stopped)));
-    check(later.port.redrawSequence == 9, "and is acknowledged when the pacing stops before that vsync: no frame will come");
+    check(later.core.redrawnSequence() == 9, "and is answered when the pacing stops before that vsync: no frame will come");
 }
 
 void endsOutOfTurn() {
@@ -767,9 +764,9 @@ int main() {
     theVoteIsClearedWhereNothingIsDrawn();
     theFrameRecorderIsOffUntilAskedAndHandsOverAtTheStop();
     aWindowIsAcknowledgedBeforeTheClientOrAFrame();
-    aSynchronousRedrawIsAcknowledgedAfterItsFrame();
-    aSynchronousRedrawThatCannotDrawIsAcknowledgedAtOnce();
-    aSynchronousRedrawTakenAsThePacingStopsIsAnswered();
+    aRedrawIsAnsweredAfterItsFrame();
+    aRedrawThatCannotDrawIsAnsweredAtOnce();
+    aRedrawTakenAsThePacingStopsIsAnswered();
     aFailedSwapOfAStillFrameIsDrawnAgain();
     endsOutOfTurn();
     if (failures) {

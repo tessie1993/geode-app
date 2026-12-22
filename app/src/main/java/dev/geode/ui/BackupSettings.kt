@@ -1,7 +1,5 @@
 package dev.geode.ui
 
-import android.content.Context
-import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -14,11 +12,9 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -30,7 +26,6 @@ import dev.geode.data.backup.BackupSection
 import java.text.DateFormat
 import java.time.LocalDate
 import java.util.Date
-import kotlin.system.exitProcess
 
 /** Zip files arrive under any of these types depending on the app that saved them. */
 private val zipMimeTypes = arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")
@@ -47,7 +42,7 @@ internal fun BackupSection() {
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) viewModel.inspect(uri)
         }
-    val idle = !state.isBusy && state != BackupUiState.Restored
+    val idle = !state.isBusy
     Text(
         stringResource(R.string.backup_body),
         style = MaterialTheme.typography.bodySmall,
@@ -83,11 +78,7 @@ private fun BackupDialogs(
     state: BackupUiState,
     viewModel: BackupViewModel,
 ) {
-    when (state) {
-        is BackupUiState.Choosing -> RestoreChoiceDialog(state, viewModel)
-        BackupUiState.Restored -> RestartDialog()
-        else -> Unit
-    }
+    if (state is BackupUiState.Choosing) RestoreChoiceDialog(state, viewModel)
 }
 
 @Composable
@@ -154,31 +145,6 @@ private fun RestoreChoiceDialog(
             CrystalButton(onClick = viewModel::cancelRestore, filled = false) { Text(stringResource(R.string.action_cancel)) }
         },
     )
-}
-
-/**
- * Every store read its data at startup and still holds the old copy, and the next save from any of
- * them (a track change, a minute of listening) would write it back over the restore. So the app
- * restarts at once; the dialog is what is left on screen only if the restart could not be started.
- */
-@Composable
-private fun RestartDialog() {
-    val context = LocalContext.current
-    LaunchedEffect(Unit) { restartApp(context) }
-    AlertDialog(
-        onDismissRequest = {},
-        title = { Text(stringResource(R.string.backup_restored_title)) },
-        text = { Text(stringResource(R.string.backup_restored_body)) },
-        confirmButton = {
-            CrystalButton(onClick = { restartApp(context) }) { Text(stringResource(R.string.backup_restart)) }
-        },
-    )
-}
-
-private fun restartApp(context: Context) {
-    val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
-    context.startActivity(Intent.makeRestartActivityTask(launch.component))
-    exitProcess(0)
 }
 
 private fun sectionText(section: BackupSection): Int =

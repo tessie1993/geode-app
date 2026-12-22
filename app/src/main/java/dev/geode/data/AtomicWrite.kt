@@ -23,7 +23,13 @@ object AtomicWrite {
         text: String,
     ): Boolean = stream(file) { out -> out.write(text.toByteArray(Charsets.UTF_8)) }
 
+    /** False, with nothing written, once a restore has put its own files in place ([RestoreGate]). */
     fun stream(
+        file: File,
+        body: (OutputStream) -> Unit,
+    ): Boolean = RestoreGate.write { replace(file, body) }
+
+    private fun replace(
         file: File,
         body: (OutputStream) -> Unit,
     ): Boolean {

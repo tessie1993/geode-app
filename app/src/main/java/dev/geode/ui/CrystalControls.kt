@@ -10,22 +10,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.systemGestureExclusion
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
@@ -46,7 +42,6 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -230,42 +225,6 @@ fun LabeledSwitch(
     ) {
         Text(label, Modifier.weight(1f), style = style)
         Switch(checked = checked, onCheckedChange = null, enabled = enabled)
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun CrystalTabs(
-    titles: List<String>,
-    selected: Int,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    PrimaryScrollableTabRow(
-        selectedTabIndex = selected,
-        modifier = modifier,
-        edgePadding = GeodeSpacing.S,
-        containerColor = Color.Transparent,
-        contentColor = accentTextColor(),
-        divider = { Box(Modifier.fillMaxWidth().height(1.dp).background(cs.outlineVariant)) },
-    ) {
-        titles.forEachIndexed { i, title ->
-            val sel = i == selected
-            Tab(
-                selected = sel,
-                onClick = { onSelect(i) },
-                selectedContentColor = accentTextColor(),
-                unselectedContentColor = cs.onSurfaceVariant,
-                text = {
-                    Text(
-                        title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
-                    )
-                },
-            )
-        }
     }
 }
 

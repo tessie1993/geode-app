@@ -55,7 +55,7 @@ class StoreShotsTest {
     @StoreShot(index = 1, name = "visual-neon-chrome-sea")
     fun visualFirstStyle() = visualAlone()
 
-    /** Styles: the menu of families over the running visual. */
+    /** Styles: every family's pictures under the running visual. */
     @Test
     @StoreShot(index = 2, name = "styles", styleId = NEBULA)
     fun styles() = visualsPage(STYLES)
@@ -110,7 +110,7 @@ class StoreShotsTest {
         stage.shot()
     }
 
-    /** A page of the options over the visual; a tab raises the sheet to half (VisualsNavState). */
+    /** A page of the options, with the visual running over (or beside) it. */
     private fun visualsPage(tab: String) {
         compose.awaitEmptyPlayer()
         stage.playGroove()

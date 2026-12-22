@@ -16,16 +16,16 @@
     <string name="tour_nav_library_action">Open Library</string>
     <string name="tour_play_song">Play any song to go on.</string>
     <string name="tour_nav_visuals_title">Now see it</string>
-    <string name="tour_nav_visuals_body">Visuals turns your music into light.</string>
-    <string name="tour_nav_visuals_action">Open Visuals</string>
+    <string name="tour_nav_visuals_body">Looks turns your music into light.</string>
+    <string name="tour_nav_visuals_action">Open Looks</string>
 
-    <!-- Visuals. -->
+    <!-- Looks. -->
     <string name="tour_visuals_tabs_title">Pick a look</string>
     <string name="tour_visuals_tabs_body">Styles picks a look. Customize changes it. Presets saves it.</string>
     <string name="tour_stage_arrows_title">Next style</string>
     <string name="tour_stage_arrows_body">The arrows step to the next or previous style.</string>
-    <string name="tour_stage_tools_title">Up here</string>
-    <string name="tour_stage_tools_body">Cast to a TV. The gear has Auto, which changes the style with the music. Studio makes a video. The last one shows the visual alone.</string>
+    <string name="tour_stage_tools_title">Full screen</string>
+    <string name="tour_stage_tools_body">Shows the visual alone. Touch it for the controls: record, a random look, and the way back.</string>
     <string name="tour_stage_record_title">Record</string>
     <string name="tour_stage_record_body">Records the visual and the music as a video. Find it in Studio, under My videos.</string>
 
@@ -45,7 +45,7 @@
 
     <!-- One-time gesture tips. -->
     <string name="tour_tip_swipe_styles">Tip: swipe sideways on the visual to change style.</string>
-    <string name="tour_tip_double_tap_sheet">Tip: double tap the visual to hide or show the options.</string>
+    <string name="tour_tip_double_tap_sheet">Tip: double tap the visual for full screen, and again to come back.</string>
     <string name="tour_tip_hold_to_record">Tip: hold the visual to start recording.</string>
     <string name="tour_tip_swipe_up_player">Tip: swipe the mini player up to open Player.</string>
     <string name="tour_tip_swipe_down_knobs">Tip: swipe down on the visual for the quick knobs.</string>
@@ -55,7 +55,7 @@
 
     <!-- Settings › Tutorials. -->
     <string name="tour_chapter_start">First steps</string>
-    <string name="tour_chapter_visuals">Visuals</string>
+    <string name="tour_chapter_visuals">Looks</string>
     <string name="tour_chapter_customize">Customize</string>
     <string name="tour_chapter_studio">Studio</string>
     <string name="tutorials_group">Tour</string>

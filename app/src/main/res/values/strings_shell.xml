@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The shell, the Player and the full-screen visual. -->
+<resources>
+    <string name="nav_sound">Sound</string>
+    <string name="back_to_previous">Back</string>
+    <string name="player_full_screen">Full screen</string>
+    <string name="player_leave_full_screen">Leave full screen</string>
+    <string name="player_random_look">Random look</string>
+    <string name="player_record">Record</string>
+    <string name="player_stop">Stop</string>
+    <string name="player_recording_for">Recording, %1$s</string>
+    <string name="looks_on_now">On now</string>
+    <string name="library_home">All categories</string>
+    <string name="library_recently_added">Recently added</string>
+    <string name="library_now_playing">Now playing</string>
+    <string name="library_back_to_results">Back to the results</string>
+    <string name="styles_all">All</string>
+    <string name="studio_open_folder">Open the videos folder</string>
+    <string name="render_in">Render in %1$s</string>
+    <string name="render_shape">Shape</string>
+    <string name="render_size">Size</string>
+    <string name="render_frames">Frames</string>
+    <string name="render_codec">Codec</string>
+    <string name="render_more_options">More options</string>
+    <string name="render_change_source">Choose the song and the look</string>
+    <string name="render_current_look_named">%1$s, current look</string>
+</resources>

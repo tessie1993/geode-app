@@ -22,18 +22,16 @@ enum class CornerStyle(
 }
 
 /**
- * The app's own look and shell: what every screen draws with, the options glass, the mini player's
- * fade, picture-in-picture and interface sounds, and Settings › Preferences' small choices for Library,
+ * The app's own look and shell: what every screen draws with, how long the full-screen
+ * controls stay, picture-in-picture and interface sounds, and Settings › Preferences' small choices for Library,
  * the players and the visual's icons (#1009, PR 5; was part of `GuiPrefs`).
  */
 data class GeneralSettings(
-    val cornerStyle: CornerStyle = CornerStyle.ROUNDED,
-    /** The options glass over the visual (Visuals › Settings and Look). */
-    val barOpacity: Float = 0.72f,
+    val cornerStyle: CornerStyle = CornerStyle.SHARP,
     val accentIntensity: Float = 1f,
     /**
-     * How long the mini player stays after the last touch before it fades to invisible, in
-     * seconds; 0 keeps it on screen.
+     * How long the controls over the full-screen visual stay after the last touch before they fade, in
+     * seconds; 0 keeps them on screen. (The key is the floating mini player's, which used to fade with them.)
      */
     val miniPlayerFadeSeconds: Float = MINI_PLAYER_FADE_DEFAULT_SECONDS,
     val fontColorArgb: Int? = null,
@@ -61,8 +59,8 @@ data class GeneralSettings(
     val showTimeLeft: Boolean = false,
     val screenRotation: ScreenRotation = ScreenRotation.FOLLOW,
     val knobSize: KnobSize = KnobSize.SMALL,
-    /** Settings › Preferences › Library: the tab Library opens on. */
-    val libraryStartTab: LibraryStartTab = LibraryStartTab.TRACKS,
+    /** Settings › Preferences › Library: the page Library opens on. */
+    val libraryStartTab: LibraryStartTab = LibraryStartTab.HOME,
     /**
      * Settings › Preferences › Library: the order Library opens in, by `LibrarySort`'s name (that
      * enum is the screen's, and `data` may not name `ui`). Empty or unknown is the first order,
@@ -73,7 +71,7 @@ data class GeneralSettings(
     val trackTap: TrackTap = TrackTap.PLAY_LIST,
     /** Settings › Preferences › Player: the A–B loop button under the Player's seek bar. */
     val showAbLoop: Boolean = true,
-    /** Settings › Preferences › Player: a previous button on the floating mini player, beside play and next. */
+    /** Settings › Preferences › Player: a previous button on the mini player, beside play and next. */
     val miniPlayerPrevious: Boolean = false,
     /** Settings › Preferences › Visuals: ‹ › at the sides of the visual (the sideways swipe still steps). */
     val stageArrows: Boolean = true,
@@ -92,8 +90,7 @@ typealias GeneralSettingsRepository = SettingsRepository<GeneralSettings>
 
 /** How [GeneralSettings] sit in `geode-prefs`, under the keys `GuiPrefs` used. */
 object GeneralSettingsCodec : PrefsCodec<GeneralSettings> {
-    internal const val KEY_CORNER = "gui_corner"
-    internal const val KEY_OPACITY = "gui_opacity"
+    internal const val KEY_CORNER = "gui_corners"
     internal const val KEY_ACCENT = "gui_accent_intensity"
     internal const val KEY_MINI_PLAYER_FADE = "gui_mini_player_fade_sec"
     internal const val KEY_FONT_COLOR = "gui_font_color"
@@ -107,7 +104,7 @@ object GeneralSettingsCodec : PrefsCodec<GeneralSettings> {
     internal const val KEY_SHOW_TIME_LEFT = "gui_show_time_left"
     internal const val KEY_SCREEN_ROTATION = "gui_screen_rotation"
     internal const val KEY_KNOB_SIZE = "gui_knob_size"
-    internal const val KEY_LIBRARY_START_TAB = "gui_library_start_tab"
+    internal const val KEY_LIBRARY_START_TAB = "gui_library_opens_on"
     internal const val KEY_LIBRARY_SORT = "gui_library_sort"
     internal const val KEY_TRACK_TAP = "gui_track_tap"
     internal const val KEY_SHOW_AB_LOOP = "gui_show_ab_loop"
@@ -131,19 +128,26 @@ object GeneralSettingsCodec : PrefsCodec<GeneralSettings> {
     /** Retired with the gem theme packs, their light variant, the background dim and the unread Visuals-menu switch. */
     private val RETIRED_THEME_KEYS = listOf("app_theme", "gui_background_dim", "gui_follow_system_dark", "gui_clear_visuals_menu")
 
+    /**
+     * The corners and Library's opening tab from before the redesign, which started both somewhere else. Every save wrote
+     * them, so a stored value cannot tell a choice from the old default: new keys start everyone on the new ones. With
+     * them goes the options glass's opacity: nothing floats over the visual any more. Removed on write.
+     */
+    private val RETIRED_LOOK_KEYS = listOf("gui_corner", "gui_library_start_tab", "gui_opacity")
+
     override val defaults = GeneralSettings()
 
     override val keys =
         prefKeys(GeodePrefsFiles.GENERAL) {
             portable(PrefType.STRING, KEY_CORNER, KEY_TAB_LABELS, KEY_SCREEN_ROTATION, KEY_KNOB_SIZE)
-            portable(PrefType.FLOAT, KEY_OPACITY, KEY_ACCENT, KEY_MINI_PLAYER_FADE, KEY_TEXT_SCALE)
+            portable(PrefType.FLOAT, KEY_ACCENT, KEY_MINI_PLAYER_FADE, KEY_TEXT_SCALE)
             portable(PrefType.INT, KEY_FONT_COLOR, KEY_ACCENT_COLOR)
             portable(PrefType.BOOLEAN, KEY_AUTO_ENTER_PIP, KEY_UI_SOUNDS)
             portable(PrefType.BOOLEAN, KEY_ACCENT_FOLLOWS_VISUAL, KEY_HAPTICS, KEY_SHOW_TIME_LEFT)
             portable(PrefType.STRING, KEY_LIBRARY_START_TAB, KEY_LIBRARY_SORT, KEY_TRACK_TAP)
             portable(PrefType.BOOLEAN, KEY_SHOW_AB_LOOP, KEY_MINI_PLAYER_PREVIOUS, KEY_STAGE_ARROWS, KEY_STAGE_RECORD)
             retired(PrefType.BOOLEAN, KEY_WHITE_FONT)
-            RETIRED_THEME_KEYS.forEach { retired(null, it) }
+            (RETIRED_THEME_KEYS + RETIRED_LOOK_KEYS).forEach { retired(null, it) }
             retired(null, KEY_REDUCED_MOTION, KEY_AUTO_ENTER_PIP_OFF_DEFAULT)
         }
 
@@ -151,7 +155,6 @@ object GeneralSettingsCodec : PrefsCodec<GeneralSettings> {
         val d = defaults
         return GeneralSettings(
             cornerStyle = CornerStyle.entries.firstOrNull { it.name == prefs.getString(KEY_CORNER, null) } ?: d.cornerStyle,
-            barOpacity = prefs.getFloat(KEY_OPACITY, d.barOpacity),
             accentIntensity = prefs.getFloat(KEY_ACCENT, d.accentIntensity),
             miniPlayerFadeSeconds = prefs.getFloat(KEY_MINI_PLAYER_FADE, d.miniPlayerFadeSeconds),
             fontColorArgb =
@@ -192,7 +195,6 @@ object GeneralSettingsCodec : PrefsCodec<GeneralSettings> {
     ) {
         editor
             .putString(KEY_CORNER, value.cornerStyle.name)
-            .putFloat(KEY_OPACITY, value.barOpacity)
             .putFloat(KEY_ACCENT, value.accentIntensity)
             .putFloat(KEY_MINI_PLAYER_FADE, value.miniPlayerFadeSeconds)
             .putFloat(KEY_TEXT_SCALE, value.textScale)
@@ -218,6 +220,6 @@ object GeneralSettingsCodec : PrefsCodec<GeneralSettings> {
         if (fontColor != null) editor.putInt(KEY_FONT_COLOR, fontColor) else editor.remove(KEY_FONT_COLOR)
         val accent = value.accentColorArgb
         if (accent != null) editor.putInt(KEY_ACCENT_COLOR, accent) else editor.remove(KEY_ACCENT_COLOR)
-        RETIRED_THEME_KEYS.forEach { editor.remove(it) }
+        (RETIRED_THEME_KEYS + RETIRED_LOOK_KEYS).forEach { editor.remove(it) }
     }
 }

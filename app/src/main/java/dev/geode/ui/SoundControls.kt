@@ -1,0 +1,312 @@
+@file:Suppress("MatchingDeclarationName")
+
+package dev.geode.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import dev.geode.ui.theme.GeodeGlass
+import dev.geode.ui.theme.GeodeSpacing
+import dev.geode.ui.theme.TABULAR_FIGURES
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/** One slider of the equalizer: its [value] between [min] and [max], as [valueText] says it over [name]; [spoken] is heard. */
+internal data class Fader(
+    val name: String,
+    val valueText: String,
+    val value: Float,
+    val min: Float,
+    val max: Float,
+    val spoken: String = valueText,
+) {
+    /** 0 at the bottom of the track, 1 at the top. */
+    val fraction: Float get() = if (max > min) ((value - min) / (max - min)).coerceIn(0f, 1f) else 0f
+}
+
+/** The equalizer as a desk: a fader a band with its value over it and its frequency under it, one curve through them all. */
+@Composable
+internal fun FaderDesk(
+    faders: List<Fader>,
+    onChange: (index: Int, value: Float) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    height: Dp = DESK_HEIGHT,
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(modifier.fillMaxWidth().alpha(if (enabled) 1f else GeodeGlass.DISABLED_CONTENT)) {
+        FaderLabels(faders.map { it.valueText }, strong = true)
+        Box(Modifier.fillMaxWidth().height(height)) {
+            Canvas(Modifier.fillMaxSize()) {
+                if (faders.isEmpty()) return@Canvas
+                val column = size.width / faders.size
+                val top = FADER_TOUCH.toPx() / 2f
+                val travel = size.height - 2 * top
+                val end = TRACK_END.toPx()
+                val points = faders.mapIndexed { i, f -> Offset((i + 0.5f) * column, top + (1f - f.fraction) * travel) }
+                drawLine(cs.outlineVariant, Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), 1.dp.toPx())
+                points.forEach {
+                    drawLine(cs.outlineVariant, Offset(it.x, end), Offset(it.x, size.height - end), FADER_TRACK.toPx(), StrokeCap.Round)
+                }
+                val curve = Path()
+                curve.moveTo(0f, points.first().y)
+                (points + Offset(size.width, points.last().y)).fold(Offset(0f, points.first().y)) { a, b ->
+                    val middle = (a.x + b.x) / 2f
+                    curve.cubicTo(middle, a.y, middle, b.y, b.x, b.y)
+                    b
+                }
+                drawPath(curve, cs.primary, style = Stroke(CURVE.toPx()))
+            }
+            Row(Modifier.fillMaxSize()) {
+                faders.forEachIndexed { i, fader ->
+                    FaderThumb(fader, enabled, { onChange(i, it) }, Modifier.weight(1f).fillMaxHeight())
+                }
+            }
+        }
+        FaderLabels(faders.map { it.name }, strong = false)
+    }
+}
+
+@Composable
+private fun FaderLabels(
+    texts: List<String>,
+    strong: Boolean,
+) {
+    // The faders say both, name and value.
+    Row(Modifier.fillMaxWidth().clearAndSetSemantics {}) {
+        texts.forEach { text ->
+            Text(
+                text,
+                Modifier.weight(1f),
+                style =
+                    if (strong) {
+                        MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = TABULAR_FIGURES)
+                    } else {
+                        MaterialTheme.typography.labelMedium
+                    },
+                color = if (strong) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun FaderThumb(
+    fader: Fader,
+    enabled: Boolean,
+    onChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val latest by rememberUpdatedState(fader)
+    val change by rememberUpdatedState(onChange)
+    var focused by remember { mutableStateOf(false) }
+    // The finger's own place while it drags: the value comes back snapped, and must not eat the travel.
+    var held by remember { mutableFloatStateOf(-1f) }
+    BoxWithConstraints(modifier, contentAlignment = Alignment.TopCenter) {
+        val travel = with(LocalDensity.current) { (maxHeight - FADER_TOUCH).toPx() }.coerceAtLeast(1f)
+        val move: (Float) -> Unit = { to -> change(latest.min + to.coerceIn(0f, 1f) * (latest.max - latest.min)) }
+        val drag =
+            rememberDraggableState { delta ->
+                held = ((if (held < 0f) latest.fraction else held) - delta / travel).coerceIn(0f, 1f)
+                move(held)
+            }
+        Box(
+            Modifier
+                .offset { IntOffset(0, ((1f - latest.fraction) * travel).roundToInt()) }
+                .size(FADER_TOUCH)
+                .draggable(drag, Orientation.Vertical, enabled = enabled, onDragStopped = { held = -1f })
+                .sliderKeys(enabled) { step -> move(latest.fraction + step) }
+                .onFocusChanged { focused = it.isFocused }
+                .focusable(enabled)
+                .sliderSemantics(fader.name, fader.spoken, fader.fraction, enabled, move),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier.size(THUMB_WIDTH, THUMB_HEIGHT).background(if (focused) cs.primary else cs.onBackground, RoundedCornerShape(4.dp)),
+                contentAlignment = Alignment.Center,
+            ) { Box(Modifier.size(22.dp, 2.dp).background(cs.background)) }
+        }
+    }
+}
+
+/**
+ * A round knob: drag up or right to turn it up. [fraction] is where it stands of its 270 degrees, [valueText] what that
+ * means, [name] what it turns. [dial] is its size on the screen.
+ */
+@Composable
+internal fun RoundKnob(
+    name: String,
+    valueText: String,
+    fraction: Float,
+    onTurn: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    dial: Dp = KNOB_DIAL,
+) {
+    val cs = MaterialTheme.colorScheme
+    val latest by rememberUpdatedState(fraction)
+    val turn by rememberUpdatedState(onTurn)
+    var focused by remember { mutableStateOf(false) }
+    Column(
+        modifier.alpha(if (enabled) 1f else GeodeGlass.DISABLED_CONTENT),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Canvas(
+            Modifier
+                .size(dial)
+                .pointerInput(enabled) {
+                    if (!enabled) return@pointerInput
+                    var at = 0f
+                    detectDragGestures(onDragStart = { at = latest }) { touch, by ->
+                        touch.consume()
+                        at = (at + (by.x - by.y) / KNOB_TRAVEL.toPx()).coerceIn(0f, 1f)
+                        turn(at)
+                    }
+                }.sliderKeys(enabled) { step -> turn((latest + step).coerceIn(0f, 1f)) }
+                .onFocusChanged { focused = it.isFocused }
+                .focusable(enabled)
+                .sliderSemantics(name, valueText, fraction, enabled, onTurn),
+        ) {
+            val line = KNOB_ARC.toPx()
+            val inset = line / 2f + KNOB_EDGE.toPx()
+            val box = Size(size.width - 2 * inset, size.height - 2 * inset)
+            val stroke = Stroke(line, cap = StrokeCap.Round)
+            val at = fraction.coerceIn(0f, 1f)
+            drawArc(cs.outlineVariant, KNOB_START, KNOB_SWEEP, false, Offset(inset, inset), box, style = stroke)
+            if (at > 0f) drawArc(cs.primary, KNOB_START, KNOB_SWEEP * at, false, Offset(inset, inset), box, style = stroke)
+            val face = box.width / 2f * KNOB_FACE
+            drawCircle(if (focused) cs.surfaceContainerHighest else cs.surfaceContainer, face)
+            val angle = Math.toRadians((KNOB_START + KNOB_SWEEP * at).toDouble())
+            val way = Offset(cos(angle).toFloat(), sin(angle).toFloat())
+            drawLine(cs.onBackground, center + way * (face * 0.52f), center + way * (face * 0.9f), KNOB_MARK.toPx(), StrokeCap.Round)
+        }
+        Text(
+            valueText,
+            Modifier.clearAndSetSemantics {},
+            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TABULAR_FIGURES),
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            name,
+            Modifier.clearAndSetSemantics {}.padding(bottom = GeodeSpacing.XS),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+/** A remote's or a keyboard's arrows on a fader or a knob: up and right raise it a twentieth. */
+private fun Modifier.sliderKeys(
+    enabled: Boolean,
+    onStep: (Float) -> Unit,
+): Modifier =
+    onKeyEvent { event ->
+        val step =
+            when (event.key) {
+                Key.DirectionUp -> KEY_STEP
+                Key.DirectionDown -> -KEY_STEP
+                else -> return@onKeyEvent false
+            }
+        if (enabled && event.type == KeyEventType.KeyDown) onStep(step)
+        enabled
+    }
+
+private fun Modifier.sliderSemantics(
+    name: String,
+    valueText: String,
+    fraction: Float,
+    enabled: Boolean,
+    onSet: (Float) -> Unit,
+): Modifier =
+    semantics {
+        contentDescription = name
+        stateDescription = valueText
+        progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
+        if (enabled) {
+            setProgress { target ->
+                onSet(target.coerceIn(0f, 1f))
+                true
+            }
+        } else {
+            disabled()
+        }
+    }
+
+private val DESK_HEIGHT = 264.dp
+private val FADER_TOUCH = 48.dp
+
+/** Where the track ends: under the edge of a thumb at its limit. */
+private val TRACK_END = 14.dp
+private val FADER_TRACK = 4.dp
+private val CURVE = 2.5.dp
+private val THUMB_WIDTH = 38.dp
+private val THUMB_HEIGHT = 20.dp
+private const val KEY_STEP = 0.05f
+
+private val KNOB_DIAL = 120.dp
+private val KNOB_ARC = 6.dp
+private val KNOB_EDGE = 6.dp
+private val KNOB_MARK = 4.dp
+private val KNOB_TRAVEL = 220.dp
+private const val KNOB_START = 135f
+private const val KNOB_SWEEP = 270f
+private const val KNOB_FACE = 0.76f

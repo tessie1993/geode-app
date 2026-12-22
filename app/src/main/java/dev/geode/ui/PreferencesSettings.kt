@@ -69,9 +69,8 @@ private fun cornerLabel(corner: Int): Int =
     }
 
 /**
- * Settings › Preferences › Library: the tab and the order Library opens on, and what a tap on a
- * track does. Each default is how Library behaved before the choice existed (Tracks, by title,
- * play with its list), so an existing install opens exactly as it did.
+ * Settings › Preferences › Library: the page and the order Library opens on, and what a tap on a
+ * track does.
  */
 @Composable
 internal fun LibraryChoiceRows(settings: SettingsViewModel) {
@@ -101,7 +100,7 @@ internal fun LibraryChoiceRows(settings: SettingsViewModel) {
     SettingsHint(stringResource(R.string.prefs_track_tap_hint))
 }
 
-/** Settings › Preferences › Player & mini player: the A–B loop button, and previous on the floating mini player. */
+/** Settings › Preferences › Player & mini player: the A–B loop button, and previous on the mini player. */
 @Composable
 internal fun PlayerButtonRows(settings: SettingsViewModel) {
     val general by settings.general.collectAsStateWithLifecycle()
@@ -142,6 +141,7 @@ internal fun StageIconRows(settings: SettingsViewModel) {
 
 private fun LibraryStartTab.labelRes(): Int =
     when (this) {
+        LibraryStartTab.HOME -> R.string.library_home
         LibraryStartTab.TRACKS -> R.string.library_tab_tracks
         LibraryStartTab.ALBUMS -> R.string.library_tab_albums
         LibraryStartTab.ARTISTS -> R.string.library_tab_artists

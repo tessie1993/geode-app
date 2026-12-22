@@ -33,11 +33,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.R
 import dev.geode.export.ExportRun
 import dev.geode.model.TourSpot
-import dev.geode.ui.theme.canvasCard
 import dev.geode.ui.tour.tourTarget
 
 /**
- * The bottom of Studio › Render: what a render will cover and the one Render button, then, once a
+ * The bottom of Studio › Render: the one Render button, then, once a
  * render is under way, its progress and Cancel, and once it is done, the file itself (Open, Share,
  * Show in folder). Before this the finished video was only named by a sentence in a dialog that
  * closed, so users never found what they had made.
@@ -45,7 +44,6 @@ import dev.geode.ui.tour.tourTarget
 @Composable
 internal fun RenderBar(
     exportState: State<ExportUiState>,
-    scope: @Composable (Modifier) -> Unit,
     renderLabel: String,
     canRender: Boolean,
     onRender: () -> Unit,
@@ -58,9 +56,8 @@ internal fun RenderBar(
     Column(
         modifier
             .fillMaxWidth()
-            .canvasCard(MaterialTheme.shapes.large)
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = ScreenMargin, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         when (val phase = export.phase) {
@@ -80,12 +77,7 @@ internal fun RenderBar(
             ExportPhase.Idle -> export.batch?.let { BatchSummary(it, onClearResult) }
         }
         if (!export.phase.isBusy) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                scope(Modifier.weight(1f))
-                CrystalButton(onClick = onRender, modifier = Modifier.tourTarget(TourSpot.STUDIO_RENDER), enabled = canRender) {
-                    Text(renderLabel)
-                }
-            }
+            BigButton(renderLabel, onRender, Modifier.tourTarget(TourSpot.STUDIO_RENDER), enabled = canRender)
         }
     }
 }

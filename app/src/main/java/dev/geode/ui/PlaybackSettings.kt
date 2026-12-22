@@ -25,7 +25,7 @@ import dev.geode.playback.ReplayGain
 
 private val SLEEP_TIMER_CHOICES = listOf(0, 15, 30, 45, 60)
 
-private val REPLAYGAIN_MODES =
+internal val REPLAYGAIN_MODES =
     listOf(
         ReplayGain.MODE_OFF to R.string.playback_replaygain_off,
         ReplayGain.MODE_TRACK to R.string.playback_replaygain_track,

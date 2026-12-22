@@ -185,7 +185,7 @@ private const val DUMP_TAG = "JourneyTree"
 /**
  * Taps the first clickable thing labelled [label], the way a user would look for it: by its
  * visible text, falling back to its content description. Labels repeat across the shell
- * ("Visuals" is both a nav item and a header), and only the clickable one is wanted. Scrolls it
+ * ("Looks" is both a nav item and a header), and only the clickable one is wanted. Scrolls it
  * into view first when it sits in a scrolling column.
  */
 fun ComposeTestRule.tap(label: String) = tap(hasText(label) or hasContentDescription(label))
@@ -199,6 +199,12 @@ fun ComposeTestRule.tap(what: SemanticsMatcher) {
     // performScrollTo throws when no ancestor scrolls; most of the shell doesn't.
     runCatching { node.performScrollTo() }
     node.performClick()
+}
+
+/** Settings, from the ⋮ menu every screen but Settings itself has. */
+fun ComposeTestRule.openSettings() {
+    tap("More")
+    tap("Settings")
 }
 
 /**

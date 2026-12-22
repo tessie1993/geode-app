@@ -40,7 +40,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -56,7 +55,6 @@ import dev.geode.data.Take
 import dev.geode.editor.ProjectId
 import dev.geode.export.StudioClips
 import dev.geode.geodeContainer
-import dev.geode.ui.theme.canvasCard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -117,7 +115,7 @@ internal fun MyVideosTab(
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 160.dp),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(ScreenMargin),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -177,12 +175,11 @@ private fun MyVideoCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .canvasCard(MaterialTheme.shapes.extraLarge)
             .clickable(
                 role = Role.Button,
                 onClickLabel = stringResource(R.string.my_videos_play),
                 onClick = onPlay,
-            ).padding(12.dp),
+            ),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         VideoThumbnail(item.uri)
@@ -241,7 +238,6 @@ private fun VideoThumbnail(uri: String) {
         Modifier
             .fillMaxWidth()
             .aspectRatio(16f / 9f)
-            .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {

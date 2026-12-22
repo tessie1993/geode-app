@@ -266,7 +266,7 @@ class UiTour(
 
     /**
      * Runs the TalkBack custom action [label] on the first node offering it: how the tour reaches
-     * the sheet's expand, collapse and close without a drag, as a TalkBack user does.
+     * the visual's gestures as a TalkBack user does.
      */
     fun customAction(label: String): Boolean {
         val node = nodes(hasCustomAction(label)).firstOrNull() ?: return false
@@ -440,7 +440,6 @@ class UiTour(
 
     /** What the tour can read about the app's state at this moment, for before/after rows. */
     fun state(): TourState {
-        val handle = bounds(hasContentDescription(SHEET_HANDLE))
         val selected =
             nodes(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true)).mapNotNull { node ->
                 val text = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }
@@ -449,13 +448,12 @@ class UiTour(
             }
         val live = vizPrefs().getString(LIVE_STATE_KEY, null)
         return TourState(
-            sheetTop = handle?.let { it.top / window.height.coerceAtLeast(1) },
-            panel = has(hasContentDescription(PANEL_HANDLE)),
+            options = has(hasContentDescription(FULL_SCREEN) and hasClickAction()),
             quickSettings = has(hasText(QUICK_SETTINGS_TITLE)),
             macros = has(hasContentDescription(MACROS_EDIT)),
             paywall = has(hasText(PAYWALL_RESTORE)),
-            chromeAwake = has(hasContentDescription(FULLSCREEN) and hasClickAction()),
-            miniPlayer = has(hasCustomAction(MINI_PLAYER_OPEN)),
+            chromeAwake = has(hasContentDescription(LEAVE_FULL_SCREEN) and hasClickAction()),
+            miniPlayer = has(hasClickLabel(MINI_PLAYER_OPEN)),
             recording = has(hasContentDescription(STOP_RECORDING)),
             recordSaveAsked = has(hasText(RECORD_SAVE_TITLE)),
             selected = selected.sorted(),
@@ -537,20 +535,15 @@ class UiTour(
 
         // Labels the state reads, as the app's strings have them (res/values). A rename shows up
         // as a state that never changes, which the report makes plain.
-        const val SHEET_HANDLE = "Options sheet"
-        const val PANEL_HANDLE = "Options panel edge"
-        const val SHEET_CLOSE = "Hide the options"
-        const val SHEET_EXPAND = "Show more options"
-        const val SHEET_COLLAPSE = "Show fewer options"
-        const val PANEL_WIDER = "Make the options wider"
-        const val PANEL_NARROWER = "Make the options narrower"
-        const val FULLSCREEN = "Show or hide the options"
+        const val FULL_SCREEN = "Full screen"
+        const val LEAVE_FULL_SCREEN = "Leave full screen"
+        const val TOGGLE_FULL_SCREEN = "Full screen on or off"
         const val QUICK_SETTINGS_TITLE = "Visual settings"
         const val MACROS_EDIT = "Edit and make macros"
         const val PAYWALL_RESTORE = "Restore purchase"
         const val PAYWALL_CLOSE = "Close"
         const val MINI_PLAYER_OPEN = "Open Player"
-        const val STOP_RECORDING = "Stop recording"
+        const val STOP_RECORDING = "Stop"
         const val RECORD_SAVE_TITLE = "Where should recordings be saved?"
         const val LIVE_STATE_KEY = "live_state"
         private val SCENE_ID = Regex("\"sceneId\"\\s*:\\s*\"([^\"]*)\"")
@@ -632,6 +625,12 @@ fun hasCustomAction(label: String): SemanticsMatcher =
         node.config.getOrNull(SemanticsActions.CustomActions)?.any { it.label == label } == true
     }
 
+/** Matches a node whose click TalkBack names [label]: the mini player, which has a title of its own as its text. */
+fun hasClickLabel(label: String): SemanticsMatcher =
+    SemanticsMatcher("click is labelled \"$label\"") { node ->
+        node.config.getOrNull(SemanticsActions.OnClick)?.label == label
+    }
+
 /** The window the tour measured, in pixels, with its insets. */
 data class TourWindow(
     val width: Int,
@@ -711,13 +710,12 @@ data class TourWindow(
 
 /**
  * The app's state as the tour can read it from outside: the semantics tree (which overlay is up,
- * where the sheet stands, which tab is selected) and the style on screen from the live state the
+ * whether the options are up, which tab is selected) and the style on screen from the live state the
  * app saves (`geode-viz`, `live_state`), since the visual itself says nothing to semantics.
  */
 data class TourState(
-    /** The sheet handle's top as a fraction of the window height; null when there is no sheet. */
-    val sheetTop: Float?,
-    val panel: Boolean,
+    /** The visual with its options around it, not alone on the screen. */
+    val options: Boolean,
     val quickSettings: Boolean,
     val macros: Boolean,
     val paywall: Boolean,
@@ -730,23 +728,10 @@ data class TourState(
     val paramsHash: Int,
     val resumed: Boolean,
 ) {
-    /** The sheet's height by name, from where its handle stands. */
-    val sheet: String
-        get() =
-            when {
-                panel -> "panel"
-                sheetTop == null -> "hidden"
-                sheetTop < TALL_BELOW -> "tall"
-                sheetTop < HALF_BELOW -> "half"
-                else -> "peek"
-            }
-
-    val sheetShown: Boolean get() = sheet != "hidden"
-
     /** Everything that differs from [before], in words, for the report's observed column. */
     fun changesFrom(before: TourState): List<String> =
         buildList {
-            if (sheet != before.sheet) add("sheet ${before.sheet}→$sheet")
+            if (options != before.options) add(if (options) "options shown" else "options hidden")
             if (quickSettings != before.quickSettings) add(if (quickSettings) "quick settings opened" else "quick settings closed")
             if (macros != before.macros) add(if (macros) "macros drawer opened" else "macros drawer closed")
             if (paywall != before.paywall) add(if (paywall) "paywall opened" else "paywall closed")
@@ -762,7 +747,7 @@ data class TourState(
 
     fun summary(): String =
         listOfNotNull(
-            "sheet=$sheet" + (sheetTop?.let { " (%.2f)".format(it) } ?: ""),
+            "options".takeIf { options },
             "quick settings".takeIf { quickSettings },
             "macros".takeIf { macros },
             "paywall".takeIf { paywall },
@@ -772,9 +757,4 @@ data class TourState(
             "style=$sceneId",
             "selected=$selected",
         ).joinToString(", ")
-
-    private companion object {
-        const val TALL_BELOW = 0.3f
-        const val HALF_BELOW = 0.65f
-    }
 }

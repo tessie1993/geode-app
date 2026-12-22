@@ -4,21 +4,19 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RangeSlider
@@ -48,7 +46,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -65,7 +62,6 @@ import dev.geode.data.ExportDefaults
 import dev.geode.data.ExportDestination
 import dev.geode.data.ExportFps
 import dev.geode.data.ExportPrefsStore
-import dev.geode.data.Preset
 import dev.geode.data.RenderPlay
 import dev.geode.data.StudioPrefsStore
 import dev.geode.data.Take
@@ -87,15 +83,16 @@ import dev.geode.pro.PaywallTrigger
 import dev.geode.pro.ProFeature
 import dev.geode.stage.StageView
 import dev.geode.ui.pro.PaywallViewModel
+import dev.geode.ui.theme.GeodeSpacing
+import dev.geode.ui.theme.LineIcon
 import dev.geode.ui.theme.LocalGeodeMotion
-import dev.geode.ui.theme.canvasCard
 import dev.geode.ui.tour.tourTarget
 import kotlinx.coroutines.launch
 
 /**
  * The Studio destination: two tabs, in the order a first visit meets them.
  *
- * - Render makes a video of what is playing: one scrolling stack (Source, Look, Format, Save) over
+ * - Render makes a video of what is playing: its preview, what it covers, and its format, over
  *   the sticky [RenderBar]. Free users can set it up, and Render opens the paywall (exporting is Pro);
  *   the trial renders within its limits, enforced where each render starts, in `PlayerViewModel`.
  * - My videos ([MyVideosTab]) lists everything Studio made: finished renders and recorded takes.
@@ -111,6 +108,7 @@ fun StudioHub(
     visualizerView: StageView,
     section: StudioSection,
     onSection: (StudioSection) -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val context = LocalContext.current
     val prefs = remember { StudioPrefsStore(context.geodeContainer.prefsFiles.general) }
@@ -192,12 +190,13 @@ fun StudioHub(
     )
     val renderTake = rememberTakeRender(viewModel, visualizerView, studioViewModel) { select(StudioSection.RENDER) }
     Column(Modifier.fillMaxSize()) {
-        GlowTitle(
-            stringResource(R.string.nav_studio),
-            Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
-            style = MaterialTheme.typography.titleLarge,
-        )
-        CrystalTabs(
+        ScreenHeading(stringResource(R.string.nav_studio)) {
+            ScreenMenu { pick ->
+                MenuLine(LineIcon.FOLDER.vector, stringResource(R.string.studio_open_folder)) { pick { context.showRendersFolder() } }
+                MenuLine(Icons.Filled.Settings, stringResource(R.string.nav_settings)) { pick(onOpenSettings) }
+            }
+        }
+        UnderlineTabs(
             titles =
                 listOf(
                     stringResource(R.string.studio_render),
@@ -288,19 +287,17 @@ private val studioRouteSaver =
     )
 
 /**
- * Studio › Render: one page that reads top to bottom as the questions a render asks.
+ * Studio › Render: what the video will show, then the few choices a render asks.
  *
- * - Source: what to render (the song playing, the queue, a playlist, chosen tracks; the last three
- *   are a Pro batch).
- * - Look: the look on stage, or a preset (for one song it is put on stage, so the video shows what
- *   the user sees; for a batch it is used for every track).
- * - Format: a destination (TikTok, Shorts, …) fills in its own defaults from Settings › Export, then
- *   quality, frame rate, ratio, codec, loudness and length can be changed; Pro choices carry ♛.
- * - Save: the Videos library, or a folder asked each time.
+ * - The preview and, under it, what is rendered with which look ([RenderSourceSheet]): the song playing, the queue, a
+ *   playlist or chosen tracks (the last three are a Pro batch), and the look on stage or a preset (for one song it is
+ *   put on stage, so the video shows what the user sees; for a batch it is used for every track).
+ * - Shape, size, frames and codec, one row each.
+ * - More options, folded: a destination (TikTok, Shorts, …) that fills in its own defaults from Settings › Export, the
+ *   loudness, the length and where the file goes.
  *
- * The Render button sits in [RenderBar], which always repeats the quality, frame rate and save
- * place. There are no hint paragraphs: each control says what it is. Pressing Render with a Pro
- * choice by a free user offers the paywall or a free version of the
+ * The Render button sits in [RenderBar] and names the size; ♛ on it says the choice is Pro. Pressing
+ * it with a Pro choice by a free user offers the paywall or a free version of the
  * same video (the free limits, never a dead end); a single render then asks once whether to add it
  * to My videos, unless the user told it to stop asking.
  */
@@ -330,6 +327,8 @@ internal fun StudioRenderTab(
     var length by rememberSaveable(stateSaver = RenderLengthSaver) { mutableStateOf(RenderLength()) }
     var askWhere by rememberSaveable { mutableStateOf(false) }
     var newSeed by rememberSaveable { mutableStateOf(false) }
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    var moreOpen by rememberSaveable { mutableStateOf(false) }
     var loopOpen by rememberSaveable { mutableStateOf(false) }
     var keepAsk by remember { mutableStateOf<ExportDefaults?>(null) }
     val startExport = rememberVisualizerExport(viewModel, visualizerView, studioViewModel::renderStartTried)
@@ -369,6 +368,8 @@ internal fun StudioRenderTab(
                 chosen = selection.chosenUris.map { BatchTrack(it, titles[it] ?: it.substringAfterLast('/')) },
             )
         }
+    // Presets that draw through a custom shader are left out: the offscreen export renders a scene id and its
+    // parameters, and that needs the live view's own shader state.
     val lookPresets =
         remember(presets) {
             (presets + BuiltInPresets.ALL)
@@ -403,96 +404,80 @@ internal fun StudioRenderTab(
         }
     }
 
+    val chosenAspect = ExportAspect.of(options.quality, options.ratio)
+    val proChoice = gate.blockingExportFeature(minOf(chosenAspect.width, chosenAspect.height), options.fps) != null
+    val lengthLabels = lengthLabels(loopLocked = !gate.allows(ProFeature.FULL_LENGTH_EXPORT))
+    val saveLabels = listOf(stringResource(R.string.render_save_library), stringResource(R.string.render_save_ask))
     Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f)) {
-            SettingsTabColumn {
-                item {
-                    RenderGroup(stringResource(R.string.render_group_source)) {
-                        RenderScopeChooser(
-                            scope = selection.scope,
-                            summary =
-                                if (selection.scope.isBatch) {
-                                    listOfNotNull(
-                                        selection.playlistName.takeIf { selection.scope == RenderScope.PLAYLIST },
-                                        pluralStringResource(R.plurals.render_tracks_count, batchTracks.size, batchTracks.size),
-                                    ).joinToString(" · ")
-                                } else {
-                                    player.title?.let { title -> listOfNotNull(title, player.artist).joinToString(" · ") }
-                                        ?: stringResource(R.string.render_nothing_playing)
-                                },
-                            batchLocked = !gate.allows(ProFeature.FULL_LENGTH_EXPORT),
-                            onScope = { selection = selection.copy(scope = it) },
-                            onPickPlaylist = { picking = RenderPick.PLAYLIST },
-                            onPickTracks = { picking = RenderPick.TRACKS },
-                        )
-                    }
-                }
-                item {
-                    RenderLookGroup(
-                        presets = lookPresets,
-                        lookName = selection.lookName,
-                    ) { name ->
-                        selection = selection.copy(lookName = name)
-                        // One song renders what is on stage, so the chosen preset goes on stage.
-                        if (!selection.scope.isBatch) lookPresets.firstOrNull { it.name == name }?.let(viewModel::applyPreset)
-                    }
-                }
-                item {
-                    RenderGroup(stringResource(R.string.render_group_play)) {
-                        RenderChipRow {
-                            RenderChip(stringResource(R.string.render_play_same), !newSeed) { newSeed = false }
-                            RenderChip(stringResource(R.string.render_play_new), newSeed) { newSeed = true }
-                        }
-                    }
-                }
-                item {
-                    RenderFormatGroup(
-                        destination = destination,
-                        onDestination = { d ->
-                            destinationName = d.name
-                            options = store.loadFor(d)
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+            RenderPreview(viz.sceneId, player.isPlaying, player.hasMedia, viewModel::togglePlayPause)
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .wrapContentWidth(Alignment.CenterHorizontally)
+                    .widthIn(max = OPTIONS_MAX)
+                    .padding(vertical = GeodeSpacing.S),
+                verticalArrangement = Arrangement.spacedBy(GeodeSpacing.S),
+            ) {
+                RenderSourceRow(
+                    title =
+                        when (selection.scope) {
+                            RenderScope.CURRENT_TRACK -> player.title ?: stringResource(R.string.render_nothing_playing)
+                            RenderScope.PLAYLIST -> selection.playlistName ?: renderScopeLabel(selection.scope)
+                            else -> renderScopeLabel(selection.scope)
                         },
-                        options = options,
-                        update = update,
-                        gate = gate,
+                    subtitle =
+                        listOfNotNull(
+                            pluralStringResource(R.plurals.render_tracks_count, batchTracks.size, batchTracks.size)
+                                .takeIf { selection.scope.isBatch },
+                            selection.lookName
+                                ?: stringResource(
+                                    R.string.render_current_look_named,
+                                    remember(viz.sceneId) { sceneDisplayLabel(viz.sceneId) },
+                                ),
+                        ).joinToString(" · "),
+                    onClick = { choosing = true },
+                )
+                RenderVideoOptions(options, update)
+                FoldRow(
+                    stringResource(R.string.render_more_options),
+                    listOfNotNull(
+                        lengthLabels[if (length.segment) 1 else 0].takeUnless { selection.scope.isBatch },
+                        saveLabels[if (askWhere) 1 else 0].takeUnless { selection.scope.isBatch },
+                    ).joinToString(" · "),
+                    moreOpen,
+                    onToggle = { moreOpen = !moreOpen },
+                )
+                if (moreOpen) {
+                    RenderDestination(destination) { d ->
+                        destinationName = d.name
+                        options = store.loadFor(d)
+                    }
+                    RenderSoundOptions(options, update)
+                    ChoiceRow(
+                        stringResource(R.string.render_group_play),
+                        listOf(stringResource(R.string.render_play_same), stringResource(R.string.render_play_new)),
+                        if (newSeed) 1 else 0,
+                        { newSeed = it == 1 },
                     )
-                }
-                if (!selection.scope.isBatch) {
-                    item {
+                    if (!selection.scope.isBatch) {
                         RenderLengthGroup(
                             length = length,
+                            labels = lengthLabels,
                             onLength = { length = it },
                             trackDurationMs = player.durationMs,
-                            loopLocked = !gate.allows(ProFeature.FULL_LENGTH_EXPORT),
                             onLoop = { loopOpen = true },
                         )
-                    }
-                    item {
-                        RenderGroup(stringResource(R.string.render_group_save)) {
-                            RenderChipRow {
-                                RenderChip(stringResource(R.string.render_save_library), !askWhere) { askWhere = false }
-                                RenderChip(stringResource(R.string.render_save_ask), askWhere) { askWhere = true }
-                            }
-                        }
+                        ChoiceRow(stringResource(R.string.render_group_save), saveLabels, if (askWhere) 1 else 0, { askWhere = it == 1 })
                     }
                 }
             }
         }
         RenderBar(
             exportState = export,
-            scope = { modifier ->
-                Text(
-                    stringResource(
-                        R.string.render_summary,
-                        exportQualityLabel(options.quality),
-                        fpsLabels()[ExportFps.options.indexOf(options.fps).coerceAtLeast(0)],
-                        stringResource(if (askWhere) R.string.render_save_ask else R.string.render_save_library),
-                    ),
-                    modifier = modifier,
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            },
-            renderLabel = stringResource(R.string.render_button),
+            renderLabel =
+                stringResource(R.string.render_in, exportQualityLabel(options.quality)) +
+                    if (proChoice) stringResource(R.string.render_pro_mark) else "",
             canRender = if (selection.scope.isBatch) batchTracks.isNotEmpty() else player.hasMedia,
             onRender = render@{
                 if (selection.scope.isBatch) {
@@ -517,6 +502,29 @@ internal fun StudioRenderTab(
             },
             onCancel = studioViewModel::cancelExport,
             onClearResult = studioViewModel::resetExportState,
+        )
+    }
+    if (choosing) {
+        RenderSourceSheet(
+            scope = selection.scope,
+            batchLocked = !gate.allows(ProFeature.FULL_LENGTH_EXPORT),
+            presets = lookPresets,
+            lookName = selection.lookName,
+            onScope = { scope ->
+                selection = selection.copy(scope = scope)
+                choosing = false
+                when (scope) {
+                    RenderScope.PLAYLIST -> picking = RenderPick.PLAYLIST
+                    RenderScope.CHOSEN_TRACKS -> picking = RenderPick.TRACKS
+                    RenderScope.CURRENT_TRACK, RenderScope.PLAY_QUEUE -> Unit
+                }
+            },
+            onLook = { name ->
+                selection = selection.copy(lookName = name)
+                // One song renders what is on stage, so the chosen preset goes on stage.
+                if (!selection.scope.isBatch) lookPresets.firstOrNull { it.name == name }?.let(viewModel::applyPreset)
+            },
+            onDismiss = { choosing = false },
         )
     }
     if (loopOpen) ExportHost(viewModel, visualizerView) { loopOpen = false }
@@ -592,37 +600,23 @@ private fun RenderKeepProjectDialog(
     )
 }
 
-/**
- * Format: a destination first (its own defaults from Settings › Export fill everything in), then
- * every option on its own. Choices beyond the free tier carry ♛ but stay selectable: Render offers
- * the paywall or a free version, so a free user can see what Pro would give.
- */
+/** What the video is for: each fills every option in with its own defaults from Settings › Export. */
 @Composable
-private fun RenderFormatGroup(
+private fun RenderDestination(
     destination: ExportDestination?,
     onDestination: (ExportDestination) -> Unit,
-    options: ExportDefaults,
-    update: (ExportDefaults) -> Unit,
-    gate: FeatureGate,
 ) {
-    // One ♛ for the group: 4K and frame rates above the free cap stay selectable (Render then offers
-    // the paywall or a free version), so the mark says "something here is Pro", not which chip.
-    val proInside = !gate.allows(ProFeature.EXPORT_4K) || !gate.allows(ProFeature.EXPORT_60FPS)
-    val title = stringResource(R.string.render_group_format) + if (proInside) stringResource(R.string.render_pro_mark) else ""
-    RenderGroup(title) {
-        OptionLabel(stringResource(R.string.render_destination))
-        RenderChipRow {
-            ExportDestination.entries.forEach { d ->
-                val label = d.preset?.let { stringResource(it.nameRes) } ?: stringResource(R.string.render_destination_custom)
-                RenderChip(label, destination == d) { onDestination(d) }
-            }
-        }
-        RenderVideoOptions(options, update)
-        RenderSoundOptions(options, update)
-    }
+    ChoiceBand(
+        stringResource(R.string.render_destination),
+        ExportDestination.entries.map { d ->
+            d.preset?.let { stringResource(it.nameRes) } ?: stringResource(R.string.render_destination_custom)
+        },
+        selected = ExportDestination.entries.indexOf(destination),
+        onSelect = { onDestination(ExportDestination.entries[it]) },
+    )
 }
 
-/** Which picker the Render bar's scope menu has open. */
+/** Which picker the source sheet has opened. */
 private enum class RenderPick { PLAYLIST, TRACKS }
 
 /**
@@ -650,49 +644,6 @@ private val RenderSelectionSaver =
         },
     )
 
-/**
- * The look a render uses: the current one (null) or a preset. For one song the preset is put on
- * stage, so the video is what the user sees; a batch uses it for every track. Presets that draw
- * through a custom shader are left out: the offscreen export renders a scene id
- * and its parameters, and that needs the live view's own shader state.
- */
-@Composable
-private fun RenderLookGroup(
-    presets: List<Preset>,
-    lookName: String?,
-    onLook: (String?) -> Unit,
-) {
-    var open by remember { mutableStateOf(false) }
-    RenderGroup(stringResource(R.string.render_group_look)) {
-        Box {
-            CrystalButton(filled = false, compact = true, onClick = { open = true }) {
-                Text(lookName ?: stringResource(R.string.render_look_current))
-                Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
-            }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.render_look_current)) },
-                    onClick = {
-                        open = false
-                        onLook(null)
-                    },
-                    modifier = Modifier.semantics { selected = lookName == null },
-                )
-                presets.forEach { preset ->
-                    DropdownMenuItem(
-                        text = { Text(preset.name) },
-                        onClick = {
-                            open = false
-                            onLook(preset.name)
-                        },
-                        modifier = Modifier.semantics { selected = preset.name == lookName },
-                    )
-                }
-            }
-        }
-    }
-}
-
 /** Whole track, or a segment picked as fractions of the track (so it survives a track change). */
 internal data class RenderLength(
     val segment: Boolean = false,
@@ -711,37 +662,37 @@ private val RenderLengthSaver =
         restore = { RenderLength(it[0] as Boolean, it[1] as Float, it[2] as Float) },
     )
 
-/** Format's picture options: quality, frame rate, ratio and codec. */
+/** The picture: its shape, size, frame rate and codec. */
 @Composable
 private fun RenderVideoOptions(
     options: ExportDefaults,
     update: (ExportDefaults) -> Unit,
 ) {
-    OptionLabel(stringResource(R.string.export_quality))
-    RenderChipRow {
-        ExportQuality.entries.forEach { q ->
-            RenderChip(exportQualityLabel(q), options.quality == q) { update(options.copy(quality = q)) }
-        }
-    }
+    ChoiceRow(
+        stringResource(R.string.render_shape),
+        ExportRatio.entries.map { it.label },
+        options.ratio.ordinal,
+        { update(options.copy(ratio = ExportRatio.entries[it])) },
+    )
+    ChoiceRow(
+        stringResource(R.string.render_size),
+        ExportQuality.entries.map { exportQualityLabel(it) },
+        options.quality.ordinal,
+        { update(options.copy(quality = ExportQuality.entries[it])) },
+    )
     if (options.quality == ExportQuality.UHD4K) OptionHint(stringResource(R.string.export_4k_fallback))
-    OptionLabel(stringResource(R.string.export_frame_rate))
-    RenderChipRow {
-        ExportFps.options.zip(fpsLabels()).forEach { (fps, label) ->
-            RenderChip(label, options.fps == fps) { update(options.copy(fps = fps)) }
-        }
-    }
-    OptionLabel(stringResource(R.string.export_aspect_ratio))
-    RenderChipRow {
-        ExportRatio.entries.forEach { r ->
-            RenderChip(r.label, options.ratio == r) { update(options.copy(ratio = r)) }
-        }
-    }
-    OptionLabel(stringResource(R.string.export_codec))
-    RenderChipRow {
-        ExportCodec.entries.forEach { c ->
-            RenderChip(exportCodecLabel(c), options.codec == c) { update(options.copy(codec = c)) }
-        }
-    }
+    ChoiceRow(
+        stringResource(R.string.render_frames),
+        ExportFps.options.map { it.toString() },
+        ExportFps.options.indexOf(options.fps),
+        { update(options.copy(fps = ExportFps.options[it])) },
+    )
+    ChoiceRow(
+        stringResource(R.string.render_codec),
+        ExportCodec.entries.map { exportCodecLabel(it) },
+        options.codec.ordinal,
+        { update(options.copy(codec = ExportCodec.entries[it])) },
+    )
     val hevcEncoder = remember { ExportCodec.hasEncoder(ExportCodec.HEVC.mimeType) }
     if (!hevcEncoder) OptionHint(stringResource(R.string.export_codec_no_hevc))
 }
@@ -751,15 +702,22 @@ private fun RenderSoundOptions(
     options: ExportDefaults,
     update: (ExportDefaults) -> Unit,
 ) {
-    OptionLabel(stringResource(R.string.export_loudness_target))
-    RenderChipRow {
-        LoudnessTarget.entries.forEach { target ->
-            RenderChip(stringResource(target.labelRes), options.loudnessTargetId == target.id) {
-                update(options.copy(loudnessTargetId = target.id))
-            }
-        }
-    }
+    ChoiceBand(
+        stringResource(R.string.export_loudness_target),
+        LoudnessTarget.entries.map { stringResource(it.labelRes) },
+        LoudnessTarget.entries.indexOfFirst { it.id == options.loudnessTargetId },
+        { update(options.copy(loudnessTargetId = LoudnessTarget.entries[it].id)) },
+    )
 }
+
+/** Whole song, part, loop. The loop is Pro and says so. */
+@Composable
+private fun lengthLabels(loopLocked: Boolean): List<String> =
+    listOf(
+        stringResource(R.string.export_whole_track),
+        stringResource(R.string.export_segment),
+        stringResource(R.string.render_length_loop) + if (loopLocked) stringResource(R.string.render_pro_mark) else "",
+    )
 
 /**
  * Length: the whole song, a part of it, or a loop. Loop is the long-form render (a short seamless
@@ -768,63 +726,44 @@ private fun RenderSoundOptions(
 @Composable
 private fun RenderLengthGroup(
     length: RenderLength,
+    labels: List<String>,
     onLength: (RenderLength) -> Unit,
     trackDurationMs: Long,
-    loopLocked: Boolean,
     onLoop: () -> Unit,
 ) {
-    RenderGroup(stringResource(R.string.export_length)) {
-        RenderChipRow {
-            if (trackDurationMs > 0) {
-                RenderChip(stringResource(R.string.export_whole_track), !length.segment) { onLength(length.copy(segment = false)) }
-                RenderChip(stringResource(R.string.export_segment), length.segment) { onLength(length.copy(segment = true)) }
-            }
-            val crown = if (loopLocked) stringResource(R.string.render_pro_mark) else ""
-            RenderChip(stringResource(R.string.render_length_loop) + crown, selected = false, onClick = onLoop)
-        }
-        if (trackDurationMs > 0) {
-            if (length.segment) {
-                RangeSlider(
-                    value = length.start..length.end,
-                    onValueChange = { r -> onLength(length.copy(start = r.start, end = r.endInclusive)) },
+    ChoiceRow(
+        stringResource(R.string.export_length),
+        labels,
+        if (length.segment) 1 else 0,
+        { if (it == LOOP) onLoop() else onLength(length.copy(segment = it == 1)) },
+    )
+    if (trackDurationMs > 0 && length.segment) {
+        RangeSlider(
+            value = length.start..length.end,
+            onValueChange = { r -> onLength(length.copy(start = r.start, end = r.endInclusive)) },
+            modifier = Modifier.padding(horizontal = ScreenMargin),
+        )
+        val part = LongArray(3)
+        OptionHint(
+            if (!RenderPlanNative.exportRangeOf(length.start, length.end, trackDurationMs, part)) {
+                stringResource(R.string.export_segment_hint, (RenderPlanNative.exportRangeMinMs() / 1000).toInt())
+            } else {
+                stringResource(
+                    R.string.export_segment_summary,
+                    formatClock(part[0]),
+                    formatClock(part[2]),
+                    formatClock(part[1]),
                 )
-                val part = LongArray(3)
-                OptionHint(
-                    if (!RenderPlanNative.exportRangeOf(length.start, length.end, trackDurationMs, part)) {
-                        stringResource(R.string.export_segment_hint, (RenderPlanNative.exportRangeMinMs() / 1000).toInt())
-                    } else {
-                        stringResource(
-                            R.string.export_segment_summary,
-                            formatClock(part[0]),
-                            formatClock(part[2]),
-                            formatClock(part[1]),
-                        )
-                    },
-                )
-            }
-        }
+            },
+        )
     }
 }
 
-/**
- * A Render section: a Title Small heading on a plain card, the owner's look (no overline, no glow).
- */
-@Composable
-private fun RenderGroup(
-    title: String,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .canvasCard(MaterialTheme.shapes.extraLarge)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        ProText(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
-        content()
-    }
-}
+/** Where [lengthLabels] puts the loop. */
+private const val LOOP = 2
+
+/** The options never stretch past this on a tablet, so a choice stays near its name. */
+private val OPTIONS_MAX = 640.dp
 
 /** A label that may carry ♛. TalkBack reads ♛ as "black chess queen", so it says "Pro" instead. */
 @Composable
@@ -839,51 +778,11 @@ internal fun ProText(
 }
 
 @Composable
-private fun OptionLabel(text: String) {
-    Text(text, style = MaterialTheme.typography.labelMedium)
-}
-
-@Composable
 private fun OptionHint(text: String) {
-    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-/**
- * Every option row wraps instead of scrolling sideways. A horizontally scrolled row started at its
- * left end, so on a phone the selected chip (YouTube, 60 fps, "Leave as-is") sat off-screen.
- */
-@Composable
-private fun RenderChipRow(content: @Composable () -> Unit) {
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) { content() }
-}
-
-@Composable
-private fun RenderChip(
-    label: String,
-    selected: Boolean,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        enabled = enabled,
-        label = { ProText(label) },
+    Text(
+        text,
+        Modifier.padding(horizontal = ScreenMargin),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
-
-// The frame-rate chips' labels ("24 fps", "25 fps", …).
-@Composable
-internal fun fpsLabels(): List<String> =
-    ExportFps.options.map { fps ->
-        when (fps) {
-            24 -> stringResource(R.string.export_fps_24)
-            25 -> stringResource(R.string.export_fps_25)
-            30 -> stringResource(R.string.export_fps_30)
-            50 -> stringResource(R.string.export_fps_50)
-            else -> stringResource(R.string.export_fps_60)
-        }
-    }

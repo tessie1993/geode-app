@@ -164,7 +164,6 @@ starfield: midGain
 supershape: midGain
 terra_glacier: midGain
 terra_isles: midGain
-terra_moon: midGain
 terra_wire: midGain
 truchet_knot: midGain
 truchet_maze: midGain

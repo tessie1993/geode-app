@@ -315,7 +315,7 @@ class Stage(
 
     fun recordStop() = StageNative.stageRecordStop(handle)
 
-    /** True when no tee is open or waiting to open, and for a stage that is gone: the recorder and session may be freed. */
+    /** True when no tee is open or waiting to open, by a stage still ending after [close] too: the recorder and session may be freed. */
     val recordClosed: Boolean get() = StageNative.stageRecordClosed(handle)
 
     fun exportSceneFactory(sceneId: String): SceneFactory {

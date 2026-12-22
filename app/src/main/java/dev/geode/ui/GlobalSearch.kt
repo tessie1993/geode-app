@@ -6,13 +6,17 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -26,12 +30,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -39,6 +47,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.R
 import dev.geode.engine.bridge.TagsNative
 import dev.geode.model.QueueTrack
+import dev.geode.ui.theme.GeodeRadius
+import dev.geode.ui.theme.GeodeSpacing
 import dev.geode.ui.theme.StoneIcon
 import dev.geode.ui.theme.StoneIconArt
 import kotlinx.coroutines.delay
@@ -157,12 +167,13 @@ fun SearchScreen(
                         Modifier
                             .weight(1f)
                             .focusRequester(searchFocus),
-                    placeholder = { Text(stringResource(R.string.search_placeholder)) },
+                    placeholder = { Text(stringResource(R.string.search_placeholder), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingIcon = { StoneIconArt(StoneIcon.SEARCH, contentDescription = null) },
                     singleLine = true,
                 )
                 IconButton(onClick = onClose) { StoneIconArt(StoneIcon.CLOSE, stringResource(R.string.search_close)) }
             }
-            LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = GeodeSpacing.S)) {
                 if (debounced.isBlank()) {
                     item {
                         Text(
@@ -180,34 +191,20 @@ fun SearchScreen(
                             )
                         }
                         items(trackResults, key = { "t:${it.uri}" }) { t ->
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        viewModel.playFrom(
-                                            trackResults.map { r -> QueueTrack(r.uri, r.title, r.subtitle) },
-                                            t.uri,
-                                        )
-                                        onClose()
-                                    },
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                                    Text(t.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    if (t.subtitle.isNotBlank()) {
-                                        Text(
-                                            t.subtitle,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
+                            SearchRow(
+                                title = t.title,
+                                detail = t.subtitle,
+                                onClick = {
+                                    viewModel.playFrom(trackResults.map { r -> QueueTrack(r.uri, r.title, r.subtitle) }, t.uri)
+                                    onClose()
+                                },
+                                leading = { TrackArtwork(t.uri, Modifier.size(ROW_ART), corner = GeodeRadius.Small, decodeSize = ROW_ART) },
+                                trailing = {
+                                    IconButton(onClick = { viewModel.enqueue(t.uri) }) {
+                                        StoneIconArt(StoneIcon.QUEUE, stringResource(R.string.action_add_to_queue))
                                     }
-                                }
-                                IconButton(onClick = { viewModel.enqueue(t.uri) }) {
-                                    StoneIconArt(StoneIcon.QUEUE, stringResource(R.string.action_add_to_queue))
-                                }
-                            }
+                                },
+                            )
                         }
                     }
                     if (playlistResults.isNotEmpty()) {
@@ -218,25 +215,15 @@ fun SearchScreen(
                             )
                         }
                         items(playlistResults, key = { "p:${it.name}" }) { pl ->
-                            Column(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        libraryViewModel.playPlaylist(pl.name)
-                                        onClose()
-                                    }.padding(vertical = 8.dp),
-                            ) {
-                                Text(pl.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(
-                                    pluralStringResource(
-                                        R.plurals.track_count,
-                                        pl.trackUris.size,
-                                        pl.trackUris.size,
-                                    ),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                            SearchRow(
+                                title = pl.name,
+                                detail = pluralStringResource(R.plurals.track_count, pl.trackUris.size, pl.trackUris.size),
+                                onClick = {
+                                    libraryViewModel.playPlaylist(pl.name)
+                                    onClose()
+                                },
+                                leading = { SearchRowIcon(StoneIcon.LIBRARY) },
+                            )
                         }
                     }
                     if (presetResults.isNotEmpty()) {
@@ -247,14 +234,14 @@ fun SearchScreen(
                             )
                         }
                         items(presetResults) { p ->
-                            Text(
-                                p.name,
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        viewModel.applyPreset(p)
-                                        onClose()
-                                    }.padding(vertical = 8.dp),
+                            SearchRow(
+                                title = p.name,
+                                detail = remember(p.sceneId) { sceneDisplayLabel(p.sceneId) },
+                                onClick = {
+                                    viewModel.applyPreset(p)
+                                    onClose()
+                                },
+                                leading = { SearchRowIcon(StoneIcon.VISUALIZER) },
                             )
                         }
                     }
@@ -262,7 +249,7 @@ fun SearchScreen(
                         item {
                             Text(
                                 stringResource(R.string.search_no_results, debounced),
-                                Modifier.padding(vertical = 16.dp),
+                                Modifier.padding(vertical = 16.dp).semantics { liveRegion = LiveRegionMode.Polite },
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -286,3 +273,56 @@ private fun SearchHeading(
         color = MaterialTheme.colorScheme.primary,
     )
 }
+
+/** One result, drawn as Library draws a track: a picture or icon, the name, a quiet second line, then its action. */
+@Composable
+private fun SearchRow(
+    title: String,
+    detail: String,
+    onClick: () -> Unit,
+    leading: @Composable () -> Unit,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.small)
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = SEARCH_ROW_HEIGHT)
+            .padding(vertical = GeodeSpacing.XS),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(GeodeSpacing.M),
+    ) {
+        leading()
+        Column(Modifier.weight(1f)) {
+            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (detail.isNotBlank()) {
+                Text(
+                    detail,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        trailing?.invoke()
+    }
+}
+
+/** What stands where a track's artwork does, so every result's name starts on one line. */
+@Composable
+private fun SearchRowIcon(icon: StoneIcon) {
+    Box(
+        Modifier
+            .size(ROW_ART)
+            .clip(RoundedCornerShape(GeodeRadius.Small))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+        contentAlignment = Alignment.Center,
+    ) {
+        StoneIconArt(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+private val ROW_ART = 44.dp
+private val SEARCH_ROW_HEIGHT = 56.dp

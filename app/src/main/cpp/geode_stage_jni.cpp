@@ -80,9 +80,14 @@ Java_dev_geode_engine_bridge_StageNative_stageResume(JNIEnv*, jobject, jlong sta
     geode_stage_resume(stageOf(stage));
 }
 
-JNIEXPORT void JNICALL
+JNIEXPORT jlong JNICALL
 Java_dev_geode_engine_bridge_StageNative_stageRedraw(JNIEnv*, jobject, jlong stage) {
-    geode_stage_redraw(stageOf(stage));
+    return static_cast<jlong>(geode_stage_redraw(stageOf(stage)));
+}
+
+JNIEXPORT jlong JNICALL
+Java_dev_geode_engine_bridge_StageNative_stageRedrawnSequence(JNIEnv*, jobject, jlong stage) {
+    return static_cast<jlong>(geode_stage_redrawn_sequence(stageOf(stage)));
 }
 
 JNIEXPORT void JNICALL

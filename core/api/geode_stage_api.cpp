@@ -35,6 +35,7 @@ static_assert(static_cast<int>(stage::Kind::View) == GEODE_STAGE_KIND_VIEW && st
 static_assert(stage::kFrameLiquidChanged == GEODE_FRAME_LIQUID_CHANGED);
 static_assert(stage::kFrameErrorChanged == GEODE_FRAME_ERROR_CHANGED);
 static_assert(stage::kFrameDirectorMoment == GEODE_FRAME_DIRECTOR_MOMENT && stage::kFrameStillReady == GEODE_FRAME_STILL_READY);
+static_assert(stage::kFrameRedrawn == GEODE_FRAME_REDRAWN);
 
 namespace {
 
@@ -301,14 +302,15 @@ void geode_stage_resume(geode_stage* s) {
     onThread(s, "geode_stage_resume", [](StageThread& t) { t.setPaused(false); });
 }
 
-void geode_stage_redraw(geode_stage* s) {
-    onThread(s, "geode_stage_redraw", [](StageThread& t) { t.redraw(); });
+long long geode_stage_redraw(geode_stage* s) {
+    int64_t sequence = 0;
+    onThread(s, "geode_stage_redraw", [&](StageThread& t) { sequence = t.redraw(); });
+    return sequence;
 }
 
-int geode_stage_redraw_sync(geode_stage* s) {
-    bool applied = false;
-    onThread(s, "geode_stage_redraw_sync", [&](StageThread& t) { applied = t.redrawAndWait(); });
-    return applied ? 1 : 0;
+long long geode_stage_redrawn_sequence(const geode_stage* s) {
+    const std::shared_ptr<Stage> stage = find(s);
+    return stage ? stage->thread->redrawnSequence() : 0;
 }
 
 void geode_stage_set_cap(geode_stage* s, float cap_fps) {

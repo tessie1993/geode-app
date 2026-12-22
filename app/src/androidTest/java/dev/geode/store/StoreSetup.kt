@@ -203,7 +203,9 @@ internal class StoreStage(
             if (closeOnScreen()) compose.onAllNodes(CLOSE).onFirst().performClick() else customAction(HIDE_OPTIONS)
             SystemClock.sleep(HIDE_SETTLE_MS)
             if (!closeOnScreen()) {
-                SystemClock.sleep(CHROME_FADE_MS)
+                // The fade's timer runs on the compose rule's clock, which a real sleep does not move.
+                compose.mainClock.advanceTimeBy(CHROME_FADE_MS)
+                SystemClock.sleep(HIDE_SETTLE_MS)
                 return
             }
         }

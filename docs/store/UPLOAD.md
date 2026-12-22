@@ -116,7 +116,7 @@ exist as repository secrets, delete them there once the environment has them.)
 | Console page | Fill from |
 |---|---|
 | Grow users › Store presence › Main store listing: name, short and full description | `fastlane/metadata/android/en-US/title.txt`, `short_description.txt`, `full_description.txt` |
-| Same page › Graphics: icon, feature graphic (with alt text), screenshots | `fastlane/metadata/android/en-US/images/icon.png`, `fastlane/metadata/android/en-US/images/featureGraphic.png`; screenshots from your device, shot list in [LISTING.md](LISTING.md) |
+| Same page › Graphics: icon, feature graphic (with alt text), screenshots | `fastlane/metadata/android/en-US/images/icon.png`, `fastlane/metadata/android/en-US/images/featureGraphic.png`; screenshots in `phoneScreenshots`, `sevenInchScreenshots` and `tenInchScreenshots` beside them, order and alt text in [LISTING.md](LISTING.md) |
 | Store settings: category, tags, contact email, website | [LISTING.md](LISTING.md) › Play Console fields |
 | App content › everything, Data safety included | [APP-CONTENT.md](APP-CONTENT.md) |
 | App content › Foreground service permissions (one video per type, unlisted on YouTube) | [permissions.md](permissions.md) |

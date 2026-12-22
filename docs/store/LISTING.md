@@ -34,46 +34,41 @@ characters.
 
 ## Screenshots
 
-None can be made in the cloud session (no device, no emulator, local Gradle is off limits, and
-the one Compose preview in the code is the Performance settings page). They come from your
-device. `StoreShotsTest` already takes this exact set from the free app with a demo track; the
-workflow that ran it is not in the repository, so run it yourself (not tried in this session):
+The set is in `fastlane/metadata/android/en-US/images/` (`phoneScreenshots`,
+`sevenInchScreenshots`, `tenInchScreenshots`), captured 2026-12-22 from the free app on an
+emulator by `.github/workflows/store-assets.yml`: Actions › Store assets › Run workflow, once it is
+on main. It runs at the Saver render quality, because High and Balanced time out without a GPU,
+and the app's controls stay over the full-screen visuals. Pictures from a real phone at High would
+look better. Take the set again after any change to the app's look.
 
-```bash
-./gradlew :app:connectedDebugAndroidTest \
-  -Pandroid.testInstrumentationRunnerArguments.class=dev.geode.store.StoreShotsTest \
-  -Pandroid.testInstrumentationRunnerArguments.storeshots=1 \
-  -Pandroid.testInstrumentationRunnerArguments.storeForm=phone
-python3 tools/store_assets_collect.py <folder with raw/shots-phone>   # checks sizes
-```
-
-Or by hand, in this order. Play shows the first three most, so they carry the visual, the choice
-and the player's own evidence that music is playing. Captions are optional; if you add them,
+Upload in this order. Play shows the first three most. Captions are optional; if you add them,
 Play wants them under 20% of the image, with no "best", "new", "free" or "download now".
 
-| # | Screen | State | Caption |
+| File | Sets | Caption | Alt text (140 characters at most) |
 |---|---|---|---|
-| 1 | Visuals, full screen, nothing over it | Neon Chrome Sea, music playing | 3D visuals that move with your music |
-| 2 | Visuals › Styles | Nebula Dust behind the sheet; Pro badges left visible | 333 visual styles |
-| 3 | Visuals, full screen | Nebula Dust | Every drum hit, note and drop |
-| 4 | Visuals › Customize | Terra Ridge | Shape every look |
-| 5 | Visuals, full screen | Terra Ridge | Fly through 3D scenes |
-| 6 | Player | A track playing, artwork showing | A full music player |
-| 7 | Studio › Render | The playing song as the source | Make music videos (Pro) |
-| 8 | Visuals › Presets | Bulb Classic | More than 700 presets |
+| `01-visual-neon-chrome-sea` | all | 3D visuals that move with your music | Glowing neon flower rising over a rippling chrome sea in purple, pink and cyan |
+| `02-styles` | phone, 7-inch | 333 visual styles | Styles list open on the Nebula family, over a drifting green nebula |
+| `04-customize` | all | Shape every look | Customize page with quick knobs, look and shape tabs, over a red mountain landscape |
+| `05-visual-terrain` | all | Fly through 3D scenes | Red mountain ridges under a glowing sun, with the music controls below |
+| `06-player` | phone | A full music player | Music player with a song playing, a seek bar, shuffle and repeat |
+| `07-studio-render` | all | Make music videos (Pro) | Studio page set to render the playing song as a 1080p video |
+| `08-presets` | all | More than 700 presets | Presets list with Save look and Import, over a 3D fractal |
+
+Left out on purpose: Nebula Dust full screen (too dim and blurry small), the Player on tablets
+(half the screen is empty), and Styles on the 10-inch tablet (the emulator timed out).
 
 Every style above is one a free user keeps (your rule of 2026-11-11). Use your own or
-licence-free music with artwork you may show. Clean status bar: full battery and signal, no
-notifications.
+licence-free music with artwork you may show if you retake any. Clean status bar: full battery and
+signal, no notifications.
 
 | Set | Size | Count | Play's rule |
 |---|---|---|---|
-| Phone | 1080 x 1920 portrait | 8 | 2 to 8; PNG without alpha or JPEG; at least 4 at 1080 px for recommendation slots |
-| 7-inch tablet | 1920 x 1080 | 8 | at least 4; 16:9 or 9:16; sides 1080 to 7680 px |
-| 10-inch tablet | 2560 x 1440 | 8 | same |
+| Phone | 1080 x 1920 portrait | 7 | 2 to 8; PNG without alpha or JPEG; at least 4 at 1080 px for recommendation slots |
+| 7-inch tablet | 1920 x 1080 | 6 | at least 4; 16:9 or 9:16; sides 1080 to 7680 px |
+| 10-inch tablet | 2560 x 1440 | 5 | same |
 
 Without a tablet, `adb shell wm size 1920x1080` (and `wm density`) on the phone gives the tablet
-layouts, as the old workflow did; `adb shell wm size reset` afterwards. Tablet sets are not
+layouts, as the workflow does; `adb shell wm size reset` afterwards. Tablet sets are not
 required to publish, only two screenshots are.
 
 Graphics already in `fastlane/.../images`: icon 512 x 512 PNG with alpha, feature graphic
@@ -95,7 +90,7 @@ unlisted, ads off, the visuals within the first 10 seconds, and music you hold t
 | Website, phone | optional | a website is recommended by Play |
 | Privacy policy URL | `https://beatrealms3d.pages.dev/privacy-policy` | required, also in App content |
 | Feature graphic alt text | BeatRealms 3D wordmark beside a glowing neon eye made of sound waves, over purple equalizer bars | 140 characters at most |
-| Screenshot alt text | the Screen and State columns above, one sentence each | |
+| Screenshot alt text | the last column of the screenshot table above | 140 characters at most |
 | Ads, App access, Content rating, Target audience, Data safety and the rest of App content | [APP-CONTENT.md](APP-CONTENT.md) | |
 | Foreground service permissions | [permissions.md](permissions.md) | |
 | Countries, Pro price | yours | |

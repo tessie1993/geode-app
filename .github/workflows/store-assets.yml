@@ -47,11 +47,6 @@ on:
         default: "0"
         required: true
 
-  # TEMPORARY: a workflow that is not on main yet cannot be started by hand. Removed before merge.
-  push:
-    branches: [c/project-thread-auverv]
-    paths: [.github/workflows/store-assets.yml]
-
 permissions:
   contents: read
 
@@ -284,38 +279,3 @@ jobs:
             echo "$problems"
             exit 1
           fi
-
-  # TEMPORARY, with the push trigger: puts the captures on this branch for review.
-  commit:
-    name: Commit the captures
-    needs: capture
-    if: ${{ !cancelled() && github.event_name == 'push' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.ref_name }}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: store-assets-*
-          path: ${{ runner.temp }}/assets
-      - run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP/assets"; find . -type f | head -100
-          images="$GITHUB_WORKSPACE/fastlane/metadata/android/en-US/images"
-          for pair in phone:phoneScreenshots tablet7:sevenInchScreenshots tablet10:tenInchScreenshots; do
-            src=$(find . -type d -path "*/screenshots/${pair%%:*}" | head -1)
-            [ -n "$src" ] || continue
-            mkdir -p "$images/${pair##*:}"
-            cp "$src"/*.png "$images/${pair##*:}/"
-          done
-          cd "$GITHUB_WORKSPACE"
-          git add fastlane
-          git diff --cached --quiet && { echo "nothing captured"; exit 0; }
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Store: screenshots captured from the app on the emulator"
-          git push origin "HEAD:$GITHUB_REF_NAME"

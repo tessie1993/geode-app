@@ -1,8 +1,12 @@
+// Google's mirror of Maven Central comes before it, here and in build-logic. Central answers 429 to busy
+// shared addresses such as GitHub's runners, and Gradle then fails instead of asking the next repository.
+// Central stays for what the mirror does not have yet.
 pluginManagement {
     includeBuild("build-logic")
 
     repositories {
         google()
+        maven("https://maven-central.storage-download.googleapis.com/maven2") { name = "Google mirror of Maven Central" }
         mavenCentral()
         gradlePluginPortal()
     }
@@ -19,6 +23,7 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
+        maven("https://maven-central.storage-download.googleapis.com/maven2") { name = "Google mirror of Maven Central" }
         mavenCentral()
     }
 }

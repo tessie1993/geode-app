@@ -43,7 +43,8 @@ parts you like.
 ### 2. Everyday music player (days 2 and 3)
 
 1. In **Library**, look through Tracks, Albums, Artists, Playlists and Folders, and search for a song.
-2. Play an album. Try shuffle, repeat and the queue. Tap the heart on a song.
+2. Play an album. Try shuffle, repeat and the queue. Tap the heart on a song, and save
+   the queue as a playlist.
 3. Turn the screen off and listen for ten minutes. Use the controls on the lock screen.
 4. Set a **Sleep timer** (Settings › Playback) and try the **Equalizer** (Settings › Sound &
    equalizer).
@@ -56,10 +57,14 @@ parts you like.
 1. In **Visuals**, swipe sideways to change style. Open **Styles** and pick a few without a PRO badge.
 2. Double tap the visual to hide and show the options. Turn the phone sideways and back.
 3. Try quiet music, loud music, and something with drums.
-4. Watch for ten minutes. Does the phone get hot, or the picture stutter? If so, choose **Balanced** or
+4. Open the gear on the visual and make sure **Auto** is on, then play the same song twice. Auto directs the
+   camera and motion to the song, and each play should be a new take. Without Pro it directs the first minute of
+   each song.
+5. Watch for ten minutes. Does the phone get hot, or the picture stutter? If so, choose **Balanced** or
    **Saver** in Settings › Performance and compare.
 
-*Tell us:* which style is your favourite? Does the picture feel like it follows the music? Name your phone and
+*Tell us:* which style is your favourite? Did drums, quiet parts and the big
+moments of the song show in the picture, or did it feel random? Did Auto suit the song? Name your phone and
 the Performance mode if it stuttered or got hot.
 
 ### 4. Make it yours (days 5 to 7)

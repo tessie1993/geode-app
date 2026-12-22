@@ -25,7 +25,7 @@ description; "title weighs most, the full description is indexed" is ASO vendors
 Left out on purpose: live wallpaper (searched, but the app has none), MilkDrop, Winamp and any
 streaming service's name (other products), spectrum analyzer (not what this is), VJ, trippy,
 psychedelic (autocomplete for them leads elsewhere), and "free", "no ads", "best" in the title
-or short description (Play's policy). "Visualizer" appears 6 times in 3970 characters. Competitors
+or short description (Play's policy). "Visualizer" appears 6 times in 3997 characters. Competitors
 use the word 2 to 15 times, and the two that lead "music visualizer" have the shortest
 descriptions (about 165 words), so there is no case for more.
 

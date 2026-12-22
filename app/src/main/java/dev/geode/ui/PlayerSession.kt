@@ -148,7 +148,10 @@ class PlayerSession internal constructor(
 
     val externalAudio: StateFlow<ExternalAudioState> get() = captureController.externalAudio
 
-    fun setMicEnabled(enabled: Boolean): CaptureFailure? = captureController.setMicEnabled(enabled)
+    fun setMicEnabled(
+        enabled: Boolean,
+        onOpened: () -> Unit = {},
+    ): CaptureFailure? = captureController.setMicEnabled(enabled, onOpened)
 
     fun stopExternalAudio() = captureController.stopExternalAudio()
 

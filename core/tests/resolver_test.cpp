@@ -26,6 +26,7 @@
 #include <string>
 #include <vector>
 
+#include "sound/PlayerSignals.hpp"
 #include "viz/resolver/Resolver.hpp"
 #include "sound/Harmony.hpp"
 #include "viz/panel/CustomizeMap.hpp"
@@ -463,6 +464,60 @@ void testDirectorForExport() {
     check(director::liveAmount(true, false, -1, true) == 0.0f, "free gets no taste from a position before the song");
 }
 
+// The song playing now, analysed ahead: the director drives nothing without it.
+geode::viz::songmap::MapPtr analysedSong() {
+    auto map = std::make_shared<geode::viz::songmap::Map>();
+    map->durationMs = 300'000;
+    for (int i = 0; i < 4; ++i) {
+        geode::viz::songmap::Section s;
+        s.startMs = 30'000 * i;
+        s.id = i % 2;
+        s.energy = i % 2 == 0 ? 0.3f : 0.9f;
+        s.valence = i % 2 == 0 ? -0.4f : 0.6f;
+        s.gems.fill(1.0f / 9.0f);
+        map->sections.push_back(s);
+    }
+    return map;
+}
+
+// The director works from an analysed track only: live, the one the app's own player plays; in an export, its own.
+void testDirectorNeedsTheSong() {
+    using geode::signal::SettingsLatch;
+    namespace director = geode::viz::director;
+    namespace songmap = geode::viz::songmap;
+    namespace player = geode::sound::player;
+    const songmap::MapPtr song = analysedSong();
+    director::setGlobal(true, 1.0f, 5);
+    SettingsLatch live;
+    check(live.latch(false).director.amount == 0.0f, "a track not analysed yet is not directed");
+    songmap::setLive(song);
+    check(live.latch(false).director.amount == 0.0f, "nor one whose place in it is not known");
+    songmap::tell(31'000.0, false, 1.0f);
+    const EngineSettings on = live.latch(false);
+    check(on.director.amount == 1.0f && on.songMap == song && on.songMs == 31'000.0, "an analysed one is, from where it is");
+    player::setPlayerIsSource(false);
+    check(live.latch(false).director.amount == 0.0f, "another app's audio is not the player's track");
+    player::setPlayerIsSource(true);
+    player::setMicSource(player::GainSource::kMic);
+    check(live.latch(false).director.amount == 0.0f, "nor is the mic while the player stands");
+    songmap::tell(31'000.0, true, 1.0f);
+    check(live.latch(false).director.amount == 1.0f, "a mic layered over the playing track leaves it directed");
+    player::setMicSource(player::GainSource::kNone);
+
+    SettingsLatch pinned;
+    pinned.pinSong(song, 1000);
+    check(live.latch(false).songMs >= 31'000.0 && !pinned.pinned(), "a latch that is not pinned takes no song");
+    pinned.pinForExport(true, 10'000);
+    check(pinned.latch(false, 1.0).director.amount == 0.0f, "an export of a track not analysed is not directed, whatever plays");
+    pinned.pinSong(song, 40'000);
+    pinned.pinSeed(99);
+    songmap::setLive(nullptr);
+    const EngineSettings e = pinned.latch(false, 2.5);
+    check(e.director.amount == 1.0f && e.songMap == song && e.songMs == 42'500.0, "an export hears its own song from where its range is");
+    check(e.director.seed == 99 && pinned.directorSeed() == 99, "and can be another play of it");
+    director::setGlobal(false, 0.0f, 0);
+}
+
 // A pinned latch (an export, #350) keeps the macro bank, the hand mask and the director it
 // was pinned with while every process global flips each frame; a live latch follows
 // the globals. Reduced motion is the renderer's own and passes through either way.
@@ -473,12 +528,16 @@ void testLatchPinnedAgainstGlobals() {
     const std::uint32_t whole = hand::kAll;
     macrobank::setGlobal(knobs);
     hand::setGlobal(whole, true);
+    const auto song = analysedSong();
+    geode::viz::songmap::setLive(song);
+    geode::viz::songmap::tell(1000.0, true, 1.0f);
     // The live free taste has run out (amount 0), but a 30 s free export is still directed throughout.
     director::setGlobal(true, 0.0f, 42);
     SettingsLatch pinned;
     check(!pinned.pinned(), "a latch starts live");
     const std::uint32_t mask = pinned.pinForExport(false, 30'000);
     check(pinned.pinned(), "pinForExport pins the latch");
+    pinned.pinSong(song, 0);
     check(mask == whole, "the pin hands back the hand mask it pinned");
     SettingsLatch live;
     bool held = true;
@@ -508,8 +567,10 @@ void testLatchPinnedAgainstGlobals() {
     director::setGlobal(true, 1.0f, 7);
     SettingsLatch longFree;
     longFree.pinForExport(false, 120'000);
+    longFree.pinSong(song, 0);
     check(longFree.latch(false).director.amount == 0.0f, "a free export past the taste is not directed, even mid-taste live");
     director::setGlobal(false, 0.0f, 0);
+    geode::viz::songmap::setLive(nullptr);
 }
 
 // Same inputs, same bits: params and camera moves, over 600 frames
@@ -1489,6 +1550,8 @@ void testDirectorLeavesTheBankAlone() {
     macrobank::setGlobal(mine);
     const auto before = macrobank::global();
     geode::viz::director::setGlobal(true, 1.0f, 77);
+    geode::viz::songmap::setLive(analysedSong());
+    geode::viz::songmap::tell(0.0, true, 1.0f);
     SettingsLatch live;
     auto r = std::make_unique<Resolver>();
     configureRich(*r);
@@ -1507,6 +1570,7 @@ void testDirectorLeavesTheBankAlone() {
     for (float v : r->director().axes()) turned = turned || v != 0.0f;
     check(turned, "and turned its own axes");
     check(untouched && macrobank::global() == before && *macrobank::global() == mine, "the user's bank is exactly as set");
+    geode::viz::songmap::setLive(nullptr);
     geode::viz::director::setGlobal(false, 0.0f, 0);
     macrobank::setGlobal(macrobank::defaultBank());
 }
@@ -1727,6 +1791,7 @@ int main() {
     testReducedMotionOnce();
     testPinnedAgainstGlobals();
     testDirectorForExport();
+    testDirectorNeedsTheSong();
     testLatchPinnedAgainstGlobals();
     testDeterministic();
     testSafetyLast();

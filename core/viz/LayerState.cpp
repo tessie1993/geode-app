@@ -216,8 +216,10 @@ bool Follower::poll(Layer& out) {
     return true;
 }
 
-void Follower::pin() {
-    pinnedLayer_ = get();
+void Follower::pin() { pin(get()); }
+
+void Follower::pin(const Layer& layer) {
+    pinnedLayer_ = normalized(layer);
     pinned_ = true;
     pinDirty_ = true;
 }

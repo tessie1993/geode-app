@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Android 11 and below (auto backup). Presets, playlists, the track library
      and preferences are worth restoring; the crash file is device-local debug
-     output. The app no longer keeps an analysis cache: the "analysis" exclude
-     stays for old installs that may still hold one. -->
+     output. "song-maps" holds the Auto Director's analysed songs
+     (SongAnalyser), made again from the tracks when missing. -->
 <full-backup-content>
     <exclude
         domain="file"
-        path="analysis" />
+        path="song-maps" />
     <exclude
         domain="file"
         path="crash-latest.txt" />

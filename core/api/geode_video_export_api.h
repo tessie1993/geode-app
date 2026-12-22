@@ -44,6 +44,10 @@ GEODE_API void geode_video_export_set_underlay(geode_video_export*, const uint32
    placement 0 or rgba NULL: these frames carry none. */
 GEODE_API void geode_video_export_set_mark(geode_video_export*, const uint8_t* rgba, int tile_w, int tile_h,
                                            int placement, int corner);
+/* Which play of the song is rendered; neither set, the live one as it is. take_path (null or "": none): a recording's
+   take (geode_take_find), whose look, changes and seed then stand in for the look and the seed set here. new_seed: a play
+   nobody has seen, another one each time. 0 when the take cannot be read. */
+GEODE_API int  geode_video_export_set_play(geode_video_export*, const char* take_path, int new_seed);
 
 /* The audio track, already encoded: the finished transcode `job` (geode_export_audio_api.h, state done), whose
    samples and format are read out here, and the scratch file its samples sit in (opened here, closed by destroy).

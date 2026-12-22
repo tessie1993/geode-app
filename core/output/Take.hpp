@@ -26,7 +26,7 @@ enum Field : int {
     kTuning,        // floats; empty: the engine's defaults
     kReactions,     // '1' and the routes, or empty for the style's own
     kReducedMotion, // '1' or '0'
-    kTransition,    // milliseconds, a space, the transition's id
+    kTransition,    // milliseconds, a space, the transition's id, both as the last change of style played
     kBank,          // macrobank::encode
     kPalettes,      // palette::encode, empty for none
     kDirector,      // the amount the director drove with, a space, its reach

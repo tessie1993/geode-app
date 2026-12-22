@@ -308,6 +308,8 @@ Scene* Renderer::resolveActiveScene() {
             switchTransitionMs_ = transition_choice::eventMs(frameTransitionDurationMs_, autoSwitch_.automatic(), event,
                                                              frameGrid_.known ? frameGrid_.beatSeconds : 0.0f, frameSettings_.reducedMotion);
         }
+        playedTransitionId_ = cuts ? frameTransitionId_ : switchTransitionId_;
+        playedTransitionMs_ = cuts ? frameTransitionDurationMs_ : switchTransitionMs_;
         // A style not yet proven on this driver is guarded from its first draw however it was built: a drop's warm the
         // drop did not use, an Auto hold a newer request replaced, a spare kept from earlier (arm touches nothing for one
         // proven, armed or drawn by the user's own shader).

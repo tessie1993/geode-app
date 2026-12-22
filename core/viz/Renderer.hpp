@@ -146,6 +146,10 @@ public:
     // The frame just drawn: the style on screen ("" before the first) and the settings it was latched with. Render thread.
     std::string drawnSceneId() const { return activeScene_ ? activeScene_->id() : std::string(); }
     const signal::EngineSettings& drawnSettings() const { return frameSettings_; }
+    // How the last change of style was made, as played rather than as asked: "random" drawn, Auto's own length. "" before
+    // the first. Render thread.
+    const std::string& playedTransitionId() const { return playedTransitionId_; }
+    int64_t playedTransitionMs() const { return playedTransitionMs_; }
     // Customize › Layers is process-wide (viz/LayerState, geode_layer_set): every renderer follows it.
     // An export pins the layer it started with (geode_viz_set_offscreen), so a live edit during a
     // background render never reaches the video; off follows the store again. Any thread.
@@ -725,6 +729,8 @@ private:
     // draws one per change, warmed ahead as nextRandomTransition_, and an automatic change fades longer.
     std::string switchTransitionId_ = kFirstTransitionId;
     int64_t switchTransitionMs_ = kFirstTransitionMs;
+    std::string playedTransitionId_;
+    int64_t playedTransitionMs_ = 0;
     std::string nextRandomTransition_;
     uint64_t transitionRng_ = 0;
     uint64_t seenAutoMark_ = 0;

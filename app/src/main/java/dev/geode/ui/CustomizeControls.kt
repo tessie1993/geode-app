@@ -1,6 +1,5 @@
 package dev.geode.ui
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
@@ -201,27 +200,9 @@ private fun PanelPiece(
             ProGated(lockKey, label) { ReactionsSection(p, reactions, handMask, vm::editReactions, vm::rerollReactions) }
         }
         "@transition_style" -> TransitionPicker(viz.transitionId, host.viewModel::setTransitionId)
-        "@envelopes" -> {
-            val adsrs by vm.adsrs.collectAsStateWithLifecycle()
-            ProGated(lockKey, label) {
-                Column {
-                    for (i in 0 until ModCatalog.count("envelopes")) {
-                        AdsrCard(index = i, adsrs = adsrs, onChange = { field, value -> vm.setAdsr(i, field, value) })
-                    }
-                }
-            }
-        }
-        "@waves" -> {
-            val lfos by vm.lfos.collectAsStateWithLifecycle()
-            ProGated(lockKey, label) {
-                Column {
-                    TapButton(text) { vm.randomizeWaves() }
-                    for (i in 0 until ModCatalog.count("waves")) {
-                        ModulatorCard(index = i, lfos = lfos, onChange = { field, value -> vm.setLfo(i, field, value) })
-                    }
-                }
-            }
-        }
+        // Drawn by nothing until the matrix screens land; the modulation itself keeps playing.
+        "@envelopes" -> Unit
+        "@waves" -> ProGated(lockKey, label) { TapButton(text) { vm.randomizeWaves() } }
         "@layers" -> ProGated(lockKey, label) { LayersPage() }
         "@shader_code" -> ProGated(lockKey, label) { ShaderCodePage(host) }
         "@art_palette" -> {

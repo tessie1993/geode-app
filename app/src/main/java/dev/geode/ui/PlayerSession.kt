@@ -251,7 +251,6 @@ class PlayerSession internal constructor(
             scope,
         )
 
-    val adsrs: StateFlow<String> get() = modulation.adsrs
     val handMask: StateFlow<Int> get() = modulation.handMask
     val paramHistory: StateFlow<ParamHistoryState> get() = modulation.history
 
@@ -745,8 +744,8 @@ class PlayerSession internal constructor(
                         val m = modulation
                         liveLook(
                             _vizState.value,
-                            m.lfos.value,
-                            m.adsrs.value,
+                            m.matrix.value,
+                            "",
                             m.reactions.value,
                             container.soundInput.value.value.soundTuning,
                             SystemMotion.isReduced(application.contentResolver),

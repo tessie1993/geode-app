@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <string>
 
+#include "viz/modulation/ModCatalog.hpp"
 #include "viz/modulation/ModMatrixDocument.hpp"
 
 using namespace geode::viz;
@@ -137,9 +138,38 @@ void wavesForTheRandomiser() {
     check(d.rowCount() == 0, "a wave with no target leaves no row");
 }
 
+// A picker's names are the ones a saved matrix carries.
+void theCatalogNamesWhatIsSaved() {
+    const std::string& catalog = modcatalog::text();
+    const auto named = [&catalog](const char* kind, int ordinal, const std::string& name) {
+        check(catalog.find(std::string(kind) + "|" + std::to_string(ordinal) + "|" + name + "|") != std::string::npos,
+              std::string(kind) + " lists " + name);
+    };
+    for (int i = 0; i < 6; ++i) {
+        mm::Document d;
+        set(d, mm::Edit::LfoSet, 0, static_cast<int>(mm::LfoParam::Kind), static_cast<float>(i % 5));
+        set(d, mm::Edit::LfoSet, 0, static_cast<int>(mm::LfoParam::Mode), static_cast<float>(i % 3));
+        set(d, mm::Edit::LfoSet, 0, static_cast<int>(mm::LfoParam::Feel), static_cast<float>(i % 3));
+        mm::Document shaped = d;
+        set(shaped, mm::Edit::LfoSet, 0, static_cast<int>(mm::LfoParam::Shape), static_cast<float>(i));
+        const std::string text = mm::writeMatrix(shaped);
+        const auto first = [&text](const std::string& key) {
+            const size_t at = text.find("\"" + key + "\":\"") + key.size() + 4;
+            return text.substr(at, text.find('"', at) - at);
+        };
+        const float kind = lfoField(shaped, 0, mm::LfoParam::Kind);
+        named("lfoKind", static_cast<int>(kind), first("kind"));
+        named("lfoMode", i % 3, first("mode"));
+        named("lfoFeel", i % 3, first("feel"));
+        named("lfoShape", i, first("shape"));
+        check(mm::writeMatrix(mm::readMatrix(text)) == text, "every choice reads back");
+    }
+}
+
 }  // namespace
 
 int main() {
+    theCatalogNamesWhatIsSaved();
     textRoundTrips();
     readingForgives();
     savedWavesKeepTheirMotion();

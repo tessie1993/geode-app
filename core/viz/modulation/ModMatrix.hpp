@@ -19,6 +19,22 @@ inline constexpr float kMinHz = 1.0f / 60.0f;  // one cycle a minute
 inline constexpr float kMaxHz = 30.0f;
 inline constexpr float kMaxAmount = 1.5f;
 
+// Every float field's reach: what an edit is held to and what the editor's sliders span.
+struct Range {
+    float min;
+    float max;
+};
+inline constexpr Range kHzRange{kMinHz, kMaxHz};
+inline constexpr Range kBeatsRange{0.0625f, 32.0f};
+inline constexpr Range kUnitRange{0.0f, 1.0f};
+inline constexpr Range kBendRange{-1.0f, 1.0f};
+inline constexpr Range kDelayRange{0.0f, 10.0f};
+inline constexpr Range kSmoothRange{0.0f, 2.0f};
+inline constexpr Range kStageRange{0.0f, 5.0f};
+inline constexpr Range kReleaseRange{0.0f, 10.0f};
+inline constexpr Range kThresholdRange{0.01f, 1.0f};
+inline constexpr Range kAmountRange{-kMaxAmount, kMaxAmount};
+
 struct ShapePoint {
     float x = 0.0f;      // 0..1 along the cycle
     float y = 0.0f;      // 0..1

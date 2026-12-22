@@ -28,17 +28,24 @@ void geode_mod_state_load(const char* lfos, const char* adsrs, const char* react
 } catch (...) {
 }
 
-void geode_mod_state_lfo_set(int slot, int field, float value) try {
+void geode_mod_state_matrix_edit(int op, int index, int field, float value) try {
     auto& s = modstate::shared();
     std::lock_guard<std::mutex> lock(s.lock);
-    s.state.setLfo(slot, field, value);
+    s.state.editMatrix(op, index, field, value);
 } catch (...) {
 }
 
-void geode_mod_state_adsr_set(int slot, int field, float value) try {
+void geode_mod_state_matrix_shape(int lfo, const float* points, int count) try {
     auto& s = modstate::shared();
     std::lock_guard<std::mutex> lock(s.lock);
-    s.state.setAdsr(slot, field, value);
+    s.state.setShape(lfo, points, count);
+} catch (...) {
+}
+
+void geode_mod_state_matrix_load(const char* matrix) try {
+    auto& s = modstate::shared();
+    std::lock_guard<std::mutex> lock(s.lock);
+    s.state.loadMatrix(text(matrix));
 } catch (...) {
 }
 
@@ -62,8 +69,8 @@ int geode_mod_state_text(int which, char* out, int capacity) try {
     auto& s = modstate::shared();
     std::lock_guard<std::mutex> lock(s.lock);
     switch (which) {
-        case GEODE_MOD_STATE_LFOS: return geode::api::textOut(s.state.lfos(), out, capacity);
-        case GEODE_MOD_STATE_ADSRS: return geode::api::textOut(s.state.adsrs(), out, capacity);
+        case GEODE_MOD_STATE_LFOS: return geode::api::textOut(s.state.matrix(), out, capacity);
+        case GEODE_MOD_STATE_ADSRS: return geode::api::textOut(std::string(), out, capacity);
         case GEODE_MOD_STATE_REACTIONS: return geode::api::textOut(s.state.reactions().value_or(std::string()), out, capacity);
         case GEODE_MOD_STATE_KEEP: return geode::api::textOut(s.state.keep(), out, capacity);
         default: return geode::api::textOut(std::string(), out, capacity);

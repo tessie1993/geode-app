@@ -24,22 +24,6 @@ static_assert(kModeNames.size() == static_cast<size_t>(LfoMode::OneShot) + 1);
 static_assert(kFeelNames.size() == static_cast<size_t>(BeatFeel::Dotted) + 1);
 static_assert(kShapeNames.size() == static_cast<size_t>(ShapePreset::ExpDown) + 1);
 
-// One float field's range. The defaults are the structs' own.
-struct Range {
-    float min;
-    float max;
-};
-constexpr Range kHzRange{kMinHz, kMaxHz};
-constexpr Range kBeatsRange{0.0625f, 32.0f};
-constexpr Range kUnit{0.0f, 1.0f};
-constexpr Range kBend{-1.0f, 1.0f};
-constexpr Range kDelayRange{0.0f, 10.0f};
-constexpr Range kSmoothRange{0.0f, 2.0f};
-constexpr Range kStageRange{0.0f, 5.0f};
-constexpr Range kReleaseRange{0.0f, 10.0f};
-constexpr Range kThresholdRange{0.01f, 1.0f};
-constexpr Range kAmountRange{-kMaxAmount, kMaxAmount};
-
 // Holds `into` when the value is no number.
 void set(float& into, double value, Range r) {
     if (std::isfinite(value)) into = static_cast<float>(std::clamp(value, static_cast<double>(r.min), static_cast<double>(r.max)));
@@ -135,7 +119,7 @@ void readLfo(geode::viz::modmatrix::LfoConfig& c, const Value& o) {
     set(c.hz, numberOf(o, "hz"), kHzRange);
     set(c.beats, numberOf(o, "beats"), kBeatsRange);
     enumOf(c.feel, o, "feel", kFeelNames);
-    set(c.phase, numberOf(o, "phase"), kUnit);
+    set(c.phase, numberOf(o, "phase"), kUnitRange);
     set(c.delay, numberOf(o, "delay"), kDelayRange);
     set(c.rise, numberOf(o, "rise"), kDelayRange);
     set(c.smooth, numberOf(o, "smooth"), kSmoothRange);
@@ -159,11 +143,11 @@ void readEnv(EnvConfig& c, const Value& o) {
     set(c.attack, numberOf(o, "attack"), kStageRange);
     set(c.hold, numberOf(o, "hold"), kStageRange);
     set(c.decay, numberOf(o, "decay"), kStageRange);
-    set(c.sustain, numberOf(o, "sustain"), kUnit);
+    set(c.sustain, numberOf(o, "sustain"), kUnitRange);
     set(c.release, numberOf(o, "release"), kReleaseRange);
-    set(c.attackCurve, numberOf(o, "attackCurve"), kBend);
-    set(c.decayCurve, numberOf(o, "decayCurve"), kBend);
-    set(c.releaseCurve, numberOf(o, "releaseCurve"), kBend);
+    set(c.attackCurve, numberOf(o, "attackCurve"), kBendRange);
+    set(c.decayCurve, numberOf(o, "decayCurve"), kBendRange);
+    set(c.releaseCurve, numberOf(o, "releaseCurve"), kBendRange);
     triggerOf(c.trigger, o, "trigger");
     set(c.threshold, numberOf(o, "threshold"), kThresholdRange);
     triggerOf(c.gate, o, "gate");
@@ -469,7 +453,7 @@ void edit(Document& doc, Edit op, int index, int field, float value) {
                 case LfoParam::Feel:
                     if (const int i = ordinalOf(value, static_cast<int>(kFeelNames.size())); i >= 0) c.feel = static_cast<BeatFeel>(i);
                     break;
-                case LfoParam::Phase: set(c.phase, value, kUnit); break;
+                case LfoParam::Phase: set(c.phase, value, kUnitRange); break;
                 case LfoParam::Delay: set(c.delay, value, kDelayRange); break;
                 case LfoParam::Rise: set(c.rise, value, kDelayRange); break;
                 case LfoParam::Smooth: set(c.smooth, value, kSmoothRange); break;
@@ -492,11 +476,11 @@ void edit(Document& doc, Edit op, int index, int field, float value) {
                 case EnvParam::Attack: set(c.attack, value, kStageRange); break;
                 case EnvParam::Hold: set(c.hold, value, kStageRange); break;
                 case EnvParam::Decay: set(c.decay, value, kStageRange); break;
-                case EnvParam::Sustain: set(c.sustain, value, kUnit); break;
+                case EnvParam::Sustain: set(c.sustain, value, kUnitRange); break;
                 case EnvParam::Release: set(c.release, value, kReleaseRange); break;
-                case EnvParam::AttackCurve: set(c.attackCurve, value, kBend); break;
-                case EnvParam::DecayCurve: set(c.decayCurve, value, kBend); break;
-                case EnvParam::ReleaseCurve: set(c.releaseCurve, value, kBend); break;
+                case EnvParam::AttackCurve: set(c.attackCurve, value, kBendRange); break;
+                case EnvParam::DecayCurve: set(c.decayCurve, value, kBendRange); break;
+                case EnvParam::ReleaseCurve: set(c.releaseCurve, value, kBendRange); break;
                 case EnvParam::Trigger:
                     if (finite) c.trigger = ordinalOf(value, kReactSourceCount);
                     break;

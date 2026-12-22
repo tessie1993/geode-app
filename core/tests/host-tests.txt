@@ -514,13 +514,7 @@ reaction_text_test | stub | core/tests/reaction_text_test.cpp core/viz/modulatio
 mod_document_test | stub | core/tests/mod_document_test.cpp core/viz/modulation/ModDocument.cpp core/viz/modulation/ModCatalog.cpp \
     core/api/geode_modulation_api.cpp core/util/Json.cpp core/viz/modulation/ReactionText.cpp core/viz/modulation/ModTargets.cpp \
     core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp \
-    core/viz/modulation/Lfo.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/modulation/VisualSafety.cpp | core/tests/mod_catalog_music.txt
-# Which wave and envelope controls Customize shows (core/viz/panel/ModControls).
-mod_controls_test | stub | core/tests/mod_controls_test.cpp core/viz/panel/ModControls.cpp \
-    core/api/geode_mod_controls_api.cpp core/viz/modulation/ModDocument.cpp core/viz/modulation/ModCatalog.cpp core/util/Json.cpp \
-    core/viz/modulation/ReactionText.cpp core/viz/modulation/ModTargets.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp \
-    core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp core/viz/modulation/Lfo.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp \
-    core/viz/modulation/VisualSafety.cpp |
+    core/viz/modulation/Lfo.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/modulation/VisualSafety.cpp core/viz/modulation/ModMatrix.cpp core/viz/modulation/ModMatrixDocument.cpp | core/tests/mod_catalog_music.txt
 # The Event Responder (core/viz/modulation/Responder, ReactionText's response lines, api/geode_responder_api): every row
 # starts off, a parameter response fades in, holds and fades out through the matrix, every Nth, chance and cooldown,
 # a seeded chance that replays, Beat and Bar only with a beat heard, beat-unit envelopes idle at tempo 0, the five new
@@ -555,7 +549,7 @@ mod_state_test | stub-mt | core/tests/mod_state_test.cpp core/viz/modulation/Mod
     core/api/geode_modulation_api.cpp core/viz/modulation/ModDocument.cpp core/viz/modulation/ModCatalog.cpp core/util/Json.cpp \
     core/viz/panel/CustomizeMap.cpp core/viz/panel/ParamRandomizer.cpp core/viz/modulation/ReactionText.cpp core/viz/modulation/ModTargets.cpp \
     core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp \
-    core/viz/modulation/Lfo.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/modulation/VisualSafety.cpp |
+    core/viz/modulation/Lfo.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/modulation/VisualSafety.cpp core/viz/modulation/ModMatrix.cpp core/viz/modulation/ModMatrixDocument.cpp |
 
 # The mappable modulators (core/viz/modulation/ModMatrix): LFOs and envelopes as sources, rows onto many parameters.
 mod_matrix_test | stub | core/tests/mod_matrix_test.cpp core/viz/modulation/ModMatrix.cpp core/viz/modulation/Reactions.cpp \

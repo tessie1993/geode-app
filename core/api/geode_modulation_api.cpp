@@ -6,6 +6,8 @@
 #include "api/geode_text_out.hpp"
 #include "viz/modulation/ModCatalog.hpp"
 #include "viz/modulation/ModDocument.hpp"
+#include "viz/modulation/ModMatrixDocument.hpp"
+#include "viz/modulation/ModMatrixDocument.hpp"
 #include "viz/modulation/ModTargets.hpp"
 #include "viz/modulation/ReactionText.hpp"
 
@@ -20,10 +22,16 @@ namespace {
 
 namespace viz = geode::viz;
 
-static_assert(viz::kLfoValues == GEODE_MOD_LFO_VALUES);
-static_assert(static_cast<int>(viz::LfoField::Moment) == GEODE_MOD_LFO_MOMENT);
-static_assert(viz::kAdsrValues == GEODE_MOD_ADSR_VALUES);
-static_assert(static_cast<int>(viz::AdsrField::Target) == GEODE_MOD_ADSR_TARGET);
+namespace mm = geode::viz::modmatrix;
+
+static_assert(mm::kLfos == GEODE_MATRIX_LFOS && mm::kEnvs == GEODE_MATRIX_ENVS && mm::kRows == GEODE_MATRIX_ROWS);
+static_assert(mm::kMaxPoints == GEODE_MATRIX_SHAPE_POINTS);
+static_assert(mm::kLfoParams == GEODE_MATRIX_LFO_VALUES && static_cast<int>(mm::LfoParam::Shape) == GEODE_MATRIX_LFO_SHAPE);
+static_assert(mm::kEnvParams == GEODE_MATRIX_ENV_VALUES && static_cast<int>(mm::EnvParam::Track) == GEODE_MATRIX_ENV_TRACK);
+static_assert(mm::kRowValues == GEODE_MATRIX_ROW_VALUES && static_cast<int>(mm::RowParam::AuxInvert) == GEODE_MATRIX_ROW_AUX_INVERT);
+static_assert(static_cast<int>(mm::Edit::RouteSet) == GEODE_MATRIX_EDIT_ROUTE_SET);
+static_assert(static_cast<int>(mm::Edit::Clear) == GEODE_MATRIX_EDIT_CLEAR);
+static_assert(2 * mm::kLfos + mm::kEnvs == GEODE_MATRIX_LIVE_VALUES);
 static_assert(viz::kRouteValues == GEODE_MOD_ROUTE_VALUES);
 static_assert(static_cast<int>(viz::RouteField::ReleaseSeconds) == GEODE_MOD_ROUTE_RELEASE_SECONDS);
 static_assert(static_cast<int>(viz::ReactionEdit::RouteSet) == GEODE_MOD_EDIT_ROUTE_SET);
@@ -35,17 +43,7 @@ std::string_view view(const char* s) { return s ? std::string_view(s) : std::str
 
 std::string text(const char* s) { return s ? std::string(s) : std::string(); }
 
-ModDocument withLfos(const char* lfos) {
-    ModDocument doc;
-    doc.readLfos(view(lfos));
-    return doc;
-}
-
-ModDocument withAdsrs(const char* adsrs) {
-    ModDocument doc;
-    doc.readAdsrs(view(adsrs));
-    return doc;
-}
+mm::Document matrixOf(const char* matrix) { return mm::readDocument(view(matrix), {}); }
 
 }  // namespace
 
@@ -57,14 +55,8 @@ const char* geode_mod_catalog_text(void) try {
     return nullptr;
 }
 
-int geode_mod_lfos_read(const char* lfos, char* out, int capacity) try {
-    return textOut(withLfos(lfos).lfosText(), out, capacity);
-} catch (...) {
-    return textOut(std::string(), out, capacity);
-}
-
-int geode_mod_adsrs_read(const char* adsrs, char* out, int capacity) try {
-    return textOut(withAdsrs(adsrs).adsrsText(), out, capacity);
+int geode_mod_matrix_read(const char* lfos, const char* adsrs, char* out, int capacity) try {
+    return textOut(mm::writeMatrix(mm::readDocument(view(lfos), view(adsrs))), out, capacity);
 } catch (...) {
     return textOut(std::string(), out, capacity);
 }
@@ -91,42 +83,77 @@ int geode_mod_hand_load(const char* reactions, int has_mask, int saved_mask) try
     return 0;
 }
 
-int geode_mod_lfo_values(const char* lfos, int slot, const char* style_id, float* out, int capacity) try {
-    return withLfos(lfos).lfoValues(slot, text(style_id), out, capacity);
+int geode_mod_matrix_lfo_values(const char* matrix, int lfo, float* out, int capacity) try {
+    return mm::lfoValues(matrixOf(matrix), lfo, out, capacity);
 } catch (...) {
     return 0;
 }
 
-int geode_mod_lfo_edit(const char* lfos, int slot, int field, float value, char* out, int capacity) try {
-    ModDocument doc = withLfos(lfos);
-    doc.setLfo(slot, field, value);
-    return textOut(doc.lfosText(), out, capacity);
-} catch (...) {
-    return textOut(std::string(), out, capacity);
-}
-
-int geode_mod_adsr_values(const char* adsrs, int slot, float* out, int capacity) try {
-    return withAdsrs(adsrs).adsrValues(slot, out, capacity);
+int geode_mod_matrix_shape_values(const char* matrix, int lfo, float* out, int capacity) try {
+    return mm::shapeValues(matrixOf(matrix), lfo, out, capacity);
 } catch (...) {
     return 0;
 }
 
-int geode_mod_adsr_edit(const char* adsrs, int slot, int field, float value, char* out, int capacity) try {
-    ModDocument doc = withAdsrs(adsrs);
-    doc.setAdsr(slot, field, value);
-    return textOut(doc.adsrsText(), out, capacity);
+int geode_mod_matrix_env_values(const char* matrix, int env, float* out, int capacity) try {
+    return mm::envValues(matrixOf(matrix), env, out, capacity);
+} catch (...) {
+    return 0;
+}
+
+int geode_mod_matrix_row_count(const char* matrix) try {
+    return matrixOf(matrix).rowCount();
+} catch (...) {
+    return 0;
+}
+
+int geode_mod_matrix_row_values(const char* matrix, int row, const char* style_id, float* out, int capacity) try {
+    return mm::rowValues(matrixOf(matrix), row, text(style_id), out, capacity);
+} catch (...) {
+    return 0;
+}
+
+int geode_mod_matrix_dests(const char* style_id, int* out, int capacity) try {
+    return mm::destsOffered(text(style_id), out, capacity);
+} catch (...) {
+    return 0;
+}
+
+int geode_mod_matrix_edit(const char* matrix, int op, int index, int field, float value, char* out, int capacity) try {
+    mm::Document doc = matrixOf(matrix);
+    if (op >= 0 && op < mm::kEdits) mm::edit(doc, static_cast<mm::Edit>(op), index, field, value);
+    return textOut(mm::writeMatrix(doc), out, capacity);
 } catch (...) {
     return textOut(std::string(), out, capacity);
+}
+
+int geode_mod_matrix_set_shape(const char* matrix, int lfo, const float* points, int count, char* out, int capacity) try {
+    mm::Document doc = matrixOf(matrix);
+    mm::setShape(doc, lfo, points, count);
+    return textOut(mm::writeMatrix(doc), out, capacity);
+} catch (...) {
+    return textOut(std::string(), out, capacity);
+}
+
+int geode_mod_matrix_live(float* out, int capacity) try {
+    if (!out || capacity <= 0) return 0;
+    const mm::Live live = mm::live();
+    int n = 0;
+    const auto put = [&](const auto& values) {
+        for (const float v : values) {
+            if (n < capacity) out[n++] = v;
+        }
+    };
+    put(live.lfoPhase);
+    put(live.lfoValue);
+    put(live.envValue);
+    return n;
+} catch (...) {
+    return 0;
 }
 
 int geode_mod_targets_offered(const char* style_id, int picker, int* out, int capacity) try {
     return ModDocument::targetsOffered(text(style_id), picker, out, capacity);
-} catch (...) {
-    return 0;
-}
-
-int geode_mod_adsr_targets_offered(const char* adsrs, int slot, const char* style_id, int* out, int capacity) try {
-    return withAdsrs(adsrs).adsrTargetsOffered(slot, text(style_id), out, capacity);
 } catch (...) {
     return 0;
 }

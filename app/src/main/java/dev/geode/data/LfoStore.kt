@@ -8,7 +8,7 @@ import dev.geode.engine.bridge.ModulationNative
 import dev.geode.util.bestEffort
 
 /**
- * The waves, the envelopes and the reaction routes, each as the text native wrote (core/viz/ModDocument).
+ * The modulation matrix and the reaction routes, each as the text native wrote (core/viz/modulation).
  * This keeps the texts and reads none of them: native reads a slot, a field or a route out of one, and an
  * older build's text too, and decides the hand mask ([loadHandMask]); only the prefs reads and writes are here.
  * [readReactions] is native's reading of the routes, which says whether they are still a route list, [handLoad]
@@ -19,15 +19,13 @@ class LfoStore(
     private val readReactions: (String) -> String? = ModulationNative::modReactionsRead,
     private val handLoad: (String?, Boolean, Int) -> Int = ModulationNative::modHandLoad,
 ) {
-    /** The saved waves; empty when none are, which native reads as every slot off. */
+    /** The saved matrix, or the waves saved before it (native converts them); empty when nothing is. */
     fun load(): String = prefs.getString(KEY, null).orEmpty()
 
-    fun save(lfos: String) = prefs.edit().putString(KEY, lfos).apply()
-
-    /** The saved envelopes; empty when none are. */
+    /** The envelopes saved before the matrix; empty once a matrix was saved, which holds them. */
     fun loadAdsrs(): String = prefs.getString(KEY_ADSR, null).orEmpty()
 
-    fun saveAdsrs(adsrs: String) = prefs.edit().putString(KEY_ADSR, adsrs).apply()
+    fun save(matrix: String) = prefs.edit().putString(KEY, matrix).remove(KEY_ADSR).apply()
 
     /** The user's own reaction routes, or null while the style's DNA plays (nothing saved, or unreadable). */
     fun loadReactions(): String? = prefs.getString(KEY_REACTIONS, null)?.let(readReactions)

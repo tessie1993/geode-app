@@ -66,15 +66,15 @@ internal class PanelHistory(
 /**
  * Everything the Customize panel does to a parameter set that is not "type a new number".
  *
- * Modulation slots and envelopes, the per-parameter randomize locks and the panel's undo/redo
+ * The modulation matrix, the per-parameter randomize locks and the panel's undo/redo
  * history. They live together because they all edit the SAME thing — the
  * one live parameter set — and splitting them would mean three places that each have to remember
  * to record history. The history and the rolls are native (core/viz/ParamHistory, core/viz/PanelRoll);
  * this carries the look there and back while the look itself is still the shell's (VizStateStore).
  *
- * The modulation (the waves, the envelopes, the reaction routes with their hand mask) and the keep set
+ * The modulation (the matrix, the reaction routes with their hand mask) and the keep set
  * are native's (core/viz/ModState): an edit here is an event sent there that returns nothing, and native
- * applies it with every rule. [lfos], [adsrs], [reactions] and [handMask] are read-only mirrors of what
+ * applies it with every rule. [matrix], [reactions] and [handMask] are read-only mirrors of what
  * native holds, read back after each event for the editors and the renderer's look.
  */
 @OptIn(FlowPreview::class)
@@ -100,11 +100,10 @@ internal class ModulationController(
         ModulationNative.modStateLoad(lfoStore.load(), lfoStore.loadAdsrs(), lfoStore.loadReactions(), lfoStore.loadHandMask())
     }
 
-    private val _lfos = MutableStateFlow(held(ModulationNative.MOD_STATE_LFOS).orEmpty())
-    val lfos: StateFlow<String> = _lfos
+    private val _matrix = MutableStateFlow(held(ModulationNative.MOD_STATE_LFOS).orEmpty())
 
-    private val _adsrs = MutableStateFlow(held(ModulationNative.MOD_STATE_ADSRS).orEmpty())
-    val adsrs: StateFlow<String> = _adsrs
+    /** The modulation matrix as text; read it with `ModulationNative.modMatrix*`. Empty while nothing was ever set. */
+    val matrix: StateFlow<String> = _matrix
 
     // Null while the style's DNA plays; the first edit makes native copy the DNA into a list of the user's own.
     private val _reactions = MutableStateFlow(held(ModulationNative.MOD_STATE_REACTIONS))
@@ -116,8 +115,9 @@ internal class ModulationController(
 
     init {
         // A drag sends an event per frame: the prefs are written once it settles, not per event.
-        scope.launch { _lfos.drop(1).debounce(SAVE_QUIET_MS).collect { lfoStore.save(it) } }
-        scope.launch { _adsrs.drop(1).debounce(SAVE_QUIET_MS).collect { lfoStore.saveAdsrs(it) } }
+        // What was saved before the matrix is written back as the matrix once.
+        if (lfoStore.loadAdsrs().isNotEmpty()) lfoStore.save(_matrix.value)
+        scope.launch { _matrix.drop(1).debounce(SAVE_QUIET_MS).collect { lfoStore.save(it) } }
     }
 
     val lockedParams: StateFlow<Set<String>> get() = keepSet.keys
@@ -188,10 +188,10 @@ internal class ModulationController(
         follow(PanelNative.panelRollAll(host.sceneId, kept(), basicsOnly, seed, before.frame(), host.params.frame(), out), out)
     }
 
-    /** Randomize for the waves (core/viz/WaveRandomizer): [all] is the wave editor's button. Native. */
+    /** Randomize for the first three LFOs (core/viz/WaveRandomizer): [all] is the editor's button. Native. */
     fun randomizeWaves(all: Boolean) {
         PanelNative.modStateWavesRoll(host.sceneId, all, host.params.frame())
-        _lfos.value = held(ModulationNative.MOD_STATE_LFOS).orEmpty()
+        readMatrix()
     }
 
     /** Puts up what a roll [out] wrote and rolls the waves when native asks; true when the look changed. */
@@ -233,24 +233,34 @@ internal class ModulationController(
 
     fun resetAll() = commitSceneParams(SceneParams.DEFAULT.keepingInputsOf(host.params))
 
-    /** One [field] (a `ModulationNative.MOD_ADSR_*`) of the envelope at [index]: an event; native sets it and keeps it in range. */
-    fun setAdsr(
+    /** One matrix edit: an event ([ModulationNative.modStateMatrixEdit]); native applies it and keeps it in range. */
+    fun editMatrix(
+        op: Int,
         index: Int,
-        field: Int,
-        value: Float,
+        field: Int = 0,
+        value: Float = 0f,
     ) {
-        ModulationNative.modStateAdsrSet(index, field, value)
-        _adsrs.value = held(ModulationNative.MOD_STATE_ADSRS).orEmpty()
+        ModulationNative.modStateMatrixEdit(op, index, field, value)
+        readMatrix()
     }
 
-    /** One [field] (a `ModulationNative.MOD_LFO_*`) of the wave at [index]: an event; native sets it and keeps it in range. */
-    fun setLfo(
-        index: Int,
-        field: Int,
-        value: Float,
+    /** Draws one LFO's shape as x, y, curve triples. */
+    fun setLfoShape(
+        lfo: Int,
+        points: FloatArray,
     ) {
-        ModulationNative.modStateLfoSet(index, field, value)
-        _lfos.value = held(ModulationNative.MOD_STATE_LFOS).orEmpty()
+        ModulationNative.modStateMatrixShape(lfo, points)
+        readMatrix()
+    }
+
+    /** Puts a whole matrix back (a preset's). */
+    fun loadMatrix(matrix: String) {
+        ModulationNative.modStateMatrixLoad(matrix)
+        readMatrix()
+    }
+
+    private fun readMatrix() {
+        _matrix.value = held(ModulationNative.MOD_STATE_LFOS).orEmpty()
     }
 
     /**
@@ -308,7 +318,7 @@ internal class ModulationController(
         if (mask < 0) return
         ModulationNative.modStateLoad(
             held(ModulationNative.MOD_STATE_LFOS).orEmpty(),
-            held(ModulationNative.MOD_STATE_ADSRS).orEmpty(),
+            "",
             text,
             mask,
         )
@@ -330,7 +340,7 @@ internal class ModulationController(
     private fun held(which: Int): String? = ModulationNative.modStateText(which)
 
     companion object {
-        /** How long a wave or envelope drag rests before what native holds is saved. */
+        /** How long a modulation drag rests before what native holds is saved. */
         private const val SAVE_QUIET_MS = 400L
     }
 }

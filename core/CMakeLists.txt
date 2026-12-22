@@ -70,8 +70,6 @@ add_library(geode_core STATIC
     viz/modulation/ModDocument.cpp
     api/geode_mod_state_api.cpp
     viz/modulation/ModState.cpp
-    api/geode_mod_controls_api.cpp
-    viz/panel/ModControls.cpp
     api/geode_studio_api.cpp
     studio/StudioEdit.cpp
     viz/modulation/ReactionText.cpp

@@ -14,13 +14,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,8 +35,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -287,193 +283,6 @@ private fun ReactionCard(
     }
 }
 
-/** One wave of the saved [lfos], drawn from native's reading of it; [onChange] sends a `ModulationNative.MOD_LFO_*` field's new value. */
-@Composable
-internal fun ModulatorCard(
-    index: Int,
-    lfos: String,
-    onChange: (field: Int, value: Float) -> Unit,
-) {
-    var showTargetPicker by remember { mutableStateOf(false) }
-    val sceneId = LocalSceneId.current
-    val v = remember(lfos, index, sceneId) { ModulationNative.modLfoValues(lfos, index, sceneId) }
-    // Native says which controls the slot reads as it stands: shape and timing, its own period, a knob.
-    val shows = remember(lfos, index) { ModulationNative.modLfoShows(lfos, index) }
-    val target = v.intAt(ModulationNative.MOD_LFO_TARGET)
-    val targetLabel = ModCatalog.label("target", target)
-    Column(modifier = Modifier.padding(vertical = 6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(R.string.customize_wave_n, index + 1),
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.weight(1f),
-            )
-            Switch(
-                checked = v.flagAt(ModulationNative.MOD_LFO_ENABLED),
-                onCheckedChange = { onChange(ModulationNative.MOD_LFO_ENABLED, it.wire()) },
-            )
-        }
-        if (v.flagAt(ModulationNative.MOD_LFO_ENABLED)) {
-            TextButton(onClick = { showTargetPicker = true }) { Text(stringResource(R.string.customize_moves, targetLabel)) }
-            if (target != 0 && !v.flagAt(ModulationNative.MOD_LFO_REACHES)) {
-                ControlHint(panelFormat("customize_target_inert_pick", targetLabel))
-            }
-            if (shows and ModulationNative.MOD_SHOWS_KNOB != 0) {
-                MacroKnobRow(v.intAt(ModulationNative.MOD_LFO_KNOB)) { onChange(ModulationNative.MOD_LFO_KNOB, it.toFloat()) }
-            }
-            // Native also turns the wave the way a new source is useful.
-            WordRow("Follows", "source", v.intAt(ModulationNative.MOD_LFO_SOURCE)) { onChange(ModulationNative.MOD_LFO_SOURCE, it) }
-            if (shows and ModulationNative.MOD_SHOWS_WAVE != 0) {
-                WordRow("Wave shape", "wave", v.intAt(ModulationNative.MOD_LFO_WAVE)) { onChange(ModulationNative.MOD_LFO_WAVE, it) }
-                val timing = ModCatalog.words("beats")
-                val beats = v.intAt(ModulationNative.MOD_LFO_BEATS)
-                DropdownRow("Timing", timing.map { it.label }, timing.indexOfFirst { it.name.toIntOrNull() == beats }) {
-                    onChange(ModulationNative.MOD_LFO_BEATS, timing[it].name.toFloatOrNull() ?: 0f)
-                }
-                val moment = v.intAt(ModulationNative.MOD_LFO_MOMENT)
-                MomentTriggerRow(
-                    moment,
-                    stringResource(R.string.mod_moment_free),
-                ) { onChange(ModulationNative.MOD_LFO_MOMENT, it.toFloat()) }
-                val rate = v.getOrElse(ModulationNative.MOD_LFO_RATE_SECONDS) { 0f }
-                if (shows and ModulationNative.MOD_SHOWS_RATE !=
-                    0
-                ) {
-                    RateSecondsSlider(rate) { onChange(ModulationNative.MOD_LFO_RATE_SECONDS, it) }
-                }
-            }
-            LabeledSlider(MOD_DEPTH, v.getOrElse(ModulationNative.MOD_LFO_DEPTH) { 0f }, ModCatalog.range("lfo.depth")) {
-                onChange(ModulationNative.MOD_LFO_DEPTH, it)
-            }
-            WordRow("Direction", "polarity", v.intAt(ModulationNative.MOD_LFO_POLARITY)) { onChange(ModulationNative.MOD_LFO_POLARITY, it) }
-            WordRow("Curve", "curve", v.intAt(ModulationNative.MOD_LFO_CURVE)) { onChange(ModulationNative.MOD_LFO_CURVE, it) }
-        }
-    }
-    if (showTargetPicker) {
-        AlertDialog(
-            onDismissRequest = { showTargetPicker = false },
-            title = { Text(stringResource(R.string.customize_wave_moves, index + 1)) },
-            text = {
-                Column(modifier = Modifier.height(360.dp).verticalScroll(rememberScrollState())) {
-                    // Native decides what this wave may move (a later wave, or what reaches the style).
-                    val offered = remember(sceneId, index) { ModulationNative.modTargetsOffered(sceneId, index) }
-                    offered.forEach { t ->
-                        val label = ModCatalog.label("target", t)
-                        TextButton(onClick = {
-                            onChange(ModulationNative.MOD_LFO_TARGET, t.toFloat())
-                            showTargetPicker = false
-                        }) { Text(if (t == target) "▶ $label" else label) }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showTargetPicker = false }) { Text(stringResource(R.string.action_close)) } },
-        )
-    }
-}
-
-/**
- * A wave's speed, as the time for one cycle.
- *
- * Slid on a log scale because the useful span runs from a twentieth of a second to a minute, and
- * a linear track would spend nine tenths of its length between 6 s and 60 s.
- */
-@Composable
-private fun RateSecondsSlider(
-    seconds: Float,
-    onChange: (Float) -> Unit,
-) {
-    val range = ModCatalog.range("lfo.rateSeconds")
-    val lo = range.start
-    val hi = range.endInclusive
-    val t = remember(seconds, lo, hi) { ParamsNative.sliderLogPosition(seconds, lo, hi) }
-    val shown = remember(seconds) { ParamsNative.paramText("", ParamsNative.PARAM_UNIT_SECONDS, seconds, 0f, 0f, Float.NaN) }
-    val cycleLabel = stringResource(R.string.customize_a11y_one_cycle)
-    Column(Modifier.padding(vertical = 2.dp)) {
-        Text(stringResource(R.string.customize_one_cycle_value, shown), style = MaterialTheme.typography.bodyMedium)
-        Slider(
-            value = t,
-            onValueChange = { onChange(ParamsNative.sliderLogValue(it, lo, hi)) },
-            valueRange = 0f..1f,
-            // A thumb at 0 sits in the back-gesture strip; without the exclusion a drag from it leaves the screen.
-            modifier =
-                Modifier.fillMaxWidth().systemGestureExclusion().semantics {
-                    contentDescription = cycleLabel
-                    stateDescription = shown
-                },
-        )
-    }
-}
-
-/** One envelope of the saved [adsrs], drawn from native's reading of it; [onChange] sends a `ModulationNative.MOD_ADSR_*` field's new value. */
-@Composable
-internal fun AdsrCard(
-    index: Int,
-    adsrs: String,
-    onChange: (field: Int, value: Float) -> Unit,
-) {
-    val sceneId = LocalSceneId.current
-    val v = remember(adsrs, index) { ModulationNative.modAdsrValues(adsrs, index) }
-    Column(modifier = Modifier.padding(vertical = 4.dp)) {
-        CheckRow(
-            "Envelope ${index + 1} on",
-            v.flagAt(ModulationNative.MOD_ADSR_ENABLED),
-        ) { onChange(ModulationNative.MOD_ADSR_ENABLED, it.wire()) }
-        if (!v.flagAt(ModulationNative.MOD_ADSR_ENABLED)) return@Column
-        // What it moves: one row and a checkable menu, in place of a chip per target and a "+" chip.
-        // The ones already chosen stay listed even where this style ignores them, so they can be unticked (native's list).
-        val targets = v.drop(ModulationNative.MOD_ADSR_VALUES).map { it.toInt() }
-        val offered = remember(adsrs, index, sceneId) { ModulationNative.modAdsrTargetsOffered(adsrs, index, sceneId) }
-        Row(Modifier.fillMaxWidth().heightIn(min = GeodeSpacing.TouchTarget), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.envelope_moves), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            MultiPickButton(
-                name = stringResource(R.string.envelope_moves_for, index + 1),
-                summary =
-                    targets.joinToString { ModCatalog.label("target", it) }.ifEmpty { stringResource(R.string.envelope_moves_nothing) },
-                picks = offered.map { MenuPick(ModCatalog.label("target", it), it in targets) },
-                modifier = Modifier.weight(1f, fill = false),
-            ) { i -> onChange(ModulationNative.MOD_ADSR_TARGET, offered[i].toFloat()) }
-        }
-        val shows = remember(adsrs, index) { ModulationNative.modAdsrShows(adsrs, index) }
-        if (shows and ModulationNative.MOD_SHOWS_KNOB != 0) {
-            MacroKnobRow(v.intAt(ModulationNative.MOD_ADSR_KNOB)) { onChange(ModulationNative.MOD_ADSR_KNOB, it.toFloat()) }
-        }
-        CardSubHeader(stringResource(R.string.customize_envelope_shape))
-        AdsrSlider(ENV_ATTACK, v, ModulationNative.MOD_ADSR_ATTACK, "adsr.attack", ParamsNative.PARAM_UNIT_SECONDS, onChange)
-        AdsrSlider(ENV_DECAY, v, ModulationNative.MOD_ADSR_DECAY, "adsr.decay", ParamsNative.PARAM_UNIT_SECONDS, onChange)
-        AdsrSlider(ENV_SUSTAIN, v, ModulationNative.MOD_ADSR_SUSTAIN, "adsr.sustain", ParamsNative.PARAM_UNIT_OWN, onChange)
-        AdsrSlider(ENV_RELEASE, v, ModulationNative.MOD_ADSR_RELEASE, "adsr.release", ParamsNative.PARAM_UNIT_SECONDS, onChange)
-        AdsrSlider(ENV_AMOUNT, v, ModulationNative.MOD_ADSR_AMOUNT, "adsr.amount", ParamsNative.PARAM_UNIT_PERCENT, onChange)
-        CardSubHeader(stringResource(R.string.customize_envelope_hold))
-        ControlHint(
-            stringResource(R.string.customize_envelope_hold_hint),
-        )
-        WordRow(ENV_GATE_SOURCE, "band", v.intAt(ModulationNative.MOD_ADSR_BAND), lockKey = ENV_GATE_SOURCE) {
-            onChange(ModulationNative.MOD_ADSR_BAND, it)
-        }
-        AdsrSlider(ENV_GATE_LEVEL, v, ModulationNative.MOD_ADSR_GATE_THRESHOLD, "adsr.gateThreshold", ParamsNative.PARAM_UNIT_OWN, onChange)
-        CheckRow(ENV_SUSTAIN_TRACK, v.flagAt(ModulationNative.MOD_ADSR_SUSTAIN_TRACK)) {
-            onChange(ModulationNative.MOD_ADSR_SUSTAIN_TRACK, it.wire())
-        }
-        CheckRow(ENV_RETRIGGER, v.flagAt(ModulationNative.MOD_ADSR_RETRIGGER)) { onChange(ModulationNative.MOD_ADSR_RETRIGGER, it.wire()) }
-        MomentTriggerRow(v.intAt(ModulationNative.MOD_ADSR_MOMENT), stringResource(R.string.mod_moment_note_start)) {
-            onChange(ModulationNative.MOD_ADSR_MOMENT, it.toFloat())
-        }
-    }
-}
-
-/** One envelope slider: the value at [field] of [values], over the reach native publishes as [range]. */
-@Composable
-private fun AdsrSlider(
-    label: String,
-    values: FloatArray,
-    field: Int,
-    range: String,
-    unit: Int,
-    onChange: (field: Int, value: Float) -> Unit,
-) {
-    LabeledSlider(label, values.getOrElse(field) { 0f }, ModCatalog.range(range), unit = unit) { onChange(field, it) }
-}
-
 /**
  * Expert › Layers: a second style drawn over the active one. Native keeps the layer, process-wide, and decides which
  * style it draws and everything this page offers (core/viz/LayerState, core/viz/LayerPick); the page draws the values
@@ -702,19 +511,9 @@ private fun InjectionShaderEditors(
 
 // Names for the controls that are panel machinery rather than scene parameters. They live in one
 // place so the search matches them and nothing has to spell a string twice.
-private const val MOD_DEPTH = "Wave depth"
 private const val REACT_DEPTH = "Amount"
 private const val REACT_ATTACK = "Rise time"
 private const val REACT_RELEASE = "Fall time"
-private const val ENV_ATTACK = "Envelope rise"
-private const val ENV_DECAY = "Envelope fall"
-private const val ENV_SUSTAIN = "Sustain"
-private const val ENV_RELEASE = "Release"
-private const val ENV_AMOUNT = "Envelope amount"
-private const val ENV_GATE_SOURCE = "Hold on"
-private const val ENV_GATE_LEVEL = "Hold level"
-private const val ENV_SUSTAIN_TRACK = "Sustain follows the sound"
-private const val ENV_RETRIGGER = "Restart on every hit"
 private const val LAYERS_ENABLED = "Layers enabled"
 private const val LAYER_MIX = "Layer mix"
 

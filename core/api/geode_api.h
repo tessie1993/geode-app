@@ -2418,15 +2418,6 @@ GEODE_API int             geode_slider_int_value(float position, int first, int 
 GEODE_API float           geode_slider_log_position(float value, float lo, float hi);
 GEODE_API float           geode_slider_log_value(float position, float lo, float hi);
 
-/* Which controls of one wave or envelope slot do anything as it stands (viz/panel/ModControls), so Customize shows only
- * those: GEODE_MOD_SHOWS_* bits. lfos and adsrs are the saved texts (api/geode_modulation_api.h); 0 for a slot
- * outside them. Pure, any thread. */
-#define GEODE_MOD_SHOWS_WAVE 1u /* wave shape, timing and moment: the source is the steady wave */
-#define GEODE_MOD_SHOWS_RATE 2u /* the cycle time: a steady wave on its own period (free timing, or on a moment) */
-#define GEODE_MOD_SHOWS_KNOB 4u /* the macro knob picker: the slot moves a Macro knob */
-GEODE_API unsigned        geode_mod_lfo_shows(const char* lfos, int slot);
-GEODE_API unsigned        geode_mod_adsr_shows(const char* adsrs, int slot);
-
 /* The widget's generated glow (viz/WidgetGlow), for a style with no thumbnail: writes 3 lights x 6 floats into
  * out[18] (x and y as shares of the bitmap's width and height, radius as a share of its width, hue in degrees,
  * saturation, value) and returns 3; 0 for a null out. `art_hue` below zero means no cover; `style_hash` is Java's

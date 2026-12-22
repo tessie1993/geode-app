@@ -21,8 +21,9 @@ namespace safety {
 
 constexpr float kWcagFlashesPerSecond = 3.0f;
 constexpr float kMaxFlashDepth = 0.25f;
-// Bloom's own cap. Bloom adds col * col (lib_scene_grade), so it lifts what is already bright and never
-// flashes a dark frame; at the flash depth a beat's bloom added about 6% to a mid grey and read as nothing.
+// Bloom's own cap. Glow adds the blurred bright parts where there is room left (composite_frag.glsl, BloomPass),
+// so a dark frame has nothing to spill and stays dark; at 0.6 it moved the mean linear luminance of the frames it
+// was tried on by at most 0.043 of white, below the old col * col lift's 0.07.
 // Owner, 2026-11-12: 0.6, still a limit on the param only (no limiter on the output).
 constexpr float kMaxBloom = 0.6f;
 constexpr float kReducedMotionScale = 0.4f;
@@ -32,6 +33,11 @@ constexpr float kReducedMotionScale = 0.4f;
 // kifs, the busiest, the worst: +18% at Edge glow 0.2 at 1080 x 2400.
 constexpr float kMaxEdgeGlowSwing = 0.2f;
 constexpr float kMaxHalftoneSwing = 1.0f;
+// The finishing controls, by the same depth: a quarter stop of Exposure is 19% of linear light; Filmic at half moves a
+// mid tone (0.18 linear) by 24% of itself and white by 10%. Sharpen keeps the mean light, and is held to half.
+constexpr float kMaxExposureSwing = 0.25f;
+constexpr float kMaxFilmicSwing = 0.5f;
+constexpr float kMaxSharpenSwing = 0.5f;
 
 SceneParams apply(const SceneParams& p, bool reducedMotion = false);
 // The screen effects held within their swing of `base`, what the user set before any modulation.

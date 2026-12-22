@@ -218,7 +218,19 @@ unsigned knobMask(const std::string& id) {
     return kEveryKnob;
 }
 bool showsBass(const std::string& id) { return readsBass(kindOf(id)) && !inList(noBassStyles(), id); }
-bool showsMid(const std::string& id) { return readsMid(kindOf(id)); }
+const std::vector<std::string>& noMidStyles() {
+    static const std::vector<std::string> kList = [] {
+        std::vector<std::string> v = {
+#define X(id) id,
+            GEODE_NO_MID_STYLES(X)
+#undef X
+        };
+        std::sort(v.begin(), v.end());
+        return v;
+    }();
+    return kList;
+}
+bool showsMid(const std::string& id) { return readsMid(kindOf(id)) && !inList(noMidStyles(), id); }
 bool showsTreble(const std::string& id) { return readsTreble(kindOf(id)) && !inList(noTrebleStyles(), id); }
 
 // Whether a scope reaches every style of a kind. MarchDetail, Spin, FamilyForm, Formula, Shapes, Shadow, Escape and
@@ -554,12 +566,18 @@ bool reaches(Scope scope, const std::string& styleId) {
     return reachesKind(scope, kindOf(styleId));
 }
 
+bool deafToAudioDrive(const std::string& id) {
+    static constexpr const char* kDeaf[] = {"dive_cycle", "dive_gyro",   "dive_helix",    "dive_jewel", "dive_lattice",
+                                            "dive_mandala", "dive_mushroom", "dive_neon", "dive_orbit"};
+    return std::any_of(std::begin(kDeaf), std::end(kDeaf), [&](const char* deaf) { return id == deaf; });
+}
+
 bool shows(Scope scope, const std::string& styleId) {
     switch (scope) {
         case Scope::BassBand: return showsBass(styleId);
         case Scope::MidBand: return showsMid(styleId);
         case Scope::TrebleBand: return showsTreble(styleId);
-        case Scope::BandGains: return showsBass(styleId) || showsMid(styleId) || showsTreble(styleId);
+        case Scope::BandGains: return showsBass(styleId) || readsMid(kindOf(styleId)) || showsTreble(styleId);
         default: return reaches(scope, styleId);
     }
 }

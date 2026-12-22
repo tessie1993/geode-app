@@ -101,9 +101,7 @@ class VisualsViewModel
         /** What Liquid mode is doing now (0 off, 1 full); see [VisualizerRepository.liquidMode]. */
         val liquidMode: StateFlow<Int> get() = visualizer.liquidMode
 
-        val lfos: StateFlow<String> get() = session.modulation.lfos
-
-        val adsrs: StateFlow<String> get() = session.adsrs
+        val matrix: StateFlow<String> get() = session.modulation.matrix
 
         val reactions: StateFlow<String?> get() = session.modulation.reactions
 
@@ -178,17 +176,19 @@ class VisualsViewModel
 
         fun resetAllCustomize() = session.modulation.resetAll()
 
-        fun setAdsr(
+        /** One `ModulationNative.MATRIX_EDIT_*` change to the modulation matrix. */
+        fun editMatrix(
+            op: Int,
             index: Int,
             field: Int,
             value: Float,
-        ) = session.modulation.setAdsr(index, field, value)
+        ) = session.modulation.editMatrix(op, index, field, value)
 
-        fun setLfo(
-            index: Int,
-            field: Int,
-            value: Float,
-        ) = session.modulation.setLfo(index, field, value)
+        /** LFO [lfo]'s hand-drawn shape, as packed points. */
+        fun setLfoShape(
+            lfo: Int,
+            points: FloatArray,
+        ) = session.modulation.setLfoShape(lfo, points)
 
         fun editReactions(
             op: Int,

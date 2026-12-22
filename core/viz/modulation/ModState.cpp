@@ -4,13 +4,13 @@
 
 #include "viz/panel/CustomizeMap.hpp"
 #include "viz/modulation/ModDocument.hpp"
+#include "viz/modulation/ModMatrixDocument.hpp"
 #include "viz/modulation/ReactionText.hpp"
 
 namespace geode::viz::modstate {
 
 void ModState::load(std::string lfos, std::string adsrs, std::optional<std::string> reactions, std::uint32_t mask) {
-    lfos_ = std::move(lfos);
-    adsrs_ = std::move(adsrs);
+    matrix_ = lfos.empty() && adsrs.empty() ? std::string() : modmatrix::writeMatrix(modmatrix::readDocument(lfos, adsrs));
     reactions_ = std::move(reactions);
     user_ = reactions_ && !reactiontext::autoMarked(*reactions_);
     if (user_ && !hand::owns(mask)) {
@@ -22,21 +22,22 @@ void ModState::load(std::string lfos, std::string adsrs, std::optional<std::stri
     }
 }
 
-void ModState::setLfo(int slot, int field, float value) {
-    ModDocument doc;
-    doc.readLfos(lfos_);
-    doc.setLfo(slot, field, value);
-    lfos_ = doc.lfosText();
+void ModState::editMatrix(int op, int index, int field, float value) {
+    if (op < 0 || op >= modmatrix::kEdits) return;
+    modmatrix::Document doc = modmatrix::readMatrix(matrix_);
+    modmatrix::edit(doc, static_cast<modmatrix::Edit>(op), index, field, value);
+    matrix_ = modmatrix::writeMatrix(doc);
 }
 
-void ModState::setAdsr(int slot, int field, float value) {
-    ModDocument doc;
-    doc.readAdsrs(adsrs_);
-    doc.setAdsr(slot, field, value);
-    adsrs_ = doc.adsrsText();
+void ModState::setShape(int lfo, const float* points, int count) {
+    modmatrix::Document doc = modmatrix::readMatrix(matrix_);
+    modmatrix::setShape(doc, lfo, points, count);
+    matrix_ = modmatrix::writeMatrix(doc);
 }
 
-void ModState::setLfos(std::string lfos) { lfos_ = std::move(lfos); }
+void ModState::loadMatrix(std::string_view matrix) {
+    matrix_ = matrix.empty() ? std::string() : modmatrix::writeMatrix(modmatrix::readDocument(matrix, {}));
+}
 
 void ModState::editReactions(const StyleDna& dna, int op, int a, int b, float value) {
     ModDocument doc;

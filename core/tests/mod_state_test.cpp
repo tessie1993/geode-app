@@ -44,24 +44,20 @@ std::string textOf(int which) {
     return std::string(out.data());
 }
 
-std::string lfoEdit(const std::string& lfos, int slot, int field, float value) {
-    const int need = geode_mod_lfo_edit(lfos.c_str(), slot, field, value, nullptr, 0);
+std::string matrixEdit(const std::string& matrix, int op, int index, int field, float value) {
+    const int need = geode_mod_matrix_edit(matrix.c_str(), op, index, field, value, nullptr, 0);
     std::vector<char> out(static_cast<size_t>(need) + 1);
-    geode_mod_lfo_edit(lfos.c_str(), slot, field, value, out.data(), need + 1);
-    return std::string(out.data());
-}
-
-std::string adsrEdit(const std::string& adsrs, int slot, int field, float value) {
-    const int need = geode_mod_adsr_edit(adsrs.c_str(), slot, field, value, nullptr, 0);
-    std::vector<char> out(static_cast<size_t>(need) + 1);
-    geode_mod_adsr_edit(adsrs.c_str(), slot, field, value, out.data(), need + 1);
+    geode_mod_matrix_edit(matrix.c_str(), op, index, field, value, out.data(), need + 1);
     return std::string(out.data());
 }
 
 void aLoadHoldsTheSavedTextsAsTheyAre() {
     modstate::ModState state;
-    state.load("not a list", "", std::nullopt, GEODE_HAND_ALL);
-    check(state.lfos() == "not a list", "the saved waves are held as saved");
+    state.load("", "", std::nullopt, GEODE_HAND_ALL);
+    check(state.matrix().empty(), "nothing saved holds nothing");
+    state.load(R"([{"enabled":true,"target":"ZOOM"}])", "", std::nullopt, GEODE_HAND_ALL);
+    check(state.matrix().find("\"matrix\":1") != std::string::npos && state.matrix().find("\"dest\":\"ZOOM\"") != std::string::npos,
+          "waves saved before the matrix are held converted");
     check(!state.reactions().has_value(), "no saved routes: Auto");
     check(state.hand().mask == 0u && !state.hand().user, "Auto holds no mask, whatever was saved");
 
@@ -87,22 +83,16 @@ void aRetiredMomentsListLoadsAsAuto() {
 void anEventAppliesTheDocumentsOwnEdit() {
     modstate::ModState state;
     state.load("", "", std::nullopt, 0u);
-    const int depth = static_cast<int>(LfoField::Depth);
-    state.setLfo(1, depth, 99.0f);
-    check(state.lfos() == lfoEdit("", 1, depth, 99.0f), "a wave event is geode_mod_lfo_edit's edit");
-    ModDocument read;
-    read.readLfos(state.lfos());
-    check(read.lfos[1].depth == config::spec(config::Slot::lfo_depth).max, "a wave's depth lands inside its range");
-    const std::string before = state.lfos();
-    state.setLfo(99, depth, 0.5f);
-    check(state.lfos() == before, "an unknown wave changes nothing");
-
-    const int attack = static_cast<int>(AdsrField::Attack);
-    state.setAdsr(0, attack, -5.0f);
-    check(state.adsrs() == adsrEdit("", 0, attack, -5.0f), "an envelope event is geode_mod_adsr_edit's edit");
-
-    state.setLfos("rolled");
-    check(state.lfos() == "rolled", "a roll's waves are held as it wrote them");
+    state.editMatrix(GEODE_MATRIX_EDIT_LFO_SET, 1, GEODE_MATRIX_LFO_HZ, 999.0f);
+    check(state.matrix() == matrixEdit("", GEODE_MATRIX_EDIT_LFO_SET, 1, GEODE_MATRIX_LFO_HZ, 999.0f),
+          "a matrix event is geode_mod_matrix_edit's edit");
+    const std::string before = state.matrix();
+    state.editMatrix(GEODE_MATRIX_EDIT_LFO_SET, 99, GEODE_MATRIX_LFO_HZ, 2.0f);
+    check(state.matrix() == before, "an unknown LFO changes nothing");
+    state.loadMatrix("");
+    check(state.matrix().empty(), "nothing put back holds nothing");
+    state.loadMatrix(before);
+    check(state.matrix() == before, "a matrix put back is held as it was");
 }
 
 void reactionEventsMakeTheListTheUsersAndClearToAuto() {
@@ -150,14 +140,12 @@ void theAbiHoldsOneStateAndPushesItsSetters() {
     check(textOf(GEODE_MOD_STATE_REACTIONS) == "reactions/2" && geode_mod_state_hand_mask() == GEODE_HAND_ALL,
           "the routes read back");
 
-    const int depth = static_cast<int>(LfoField::Depth);
-    geode_mod_state_lfo_set(0, depth, 0.25f);
-    check(textOf(GEODE_MOD_STATE_LFOS) == lfoEdit("", 0, depth, 0.25f), "a wave event reads back as the edit");
-    geode_mod_state_lfo_set(0, depth, 0.75f);
-    check(textOf(GEODE_MOD_STATE_LFOS) == lfoEdit(lfoEdit("", 0, depth, 0.25f), 0, depth, 0.75f), "events build on what is held");
-    const int sustain = static_cast<int>(AdsrField::Sustain);
-    geode_mod_state_adsr_set(1, sustain, 0.5f);
-    check(textOf(GEODE_MOD_STATE_ADSRS) == adsrEdit("", 1, sustain, 0.5f), "an envelope event reads back as the edit");
+    geode_mod_state_matrix_edit(GEODE_MATRIX_EDIT_ENV_SET, 0, GEODE_MATRIX_ENV_HOLD, 0.25f);
+    const std::string held = matrixEdit("", GEODE_MATRIX_EDIT_ENV_SET, 0, GEODE_MATRIX_ENV_HOLD, 0.25f);
+    check(textOf(GEODE_MOD_STATE_LFOS) == held, "a matrix event reads back as the edit");
+    geode_mod_state_matrix_edit(GEODE_MATRIX_EDIT_ROUTE_ADD, 0, 0, 1.0f);
+    check(textOf(GEODE_MOD_STATE_LFOS) == matrixEdit(held, GEODE_MATRIX_EDIT_ROUTE_ADD, 0, 0, 1.0f), "events build on what is held");
+    check(textOf(GEODE_MOD_STATE_ADSRS).empty(), "envelopes live in the matrix");
 
     const std::string key = randomizer::rolledKeys().front().key;
     geode_mod_state_keep_load((key + "\n#NOPE\n").c_str());

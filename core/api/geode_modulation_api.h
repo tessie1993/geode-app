@@ -7,48 +7,78 @@
 extern "C" {
 #endif
 
-/* The user's modulation (core/viz/modulation/ModDocument): the three waves, the two envelopes and the reaction routes set
-   by hand. The shell holds each as the text it saves and nothing else: it reads a value to draw through the
-   *_values calls, makes an edit through the *_edit calls (which hand the new text back) and gives a renderer
-   the texts as they are. Every default, range, clamp and "what may this move" is decided here.
+/* The user's modulation: the modulation matrix (LFOs, envelopes and the rows that route them,
+   core/viz/modulation/ModMatrixDocument) and the reaction routes set by hand (ModDocument). The shell holds each as
+   the text it saves and nothing else: it reads a value to draw through the *_values calls, makes an edit through the
+   *_edit calls and gives a renderer the texts as they are. Every default, range, clamp and "what may this move" is decided here.
 
    A text out: `out` gets as much as `capacity` holds, NUL-terminated, and the return is the length the whole
    text needs. A value list out: at most `capacity` values, and the return is how many were written.
    Every call but the three geode_viz_set_* is pure: no handle, the same arguments give the same result. */
 
-/* A wave's fields, in geode_mod_lfo_values' order and as geode_mod_lfo_edit's `field`. Enums travel as their
-   ordinal in the catalog (geode_mod_catalog_text); beats 0 is free timing, knob 0 no knob, moment -1 none. */
-#define GEODE_MOD_LFO_ENABLED 0
-#define GEODE_MOD_LFO_SOURCE 1
-#define GEODE_MOD_LFO_TARGET 2
-#define GEODE_MOD_LFO_WAVE 3
-#define GEODE_MOD_LFO_RATE_SECONDS 4
-#define GEODE_MOD_LFO_DEPTH 5
-#define GEODE_MOD_LFO_POLARITY 6
-#define GEODE_MOD_LFO_CURVE 7
-#define GEODE_MOD_LFO_BEATS 8
-#define GEODE_MOD_LFO_KNOB 9
-#define GEODE_MOD_LFO_MOMENT 10
-/* The fields, then 1 while the target moves something on the style asked about. */
-#define GEODE_MOD_LFO_VALUES 12
+/* The matrix's sizes. */
+#define GEODE_MATRIX_LFOS 6
+#define GEODE_MATRIX_ENVS 4
+#define GEODE_MATRIX_ROWS 32
+#define GEODE_MATRIX_SHAPE_POINTS 33
 
-/* An envelope's fields, likewise. TARGET is edit-only: its value is a target ordinal, added when the envelope
-   does not move it yet and taken away when it does. */
-#define GEODE_MOD_ADSR_ENABLED 0
-#define GEODE_MOD_ADSR_ATTACK 1
-#define GEODE_MOD_ADSR_DECAY 2
-#define GEODE_MOD_ADSR_SUSTAIN 3
-#define GEODE_MOD_ADSR_RELEASE 4
-#define GEODE_MOD_ADSR_AMOUNT 5
-#define GEODE_MOD_ADSR_BAND 6
-#define GEODE_MOD_ADSR_GATE_THRESHOLD 7
-#define GEODE_MOD_ADSR_SUSTAIN_TRACK 8
-#define GEODE_MOD_ADSR_RETRIGGER 9
-#define GEODE_MOD_ADSR_KNOB 10
-#define GEODE_MOD_ADSR_MOMENT 11
-#define GEODE_MOD_ADSR_TARGET 12
-/* The fields before TARGET; the ordinals of the targets the envelope moves follow them. */
-#define GEODE_MOD_ADSR_VALUES 12
+/* An LFO's fields, in geode_mod_matrix_lfo_values' order and as the field of GEODE_MATRIX_EDIT_LFO_SET. Enums travel
+   as their ordinal in the catalog; TRIGGER is a react source, -1 none; SHAPE a preset, -1 for a drawn one. */
+#define GEODE_MATRIX_LFO_KIND 0
+#define GEODE_MATRIX_LFO_MODE 1
+#define GEODE_MATRIX_LFO_SYNC 2
+#define GEODE_MATRIX_LFO_HZ 3
+#define GEODE_MATRIX_LFO_BEATS 4
+#define GEODE_MATRIX_LFO_FEEL 5
+#define GEODE_MATRIX_LFO_PHASE 6
+#define GEODE_MATRIX_LFO_DELAY 7
+#define GEODE_MATRIX_LFO_RISE 8
+#define GEODE_MATRIX_LFO_SMOOTH 9
+#define GEODE_MATRIX_LFO_TRIGGER 10
+#define GEODE_MATRIX_LFO_SHAPE 11
+#define GEODE_MATRIX_LFO_VALUES 12
+
+/* An envelope's fields, likewise (geode_mod_matrix_env_values, GEODE_MATRIX_EDIT_ENV_SET). TRIGGER and GATE are react
+   sources, -1 none. */
+#define GEODE_MATRIX_ENV_ATTACK 0
+#define GEODE_MATRIX_ENV_HOLD 1
+#define GEODE_MATRIX_ENV_DECAY 2
+#define GEODE_MATRIX_ENV_SUSTAIN 3
+#define GEODE_MATRIX_ENV_RELEASE 4
+#define GEODE_MATRIX_ENV_ATTACK_CURVE 5
+#define GEODE_MATRIX_ENV_DECAY_CURVE 6
+#define GEODE_MATRIX_ENV_RELEASE_CURVE 7
+#define GEODE_MATRIX_ENV_TRIGGER 8
+#define GEODE_MATRIX_ENV_THRESHOLD 9
+#define GEODE_MATRIX_ENV_GATE 10
+#define GEODE_MATRIX_ENV_RETRIGGER 11
+#define GEODE_MATRIX_ENV_TRACK 12
+#define GEODE_MATRIX_ENV_VALUES 13
+
+/* A matrix row's fields (geode_mod_matrix_row_values, GEODE_MATRIX_EDIT_ROUTE_SET). SOURCE and AUX are source codes:
+   0 none, 1..6 LFO, 11..14 envelope, 100 + react source a sound. DEST is a target ordinal, 0 none. */
+#define GEODE_MATRIX_ROW_ON 0
+#define GEODE_MATRIX_ROW_SOURCE 1
+#define GEODE_MATRIX_ROW_DEST 2
+#define GEODE_MATRIX_ROW_AMOUNT 3
+#define GEODE_MATRIX_ROW_BIPOLAR 4
+#define GEODE_MATRIX_ROW_CURVE 5
+#define GEODE_MATRIX_ROW_KNOB 6
+#define GEODE_MATRIX_ROW_AUX 7
+#define GEODE_MATRIX_ROW_AUX_INVERT 8
+/* The fields, then 1 while the destination moves something on the style asked about. */
+#define GEODE_MATRIX_ROW_VALUES 10
+
+/* A matrix edit's `op`. */
+#define GEODE_MATRIX_EDIT_LFO_SET 0      /* index = LFO, field = GEODE_MATRIX_LFO_*, value */
+#define GEODE_MATRIX_EDIT_ENV_SET 1      /* index = envelope, field = GEODE_MATRIX_ENV_*, value */
+#define GEODE_MATRIX_EDIT_ROUTE_ADD 2    /* value = source code, field = destination ordinal (0 none yet) */
+#define GEODE_MATRIX_EDIT_ROUTE_REMOVE 3 /* index = row; the rows after it move up */
+#define GEODE_MATRIX_EDIT_ROUTE_SET 4    /* index = row, field = GEODE_MATRIX_ROW_*, value */
+#define GEODE_MATRIX_EDIT_CLEAR 5        /* the whole matrix back to its defaults */
+
+/* The playheads: GEODE_MATRIX_LFOS phases, then as many values, then GEODE_MATRIX_ENVS envelope values. */
+#define GEODE_MATRIX_LIVE_VALUES 16
 
 /* A route's fields, in geode_mod_routes_playing's order and as GEODE_MOD_EDIT_ROUTE_SET's `b`. */
 #define GEODE_MOD_ROUTE_ENABLED 0
@@ -69,36 +99,38 @@ extern "C" {
 #define GEODE_MOD_EDIT_ROUTE_REMOVE 2   /* a = route */
 #define GEODE_MOD_EDIT_CLEAR 7          /* every route back to Auto */
 
-/* geode_mod_targets_offered's `picker`: a wave slot (0 .. GEODE_LFO_SLOTS - 1) or the route editor. */
+/* geode_mod_targets_offered's `picker`: the route editor. */
 #define GEODE_MOD_PICKER_REACTION (-2)
 
-/* What the editors show (core/viz/modulation/ModCatalog): every wave shape, source, direction, curve, band, reaction
+/* What the editors show (core/viz/modulation/ModCatalog): every LFO kind, mode, feel and shape, curve, reaction
    source and mode, target and moment with its saved name and its words, the slider ranges and the slot counts,
    as the line table ModCatalog.hpp documents. Static: the pointer stays valid for the process. */
 GEODE_API const char* geode_mod_catalog_text(void);
 
-/* A saved text as the document reads it, written back in full: every slot, every field, each inside its
-   range. NULL or text that is no list gives the defaults. */
-GEODE_API int geode_mod_lfos_read(const char* text, char* out, int capacity);
-GEODE_API int geode_mod_adsrs_read(const char* text, char* out, int capacity);
+/* The saved modulation as one matrix text, every field inside its range. `lfos` is a matrix text, or the waves saved
+   before the matrix, converted with `adsrs`, the envelopes saved beside them. NULL or unreadable gives the defaults. */
+GEODE_API int geode_mod_matrix_read(const char* lfos, const char* adsrs, char* out, int capacity);
 /* The user's routes likewise; 0 (and an empty out) for NULL or text that is no route list: Auto. */
 GEODE_API int geode_mod_reactions_read(const char* text, char* out, int capacity);
 
-/* One wave slot's GEODE_MOD_LFO_VALUES. */
-GEODE_API int geode_mod_lfo_values(const char* lfos, int slot, const char* style_id, float* out, int capacity);
-/* The waves with one field of one slot set. An unknown slot or field, or a value the field cannot hold,
-   changes nothing; a number lands inside its range; a new source also takes the direction it is useful in. */
-GEODE_API int geode_mod_lfo_edit(const char* lfos, int slot, int field, float value, char* out, int capacity);
-/* One envelope's GEODE_MOD_ADSR_VALUES and then its targets. */
-GEODE_API int geode_mod_adsr_values(const char* adsrs, int slot, float* out, int capacity);
-GEODE_API int geode_mod_adsr_edit(const char* adsrs, int slot, int field, float value, char* out, int capacity);
+/* Readers over a matrix text. row_values' style decides the last value. shape_values writes x, y, curve triples. */
+GEODE_API int geode_mod_matrix_lfo_values(const char* matrix, int lfo, float* out, int capacity);
+GEODE_API int geode_mod_matrix_shape_values(const char* matrix, int lfo, float* out, int capacity);
+GEODE_API int geode_mod_matrix_env_values(const char* matrix, int env, float* out, int capacity);
+GEODE_API int geode_mod_matrix_row_count(const char* matrix);
+GEODE_API int geode_mod_matrix_row_values(const char* matrix, int row, const char* style_id, float* out, int capacity);
+/* The destinations a matrix row can move on a style, in wire order. */
+GEODE_API int geode_mod_matrix_dests(const char* style_id, int* out, int capacity);
+/* The matrix with one edit (GEODE_MATRIX_EDIT_*) applied; an edit that names nothing changes nothing. */
+GEODE_API int geode_mod_matrix_edit(const char* matrix, int op, int index, int field, float value, char* out, int capacity);
+/* The matrix with one LFO's shape drawn: `count` x, y, curve triples. */
+GEODE_API int geode_mod_matrix_set_shape(const char* matrix, int lfo, const float* points, int count, char* out, int capacity);
+/* The on-screen modulators as the last frame left them, GEODE_MATRIX_LIVE_VALUES. Any thread. */
+GEODE_API int geode_mod_matrix_live(float* out, int capacity);
 
 /* The target ordinals a picker lists on a style, in catalog order: a wave slot's start with 0 (nothing), the
    route editor's never hold it. */
 GEODE_API int geode_mod_targets_offered(const char* style_id, int picker, int* out, int capacity);
-/* The envelope's: every target the style shows, and the ones it already moves so they can be taken away. */
-GEODE_API int geode_mod_adsr_targets_offered(const char* adsrs, int slot, const char* style_id, int* out, int capacity);
-
 /* The reactions. `reactions` is the user's saved routes, NULL (or text that is no list) while Auto; `mask` the
    hand mask saved beside them (GEODE_HAND_*), which counts as 0 while Auto: routes under a mask without
    GEODE_HAND_UNCLAIMED read as Auto. style_id and seed (the params' reactSeed) deal the style's own routes. */
@@ -111,10 +143,10 @@ GEODE_API int geode_mod_routes_playing(const char* style_id, int seed, const cha
 GEODE_API int geode_mod_reactions_edit(const char* style_id, int seed, const char* reactions, unsigned mask, int op, int a,
                                        int b, float value, char* out, int capacity, unsigned* out_mask);
 
-/* Randomize for the waves (core/viz/modulation/WaveRandomizer): `lfos` rolled, on the look in `params` (the
-   geode_viz_set_params wire). running_only 0 is the wave editor's button: every slot switched on and rolled.
-   1 is a roll of everything: only the steady waves already on, and none when `locked` (newline-joined keys)
-   keeps "@waves" or "#EXPERT". Returns 0 with an empty out when nothing changed. */
+/* Randomize for the first three LFOs and their first rows (core/viz/modulation/WaveRandomizer): `lfos`, a matrix
+   text, rolled on the look in `params` (the geode_viz_set_params wire). running_only 0 is the editor's button: all
+   three switched on and rolled. 1 is a roll of everything: only the steady ones already on, and none when `locked`
+   (newline-joined keys) keeps "@waves" or "#EXPERT". Returns 0 with an empty out when nothing changed. */
 GEODE_API int geode_mod_waves_randomize(const char* style_id, const char* locked, uint64_t seed, int running_only,
                                         const float* params, const char* lfos, char* out, int capacity);
 /* The same with a seed native draws per roll; all 1 is the wave editor's button (running_only 0). The new text,
@@ -122,7 +154,8 @@ GEODE_API int geode_mod_waves_randomize(const char* style_id, const char* locked
 GEODE_API const char* geode_mod_waves_roll(const char* style_id, const char* locked, int all, const float* params,
                                            const char* lfos);
 
-/* A renderer's modulation, as the saved texts. May come from any thread; latched for the next frame.
+/* A renderer's modulation, as the saved texts: the matrix in set_lfos with "" for set_adsrs, or the two older texts.
+   May come from any thread; latched for the next frame.
    geode_viz_set_reactions takes NULL for Auto. What the matrix plays is resolved natively
    (core/viz/modulation/ReactionResolve) from the scene playing, the params' reactSeed and these routes under the hand
    mask the renderer reads itself (geode_hand_set, or the one an export pinned), and worked out again before
@@ -145,12 +178,14 @@ GEODE_API int geode_mod_hand_load(const char* reactions, int has_mask, int saved
    reads the texts back (geode_mod_state_text) only to draw the editors, to save them and to hand a renderer its
    look. Thread-safe; none touches a renderer's GL or audio state. */
 
-/* What the shell saved: the waves and envelopes as they are, the user's routes as geode_mod_reactions_read wrote
+/* What the shell saved: the matrix (or the waves and envelopes from before it, converted), the user's routes as geode_mod_reactions_read wrote
    them (NULL while Auto) and the mask geode_mod_hand_load decided. Pushes the hand mask (geode_hand_set). */
 GEODE_API void geode_mod_state_load(const char* lfos, const char* adsrs, const char* reactions, unsigned mask);
-/* One field of one wave or envelope, as geode_mod_lfo_edit and geode_mod_adsr_edit. */
-GEODE_API void geode_mod_state_lfo_set(int slot, int field, float value);
-GEODE_API void geode_mod_state_adsr_set(int slot, int field, float value);
+/* One matrix edit, and one drawn shape, as geode_mod_matrix_edit and _set_shape over the matrix held. */
+GEODE_API void geode_mod_state_matrix_edit(int op, int index, int field, float value);
+GEODE_API void geode_mod_state_matrix_shape(int lfo, const float* points, int count);
+/* Puts a whole matrix back (a preset's, an undo's), as geode_mod_matrix_read reads it. */
+GEODE_API void geode_mod_state_matrix_load(const char* matrix);
 /* One reaction edit (GEODE_MOD_EDIT_*), as geode_mod_reactions_edit over the routes held, on style_id and the
    params' reactSeed; then pushes the hand mask. A NULL style changes nothing. */
 GEODE_API void geode_mod_state_reactions_edit(const char* style_id, int seed, int op, int a, int b, float value);
@@ -163,8 +198,8 @@ GEODE_API void geode_mod_state_keep_load(const char* document);
 GEODE_API void geode_mod_state_keep_toggle(const char* key);
 
 /* geode_mod_state_text's `which`. */
-#define GEODE_MOD_STATE_LFOS 0
-#define GEODE_MOD_STATE_ADSRS 1
+#define GEODE_MOD_STATE_LFOS 0      /* the matrix text; "" while nothing was ever set */
+#define GEODE_MOD_STATE_ADSRS 1     /* always "": envelopes live in the matrix */
 #define GEODE_MOD_STATE_REACTIONS 2 /* "" while Auto */
 #define GEODE_MOD_STATE_KEEP 3
 /* A text held, as a text out; an unknown `which` is "". */

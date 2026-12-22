@@ -340,6 +340,10 @@ void testClock() {
     const auto later = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
     const songmap::Now n = songmap::live(later);
     check(n.map == map && std::fabs(n.ms - 2000.0) < 100.0, "the position runs on at the player's speed");
+    songmap::tell(20'000.0, true, 1.0f);
+    const auto told = std::chrono::steady_clock::now();
+    check(std::fabs(songmap::live(told + std::chrono::seconds(10)).ms - 25'000.0) < 100.0, "a stale telling runs on 5 s at most");
+    check(std::fabs(songmap::live(told - std::chrono::milliseconds(500)).ms - 19'500.0) < 100.0, "a frame before the telling reads before it");
     songmap::setTrack("content://a");
     songmap::setLive(map);
     songmap::tell(1000.0, true, 1.0f);

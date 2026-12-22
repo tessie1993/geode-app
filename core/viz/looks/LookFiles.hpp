@@ -96,16 +96,19 @@ struct Preset {
     std::optional<std::string> customShader;
     SceneParams params;
     std::string customPaletteId;
+    // The modulation matrix as text (viz/modulation/ModMatrixDocument), "" for none; nullopt for a preset saved
+    // without it (a built-in, an older one), which leaves the modulation as it is.
+    std::optional<std::string> modulation;
 };
 
 // As org.json read it: "name", "sceneId", "attack" and "decay" required (any value as its text or number; a retired
 // style id opens on the style that replaced it), the envelope through finiteIn, "customShader" when
-// present, and the params object's keys beside them (viz/params/ParamsJson, which reads old looks as they were). nullopt
+// present, "modulation" likewise, and the params object's keys beside them (viz/params/ParamsJson, which reads old looks as they were). nullopt
 // when the text is no object or misses a required key.
 std::optional<Preset> readPreset(std::string_view text);
 
 // The file text, as org.json's toString(2) wrote it: name, sceneId, attack, decay, the params object's keys, then
-// customShader when set.
+// customShader and modulation when set.
 std::string writePreset(const Preset& p);
 
 // ---- Preset names ----------------------------------------------------------------------------------------------

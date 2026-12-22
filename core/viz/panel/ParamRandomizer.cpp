@@ -200,6 +200,9 @@ const std::vector<Roll>& rolls() {
         {T::Motion, "Depth fade", [](SceneParams& p, Rng& r) { p.diveFog = maybe(r, 0.3f, ParamSlot::diveFog); }},
         {T::Motion, "Dive twist", [](SceneParams& p, Rng& r) { p.diveTwist = maybe(r, 0.35f, ParamSlot::diveTwist); }},
         {T::Motion, "Dive lens", [](SceneParams& p, Rng& r) { p.diveLens = maybe(r, 0.25f, ParamSlot::diveLens); }},
+        // The finishing controls, appended for the same reason.
+        {T::Color, "Filmic", [](SceneParams& p, Rng& r) { p.filmic = maybe(r, 0.3f, ParamSlot::filmic); }},
+        {T::Fx, "Sharpen", [](SceneParams& p, Rng& r) { p.sharpen = maybe(r, 0.25f, ParamSlot::sharpen); }},
     };
     return kRolls;
 }
@@ -307,6 +310,7 @@ const std::vector<std::pair<const char*, const char*>>& neverRolled() {
         {"knobBuild", "a style knob the music drives through the routes"},
         {"knobSpace", "a style knob the music drives through the routes"},
         // The screen effects: 0 draws every style as before, so a roll never lays outlines or dots over a look.
+        {"exposure", "a finishing control: the roll's Brightness already moves the light"},
         {"edgeGlow", "a screen effect: off until the user, a knob or a route raises it"},
         {"edgeHue", "the outlines' colour, which the user, the routes, waves and knobs turn"},
         {"halftone", "a screen effect: off until the user, a knob or a route raises it"},

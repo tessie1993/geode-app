@@ -5,12 +5,12 @@
 
 #include "viz/resolver/EngineSettings.hpp"
 #include "sound/SoundFrame.h"
-#include "viz/modulation/Adsr.hpp"
 #include "viz/CameraRig.hpp"
 #include "viz/director/Director.hpp"
 #include "viz/director/DirectorReach.hpp"
 #include "viz/modulation/Lfo.hpp"
 #include "viz/modulation/MacroBank.hpp"
+#include "viz/modulation/ModMatrix.hpp"
 #include "viz/params/Params.hpp"
 #include "viz/modulation/Reactions.hpp"
 #include "viz/modulation/Responder.hpp"
@@ -25,7 +25,7 @@ namespace geode::signal {
 //   → auto-director (its look lies under everything after it)
 //   → the director's axes (its behaviour offsets; never a colour) → the director's own modulators (its reach)
 //   → the macro bank (the user's knobs, an offset added to whatever the director left)
-//   → LFOs → envelopes
+//   → the modulation matrix (the user's LFOs and envelopes, viz/modulation/ModMatrix)
 //   → reaction routes (the user's or the style's DNA; the director plays no route)
 //   → Spin (a steady turn on a style that turns)
 //   → safety::apply, last, so nothing before it can pass the flash and motion limits
@@ -42,7 +42,7 @@ namespace geode::signal {
 // and the post pass's integrators stay in the renderer, after the step.
 //
 // It depends on core/sound (the frame) and on the GL-free stage code still in core/viz (Director,
-// Lfo, Adsr, Reactions, MacroBank, VisualSafety, Catalogue); never on a GL header.
+// ModMatrix, Reactions, MacroBank, VisualSafety, Catalogue); never on a GL header.
 // Later steps (route producers, base plus modulation, one clamp) rebuild behind this interface.
 
 // The chain reads one EngineSettings value a frame (viz/resolver/EngineSettings.hpp): the renderer's SettingsLatch
@@ -68,13 +68,18 @@ public:
         int styleMoments = 0;
         // The camera rig's music moves: the director's Space and Chaos axes under its look.
         viz::CameraRig::Moves cameraMoves{};
-        // What the waves and envelopes on a macro knob added to its turn this step (the knob's second arc).
+        // What the matrix rows on a macro knob added to its turn this step (the knob's second arc).
         viz::macrobank::KnobMods knobMods{};
     };
 
     // Per-renderer configuration, kept until changed. Plain copies; call from the stepping thread.
-    void setLfoConfigs(const std::array<viz::LfoConfig, viz::LfoEngine::kSlots>& configs) { lfo_.configs = configs; }
-    void setAdsrConfigs(const std::array<viz::AdsrConfig, viz::AdsrEngine::kCount>& configs) { adsr_.configs = configs; }
+    // The user's LFOs, envelopes and rows. The modulators' state carries on: an edit is heard from where they are.
+    void setModMatrix(const viz::modmatrix::Document& doc) { matrix_.doc = doc; }
+    // Where the song is on the next step, in seconds; below 0 (the start) for sound with no position, a mic or another
+    // app's audio, where the LFOs run on the frame's time instead.
+    void setSongPosition(double seconds) { songSeconds_ = seconds; }
+    // The modulators as the last step left them: the editor's playheads.
+    const viz::modmatrix::Engine& matrix() const { return matrix_; }
     void setReactionRoutes(const std::array<viz::ReactRoute, viz::ReactionEngine::kRoutes>& routes) {
         handRoutes_ = routes;
         recompile();
@@ -105,8 +110,8 @@ public:
     // A new surface: the stages' state starts over (their configuration and the fade are kept).
     void reset();
     // A new play (the director's seed changed): what the reaction matrix learned of the last song (its sections, its
-    // melody and chord followers, its smoothed outputs) and the moments seen start over, so none of it drives the new
-    // song's first frames. Routes, waves, envelopes, the fade and the director (which restarts on its own seed) stay.
+    // melody and chord followers, its smoothed outputs), the moments seen and the modulators' state start over, so none of
+    // it drives the new song's first frames. Routes, the matrix document, the fade and the director (which restarts on its own seed) stay.
     void newPlay();
 
     // One frame. `heard`: the engine's feeling, null when nothing is heard.
@@ -121,9 +126,8 @@ public:
     const viz::DirectorReach& directorReach() const { return directorReach_; }
 
 private:
-    // What the slots on LfoTarget::Macro add to their knobs this step.
-    viz::macrobank::KnobMods knobModsOf(const std::array<float, viz::LfoEngine::kSlots>& waves,
-                                        const std::array<float, viz::AdsrEngine::kCount>& envs) const;
+    // What the rows on LfoTarget::Macro add to their knobs this step.
+    viz::macrobank::KnobMods knobModsOf() const;
 
     // The matrix's routes as the style and the user deal them, and the matrix with the responses compiled in.
     void recompile() {
@@ -131,12 +135,12 @@ private:
         responder_.compile(reactions_.routes);
     }
 
-    viz::LfoEngine lfo_;
-    viz::AdsrEngine adsr_;
+    viz::modmatrix::Engine matrix_;
+    double songSeconds_ = -1.0;
     viz::ReactionEngine reactions_;
     std::array<viz::ReactRoute, viz::ReactionEngine::kRoutes> handRoutes_{};
     viz::responder::Bank responder_;
-    // The moments as they come, for the waves and envelopes set "On a moment".
+    // The moments as they come, for the Event Responder.
     viz::MomentWatch momentWatch_;
     viz::Director director_;
     viz::songmap::Follower songPlace_;
@@ -151,8 +155,6 @@ private:
     std::string reachStyle_;
     viz::macrobank::Reach reach_;
     bool reachKnown_ = false;
-    std::array<float, viz::LfoEngine::kSlots> envRate_{};
-    std::array<float, viz::LfoEngine::kSlots> envDepth_{};
     Frame frame_;
 };
 

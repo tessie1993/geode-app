@@ -13,6 +13,8 @@
 #include <vector>
 
 #include "api/geode_api.h"
+#include "api/geode_modulation_api.h"
+#include "viz/modulation/ModState.hpp"
 #include "viz/panel/PanelRoll.hpp"
 #include "viz/panel/ParamHistory.hpp"
 
@@ -143,6 +145,20 @@ void api() {
     check(id && std::string(id).empty() && out[1] == 2.0f, "redo; a NULL palette id was \"\"");
 }
 
+// A modulation edit is recorded like any other write: undo puts the matrix back, redo the edit.
+void modulationTravels() {
+    const float a[3] = {0.25f, 0.5f, 0.75f};
+    float out[3] = {};
+    auto& held = geode::viz::modstate::shared();
+    const std::string before = held.state.matrix();
+    geode_param_history_record(a, 3, "", "", 200'000, 1);
+    held.state.editMatrix(GEODE_MATRIX_EDIT_ROUTE_ADD, 1, 1, 0.5f);
+    const std::string after = held.state.matrix();
+    check(after != before, "the edit changed the matrix");
+    check(geode_param_history_step(0, a, 3, "", "", out) != nullptr && held.state.matrix() == before, "undo puts the matrix back");
+    check(geode_param_history_step(1, a, 3, "", "", out) != nullptr && held.state.matrix() == after, "redo makes the edit again");
+}
+
 void rollRules() {
     check(roll::locks("", false).empty(), "nothing kept, with Pro");
     check(roll::locks("", true) == "#PRO", "without Pro: #PRO alone");
@@ -180,6 +196,7 @@ int main() {
     paletteTravels();
     depth();
     api();
+    modulationTravels();
     rollRules();
     if (failures == 0) std::printf("param_history_test: all passed\n");
     return failures == 0 ? 0 : 1;

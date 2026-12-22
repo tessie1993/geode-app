@@ -216,6 +216,8 @@ GEODE_API int         geode_viz_liquid_mode(geode_viz*);
 GEODE_API void        geode_viz_set_offscreen(geode_viz*, int on);
 /* Export: step every frame by exactly 1/fps instead of measuring the time between frames (#377); 0 = live. */
 GEODE_API void        geode_viz_set_frame_rate(geode_viz*, int fps);
+/* Export: where in the song the render's time 0 sits, in seconds; the modulators read their phase from it. */
+GEODE_API void        geode_viz_set_song_origin(geode_viz*, double seconds);
 /* Frosted glass under the app's sheet (core/viz/passes/UiBlurPass): blurs the finished frame inside one rounded
  * rect, after the composite. The rect is normalised to the viewport with y DOWN (a view's left/top/right/
  * bottom in pixels over the visual's width/height); strength 0..1 mixes the blur in, 0 turns it off and
@@ -841,15 +843,16 @@ GEODE_API const char* geode_saved_palette_kept_id(const char* look_id, const cha
  * still draws its own palette, "" once it does not. Thread-local text. */
 GEODE_API const char* geode_saved_palette_frame_id(const char* look_id, const float* frame);
 /* Presets (files/presets/..., a geode://preset link's body, the saved live look; viz/looks/LookFiles). read: the text as
- * org.json read it, the params into out_frame (n at least geode_viz_param_count), out_text[4] = name, scene id (a
- * retired style resolved), custom shader (NULL when absent), saved palette id, and out_envelope[2] =
+ * org.json read it, the params into out_frame (n at least geode_viz_param_count), out_text[5] = name, scene id (a
+ * retired style resolved), custom shader (NULL when absent), saved palette id, modulation matrix (NULL when absent), and out_envelope[2] =
  * attack and decay held to the sliders' ranges; 1, or 0 with nothing written when it is no preset. The strings stay
  * valid until the calling thread's next read. write: the file text org.json wrote (toString(2)); custom_shader
- * NULL to leave it out; NULL for a short frame. A look on a style this build does not have is no preset (0). */
+ * and modulation
+ * NULL to leave them out; NULL for a short frame. A look on a style this build does not have is no preset (0). */
 GEODE_API int         geode_preset_read(const char* text, float* out_frame, int n, const char** out_text, float* out_envelope);
 GEODE_API const char* geode_preset_write(const char* name, const char* scene_id, float attack, float decay,
                                          const char* custom_shader, const float* frame, int n,
-                                         const char* custom_palette_id);
+                                         const char* custom_palette_id, const char* modulation);
 /* Preset names (viz/looks/LookFiles). is_built_in: 1 when the name holds the built-ins' " · ". clean_name: the separator
  * as " - ", trimmed, `fallback` when nothing is left; folder_name: trimmed. rename_problem and folder_name_problem:
  * 0 fine, 1 blank, 2 taken (another of the `count` names, case ignored); `current` NULL for a new folder.
@@ -1187,7 +1190,8 @@ GEODE_API void        geode_params_reroll_reactions(const float* in, float* out)
  * params wire and its saved palette id, NULL as "") is about to be replaced at now_ms (the shell's monotonic clock);
  * edits within 700 ms fold into one entry, discrete 1 (a preset, a roll, a reset) is always its own. step: the look to
  * put up instead of current (redo 1: the last undone; entries recorded on another style_id are dropped, never applied), its frame into out (count floats) and its palette id returned,
- * valid until this thread's next step; NULL when there is none. Both report GEODE_PARAM_HISTORY_* bits through state
+ * valid until this thread's next step; NULL when there is none. An entry also holds the modulation matrix the app
+ * held (geode_mod_state_*) when it was recorded: record takes it, step puts it back. Both report GEODE_PARAM_HISTORY_* bits through state
  * (record returns them too). */
 #define GEODE_PARAM_HISTORY_UNDO 1
 #define GEODE_PARAM_HISTORY_REDO 2
@@ -2417,15 +2421,6 @@ GEODE_API int             geode_slider_int_steps(int first, int last);
 GEODE_API int             geode_slider_int_value(float position, int first, int last);
 GEODE_API float           geode_slider_log_position(float value, float lo, float hi);
 GEODE_API float           geode_slider_log_value(float position, float lo, float hi);
-
-/* Which controls of one wave or envelope slot do anything as it stands (viz/panel/ModControls), so Customize shows only
- * those: GEODE_MOD_SHOWS_* bits. lfos and adsrs are the saved texts (api/geode_modulation_api.h); 0 for a slot
- * outside them. Pure, any thread. */
-#define GEODE_MOD_SHOWS_WAVE 1u /* wave shape, timing and moment: the source is the steady wave */
-#define GEODE_MOD_SHOWS_RATE 2u /* the cycle time: a steady wave on its own period (free timing, or on a moment) */
-#define GEODE_MOD_SHOWS_KNOB 4u /* the macro knob picker: the slot moves a Macro knob */
-GEODE_API unsigned        geode_mod_lfo_shows(const char* lfos, int slot);
-GEODE_API unsigned        geode_mod_adsr_shows(const char* adsrs, int slot);
 
 /* The widget's generated glow (viz/WidgetGlow), for a style with no thumbnail: writes 3 lights x 6 floats into
  * out[18] (x and y as shares of the bitmap's width and height, radius as a share of its width, hue in degrees,

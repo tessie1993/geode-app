@@ -40,6 +40,7 @@
 #include "viz/looks/LookSnapshot.hpp"
 #include "viz/modulation/MacroBank.hpp"
 #include "viz/modulation/ModDocument.hpp"
+#include "viz/modulation/ModMatrixDocument.hpp"
 #include "viz/modulation/ModState.hpp"
 #include "viz/modulation/ModTargets.hpp"
 #include "viz/modulation/ReactionDna.hpp"
@@ -223,8 +224,9 @@ struct geode_viz {
     geode::viz::Renderer renderer;
     geode::viz::GyroLook gyro;  // GL thread only (geode_viz_gyro_*)
     std::mutex configLock;
-    std::array<geode::viz::LfoConfig, geode::viz::LfoEngine::kSlots> lfo{};
-    std::array<geode::viz::AdsrConfig, geode::viz::AdsrEngine::kCount> adsr{};
+    // The modulation as set: a matrix text in lfoText, or the waves and envelopes saved before it.
+    std::string lfoText;
+    std::string adsrText;
     // Set by geode_viz_prepare_offscreen: every set_params then carries the export's pinned params.
     std::atomic<bool> offline{false};
     // The live frame (geode_viz_frame): its order, and the scene, quality and gyro latched for it from any
@@ -868,20 +870,16 @@ extern "C" {
 
 void geode_viz_set_lfos(geode_viz* v, const char* lfos) {
     if (!v) return;
-    ModDocument doc;
-    doc.readLfos(text(lfos));
     std::lock_guard<std::mutex> lock(v->configLock);
-    v->lfo = doc.lfos;
-    v->renderer.setLfoConfigs(v->lfo);
+    v->lfoText = text(lfos);
+    v->renderer.setModMatrix(modmatrix::readDocument(v->lfoText, v->adsrText));
 }
 
 void geode_viz_set_adsrs(geode_viz* v, const char* adsrs) {
     if (!v) return;
-    ModDocument doc;
-    doc.readAdsrs(text(adsrs));
     std::lock_guard<std::mutex> lock(v->configLock);
-    v->adsr = std::move(doc.adsrs);
-    v->renderer.setAdsrConfigs(v->adsr);
+    v->adsrText = text(adsrs);
+    v->renderer.setModMatrix(modmatrix::readDocument(v->lfoText, v->adsrText));
 }
 
 void geode_viz_set_reactions(geode_viz* v, const char* reactions) {
@@ -1424,6 +1422,10 @@ void geode_viz_record_stop(geode_viz* v) {
     v->takeLog.reset();
     v->recordWatermark = nullptr;
     v->recordPtsNs = -1;
+}
+
+void geode_viz_set_song_origin(geode_viz* v, double seconds) {
+    if (v) v->renderer.setSongOrigin(seconds);
 }
 
 void geode_viz_prepare_offscreen(geode_viz* v) {

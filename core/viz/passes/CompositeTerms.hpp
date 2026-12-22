@@ -30,7 +30,6 @@ inline constexpr int kRipple = 1 << 9;
 inline constexpr int kBirths = 1 << 10;
 inline constexpr int kDrift = 1 << 11;
 inline constexpr int kTile = 1 << 12;
-inline constexpr int kBloom = 1 << 14;
 inline constexpr int kPosterize = 1 << 15;
 inline constexpr int kHue = 1 << 16;
 inline constexpr int kSaturation = 1 << 17;
@@ -53,13 +52,22 @@ inline constexpr int kVignette = 1 << 5;
 // in postFx behind the flag, so at 0 it costs a uniform branch. A new one appends all three.
 inline constexpr int kEdgeGlow = 1 << 6;
 inline constexpr int kHalftone = 1 << 7;
+// The finishing controls, frame stages like the screen effects: every style, whatever its gate.
+inline constexpr int kSharpen = 1 << 8;
+inline constexpr int kTone = 1 << 9;      // Exposure and Filmic
+inline constexpr int kGlow = 1 << 10;     // Glow from the blurred bright parts (viz/passes/BloomPass, uBloomTex)
+inline constexpr int kGlowLift = 1 << 11; // Glow without that picture (extra effects off, or not built): col * col
 
 // uPostScreen's rows.
 inline constexpr int kScreenEdge = 0;       // the taps' offset x, y in uv, the glow's strength, unused
 inline constexpr int kScreenEdgeHue = 1;    // cos, sin of the outline's hue turn, unused, unused
 inline constexpr int kScreenDots = 2;       // the dot grid: one output pixel's step in cells along x (x, y) and y (z, w)
 inline constexpr int kScreenDotRim = 3;     // 1 / a pixel in cells (the one-pixel rim), the halftone's amount, unused, unused
-inline constexpr int kScreenRows = 4;
+inline constexpr int kScreenTone = 4;       // exposure as a gain on linear light, Filmic's amount, Sharpen's amount, unused
+inline constexpr int kScreenSharp = 5;      // Sharpen's tap offset x, y in uv, unused, unused
+inline constexpr int kScreenRows = 6;
+// Sharpen's taps sit this share of the picture's height from the pixel (and as far across).
+inline constexpr float kSharpenReach = 0.0007f;
 
 // Edge glow's taps sit this share of the picture's height from the pixel (and as far across), so the line is as wide
 // at Saver's render scale, on a 4K export and on every phone.
@@ -80,6 +88,10 @@ struct Look {
     float zoom = 1.0f, life = 0.0f, saturation = 1.0f, brightness = 1.0f, contrast = 1.0f, gamma = 1.0f, hue = 0.0f;
     // The screen effects: Edge glow and its hue, Halftone and its dot size
     float edgeGlow = 0.0f, edgeHue = 0.0f, halftone = 0.0f, halftoneSize = 0.5f;
+    // The finishing controls: Exposure in stops, Filmic and Sharpen 0..1
+    float exposure = 0.0f, filmic = 0.0f, sharpen = 0.0f;
+    // Whether this frame has the blurred bright parts for Glow to add (BloomPass ran)
+    bool glowReady = false;
     // The picture: the output's height in pixels, width / height
     float outputHeight = 0.0f;
     float ratio = 1.0f;
@@ -104,7 +116,7 @@ struct FrameTerms {
     // camFlat: cos, sin of yaw; cos, sin of pitch; and the roll's cos, sin with 1 / max(zoom, 0.05)
     std::array<float, 4> camTiltCS{1.0f, 0.0f, 1.0f, 0.0f};
     std::array<float, 4> camRoll{1.0f, 0.0f, 1.0f, 0.0f};
-    // kaleido segment, twist * 2, warp * 0.06, ripple * 0.12
+    // kaleido segment, twist * 2, warp * 0.5, ripple * 0.15
     std::array<float, 4> geo{0.0f, 0.0f, 0.0f, 0.0f};
     // drift offset x, y (drift * time * 0.1), unused, 1 + twist bend
     std::array<float, 4> geo2{0.0f, 0.0f, 0.0f, 1.0f};
@@ -156,7 +168,6 @@ inline TextureTerms textureTerms(const Look& l, const grade::Gate& g, bool camer
     if (g.geo && l.life > 0.0f) f |= kBirths;
     if (g.geo && std::fabs(l.driftX) + std::fabs(l.driftY) > 0.001f) f |= kDrift;
     if (g.geo && l.tile > 1.01f) f |= kTile;
-    if (g.geo && l.bloom > 0.001f) f |= kBloom;
     if (g.geo && l.posterize > 0.001f) f |= kPosterize;
     if (g.grade && std::fabs(l.hue) > 0.0001f) f |= kHue;
     if (g.grade && std::fabs(l.saturation - 1.0f) > 0.0001f) f |= kSaturation;
@@ -187,6 +198,8 @@ inline std::array<std::array<float, 4>, kScreenRows> screenTerms(const Look& l) 
     const float s = std::sin(kDotAngle) * pixel;
     rows[kScreenDots] = {c, s, -s, c};
     rows[kScreenDotRim] = {1.0f / pixel, std::clamp(l.halftone, 0.0f, 1.0f), 0.0f, 0.0f};
+    rows[kScreenTone] = {std::exp2(l.exposure), std::clamp(l.filmic, 0.0f, 1.0f), std::clamp(l.sharpen, 0.0f, 1.0f), 0.0f};
+    rows[kScreenSharp] = {kSharpenReach / ratio, kSharpenReach, 0.0f, 0.0f};
     return rows;
 }
 
@@ -202,10 +215,13 @@ inline FrameTerms frameTerms(const Look& l) {
     if (l.vignette > 0.001f) f |= kVignette;
     if (l.edgeGlow > 0.001f) f |= kEdgeGlow;
     if (l.halftone > 0.001f) f |= kHalftone;
+    if (l.sharpen > 0.001f) f |= kSharpen;
+    if (l.exposure != 0.0f || l.filmic > 0.001f) f |= kTone;
+    if (l.bloom > 0.001f) f |= l.glowReady ? kGlow : kGlowLift;
     t.frameFlags = f;
     t.camTiltCS = {std::cos(l.camTilt[0]), std::sin(l.camTilt[0]), std::cos(l.camTilt[1]), std::sin(l.camTilt[1])};
     t.camRoll = {std::cos(l.camFlat[3]), std::sin(l.camFlat[3]), 1.0f / std::max(l.camFlat[2], 0.05f), 0.0f};
-    t.geo = {l.kaleidoFolds >= 2.0f ? 6.2831853f / l.kaleidoFolds : 0.0f, l.twist * 2.0f, l.warp * 0.06f, l.ripple * 0.12f};
+    t.geo = {l.kaleidoFolds >= 2.0f ? 6.2831853f / l.kaleidoFolds : 0.0f, l.twist * 2.0f, l.warp * 0.5f, l.ripple * 0.15f};
     t.geo2 = {l.driftX * l.time * 0.1f, l.driftY * l.time * 0.1f, 0.0f, 1.0f + l.twistBend};
     t.shade = {mix(24.0f, 3.0f, l.posterize), 1.0f / std::max(l.gamma, grade::kMinGamma), l.temperature * 0.12f,
                1.0f / std::max(l.zoom, grade::kMinZoom)};

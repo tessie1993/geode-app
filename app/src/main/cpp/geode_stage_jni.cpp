@@ -156,6 +156,11 @@ Java_dev_geode_engine_bridge_StageNative_stageSetUnderlay(JNIEnv* env, jobject, 
 }
 
 JNIEXPORT void JNICALL
+Java_dev_geode_engine_bridge_StageNative_stageSetUnderlayMix(JNIEnv*, jobject, jlong stage, jint blend, jfloat amount) {
+    geode_viz_set_underlay_mix(StageViz(stage), blend, amount);
+}
+
+JNIEXPORT void JNICALL
 Java_dev_geode_engine_bridge_StageNative_stageSetQuality(JNIEnv*, jobject, jlong stage, jfloat marchScale, jboolean postFx) {
     geode_viz_set_quality(StageViz(stage), marchScale, postFx == JNI_TRUE ? 1 : 0);
 }

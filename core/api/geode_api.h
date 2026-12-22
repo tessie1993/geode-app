@@ -238,6 +238,9 @@ GEODE_API const char* geode_viz_last_error(geode_viz*);   /* "" when clean */
  * much of that blend result replaces the plain scene colour. `pixels` is Android's Bitmap.getPixels
  * ARGB_8888 layout (0xAARRGGBB per int), row-major, width*height entries; NULL or a 0x0 size clears it. */
 GEODE_API void        geode_viz_set_underlay_rgba(geode_viz*, const uint32_t* pixels, int width, int height, int blend, float amount);
+/* The held underlay's blend and amount alone (a drag of either): the image is neither sent nor uploaded again.
+ * Nothing without an image. */
+GEODE_API void        geode_viz_set_underlay_mix(geode_viz*, int blend, float amount);
 /* GL thread. */
 GEODE_API void        geode_viz_surface_created(geode_viz*);
 GEODE_API void        geode_viz_surface_changed(geode_viz*, int width, int height);

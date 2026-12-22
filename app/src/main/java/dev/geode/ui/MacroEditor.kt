@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.R
 import dev.geode.data.MacroBankState
 import dev.geode.data.MacroEditorKnob
@@ -64,6 +65,21 @@ import dev.geode.ui.theme.StoneIcon
 import dev.geode.ui.theme.StoneIconArt
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+/**
+ * The knob editor's read for [bank]. Native's table lists every target there is, so it is read again only when the
+ * bank's knobs, names or links change ([MacroStore.revision]); a turn is laid over the read held.
+ */
+@Composable
+internal fun rememberMacroEditor(
+    bank: MacroBankState,
+    store: MacroStore,
+    sceneId: String,
+): MacroEditorState {
+    val revision by store.revision.collectAsStateWithLifecycle()
+    val read = remember(store, revision, sceneId) { store.editor(sceneId) }
+    return remember(read, bank) { read.turnedBy(bank) }
+}
 
 /**
  * Customize › Quick knobs › Edit knobs: the macro bank's editor. A list of the knobs; a tap opens one
@@ -82,7 +98,7 @@ internal fun MacroEditor(
     store: MacroStore,
     sceneId: String,
 ) {
-    val editor = remember(bank, sceneId) { store.editor(sceneId) }
+    val editor = rememberMacroEditor(bank, store, sceneId)
     val saved = remember(editor, bank.draft) { editor.knobs.filter { it.id != bank.draft?.id } }
     var openId by rememberSaveable { mutableIntStateOf(NO_KNOB) }
     var asking by remember { mutableStateOf<Ask?>(null) }
@@ -734,9 +750,11 @@ private fun MacroDraftDialog(
     store: MacroStore,
     sceneId: String,
 ) {
-    val editor = remember(bank, sceneId) { store.editor(sceneId) }
+    val editor = rememberMacroEditor(bank, store, sceneId)
     val knob = editor.knobs.firstOrNull { it.id == id } ?: return
-    val suggested = remember(bank) { store.autoName(id) }
+    // The name follows the knob's links and the other names, never a turn.
+    val revision by store.revision.collectAsStateWithLifecycle()
+    val suggested = remember(revision, id) { store.autoName(id) }
     var typed by rememberSaveable(id) { mutableStateOf<String?>(null) }
     val name = typed ?: suggested
     var leaving by remember { mutableStateOf(false) }
@@ -787,7 +805,7 @@ internal fun KnobEditorDialog(
     sceneId: String,
     onDismiss: () -> Unit,
 ) {
-    val editor = remember(bank, sceneId) { store.editor(sceneId) }
+    val editor = rememberMacroEditor(bank, store, sceneId)
     val knob = editor.knobs.firstOrNull { it.id == id }
     LaunchedEffect(knob == null) { if (knob == null) onDismiss() }
     if (knob == null) return

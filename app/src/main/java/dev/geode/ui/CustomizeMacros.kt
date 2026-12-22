@@ -92,8 +92,8 @@ internal fun MacrosTab(
     val editAllowed = lock.allows(EDITOR_KEY)
     val settings: SettingsViewModel = geodeViewModel()
     val general by settings.general.collectAsStateWithLifecycle()
-    val dial = dialOf(general.knobSize)
-    val editor = remember(state, sceneId) { store.editor(sceneId) }
+    val dial = remember(general.knobSize) { dialOf(general.knobSize) }
+    val editor = rememberMacroEditor(state, store, sceneId)
     val draftId = state.draft?.id
     // The knobs' live modulation, polled while they are on screen and the screen is started; under reduced motion read
     // once, for the still range.

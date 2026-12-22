@@ -1,18 +1,23 @@
 package dev.geode.ui
 
+import android.app.Application
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.geode.data.EditorProjectStore
 import dev.geode.data.SaveTarget
 import dev.geode.di.PlayerSessionProvider
 import dev.geode.editor.ProjectId
 import dev.geode.editor.ProjectRender
 import dev.geode.editor.TrackRef
+import dev.geode.export.StudioClips
+import dev.geode.geodeContainer
 import dev.geode.stage.Stage
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import javax.inject.Inject
 
 /**
@@ -24,6 +29,7 @@ import javax.inject.Inject
 class StudioViewModel
     @Inject
     constructor(
+        private val application: Application,
         private val sessions: PlayerSessionProvider,
     ) : ViewModel() {
         private val session: PlayerSession = sessions.get()
@@ -112,14 +118,29 @@ class StudioViewModel
             keepWish = null
             val exportState = session.exportController.exportState
             if (!exportState.value.phase.isBusy) return
+            // On the app's scope: the render outlives the Activity, so the wait for it must too.
             keepJob =
-                viewModelScope.launch {
+                application.geodeContainer.appScope.launch {
                     val ended = exportState.first { !it.phase.isBusy }
                     val done = ended.phase as? ExportPhase.Done ?: return@launch
                     val track = wish.track
                     val render = ProjectRender(done.resultUri.toString(), track.title, System.currentTimeMillis(), track.durationMs)
-                    session.editor.createWithLook(track, wish.sceneId, render)
+                    keepingEditor().createWithLook(track, wish.sceneId, render)
                 }
+        }
+
+        /** True once the Activity is gone for good, and with it the session's scope that [editor] writes on. Main only. */
+        private var cleared = false
+
+        override fun onCleared() {
+            cleared = true
+        }
+
+        /** The session's editor, which also refreshes My videos; once that went with the Activity, one on the app's scope. */
+        private fun keepingEditor(): EditorController {
+            if (!cleared) return session.editor
+            val io = application.geodeContainer.appScope + Dispatchers.IO
+            return EditorController(EditorProjectStore(application), io) { StudioClips.created(application, it) }
         }
 
         private class KeepWish(

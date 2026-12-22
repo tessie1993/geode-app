@@ -313,6 +313,7 @@ internal fun StudioRenderTab(
     val vizState = viewModel.vizState.collectAsStateWithLifecycle()
     // Derived: the visual's params move without recomposing this tab. The style on stage is read when a render starts.
     val presets by remember { derivedStateOf { vizState.value.presets } }
+    val sceneOnStage by remember { derivedStateOf { vizState.value.sceneId } }
     val export = studioViewModel.exportState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val store = remember { ExportPrefsStore(context.geodeContainer.prefsFiles.general) }
@@ -410,7 +411,7 @@ internal fun StudioRenderTab(
     val saveLabels = listOf(stringResource(R.string.render_save_library), stringResource(R.string.render_save_ask))
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-            RenderPreview(viz.sceneId, player.isPlaying, player.hasMedia, viewModel::togglePlayPause)
+            RenderPreview(sceneOnStage, player.isPlaying, player.hasMedia, viewModel::togglePlayPause)
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -433,7 +434,7 @@ internal fun StudioRenderTab(
                             selection.lookName
                                 ?: stringResource(
                                     R.string.render_current_look_named,
-                                    remember(viz.sceneId) { sceneDisplayLabel(viz.sceneId) },
+                                    remember(sceneOnStage) { sceneDisplayLabel(sceneOnStage) },
                                 ),
                         ).joinToString(" · "),
                     onClick = { choosing = true },

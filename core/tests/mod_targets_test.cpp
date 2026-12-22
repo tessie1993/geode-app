@@ -108,7 +108,8 @@ const std::vector<std::pair<const char*, const char*>> kOldTargets = {
     {"cymaticsSwirl", "CYMATICS"}, {"motionAmount", "UNIVERSAL"}, {"motionDrift", "SPIN"}, {"camSmooth", "UNIVERSAL"},
     {"reactAmount", "UNIVERSAL"}, {"camFlat", "UNIVERSAL"}, {"diveSpacing", "ENDLESS_ZOOM"},
     {"diveShape", "ENDLESS_ZOOM"}, {"diveBlend", "ENDLESS_ZOOM"}, {"diveFog", "ENDLESS_ZOOM"},
-    {"diveLens", "ENDLESS_ZOOM"}, {"diveFollow", "ENDLESS_ZOOM"},
+    {"diveLens", "ENDLESS_ZOOM"}, {"diveFollow", "ENDLESS_ZOOM"}, {"exposure", "UNIVERSAL"}, {"filmic", "UNIVERSAL"},
+    {"sharpen", "UNIVERSAL"},
 };
 
 void everyTargetKeepsItsNameAndScope() {
@@ -127,7 +128,7 @@ void everyTargetKeepsItsNameAndScope() {
               static_cast<int>(LfoTarget::Spawn) == 74 && static_cast<int>(LfoTarget::BackLayer) == 77 &&
               static_cast<int>(LfoTarget::Formula) == 78 && static_cast<int>(LfoTarget::Shapes) == 79 &&
               static_cast<int>(LfoTarget::Shadow) == 80 && static_cast<int>(LfoTarget::EscapeColor) == 81 &&
-              static_cast<int>(LfoTarget::Life) == 82 && static_cast<int>(kLastLfoTarget) == 138,
+              static_cast<int>(LfoTarget::Life) == 82 && static_cast<int>(kLastLfoTarget) == 141,
           "wire ordinals");
     check(paramSlotOf(LfoTarget::Spawn) == static_cast<int>(ParamSlot::spawn) &&
               paramSlotOf(LfoTarget::Fractal) == static_cast<int>(ParamSlot::fractal) &&
@@ -394,7 +395,14 @@ void theStyleKnobsAreTargets() {
 void theScreenEffectsAreTargets() {
     const char* const fields[] = {"edgeGlow", "edgeHue", "halftone", "halftoneSize"};
     const float scales[] = {1.0f, 0.5f, 1.0f, 0.5f};
-    check(modtargets::kTargetCount == modtable::kLegacyCount + 56, "the slider targets follow the four screen effects, the last targets");
+    check(modtargets::kTargetCount == modtable::kLegacyCount + 59, "the slider targets, then the three finishing controls");
+    for (int k = 0; k < 3; ++k) {
+        const char* const last[] = {"exposure", "filmic", "sharpen"};
+        const auto t = static_cast<LfoTarget>(139 + k);
+        check(std::string(modtargets::name(t)) == last[k] && paramSlotOf(t) == 213 + k && isLuminanceTarget(t) &&
+                  modtargets::offeredTo(t, "plasma", modtargets::kPickerReaction),
+              std::string(last[k]) + ": appended, held to the flash rate, offered everywhere");
+    }
     for (int k = 0; k < 4; ++k) {
         const int ordinal = 89 + k;
         const auto t = static_cast<LfoTarget>(ordinal);

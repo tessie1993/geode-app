@@ -40,6 +40,8 @@ public:
         // Customize › Layers: the layer's own target, blended over the transition's result (zeroTex when none).
         GLuint texL = 0;
         GLuint flowTex = 0;
+        // Glow's blurred bright parts (viz/passes/BloomPass), zeroTex when none.
+        GLuint bloomTex = 0;
         float progress = 1.0f;
         float layerMix = 0.5f;
         int blendOrdinal = 0;

@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cmath>
 
+#include "viz/CameraRig.hpp"
 #include "viz/styles/catalogue/Catalogue.hpp"
 #include "viz/panel/ControlRange.hpp"
 #include "viz/panel/CustomizeMap.hpp"
@@ -36,7 +37,9 @@ const std::vector<Control>& table() {
         {"Temperature", W::Slider, "temperature", "Warmth", kOwn, R::Always, false},
         {"Contrast", W::Slider, "contrast", nullptr, kOwn, R::Always, false},
         {"Gamma", W::Slider, "gamma", "Midtones", kOwn, R::Always, false},
-        {"Intensity", W::Slider, "intensity", nullptr, kOwn, R::Always, false},
+        {"Exposure", W::Slider, "exposure", nullptr, kOwn, R::Always, false},
+        {"Filmic", W::Slider, "filmic", nullptr, kOwn, R::Always, false},
+        {"Intensity", W::Slider, "intensity", "Intensity (energy)", kOwn, R::Always, false},
         // The shading pass (lib_shade): the key's soft shadows (catalogue::Scope::Shadow) and the escape colour
         // (catalogue::Scope::Escape) on the raymarched families.
         {"Soft shadows", W::Slider, "shadow", nullptr, kOwn, R::Always, false},
@@ -102,15 +105,15 @@ const std::vector<Control>& table() {
         // Dive
         {"Endless zoom", W::Check, "endlessZoom", nullptr, kOwn, R::Always, false},
         {"Dive speed", W::Slider, "endlessZoomSpeed", nullptr, kOwn, R::DiveOrLiquid, false},
-        {"Ring spacing", W::Slider, "diveSpacing", nullptr, kOwn, R::Always, false},
-        {"Tunnel shape", W::Slider, "diveShape", nullptr, kOwn, R::Always, false},
-        {"Dive blend", W::Slider, "diveBlend", "Soft edges", kOwn, R::Always, false},
-        {"Depth fade", W::Slider, "diveFog", nullptr, kOwn, R::Always, false},
-        {"Dive twist", W::Slider, "diveTwist", "Spiral", kOwn, R::Always, false},
-        {"Dive aim X", W::Slider, "diveAimX", "Aim sideways", kOwn, R::Always, false},
-        {"Dive aim Y", W::Slider, "diveAimY", "Aim up and down", kOwn, R::Always, false},
-        {"Dive lens", W::Slider, "diveLens", "Lens", kOwn, R::Always, false},
-        {"Music follow", W::Slider, "diveFollow", nullptr, kOwn, R::Always, false},
+        {"Ring spacing", W::Slider, "diveSpacing", nullptr, kOwn, R::Tunnel, false},
+        {"Tunnel shape", W::Slider, "diveShape", nullptr, kOwn, R::Tunnel, false},
+        {"Dive blend", W::Slider, "diveBlend", "Soft edges", kOwn, R::Tunnel, false},
+        {"Depth fade", W::Slider, "diveFog", nullptr, kOwn, R::Tunnel, false},
+        {"Dive twist", W::Slider, "diveTwist", "Spiral", kOwn, R::Tunnel, false},
+        {"Dive aim X", W::Slider, "diveAimX", "Aim sideways", kOwn, R::Tunnel, false},
+        {"Dive aim Y", W::Slider, "diveAimY", "Aim up and down", kOwn, R::Tunnel, false},
+        {"Dive lens", W::Slider, "diveLens", "Lens", kOwn, R::Tunnel, false},
+        {"Music follow", W::Slider, "diveFollow", nullptr, kOwn, R::Follow, false},
         {"Travel zoom", W::Slider, "camFlat", nullptr, kOwn, R::Always, false},
         // Camera. Below zero Fly travels backward, and a flat style zooms out instead of in.
         {"Camera path", W::Chips, "camPath", nullptr, kOwn, R::Always, false},
@@ -127,7 +130,7 @@ const std::vector<Control>& table() {
         {"Drag to look", W::Check, "camTouch", "Two-finger drag to look", kOwn, R::Always, false},
         {"Camera smoothing", W::Slider, "camSmooth", nullptr, kOwn, R::Always, false},
         // Music
-        {"Audio drive", W::Slider, "audioDrive", "Sound strength", kOwn, R::Always, false},
+        {"Audio drive", W::Slider, "audioDrive", "Sound strength", kOwn, R::Drive, false},
         {"Reaction strength", W::Slider, "reactAmount", nullptr, kOwn, R::Always, false},
         {"Reaction DNA", W::Piece, "", "customize_personality", kOwn, R::Always, false},
         {"Bass gain", W::Slider, "bassGain", "Bass", kOwn, R::Always, false},
@@ -136,10 +139,11 @@ const std::vector<Control>& table() {
         // Effects
         {"Trails", W::Check, "trails", nullptr, kOwn, R::Always, false},
         {"Vignette", W::Slider, "vignette", "Dark edges", kOwn, R::Always, false},
-        {"Trail length", W::Slider, "trailLength", nullptr, kOwn, R::Always, false},
-        {"Trail zoom (echo in/out)", W::Slider, "trailZoom", "Trail zoom", kOwn, R::Always, false},
-        {"Trail warp (liquid echo)", W::Slider, "trailWarp", "Trail ripple", kOwn, R::Always, false},
+        {"Trail length", W::Slider, "trailLength", nullptr, kOwn, R::Trails, false},
+        {"Trail zoom (echo in/out)", W::Slider, "trailZoom", "Trail zoom", kOwn, R::Trails, false},
+        {"Trail warp (liquid echo)", W::Slider, "trailWarp", "Trail ripple", kOwn, R::Trails, false},
         {"Chromatic aberration", W::Slider, "chromaAb", "Colour fringe", kOwn, R::Always, false},
+        {"Sharpen", W::Slider, "sharpen", nullptr, kOwn, R::Always, false},
         {"Fisheye", W::Slider, "fisheye", "Bulge", kOwn, R::Always, false},
         {"Film grain", W::Slider, "grain", nullptr, kOwn, R::Always, false},
         {"Scanlines", W::Slider, "scanlines", nullptr, kOwn, R::Always, false},
@@ -158,9 +162,9 @@ const std::vector<Control>& table() {
         {"Flow strength", W::Slider, "flowStrength", "Liquidity", kOwn, R::Liquid, false},
         {"Flow force", W::Slider, "flowForce", "Push", kOwn, R::Liquid, false},
         {"Flow curl", W::Slider, "flowCurl", "Swirl", kOwn, R::Liquid, false},
-        {"Born inside", W::Chips, "liquidBorn", nullptr, kOwn, R::Always, false},
-        {"Colour age", W::Chips, "liquidAge", nullptr, kOwn, R::Always, false},
-        {"Surface", W::Chips, "liquidSurface", nullptr, kOwn, R::Always, false},
+        {"Born inside", W::Chips, "liquidBorn", nullptr, kOwn, R::Liquid, false},
+        {"Colour age", W::Chips, "liquidAge", nullptr, kOwn, R::Liquid, false},
+        {"Surface", W::Chips, "liquidSurface", nullptr, kOwn, R::Liquid, false},
         // Engine: Fluid's solver and look, and Cymatics' plate.
         {"Solver iterations", W::IntSlider, "fluidIterations", "Accuracy", kOwn, R::Always, false},
         {"Fluid curl", W::Slider, "fluidCurl", "Fluid swirl", kOwn, R::FluidStyle, false},
@@ -171,10 +175,10 @@ const std::vector<Control>& table() {
         {"Curl from mids", W::Slider, "fluidCurlAudio", "Swirl from the mids", kOwn, R::Always, false},
         {"Fade when quiet", W::Slider, "fluidFadeAudio", nullptr, kOwn, R::Always, false},
         {"Shading (embossed ink)", W::Check, "fluidShading", "Embossed ink", kOwn, R::Always, false},
-        {"Glow (fluid)", W::Check, "fluidBloom", "Fluid glow on", kOwn, R::Always, false},
-        {"Fluid glow", W::Slider, "fluidBloomIntensity", "Fluid glow amount", kOwn, R::FluidGlow, false},
-        {"Glow threshold", W::Slider, "fluidBloomThreshold", nullptr, kOwn, R::FluidGlow, false},
-        {"Glow from loudness", W::Slider, "fluidBloomAudio", "Glow from volume", kOwn, R::Always, false},
+        {"Glow (fluid)", W::Check, "fluidBloom", "Fluid's own glow", kOwn, R::Always, false},
+        {"Fluid glow", W::Slider, "fluidBloomIntensity", "Fluid's own glow amount", kOwn, R::FluidGlow, false},
+        {"Glow threshold", W::Slider, "fluidBloomThreshold", "Fluid glow threshold", kOwn, R::FluidGlow, false},
+        {"Glow from loudness", W::Slider, "fluidBloomAudio", "Fluid glow from volume", kOwn, R::Always, false},
         {"Sunrays", W::Check, "fluidSunrays", nullptr, kOwn, R::Always, false},
         {"Sunrays weight", W::Slider, "fluidSunraysWeight", "Sunray strength", kOwn, R::Sunrays, false},
         {"Palette cycle", W::Slider, "fluidPaletteCycleSpeed", nullptr, kOwn, R::Always, false},
@@ -236,6 +240,15 @@ std::string cell(std::string_view text) {
 
 const char* labelOf(const Control& c) { return c.label ? c.label : c.key; }
 
+// Whether the dive stage draws the tunnel the Ring spacing .. Dive lens rows shape (Renderer::drawDive).
+bool tunnelDraws(const SceneParams& p, const std::string& styleId) {
+    const bool liquid = p.get("flowEnabled") != 0.0f;
+    const bool endless = p.get("endlessZoom") != 0.0f;
+    if (styleId.empty()) return endless || liquid || CameraRig::flatDive(p) != 0.0f;
+    if (catalogue::fliesCamera(styleId)) return endless || liquid;
+    return !liquid && (endless || CameraRig::flatDive(p) != 0.0f);
+}
+
 bool ruleHolds(const Control& c, const SceneParams& p, const RowContext& ctx) {
     switch (c.rule) {
         case Rule::Always: return true;
@@ -245,6 +258,10 @@ bool ruleHolds(const Control& c, const SceneParams& p, const RowContext& ctx) {
         case Rule::FluidStyle: return ctx.styleId.empty() || catalogue::has(catalogue::Trait::Fluid, ctx.styleId);
         case Rule::FluidGlow: return p.get("fluidBloom") != 0.0f;
         case Rule::Sunrays: return p.get("fluidSunrays") != 0.0f;
+        case Rule::Trails: return live(c.key, p, ctx.styleId);
+        case Rule::Tunnel: return tunnelDraws(p, ctx.styleId);
+        case Rule::Follow: return p.get("flowEnabled") != 0.0f || tunnelDraws(p, ctx.styleId);
+        case Rule::Drive: return !catalogue::deafToAudioDrive(ctx.styleId) || tunnelDraws(p, ctx.styleId);
         case Rule::Unsearched: return ctx.query.find_first_not_of(" \t") == std::string::npos;
         case Rule::Transition: return ctx.transition;
     }

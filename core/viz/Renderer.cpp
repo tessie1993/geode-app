@@ -438,6 +438,7 @@ void Renderer::onSurfaceCreated() {
     uiBlurPass_.release();
     liquidPass_.release();
     divePass_.release();
+    bloomPass_.release();
     frontPass_.release();
     thingPass_.release();
     fieldPass_.release();
@@ -492,6 +493,7 @@ void Renderer::onSurfaceCreated() {
     }
     // Endless zoom is an extra: without its pass the picture shows undived.
     if (!divePass_.create(assets_, stagedPrograms_, *fadeVert, &error)) GEODE_LOGW(kTag, "endless zoom off: %s", error.c_str());
+    if (!bloomPass_.create(assets_, stagedPrograms_, *fadeVert, &error)) GEODE_LOGW(kTag, "glow blur off: %s", error.c_str());
     // Fronts are an extra: without the pass the picture shows without them.
     if (!frontPass_.create(assets_, stagedPrograms_, *fadeVert, &error)) GEODE_LOGW(kTag, "fronts off: %s", error.c_str());
     if (!thingPass_.create(assets_, stagedPrograms_, *fadeVert, &error)) GEODE_LOGW(kTag, "things off: %s", error.c_str());
@@ -674,6 +676,7 @@ void Renderer::trimScenes(const std::string& keepId, TrimShed shed) {
         // sides and their display alone are five screens of pixels). Each is built again by the frame that needs it.
         liquidPass_.releaseTargets();
         divePass_.releaseTarget();
+        bloomPass_.releaseTargets();
         frontPass_.releaseTarget();
         thingPass_.releaseTarget();
         fieldPass_.releaseTarget();

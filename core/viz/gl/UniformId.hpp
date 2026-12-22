@@ -11,6 +11,7 @@ namespace geode::viz {
     X(uBirths) \
     X(uBlendMode) \
     X(uBloom) \
+    X(uBloomTex) \
     X(uBright) \
     X(uCamBasis) \
     X(uCamDolly) \

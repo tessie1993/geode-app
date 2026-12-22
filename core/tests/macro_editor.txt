@@ -162,6 +162,9 @@ target|diveBlend|1|Dive blend
 target|diveFog|1|Depth fade
 target|diveLens|1|Dive lens
 target|diveFollow|1|Music follow
+target|exposure|1|Exposure
+target|filmic|1|Filmic
+target|sharpen|1|Sharpen
 target|marchDetail|0|Detail
 target|bassGain|1|Bass gain
 target|midGain|1|Mid gain

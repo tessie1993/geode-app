@@ -155,6 +155,7 @@ inline constexpr std::array kAddedSlots{
     GEODE_MOD_SLOT(camFlat), GEODE_MOD_SLOT(diveSpacing), GEODE_MOD_SLOT(diveShape),
     GEODE_MOD_SLOT(diveBlend), GEODE_MOD_SLOT(diveFog), GEODE_MOD_SLOT(diveLens),
     GEODE_MOD_SLOT(diveFollow),
+    GEODE_MOD_SLOT(exposure), GEODE_MOD_SLOT(filmic), GEODE_MOD_SLOT(sharpen),
 };
 #undef GEODE_MOD_SLOT
 inline constexpr int kAddedCount = static_cast<int>(kAddedSlots.size());

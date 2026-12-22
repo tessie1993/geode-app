@@ -46,7 +46,7 @@ EXPORT_SRCS="core/api/geode_export_api.cpp core/output/FrameClock.cpp core/outpu
     core/output/LoudnessAdvice.cpp core/output/EncodePlan.cpp core/output/RecordPlan.cpp core/output/Chapters.cpp \
     core/audio/dsp/PcmConvert.cpp core/audio/dsp/PcmTiming.cpp"
 EXPORT_RUN_SRCS="core/api/geode_export_run_api.cpp core/output/RenderEta.cpp"
-ROWS_SRC="core/viz/panel/CustomizeRows.cpp core/viz/panel/CustomizeMap.cpp core/viz/panel/PanelText.cpp core/viz/styles/catalogue/StyleNames.cpp \
+ROWS_SRC="core/viz/panel/CustomizeRows.cpp core/viz/CameraRig.cpp core/viz/panel/CustomizeMap.cpp core/viz/panel/PanelText.cpp core/viz/styles/catalogue/StyleNames.cpp \
     core/viz/panel/PalettePanel.cpp core/viz/colour/Palette.cpp core/api/geode_customize_rows_api.cpp \
     core/api/geode_palette_api.cpp core/viz/panel/ParamRandomizer.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp \
     core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp"

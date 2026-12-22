@@ -29,8 +29,10 @@ struct Source {
     // The picture's sizes, for the screen effects: the output's height in pixels, width / height
     float outputHeight = 0.0f;
     float ratio = 1.0f;
-    // Settings › Performance's extra effects: off, Edge glow (four fetches a pixel) is left out.
+    // Settings › Performance's extra effects: off, Edge glow and Sharpen (four fetches a pixel) are left out.
     bool extraEffects = true;
+    // BloomPass drew this frame's blurred bright parts.
+    bool glowReady = false;
 };
 
 // The frame's published terms: derived once by the renderer, uploaded as they are by CompositePass.
@@ -88,6 +90,10 @@ inline Descriptor describe(const Source& s) {
     look.edgeHue = fx.edgeHue;
     look.halftone = fx.halftone;
     look.halftoneSize = fx.halftoneSize;
+    look.exposure = fx.exposure;
+    look.filmic = fx.filmic;
+    look.sharpen = s.extraEffects ? fx.sharpen : 0.0f;
+    look.glowReady = s.glowReady;
     look.outputHeight = s.outputHeight;
     look.ratio = s.ratio;
     look.rotation = s.rotation;

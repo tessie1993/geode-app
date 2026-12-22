@@ -696,6 +696,30 @@ void Renderer::drawSceneTarget(Scene& scene, const SceneParams& p, float dt) {
 }
 
 void Renderer::composite(const SceneParams& p, float progress, GLuint targetFbo, GLuint liquidTex) {
+    CompositePass::Inputs& in = compositeInputs_;
+    in.texA = sceneShown_;
+    in.texB = physicsOutgoingTex_ != 0 ? physicsOutgoingTex_ : fboB_.tex();
+    if (liquidTex != 0) in.texA = liquidTex;
+    // The Layers page's mix (base) plus what waves, envelopes, routes and knobs add (the layerMix param).
+    in.layerMix = safety::layerMix(frameLayerMix_ + p.layerMix, blendModeFromOrdinal(frameLayerBlend_));
+    // At mix 0 the composite shows the base alone, so the layer's post chain is not worth running per pixel.
+    in.hasLayer = layerScene_ != nullptr && in.layerMix > 0.0f;
+    in.texL = layerScene_ ? fboL_.tex() : compositePass_.zeroTex();
+    // Glow's picture is made before the window's framebuffer is bound. It is one of Performance's optional passes;
+    // without it the composite lifts the bright parts in place.
+    GLuint glow = 0;
+    if (lastFinalParams_.bloom > 0.001f && userPostFx_.load(std::memory_order_relaxed)) {
+        BloomPass::Frame bf;
+        bf.texA = in.texA;
+        bf.texB = in.texB;
+        bf.texL = in.texL;
+        bf.progress = outgoingScene_ ? progress : 1.0f;
+        bf.layerMix = in.hasLayer ? in.layerMix : 0.0f;
+        bf.width = renderWidth_;
+        bf.height = renderHeight_;
+        glow = bloomPass_.run(bf, quadVao_.get());
+    }
+    in.bloomTex = glow != 0 ? glow : compositePass_.zeroTex();
     glBindFramebuffer(GL_FRAMEBUFFER, targetFbo);
     glViewport(0, 0, width_, height_);
     glDisable(GL_BLEND);
@@ -707,21 +731,12 @@ void Renderer::composite(const SceneParams& p, float progress, GLuint targetFbo,
     } else {
         Framebuffer::discardColorAttachments(GL_FRAMEBUFFER, 1);
     }
-    CompositePass::Inputs& in = compositeInputs_;
-    in.texA = sceneShown_;
-    in.texB = physicsOutgoingTex_ != 0 ? physicsOutgoingTex_ : fboB_.tex();
-    if (liquidTex != 0) in.texA = liquidTex;
     // The smear bends the finished picture by the flow field; Liquid mode rides that field itself.
     fluid::FlowField* ff = overlays_.flow();
     const bool smear = smearWarp_ > 0.0f && ff != nullptr && ff->available();
     in.flowTex = smear ? ff->velocityTex() : compositePass_.zeroTex();
     in.progress = progress;
-    // The Layers page's mix (base) plus what waves, envelopes, routes and knobs add (the layerMix param).
-    in.layerMix = safety::layerMix(frameLayerMix_ + p.layerMix, blendModeFromOrdinal(frameLayerBlend_));
     in.blendOrdinal = frameLayerBlend_;
-    // At mix 0 the composite shows the base alone, so the layer's post chain is not worth running per pixel.
-    in.hasLayer = layerScene_ != nullptr && in.layerMix > 0.0f;
-    in.texL = layerScene_ ? fboL_.tex() : compositePass_.zeroTex();
     in.hasOutgoing = outgoingScene_ != nullptr;
     const std::string& transitionId = outgoingScene_ ? switchTransitionId_ : frameTransitionId_;
     in.transitionId = transitionId;
@@ -752,8 +767,9 @@ void Renderer::composite(const SceneParams& p, float progress, GLuint targetFbo,
     src.cameraL = !layer->drawsCamera();
     src.outputHeight = static_cast<float>(height_);
     src.ratio = in.ratio;
-    // Settings › Performance's extra effects: Edge glow's four fetches a pixel are one of the optional costs.
+    // Settings › Performance's extra effects: Edge glow's and Sharpen's fetches are optional costs.
     src.extraEffects = userPostFx_.load(std::memory_order_relaxed);
+    src.glowReady = glow != 0;
     in.terms = composite::describe(src);
     // W00: read this frame's latched underlay straight from CompositePass (it owns the texture -
     // see CompositePass.hpp), the same way uFlow above is read from Overlays.
@@ -937,6 +953,7 @@ void Renderer::renderFrame(double timeSeconds, GLuint targetFbo) {
         if (!sceneClock_.holds()) {
             trailPass_.releaseIdle(wallDt, kFeedbackIdleSeconds - kStepSumSlack);
             uiBlurPass_.releaseIdle(wallDt, kUiBlurIdleSeconds - kStepSumSlack);
+            bloomPass_.releaseIdle(wallDt, kEffectIdleSeconds - kStepSumSlack);
             if (!fronts_.live()) frontPass_.releaseIdle(wallDt, kEffectIdleSeconds - kStepSumSlack);
             if (!things_.live()) thingPass_.releaseIdle(wallDt, kEffectIdleSeconds - kStepSumSlack);
             if (!fields_.live()) fieldPass_.releaseIdle(wallDt, kEffectIdleSeconds - kStepSumSlack);
@@ -955,6 +972,7 @@ void Renderer::renderFrame(double timeSeconds, GLuint targetFbo) {
     shown = drawDive(*scene, p, wallDt, shown);
     shown = drawPhysics(p, dt, wallDt, shown);
     uiBlurPass_.releaseIdle(wallDt, kUiBlurIdleSeconds - kStepSumSlack);
+    bloomPass_.releaseIdle(wallDt, kEffectIdleSeconds - kStepSumSlack);
     // With a blur running the frame is drawn into the blur's own image, which draw() then copies to the
     // window: the window is written once and never read back.
     UiBlurRegion blurRegion;

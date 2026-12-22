@@ -806,6 +806,22 @@ GEODE_PARAM(Float, halftoneSize, 0.5f, 0.0f, 1.0f, Fade)
 GEODE_PARAM_META(halftoneSize, "Dot size", Universal, kMod, 0, 0)
 GEODE_PARAM_MOD(halftoneSize, 0.5f, kModLight)
 
+// The finishing controls, the composite's last word on every style (composite_frag.glsl tone / sharpenDetail). Each is
+// 0 by default, which draws as before, and each is a target held to the flash rate with its modulation depth capped
+// (safety::limitSwing). Appended at wire slots 213..215.
+// Exposure, in stops of linear light: -1 halves it, 0.5 is the most, about what Brightness's flash clamp allows.
+GEODE_PARAM(Float, exposure, 0.0f, -1.0f, 0.5f, Fade)
+GEODE_PARAM_META(exposure, "Exposure", Universal, kMod, 0, 0)
+GEODE_PARAM_MOD(exposure, 0.5f, kModLight)
+// Filmic: how far the picture takes a film curve: richer shadows, highlights that ease off instead of clipping.
+GEODE_PARAM(Float, filmic, 0.0f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(filmic, "Filmic", Universal, kMod, 0.3f, 0.8f)
+GEODE_PARAM_MOD(filmic, 1.0f, kModLight)
+// Sharpen: crisper edges and detail. Off without Performance's extra effects.
+GEODE_PARAM(Float, sharpen, 0.0f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(sharpen, "Sharpen", Universal, kMod, 0.2f, 0.6f)
+GEODE_PARAM_MOD(sharpen, 1.0f, kModLight)
+
 #ifdef GEODE_PARAM_TABLE_OWN_PARAM
 #undef GEODE_PARAM
 #undef GEODE_PARAM_TABLE_OWN_PARAM

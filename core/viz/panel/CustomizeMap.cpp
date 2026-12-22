@@ -29,7 +29,7 @@ const std::vector<Section>& table() {
         // colour maps are palettes of that list (the stack's library), so they have no control of their own.
         {C::Look, "palette_maker", false, S::Always, {"@palette_maker"}},
         {C::Look, "colour_detail", false, S::Always, {"Hue shift", "Hue range", "Temperature", "Escape colour"}},
-        {C::Look, "light_detail", false, S::Always, {"Contrast", "Gamma", "Intensity", "Soft shadows"}},
+        {C::Look, "light_detail", false, S::Always, {"Exposure", "Filmic", "Contrast", "Gamma", "Intensity", "Soft shadows"}},
 
         {C::Shape, "basics", true, S::Always, {"Morph", "Kaleidoscope", "Detail"}},
         {C::Shape, "form", false, S::Always, {"Domain warp", "Twist", "Ripple", "Turbulence", "Life"}},
@@ -88,7 +88,7 @@ const std::vector<Section>& table() {
 
         {C::Effects, "basics", true, S::Always, {"Trails", "Vignette", "@transition_style"}},
         {C::Effects, "trail_detail", false, S::Always, {"Trail length", "Trail zoom (echo in/out)", "Trail warp (liquid echo)"}},
-        {C::Effects, "lens", false, S::Always, {"Chromatic aberration", "Fisheye"}},
+        {C::Effects, "lens", false, S::Always, {"Sharpen", "Chromatic aberration", "Fisheye"}},
         {C::Effects, "film", false, S::Always, {"Film grain", "Scanlines", "Posterize", "Duotone", "Solarize", "Invert"}},
         // The screen effects the composite lays over any style (viz/passes/CompositeTerms.hpp), each amount then its detail.
         {C::Effects, "stylise", false, S::Always, {"Edge glow", "Edge hue", "Halftone", "Dot size"}},
@@ -175,6 +175,8 @@ const std::vector<HeldControl>& held() {
         {"Build", {"knobBuild"}, std::nullopt},
         {"Space", {"knobSpace"}, std::nullopt},
         // The screen effects: no roll deals them (ParamRandomizer's neverRolled); Universal, as their meta rows say.
+        // Exposure: no roll deals it (Brightness's roll covers the light).
+        {"Exposure", {"exposure"}, std::nullopt},
         {"Edge glow", {"edgeGlow"}, std::nullopt},
         {"Edge hue", {"edgeHue"}, std::nullopt},
         {"Halftone", {"halftone"}, std::nullopt},
@@ -400,6 +402,12 @@ std::set<std::string> expandKeeps(const std::set<std::string>& locked) {
 
 bool reaches(std::string_view key, const std::string& styleId) {
     if (styleId.empty()) return true;
+    // The composite grades the fluid family with brightness * intensity and nothing there reads Intensity alone: a
+    // second Brightness slider. Hidden there; the param still holds, modulates and glides.
+    if (key == "Intensity") {
+        const Kind kind = catalogue::kindOf(styleId);
+        if (kind == Kind::Fluid || kind == Kind::CurlFlow) return false;
+    }
     if (const auto* h = heldNamed(key); h && h->scope) return catalogue::shows(*h->scope, styleId);
     return catalogue::shows(catalogue::scopeOf(std::string(key)), styleId);
 }

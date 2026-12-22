@@ -46,6 +46,8 @@ uniform vec4 uCamFlat;  // panX, panY, zoom, roll
 uniform float uPostTile;
 uniform vec2 uPostTwistCentre;
 uniform float uPostBloom;
+// The picture's bright parts, blurred (core/viz/passes/BloomPass), in the scene textures' own uv. Read under kGlow.
+uniform sampler2D uBloomTex;
 // Universal grading for scenes that grade NOTHING themselves (the fluid family: Fluid, Curl Flow, Water).
 // Shader and particle scenes grade in their own shaders, so for them the texture's flags leave these stages out.
 uniform float uPostSat;
@@ -84,15 +86,16 @@ uniform vec2 uRotL;
 uniform int uFxFrame;  // the lens stages every texture shares
 uniform vec4 uCamTiltCS;  // cos, sin of yaw, then of pitch
 uniform vec4 uCamRoll;    // cos, sin of roll, 1 / max(zoom, 0.05)
-uniform vec4 uPostGeo;    // kaleido segment, twist * 2, warp * 0.06, ripple * 0.12
+uniform vec4 uPostGeo;    // kaleido segment, twist * 2, warp * 0.5, ripple * 0.15
 uniform vec4 uPostGeo2;   // drift offset, unused, 1 + twist bend
 uniform vec4 uPostShade;  // posterize levels, 1 / max(gamma, 0.05), temperature * 0.12, 1 / max(zoom, 0.05)
 uniform vec2 uPostHueCS;
 uniform vec4 uPostLens;   // flow * 0.015, fisheye * 0.6, chroma * 0.03, scanlines * 0.35
 uniform vec4 uPostLens2;  // grain * 0.25, vignette, time * 1.2, time * 3
 // The screen effects' terms, one row each in CompositeTerms.hpp's kScreen* order: Edge glow's tap offset and strength,
-// its hue turn's cos and sin, Halftone's dot grid (a pixel's step in cells), and its rim and amount.
-uniform vec4 uPostScreen[4];
+// its hue turn's cos and sin, Halftone's dot grid (a pixel's step in cells), its rim and amount, the finishing
+// controls (exposure gain, Filmic, Sharpen) and Sharpen's tap offset.
+uniform vec4 uPostScreen[6];
 
 const int kCamera = 1;
 const int kCameraFold = 2;
@@ -107,7 +110,6 @@ const int kRipple = 512;
 const int kBirths = 1024;
 const int kDrift = 2048;
 const int kTile = 4096;
-const int kBloom = 16384;
 const int kPosterize = 32768;
 const int kHue = 65536;
 const int kSaturation = 131072;
@@ -125,6 +127,10 @@ const int kGrain = 16;
 const int kVignette = 32;
 const int kEdgeGlow = 64;
 const int kHalftone = 128;
+const int kSharpen = 256;
+const int kTone = 512;
+const int kGlow = 1024;
+const int kGlowLift = 2048;
 
 bool on(int flags, int stage) { return (flags & stage) != 0; }
 
@@ -232,6 +238,30 @@ vec3 halftone(vec3 col) {
     return sqrt(mix(c * c, dots * dots, uPostScreen[3].y));
 }
 
+// Exposure and Filmic, on linear light (the picture is taken as gamma 2). Filmic is Narkowicz's fit of the ACES
+// curve: deeper shadows roll in, highlights ease off toward white instead of clipping.
+vec3 tone(vec3 col) {
+    vec3 lin = max(col, 0.0);
+    lin *= lin * uPostScreen[4].x;
+    vec3 film = clamp((lin * (2.51 * lin + 0.03)) / (lin * (2.43 * lin + 0.59) + 0.14), 0.0, 1.0);
+    return sqrt(mix(lin, film, uPostScreen[4].y));
+}
+
+// Sharpen: what this pixel differs from its four neighbours by, added back, and held near their range so an edge
+// gains contrast without a bright or dark ring. Five fetches.
+vec3 sharpenDetail(sampler2D tex, vec2 q) {
+    vec2 o = uPostScreen[5].xy;
+    vec3 mid = texture(tex, q).rgb;
+    vec3 a = texture(tex, q + vec2(o.x, 0.0)).rgb;
+    vec3 b = texture(tex, q - vec2(o.x, 0.0)).rgb;
+    vec3 c = texture(tex, q + vec2(0.0, o.y)).rgb;
+    vec3 d = texture(tex, q - vec2(0.0, o.y)).rgb;
+    vec3 lo = min(mid, min(min(a, b), min(c, d)));
+    vec3 hi = max(mid, max(max(a, b), max(c, d)));
+    vec3 sharp = mid + (mid - (a + b + c + d) * 0.25) * (uPostScreen[4].z * 2.5);
+    return clamp(sharp, lo - 0.08, hi + 0.08) - mid;
+}
+
 // Applies geometric transforms to a [0,1] uv, operating in centered space. fx is this texture's flags,
 // rot the cos and sin of its rotation.
 vec2 geo(vec2 uv, int fx, vec2 rot) {
@@ -257,12 +287,16 @@ vec2 geo(vec2 uv, int fx, vec2 rot) {
         float tr = tl * uPostGeo.y;
         c = uPostTwistCentre + mat2(cos(tr), -sin(tr), sin(tr), cos(tr)) * tc;
     }
+    // Warp and Ripple as lib_scene_uniforms' view() draws them, in its space (-1..1 up the frame, square), so one
+    // slider looks alike on every style.
     if (on(fx, kWarp)) {
-        c += uPostGeo.z * vec2(sin(c.y * 8.0 + uTime), cos(c.x * 8.0 + uPostLens2.z));
+        vec2 q = c * vec2(2.0 * uRatio, 2.0);
+        q += uPostGeo.z * vec2(sin(q.y * 3.0 + uTime * 1.1), cos(q.x * 3.0 + uTime * 0.9));
+        c = q / vec2(2.0 * uRatio, 2.0);
     }
     if (on(fx, kRipple)) {
-        float r = length(c);
-        c *= 1.0 + uPostGeo.w * sin(r * 16.0 - uPostLens2.w);
+        float r = length(c * vec2(2.0 * uRatio, 2.0));
+        c *= 1.0 + uPostGeo.w * sin(r * 14.0 - uPostLens2.w);
     }
     if (on(fx, kBirths)) c = postBirths(c);
     vec2 p = c + 0.5;
@@ -308,7 +342,10 @@ vec3 postFx(sampler2D tex, vec2 uv, int fx, vec2 rot) {
     } else {
         col = texture(tex, mirrorUv(p)).rgb;
     }
-    if (on(fx, kBloom)) col += uPostBloom * col * col;
+    if (on(uFxFrame, kSharpen)) col = max(col + sharpenDetail(tex, mirrorUv(p)), 0.0);
+    // Glow: the blurred bright parts added where there is room left, so a halo spills off them and white stays white.
+    if (on(uFxFrame, kGlow)) col += min(texture(uBloomTex, mirrorUv(p)).rgb * uPostBloom * 2.5, 1.0) * max(1.0 - col, 0.0);
+    if (on(uFxFrame, kGlowLift)) col += uPostBloom * col * col;
     if (on(fx, kPosterize)) {
         float levels = uPostShade.x;
         col = floor(col * levels + 0.5) / levels;
@@ -341,6 +378,7 @@ vec3 postFx(sampler2D tex, vec2 uv, int fx, vec2 rot) {
     }
     if (on(fx, kSolarize)) col = abs(1.0 - 2.0 * col);
     if (on(fx, kBrightness)) col *= uPostBright;
+    if (on(uFxFrame, kTone)) col = tone(col);
     if (on(fx, kInvert)) col = max(vec3(1.0) - col, 0.0);
     return col;
 }

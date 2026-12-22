@@ -31,6 +31,7 @@
 #include "viz/director/AutoSwitch.hpp"
 #include "viz/director/DropWarm.hpp"
 #include "viz/director/Director.hpp"
+#include "viz/passes/BloomPass.hpp"
 #include "viz/passes/DivePass.hpp"
 #include "viz/passes/FrontPass.hpp"
 #include "viz/fronts/FrontField.hpp"
@@ -605,6 +606,7 @@ private:
     bool liquidWasOn_ = false;
     bool trailsWereOn_ = false;
     DivePass divePass_;
+    BloomPass bloomPass_;
     FrontPass frontPass_;
     fronts::FrontField fronts_;
     ThingPass thingPass_;

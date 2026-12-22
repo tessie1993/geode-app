@@ -27,11 +27,6 @@ import dev.geode.util.bestEffort
 import dev.geode.viz.BackgroundExportSpec
 import dev.geode.viz.BackgroundImage
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class ExportCodec(
@@ -129,9 +124,6 @@ class VideoExporter(
 
         // The double[] exportLoudnessMeasure fills.
         private const val LOUDNESS_DOUBLES = 9
-
-        /** How often the job is asked for its progress and told of a cancel. */
-        private const val POLL_MS = 50L
     }
 
     sealed interface Result {
@@ -346,25 +338,11 @@ class VideoExporter(
             setScene(job, render)
             setTrack(job, render)
             setMark(job, render)
-            coroutineScope {
-                val poll =
-                    launch {
-                        try {
-                            while (isActive) {
-                                if (isCancelled()) VideoExportNative.videoExportCancel(job)
-                                onProgress(VideoExportNative.videoExportProgress(job), true)
-                                delay(POLL_MS)
-                            }
-                        } finally {
-                            // A cancel of the caller ends this poll while the run below still blocks its
-                            // thread: only this stops the job. After the run has ended it changes nothing.
-                            VideoExportNative.videoExportCancel(job)
-                        }
-                    }
-                // Blocks this worker thread for the whole render; the poll above runs on another.
-                VideoExportNative.videoExportRun(job)
-                poll.cancelAndJoin()
-            }
+            runPolled(
+                cancelJob = { VideoExportNative.videoExportCancel(job) },
+                isCancelled = isCancelled,
+                onPoll = { onProgress(VideoExportNative.videoExportProgress(job), true) },
+            ) { VideoExportNative.videoExportRun(job) }
             return keptOrThrow(job, aspect, isCancelled)
         } finally {
             VideoExportNative.videoExportDestroy(job)

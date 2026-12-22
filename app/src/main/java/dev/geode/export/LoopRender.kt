@@ -14,11 +14,6 @@ import dev.geode.model.WatermarkChoice
 import dev.geode.pro.ProFeature
 import dev.geode.util.bestEffort
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileNotFoundException
@@ -201,26 +196,13 @@ class LoopRender(
                     setScene(job, sceneFactory, look)
                     if (!setTrack(job, audioUri)) return@withContext Result.Failed("the track cannot be opened")
                     if (!setMark(job, watermark, aspect)) return@withContext Result.Failed("watermark pass failed: out of memory")
-                    coroutineScope {
-                        val poll =
-                            launch {
-                                try {
-                                    while (isActive) {
-                                        if (isCancelled()) LoopJobNative.loopJobCancel(job)
-                                        onProgress(LoopJobNative.loopJobProgress(job))
-                                        delay(POLL_MS)
-                                    }
-                                } finally {
-                                    // A cancel of the caller ends this poll while the run below still blocks its
-                                    // thread: only this stops the job. After the run has ended it changes nothing.
-                                    LoopJobNative.loopJobCancel(job)
-                                }
-                            }
-                        // Blocks this worker thread for the whole render; the poll above runs on another.
+                    runPolled(
+                        cancelJob = { LoopJobNative.loopJobCancel(job) },
+                        isCancelled = isCancelled,
+                        onPoll = { onProgress(LoopJobNative.loopJobProgress(job)) },
+                    ) {
                         LoopJobNative.loopJobRun(job)
-                        val result = resultOf(job, aspect, spec).also { reel = (it as? Result.Rendered)?.reel }
-                        poll.cancelAndJoin()
-                        result
+                        resultOf(job, aspect, spec).also { reel = (it as? Result.Rendered)?.reel }
                     }.also { if (it is Result.Rendered) onProgress(1f) }
                 } finally {
                     LoopJobNative.loopJobDestroy(job)
@@ -338,11 +320,6 @@ class LoopRender(
                     else -> if (detail.isEmpty()) failed(R.string.export_error_loop_stopped) else Result.Failed(detail)
                 }
         }
-    }
-
-    private companion object {
-        /** How often the job is asked for its progress and told of a cancel. */
-        const val POLL_MS = 50L
     }
 }
 

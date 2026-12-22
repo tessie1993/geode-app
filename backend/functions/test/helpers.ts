@@ -3,7 +3,7 @@ import type { Firestore } from "firebase-admin/firestore";
 import { vi } from "vitest";
 import type { Config } from "../src/config";
 import type { PlayApi, PlayPurchase } from "../src/play";
-import { type Deps, handleVerifyRequest, type HttpRequest, installProofMessage } from "../src/verify";
+import { type AuthApi, type Deps, handleVerifyRequest, type HttpRequest, installProofMessage } from "../src/verify";
 
 /** The few Firestore calls the functions make, over a Map. */
 export class FakeFirestore {
@@ -11,6 +11,13 @@ export class FakeFirestore {
 
   collection(name: string) {
     return {
+      where: (field: string, _op: "==", value: unknown) => ({
+        get: async () => ({
+          docs: [...this.docs]
+            .filter(([path, data]) => path.startsWith(`${name}/`) && data[field] === value)
+            .map(([path]) => ({ ref: this.collection(name).doc(path.slice(name.length + 1)) })),
+        }),
+      }),
       doc: (id: string) => {
         const path = `${name}/${id}`;
         return {
@@ -51,6 +58,12 @@ export const APP_CHECK_TOKENS: Record<string, string> = {
   "good-app-check": APP_ID,
   "other-app-check": "1:1234567890:web:fedcba9876543210",
 };
+
+export const ID_TOKENS: Record<string, string> = {
+  "id-token-of-ann-0001": "uid-ann",
+  "id-token-of-bob-0001": "uid-bob",
+};
+export const authError = (code: string, message = code) => Object.assign(new Error(message), { code });
 
 /** An install as the app would hold it: a key pair, and the request fields proving it. */
 export function newInstall(curve = "prime256v1") {
@@ -96,9 +109,17 @@ export function setup(configOver: Partial<Config> = {}) {
       if (!appId) throw Object.assign(new Error("bad token"), { code: "app-check/invalid-argument" });
       return { appId };
     }),
+    auth: {
+      verifyIdToken: vi.fn<AuthApi["verifyIdToken"]>(async (token) => {
+        const uid = ID_TOKENS[token];
+        if (!uid) throw authError("auth/argument-error");
+        return { uid };
+      }),
+      deleteUser: vi.fn<AuthApi["deleteUser"]>().mockResolvedValue(undefined),
+    },
   };
 
-  async function post(body: unknown, over: Partial<HttpRequest> = {}) {
+  async function post(body: unknown, over: Partial<HttpRequest> = {}, handler = handleVerifyRequest) {
     const raw = Buffer.from(typeof body === "string" ? body : JSON.stringify(body));
     const req: HttpRequest = {
       method: "POST",
@@ -113,7 +134,7 @@ export function setup(configOver: Partial<Config> = {}) {
       set: (name: string, value: string) => ((out.headers[name] = value), res),
       json: (value: unknown) => (out.body = value as Record<string, unknown>),
     };
-    await handleVerifyRequest(deps, req, res);
+    await handler(deps, req, res);
     return out;
   }
 

@@ -22,6 +22,14 @@ export interface Deps {
   now: () => number;
   /** firebase-admin's verifyToken: rejects for a bad token and when the check itself could not run. */
   verifyAppCheck: (token: string) => Promise<{ appId: string }>;
+  auth: AuthApi;
+}
+
+/** The two Firebase Authentication calls the account endpoint makes. */
+export interface AuthApi {
+  /** firebase-admin's verifyIdToken with its revocation check: also rejects a disabled or deleted user. */
+  verifyIdToken: (token: string) => Promise<{ uid: string }>;
+  deleteUser: (uid: string) => Promise<void>;
 }
 
 /** The caller's own limit is spent, as opposed to the backend being unable to answer. */
@@ -38,7 +46,7 @@ export interface VerifyResult {
   checkedAt: number;
 }
 
-const TOKEN_PATTERN = /^[A-Za-z0-9._~=+/-]{16,2000}$/;
+export const TOKEN_PATTERN = /^[A-Za-z0-9._~=+/-]{16,2000}$/;
 const INSTALL_ID_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
 const BASE64_PATTERN = /^[A-Za-z0-9+/]{16,256}={0,2}$/;
 
@@ -136,7 +144,7 @@ export interface HttpResponse {
   json(body: unknown): unknown;
 }
 
-function header(req: HttpRequest, name: string): string | undefined {
+export function header(req: HttpRequest, name: string): string | undefined {
   const value = req.headers[name];
   return Array.isArray(value) ? value[0] : value;
 }
@@ -224,6 +232,28 @@ function appCheckTokenRejected(err: unknown): boolean {
   return code === "app-check/invalid-argument" && cause?.code !== "key-fetch-error";
 }
 
+/** The status to refuse `req` with when App Check is enforced and not satisfied, else null. */
+export async function appCheckRefusal(deps: Deps, req: HttpRequest): Promise<401 | 503 | null> {
+  if (!deps.config.enforceAppCheck) return null;
+  const appCheckToken = header(req, "x-firebase-appcheck");
+  if (!appCheckToken) return 401;
+  // Our misconfiguration, not the caller's: without the expected app there is nothing to hold a token to.
+  if (!deps.config.appCheckAppId) {
+    logger.error("ENFORCE_APP_CHECK is on but APP_CHECK_APP_ID is not set");
+    return 503;
+  }
+  let appId: string;
+  try {
+    ({ appId } = await deps.verifyAppCheck(appCheckToken));
+  } catch (err) {
+    if (appCheckTokenRejected(err)) return 401;
+    logger.error("App Check unavailable", { code: (err as { code?: unknown } | null)?.code ?? "unknown" });
+    return 503;
+  }
+  // A valid token only says "some app registered in this project"; these endpoints serve one of them.
+  return appId === deps.config.appCheckAppId ? null : 401;
+}
+
 export async function handleVerifyRequest(deps: Deps, req: HttpRequest, res: HttpResponse): Promise<void> {
   res.set("Cache-Control", "no-store");
   const fail = (status: number, error: string) => void res.status(status).json({ error });
@@ -236,25 +266,9 @@ export async function handleVerifyRequest(deps: Deps, req: HttpRequest, res: Htt
   if ((req.rawBody?.length ?? 0) > MAX_BODY_BYTES) return fail(413, "invalid_request");
   if (!header(req, "content-type")?.toLowerCase().startsWith("application/json")) return fail(400, "invalid_request");
 
-  if (deps.config.enforceAppCheck) {
-    const appCheckToken = header(req, "x-firebase-appcheck");
-    if (!appCheckToken) return fail(401, "unauthorized");
-    // Our misconfiguration, not the caller's: without the expected app there is nothing to hold a token to.
-    if (!deps.config.appCheckAppId) {
-      logger.error("ENFORCE_APP_CHECK is on but APP_CHECK_APP_ID is not set");
-      return unavailable();
-    }
-    let appId: string;
-    try {
-      ({ appId } = await deps.verifyAppCheck(appCheckToken));
-    } catch (err) {
-      if (appCheckTokenRejected(err)) return fail(401, "unauthorized");
-      logger.error("App Check unavailable", { code: (err as { code?: unknown } | null)?.code ?? "unknown" });
-      return unavailable();
-    }
-    // A valid token only says "some app registered in this project"; this endpoint serves one of them.
-    if (appId !== deps.config.appCheckAppId) return fail(401, "unauthorized");
-  }
+  const refused = await appCheckRefusal(deps, req);
+  if (refused === 401) return fail(401, "unauthorized");
+  if (refused === 503) return unavailable();
 
   const input = parseBody(deps.config, req.body);
   if (!input) return fail(400, "invalid_request");

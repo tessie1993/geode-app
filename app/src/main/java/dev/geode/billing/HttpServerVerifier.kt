@@ -112,46 +112,59 @@ class HttpServerVerifier(
 
 /** [VerifyTransport] on the platform's `HttpsURLConnection`; blocks, so call it off the main thread. */
 object HttpsVerifyTransport : VerifyTransport {
-    private const val CONNECT_TIMEOUT_MS = 10_000
-    private const val READ_TIMEOUT_MS = 10_000
-    private const val HTTP_ERRORS_FROM = 400
-
     override suspend fun post(
         url: String,
         json: String,
-    ): HttpReply {
-        val connection = URI(url).toURL().openConnection() as? HttpsURLConnection ?: throw IOException("not https")
-        return suspendCancellableCoroutine { waiting ->
-            // Closing the socket is what ends a blocked connect or read.
-            waiting.invokeOnCancellation { connection.disconnect() }
-            waiting.resumeWith(runCatching { exchange(connection, json.toByteArray(Charsets.UTF_8)) })
-        }
-    }
+    ): HttpReply = httpsExchange(url, "POST", json)
+}
 
-    private fun exchange(
-        connection: HttpsURLConnection,
-        body: ByteArray,
-    ): HttpReply =
-        try {
-            connection.requestMethod = "POST"
-            connection.connectTimeout = CONNECT_TIMEOUT_MS
-            connection.readTimeout = READ_TIMEOUT_MS
-            connection.instanceFollowRedirects = false
-            connection.useCaches = false
+private const val CONNECT_TIMEOUT_MS = 10_000
+private const val READ_TIMEOUT_MS = 10_000
+private const val HTTP_ERRORS_FROM = 400
+
+/** One request to the backend, with [json] as its body if there is one; blocks, and throws when no reply was read. */
+internal suspend fun httpsExchange(
+    url: String,
+    method: String,
+    json: String?,
+    headers: Map<String, String> = emptyMap(),
+): HttpReply {
+    val connection = URI(url).toURL().openConnection() as? HttpsURLConnection ?: throw IOException("not https")
+    return suspendCancellableCoroutine { waiting ->
+        // Closing the socket is what ends a blocked connect or read.
+        waiting.invokeOnCancellation { connection.disconnect() }
+        waiting.resumeWith(runCatching { exchange(connection, method, json?.toByteArray(Charsets.UTF_8), headers) })
+    }
+}
+
+private fun exchange(
+    connection: HttpsURLConnection,
+    method: String,
+    body: ByteArray?,
+    headers: Map<String, String>,
+): HttpReply =
+    try {
+        connection.requestMethod = method
+        connection.connectTimeout = CONNECT_TIMEOUT_MS
+        connection.readTimeout = READ_TIMEOUT_MS
+        connection.instanceFollowRedirects = false
+        connection.useCaches = false
+        connection.setRequestProperty("Accept", "application/json")
+        // The platform's default names the device model and OS build.
+        connection.setRequestProperty("User-Agent", "geode-verify")
+        headers.forEach(connection::setRequestProperty)
+        if (body != null) {
             connection.doOutput = true
             connection.setFixedLengthStreamingMode(body.size)
             connection.setRequestProperty("Content-Type", "application/json")
-            connection.setRequestProperty("Accept", "application/json")
-            // The platform's default names the device model and OS build.
-            connection.setRequestProperty("User-Agent", "geode-verify")
             connection.outputStream.use { it.write(body) }
-            val status = connection.responseCode
-            val stream = if (status >= HTTP_ERRORS_FROM) connection.errorStream else connection.inputStream
-            HttpReply(status, stream?.use(::readBounded).orEmpty())
-        } finally {
-            connection.disconnect()
         }
-}
+        val status = connection.responseCode
+        val stream = if (status >= HTTP_ERRORS_FROM) connection.errorStream else connection.inputStream
+        HttpReply(status, stream?.use(::readBounded).orEmpty())
+    } finally {
+        connection.disconnect()
+    }
 
 private const val MAX_REPLY_BYTES = 4096
 

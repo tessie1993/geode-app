@@ -13,11 +13,6 @@ import dev.geode.engine.bridge.LoopMuxNative
 import dev.geode.util.bestEffort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
@@ -245,24 +240,11 @@ class LoopExtend(
         onProgress: (Float) -> Unit,
         isCancelled: () -> Boolean,
     ): Result? {
-        coroutineScope {
-            val poll =
-                launch {
-                    try {
-                        while (isActive) {
-                            if (isCancelled()) LoopMuxNative.loopMuxCancel(mux)
-                            onProgress(LoopMuxNative.loopMuxProgress(mux))
-                            delay(POLL_MS)
-                        }
-                    } finally {
-                        // A cancel of the caller ends this poll while the run below still blocks its thread:
-                        // only this stops the copy. After the run has ended it changes nothing.
-                        LoopMuxNative.loopMuxCancel(mux)
-                    }
-                }
-            LoopMuxNative.loopMuxRun(mux, pfd.fd, loopDurationUs)
-            poll.cancelAndJoin()
-        }
+        runPolled(
+            cancelJob = { LoopMuxNative.loopMuxCancel(mux) },
+            isCancelled = isCancelled,
+            onPoll = { onProgress(LoopMuxNative.loopMuxProgress(mux)) },
+        ) { LoopMuxNative.loopMuxRun(mux, pfd.fd, loopDurationUs) }
         return when (LoopMuxNative.loopMuxState(mux)) {
             LoopMuxNative.MUX_DONE -> {
                 onProgress(1f)
@@ -438,9 +420,6 @@ class LoopExtend(
          * lower target [MuxerBudget] aims renders at.
          */
         val MUXER_SAFE_BYTES: Long get() = ExportNative.exportMuxerHardLimitBytes()
-
-        /** How often the copy is asked for its progress and told of a cancel. */
-        private const val POLL_MS = 50L
     }
 }
 

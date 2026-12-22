@@ -68,6 +68,9 @@ internal class CastStream(
 ) {
     private val appContext = context.applicationContext
     private val prefsFiles = appContext.geodeContainer.prefsFiles
+
+    // Kept referenced until [stop] freed the render thread, which draws from the native AAssetManager resolved from it.
+    private val assets = appContext.assets
     private val link: LinkAddress = lanLinkAddress(appContext) ?: throw NoLanAddress()
 
     /** The Wi-Fi or Ethernet address the stream is served from. */
@@ -128,7 +131,7 @@ internal class CastStream(
                 server.native,
                 webrtc.native,
                 musicInput,
-                appContext.assets,
+                assets,
                 appContext.cacheDir.absolutePath,
             )
         if (handle == 0L) {

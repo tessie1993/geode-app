@@ -239,19 +239,31 @@ class PrefsEntitlementStore(
      * The one exception is the very record this process saved and could not seal ([UnsealedGrant]).
      */
     override fun load(): CachedEntitlement {
-        val stored =
-            CachedEntitlement(
-                owned = prefs.getBoolean(KEY_OWNED, false),
-                verifiedAtMs = prefs.getLong(KEY_VERIFIED_AT, 0L),
-                purchaseJson = prefs.getString(KEY_PURCHASE_JSON, null).orEmpty(),
-                signature = prefs.getString(KEY_SIGNATURE, null).orEmpty(),
-                missingSinceMs = prefs.getLong(KEY_MISSING_SINCE, 0L),
-                missingSeenMs = prefs.getLong(KEY_MISSING_SEEN, 0L),
-                refundedToken = prefs.getString(KEY_REFUNDED_TOKEN, null).orEmpty(),
-            )
+        val stored = stored()
         val vouchedFor = !stored.owned || stored == unsealed?.saved || sealedHere(stored)
         return if (vouchedFor) stored else stored.copy(owned = false)
     }
+
+    /**
+     * Makes the seal the next [load] compares with, off the main thread, so a buyer's start does not
+     * wait on the Keystore there. Decides and writes nothing; without an owned cache it does nothing.
+     */
+    fun warmSeal() {
+        val stored = stored()
+        if (stored.owned) binding.seal(stored.sealPayload())
+    }
+
+    /** The file as it is, whoever wrote it: [load] says what it is worth. */
+    private fun stored(): CachedEntitlement =
+        CachedEntitlement(
+            owned = prefs.getBoolean(KEY_OWNED, false),
+            verifiedAtMs = prefs.getLong(KEY_VERIFIED_AT, 0L),
+            purchaseJson = prefs.getString(KEY_PURCHASE_JSON, null).orEmpty(),
+            signature = prefs.getString(KEY_SIGNATURE, null).orEmpty(),
+            missingSinceMs = prefs.getLong(KEY_MISSING_SINCE, 0L),
+            missingSeenMs = prefs.getLong(KEY_MISSING_SEEN, 0L),
+            refundedToken = prefs.getString(KEY_REFUNDED_TOKEN, null).orEmpty(),
+        )
 
     private fun sealedHere(stored: CachedEntitlement): Boolean {
         val expected = binding.seal(stored.sealPayload())

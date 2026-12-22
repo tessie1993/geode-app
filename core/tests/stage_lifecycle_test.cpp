@@ -253,6 +253,12 @@ void viewPaths() {
     lc.redrawNeeded();
     same(settle(lc, m), {}, "a redraw while pacing is the next vsync's");
 
+    lc.setMode(RunMode::Stopped, 0);
+    lc.redrawNeeded();
+    same(settle(lc, m), {Act::StopVsync, Act::ClientTrimSpares, Act::DrawOnce}, "one taken with the stop draws its own frame: no vsync will");
+    lc.setMode(RunMode::Animated, 0);
+    same(settle(lc, m), {Act::StartVsync}, "and is not owed again");
+
     m.window = 0;
     lc.windowGone();
     same(settle(lc, m), {Act::StopVsync, Act::ClientTrimSpares, Act::DestroySurface}, "the window going trims while it still can");

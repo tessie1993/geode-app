@@ -4,6 +4,8 @@ import android.content.res.Resources
 import dev.geode.R
 import dev.geode.engine.bridge.ExportNative
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -45,9 +47,11 @@ object ExportRun {
 
     /**
      * Starts [block] as the render on [scope] and remembers it for [requestCancel]. Call after
-     * [begin]; the block's own `finally` should call [finish].
+     * [begin]; the block's own `finally` should call [finish]. ATOMIC: a render cancelled before it was
+     * dispatched still starts, so that `finally` runs and [running] cannot stay true for good.
      */
-    fun launch(block: suspend CoroutineScope.() -> Unit): Job = scope.launch(block = block).also { job = it }
+    @OptIn(DelicateCoroutinesApi::class)
+    fun launch(block: suspend CoroutineScope.() -> Unit): Job = scope.launch(start = CoroutineStart.ATOMIC, block = block).also { job = it }
 
     /**
      * Stops the render, whoever asks: the Cancel button (whichever controller drew it), or

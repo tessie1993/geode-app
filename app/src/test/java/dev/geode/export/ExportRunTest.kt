@@ -49,6 +49,26 @@ class ExportRunTest {
         }
 
     @Test
+    fun `a render cancelled before it was dispatched still ends the run`() =
+        runBlocking {
+            // The cancel races the dispatch: repeated, so that it wins some of the time.
+            repeat(ATTEMPTS) {
+                ExportRun.begin("track.mp3")
+                val job =
+                    ExportRun.launch {
+                        try {
+                            awaitCancellation()
+                        } finally {
+                            ExportRun.finish()
+                        }
+                    }
+                ExportRun.requestCancel()
+                withTimeout(TIMEOUT_MS) { job.join() }
+                assertFalse("the run ended", ExportRun.running)
+            }
+        }
+
+    @Test
     fun `a new render starts with the flag down`() {
         ExportRun.begin("a")
         ExportRun.requestCancel()
@@ -59,5 +79,6 @@ class ExportRunTest {
 
     private companion object {
         const val TIMEOUT_MS = 5_000L
+        const val ATTEMPTS = 200
     }
 }

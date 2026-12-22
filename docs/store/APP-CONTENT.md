@@ -42,3 +42,16 @@ Everything else is not collected: music, microphone sound, listening history and
    Play counts what an SDK sends as the app's own, so all four rows are the safer answer.
 2. The purchase check only runs in a build given a `VERIFY_URL`, and that server is not deployed yet. Declaring the first two rows
    early is harmless; shipping the check without them is not.
+
+## If Google sign-in is switched on (#1614, a draft on 2026-12-22)
+
+Sign-in is optional, off by default, and not in the first test builds. Before uploading a build that has it on:
+
+- [ ] Data safety: add Personal info › **Name**, **Email address** and **User IDs**: collected, not shared,
+      optional, for account management. Check whether the stored profile photo address needs declaring too.
+- [ ] Account creation: change "none" to the Google sign-in option, and give the web page for deletion requests. **That page
+      does not exist yet**; Play requires one that names the app, beside the deletion inside the app.
+- [ ] Rewrite "no user accounts" in the privacy policy, "No account" in the full description (twice), and
+      "No account" in the app's About text.
+- [ ] App access stays "without special access", because sign-in unlocks nothing.
+- [ ] Add a sign in, sign out and delete account journey to [TESTER-GUIDE.md](TESTER-GUIDE.md).

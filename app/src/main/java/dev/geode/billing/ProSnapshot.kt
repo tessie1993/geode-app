@@ -12,7 +12,8 @@ import dev.geode.pro.TrialState
  * Reads the same two prefs the repositories write, so a purchase, a revocation or a trial is seen
  * here the next time they ask. Debug builds' fake billing writes the same cache, so the debug toggle
  * reaches them too. The store is the app's own ([PrefsEntitlementStore.of]), so a cache that was
- * restored or copied onto this installation is not Pro here either.
+ * restored or copied onto this installation is not Pro here either, and a purchase Play confirmed in
+ * this process is, even on a phone whose Keystore cannot seal it ([UnsealedGrant]).
  */
 object ProSnapshot {
     // The cached purchase is re-verified on every read, by the same rule as PlayBillingRepository,

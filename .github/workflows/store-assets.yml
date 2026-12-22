@@ -20,6 +20,9 @@ name: Store assets
 # one a free user keeps; the promo clips are recorded as a Pro owner (fake billing) on Pro styles.
 # The tests fix that themselves, so there is no input for it.
 #
+# The default is saver alone: at high and balanced the emulator timed out or crashed on most
+# captures (run 51021658265). Pictures at full quality have to come from a phone.
+#
 # Quality: the app's Settings > Performance decides the visual's render scale. Each set is tried
 # at the first mode in `quality` and, if captures are missing (the app died under the cost of
 # software rendering), again at the next, keeping the fullest attempt.
@@ -33,7 +36,7 @@ on:
         required: true
       quality:
         description: "Settings > Performance modes to try, best first (high, balanced, saver)"
-        default: "high balanced saver"
+        default: "saver"
         required: true
       reel_seconds:
         description: "Length of each promo clip in seconds (0 = no clips)"
@@ -82,7 +85,7 @@ jobs:
     timeout-minutes: 180
     env:
       STORE_FORMS: ${{ matrix.form }}
-      STORE_QUALITY: ${{ inputs.quality || 'high balanced saver' }}
+      STORE_QUALITY: ${{ inputs.quality || 'saver' }}
       STORE_REEL_SECONDS: ${{ inputs.reel_seconds || '0' }}
       STORE_FRAMES: ${{ inputs.frames || '0' }}
 
@@ -179,6 +182,9 @@ jobs:
             best=-1
             for quality in $STORE_QUALITY; do
               echo "::group::Screenshots, $form, $quality"
+              # Again before each try: a crash of the emulator's system in the last one ends demo mode.
+              timeout 120 adb wait-for-device || true
+              demo
               adb shell rm -rf /sdcard/googletest/test_outputfiles/store-shots || true
               run "shots-$form-$quality" StoreShotsTest storeshots "$form" "$quality" || true
               # Why each capture failed, in the job's own log: Gradle only names an HTML report.

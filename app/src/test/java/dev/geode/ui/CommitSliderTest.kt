@@ -45,16 +45,20 @@ class CommitSliderTest {
     @Test
     fun aDragMovesTheSliderAndIsWrittenOnceOnRelease() {
         show()
-        compose.onNode(slider).performTouchInput {
-            down(centerLeft)
-            repeat(5) { moveBy(center.copy(x = width / 10f, y = 0f)) }
+        compose.onNode(slider).performTouchInput { down(percentOffset(0.1f, 0.5f)) }
+        // One move a frame, as a finger sends them: the slider is redrawn between them.
+        for (at in listOf(0.3f, 0.5f, 0.7f, 0.9f)) {
+            compose.onNode(slider).performTouchInput { moveTo(percentOffset(at, 0.5f)) }
+            compose.waitForIdle()
         }
-        compose.runOnIdle {
-            assertTrue("the slider follows the finger: $shown", shown > 0.2f)
-            assertEquals(emptyList<Float>(), commits)
-        }
+        // Separate lines, so CI's log, which prints only the line, says which of them failed.
+        assertEquals("nothing is written during the drag", 0, commits.size)
+        assertTrue("the slider moved", shown > 0f)
+        assertTrue("the slider follows the finger: $shown", shown > 0.5f)
         compose.onNode(slider).performTouchInput { up() }
-        compose.runOnIdle { assertEquals(listOf(shown), commits) }
+        compose.waitForIdle()
+        assertEquals("one write for the drag", 1, commits.size)
+        assertEquals("the value it was left at", shown, commits.single(), 0f)
     }
 
     @Test

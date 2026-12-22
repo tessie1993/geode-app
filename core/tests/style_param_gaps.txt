@@ -162,7 +162,6 @@ scope: midGain
 solar: midGain
 starfield: midGain
 supershape: midGain
-terra_canyon: midGain
 terra_glacier: midGain
 terra_isles: midGain
 terra_moon: midGain

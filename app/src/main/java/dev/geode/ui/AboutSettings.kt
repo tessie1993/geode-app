@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import dev.geode.BuildConfig
 import dev.geode.R
+import dev.geode.account.AccountConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -39,7 +40,7 @@ fun AboutSection() {
             style = MaterialTheme.typography.bodySmall,
         )
         Text(
-            stringResource(R.string.about_blurb),
+            stringResource(if (AccountConfig.forBuild() == null) R.string.about_blurb else R.string.about_blurb_account),
             style = MaterialTheme.typography.bodySmall,
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

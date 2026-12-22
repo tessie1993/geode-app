@@ -142,10 +142,14 @@ data class SignedPurchase(
     companion object {
         private val PRODUCT_ID = Regex(""""productId"\s*:\s*"([^"]*)"""")
         private val PRODUCT_IDS = Regex(""""productIds"\s*:\s*\[([^\]]*)]""")
+        private val TOKEN = Regex(""""purchaseToken"\s*:\s*"([^"]*)"""")
         private val STATE = Regex(""""purchaseState"\s*:\s*(\d+)""")
 
         // Play's purchaseState inside the signed JSON; the library reads every other value as purchased.
         private const val STATE_PENDING = "4"
+
+        /** The purchase token in [json], or null when it names none (the fake's cache holds no purchase). */
+        fun purchaseTokenOf(json: String): String? = TOKEN.find(json)?.groupValues?.get(1)
 
         /**
          * Whether [json], a purchase as Play signed it, is Pro paid for: it names

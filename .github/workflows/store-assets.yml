@@ -51,8 +51,9 @@ permissions:
   contents: read
 
 concurrency:
+  # A second run waits: the first may be an hour in, and its captures would be lost.
   group: store-assets-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   # One emulator per screen, side by side, so a set that dies costs only itself.
@@ -67,7 +68,14 @@ jobs:
       - id: list
         env:
           FORMS: ${{ inputs.forms || 'phone tablet7 tablet10' }}
-        run: echo "forms=$(jq -cn --arg f "$FORMS" '$f | split(" ") | map(select(. != ""))')" >> "$GITHUB_OUTPUT"
+        run: |
+          for form in $FORMS; do
+            case "$form" in
+              phone|phone-land|tablet7|tablet10) ;;
+              *) echo "::error::unknown screen '$form' (phone, phone-land, tablet7, tablet10)"; exit 1 ;;
+            esac
+          done
+          echo "forms=$(jq -cn --arg f "$FORMS" '$f | split(" ") | map(select(. != ""))')" >> "$GITHUB_OUTPUT"
 
   capture:
     name: Store assets (${{ matrix.form }})

@@ -116,4 +116,27 @@ class BackupRestoreIsolationTest {
         writer.join()
         assertEquals("kept", history.readText())
     }
+
+    @Test
+    fun `a setting changed while a restore swaps does not wait, and lands if nothing was replaced`() {
+        val favourites = GeodePrefsFiles(context).favourites
+        RestoreGate.restoring {
+            // Joined inside the swap: a setting that waited for it would never let this end in time.
+            val tap = thread { favourites.edit().putString(FavouritesStore.KEY, "tapped").apply() }
+            tap.join(5_000)
+            assertFalse(tap.isAlive)
+            assertEquals(null, favourites.getString(FavouritesStore.KEY, null))
+        }
+        assertEquals("tapped", favourites.getString(FavouritesStore.KEY, null))
+    }
+
+    @Test
+    fun `a setting changed while a restore swaps is dropped once data was replaced`() {
+        val favourites = GeodePrefsFiles(context).favourites
+        RestoreGate.restoring { restored ->
+            restored()
+            thread { favourites.edit().putString(FavouritesStore.KEY, "tapped").apply() }.join()
+        }
+        assertEquals(null, favourites.getString(FavouritesStore.KEY, null))
+    }
 }

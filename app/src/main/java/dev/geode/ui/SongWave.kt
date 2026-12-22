@@ -64,7 +64,7 @@ internal class SongOutline(
  * What song [uri] looks like, or null while nothing has analysed it. Nothing keeps a song's shape yet, so every song
  * draws its plain band.
  */
-@Suppress("UNUSED_PARAMETER", "ktlint:standard:function-expression-body")
+@Suppress("UNUSED_PARAMETER", "FunctionOnlyReturningConstant", "ktlint:standard:function-expression-body")
 @Composable
 internal fun rememberSongOutline(uri: String?): SongOutline? = null
 

@@ -93,10 +93,7 @@ gyroid_cavern: midGain
 hexgrid: midGain
 hollow_bone: midGain
 hollow_cave: midGain
-hollow_coral: midGain
 hollow_neuron: midGain
-hollow_roots: midGain
-hollow_shell: midGain
 hollow_sinew: midGain
 life_bug: midGain
 life_coral: midGain

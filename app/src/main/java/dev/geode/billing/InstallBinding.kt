@@ -26,19 +26,18 @@ fun interface InstallBinding {
  * nothing, and Pro then waits for Play to list the purchase.
  */
 object KeystoreInstallBinding : InstallBinding {
+    private val shared = SharedSeal(::make)
+
+    override fun seal(payload: String): String? = shared.seal(payload)
+
     private const val TAG = "InstallBinding"
     private const val STORE = "AndroidKeyStore"
     private const val ALIAS = "geode-pro-binding"
     private const val MAC = "HmacSHA256"
 
-    // ProSnapshot reads the cache on playback and export paths; one Keystore round trip per payload is enough.
-    @Volatile
-    private var last: Pair<String, String>? = null
-
     private var warned = false
 
-    override fun seal(payload: String): String? {
-        last?.let { (sealedPayload, seal) -> if (sealedPayload == payload) return seal }
+    private fun make(payload: String): String? {
         val made =
             runCatching {
                 val mac = Mac.getInstance(MAC).apply { init(key()) }
@@ -48,14 +47,34 @@ object KeystoreInstallBinding : InstallBinding {
             if (!warned) RingLog.note(TAG, "no install key: ${it.javaClass.simpleName}")
             warned = true
         }
-        return made.getOrNull()?.also { last = payload to it }
+        return made.getOrNull()
     }
 
-    @Synchronized
     private fun key(): SecretKey {
         val store = KeyStore.getInstance(STORE).apply { load(null) }
         (store.getKey(ALIAS, null) as? SecretKey)?.let { return it }
         val spec = KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_SIGN).build()
         return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_HMAC_SHA256, STORE).apply { init(spec) }.generateKey()
     }
+}
+
+/**
+ * Remembers the last seal [make] made: [ProSnapshot] reads the cache on playback and export paths, and
+ * one Keystore round trip per payload is enough.
+ *
+ * One thread makes it at a time, so a first read on the main thread that meets the start-up warm-up
+ * (`GeodeContainer`) waits for that seal instead of asking the Keystore for a second one; the key, too,
+ * is only ever made once. [make] must not wait on another thread that seals. A failure is not remembered.
+ */
+internal class SharedSeal(
+    private val make: (payload: String) -> String?,
+) : InstallBinding {
+    @Volatile
+    private var last: Pair<String, String>? = null
+
+    override fun seal(payload: String): String? = known(payload) ?: synchronized(this) { known(payload) ?: madeNow(payload) }
+
+    private fun known(payload: String): String? = last?.takeIf { it.first == payload }?.second
+
+    private fun madeNow(payload: String): String? = make(payload)?.also { last = payload to it }
 }

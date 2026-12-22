@@ -11,6 +11,7 @@ import android.os.Process
 import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.MediaStore
+import dev.geode.billing.PrefsEntitlementStore
 import dev.geode.data.AppStateCodec
 import dev.geode.data.AppStateRepository
 import dev.geode.data.AtomicWrite
@@ -239,12 +240,16 @@ class GeodeContainer(
      *
      * The UI's `PlayerSession`, built on Main before the first frame, reads the library prefs the
      * same way (`MusicLibraryRepository`), and billing, built with it, the Pro cache
-     * (`PrefsEntitlementStore`).
+     * (`PrefsEntitlementStore`). A buyer's cache is also checked there against its Keystore seal, calls
+     * to another process, so the seal is made here too, in a coroutine of its own to have it early.
      *
      * It also loads libgeode (`GeodeNative.ensureLoaded`, which the first `*Native` touch would otherwise
      * run on Main) and opens the `general` file, so the settings repositories' `current()` is a lookup.
      */
     private fun warmPlaybackPrefs() {
+        appScope.launch(Dispatchers.IO) {
+            bestEffort(TAG, "warm the Pro seal") { PrefsEntitlementStore(prefsFiles.pro).warmSeal() }
+        }
         appScope.launch(Dispatchers.IO) {
             GeodeNative.ensureLoaded()
             prefsFiles.general

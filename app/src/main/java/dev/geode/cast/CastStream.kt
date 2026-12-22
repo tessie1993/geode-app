@@ -68,6 +68,9 @@ internal class CastStream(
 ) {
     private val appContext = context.applicationContext
     private val prefsFiles = appContext.geodeContainer.prefsFiles
+
+    // Kept referenced until [stop] freed the render thread, which draws from the native AAssetManager resolved from it.
+    private val assets = appContext.assets
     private val link: LinkAddress = lanLinkAddress(appContext) ?: throw NoLanAddress()
 
     /** The Wi-Fi or Ethernet address the stream is served from. */
@@ -128,7 +131,7 @@ internal class CastStream(
                 server.native,
                 webrtc.native,
                 musicInput,
-                appContext.assets,
+                assets,
                 appContext.cacheDir.absolutePath,
             )
         if (handle == 0L) {
@@ -141,23 +144,23 @@ internal class CastStream(
         flags.take(this) {
             PlayoutNative.playoutSetBypass(PlaybackEngine.playout, true)
             CastMirror.setStreaming(true)
+            CastMirror.onLook = mirrorListener
         }
         prefsFiles.viz.registerOnSharedPreferenceChangeListener(lookListener)
         prefsFiles.general.registerOnSharedPreferenceChangeListener(lookListener)
-        CastMirror.onLook = mirrorListener
         pushLook()
         readSavedLook()
     }
 
     /** Ends the render thread, then frees the server and WebRTC it wrote into; called off the main thread. */
     fun stop() {
-        CastMirror.onLook = null
         prefsFiles.viz.unregisterOnSharedPreferenceChangeListener(lookListener)
         prefsFiles.general.unregisterOnSharedPreferenceChangeListener(lookListener)
         lookReader.shutdownNow()
         val handle = synchronized(renderLock) { render.also { render = 0L } }
         if (handle != 0L && !CastNative.castRenderStop(handle, JOIN_MS)) RingLog.note(TAG, "the render thread is slow to stop")
         flags.release(this) {
+            CastMirror.onLook = null
             CastMirror.setStreaming(false)
             PlayoutNative.playoutSetBypass(PlaybackEngine.playout, false)
         }
@@ -222,7 +225,7 @@ internal class CastStream(
 
         const val JOIN_MS = 2_000L
 
-        /** The stream holding the playout bypass and [CastMirror.streaming], both plain flags for the whole process. */
+        /** The stream holding the playout bypass, [CastMirror.streaming] and [CastMirror.onLook], one each for the whole process. */
         private val flags = CastFlagHolder()
 
         /**

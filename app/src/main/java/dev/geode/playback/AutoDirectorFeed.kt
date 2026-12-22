@@ -59,7 +59,7 @@ class AutoDirectorFeed(
         newPosition: Player.PositionInfo,
         reason: Int,
     ) {
-        songs.track(newPosition.mediaItem?.localConfiguration?.uri)
+        songs.track(player.currentMediaItem?.localConfiguration?.uri)
         tellSong()
     }
 

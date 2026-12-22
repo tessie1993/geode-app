@@ -33,6 +33,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +60,8 @@ import dev.geode.ui.cast.LinkDoor
 import dev.geode.ui.cast.running
 import dev.geode.ui.theme.GeodeSpacing
 import dev.geode.ui.theme.LineIcon
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * The Player: the live visual with the song under it ([PlayerFace] draws it). This reads the app's state for it and
@@ -246,13 +249,24 @@ private fun CaptureNote(
     }
 }
 
+/**
+ * Whether anything was ever played. Read off the main thread, because the first read waits for the history's file, and
+ * saved, so coming back to the Player does not show its buttons disabled for a moment.
+ */
+@Composable
+private fun rememberHasHistory(viewModel: PlayerViewModel): Boolean {
+    val tick by viewModel.historyTick.collectAsStateWithLifecycle()
+    var any by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(tick) { any = withContext(Dispatchers.IO) { viewModel.recentlyPlayed().isNotEmpty() } }
+    return any
+}
+
 @Composable
 private fun NothingPlaying(
     viewModel: PlayerViewModel,
     onOpenLibrary: (() -> Unit)?,
 ) {
-    val tick by viewModel.historyTick.collectAsStateWithLifecycle()
-    val canResume = remember(tick) { viewModel.recentlyPlayed().isNotEmpty() }
+    val canResume = rememberHasHistory(viewModel)
     Box(Modifier.padding(horizontal = ScreenMargin)) {
         Actions {
             Button(onClick = viewModel::resumeLastPlayed, enabled = canResume) {
@@ -282,8 +296,7 @@ private fun PlayerMenu(
     val sleep = viewModel.sleepTimerRemainingMs.collectAsStateWithLifecycle()
     // Derived: only running or stopped recomposes, not every timer tick.
     val sleeping by remember { derivedStateOf { sleep.value != null } }
-    val tick by viewModel.historyTick.collectAsStateWithLifecycle()
-    val canShuffle = remember(tick) { viewModel.recentlyPlayed().isNotEmpty() }
+    val canShuffle = rememberHasHistory(viewModel)
     // Once Android stops showing the dialog, request() opens the app's Settings page instead, so
     // the item never silently does nothing.
     val micPermission =

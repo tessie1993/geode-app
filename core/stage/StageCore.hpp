@@ -27,13 +27,12 @@ enum StageCommand : uint16_t {
     kStageSize = 3,        // LastWins: a = width, b = height
     kStageMode = 4,        // LastWins: a = RunMode
     kStagePause = 5,       // LastWins: a = 1 paused, 0 resumed
-    kStageRedraw = 6,      // LastWins
+    kStageRedraw = 6,      // LastWins: t = sequence, answered after the next frame, or at once when none can be drawn (redrawnSequence)
     kStageCap = 7,         // LastWins: f = cap fps
     kStageQuit = 10,       // Ordered
     kStageService = 11,    // LastWins: the client has work for the stage thread (StageClient::service)
     kStageTrim = 12,       // LastWins: the system wants memory back (Lifecycle::trimRequested)
     kStageVsync = 13,      // LastWins, from the stage's own Choreographer: the vsync StagePort::wakeAtVsync asked for
-    kStageRedrawSync = 14, // Ordered: t = sequence, acknowledged after the next frame, or at once when none can be drawn
 };
 
 // What the pacer knows before a frame (StagePort::paceTimes).
@@ -77,8 +76,6 @@ public:
     virtual int64_t nowNs() = 0;
     // Every hand-over up to this sequence number is applied: its sender may stop waiting.
     virtual void windowApplied(int64_t sequence) = 0;
-    // A synchronous redraw request is complete. Default keeps the pure host port small; Android overrides it.
-    virtual void redrawApplied(int64_t sequence) { static_cast<void>(sequence); }
     // One paced frame's work against the `targetNs` budget (ADPF's target and actual work duration): the draw on the stage
     // thread took `cpuNs`, never the swap's wait; `gpuNs` is the GPU time the pacer measured for the frame before (0: not
     // known); `startNs` is when the draw began, CLOCK_MONOTONIC.
@@ -126,14 +123,17 @@ public:
     // The published mirror of the frame budget, ns: the setting's frame length on the display mode now running; 0 until
     // the platform has said the mode. Read by the UI without waiting.
     int64_t frameBudgetNs() const { return mirror_.load(std::memory_order_relaxed); }
-    uint32_t takeEvents() { return events_.exchange(0, std::memory_order_relaxed); }
+    uint32_t takeEvents() { return events_.exchange(0, std::memory_order_acquire); }
+    // Every redraw asked for up to this sequence number is on screen, or has no frame coming. kFrameRedrawn among the
+    // events says it moved, so whoever asked hears of it and never waits.
+    int64_t redrawnSequence() const { return redrawn_.load(std::memory_order_relaxed); }
     bool hasEvents() const { return events_.load(std::memory_order_relaxed) != 0; }
 
 private:
     bool paces() const;
     void runActions();
     void acknowledge();
-    void acknowledgeRedraw();
+    void answerRedraw();
     Outcome execute(const Action& action);
     bool draw(float pacedFps, float capFps, int64_t presentNs, int64_t& drawNs);
     void voteRate(bool on);
@@ -159,14 +159,14 @@ private:
     bool serviceDue_ = false;
     int64_t seenSeq_ = 0;
     int64_t appliedSeq_ = 0;
-    int64_t seenRedrawSeq_ = 0;
-    int64_t appliedRedrawSeq_ = 0;
+    int64_t askedRedrawSeq_ = 0;
     bool unsettled_ = false;
 
     std::atomic<uint32_t> state_{0};
     std::atomic<float> paced_;
     std::atomic<int64_t> mirror_{0};
     std::atomic<uint32_t> events_{0};
+    std::atomic<int64_t> redrawn_{0};
 };
 
 }  // namespace geode::stage

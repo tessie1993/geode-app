@@ -215,6 +215,8 @@ GEODE_API int         geode_viz_liquid_mode(geode_viz*);
 GEODE_API void        geode_viz_set_offscreen(geode_viz*, int on);
 /* Export: step every frame by exactly 1/fps instead of measuring the time between frames (#377); 0 = live. */
 GEODE_API void        geode_viz_set_frame_rate(geode_viz*, int fps);
+/* Export: where in the song the render's time 0 sits, in seconds; the modulators read their phase from it. */
+GEODE_API void        geode_viz_set_song_origin(geode_viz*, double seconds);
 /* Frosted glass under the app's sheet (core/viz/passes/UiBlurPass): blurs the finished frame inside one rounded
  * rect, after the composite. The rect is normalised to the viewport with y DOWN (a view's left/top/right/
  * bottom in pixels over the visual's width/height); strength 0..1 mixes the blur in, 0 turns it off and
@@ -1412,6 +1414,9 @@ GEODE_API int             geode_mic_active(void);
  * and fadeGain reads 1 under the others. All process-wide and latched, any thread; an export reads none. */
 GEODE_API long long       geode_sound_track_boundary(long long seed);
 GEODE_API void            geode_sound_set_player_source(int on);
+/* Where the player is in its song (seconds, below 0: no song) and how fast it runs (0 paused), pushed on every play,
+ * pause and seek and about once a second. The modulators read their phase from it. Any thread. */
+GEODE_API void            geode_sound_set_song_position(double position_seconds, double speed);
 /* Settings › Audio's listening tuning (sound/Tuning): the one schema of GeodeSoundTuning. A slot is one
  * float of the struct in field order, GEODE_SOUND_TUNING_FLOATS of them; each call touches the first
  * min(count, slots) and ignores the rest. The engine clamps each slot into its range, a NaN or an

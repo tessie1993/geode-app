@@ -1,6 +1,8 @@
 #pragma once
 #include <atomic>
+#include <chrono>
 #include <cstdint>
+#include <mutex>
 
 namespace geode::sound::player {
 
@@ -99,5 +101,39 @@ inline GainSource autoGainSource(bool heardAsPlayer, bool outputMixRing, GainSou
 // Release and acquire: a reader that sees the flag also sees the ring epoch begun before it was set.
 inline void setPlayerIsSource(bool on) { detail::gPlayerIsSource.store(on, std::memory_order_release); }
 inline bool playerIsSource() { return detail::gPlayerIsSource.load(std::memory_order_acquire); }
+
+// Where the player is in its song, pushed by the shell about once a second and on every play, pause and seek. The
+// modulators read their phase from it (viz/modulation/ModMatrix), so live playback and a render of the same song agree.
+struct SongClock {
+    double seconds = -1.0;  // below 0: no position
+    double speed = 0.0;     // seconds of song a second; 0 while paused
+    double stamp = 0.0;     // when it was pushed, CLOCK_MONOTONIC seconds
+};
+
+namespace detail {
+inline std::mutex gSongLock;
+inline SongClock gSong{};
+}  // namespace detail
+
+inline double monotonicSeconds() {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+inline void setSongClock(const SongClock& song) {
+    std::lock_guard<std::mutex> lock(detail::gSongLock);
+    detail::gSong = song;
+}
+
+// The song position at a frame's time (CLOCK_MONOTONIC seconds), carried on from the last push; below 0 for none. A frame
+// a little before the push reads a little before it; a push gone stale carries on no further than a few seconds.
+inline double songPositionAt(double frameSeconds) {
+    std::lock_guard<std::mutex> lock(detail::gSongLock);
+    const SongClock& s = detail::gSong;
+    if (!(s.seconds >= 0.0)) return -1.0;
+    const double since = frameSeconds - s.stamp;
+    const double carried = since < -1.0 ? -1.0 : since > 5.0 ? 5.0 : since;
+    const double at = s.seconds + carried * s.speed;
+    return at > 0.0 ? at : 0.0;
+}
 
 }  // namespace geode::sound::player

@@ -15,6 +15,11 @@ Java_dev_geode_engine_bridge_SoundNative_soundTrackBoundary(JNIEnv*, jobject, jl
 }
 
 JNIEXPORT void JNICALL
+Java_dev_geode_engine_bridge_SoundNative_soundSetSongPosition(JNIEnv*, jobject, jlong positionMs, jfloat speed) {
+    geode_sound_set_song_position(positionMs < 0 ? -1.0 : static_cast<double>(positionMs) / 1000.0, speed);
+}
+
+JNIEXPORT void JNICALL
 Java_dev_geode_engine_bridge_SoundNative_soundSetPlayerSource(JNIEnv*, jobject, jboolean on) {
     geode_sound_set_player_source(on == JNI_TRUE ? 1 : 0);
 }

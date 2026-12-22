@@ -1,6 +1,7 @@
 #include "viz/modulation/ModMatrix.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <vector>
 
@@ -144,6 +145,29 @@ float LfoShape::at(float phase) const {
     const float w = b.x - a.x;
     if (w <= 1e-6f) return b.y;
     return a.y + (b.y - a.y) * bend((ph - a.x) / w, a.curve);
+}
+
+namespace {
+constexpr int kLiveValues = 2 * kLfos + kEnvs;
+std::array<std::atomic<float>, kLiveValues> gLive{};
+}  // namespace
+
+void publishLive(const Engine& engine) {
+    for (int i = 0; i < kLfos; ++i) {
+        gLive[static_cast<size_t>(i)].store(engine.lfoPhase(i), std::memory_order_relaxed);
+        gLive[static_cast<size_t>(kLfos + i)].store(engine.lfoValue(i), std::memory_order_relaxed);
+    }
+    for (int i = 0; i < kEnvs; ++i) gLive[static_cast<size_t>(2 * kLfos + i)].store(engine.envValue(i), std::memory_order_relaxed);
+}
+
+Live live() {
+    Live out;
+    for (int i = 0; i < kLfos; ++i) {
+        out.lfoPhase[static_cast<size_t>(i)] = gLive[static_cast<size_t>(i)].load(std::memory_order_relaxed);
+        out.lfoValue[static_cast<size_t>(i)] = gLive[static_cast<size_t>(kLfos + i)].load(std::memory_order_relaxed);
+    }
+    for (int i = 0; i < kEnvs; ++i) out.envValue[static_cast<size_t>(i)] = gLive[static_cast<size_t>(2 * kLfos + i)].load(std::memory_order_relaxed);
+    return out;
 }
 
 int Document::mapped(Source s) const {

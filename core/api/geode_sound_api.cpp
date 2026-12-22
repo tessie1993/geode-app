@@ -19,6 +19,10 @@ long long geode_sound_track_boundary(long long seed) {
     return static_cast<long long>(geode::sound::player::trackBoundary(static_cast<uint64_t>(seed)));
 }
 
+void geode_sound_set_song_position(double position_seconds, double speed) {
+    geode::sound::player::setSongClock({position_seconds, speed > 0.0 ? speed : 0.0, geode::sound::player::monotonicSeconds()});
+}
+
 void geode_sound_set_player_source(int on) { geode::sound::player::setPlayerIsSource(on != 0); }
 
 int geode_sound_tuning_slots(void) { return geode::sound::tuning::kSlots; }

@@ -115,6 +115,17 @@ struct Clock {
     std::uint32_t playSeed = 0;  // another seed, other random values
 };
 
+// The on-screen surface's modulators as its last frame left them, for the editor's playheads. Process-wide, any thread.
+struct Live {
+    std::array<float, kLfos> lfoPhase{};
+    std::array<float, kLfos> lfoValue{};
+    std::array<float, kEnvs> envValue{};
+};
+
+class Engine;
+void publishLive(const Engine& engine);
+Live live();
+
 class Engine {
 public:
     Document doc{};

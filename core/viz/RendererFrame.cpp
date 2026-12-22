@@ -116,7 +116,12 @@ float Renderer::beginFrame(double timeSeconds) {
                 heard->thread().setFadeGain(sound::player::fadeGain());
             }
             if (player) fade = sound::player::fadeGain();
-        } else if (ownSound_) {
+            // The player's song position; the mic and another app's audio have none.
+            resolver_.setSongPosition(player ? sound::player::songPositionAt(timeSeconds) : -1.0);
+        } else {
+            resolver_.setSongPosition(songOrigin_.load(std::memory_order_relaxed) + timeSeconds);
+        }
+        if (offscreen_.load(std::memory_order_relaxed) && ownSound_) {
             // An export's analysis runs here, inline, on exactly the audio written up to this frame.
             ownSound_->thread().pump(dt);
             ownUnpumped_ = 0;
@@ -365,13 +370,9 @@ SceneParams Renderer::resolveParams(float dt, float wallDt) {
             resolver_.beginMorph(morphRequestSec_);
             morphRequested_ = false;
         }
-        if (lfoConfigsDirty_) {
-            resolver_.setLfoConfigs(lfoConfigs_);
-            lfoConfigsDirty_ = false;
-        }
-        if (adsrConfigsDirty_) {
-            resolver_.setAdsrConfigs(adsrConfigs_);
-            adsrConfigsDirty_ = false;
+        if (modMatrixDirty_) {
+            resolver_.setModMatrix(modMatrix_);
+            modMatrixDirty_ = false;
         }
         if (reactionRoutesDirty_) {
             resolver_.setReactionRoutes(reactionRoutes_);
@@ -436,7 +437,10 @@ SceneParams Renderer::resolveParams(float dt, float wallDt) {
                        [&director] { return director::foresee(director.foreseenDrop()); });
     }
     // The knobs' live modulation for the shell's second arc: an on-screen surface's, never an export's.
-    if (!offscreen_.load(std::memory_order_relaxed)) macrobank::publishLive(out.knobMods);
+    if (!offscreen_.load(std::memory_order_relaxed)) {
+        macrobank::publishLive(out.knobMods);
+        modmatrix::publishLive(resolver_.matrix());
+    }
     SceneParams p = out.params;
     // Settings › Performance's extra effects.
     const bool userPostFx = userPostFx_.load(std::memory_order_relaxed);

@@ -328,16 +328,10 @@ void Renderer::applyUnderlayUpload() {
     }
 }
 
-void Renderer::setLfoConfigs(const std::array<LfoConfig, LfoEngine::kSlots>& configs) {
+void Renderer::setModMatrix(const modmatrix::Document& matrix) {
     std::lock_guard<std::mutex> lock(stateLock_);
-    lfoConfigs_ = configs;
-    lfoConfigsDirty_ = true;
-}
-
-void Renderer::setAdsrConfigs(const std::array<AdsrConfig, AdsrEngine::kCount>& configs) {
-    std::lock_guard<std::mutex> lock(stateLock_);
-    adsrConfigs_ = configs;
-    adsrConfigsDirty_ = true;
+    modMatrix_ = matrix;
+    modMatrixDirty_ = true;
 }
 
 void Renderer::setReactionRoutes(const std::array<ReactRoute, ReactionEngine::kRoutes>& routes) {

@@ -132,6 +132,13 @@ internal class QueueController(
         if (unresolved.isNotEmpty()) resolveTitlesAsync(unresolved, generation)
     }
 
+    /** Plays what [load] returns from its first track, unless another queue was started while it loaded. */
+    suspend fun playLoaded(load: suspend () -> List<QueueTrack>) {
+        val generation = openGeneration
+        val tracks = load()
+        if (generation == openGeneration) playAll(tracks)
+    }
+
     fun playAll(
         tracks: List<QueueTrack>,
         shuffled: Boolean = false,

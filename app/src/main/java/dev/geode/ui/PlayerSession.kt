@@ -464,12 +464,21 @@ class PlayerSession internal constructor(
         if (tracks.isNotEmpty()) playFrom(tracks, tracks.first().uri)
     }
 
-    fun resolveSmartPlaylist(playlist: SmartPlaylist): List<DeviceTrack> =
-        SmartPlaylistStore.resolve(playlist, deviceTracks.value, listening.historyText(), favourites.value)
+    /** Off the caller's thread: it hands native every track of the library, and may be the first to read the history's file. */
+    suspend fun resolveSmartPlaylist(playlist: SmartPlaylist): List<DeviceTrack> =
+        withContext(Dispatchers.IO) {
+            SmartPlaylistStore.resolve(playlist, deviceTracks.value, listening.historyText(), favourites.value)
+        }
+
+    // The smart playlist about to play; a second tap replaces it, and so does any other queue started meanwhile.
+    private var smartPlay: Job? = null
 
     fun playSmartPlaylist(playlist: SmartPlaylist) {
-        val tracks = resolveSmartPlaylist(playlist).map(PlaybackQueue::queueTrack)
-        if (tracks.isNotEmpty()) playFrom(tracks, tracks.first().uri)
+        smartPlay?.cancel()
+        smartPlay =
+            scope.launch {
+                queueController.playLoaded { resolveSmartPlaylist(playlist).map(PlaybackQueue::queueTrack) }
+            }
     }
 
     fun currentTrackUri(): String? = currentUri?.toString()

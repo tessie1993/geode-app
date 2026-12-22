@@ -310,7 +310,7 @@ class LibraryViewModel
 
         fun deleteSmartPlaylist(name: String) = libraryRepository.deleteSmartPlaylist(name)
 
-        fun resolveSmartPlaylist(playlist: SmartPlaylist): List<DeviceTrack> = session.resolveSmartPlaylist(playlist)
+        suspend fun resolveSmartPlaylist(playlist: SmartPlaylist): List<DeviceTrack> = session.resolveSmartPlaylist(playlist)
 
         val favourites: StateFlow<Set<String>> get() = session.favourites
 

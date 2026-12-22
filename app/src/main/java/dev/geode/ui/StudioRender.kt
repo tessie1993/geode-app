@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
@@ -267,7 +268,10 @@ internal fun StudioRenderTab(
     val paywall: PaywallViewModel = geodeViewModel()
     val studioViewModel: StudioViewModel = geodeViewModel()
     val player by viewModel.uiState.collectAsStateWithLifecycle()
-    val viz by viewModel.vizState.collectAsStateWithLifecycle()
+    val vizState = viewModel.vizState.collectAsStateWithLifecycle()
+    // Derived: the visual's params move without recomposing this tab.
+    val presets by remember { derivedStateOf { vizState.value.presets } }
+    val sceneOnStage by remember { derivedStateOf { vizState.value.sceneId } }
     val export = studioViewModel.exportState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val store = remember { ExportPrefsStore(context.geodeContainer.prefsFiles.general) }
@@ -295,11 +299,13 @@ internal fun StudioRenderTab(
     var picking by rememberSaveable { mutableStateOf<RenderPick?>(null) }
     val libraryTracks = remember(deviceTracks) { deviceTracks.map { BatchTrack(it.uri, it.title) } }
     val titles = remember(libraryTracks) { libraryTracks.associate { it.uri to it.title } }
-    // Smart playlists are resolved only while their list can be seen or one of them is chosen.
-    val playlists =
-        remember(library, deviceTracks, picking, selection.scope) {
-            if (picking != RenderPick.PLAYLIST && selection.scope != RenderScope.PLAYLIST) {
-                emptyList()
+    // Playlists are listed only while their list can be seen or one of them is chosen. Null until then, and
+    // until the smart ones are resolved, which walks the whole library and so happens off the main thread.
+    val playlistsWanted = picking == RenderPick.PLAYLIST || selection.scope == RenderScope.PLAYLIST
+    val playlists by produceState<List<RenderPlaylist>?>(null, playlistsWanted, library, deviceTracks) {
+        value =
+            if (!playlistsWanted) {
+                null
             } else {
                 library.playlists.map { p ->
                     RenderPlaylist(p.name, p.trackUris.map { BatchTrack(it, titles[it] ?: it.substringAfterLast('/')) })
@@ -308,23 +314,23 @@ internal fun StudioRenderTab(
                         RenderPlaylist(p.name, libraryViewModel.resolveSmartPlaylist(p).map { BatchTrack(it.uri, it.title) })
                     }
             }
-        }
-    // Remembered: the order is native and O(tracks), and this tab recomposes on every vizState emission.
+    }
+    // Remembered: the order is native and O(tracks).
     val batchTracks =
         remember(selection.scope, selection.playlistName, selection.chosenUris, queue.tracks, playlists, titles) {
             RenderScope.tracksFor(
                 selection.scope,
                 current = null,
                 queue = queue.tracks.map { BatchTrack(it.uri, it.title.ifBlank { it.uri.substringAfterLast('/') }) },
-                playlist = playlists.firstOrNull { it.name == selection.playlistName }?.tracks.orEmpty(),
+                playlist = playlists?.firstOrNull { it.name == selection.playlistName }?.tracks.orEmpty(),
                 chosen = selection.chosenUris.map { BatchTrack(it, titles[it] ?: it.substringAfterLast('/')) },
             )
         }
     // Presets that draw through a custom shader are left out: the offscreen export renders a scene id and its
     // parameters, and that needs the live view's own shader state.
     val lookPresets =
-        remember(viz.presets) {
-            (viz.presets + BuiltInPresets.ALL)
+        remember(presets) {
+            (presets + BuiltInPresets.ALL)
                 .filter { it.customShader == null }
                 .distinctBy { it.name }
         }
@@ -333,14 +339,14 @@ internal fun StudioRenderTab(
     val renderOne: (ExportDefaults, Boolean) -> Unit = { chosen, keep ->
         val track = studioViewModel.currentTrack(player.title)
         if (keep && track != null) {
-            studioViewModel.keepNextRenderAsProject(track, viz.sceneId)
+            studioViewModel.keepNextRenderAsProject(track, vizState.value.sceneId)
         }
         val range = length.rangeFor(player.durationMs)
         startExport(
             PendingExport(
                 aspect = ExportAspect.of(chosen.quality, chosen.ratio),
                 fps = chosen.fps,
-                sceneId = viz.sceneId,
+                sceneId = vizState.value.sceneId,
                 rangeStartMs = range?.startMs ?: 0L,
                 rangeDurationMs = range?.durationMs ?: 0L,
                 codec = chosen.codec,
@@ -361,7 +367,7 @@ internal fun StudioRenderTab(
     val saveLabels = listOf(stringResource(R.string.render_save_library), stringResource(R.string.render_save_ask))
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-            RenderPreview(viz.sceneId, player.isPlaying, player.hasMedia, viewModel::togglePlayPause)
+            RenderPreview(sceneOnStage, player.isPlaying, player.hasMedia, viewModel::togglePlayPause)
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -384,7 +390,7 @@ internal fun StudioRenderTab(
                             selection.lookName
                                 ?: stringResource(
                                     R.string.render_current_look_named,
-                                    remember(viz.sceneId) { sceneDisplayLabel(viz.sceneId) },
+                                    remember(sceneOnStage) { sceneDisplayLabel(sceneOnStage) },
                                 ),
                         ).joinToString(" · "),
                     onClick = { choosing = true },
@@ -428,7 +434,7 @@ internal fun StudioRenderTab(
                 if (selection.scope.isBatch) {
                     val look = lookPresets.firstOrNull { it.name == selection.lookName }
                     val renderer = visualizerView.stage
-                    val sceneId = look?.sceneId?.takeIf { it in renderer.availableSceneIds() } ?: viz.sceneId
+                    val sceneId = look?.sceneId?.takeIf { it in renderer.availableSceneIds() } ?: vizState.value.sceneId
                     viewModel.startBatch(
                         tracks = batchTracks,
                         aspect = ExportAspect.of(options.quality, options.ratio),
@@ -485,14 +491,17 @@ internal fun StudioRenderTab(
     }
     when (picking) {
         RenderPick.PLAYLIST ->
-            PlaylistPickerDialog(
-                playlists = playlists,
-                onPick = { name ->
-                    selection = selection.copy(scope = RenderScope.PLAYLIST, playlistName = name)
-                    picking = null
-                },
-                onDismiss = { picking = null },
-            )
+            // Opens once the list is ready: an empty one would say there are no playlists.
+            playlists?.let { listed ->
+                PlaylistPickerDialog(
+                    playlists = listed,
+                    onPick = { name ->
+                        selection = selection.copy(scope = RenderScope.PLAYLIST, playlistName = name)
+                        picking = null
+                    },
+                    onDismiss = { picking = null },
+                )
+            }
         RenderPick.TRACKS ->
             TrackChecklistDialog(
                 tracks = libraryTracks,

@@ -224,7 +224,7 @@ private fun LibraryContent(
     val leaving = rememberPredictiveDismiss(enabled = page != LibraryPage.HOME) { picked = LibraryPage.HOME }
     rememberPredictiveDismiss(enabled = searching, onDismiss = closeSearch)
     val closing = rememberPredictiveDismiss(enabled = opened != null && !searching) { openGroup = null }
-    val rescan = {
+    val rescan: () -> Unit = {
         libraryViewModel.rescanMediaRoots()
         reloadKey++
     }

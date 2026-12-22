@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -118,6 +119,13 @@ internal class ModulationController(
         // What was saved before the matrix is written back as the matrix once.
         if (lfoStore.loadAdsrs().isNotEmpty()) lfoStore.save(_matrix.value)
         scope.launch { _matrix.drop(1).debounce(SAVE_QUIET_MS).collect { lfoStore.save(it) } }
+        // The routes and their mask are one record, so they are saved together.
+        scope.launch {
+            combine(_reactions, _handMask, ::Pair)
+                .drop(1)
+                .debounce(SAVE_QUIET_MS)
+                .collect { (routes, mask) -> lfoStore.saveReactions(routes, mask) }
+        }
     }
 
     val lockedParams: StateFlow<Set<String>> get() = keepSet.keys
@@ -293,7 +301,7 @@ internal class ModulationController(
     /**
      * One edit of the reactions (a `ModulationNative.MOD_EDIT_*` [op] with its [a], [b] and [value]): an event.
      * Native works out the user's routes from what plays on this style, hands the matrix back to the style's DNA
-     * when no route is the user's, and pushes the hand mask. A tap: saved at once.
+     * when no route is the user's, and pushes the hand mask.
      */
     fun editReactions(
         op: Int,
@@ -302,11 +310,7 @@ internal class ModulationController(
         value: Float = 0f,
     ) {
         ModulationNative.modStateReactionsEdit(host.sceneId, host.params.int("reactSeed"), op, a, b, value)
-        val routes = held(ModulationNative.MOD_STATE_REACTIONS)
-        val mask = ModulationNative.modStateHandMask()
-        _reactions.value = routes
-        _handMask.value = mask
-        lfoStore.saveReactions(routes, mask)
+        readReactions()
     }
 
     /**
@@ -343,17 +347,14 @@ internal class ModulationController(
         if (text != null && text.isEmpty()) return
         val mask = if (text == null) 0 else ModulationNative.modHandLoad(text, true, _handMask.value)
         if (mask < 0) return
-        ModulationNative.modStateLoad(
-            held(ModulationNative.MOD_STATE_LFOS).orEmpty(),
-            "",
-            text,
-            mask,
-        )
-        val routes = held(ModulationNative.MOD_STATE_REACTIONS)
-        val held = ModulationNative.modStateHandMask()
-        _reactions.value = routes
-        _handMask.value = held
-        lfoStore.saveReactions(routes, held)
+        // The matrix goes back as the mirror has it, which every matrix change keeps current.
+        ModulationNative.modStateLoad(_matrix.value, "", text, mask)
+        readReactions()
+    }
+
+    private fun readReactions() {
+        _reactions.value = held(ModulationNative.MOD_STATE_REACTIONS)
+        _handMask.value = ModulationNative.modStateHandMask()
     }
 
     /** A new personality for this style: the next DNA variant, and back to DNA if it was custom. */

@@ -143,6 +143,8 @@ void compareNew(const AnalysisThread& at, const SoundEngine& bare, int64_t base,
         const SoundEngine::Hop* kept = keptAt(bare, h.position - base);
         Emotion::State felt = kept != nullptr ? kept->emotion : Emotion::State{};
         felt.epoch += c.epochs;
+        // The play's song is the thread's count, which no bare engine keeps (song_count_test holds it).
+        felt.song = picked.emotion.song;
         c.hops++;
         if (!read || kept == nullptr || !same(mine, theirs) || !same(picked.emotion, felt) || !same(h.clock, kept->clock) ||
             h.autoGainDb != kept->autoGainDb) {
@@ -783,10 +785,17 @@ void gaplessBoundaryOnTheJoin() {
                 after(epochOnly), after(both), after(named));
     check(epochOnly.relock >= 0 && after(epochOnly) <= 5.0, "the epoch alone relocks on the new tempo within 5 s");
     check(both.relock == epochOnly.relock, "the late boundary for a join the epoch marked does not delay the relock");
+    // The play's song aside: the new play names the join its first song, where the epoch alone counted it the next.
+    const auto unsung = [](Heard h) {
+        h.emotion.song = 0;
+        return h;
+    };
     check(both.heard.size() == epochOnly.heard.size() &&
               std::equal(both.heard.begin(), both.heard.end(), epochOnly.heard.begin(),
-                         [](const Heard& a, const Heard& b) { return same(a, b); }),
+                         [&](const Heard& a, const Heard& b) { return same(unsung(a), unsung(b)); }),
           "the late boundary and new play change no hop after a join the epoch marked: tempo, key, form, feeling");
+    check(!both.heard.empty() && both.heard.back().emotion.song == 0 && epochOnly.heard.back().emotion.song == 1,
+          "the late new play names the join's song its first; the epoch alone counts it the next");
     check(named.bpmCleared && named.relock >= 0, "with no epoch at the join the boundary starts the tempo over");
 }
 

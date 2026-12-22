@@ -68,6 +68,9 @@ public:
         // Form's section ids, the key and the feeling then begin again, so whatever a reader remembers of them (the
         // director's sections) goes with it. Only compared for a change; 0 is none (a bare Emotion, State{}).
         uint32_t epoch = 0;
+        // Which song of the play this is: the analysis's start-overs since the play began (AnalysisThread, reset by a
+        // new play), the same for every reader of one analysis however late it came. Not a feeling; 0 from a bare engine.
+        uint32_t song = 0;
     };
 
     void step(const GeodeSoundFrame& f, float dt);

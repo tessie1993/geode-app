@@ -259,7 +259,7 @@ DirectorReach::Deal DirectorReach::deal(int commit, float energy) const {
         w.depth = depth * share;
         w.polarity = ModPolarity::Bipolar;
         w.curve = ModCurve::Linear;
-        w.beats = 0.0f;
+        w.beats = wave == LfoWave::RandomGlide ? 0.0f : kWaveBeats;
     }
     for (ReactRoute& r : d.followers) {
         const ReactSource source = kFollowSources[rng.below(kFollowSourceCount)];

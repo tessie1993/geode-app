@@ -135,7 +135,6 @@ nebula_pillars: midGain
 nebula_pulsar: midGain
 nebula_veil: midGain
 nebula_web: midGain
-neon_chrome_sea: midGain
 neon_tiles: midGain
 opal_bubbles: midGain
 opal_cells: midGain

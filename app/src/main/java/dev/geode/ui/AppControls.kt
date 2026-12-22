@@ -25,6 +25,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -325,8 +326,15 @@ internal fun BigButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    Button(onClick, modifier.fillMaxWidth().heightIn(min = 60.dp), enabled = enabled, shape = RectangleShape) {
-        ProText(label, style = MaterialTheme.typography.titleMedium)
+    Button(
+        onClick,
+        modifier.fillMaxWidth().heightIn(min = 60.dp),
+        enabled = enabled,
+        shape = RectangleShape,
+        // The ground's own ink: the accent is already kept readable on it.
+        colors = ButtonDefaults.buttonColors(contentColor = MaterialTheme.colorScheme.background),
+    ) {
+        ProText(label, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
     }
 }
 

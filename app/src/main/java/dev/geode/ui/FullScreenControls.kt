@@ -164,7 +164,7 @@ internal fun FullScreenControls(
                         state.durationMs,
                         state.levels,
                         actions.onSeek,
-                        faded.fillMaxWidth(),
+                        faded.fillMaxWidth().height(SEEK_ROW),
                         waveHeight = WAVE,
                         unplayed = Color.White.copy(alpha = 0.4f),
                         playhead = false,

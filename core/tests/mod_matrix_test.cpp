@@ -163,7 +163,6 @@ void beatSyncSitsOnTheGridWithoutJumps() {
     Engine t;
     c.feel = BeatFeel::Triplet;
     c.beats = 1.0f;
-    c.anchor = false;
     t.doc.lfos[0] = c;
     t.doc.rows[0] = row({SourceKind::Lfo, 0}, LfoTarget::Zoom, 1.0f);
     int wraps = 0;
@@ -356,8 +355,8 @@ void envelopeKeepsTimeAcrossStages() {
         }
         return e.envValue(0);
     };
-    const float coarse = at(0.07f, 3);
-    const float fine = at(0.004f, 69);
+    const float coarse = at(0.07f, 4);
+    const float fine = at(0.004f, 70);
     check(near(coarse, fine, 0.02f), "a stage's overshoot carries into the next, so 0.28 s reads alike at any frame rate");
 }
 
@@ -395,9 +394,114 @@ void auxScalesAndLightIsSlowed() {
     check(plainSwing > 0.9f && lightSwing < 0.2f, "a fast LFO on a light parameter is slowed, on any other it is not");
 }
 
+// A song as the engine sees it at time t: a steady 120 bpm with a kick on every other beat.
+GeodeSoundFrame songFrame(double t, double dt) {
+    GeodeSoundFrame f = clockAt(t * 2.0, 120.0f);
+    f.kick = std::floor(t) > std::floor(t - dt) ? 1.0f : 0.0f;
+    return f;
+}
+
+Engine everyKindOfLfo() {
+    Engine e;
+    const auto lfo = [&e](int i, LfoKind kind, bool sync, float hz) {
+        modmatrix::LfoConfig c = freeHz(hz, ShapePreset::Sine);
+        c.kind = kind;
+        c.sync = sync;
+        c.beats = 2.0f;
+        e.doc.lfos[static_cast<size_t>(i)] = c;
+        e.doc.rows[static_cast<size_t>(i)] = row({SourceKind::Lfo, i}, LfoTarget::Zoom, 0.1f);
+    };
+    lfo(0, LfoKind::Shape, true, 1.0f);
+    lfo(1, LfoKind::Shape, false, 0.73f);
+    lfo(2, LfoKind::SampleHold, false, 2.3f);
+    lfo(3, LfoKind::RandomSmooth, false, 1.7f);
+    lfo(4, LfoKind::Lorenz, false, 0.9f);
+    lfo(5, LfoKind::Rossler, false, 0.6f);
+    e.doc.lfos[1].smooth = 0.2f;
+    e.doc.lfos[1].delay = 0.5f;
+    e.doc.lfos[1].rise = 2.0f;
+    e.doc.envs[0].decay = 0.4f;
+    e.doc.rows[6] = row({SourceKind::Env, 0}, LfoTarget::Warp, 0.5f);
+    return e;
+}
+
+// Frames from `from` to `to` seconds of the song; returns every LFO's phase and value, row outputs and the envelope.
+std::vector<float> playSong(Engine& e, ReactSignals& sig, double from, double to, double fps) {
+    const double dt = 1.0 / fps;
+    const long first = std::lround(from * fps);
+    const long last = std::lround(to * fps);
+    for (long n = first; n <= last; ++n) {
+        const double t = static_cast<double>(n) / fps;
+        const GeodeSoundFrame f = songFrame(t, dt);
+        sig.step(f, static_cast<float>(dt));
+        e.tick(static_cast<float>(dt), f, sig, {t, 7u});
+    }
+    std::vector<float> out;
+    for (int i = 0; i < kLfos; ++i) {
+        out.push_back(e.lfoPhase(i));
+        out.push_back(e.lfoValue(i));
+        out.push_back(e.rowValue(i));
+    }
+    out.push_back(e.envValue(0));
+    return out;
+}
+
+void theSongPositionDecidesEverything() {
+    const double start = 41.0;  // on a bar, so the hit at the start itself is in both runs
+    for (double later : {3.2, 7.5}) {
+        std::vector<std::vector<float>> runs;
+        for (double fps : {30.0, 60.0}) {
+            Engine whole = everyKindOfLfo();
+            Engine joined = everyKindOfLfo();
+            ReactSignals a;
+            ReactSignals b;
+            runs.push_back(playSong(whole, a, 0.0, start + later, fps));
+            runs.push_back(playSong(joined, b, start, start + later, fps));
+        }
+        for (size_t r = 1; r < runs.size(); ++r) {
+            for (size_t k = 0; k < runs[0].size(); ++k) {
+                check(near(runs[0][k], runs[r][k], 2e-3f),
+                      "start at T and at any frame rate read alike: run " + std::to_string(r) + " value " + std::to_string(k));
+            }
+        }
+    }
+}
+
+void anotherSeedAnotherRandom() {
+    Engine a;
+    modmatrix::LfoConfig c = freeHz(1.0f);
+    c.kind = LfoKind::SampleHold;
+    a.doc.lfos[0] = c;
+    a.doc.rows[0] = row({SourceKind::Lfo, 0}, LfoTarget::Zoom, 1.0f);
+    Engine b = a;
+    const GeodeSoundFrame quiet{};
+    ReactSignals sig;
+    a.tick(1.0f / 60.0f, quiet, sig, {5.5, 1u});
+    b.tick(1.0f / 60.0f, quiet, sig, {5.5, 2u});
+    check(a.lfoValue(0) != b.lfoValue(0), "another play seed draws other values");
+}
+
+void chainedRowsSteerALaterLfo() {
+    Engine e;
+    e.doc.lfos[0] = freeHz(1.0f, ShapePreset::Square);
+    e.doc.lfos[1] = freeHz(0.1f, ShapePreset::SawUp);
+    e.doc.rows[0] = row({SourceKind::Lfo, 0}, LfoTarget::Lfo2Depth, 0.5f);
+    e.doc.rows[1] = row({SourceKind::Lfo, 1}, LfoTarget::Zoom, 0.5f);
+    const GeodeSoundFrame quiet{};
+    ReactSignals sig;
+    e.tick(1.0f / 60.0f, quiet, sig, {0.25, 0u});
+    check(near(e.rowValue(1), 1.0f * e.lfoValue(1)), "an amount chain adds to the rows of its LFO");
+    e.doc.rows[0].dest = LfoTarget::Lfo2Rate;
+    e.tick(1.0f / 60.0f, quiet, sig, {0.25, 0u});
+    check(near(e.lfoPhase(1), 0.525f), "a speed chain pushes its LFO along the cycle");
+}
+
 }  // namespace
 
 int main() {
+    theSongPositionDecidesEverything();
+    anotherSeedAnotherRandom();
+    chainedRowsSteerALaterLfo();
     presetsHitTheirCorners();
     drawnShapeIsSortedAndHeld();
     oneSourceMovesManyParameters();

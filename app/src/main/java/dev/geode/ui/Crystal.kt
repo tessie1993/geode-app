@@ -30,6 +30,7 @@ import dev.geode.engine.bridge.SoundNative
 import dev.geode.stage.StageSurfaceController
 import dev.geode.ui.theme.GeodeColors
 import dev.geode.ui.theme.GeodeGlass
+import dev.geode.ui.theme.LocalAccentSource
 import dev.geode.ui.theme.LocalGeodeMotion
 import dev.geode.ui.theme.LocalReducedMotion
 import dev.geode.ui.theme.LocalTelevision
@@ -83,6 +84,7 @@ internal fun CrystalMaterialTheme(
         LocalGeodeMotion provides geodeMotionScheme(reducedMotion),
         LocalUiSounds provides rememberUiSounds(general.uiSounds),
         LocalTextScale provides textScale,
+        LocalAccentSource provides schemeAccent,
     ) {
         MaterialTheme(
             colorScheme = scheme,

@@ -18,7 +18,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -60,6 +59,11 @@ internal fun AccentColourRow(
     val listed = AccentChoice.CHOICES.any { it.argb == argb }
     var customOpen by rememberSaveable { mutableStateOf(false) }
     val custom = customOpen || !listed
+    // The colour under the finger. Only the picker and the Custom swatch follow it: the setting changes
+    // on release, since a new accent redraws the whole app. It stays after the release, because the
+    // setting comes back a moment later and the picker would jump to the older value.
+    var dragged by remember { mutableStateOf<Int?>(null) }
+    val own = dragged ?: argb.takeIf { !listed }
     val scroll = rememberLazyListState()
     Column(Modifier.animateContentSize(LocalGeodeMotion.current.defaultSpatialSpec())) {
         Text(stringResource(R.string.look_accent_colour), style = MaterialTheme.typography.labelMedium)
@@ -75,6 +79,7 @@ internal fun AccentColourRow(
                     selected = !custom && choice.argb == argb,
                     onSelect = {
                         customOpen = false
+                        dragged = null
                         onPick(choice.argb)
                     },
                 )
@@ -83,32 +88,22 @@ internal fun AccentColourRow(
                 ColourSwatch(
                     label = stringResource(R.string.accent_custom),
                     // Every hue until there is a colour of the user's own to show.
-                    colour = if (listed) null else VisualAccent.from(argb?.let { Color(it) }),
+                    colour = own?.let { VisualAccent.from(Color(it)) },
                     selected = custom,
                     onSelect = { customOpen = true },
                 )
             }
         }
-        if (customOpen) CustomAccentPicker(argb, onPick)
-        SettingsHint(stringResource(R.string.look_accent_colour_hint), Modifier.padding(top = GeodeSpacing.XS))
-    }
-}
-
-/**
- * Holds the colour being dragged itself: the setting comes back a moment after each change, and the
- * picker would jump back to that older value in the middle of a drag.
- */
-@Composable
-private fun CustomAccentPicker(
-    argb: Int?,
-    onPick: (Int?) -> Unit,
-) {
-    var rgb by remember { mutableIntStateOf((argb ?: VisualAccent.Fallback.toArgb()) and RGB_MASK) }
-    Box(Modifier.padding(top = GeodeSpacing.S)) {
-        ColourPicker(rgb) { picked ->
-            rgb = picked
-            onPick(packedColour(picked).toArgb())
+        if (customOpen) {
+            Box(Modifier.padding(top = GeodeSpacing.S)) {
+                ColourPicker(
+                    rgb = (dragged ?: argb ?: VisualAccent.Fallback.toArgb()) and RGB_MASK,
+                    onChange = { dragged = packedColour(it).toArgb() },
+                    onDone = { dragged?.let(onPick) },
+                )
+            }
         }
+        SettingsHint(stringResource(R.string.look_accent_colour_hint), Modifier.padding(top = GeodeSpacing.XS))
     }
 }
 

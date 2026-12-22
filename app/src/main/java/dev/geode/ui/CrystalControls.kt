@@ -31,6 +31,10 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -174,6 +178,32 @@ fun CrystalSlider(
             Text(label, style = labelStyle, modifier = Modifier.clearAndSetSemantics {})
             slider(Modifier)
         }
+    }
+}
+
+/**
+ * A [CrystalSlider] for a setting that redraws the whole app when it changes (the theme's colour or
+ * type): the drag moves only what [content] draws, and [onCommit] gets the value once, on release.
+ * A swipe or key press of TalkBack counts as a release of its own.
+ */
+@Composable
+internal fun CommitSlider(
+    value: Float,
+    onCommit: (Float) -> Unit,
+    label: @Composable (Float) -> String,
+    valueRange: ClosedFloatingPointRange<Float>,
+    content: @Composable (shown: Float, slider: @Composable () -> Unit) -> Unit,
+) {
+    // Kept after the release: the saved value comes back a moment later, and is then the same.
+    var shown by remember(value) { mutableFloatStateOf(value) }
+    content(shown) {
+        CrystalSlider(
+            value = shown,
+            onValueChange = { shown = it },
+            valueRange = valueRange,
+            onValueChangeFinished = { onCommit(shown) },
+            label = label(shown),
+        )
     }
 }
 

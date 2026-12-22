@@ -140,6 +140,9 @@ private fun TextUnit.scaledBy(factor: Float): TextUnit = if (isSp) this * factor
  */
 val LocalTextScale = compositionLocalOf { 1f }
 
+/** What the theme's accent is made from before the intensity setting, so a preview can apply another intensity. */
+val LocalAccentSource = compositionLocalOf<Color?> { null }
+
 /**
  * [color]'s contrast against the worst the glass can put behind it ([GeodeGlass.WorstBackdrop]:
  * the floor alpha over a white frame, raised fill on top). Text drawn on floating glass needs

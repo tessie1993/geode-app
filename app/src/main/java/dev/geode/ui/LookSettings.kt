@@ -29,7 +29,10 @@ import dev.geode.data.GeneralSettings
 import dev.geode.geodeContainer
 import dev.geode.model.KnobSize
 import dev.geode.model.TabLabels
+import dev.geode.ui.theme.LocalAccentSource
 import dev.geode.ui.theme.edgeFade
+import dev.geode.ui.theme.geodeColorScheme
+import dev.geode.ui.theme.geodeTypography
 import dev.geode.ui.theme.isReadableOnCanvas
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -61,12 +64,17 @@ private fun ThemeGroup(
     gui: GeneralSettings,
 ) {
     Column {
-        CrystalSlider(
-            label = stringResource(R.string.look_accent_intensity, (gui.accentIntensity * 100).toInt()),
+        CommitSlider(
             value = gui.accentIntensity,
-            onValueChange = { viewModel.updateGeneral { s -> s.copy(accentIntensity = it) } },
+            onCommit = { viewModel.updateGeneral { s -> s.copy(accentIntensity = it) } },
+            label = { stringResource(R.string.look_accent_intensity, (it * 100).toInt()) },
             valueRange = 0.5f..1.5f,
-        )
+        ) { shown, slider ->
+            // The slider itself is the preview while it is dragged; the app follows on release.
+            val source = LocalAccentSource.current
+            val accent = remember(shown, source) { geodeColorScheme(accentIntensity = shown, accentSource = source).primary }
+            MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = accent)) { slider() }
+        }
         SettingsSwitchRow(
             title = stringResource(R.string.look_accent_follows_visual),
             summary = stringResource(R.string.look_accent_follows_visual_hint),
@@ -100,17 +108,20 @@ private fun TextGroup(
 ) {
     FontColorRow(viewModel, gui)
     Column {
-        CrystalSlider(
-            label = stringResource(R.string.look_text_size, (gui.textScale * 100).toInt()),
+        CommitSlider(
             value = gui.textScale,
-            onValueChange = { viewModel.updateGeneral { s -> s.copy(textScale = it) } },
+            onCommit = { viewModel.updateGeneral { s -> s.copy(textScale = it) } },
+            label = { stringResource(R.string.look_text_size, (it * 100).toInt()) },
             valueRange = GeneralSettings.TEXT_SCALE_MIN..GeneralSettings.TEXT_SCALE_MAX,
-        )
-        Text(
-            stringResource(R.string.look_text_size_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        ) { shown, slider ->
+            slider()
+            // The hint shows the size being dragged; the app's text follows on release.
+            Text(
+                stringResource(R.string.look_text_size_hint),
+                style = remember(shown) { geodeTypography(shown).bodySmall },
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

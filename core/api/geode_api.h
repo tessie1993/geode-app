@@ -1928,7 +1928,8 @@ GEODE_API int               geode_pcm_ring_set_snapshots(geode_pcm_ring*, int on
 /* A second source layered over `ring` (the mic over the player's tap; audio/ingest/LayerMix): every renderer
  * fed `ring` hears the two mixed while `ring` gains frames, and `layer` alone once it has not for 0.3 s.
  * `layer` keeps its own writer and rate; begin an epoch on it when its source starts and when it stops.
- * Other readers of `ring` (a cursor, Cast's sound) hear `ring` only. NULL removes the layer. Any thread. */
+ * Other readers of `ring` (a cursor, Cast's sound) hear `ring` only. The mic's ring is heard only while the mic runs
+ * (geode_mic_active). NULL removes the layer. Any thread. */
 GEODE_API void              geode_pcm_ring_set_layer(geode_pcm_ring* ring, const geode_pcm_ring* layer);
 /* A new stream (track change, seek, source switch): every cursor restarts at its next take. Any thread. */
 GEODE_API void              geode_pcm_ring_begin_epoch(geode_pcm_ring*);

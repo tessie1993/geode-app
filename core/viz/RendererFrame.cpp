@@ -191,11 +191,11 @@ void Renderer::readSound(const sound::SharedAnalysis& heard, float dt, float fad
     int64_t position = sharedSound_ ? std::min(listenPosition_, head) : head;
     listenStillSeconds_ = position == lastListen_ ? listenStillSeconds_ + dt : 0.0f;
     lastListen_ = position;
-    // A paused speaker, once its writer has stopped and the analysis runs on silence: the frame is that silence, as
-    // the renderer's own engine heard it, not the last sample played held forever. The hops the sink still holds
-    // fire when the speaker plays them, not now.
-    const bool paused =
-        position >= 0 && listenStillSeconds_ > kListenStillSeconds && sound::interp::FrameReader::starved(analysis);
+    if (position >= 0) heardTo_ = position;
+    // A paused speaker, or a stopped one (no sample known), once its writer has stopped and the analysis runs on
+    // silence: the frame is that silence, as the renderer's own engine heard it, not the last sample played held
+    // forever. The hops the sink still holds fire when the speaker plays them, not now.
+    const bool paused = listenStillSeconds_ > kListenStillSeconds && sound::interp::FrameReader::starved(analysis);
     if (paused) position = std::max(position, analysis.newestPosition());
     trimmedValid_ = false;
     const bool heardNow = paused ? soundReader_.readStill(analysis, soundFrame_, soundEmotion_, soundHits_)

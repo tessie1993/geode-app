@@ -162,20 +162,8 @@ float hollowSection(float salt) {
 }
 
 /** Closer of the two, keeping which solid it was. */
-void hollowAdd(inout vec2 m, float d, float relief, float mat) {
-    if (d < m.x) {
-        m = vec2(d, relief);
-        gHollowMat = mat;
-    }
-}
 
 /** A capsule from a to b. */
-float hollowCapsule(vec3 p, vec3 a, vec3 b, float r) {
-    vec3 pa = p - a;
-    vec3 ba = b - a;
-    float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
-    return length(pa - ba * h) - r;
-}
 
 /** Smooth union of two airs' walls: the smaller distance, rounded where they meet. */
 float hollowSmin(float a, float b, float k) {
@@ -290,10 +278,6 @@ float hollowSnareRing(float z) {
 }
 
 /** The colour of pitch class pc, as bright as that note sounds now. */
-vec3 hollowNote(float pc) {
-    float n = sndChroma(pc) * gDrive;
-    return hollowCol(mod(pc, 12.0) / 12.0 * 1.7 + gHollowTone) * (0.12 + 1.2 * n * n);
-}
 
 float hollowDither() {
     vec2 f = gl_FragCoord.xy;

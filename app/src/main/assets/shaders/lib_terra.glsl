@@ -571,14 +571,8 @@ float terraStreak(vec3 ro, vec3 rd, vec3 a, vec3 b, float r, float maxT) {
 // ---- closed-form motion -----------------------------------------------------
 
 /** Height of a thing thrown at speed v under gravity g, age seconds (or beats) ago. */
-float terraArc(float age, float v, float g) {
-    return (v - 0.5 * g * age) * age;
-}
 
 /** A bounce that dies away: |sin| hops of a decaying height. */
-float terraBounce(float age, float freq, float decay) {
-    return abs(sin(age * freq)) * exp(-age * decay);
-}
 
 /**
  * A wave running out from a hit: env is the hit's envelope (1 at the hit,
@@ -599,13 +593,6 @@ float terraShock(float dist, float env, float reach, float w) {
  * faded toward the horizon; hidden where the land (maxT) is nearer. Parallax
  * comes from the flight, since the plane is in the world.
  */
-float terraDeck(vec3 ro, vec3 rd, float y, vec2 drift, float cover, float maxT) {
-    float t = (y - ro.y) / (rd.y == 0.0 ? 1e-4 : rd.y);
-    if (t <= 0.0 || t > maxT) return 0.0;
-    vec2 q = terraWrap(ro.xz + rd.xz * t) * TERRA_FREQ + drift;
-    float n = 0.65 * terraNoise(q) + 0.35 * terraNoise(q * 4.0 + vec2(drift.y, 7.0));
-    return smoothstep(1.0 - cover, 1.0 - cover + 0.3, n) * exp(-t * 0.035);
-}
 
 /**
  * Motes in three depths over the frame (snow, spray, embers, pollen): one
@@ -630,102 +617,22 @@ float terraMotes(vec2 uv, float t, vec2 vel, float density) {
 }
 
 /** A sky body of angular radius r in direction dir: rgb is its lit shade (terminator from `light`), a its coverage. */
-vec4 terraBody(vec3 rd, vec3 dir, float r, vec3 light, vec3 colA, vec3 colB) {
-    if (dot(rd, dir) <= 0.0) return vec4(0.0);
-    vec3 ex = normalize(cross(vec3(0.0, 1.0, 0.0), dir));
-    vec3 ey = cross(dir, ex);
-    vec2 e = vec2(dot(rd, ex), dot(rd, ey)) / r;
-    float e2 = dot(e, e);
-    if (e2 >= 1.0) return vec4(0.0);
-    vec3 n = e.x * ex + e.y * ey - sqrt(1.0 - e2) * dir;
-    float m = terraNoise(e * 3.0 + 31.0) + 0.5 * terraNoise(e * 8.0 + 3.0);
-    float lit = smoothstep(-0.1, 0.5, dot(n, light));
-    return vec4(mix(colA, colB, smoothstep(0.5, 1.0, m)) * (0.08 + lit), 1.0 - smoothstep(0.9, 1.0, e2));
-}
 
 /** A shooting star across the sky, one per event n, drawn while age (0..1) runs: a tail behind a falling head. */
-float terraShootingStar(vec3 rd, float n, float age) {
-    if (rd.y < 0.02 || rd.z < 0.2 || age >= 1.0) return 0.0;
-    vec2 p = rd.xy / rd.z;
-    vec2 a = vec2(terraRand(n, 11.0) * 1.6 - 0.8, 0.35 + 0.35 * terraRand(n, 12.0));
-    vec2 v = vec2(terraRand(n, 13.0) > 0.5 ? 0.7 : -0.7, -0.25 - 0.2 * terraRand(n, 14.0));
-    vec2 head = a + v * age;
-    vec2 pa = p - head;
-    vec2 ba = -v * 0.22;
-    float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
-    float d = length(pa - ba * h);
-    return (1.0 - smoothstep(0.0, 0.006, d)) * (1.0 - h) * sin(3.14159 * age);
-}
 
 // ---- shared props -----------------------------------------------------------
 
 /** The nearest hit on an axis-aligned box (centre c, half-size b), or -1; n its face normal. */
-float terraBox(vec3 ro, vec3 rd, vec3 c, vec3 b, out vec3 n) {
-    n = vec3(0.0, 1.0, 0.0);
-    vec3 m = 1.0 / (rd + vec3(equal(rd, vec3(0.0))) * 1e-5);
-    vec3 o = m * (ro - c);
-    vec3 k = abs(m) * b;
-    vec3 a = -o - k;
-    vec3 z = -o + k;
-    float tn = max(max(a.x, a.y), a.z);
-    float tf = min(min(z.x, z.y), z.z);
-    if (tn > tf || tn <= 0.0) return -1.0;
-    n = -sign(rd) * step(a.yzx, a.xyz) * step(a.zxy, a.xyz);
-    return tn;
-}
 
 /**
  * A flock of n birds in the sky, flying as a loose V whose centre crosses the
  * view: p is rd.xy / rd.z, c the leader on that plane, s a bird's half-span,
  * flap the wing phase in radians. Returns 0..1 silhouette.
  */
-float terraFlock(vec2 p, vec2 c, float s, float flap, int n) {
-    if (abs(p.y - c.y) > s * 12.0 || abs(p.x - c.x) > s * 30.0) return 0.0;
-    float acc = 0.0;
-    for (int i = 0; i < n; i++) {
-        float k = float(i);
-        float side = mod(k, 2.0) < 0.5 ? 1.0 : -1.0;
-        float rank = ceil(k * 0.5);
-        vec2 b = c + vec2(side * rank * 2.6, -rank * (1.1 + 0.3 * terraRand(k, 41.0))) * s;
-        vec2 q = p - b;
-        float lift = 0.55 * sin(flap + k * 1.7);
-        q.x = abs(q.x);
-        // One wing, mirrored: a stroke from the body out and up by `lift`.
-        vec2 w = vec2(s, lift * s);
-        float h = clamp(dot(q, w) / dot(w, w), 0.0, 1.0);
-        float d = length(q - w * h - vec2(0.0, 0.25 * s * sin(3.14159 * h)));
-        acc = max(acc, 1.0 - smoothstep(0.08 * s, 0.22 * s, d));
-    }
-    return acc;
-}
 
 /**
  * A hot-air balloon at c, envelope radius r: composited over col where it is
  * nearer than maxT (which it then becomes). `flare` lights the burner and the
  * envelope from inside.
  */
-void terraBalloon(vec3 ro, vec3 rd, vec3 c, float r, vec3 hueA, vec3 hueB, vec3 sun, float flare, inout vec3 col, inout float maxT) {
-    // Bounding sphere: envelope, ropes and basket.
-    if (terraSphere(ro, rd, c - vec3(0.0, 0.5 * r, 0.0), 2.2 * r) < 0.0) return;
-    float t = terraSphere(ro, rd, c, r);
-    // The neck: a smaller sphere under the envelope, so the shape is a balloon and not a ball.
-    float tn = terraSphere(ro, rd, c - vec3(0.0, 0.75 * r, 0.0), 0.52 * r);
-    if (tn > 0.0 && (t < 0.0 || tn < t)) t = tn;
-    if (t > 0.0 && t < maxT) {
-        vec3 q = (ro + rd * t - c) / r;
-        vec3 nr = normalize(q);
-        float gore = step(0.0, sin(8.0 * atan(q.x, q.z + 1e-4)));
-        vec3 skin = mix(hueA, hueB, gore);
-        skin = mix(skin, vec3(0.95, 0.9, 0.8), 1.0 - smoothstep(0.05, 0.12, abs(q.y + 0.15)));
-        col = skin * (0.28 + 0.9 * max(dot(nr, sun), 0.0));
-        col += vec3(1.0, 0.55, 0.2) * flare * (1.0 - smoothstep(-0.9, 0.6, q.y));
-        maxT = t;
-    }
-    vec3 nb;
-    float tb = terraBox(ro, rd, c - vec3(0.0, 1.75 * r, 0.0), vec3(0.2, 0.17, 0.2) * r, nb);
-    if (tb > 0.0 && tb < maxT) {
-        col = vec3(0.2, 0.12, 0.06) * (0.4 + max(dot(nb, sun), 0.0));
-        maxT = tb;
-    }
-    col += vec3(1.0, 0.6, 0.2) * terraDot(ro, rd, c - vec3(0.0, 1.35 * r, 0.0), 0.12 * r + 0.14 * r * flare, maxT) * (0.3 + flare);
-}
+

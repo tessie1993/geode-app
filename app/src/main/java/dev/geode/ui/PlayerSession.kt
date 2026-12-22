@@ -750,7 +750,7 @@ class PlayerSession internal constructor(
         )
 
     internal val editor: EditorController =
-        EditorController(EditorProjectStore(application), storeScope) { StudioClips.created(application, it) }.also { it.start() }
+        EditorController(EditorProjectStore(application), storeScope) { StudioClips.created(application, it) }.also { it.start(scope) }
 
     // W02: the background image behind the scene - see BackgroundController for why it takes no Host.
     internal val backgroundController: BackgroundController =

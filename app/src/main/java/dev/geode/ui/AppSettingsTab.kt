@@ -285,7 +285,12 @@ internal fun AppSettingsTab(
                     contentPadding = PaddingValues(horizontal = GeodeSpacing.L, vertical = GeodeSpacing.S),
                     verticalArrangement = Arrangement.spacedBy(GeodeSpacing.S),
                 ) {
-                    item { GoProSettingsRow() }
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(GeodeSpacing.S)) {
+                            GoProSettingsRow()
+                            AccountSettingsRow()
+                        }
+                    }
                     items(SettingsGroupKey.entries, key = { it.name }) { entry ->
                         SettingsGroupRow(entry) { groupName = entry.name }
                     }

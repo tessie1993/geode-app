@@ -13,370 +13,618 @@ out vec4 fragColor;
 //#include lib_scene_grade
 //#include lib_nebula
 
-// Nebula Cluster: a dense globular star cluster, now a ball of stars you
-// circle, seen through a lens focused on its heart. Thousands of point stars
-// crowd toward the centre on a King-like profile inside the faint glow of the
-// stars too small to resolve; the brightest few dozen are drawn as soft, flat
-// bokeh discs with a brighter rim, and because they now have depth the lens
-// treats them as a lens would: a bright star near the focal plane is a small
-// disc, one in front of or behind it a wider, fainter one.
+// Nebula Cluster: a jewelled palace with a world of worlds beating at the heart of it.
 //
-// ---- the scene ---------------------------------------------------------------
+// The palace is a pseudo-Kleinian fractal (clPalace): a box fold and a sphere fold over
+// and over, which build vaults, buttresses, niches and beading out of nothing and never
+// run out of smaller ones. Its two numbers wander, so the masonry melts from vault to
+// honeycomb to filigree while it is looked at. A nave is hollowed through it for the eye.
 //
-// Three things along each ray, all inside a sphere of radius CL_R about the
-// origin (nebSphere trims every ray to it):
-//
-//   THE GLOW. The unresolved stars, a short emissive march (CL_GLOW_MAX samples,
-//   a quarter of the Detail budget) through the King profile 1 / (1 + r^2/rc^2)
-//   with a fine 3D grain (nebFbm3). Emissive only: a cluster blocks nothing.
-//
-//   THE POINT STARS. One star per cubic cell of CL_CELL, found by walking the
-//   ray through the grid cell by cell (a 3D DDA, at most CL_MAX_CELLS cells,
-//   fewer at low Detail), so a star costs four hashes and a closest-approach
-//   distance - nothing is ray-marched. The chance a cell holds a star is the
-//   King profile read at the cell's CENTRE, as in 2D.
-//
-//   THE BOKEH. The same walk on a coarser grid (CL_BCELL), one disc per cell,
-//   its radius growing with the circle of confusion |t / focus - 1|.
-//
-// Behind it all, a sparse field of foreground and background stars on the sky.
-//
-// ---- the camera ------------------------------------------------------------------
-//
-// The rig's object-centred camera (camAround) at CL_CAM_R, turning about +y at
-// two CAM_SPIN_UNITs per world unit of travel, an integer multiple, so the rig's
-// 8192 travel wrap lands on a whole number of turns and never shows. Nothing in
-// the scene reads world z or travel, so there is no other wrap to fit. The
-// rig's look, bank, dolly and FOV come through; the dolly can pull the eye in
-// to 0.65 * CL_CAM_R = 2.73, still outside CL_R.
-//
-// ---- why nothing cracks (there is no distance estimate) -------------------------
-//
-// No step is ever taken by a distance bound, so no estimate has to be safe.
-// What has to hold instead is the cell rule nebStars keeps in 2D, lifted to 3D:
-// every star, halo and disc lies wholly inside its own cell, at its largest
-// (the jitter shrinks as the radius, the Chaos wander and an ignition grow). A
-// ray that comes within a star's radius passes through that ball, so it enters
-// that cell, so the walk visits it: the field is continuous across every cell
-// face with no neighbour search. Both walks and the glow march are bounded by
-// constants, and break earlier on uSteps.
-//
-// ---- the living cluster --------------------------------------------------------
-//
-// Twelve GIANTS orbit through it, one per pitch class from the heart outward,
-// each with a trail and, when its note sounds, diffraction spikes: the cluster
-// shows the chord. A smaller CLUSTER is falling into it, strung out into a
-// tidal stream. A kick sends a ripple shell out from the core; a snare
-// throws a meteor across; a build draws the giants inward and a drop flings
-// them back.
+// In the nave hangs the hero: a globe that is an Apollonian packing (clBalls), worlds
+// touching worlds, gliding through itself in hyperbolic space, its skins opening into
+// lace round one burning core that lights the masonry. Three things keep it company, no
+// two alike: a ringed gas world, a star-cut gem, and a jelly bell that swims.
 //
 // ---- audio ------------------------------------------------------------------
 //
-// Every onset IGNITES A HANDFUL OF STARS: the onset counter (SND_ONSET_COUNT)
-// re-hashes which bokeh cells flare, so each hit picks a new random dozen;
-// those discs swell and take a palette hue as the onset envelope
-// (SND_ONSET_ENV) rises, then settle back. Only those discs change. The kick
-// (SND_KICK_ENV) racks the focus a little deeper, so the discs breathe in size,
-// not in light. The hats twinkle the point stars. The key turns the glow's hue.
-// The core glow follows SND_LEVEL gently.
+//   notes    melt the palace on toward other masonry, and turn the globe's glide
+//   kick     the core beats: rings run over the globe, its light washes down the nave
+//   snare    the gem spins and throws its colours
+//   mids     the globe's engraving cuts deeper and wider
+//   spectrum worlds of each size on the globe light to their own band
+//   hats     beading on the masonry glints
+//   build    the globe shrinks to a net of beads and the walls crowd in round it
+//   drop     the globe swells back in lace round the burning core, the walls fly open
+//   section  other jewel colours
 //
-// ---- macros -----------------------------------------------------------------
+// ---- the six knobs ----------------------------------------------------------
 //
-// Speed: already in uTime (twinkle, the glow's shimmer, the Chaos wander).
-// Complexity: uMorph adds octaves to the glow's grain (nebVolOctaves).
-// Chaos: uWarp/uTurbulence swirl the grain (nebWarp3) and set the stars
-// wandering inside their cells; uTwist via view(). Colour: the glow and the
-// ignition hues are pal(). Energy: uIntensity scales how far an ignition
-// swells and the focus pull. Space: the rig (camAround).
+//   0 PULSE    Heart beat       how hard the core beats and lights the palace
+//   1 TEXTURE  Filigree         plain smooth vaults .. masonry folded finer and finer
+//   2 FLOW     Melting walls    still .. the whole palace flows from shape to shape
+//   3 TONE     Jewel colour     turns the hues, from enamel to dark polished metal
+//   4 BUILD    Lace             whole painted worlds .. open lace round a fire
+//   5 SPACE    Hall size        a tight shrine .. a great hall with small far things
 //
-// Knobs (offsets from 0.5, so off is the tuned look): k0 PULSE how far an
-// ignition swells, k1 TEXTURE the grain's depth, k2 FLOW the stars' wander,
-// k3 TONE the hue, k4 BUILD the white heat of the core, k5 SPACE the lens
-// aperture (how wide the out-of-focus discs open).
+// Speed is in uTime and uSoundTimeSped. Complexity (uMorph) folds both fractals deeper.
+// Chaos (uWarp, uTurbulence) bends the palace. Energy scales the reactions. Spawn,
+// Fractal, Life and the layers grow more globes.
 
-#define CL_CAM_R 4.2
-#define CL_SPIN (2.0 * CAM_SPIN_UNIT)
-/** Radius of the cluster's support sphere. */
-#define CL_R 2.2
-/** King core radius squared, world units. */
-#define CL_RC2 0.18
-/** Point-star grid cell, and the walk's constant bound (a diameter is 22 cells, a diagonal chord up to ~60 steps). */
-#define CL_CELL 0.2
-#define CL_MAX_CELLS 72
-/** Bokeh grid cell and its walk's bound. */
-#define CL_BCELL 0.8
-#define CL_MAX_BCELLS 20
-/** Largest point-star radius: 2.5x it (the halo) stays inside half a cell. */
-#define CL_STAR_RMAX 0.034
-/** Largest bokeh radius, ignited and defocused: stays inside half a bokeh cell with room to jitter. */
-#define CL_BOKEH_RMAX 0.34
-/** Glow march samples, constant bound. */
-#define CL_GLOW_MAX 24
-/** Base scale of the glow's grain. */
-#define CL_GRAIN 7.0
+#define CL_STEPS 64
+#define CL_ITER 9
+#define CL_FOLDS 8
+// The globe is 1 round. Four balls of CL_R at CL_D from its middle, corners of a tetrahedron, touch each
+// other and it; the two mirror spheres stand square to three or four of them.
+#define CL_D 0.5505103
+#define CL_R 0.4494897
+#define CL_IN 0.1010205
+#define CL_C1 vec3(0.3178372)
+#define CL_E vec3(1.7320508, 1.7320508, -1.7320508)
+#define CL_ORB 0.86
 
-/** One step of a 3D DDA: move to the next cell the ray enters; sEnter is where (in cell units of the walk). */
-void clStep(inout vec3 c, inout vec3 tMax, vec3 tDelta, vec3 st, out float sEnter) {
-    if (tMax.x < tMax.y && tMax.x < tMax.z) {
-        sEnter = tMax.x;
-        c.x += st.x;
-        tMax.x += tDelta.x;
-    } else if (tMax.y < tMax.z) {
-        sEnter = tMax.y;
-        c.y += st.y;
-        tMax.y += tDelta.y;
-    } else {
-        sEnter = tMax.z;
-        c.z += st.z;
-        tMax.z += tDelta.z;
+vec3 gGlide;     // how far along the glide, inside the globe
+float gSize;     // balls' share of their full size
+float gNet;      // the arcs' girth
+float gLace;     // 0 whole skins .. 1 lace
+float gCore;
+float gT;
+float gKey;
+int gDepth;
+float gWob;
+mat2 gSpin1;
+mat2 gSpin2;
+mat2 gGem;
+vec3 gBox;       // the palace's box fold
+float gInv;      // and its sphere fold
+float gPillar;   // what the last fold is measured against: sheets .. columns
+int gFolds;
+float gHall;
+float gNave;
+float gBend;
+vec3 gGas;       // where the companions are
+vec3 gStone;
+vec3 gBell;
+vec4 gTrap;      // the palace's orbit trap
+
+// what the last fold found
+vec3 gQ;
+float gScale;
+float gInner;    // 1 where the globe's own skin has become a ball
+float gWhat;     // 0 skin, 1 net, 2 heart, 3 palace, 4 gas world, 5 its rings, 6 gem, 7 jelly
+
+/** The glide: a hyperbolic step by gGlide, with what it does to lengths. */
+vec3 clMove(vec3 p, out float k) {
+    float ap = dot(gGlide, p);
+    float aa = dot(gGlide, gGlide);
+    float pp = dot(p, p);
+    float den = max(1.0 + 2.0 * ap + aa * pp, 1e-4);
+    k = (1.0 - aa) / den;
+    return ((1.0 + 2.0 * ap + pp) * gGlide + (1.0 - aa) * p) / den;
+}
+
+/** The mirrors that swap the four corners: sorts p to the corner (1, 1, 1) and one of its six sides. */
+vec3 clSort(vec3 p) {
+    if (p.x + p.y < 0.0) p.xy = -p.yx;
+    if (p.x + p.z < 0.0) p.xz = -p.zx;
+    if (p.y + p.z < 0.0) p.yz = -p.zy;
+    if (p.x < p.y) p.xy = p.yx;
+    if (p.x < p.z) p.xz = p.zx;
+    if (p.y < p.z) p.yz = p.zy;
+    return p;
+}
+
+/** Folds p home: gQ where it lands, gScale how much larger lengths are there, gInner. */
+void clFold(vec3 p, float k) {
+    gInner = 0.0;
+    bool home = false;
+    for (int i = 0; i < CL_ITER; i++) {
+        if (i >= gDepth) break;
+        p = clSort(p);
+        float r2 = dot(p, p);
+        vec3 e = p - CL_E;
+        float e2 = dot(e, e);
+        if (r2 < CL_IN) {
+            float s = CL_IN / max(r2, 1e-6);
+            p *= s;
+            k *= s;
+            gInner = 1.0;
+        } else if (e2 < 8.0) {
+            float s = 8.0 / e2;
+            p = CL_E + e * s;
+            k *= s;
+        } else {
+            home = true;
+            break;
+        }
     }
+    gQ = home ? p : clSort(p);
+    gScale = k;
 }
 
-/** A ray direction with no zero component, so 1 / rd is finite. */
-vec3 clSafeDir(vec3 rd) {
-    vec3 s = vec3(rd.x >= 0.0 ? 1.0 : -1.0, rd.y >= 0.0 ? 1.0 : -1.0, rd.z >= 0.0 ? 1.0 : -1.0);
-    return s * max(abs(rd), vec3(1e-5));
+float clBalls(vec3 p) {
+    p += gWob * vec3(sin(p.y * 3.0 + gT * 0.4), sin(p.z * 2.7 - gT * 0.3), sin(p.x * 3.3 + gT * 0.35));
+    float globe = length(p) - 1.0;
+    if (globe > 0.25) return globe - 0.05;
+    p.xz = gSpin1 * p.xz;
+    p.xy = gSpin2 * p.xy;
+    // Outside the globe the glide runs wild; the fold is only asked about the inside.
+    float l = length(p);
+    vec3 pin = l > 0.9995 ? p * (0.9995 / l) : p;
+    float k;
+    vec3 q = clMove(pin, k);
+    clFold(q, k);
+    q = gQ;
+
+    float r1 = length(q - CL_C1);
+    float skin = r1 - CL_R * gSize;
+    float heart = r1 - CL_R * 0.60 * gSize;
+    if (gInner > 0.5) {
+        // The globe's skin, folded in, is a ball too: its inside is out here.
+        float r0 = length(q);
+        skin = min(skin, 2.0 - gSize - r0);
+        heart = min(heart, 1.0 + 0.9 * (1.35 - gSize) - r0);
+    }
+    float d = skin;
+    gWhat = 0.0;
+    if (gLace > 0.01) {
+        // Lace: the skin kept only near the mirrors' traces and round the points of touch.
+        float line = min(min(q.x - q.y, q.y - q.z) * 0.7071, (q.y + q.z) * 0.7071);
+        float tie = abs(length(q - vec3(CL_D * 0.57735, 0.0, 0.0)) - 0.13) - 0.022;
+        line = min(line - 0.034, tie);
+        float shell = max(abs(skin) - 0.012, line * smoothstep(0.0, 0.6, gLace) - 0.10 * (1.0 - gLace));
+        d = shell;
+        if (heart < d) {
+            d = heart;
+            gWhat = 2.0;
+        }
+    }
+    if (gNet > 0.0005) {
+        // The side of the tetrahedron through this corner: an arc from heart to heart, everywhere.
+        vec3 m = q - vec3(CL_D * 0.57735, 0.0, 0.0);
+        float net = length(m - vec3(0.0, 0.7071068, 0.7071068) * dot(m, vec3(0.0, 0.7071068, 0.7071068))) - gNet;
+        if (net < d) {
+            d = net;
+            gWhat = 1.0;
+        }
+    }
+    d = d / gScale;
+    return max(d * 0.72, globe - 0.02);
 }
 
-/** The King profile, 1 at the centre. */
-float clKing(float r2) {
-    return 1.0 / (1.0 + r2 / CL_RC2);
+float clOrb(vec3 p) {
+    return clBalls(p / CL_ORB) * CL_ORB;
+}
+
+/** The palace at p: folds of box and sphere, then sheets or columns; gTrap for its colours. */
+float clPalace(vec3 p, float near) {
+    p.xy += gBend * vec2(sin(p.z * 0.9 + gT * 0.3), cos(p.z * 0.7 - gT * 0.23));
+    // The hall hollowed out of it: a tall nave that opens round the globe.
+    float wide = gNave * (1.0 + 0.22 * exp(-p.z * p.z * 0.35));
+    float nave = wide - length(p.xy * vec2(1.0, 0.60));
+    // Whatever is nearer than the hollow's side is nearer than any masonry.
+    if (nave > min(near, 0.30)) return nave;
+    vec3 q = p / gHall + vec3(0.0, 0.0, 0.35);
+    float k = gHall;
+    vec4 trap = vec4(1e3);
+    float dr = 1.0;
+    for (int i = 0; i < CL_FOLDS; i++) {
+        if (i >= gFolds) break;
+        q = 2.0 * clamp(q, -gBox, gBox) - q;
+        float r2 = dot(q, q);
+        trap = min(trap, vec4(abs(q), r2));
+        float s = max(gInv / r2, 1.0);
+        q *= s;
+        dr *= s;
+    }
+    float r = length(q.xy);
+    float e = mix(abs(q.z), abs(r - 0.42), gPillar);
+    gTrap = trap;
+    return max(0.58 * e / dr * k - 0.003, nave);
+}
+
+/** The three companions. */
+float clCompany(vec3 p) {
+    vec3 g = p - gGas;
+    float d = length(g) - 0.62;
+    if (d < 0.3) {
+        float ball = length(g) - 0.21;
+        g.xy = nebRot(0.5) * g.xy;
+        g.yz = nebRot(0.45) * g.yz;
+        float r = length(g.xz);
+        float gap = abs(r - 0.41) - 0.10;
+        float ring = max(max(gap, 0.012 - abs(r - 0.43)), abs(g.y) - 0.006);
+        d = ball;
+        gWhat = 4.0;
+        if (ring < d) {
+            d = ring;
+            gWhat = 5.0;
+        }
+    } else {
+        gWhat = 4.0;
+    }
+    vec3 s = p - gStone;
+    float e = length(s) - 0.36;
+    if (e < 0.25) {
+        s.xz = gGem * s.xz;
+        s.xy = gGem * s.xy;
+        // A cut stone: an octahedron, its corners and edges planed away.
+        vec3 b = abs(s);
+        e = max((b.x + b.y + b.z) * 0.57735 - 0.17, max(max(b.x, b.y), b.z) - 0.235);
+        e = max(e, max(max(b.x + b.y, b.y + b.z), b.z + b.x) * 0.7071 - 0.205);
+    }
+    if (e < d) {
+        d = e;
+        gWhat = 6.0;
+    }
+    vec3 j = p - gBell;
+    float f = length(j + vec3(0.0, 0.25, 0.0)) - 0.62;
+    if (f < 0.2) {
+        float beat = 0.5 + 0.5 * sin(gT * 1.7);
+        float an = atan(j.z, j.x);
+        float r = length(j.xz);
+        float skirt = 1.0 + 0.35 * beat * smoothstep(0.05, -0.12, j.y);
+        float bell = length(vec3(j.x, j.y * 1.15, j.z) / vec3(skirt, 1.0, skirt)) - 0.23;
+        bell = max(abs(bell) - 0.010, -j.y - 0.10 - 0.025 * cos(an * 8.0));
+        // Four frilled arms, and a fringe of threads.
+        float q4 = NEB_TAU / 4.0;
+        float a4 = an - q4 * floor(an / q4 + 0.5);
+        float down = clamp(-j.y / 0.62, 0.0, 1.0);
+        vec2 o = vec2(r * cos(a4) - 0.06 - 0.05 * sin(down * 7.0 - gT * 1.9), r * sin(a4) + 0.025 * sin(j.y * 38.0 + gT * 3.0));
+        float arm = max(length(o) - 0.030 * (1.0 - down), max(j.y - 0.1, -j.y - 0.62));
+        float q9 = NEB_TAU / 11.0;
+        float a9 = an - q9 * floor(an / q9 + 0.5);
+        vec2 h = vec2(r * cos(a9) - 0.21 * skirt * (1.0 - 0.35 * down) - 0.03 * sin(j.y * 14.0 + gT * 2.3), r * sin(a9));
+        float thread = max(length(h) - 0.006, max(j.y + 0.05, -j.y - 0.46));
+        f = min(bell, min(arm, thread)) * 0.6;
+    }
+    if (f < d) {
+        d = f;
+        gWhat = 7.0;
+    }
+    return d;
+}
+
+/** The world with lib_grow's twin, children, layers and births, one map call in a loop; only the globe is copied. */
+float clMap(vec3 p) {
+    bool idle = growIdle();
+    vec3 q = p;
+    float k = 1.0;
+    if (!idle) {
+        growFrame();
+        k = growOpen(p, 0.18);
+        q = growOpened(p, k);
+    }
+    float d = 1e3;
+    float first = 1e3;
+    vec3 cq = gQ;
+    vec3 c = vec3(0.0);
+    for (int i = min(int(uSpawn), 0); i < 6; i++) {
+        if (i < 0 || (i > 0 && i < 3 && (idle || (i == 1 && !(uSpawn > 0.0)) || (i == 2 && !(uFractal > 0.0)))) || (i > 2 && !growBorn(i - 3))) continue;
+        float e = clOrb(i == 0 ? q : (i == 1 ? q - growSpawnShift(vec3(0.0, 0.0, 1.0), 1.0) : (i == 2 ? growChildSpace(q, 3.0, 1.0) : growBirthAt(i - 3, p))));
+        if (i == 0) {
+            e *= k;
+            first = e;
+        }
+        if (i == 2) e = growFractalChild(e / 3.0, first, growFractalReach(0.25));
+        if (i > 2) e = growBirthDist(e);
+        if (i > 0) e = growClearEye(e, p, 0.6);
+        if (e < d) {
+            d = e;
+            cq = gQ;
+            c = vec3(gScale, gInner, gWhat);
+        }
+    }
+    gQ = cq;
+    gScale = c.x;
+    gInner = c.y;
+    float e = clCompany(q) * k;
+    if (e < d) {
+        d = e;
+        c.z = gWhat;
+    }
+    e = clPalace(q, d / k) * k;
+    if (e < d) {
+        d = e;
+        c.z = 3.0;
+    }
+    gWhat = c.z;
+    return growClearEye(d, p, 0.25);
 }
 
 /**
- * What the field holds at a point (lib_nebula_field): the unresolved stars' King profile (their density
- * here, faded to exactly zero at the support sphere) and the glow's grain there (0.5 where it is empty).
- * The point stars are walked cell by cell (clStep), not read from a field.
+ * Which ball p is on: the fold run again, remembered, and the home ball carried back out through it.
+ * Middle and radius in the globe before the glide, so a world keeps them, and its colour, for life.
  */
-struct NebHit {
-    float dens;
-    float grain;
-};
-
-NebHit nebMap(vec3 p, float oct) {
-    float r2 = dot(p, p);
-    NebHit h;
-    h.dens = clKing(r2) * (1.0 - smoothstep(0.55 * CL_R * CL_R, CL_R * CL_R, r2));
-    h.grain = 0.5;
-    if (h.dens > 0.004) {
-        float t = nebTime();
-        h.grain = nebFbm3(nebWarp3(p, t) * CL_GRAIN + vec3(t * 0.01, 0.0, 0.0), oct);
+vec4 clWhose(vec3 p) {
+    p.xz = gSpin1 * p.xz;
+    p.xy = gSpin2 * p.xy;
+    float l = length(p);
+    if (l > 0.9995) p *= 0.9995 / l;
+    float k;
+    p = clMove(p, k);
+    vec3 before[CL_ITER];
+    float how[CL_ITER];
+    int n = 0;
+    float inner = 0.0;
+    for (int i = 0; i < CL_ITER; i++) {
+        if (i >= gDepth) break;
+        before[i] = p;
+        p = clSort(p);
+        vec3 e = p - CL_E;
+        float r2 = dot(p, p);
+        float e2 = dot(e, e);
+        if (r2 < CL_IN) {
+            p *= CL_IN / max(r2, 1e-6);
+            how[i] = 1.0;
+            inner = 1.0;
+        } else if (e2 < 8.0) {
+            p = CL_E + e * (8.0 / e2);
+            how[i] = 2.0;
+        } else {
+            how[i] = 0.0;
+            n = i + 1;
+            break;
+        }
+        n = i + 1;
     }
-    return h;
+    vec3 q = clSort(p);
+    // The home ball, unsorted to the corner nearest p before its last sort.
+    vec3 c = CL_C1;
+    float r = CL_R;
+    if (inner > 0.5 && abs(length(q) - 1.0) < abs(length(q - CL_C1) - CL_R)) {
+        c = vec3(0.0);
+        r = 1.0;
+    }
+    for (int j = CL_ITER - 1; j >= 0; j--) {
+        if (j >= n) continue;
+        if (how[j] > 0.5) {
+            vec3 o = how[j] < 1.5 ? vec3(0.0) : CL_E;
+            float pw = how[j] < 1.5 ? CL_IN : 8.0;
+            vec3 v = c - o;
+            float g = pw / (dot(v, v) - r * r);
+            c = o + v * g;
+            r = abs(g) * r;
+        }
+        // Undo the sort: the same swaps on c, backwards, as before[j] called for them.
+        vec3 b = before[j];
+        float s0 = 0.0, s1 = 0.0, s2 = 0.0, s3 = 0.0, s4 = 0.0, s5 = 0.0;
+        if (b.x + b.y < 0.0) { b.xy = -b.yx; s0 = 1.0; }
+        if (b.x + b.z < 0.0) { b.xz = -b.zx; s1 = 1.0; }
+        if (b.y + b.z < 0.0) { b.yz = -b.zy; s2 = 1.0; }
+        if (b.x < b.y) { b.xy = b.yx; s3 = 1.0; }
+        if (b.x < b.z) { b.xz = b.zx; s4 = 1.0; }
+        if (b.y < b.z) { b.yz = b.zy; s5 = 1.0; }
+        if (s5 > 0.5) c.yz = c.zy;
+        if (s4 > 0.5) c.xz = c.zx;
+        if (s3 > 0.5) c.xy = c.yx;
+        if (s2 > 0.5) c.yz = -c.zy;
+        if (s1 > 0.5) c.xz = -c.zx;
+        if (s0 > 0.5) c.xy = -c.yx;
+    }
+    return vec4(c, r);
 }
 
-//#include lib_nebula_field
+vec3 clCandy(float t) {
+    vec3 c = clamp(pal(t + gKey), 0.0, 1.0);
+    return mix(c, vec3(1.0, 0.96, 0.92), 0.14 + 0.22 * (1.0 - dot(c, vec3(0.3, 0.6, 0.1))));
+}
+
+/** A world's colours, by where it was born and how large. */
+float clHue(vec4 b) {
+    return fract(dot(b.xyz, vec3(1.31, 2.17, 0.73)) + 0.11 * log2(max(b.w, 1e-4)));
+}
+
+/** Far down the nave: a rose window, a flat packing of circles lit from behind. */
+vec3 clSky(vec3 d) {
+    vec2 w = growBackdrop(d, 0.10).xy / max(d.z, 0.15);
+    float r = length(w);
+    float k;
+    vec3 q = clMove(normalize(vec3(w * 3.2, 1.0)) * 0.9995, k);
+    clFold(q, k);
+    float l = length(gQ - CL_C1) - CL_R;
+    float ring = 0.5 + 0.5 * cos(l * 50.0 - gT * 0.7);
+    vec3 glass = mix(clCandy(0.30 + 0.30 * r) * 0.55, clCandy(0.44 - 0.3 * r), ring) * (0.30 + 0.9 * exp(-r * 3.0));
+    float lead = smoothstep(0.0, 0.03, abs(l - 0.02));
+    return mix(clCandy(0.30) * 0.16, glass * (0.25 + 0.75 * lead), exp(-r * r * 3.0));
+}
 
 void main() {
     vec2 uv = view();
-    nebSetup();
-    float t = nebTime();
-    float e = nebEnergy();
-    float swell = clamp(SND_LEVEL * uSoundDrive, 0.0, 1.5);
-    float hats = clamp(SND_HAT_ENV * uSoundDrive, 0.0, 1.0);
-    float kick = clamp(SND_KICK_ENV * uSoundDrive, 0.0, 1.0);
-    float kPulse = gNebIn.pulse - 0.5;
-    float kTexture = gNebIn.texture - 0.5;
-    float kFlow = gNebIn.flow - 0.5;
-    float kTone = gNebIn.tone - 0.5;
-    float kBuild = gNebIn.build - 0.5;
-    float kSpace = gNebIn.space - 0.5;
-    // Clamped: an ignited disc may not outgrow its cell, whatever the Energy.
-    float onset = clamp(SND_ONSET_ENV * uSoundDrive * e * (1.0 + kPulse), 0.0, 1.0);
-    float oct = min(nebVolOctaves(2.0), 3.0);
-    float key = nebKeyShift(0.1) + 0.2 * kTone + 0.18 * (nebSong().sect - 0.5);
-    float wander = clamp(nebChaos() * 0.02 + 0.02 * kFlow, 0.0, 0.03);
+    NebIn in0 = nebSetup();
+    NebSong m = nebSong();
+    float en = nebEnergy();
+    gT = nebTime();
+    float x = SND_SECTION_BARS + SND_BAR_PHASE;
+    float st = floor(SND_SECTION_STATE + 0.5);
+    float build = m.build * m.build * (3.0 - 2.0 * m.build);
+    float drop = 0.0;
+    if (st == 3.0) {
+        build = 1.0 - smoothstep(0.0, 0.3, x);
+        drop = smoothstep(0.0, 0.7, x) * (1.0 - 0.5 * smoothstep(8.0, 16.0, x));
+    } else if (st > 3.5) {
+        drop = 0.5 * (1.0 - smoothstep(0.0, 1.0, x));
+    }
+    float mid = clamp(sndShaped(SND_MIDDLE), 0.0, 1.3);
+    float bass = clamp(1.2 * sndSpectrum(0.2), 0.0, 1.3) * en;
+    gKey = nebKeyShift(0.08) + 0.4 * (m.sect - 0.13) + 0.5 * (in0.tone - 0.5);
+    float metal = smoothstep(0.45, 1.0, in0.tone);
+    float beat = (m.kick * en + 0.12) * 2.0 * in0.pulse;
+
+    // ---- the globe ----
+    float g = gT * 0.21 + 0.13 * uSoundTimeSped.x;
+    float h = gT * 0.13 + 0.32 * SND_NOTE_TIME;
+    vec3 way = normalize(vec3(sin(g) + 0.4 * sin(h * 1.7), sin(h) + 0.3 * cos(g * 0.6), cos(g * 0.8 + 0.5 * sin(h))));
+    gGlide = way * (0.50 + 0.22 * sin(gT * 0.17) + 0.05 * bass) * (1.0 - 0.45 * build);
+    gSpin1 = nebRot(0.09 * gT + 0.5 * drop);
+    gSpin2 = nebRot(0.07 * gT + 0.18 * m.snare * en);
+    gSize = mix(1.0, 0.45, build) - 0.02 * m.kick * build;
+    gNet = 0.030 * smoothstep(0.02, 0.5, build) * (1.0 + 0.5 * bass);
+    float lace = 0.55 + 0.35 * sin(gT * 0.23);
+    gLace = clamp(mix(in0.build < 0.5 ? lace * 2.0 * in0.build : mix(lace, 1.0, 2.0 * in0.build - 1.0), 1.0, drop * in0.build), 0.0, 1.0) * (1.0 - build);
+    gDepth = 6 + int(3.0 * in0.detail + 0.5);
+    gWob = 0.02 + 0.05 * nebChaos();
+
+    // ---- the palace ----
+    float melt = gT * 0.05 + 0.10 * SND_NOTE_TIME;
+    float amp = 0.25 + 1.5 * in0.flow;
+    gBox = vec3(0.92, 0.94, 0.80) + amp * vec3(0.045 * sin(melt * 1.3), 0.06 * sin(melt), 0.10 * sin(melt * 0.7 + 1.0)) - vec3(0.0, 0.0, 0.04 * drop);
+    gInv = 1.12 + amp * 0.10 * sin(melt * 0.9 + 2.0) + 0.10 * build;
+    gPillar = 0.5 + 0.5 * sin(melt * 0.8);
+    gPillar = clamp(gPillar * amp, 0.0, 1.0);
+    gFolds = 2 + int(5.0 * in0.texture + 1.0 * in0.detail + 0.1);
+    gHall = mix(1.1, 2.1, in0.space);
+    gNave = mix(0.74, 1.30, in0.space) * (1.0 - 0.18 * build + 0.30 * drop);
+    gBend = 0.25 * nebChaos();
+    gGas = vec3(0.62 * cos(gT * 0.23) - 0.12, 1.22 + 0.10 * sin(gT * 0.4), 0.30 + 0.5 * sin(gT * 0.23));
+    gStone = vec3(-0.62 + 0.10 * sin(gT * 0.31), -1.02 + 0.09 * sin(gT * 0.57), -0.95);
+    gBell = vec3(0.58 + 0.10 * sin(gT * 0.27), -1.18 + 0.12 * sin(gT * 0.85), -0.25);
+    gGem = nebRot(0.4 * gT + 1.2 * m.snare * en);
 
     vec3 ro;
     vec3 rd;
-    camAround(uv, CL_CAM_R, CL_SPIN, ro, rd);
-    float pxK = 2.0 / (max(uCamFocal, 0.1) * max(uResolution.y, 1.0));
+    camAround(uv, mix(3.7, 5.2, in0.space) - 0.5 * drop - 0.2 * build, CAM_SPIN_UNIT, ro, rd);
+    // The rig's circle becomes a sway in the nave.
+    float a = uCamTravel * CAM_SPIN_UNIT * CAM_AROUND_GAIN;
+    mat2 un = nebRot(a - 0.10 * sin(a));
+    ro.xz = un * ro.xz;
+    rd.xz = un * rd.xz;
+    ro.y *= 0.4;
+    growEye(ro);
 
+    float px = 1.0 / (uCamFocal * uResolution.y);
+    vec3 fire = mix(clCandy(0.02), vec3(1.0, 0.78, 0.45), 0.6);
     vec3 col = vec3(0.0);
-    // The bounding sphere, widened by growSlack while a grow control is on (lib_grow: a twin, children, a
-    // layer opened); as it was at rest.
-    vec2 tb = nebSphere(ro, rd, vec3(0.0), CL_R + growSlack(CL_R, 1.0, 0.2));
-    if (tb.y > tb.x) {
-        float span = tb.y - tb.x;
-        vec3 entry = ro + rd * tb.x;
-        vec3 rds = clSafeDir(rd);
-        vec3 st = sign(rds);
-        vec3 step01 = max(st, 0.0);
-        vec3 tDelta = abs(1.0 / rds);
-
-        // ---- the glow: unresolved stars, emissive only ----
-        float nGlow = clamp(floor(uSteps * 0.25), 8.0, float(CL_GLOW_MAX));
-        float dt = span / nGlow;
-        float tt = tb.x + dt * nebDither();
-        float heat = clamp(0.6 + 0.4 * kBuild, 0.0, 1.0);
-        float grainK = clamp(1.0 + 2.0 * kTexture, 0.0, 2.0);
-        float glow = 0.0;
-        float core = 0.0;
-        for (int i = 0; i < CL_GLOW_MAX; i++) {
-            if (float(i) >= nGlow) break;
-            NebHit at = nebField(ro + rd * tt, oct);
-            // Faded to exactly zero at the support sphere, so the trim never shows.
-            float k = at.dens;
-            if (k > 0.004) {
-                float g = at.grain;
-                glow += k * (0.16 + 0.1 * grainK * (g - 0.5) * 2.0 + 0.05) * dt;
-                core += k * k * dt;
+    float t = 0.15;
+    float hit = 0.0;
+    float glow = 0.0;
+    for (int i = 0; i < CL_STEPS; i++) {
+        if (float(i) >= uSteps) break;
+        vec3 p = ro + rd * t;
+        float d = clMap(p);
+        glow += 0.010 / (0.05 + dot(p, p)) * min(d, 0.2) * 5.0;
+        if (d < px * t * (0.75 + 0.22 * t)) {
+            hit = 1.0;
+            break;
+        }
+        t += d;
+        if (t > 8.5) break;
+    }
+    if (t < 6.5) hit = 1.0;
+    if (hit < 0.5) col = clSky(rd);
+    if (hit > 0.5) {
+        vec3 p = ro + rd * t;
+        clMap(p);
+        vec3 q = gQ;
+        vec4 trap = gTrap;
+        float scale = gScale / CL_ORB;
+        float what = gWhat;
+        vec3 n = vec3(0.0);
+        float e = max(0.0012, px * t);
+        for (int i = min(int(uSpawn), 0); i < 4; i++) {
+            vec3 k = 0.5773 * (2.0 * vec3(float(((i + 3) >> 1) & 1), float((i >> 1) & 1), float(i & 1)) - 1.0);
+            n += k * clMap(p + k * e);
+        }
+        n = normalize(n);
+        float ao = clamp(clMap(p + n * 0.09) / 0.055, 0.0, 1.0);
+        ao = 0.25 + 0.75 * ao;
+        vec3 cream = vec3(1.0, 0.965, 0.90);
+        vec3 L = normalize(vec3(-0.5, 0.75, -0.6));
+        float dif = max(dot(n, L), 0.0);
+        float wrap = 0.5 + 0.5 * dot(n, L);
+        vec3 r = reflect(rd, n);
+        float seen = max(dot(n, -rd), 0.0);
+        float fre = pow(1.0 - seen, 4.0);
+        float spec = pow(max(dot(r, L), 0.0), 50.0);
+        // The core's own light, on whatever faces it.
+        float far2 = dot(p, p);
+        float lit = max(dot(n, -p / sqrt(far2)), 0.0) / (0.35 + far2) * (0.7 + 1.2 * gLace + 1.8 * beat);
+        vec3 base;
+        vec3 add = vec3(0.0);
+        float shine = 0.5;
+        if (what < 2.5) {
+            vec4 who = clWhose(p / CL_ORB);
+            float hue = clHue(who);
+            float band = sndSpectrum(clamp(0.10 - 0.13 * log2(max(who.w, 1e-3)), 0.05, 0.9));
+            vec3 ink = clCandy(hue);
+            vec3 two = clCandy(hue + 0.37);
+            float tiny = smoothstep(0.10, 0.45, scale * px * t * 1.6);
+            ink = mix(ink, clCandy(0.12 + 0.18 * dot(p, vec3(0.7, 0.6, 0.2))), tiny);
+            // ---- the skin: tilings by the mirrors, rings from the points of touch ----
+            float fw = clamp(scale * px * t * 1.6, 0.001, 0.4);
+            float seam = min(min(q.x - q.y, q.y - q.z), q.y + q.z) * 0.7071;
+            float tie = length(q - vec3(CL_D * 0.57735, 0.0, 0.0));
+            float cut = 0.007 + 0.014 * mid;
+            float seenF = 1.0 - smoothstep(0.05, 0.25, fw);
+            float line = (1.0 - smoothstep(cut, cut + fw, seam)) * seenF;
+            float rings = smoothstep(-fw * 40.0, fw * 40.0, cos(tie * 46.0 - 0.8 * gT) - 0.25);
+            float zone = 1.0 - smoothstep(0.20, 0.20 + fw, tie);
+            base = mix(ink, two, zone * rings * seenF);
+            float third = smoothstep(-fw, fw, length(q - CL_C1 - vec3(0.0, 0.0, -0.44)) - 0.27);
+            base = mix(mix(base, cream, 0.35 * seenF), base, third);
+            base = mix(base, base * base * 0.35, line);
+            float run = exp(-pow((tie - 0.55 * (1.0 - m.kick)) * 16.0, 2.0)) * m.kick * 2.0 * in0.pulse * en;
+            if (what > 0.5 && what < 1.5) base = mix(vec3(1.0, 0.80, 0.45), cream, 0.3);
+            add = two * (0.10 + 0.55 * band) * line * 1.2 + (two + 0.3) * run * 0.8 * seenF;
+            add += base * two * 0.45 * (1.0 - ao) + ink * ink * 0.18;
+            if (what > 1.5) {
+                float churn = 0.5 + 0.5 * sin(seam * 40.0 + gT * 2.0);
+                add = mix(fire, cream, 0.35 + 0.4 * churn) * (0.70 + 0.35 * beat);
+                base *= 0.2;
             }
-            tt += dt;
-        }
-        vec3 glowCol = nebEmission(0.1 + key, heat * 0.6);
-        col += glowCol * glow * 1.5 * (0.85 + 0.2 * swell);
-        col += nebEmission(0.06 + key, heat) * core * 0.08 * (0.85 + 0.2 * swell);
-
-        // ---- the point stars: one per cell, walked by a DDA ----
-        {
-            vec3 pos = entry / CL_CELL;
-            vec3 c = floor(pos);
-            vec3 tMax = (c + step01 - pos) / rds;
-            float sEnter = 0.0;
-            float sEnd = span / CL_CELL;
-            float nCells = clamp(floor(uSteps * 0.75), 24.0, float(CL_MAX_CELLS));
-            for (int i = 0; i < CL_MAX_CELLS; i++) {
-                if (float(i) >= nCells) break;
-                if (sEnter > sEnd) break;
-                vec3 cc = (c + 0.5) * CL_CELL;
-                float fill = 0.03 + 0.62 * clKing(dot(cc, cc)) * (1.0 - smoothstep(CL_R - 0.5, CL_R, length(cc)));
-                float h = nebHash3(c + vec3(71.3, 5.1, 13.7));
-                float on = 1.0 - smoothstep(fill - 0.02, fill, h);
-                if (on > 0.0) {
-                    vec3 j = vec3(nebHash3(c), nebHash3(c + vec3(19.1, 3.3, 7.7)), nebHash3(c + vec3(4.9, 29.3, 11.1)));
-                    float rel = clamp(h / max(fill, 1e-3), 0.0, 1.0);
-                    float rs = mix(0.022, 0.007, rel);
-                    float bright = mix(1.0, 0.07, sqrt(rel));
-                    // The wander is a slow orbit inside the cell's margin.
-                    vec3 wob = wander * vec3(sin(t * 0.7 + j.x * 40.0), sin(t * 0.6 + j.y * 40.0), sin(t * 0.8 + j.z * 40.0));
-                    vec3 sp0 = cc - ro;
-                    float tc0 = max(dot(sp0, rd), 0.05);
-                    float r = min(max(rs, tc0 * pxK * 0.9), CL_STAR_RMAX);
-                    float jit = max(0.5 * CL_CELL - 2.5 * r - wander, 0.0);
-                    vec3 sp = sp0 + (j - 0.5) * 2.0 * jit + wob;
-                    float tc = dot(sp, rd);
-                    if (tc > 0.0) {
-                        float d = length(sp - rd * tc);
-                        float cr = max(1.0 - d / r, 0.0);
-                        float halo = max(1.0 - d / (2.5 * r), 0.0);
-                        float shape = cr * cr + 0.16 * halo * halo;
-                        // A star drawn wider than itself keeps its flux, not its peak.
-                        float flux = (rs * rs) / (r * r);
-                        float tw = 1.0 - hats * 0.65 * (0.5 + 0.5 * sin(t * (4.0 + 6.0 * j.y) + h * 40.0));
-                        tw *= 0.9 + 0.1 * sin(t * (0.7 + j.x) + h * 17.0);
-                        col += nebStarTint(j.y) * shape * bright * flux * on * tw * 0.9;
-                    }
-                }
-                clStep(c, tMax, tDelta, st, sEnter);
+            lit *= 0.3;
+        } else if (what < 3.5) {
+            // Masonry: where the orbit passed nearest each plane says which stone; its creases are gilt.
+            float a1 = sqrt(trap.w);
+            float hue = 0.98 - 0.42 * a1 - 0.25 * trap.x + 0.05 * p.z + 0.03 * gT;
+            base = mix(clCandy(hue), clCandy(hue - 0.26), smoothstep(0.05, 0.35, trap.y)) * 1.25;
+            float inlay = smoothstep(0.10, 0.02, trap.z);
+            base = mix(base, vec3(0.95, 0.68, 0.30), 0.85 * inlay);
+            float bead = smoothstep(0.08, 0.0, trap.x) * smoothstep(0.35, 0.1, a1);
+            base = mix(base, base * 0.18, 0.75 * metal);
+            add = clCandy(hue + 0.5) * bead * (0.20 + 0.9 * m.hat);
+            add += clCandy(0.45 + 0.8 * seen + a1) * (0.10 + 0.5 * metal) * fre * 1.5;
+            ao *= 0.60 + 0.40 * smoothstep(0.0, 0.5, a1);
+            shine = 0.35 + 0.9 * inlay + metal;
+            dif *= 0.8;
+            lit *= 1.6;
+        } else if (what < 5.5) {
+            vec3 b = p - gGas;
+            b.xy = nebRot(0.5) * b.xy;
+            b.yz = nebRot(0.45) * b.yz;
+            if (what < 4.5) {
+                float lat = b.y / 0.21;
+                float swirl = nebFbm2(vec2(atan(b.z, b.x) * 1.5 + gT * 0.12 * (1.0 + lat), lat * 3.0), 3.0);
+                base = mix(clCandy(0.90), clCandy(0.08), 0.5 + 0.5 * sin(lat * 17.0 + 5.0 * swirl));
+                base = mix(base, cream, smoothstep(0.62, 0.75, swirl));
+            } else {
+                float rr = length(b.xz);
+                float groove = 0.5 + 0.5 * sin(rr * 190.0 + 2.5 * sndWave(clamp((rr - 0.31) / 0.2, 0.0, 1.0)));
+                base = mix(clCandy(0.86), clCandy(0.50), groove);
             }
+        } else if (what < 6.5) {
+            // The stone: what is behind bent through it, split a little by hue.
+            vec3 in1 = refract(rd, n, 0.62);
+            vec3 w = abs(fract(in1 * 2.3 + (p - gStone) * 4.0) - 0.5);
+            base = vec3(0.05);
+            add = clCandy(0.48 + 1.1 * w.x + 0.4 * seen) * (0.25 + 1.5 * w.y) + clCandy(0.2 + w.z * 2.0) * (0.25 + 1.0 * m.snare) * w.z;
+            shine = 2.0;
+        } else {
+            vec3 j = p - gBell;
+            float rib = 0.5 + 0.5 * cos(atan(j.z, j.x) * 16.0);
+            base = mix(clCandy(0.40), clCandy(0.14), clamp(-j.y * 2.0 + 0.2, 0.0, 1.0));
+            add = base * (0.30 + 0.7 * fre + 0.35 * rib * step(-0.12, j.y)) + clCandy(0.05) * exp(-dot(j, j) * 60.0) * 0.8;
+            shine = 0.8;
         }
-
-        // ---- the bokeh: the brightest, out of focus by depth; onsets ignite a few ----
-        {
-            float seed = mod(floor(SND_ONSET_COUNT), 512.0);
-            float focus = length(ro) * (1.0 + 0.1 * kick * e);
-            float aperture = clamp(0.22 * (1.0 + 1.2 * kSpace), 0.0, 0.4);
-            vec3 pos = entry / CL_BCELL;
-            vec3 c = floor(pos);
-            vec3 tMax = (c + step01 - pos) / rds;
-            float sEnter = 0.0;
-            float sEnd = span / CL_BCELL;
-            float nCells = clamp(floor(uSteps * 0.2), 10.0, float(CL_MAX_BCELLS));
-            for (int i = 0; i < CL_MAX_BCELLS; i++) {
-                if (float(i) >= nCells) break;
-                if (sEnter > sEnd) break;
-                vec3 cc = (c + 0.5) * CL_BCELL;
-                float rc = length(cc);
-                float fill = (0.06 + 0.42 * clKing(dot(cc, cc) * 0.5)) * (1.0 - smoothstep(CL_R - 0.6, CL_R, rc));
-                float h = nebHash3(c * 1.7 + vec3(5.0, 2.0, 9.0));
-                float on = 1.0 - smoothstep(fill - 0.03, fill, h);
-                float pick = nebHash3(c + vec3(seed * 0.731, 2.0, 5.0));
-                float ignite = smoothstep(0.86, 0.9, pick) * onset * (1.0 - smoothstep(CL_R - 0.4, CL_R, rc));
-                if (on + ignite > 0.0) {
-                    vec3 j = vec3(nebHash3(c + vec3(13.0, 0.0, 0.0)), nebHash3(c + vec3(0.0, 13.0, 7.0)), nebHash3(c + vec3(3.0, 5.0, 13.0)));
-                    vec3 sp0 = cc - ro;
-                    float tc0 = max(dot(sp0, rd), 0.05);
-                    float r0 = 0.06 + 0.035 * j.x;
-                    float coc = aperture * abs(tc0 / max(focus, 0.5) - 1.0);
-                    float rad = min((r0 + coc) * (1.0 + 0.4 * ignite), CL_BOKEH_RMAX);
-                    // Jitter sized for the largest a disc can grow, so it swells in place.
-                    vec3 sp = sp0 + (j - 0.5) * 2.0 * (0.5 * CL_BCELL - CL_BOKEH_RMAX - 0.01);
-                    float tc = dot(sp, rd);
-                    if (tc > 0.0) {
-                        float d = length(sp - rd * tc);
-                        float edge = max(0.035 * rad / 0.13, tc * pxK * 1.5);
-                        float disc = 1.0 - smoothstep(rad - edge, rad, d);
-                        float rim = smoothstep(rad * 0.5, rad, d) * disc;
-                        float shape = disc * (0.35 + 0.55 * rim);
-                        // The light spreads over a wider disc: it dims as it opens.
-                        float spread = mix(1.0, (r0 * r0) / (rad * rad), 0.6);
-                        vec3 tint = mix(nebStarTint(j.y), nebEmission(nebHash3(c + seed) + key, 0.3), ignite);
-                        col += tint * shape * spread * (on * 0.24 + ignite * 0.4);
-                    }
-                }
-                clStep(c, tMax, tDelta, st, sEnter);
-            }
-        }
+        vec3 env = mix(clCandy(0.32) * 0.35, clCandy(0.95) * 0.9, smoothstep(-0.3, 0.8, r.z));
+        col = base * (0.13 + 0.75 * dif + 0.28 * wrap * wrap) * ao;
+        col += base * fire * lit * 2.6 * ao;
+        col += base * clCandy(0.48) * max(n.z, 0.0) * 0.35 * ao;
+        col += (env * (0.06 + 0.7 * fre) + spec * cream) * shine * ao;
+        col += add * (what < 3.5 ? ao : 1.0);
+        float haze = 1.0 - exp(-max(t - 4.0, 0.0) * 0.15);
+        col = mix(col, clCandy(0.32) * (0.20 + 0.25 * exp(-3.0 * dot(rd.xy, rd.xy))) + fire * 0.10, haze);
     }
-
-    // The sky around the cluster: a sparse field, faint.
-    col += nebStars(nebSky(rd), 9.0, 2, vec2(0.0), 0.8, 0.08, hats, t) * 0.6;
-
-    NebSong m = nebSong();
-    float pull = 1.0 - 0.35 * m.build + 0.3 * m.surge;
-    vec3 camR = normalize(cross(rd, vec3(0.0, 1.0, 0.0)));
-    vec3 camU = cross(camR, rd);
-    // The giants, one per pitch class.
-    for (int i = 0; i < 12; i++) {
-        float fi = float(i);
-        float r = (0.3 + 0.12 * fi) * pull;
-        float incl = 2.4 * fract(fi * 0.618 + 0.21) - 1.2 + m.sect;
-        float node = 6.3 * fract(fi * 0.382 + 0.57);
-        float ph = fi * 2.4 + t * 0.22 / (0.4 + r);
-        vec3 p = nebOrbit(r, incl, node, ph);
-        float tp;
-        float d = nebRayPoint(ro, rd, p, tp);
-        if (d > 0.4) continue;
-        float note = sndChroma(fi);
-        note *= note;
-        vec3 hue = mix(nebEmission(fi / 12.0 + key, 0.25), vec3(1.0), 0.15);
-        col += hue * (nebPoint(ro, rd, p, 0.018 + 0.03 * note) * (0.5 + note) + exp(-d * d * 90.0) * 0.4 * note);
-        col += hue * nebStreak(ro, rd, p, nebOrbit(r, incl, node, ph - 0.45), 0.008) * (0.25 + 0.5 * note);
-        if (tp > 0.0 && note > 0.05) {
-            vec3 off = ro + rd * tp - p;
-            vec2 q = vec2(dot(off, camR), dot(off, camU));
-            float spike = exp(-abs(q.x) * 90.0) * exp(-abs(q.y) * 9.0) + exp(-abs(q.y) * 90.0) * exp(-abs(q.x) * 9.0);
-            col += hue * spike * note * 0.8;
-        }
-    }
-    // The infalling cluster and its tidal stream.
-    float inPh = t * 0.09 + 2.0;
-    vec3 prev = nebOrbit(1.75 * pull, 0.55, 1.2, inPh);
-    vec3 infall = nebEmission(0.55 + key, 0.45);
-    float ti;
-    float di = nebRayPoint(ro, rd, prev, ti);
-    col += infall * (exp(-di * di * 45.0) * 0.55 + nebPoint(ro, rd, prev, 0.03));
-    for (int i = 1; i <= 4; i++) {
-        float fi = float(i);
-        vec3 next = nebOrbit((1.75 + 0.07 * fi) * pull, 0.55, 1.2, inPh - 0.42 * fi);
-        col += infall * nebStreak(ro, rd, prev, next, 0.07) * (0.3 - 0.055 * fi);
-        col += vec3(0.9) * nebPoint(ro, rd, mix(prev, next, fract(fi * 0.618)) + nebDir(fi) * 0.1, 0.009);
-        prev = next;
-    }
-    // The kick's ripple out from the core.
-    if (m.kick > 0.02) {
-        col += nebEmission(0.1 + key, 0.4) * nebShell(ro, rd, vec3(0.0), 0.15 + 1.9 * (1.0 - m.kick), 0.035) * m.kick * 0.35;
-    }
-    // A meteor on the snare.
-    if (m.snare > 0.02) {
-        float seed = mod(floor(SND_HIT_TIME), 512.0);
-        vec3 dir = nebDir(seed);
-        vec3 side = normalize(cross(dir, nebDir(seed + 40.0)));
-        vec3 head = side * 1.3 + dir * (2.4 * (1.0 - m.snare) - 1.2);
-        col += nebComet(ro, rd, head, -dir * 0.9, 0.02, nebStarTint(nebHash1(seed))) * m.snare;
-    }
-
-    col *= 0.8 + 0.2 * (1.0 - smoothstep(0.4, 2.2, length(uv)));
+    col += fire * min(glow, 0.9) * (0.10 + 0.22 * gLace + 0.35 * beat);
+    col *= 1.0 - 0.30 * smoothstep(0.7, 2.1, length(uv));
     fragColor = vec4(grade(col), 1.0);
 }

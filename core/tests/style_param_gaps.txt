@@ -128,11 +128,9 @@ mandel: midGain
 mandelbox_cathedral: midGain
 menger_core: midGain
 metaballs: midGain
-nebula_cluster: midGain
 nebula_dust: midGain
 nebula_horizon: midGain
 nebula_pillars: midGain
-nebula_pulsar: midGain
 nebula_veil: midGain
 nebula_web: midGain
 neon_tiles: midGain

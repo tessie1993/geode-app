@@ -31,10 +31,10 @@ import java.lang.ref.WeakReference
 /**
  * Layout/display/sensor/performance owner for GameActivity's real [SurfaceView].
  *
- * This deliberately is not an `android.view.SurfaceHolder.Callback2`. GameActivity's direct native callbacks own
- * `ANativeWindow` create/resize/redraw/destroy; this controller only tells the retained Stage what the
- * View can currently show and how large its surface is, and moves the same View between the Activity and a
- * [Presentation].
+ * GameActivity's direct native callbacks own `ANativeWindow` create/resize/destroy; this controller only tells the
+ * retained Stage what the View can currently show and how large its surface is, answers the system's redraw requests
+ * once the Stage has drawn (`surfaceRedrawNeededAsync`, which the native callback has no form of), and moves the same
+ * View between the Activity and a [Presentation].
  */
 class StageSurfaceController(
     val surfaceView: SurfaceView,
@@ -60,6 +60,9 @@ class StageSurfaceController(
     private var paused: Boolean? = null
     private var pendingPerformance: PerformanceSettings? = null
     private var liveRates = FloatArray(0)
+
+    /** A redraw was asked for with no Stage to draw it: the next one attached to this surface does. */
+    private var redrawOwed = false
 
     private var bufferWidth = 0
     private var bufferHeight = 0
@@ -144,7 +147,7 @@ class StageSurfaceController(
         }
 
     private val surfaceCallback =
-        object : SurfaceHolder.Callback {
+        object : SurfaceHolder.Callback2 {
             override fun surfaceCreated(holder: SurfaceHolder) = Unit
 
             override fun surfaceChanged(
@@ -156,7 +159,24 @@ class StageSurfaceController(
                 currentStage()?.surfaceSized(width, height)
             }
 
+            // The system asks through the async form; the plain one has no answer to give later.
+            override fun surfaceRedrawNeeded(holder: SurfaceHolder) = Unit
+
+            override fun surfaceRedrawNeededAsync(
+                holder: SurfaceHolder,
+                drawingFinished: Runnable,
+            ) {
+                val stage = currentStage()
+                if (stage == null) {
+                    redrawOwed = true
+                    drawingFinished.run()
+                } else {
+                    stage.redraw(drawingFinished)
+                }
+            }
+
             override fun surfaceDestroyed(holder: SurfaceHolder) {
+                redrawOwed = false
                 currentStage()?.surfaceGone()
             }
         }
@@ -195,7 +215,7 @@ class StageSurfaceController(
         }
 
     init {
-        // GameActivity already owns the native callback on this holder. The controller uses it only for buffer sizing.
+        // GameActivity already owns the native window callbacks on this holder; its callback was added first and runs first.
         surfaceView.addOnAttachStateChangeListener(attachStateListener)
         holder.addCallback(surfaceCallback)
         displays?.registerDisplayListener(displayListener, mainHandler)
@@ -218,6 +238,10 @@ class StageSurfaceController(
         blurSent = false
         replaySettings(stage)
         replaySurfaceSize(stage)
+        if (redrawOwed) {
+            redrawOwed = false
+            stage.redraw {}
+        }
     }
 
     /** Detaches only [stage], and only while this controller still owns it. The Stage remains alive. */

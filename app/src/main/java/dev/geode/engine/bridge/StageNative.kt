@@ -18,6 +18,9 @@ object StageNative {
     /** Mirrors GEODE_FRAME_STILL_READY: the still asked for is ready ([stageStillSize], [stageStillRead]). */
     const val FRAME_STILL_READY: Int = 0x40
 
+    /** Mirrors GEODE_FRAME_REDRAWN: a redraw was answered; [stageRedrawnSequence] says up to which. */
+    const val FRAME_REDRAWN: Int = 0x100
+
     // The native stage (core/stage, core/api/geode_stage_api.h): one surface's render thread, EGL context, vsync
     // and renderer. A handle is an id that is never reused: every call on one that is gone does nothing and
     // answers 0, from any thread. Native never calls up; the shell polls [stageTakeEvents].
@@ -60,8 +63,11 @@ object StageNative {
 
     external fun stageResume(stage: Long)
 
-    /** surfaceRedrawNeeded: one frame now, even while the vsync is stopped. */
-    external fun stageRedraw(stage: Long)
+    /** surfaceRedrawNeededAsync: one frame now, even while the vsync is stopped. Returns at once with the request's number; 0: no frame will come. */
+    external fun stageRedraw(stage: Long): Long
+
+    /** After [FRAME_REDRAWN]: every redraw up to this number is on screen, or has no frame coming. */
+    external fun stageRedrawnSequence(stage: Long): Long
 
     external fun stageSetCap(
         stage: Long,

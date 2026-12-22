@@ -209,6 +209,7 @@ GEODE_API void        geode_viz_set_quality(geode_viz*, float march_scale, int p
 #define GEODE_FRAME_ERROR_CHANGED   0x8  /* the error text changed, or this is the handle's first frame: geode_viz_last_error */
 #define GEODE_FRAME_DIRECTOR_MOMENT 0x20 /* director moments wait: geode_viz_take_director_style_moments */
 #define GEODE_FRAME_STILL_READY     0x40 /* the still asked for is ready: geode_viz_still_size / _read */
+#define GEODE_FRAME_REDRAWN         0x100 /* from a stage only: a redraw was answered, geode_stage_redrawn_sequence */
 GEODE_API int         geode_viz_frame(geode_viz*, const geode_pcm_ring* ring, float paced_fps, float cap_fps);
 /* What Liquid mode ran when a frame last said GEODE_FRAME_LIQUID_CHANGED: 0 off, 1 full (liquid::Mode). Any thread. */
 GEODE_API int         geode_viz_liquid_mode(geode_viz*);

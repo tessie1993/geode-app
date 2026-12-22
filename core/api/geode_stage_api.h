@@ -78,10 +78,11 @@ GEODE_API void     geode_stage_resume(geode_stage*);
    a host that is not paused. Asked after every set_view, pause, resume and change of the setting. When the
    answer changes, the renderer's tilt session ends here, so the next reading starts a new one. */
 GEODE_API int      geode_stage_gyro_listens(geode_stage*, int wanted);
-/* surfaceRedrawNeeded: one frame now, even while the vsync is stopped. */
-GEODE_API void     geode_stage_redraw(geode_stage*);
-/* GameActivity's redraw callback: 1 after a frame completed, 0 when the stage is gone or the bounded wait expired. */
-GEODE_API int      geode_stage_redraw_sync(geode_stage*);
+/* surfaceRedrawNeededAsync: one frame now, even while the vsync is stopped. Returns at once with the request's number;
+   GEODE_FRAME_REDRAWN among the events says geode_stage_redrawn_sequence has moved, and a request is answered once that
+   has reached its number: its frame is on screen, or the stage can draw none. 0 when the stage is gone. */
+GEODE_API long long geode_stage_redraw(geode_stage*);
+GEODE_API long long geode_stage_redrawn_sequence(const geode_stage*);
 GEODE_API void     geode_stage_set_cap(geode_stage*, float cap_fps);
 GEODE_API void     geode_stage_set_live_fps(geode_stage*, int stored_fps, const float* refresh_rates, int count);
 GEODE_API unsigned geode_stage_state(const geode_stage*);

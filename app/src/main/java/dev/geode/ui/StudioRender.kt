@@ -438,7 +438,7 @@ internal fun StudioRenderTab(
                         ).joinToString(" · "),
                     onClick = { choosing = true },
                 )
-                RenderVideoOptions(options, update)
+                RenderVideoOptions(options, update, newSeed) { newSeed = it }
                 FoldRow(
                     stringResource(R.string.render_more_options),
                     listOfNotNull(
@@ -454,12 +454,6 @@ internal fun StudioRenderTab(
                         options = store.loadFor(d)
                     }
                     RenderSoundOptions(options, update)
-                    ChoiceRow(
-                        stringResource(R.string.render_group_play),
-                        listOf(stringResource(R.string.render_play_same), stringResource(R.string.render_play_new)),
-                        if (newSeed) 1 else 0,
-                        { newSeed = it == 1 },
-                    )
                     if (!selection.scope.isBatch) {
                         RenderLengthGroup(
                             length = length,
@@ -667,6 +661,8 @@ private val RenderLengthSaver =
 private fun RenderVideoOptions(
     options: ExportDefaults,
     update: (ExportDefaults) -> Unit,
+    newSeed: Boolean,
+    onNewSeed: (Boolean) -> Unit,
 ) {
     ChoiceRow(
         stringResource(R.string.render_shape),
@@ -686,6 +682,12 @@ private fun RenderVideoOptions(
         ExportFps.options.map { it.toString() },
         ExportFps.options.indexOf(options.fps),
         { update(options.copy(fps = ExportFps.options[it])) },
+    )
+    ChoiceRow(
+        stringResource(R.string.render_group_play),
+        listOf(stringResource(R.string.render_play_same), stringResource(R.string.render_play_new)),
+        if (newSeed) 1 else 0,
+        { onNewSeed(it == 1) },
     )
     ChoiceRow(
         stringResource(R.string.render_codec),

@@ -24,4 +24,10 @@
     <string name="render_more_options">More options</string>
     <string name="render_change_source">Choose the song and the look</string>
     <string name="render_current_look_named">%1$s, current look</string>
+    <string name="part_intro">Intro</string>
+    <string name="part_verse">Verse</string>
+    <string name="part_build">Build</string>
+    <string name="part_drop">Drop</string>
+    <string name="part_breakdown">Breakdown</string>
+    <string name="part_outro">Outro</string>
 </resources>

@@ -249,15 +249,24 @@ private fun CaptureNote(
     }
 }
 
+/**
+ * Whether anything was ever played. Read off the main thread, because the first read waits for the history's file, and
+ * saved, so coming back to the Player does not show its buttons disabled for a moment.
+ */
+@Composable
+private fun rememberHasHistory(viewModel: PlayerViewModel): Boolean {
+    val tick by viewModel.historyTick.collectAsStateWithLifecycle()
+    var any by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(tick) { any = withContext(Dispatchers.IO) { viewModel.recentlyPlayed().isNotEmpty() } }
+    return any
+}
+
 @Composable
 private fun NothingPlaying(
     viewModel: PlayerViewModel,
     onOpenLibrary: (() -> Unit)?,
 ) {
-    val tick by viewModel.historyTick.collectAsStateWithLifecycle()
-    // Off the main thread: the first read waits for the history's file.
-    var canResume by remember { mutableStateOf(false) }
-    LaunchedEffect(tick) { canResume = withContext(Dispatchers.IO) { viewModel.recentlyPlayed().isNotEmpty() } }
+    val canResume = rememberHasHistory(viewModel)
     Box(Modifier.padding(horizontal = ScreenMargin)) {
         Actions {
             Button(onClick = viewModel::resumeLastPlayed, enabled = canResume) {
@@ -287,10 +296,7 @@ private fun PlayerMenu(
     val sleep = viewModel.sleepTimerRemainingMs.collectAsStateWithLifecycle()
     // Derived: only running or stopped recomposes, not every timer tick.
     val sleeping by remember { derivedStateOf { sleep.value != null } }
-    val tick by viewModel.historyTick.collectAsStateWithLifecycle()
-    // Off the main thread: the first read waits for the history's file.
-    var canShuffle by remember { mutableStateOf(false) }
-    LaunchedEffect(tick) { canShuffle = withContext(Dispatchers.IO) { viewModel.recentlyPlayed().isNotEmpty() } }
+    val canShuffle = rememberHasHistory(viewModel)
     // Once Android stops showing the dialog, request() opens the app's Settings page instead, so
     // the item never silently does nothing.
     val micPermission =

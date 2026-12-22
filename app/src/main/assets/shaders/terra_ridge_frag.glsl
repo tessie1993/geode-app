@@ -13,7 +13,10 @@ out vec4 fragColor;
 //#include lib_scene_grade
 //#include lib_terra
 
-// Terrain Ridge: the range that turns out to be an eye.
+// Terrain Ridge: the range that breaks open on its own fractal heart.
+//
+// Fractal family: SPHERE INVERSION (a 3D Apollonian body, its plane section as
+// lace) in a land grown with faceted branching folds.
 //
 // One living land under one number, its CURVATURE (gBend):
 //
@@ -21,42 +24,49 @@ out vec4 fragColor;
 //   negative   the land curls up at the edges, closes overhead, and the far
 //              growths hang from the sky: the hollow world of a build
 //   positive   it goes through the other way, the ground drops off on every
-//              side, and it is a small planet seen from space. Its ridges part
-//              like lids, and the whole world is a single eye looking back
+//              side, and it is a small planet seen from space. Its crust tears
+//              open in turning arms over nested spheres inside spheres
 //
 // Nothing is cut or crossfaded between those: every point of the land is laid
-// out by azimuth and arc length round the foot of the eye (rgBend), and that
+// out by azimuth and arc length round the point under the flight (rgBend), and that
 // layout is defined, and smooth, for every curvature. The flight only slides
 // the pattern under it, so the planet rolls and the hollow turns.
 //
 // THE GROWTHS. What stands on the land is one branching fold (rgGrowth) read
-// at a different place in its space of forms at every station: a crowned
-// toadstool, a horned tree, a totem of rings, an ammonite, a crystal thicket,
-// an anemone, a gate, a lotus, and everything between two of those. No two in
-// sight are the same, each slides slowly into its neighbour's form, and its
-// foot is melded with the ground rather than stood on it.
+// at a different place in its space of forms at every station: a sphere flake,
+// a Pythagoras tree, an arch curve, a ringed Cantor column, a logarithmic
+// spiral, a snow crystal, a Cayley tree, a closing Sierpinski bud, and
+// everything between two of those. Their solids run between ball and
+// octahedron and their limbs between round and square. No two in sight are the
+// same, each slides slowly into its neighbour's form, and its foot is melded
+// with the ground rather than stood on it.
 //
 // THE LACE. One circle-inversion fractal in the plane (rgLace) is carved into
 // everything: along the ridges, round the ornaments, and, wrapped conformally
-// by log radius and angle, through the iris and the sky. It is cut off at the
+// by log radius and angle, through the sky. It is cut off at the
 // pixel, so closer always shows more and never sparkles.
 //
-// THE SEED. A carved ball turning in a carved ball round a burning core: the
+// THE HEART. The same inversion in space (rgHeart), cut to a ball inside the
+// planet: spheres packed between spheres, a burning octahedron at the middle.
+// Its one constant runs with the music, and all of it re-packs as that moves.
+//
+// THE SEED. A pierced solid turning in a pierced solid round a burning crystal: the
 // plain's sun, the middle of the hollow, the planet's moon.
 //
 // ---- audio ------------------------------------------------------------------
 //
-//   kick     a ring of raised ground runs out from under you (out from the
-//            pupil, on the planet)
-//   snare    the great eye blinks; every growth flexes its branches open
+//   kick     a ring of raised ground runs out from under you (over the
+//            planet's crust, out from the tear)
+//   snare    the tear snaps half shut; every growth flexes its branches open
 //   hats     light runs through the lace
-//   bass     the ridges stand up out of the hills; the pupil opens
+//   bass     the ridges stand up out of the hills; the heart re-packs
 //   mid      the growths sway, the Seed's windows widen
 //   chroma   each growth has one note of the twelve and glows while it sounds
 //   build    bar by bar: the land curls up, closes overhead, the growths branch
 //            again, the Seed swells, everything runs; the inks turn over with it
-//   drop     the world turns inside out into the planet and the eye opens
-//   section  picks the ink colours and how many petals iris and sky fold into
+//   drop     the world turns inside out into the planet and the crust tears open;
+//            from bar to bar the heart goes on into another packing
+//   section  picks the ink colours and how many arms the tear has and the sky folds into
 //
 // The curvature also wanders on its own slow clock, so a song with no marked
 // drop still travels between round, flat and hollow.
@@ -67,7 +77,7 @@ out vec4 fragColor;
 //   k1 TEXTURE  Carved Lace  bare smooth ink to fractal lace cut into everything
 //   k2 FLOW     Melting      land and growths stand still, or swim, sag and drip
 //   k3 TONE     Opal Glow    matt ink to glowing, colour-sliding opal
-//   k4 BUILD    Wake The Eye a flat land asleep to the eye planet wide open
+//   k4 BUILD    Split The World  a flat land asleep to a planet torn open
 //   k5 SPACE    World Curl   the closed hollow, through the plain, to a round world
 //
 // Speed is in uTime. Complexity (uMorph) adds a branching to the growths and
@@ -90,19 +100,24 @@ out vec4 fragColor;
 #define M_LAND 0
 #define M_GROWTH 1
 #define M_SEED 2
+#define M_HEART 3
 
 // ---- this frame -------------------------------------------------------------
 float gBend;     // curvature: < 0 hollow, 0 flat, > 0 planet
-float gWake;     // 0..1, how far the world has become the eye
+float gWake;     // 0..1, how far the world has become the planet
 float gCurl;     // 0..1, how far it has closed overhead
+float gShut;     // the same, and nothing once it has turned out into the planet
 float gFin;      // height of the travelling ridges
 float gFlow;     // the ridges' phase
 float gStir;     // how far the ground plane swims
 float gMelt;     // 0..1, how far things sag into one another
 float gKick;     // the kick's envelope
-float gBlink;    // the snare's, 1 = shut
-float gOpen;     // the great eye's lids, 0 shut
-float gPupil;
+float gSnap;     // the snare's
+float gOpen;     // how far the crust is torn, 0 whole
+float gRift;     // signed distance (about) to the tear's edge along the ground, inside < 0
+float gPack;     // the heart's one constant
+float gHeartR;   // its radius
+mat3 gHeartTurn;
 float gPetals;
 float gHue;
 float gMid;
@@ -113,9 +128,10 @@ float gBuds;     // the growths' size
 float gStep;     // the march's share of a height: less on steeper land
 float gFoot;     // the height the growths branch from
 float gTop;      // the land's own ceiling this frame
-vec2 gGaze;      // where the great eye sits, off the middle
+vec2 gGaze;      // where the tear's middle sits
 vec3 gSeed;      // where the Seed hangs
 float gSeedR;
+bool gNearSeed;   // this ray meets that bound
 float gSeedReach; // the Seed's bound, in its radii
 vec3 gSeedForm;  // the Seed: which solid, how much of it, window radius
 mat2 gSpinA;
@@ -123,12 +139,12 @@ mat2 gSpinB;
 
 // ---- what the last map() call found ------------------------------------------
 int gMat;
-vec3 gQ;         // the growth's nearest ornament's own space, or the Seed's
+vec3 gQ;         // the growth's nearest ornament's own space, the Seed's, or the heart's (nearest pass, log scale, 1 at the crystal)
 vec2 gLevel;     // how many branchings in, and ornament (1) or stem (0)
 float gId;       // the station's place in the space of forms
 float gMeld;     // 0..1, how much of the other of land and growth is in this point
 vec2 gPhase;     // the land's contour phase and its hill, at the last height read
-vec2 gG;         // arc-length ground position round the foot of the eye
+vec2 gG;         // arc-length ground position round the point under the flight
 
 mat2 rgRot(float a) {
     float c = cos(a);
@@ -210,18 +226,17 @@ vec2 rgPhase(vec2 xz) {
     return vec2(hill * 7.5 - gFlow, hill);
 }
 
-/** Signed distance (about) to the great eye's lid line: an almond whose height is the opening. */
-float rgLid(vec2 g) {
-    vec2 q = abs(g - gGaze);
-    float w = 2.05;
-    float o = max(gOpen * 1.35, 0.02);
-    // Two circle arcs meeting at the corners.
-    float r = (w * w + o * o) / (2.0 * o);
-    float d = length(vec2(q.x, q.y + r - o)) - r;
-    return clamp(d, -2.0, 6.0);
+/** Signed distance (about) to the edge of the tear: arms that wind round its middle, turning. */
+float rgTear(vec2 g) {
+    vec2 q = g - gGaze;
+    float r = length(q);
+    float n = 3.0 + mod(gPetals, 3.0);
+    float a = atan(q.y, q.x);
+    float reach = 1.60 + 0.42 * cos(n * a + 1.7 * r - terraTime() * 0.45) + 0.16 * cos((n + 1.0) * a - 3.0 * r + terraTime() * 0.7);
+    return clamp((r - reach * gOpen * 1.15) * 0.6, -1.0, 4.0);
 }
 
-/** The land's height at ground offset g, with the kick's ring and the great eye let into it. Leaves gPhase. */
+/** The land's height at ground offset g, with the kick's ring and the tear's swollen lips. Leaves gPhase and gRift. */
 float rgLand(vec2 g) {
     vec2 f = rgPhase(g + uCamPos.xz);
     gPhase = f;
@@ -230,20 +245,17 @@ float rgLand(vec2 g) {
     float s = length(g);
     float ring = gKick <= 0.001 ? 0.0 : mix(0.3, 0.45, gCurl) * terraShock(s, min(gKick, 1.0), mix(16.0, 5.0, gWake), 1.1);
     if (gWake > 0.01) {
-        float lid = rgLid(g);
-        // The range draws back into lids: two swollen folds round the opening, wild country beyond.
-        vec2 fold = (vec2(lid) - vec2(0.28, 0.85)) * vec2(3.4, 3.6);
+        gRift = rgTear(g);
+        // The range draws back from the tear: two swollen folds round it, wild country beyond.
+        vec2 fold = (vec2(gRift) - vec2(0.16, 0.55)) * vec2(5.0, 4.6);
         fold = exp(-fold * fold);
-        float wild = smoothstep(0.7, 2.0, lid);
-        float eye = -0.12 + 0.10 * smoothstep(1.3, 0.0, length(g - gGaze));
-        float lidH = mix(eye, mix(0.30 * fold.x + 0.16 * fold.y, h * 0.8, wild), smoothstep(-0.04, 0.12, lid));
-        h = mix(h, lidH, gWake);
+        h = mix(h, mix(0.26 * fold.x + 0.16 * fold.y, h * 0.8, smoothstep(0.45, 1.3, gRift)), gWake);
     }
     return h + ring;
 }
 
 /**
- * The Seed: a carved ball turning inside a carved ball round a burning core. Each shell is pierced at the
+ * The Seed: a carved ball turning inside a carved ball round a burning crystal. Each shell is pierced at the
  * twelve points of the icosahedron, found by folding space through its mirror planes, and drifts between
  * ball, dodecahedron and icosahedron; the windows widen with the mids until only a lattice is left.
  */
@@ -252,7 +264,7 @@ float rgSeedDist(vec3 p) {
     const vec3 five = vec3(0.525731, 0.0, 0.850651);
     const vec3 three = vec3(0.0, 0.356822, 0.934172);
     vec3 p0 = p;
-    float d = length(p) - 0.27;
+    float d = (dot(abs(p.yzx * mat3(0.8, 0.6, 0.0, -0.6, 0.8, 0.0, 0.0, 0.0, 1.0)), vec3(0.57735)) - 0.24) * 1.1;
     float k = 1.0;
     for (int i = 0; i < 2; i++) {
         p.xz = gSpinA * p.xz;
@@ -269,6 +281,8 @@ float rgSeedDist(vec3 p) {
         float shell = max(abs(solid) - 0.05, -off);
         float lip = length(vec2(off - 0.02, solid)) - 0.07;
         d = min(d, min(shell, lip) * k);
+        // The ball within reaches no further than 0.8.
+        if (length(p0) - 0.8 > d) break;
         p = p.yzx / 0.58;
         k *= 0.58;
     }
@@ -282,6 +296,29 @@ float rgSeedDist(vec3 p) {
     return d * 0.9;
 }
 
+/**
+ * The heart: space folded into one cell and turned inside out through a sphere, over and over, cut to a ball;
+ * what is solid is each generation's floor. p in units of its radius. Leaves gQ.
+ */
+float rgHeart(vec3 p) {
+    vec3 z = p * 2.9 + vec3(1.0, 0.86, 1.0);
+    float k = 1.0;
+    float near = 1e3;
+    for (int i = 0; i < 6; i++) {
+        z = 2.0 * fract(0.5 * z + 0.5) - 1.0;
+        float r2 = max(dot(z, z), 1e-3);
+        near = min(near, r2);
+        float m = gPack / r2;
+        z *= m;
+        k *= m;
+    }
+    float r = length(p);
+    float d = max(0.27 * min(abs(z.y), length(z.xz)) / (k * 2.9) - 0.002, r - 1.0);
+    float crystal = dot(abs(p), vec3(0.57735)) - 0.20;
+    gQ = vec3(sqrt(near), log(k), step(crystal, d));
+    return min(d, crystal);
+}
+
 // ---- the growths ------------------------------------------------------------
 //
 // The space of forms: eight recipes for one fold, met in this order round a
@@ -290,14 +327,14 @@ float rgSeedDist(vec3 p) {
 //   B: the turn about the branch, the next one's scale, the stem's radius, the ornament's ring radius
 //   C: the ornament's own radius, its flattening, and how far off the mirror planes across x and z stand (0: a full fold)
 const vec4 RG_A[8] = vec4[8](
-    vec4(0.00, 1.15, 0.00, 0.80),    // crowned toadstool
-    vec4(0.10, 0.80, 0.00, 0.48),    // horned tree
-    vec4(0.62, 0.95, 0.00, -0.75),   // gate
-    vec4(0.00, 0.85, 0.00, 0.20),    // totem of rings
-    vec4(0.34, 0.62, 0.00, 0.86),    // ram's horns
-    vec4(0.36, 0.62, 0.30, 0.12),    // crystal thicket
-    vec4(0.00, 0.80, 0.00, 1.02),    // anemone
-    vec4(0.44, 0.50, 0.44, -0.52));  // closing lotus
+    vec4(0.00, 1.15, 0.00, 0.80),    // sphere flake
+    vec4(0.10, 0.80, 0.00, 0.48),    // Pythagoras tree
+    vec4(0.62, 0.95, 0.00, -0.75),   // arch curve
+    vec4(0.00, 0.85, 0.00, 0.20),    // ringed column
+    vec4(0.34, 0.62, 0.00, 0.86),    // logarithmic spiral
+    vec4(0.36, 0.62, 0.30, 0.12),    // snow crystal
+    vec4(0.00, 0.80, 0.00, 1.02),    // Cayley tree
+    vec4(0.44, 0.50, 0.44, -0.52));  // closing Sierpinski bud
 const vec4 RG_B[8] = vec4[8](
     vec4(0.80, 0.46, 0.13, 0.00),
     vec4(0.90, 0.68, 0.15, 0.00),
@@ -317,6 +354,9 @@ const vec4 RG_C[8] = vec4[8](
     vec4(0.18, 1.30, 0.00, 0.00),
     vec4(0.24, 0.60, 60.0, 60.0));
 
+/** How far a branch and all that grows from it ever reach from its root, for each form and its way to the next. */
+const float RG_REACH[8] = float[8](2.12, 2.56, 2.45, 2.11, 2.02, 1.82, 2.27, 2.27);
+
 // The recipe in hand. A ray stays beside one station for many steps, so it is looked up when the station changes.
 float gForm = -1.0;
 vec4 gA;
@@ -325,6 +365,7 @@ vec4 gC;
 mat2 gTilt;
 float gReach;
 mat2 gTurn;
+float gFacet;    // 0 round solids and limbs, 1 octahedra and square bars
 
 void rgRecipe(float form) {
     gForm = form;
@@ -336,10 +377,15 @@ void rgRecipe(float form) {
     gA = mix(RG_A[i0], RG_A[i1], f);
     gB = mix(RG_B[i0], RG_B[i1], f);
     gC = mix(RG_C[i0], RG_C[i1], smoothstep(0.495, 0.505, form - at));
-    gReach = min(length(gA.xyz) / (1.0 - gB.y), 3.4) + 0.5;
-    gTilt = rgRot(gA.w + 0.22 * gBlink + 0.10 * sin(t * 0.6 + form * 4.0) * (0.5 + gMid));
+    gReach = RG_REACH[i0] + 0.1;
+    gTilt = rgRot(gA.w + 0.22 * gSnap + 0.10 * sin(t * 0.6 + form * 4.0) * (0.5 + gMid));
+    gFacet = 0.62 + 0.38 * sin(form * 2.36 + 2.2);
     gTurn = rgRot(-gB.x - 0.12 * sin(t * 0.37 + form));
 }
+
+/** How far round and how high each form and its way to the next ever reach, swaying included. */
+const vec2 RG_SIZE[8] = vec2[8](vec2(1.25, 2.15), vec2(1.40, 2.60), vec2(1.20, 2.55), vec2(1.80, 2.15),
+                                vec2(1.80, 1.75), vec2(1.45, 1.90), vec2(1.70, 1.90), vec2(1.70, 2.10));
 
 /**
  * One growth in its own space, its foot at the origin, about 1.5 round and up to 2.6 tall: a stem, an
@@ -360,11 +406,14 @@ float rgGrowth(vec3 p, float form, float levels) {
     // Spawn: the growth divides, two halves drawing apart.
     if (uSpawn > 0.0) p.x = sqrt(p.x * p.x + 0.01) - 0.75 * min(uSpawn, 1.0);
 
-    // The first fold is about the axis itself, so horns, gates and buds come as pairs and fours.
-    p.xz = abs(p.xz);
+    // The first fold is about the axis itself, in thirds, so arches, spirals and buds come as triads and sixes.
+    const vec2 third = vec2(0.8660254, -0.5);
+    p.z = abs(p.z);
+    p.xz -= 2.0 * min(0.0, dot(p.xz, third)) * third;
+    p.z = abs(p.z);
     vec3 end = A.xyz;
     float inv = 1.0 / dot(end, end);
-    float meld = 0.12 + 0.30 * gMelt;
+    float meld = 0.12 - 0.07 * gFacet + 0.30 * gMelt;
     float k = 1.0;
     float d = 1e3;
     for (int i = 0; i < 7; i++) {
@@ -372,9 +421,12 @@ float rgGrowth(vec3 p, float form, float levels) {
         if (w <= 0.0) break;
         // The first stem runs on down into the ground.
         float u = clamp(dot(p, end) * inv, i == 0 ? -1.3 : 0.0, 1.0);
-        float stem = length(p - end * u) - B.z * (1.15 - 0.45 * max(u, 0.0)) * w;
+        vec3 sp = abs(p - end * u);
+        float stem = mix(length(sp), max(sp.x, max(sp.y, sp.z)), 0.8 * gFacet) - B.z * (1.15 - 0.45 * max(u, 0.0)) * w;
         vec3 q = p - end;
-        float orn = (length(vec2(length(q.xz) - B.w, q.y * C.y)) - C.x * w) / max(1.0, 0.72 * C.y);
+        // A ball or a ring of round section, or the octahedron or the diamond-cut ring standing in it.
+        vec2 rim = vec2(mix(length(q.xz), 0.75 * (abs(q.x) + abs(q.z)), gFacet) - B.w, q.y * C.y);
+        float orn = (mix(length(rim), 0.75 * (abs(rim.x) + abs(rim.y)), gFacet) - C.x * w) / max(1.0, 0.72 * C.y);
         float e = min(stem, orn) * k;
         if (e < d) {
             gQ = q / (C.x + B.w);
@@ -416,25 +468,29 @@ float rgMap(vec3 p) {
     vec2 q = (lp - 0.8 * (vec2(id, fract(id * 17.3)) - 0.5)) / pack;
     vec2 gc = g - q;
     float s = length(gc);
-    // They sink out of the flight's way and into the great eye, and grow again behind it.
+    // They sink out of the flight's way and into the tear, and grow again behind it.
     float size = gBuds * (1.0 + 0.25 * fract(id * 31.7)) * mix(1.0, 0.70, gWake);
     size *= 1.0 + 0.45 * mix(uFrontLayer, uBackLayer, smoothstep(5.0, 13.0, s));
-    size = min(size, 1.25) * smoothstep(mix(1.2, 1.7, gWake), mix(3.4, 2.6, gWake), s) * smoothstep(RG_FAR, RG_FAR * 0.72, s);
-    float bound = size > 0.05 ? max(length(q) - 1.65 * size, length(vec3(q, h - gFoot - 0.85 * size)) - 1.85 * size) : 1e3;
+    size = min(size, 1.25) * smoothstep(mix(1.2, 2.0, gWake), mix(3.4, 2.9, gWake), s) * smoothstep(RG_FAR, RG_FAR * 0.72, s);
+    float form = mod(row + 3.0 * col + 0.45 * id + 0.02 * terraTime(), 8.0);
+    vec2 reach = RG_SIZE[int(form) & 7] * size + vec2(0.3 * gMelt + 0.75 * uSpawn, 0.0);
+    float bound = size > 0.05 ? max(length(q) - reach.x, h - gFoot - reach.y) : 1e3;
 
     // The land, unless this is clear above it. The growths root at one depth instead of asking for the ground
     // under their own foot, a second reading of the field at every step beside one.
     float d = h > gTop + 0.3 ? h - gTop : (h - rgLand(g)) * gStep;
+    // The tear goes straight down through the crust, and under the crust is the heart.
+    if (gOpen > 0.01 && h < gTop + 0.3) d = max(d, max(-gRift, -(h + 0.45)));
 
     // Past the station's own growth, no further than just over the border.
     float edge = max(min(0.5 * RG_COLUMN - abs(lp.x), 0.5 * RG_STATION - abs(lp.y)), 0.0) / pack + 0.35;
     float crowd = min(edge, bound);
-    if (bound < 0.15) {
-        float form = mod(row + 3.0 * col + 0.45 * id + 0.02 * terraTime(), 8.0);
-        float c = rgGrowth(vec3(q.x, h - gFoot, q.y) / size, form, gLevels - 1.6 * smoothstep(4.0, 12.0, s)) * size;
+    float k = (0.30 + 0.45 * gMelt) * size;
+    // Out of reach of its foot's meld it changes nothing.
+    if (bound < min(0.08, d + k)) {
+        float c = rgGrowth(vec3(q.x, h - gFoot, q.y) / size, form, gLevels - (1.6 + gShut) * smoothstep(4.0 - 0.8 * gShut, 12.0 - 3.0 * gShut, s)) * size;
         gId = form;
         // Melded at the foot: the inks run into each other there.
-        float k = (0.30 + 0.45 * gMelt) * size;
         gMeld = clamp(0.5 - 0.5 * abs(c - d) / k, 0.0, 0.5);
         if (c < d) gMat = M_GROWTH;
         d = rgSmin(d, c, k);
@@ -443,8 +499,24 @@ float rgMap(vec3 p) {
     d = min(d, max(crowd, h - RG_TOP));
     d *= sc;
 
-    float sd = length(p - gSeed) - gSeedReach * gSeedR;
-    if (sd < 0.3) sd = rgSeedDist((p - gSeed) / gSeedR) * gSeedR * 0.8;
+    if (gOpen > 0.01) {
+        vec3 c = p + vec3(0.0, 1.0 / gBend, 0.0);
+        float hd = length(c) - gHeartR;
+        if (hd < min(d, 0.05)) {
+            vec3 land = gQ;
+            hd = rgHeart(gHeartTurn * c / gHeartR) * gHeartR;
+            if (hd > d) gQ = land;
+        }
+        if (hd < d) {
+            d = hd;
+            gMat = M_HEART;
+            gMeld = 0.0;
+        }
+    }
+
+    // The Seed, only for a ray that meets its ball, and its folds only where nothing else is nearer than that.
+    float sd = gNearSeed ? length(p - gSeed) - gSeedReach * gSeedR : 1e3;
+    if (sd < min(d, 0.06)) sd = rgSeedDist((p - gSeed) / gSeedR) * gSeedR * 0.8;
     if (sd < d) {
         d = sd;
         gMat = M_SEED;
@@ -491,28 +563,6 @@ vec3 rgLace(vec2 p, float px) {
     return vec3((1.0 - smoothstep(wide, wide + 1.5 * px + 0.006, d)) * min(wide * 2.0 / max(px, 1e-4), 1.0), sqrt(trap), deep / 6.0);
 }
 
-/** The great iris: q in iris radii, lace read by log radius and angle, so its cells stay square and the pupil has no floor. */
-vec3 rgIris(vec2 q, vec3 lace) {
-    float r = max(length(q), 1e-3);
-    float a = atan(q.y, q.x);
-    float t = terraTime();
-    float n = gPetals + 3.0;
-    // Petals fold the angle; the fibres shear along the radius so the iris turns inside itself.
-    float u = clamp((r - gPupil) / (1.0 - gPupil), 0.0, 1.0);
-    float pet = 0.5 + 0.5 * cos(a * n + 2.5 * sin(u * 4.0 - t * 0.5));
-    float fib = 0.5 + 0.5 * sin(a * n * 5.0 + 9.0 * u + 3.0 * pet);
-    float rings = 0.5 + 0.5 * cos(TERRA_TAU * (u * 1.5 + 0.35 * pet) - t * 1.2);
-    float lr = log(r / gPupil);
-    float arm = 0.5 + 0.5 * cos(a * 3.0 + lr * 5.0 + t * 1.6);
-    vec3 c = mix(rgInk(0.05 + 0.25 * u), rgInk(0.52 + 0.2 * pet), rings);
-    c *= 0.50 + 0.70 * fib * (0.4 + 0.6 * pet);
-    c = mix(c, rgInk(0.80 + 0.5 * lace.y) * 1.5, lace.x * gLaceAmt * 0.85);
-    c += rgInk(0.15) * exp(-u * 7.0) * 1.1;
-    c *= 1.0 - 0.85 * smoothstep(0.86, 1.0, r);
-    vec3 well = rgInk(0.6 - lr * 0.15) * (pow(arm * (0.5 + 0.5 * cos(lr * 9.0 + t * 2.2)), 1.6) * 1.3 + 0.8 * lace.x * arm) * smoothstep(-3.4, -0.4, lr);
-    return mix(well, c, smoothstep(gPupil - 0.03, gPupil + 0.02, r));
-}
-
 /**
  * The sky: rings of colour spreading from `ax`, folded into rays and overlaid with the lace, faint over the
  * plain and a full mandala round the planet. px: a pixel's angle.
@@ -556,7 +606,7 @@ void main() {
     float bass = clamp(0.6 * sndLevel(SND_BASS_ATT) + 0.4 * SND_BASS_PRESENCE, 0.0, 1.2);
     gMid = clamp(sndLevel(SND_MID_ATT) * min(en, 1.5), 0.0, 1.3);
     gKick = clamp(sndShaped(SND_KICK_ENV) * en, 0.0, 1.5);
-    gBlink = clamp(sndShaped(SND_SNARE_ENV) * en, 0.0, 1.0);
+    gSnap = clamp(sndShaped(SND_SNARE_ENV) * en, 0.0, 1.0);
     float hat = clamp(sndShaped(SND_HAT_ENV) * en, 0.0, 1.5);
 
     // Where the world is between hollow, flat and planet.
@@ -574,11 +624,14 @@ void main() {
     if (state == 3.0) curl = 1.0 - smoothstep(0.1, 0.7, bars);
     gCurl = clamp(curl + max(-kCurl, 0.0) - max(kCurl, 0.0) * curl, 0.0, 1.0);
     gWake = clamp(max(gSong.drop * (1.0 + min(kWake, 0.0)), max(1.3 * kWake - 0.1, 0.0)), 0.0, 1.0);
+    gShut = gCurl * (1.0 - gWake);
     float wake = gWake * gWake * (3.0 - 2.0 * gWake);
     float planet = RG_PLANET * (1.0 - 0.25 * kCurl);
     // Between builds the plain never rests: it heaves up into a round world's shoulder and sinks into a bowl.
     float heave = sin(t * 0.36) * 0.75 + 0.25 * sin(t * 0.13);
     gBend = mix(mix(0.030 + 0.058 * heave + 0.13 * max(kCurl, 0.0), -0.125 - 0.035 * breath, gCurl), 1.0 / planet, wake);
+
+    gHeartR = max(1.0 / max(gBend, 0.05) - 0.12, 0.5);
 
     gStir = 0.25 + 1.5 * kFlow * kFlow + 0.375;
     gFlow = t * 0.10;
@@ -595,15 +648,22 @@ void main() {
     gPetals = 5.0 + floor(gSong.sectionSeed * 4.0);
     gHue = 0.11 + 0.03 * sin(t * 0.031) + 0.13 * (gSong.sectionSeed - 0.5) + 0.03 * gSong.evolve + 0.055 * climb
          + (state == 3.0 ? 0.035 * bars : 0.0);
-    gOpen = gWake * (1.0 - 0.85 * smoothstep(0.35, 0.9, gBlink)) * (0.86 + 0.14 * sin(t * 0.4)) * (1.0 + 0.3 * max(kWake, 0.0));
-    gPupil = clamp(0.22 + 0.26 * bass * min(en, 1.6), 0.18, 0.62);
+    gOpen = gWake * (1.0 - 0.45 * smoothstep(0.2, 0.9, gSnap)) * (0.86 + 0.14 * sin(t * 0.4)) * smoothstep(0.4, 1.0, gWake) * (1.0 + 0.3 * max(kWake, 0.0));
+    // Its packing drifts, every bar of the drop goes on into another, and the bass presses it.
+    float bar = state == 3.0 ? bars : 0.0;
+    gPack = 1.10 + 0.13 * sin(t * 0.33 + 1.6 * bar) + 0.11 * bass * min(en, 1.6);
+    gHeartTurn = mat3(1.0);
+    gHeartTurn[0].xz = rgRot(t * 0.23)[0];
+    gHeartTurn[2].xz = rgRot(t * 0.23)[1];
+    float roll = 0.6 + 0.25 * sin(t * 0.21);
+    gHeartTurn = mat3(1.0, 0.0, 0.0, 0.0, cos(roll), sin(roll), 0.0, -sin(roll), cos(roll)) * gHeartTurn;
     gGaze = 0.30 * vec2(sin(t * 0.43), cos(t * 0.31));
     gSpinA = rgRot(t * 0.45);
     gSpinB = rgRot(t * 0.31 + 1.0);
-    gSeedForm = vec3(0.5 + 0.5 * sin(t * 0.37), 0.5 + 0.5 * sin(t * 0.29 + 1.0), 0.33 + 0.06 * sin(t * 0.41) + 0.10 * min(gMid, 1.0) + 0.05 * gKick + 0.09 * breath);
+    gSeedForm = vec3(0.5 + 0.5 * sin(t * 0.37), 0.5 + 0.5 * sin(t * 0.29 + 1.0), 0.43 + 0.06 * sin(t * 0.41) + 0.10 * min(gMid, 1.0) + 0.05 * gKick + 0.09 * breath);
     gSeedReach = uLife > 0.0 ? 2.4 : 1.45;
 
-    // The eye. Flat and hollow it flies forward; for the planet it climbs, tips over and looks straight down.
+    // The camera. Flat and hollow it flies forward; for the planet it climbs, tips over and looks straight down.
     vec3 ro;
     vec3 rd;
     float narrow = min(uSceneView.x, 1.0);
@@ -636,14 +696,15 @@ void main() {
     vec3 os = ro - gSeed;
     float sb = dot(os, rd);
     float miss = sqrt(max(dot(os, os) - sb * sb, 0.0)) / gSeedR;
-    if (miss < gSeedReach && sb < 0.0) {
+    gNearSeed = miss < gSeedReach && sb < 0.0;
+    if (gNearSeed) {
         float half_ = gSeedR * sqrt(gSeedReach * gSeedReach - miss * miss);
         vec2 ball = vec2(max(-sb - half_, 0.0), -sb + half_);
         span = span.x < span.y ? vec2(min(span.x, ball.x), max(span.y, ball.y)) : ball;
     }
 
     // One loop and one reading of the map in the whole shader: it marches, reads the hit once more on the
-    // surface itself, then takes the normal's four taps.
+    // surface itself, then steps aside three times for the normal.
     float hitT = -1.0;
     float used = 0.0;
     float tt = span.x;
@@ -653,6 +714,7 @@ void main() {
     vec3 n = vec3(0.0);
     vec3 at = ro + rd * tt;
     float eps = 0.0;
+    float dHit = 0.0;
     int mat = M_LAND;
     vec3 lq = vec3(0.0);
     vec2 g = vec2(0.0);
@@ -664,9 +726,8 @@ void main() {
         for (int i = 0; i < RG_MAX_STEPS + 6; i++) {
             float d = rgMap(at);
             if (tap >= 0) {
-                vec3 k = 2.0 * vec3(float(((tap + 3) >> 1) & 1), float((tap >> 1) & 1), float(tap & 1)) - 1.0;
-                n += k * d;
-                if (++tap > 3) break;
+                n[tap] = d - dHit;
+                if (++tap > 2) break;
             } else if (hitT > 0.0) {
                 mat = gMat;
                 lq = gQ;
@@ -676,8 +737,9 @@ void main() {
                 id = gId;
                 meld = gMeld;
                 tap = 0;
-                eps = 0.5773 * (0.0015 * hitT + 0.003);
-            } else if (d < 1.5 * terraEps(tt) + 0.002 * max(tt - 8.0, 0.0)) {
+                eps = 0.0022 * hitT + 0.004;
+                dHit = d;
+            } else if (d < (1.5 + 1.5 * gShut) * terraEps(tt) + 0.002 * max(tt - 8.0, 0.0)) {
                 // Close enough, or through a ridge: back to the crossing, so the stripes' edges run clean.
                 tt = d < 0.0 && dPrev > 0.0 ? terraRefine(tPrev, dPrev, tt, d) : tt + d;
                 hitT = tt;
@@ -685,13 +747,13 @@ void main() {
                 used = float(i);
                 tPrev = tt;
                 dPrev = d;
-                tt += max(d * (1.0 + 0.025 * tt), 0.006 + 0.004 * tt);
+                tt += max(d * (1.0 + (0.025 + 0.050 * gShut) * tt), 0.006 + 0.004 * tt);
                 if (tt > span.y) break;
                 // Out of budget creeping along a slope: shade what it was creeping along.
-                if (float(i) + 1.0 >= min(uSteps, float(RG_MAX_STEPS))) hitT = tt;
+                if (float(i) + 1.0 >= min(uSteps, mix(float(RG_MAX_STEPS), 60.0, gShut))) hitT = tt;
             }
             at = ro + rd * tt;
-            if (tap >= 0) at += eps * (2.0 * vec3(float(((tap + 3) >> 1) & 1), float((tap >> 1) & 1), float(tap & 1)) - 1.0);
+            if (tap >= 0) at[tap] += eps;
         }
         n = normalize(n + vec3(0.0, 1e-7, 0.0));
     }
@@ -699,7 +761,9 @@ void main() {
     // The sky behind and the sky in what is wet: one site, read twice where something was hit.
     vec3 sky = vec3(0.0);
     vec3 seen = vec3(0.0);
-    for (int i = hitT > 0.0 ? 0 : 1; i < 2; i++) {
+    // Closed overhead there is no sky to see or to reflect: only the Seed goes on holding it.
+    bool shut = gShut > 0.98 && hitT > 0.0;
+    for (int i = shut && mat != M_SEED ? 2 : (hitT > 0.0 ? 0 : 1); i < (shut ? 1 : 2); i++) {
         vec3 c = rgSky(i == 0 ? reflect(rd, n) : rd, ax, i == 0 ? 0.05 : px);
         if (i == 0) seen = c;
         else sky = c;
@@ -716,29 +780,26 @@ void main() {
         // Where the lace is read: along the ridges, round the ornaments, over the Seed. One reading for all three.
         vec2 lu;
         float lk;
-        vec2 e = (g - gGaze) / 1.18 - 0.10 * vec2(sin(t * 0.9), cos(t * 0.7));
-        float er = length(e);
         float around = atan(lq.z, lq.x);
-        if (mat == M_LAND && gWake > 0.5 && er < 1.1) {
-            lk = 4.0 * (gPetals + 3.0) / TERRA_TAU;
-            lu = vec2(atan(e.y, e.x), log(max(er, 1e-3)) - 0.09 * t) * lk;
-            lk /= 1.18 * max(er, 0.02);
-        } else if (mat == M_LAND) {
+        if (mat == M_LAND) {
             lu = (g + uCamPos.xz) * 2.0;
             lk = 2.0;
         } else if (mat == M_GROWTH) {
             // Latitude and longitude, six cells round; stems wind it up their length.
             lu = vec2(around * 4.0 / TERRA_TAU * 2.0, (length(lq) < 3.0 ? atan(lq.y, length(lq.xz)) * 2.2 : lq.y) + id);
             lk = 3.4 * pow(1.55, lev.x);
+        } else if (mat == M_HEART) {
+            vec3 c = gHeartTurn * (p + vec3(0.0, 1.0 / gBend, 0.0));
+            lu = (c.xz + c.y * vec2(0.62, -0.41)) * 2.4;
+            lk = 3.0;
         } else {
             lu = vec2(around * 4.0 / TERRA_TAU * 3.0, atan(lq.y, length(lq.xz)) * 3.0);
             lk = 3.4 / gSeedR;
         }
         vec3 lace = rgLace(lu, foot * lk);
         // Carved: the lines sink, so the light catches one lip of each.
-        float lid = gWake > 0.01 ? rgLid(g) : 9.0;
-        // The lids stay plain, a frame for the eye.
-        float cut_ = lace.x * min(gLaceAmt, 1.0) * (mat == M_LAND ? mix(1.0, smoothstep(0.5, 1.4, lid), gWake) : 1.0);
+        float rift = gWake > 0.01 ? rgTear(g) : 9.0;
+        float cut_ = lace.x * min(gLaceAmt, 1.0);
         n = normalize(n + 0.35 * cut_ * (l - n * dot(l, n)));
 
         float dif = max(dot(n, l), 0.0);
@@ -751,10 +812,9 @@ void main() {
 
         // The land's ink, on its own and under the feet of the growths.
         float phi = f.x;
-        float inEye = 0.0;
         if (gWake > 0.01) {
-            phi = mix(phi, lid * 2.2 - gFlow, gWake * (1.0 - smoothstep(0.7, 1.8, lid)));
-            inEye = mat == M_LAND ? gWake * (1.0 - smoothstep(-0.02, 0.03, lid)) : 0.0;
+            // Down the torn wall the bands run on as strata.
+            phi = mix(phi, rift * 3.4 - gFlow - 5.0 * min(rgBend(p).y + 0.02, 0.0), gWake * (1.0 - smoothstep(0.5, 1.4, rift)));
         }
         float c = 0.5 + 0.5 * cos(TERRA_TAU * phi);
         float turn = floor(phi + 0.5);
@@ -776,16 +836,6 @@ void main() {
             base *= mix(1.0, 0.80 + 0.35 * lace.y, min(gLaceAmt, 1.0) * ridge);
             emit += inlay * cut_ * laceLit * (1.0 - 0.75 * ridge);
             mirror = 0.12 + 1.1 * (1.0 - smoothstep(0.30, 0.42, c)) * (1.0 - 0.7 * cut_);
-            if (inEye > 0.001) {
-                vec3 white = mix(vec3(0.93, 0.90, 0.86), rgInk(0.95), 0.18 + 0.5 * smoothstep(1.1, 1.9, er));
-                white = mix(white, rgInk(0.02), 0.5 * lace.x * gLaceAmt * smoothstep(1.05, 1.7, er));
-                vec3 eye = mix(rgIris(e, lace), white, smoothstep(0.97, 1.02, er));
-                float shade = smoothstep(0.0, -0.35, lid);
-                base = mix(base, eye * (0.35 + 0.65 * shade), inEye);
-                emit = mix(emit, eye * (0.35 + 0.4 * max(gSheen - 1.0, 0.0)) * (1.0 - smoothstep(0.9, 1.0, er)), inEye);
-                gloss = mix(gloss, 1.4, inEye);
-                mirror *= 1.0 - inEye;
-            }
         } else if (mat == M_GROWTH) {
             // Ink by the place in the space of forms and by how many branchings in: roots dark, tips bright.
             float own = id * 0.31 + 0.06 * lev.x;
@@ -800,6 +850,19 @@ void main() {
             emit = rgInk(own + 0.45 + 0.2 * lace.y) * lev.y * (0.40 * note * (0.4 + 0.6 * lace.x) + laceLit * 0.6 * cut_ + 0.10 * tipness);
             base = mix(base, landInk, meld);
             gloss = 1.0;
+        } else if (mat == M_HEART) {
+            // Ink by how near each point came to a sphere's middle, contour stripes by how far space was blown up there.
+            float shell_ = lq.x;
+            float stripe = 0.5 + 0.5 * cos(TERRA_TAU * (lq.y * 0.55 + 1.4 * shell_) - t * 0.9);
+            base = mix(rgInk(0.10 + 0.75 * shell_), rgInk(0.58 + 0.12 * lq.y), stripe) * (0.12 + 0.95 * shell_ * shell_);
+            base = mix(base, rgInk(0.95 + 0.4 * lace.y) * 1.2, cut_ * 0.55);
+            // Lit from within: hotter the deeper you look.
+            float deep = 1.0 - clamp(length(p + vec3(0.0, 1.0 / gBend, 0.0)) / gHeartR, 0.0, 1.0);
+            emit = rgInk(0.16 + 0.3 * deep) * (0.45 * deep * shell_ + 0.35 * pow(stripe, 6.0) * (0.4 + hat) + 0.5 * gKick * deep)
+                 + rgInk(0.95 + 0.4 * lace.y) * cut_ * laceLit * 0.6;
+            if (lq.z > 0.5) emit = rgInk(0.80 + 0.5 * ndv) * (0.35 + 0.8 * ndv * ndv + 0.5 * gKick);
+            mirror = 0.35;
+            gloss = 1.1;
         } else {
             float r = length(lq);
             // Opal: hue by angle and depth, so it never shows one colour, over a core that burns.
@@ -807,7 +870,7 @@ void main() {
             base = rgInk(0.93 + 0.52 * ndv + drift) * 0.85 + 0.08;
             base = mix(base, rgInk(0.80 + 0.4 * lace.y) * 1.2, cut_ * 0.8);
             emit = rgInk(1.35 - 0.5 * ndv + drift) * (0.20 + 0.22 * gMid + 0.34 * gCurl)
-                 + mix(rgInk(0.80), vec3(1.0, 0.9, 0.7), 0.5) * smoothstep(0.62, 0.28, r) * 1.7
+                 + rgInk(0.80 + 0.5 * ndv) * smoothstep(0.62, 0.28, r) * 1.2
                  + rgInk(0.80 + 0.4 * lace.y) * cut_ * (0.2 + laceLit);
             mirror = 0.7;
             gloss = 1.4;
@@ -822,6 +885,7 @@ void main() {
         col += film * gloss * gSheen * (0.55 * fre + 0.22 * max(gSheen - 1.0, 0.0));
         col *= mix(0.92, 1.0, min(gSheen, 1.0));
         // Wet things hold the sky; the grooves between the ridges are full of it.
+        if (mat != M_SEED) mirror *= 1.0 - smoothstep(0.35, 0.98, gShut);
         col += seen * mirror * (0.25 + 0.75 * fre) * min(gSheen, 1.3);
         col += sunCol * spec * gloss * 0.7 * min(gSheen, 1.5);
         col *= ao;
@@ -829,7 +893,7 @@ void main() {
         if (gCurl > 0.0 && mat != M_SEED) col += base * rgInk(0.05) * gCurl * 2.6 / (1.0 + 0.10 * dot(toSeed, toSeed));
 
         float haze = 1.0 - exp(-pow(hitT * mix(0.055, 0.035, gCurl) / gTerraReach, 1.6));
-        col = mix(col, mix(sky, rgInk(0.82) * 0.4, 0.5 * gCurl), haze * (1.0 - wake));
+        col = mix(col, mix(sky, rgInk(0.82) * 0.34, smoothstep(0.0, 0.98, gShut)), haze * (1.0 - wake));
     }
     // The Seed's glow, and the planet's thin air.
     col += rgInk(0.08) * exp(-max(miss - 0.9, 0.0) * 2.6) * step(sb, 0.0) * (0.16 + 0.24 * gCurl + 0.16 * gKick) * (hitT > 0.0 ? 0.6 : 1.0);

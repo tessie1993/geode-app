@@ -28,6 +28,15 @@ out vec4 fragColor;
 // square to them, and its tilt toward the eye now comes from the geometry and
 // the orbit, not from a squashed ellipse.
 //
+// ---- the system ---------------------------------------------------------------
+//
+// The star wears its MAGNETOSPHERE: two shells of dipole field lines
+// (r = L sin^2 theta, six planes of them), with plasma running along them on the
+// beat. It sweeps two LIGHTHOUSE BEAMS round its spin axis, one turn a bar. A
+// bloated COMPANION orbits it and is being pulled apart, its stream spiralling
+// into the torus. Three small PULSAR PLANETS circle, solid. A kick throws a
+// ripple outward across the torus's plane.
+//
 // ---- camera -----------------------------------------------------------------
 //
 // The shared rig, object-centred: camAround at PU_CAM_R, one turn per 1024
@@ -86,6 +95,9 @@ float gReach;
 float gPulsePos;
 float gPulse;
 float gTorusW;
+/** The field lines' azimuth and the plasma's run along them. */
+float gField;
+float gRun;
 /** The spin axis and two unit vectors across it. */
 vec3 gAxis;
 vec3 gAcrossU;
@@ -114,6 +126,7 @@ struct NebHit {
     float sheet;
     float cageMask;
     float c;
+    float field;
 };
 
 NebHit nebMap(vec3 p, float oct) {
@@ -160,6 +173,22 @@ NebHit nebMap(vec3 p, float oct) {
         h.lit = nebLightTap(torusShape(length(inward - gAxis * sIn), sIn), 1.6);
     }
 
+    // Dipole field lines: on a line r = L sin^2 theta, and only in six planes.
+    h.field = 0.0;
+    float r = sqrt(h.r2);
+    if (r < 1.3 && c > 0.02) {
+        float sin2 = c * c / max(h.r2, 1e-4);
+        vec2 az = vec2(dot(across, gAcrossU), dot(across, gAcrossV)) / c;
+        az = vec2(cos(gField) * az.x + sin(gField) * az.y, cos(gField) * az.y - sin(gField) * az.x);
+        // |sin 3 az|, zero on six half-planes; times c, the distance from the plane.
+        float plane = abs(az.y * (3.0 - 4.0 * az.y * az.y)) * c / 3.0;
+        float d1 = r - 0.62 * sin2;
+        float d2 = r - 1.15 * sin2;
+        float line = exp(-min(d1 * d1, d2 * d2) * 1200.0) * exp(-plane * plane * 1500.0);
+        // Plasma running from pole to equator.
+        h.field = line * (0.35 + 0.65 * pow(0.5 + 0.5 * cos(sin2 * 9.0 - gRun), 3.0)) * smoothstep(0.08, 0.2, r);
+    }
+
     // The filament cage: thin sheets of warm gas, faint, round the star.
     h.cageMask = exp(-sqrt(h.r2) * 1.6) * (1.0 - smoothstep(1.5, PU_BOUND, sqrt(h.r2)));
     h.sheet = 0.0;
@@ -199,6 +228,11 @@ void main() {
     gPulsePos = 0.06 + gReach * (0.55 + 0.5 * gNebIn.flow) * (1.0 - beat);
     gPulse = sqrt(beat) * e * (0.5 + gNebIn.pulse);
     gTorusW = 0.075 + 0.04 * bass;
+    NebSong m = nebSong();
+    key += 0.16 * (m.sect - 0.5);
+    gField = m.bars * NEB_TAU * 0.25;
+    gRun = m.beats * NEB_TAU;
+    vec3 fieldCol;
 
     vec3 ro;
     vec3 rd;
@@ -207,17 +241,33 @@ void main() {
     vec3 jetCol = nebEmission(0.58 + key, 0.45);
     vec3 torusCol = nebEmission(0.08 + key, 0.35);
     vec3 cageCol = nebEmission(0.95 + key, 0.1);
+    fieldCol = nebEmission(0.4 + key, 0.4) * (5.0 + 5.0 * m.build);
 
     // The star: an exact hit that ends the march there.
     vec2 hs = nebSphere(ro, rd, vec3(0.0), PU_STAR_R);
     bool starHit = hs.y > 0.0;
+
+    // The pulsar's planets: solid, lit by the star.
+    float tHit = 1e5;
+    vec3 world = vec3(0.0);
+    for (int i = 0; i < 3; i++) {
+        float fi = float(i);
+        float r = 0.78 + 0.34 * fi;
+        vec3 at = nebOrbit(r, 0.5 * sin(fi * 2.1) - 0.2, 1.9 * fi, gT * 0.22 / (r * sqrt(r)) + 2.4 * fi);
+        float th = nebBall(ro, rd, at, 0.045 + 0.025 * nebHash1(fi + 1.0));
+        if (th < 0.0 || th > tHit) continue;
+        tHit = th;
+        vec3 n = normalize(ro + rd * th - at);
+        world = nebPlanet(n, rd, normalize(-at), mix(vec3(0.4, 0.3, 0.25), pal(0.2 + 0.3 * fi + key), 0.4),
+                          jetCol * (1.6 + m.kick), gT * 0.3);
+    }
 
     vec4 acc = vec4(0.0, 0.0, 0.0, 1.0);
     // The bounding sphere, widened by growSlack while a grow control is on (lib_grow: a twin, children, a
     // layer opened); as it was at rest.
     vec2 tb = nebSphere(ro, rd, vec3(0.0), PU_BOUND + growSlack(PU_BOUND, 1.0, 0.2));
     if (tb.y > 0.0) {
-        float tEnd = starHit ? min(tb.y, hs.x) : tb.y;
+        float tEnd = min(starHit ? min(tb.y, hs.x) : tb.y, tHit);
         float tt = tb.x + nebDither() * 0.03;
         for (int i = 0; i < NEB_VOL_MAX; i++) {
             if (float(i) >= uSteps) break;
@@ -249,6 +299,7 @@ void main() {
 
             // The filament cage: thin sheets of warm gas, faint, round the star.
             if (at.cageMask > 0.02) emit += cageCol * at.sheet * at.cageMask * 0.55;
+            emit += fieldCol * at.field;
 
             nebVolEmit(acc, emit, sigma, dt);
             if (acc.a < NEB_TRANS_MIN) break;
@@ -266,7 +317,35 @@ void main() {
     col += acc.a * star * (exp(-dc * dc * 1400.0) * 1.2 + exp(-dc * 16.0) * 0.16);
 
     vec3 bg = pal(0.68 + key) * 0.012 + nebStars(nebSky(rd), 8.0, 2, vec2(0.0), 1.0, 0.2, hats, gT);
-    col += acc.a * bg * (starHit ? 0.0 : 1.0);
+    col += acc.a * (tHit < 1e5 ? world : bg * (starHit ? 0.0 : 1.0));
+
+    float shine = 0.4 + 0.6 * acc.a;
+    // The lighthouse beams, square-ish to the spin axis, one turn a bar.
+    float turn = m.bars * NEB_TAU;
+    vec3 beam = normalize(gAcrossU * cos(turn) + gAcrossV * sin(turn) + gAxis * 0.55);
+    vec3 white = mix(jetCol, vec3(1.0), 0.5);
+    col += shine * white * nebStreak(ro, rd, beam * 0.05, beam * 2.3, 0.035) * (0.45 + 0.5 * m.kick);
+    col += shine * white * nebStreak(ro, rd, -beam * 0.05, -beam * 2.3, 0.035) * (0.45 + 0.5 * m.kick);
+    // The companion and the stream torn from it.
+    float orb = gT * 0.16 + 1.0;
+    vec3 comp = nebOrbit(1.45, 0.28, 0.6, orb);
+    vec3 warm = mix(nebEmission(0.1 + key, 0.5), vec3(1.0), 0.2);
+    float td;
+    float dc2 = nebRayPoint(ro, rd, comp, td);
+    col += shine * warm * (exp(-dc2 * dc2 * 260.0) * 0.9 + exp(-dc2 * 14.0) * 0.18);
+    vec3 prev = comp;
+    for (int i = 1; i <= 6; i++) {
+        float k = float(i) / 6.0;
+        vec3 next = nebOrbit(mix(1.45, PU_RING_R, sqrt(k)), 0.28 * (1.0 - k), 0.6, orb + 2.6 * k);
+        col += shine * warm * nebStreak(ro, rd, prev, next, 0.022) * (0.7 - 0.45 * k);
+        prev = next;
+    }
+    // The kick's ripple crossing the torus's plane.
+    float tr;
+    float x;
+    float R = PU_RING_R + 1.3 * (1.0 - m.kick);
+    float ripple = nebDisc(ro, rd, vec3(0.0), gAxis, R - 0.09, R + 0.02, tr, x);
+    col += shine * torusCol * ripple * x * m.kick * 0.7;
     col *= 0.85 + 0.15 * swell;
     col *= 0.75 + 0.25 * (1.0 - smoothstep(0.4, 2.2, length(uv)));
     fragColor = vec4(grade(col), 1.0);

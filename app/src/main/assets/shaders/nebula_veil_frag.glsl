@@ -46,6 +46,15 @@ out vec4 fragColor;
 // 8192 travel wrap, so neither the rebase nor the wrap ever shows. A bubble
 // around the eye fades the gas so the camera never flies blind into a sheet.
 //
+// ---- what the blast left ------------------------------------------------------
+//
+// The exploded star's ember, a PULSAR, rides the remnant's axis abreast of the
+// flight, sweeping two beams round once a bar. EJECTA BULLETS, the shrapnel,
+// fly outward from the axis through the front, each trailing its bow wake, one
+// volley a bar. A ringed GIANT PLANET drifts past every 64 units, solid, lit
+// by the pulsar. A snare runs a bright kink along the lace; the hats throw
+// sparks off the shock close to the eye.
+//
 // ---- audio --------------------------------------------------------------------
 //
 // Highs (sndShaped(SND_HIGH)) LIGHT THE FILAMENTS, as in the flat style: they
@@ -181,7 +190,7 @@ void main() {
     float kick = clamp(SND_KICK_ENV, 0.0, 1.0);
     float oct = nebVolOctaves(3.0);
     gFit = nebFbmSpread(nebVolOctavesFull(3.0)) / nebFbmSpread(oct);
-    float key = nebKeyShift(0.1);
+    float key = nebKeyShift(0.1) + 0.18 * (nebSong().sect - 0.5);
 
     float kPulse = clamp(1.0 + 2.0 * (gNebIn.pulse - 0.5), 0.0, 2.0);
     float kTex = clamp(1.0 + 1.2 * (gNebIn.texture - 0.5), 0.4, 1.6);
@@ -208,17 +217,46 @@ void main() {
 
     // Highs thin the sheets (sharper threads) and brighten them.
     float w0 = mix(0.06, 0.036, hiN) * kTex;
-    float gain = (0.55 + 0.75 * hi) * mix(1.0, 1.35, hiN);
+    float gain = (0.42 + 0.62 * hi) * mix(1.0, 1.3, hiN) * (1.0 + 0.25 * nebSong().build);
 
     vec3 warm = nebEmission(0.02 + key + tone, 0.15);
     vec3 cool = nebEmission(0.52 + key + tone, 0.15);
     vec3 haze = mix(warm, cool, 0.5);
 
+    NebSong m = nebSong();
+    // The planet: solid, lit by the pulsar, clipping the march.
+    float tHit = VV_FAR;
+    vec3 world = vec3(0.0);
+    vec4 ringLit = vec4(0.0);
+    float slab = floor(ro.z / 64.0);
+    for (int i = 0; i < 2; i++) {
+        float seed;
+        vec3 c = nebAlong(slab + float(i), 64.0, vec2(1.5, 1.0), 5.0, seed);
+        c.xy += vec2(-3.6, 1.4) + 1.2 * VV_TAN * (nebHash1(seed + 6.0) - 0.5);
+        float dz = c.z - ro.z;
+        if (dz < -3.0 || dz > 60.0) continue;
+        vec3 L = normalize(vec3(VV_C - c.xy, -3.0));
+        float th = nebBall(ro, rd, c, 1.15);
+        if (th > 0.0) {
+            tHit = th;
+            vec3 n = normalize(ro + rd * th - c);
+            world = nebPlanet(n, rd, L, mix(vec3(0.5, 0.36, 0.25), pal(0.3 + m.sect + key), 0.45),
+                              cool * 0.8, gT * 0.05 + seed);
+        }
+        float tr;
+        float x;
+        float ring = nebDisc(ro, rd, c, normalize(vec3(0.35, 1.0, -0.25)), 1.5, 2.5, tr, x);
+        if (ring > 0.0 && (th < 0.0 || tr < th)) {
+            float bands = 0.35 + 0.65 * nebValue2(vec2(x * 14.0, seed));
+            ringLit = vec4(mix(warm, vec3(0.8), 0.4) * bands * 0.55, ring * bands * 0.8);
+        }
+    }
+
     vec4 acc = vec4(0.0, 0.0, 0.0, 1.0);
     float tt = 0.1 + nebDither() * 0.1;
     for (int i = 0; i < NEB_VOL_MAX; i++) {
         if (float(i) >= uSteps) break;
-        if (tt > VV_FAR) break;
+        if (tt > tHit) break;
         vec3 p = ro + rd * tt;
         float dt = nebVolDt(tt, 0.06, 0.035);
         vec2 rel = p.xy - VV_C;
@@ -236,6 +274,8 @@ void main() {
             float n = at.n;
             // Far sheets are drawn wider: the steps there are longer.
             float w = w0 * (1.0 + 0.05 * tt);
+            // The snare's kink: a bright stretch racing along the lace.
+            float kink = m.snare * nebFront(p.z - ro.z, 1.0 + 12.0 * (1.0 - m.snare), 0.8);
             float sa = (n - 0.5) / w;
             float sb = (n - 0.43) / w;
             float threadA = exp(-sa * sa);
@@ -243,6 +283,7 @@ void main() {
             // Warm on the outer side of the front, cool on the inner.
             float side = smoothstep(-VV_W, VV_W, across);
             vec3 emit = (warm * threadA * (0.35 + 0.65 * side) + cool * threadB * (1.0 - 0.65 * side)) * 1.2 * gain;
+            emit *= 1.0 + 1.6 * kink;
             emit += haze * 0.012 * kBuild * (0.5 + n);
             emit *= band * smoothstep(0.3, 1.4, tt) * exp(-tt * 0.05);
             nebVolEmit(acc, emit, 0.06 * band, dt);
@@ -258,7 +299,46 @@ void main() {
     float lace = clamp(dot(acc.rgb, vec3(0.3, 0.5, 0.2)), 0.0, 1.0);
     bg += nebStars(nebSky(rd), 8.0, 2, vec2(0.0), 1.0, 0.2, hats, gT) * (1.0 - 0.4 * lace);
 
+    if (tHit < VV_FAR) bg = world;
+    bg = mix(bg, ringLit.rgb, ringLit.a);
     vec3 col = acc.rgb + acc.a * bg;
+
+    float shine = 0.35 + 0.65 * acc.a;
+    // The pulsar on the axis, abreast of the flight, and its two sweeping beams.
+    vec3 pc = vec3(VV_C * 0.55, ro.z + 12.0);
+    float turn = m.bars * NEB_TAU * 0.5;
+    vec3 beam = normalize(vec3(cos(turn), sin(turn), 0.45 * sin(turn * 0.5)));
+    vec3 white = mix(cool, vec3(1.0), 0.5);
+    col += shine * white * nebPoint(ro, rd, pc, 0.09 + 0.04 * m.kick) * 1.4;
+    for (int i = 0; i < 2; i++) {
+        vec3 end = pc + beam * (i == 0 ? 5.0 : -5.0);
+        col += shine * white * nebStreak(ro, rd, pc, end, 0.09) * (0.4 + 0.5 * m.kick);
+    }
+    // Ejecta bullets: launched from the axis, braking as they cross the front.
+    for (int i = 0; i < 7; i++) {
+        float run = m.bars * 0.5 + float(i) / 7.0;
+        float age = fract(run);
+        float seed = floor(run) * 13.0 + float(i) * 5.0;
+        float a = 0.67 + 1.5 * (nebHash1(seed) - 0.5);
+        vec3 dir = vec3(cos(a), sin(a), 0.0);
+        float launch = ro.z + 3.0 + 9.0 * nebHash1(seed + 2.0);
+        float R = (gR0 + 1.0) * (1.0 - exp(-2.6 * age)) / (1.0 - exp(-2.6));
+        vec3 head = vec3(VV_C + dir.xy * R, launch - age * 3.0);
+        float on = smoothstep(0.05, 0.2, age) * (1.0 - smoothstep(0.8, 1.0, age));
+        col += shine * on * nebComet(ro, rd, head, -dir * (0.5 + 2.2 * (1.0 - age)) + vec3(0.0, 0.0, 0.3), 0.05,
+                                     mix(warm, cool, nebHash1(seed + 4.0)));
+    }
+    // Sparks off the shock, near the eye, on the hats.
+    for (int i = 0; i < 6; i++) {
+        float fi = float(i);
+        float run = gT * 0.35 + fi / 6.0;
+        float seed = floor(run) * 3.0 + fi * 11.0;
+        vec3 at = vec3(ro.xy, ro.z) + vec3((nebHash1(seed) - 0.3) * 3.0, (nebHash1(seed + 1.0) - 0.3) * 2.4,
+                                          1.0 + 3.0 * (1.0 - fract(run)));
+        at.xy += vec2(0.62, 0.78) * fract(run) * 0.8;
+        float on = sin(3.14159 * fract(run));
+        col += shine * warm * nebPoint(ro, rd, at, 0.007) * on * (0.25 + 1.3 * m.hat);
+    }
     col *= 0.85 + 0.15 * swell;
     col *= 0.8 + 0.2 * (1.0 - smoothstep(0.4, 2.2, length(uv)));
     fragColor = vec4(grade(col), 1.0);

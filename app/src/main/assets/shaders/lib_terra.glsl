@@ -80,7 +80,15 @@
 // branch merges (TERRA_GROW). THE NORMAL is central differences on it
 // (terraNormal, four height reads).
 //
-// INCLUDE ORDER: after lib_scene_uniforms and lib_camera (terraFly); then the
+// THE WORLD KIT (bottom of this file): what makes each landscape a world and
+// not one field. A song state (gSong: phrase, build, drop, slow evolution),
+// primitives a ray can meet besides the ground (glowing points, discs, spheres,
+// segments), closed-form motion (ballistic arcs, damped bounces, a shock ring
+// running out from a kick), a parallax cloud deck, falling motes and a sky
+// body. All of it is a function of time, the sound frame and position: no
+// state, so a re-rendered recording draws the same picture.
+//
+// INCLUDE ORDER: after lib_scene_uniforms, lib_scene_motion and lib_camera (terraFly); then the
 // style's terraMap, then lib_terra_field. Every style calls terraSetup() once,
 // first thing after view(). The library reads uTime, uIntensity, uMorph,
 // uSteps, uWarp, uTurbulence, uTwist and the style knobs, the shaping ones only
@@ -233,6 +241,47 @@ float gTerraGlow = 1.0;
 float gTerraEmit = 1.0;
 float gTerraTone = 0.0;
 
+/** A 0..1 hash of a 3D cell, for stars and per-cell scatter (no tiling). */
+float terraHash3(vec3 p) {
+    vec3 q = fract(p * vec3(0.1193, 0.1307, 0.1427));
+    q += dot(q, q.zxy + 23.17);
+    return fract((q.x + q.z) * q.y);
+}
+
+/**
+ * Where the song is, for the worlds' slow progression. Read from the sound
+ * frame's clocks and form, never from a band level (those stay each style's).
+ * All continuous except sectionSeed and the phrase index, which pick layouts.
+ */
+struct TerraSong {
+    float bars;       // bars so far plus the bar's phase
+    float beats;      // beats so far plus the beat's phase
+    float evolve;     // 0..1..0 over 64 bars: the world's slow weather or hour
+    float build;      // 0..1, a build under way
+    float drop;       // 0..1, in the drop section (eases in over its first bar)
+    float calm;       // 0..1, in intro, breakdown or outro (eases in)
+    float sectionSeed; // 0..1 hash of the section id: a returning chorus gets its look back
+};
+
+TerraSong gSong;
+
+/** A 0..1 hash of event n and a salt: every scattered thing is placed by this, never by the frame. */
+float terraRand(float n, float salt) {
+    return terraHash3(vec3(mod(n, 289.0), salt, 17.0 + uSpawnSeed * 61.0));
+}
+
+void terraSongSetup() {
+    gSong.bars = SND_BAR_COUNT + SND_BAR_PHASE;
+    gSong.beats = SND_BEAT_COUNT + SND_BEAT_PHASE;
+    gSong.evolve = 0.5 - 0.5 * cos(TERRA_TAU * gSong.bars / 64.0);
+    gSong.build = clamp(SND_BUILD_UP, 0.0, 1.0);
+    float state = floor(SND_SECTION_STATE + 0.5);
+    float in1 = smoothstep(0.0, 1.0, SND_SECTION_BARS + SND_BAR_PHASE);
+    gSong.drop = state == 3.0 ? in1 : 0.0;
+    gSong.calm = (state == 0.0 || state >= 4.0) ? in1 : 0.0;
+    gSong.sectionSeed = terraRand(SND_SECTION_ID, 5.0);
+}
+
 /** Maps the shared inputs, once, first thing in main() after view(). */
 void terraSetup() {
     TerraIn n = terraIn();
@@ -247,6 +296,7 @@ void terraSetup() {
     gTerraGlow = terraAt(n.glow, 1.0, 0.5);
     gTerraEmit = terraAt(n.emit, 1.0, 0.25);
     gTerraTone = terraShift(n.tone, 0.16);
+    terraSongSetup();
 }
 
 /** The user's palette at t, moved along by TONE: pal(t) itself at rest. */
@@ -291,13 +341,6 @@ vec2 terraWrap(vec2 xz) {
 float terraHash(vec2 i) {
     i = mod(i, TERRA_CELLS);
     vec3 q = fract(i.xyx * vec3(0.1193, 0.1307, 0.1427));
-    q += dot(q, q.zxy + 23.17);
-    return fract((q.x + q.z) * q.y);
-}
-
-/** A 0..1 hash of a 3D cell, for stars and per-cell scatter (no tiling). */
-float terraHash3(vec3 p) {
-    vec3 q = fract(p * vec3(0.1193, 0.1307, 0.1427));
     q += dot(q, q.zxy + 23.17);
     return fract((q.x + q.z) * q.y);
 }
@@ -402,9 +445,13 @@ float terraChaosLip() {
  * and the horizon sits high.
  */
 void terraFly(vec2 uv, float eye, float tilt, out vec3 ro, out vec3 rd) {
-    camFly(uv - vec2(0.0, tilt), ro, rd);
+    // The flight banks a little on its own clock (never on the music).
+    float roll = 0.028 * sin(terraTime() * 0.13) + 0.016 * sin(terraTime() * 0.071 + 2.0);
+    vec2 q = mat2(cos(roll), sin(roll), -sin(roll), cos(roll)) * uv;
+    camFly(q - vec2(0.0, tilt), ro, rd);
     // The eye rises with the relief (and never sinks below its height), so it stays over every peak.
-    ro.y = eye * gTerraSteep + 0.35 * ro.y;
+    // It breathes in altitude and climbs through a build; both only ever add height.
+    ro.y = eye * gTerraSteep + 0.35 * ro.y + 0.14 * (1.0 + sin(terraTime() * 0.17)) + 0.55 * gSong.build;
     // Grow and layers (lib_grow) measure from the eye where it flies.
     growEye(ro);
 }
@@ -486,4 +533,199 @@ float terraStars(vec3 rd, float density) {
     float on = step(1.0 - density, h);
     float d = length(c - i - 0.5);
     return on * (1.0 - smoothstep(0.05, 0.45, d)) * (0.4 + 0.6 * fract(h * 37.0)) * gTerraEmit;
+}
+
+// ---- the world kit: things a ray meets besides the ground -------------------
+//
+// Each takes the ray, the thing, and maxT, the distance to the ground (1e4 for
+// sky), so the land occludes it. Sizes are world units.
+
+/** A soft glowing point of radius r: exp falloff, 0 behind the eye or behind the land. */
+float terraDot(vec3 ro, vec3 rd, vec3 c, float r, float maxT) {
+    vec3 v = c - ro;
+    float t = dot(v, rd);
+    if (t <= 0.0 || t > maxT) return 0.0;
+    return exp(-max(dot(v, v) - t * t, 0.0) / (r * r));
+}
+
+/** The nearest hit on a sphere, or -1. */
+float terraSphere(vec3 ro, vec3 rd, vec3 c, float r) {
+    vec3 v = ro - c;
+    float b = dot(v, rd);
+    float h = b * b - dot(v, v) + r * r;
+    if (h < 0.0) return -1.0;
+    float t = -b - sqrt(h);
+    return t > 0.0 ? t : -1.0;
+}
+
+/** A glowing segment a-b of radius r (a streak, a beam, a trail), brighter toward b; 0 behind the land. */
+float terraStreak(vec3 ro, vec3 rd, vec3 a, vec3 b, float r, float maxT) {
+    vec3 ab = b - a;
+    vec3 ao = a - ro;
+    float d1 = dot(rd, ab);
+    float s = clamp((d1 * dot(rd, ao) - dot(ab, ao)) / max(dot(ab, ab) - d1 * d1, 1e-5), 0.0, 1.0);
+    vec3 c = a + ab * s;
+    return terraDot(ro, rd, c, r, maxT) * (0.25 + 0.75 * s);
+}
+
+// ---- closed-form motion -----------------------------------------------------
+
+/** Height of a thing thrown at speed v under gravity g, age seconds (or beats) ago. */
+float terraArc(float age, float v, float g) {
+    return (v - 0.5 * g * age) * age;
+}
+
+/** A bounce that dies away: |sin| hops of a decaying height. */
+float terraBounce(float age, float freq, float decay) {
+    return abs(sin(age * freq)) * exp(-age * decay);
+}
+
+/**
+ * A wave running out from a hit: env is the hit's envelope (1 at the hit,
+ * falling), so the ring stands at (1 - env) * reach from the origin, width 1/w,
+ * and fades with the envelope. Signed: a crest with a trough behind it.
+ */
+float terraShock(float dist, float env, float reach, float w) {
+    if (env <= 0.001) return 0.0;
+    float d = (dist - (1.0 - env) * reach) * w;
+    return (1.0 - d * 0.7) * exp(-d * d) * env * smoothstep(0.0, 0.25, 1.0 - env + 0.1);
+}
+
+// ---- air --------------------------------------------------------------------
+
+/**
+ * A cloud or mist deck at height y, over or under the eye: two noise reads on
+ * the plane where the ray crosses it, drifting on `drift`. Returns 0..1 cover,
+ * faded toward the horizon; hidden where the land (maxT) is nearer. Parallax
+ * comes from the flight, since the plane is in the world.
+ */
+float terraDeck(vec3 ro, vec3 rd, float y, vec2 drift, float cover, float maxT) {
+    float t = (y - ro.y) / (rd.y == 0.0 ? 1e-4 : rd.y);
+    if (t <= 0.0 || t > maxT) return 0.0;
+    vec2 q = terraWrap(ro.xz + rd.xz * t) * TERRA_FREQ + drift;
+    float n = 0.65 * terraNoise(q) + 0.35 * terraNoise(q * 4.0 + vec2(drift.y, 7.0));
+    return smoothstep(1.0 - cover, 1.0 - cover + 0.3, n) * exp(-t * 0.035);
+}
+
+/**
+ * Motes in three depths over the frame (snow, spray, embers, pollen): one
+ * particle per cell, falling by `vel` screen units a second, the near layer
+ * larger and faster. uv is view()'s, so it scales with the frame.
+ */
+float terraMotes(vec2 uv, float t, vec2 vel, float density) {
+    float acc = 0.0;
+    for (int i = 0; i < 3; i++) {
+        float k = float(i);
+        float cells = 7.0 + 6.0 * k;
+        vec2 q = uv * cells - vel * t * cells * (1.0 - 0.25 * k);
+        q.x += 0.35 * sin(q.y * 0.7 + t * 0.6 + k * 2.0);
+        vec2 c = floor(q);
+        float h = terraHash3(vec3(mod(c, 251.0), k + 3.0));
+        if (h > density) continue;
+        vec2 o = 0.25 + 0.5 * vec2(fract(h * 71.0), fract(h * 137.0));
+        float d = length(q - c - o);
+        acc += (1.0 - smoothstep(0.03, 0.14 - 0.025 * k, d)) * (1.0 - 0.25 * k);
+    }
+    return acc;
+}
+
+/** A sky body of angular radius r in direction dir: rgb is its lit shade (terminator from `light`), a its coverage. */
+vec4 terraBody(vec3 rd, vec3 dir, float r, vec3 light, vec3 colA, vec3 colB) {
+    if (dot(rd, dir) <= 0.0) return vec4(0.0);
+    vec3 ex = normalize(cross(vec3(0.0, 1.0, 0.0), dir));
+    vec3 ey = cross(dir, ex);
+    vec2 e = vec2(dot(rd, ex), dot(rd, ey)) / r;
+    float e2 = dot(e, e);
+    if (e2 >= 1.0) return vec4(0.0);
+    vec3 n = e.x * ex + e.y * ey - sqrt(1.0 - e2) * dir;
+    float m = terraNoise(e * 3.0 + 31.0) + 0.5 * terraNoise(e * 8.0 + 3.0);
+    float lit = smoothstep(-0.1, 0.5, dot(n, light));
+    return vec4(mix(colA, colB, smoothstep(0.5, 1.0, m)) * (0.08 + lit), 1.0 - smoothstep(0.9, 1.0, e2));
+}
+
+/** A shooting star across the sky, one per event n, drawn while age (0..1) runs: a tail behind a falling head. */
+float terraShootingStar(vec3 rd, float n, float age) {
+    if (rd.y < 0.02 || rd.z < 0.2 || age >= 1.0) return 0.0;
+    vec2 p = rd.xy / rd.z;
+    vec2 a = vec2(terraRand(n, 11.0) * 1.6 - 0.8, 0.35 + 0.35 * terraRand(n, 12.0));
+    vec2 v = vec2(terraRand(n, 13.0) > 0.5 ? 0.7 : -0.7, -0.25 - 0.2 * terraRand(n, 14.0));
+    vec2 head = a + v * age;
+    vec2 pa = p - head;
+    vec2 ba = -v * 0.22;
+    float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+    float d = length(pa - ba * h);
+    return (1.0 - smoothstep(0.0, 0.006, d)) * (1.0 - h) * sin(3.14159 * age);
+}
+
+// ---- shared props -----------------------------------------------------------
+
+/** The nearest hit on an axis-aligned box (centre c, half-size b), or -1; n its face normal. */
+float terraBox(vec3 ro, vec3 rd, vec3 c, vec3 b, out vec3 n) {
+    n = vec3(0.0, 1.0, 0.0);
+    vec3 m = 1.0 / (rd + vec3(equal(rd, vec3(0.0))) * 1e-5);
+    vec3 o = m * (ro - c);
+    vec3 k = abs(m) * b;
+    vec3 a = -o - k;
+    vec3 z = -o + k;
+    float tn = max(max(a.x, a.y), a.z);
+    float tf = min(min(z.x, z.y), z.z);
+    if (tn > tf || tn <= 0.0) return -1.0;
+    n = -sign(rd) * step(a.yzx, a.xyz) * step(a.zxy, a.xyz);
+    return tn;
+}
+
+/**
+ * A flock of n birds in the sky, flying as a loose V whose centre crosses the
+ * view: p is rd.xy / rd.z, c the leader on that plane, s a bird's half-span,
+ * flap the wing phase in radians. Returns 0..1 silhouette.
+ */
+float terraFlock(vec2 p, vec2 c, float s, float flap, int n) {
+    if (abs(p.y - c.y) > s * 12.0 || abs(p.x - c.x) > s * 30.0) return 0.0;
+    float acc = 0.0;
+    for (int i = 0; i < n; i++) {
+        float k = float(i);
+        float side = mod(k, 2.0) < 0.5 ? 1.0 : -1.0;
+        float rank = ceil(k * 0.5);
+        vec2 b = c + vec2(side * rank * 2.6, -rank * (1.1 + 0.3 * terraRand(k, 41.0))) * s;
+        vec2 q = p - b;
+        float lift = 0.55 * sin(flap + k * 1.7);
+        q.x = abs(q.x);
+        // One wing, mirrored: a stroke from the body out and up by `lift`.
+        vec2 w = vec2(s, lift * s);
+        float h = clamp(dot(q, w) / dot(w, w), 0.0, 1.0);
+        float d = length(q - w * h - vec2(0.0, 0.25 * s * sin(3.14159 * h)));
+        acc = max(acc, 1.0 - smoothstep(0.08 * s, 0.22 * s, d));
+    }
+    return acc;
+}
+
+/**
+ * A hot-air balloon at c, envelope radius r: composited over col where it is
+ * nearer than maxT (which it then becomes). `flare` lights the burner and the
+ * envelope from inside.
+ */
+void terraBalloon(vec3 ro, vec3 rd, vec3 c, float r, vec3 hueA, vec3 hueB, vec3 sun, float flare, inout vec3 col, inout float maxT) {
+    // Bounding sphere: envelope, ropes and basket.
+    if (terraSphere(ro, rd, c - vec3(0.0, 0.5 * r, 0.0), 2.2 * r) < 0.0) return;
+    float t = terraSphere(ro, rd, c, r);
+    // The neck: a smaller sphere under the envelope, so the shape is a balloon and not a ball.
+    float tn = terraSphere(ro, rd, c - vec3(0.0, 0.75 * r, 0.0), 0.52 * r);
+    if (tn > 0.0 && (t < 0.0 || tn < t)) t = tn;
+    if (t > 0.0 && t < maxT) {
+        vec3 q = (ro + rd * t - c) / r;
+        vec3 nr = normalize(q);
+        float gore = step(0.0, sin(8.0 * atan(q.x, q.z + 1e-4)));
+        vec3 skin = mix(hueA, hueB, gore);
+        skin = mix(skin, vec3(0.95, 0.9, 0.8), 1.0 - smoothstep(0.05, 0.12, abs(q.y + 0.15)));
+        col = skin * (0.28 + 0.9 * max(dot(nr, sun), 0.0));
+        col += vec3(1.0, 0.55, 0.2) * flare * (1.0 - smoothstep(-0.9, 0.6, q.y));
+        maxT = t;
+    }
+    vec3 nb;
+    float tb = terraBox(ro, rd, c - vec3(0.0, 1.75 * r, 0.0), vec3(0.2, 0.17, 0.2) * r, nb);
+    if (tb > 0.0 && tb < maxT) {
+        col = vec3(0.2, 0.12, 0.06) * (0.4 + max(dot(nb, sun), 0.0));
+        maxT = tb;
+    }
+    col += vec3(1.0, 0.6, 0.2) * terraDot(ro, rd, c - vec3(0.0, 1.35 * r, 0.0), 0.12 * r + 0.14 * r * flare, maxT) * (0.3 + flare);
 }

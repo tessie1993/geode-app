@@ -33,6 +33,14 @@ out vec4 fragColor;
 // (SND_MID_PRESENCE) slides the strata's colours through the palette. Brightness
 // follows (0.5 * (SND_BASS_PRESENCE + SND_MID_PRESENCE)) only.
 //
+// THE WORLD. The skyline is an equaliser: each stretch of country rises with
+// its own EQ band, so the tables stand up and sit down across the frame.
+// Hot-air balloons float past, burners roaring on the snare. An eagle wheels on
+// the wing, beating once a beat. Tumbleweed hops across the tops, bouncing
+// higher on each kick. A rain cloud trails its shaft across the distance,
+// thickening through a build, and a double bow stands in it during the drop.
+// The sun goes down the sky over the song, the strata turning red.
+//
 // ---- macros -----------------------------------------------------------------
 //
 // Speed scales the Chaos drift. Complexity (uMorph) fades in an
@@ -49,6 +57,8 @@ out vec4 fragColor;
 
 float gOct;
 float gRise;
+/** Four EQ bands, read once (the map is called per march step). */
+vec4 gEq;
 /** Where a tier's riser starts in its step (0.62 at rest): TEXTURE widens or narrows the cliff. */
 float gEdge;
 
@@ -56,7 +66,11 @@ float terraMap(vec2 xz) {
     float f = terraFbm(terraChaos(terraWrap(xz)), gOct);
     float s = clamp((f - 0.3) / 0.42, 0.0, 1.0) * MS_TIERS;
     float tier = (floor(s) + smoothstep(gEdge, 1.0, fract(s))) / MS_TIERS;
-    return MS_AMP * tier * (1.0 + gRise * tier) + 0.15 * f;
+    // Each stretch of country answers one EQ band.
+    float at = fract(xz.x * 0.11 + xz.y * 0.043) * 4.0;
+    vec4 w = max(1.0 - abs(mod(at - vec4(0.0, 1.0, 2.0, 3.0) + 2.0, 4.0) - 2.0), 0.0);
+    float eq = dot(w, gEq);
+    return MS_AMP * tier * (1.0 + (gRise + 0.6 * gRise * eq) * tier) + 0.15 * f;
 }
 
 //#include lib_terra_field
@@ -70,18 +84,25 @@ void main() {
     float energy = terraEnergy();
     float bass = clamp(0.5 * sndShaped(SND_LOW) + 0.5 * sndSpectrum(0.23), 0.0, 1.2);
     gRise = 0.16 * bass * energy;
+    gEq = clamp(vec4(sndEq(0.1), sndEq(0.35), sndEq(0.6), sndEq(0.85)) - 0.6, 0.0, 1.0);
     gOct = terraOctaves(4.0);
-    float hMax = MS_AMP * (1.0 + gRise) + 0.15;
+    float hMax = MS_AMP * (1.0 + 1.6 * gRise) + 0.15;
     float hue = 0.25 * clamp(SND_MID_PRESENCE, 0.0, 1.0) * min(energy, 1.5);
 
     vec3 ro;
     vec3 rd;
     terraFly(uv, MS_EYE, 0.32, ro, rd);
 
-    vec3 sun = normalize(vec3(0.7, 0.55, 0.35));
-    vec3 sunCol = vec3(1.0, 0.92, 0.78);
+    float t0 = terraTime();
+    float late = gSong.evolve;
+    vec3 sun = normalize(vec3(0.7, 0.55 - 0.38 * late, 0.35));
+    vec3 sunCol = mix(vec3(1.0, 0.92, 0.78), vec3(1.0, 0.52, 0.26), late);
     vec3 zenith = mix(vec3(0.22, 0.42, 0.72), terraPal(0.6) * 0.5, 0.2);
     vec3 horizon = mix(vec3(0.88, 0.78, 0.64), terraPal(0.08), 0.15);
+    zenith = mix(zenith, vec3(0.13, 0.11, 0.32), 0.65 * late);
+    horizon = mix(horizon, vec3(0.93, 0.5, 0.36), 0.65 * late);
+    float kick = clamp(SND_KICK_ENV * energy, 0.0, 1.0);
+    float snare = clamp(SND_SNARE_ENV * energy, 0.0, 1.0);
 
     float hitT = -1.0;
     float used = 0.0;
@@ -125,6 +146,62 @@ void main() {
         vec3 base = mix(face, cap, smoothstep(0.8, 0.95, n.y));
         col = base * (dif * sunCol * 1.1 + sky * zenith * 0.45) * terraStepAO(used);
         col = terraFog(col, rd, hitT, 0.03, horizon, sun, sunCol);
+    }
+
+    float maxT = hitT > 0.0 ? hitT : 1e4;
+
+    // The rain shaft: a wandering column in the far country, streaked.
+    float rx = -0.35 + 0.25 * sin(t0 * 0.03);
+    float ax = rd.x / max(rd.z, 0.2) - rx;
+    if (rd.z > 0.3 && maxT > 14.0 && abs(ax) < 0.4) {
+        float ay = rd.y / rd.z;
+        float body = exp(-ax * ax * 30.0) * (1.0 - smoothstep(0.1, 0.16, ay));
+        float streak = terraNoise(vec2((ax + ay * 0.3 * (1.0 + SND_STEREO_PAN)) * 90.0, ay * 14.0 + t0 * 5.0));
+        col = mix(col, horizon * 0.55, body * (0.35 + 0.35 * streak + 0.25 * gSong.build));
+        float c = (ay - 0.14) * 22.0;
+        float cloud = exp(-c * c - ax * ax * 16.0) * (0.7 + 0.3 * terraNoise(vec2(ax * 18.0 + t0 * 0.2, ay * 30.0)));
+        col = mix(col, vec3(0.34, 0.28, 0.34), clamp(cloud * (0.9 + 0.5 * gSong.build), 0.0, 0.92));
+    }
+    // A double bow opposite in the drop.
+    if (hitT < 0.0 && gSong.drop > 0.0) {
+        float r = length(vec2(rd.x / max(rd.z, 0.2) - 0.25, rd.y / max(rd.z, 0.2) + 0.16));
+        float b1 = (r - 0.42) * 30.0;
+        float b2 = (r - 0.52) * 30.0;
+        col += (terraPal(b1 * 0.3) * exp(-b1 * b1) + 0.4 * terraPal(-b2 * 0.3) * exp(-b2 * b2)) * 0.45 * gSong.drop;
+    }
+
+    // The balloons fly over the tables: rays well below the horizon skip them.
+    for (int i = 0; i < 4 && rd.y > -0.2; i++) {
+        float k = float(i);
+        float z = ro.z + mod(8.0 * k + 3.0 - (ro.z - 0.3 * t0), 32.0) + 7.0;
+        vec3 c = vec3(ro.x + 9.0 * (terraRand(k, 21.0) - 0.5) + 1.5 * sin(t0 * 0.05 + k), 3.6 + 1.7 * terraRand(k, 22.0) + 0.25 * sin(t0 * 0.5 + k * 3.0) + 0.4 * snare, z);
+        terraBalloon(ro, rd, c, 0.62, terraPal(0.29 * k + SND_KEY_HUE), terraPal(0.29 * k + 0.45), sun, snare, col, maxT);
+    }
+
+    // Tumbleweed: rolling across on beat-length hops, the kick throwing them higher.
+    for (int i = 0; i < 3; i++) {
+        float k = float(i);
+        float run = fract(t0 * (0.05 + 0.015 * k) + terraRand(k, 23.0));
+        vec2 at = vec2(ro.x - 6.0 + 12.0 * run, ro.z + 6.0 + 3.0 * k);
+        float hop = abs(sin(3.14159 * (gSong.beats + 0.33 * k))) * (0.3 + 0.9 * kick);
+        // Cull before the height read: the column the weed can hop in.
+        float tw = (at.y - ro.z) / max(rd.z, 0.2);
+        if (tw > maxT + 0.5 || abs(ro.x + rd.x * tw - at.x) > 0.4 || abs(ro.y + rd.y * tw - 1.8) > 2.4) continue;
+        vec3 c = vec3(at.x, terraField(at) + 0.22 + hop, at.y);
+        if (terraSphere(ro, rd, c, 0.24) > 0.0 && length(c - ro) < maxT) {
+            vec3 q = (ro + rd * dot(c - ro, rd) - c) / 0.24;
+            float spin = run * 40.0;
+            vec2 w = mat2(cos(spin), sin(spin), -sin(spin), cos(spin)) * q.xy;
+            float twig = smoothstep(0.42, 0.62, terraNoise(w * 4.0 + 3.0 * k));
+            col = mix(col, vec3(0.34, 0.2, 0.08) * (0.7 + 0.7 * max(q.y, 0.0)), twig * (1.0 - smoothstep(0.7, 1.0, length(q))));
+        }
+    }
+
+    // The eagle.
+    if (rd.z > 0.3) {
+        vec2 lead = vec2(0.34 * sin(t0 * 0.12 + 1.0), 0.1 + 0.07 * cos(t0 * 0.12));
+        float bird = terraFlock(rd.xy / rd.z, lead, 0.05, TERRA_TAU * gSong.beats * 0.5, 1);
+        col = mix(col, vec3(0.1, 0.05, 0.04), bird);
     }
 
     col *= 0.84 + 0.18 * swell;

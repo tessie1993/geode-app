@@ -22,6 +22,12 @@ out vec4 fragColor;
 // The camera is the shared rig (camFly). The block hash repeats every 1024
 // world units along z, which divides the rig's 8192 wrap.
 //
+// Over the blocks it is alive: traffic in the streets and in the air, a maglev
+// crossing on its viaduct, an airship with a spectrum on its flank,
+// searchlights and fireworks. All of it is analytic (planes, an ellipsoid,
+// lines), drawn in front of the march's hit, from the clocks and envelopes
+// alone.
+//
 // ---- audio ------------------------------------------------------------------
 //
 // Each block is assigned one of the eight band regions (vec4(sndLevel(SND_SUB_ATT), sndSpectrum(0.23), sndShaped(SND_LOW), sndSpectrum(0.57)), vec4(sndLevel(SND_MID_HIGH_ATT), sndSpectrum(0.80), sndLevel(SND_TREBLE_ATT), sndLevel(SND_FLUX))) by
@@ -31,6 +37,17 @@ out vec4 fragColor;
 // drop (SND_HELD_SURGE) stretches every building and lifts the moon and the horizon
 // glow higher in the sky; they move, they do not brighten. Overall level
 // rides SND_INTENSITY.
+//
+//   kick         a swell runs out through the district, lifting each block it
+//                passes and ringing the streets, as SND_KICK_ENV falls.
+//   traffic      SND_BUSY fills the lanes.
+//   maglev       its window lights run on the beat; the stereo pan tilts the
+//                searchlights.
+//   airship      crosses over 32 bars; its flank is a ten-band spectrum.
+//   searchlights sweep on the bar; the build-up stands them up and together.
+//   fireworks    one each fourth bar, a volley on the drop.
+//   sections     a new section turns the district's colours and moves the
+//                small second moon.
 //
 // ---- knobs ------------------------------------------------------------------
 //
@@ -114,6 +131,18 @@ float sBlockH;
 float sFoot;
 float sMoonR;
 
+/** The kick swell's front (distance from the eye) and strength; the bar clock; the section id. */
+float gFront = 1.0e3;
+float gKickA = 0.0;
+float gBar;
+float gSec;
+
+/** The kick swell's strength at `dist` from the eye. */
+float swellAt(float dist) {
+    float x = (dist - gFront) * 0.33;
+    return gKickA * exp(-x * x);
+}
+
 /** The city's own frame: the world sheared sideways along z by FLOW's bend. */
 vec3 cityP(vec3 p) {
     return vec3(p.x - gBend * sin(p.z * (6.2831853 / 64.0)), p.y, p.z);
@@ -153,6 +182,8 @@ float mapField(vec3 w) {
     if (gTone > 0.0) tower = max(tower, smoothstep(0.88 - 1.2 * gTone, 0.92 - 1.2 * gTone, h));
     tower *= 1.0 + 2.6 * min(gTone, 0.0);
     float height = ((0.8 + 3.2 * h) * (0.45 + 0.7 * band) * sBlockH + 2.5 * tower) * gStretch;
+    // The kick's swell lifts the whole block as it passes (bounded in gHiMax).
+    height += 1.1 * swellAt(length(centre - gEye.xz));
     float top = min(NC_GROUND + height, gCap);
     // Footprint at most 0.8 of the 1.0 half-cell (0.96 at SPACE's widest): the rest is street.
     vec2 hs = vec2(0.55 + 0.25 * hw, 0.55 + 0.25 * fract(hw * 7.13)) * sFoot;
@@ -198,6 +229,45 @@ vec3 normalAt(vec3 p, float eps) {
                    + k.yxy * map(p + k.yxy * eps) + k.xxx * map(p + k.xxx * eps));
 }
 
+/** A firework round `c` (in rd.xy over rd.z) at age 0..1: thrown out, slowed by air, pulled down. */
+vec3 burst(vec2 sp, vec2 c, float age, float seed) {
+    if (age <= 0.0 || age >= 1.0 || length(sp - c + vec2(0.0, 0.07)) > 0.34) return vec3(0.0);
+    float reach = 0.24 * (1.0 - exp(-4.0 * age));
+    vec2 centre = c - vec2(0.0, 0.14 * age * age);
+    float sum = 0.0;
+    for (int i = 0; i < 16; i++) {
+        float fi = float(i);
+        float a = fi * 2.39996 + seed;
+        vec2 dir = vec2(cos(a), sin(a)) * (0.45 + 0.55 * sqrt(hash11(fi + seed * 7.0)));
+        vec2 q = sp - centre - dir * reach;
+        float back = clamp(dot(-q, dir) / max(dot(dir, dir), 1e-4), 0.0, 0.05 * (1.0 - age));
+        q += dir * back;
+        sum += exp(-dot(q, q) * 26000.0) + 0.12 * exp(-dot(q, q) * 2500.0);
+    }
+    return pal(0.1 + 0.19 * seed + gTone) * sum * (1.0 - age) * (1.0 - age) * 1.5;
+}
+
+/** A firework each fourth bar, a volley of three as the drop's held surge falls, and the section's second moon. */
+vec3 skyShow(vec3 rd) {
+    if (rd.z <= 0.3 || rd.y <= 0.0) return vec3(0.0);
+    vec2 sp = rd.xy / rd.z;
+    float four = floor(gBar / 4.0);
+    vec3 col = burst(sp, vec2(1.0 * hash11(four + 0.5) - 0.5, 0.26 + 0.2 * hash11(four + 8.0)), gBar - 4.0 * four, mod(four, 5.0));
+    float surge = clamp(SND_HELD_SURGE, 0.0, 1.0);
+    if (surge > 0.05) {
+        for (int i = 0; i < 3; i++) {
+            float fi = float(i);
+            vec2 c = vec2(0.42 * (fi - 1.0) + 0.1 * hash11(fi + SND_CUT_COUNT), 0.3 + 0.14 * mod(fi, 2.0));
+            col += burst(sp, c, clamp((1.0 - surge) * 1.3 - 0.12 * fi, 0.0, 1.0), fi + 1.0);
+        }
+    }
+    vec2 mq = (sp - vec2(-0.62 + 0.3 * hash11(gSec + 4.0), 0.3 + 0.2 * hash11(gSec + 6.0))) / 0.028;
+    float r = length(mq);
+    float disc = 1.0 - smoothstep(0.92, 1.05, r);
+    col += pal(0.15 + gTone) * disc * (0.35 + 0.45 * clamp(0.5 - 0.6 * mq.x, 0.0, 1.0));
+    return col;
+}
+
 /** Night sky: a cold gradient, a thin glow band at glowY (in rd.y) and the moon above it. */
 vec3 skyColour(vec3 rd, float glowY) {
     float y = rd.y;
@@ -221,7 +291,135 @@ vec3 skyColour(vec3 rd, float glowY) {
     float s = hashCell(ivec3(floor(sp)));
     float star = (1.0 - smoothstep(0.0, 0.3, length(fract(sp) - 0.5))) * step(0.99, s);
     col += vec3(0.7) * star * smoothstep(glowY + 0.15, glowY + 0.4, y);
+    return col + skyShow(rd);
+}
+
+/** Light streaks on the level y = h: lanes `gap` apart along the axis `alongX` picks, both ways. */
+vec3 traffic(vec3 ro, vec3 rd, float tMax, float h, float gap, bool alongX, float fill, float aa) {
+    if (abs(rd.y) < 1e-4) return vec3(0.0);
+    float t = (h - ro.y) / rd.y;
+    if (t <= 0.0 || t > tMax || t > 60.0) return vec3(0.0);
+    vec3 p = cityP(ro + rd * t);
+    float across = alongX ? p.z : p.x;
+    float along = alongX ? p.x : p.z;
+    float lane = floor(across / gap + 0.5);
+    float off = across - lane * gap;
+    float id = mod(lane, NC_ZWRAP * NC_CELL / gap);
+    // Keep to the right: two streams a lane, one each way.
+    float way = off > 0.0 ? 1.0 : -1.0;
+    float w = 0.05 + t * aa;
+    float line = exp(-pow((abs(off) - 0.22) / w, 2.0)) * min(1.0, 0.09 / w);
+    // 4096 cycles a uTime wrap over a car every 8 units: whole, so the wrap is invisible.
+    float x = along / 8.0 - way * uTime * (4096.0 / 7100.0) * (hash11(id + 3.0) < 0.5 ? 1.0 : 2.0) + hash11(id * 3.0 + way);
+    float car = floor(x);
+    float there = step(1.0 - fill, hash11(mod(car, 128.0) + id * 17.0 + way * 5.0));
+    float f = fract(x);
+    float body = smoothstep(0.0, 0.45, f) * (1.0 - smoothstep(0.45, 0.5, f));
+    if (way < 0.0) body = smoothstep(0.5, 0.55, f) * (1.0 - smoothstep(0.55, 1.0, f));
+    vec3 lamp = way > 0.0 ? pal(0.02 + gTone) + vec3(0.25, 0.02, 0.02) : vec3(0.75, 0.85, 1.0);
+    return lamp * line * body * there * exp(-t * 0.035) * 2.2;
+}
+
+/** The viaducts cross every 64 units along z; the nearest one ahead and its train, over col. */
+vec3 maglev(vec3 col, vec3 ro, vec3 rd, float tMax, float aa) {
+    if (rd.z <= 0.1) return col;
+    float z = ro.z + mod(23.0 - ro.z, 64.0) + 5.0;
+    float t = (z - ro.z) / rd.z;
+    if (t > tMax) return col;
+    vec3 p = ro + rd * t;
+    float y = p.y - (NC_GROUND + 5.6);
+    if (y < -5.0 || y > 1.3) return col;
+    float w = t * aa;
+    float haze = exp(-t * 0.02);
+    // The viaduct: a lit deck on slim piers.
+    float deck = 1.0 - smoothstep(0.1, 0.1 + w, abs(y));
+    float pier = (1.0 - smoothstep(0.12, 0.12 + w, abs(fract(p.x / 7.0) - 0.5) * 7.0)) * step(y, 0.0);
+    col = mix(col, vec3(0.02, 0.025, 0.06), max(deck, pier) * haze);
+    col += pal(0.8 + gTone) * (exp(-abs(y - 0.1) / (0.03 + w)) * 0.5 + pier * 0.12) * haze;
+    // Five cars, crossing the whole view and coming round again.
+    float x = p.x - (mod(uTime * 9.0 + z, 90.0) - 45.0);
+    if (abs(x) < 9.0 && y > 0.1) {
+        float car = abs(fract(x / 3.6 + 0.5) - 0.5) * 3.6;
+        // The end cars taper to a nose.
+        float roof = 0.85 - 0.5 * smoothstep(7.2, 9.0, abs(x));
+        float body = (1.0 - smoothstep(1.68, 1.68 + w, car)) * (1.0 - smoothstep(roof, roof + w, y));
+        float win = step(0.4, y) * step(y, 0.65) * step(0.3, fract(x * 1.7)) * step(y, roof - 0.12);
+        float run = 0.65 + 0.35 * sin(x * 0.7 - 6.2831853 * SND_BEAT_PHASE);
+        vec3 shell_ = pal(0.6 + gTone) * 0.1 + pal(0.55 + gTone) * (exp(-abs(y - roof) * 22.0) + 0.6 * exp(-abs(y - 0.2) * 30.0));
+        col = mix(col, mix(shell_, vec3(1.0, 0.9, 0.7) * run, win), body * haze);
+    }
     return col;
+}
+
+/** The airship: a finned ellipsoid with a ten-band spectrum on its flank, crossing over 32 bars. */
+vec3 airship(vec3 col, vec3 ro, vec3 rd, float tMax) {
+    float a = 6.2831853 * gBar / 32.0;
+    vec3 c = vec3(ro.x - 9.0 * cos(a), 2.6 + 0.35 * sin(a * 3.0), ro.z + 30.0 + 5.0 * sin(a));
+    vec3 radii = vec3(4.6, 1.35, 1.35);
+    vec3 o = (ro - c) / radii;
+    vec3 v = rd / radii;
+    float A = dot(v, v);
+    float B = dot(o, v);
+    float disc = B * B - A * (dot(o, o) - 1.0);
+    float t = disc > 0.0 ? (-B - sqrt(disc)) / A : -1.0;
+    // Tail fins and gondola: flat shapes in the plane through its axis.
+    float tf = (c.z - ro.z) / max(rd.z, 0.1);
+    vec2 q = (ro + rd * tf).xy - c.xy;
+    float dir = sin(a) >= 0.0 ? 1.0 : -1.0;
+    float tx = q.x * dir;
+    float fin = step(-5.6, tx) * step(tx, -3.2) * step(abs(q.y), (-3.0 - tx) * 0.62);
+    float gondola = step(abs(q.x), 1.1) * step(-1.75, q.y) * step(q.y, -1.2);
+    if (tf > 0.0 && tf < tMax && (t < 0.0 || tf < t) && fin + gondola > 0.0) {
+        col = vec3(0.02, 0.025, 0.06) + pal(0.75 + gTone) * (0.12 + 0.5 * gondola * step(0.5, fract(q.x * 2.0)));
+    }
+    if (t > 0.0 && t < tMax) {
+        vec3 lp = ro + rd * t - c;
+        vec3 n = normalize(lp / (radii * radii));
+        float rim = pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 2.0);
+        vec3 hull = vec3(0.025, 0.03, 0.075) + vec3(0.12, 0.14, 0.24) * max(dot(n, normalize(vec3(0.2, 0.8, -0.4))), 0.0)
+                  + pal(0.85 + gTone) * rim * 0.7;
+        // The flank's screen: ten bars.
+        vec2 sc = vec2(lp.x / 3.0 * 0.5 + 0.5, lp.y / 0.75 * 0.5 + 0.5);
+        if (sc.x > 0.0 && sc.x < 1.0 && sc.y > 0.0 && sc.y < 1.0) {
+            float cell = floor(sc.x * 10.0);
+            float level = 0.08 + 0.9 * clamp(0.5 * sndEq((cell + 0.5) / 10.0), 0.0, 1.0);
+            float lit = step(sc.y, level) * step(0.18, fract(sc.x * 10.0)) * step(0.3, fract(sc.y * 6.0));
+            hull = mix(vec3(0.015, 0.02, 0.05), pal(0.1 + 0.07 * cell + gTone) * 1.1, lit);
+        }
+        // Running stripes along the belly and a slow nose lamp.
+        hull += pal(0.55 + gTone) * exp(-abs(lp.y + 0.95) * 14.0) * step(0.45, fract(lp.x * 0.9 - dir * gBar * 2.0)) * 0.8;
+        col = hull;
+    }
+    return col;
+}
+
+/** Four searchlights standing among the blocks ahead. */
+vec3 searchlights(vec3 ro, vec3 rd, float tMax) {
+    float build = clamp(SND_BUILD_UP, 0.0, 1.0);
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < 4; i++) {
+        float fi = float(i);
+        float side = mod(fi, 2.0) < 0.5 ? -1.0 : 1.0;
+        float zr = mod(fi * 16.0 + 7.0 - ro.z, 64.0) + 6.0;
+        vec3 foot = vec3(side * (5.0 + 3.0 * fi), NC_GROUND + 3.0, ro.z + zr);
+        float swing = sin(6.2831853 * (gBar * (i < 2 ? 0.25 : 0.125) + 0.29 * fi));
+        float lean = mix(0.65 * swing + 0.25 * clamp(SND_STEREO_PAN, -1.0, 1.0), -0.3 * side, build);
+        vec3 axis = normalize(vec3(lean, 1.0, 0.18 * cos(gBar + fi * 2.0) * (1.0 - build)));
+        // Closest approach of the view ray and the beam's line.
+        vec3 w = ro - foot;
+        float b = dot(rd, axis);
+        float d = dot(rd, w);
+        float e = dot(axis, w);
+        float den = max(1.0 - b * b, 1e-3);
+        float t = (b * e - d) / den;
+        float h = (e - b * d) / den;
+        if (t <= 0.0 || t > tMax || h <= 0.0 || h > 16.0) continue;
+        float miss = length(w + rd * t - axis * h);
+        float wide = 0.16 + 0.07 * h;
+        sum += pal(0.2 + 0.2 * fi + gTone) * exp(-miss * miss / (wide * wide)) * (1.0 - h / 16.0) * smoothstep(70.0, 50.0, zr)
+             * (0.36 + 0.2 * build);
+    }
+    return sum;
 }
 
 void main() {
@@ -236,6 +434,12 @@ void main() {
     sMoonR = shellMap(shellKnob(5), 0.12, 0.085, 0.06);
     float reach = shellMap(shellKnob(5), 0.8, 1.0, 1.2);
     bandLevels();
+    gSec = floor(SND_SECTION_ID + 0.5);
+    gTone += 0.11 * mod(gSec, 5.0);
+    gBar = floor(SND_BAR_COUNT) + clamp(SND_BAR_PHASE, 0.0, 1.0);
+    float kick = sndShaped(clamp(SND_KICK_ENV, 0.0, 1.0));
+    gKickA = smoothstep(0.02, 0.5, kick);
+    gFront = 2.0 + 34.0 * (1.0 - min(kick, 1.0));
 
     vec2 uv = view();
     float kPulse = clamp(uKnob[0], 0.0, 1.0) - 0.5;
@@ -259,7 +463,7 @@ void main() {
 
     gStretch = 1.0 + 0.55 * drop;
     gCap = uCamPos.y - NC_CLEAR;
-    gHiMax = min(NC_GROUND + NC_MAX_HEIGHT * gStretch * max(sBlockH, 1.0), gCap);
+    gHiMax = min(NC_GROUND + NC_MAX_HEIGHT * gStretch * max(sBlockH, 1.0) + 1.1 * gKickA, gCap);
     float glowY = 0.02 + 0.16 * drop;
 
     // The roof the march gives up above, widened by lib_shell's slack while a grow hook is on (a layer
@@ -309,6 +513,9 @@ void main() {
         // The streets, edges and windows are drawn in the city's own (bent) frame.
         vec3 p = cityP(pw);
         float fres = pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 3.0);
+        // One pixel's width here, world units: detail finer than this settles on its average, not speckle.
+        float px = hitT * 2.0 / (max(uCamFocal, 0.2) * uResolution.y);
+        float far_ = smoothstep(0.04, 0.15, px);
         vec3 horizon = pal(0.92 + gTone) * 0.30;
         float hue = 0.55 + 0.35 * gH + gTone;
 
@@ -317,7 +524,10 @@ void main() {
             vec2 g = abs(fract(p.xz / NC_CELL + 0.5) - 0.5) * NC_CELL;
             float w = (0.03 + 0.0025 * hitT) * (1.0 + kTexture);
             float line = (1.0 - smoothstep(0.0, w, min(g.x, g.y)));
+            line = mix(line, w * 0.8, far_);
             col = pal(0.70 + gTone) * 0.02 + pal(0.85 + gTone) * line * 0.8 + horizon * fres * 0.3;
+            float ring = swellAt(length(pw.xz - gEye.xz));
+            col += pal(0.1 + gTone) * ring * (0.06 + line * 1.2);
         } else {
             vec3 L = normalize(vec3(0.3, 0.7, -0.6));
             vec3 facade = pal(hue + 0.6) * (0.035 + 0.05 * max(dot(n, L), 0.0)) + horizon * fres * 0.25;
@@ -329,7 +539,7 @@ void main() {
             float et = gTop - p.y;
             float second = max(min(ex, ez), min(max(ex, ez), et));
             float ew = (0.025 + 0.002 * hitT) * (1.0 + kTexture);
-            float edge = (1.0 - smoothstep(0.0, ew, second));
+            float edge = (1.0 - smoothstep(0.0, max(ew, px), second)) * (1.0 - 0.88 * far_);
 
             // Windows on the side faces.
             float sideFace = 1.0 - step(0.5, n.y);
@@ -351,10 +561,24 @@ void main() {
             vec3 win = pal(hue + 0.12) * lit * (0.45 + 0.45 * sweep)
                      + mix(pal(hue + 0.4), vec3(1.0), 0.35) * wave * 1.3;
 
-            col = facade + win * shape * sideFace + pal(hue) * edge * 1.1;
+            float cover = mix(shape, 0.3, smoothstep(0.08, 0.3, px));
+            col = facade + mix(win, win * vec3(0.7) + facade, far_) * cover * sideFace + pal(hue) * edge * 1.1;
+            // The roof of a lifted block catches the swell.
+            col += pal(0.1 + gTone) * swellAt(length(gCentre - gEye.xz)) * (1.0 - sideFace) * 0.3;
         }
         col = mix(col, sky, 1.0 - exp(-hitT * 0.028 / reach));
     }
+
+    // ---- the life over the blocks, in front of the march's hit.
+    float tMax = hitT > 0.0 ? hitT : 1.0e4;
+    float aa = 2.0 / (max(uCamFocal, 0.2) * uResolution.y);
+    col = maglev(col, ro, rd, tMax, aa);
+    col = airship(col, ro, rd, tMax);
+    float fill = 0.2 + 0.55 * clamp(SND_BUSY, 0.0, 1.0);
+    col += traffic(ro, rd, tMax + 0.1, NC_GROUND + 0.05, NC_CELL * 2.0, false, fill, aa);
+    col += traffic(ro, rd, tMax, -2.6, 8.0, false, fill * 0.7, aa);
+    col += traffic(ro, rd, tMax, -3.8, 16.0, true, fill, aa);
+    col += searchlights(ro, rd, tMax);
 
     col *= 0.80 + 0.30 * swell + 0.08 * energy;
     col *= 0.72 + 0.28 * (1.0 - smoothstep(0.5, 2.2, length(uv)));

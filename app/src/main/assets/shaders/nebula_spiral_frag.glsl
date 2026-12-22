@@ -39,6 +39,15 @@ out vec4 fragColor;
 // back. Nothing samples world z along the travel, so the wrap touches nothing
 // else. The rig's look, dolly and FOV apply as usual.
 //
+// ---- the neighbourhood --------------------------------------------------------
+//
+// Two dwarf galaxies fall round it on tipped orbits, each dragging a tidal
+// stream of its own stars; twelve globular clusters swarm the halo, one per
+// pitch class, each burning with how much of its note is sounding; a snare sets
+// off a supernova somewhere in the disk, its ring spreading in the disk's plane
+// as the hit dies; a build raises jets from the nucleus and a drop throws them
+// full length. The song's section picks the number of arms (two, three or four).
+//
 // ---- audio ------------------------------------------------------------------
 //
 // A kick (SND_KICK_ENV) sends a ring of compression out through the disk: the
@@ -105,6 +114,7 @@ float gSharp;
 float gTex;
 float gFront;
 float gRing;
+float gArms;
 
 /** World point to galaxy frame: (plane x, height, plane z). */
 vec3 galaxy(vec3 p) {
@@ -114,7 +124,7 @@ vec3 galaxy(vec3 p) {
 
 /** The arm density 0..1 at plane point g (2D-style units). */
 float armAt(vec2 g) {
-    return pow(0.5 + 0.5 * nebSpiralWave(g, 2.0, gPitch, gWind), gSharp);
+    return pow(0.5 + 0.5 * nebSpiralWave(g, gArms, gPitch, gWind), gSharp);
 }
 
 /**
@@ -154,7 +164,7 @@ NebHit nebMap(vec3 p, float oct) {
         float clump = nebFbm3(q * 1.6 + vec3(4.0, 1.3, 2.1), oct);
         clump = clamp(0.5 + (clump - 0.5) * gTex, 0.0, 1.0);
         float arm = armAt(g);
-        float lane = pow(0.5 + 0.5 * nebSpiralWave(g, 2.0, gPitch, gWind + 0.8), 8.0);
+        float lane = pow(0.5 + 0.5 * nebSpiralWave(g, gArms, gPitch, gWind + 0.8), 8.0);
         h.dens = disk * vert * (0.12 + 0.95 * arm * (0.6 + 0.6 * clump));
         // Star-forming knots: dense clumps that sit in an arm.
         h.knots = smoothstep(0.6, 0.82, clump) * arm * disk * vert;
@@ -186,6 +196,9 @@ void main() {
     float hats = clamp(SND_HAT_ENV, 0.0, 1.0);
     float key = nebKeyShift(0.1) + 0.12 * kTone;
     gOct = nebVolOctaves(3.0);
+    NebSong m = nebSong();
+    gArms = 2.0 + floor(m.sect * 2.99);
+    key += 0.16 * (m.sect - 0.5);
 
     // The density wave: pattern phase and pitch move, the material does not.
     gWind = gT * 0.035;
@@ -270,6 +283,65 @@ void main() {
     // Field stars, beyond everything.
     vec3 bg = nebStars(nebSky(rd), 6.0, 2, vec2(0.0), 1.0, 0.18, hats, gT);
     vec3 col = acc + trans * bg;
+
+    vec3 shine = mix(trans, vec3(1.0), 0.6);
+    vec3 gv = cross(GS_N, GS_U);
+    // Dwarf satellites and their tidal streams.
+    for (int i = 0; i < 2; i++) {
+        float fi = float(i);
+        float r = 2.7 + 0.8 * fi;
+        float ph = gT * (0.11 - 0.035 * fi) + 3.1 * fi + 1.0;
+        float incl = 0.9 - 1.9 * fi;
+        vec3 c = nebOrbit(r, incl, 0.7 + 2.0 * fi, ph);
+        float tc;
+        float d = nebRayPoint(ro, rd, c, tc);
+        // The dwarf and its stream lie within 1.3 of it.
+        if (d > 1.3) continue;
+        vec3 hue = nebEmission(0.2 + 0.45 * fi + key, 0.35);
+        col += shine * hue * (exp(-d * d * 60.0) * 0.55 + nebPoint(ro, rd, c, 0.035));
+        vec3 prev = c;
+        for (int j = 1; j <= 3; j++) {
+            float back = float(j) * 0.36;
+            vec3 next = nebOrbit(r + 0.07 * float(j), incl, 0.7 + 2.0 * fi, ph - back);
+            col += shine * hue * nebStreak(ro, rd, prev, next, 0.05) * 0.4 * (1.0 - 0.28 * float(j));
+            prev = next;
+        }
+    }
+    // The halo's globular clusters, one per pitch class.
+    for (int i = 0; i < 12; i++) {
+        float fi = float(i);
+        float r = 2.0 + 1.6 * fract(fi * 0.618 + 0.3);
+        vec3 c = nebOrbit(r, 2.6 * fract(fi * 0.755 + 0.1) - 1.3, 6.3 * fract(fi * 0.569 + 0.7), fi * 0.52 + gT * 0.16 / r);
+        float tc;
+        if (nebRayPoint(ro, rd, c, tc) > 0.2) continue;
+        float note = sndChroma(fi);
+        col += shine * nebEmission(fi / 12.0 + key, 0.4) * nebPoint(ro, rd, c, 0.012 + 0.022 * note) * (0.25 + note * note);
+    }
+    // A supernova in the disk on the snare.
+    if (m.snare > 0.02) {
+        float seed = mod(floor(SND_HIT_TIME), 512.0);
+        float a = GS_TAU * nebHash1(seed);
+        float rr = 0.35 + 1.3 * nebHash1(seed + 4.0);
+        vec3 c = (GS_U * cos(a) + gv * sin(a)) * rr;
+        vec3 hot = mix(nebEmission(0.1 + key, 0.6), vec3(1.0), 0.4);
+        col += shine * hot * nebPoint(ro, rd, c, 0.02 + 0.05 * m.snare) * m.snare * 1.6;
+        float td;
+        float x;
+        float R = 0.06 + 0.6 * (1.0 - m.snare);
+        float ring = nebDisc(ro, rd, c, GS_N, R - 0.07, R + 0.03, td, x);
+        col += shine * hot * ring * m.snare * 0.6;
+    }
+    // Nuclear jets: a build raises them, a drop throws them out.
+    float jet = clamp(0.25 * m.build + m.surge, 0.0, 1.0);
+    if (jet > 0.02) {
+        for (int i = 0; i < 2; i++) {
+            vec3 axis = GS_N * (i == 0 ? 1.0 : -1.0);
+            float len = 0.4 + 2.0 * jet;
+            vec3 blue = nebEmission(0.55 + key, 0.5);
+            col += shine * blue * nebStreak(ro, rd, axis * 0.1, axis * len, 0.04) * jet;
+            col += shine * blue * nebPoint(ro, rd, axis * len * fract(m.beats * 0.5), 0.035) * jet;
+        }
+    }
     col *= 0.75 + 0.25 * (1.0 - smoothstep(0.4, 2.2, length(uv)));
     fragColor = vec4(grade(col), 1.0);
 }

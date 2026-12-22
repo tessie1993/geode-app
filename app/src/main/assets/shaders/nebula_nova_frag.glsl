@@ -42,6 +42,15 @@ out vec4 fragColor;
 // the old shell does not vanish: it stays drawn at full size, fading on the
 // new envelope, until the new front reaches it.
 //
+// ---- around the blast ----------------------------------------------------------
+//
+// EJECTA: knots of the dead star thrown out on two-bar volleys, braking against
+// the gas, hot at first and cooling, each trailing a tail. An AFTERSHOCK shell
+// grows across every eight-bar phrase; a kick sends a small inner shock out
+// from the remnant. Light ECHO rings spread on tipped dust sheets outside. Two
+// DOOMED WORLDS still orbit, solid, their near sides lit by the remnant and
+// their air blown back into tails by the wind.
+//
 // ---- why the march is safe ----------------------------------------------------
 //
 // It is a sampled volume inside a bounding sphere (nebSphere, NV_BOUND), with
@@ -127,6 +136,7 @@ struct NebHit {
     float dens;
     float cur;
     float old;
+    float fing;
 };
 
 NebHit nebMap(vec3 p, float oct) {
@@ -137,6 +147,7 @@ NebHit nebMap(vec3 p, float oct) {
     float tex = clamp(0.5 + gTexK * (nebFbm3(q, oct) - 0.5) * 2.0, 0.0, 1.0);
     float texW = 0.5 + 0.9 * tex;
     NebHit h;
+    h.fing = fing;
     float rr = gShellR * (1.0 + fing * gShellFa);
     h.cur = shellAt(r, rr, gShellW) * texW;
     h.old = 0.0;
@@ -167,7 +178,7 @@ void main() {
     float kBuild = gNebIn.build - 0.5;
     float kSpace = gNebIn.space - 0.5;
 
-    float key = nebKeyShift(0.1) + 0.12 * kTone;
+    float key = nebKeyShift(0.1) + 0.12 * kTone + 0.18 * (nebSong().sect - 0.5);
     gTexK = 0.9 * (1.0 + 0.8 * kTexture);
     gFlow = 1.0 + 0.6 * kFlow;
 
@@ -194,6 +205,7 @@ void main() {
     float oldHi = NV_RFULL * (1.0 + 0.5 * faOld) + 2.2 * wOld;
     vec3 coolK = nebEmission(0.02 + key, 0.0) * 0.55 * 0.2 / wOld * oldK;
     bool oldOn = oldK > 0.004;
+    vec3 finK = nebEmission(0.42 + key, 0.1) * 0.9 * 0.2 / w;
     gShellR = R;
     gShellFa = fa;
     gShellW = w;
@@ -206,6 +218,21 @@ void main() {
     vec3 rd;
     camAround(uv, NV_CAM_R * (1.0 + 0.25 * kSpace), CAM_SPIN_UNIT, ro, rd);
 
+    NebSong m = nebSong();
+    float tHit = 1e5;
+    vec3 world = vec3(0.0);
+    vec3 orbAt[2];
+    for (int i = 0; i < 2; i++) {
+        float fi = float(i);
+        orbAt[i] = nebOrbit(1.75 + 0.3 * fi, 0.35 - 0.8 * fi, 2.6 * fi + 0.4, gT * (0.12 - 0.04 * fi) + 3.3 * fi);
+        float th = nebBall(ro, rd, orbAt[i], 0.13 - 0.05 * fi);
+        if (th < 0.0 || th > tHit) continue;
+        tHit = th;
+        vec3 n = normalize(ro + rd * th - orbAt[i]);
+        world = nebPlanet(n, rd, normalize(-orbAt[i]), mix(vec3(0.25, 0.3, 0.4), pal(0.5 + 0.3 * fi + key), 0.35),
+                          nebEmission(0.05 + key, 0.4) * (1.0 + m.kick), gT * 0.25);
+    }
+
     vec4 acc = vec4(0.0, 0.0, 0.0, 1.0);
     float tc = -dot(ro, rd);
     float aMid = -1.0;
@@ -216,7 +243,7 @@ void main() {
         float tt = tb.x + nebDither() * 0.03;
         for (int i = 0; i < NEB_VOL_MAX; i++) {
             if (float(i) >= uSteps) break;
-            if (tt > tb.y) break;
+            if (tt > min(tb.y, tHit)) break;
             if (aMid < 0.0 && tt >= tc) aMid = acc.a;
             vec3 p = ro + rd * tt;
             float r = length(p);
@@ -233,7 +260,8 @@ void main() {
                 continue;
             }
             NebHit at = nebField(p, gOct);
-            vec3 emit = hotK * at.cur;
+            // Two gases in the skin: the fingers' crests glow in a second hue.
+            vec3 emit = mix(hotK, finK, smoothstep(0.02, 0.22, at.fing)) * at.cur;
             if (oldOn) emit += coolK * at.old;
             float dens = at.dens;
             float dt = min(nebVolDt(tt - tb.x, 0.02, 0.008), max(0.5 * wIn, 0.012));
@@ -267,7 +295,39 @@ void main() {
     float amb = nebFbm2(sky * 1.4 + vec2(9.1, 2.3), 3.0);
     vec3 bg = nebEmission(0.55 + key, 0.0) * smoothstep(0.5, 0.85, amb) * 0.07;
     bg += nebStars(sky, 7.0, 2, vec2(0.0), 1.0, 0.2, hats, gT);
-    col += acc.a * bg;
+    col += acc.a * (tHit < 1e5 ? world : bg);
+
+    float shine = 0.45 + 0.55 * acc.a;
+    // The worlds' air, blown outward.
+    for (int i = 0; i < 2; i++) {
+        col += shine * nebEmission(0.55 + key, 0.2) * nebStreak(ro, rd, orbAt[i] * 1.07, orbAt[i] * 1.45, 0.06) * 0.6;
+    }
+    // Ejecta knots.
+    for (int i = 0; i < 10; i++) {
+        float run = m.bars * 0.5 + float(i) / 10.0;
+        float age = fract(run);
+        float seed = floor(run) * 17.0 + float(i) * 3.0 + gSect;
+        vec3 dir = nebDir(seed);
+        vec3 head = nebBallistic(dir * 0.08, dir * (5.0 + 2.5 * nebHash1(seed + 8.0) + 2.0 * m.surge), vec3(0.0), 2.6, age);
+        float on = smoothstep(0.0, 0.06, age) * (1.0 - age);
+        vec3 hue = nebEmission(mix(0.08, 0.5, age) + key, 0.6 * (1.0 - age));
+        col += shine * on * nebComet(ro, rd, head, -dir * (0.15 + 0.5 * (1.0 - age)), 0.022, hue);
+    }
+    // The phrase's aftershock and the kick's inner shock.
+    float ar = fract(m.phrase);
+    col += shine * nebEmission(0.55 + key, 0.3) * nebShell(ro, rd, vec3(0.0), 0.2 + 1.9 * sqrt(ar), 0.03)
+         * smoothstep(0.0, 0.08, ar) * (1.0 - ar) * 0.6;
+    col += shine * nebEmission(0.12 + key, 0.5) * nebShell(ro, rd, vec3(0.0), 0.1 + 0.9 * (1.0 - m.kick), 0.025) * m.kick * 0.45;
+    // Light echoes on two dust sheets.
+    for (int i = 0; i < 2; i++) {
+        float fi = float(i);
+        float age = fract(m.bars * 0.125 + 0.5 * fi);
+        float R = 1.6 + 1.3 * age;
+        float td;
+        float x;
+        float ring = nebDisc(ro, rd, vec3(0.0), normalize(vec3(0.3 - 0.8 * fi, 1.0, 0.5 + 0.2 * fi)), R - 0.22, R, td, x);
+        col += shine * nebEmission(0.25 + 0.3 * fi + key, 0.2) * ring * x * (1.0 - age) * smoothstep(0.0, 0.2, age) * 0.3;
+    }
 
     col *= 0.85 + 0.15 * swell;
     col *= 0.8 + 0.2 * (1.0 - smoothstep(0.5, 2.2, length(uv)));

@@ -17,7 +17,9 @@ out vec4 fragColor;
 // Outrun Drive: a night drive down a neon road toward a striped setting sun.
 // Left of the road a mountain range rises off the shoulder; right of it a
 // skyline stands on its lots; far ranges sit on the horizon and edge lights
-// stream past. Flown with camFly; the road runs down +z.
+// stream past. Flown with camFly; the road runs down +z. On the road there is
+// traffic, beside it palms and pylons, over it gantries, and in the sky a moon,
+// shooting stars and fireworks.
 //
 // WHAT IS DRAWN, built the way the Flame, Opal and Hollows families are. The
 // range is a ridged multifractal four octaves deep, each octave's ridges
@@ -48,17 +50,29 @@ out vec4 fragColor;
 //   k2 FLOW the bend, k3 TONE the palette position, k4 BUILD the neon's glow,
 //   k5 SPACE the reach.
 //
-// THE SOUND, heard the way the families hear it: lib_sound's shaped reads, in
-// orSetup(), on the motion only, never on a colour, a brightness or a beat.
+// THE SOUND. The winding takes the low band (gOrSwell, sndShaped(SND_LOW) by
+// SND_DRIVE, never past the Warp's own reach). The roadside cast, analytic and
+// drawn over the march, each hears something of its own:
 //
-//   gOrSwell  the low band, sndShaped(SND_LOW), deepens the Warp's winding,
-//   never past the Warp's own reach.
+//   grid wave    the kick sends a bright ring out along the grid from under the
+//                eye; it travels as SND_KICK_ENV falls.
+//   traffic      two cars ahead weave on the phrase clock and bounce on their
+//                springs after a kick; oncoming headlights sweep past. The
+//                stereo pan leans the nearer car across its lane.
+//   palms        lean in a wind that the snare gusts. In every other section
+//                neon pylons stand in their place, their rings climbing on the
+//                beat.
+//   gantries     over the road every 64 units: their lamps are a spectrum.
+//                In every other section they are round arches.
+//   towers       their windows fill from the street up as a level meter, each
+//                on its own EQ band.
+//   sky          the sun swells with the build-up, one shooting star a beat
+//                (the hats light it), a firework over each fourth bar and a
+//                volley on the drop.
 //
-// It is times SND_DRIVE, the music's absolute magnitude: how MUCH moves
-// follows how loud and dense the music is, and the band only shapes the push.
-// No sound band banks the view (owner 2026-11-12, no style spins to the music).
-// What moves on a hit is the reaction matrix, through the params above. uTime
-// stops in silence and SND_DRIVE falls to 0, so everything here comes to rest.
+// Nothing spins or banks the view (owner 2026-11-12), and nothing flashes the
+// whole frame. uTime stops in silence and the envelopes fall to 0, so
+// everything comes to rest.
 //
 // Every clock phase is whole cycles per uTime wrap (OR_RATE). Every z term has
 // a period dividing 1024 (the range's octaves, the lots, the winding, the
@@ -103,6 +117,11 @@ out vec4 fragColor;
 /** How far every tower stays inside its lot's edge: 4 - OR_BMAX, less a margin. */
 #define OR_GAP 1.3
 #define OR_BUBBLE 0.6
+/** Spacing of the roadside planes (palms, gantries) along z; 16 and 64 divide the 1024 tile. */
+#define OR_SIDE 16.0
+/** Roadside planes drawn ahead of the eye. */
+#define OR_PLANES 4
+#define OR_CARS 3
 
 float gOrForm;
 float gOrFlow;
@@ -120,6 +139,17 @@ vec3 gOrPal1;
 vec3 gOrPal2;
 vec3 gOrPal3;
 vec3 gOrPal4;
+/** The scene's hit distance along the ray (1e4: sky), for the cast to sort against. */
+float gOrHitT;
+/** Kick envelope, snare envelope, build-up, section id. */
+float gKick;
+float gSnare;
+float gBuild;
+float gSec;
+/** The bar clock, in bars. */
+float gBar;
+/** Cars: x from the road's centre line, z ahead of the eye, body lift, +1 going our way or -1 oncoming. */
+vec4 gCar[OR_CARS];
 
 /** How far the road winds to either side, the range's octave gain, how far the crowns grow, and the top of every roof. */
 float gWind;
@@ -165,8 +195,26 @@ void orSetup() {
     gWind = 3.0 * min(gOrFlow + 0.3 * gOrSwell, 1.0);
     gGain = 0.42 + 0.18 * gOrChaos;
     gGrow = 0.25 + gOrForm;
+    gKick = sndShaped(clamp(SND_KICK_ENV, 0.0, 1.0));
+    gSnare = sndShaped(clamp(SND_SNARE_ENV, 0.0, 1.0));
+    gBuild = clamp(SND_BUILD_UP, 0.0, 1.0);
+    gSec = floor(SND_SECTION_ID + 0.5);
+    gBar = floor(SND_BAR_COUNT) + clamp(SND_BAR_PHASE, 0.0, 1.0);
+
     // A trunk is at most OR_TOWER_H; its crowns add 2.4 tiers of 0.25 * H * gGrow.
     gHiMax = OR_FLOOR + OR_TOWER_H * (1.0 + 0.6 * gGrow);
+}
+
+/** Where the traffic is this frame. */
+void orTraffic() {
+    float weave = cos(OR_TAU * SND_PHRASE_PHASE);
+    float spring = gKick * sin(12.0 * (1.0 - gKick));
+    // Two going our way, each drifting nearer and farther on its own slow cycle.
+    gCar[0] = vec4(1.15 * weave + 0.25 * clamp(SND_STEREO_PAN, -1.0, 1.0),
+                   8.0 + 2.5 * sin(uTime * OR_RATE(610)), 0.09 * spring, 1.0);
+    gCar[1] = vec4(-1.15 * weave, 19.0 + 6.0 * sin(uTime * OR_RATE(370) + 2.0), -0.07 * spring, 1.0);
+    // One oncoming, passing every few seconds on the left.
+    gCar[2] = vec4(-1.25, 1.0 + 70.0 * fract(0.37 - uTime * (1420.0 / 7100.0)), 0.0, -1.0);
 }
 
 /** Warp on space: where the road's centre line lies at z. Whole cycles per wind and per uTime wrap. */
@@ -325,6 +373,59 @@ float rangeTop(float az, float seed) {
     return 0.012 + 0.11 * m * m + 0.035 * ridge1(x * 3.0, 60.0, seed + 11.0);
 }
 
+/** One burst of sparks around `c` (azimuth, elevation) at age 0..1: thrown out, slowed by air, pulled down. */
+vec3 orBurst(vec2 sp, vec2 c, float age, float seed) {
+    if (age <= 0.0 || age >= 1.0 || length(sp - c + vec2(0.0, 0.07)) > 0.34) return vec3(0.0);
+    float reach = 0.24 * (1.0 - exp(-4.0 * age));
+    vec2 centre = c - vec2(0.0, 0.14 * age * age);
+    float sum = 0.0;
+    for (int i = 0; i < 16; i++) {
+        float fi = float(i);
+        float a = fi * 2.39996 + seed;
+        float v = 0.45 + 0.55 * sqrt(hash11(fi + seed * 7.0));
+        vec2 dir = vec2(cos(a), sin(a)) * v;
+        vec2 q = sp - centre - dir * reach;
+        // Each spark drags a short streak back toward the centre.
+        float back = clamp(dot(-q, dir) / max(dot(dir, dir), 1e-4), 0.0, 0.05 * (1.0 - age));
+        q += dir * back;
+        sum += exp(-dot(q, q) * 26000.0) + 0.12 * exp(-dot(q, q) * 2500.0);
+    }
+    return orCol(gOrTone + 0.2 + 0.19 * seed) * sum * (1.0 - age) * (1.0 - age) * 1.3;
+}
+
+/** Shooting stars, fireworks and a crescent moon over the sun's shoulder. */
+vec3 orSkyShow(vec2 sp) {
+    vec3 col = vec3(0.0);
+    // The moon: its side and height follow the section.
+    vec2 mc = vec2((mod(gSec, 2.0) < 0.5 ? -0.55 : 0.55), 0.38 + 0.08 * hash11(gSec + 2.0));
+    vec2 mq = (sp - mc) / 0.07;
+    float crescent = (1.0 - smoothstep(0.94, 1.0, length(mq))) * smoothstep(0.82, 0.9, length(mq - vec2(0.38, 0.22)));
+    col += mix(vec3(1.0), orCol(gOrTone + 0.2), 0.3) * crescent * 0.8 + orCol(gOrTone + 0.2) * 0.08 * exp(-dot(mq, mq) * 0.4);
+    // One shooting star a beat.
+    float beat = floor(SND_BEAT_COUNT);
+    float bp = clamp(SND_BEAT_PHASE, 0.0, 1.0);
+    vec2 a = vec2(hash11(beat * 7.13) * 1.6 - 0.8, 0.35 + 0.35 * hash11(beat * 3.71));
+    vec2 v = vec2(hash11(beat * 1.37) < 0.5 ? -0.5 : 0.5, -0.2);
+    vec2 head = a + v * bp;
+    vec2 ab = v * 0.3 * bp;
+    float h = clamp(dot(sp - head + ab, ab) / max(dot(ab, ab), 1e-5), 0.0, 1.0);
+    col += vec3(0.8, 0.9, 1.0) * exp(-length(sp - head + ab * (1.0 - h)) * 320.0) * h * (1.0 - bp)
+         * (0.2 + 1.4 * sndShaped(clamp(SND_HAT_ENV, 0.0, 1.0)));
+    // A firework each fourth bar, over its first bar.
+    float four = floor(gBar / 4.0);
+    col += orBurst(sp, vec2(1.3 * hash11(four + 0.5) - 0.65, 0.3 + 0.2 * hash11(four + 8.0)), gBar - 4.0 * four, mod(four, 5.0));
+    // The drop: a volley of three, opening as the held surge falls.
+    float surge = clamp(SND_HELD_SURGE, 0.0, 1.0);
+    if (surge > 0.05 && sp.y > 0.0) {
+        for (int i = 0; i < 3; i++) {
+            float fi = float(i);
+            vec2 c = vec2(0.52 * (fi - 1.0) + 0.1 * hash11(fi + SND_CUT_COUNT), 0.34 + 0.12 * mod(fi, 2.0));
+            col += orBurst(sp, c, clamp((1.0 - surge) * 1.3 - 0.12 * fi, 0.0, 1.0), fi + 1.0);
+        }
+    }
+    return col;
+}
+
 /** The night sky: the gradient, the stars, the striped sun and the far ranges' rims. */
 vec3 orSky(vec3 rd, vec3 horizon) {
     float hz = length(rd.xz);
@@ -340,7 +441,7 @@ vec3 orSky(vec3 rd, vec3 horizon) {
     col += mix(vec3(1.0), orCol(s), 0.3) * 0.75 * star * tw * smoothstep(0.08, 0.3, e);
 
     // The sun: stripes across its lower half, the gaps widening downward and the stripes sliding down.
-    vec2 sp = vec2(az, e - 0.12) / 0.26;
+    vec2 sp = vec2(az, e - 0.12 - 0.05 * gBuild) / (0.26 * (1.0 + 0.3 * gBuild));
     float r = length(sp);
     float disc = 1.0 - smoothstep(0.97, 1.0, r);
     vec3 sunCol = mix(orCol(gOrTone + 0.9), orCol(gOrTone + 0.65), smoothstep(-1.0, 1.0, sp.y)) * 1.4;
@@ -349,6 +450,7 @@ vec3 orSky(vec3 rd, vec3 horizon) {
     float cut = step(sp.y, 0.25) * (1.0 - smoothstep(gap - 0.04, gap, band));
     col = mix(col, sunCol, disc * (1.0 - cut));
     col += orCol(gOrTone + 0.9) * 0.3 * exp(-max(r - 1.0, 0.0) * 2.5) * (1.0 - disc);
+    col += orSkyShow(vec2(az, e));
 
     // Two far ranges, their rims lit by the neon's glow.
     float hb = rangeTop(az, 61.0) + 0.02;
@@ -396,6 +498,7 @@ vec3 orTrace(vec3 ro, vec3 rd) {
         mat = 0.0;
         onFloor = true;
     }
+    gOrHitT = hitT < 0.0 ? 1.0e4 : hitT;
     if (hitT < 0.0) return rd.y < 0.0 ? horizon : orSky(rd, horizon);
 
     vec3 p = ro + rd * hitT;
@@ -424,7 +527,17 @@ vec3 orTrace(vec3 ro, vec3 rd) {
         line = mix(line, 0.2, smoothstep(0.3, 0.9, px));
         float slope = clamp(1.0 - nor.y, 0.0, 1.0);
         col = orCol(gOrTone + 0.55) * (0.015 + (0.03 + 0.08 * dif) * slope) + orCol(gOrTone + 0.6) * rim * 0.3 * slope;
-        col += orCol(gOrTone + 0.15 * depth) * line * 0.9 * gOrGlow;
+        // The kick's ring running out along the grid.
+        float wx = length(p.xz - ro.xz) - (3.0 + 34.0 * (1.0 - min(gKick, 1.0)));
+        float wave = exp(-wx * wx * 0.2) * gKick;
+        col += orCol(gOrTone + 0.15 * depth) * line * (0.9 + 1.6 * wave) * gOrGlow;
+        col += orCol(gOrTone + 0.35) * wave * 0.07;
+        // The cars' lamps on the tarmac.
+        for (int i = 0; i < OR_CARS; i++) {
+            vec4 c = gCar[i];
+            vec2 q = vec2(qx - c.x, p.z - ro.z - c.y + c.w * 1.9);
+            col += (c.w > 0.0 ? orCol(gOrTone + 0.9) : vec3(0.7, 0.75, 0.9)) * 0.45 * exp(-q.x * q.x * 2.5 - q.y * q.y * 0.5);
+        }
 
         float ax = abs(qx);
         if (ax < OR_ROAD + 0.6) {
@@ -465,10 +578,167 @@ vec3 orTrace(vec3 ro, vec3 rd) {
         // A slow drift of the lit rows keeps the windows alive.
         float sweep = 0.6 + 0.4 * sin(uTime * OR_RATE(790) + gTowerId * 40.0 + floor(wc.y) * 0.9);
         col += orCol(hue + 0.12) * mix(lit * shape, 0.075, avg) * sweep * wall;
+        // The level meter: the windows fill from the street up with this tower's EQ band.
+        float level = 5.0 * clamp(0.5 * sndEq(fract(gTowerId * 7.31)), 0.0, 1.2);
+        float meter = 1.0 - smoothstep(level - 0.3, level + 0.3, p.y - OR_FLOOR);
+        col += orCol(gOrTone + 0.65 + 0.06 * (p.y - OR_FLOOR)) * meter * wall * mix(shape, 0.3, avg) * 0.55;
         col += orCol(gOrTone + 0.2 * gTowerId) * edge * 1.1 * gOrGlow;
     }
     // The haze: the palette's far end closes the distance.
     return mix(col, horizon, 1.0 - exp(-3.0 * depth));
+}
+
+/** A palm or a pylon standing at p (x from its foot, y above the floor): rgb, coverage. */
+vec4 orRoadside(vec2 p, float side, float id, float aa) {
+    if (mod(gSec, 2.0) < 0.5) {
+        // A pylon: a thin mast with three rings that climb on the beat.
+        float mast = 1.0 - smoothstep(0.05, 0.05 + aa, abs(p.x));
+        mast *= step(p.y, 4.2);
+        float ring = 1.0e3;
+        for (int i = 0; i < 3; i++) {
+            float y = 0.8 + 3.4 * fract((float(i) + SND_BEAT_PHASE) / 3.0 + 0.13 * id);
+            ring = min(ring, abs(length(vec2(p.x, (p.y - y) * 3.5)) - 0.55));
+        }
+        float lamp = 1.0 - smoothstep(0.03, 0.03 + aa * 3.0, ring);
+        return vec4(orCol(gOrTone + 0.35 + 0.1 * side) * (0.25 + lamp * 1.1 * gOrGlow), max(mast, lamp));
+    }
+    // A palm: a bending trunk and seven drooping fronds, in a wind the snare gusts.
+    float wind = 0.18 * sin(uTime * OR_RATE(1300) + id * 2.0) + 0.5 * gSnare * sin(9.0 * (1.0 - gSnare));
+    float h = 3.3 + 1.1 * hash11(id + 3.0 * side);
+    float u = clamp(p.y / h, 0.0, 1.0);
+    float cx = (0.55 * side + wind) * u * u;
+    float w = 0.13 - 0.06 * u;
+    float trunk = (1.0 - smoothstep(w, w + aa, abs(p.x - cx))) * step(p.y, h) * step(-0.1, p.y);
+    float rim = smoothstep(w - 0.05, w, abs(p.x - cx)) * (0.6 + 0.4 * step(0.5, fract(p.y * 3.0)));
+    vec2 q = p - vec2(0.55 * side + wind, h);
+    float frond = 0.0;
+    float spine = 0.0;
+    if (abs(q.x) < 2.0 && abs(q.y) < 1.6) {
+        for (int i = 0; i < 7; i++) {
+            float a = -0.5 + float(i) * 0.69;
+            vec2 d = vec2(cos(a), sin(a));
+            float s = clamp(dot(q, d) / 1.6, 0.0, 1.0);
+            // The tip droops and follows the wind.
+            vec2 c = d * 1.6 * s + vec2(0.25 * wind, -0.8) * s * s;
+            float dist = length(q - c);
+            float leaf = 0.19 * sin(3.14159 * min(s * 0.92 + 0.08, 1.0)) * (0.75 + 0.25 * abs(sin(s * 38.0)));
+            frond = max(frond, 1.0 - smoothstep(leaf, leaf + aa, dist));
+            spine = max(spine, 1.0 - smoothstep(0.015, 0.015 + aa, dist));
+        }
+    }
+    vec3 col = orCol(gOrTone + 0.9) * trunk * rim * 0.8 + orCol(gOrTone + 0.55) * (frond * 0.1 + spine * 0.8 * gOrGlow);
+    return vec4(col, max(trunk, frond));
+}
+
+/** A gantry or arch over the road at p (x from the centre line, y above the floor): rgb, coverage. */
+vec4 orGantry(vec2 p, float aa) {
+    float frame;
+    float along;
+    if (mod(gSec, 2.0) < 0.5) {
+        float post = max(abs(abs(p.x) - 3.5) - 0.1, p.y - 4.7);
+        float beam = max(abs(p.y - 4.5) - 0.2, abs(p.x) - 3.6);
+        frame = min(post, beam);
+        along = p.x / 7.0 + 0.5;
+    } else {
+        vec2 q = vec2(p.x, max(p.y - 1.2, 0.0));
+        frame = abs(length(q) - 3.8) - 0.11;
+        along = atan(max(p.y - 1.2, 0.0), -p.x) / 3.14159;
+    }
+    float cover = (1.0 - smoothstep(0.0, aa, frame)) * step(0.0, p.y);
+    // Sixteen lamps along it, one per EQ band.
+    float cell = floor(clamp(along, 0.0, 0.999) * 16.0);
+    float level = clamp(0.5 * sndEq((cell + 0.5) / 16.0), 0.0, 1.0);
+    float lamp = step(0.18, fract(along * 16.0)) * step(2.5, p.y);
+    vec3 col = orCol(gOrTone + 0.15) * 0.08 + orCol(gOrTone + 0.3 + cell * 0.04) * lamp * (0.15 + 1.1 * level) * gOrGlow;
+    // The lamps' bars hang under the beam, as long as their level.
+    float hang = lamp * step(frame, 0.04 + 0.9 * level) * step(0.04, frame) * step(p.y, 4.4) * step(abs(p.x), 3.3);
+    col = mix(col, orCol(gOrTone + 0.3 + cell * 0.04) * 0.9, hang * (1.0 - cover));
+    return vec4(col, max(cover, hang * 0.8));
+}
+
+/** Palms, gantries and cars over what orTrace() drew. */
+vec3 orCast(vec3 col, vec3 ro, vec3 rd) {
+    vec3 haze = orCol(gOrTone + 0.5) * 0.32;
+    float pxa = 2.0 / (max(uCamFocal, 0.2) * uResolution.y);
+    // The roadside planes, far to near.
+    if (rd.z > 0.1) {
+        float first = floor(ro.z / OR_SIDE) + 1.0;
+        for (int i = OR_PLANES - 1; i >= 0; i--) {
+            float k = first + float(i);
+            float z = k * OR_SIDE;
+            float t = (z - ro.z) / rd.z;
+            if (t > gOrHitT) continue;
+            vec3 p = ro + rd * t;
+            float y = p.y - OR_FLOOR;
+            if (y > 6.0 || y < 0.0) continue;
+            float qx = p.x - orSway(z);
+            float id = mod(k, OR_ZWRAP / OR_SIDE);
+            bool gantry = mod(id, 4.0) < 0.5;
+            // Outside everything this plane carries.
+            if (abs(qx) > 5.9 || (!gantry && abs(abs(qx) - 3.6) > 2.3)) continue;
+            float aa = max(t * pxa, 0.004);
+            vec4 s;
+            if (gantry) {
+                s = orGantry(vec2(qx, y), aa);
+            } else {
+                float side = qx < 0.0 ? -1.0 : 1.0;
+                s = orRoadside(vec2(qx - 3.6 * side, y), side, id, aa);
+            }
+            // Thin out the farthest plane and the one passing the eye, so none pops.
+            float fade = smoothstep(0.8, 3.0, z - ro.z) * (1.0 - smoothstep(0.75, 1.0, (z - ro.z) / (OR_SIDE * float(OR_PLANES))));
+            col = mix(col, mix(s.rgb, haze, 1.0 - exp(-3.0 * t / gOrFar)), s.a * fade);
+        }
+    }
+    // The cars: a low body and a cabin, lamps at the near end.
+    vec3 inv = 1.0 / (rd + vec3(equal(rd, vec3(0.0))) * 1.0e-5);
+    for (int i = 0; i < OR_CARS; i++) {
+        vec4 c = gCar[i];
+        float z = ro.z + c.y;
+        vec3 foot = vec3(c.x + orSway(z), OR_FLOOR + 0.18 + c.z, z);
+        float best = 1.0e4;
+        vec3 q = vec3(0.0);
+        vec3 half_ = vec3(0.0);
+        for (int b = 0; b < 2; b++) {
+            vec3 hs = b == 0 ? vec3(0.66, 0.2, 1.05) : vec3(0.46, 0.17, 0.52);
+            vec3 m = foot + vec3(0.0, b == 0 ? 0.2 : 0.57, b == 0 ? 0.0 : -0.12 * c.w);
+            vec3 t0 = (m - hs - ro) * inv;
+            vec3 t1 = (m + hs - ro) * inv;
+            vec3 lo = min(t0, t1);
+            vec3 hi = max(t0, t1);
+            float tn = max(lo.x, max(lo.y, lo.z));
+            if (tn > 0.05 && tn < min(hi.x, min(hi.y, hi.z)) && tn < best) {
+                best = tn;
+                q = ro + rd * tn - m;
+                half_ = hs;
+            }
+        }
+        // Nothing of this car reaches a ray that passes it by more than its size and its lamps' halo.
+        vec3 away = foot + vec3(0.0, 0.4, 0.0) - ro;
+        float along = dot(away, rd);
+        if (along <= 0.0 || dot(away, away) - along * along > 3.2) continue;
+        float shown = smoothstep(70.0, 55.0, c.y);
+        vec3 lampCol = c.w > 0.0 ? orCol(gOrTone + 0.92) * 1.3 + vec3(0.25, 0.0, 0.0) : vec3(1.0, 0.97, 0.9);
+        if (best < gOrHitT) {
+            vec3 e = half_ - abs(q);
+            float e1 = min(e.x, min(e.y, e.z));
+            float e3 = max(e.x, max(e.y, e.z));
+            float edge = 1.0 - smoothstep(0.025, 0.025 + best * pxa * 1.5, e.x + e.y + e.z - e1 - e3);
+            vec3 body = orCol(gOrTone + 0.7) * 0.05 + orCol(gOrTone + (i == 1 ? 0.2 : 0.5)) * edge * gOrGlow;
+            // A light bar across the end the eye sees.
+            float bar = step(e.z, 0.02) * step(abs(q.y), 0.06) * step(abs(q.x), 0.58) * step(half_.x, 0.5 + 0.2);
+            body += lampCol * bar * 0.7;
+            col = mix(col, mix(body, haze, 1.0 - exp(-3.0 * best / gOrFar)), shown);
+        }
+        for (int l = -1; l <= 1; l += 2) {
+            vec3 lp = foot + vec3(0.46 * float(l), 0.24, -1.08);
+            vec3 v = lp - ro;
+            float tl = dot(v, rd);
+            if (tl <= 0.0 || tl > gOrHitT + 2.0) continue;
+            float d2 = max(dot(v, v) - tl * tl, 0.0);
+            col += lampCol * (exp(-d2 * 90.0) + 0.16 * exp(-d2 * 6.0)) * shown;
+        }
+    }
+    return col;
 }
 
 /** `exposure` is the style's own; Intensity and PULSE scale the emission. */
@@ -492,5 +762,6 @@ void main() {
     ro.z = mod(ro.z, OR_ZWRAP);
     ro.y = max(ro.y, OR_FLOOR + land(vec2(ro.x - orSway(ro.z), ro.z)) + 0.45);
     gEye = ro;
-    fragColor = orFinish(orTrace(ro, rd), 1.3);
+    orTraffic();
+    fragColor = orFinish(orCast(orTrace(ro, rd), ro, rd), 1.3);
 }

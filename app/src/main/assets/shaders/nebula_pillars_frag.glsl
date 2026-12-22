@@ -29,6 +29,16 @@ out vec4 fragColor;
 // stays black. Empty space is skipped by the capsules' own distance, so most
 // of the budget is spent inside the dust.
 //
+// ---- the nursery --------------------------------------------------------------
+//
+// Each pillar's head hides a PROTOSTAR firing a pair of jets, their knots
+// running out on the beat. EMBERS boil off the lit heads and rise on their own
+// buoyancy. A young CLUSTER of twelve stars, one per pitch class, orbits above,
+// where the light comes from. A kick sends an IONISATION WAVE down the columns
+// from the top; a snare throws a METEOR across the foreground. Far behind stand
+// further, fainter ranks of pillars. The eye sways slowly on the clock, so the
+// near columns slide against the far ones.
+//
 // ---- audio ------------------------------------------------------------------
 //
 // Bass (sndShaped(SND_LOW) with the bass band region) FEEDS THE IONISATION FRONT:
@@ -117,9 +127,16 @@ void main() {
     gWidth = 1.0 + 0.25 * kTexture;
     gNebFlow = kFlow;
 
+    NebSong m = nebSong();
+    key += 0.16 * (m.sect - 0.5);
     vec3 ro;
     vec3 rd;
     camAround(uv, PL_CAM_R * (1.0 + 0.15 * kSpace), 0.0, ro, rd);
+    // A slow sway about the group, by the clock: the parallax.
+    mat2 sway = nebRot(0.3 * sin(gT * 0.11));
+    ro.xz = sway * ro.xz;
+    rd.xz = sway * rd.xz;
+    float waveY = 1.5 - 3.8 * (1.0 - m.kick);
 
     vec3 lightCol = mix(vec3(1.0, 0.93, 0.82), nebEmission(0.12 + key, 0.6), 0.3) * (0.85 + 0.25 * swell);
     vec3 front = nebEmission(0.08 + key, 0.35);
@@ -147,6 +164,7 @@ void main() {
                 float skin = smoothstep(0.03, 0.35, dens) * (1.0 - smoothstep(0.35, 0.9, dens));
                 vec3 emit = dustAmb + lightCol * lit * (0.04 + 0.03 * ph);
                 emit += front * lit * skin * (0.25 + 0.7 * bass);
+                emit += front * skin * m.kick * nebFront(p.y, waveY, 0.14) * 0.9;
                 nebVolStep(acc, emit, dens * PL_SIGMA, dt);
                 if (acc.a < NEB_TRANS_MIN) break;
             } else {
@@ -165,7 +183,78 @@ void main() {
     bg += lightCol * (pow(cosL, 400.0) * 2.0 + pow(cosL, 40.0) * 0.25);
     bg += nebStars(sky, 6.0, 2, vec2(0.0), 1.0, 0.2, hats, gT);
 
+    // Further ranks of columns, silhouettes against the wall: two depths.
+    // (No rank reaches above 0.6 of the sky.)
+    for (int i = 0; i < 2; i++) {
+        if (sky.y > 0.6) break;
+        float fi = float(i);
+        float x = sky.x * (3.0 + 2.0 * fi) + 0.3 * sin(gT * 0.11) * (1.0 - 0.6 * fi) + 3.7 * fi;
+        float h = nebValue2(vec2(x * 1.3, 4.0 + fi * 9.0));
+        float top = -1.05 + 0.3 * fi + 1.2 * h * h * h + 0.12 * nebValue2(vec2(x * 7.0, sky.y * 9.0));
+        float inside = 1.0 - smoothstep(-0.015, 0.02, sky.y - top);
+        float rim = nebFront(sky.y - top, 0.0, 0.025);
+        bg = mix(bg, mix(bg * 0.25, dustAmb * 1.5, 0.5), inside * (0.85 - 0.3 * fi));
+        bg += front * rim * (0.06 + 0.1 * m.kick) * (1.0 - 0.4 * fi);
+    }
+
     vec3 col = (acc.rgb + acc.a * bg) * (1.0 + 0.5 * kPulse);
+    float shine = 0.3 + 0.7 * acc.a;
+    // The protostars in the heads and their jets.
+    for (int i = 0; i < 3; i++) {
+        float fi = float(i);
+        vec3 head = i == 0 ? vec3(-0.62, PL_BASE + 2.25, 0.25) : (i == 1 ? vec3(-0.14, PL_BASE + 3.15, -0.1) : vec3(0.8, PL_BASE + 2.5, 0.35));
+        head.z -= 0.2 * gWidth;
+        float th;
+        if (nebRayPoint(ro, rd, head, th) > 0.95) continue;
+        float a = fi * 2.3 + 0.7 + 0.15 * sin(gT * 0.3 + fi);
+        vec3 axis = normalize(vec3(cos(a), 0.45 * sin(a * 1.7), 0.25));
+        vec3 jet = nebEmission(0.45 + 0.12 * fi + key, 0.4);
+        float len = 0.35 + 0.25 * m.build + 0.35 * m.surge;
+        float run = fract(m.beats * 0.5 + fi / 3.0);
+        for (int j = 0; j < 2; j++) {
+            vec3 d = j == 0 ? axis : -axis;
+            col += jet * nebStreak(ro, rd, head, head + d * len, 0.012) * 0.8;
+            col += jet * nebPoint(ro, rd, head + d * len * run, 0.016) * (1.0 - run);
+        }
+        col += mix(jet, vec3(1.0), 0.5) * nebPoint(ro, rd, head, 0.02 + 0.012 * m.kick);
+    }
+    // Embers rising off the heads.
+    float tn;
+    // The embers all rise inside this ball.
+    int embers = nebRayPoint(ro, rd, vec3(0.05, 0.4, 0.1), tn) < 1.9 ? 8 : 0;
+    for (int i = 0; i < 10; i++) {
+        if (i >= embers) break;
+        float fi = float(i);
+        float run = gT * (0.09 + 0.04 * nebHash1(fi)) + fi * 0.137;
+        float age = fract(run);
+        float seed = floor(run) * 11.0 + fi * 7.0;
+        vec3 at = vec3(-0.9 + 1.9 * nebHash1(seed), -0.6 + 1.0 * nebHash1(seed + 1.0), -0.3 + 0.8 * nebHash1(seed + 2.0));
+        at.y += 0.5 * age + 0.9 * age * age;
+        at.x += 0.12 * sin(age * 9.0 + seed);
+        col += shine * front * nebPoint(ro, rd, at, 0.008) * sin(3.14159 * age) * (0.7 + 1.2 * m.hat);
+    }
+    // The young cluster: twelve stars, one per pitch class, circling the light.
+    float tq;
+    // Their orbits lie inside this ball.
+    int young = nebRayPoint(ro, rd, vec3(0.1, 1.15, 0.6), tq) < 1.45 ? 12 : 0;
+    for (int i = 0; i < 12; i++) {
+        if (i >= young) break;
+        float fi = float(i);
+        float r = 0.45 + 0.07 * fi;
+        vec3 at = vec3(0.1, 1.15, 0.6) + nebOrbit(r, 1.0 + 0.4 * sin(fi * 1.7), fi * 0.9, gT * 0.25 / (0.5 + r) + fi * 2.4);
+        float ts;
+        if (nebRayPoint(ro, rd, at, ts) > 0.16) continue;
+        float note = sndChroma(fi);
+        col += shine * mix(nebEmission(fi / 12.0 + key, 0.2), vec3(1.0), 0.3) * nebPoint(ro, rd, at, 0.008 + 0.022 * note) * (0.3 + note * note);
+    }
+    // The meteor on the snare, across the foreground.
+    if (m.snare > 0.02) {
+        float seed = mod(floor(SND_HIT_TIME), 512.0);
+        float side = nebHash1(seed) < 0.5 ? -1.0 : 1.0;
+        vec3 vel = vec3(-side * 3.0, -1.0 - nebHash1(seed + 1.0), 0.0);
+        vec3 head = vec3(side * 1.5, 0.2 + 1.2 * nebHash1(seed + 2.0), -1.2) + vel * (1.0 - m.snare);
+        col += shine * nebComet(ro, rd, head, -normalize(vel) * 0.7, 0.012, vec3(1.0, 0.8, 0.55)) * m.snare;
+    }
     col *= 0.75 + 0.25 * (1.0 - smoothstep(0.4, 2.2, length(uv)));
     fragColor = vec4(grade(col), 1.0);
 }

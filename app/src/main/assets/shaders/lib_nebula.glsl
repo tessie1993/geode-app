@@ -88,7 +88,17 @@
 // includes nothing itself: the native resolver pastes includes again rather
 // than skipping them, so a lib that pulled in another would redeclare it.
 //
-// PHOTOSENSITIVITY: no helper here reads a hit or event uniform. Twinkle is
+// SET PIECES. Beyond gas, a world holds THINGS: comets, moons, rocks, rings,
+// sparks, shock fronts. Those are not marched. Each is a closed-form
+// intersection or closest approach (nebRayPoint, nebRaySeg, nebBall, nebDisc),
+// costs a few dozen operations whatever the Detail budget, and moves by a
+// closed-form function of time (nebOrbit, nebBallistic), so a re-render gets
+// the same frame. A solid body clips the march at its hit and is composited
+// behind what was integrated (col = acc.rgb + acc.a * body), which is both
+// right and cheaper than marching past it. nebSong() reads the music's clocks
+// and envelopes once, so every style maps the same song the same way.
+//
+// PHOTOSENSITIVITY: no helper here but nebSong() reads a hit or event uniform. Twinkle is
 // an argument, and it dims stars around their level rather than lifting the
 // frame. What moves on a hit is each style's business, and the rule there is:
 // move geometry and hue, keep full-frame brightness on SND_INTENSITY.
@@ -681,4 +691,175 @@ float nebLightTap(float densityTowardLight, float k) {
 float nebPhase(float cosTheta, float g) {
     float d = 1.0 + g * g - 2.0 * g * cosTheta;
     return (1.0 - g * g) / max(d * sqrt(d), 1e-4);
+}
+
+// ---- the song -----------------------------------------------------------------------------
+
+/** The music as a style's set pieces hear it: hits as envelopes, time as clocks, form as a few amounts. */
+struct NebSong {
+    float kick;    // envelopes 0..1
+    float snare;
+    float hat;
+    float beats;   // beats so far, continuous within a beat
+    float bars;    // bars so far, continuous within a bar
+    float phrase;  // 0..1 across the eight bars of the phrase
+    float build;   // 0..1 while a build is under way
+    float surge;   // 1 at a drop or surge, falling over about two seconds
+    float sect;    // a 0..1 constant per song section; a returning chorus gets its old one back
+    float calm;    // 0 in a loud section .. 1 in an intro, breakdown or outro
+};
+
+NebSong nebSong() {
+    NebSong m;
+    m.kick = clamp(SND_KICK_ENV * uSoundDrive, 0.0, 1.0);
+    m.snare = clamp(SND_SNARE_ENV * uSoundDrive, 0.0, 1.0);
+    m.hat = clamp(SND_HAT_ENV * uSoundDrive, 0.0, 1.0);
+    m.beats = SND_BEAT_COUNT + SND_BEAT_PHASE;
+    m.bars = SND_BAR_COUNT + SND_BAR_PHASE;
+    m.phrase = clamp(SND_PHRASE_PHASE, 0.0, 1.0);
+    m.build = clamp(SND_BUILD_UP, 0.0, 1.0);
+    m.surge = clamp(SND_HELD_SURGE, 0.0, 1.0);
+    m.sect = fract(SND_SECTION_ID * 0.381966 + 0.13);
+    // GEODE_SECTION_*: intro 0, verse 1, build 2, drop 3, breakdown 4, outro 5.
+    float s = SND_SECTION_STATE;
+    m.calm = (s < 0.5 || s > 3.5) ? 1.0 : 0.0;
+    return m;
+}
+
+// ---- motion -------------------------------------------------------------------------------
+
+/** A fixed unit vector per seed, evenly spread over the sphere. */
+vec3 nebDir(float seed) {
+    float z = 2.0 * nebHash1(seed) - 1.0;
+    float a = NEB_TAU * nebHash1(seed + 17.3);
+    return vec3(sqrt(max(1.0 - z * z, 0.0)) * vec2(cos(a), sin(a)), z);
+}
+
+/** A point on a circular orbit of radius r: the plane tipped `incl` off xz, its node turned `node`. */
+vec3 nebOrbit(float r, float incl, float node, float phase) {
+    vec3 p = vec3(cos(phase), 0.0, sin(phase)) * r;
+    p.yz = nebRot(incl) * p.yz;
+    p.xz = nebRot(node) * p.xz;
+    return p;
+}
+
+/** Thrown from o at velocity v against drag (per unit age) under a pull g: closed form, so any age is exact. */
+vec3 nebBallistic(vec3 o, vec3 v, vec3 g, float drag, float age) {
+    float k = max(drag, 1e-3);
+    return o + v * (1.0 - exp(-k * age)) / k + 0.5 * g * age * age;
+}
+
+/** A front at `front` seen from distance x: 1 on it, falling off with `width`. */
+float nebFront(float x, float front, float width) {
+    float d = (x - front) / width;
+    return exp(-d * d);
+}
+
+// ---- set pieces ---------------------------------------------------------------------------
+
+/** The ray's distance from point c; t is where it passes closest. A point behind the eye is far away. */
+float nebRayPoint(vec3 ro, vec3 rd, vec3 c, out float t) {
+    t = dot(c - ro, rd);
+    return t > 0.0 ? length(ro + rd * t - c) : 1e3;
+}
+
+/** A point of light of radius r: a hard core at least a pixel wide inside a soft halo. */
+float nebPoint(vec3 ro, vec3 rd, vec3 c, float r) {
+    float t;
+    float d = nebRayPoint(ro, rd, c, t);
+    float px = max(t, 0.0) * 2.0 / (max(uCamFocal, 0.1) * max(uResolution.y, 1.0));
+    float s = max(r, px);
+    float x = d / s;
+    return (exp(-x * x) + 0.18 / (1.0 + 0.4 * x * x * x)) * min(1.0, r * r / (s * s) * 2.0);
+}
+
+/**
+ * A streak from a (bright) to b (faded): a comet's tail, a meteor, a bolt's leg.
+ * Returns its brightness where the ray passes, w the width at the head.
+ */
+float nebStreak(vec3 ro, vec3 rd, vec3 a, vec3 b, float w) {
+    vec3 ab = b - a;
+    vec3 ao = a - ro;
+    float abab = dot(ab, ab);
+    float abd = dot(ab, rd);
+    float k = clamp((abd * dot(ao, rd) - dot(ao, ab)) / max(abab - abd * abd, 1e-5), 0.0, 1.0);
+    vec3 p = a + ab * k;
+    float t = dot(p - ro, rd);
+    if (t <= 0.0) return 0.0;
+    float d = length(ro + rd * t - p);
+    float px = t * 2.0 / (max(uCamFocal, 0.1) * max(uResolution.y, 1.0));
+    float s = max(w * (1.0 + 2.5 * k), px);
+    float x = d / s;
+    float fade = 1.0 - k;
+    return exp(-x * x) * fade * fade * min(1.0, w * (1.0 + 2.5 * k) / s);
+}
+
+/** A solid ball: the ray's hit distance, or -1. */
+float nebBall(vec3 ro, vec3 rd, vec3 c, float r) {
+    vec3 oc = ro - c;
+    float b = dot(oc, rd);
+    float h = b * b - dot(oc, oc) + r * r;
+    if (h < 0.0) return -1.0;
+    float t = -b - sqrt(h);
+    return t > 0.0 ? t : -1.0;
+}
+
+/**
+ * A ball's skin lit from direction L: banded by a cheap noise on its normal
+ * (spun by `spin`), dark on the night side with a rim in `rim`.
+ */
+vec3 nebPlanet(vec3 n, vec3 rd, vec3 L, vec3 base, vec3 rim, float spin) {
+    vec3 m = n;
+    m.xz = nebRot(spin) * m.xz;
+    float band = nebValue3(m * vec3(2.0, 7.0, 2.0)) * 0.7 + nebValue3(m * 6.0) * 0.5;
+    float day = smoothstep(-0.15, 0.7, dot(n, L));
+    float edge = 1.0 - max(dot(n, -rd), 0.0);
+    return base * (0.3 + band) * (0.04 + day) + rim * edge * edge * edge * (0.25 + 0.75 * day);
+}
+
+/**
+ * A flat annulus round c with normal n between radii r0 and r1: coverage 0..1
+ * with soft edges, t the hit distance and x the 0..1 place across it.
+ */
+float nebDisc(vec3 ro, vec3 rd, vec3 c, vec3 n, float r0, float r1, out float t, out float x) {
+    float dn = dot(rd, n);
+    x = 0.0;
+    t = abs(dn) < 1e-4 ? -1.0 : dot(c - ro, n) / dn;
+    if (t <= 0.0) return 0.0;
+    float rho = length(ro + rd * t - c);
+    x = (rho - r0) / max(r1 - r0, 1e-4);
+    return smoothstep(0.0, 0.12, x) * (1.0 - smoothstep(0.8, 1.0, x));
+}
+
+/** A thin spherical shell seen through: bright on its limb, where the ray runs along the skin. */
+float nebShell(vec3 ro, vec3 rd, vec3 c, float radius, float w) {
+    float t;
+    float d = nebRayPoint(ro, rd, c, t);
+    return nebFront(d, radius, w) + 0.12 * (1.0 - smoothstep(radius - w, radius + w, d)) * step(0.0, t);
+}
+
+/** A comet: its head and the tail streaming along `tail`, in colour `col`. */
+vec3 nebComet(vec3 ro, vec3 rd, vec3 head, vec3 tail, float r, vec3 col) {
+    // A ray that passes nowhere near skips the work: the same picture, far cheaper.
+    float t;
+    if (nebRayPoint(ro, rd, head, t) > length(tail) + 12.0 * r) return vec3(0.0);
+    return mix(col, vec3(1.0), 0.6) * nebPoint(ro, rd, head, r) * 1.4 + col * nebStreak(ro, rd, head, head + tail, r * 0.8);
+}
+
+// ---- set pieces along a flight ------------------------------------------------------------
+//
+// A flown world repeats its landmarks in slabs of `spacing` world units along z.
+// spacing divides 8192, and the seed is the slab's number modulo the slabs in one
+// wrap, so the rig's wrap never shows.
+
+/** Slab k's landmark: within `spread` of the z axis (x, y), somewhere in its slab. seed is its hash counter. */
+vec3 nebAlong(float k, float spacing, vec2 spread, float salt, out float seed) {
+    seed = mod(k, 8192.0 / spacing) * 3.71 + salt;
+    vec3 h = vec3(nebHash1(seed), nebHash1(seed + 1.3), nebHash1(seed + 2.9));
+    return vec3((h.xy - 0.5) * 2.0 * spread, (k + 0.15 + 0.7 * h.z) * spacing);
+}
+
+/** A landmark's visibility at dz ahead of the eye: in from the distance, out as it passes. */
+float nebAlongFade(float dz, float far) {
+    return smoothstep(0.4, 2.0, dz) * (1.0 - smoothstep(far * 0.65, far, dz));
 }

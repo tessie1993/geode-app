@@ -41,6 +41,15 @@ out vec4 fragColor;
 // never stepped by a bound, so the only safety needed is the constant loop
 // bound and the transmittance break, both below.
 //
+// ---- the things in it --------------------------------------------------------
+//
+// PROTOSTARS sit in the cloud, one per 8 units of flight: each lights the gas
+// round it, they take turns on the beat, and a kick (or a drop) sends a shell of
+// shocked gas out from each. TUMBLING BOULDERS, one per 4 units, are solid and
+// lit by the nearest protostar: the near layer that the parallax is read from.
+// COMETS cross ahead on two-bar arcs, their tails bent by the pull that draws
+// them. The song's section picks the protostars' hue and how crowded the comets are.
+//
 // ---- audio ------------------------------------------------------------------
 //
 // Bass (sndShaped(SND_LOW), steadied with the bass band region) DEEPENS THE
@@ -123,7 +132,7 @@ void main() {
     float oct = nebVolOctaves(3.0);
     gGasOct = min(oct, 3.0);
     gGasFit = nebFbmSpread(min(nebVolOctavesFull(3.0), 3.0)) / nebFbmSpread(gGasOct);
-    float key = nebKeyShift(0.12);
+    float key = nebKeyShift(0.12) + 0.14 * (nebSong().sect - 0.5);
 
     float kPulse = gNebIn.pulse - 0.5;
     float kTexture = gNebIn.texture - 0.5;
@@ -138,7 +147,7 @@ void main() {
     // The dust ridge: TEXTURE thins the sheets, bass thickens them.
     gRidgeLo = 0.90 + 0.12 * kTexture - 0.06 * bass;
     float dustK = DU_SIGMA * (1.0 + 0.8 * bass) * (1.0 + 0.8 * kSpace);
-    float gain = 0.16 * (0.85 + 0.25 * bass) * (1.0 + 0.6 * kPulse);
+    float gain = 0.23 * (0.85 + 0.25 * bass) * (1.0 + 0.6 * kPulse);
     float heat = 0.18 + 0.3 * kBuild;
     vec3 absorb = nebAbsorption(0.4 + key);
 
@@ -152,13 +161,39 @@ void main() {
     vec3 rd;
     camFly(uv, ro, rd);
 
+    // ---- the boulders: solid, nearest hit clips the march ----
+    NebSong m = nebSong();
+    float tHit = DU_FAR;
+    vec3 rock = vec3(0.0);
+    float slab = floor(ro.z / 4.0);
+    for (int i = 0; i < 4; i++) {
+        float seed;
+        vec3 c = nebAlong(slab + float(i), 4.0, vec2(3.2, 2.4), 41.0, seed);
+        c += vec3(sin(t * 0.13 + seed), cos(t * 0.11 + seed * 2.0), 0.0) * 0.35;
+        float r = 0.14 + 0.3 * nebHash1(seed + 7.0) * nebHash1(seed + 8.0);
+        float tb = nebBall(ro, rd, c, r * 1.25);
+        if (tb < 0.0 || tb > tHit) continue;
+        // Lumps: the radius follows a noise of the direction, turning as it tumbles.
+        vec3 n = normalize(ro + rd * tb - c);
+        n.xy = nebRot(t * 0.3 + seed) * n.xy;
+        float lump = nebValue3(n * 2.3 + seed);
+        float th = nebBall(ro, rd, c, r * (0.75 + 0.5 * lump));
+        if (th < 0.0 || nebAlongFade(c.z - ro.z, 15.0) < nebHash1(seed)) continue;
+        tHit = th;
+        n = normalize(ro + rd * th - c);
+        vec3 L = normalize(vec3(sin(seed), 0.6, cos(seed)));
+        float edge = 1.0 - max(dot(n, -rd), 0.0);
+        rock = mix(vec3(0.2, 0.13, 0.09), pal(0.2 + key) * 0.2, 0.3) * (0.15 + max(dot(n, L), 0.0)) * (0.4 + 1.6 * nebValue3(n * 7.0 + seed))
+             + pal(0.62 + key) * edge * edge * edge * (0.25 + 0.5 * m.kick);
+    }
+
     vec3 col = vec3(0.0);
     vec3 trans = vec3(1.0);
     float tt = 0.1 + nebDither() * 0.12;
     for (int i = 0; i < NEB_VOL_MAX; i++) {
         // uSteps is the user's Detail; this loop's own bound is the constant.
         if (float(i) >= uSteps) break;
-        if (tt > DU_FAR) break;
+        if (tt > tHit) break;
         gDustFade = smoothstep(0.3, 1.6, tt) * (1.0 - smoothstep(3.0, 8.0, tt));
         NebHit at = nebField(ro + rd * tt, oct);
         float dt = nebVolDt(tt, 0.12, 0.035);
@@ -186,7 +221,43 @@ void main() {
     float veil = clamp(dot(col, vec3(0.3, 0.5, 0.2)) * 2.0, 0.0, 1.0);
     vec3 bg = pal(0.62 + key) * 0.035;
     bg += nebStars(nebSky(rd), 7.0, 3, vec2(0.0), 1.0, 0.22, hats, t) * (1.0 - 0.6 * veil);
-    col += trans * bg;
+    col += trans * (tHit < DU_FAR ? rock : bg);
+
+    // ---- protostars and their shocks ----
+    vec3 shine = mix(trans, vec3(1.0), 0.45);
+    float star = floor(ro.z / 8.0);
+    float turn = mod(floor(m.beats), 4.0);
+    float flash = exp(-4.0 * SND_BEAT_PHASE);
+    float wave = max(m.kick, m.surge);
+    for (int i = 0; i < 4; i++) {
+        float seed;
+        vec3 c = nebAlong(star + float(i), 8.0, vec2(5.0, 3.5), 3.0, seed);
+        float fade = nebAlongFade(c.z - ro.z, 26.0);
+        if (fade <= 0.0 || length(c - ro) > tHit + 1.0) continue;
+        float lit = mod(star + float(i), 4.0) == turn ? flash : 0.0;
+        vec3 hue = nebEmission(0.05 + m.sect * 0.6 + 0.17 * float(i) + key, 0.45);
+        float tc;
+        float d = nebRayPoint(ro, rd, c, tc);
+        float halo = exp(-d * 2.4) * (0.22 + 0.3 * lit + 0.35 * m.build);
+        col += shine * fade * hue * (nebPoint(ro, rd, c, 0.07 + 0.05 * lit) * 1.5 + halo);
+        col += shine * fade * hue * nebShell(ro, rd, c, 0.2 + 2.8 * (1.0 - wave), 0.07 + 0.25 * (1.0 - wave)) * wave * 0.5 * step(0.0, tc);
+    }
+
+    // ---- comets ----
+    for (int i = 0; i < 3; i++) {
+        float run = m.bars * 0.5 + float(i) * 0.333;
+        float age = fract(run);
+        float seed = floor(run) * 7.0 + float(i) * 31.0;
+        if (i == 2 && m.calm > 0.5) continue;
+        float side = nebHash1(seed) < 0.5 ? -1.0 : 1.0;
+        vec3 from = vec3(side * 4.5, (nebHash1(seed + 1.0) - 0.3) * 4.0, 5.0 + 5.0 * nebHash1(seed + 2.0));
+        vec3 vel = vec3(-side * 9.0, -1.0 - 2.0 * nebHash1(seed + 3.0), -1.5);
+        vec3 pull = vec3(0.0, -3.0, 0.0);
+        vec3 head = ro + from + vel * age + 0.5 * pull * age * age;
+        vec3 tail = -normalize(vel + pull * age) * 2.2;
+        float on = smoothstep(0.0, 0.08, age) * (1.0 - smoothstep(0.85, 1.0, age));
+        col += shine * on * nebComet(ro, rd, head, tail, 0.035, nebEmission(0.45 + 0.3 * nebHash1(seed + 4.0) + key, 0.3));
+    }
 
     col *= 0.85 + 0.15 * swell;
     col *= 0.8 + 0.2 * (1.0 - smoothstep(0.4, 2.2, length(uv)));

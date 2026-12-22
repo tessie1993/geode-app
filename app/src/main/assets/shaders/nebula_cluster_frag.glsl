@@ -61,6 +61,15 @@ out vec4 fragColor;
 // face with no neighbour search. Both walks and the glow march are bounded by
 // constants, and break earlier on uSteps.
 //
+// ---- the living cluster --------------------------------------------------------
+//
+// Twelve GIANTS orbit through it, one per pitch class from the heart outward,
+// each with a trail and, when its note sounds, diffraction spikes: the cluster
+// shows the chord. A smaller CLUSTER is falling into it, strung out into a
+// tidal stream. A kick sends a ripple shell out from the core; a snare
+// throws a meteor across; a build draws the giants inward and a drop flings
+// them back.
+//
 // ---- audio ------------------------------------------------------------------
 //
 // Every onset IGNITES A HANDFUL OF STARS: the onset counter (SND_ONSET_COUNT)
@@ -175,7 +184,7 @@ void main() {
     // Clamped: an ignited disc may not outgrow its cell, whatever the Energy.
     float onset = clamp(SND_ONSET_ENV * uSoundDrive * e * (1.0 + kPulse), 0.0, 1.0);
     float oct = min(nebVolOctaves(2.0), 3.0);
-    float key = nebKeyShift(0.1) + 0.2 * kTone;
+    float key = nebKeyShift(0.1) + 0.2 * kTone + 0.18 * (nebSong().sect - 0.5);
     float wander = clamp(nebChaos() * 0.02 + 0.02 * kFlow, 0.0, 0.03);
 
     vec3 ro;
@@ -216,7 +225,7 @@ void main() {
             tt += dt;
         }
         vec3 glowCol = nebEmission(0.1 + key, heat * 0.6);
-        col += glowCol * glow * 0.7 * (0.85 + 0.2 * swell);
+        col += glowCol * glow * 1.5 * (0.85 + 0.2 * swell);
         col += nebEmission(0.06 + key, heat) * core * 0.08 * (0.85 + 0.2 * swell);
 
         // ---- the point stars: one per cell, walked by a DDA ----
@@ -313,6 +322,60 @@ void main() {
 
     // The sky around the cluster: a sparse field, faint.
     col += nebStars(nebSky(rd), 9.0, 2, vec2(0.0), 0.8, 0.08, hats, t) * 0.6;
+
+    NebSong m = nebSong();
+    float pull = 1.0 - 0.35 * m.build + 0.3 * m.surge;
+    vec3 camR = normalize(cross(rd, vec3(0.0, 1.0, 0.0)));
+    vec3 camU = cross(camR, rd);
+    // The giants, one per pitch class.
+    for (int i = 0; i < 12; i++) {
+        float fi = float(i);
+        float r = (0.3 + 0.12 * fi) * pull;
+        float incl = 2.4 * fract(fi * 0.618 + 0.21) - 1.2 + m.sect;
+        float node = 6.3 * fract(fi * 0.382 + 0.57);
+        float ph = fi * 2.4 + t * 0.22 / (0.4 + r);
+        vec3 p = nebOrbit(r, incl, node, ph);
+        float tp;
+        float d = nebRayPoint(ro, rd, p, tp);
+        if (d > 0.4) continue;
+        float note = sndChroma(fi);
+        note *= note;
+        vec3 hue = mix(nebEmission(fi / 12.0 + key, 0.25), vec3(1.0), 0.15);
+        col += hue * (nebPoint(ro, rd, p, 0.018 + 0.03 * note) * (0.5 + note) + exp(-d * d * 90.0) * 0.4 * note);
+        col += hue * nebStreak(ro, rd, p, nebOrbit(r, incl, node, ph - 0.45), 0.008) * (0.25 + 0.5 * note);
+        if (tp > 0.0 && note > 0.05) {
+            vec3 off = ro + rd * tp - p;
+            vec2 q = vec2(dot(off, camR), dot(off, camU));
+            float spike = exp(-abs(q.x) * 90.0) * exp(-abs(q.y) * 9.0) + exp(-abs(q.y) * 90.0) * exp(-abs(q.x) * 9.0);
+            col += hue * spike * note * 0.8;
+        }
+    }
+    // The infalling cluster and its tidal stream.
+    float inPh = t * 0.09 + 2.0;
+    vec3 prev = nebOrbit(1.75 * pull, 0.55, 1.2, inPh);
+    vec3 infall = nebEmission(0.55 + key, 0.45);
+    float ti;
+    float di = nebRayPoint(ro, rd, prev, ti);
+    col += infall * (exp(-di * di * 45.0) * 0.55 + nebPoint(ro, rd, prev, 0.03));
+    for (int i = 1; i <= 4; i++) {
+        float fi = float(i);
+        vec3 next = nebOrbit((1.75 + 0.07 * fi) * pull, 0.55, 1.2, inPh - 0.42 * fi);
+        col += infall * nebStreak(ro, rd, prev, next, 0.07) * (0.3 - 0.055 * fi);
+        col += vec3(0.9) * nebPoint(ro, rd, mix(prev, next, fract(fi * 0.618)) + nebDir(fi) * 0.1, 0.009);
+        prev = next;
+    }
+    // The kick's ripple out from the core.
+    if (m.kick > 0.02) {
+        col += nebEmission(0.1 + key, 0.4) * nebShell(ro, rd, vec3(0.0), 0.15 + 1.9 * (1.0 - m.kick), 0.035) * m.kick * 0.35;
+    }
+    // A meteor on the snare.
+    if (m.snare > 0.02) {
+        float seed = mod(floor(SND_HIT_TIME), 512.0);
+        vec3 dir = nebDir(seed);
+        vec3 side = normalize(cross(dir, nebDir(seed + 40.0)));
+        vec3 head = side * 1.3 + dir * (2.4 * (1.0 - m.snare) - 1.2);
+        col += nebComet(ro, rd, head, -dir * 0.9, 0.02, nebStarTint(nebHash1(seed))) * m.snare;
+    }
 
     col *= 0.8 + 0.2 * (1.0 - smoothstep(0.4, 2.2, length(uv)));
     fragColor = vec4(grade(col), 1.0);

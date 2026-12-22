@@ -62,6 +62,14 @@ out vec4 fragColor;
 // The key (uKeyHue, gated by uKeyStrength) drifts the tints. Brightness
 // follows SND_ENERGY_TREND only.
 //
+// THE WORLD. The map is being surveyed as you watch. A survey plane flies the
+// route ahead, its shadow sliding over the relief and a dashed track behind it.
+// Marker flags drop onto the sheet at the start of a bar and settle with a
+// damped bounce, each a pitch class that sizes its pennant (chroma). A scan
+// ring sweeps out from the middle once a bar; each kick sends an inked wave
+// running out along the ground. Cloud shadows cross the country, thickening
+// through a build, and the light goes round from morning to evening.
+//
 // ---- macros -----------------------------------------------------------------
 //
 // Speed scales the Chaos drift and the tint drift. Complexity
@@ -102,6 +110,11 @@ float terraMap(vec2 xz) {
 
 //#include lib_terra_field
 
+/** Where the survey plane is: weaving ahead of the eye, over every peak. */
+vec3 planeAt(vec3 ro, float t) {
+    return vec3(ro.x + 2.4 * sin(t * 0.31), 3.0 + 0.2 * sin(t * 0.8), ro.z + 6.0 + 1.2 * cos(t * 0.23));
+}
+
 void main() {
     vec2 uv = view();
     terraSetup();
@@ -132,7 +145,9 @@ void main() {
     terraFly(uv, TP_EYE, TP_TILT, ro, rd);
 
     // The cartographer's light, high in the north-west; the sky is the sheet.
-    vec3 sun = normalize(vec3(-0.6, 0.7, 0.4));
+    float t0 = terraTime();
+    float kick = clamp(SND_KICK_ENV * energy, 0.0, 1.0);
+    vec3 sun = normalize(vec3(-0.6 + 1.0 * gSong.evolve, 0.7 - 0.25 * gSong.evolve, 0.4));
     vec3 sunCol = mix(vec3(1.0, 0.96, 0.88), terraPal(hue + 0.1), 0.12);
     vec3 paper = mix(vec3(0.88, 0.86, 0.80), terraPal(hue + 0.3), 0.08);
     vec3 zenith = mix(vec3(0.52, 0.64, 0.80), terraPal(hue + 0.6) * 0.8, 0.15);
@@ -193,6 +208,9 @@ void main() {
         float sky = 0.5 + 0.5 * n.y;
         vec3 ground3 = tint * (0.3 + 0.9 * dif) * sunCol + tint * sky * zenith * 0.3;
         ground3 *= terraStepAO(used);
+        // Cloud shadows drifting over the sheet.
+        float shade = terraNoise(terraWrap(p.xz) * TERRA_FREQ * 0.75 + vec2(t0 * 0.09, t0 * 0.03));
+        ground3 *= 1.0 - (0.35 + 0.15 * gSong.build) * smoothstep(0.55 - 0.15 * gSong.build, 0.75, shade);
 
         // The lakes: flat water, the sheet's sky in it at grazing angles, a glint.
         vec3 water = mix(vec3(0.42, 0.62, 0.78), terraPal(hue + 0.6) * 0.7, 0.2);
@@ -220,8 +238,58 @@ void main() {
         float gFade = 1.0 - smoothstep(0.6, 1.6, max(fwGrid.x, fwGrid.y));
         col = mix(col, vec3(0.2, 0.3, 0.45), (1.0 - smoothstep(0.4, 1.2, min(g.x, g.y))) * gridInk * gFade);
 
+        // The scan ring, one a bar, and the kick's inked wave.
+        vec2 mid = vec2(ro.x, ro.z + 8.0);
+        float away = length(p.xz - mid);
+        float scan = (away - 14.0 * SND_BAR_PHASE) * 3.0;
+        col += mix(vec3(0.3, 0.9, 0.85), terraPal(hue + 0.5), 0.3) * (scan < 0.0 ? exp(-scan * scan * 0.08) : exp(-scan * scan)) * 0.3 * (1.0 - SND_BAR_PHASE);
+        float wave = terraShock(away, kick, 10.0, 2.2);
+        col = mix(col, ink * 0.5, clamp(wave, 0.0, 1.0) * 0.7);
+        // The plane's shadow.
+        vec2 sq = p.xz - planeAt(ro, t0).xz - vec2(0.8, -0.3);
+        float sh = min(max(abs(sq.x) - 0.5, abs(sq.y) - 0.07), max(abs(sq.x) - 0.08, abs(sq.y + 0.08) - 0.34));
+        col *= 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.05, sh));
+
         // The survey fades into blank paper with distance.
         col = terraFog(col, rd, hitT, haze, paper, sun, sunCol * 0.4);
+    }
+
+    float maxT = hitT > 0.0 ? hitT : 1e4;
+    // Flags: one set a bar, falling and settling.
+    float bar = floor(SND_BAR_COUNT);
+    for (int i = 0; i < 5; i++) {
+        float k = float(i);
+        float n = bar * 5.0 + k;
+        vec2 at = vec2(ro.x + 9.0 * (terraRand(n, 1.0) - 0.5), ro.z + 5.0 + 9.0 * terraRand(n, 2.0));
+        if (terraSphere(ro, rd, vec3(at.x, 2.4, at.y), 2.8) < 0.0) continue;
+        float age = SND_BAR_PHASE * 4.0 - 0.18 * k;
+        if (age < 0.0) continue;
+        float drop = age < 0.5 ? 2.5 * (1.0 - 4.0 * age * age) : 0.45 * terraBounce(age - 0.5, 8.0, 2.5);
+        vec3 foot = vec3(at.x, terraField(at) + drop, at.y);
+        vec3 top = foot + vec3(0.0, 0.8, 0.0);
+        float note = mod(n * 7.0, 12.0);
+        float big = 0.6 + 0.9 * sndChroma(note);
+        col = mix(col, vec3(0.16, 0.1, 0.08), min(terraStreak(ro, rd, top, foot, 0.028, maxT + 0.2) * 3.0, 1.0));
+        // The pennant: a triangle on the plane facing the eye.
+        float tp = (at.y - ro.z) / max(rd.z, 0.2);
+        vec3 q = ro + rd * tp - top;
+        float u = q.x / (0.55 * big);
+        if (tp > 0.0 && tp < maxT + 0.2 && u > 0.0 && u < 1.0 && abs(q.y + 0.15 + 0.06 * sin(u * 7.0 - t0 * 6.0) * u) < 0.18 * big * (1.0 - u)) {
+            col = mix(terraPal(note / 12.0), vec3(0.85, 0.15, 0.1), 0.35);
+        }
+    }
+    // The plane, its propeller and its dashed track.
+    vec3 pl = planeAt(ro, t0);
+    if (terraSphere(ro, rd, pl - vec3(0.0, 0.0, 0.6), 2.0) > 0.0) {
+        float body = terraStreak(ro, rd, pl - vec3(0.0, 0.0, 0.4), pl + vec3(0.0, 0.0, 0.25), 0.07, maxT)
+                   + terraStreak(ro, rd, pl, pl + vec3(0.55, 0.0, 0.0), 0.04, maxT) * 2.0
+                   + terraStreak(ro, rd, pl, pl - vec3(0.55, 0.0, 0.0), 0.04, maxT) * 2.0;
+        col = mix(col, mix(vec3(0.75, 0.16, 0.1), terraPal(hue + 0.05), 0.2), smoothstep(0.15, 0.5, body));
+    }
+    for (int i = 1; i < 8; i++) {
+        vec3 back = planeAt(ro, t0 - 0.45 * float(i));
+        back.z -= 0.55 * float(i);
+        col = mix(col, vec3(0.6, 0.12, 0.1), min(terraDot(ro, rd, back, 0.045, maxT), 1.0) * (1.0 - float(i) / 8.0));
     }
 
     col *= 0.85 + 0.17 * swell;

@@ -31,6 +31,13 @@ out vec4 fragColor;
 // display that the flight sweeps along. The rows' colour follows their band
 // through the palette. Brightness follows SND_INTENSITY only.
 //
+// THE WORLD. A city of light stands on the horizon, its towers the EQ bands.
+// Glass octahedra float beside the way, turning, their neon edges lit by their
+// pitch class (chroma). Light cycles race the grid lines, their trails longer
+// on the hats. Each kick sends a swell running out through the grid, and the
+// snare runs a bright bar down the columns. The sun's bars scroll with the
+// bar, it sinks through the song, and shooting stars mark each phrase.
+//
 // ---- macros -----------------------------------------------------------------
 //
 // Speed scales the Chaos drift. Complexity (uMorph) fades in an
@@ -47,6 +54,8 @@ out vec4 fragColor;
 float gOct;
 float gPush;
 vec3 gEye;
+/** The kick's envelope, for the swell it sends through the grid. */
+float gKickW;
 
 /** Where along the spectrum a row at world z sits: 0 at the eye, 1 at WR_SPAN ahead. */
 float rowBand(float z) {
@@ -57,18 +66,51 @@ float terraMap(vec2 xz) {
     float f = terraFbm(terraChaos(terraWrap(xz)), gOct);
     float side = smoothstep(0.6, 2.8, abs(xz.x - gEye.x));
     float band = sndSpectrum(0.02 + 0.7 * rowBand(xz.y));
-    return 0.25 * f + side * (0.35 + 0.9 * f) * (0.4 + gPush * clamp(band, 0.0, 1.0));
+    return 0.25 * f + side * (0.35 + 0.9 * f) * (0.4 + gPush * clamp(band, 0.0, 1.0))
+         + 0.22 * terraShock(xz.y - gEye.z, gKickW, 16.0, 1.4);
 }
 
 //#include lib_terra_field
+
+/**
+ * A floating octahedron at c, size r, turned by a: solved as the slab of its
+ * four face pairs. Returns the distance or -1; edge is near 0 on an edge.
+ */
+float octa(vec3 ro, vec3 rd, vec3 c, float r, float a, out float edge) {
+    edge = 1.0;
+    if (terraSphere(ro, rd, c, r * 1.05) < 0.0) return -1.0;
+    mat2 m = mat2(cos(a), sin(a), -sin(a), cos(a));
+    vec3 o = ro - c;
+    vec3 d = rd;
+    o.xz = m * o.xz;
+    d.xz = m * d.xz;
+    float tn = -1e9;
+    float tf = 1e9;
+    for (int i = 0; i < 4; i++) {
+        vec3 n = vec3(i < 2 ? 1.0 : -1.0, mod(float(i), 2.0) < 0.5 ? 1.0 : -1.0, 1.0);
+        float dn = dot(d, n);
+        dn = abs(dn) < 1e-5 ? 1e-5 : dn;
+        float a0 = (-r - dot(o, n)) / dn;
+        float a1 = (r - dot(o, n)) / dn;
+        tn = max(tn, min(a0, a1));
+        tf = min(tf, max(a0, a1));
+    }
+    if (tn > tf || tn <= 0.0) return -1.0;
+    vec3 q = abs(o + d * tn) / r;
+    edge = min(q.x, min(q.y, q.z));
+    return tn;
+}
 
 void main() {
     vec2 uv = view();
     terraSetup();
     float swell = clamp(SND_INTENSITY, 0.0, 1.5);
-    gPush = min(0.8 * terraEnergy(), 1.0);
+    float t0 = terraTime();
+    float energy = terraEnergy();
+    gPush = min(0.8 * energy, 1.0);
+    gKickW = clamp(SND_KICK_ENV * energy, 0.0, 1.0);
     gOct = terraOctaves(3.0);
-    float hMax = 0.25 + 1.25 * (0.4 + gPush);
+    float hMax = 0.25 + 1.25 * (0.4 + gPush) + 0.22 * gKickW;
 
     vec3 ro;
     vec3 rd;
@@ -77,15 +119,30 @@ void main() {
 
     // Sky: indigo overhead to a hot horizon, and the striped sun ahead.
     vec3 sky = mix(mix(vec3(0.9, 0.25, 0.45), terraPal(0.95), 0.3), mix(vec3(0.05, 0.02, 0.15), terraPal(0.7) * 0.1, 0.3), pow(clamp(rd.y * 2.5, 0.0, 1.0), 0.6));
-    vec3 sunDir = normalize(vec3(0.0, 0.1, 1.0));
+    vec3 sunDir = normalize(vec3(0.0, 0.13 - 0.09 * gSong.evolve, 1.0));
     vec3 sx = normalize(cross(vec3(0.0, 1.0, 0.0), sunDir));
     vec2 s = vec2(dot(rd, sx), dot(rd, cross(sunDir, sx))) / 0.22;
     vec3 col = sky + vec3(0.02) * terraStars(rd, 0.004) * 20.0 * smoothstep(0.15, 0.4, rd.y);
     if (dot(s, s) < 1.0 && dot(rd, sunDir) > 0.0) {
-        float cut = s.y < 0.15 ? step(0.35 + 0.25 * s.y, fract(s.y * 6.0)) : 1.0;
+        float cut = s.y < 0.15 ? step(0.35 + 0.25 * s.y, fract(s.y * 6.0 + gSong.bars * 0.5)) : 1.0;
         col = mix(col, mix(vec3(1.0, 0.85, 0.3), vec3(1.0, 0.3, 0.6), 0.5 - 0.5 * s.y), cut);
     }
     col += vec3(1.0, 0.4, 0.6) * 0.25 * pow(max(dot(rd, sunDir), 0.0), 12.0);
+    col += vec3(0.8, 0.95, 1.0) * terraShootingStar(rd, SND_PHRASE_INDEX, SND_PHRASE_PHASE * 14.0);
+    // The city: towers on the horizon either side of the sun, each tall as its EQ band.
+    if (rd.z > 0.3) {
+        vec2 h = rd.xy / rd.z;
+        float cell = floor(h.x * 22.0);
+        float inCell = fract(h.x * 22.0);
+        float level = clamp(sndEq((abs(cell + 0.5) + 0.5) / 18.0) * 0.6, 0.0, 1.4);
+        float tall = (0.03 + 0.07 * terraRand(cell + 100.0, 1.0)) * (0.55 + 0.6 * level) * smoothstep(1.0, 4.0, abs(cell + 0.5));
+        if (h.y < tall && inCell > 0.08 && inCell < 0.92) {
+            vec3 neon = terraPal(0.55 + 0.03 * cell);
+            float win = step(0.6, fract(h.y * 90.0)) * step(0.5, fract(inCell * 3.0)) * step(0.45, terraHash3(vec3(cell + 40.0, floor(h.y * 90.0), floor(inCell * 3.0))));
+            float roof = 1.0 - smoothstep(0.0, 0.006, tall - h.y);
+            col = vec3(0.06, 0.02, 0.12) + neon * (0.55 * win + 0.9 * roof);
+        }
+    }
 
     float hitT = -1.0;
     vec2 span = terraSlab(ro, rd, hMax, WR_FAR);
@@ -128,7 +185,44 @@ void main() {
         vec3 colCol = mix(vec3(0.2, 0.8, 1.0), terraPal(0.55), 0.35);
         vec3 ground = vec3(0.02, 0.0, 0.04) * (0.4 + 0.6 * max(n.y, 0.0));
         col = ground + rowCol * lit.y + colCol * lit.x * 0.8;
+        // The snare's bar runs away down the columns.
+        float run = (p.z - ro.z - 2.0 - 20.0 * (1.0 - SND_SNARE_ENV)) * 0.8;
+        col += colCol * lit.x * exp(-run * run) * clamp(SND_SNARE_ENV * energy, 0.0, 1.0) * 1.5;
+        col += rowCol * lit.y * max(terraShock(p.z - ro.z, gKickW, 16.0, 1.4), 0.0) * 1.2;
         col = mix(col, sky, 1.0 - exp(-hitT * 0.06 / gTerraReach));
+    }
+
+    float maxT = hitT > 0.0 ? hitT : 1e4;
+    // Light cycles on the column lines.
+    float hat = clamp(SND_HAT_ENV * energy, 0.0, 1.0);
+    for (int i = 0; i < 4; i++) {
+        float k = float(i);
+        float x = floor(ro.x) + (k < 2.0 ? -1.0 - k : k - 1.0);
+        float way = mod(k, 2.0) < 0.5 ? 1.0 : -1.0;
+        float z = ro.z + mod(way * t0 * (5.0 + k) + 9.0 * k - ro.z * (way > 0.0 ? 1.0 : 0.0), 26.0) + 1.0;
+        // Cull before the height read: a sphere round the whole trail at any height the hill has there.
+        if (terraSphere(ro, rd, vec3(x, 1.0, z - 0.5 * way * (1.0 + 2.0 * hat)), 1.2 + 0.5 * (1.0 + 2.0 * hat)) < 0.0) continue;
+        float y = terraField(vec2(x, z)) + 0.08;
+        vec3 head = vec3(x, y, z);
+        vec3 tail = head - vec3(0.0, 0.0, way * (1.0 + 2.0 * hat));
+        vec3 glow = terraPal(0.2 + 0.23 * k);
+        col += glow * terraStreak(ro, rd, tail, head, 0.05, maxT + 0.5) * 1.3 + vec3(1.0) * terraDot(ro, rd, head, 0.05, maxT + 0.5);
+    }
+    // The floating octahedra.
+    float first = floor(ro.z / 6.0) + 1.0;
+    for (int i = 0; i < 4; i++) {
+        float id = first + float(i);
+        float note = mod(id * 7.0, 12.0);
+        float on = sndChroma(note);
+        vec3 c = vec3(ro.x + (mod(id, 2.0) < 0.5 ? -1.0 : 1.0) * (1.8 + 1.2 * terraRand(id, 2.0)), 2.0 + 0.8 * terraRand(id, 3.0) + 0.2 * sin(t0 * 1.3 + id), 6.0 * id);
+        float edge;
+        float to = octa(ro, rd, c, 0.45 + 0.2 * on, t0 * 0.6 + id, edge);
+        vec3 neon = mix(terraPal(note / 12.0), vec3(1.0), 0.15);
+        if (to > 0.0 && to < maxT) {
+            col = col * 0.25 + neon * ((1.0 - smoothstep(0.02, 0.09, edge)) * (0.7 + 0.8 * on) + 0.1 * on);
+            maxT = to;
+        }
+        col += neon * terraDot(ro, rd, c, 0.9, maxT + 1.0) * 0.12 * on;
     }
 
     col *= 0.85 + 0.17 * swell;

@@ -35,6 +35,14 @@ out vec4 fragColor;
 // The key (uKeyHue, gated by uKeyStrength) drifts the lava's hue a little.
 // Brightness follows SND_ENERGY_TREND only.
 //
+// THE WORLD. The mountain is erupting: lava bombs leave the crater on every
+// half beat and fall back on ballistic arcs, thrown higher by the kick and
+// much higher in the drop. An ash column boils upward and leans with the stereo
+// pan, lit orange from below, and volcanic lightning forks inside it on the
+// snare. Three side vents spit fountains on their own beats. The kick sends a
+// ring of heat down the flanks. The flows creep farther out across the plain
+// as the song goes on, and embers drift over everything as a build winds up.
+//
 // ---- macros -----------------------------------------------------------------
 //
 // Speed scales the lava's crawl. Complexity (uMorph) fades in an
@@ -51,6 +59,8 @@ out vec4 fragColor;
 #define VC_PEAK 2.3
 
 float gOct;
+/** How far out the flows have crept. */
+float gReachLava = 2.8;
 
 float terraMap(vec2 xz) {
     vec2 w = terraChaos(xz);
@@ -70,7 +80,62 @@ float vein(vec2 xz, float width, float t) {
     float r = max(length(w), 1e-3);
     vec2 dir = w / r;
     float n = terraNoise(dir * 7.0 + vec2(0.0, r * 0.7 - t * 0.05));
-    return (1.0 - smoothstep(0.0, width, abs(n - 0.5))) * smoothstep(0.45, 0.75, r) * (1.0 - smoothstep(1.6, 2.8, r));
+    return (1.0 - smoothstep(0.0, width, abs(n - 0.5))) * smoothstep(0.45, 0.75, r) * (1.0 - smoothstep(gReachLava * 0.57, gReachLava, r));
+}
+
+/** Lava bombs: one per half beat, each in flight for up to 2.5 beats, with a short burning trail. */
+vec3 bombs(vec3 ro, vec3 rd, float maxT, float power) {
+    vec3 acc = vec3(0.0);
+    float clock = gSong.beats * 2.0;
+    float ev = floor(clock);
+    for (int i = 0; i < 12; i++) {
+        float n = ev - float(i);
+        float age = (clock - n) * 0.22;
+        float a = TERRA_TAU * terraRand(n, 1.0);
+        float out2 = 0.6 + 1.4 * terraRand(n, 2.0);
+        float v = (2.6 + 1.8 * terraRand(n, 3.0)) * power;
+        vec3 c = vec3(cos(a) * out2 * age, 1.7 + terraArc(age, v, 4.0), sin(a) * out2 * age);
+        if (c.y < 0.2) continue;
+        vec3 tail = c - 0.14 * vec3(cos(a) * out2, v - 4.0 * age, sin(a) * out2);
+        float cool = exp(-age * 1.1);
+        acc += mix(vec3(0.8, 0.12, 0.02), vec3(1.0, 0.72, 0.3), cool) * terraStreak(ro, rd, tail, c, 0.085, maxT) * (0.6 + 1.6 * cool);
+    }
+    return acc;
+}
+
+/** The ash column: puffs rising from the crater, swelling and leaning downwind. */
+void ash(vec3 ro, vec3 rd, float maxT, float t0, vec3 lava, inout vec3 col) {
+    float lean = 0.45 + 0.9 * SND_STEREO_PAN;
+    for (int i = 0; i < 9; i++) {
+        float age = fract(t0 * 0.07 + float(i) / 9.0);
+        float n = floor(t0 * 0.07 + float(i) / 9.0) * 9.0 + float(i);
+        vec3 c = vec3(lean * age * age * 4.0 + 0.3 * (terraRand(n, 4.0) - 0.5), 2.0 + 3.6 * age, 0.3 * (terraRand(n, 5.0) - 0.5));
+        vec3 v = c - ro;
+        float t = dot(v, rd);
+        if (t <= 0.0 || t > maxT + 0.5) continue;
+        float rad = 0.3 + 1.1 * age;
+        float d = length(v - rd * t) / rad;
+        if (d > 1.4) continue;
+        vec3 q = (rd * t - v) / rad;
+        float billow = terraNoise(q.xy * 3.0 + vec2(n * 7.0, -t0 * 0.5));
+        float body = (1.0 - smoothstep(0.5, 1.15, d + 0.6 * (billow - 0.5))) * smoothstep(0.0, 0.12, age) * (1.0 - age);
+        vec3 smoke = vec3(0.13, 0.10, 0.12) + vec3(0.15, 0.14, 0.18) * billow * max(q.y - q.x, 0.0) + lava * (1.0 - age) * (1.0 - age) * max(0.6 - q.y, 0.0) * 0.7;
+        col = mix(col, smoke, body * 0.9);
+    }
+}
+
+/** Volcanic lightning: a forked path inside the column, one per snare event. */
+float bolt(vec3 ro, vec3 rd, float maxT, float ev) {
+    float lean = 0.45 + 0.9 * SND_STEREO_PAN;
+    vec3 a = vec3(lean * 0.3, 2.3, 0.0);
+    float acc = 0.0;
+    for (int i = 0; i < 5; i++) {
+        float k = float(i + 1) / 5.0;
+        vec3 b = vec3(lean * (0.3 + 2.4 * k * k), 2.3 + 2.4 * k, 0.0) + vec3(terraRand(ev, 6.0 + float(i)) - 0.5, 0.0, terraRand(ev, 20.0 + float(i)) - 0.5) * 0.9;
+        acc = max(acc, terraStreak(ro, rd, a, b, 0.022, maxT + 0.6) + terraStreak(ro, rd, b, a, 0.022, maxT + 0.6));
+        a = b;
+    }
+    return min(acc, 1.0);
 }
 
 void main() {
@@ -91,6 +156,8 @@ void main() {
 
     vec3 moon = normalize(vec3(-0.6, 0.5, -0.4));
     vec3 lava = mix(vec3(1.0, 0.32, 0.06), terraPal(hue), 0.3);
+    gReachLava = 2.4 + 1.6 * gSong.evolve + 1.0 * gSong.drop;
+    float snare = clamp(SND_SNARE_ENV * energy, 0.0, 1.0);
     vec3 zenith = vec3(0.01, 0.01, 0.03);
     vec3 horizon = mix(vec3(0.20, 0.05, 0.04), terraPal(hue + 0.9) * 0.15, 0.3);
 
@@ -143,8 +210,31 @@ void main() {
         float v = vein(p.xz, 0.035 * gTerraWidth + 0.03 * kick, t0);
         float heat = 0.35 + 0.9 * kick + 0.2 * bass;
         col += mix(lava, vec3(1.0, 0.8, 0.4), v * 0.5) * v * heat;
+        // The kick's ring of heat running down the flanks.
+        col += lava * max(terraShock(r, kick, 4.5, 3.5), 0.0) * 0.45;
         col = mix(col, horizon * 0.6, 1.0 - exp(-hitT * 0.04 / gTerraReach));
     }
+    float maxT = hitT > 0.0 ? hitT : 1e4;
+    ash(ro, rd, maxT, t0, lava, col);
+    if (snare > 0.3) col += vec3(0.75, 0.72, 1.0) * bolt(ro, rd, maxT, SND_SNARE_TOGGLE + 2.0 * SND_PHRASE_INDEX) * (snare - 0.3) * 1.8;
+    float power = 0.85 + 0.45 * kick + 0.5 * gSong.drop + 0.2 * gSong.build;
+    col += bombs(ro, rd, maxT, power);
+    // Three side vents, each spitting on its own beat of the bar.
+    for (int i = 0; i < 3; i++) {
+        float k = float(i);
+        float a = TERRA_TAU * (terraRand(k, 30.0) + k / 3.0);
+        vec3 vent = vec3(cos(a) * 3.1, 0.25, sin(a) * 3.1);
+        float clock = (gSong.beats + k * 1.33) * 0.25;
+        float age = fract(clock) * 4.0;
+        col += lava * terraDot(ro, rd, vent, 0.14, maxT + 0.4) * (0.35 + 0.8 * max(1.0 - age, 0.0));
+        if (age > 1.2) continue;
+        for (int j = 0; j < 5; j++) {
+            float b = TERRA_TAU * terraRand(float(j) + 5.0 * floor(clock), 31.0 + k);
+            vec3 c = vent + vec3(cos(b) * 0.4 * age, terraArc(age, 2.4 + 0.8 * terraRand(float(j), 34.0), 4.0), sin(b) * 0.4 * age);
+            col += mix(lava, vec3(1.0, 0.8, 0.4), 0.4) * terraDot(ro, rd, c, 0.045, maxT + 0.4) * (1.0 - age / 1.2);
+        }
+    }
+    col += lava * terraMotes(uv, t0, vec2(0.05 + 0.1 * SND_STEREO_PAN, 0.09), 0.1 + 0.18 * gSong.build) * (0.25 + 0.5 * gSong.build);
     // Ash haze hugging the plain.
     col += horizon * 0.25 * exp(-max(rd.y + 0.1, 0.0) * 8.0);
 

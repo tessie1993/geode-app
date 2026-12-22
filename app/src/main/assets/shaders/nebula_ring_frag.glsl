@@ -43,6 +43,15 @@ out vec4 fragColor;
 // k5 SPACE sets the orbit radius; the rig's look, roll and shake reach the
 // rays as on every rig style.
 //
+// ---- what lives in it ---------------------------------------------------------
+//
+// The dwarf has a COMPANION that orbits it close in, pulling a stream of gas
+// across. Two POLAR OUTFLOWS fire knots along the axis, one launch a beat. Two
+// PLANETS that survived circle outside the shell, lit by the dwarf. Over each
+// eight-bar phrase an old thermal-pulse ARC spreads beyond the halo. A kick
+// sends an ionisation front out from the star through the gas: the shell flares
+// only where the front is.
+//
 // ---- audio ------------------------------------------------------------------
 //
 // Bass (sndShaped(SND_LOW) with the bass band region) BREATHES THE SHELL: its
@@ -100,6 +109,9 @@ float gLobe;
 float gFray;
 vec3 gInner;
 vec3 gOuter;
+/** The kick's ionisation front: its radius and strength. */
+float gFrontR;
+float gFrontK;
 
 float knob(int i) {
     return nebKnobIn(i) - 0.5;
@@ -132,6 +144,9 @@ void gas(vec3 q, out vec3 emit, out float sigma) {
     emit += gInner * 0.07 * (1.0 - smoothstep(0.0, rr, r)) * (0.6 + 0.4 * fine);
     emit += gOuter * 0.05 * exp(-max(r - rr, 0.0) * 3.0) * smoothstep(rr - gW, rr + gW, r) * fine;
     sigma = NR_SIG_GAS * shell;
+    // The ionisation front from the last kick.
+    emit *= 1.0 + 2.2 * gFrontK * nebFront(r, gFrontR, 0.1);
+    emit += gInner * gFrontK * 0.35 * nebFront(r, gFrontR, 0.06) * (0.4 + fine);
 
     // Cometary knots: small dark heads along the inner edge, dust that
     // blocks the glow behind it and barely glows itself.
@@ -176,7 +191,7 @@ void main() {
     float drop = clamp(SND_HELD_SURGE, 0.0, 1.0);
     float dropBump = 4.0 * drop * (1.0 - drop);
     gOct = nebVolOctaves(3.0);
-    float key = nebKeyShift(0.1) + 0.15 * kTone;
+    float key = nebKeyShift(0.1) + 0.15 * kTone + 0.16 * (nebSong().sect - 0.5);
 
     gR = NR_R0 * (1.0 + 0.12 * dropBump * (1.0 + kBuild));
     gW = min(NR_W0 * (1.0 + 0.55 * bass * (1.0 + kPulse)), NR_WMAX);
@@ -184,6 +199,9 @@ void main() {
     gFray = 1.0 + 0.8 * kTexture;
     gInner = nebEmission(0.5 + key, 0.2);
     gOuter = nebEmission(0.0 + key, 0.1);
+    NebSong m = nebSong();
+    gFrontK = m.kick;
+    gFrontR = 0.1 + 1.5 * (1.0 - m.kick);
 
     float spin = CAM_SPIN_UNIT;
     float orbit = uCamTravel * spin;
@@ -208,6 +226,20 @@ void main() {
     ro = toNeb * ro;
     rd = toNeb * rd;
 
+    // The surviving planets: solid, they clip the march.
+    float tHit = 1e5;
+    vec3 world = vec3(0.0);
+    for (int i = 0; i < 2; i++) {
+        float fi = float(i);
+        vec3 c = nebOrbit(1.55 + 0.4 * fi, 1.35 - 0.3 * fi, 0.5 + 2.4 * fi, gT * (0.13 - 0.05 * fi) + 2.0 * fi);
+        float th = nebBall(ro, rd, c, 0.11 - 0.035 * fi);
+        if (th < 0.0 || th > tHit) continue;
+        tHit = th;
+        vec3 n = normalize(ro + rd * th - c);
+        world = nebPlanet(n, rd, normalize(-c), mix(vec3(0.35, 0.22, 0.14), pal(0.3 + 0.4 * fi + key), 0.4),
+                          gInner * (0.6 + m.kick), gT * 0.2);
+    }
+
     vec4 acc = vec4(0.0, 0.0, 0.0, 1.0);
     // The white dwarf is behind whatever gas lies in front of it: keep the
     // transmittance where the ray passes it.
@@ -221,7 +253,7 @@ void main() {
         float tt = tb.x + nebDither() * 0.04;
         for (int i = 0; i < NEB_VOL_MAX; i++) {
             if (float(i) >= uSteps) break;
-            if (tt > tb.y) break;
+            if (tt > min(tb.y, tHit)) break;
             float dt = nebVolDt(tt - tb.x, 0.03, 0.01);
             if (!starSeen && tt + dt > tStar) {
                 aStar = acc.a;
@@ -239,7 +271,7 @@ void main() {
 
     // The white dwarf: a point glow at the origin, at least a pixel wide.
     vec3 col = acc.rgb;
-    if (tStar > 0.0) {
+    if (tStar > 0.0 && tStar < tHit) {
         float d = length(ro + rd * tStar);
         float px = tStar * 2.0 / (max(uCamFocal, 0.1) * uResolution.y);
         float s2 = 0.0016 + px * px;
@@ -247,7 +279,41 @@ void main() {
     }
 
     vec3 bg = pal(0.68 + key) * 0.012 + nebStars(nebSky(rd), 8.0, 2, vec2(0.0), 1.0, 0.2, hats, gT);
-    col += acc.a * bg;
+    col += acc.a * (tHit < 1e5 ? world : bg);
+
+    float shine = 0.4 + 0.6 * acc.a;
+    // The companion and the stream it feeds the dwarf.
+    float orb = m.bars * NEB_TAU * 0.25;
+    vec3 comp = nebOrbit(0.46, 1.25, 0.4, orb);
+    vec3 warm = mix(nebEmission(0.08 + key, 0.4), vec3(1.0), 0.25);
+    col += shine * warm * nebPoint(ro, rd, comp, 0.035) * 1.1;
+    vec3 prev = comp;
+    for (int i = 1; i <= 4; i++) {
+        float k = float(i) / 4.0;
+        vec3 next = nebOrbit(mix(0.46, 0.06, k), 1.25, 0.4, orb + 2.4 * k);
+        col += shine * warm * nebStreak(ro, rd, prev, next, 0.016) * (0.8 - 0.4 * k);
+        prev = next;
+    }
+    // Polar outflows: a knot leaves each pole every beat and coasts out against drag.
+    for (int i = 0; i < 6; i++) {
+        float fi = float(i);
+        float side = i < 3 ? 1.0 : -1.0;
+        float run = m.beats * 0.25 + mod(fi, 3.0) / 3.0;
+        float age = fract(run);
+        vec3 v = vec3(0.14 * sin(floor(run) * 2.3 + fi), 0.14 * cos(floor(run) * 1.7 + fi), side) * 4.2;
+        vec3 at = nebBallistic(vec3(0.0, 0.0, side * 0.15), v, vec3(0.0), 1.8, age);
+        float on = smoothstep(0.0, 0.1, age) * (1.0 - age);
+        col += shine * nebComet(ro, rd, at, -normalize(v) * (0.25 + 0.3 * age), 0.028, gInner) * on;
+    }
+    // The old thermal pulses, spreading over the phrase.
+    for (int i = 0; i < 2; i++) {
+        float age = fract(m.phrase + 0.5 * float(i));
+        float on = smoothstep(0.0, 0.15, age) * (1.0 - age);
+        // Ragged: its brightness follows a noise round the limb.
+        vec3 lim = normalize(ro + rd * max(-dot(ro, rd), 0.0));
+        float rag = 0.2 + 1.6 * nebValue3(lim * 5.0 + float(i) * 7.0);
+        col += shine * gOuter * nebShell(ro, rd, vec3(0.0), 1.35 + 0.8 * age, 0.05) * on * rag * 0.22;
+    }
     col *= 0.85 + 0.15 * swell;
     col *= 0.78 + 0.22 * (1.0 - smoothstep(0.4, 2.2, length(uv)));
     fragColor = vec4(grade(col), 1.0);

@@ -36,6 +36,13 @@ out vec4 fragColor;
 // (SND_BASS_PRESENCE) turns the Earth's clouds faster. Brightness follows SND_LEVEL
 // only.
 //
+// THE WORLD. A moon base passes: pressure domes with lit ports and a mast
+// whose lamp blinks on the beat. Meteors streak in, one a bar, and where each
+// lands a fan of dust flies out on long low-gravity arcs. A survey satellite
+// crosses overhead, its panels flashing on the hat. A ringed giant climbs the
+// sky over the song and comets pass at each new phrase. Each kick sends a dust
+// ring running across the regolith.
+//
 // ---- macros -----------------------------------------------------------------
 //
 // Speed scales the Earth's clouds and its slow rise. Complexity
@@ -88,6 +95,61 @@ float terraMap(vec2 xz) {
 
 //#include lib_terra_field
 
+/** Domes, ports and a mast, a cluster to a stretch of the way. */
+void base(vec3 ro, vec3 rd, vec3 sun, inout vec3 col, inout float maxT) {
+    float id = ceil((ro.z - 8.0) / 24.0);
+    vec2 at = vec2(ro.x + (mod(id, 2.0) < 0.5 ? -3.2 : 3.4), 24.0 * id + 11.0);
+    for (int i = 0; i < 3; i++) {
+        float k = float(i);
+        float r = 0.75 - 0.2 * k;
+        vec3 c = vec3(at.x + 1.1 * k * (mod(id, 2.0) < 0.5 ? 1.0 : -1.0), 0.2, at.y + 0.6 * k);
+        float t = terraSphere(ro, rd, c, r);
+        if (t < 0.0 || t > maxT) continue;
+        vec3 n = (ro + rd * t - c) / r;
+        float seam = step(0.9, fract(n.y * 4.0)) + step(0.92, fract(atan(n.x, n.z + 1e-4) * 2.55));
+        col = vec3(0.55, 0.57, 0.6) * (max(dot(n, sun), 0.0) * 1.2 + 0.05) * (1.0 - 0.35 * min(seam, 1.0));
+        // Ports: a row of lit windows, each a pitch class.
+        float a = atan(n.x, -n.z) * 4.0;
+        if (abs(n.y - 0.25) < 0.09 && abs(fract(a) - 0.5) < 0.25) {
+            float note = mod(floor(a) + 4.0 * k, 12.0);
+            col = mix(vec3(1.0, 0.8, 0.45), terraPal(note / 12.0), 0.35) * (0.35 + 0.9 * sndChroma(note));
+        }
+        maxT = t;
+    }
+    vec3 foot = vec3(at.x - 0.9, 0.2, at.y - 0.4);
+    vec3 top = foot + vec3(0.0, 1.8, 0.0);
+    col = mix(col, vec3(0.3), min(terraStreak(ro, rd, top, foot, 0.025, maxT) * 2.0, 1.0));
+    col += vec3(1.0, 0.25, 0.15) * terraDot(ro, rd, top, 0.07, maxT) * (0.2 + max(1.0 - 3.0 * SND_BEAT_PHASE, 0.0));
+}
+
+/** One meteor a bar: it comes down over the first third, then its dust flies. */
+vec3 meteor(vec3 ro, vec3 rd, float maxT) {
+    float ev = floor(SND_BAR_COUNT);
+    float ph = SND_BAR_PHASE;
+    vec3 hit = vec3(ro.x + 7.0 * (terraRand(ev, 1.0) - 0.5), 0.25, ro.z + 8.0 + 7.0 * terraRand(ev, 2.0));
+    vec3 from = vec3(1.5 * (terraRand(ev, 3.0) - 0.5) * 6.0, 7.0, 3.0);
+    vec3 acc = vec3(0.0);
+    if (ph < 0.3) {
+        float left = 1.0 - ph / 0.3;
+        vec3 head = hit + from * left;
+        acc += vec3(1.0, 0.82, 0.55) * (terraStreak(ro, rd, head + from * 0.22, head, 0.07, maxT + 1.0) * 1.6 + terraDot(ro, rd, head, 0.14, maxT + 0.5));
+        return acc;
+    }
+    float age = (ph - 0.3) * 2.6;
+    float fade = 1.0 - smoothstep(0.6, 1.8, age);
+    acc += vec3(1.0, 0.7, 0.4) * terraDot(ro, rd, hit, 0.35 + age, maxT + 0.6) * exp(-age * 6.0);
+    for (int i = 0; i < 16; i++) {
+        float k = float(i);
+        float a = TERRA_TAU * terraRand(k, 4.0);
+        float out2 = 0.5 + 1.3 * terraRand(k + mod(ev, 7.0), 5.0);
+        float v = 1.2 + 2.0 * terraRand(k, 6.0);
+        float y = terraArc(age, v, 1.8);
+        if (y < 0.0) continue;
+        acc += vec3(0.75, 0.72, 0.68) * terraDot(ro, rd, hit + vec3(cos(a) * out2 * age, y, sin(a) * out2 * age), 0.05, maxT + 0.3) * fade;
+    }
+    return acc;
+}
+
 void main() {
     vec2 uv = view();
     terraSetup();
@@ -105,9 +167,22 @@ void main() {
     vec3 rd;
     terraFly(uv, MN_EYE, 0.22, ro, rd);
 
-    vec3 sun = normalize(vec3(-0.85, 0.28, 0.3));
+    vec3 sun = normalize(vec3(-0.85, 0.28 + 0.2 * (gSong.evolve - 0.5), 0.3));
     vec3 col = vec3(0.0);
     col += vec3(0.9, 0.92, 1.0) * terraStars(rd, 0.007);
+
+    // The ringed giant, climbing with the song.
+    vec3 gDir = normalize(vec3(0.42, 0.04 + 0.2 * gSong.evolve, 1.0));
+    vec4 giant = terraBody(rd, gDir, 0.075, sun, vec3(0.82, 0.66, 0.46), mix(vec3(0.62, 0.42, 0.34), terraPal(0.1), 0.25));
+    vec3 gx = normalize(cross(vec3(0.0, 1.0, 0.0), gDir));
+    vec2 g2 = vec2(dot(rd, gx), dot(rd, cross(gDir, gx))) / 0.075;
+    g2 = mat2(0.94, -0.34, 0.34, 0.94) * g2;
+    float rr = length(vec2(g2.x, g2.y * 3.6));
+    float ringBand = smoothstep(1.25, 1.35, rr) * (1.0 - smoothstep(2.0, 2.15, rr)) * (0.6 + 0.4 * sin(rr * 30.0));
+    col = mix(col, giant.rgb, giant.a);
+    if (dot(rd, gDir) > 0.0 && (g2.y < 0.0 || giant.a < 0.5)) col = mix(col, vec3(0.72, 0.65, 0.55), ringBand * 0.7);
+    // A comet at each new phrase.
+    col += vec3(0.7, 0.85, 1.0) * terraShootingStar(rd, SND_PHRASE_INDEX, SND_PHRASE_PHASE * 12.0) * 1.3;
 
     // The Earth: a lit sphere drawn on the sky, rising very slowly.
     vec3 earthDir = normalize(vec3(-0.09, 0.2 + 0.03 * sin(t0 * 0.004), 1.0));
@@ -169,7 +244,25 @@ void main() {
         float ringD = (d - ringR) * 7.0;
         float ring = exp(-ringD * ringD) * (1.0 - smoothstep(1.55, 1.8, d)) * onset;
         col += mix(vec3(1.0, 0.85, 0.6), terraPal(0.08), 0.3) * ring * 0.7 * min(energy, 1.5);
+        // The kick's dust ring.
+        float kick = clamp(SND_KICK_ENV * energy, 0.0, 1.0);
+        vec2 from = vec2(ro.x + 3.0 * (terraRand(floor(SND_KICK_RANDOM * 97.0), 9.0) - 0.5), ro.z + 7.0);
+        col += vec3(0.6, 0.57, 0.52) * max(terraShock(length(p.xz - from), kick, 8.0, 2.5), 0.0) * 0.45;
         col *= exp(-hitT * 0.025 / gTerraReach);
+    }
+    float maxT = hitT > 0.0 ? hitT : 1e4;
+    base(ro, rd, sun, col, maxT);
+    col += meteor(ro, rd, maxT);
+    // The satellite: a body and two panels crossing the sky.
+    if (hitT < 0.0 && rd.z > 0.3) {
+        float run = fract(t0 * 0.023 + uSpawnSeed + 0.4);
+        vec2 q = rd.xy / rd.z - vec2(-0.9 + 1.8 * run, 0.2 + 0.05 * sin(run * 3.0));
+        vec2 r2 = mat2(0.96, 0.28, -0.28, 0.96) * q;
+        float body = step(max(abs(r2.x) - 0.008, abs(r2.y) - 0.012), 0.0);
+        float panel = step(max(abs(abs(r2.x) - 0.033) - 0.02, abs(r2.y) - 0.008), 0.0);
+        float grid = step(0.2, fract(r2.x * 150.0));
+        col = mix(col, vec3(0.75, 0.7, 0.55), body);
+        col = mix(col, vec3(0.15, 0.25, 0.6) * (0.7 + 0.3 * grid) + vec3(0.8, 0.9, 1.0) * SND_HAT_ENV * grid, panel);
     }
 
     col *= 0.85 + 0.17 * swell;

@@ -27,7 +27,8 @@ GEODE_API float geode_song_map_job_progress(const geode_song_map_job* job);
    live song then has no map). */
 GEODE_API int geode_song_map_job_play(const geode_song_map_job* job);
 
-/* The track playing, analysed or not, as the shell opens it (its URI); null or "" for none. */
+/* The track playing, analysed or not, as the shell opens it (its URI); null or "" for none.
+   Another one than the last takes its map and its place with it. */
 GEODE_API void geode_song_map_track(const char* uri);
 /* No song is live: another track began, and its map is not there yet. */
 GEODE_API void geode_song_map_clear(void);

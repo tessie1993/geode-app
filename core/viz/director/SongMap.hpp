@@ -204,11 +204,16 @@ inline void setLive(MapPtr map) {
     l.map = std::move(map);
 }
 
-// The track playing now, analysed or not; "" for none.
+// The track playing now, analysed or not; "" for none. Another track than the last takes its map and its place with it, in
+// one step, so no frame sees the new song's place in the old song's map.
 inline void setTrack(const std::string& uri) {
     auto track = uri.empty() ? nullptr : std::make_shared<const std::string>(uri);
     detail::Live& l = detail::live();
     std::lock_guard<std::mutex> guard(l.lock);
+    if ((l.track ? *l.track : std::string()) != uri) {
+        l.map = nullptr;
+        l.ms = -1.0;
+    }
     l.track = std::move(track);
 }
 

@@ -207,13 +207,13 @@ class GeodeContainer(
     }
 
     /**
-     * Deletes the per-track analysis cache (`filesDir/analysis`) older builds wrote. The offline
+     * Deletes the per-track analysis cache (`filesDir/analysis`) older builds wrote; today's song maps are in [SongAnalyser.DIRECTORY]. The offline
      * analyser that read it is gone (the sound engine hears the track itself, live and in export),
      * and its Settings row with it, so nothing else would ever reclaim the space.
      */
     private fun sweepRetiredAnalysisCache(filesDir: File) {
         appScope.launch(Dispatchers.IO) {
-            bestEffort(TAG, "sweep retired analysis cache") { File(filesDir, "analysis").deleteRecursively() }
+            bestEffort(TAG, "sweep retired analysis cache") { File(filesDir, SongAnalyser.RETIRED_DIRECTORY).deleteRecursively() }
         }
     }
 

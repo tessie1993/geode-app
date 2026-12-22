@@ -8,6 +8,7 @@ import dev.geode.engine.bridge.SongMapNative
 import dev.geode.util.backgroundThreadFactory
 import dev.geode.util.bestEffort
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -103,7 +104,8 @@ class SongAnalyser(
                     val progress = SongMapNative.songMapJobProgress(handle)
                     if (progress - shown < PROGRESS_STEP || !isActive) continue
                     shown = progress
-                    onProgress(progress)
+                    // Where play() cancels: a cancelled song's progress is never shown over the next one's.
+                    withContext(Dispatchers.Main) { onProgress(progress) }
                 }
                 ensureActive()
             }
@@ -128,7 +130,11 @@ class SongAnalyser(
 
     companion object {
         private const val TAG = "SongAnalyser"
-        private const val DIRECTORY = "analysis"
+
+        internal const val DIRECTORY = "song-maps"
+
+        /** Older builds' cache, which `GeodeContainer` deletes at every start: nothing may be kept there again. */
+        internal const val RETIRED_DIRECTORY = "analysis"
 
         /** Tells native where the song maps and the recordings' takes are kept, once at process start. */
         @WorkerThread

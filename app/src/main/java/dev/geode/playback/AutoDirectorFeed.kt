@@ -53,12 +53,15 @@ class AutoDirectorFeed(
         playSong()
     }
 
-    // A seek, or the player's step into the next track.
+    // A seek, or the player's step into the next track: told as the next track's, never as a place in the last one.
     override fun onPositionDiscontinuity(
         oldPosition: Player.PositionInfo,
         newPosition: Player.PositionInfo,
         reason: Int,
-    ) = tellSong()
+    ) {
+        songs.track(player.currentMediaItem?.localConfiguration?.uri)
+        tellSong()
+    }
 
     override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) = tellSong()
 
@@ -72,6 +75,8 @@ class AutoDirectorFeed(
     fun release() {
         directing.cancel()
         stopTicker()
+        songs.track(null)
+        songs.play(null, 0L, null)
     }
 
     /** The track playing goes to be analysed, or none while the director is off: nothing would use it. */

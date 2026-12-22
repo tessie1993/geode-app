@@ -75,6 +75,7 @@
 #include "viz/modulation/VisualSafety.hpp"
 #include "viz/liquid/LiquidMath.hpp"
 #include "viz/liquid/LiquidPass.hpp"
+#include "viz/liquid/WorldEcho.hpp"
 #include "viz/physics/PhysicsLayers.hpp"
 #include "viz/gl/ProgramLoader.hpp"
 
@@ -333,7 +334,7 @@ private:
     GLuint drawLiquid(Scene& scene, const SceneParams& p, float dt);
     // A shader style's Trails with Liquid off (length, echo zoom, warp), run through the liquid pass on
     // the wall clock. 0 when its targets are not there.
-    GLuint drawTrails(const SceneParams& p, float dt, float wallDt);
+    GLuint drawTrails(const Scene& scene, const SceneParams& p, float dt, float wallDt);
     // Fronts over the style's finished picture, before the trails: when any is alive, steps and draws them into the
     // pass's own target and points sceneShown_ at it (fboA_ keeps the scene's own drawing). Nothing alive: nothing
     // runs, and the pass's target is freed once it has stood idle.

@@ -45,6 +45,8 @@ uniform int uFeedback;      // 0: the warp fallback, nothing carried over
 uniform float uShimmer;     // the highs, 0..1
 uniform float uLight;      // the sound's energy, 0..1, lights the surface
 uniform float uTime;
+uniform float uEchoKeep;    // above 0: a world's glow echo, the share of the last frame's light kept this frame
+uniform float uEchoHue;     // the glow echo's hue turn this frame, radians
 // What this frame runs, decided once on the CPU (LiquidPass::run). A stage left out is exact: it would
 // add 0 or mix by 0. Shader-style Trails leave both out, and the transform when it is the identity.
 const int kPassFlow = 1;    // the flow field moves the back-trace (else uVel is the zero texture)
@@ -61,6 +63,7 @@ layout(location = 1) out vec4 outDisplay;
 
 vec2 centred(vec2 uv) { return (uv * 2.0 - 1.0) * vec2(uAspect, 1.0); }
 vec2 uncentred(vec2 c) { return (c / vec2(uAspect, 1.0)) * 0.5 + 0.5; }
+float peak(vec3 c) { return max(c.r, max(c.g, c.b)); }
 float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 // A NaN or an infinity from a style would be carried frame to frame and spread: it never fades.
 vec3 sane(vec3 c) { return any(isnan(c)) || any(isinf(c)) ? vec3(0.0) : c; }
@@ -157,6 +160,13 @@ void main() {
         // smears freely over the style's dark.
         float lift = clamp((luma(style) - luma(prev)) * 2.5, 0.0, 1.0);
         float w = uInject + (1.0 - uInject) * max(edge, lift) * uEdge;
+        if (uEchoKeep > 0.0) {
+            // The glow echo: the brighter of the world and its fading, turning echo shows, never their
+            // average, which greys both. So the world stays crisp and its light streams off it into the
+            // darker ground. A turned hue can peak above its colour, so the echo is held to 0..1.
+            prev = clamp(hueRotate(prev, uEchoHue) * uEchoKeep, 0.0, 1.0);
+            w = smoothstep(-0.10, 0.10, peak(style) - peak(prev) + 0.04 + 0.2 * edge);
+        }
         liquid = mix(prev, style, w * (1.0 - bornMask));
         if (bornMask > 0.001) {
             vec2 bc = (c - uVp) / (2.0 * r);

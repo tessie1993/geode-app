@@ -238,6 +238,8 @@ namespace geode::viz {
     X(uCx) \
     X(uCy) \
     X(uDy) \
+    X(uEchoHue) \
+    X(uEchoKeep) \
     X(uEdge) \
     X(uFeedback) \
     X(uFog) \

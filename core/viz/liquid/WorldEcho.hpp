@@ -1,0 +1,142 @@
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+#include <string_view>
+
+#include "sound/DriveGain.hpp"
+#include "sound/SoundFrame.h"
+#include "viz/liquid/FeedbackMotion.hpp"
+#include "viz/modulation/VisualSafety.hpp"
+#include "viz/passes/EndlessZoom.hpp"
+
+namespace geode::viz::liquid::echo {
+
+// A world's own echo: with Trails on, these shader styles feed their last frame back through a motion of their
+// own that the music pushes, so the light of the world streams, coils and boils around it. The bass zooms the
+// stream, the mids turn it, the treble boils it, a build winds it up bar by bar and a drop throws it (`drop`:
+// below 0 it reverses). The shader's half is liquid_frag's glow echo (uEchoKeep, uEchoHue): the brighter of the
+// world and its echo shows, so the world itself stays crisp. A style not in the table keeps the plain Trails.
+//
+// Nothing here is remembered between frames: the same sound frame and time give the same motion.
+
+struct WorldEcho {
+    const char* id;
+    float hold;       // seconds for the echo's light to halve, at the default Trail length
+    float hue;        // radians a second the echo's colours turn
+    float zoom;       // octaves a second: above 0 streams outward, below 0 falls inward
+    float zoomExp;    // above 1 the rim streams faster than the middle, below 1 the middle does
+    float rot;        // radians a second
+    float warp;       // how far the echo bends
+    float warpScale;  // the size of the bends: larger is broader
+    float warpSpeed;
+    float bass;       // octaves a second per unit of bassAtt over its mean
+    float mid;        // radians a second per unit of midAtt over its mean
+    float treble;     // warp per unit of trebleAtt over its mean
+    float drop;       // what a drop multiplies the zoom and the turn by
+    float wander;     // how far the centre drifts from the middle, 0..0.3
+};
+
+inline constexpr WorldEcho kWorldEchoes[] = {
+    // id                  hold  hue   zoom  zExp  rot    warp scale speed bass  mid   treb  drop  wander
+    {"terra_canyon",       0.60f, 0.6f, 0.50f, 1.4f, 0.12f, 0.7f, 1.6f, 1.0f, 0.8f, 0.4f, 0.8f, -1.0f, 0.10f},
+    {"terra_dunes",        0.70f, 0.4f, 0.15f, 1.2f, 0.00f, 1.3f, 2.6f, 0.6f, 0.3f, 0.2f, 1.0f, 2.0f, 0.06f},
+    {"terra_glacier",      0.90f, 0.3f, 0.25f, 0.7f, -0.05f, 0.4f, 0.8f, 0.4f, 0.6f, 0.2f, 1.6f, -1.5f, 0.05f},
+    {"terra_isles",        0.80f, 0.5f, -0.25f, 1.3f, 0.10f, 0.8f, 2.0f, 0.7f, -0.5f, 0.3f, 0.6f, -2.0f, 0.12f},
+    {"terra_mesa",         0.55f, 0.9f, 0.40f, 1.0f, 0.00f, 0.3f, 1.0f, 0.8f, 1.0f, 0.6f, 0.5f, 1.8f, 0.00f},
+    {"terra_moon",         1.10f, 0.4f, 0.20f, 1.8f, 0.18f, 0.3f, 2.4f, 0.4f, 0.5f, 0.3f, 0.5f, -1.8f, 0.04f},
+    {"terra_night",        1.30f, 0.5f, 0.10f, 1.0f, 0.04f, 1.0f, 3.0f, 0.5f, 0.3f, 0.2f, 1.2f, 2.5f, 0.08f},
+    {"terra_ridge",        0.70f, 0.8f, 0.45f, 1.6f, -0.15f, 0.9f, 1.4f, 0.9f, 0.7f, 0.5f, 0.8f, -1.0f, 0.10f},
+    {"terra_terraces",     0.45f, 0.7f, 0.60f, 1.2f, 0.10f, 0.2f, 1.0f, 0.8f, 1.1f, 0.3f, 0.6f, 1.6f, 0.06f},
+    {"terra_topo",         0.80f, 0.6f, 0.30f, 0.6f, 0.08f, 1.2f, 1.2f, 0.9f, 0.6f, 0.4f, 1.2f, 1.8f, 0.10f},
+    {"terra_volcano",      0.70f, 0.5f, 0.35f, 1.4f, 0.00f, 1.2f, 1.6f, 1.2f, 1.0f, 0.2f, 1.0f, 2.0f, 0.05f},
+    {"terra_wire",         0.90f, 1.0f, 0.70f, 1.5f, 0.20f, 0.2f, 1.0f, 0.6f, 0.9f, 0.6f, 0.4f, -1.0f, 0.12f},
+    {"nebula_cluster",     0.70f, 0.8f, 0.50f, 1.4f, 0.12f, 0.8f, 1.6f, 1.0f, 0.8f, 0.4f, 0.8f, -1.0f, 0.12f},
+    {"nebula_dust",        1.10f, 0.4f, 0.15f, 0.8f, 0.10f, 1.6f, 2.2f, 0.6f, 0.4f, 0.3f, 1.4f, -2.0f, 0.10f},
+    {"nebula_flight",      0.60f, 0.6f, 0.95f, 1.6f, 0.08f, 0.4f, 1.6f, 0.8f, 0.9f, 0.5f, 0.5f, 1.4f, 0.10f},
+    {"nebula_horizon",     0.90f, 0.5f, -0.45f, 0.6f, 0.45f, 0.3f, 1.4f, 0.6f, -0.6f, 0.4f, 0.6f, -1.4f, 0.03f},
+    {"nebula_nova",        0.80f, 0.7f, 0.55f, 0.7f, 0.00f, 0.6f, 1.2f, 1.0f, 1.2f, 0.4f, 0.8f, 1.8f, 0.00f},
+    {"nebula_pillars",     1.00f, 0.4f, 0.12f, 1.0f, -0.06f, 1.4f, 2.0f, 0.7f, 0.5f, 0.2f, 1.2f, 2.0f, 0.08f},
+    {"nebula_pulsar",      0.60f, 0.9f, 0.40f, 1.0f, 0.55f, 0.2f, 1.0f, 0.8f, 0.7f, 0.7f, 0.6f, -1.2f, 0.00f},
+    {"nebula_ring",        0.90f, 0.6f, -0.20f, 1.4f, 0.35f, 0.3f, 2.0f, 0.5f, -0.4f, 0.5f, 0.5f, -1.6f, 0.05f},
+    {"nebula_spiral",      0.90f, 0.7f, 0.25f, 0.7f, 0.50f, 0.4f, 1.6f, 0.7f, 0.5f, 0.6f, 0.7f, -1.3f, 0.04f},
+    {"nebula_storm",       0.50f, 0.6f, 0.20f, 1.0f, -0.20f, 1.8f, 1.2f, 1.6f, 0.7f, 0.8f, 1.6f, 1.6f, 0.15f},
+    {"nebula_veil",        1.20f, 0.5f, 0.08f, 1.0f, 0.03f, 1.5f, 3.0f, 0.6f, 0.4f, 0.2f, 1.2f, 3.0f, 0.06f},
+    {"nebula_web",         0.70f, 0.9f, 0.45f, 1.8f, -0.12f, 0.5f, 0.9f, 0.8f, 0.7f, 0.5f, 1.0f, -1.2f, 0.10f},
+    {"hollow_bone",        0.80f, 0.4f, 0.35f, 1.2f, 0.08f, 0.9f, 1.8f, 0.6f, 0.7f, 0.3f, 0.7f, -1.2f, 0.08f},
+    {"hollow_cave",        0.60f, 0.6f, 0.60f, 1.7f, 0.00f, 0.5f, 1.4f, 0.8f, 0.9f, 0.4f, 0.8f, 1.5f, 0.08f},
+    {"hollow_coral",       0.80f, 0.8f, 0.15f, 1.0f, 0.06f, 1.6f, 1.4f, 1.0f, 0.5f, 0.3f, 1.2f, 2.2f, 0.10f},
+    {"hollow_hive",        0.55f, 0.7f, 0.55f, 1.0f, 0.26f, 0.1f, 1.0f, 0.6f, 0.9f, 0.5f, 0.5f, -1.0f, 0.00f},
+    {"hollow_neuron",      0.70f, 0.8f, 0.30f, 0.6f, 0.10f, 0.8f, 0.7f, 1.4f, 0.6f, 0.4f, 1.8f, 1.8f, 0.12f},
+    {"hollow_ribs",        0.40f, 1.2f, 0.50f, 1.4f, 0.12f, 0.6f, 1.6f, 1.0f, 0.8f, 0.4f, 0.8f, -1.0f, 0.10f},
+    {"hollow_roots",       0.90f, 0.5f, 0.20f, 1.3f, -0.10f, 1.3f, 1.0f, 0.8f, 0.5f, 0.4f, 1.0f, -2.0f, 0.08f},
+    {"hollow_shell",       0.80f, 0.6f, -0.30f, 0.7f, -0.40f, 0.3f, 1.8f, 0.6f, -0.5f, 0.6f, 0.6f, -1.3f, 0.04f},
+    {"hollow_sinew",       0.70f, 0.6f, 0.15f, 1.0f, 0.30f, 1.0f, 1.6f, 1.0f, 0.5f, 0.9f, 0.7f, -1.4f, 0.06f},
+    {"hollow_throat",      0.50f, 0.8f, 0.85f, 1.8f, 0.20f, 0.5f, 1.4f, 1.0f, 1.0f, 0.5f, 0.8f, -0.8f, 0.08f},
+    {"neon_chrome_sea",    0.80f, 0.5f, 0.10f, 1.0f, 0.00f, 1.8f, 2.4f, 0.8f, 0.5f, 0.2f, 1.2f, 2.5f, 0.06f},
+    {"neon_city",          0.55f, 0.7f, 0.75f, 1.6f, 0.00f, 0.1f, 1.0f, 0.6f, 0.9f, 0.5f, 0.4f, 1.5f, 0.06f},
+    {"outrun_drive",       0.55f, 0.6f, 0.90f, 1.8f, 0.00f, 0.2f, 1.6f, 0.6f, 1.0f, 0.4f, 0.5f, 1.4f, 0.05f},
+};
+
+/** The style's echo, or null for one with none of its own. */
+inline const WorldEcho* find(std::string_view id) {
+    for (const WorldEcho& e : kWorldEchoes) {
+        if (id == e.id) return &e;
+    }
+    return nullptr;
+}
+
+/** A build speeds the stream by this much a bar, over its first kWindBars bars. */
+inline constexpr float kWindPerBar = 0.25f;
+inline constexpr float kWindBars = 4.0f;
+
+/** How hard the song's part drives the echo's own motion: winding up through a build, thrown by the drop. */
+inline float sectionPush(const WorldEcho& e, const GeodeSoundFrame& s) {
+    const int state = static_cast<int>(std::lround(motion::detail::finiteOr(s.sectionState, 0.0f)));
+    const float bars = std::max(motion::detail::finiteOr(s.sectionBars, 0.0f), 0.0f);
+    if (state == GEODE_SECTION_BUILD) return 1.0f + kWindPerBar * std::min(bars, kWindBars);
+    if (state == GEODE_SECTION_DROP) return e.drop;
+    return 1.0f;
+}
+
+/**
+ * The echo's motion per second at `time`, with the user's own Trail zoom and warp on top. Held to the silence
+ * rule by sound::motionRate, scaled down whole under reduced motion.
+ */
+inline motion::Motion motionFor(const WorldEcho& e, const motion::TrailAsk& ask, const GeodeSoundFrame& s, float time,
+                                bool reducedMotion) {
+    const float calm = reducedMotion ? safety::kReducedMotionScale : 1.0f;
+    const float rate = sound::motionRate(s);
+    const float reach = sound::driveGain(s);
+    const float push = sectionPush(e, s);
+    auto swing = [](float att) { return std::clamp(motion::detail::finiteOr(att, 1.0f) - 1.0f, -1.0f, motion::kMaxSwing); };
+    const motion::Motion user = motion::trailBase(ask);
+    const float t = std::isfinite(time) ? time : 0.0f;
+
+    motion::Motion m;
+    const float zoom = (e.zoom * push + e.bass * swing(s.bassAtt) * reach) * calm + std::log2(user.zoom);
+    m.zoom = std::exp2(std::clamp(zoom, -motion::kMaxZoomOutOctaves, motion::kMaxZoomInOctaves) * rate);
+    m.zoomExp = e.zoomExp;
+    m.rot = (e.rot * push + e.mid * swing(s.midAtt) * reach) * calm * rate;
+    m.warp = std::max((e.warp * std::fabs(push) + e.treble * swing(s.trebleAtt) * reach) * calm + user.warp, 0.0f) * rate;
+    m.warpScale = e.warpScale;
+    m.warpSpeed = e.warpSpeed;
+    m.cx = 0.5f + e.wander * std::sin(t * 0.37f);
+    m.cy = 0.5f + e.wander * std::cos(t * 0.29f);
+    return motion::sanitize(m);
+}
+
+/** The share of the echo's light kept over `dt`: Trail length stretches the world's own hold, 1x at its default. */
+inline float keepFor(const WorldEcho& e, float trailLength, float dt) {
+    namespace fb = endless::feedback;
+    const float length = std::isfinite(trailLength) ? std::clamp(trailLength, 0.0f, 1.0f) : 0.5f;
+    const float stretch = std::pow(fb::kLongTrail / fb::kShortTrail, length - 0.5f);
+    return std::exp2(-fb::clampedDt(dt) / (e.hold * stretch));
+}
+
+/** The echo's hue turn over `dt`, radians, held to the silence rule. */
+inline float hueFor(const WorldEcho& e, const GeodeSoundFrame& s, float dt) {
+    return e.hue * sound::motionRate(s) * endless::feedback::clampedDt(dt);
+}
+
+}  // namespace geode::viz::liquid::echo

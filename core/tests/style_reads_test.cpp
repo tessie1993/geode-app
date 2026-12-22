@@ -32,6 +32,7 @@
 #include "viz/panel/CustomizeMap.hpp"
 #include "viz/glsl/ShaderSource.hpp"
 #include "viz/gl/UniformId.hpp"
+#include "viz/liquid/WorldEcho.hpp"
 #include "viz/styles/shader/SceneTerms.hpp"
 
 using namespace geode::viz;
@@ -809,6 +810,13 @@ void everyShownControlReachesItsStyle(const std::string& assetsRoot, const std::
     }
 }
 
+// A world's own echo (WorldEcho.hpp) runs in a shader style's Trails, so every id it lists must be one.
+void everyWorldEchoIsAShaderStyle() {
+    for (const auto& e : geode::viz::liquid::echo::kWorldEchoes) {
+        check(catalogue::isShaderStyle(e.id), std::string(e.id) + " has an echo and is a shader style");
+    }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -834,6 +842,7 @@ int main(int argc, char** argv) {
     thePrototypeReaderFindsOnlyPrototypes();
     noStyleDeclaresAFunctionAhead(root);
     pixelateIsGone(root);
+    everyWorldEchoIsAShaderStyle();
     everyShownControlReachesItsStyle(root, core, gaps, matrix);
     if (failures == 0) std::printf("style_reads_test: ok\n");
     return failures == 0 ? 0 : 1;

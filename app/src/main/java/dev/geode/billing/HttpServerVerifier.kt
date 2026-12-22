@@ -118,8 +118,8 @@ object HttpsVerifyTransport : VerifyTransport {
     ): HttpReply = httpsExchange(url, "POST", json)
 }
 
-private const val CONNECT_TIMEOUT_MS = 10_000
-private const val READ_TIMEOUT_MS = 10_000
+private const val HTTP_CONNECT_TIMEOUT_MS = 10_000
+private const val HTTP_READ_TIMEOUT_MS = 10_000
 private const val HTTP_ERRORS_FROM = 400
 
 /** One request to the backend, with [json] as its body if there is one; blocks, and throws when no reply was read. */
@@ -145,8 +145,8 @@ private fun exchange(
 ): HttpReply =
     try {
         connection.requestMethod = method
-        connection.connectTimeout = CONNECT_TIMEOUT_MS
-        connection.readTimeout = READ_TIMEOUT_MS
+        connection.connectTimeout = HTTP_CONNECT_TIMEOUT_MS
+        connection.readTimeout = HTTP_READ_TIMEOUT_MS
         connection.instanceFollowRedirects = false
         connection.useCaches = false
         connection.setRequestProperty("Accept", "application/json")

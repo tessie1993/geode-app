@@ -61,6 +61,23 @@ class PickedOutputTest {
     }
 
     @Test
+    fun `a finished render can be read before it replaces the user's file`() {
+        val existing = document("holiday.mp4", "the user's video")
+        val output = PickedOutput.of(context, RecordingProvider.uri("holiday.mp4"))
+
+        write(output.open(), "the render")
+        // How the exporter reads it for the loudness check.
+        val read = requireNotNull(context.contentResolver.openAssetFileDescriptor(output.written, "r"))
+        val text = ParcelFileDescriptor.AutoCloseInputStream(read.parcelFileDescriptor).use { it.readBytes().decodeToString() }
+        assertEquals("the render", text)
+        // A cancel during that check.
+        output.discard()
+
+        assertEquals("the user's video", existing.readText())
+        assertTrue("the document was never opened", RecordingProvider.opened.isEmpty())
+    }
+
+    @Test
     fun `a cancelled render deletes the empty document the picker made for it`() {
         document("new.mp4", "")
         val uri = RecordingProvider.uri("new.mp4")

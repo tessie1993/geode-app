@@ -6,6 +6,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
+import dagger.hilt.android.testing.HiltAndroidRule
+import dagger.hilt.android.testing.HiltAndroidTest
 import dev.geode.journey.awaitEmptyPlayer
 import dev.geode.journey.tap
 import dev.geode.ui.GeodeGameActivity
@@ -33,13 +35,15 @@ import org.junit.runner.RunWith
  * Labels are the app's English strings, matched as the journeys match them.
  */
 @LargeTest
+@HiltAndroidTest
 @RunWith(AndroidJUnit4::class)
 class StoreShotsTest {
+    private val hilt = HiltAndroidRule(this)
     private val setup = StoreSetup(gateArg = "storeshots")
     private val compose = createAndroidComposeRule<GeodeGameActivity>()
 
     @get:Rule
-    val rules: RuleChain = RuleChain.outerRule(setup).around(compose)
+    val rules: RuleChain = RuleChain.outerRule(hilt).around(setup).around(compose)
 
     private val stage by lazy { StoreStage(compose, setup) }
 

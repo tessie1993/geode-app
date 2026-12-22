@@ -20,6 +20,7 @@ import androidx.test.services.storage.TestStorage
 import dev.geode.BuildConfig
 import dev.geode.billing.CachedEntitlement
 import dev.geode.billing.PrefsEntitlementStore
+import dev.geode.data.AppStateCodec
 import dev.geode.data.GeodePrefsFiles
 import dev.geode.data.PerformanceMode
 import dev.geode.data.PerformanceStore
@@ -35,6 +36,7 @@ import dev.geode.journey.awaitMain
 import dev.geode.journey.awaitNode
 import dev.geode.journey.connectBrowser
 import dev.geode.journey.onMain
+import dev.geode.journey.publishSeededAppState
 import dev.geode.journey.stopAndRelease
 import dev.geode.journey.tap
 import dev.geode.pro.FreeTier
@@ -118,6 +120,9 @@ internal class StoreSetup(
         val context = ApplicationProvider.getApplicationContext<Context>()
         val general = context.getSharedPreferences(GeodePrefsFiles.GENERAL, Context.MODE_PRIVATE)
         PerformanceStore(general, context).set(qualityFromArgs().settings)
+        // No gesture tips: one would lie over the picture and hold the chrome on screen.
+        general.edit(commit = true) { putBoolean(AppStateCodec.KEY_TUTORIAL_OFF, true) }
+        publishSeededAppState(context)
         val fresh = VizUiState()
         val look = Preset(LIVE_LOOK_NAME, shot.styleId, fresh.attack, fresh.decay, null, fresh.params)
         context.getSharedPreferences(GeodePrefsFiles.VIZ, Context.MODE_PRIVATE).edit(commit = true) {
@@ -189,7 +194,10 @@ internal class StoreStage(
     /** The visual alone: full screen, its controls left to fade. */
     fun visualAlone() {
         compose.tap(hasContentDescription(UiTour.FULL_SCREEN))
-        SystemClock.sleep(CHROME_FADE_MS)
+        SystemClock.sleep(SETTLE_MS)
+        // The fade's timer runs on the compose rule's clock, which a real sleep does not move.
+        compose.mainClock.advanceTimeBy(CHROME_FADE_MS)
+        SystemClock.sleep(SETTLE_MS)
     }
 
     /** Lets the visual run on the music before a capture, so it is mid-groove and not at its rest pose. */
@@ -251,7 +259,8 @@ internal class StoreStage(
         const val REEL_BIT_RATE = 16_000_000
 
         /** The controls over the visual fade 6 s after the last touch (GeneralSettings.miniPlayerFadeSeconds). */
-        const val CHROME_FADE_MS = 9_000L
+        const val CHROME_FADE_MS = 20_000L
+        const val SETTLE_MS = 4_000L
         const val WARM_UP_MS = 6_000L
 
         /** screenrecord writes the MP4's index after its time is up. */

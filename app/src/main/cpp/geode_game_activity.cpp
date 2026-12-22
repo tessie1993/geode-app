@@ -57,7 +57,6 @@ public:
         window_ = window;
         width_ = std::max(0, ANativeWindow_getWidth(window));
         height_ = std::max(0, ANativeWindow_getHeight(window));
-        pendingRedraw_ = false;
         if (stage_) geode_stage_set_window(stage_, window_, width_, height_);
     }
 
@@ -68,15 +67,6 @@ public:
         if (stage_) geode_stage_set_size(stage_, width_, height_);
     }
 
-    void redraw(ANativeWindow* window) {
-        if (!window || window_ != window) return;
-        if (!stage_) {
-            pendingRedraw_ = true;
-            return;
-        }
-        if (!geode_stage_redraw_sync(stage_)) logWarning("stage did not acknowledge the requested redraw");
-    }
-
     void windowDestroyed(ANativeWindow* window) {
         if (!window || window_ != window) return;
         if (stage_ && !geode_stage_set_window_sync(stage_, nullptr, 0, 0)) {
@@ -85,7 +75,6 @@ public:
         window_ = nullptr;
         width_ = 0;
         height_ = 0;
-        pendingRedraw_ = false;
     }
 
     void trim(int level) { geode_memory_trim(level); }
@@ -94,10 +83,6 @@ private:
     void replay() {
         if (!stage_ || !window_) return;
         geode_stage_set_window(stage_, window_, width_, height_);
-        if (pendingRedraw_) {
-            pendingRedraw_ = false;
-            if (!geode_stage_redraw_sync(stage_)) logWarning("stage did not acknowledge a pending redraw");
-        }
     }
 
     void shutdown() {
@@ -109,7 +94,6 @@ private:
         window_ = nullptr;
         width_ = 0;
         height_ = 0;
-        pendingRedraw_ = false;
         stage_ = nullptr;
         if (swappyAttached_) {
             geode_stage_pacing_detach(activity_->env, activity_->javaGameActivity);
@@ -122,7 +106,6 @@ private:
     ANativeWindow* window_ = nullptr;
     int width_ = 0;
     int height_ = 0;
-    bool pendingRedraw_ = false;
     bool swappyAttached_ = false;
     bool shutdown_ = false;
 };
@@ -158,9 +141,9 @@ void onNativeWindowResized(GameActivity* activity, ANativeWindow* window, int32_
     if (auto* host = hostOf(activity)) host->windowResized(window, width, height);
 }
 
-void onNativeWindowRedrawNeeded(GameActivity* activity, ANativeWindow* window) {
-    if (auto* host = hostOf(activity)) host->redraw(window);
-}
+// Returning is this callback's whole answer, so a frame could only be promised by holding the main thread for it.
+// StageSurfaceController hears the same request as surfaceRedrawNeededAsync, asks the stage and answers when it has drawn.
+void onNativeWindowRedrawNeeded(GameActivity*, ANativeWindow*) {}
 
 void onNativeWindowDestroyed(GameActivity* activity, ANativeWindow* window) {
     if (auto* host = hostOf(activity)) host->windowDestroyed(window);

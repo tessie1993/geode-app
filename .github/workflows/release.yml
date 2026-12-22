@@ -242,6 +242,12 @@ jobs:
           PLAY_LICENSE_KEY: ${{ vars.PLAY_LICENSE_KEY }}
           # Empty (variable unset) builds an app that makes no purchase check; see backend/README.md.
           VERIFY_URL: ${{ vars.VERIFY_URL }}
+          # All unset builds an app without sign-in; some but not all of them fails the build. See backend/README.md.
+          FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
+          FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+          GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
+          ACCOUNT_URL: ${{ vars.ACCOUNT_URL }}
           PRIVACY_POLICY_URL: ${{ vars.PRIVACY_POLICY_URL }}
           N: ${{ needs.preflight.outputs.n }}
         run: |

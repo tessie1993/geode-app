@@ -16,9 +16,9 @@
 // device's rate first, float before 16-bit), the UNPROCESSED source where the device has it, else
 // VOICE_RECOGNITION, the shared normal-latency path. A start the device refuses is a failure, as it was.
 //
-// Threads: start, stop and active on the caller's (the main thread); onAudio on the stream's audio thread;
-// onClosed on the platform's error thread once it has closed a stream. lock_ is never taken on the audio
-// thread.
+// Threads: start and stop on the caller's (one at a time, and never the main thread: both wait for the device);
+// active on any; onAudio on the stream's audio thread; onClosed on the platform's error thread once it has
+// closed a stream. lock_ is never taken on the audio thread.
 namespace geode::audio::ingest {
 
 struct MicRequest {

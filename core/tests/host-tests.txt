@@ -25,6 +25,7 @@ profile fakegl-mt = -std=c++20 -O1 -Wall -Wextra -Werror -pthread -Icore -Icore/
 profile o2 = -std=c++20 -O2 -Wall -Wextra -Werror -Icore
 # The same test under ThreadSanitizer: data races are the analysis thread's main risk.
 profile tsan = -std=c++20 -O1 -g -Wall -Wextra -Werror -pthread -fsanitize=thread -Icore
+profile tsan-stub = -std=c++20 -O1 -g -Wall -Wextra -Werror -pthread -fsanitize=thread -Icore -Icore/tests/stub
 # The threaded and memory-heavy tests under AddressSanitizer and UndefinedBehaviorSanitizer: a use after free, an
 # overrun, a leak or undefined behaviour stops the test, where an ordinary build may read stale memory and pass.
 profile asan = -std=c++20 -O1 -Wall -Wextra -Werror -pthread $SAN -Icore
@@ -241,6 +242,11 @@ backup_api_test | stub | core/tests/backup_api_test.cpp core/api/geode_backup_ap
 # The mic layered over the player's ring: the primary's samples stay the clock, the mic resampled to its rate with
 # no frame lost, a silent mic changes nothing, alone after a pause and mixed again on resume, mic on and off mid-stream.
 layer_mix_test | stub-mt | core/tests/layer_mix_test.cpp core/audio/ingest/LayerMix.cpp $INGEST_SRCS |
+# The mic's layer counts only while the mic runs: off, two stages read the player ring's one shared analysis; on, each
+# its own mix; toggled while they hold the ring; a seek fires no hit the shared analysis heard and nobody played.
+mic_layer_switch_test | stub-mt | core/tests/mic_layer_switch_test.cpp core/audio/ingest/LayerMix.cpp \
+    core/audio/ingest/MicInput.cpp core/audio/ingest/CapturePlan.cpp core/sound/interp/FrameBlend.cpp \
+    core/sound/hop/AnalysisThread.cpp core/sound/*.cpp $INGEST_SRCS |
 # The output mix's snapshots (#999 F10): the ring gains the capture clock's time with no seam, the level holds, and
 # click tracks heard through 20 snapshots a second read their own tempo (butted together they read 2.3x fast).
 snapshot_stitch_test | stub | core/tests/snapshot_stitch_test.cpp $INGEST_SRCS core/sound/*.cpp |
@@ -354,7 +360,7 @@ present_time_test | core | core/tests/present_time_test.cpp |
 live_fps_test | core | core/tests/live_fps_test.cpp |
 # The native stage's lifecycle: the common paths action by action, then every four-event sequence and long random ones: no GL without a context, every create destroyed, one release.
 stage_lifecycle_test | core | core/tests/stage_lifecycle_test.cpp core/stage/StageLifecycle.cpp |
-# What a stage thread does with each command and each turn: the lifecycle event, window references and the hand-over's acknowledgement, one paced frame per loop turn while one can be drawn, a frame that swaps nothing (or no Swappy) waiting for a vsync, the frame budget and its trace, the frame-rate hint restated on a change only, the frame recorder off until asked and handed over at the stop, the client's service, a thread ending out of turn.
+# What a stage thread does with each command and each turn: the lifecycle event, window references and the hand-over's acknowledgement, a redraw answered once through the events, one paced frame per loop turn while one can be drawn, a frame that swaps nothing (or no Swappy) waiting for a vsync, the frame budget and its trace, the frame-rate hint restated on a change only, the frame recorder off until asked and handed over at the stop, the client's service, a thread ending out of turn.
 stage_core_test | core | core/tests/stage_core_test.cpp core/stage/StageCore.cpp core/stage/StageLifecycle.cpp |
 # The stage's per-frame recorder for on-device measurement: off until a debug flag, the ring's newest frames oldest first, a fence settling the last drawn frame once, the CSV.
 frame_recorder_test | core | core/tests/frame_recorder_test.cpp |
@@ -757,6 +763,7 @@ live_client_tsan | tsan | @live_client_test | | TSAN_OPTIONS="halt_on_error=1 se
 command_queue_tsan | tsan | @command_queue_test | | TSAN_OPTIONS="halt_on_error=1 second_deadlock_stack=1"
 output_fifo_tsan | tsan | @output_fifo_test | | TSAN_OPTIONS="halt_on_error=1 second_deadlock_stack=1"
 frame_blend_tsan | tsan | @frame_blend_test | | TSAN_OPTIONS="halt_on_error=1 second_deadlock_stack=1"
+mic_layer_switch_tsan | tsan-stub | @mic_layer_switch_test | | TSAN_OPTIONS="halt_on_error=1 second_deadlock_stack=1"
 
 @group asan
 
@@ -779,6 +786,7 @@ track_feed_asan | asan-stub | @track_feed_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN
 aiff_header_asan | asan-stub | @aiff_header_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 dsp_chain_cache_asan | asan-stub | @dsp_chain_cache_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 layer_mix_asan | asan-stub | @layer_mix_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
+mic_layer_switch_asan | asan-stub | @mic_layer_switch_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 mic_input_asan | asan | @mic_input_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 capture_pump_asan | asan-fakegl | @capture_pump_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 output_fifo_asan | asan | @output_fifo_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS

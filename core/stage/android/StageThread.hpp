@@ -22,7 +22,7 @@
 // command means and when a frame is drawn is StageCore's, when EGL objects live is StageLifecycle's.
 //
 // The asynchronous setters may be called from any thread and return at once: a frame late on the stage thread never
-// holds up the caller. GameActivity's destroy/redraw contract uses the two bounded synchronous forms below. The stage
+// holds up the caller. GameActivity's destroy contract uses the one bounded synchronous form below. The stage
 // holds the client from start() until its release, which is the client's last call, on this thread.
 namespace geode::stage::platform {
 
@@ -32,8 +32,8 @@ public:
     // finish.
     static constexpr std::chrono::milliseconds kPushWait{100};
     static constexpr std::chrono::milliseconds kQuitWait{200};
-    // GameActivity's destroy/redraw callbacks run on the main thread and must not return until the stage has
-    // stopped touching the old window or finished the redraw. A wedged driver must not hold that thread forever.
+    // GameActivity's destroy callback runs on the main thread and must not return until the stage has stopped
+    // touching the old window. A wedged driver must not hold that thread forever.
     static constexpr std::chrono::milliseconds kAckWait{1000};
 
     static std::shared_ptr<StageThread> start(Kind kind, std::shared_ptr<StageClient> client, float capFps);
@@ -48,14 +48,16 @@ public:
     // destroy is safe (a swap on a window its owner let go of fails and the surface is rebuilt or dropped), and the state
     // word's surface bit tells when it has happened.
     void setWindow(ANativeWindow* window, int width, int height);
-    // The synchronous forms used by GameActivity's direct callbacks. False means the stage was gone or the
+    // The synchronous form used by GameActivity's direct callbacks. False means the stage was gone or the
     // bounded acknowledgement expired; the caller must treat that as a failed handover, not keep using the window.
     bool setWindowAndWait(ANativeWindow* window, int width, int height);
     void setSize(int width, int height);
     void setMode(RunMode mode);
     void setPaused(bool paused);
-    void redraw();
-    bool redrawAndWait();
+    // One frame, even while nothing paces. Returns at once with the request's number; the frame events say kFrameRedrawn
+    // when redrawnSequence has reached it. 0: the stage is gone, no frame will come.
+    int64_t redraw();
+    int64_t redrawnSequence() const { return core_.redrawnSequence(); }
     void setCap(float capFps);
     // Has the stage thread call the client's service once, between frames.
     void service();
@@ -98,7 +100,6 @@ private:
     int64_t lastGpuNs() override { return lastGpuNs_; }
     int64_t nowNs() override;
     void windowApplied(int64_t sequence) override;
-    void redrawApplied(int64_t sequence) override;
     void frameWork(int64_t budgetNs, int64_t cpuNs, int64_t gpuNs, int64_t startNs) override;
     void framesRecorded(const std::string& csv) override;
 

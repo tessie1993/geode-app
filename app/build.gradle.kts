@@ -58,6 +58,26 @@ if (verifyUrl.isNotEmpty() && !Regex("https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0
     throw GradleException("muzviz.verifyUrl / VERIFY_URL must be a plain https:// URL, not '$verifyUrl'.")
 }
 
+// Optional sign-in (dev.geode.account, backend/README.md "Sign-in"): Firebase's client identifiers and the
+// deployed account function. Public values, not secrets. All empty, the default, builds an app without sign-in.
+val accountSettings =
+    mapOf(
+        "FIREBASE_API_KEY" to "muzviz.firebaseApiKey",
+        "FIREBASE_APP_ID" to "muzviz.firebaseAppId",
+        "FIREBASE_PROJECT_ID" to "muzviz.firebaseProjectId",
+        "GOOGLE_WEB_CLIENT_ID" to "muzviz.googleWebClientId",
+        "ACCOUNT_URL" to "muzviz.accountUrl",
+    ).mapValues { (env, property) -> ((findProperty(property) as String?) ?: System.getenv(env).orEmpty()).trim() }
+if (accountSettings.values.any { it.isNotEmpty() }) {
+    val missing = accountSettings.filterValues { it.isEmpty() }.keys
+    if (missing.isNotEmpty()) throw GradleException("Sign-in needs all of its settings; missing: ${missing.joinToString()}.")
+    val malformed = accountSettings.filterValues { !Regex("[A-Za-z0-9._:/~-]+").matches(it) }.keys
+    if (malformed.isNotEmpty()) throw GradleException("Not a usable value: ${malformed.joinToString()}.")
+    if (!Regex("https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?").matches(accountSettings.getValue("ACCOUNT_URL"))) {
+        throw GradleException("muzviz.accountUrl / ACCOUNT_URL must be a plain https:// URL.")
+    }
+}
+
 // Where privacy-policy-draft.md is hosted; About shows a link to it when set.
 val privacyUrl = ((findProperty("muzviz.privacyUrl") as String?) ?: System.getenv("PRIVACY_POLICY_URL").orEmpty()).trim()
 if (privacyUrl.isNotEmpty() && !Regex("https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?").matches(privacyUrl)) {
@@ -101,6 +121,7 @@ android {
         buildConfigField("String", "PLAY_LICENSE_KEY", "\"$playLicenseKey\"")
         buildConfigField("String", "VERIFY_URL", "\"$verifyUrl\"")
         buildConfigField("String", "PRIVACY_POLICY_URL", "\"$privacyUrl\"")
+        accountSettings.forEach { (name, value) -> buildConfigField("String", name, "\"$value\"") }
     }
 
     signingConfigs {
@@ -184,6 +205,9 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = false
+            // Firebase brings AndroidX DataStore, whose only native library serves its multi-process
+            // mode. Firebase common opens its store in the single-process mode, which never loads it.
+            excludes += "**/libdatastore_shared_counter.so"
         }
         // minSdk 28+ makes AGP store dex uncompressed, which took the debug APK from
         // ~40 MB (1.8.1.137, minSdk 26) to ~98 MB. Compress it again, as before.
@@ -413,6 +437,11 @@ dependencies {
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.billing)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.auth)
+    implementation(libs.credentials)
+    implementation(libs.credentials.play.services.auth)
+    implementation(libs.googleid)
     implementation(libs.profileinstaller)
     implementation(libs.metrics.performance)
     implementation(libs.tracing)

@@ -1,4 +1,4 @@
-package dev.geode.ui
+package dev.geode.playback
 
 import org.junit.Assert.assertEquals
 import org.junit.Test

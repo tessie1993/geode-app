@@ -154,8 +154,8 @@ public:
     // from the ring itself (hearAnalysis); without one they go to this renderer's own analysis: an export's,
     // inline (AnalysisThread::pump), or a live feed's with the mic layered in, on its own thread.
     void writeAudio(const float* interleaved, int frames, int channels, int sampleRateHz);
-    // A seek, track change or source switch: drop what was heard.
-    void resetAudio();
+    // A seek, track change or source switch: drop what was heard. `from`: the ring sample the new stream is heard from.
+    void resetAudio(int64_t from);
     // Export: the pre-roll the shell wrote before frame 0 is heard (output/PreRoll): its triggers dropped,
     // its raw PCM not frame 0's, the song started over where the plan says. False when nothing was heard.
     bool endPreRoll(int64_t rangeStartMs);
@@ -204,6 +204,8 @@ public:
     // start of the next frame; see CompositePass.hpp for the pass itself. `pixels` is Android's
     // Bitmap.getPixels ARGB layout; null (or a non-positive size) clears the layer.
     void setUnderlayRgba(const uint32_t* pixels, int width, int height, int blend, float amount);
+    // Any thread: the held image's blend and amount alone, with no conversion and no upload; nothing without an image.
+    void setUnderlayMix(int blend, float amount);
     // Any thread: returns a copy (see Renderer.cpp) since fail() mutates lastError_ concurrently.
     std::string lastError() const;
     bool knows(const std::string& sceneId) const { return registry_.knows(sceneId); }
@@ -458,6 +460,7 @@ private:
     int64_t listenPosition_ = -1;
     int64_t lastListen_ = -1;     // and how long it has stood still, for a paused speaker
     float listenStillSeconds_ = 0.0f;
+    int64_t heardTo_ = -1;        // the last sample read of this analysis, over a flush that forgets the speaker's
     bool sectionChangeOwed_ = false;  // a boundary: the next frame fires sectionChange, as the engine's step did
     sound::interp::FrameReader soundReader_;
     sound::interp::Hits soundHits_;
@@ -574,6 +577,7 @@ private:
     int underlayBlend_ = 0;
     float underlayAmount_ = 0.0f;
     bool underlayDirty_ = false;
+    bool underlayMixDirty_ = false;  // the blend or amount alone changed (setUnderlayMix)
     // setStyleSchedule's latest schedule, moved into styleSchedule_ by the GL thread (stateLock_).
     std::optional<StyleSchedule> styleScheduleRequest_;
     StyleSchedule styleSchedule_;

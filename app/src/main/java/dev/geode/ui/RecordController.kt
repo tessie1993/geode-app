@@ -194,7 +194,7 @@ internal class RecordController(
         val recordedMs = RecorderNative.recorderRecordedMs(a.recorder, RecorderNative.recordNowNs())
         val why = RecorderNative.recorderStopped(a.recorder)
         val limitMs = RecorderNative.recorderLimitMs(a.recorder)
-        // The handles go once the stage holds neither (a stage that is gone holds none); one that never does keeps them.
+        // The handles go once the stage holds neither (a stage that is gone may until its last frame ends); one that never does keeps them.
         val closed = withTimeoutOrNull(CLOSE_WAIT_MS) { while (!a.stage.recordClosed) delay(TICK_MS) } != null
         if (closed) {
             RecorderNative.recordSessionDestroy(a.session)

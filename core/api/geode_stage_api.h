@@ -78,10 +78,11 @@ GEODE_API void     geode_stage_resume(geode_stage*);
    a host that is not paused. Asked after every set_view, pause, resume and change of the setting. When the
    answer changes, the renderer's tilt session ends here, so the next reading starts a new one. */
 GEODE_API int      geode_stage_gyro_listens(geode_stage*, int wanted);
-/* surfaceRedrawNeeded: one frame now, even while the vsync is stopped. */
-GEODE_API void     geode_stage_redraw(geode_stage*);
-/* GameActivity's redraw callback: 1 after a frame completed, 0 when the stage is gone or the bounded wait expired. */
-GEODE_API int      geode_stage_redraw_sync(geode_stage*);
+/* surfaceRedrawNeededAsync: one frame now, even while the vsync is stopped. Returns at once with the request's number;
+   GEODE_FRAME_REDRAWN among the events says geode_stage_redrawn_sequence has moved, and a request is answered once that
+   has reached its number: its frame is on screen, or the stage can draw none. 0 when the stage is gone. */
+GEODE_API long long geode_stage_redraw(geode_stage*);
+GEODE_API long long geode_stage_redrawn_sequence(const geode_stage*);
 GEODE_API void     geode_stage_set_cap(geode_stage*, float cap_fps);
 GEODE_API void     geode_stage_set_live_fps(geode_stage*, int stored_fps, const float* refresh_rates, int count);
 GEODE_API unsigned geode_stage_state(const geode_stage*);
@@ -132,8 +133,9 @@ GEODE_API int      geode_stage_record_start(geode_stage*, geode_recorder* record
 /* Closes the tee on the stage thread and tells the session; the stage's release does the same for a tee left
    open, so no recording waits on a stage that is gone. */
 GEODE_API void     geode_stage_record_stop(geode_stage*);
-/* 1 when no tee is open or waiting to open (always for a stage that is gone): the recorder and its session
-   may be freed. */
+/* 1 when no tee is open or waiting to open: the recorder and its session may be freed. A stage that is gone (any
+   handle not a live stage's, NULL too) answers for all that are: 0 while one that outlived destroy's wait has yet to
+   release its tee. One wedged for good never does, so the caller bounds its polling and then frees neither. */
 GEODE_API int      geode_stage_record_closed(const geode_stage*);
 
 /* What frames reported, kept until read. The texts answer their length and copy at most capacity - 1 bytes

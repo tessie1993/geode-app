@@ -82,6 +82,8 @@ public:
     // width * height RGBA8 pixels, uploaded straight from the renderer's retained buffer, no copy.
     // width/height <= 0 or a short buffer is treated as a clear.
     void uploadUnderlay(const std::vector<uint8_t>& rgba, int width, int height, int blend, float amount);
+    // GL thread only: how the uploaded underlay blends, the texture left as it is; nothing without one.
+    void setUnderlayMix(int blend, float amount);
     void clearUnderlay();
     GLuint underlayTexOrZero() const { return underlayTex_.ok() ? underlayTex_.id() : zeroTex_.get(); }
     int underlayBlendMode() const { return underlayBlendMode_; }

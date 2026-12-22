@@ -84,7 +84,11 @@ class PlayerViewModel
 
         val morphFade: SharedFlow<Float> get() = session.visual.morphFade
 
-        fun setMicEnabled(enabled: Boolean): CaptureFailure? = session.setMicEnabled(enabled)
+        /** [onOpened] runs once the mic is on: it opens off the main thread, and a failure shows in [micState]. */
+        fun setMicEnabled(
+            enabled: Boolean,
+            onOpened: () -> Unit = {},
+        ): CaptureFailure? = session.setMicEnabled(enabled, onOpened)
 
         fun onAppBackground() {
             session.captureController.onBackground()

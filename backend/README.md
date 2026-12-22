@@ -1,7 +1,8 @@
-# Purchase verification backend
+# Purchase verification and sign-in backend
 
-Two Cloud Functions (2nd gen, Node 22) in `functions/`: `verifyPurchase` (HTTPS) asks Google Play
-whether a purchase token is still good; `playRtdn` (Pub/Sub) records refunds. **Nothing is deployed
+Three Cloud Functions (2nd gen, Node 22) in `functions/`: `verifyPurchase` (HTTPS) asks Google Play
+whether a purchase token is still good; `playRtdn` (Pub/Sub) records refunds; `account` (HTTPS) files
+a purchase under a signed-in user and deletes accounts (see "Sign-in"). **Nothing is deployed
 yet**, and the app has no server address built in: a build without `muzviz.verifyUrl` / `VERIFY_URL`
 sends nothing to this backend.
 
@@ -45,6 +46,65 @@ sends nothing to this backend.
    anything else, and the app sends nothing for a URL that is empty or not HTTPS.
 10. Before the first release that carries the URL: read the "Play Data safety form" section and the
     published privacy policy against what is actually deployed (region, retention).
+
+## Sign-in
+
+Optional, and off in a build that is not given its settings: such a build shows nothing about accounts
+and starts no Firebase. Signing in is with Google, through Credential Manager and Firebase
+Authentication (`app/.../account/`). It unlocks nothing: Pro still comes from Google Play, signed in or
+not. What it adds is that the backend knows which user a purchase belongs to.
+
+After the setup above:
+
+1. Firebase console > Authentication > Get started > Sign-in method: enable **Google**, and give the
+   public-facing name and support email it asks for.
+2. Firebase console > Project settings > Your apps: add an **Android** app with package
+   `com.beatrealms3d.app`, and add the **SHA-1 and SHA-256** of the app signing key (Play Console >
+   App integrity > App signing). Play re-signs what testers install, so the upload key's fingerprints
+   alone make sign-in fail for them; add those too only to test a locally signed release build.
+3. Give the functions' service account (step 5 above) the **Firebase Authentication Admin** role in
+   Google Cloud > IAM, if it does not already hold it or Editor: `account` looks users up and deletes them.
+4. Deploy again. The deploy prints the URL of `account`.
+5. Give the build all five values, as Gradle properties, environment variables, or (for the Play
+   bundle) GitHub repository **variables** of the same names as the environment variables. They are
+   public identifiers, not secrets. Some but not all of them fails the build.
+
+| Property | Environment / repository variable | Where it is |
+|---|---|---|
+| `muzviz.firebaseApiKey` | `FIREBASE_API_KEY` | `google-services.json`: `current_key` |
+| `muzviz.firebaseAppId` | `FIREBASE_APP_ID` | `google-services.json`: `mobilesdk_app_id` |
+| `muzviz.firebaseProjectId` | `FIREBASE_PROJECT_ID` | `google-services.json`: `project_id` |
+| `muzviz.googleWebClientId` | `GOOGLE_WEB_CLIENT_ID` | `google-services.json`: the `client_id` with `client_type` 3 (the *Web* client, not the Android one) |
+| `muzviz.accountUrl` | `ACCOUNT_URL` | printed by the deploy |
+
+**Before the first build with sign-in goes to any Play track**, the privacy policy, the store listing
+("No account") and the Data safety form must change with it. The form then also declares **Name**,
+**Email address** and **User IDs** as collected (optional, for account management), and Play's account
+deletion rule applies: an in-app path (Settings > Account > Delete account) **and** a web page that
+names the app and says how to ask for deletion, whose address goes in the form
+(https://support.google.com/googleplay/android-developer/answer/13327111). That page does not exist yet.
+
+To delete an account on request: find the user by email under Authentication > Users and note the
+User UID; in Firestore remove `uid` and `linkedAt` from `purchases` documents with that `uid`; then
+delete the user. Deleting the user alone leaves the `uid` behind.
+
+### Account contract
+
+Both calls carry `Authorization: Bearer <Firebase ID token>`. Same limits per IP as `verifyPurchase`,
+and 30 requests per user per hour.
+
+- `POST <url>` with `{"packageName", "productId", "purchaseToken"}` checks the purchase as
+  `verifyPurchase` does and files it under the user. `200`
+  `{"linked": true, "state": "purchased"}`, or `{"linked": false, "state": ...}` for a purchase that is
+  not a paid one. `409` `linked_to_another_account`: a purchase belongs to one account at a time, the
+  first to link it, until that account is deleted.
+- `DELETE <url>` takes the user off their purchases, then deletes the Firebase user. `200`
+  `{"deleted": true}`, also when it was already gone. The purchase record stays, without the user, to
+  recognise refunds.
+- `401`: no ID token, or one that is forged, expired, revoked or of a disabled user. `400`, `405`, `413`,
+  `429` and `503` as below.
+
+The app links once per process for each user and purchase, when somebody is signed in and Pro is owned.
 
 ## Client contract
 
@@ -105,7 +165,7 @@ request. The free trial sends nothing. Timeouts: 10 s connect, 10 s read, 25 s i
   0 (default) installs are only counted (`installCount`). The proof shows possession of a key, not
   that the key lives in hardware: use the cap together with `ENFORCE_APP_CHECK`, so that the key
   was made by the genuine app.
-- The app has no Firebase SDK and no App Check provider, and sends no `X-Firebase-AppCheck`
+- The app has no App Check provider, and sends no `X-Firebase-AppCheck`
   header: leave `ENFORCE_APP_CHECK` off until it ships one, or every request gets `401`. Until
   then the install proof is possession of a key only, with no attestation that the genuine app on
   a real device made it, so a modified client can mint a new key per request.
@@ -126,8 +186,11 @@ Firestore is closed to everyone but the functions (`firestore.rules` denies all 
 
 | Collection | Document id | Holds | Expiry |
 |---|---|---|---|
-| `purchases` | SHA-256 of the purchase token | `state`, `acknowledged`, `orderId`, `firstSeenAt`, `lastCheckedAt`, `voided`/`voidedAt`, `installs` (hashes of install keys, `k` + 32 hex chars; at most 50), `installSeenAt` (when each last checked in), `installCount` | **None.** No TTL policy, no code that deletes. Kept until deleted by hand |
-| `rateLimits` | `<name>_<first 32 hex of SHA-256 of the key>_<window number>` where the key is the IP (IPv6 reduced to its first 4 groups), the purchase token, or the constant `all` | `count`, `expireAt` | TTL policy on `expireAt` (`firestore.indexes.json`): `expireAt` is the end of the window (10 min for `ip`, `miss`, `new`; 1 h for `token`). Firestore removes expired documents in the background, usually within about 24 h after `expireAt` |
+| `purchases` | SHA-256 of the purchase token | `state`, `acknowledged`, `orderId`, `firstSeenAt`, `lastCheckedAt`, `voided`/`voidedAt`, `installs` (hashes of install keys, `k` + 32 hex chars; at most 50), `installSeenAt` (when each last checked in), `installCount`; for a linked purchase also `uid` (the Firebase user) and `linkedAt` | **None.** No TTL policy, no code that deletes. Kept until deleted by hand |
+| `rateLimits` | `<name>_<first 32 hex of SHA-256 of the key>_<window number>` where the key is the IP (IPv6 reduced to its first 4 groups), the purchase token, the Firebase user id, or the constant `all` | `count`, `expireAt` | TTL policy on `expireAt` (`firestore.indexes.json`): `expireAt` is the end of the window (10 min for `ip`, `miss`, `new`; 1 h for `token`, `user`). Firestore removes expired documents in the background, usually within about 24 h after `expireAt` |
+
+Firebase Authentication itself holds each user's name, email address, photo URL, Google account id and
+sign-in times, until the account is deleted.
 
 The purchase token, the install public key, the raw IP address and the `installId` are never
 written to Firestore by this code; only the hashes above are. The function's own log lines carry
@@ -160,7 +223,7 @@ Answers that follow from the code and the privacy policy (15 December 2026), for
   mention it in the form's description, and see the policy's Cast section.
 - **Can users request that data be deleted?** Yes: by email to tt.i.bogers@gmail.com, quoting the
   Google Play order id. Provide the same address and the policy URL in the form.
-- **Not collected:** personal info (name, email, address), location, contacts, photos and videos,
+- **Not collected** (in a build without sign-in; see "Sign-in" for one with it): personal info (name, email, address), location, contacts, photos and videos,
   audio files, microphone audio (analysed on the device only; not sent), app activity, web browsing,
   health, messages, calendar, files and docs, crash logs and diagnostics (the crash report stays on
   the device).
@@ -190,6 +253,7 @@ purchases using real-time developer notifications.
 | Revoke on voided purchases | `voidedPurchaseNotification` (RTDN) marks the record `voided` and `refunded`, final for that token (`rtdn.ts`, `store.ts`). `playRtdn` retries on failure (`retry: true`). Play's `CANCELLED` state is also reported as `refunded` |
 | Real-time developer notifications | Pub/Sub topic `play-rtdn`, steps 6 and 8 above. A one-time-product notification makes the server ask Play for the current state; Play, not the notification, is the source of truth |
 | Do not rely only on the client | Pro is granted from Play's signature on the device so it works offline; the server is a second opinion that can revoke. A modified app can ignore it (`ServerVerifier.kt` says so) |
+| Purchases by user | `account` files a purchase under the signed-in Firebase user (`store.ts`, `linkPurchase`) |
 | Not done | A voided-purchases API poll as a backstop if RTDN messages are missed; App Check / Play Integrity on the request (see `ENFORCE_APP_CHECK`) |
 
 ## Differences found in the previous README

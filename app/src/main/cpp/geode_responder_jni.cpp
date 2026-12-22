@@ -32,8 +32,9 @@ jfloatArray floatsOf(JNIEnv* env, const float* values, int count) {
 }
 
 // Every call here may return null: a text or an array that could not be made (out of memory) or read.
-// The most one row can list: its user responses (24) and every route of the matrix (256) that sits on it.
-constexpr int kMaxListed = 24 + GEODE_REACT_ROUTES;
+// The most a call can list: every row's user responses (128, responder::kMaxResponses) and every route of the matrix
+// (256), each on one row at most.
+constexpr int kMaxListed = 128 + GEODE_REACT_ROUTES;
 
 }  // namespace
 

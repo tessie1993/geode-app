@@ -228,6 +228,7 @@ class PrefsSchemaTest {
     private val passThrough =
         setOf(
             "$DATA/GeodePrefsFiles.kt",
+            "$DATA/RestoreGate.kt",
             "$DATA/prefs/SettingsRepository.kt",
             "$DATA/VizStateStore.kt",
             "$DATA/FavouritesRepository.kt",

@@ -18,20 +18,23 @@ class GeodePrefsFiles(
 ) {
     private val appContext = context.applicationContext
 
-    val general: SharedPreferences by lazy { open(GENERAL) }
-    val viz: SharedPreferences by lazy { open(VIZ) }
-    val player: SharedPreferences by lazy { open(PLAYER) }
-    val favourites: SharedPreferences by lazy { open(FAVOURITES) }
-    val audioFx: SharedPreferences by lazy { open(AUDIO_FX) }
-    val modulation: SharedPreferences by lazy { open(MODULATION) }
-    val library: SharedPreferences by lazy { open(LIBRARY) }
-    val background: SharedPreferences by lazy { open(BACKGROUND) }
+    val general: SharedPreferences by lazy { restorable(GENERAL) }
+    val viz: SharedPreferences by lazy { restorable(VIZ) }
+    val player: SharedPreferences by lazy { restorable(PLAYER) }
+    val favourites: SharedPreferences by lazy { restorable(FAVOURITES) }
+    val audioFx: SharedPreferences by lazy { restorable(AUDIO_FX) }
+    val modulation: SharedPreferences by lazy { restorable(MODULATION) }
+    val library: SharedPreferences by lazy { restorable(LIBRARY) }
+    val background: SharedPreferences by lazy { restorable(BACKGROUND) }
 
     /** The home screen widget's cache (`widget/WidgetState`). */
     val widget: SharedPreferences by lazy { open(WIDGET) }
 
     /** The Pro purchase cache and the trial (`billing/EntitlementStore`, `billing/StoredTrialRepository`). */
     val pro: SharedPreferences by lazy { open(PRO) }
+
+    /** A file a backup covers: its writes stop once a restore has replaced it ([RestoreGate]). */
+    private fun restorable(name: String): SharedPreferences = GatedPrefs(open(name))
 
     private fun open(name: String): SharedPreferences = appContext.getSharedPreferences(name, Context.MODE_PRIVATE)
 

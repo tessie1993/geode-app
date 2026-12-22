@@ -209,6 +209,7 @@ GEODE_API void        geode_viz_set_quality(geode_viz*, float march_scale, int p
 #define GEODE_FRAME_ERROR_CHANGED   0x8  /* the error text changed, or this is the handle's first frame: geode_viz_last_error */
 #define GEODE_FRAME_DIRECTOR_MOMENT 0x20 /* director moments wait: geode_viz_take_director_style_moments */
 #define GEODE_FRAME_STILL_READY     0x40 /* the still asked for is ready: geode_viz_still_size / _read */
+#define GEODE_FRAME_REDRAWN         0x100 /* from a stage only: a redraw was answered, geode_stage_redrawn_sequence */
 GEODE_API int         geode_viz_frame(geode_viz*, const geode_pcm_ring* ring, float paced_fps, float cap_fps);
 /* What Liquid mode ran when a frame last said GEODE_FRAME_LIQUID_CHANGED: 0 off, 1 full (liquid::Mode). Any thread. */
 GEODE_API int         geode_viz_liquid_mode(geode_viz*);
@@ -238,6 +239,9 @@ GEODE_API const char* geode_viz_last_error(geode_viz*);   /* "" when clean */
  * much of that blend result replaces the plain scene colour. `pixels` is Android's Bitmap.getPixels
  * ARGB_8888 layout (0xAARRGGBB per int), row-major, width*height entries; NULL or a 0x0 size clears it. */
 GEODE_API void        geode_viz_set_underlay_rgba(geode_viz*, const uint32_t* pixels, int width, int height, int blend, float amount);
+/* The held underlay's blend and amount alone (a drag of either): the image is neither sent nor uploaded again.
+ * Nothing without an image. */
+GEODE_API void        geode_viz_set_underlay_mix(geode_viz*, int blend, float amount);
 /* GL thread. */
 GEODE_API void        geode_viz_surface_created(geode_viz*);
 GEODE_API void        geode_viz_surface_changed(geode_viz*, int width, int height);
@@ -1925,7 +1929,8 @@ GEODE_API int               geode_pcm_ring_set_snapshots(geode_pcm_ring*, int on
 /* A second source layered over `ring` (the mic over the player's tap; audio/ingest/LayerMix): every renderer
  * fed `ring` hears the two mixed while `ring` gains frames, and `layer` alone once it has not for 0.3 s.
  * `layer` keeps its own writer and rate; begin an epoch on it when its source starts and when it stops.
- * Other readers of `ring` (a cursor, Cast's sound) hear `ring` only. NULL removes the layer. Any thread. */
+ * Other readers of `ring` (a cursor, Cast's sound) hear `ring` only. The mic's ring is heard only while the mic runs
+ * (geode_mic_active). NULL removes the layer. Any thread. */
 GEODE_API void              geode_pcm_ring_set_layer(geode_pcm_ring* ring, const geode_pcm_ring* layer);
 /* A new stream (track change, seek, source switch): every cursor restarts at its next take. Any thread. */
 GEODE_API void              geode_pcm_ring_begin_epoch(geode_pcm_ring*);

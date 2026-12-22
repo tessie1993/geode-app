@@ -3,6 +3,8 @@ package dev.geode.store
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
+import dagger.hilt.android.testing.HiltAndroidRule
+import dagger.hilt.android.testing.HiltAndroidTest
 import dev.geode.journey.awaitEmptyPlayer
 import dev.geode.ui.GeodeGameActivity
 import org.junit.After
@@ -24,13 +26,15 @@ import org.junit.runner.RunWith
  * frame rate of a phone.
  */
 @LargeTest
+@HiltAndroidTest
 @RunWith(AndroidJUnit4::class)
 class StoreReelTest {
+    private val hilt = HiltAndroidRule(this)
     private val setup = StoreSetup(gateArg = "storereel", pro = true)
     private val compose = createAndroidComposeRule<GeodeGameActivity>()
 
     @get:Rule
-    val rules: RuleChain = RuleChain.outerRule(setup).around(compose)
+    val rules: RuleChain = RuleChain.outerRule(hilt).around(setup).around(compose)
 
     private val stage by lazy { StoreStage(compose, setup) }
 

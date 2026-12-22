@@ -1,5 +1,6 @@
 package dev.geode.ui
 
+import androidx.annotation.WorkerThread
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -19,8 +20,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -37,14 +40,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.R
+import dev.geode.data.MusicPlaylist
+import dev.geode.data.Preset
 import dev.geode.engine.bridge.TagsNative
+import dev.geode.model.DeviceTrack
+import dev.geode.model.LibraryTrack
 import dev.geode.model.QueueTrack
 import dev.geode.ui.theme.StoneIcon
 import dev.geode.ui.theme.StoneIconArt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /** A track the search sheet offers; [fields] are title, artist, album and one more, the order native searches them in. */
-private data class SearchTrackRow(
+internal data class SearchTrackRow(
     val uri: String,
     val title: String,
     val subtitle: String,
@@ -52,27 +61,73 @@ private data class SearchTrackRow(
     val fromDevice: Boolean,
 )
 
+/** One answer of [SearchSheet.search], best first; [query] is what it answers, so the screen can tell an old answer from "nothing found". */
+internal data class SearchHits(
+    val query: String = "",
+    val tracks: List<SearchTrackRow> = emptyList(),
+    val playlists: List<MusicPlaylist> = emptyList(),
+    val presets: List<Preset> = emptyList(),
+) {
+    val isEmpty: Boolean get() = tracks.isEmpty() && playlists.isEmpty() && presets.isEmpty()
+}
+
+/** Native's search ([TagsNative.searchSheet]); a seam for JVM tests, which have no libgeode. */
+internal typealias SearchSheetFn = (Array<ByteArray?>, BooleanArray, Array<ByteArray?>, Array<ByteArray?>, ByteArray) -> IntArray
+
 /**
  * What the search sheet searches, as UTF-8 for native (`core/library/Search`, `searchSheet`): encoded once per
  * change of the lists, so each query is one native call. Matching, ranking, one hit per song and the cap are native.
+ * It holds the lists it encoded, because native answers with rows of them.
+ *
+ * Building one and searching it both walk the whole library, so neither belongs on the main thread.
  */
-private class SearchSheetRows(
-    tracks: List<SearchTrackRow>,
-    playlists: List<String>,
-    presets: List<String>,
+@WorkerThread
+internal class SearchSheet(
+    deviceTracks: List<DeviceTrack>,
+    libraryTracks: List<LibraryTrack>,
+    private val playlists: List<MusicPlaylist>,
+    private val presets: List<Preset>,
+    private val searchFn: SearchSheetFn = TagsNative::searchSheet,
 ) {
+    private val tracks: List<SearchTrackRow> =
+        deviceTracks.map { t -> row(t.uri, t.title, t.artist, t.album, t.folder, fromDevice = true) } +
+            libraryTracks.map { t -> row(t.uri, t.title, t.artist, t.album, t.genre, fromDevice = false) }
     private val cells: Array<ByteArray?> = utf8(tracks.flatMap { it.fields + it.uri })
     private val preferred = BooleanArray(tracks.size) { tracks[it].fromDevice }
-    private val playlistNames = utf8(playlists)
-    private val presetNames = utf8(presets)
+    private val playlistNames = utf8(playlists.map { it.name })
+    private val presetNames = utf8(presets.map { it.name })
 
-    /** Three counts (tracks, playlists, presets), then those rows, best first. */
-    fun search(query: String): IntArray = TagsNative.searchSheet(cells, preferred, playlistNames, presetNames, query.encodeToByteArray())
+    fun search(query: String): SearchHits {
+        if (query.isBlank()) return SearchHits(query)
+        // Three counts (tracks, playlists, presets), then those rows, best first.
+        val found = searchFn(cells, preferred, playlistNames, presetNames, query.encodeToByteArray())
+        return SearchHits(
+            query = query,
+            tracks = found.sheetRows(0).map { tracks[it] },
+            playlists = found.sheetRows(1).map { playlists[it] },
+            presets = found.sheetRows(2).map { presets[it] },
+        )
+    }
+
+    private fun row(
+        uri: String,
+        title: String,
+        artist: String,
+        album: String,
+        more: String,
+        fromDevice: Boolean,
+    ) = SearchTrackRow(
+        uri = uri,
+        title = title,
+        subtitle = listOf(artist, album).filter { it.isNotBlank() }.joinToString(" · "),
+        fields = listOf(title, artist, album, more),
+        fromDevice = fromDevice,
+    )
 
     private fun utf8(texts: List<String>): Array<ByteArray?> = Array(texts.size) { texts[it].encodeToByteArray() }
 }
 
-/** The rows of list [list] (0 tracks, 1 playlists, 2 presets) in a [SearchSheetRows.search] answer. */
+/** The rows of list [list] (0 tracks, 1 playlists, 2 presets) in native's answer. */
 private fun IntArray.sheetRows(list: Int): List<Int> {
     val start = SHEET_LISTS + (0 until list).sumOf { this[it] }
     return (start until start + this[list]).map { this[it] }
@@ -89,7 +144,9 @@ fun SearchScreen(
     var query by rememberSaveable { mutableStateOf("") }
     var debounced by rememberSaveable { mutableStateOf("") }
     val library by libraryViewModel.library.collectAsStateWithLifecycle()
-    val viz by viewModel.vizState.collectAsStateWithLifecycle()
+    val vizState = viewModel.vizState.collectAsStateWithLifecycle()
+    // Derived: the visual's params move without recomposing the search.
+    val presets by remember { derivedStateOf { vizState.value.presets } }
     val deviceTracks by libraryViewModel.deviceTracks.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { libraryViewModel.refreshDeviceTracks() }
     LaunchedEffect(query) {
@@ -101,37 +158,19 @@ fun SearchScreen(
     val searchFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { searchFocus.requestFocus() }
 
-    val candidates =
-        remember(deviceTracks, library.tracks) {
-            deviceTracks.map { t ->
-                SearchTrackRow(
-                    uri = t.uri,
-                    title = t.title,
-                    subtitle = listOf(t.artist, t.album).filter { it.isNotBlank() }.joinToString(" · "),
-                    fields = listOf(t.title, t.artist, t.album, t.folder),
-                    fromDevice = true,
-                )
-            } +
-                library.tracks.map { t ->
-                    SearchTrackRow(
-                        uri = t.uri,
-                        title = t.title,
-                        subtitle = listOf(t.artist, t.album).filter { it.isNotBlank() }.joinToString(" · "),
-                        fields = listOf(t.title, t.artist, t.album, t.genre),
-                        fromDevice = false,
-                    )
-                }
-        }
+    // Off the main thread: encoding and searching a large library takes longer than a frame, and this
+    // runs while the user types. Until a new answer lands, the last one stays on screen.
     val playlists = library.playlists
-    val presets = viz.presets
-    val sheet =
-        remember(candidates, playlists, presets) {
-            SearchSheetRows(candidates, playlists.map { it.name }, presets.map { it.name })
-        }
-    val hits = remember(sheet, debounced) { sheet.search(debounced) }
-    val trackResults = remember(hits) { hits.sheetRows(0).map { candidates[it] } }
-    val playlistResults = remember(hits) { hits.sheetRows(1).map { playlists[it] } }
-    val presetResults = remember(hits) { hits.sheetRows(2).map { presets[it] } }
+    val sheet by produceState<SearchSheet?>(null, deviceTracks, library.tracks, playlists, presets) {
+        value = withContext(Dispatchers.Default) { SearchSheet(deviceTracks, library.tracks, playlists, presets) }
+    }
+    val hits by produceState(SearchHits(), sheet, debounced) {
+        val searched = sheet ?: return@produceState
+        value = withContext(Dispatchers.Default) { searched.search(debounced) }
+    }
+    val trackResults = hits.tracks
+    val playlistResults = hits.playlists
+    val presetResults = hits.presets
 
     Box(
         Modifier
@@ -258,7 +297,8 @@ fun SearchScreen(
                             )
                         }
                     }
-                    if (trackResults.isEmpty() && playlistResults.isEmpty() && presetResults.isEmpty()) {
+                    // Only an answer to this query says "nothing": before it lands there is none to give.
+                    if (hits.isEmpty && hits.query == debounced) {
                         item {
                             Text(
                                 stringResource(R.string.search_no_results, debounced),

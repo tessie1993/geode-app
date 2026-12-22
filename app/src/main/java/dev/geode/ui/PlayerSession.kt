@@ -470,15 +470,14 @@ class PlayerSession internal constructor(
             SmartPlaylistStore.resolve(playlist, deviceTracks.value, listening.historyText(), favourites.value)
         }
 
-    // The smart playlist about to play; a second tap replaces it.
+    // The smart playlist about to play; a second tap replaces it, and so does any other queue started meanwhile.
     private var smartPlay: Job? = null
 
     fun playSmartPlaylist(playlist: SmartPlaylist) {
         smartPlay?.cancel()
         smartPlay =
             scope.launch {
-                val tracks = resolveSmartPlaylist(playlist).map(PlaybackQueue::queueTrack)
-                if (tracks.isNotEmpty()) playFrom(tracks, tracks.first().uri)
+                queueController.playLoaded { resolveSmartPlaylist(playlist).map(PlaybackQueue::queueTrack) }
             }
     }
 

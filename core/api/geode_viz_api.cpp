@@ -189,6 +189,10 @@ struct geode_viz {
             out[take::kReducedMotion] = l.reducedMotion ? "1" : "0";
             out[take::kTransition] = std::to_string(l.transitionMs) + ' ' + l.transitionId;
         }
+        // The change of style as it played: a drawn "random" and Auto's own fades are not found again from the setting.
+        if (!renderer.playedTransitionId().empty()) {
+            out[take::kTransition] = std::to_string(renderer.playedTransitionMs()) + ' ' + renderer.playedTransitionId();
+        }
         if (s.bank) out[take::kBank] = geode::viz::macrobank::encode(*s.bank);
         if (s.palettes) out[take::kPalettes] = geode::viz::palette::encode(*s.palettes);
         out[take::kDirector] = std::to_string(s.director.amount) + ' ' + std::to_string(static_cast<int>(s.reach));

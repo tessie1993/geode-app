@@ -169,7 +169,6 @@ terra_canyon: midGain
 terra_glacier: midGain
 terra_isles: midGain
 terra_moon: midGain
-terra_ridge: midGain
 terra_topo: midGain
 terra_volcano: midGain
 terra_wire: midGain

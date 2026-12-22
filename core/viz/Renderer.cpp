@@ -170,17 +170,24 @@ void Renderer::hearAnalysis(std::shared_ptr<sound::SharedAnalysis> analysis) {
     sharedSound_ = std::move(analysis);
     sharedHeard_.store(sharedSound_ != nullptr, std::memory_order_release);
     soundReader_.restart();
+    heardTo_ = -1;
     if (!sharedSound_) return;
+    // Nothing of the last source stays if this analysis has no hop to read yet (the mic off, and nothing played).
+    soundReader_.forget(soundFrame_, soundEmotion_, soundHits_);
+    soundHeard_ = false;
     sharedSound_->thread().setTuning(soundTuning_);
     ownListening_ = {};
     ownSound_.reset();
     ownRing_.reset();
 }
 
-void Renderer::resetAudio() {
+void Renderer::resetAudio(int64_t from) {
     {
         std::lock_guard<std::mutex> lock(soundLock_);
         soundWave_.reset();
+        // A seek drops what the sink still held, which the shared analysis, ahead of the speaker, already heard: its
+        // hits are never played, so the next read must not fire them.
+        if (sharedSound_ && heardTo_ >= 0 && from > heardTo_) soundReader_.heardThrough(sharedSound_->thread(), from - 1);
         // The shared analysis restarts at the epoch on its own; the own ring starts one.
         if (!sharedSound_ && ownRing_) ownRing_->beginEpoch();
     }

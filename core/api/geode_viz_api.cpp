@@ -430,7 +430,7 @@ void geode_viz_feed_ring(geode_viz* v, const geode_pcm_ring* ring) {
     for (int run = 0; run < kFeedRunsPerFrame; ++run) {
         const geode::audio::ingest::Cursor::Take take = v->feedCursor->take(limit);
         if (take.restarted) {
-            v->renderer.resetAudio();
+            v->renderer.resetAudio(v->feedCursor->position() - take.frames);
             if (v->recorder) v->recorder->restarted();
         }
         if (take.frames <= 0) break;

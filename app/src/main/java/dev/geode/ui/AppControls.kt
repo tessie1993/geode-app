@@ -1,0 +1,362 @@
+package dev.geode.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import dev.geode.R
+import dev.geode.ui.theme.GeodeGlass
+import dev.geode.ui.theme.GeodeSpacing
+import dev.geode.ui.theme.LineIcon
+import dev.geode.ui.theme.LineIconArt
+import dev.geode.ui.theme.StoneHapticCue
+import dev.geode.ui.theme.performStoneHaptic
+
+/** The app's edge margin: headings, tabs and rows all start here. */
+internal val ScreenMargin = 20.dp
+
+/** The dark of anything that sits straight on the live visual: near black, a little blue. */
+internal val OverVisualDark = Color(0xFF060812)
+
+/** The fill of a round button on the visual: its white icon reads over any frame. */
+internal val OverVisualFill = OverVisualDark.copy(alpha = 0.55f)
+
+/** Every screen's top: its name, big, and up to three actions. [onBack] is for a page opened from another. */
+@Composable
+internal fun ScreenHeading(
+    title: String,
+    modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .padding(start = if (onBack == null) ScreenMargin else 6.dp, end = 6.dp)
+            .heightIn(min = HEADING_HEIGHT),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onBack != null) LineIconButton(LineIcon.LEFT, stringResource(R.string.back_to_previous), onBack)
+        Text(
+            title,
+            Modifier.weight(1f).semantics { heading() },
+            style = MaterialTheme.typography.headlineLarge,
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        actions()
+    }
+}
+
+/** An icon with a 48 dp target. */
+@Composable
+internal fun LineIconButton(
+    icon: LineIcon,
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = Color.Unspecified,
+    iconSize: Dp = 24.dp,
+    enabled: Boolean = true,
+    filled: Boolean = false,
+) {
+    val view = LocalView.current
+    IconButton(
+        onClick = {
+            view.performStoneHaptic(StoneHapticCue.TAP)
+            onClick()
+        },
+        modifier = modifier,
+        enabled = enabled,
+    ) {
+        val ink = if (tint == Color.Unspecified) LocalContentColor.current else tint
+        LineIconArt(
+            icon,
+            description,
+            Modifier.size(iconSize),
+            tint = if (enabled) ink else ink.copy(alpha = GeodeGlass.DISABLED_CONTENT),
+            filled = filled,
+        )
+    }
+}
+
+/** A round dark button straight on the visual ([OverVisualFill]). */
+@Composable
+internal fun OverVisualButton(
+    icon: LineIcon,
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LineIconButton(
+        icon,
+        description,
+        onClick,
+        modifier.background(OverVisualFill, CircleShape),
+        tint = Color.White,
+    )
+}
+
+/** A screen's ⋮. Each of [lines] closes the menu by running its action through the `pick` it is handed. */
+@Composable
+internal fun ScreenMenu(lines: @Composable (pick: (() -> Unit) -> Unit) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        LineIconButton(LineIcon.MORE, stringResource(R.string.action_more), { open = true })
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            lines { action ->
+                open = false
+                action()
+            }
+        }
+    }
+}
+
+/** The pages of a screen, by name, the open one underlined in the accent. */
+@Composable
+internal fun UnderlineTabs(
+    titles: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val view = LocalView.current
+    val accent = MaterialTheme.colorScheme.primary
+    Row(
+        modifier
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = ScreenMargin - TAB_PAD)
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(TAB_GAP),
+    ) {
+        titles.forEachIndexed { i, title ->
+            val on = i == selected
+            Box(
+                Modifier
+                    .selectable(
+                        selected = on,
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        role = Role.Tab,
+                    ) {
+                        view.performStoneHaptic(StoneHapticCue.TAP)
+                        onSelect(i)
+                    }.heightIn(min = GeodeSpacing.TouchTarget)
+                    .padding(horizontal = TAB_PAD)
+                    .drawBehind {
+                        if (on) drawRect(accent, Offset(0f, size.height - UNDERLINE.toPx()), Size(size.width, UNDERLINE.toPx()))
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (on) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * One row of square choices that scrolls sideways edge to edge: the chosen one is filled in the text colour. A new
+ * choice made elsewhere scrolls itself into view. [margin] is where the first one starts.
+ */
+@Composable
+internal fun ChoiceStrip(
+    labels: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    margin: Dp = ScreenMargin,
+) {
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = (selected - 1).coerceAtLeast(0))
+    LaunchedEffect(selected) {
+        val shown = state.layoutInfo.visibleItemsInfo
+        val fits =
+            shown.any { it.index == selected && it.offset >= 0 && it.offset + it.size <= state.layoutInfo.viewportEndOffset }
+        if (selected >= 0 && !fits) state.animateScrollToItem((selected - 1).coerceAtLeast(0))
+    }
+    LazyRow(
+        modifier.fillMaxWidth().selectableGroup(),
+        state = state,
+        contentPadding = PaddingValues(horizontal = margin),
+        horizontalArrangement = Arrangement.spacedBy(CELL_GAP),
+    ) {
+        itemsIndexed(labels) { i, label -> ChoiceCell(label, i == selected, enabled) { onSelect(i) } }
+    }
+}
+
+/** A setting's name and its few choices as joined square cells, wrapping under the name when the font is large. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ChoiceRow(
+    name: String,
+    labels: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    FlowRow(
+        modifier.fillMaxWidth().padding(horizontal = ScreenMargin),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            name,
+            Modifier.align(Alignment.CenterVertically).padding(end = GeodeSpacing.L),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FlowRow(Modifier.selectableGroup().semantics { contentDescription = name }) {
+            val tight = labels.size > ROOMY_CHOICES
+            labels.forEachIndexed { i, label -> ChoiceCell(label, i == selected, enabled, tight) { onSelect(i) } }
+        }
+    }
+}
+
+@Composable
+private fun ChoiceCell(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    tight: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val view = LocalView.current
+    Box(
+        Modifier
+            .background(if (selected) cs.onBackground else cs.surfaceContainer)
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton) {
+                view.performStoneHaptic(StoneHapticCue.TAP)
+                onClick()
+            }.heightIn(min = GeodeSpacing.TouchTarget)
+            .widthIn(min = if (tight) 48.dp else 56.dp)
+            .padding(horizontal = if (tight) 6.dp else 15.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        val ink = if (selected) cs.background else cs.onBackground
+        ProText(
+            label,
+            style = MaterialTheme.typography.labelLarge.copy(color = if (enabled) ink else ink.copy(alpha = GeodeGlass.DISABLED_CONTENT)),
+        )
+    }
+}
+
+/** A setting whose choices are too long to sit beside its name: the name, then its choices as one strip that scrolls. */
+@Composable
+internal fun ChoiceBand(
+    name: String,
+    labels: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(GeodeSpacing.XS)) {
+        Text(
+            name,
+            Modifier.padding(horizontal = ScreenMargin),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        ChoiceStrip(labels, selected, onSelect)
+    }
+}
+
+/** A page's one main action: square, full width, filled in the accent. */
+@Composable
+internal fun BigButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    Button(onClick, modifier.fillMaxWidth().heightIn(min = 60.dp), enabled = enabled, shape = RectangleShape) {
+        ProText(label, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+/** A row that opens something: a name, its value, and a chevron. */
+@Composable
+internal fun OpenRow(
+    name: String,
+    value: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = GeodeSpacing.TouchTarget)
+            .padding(start = ScreenMargin, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+        Text(value, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        LineIconArt(LineIcon.RIGHT, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+private val HEADING_HEIGHT = 56.dp
+private val TAB_PAD = 0.dp
+private val TAB_GAP = 26.dp
+private val UNDERLINE = 3.dp
+private val CELL_GAP = 2.dp
+
+/** A row of more choices than this sets them closer, so six still fit beside their name. */
+private const val ROOMY_CHOICES = 4

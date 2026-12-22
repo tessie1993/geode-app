@@ -18,11 +18,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.geode.data.GeneralSettings
@@ -134,20 +132,14 @@ fun CrystalOverline(
     )
 }
 
-@Composable
-fun GlowTitle(
-    text: String,
-    modifier: Modifier = Modifier,
-    style: TextStyle = MaterialTheme.typography.headlineSmall,
-) {
-    // Every top-level screen opens with this, so it is the heading TalkBack users jump between.
-    Text(text, modifier.semantics { heading() }, style = style, color = MaterialTheme.colorScheme.onBackground)
-}
-
 /**
  * Layout-only seam for the app's one live [StageSurfaceController]. GameActivity already owns the real
- * SurfaceView; this composable never creates, parents, or removes it. It translates the Visuals bounds into
- * the controller's Activity-root rect/alpha, so leaving Visuals hides the surface instead of destroying it.
+ * SurfaceView; this composable never creates, parents, or removes it. It places the surface behind [bounds], the part
+ * of the window that is left open for the visual, and hides it (never destroys it) on a screen with none.
+ *
+ * The surface keeps the window's size and is centred on [bounds], so a part of the screen shows the middle of the
+ * same picture. WHY not sized to it: the size is the visual's own, the one a recording and a cast carry; going from
+ * the Player to full screen would rebuild every buffer and change the shape of a video half way.
  *
  * While a cast streams ([keepDrawing]) the same surface keeps drawing at the faint alpha under the other screens.
  * A Presentation move is owned by [SecondScreenCanvas] and the controller, not by this layout node.
@@ -156,7 +148,7 @@ fun GlowTitle(
 fun VisualizerCanvasHost(
     view: StageSurfaceController,
     shown: Boolean,
-    bounds: androidx.compose.runtime.State<androidx.compose.ui.unit.IntRect>,
+    bounds: androidx.compose.runtime.State<IntRect>,
     modifier: Modifier = Modifier,
     keepDrawing: Boolean = false,
 ) {
@@ -169,13 +161,9 @@ fun VisualizerCanvasHost(
         modifier.layout { measurable, constraints ->
             // Bounds are read in the layout pass only, so a rotation or a PiP resize relays this out without
             // recomposing the shell. The controller remembers these while a Presentation owns the same View.
-            val r = bounds.value
-            area[0] = r.left
-            area[1] = r.top
-            area[2] = r.right
-            area[3] = r.bottom
             val windowW = if (constraints.hasBoundedWidth) constraints.maxWidth else 0
             val windowH = if (constraints.hasBoundedHeight) constraints.maxHeight else 0
+            stageRect(bounds.value, windowW, windowH, area)
             val alpha =
                 when (SoundNative.stageHost(flags, area, windowW, windowH, rect)) {
                     SoundNative.STAGE_HOST_OPAQUE -> 1f
@@ -187,6 +175,23 @@ fun VisualizerCanvasHost(
             layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, 0) }
         },
     )
+}
+
+/** The [windowW] x [windowH] rect centred on [open] into [out] (left, top, right, bottom); empty while nothing is open. */
+internal fun stageRect(
+    open: IntRect,
+    windowW: Int,
+    windowH: Int,
+    out: IntArray,
+) {
+    if (open.isEmpty) {
+        out.fill(0)
+        return
+    }
+    out[0] = open.left + (open.width - windowW) / 2
+    out[1] = open.top + (open.height - windowH) / 2
+    out[2] = out[0] + windowW
+    out[3] = out[1] + windowH
 }
 
 /** One 8-bit step: invisible under the screens, yet a drawing view (alpha above 0) for a cast that carries it. */

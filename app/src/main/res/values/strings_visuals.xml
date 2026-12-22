@@ -1,15 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The Visuals options' page tabs (ui/VisualsNavigation.kt, VisualsPage). -->
+    <!-- Looks' page tabs (ui/VisualsNavigation.kt, VisualsPage). -->
     <string name="visuals_tab_styles">Styles</string>
     <string name="visuals_tab_customize">Customize</string>
     <string name="visuals_tab_presets">Presets</string>
 
-    <!-- The stage icons and the landscape side panel (ui/VisualsStage.kt, ui/VisualsSheet.kt). -->
-    <string name="visuals_stop_record">Stop recording</string>
-    <string name="visuals_panel_handle">Options panel edge</string>
-    <string name="visuals_panel_wider">Make the options wider</string>
-    <string name="visuals_panel_narrower">Make the options narrower</string>
+    <!-- Shown over a style that would not draw (ui/VisualsStage.kt). -->
 
     <string name="stage_style_failed">This style did not load</string>
 </resources>

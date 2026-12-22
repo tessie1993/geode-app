@@ -1,11 +1,11 @@
 package dev.geode.model
 
 /**
- * The tab Library opens on (Settings › Preferences › Library). [TRACKS] is the tab it always
- * opened on before the choice existed. Duplicates is not offered: it is a clean-up page, not a way
- * into the music.
+ * The page Library opens on (Settings › Preferences › Library): [HOME] is its categories over what was played last.
+ * Duplicates is not offered: it is a clean-up page, not a way into the music.
  */
 enum class LibraryStartTab {
+    HOME,
     TRACKS,
     ALBUMS,
     ARTISTS,
@@ -14,6 +14,6 @@ enum class LibraryStartTab {
     ;
 
     companion object {
-        fun fromName(name: String?): LibraryStartTab = entries.firstOrNull { it.name == name } ?: TRACKS
+        fun fromName(name: String?): LibraryStartTab = entries.firstOrNull { it.name == name } ?: HOME
     }
 }

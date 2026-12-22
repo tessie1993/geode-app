@@ -5,16 +5,17 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.dp
 
 /**
- * The design tokens of the single "black glass" theme.
+ * The design tokens of the app's one theme.
  *
  * Every colour, spacing step, radius and duration the UI draws with comes from here, so the look
  * can be changed in one place and this file (with [GeodeTheme]) can move into a
  * `:core:designsystem` module without dragging screens along. Nothing in here touches `android.*`.
  *
- * Black glass: a true-black canvas (the visualizer is the colour), floating panels of translucent
- * black matte glass with soft real shadows, one accent taken from the visual ([VisualAccent]).
- * No glows, glowing hairlines, shard corners or edge highlights. Dark only, by decision: no light
- * variant and no dynamic colour.
+ * The visual is the artwork and everything else stays quiet: flat dark grounds that take a trace of
+ * colour from the visual ([GroundTint]), one accent taken from it ([VisualAccent]), square edges, and
+ * a condensed face for big headings and dense rows. Controls that float over the live visual are
+ * black glass ([GeodeGlass]). No glows, no cards. Dark only, by decision: no light variant and no
+ * dynamic colour.
  */
 object GeodeColors {
     /**
@@ -26,14 +27,9 @@ object GeodeColors {
     val ModBoth = Color(0xFFF08CF5)
 
     val Canvas = Color(0xFF000000)
-    val CanvasRaised = Color(0xFF060607)
 
-    /** Opaque equivalents of the glass layers over [Canvas], for places that cannot blend. */
-    val Surface = Color(0xFF0E0E10)
-    val SurfaceContainerLow = Color(0xFF111113)
-    val SurfaceContainer = Color(0xFF16161A)
-    val SurfaceContainerHigh = Color(0xFF1D1D22)
-    val SurfaceContainerHighest = Color(0xFF26262C)
+    /** The lightest ground a screen draws text on (a raised row on its greenest tint, [GroundTint]): what text is checked against. */
+    val LightestGround = Color(0xFF173036)
 
     /** The accent when the visual gives none ([VisualAccent.Fallback]). */
     val Primary = Color(0xFF9CC7FF)
@@ -43,25 +39,13 @@ object GeodeColors {
 
     val Secondary = Color(0xFFC3C7D2)
     val OnSecondary = Color(0xFF1B1D22)
-    val SecondaryContainer = Color(0xFF2A2D34)
     val OnSecondaryContainer = Color(0xFFE1E4EE)
 
     val Tertiary = Color(0xFFD9C2F0)
     val OnTertiary = Color(0xFF2A1840)
 
-    val OnCanvas = Color(0xFFECECF0)
-    val OnSurface = Color(0xFFE6E6EB)
-
-    /**
-     * Secondary text: a row's second line, unselected tab labels and icons. It is drawn on the
-     * glass far more than on the black canvas, and the glass over a white frame is a mid grey
-     * ([GeodeGlass.WorstBackdrop]), so it is set by that grey, not by black: about 4.7:1 there
-     * (WCAG's 4.5:1 for small text) and 12:1 on black. The old #A6A8B2 read 8.9:1 on black but
-     * 2.6:1 on the tab bar over a white frame, which is where unselected tab labels vanished
-     * (#559). It sits about where Material's dark onSurfaceVariant does (tone 80 under
-     * onSurface's 90), so the two-level hierarchy keeps M3's step.
-     */
-    val OnSurfaceVariant = Color(0xFFC4C6D0)
+    val OnCanvas = Color(0xFFF3F1EA)
+    val OnSurface = Color(0xFFF3F1EA)
 
     /**
      * Switch borders, unchecked thumbs, text-field and segmented-button edges. Not text, but these
@@ -70,7 +54,6 @@ object GeodeColors {
      * (5.9:1). The old #74767F read 1.8:1 on the worst-case glass.
      */
     val Outline = Color(0xFFA0A2AC)
-    val OutlineVariant = Color(0xFF26272C)
 
     val Error = Color(0xFFFFB4AB)
     val OnError = Color(0xFF690005)
@@ -84,14 +67,68 @@ object GeodeColors {
 }
 
 /**
- * The glass. Floating surfaces (the Visuals sheet, mini player, quick settings, pop-ups, the tab
- * bar pill) are matte black at [MATTE_FILL] over the live visual, lifted by a soft shadow
+ * The dark grounds of a screen, tinted from the accent so they belong to the visual.
+ *
+ * Warm accents sit on their opposite, a cool dark (gold on night blue, orange on deep teal), which is
+ * what makes them glow; cool accents sit on their own hue. Either way the ground stays between teal
+ * and violet: a dark brown or olive reads as dirty, not as colour. Saturation is low and the
+ * lightnesses are fixed, so every accent gives the same steps and the same contrast.
+ */
+internal class GroundTint private constructor(
+    private val hue: Float,
+    private val strength: Float,
+) {
+    /** Behind the tab bar: a step below the ground. */
+    val deep = tone(0.55f, 0.05f)
+
+    /** The screen itself. */
+    val ground = tone(0.45f, 0.08f)
+    val raisedLow = tone(0.42f, 0.11f)
+
+    /** Rows, chips and the mini player. */
+    val raised = tone(0.40f, 0.15f)
+    val raisedHigh = tone(0.34f, 0.21f)
+    val line = tone(0.34f, 0.25f)
+
+    /** Secondary text: light enough for 4.5:1 on the worst glass too ([GeodeGlass.WorstBackdrop]). */
+    val quietText = tone(0.26f, 0.81f)
+
+    /** The part of a song's waveform still to come, against [ground] and [raised]. */
+    val unplayed = tone(0.22f, 0.48f)
+
+    private fun tone(
+        saturation: Float,
+        lightness: Float,
+    ): Color = Color.hsl(hue, saturation * strength, lightness)
+
+    companion object {
+        private const val COOLEST = 190f
+        private const val WARMEST = 285f
+
+        /** Straight across from gold is a flat steel blue; a little further round it is indigo. */
+        private const val LEAN = 9f
+        private const val FULL_SATURATION = 0.6f
+
+        /** A quiet accent (a grey visual) keeps at least this much of the tint. */
+        private const val MIN_STRENGTH = 0.35f
+
+        fun from(accent: Color): GroundTint {
+            val hsl = Hsl.of(accent)
+            val own = hsl.hue.mod(360f)
+            val hue = if (own in COOLEST..WARMEST) own else ((own + 180f + LEAN).mod(360f)).coerceIn(COOLEST, WARMEST)
+            return GroundTint(hue, (hsl.saturation / FULL_SATURATION).coerceIn(MIN_STRENGTH, 1f))
+        }
+    }
+}
+
+/**
+ * The glass. The few surfaces that float over the live visual (the Macros drawer, the tour's cards) are matte black at [MATTE_FILL] over the live visual, lifted by a soft shadow
  * ([GeodeElevation.Floating]) instead of an edge: draw them with `Modifier.floatingGlass`.
  *
  * WHY the alphas are what they are: text on the glass has to stay readable over any frame the
  * visual draws, and the worst frame is pure white. Black at alpha α over white leaves a grey of
- * 1 − α (Android blends in sRGB), and the blur under the glass (the native UI blur, `glassBlur`)
- * spreads that white without darkening it. So the floor is set by contrast against that grey,
+ * 1 − α (Android blends in sRGB), and nothing
+ * under it darkens that white. So the floor is set by contrast against that grey,
  * [WorstBackdrop], with a raised fill ([FILL_RAISED]) on top, because a chosen row lightens it
  * further. Material 3 › Typography › Color & contrast: "Small text should achieve a contrast ratio
  * of 4.5:1" and "Large text should achieve a contrast ratio of 3:1"
@@ -104,16 +141,14 @@ object GeodeColors {
  * | 0.62, the old tab bar         | 5.0:1     | 2.6:1 (#A6A8B2)  | 1.4:1   | 2.1:1                  |
  * | 0.72 + raised 0.05, the floor | 6.4:1     | 4.7:1 (#C4C6D0)  | 3.1:1   | lifted to 4.5:1        |
  *
- * 0.72 is the sheet's default opacity, so the default sheet looks as it did; the user's slider now
- * only darkens it. The chrome with no setting (tab bar, stage icons, mini player) draws at the
- * floor too, a little darker than the old 0.62.
+ * What sets no fill of its own draws at the floor.
  */
 object GeodeGlass {
     /**
-     * The range the user's sheet-opacity setting moves the glass in. The floor is the lowest alpha
+     * The range a glass's fill is held to. The floor is the lowest alpha
      * at which every text role on [WorstBackdrop] still clears 4.5:1 (secondary text and the
      * fallback accent are the tight ones, about 4.6:1); the old 0.35 left body text at 2:1 over a
-     * white frame. The ceiling keeps a trace of the visual through the sheet.
+     * white frame. The ceiling keeps a trace of the visual through it.
      */
     const val MATTE_FILL_MIN = 0.72f
     const val MATTE_FILL_MAX = 0.92f

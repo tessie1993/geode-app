@@ -16,25 +16,30 @@ import dev.geode.data.BehaviourPrefs
 import dev.geode.data.StartScreen
 import dev.geode.data.StudioPrefsStore
 import dev.geode.geodeContainer
-import dev.geode.ui.theme.StoneIcon
+import dev.geode.ui.theme.LineIcon
 
 /**
- * The app's top-level screens, in the order the navigation bar shows them.
+ * The app's top-level screens. The four with a [tab] are the navigation bar's, in this order. The Player is home: the
+ * mini player and Back open it. Settings opens from every screen's menu, and Back returns to that screen.
  *
  * Each destination carries its own label and icon so the bar is built from this list rather
- * than from a parallel one — a destination cannot exist without a way to reach it, and a
- * `when` over these has no `else`, so adding a screen is a compile error until it is handled.
+ * than from a parallel one, and a `when` over these has no `else`, so adding a screen is a
+ * compile error until it is handled.
  */
 enum class GeodeDestination(
     @param:StringRes val labelRes: Int,
-    val icon: StoneIcon,
+    internal val tab: LineIcon? = null,
 ) {
-    PLAYER(R.string.nav_player, StoneIcon.PLAY),
-    LIBRARY(R.string.nav_library, StoneIcon.LIBRARY),
-    VISUALS(R.string.nav_visuals, StoneIcon.VISUALIZER),
-    STUDIO(R.string.nav_studio, StoneIcon.STUDIO),
-    SETTINGS(R.string.nav_settings, StoneIcon.SETTINGS),
+    PLAYER(R.string.nav_player),
+    LIBRARY(R.string.nav_library, LineIcon.LIBRARY),
+    VISUALS(R.string.nav_visuals, LineIcon.LOOKS),
+    SOUND(R.string.nav_sound, LineIcon.SOUND),
+    STUDIO(R.string.nav_studio, LineIcon.STUDIO),
+    SETTINGS(R.string.nav_settings),
 }
+
+/** The navigation bar's screens, in its order. */
+internal val GeodeTabs = GeodeDestination.entries.filter { it.tab != null }
 
 /**
  * The tabs of [GeodeDestination.STUDIO], in the order they show. Studio owns everything that makes
@@ -77,7 +82,51 @@ class GeodeAppState(
 
     var studioSection by mutableStateOf(studioSection)
 
+    /** Studio's Render page has a play button of its own on its preview. */
+    val showsRender: Boolean get() = dest == GeodeDestination.STUDIO && studioSection == StudioSection.RENDER
+
     val onPlayer: Boolean get() = dest == GeodeDestination.PLAYER
+
+    /**
+     * Looks shows the visual alone, with no tab bar and no mini player. Not saved: a restore lands on Looks itself,
+     * where the options are.
+     */
+    var fullScreen by mutableStateOf(false)
+        private set
+
+    /** Where leaving full screen, or Settings, goes back to. */
+    private var cameFrom = GeodeDestination.PLAYER
+
+    /** The visual alone on the whole screen; [leaveFullScreen] returns to the screen it was opened from. */
+    fun openFullScreen() {
+        if (fullScreen) return
+        val from = dest
+        navigateTo(GeodeDestination.VISUALS)
+        cameFrom = from
+        fullScreen = true
+    }
+
+    fun leaveFullScreen() {
+        if (!fullScreen) return
+        fullScreen = false
+        if (cameFrom != GeodeDestination.VISUALS) navigateTo(cameFrom)
+    }
+
+    /** From full screen to the options under the visual, whichever screen opened it. */
+    fun showLooks() {
+        fullScreen = false
+    }
+
+    fun openSettings() {
+        val from = dest
+        navigateTo(GeodeDestination.SETTINGS)
+        if (from != GeodeDestination.SETTINGS) cameFrom = from
+    }
+
+    /** Back from a whole screen: Settings to the one it was opened from, every other to the Player. */
+    fun back() {
+        navigateTo(if (dest == GeodeDestination.SETTINGS) cameFrom else GeodeDestination.PLAYER)
+    }
 
     fun openSearch() {
         searching = true
@@ -90,6 +139,7 @@ class GeodeAppState(
     /** Every change of destination goes through here, and closes the search overlay over it. */
     fun navigateTo(destination: GeodeDestination) {
         searching = false
+        fullScreen = false
         dest = destination
     }
 
@@ -114,7 +164,7 @@ class GeodeAppState(
     /** Opens Settings › Library: where music folders and the short-track filter live. */
     fun openSettingsFolders() {
         settingsGroupRequest = SettingsGroupKey.LIBRARY
-        navigateTo(GeodeDestination.SETTINGS)
+        openSettings()
     }
 
     /** Opens Studio › Render: the one place export, loop render and their defaults live. */
@@ -162,7 +212,7 @@ fun rememberGeodeAppState(): GeodeAppState {
             )
         }
     // "Where you left off" reopens the last screen shown, recorded each time it changes (the
-    // repository writes on IO); Settings is never a start screen, so leaving the app there reopens the screen before it.
+    // repository writes on IO); Sound and Settings are never one, so leaving the app there reopens the screen before it.
     LaunchedEffect(state.dest) {
         val screen = state.dest.startScreen ?: return@LaunchedEffect
         behaviour.update { it.copy(lastScreen = screen) }
@@ -183,7 +233,7 @@ internal fun BehaviourPrefs.startDestination(): GeodeDestination =
         StartScreen.STUDIO -> GeodeDestination.STUDIO
     }
 
-/** This destination as a start screen; null for Settings, which the app never opens on. */
+/** This destination as a start screen; null for Sound and Settings, which the app never opens on. */
 internal val GeodeDestination.startScreen: StartScreen?
     get() =
         when (this) {
@@ -191,5 +241,5 @@ internal val GeodeDestination.startScreen: StartScreen?
             GeodeDestination.LIBRARY -> StartScreen.LIBRARY
             GeodeDestination.VISUALS -> StartScreen.VISUALS
             GeodeDestination.STUDIO -> StartScreen.STUDIO
-            GeodeDestination.SETTINGS -> null
+            GeodeDestination.SOUND, GeodeDestination.SETTINGS -> null
         }

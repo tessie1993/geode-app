@@ -52,7 +52,7 @@ private val WhileUiSubscribed = SharingStarted.WhileSubscribed(5_000)
  * [browse] is already searched, ranked, sorted and grouped, off the main thread — the screen
  * renders what it is given rather than deciding what to show, so the ordering rules live
  * somewhere they can be reasoned about and no tab groups the library during composition.
- * While [isSearching] it is one result list (artists, albums, tracks) and the tabs step aside.
+ * While [isSearching] it is one result list (artists, albums, tracks) and the pages step aside.
  *
  * [query] is the query [browse] answers, which trails the text field by the debounce; the field
  * itself reads [LibraryViewModel.query].
@@ -201,6 +201,13 @@ class LibraryViewModel
                 .map { LibraryDuplicates.find(it) }
                 .flowOn(compute)
                 .stateIn(viewModelScope, WhileUiSubscribed, emptyList())
+
+        /** What the first page lists: the last songs played, re-read on every play. */
+        internal val home: StateFlow<HomeTracks> by lazy {
+            combine(session.listening.historyTick, inputs.deviceTracks) { _, tracks ->
+                HomeTracks.of(session.listening.recentlyPlayed(HOME_TRACKS), tracks)
+            }.flowOn(compute).stateIn(viewModelScope, WhileUiSubscribed, HomeTracks())
+        }
 
         fun setQuery(query: String) {
             savedStateHandle[KEY_QUERY] = query

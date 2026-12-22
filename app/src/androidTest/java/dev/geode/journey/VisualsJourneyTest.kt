@@ -18,7 +18,7 @@ import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 
 /**
- * The Visuals tab: the Customize tab's controls work, and Presets saves the current look.
+ * The Looks tab: the Customize tab's controls work, and Presets saves the current look.
  */
 @LargeTest
 @RunWith(AndroidJUnit4::class)
@@ -30,8 +30,8 @@ class VisualsJourneyTest {
 
     private fun openVisuals() {
         compose.awaitEmptyPlayer()
-        compose.tap("Visuals")
-        compose.awaitNode(hasContentDescription("Show or hide the options"))
+        compose.tap(VISUALS)
+        compose.awaitNode(hasContentDescription(LIVE_VISUAL))
     }
 
     /**

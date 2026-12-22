@@ -90,6 +90,25 @@ const std::vector<std::pair<const char*, const char*>> kOldTargets = {
     {"knobBuild", "KNOB_BUILD"}, {"knobSpace", "KNOB_SPACE"},
     // The screen effects (the composite's Edge glow and Halftone), saved by their field names: every style has them.
     {"edgeGlow", "UNIVERSAL"}, {"edgeHue", "UNIVERSAL"}, {"halftone", "UNIVERSAL"}, {"halftoneSize", "UNIVERSAL"},
+    // Every other continuous Customize slider of the look, ordinals 93 on, in the order ModTable.hpp appends them.
+   
+    // Every other continuous Customize slider of the look, ordinals 93 on, in the order ModTable.hpp appends them.
+    {"audioDrive", "AUDIO_DRIVE"}, {"density", "DYE_DENSITY"}, {"trailZoom", "TRAIL_ECHO"},
+    {"trailWarp", "TRAIL_ECHO"}, {"hueRange", "UNIVERSAL"}, {"contrast", "UNIVERSAL"}, {"gamma", "UNIVERSAL"},
+    {"scanlines", "UNIVERSAL"}, {"grain", "UNIVERSAL"}, {"fluidPressure", "FLUID_SIM"},
+    {"fluidVelocityDissipation", "FLUID_SIM"}, {"fluidChromaticAging", "FLUID_SIM"},
+    {"fluidStirrerSpeed", "EMITTERS"}, {"fluidPaletteCycleSpeed", "FLUID_SIM"}, {"fluidSpawnProgress", "JOURNEY"},
+    {"fluidParticleLife", "PARTICLE_SPRITE"}, {"fluidParticleDrag", "PARTICLE_SPRITE"},
+    {"fluidParticleBrightness", "FLUID_SIM"}, {"fluidBloomThreshold", "FLUID_SIM"},
+    {"fluidSunraysWeight", "FLUID_SIM"}, {"fluidCurlAudio", "FLUID_SIM"}, {"fluidBloomAudio", "FLUID_SIM"},
+    {"fluidFadeAudio", "FLUID_SIM"}, {"fluidRadiusPulse", "EMITTERS"}, {"cymaticsFundamental", "CYMATICS"},
+    {"cymaticsRing", "CYMATICS"}, {"cymaticsFocus", "CYMATICS"}, {"cymaticsScale", "CYMATICS"},
+    {"cymaticsFill", "CYMATICS"}, {"cymaticsLine", "CYMATICS"}, {"cymaticsGlow", "CYMATICS"},
+    {"cymaticsIridescence", "CYMATICS"}, {"cymaticsCaustic", "CYMATICS"}, {"cymaticsFlow", "CYMATICS"},
+    {"cymaticsSwirl", "CYMATICS"}, {"motionAmount", "UNIVERSAL"}, {"motionDrift", "SPIN"}, {"camSmooth", "UNIVERSAL"},
+    {"reactAmount", "UNIVERSAL"}, {"camFlat", "UNIVERSAL"}, {"diveSpacing", "ENDLESS_ZOOM"},
+    {"diveShape", "ENDLESS_ZOOM"}, {"diveBlend", "ENDLESS_ZOOM"}, {"diveFog", "ENDLESS_ZOOM"},
+    {"diveLens", "ENDLESS_ZOOM"}, {"diveFollow", "ENDLESS_ZOOM"},
 };
 
 void everyTargetKeepsItsNameAndScope() {
@@ -108,7 +127,7 @@ void everyTargetKeepsItsNameAndScope() {
               static_cast<int>(LfoTarget::Spawn) == 74 && static_cast<int>(LfoTarget::BackLayer) == 77 &&
               static_cast<int>(LfoTarget::Formula) == 78 && static_cast<int>(LfoTarget::Shapes) == 79 &&
               static_cast<int>(LfoTarget::Shadow) == 80 && static_cast<int>(LfoTarget::EscapeColor) == 81 &&
-              static_cast<int>(LfoTarget::Life) == 82 && static_cast<int>(kLastLfoTarget) == 92,
+              static_cast<int>(LfoTarget::Life) == 82 && static_cast<int>(kLastLfoTarget) == 138,
           "wire ordinals");
     check(paramSlotOf(LfoTarget::Spawn) == static_cast<int>(ParamSlot::spawn) &&
               paramSlotOf(LfoTarget::Fractal) == static_cast<int>(ParamSlot::fractal) &&
@@ -240,7 +259,7 @@ void reachFollowsTheScope() {
         check(!modtargets::reaches(t, "julia"), "a retired slot reaches nothing");
     }
     check(static_cast<int>(LfoTarget::Retired37) == 37 && static_cast<int>(LfoTarget::Retired38) == 38, "the water slots keep their ordinals");
-    check(!modtargets::reaches(static_cast<LfoTarget>(99), "julia"), "an unknown target reaches nothing");
+    check(!modtargets::reaches(static_cast<LfoTarget>(200), "julia"), "an unknown target reaches nothing");
 }
 
 void chainedTargetsSteerTheirSlot() {
@@ -375,7 +394,7 @@ void theStyleKnobsAreTargets() {
 void theScreenEffectsAreTargets() {
     const char* const fields[] = {"edgeGlow", "edgeHue", "halftone", "halftoneSize"};
     const float scales[] = {1.0f, 0.5f, 1.0f, 0.5f};
-    check(modtargets::kTargetCount == modtable::kLegacyCount + 10, "the four screen effects follow the knobs, the last targets");
+    check(modtargets::kTargetCount == modtable::kLegacyCount + 56, "the slider targets follow the four screen effects, the last targets");
     for (int k = 0; k < 4; ++k) {
         const int ordinal = 89 + k;
         const auto t = static_cast<LfoTarget>(ordinal);

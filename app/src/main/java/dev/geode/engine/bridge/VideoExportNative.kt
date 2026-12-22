@@ -42,6 +42,16 @@ object VideoExportNative {
         rangeStartMs: Long,
     )
 
+    /**
+     * Which play is rendered: a recording's take by its file ("" for none; its look, changes and seed then stand in for
+     * the ones set here), or with [newSeed] one nobody has seen, another each time. False when the take cannot be read.
+     */
+    external fun videoExportSetPlay(
+        job: Long,
+        takePath: String,
+        newSeed: Boolean,
+    ): Boolean
+
     /** The renderer's inputs. [assets] is the AssetManager (typed as Any because this module has no Android SDK). */
     external fun videoExportSetScene(
         job: Long,

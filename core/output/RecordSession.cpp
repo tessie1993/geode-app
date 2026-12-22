@@ -37,9 +37,10 @@ Session::Session(std::shared_ptr<Recorder> recorder, std::unique_ptr<sink::Codec
 
 std::unique_ptr<Session> Session::open(std::shared_ptr<Recorder> recorder, std::unique_ptr<sink::Codecs> codecs,
                                        int stageWidth, int stageHeight, int shortSide, int fps,
-                                       std::function<int64_t()> now) {
+                                       std::function<int64_t()> now, std::function<void(const Session&)> saved) {
     if (!recorder || !codecs || !now) return nullptr;
     std::unique_ptr<Session> s(new Session(std::move(recorder), std::move(codecs), std::move(now)));
+    s->saved_ = std::move(saved);
     s->muxer_ = s->codecs_->createMuxer();
     if (!s->muxer_) return nullptr;
     s->host_ = std::make_unique<Host>(*s);
@@ -104,6 +105,13 @@ void Session::run() {
         // The muxer first, then the encoders and their surface.
         muxer_.reset();
         sink_.reset();
+    }
+    if (saved && saved_) {
+        try {
+            saved_(*this);
+        } catch (...) {
+            // What was kept beside the file is lost; the file itself is whole.
+        }
     }
     state_.store(static_cast<int>(saved ? State::Saved : State::Failed), std::memory_order_release);
 }

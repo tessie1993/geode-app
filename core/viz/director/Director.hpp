@@ -8,6 +8,7 @@
 #include "sound/SoundFrame.h"
 #include "viz/CameraRig.hpp"
 #include "viz/director/DirectorTuning.hpp"
+#include "viz/director/SongMap.hpp"
 #include "viz/director/StyleEnergy.hpp"
 #include "viz/params/Params.hpp"
 
@@ -151,7 +152,11 @@ public:
     void configure(const DirectorConfig& config, std::shared_ptr<const director::Tuning> tuning, const std::string& style);
     // Hears the frame with the feeling the sound engine stepped on its own sample clock, so the feeling is the same at
     // every frame rate and in an export. A frame of dt 0 is heard too; only what runs on time waits for one.
-    void step(const GeodeSoundFrame& f, const sound::Emotion::State& heard, float dt);
+    // `cue`: where the song map says the song is (viz/director/SongMap), null when the track has none. With one, the
+    // sections, drops and builds are the map's, not Form's guesses: a section's look and style change on its first
+    // frame, already knowing whether it is back, decided by how the whole section feels; the arc climbs to the song's
+    // real peak; a drop is foreseen from the start of its build; and no long stretch's look lands just before a section.
+    void step(const GeodeSoundFrame& f, const sound::Emotion::State& heard, float dt, const songmap::Cue* cue = nullptr);
 
     // Before the macros: the camera's softness added by the amount, the breath dial turned by a factor
     // (a dial at 0 stays off), and the song's arc on its params (director::applyArc). Never a colour
@@ -172,6 +177,9 @@ public:
     const Look& look() const { return now_; }
     const Look& target() const { return to_; }
     int commits() const { return commits_; }
+    // Which commit this is for what is drawn from it (DirectorReach's rolls). With a song map it is counted from the
+    // section's start, so a play that enters mid-song, as a recording rendered again does, rolls what the live one did.
+    int moment() const { return mappedIndex_ < 0 ? commits_ : (mappedIndex_ + 1) * 1000 + commits_ - mappedCommits_; }
     Reason lastReason() const { return reason_; }
     // How far the build's lean is in, 0..1 (before its ease and the weight).
     float lean() const { return lean_; }
@@ -219,6 +227,7 @@ public:
 
     // Form's section slots (sound/Form kSections): a sectionId is one of these.
     static constexpr int kSectionSlots = 8;
+    static_assert(songmap::kIds == kSectionSlots, "a song map names no section the director cannot keep");
 
 private:
     // What the director keeps of a section Form named, for this play.
@@ -239,6 +248,12 @@ private:
     void remember(int section);
     // Form named the section a section event opened: grow its look back, or give it a new one.
     void named(int section, float change, float morph);
+    // Section `index`'s look with a song map: made for how the section feels where it is first heard, and grown by how
+    // often it has been back, all from the seed and the map alone. So a seek, or an export of the middle of the song,
+    // shows the section as playing from the start would.
+    Look mappedLook(const songmap::Map& map, int index) const;
+    // The map's section opens now: its look, its style's memory and the style moment.
+    void openMapped(const songmap::Cue& cue, Reason reason, float change, float morph);
     // Form started over: its section numbers are new.
     void forgetSections();
     // The intent of the style moment just committed.
@@ -247,6 +262,7 @@ private:
     director::StyleIntent intentFor(director::StyleIntent::Kind kind, int section, int commit, bool drop) const;
 
     sound::Emotion::State feeling_{};  // the engine's, as this step heard it
+    sound::Emotion::State deciding_{};  // what a look is made for: the whole section's with a song map, else feeling_
     DirectorConfig config_;
     bool configured_ = false;
     std::shared_ptr<const director::Tuning> tuning_;
@@ -309,6 +325,11 @@ private:
     float sectionEnergy_ = -1.0f;
     bool formKnown_ = false;
     bool building_ = false;
+    // A song map leads this step (else Form does), and the section its next drop opens while one is being built to.
+    bool mapped_ = false;
+    int dropAhead_ = -1;
+    int mappedCommits_ = 0;  // commits_ when that section's look was opened
+    int mappedIndex_ = -1;  // the map's section the look on screen was opened for
     // The Build knob's share of the lean, which lets go over a drop's fade rather than at its cut.
     float buildKnob_ = 0.0f;
     static constexpr float kKnobLetGoSeconds = 0.5f;

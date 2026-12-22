@@ -157,6 +157,13 @@ meter_test | core | core/tests/meter_test.cpp core/sound/*.cpp |
 director_test | stub | core/tests/director_test.cpp core/sound/*.cpp core/viz/director/Director.cpp core/viz/director/DirectorTuning.cpp \
     core/viz/modulation/Reactions.cpp core/viz/modulation/Lfo.cpp core/viz/CameraRig.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp \
     core/viz/modulation/VisualSafety.cpp |
+# The song map the director plans from: a whole made-up song through the real engine (sections, ids, energies), the
+# .bin file's round trip and refusals, the store's key, and a renderer's place in the song.
+song_map_test | o2 | core/tests/song_map_test.cpp core/viz/director/SongMap.cpp core/output/SongScan.cpp core/sound/*.cpp \
+    core/audio/ingest/TrackPump.cpp core/audio/ingest/TrackFeed.cpp core/audio/ingest/AiffReader.cpp core/output/FrameClock.cpp |
+# A recording's take: what is logged beside it, when it cannot be rendered again, and the same changes at the same places
+# from its .bin file, found by the video's own bytes.
+take_test | o2 | core/tests/take_test.cpp core/output/Take.cpp core/viz/director/SongMap.cpp |
 # When an automatic change lands on Rhythm's grid: a look on the bar or a near phrase, a timer tick on the phrase, a drop
 # on the beat, at once with no tempo, never past the wait; in 4/4 and 3/4, the same at any frame rate.
 change_gate_test | core | core/tests/change_gate_test.cpp |

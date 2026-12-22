@@ -2,6 +2,7 @@ package dev.geode.data
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
@@ -39,7 +40,7 @@ class BackupRulesCoverageTest {
 
     private fun Element.child(tag: String): Element = getElementsByTagName(tag).item(0) as Element
 
-    private val quotaExcludes = setOf(EditorProjectStore.TAKES_DIR, "crash-latest.txt")
+    private val quotaExcludes = setOf(EditorProjectStore.TAKES_DIR, SongAnalyser.DIRECTORY, "crash-latest.txt")
 
     @Test
     fun autoBackupLeavesOutTakesButKeepsProjects() {
@@ -53,6 +54,12 @@ class BackupRulesCoverageTest {
         val paths = xml("data_extraction_rules.xml").child("cloud-backup").excludedPaths()
         assertTrue(paths.containsAll(quotaExcludes))
         assertFalse(EditorProjectStore.PROJECTS_DIR in paths)
+    }
+
+    /** Every start deletes the retired folder, so song maps and takes kept in it would not outlive the app. */
+    @Test
+    fun songMapsAreNotKeptInTheFolderEveryStartDeletes() {
+        assertNotEquals(SongAnalyser.RETIRED_DIRECTORY, SongAnalyser.DIRECTORY)
     }
 
     @Test

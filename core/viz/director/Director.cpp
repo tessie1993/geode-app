@@ -113,6 +113,13 @@ constexpr float kNamingSeconds = 8.0f;
 // never fires; the first look's own wait past its key.
 constexpr float kUnlockedGraceSeconds = 15.0f;
 constexpr float kFirstUnlockedSeconds = 16.0f;
+// With a song map: how long a look is held before a seek or a short section may replace it, and how near the next
+// section must be for a look of no section to leave the moment to it.
+constexpr float kMappedHoldSeconds = 1.0f;
+constexpr float kMappedAheadSeconds = 8.0f;
+// The draws mapped sections' looks are made on, past any play's count of commits, so a section's look is the same
+// wherever in the song a play, a seek or an export begins.
+constexpr int kMappedDraws = 1 << 20;
 
 // Field by field over a look: every dial a look holds, so growing one and gliding one cover the same set.
 template <typename F>
@@ -307,7 +314,7 @@ Director::Look Director::grow(const Look& look, const Look& heading, int returns
 }
 
 void Director::commit(Reason reason, float glideSeconds, const Look* chosen) {
-    const Look best = chosen != nullptr ? *chosen : make(feeling_, config_.seed, commits_, reason == Reason::Drop);
+    const Look best = chosen != nullptr ? *chosen : make(deciding_, config_.seed, commits_, reason == Reason::Drop);
 
     // Nothing on screen to glide from: the first look of the first play. A look carried over from the
     // last play (configure) is glided from like any other.
@@ -374,10 +381,11 @@ director::StyleIntent Director::foreseenDrop() const {
     if (config_.amount <= 0.0f || commits_ == 0 || !formKnown_) return {};
     // As the drop's commit decides it (step): back to the section the last drop opened, grown, when one is
     // remembered; else a leap to the next family.
-    const bool guess = lastDropSection_ >= 0 && sections_[static_cast<size_t>(lastDropSection_)].known;
+    const int opens = mapped_ && dropAhead_ >= 0 ? dropAhead_ : lastDropSection_;
+    const bool guess = opens >= 0 && sections_[static_cast<size_t>(opens)].known;
     director::StyleIntent i = intentFor(guess ? director::StyleIntent::Kind::Return : director::StyleIntent::Kind::Leap,
-                                        guess ? lastDropSection_ : -1, commits_ + 1, true);
-    if (guess) i.step = sections_[static_cast<size_t>(lastDropSection_)].returns + 1;
+                                        guess ? opens : -1, commits_ + 1, true);
+    if (guess) i.step = sections_[static_cast<size_t>(opens)].returns + 1;
     return i;
 }
 
@@ -446,13 +454,52 @@ void Director::named(int section, float change, float morph) {
     remember(section);
 }
 
-void Director::step(const GeodeSoundFrame& f, const Emotion::State& heard, float frameDt) {
+Director::Look Director::mappedLook(const songmap::Map& map, int index) const {
+    const songmap::Section& s = map.sections[static_cast<size_t>(index)];
+    // The first time a section is heard is what its look is made for, on a draw of its own.
+    const auto first = [&](int id) {
+        const songmap::Section& f = map.sections[static_cast<size_t>(map.firstOf(id))];
+        return make(f.feeling(), config_.seed, kMappedDraws + id, f.drop);
+    };
+    const Look look = first(s.id);
+    const int visits = map.visitsBefore(index);
+    if (visits == 0) return look;
+    const int opened = map.firstOf(s.id);
+    const Look was = opened > 0 ? first(map.sections[static_cast<size_t>(opened - 1)].id) : Look{};
+    Look heading;
+    eachDial(heading, look, was, [](float a, float b) { return a - b; });
+    return grow(look, heading, visits, tune()[Tune::ReturnGrowth], config_.seed, s.id);
+}
+
+void Director::openMapped(const songmap::Cue& cue, Reason reason, float change, float morph) {
+    const Look look = mappedLook(*cue.map, cue.index);
+    const int id = cue.section.id;
+    const int visits = cue.map->visitsBefore(cue.index);
+    commit(reason, visits > 0 && reason == Reason::Section ? std::max(change, morph) : change, &look);
+    mappedIndex_ = cue.index;
+    mappedCommits_ = commits_;
+    returned_ = visits > 0;
+    naming_ = false;
+    // The style is what the section was shown on in this play; one entered past its first visit has none yet.
+    Section& s = sections_[static_cast<size_t>(id)];
+    firstVisit_ = !s.known;
+    s.known = true;
+    s.returns = visits;
+    if (firstVisit_) s.style = style_;
+    current_ = id;
+    if (reason == Reason::First) return;
+    using Kind = director::StyleIntent::Kind;
+    intend(!firstVisit_ ? Kind::Return : reason == Reason::Drop ? Kind::Leap : Kind::Progress, firstVisit_ ? -1 : id);
+}
+
+void Director::step(const GeodeSoundFrame& f, const Emotion::State& heard, float frameDt, const songmap::Cue* cue) {
     // A frame that moves no time (after a clock restart, a still picture) is still heard: its feeling and its events.
     const float dt = frameDt > 0.0f ? frameDt : 0.0f;
     feeling_ = heard;
+    deciding_ = cue ? cue->section.feeling() : heard;
     amount_ += (config_.amount - amount_) * (1.0f - std::exp(-dt / 0.7f));
     if (config_.amount <= 0.0f && amount_ < 1e-3f) amount_ = 0.0f;
-    const Emotion::State& s = feeling_;
+    const Emotion::State& s = deciding_;
     const director::Tuning& T = tune();
 
     if (f.keyClarity >= 0.3f) {
@@ -479,17 +526,24 @@ void Director::step(const GeodeSoundFrame& f, const Emotion::State& heard, float
     const bool onBar = downbeat || f.beatConf < 0.3f;
     // Rhythm's grid, its metre followed on every frame.
     const change_gate::Grid grid = change_gate::gridOf(f, meter_);
-    const int section = std::isfinite(f.sectionId) ? static_cast<int>(std::lround(f.sectionId)) : -1;
-    const int state = std::isfinite(f.sectionState) ? static_cast<int>(std::lround(f.sectionState)) : -1;
+    const int section = cue ? cue->section.id : std::isfinite(f.sectionId) ? static_cast<int>(std::lround(f.sectionId)) : -1;
+    const int state = cue ? cue->state : std::isfinite(f.sectionState) ? static_cast<int>(std::lround(f.sectionState)) : -1;
     // What the music asks of a new style's energy, and whether a build is heard: Form's, so only with a tempo.
-    formKnown_ = barKnown;
-    sectionEnergy_ = director::sectionEnergy(state, formKnown_, s.energy, f.energyTrend);
-    building_ = formKnown_ && (state == GEODE_SECTION_BUILD || (std::isfinite(f.buildUp) && f.buildUp >= sound::Form::kEventFloor));
+    formKnown_ = cue != nullptr || barKnown;
+    sectionEnergy_ = cue ? cue->energy : director::sectionEnergy(state, formKnown_, s.energy, f.energyTrend);
+    building_ = cue ? cue->building : formKnown_ && (state == GEODE_SECTION_BUILD || (std::isfinite(f.buildUp) && f.buildUp >= sound::Form::kEventFloor));
+    dropAhead_ = cue ? cue->dropId : -1;
 
     // The analysis started over (a seek, a track boundary, a re-warm: the feeling's epoch moved on): Form numbers its
     // sections afresh, so the old numbers mean nothing now. Only the epoch says so. Form's reset and its first section
     // are both id 0, and a paused frame shows ids the speaker has not played, so a moving id proves nothing.
-    if (epochHeard_ && heard.epoch != epoch_) forgetSections();
+    // A song map's numbers are the whole song's, so they outlive a seek; what Form numbered is not theirs.
+    if ((cue != nullptr) != mapped_ || (!cue && epochHeard_ && heard.epoch != epoch_)) {
+        forgetSections();
+        naming_ = false;
+        mappedIndex_ = -1;
+    }
+    mapped_ = cue != nullptr;
     epoch_ = heard.epoch;
     epochHeard_ = true;
 
@@ -530,12 +584,20 @@ void Director::step(const GeodeSoundFrame& f, const Emotion::State& heard, float
         // in the first seconds the key detector is still settling, and the first look should not be
         // made for a key the song is not in. Then it lands on a downbeat; past sixteen seconds anywhere (a
         // tracker that is not yet locked fires no downbeat while its confidence may read above 0.3).
-        if (heard_ >= 4.0f && (s.confidence > 0.5f || heard_ >= 12.0f) && (onBar || heard_ >= kFirstUnlockedSeconds)) {
-            commit(Reason::First, 2.0f);
-            // The section playing now (Form names the first from its first bars) keeps this look.
-            remember(section);
+        // A song map has heard it all already: the first look is there from the start.
+        if (cue || (heard_ >= 4.0f && (s.confidence > 0.5f || heard_ >= 12.0f) && (onBar || heard_ >= kFirstUnlockedSeconds))) {
+            if (cue) {
+                openMapped(*cue, Reason::First, 2.0f, 2.0f);
+            } else {
+                commit(Reason::First, 2.0f);
+                // The section playing now (Form names the first from its first bars) keeps this look.
+                remember(section);
+            }
         }
-    } else if (sound::dropped(f)) {
+    } else if (cue && cue->index != mappedIndex_ && (cue->drop || sinceCommit_ >= kMappedHoldSeconds)) {
+        // A section the map told of, or one a seek landed in: decided on this frame.
+        openMapped(*cue, cue->drop ? Reason::Drop : Reason::Section, cue->drop ? 0.25f : change, morph);
+    } else if (!cue && sound::dropped(f)) {
         // Every event Form fires: it owns the floor (Form::kEventFloor), so a threshold here would only
         // lose the weaker ones. A drop cuts in at once. When it also opens a section (Form fires both),
         // the best guess for that section is the one the last drop opened, grown for its next return: a
@@ -558,12 +620,12 @@ void Director::step(const GeodeSoundFrame& f, const Emotion::State& heard, float
         returned_ = false;
         naming_ = false;
         if (opens) awaitName(true);
-    } else if (sound::sectionChanged(f) && sinceCommit_ >= 4.0f) {
+    } else if (!cue && sound::sectionChanged(f) && sinceCommit_ >= 4.0f) {
         // Decided when Form names the section, a bar on (Form fires the event on a downbeat and names it
         // on the next): only then is it known whether the section is new or back, and the look and the
         // style change together. Until then the look on screen holds.
         awaitName(false);
-    } else if (!naming_) {
+    } else if (!naming_ && !(cue && cue->secondsToNext < kMappedAheadSeconds)) {
         const float longSeconds = T[Tune::LongSeconds];
         // A look due on a downbeat waits for the phrase's first bar when it is near (viz/director/ChangeGate).
         const bool phraseNear = downbeat && change_gate::waitsForPhrase(grid, change_gate::rulesOf(T));
@@ -586,7 +648,7 @@ void Director::step(const GeodeSoundFrame& f, const Emotion::State& heard, float
     // with the cut. Form's state changes on a downbeat, so the lean starts there. Over the tuning's bars, or
     // its seconds with no bar heard (a bar of 0 would land it in one frame).
     const auto over = [&](Tune bars, Tune seconds) { return barKnown ? T[bars] * bar : T[seconds]; };
-    if (sound::dropped(f)) {
+    if (cue ? cue->drop : sound::dropped(f)) {
         lean_ = 0.0f;
     } else if (state == GEODE_SECTION_BUILD) {
         lean_ = std::min(1.0f, lean_ + dt / over(Tune::LeanInBars, Tune::LeanInSeconds));
@@ -599,7 +661,8 @@ void Director::step(const GeodeSoundFrame& f, const Emotion::State& heard, float
 
     // The song's arc: toward the level of Form's section state and the phrases heard, over the tuning's
     // bars (or seconds). Form's state and the phrase count change on downbeats; nothing else moves it.
-    const float arcTo = director::arcLevel(state, phrases_, T);
+    // With a song map the climb is the song's own: how near this section stands to its real peak.
+    const float arcTo = cue ? cue->arc : director::arcLevel(state, phrases_, T);
     const float arcStep = dt / over(Tune::ArcBars, Tune::ArcSeconds);
     arc_ = arc_ < arcTo ? std::min(arcTo, arc_ + arcStep) : std::max(arcTo, arc_ - arcStep);
 

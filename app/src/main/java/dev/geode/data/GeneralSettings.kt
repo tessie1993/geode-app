@@ -50,8 +50,10 @@ data class GeneralSettings(
      * until someone asks for them.
      */
     val uiSounds: Boolean = false,
-    /** Off: the accent stays the fallback #9CC7FF instead of following the visual's palette. */
+    /** Off: the accent is [accentColorArgb] instead of following the visual's palette. */
     val accentFollowsVisual: Boolean = true,
+    /** The user's own accent while [accentFollowsVisual] is off; null is the theme's light blue. */
+    val accentColorArgb: Int? = null,
     /** The app's own vibration on taps; the system's touch feedback switch still applies on top. */
     val haptics: Boolean = true,
     val tabLabels: TabLabels = TabLabels.AUTO,
@@ -99,6 +101,7 @@ object GeneralSettingsCodec : PrefsCodec<GeneralSettings> {
     internal const val KEY_AUTO_ENTER_PIP = "gui_pip_auto_enter"
     internal const val KEY_UI_SOUNDS = "gui_ui_sounds"
     internal const val KEY_ACCENT_FOLLOWS_VISUAL = "gui_accent_follows_visual"
+    internal const val KEY_ACCENT_COLOR = "gui_accent_color"
     internal const val KEY_HAPTICS = "gui_haptics"
     internal const val KEY_TAB_LABELS = "gui_tab_labels"
     internal const val KEY_SHOW_TIME_LEFT = "gui_show_time_left"
@@ -134,7 +137,7 @@ object GeneralSettingsCodec : PrefsCodec<GeneralSettings> {
         prefKeys(GeodePrefsFiles.GENERAL) {
             portable(PrefType.STRING, KEY_CORNER, KEY_TAB_LABELS, KEY_SCREEN_ROTATION, KEY_KNOB_SIZE)
             portable(PrefType.FLOAT, KEY_OPACITY, KEY_ACCENT, KEY_MINI_PLAYER_FADE, KEY_TEXT_SCALE)
-            portable(PrefType.INT, KEY_FONT_COLOR)
+            portable(PrefType.INT, KEY_FONT_COLOR, KEY_ACCENT_COLOR)
             portable(PrefType.BOOLEAN, KEY_AUTO_ENTER_PIP, KEY_UI_SOUNDS)
             portable(PrefType.BOOLEAN, KEY_ACCENT_FOLLOWS_VISUAL, KEY_HAPTICS, KEY_SHOW_TIME_LEFT)
             portable(PrefType.STRING, KEY_LIBRARY_START_TAB, KEY_LIBRARY_SORT, KEY_TRACK_TAP)
@@ -161,6 +164,7 @@ object GeneralSettingsCodec : PrefsCodec<GeneralSettings> {
             autoEnterPip = prefs.getBoolean(KEY_AUTO_ENTER_PIP, d.autoEnterPip),
             uiSounds = prefs.getBoolean(KEY_UI_SOUNDS, d.uiSounds),
             accentFollowsVisual = prefs.getBoolean(KEY_ACCENT_FOLLOWS_VISUAL, d.accentFollowsVisual),
+            accentColorArgb = if (prefs.contains(KEY_ACCENT_COLOR)) prefs.getInt(KEY_ACCENT_COLOR, 0) else null,
             haptics = prefs.getBoolean(KEY_HAPTICS, d.haptics),
             tabLabels = TabLabels.fromName(prefs.getString(KEY_TAB_LABELS, null)),
             showTimeLeft = prefs.getBoolean(KEY_SHOW_TIME_LEFT, d.showTimeLeft),
@@ -212,6 +216,8 @@ object GeneralSettingsCodec : PrefsCodec<GeneralSettings> {
             .remove(KEY_AUTO_ENTER_PIP_OFF_DEFAULT)
         val fontColor = value.fontColorArgb
         if (fontColor != null) editor.putInt(KEY_FONT_COLOR, fontColor) else editor.remove(KEY_FONT_COLOR)
+        val accent = value.accentColorArgb
+        if (accent != null) editor.putInt(KEY_ACCENT_COLOR, accent) else editor.remove(KEY_ACCENT_COLOR)
         RETIRED_THEME_KEYS.forEach { editor.remove(it) }
     }
 }

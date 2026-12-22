@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Videocam
@@ -56,7 +55,7 @@ import dev.geode.R
 import dev.geode.editor.ProjectId
 import dev.geode.export.StudioClips
 import dev.geode.geodeContainer
-import dev.geode.ui.theme.floatingGlass
+import dev.geode.ui.theme.canvasCard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -164,7 +163,7 @@ private fun MyVideoCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .floatingGlass()
+            .canvasCard(MaterialTheme.shapes.extraLarge)
             .clickable(
                 role = Role.Button,
                 onClickLabel = stringResource(R.string.my_videos_play),
@@ -225,7 +224,7 @@ private fun VideoThumbnail(uri: String) {
         Modifier
             .fillMaxWidth()
             .aspectRatio(16f / 9f)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {

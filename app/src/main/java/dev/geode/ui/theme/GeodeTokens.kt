@@ -142,11 +142,8 @@ object GeodeGlass {
             .copy(alpha = FILL_RAISED)
             .compositeOver(GeodeColors.Canvas.copy(alpha = MATTE_FILL_MIN).compositeOver(Color.White))
 
-    // The old crystal edge and sheen. Screens still on crystalPanel draw these until they are
-    // rebuilt on floatingGlass (wave 1, tier 3); new code must not use them.
+    /** The hairline round an outlined or tonal button (`CrystalButton`): white at this alpha. */
     const val EDGE = 0.12f
-    const val EDGE_SELECTED = 0.42f
-    const val SHEEN = 0.05f
 }
 
 /** Shadow depth of the floating glass. Soft and real: an ambient and a key shadow, no glow. */

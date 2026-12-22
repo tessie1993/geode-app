@@ -83,7 +83,7 @@ import dev.geode.pro.ProFeature
 import dev.geode.stage.StageView
 import dev.geode.ui.pro.PaywallViewModel
 import dev.geode.ui.theme.LocalGeodeMotion
-import dev.geode.ui.theme.floatingGlass
+import dev.geode.ui.theme.canvasCard
 import dev.geode.ui.tour.tourTarget
 import kotlinx.coroutines.launch
 
@@ -747,8 +747,7 @@ private fun RenderLengthGroup(
 }
 
 /**
- * A Render section: a Title Small heading on plain floating glass, the owner's look (no overline,
- * no glow). Settings keeps its own groups until 3B restyles them.
+ * A Render section: a Title Small heading on a plain card, the owner's look (no overline, no glow).
  */
 @Composable
 private fun RenderGroup(
@@ -758,7 +757,7 @@ private fun RenderGroup(
     Column(
         Modifier
             .fillMaxWidth()
-            .floatingGlass()
+            .canvasCard(MaterialTheme.shapes.extraLarge)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

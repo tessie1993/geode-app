@@ -33,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.R
 import dev.geode.export.ExportRun
 import dev.geode.model.TourSpot
+import dev.geode.ui.theme.canvasCard
 import dev.geode.ui.tour.tourTarget
 
 /**
@@ -57,7 +58,7 @@ internal fun RenderBar(
     Column(
         modifier
             .fillMaxWidth()
-            .crystalPanel(0.55f, MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.primary)
+            .canvasCard(MaterialTheme.shapes.large)
             .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),

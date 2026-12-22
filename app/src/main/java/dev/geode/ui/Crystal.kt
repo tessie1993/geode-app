@@ -2,12 +2,10 @@ package dev.geode.ui
 
 import android.graphics.Rect
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
@@ -18,9 +16,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -55,8 +51,8 @@ import dev.geode.ui.theme.televisionRipple
  * is now plain Material with the [GeodeColors]/[GeodeGlass] tokens.
  *
  * [accentSource] is the current visual's main colour, which the accent follows
- * ([dev.geode.ui.theme.VisualAccent]) unless [GeneralSettings.accentFollowsVisual] is off; null keeps the
- * fallback #9CC7FF. The motion scheme follows the system's "Remove animations" live, or the app's
+ * ([dev.geode.ui.theme.VisualAccent]) unless [GeneralSettings.accentFollowsVisual] is off, when it is the
+ * user's own ([accentSourceFor]); null keeps the fallback #9CC7FF. The motion scheme follows the system's "Remove animations" live, or the app's
  * own reduced-motion setting.
  */
 @Composable
@@ -67,7 +63,7 @@ internal fun CrystalMaterialTheme(
 ) {
     val fontColor = general.fontColorArgb?.let { Color(it) }?.takeIf { isReadableOnCanvas(it) }
     // ColorScheme has no equals and sits in a static local: a new one recomposes everything under the theme.
-    val schemeAccent = accentSource.takeIf { general.accentFollowsVisual }
+    val schemeAccent = accentSourceFor(general, accentSource)
     val scheme =
         remember(general.accentIntensity, fontColor, schemeAccent) {
             geodeColorScheme(
@@ -102,11 +98,6 @@ internal fun CrystalMaterialTheme(
         }
     }
 }
-
-fun crystalShardShape(
-    cut: Dp = 12.dp,
-    minor: Dp = 4.dp,
-): Shape = RoundedCornerShape(cut + minor)
 
 /** A small selection dot: the indicator under the selected tab and nav item. */
 @Composable
@@ -149,38 +140,6 @@ fun GlowTitle(
 ) {
     // Every top-level screen opens with this, so it is the heading TalkBack users jump between.
     Text(text, modifier.semantics { heading() }, style = style, color = MaterialTheme.colorScheme.onBackground)
-}
-
-/**
- * A glass panel: [tint] at [opacity] over whatever is behind it, a faint top sheen and a hairline
- * edge. [glow] tints the edge, [glowStrength] how visible it is; [prismatic] marks a selected
- * panel with a brighter edge.
- */
-fun Modifier.crystalPanel(
-    opacity: Float,
-    tint: Color,
-    glow: Color,
-    corner: Dp = 18.dp,
-    glowStrength: Float = 1f,
-    prismatic: Boolean = false,
-): Modifier {
-    val shape = RoundedCornerShape(corner)
-    val fill = tint.copy(alpha = opacity.coerceIn(0f, 1f))
-    val edge =
-        if (prismatic) {
-            glow.copy(alpha = GeodeGlass.EDGE_SELECTED)
-        } else {
-            Color.White.copy(alpha = (GeodeGlass.EDGE * glowStrength.coerceIn(0.4f, 1.4f)).coerceAtMost(1f))
-        }
-    return this
-        .clip(shape)
-        .background(fill)
-        .background(
-            Brush.verticalGradient(
-                0f to Color.White.copy(alpha = GeodeGlass.SHEEN),
-                0.5f to Color.Transparent,
-            ),
-        ).border(1.dp, edge, shape)
 }
 
 /**

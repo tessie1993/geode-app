@@ -1,6 +1,8 @@
 package dev.geode.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.FilterChip
@@ -9,9 +11,11 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -42,9 +46,9 @@ internal fun EqualizerCard(
 ) {
     val anyEffect = fx.available || fx.bassAvailable || fx.loudnessAvailable
     val title = stringResource(R.string.eq_title)
-    SettingsGroup(
-        title = title,
-        header = {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.bodyLarge)
             Switch(
                 checked = fx.enabled && anyEffect,
                 onCheckedChange = onEnabled,
@@ -52,15 +56,14 @@ internal fun EqualizerCard(
                 modifier = Modifier.semantics { contentDescription = title },
                 enabled = anyEffect,
             )
-        },
-    ) {
+        }
         if (!fx.attached) {
             Text(
                 stringResource(R.string.eq_no_session),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            return@SettingsGroup
+            return@Column
         }
         if (!anyEffect) {
             Text(
@@ -68,7 +71,7 @@ internal fun EqualizerCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            return@SettingsGroup
+            return@Column
         }
         Text(
             stringResource(R.string.audio_dsp_visuals_notice),

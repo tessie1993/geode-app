@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
@@ -90,6 +89,7 @@ import dev.geode.ui.theme.GeodeSpacing
 import dev.geode.ui.theme.LocalGeodeMotion
 import dev.geode.ui.theme.StoneIcon
 import dev.geode.ui.theme.StoneIconArt
+import dev.geode.ui.theme.canvasCard
 import dev.geode.ui.theme.selectedGlow
 
 @Composable
@@ -376,9 +376,6 @@ private val ICON_ROW_INSET = GeodeSpacing.XS
 /** Between cards, and between the blocks inside one. */
 private val CARD_GAP = GeodeSpacing.M
 
-private val CARD_SHAPE = RoundedCornerShape(GeodeRadius.ExtraLarge)
-private val TILE_SHAPE = RoundedCornerShape(GeodeRadius.Large)
-
 @Composable
 private fun PlayerHero(
     viewModel: PlayerViewModel,
@@ -405,8 +402,7 @@ private fun PlayerHero(
     Column(
         modifier
             .fillMaxWidth()
-            .clip(CARD_SHAPE)
-            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .canvasCard(MaterialTheme.shapes.extraLarge)
             .clickable(enabled = hasSource, onClick = onExpand)
             .padding(vertical = CARD_INSET),
         verticalArrangement = Arrangement.spacedBy(CARD_GAP),
@@ -569,7 +565,7 @@ private fun SceneChip(
 ) {
     Box(
         modifier
-            .clip(RoundedCornerShape(GeodeRadius.Medium))
+            .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .padding(horizontal = GeodeSpacing.S, vertical = GeodeSpacing.XS),
     ) {
@@ -607,8 +603,7 @@ private fun TransportCard(
     Column(
         modifier
             .fillMaxWidth()
-            .clip(CARD_SHAPE)
-            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .canvasCard(MaterialTheme.shapes.extraLarge)
             .padding(top = GeodeSpacing.S, bottom = GeodeSpacing.M),
     ) {
         // The bar keeps its 48 dp target; the times and A–B sit under the track, over the lower
@@ -703,8 +698,7 @@ private fun CollapsibleCard(
     Column(
         modifier
             .fillMaxWidth()
-            .clip(CARD_SHAPE)
-            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .canvasCard(MaterialTheme.shapes.extraLarge)
             .animateContentSize(motion.defaultSpatialSpec()),
     ) {
         Row(
@@ -948,8 +942,8 @@ private fun QuickActionShell(
         Modifier
             // A minimum, not a fixed width, so "Shuffle all" at 200% font wraps instead of "Shu…".
             .widthIn(min = 84.dp, max = 120.dp)
-            .selectedGlow(active, TILE_SHAPE)
-            .clip(TILE_SHAPE)
+            .selectedGlow(active, MaterialTheme.shapes.large)
+            .clip(MaterialTheme.shapes.large)
             // On reads from the fill as well as the tint, not from colour alone; off is a step above
             // the card, so the tile has an edge.
             .background(if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest)

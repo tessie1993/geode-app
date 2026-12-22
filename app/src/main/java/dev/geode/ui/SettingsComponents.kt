@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -48,17 +47,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import dev.geode.R
-import dev.geode.ui.theme.GeodeRadius
 import dev.geode.ui.theme.GeodeSpacing
 import dev.geode.ui.theme.LocalGeodeMotion
 import dev.geode.ui.theme.StoneIcon
-import dev.geode.ui.theme.floatingGlass
+import dev.geode.ui.theme.canvasCard
 import dev.geode.ui.theme.selectedGlow
 
 // The building blocks of Settings, in the pattern of the new Customize (CustomizePanel): a list
 // of groups, a group's page with ← its title and ‹ › to the groups beside it, a Basics card that is
 // always open, then sections that drop open below it, several at once. The cards are Customize's
-// own look (floating glass on the canvas, the accent glow when open, the ▾ that turns over), so
+// own look (a card on the canvas, its corners from the Look setting, the accent glow when open, the ▾ that turns over), so
 // Settings and Customize read as one app. The rows are the standard Android settings row: icon,
 // title, one-line summary (prior art: #265's SettingsComponents, reused for its rows only).
 
@@ -69,8 +67,6 @@ internal val SettingsMaxWidth = 600.dp
 private const val DISABLED_ALPHA = 0.38f
 
 private const val HALF_TURN = 180f
-
-private val SETTINGS_CARD_ELEVATION = 4.dp
 
 private val SETTINGS_CARD_HEADER_HEIGHT = 56.dp
 
@@ -234,11 +230,11 @@ internal fun SettingsGroupHeader(
 /** Basics: the card at the top of every group, always open, never collapsible. */
 @Composable
 internal fun SettingsBasicsCard(content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(GeodeRadius.Large)
+    val shape = MaterialTheme.shapes.large
     Column(
         Modifier
             .fillMaxWidth()
-            .floatingGlass(shape = shape, elevation = SETTINGS_CARD_ELEVATION)
+            .canvasCard(shape)
             .padding(horizontal = GeodeSpacing.L, vertical = GeodeSpacing.M),
         verticalArrangement = Arrangement.spacedBy(GeodeSpacing.S),
     ) {
@@ -263,14 +259,14 @@ internal fun SettingsSectionCard(
 ) {
     val motion = LocalGeodeMotion.current
     val turn by animateFloatAsState(if (expanded) HALF_TURN else 0f, motion.fastSpatialSpec(), label = "section chevron")
-    val shape = RoundedCornerShape(GeodeRadius.Large)
+    val shape = MaterialTheme.shapes.large
     val stateText = stringResource(if (expanded) R.string.customize_card_expanded else R.string.customize_card_collapsed)
     val actionText = stringResource(if (expanded) R.string.customize_card_collapse else R.string.customize_card_expand)
     Column(
         modifier
             .fillMaxWidth()
             .selectedGlow(expanded, shape)
-            .floatingGlass(shape = shape, elevation = SETTINGS_CARD_ELEVATION)
+            .canvasCard(shape)
             .animateContentSize(motion.defaultSpatialSpec()),
     ) {
         Row(

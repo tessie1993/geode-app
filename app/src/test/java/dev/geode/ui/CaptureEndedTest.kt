@@ -37,4 +37,16 @@ class CaptureEndedTest {
         assertNull(ended.stopped().ended)
         assertFalse(ExternalAudioState().holdsSource)
     }
+
+    // The player's own play must win over a capture still being opened off the main thread.
+    @Test
+    fun anOpeningCaptureHoldsTheSoundAndItsEndingLeavesNoWait() {
+        val opening = ExternalAudioState(awaitingConsent = true, opening = true)
+        assertTrue(opening.holdsSource)
+        for (after in listOf(opening.stopped(), opening.ended(null))) {
+            assertFalse(after.holdsSource)
+            assertFalse(after.awaitingConsent)
+        }
+        assertTrue(running.copy(awaitingConsent = true).ended(CaptureEnd.SYSTEM).awaitingConsent)
+    }
 }

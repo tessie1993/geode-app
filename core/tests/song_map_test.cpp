@@ -324,6 +324,15 @@ void testClock() {
     const auto later = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
     const songmap::Now n = songmap::live(later);
     check(n.map == map && std::fabs(n.ms - 2000.0) < 100.0, "the position runs on at the player's speed");
+    songmap::setTrack("content://a");
+    songmap::setLive(map);
+    songmap::tell(1000.0, true, 1.0f);
+    songmap::setTrack("content://a");
+    check(songmap::live().map == map && songmap::live().ms >= 1000.0, "a seek in the same song keeps its map");
+    songmap::setTrack("content://b");
+    songmap::tell(0.0, true, 1.0f);
+    check(songmap::live().map == nullptr, "the next song's place is never read in the last song's map");
+    songmap::setLive(map);
     songmap::tell(1000.0, false, 1.0f);
     check(songmap::live(later).ms == 1000.0, "and stands while paused");
     songmap::setLive(nullptr);

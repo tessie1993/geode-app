@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Android 12+. <cloud-backup> is the same shape as backup_rules.xml: keep
-     user-authored data, drop the crash file and "analysis" (the Auto
+     user-authored data, drop the crash file and "song-maps" (the Auto
      Director's analysed songs, SongAnalyser: made again from the tracks when missing).
      <device-transfer> is deliberately NOT - see its own comment below.
      BackupRulesCoverageTest pins both, and the difference between them. -->
@@ -8,7 +8,7 @@
     <cloud-backup>
         <exclude
             domain="file"
-            path="analysis" />
+            path="song-maps" />
         <exclude
             domain="file"
             path="crash-latest.txt" />

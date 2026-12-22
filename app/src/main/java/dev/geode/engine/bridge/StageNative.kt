@@ -245,7 +245,7 @@ object StageNative {
     /** Closes the tee on the stage thread and tells the session; a stage's end does the same. */
     external fun stageRecordStop(stage: Long)
 
-    /** True when no tee is open or waiting to open (always for a stage that is gone): the recorder and session may be freed. */
+    /** True when no tee is open or waiting to open (a gone stage may still hold one): the recorder and session may be freed. */
     external fun stageRecordClosed(stage: Long): Boolean
 
     /** Asks the next frame for a still; [FRAME_STILL_READY] says when it waits. */

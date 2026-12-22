@@ -708,6 +708,32 @@ void aSynchronousRedrawThatCannotDrawIsAcknowledgedAtOnce() {
     check(waits.port.redrawSequence == 5, "which the vsync brings");
 }
 
+// Red against: a redraw taken in the same batch as the mode that stops the pacing being left to a paced frame that
+// never comes: nothing drew it and nothing acknowledged it, so the shell's main thread slept its whole wait.
+void aSynchronousRedrawTakenAsThePacingStopsIsAnswered() {
+    Rig r;
+    r.show();
+    int frames = r.client->frames;
+    r.core.apply(command(kStageMode, static_cast<int32_t>(RunMode::Stopped)), r.now);
+    r.core.apply(command(kStageSize, 2340, 1080), r.now);
+    r.core.apply(command(kStageRedrawSync, 0, 0, 0.0f, 0.0f, 8), r.now);
+    r.core.step(r.now);
+    check(r.port.redrawSequence == 8 && r.port.redrawAppliedCalls == 1, "a redraw taken with the stop is acknowledged in that turn");
+    check(r.client->frames == frames + 1 && r.client->width == 2340, "after its one frame, at the new size, as a stage already stopped draws it");
+    check(!r.port.pacing && r.core.waitMs(r.now) == -1, "and the stage sleeps");
+
+    // The other order: the stop comes after the redraw, before the vsync the redraw was left to.
+    Rig later;
+    later.show();
+    later.client->nextEvents = kFrameNothingNew;
+    later.turns(1);
+    later.send(command(kStageRedrawSync, 0, 0, 0.0f, 0.0f, 9));
+    check(later.port.redrawSequence == 0, "a redraw left to the next vsync waits for it");
+    frames = later.client->frames;
+    later.send(command(kStageMode, static_cast<int32_t>(RunMode::Stopped)));
+    check(later.port.redrawSequence == 9, "and is acknowledged when the pacing stops before that vsync: no frame will come");
+}
+
 void endsOutOfTurn() {
     Rig r;
     r.show();
@@ -743,6 +769,7 @@ int main() {
     aWindowIsAcknowledgedBeforeTheClientOrAFrame();
     aSynchronousRedrawIsAcknowledgedAfterItsFrame();
     aSynchronousRedrawThatCannotDrawIsAcknowledgedAtOnce();
+    aSynchronousRedrawTakenAsThePacingStopsIsAnswered();
     aFailedSwapOfAStillFrameIsDrawnAgain();
     endsOutOfTurn();
     if (failures) {

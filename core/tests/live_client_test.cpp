@@ -5,7 +5,7 @@
 // until polled (an error text only when it differs, director moments summed,
 // the liquid mode, a still, asked for again when it could not be read); a transition's warm-up waits for a
 // context; a tee opens on the stage thread, fails without a context, and closes exactly once, on its stop or on
-// the stage's release; nothing is queued after the release, and a renderer released is no longer handed to other
+// the stage's release, and is held for as long as a stage destroyed inside a frame may still close it; nothing is queued after the release, and a renderer released is no longer handed to other
 // threads. A look's parts: core/tests/look_snapshot_test.cpp.
 #include <chrono>
 #include <cstdint>
@@ -71,7 +71,10 @@ public:
         return s_.teeOpens;
     }
     void recordFailed(const RecordAsk&) override { s_.fails++; }
-    void recordStop(const RecordAsk&) override { s_.stops++; }
+    void recordStop(const RecordAsk& ask) override {
+        s_.stops++;
+        if (ask.session) *static_cast<int*>(ask.session) += 1;  // as the tee's end is told to the session
+    }
     std::string error() override { return s_.error; }
     int takeDirectorMoments() override {
         const int n = s_.moments;
@@ -276,6 +279,45 @@ void aCallIsNotMadeToWaitForTheRelease() {
     check(answered && !call.get(), "a call that comes while the renderer is freed is turned away, not made to wait for it");
 }
 
+// Red against: a stage that is gone always answering that its recording is closed. Destroy left its thread inside a
+// frame; the recorder's owner freed the session, and that thread then told the freed session its tee was closed.
+void aStageDestroyedInsideAFrameStillHoldsItsRecording() {
+    Seen seen;
+    std::promise<void> entered, finish;
+    seen.during = [&] {
+        entered.set_value();
+        finish.get_future().wait();
+    };
+    RetiredClients retired;
+    check(retired.recordClosed(), "with no stage gone nothing is held");
+    auto session = std::make_unique<int>(0);
+    auto client = std::make_shared<LiveClient>(std::make_unique<Viz>(seen));
+    RecordAsk ask;
+    ask.session = session.get();
+    client->recordStart(std::move(ask));
+    std::thread stage([held = client] {
+        held->frame(60.0f, 60.0f);
+        held->release(true);
+    });
+    entered.get_future().wait();
+    client->recordStop();
+    retired.add(client);  // geode_stage_destroy, whose wait then ran out
+    client.reset();
+    const bool freedEarly = retired.recordClosed();
+    check(!freedEarly, "a stage gone but still in its frame holds its recorder and session");
+    if (freedEarly) session.reset();  // what the owner does with that answer
+
+    retired.add(std::make_shared<LiveClient>(std::make_unique<Viz>(seen)));
+    check(!retired.recordClosed(), "and a later stage's end does not hide it");
+    finish.set_value();
+    // The owner's poll, against the thread's release: it frees the session the moment the answer turns.
+    while (!retired.recordClosed()) std::this_thread::yield();
+    check(!session || *session == 1, "it answers closed only once the session was told");
+    session.reset();
+    stage.join();
+    check(retired.recordClosed(), "and stays closed when the thread has ended");
+}
+
 }  // namespace
 
 int main() {
@@ -287,6 +329,7 @@ int main() {
     aLostContextEndsTheRecording();
     releases();
     aCallIsNotMadeToWaitForTheRelease();
+    aStageDestroyedInsideAFrameStillHoldsItsRecording();
     if (failures) {
         std::fprintf(stderr, "%d live client check(s) failed\n", failures);
         return 1;

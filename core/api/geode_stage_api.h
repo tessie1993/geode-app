@@ -132,8 +132,9 @@ GEODE_API int      geode_stage_record_start(geode_stage*, geode_recorder* record
 /* Closes the tee on the stage thread and tells the session; the stage's release does the same for a tee left
    open, so no recording waits on a stage that is gone. */
 GEODE_API void     geode_stage_record_stop(geode_stage*);
-/* 1 when no tee is open or waiting to open (always for a stage that is gone): the recorder and its session
-   may be freed. */
+/* 1 when no tee is open or waiting to open: the recorder and its session may be freed. A stage that is gone (any
+   handle not a live stage's, NULL too) answers for all that are: 0 while one that outlived destroy's wait has yet to
+   release its tee. One wedged for good never does, so the caller bounds its polling and then frees neither. */
 GEODE_API int      geode_stage_record_closed(const geode_stage*);
 
 /* What frames reported, kept until read. The texts answer their length and copy at most capacity - 1 bytes

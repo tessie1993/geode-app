@@ -6,6 +6,7 @@
 
 #include "audio/ingest/PcmRing.hpp"
 #include "audio/ingest/SnapshotStitch.hpp"
+#include "sound/PlayerSignals.hpp"
 
 struct geode_playout;
 
@@ -25,6 +26,8 @@ struct geode_pcm_ring {
     // the player). Set on the main thread, read once per frame on each render thread.
     mutable std::mutex layerLock{};
     std::shared_ptr<const geode::audio::ingest::PcmRing> layer{};
+    // The layer is the mic's ring, whose source is on only while the mic runs. Under layerLock.
+    bool layerIsMic = false;
     // geode_pcm_ring_set_snapshots: the writes are a capture's snapshots, stitched onto the capture clock.
     // Writer thread only, like the writes.
     std::unique_ptr<geode::audio::ingest::SnapshotStitch> snapshots{};
@@ -48,6 +51,16 @@ struct geode_pcm_ring {
 
     std::shared_ptr<const geode::audio::ingest::PcmRing> layerRing() const {
         std::lock_guard<std::mutex> lock(layerLock);
+        return layer;
+    }
+
+    // The layer a renderer mixes in now: none while its source is off. The mic's stays layered for the process, so
+    // the mic turns on and off with nothing to set here; counted as heard while off, it would keep every renderer on
+    // an analysis of its own instead of the ring's shared one. MicInput says when the mic runs, a headset's reopen
+    // included. The ring itself is never let go here, so a renderer still mixing it is safe.
+    std::shared_ptr<const geode::audio::ingest::PcmRing> heardLayer() const {
+        std::lock_guard<std::mutex> lock(layerLock);
+        if (layerIsMic && geode::sound::player::micSource() == geode::sound::player::GainSource::kNone) return nullptr;
         return layer;
     }
 };

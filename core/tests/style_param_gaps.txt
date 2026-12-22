@@ -93,7 +93,6 @@ gyroid_cavern: midGain
 hexgrid: midGain
 hollow_bone: midGain
 hollow_cave: midGain
-hollow_sinew: midGain
 life_bug: midGain
 life_coral: midGain
 life_gyre: midGain

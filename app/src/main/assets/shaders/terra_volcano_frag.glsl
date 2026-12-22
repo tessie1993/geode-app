@@ -14,51 +14,57 @@ out vec4 fragColor;
 //#include lib_terra
 
 // Terrain Volcano: THE FURNACE TEMPLE. Inside the mountain stands a temple nobody built, and over its lake of
-// lava hangs what lives there: a body of black glass and fire that has no fixed shape. One looks in from
-// a passage in the wall: the passage's own carving near by, the being in the middle over its altar, the apse with
-// its lava falls behind it, and over the broken roof an eclipse in the smoke.
+// lava turns a cut stone of black glass and fire that has no fixed shape: octahedron, cube, dodecahedron and rhombic
+// dodecahedron pass into one another, and through their faces one sees the fractal they are cut from. One looks in
+// from a passage in the wall: the passage's own carving near by, the stone in the middle over its altar, the apse
+// with its lava falls behind it, and over the broken roof a snowflake standing before the sun.
 //
-// THE FRACTALS are two, and unlike each other on purpose. The being is a Julia set of the quaternions, z -> z*z + c in
-// four dimensions, of which one sees a slice: c and the slice glide, so it flows from shape to shape through shapes
-// that have no name. At c = 0 the set is a plain ball, so a build can close it to an egg and the drop hatch it.
+// THE FRACTALS are two, and unlike each other on purpose. The stone is a quaternion Julia set, z -> z*z + c in four
+// dimensions, seen in a slice, behind the mirrors of a polyhedron (mirror()) and cut to that polyhedron's faces (solid()).
+// Constant, slice, mirrors and solid all glide, so it flows from form to form. At c = 0 the set is a plain ball, so a
+// build can close it to a smooth crystal and the drop break it open.
 // The temple is a limit set in the Kleinian way: a box fold and a sphere inversion, over and over, which leaves
 // columns, domes and tracery at every scale; the hall is cut out of it, and its fold is what the space knobs bend.
 //
 // THE MARCH is one loop. A ray that meets the lake is turned round and goes on, so the reflection costs only the
-// steps it takes. The being is only computed inside a ball round it, the temple's folds drop out with distance.
+// steps it takes. The stone is only computed inside a ball round it, the temple's folds drop out with distance.
 //
 // ---- audio ------------------------------------------------------------------
 //
-//   kick      a ring of heat runs out from the being over the lake and up the temple's seams; the body swells
+//   kick      a ring of heat runs out from the stone over the lake and up the temple's seams; the body swells
 //   snare     the crust splits: for a moment more fire than glass shows; lightning in the smoke
 //   bass      the lake's level and glow, and the falls' weight
-//   mid       how far the being's constant swings, so singing makes it writhe
+//   mid       turns the set behind its mirrors, so singing makes the facets run
 //   spectrum  the seams of the temple light band by band from the floor to the roof
 //   hats      sparks
-//   phrase    the being goes on to its next kind of shape
-//   build up  it closes to a black egg; then with every bar it strains into another kind of shape and further, the lava
+//   phrase    the stone goes on to its next solid and its next set
+//   build up  it closes to a smooth crystal; then with every bar it becomes another solid, opened further, the lava
 //             climbs over the altar, the carving grows out of the apse and the fire turns from orange to plasma
 //   bar       the viewer moves on round the hall, now high, now low, now nearer
-//   drop      it hatches: the full shape, larger than the hall can hold, and every fall pours
+//   drop      it breaks open: the full fractal, larger than before, and every fall pours
 //
 // ---- controls ---------------------------------------------------------------
 //
-//   k0 PULSE    Heartbeat      how hard the kick swells the being and sends its ring of heat out
+//   k0 PULSE    Heartbeat      how hard the kick swells the stone and sends its ring of heat out
 //   k1 TEXTURE  Carving        from smooth melted rock to the finest temple tracery
-//   k2 FLOW     Restlessness   from a being that holds still to one that writhes and never settles
+//   k2 FLOW     Tumbling       from a stone that holds its form to one that twists and never settles
 //   k3 TONE     Fire Colour    from cold blue sulphur fire through orange to violet plasma
-//   k4 BUILD    Hatching       from a closed black egg to the being fully unfolded
-//   k5 SPACE    Hall Size      from a tight chapel round it to a cathedral with the being far off
-// Complexity (uMorph) folds the temple finer; Chaos (uWarp, uTurbulence, uTwist) bends and wrings the being; Energy
-// (uIntensity) scales every reaction; Spawn hatches; Fractal splits the being's skin again; Front and Back layer move
+//   k4 BUILD    Crystal Bloom  from a closed smooth crystal to the fractal fully unfolded
+//   k5 SPACE    Hall Size      from a tight chapel round it to a cathedral with the stone far off
+// Complexity (uMorph) folds the temple finer; Chaos (uWarp, uTurbulence, uTwist) bends and wrings the stone; Energy
+// (uIntensity) scales every reaction; Spawn opens it; Fractal inlays its skin again; Front and Back layer move
 // the passage and the apse; a birth is a bubble of lava. Detail sets steps and folds.
 
 float gClock;
 float gLake;       // the lava's level: it climbs in a build
-vec4 gC;           // the being's constant
+vec4 gC;           // the set's constant
 float gSlice;
 float gBody;       // its size
 mat3 gPose;
+mat3 gInner;       // how the set stands inside its mirrors
+vec4 gSolid;
+float gCut;        // how far out the solid's faces lie
+float gFacet;      // how strong the mirrors are
 float gWring;
 vec3 gFold;        // the temple's box
 float gInv;
@@ -70,17 +76,42 @@ float gTall;
 vec2 gAim;         // from the middle to the viewer
 float gRough;
 float gProud;      // how far the apse's carving grows out of the wall
-/** What the last map() was nearest to: 0 temple, 1 the being. And their traps. */
+/** What the last map() was nearest to: 0 temple, 1 the stone. And their traps. */
 float gKind;
 vec4 gTrap;
 
-/** The being: distance to a Julia set of the quaternions, seen in one slice. */
-float being(vec3 p) {
+/** Which solid the body is cut to: octahedron, cube, dodecahedron, rhombic dodecahedron, weighed by gSolid. */
+float solid(vec3 p) {
+    vec3 a = abs(p);
+    float d = 0.0;
+    if (gSolid.x > 0.0) d += gSolid.x * dot(a, vec3(0.57735)) * 1.12;
+    if (gSolid.y > 0.0) d += gSolid.y * max(a.x, max(a.y, a.z)) * 1.18;
+    if (gSolid.z > 0.0) d += gSolid.z * max(dot(a.xy, vec2(0.85065, 0.52573)), max(dot(a.yz, vec2(0.85065, 0.52573)), dot(a.zx, vec2(0.85065, 0.52573))));
+    if (gSolid.w > 0.0) d += gSolid.w * max(a.x + a.y, max(a.y + a.z, a.z + a.x)) * 0.70711 * 1.04;
+    return d;
+}
+
+/** A mirror that fades in: at m = 0 it is not there, on the way it presses space flat, which never lengthens a step. */
+vec3 mirror(vec3 p, vec3 n, float m) {
+    return p - 2.0 * m * min(dot(p, n), 0.0) * n;
+}
+
+/** The body: distance to a Julia set of the quaternions, seen in one slice. */
+float stone(vec3 p) {
     vec3 q = gPose * p / gBody;
+    float cutTo = solid(q) - gCut;
     float a = gWring * q.y;
     float ca = cos(a);
     float sa = sin(a);
     q.xz = mat2(ca, -sa, sa, ca) * q.xz;
+    // The mirrors of the cube, and of the icosahedron beyond them: the set takes on the solid's own symmetry.
+    q = mirror(q, vec3(1.0, 0.0, 0.0), gFacet);
+    q = mirror(q, vec3(0.0, 1.0, 0.0), gFacet);
+    q = mirror(q, vec3(0.0, 0.0, 1.0), gFacet);
+    q = mirror(q, vec3(-0.5, -0.809017, 0.309017), gFacet * gSolid.z);
+    q = mirror(q, vec3(0.70711, -0.70711, 0.0), gFacet * (1.0 - gSolid.z));
+    q = mirror(q, vec3(0.0, 0.70711, -0.70711), gFacet * (1.0 - gSolid.z));
+    q = gInner * q;
     vec4 z = vec4(q, gSlice);
     float r2 = dot(z, z);
     float dz = 1.0;
@@ -93,7 +124,8 @@ float being(vec3 p) {
         if (r2 > 24.0) break;
     }
     gTrap = trap;
-    return 0.25 * log(max(r2, 1.0001)) * sqrt(r2 / max(dz, 1e-6)) * gBody;
+    // Where the solid's face cuts through the set one sees its inside, as a stone is cut.
+    return max(0.25 * log(max(r2, 1.0001)) * sqrt(r2 / max(dz, 1e-6)), cutTo * 0.84) * gBody;
 }
 
 /** The temple before the hall is cut from it: box fold, sphere inversion, turned inside out by a negative scale. */
@@ -134,17 +166,21 @@ float map(vec3 p, float t) {
     if (rock < 0.95) {
         // Only near the cut face is the carving worth its folds.
         int n = gFolds - (t > 5.0 ? 2 : (t > 2.5 ? 1 : 0));
-        float carve = temple(vec3(abs(p.x), p.yz) * 0.62, n) / 0.62;
+        // Seven bays round the hall, mirrored at their piers, and the piers wind up the wall: nothing in it stands upright.
+        float bay = TERRA_TAU / 7.0;
+        float way = atan(p.x, -p.z) + 0.24 * p.y;
+        way = abs(mod(way + 0.5 * bay, bay) - 0.5 * bay);
+        float carve = temple(vec3(r * sin(way), p.y, r * cos(way)) * 0.62, n) / 0.74;
         trap = gTrap;
         // Tracery stands free before a wall that its own traps carve in relief.
-        d = min(smax(rock - 0.15 - gProud * smoothstep(0.3, -1.0, e.y), carve, 0.05), rock + 0.42 - gRough * min(trap.w, 1.0));
+        d = min(smax(rock - 0.15 - gProud * smoothstep(0.3, -1.0, e.y), carve, 0.05), rock + 0.42 - gRough * min(0.55 * (trap.x + trap.y) + 0.4 * trap.z, 1.0));
     }
     // The roof is broken open.
     d = max(d, p.y - gTall - 0.5 * sin(p.x * 1.7 + 0.6) * cos(p.z * 1.3) - 0.18 * sin(p.x * 5.0 + p.z * 3.0) + 0.45 * min(trap.y, 0.8) - 0.15);
     gKind = 0.0;
     float ball = length(p) - gBody * 1.55;
     if (ball < d) {
-        float b = ball > 0.25 ? ball : being(p);
+        float b = ball > 0.25 ? ball : stone(p);
         if (ball > 0.25) gTrap = vec4(1.0);
         if (b < d) {
             d = b;
@@ -168,6 +204,21 @@ vec3 fire(float h) {
 /** Thin film on black glass. */
 vec3 film(float x) {
     return 0.5 + 0.5 * cos(TERRA_TAU * (x + vec3(0.0, 0.33, 0.67)));
+}
+
+/** Gold wire let into the facets: mirrors, a step and a turn, five times. The distance to the nearest wire. */
+float inlay(vec3 q) {
+    float sc = 1.0;
+    float d = 1e3;
+    for (int i = 0; i < 5; i++) {
+        q = abs(q) - vec3(0.52, 0.40, 0.30);
+        q.xy = mat2(0.8, 0.6, -0.6, 0.8) * q.xy;
+        q.yz = mat2(0.9211, 0.3894, -0.3894, 0.9211) * q.yz;
+        d = min(d, min(abs(q.x), abs(q.z)) / sc);
+        q *= 1.75;
+        sc *= 1.75;
+    }
+    return d;
 }
 
 void main() {
@@ -204,23 +255,26 @@ void main() {
 
     gLake = -1.55 + 0.085 * swell + 0.04 * bass;
 
-    // ---- the being ----
-    // Four kinds of shape it goes between, all with a body and not dust.
+    // ---- the stone ----
+    // Four sets it goes between, all with a body and not dust, one to a solid.
     vec4 K[4] = vec4[4](vec4(-0.20, 0.60, 0.20, 0.20), vec4(-1.0, 0.20, 0.03, 0.0), vec4(-0.162, 0.163, 0.560, -0.399), vec4(-0.08, 0.05, -0.80, -0.025));
     float ph = SND_PHRASE_INDEX + smoothstep(0.0, 0.5, SND_PHRASE_PHASE) + 0.05 * gClock + climb;
     int k0 = int(mod(floor(ph), 4.0));
     float f = fract(ph);
     f = f * f * (3.0 - 2.0 * f);
     vec4 c = mix(K[k0], K[(k0 + 1) & 3], f);
+    gSolid = vec4(0.0);
+    gSolid[k0] = 1.0 - f;
+    gSolid[(k0 + 1) & 3] += f;
     // Half way between two kinds it would be nearly a ball: it keeps its size of constant instead.
     c *= mix(length(K[k0]), length(K[(k0 + 1) & 3]), f) / max(length(c), 0.2);
     float writhe = kRest * kRest * 4.0;
-    c += (0.045 * min(writhe, 1.0) + 0.050 * max(writhe - 1.0, 0.0)) * (0.7 + 1.2 * mid) * vec4(sin(gClock * 0.41), sin(gClock * 0.53 + 1.0), sin(gClock * 0.37 + 2.0), sin(gClock * 0.29 + 4.0));
+    c += (0.045 * min(writhe, 1.0) + 0.022 * max(writhe - 1.0, 0.0)) * (0.7 + 1.2 * mid) * vec4(sin(gClock * 0.41), sin(gClock * 0.53 + 1.0), sin(gClock * 0.37 + 2.0), sin(gClock * 0.29 + 4.0));
     c += 0.10 * uWarp * vec4(sin(gClock * 0.9), cos(gClock * 0.7), sin(gClock * 1.1), 0.0);
-    float hatch = clamp((0.86 + 0.14 * drop) * (1.0 - shut) + shut * min(0.16 * stage, 0.85) + 1.7 * min(kHatch - 0.5, 0.0) + 0.56 * max(kHatch - 0.5, 0.0) + 0.24 * uSpawn, 0.0, 1.24);
+    float hatch = clamp((0.86 + 0.14 * drop) * (1.0 - shut) + shut * min(0.16 * stage, 0.85) + 1.7 * min(kHatch - 0.5, 0.0) + 0.24 * max(kHatch - 0.5, 0.0) + 0.12 * uSpawn, 0.0, 1.12);
     gC = c * hatch;
     gSlice = 0.10 * sin(gClock * 0.23) * writhe + 0.07 * kick * beatK * hatch;
-    gBody = (0.92 + 0.10 * bass + 0.34 * drop + 0.50 * max(kHatch - 0.5, 0.0) - 0.12 * shut + 0.045 * swell) * (1.0 + 0.055 * kick * beatK);
+    gBody = (0.80 + 0.10 * bass + 0.34 * drop + 0.50 * max(kHatch - 0.5, 0.0) - 0.12 * shut + 0.045 * swell) * (1.0 + 0.055 * kick * beatK);
     gWring = 0.9 * uTwist + 0.35 * uTurbulence * sin(gClock * 0.6) + 3.4 * max(kRest - 0.5, 0.0) * sin(gClock * 0.33 + 0.9);
     float a = gClock * 0.24 + 0.4 * sin(gClock * 0.1);
     float b = 0.5 * sin(gClock * 0.17) + 0.6 + 0.5 * swell;
@@ -230,12 +284,20 @@ void main() {
     float sb = sin(b);
     gPose = mat3(ca, 0.0, -sa, 0.0, 1.0, 0.0, sa, 0.0, ca) * mat3(cb, sb, 0.0, -sb, cb, 0.0, 0.0, 0.0, 1.0);
 
+    // Its mirrors never leave, they only weaken; its faces close in when it is shut and ride out in the drop.
+    gFacet = 0.86 + 0.14 * sin(gClock * 0.19 + 1.0);
+    gCut = mix(1.02 + 0.16 * sin(gClock * 0.31) + 0.10 * mid, 0.80 + 0.05 * stage * (1.0 - 0.06 * stage), shut) + 0.22 * drop + 0.30 * (kHatch - 0.5);
+    float g = 0.17 * gClock * (0.4 + 1.2 * kRest) + 0.7 * mid;
+    float cg = cos(g);
+    float sg = sin(g);
+    gInner = mat3(cg, sg, 0.0, -sg, cg, 0.0, 0.0, 0.0, 1.0) * mat3(1.0, 0.0, 0.0, 0.0, 0.8, 0.6, 0.0, -0.6, 0.8);
+
     // ---- the temple ----
     float melt = sin(gClock * 0.071);
     gFold = vec3(1.0 + 0.05 * melt, 1.0 + 0.06 * sin(gClock * 0.053 + 2.0), 1.0);
     gInv = 1.0 + 0.08 * sin(gClock * 0.043 + 1.0) + 0.10 * uMorph;
     gRough = mix(0.0, 0.22, smoothstep(0.0, 0.5, kCarve));
-    // In a build the carving grows out of the walls towards the egg.
+    // In a build the carving grows out of the walls towards the crystal.
     gProud = 0.55 * shut * (1.0 - 0.45 * kick);
     gScale = -1.88 + 0.07 * sin(gClock * 0.061) - 0.10 * uMorph + 0.07 * shut;
     gFolds = clamp(int(2.0 + 6.0 * kCarve + 1.5 * uMorph), 2, uSteps < 60.0 ? 5 : 8);
@@ -373,7 +435,7 @@ void main() {
             ao = ao * ao * 0.8 + 0.2;
             float edge = pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 3.0);
             vec3 rf = reflect(rd, n);
-            // The lake lights everything from below, the being from the middle, the eclipse from above.
+            // The lake lights everything from below, the stone from the middle, the eclipse from above.
             float up = clamp(p.y - gLake, 0.0, 6.0);
             float below = (0.5 - 0.5 * n.y) * exp(-up * 0.55);
             float r = length(p);
@@ -381,7 +443,7 @@ void main() {
             if (kind > 0.5) {
                 // Black glass over fire: where the orbit came near a plane the crust is thin.
                 float thin = min(trap.x, trap.y * 0.8);
-                float split = 0.009 + 0.07 * snare + 0.022 * kick * beatK + 0.010 * bass + 0.012 * shut + 0.012 * drop;
+                float split = 0.009 + 0.07 * snare + 0.022 * kick * beatK + 0.010 * bass + 0.012 * shut + 0.004 * drop;
                 float vein = 1.0 - smoothstep(split * 0.25, split, thin);
                 float deep = smoothstep(0.22, 0.0, trap.z);
                 vec3 skin = film(0.9 * sqrt(trap.z) + 0.35 * trap.w + 0.5 * edge + 0.02 * gClock);
@@ -390,10 +452,22 @@ void main() {
                 float spec = pow(max(dot(rf, normalize(vec3(0.3, 0.95, 0.3))), 0.0), 40.0);
                 skin = mix(skin * skin, vec3(0.10, 0.45, 0.95) * skin, 0.45) * 1.35;
                 here = skin * (0.07 + 0.50 * key * ao + 1.3 * edge) * vec3(0.75, 0.80, 1.0);
+                // Engraved contours of the orbit, two pitches, drifting: the set's own shape drawn on every facet.
+                float vq = sqrt(trap.z) + 0.6 * trap.w;
+                float fine = smoothstep(0.012, 0.003, e);
+                float line = abs(fract(vq * 7.0 - 0.10 * gClock) - 0.5) * 2.0;
+                float hair = abs(fract(vq * 29.0 + 0.16 * gClock) - 0.5) * 2.0;
+                here *= 0.62 + 0.55 * smoothstep(0.15, 0.55, line) + 0.22 * hair * fine;
+                here += film(vq * 1.6 + 0.35 * dot(n, vec3(0.6, 0.7, 0.4)) - 0.04 * gClock) * smoothstep(0.16, 0.0, line) * (0.30 + 0.5 * hat);
+                float wire = inlay(gPose * p / gBody * 1.25) * gBody;
+                here = mix(here, mix(here, vec3(1.0, 0.62, 0.22), 0.7) * (0.35 + 0.9 * key + 1.2 * spec + 0.8 * edge) + film(vq + 0.5) * 0.10, (1.0 - smoothstep(0.004, 0.004 + 1.6 * e, wire)) * smoothstep(0.014, 0.004, e) * 0.9);
+                // On open fire the wires stand dark, like leading in a window.
+                here *= 1.0 - 0.35 * vein * (1.0 - smoothstep(0.006, 0.006 + 2.0 * e, wire)) * smoothstep(0.014, 0.004, e);
+                here *= 0.75 + 0.25 * smoothstep(0.0, 0.05, wire);
                 here += gFireA * below * 0.7;
                 here += vec3(0.8, 0.9, 1.0) * spec * 0.8;
                 float flow = terraNoise(vec2(trap.w * 9.0 - gClock * 0.6, trap.z * 7.0 + 3.0));
-                here = mix(here, fire((0.18 + 0.75 * flow) * (0.35 + 0.65 * vein) * heat + 0.35 * deep * flow), clamp(vein * 0.95 + 0.35 * deep, 0.0, 1.0));
+                here = mix(here, fire((0.18 + 0.75 * flow) * (0.35 + 0.65 * vein) * heat + 0.35 * deep * flow) * (0.30 + 0.85 * smoothstep(0.10, 0.65, line)) * (1.0 - 0.6 * (1.0 - smoothstep(0.006, 0.006 + 2.0 * e, wire))), clamp(vein * 0.95 + 0.22 * deep, 0.0, 1.0));
                 if (uFractal > 0.0) {
                     float again = 0.5 + 0.5 * sin(60.0 * thin + 18.0 * trap.w);
                     here = mix(here, here * 0.35 + film(trap.w * 3.0) * 0.8 * again, 0.8 * clamp(uFractal, 0.0, 1.0) * smoothstep(0.02, 0.004, e));
@@ -403,15 +477,15 @@ void main() {
                 float close = smoothstep(gHall - 0.2, gHall + 0.7, length(p.xz)) * step(0.0, dot(p.xz, gAim));
                 float leaf = smoothstep(0.30, 0.06, trap.y);
                 // Not on the hall's own mirror, which would draw one straight line down everything.
-                float seam = smoothstep(0.045, 0.0, min(trap.x + 0.2 * smoothstep(0.14, 0.03, abs(p.x)), trap.z)) * (1.0 - 0.85 * close);
-                vec3 stone = mix(vec3(0.050, 0.075, 0.150), terraPal(0.55 + 0.25 * trap.w) * 0.36, 0.35);
-                stone = mix(stone, 0.30 * film(0.9 * trap.w + 0.5 * trap.y + 0.12 * p.y + 0.55), 0.55);
-                stone = mix(stone, vec3(0.95, 0.60, 0.22), leaf * 0.65);
+                float seam = smoothstep(0.045, 0.0, min(trap.x + 0.2, trap.z)) * (1.0 - 0.85 * close);
+                vec3 rock = mix(vec3(0.050, 0.075, 0.150), terraPal(0.55 + 0.4 * trap.y) * 0.36, 0.35);
+                rock = mix(rock, 0.30 * film(0.55 * trap.x - 0.45 * trap.z + 0.5 * trap.y + 0.22 * p.y + 0.55), 0.55);
+                rock = mix(rock, vec3(0.95, 0.60, 0.22), leaf * 0.65);
                 float band = clamp(sndSpectrum(clamp(0.05 + up / (gTall + 1.5) * 0.85, 0.0, 1.0)) * energy, 0.0, 1.2);
-                vec3 toBeing = -p / max(r, 0.01);
-                float lamp = max(dot(n, toBeing), 0.0) * (1.6 - 0.9 * shut) / (0.4 + 0.42 * r * r) * (1.0 - 0.80 * close);
-                here = stone * ao * (gFireB * lamp * 1.9 + gFireA * below * 2.3 * heat * (1.0 - 0.6 * close) + vec3(0.30, 0.50, 1.10) * (0.30 + 0.78 * max(n.y, 0.0)) * smoothstep(-1.2, 2.2, p.y) * 3.2);
-                here += stone * pow(max(dot(rf, toBeing), 0.0), 12.0) * gFireB * 1.6 / (0.5 + 0.3 * r * r);
+                vec3 toStone = -p / max(r, 0.01);
+                float lamp = max(dot(n, toStone), 0.0) * (1.6 - 0.9 * shut) / (0.4 + 0.42 * r * r) * (1.0 - 0.80 * close);
+                here = rock * ao * (gFireB * lamp * 1.9 + gFireA * below * 2.3 * heat * (1.0 - 0.6 * close) + vec3(0.30, 0.50, 1.10) * (0.30 + 0.78 * max(n.y, 0.0)) * smoothstep(-1.2, 2.2, p.y) * 3.2);
+                here += rock * pow(max(dot(rf, toStone), 0.0), 12.0) * gFireB * 1.6 / (0.5 + 0.3 * r * r);
                 here += fire(0.35 + 0.5 * band) * seam * (0.08 + 0.80 * band * band + 0.9 * wave) * 0.9;
                 here += film(0.4 * trap.w + 0.1 * way) * edge * 0.10;
                 // The falls: two, of unlike width, down the apse; and one thin one by the passage.
@@ -439,17 +513,33 @@ void main() {
             here += vec3(0.8, 0.85, 1.0) * terraStars(s, 0.012) * smoothstep(0.6, 0.3, puff);
             vec3 sunAt = normalize(-fw * vec3(-1.0, 0.0, -1.0) + vec3(0.0, 0.62, 0.0) + rt * 0.10);
             float m = length(s - sunAt);
-            float disc = m - 0.105;
+            // What stands before the sun is a snowflake (Koch), slowly turning, its points folded in and out.
+            vec2 e = vec2(dot(s - sunAt, rt), s.y - sunAt.y);
+            float turn = atan(e.y, e.x) + 0.11 * gClock;
+            float third = TERRA_TAU / 6.0;
+            turn = mod(turn + 0.5 * third, third) - 0.5 * third;
+            float size = 0.082;
+            e = vec2(m * sin(turn), m * cos(turn) - size) / (1.1547 * size);
+            float sc = 1.1547 * size;
+            float bend = 0.45 + 0.07 * sin(gClock * 0.23) - 0.10 * bass;
+            for (int i = 0; i < 4; i++) {
+                e = vec2(3.0 * abs(e.x) - 0.5, 3.0 * e.y);
+                sc /= 3.0;
+                vec2 v = vec2(-cos(bend), sin(bend));
+                e -= 2.0 * max(dot(e, v), 0.0) * v;
+                e.x -= 0.5;
+            }
+            float disc = e.y * sc;
             float ray = 0.6 + 0.4 * sin(atan(dot(s - sunAt, rt), s.y - sunAt.y) * 9.0 + 2.0 * puff + gClock * 0.2);
             here *= smoothstep(-0.004, 0.004, disc);
-            here += (gFireB + 0.4) * (exp(-abs(disc) * 60.0) * 0.9 + step(0.0, disc) * exp(-disc * 9.0) * 0.40 * ray) * (0.8 + 0.4 * drop);
+            here += (gFireB + 0.4) * (exp(-abs(disc) * 90.0) * 0.9 + step(0.0, disc) * exp(-max(m - 1.25 * size, 0.0) * 9.0) * 0.40 * ray) * (0.8 + 0.4 * drop);
             // Lightning, one stroke at a time.
             float x = dot(s, rt) - 0.32 * (SND_SNARE_TOGGLE > 0.5 ? 1.0 : -1.0) - 0.10 * (terraNoise(vec2(s.y * 9.0, floor(gSong.beats))) - 0.5) - 0.05 * (terraNoise(vec2(s.y * 31.0, floor(gSong.beats) + 7.0)) - 0.5);
             here += vec3(0.75, 0.80, 1.0) * snare * (exp(-abs(x) * 260.0) * 1.2 + exp(-abs(x) * 14.0) * 0.16) * smoothstep(0.75, 0.35, s.y);
         }
         col += carry * here;
     }
-    // The being's own light in the air round it.
+    // The stone's own light in the air round it.
     col += carry * gFireA * exp(-halo * 7.0) * (0.16 + 0.22 * kick * beatK + 0.10 * drop) * (kind > 0.5 && hit ? 0.25 : 1.0) * (halo < 50.0 ? 1.0 : 0.0);
     // Sparks go up.
     col += fire(0.8) * terraMotes(uv, gClock * 0.5, vec2(0.06, -0.26), 0.10) * (0.12 + 0.8 * hat + 0.3 * drop) * 0.7;

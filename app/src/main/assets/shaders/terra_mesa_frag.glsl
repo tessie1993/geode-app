@@ -13,17 +13,17 @@ out vec4 fragColor;
 //#include lib_scene_grade
 //#include lib_terra
 
-// Terrain Mesa: THE MESA THAT IS A SPIRIT. A shadow box of seventeen sheets of cut paper, every one a different
-// drawing: a lace proscenium, an agave, a branching candelabra, a feathered serpent in a river, a stepped town,
-// hills, and behind them a table mountain that is not one. Its strata are plates of a sleeping thunder spirit:
-// they melt from ledges to mask, crown and wings and back. Behind it two fractal rose windows turn, lamp-lit.
+// Terrain Mesa: THE PAPER FLOWER THEATRE. A shadow box of seventeen sheets of cut paper, every one a different
+// drawing: a lace proscenium, an agave, a branching candelabra, a ribbon that is the song's waveform, a stepped town,
+// hills, and behind them a table mountain whose five strata melt into a flower of nested fractal rosettes and
+// back. Three snowflakes hang over it and two rose windows turn behind, lamp-lit.
 //
-// THE FRACTAL is one family of plane maps, all of them conformal: fold into a box by mirrors, step aside, turn, and
-// inside a circle turn the plane inside out (lace()). Repeated five times it makes Kleinian lace. Because
-// every step keeps angles, a distance to a folded line divided by the stretch so far is a true distance, so
-// every strut comes out the same width of paper at every scale, and what is too small to cut closes by itself.
-// The branching things (tree()) are mirror folds alone. The constants of both glide, so the lace crawls from
-// one figure into the next without ever being cut anew.
+// THE FRACTAL: plane mirror folds, cut in paper. The flower's sheets are four figures that pass into one another
+// (figure()): feathers with rosettes at their tips, Koch snowflakes (flake()), wreaths of branching trees (tree()) and
+// star polygons nested in their own corners. The lace round and behind it is Kleinian (lace()): fold into a box, step
+// aside, turn, and inside a circle turn the plane inside out. Every step keeps angles, so a distance divided by
+// the stretch so far is a true one, every strut comes out the same width of paper at every scale, and what is too
+// small to cut closes by itself. All constants glide: nothing is ever cut anew.
 //
 // THE SPACE is not marched. A sheet is one division by its depth and one 2D distance (sheetAt), front to back;
 // its cut edge is the same distance read a paper's thickness further on, and its shadow that of the three
@@ -31,19 +31,20 @@ out vec4 fragColor;
 //
 // ---- audio ------------------------------------------------------------------
 //
-//   spectrum  each feather of the three fans is a band and grows by it; the hills are bands too
+//   spectrum  each rosette is a band and grows by it; the hills are bands too
 //   kick      a push starts at the back sheet and travels to the front, each sheet jumping at the viewer in turn
-//   snare     a paper lightning bolt drops behind the spirit, and the lace pinches shut
+//   snare     a paper lightning bolt drops behind the flower, and the lace pinches shut
 //   hats      gold foil along the cuts glints
-//   bass      breathes the space between the sheets; mid makes the serpent swim and the spirit sing
+//   bass      breathes the space between the sheets; mid makes the ribbon swim and bends the branches and the
+//             snowflakes' points
 //   chroma    the twelve windows of the town
-//   beat      the rose windows click round, one against the other
-//   phrase    the lace glides to its next figure and the papers to their next colours
-//   build up  a stage to a bar, the papers changing colour with each: the box is pressed and the spirit folds back to
-//             a mountain; the rose windows rise over it; the mountain is cut through to lace; the spirit stands up in
-//             the lace with its wings shut; the seams burn. All the while the camera closes in
+//   beat      rosettes and rose windows click round, each against the next
+//   phrase    every rosette passes into its next figure, the lace and the papers' colours with it
+//   build up  a stage to a bar, the colours and figures turning over with each: the box is pressed and the flower folds
+//             back to a mountain; the rose windows rise over it; the mountain is cut through to lace; a half-shut flower
+//             of other figures stands up in the lace; it strains open. All the while the camera closes in
 //   bar       the camera takes a new place
-//   drop      it springs open: the arch flies past the viewer, the wings stand up over the whole sky
+//   drop      it springs open: the arch flies past the viewer, the flower opens over the whole sky in new figures
 //
 // ---- controls ---------------------------------------------------------------
 //
@@ -51,22 +52,23 @@ out vec4 fragColor;
 //   k1 TEXTURE  Lace Detail   from plain solid paper to the finest fractal lace
 //   k2 FLOW     Paper Wind    from still sheets to sheets that wave and wring like cloth
 //   k3 TONE     Lantern Glow  from pale paper lit from the front to neon paper lit from behind
-//   k4 BUILD    Spirit Wings  from a plain table mountain to the spirit with its wings wide open
+//   k4 BUILD    Paper Bloom   from a plain table mountain to the fractal flower wide open
 //   k5 SPACE    Box Depth     from a flat print to a deep tunnel of sheets
 // Complexity (uMorph) prints finer lace on every sheet, Fractal cuts the mountain through with it; Chaos (uWarp, uTurbulence, uTwist) waves and wrings; Energy
-// (uIntensity) scales every reaction; Spawn opens the wings; Front and Back layer pull the arch and the rose
+// (uIntensity) scales every reaction; Spawn opens the flower; Front and Back layer pull the arch and the rose
 // windows; a birth is a paper lantern let go. Detail sets the lace's folds and the shadows.
 
 #define MB_SHEETS 17
-/** Sheet of the spirit's mask; its plates are this one and the four behind it. */
-#define MB_MASK 7
+/** The flower's front sheet; it is this one and the four behind it. */
+#define MB_FLOWER 7
 #define MB_ROSE 14
 
 float gClock;
 float gH;          // half the frame's height, in the drawing's units
 float gW;          // half its width
-float gWake;       // 0 a mountain, 1 the spirit
-float gSpread;     // the wings' opening
+float gWake;       // 0 a mountain, 1 the flower
+float gFig;        // which of the four figures its sheets show
+float gSpread;     // how far it is open
 float gBolt;
 float gPinch;
 float gSing;
@@ -78,7 +80,7 @@ int gFolds;
 vec3 gLaceA;       // step aside (x), turn (y), circle (z), at this moment of the song
 float gSway;
 float gRise;       // how much larger the rose windows have grown in a build
-float gPierce;     // Fractal: how far the spirit's plates are cut through
+float gPierce;     // Fractal: how far the flower's plates are cut through
 float gSlide;      // the strata slipping past one another in a build
 
 /** What the last sheetAt was looking at: a coordinate for the print, a hue, and the emission. */
@@ -148,20 +150,59 @@ float box(vec2 p, vec2 b) {
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
 }
 
-/** One fan of the wings, for x > 0: n feathers from the shoulder, `reach` long. */
-float fan(vec2 q, float n, float reach, float from, float to, float skip) {
-    q -= vec2(0.10, 0.02);
-    float r = max(length(q), 1e-3);
-    float a = atan(q.x, q.y);          // 0 is straight up, quarter turn is out
-    float x = (a - from) / (to - from) * n;
-    float i = clamp(floor(x), 0.0, n - 1.0);
-    float across = (x - i - 0.5) / n * (to - from) * r;
-    float f = (i + 0.5) / n;
-    float len = reach * (0.70 + 0.38 * sin(3.0 * f + 0.5)) * (1.0 + 0.30 * sndSpectrum(0.06 + 0.8 * f + skip));
-    float wide = 0.60 * abs(to - from) / n * min(r, 0.75 * len) * smoothstep(0.0, 0.22 * len, len - r);
-    gQ = vec2(across, r - len);
-    gHue = 0.09 * i + 0.4 * r;
-    return max((abs(across) - wide) * 0.92, r - len);
+/** Koch's edge folded round an n-gon of apothem a: a snowflake whose bumps lean by `lean`. */
+float flake(vec2 p, float n, float a, float lean, int folds) {
+    vec2 q = fold(p, n, 0.0);
+    float len = 2.0 * a * tan(0.5 * TERRA_TAU / n);
+    vec2 e = vec2(q.y, q.x - a) / len;
+    float sc = len;
+    vec2 m = vec2(-cos(lean), sin(lean));
+    for (int i = 0; i < 4; i++) {
+        if (i >= folds) break;
+        e = vec2(3.0 * abs(e.x) - 0.5, 3.0 * e.y);
+        sc /= 3.0;
+        e -= 2.0 * max(dot(e, m), 0.0) * m;
+        e.x -= 0.5;
+    }
+    return e.y * sc * 0.85;
+}
+
+/** One of four figures of a rosette, reaching about to radius 1. n: its count; w: the figure; j: the sheet. */
+float figure(int w, vec2 p, float n, float j, int folds) {
+    vec2 q = fold(p, n, 0.0);
+    if (w == 0) {
+        // Feathers: a long and a short leaf in turn, each tip carrying a small rosette of its own.
+        float r = length(q);
+        vec2 tip = fold(q - vec2(0.83, 0.0), 5.0, 0.0);
+        float wide = 1.05 * r * tan(0.5 * TERRA_TAU / n) * smoothstep(0.98, 0.45, r) + 0.012;
+        float leaf = max(abs(q.y) - min(wide, 0.17), q.x - 0.96) * 0.85;
+        vec2 h = fold(p, n, 0.5 * TERRA_TAU / n);
+        float low = max(abs(h.y) - 0.11 * smoothstep(0.80, 0.35, h.x), h.x - 0.78) * 0.85;
+        float bud = max(abs(tip.y) - 0.055 * smoothstep(0.17, 0.05, tip.x), tip.x - 0.17);
+        // Barbs, slit from the edge inwards.
+        float slit = 0.010 - abs(fract((q.x + 0.9 * abs(q.y)) * 11.0) - 0.5) / 11.0;
+        leaf = max(leaf, min(slit, abs(q.y) * -1.0 + wide + 0.2) - 0.25 * step(abs(q.y), 0.030));
+        return min(min(leaf, low), min(bud, dot(q, vec2(0.62, 0.785)) - 0.17));
+    }
+    if (w == 1) return flake(rot2(0.2 * j) * p, n > 8.5 ? 5.0 : 6.0 - step(6.5, n) * 3.0, n > 6.5 && n < 8.5 ? 0.50 : 0.66, 0.5235988 + 0.16 * gSing, folds);
+    if (w == 2) {
+        // A wreath of branching trees grown from a small star.
+        float t = tree(vec2(q.y, q.x - 0.10), 0.36, 0.050, 0.55, 0.52 + 0.14 * gSing, 0.68, folds + 2);
+        return min(t, flake(p, 5.0, 0.22, 0.52, 2));
+    }
+    // Star polygons nested in star polygons: the same outline again at every corner, a third the size.
+    float d = 1e3;
+    float sc = 1.0;
+    float size = 0.70;
+    for (int i = 0; i < 4; i++) {
+        if (i >= folds) break;
+        float edge = dot(q, vec2(0.9397, 0.3420)) - 0.86 * size;
+        d = min(d, (abs(edge) - 0.045) * sc);
+        d = min(d, (max(abs(q.y) - 0.020, edge)) * sc);
+        q = fold(q - vec2(size, 0.0), n, 0.0) / 0.42;
+        sc *= 0.42;
+    }
+    return d;
 }
 
 /** A stratum of the mountain: a ledge with a notched, sagging rim. */
@@ -172,27 +213,11 @@ float tier(vec2 p, float half2, float top) {
     return max(side * 0.95, p.y - top - 0.6 * rim);
 }
 
-/** The mask, about its brow: cheeks, a long beak, shut lids, painted tears and a mouth that sings. */
-float mask(vec2 q) {
-    float plate = smin(length(vec2(q.x, (q.y - 0.10) * 0.82)) - 0.27, length(vec2(q.x * 1.15, (q.y + 0.17) * 0.75)) - 0.17, 0.12);
-    plate = smin(plate, box(rot2(0.42) * (q - vec2(0.22, 0.30)), vec2(0.13, 0.035)) - 0.02, 0.05);
-    vec2 e = q - vec2(0.125, 0.10);
-    float lid = abs(e.y + 2.6 * e.x * e.x - 0.02 + 0.10 * e.x) - 0.011;
-    lid = max(lid, abs(e.x) - 0.085);
-    float lid2 = max(abs(e.y + 2.2 * e.x * e.x - 0.085) - 0.007, abs(e.x) - 0.10);
-    float mouth = length(vec2(q.x * 0.75, q.y + 0.21)) - 0.022 - 0.050 * gSing;
-    float nose = max(q.x - 0.012 - 0.10 * clamp(0.08 - q.y, 0.0, 0.2), abs(q.y + 0.02) - 0.13);
-    nose = abs(nose) - 0.006;
-    float tears = max(abs(q.x - 0.125 + 0.03 * sin(q.y * 30.0)) - 0.007, abs(q.y + 0.08) - 0.075);
-    return max(plate, -min(min(min(lid, lid2), mouth), min(nose, tears)));
-}
-
 /** Sheet k at p: the distance to its edge, negative on the paper. */
 float sheetAt(vec2 p, int k, bool fine) {
     float base = -0.62 * gH;           // where the ground of the scene is
     vec2 m = vec2(abs(p.x), p.y);
-    vec2 h = p - vec2(0.0, 0.10 * gH); // the spirit's own place
-    vec2 hm = vec2(abs(h.x), h.y);
+    vec2 h = p - vec2(0.0, 0.10 * gH); // the flower's own place
     gQ = p;
     gHue = 0.0;
     gLit = 0.0;
@@ -231,23 +256,17 @@ float sheetAt(vec2 p, int k, bool fine) {
         return d;
     }
     if (k == 3) {
-        // The feathered serpent: a wave that swims, thick at the neck, with a head and a plumed back.
+        // The river's ribbon: the song's own waveform laid along a wave, thicker down its length, scalloped by folds.
         float x = p.x + 0.10 * gW;
         float ph = 4.2 * x - gClock * 0.9 - gSwim;
-        float y = base + 0.02 + 0.13 * sin(ph) + 0.03 * sin(2.0 * ph + 1.0);
+        float along = clamp(0.5 + 0.5 * p.x / gW, 0.0, 1.0);
+        float y = base + 0.02 + 0.13 * sin(ph) + 0.03 * sin(2.0 * ph + 1.0) + 0.07 * sndWave(along) * uSoundDrive;
         float slope = 0.546 * cos(ph);
         float dy = (p.y - y) / sqrt(1.0 + slope * slope);
-        float along = clamp((x + 0.95 * gW) / (1.75 * gW), 0.0, 1.0);
-        float r = 0.016 + 0.075 * smoothstep(0.0, 0.8, along);
-        float plume = 0.045 * abs(sin(ph * 5.0)) * step(0.0, dy) * smoothstep(0.1, 0.5, along);
-        d = max(abs(dy) - r - plume, max(-x - 0.95 * gW, x - 0.80 * gW));
-        vec2 q = p - vec2(0.72 * gW, y + 0.03);
-        q = rot2(-0.45 * cos(ph)) * q;
-        float jaw = 0.05 + 0.06 * gSing;
-        float head = min(length(vec2(q.x * 0.62, q.y - 0.03)) - 0.105, max(length(vec2(q.x * 0.55 - 0.03, q.y + jaw)) - 0.06, -0.2 + q.x));
-        head = min(head, tree(rot2(0.9) * (q - vec2(-0.04, 0.09)), 0.10, 0.018, 0.6, 0.5, 0.75, 4));
-        head = max(head, 0.020 - length(q - vec2(0.03, 0.055)));
-        d = smin(d, head, 0.04);
+        float r = 0.030 + 0.045 * along;
+        float saw = abs(fract(ph * 1.6) - 0.5);
+        float teeth = 0.075 * abs(saw - 0.25 + 0.5 * abs(fract(ph * 4.8) - 0.5));
+        d = (abs(dy) - r - teeth) * 0.8;
         gQ = vec2(ph / 4.2, dy);
         gHue = 0.7 * along;
         return d;
@@ -272,7 +291,7 @@ float sheetAt(vec2 p, int k, bool fine) {
         if (n >= 0.0 && n < 12.0) {
             float note = clamp(sndChroma(n) * uSoundDrive, 0.0, 1.0);
             vec2 q = vec2((fract(w.x) - 0.5) * gW / 6.0, (w.y) * 0.2 - 0.02);
-            float arch = max(length(vec2(q.x, max(q.y, 0.0))) - 0.030 - 0.018 * note, -q.y - 0.05);
+            float arch = 0.75 * (abs(q.x) + 0.7 * abs(q.y - 0.01) - 0.040 - 0.026 * note);
             d = max(d, -arch);
             gLit = note * smoothstep(0.10, 0.0, arch);
         }
@@ -285,9 +304,9 @@ float sheetAt(vec2 p, int k, bool fine) {
         gHue = 0.6 * p.y;
         return d * 0.8;
     }
-    if (k <= MB_MASK + 4) {
-        // The mountain and the spirit are the same five sheets, each somewhere between a ledge and a plate.
-        int j = k - MB_MASK;
+    if (k <= MB_FLOWER + 4) {
+        // The mountain and the flower are the same five sheets, each somewhere between a ledge and a rosette.
+        int j = k - MB_FLOWER;
         float fj = float(j);
         float late = clamp(gWake * 1.6 - 0.15 * fj, 0.0, 1.0);
         late = late * late * (3.0 - 2.0 * late);
@@ -295,38 +314,32 @@ float sheetAt(vec2 p, int k, bool fine) {
         float rock = tier(p + vec2(gSlide * ((j & 1) == 0 ? 1.0 : -1.0), 0.4 * abs(gSlide) * fj * 0.2), gW * (0.86 - 0.115 * fj), top);
         float s;
         float unit = min(gW, 1.35);
-        vec2 q = hm / unit;
-        if (j == 0) {
-            // The mask: brow, cheeks, a long beak; lids shut, and a mouth that sings.
-            s = mask(q);
-        } else if (j == 1) {
-            // The skull behind it, and a crown that branches.
-            s = smin(length(vec2(q.x, (q.y - 0.06) * 0.86)) - 0.33, (mask((q + vec2(0.0, 0.60)) / 0.62)) * 0.62, 0.05);
-            vec2 c = q - vec2(0.0, 0.30);
-            float crown = tree(c, 0.21, 0.026, 0.4, 0.55 + 0.10 * sin(gClock * 0.31) + 0.12 * gSing, 0.76, fine ? 6 : 4);
-            float horn = tree(rot2(0.75) * (q - vec2(0.18, 0.26)), 0.20, 0.034, 0.0, 0.70 - 0.08 * sin(gClock * 0.27), 0.66, fine ? 5 : 3);
-            s = smin(s, min(crown, horn), 0.03);
-        } else {
-            // Three fans, the longest at the back; the tail is the last one's.
-            float fold2 = mix(0.55, 1.0, gSpread);
-            float reach = (j == 2 ? 0.62 : (j == 3 ? 0.98 : 1.34)) * mix(0.62, 1.0, gSpread) * (gH > 1.6 ? 1.0 : 0.85);
-            float from = (j == 2 ? 0.55 : (j == 3 ? 0.38 : 0.16)) + 0.05 * sin(gClock * 0.6 + fj) * (1.0 + gSway);
-            s = fan(q, float(4 + 2 * j) - 1.0, reach, from, from + (2.05 - 0.12 * fj) * fold2, 0.05 * fj);
-            vec2 b = q + vec2(0.0, 0.45);
-            float chest = max(length(b * vec2(1.0, 0.62)) - 0.24 - 0.05 * fj, -b.y - 0.5);
-            if (chest < s) {
-                s = chest;
-                gQ = b;
-                gHue = 1.3 * length(b * vec2(1.0, 0.62));
-            }
+        // Five rosettes, small before large, turning against one another; each shows another of the four figures,
+        // and all of them pass on to their next one together.
+        float reach = (0.40 + 0.235 * fj + 0.02 * fj * fj) * mix(0.62, 1.0, gSpread) * (gH > 1.6 ? 1.0 : 0.85);
+        reach *= 1.0 + 0.16 * sndSpectrum(0.08 + 0.18 * fj);
+        float way = (j & 1) == 0 ? 1.0 : -1.0;
+        float n = j == 0 ? 6.0 : (j == 1 ? 9.0 : (j == 2 ? 7.0 : (j == 3 ? 12.0 : 10.0)));
+        float turn = way * (0.10 * gClock + gTick * TERRA_TAU / n * 0.5) + 0.05 * gSway * fj;
+        vec2 q = rot2(turn) * h / (unit * reach);
+        float at = gFig + 1.0 * fj;
+        int w = int(floor(at)) & 3;
+        float f = smoothstep(0.0, 1.0, at - floor(at));
+        s = 0.0;
+        for (int i = 0; i < 2; i++) {
+            float part = i == 0 ? 1.0 - f : f;
+            if (part > 0.002) s += part * figure((w + i) & 3, q, n, fj, fine ? min(gFolds, 4) : 2);
         }
+        s = (s - 0.10 * f * (1.0 - f)) * reach;
+        gQ = fold(q, n, 0.0);
+        gHue = 0.55 * length(q);
         float hue = gHue;
         vec2 qq = gQ;
         d = mix(rock, s * unit, late);
         // Half way, the one leaks into the other instead of both fading.
         d -= 0.10 * late * (1.0 - late);
         gHue = mix(p.y * 0.9, hue + 0.13 * fj, late);
-        gQ = mix(p, late > 0.5 && j > 1 ? qq : h, late);
+        gQ = mix(p, late > 0.5 ? qq : h, late);
         if (gPierce > 0.0) {
             // Fractal: the plates themselves become lace, and what is behind shows through.
             vec2 l = lace(p * 1.05 + 0.45 * fj, gLaceA, 0.12, folds);
@@ -336,19 +349,14 @@ float sheetAt(vec2 p, int k, bool fine) {
         return max(d, base - 0.1 - p.y);
     }
     if (k == 12) {
-        // Low clouds in scrolls, and the bolt.
-        vec2 q = vec2(p.x + 0.06 * gClock, p.y - 0.52 * gH);
-        float c = floor(q.x / 1.3 + 0.5);
-        q.x -= 1.3 * c;
-        q.y -= 0.35 * (terraRand(c, 8.0) - 0.5);
-        // A bank of curls: each round carries two smaller ones.
-        float sc = 1.0;
-        q.y += 0.10;
-        for (int i = 0; i < 5; i++) {
-            d = min(d, (length(q * vec2(0.8, 1.0)) - 0.17) * sc);
-            q = rot2(-0.35) * (vec2(abs(q.x), q.y) - vec2(0.19, 0.055)) / 0.70;
-            sc *= 0.70;
-        }
+        // Three snowflakes hang in the sky, no two of a kind, and the bolt.
+        vec2 q = p - vec2(-0.66 * gW, 0.60 * gH + 0.03 * sin(gClock * 0.5));
+        d = flake(rot2(0.21 * gClock) * q, 4.0, 0.115, 0.5235988 + 0.2 * sin(gClock * 0.4), 4);
+        q = p - vec2(0.70 * gW, 0.50 * gH - 0.04 * sin(gClock * 0.4));
+        d = min(d, flake(rot2(-0.17 * gClock) * q, 3.0, 0.105, 0.5235988, 4));
+        q = p - vec2(0.36 * gW, 0.80 * gH + 0.03 * sin(gClock * 0.3 + 2.0));
+        d = min(d, flake(rot2(0.13 * gClock) * q, 5.0, 0.075, 0.42, 3));
+        gQ = p * 2.0;
         float side = SND_SNARE_TOGGLE > 0.5 ? 1.0 : -1.0;
         float y = p.y / gH;
         float zig = 0.52 * gW * side + 0.17 * (abs(fract(y * 2.6 + 0.2) * 2.0 - 1.0) - 0.5) * (1.0 + 0.5 * side) + 0.05 * (abs(fract(y * 7.1) * 2.0 - 1.0) - 0.5);
@@ -420,7 +428,7 @@ void main() {
     float kLace = terraKnobN(1);
     float kWind = terraKnobN(2);
     float kGlow = terraKnobN(3);
-    float kWings = terraKnobN(4);
+    float kBloom = terraKnobN(4);
     float kDeep = terraKnobN(5);
     float thump = kPulse * kPulse * 4.0;      // 0, 1 at rest, 4
     float kick = clamp(SND_KICK_ENV * drive, 0.0, 1.2);
@@ -442,7 +450,7 @@ void main() {
     if (state == 3.0) shut = 1.0 - smoothstep(0.0, 0.3, into);
     float dawn = smoothstep(1.0, 2.0, stage);       // second bar: the rose windows rise
     float thread = smoothstep(2.0, 3.0, stage);     // third: the mountain is cut to lace
-    float ghost = smoothstep(3.0, 4.0, stage);      // fourth: the spirit stands up in it, wings shut
+    float ghost = smoothstep(3.0, 4.0, stage);      // fourth: the flower stands up in it, still half shut
     float drop = state == 3.0 ? smoothstep(0.0, 0.8, into) : (state == 4.0 ? 1.0 - gSong.calm : 0.0);
     float ring = state == 3.0 ? exp(-2.0 * into) * sin(into * 8.0) : 0.0;
 
@@ -451,10 +459,11 @@ void main() {
     gW = unit * ratio.x;
     gH = unit;
     // The mountain dreams: in a verse it half wakes and settles again, over some twenty seconds.
-    float dream = 0.58 + 0.42 * sin(gClock * 0.29 + 3.23);
-    float wake = mix(dream, 1.0, drop) * (1.0 - smoothstep(0.0, 0.8, shut)) + 0.95 * ghost + (kWings - 0.5) * 2.0 * (1.0 - 0.7 * shut);
+    float dream = 0.82 + 0.26 * sin(gClock * 0.29 + 3.23);
+    float wake = mix(dream, 1.0, drop) * (1.0 - smoothstep(0.0, 0.8, shut)) + 0.95 * ghost + (kBloom - 0.5) * 2.0 * (1.0 - 0.7 * shut);
     gWake = clamp(max(wake, uSpawn), 0.0, 1.0);
-    gSpread = clamp(0.38 + 0.2 * bass + 0.62 * drop + 0.4 * ring + 0.10 * kick * thump + 0.9 * (kWings - 0.5) + 0.5 * uSpawn - 0.25 * ghost + 0.10 * max(stage - 4.0, 0.0), 0.0, 1.25);
+    gSpread = clamp(0.38 + 0.2 * bass + 0.62 * drop + 0.4 * ring + 0.10 * kick * thump + 0.9 * (kBloom - 0.5) + 0.5 * uSpawn - 0.25 * ghost + 0.10 * max(stage - 4.0, 0.0), 0.0, 1.25);
+    gFig = mod(SND_PHRASE_INDEX, 64.0) + smoothstep(0.0, 0.25, SND_PHRASE_PHASE) + climb;
     gBolt = smoothstep(0.05, 0.75, snare);
     gPinch = 0.05 * snare;
     gSing = clamp(mid, 0.0, 1.0);
@@ -512,7 +521,7 @@ void main() {
         float away = fk - pulseAt;
         float jump = thump * kick * (0.42 * exp(-0.22 * away * away) + 0.05) * (1.0 - 0.7 * shut);
         jump += k == 0 ? 0.5 * uFrontLayer : (k >= MB_ROSE ? 0.5 * uBackLayer : 0.0);
-        // Held about the spirit's own sheet, whatever the depth.
+        // Held about the flower's own sheet, whatever the depth.
         float s0 = (eye + z - jump) / (eye + rest) * mix(1.0, (eye + 1.26) / (eye + 9.0 * gap * open), 0.75 - 0.45 * shut);
         // The dolly passes the near sheets first.
         s0 *= 1.0 - dolly * exp(-0.22 * fk);
@@ -568,15 +577,17 @@ void main() {
         float vein = 0.0;
         float seam = 0.0;
         if (!rose && gOpen > 0.0) {
-            float f = k == 3 ? 7.0 : (k > MB_MASK + 1 && k < 12 ? 5.0 : 3.2);
+            float f = k == 3 ? 7.0 : (k >= MB_FLOWER && k < 12 ? mix(4.3, 2.4, gWake) : 3.2);
             vec2 l = lace(q * f * (1.0 + 0.9 * clamp(uMorph, 0.0, 1.0)) + 0.37 * fk, gLaceA + vec3(0.03 * sin(fk * 2.0), 0.05 * sin(fk * 3.0), 0.05 * cos(fk)), 0.25 * fract(0.5 * fk), min(gFolds, 4));
             float w = 0.030 + 0.05 * gStrut;
             float pf = px * f * (1.0 + 0.9 * clamp(uMorph, 0.0, 1.0));
             vein = (1.0 - smoothstep(w - pf, w + pf, l.x)) * smoothstep(0.35, 0.05, pf);
             seam = (1.0 - smoothstep(0.012, 0.012 + 1.5 * pf, l.x)) * smoothstep(0.35, 0.05, pf);
-            ink = clamp(0.30 * l.y, 0.0, 1.0) * gOpen;
+            // Where the folds crowd to a hub neither ink nor line may close up into a dark round.
+            ink = clamp(0.30 * l.y, 0.0, 0.55) * smoothstep(4.5, 2.5, l.y) * gOpen;
+            vein *= smoothstep(3.6, 1.8, l.y);
         }
-        float rake = 0.5 + 0.5 * cos(d * (rose ? 190.0 : 95.0));
+        float rake = 0.5 + 0.5 * cos(d * (rose ? 190.0 : 95.0) + 1.6 * gClock);
         rake = mix(0.5, rake, smoothstep(0.045, 0.012, px)) * smoothstep(-0.30, -0.06, d) * step(d, rose ? -0.004 : -0.035);
         vec3 face = mix(paper, over, 0.75 * ink);
         face = mix(face, over * 0.55, 0.45 * vein * gOpen);
@@ -602,7 +613,7 @@ void main() {
         c += halo * seam * shut * (0.10 + 0.055 * stage + 0.4 * kick + 0.2 * bass) * (k == 0 ? 0.8 : 0.35);
         c += lamp * own * (k == 12 ? 0.75 : 0.9);
         vec3 cut = mix(paper, vec3(1.0, 0.96, 0.90), 0.55) * mix(0.55, 1.0, back) * (0.55 + 0.45 * lit) * mix(0.6, 1.0, dusk) + halo * (0.35 * back + 0.5 * night);
-        c = mix(c, cut, wall / all);
+        c = mix(c, cut, wall / all) * (1.0 - 0.24 * thread);
         col += c * all * left;
         left *= 1.0 - all;
     }

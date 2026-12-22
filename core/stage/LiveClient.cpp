@@ -1,5 +1,6 @@
 #include "stage/LiveClient.hpp"
 
+#include <algorithm>
 #include <iterator>
 #include <utility>
 
@@ -217,5 +218,17 @@ bool LiveClient::lockViz() {
 }
 
 void LiveClient::unlockViz() { vizLock_.unlock_shared(); }
+
+void RetiredClients::add(const std::shared_ptr<LiveClient>& client) {
+    std::erase_if(clients_, [](const std::weak_ptr<LiveClient>& gone) { return gone.expired(); });
+    if (client) clients_.push_back(client);
+}
+
+bool RetiredClients::recordClosed() const {
+    return std::all_of(clients_.begin(), clients_.end(), [](const std::weak_ptr<LiveClient>& held) {
+        const std::shared_ptr<LiveClient> client = held.lock();
+        return !client || client->recordClosed();
+    });
+}
 
 }  // namespace geode::stage

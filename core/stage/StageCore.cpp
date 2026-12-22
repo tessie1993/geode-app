@@ -71,8 +71,9 @@ void StageCore::step(int64_t nowMs) {
     runActions();
     // Already acknowledged inside runActions when the surface moved; this is for a hand-over that moved none.
     acknowledge();
-    // A stage that cannot draw owes the redraw's sender no frame: it must not wait for one.
-    if (!lifecycle_.canDraw()) acknowledgeRedraw();
+    // Any single frame owed was drawn above, so a stage that does not pace (it cannot draw, or its pacing just stopped)
+    // has no frame coming: the redraw's sender must not wait for one.
+    if (!paces()) acknowledgeRedraw();
     if (serviceDue_) {
         serviceDue_ = false;
         if (client_) client_->service(lifecycle_.canDraw());

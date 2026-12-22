@@ -116,8 +116,9 @@ void Lifecycle::resume() {
 
 // While the stage paces for good the next vsync draws it. During a still frame's settle the vsync is about to
 // stop: the request is kept until a frame is drawn, so one asked for after the settle's last frame still draws.
+// So is one taken in the same batch as the mode that stops the pacing: vsync_ still says on, but no paced frame comes.
 void Lifecycle::redrawNeeded() {
-    if (quit_ || (vsync_ && !settling_)) return;
+    if (quit_ || (vsync_ && wantsVsync() && !settling_)) return;
     drawOnce_ = true;
 }
 

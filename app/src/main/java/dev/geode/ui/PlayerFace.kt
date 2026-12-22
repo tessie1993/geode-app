@@ -383,7 +383,7 @@ private fun SectionNames(
         val nowAt = if (current != null) places[now].coerceAtMost(size.width - current.size.width) else 0f
         var free = 0f
         parts.indices.forEach { i ->
-            if (i == now || i < 0) return@forEach
+            if (i == now) return@forEach
             val text = measurer.measure(names[i], quiet, maxLines = 1)
             val x = places[i]
             val end = x + text.size.width

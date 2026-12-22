@@ -1,5 +1,6 @@
 package dev.geode.ui
 
+import androidx.compose.runtime.saveable.SaverScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -70,6 +71,21 @@ class GeodeAppStateTest {
         assertEquals(GeodeDestination.SOUND, state.dest)
         state.back()
         assertEquals(GeodeDestination.PLAYER, state.dest)
+    }
+
+    @Test
+    fun settingsStillGoesBackThereAfterARestore() {
+        val state = GeodeAppState(dest = GeodeDestination.SOUND)
+        state.openSettings()
+        val keepsAll =
+            object : SaverScope {
+                override fun canBeSaved(value: Any) = true
+            }
+        val saved = with(GeodeAppState.Saver) { keepsAll.save(state) }
+        val restored = checkNotNull(GeodeAppState.Saver.restore(checkNotNull(saved)))
+        assertEquals(GeodeDestination.SETTINGS, restored.dest)
+        restored.back()
+        assertEquals(GeodeDestination.SOUND, restored.dest)
     }
 
     @Test

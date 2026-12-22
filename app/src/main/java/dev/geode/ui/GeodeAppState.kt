@@ -180,18 +180,19 @@ class GeodeAppState(
             Saver(
                 // Saved as the enum name, not its ordinal: reordering the navigation bar then
                 // cannot silently restore a process-death survivor onto a different screen.
-                save = { listOf(it.dest.name, it.searching, it.bootDone, it.studioSection.name) },
+                save = { listOf(it.dest.name, it.searching, it.bootDone, it.studioSection.name, it.cameFrom.name) },
                 restore = {
                     GeodeAppState(
-                        dest =
-                            GeodeDestination.entries.firstOrNull { d -> d.name == it[0] }
-                                ?: GeodeDestination.PLAYER,
+                        dest = destination(it[0]),
                         searching = it[1] as Boolean,
                         bootDone = it[2] as Boolean,
                         studioSection = StudioSection.fromName(it.getOrNull(3) as? String) ?: StudioSection.RENDER,
-                    )
+                    ).apply { cameFrom = destination(it.getOrNull(4)) }
                 },
             )
+
+        private fun destination(name: Any?): GeodeDestination =
+            GeodeDestination.entries.firstOrNull { it.name == name } ?: GeodeDestination.PLAYER
     }
 }
 

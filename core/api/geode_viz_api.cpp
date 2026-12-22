@@ -1113,6 +1113,10 @@ void geode_viz_set_underlay_rgba(geode_viz* v, const uint32_t* pixels, int width
     if (v) v->renderer.setUnderlayRgba(pixels, width, height, blend, amount);
 }
 
+void geode_viz_set_underlay_mix(geode_viz* v, int blend, float amount) {
+    if (v) v->renderer.setUnderlayMix(blend, amount);
+}
+
 // Any thread (above the GL-thread divider). Renderer::lastError() copies the
 // string out under its own lock, so this never reads a Renderer-owned buffer
 // that Renderer::fail() (GL thread) could be mutating concurrently. The

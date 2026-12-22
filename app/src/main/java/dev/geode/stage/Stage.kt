@@ -348,13 +348,18 @@ class Stage(
             l.transitionId,
             l.transitionMs,
         )
-        // The picture is megabytes, so it crosses only as a new object, as the stores make one for a change.
+        // The picture is megabytes, so it crosses only when its pixels are a new array; a drag of its blend or amount
+        // is a new object over the same pixels and sends those two values alone.
         val u = l.underlay
-        if (!underlaySent || u !== sentUnderlay) {
+        val sent = sentUnderlay
+        if (underlaySent && u === sent) return
+        if (u != null && sent != null && u.samePicture(sent)) {
+            StageNative.stageSetUnderlayMix(handle, u.blend, u.amount)
+        } else {
             StageNative.stageSetUnderlay(handle, u?.pixels, u?.width ?: 0, u?.height ?: 0, u?.blend ?: 0, u?.amount ?: 0f)
-            sentUnderlay = u
-            underlaySent = true
         }
+        sentUnderlay = u
+        underlaySent = true
     }
 
     /** Without the event descriptor, keeps the event poll going for a while: what a single frame of a stopped stage says is still read. */

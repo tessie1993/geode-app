@@ -15,27 +15,28 @@ out vec4 fragColor;
 
 // Nebula Dust: the body that is only just holding together.
 //
-// Mathematicians have a use for the word. A Julia set is either in one piece or, once its constant has strayed too
-// far, falls apart into what is called Fatou dust. Over a desert of coloured powder, in broad day, hangs such a set
-// in four dimensions (duBody), of which three are seen: swirled, budded, folded like an ear. Its constant wanders,
-// so it goes on melting out of one body into the next; and when the music winds up the constant is driven out, and
-// the body parts in two, each part in two again, down to grains. It is cut open on one side, and the cut shows how
-// it was laid down, ring in ring, like an agate.
+// HERO, and its family: a quaternion Julia set, cut open. Mathematicians have a use for the word dust. A Julia set
+// is either in one piece or, once its constant has strayed too far, falls apart into what is called Fatou dust. Over
+// a desert of coloured powder hangs such a set in four dimensions (duBody), of which three are seen: swirled,
+// budded, folded like a shell. Its constant wanders, so it goes on melting out of one body into the next; and when
+// the music winds up the constant is driven out, and the body parts in two, each part in two again, down to grains.
+// The cut shows how it was laid down, ring in ring, like an agate.
 //
-// Sand runs out of it on to a heap, each beat another colour. Behind it a tower does the same thing in straight
-// lines: the Cantor set in stone (duTower), whole at the foot, its blocks parting in eight, and in eight, toward
-// the top. A whirlwind walks the desert, a ringed world with Cantor's gaps in its rings fills the sky, and a
-// traveller in a long cloak has stopped to look.
+// Sand runs out of it on to a heap, each beat another colour, and the rings run out over the dunes until the wind
+// marbles them. The same marbling (duMarble) is the sky, so that ground and night are one flow. Behind it a tower
+// does the same thing in straight lines: the Cantor set in stone (duTower), whole at the foot, its blocks parting in
+// eight, and in eight, toward the top. A whirlwind walks the desert, and a ringed world with Cantor's gaps in its
+// rings fills the sky.
 //
 // Music: beat - another colour is poured, and runs out over the sand; kick - the body gives and throws off powder;
-// snare - the tower's storeys turn a notch; bass - the sea of dunes heaves; mids - the cut goes deeper; notes - move
-// the constant; hats - grains glint; spectrum - the bands of the agate light; build - every bar takes it
-// further apart, body, tower and heap, winds it a turn and brings on the dusk while the sand runs upward; drop - it slams together again, far larger, split wide open; section -
-// other powders.
+// snare - the tower's storeys turn a notch; bass - the sea of dunes heaves and stirs the marbling; mids - the cut
+// goes deeper; notes - move the constant; hats - grains glint; spectrum - the bands of the agate and of the rings
+// light; build - every bar takes it further apart, body, tower and heap, winds it a turn and brings on the dusk while
+// the sand runs upward; drop - it slams together again, far larger, split wide open; section - other powders.
 // Knobs: 0 PULSE "Powder burst", 1 TEXTURE "Wax to coral", 2 FLOW "Whirl", 3 TONE "Chalk to opal",
-// 4 BUILD "Solid to dust", 5 SPACE "Giant".
+// 4 BUILD "Solid to dust", 5 SPACE "Fill the sky".
 // Complexity cuts it further open, Chaos and Warp ruffle the body, Energy the size of the burst. Spawn gives it a
-// moon of its own kind, Fractal another generation of blocks and buds, Front layer brings the traveller near.
+// moon of its own kind, Fractal another generation of blocks and buds, Front layer brings the loose grains near.
 // Cost: at most 88 steps, 12 more for shade; ten foldings inside the body's own ball, four inside the tower's box.
 
 #define DU_STEPS 88
@@ -63,11 +64,11 @@ float gDusk;     // how far the day has gone
 mat3 gTurn;
 mat2 gStorey;
 vec3 gBlade;     // the cut's direction, in the body's own space
-vec3 gMan;       // where the traveller stands
+float gMarb;     // the marbling's clock
 vec3 gSun;
 
 // what the last duMap() found
-float gWhat;     // 0 sand, 1 body, 2 the cut face, 3 tower, 4 cloak, 5 scarf and staff
+float gWhat;     // 0 sand, 1 body, 2 the cut face, 3 tower
 vec4 gTrap;      // the orbit's nearest approaches
 
 float duMin(float a, float b, float k) {
@@ -176,43 +177,6 @@ float duSand(vec2 g) {
     return h;
 }
 
-float duTraveller(vec3 p) {
-    p = (p - gMan) * 1.35;
-    p.xz = nebRot(-gSwing) * p.xz;
-    float far = length(p - vec3(0.0, 0.35, 0.0));
-    if (far > 1.7) return (far - 1.1) / 1.35;
-    // Leaning into the wind; the cloak hangs in gores and lifts at the hem.
-    p.x -= 0.10 * p.y * p.y;
-    float y = clamp(p.y, 0.0, 0.60);
-    float low = 1.0 - y / 0.60;
-    vec2 c = p.xz - vec2(-0.16 * low * low * (1.0 + 0.35 * sin(2.3 * gT)), 0.03 * sin(1.7 * gT) * low);
-    float an = atan(c.y, c.x);
-    float robe = length(vec3(c, p.y - y)) - (0.085 + 0.15 * low + 0.05 * low * low) - 0.022 * low * sin(an * 7.0 + 3.0 * low);
-    vec3 h = p - vec3(0.0, 0.70, 0.0);
-    h.x += 0.5 * max(h.y, 0.0);
-    float hood = length(h * vec3(1.0, 0.72 + 0.25 * step(h.y, 0.0), 1.0)) - 0.085;
-    float d = duMin(robe, hood, 0.07);
-    float what = 4.0;
-    // A staff with a lamp on it, and a scarf the wind has hold of.
-    float staff = max(length(p.xz - vec2(0.21, 0.05)) - 0.008, abs(p.y - 0.48) - 0.50);
-    float lamp = length(p - vec3(0.21, 1.02, 0.05)) - 0.045;
-    vec3 s = p - vec3(0.02, 0.60, 0.02);
-    float along = clamp(-s.x, 0.0, 0.95);
-    s.y -= 0.22 * along + 0.10 * sin(8.0 * along - 6.0 * gT) * along + 0.05 * sin(15.0 * along - 9.0 * gT) * along;
-    s.z -= 0.12 * sin(6.0 * along - 4.7 * gT + 1.0) * along;
-    float thin = 0.030 * (1.0 - 0.75 * along);
-    vec3 e = abs(s + vec3(along, 0.0, 0.0)) - vec3(0.0, thin, 0.003);
-    float scarf = (length(max(e, 0.0)) - 0.005) * 0.6;
-    float extra = min(min(staff, scarf), lamp);
-    if (extra < d) {
-        d = extra;
-        what = 5.0;
-    }
-    gTrap = vec4(an, p.y, along, lamp < 0.02 ? 1.0 : 0.0);
-    gWhat = what;
-    return d * 0.55;
-}
-
 /** The world, one call. */
 float duMap(vec3 p) {
     float y = p.y - DU_FLOOR;
@@ -224,7 +188,7 @@ float duMap(vec3 p) {
         bool face;
         // Spawn's moon: the same rule, another constant, on a way round the first.
         float k = i == 0 ? 1.0 : 0.05 + 0.34 * uSpawn;
-        vec3 c = i == 0 ? vec3(0.0) : vec3(cos(0.5 * gT), 0.45 * sin(0.37 * gT), sin(0.5 * gT)) * 1.75;
+        vec3 c = i == 0 ? vec3(0.0) : vec3(cos(0.5 * gT), 0.45 * sin(0.37 * gT), sin(0.5 * gT)) * 2.45;
         vec3 q = (p - c) / k;
         float b = duBody(q, i == 0 ? gC : gC.yxzw * vec4(1.0, 1.0, -1.0, 1.0), face) * k;
         if (b < d) {
@@ -242,19 +206,32 @@ float duMap(vec3 p) {
         what = 3.0;
         trap = gTrap;
     }
-    c = duTraveller(p);
-    if (c < d) {
-        d = c;
-        what = gWhat;
-        trap = gTrap;
-    }
     gWhat = what;
     gTrap = trap;
     return d;
 }
 
+/**
+ * The palette, drawn once a pixel and then looked up. pal() is a branch over three kinds of palette, and as the
+ * compiler pastes in every call, two dozen of them were half of this shader and most of the wait for it. Every kind
+ * is one turn long in t * gInkPace + uColorShift, so one turn in DU_INKS steps is all of it.
+ */
+#define DU_INKS 32
+vec3 gInks[DU_INKS];
+float gInkPace;
+
+void duMixInks() {
+    gInkPace = uHueRange * (uPalLutMix > 0.001 || uPalStopCount > 0.5 ? 1.0 : uPalRange);
+    float slow = abs(gInkPace) < 1e-4 ? 1e-4 : gInkPace;
+    for (int i = 0; i < DU_INKS; i++) {
+        gInks[i] = clamp(pal((float(i) / float(DU_INKS) - uColorShift) / slow), 0.0, 1.0);
+    }
+}
+
 vec3 duInk(float t) {
-    return clamp(pal(t + gKey), 0.0, 1.0);
+    float u = fract((t + gKey) * gInkPace + uColorShift) * float(DU_INKS);
+    int i = int(u) & (DU_INKS - 1);
+    return mix(gInks[i], gInks[(i + 1) & (DU_INKS - 1)], fract(u));
 }
 
 vec3 duPowder(float t, float k) {
@@ -273,22 +250,31 @@ float duGaps(float x, float px) {
     return on;
 }
 
-/** The day, and the ringed world in it. */
+/** One marbling for sand and sky: space stirred by itself. In turns of the palette. */
+float duMarble(vec3 p) {
+    float k = 1.0;
+    for (int i = 0; i < 4; i++) {
+        p += 0.70 / k * sin(p.zxy * 1.25 * k + vec3(2.3, 0.0, 5.1) - gMarb * (0.7 + 0.25 * float(i)));
+        k *= 1.6;
+    }
+    return 0.20 * (p.x - p.z) + 0.16 * p.y;
+}
+
+/** The sky, and the ringed world in it. */
 vec3 duSky(vec3 d) {
     vec3 q = d;
     q.xz = nebRot(-0.88 * gSwing) * q.xz;
     q = growBackdrop(q, 0.12);
     float up = q.y;
-    vec3 c = mix(duPowder(0.92, 0.45), duPowder(0.12, 0.55), smoothstep(-0.02, 0.26, up));
-    c = mix(c, duPowder(0.46, 0.72) * 0.92, smoothstep(0.16, 0.62, up));
-    // Combed cloud.
-    float s = nebFbm2(vec2(q.x * 1.8 + 0.01 * gT, up * 9.0 + 0.8 * sin(q.x * 3.0)), 3.0);
-    c = mix(c, duPowder(0.97, 0.22), 0.7 * smoothstep(0.50, 0.75, s) * smoothstep(0.0, 0.12, up));
-    // The day goes, a shade a bar.
-    vec3 night = mix(vec3(0.98, 0.40, 0.24), vec3(0.46, 0.13, 0.50), smoothstep(-0.10, 0.07, up));
-    night = mix(night, vec3(0.08, 0.06, 0.32), smoothstep(0.02, 0.30, up));
-    c = mix(c, night * (0.55 + 0.75 * c), min(1.15 * gDusk, 1.0));
-    c = mix(c, vec3(0.60, 0.20, 0.42), min(1.1 * gDusk, 1.0) * smoothstep(0.015, -0.03, up));
+    float n = nebFbm2(vec2(q.x * 1.8 + 0.01 * gT, up * 5.0 + 0.8 * sin(q.x * 3.0)), 3.0);
+    float marb = duMarble(vec3(q.x * 2.2, up * 3.4, 1.2 * n));
+    float vein = abs(fract(marb * 6.0) - 0.5);
+    float wide = clamp(fwidth(marb) * 6.0, 0.003, 0.5);
+    vec3 c = duInk(marb + 0.50) * mix(0.42, 0.13, smoothstep(0.12, 0.42, vein));
+    c += duInk(marb + 0.72) * 0.55 * (1.0 - smoothstep(0.025, 0.05 + wide, vein)) * smoothstep(0.4, 0.1, wide);
+    // Light along the edge of the world; at dusk it burns.
+    c = mix(c, mix(duPowder(0.12, 0.80) * 0.75, vec3(1.0, 0.42, 0.18), min(1.1 * gDusk, 1.0)), 0.78 * exp(-15.0 * max(up, 0.0)));
+    c *= 1.0 - 0.30 * gDusk;
     vec3 at = normalize(vec3(0.13, 0.40 - 0.10 * gDusk, -1.0));
     vec3 e1 = normalize(cross(at, vec3(0.25, 1.0, 0.0)));
     vec3 e2 = cross(e1, at);
@@ -350,6 +336,7 @@ void main() {
     NebSong m = nebSong();
     float en = nebEnergy();
     gT = nebTime();
+    duMixInks();
     float x = SND_SECTION_BARS + SND_BAR_PHASE;
     float st = floor(SND_SECTION_STATE + 0.5);
     // Before the build is called it only loosens; then every bar takes it further apart.
@@ -397,17 +384,14 @@ void main() {
     vec3 ro;
     vec3 rd;
     camAround(growBirths2(uv), 6.4, CAM_SPIN_UNIT, ro, rd);
-    // The eye goes round with the traveller, now near the sand and now over the dunes. In a build it climbs a step
+    // The eye goes round it, now near the sand and now over the dunes. In a build it climbs a step
     // and a turn every bar till it looks down on the cloud; the drop sets it on the ground again, under the giant.
     gSwing = 0.62 * sin(0.50 * gT + 2.6) + 0.30 * gClimb * exp(-0.05 * gClimb) + 1.2 * held;
     float pitch = 0.05 + 0.14 * sin(0.46 * gT + 1.0) + 0.42 * build * (1.0 - drop) - 0.05 * drop;
     float dolly = 1.0 + 0.24 * sin(0.62 * gT) * (1.0 - 0.7 * drop) + 0.04 * drop + build * (0.20 - 0.09 * sin(1.9 * gClimb));
     duCarry(ro, rd, gSwing, pitch, dolly, 0.04 * sin(0.3 * gT) + 0.07 * build * sin(1.6 * gClimb), vec3(0.0, -0.30 + 0.20 * drop, 0.0));
     ro.y = max(ro.y, DU_FLOOR + 1.15);
-    float asp = uSceneView.x;
-    gMan = vec3(mix(0.50, 1.25, clamp(asp - 0.45, 0.0, 1.0)), 0.0, 2.3 - 0.45 * build + 0.9 * uFrontLayer);
-    gMan.xz = nebRot(gSwing) * gMan.xz;
-    gMan.y = DU_FLOOR + duSand(gMan.xz) - 0.03;
+    gMarb = 0.26 * gT + 0.22 * SND_BASS_TIME;
 
     float px = 1.0 / (uCamFocal * uResolution.y);
     float t = 0.7;
@@ -477,8 +461,7 @@ void main() {
     shade = shade * shade * (3.0 - 2.0 * shade);
 
     vec3 sky = duSky(rd);
-    vec3 haze = mix(duPowder(0.92, 0.42), duPowder(0.12, 0.45), 0.35);
-    haze = mix(haze, vec3(0.60, 0.20, 0.42), min(1.1 * gDusk, 1.0));
+    vec3 haze = mix(duPowder(0.12, 0.80) * 0.62, vec3(0.50, 0.12, 0.34), min(1.1 * gDusk, 1.0));
     vec3 col = sky;
     if (hit > 0.0) {
         vec3 p = ro + rd * t;
@@ -509,12 +492,17 @@ void main() {
             mark = (1.0 - smoothstep(-pw, pw, mark)) * smoothstep(0.7, 0.2, pw) * smoothstep(0.02, 0.10, min(f, 1.0 - f));
             poured = mix(poured, duPowder(0.31 * id + 0.5, 0.55), 0.70 * mark);
             float far = smoothstep(1.2, 4.6, rr);
-            vec3 sand = mix(duPowder(0.95, 0.38), duPowder(0.12, 0.50), smoothstep(-0.2, 0.7, p.y - DU_FLOOR));
+            // Further out the wind has marbled them, as the sky is marbled.
+            float marb = duMarble(p * 0.55);
+            float vein = abs(fract(marb * 7.0) - 0.5);
+            float vw = clamp(fwidth(marb) * 7.0, 0.003, 0.5);
+            vec3 sand = duInk(marb + 0.25) * mix(0.80, 0.30, smoothstep(0.12, 0.42, vein));
+            sand = mix(sand, vec3(1.0, 0.90, 0.70), 0.7 * (1.0 - smoothstep(0.02, 0.05 + vw, vein)) * smoothstep(0.4, 0.1, vw));
             // Wind ripples, lost with distance before they can shimmer.
             float rip = p.x * 9.0 + 2.2 * sin(p.z * 1.7 + 0.8 * p.x) + 0.6 * sin(p.z * 5.0);
             float rw = fwidth(rip);
             sand *= 1.0 - 0.20 * (0.5 + 0.5 * sin(rip)) * (1.0 - smoothstep(0.6, 2.0, rw));
-            base = mix(poured, sand, far * 0.62);
+            base = mix(poured * 0.88, sand, far * 0.90);
             // Chalk is pale and dry; opal lies like glass.
             base = mix(base, vec3(1.0, 0.95, 0.88), 0.62 * smoothstep(0.5, 0.0, in0.tone));
             float glass = smoothstep(0.5, 1.0, in0.tone);
@@ -542,7 +530,7 @@ void main() {
             glow = duInk(0.03) * 0.25 * gKick * smoothstep(0.3, 0.0, trap.w);
         } else if (what < 2.5) {
             // The cut: agate, ring in ring, each lit by its own band.
-            float w = trap.w * 14.0 + 2.5 * trap.x + 1.5 * trap.y;
+            float w = trap.w * 12.0 + 5.0 * trap.x + 3.5 * trap.y + 0.8 * sin(5.0 * trap.z + gT * 0.4);
             float fw = clamp(fwidth(w), 0.01, 0.6);
             float f = fract(w);
             float id = floor(w);
@@ -552,13 +540,12 @@ void main() {
             base *= 0.55 + 0.45 * line;
             float band = sndSpectrum(0.06 + 0.6 * fract(id * 0.11));
             glow = base * (0.10 + 0.75 * band);
-            // The hollow in the middle is all crystal.
-            float geode = smoothstep(0.16, 0.05, trap.w);
-            float facet = nebHash3(floor(p * 26.0));
-            base = mix(base, duInk(0.30 + 0.2 * facet) * (0.5 + 0.8 * facet), geode);
-            glow += geode * pow(facet, 6.0) * (0.5 + 1.5 * m.hat) * vec3(1.0, 0.95, 1.0);
+            // Where the orbit came home the rings run together into one clear stone.
+            float clear = smoothstep(0.42, 0.16, trap.w);
+            base = mix(base, duInk(0.52 + 1.4 * trap.x - 1.1 * trap.y) * (0.75 + 0.5 * mid), 0.95 * clear);
+            glow = mix(glow, base * (0.15 + 0.9 * m.hat), clear);
             gloss = 0.55;
-        } else if (what < 3.5) {
+        } else {
             // The tower: each storey its own dyed stone, inlaid at the joints.
             vec3 e = abs(trap.xyz);
             float joint = max(min(max(e.x, e.y), max(e.y, e.z)), min(max(e.x, e.y), max(e.x, e.z)));
@@ -569,18 +556,10 @@ void main() {
             base = mix(base, vec3(1.0, 0.86, 0.55), 0.6 * inlay);
             glow = duInk(0.05 + 0.085 * trap.w) * 0.5 * note * note * inlay;
             gloss = 0.15;
-        } else if (what < 4.5) {
-            float low = clamp(1.0 - trap.y / 0.6, 0.0, 1.0);
-            float zig = trap.y * 11.0 + 0.7 * abs(fract(trap.x * 14.0 / NEB_TAU) - 0.5);
-            float stripe = smoothstep(0.30, 0.42, abs(fract(zig) - 0.5));
-            base = mix(duInk(0.30) * 0.38, mix(duInk(0.03), vec3(1.0, 0.8, 0.4), step(0.5, fract(floor(zig) * 0.5))) * 0.85, stripe * (0.35 + 0.65 * low));
-        } else {
-            base = mix(duInk(0.98), vec3(1.0, 0.62, 0.15), 0.45 + 0.4 * trap.z);
-            glow = trap.w * vec3(1.0, 0.85, 0.5) * (0.8 + 0.8 * gKick);
         }
         // Sun, sky, light thrown up from the sand, and light that has gone through.
         vec3 sun = mix(vec3(1.0, 0.94, 0.82) * 1.05, vec3(1.0, 0.62, 0.38), gDusk) * dif * shade;
-        vec3 fill = mix(duPowder(0.02, 0.45) * 0.42, duPowder(0.40, 0.35) * 0.52, up);
+        vec3 fill = mix(duPowder(0.02, 0.60) * 0.34, duPowder(0.40, 0.50) * 0.40, up);
         fill = mix(fill, fill * duInk(0.30) * 1.1, gDusk);
         col = base * (sun + fill);
         col += base * base * 0.22 * (1.0 - shade * dif) * (what > 0.5 && what < 2.5 ? 1.0 : 0.3);
@@ -625,7 +604,8 @@ void main() {
         float dir = mix(1.0, -1.0, smoothstep(0.2, 0.5, gLoose));
         float wide = 0.035 + 0.05 * gLoose + 0.03 * gKick + 0.02 * smoothstep(1.6, 1.0, h);
         float run = h * 5.0 + dir * 9.0 * gT;
-        float bits = nebValue2(vec2(side * 60.0, run)) * nebValue2(vec2(side * 23.0 + 5.0, run * 0.45));
+        float bits = 1.0;
+        for (int i = min(int(uSpawn), 0); i < 2; i++) bits *= nebValue2(i < 1 ? vec2(side * 60.0, run) : vec2(side * 23.0 + 5.0, run * 0.45));
         float dens = exp(-side * side / (wide * wide)) * smoothstep(0.7, 1.1, h) * smoothstep(2.05, 1.6, h);
         col = mix(col, duPowder(0.31 * floor(h * 1.2 + 2.0 * gPour), 0.85), clamp(dens * (0.35 + 1.6 * bits), 0.0, 0.95));
     }
@@ -638,12 +618,12 @@ void main() {
     float blast = slam * exp(-pow((rs - 1.8 * (1.0 - slam)) * 1.8, 2.0)) * smoothstep(0.38, 0.72, puff);
     col = mix(col, dust, clamp(amount + 0.75 * blast, 0.0, 0.85));
     // Loose grains drifting across the eye.
-    vec2 mp = uv * 6.0 + vec2(-0.35 * gT, 0.10 * gT);
+    vec2 mp = uv * (6.0 - 3.0 * uFrontLayer) + vec2(-0.35 * gT, 0.10 * gT);
     for (int i = 0; i < 2; i++) {
         vec2 c = floor(mp);
         vec2 h = nebHash22(c + 31.0 * float(i));
         float r = length(fract(mp) - 0.2 - 0.6 * h);
-        float on = step(0.62 - 0.45 * gLoose, h.x);
+        float on = step(0.62 - 0.45 * gLoose - 0.25 * uFrontLayer, h.x);
         col = mix(col, duPowder(h.y, 0.6), on * (1.0 - smoothstep(0.012, 0.050, r)) * (0.55 + 0.45 * m.hat));
         mp = mp * 1.7 + 4.0;
     }

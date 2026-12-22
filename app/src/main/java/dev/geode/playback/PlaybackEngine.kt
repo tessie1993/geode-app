@@ -13,10 +13,14 @@ import dev.geode.audio.AudioFxController
 import dev.geode.audio.AudioFxPresets
 import dev.geode.audio.TapRenderersFactory
 import dev.geode.audio.dsp.NativeDspProcessor
+import dev.geode.data.BookmarkStore
 import dev.geode.data.HistoryStore
 import dev.geode.data.PlayerPrefs
+import dev.geode.data.PlayerPrefsCodec
+import dev.geode.data.PlayerPrefsRepository
 import dev.geode.data.PlayerPrefsStore
 import dev.geode.data.SessionStore
+import dev.geode.data.prefs.PrefsSettingsRepository
 import dev.geode.engine.bridge.AudioOutNative
 import dev.geode.engine.bridge.GeodeNative
 import dev.geode.engine.bridge.IngestNative
@@ -124,11 +128,22 @@ class PlaybackSession internal constructor(
     private val autoDirector = AutoDirectorFeed(context.applicationContext, player, scope)
 
     /**
-     * The process's one play history. The UI reads it (Recent, play counts) and adds listen time to it;
-     * [recorder] records the plays. One instance, because each [HistoryStore] holds its own copy in
+     * The process's one play history. The UI reads it (Recent, play counts); [recorder] records the plays
+     * and [listenTime] how long each was heard. One instance, because each [HistoryStore] holds its own copy in
      * memory and writes the whole file: two writers would undo each other's plays.
      */
     val history = HistoryStore(context)
+
+    /**
+     * The one repository over the player prefs, which the UI reads and changes too. One, because an update writes
+     * every field: a second copy would put back an older shuffle or speed. On the app's scope, so a write outlives
+     * the session.
+     */
+    val playerPrefs: PlayerPrefsRepository =
+        PrefsSettingsRepository(prefsFiles.player, PlayerPrefsCodec, context.geodeContainer.appScope)
+
+    private val shuffleRepeat =
+        ShuffleRepeatMemory(player, context.geodeContainer.behaviour, playerPrefs, context.geodeContainer.appScope)
 
     private val sessionStore = SessionStore(context)
 
@@ -141,6 +156,21 @@ class PlaybackSession internal constructor(
     /** Bumps once per recorded play; the UI's history tick follows it. */
     val playsRecorded = recorder.plays
 
+    /** Counts listening whoever holds the player; the UI only flushes it when the app leaves the screen. */
+    internal val listenTime =
+        ListenTime(ListenBatch(addToHistory = history::addListenTime, writeToDisk = history::flush), scope, playingUri = {
+            player
+                .takeIf { it.isPlaying }
+                ?.currentMediaItem
+                ?.localConfiguration
+                ?.uri
+                ?.toString()
+        })
+
+    /** Settings › Playback › Remember position in long tracks. */
+    private val bookmarks =
+        TrackBookmarks(player, BookmarkStore(prefsFiles.player), scope) { playerPrefs.current().resumeLongTracks }
+
     /** Skips or stops on a track that will not play, with or without the UI; the UI reads what it did. */
     val errors = PlaybackErrorRecovery(player)
 
@@ -151,18 +181,25 @@ class PlaybackSession internal constructor(
         player.addListener(autoDirector)
         player.addListener(crossfade)
         player.addListener(recorder)
+        // After the recorder: a track's listening is added to the entry its play made.
+        player.addListener(listenTime)
+        player.addListener(bookmarks)
         IngestNative.pcmRingSetPlayout(sampleRing, PlaybackEngine.playout)
         AudioBus.sessionLive(true)
         // The saved options go on here, not only when the UI attaches: a session the service starts
         // alone (a headset button, Android Auto or System UI resuming playback) has no PlayerSession,
         // and without this it would ignore pause-on-unplug, ReplayGain, shuffle and repeat until the
-        // app was opened. The UI applies the same prefs again when it attaches, which is harmless.
+        // app was opened. The UI applies the same prefs again when it attaches, which is harmless, but not
+        // shuffle and repeat: by then the player's own may be newer (set in the notification).
         val saved = PlayerPrefsStore(prefsFiles.player).load()
         val behaviour = context.geodeContainer.behaviour
         if (behaviour.current().rememberShuffleRepeat) {
             player.shuffleModeEnabled = saved.shuffle
             player.repeatMode = saved.repeatMode
         }
+        // After the restore, which is not a change to save.
+        player.addListener(shuffleRepeat)
+        shuffleRepeat.follow(scope)
         applyPrefs(saved)
     }
 
@@ -205,12 +242,17 @@ class PlaybackSession internal constructor(
 
     internal fun release() {
         AudioBus.sessionLive(false)
+        listenTime.release()
+        bookmarks.release()
         recorder.release()
         scope.cancel()
         player.removeListener(replayGain)
         player.removeListener(autoDirector)
         player.removeListener(crossfade)
         player.removeListener(recorder)
+        player.removeListener(listenTime)
+        player.removeListener(bookmarks)
+        player.removeListener(shuffleRepeat)
         headphones.release()
         autoDirector.release()
         bitPerfect.setEnabled(false, player)

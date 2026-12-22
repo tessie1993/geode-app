@@ -13,6 +13,7 @@ import dev.geode.audio.AudioFxController
 import dev.geode.audio.AudioFxPresets
 import dev.geode.audio.TapRenderersFactory
 import dev.geode.audio.dsp.NativeDspProcessor
+import dev.geode.data.BookmarkStore
 import dev.geode.data.HistoryStore
 import dev.geode.data.PlayerPrefs
 import dev.geode.data.PlayerPrefsCodec
@@ -127,8 +128,8 @@ class PlaybackSession internal constructor(
     private val autoDirector = AutoDirectorFeed(context.applicationContext, player, scope)
 
     /**
-     * The process's one play history. The UI reads it (Recent, play counts) and adds listen time to it;
-     * [recorder] records the plays. One instance, because each [HistoryStore] holds its own copy in
+     * The process's one play history. The UI reads it (Recent, play counts); [recorder] records the plays
+     * and [listenTime] how long each was heard. One instance, because each [HistoryStore] holds its own copy in
      * memory and writes the whole file: two writers would undo each other's plays.
      */
     val history = HistoryStore(context)
@@ -155,6 +156,21 @@ class PlaybackSession internal constructor(
     /** Bumps once per recorded play; the UI's history tick follows it. */
     val playsRecorded = recorder.plays
 
+    /** Counts listening whoever holds the player; the UI only flushes it when the app leaves the screen. */
+    internal val listenTime =
+        ListenTime(ListenBatch(addToHistory = history::addListenTime, writeToDisk = history::flush), scope, playingUri = {
+            player
+                .takeIf { it.isPlaying }
+                ?.currentMediaItem
+                ?.localConfiguration
+                ?.uri
+                ?.toString()
+        })
+
+    /** Settings › Playback › Remember position in long tracks. */
+    private val bookmarks =
+        TrackBookmarks(player, BookmarkStore(prefsFiles.player), scope) { playerPrefs.current().resumeLongTracks }
+
     /** Skips or stops on a track that will not play, with or without the UI; the UI reads what it did. */
     val errors = PlaybackErrorRecovery(player)
 
@@ -165,6 +181,9 @@ class PlaybackSession internal constructor(
         player.addListener(autoDirector)
         player.addListener(crossfade)
         player.addListener(recorder)
+        // After the recorder: a track's listening is added to the entry its play made.
+        player.addListener(listenTime)
+        player.addListener(bookmarks)
         IngestNative.pcmRingSetPlayout(sampleRing, PlaybackEngine.playout)
         AudioBus.sessionLive(true)
         // The saved options go on here, not only when the UI attaches: a session the service starts
@@ -223,12 +242,16 @@ class PlaybackSession internal constructor(
 
     internal fun release() {
         AudioBus.sessionLive(false)
+        listenTime.release()
+        bookmarks.release()
         recorder.release()
         scope.cancel()
         player.removeListener(replayGain)
         player.removeListener(autoDirector)
         player.removeListener(crossfade)
         player.removeListener(recorder)
+        player.removeListener(listenTime)
+        player.removeListener(bookmarks)
         player.removeListener(shuffleRepeat)
         headphones.release()
         autoDirector.release()

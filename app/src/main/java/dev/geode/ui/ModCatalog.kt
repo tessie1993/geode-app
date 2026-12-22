@@ -53,7 +53,10 @@ internal object ModCatalog {
     /** A slot count: `waves`, `envelopes` or `routes`. */
     fun count(name: String): Int = row("count", name)?.getOrNull(2)?.toIntOrNull() ?: 0
 
-    /** A slider's reach, `lfo.depth` to `route.releaseSeconds`. */
+    /** A slider's default, by the same names as [range]. */
+    fun default(name: String): Float = row("range", name)?.getOrNull(2)?.toFloatOrNull() ?: 0f
+
+    /** A slider's reach, `lfo.depth` to `matrix.amount`. */
     fun range(name: String): ClosedFloatingPointRange<Float> {
         val r = row("range", name)
         return (r?.getOrNull(MIN)?.toFloatOrNull() ?: 0f)..(r?.getOrNull(MAX)?.toFloatOrNull() ?: 1f)

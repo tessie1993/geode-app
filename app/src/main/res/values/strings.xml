@@ -817,7 +817,6 @@
     <!-- Customize overview cards (CustomizePanel) and shared rows (CustomizeTabs) -->
     <string name="customize_what_is_this">What is this</string>
     <string name="customize_about_close">Close</string>
-    <string name="customize_make_it_react">Make it react to music</string>
     <string name="customize_card_expanded">Expanded</string>
     <string name="customize_card_collapsed">Collapsed</string>
     <string name="customize_card_expand">Expand</string>
@@ -838,7 +837,6 @@
     <string name="customize_a11y_choose">Choose %1$s</string>
     <string name="customize_a11y_selected">Selected</string>
     <string name="customize_a11y_reset">Reset</string>
-    <string name="customize_a11y_one_cycle">One cycle</string>
     <string name="customize_a11y_close_search">Close search</string>
     <string name="customize_a11y_search">Search every control</string>
     <string name="customize_a11y_randomize">Randomize %1$s</string>
@@ -850,9 +848,6 @@
         <item quantity="one">%1$d change</item>
         <item quantity="other">%1$d changes</item>
     </plurals>
-    <string name="envelope_moves">Moves</string>
-    <string name="envelope_moves_for">What envelope %1$d moves</string>
-    <string name="envelope_moves_nothing">Nothing yet</string>
     <string name="transition_built_in">Transition</string>
     <string name="transition_from_library">From the library</string>
     <string name="transition_library">Library</string>
@@ -1074,12 +1069,9 @@
     <string name="customize_moves">Moves: %1$s</string>
     <string name="customize_pick_sound">Which sound</string>
     <string name="customize_pick_target">What it moves</string>
-    <string name="customize_wave_n">Wave %1$d</string>
-    <string name="customize_wave_moves">What wave %1$d moves</string>
     <string name="customize_one_cycle_value">One cycle · %1$s</string>
     <string name="customize_envelope_shape">Shape</string>
     <string name="customize_envelope_hold">Hold while loud</string>
-    <string name="customize_envelope_hold_hint">The envelope holds while the chosen sound stays above the level and lets go when it drops, so the same hit opens a long swell in a loud chorus and a short blip in a quiet verse.</string>
     <string name="customize_layers_hint">Draws a second style every frame and blends it over the active one. A whole extra scene, so it costs smoothness. Kept with your look: video exports draw it too.</string>
     <string name="customize_layer_style">Layer style: %1$s</string>
     <string name="customize_layer_from">Layer from</string>

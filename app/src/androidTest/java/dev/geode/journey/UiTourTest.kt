@@ -782,7 +782,7 @@ class UiTourTest {
                 "Motion" to listOf(BASICS),
                 "Dive" to listOf(BASICS),
                 "Camera" to listOf(BASICS),
-                "Music" to listOf(BASICS, "Listening", "Notes & key", "Reactions", "Envelopes", "Waves"),
+                "Music" to listOf(BASICS, "Listening", "Notes & key", "Reactions"),
                 "Effects" to listOf(BASICS, "Transition detail"),
                 "Liquid" to listOf(BASICS),
                 "Expert" to listOf("Layers"),

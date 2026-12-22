@@ -112,6 +112,7 @@ private fun ControlRow(
                 default = f[7].toFloatOrNull(),
                 unit = f[8].toInt(),
                 steps = f[9].toInt(),
+                field = f[2],
                 onChange = edit,
             )
         "INT" -> LabeledIntSlider(f[1], f[4].toInt(), f[5].toInt()..f[6].toInt(), f[3], ParamScope.UNIVERSAL) { edit(it.toFloat()) }
@@ -200,9 +201,6 @@ private fun PanelPiece(
             ProGated(lockKey, label) { ReactionsSection(p, reactions, handMask, vm::editReactions, vm::rerollReactions) }
         }
         "@transition_style" -> TransitionPicker(viz.transitionId, host.viewModel::setTransitionId)
-        // Drawn by nothing until the matrix screens land; the modulation itself keeps playing.
-        "@envelopes" -> Unit
-        "@waves" -> ProGated(lockKey, label) { TapButton(text) { vm.randomizeWaves() } }
         "@layers" -> ProGated(lockKey, label) { LayersPage() }
         "@shader_code" -> ProGated(lockKey, label) { ShaderCodePage(host) }
         "@art_palette" -> {

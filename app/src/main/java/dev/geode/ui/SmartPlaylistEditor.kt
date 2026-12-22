@@ -20,7 +20,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,6 +50,7 @@ import dev.geode.ui.theme.StoneIconArt
 internal fun SmartPlaylistsSection(viewModel: LibraryViewModel) {
     val library by viewModel.library.collectAsStateWithLifecycle()
     val favourites by viewModel.favourites.collectAsStateWithLifecycle()
+    val deviceTracks by viewModel.deviceTracks.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<SmartPlaylist?>(null) }
     var creating by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
@@ -63,23 +66,32 @@ internal fun SmartPlaylistsSection(viewModel: LibraryViewModel) {
             ) { Text(stringResource(R.string.smart_new)) }
         }
         library.smartPlaylists.forEach { pl ->
-            val count = remember(pl, library, favourites) { viewModel.resolveSmartPlaylist(pl).size }
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable { editing = pl }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(pl.name)
-                    Text(pluralStringResource(R.plurals.track_count, count, count), style = MaterialTheme.typography.bodySmall)
+            // Keyed by name, so a deleted playlist does not leave its count on the row below.
+            key(pl.name) {
+                // Off the main thread, as each count walks the whole library; null until the first one lands.
+                val count by produceState<Int?>(null, pl, deviceTracks, favourites) {
+                    value = viewModel.resolveSmartPlaylist(pl).size
                 }
-                IconButton(onClick = { viewModel.playSmartPlaylist(pl) }) {
-                    StoneIconArt(StoneIcon.PLAY, stringResource(R.string.action_play))
-                }
-                IconButton(onClick = { viewModel.deleteSmartPlaylist(pl.name) }) {
-                    StoneIconArt(StoneIcon.CLOSE, stringResource(R.string.action_delete))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { editing = pl }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(pl.name)
+                        Text(
+                            count?.let { pluralStringResource(R.plurals.track_count, it, it) }.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    IconButton(onClick = { viewModel.playSmartPlaylist(pl) }) {
+                        StoneIconArt(StoneIcon.PLAY, stringResource(R.string.action_play))
+                    }
+                    IconButton(onClick = { viewModel.deleteSmartPlaylist(pl.name) }) {
+                        StoneIconArt(StoneIcon.CLOSE, stringResource(R.string.action_delete))
+                    }
                 }
             }
         }

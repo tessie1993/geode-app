@@ -118,15 +118,11 @@ target|halftone|1|Halftone
 target|halftoneSize|1|Dot size
 target|audioDrive|1|Audio drive
 target|density|0|Density
-target|marchDetail|0|Detail
 target|trailZoom|1|Trail zoom (echo in/out)
 target|trailWarp|1|Trail warp (liquid echo)
 target|hueRange|1|Hue range
 target|contrast|1|Contrast
 target|gamma|1|Gamma
-target|bassGain|1|Bass gain
-target|midGain|1|Mid gain
-target|trebGain|1|Treble gain
 target|scanlines|1|Scanlines
 target|grain|1|Film grain
 target|fluidPressure|0|Pressure
@@ -166,6 +162,10 @@ target|diveBlend|1|Dive blend
 target|diveFog|1|Depth fade
 target|diveLens|1|Dive lens
 target|diveFollow|1|Music follow
+target|marchDetail|0|Detail
+target|bassGain|1|Bass gain
+target|midGain|1|Mid gain
+target|trebGain|1|Treble gain
 curve|LINEAR
 curve|EASE_IN
 curve|EASE_OUT

@@ -14,6 +14,9 @@ namespace geode::output::videoexport {
 
 namespace {
 
+// How long the track is analysed between two looks at the cancel.
+constexpr int kSongSliceMs = 100;
+
 class AndroidHost final : public Host {
 public:
     explicit AndroidHost(const Setup& setup) : setup_(setup) {}
@@ -63,6 +66,10 @@ public:
             return error_.c_str();
         }
         pushLook();
+        // The Auto Director's song map: the kept one, or the track is analysed now. Without one it stays out.
+        while (geode_export_job_song(job_, kSongSliceMs)) {
+            if (scene.cancelled && scene.cancelled->load(std::memory_order_relaxed)) return "cancelled";
+        }
         // A track it cannot hear fails the render; it used to export a picture the silence rule froze (#999 F1).
         if (!geode_export_job_warm(job_)) return "the track's audio could not be heard";
         return nullptr;

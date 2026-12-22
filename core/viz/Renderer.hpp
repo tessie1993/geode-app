@@ -136,6 +136,11 @@ public:
     // switch, `entitled` and `durationMs` (director::forExport). Any thread.
     // Returns the pinned hand mask.
     uint32_t pinEngineSettings(bool entitled, long long durationMs) { return settingsLatch_.pinForExport(entitled, durationMs); }
+    // The rest of an export's pinned play, after pinEngineSettings and before the first frame: whether its director is
+    // on, the analysed song that plans from, and another play's seed.
+    bool pinnedDirector() const { return settingsLatch_.pinnedDirector(); }
+    void pinSong(songmap::MapPtr map, long long startMs) { settingsLatch_.pinSong(std::move(map), startMs); }
+    void pinSeed(uint64_t seed) { settingsLatch_.pinSeed(seed); }
     // Customize › Layers is process-wide (viz/LayerState, geode_layer_set): every renderer follows it.
     // An export pins the layer it started with (geode_viz_set_offscreen), so a live edit during a
     // background render never reaches the video; off follows the store again. Any thread.
@@ -299,7 +304,9 @@ private:
     Scene* resolveActiveScene();
     void hearRequest(const std::string& requestedId);
     // This frame's engine settings (viz/resolver/EngineSettings): the process globals, or an export's pinned copy.
-    signal::EngineSettings latchEngineSettings() { return settingsLatch_.latch(reducedMotion_.load(std::memory_order_relaxed)); }
+    signal::EngineSettings latchEngineSettings(double timeSeconds) {
+        return settingsLatch_.latch(reducedMotion_.load(std::memory_order_relaxed), timeSeconds);
+    }
     // Latches the requested params and configs, steps the resolver, then the device masks.
     SceneParams resolveParams(float dt, float wallDt);
     const GeodeSoundFrame& trimmedSound(const SceneParams& p);

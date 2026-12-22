@@ -688,6 +688,16 @@ bool geode::api::takeVizStill(geode_viz* v, int& width, int& height, std::vector
     return true;
 }
 
+bool geode::api::vizPinnedDirector(const geode_viz* v) { return v && v->renderer.pinnedDirector(); }
+
+void geode::api::vizPinSong(geode_viz* v, viz::songmap::MapPtr map, int64_t startMs) {
+    if (v) v->renderer.pinSong(std::move(map), startMs);
+}
+
+void geode::api::vizPinSeed(geode_viz* v, uint64_t seed) {
+    if (v) v->renderer.pinSeed(seed);
+}
+
 extern "C" {
 
 void geode_viz_set_lfos(geode_viz* v, const char* lfos) {

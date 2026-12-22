@@ -1,0 +1,39 @@
+#ifndef GEODE_SONG_MAP_API_H
+#define GEODE_SONG_MAP_API_H
+
+#include "api/geode_api.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* The songs the Auto Director plans from (viz/director/SongMap): a track is analysed once, ahead of its play, and its
+   map kept as one .bin file on the device. The director drives only a song whose map is live here; an export finds the
+   same file by the track's own bytes. The platform's decoder reads the track: Android only. */
+
+/* The app's own folder the maps are kept in; made when missing. Before the first job. */
+GEODE_API void geode_song_map_directory(const char* path);
+
+/* One track's analysis: the track at fd (owned from here on and closed; offset and length its AssetFileDescriptor's
+   span, length < 0: the whole descriptor), about duration_ms long (0: unknown; it only tells the progress). A kept map
+   is read instead of analysed again. Null only for no memory. Any one thread; a destroy before the end is the cancel. */
+typedef struct geode_song_map_job geode_song_map_job;
+GEODE_API geode_song_map_job* geode_song_map_job_create(int fd, int64_t offset, int64_t length, int64_t duration_ms);
+GEODE_API void geode_song_map_job_destroy(geode_song_map_job* job);
+/* Works for about slice_ms; 1 while there is more to do. */
+GEODE_API int geode_song_map_job_run(geode_song_map_job* job, int slice_ms);
+GEODE_API float geode_song_map_job_progress(const geode_song_map_job* job);
+/* Once run was 0: makes its map the live song's. The sections it has, 0 when the track could not be analysed (the
+   live song then has no map). */
+GEODE_API int geode_song_map_job_play(const geode_song_map_job* job);
+
+/* No song is live: another track began, and its map is not there yet. */
+GEODE_API void geode_song_map_clear(void);
+/* Where the player is in the live song, now; renderers run on from it at `speed` while it is playing. */
+GEODE_API void geode_song_map_tell(int64_t position_ms, int playing, float speed);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

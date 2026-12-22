@@ -13,6 +13,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <vector>
 
 #include "sound/Emotion.hpp"
 #include "sound/Form.hpp"
@@ -1849,6 +1850,111 @@ void testPauseKeepsTheSections() {
 
 // A frame that moves no time moves nothing that runs on time: not the lean, the arc, the glide, the presence, the
 // switch's ease, nor the seconds heard and since the last look.
+// With a song map the director plans from the whole song: the look is there at once, each section is decided on its
+// first frame knowing whether it is back, a drop goes to its own section's look and is foreseen, a seek lands in the
+// section's own look, and the sections outlive the engine starting over.
+void testSongMapLeads() {
+    namespace songmap = geode::viz::songmap;
+    auto map = std::make_shared<songmap::Map>();
+    map->durationMs = 150'000;
+    const auto add = [&](int64_t ms, int id, float energy, float valence, bool drop, int64_t build) {
+        songmap::Section s;
+        s.startMs = ms;
+        s.id = id;
+        s.state = drop ? GEODE_SECTION_DROP : GEODE_SECTION_VERSE;
+        s.energy = energy;
+        s.drop = drop;
+        s.buildMs = build;
+        s.valence = valence;
+        s.arousal = energy;
+        s.gems[id == 1 ? Emotion::kPower : Emotion::kPeace] = 1.0f;
+        map->sections.push_back(s);
+    };
+    add(0, 0, 0.4f, -0.3f, false, 0);
+    add(30'000, 1, 1.0f, 0.7f, true, 22'000);
+    add(60'000, 0, 0.4f, -0.3f, false, 60'000);
+    add(90'000, 1, 1.0f, 0.7f, true, 80'000);
+    add(120'000, 2, 0.5f, 0.0f, false, 120'000);
+
+    Directed d;
+    songmap::Follower place;
+    d.configure({1.0f, 21}, nullptr, "aurora");
+    using Kind = geode::viz::director::StyleIntent::Kind;
+    int moments = 0;
+    std::vector<double> at;
+    std::vector<Kind> kinds;
+    float drops[2] = {0.0f, 0.0f};
+    bool foresaw = false;
+    float dt = 1.0f / 60.0f;
+    const auto run = [&](double from, double to) {
+        for (double ms = from; ms < to; ms += 1000.0 * static_cast<double>(dt)) {
+            GeodeSoundFrame f = frame(kSad, static_cast<float>(ms / 1000.0), dt);
+            // What Form guesses meanwhile is not heard.
+            f.sectionId = 5.0f;
+            if (std::fmod(ms, 17'000.0) < 16.0) f.sectionChange = f.drop = 0.9f;
+            const auto cue = place.at(map, ms);
+            d.heard.step(f, dt);
+            d.Director::step(f, d.felt(), dt, cue ? &*cue : nullptr);
+            if (d.commits() != moments) {
+                moments = d.commits();
+                at.push_back(ms);
+                kinds.push_back(d.commits() == 1 ? Kind::None : d.styleIntent().kind);
+            }
+            if (ms > 85'000.0 && ms < 85'020.0) {
+                const auto next = d.foreseenDrop();
+                foresaw = d.building() && next.kind == Kind::Return && next.drop;
+            }
+            if (std::fabs(ms - 45'000.0) < 9.0) drops[0] = d.arc();
+            if (std::fabs(ms - 75'000.0) < 9.0) drops[1] = d.arc();
+        }
+    };
+    run(0.0, 118'000.0);
+    check(at.size() >= 4 && at.front() == 0.0, "the first look is there on the first frame");
+    const auto decided = [&](double ms, Kind kind) {
+        for (size_t i = 0; i < at.size(); ++i) {
+            if (at[i] >= ms && at[i] < ms + 17.0) return kinds[i] == kind;
+        }
+        return false;
+    };
+    check(decided(30'000.0, Kind::Leap), "a new drop leaps to another family on its instant");
+    check(decided(60'000.0, Kind::Return), "a section that is back is known on its first frame");
+    check(decided(90'000.0, Kind::Return), "and so is a drop that is back");
+    check(foresaw, "the drop is foreseen while the song builds to it, as the return it will be");
+    bool strays = false;
+    for (const double ms : at) {
+        for (const double start : {30'000.0, 60'000.0, 90'000.0}) strays = strays || (ms > start - 8000.0 && ms < start - 20.0);
+    }
+    check(!strays, "no other look lands in the seconds before a section");
+    check(drops[0] > 0.95f && drops[1] < 0.6f, "the arc is at its top in the song's peak and rests between");
+
+    // A play entered past the start (a seek, an export of one passage) shows the section as the whole play does.
+    const auto same = [](const Director::Look& a, const Director::Look& b) {
+        return a.axes == b.axes && a.camSmooth == b.camSmooth && std::memcmp(&a.moves, &b.moves, sizeof a.moves) == 0;
+    };
+    Director whole, part, other;
+    songmap::Follower wholeAt, partAt, otherAt;
+    whole.configure({1.0f, 21});
+    part.configure({1.0f, 21});
+    other.configure({1.0f, 22});
+    for (double ms = 0.0; ms < 92'000.0; ms += 1000.0 / 60.0) {
+        const GeodeSoundFrame f = frame(kSad, static_cast<float>(ms / 1000.0), dt);
+        const auto w = wholeAt.at(map, ms);
+        whole.step(f, Emotion::State{}, dt, &*w);
+        if (ms < 91'000.0) continue;
+        const auto p = partAt.at(map, ms);
+        const auto o = otherAt.at(map, ms);
+        part.step(f, Emotion::State{}, dt, &*p);
+        other.step(f, Emotion::State{}, dt, &*o);
+    }
+    check(same(whole.target(), part.target()), "a play entered in the middle has the look of the play from the start");
+    check(!same(whole.target(), other.target()), "another seed is another film of the same song");
+
+    d.startOver();
+    const int before = moments;
+    run(10'000.0, 12'000.0);
+    check(moments == before + 1 && kinds.back() == Kind::Return, "a seek lands in the section's own look, which outlives the engine starting over");
+}
+
 void testStillFrameMovesNoTime() {
     const Song song{"ionian", 0, 0.85f, 93.0f, 0.6f, 0.2f};
     Directed d;
@@ -1933,6 +2039,7 @@ int main() {
     testFormStartsOverForgets();
     testPauseKeepsTheSections();
     testStillFrameMovesNoTime();
+    testSongMapLeads();
     if (failures) {
         std::printf("director_test: %d failed\n", failures);
         return 1;

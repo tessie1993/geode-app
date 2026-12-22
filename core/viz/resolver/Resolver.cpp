@@ -56,6 +56,7 @@ void Resolver::reset() {
     reactions_.reset();
     responder_.reset();
     director_.reset();
+    songPlace_ = {};
     directorReach_.reset();
     momentWatch_.reset();
 }
@@ -102,7 +103,9 @@ const Resolver::Frame& Resolver::step(const viz::SceneParams& asked, const Geode
     // the LFOs, the reactions and the safety clamp all still act on top of it.
     // With its settings and the style on screen, which a section remembers and a style moment steps on from.
     director_.configure(settings.director, settings.directorTuning, styleId);
-    director_.step(sound, heard != nullptr ? *heard : kUnheard, dt);
+    // With the song analysed ahead, the director is told where in it this frame is, not only what is heard.
+    const std::optional<viz::songmap::Cue> cue = songPlace_.at(settings.songMap, settings.songMs);
+    director_.step(sound, heard != nullptr ? *heard : kUnheard, dt, cue ? &*cue : nullptr);
     frame_.styleMoments = 0;
     const bool committed = director_.commits() != directorCommitsSeen_;
     if (committed) {

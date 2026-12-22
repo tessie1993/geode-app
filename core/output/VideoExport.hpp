@@ -82,6 +82,8 @@ struct Request {
 struct Scene {
     int fps = 0;
     int64_t durationMs = 0;
+    // Set by the job's cancel: preparing may analyse the track first, which it stops for this. Null: never.
+    const std::atomic<bool>* cancelled = nullptr;
 };
 
 // Everything the job cannot do on the host. A call that returns text returns nullptr when it worked, else why it

@@ -3,6 +3,7 @@
 #include <vector>
 
 #include "api/geode_api.h"
+#include "viz/director/SongMap.hpp"
 
 // Defined in core/api/geode_viz_api.cpp, called from core/api/geode_stage_api.cpp; not part of the C ABI. Both files
 // include this header, so a signature that drifts on one side is a compile error, not a link failure.
@@ -15,4 +16,9 @@ void trimStages();
 // The next live frame steps by 0 (Renderer::restartClock). GL thread. Not part of the C ABI.
 void vizRestartClock(geode_viz* v);
 bool takeVizStill(geode_viz* v, int& width, int& height, std::vector<uint8_t>& rgba);
+// An export's pinned play (signal::SettingsLatch), after geode_viz_pin_engine_settings: whether its director is on, the
+// song that plans from with the place the export starts at, and another play's seed than the live one.
+bool vizPinnedDirector(const geode_viz* v);
+void vizPinSong(geode_viz* v, viz::songmap::MapPtr map, int64_t startMs);
+void vizPinSeed(geode_viz* v, uint64_t seed);
 }  // namespace geode::api

@@ -35,6 +35,7 @@ import dev.geode.data.OpenedAudioSource
 import dev.geode.data.PaletteStackCodec
 import dev.geode.data.PaletteStackStore
 import dev.geode.data.PerformanceStore
+import dev.geode.data.SongAnalyser
 import dev.geode.data.SoundInputSettingsCodec
 import dev.geode.data.SoundInputSettingsRepository
 import dev.geode.data.StyleShelfCodec
@@ -125,6 +126,9 @@ class GeodeContainer(
         AutoDirectorStore(PrefsSettingsRepository(prefsFiles.general, AutoDirectorCodec, appScope), appScope) {
             withContext(Dispatchers.IO) { keepSet.start() }
         }
+
+    /** The tracks analysed ahead for the Auto Director, their .bin files in the app's own files. */
+    val songAnalyser: SongAnalyser by lazy { SongAnalyser(context.applicationContext, appScope) }
 
     /** The Styles grid's favourites and recents. */
     val styleShelf = StyleShelfStore(PrefsSettingsRepository(prefsFiles.viz, StyleShelfCodec, appScope), appScope)

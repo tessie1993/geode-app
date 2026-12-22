@@ -24,6 +24,10 @@ GEODE_API void              geode_export_job_destroy(geode_export_job*);
    under, or -1 when the renderer cannot draw scene_id. */
 GEODE_API int64_t           geode_export_job_begin(geode_export_job*, int width, int height, const char* scene_id,
                                                    int entitled, int64_t pin_duration_ms);
+/* The song map the pinned Auto Director plans from (viz/director/SongMap): the track's kept one, else the track is
+   analysed here and the map kept. Works for about slice_ms; 1 while there is more to do. Between begin and warm. A
+   render whose director is off, or whose track cannot be analysed, has nothing to do and renders undirected. */
+GEODE_API int               geode_export_job_song(geode_export_job*, int slice_ms);
 /* Once the look is applied: the pre-roll, its end and the range's decode. 0 when the track cannot be read or
    its audio was not heard (the render fails). */
 GEODE_API int               geode_export_job_warm(geode_export_job*);

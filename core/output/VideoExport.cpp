@@ -272,7 +272,10 @@ Job::End Job::render(Writer& writer) {
     const FrameClock clock(fps_, 0);
     frames_ = clock.framesFor(durationUs_);
     const int64_t durationMs = durationUs_ / 1000;
-    if ((why = host_.prepareScene(Scene{fps_, durationMs}))) return fail(Failure::Stopped, why);
+    if ((why = host_.prepareScene(Scene{fps_, durationMs, &cancelled_}))) {
+        if (cancelled_.load(std::memory_order_relaxed)) return End::Cancelled;
+        return fail(Failure::Stopped, why);
+    }
     if ((why = host_.prepareMark(durationMs))) return fail(Failure::Stopped, why);
 
     for (int64_t frame = 0; frame < frames_; ++frame) {

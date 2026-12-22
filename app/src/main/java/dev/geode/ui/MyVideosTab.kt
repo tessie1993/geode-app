@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.R
+import dev.geode.data.Take
 import dev.geode.editor.ProjectId
 import dev.geode.export.StudioClips
 import dev.geode.geodeContainer
@@ -70,7 +71,10 @@ import kotlinx.coroutines.withContext
  * [StudioViewModel.deleteVideoLater], which keeps waiting if the tab is left meanwhile.
  */
 @Composable
-internal fun MyVideosTab(viewModel: StudioViewModel) {
+internal fun MyVideosTab(
+    viewModel: StudioViewModel,
+    onRenderTake: (Take, String) -> Unit,
+) {
     val editor by viewModel.editor.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -132,6 +136,7 @@ internal fun MyVideosTab(viewModel: StudioViewModel) {
                     item = item,
                     onPlay = { handOut(item) { context.viewVideo(it) } },
                     onShare = { handOut(item) { context.shareVideo(it, chooserTitle, item.title) } },
+                    onRenderTake = { onRenderTake(it, item.title) },
                     onDelete = { delete(item) },
                 )
             }
@@ -151,15 +156,24 @@ private data class MyVideo(
     val key: String get() = VideoDelete.keyOf(uri)
 }
 
-/** A tap plays it; Share and Delete (with Undo) sit behind the card's ⋮, as on every row in the app. */
+/**
+ * A tap plays it; Share, Render in 4K for a recording that can be played again ([Take]), and Delete
+ * (with Undo) sit behind the card's ⋮, as on every row in the app.
+ */
 @Composable
 private fun MyVideoCard(
     item: MyVideo,
     onPlay: () -> Unit,
     onShare: () -> Unit,
+    onRenderTake: (Take) -> Unit,
     onDelete: () -> Unit,
 ) {
+    val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
+    // Looked up when the menu opens: only a recording has a take, and few are ever rendered again.
+    val take by produceState<Take?>(null, item.uri, menu) {
+        if (menu && value == null) value = withContext(Dispatchers.IO) { Take.of(context, item.uri) }
+    }
     Column(
         Modifier
             .fillMaxWidth()
@@ -196,6 +210,9 @@ private fun MyVideoCard(
                         }
                     }
                     DropdownMenuItem(text = { Text(stringResource(R.string.my_videos_share)) }, onClick = pick(onShare))
+                    take?.let { t ->
+                        DropdownMenuItem(text = { Text(stringResource(R.string.my_videos_render_4k)) }, onClick = pick { onRenderTake(t) })
+                    }
                     DropdownMenuItem(text = { Text(stringResource(R.string.my_videos_delete)) }, onClick = pick(onDelete))
                 }
             }

@@ -116,6 +116,7 @@ add_library(geode SHARED
     app/src/main/cpp/geode_stage_jni.cpp
     app/src/main/cpp/geode_render_plan_jni.cpp
     app/src/main/cpp/geode_export_audio_jni.cpp
+    app/src/main/cpp/geode_song_map_jni.cpp
     app/src/main/cpp/geode_palette_jni.cpp
     app/src/main/cpp/geode_looks_jni.cpp
     app/src/main/cpp/geode_shell_jni.cpp)

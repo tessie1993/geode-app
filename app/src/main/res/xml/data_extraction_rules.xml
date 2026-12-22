@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Android 12+. <cloud-backup> is the same shape as backup_rules.xml: keep
-     user-authored data, drop the crash file and the old "analysis" folder (no
-     longer written; the exclude stays for old installs that may still hold one).
+     user-authored data, drop the crash file and "analysis" (the Auto
+     Director's analysed songs, SongAnalyser: made again from the tracks when missing).
      <device-transfer> is deliberately NOT - see its own comment below.
      BackupRulesCoverageTest pins both, and the difference between them. -->
 <data-extraction-rules>

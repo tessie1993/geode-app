@@ -11,6 +11,7 @@ import android.view.Surface
 import dev.geode.data.LookSnapshot
 import dev.geode.data.LookUnderlay
 import dev.geode.data.PerformanceSettings
+import dev.geode.data.RenderPlay
 import dev.geode.engine.bridge.DirectorNative
 import dev.geode.engine.bridge.StageNative
 import dev.geode.export.SceneFactory
@@ -318,10 +319,15 @@ class Stage(
     /** True when no tee is open or waiting to open, and for a stage that is gone: the recorder and session may be freed. */
     val recordClosed: Boolean get() = StageNative.stageRecordClosed(handle)
 
-    fun exportSceneFactory(sceneId: String): SceneFactory {
+    fun exportSceneFactory(
+        sceneId: String,
+        play: RenderPlay = RenderPlay(),
+    ): SceneFactory {
         val id = sceneId
+        val chosen = play
         return object : SceneFactory {
             override val sceneId: String = id
+            override val play: RenderPlay = chosen
         }
     }
 

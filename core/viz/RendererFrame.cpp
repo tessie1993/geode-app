@@ -91,7 +91,7 @@ float Renderer::beginFrame(double timeSeconds) {
         std::lock_guard<std::mutex> lock(soundLock_);
         latchTuning();
         // The engine settings, latched once per frame for the resolver.
-        frameSettings_ = latchEngineSettings();
+        frameSettings_ = latchEngineSettings(timeSeconds);
         sound::SharedAnalysis* heard = sharedSound_ ? sharedSound_.get() : ownSound_.get();
         float fade = 1.0f;
         // What the player told the analysis (core/sound/PlayerSignals), live renderers only: an export hears

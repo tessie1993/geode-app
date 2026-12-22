@@ -484,7 +484,7 @@ internal fun LabeledSlider(
     val target = remember(field, links != null) { field?.takeIf { links != null }?.let { targetOfField(it) } }
     var modulating by remember { mutableStateOf(false) }
     val modulate: (() -> Unit)? =
-        if (links != null && target != null && target in links.offered && !locked) {
+        if (links != null && !locked && target?.let { it in links.offered } == true) {
             { if (links.allowed) modulating = true else links.onLocked() }
         } else {
             null

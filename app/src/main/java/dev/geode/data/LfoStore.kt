@@ -25,7 +25,12 @@ class LfoStore(
     /** The envelopes saved before the matrix; empty once a matrix was saved, which holds them. */
     fun loadAdsrs(): String = prefs.getString(KEY_ADSR, null).orEmpty()
 
-    fun save(matrix: String) = prefs.edit().putString(KEY, matrix).remove(KEY_ADSR).apply()
+    fun save(matrix: String) =
+        prefs
+            .edit()
+            .putString(KEY, matrix)
+            .remove(KEY_ADSR)
+            .apply()
 
     /** The user's own reaction routes, or null while the style's DNA plays (nothing saved, or unreadable). */
     fun loadReactions(): String? = prefs.getString(KEY_REACTIONS, null)?.let(readReactions)

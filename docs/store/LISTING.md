@@ -93,15 +93,10 @@ unlisted, ads off, the visuals within the first 10 seconds, and music you hold t
 | Tags (up to 5) | Take what Manage tags suggests for music players and music and audio first; add a video tag only if one fits "makes videos" | Google publishes no tag list; none could be read from here |
 | Contact email | yours; it is shown publicly | required |
 | Website, phone | optional | a website is recommended by Play |
-| Privacy policy URL | the public address where `privacy-policy-draft.md` is hosted | required, also in App content |
+| Privacy policy URL | `https://beatrealms3d.pages.dev/privacy-policy` | required, also in App content |
 | Feature graphic alt text | BeatRealms 3D wordmark beside a glowing neon eye made of sound waves, over purple equalizer bars | 140 characters at most |
 | Screenshot alt text | the Screen and State columns above, one sentence each | |
-| Ads | No | |
-| App access | All functions available without special access; Pro is a purchase, testable with a licence tester account | no login exists |
-| Content rating | answer the IARC questionnaire: no violence, sex, gambling or user-to-user content | Play has no question or rule on flashing light; the warning in the description is voluntary |
-| Target audience | 13 and over, or 18 and over; not children | flashing visuals; including children brings the Families policy |
-| Data safety | Collected, not shared, encrypted in transit: purchase history and an install identifier, for app functionality and fraud prevention (the Pro check); deletion on request by email. Cast: see Google's Cast SDK data disclosure | judgement from the privacy draft; check each answer yourself |
-| Health apps, Financial features, Government, News, Advertising ID | none / no | |
+| Ads, App access, Content rating, Target audience, Data safety and the rest of App content | [APP-CONTENT.md](APP-CONTENT.md) | |
 | Foreground service permissions | [permissions.md](permissions.md) | |
 | Countries, Pro price | yours | |
 | Android TV and Android Auto | leave off for the first release unless you want their separate reviews | the manifest declares both; TV needs its own screenshots and banner |

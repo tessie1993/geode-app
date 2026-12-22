@@ -3,19 +3,17 @@
 The owner's steps, in order. Package `com.beatrealms3d.app` (permanent once uploaded), one
 in-app product `beatrealms3d_pro`.
 
-Restored from before b907a2e8 for the rollback plan (#1585). Of the files it points at, only
-[permissions.md](permissions.md) came back with it: the other `docs/store/` pages, the privacy
-policy sources, `pages.yml` and the Store assets workflow are not in the repository today.
+The other pages: [LISTING.md](LISTING.md) (store page), [APP-CONTENT.md](APP-CONTENT.md) (the
+declarations), [permissions.md](permissions.md) (foreground services),
+[CLOSED-TESTING.md](CLOSED-TESTING.md) (the 14-day test) and [TESTER-GUIDE.md](TESTER-GUIDE.md) (for testers).
 
 ## 1. Before you start
 
-- [ ] Host the privacy policy at a public URL. The text is `docs/store/privacy-policy-draft.md`;
-      there is no copy in the app's assets, no test for one and no `pages.yml` to publish it.
-      (GitHub Pages on a private repository needs a paid GitHub plan; otherwise host the HTML
-      anywhere public.)
-      Then set the `PRIVACY_POLICY_URL` repository variable to it: the release build links it from
+- [x] The privacy policy is live at `https://beatrealms3d.pages.dev/privacy-policy` (Cloudflare
+      Pages; checked 2026-12-22). Its text is [privacy-policy-draft.md](privacy-policy-draft.md); change both together.
+- [ ] Set the `PRIVACY_POLICY_URL` repository variable to that address: the release build links it from
       About and refuses to build without it.
-- [ ] A Google Play developer account (play.google.com/console, one-time fee, identity
+- [x] A Google Play developer account (play.google.com/console, one-time fee, identity
       verification). Note whether it is a **personal** or an **organisation** account: it
       decides step 6.
 
@@ -33,7 +31,7 @@ passwords**, never paste them in an issue or chat. If the upload key is lost, Pl
 
 ## 3. Create the app in Play Console
 
-- [ ] Home › Create app: name "BeatRealms 3D Music Visualizer" (`fastlane/.../title.txt`),
+- [x] Done on 15 December 2026 (`backend/README.md`). Home › Create app: name "BeatRealms 3D Music Visualizer" (`fastlane/.../title.txt`),
       default language English (United States), App, Free (Pro is an in-app purchase), accept
       the declarations.
 - [ ] Monetize with Play › Monetization setup › Licensing: copy the **Base64 RSA public key**.
@@ -103,24 +101,24 @@ exist as repository secrets, delete them there once the environment has them.)
 
 ## 6. Closed testing
 
-- [ ] Testing › Closed testing › create a track, promote the same release, add testers.
+- [ ] Follow [CLOSED-TESTING.md](CLOSED-TESTING.md): the track, the testers, the invitation, the 14 days and
+      the production application. Fill the store page and App content (step 7) **first**: closed testing
+      needs the app's setup finished.
 - [ ] **Personal accounts created after 13 November 2023:** Play requires a closed test with
       **at least 12 testers opted in for at least 14 days in a row** before you can apply for
       production; a tester who leaves restarts their count
       ([answer/14151465](https://support.google.com/googleplay/android-developer/answer/14151465),
-      read 2026-11-11). Then Dashboard › Apply for production and answer the questions about
+      read 2026-12-22). Then Dashboard › Apply for production and answer the questions about
       the test. Organisation accounts skip this rule (a closed test is still wise).
 
-## 7. Fill the store page and App content (while the test runs)
+## 7. Fill the store page and App content (before the closed test)
 
 | Console page | Fill from |
 |---|---|
 | Grow users › Store presence › Main store listing: name, short and full description | `fastlane/metadata/android/en-US/title.txt`, `short_description.txt`, `full_description.txt` |
 | Same page › Graphics: icon, feature graphic (with alt text), screenshots | `fastlane/metadata/android/en-US/images/icon.png`, `fastlane/metadata/android/en-US/images/featureGraphic.png`; screenshots from your device, shot list in [LISTING.md](LISTING.md) |
 | Store settings: category, tags, contact email, website | [LISTING.md](LISTING.md) › Play Console fields |
-| App content › Privacy policy | the public URL from step 1 |
-| App content › App access, Ads, Content rating, Target audience, News, Health apps, Government, Financial, Advertising ID | yours (no page for it in the repository today) |
-| App content › Data safety | yours (no page for it in the repository today) |
+| App content › everything, Data safety included | [APP-CONTENT.md](APP-CONTENT.md) |
 | App content › Foreground service permissions (one video per type, unlisted on YouTube) | [permissions.md](permissions.md) |
 | Monetize › the Pro product's price and countries | yours |
 

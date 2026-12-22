@@ -98,7 +98,6 @@ hollow_neuron: midGain
 hollow_roots: midGain
 hollow_shell: midGain
 hollow_sinew: midGain
-hollow_throat: midGain
 life_bug: midGain
 life_coral: midGain
 life_gyre: midGain

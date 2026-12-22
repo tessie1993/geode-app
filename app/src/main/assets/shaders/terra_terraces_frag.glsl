@@ -13,52 +13,55 @@ out vec4 fragColor;
 //#include lib_scene_grade
 //#include lib_terra
 
-// Terrain Terraces: THE LEAPER. An antlered hare crosses a sea at dusk by jumping, one leap every two beats,
-// from block to block, and we go backwards before it. No two blocks are alike and none is a cube: a palace of
+// Terrain Terraces: THE LEAPER. A jewel of nested solids crosses a sea at dusk by jumping, one leap every
+// two beats, from block to block, trailing a tree of light, and we go backwards before it. With every landing it
+// re-folds: each shell swells into the place of the one round it, the core opens to a cage and shows a new core.
+// GEOMETRY: cube-fold KIFS blocks under a jewel of mirror-folded polyhedra (icosahedral and cubic families, nested without end). No two blocks are alike and none is a cube: a palace of
 // windows, a coral, a sponge, a heart of stained glass, a geode, each a different body of one fractal. The block
-// ahead hangs in the air as a drop and condenses into its carving as the hare comes down on it; the one behind
+// ahead hangs in the air as a drop and condenses into its carving as the jewel comes down on it; the one behind
 // melts and sinks. Over the horizon the mother block turns, a hollow world with a fire in its rooms, and folds
 // itself into another palace as we watch. Two great corals at a time climb out of the sea beside the way.
 //
 // THE FRACTAL is cube folds (folds()): mirror, sort the axes, turn twice, scale about a corner, step aside, the
 // family the Menger sponge is one member of. Six numbers say which body it is, so cutOf() can run from one to the
 // next with no cut anywhere, and the least the point came to on its way (the orbit traps) colours it, nested like
-// the form is. The antlers and the corals are the other sort of fold, a branch and a smaller mirrored rest. The sky's lace
-// is a box and a ball fold in the plane, and the fine engraving on skin, coral and sea five rounds of mirror and inversion.
+// the form is. The light tree and the corals are the other sort of fold, a branch and a smaller mirrored rest. The sky's lace
+// is a box and a ball fold in the plane, and the fine engraving on jewel, coral and sea five rounds of mirror and inversion.
 //
-// THE WALK DOWN THE RAY reads one block (never stepping past its stretch of the way), the hare and its crown inside
+// THE WALK DOWN THE RAY reads one block (never stepping past its stretch of the way), the jewel and its tree inside
 // their balls, and the knife once, for the block or the mother, never both. The sea is a root. Everything
 // dear in main() is called from one place with its arguments chosen first, which keeps the first compile short.
 //
 // ---- audio ------------------------------------------------------------------
 //
-//   beats      one leap to two beats, landing on the beat: gather, stretch, tuck, reach, give
+//   beats      one leap to two beats, landing on the beat: gather, bristle to a star, roll over, squash, re-fold
 //   landing    a ring of light runs over the block and a ring of waves over the sea
-//   kick       winds the mother block's folds, and swells the antlers
-//   snare      whips ears and antlers, and wrenches the carvings
-//   hats       glints in the seams and in the gold of the fur
+//   kick       winds the mother block's folds, and swells the tree and the jewel's points
+//   snare      whips the tree, and wrenches the carvings
+//   hats       glints in the seams and along the jewel's rims
 //   mid        the fire in the mother block, the light in the sea, and how far her rooms stand open
-//   melody     folds the mother block from palace to palace, and lifts the eye from the sea up to a bird's view
-//   build up   a stair, a step to every bar (and the mother block turns on by a step): the blocks soften; the mother block comes near and opens; the sea floods in;
-//              the world curls and the sky turns its colours; the blocks run and the eye sinks under the crown. All
-//              the while the inks go round and the antlers climb; a longer build breathes through the steps again
-//   drop       the antlers burst into a tree of light, the mother block opens, and the heavens turn a quarter with
+//   melody     folds the mother block from palace to palace, and lifts the eye from the sea up to a bird's view, and churns the marbled sky
+//   build up   a stair, a step to every bar (and the mother block turns on by a step): the
+//              blocks soften; the mother block comes near and opens; the sea floods in;
+//              the world curls and the sky turns its colours; the blocks run and the eye sinks under the tree. All
+//              the while the inks go round and the tree climbs; a longer build breathes through the steps again
+//   drop       the tree bursts over the whole sky, the jewel stands in long points, the mother block opens, and the heavens turn a quarter with
 //              every leap, so what was wall is floor
 // Brightness follows SND_INTENSITY only.
 //
 // ---- the knobs --------------------------------------------------------------
 //
-//   0 PULSE    "Leap height"    from small hops to great flying leaps with hard landings
+//   0 PULSE    "Leap height"    from small hops to great flying leaps, the jewel a long star, with hard landings
 //   1 TEXTURE  "Block carving"  from smooth pebbles to gilded stone lace
 //   2 FLOW     "Meltdown"       from crisp cut stone to blocks that run like wax
-//   3 TONE     "World colours"  walks sea, stone and antlers round the inks, matt to polished
-//   4 BUILD    "Antler tree"    from two buds to a branching crown over the whole sky
-//   5 SPACE    "World bend"     from inside a bowl, close to the hare, to a small planet seen from afar
+//   3 TONE     "World colours"  walks sea, stone and jewel round the inks, matt to polished
+//   4 BUILD    "Light tree"     from a few buds to a branching crown over the whole sky
+//   5 SPACE    "World bend"     from inside a bowl, close to the jewel, to a small planet seen from afar
 //
 // Complexity and Fractal carve deeper; Chaos (Warp, Turbulence) melts and wrings the blocks, Twist wrings them (and turns the
 // picture, as everywhere); Energy scales every reaction; Speed the slow changes; Spawn brings on the drop's tree and open
-// mother block without a drop; the front layer draws the hare near, the back layer the mother block; Life lets
-// spirit lights loose round the hare. Detail (uSteps) is the budget of the walk.
+// mother block without a drop; the front layer draws the jewel near, the back layer the mother block; Life lets
+// spirit lights loose round the jewel. Detail (uSteps) is the budget of the walk.
 #define LH_MAX_STEPS 120
 #define LH_FAR 46.0
 /** World units from one block to the next. */
@@ -73,11 +76,13 @@ float gF;            // and where in the jump, 0 at a landing
 float gAir;          // 0..1 along the flight, 0 while it stands
 float gSquash;       // the landing's give, 1 at the touch
 float gCrouch;       // gathering for the next
-float gStretch;      // -1..1, legs trailing .. reaching
-vec3 gHare;          // where its feet are
-mat2 gPitch;
-float gSway;         // ears and antlers lag behind
-float gCrown;        // the antlers' growth
+float gStretch;      // -1..1, flat at the start of the flight .. drawn long at its end
+vec3 gGem;          // where the jewel's lowest point is
+mat2 gTumble;
+float gUnfold;       // 0..1 over a leap: every shell of the jewel on its way to the next size
+float gStar;         // its faces: raised to points, or dented
+float gSway;         // the tree lags behind
+float gCrown;        // the tree's growth
 float gCarve;        // how deep the folds bite, 0..1
 float gLace;         // past that, how far the walls are worn through; below 0 they are swollen shut
 float gMelt;
@@ -95,7 +100,7 @@ vec4 gMotherFold;
 vec2 gMotherSkew;
 /** The two great corals: their feet, and the growth each is (w). */
 vec4 gCoral[2];
-/** The five blocks in sight, two behind the hare to two ahead: middle; half size; fold: scale, offsets; angles, melt, hull. */
+/** The five blocks in sight, two behind the jewel to two ahead: middle; half size; fold: scale, offsets; angles, melt, hull. */
 vec3 gBlockAt[5];
 vec3 gBlockSize[5];
 vec4 gBlockFold[5];
@@ -103,14 +108,14 @@ vec4 gBlockForm[5];
 /** Its stand: lobes, how deep, how narrow, how turned. */
 vec4 gStand[5];
 
-/** What the last field read was nearest to: 0 none, 1 block, 2 hare, 3 mother, 4 antler, 5 coral. */
+/** What the last field read was nearest to: 0 none, 1 block, 2 jewel, 3 mother, 4 tree, 5 coral. */
 float gWhat;
 float gWhich;
 /** Orbit traps and the point in the thing's own frame. */
 vec3 gTrap;
 vec3 gOwn;
-/** Nearest pass to an antler, for its light in the air. */
-float gNearAntler;
+/** Nearest pass to the tree, for its light in the air. */
+float gNearTree;
 
 mat2 turn(float a) {
     float c = cos(a);
@@ -134,7 +139,7 @@ float rnd(float n, float salt) {
     return terraRand(mod(n, 256.0), salt);
 }
 
-/** Where the block of jump n stands, z counted from the hare's last block. */
+/** Where the block of jump n stands, z counted from the jewel's last block. */
 vec3 blockAt(float m) {
     float n = gHop + m;
     float side = mod(n, 2.0) < 0.5 ? -1.0 : 1.0;
@@ -212,10 +217,10 @@ float blockBody(vec3 p, int k, float drop, float d, float least) {
     return meld(d, stand, 0.10);
 }
 
-// ---- the hare ---------------------------------------------------------------
+// ---- the leaping jewel ------------------------------------------------------
 
-/** One antler, grown by a branching fold: a tine, then a mirrored, turned, smaller copy of the rest. */
-float antler(vec3 p, float px) {
+/** The tree of light, grown by a branching fold: a limb, then a mirrored, turned, smaller copy of the rest. */
+float lightTree(vec3 p, float px) {
     float d = 1e3;
     float s = 1.0;
     float grow = gCrown;
@@ -235,49 +240,82 @@ float antler(vec3 p, float px) {
     return d;
 }
 
-float hare(vec3 p) {
-    float sq = 0.28 * gSquash + 0.22 * gCrouch;
-    p -= gHare;
+/**
+ * One shell of the jewel, about 1 in radius: a solid of the icosahedron's or the cube's family. Both are folded into
+ * their one corner by mirrors, where a solid is no more than three planes, on the axes of its corner's three points,
+ * so three distances (f.xyz) say which it is and f.w leans it from the one family to the other. x: distance to its
+ * faces, raised to points by `star`; y: how far the face's rim is.
+ */
+vec2 shell(vec3 p, vec4 f, float star) {
+    const vec3 M = vec3(-0.5, -0.80901699, 0.30901699);
+    vec3 a = p;
+    for (int i = min(int(uSpawn), 0); i < 4; i++) {
+        a.xy = abs(a.xy);
+        a -= 2.0 * min(0.0, dot(a, M)) * M;
+    }
+    a.xy = abs(a.xy);
+    vec3 b = abs(p);
+    if (b.x < b.y) b.xy = b.yx;
+    if (b.x < b.z) b.xz = b.zx;
+    if (b.y < b.z) b.yz = b.zy;
+    vec3 v = mix(vec3(a.z, dot(a, vec3(0.52573111, 0.0, 0.85065081)), dot(a, vec3(0.0, 0.35682209, 0.93417236))),
+                 vec3(b.x, (b.x + b.y + b.z) * 0.57735027, (b.x + b.y) * 0.70710678), f.w) - f.xyz;
+    // The mirror a face of each kind meets its like in, and so its rim.
+    vec3 rim = mix(vec3(dot(a, M), a.x, a.y), vec3((b.x - b.y) * 0.70710678, b.z, (b.y - b.z) * 0.70710678), f.w);
+    // Over a face, the rim as seen from the foot of the plumb line: so points close at any height.
+    vec3 foot = rim - max(v, 0.0) * mix(vec3(0.309017, 0.525731, 0.356822), vec3(0.707107, 0.577350, 0.5), f.w);
+    if (v.y > v.x) { v.xy = v.yx; rim.xy = rim.yx; foot.xy = foot.yx; }
+    if (v.z > v.x) { v.xz = v.zx; rim.xz = rim.zx; foot.xz = foot.zx; }
+    float e = max(min(rim.x, v.x - max(v.y, v.z)), 0.0);
+    return vec2((v.x - star * clamp(foot.x, 0.0, e)) / (1.0 + abs(star)), e);
+}
+
+/**
+ * The solid of shell n, u of the way through its life. Every other one is of the cube's family, and each is cut from
+ * one solid into its opposite as it grows (cube to octahedron, dodecahedron to icosahedron) by way of all between,
+ * with its edges planed off by an amount of its own.
+ */
+vec4 solidOf(float n, float u) {
+    u = rnd(n, 21.0) < 0.5 ? u : 1.0 - u;
+    float plane = rnd(n, 22.0);
+    return mod(n, 2.0) < 0.5 ? vec4(mix(0.70, 1.12, u), mix(1.12, 0.68, u), mix(0.83, 1.10, plane), 1.0)
+                             : vec4(mix(0.93, 1.10, plane), mix(0.86, 1.08, u), mix(1.08, 0.86, u), 0.0);
+}
+
+/**
+ * The jewel: shells in shells, without end. With every landing each grows into the place of the one round it: the
+ * outer wears away to a hair and is gone, the core opens into a cage, and a new core is showing in it.
+ */
+float jewel(vec3 p) {
+    float sq = 0.34 * gSquash + 0.24 * gCrouch - 0.22 * gStretch;
+    p -= gGem;
     p.y /= 1.0 - sq;
     p.xz *= 1.0 - 0.5 * sq;
-    p.y -= 0.5;
-    p.yz = gPitch * p.yz;
-    p.y += 0.5;
-    vec3 m = vec3(abs(p.x), p.yz);
-    float s = gStretch;
-    float a = abs(s);
-    float hind = max(-s, 0.0);
-    float fore = max(s, 0.0);
-    // Trunk: rump, waist, chest, neck.
-    float d = limb(p, vec3(0.0, 0.42, 0.30 + 0.10 * hind), vec3(0.0, 0.52, -0.20), 0.27, 0.19);
-    d = meld(d, limb(p, vec3(0.0, 0.55, -0.22), vec3(0.0, 0.84, -0.40), 0.15, 0.12), 0.16);
-    // Head and muzzle.
-    d = meld(d, limb(p, vec3(0.0, 0.92, -0.42), vec3(0.0, 0.83, -0.66), 0.155, 0.075), 0.10);
-    d = meld(d, length(m - vec3(0.055, 0.80, -0.66)) - 0.055, 0.05);
-    // Ears: two bent blades that lag.
-    vec3 e = m - vec3(0.07, 1.03, -0.36);
-    e.z -= (0.25 + 0.55 * gSway) * e.y * e.y + 0.10 * e.y;
-    e.x -= 0.28 * e.y - 0.12 * e.y * e.y;
-    float w = 0.095 * sin(clamp(e.y / 0.66, 0.0, 1.0) * 2.7 + 0.35);
-    float ear = max(length(vec2(e.x, e.z * 2.2)) - w, max(e.y - 0.66, -e.y - 0.05));
-    ear = max(ear, 0.045 - length(vec2(e.x, e.z + 0.05)) + 0.3 * max(0.1 - e.y, 0.0));
-    d = meld(d, ear * 0.6, 0.04);
-    // Hind legs: haunch, shank, long foot.
-    vec3 knee = mix(vec3(0.23, 0.26, 0.02), vec3(0.20, 0.24, 0.48), hind);
-    vec3 heel = mix(vec3(0.24, 0.09, 0.38), vec3(0.19, 0.12, 0.88), hind) + vec3(0.0, 0.08 * fore, -0.55 * fore);
-    vec3 toe = mix(vec3(0.25, 0.05, -0.06), vec3(0.18, -0.06, 1.18), hind) + vec3(0.0, 0.12 * fore, -0.50 * fore);
-    d = meld(d, limb(m, vec3(0.17, 0.40, 0.28), knee, 0.19, 0.10), 0.10);
-    d = meld(d, limb(m, knee, heel, 0.085, 0.05), 0.05);
-    d = meld(d, limb(m, heel, toe, 0.05, 0.055), 0.03);
-    // Forelegs.
-    vec3 wrist = mix(vec3(0.13, 0.22, -0.30), vec3(0.12, 0.42, -0.66), a);
-    vec3 paw = mix(vec3(0.13, 0.05, -0.34), vec3(0.11, 0.36 - 0.25 * hind, -0.98 + 0.55 * hind), a);
-    d = meld(d, limb(m, vec3(0.12, 0.48, -0.18), wrist, 0.09, 0.05), 0.08);
-    d = meld(d, limb(m, wrist, paw, 0.048, 0.056), 0.03);
-    // Scut.
-    d = meld(d, length(p - vec3(0.0, 0.55, 0.62 + 0.10 * hind)) - 0.12, 0.05);
-    gOwn = p;
-    return d;
+    p.y -= 0.90;
+    p.yz = gTumble * p.yz;
+    float best = 1e3;
+    for (int i = min(int(uSpawn), 0); i < 3; i++) {
+        float age = float(i) + 1.0 - gUnfold;
+        if (age < 0.12) continue;  // worn away
+        float n = gHop + float(i);
+        float size = 0.88 * exp2(-0.86 * (age - 1.0));
+        vec3 q = p / size;
+        float way = mod(n, 2.0) < 0.5 ? 1.0 : -1.0;
+        q.xz = turn(way * (0.5 * gClock + 1.1 * gUnfold) + n) * q.xz;
+        // The core's faces grow to points, out through the windows of the cage round it.
+        vec2 at = shell(q, solidOf(n, clamp((3.0 - age) / 2.6, 0.0, 1.0)), 1.8 * gStar * smoothstep(1.4, 1.95, age));
+        float bar = 0.13 + smoothstep(1.35, 1.95, age);
+        float d = max(max(at.x, (at.y - bar) * 0.8), -(at.x + 0.14));
+        // Outgrown, it is wires along the edges, then threads of light, then nothing.
+        float wire = length(at) - 0.045 * smoothstep(0.15, 0.8, age) + 0.3 * smoothstep(0.22, 0.02, age);
+        d = mix(d, wire, smoothstep(0.98, 0.65, age)) * size;
+        if (d < best) {
+            best = d;
+            gTrap = vec3(at.y, age, n);
+            gOwn = q;
+        }
+    }
+    return best * 0.95;
 }
 
 // ---- far things -------------------------------------------------------------
@@ -306,7 +344,7 @@ float coral(vec3 p, float seed, float px) {
 
 /** The world bends away from the eye, or up round it. */
 float bent(vec3 p) {
-    float z = p.z + gF * LH_GAP;  // the top of the world goes with the hare
+    float z = p.z + gF * LH_GAP;  // the top of the world goes with the jewel
     return p.y + gCurl * z * z;
 }
 
@@ -347,36 +385,38 @@ float leapMap(vec3 p, float px) {
     }
     float wall = 0.5 * LH_GAP - abs(p.z - gBlockAt[k].z);
     if (abs(m) < 2.0 || wall > 0.0) best = min(best, max(wall, 0.0) + 0.12);
-    // The hare and its crown, inside their own balls.
-    vec3 h = p - gHare - vec3(0.0, 0.6, 0.0);
-    d = length(h) - 1.5;
+    // The jewel and its tree, inside their own balls.
+    vec3 h = p - gGem - vec3(0.0, 0.90, 0.0);
+    d = length(h) - 1.65;
     if (d > 0.3) {
         best = min(best, d);
     } else {
-        d = hare(p);
-        // Feet and stone give into each other at the landing.
+        d = jewel(p);
+        // Jewel and stone give into each other at the landing.
         if (d < best) {
             what = 2.0;
+            trap = gTrap;
             own = gOwn;
         }
         best = meld(best, d, 0.02 + 0.22 * gSquash);
     }
-    vec3 a = p - gHare;
+    vec3 a = p - gGem;
     a.y /= 1.0 - 0.28 * gSquash - 0.22 * gCrouch;
-    a.y -= 0.5;
-    a.yz = gPitch * a.yz;
-    a.y += 0.5;
-    a -= vec3(0.0, 1.03, -0.42);
-    float reach = 1.35 * gCrown + 0.1;
+    a.y -= 0.90;
+    float reach = 1.35 * gCrown + 0.45;
     d = length(a - vec3(0.0, 0.4 * reach, 0.0)) - reach;
     if (d > 0.25) {
         best = min(best, d);
     } else {
-        a.x = abs(a.x) - 0.06;
-        a.yz = turn(-0.15 + 0.25 * gSway) * a.yz;
-        a.xy = turn(-0.40) * a.xy;
-        d = antler(a, px);
-        gNearAntler = min(gNearAntler, d);
+        // Rooted under the shell, four limbs round, blown back along the leap.
+        a.yz = turn(0.30 + 0.45 * gSway) * a.yz;
+        a.y -= 0.42;
+        a.xz = turn(0.35 * gClock) * a.xz;
+        a.xz = abs(a.xz);
+        if (a.x < a.z) a.xz = a.zx;
+        a.xy = turn(-0.42) * a.xy;
+        d = lightTree(a, px);
+        gNearTree = min(gNearTree, d);
         if (d < best) {
             best = d;
             what = 4.0;
@@ -444,10 +484,19 @@ vec3 leapSky(vec3 rd, float roll) {
     c = mix(c, vec3(0.03, 0.17, 0.27), smoothstep(0.05, 0.30, h));
     c = mix(c, vec3(0.01, 0.04, 0.11), smoothstep(0.25, 0.8, h));
     c = mix(c, c * (0.5 + terraPal(0.08 + 0.4 * h + gInk)), 0.35 + 0.65 * gTint);
-    // Long torn clouds over the burning edge.
-    float streak = terraNoise(vec2(rd.x * 2.2 + gClock * 0.02 + 20.0, h * 26.0 + 3.0 * rd.x + 40.0));
-    c = mix(c, vec3(0.30, 0.07, 0.36), smoothstep(0.50, 0.85, streak) * smoothstep(0.30, 0.04, h) * 0.75);
-    c += vec3(1.0, 0.75, 0.4) * smoothstep(0.45, 0.2, streak) * smoothstep(0.12, 0.0, abs(h - 0.05)) * 0.25;
+    // Marble, not air: a field that is bent by itself, in contours, from the burning edge to the zenith.
+    vec2 m = vec2(rd.x * 1.7, h * 4.2) + vec2(0.0, 0.10 * gClock);
+    vec2 was = m;
+    for (int i = min(int(uSpawn), 0); i < 4; i++) {
+        float k = float(i);
+        m += (0.62 / (1.0 + 0.55 * k)) * sin((1.25 + 0.6 * k) * m.yx + vec2(0.31, -0.23) * gClock + 1.7 * k + vec2(0.0, 0.5 * SND_MID_TIME));
+    }
+    float drift = length(m - was);
+    float vein = 0.5 + 0.5 * cos(5.0 * m.x + 3.0 * m.y);
+    float high = smoothstep(0.02, 0.35, h);
+    c *= 0.42 + 0.75 * vein;
+    c += mix(ink(0.30 * drift + 0.1 * m.y), c, 0.35) * smoothstep(0.55, 1.0, vein) * mix(0.10, 0.34, high);
+    c += ink(0.5 + 0.30 * drift) * smoothstep(0.10, 0.0, abs(vein - 0.5)) * 0.22;
     vec2 q = turn(roll) * ((rd.xy / max(rd.z, 0.15) - gMotherWay.xy / gMotherWay.z) * 1.25);
     float r = length(q);
     vec2 z = q;
@@ -514,12 +563,12 @@ void main() {
     gLace = clamp(carve, -1.0, 1.3);
     gMelt = clamp((terraKnobN(2) - 0.5) * 1.6 + 0.25 * gTerraWarp + 0.22 * soften + 0.35 * brim, -0.6, 1.0);
     gChrome = terraKnobN(3);
-    float antlers = terraKnobN(4);
-    gCrown = (antlers < 0.5 ? mix(0.25, 1.1, 2.0 * antlers) : mix(1.1, 2.5, 2.0 * antlers - 1.0)) * (0.72 + 0.75 * build + 1.55 * drop + 0.08 * gKick);
+    float tree = terraKnobN(4);
+    gCrown = (tree < 0.5 ? mix(0.25, 1.1, 2.0 * tree) : mix(1.1, 2.5, 2.0 * tree - 1.0)) * (0.95 + 0.70 * build + 1.55 * drop + 0.08 * gKick);
     float space = terraKnobN(5) - 0.5;
     gCurl = 0.004 + (space > 0.0 ? 0.030 : 0.013) * space + 0.012 * curl;
     gSea = LH_SEA + 1.7 * flood;
-    gSway = 0.55 * cos(TERRA_TAU * gAir) * step(0.001, gAir) + 0.5 * gSquash + 0.35 * snare + 0.08 * sin(gClock * 1.3);
+    gSway = 0.55 * cos(TERRA_TAU * gAir) * step(0.001, gAir) + 0.5 * gSquash + 0.35 * snare + 0.12 * sin(gClock * 1.3);
     gOpen = clamp(0.35 * mid + 0.7 * approach + drop, 0.0, 1.0);
 
     for (int k = 0; k < 5; k++) {
@@ -546,10 +595,13 @@ void main() {
     from.y = blockAt(0.0).y - 0.22 * gSquash;
     to.y = blockAt(1.0).y;
     float glide = mix(gAir, smoothstep(0.0, 1.0, gAir), 0.3);
-    gHare = mix(from, to, glide) + vec3(0.0, 4.0 * gAir * (1.0 - gAir) * leap, 0.0);
-    gPitch = turn((gAir - 0.5) * -1.1 * smoothstep(0.0, 0.12, gAir) * (1.0 - smoothstep(0.88, 1.0, gAir)));
+    gGem = mix(from, to, glide) + vec3(0.0, 4.0 * gAir * (1.0 - gAir) * leap, 0.0);
+    // It opens as it lands and creeps on through the flight, rolls a quarter with each leap, and bristles in the air.
+    gUnfold = 0.72 * smoothstep(0.0, 0.34, gF) + 0.28 * gF;
+    gTumble = turn(-1.5707963 * (mod(gHop, 4.0) + smoothstep(0.0, 1.0, gAir)));
+    gStar = clamp(0.15 + (0.6 + 1.2 * pulse) * 4.0 * gAir * (1.0 - gAir) - 0.9 * gSquash + 0.35 * gKick + 0.6 * drop, -0.8, 2.6);
 
-    // ---- the eye goes backwards before it, looking it in the face ----
+    // ---- the eye goes backwards before it, ----
     vec3 ro;
     vec3 rd;
     camFly(uv - vec2(0.0, 0.10), ro, rd);
@@ -560,13 +612,13 @@ void main() {
     crane = mix(crane, 0.0, 0.85 * brim);
     float back = (6.8 + 1.1 * sin(gClock * 0.31) + (space > 0.0 ? 5.0 : 3.0) * space) * (1.0 - 0.15 * uCamDolly) * (1.0 - 0.15 * uFrontLayer) - 1.5 * brim + 0.9 * drop;
     float ground = mix(blockAt(0.0).y, blockAt(1.0).y, smoothstep(0.0, 1.0, gF));
-    vec3 mark = vec3(0.35 * mix(from.x, to.x, smoothstep(0.0, 1.0, gF)), 1.0 + 0.76 * ground + 0.24 * gHare.y, -gF * LH_GAP);
+    vec3 mark = vec3(0.35 * mix(from.x, to.x, smoothstep(0.0, 1.0, gF)), 1.0 + 0.76 * ground + 0.24 * gGem.y, -gF * LH_GAP);
     float rise = 0.2 + 2.9 * crane + 0.05 * uCamPos.y;
     float dip = atan(rise - 0.5, back);
     float bank = 0.13 * cos(round);
     mat3 level = mat3(cos(yaw), 0.0, sin(yaw), 0.0, 1.0, 0.0, -sin(yaw), 0.0, cos(yaw));
     mat3 look = level * mat3(1.0, 0.0, 0.0, 0.0, cos(dip), sin(dip), 0.0, -sin(dip), cos(dip)) * mat3(cos(bank), sin(bank), 0.0, -sin(bank), cos(bank), 0.0, 0.0, 0.0, 1.0);
-    // The heavens go round slower than the eye does, and so slide behind the hare.
+    // The heavens go round slower than the eye does, and so slide behind the jewel.
     float lag = 0.7 * yaw;
     mat3 heaven = mat3(cos(lag), 0.0, sin(lag), 0.0, 1.0, 0.0, -sin(lag), 0.0, cos(lag));
     rd = look * rd;
@@ -617,14 +669,14 @@ void main() {
     float hitT = -1.0;
     float used = 0.0;
     float last = 1.0;
-    gNearAntler = 1e3;
+    gNearTree = 1e3;
     float glow = 0.0;
     for (int i = 0; i < LH_MAX_STEPS; i++) {
         if (float(i) >= uSteps) break;
         used = float(i);
-        gNearAntler = 1e3;
+        gNearTree = 1e3;
         float d = leapMap(ro + rd * t, t * pix);
-        glow += exp(-gNearAntler * 14.0) * min(max(d, 0.0), 0.2);
+        glow += exp(-gNearTree * 14.0) * min(max(d, 0.0), 0.2);
         last = d;
         if (d < t * pix) {
             hitT = t;
@@ -676,8 +728,8 @@ void main() {
             // Nested by the traps, so every ring of every hole is its own colour.
             dyes = h + vec3(1.2 * trap.x, 0.4 + 0.8 * trap.z, 0.2);
         } else if (what < 2.5) {
-            cutAt = own * 3.4 + vec3(0.0, 0.7, 0.2);
-            dyes = vec3(0.3 + 0.2 * own.y);
+            cutAt = own * 0.9 + rnd(trap.z, 14.0);
+            dyes = rnd(trap.z, 15.0) + vec3(0.9 * trap.x, 0.25 + 0.5 * trap.x, 0.55);
         } else if (what < 3.5) {
             dyes = vec3(0.62 + 0.9 * trap.x, 0.05 + 0.7 * trap.z, 0.4);
         } else if (what < 4.5) {
@@ -719,7 +771,7 @@ void main() {
     if (what > 8.0) {
         float far = exp(-max(seaT - 14.0, 0.0) * 0.035 / gTerraReach);
         col = mix(vec3(0.01, 0.13, 0.17), vec3(0.03, 0.05, 0.20), cut.y) + dye[0] * cut.x * (0.30 + 0.6 * mid);
-        col = mix(col, over, 0.05 + 0.80 * rim) + gold * max(wave, 0.0) * 0.25;
+        col = mix(col, over, 0.30 + 0.60 * rim) + gold * max(wave, 0.0) * 0.25;
         col = mix(sky, col, far);
     } else if (what > 0.5) {
         float dif = max(dot(n, sun), 0.0);
@@ -747,19 +799,18 @@ void main() {
                 col += dye[2] * seam * (0.25 + 0.35 * hat + 1.4 * ring) * gTerraEmit;
             }
         } else if (what < 2.5) {
-            vec3 film = 0.5 + 0.5 * cos(TERRA_TAU * (dot(n, -rd) * 0.9 + vec3(0.0, 0.33, 0.67) + 0.5 * own.y));
-            vec3 base = mix(vec3(0.96, 0.90, 0.92), film, 0.10 + 0.4 * gChrome);
-            // Fur: short strokes lying back along the body.
-            float fur = terraNoise(vec2(own.x * 42.0 + 3.0 * own.y, own.z * 9.0 + own.y * 14.0) + 60.0);
-            base *= 0.80 + 0.32 * fur;
-            float inner = smoothstep(1.02, 1.12, own.y) * smoothstep(0.0, -0.4, n.z);
-            base = mix(base, vec3(1.0, 0.30, 0.38), inner * 0.7);
-            col = base * light * ao + base * max(-n.z, 0.0) * 0.12;
-            col = mix(col, gold * (0.35 + light), cut.x * 0.85 * gCarve);
-            col += dye[0] * cut.x * hat * 0.5;
-            col = mix(col, shine, 0.25 * rim + 0.35 * gChrome * rim);
-            float eye = length(vec3(abs(own.x), own.yz) - vec3(0.125, 0.925, -0.52));
-            col = mix(col, mix(vec3(0.02, 0.0, 0.03), vec3(0.9, 0.1, 0.16), smoothstep(0.02, 0.05, eye)), 1.0 - smoothstep(0.050, 0.056, eye));
+            // Opal in a golden setting: the film's hue goes with the angle, the rims carry the light, the core is lit.
+            vec3 film = 0.5 + 0.5 * cos(TERRA_TAU * (dot(n, -rd) * 1.1 + vec3(0.0, 0.33, 0.67) + trap.x + 0.1 * gClock));
+            vec3 base = mix(mix(dye[0], dye[1], smoothstep(0.03, 0.20, trap.x)), film, 0.12 + 0.35 * gChrome);
+            float bands = 0.5 + 0.5 * cos(46.0 * trap.x - 5.0 * gClock);
+            base *= 0.72 + 0.45 * bands;
+            col = base * base * light * (0.35 + 0.65 * ao);
+            col = mix(col, shine * mix(vec3(1.0), base, 0.7), 0.06 + 0.30 * gChrome + 0.35 * rim);
+            col = mix(col, gold * (0.35 + light), cut.x * 0.4 * gCarve);
+            float thread = smoothstep(0.95, 0.6, trap.y);
+            col = mix(col, dye[2] * 1.3, thread);
+            col += dye[2] * exp(-trap.x * 24.0) * (0.55 + 0.6 * hat + 0.8 * gSquash) * gTerraEmit;
+            col += mix(dye[0], gold, 0.4) * smoothstep(1.2, 2.0, trap.y) * (0.45 + 0.5 * mid) * (0.5 + 0.5 * bands);
         } else if (what < 3.5) {
             col = nested * (light * 0.8 + 0.1) * ao;
             // A fire in the middle, seen through its rooms.
@@ -776,16 +827,16 @@ void main() {
         if (what < 2.5 || what > 3.5) col = mix(sky, col, exp(-max(hitT - 7.0, 0.0) * 0.022 / gTerraReach));
     }
 
-    // The antlers' light in the air, and sparks thrown up by the landing.
+    // The tree's light in the air, and sparks thrown up by the landing.
     col += dye[3] * min(glow * 1.6, 1.0) * (0.55 + 0.5 * drop + 0.3 * hat) * gTerraEmit;
 
-    // Life: spirit lights, each a bead in a turning ring, coming up round the hare.
+    // Life: spirit lights, each a bead in a turning ring, coming up round the jewel.
     if (uLife > 0.0) {
         for (int b = 0; b < 3; b++) {
             if (!growBorn(b)) continue;
             vec4 how = uBirths[2 * b + 1];
             float size = clamp(growBirthScale(uBirths[2 * b], how), 0.0, 1.5) * uLife;
-            vec3 c = gHare + vec3(0.0, 1.0, 0.0) + look * (uBirths[2 * b].xyz * 1.3) - ro;
+            vec3 c = gGem + vec3(0.0, 1.0, 0.0) + look * (uBirths[2 * b].xyz * 1.3) - ro;
             float along = dot(c, rd);
             if (along < 0.5 || along > at) continue;
             float away = length(c - rd * along) / max(0.55 * size, 0.02);

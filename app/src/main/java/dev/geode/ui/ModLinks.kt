@@ -118,7 +118,7 @@ internal fun ModulateDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.modulation_modulate_title, name)) },
         text = {
-            Column(Modifier.heightIn(max = PICKER_MAX_HEIGHT).verticalScroll(rememberScrollState())) {
+            Column(Modifier.heightIn(max = MOD_PICKER_HEIGHT).verticalScroll(rememberScrollState())) {
                 if (links.full) {
                     Text(stringResource(R.string.modulation_rows_full), style = MaterialTheme.typography.bodySmall)
                 }

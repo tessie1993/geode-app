@@ -37,7 +37,7 @@ import dev.geode.engine.bridge.CustomizeNative
 import dev.geode.engine.bridge.ModulationNative
 import dev.geode.ui.theme.GeodeSpacing
 
-internal val PICKER_MAX_HEIGHT = 400.dp
+internal val MOD_PICKER_HEIGHT = 400.dp
 
 /** One choice in a picker dialog, a full-width row at least a touch target tall. */
 @Composable
@@ -152,7 +152,7 @@ internal fun SourcePickerDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            LazyColumn(Modifier.heightIn(max = PICKER_MAX_HEIGHT)) {
+            LazyColumn(Modifier.heightIn(max = MOD_PICKER_HEIGHT)) {
                 if (noneCode != null) {
                     item { PickerItem(stringResource(R.string.modulation_none), selected == noneCode) { onPick(noneCode) } }
                 }
@@ -229,7 +229,7 @@ internal fun TargetPickerDialog(
                     singleLine = true,
                     label = { Text(stringResource(R.string.modulation_search_targets)) },
                 )
-                LazyColumn(Modifier.heightIn(max = PICKER_MAX_HEIGHT)) {
+                LazyColumn(Modifier.heightIn(max = MOD_PICKER_HEIGHT)) {
                     shown.forEach { (title, words) ->
                         item(key = "group:$title") { PickerHeader(title) }
                         items(words.size, key = { words[it].ordinal }) { i ->

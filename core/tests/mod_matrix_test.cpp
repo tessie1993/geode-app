@@ -141,7 +141,7 @@ void beatSyncSitsOnTheGridWithoutJumps() {
     e.doc.rows[0] = row({SourceKind::Lfo, 0}, LfoTarget::Zoom, 1.0f);
     ReactSignals sig;
     const float fps = 60.0f;
-    const float bpm = 120.0f;
+    const float bpm = 141.0f;
     float last = 0.0f;
     float worst = 0.0f;
     // Two seconds with no tempo, then the music's clock arrives mid-bar.
@@ -394,9 +394,9 @@ void auxScalesAndLightIsSlowed() {
     check(plainSwing > 0.9f && lightSwing < 0.2f, "a fast LFO on a light parameter is slowed, on any other it is not");
 }
 
-// A song as the engine sees it at time t: a steady 120 bpm with a kick on every other beat.
+// A song as the engine sees it at time t: a steady 141 bpm with a kick every second.
 GeodeSoundFrame songFrame(double t, double dt) {
-    GeodeSoundFrame f = clockAt(t * 2.0, 120.0f);
+    GeodeSoundFrame f = clockAt(t * 141.0 / 60.0, 141.0f);
     f.kick = std::floor(t) > std::floor(t - dt) ? 1.0f : 0.0f;
     return f;
 }

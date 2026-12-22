@@ -168,6 +168,30 @@ describe("deleting the account", () => {
     expect((await remove(ANN)).body).toEqual({ deleted: true });
   });
 
+  it("keeps no link made while the account was being deleted", async () => {
+    const { link, remove, deps, db } = accounts();
+    deps.auth.deleteUser = async () => void (await link(ANN));
+    expect((await remove(ANN)).status).toBe(200);
+    expect(db.docs.get(DOC)).toMatchObject({ state: "purchased" });
+    expect(db.docs.get(DOC)).not.toHaveProperty("uid");
+  });
+
+  it("keeps no link made after the account was deleted", async () => {
+    const { link, remove, deps, play, db } = accounts();
+    const signedIn = deps.auth.verifyIdToken;
+    play.getPurchase.mockImplementation(async () => {
+      expect((await remove(ANN)).status).toBe(200);
+      deps.auth.verifyIdToken = () => Promise.reject(authError("auth/user-not-found"));
+      return purchased();
+    });
+    expect((await link(ANN)).status).toBe(401);
+    expect(db.docs.get(DOC)).toMatchObject({ state: "purchased" });
+    expect(db.docs.get(DOC)).not.toHaveProperty("uid");
+    deps.auth.verifyIdToken = signedIn;
+    play.getPurchase.mockResolvedValue(purchased());
+    expect((await link(BOB)).body).toMatchObject({ linked: true });
+  });
+
   it("asks to try again when the user could not be deleted", async () => {
     const { remove, deps } = accounts();
     deps.auth.deleteUser = () => Promise.reject(authError("auth/internal-error"));

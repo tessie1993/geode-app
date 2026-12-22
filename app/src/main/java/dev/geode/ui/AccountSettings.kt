@@ -37,8 +37,9 @@ internal fun AccountSettingsRow() {
     val viewModel: AccountViewModel = geodeViewModel()
     if (!viewModel.available) return
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    var dialog by rememberSaveable { mutableStateOf<AccountDialog?>(null) }
     val user = state.user
+    // Firebase can also sign a user out by itself; a dialog left open then must not greet the next one.
+    var dialog by rememberSaveable(user?.uid) { mutableStateOf<AccountDialog?>(null) }
     val notice = state.notice
     val summary =
         when {

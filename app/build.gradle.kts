@@ -73,7 +73,7 @@ if (accountSettings.values.any { it.isNotEmpty() }) {
     if (missing.isNotEmpty()) throw GradleException("Sign-in needs all of its settings; missing: ${missing.joinToString()}.")
     val malformed = accountSettings.filterValues { !Regex("[A-Za-z0-9._:/~-]+").matches(it) }.keys
     if (malformed.isNotEmpty()) throw GradleException("Not a usable value: ${malformed.joinToString()}.")
-    if (!accountSettings.getValue("ACCOUNT_URL").startsWith("https://")) {
+    if (!Regex("https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?").matches(accountSettings.getValue("ACCOUNT_URL"))) {
         throw GradleException("muzviz.accountUrl / ACCOUNT_URL must be a plain https:// URL.")
     }
 }

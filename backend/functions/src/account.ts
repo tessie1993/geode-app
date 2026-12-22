@@ -97,12 +97,22 @@ export async function handleAccountRequest(deps: Deps, req: HttpRequest, res: Ht
       await deps.auth.deleteUser(uid).catch((err: unknown) => {
         if (errorCode(err) !== "auth/user-not-found") throw err;
       });
+      // A purchase linked after the first pass, while the user still existed.
+      await unlinkPurchases(deps.db, uid);
       return void res.status(200).json({ deleted: true });
     }
 
     const { state } = await verifyPurchase(deps, purchaseToken, ip);
     if (state !== "purchased") return void res.status(200).json({ linked: false, state });
     if (!(await linkPurchase(deps.db, purchaseToken, uid, now))) return fail(409, "linked_to_another_account");
+    try {
+      // Play's answer took time. A user deleted meanwhile must not keep the purchase.
+      await deps.auth.verifyIdToken(idToken);
+    } catch (err) {
+      if (errorCode(err) === "auth/user-not-found") await unlinkPurchases(deps.db, uid);
+      if (idTokenRejected(err)) return fail(401, "unauthorized");
+      throw err;
+    }
     res.status(200).json({ linked: true, state });
   } catch (err) {
     if (err instanceof RateLimitedError) return limited(err.retryAfterSec);

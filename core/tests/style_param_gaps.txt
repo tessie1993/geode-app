@@ -96,7 +96,6 @@ hollow_cave: midGain
 hollow_coral: midGain
 hollow_hive: midGain
 hollow_neuron: midGain
-hollow_ribs: midGain
 hollow_roots: midGain
 hollow_shell: midGain
 hollow_sinew: midGain

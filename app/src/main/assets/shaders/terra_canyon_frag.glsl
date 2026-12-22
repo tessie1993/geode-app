@@ -13,243 +13,470 @@ out vec4 fragColor;
 //#include lib_scene_grade
 //#include lib_terra
 
-// Terrain Canyon: flying low down a river canyon between sandstone walls. A
-// high plateau with a winding channel cut out of it: the channel follows the
-// travel axis (the rig flies down +z), meandering by a couple of sines with a
-// whole number of bends per tile, and its walls step back in ledges - the
-// height is half terraced - so the rock reads as bedded strata. The midday
-// sun lights one wall and leaves the other in blue shade; the floor is a
-// slow river that mirrors the strip of sky overhead.
+// Paradox Canyon: Escher's endless stair, cut as a gorge. A double staircase winds round a middle it never
+// reaches: every time round it arrives one size smaller, so the way down is infinite and the flight never lands.
+// Arcades with lit windows line the walls between the turns, a canal runs uphill beside the steps, and houses,
+// domes and stepped pyramids stand along the edge. In the middle hang a mirrored ball, holding the whole world
+// again, and an impossible triangle.
 //
-// The walls are steep, so the march takes small steps (k 0.22): a vertical
-// clearance says little about how close a wall is. Chaos warps the walls'
-// rock, never the channel's line, so it cannot swing a wall into the eye; and
-// in case the user widens the path's wander until the eye leaves the channel,
-// the eye is held above the ground under it (one height read per pixel).
+// THE WORLD TURNS INSIDE OUT. One number, gDepth, is the sign of the relief: at +1 the spiral is a gorge falling
+// away, at 0 it lies flat and its paving has become a sheet of interlocking birds, at -1 the same stair stands up
+// as a tower while the eye swings out beside it. (Concave and Convex, Day and Night, Tower of Babel.) In the drop
+// a second tower comes down out of the sky point first, gravity reversed, and the two meet at the ball. All the
+// while the plan melts from square to circle to triangle to octagon, and the arms wind up and unwind.
+//
+// HOW. A height over the plane in log-polar coordinates (spiral()): log radius plus angle gives the turn of the
+// stair, whole turns are the terraces, and the height of a terrace is its own radius, so the picture is the same
+// at every size and the zoom (gPhase) runs for ever without a seam. Everything is a function of the uniforms and
+// position. The hanging world is a fold of the ray's height (no second field), the ball one more, shorter march.
+// gPhase wraps at 96 turns and its two clocks wrap at whole multiples of 32: hues and hashes repeat on 32.
 //
 // ---- audio ------------------------------------------------------------------
 //
-// Bass (sndLevel(SND_BASS_ATT) with SND_BASS_PRESENCE) DRAWS THE WALLS IN: the channel narrows
-// on low notes and opens as they pass, so the canyon squeezes the flight in
-// time with the bass. Each kick (SND_KICK_ENV) sends a shimmer racing away down
-// the river ahead - a band of light on the water only, never on the frame.
-// Brightness follows SND_ENERGY_TREND only.
-//
-// THE WORLD. Natural rock arches span the channel and you fly under them.
-// Waterfalls pour down the walls, running faster on the hats. Hot-air balloons
-// drift in the strip of sky, their burners flaring on the snare and their
-// colours following the key. Each kick throws spray off the river in ballistic
-// arcs ahead. The hour turns with the song: noon to ember to a blue dusk with
-// fireflies over the water in the quiet sections.
+//   bass         the fall down the gorge runs on the bass clock; the walls steepen and the ball swells
+//   spectrum     the stairs are keys: each step stands as high as its band, low notes to high round the turn
+//   kick         every other step pistons up, the houses jump, the zoom lurches
+//   snare        the paving turns over tile by tile, light side for dark
+//   hats         the canal flashes, the birds beat their wings
+//   chroma       the windows: each belongs to a note and lights while it sounds
+//   build        the gorge flattens and winds up tight, the squares become birds; near the top the tower rises
+//   drop         the tower stands, the eye drops to the horizon and the second world descends (hour)
+//   section      the hues move round
 //
 // ---- macros -----------------------------------------------------------------
 //
-// Speed scales the river's flow. Complexity (uMorph) fades in an
-// octave of rock. Chaos (uWarp, uTurbulence, uTwist) warps the walls' rock
-// (terraChaos). Energy (uIntensity) scales the squeeze and the shimmer.
-// Colour is terraPal() in the strata bands and the sky. Space is the rig.
+// Speed runs the clocks. Complexity (uMorph) turns the paving to birds in any state. Chaos (uWarp, uTurbulence,
+// uTwist) pulls the plan into a star and winds the arms. Energy scales the keys, the pistons and the lurch.
+// TEXTURE is the steepness, SPACE the eye's distance, BUILD the relief. Colour is tint(), which leans
+// on the user's palette. Grow, layers and Life come through terraField.
 
-#define CY_MAX_STEPS 128
-#define CY_FAR 34.0
-#define CY_EYE 1.1
-#define CY_TOP 4.4
+#define PC_MAX_STEPS 128
+#define PC_FAR 26.0
+#define PC_ARMS 2.0
+#define PC_STEPS 12.0
+#define PC_CELLS 6.0
 
-float gOct;
-float gHalf;
+float gDepth;    // +1 a gorge falling away, 0 a flat mosaic, -1 a tower standing up
+float gSlope;    // how steep the gorge or the tower is
+float gLp;       // log of how much bigger one turn of the stair is than the last
+float gTwist;    // how far the polygon turns per unit of log radius
+float gPhase;    // the endless zoom, in turns
+vec3 gShape;     // polygon A's sides, polygon B's sides, the blend
+float gStar;
+float gBuild;    // how tall the houses stand
+float gKeys;     // how far the stairs play
+float gKick;
+float gFine;
 
-/** The channel's centre line at world z (wrapped): 3 and 7 bends per tile, so it tiles. */
-float channel(float z) {
-    return 0.55 * sin(TERRA_TAU * 3.0 * z / TERRA_PERIOD) + 0.3 * sin(TERRA_TAU * 7.0 * z / TERRA_PERIOD + 1.0);
+/** A polygon's log radius against the circle's at angle a: 0 mid-side, below 0 toward a corner. n < 1.5 is a circle. */
+float polyLog(float a, float n) {
+    if (n < 1.5) return 0.0;
+    float s = TERRA_TAU / n;
+    return log(cos(mod(a + 0.5 * s, s) - 0.5 * s));
+}
+
+/**
+ * The gorge's own coordinates at xz: x the turn along the stair (continuous along it for ever: once round
+ * the centre arrives one turn on, one size up), y the place across the terrace (0 its inner edge, 1 its
+ * outer), z the log of the shape's radius, w the plain radius.
+ */
+vec4 spiral(vec2 p) {
+    float r = max(length(p), 1e-4);
+    float l = log(r);
+    float a = (r > 1.1e-4 ? atan(p.y, p.x) : 0.0) + gTwist * l;
+    float lg = l + mix(polyLog(a, gShape.x), polyLog(a, gShape.y), gShape.z) + gStar * cos(5.0 * a);
+    float turn = PC_ARMS * a / TERRA_TAU;
+    float w = lg / gLp + turn - gPhase;
+    float n = floor(w);
+    return vec4(turn - n, w - n, lg, r);
+}
+
+/** The radius (so, the height) of the stair at turn q. */
+float stairR(float q) {
+    return exp(gLp * (gPhase - q));
+}
+
+float cellRand(float j, float salt) {
+    return terraRand(mod(j, 96.0), salt);
+}
+
+/** Where a house cell is: its number, then the place in it, -1..1 each way. */
+vec3 houseCell(vec4 s) {
+    float c = s.x * PC_CELLS;
+    float j = floor(c);
+    return vec3(j, 2.0 * (c - j) - 1.0, (s.y - 0.77) / 0.2);
 }
 
 float terraMap(vec2 xz) {
-    xz = terraWrap(xz);
-    vec2 w = terraChaos(xz);
-    float f = terraFbm(w, gOct);
-    float d = abs(xz.x - channel(xz.y)) + 0.9 * (f - 0.5);
-    float carve = smoothstep(gHalf, gHalf + 1.5, d);
-    float h = (CY_TOP + 0.6 * f) * carve;
-    // Ledges: a terraced copy (continuous: the smoothstep runs 0 to 1 within
-    // each step) mixed half in, so the walls step without turning to stairs.
-    float s = h * 3.0;
-    float terr = (floor(s) + smoothstep(0.25, 0.75, fract(s))) / 3.0;
-    return mix(h, terr, 0.5) + 0.04 * f;
+    vec4 s = spiral(xz);
+    float qs = s.x * PC_STEPS;
+    float js = floor(qs);
+    float f = s.y;
+    float lane = smoothstep(0.10, 0.11, f) * (1.0 - smoothstep(0.42, 0.43, f));
+    // The stair lane climbs in steps; everything beside it on a smooth ramp.
+    float rs = stairR((js + 0.5) / PC_STEPS);
+    float rq = stairR(s.x);
+    float h = gDepth * gSlope * mix(rq, rs, lane);
+    float size = rq;
+    if (lane > 0.0) {
+        // The steps are the keys of the music: each one a band of the spectrum, low notes to high round the turn.
+        float band = abs(fract(js / (2.0 * PC_STEPS)) * 2.0 - 1.0);
+        float key = sndSpectrum(0.04 + 0.8 * band);
+        h += lane * size * (gKeys * key * key + gKick * (mod(js, 2.0) < 0.5 ? 1.0 : 0.0));
+    }
+    // The parapet on the inner edge, crenellated.
+    float merlon = step(0.5, fract(qs * 0.5));
+    h += size * (0.05 + 0.05 * merlon) * smoothstep(0.015, 0.02, f) * (1.0 - smoothstep(0.075, 0.08, f)) * gFine;
+    // The canal beside the stair.
+    h -= size * 0.05 * smoothstep(0.455, 0.465, f) * (1.0 - smoothstep(0.555, 0.565, f)) * gFine;
+    // Houses, domes, cones and towers along the outer side.
+    vec3 c = houseCell(s);
+    float kind = cellRand(c.x, 3.0);
+    float tall = 0.22 + 0.42 * cellRand(c.x, 4.0);
+    float m = max(abs(c.y) * 1.28, abs(c.z));
+    if (m < 1.0) {
+        float d = length(c.yz * vec2(1.28, 1.0));
+        float top;
+        if (kind < 0.35) {
+            // A block with a dome on it.
+            top = tall + (d < 0.8 ? 0.3 * sqrt(1.0 - d * d / 0.64) : 0.0);
+        } else if (kind < 0.6) {
+            // A stepped pyramid.
+            top = tall * (floor((1.0 - m) * 4.0) + 1.0) * 0.33;
+        } else if (kind < 0.8) {
+            // A round tower with a cone roof.
+            top = d < 0.62 ? tall * 1.35 + 0.55 * (0.62 - d) : 0.0;
+        } else {
+            // A plain house with a pitched roof.
+            top = tall * 0.8 + 0.3 * (1.0 - abs(c.z));
+        }
+        h += size * gBuild * top * (1.0 - smoothstep(2.0, 4.5, s.w));
+    }
+    return h;
 }
 
 //#include lib_terra_field
 
-/**
- * The arches: a half ring of rock standing across the channel every 13 units,
- * a slab a few planes deep (the nearest plane that lands in the ring wins).
- * Returns the ray distance, or -1; `edge` is where in the ring's width it hit.
- */
-float arches(vec3 ro, vec3 rd, float maxT, out float edge) {
-    edge = 0.0;
-    if (rd.z < 0.15) return -1.0;
-    float first = floor(ro.z / 13.0) + 1.0;
-    for (int i = 0; i < 3; i++) {
-        float id = first + float(i);
-        float z = 13.0 * id - 4.0 * terraRand(id, 6.0);
-        for (int j = 0; j < 4; j++) {
-            float t = (z + 0.16 * float(j) - ro.z) / rd.z;
-            if (t <= 0.0 || t > maxT) continue;
-            vec3 p = ro + rd * t;
-            vec2 q = vec2(p.x - channel(mod(z, TERRA_PERIOD)), p.y - 1.0);
-            if (q.y < -0.4 || abs(q.x) > 3.4) continue;
-            float rough = terraNoise(q * 2.3 + id * 7.0) - 0.5;
-            float r = length(q * vec2(0.82, 1.0)) + 0.35 * rough;
-            float inner = 1.9 + 0.2 * terraRand(id, 7.0);
-            float thick = 0.42 + 0.3 * terraRand(id, 8.0);
-            if (r > inner && r < inner + thick) {
-                edge = (r - inner) / thick;
-                return t;
-            }
-        }
+vec3 gLight;
+
+float gTiles;
+float gFlip;
+float gHue;
+float gWorldHue; // the hanging world's own offset
+float gPixel;    // a pixel's width at the hit, world units
+
+/** The world's own colours in a loop (coral, gold, teal, indigo, magenta), leaning on the user's palette. */
+vec3 tint(float h) {
+    vec3[5] c = vec3[5](vec3(0.98, 0.36, 0.28), vec3(1.0, 0.72, 0.24), vec3(0.08, 0.68, 0.66), vec3(0.22, 0.18, 0.62), vec3(0.84, 0.18, 0.48));
+    float x = fract(h) * 5.0;
+    int i = int(x);
+    return mix(mix(c[i], c[(i + 1) % 5], smoothstep(0.0, 1.0, x - float(i))), terraPal(h), 0.4);
+}
+
+/** The way the wall between two turns faces: across the terraces, toward the open side. */
+vec3 wallNormal(vec2 xz) {
+    float e = 0.004 * length(xz) + 1e-4;
+    float a = spiral(xz).z;
+    vec2 g = (vec2(spiral(xz + vec2(e, 0.0)).z, spiral(xz + vec2(0.0, e)).z) - a) / e;
+    return normalize(vec3(-g.x, 0.0, -g.y) * (gDepth < 0.0 ? -1.0 : 1.0) + vec3(0.0, 1e-4, 0.0));
+}
+
+/** A bird on the wing: one mirrored stroke, 0..1, for a flock in two counter-flying layers. */
+float gulls(vec2 p, float t, float dir, float beat) {
+    float acc = 0.0;
+    for (int i = 0; i < 6; i++) {
+        float k = float(i) + (dir > 0.0 ? 0.0 : 20.0);
+        float s = 0.035 + 0.03 * terraRand(k, 60.0);
+        float x = dir * (mod(t * (0.10 + 0.05 * terraRand(k, 61.0)) + 3.0 * terraRand(k, 62.0), 3.0) - 1.5);
+        vec2 q = p - vec2(x, 1.6 * terraRand(k, 63.0) - 0.8 + 0.1 * sin(t * 0.5 + k));
+        q = vec2(abs(q.x), q.y - 0.3 * q.x * dir) / s;
+        float lift = 0.75 * sin(t * 4.0 + k * 2.1 + 2.0 * beat);
+        float wing = q.y - lift * q.x + 0.6 * q.x * q.x * lift;
+        float w = 0.24 * max(1.0 - q.x, 0.0) + 0.05;
+        acc = max(acc, (1.0 - smoothstep(w * 0.8, w, abs(wing))) * (1.0 - smoothstep(0.92, 1.0, q.x)));
     }
-    return -1.0;
+    return acc;
+}
+
+/**
+ * The impossible triangle at p (inner side at distance 1 from the middle): three square beams, each in front
+ * of the next. rgb its shade, a its cover. Side k's inner strip belongs to beam k - 1 and its outer to beam k;
+ * at a corner the later side wins, and that cycle is the paradox.
+ */
+vec4 tribar(vec2 p, float w, float px) {
+    vec3 d = vec3(dot(p, vec2(0.0, -1.0)), dot(p, vec2(0.8660254, 0.5)), dot(p, vec2(-0.8660254, 0.5)));
+    float inner = max(max(d.x, d.y), d.z) - 1.0;
+    float outer = 1.0 + 2.0 * w - max(max(d.x, d.y), d.z);
+    float cut = 2.0 + 3.0 * w + min(min(d.x, d.y), d.z);
+    float cover = smoothstep(0.0, px, min(min(inner, outer), cut));
+    if (cover <= 0.0) return vec4(0.0);
+    int k = d.x > 1.0 ? (d.y > 1.0 ? 1 : (d.z > 1.0 ? 0 : 0)) : (d.y > 1.0 ? (d.z > 1.0 ? 2 : 1) : 2);
+    float dk = k == 0 ? d.x : (k == 1 ? d.y : d.z);
+    int beam = dk < 1.0 + w ? (k + 2) % 3 : k;
+    vec3 col = beam == 0 ? mix(tint(gHue + 0.18), vec3(1.0, 0.95, 0.85), 0.6) : (beam == 1 ? tint(gHue) : tint(gHue + 0.6) * 0.75);
+    return vec4(col, cover);
+}
+
+/** Paint at a hit: the surface colour, with what glows by itself in `glow`. */
+vec3 paint(vec3 p, inout vec3 n, out vec3 glow) {
+    glow = vec3(0.0);
+    vec4 s = spiral(p.xz);
+    float f = s.y;
+    float hue = gHue + 0.1875 * s.x + gWorldHue;
+    vec3 warm = tint(hue);
+    vec3 cool = tint(hue + 0.55);
+    vec3 cream = vec3(0.92, 0.82, 0.68);
+    vec3 ink = vec3(0.07, 0.05, 0.16);
+    vec3 col;
+    float edge = min(f, 1.0 - f);
+    float rho = exp(s.z);
+    float lo = exp(-gLp);
+    float deep = gDepth * gSlope;
+    float v = abs(deep) > 0.05 ? (p.y / (deep * rho) - lo) / (1.0 - lo) : -1.0;
+    if (gDepth < 0.0) v = 1.0 - v;
+    if (n.y < 0.6 && edge < 0.04 && v > 0.0 && v < 1.0) {
+        // The wall between two turns: two storeys of arcade.
+        n = wallNormal(p.xz);
+        float bays = PC_STEPS;
+        float u = fract(s.x * bays) - 0.5;
+        float storeys = 2.0;
+        float y = fract(v * storeys);
+        float floorId = floor(v * storeys);
+        float arch = y < 0.55 ? abs(u) - 0.33 : length(vec2(u, (y - 0.55) * 0.9)) - 0.33;
+        float open = 1.0 - smoothstep(-0.02, 0.02, max(arch, 0.12 - y));
+        col = mix(warm, cream, 0.25 + 0.2 * step(0.9, y));
+        col *= 0.75 + 0.35 * v;
+        float id = floor(s.x * bays) + 7.0 * floorId;
+        float lit = sndChroma(mod(id * 5.0, 12.0));
+        vec3 room = mix(ink, cool, 0.35 + 0.4 * y);
+        glow = open * mix(room * 0.35, vec3(1.0, 0.72, 0.32) * (0.5 + 0.8 * (1.0 - y)), smoothstep(0.35, 0.95, lit) * step(0.35, cellRand(id, 8.0)));
+        col *= 1.0 - open;
+        return col;
+    }
+    vec3 c = houseCell(s);
+    if (gBuild > 0.02 && max(abs(c.y) * 1.28, abs(c.z)) < 1.03 && (n.y < 0.97 || gBuild > 0.12)) {
+        float r = cellRand(c.x, 5.0);
+        vec3 wall = mix(tint(hue + 0.1 + 0.15 * r), cream, 0.55);
+        vec3 roof = tint(hue + (r < 0.5 ? 0.4 : 0.6));
+        return n.y > 0.35 ? roof : wall;
+    }
+    if (f > 0.46 && f < 0.56) {
+        // The canal, running uphill for ever.
+        float run = sin(s.x * PC_STEPS * TERRA_TAU * 2.0 + TERRA_TAU * uSoundTimeSped.x * 0.5 + 6.0 * sin(f * 60.0));
+        glow = mix(vec3(0.05, 0.45, 0.65), vec3(0.6, 1.0, 1.0), smoothstep(0.3, 1.0, run)) * (0.45 + 0.4 * SND_HAT_ENV);
+        return vec3(0.0);
+    }
+    if (n.y < 0.45) {
+        // Risers, parapets, the sides of things: one plain bright band each.
+        return mix(warm, cool, 0.5 + 0.5 * sin(s.x * PC_STEPS * 3.14159)) * 0.9;
+    }
+    // The paving: a checker whose edges bend until every tile is a bird, light flying one way and dark the other.
+    // Every edge bends by the same curve as the one across the tile, so the birds always lock together.
+    // A beak pushed out of one side is the notch in the next one's tail; a wing swept up is the bay above it.
+    vec2 q = vec2(s.x * PC_STEPS, f * 4.0);
+    vec2 g = q;
+    float beak = 1.0 - abs(2.0 * fract(q.y) - 1.0);
+    g.x -= gTiles * (0.62 * beak * beak - 0.12);
+    float x = fract(g.x);
+    float wing = x < 0.42 ? smoothstep(0.0, 0.42, x) : pow((1.0 - x) / 0.58, 1.6);
+    g.y -= gTiles * (0.62 * wing - 0.25);
+    // The snare turns every tile over like a card, dark side for light, in a ripple.
+    vec2 id = floor(g);
+    vec2 at = g - id - 0.5;
+    float turnOver = clamp(gFlip * 1.8 - 0.8 * cellRand(id.x * 5.0 + id.y, 9.0), 0.0, 1.0);
+    float face = cos(3.14159 * turnOver);
+    // Edges a pixel soft: far tiles melt to their mean instead of crawling.
+    float soft = max(6.0 * gPixel / max(s.w, 1e-3), 0.004) * (1.0 + gTiles);
+    vec2 k = clamp((0.5 - abs(at)) / soft, 0.0, 1.0);
+    float side = (mod(id.x + id.y, 2.0) - 0.5) * (face > 0.0 ? 1.0 : -1.0);
+    float e = 0.5 + side * k.x * k.y;
+    vec3 dark = mix(ink, tint(hue + 0.5 + 0.09 * f), 0.78);
+    vec3 light = mix(cream, tint(hue + 0.22), 0.22 + 0.28 * mod(id.y, 2.0));
+    col = mix(dark, light, e);
+    // An eye for each, once it has flown out of its square.
+    float iris = length((at - vec2(0.27, 0.02)) * vec2(1.0, 0.7));
+    col = mix(col, side > 0.0 ? ink : cream, gTiles * (1.0 - smoothstep(0.045, 0.045 + soft, iris)) * step(soft, 0.12));
+    col = mix(col, warm * 0.6, smoothstep(0.0, 0.02 + soft, abs(at.x) - 0.5 * abs(face)));
+    return col;
 }
 
 void main() {
     vec2 uv = view();
     terraSetup();
     float t0 = terraTime();
-    float swell = clamp(SND_ENERGY_TREND, 0.0, 1.5);
-    float energy = terraEnergy();
+    float energy = min(terraEnergy(), 1.6);
     float bass = clamp(0.6 * sndLevel(SND_BASS_ATT) + 0.4 * SND_BASS_PRESENCE, 0.0, 1.2);
-    float kick = clamp(SND_KICK_ENV * energy, 0.0, 1.0);
-    // TEXTURE the channel's half-width (lib_terra's shell), the bass squeezing it on top.
-    gHalf = 1.7 * gTerraWidth - 0.3 * bass * min(energy, 1.5);
-    gOct = terraOctaves(3.0);
-    float hMax = CY_TOP + 0.65;
+    float kick = clamp(SND_KICK_ENV, 0.0, 1.0);
 
-    vec3 ro;
-    vec3 rd;
-    terraFly(uv, CY_EYE, 0.06, ro, rd);
-    ro.y = max(ro.y, terraField(ro.xz) + 0.5);
+    float wave = cos(TERRA_TAU * uTime * 142.0 / 7100.0);
+    float b = gSong.build;
+    float depth = smoothstep(-0.6, 0.6, wave + 0.7) * 2.0 - 1.0;
+    depth = mix(depth, 0.0, smoothstep(0.15, 0.42, b));
+    depth = mix(depth, -0.75, smoothstep(0.65, 0.95, b));
+    float state = floor(SND_SECTION_STATE + 0.5);
+    float inBars = SND_SECTION_BARS + SND_BAR_PHASE;
+    // The drop opens in its first bar and a half; a breakdown lets it close over two.
+    float hour = state == 3.0 ? smoothstep(0.0, 1.5, inBars) : (state == 4.0 ? 1.0 - smoothstep(0.0, 2.0, inBars) : 0.0);
+    depth = state == 3.0 ? mix(-0.75, -1.0, hour) : mix(depth, -1.0, hour);
+    gDepth = depth;
+    float up = smoothstep(0.0, 0.8, -depth);
+    gSlope = (mix(1.25, 1.7, up) + 0.15 * bass) * gTerraWidth;
+    gLp = 0.60 + 0.10 * sin(t0 * 0.11);
+    gTwist = mix(0.35, 0.75, up) * sin(TERRA_TAU * uTime * 355.0 / 7100.0) + 0.7 * b * (1.0 - up) + 0.5 * uTwist;
+    gPhase = mod(uCamTravel * (512.0 / 8192.0) + uSoundTimeSped.x * (704.0 / 7100.0), 96.0) + 0.06 * kick * energy;
+    float st = uTime * 570.0 / 7100.0;
+    float i0 = floor(st);
+    float[6] sides = float[6](4.0, 1.0, 6.0, 3.0, 4.0, 8.0);
+    gShape = vec3(sides[int(mod(i0, 6.0))], sides[int(mod(i0 + 1.0, 6.0))], smoothstep(0.4, 1.0, st - i0));
+    gStar = 0.10 * gTerraWarp + 0.08 * b;
+    gBuild = smoothstep(0.2, 0.7, abs(depth)) * (depth < 0.0 ? 0.6 : 0.85) * (0.9 + 0.35 * kick * energy);
+    gKeys = 0.35 * energy;
+    gKick = 0.10 * kick * energy;
+    gFine = 1.0;
+    gTiles = clamp(1.0 - 1.2 * abs(depth) + 0.5 * gTerraIn.detail, 0.0, 1.0);
+    gFlip = clamp(SND_SNARE_TOGGLE, 0.0, 1.0);
+    gHue = SND_SECTION_ID * 0.2 + t0 * 0.004;
 
-    float late = gSong.evolve;
-    vec3 sun = normalize(vec3(0.55, 0.8 - 0.45 * late, 0.25));
-    vec3 sunCol = mix(vec3(1.0, 0.9, 0.75), vec3(1.0, 0.5, 0.25), late);
-    vec3 zenith = mix(vec3(0.12, 0.30, 0.65), terraPal(0.6) * 0.5, 0.2);
-    vec3 horizon = mix(vec3(0.70, 0.62, 0.55), terraPal(0.05) * 0.8, 0.2);
-    zenith = mix(zenith, vec3(0.06, 0.07, 0.22), 0.75 * late);
-    horizon = mix(horizon, vec3(0.72, 0.34, 0.30), 0.75 * late);
+    // The eye looks down the gorge, and swings out to the side as the tower stands up.
+    vec3 rigRo;
+    vec3 rigRd;
+    camFly(uv, rigRo, rigRd);
+    float tilt = mix(mix(0.16, 0.95, up), 1.38, hour) + 0.06 * sin(t0 * 0.19);
+    float yaw = t0 * 0.05;
+    float dist = mix(mix(2.7, 3.6, up), 3.3, hour) * (1.0 - 0.3 * uCamDolly) / gTerraReach;
+    vec3 away = vec3(sin(tilt) * cos(yaw), cos(tilt), sin(tilt) * sin(yaw));
+    vec3 ro = away * dist;
+    vec3 target = vec3(0.0, mix(mix(0.0, -0.55, up), 0.22, hour), 0.0);
+    // In the drop a second world comes down out of the sky, the first one's reflection with its own gravity.
+    float roof = 0.27 + 5.0 * (1.0 - hour) * (1.0 - hour);
+    bool hangs = hour > 0.0;
+    vec3 fw = normalize(target - ro);
+    vec3 rt = normalize(cross(vec3(-sin(yaw), 0.0, cos(yaw)), vec3(0.0, 1.0, 0.0)));
+    rt = normalize(cross(fw, vec3(-cos(yaw), 0.001, -sin(yaw)) * (1.0 - up) + vec3(0.0, up + 0.001, 0.0)));
+    vec3 upv = cross(rt, fw);
+    mat3 m = mat3(rt, upv, fw);
+    vec3 rd = normalize(m * rigRd);
+    ro += m * vec3(rigRo.xy * 0.1, 0.0);
+    growSetup(ro, 3.0, true);
 
+    gLight = normalize(vec3(0.55, 0.75, 0.35));
+    vec3 zenith = mix(vec3(0.07, 0.05, 0.30), tint(gHue + 0.62) * 0.4, 0.4);
+    vec3 horizon = mix(vec3(1.0, 0.62, 0.46), tint(gHue + 0.1), 0.3);
+    vec3 sunCol = vec3(1.0, 0.93, 0.80);
+
+        vec3 col = vec3(0.0);
+    vec3 tintBy = vec3(1.0);
+    vec3 orb = vec3(0.0, mix(mix(0.42, 0.22, up), 0.27, hour), 0.0);
+    float orbR = 0.17 + 0.035 * bass;
+    vec3 eye = ro;
+    vec3 look = rd;
+    float reach = mix(0.42, 0.30, up);
+    float leap = mix(0.5, 0.085, up) * max(96.0 / max(uSteps, 1.0), 1.0);
+    for (int bounce = 0; bounce < 2; bounce++) {
+    float orbT = bounce == 0 ? terraSphere(ro, rd, orb, orbR) : -1.0;
     float hitT = -1.0;
-    float used = 0.0;
-    vec2 span = terraSlab(ro, rd, hMax, CY_FAR);
-    if (span.x >= 0.0) {
-        float t = span.x;
-        float tPrev = t;
-        float dyPrev = 1.0;
-        for (int i = 0; i < CY_MAX_STEPS; i++) {
-            if (float(i) >= uSteps) break;
-            if (t > span.y) break;
-            used = float(i);
-            vec3 p = ro + rd * t;
-            float dy = p.y - terraField(p.xz);
-            if (dy < terraEps(t)) {
-                hitT = terraRefine(tPrev, dyPrev, t, dy);
-                break;
-            }
-            tPrev = t;
-            dyPrev = dy;
-            t += min(terraStep(dy, t, 0.22), 0.6 + 0.05 * t);
+    float t = 0.05;
+    float above = 0.0;
+    float dy = 1.0;
+    int halved = 0;
+    // One loop walks and then, once under the surface (hitT set), halves the last step until the edge is sharp:
+    // one read of the field in the code, so the shader stays quick to compile.
+    for (int i = 0; i < PC_MAX_STEPS + 7; i++) {
+        if (hitT < 0.0 && (float(i) >= uSteps || t > PC_FAR || (bounce > 0 && i > 40) || (orbT > 0.0 && t > orbT))) break;
+        vec3 p = ro + rd * t;
+        if (hangs && p.y > roof) p.y = 2.0 * roof - p.y;
+        dy = p.y - terraField(p.xz);
+        if (dy < 0.0) {
+            hitT = t;
+        } else {
+            above = t;
         }
-        // Out of budget short of the far end: a grazing ray creeping along a
-        // slope. Shade the ground where it got to rather than show sky through it.
-        if (hitT < 0.0 && t <= span.y) hitT = t;
+        if (hitT > 0.0) {
+            if (++halved > 7) break;
+            t = 0.5 * (above + hitT);
+        } else {
+            // Seen from the side the walls stand across the ray, where a height says little of how near they are:
+            // no step longer than a share of the radius, which every feature here scales with.
+            t += max(min(dy * reach, 0.02 + leap * length(p.xz)), 0.004 * t);
+        }
     }
-
-    vec3 col = terraSky(rd, sun, zenith, horizon, sunCol);
+    // Out of budget creeping along a slope: that is ground, not sky.
+    if (hitT < 0.0 && t < PC_FAR && !(orbT > 0.0 && t > orbT) && dy < 0.12 * t) hitT = t;
+    if (orbT > 0.0 && hitT < 0.0) {
+        // The mirrored ball at the middle: the whole world again, bent round its skin.
+        ro += rd * orbT;
+        vec3 n = normalize(ro - orb);
+        float rim = pow(1.0 - max(dot(n, -rd), 0.0), 3.0);
+        rd = reflect(rd, n);
+        // Its own colours, like oil on water, sliding with the angle.
+        col += rim * 0.5 * horizon + 0.22 * tint(gHue + 1.4 * n.y + 0.6 * n.x + 0.05 * t0);
+        tintBy = vec3(0.9, 0.95, 1.0) * (1.0 - 0.6 * rim);
+        ro += n * 0.004;
+        continue;
+    }
+    float high = smoothstep(-0.55, 0.12, mix(rd.y, 0.9 * abs(rd.y) - 0.5, hour));
+    vec3 c = mix(mix(horizon, tint(gHue + 0.85), smoothstep(0.0, 0.55, high)), zenith, smoothstep(0.35, 1.0, high));
+    c += terraStars(rd, 0.02) * smoothstep(-0.35, 0.05, rd.y);
+    if (hitT < 0.0) {
+        // A ringed world low in the sky, turned with the view so it always stands beside the tower.
+        vec3 dir = normalize(m * vec3(-0.45 * min(uSceneView.x, 1.0), 0.70, uCamFocal));
+        vec4 body = terraBody(rd, dir, 0.085, normalize(m * vec3(0.7, 0.5, -0.4)), vec3(0.95), vec3(1.05));
+        vec2 e = (rd * m).xy - (dir * m).xy;
+        c = mix(c, body.rgb * mix(tint(gHue + 0.32), vec3(1.0, 0.90, 0.74), 0.5 + 0.5 * sin(95.0 * (e.y - 0.35 * e.x) + 1.5 * sin(40.0 * e.x + 0.3 * t0))), body.a);
+        e = vec2(e.x + 0.35 * e.y, (e.y - 0.35 * e.x) * 4.0);
+        float ring = length(e);
+        if (body.a < 0.5 || e.y < 0.0) c = mix(c, vec3(1.0, 0.9, 0.75), 0.8 * smoothstep(0.115, 0.12, ring) * (1.0 - smoothstep(0.165, 0.17, ring)) * (0.6 + 0.4 * sin(ring * 380.0)));
+    }
     if (hitT > 0.0) {
         vec3 p = ro + rd * hitT;
-        vec3 n = terraNormal(p.xz, 0.003 * hitT + 0.008);
-        float dif = max(dot(n, sun), 0.0);
-        float sky = 0.5 + 0.5 * n.y;
-        float ao = terraStepAO(used);
-        float wz = mod(p.z, TERRA_PERIOD);
-        float strata = 0.5 + 0.5 * sin(p.y * 9.0 + 2.0 * terraNoise(vec2(p.y * 3.0, wz * 0.25)));
-        vec3 rock = mix(vec3(0.72, 0.36, 0.20), terraPal(0.04 + 0.12 * strata), 0.2) * (0.75 + 0.35 * strata);
-        // The dry floor either side of the river: pale sand and gravel.
-        rock = mix(rock, vec3(0.62, 0.52, 0.40), (1.0 - smoothstep(0.1, 0.35, p.y)) * smoothstep(0.8, 0.95, n.y));
-        col = rock * (dif * sunCol * 1.3 + sky * zenith * 0.8 + 0.08) * ao;
-        // Waterfalls: narrow sheets down the steep rock, one to a stretch of wall.
-        float fallId = floor(wz / 8.0);
-        float across = (wz - 8.0 * fallId - 2.0 - 4.0 * terraRand(fallId, 4.0)) / (0.3 + 0.25 * terraRand(fallId, 9.0));
-        if (abs(across) < 1.0 && n.y < 0.85) {
-            float run = terraNoise(vec2(across * 4.0 + 9.0 * fallId, p.y * 2.2 + t0 * (2.6 + 1.5 * SND_HAT_ENV)));
-            float sheet = (1.0 - across * across) * smoothstep(0.3, 0.75, run + 0.2);
-            col = mix(col, (zenith + vec3(0.5, 0.62, 0.7)) * (0.55 + 0.6 * run), sheet * 0.85 * smoothstep(0.1, 0.3, p.y));
+        gWorldHue = 0.0;
+        if (hangs && p.y > roof) {
+            p.y = 2.0 * roof - p.y;
+            gWorldHue = 0.45;
         }
-        // The river: the flat floor of the channel, a dark mirror of the sky.
-        float water = (1.0 - smoothstep(0.6, 0.9, abs(p.x - channel(wz)))) * (1.0 - smoothstep(0.08, 0.2, p.y));
-        if (water > 0.0) {
-            float flow = sin(wz * (TERRA_TAU * 244.0 / TERRA_PERIOD) - t0 * 2.0 + 4.0 * terraNoise(vec2(p.x * 2.0, wz)));
-            vec3 rn = normalize(vec3(0.03 * flow, 1.0, 0.05 * flow));
-            float fres = 0.08 + 0.9 * pow(max(1.0 - max(dot(rn, -rd), 0.0), 0.0), 4.0);
-            vec3 refl = terraSky(reflect(rd, rn), sun, zenith, horizon, sunCol);
-            vec3 river = mix(vec3(0.03, 0.10, 0.12), refl, fres);
-            // The kick's shimmer: a band running away from the eye down the river.
-            float ahead = p.z - ro.z;
-            float bandD = (ahead - 2.0 - 22.0 * (1.0 - kick)) * 0.35;
-            float band = exp(-bandD * bandD) * kick;
-            river += terraPal(0.55 + 0.1 * flow) * band * (0.5 + 0.5 * flow) * 0.6;
-            col = mix(col, river, water);
+        // Central differences, in a loop so the field is written into the program once.
+        float e = 0.0025 * hitT + 0.0005;
+        vec3 n = vec3(0.0, 2.0 * e, 0.0);
+        for (int i = min(int(uSpawn), 0); i < 4; i++) {
+            float way = i < 2 ? 1.0 : -1.0;
+            vec2 to = (i & 1) == 0 ? vec2(way, 0.0) : vec2(0.0, way);
+            n.xz -= to * terraField(p.xz + e * to);
         }
-        col = terraFog(col, rd, hitT, 0.035, horizon, sun, sunCol);
-    }
-
-    float maxT = hitT > 0.0 ? hitT : 1e4;
-    float edge;
-    float ta = arches(ro, rd, min(maxT, CY_FAR), edge);
-    if (ta > 0.0) {
-        vec3 p = ro + rd * ta;
-        float strata = 0.5 + 0.5 * sin(p.y * 9.0 + 2.0 * terraNoise(vec2(p.x * 3.0, p.y)));
-        vec3 rock = mix(vec3(0.66, 0.31, 0.17), terraPal(0.08 + 0.1 * strata), 0.2) * (0.6 + 0.45 * strata);
-        // Lit on top, shaded under the span.
-        col = terraFog(rock * (sunCol * (0.2 + 0.8 * edge * edge) + zenith * 0.4), rd, ta, 0.035, horizon, sun, sunCol);
-        maxT = ta;
-    }
-
-    // Balloons over the rim, drifting slowly down-canyon.
-    float flare = clamp(SND_SNARE_ENV * energy, 0.0, 1.0);
-    for (int i = 0; i < 3; i++) {
-        float k = float(i);
-        float z = ro.z + mod(17.0 * k + 11.0 - (ro.z - 0.35 * t0), 39.0) + 6.0;
-        vec3 c = vec3(channel(mod(z, TERRA_PERIOD)) + 1.3 * sin(k * 2.3 + t0 * 0.07), 4.0 + 1.3 * terraRand(k, 20.0) + 0.3 * sin(t0 * 0.4 + k * 2.0) + 0.5 * flare, z);
-        terraBalloon(ro, rd, c, 0.75, terraPal(SND_KEY_HUE + 0.29 * k), terraPal(SND_KEY_HUE + 0.29 * k + 0.5), sun, flare, col, maxT);
-    }
-
-    // Spray: drops thrown off the river by the kick, falling back under gravity.
-    float age = 1.0 - kick;
-    if (kick > 0.04) {
-        float beat = floor(SND_KICK_RANDOM * 97.0);
-        float z0 = ro.z + 4.0 + 3.0 * terraRand(beat, 30.0);
-        float x0 = channel(mod(z0, TERRA_PERIOD)) + 0.9 * (terraRand(beat, 31.0) - 0.5);
-        for (int i = 0; i < 14; i++) {
-            float k = float(i);
-            float a = TERRA_TAU * terraRand(k, 32.0 + mod(beat, 4.0));
-            float v = 2.6 + 2.0 * terraRand(k, 33.0);
-            vec3 c = vec3(x0 + cos(a) * age * 1.3, 0.1 + terraArc(age, v, 4.5), z0 + sin(a) * age * 1.3);
-            col += vec3(0.75, 0.88, 1.0) * terraDot(ro, rd, c, 0.04, maxT) * kick;
+        n = normalize(n);
+        gPixel = hitT * 2.0 / (uResolution.y * uCamFocal);
+        vec3 glow;
+        vec3 alb = paint(p, n, glow);
+        float dif = max(dot(n, gLight), 0.0);
+        float r = length(p.xz);
+        float sh = 1.0;
+        for (int i = 1; i < 6; i++) {
+            float d = 0.09 * r * float(i);
+            vec3 q = p + n * 0.025 * r + gLight * d;
+            sh = min(sh, 1.0 + 6.0 * (q.y - terraField(q.xz)) / d);
         }
+        sh = clamp(sh, 0.0, 1.0);
+        c = alb * (sunCol * dif * sh * 1.25 + mix(vec3(0.95, 0.62, 0.60), vec3(0.50, 0.52, 1.0), 0.6 + 0.4 * n.y) * 0.72) + glow;
+        float fog = max(1.0 - exp(-hitT * 0.05), smoothstep(2.2, 6.0, r));
+        c = mix(c, horizon, fog * up);
+        // The far end of the gorge is light.
+        c = mix(c, vec3(1.0, 0.85, 0.6), (1.0 - smoothstep(0.05, 0.30, r)) * (1.0 - up));
     }
-
-    // Fireflies over the water once the sun is low or the song is quiet.
-    float night = max(gSong.calm, smoothstep(0.45, 0.9, late));
-    if (night > 0.0) {
-        for (int i = 0; i < 12; i++) {
-            float k = float(i);
-            float z = ro.z + mod(k * 1.37 + 7.0 * terraRand(k, 50.0) - ro.z, 11.0) + 1.0;
-            vec3 c = vec3(channel(mod(z, TERRA_PERIOD)) + 2.0 * (terraRand(k, 51.0) - 0.5) + 0.25 * sin(t0 * 0.9 + k),
-                          0.5 + 0.9 * terraRand(k, 52.0) + 0.2 * sin(t0 * 1.3 + 2.0 * k), z);
-            float blink = 0.5 + 0.5 * sin(TERRA_TAU * (0.5 * gSong.beats + terraRand(k, 53.0)));
-            col += vec3(0.85, 1.0, 0.35) * terraDot(ro, rd, c, 0.035, maxT) * blink * night;
-        }
+    col += tintBy * c;
+    break;
     }
-
-    col *= 0.84 + 0.18 * swell;
-    col *= 0.78 + 0.22 * (1.0 - smoothstep(0.3, 2.2, length(uv)));
-    fragColor = vec4(grade(col), 1.0);
+    // The impossible triangle hangs round the ball, always face on, slowly turning.
+    vec3 o = (orb - eye) * m;
+    if (o.z > 0.1) {
+        vec3 l = look * m;
+        vec2 q = (l.xy / max(l.z, 0.05) - o.xy / o.z) * o.z / (orbR * mix(1.15, 1.5, up) * mix(0.62, 1.0, clamp(uSceneView.x, 0.0, 1.0)));
+        float a = 0.25 * t0;
+        q = mat2(cos(a), sin(a), -sin(a), cos(a)) * q;
+        vec4 bar = tribar(q, 0.34, 0.02 * o.z);
+        col = mix(col, bar.rgb, bar.a);
+    }
+    // Day and night: white birds one way, dark ones the other.
+    float wings = SND_HAT_ENV;
+    col = mix(col, vec3(1.0, 0.97, 0.9), gulls(uv, t0, 1.0, wings));
+    col = mix(col, vec3(0.05, 0.03, 0.14), gulls(uv, t0, -1.0, wings));
+    fragColor = vec4(grade(col * 0.9), 1.0);
 }

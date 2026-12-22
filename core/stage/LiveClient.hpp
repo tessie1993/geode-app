@@ -143,4 +143,17 @@ private:
     std::atomic<int> liquid_{0};
 };
 
+// The clients of stages whose handle is gone. Destroy's wait is bounded, so a stage still inside a frame then releases
+// its client later, on its own, and that release still calls the recorder and session of a tee it was asked for.
+// Not locked: the owner's lock (the stage handles' own) guards it.
+class RetiredClients {
+public:
+    void add(const std::shared_ptr<LiveClient>& client);
+    // No retired client holds a tee open or waiting to open: a gone stage's recorder and session may be freed.
+    bool recordClosed() const;
+
+private:
+    std::vector<std::weak_ptr<LiveClient>> clients_;  // a client whose stage thread ended is gone, and holds nothing
+};
+
 }  // namespace geode::stage

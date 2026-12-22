@@ -122,6 +122,9 @@ class LoopReel(
 class LoopRender(
     private val context: Context,
 ) {
+    // Kept referenced for as long as a job may use the native AAssetManager resolved from it.
+    private val assets = context.assets
+
     sealed interface Result {
         data class Rendered(
             val reel: LoopReel,
@@ -245,7 +248,7 @@ class LoopRender(
     ) {
         LoopJobNative.loopJobSetScene(
             job,
-            context.assets,
+            assets,
             sceneFactory.sceneId,
             ProSnapshot.gate(context).allows(ProFeature.AUTO_DIRECTOR),
         )

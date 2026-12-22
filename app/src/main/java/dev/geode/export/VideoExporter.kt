@@ -119,6 +119,9 @@ class ExportAspect(
 class VideoExporter(
     private val context: Context,
 ) {
+    // Kept referenced for as long as a job may use the native AAssetManager resolved from it.
+    private val assets = context.assets
+
     companion object {
         private const val FPS: Int = 60
 
@@ -359,7 +362,7 @@ class VideoExporter(
     ) {
         VideoExportNative.videoExportSetScene(
             job,
-            context.assets,
+            assets,
             render.sceneFactory.sceneId,
             ProSnapshot.gate(context).allows(ProFeature.AUTO_DIRECTOR),
         )

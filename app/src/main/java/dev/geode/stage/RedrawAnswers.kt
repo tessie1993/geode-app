@@ -24,11 +24,8 @@ internal class RedrawAnswers {
     /** Answers every request up to [sequence]; how many there were. */
     fun answerThrough(sequence: Long): Int {
         var answered = 0
-        while (true) {
-            val next = owed.firstOrNull() ?: break
-            if (next.sequence > sequence) break
-            owed.removeFirst()
-            next.answer.run()
+        while (owed.isNotEmpty() && owed.first().sequence <= sequence) {
+            owed.removeFirst().answer.run()
             answered++
         }
         return answered

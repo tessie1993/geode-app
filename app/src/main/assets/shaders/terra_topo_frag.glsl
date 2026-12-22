@@ -13,64 +13,72 @@ out vec4 fragColor;
 //#include lib_scene_grade
 //#include lib_terra
 
-// Terrain Topo: the atlas that hatches.
+// Terrain Topo: the atlas that folds.
 //
-// A contour map cut out of paper, velvet and foil: a deep box of sheets stood one behind the other, each with the land
-// above its own height left in it and the rest cut away, lit from the upper left so every edge drops a shadow on the
-// sheet below. The land is a Julia set. Its heights are how long a point lingers under z -> z*z + c (a sum that is
-// smooth inside the set and out), so every coast has a coast of its own, and as c walks round the edge of the Mandelbrot
-// set the islands bud, spiral, join and dissolve without a cut. The sheets rise through the stack toward the eye,
-// each outline closing on the summits until it is gone, while new ones come up from below.
+// Shape and family: a quadratic Julia set as a contour map in paper and foil, folded into a mirror rosette.
+//
+// A deep box of cut sheets stands one behind the other, each with the land above its own height left in it and the rest
+// cut away, lit from the upper left so every edge drops a shadow on the sheet below. The land is a Julia set. Its heights
+// are two orbit traps (tpJulia), smooth inside the set and out, so every coast has a coast of its own, and as c walks
+// round the edge of the Mandelbrot set the islands bud, spiral, join and dissolve without a cut. The sheets rise through
+// the stack toward the eye, each outline closing on the summits until it is gone, while new ones come up from below.
 //
 // Because a cut edge is only a level of one height field, the land can become anything a field can be: the coast folds
-// over a spine, the folded land draws together into a wound chrysalis, and the chrysalis opens into an atlas moth whose
-// wings are printed with that same Julia set, laid along the wing. Past the set's own reach the plane
-// turns back on itself, so the picture is framed by the same set seen from outside.
+// over a spine, the folded land draws together into a wound bud, and the bud unwinds into a rosette whose arms are cut
+// from that same Julia set. The mirrors that make the arms never stop turning, so it re-folds from five arms to six to
+// eight and through every figure between. Past the set's own reach the plane turns back on itself, so the picture is
+// framed by the same set seen from outside.
 //
 // ---- audio ------------------------------------------------------------------
 //
 //   melody   every sheet is a note: a sheet lights up from behind while its note sounds (chroma)
-//   kick     a swell runs out through the map, every contour swings over it; the great wings beat down
+//   kick     a swell runs out through the map, every contour swings over it; the rosette swells and its mirrors jump
 //   snare    the box is knocked: the sheets slide out of register and settle
 //   hats     gold leaf along the cut edges glints, the foil flashes its next colour
 //   bass     the box deepens: sheets stand further apart and shadows lengthen
 //   mid      c is pushed off its walk, so the whole fractal breathes with the chords
-//   build    the coast mirrors, gathers and winds into a chrysalis while the eye sinks into the set and c runs on
-//   drop     the chrysalis opens and the country falls back to its whole size
+//   build    bar by bar: the coast mirrors, gathers, winds into a bud and starts to unwind, while the eye sinks into
+//            the set and c runs on
+//   drop     the bud unwinds into the rosette and the country falls back to its whole size
 //   section  which engraving is printed on which sheet
-//   bars     over sixty-four of them the inks travel round the palette, and the moth drifts from species to species
+//   bars     the eye rolls and drifts over the map, the mirrors turn; over sixty-four of them the inks travel round the
+//            palette
 //
 // On its own slow clock the land leans in and out of its mirror, so a song with no drop still sees it come and go.
 //
 // ---- the style knobs --------------------------------------------------------
 //
-//   0 PULSE    Wing beat      how hard the kick swells the map and beats the wings, still to frantic
+//   0 PULSE    Contour surge  how hard the kick swells the map and swings its contours, still to frantic
 //   1 TEXTURE  Fractal lace   how deep the Julia set is cut, smooth hills to lace
-//   2 FLOW     Shape drift    moves the fractal along its walk to other islands and other wing patterns
+//   2 FLOW     Shape drift    moves the fractal along its walk to other islands and other arms
 //   3 TONE     Paper to foil  matt paper at one end, every sheet holographic foil at the other
-//   4 BUILD    Hatching       0 keeps the open coast, 1 keeps the moth out whatever the song does
+//   4 BUILD    Folding        0 keeps the open coast, 1 keeps the rosette out whatever the song does
 //   5 SPACE    Box depth      a flat print to a deep shadow box
 //
 // Speed is in uTime. Complexity (uMorph) cuts finer lace. Chaos (uWarp, uTurbulence, uTwist) bends the map
 // (terraChaos). Energy (uIntensity) scales the reactions. Detail (uSteps) is how many sheets the box holds. Spawn,
-// Fractal, the layers and Life are lib_terra's grow, on the coast and on the wings.
+// Fractal, the layers and Life are lib_terra's grow, on the coast and on the arms.
 
 #define TP_MAX_SHEETS 18
 /** Paper ids repeat after this many (twelve inks, four prints). */
 #define TP_INKS 12.0
+#define TP_SWELL 48.0
 
 float gMirror;   // 0 a coast, 1 mirrored about the spine
-float gMoth;     // how far the land has become the animal
-float gOpen;     // 0 chrysalis, 1 wings spread
+float gRose;     // how far the land has become the rosette
+float gOpen;     // 0 a wound bud, 1 unwound
 float gKick;
 float gSnare;
 float gHat;
 float gBass;
 float gMid;
-float gBeat;     // the great wings' foreshortening
+float gBeat;     // the rosette's swell
 float gSize;
-vec2 gLean;      // cos, sin of the animal's sway
-vec4 gSpecies;   // forewing reach, hindwing reach, tail, hook
+vec2 gLean;      // cos, sin of the rosette's turn
+vec4 gMirrors;   // the first two mirrors' normals
+vec2 gMirror3;
+vec3 gArms;      // an arm's thinness, its shortness, its cusp
+vec2 gLay;       // where on the set the arms are cut from
 float gPx;       // a pixel, in the units of q
 vec2 gSeed;      // Julia's c
 float gLace;     // iterations, fractional: the last one fades in
@@ -100,7 +108,7 @@ float tpJulia(vec2 z) {
         if (r2 > 40.0) break;
         vec2 a = abs(z);
         float stem = exp(-6.5 * min(a.x, a.y)) * exp(-0.45 * r2) * clamp(0.10 / (gPx * dz) - 0.4, 0.0, 1.0);
-        float v = on * (0.42 * exp(-1.9 * sqrt(r2 + 0.01)) + 0.60 * stem);
+        float v = on * (0.42 * exp(-1.9 * sqrt(r2 + 0.01)) + (i == 0 ? 0.22 : 0.60) * stem);
         sum += v;
         tint += v * float(i);
         dz *= 2.0 * sqrt(r2) + 0.02;
@@ -117,70 +125,79 @@ float tpJulia(vec2 z) {
 /** The land, 0..1, at map point xz round the eye's own. A slow swell of the ground (its noise tiles) melts the set as it passes. */
 float terraMap(vec2 xz) {
     vec2 w = terraChaos(xz);
-    vec2 n = terraWrap(w + vec2(uCamPos.x, uCamPos.z * 0.5)) * TERRA_FREQ;
-    vec2 melt = vec2(terraNoise(n), terraNoise(n + vec2(37.0, 11.0))) - 0.5;
+    // Whole turns to lib_terra's tile, so the swell meets itself.
+    vec2 n = terraWrap(w + vec2(uCamPos.x, uCamPos.z * 0.5)) * TERRA_TAU / TERRA_PERIOD;
+    vec2 melt = 0.30 * sin(n.yx * TP_SWELL + 1.6 * sin(n * TP_SWELL * 2.0 + vec2(0.0, 2.1)));
     return tpJulia((w / TP_MAP) * gScale + 0.30 * melt);
 }
 
 //#include lib_terra_field
 
 /**
- * How far out of a moth q is: 0 at its heart, 1 on its outline, growing outward along the outline's own shape.
- * q in wing lengths, head up; beat foreshortens the wings, open spreads them from the chrysalis.
+ * The plane folded again and again on mirrors that turn: any angle is seamless, so the figure re-folds from five arms
+ * to six to eight without a cut. Returns the folded point, y outward along an arm.
  */
-float tpMoth(vec2 q, float beat, float open, vec4 sp) {
-    float x = sqrt(q.x * q.x + 0.0006) / beat;
-    float r = length(vec2(x, q.y)) + 1e-4;
-    float a = atan(x, q.y);          // 0 at the head, pi at the tail
-    a += sp.w * (r - 0.55) * smoothstep(2.0, 1.2, a);
-    float f = (a - 1.04) / 0.47;
-    float h = (a - 2.06) / 0.42;
-    float k = (a - 2.72) / 0.13;
-    float wings = 0.17 + sp.x * exp(-f * f) + sp.y * exp(-h * h) + sp.z * exp(-k * k);
-    // Scallops along the hem.
-    wings *= 1.0 + 0.018 * cos(a * 34.0) * smoothstep(1.4, 2.0, a);
-    vec2 e = vec2(x, q.y) / r / vec2(0.24, 0.56);
-    float pupa = 1.0 / length(e);
-    return r / mix(pupa, wings, open);
-}
-
-/** The animal as land: summit along the body, falling to the hem, the set cut into the wings, the outline echoed outside. */
-float tpAnimal(vec2 q) {
-    q = mat2(gLean.x, gLean.y, -gLean.y, gLean.x) * (q - vec2(0.0, 0.06)) / gSize;
-    float v = tpMoth(q, gBeat, gOpen, gSpecies);
-    float x = abs(q.x) / gBeat;
-    float f = v < 1.0 ? 0.97 - mix(0.55, 0.42, gOpen) * v : 0.42 * exp(-(v - 1.0) * 2.6);
-    float inside = smoothstep(1.05, 0.85, v);
-    // The wings are printed with the set, laid out along the wing from root to hem; past the hem the map goes on.
-    vec2 wing = vec2(x * 1.9 - 0.95, q.y * 2.1 - 0.15 + 0.5 * x);
-    vec2 away = vec2(sqrt(q.x * q.x + 0.004), q.y) * gScale * gSize;
-    vec2 z = mix(away, wing, inside * gOpen);
-    float j = terraField(z / gScale * TP_MAP);
-    f += inside * 0.62 * (j - 0.50) * smoothstep(0.02, 0.40, v) * mix(0.45, 1.0, gOpen);
-    // The country behind it lies low, so the hem always stands clear of it.
-    f = max(f, (1.0 - inside) * mix(0.62, 0.50, gOpen) * j);
-    // Veins.
-    float a = atan(x, q.y);
-    f += 0.012 * cos(a * 21.0) * inside * gOpen * smoothstep(0.2, 0.6, v);
-    // The chrysalis is wound: a thread climbing round it.
-    f += 0.035 * (1.0 - gOpen) * inside * smoothstep(0.1, 0.4, v) * sin(q.y * 24.0 + 12.0 * q.x + terraTime() * 0.7);
-    return f;
-}
-
-/** The whole land at q, about 0..1. */
-float tpLand(vec2 q) {
-    float r = length(q);
-    float land = 0.0;
-    if (gMoth < 0.995) {
-        vec2 c = q;
-        // The coast folds over a spine: a soft mirror that closes as gMirror rises.
-        c.x = mix(q.x, sqrt(q.x * q.x + 0.004), gMirror);
-        land = terraField(c * TP_MAP);
-        // Gathered: the shores draw in round the middle.
-        land = mix(land, land * 0.55 + 0.62 * exp(-r * r * 1.6), 0.75 * gMirror);
+vec2 tpFold(vec2 q) {
+    q.x = abs(q.x);
+    for (int i = 0; i < 3; i++) {
+        vec2 m = i == 0 ? gMirrors.xy : (i == 1 ? gMirrors.zw : gMirror3);
+        q -= 2.0 * min(dot(q, m), 0.0) * m;
     }
-    if (gMoth > 0.005) land = mix(land, tpAnimal(q), gMoth);
-    return land + 0.15 * terraShock(r, gKick, 2.6, 4.0);
+    return q;
+}
+
+/**
+ * The whole land at p, about 0..1: the coast, its mirrored shores, and the rosette (a summit in the middle, falling to
+ * a cusped hem, the set cut into every arm and the hem echoed outside). They are one place on the set moving to
+ * another, never two pictures crossed, so the set is asked for once.
+ */
+float tpLand(vec2 p) {
+    float r0 = length(p);
+    // The coast folds over a spine: a soft mirror that closes as gMirror rises ...
+    vec2 c = p;
+    c.x = mix(p.x, sqrt(p.x * p.x + 0.004), gMirror);
+    // ... and over a second that stands across it, so it is a wheel of shores and never a pair.
+    c -= 2.0 * gMirror * min(dot(c, gMirrors.zw), 0.0) * gMirrors.zw;
+    // The two sides are never quite each other's: the unfolded place leans on the folded one.
+    c += 0.17 * gMirror * sin(p.yx * vec2(2.3, 2.9) + vec2(0.5, 1.9) + 0.2 * terraTime());
+    float open = min(gOpen, 1.0);
+    vec2 at = c * gScale;
+    vec2 q = p;
+    float r = 0.0;
+    float v = 0.0;
+    float inside = 0.0;
+    if (gRose > 0.005) {
+        q = mat2(gLean.x, gLean.y, -gLean.y, gLean.x) * p / gSize;
+        r = length(q) + 1e-4;
+        // Wound up while it is a bud, unwinding as it opens.
+        float wind = (1.0 - open) * 2.4 * r + 0.25 * gKick * (1.0 - r);
+        vec2 cs = vec2(cos(wind), sin(wind));
+        vec2 z = tpFold(mat2(cs.x, cs.y, -cs.y, cs.x) * q);
+        // Its hem: how far out along an arm, against how far aside; half round, half cornered.
+        float arm = 0.45 * length(vec2(z.x * gArms.x, z.y * gArms.y)) + 0.55 * (z.y * gArms.y + 0.55 * abs(z.x) * gArms.x) + gArms.z * abs(z.x) * r;
+        // The bud: five arms wound tight, more turned the further out, so it is a screw of terraces and not a target.
+        float turnBy = 5.0 * atan(q.x, q.y) + 11.0 * r - 0.9 * terraTime();
+        float bud = r / ((0.34 + 0.40 * gOpen) * (1.0 + (0.34 * cos(turnBy) + 0.10 * cos(2.0 * turnBy)) * smoothstep(0.0, 0.10, r)));
+        v = mix(bud, arm, open) / gBeat;
+        inside = smoothstep(1.05, 0.85, v);
+        // The set, laid out along each folded arm; past the hem the country goes on, folded by the same mirrors.
+        vec2 away = mix(at, (z * 0.60 + gLay * 0.30) * gScale * gSize, open * gRose);
+        at = mix(away, z * 1.75 + gLay, inside * open * gRose);
+    }
+    float j = terraField(at / gScale * TP_MAP);
+    // Folded, its lakes silt up, so no shore is left with a pair of holes in it. Gathered: the shores draw in.
+    float land = mix(j, 0.27 + max(j - 0.27, 0.14 * (j - 0.27)), max(gMirror, 0.75));
+    land = mix(land, land * 0.55 + 0.62 * exp(-r0 * r0 * 1.6), 0.75 * gMirror);
+    if (gRose > 0.005) {
+        float f = v < 1.0 ? 0.97 - mix(0.55, 0.42, gOpen) * v : 0.42 * exp(-(v - 1.0) * 2.6);
+        f += inside * 0.62 * (j - 0.50) * smoothstep(0.02, 0.40, v) * mix(0.25, 1.0, smoothstep(0.55, 1.0, gOpen));
+        // The country behind it lies low, so the hem always stands clear of it.
+        f = max(f, (1.0 - inside) * 0.80 * j);
+        // The bud is wound: a thread climbing round it.
+        f += 0.035 * (1.0 - gOpen) * inside * smoothstep(0.1, 0.4, v) * sin(q.y * 24.0 + 12.0 * q.x + terraTime() * 0.7);
+        land = mix(land, f, gRose);
+    }
+    return land + 0.15 * terraShock(r0, gKick, 2.6, 4.0);
 }
 
 // ---- paper ------------------------------------------------------------------
@@ -245,50 +262,67 @@ void main() {
     gKnob = 2.0 * vec4(terraKnobN(1), terraKnobN(3), terraKnobN(4), terraKnobN(5)) - 1.0;
     gKick = min(gKick * gPulse, 2.4);
     gLace = clamp(6.0 + 2.6 * gKnob.x + 1.6 * clamp(uMorph, 0.0, 1.0) - (uSteps < 80.0 ? 1.0 : 0.0), 2.6, 9.0);
-    // Coast, mirror, chrysalis, moth. SND_BUILD_UP falls to 0 on the drop's own frame, so the drop holds the chrysalis itself.
+    // The build is climbed by its bars, not by SND_BUILD_UP, which is full within a second: climb rises for as long as
+    // the build lasts and never quite ends, and the drop starts from about where any build leaves it. What the world
+    // and the eye do over the whole song turns on gSong.bars (along), which runs on through every change of section.
     float bars = SND_SECTION_BARS + SND_BAR_PHASE;
-    bool dropped = floor(SND_SECTION_STATE + 0.5) == 3.0;
-    float wander = smoothstep(-0.2, 0.9, sin(t * 0.16 + 0.4));
-    gMirror = max(wander, smoothstep(0.05, 0.45, gSong.build));
-    gMoth = max(0.35 * wander * wander, smoothstep(0.30, 0.95, gSong.build));
-    gOpen = 0.55 * wander * (1.0 - smoothstep(0.1, 0.5, gSong.build));
-    float wound = smoothstep(0.0, 1.0, gSong.build);
+    float state = floor(SND_SECTION_STATE + 0.5);
+    float climb = state == 2.0 ? 1.0 - exp(-bars / 2.6) : 0.0;
+    // Half of it plain time: the bar clock hurries when the tempo tracker catches up, and the eye must not.
+    float along = 0.45 * gSong.bars + 0.28 * terraTime();
+    bool dropped = state == 3.0 || state == 4.0;
+    // Coast, mirror, bud, rosette, a bar or so to each.
+    float wander = smoothstep(-0.2, 0.9, sin(t * 0.16 + 0.4)) * (1.0 - smoothstep(0.0, 0.3, climb));
+    gMirror = max(wander, smoothstep(0.02, 0.36, climb));
+    gRose = max(0.35 * wander * wander, smoothstep(0.30, 0.82, climb));
+    // Late in the build it starts to unwind, working with the beat.
+    gOpen = max(0.55 * wander, (0.30 + 0.10 * sin(TERRA_TAU * gSong.beats * 0.5)) * smoothstep(0.66, 0.90, climb));
+    float wound = climb;
     if (dropped) {
-        gMirror = 1.0;
-        gMoth = 1.0 - 0.25 * smoothstep(0.93, 1.0, sin(t * 0.16 + 0.4));
-        // The wings overshoot as they open, then hold.
-        float o = clamp(bars / 0.8, 0.0, 1.0);
-        wound = 1.0 - smoothstep(0.0, 1.0, o);
-        gOpen = smoothstep(0.0, 1.0, o) * (1.0 + 0.10 * sin(o * 3.14159));
+        float o = state == 3.0 ? clamp(bars / 0.8, 0.0, 1.0) : 1.0 - smoothstep(0.0, 2.5, bars);
+        wound = state == 3.0 ? 0.88 * (1.0 - smoothstep(0.0, 1.0, o)) : 0.0;
+        gMirror = state == 3.0 ? 1.0 : max(o, wander);
+        gRose = state == 3.0 ? 1.0 : max(o, 0.35 * wander * wander);
+        // The arms overshoot as they open, then hold.
+        gOpen = state == 3.0 ? mix(0.30, 1.0, smoothstep(0.0, 1.0, o)) + 0.10 * sin(o * 3.14159) : o;
     }
-    // The species drifts with the song's bars, so a wing never jumps to another shape.
     // c walks round the edge of the Mandelbrot set, just outside it, where the Julia set is richest.
-    float th = t * 0.075 + 1.9 + 1.5 * terraKnobN(2) * 2.0 + 0.22 * gMid * gPulse + 0.10 * sin(t * 0.31) + 0.75 * wound;
+    float th = t * 0.075 + 1.9 + 1.5 * terraKnobN(2) * 2.0 + 0.22 * gMid * gPulse + 0.10 * sin(t * 0.31) + 0.55 * wound + 0.13 * along;
     vec2 e1 = vec2(cos(th), sin(th));
     vec2 e2 = vec2(e1.x * e1.x - e1.y * e1.y, 2.0 * e1.x * e1.y);
     gSeed = (0.5 * e1 - 0.25 * e2) * (1.06 + 0.03 * sin(t * 0.23));
 
-    // Hatching: the knob holds the animal back or keeps it out, over whatever the song is doing.
-    float hatch = max(gKnob.z, 0.0);
+    // Folding: the knob holds the rosette back or keeps it out, over whatever the song is doing.
+    float folded = max(gKnob.z, 0.0);
     float held = 1.0 + min(gKnob.z, 0.0);
-    gMirror = mix(gMirror * held, 1.0, hatch);
-    gMoth = mix(gMoth * held, 1.0, hatch);
-    gOpen = mix(gOpen, 1.0, hatch);
-    float seed = gSong.bars * 0.011 + t * 0.004;
-    gSpecies = vec4(0.76 + 0.12 * sin(seed * 20.0), 0.55 + 0.10 * cos(seed * 31.0), 0.42 + 0.22 * sin(seed * 13.0), 0.26 + 0.16 * cos(seed * 9.0));
+    gMirror = mix(gMirror * held, 1.0, folded);
+    gRose = mix(gRose * held, 1.0, folded);
+    gOpen = mix(gOpen, 1.0, folded);
+    // The mirrors turn at their own rates; the kick kicks them on.
+    vec3 fa = vec3(1.5 + 0.14 * sin(along * 0.61), 0.785 + 0.15 * sin(along * 0.47 + 1.3), 0.39 + 0.16 * sin(along * 0.83 + 2.1)) + 0.05 * gKick;
+    gMirrors = vec4(-cos(fa.x), sin(fa.x), cos(fa.y), -sin(fa.y));
+    gMirror3 = vec2(-cos(fa.z), sin(fa.z));
+    gArms = vec3(1.55 + 0.60 * sin(along * 0.53 + 0.7), 1.02 + 0.12 * sin(along * 0.71), 0.8 + 0.7 * sin(along * 0.39 + 2.0));
+    gLay = vec2(-0.55 + 0.35 * sin(along * 0.29), -0.75 + 0.30 * cos(along * 0.41));
     float narrow = min(uSceneView.x, 1.0);
-    gScale = mix(1.45, 1.05, smoothstep(0.45, 1.0, narrow)) * (1.0 - 0.36 * wound);
+    gScale = mix(1.45, 1.05, smoothstep(0.45, 1.0, narrow)) * (1.0 - 0.14 * wound) * (1.0 + 0.16 * sin(along * 0.62 + 0.6) * (1.0 - gRose));
     gPx = 2.0 / max(uResolution.y * uZoom, 1.0);
-    gSize = mix(0.80, 1.04, smoothstep(0.45, 1.0, narrow)) * (1.0 + 0.05 * gKick);
-    gBeat = clamp(0.90 + 0.10 * sin(t * 1.3) - 0.30 * gKick * gOpen, 0.40, 1.05);
-    float lean = 0.10 * sin(t * 0.37);
+    gSize = mix(0.92, 1.16, smoothstep(0.45, 1.0, narrow)) * (1.0 + 0.05 * gKick);
+    gBeat = clamp(0.98 + 0.05 * sin(t * 1.3) + 0.16 * gKick * gOpen, 0.8, 1.35);
+    float lean = 0.7 * along;
     gLean = vec2(cos(lean), sin(lean));
 
     // The box: the ray through uv meets sheet i at depth 1 + i * gap, tilted by the rig and the box's own slow sway.
     vec3 rd = camRayDir(uv);
     vec2 slope = rd.xy / max(rd.z, 0.2) * uCamFocal;
+    // The eye travels over the map, rolling and drifting from shore to shore; it steadies as the rosette comes out.
+    float roam = 1.0 - 0.55 * gRose * gOpen;
+    float roll = 0.95 * sin(along * 0.40 - 0.7) * roam;
+    vec2 rl = vec2(cos(roll), sin(roll));
+    slope = mat2(rl.x, rl.y, -rl.y, rl.x) * slope;
+    slope += vec2(0.30 * narrow, 0.34) * vec2(sin(along * 0.53), cos(along * 0.71)) * roam * (1.0 - 0.7 * gRose);
     vec2 tilt = 0.34 * vec2(sin(t * 0.29), 0.7 * cos(t * 0.23)) + 0.9 * gSnare * vec2(SND_SNARE_TOGGLE > 0.5 ? 1.0 : -1.0, 0.35);
-    tilt *= 1.0 - 0.72 * gMoth * gOpen;
+    tilt *= 1.0 - 0.72 * gRose * gOpen;
     float gap = 0.040 * (1.0 + 0.85 * gKnob.w + 0.6 * max(gKnob.w, 0.0)) * (0.8 + 0.7 * gBass);
     growEye(uCamPos);
 
@@ -362,38 +396,6 @@ void main() {
         float glint = pow(0.5 + 0.5 * sin(ang * 3.0 + q.x * 9.0 - q.y * 7.0 + t * 1.1 + 5.0 * gHat), 5.0);
         vec3 gold = mix(vec3(1.0, 0.76, 0.34), clamp(terraPal(0.92), 0.0, 1.0), 0.25);
         col = mix(col, gold * (0.55 + 1.3 * glint * (0.35 + 1.4 * gHat)), leafAt * step(mod(n, 3.0), 0.5) * 0.85 * gTerraEmit * (1.0 - 0.5 * near_));
-    }
-
-    // The great moth's own body and combed antennae, a last cut-out laid on top.
-    float whole = gOpen * smoothstep(0.55, 0.95, gMoth);
-    if (whole > 0.01) {
-        vec2 b0 = mat2(gLean.x, gLean.y, -gLean.y, gLean.x) * (slope * (1.0 + gap * fr) + tilt * gap * (fr - 0.4 * count) - vec2(0.0, 0.06)) / gSize;
-        float aa = gPx * 1.5 / gSize;
-        for (int i = min(int(uSpawn), 0); i < 2; i++) {
-            vec2 b = i == 0 ? b0 + vec2(-0.035, 0.045) : b0;
-            float by = clamp(b.y, -0.34, 0.22);
-            float ring = cos(b.y * 78.0);
-            float d = length(vec2(b.x, b.y - by)) - (0.056 - 0.043 * smoothstep(-0.02, -0.36, by) + 0.016 * smoothstep(0.06, 0.12, by)) * (1.0 + 0.07 * ring * step(b.y, 0.05));
-            float al = clamp((b.y - 0.24) / 0.36, 0.0, 1.0);
-            float mid = abs(b.x) - 0.03 - 0.30 * al * al;
-            float ad = abs(mid) / (1.0 + 1.4 * al);
-            float comb = 0.34 + 0.66 * smoothstep(0.35, 0.6, 0.5 + 0.5 * cos((b.y + 0.5 * abs(mid)) * 170.0));
-            float an = ad - mix(0.006, 0.040 * sin(3.14159 * clamp(al * 0.95 + 0.03, 0.0, 1.0)), comb);
-            if (b.y > 0.24 && b.y < 0.60) d = min(d, an);
-            d /= max(whole, 0.05);
-            if (i == 0) {
-                col *= 1.0 - 0.5 * whole * smoothstep(0.03, -0.01, d);
-            } else {
-                vec3 fur = mix(tpPaper(mod(turn + 1.0, TP_INKS), 0.0, 0.55), vec3(0.97, 0.90, 0.78), smoothstep(-0.2, 0.7, ring) * step(b.y, 0.05) + step(0.24, b.y));
-                // Foil between the bands, a hairy grain over all, and a chevron tooled down the back.
-                fur = mix(fur, tpFoil(b * 3.0, 2.0, vec2(b.x * 14.0, ring), 0.0), 0.75 * smoothstep(0.2, -0.5, ring) * step(b.y, 0.20));
-                fur *= 0.80 + 0.35 * terraNoise(vec2(b.x * 260.0, (b.y - abs(b.x) * 0.9) * 70.0));
-                fur *= 1.0 - 0.45 * (1.0 - smoothstep(0.05, 0.14, abs(fract((b.y + abs(b.x) * 1.3) * 26.0) - 0.5))) * step(b.y, 0.20);
-                fur *= 0.62 + 0.62 * smoothstep(0.055, -0.045, b.x + 0.012);
-                fur = mix(fur, vec3(1.0, 0.8, 0.4), smoothstep(-0.012, -0.004, d) * 0.7);
-                col = mix(col, fur, (1.0 - smoothstep(-aa, aa, d)) * min(whole * 1.5, 1.0));
-            }
-        }
     }
 
     col *= 0.94 + 0.08 * clamp(SND_LEVEL, 0.0, 1.5);

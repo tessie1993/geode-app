@@ -304,6 +304,10 @@ private fun VisualsHubContent(
             panelPx.animateTo(if (side && nav.sheetShown) panelWidth else 0f, settleSpec)
         }
         val reservePx = { with(density) { (bottomReserve() + dockGap + dockedHeight).toPx() } }
+        // How far up the options and the dock reach: the sheet's top, or beside the panel the top of
+        // the mini player, which floats over the middle of the wide shell's bottom edge and covered
+        // Record there. The panel ends on the same line.
+        val sheetTopPx = { if (side) with(density) { bottomReserve().toPx() } else heightPx.value + reservePx() }
         // The docked player stays while the options are up and holds the tab bar with it
         // (ShellChromeState.docked); with the options hidden it is a pill that sleeps with the
         // chrome, on the same fade as the tab bar under it.
@@ -329,7 +333,7 @@ private fun VisualsHubContent(
                 stageIconRoom(
                     stageWidthPx = fullWidthPx,
                     stageHeightPx = fullPx,
-                    sheetPx = if (side) 0f else heightPx.value + reservePx(),
+                    sheetPx = sheetTopPx(),
                     panelPx = if (panelPx.value > 0f) panelPx.value + insetPx else 0f,
                     topInsetPx = topInsetPx,
                     iconPx = with(density) { GeodeSpacing.TouchTarget.toPx() },
@@ -364,7 +368,7 @@ private fun VisualsHubContent(
                 room = iconRoom,
                 showArrows = general.stageArrows,
                 showRecord = general.stageRecord,
-                sheetTopPx = { if (side) 0f else heightPx.value + reservePx() },
+                sheetTopPx = sheetTopPx,
                 endPx = { if (panelPx.value > 0f) panelPx.value + insetPx else 0f },
                 // Full screen is the options hidden (owner: the old live view goes), the double tap's twin.
                 onFullScreen = { actions.run(GestureAction.TOGGLE_SHEET, 0) },

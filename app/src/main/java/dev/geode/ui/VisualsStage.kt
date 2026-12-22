@@ -124,8 +124,8 @@ internal fun BoxScope.VisualsStage(
  * The icons over the visual, the visible twins of its gestures: Cast, Settings, Studio and Full screen (the
  * options hidden or back) at the top right, ‹ › at the sides of the part of the visual in view,
  * Record at the bottom right just above the sheet. [endPx] moves the right-hand ones clear of the
- * landscape side panel, and [sheetTopPx] lifts Record over the portrait sheet; both are read in the
- * layout pass. ‹ › centre in what is left once both are taken off, so they never sit under the
+ * landscape side panel, and [sheetTopPx] lifts Record over the portrait sheet, or over the mini
+ * player beside the panel; both are read in the layout pass. ‹ › centre in what is left once both are taken off, so they never sit under the
  * sheet or the panel.
  *
  * [room] says which of them the options leave room for ([stageIconRoom]): an icon the sheet's top
@@ -378,7 +378,7 @@ internal data class StageIconRoom(
  * height of the sheet, a drag between them and the panel at any width answer the same way.
  *
  * [sheetPx] is how far up from the stage's bottom the portrait sheet reaches (its glass, margin
- * and the dock under it; 0 beside the panel), [panelPx] how far in from the end side the landscape
+ * and the dock under it; the dock alone beside the panel), [panelPx] how far in from the end side the landscape
  * panel reaches (its margin included; 0 in portrait). [topInsetPx] is the window's top inset the
  * row sits under, [iconPx] one icon's touch box, [marginPx] the row's and Record's margin and
  * [arrowMarginPx] the arrows'. The row is [TOP_ROW_ICONS] icons at the top end; Record sits at the

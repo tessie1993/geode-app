@@ -75,6 +75,11 @@ class StageIconRoomTest {
     }
 
     @Test
+    fun theMiniPlayerBesideAPanelLeavesEveryIconOnAPhoneOnItsSide() {
+        assertEquals(all, room(PHONE_H, PHONE_W, sheetPx = DOCK, panelPx = 360f + 12f))
+    }
+
+    @Test
     fun aPanelThatLeavesLessThanTheRowHidesTheRowAndArrows() {
         assertEquals(
             StageIconRoom(topRow = false, arrows = false, record = true),

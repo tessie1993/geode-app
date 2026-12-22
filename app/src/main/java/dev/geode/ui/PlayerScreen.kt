@@ -136,10 +136,10 @@ fun PlayerScreen(
     val readable = Modifier.widthIn(max = COLUMN_MAX_WIDTH)
     val inset = readable.padding(horizontal = SCREEN_INSET)
 
-    val header: @Composable () -> Unit = {
+    val header: @Composable (Modifier) -> Unit = { width ->
         Row(
             // The title starts on the cards' edge and the search glyph ends on it.
-            readable.fillMaxWidth().padding(start = SCREEN_INSET, end = ICON_ROW_INSET).padding(vertical = GeodeSpacing.S),
+            width.fillMaxWidth().padding(start = SCREEN_INSET, end = ICON_ROW_INSET).padding(vertical = GeodeSpacing.S),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
@@ -183,15 +183,16 @@ fun PlayerScreen(
         )
     }
 
-    // The secondary cards, which take the other side in two columns.
-    val cards: LazyListScope.() -> Unit = {
+    // The secondary cards, which take the other side in two columns: an accordion, or always open
+    // where there is room for them.
+    val cards: LazyListScope.(Boolean) -> Unit = { alwaysOpen ->
         if (upNext.isNotEmpty()) {
             item {
                 UpNextCard(
                     upNext = upNext,
                     count = upNextCount,
-                    expanded = openCard == CARD_UP_NEXT,
-                    onToggle = { toggleCard(CARD_UP_NEXT) },
+                    expanded = alwaysOpen || openCard == CARD_UP_NEXT,
+                    onToggle = if (alwaysOpen) null else ({ toggleCard(CARD_UP_NEXT) }),
                     onOpenQueue = { queueSheet = true },
                     modifier = inset,
                 )
@@ -205,8 +206,8 @@ fun PlayerScreen(
                 external = external,
                 sleepRunning = sleepRunning,
                 canShuffle = canShuffle,
-                expanded = openCard == CARD_QUICK,
-                onToggle = { toggleCard(CARD_QUICK) },
+                expanded = alwaysOpen || openCard == CARD_QUICK,
+                onToggle = if (alwaysOpen) null else ({ toggleCard(CARD_QUICK) }),
                 modifier = inset,
             )
         }
@@ -215,17 +216,45 @@ fun PlayerScreen(
     // The pane ends above the floating dock (the phone shell's reserve), as every other screen
     // does: the dock's glass is translucent, so a card left under it read through the tab labels.
     BoxWithConstraints(Modifier.fillMaxSize().dockBottomPadding(LocalDockReserve.current)) {
-        // Two columns in landscape or at expanded width: art and transport on one side, the cards
-        // on the other. The window says when; this pane's width says whether there is room, so the
+        // Two columns in landscape or at expanded width: the art on one side, the transport and the
+        // cards on the other. The window says when; this pane's width says whether there is room, so the
         // Player half of the two-pane Library stays one column.
         val sideBySide =
             (expandedWidth && maxWidth >= SIDE_BY_SIDE_MIN_WIDTH) || (landscape && maxWidth >= LANDSCAPE_MIN_WIDTH)
         // Read here: inside the Row below, BoxWithConstraints' scope is not an implicit receiver.
         val paneHeight = maxHeight
-        // Under the art when the pane is tall enough for both; on a phone on its side it heads the
-        // other column instead, where it is never below the fold.
-        val transportWithArt = paneHeight >= SHORT_HEIGHT
-        if (sideBySide) {
+        if (sideBySide && paneHeight >= SHORT_HEIGHT) {
+            // A tablet: the header over both columns, and nothing folded. With the transport under
+            // the art and the cards folded, the other half of the screen was one or two closed rows.
+            Column(
+                Modifier.align(Alignment.TopCenter).widthIn(max = COLUMN_MAX_WIDTH * 2).fillMaxSize(),
+            ) {
+                header(Modifier)
+                Row(Modifier.fillMaxWidth().weight(1f)) {
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+                        val artHeight = maxHeight
+                        Column(
+                            Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            AboveTheFold(artHeight, header = {}, hero = hero, transport = null)
+                        }
+                    }
+                    // Centred beside the art while it all fits; nothing folds here, so a tap never
+                    // moves the transport.
+                    LazyColumn(
+                        Modifier.weight(1f).fillMaxHeight(),
+                        contentPadding = PaddingValues(bottom = CARD_GAP),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(CARD_GAP, Alignment.CenterVertically),
+                    ) {
+                        item { transport() }
+                        cards(true)
+                    }
+                }
+            }
+        } else if (sideBySide) {
+            // A phone on its side: the transport heads the other column, where it is never below the fold.
             Row(Modifier.fillMaxSize()) {
                 Column(
                     Modifier
@@ -235,7 +264,7 @@ fun PlayerScreen(
                         .padding(bottom = CARD_GAP),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    AboveTheFold(paneHeight, header, hero, if (transportWithArt) transport else null)
+                    AboveTheFold(paneHeight, { header(readable) }, hero, transport = null)
                 }
                 LazyColumn(
                     Modifier.weight(1f).fillMaxHeight(),
@@ -243,8 +272,8 @@ fun PlayerScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(CARD_GAP),
                 ) {
-                    if (!transportWithArt) item { transport() }
-                    cards()
+                    item { transport() }
+                    cards(false)
                 }
             }
         } else {
@@ -254,8 +283,8 @@ fun PlayerScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(CARD_GAP),
             ) {
-                item { AboveTheFold(paneHeight, header, hero, transport) }
-                cards()
+                item { AboveTheFold(paneHeight, { header(readable) }, hero, transport) }
+                cards(false)
             }
         }
     }
@@ -284,7 +313,8 @@ private fun AboveTheFold(
 ) {
     Layout(
         content = {
-            header()
+            // A box, so the slot is there when the header sits above both columns instead.
+            Box { header() }
             hero()
             transport?.invoke()
         },
@@ -348,7 +378,7 @@ private val SIDE_BY_SIDE_MIN_WIDTH = 720.dp
 /** In landscape, the least pane width that still gives two usable columns. */
 private val LANDSCAPE_MIN_WIDTH = 520.dp
 
-/** A pane shorter than this is a phone on its side: the transport moves out from under the art. */
+/** A two-column pane shorter than this is a phone on its side: the header stays over the art and the cards fold. */
 private val SHORT_HEIGHT = 480.dp
 
 /** A readable column: wider than this, a block stops growing and centres. */
@@ -683,13 +713,16 @@ private fun TransportCard(
  * One card of the Player's accordion: a 56 dp header row (name, the current value on the right,
  * a chevron that turns when open) that expands its content in place. TalkBack hears a button with
  * an expand or collapse action, so it announces the state in the system's own words.
+ *
+ * With a null [onToggle] the card does not fold (a tablet's two columns): the header is a plain
+ * heading, with no chevron and nothing to press.
  */
 @Composable
 private fun CollapsibleCard(
     title: String,
     summary: String,
     expanded: Boolean,
-    onToggle: () -> Unit,
+    onToggle: (() -> Unit)?,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
@@ -705,49 +738,62 @@ private fun CollapsibleCard(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
-                .semantics {
-                    if (expanded) {
-                        collapse {
-                            onToggle()
-                            true
-                        }
-                    } else {
-                        expand {
-                            onToggle()
-                            true
-                        }
-                    }
-                }.clickable(role = Role.Button, onClick = onToggle)
+                .then(if (onToggle != null) Modifier.foldToggle(expanded, onToggle) else Modifier)
                 .padding(horizontal = CARD_INSET),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(
+                title,
+                if (onToggle != null) Modifier else Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleSmall,
+            )
             Text(
                 summary,
-                Modifier.weight(1f).padding(horizontal = GeodeSpacing.M),
+                Modifier.weight(1f).padding(start = GeodeSpacing.M, end = if (onToggle != null) GeodeSpacing.M else 0.dp),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.End,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Icon(
-                Icons.Filled.KeyboardArrowDown,
-                contentDescription = null,
-                modifier = Modifier.size(24.dp).rotate(chevronTurn),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (onToggle != null) {
+                Icon(
+                    Icons.Filled.KeyboardArrowDown,
+                    contentDescription = null,
+                    modifier = Modifier.size(24.dp).rotate(chevronTurn),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         if (expanded) content()
     }
 }
+
+/** A button that folds or opens its card, with the matching expand or collapse action for TalkBack. */
+private fun Modifier.foldToggle(
+    expanded: Boolean,
+    onToggle: () -> Unit,
+): Modifier =
+    semantics {
+        if (expanded) {
+            collapse {
+                onToggle()
+                true
+            }
+        } else {
+            expand {
+                onToggle()
+                true
+            }
+        }
+    }.clickable(role = Role.Button, onClick = onToggle)
 
 @Composable
 private fun UpNextCard(
     upNext: List<QueueTrack>,
     count: Int,
     expanded: Boolean,
-    onToggle: () -> Unit,
+    onToggle: (() -> Unit)?,
     onOpenQueue: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -801,7 +847,7 @@ private fun QuickActionsCard(
     sleepRunning: Boolean,
     canShuffle: Boolean,
     expanded: Boolean,
-    onToggle: () -> Unit,
+    onToggle: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val active =
@@ -819,7 +865,8 @@ private fun QuickActionsCard(
         )
     CollapsibleCard(
         title = stringResource(R.string.action_more),
-        summary = active.ifEmpty { offered }.joinToString(" · "),
+        // Always open, its tiles already say what it offers.
+        summary = active.ifEmpty { if (onToggle != null) offered else emptyList() }.joinToString(" · "),
         expanded = expanded,
         onToggle = onToggle,
         modifier = modifier,

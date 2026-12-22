@@ -238,6 +238,15 @@ void presets(const std::string& folder) {
         check(files::writePreset(*overflow).find("\"customPalette2Id\": \"\"\n}") != std::string::npos, "no shader key");
     }
 
+    const char* bare = R"({"name":"m","sceneId":"silk_web","attack":0.1,"decay":0.2})";
+    check(files::readPreset(bare) && !files::readPreset(bare)->modulation, "a preset saved without modulation carries none");
+    check(files::writePreset(*files::readPreset(bare)).find("modulation") == std::string::npos, "and writes none");
+    for (const char* matrix : {"", "modmatrix/1\nlfo|0|1"}) {
+        auto modulated = *files::readPreset(bare);
+        modulated.modulation = matrix;
+        const auto back = files::readPreset(files::writePreset(modulated));
+        check(back && back->modulation == std::string(matrix), "the modulation text travels whole, an empty one too");
+    }
     check(!files::readPreset(R"({"sceneId":"silk_web","attack":0.1,"decay":0.2})"), "no name, no preset");
     check(!files::readPreset(R"({"name":"x","sceneId":"silk_web","attack":0.1})"), "no decay, no preset");
     check(!files::readPreset("[1,2]"), "not an object, no preset");

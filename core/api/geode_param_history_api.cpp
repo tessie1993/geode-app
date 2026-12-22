@@ -2,6 +2,7 @@
 #include <string>
 
 #include "api/geode_api.h"
+#include "viz/modulation/ModState.hpp"
 #include "viz/panel/ParamHistory.hpp"
 
 namespace history = geode::viz::param_history;
@@ -19,6 +20,12 @@ history::Look lookOf(const float* frame, int count, const char* palette_id, cons
     return look;
 }
 
+std::string heldMatrix() {
+    auto& s = geode::viz::modstate::shared();
+    std::lock_guard<std::mutex> lock(s.lock);
+    return s.state.matrix();
+}
+
 }  // namespace
 
 extern "C" {
@@ -27,7 +34,9 @@ int geode_param_history_record(const float* before, int count, const char* befor
                                int discrete) {
     auto& s = history::detail::shared();
     std::lock_guard<std::mutex> lock(s.lock);
-    s.history.record(lookOf(before, count, before_palette, style_id), now_ms, discrete != 0);
+    history::Look look = lookOf(before, count, before_palette, style_id);
+    look.modulation = heldMatrix();
+    s.history.record(std::move(look), now_ms, discrete != 0);
     return s.history.state();
 }
 
@@ -36,8 +45,15 @@ const char* geode_param_history_step(int redo, const float* current, int count, 
     thread_local std::string palette;
     auto& s = history::detail::shared();
     std::lock_guard<std::mutex> lock(s.lock);
-    auto back = s.history.step(redo != 0, lookOf(current, count, current_palette, style_id));
+    history::Look now = lookOf(current, count, current_palette, style_id);
+    now.modulation = heldMatrix();
+    auto back = s.history.step(redo != 0, std::move(now));
     if (!back) return nullptr;
+    {
+        auto& held = geode::viz::modstate::shared();
+        std::lock_guard<std::mutex> holding(held.lock);
+        held.state.loadMatrix(back->modulation);
+    }
     if (out) {
         for (int i = 0; i < count; ++i) out[i] = i < static_cast<int>(back->frame.size()) ? back->frame[static_cast<size_t>(i)] : 0.0f;
     }

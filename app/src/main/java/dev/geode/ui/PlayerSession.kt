@@ -167,6 +167,8 @@ class PlayerSession internal constructor(
                 }
 
                 override val presetMirrorUri: String? get() = container.library.value.value.presetMirrorUri
+
+                override val modulationMatrix: String get() = modulation.matrix.value
             },
         )
 
@@ -434,7 +436,7 @@ class PlayerSession internal constructor(
                 override fun allowsStyle(sceneId: String) = this@PlayerSession.allowsStyle(sceneId)
 
                 override fun applyPreset(preset: Preset) {
-                    if (allowsStyle(preset.sceneId)) visual.applyPreset(preset)
+                    if (allowsStyle(preset.sceneId)) putUp(preset)
                 }
             },
         )
@@ -657,13 +659,21 @@ class PlayerSession internal constructor(
 
     fun applyPreset(preset: Preset) = applyPreset(preset, shaderUpsell = true)
 
+    /** A preset's look, and its modulation where it carries one and this user may keep one. */
+    private fun putUp(preset: Preset) {
+        val matrix = preset.modulation?.takeIf { allowsCustomShaders() && it != modulation.matrix.value }
+        // Recorded before the matrix changes, so one Undo takes back both.
+        val recorded = visual.applyPreset(preset)
+        if (matrix != null) modulation.loadMatrix(matrix, record = !recorded)
+    }
+
     private fun applyPreset(
         preset: Preset,
         shaderUpsell: Boolean,
     ) {
         pendingUnlockSceneId = null
         if (allowsStyle(preset.sceneId)) {
-            visual.applyPreset(preset)
+            putUp(preset)
             autoVisuals.noteHandPick(preset.sceneId)
             // The look is applied with the style's own shader; the paywall says what was left out.
             if (shaderUpsell && preset.customShader != null && !allowsCustomShaders()) onCustomShaderLocked()

@@ -25,6 +25,8 @@ struct Look {
     // The style the look was made on: an entry is put up only on that style, since a frame's params mean what the
     // style shows of them.
     std::string styleId;
+    // The modulation matrix the app held beside the look, so modulation edits undo too.
+    std::string modulation{};
 };
 
 inline constexpr int kCanUndo = 1;

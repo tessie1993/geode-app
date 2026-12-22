@@ -156,7 +156,9 @@ internal class ModulationController(
         val palette = PanelNative.paramHistoryStep(redo, current.frame(), current.customPaletteId, host.sceneId, out)
         // A step that puts nothing up may still have dropped another style's entries.
         panelHistory.show(PanelNative.paramHistoryState())
-        if (palette != null) host.setSceneParams(SceneParams.read(out, palette))
+        if (palette == null) return
+        readMatrix()
+        host.setSceneParams(SceneParams.read(out, palette))
     }
 
     /**
@@ -190,6 +192,8 @@ internal class ModulationController(
 
     /** Randomize for the first three LFOs (core/viz/WaveRandomizer): [all] is the editor's button. Native. */
     fun randomizeWaves(all: Boolean) {
+        // The button's roll is its own undo step; a roll that follows the look's already has one.
+        if (all) recordStep(discrete = true)
         PanelNative.modStateWavesRoll(host.sceneId, all, host.params.frame())
         readMatrix()
     }
@@ -231,7 +235,18 @@ internal class ModulationController(
         commitSceneParams(SceneParams.fromFrame(out, host.params))
     }
 
-    fun resetAll() = commitSceneParams(SceneParams.DEFAULT.keepingInputsOf(host.params))
+    /** Every control back to its default and the modulation cleared, as one undo step. */
+    fun resetAll() {
+        val params = SceneParams.DEFAULT.keepingInputsOf(host.params)
+        val modulated = _matrix.value.isNotEmpty()
+        if (params == host.params && !modulated) return
+        recordStep(discrete = true)
+        host.setSceneParams(params)
+        if (modulated) loadMatrix("", record = false)
+    }
+
+    /** The look and the matrix as they are about to be replaced, for Undo (native holds the matrix's half). */
+    private fun recordStep(discrete: Boolean) = panelHistory.record(host.params, host.sceneId, discrete)
 
     /** One matrix edit: an event ([ModulationNative.modStateMatrixEdit]); native applies it and keeps it in range. */
     fun editMatrix(
@@ -240,6 +255,13 @@ internal class ModulationController(
         field: Int = 0,
         value: Float = 0f,
     ) {
+        // A field moved is a drag, which folds into one undo step; a route added or removed is its own.
+        recordStep(
+            discrete =
+                op != ModulationNative.MATRIX_EDIT_LFO_SET &&
+                    op != ModulationNative.MATRIX_EDIT_ENV_SET &&
+                    op != ModulationNative.MATRIX_EDIT_ROUTE_SET,
+        )
         ModulationNative.modStateMatrixEdit(op, index, field, value)
         readMatrix()
     }
@@ -249,12 +271,17 @@ internal class ModulationController(
         lfo: Int,
         points: FloatArray,
     ) {
+        recordStep(discrete = false)
         ModulationNative.modStateMatrixShape(lfo, points)
         readMatrix()
     }
 
-    /** Puts a whole matrix back (a preset's). */
-    fun loadMatrix(matrix: String) {
+    /** Puts a whole matrix up (a preset's). [record] false when the caller's own write already made the undo step. */
+    fun loadMatrix(
+        matrix: String,
+        record: Boolean = true,
+    ) {
+        if (record) recordStep(discrete = true)
         ModulationNative.modStateMatrixLoad(matrix)
         readMatrix()
     }

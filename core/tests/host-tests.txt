@@ -341,7 +341,8 @@ auto_timer_test | stub | core/tests/auto_timer_test.cpp core/api/geode_auto_api.
 # Auto visuals' decisions: the playlist's steps and holds, the timed draw, a director moment the user's or Auto's, the draw's pool and the interval's range.
 auto_plan_test | stub | core/tests/auto_plan_test.cpp core/api/geode_auto_api.cpp |
 # Customize's undo: a drag folds into one entry, a discrete write is its own, 64 deep, the palette id travels; the dice's #PRO lock and when the waves roll.
-param_history_test | stub | core/tests/param_history_test.cpp core/api/geode_param_history_api.cpp |
+param_history_test | stub-mt | core/tests/param_history_test.cpp core/api/geode_param_history_api.cpp \
+    core/viz/modulation/ModState.cpp core/viz/modulation/ModDocument.cpp core/viz/modulation/ModCatalog.cpp core/util/Json.cpp core/viz/panel/CustomizeMap.cpp core/viz/panel/ParamRandomizer.cpp core/viz/modulation/ReactionText.cpp core/viz/modulation/ModTargets.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp core/viz/modulation/Lfo.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/modulation/VisualSafety.cpp core/viz/modulation/ModMatrix.cpp core/viz/modulation/ModMatrixDocument.cpp |
 # What the stage's next/previous style steps: the open tab's list (saved looks on Presets, styles elsewhere), the walk's wrap and locks.
 stage_step_test | stub | core/tests/stage_step_test.cpp core/api/geode_stage_step_api.cpp |
 # Visuals › Styles: Random over every family (or the on-screen family alone), never the style on screen, a kept style first; every list leads with what is on screen.

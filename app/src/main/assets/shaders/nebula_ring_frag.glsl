@@ -13,39 +13,39 @@ out vec4 fragColor;
 //#include lib_scene_grade
 //#include lib_nebula
 
-// Nebula Ring: a carved gate standing in a pearl sea, and what is opening inside it.
+// Nebula Ring: a carved wheel over a dark oil sea that turns itself into a gyroscope and
+// then into a tunnel, and takes us through it.
 //
-// The gate is a ring whose carving is a folding fractal bent round it (riGate): the ring
-// is unrolled to a straight bar, the bar mirrored and turned and scaled into itself, so
-// arches hold niches that hold smaller arches; it is heavy at the crown and the foot and
-// slender at the sides, and the folds turn all the time, so stone runs into lace and back.
+// Fractal family: KIFS, bent round a ring, and wheels of mirrors inside it.
 //
-// In the gate hangs not a picture but a depth: blossoms behind blossoms, each one point
-// folded through a wheel of mirrors again and again (riBlossom), breathing through one
-// another. Folded away in the gate's rim are two more rings, an enamelled scale and a
-// thin gold hoop, that swing out and turn it into a gyroscope.
+// The wheel's carving is a folding fractal bent round it (riGate): unrolled to a straight
+// bar, mirrored and turned and scaled into itself, so arches hold niches that hold smaller
+// arches, and stone runs into lace and back. In it hangs a depth of blossoms, each one point
+// folded through a wheel of mirrors again and again (riBlossom). It has three lives: an
+// iris that breathes; three rings turning against each other on their own axes; and, on
+// the drop, a tunnel of itself, wheel behind wheel, that the eye flies down.
 //
-// A small robed watcher sits on the landing stage before it; a lantern leans on a bent
-// stem over the water; far off an island hangs in the haze with its falls. The sea gives
-// the whole of it back.
+// A cube folded into itself (from solid to star to burr) goes round it as its moon. Sky
+// and sea are one oil, warped by its own warp, and the sea gives all of it back.
 //
 // ---- audio ------------------------------------------------------------------
 //
 //   notes    turn the blossom's mirrors: another flower
-//   kick     a swelling runs round the gate, and a ring out over the water from its foot
+//   kick     a swelling runs round the wheel, and a ring out over the sea from its foot
 //   snare    the blossom wrings itself, the inner rings kick on
 //   mids     the blossoms breathe apart in depth
 //   bass     the sea heaves; hats glint in the gilt
-//   build    the carving crowds inward and closes the gate like an iris, light leaking out
-//   drop     it is flung open, the inner rings swing out and the blossom pours past the rim
+//   build    the iris shuts, then bursts into a gyroscope that lifts off the sea
+//   bars     in a build, every bar turns each ring half about on its own axis, in other colours
+//   drop     the wheel becomes a tunnel; we fly through it, one wheel a bar and more
 //   section  the palette
 //
 // ---- the six knobs ----------------------------------------------------------
 //
-//   0 PULSE    Gate pulse       how strongly the beat swells round the gate and over the sea
+//   0 PULSE    Gate pulse       how strongly the beat swells round the wheel and over the sea
 //   1 TEXTURE  Carving          a smooth plain ring .. deep fractal carving
 //   2 FLOW     Blossom flow     a still flower .. one that swirls and breathes
-//   3 TONE     Pearl to night   turns the hues; pearl daylight .. a lit midnight
+//   3 TONE     Dusk to night    turns the hues; glowing dusk .. a lit midnight
 //   4 BUILD    Inner rings      one closed gate .. a gyroscope of turning rings
 //   5 SPACE    Gate size        small and far .. towering overhead
 //
@@ -66,21 +66,31 @@ float gRun;
 float gCarve;
 int gFolds;
 float gShut;     // the iris
+float gIris;     // and how far its blades have wheeled
+float gStage;    // the blossoms' own step in a build
+float gStep;     // from wheel to wheel in the tunnel, 0 while there is one
+float gSpin;     // and how they counter-turn
+float gHole;     // the blossom drawn back from the middle
+mat2 gTurnY;     // the wheel itself, on its two axes
+mat2 gTurnX;
+vec3 gMoonAt;
 float gOpen;     // the gyroscope
 float gBend;
 float gSea;
 float gNight;
 float gPetals;
-float gSway;
+float gCarry;    // bars so far, stepped
 float gWring;
 mat2 gTurnA;     // the carving's turns
 mat2 gTurnB;
 mat2 gSwing1;
 mat2 gSwing2;
+mat2 gBloomA;    // the bloom over the stage: how it stands
+mat2 gBloomB;    // and how each fold is turned on the last
 vec3 gMid;       // the gate's middle
 
 // what the last map() found
-float gWhat;     // 0 carving, 1 gilt, 2 scale ring, 3 hoop, 4 stage, 5 watcher, 6 lantern, 7 its flame, 8 island
+float gWhat;     // 0 carving, 1 gilt, 2 scale ring, 3 hoop, 5 moon, 9 iris blade
 vec3 gAt;
 
 float riMin(float a, float b, float k) {
@@ -142,7 +152,7 @@ float riGate(vec3 p) {
     // The iris: seven blades slid in from the rim.
     if (gShut > 0.01) {
         const float n = 7.0;
-        float t = a + gShut * 1.1;
+        float t = a + gShut * 1.1 + gIris;
         t = (fract(t * n / NEB_TAU) - 0.5) * NEB_TAU / n;
         vec2 e = rho * vec2(sin(t), cos(t));
         float blade = mix(1.45, 0.20, gShut) - (e.y * 0.93 + 0.37 * e.x);
@@ -188,87 +198,50 @@ float riGyro(vec3 p) {
     return d;
 }
 
-/** The near things: landing stage, watcher, lantern; and the far island. */
-float riShore(vec3 p) {
-    // The stage: three worn steps, their corners rounded, a spiral cut in the top one.
-    vec3 q = p - vec3(0.10, RI_SEA, -2.05);
-    float r = length(q.xz * vec2(0.80, 1.0));
-    float d = 1e3;
-    float an = atan(q.z, q.x);
-    r += 0.02 * sin(an * 5.0 + 1.0);
-    d = max(r - 0.78 + 0.16 * floor(clamp(q.y / 0.085, 0.0, 2.0)) , q.y - 0.24);
-    float s1 = max(r - 0.80, q.y - 0.07);
-    float s2 = max(r - 0.64, q.y - 0.15);
-    float s3 = max(r - 0.48, q.y - 0.23);
-    d = min(s1, min(s2, s3)) * 0.8 - 0.012;
-    if (d < 0.05) {
-        float sp = abs(fract(r * 9.0 - an / NEB_TAU) - 0.5);
-        d += 0.010 * smoothstep(0.18, 0.05, sp) * step(0.2, q.y);
+/** Its moon: a cube folded into itself, whose turns take it from solid to star to burr. */
+float riMoon(vec3 p) {
+    vec3 w = p - gMoonAt;
+    float near = length(w) - 0.56;
+    gWhat = 5.0;
+    if (near > 0.12) return near;
+    w.xz = gBloomA * w.xz;
+    w.xy = gBloomA * w.xy;
+    w /= 0.25;
+    float k = 0.25;
+    float deep = 1e3;
+    near = 1e3;
+    for (int i = 0; i < 4; i++) {
+        w = abs(w);
+        if (w.x < w.y) w.xy = w.yx;
+        if (w.x < w.z) w.xz = w.zx;
+        vec3 b = w - vec3(0.62);
+        near = min(near, (length(max(b, 0.0)) + min(max(b.x, max(b.y, b.z)), 0.0) - 0.04) * k);
+        w.x -= 1.02;
+        w.xy = gBloomB * w.xy;
+        w.yz = gBloomB * w.yz;
+        w *= 2.05;
+        k /= 2.05;
+        deep = min(deep, dot(w, w));
     }
-    gWhat = 4.0;
-    gAt = q;
-    // The watcher: a robe, a head, a wide thin hat; it leans with the music.
-    vec3 w = q - vec3(-0.06, 0.23, -0.04);
-    float near = length(w - vec3(0.0, 0.25, 0.0)) - 0.45;
-    if (near < d) {
-        if (near < 0.15) {
-            w.x -= 0.10 * w.y * gSway;
-            float wy = clamp(w.y, 0.0, 0.31);
-            float robe = length(vec3(w.x, w.y - wy, w.z * 1.15)) - mix(0.190, 0.030, pow(wy / 0.31, 0.65));
-            robe += 0.008 * cos(atan(w.z, w.x) * 11.0) * smoothstep(0.25, 0.0, w.y);
-            robe = max(robe, -w.y - 0.02) * 0.8;
-            float head = length(w - vec3(0.0, 0.350, 0.0)) - 0.052;
-            // The hat: two long horns with a pearl on each.
-            vec3 h = vec3(abs(w.x), w.y - 0.385, w.z);
-            float s = clamp(h.x / 0.17, 0.0, 1.0);
-            float hat = length(vec3(h.x - 0.17 * s, h.y - 0.13 * sin(s * 2.6) * (1.0 - 0.35 * s), h.z)) - mix(0.036, 0.008, s);
-            hat = min(hat, length(h - vec3(0.175, 0.040, 0.0)) - 0.019);
-            near = riMin(robe, head, 0.05);
-            near = min(near, hat * 0.8) * 0.8;
-        }
-        if (near < d) {
-            d = near;
-            gWhat = 5.0;
-            gAt = w;
-        }
+    gAt = vec3(deep, k, 0.0);
+    return near * 0.8;
+}
+
+/** From the world to the wheel's own space; in the tunnel, to the nearest wheel's, each stood a little round from the last. */
+vec3 riOwn(vec3 p) {
+    vec3 g = p - gMid;
+    if (gStep > 0.0) {
+        float cell = max(floor(g.z / gStep + 0.5), 0.0);
+        g.z -= cell * gStep;
+        g.xy = nebRot(0.45 * cell * (mod(cell, 2.0) < 0.5 ? 1.0 : -1.0) + (mod(cell, 2.0) < 0.5 ? gSpin : -gSpin)) * g.xy;
     }
-    // The lantern: a stem out of the water that bends over, and what hangs from it.
-    vec3 l = (p - vec3(-0.86, RI_SEA, -2.0)) / 0.62;
-    float ln = (length(l - vec3(0.12, 0.75, 0.0)) - 1.0) * 0.62;
-    if (ln < d) {
-        if (ln < 0.15) {
-            float y = clamp(l.y, -0.1, 1.45);
-            float bend = 0.10 * sin(y * 2.2) + 0.30 * smoothstep(0.8, 1.55, y) * (y - 0.8);
-            float stem = length(vec3(l.x - bend, l.y - y, l.z)) - 0.022 * (1.3 - 0.6 * y) - 0.004 * sin(y * 40.0);
-            // The crook, a part ring at the top.
-            vec3 c = l - vec3(0.33, 1.42, 0.0);
-            float cr = length(vec2(length(c.xy) - 0.17, c.z)) - 0.013;
-            cr = max(cr, -c.y - 0.02);
-            vec3 b = l - vec3(0.50 + 0.03 * gSway, 1.22, 0.0);
-            float br = length(b.xz);
-            float bell = 0.095 * sqrt(max(1.0 - pow(b.y / 0.15, 2.0), 0.0)) * (1.0 + 0.10 * cos(atan(b.z, b.x) * 6.0));
-            float shell = max(abs(br - bell) - 0.008, abs(b.y) - 0.13);
-            shell = max(shell, 0.018 - abs(sin(atan(b.z, b.x) * 3.0)) * br);
-            float cord = max(length(b.xz) - 0.005, abs(b.y - 0.16) - 0.07);
-            ln = min(min(stem, cr), min(shell, cord)) * 0.43;
-            float flame = length(b * vec3(1.0, 0.7, 1.0)) * 0.62 - 0.028;
-            if (flame < min(ln, d)) {
-                gWhat = 7.0;
-                gAt = b;
-                return flame;
-            }
-        }
-        if (ln < d) {
-            d = ln;
-            gWhat = 6.0;
-            gAt = l;
-        }
-    }
-    return d;
+    g.xz = gTurnY * g.xz;
+    g.yz = gTurnX * g.yz;
+    return g / gBig;
 }
 
 float riWorld(vec3 p, bool alone) {
-    vec3 g = (p - gMid) / gBig;
+    vec3 g = riOwn(p);
     float d = riGate(g) * gBig;
     float what = gWhat;
     vec3 at = gAt;
@@ -279,7 +252,7 @@ float riWorld(vec3 p, bool alone) {
         at = gAt;
     }
     if (!alone) {
-        e = riShore(p);
+        e = riMoon(p);
         if (e < d) return e;
     }
     gWhat = what;
@@ -321,10 +294,23 @@ vec3 riInk(float t) {
     return clamp(pal(t + gKey), 0.0, 1.0);
 }
 
-/** Pearl by day, deep lacquer by night. */
+/** The oil's inks: deep at dusk, deeper by night. */
 vec3 riPearl(float t, float k) {
     vec3 c = riInk(t);
-    return mix(mix(vec3(0.97, 0.94, 0.93), c, k), c * (0.10 + 0.55 * k) + 0.015, gNight);
+    c = mix(vec3(dot(c, vec3(0.3, 0.6, 0.1))), c, 1.15);
+    return max(c, 0.0) * (0.22 + 0.62 * k) * (1.0 - 0.55 * gNight) + 0.010;
+}
+
+/** Oil at b: a flow bent by its own bending. x the hue it has there, y its bands, z the thin gold between them. */
+vec3 riOil(vec2 b, float px) {
+    for (int i = 0; i < 3; i++) {
+        float f = float(i);
+        b += (0.62 / (1.0 + f)) * sin(b.yx * (1.5 + 0.9 * f) + gT * vec2(0.41 + 0.1 * f, -0.33) + f * 1.7);
+    }
+    float f = nebFbm2(b * 0.8 + 4.0, 3.0);
+    float g = f * 9.0 - gT * 0.35 + 0.5 * gKick * f;
+    float w = clamp(px * 9.0, 0.03, 0.4);
+    return vec3(f, 0.5 + 0.5 * cos(NEB_TAU * g), 1.0 - smoothstep(0.02, 0.02 + w, abs(fract(g + 0.25) - 0.5)));
 }
 
 /** One flower: q folded through a wheel of mirrors, over and over. x its line work, y how deep, z how far out. */
@@ -369,7 +355,7 @@ vec3 riDepth(vec2 g, vec2 w, float px, float hats) {
         q = nebRot(way * (0.10 * gT + gWring * (1.3 - r)) + fi * 0.5) * q;
         q *= (0.78 + 0.42 * fi + 0.5 * uFractal) * (1.0 - 0.10 * min(gKick, 1.5)) * (1.0 - 0.10 * sin(gT * 0.7 - fi) * gPetals);
         float n = i == 0 ? 5.0 : (i == 1 ? 8.0 : (i == 2 ? 6.0 : 13.0));
-        float turn = 0.45 + 0.50 * sin(SND_NOTE_TIME * 0.27 + 0.07 * gT + fi * 1.9);
+        float turn = 0.45 + 0.50 * sin(SND_NOTE_TIME * 0.27 + 0.07 * gT + fi * 1.9) + 0.55 * gStage * sin(gCarry * 1.9 + fi);
         vec3 f = riBlossom(q, n, turn, i < 1 ? max(gFolds - 1, 2) : min(gFolds, 5));
         float hue = 0.96 + 0.22 * fi + 0.30 * f.y - 0.10 * f.z - 0.02 * gT;
         float w1 = 0.012 + 6.0 * px * (1.0 + deep);
@@ -390,39 +376,18 @@ vec3 riDepth(vec2 g, vec2 w, float px, float hats) {
     return sum + left * col;
 }
 
-vec3 riSky(vec3 d) {
+vec3 riSky(vec3 d, float px) {
     vec3 q = growBackdrop(d, 0.10);
-    float up = q.y;
-    vec3 c = mix(riPearl(0.05, 0.42), riPearl(0.42, 0.48), smoothstep(-0.02, 0.42, up));
-    c = mix(c, riPearl(0.24, 0.55), smoothstep(0.35, 0.95, up));
-    // Nacre: thin bands of colour, folded like shell.
-    vec2 b = vec2(q.x / max(q.z + 1.2, 0.3), up) * 2.2;
-    b += 0.35 * vec2(sin(b.y * 2.3 + gT * 0.05), sin(b.x * 1.9 - gT * 0.04));
-    float f = nebFbm2(b * 1.3 + 3.0, 4.0);
-    float sheen = 0.5 + 0.5 * cos(46.0 * f + 3.0 * up);
-    c = mix(c, riPearl(0.10 + 1.6 * f, 0.62), 0.50 * sheen * smoothstep(0.02, 0.25, up));
-    // Cloud mountains on the sea's edge, one range behind another.
-    float x = atan(q.x, q.z);
-    for (int i = 0; i < 2; i++) {
-        float fi = float(i);
-        float h = 0.05 + 0.16 * nebFbm2(vec2(x * (2.2 + 1.6 * fi) + 7.0 * fi, 3.0 + 0.01 * gT), 4.0) - 0.035 * fi;
-        float m = smoothstep(0.0, 0.004, h - up);
-        float lit = smoothstep(0.10, 0.0, h - up);
-        vec3 mc = mix(riPearl(0.36 - 0.12 * fi, 0.50), riPearl(0.95, 0.35), 0.75 * lit);
-        c = mix(c, mc, m * step(-0.02, up) * 0.85);
+    vec3 o = riOil(vec2(q.x / max(q.z + 1.2, 0.3), q.y) * 3.0, px * 40.0);
+    vec3 c = mix(riPearl(0.36, 0.14), riPearl(0.16 + 0.9 * (o.x - 0.5), 1.0), o.y * o.y);
+    c += mix(vec3(1.0, 0.78, 0.40), riInk(0.47), 0.4) * o.z * 0.55;
+    // In the tunnel the way out is a flower as well.
+    if (gStep > 0.0 && d.z > 0.15) {
+        vec2 w = d.xy / d.z;
+        float r = length(w);
+        vec3 f = riDepth(w * 1.5, w * 0.8, px * 2.0, 0.0);
+        c = mix(c, f, gHole * smoothstep(0.95, 0.55, r));
     }
-    // The island hung in the haze: a cap of land, its root, and the falls.
-    vec2 s = vec2(x - 0.17, up - 0.47 - 0.008 * sin(gT * 0.4)) * 1.7;
-    float top = 0.012 + 0.030 * nebValue2(vec2(s.x * 26.0, 1.0)) + 0.045 * exp(-pow((s.x + 0.02) * 26.0, 2.0));
-    float half_ = 0.125 - abs(s.x);
-    float root = -(0.02 + 1.7 * max(half_, 0.0) * (0.55 + 0.55 * nebValue2(vec2(s.x * 38.0, 5.0))));
-    float land = step(0.0, half_) * smoothstep(0.0, 0.004, top * smoothstep(0.0, 0.03, half_) - s.y) * smoothstep(0.0, 0.004, s.y - root);
-    float seam = smoothstep(-0.012, 0.004, s.y);
-    vec3 lc = mix(mix(riPearl(0.30, 0.75), riPearl(0.12, 0.65), nebFbm2(vec2(s.x * 60.0, s.y * 22.0), 4.0)) * 0.8, riPearl(0.62, 0.75), seam);
-    c = mix(c, lc, land * 0.92);
-    float fallX = abs(s.x - 0.055) - 0.007;
-    float falls = smoothstep(0.004, 0.0, fallX) * step(s.y, 0.006) * smoothstep(-0.34, -0.02, s.y);
-    c = mix(c, riPearl(0.45, 0.05) + 0.1, falls * (0.55 + 0.35 * nebValue2(vec2(s.x * 300.0, s.y * 40.0 + gT * 2.0))));
     return c;
 }
 
@@ -434,49 +399,102 @@ void main() {
     gT = nebTime();
     float x = SND_SECTION_BARS + SND_BAR_PHASE;
     float st = floor(SND_SECTION_STATE + 0.5);
-    float build = m.build * m.build * (3.0 - 2.0 * m.build);
+    // The build climbs by its bars, a step as each one lands. S counts all bars, so what sways on it finds a
+    // new place every bar of a build however long; held lets go of it on the drop.
+    float land = mix(smoothstep(0.0, 0.4, SND_BAR_PHASE), SND_BAR_PHASE, 0.35);
+    float S = SND_BAR_COUNT + land;
+    float climb = SND_SECTION_BARS + land;
+    float held = 0.9 * smoothstep(0.80, 1.0, m.build);
+    float build = held;
+    if (st == 2.0) {
+        held = smoothstep(0.0, 0.8, x);
+        build = min(1.15 * climb / sqrt(climb * climb + 14.0), 1.0);
+    }
     float drop = 0.0;
     if (st == 3.0) {
-        build = 1.0 - smoothstep(0.0, 0.4, x);
+        held = 1.0 - smoothstep(0.0, 0.5, x);
+        build = 0.94 * held;
         drop = smoothstep(0.0, 0.7, x) * (1.0 - 0.5 * smoothstep(8.0, 16.0, x));
     } else if (st > 3.5) {
         drop = 0.5 * (1.0 - smoothstep(0.0, 1.0, x));
     }
     float bass = clamp(sndShaped(SND_LOW), 0.0, 1.3) * en;
     float mid = clamp(sndShaped(SND_MIDDLE), 0.0, 1.3) * en;
-    gKey = nebKeyShift(0.08) + 0.25 * (m.sect - 0.5) + 0.5 * (in0.tone - 0.5);
-    gNight = smoothstep(0.42, 0.95, in0.tone);
+    gKey = nebKeyShift(0.08) + 0.25 * (m.sect - 0.5) + 0.13 * held * sin(S * 2.6) + 0.5 * (in0.tone - 0.5);
+    gNight = mix(0.30, 1.0, smoothstep(0.42, 0.95, in0.tone));
+    // Dusk comes down with the build, and the drop gives the day back.
+    gNight = mix(gNight, 1.0, 0.75 * build);
     gKick = (m.kick * en + 0.25) * 2.4 * in0.pulse * (0.5 + in0.pulse);
     gRun = NEB_TAU * m.bars * 2.0;
     gBig = mix(0.62, 1.22, in0.space) * (1.0 + 0.05 * drop);
     gCarve = smoothstep(0.0, 0.55, in0.texture) * (0.80 + 0.35 * in0.texture);
     gCarve = min(gCarve + 0.5 * uFractal, 1.0);
     gFolds = 2 + int(4.0 * in0.texture + in0.detail + 1.6 * uFractal + 0.1);
-    gShut = build * 0.92;
+    // Three lives: the iris breathing, then shut; the gyroscope; the tunnel.
+    float gyro = 0.0;
+    float tun = 0.0;
+    gShut = 0.30 + 0.30 * sin(0.62 * gT);
+    if (st == 2.0) {
+        gyro = smoothstep(1.2, 2.2, climb);
+        gShut = mix(gShut, 0.90, smoothstep(0.0, 1.0, climb)) * (1.0 - gyro);
+    } else if (st == 3.0) {
+        gyro = held;
+        tun = smoothstep(0.0, 0.8, x);
+        gShut = 0.0;
+    }
+    // Two blades on with every bar: always back on the same seven when it is let go.
+    gIris = st == 2.0 ? 2.0 * NEB_TAU / 7.0 * climb : 0.25 * gT;
+    // Half about with every bar, which leaves a wheel as it was.
+    float about = st == 2.0 ? NEB_PI * climb : 0.0;
+    gTurnY = nebRot((-0.60 * sin(0.47 * gT) + 0.35 * sin(0.83 * gT)) * (1.0 - tun) + gyro * about);
+    gTurnX = nebRot((0.40 * sin(0.71 * gT + 1.0)) * (1.0 - tun) + 0.55 * gyro * sin(S * 1.3));
+    gStep = st == 3.0 ? mix(1.7, 2.9, tun) : 0.0;
+    gSpin = 0.35 * gT;
+    gHole = st == 3.0 ? smoothstep(0.0, 0.45, x) : 0.0;
+    gStage = held;
+    gCarry = S;
     gOpen = clamp(max(drop, 0.10 + 0.08 * sin(gT * 0.3)), 0.0, 1.0);
     gOpen = in0.build < 0.5 ? gOpen * 2.0 * in0.build : mix(gOpen, 1.0, 2.0 * in0.build - 1.0);
-    gOpen *= 1.0 - build;
+    gOpen = mix(gOpen * (1.0 - gShut), 1.0, gyro * min(2.0 * in0.build, 1.0));
+    gOpen *= 1.0 - 0.45 * tun;
     gBend = 0.25 * max(in0.chaos, in0.warp);
     gSea = (0.4 + 0.8 * bass) * (1.0 + 3.0 * in0.chaos);
     gPetals = (0.35 + 0.6 * mid) * 2.0 * in0.flow;
     gWring = (0.25 * sin(gT * 0.29) + 0.35 * m.snare * en) * 2.0 * in0.flow + 2.2 * max(in0.flow - 0.5, 0.0);
-    gSway = sin(gT * 0.8) + 0.8 * m.kick * en;
-    float carve = gT * 0.11 + 0.12 * SND_NOTE_TIME;
+    float carve = gT * 0.11 + 0.12 * SND_NOTE_TIME + 1.5 * held * sin(S * 1.7);
     gTurnA = nebRot(0.10 + 0.22 * sin(carve) + 0.18 * drop);
     gTurnB = nebRot(0.16 * sin(carve * 0.71 + 1.0) - 0.20 * build);
-    gSwing1 = nebRot(gOpen * (1.15 + 0.85 * sin(0.45 * gT) + 0.4 * m.snare * en));
-    gSwing2 = nebRot(gOpen * (1.05 + 0.95 * sin(0.61 * gT + 1.0)));
-    gMid = vec3(0.0, RI_SEA + 1.42 * gBig + 0.03 * sin(gT * 0.5), 0.0);
+    gBloomA = nebRot(0.5 * gT + 0.6 * m.snare * en);
+    gBloomB = nebRot(0.55 * sin(0.43 * gT) + 0.7 * held * sin(S * 1.9) + 0.78 * drop);
+    gSwing1 = nebRot(gOpen * (0.75 + 0.65 * sin(0.65 * gT) + 0.4 * m.snare * en) - 2.0 * gyro * about);
+    gSwing2 = nebRot(gOpen * (0.70 + 0.70 * sin(0.81 * gT + 1.0)) + gyro * about);
+    gMid = vec3(0.0, RI_SEA + 1.42 * gBig + 0.05 * sin(gT * 0.5) + 0.50 * max(gyro, 0.0) + 0.45 * tun, 0.0);
 
     vec3 ro;
     vec3 rd;
-    camAround(uv, 5.0 - 0.35 * build, CAM_SPIN_UNIT, ro, rd);
+    camAround(uv, 5.0 + 1.0 * sin(0.61 * gT + 1.0) * (1.0 - tun) - 0.5 * build, CAM_SPIN_UNIT, ro, rd);
     // The rig's circle becomes a slow swing before the gate.
     float a = uCamTravel * CAM_SPIN_UNIT * CAM_AROUND_GAIN;
     mat2 un = nebRot(a - 0.22 * sin(a));
     ro.xz = un * ro.xz;
     rd.xz = un * rd.xz;
-    ro.y = 0.35 * ro.y + 0.10;
+    ro.y = 0.35 * ro.y;
+    // The passage: across the gate from one side to the other, down by the water and up over the steps.
+    float swing = (0.62 * sin(0.47 * gT) + 0.14 * held * sin(S * 2.3)) * (1.0 - tun) + 0.10 * tun * sin(0.9 * gT);
+    mat2 nod = nebRot((0.13 * cos(0.31 * gT + 1.0) + 0.08) * (1.0 - tun));
+    mat2 yaw = nebRot(swing);
+    ro.yz = nod * ro.yz;
+    rd.yz = nod * rd.yz;
+    ro.xz = yaw * ro.xz;
+    rd.xz = yaw * rd.xz;
+    rd.xy = nebRot(0.09 * sin(0.29 * gT + 2.0) + 0.5 * tun * sin(0.5 * gT)) * rd.xy;
+    ro.y += 0.10;
+    // Down the tunnel: the axis, a little off it, a wheel a bar and a running start.
+    vec2 axis = gMid.xy + 0.22 * vec2(sin(1.1 * gT), cos(0.9 * gT));
+    ro.xy = mix(ro.xy, axis, tun);
+    if (st == 3.0) ro.z += gStep * (x + 1.4 * smoothstep(0.0, 1.0, x));
+    float orb = 0.55 * gT;
+    gMoonAt = mix(gMid + gBig * vec3(2.05 * cos(orb), 0.75 * sin(orb * 0.7), 2.05 * sin(orb)), vec3(gMid.xy + 0.5 * vec2(cos(orb * 2.0), sin(orb * 2.0)), ro.z + 3.6), tun);
     growEye(ro);
 
     float px = 1.0 / (uCamFocal * uResolution.y);
@@ -490,11 +508,9 @@ void main() {
         float last = min(RI_FAR, tSea);
         float t = pass_ == 0 ? 0.9 + 0.05 * nebDither() : 0.02;
         float hit = 0.0;
-        float halo = 0.0;
         for (int i = 0; i < RI_STEPS; i++) {
             if (float(i) * (1.0 + float(pass_)) >= uSteps) break;
             float d = riMap(ro + rd * t);
-            if (gWhat == 7.0) halo += 0.0016 / (0.004 + d * d) * 0.10;
             if (d < px * (t + gone) * (1.0 + float(pass_))) {
                 hit = 1.0;
                 break;
@@ -503,11 +519,19 @@ void main() {
             if (t > last) break;
         }
         vec3 c = vec3(0.0);
-        float through = -(ro.z - gMid.z) / rd.z;
-        vec2 g = (ro.xy + rd.xy * through - gMid.xy) / gBig;
-        bool gate = through > 0.0 && through < min(hit > 0.5 ? t : 1e3, tSea) && length(g) < 1.42;
+        // The blossoms' plane, in the wheel's own space.
+        vec3 go = (ro - gMid) / gBig;
+        vec3 gd = rd;
+        go.xz = gTurnY * go.xz;
+        go.yz = gTurnX * go.yz;
+        gd.xz = gTurnY * gd.xz;
+        gd.yz = gTurnX * gd.yz;
+        float through = abs(gd.z) > 1e-3 ? -go.z / gd.z * gBig : -1.0;
+        vec2 g = go.xy + gd.xy * through / gBig;
+        float gr = length(g) * (1.0 + 0.10 * cos(atan(g.y, g.x) * 5.0 + gT));
+        bool gate = through > 0.0 && through < min(hit > 0.5 ? t : 1e3, tSea) && length(g) < 1.42 && gr >= gHole * 1.65;
         if (gate) {
-            c = riDepth(g, rd.xy / max(abs(rd.z), 0.2), px * (through + gone) / gBig, m.hat);
+            c = riDepth(g, gd.xy / max(abs(gd.z), 0.25), px * (through + gone) / gBig, m.hat);
         } else if (hit > 0.5) {
             vec3 p = ro + rd * t;
             float what = gWhat;
@@ -536,7 +560,7 @@ void main() {
             if (what < 0.5) {
                 float fall = sqrt(at.x);
                 float hue = 0.40 - 0.10 * fall + 0.05 * at.z;
-                base = mix(riInk(hue) * 0.62, vec3(0.98, 0.93, 0.88), smoothstep(0.35, 0.95, fall) * (0.88 - 0.55 * gNight));
+                base = mix(riInk(hue) * 0.62, riInk(hue + 0.16) * 0.85 + 0.10, smoothstep(0.35, 0.95, fall) * (0.80 - 0.35 * gNight));
                 base = mix(base, riInk(0.07 + 0.1 * at.z) * 0.9, smoothstep(0.42, 0.22, fall));
                 // Inlay that follows the folds: lapis hairs, and gold in the deepest cuts.
                 float hair = abs(fract(fall * 7.0) - 0.5);
@@ -562,19 +586,11 @@ void main() {
             } else if (what < 3.5) {
                 base = mix(gold, mix(riInk(0.48), vec3(1.0), 0.5 + 0.5 * sin(p.y * 60.0 + 3.0 * nebValue2(p.xy * 20.0))), at.y);
                 shine = 1.0;
-            } else if (what < 4.5) {
-                float vein = nebRidged2(at.xz * 4.0 + at.y * 3.0 + 5.0, 3.0);
-                base = mix(riPearl(0.22, 0.30), riInk(0.30) * 0.6, smoothstep(0.62, 0.85, vein));
-                base = mix(base, gold, smoothstep(0.018, 0.008, abs(at.y - 0.07)) + smoothstep(0.018, 0.008, abs(at.y - 0.15)));
-                shine = 0.5;
             } else if (what < 5.5) {
-                base = mix(riInk(0.36) * 0.50, riInk(0.02), smoothstep(0.02, 0.0, abs(fract(at.y * 11.0) - 0.5) - 0.16) * step(at.y, 0.27));
-                base = at.y > 0.30 ? vec3(0.97, 0.90, 0.80) : base;
-                base = at.y > 0.385 ? riInk(0.97) : base;
-                base = mix(base, gold, smoothstep(0.012, 0.004, abs(at.y - 0.055)));
-                shine = 0.15;
-            } else if (what < 6.5) {
-                base = mix(riInk(0.42) * 0.35, gold, smoothstep(1.0, 1.25, at.y));
+                base = mix(riInk(0.02 + 0.10 * at.x), riInk(0.40), 0.5 + 0.5 * sin(at.x * 7.0 - gT * 1.3));
+                base = mix(base, gold, smoothstep(0.35, 0.15, at.x));
+                add = riInk(0.06 + 0.2 * at.x) * (0.18 + 0.35 * gKick * exp(-at.x));
+                shine = 0.8;
             } else if (what > 8.5) {
                 // An iris blade: lacquer, engraved in arcs struck from its own point.
                 float r1 = length(at.xy - vec2(0.35, 0.25));
@@ -583,9 +599,6 @@ void main() {
                 base = mix(base, gold, (1.0 - smoothstep(0.03, 0.09, cut)) * 0.9);
                 add = riInk(0.05) * exp(-abs(at.y) * 1.6) * 0.5;
                 shine = 0.9;
-            } else {
-                add = mix(vec3(1.0, 0.85, 0.55), riInk(0.95), 0.3) * 1.2;
-                base = vec3(0.0);
             }
             float day = mix(1.0, 0.42, gNight);
             c = base * (0.26 + 0.95 * dif * dif) * ao * day;
@@ -593,12 +606,11 @@ void main() {
             c += (riPearl(0.42, 0.4) * (0.06 + 0.7 * fre) + spec * vec3(1.0, 0.96, 0.9)) * shine * ao * day;
             c += add * ao;
         } else {
-            c = riSky(rd);
+            c = riSky(rd, px);
             // Light spilling round the rim as the gate shuts or bursts.
             float r = length(g);
             if (through > 0.0) c += mix(vec3(1.0, 0.86, 0.62), riInk(0.05), 0.4) * exp(-max(r - 1.4, 0.0) * 3.2) * (0.10 + 0.22 * gNight + 0.30 * drop + 0.25 * min(gKick, 1.0)) * smoothstep(0.0, 0.5, tSea - through);
         }
-        c += vec3(1.0, 0.80, 0.50) * min(halo, 0.5);
         if (pass_ == 0 && tSea < 1e2 && !(hit > 0.5) && !gate) {
             // The sea: what it gives back, tinted, and its own thin rings of light.
             vec3 p = ro + rd * tSea;
@@ -609,14 +621,14 @@ void main() {
             slope += 0.012 * gSea * fine * vec2(cos(q.x * 17.0 + q.y * 6.0 + gT * 1.7), cos(q.y * 21.0 - q.x * 5.0 - gT * 1.9));
             float r = length(q);
             float ring = r - 5.0 * fract(m.beats);
-            float wave = gKick * exp(-ring * ring * 7.0) * exp(-r * 0.25);
+            float wave = (1.0 - tun) * gKick * exp(-ring * ring * 7.0) * exp(-r * 0.25);
             slope += 0.16 * wave * cos(ring * 9.0) * q / max(r, 0.1);
             vec3 nn = normalize(vec3(-slope.x, 1.0, -slope.y));
             float fre = 0.22 + 0.78 * pow(1.0 - max(dot(nn, -rd), 0.0), 3.0);
-            float curl = nebFbm2(q * 0.9 + 0.6 * vec2(sin(q.y * 1.3 + 0.1 * gT), cos(q.x * 1.1)), 3.0);
-            vec3 body = mix(riPearl(0.44, 0.62), riPearl(0.12, 0.45), smoothstep(0.35, 0.65, curl)) * 0.80;
-            float vein = abs(fract(curl * 9.0 - gT * 0.05) - 0.5);
-            body = mix(body, riPearl(0.90, 0.25) * 1.05, 0.5 * (1.0 - smoothstep(0.03, 0.10 + far * 0.2, vein)));
+            vec3 o = riOil(q * 0.75, tSea * px * 14.0);
+            float bands = mix(0.35, o.y * o.y, fine);
+            vec3 body = mix(riPearl(0.40, 0.16), riPearl(0.24 + 0.9 * (o.x - 0.5) * fine, 0.85), bands);
+            body += mix(vec3(1.0, 0.78, 0.40), riInk(0.47), 0.4) * o.z * 0.45 * fine;
             col = body * (1.0 - fre) + wave * riInk(0.05) * 0.25;
             weight = fre;
             ro = p;
@@ -633,7 +645,7 @@ void main() {
         float r = length(uv - vec2(0.0, 0.05));
         float an = atan(uv.x, uv.y - 0.05);
         float petal = 0.5 + 0.5 * cos(an * 9.0 + 3.0 * sin(r * 4.0 - gT * 1.3) + gT * 0.5);
-        col += riInk(0.05 + 0.5 * r - 0.1 * gT) * pow(petal, 5.0) * smoothstep(0.45, 0.62, r) * exp(-r * 1.4) * 0.40 * drop;
+        col += riInk(0.05 + 0.5 * r - 0.1 * gT) * pow(petal, 5.0) * smoothstep(0.45, 0.62, r) * exp(-r * 1.4) * 0.40 * drop * (1.0 - 0.8 * tun);
     }
     col *= 1.0 - 0.20 * smoothstep(0.7, 2.1, length(uv));
     fragColor = vec4(grade(col), 1.0);

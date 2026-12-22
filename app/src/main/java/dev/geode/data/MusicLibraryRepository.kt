@@ -198,17 +198,13 @@ internal class MusicLibraryRepository(
     fun refresh() {
         // In the playlist edits' lane: a list read before an edit can then never be published after it.
         scope.launch(playlistEdits) {
-            val tracks = trackLibrary.list()
             val playlists = musicPlaylists.list()
             val smart = smartPlaylists.list()
-            withContext(Dispatchers.Main) {
-                _library.update {
-                    if (it.tracks.isNotEmpty() || it.playlists.isNotEmpty()) {
-                        it.copy(smartPlaylists = smart)
-                    } else {
-                        it.copy(tracks = tracks, playlists = playlists, smartPlaylists = smart)
-                    }
-                }
+            // Published here and not from another thread, which would let an edit in between. The tracks are read
+            // and published under writeTracks' lock, so an import that wrote first is in them, not lost to them.
+            synchronized(trackLibrary) {
+                val tracks = trackLibrary.list()
+                _library.update { it.copy(tracks = tracks, playlists = playlists, smartPlaylists = smart) }
             }
         }
     }

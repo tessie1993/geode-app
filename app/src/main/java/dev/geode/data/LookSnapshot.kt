@@ -74,7 +74,10 @@ class LookUnderlay(
     val height: Int,
     val blend: Int,
     val amount: Float,
-)
+) {
+    /** Whether [other] is the same baked picture (the same array), so only [blend] and [amount] can differ. */
+    fun samePicture(other: LookUnderlay): Boolean = pixels === other.pixels && width == other.width && height == other.height
+}
 
 /** Where a host's look comes from: the saved stores (Cast) or the session's state (export). */
 fun interface LookSource {

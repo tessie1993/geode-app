@@ -218,6 +218,8 @@ public:
     // start of the next frame; see CompositePass.hpp for the pass itself. `pixels` is Android's
     // Bitmap.getPixels ARGB layout; null (or a non-positive size) clears the layer.
     void setUnderlayRgba(const uint32_t* pixels, int width, int height, int blend, float amount);
+    // Any thread: the held image's blend and amount alone, with no conversion and no upload; nothing without an image.
+    void setUnderlayMix(int blend, float amount);
     // Any thread: returns a copy (see Renderer.cpp) since fail() mutates lastError_ concurrently.
     std::string lastError() const;
     bool knows(const std::string& sceneId) const { return registry_.knows(sceneId); }
@@ -590,6 +592,7 @@ private:
     int underlayBlend_ = 0;
     float underlayAmount_ = 0.0f;
     bool underlayDirty_ = false;
+    bool underlayMixDirty_ = false;  // the blend or amount alone changed (setUnderlayMix)
     // setStyleSchedule's latest schedule, moved into styleSchedule_ by the GL thread (stateLock_).
     std::optional<StyleSchedule> styleScheduleRequest_;
     StyleSchedule styleSchedule_;

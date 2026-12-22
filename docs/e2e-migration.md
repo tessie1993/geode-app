@@ -106,7 +106,7 @@ Remain user-controlled:
 - Compose is a sibling above it.
 - The direct GameActivity callback table is installed; no glue thread or `android_main` exists.
 - Native window state received before Stage attach replays once through the direct host.
-- `onNativeWindowDestroyed` and `onNativeWindowRedrawNeeded` return only after StageThread acknowledgement.
+- `onNativeWindowDestroyed`, and `onNativeWindowRedrawNeeded` for a window not yet drawn at its size, return only after StageThread acknowledgement.
 - Stale Activity/window generations cannot clear the new surface.
 - Recreation retains Stage/StageThread identity and replaces only the native host/controller/surface.
 - PiP continues rendering while Activity is paused and stops on stop.

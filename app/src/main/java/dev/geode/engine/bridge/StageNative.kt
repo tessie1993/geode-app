@@ -126,6 +126,13 @@ object StageNative {
         amount: Float,
     )
 
+    /** The held picture's blend and amount alone: a drag of either sends and uploads no pixels. */
+    external fun stageSetUnderlayMix(
+        stage: Long,
+        blend: Int,
+        amount: Float,
+    )
+
     /** March scale and post FX; the render resolution is the window buffer's size, native's ([PerfNative.perfResolutionRead]). */
     external fun stageSetQuality(
         stage: Long,

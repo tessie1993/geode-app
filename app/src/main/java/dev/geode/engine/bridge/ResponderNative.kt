@@ -29,7 +29,10 @@ object ResponderNative {
         mask: Int,
     ): FloatArray?
 
-    /** One row's responses, [RESP_LIST_VALUES] each: the user's in order, then the style's own routes on its events. */
+    /**
+     * One row's responses, [RESP_LIST_VALUES] each: the user's in order, then the style's own routes on its events.
+     * [RESP_EVERY_ROW] lists every row's, row by row ([RESP_ROW] names each one's), for one read of the text.
+     */
     external fun responderValues(
         reactions: String?,
         styleId: String,
@@ -87,6 +90,7 @@ object ResponderNative {
 
     // Mirrors of GEODE_RESP_*.
     const val RESP_ROWS: Int = 16
+    const val RESP_EVERY_ROW: Int = -1
     const val RESP_FIELDS: Int = 20
     const val RESP_LIST_VALUES: Int = 24
     const val RESP_ROW_VALUES: Int = 4

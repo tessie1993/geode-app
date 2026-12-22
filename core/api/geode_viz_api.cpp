@@ -652,6 +652,21 @@ responder::Config responderConfigOf(const char* reactions) {
     return config;
 }
 
+// The user's responses on `row`, in order (GEODE_RESP_ORIGIN_USER), appended to `out`.
+void appendUserResponses(const responder::Config& config, int row, std::vector<float>& out) {
+    for (int i = 0; i < config.count; ++i) {
+        const responder::Response& r = config.responses[static_cast<size_t>(i)];
+        if (r.row != row) continue;
+        const size_t at = out.size();
+        out.resize(at + static_cast<size_t>(responder::kListValues));
+        responder::fieldValues(r, out.data() + at);
+        out[at + static_cast<size_t>(responder::kFieldCount)] = static_cast<float>(static_cast<int>(responder::Origin::User));
+        out[at + static_cast<size_t>(responder::kFieldCount) + 1] = -1.0f;
+        out[at + static_cast<size_t>(responder::kFieldCount) + 2] = -1.0f;
+        out[at + static_cast<size_t>(responder::kFieldCount) + 3] = -1.0f;
+    }
+}
+
 // The style's routes of the matrix that sit on `row`, as listed responses (GEODE_RESP_ORIGIN_STYLE), appended to `out`.
 int appendStyleDefaults(const responder::Config& config, const RouteArray& playing, int count, int row, std::vector<float>& out) {
     int added = 0;
@@ -934,24 +949,17 @@ int geode_resp_rows(const char* reactions, const char* style_id, int seed, unsig
 
 int geode_resp_values(const char* reactions, const char* style_id, int seed, unsigned mask, int row, float* out,
                       int capacity) try {
-    if (!style_id || row < 0 || row >= responder::kRows) return 0;
+    const bool every = row == GEODE_RESP_EVERY_ROW;
+    if (!style_id || (!every && (row < 0 || row >= responder::kRows))) return 0;
     const ModDocument doc = reactionsOf(reactions, mask);
     const responder::Config config = reactions ? responderConfigOf(reactions) : responder::newStyleConfig();
     RouteArray playing{};
     const int count = mergeHand(doc.hand, dnaOf(style_id, seed), playing);
     std::vector<float> values;
-    for (int i = 0; i < config.count; ++i) {
-        const responder::Response& r = config.responses[static_cast<size_t>(i)];
-        if (r.row != row) continue;
-        const size_t at = values.size();
-        values.resize(at + static_cast<size_t>(responder::kListValues));
-        responder::fieldValues(r, values.data() + at);
-        values[at + static_cast<size_t>(responder::kFieldCount)] = static_cast<float>(static_cast<int>(responder::Origin::User));
-        values[at + static_cast<size_t>(responder::kFieldCount) + 1] = -1.0f;
-        values[at + static_cast<size_t>(responder::kFieldCount) + 2] = -1.0f;
-        values[at + static_cast<size_t>(responder::kFieldCount) + 3] = -1.0f;
+    for (int at = every ? 0 : row; at < (every ? responder::kRows : row + 1); ++at) {
+        appendUserResponses(config, at, values);
+        appendStyleDefaults(config, playing, count, at, values);
     }
-    appendStyleDefaults(config, playing, count, row, values);
     return copyFloats(values, out, capacity);
 } catch (...) {
     return 0;
@@ -1274,6 +1282,10 @@ size_t geode_viz_scene_ids(geode_viz* v, char* out, size_t capacity) {
 
 void geode_viz_set_underlay_rgba(geode_viz* v, const uint32_t* pixels, int width, int height, int blend, float amount) {
     if (v) v->renderer.setUnderlayRgba(pixels, width, height, blend, amount);
+}
+
+void geode_viz_set_underlay_mix(geode_viz* v, int blend, float amount) {
+    if (v) v->renderer.setUnderlayMix(blend, amount);
 }
 
 // Any thread (above the GL-thread divider). Renderer::lastError() copies the

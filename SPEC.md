@@ -101,7 +101,7 @@ Must not:
 - The selected AGDK native path is the direct `GameActivity` struct/callback API. `GameActivity_onCreate` fills the framework-owned `GameActivityCallbacks`; callbacks run on the app main thread. `native_app_glue`/`android_main` are optional and are not linked because StageThread already is the single native game/render loop (`https://developer.android.com/reference/games/game-activity/struct/game-activity`, `https://developer.android.com/reference/games/game-activity/struct/game-activity-callbacks`).
 - GameActivity 4.4.2 exposes protected `mSurfaceView` and `contentViewId`; the content root is `findViewById<FrameLayout>(contentViewId)`. Its default `onSetUpWindow()` uses RGBA_8888 and `SOFT_INPUT_ADJUST_RESIZE`, not RGB_565.
 - A `ComposeView` can be added as a sibling View above the native surface. `ComponentActivity.setContent` replaces the content View and is therefore not the hosting mechanism for this rebuild (`kb://android/develop/ui/compose/migrate/interoperability-apis/compose-in-views`).
-- Direct native window callbacks own `ANativeWindow` lifecycle. `onNativeWindowDestroyed` must synchronously stop StageThread/EGL use before returning; `onNativeWindowRedrawNeeded` waits for redraw completion. The Kotlin controller must not duplicate those callbacks.
+- Direct native window callbacks own `ANativeWindow` lifecycle. `onNativeWindowDestroyed` must synchronously stop StageThread/EGL use before returning; `onNativeWindowRedrawNeeded` waits for redraw completion only for a window not yet drawn at its current size (`core/stage/RedrawGate.hpp`). The Kotlin controller must not duplicate those callbacks.
 - Direct touch/key/text event objects are callback-scoped. `android_input_buffer` belongs to the optional glue path and is not used by this direct-callback design.
 - Audio remains media/music-focused. Existing Oboe exact-format and Medium sample-rate conversion behavior is preserved; AGDK game low-latency defaults are not applied without a separate audio-product decision.
 - PiP pauses the Activity while content remains visible; rendering must not stop on raw `onPause`. Existing `StageRunEffect` semantics remain authoritative (`kb://android/develop/ui/views/picture-in-picture`).
@@ -126,7 +126,7 @@ Must not:
 - The direct callback host is a full AGDK integration: no `android_main`, `native_app_glue`, whole-window `takeSurface`, duplicate renderer, duplicate StageThread, or duplicate `JNI_OnLoad`.
 - Back, touch, TV remote, IME, and Compose gestures have one explicit owner per context. Compose retains shell/UI gestures and semantics; direct native input callbacks return `false` unless a future native visual-input route is explicitly designed.
 - Hilt injection and retained stage creation happen after GameActivity’s native initialization; the GameActivity native handle is not the retained stage handle.
-- Native window destruction and redraw callbacks use bounded synchronous StageThread acknowledgements before returning, as required by the GameActivity callback contract.
+- Native window destruction callbacks, and redraw callbacks for a window not yet drawn at its size, use bounded synchronous StageThread acknowledgements before returning, as required by the GameActivity callback contract.
 - `GeodeGameActivity.onDestroy` releases controller/weak Stage ownership before `super.onDestroy`, because GameActivity's superclass path forces surface destruction and native termination.
 
 ## Pacing and Performance Contract
@@ -160,7 +160,7 @@ Must not:
 - Compose controls/sheets render above the visual and receive input.
 - Rotation, resize, fold, keyboard, PiP, background/foreground, and Activity recreation preserve stage state.
 - Second-display connect/disconnect reparents the same surface without a second renderer.
-- `onNativeWindowDestroyed` waits for EGL detachment; `onNativeWindowRedrawNeeded` waits for redraw completion.
+- `onNativeWindowDestroyed` waits for EGL detachment; `onNativeWindowRedrawNeeded` waits for redraw completion for a window not yet drawn at its current size, and only asks for a frame otherwise.
 - No native surface callback is dropped or applied after destruction.
 
 ### Rendering and shaders

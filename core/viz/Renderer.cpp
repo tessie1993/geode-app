@@ -301,12 +301,23 @@ void Renderer::setUnderlayRgba(const uint32_t* pixels, int width, int height, in
     underlayDirty_ = true;
 }
 
+// Any thread. The layer's blend and amount alone, so a drag of the amount neither converts nor uploads the image
+// again. Nothing without an image, whose own call brings its blend and amount.
+void Renderer::setUnderlayMix(int blend, float amount) {
+    std::lock_guard<std::mutex> lock(stateLock_);
+    if (!underlayRgba_) return;
+    underlayBlend_ = blend;
+    underlayAmount_ = amount;
+    underlayMixDirty_ = true;
+}
+
 // GL thread, called once per frame from beginFrame(). Shares (not swaps, unlike
 // applyPendingFluidInjection: the buffer is retained state that must survive a surface recreation,
 // not a one-shot request) the latched bytes out from under stateLock_, then does the
 // glTexImage2D/glTexSubImage2D upload unlocked. The buffer is immutable, so sharing it is safe.
 void Renderer::applyUnderlayUpload() {
     bool underlayDirty = false;
+    bool mixDirty = false;
     std::shared_ptr<const std::vector<uint8_t>> underlayRgba;
     int underlayWidth = 0;
     int underlayHeight = 0;
@@ -316,12 +327,14 @@ void Renderer::applyUnderlayUpload() {
         std::lock_guard<std::mutex> lock(stateLock_);
         underlayDirty = underlayDirty_;
         underlayDirty_ = false;
+        mixDirty = underlayMixDirty_;
+        underlayMixDirty_ = false;
+        underlayBlend = underlayBlend_;
+        underlayAmount = underlayAmount_;
         if (underlayDirty) {
             underlayRgba = underlayRgba_;
             underlayWidth = underlayWidth_;
             underlayHeight = underlayHeight_;
-            underlayBlend = underlayBlend_;
-            underlayAmount = underlayAmount_;
         }
     }
     if (underlayDirty) {
@@ -330,6 +343,8 @@ void Renderer::applyUnderlayUpload() {
         } else {
             compositePass_.clearUnderlay();
         }
+    } else if (mixDirty) {
+        compositePass_.setUnderlayMix(underlayBlend, underlayAmount);
     }
 }
 

@@ -91,7 +91,7 @@ The retained Stage is still created from the application Context by Compose. Nat
 |---|---|
 | `onNativeWindowCreated` | Record the window/generation and dimensions; acquire it through `StageThread::setWindow` when a Stage is bound, otherwise retain it as pending. |
 | `onNativeWindowResized` | Send the new dimensions to the bound Stage. |
-| `onNativeWindowRedrawNeeded` | Request a redraw and bounded-wait until StageThread acknowledges completion before returning. |
+| `onNativeWindowRedrawNeeded` | For a window not yet drawn at its current size, request a redraw and bounded-wait until StageThread acknowledges completion before returning; otherwise only request it (Android 14 and 15 also ask on every `SurfaceView` alpha change). The rule is `core/stage/RedrawGate.hpp`. |
 | `onNativeWindowDestroyed` | Verify window identity/generation, detach the EGL window, and bounded-wait until StageThread acknowledges detachment before returning. Never touch the window afterward. |
 | `onDestroy` | Ensure the window is detached, unbind the retained Stage, detach Swappy, and delete the host. |
 | `onStart` / `onResume` / `onPause` / `onStop` | Record Activity lifecycle if needed, but do not bypass `StageRunEffect`; PiP, second-display, and multi-window policy remains explicit. |
@@ -107,7 +107,7 @@ The retained Stage is still created from the application Context by Compose. Nat
 The existing asynchronous window command is not sufficient for `onNativeWindowDestroyed`. Add narrow bounded-wait operations that reuse StageThread's sequence acknowledgement:
 
 - `setWindowAndWait(window, width, height)` — used for destruction and any callback that must guarantee EGL detachment.
-- `redrawAndWait()` — used by `onNativeWindowRedrawNeeded`.
+- `redrawAndWait()` — used by `onNativeWindowRedrawNeeded` for a window not yet drawn at its size.
 - C API wrappers for the direct host, such as `geode_stage_set_window_sync` and `geode_stage_redraw_sync`.
 
 A timeout is logged and handled as a failed handover; the main thread must not wait indefinitely. These operations change synchronization only, not frame-rate policy.
@@ -249,7 +249,7 @@ Direct GameActivity lifecycle callbacks record state but do not override this Co
 - Direct callback table is installed and survives release.
 - Pending window before Stage bind replays once.
 - `onNativeWindowDestroyed` waits for StageThread EGL detachment.
-- `onNativeWindowRedrawNeeded` waits for redraw completion.
+- `onNativeWindowRedrawNeeded` waits for redraw completion for a window not yet drawn at its current size, and only asks for a frame otherwise.
 - Stale Activity/window generations cannot clear a newer surface.
 - Activity recreation retains Stage identity and replaces only host/controller.
 - Presentation move/restore produces one renderer and one StageThread.

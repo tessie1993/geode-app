@@ -22,7 +22,7 @@ namespace geode::viz::liquid::echo {
 
 struct WorldEcho {
     const char* id;
-    float hold;       // seconds for the echo's light to halve, at the default Trail length
+    float hold;       // seconds for the echo's light to halve, at the default Trail length and a full soak()
     float hue;        // radians a second the echo's colours turn
     float zoom;       // octaves a second: above 0 streams outward, below 0 falls inward
     float zoomExp;    // above 1 the rim streams faster than the middle, below 1 the middle does
@@ -56,21 +56,21 @@ inline constexpr WorldEcho kWorldEchoes[] = {
     {"nebula_flight",      0.60f, 0.6f, 0.95f, 1.6f, 0.08f, 0.4f, 1.6f, 0.8f, 0.9f, 0.5f, 0.5f, 1.4f, 0.10f},
     {"nebula_horizon",     0.90f, 0.5f, -0.45f, 0.6f, 0.45f, 0.3f, 1.4f, 0.6f, -0.6f, 0.4f, 0.6f, -1.4f, 0.03f},
     {"nebula_nova",        0.80f, 0.7f, 0.55f, 0.7f, 0.00f, 0.6f, 1.2f, 1.0f, 1.2f, 0.4f, 0.8f, 1.8f, 0.00f},
-    {"nebula_pillars",     1.00f, 0.4f, 0.12f, 1.0f, -0.06f, 1.4f, 2.0f, 0.7f, 0.5f, 0.2f, 1.2f, 2.0f, 0.08f},
+    {"nebula_pillars",     0.50f, 0.4f, 0.12f, 1.0f, -0.06f, 0.7f, 2.0f, 0.7f, 0.5f, 0.2f, 1.2f, 2.0f, 0.08f},
     {"nebula_pulsar",      0.60f, 0.9f, 0.40f, 1.0f, 0.55f, 0.2f, 1.0f, 0.8f, 0.7f, 0.7f, 0.6f, -1.2f, 0.00f},
     {"nebula_ring",        0.90f, 0.6f, -0.20f, 1.4f, 0.35f, 0.3f, 2.0f, 0.5f, -0.4f, 0.5f, 0.5f, -1.6f, 0.05f},
     {"nebula_spiral",      0.90f, 0.7f, 0.25f, 0.7f, 0.50f, 0.4f, 1.6f, 0.7f, 0.5f, 0.6f, 0.7f, -1.3f, 0.04f},
     {"nebula_storm",       0.50f, 0.6f, 0.20f, 1.0f, -0.20f, 1.8f, 1.2f, 1.6f, 0.7f, 0.8f, 1.6f, 1.6f, 0.15f},
     {"nebula_veil",        1.20f, 0.5f, 0.08f, 1.0f, 0.03f, 1.5f, 3.0f, 0.6f, 0.4f, 0.2f, 1.2f, 3.0f, 0.06f},
-    {"nebula_web",         0.70f, 0.9f, 0.45f, 1.8f, -0.12f, 0.5f, 0.9f, 0.8f, 0.7f, 0.5f, 1.0f, -1.2f, 0.10f},
+    {"nebula_web",         0.50f, 0.9f, 0.45f, 1.8f, -0.12f, 0.5f, 0.9f, 0.8f, 0.7f, 0.5f, 1.0f, -1.2f, 0.10f},
     {"hollow_bone",        0.80f, 0.4f, 0.35f, 1.2f, 0.08f, 0.9f, 1.8f, 0.6f, 0.7f, 0.3f, 0.7f, -1.2f, 0.08f},
     {"hollow_cave",        0.60f, 0.6f, 0.60f, 1.7f, 0.00f, 0.5f, 1.4f, 0.8f, 0.9f, 0.4f, 0.8f, 1.5f, 0.08f},
-    {"hollow_coral",       0.80f, 0.8f, 0.15f, 1.0f, 0.06f, 1.6f, 1.4f, 1.0f, 0.5f, 0.3f, 1.2f, 2.2f, 0.10f},
+    {"hollow_coral",       0.55f, 0.8f, 0.15f, 1.0f, 0.06f, 1.1f, 1.4f, 1.0f, 0.5f, 0.3f, 1.2f, 2.2f, 0.10f},
     {"hollow_hive",        0.55f, 0.7f, 0.55f, 1.0f, 0.26f, 0.1f, 1.0f, 0.6f, 0.9f, 0.5f, 0.5f, -1.0f, 0.00f},
     {"hollow_neuron",      0.70f, 0.8f, 0.30f, 0.6f, 0.10f, 0.8f, 0.7f, 1.4f, 0.6f, 0.4f, 1.8f, 1.8f, 0.12f},
     {"hollow_ribs",        0.40f, 1.2f, 0.50f, 1.4f, 0.12f, 0.6f, 1.6f, 1.0f, 0.8f, 0.4f, 0.8f, -1.0f, 0.10f},
-    {"hollow_roots",       0.90f, 0.5f, 0.20f, 1.3f, -0.10f, 1.3f, 1.0f, 0.8f, 0.5f, 0.4f, 1.0f, -2.0f, 0.08f},
-    {"hollow_shell",       0.80f, 0.6f, -0.30f, 0.7f, -0.40f, 0.3f, 1.8f, 0.6f, -0.5f, 0.6f, 0.6f, -1.3f, 0.04f},
+    {"hollow_roots",       0.45f, 0.5f, 0.20f, 1.3f, -0.10f, 0.8f, 1.0f, 0.8f, 0.5f, 0.4f, 1.0f, -2.0f, 0.08f},
+    {"hollow_shell",       0.50f, 0.6f, -0.30f, 0.7f, -0.40f, 0.3f, 1.8f, 0.6f, -0.5f, 0.6f, 0.6f, -1.3f, 0.04f},
     {"hollow_sinew",       0.70f, 0.6f, 0.15f, 1.0f, 0.30f, 1.0f, 1.6f, 1.0f, 0.5f, 0.9f, 0.7f, -1.4f, 0.06f},
     {"hollow_throat",      0.50f, 0.8f, 0.85f, 1.8f, 0.20f, 0.5f, 1.4f, 1.0f, 1.0f, 0.5f, 0.8f, -0.8f, 0.08f},
     {"neon_chrome_sea",    0.80f, 0.5f, 0.10f, 1.0f, 0.00f, 1.8f, 2.4f, 0.8f, 0.5f, 0.2f, 1.2f, 2.5f, 0.06f},
@@ -97,6 +97,19 @@ inline float sectionPush(const WorldEcho& e, const GeodeSoundFrame& s) {
     if (state == GEODE_SECTION_BUILD) return 1.0f + kWindPerBar * std::min(bars, kWindBars);
     if (state == GEODE_SECTION_DROP) return e.drop;
     return 1.0f;
+}
+
+/**
+ * How long the echo lingers in this part of the song, a share of the world's own hold: short in a verse, so the
+ * world reads clearly, longer with each bar of a build and longest in the drop, where the world melts into it.
+ */
+inline float soak(const GeodeSoundFrame& s) {
+    const int state = static_cast<int>(std::lround(motion::detail::finiteOr(s.sectionState, 0.0f)));
+    const float bars = std::max(motion::detail::finiteOr(s.sectionBars, 0.0f), 0.0f);
+    if (state == GEODE_SECTION_BUILD) return 0.5f + 0.125f * std::min(bars, kWindBars);
+    if (state == GEODE_SECTION_DROP) return 1.1f;
+    if (state == GEODE_SECTION_BREAKDOWN) return 0.8f;
+    return 0.5f;
 }
 
 /**
@@ -127,11 +140,11 @@ inline motion::Motion motionFor(const WorldEcho& e, const motion::TrailAsk& ask,
 }
 
 /** The share of the echo's light kept over `dt`: Trail length stretches the world's own hold, 1x at its default. */
-inline float keepFor(const WorldEcho& e, float trailLength, float dt) {
+inline float keepFor(const WorldEcho& e, float trailLength, const GeodeSoundFrame& s, float dt) {
     namespace fb = endless::feedback;
     const float length = std::isfinite(trailLength) ? std::clamp(trailLength, 0.0f, 1.0f) : 0.5f;
     const float stretch = std::pow(fb::kLongTrail / fb::kShortTrail, length - 0.5f);
-    return std::exp2(-fb::clampedDt(dt) / (e.hold * stretch));
+    return std::exp2(-fb::clampedDt(dt) / (e.hold * soak(s) * stretch));
 }
 
 /** The echo's hue turn over `dt`, radians, held to the silence rule. */

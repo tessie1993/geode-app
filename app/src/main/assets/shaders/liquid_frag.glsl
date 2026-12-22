@@ -165,7 +165,7 @@ void main() {
             // average, which greys both. So the world stays crisp and its light streams off it into the
             // darker ground. A turned hue can peak above its colour, so the echo is held to 0..1.
             prev = clamp(hueRotate(prev, uEchoHue) * uEchoKeep, 0.0, 1.0);
-            w = smoothstep(-0.10, 0.10, peak(style) - peak(prev) + 0.04 + 0.2 * edge);
+            w = smoothstep(-0.10, 0.10, peak(style) - peak(prev) + 0.08 + 0.25 * edge);
         }
         liquid = mix(prev, style, w * (1.0 - bornMask));
         if (bornMask > 0.001) {

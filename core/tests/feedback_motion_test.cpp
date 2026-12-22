@@ -389,10 +389,11 @@ void worldEchoesFollowTheMusic() {
         check(std::fabs(later) > std::fabs(first), "a build winds the stream up bar by bar");
         const float calm = std::log2(echo::motionFor(e, {}, build, 0.0f, true).zoom);
         check(std::fabs(calm) < std::fabs(later), "reduced motion calms it");
-        const float second60 = std::pow(echo::keepFor(e, 0.5f, 1.0f / 60.0f), 60.0f);
-        const float second30 = std::pow(echo::keepFor(e, 0.5f, 1.0f / 30.0f), 30.0f);
+        const float second60 = std::pow(echo::keepFor(e, 0.5f, build, 1.0f / 60.0f), 60.0f);
+        const float second30 = std::pow(echo::keepFor(e, 0.5f, build, 1.0f / 30.0f), 30.0f);
         check(near(second60, second30, 1e-3f), "the echo fades alike at 30 and 60 fps");
-        check(echo::keepFor(e, 1.0f, 0.016f) > echo::keepFor(e, 0.0f, 0.016f), "Trail length lengthens it");
+        check(echo::keepFor(e, 0.5f, build, 0.016f) > echo::keepFor(e, 0.5f, playing(1.0f), 0.016f), "a build lengthens it");
+        check(echo::keepFor(e, 1.0f, build, 0.016f) > echo::keepFor(e, 0.0f, build, 0.016f), "Trail length lengthens it");
     }
     TrailAsk ask;
     ask.trailWarp = 0.5f;

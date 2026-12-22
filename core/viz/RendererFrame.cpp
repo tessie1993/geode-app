@@ -1180,7 +1180,7 @@ GLuint Renderer::drawTrails(const Scene& scene, const SceneParams& p, float dt, 
     f.terms = motion::derive(motion::perFrame(heard, wallDt), time);
     f.inject = endless::feedback::sustainInject(p.trailLength, dt);
     if (world != nullptr) {
-        f.echoKeep = liquid::echo::keepFor(*world, p.trailLength, dt);
+        f.echoKeep = liquid::echo::keepFor(*world, p.trailLength, soundFrame_, dt);
         f.echoHue = liquid::echo::hueFor(*world, soundFrame_, dt);
     }
     f.edge = kLiquidEdge;

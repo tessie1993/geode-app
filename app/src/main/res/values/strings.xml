@@ -500,6 +500,9 @@
     <string name="ext_fail_unavailable">The device would not open an audio capture at any format — another app may be holding it.</string>
 
     <!-- Export: shared by the Export tab and the export dialog. -->
+    <string name="render_group_play">Performance</string>
+    <string name="render_play_same">As it played</string>
+    <string name="render_play_new">New every time</string>
     <string name="render_group_save">Save to</string>
     <string name="render_save_library">Videos library (Movies/BeatRealms)</string>
     <string name="render_save_ask">Ask where each time</string>

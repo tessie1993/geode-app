@@ -123,7 +123,7 @@ const Resolver::Frame& Resolver::step(const viz::SceneParams& asked, const Geode
         in.weight = director_.weight();
         in.committed = committed;
         in.reason = director_.lastReason();
-        in.commit = director_.commits();
+        in.commit = director_.moment();
         in.energy = director_.target().energy;
         in.wallDt = glide;
         directorReach_.step(requested, sound, dt, in);

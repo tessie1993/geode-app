@@ -6,7 +6,7 @@ object SongMapNative {
         GeodeNative.ensureLoaded()
     }
 
-    /** The app's own folder the maps are kept in, one .bin a track; made when missing. Before the first job. */
+    /** The app's own folder the maps and the takes are kept in, a .bin each; made when missing. Before the first job. */
     external fun songMapDirectory(path: String)
 
     /**
@@ -33,6 +33,21 @@ object SongMapNative {
 
     /** The finished job's map becomes the live song's; its sections, 0 when the track could not be analysed. */
     external fun songMapJobPlay(job: Long): Int
+
+    /** The track playing, analysed or not, by the URI the app opens it with; "" for none. */
+    external fun songMapTrack(uri: String)
+
+    /**
+     * The take of the recorded video at [fd] (borrowed; [offset] and [length] its descriptor's span): how it was played,
+     * when it can be rendered again from the song's file (core/output/Take). A line each: the song's URI, where in it the
+     * video starts and its length in ms, width, height, frame rate, the style it opens on and the file
+     * [VideoExportNative.videoExportSetPlay] takes. "" when there is none.
+     */
+    external fun takeFind(
+        fd: Int,
+        offset: Long,
+        length: Long,
+    ): String?
 
     /** No song is live: another track began, and its map is not there yet. */
     external fun songMapClear()

@@ -76,7 +76,9 @@ class AutoDirectorFeed(
 
     /** The track playing goes to be analysed, or none while the director is off: nothing would use it. */
     private fun playSong() {
-        val track = if (store.enabled.value) player.currentMediaItem?.localConfiguration?.uri else null
+        val playing = player.currentMediaItem?.localConfiguration?.uri
+        songs.track(playing)
+        val track = playing.takeIf { store.enabled.value }
         val next = player.nextMediaItemIndex.takeIf { it != C.INDEX_UNSET }?.let { player.getMediaItemAt(it).localConfiguration?.uri }
         songs.play(track, player.duration.coerceAtLeast(0L), next)
         tellSong()

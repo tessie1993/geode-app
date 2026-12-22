@@ -27,10 +27,18 @@ GEODE_API float geode_song_map_job_progress(const geode_song_map_job* job);
    live song then has no map). */
 GEODE_API int geode_song_map_job_play(const geode_song_map_job* job);
 
+/* The track playing, analysed or not, as the shell opens it (its URI); null or "" for none. */
+GEODE_API void geode_song_map_track(const char* uri);
 /* No song is live: another track began, and its map is not there yet. */
 GEODE_API void geode_song_map_clear(void);
 /* Where the player is in the live song, now; renderers run on from it at `speed` while it is playing. */
 GEODE_API void geode_song_map_tell(int64_t position_ms, int playing, float speed);
+
+/* A recording's take (output/Take): how it was played, kept in the same folder when it can be rendered again from the
+   song's file. For the video at fd (borrowed; offset and length as a job's): the song's URI, where in it the video
+   starts and its length in ms, its width, height and frame rate, the style it opens on, and the file the export is given
+   (geode_video_export_set_play), each on a line. "" when there is none. Valid until this thread's next call. */
+GEODE_API const char* geode_take_find(int fd, int64_t offset, int64_t length);
 
 #ifdef __cplusplus
 }

@@ -9,10 +9,12 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "api/geode_api.h"
+#include "output/Take.hpp"
 #include "output/VideoExport.hpp"
 
 namespace geode::output::videoexport {
@@ -38,6 +40,10 @@ struct Setup {
     AAssetManager* assets = nullptr;
     std::string sceneId;
     bool entitled = false;
+
+    // The play: a recording made again (its look and seed stand in for the ones here), or another seed than the live one.
+    std::shared_ptr<const take::Take> take;
+    std::optional<uint64_t> seed;
 
     // The look; lookSet false: none was handed over whole, the renderer keeps its own.
     bool lookSet = false;

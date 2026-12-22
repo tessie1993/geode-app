@@ -48,6 +48,12 @@ JNIEXPORT void JNICALL Java_dev_geode_engine_bridge_VideoExportNative_videoExpor
     geode_video_export_set_track(jobOf(job), fd, offset, length, rangeStartMs);
 }
 
+JNIEXPORT jboolean JNICALL Java_dev_geode_engine_bridge_VideoExportNative_videoExportSetPlay(JNIEnv* env, jobject, jlong job,
+                                                                                       jstring takePath, jboolean newSeed) {
+    const Utf8Chars path(env, takePath);
+    return geode_video_export_set_play(jobOf(job), path.get(), newSeed != JNI_FALSE ? 1 : 0) != 0 ? JNI_TRUE : JNI_FALSE;
+}
+
 JNIEXPORT void JNICALL Java_dev_geode_engine_bridge_VideoExportNative_videoExportSetScene(JNIEnv* env, jobject, jlong job,
                                                                                     jobject assetManager,
                                                                                     jstring sceneId,

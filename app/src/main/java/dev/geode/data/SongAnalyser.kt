@@ -3,6 +3,7 @@ package dev.geode.data
 import android.content.Context
 import android.content.res.AssetFileDescriptor
 import android.net.Uri
+import androidx.annotation.WorkerThread
 import dev.geode.engine.bridge.SongMapNative
 import dev.geode.util.backgroundThreadFactory
 import dev.geode.util.bestEffort
@@ -52,7 +53,6 @@ class SongAnalyser(
 ) {
     private val worker = Executors.newSingleThreadExecutor(backgroundThreadFactory("geode-song-map")).asCoroutineDispatcher()
     private var job: Job? = null
-    private var directorySet = false
 
     private val state = MutableStateFlow<SongPlan>(SongPlan.None)
     val plan: StateFlow<SongPlan> = state.asStateFlow()
@@ -77,6 +77,9 @@ class SongAnalyser(
             }
     }
 
+    /** The track playing, whether or not it is analysed: what a recording's take is made over. */
+    fun track(uri: Uri?) = bestEffort(TAG, "tell the live track") { SongMapNative.songMapTrack(uri?.toString().orEmpty()) }
+
     /** Where the player is in the live song. */
     fun tell(
         positionMs: Long,
@@ -98,7 +101,7 @@ class SongAnalyser(
                 var shown = 0f
                 while (isActive && handle != 0L && SongMapNative.songMapJobRun(handle, SLICE_MS)) {
                     val progress = SongMapNative.songMapJobProgress(handle)
-                    if (progress - shown < PROGRESS_STEP) continue
+                    if (progress - shown < PROGRESS_STEP || !isActive) continue
                     shown = progress
                     onProgress(progress)
                 }
@@ -116,10 +119,6 @@ class SongAnalyser(
         durationMs: Long,
     ): Long =
         runCatching {
-            if (!directorySet) {
-                SongMapNative.songMapDirectory(File(context.filesDir, DIRECTORY).path)
-                directorySet = true
-            }
             val afd = context.contentResolver.openAssetFileDescriptor(track, "r") ?: return 0L
             val length = afd.declaredLength
             val offset = if (length == AssetFileDescriptor.UNKNOWN_LENGTH) 0L else afd.startOffset
@@ -127,12 +126,16 @@ class SongAnalyser(
             SongMapNative.songMapJobCreate(afd.parcelFileDescriptor.detachFd(), offset, length, durationMs)
         }.getOrDefault(0L)
 
-    private companion object {
-        const val TAG = "SongAnalyser"
-        const val DIRECTORY = "analysis"
+    companion object {
+        private const val TAG = "SongAnalyser"
+        private const val DIRECTORY = "analysis"
+
+        /** Tells native where the song maps and the recordings' takes are kept, once at process start. */
+        @WorkerThread
+        fun keepIn(context: Context) = SongMapNative.songMapDirectory(File(context.filesDir, DIRECTORY).path)
 
         /** How long each native run lasts before a cancel and the progress are looked at. */
-        const val SLICE_MS = 50
-        const val PROGRESS_STEP = 0.01f
+        private const val SLICE_MS = 50
+        private const val PROGRESS_STEP = 0.01f
     }
 }

@@ -7,6 +7,7 @@
 #include "api/geode_api.h"
 #include "api/geode_record_handles.hpp"
 #include "output/RecordSession.hpp"
+#include "output/Take.hpp"
 #include "output/android/MediaCodecSink.hpp"
 
 using geode::output::record::Session;
@@ -30,8 +31,15 @@ geode_record_session* geode_record_session_open(const geode_recorder* recorder, 
     try {
         auto h = std::make_unique<geode_record_session>();
         h->recorder.recorder = recorder->recorder;
+        h->recorder.take = std::make_shared<geode::output::take::Log>();
+        // Named by the finished file's own bytes, so it is found again once the shell has moved the video.
+        const auto keepTake = [log = h->recorder.take, fd, fps](const Session& s) {
+            const int64_t ms = s.recorder()->recordedMs(geode_record_now_ns());
+            if (!geode::output::record::worthKeeping(ms)) return;
+            if (const auto take = log->take(ms, s.width(), s.height(), fps)) geode::output::take::keep(fd, 0, -1, *take);
+        };
         h->session = Session::open(recorder->recorder, geode::output::sink::mediaCodecs(fd), stage_w, stage_h,
-                                   short_side, fps, [] { return geode_record_now_ns(); });
+                                   short_side, fps, [] { return geode_record_now_ns(); }, keepTake);
         if (!h->session) return nullptr;
         return h.release();
     } catch (...) {

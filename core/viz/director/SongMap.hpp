@@ -178,12 +178,14 @@ struct Now {
     MapPtr map;
     double ms = -1.0;  // -1: nothing told
     bool playing = false;
+    std::shared_ptr<const std::string> track;  // its URI, null for none
 };
 
 namespace detail {
 struct Live {
     std::mutex lock;
     MapPtr map;
+    std::shared_ptr<const std::string> track;
     double ms = -1.0;
     bool playing = false;
     float speed = 1.0f;
@@ -202,6 +204,14 @@ inline void setLive(MapPtr map) {
     l.map = std::move(map);
 }
 
+// The track playing now, analysed or not; "" for none.
+inline void setTrack(const std::string& uri) {
+    auto track = uri.empty() ? nullptr : std::make_shared<const std::string>(uri);
+    detail::Live& l = detail::live();
+    std::lock_guard<std::mutex> guard(l.lock);
+    l.track = std::move(track);
+}
+
 // Where the player is, as of now.
 inline void tell(double ms, bool playing, float speed) {
     detail::Live& l = detail::live();
@@ -215,7 +225,7 @@ inline void tell(double ms, bool playing, float speed) {
 inline Now live(std::chrono::steady_clock::time_point at = std::chrono::steady_clock::now()) {
     detail::Live& l = detail::live();
     std::lock_guard<std::mutex> guard(l.lock);
-    Now n{l.map, l.ms, l.playing};
+    Now n{l.map, l.ms, l.playing, l.track};
     if (n.ms >= 0.0 && l.playing) {
         n.ms += std::max(0.0, std::chrono::duration<double, std::milli>(at - l.told).count()) * static_cast<double>(l.speed);
     }
@@ -270,10 +280,14 @@ public:
     // The folder, the app's own; made when missing. "" keeps nothing.
     static void setDirectory(const std::string& path);
     // The file a track's map is kept in; "" with no folder, or for a descriptor that cannot be read at a place.
-    static std::string pathFor(int fd, int64_t offset, int64_t length);
+    // `suffix` names another file kept for the same bytes (output/Take).
+    static std::string pathFor(int fd, int64_t offset, int64_t length, const char* suffix = "");
     static MapPtr load(const std::string& path);
     // Written beside and moved over, so a reader never sees half a file.
     static bool save(const std::string& path, const Map& map);
+    // The bytes themselves: "" for no file, or for one longer than `most`.
+    static std::string read(const std::string& path, size_t most);
+    static bool write(const std::string& path, const std::string& bytes);
 };
 
 }  // namespace geode::viz::songmap

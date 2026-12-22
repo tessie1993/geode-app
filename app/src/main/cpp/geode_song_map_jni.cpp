@@ -38,6 +38,16 @@ JNIEXPORT jint JNICALL Java_dev_geode_engine_bridge_SongMapNative_songMapJobPlay
     return geode_song_map_job_play(jobOf(job));
 }
 
+JNIEXPORT void JNICALL Java_dev_geode_engine_bridge_SongMapNative_songMapTrack(JNIEnv* env, jobject, jstring uri) {
+    const geode::jni::Utf8Chars chars(env, uri);
+    geode_song_map_track(chars.get());
+}
+
+JNIEXPORT jstring JNICALL Java_dev_geode_engine_bridge_SongMapNative_takeFind(JNIEnv* env, jobject, jint fd, jlong offset,
+                                                                             jlong length) {
+    return geode::jni::utf8String(env, geode_take_find(fd, offset, length));
+}
+
 JNIEXPORT void JNICALL Java_dev_geode_engine_bridge_SongMapNative_songMapClear(JNIEnv*, jobject) { geode_song_map_clear(); }
 
 JNIEXPORT void JNICALL Java_dev_geode_engine_bridge_SongMapNative_songMapTell(JNIEnv*, jobject, jlong positionMs,

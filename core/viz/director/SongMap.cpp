@@ -491,7 +491,7 @@ void Store::setDirectory(const std::string& path) {
     directory() = path;
 }
 
-std::string Store::pathFor(int fd, int64_t offset, int64_t length) {
+std::string Store::pathFor(int fd, int64_t offset, int64_t length, const char* suffix) {
     std::string folder;
     {
         std::lock_guard<std::mutex> guard(gDirectoryLock);
@@ -522,33 +522,36 @@ std::string Store::pathFor(int fd, int64_t offset, int64_t length) {
         fnv64(h, block.data(), got);
     }
     char name[32];
-    std::snprintf(name, sizeof name, "/%016llx.bin", static_cast<unsigned long long>(h));
-    return folder + name;
+    std::snprintf(name, sizeof name, "/%016llx", static_cast<unsigned long long>(h));
+    return folder + name + suffix + ".bin";
 }
 
-MapPtr Store::load(const std::string& path) {
-    if (path.empty()) return nullptr;
+MapPtr Store::load(const std::string& path) { return decode(read(path, kMaxFileBytes)); }
+
+bool Store::save(const std::string& path, const Map& map) { return !map.sections.empty() && write(path, encode(map)); }
+
+std::string Store::read(const std::string& path, size_t most) {
+    if (path.empty()) return "";
     const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
-    if (fd < 0) return nullptr;
+    if (fd < 0) return "";
     std::string bytes;
     std::array<char, 4096> block;
-    while (bytes.size() <= kMaxFileBytes) {
+    while (bytes.size() <= most) {
         const ssize_t n = ::read(fd, block.data(), block.size());
         if (n < 0 && errno == EINTR) continue;
         if (n <= 0) break;
         bytes.append(block.data(), static_cast<size_t>(n));
     }
     ::close(fd);
-    return decode(bytes);
+    return bytes.size() <= most ? bytes : "";
 }
 
-bool Store::save(const std::string& path, const Map& map) {
-    if (path.empty() || map.sections.empty()) return false;
+bool Store::write(const std::string& path, const std::string& bytes) {
+    if (path.empty()) return false;
     static std::atomic<unsigned> serial{0};
     const std::string beside = path + "." + std::to_string(serial.fetch_add(1)) + ".tmp";
     const int fd = ::open(beside.c_str(), O_CREAT | O_TRUNC | O_WRONLY | O_CLOEXEC, 0600);
     if (fd < 0) return false;
-    const std::string bytes = encode(map);
     size_t done = 0;
     bool ok = true;
     while (ok && done < bytes.size()) {

@@ -81,6 +81,7 @@ class GeodeContainer(
         }
 
     init {
+        appScope.launch(Dispatchers.IO) { bestEffort(TAG, "name the analysis folder") { SongAnalyser.keepIn(context) } }
         // Off the crash dialog's wait (lastExit): the style quarantine's stand-ins and how its suspects died.
         appScope.launch(Dispatchers.IO) {
             bestEffort(TAG, "tell the style quarantine") {

@@ -4,10 +4,11 @@
 
 #include <unistd.h>
 
-#include <new>
+#include <string>
 
 #include "audio/ingest/android/TrackDecoder.hpp"
 #include "output/SongScan.hpp"
+#include "output/Take.hpp"
 
 namespace songmap = geode::viz::songmap;
 using geode::audio::ingest::TrackSpan;
@@ -62,6 +63,32 @@ int geode_song_map_job_play(const geode_song_map_job* job) {
     const songmap::MapPtr map = job ? job->analysis.map() : nullptr;
     songmap::setLive(map);
     return map ? static_cast<int>(map->sections.size()) : 0;
+}
+
+void geode_song_map_track(const char* uri) {
+    try {
+        songmap::setTrack(uri ? uri : "");
+    } catch (...) {
+        // No memory: a recording made now has no take.
+    }
+}
+
+const char* geode_take_find(int fd, int64_t offset, int64_t length) {
+    namespace take = geode::output::take;
+    thread_local std::string out;
+    out.clear();
+    try {
+        const auto t = take::find(fd, offset, length);
+        // A take from before the look's params changed cannot be played again as it was.
+        const size_t params = static_cast<size_t>(geode_viz_param_count());
+        if (!t || take::floats(t->events.front().state[take::kParams]).size() != params) return out.c_str();
+        out = t->track + '\n' + std::to_string(t->startMs) + '\n' + std::to_string(t->durationMs) + '\n' + std::to_string(t->width) +
+              '\n' + std::to_string(t->height) + '\n' + std::to_string(t->fps) + '\n' + t->events.front().state[take::kScene] + '\n' +
+              take::pathOf(fd, offset, length);
+    } catch (...) {
+        out.clear();
+    }
+    return out.c_str();
 }
 
 void geode_song_map_clear(void) { songmap::setLive(nullptr); }

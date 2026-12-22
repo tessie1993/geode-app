@@ -1947,6 +1947,7 @@ void testSongMapLeads() {
         other.step(f, Emotion::State{}, dt, &*o);
     }
     check(same(whole.target(), part.target()), "a play entered in the middle has the look of the play from the start");
+    check(whole.moment() == part.moment(), "and rolls its shuffles from the same moment");
     check(!same(whole.target(), other.target()), "another seed is another film of the same song");
 
     d.startOver();

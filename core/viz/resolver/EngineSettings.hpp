@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -59,6 +60,8 @@ public:
     void pinSong(viz::songmap::MapPtr map, long long startMs);
     // Another play of the same song: the pinned director decides from `seed` instead of the live play's. As pinSong.
     void pinSeed(std::uint64_t seed);
+    // The rest of a pinned export's settings, changed between two frames as they were live (output/Take). As pinSong.
+    void editPin(const std::function<void(EngineSettings&)>& edit);
     // Whether a pinned export's director is on, so its song is worth analysing. Any thread.
     bool pinnedDirector() const;
     // The director's play seed as the renderer sees it now: the pinned one, else the live one. Any thread.

@@ -3,6 +3,7 @@
 #include <vector>
 
 #include "api/geode_api.h"
+#include "output/Take.hpp"
 #include "viz/director/SongMap.hpp"
 
 // Defined in core/api/geode_viz_api.cpp, called from core/api/geode_stage_api.cpp; not part of the C ABI. Both files
@@ -21,4 +22,8 @@ bool takeVizStill(geode_viz* v, int& width, int& height, std::vector<uint8_t>& r
 bool vizPinnedDirector(const geode_viz* v);
 void vizPinSong(geode_viz* v, viz::songmap::MapPtr map, int64_t startMs);
 void vizPinSeed(geode_viz* v, uint64_t seed);
+// Whether its director is on, whatever the switch says now.
+void vizPinDirector(geode_viz* v, bool on);
+// A recorded look on that export (output/Take), `changed` naming what differs from the one before. Render thread.
+void vizPerform(geode_viz* v, const output::take::State& state, uint32_t changed);
 }  // namespace geode::api

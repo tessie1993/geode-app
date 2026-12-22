@@ -477,6 +477,7 @@ void Director::openMapped(const songmap::Cue& cue, Reason reason, float change, 
     const int visits = cue.map->visitsBefore(cue.index);
     commit(reason, visits > 0 && reason == Reason::Section ? std::max(change, morph) : change, &look);
     mappedIndex_ = cue.index;
+    mappedCommits_ = commits_;
     returned_ = visits > 0;
     naming_ = false;
     // The style is what the section was shown on in this play; one entered past its first visit has none yet.

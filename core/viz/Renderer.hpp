@@ -141,6 +141,11 @@ public:
     bool pinnedDirector() const { return settingsLatch_.pinnedDirector(); }
     void pinSong(songmap::MapPtr map, long long startMs) { settingsLatch_.pinSong(std::move(map), startMs); }
     void pinSeed(uint64_t seed) { settingsLatch_.pinSeed(seed); }
+    void editPin(const std::function<void(signal::EngineSettings&)>& edit) { settingsLatch_.editPin(edit); }
+    void pinLayer(const layer_state::Layer& layer);
+    // The frame just drawn: the style on screen ("" before the first) and the settings it was latched with. Render thread.
+    std::string drawnSceneId() const { return activeScene_ ? activeScene_->id() : std::string(); }
+    const signal::EngineSettings& drawnSettings() const { return frameSettings_; }
     // Customize › Layers is process-wide (viz/LayerState, geode_layer_set): every renderer follows it.
     // An export pins the layer it started with (geode_viz_set_offscreen), so a live edit during a
     // background render never reaches the video; off follows the store again. Any thread.

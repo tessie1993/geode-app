@@ -177,6 +177,9 @@ public:
     const Look& look() const { return now_; }
     const Look& target() const { return to_; }
     int commits() const { return commits_; }
+    // Which commit this is for what is drawn from it (DirectorReach's rolls). With a song map it is counted from the
+    // section's start, so a play that enters mid-song, as a recording rendered again does, rolls what the live one did.
+    int moment() const { return mappedIndex_ < 0 ? commits_ : (mappedIndex_ + 1) * 1000 + commits_ - mappedCommits_; }
     Reason lastReason() const { return reason_; }
     // How far the build's lean is in, 0..1 (before its ease and the weight).
     float lean() const { return lean_; }
@@ -325,6 +328,7 @@ private:
     // A song map leads this step (else Form does), and the section its next drop opens while one is being built to.
     bool mapped_ = false;
     int dropAhead_ = -1;
+    int mappedCommits_ = 0;  // commits_ when that section's look was opened
     int mappedIndex_ = -1;  // the map's section the look on screen was opened for
     // The Build knob's share of the lean, which lets go over a drop's fade rather than at its cut.
     float buildKnob_ = 0.0f;

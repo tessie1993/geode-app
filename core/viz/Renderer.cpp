@@ -77,6 +77,11 @@ void Renderer::pinLayer(bool on) {
     }
 }
 
+void Renderer::pinLayer(const layer_state::Layer& layer) {
+    std::lock_guard<std::mutex> lock(stateLock_);
+    layerFollower_.pin(layer);
+}
+
 // Under stateLock_, once a frame from beginFrame. The layer is process-wide (viz/LayerState, #364), so
 // the live screen and an export both draw what Customize › Layers set; the
 // follower hands it over only when it changed (or once, pinned, in an export). resolveLayerScene turns

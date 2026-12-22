@@ -194,6 +194,7 @@ add_library(geode_core STATIC
     api/geode_render_plan_api.cpp
     output/LoudnessScan.cpp
     output/SongScan.cpp
+    output/Take.cpp
     api/geode_song_map_api.cpp
     api/geode_export_audio_api.cpp
     viz/glsl/ShaderSource.cpp

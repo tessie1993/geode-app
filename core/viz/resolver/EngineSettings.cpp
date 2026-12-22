@@ -69,6 +69,11 @@ void SettingsLatch::pinSeed(std::uint64_t seed) {
     if (pin_) pin_->director.seed = seed;
 }
 
+void SettingsLatch::editPin(const std::function<void(EngineSettings&)>& edit) {
+    std::lock_guard<std::mutex> guard(lock_);
+    if (pin_) edit(*pin_);
+}
+
 bool SettingsLatch::pinnedDirector() const {
     std::lock_guard<std::mutex> guard(lock_);
     return pin_ && pin_->director.amount > 0.0f;

@@ -9,6 +9,7 @@
 #include "viz/styles/fluid/FluidQuality.hpp"
 #include "viz/styles/cymatics/CymaticsMath.hpp"
 #include "viz/styles/catalogue/StyleBandReads.inc"
+#include "viz/styles/catalogue/StyleKnobNames.inc"
 #include "viz/styles/catalogue/StyleKnobReads.inc"
 #include "viz/styles/catalogue/StyleCatalog.hpp"
 
@@ -533,6 +534,24 @@ bool readsKnob(const std::string& id, int k) {
     if (k < 0 || k >= kStyleKnobs) return false;
     const Kind kind = kindOf(id);
     return (kind == Kind::Shader || presentsIn3d(kind)) && (knobMask(id) & (1u << k)) != 0;
+}
+
+const KnobName* knobName(const std::string& id, int k) {
+    struct Named {
+        const char* id;
+        int knob;
+        KnobName name;
+    };
+    static constexpr Named kNamed[] = {
+#define X(id, knob, label, description) {id, knob, {label, description}},
+        GEODE_STYLE_KNOB_NAMES(X)
+#undef X
+    };
+    if (!readsKnob(id, k)) return nullptr;
+    for (const Named& n : kNamed) {
+        if (n.knob == k && id == n.id) return &n.name;
+    }
+    return nullptr;
 }
 
 std::span<const Family> families() { return kFamilies; }

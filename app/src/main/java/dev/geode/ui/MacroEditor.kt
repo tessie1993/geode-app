@@ -27,6 +27,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -280,43 +281,46 @@ private fun KnobPage(
     sceneId: String,
     draft: Boolean = false,
 ) {
-    var picking by remember(knob.id) { mutableStateOf(false) }
-    val controls = remember(editor.targets) { editor.targets.associate { it.name to it.control } }
-    Column(Modifier.fillMaxWidth().padding(start = GeodeSpacing.M, bottom = GeodeSpacing.M)) {
-        if (!draft) KnobName(knob, editor.maxNameBytes) { store.rename(knob.id, it) }
-        AmountSlider(
-            label = stringResource(R.string.macro_turn),
-            spoken = stringResource(R.string.macro_turn_a11y, knob.name),
-            value = knob.value,
-            onChange = { store.setValue(knob.id, it, persist = false) },
-            onDone = store::commit,
-        )
-        MovesHeading(knob) { store.rollRanges(knob.id) }
-        if (knob.links.isEmpty()) Note(stringResource(R.string.macro_empty_hint))
-        knob.links.forEach { link -> LinkRows(knob.id, link, targetLabel(link.target, controls[link.target]), editor.curves, store) }
-        TextButton(
-            onClick = { picking = true },
-            enabled = knob.canLink,
-            modifier = Modifier.heightIn(min = GeodeSpacing.TouchTarget),
-        ) {
-            StoneIconArt(StoneIcon.ADD, null)
-            Text(stringResource(R.string.macro_add_link), Modifier.padding(start = GeodeSpacing.S))
+    // The links' labels, here and in the picker, are this style's.
+    CompositionLocalProvider(LocalSceneId provides sceneId) {
+        var picking by remember(knob.id) { mutableStateOf(false) }
+        val controls = remember(editor.targets) { editor.targets.associate { it.name to it.control } }
+        Column(Modifier.fillMaxWidth().padding(start = GeodeSpacing.M, bottom = GeodeSpacing.M)) {
+            if (!draft) KnobName(knob, editor.maxNameBytes) { store.rename(knob.id, it) }
+            AmountSlider(
+                label = stringResource(R.string.macro_turn),
+                spoken = stringResource(R.string.macro_turn_a11y, knob.name),
+                value = knob.value,
+                onChange = { store.setValue(knob.id, it, persist = false) },
+                onDone = store::commit,
+            )
+            MovesHeading(knob) { store.rollRanges(knob.id) }
+            if (knob.links.isEmpty()) Note(stringResource(R.string.macro_empty_hint))
+            knob.links.forEach { link -> LinkRows(knob.id, link, targetLabel(link.target, controls[link.target]), editor.curves, store) }
+            TextButton(
+                onClick = { picking = true },
+                enabled = knob.canLink,
+                modifier = Modifier.heightIn(min = GeodeSpacing.TouchTarget),
+            ) {
+                StoneIconArt(StoneIcon.ADD, null)
+                Text(stringResource(R.string.macro_add_link), Modifier.padding(start = GeodeSpacing.S))
+            }
+            AddRandomRow(knob) { count -> store.addRandom(knob.id, sceneId, count) }
+            if (!knob.canLink && editor.maxLinks > 0) Note(stringResource(R.string.macro_links_full, editor.maxLinks))
         }
-        AddRandomRow(knob) { count -> store.addRandom(knob.id, sceneId, count) }
-        if (!knob.canLink && editor.maxLinks > 0) Note(stringResource(R.string.macro_links_full, editor.maxLinks))
-    }
-    if (picking) {
-        TargetPicker(
-            knob = knob,
-            editor = editor,
-            categories = remember(editor) { store.controls().values.associate { it.target to it.category } },
-            controls = controls,
-            onPick = { target ->
-                picking = false
-                store.addLink(knob.id, target)
-            },
-            onDismiss = { picking = false },
-        )
+        if (picking) {
+            TargetPicker(
+                knob = knob,
+                editor = editor,
+                categories = remember(editor) { store.controls().values.associate { it.target to it.category } },
+                controls = controls,
+                onPick = { target ->
+                    picking = false
+                    store.addLink(knob.id, target)
+                },
+                onDismiss = { picking = false },
+            )
+        }
     }
 }
 
@@ -606,18 +610,22 @@ private fun Note(text: String) {
 }
 
 /**
- * A target's label: the modulation pickers' own, else the Customize control that sets it ([control], its control
- * key, which is its name on screen), else its wire name.
+ * A target's label: the modulation pickers' own on the style in [LocalSceneId], else the Customize control that sets it
+ * ([control], its control key, which is its name on screen), else its wire name.
  */
+@Composable
 private fun targetLabel(
     wire: String,
     control: String?,
-): String =
-    ModCatalog
-        .words("target")
-        .firstOrNull { it.name == wire }
-        ?.label
-        ?.ifEmpty { null } ?: control?.ifEmpty { null } ?: wire
+): String {
+    val general =
+        ModCatalog
+            .words("target")
+            .firstOrNull { it.name == wire }
+            ?.label
+            ?.ifEmpty { null } ?: control?.ifEmpty { null } ?: wire
+    return targetName(LocalSceneId.current, wire, general)
+}
 
 private const val NO_KNOB = -1
 private const val UNITS_EPSILON = 1e-6f

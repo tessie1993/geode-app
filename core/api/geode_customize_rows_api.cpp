@@ -9,6 +9,7 @@
 #include "viz/panel/CustomizeRows.hpp"
 #include "viz/panel/PalettePanel.hpp"
 #include "viz/params/Params.hpp"
+#include "viz/styles/catalogue/Catalogue.hpp"
 #include "viz/styles/catalogue/StyleNames.hpp"
 
 namespace customize = geode::viz::customize;
@@ -64,6 +65,13 @@ int geode_customize_query_blank(const char* query) try {
 
 const char* geode_style_label(const char* style_id) try {
     return handOut(geode::viz::catalogue::styleLabel(style_id ? style_id : ""));
+} catch (...) {
+    return nullptr;
+}
+
+const char* geode_style_knob_label(const char* style_id, int knob) try {
+    const auto* name = geode::viz::catalogue::knobName(style_id ? style_id : "", knob);
+    return handOut(name ? name->label : "");
 } catch (...) {
     return nullptr;
 }

@@ -1,6 +1,7 @@
 #include "viz/panel/CustomizeRows.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 
@@ -240,6 +241,16 @@ std::string cell(std::string_view text) {
 
 const char* labelOf(const Control& c) { return c.label ? c.label : c.key; }
 
+// A style knob row's name and description on a style that names it; null for every other row.
+const catalogue::KnobName* ownName(const Control& c, const std::string& styleId) {
+    static constexpr std::array<std::string_view, catalogue::kStyleKnobs> kFields{
+        {"knobPulse", "knobTexture", "knobFlow", "knobTone", "knobBuild", "knobSpace"}};
+    for (int k = 0; k < catalogue::kStyleKnobs; ++k) {
+        if (kFields[static_cast<size_t>(k)] == c.field) return catalogue::knobName(styleId, k);
+    }
+    return nullptr;
+}
+
 // Whether the dive stage draws the tunnel the Ring spacing .. Dive lens rows shape (Renderer::drawDive).
 bool tunnelDraws(const SceneParams& p, const std::string& styleId) {
     const bool liquid = p.get("flowEnabled") != 0.0f;
@@ -289,14 +300,14 @@ void choiceRow(std::string& out, const char* type, const Control& c, const Scene
     out += '\n';
 }
 
-void sliderRow(std::string& out, const Control& c, const SceneParams& p) {
+void sliderRow(std::string& out, const Control& c, const SceneParams& p, const char* label) {
     control::Range range{};
     if (!control::of(c.field, range)) return;
     // A whole-fold control stops on each count by hand, though a knob or a wave still moves it smoothly.
     const int steps = std::string_view(c.field) == "kaleidoFolds"
                           ? slider::intSteps(static_cast<int>(range.min), static_cast<int>(range.max))
                           : 0;
-    out += std::string("SLIDER|") + c.key + "|" + c.field + "|" + labelOf(c) + "|" + num(p.get(c.field)) + "|" + num(range.min) + "|" +
+    out += std::string("SLIDER|") + c.key + "|" + c.field + "|" + cell(label) + "|" + num(p.get(c.field)) + "|" + num(range.min) + "|" +
            num(range.max) + "|" + (c.noDefault ? std::string() : num(defaults().get(c.field))) + "|" + std::to_string(c.unit) + "|" +
            std::to_string(steps) + "\n";
 }
@@ -391,10 +402,16 @@ std::string rows(std::string_view keys, const SceneParams& p, const RowContext& 
         // A name the map has and this table does not: nothing, rather than a wrong widget.
         if (!c || !reachesHere(*c, p, ctx) || !ruleHolds(*c, p, ctx)) continue;
         switch (c->widget) {
-            case Widget::Slider:
-                sliderRow(out, *c, p);
-                if (c->tip) out += std::string("HINT|") + c->key + "|" + cell(panel::ref(c->tip)) + "\n";
+            case Widget::Slider: {
+                const catalogue::KnobName* own = ownName(*c, ctx.styleId);
+                sliderRow(out, *c, p, own ? own->label : labelOf(*c));
+                if (own) {
+                    out += std::string("HINT|") + c->key + "|" + cell(own->description) + "\n";
+                } else if (c->tip) {
+                    out += std::string("HINT|") + c->key + "|" + cell(panel::ref(c->tip)) + "\n";
+                }
                 break;
+            }
             case Widget::IntSlider: intRow(out, *c, p); break;
             case Widget::Check: checkRow(out, *c, p); break;
             case Widget::Chips: choiceRow(out, "CHIPS", *c, p); break;

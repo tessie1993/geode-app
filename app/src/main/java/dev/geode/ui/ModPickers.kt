@@ -198,10 +198,11 @@ internal fun TargetPickerDialog(
     val sceneId = LocalSceneId.current
     var query by rememberSaveable { mutableStateOf("") }
     val offered = remember(sceneId) { ModulationNative.modMatrixDests(sceneId).toSet() }
-    val targets =
+    val general =
         remember {
             ModCatalog.words("target").filter { it.ordinal != 0 && it.label.isNotBlank() && it.ordinal !in DEAD_TARGETS }
         }
+    val targets = general.map { it.copy(label = targetName(sceneId, it.name, it.label)) }
     val other = stringResource(R.string.modulation_group_other)
     val groups =
         remember(targets, other) {

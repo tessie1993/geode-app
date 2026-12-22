@@ -103,7 +103,9 @@ private fun AssignmentRow(
 ) {
     var picking by remember { mutableStateOf<RowPick?>(null) }
     val source = modSourceName(row.source)
-    val target = ModCatalog.label("target", row.dest).takeIf { row.dest != 0 } ?: stringResource(R.string.modulation_choose_target)
+    val word = ModCatalog.words("target").firstOrNull { it.ordinal == row.dest }
+    val named = targetName(LocalSceneId.current, word?.name.orEmpty(), ModCatalog.label("target", row.dest))
+    val target = named.takeIf { row.dest != 0 } ?: stringResource(R.string.modulation_choose_target)
     val title = stringResource(R.string.modulation_route_title, source, target)
     val amount = percentText(row.amount)
     val note =

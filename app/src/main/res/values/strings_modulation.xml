@@ -17,6 +17,7 @@
     <string name="modulation_clear">Clear</string>
     <string name="modulation_clear_title">Clear all modulation?</string>
     <string name="modulation_clear_text">Every LFO, envelope and assignment goes back to its default. Undo brings them back.</string>
+    <string name="modulation_style_knob">Style · %1$s</string>
     <string name="modulation_modulate">Modulate this</string>
     <string name="modulation_modulate_title">What moves %1$s?</string>
     <string name="modulation_rows_full">All assignments are in use. Delete one to add another.</string>

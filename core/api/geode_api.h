@@ -1129,6 +1129,9 @@ GEODE_API int geode_customize_matches(const char* query, const char* text);
 GEODE_API int geode_customize_query_blank(const char* query);
 /* A style's display name, and a Styles page family's (core/viz/styles/catalogue/StyleNames). Valid until this thread's next call. */
 GEODE_API const char* geode_style_label(const char* style_id);
+/* What style knob knob (0..5) is called on a style that names it (core/viz/styles/catalogue/StyleKnobNames.inc); "" where
+ * the general name stands. Valid until this thread's next call. */
+GEODE_API const char* geode_style_knob_label(const char* style_id, int knob);
 GEODE_API const char* geode_style_family_label(const char* family);
 /* Your colours' editor (core/viz/panel/PalettePanel): the editor's text state in, text state out. _start opens the look
  * params' own colours (its stops, else its hue ramp), _from_look the same, for the editor to start over from them, _open a saved palette's stops

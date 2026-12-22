@@ -25,8 +25,6 @@ import dev.geode.data.LyricsLoader
 import dev.geode.data.MusicLibraryRepository
 import dev.geode.data.OpenedAudioSource
 import dev.geode.data.PlayerPrefs
-import dev.geode.data.PlayerPrefsCodec
-import dev.geode.data.PlayerPrefsRepository
 import dev.geode.data.Preset
 import dev.geode.data.PresetRepository
 import dev.geode.data.PresetStore
@@ -112,9 +110,6 @@ class PlayerSession internal constructor(
 
     private val prefsFiles = container.prefsFiles
 
-    private val playerPrefsRepository: PlayerPrefsRepository =
-        PrefsSettingsRepository(prefsFiles.player, PlayerPrefsCodec, storeScope)
-
     private val favouritesRepository: FavouritesRepository =
         SharedPrefsFavouritesRepository(prefsFiles.favourites, storeScope)
 
@@ -197,7 +192,7 @@ class PlayerSession internal constructor(
 
     internal val settings: PlayerSettingsController =
         PlayerSettingsController(
-            playerPrefsRepository,
+            playback.playerPrefs,
             container.appScope,
             playback.player,
             playback.audioFx,
@@ -934,10 +929,6 @@ class PlayerSession internal constructor(
 
     private suspend fun attachPlayback() {
         val pp = settings.loadedPlayerPrefs()
-        if (container.behaviour.loaded().rememberShuffleRepeat) {
-            player.shuffleModeEnabled = pp.shuffle
-            player.repeatMode = pp.repeatMode
-        }
         settings.applyPlaybackPrefs(pp)
         val alreadyLoaded = player.currentMediaItem != null
         if (alreadyLoaded) {

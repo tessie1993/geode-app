@@ -48,17 +48,10 @@ internal class PlayerSettingsController(
 
     fun applyPlaybackPrefs(p: PlayerPrefs) = host.applyPlaybackPrefs(p)
 
-    private fun persistPlayerOptions() {
-        val shuffle = player.shuffleModeEnabled
-        val repeatMode = player.repeatMode
-        scope.launch {
-            playerPrefsRepository.update { it.copy(shuffle = shuffle, repeatMode = repeatMode) }
-        }
-    }
-
+    // Shuffle and repeat are saved by the playback session ([dev.geode.playback.ShuffleRepeatMemory]), wherever
+    // they are changed; here they are only set.
     fun toggleShuffle() {
         player.shuffleModeEnabled = !player.shuffleModeEnabled
-        persistPlayerOptions()
         host.refreshUi()
     }
 
@@ -69,7 +62,6 @@ internal class PlayerSettingsController(
                 Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
                 else -> Player.REPEAT_MODE_OFF
             }
-        persistPlayerOptions()
         host.refreshUi()
     }
 

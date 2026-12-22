@@ -15,8 +15,11 @@ import dev.geode.audio.TapRenderersFactory
 import dev.geode.audio.dsp.NativeDspProcessor
 import dev.geode.data.HistoryStore
 import dev.geode.data.PlayerPrefs
+import dev.geode.data.PlayerPrefsCodec
+import dev.geode.data.PlayerPrefsRepository
 import dev.geode.data.PlayerPrefsStore
 import dev.geode.data.SessionStore
+import dev.geode.data.prefs.PrefsSettingsRepository
 import dev.geode.engine.bridge.AudioOutNative
 import dev.geode.engine.bridge.GeodeNative
 import dev.geode.engine.bridge.IngestNative
@@ -130,6 +133,17 @@ class PlaybackSession internal constructor(
      */
     val history = HistoryStore(context)
 
+    /**
+     * The one repository over the player prefs, which the UI reads and changes too. One, because an update writes
+     * every field: a second copy would put back an older shuffle or speed. On the app's scope, so a write outlives
+     * the session.
+     */
+    val playerPrefs: PlayerPrefsRepository =
+        PrefsSettingsRepository(prefsFiles.player, PlayerPrefsCodec, context.geodeContainer.appScope)
+
+    private val shuffleRepeat =
+        ShuffleRepeatMemory(player, context.geodeContainer.behaviour, playerPrefs, context.geodeContainer.appScope)
+
     private val sessionStore = SessionStore(context)
 
     /** Saves the resumption queue and records plays whoever holds the player, UI or service alone (#371). */
@@ -156,13 +170,17 @@ class PlaybackSession internal constructor(
         // The saved options go on here, not only when the UI attaches: a session the service starts
         // alone (a headset button, Android Auto or System UI resuming playback) has no PlayerSession,
         // and without this it would ignore pause-on-unplug, ReplayGain, shuffle and repeat until the
-        // app was opened. The UI applies the same prefs again when it attaches, which is harmless.
+        // app was opened. The UI applies the same prefs again when it attaches, which is harmless, but not
+        // shuffle and repeat: by then the player's own may be newer (set in the notification).
         val saved = PlayerPrefsStore(prefsFiles.player).load()
         val behaviour = context.geodeContainer.behaviour
         if (behaviour.current().rememberShuffleRepeat) {
             player.shuffleModeEnabled = saved.shuffle
             player.repeatMode = saved.repeatMode
         }
+        // After the restore, which is not a change to save.
+        player.addListener(shuffleRepeat)
+        shuffleRepeat.follow(scope)
         applyPrefs(saved)
     }
 
@@ -211,6 +229,7 @@ class PlaybackSession internal constructor(
         player.removeListener(autoDirector)
         player.removeListener(crossfade)
         player.removeListener(recorder)
+        player.removeListener(shuffleRepeat)
         headphones.release()
         autoDirector.release()
         bitPerfect.setEnabled(false, player)

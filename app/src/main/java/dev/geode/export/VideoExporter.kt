@@ -247,8 +247,10 @@ class VideoExporter(
                 output.discard()
                 Result.Cancelled
             } else {
+                // Measured first: a cancel during it then drops the staged render, and the user's file is untouched.
+                val advice = measureLoudness(output.written, loudnessTarget)
                 output.commit()
-                Result.Saved(destination, measureLoudness(destination, loudnessTarget))
+                Result.Saved(destination, advice)
             }
         } catch (e: Exception) {
             output.discard()

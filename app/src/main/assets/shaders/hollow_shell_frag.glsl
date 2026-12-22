@@ -18,7 +18,7 @@ out vec4 fragColor;
 // Hollow Shell: the spiral that writes itself. Family: cellular automata, Sierpinski's gasket on a logarithmic spiral.
 //
 // In a hall stands a spiral as tall as a tower, and it is never one spiral for long: a cone, a squat coil, a tall
-// screw, a thorned crown, a ram's horn, each turning into the next. A cube cut from a gyroid burns in its mouth. On its
+// screw, a thorned crown, a ram's horn, each turning into the next. A sponge of crosses within crosses burns in its mouth. On its
 // back a script is growing: tents within tents within tents, set down line by line at the lip and carried up the
 // whorls. The same script, cut right through, is the lattice in the wall of the hall; one dimension up it is the
 // tetrahedron of tetrahedra that hangs beside the tower. A twisted ring with one endless side lies on the sand.
@@ -71,10 +71,10 @@ vec3 gApex;
 float gTall;
 vec3 gMouth;
 float gGape;
-/** Where the tetrahedron hangs and the ring lies, and how the cube and the tetrahedron are turned. */
+/** Where the tetrahedron hangs and the ring lies, and how the lamp and the tetrahedron are turned. */
 vec3 gTetraAt;
 vec3 gRingAt;
-mat3 gCubeTurn;
+mat3 gLampTurn;
 mat3 gTetraTurn;
 
 #define SHELL_FLOOR (-2.45)
@@ -171,7 +171,7 @@ void shellSetup() {
     gApex.x = 0.10 * foot - 0.22 * gTall;
     gMouth = gApex + (vec3(1.0, -gForm.y, 0.0) * gTall) * gTurn;
     gGape = 0.30 + 0.30 * sin(HOLLOW_TAU * hollowPhase(170.0)) + 0.5 * gKickBounce * gPulse;
-    gCubeTurn = shellSpin(0.25 * HOLLOW_TAU * gBars * 0.5, 0.6 + 0.3 * sin(gWalk * 0.8));
+    gLampTurn = shellSpin(0.25 * HOLLOW_TAU * gBars * 0.5, 0.6 + 0.3 * sin(gWalk * 0.8));
     gTetraTurn = shellSpin(-0.25 * HOLLOW_TAU * gBars * 0.5 + 0.6, 0.5 + 0.5 * sin(gWalk * 0.6 + 1.0));
 }
 
@@ -252,21 +252,34 @@ float hollowMap(vec3 p) {
     vec3 far = abs(p - mid) - vec3(2.15 + 0.5 * gThorn, 0.5 * (gApex.y - SHELL_FLOOR) + 0.4, 2.15 + 0.5 * gThorn);
     float box = max(far.x, max(far.y, far.z));
     float d = box > 0.35 ? length(max(far, 0.0)) : shellTower(p);
-    // The lamp in the mouth: a cube cut out of a gyroid, turning, that comes out with the drop.
+    // The lamp in the mouth: Menger's sponge, turning, that comes out with the drop and swells to a
+    // diamond and back. Each cut is the last one three times smaller, its arms opened by the kick.
     vec3 q = gTurn * (p - gMouth) - vec3(0.0, 0.0, 0.15 + 0.45 * gOut) * gForm.z * gTall;
     float size = gForm.z * gTall * (0.42 + 0.22 * gOut);
     float lamp = length(q) - 1.75 * size;
     if (lamp > 0.25) d = min(d, lamp);
     else {
-        vec3 b = gCubeTurn * q / size;
+        vec3 b = gLampTurn * q / size;
         vec3 k = abs(b) - 0.80;
-        float cube = length(max(k, 0.0)) + min(max(k.x, max(k.y, k.z)), 0.0) - 0.10;
-        vec3 g = b * 4.4 + vec3(0.0, HOLLOW_TAU * hollowPhase(300.0), 0.0);
-        float web = (abs(dot(sin(g), cos(g.yzx))) - 0.34 - 0.25 * gThump * gPulse) * 0.13;
-        lamp = max(cube, web) * size;
+        float cube = length(max(k, 0.0)) + min(max(k.x, max(k.y, k.z)), 0.0) - 0.06;
+        float gem = (dot(abs(b), vec3(1.0)) - 1.75) * 0.577;
+        float web = -1.0;
+        float cut = 0.0;
+        float s = 1.16;
+        for (int i = 0; i < 3; i++) {
+            vec3 c = abs(mod(b * s + 1.0, 2.0) - 1.0);
+            c = max(c, c.yzx);
+            float arm = (0.56 + 0.10 * gThump * gPulse - min(c.x, min(c.y, c.z))) / s;
+            if (arm > web) {
+                web = arm;
+                cut = float(i);
+            }
+            s *= 3.0;
+        }
+        lamp = max(mix(cube, gem, 0.5 - 0.5 * cos(HOLLOW_TAU * 0.125 * gBars)), web) * 0.9 * size;
         if (lamp < d) {
             gMat = 2.0;
-            gAt = vec4(b, web);
+            gAt = vec4(b, cut);
             d = lamp;
         }
     }
@@ -582,12 +595,11 @@ void main() {
                 nacre = 0.18;
             }
         } else if (mat < 2.5) {
-            // The gyroid cube: its two sides in two colours, its cut edges burning.
+            // The sponge: a colour to each size of cut, dark bars outside and a fire at its heart.
             vec3 b = at.xyz;
-            vec3 k = abs(b);
-            float skin = smoothstep(0.80, 0.90, max(k.x, max(k.y, k.z)));
-            base = mix(hollowCol(gHollowTone + 0.15 + 0.12 * b.y), hollowCol(gHollowTone + 0.65 + 0.12 * b.x), step(0.0, dot(sin(b * 4.4), cos(b.yzx * 4.4))));
-            glow = (pearl * 0.35 + base * (0.25 + 1.1 * skin)) * min(gHoard, 3.0) * (0.55 + 0.45 * cos(HOLLOW_TAU * (length(b) * 1.5 - 0.5 * gBeats)));
+            float core = 1.0 - smoothstep(0.45, 0.95, length(b) * 0.75);
+            base = mix(hollowCol(gHollowTone + 0.15 + 0.12 * b.y), hollowCol(gHollowTone + 0.55 + 0.25 * b.x), 0.5 * at.w);
+            glow = (pearl * 0.9 * core + base * (0.10 + 0.9 * core)) * min(gHoard, 3.0) * (0.55 + 0.45 * cos(HOLLOW_TAU * (length(b) * 1.5 - 0.5 * gBeats)));
             nacre = 0.2;
         } else if (mat < 3.5) {
             // The tetrahedra: a colour to each corner of the last fold, notes along the edges.

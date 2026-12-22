@@ -13,506 +13,485 @@ out vec4 fragColor;
 //#include lib_scene_grade
 //#include lib_neon
 
-// Neon City: a city with no ground. Towns hang in an endless cubic lattice, joined by avenues that run up, across
-// and away, and every one has streets on all six of its sides: three downs at once, each with its own colour of
-// light. (Escher's Cubic Space Division, with the lamps on.)
+// Neon City: one city-sized crystal before a burning sun. Shape: a fractal tower crystal (shards on shards), and
+// Newton's fractal as the sun.
 //
-// THE TOWNS ARE CLOCKWORK. Each is a puzzle cube of twenty-six blocks and a burning heart. On every beat one layer
-// of it takes a quarter turn, towers, windows, traffic and all, and locks home. Between times the cubes swell round
-// into little planets with towers standing out all over, and draw square again. In the build-up they close, round
-// off and the whole lattice is wrung like a towel; the drop lets it spring back, and every town flies apart into
-// its blocks round the light it was built on, and closes and bursts again bar by bar.
+// A tower of glass with towers of glass growing out of its shoulders, and theirs out of them, floats over a land of
+// lit streets; loose shards go round it. The sun behind is the great thing in the sky, and it is also what the glass is
+// filled with and what the land mirrors: it is worked out once for every pixel, in whatever direction that pixel ends
+// up looking: straight on, bent through a facet, or thrown back by the ground.
 //
-// HOW. A town is one block repeated by rounding, its layer turned first and the ball-to-cube warp before that. A
-// block's faces are one grid of towers read on the face the point looks at. How tall a tower is, and its lights,
-// depend only on its ring on the town's face, which a quarter turn leaves as it was: so a layer that has locked can
-// be forgotten, and nothing has to be remembered from beat to beat. The step never crosses a turning layer's cut
-// or a street unseen. All lengths divide 1024 along the way, so the rig's wrap is invisible.
+// THE CRYSTAL is one shard, a prism with a point, and a rule: fold space in four, step out to the shoulder, lean,
+// shrink, and set the same shard again. How many sides it has, how far the young ones lean, how high they sit and how
+// sharp they are all glide, so it runs from a spire to stacked cubes to an open flower to a thorn with nothing cut.
+// THE SUN is Newton's method hunting the roots of z^5 = 1, its overshoot slowly turned, so petals bud petals.
+// ONE TIDE, a marbled liquid laid over the screen, warp fed by warp, runs under sky and land.
 //
 // ---- audio ------------------------------------------------------------------
 //
-//   beat         one layer of every town turns and locks; which one is drawn anew each beat
-//   spectrum     the towers: each ring of a face is a band, lows in the middle, highs at the rim; they grow with it
-//                and light from the street up, as a meter
-//   kick         the blocks are knocked apart and drawn back
-//   snare        a front of lit windows runs out through the lattice from the eye
-//   hats         sparks on the avenues
-//   treble       how fast the traffic shines
-//   mids         the haze between the towns
-//   chroma       each town is tuned to a note: its heart burns as that note sounds
-//   build        cubes round to planets, the lattice twists
-//   drop         the twist springs out, the towns burst open
-//   section      the colours of the three gravities change places
+//   spectrum     a size of shard is a band: the great one stands on the lows, the last points on the highs
+//   beat         a stride: the land slides by, the city dips and comes level
+//   kick         it is knocked down on its cushion of air; a ring runs out through tide and streets
+//   snare        a front of light climbs the glass from root to point
+//   hats, treble the points spark
+//   chroma       each loose shard is a note
+//   bass         the sun swells
+//   mids         the bands of growth in the glass burn
+//   waveform     the sun's rim
+//   build        a stage to a bar: the city comes down and takes root; it is wrung like a cloth; it is drawn out tall;
+//                the land curls into a ball; it closes to a needle; and at every stage the sun is larger, until it
+//                has swallowed sky, land and all
+//   drop         the sun turns inside out: its fire is flung to the edge of everything round an open middle, and the
+//                city bursts open there like a flower, leaping on every bar
+//   section      the crystal grows by another habit
 //
 // ---- controls ---------------------------------------------------------------
 //
-// Speed runs the clocks. Morph (neonForm) rounds the towns, Warp (neonFlow) twists the lattice, Turbulence
-// (neonChaos) sets the towers at odds, Intensity (neonGlow) the light. PULSE how far the kick knocks, TEXTURE the
-// windows' size, FLOW the twist, TONE the colours, BUILD the towers' height, SPACE the haze. Spawn hangs small
-// towns in the gaps, Fractal raises a second tower on each, Front layer opens the near towns, Back layer the far
-// ones; Life is lib_grow's births over the picture.
+//   PULSE    Bounce        how hard it rides the beat: from a calm drift to leaps that ring through sky and streets
+//   TEXTURE  Facets        from one bare block of glass to shards on shards with bands of growth cut into them
+//   FLOW     Melt          from hard straight glass to a crystal that wrings and sways, in a wilder tide
+//   TONE     Inner fire    from black glass with neon edges to glass brim full of the sun, in other colours
+//   BUILD    Growth        from a low stub to a tower with great arms
+//   SPACE    Altitude      from a crystal rooted in the streets to one that floats high over them
+//
+// Speed runs the clocks. Complexity (Morph) sends the crystal on through its habits, Warp bends the land into a little
+// planet, Turbulence sets the shards at odds, Intensity the light. Spawn grows a second crystal, Fractal one more round
+// of shards, Front layer the loose shards, Back layer the sun; Detail (steps) how many rounds are drawn.
 //
 // Written from scratch; no code was taken from any published shader.
 
 #define NC_TAU 6.2831853
 #define NC_RATE(k) (NC_TAU * float(k) / 7100.0)
-#define NC_STEPS 110
-#define NC_FAR 58.0
-/** From town to town; 1024 is a whole number of them. */
-#define NC_L 8.0
-#define NC_BLOCK 0.94
-#define NC_LOTS 3.0
+#define NC_STEPS 56
+#define NC_ROUNDS 5
+#define NC_INKS 24
+#define NC_TWIN_AT vec3(3.4, 0.0, 1.2)
+/** One beat's walk; the land repeats every eight. */
+#define NC_STRIDE 1.1
+#define NC_LAND (8.0 * NC_STRIDE)
 
-float gGap;      // how far the blocks stand apart
-float gRound;    // 0 cubes .. 1 planets
-float gTurn;     // the turning layer's angle
-float gAxisPick;
-float gBeat;
-float gTwist;
-float gTall;
-float gRoof;     // no tower stands higher
-float gJag;
-float gSecond;
-float gFlow;
-float gTone;
-float gWin;
-float gFog;
-float gFront;    // the snare's front, world units out
-float gFrontA;
-float gKick;
-vec3 gEye;
-vec4 gBandsA;
-vec4 gBandsB;
-vec3 gDown[3];   // the light of each gravity
+vec3 gInk[NC_INKS];   // the palette, once round, worked out once
+float gBand[NC_ROUNDS];
+vec2 gLean[NC_ROUNDS];
+float gHigh[NC_ROUNDS];
+vec4 gHabit;      // the crystal: hexagonal to square, how far its young lean, how high they sit, how sharp it is
+float gRounds;
+float gThick;
+float gOut;       // how far out the young ones stand
+float gWring;
+float gMelt;
+float gMeltAt;
+float gStand;     // the crystal's middle, over the land
+float gRing;      // the loose shards: how far out, how big
+float gLoose;
+int gTwins;
+float gTwin;
+float gWalk;
+float gCurl;
+float gMirror;    // the tide: how far mirrored, how hard stirred, how far run
+float gStir;
+vec2 gWave;       // the kick in it: how far out, how strong
+float gTide;
+float gSunR;
+float gInside;    // 0 the sun .. 1 turned inside out
+float gWild;
+float gFire;
+vec3 gSunDir;
+vec3 gSunX;
+vec3 gSunY;
 
 // What map() was nearest to.
-int gWhat;       // 0 a tower or block, 1 an avenue, 2 a heart
-int gAxis;       // the gravity it stands in
-vec3 gQ;         // its place: across, up, along
-vec3 gH;         // its half size
-vec2 gRing;      // its rings on the town's face
-vec3 gCell;
+float gRidge;     // how near a ridge
+float gLvl;       // which round, -1 a loose shard
+float gUp;        // how far up its shard
+float gId;
 
-float hash3(vec3 p) {
-    p = fract(p * 0.1031);
-    p += dot(p, p.zyx + 31.32);
-    return fract((p.x + p.y) * p.z);
+mat2 turn(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
+
+vec3 ink(float t) {
+    t = fract(t) * float(NC_INKS);
+    int i = int(t);
+    return mix(gInk[i % NC_INKS], gInk[(i + 1) % NC_INKS], t - float(i));
 }
 
-mat2 turn(float a) {
-    float c = cos(a);
-    float s = sin(a);
-    return mat2(c, -s, s, c);
+/** The habits it grows by. */
+vec4 habit(float k) {
+    k = mod(k, 5.0);
+    if (k < 0.5) return vec4(0.0, 0.42, 0.10, 2.2);   // a cluster of spires
+    if (k < 1.5) return vec4(1.0, 0.00, 0.52, 0.5);   // stacked blocks
+    if (k < 2.5) return vec4(0.0, 1.05, 0.06, 1.5);   // an open flower
+    if (k < 3.5) return vec4(1.0, 0.78, 0.62, 1.9);   // a thorn tree
+    return vec4(0.3, 0.20, 0.34, 3.4);                // needles
 }
 
-float box(vec3 p, vec3 b) {
-    vec3 q = abs(p) - b;
-    return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0);
-}
-
-float bandOf(float r) {
-    int i = int(clamp(r, 0.0, 4.0));
-    return i < 4 ? gBandsA[i] : gBandsB.x;
-}
-
-/** A town at p, round its own middle. */
-float town(vec3 p, vec3 cell, float gap) {
-    float m = max(abs(p.x), max(abs(p.y), abs(p.z)));
-    float r = length(p);
-    float reach = 1.5 * NC_BLOCK + gap + gRoof;
-    // Out of its reach whichever way it is turned: a ball, or while nothing turns the cube itself.
-    float far_ = mix(gTurn > 0.0 ? r - 1.42 * reach : m - reach, r - reach, gRound);
-    if (far_ > 0.35) return far_;
-    // A planet is a cube seen through this: the ball of radius r is drawn out to the cube of half side r.
-    float k = 1.0;
-    if (gRound > 0.0) {
-        float f = r / max(m, 1e-3);
-        p *= mix(1.0, f, gRound);
-        k = 1.0 / (1.0 + 0.55 * gRound);
-    }
-    float pitch = NC_BLOCK + gap;
-    float cut = 1e3;
-    // This beat's layer: an axis and one of its three slices.
-    float pick = floor(9.0 * hash3(vec3(gAxisPick, dot(cell, vec3(1.0, 3.0, 7.0)), 5.0)));
-    int ax = int(mod(pick, 3.0));
-    float slice = floor(pick / 3.0) - 1.0;
-    if (gTurn > 0.0) {
-        float at = ax == 0 ? p.x : (ax == 1 ? p.y : p.z);
-        float lay = clamp(floor(at / pitch + 0.5), -1.0, 1.0);
-        cut = abs(abs(at) - 0.5 * pitch) + 0.06;
-        if (lay == slice) {
-            float a = slice < 0.0 ? -gTurn : gTurn;
-            if (ax == 0) p.yz *= turn(a);
-            else if (ax == 1) p.zx *= turn(a);
-            else p.xy *= turn(a);
+/** The crystal, its middle at the origin: grown up, and by two thirds as much down. */
+float crystal(vec3 p) {
+    float k = p.y < 0.0 ? 1.5 : 1.0;
+    p.y = abs(p.y) * k;
+    p.xz += gMelt * 0.34 * sin(vec2(0.95, 0.80) * p.y + vec2(gMeltAt, 1.6 - gMeltAt)) * smoothstep(0.0, 2.0, p.y);
+    p.xz *= turn(gWring * p.y);
+    float d = 1e3;
+    float s = 1.0;
+    for (int i = 0; i < NC_ROUNDS; i++) {
+        float on = min(gRounds - float(i), 1.0);
+        if (on <= 0.0) break;
+        float H = gHigh[i] * on;
+        float R = gThick * (i == 0 ? 1.0 : 0.92) * (0.4 + 0.6 * on);
+        // The prism, six sides or four; and its point.
+        vec2 a = abs(p.xz);
+        float a1 = 0.866 * a.x + 0.5 * a.y;
+        float r = mix(max(a1, a.y), max(a.x, a.y), gHabit.x);
+        float side = r - R * (0.62 + 0.38 * clamp(p.y / (0.7 * H), 0.0, 1.0));
+        float peak = (r * gHabit.w + p.y - H) / sqrt(1.0 + gHabit.w * gHabit.w);
+        float e = max(max(side, peak), -p.y - 0.25) / s;
+        if (e < d) {
+            d = e;
+            gRidge = min(abs(side - peak), mix(min(abs(a1 - a.y), a.y), abs(a.x - a.y), gHabit.x)) / s;
+            gLvl = float(i);
+            gUp = p.y / H;
         }
+        // On to the young ones, one at each of four shoulders, no two quite alike.
+        p.xz += vec2(0.10, -0.06) * R;
+        if (i == 1) p.xz = 0.7071 * vec2(p.x + p.z, p.z - p.x);
+        p.xz = abs(p.xz);
+        if (p.x < p.z) p.xz = p.zx;
+        p.x -= R * gOut;
+        p.y -= H * gHabit.z;
+        p.xy = vec2(p.x * gLean[i].x - p.y * gLean[i].y, p.x * gLean[i].y + p.y * gLean[i].x);
+        const float z = 1.85;
+        p *= z;
+        s *= z;
     }
-    vec3 id = clamp(floor(p / pitch + 0.5), -1.0, 1.0);
-    vec3 q = p - id * pitch;
-    float d;
-    if (dot(id, id) < 0.5) {
-        // The heart, where a middle block would be.
-        d = r - 0.34 - 0.12 * gap;
-        gWhat = 2;
-        // Never past the way out into a block.
-        d = min(d, max(0.5 * pitch - max(abs(q.x), max(abs(q.y), abs(q.z))) + 0.03, 0.03));
-        return min(d, cut) * k;
-    }
-    gWhat = 0;
-    // The face the point looks at, and the streets on it.
-    vec3 a = abs(q);
-    float up;
-    vec2 uv;
-    vec2 on;
-    if (a.x > a.y && a.x > a.z) { gAxis = 0; up = a.x; uv = q.yz; on = id.yz; }
-    else if (a.y > a.z) { gAxis = 1; up = a.y; uv = q.zx; on = id.zx; }
-    else { gAxis = 2; up = a.z; uv = q.xy; on = id.xy; }
-    const float hb = 0.5 * NC_BLOCK;
-    const float lot = NC_BLOCK / NC_LOTS;
-    vec2 g = clamp(floor(uv / lot + 0.5), -1.0, 1.0);
-    vec2 f = uv - g * lot;
-    float out_ = gAxis == 0 ? id.x * q.x : (gAxis == 1 ? id.y * q.y : id.z * q.z);
-    d = 1e3;
-    if (up - hb - gRoof > 0.25) {
-        d = up - hb - gRoof;
-        gQ = vec3(f.x, up - hb, f.y);
-        gH = vec3(0.0);
-    } else {
-        // The tower on this lot, and the one over the nearest street.
-        // At the block's edge there is none beyond, and the nearest unread one is back inward.
-        vec2 way = vec2(f.x < 0.0 ? -1.0 : 1.0, f.y < 0.0 ? -1.0 : 1.0);
-        vec2 edge = step(vec2(1.5), abs(g + way));
-        vec2 room = 0.5 * lot + abs(f) * (2.0 * edge - 1.0);
-        way *= 1.0 - 2.0 * edge;
-        vec2 to = room.x < room.y ? vec2(way.x, 0.0) : vec2(0.0, way.y);
-        for (int i = min(int(uLife), 0); i < 2; i++) {
-            vec2 gi = g + float(i) * to;
-            vec2 fi = f - float(i) * to * lot;
-            vec2 ring = abs(on * NC_LOTS + gi);
-            ring = vec2(max(ring.x, ring.y), min(ring.x, ring.y));
-            float h0 = hash3(vec3(ring, 3.0 + floor(gJag * 4.0)));
-            float tall = (0.10 + 0.34 * h0 * h0 + 0.62 * bandOf(ring.x)) * gTall;
-            // A tower on an inner face only has the room the gap leaves it.
-            if (out_ <= 0.0) tall = min(tall, 0.42 * gap);
-            if (ring.x > 4.5) tall = 0.0;
-            float wide = lot * (0.31 + 0.11 * h0);
-            vec3 halfOf = vec3(wide, 0.5 * tall, wide);
-            vec3 t = vec3(fi.x, up - hb - halfOf.y, fi.y);
-            float e = box(t, halfOf);
-            if (e < d) { d = e; gQ = t; gH = halfOf; gRing = ring; }
-            if (gSecond > 0.0 && tall > 0.12) {
-                // Fractal: four thinner ones on the roof.
-                vec3 s = vec3(abs(fi.x) - 0.5 * wide, up - hb - tall - 0.18 * gSecond, abs(fi.y) - 0.5 * wide);
-                vec3 sh = vec3(0.30 * wide, 0.18 * gSecond, 0.30 * wide);
-                e = box(s, sh);
-                if (e < d) { d = e; gQ = s; gH = sh; gRing = ring; }
-            }
-        }
-        // Past that stand towers these two know nothing of,
-        d = min(d, min(max(room.x, room.y), min(room.x, room.y) + lot) + 0.035);
-    }
-    // and past the gap the next block's.
-    vec2 beyond = 1e3 * step(vec2(1.5), abs(on + sign(uv)));
-    vec2 b2 = 0.5 * pitch - abs(uv) + beyond;
-    cut = min(cut, max(min(b2.x, b2.y), 0.0) + 0.5 * gap + 0.035);
-    if (out_ <= 0.0) cut = min(cut, max(0.5 * pitch - up, 0.0) + 0.08 * gap + 0.03);
-    float slab = box(q, vec3(hb - 0.012)) - 0.012;
-    if (slab < d) {
-        d = slab;
-        gQ = vec3(f.x, up - hb, f.y);
-        gH = vec3(0.0);
-    }
-    return min(d, cut) * k;
-}
-
-/** The avenues along one axis at p: a beam with a lit rail let into each side. w is the place along it. */
-float avenues(vec3 p) {
-    vec3 a = abs(p);
-    float dx = max(a.y, a.z);
-    float dy = max(a.z, a.x);
-    float dz = max(a.x, a.y);
-    int ax = dx < dy ? (dx < dz ? 0 : 2) : (dy < dz ? 1 : 2);
-    vec3 q = ax == 0 ? p.yxz : (ax == 1 ? p.zyx : p.xzy);
-    // A groove down the middle of each side, and the rail lies in it.
-    vec2 b = abs(q.xz);
-    float beam = max(b.x, b.y) - 0.15;
-    float d = max(beam, -max(min(b.x, b.y) - 0.05, 0.115 - max(b.x, b.y)));
-    gAxis = ax;
-    gQ = q;
-    gH = vec3(0.15);
-    return d * 0.9;
+    return d * mix(0.86, 0.55, min(abs(gWring) * 0.9 + 0.5 * gMelt, 1.0)) / k;
 }
 
 float map(vec3 p) {
-    float clear = 0.55 - length(p - gEye);
-    float k = 1.0;
-    if (gTwist != 0.0) {
-        float s = length(p.xy);
-        p.xy *= turn(gTwist * (p.z - gEye.z));
-        k = 1.0 / (1.0 + abs(gTwist) * s);
+    float d = 1e3;
+    p.y -= gStand;
+    for (int i = 0; i < gTwins; i++) {
+        float s = i == 0 ? 1.0 : gTwin;
+        vec3 was = vec3(gRidge, gLvl, gUp);
+        float e = crystal((p - (i == 0 ? vec3(0.0) : NC_TWIN_AT)) / s) * s;
+        if (e < d) { d = e; gRidge *= s; }
+        else { gRidge = was.x; gLvl = was.y; gUp = was.z; }
     }
-    vec3 cell = floor(p / NC_L + 0.5);
-    vec3 q = p - cell * NC_L;
-    cell.z = mod(cell.z, 1024.0 / NC_L);
-    float depth = smoothstep(4.0, 24.0, length(p - gEye));
-    float gap = max(gGap + 0.35 * mix(uFrontLayer, uBackLayer, depth), 0.0);
-    float d = town(q, cell, gap);
-    int what = gWhat;
-    int axis = gAxis;
-    vec3 gq = gQ;
-    vec3 gh = gH;
-    float e = avenues(q);
-    // The avenues stop at the edge of town.
-    float m = max(abs(q.x), max(abs(q.y), abs(q.z)));
-    e = max(e, 1.5 * NC_BLOCK + gap - 0.02 - mix(m, length(q), gRound));
-    if (e < d) {
-        d = e;
-        gWhat = 1;
-    } else {
-        gWhat = what;
-        gAxis = axis;
-        gQ = gq;
-        gH = gh;
-    }
-    if (uSpawn > 0.0) {
-        // Spawn: a small closed town in the middle of every gap.
-        vec3 c = floor(p / NC_L) + 0.5;
-        vec3 s = p - c * NC_L;
-        float b = box(s, vec3(0.75 * uSpawn));
-        if (b < d) {
-            d = b;
-            gWhat = 0;
-            gAxis = abs(s.x) > abs(s.y) && abs(s.x) > abs(s.z) ? 0 : (abs(s.y) > abs(s.z) ? 1 : 2);
-            vec3 l = gAxis == 0 ? s.yxz : (gAxis == 1 ? s : s.xzy);
-            l.xz = mod(l.xz + 0.15, 0.30) - 0.15;
-            gQ = vec3(l.x, abs(l.y) - 0.75 * uSpawn + 0.001, l.z);
-            gH = vec3(0.13, 0.001, 0.13);
-            gRing = vec2(2.0, 1.0);
+    // The loose shards, seven of them, each on its own height and of its own size.
+    if (gLoose > 0.0) {
+        float w = NC_TAU / 7.0;
+        float a = atan(p.x, p.z) + 0.35 * gMeltAt;
+        float id = floor(a / w);
+        a = (fract(a / w) - 0.5) * w;
+        id = mod(id, 7.0);
+        float h = fract(id * 0.618 + 0.2);
+        float l = length(p.xz);
+        vec3 q = vec3(l * sin(a), p.y, l * cos(a));
+        q -= vec3(0.0, 3.6 * h - 1.0 + 0.3 * sin(gMeltAt + 2.0 * id), gRing * (0.85 + 0.35 * fract(id * 0.382)));
+        q.xy *= turn(0.5 * sin(id * 2.0 + 0.5 * gMeltAt));
+        q.y *= 0.42;
+        q = abs(q);
+        float e = (q.x + q.y + q.z - gLoose * (0.6 + 0.7 * h)) * 0.55;
+        if (e < d) {
+            d = e;
+            gLvl = -1.0; gId = id; gUp = 0.5;
+            gRidge = min(min(q.x, q.y), q.z);
         }
     }
-    gCell = cell;
-    return max(d * k, clear);
+    return d;
 }
 
-/** The dark between: each gravity has its own dusk, and the way ahead glows. */
-vec3 sky(vec3 d) {
-    vec3 w = d * d;
-    vec3 c = 0.035 * (gDown[0] * w.x + gDown[1] * w.y + gDown[2] * w.z) + vec3(0.010, 0.008, 0.030);
-    float ahead = max(d.z, 0.0);
-    c += gDown[1] * 0.07 * pow(ahead, 8.0) + mix(gDown[0], vec3(1.0, 0.8, 0.6), 0.4) * 0.55 * pow(ahead, 90.0);
-    vec3 g = d * 90.0;
-    vec3 i = floor(g);
-    float h = hash3(i);
-    vec3 f = g - i - 0.5;
-    c += vec3(0.8, 0.9, 1.0) * step(0.975, h) * exp(-dot(f, f) * 26.0) * (0.4 + 0.6 * SND_HAT_ENV);
-    return c;
+/** The streets from above: x how lit, y a street's own number. */
+vec2 streets(vec2 p, float px) {
+    p.y += gWalk;
+    p = abs(mod(p, NC_LAND) - 0.5 * NC_LAND);
+    float s = 1.0;
+    vec2 o = vec2(0.0);
+    for (int i = 0; i < 4; i++) {
+        p = abs(p);
+        if (p.x < p.y) p = p.yx;
+        p -= vec2(1.42, 0.55);
+        p *= turn(0.7854);
+        p *= 1.44;
+        s *= 1.44;
+        float l = min(abs(p.x), abs(p.y)) / s;
+        float w = max(0.045 / float(i + 2), px);
+        float on = 0.045 / float(i + 2) / w * (1.0 - smoothstep(0.0, w * 1.6, l));
+        if (on > o.x) o = vec2(on, float(i));
+    }
+    return o;
+}
+
+vec2 cdiv(vec2 a, vec2 b) { return vec2(dot(a, b), a.y * b.x - a.x * b.y) / max(dot(b, b), 1e-6); }
+
+/** Newton's sun: z runs to a root of z^5 = 1, and the relaxation, a complex number, makes it circle on the way. */
+vec3 sun(vec2 z, float px, float beat) {
+    float r = length(z);
+    float way = atan(z.y, z.x) / NC_TAU;
+    z /= max(1.25 - 0.55 * r, 0.3);
+    vec2 a = vec2(1.0 + 0.55 * gWild + 0.25 * sin(uTime * NC_RATE(190)), 0.55 * sin(uTime * NC_RATE(130)) + 0.35 * gWild);
+    float near_ = 0.0;
+    float trap = 1e3;
+    for (int i = 0; i < 9; i++) {
+        vec2 z2 = vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y);
+        vec2 z4 = vec2(z2.x * z2.x - z2.y * z2.y, 2.0 * z2.x * z2.y);
+        vec2 z5 = vec2(z4.x * z.x - z4.y * z.y, z4.x * z.y + z4.y * z.x);
+        vec2 st = cdiv(z5 - vec2(1.0, 0.0), 5.0 * z4);
+        st = vec2(st.x * a.x - st.y * a.y, st.x * a.y + st.y * a.x);
+        z -= st;
+        near_ += exp(-6.0 * length(st));
+        trap = min(trap, abs(length(z) - 0.62));
+    }
+    float root = atan(z.y, z.x) / NC_TAU;
+    // Level lines of the hunt, running outward on darker ground.
+    float lv = abs(fract(2.2 * near_ + 1.6 * log2(r + 0.02) + 5.0 * way - 0.5 * gTide) - 0.5) * 2.0;
+    vec3 c = mix(ink(0.013 * near_ + 0.25 * root + 0.02), vec3(1.0, 0.55, 0.18), 0.30);
+    c *= (0.36 + 0.74 * smoothstep(0.6, 9.0, near_)) * (0.34 + 0.66 * smoothstep(0.0, 0.8, lv));
+    c += ink(0.25 * root + 0.85) * 0.5 * smoothstep(0.86, 0.99, lv) * smoothstep(0.03, 0.0, px);
+    c *= 0.35 + 0.85 * c;
+    return c + vec3(1.0, 0.85, 0.55) * exp(-18.0 * trap) * (0.35 + 0.5 * beat);
+}
+
+/** The one liquid under it all, at a place on the screen: marbled bands, warp fed by warp. */
+vec3 tide(vec2 q) {
+    // Mirrored about the middle, more or less as the music has it.
+    q.x = mix(q.x, sqrt(q.x * q.x + 0.01), gMirror);
+    float r = length(q);
+    // The kick: one swelling that runs out through all of it.
+    float on_ = (r - gWave.x) * 3.6;
+    q *= 1.0 + gWave.y * on_ * exp(-on_ * on_) / max(r, 0.15);
+    vec2 w = q * 1.5;
+    for (int i = 0; i < 4; i++) {
+        w += gStir * sin(w.yx * 1.45 + vec2(0.0, 2.1) * float(i) + vec2(1.0, -1.0) * gTide * (0.6 + 0.3 * float(i)));
+    }
+    float v = 0.32 * (w.x + 0.8 * w.y) + 0.55 * log2(r + 0.25) - 0.35 * gTide;
+    float s = 3.0 * v;
+    float edge = abs(fract(s) - 0.5) * 2.0;
+    vec3 b = ink(0.075 * (floor(s) + 1.0) + 0.42 + 0.05 * gTide);
+    vec3 c = mix(ink(0.075 * floor(s) + 0.42 + 0.05 * gTide), b, smoothstep(0.55, 1.0, fract(s)));
+    c *= 0.10 + 0.55 * smoothstep(0.0, 0.85, 1.0 - edge) * (0.55 + 0.45 * sin(9.0 * v));
+    return c + b * 0.75 * smoothstep(0.86, 0.99, edge);
+}
+
+/** The sun and the tide round it, in direction d. */
+vec3 sky(vec3 d, vec3 flow, float px, float beat) {
+    float f = max(dot(d, gSunDir), 0.05);
+    vec2 z = vec2(dot(d, gSunX), dot(d, gSunY)) / (f * gSunR);
+    float r = max(length(z), 1e-3);
+    // Its rim is the waveform, bent round.
+    float at = abs(atan(z.x, z.y)) / 3.14159265 * 31.0;
+    float wv = mix(sndWave((floor(at) + 0.5) / 32.0), sndWave((min(floor(at) + 1.0, 31.0) + 0.5) / 32.0), smoothstep(0.0, 1.0, fract(at)));
+    z *= 1.0 - 0.09 * wv * smoothstep(0.0, 2.0, at);
+    // Inside out: what was at the middle goes to the edge of everything, and the rim is all that stays.
+    z *= pow(r, -2.0 * gInside);
+    float e = px / gSunR * (1.0 + gInside / r);
+    r = length(z);
+    // In the middle of the sun is a sun, and in the middle of that.
+    for (int i = 0; i < 3; i++) {
+        if (r > 0.33) break;
+        z *= turn(2.2) / 0.33;
+        r /= 0.33;
+        e /= 0.33;
+    }
+    float in_ = 1.0 - smoothstep(1.0 - 1.5 * e, 1.0 + 1.5 * e, r);
+    vec3 c = flow;
+    if (in_ > 0.0) c = mix(c, sun(z, e, beat), in_);
+    return c + vec3(1.0, 0.7, 0.4) * (0.9 * exp(-abs(r - 1.02) * 50.0) + 0.16 * exp(-2.5 * max(r - 1.0, 0.0)));
 }
 
 void main() {
     // Life's births (lib_grow) over the picture; uv itself at Life 0.
     vec2 uv = growBirths2(view());
+    float k0 = clamp(uKnob[0], 0.0, 1.0), k1 = clamp(uKnob[1], 0.0, 1.0), k2 = clamp(uKnob[2], 0.0, 1.0);
+    float k3 = clamp(uKnob[3], 0.0, 1.0), k4 = clamp(uKnob[4], 0.0, 1.0), k5 = clamp(uKnob[5], 0.0, 1.0);
     float quiet = neonQuiet();
-    gKick = neonKick() * (1.0 - quiet);
-    float snare = sndShaped(clamp(SND_SNARE_ENV, 0.0, 1.0));
+    float kick = min(neonKick(), 1.0) * (1.0 - quiet);
+    float snare = sndShaped(clamp(SND_SNARE_ENV, 0.0, 1.0)) * (1.0 - quiet);
+    float hat = max(neonSparkle(), 0.7 * clamp(sndLevel(SND_TREBLE_ATT), 0.0, 1.0) - 0.2);
     float bass = clamp(sndLevel(SND_BASS_ATT), 0.0, 1.2);
     float mids = clamp(sndLevel(SND_MID_ATT), 0.0, 1.2);
-    float build = neonBuild();
     float state = floor(SND_SECTION_STATE + 0.5);
-    float bars = SND_SECTION_BARS + clamp(SND_BAR_PHASE, 0.0, 1.0);
+    float phase = clamp(SND_BAR_PHASE, 0.0, 1.0);
+    float bars = SND_SECTION_BARS + phase;
     float sec = floor(SND_SECTION_ID + 0.5);
-    bool dropped = state == 3.0;
+    // The build climbs by its bars, a stage to each, done well inside its bar so that a corrected bar phase moves
+    // nothing: c0 rooted, c1 wrung, c2 drawn out, c3 the land curls, c4 a needle. Past the last the sun swells on.
+    float into = smoothstep(0.0, 0.29, phase);
+    float climb = SND_SECTION_BARS + into;
+    float held = state == 2.0 ? 1.0 : (state == 3.0 && SND_SECTION_BARS < 0.5 ? 1.0 - smoothstep(0.0, 0.16, phase) : 0.0);
+    if (state != 2.0) climb = 5.0;
+    float c0 = held * clamp(climb, 0.0, 1.0);
+    float c1 = held * clamp(climb - 1.0, 0.0, 1.0);
+    float c2 = held * clamp(climb - 2.0, 0.0, 1.0);
+    float c3 = held * clamp(climb - 3.0, 0.0, 1.0);
+    float c4 = held * clamp(climb - 4.0, 0.0, 1.0);
+    float more = held * max(climb - 5.0, 0.0);
+    float drop = state == 3.0 ? 1.0 - smoothstep(12.0, 18.0, bars) : 0.0;
+    float open_ = drop * smoothstep(0.02, 0.30, bars);
+    drop = max(drop * (1.0 - exp(-5.0 * bars) * cos(7.0 * bars)), 0.5 * neonSurge());
+    float stomp = 2.0 * k0;
 
-    // The beat turns a layer: quick off, a touch past, home.
-    float bp = clamp(SND_BEAT_PHASE, 0.0, 1.0);
-    gAxisPick = mod(SND_BEAT_COUNT, 512.0);
-    float s = smoothstep(0.0, 0.62, bp);
-    gTurn = 0.25 * NC_TAU * (s + 0.10 * sin(s * 3.14159265) * s);
-    if (s >= 1.0 || SND_BEAT_COUNT < 0.5) gTurn = 0.0;
-
-    // Open and shut.
-    float burst = 0.0;
-    if (dropped) {
-        float beatIn = clamp(SND_BAR_PHASE, 0.0, 1.0);
-        float first = 1.0 - exp(-6.0 * bars) * cos(9.0 * bars);
-        float again = 0.40 + 0.60 * (1.0 - smoothstep(0.55, 1.0, beatIn)) * smoothstep(0.0, 0.10, beatIn);
-        burst = bars < 1.0 ? first * mix(1.0, again, smoothstep(0.5, 1.0, bars)) : again;
-        burst *= 1.0 - 0.6 * smoothstep(12.0, 16.0, bars);
-    }
-    burst = max(burst, 0.6 * neonSurge());
-    gGap = 0.05 + 0.80 * burst + (0.16 + 0.2 * neonKnob(0)) * gKick * (1.0 - 0.5 * burst) + 0.05 * bass;
-    gGap *= 1.0 - 0.7 * smoothstep(0.3, 1.0, build);
-
-    float slow = 0.5 - 0.5 * cos(uTime * NC_RATE(426) + 2.4);
-    gRound = clamp(smoothstep(0.30, 0.75, slow) + neonForm(), 0.0, 1.0);
-    gRound = mix(gRound, 1.0, smoothstep(0.3, 0.9, build));
-    if (dropped) gRound *= smoothstep(0.0, 2.0, abs(bars - 1.0));
-    gTall = (0.80 + 0.8 * neonKnob(4)) * (1.0 + 0.10 * bass);
-    gJag = neonChaos();
-    gSecond = clamp(uFractal, 0.0, 1.0);
-    gTwist = 0.05 * (neonFlow() + 2.0 * neonKnob(2)) + 0.012 * sin(uTime * NC_RATE(240)) + 0.070 * build * build;
-    if (dropped) gTwist += 0.070 * exp(-2.2 * bars) * cos(5.0 * bars);
-    gWin = 1.0 / (1.0 + neonKnob(1));
-    gFlow = fract(uTime * 1420.0 / 7100.0);
-    gFog = 0.052 * (1.0 - 0.7 * neonKnob(5)) * (0.85 + 0.35 * mids);
-    gFront = 2.0 + 46.0 * (1.0 - min(snare, 1.0));
-    gFrontA = smoothstep(0.02, 0.4, snare);
-    gBandsA = min(vec4(sndSpectrum(0.10), sndSpectrum(0.26), sndSpectrum(0.44), sndSpectrum(0.62)), 1.0);
-    gBandsB = min(vec4(sndSpectrum(0.80)), 1.0);
-    gBandsA *= gBandsA;
-    gBandsB *= gBandsB;
-    float loud = max(max(gBandsA.x, gBandsA.y), max(max(gBandsA.z, gBandsA.w), gBandsB.x));
-    gRoof = (0.44 + 0.62 * loud) * gTall + 0.36 * gSecond;
-
-    // Three lamps, one to a gravity; a section passes them on.
-    gTone = neonKnob(3) + neonKeyTurn();
-    vec3[4] lamp = vec3[4](vec3(1.0, 0.50, 0.10), vec3(0.05, 0.85, 0.95), vec3(0.98, 0.12, 0.45), vec3(0.35, 0.95, 0.35));
-    for (int i = 0; i < 3; i++) {
-        vec3 c = lamp[int(mod(float(i) + sec, 4.0))];
-        c = neonPal(c, 0.33 * float(i) + gTone + 0.21 * sec);
-        // Lamps, not paint: whatever palette tints them stays a full colour.
-        gDown[i] = max(mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, 1.55), 0.0);
+    // The palette, once round.
+    float tone = 0.9 * (k3 - 0.5) + neonKeyTurn() + 0.08 * (c1 + c3) + 0.10 * more + 0.13 * sec;
+    for (int i = 0; i < NC_INKS; i++) {
+        float t = float(i) / float(NC_INKS) + tone;
+        vec3 c = 0.5 + 0.5 * cos(NC_TAU * (vec3(0.0, 0.33, 0.62) + t));
+        gInk[i] = neonPal(mix(c, c * c * 1.4, 0.6), t);
     }
 
-    // The eye goes along beside a column of towns, slowly round it, and looks in and ahead.
-    vec3 ro;
-    float about = uTime * NC_RATE(142) + 0.9;
-    float tall_ = 1.0 - clamp(uSceneView.x, 0.45, 1.0);
-    float off = (0.5 * NC_L + 0.2 * sin(uTime * NC_RATE(500)) - 0.4 * uCamDolly) / pow(pow(abs(cos(about)), 6.0) + pow(abs(sin(about)), 6.0), 1.0 / 6.0);
-    vec3 side = vec3(cos(about), sin(about), 0.0);
-    ro = side * off + vec3(clamp(uCamPos.xy, -1.5, 1.5) * 0.3, mod(uCamPos.z, 1024.0));
-    // The view leans toward the column; its own up is the way out, so every wall is a floor in turn.
-    vec3 fw = normalize(vec3(-side.xy * (0.50 - 0.06 * tall_), 1.0));
-    vec3 rt = normalize(cross(side, fw));
-    mat3 m = mat3(rt, cross(fw, rt), fw);
-    vec3 rd = normalize(m * (uCamBasis * vec3(uv, uCamFocal)));
-    gEye = ro;
+    // The glide: a stride to the beat, the land going by under it; in the drop a leap to the bar.
+    float ease = smoothstep(0.0, 0.85, clamp(SND_BEAT_PHASE, 0.0, 1.0));
+    gWalk = NC_STRIDE * (mod(SND_BEAT_COUNT, 64.0) + ease);
+    float step_ = sin(ease * 3.14159265);
+    float leap = state == 3.0 && phase < 0.25 ? 16.0 * phase * (1.0 - 4.0 * phase) : 0.0;
+    leap *= 0.6 * stomp * smoothstep(0.0, 0.2, drop);
+    float alt = mix(mix(0.0, 1.7, min(2.0 * k5, 1.0)), 3.8, max(2.0 * k5 - 1.0, 0.0));
+    gStand = alt * (1.0 - c0) + 0.10 * sin(uTime * NC_RATE(700)) + (0.12 * step_ - 0.42 * kick) * stomp * (1.0 - 0.7 * c0) + leap + 0.5 * drop;
+
+    // The habit: another to each section, half a one to each bar of a verse, more by Complexity.
+    float g = sec + 0.5 * (state == 2.0 || state == 3.0 ? 0.0 : climb == 5.0 ? SND_SECTION_BARS + into : 0.0) + 3.4 * neonForm() + 0.35 * sin(uTime * NC_RATE(210));
+    g = max(g, 0.0);
+    gHabit = mix(habit(floor(g)), habit(floor(g) + 1.0), smoothstep(0.0, 1.0, fract(g)));
+    gHabit = mix(gHabit, vec4(0.9, 0.10, 0.30, 0.9), 0.85 * c0 * (1.0 - c2));              // rooted: a squat block
+    gHabit = mix(gHabit, vec4(0.0, 0.16, 0.40, 3.2), max(0.8 * c2, c4));                   // drawn out to a needle
+    gHabit = mix(gHabit, vec4(0.0, 1.12 + 0.22 * sin(uTime * NC_RATE(500)), 0.10, 2.6), 0.92 * min(drop, 1.1));   // burst
+    gMeltAt = uTime * NC_RATE(620);
+    float grow = mix(mix(0.42, 1.0, min(2.0 * k4, 1.0)), 1.45, max(2.0 * k4 - 1.0, 0.0)) * (1.0 + 0.10 * c0 + 0.22 * c2 + 0.22 * c4 - 0.10 * drop);
+    gThick = 0.86 * (0.75 + 0.5 * k4) * (1.0 - 0.18 * c2 - 0.22 * c4);
+    for (int i = 0; i < NC_ROUNDS; i++) {
+        float x = min(sndSpectrum(0.08 + 0.18 * float(i)), 1.0);
+        gBand[i] = x * (1.0 - 0.5 * quiet);
+        gHigh[i] = grow * (i == 0 ? 3.7 : 2.7) * (0.80 + (0.02 + 0.30 * stomp) * gBand[i]) * (i == 1 ? 1.0 + 0.45 * drop : 1.0);
+        float l = gHabit.y + 0.9 * neonChaos() * sin(2.1 * float(i) + 1.0) + 0.05 * sin(gMeltAt + float(i));
+        gLean[i] = vec2(cos(l), sin(l));
+    }
+    gRounds = 1.0 + 4.0 * k1 + 1.0 * clamp(uFractal, 0.0, 1.0);
+    gRounds = clamp(gRounds, 1.0, min(1.6 + max(uSteps, 20.0) / 26.0, float(NC_ROUNDS)));
+    gOut = 1.0 + 0.55 * drop + 0.35 * clamp(uFractal, 0.0, 1.0) - 0.30 * c4;
+    gWring = 0.85 * c1 * (1.0 - 0.45 * c3) + 1.3 * max(k2 - 0.5, 0.0) * sin(gMeltAt * 0.7) + 0.10 * neonFlow();
+    gMelt = clamp(2.8 * k2 * k2 - 0.45 + 0.5 * neonFlow(), 0.0, 2.0) * (0.8 + 0.4 * mids);
+    gLoose = (0.30 + 0.12 * drop + 0.10 * bass) * (1.0 - 0.8 * c0 * (1.0 - c2)) * (1.0 + (uFrontLayer > 0.0 ? 1.1 : 1.0) * uFrontLayer);
+    gRing = 3.3 + 1.0 * drop - 0.9 * c4 + 0.5 * uFrontLayer;
+    gTwins = uSpawn > 0.0 ? 2 : 1;
+    gTwin = 0.15 + 0.45 * clamp(uSpawn, 0.0, 1.0);
+    gCurl = mix(mix(0.012, 0.14, neonFlow()), 0.14, c3);
+    gFire = k3;
+
+    // The tide goes on with the beat, is stirred by the lows, and mirrors itself in builds and every other section.
+    gTide = uTime * 710.0 / 7100.0 + uSoundTimeSped.x * 852.0 / 7100.0 + 1.6 * neonForm();
+    gStir = 0.40 + 0.16 * bass + 0.50 * k2 + 0.25 * neonFlow() + 0.16 * kick;
+    gWave = vec2(1.7 * (1.0 - kick), 0.40 * k0 * smoothstep(0.02, 0.4, kick));
+    gMirror = clamp(0.5 - 0.5 * cos(3.14159265 * sec) + c1 + 0.35 * neonForm(), 0.0, 1.0);
+
+    // The eye goes round in half a minute, from the street to over the points and back; a drop throws it round.
+    float yaw = 0.30 + uTime * NC_RATE(213) + 0.25 * clamp(uCamPos.x, -1.5, 1.5) + 0.6 * drop;
+    float crane = 0.5 + 0.5 * sin(uTime * NC_RATE(560) + 0.6);
+    float tall = 3.7 * grow;
+    float narrow = clamp(uSceneView.x, 0.4, 1.0);
+    float dist = (2.5 + 0.78 * tall) * (1.0 - 0.22 * uCamDolly) * clamp(uCamFocal / 1.5, 0.6, 1.4) * mix(1.22, 1.0, smoothstep(0.45, 1.0, narrow));
+    dist *= (1.0 + 0.15 * sin(uTime * NC_RATE(410) + 2.0)) * (1.10 - 0.18 * c1 + 0.04 * c3 - 0.20 * c4 - 0.10 * drop + 0.55 * drop * (1.0 - smoothstep(0.45, 1.0, narrow)));
+    float mid = alt * (1.0 - c0) + 0.5 * drop + mix(0.22, 0.52, c0) * tall;
+    vec3 ta = vec3(0.0, mid, 0.0);
+    vec3 ro = ta + dist * vec3(sin(yaw), 0.0, cos(yaw));
+    ro.y = max(mid + (crane - 0.55) * 0.95 * dist * (1.0 - 0.6 * c3) + 0.3 * clamp(uCamPos.y, -1.5, 1.5), 0.35);
+    vec3 fw = normalize(ta - ro);
+    vec3 rt = normalize(cross(vec3(0.0, 1.0, 0.0), fw));
+    vec3 up = cross(fw, rt);
+    vec3 rd = normalize(mat3(rt, up, fw) * (uCamBasis * vec3(uv, uCamFocal)));
+
+    // The sun crosses the picture, low to high to low, near and far; the build draws it to the middle and swells it
+    // over everything; the drop leaves it inside out about the city.
+    float hold = max(min(c0 + 0.4 * c1, 1.0), open_);
+    float cross_ = uTime * NC_RATE(760);
+    vec2 at = vec2((0.30 + 0.34 * narrow) * sin(cross_ + 2.2), 0.32 + 0.18 * cos(cross_ + 2.2)) * (1.0 - hold);
+    at += vec2(0.05 * sin(gMeltAt), 0.05 * cos(0.8 * gMeltAt)) * hold;
+    gSunDir = normalize(fw + at.x * rt + at.y * up);
+    gSunX = normalize(cross(up, gSunDir));
+    gSunY = cross(gSunDir, gSunX);
+    gSunR = 0.34 * (1.0 + 0.30 * sin(uTime * NC_RATE(530))) + 0.16 * c0 + 0.22 * c1 + 0.34 * c2 + 0.50 * c3 + 0.70 * c4 + 0.30 * more / (1.0 + 0.2 * more);
+    gSunR = mix(gSunR, 0.50 + 0.10 * sin(1.5708 * bars), open_) * (1.0 + 0.10 * bass + 0.05 * kick) * (1.0 + 0.55 * uBackLayer);
+    gInside = open_;
+    gWild = clamp(0.5 * drop + 0.5 * neonChaos() + 0.2 * kick + 0.25 * c1 + 0.35 * c3 + 0.1 * more, 0.0, 1.3);
+    float eaten = max(smoothstep(0.0, 1.0, 0.5 * (c2 + c3)), 0.0);   // the land goes into the sun as well
 
     float px = 2.0 / (uResolution.y * max(uCamFocal, 0.2));
-    float t = 0.5;
-    float d = 1.0;
+    // The land: a ball under the city. |oc|^2 - R^2 is written so that the big numbers cancel first.
+    float tG = 1e5;
+    float gb = dot(ro + vec3(0.0, 1.0 / gCurl, 0.0), rd);
+    float gd = gb * gb - (dot(ro, ro) + 2.0 * ro.y / gCurl);
+    if (gd > 0.0 && gb < 0.0) tG = -gb - sqrt(gd);
+    // Only a ray through the ball round the crystal is marched at all.
+    float reach = max(1.45 * gHigh[0] + 0.4 * gOut, 1.25 * gRing + 2.0 * gLoose) * (1.0 + 0.10 * gMelt) + (uSpawn > 0.0 ? 1.8 : 0.0);
+    vec3 oc = ro - vec3(0.0, gStand + 0.1 * gHigh[0], 0.0);
+    float b = dot(oc, rd);
+    float h = b * b - dot(oc, oc) + reach * reach;
+    float t = h > 0.0 ? max(-b - sqrt(h), 0.6) : 1e4;
+    float end = h > 0.0 ? min(-b + sqrt(h), tG) : 0.0;
+    int most = t < end ? int(clamp(uSteps, 24.0, float(NC_STEPS))) : 0;
     bool hit = false;
-    float steps = min(uSteps * 1.1, float(NC_STEPS));
     for (int i = 0; i < NC_STEPS; i++) {
-        if (float(i) >= steps) break;
-        d = map(ro + rd * t);
-        if (d < 0.0009 * t + 0.0004) {
-            hit = true;
-            break;
-        }
+        if (i >= most || t > end) break;
+        float d = map(ro + rd * t);
+        if (d < px * t + 0.0005) { hit = true; break; }
         t += d;
-        if (t > NC_FAR) break;
     }
-    // Out of steps among the towers: their dark mass, not a surface.
-    bool lost = !hit && t < NC_FAR && d < 0.03 * t;
-    hit = hit || lost;
-    vec3 back = sky(rd);
-    vec3 col = back;
+    // Where this pixel looks in the end: on, through a facet, or back up off the land.
+    vec3 dir = rd;
+    vec3 n = vec3(0.0, 1.0, 0.0);
+    vec2 bend = vec2(0.0);
     if (hit) {
         vec3 p = ro + rd * t;
-        map(p);
-        int what = gWhat;
-        int axis = gAxis;
-        vec3 q = gQ;
-        vec3 h = gH;
-        vec2 ring = gRing;
-        vec3 cell = gCell;
-        float e = 0.0009 * t + 0.0006;
-        vec3 n = vec3(0.0);
+        n = vec3(0.0);
         for (int i = min(int(uLife), 0); i < 4; i++) {
-            vec3 k = 0.5773 * (2.0 * vec3(float(((i + 3) >> 1) & 1), float((i >> 1) & 1), float(i & 1)) - 1.0);
-            n += k * map(p + k * e);
+            vec3 o = 0.5773 * (2.0 * vec3(float(((i + 3) >> 1) & 1), float((i >> 1) & 1), float(i & 1)) - 1.0);
+            n += o * map(p + o * (0.8 * px * t + 0.0008));
         }
         n = normalize(n);
-        float tp = t * px;
-        float far_ = smoothstep(0.015, 0.06, tp);
-        vec3 lampCol = gDown[axis];
-        vec3 lamp2 = gDown[(axis + 1) % 3];
-        float fres = pow(1.0 - max(dot(n, -rd), 0.0), 4.0);
-        float id = dot(cell, vec3(5.0, 3.0, 7.0));
-        float note = sndChroma(mod(id, 12.0));
-        float glow = neonGlow();
-        // The town's heart, and how much of it gets out.
-        vec3 heartCol = mix(vec3(1.0, 0.82, 0.55), lampCol, 0.25);
-        float heat = (0.35 + 0.9 * note) * (0.25 + 1.6 * smoothstep(0.05, 0.6, gGap)) * glow;
-        // This point in its town, with the twist taken off.
-        vec3 w = p;
-        w.xy *= turn(gTwist * (p.z - gEye.z));
-        w -= floor(w / NC_L + 0.5) * NC_L;
-        if (what == 2) {
-            col = heartCol * (1.3 + 1.2 * note) * glow;
-        } else if (what == 1) {
-            // An avenue: dark steel, a bright rail down each side, and the traffic.
-            float along = q.y;
-            float mid = min(abs(q.x), abs(q.z));
-            float rail = 1.0 - smoothstep(0.012, 0.012 + 1.5 * tp, mid);
-            float run = fract(along * 0.5 + (mod(cell.x + cell.y + cell.z, 2.0) < 0.5 ? 1.0 : -1.0) * 3.0 * gFlow + 0.3 * float(axis));
-            float cars = smoothstep(0.86, 0.90, run) * (1.0 - smoothstep(0.985, 1.0, run)) + 0.6 * smoothstep(0.42, 0.44, run) * (1.0 - smoothstep(0.50, 0.52, run));
-            float spark = SND_HAT_ENV * step(0.90, hash3(vec3(floor(along * 8.0), id, floor(SND_ONSET_COUNT))));
-            col = lampCol * 0.05 + 0.25 * fres * back + 0.03 * vec3(0.4, 0.5, 0.9);
-            col += mix(rail, 0.12, far_) * (lampCol * (0.35 + 0.25 * mids) + (mix(lamp2, vec3(1.0), 0.45) * cars * (1.6 + sndLevel(SND_TREBLE_ATT)) + vec3(1.0) * spark * 1.5)) * glow;
-        } else {
-            float y = q.y + h.y;            // up from the street
-            float tall = 2.0 * h.y;
-            float top = smoothstep(0.5, 0.8, h.y > 0.0 ? 1.0 - smoothstep(0.0, 0.012 + tp, h.y - q.y) : 0.0);
-            float band = bandOf(ring.x);
-            vec3 glass = mix(vec3(0.020, 0.024, 0.070), lampCol * 0.10, 0.45);
-            col = glass * (0.6 + 0.8 * max(dot(n, normalize(vec3(0.4, 0.7, -0.6))), 0.0));
-            col += fres * (0.25 * lampCol + 0.6 * back);
-            if (h.y > 0.0) {
-                float ex = h.x - abs(q.x);
-                float ez = h.z - abs(q.z);
-                float et = h.y - q.y;
-                float second = max(min(ex, ez), min(max(ex, ez), et));
-                float line = lost ? 0.0 : 1.0 - smoothstep(0.006, 0.006 + 1.4 * tp, second);
-                float fade = 1.0 - 0.8 * far_;
-                if (et > 0.004 + tp * 0.3) {
-                    // Windows: floors light from the street up as the band rises; a snare turns a whole front white.
-                    float acr = ex < ez ? q.z : q.x;
-                    vec2 wq = vec2(acr * 26.0, y * 30.0) * gWin;
-                    vec2 wi = floor(wq);
-                    vec2 wf = abs(fract(wq) - 0.5);
-                    float aw = 26.0 * tp * gWin;
-                    float pane = (1.0 - smoothstep(0.30 - aw, 0.30 + aw, wf.x)) * (1.0 - smoothstep(0.26 - aw, 0.26 + aw, wf.y));
-                    pane = mix(pane, 0.30, smoothstep(0.35, 1.0, aw));
-                    float r = hash3(vec3(wi, ring.x * 7.0 + ring.y + 11.0 * float(axis)));
-                    float level = y / max(1.0 * gTall, 0.01);
-                    float lit = step(level, 0.10 + 1.1 * band) * step(r, 0.80) + step(r, 0.16);
-                    float dist = length(p - gEye);
-                    float front = gFrontA * exp(-0.12 * (dist - gFront) * (dist - gFront));
-                    vec3 winCol = mix(lampCol, vec3(1.0, 0.92, 0.80), 0.35 + 0.35 * step(0.6, r));
-                    col += pane * (winCol * min(lit, 1.0) * 0.95 + mix(lamp2, vec3(0.9, 0.97, 1.0), 0.6) * front * step(r, 0.9) * 0.75) * glow;
-                } else {
-                    // A roof: a garden of light, a different one to each ring.
-                    vec2 g = abs(q.xz) / h.x;
-                    float kind = mod(ring.x * 2.0 + ring.y + float(axis), 4.0);
-                    float R = 0.24 + 0.45 * band;
-                    float sh = kind < 0.5 ? length(g) - R : (kind < 1.5 ? abs(length(g) - R) - 0.09 : (kind < 2.5 ? max(min(g.x, g.y) - 0.09, max(g.x, g.y) - 0.3 - R) : abs(max(g.x, g.y) - R) - 0.08));
-                    float on = 1.0 - smoothstep(0.0, 0.05 + 2.0 * tp / h.x, sh);
-                    col += mix(lampCol * 0.05, lamp2 * (0.35 + 1.0 * band), on * fade) * glow;
-                }
-                col += line * fade * mix(lampCol, vec3(1.0), 0.08) * (0.55 + 0.9 * band) * glow;
-            } else {
-                // The street: a line of light down the middle of each, moving.
-                vec2 g = 0.5 * NC_BLOCK / NC_LOTS - abs(q.xz);
-                float lane = 1.0 - smoothstep(0.004, 0.004 + 1.2 * tp, min(g.x, g.y));
-                col += lane * lamp2 * 0.55 * (1.0 - 0.7 * far_) * glow;
-            }
-            // The light of the heart on what stands near it.
-            col += heartCol * heat * smoothstep(3.2, 0.8, sqrt(dot(w, w))) * 0.28;
-        }
-        col = mix(back + 0.05 * mix(gDown[1], gDown[2], 0.5) * mids, col, exp(-t * gFog));
+        dir = normalize(rd - 0.55 * n);
+        bend = 0.40 * vec2(dot(n, rt), dot(n, up));
+    } else if (tG < 1e4) dir = normalize(vec3(rd.x, rd.y * (2.0 * eaten - 1.0), rd.z));
+    vec3 flow = tide(uv + bend);
+    vec3 seen = sky(dir, flow, px * (hit ? 3.0 : 1.0), bass);
+    vec3 col = seen;
+    if (hit) {
+        float y = ro.y + rd.y * t - gStand;
+        float ndv = max(-dot(n, rd), 0.0);
+        float fr = pow(1.0 - ndv, 3.0);
+        float key = max(dot(n, normalize(vec3(0.0, 0.7, 0.0) - 0.6 * fw + 0.6 * rt)), 0.0);
+        bool loose = gLvl < 0.0;
+        float lv = max(gLvl, 0.0);
+        float band = gBand[int(lv)];
+        // Neon of its own, running up it; each round of shards a step on.
+        vec3 neon_ = ink(0.55 + 0.11 * lv + 0.10 * y + (loose ? gId / 7.0 : 0.0) - 0.1 * gTide);
+        vec3 other = ink(0.05 + 0.11 * lv + 0.10 * y);
+        float fire = 0.18 + 0.95 * gFire;
+        col = seen * fire * (0.45 + 0.75 * ndv) + neon_ * (0.05 + 0.34 * key) + other * fr * 0.55;
+        // Bands of growth, chevrons up the glass, that burn with the mids and climb.
+        float wide = px * t;
+        float c = abs(fract((y * 1.6 + 1.2 * gRidge) * exp2(floor(0.5 * lv)) * mix(0.8, 2.6, k1) - gTide) - 0.5);
+        float cut = smoothstep(0.10, 0.02, c) * smoothstep(0.05, 0.01, wide);
+        col = mix(col, col * 0.45, smoothstep(0.32, 0.10, c) * 0.6 * k1);
+        col += neon_ * cut * (0.15 + 0.9 * mids) * smoothstep(0.0, 0.6, k1);
+        // The ridges are drawn in light.
+        float w = (0.030 + 0.020 * kick) / (1.0 + 0.5 * lv);
+        float line_ = smoothstep(w + 1.3 * wide, 0.35 * w, gRidge);
+        col += mix(neon_, vec3(1.0, 0.95, 0.9), 0.35) * line_ * (0.75 + 0.9 * band);
+        col += neon_ * 0.22 * exp(-gRidge * 9.0) * (0.6 + band);
+        // The snare climbs; the points spark; a loose shard knows its note.
+        col += other * 1.4 * exp(-5.0 * abs(y + 1.5 - 6.5 * (1.0 - snare))) * smoothstep(0.05, 0.3, snare);
+        col += (0.4 + other) * smoothstep(0.80, 1.0, gUp) * (0.15 + 1.1 * hat);
+        if (loose) { float note = sndChroma(mod(gId * 5.0, 12.0)); col += neon_ * (0.10 + 1.1 * note * note); }
+        col *= mix(1.0, neonGlow(), 0.7);
+    } else if (tG < 1e4) {
+        vec2 q = ro.xz + rd.xz * tG;
+        vec2 s = streets(q, px * tG / max(sqrt(gd) * gCurl, 0.05));
+        float r = length(q);
+        // The bounce: a ring out from under it.
+        float wave = exp(-2.2 * abs(r - 1.0 - 9.0 * (1.0 - kick))) * smoothstep(0.03, 0.35, kick) * min(stomp, 1.6);
+        vec3 lamp = ink(0.21 * s.y + 0.5);
+        vec3 land = flow * 0.75 + seen * 0.28;
+        land *= 1.0 - 0.6 * exp(-0.5 * r * r / (1.0 + gStand));
+        land += lamp * (s.x * (0.45 + 0.8 * gBand[int(s.y)] + 1.6 * wave) + 0.35 * wave) * neonGlow();
+        land = mix(land, flow * 0.8, 1.0 - exp(-0.02 * tG));
+        col = mix(land, seen, eaten);
     }
-    // Hearts shining through the cracks: the glow about each town the ray goes near, before what it hits.
-    if (gGap > 0.06) {
-        for (int i = 0; i < 6; i++) {
-            float z = (floor(ro.z / NC_L) + float(i)) * NC_L;
-            vec3 c = vec3(0.0, 0.0, z) - ro;
-            float a = dot(c, rd);
-            if (a < 0.0 || a > t + 1.6) continue;
-            float miss = dot(c, c) - a * a;
-            float note = sndChroma(mod(7.0 * mod(z / NC_L, 1024.0 / NC_L), 12.0));
-            col += vec3(1.0, 0.72, 0.42) * smoothstep(0.06, 0.6, gGap) * ((0.10 + 0.22 * note) * exp(-miss * 0.9) + 0.5 * exp(-miss * 9.0)) * exp(-a * gFog) * neonGlow();
-        }
-    }
-    fragColor = vec4(neonFinish(col, 1.35), 1.0);
+    fragColor = vec4(neonFinish(col, 1.2), 1.0);
 }

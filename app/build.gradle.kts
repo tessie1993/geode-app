@@ -205,6 +205,9 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = false
+            // Firebase brings AndroidX DataStore, whose only native library serves its multi-process
+            // mode. Firebase common opens its store in the single-process mode, which never loads it.
+            excludes += "**/libdatastore_shared_counter.so"
         }
         // minSdk 28+ makes AGP store dex uncompressed, which took the debug APK from
         // ~40 MB (1.8.1.137, minSdk 26) to ~98 MB. Compress it again, as before.

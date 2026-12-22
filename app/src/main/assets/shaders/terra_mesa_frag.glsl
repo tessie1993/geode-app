@@ -39,7 +39,10 @@ out vec4 fragColor;
 //   chroma    the twelve windows of the town
 //   beat      the rose windows click round, one against the other
 //   phrase    the lace glides to its next figure and the papers to their next colours
-//   build up  the box is pressed flat, the spirit folds back to a mountain, light is left only in the seams
+//   build up  a stage to a bar, the papers changing colour with each: the box is pressed and the spirit folds back to
+//             a mountain; the rose windows rise over it; the mountain is cut through to lace; the spirit stands up in
+//             the lace with its wings shut; the seams burn. All the while the camera closes in
+//   bar       the camera takes a new place
 //   drop      it springs open: the arch flies past the viewer, the wings stand up over the whole sky
 //
 // ---- controls ---------------------------------------------------------------
@@ -74,6 +77,7 @@ float gOpen;       // how much of the sheets is lace, 0..1
 int gFolds;
 vec3 gLaceA;       // step aside (x), turn (y), circle (z), at this moment of the song
 float gSway;
+float gRise;       // how much larger the rose windows have grown in a build
 float gPierce;     // Fractal: how far the spirit's plates are cut through
 float gSlide;      // the strata slipping past one another in a build
 
@@ -371,6 +375,7 @@ float sheetAt(vec2 p, int k, bool fine) {
     if (k < MB_ROSE + 2) {
         // The rose windows: the same lace, folded in a ring and not in a strip.
         bool small = k == MB_ROSE;
+        h /= 1.0 + gRise;
         float r = length(h);
         float size = small ? 0.80 * min(gW, 1.4) : 1.32 * min(gW, 1.5);
         float n = small ? 10.0 : 7.0;
@@ -383,7 +388,7 @@ float sheetAt(vec2 p, int k, bool fine) {
         d = min(d, abs(disc + 0.03) - 0.022);
         gHue = 0.22 * l.y + r * 0.7 - 0.06 * gClock;
         gQ = q;
-        return d;
+        return d * (1.0 + gRise);
     }
     // The last sheet: cloud banks torn round the light.
     float r = length(h * vec2(1.0, 0.8));
@@ -427,8 +432,17 @@ void main() {
     // ---- where the song is ----
     float state = floor(SND_SECTION_STATE + 0.5);
     float into = SND_SECTION_BARS + SND_BAR_PHASE;
-    float shut = smoothstep(0.12, 1.0, gSong.build);
+    // Bars, each eased in over its first part: the tracker may correct the phase later in a bar and must not be seen to.
+    float turnIn = smoothstep(0.0, 0.42, SND_BAR_PHASE);
+    float bars = mod(SND_BAR_COUNT, 256.0) + turnIn;
+    // The build's own bars. Each is a new stage; past eight they go back down, so a long build never stands still.
+    float climb = state == 2.0 ? SND_SECTION_BARS + turnIn : 0.0;
+    float stage = 8.0 - abs(mod(climb, 16.0) - 8.0);
+    float shut = 0.35 * smoothstep(0.2, 0.77, gSong.build) + (state == 2.0 ? 0.62 * (1.0 - exp(-0.9 * climb)) : 0.0);
     if (state == 3.0) shut = 1.0 - smoothstep(0.0, 0.3, into);
+    float dawn = smoothstep(1.0, 2.0, stage);       // second bar: the rose windows rise
+    float thread = smoothstep(2.0, 3.0, stage);     // third: the mountain is cut to lace
+    float ghost = smoothstep(3.0, 4.0, stage);      // fourth: the spirit stands up in it, wings shut
     float drop = state == 3.0 ? smoothstep(0.0, 0.8, into) : (state == 4.0 ? 1.0 - gSong.calm : 0.0);
     float ring = state == 3.0 ? exp(-2.0 * into) * sin(into * 8.0) : 0.0;
 
@@ -438,30 +452,31 @@ void main() {
     gH = unit;
     // The mountain dreams: in a verse it half wakes and settles again, over some twenty seconds.
     float dream = 0.58 + 0.42 * sin(gClock * 0.29 + 3.23);
-    float wake = mix(dream, 1.0, drop) * (1.0 - shut) + (kWings - 0.5) * 2.0 * (1.0 - 0.7 * shut);
+    float wake = mix(dream, 1.0, drop) * (1.0 - smoothstep(0.0, 0.8, shut)) + 0.95 * ghost + (kWings - 0.5) * 2.0 * (1.0 - 0.7 * shut);
     gWake = clamp(max(wake, uSpawn), 0.0, 1.0);
-    gSpread = clamp(0.38 + 0.2 * bass + 0.62 * drop + 0.4 * ring + 0.10 * kick * thump + 0.9 * (kWings - 0.5) + 0.5 * uSpawn, 0.0, 1.25);
+    gSpread = clamp(0.38 + 0.2 * bass + 0.62 * drop + 0.4 * ring + 0.10 * kick * thump + 0.9 * (kWings - 0.5) + 0.5 * uSpawn - 0.25 * ghost + 0.10 * max(stage - 4.0, 0.0), 0.0, 1.25);
     gBolt = smoothstep(0.05, 0.75, snare);
     gPinch = 0.05 * snare;
     gSing = clamp(mid, 0.0, 1.0);
     gSwim = 0.7 * mid;
     gTick = 0.5 * (floor(SND_BEAT_COUNT) + smoothstep(0.0, 0.4, SND_BEAT_PHASE));
     gTick = mod(gTick, 64.0);
+    gRise = 0.42 * dawn * (1.0 + 0.10 * (stage - 2.0));
     gSway = (0.4 + 1.6 * kWind) * sin(gClock * 0.7) + 0.5 * kick * thump;
     gSlide = 0.16 * shut * sin(1.5707963 * (floor(gSong.beats) + smoothstep(0.0, 0.6, fract(gSong.beats)))) * gW;
-    gPierce = clamp(uFractal, 0.0, 1.0) * (1.0 - shut);
+    gPierce = max(clamp(uFractal, 0.0, 1.0) * (1.0 - shut), 0.9 * thread * (1.0 - 0.6 * ghost));
     float more = 0.5 * uFractal + 0.35 * clamp(uMorph, 0.0, 1.0);
     gOpen = clamp(smoothstep(0.0, 0.35, kLace + more), 0.0, 1.0);
     // Little detail is wide struts that close the holes; much is thread.
     gStrut = mix(0.16, 0.026, sqrt(clamp(2.0 * kLace, 0.0, 1.0))) * mix(1.0, 0.55, clamp(2.0 * kLace - 1.0 + more, 0.0, 1.0));
-    gStrut += 0.14 * shut;
+    gStrut += 0.14 * shut * (1.0 - thread);
     gFolds = kLace + more > 0.62 && uSteps > 60.0 ? 5 : (uSteps < 60.0 ? 3 : 4);
     float ph = SND_PHRASE_INDEX + smoothstep(0.0, 0.35, SND_PHRASE_PHASE) + gClock * 0.02;
     gLaceA = vec3(0.17 + 0.08 * sin(ph * 1.7), 0.28 + 0.12 * sin(ph * 1.1 + 0.6), 0.22 + 0.04 * sin(ph * 2.3 + 1.0));
 
     // ---- the box ----
     float gap = mix(0.02, 0.26, smoothstep(0.0, 1.0, kDeep) * 1.0) * (kDeep > 0.5 ? 1.0 + 1.6 * (kDeep - 0.5) : 1.0);
-    float open = (0.85 + 0.35 * bass + 0.45 * drop + 0.5 * ring) * (1.0 - 0.92 * shut);
+    float open = (0.85 + 0.35 * bass + 0.45 * drop + 0.5 * ring) * (1.0 - 0.62 * shut);
     float eye = 2.6;
     vec2 lean = vec2(0.34 * sin(gClock * 0.17) + 0.10 * uCamPos.x, 0.20 * sin(gClock * 0.13 + 1.0) + 0.10 * uCamPos.y);
     lean += 0.35 * uCamBasis[2].xy;
@@ -470,9 +485,15 @@ void main() {
     float wave = 0.010 * kWind + 0.105 * smoothstep(0.5, 1.0, kWind) + 0.035 * uWarp + 0.05 * uTurbulence;
     float wring = 1.8 * smoothstep(0.5, 1.0, kWind) * sin(gClock * 0.21 + 0.8) + 0.8 * uTwist;
     float pix = unit / (0.5 * uResolution.y);
-    vec2 P = uv * unit;
+    // ---- the camera: pans, cranes, rolls and closes in, a little with the clock and a step with every bar ----
+    float zoom = 1.0 + 0.13 * sin(gClock * 0.47) + 0.13 * sin(1.5707963 * bars);
+    zoom *= exp(-0.075 * stage);
+    float roll = 0.07 * sin(gClock * 0.37) + 0.085 * sin(0.7853982 * bars * 3.0 + 0.6);
+    pix *= zoom;
+    vec2 P = rot2(roll) * (uv * unit) * zoom;
+    P += vec2(0.20 * gW * sin(0.7853982 * bars + 0.8), 0.10 * gH * sin(1.1780972 * bars)) * (1.0 - 0.45 * drop);
 
-    float hue0 = 0.10 * (SND_PHRASE_INDEX + smoothstep(0.0, 0.3, SND_PHRASE_PHASE)) + 0.012 * gClock;
+    float hue0 = 0.10 * (SND_PHRASE_INDEX + smoothstep(0.0, 0.3, SND_PHRASE_PHASE)) + 0.012 * gClock + 0.105 * climb;
     vec3 lamp = mix(vec3(1.0, 0.80, 0.50), terraPal(0.08), 0.25);
     float neon = smoothstep(0.35, 1.0, kGlow);
     float pale = smoothstep(0.5, 0.0, kGlow);
@@ -574,11 +595,11 @@ void main() {
         vec3 halo = stock(t + 0.12) * 0.6 + lamp * 0.5;
         float seep = exp(d * mix(9.0, 4.5, neon));
         c += halo * face * seep * (0.20 + 0.6 * back) * (rose ? 0.25 : 1.0) * (0.55 + 1.7 * neon);
-        c += halo * exp(d * 42.0) * (0.10 + 0.35 * neon + 1.1 * night + 0.8 * shut * (0.5 + 0.5 * kick)) * (1.0 - 0.3 * lit);
+        c += halo * exp(d * 42.0) * (0.10 + 0.35 * neon + 1.1 * night + 0.8 * shut * (1.0 - 0.6 * thread) * (0.5 + 0.5 * kick)) * (1.0 - 0.3 * lit);
         // Through the rose windows the lamp shows the paper's own colour.
         if (rose) c = mix(c, face * (0.80 + 0.45 * lamp), 0.45 + 0.4 * neon) * (0.78 + 0.22 * lit);
         // Pressed flat, the box leaks its light along every cut that has closed.
-        c += halo * seam * shut * (0.35 + 0.5 * kick + 0.3 * bass) * (k == 0 ? 0.8 : 0.35);
+        c += halo * seam * shut * (0.10 + 0.055 * stage + 0.4 * kick + 0.2 * bass) * (k == 0 ? 0.8 : 0.35);
         c += lamp * own * (k == 12 ? 0.75 : 0.9);
         vec3 cut = mix(paper, vec3(1.0, 0.96, 0.90), 0.55) * mix(0.55, 1.0, back) * (0.55 + 0.45 * lit) * mix(0.6, 1.0, dusk) + halo * (0.35 * back + 0.5 * night);
         c = mix(c, cut, wall / all);

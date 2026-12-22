@@ -36,7 +36,9 @@ out vec4 fragColor;
 //   spectrum  the seams of the temple light band by band from the floor to the roof
 //   hats      sparks
 //   phrase    the being goes on to its next kind of shape
-//   build up  it closes to a black egg with bright cracks, the passage draws in, the lake darkens
+//   build up  it closes to a black egg; then with every bar it strains into another kind of shape and further, the lava
+//             climbs over the altar, the carving grows out of the apse and the fire turns from orange to plasma
+//   bar       the viewer moves on round the hall, now high, now low, now nearer
 //   drop      it hatches: the full shape, larger than the hall can hold, and every fall pours
 //
 // ---- controls ---------------------------------------------------------------
@@ -51,9 +53,8 @@ out vec4 fragColor;
 // (uIntensity) scales every reaction; Spawn hatches; Fractal splits the being's skin again; Front and Back layer move
 // the passage and the apse; a birth is a bubble of lava. Detail sets steps and folds.
 
-#define FT_LAKE -1.55
-
 float gClock;
+float gLake;       // the lava's level: it climbs in a build
 vec4 gC;           // the being's constant
 float gSlice;
 float gBody;       // its size
@@ -190,14 +191,23 @@ void main() {
 
     float state = floor(SND_SECTION_STATE + 0.5);
     float into = SND_SECTION_BARS + SND_BAR_PHASE;
-    float shut = smoothstep(0.1, 0.95, gSong.build);
+    // Bars, each eased in over its first part: the tracker may correct the phase later in a bar and must not be seen to.
+    float turnIn = smoothstep(0.0, 0.42, SND_BAR_PHASE);
+    float bars = mod(SND_BAR_COUNT, 256.0) + turnIn;
+    // The build's own bars; past eight they go back down, so a long build never stands still.
+    float climb = state == 2.0 ? SND_SECTION_BARS + turnIn : 0.0;
+    float stage = 8.0 - abs(mod(climb, 16.0) - 8.0);
+    float shut = 0.35 * smoothstep(0.2, 0.77, gSong.build) + (state == 2.0 ? 0.62 * (1.0 - exp(-1.2 * climb)) : 0.0);
     if (state == 3.0) shut = 1.0 - smoothstep(0.0, 0.35, into);
+    float swell = state == 3.0 ? 5.0 * shut : stage;     // what mounted in the build runs out in the drop's first moments
     float drop = state == 3.0 ? smoothstep(0.0, 1.0, into) : (state == 4.0 ? 1.0 - gSong.calm : 0.0);
+
+    gLake = -1.55 + 0.085 * swell + 0.04 * bass;
 
     // ---- the being ----
     // Four kinds of shape it goes between, all with a body and not dust.
     vec4 K[4] = vec4[4](vec4(-0.20, 0.60, 0.20, 0.20), vec4(-1.0, 0.20, 0.03, 0.0), vec4(-0.162, 0.163, 0.560, -0.399), vec4(-0.08, 0.05, -0.80, -0.025));
-    float ph = SND_PHRASE_INDEX + smoothstep(0.0, 0.5, SND_PHRASE_PHASE) + 0.05 * gClock;
+    float ph = SND_PHRASE_INDEX + smoothstep(0.0, 0.5, SND_PHRASE_PHASE) + 0.05 * gClock + climb;
     int k0 = int(mod(floor(ph), 4.0));
     float f = fract(ph);
     f = f * f * (3.0 - 2.0 * f);
@@ -207,13 +217,13 @@ void main() {
     float writhe = kRest * kRest * 4.0;
     c += (0.045 * min(writhe, 1.0) + 0.050 * max(writhe - 1.0, 0.0)) * (0.7 + 1.2 * mid) * vec4(sin(gClock * 0.41), sin(gClock * 0.53 + 1.0), sin(gClock * 0.37 + 2.0), sin(gClock * 0.29 + 4.0));
     c += 0.10 * uWarp * vec4(sin(gClock * 0.9), cos(gClock * 0.7), sin(gClock * 1.1), 0.0);
-    float hatch = clamp((0.86 + 0.14 * drop) * (1.0 - shut) + 1.7 * min(kHatch - 0.5, 0.0) + 0.56 * max(kHatch - 0.5, 0.0) + 0.24 * uSpawn, 0.0, 1.24);
+    float hatch = clamp((0.86 + 0.14 * drop) * (1.0 - shut) + shut * min(0.16 * stage, 0.85) + 1.7 * min(kHatch - 0.5, 0.0) + 0.56 * max(kHatch - 0.5, 0.0) + 0.24 * uSpawn, 0.0, 1.24);
     gC = c * hatch;
     gSlice = 0.10 * sin(gClock * 0.23) * writhe + 0.07 * kick * beatK * hatch;
-    gBody = (0.92 + 0.10 * bass + 0.34 * drop + 0.50 * max(kHatch - 0.5, 0.0) - 0.12 * shut) * (1.0 + 0.055 * kick * beatK);
+    gBody = (0.92 + 0.10 * bass + 0.34 * drop + 0.50 * max(kHatch - 0.5, 0.0) - 0.12 * shut + 0.045 * swell) * (1.0 + 0.055 * kick * beatK);
     gWring = 0.9 * uTwist + 0.35 * uTurbulence * sin(gClock * 0.6) + 3.4 * max(kRest - 0.5, 0.0) * sin(gClock * 0.33 + 0.9);
-    float a = gClock * 0.13 + 0.4 * sin(gClock * 0.1);
-    float b = 0.5 * sin(gClock * 0.17) + 0.6 + 1.6 * shut * gSong.build;
+    float a = gClock * 0.24 + 0.4 * sin(gClock * 0.1);
+    float b = 0.5 * sin(gClock * 0.17) + 0.6 + 0.5 * swell;
     float ca = cos(a);
     float sa = sin(a);
     float cb = cos(b);
@@ -238,28 +248,33 @@ void main() {
     vec3 rd;
     camFly(uv, ro, rd);
     float tall = clamp(uResolution.y / max(uResolution.x, 1.0), 1.0, 2.2);
-    float yaw = 0.20 * sin(gClock * 0.11) + 0.05 * uCamPos.x;
-    float back = (2.6 + 0.75 * tall) * mix(0.80, 1.55, kHall) * (1.0 + 0.06 * drop - 0.20 * shut) * (1.0 - 0.2 * uCamDolly);
+    // Round the hall once in sixteen bars, a step to a bar; the passage goes with it, so the walls are never the same.
+    float yaw = TERRA_TAU / 16.0 * bars + 0.24 * sin(gClock * 0.33) + 0.05 * uCamPos.x;
+    float crane = 0.22 * sin(gClock * 0.29) + 0.62 * sin(1.1780972 * bars + 0.4);
+    crane = mix(crane, -0.35 + 0.3 * sin(gClock * 0.29), drop * 0.7);
+    float back = (2.6 + 0.75 * tall) * mix(0.80, 1.55, kHall) * (1.0 + 0.06 * drop - 0.028 * swell + 0.13 * sin(1.5707963 * bars + 0.5)) * (1.0 - 0.2 * uCamDolly);
     gAim = vec2(sin(yaw), cos(yaw));
     // The passage is as wide as the frame is where it opens, so its carving stands at both edges.
     gNear = max(uSceneView.x / uCamFocal * (back - gHall), 0.30) * (0.90 - 0.16 * shut - 0.35 * uFrontLayer) + 0.17;
-    vec3 eye = vec3(sin(yaw) * back, 0.28 + 0.14 * sin(gClock * 0.13) + 0.06 * uCamPos.y, cos(yaw) * back);
+    vec3 eye = vec3(sin(yaw) * back, 0.34 + crane + 0.06 * uCamPos.y, cos(yaw) * back);
     vec3 fw = normalize(vec3(0.0, 0.10, 0.0) - eye);
-    vec3 rt = normalize(cross(vec3(0.0, 1.0, 0.0), fw));
+    float roll = 0.05 * sin(gClock * 0.17) + 0.09 * sin(0.7853982 * bars * 3.0);
+    vec3 rt = normalize(cross(vec3(sin(roll) * cos(yaw), cos(roll), -sin(roll) * sin(yaw)), fw));
     mat3 look = mat3(rt, cross(fw, rt), fw);
     rd = look * rd;
     ro = eye;
     growEye(ro);
     float pix = 1.0 / (uCamFocal * uResolution.y * 0.5);
 
-    // ---- the fire ----
+    // ---- the fire: a build burns hotter bar by bar, from its own colour to plasma ----
+    kTone = clamp(kTone + 0.085 * swell, 0.0, 1.0);
     vec3 orange = vec3(1.0, 0.17, 0.02);
     vec3 gold = vec3(1.0, 0.52, 0.07);
     gFireA = kTone < 0.5 ? mix(vec3(0.03, 0.22, 1.0), orange, smoothstep(0.05, 0.45, kTone)) : mix(orange, vec3(0.75, 0.06, 1.0), smoothstep(0.55, 0.95, kTone));
     gFireB = kTone < 0.5 ? mix(vec3(0.20, 0.95, 1.0), gold, smoothstep(0.05, 0.45, kTone)) : mix(gold, vec3(1.0, 0.45, 0.85), smoothstep(0.55, 0.95, kTone));
     gFireA = mix(gFireA, terraPal(0.0), 0.16);
     gFireB = mix(gFireB, terraPal(0.12), 0.16);
-    float heat = 0.80 + 0.25 * bass - 0.35 * shut;
+    float heat = 0.80 + 0.25 * bass - 0.35 * shut + 0.09 * swell + 0.25 * drop;
     // The kick's ring, how far out it has come.
     float ring = (1.0 - clamp(SND_KICK_ENV, 0.0, 1.0)) * 5.5;
     float ringOn = kick * beatK;
@@ -282,7 +297,7 @@ void main() {
         if (i >= most) break;
         used = i;
         p = ro + rd * t;
-        float lake = rd.y < 0.0 ? (FT_LAKE - ro.y) / rd.y : 1e4;
+        float lake = rd.y < 0.0 ? (gLake - ro.y) / rd.y : 1e4;
         float d = map(p, t + gone);
         if (gKind > 0.5) halo = min(halo, d);
         float eps = pix * (t + gone) * 0.9 + 0.0004;
@@ -359,14 +374,14 @@ void main() {
             float edge = pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 3.0);
             vec3 rf = reflect(rd, n);
             // The lake lights everything from below, the being from the middle, the eclipse from above.
-            float up = clamp(p.y - FT_LAKE, 0.0, 6.0);
+            float up = clamp(p.y - gLake, 0.0, 6.0);
             float below = (0.5 - 0.5 * n.y) * exp(-up * 0.55);
             float r = length(p);
             float wave = exp(-abs(r - ring) * 4.0) * ringOn;
             if (kind > 0.5) {
                 // Black glass over fire: where the orbit came near a plane the crust is thin.
                 float thin = min(trap.x, trap.y * 0.8);
-                float split = 0.009 + 0.07 * snare + 0.022 * kick * beatK + 0.010 * bass + 0.012 * shut;
+                float split = 0.009 + 0.07 * snare + 0.022 * kick * beatK + 0.010 * bass + 0.012 * shut + 0.012 * drop;
                 float vein = 1.0 - smoothstep(split * 0.25, split, thin);
                 float deep = smoothstep(0.22, 0.0, trap.z);
                 vec3 skin = film(0.9 * sqrt(trap.z) + 0.35 * trap.w + 0.5 * edge + 0.02 * gClock);

@@ -26,7 +26,10 @@ import dev.geode.billing.ForegroundActivityTracker
 import dev.geode.billing.ServerVerifier
 import dev.geode.billing.SignedPurchase
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -56,6 +59,9 @@ class FirebaseAccountRepository(
     private val appContext = context.applicationContext
     private val credentials by lazy { CredentialManager.create(appContext) }
     private val linking = Mutex()
+
+    /** As long as the process: a deletion the server has begun must reach the sign-out after its screen closes. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     /** The user and purchase the server last settled in this process, so each pair is asked about once. */
     private var linked: Pair<String, String>? = null
@@ -117,11 +123,14 @@ class FirebaseAccountRepository(
         }
     }
 
-    override suspend fun deleteAccount(): Boolean {
+    override suspend fun deleteAccount(): Boolean = scope.async { deleteThenSignOut() }.await()
+
+    private suspend fun deleteThenSignOut(): Boolean {
         val user = withContext(io) { auth }.currentUser ?: return false
         val idToken = idTokenOf(user) ?: return false
         if (!server.delete(idToken)) return false
-        signOut()
+        // Someone else may have signed in while the server was answering.
+        if (auth.currentUser?.uid == user.uid) signOut()
         return true
     }
 

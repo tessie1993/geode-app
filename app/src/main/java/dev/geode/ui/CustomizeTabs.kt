@@ -1,6 +1,7 @@
 package dev.geode.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -39,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -154,7 +156,9 @@ internal fun ProGated(
     Box {
         CompositionLocalProvider(LocalLockedByPro provides true) {
             // A Column, so a block of several rows (a whole Advanced page in search) still stacks.
-            Column(Modifier.alpha(LOCKED_ALPHA).clearAndSetSemantics {}) { content() }
+            // The layer stops touches only: a keyboard or a remote could still focus a locked control and change it.
+            val shut = Modifier.focusProperties { onEnter = { cancelFocusChange() } }.focusGroup()
+            Column(Modifier.alpha(LOCKED_ALPHA).clearAndSetSemantics {}.then(shut)) { content() }
         }
         Box(
             Modifier

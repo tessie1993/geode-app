@@ -60,12 +60,19 @@ class PlaybackCaptureService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (startsInFlight > 0) startsInFlight--
         val inForeground =
             startedInForeground(TAG, ::startForegroundNotification) {
                 MediaProjectionHolder.noteStartFailure()
                 stopSelf()
             }
         if (!inForeground) return START_NOT_STICKY
+        // Stopped while this start was on its way: the promise to Android is kept now, so the stop is safe.
+        if (stopOnceStarted && startsInFlight == 0) {
+            stopOnceStarted = false
+            stopSelf()
+            return START_NOT_STICKY
+        }
         val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, 0) ?: 0
         val data = intent?.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
         if (resultCode == 0 || data == null) {
@@ -161,6 +168,10 @@ class PlaybackCaptureService : Service() {
         private const val EXTRA_RESULT_CODE = "resultCode"
         private const val EXTRA_RESULT_DATA = "resultData"
 
+        // Main thread only: starts Android has accepted and not yet delivered, and whether a stop is waiting for them.
+        private var startsInFlight = 0
+        private var stopOnceStarted = false
+
         /** True when the service was started; false when Android refused (the refusal is logged). */
         fun start(
             context: Context,
@@ -172,11 +183,22 @@ class PlaybackCaptureService : Service() {
                     .putExtra(EXTRA_RESULT_CODE, resultCode)
                     .putExtra(EXTRA_RESULT_DATA, data)
             return runCatching { context.startForegroundService(intent) }
-                .onFailure { RingLog.note(TAG, "start refused: $it") }
+                .onSuccess {
+                    startsInFlight++
+                    stopOnceStarted = false
+                }.onFailure { RingLog.note(TAG, "start refused: $it") }
                 .isSuccess
         }
 
+        /**
+         * Stops the capture. Android kills an app that stops a service which still owes startForeground, so a stop
+         * that overtakes a start waits for it ([onStartCommand]).
+         */
         fun stop(context: Context) {
+            if (startsInFlight > 0) {
+                stopOnceStarted = true
+                return
+            }
             context.stopService(Intent(context, PlaybackCaptureService::class.java))
         }
     }

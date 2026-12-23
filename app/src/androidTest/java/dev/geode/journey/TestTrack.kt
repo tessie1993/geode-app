@@ -1,8 +1,10 @@
 package dev.geode.journey
 
 import android.content.ComponentName
+import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
+import android.provider.MediaStore
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -29,6 +31,7 @@ object TestTrack {
     private const val TONE_HZ = 440.0
     private const val HEADER_BYTES = 44
     private const val AMPLITUDE = 8_000.0
+    private const val LIBRARY_FILE = "Journey tone.wav"
 
     private fun ascii(tag: String) = tag.toByteArray(Charsets.US_ASCII)
 
@@ -59,6 +62,33 @@ object TestTrack {
         file.writeBytes(buf.array())
         return Uri.fromFile(file)
     }
+
+    /** The tone as a song on the phone (`Music/Journey tone.wav`), for a library that is not empty. */
+    fun addToLibrary(seconds: Double) {
+        val resolver = ApplicationProvider.getApplicationContext<Context>().contentResolver
+        val values =
+            ContentValues().apply {
+                put(MediaStore.Audio.Media.DISPLAY_NAME, LIBRARY_FILE)
+                put(MediaStore.Audio.Media.MIME_TYPE, "audio/x-wav")
+                put(MediaStore.Audio.Media.RELATIVE_PATH, "Music/")
+                put(MediaStore.Audio.Media.IS_PENDING, 1)
+            }
+        val uri = checkNotNull(resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values))
+        inLibrary = uri
+        checkNotNull(resolver.openOutputStream(uri)).use { out ->
+            checkNotNull(resolver.openInputStream(write(seconds))).use { it.copyTo(out) }
+        }
+        // No longer pending: Android reads its length and tags, and other apps see it.
+        resolver.update(uri, ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }, null, null)
+    }
+
+    /** Takes [addToLibrary]'s song away again, if there is one. */
+    fun removeFromLibrary() {
+        inLibrary?.let { ApplicationProvider.getApplicationContext<Context>().contentResolver.delete(it, null, null) }
+        inLibrary = null
+    }
+
+    private var inLibrary: Uri? = null
 
     fun mediaItem(uri: Uri): MediaItem =
         MediaItem

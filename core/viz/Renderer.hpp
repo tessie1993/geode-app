@@ -714,11 +714,15 @@ private:
     CameraPose stillPose_{};
     float stillYaw_ = 0.0f;
     float stillPitch_ = 0.0f;
+    float stillMarch_ = 1.0f;
+    bool stillPostFx_ = true;
+    // The last drawn frame carried the UI blur, so it is not the picture once the blur is off.
+    bool stillBlurred_ = false;
     std::remove_cvref_t<decltype(std::declval<const TouchField&>().points())> stillTouch_{};
     // Hands the scene this frame's clock step and scale, then steps it.
     void updateScene(Scene& scene, const GeodeSoundFrame& sound, float dt);
     bool stillRepeats(const Scene& scene, const SceneParams& p, float wallDt, bool trails, GLuint targetFbo);
-    void noteStillDrawn();
+    void noteStillDrawn(bool blurred);
     // Seconds (the wall step) a request the params do not carry keeps drawing a stopped clock: a new style's
     // build and first load. redrawFrames_ stays the count for "one more frame".
     static constexpr float kRedrawSeconds = 1.0f;

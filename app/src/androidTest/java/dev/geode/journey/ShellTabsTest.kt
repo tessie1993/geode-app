@@ -5,7 +5,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
@@ -23,11 +23,10 @@ import org.junit.runner.RunWith
 @HiltAndroidTest
 @RunWith(AndroidJUnit4::class)
 class ShellTabsTest {
-    private val hilt = HiltAndroidRule(this)
     private val compose = createAndroidComposeRule<GeodeGameActivity>()
 
     @get:Rule
-    val rules: RuleChain = RuleChain.outerRule(hilt).around(Onboarded()).around(compose)
+    val rules: RuleChain = RuleChain.outerRule(HiltAndroidRule(this)).around(Onboarded()).aroundApp(compose)
 
     /**
      * Music access, granted up front as a user who said yes would have: the Library tab asks for
@@ -56,7 +55,7 @@ class ShellTabsTest {
         compose.tap("Player")
         compose.awaitEmptyPlayer()
         compose.tap("Sound")
-        compose.awaitNode(hasText("Equalizer"))
+        compose.awaitNode(hasContentDescription("Equalizer"))
 
         // Settings opens from every screen's ⋮ menu. It is a list of fourteen tabs; a tab opens as its page, ‹ › step to the next one
         // and ← returns to the list. The list is lazy, so the waits name the first two tabs: the
@@ -74,7 +73,7 @@ class ShellTabsTest {
 
         // Back returns to the page Settings was opened from, and from there to the song.
         compose.tap("Back")
-        compose.awaitNode(hasText("Equalizer"))
+        compose.awaitNode(hasContentDescription("Equalizer"))
         UiTourTouch.back()
         compose.awaitEmptyPlayer()
     }

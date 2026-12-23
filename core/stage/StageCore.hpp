@@ -61,6 +61,8 @@ public:
     // The frame just drawn goes to the window through the pacer: Done, ContextLost, or BadSurface for any other
     // failure. Blocks until the pacer lets the frame go (Swappy's swap interval, or the window's own back-pressure).
     virtual Outcome swap() = 0;
+    // Waits until the GPU has drawn every frame handed to it.
+    virtual void finishGpu() = 0;
     // No swap holds the next frame back (the frame swapped nothing, or the pacer is not Swappy): the platform's next vsync
     // (Choreographer) is the next frame's turn, and the loop sleeps until it comes (kStageVsync).
     virtual void wakeAtVsync() = 0;
@@ -111,7 +113,8 @@ public:
 
     bool finished() const { return lifecycle_.finished(); }
     // How long the loop may sleep before the next step, in ms: 0 for at once (the next paced frame: its swap does the
-    // waiting), -1 for until a command (or the vsync asked for) comes, else until the lifecycle's deadline.
+    // waiting), -1 for until a command (or the vsync asked for) comes, else until the rest after a stalled frame or the
+    // lifecycle's deadline is over.
     int64_t waitMs(int64_t nowMs) const;
     // The lifecycle asked for more actions than any batch of events can owe: a bug to log, never a hang.
     bool unsettled() const { return unsettled_; }
@@ -131,6 +134,8 @@ public:
 
 private:
     bool paces() const;
+    // What is left of the rest, ns. None for a redraw: the platform waits for that frame.
+    int64_t restLeftNs() const;
     void runActions();
     void acknowledge();
     void answerRedraw();
@@ -148,6 +153,9 @@ private:
     PresentClock clock_;
     // The last paced frame swapped nothing: the next one waits for the vsync asked for (kStageVsync).
     bool vsyncWait_ = false;
+    // Until when the stage leaves the GPU to the screen (restAfterFrameNs), 0 for no rest, and how long the last paced frame took.
+    int64_t restUntilNs_ = 0;
+    int64_t lastFrameNs_ = 0;
     // The one frame budget: derived when the cap or the display mode changes (deriveBudget), then only read.
     FrameBudget budget_;
     bool swapPaces_ = false;

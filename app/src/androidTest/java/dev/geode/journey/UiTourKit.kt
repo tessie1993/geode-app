@@ -9,6 +9,8 @@ import android.graphics.PointF
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import android.view.SurfaceControl
+import android.view.inspector.WindowInspector
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -27,6 +29,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.rules.ActivityScenarioRule
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import androidx.test.services.storage.TestStorage
@@ -34,10 +37,12 @@ import dev.geode.data.GeodePrefsFiles
 import dev.geode.ui.GeodeGameActivity
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicReference
 
 /** The compose rule every tour case runs under. */
 typealias TourRule = AndroidComposeTestRule<ActivityScenarioRule<GeodeGameActivity>, GeodeGameActivity>
@@ -167,13 +172,14 @@ class UiTour(
      * Compose is idled first, then a fixed beat follows. That beat is not waiting on Compose (the
      * compose-ui-testing guidance is right that a sleep is the wrong way to wait for it): it is
      * the GL thread's next frame and the compositor, which Compose's idling cannot see, and the
-     * screenshot is of what the compositor shows.
+     * screenshot is of what the compositor shows. The app's own windows are waited for ([awaitOnScreen]).
      */
     fun screenshot(
         area: String,
         name: String,
     ): String? {
         bounded("waiting for Compose to idle") { runCatching { compose.waitForIdle() } }
+        bounded("waiting for a drawn frame") { awaitOnScreen() }
         SystemClock.sleep(SHOT_SETTLE_MS)
         val n = case.index * CASE_STRIDE + shots++
         val base = "%03d_%s_%s_%s_%s".format(n, slug(area), slug(name), config.orientationTag, config.fontTag)
@@ -189,6 +195,27 @@ class UiTour(
             storage.openOutputFile("$dir/$base.png").use { bitmap.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, it) }
             "$base.png"
         }.getOrNull().also { bitmap.recycle() }
+    }
+
+    /**
+     * Has every window of the app draw once more, and waits until the compositor has those frames. The software
+     * GPU can be seconds behind Compose, and a screenshot taken before it caught up shows the screen before.
+     */
+    private fun awaitOnScreen() {
+        val drawn = AtomicReference(CountDownLatch(0))
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val windows = WindowInspector.getGlobalWindowViews().filter { it.isShown && it.rootSurfaceControl != null }
+            val latch = CountDownLatch(windows.size)
+            for (window in windows) {
+                val frame = SurfaceControl.Transaction().addTransactionCommittedListener(Runnable::run, latch::countDown)
+                if (window.rootSurfaceControl?.applyTransactionOnDraw(frame) != true) latch.countDown()
+                window.invalidate()
+            }
+            drawn.set(latch)
+        }
+        if (!drawn.get().await(ON_SCREEN_LIMIT_MS, TimeUnit.MILLISECONDS)) {
+            Log.w(TAG, "${config.id} ${case.area}: no new frame on screen in $ON_SCREEN_LIMIT_MS ms, the next screenshot may be old")
+        }
     }
 
     /**
@@ -551,6 +578,9 @@ class UiTour(
         const val FIND_TIMEOUT_MS = 6_000L
         private const val POLL_MS = 100L
         private const val SHOT_SETTLE_MS = 500L
+
+        /** How long a screenshot waits for the frame it is to show. */
+        private const val ON_SCREEN_LIMIT_MS = 30_000L
         const val SHORT_SETTLE_MS = 600L
         private const val FOREGROUND_SETTLE_MS = 3_000L
 

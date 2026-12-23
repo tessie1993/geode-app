@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -110,16 +112,6 @@ internal fun FullScreenControls(
     val faded = Modifier.graphicsLayer { this.alpha = alpha.value }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val flat = maxWidth > maxHeight
-        if (shown) {
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(if (flat) SHADE_FLAT else SHADE)
-                    .then(faded)
-                    .background(SHADE_BRUSH),
-            )
-        }
         Row(
             Modifier
                 .align(Alignment.TopCenter)
@@ -144,12 +136,14 @@ internal fun FullScreenControls(
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .shadedBehind(OverVisualDark, SHADE_END) { alpha.value }
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                .then(if (flat) Modifier else Modifier.widthIn(max = COLUMN_MAX)),
+                .then(if (flat) Modifier else Modifier.wrapContentWidth().widthIn(max = COLUMN_MAX)),
         ) {
             if (flat) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { if (shown) Names(state, faded) }
+                    Box(Modifier.weight(1f)) { if (shown) Names(state, faded, styleLines = 2) }
                     Buttons(state, actions, shown, faded, Modifier.width(FLAT_BUTTONS))
                     Spacer(Modifier.weight(1f))
                 }
@@ -180,13 +174,14 @@ internal fun FullScreenControls(
 private fun Names(
     state: FullScreenState,
     modifier: Modifier,
+    styleLines: Int = 1,
 ) {
     Column(modifier.padding(horizontal = ScreenMargin)) {
         Text(
             state.styleName,
             style = MaterialTheme.typography.headlineSmall,
             color = Color.White,
-            maxLines = 1,
+            maxLines = styleLines,
             overflow = TextOverflow.Ellipsis,
         )
         state.song?.let {
@@ -238,7 +233,7 @@ private fun Buttons(
                         Modifier
                             .align(
                                 Alignment.TopEnd,
-                            ).background(OverVisualDark.copy(alpha = 0.68f), CircleShape)
+                            ).background(OverVisualPill, CircleShape)
                             .padding(vertical = 4.dp),
                     )
                 }
@@ -302,7 +297,7 @@ private fun RecordingTime(
     val said = stringResource(R.string.player_recording_for, time)
     Row(
         Modifier
-            .background(OverVisualDark.copy(alpha = 0.68f), CircleShape)
+            .background(OverVisualPill, CircleShape)
             .heightIn(min = 40.dp)
             .padding(horizontal = GeodeSpacing.M)
             .clearAndSetSemantics { contentDescription = said },
@@ -314,10 +309,38 @@ private fun RecordingTime(
     }
 }
 
-private val SHADE = 250.dp
-private val SHADE_FLAT = 190.dp
-private val SHADE_BRUSH =
-    Brush.verticalGradient(listOf(OverVisualDark.copy(alpha = 0f), OverVisualDark.copy(alpha = 0.86f)))
+/**
+ * [color] behind this, so white text on it reads over any frame of the visual: dark enough already where this starts,
+ * however tall its text makes it, [end] at its foot, and fading out above it so no edge shows. [strength] is read as it
+ * draws. Tied to what lies on it and not a height of its own, which long names and large text used to outgrow.
+ */
+private fun Modifier.shadedBehind(
+    color: Color,
+    end: Float,
+    strength: () -> Float,
+): Modifier =
+    drawWithCache {
+        val rise = SHADE_RISE.toPx()
+        val tall = size.height + rise
+        val shade =
+            Brush.verticalGradient(
+                0f to color.copy(alpha = 0f),
+                rise / tall to color.copy(alpha = SHADE_AT_TEXT),
+                1f to color.copy(alpha = end),
+                startY = -rise,
+                endY = size.height,
+            )
+        onDrawBehind {
+            val now = strength()
+            if (now > 0f) drawRect(shade, Offset(0f, -rise), Size(size.width, tall), alpha = now)
+        }
+    }
+
+/** Behind a word or two on the visual itself, with no shade under them: dark enough for small white text on a white frame. */
+internal val OverVisualPill = OverVisualDark.copy(alpha = 0.68f)
+private val SHADE_RISE = 96.dp
+private const val SHADE_AT_TEXT = 0.62f
+private const val SHADE_END = 0.86f
 private val RECORD = 72.dp
 private val COLUMN_MAX = 520.dp
 private val FLAT_BUTTONS = 360.dp

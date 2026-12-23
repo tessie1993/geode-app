@@ -162,4 +162,11 @@ private const val BAND_SHARE = 0.26f
 private val BAND_MIN = 120.dp
 private val BAND_MAX = 280.dp
 private val SCRIM = 110.dp
-private val SCRIM_BRUSH = Brush.verticalGradient(listOf(OverVisualDark.copy(alpha = 0f), OverVisualDark.copy(alpha = 0.8f)))
+
+/** Dark enough where the two lines of text start that they read over a white frame. */
+private val SCRIM_BRUSH =
+    Brush.verticalGradient(
+        0f to OverVisualDark.copy(alpha = 0f),
+        0.4f to OverVisualDark.copy(alpha = 0.62f),
+        1f to OverVisualDark.copy(alpha = 0.86f),
+    )

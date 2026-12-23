@@ -16,6 +16,7 @@
 // occlusion, so at most 95 hollowMap per pixel. The maps are tubes, lattice
 // terms and smooth unions; no noise octaves and no texture. The palette is read five times per pixel before the loop
 // (hollowSetup) and mixed after.
+// The loose bodies add HOLLOW_MOTES (at most 8) closed-form points per pixel, outside the march.
 //
 // THE CONTROLS, read normalized through lib_neon:
 //
@@ -28,7 +29,19 @@
 //   k0 PULSE the emission, k1 TEXTURE the groove's depth, k2 FLOW the bend,
 //   k3 TONE the palette position, k4 BUILD the grooves' glow, k5 SPACE the reach.
 //
-// THE SOUND, heard the way the older families hear it (lib_dive, lib_neon):
+// THE WORLD each style adds (all closed-form of uTime, the sound frame, uCamPos and position, so a
+// re-render of a recording draws the same picture):
+//   hollowMap    the walls, and solid things in them (hollowAdd, material 1 and 2)
+//   hollowSkin   the surface's own light and material: what the music writes on this place
+//   hollowMote   up to HOLLOW_MOTES loose glowing bodies (fish, bees, drops, pulses), drawn
+//                along the ray in front of the wall, no march steps
+//   hollowBack   the far end of the way
+// The shared ear (hollowSetup): kick, snare, hat envelopes; beat, bar and phrase position; section;
+// build-up and drop; chroma and EQ through lib_sound. Every one is times SND_DRIVE, so silence rests.
+// Two rings travel the passage for every style: the kick's runs away from the eye as its envelope
+// falls, the snare's comes toward it.
+//
+// THE SOUND on the walls' bend, heard the way the older families hear it (lib_dive, lib_neon):
 // lib_sound's shaped reads, in hollowSetup(), on the motion only, never on a
 // colour, a brightness or a beat.
 //
@@ -43,7 +56,7 @@
 // No sound band turns it either: the mids' push round the way ahead is gone
 // (owner 2026-11-12, no style spins to the music).
 //
-// What moves on a hit is the reaction matrix, through the params above. uTime
+// The reaction matrix moves the params above; the world's own hits come from the envelopes. uTime
 // stops in silence and SND_DRIVE falls to 0, so everything here comes to rest.
 //
 // The world repeats along z every HOLLOW_PERIOD (16, dividing the rig's 8192),
@@ -86,11 +99,71 @@ vec3 gHollowPal2;
 vec3 gHollowPal3;
 vec3 gHollowPal4;
 
+// A style #defines HOLLOW_MOTES, how many loose bodies its hollowMote draws (at most 8: each is
+// computed once per pixel), before the march include.
+/** The solid thing the last hollowAdd kept: 0 wall, 1 and 2 the style's own. */
+float gHollowMat;
+
+// The shared ear, set by hollowSetup.
+float gKick;
+float gSnare;
+float gHat;
+/** The beat's own thump: 1 on a beat the tracker is sure of, gone within the beat. */
+float gThump;
+/** Beats as one rising number that eases from beat to beat. */
+float gBeats;
+/** Bars, continuous. */
+float gBars;
+float gPhraseN;
+float gPhrasePh;
+float gSection;
+/** 0 at a section's start, 1 two bars in: what a section brings grows with it. */
+float gSecGrow;
+float gBuild;
+/** The kick's and the snare's damped bounce (hollowBounce), taken once: maps read them every step. */
+float gKickBounce;
+float gSnareBounce;
+/** A drop or surge: 1, falling over about two seconds. */
+float gDrop;
+float gTension;
+float gPan;
+float gWidth;
+float gDrive;
+/** The eye, after hollowView. */
+vec3 gEye;
+
 mat2 hollowRot(float a) {
     float c = cos(a);
     float s = sin(a);
     return mat2(c, -s, s, c);
 }
+
+float hollowHash(float n) {
+    n = fract(n * 0.1031);
+    n *= n + 33.33;
+    return fract(n * (n + n));
+}
+
+/** A clock's phase, `k` whole turns per uTime wrap, 0..1. */
+float hollowPhase(float k) {
+    return fract(uTime * (k / 7100.0));
+}
+
+/** A value 0..1 that is held through a phrase and glides to the next one over its last third. */
+float hollowPhrase(float salt) {
+    float a = hollowHash(mod(gPhraseN, 512.0) + salt);
+    float b = hollowHash(mod(gPhraseN + 1.0, 512.0) + salt);
+    return mix(a, b, smoothstep(0.66, 1.0, gPhrasePh));
+}
+
+/** A value 0..1 of this section; a section heard again brings the same one. */
+float hollowSection(float salt) {
+    return hollowHash(gSection * 7.31 + salt);
+}
+
+/** Closer of the two, keeping which solid it was. */
+
+/** A capsule from a to b. */
 
 /** Smooth union of two airs' walls: the smaller distance, rounded where they meet. */
 float hollowSmin(float a, float b, float k) {
@@ -115,15 +188,36 @@ void hollowSetup() {
     gHollowForm = neonForm();
     gHollowFlow = clamp(neonFlow() + 0.5 * neonKnob(2), 0.0, 1.0);
     gHollowChaos = neonChaos();
-    gHollowFar = 14.0 * (1.0 + 0.4 * neonKnob(5));
+    gHollowFar = 12.5 * (1.0 + 0.4 * neonKnob(5));
     gHollowGroove = 0.03 * (1.0 + neonKnob(1));
     gHollowGlow = 1.0 + neonKnob(4);
     gHollowTone = 0.6 * neonKnob(3);
-    gHollowStride = 0.7;
+    gHollowStride = 0.82;
     gHollowBore = 0.3;
     // The sound (see the header): the absolute drive sets how much, the band only the shape.
     float drive = clamp(SND_DRIVE, 0.0, 1.0);
     gHollowSwell = sndShaped(SND_LOW) * drive;
+    gDrive = drive;
+    gKick = sndShaped(clamp(SND_KICK_ENV, 0.0, 1.0)) * drive;
+    gKick = min(gKick * 1.4, 1.0);
+    gSnare = min(sndShaped(clamp(SND_SNARE_ENV, 0.0, 1.0)) * drive * 1.4, 1.0);
+    gHat = min(sndShaped(clamp(SND_HAT_ENV, 0.0, 1.0)) * drive * 1.4, 1.0);
+    gKickBounce = gKick * cos((1.0 - gKick) * 14.0);
+    gSnareBounce = gSnare * cos((1.0 - gSnare) * 14.0);
+    float beatPh = clamp(SND_BEAT_PHASE, 0.0, 1.0);
+    gThump = exp(-5.0 * beatPh) * clamp(SND_BEAT_CONF, 0.0, 1.0) * drive;
+    gBeats = SND_BEAT_COUNT + smoothstep(0.0, 1.0, beatPh);
+    gBars = SND_BAR_COUNT + clamp(SND_BAR_PHASE, 0.0, 1.0);
+    gPhraseN = SND_PHRASE_INDEX;
+    gPhrasePh = clamp(SND_PHRASE_PHASE, 0.0, 1.0);
+    gSection = SND_SECTION_ID;
+    gSecGrow = smoothstep(0.0, 2.0, SND_SECTION_BARS + clamp(SND_BAR_PHASE, 0.0, 1.0));
+    gBuild = clamp(SND_BUILD_UP, 0.0, 1.0) * drive;
+    gDrop = clamp(SND_HELD_SURGE, 0.0, 1.0);
+    gTension = clamp(SND_TENSION, 0.0, 1.0) * drive;
+    gPan = clamp(SND_STEREO_PAN, -1.0, 1.0) * drive;
+    gWidth = clamp(SND_STEREO_WIDTH, 0.0, 1.0) * drive;
+    gHollowTone += 0.35 * hollowSection(2.0) + 0.12 * hollowPhrase(5.0);
     gHollowPal0 = pal(0.0);
     gHollowPal1 = pal(0.25);
     gHollowPal2 = pal(0.5);
@@ -153,6 +247,37 @@ vec3 hollowEye(vec3 ro) {
     if (r > gHollowBore) ro.xy *= gHollowBore / r;
     return ro;
 }
+
+/**
+ * The rig's eye, held in the air, with the passage's own motion on it: a slow weave across the bore, a
+ * glance that moves to somewhere new each phrase and leans with the stereo image, a lunge on the kick.
+ */
+void hollowView(vec2 uv, out vec3 ro, out vec3 rd) {
+    camFly(uv, ro, rd);
+    ro = hollowEye(ro);
+    float a = HOLLOW_TAU * hollowPhase(310.0);
+    ro.xy += gHollowBore * 0.6 * vec2(sin(a), sin(2.0 * a + 1.0) * 0.7);
+    ro.z += 0.16 * gKick + 0.3 * gDrop * gDrop;
+    float yaw = 0.34 * (hollowPhrase(11.0) - 0.5) + 0.1 * gPan;
+    float pitch = 0.26 * (hollowPhrase(23.0) - 0.5);
+    rd.xz = hollowRot(yaw) * rd.xz;
+    rd.yz = hollowRot(pitch) * rd.yz;
+    gEye = ro;
+}
+
+/** The kick's ring at z: it leaves the eye with the hit and runs down the passage as the envelope falls. */
+float hollowKickRing(float z) {
+    float d = max(1.0 - 1.4 * abs(z - gEye.z - mix(0.6, 9.0, 1.0 - gKick)), 0.0);
+    return d * d * smoothstep(0.0, 0.25, gKick);
+}
+
+/** The snare's ring at z: it starts far off and runs back to the eye. */
+float hollowSnareRing(float z) {
+    float d = max(1.0 - 2.2 * abs(z - gEye.z - mix(0.8, 7.0, gSnare)), 0.0);
+    return d * d * smoothstep(0.0, 0.25, gSnare);
+}
+
+/** The colour of pitch class pc, as bright as that note sounds now. */
 
 float hollowDither() {
     vec2 f = gl_FragCoord.xy;

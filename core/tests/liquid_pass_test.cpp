@@ -326,6 +326,20 @@ void trailsWriteOneTargetAndShowIt() {
     check(fake::gl.textures.empty() && fake::gl.fbos.empty() && fake::gl.programs.empty(), "release leaves nothing behind");
 }
 
+void aWorldsEchoStartsFromTheWorld() {
+    liquid::LiquidPass pass;
+    check(build(pass, true) && pass.ensure(kW, kH, false), "the pass and Trails' targets are made");
+    liquid::LiquidPass::Frame f = trailsFrame();
+    f.echoKeep = 0.9f;
+    f.echoHue = 0.01f;
+    pass.run(f);
+    check(fake::uniform("uEchoKeep") == 0.0f && fake::uniform("uInject") == 1.0f, "the first frame is the world alone");
+    pass.run(f);
+    check(fake::uniform("uEchoKeep") == 0.9f && fake::uniform("uEchoHue") == 0.01f, "then its echo runs");
+    pass.run(trailsFrame());
+    check(fake::uniform("uEchoKeep") == 0.0f, "a style with no echo of its own runs the plain Trails");
+}
+
 void liquidModeKeepsItsDisplayAndTradingKeepsTheLiquid() {
     liquid::LiquidPass pass;
     check(build(pass, true), "the pass builds");
@@ -379,6 +393,7 @@ void aDriverThatWillNotMixFormatsFallsBackToRgba8() {
 
 int main() {
     trailsWriteOneTargetAndShowIt();
+    aWorldsEchoStartsFromTheWorld();
     liquidModeKeepsItsDisplayAndTradingKeepsTheLiquid();
     aDriverThatWillNotMixFormatsFallsBackToRgba8();
     if (failures > 0) {

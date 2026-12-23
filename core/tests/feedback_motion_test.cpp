@@ -13,9 +13,11 @@
 #include <initializer_list>
 
 #include "viz/liquid/FeedbackMotion.hpp"
+#include "viz/liquid/WorldEcho.hpp"
 
 using namespace geode::viz::liquid::motion;
 namespace liquid = geode::viz::liquid;
+namespace echo = geode::viz::liquid::echo;
 
 namespace {
 
@@ -358,6 +360,48 @@ void trailsAreStillInSilence() {
     }
 }
 
+// The shader worlds' own echoes (WorldEcho.hpp).
+void worldEchoesFollowTheMusic() {
+    check(echo::find("plasma") == nullptr, "a style with no echo of its own keeps the plain Trails");
+    for (const echo::WorldEcho& e : echo::kWorldEchoes) {
+        check(echo::find(e.id) == &e, "each world is listed once");
+        check(e.hold > 0.0f, "each echo fades");
+        for (int state = GEODE_SECTION_INTRO; state <= GEODE_SECTION_OUTRO; ++state) {
+            GeodeSoundFrame s = playing(3.0f, 1.0f);
+            s.midAtt = 3.0f;
+            s.trebleAtt = 3.0f;
+            s.sectionState = static_cast<float>(state);
+            s.sectionBars = 6.0f;
+            const Motion m = echo::motionFor(e, {}, s, 7.0f, false);
+            const Motion same = sanitize(m);
+            check(m.zoom == same.zoom && m.rot == same.rot && m.warp == same.warp, "the loudest echo is inside the limits");
+            GeodeSoundFrame quiet = s;
+            quiet.presence = 0.0f;
+            const Motion still = echo::motionFor(e, {}, quiet, 7.0f, false);
+            check(still.zoom == 1.0f && still.rot == 0.0f && still.warp == 0.0f, "silence stops the echo");
+            check(echo::hueFor(e, quiet, 0.016f) == 0.0f, "and its colours");
+        }
+        GeodeSoundFrame build = playing(1.0f, 1.0f);
+        build.sectionState = GEODE_SECTION_BUILD;
+        const float first = std::log2(echo::motionFor(e, {}, build, 0.0f, false).zoom);
+        build.sectionBars = 3.0f;
+        const float later = std::log2(echo::motionFor(e, {}, build, 0.0f, false).zoom);
+        check(std::fabs(later) > std::fabs(first), "a build winds the stream up bar by bar");
+        const float calm = std::log2(echo::motionFor(e, {}, build, 0.0f, true).zoom);
+        check(std::fabs(calm) < std::fabs(later), "reduced motion calms it");
+        const float second60 = std::pow(echo::keepFor(e, 0.5f, build, 1.0f / 60.0f), 60.0f);
+        const float second30 = std::pow(echo::keepFor(e, 0.5f, build, 1.0f / 30.0f), 30.0f);
+        check(near(second60, second30, 1e-3f), "the echo fades alike at 30 and 60 fps");
+        check(echo::keepFor(e, 0.5f, build, 0.016f) > echo::keepFor(e, 0.5f, playing(1.0f), 0.016f), "a build lengthens it");
+        check(echo::keepFor(e, 1.0f, build, 0.016f) > echo::keepFor(e, 0.0f, build, 0.016f), "Trail length lengthens it");
+    }
+    TrailAsk ask;
+    ask.trailWarp = 0.5f;
+    const echo::WorldEcho& e = echo::kWorldEchoes[0];
+    check(echo::motionFor(e, ask, playing(1.0f), 0.0f, false).warp > echo::motionFor(e, {}, playing(1.0f), 0.0f, false).warp,
+          "the user's Trail warp adds to the world's own");
+}
+
 // The old liquid_frag back-trace (before lib_feedback): rotate by -twist about the vanishing point in
 // centred units (x times the aspect, y up) and divide by the scale.
 Uv oldLiquidBackTrace(const liquid::DiveFrame& d, Uv uv, float aspect) {
@@ -498,6 +542,7 @@ int main() {
     mirrorFoldReflectsTheEdges();
     trailsKeepTheirOwnMotion();
     trailsAreStillInSilence();
+    worldEchoesFollowTheMusic();
     liquidDiveIsTheFeedbackTransform();
     derivedTermsMatchThePerSampleFormula();
     passFlagsLeaveOutOnlyWhatChangesNothing();

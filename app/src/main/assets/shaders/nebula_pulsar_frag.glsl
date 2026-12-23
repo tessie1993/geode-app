@@ -13,261 +13,566 @@ out vec4 fragColor;
 //#include lib_scene_grade
 //#include lib_nebula
 
-// Nebula Pulsar: a young neutron star at the heart of its wind nebula, now a
-// body in space you circle. Twin jets of blue synchrotron light shoot out
-// along its spin axis as real cones of glowing gas, knotted and widening as
-// they go; a glowing torus of hot, dusty gas girdles the star at right angles
-// to them, its inner rim lit by the star and its far side shadowed by its own
-// dust; a faint cage of warm filament sheets fills the sphere around; the star
-// itself is a hard white point with a halo.
+// Nebula Pulsar: a neutron star that keeps growing into other solids, over a sea of its own magnetism,
+// drawn as op art.
 //
-// Volume-marched, like the family's other 3D clouds (nebVolEmit, front to
-// back). The spin axis leans 0.42 rad off +y and precesses a few degrees over
-// a minute or so - motion inside the scene. The torus is built in the jets'
-// own frame (distance to the axis, distance along it), so it always sits
-// square to them, and its tilt toward the eye now comes from the geometry and
-// the orbit, not from a squashed ellipse.
+// Fractal family: the Mandelbulb, its power a real number.
 //
-// ---- camera -----------------------------------------------------------------
+// The star is a Mandelbulb folded into five rays about its pole (puStar), tumbling, so it
+// has no front. Its power is a real number and never rests: the body melts from bud to
+// horned solid to blossom to coral with no cut anywhere.
 //
-// The shared rig, object-centred: camAround at PU_CAM_R, one turn per 1024
-// world units of travel (CAM_SPIN_UNIT), so the rig's 8192 wrap is a whole
-// number of turns and never shows. Nothing in the world depends on z or on
-// travel, so there is no other wrap to fit. The dolly can pull the eye in to
-// 0.65 * PU_CAM_R = 2.47, outside the PU_BOUND sphere the march runs in, so
-// the eye never starts inside the gas and never meets the star.
+// Under it the field is made visible: stripes of equal strength on a swelling sea
+// (puField), pinched where ropes of plasma go in. Three ropes, no two alike: a fat cable
+// out of the star's crown, a slack cage on its other side, a great thin braid arching up
+// out of the sea behind. On the shore in front turn a striped trefoil knot and a fallen halo.
+// In the sky its pulses go out as rings, and where a lighthouse beam crosses them every
+// ring changes to its opposite colour.
 //
 // ---- audio ------------------------------------------------------------------
 //
-// As in the flat style: each beat (SND_KICK_ENV) FIRES A PULSE UP BOTH JETS:
-// a bright knot leaves the star at the beat and races outward along the cones
-// as the beat's envelope falls, fading as it goes. It brightens only the gas
-// of the jet where it is, never the frame. Knots in the jets stream outward on
-// uFlowTime, so loud passages run them faster. Bass (sndShaped(SND_LOW))
-// thickens the torus. The hats twinkle the field stars. The key turns the
-// jets' hue. Overall level follows SND_INTENSITY gently.
+//   notes    move the star's power: it regrows as another solid
+//   kick     the star swells and a pulse goes out, over the sky, the sea and along the ropes
+//   snare    the beams jump on; the ropes' strands twang
+//   bass     the sea heaves
+//   mids     turn the fractal's inner angles (its lobes slide); ropes open to cages
+//   hats     the strands' edges and the star's ridges flicker
+//   build    the star folds itself into a bud, the ropes wind up tight, stripes crowd in
+//   drop     it bursts into full blossom and its ropes are torn off as halos turning round it
+//   bars     in a build, each bar melts the star to a simpler solid in other inks, the rings are drawn back in
+//   section  the inks
 //
-// ---- macros and knobs -------------------------------------------------------
+// ---- the six knobs ----------------------------------------------------------
 //
-// Speed is already in uTime and uFlowTime (nebTime, nebFlow): the knots'
-// streaming and the precession. Complexity: uMorph adds octaves to the torus
-// and the cage (nebVolOctaves, at most four). Chaos: uWarp/uTurbulence curl
-// the whole nebula through nebWarp3, bending the jets; uTwist via view().
-// Colour: jets, torus and filaments from pal(). Energy: uIntensity scales the
-// beat pulse and the torus swell (nebEnergy). Space: the rig.
+//   0 PULSE    Star beat        how hard the star swells and the rings jump
+//   1 TEXTURE  Fold detail      a smooth solid .. carved, pored and jewelled
+//   2 FLOW     Field storm      calm stripes and tight ropes .. swirling sea and wild cages
+//   3 TONE     Inks             turns the hues; the star from enamel to black mirror
+//   4 BUILD    Star shape       bud .. horned .. blossom .. coral (the bulb's power)
+//   5 SPACE    Star size        a far small star on a wide sea .. a giant overhead
 //
-// Knobs (uKnob, exactly 0.5 = the tuned look): k0 PULSE the beat knot's
-// brightness, k1 TEXTURE the noise scale of the torus and cage, k2 FLOW how
-// far the beat's knot races out, k3 TONE the jets' hue, k4 BUILD the torus
-// glow, k5 SPACE the jets' reach.
-//
-// ---- why the march is safe --------------------------------------------------
-//
-// There is no distance estimate to get wrong: the gas is a participating
-// medium sampled at bounded steps (nebVolDt, growing with depth, lengthened
-// when Detail is short), inside one ray-sphere bound (nebSphere), in one loop
-// bounded by NEB_VOL_MAX and broken on uSteps. The only surface is the star,
-// an exact ray-sphere test that ends the march where it is hit. Every density
-// is a smooth falloff times noise in 0..1, so no step can blow up.
+// Speed is in uTime (drift, winding, the sky's pulses). Complexity (uMorph) folds the
+// star once more and adds strands. Chaos (uWarp, uTurbulence) shears the field and
+// loosens its folds. Energy scales the reactions. Fractal raises its power and
+// folds it finer. Spawn, Life and the layers grow more stars.
 
-#define PU_CAM_R 3.8
-/** The sphere every piece of gas lives in, world units. */
-#define PU_BOUND 1.95
-/** The neutron star's radius. */
-#define PU_STAR_R 0.035
-/** The torus's major radius. */
-#define PU_RING_R 0.42
+#define PU_STEPS 84
+#define PU_FAR 22.0
+#define PU_SEA -1.55
+#define PU_BULB 7
 
 float gT;
-float gFlow;
-float gOct;
-float gTex;
-float gReach;
-float gPulsePos;
-float gPulse;
-float gTorusW;
-/** The spin axis and two unit vectors across it. */
-vec3 gAxis;
-vec3 gAcrossU;
-vec3 gAcrossV;
+float gKey;
+float gKick;
+float gBeat;
+float gBuild;
+float gDrop;
+float gCage;     // 0 cable .. 1 cage
+float gStrands;
+float gGirth;
+float gHeave;
+float gShear;
+float gTwang;
+float gPower;    // the bulb's
+vec2 gTurn;      // its inner angles
+int gBulb;
+float gSwell;
+float gRay;      // how far its rays have turned
+float gMirror;
+float gRush;     // rings drawn back in by the build, whole ones
+mat2 gLand;      // the shore goes part of the way round with the eye
+float gFine;     // inlay lines to the fold
+vec3 gStar;      // the star's middle
+mat2 gLook;
+mat2 gNod;
+vec3 gAim;       // from the eye to the star, and across
+vec3 gSide;
+vec3 gUp;
 
-/** The torus's smooth envelope at (distance to axis c, distance along it s): no noise, for the light tap. */
-float torusShape(float c, float s) {
-    vec2 d = vec2(c - PU_RING_R, s * 1.35);
-    return exp(-dot(d, d) / (gTorusW * gTorusW));
-}
+// what the last map() found
+float gWhat;     // 0 sea, 1 strand, 2 bead, 3 star, 4 knot, 5 fallen halo
+float gId;
+float gLen;      // along the rope, radians
+float gPhi;      // the field under the point
+float gSec;
+vec4 gTrap;      // the star's orbit
 
 /**
- * What the field holds at a point (lib_nebula_field): the torus's dust (its density here) and its
- * envelope, the light reaching it from the star, the jets' envelope, knots, beat pulse and halo, the
- * squared radius (the wind nebula), the filament cage's sheet and mask, and the distance across the axis.
+ * A rope along a circle of radius R in the local plane (u across, y up, v through), centred at the
+ * origin of q: the distance to its nearest strand, and to the bead running along it.
  */
-struct NebHit {
-    float dens;
-    float tor;
-    float lit;
-    float jetEnv;
-    float knots;
-    float pulse;
-    float halo;
-    float r2;
-    float sheet;
-    float cageMask;
-    float c;
-};
-
-NebHit nebMap(vec3 p, float oct) {
-    NebHit h;
-    vec3 q = nebWarp3(p, gT);
-    h.r2 = dot(q, q);
-
-    // The jets' frame: s along the axis, c across it.
-    float s = dot(q, gAxis);
-    float sa = abs(s);
-    vec3 across = q - gAxis * s;
-    float c = length(across);
-    h.c = c;
-
-    // Jets: a cone, knotted, fading with distance from the star.
-    float width = 0.03 + 0.085 * sa;
-    float core = exp(-(c * c) / (width * width));
-    float reachFade = 1.0 - smoothstep(0.7 * gReach, gReach, sa);
-    h.jetEnv = core * exp(-sa * 1.5) * smoothstep(0.03, 0.09, sa) * reachFade;
-    h.knots = 0.0;
-    h.pulse = 0.0;
-    h.halo = 0.0;
-    if (h.jetEnv > 0.004) {
-        float side = step(0.0, s) * 5.0;
-        h.knots = nebValue3(vec3(sa * 7.0 - gFlow * 0.6 - gT * 0.15,
-                                 dot(across, gAcrossU) / width * 0.8,
-                                 dot(across, gAcrossV) / width * 0.8 + side));
-        float pulseD = (sa - gPulsePos) / 0.08;
-        h.pulse = exp(-pulseD * pulseD) * gPulse * reachFade;
-        // The knot's wider glow just around the cone.
-        h.halo = exp(-(c * c) / (9.0 * width * width));
-    }
-
-    // The torus, square to the jets, lit from the star at its centre.
-    h.tor = torusShape(c, s);
-    h.dens = 0.0;
-    h.lit = 0.0;
-    if (h.tor > 0.01) {
-        float tex = nebFbm3(q * (4.5 * gTex) + vec3(gT * 0.02, 0.0, 0.0), oct);
-        h.dens = h.tor * (0.45 + 0.9 * tex);
-        // One tap toward the star: the dust between it and this sample.
-        vec3 inward = q - normalize(q) * 0.09;
-        float sIn = dot(inward, gAxis);
-        h.lit = nebLightTap(torusShape(length(inward - gAxis * sIn), sIn), 1.6);
-    }
-
-    // The filament cage: thin sheets of warm gas, faint, round the star.
-    h.cageMask = exp(-sqrt(h.r2) * 1.6) * (1.0 - smoothstep(1.5, PU_BOUND, sqrt(h.r2)));
-    h.sheet = 0.0;
-    if (h.cageMask > 0.02) {
-        float n = nebFbm3(q * (1.9 * gTex) + vec3(3.1, 7.7, 1.3), min(oct, 3.0));
-        h.sheet = pow(max(1.0 - abs(2.0 * n - 1.0) * 3.0, 0.0), 2.0);
-    }
-    return h;
+float puRope(vec3 q, float R, float id, float thick, float strands, out float bead) {
+    float rho = length(q.xy);
+    float a = rho > 1e-4 ? atan(q.y, q.x) : 0.0;
+    vec2 s = vec2(rho - R, q.z);
+    float r = length(s);
+    bead = 1e3;
+    float open = thick * (0.16 + 0.62 * gCage * (0.55 + 0.45 * cos(2.0 * (a - 1.5707963))));
+    float bound = open + 0.20;
+    gLen = a;
+    if (r > bound + 0.4) return r - bound;
+    // The bead: one a beat from foot to foot; on a whole ring, round and round.
+    float span = mix(NEB_PI, NEB_TAU, gDrop);
+    float at = gBeat * span;
+    float da = a - at;
+    da -= NEB_TAU * floor(da / NEB_TAU + 0.5);
+    float bulge = exp(-da * da * R * R * 9.0) * gKick;
+    open *= 1.0 + 0.9 * bulge;
+    bead = length(vec2(r, da * R)) - (0.05 + 0.17 * gKick) * thick;
+    float wind = 2.0 + floor(4.0 * id);
+    float ph = r > 1e-5 ? atan(s.y, s.x) : 0.0;
+    float seg = NEB_TAU / strands;
+    float w = ph + wind * a + gT * (0.6 + 0.5 * id) + 4.0 * gBuild * sin(a) + 0.25 * gTwang * sin(a * 9.0);
+    w -= seg * floor(w / seg + 0.5);
+    float g = (0.052 + 0.03 * (1.0 - gCage)) * gGirth * thick * (1.0 + 0.8 * bulge);
+    gSec = w / seg;
+    // Strands wound steeply stand closer than their cross-section says.
+    float slope = (wind + 4.0 * gBuild + 2.0 * gTwang) * max(open, 0.6 * r) / max(R, 0.5);
+    return (length(vec2(r * cos(w) - open, r * sin(w))) - g) / sqrt(1.0 + slope * slope);
 }
 
-//#include lib_nebula_field
+/** The star at p, in its own space: a bulb of radius about 1.15 with a mirror through x = 0. */
+float puStar(vec3 p) {
+    float far = length(p) - 1.32;
+    if (far > 0.25) return far;
+    // Folded into one of ten half wedges about its pole: the whole body is a five-rayed solid, never a front and a back.
+    float turn = atan(p.y, p.x) + gRay;
+    float wedge = NEB_TAU / 5.0;
+    turn = abs(turn - wedge * floor(turn / wedge + 0.5));
+    vec3 c = vec3(length(p.xy) * vec2(cos(turn), sin(turn)), p.z);
+    vec3 z = c;
+    float dr = 1.0;
+    float r = length(z);
+    vec4 trap = vec4(1e3);
+    for (int i = 0; i < PU_BULB; i++) {
+        if (i >= gBulb || r > 2.0) break;
+        float th = acos(clamp(z.z / max(r, 1e-6), -1.0, 1.0));
+        // The turn counted from the mirror: any power is then whole, and everything comes in pairs.
+        float ph = abs(z.x) + abs(z.y) > 0.0 ? abs(atan(z.y, z.x)) : 0.0;
+        float zr = pow(max(r, 1e-6), gPower - 1.0);
+        dr = zr * gPower * dr + 1.0;
+        zr *= r;
+        th = th * gPower + gTurn.x;
+        ph = ph * gPower + gTurn.y;
+        z = zr * vec3(sin(th) * cos(ph), sin(th) * sin(ph), cos(th)) + c;
+        r = length(z);
+        trap = min(trap, vec4(abs(z), r));
+    }
+    gTrap = trap;
+    return 0.42 * log(max(r, 1e-6)) * r / dr;
+}
+
+/** The field's strength at sea point g, and the height it pushes it to. */
+vec2 puField(vec2 g) {
+    g += gShear * vec2(sin(g.y * 0.9 + gT * 0.3), sin(g.x * 1.1 - gT * 0.26));
+    float phi = 0.42 * sin(g.x * 0.83 + gT * 0.13) * sin(g.y * 0.39 + 0.6) + 0.25 * sin(g.x * 0.37 - g.y * 0.785 + gT * 0.21);
+    // Two poles where the great braid goes in, and the star's own shadow drawing the stripes to it.
+    vec2 p1 = g - vec2(-2.7, 2.6);
+    vec2 p2 = g - vec2(3.3, 2.6);
+    float e1 = exp(-dot(p1, p1) * 0.7);
+    float e2 = exp(-dot(p2, p2) * 0.7);
+    float r = length(g - gStar.xz);
+    float e3 = exp(-r * r * 0.35);
+    phi += 1.5 * (e1 - e2) + 0.9 * e3;
+    float wave = sin(r * 3.2 - 6.2831853 * gBeat) * exp(-r * 0.35) * gKick;
+    return vec2(phi, e1 + e2 - 0.45 * e3 + 0.22 * wave);
+}
+
+float puSea(vec2 g) {
+    vec2 f = puField(g);
+    gPhi = f.x;
+    float crest = 0.5 + 0.5 * cos(NEB_TAU * (f.x * 3.2 - gT * 0.22));
+    return PU_SEA + gHeave * 0.55 * f.y + 0.065 * crest * (0.6 + max(f.y, 0.0));
+}
+
+/** On the shore: a trefoil knot, and a halo fallen on its edge. */
+float puShore(vec3 p) {
+    p.xz = gLand * p.xz;
+    vec3 q = p - vec3(-0.80, PU_SEA - 0.12, -2.35);
+    float d = length(q - vec3(0.0, 0.92, 0.0)) - 0.62;
+    gWhat = 4.0;
+    if (d < 0.2) {
+        // A trefoil: one cord through itself, standing on nothing.
+        q.y -= 0.92 + 0.05 * sin(gT * 0.9) + 0.04 * gKick;
+        q.yz = nebRot(1.25 + 0.4 * sin(gT * 0.37)) * q.yz;
+        q.xz = nebRot(0.5 * gT + 0.8 * gTwang) * q.xz;
+        float a = atan(q.z, q.x);
+        vec2 s = nebRot(1.5 * a) * vec2(length(q.xz) - 0.30, q.y);
+        s.x = abs(s.x) - 0.135;
+        d = (length(s) - 0.060 * (1.0 + 0.35 * sin(3.0 * a + gT))) * 0.6;
+        gLen = a;
+    }
+    vec3 h = p - vec3(0.80, PU_SEA + 0.18, -2.1);
+    float e = length(h) - 0.85;
+    if (e < 0.2) {
+        h.xz = nebRot(0.7) * h.xz;
+        h.yz = nebRot(0.42) * h.yz;
+        h.xy = nebRot(0.12 * gT) * h.xy;
+        float r = length(h.xy);
+        float a = atan(h.y, h.x);
+        // A flat hoop, pierced and toothed; a bite is out of it.
+        float cell = fract(a * 16.0 / NEB_TAU) - 0.5;
+        float hoop = max(abs(r - 0.56) - 0.13 - 0.03 * cos(a * 32.0), abs(h.z) - 0.045 + 0.02 * abs(r - 0.56) / 0.13);
+        hoop = max(hoop, 0.055 - length(vec2(cell * 0.22, r - 0.56)));
+        hoop = max(hoop, 0.16 - length(h.xy - vec2(0.55, 0.0)));
+        e = hoop * 0.75;
+        if (e < d) gLen = a;
+    }
+    if (e < d) {
+        d = e;
+        gWhat = 5.0;
+    }
+    return d;
+}
+
+/** The sea, the star, its ropes and the shore; copies grown by lib_grow are of the star alone. */
+float puWorld(vec3 p, bool alone) {
+    vec3 s = p - gStar;
+    s.xz = gLook * s.xz;
+    s.yz = gNod * s.yz;
+    float d = puStar(s / gSwell) * gSwell;
+    gWhat = 3.0;
+    if (alone) return d;
+    float up = p.y - PU_SEA - 0.8 * gHeave - 0.1;
+    float gd = up > 0.35 ? up : (p.y - puSea(p.xz)) * 0.55;
+    if (gd < d) {
+        d = gd;
+        gWhat = 0.0;
+    }
+    float keep = 0.0;
+    float ks = 0.0;
+    for (int i = min(int(uSpawn), 0); i < 3; i++) {
+        if (i < 0) continue;
+        vec3 q;
+        float R;
+        float thick;
+        float id;
+        float strands;
+        if (i == 0) {
+            // The cable: out of the crown, over to the left and in at the chin; torn off, a halo.
+            q = p - gStar - vec3(-1.02, 0.05, 0.62) * gSwell * (1.0 - gDrop);
+            q.xz = nebRot(0.35 * sin(gT * 0.21) + 1.1 * gDrop * sin(gT * 0.5)) * q.xz;
+            q.yz = nebRot(gDrop * (1.1 + 0.4 * gT)) * q.yz;
+            R = mix(1.05, 1.62, gDrop) * gSwell;
+            thick = 0.62 + 0.45 * sndChroma(0.0);
+            id = 0.2;
+            strands = gStrands - 1.0;
+        } else if (i == 1) {
+            q = p - gStar - vec3(0.86, -0.12, 0.55) * gSwell * (1.0 - gDrop);
+            q.xz = nebRot(-0.5 + 0.3 * sin(gT * 0.17 + 2.0)) * q.xz;
+            q.yz = nebRot(0.3 - gDrop * (0.7 + 0.31 * gT)) * q.yz;
+            R = mix(0.78, 2.05, gDrop) * gSwell;
+            thick = 0.42 + 0.35 * sndChroma(7.0);
+            id = 0.62;
+            strands = gStrands + 2.0;
+        } else {
+            q = p - vec3(0.3, PU_SEA - 0.2 + 1.0 * gDrop, 2.6);
+            q.xz = nebRot(0.12 * sin(gT * 0.13)) * q.xz;
+            R = 3.0;
+            thick = 0.9 + 0.5 * sndChroma(4.0);
+            id = 0.9;
+            strands = gStrands;
+        }
+        float bead;
+        float e = puRope(q, R, id, thick, strands, bead);
+        float l = gLen;
+        if (e < d) {
+            d = e;
+            gWhat = 1.0;
+            gId = id;
+            keep = l;
+            ks = gSec;
+        }
+        if (bead < d && gKick > 0.02) {
+            d = bead;
+            gWhat = 2.0;
+            gId = id;
+        }
+    }
+    float what = gWhat;
+    float e = puShore(p);
+    if (e < d) return e;
+    gWhat = what;
+    gLen = keep;
+    gSec = ks;
+    return d;
+}
+
+/** The world with lib_grow's twin, layers and births, one map call in a loop. */
+float puMap(vec3 p) {
+    bool idle = growIdle();
+    vec3 q = p;
+    float k = 1.0;
+    if (!idle) {
+        growFrame();
+        k = growOpen(p, 0.18);
+        vec3 c = growCentre();
+        q = c + growOpened(p - c, k);
+        q.y = p.y;
+    }
+    float d = 1e3;
+    vec4 c = vec4(0.0);
+    float s = 0.0;
+    vec4 trap = vec4(1.0);
+    for (int i = min(int(uSpawn), 0); i < 6; i++) {
+        if (i < 0 || i == 2 || (i == 1 && !(uSpawn > 0.0)) || (i > 2 && !growBorn(i - 3))) continue;
+        float e = puWorld(i == 0 ? q : (i == 1 ? q - growSpawnShift(vec3(0.0, 0.0, 1.0), 2.0) : growBirthAt(i - 3, p)), i > 0);
+        if (i == 0) {
+            e *= k;
+        }
+        if (i > 2) e = growBirthDist(e);
+        if (i > 0) e = growClearEye(e, p, 0.8);
+        if (e < d) {
+            d = e;
+            c = vec4(gWhat, gId, gLen, gPhi);
+            s = gSec;
+            trap = gTrap;
+        }
+    }
+    gWhat = c.x;
+    gId = c.y;
+    gLen = c.z;
+    gPhi = c.w;
+    gSec = s;
+    gTrap = trap;
+    return growClearEye(d, p, 0.30);
+}
+
+vec3 puInk(float t) {
+    vec3 c = clamp(pal(t + gKey), 0.0, 1.0);
+    return mix(c, vec3(1.0, 0.95, 0.88), 0.06 + 0.12 * (1.0 - dot(c, vec3(0.3, 0.6, 0.1))));
+}
+
+/** The sky: the far star's pulses as rings, the beams that turn each ring to its opposite. */
+vec3 puSky(vec3 d) {
+    vec2 q = vec2(dot(d, gSide), dot(d, gUp)) / max(dot(d, gAim), 0.12);
+    q = growBackdrop2(q, 0.10);
+    q += 0.09 * sin(q.yx * 4.0 + vec2(gT * 0.7, -gT * 0.6) + 1.5 * sin(q * 3.0 + gT * 0.4)) * smoothstep(0.15, 0.7, length(q));
+    float r = length(q);
+    float a = r > 1e-4 ? atan(q.y, q.x) : 0.0;
+    vec3 cream = vec3(1.0, 0.94, 0.84);
+    vec3 hot = puInk(0.985);
+    vec3 blue = puInk(0.34) * vec3(0.55, 0.62, 0.85);
+    vec3 sea = puInk(0.47);
+    // Rings crowd outward from the star, the waveform riding on them.
+    float lr = log(max(r, 1e-3));
+    float phase = 3.1 * lr - gT * 0.35 - 0.30 * gKick + gRush + 0.05 * sndWave(abs(a) / NEB_PI) * smoothstep(0.1, 0.5, r);
+    float w = clamp(fwidth(lr) * 3.1, 1e-4, 0.5);
+    float ring = smoothstep(-w, w, abs(fract(phase) - 0.5) - 0.25);
+    float turn = gT * 0.35 + 0.35 * gTwang + 1.2 * r * (0.3 + gBuild);
+    float beams = 3.0;
+    float b = abs(fract((a + turn) * beams / NEB_TAU) - 0.5) * 2.0;
+    float wb = clamp(2.0 * beams * 1.5 / (uResolution.y * max(r, 0.02) * uCamFocal), 1e-4, 0.5);
+    float beam = smoothstep(0.62 - wb, 0.62 + wb, b);
+    vec3 deep = puInk(0.34) * vec3(0.13, 0.10, 0.20) + 0.012;
+    vec3 outC = mix(deep, hot * 0.85, ring);
+    vec3 inC = mix(sea * 0.75, blue * 0.35, ring);
+    vec3 c = mix(outC, inC, beam);
+    // Hair rings between the broad ones, and a halo of rays close in round the star.
+    float hair = 1.0 - smoothstep(0.0, 2.0 * w, abs(abs(fract(phase * 2.0 + 0.25) - 0.5) - 0.40) - 0.015);
+    c = mix(c, mix(cream, blue, ring), 0.7 * hair * smoothstep(0.22, 0.5, r));
+    return c;
+}
 
 void main() {
     vec2 uv = view();
-    nebSetup();
+    NebIn in0 = nebSetup();
+    NebSong m = nebSong();
+    float en = nebEnergy();
     gT = nebTime();
-    gFlow = nebFlow();
-    float e = nebEnergy();
-    float beat = clamp(SND_KICK_ENV, 0.0, 1.0);
-    float bass = clamp(sndShaped(SND_LOW), 0.0, 1.3) * e;
-    float swell = clamp(SND_INTENSITY, 0.0, 1.5);
-    float hats = clamp(SND_HAT_ENV, 0.0, 1.0);
-    gOct = nebVolOctaves(3.0);
-    float key = nebKeyShift(0.1) + 0.12 * (gNebIn.tone - 0.5);
-    gTex = 0.8 + 0.4 * gNebIn.texture;
-    gReach = 1.7 * (0.8 + 0.4 * gNebIn.space);
-    float build = 0.6 + 0.8 * gNebIn.build;
+    float x = SND_SECTION_BARS + SND_BAR_PHASE;
+    float st = floor(SND_SECTION_STATE + 0.5);
+    // The build climbs by its bars, a step as each one lands. S counts all bars, so what sways on it finds a
+    // new place every bar of a build however long; held lets go of it on the drop.
+    float land = mix(smoothstep(0.0, 0.4, SND_BAR_PHASE), SND_BAR_PHASE, 0.35);
+    float S = SND_BAR_COUNT + land;
+    float climb = SND_SECTION_BARS + land;
+    float held = 0.9 * smoothstep(0.80, 1.0, m.build);
+    gBuild = held;
+    if (st == 2.0) {
+        held = smoothstep(0.0, 0.8, x);
+        gBuild = min(1.15 * climb / sqrt(climb * climb + 14.0), 1.0);
+    }
+    gDrop = 0.0;
+    if (st == 3.0) {
+        held = 1.0 - smoothstep(0.0, 0.5, x);
+        gBuild = 0.94 * held;
+        gDrop = smoothstep(0.0, 0.8, x) * (1.0 - smoothstep(12.0, 16.0, x));
+    } else if (st > 3.5) {
+        gDrop = 0.6 * (1.0 - smoothstep(0.0, 1.0, x));
+    }
+    float bass = clamp(sndShaped(SND_LOW), 0.0, 1.3) * en;
+    float mid = clamp(sndShaped(SND_MIDDLE), 0.0, 1.3) * en;
+    gKey = nebKeyShift(0.05) + 0.5 * floor(m.sect * 2.0) * 0.18 + 0.16 * held * sin(S * 2.6) + 0.5 * (in0.tone - 0.5);
+    gMirror = smoothstep(0.45, 1.0, in0.tone);
+    gKick = (m.kick * en + 0.25) * 2.6 * in0.pulse * (0.5 + in0.pulse);
+    gBeat = fract(m.beats);
+    gTwang = m.snare * en;
+    float storm = in0.flow * in0.flow * 2.0;
+    gCage = clamp(0.10 + 0.40 * mid + 0.7 * storm - 0.55 * gBuild + 0.45 * gDrop, 0.0, 1.5);
+    gStrands = 5.0 + floor(3.0 * in0.detail + 0.5);
+    gGirth = 1.0;
+    gHeave = (0.45 + 0.5 * bass) * (0.6 + 0.8 * storm);
+    gShear = 0.05 + 0.9 * storm + 1.2 * max(in0.chaos, in0.warp) + 0.25 * gBuild;
 
-    // The spin axis: leaning off +y, precessing slowly about it.
-    float tilt = 0.42 + 0.05 * sin(gT * 0.09);
-    float ph = 0.3 + 0.5 * sin(gT * 0.05);
-    gAxis = normalize(vec3(sin(tilt) * cos(ph), cos(tilt), sin(tilt) * sin(ph)));
-    gAcrossU = normalize(cross(gAxis, vec3(0.0, 0.0, 1.0)));
-    gAcrossV = cross(gAxis, gAcrossU);
-
-    // The beat's knot, racing out along both jets as its envelope falls.
-    gPulsePos = 0.06 + gReach * (0.55 + 0.5 * gNebIn.flow) * (1.0 - beat);
-    gPulse = sqrt(beat) * e * (0.5 + gNebIn.pulse);
-    gTorusW = 0.075 + 0.04 * bass;
+    // ---- the star ----
+    float walk = SND_NOTE_TIME * 0.24 + gT * 0.07;
+    float n = 6.2 + 1.7 * sin(walk) + 0.9 * sin(walk * 0.41 + 1.0);
+    // From coral down to a bud, one solid simpler with every bar.
+    n = mix(n, mix(9.5, 2.4, gBuild), held);
+    n = mix(n, 7.6 + 0.6 * sin(walk), gDrop);
+    gPower = in0.build < 0.5 ? mix(2.0, n, 2.0 * in0.build) : mix(n, 11.0, 2.0 * in0.build - 1.0);
+    // Fractal: more of everything the star is made of.
+    gPower += 3.0 * uFractal;
+    gTurn = vec2(0.22 * sin(gT * 0.23) + 0.25 * mid, 0.45 * sin(gT * 0.17 + 1.0) + 0.8 * held * sin(S * 1.9)) * (1.0 + 2.0 * in0.chaos);
+    gRay = 0.31 * gT + 0.9 * held * sin(S * 1.3);
+    gBulb = 1 + int(4.3 * in0.texture + 1.6 * in0.detail + 1.5 * uFractal);
+    gFine = mix(1.5, 11.0, in0.texture);
+    gSwell = mix(0.58, 1.38, in0.space) * (1.0 + 0.09 * gKick) * (1.0 - 0.12 * gBuild + 0.12 * gDrop);
+    gStar = vec3(0.0, 0.62 + 0.08 * sin(gT * 0.43) + 0.10 * gDrop, 0.0);
+    gLook = nebRot(0.75 * sin(gT * 0.41) + 0.15 * gTwang + 0.55 * held * sin(S * 2.1));
+    gNod = nebRot(0.60 * sin(gT * 0.53 + 0.5) + 0.30 * held * sin(S * 1.4));
 
     vec3 ro;
     vec3 rd;
-    camAround(uv, PU_CAM_R, CAM_SPIN_UNIT, ro, rd);
+    camAround(uv, 5.0 + 0.7 * sin(0.27 * gT + 1.0) - 0.9 * gBuild + 0.2 * gDrop, CAM_SPIN_UNIT, ro, rd);
+    float a = uCamTravel * CAM_SPIN_UNIT * CAM_AROUND_GAIN;
+    mat2 un = nebRot(a - 0.18 * sin(a));
+    ro.xz = un * ro.xz;
+    rd.xz = un * rd.xz;
+    ro.y = 0.35 * ro.y;
+    // The approach: round the star to either side, up over the field and down along it.
+    float swing = 0.60 * sin(0.47 * gT) + 0.14 * held * sin(S * 2.3);
+    mat2 nod = nebRot(0.13 * cos(0.31 * gT + 1.0) + 0.09);
+    mat2 yaw = nebRot(swing);
+    ro.yz = nod * ro.yz;
+    rd.yz = nod * rd.yz;
+    ro.xz = yaw * ro.xz;
+    rd.xz = yaw * rd.xz;
+    ro.y += 0.25;
+    gLand = nebRot(-0.45 * swing);
+    gRush = st == 2.0 ? 2.0 * climb : 0.0;
+    rd.yz = nebRot(0.02) * rd.yz;
+    rd.xy = nebRot(0.12 * sin(gT * 0.29 + 2.0) + 0.16 * gDrop * sin(gT * 0.4)) * rd.xy;
+    growEye(ro);
+    gAim = normalize(gStar - ro);
+    gSide = normalize(cross(vec3(0.0, 1.0, 0.0), gAim));
+    gUp = cross(gAim, gSide);
 
-    vec3 jetCol = nebEmission(0.58 + key, 0.45);
-    vec3 torusCol = nebEmission(0.08 + key, 0.35);
-    vec3 cageCol = nebEmission(0.95 + key, 0.1);
-
-    // The star: an exact hit that ends the march there.
-    vec2 hs = nebSphere(ro, rd, vec3(0.0), PU_STAR_R);
-    bool starHit = hs.y > 0.0;
-
-    vec4 acc = vec4(0.0, 0.0, 0.0, 1.0);
-    // The bounding sphere, widened by growSlack while a grow control is on (lib_grow: a twin, children, a
-    // layer opened); as it was at rest.
-    vec2 tb = nebSphere(ro, rd, vec3(0.0), PU_BOUND + growSlack(PU_BOUND, 1.0, 0.2));
-    if (tb.y > 0.0) {
-        float tEnd = starHit ? min(tb.y, hs.x) : tb.y;
-        float tt = tb.x + nebDither() * 0.03;
-        for (int i = 0; i < NEB_VOL_MAX; i++) {
-            if (float(i) >= uSteps) break;
-            if (tt > tEnd) break;
-            vec3 p = ro + rd * tt;
-            float dt = nebVolDt(tt - tb.x, 0.024, 0.014);
-            NebHit at = nebField(p, gOct);
-            // Near the narrow jets, take finer steps so the cones do not alias.
-            dt *= mix(0.55, 1.0, smoothstep(0.0, 0.2, at.c));
-
-            vec3 emit = vec3(0.0);
-            float sigma = 0.0;
-
-            // Jets: a cone, knotted, fading with distance from the star.
-            if (at.jetEnv > 0.004) {
-                emit += jetCol * at.jetEnv * (0.5 + 0.9 * at.knots) * (0.95 + 1.8 * at.pulse) * 9.0;
-                // The knot's wider glow just around the cone.
-                emit += jetCol * at.pulse * at.halo * 1.4;
-            }
-
-            // The torus, square to the jets, lit from the star at its centre.
-            if (at.tor > 0.01) {
-                emit += torusCol * at.dens * (0.35 + 0.9 * at.lit) * build * 5.0;
-                sigma += at.dens * 3.0;
-            }
-
-            // The inner wind nebula: a soft glow round the star.
-            emit += torusCol * exp(-at.r2 * 7.0) * 0.45;
-
-            // The filament cage: thin sheets of warm gas, faint, round the star.
-            if (at.cageMask > 0.02) emit += cageCol * at.sheet * at.cageMask * 0.55;
-
-            nebVolEmit(acc, emit, sigma, dt);
-            if (acc.a < NEB_TRANS_MIN) break;
-            tt += dt;
+    float px = 1.0 / (uCamFocal * uResolution.y);
+    float t = 0.8 + 0.05 * nebDither();
+    float hit = 0.0;
+    float halo = 0.0;
+    float close = 1e3;
+    for (int i = 0; i < PU_STEPS; i++) {
+        if (float(i) >= uSteps) break;
+        float d = puMap(ro + rd * t);
+        if (gWhat == 2.0) halo += 0.02 / (1.0 + 60.0 * d * d);
+        if (gWhat == 3.0) close = min(close, d);
+        if (d < px * t * 1.2) {
+            hit = 1.0;
+            break;
         }
+        t += d * 0.85;
+        if (t > PU_FAR) break;
     }
-
-    // The neutron star: the hard point, then its halo by the ray's closest
-    // approach to the centre (seen through whatever gas is in front).
-    float tc = max(-dot(ro, rd), 0.0);
-    float dc = length(ro + rd * tc);
-    vec3 star = vec3(0.9, 0.95, 1.0);
-    vec3 col = acc.rgb;
-    if (starHit) col += acc.a * star * 1.6;
-    col += acc.a * star * (exp(-dc * dc * 1400.0) * 1.2 + exp(-dc * 16.0) * 0.16);
-
-    vec3 bg = pal(0.68 + key) * 0.012 + nebStars(nebSky(rd), 8.0, 2, vec2(0.0), 1.0, 0.2, hats, gT);
-    col += acc.a * bg * (starHit ? 0.0 : 1.0);
-    col *= 0.85 + 0.15 * swell;
-    col *= 0.75 + 0.25 * (1.0 - smoothstep(0.4, 2.2, length(uv)));
+    vec3 sky = puSky(rd);
+    vec3 col = sky;
+    vec3 cream = vec3(1.0, 0.94, 0.84);
+    vec3 dark = puInk(0.34) * vec3(0.40, 0.45, 0.65);
+    // Ink gathers close round the star, so it stands clear of its own rings.
+    col = mix(col, dark * 0.6, 0.55 * exp(-close * 26.0));
+    if (t < PU_FAR && hit < 0.5 && rd.y < 0.0) hit = 1.0;
+    if (hit > 0.5) {
+        vec3 p = ro + rd * t;
+        puMap(p);
+        float what = gWhat;
+        float id = gId;
+        float len = gLen;
+        float phi = gPhi;
+        vec4 trap = gTrap;
+        vec3 nn = vec3(0.0);
+        float e = max(0.002, px * t);
+        for (int i = min(int(uSpawn), 0); i < 4; i++) {
+            vec3 k = 0.5773 * (2.0 * vec3(float(((i + 3) >> 1) & 1), float((i >> 1) & 1), float(i & 1)) - 1.0);
+            nn += k * puMap(p + k * e);
+        }
+        nn = normalize(nn);
+        float ao = 0.40 + 0.60 * clamp(puMap(p + nn * 0.16) / 0.11, 0.0, 1.0);
+        vec3 L = normalize(vec3(-0.45, 0.75, -0.55));
+        float dif = 0.5 + 0.5 * dot(nn, L);
+        float seen = max(dot(nn, -rd), 0.0);
+        float fre = pow(1.0 - seen, 3.0);
+        vec3 r = reflect(rd, nn);
+        float spec = pow(max(dot(r, L), 0.0), 40.0);
+        float under = step(0.5, what) * (0.5 - 0.5 * nn.y);
+        vec3 plus = puInk(0.985);
+        vec3 minus = puInk(0.34) * vec3(0.55, 0.62, 0.85);
+        vec3 base;
+        vec3 add = vec3(0.0);
+        if (what < 0.5) {
+            // Stripes of equal field, streaming out of one kind of pole and into the other.
+            float s = phi * 3.2 - gT * 0.22;
+            float w = clamp(px * t * 7.0 / max(abs(rd.y) + 0.15, 0.1), 0.01, 0.5);
+            float ink = smoothstep(-w, w, abs(fract(s) - 0.5) - 0.25);
+            float hair = smoothstep(-w * 3.0, w * 3.0, abs(fract(s * 3.0) - 0.5) - 0.36) * (1.0 - smoothstep(0.05, 0.16, w));
+            float pole = smoothstep(-0.35, 0.35, phi);
+            vec3 deep = mix(minus, plus, pole);
+            vec3 pale = mix(puInk(0.47) * 0.30, puInk(0.40) * 0.12, pole);
+            base = mix(pale, deep, ink);
+            base = mix(base, mix(deep, cream, ink), 0.8 * hair);
+            float front = exp(-pow((abs(phi) - 1.5 * m.kick) * 6.0, 2.0)) * min(gKick, 1.0);
+            base = mix(base, cream, 0.7 * front);
+            // The star hangs over it: its shade, and its colours let down into the lacquer.
+            vec2 g = p.xz - gStar.xz;
+            float sh = exp(-dot(g, g) * 0.7);
+            base *= 1.0 - 0.45 * sh;
+            add = puInk(0.10 + 0.3 * sin(gT * 0.2)) * sh * fre * 0.6;
+        } else if (what < 1.5) {
+            float band = sin(len * (id > 0.5 ? 26.0 : 15.0) + 10.0 * id - gT * 2.0);
+            float w = clamp(px * t * 26.0, 0.05, 1.0);
+            vec3 one = id > 0.8 ? cream : (id > 0.5 ? puInk(0.49) : puInk(0.86) * 1.12);
+            vec3 two = id > 0.8 ? puInk(0.985) : (id > 0.5 ? puInk(0.12) : minus * 0.6);
+            base = mix(one, two, smoothstep(-w, w, band - 0.25));
+            add = vec3(0.25 * m.hat * fre);
+        } else if (what < 2.5) {
+            base = mix(cream, puInk(0.86), 0.35) * 1.15;
+            ao = 1.0;
+            dif = 1.0;
+        } else if (what < 3.5) {
+            // The skin: which way the orbit leaned gives the enamel, how deep it fell the inlay.
+            float fall = clamp(trap.w, 0.0, 1.2);
+            float hue = 0.53 - 0.36 * min(fall, 1.0) + 0.05 * sin(gT * 0.2);
+            base = mix(puInk(hue), puInk(hue - 0.14) * 1.1, smoothstep(0.10, 0.45, trap.y));
+            float line = abs(fract(fall * gFine - gT * 0.25) - 0.5);
+            float lw = 0.06 + 6.0 * px * t;
+            base = mix(base, dark * 0.35, (1.0 - smoothstep(0.07, 0.07 + lw, line)) * 0.60);
+            base = mix(base, vec3(1.0, 0.78, 0.36), smoothstep(0.07, 0.02, trap.z) * 0.9);
+            base *= 1.35;
+            vec3 film = puInk(0.50 + 0.35 * seen);
+            base = mix(base, dark * 0.10, 0.85 * gMirror);
+            add = film * (0.22 + 0.75 * gMirror) * (0.08 + fre) * ao * 1.5;
+            // Light wells up in the deepest folds with the beat.
+            add += puInk(0.02 + 0.3 * fall) * smoothstep(0.42, 0.05, fall) * (0.20 + 0.8 * gKick + 0.5 * m.hat * trap.x);
+            spec *= 1.0 + 2.0 * gMirror;
+            ao *= 0.55 + 0.45 * smoothstep(0.0, 0.5, fall);
+        } else if (what < 4.5) {
+            float w = clamp(px * t * 40.0, 0.03, 1.0);
+            base = mix(cream, plus, smoothstep(-w, w, sin(len * 18.0 - gT * 2.0)));
+            base = mix(base, minus * 0.7, smoothstep(0.35, 0.55, nn.y));
+        } else {
+            float w = clamp(px * t * 40.0, 0.03, 1.0);
+            base = mix(puInk(0.86), puInk(0.12) * 0.6, smoothstep(-w, w, sin(len * 32.0 + gT)));
+            base = mix(base, puInk(0.49), step(0.72, abs(nn.y * 0.3 + nn.x)) * 0.5);
+        }
+        col = base * (0.30 + 0.80 * dif * dif + 0.40 * under) * ao;
+        col += base * plus * 0.25 * under;
+        col += 0.45 * spec * step(0.5, what) * ao;
+        col += fre * 0.22 * puInk(0.47) + add;
+        vec3 mist = mix(plus, minus, 0.5) * 0.35;
+        col = mix(col, mist, 1.0 - exp(-0.0030 * max(t - 4.0, 0.0) * max(t - 4.0, 0.0)));
+    }
+    col += mix(cream, puInk(0.86), 0.5) * min(halo, 0.35) * min(gKick, 1.0);
+    col *= 1.0 - 0.22 * smoothstep(0.8, 2.1, length(uv));
     fragColor = vec4(grade(col), 1.0);
 }

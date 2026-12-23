@@ -127,9 +127,17 @@ vec3 lvStill(vec3 p, float far, float seed) {
     return p;
 }
 
+/** The pipe winds, so that its far end is never a round hole: how far its middle has left the straight line ahead. */
+vec2 lvWind(float z) {
+    float e = gEye.z;
+    vec2 w = vec2(0.45, 0.37);
+    return vec2(1.1, 0.9) * (sin(w * z + vec2(0.0, 1.3)) - sin(w * e + vec2(0.0, 1.3)) - w * cos(w * e + vec2(0.0, 1.3)) * (z - e));
+}
+
 float lvMap(vec3 p) {
     float c = gCut.w - dot(p - gEye, gCut.xyz);
     float far = gPix * length(p - gEye);
+    if (gPipe > 0.0) p.xy += gPipe * lvWind(p.z);
     // The drop saws the stone into slices.
     float saw = abs(p.z - LV_SLICE * floor(p.z / LV_SLICE + 0.5)) - gSlab;
     // A clear way down the pipe, so that no slice comes close enough to fill the frame.

@@ -435,7 +435,12 @@ void main() {
         col = naStone(q, ppx, 0.25 + 0.9 * floorRing + 0.4 * sndSpectrum(clamp(0.1 * r, 0.02, 0.8)) * live) * dim;
         col += naInk(0.10) * floorRing * 0.16;
         if (low) col *= mix(0.25, 1.0, smoothstep(0.2, 2.2, r));
-        col += naInk(0.52) * 0.24 * exp(-7.0 * abs(rd.y));
+        // Floor and sky sink into one haze: neither stone reaches the line where they would meet, only veils that cross it.
+        col *= smoothstep(0.015, 0.34, abs(rd.y));
+        vec2 veil = rd.xz * 3.0 + vec2(0.0, 2.2 * rd.y);
+        veil = naFlow(veil + 1.2 * rd.y);
+        float drift = 0.5 + 0.5 * sin(1.7 * veil.x + 2.3 * veil.y + 5.0 * rd.y);
+        col += naInk(0.54 + 0.16 * drift + 0.35 * rd.y) * (0.05 + 0.20 * drift * drift) * exp(-14.0 * rd.y * rd.y);
         col *= 1.0 - 0.45 * drop;
     }
     col += thread * 0.05 * (1.0 - gInside);

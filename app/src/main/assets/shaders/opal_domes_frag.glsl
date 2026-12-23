@@ -233,7 +233,7 @@ void main() {
     gFolds = 7 + int(2.0 * clamp(uFractal, 0.0, 1.0) + 0.5);
     float loose = 0.10 * neonChaos() + 0.12 * neonForm();
     gTile = 0.5 * (1.0 + loose + 0.10 * max(k2 - 0.5, 0.0) + 0.03 * sin(DO_TAU * 76.0 / 600.0 * barsIn));
-    float a = 1.5 * (k2 - 0.40) * (0.5 + 0.5 * sin(0.33 * gTime + DO_TAU * 57.0 / 600.0 * barsIn)) + 0.10 * mids * k2;
+    float a = 1.5 * (k2 - 0.40) * (0.65 + 0.35 * sin(0.33 * gTime + DO_TAU * 57.0 / 600.0 * barsIn)) + 0.10 * mids * k2;
     gTwist = mat2(cos(a), -sin(a), sin(a), cos(a));
     float h = 1.0 / (mix(0.62, 1.12, k4) * (1.0 + 0.13 * pulse * (bass - 0.35)));
     gH[0] = h / max(smoothstep(0.85, 0.15, drop), 0.02);
@@ -247,7 +247,7 @@ void main() {
     float curl = 0.70 * (k5 - 0.5) + 0.12 * sin(DO_TAU * 67.0 / 600.0 * barsIn + 0.8) * (1.0 - tight) + 0.13 * tight;
     curl = mix(curl, 0.26 + 0.30 * (k5 - 0.5), drop);
     float eddy = 0.33 + 0.07 * sin(0.29 * clock.x);
-    float where_ = 0.55 * sin(0.37 * clock.x + 0.9 + 2.0 * sect);
+    float where_ = 0.55 * sin(0.37 * clock.x + 0.9 + 2.0 * sect) + 1.3 * (k2 - 0.5);
     gCurl = vec3(eddy * sin(where_), curl, eddy * cos(where_));
 
     float way = 0.35 * sin(0.21 * clock.x) + 0.8 * sect + 0.25 * clamp(uCamPos.x, -1.5, 1.5);

@@ -55,7 +55,7 @@ out vec4 fragColor;
 
 #define FS_TAU 6.2831853
 #define FS_RATE(k) (FS_TAU * float(k) / 7100.0)
-#define FS_STEPS 76
+#define FS_STEPS 60
 #define FS_INKS 24
 
 vec3 gInk[FS_INKS];
@@ -444,7 +444,7 @@ void main() {
         if (i >= most || t > end) break;
         float d = map(ro + rd * t);
         if (gWhat == 1.0) near_ = min(near_, d);
-        if (d < px * t) { hit = true; break; }
+        if (d < px * t * (1.0 + 0.03 * float(i))) { hit = true; break; }
         t += d;
     }
     // Where the heart of it stands on the screen: the liquid turns round the same place.

@@ -25,7 +25,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /**
- * A small notice where a free limit was reached without a tap (Auto mode's free minute), instead of
+ * A small notice where a free limit was reached without a tap (the Auto Director's free minute), instead of
  * the limit passing silently. Not a paywall: it covers nothing, fades on its own, and only a tap on it
  * opens the paywall ([onClick]). Polite to TalkBack, which reads it once as it appears.
  */

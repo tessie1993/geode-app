@@ -50,7 +50,7 @@ import dev.geode.ui.theme.performStoneHaptic
 import dev.geode.ui.tour.tourTarget
 
 /**
- * What is playing, on every screen but the Player: the song's own wave along the top as its progress, the art to the
+ * What is playing, on every screen but the Player: a thin line along the top as the song's progress, the art to the
  * edge, the title over the visual's name, play and next. A tap anywhere else, or a swipe up, opens the Player. The
  * buttons are the only way to skip, so a sideways brush never changes the song. [onPrevious] adds a previous button
  * (Settings › Preferences; off by default, so the title keeps its room).
@@ -63,7 +63,6 @@ internal fun MiniPlayer(
     isPlaying: Boolean,
     positionMs: () -> Long,
     durationMs: Long,
-    levels: SongLevels?,
     onOpenPlayer: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
@@ -96,10 +95,10 @@ internal fun MiniPlayer(
                 view.performStoneHaptic(StoneHapticCue.TAP)
                 onOpenPlayer()
             }.drawBehind {
-                val played = if (durationMs > 0) (positionMs() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
-                val wave = WAVE.toPx()
-                drawWave(levels, played, accent, unplayed, wave - 2.dp.toPx(), WAVE_BAR.toPx(), middle = wave / 2f)
-            }.padding(top = WAVE),
+                val line = Size(size.width, LINE.toPx())
+                drawRect(unplayed, size = line)
+                drawRect(accent, size = line.copy(width = size.width * playedShare(positionMs(), durationMs)))
+            }.padding(top = LINE),
     ) {
         Row(Modifier.fillMaxWidth().heightIn(min = ROW), verticalAlignment = Alignment.CenterVertically) {
             TrackArtwork(artworkUri, Modifier.size(ROW), corner = 0.dp, image = artwork)
@@ -243,8 +242,7 @@ private fun compactTabLabels(): Boolean {
 
 /** How far a swipe up travels to open the Player: a full touch target, so the brush of a tap never does. */
 private val SWIPE = 48.dp
-private val WAVE = 14.dp
-private val WAVE_BAR = 3.dp
+private val LINE = 3.dp
 private val ROW = 64.dp
 private val TAB_HEIGHT = 56.dp
 private const val COMPACT_TAB_FONT_SCALE = 1.6f

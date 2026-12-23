@@ -392,7 +392,6 @@ private fun AppContent(
                 isPlaying = playing,
                 positionMs = { position.value },
                 durationMs = miniDurationMs,
-                levels = rememberSongOutline(state.trackUri.takeUnless { foreign })?.levels,
                 onOpenPlayer = { appState.navigateTo(GeodeDestination.PLAYER) },
                 onPlayPause = viewModel::togglePlayPause,
                 onNext = viewModel::next,
@@ -1072,7 +1071,7 @@ private fun PaywallTasteSignals(
 private const val VISUALS_TICK_MS = 1_000L
 
 /**
- * Auto mode's free minute ran out on this song (`AutoDirectorStore.freeTasteEnded`): a chip over the visual
+ * The Auto Director's free minute ran out on this song (`AutoDirectorStore.freeTasteEnded`): a chip over the visual
  * says it goes on with Pro, and fades after [PRO_CHIP_MS] unless tapped, which opens the paywall.
  */
 @Composable

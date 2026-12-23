@@ -388,7 +388,7 @@ private fun LooksFullScreen(
                 playing = driven?.playing ?: player.isPlaying,
                 canPlayPause = if (external.active) driven?.controls?.playPause == true else player.hasMedia,
                 durationMs = if (external.active) driven?.durationMs ?: 0L else player.durationMs,
-                levels = outline?.levels,
+                parts = outline?.parts.orEmpty(),
                 recordingSince = record.since,
                 showArrows = general.stageArrows,
                 showRecord = general.stageRecord,

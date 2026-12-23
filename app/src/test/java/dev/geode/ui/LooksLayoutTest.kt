@@ -40,6 +40,14 @@ class LooksLayoutTest {
     }
 
     @Test
+    fun aPaneShorterThanTheBandsLeastStillHasRoomForTheOptions() {
+        // Picture-in-picture's window, laid out before the options are gone: their height was negative, a crash.
+        for (height in listOf(0, 1, 90, 135, 169, 200, 274)) {
+            assertTrue("$height dp", bandHeight(height.dp) <= height.dp * 0.62f)
+        }
+    }
+
+    @Test
     fun theStageKeepsTheWindowsSizeAndCentresOnTheOpenPart() {
         val out = IntArray(4)
         stageRect(IntRect(0, 100, 1080, 700), 1080, 2400, out)

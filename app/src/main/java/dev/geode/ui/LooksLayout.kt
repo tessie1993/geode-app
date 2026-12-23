@@ -104,8 +104,11 @@ internal fun sideBySide(
 /** The options' width beside the visual in a window [width] wide: about two fifths of it, never too narrow for its rows. */
 internal fun panelWidth(width: Dp): Dp = (width * PANEL_SHARE).coerceIn(PANEL_MIN, PANEL_MAX).coerceAtMost(width * PANEL_MOST)
 
-/** The visual's height above the tray in a pane [height] tall. */
-internal fun bandHeight(height: Dp): Dp = (height * BAND_SHARE).coerceIn(BAND_MIN, BAND_MAX)
+/**
+ * The visual's height above the tray in a pane [height] tall. A pane shorter than [BAND_MIN] exists: the window is
+ * already picture-in-picture's small one for a moment before the app is told so, with the options still laid out.
+ */
+internal fun bandHeight(height: Dp): Dp = (height * BAND_SHARE).coerceIn(BAND_MIN, BAND_MAX).coerceAtMost(height * BAND_MOST)
 
 /**
  * What lies on the visual over the tray: at its top end the way to full screen and what [actions] adds, at its foot the
@@ -176,6 +179,7 @@ private const val PANEL_MOST = 0.62f
 internal val PANEL_MIN = 340.dp
 internal val PANEL_MAX = 480.dp
 private const val BAND_SHARE = 0.38f
+private const val BAND_MOST = 0.62f
 private val BAND_MIN = 170.dp
 private val BAND_MAX = 420.dp
 private val SCRIM = 110.dp

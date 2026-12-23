@@ -556,12 +556,13 @@ class UiTourTest {
     private fun presets() {
         looks()
         tour.step("presets", "open", "the Presets list") { tour.tap(PRESETS) }
-        tour.pages("presets", "list", pages = 3)
+        // Before the scroll: the presets themselves are at the top, under them only styles to open.
         tour.step("presets", "row-sheet", "a preset's long-press sheet") {
             compose.onAllNodes(LONG_PRESSABLE).onFirst().performSemanticsAction(SemanticsActions.OnLongClick)
             null
         }
         closeSheet()
+        tour.pages("presets", "list", pages = 3)
         tour.step("presets", "save-dialog", "Save as preset's dialog") { tour.tap(SAVE_AS_PRESET) }
         closeSheet()
     }

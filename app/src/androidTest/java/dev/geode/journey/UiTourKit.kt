@@ -314,6 +314,8 @@ class UiTour(
         bounded("tapping ${what.description}", TAP_LIMIT_MS) {
             val node = compose.onAllNodes(matcher).onFirst()
             runCatching { node.performScrollTo() }
+            // A strip still bringing its chosen chip into view can carry the wanted one off again.
+            compose.scrollLazyListsTo(matcher)
             node.performClick()
             idle()
         }

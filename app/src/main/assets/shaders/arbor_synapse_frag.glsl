@@ -95,7 +95,7 @@ SyMesh syNet(vec2 q, vec2 wrap, float seed) {
     vec2 c = floor(q);
     vec2 f = q - c;
     float d1 = 9.0, d2 = 9.0, d3 = 9.0, d4 = 9.0;
-    vec2 r1 = vec2(0.0), r2 = vec2(0.0), r3 = vec2(0.0), i1 = vec2(0.0);
+    vec2 r1 = vec2(0.0), r2 = vec2(0.0), r3 = vec2(0.0), r4 = vec2(0.0), i1 = vec2(0.0);
     float h1 = 0.0, h2 = 0.0, h3 = 0.0;
     for (int j = 0; j < 9; j++) {
         vec2 g = vec2(float(j % 3) - 1.0, float(j / 3) - 1.0);
@@ -104,10 +104,10 @@ SyMesh syNet(vec2 q, vec2 wrap, float seed) {
         vec3 h = syHash(id + seed);
         vec2 r = g + 0.5 + vec2(0.25 * (mod(id.y, 2.0) - 0.5), 0.0) + gJit * 0.42 * sin(SY_TAU * h.xy + (0.5 + h.z) * 0.8 * gMt) - f;
         float d = dot(r, r);
-        if (d < d1) { d4 = d3; d3 = d2; r3 = r2; h3 = h2; d2 = d1; r2 = r1; h2 = h1; d1 = d; r1 = r; i1 = id; h1 = h.z; }
-        else if (d < d2) { d4 = d3; d3 = d2; r3 = r2; h3 = h2; d2 = d; r2 = r; h2 = h.z; }
-        else if (d < d3) { d4 = d3; d3 = d; r3 = r; h3 = h.z; }
-        else if (d < d4) d4 = d;
+        if (d < d1) { d4 = d3; r4 = r3; d3 = d2; r3 = r2; h3 = h2; d2 = d1; r2 = r1; h2 = h1; d1 = d; r1 = r; i1 = id; h1 = h.z; }
+        else if (d < d2) { d4 = d3; r4 = r3; d3 = d2; r3 = r2; h3 = h2; d2 = d; r2 = r; h2 = h.z; }
+        else if (d < d3) { d4 = d3; r4 = r3; d3 = d; r3 = r; h3 = h.z; }
+        else if (d < d4) { d4 = d; r4 = r; }
     }
     SyMesh m;
     vec2 e = r2 - r1;
@@ -127,6 +127,13 @@ SyMesh syNet(vec2 q, vec2 wrap, float seed) {
     vec4 far = sqrt(vec4(d1, d2, d3, d4));
     vec3 part = vec3(1.0, smoothstep(vec2(0.32), vec2(0.0), far.zz - far.yx) * smoothstep(0.0, 0.15, far.w - far.z));
     m.load = dot(loads, part) / (part.x + part.y + part.z);
+    m.d = mix(o, m.d, k) - 0.12 * k * (1.0 - k);
+    m.n = mix(e3 / l3, m.n, k);
+    // And where four meshes all but meet, the one after that.
+    e3 = r4 - r1;
+    l3 = max(length(e3), 1e-3);
+    o = (d4 - d1) / (2.0 * l3);
+    k = clamp(0.5 + 0.5 * (o - m.d) / 0.12, 0.0, 1.0);
     m.d = mix(o, m.d, k) - 0.12 * k * (1.0 - k);
     m.n = normalize(mix(e3 / l3, m.n, k) + 1e-5);
     if (h1 > h2) m.s = -m.s;

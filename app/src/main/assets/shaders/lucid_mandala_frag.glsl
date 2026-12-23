@@ -294,7 +294,7 @@ void main() {
     gFull = 0.90 + 0.08 * uFractal;
     gThick = 0.085;
     gGrow = 1.75 * (1.0 + 0.2 * uFrontLayer) * mix(1.0, 2.0, drop) * exp(MA_LN * gAge);
-    gRing = 5.0 * (1.0 - sqrt(kick));
+    gRing = 5.0 * pow(1.0 - sqrt(kick), 1.5);
     gRingK = pulse * smoothstep(0.02, 0.6, kick);
     gBall = mix(7.5, 4.2, max(drop, 0.45 * tight)) * (1.0 + 0.25 * uBackLayer);
     gFloor = -1.15;

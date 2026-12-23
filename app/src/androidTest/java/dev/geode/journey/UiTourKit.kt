@@ -307,7 +307,7 @@ class UiTour(
     fun tap(label: String) = tap(hasText(label) or hasContentDescription(label))
 
     fun tap(what: SemanticsMatcher) {
-        val matcher = what and hasClickAction()
+        val matcher = what and hasClickAction() and isLaidOut
         // Each of these idles Compose on the main thread first, several times over while it looks for the node.
         bounded("scrolling to ${what.description}", TAP_LIMIT_MS) { compose.scrollLazyListsTo(matcher) }
         check(waitFor(matcher)) { "no clickable node with ${what.description}" }

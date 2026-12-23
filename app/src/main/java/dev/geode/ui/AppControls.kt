@@ -24,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -51,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.geode.R
 import dev.geode.ui.theme.GeodeGlass
 import dev.geode.ui.theme.GeodeSpacing
@@ -62,6 +64,9 @@ import dev.geode.ui.theme.litBar
 import dev.geode.ui.theme.litPanel
 import dev.geode.ui.theme.litTab
 import dev.geode.ui.theme.performStoneHaptic
+
+/** The smallest a screen's name is set. */
+private val HEADING_LEAST = 18.sp
 
 /** The app's edge margin: headings, tabs and rows all start here. */
 internal val ScreenMargin = 20.dp
@@ -101,6 +106,8 @@ internal fun ScreenHeading(
             Modifier.weight(1f).semantics { heading() },
             style = MaterialTheme.typography.headlineLarge,
             color = MaterialTheme.colorScheme.onBackground,
+            // Beside the visual on a phone on its side the page is narrow: a long name is set smaller before it is cut.
+            autoSize = TextAutoSize.StepBased(minFontSize = HEADING_LEAST, maxFontSize = MaterialTheme.typography.headlineLarge.fontSize),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -353,6 +360,8 @@ internal fun BigButton(
                 containerColor = Color.Transparent,
                 contentColor = MaterialTheme.colorScheme.background,
                 disabledContainerColor = Color.Transparent,
+                // [litBar] dims the whole button, words and all: Material's own faint ink under that is no ink.
+                disabledContentColor = MaterialTheme.colorScheme.background,
             ),
     ) {
         ProText(label, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))

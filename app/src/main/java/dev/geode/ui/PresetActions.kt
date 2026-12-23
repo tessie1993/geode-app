@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
@@ -49,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -173,7 +176,7 @@ internal fun SavePresetDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.presets_save_as)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(GeodeSpacing.S)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(GeodeSpacing.S)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -267,7 +270,8 @@ internal fun NameDialog(
                 // An empty field says nothing yet: "give it a name" before typing is a scold.
                 isError = problem != null && text.isNotEmpty(),
                 supportingText = { if (problem != null && text.isNotEmpty()) Text(problem) },
-                modifier = Modifier.fillMaxWidth(),
+                // The title names the field on screen; TalkBack reads the field alone.
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = title },
             )
         },
         confirmButton = {
@@ -291,7 +295,7 @@ internal fun MovePresetDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.presets_move_title, name), maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
-            Column(Modifier.selectableGroup()) {
+            Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
                 (listOf("") + folders).forEach { f ->
                     Row(
                         Modifier

@@ -350,7 +350,7 @@
     <string name="playlist_rename_title">Rename playlist</string>
     <string name="playlist_name_required">A playlist needs a name.</string>
     <string name="playlist_name_taken">There is already a playlist called \"%1$s\".</string>
-    <string name="playlist_none_yet">No playlists yet. Start one with \"New playlist\" above, save the current queue from Open queue on the Player, or pick \"Add to playlist\" in the ⋮ menu at the end of a song.</string>
+    <string name="playlist_none_yet">No playlists yet. Start one with \"New playlist\" above, save the current queue with \"Save as playlist\" in Up next on the Player, or pick \"Add to playlist\" in the ⋮ menu at the end of a song.</string>
     <string name="playlist_untitled_track">Track %1$d</string>
     <string name="playlist_import_action">Import playlist…</string>
     <string name="playlist_import_done_title">Playlist imported</string>

@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.R
 import dev.geode.data.SaveTarget
+import dev.geode.ui.theme.GeodeSpacing
 
 /**
  * The ask-once question after the first recording, which has nowhere to go yet
@@ -103,6 +104,7 @@ fun RecordSaveSheet(
                     .fillMaxWidth()
                     .toggleable(value = keep, role = Role.Checkbox, onValueChange = { keep = it }),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(GeodeSpacing.S),
             ) {
                 Checkbox(checked = keep, onCheckedChange = null)
                 Text(stringResource(R.string.record_save_remember), style = MaterialTheme.typography.bodyMedium)

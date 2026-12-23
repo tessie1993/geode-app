@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -19,6 +20,8 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.media3.common.Player
 import androidx.media3.session.MediaBrowser
@@ -303,6 +306,12 @@ class UiTourTest {
             tour.step("studio", "option-${slug(option)}", "$option chosen or opened") { tour.tap(option) }
             closeSheet()
         }
+        tour.step("studio", "loop-start", "the loop's own start button, reached by scrolling") {
+            tour.tap(LOOP)
+            compose.onNodeWithText("Render loop").performScrollTo().assertIsDisplayed()
+            null
+        }
+        closeSheet()
         tour.step("studio", "source-menu", "the source sheet: which song, which look") { tour.tap(CHANGE_SOURCE) }
         closeSheet()
         for (scope in RENDER_SCOPES) {
@@ -895,8 +904,9 @@ class UiTourTest {
             }
 
         val RENDER_SCOPES = listOf("Play queue", "Choose a playlist…", "Choose tracks…")
+        const val LOOP = "Loop ♛"
         val RENDER_OPTIONS =
-            listOf("YouTube", "Part of it", "Whole track", "Loop ♛", "Ask each time", "Videos library")
+            listOf("YouTube", "Part of it", "Whole track", LOOP, "Ask each time", "Videos library")
 
         /**
          * Customize's category tabs in order, each with the folded groups the walk opens under its open Basics: the

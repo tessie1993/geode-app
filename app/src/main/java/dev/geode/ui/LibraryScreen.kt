@@ -87,6 +87,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -907,8 +908,14 @@ private fun PlaylistsTab(
             onDismissRequest = { renaming = null },
             title = { Text(stringResource(R.string.playlist_rename_title)) },
             text = {
+                val fieldName = stringResource(R.string.playlist_rename_title)
                 Column {
-                    OutlinedTextField(value = renameText, onValueChange = { renameText = it }, singleLine = true)
+                    OutlinedTextField(
+                        value = renameText,
+                        onValueChange = { renameText = it },
+                        modifier = Modifier.semantics { contentDescription = fieldName },
+                        singleLine = true,
+                    )
                     if (!nameOk) {
                         Text(
                             if (proposed.isEmpty()) {

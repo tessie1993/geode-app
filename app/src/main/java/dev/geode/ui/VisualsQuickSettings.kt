@@ -648,7 +648,7 @@ private fun SliderRow(
             label,
             Modifier.weight(LABEL_WEIGHT),
             style = MaterialTheme.typography.bodyMedium,
-            maxLines = 2,
+            maxLines = 3,
             overflow = TextOverflow.Ellipsis,
         )
         Text(

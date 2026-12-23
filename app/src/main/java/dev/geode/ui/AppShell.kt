@@ -177,6 +177,7 @@ private fun CrashReportDialog() {
             text = {
                 Text(
                     stringResource(kind?.body ?: R.string.crash_dialog_body, text.take(600)),
+                    Modifier.verticalScroll(rememberScrollState()),
                     style = MaterialTheme.typography.bodySmall,
                 )
             },

@@ -243,7 +243,7 @@ internal fun AppTheme.labelRes(): Int =
         AppTheme.CALM -> R.string.theme_calm
     }
 
-private val ONE_ROW_WIDTH = 600.dp
+private val ONE_ROW_WIDTH = 480.dp
 private val PICTURE_FRAME = 4.dp
 private const val COLUMNS = 3
 private const val TABS = 3

@@ -6,7 +6,10 @@
 // uSound holds every scalar of GeodeSoundFrame in declaration order, four to a vec4; the SND_* names
 // below are generated from the header, and core/tests/sound_test.cpp fails if they drift.
 // What each kind of value means (relative ~1.0, shaped 0..1, clocks, one-frame triggers) is documented
-// on the struct. Nothing here is driven, clamped or slewed: shape it in the style.
+// on the struct. Nothing here is driven or clamped: shape it in the style. The drum envelopes (kick, snare, hat), the band
+// levels, the spectrum and EQ, and the bass, mid, treble and curved clocks come with weight (core/viz/modulation/SoundBody:
+// a damped spring each), so a shape can read them directly: a hit pushes, swings a little past and settles, and a flow
+// gathers speed and coasts. Everything else is the engine's own value.
 //
 // uSoundTex (R32F, 128 x 4): row 0 the 64-point log spectrum 0..1, row 1 the stabilised waveform -1..1,
 // row 2 the 16 EQ bands (relative), row 3 the medium chroma (12 pitch classes, loudest 1). sndSpectrum /
@@ -26,6 +29,8 @@ uniform float uSoundDrive;
 uniform vec4 uSoundEvents;
 /** Onsets and hard cuts seen so far, wrapping at 4096: hash them for a variation per hit or per big moment. */
 uniform vec2 uSoundCounts;
+/** The section number on its way from the last section's to this one's, over about a second. */
+uniform float uSoundSection;
 
 #define SND_BASS               uSound[0].x
 #define SND_MID                uSound[0].y
@@ -157,6 +162,9 @@ uniform vec2 uSoundCounts;
 #define SND_HELD_NOTE_CHANGE   uSoundEvents.w
 #define SND_ONSET_COUNT        uSoundCounts.x
 #define SND_CUT_COUNT          uSoundCounts.y
+// SND_SECTION_ID steps; this glides. Use it where the section turns a colour, an angle or a size, and the stepped
+// one to pick or hash.
+#define SND_SECTION_GLIDE      uSoundSection
 
 /** The log spectrum at x (0 = 20 Hz, 1 = 20 kHz), 0..1, times the drive. */
 float sndSpectrum(float x) { return textureLod(uSoundTex, vec2(clamp(x, 0.0, 1.0), 0.5 / 4.0), 0.0).r * uSoundDrive; }

@@ -215,7 +215,7 @@ const SHADER_VALUES = {
   // unscaled ones: the BASS_TIME MID_TIME TREBLE_TIME scalars below.
   uSoundTimeSped: [37, 35, 33],
   // SoundUniforms::upload: the frame, the Audio drive slider at its default, held events, counts.
-  uSound: SOUND_SCALARS, uSoundDrive: 1, uSoundEvents: [0.2, 0, 0, 0], uSoundCounts: [41, 3],
+  uSound: SOUND_SCALARS, uSoundDrive: 1, uSoundEvents: [0.2, 0, 0, 0], uSoundCounts: [41, 3], uSoundSection: 1,
   // CameraRig at rest: eye on the path at the base height, looking down +z, base focal.
   uCamPos: [0, 0, 37], uCamBasis: [1, 0, 0, 0, 1, 0, 0, 0, 1], uCamFocal: 1.6, uCamTravel: 37,
   uCamDolly: 0,
@@ -806,6 +806,8 @@ function goldenSong() {
   const held = HELD.map(([name, fall]) => ({ i: col(name), fall, v: 0 }));
   const onsetI = col('onset'), cutI = col('hardCut');
   let onsets = 0, cuts = 0, last = 0;
+  const sectionI = col('sectionId');
+  let section = 0, sectionV = 0;  // core/viz/modulation/SoundBody kSection: a critically damped spring at 4 rad/s
   return lines.slice(1).map((line) => {
     const f = line.split('\t').map(Number);
     const t = f[0];
@@ -817,7 +819,10 @@ function goldenSong() {
     for (const h of held) h.v = Math.max(h.v - dt / h.fall, vals[h.i] > 0 ? 1 : 0, 0);
     if (vals[onsetI] > 0) onsets = (onsets + 1) % 4096;
     if (vals[cutI] > 0) cuts = (cuts + 1) % 4096;
-    return { t, sound, events: held.map((h) => h.v), counts: [onsets, cuts], snd: (name) => vals[col(name)] };
+    const gap = section - vals[sectionI], pull = sectionV + 4 * gap, ease = Math.exp(-4 * dt);
+    section = vals[sectionI] + (gap + pull * dt) * ease;
+    sectionV = (sectionV - 4 * pull * dt) * ease;
+    return { t, section, sound, events: held.map((h) => h.v), counts: [onsets, cuts], snd: (name) => vals[col(name)] };
   });
 }
 
@@ -828,6 +833,7 @@ function songValues(row) {
     ...SHADER_VALUES,
     uFlowPhase: 0.08 * t, uFlowTime: 0.08 * t,
     uTime: t, uSound: row.sound, uSoundEvents: row.events, uSoundCounts: row.counts,
+    uSoundSection: row.section,
     uSoundTimeSped: [row.snd('bassTime'), row.snd('midTime'), row.snd('trebleTime')],
     uCamPos: [0, 0, t], uCamTravel: t,
   };

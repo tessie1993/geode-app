@@ -6,6 +6,7 @@
 #include "api/geode_api.h"
 #include "viz/gl/Program.hpp"
 #include "viz/modulation/Reactions.hpp"
+#include "viz/modulation/SoundBody.hpp"
 #include "viz/gl/Texture.hpp"
 
 namespace geode::viz {
@@ -34,18 +35,23 @@ public:
     // GL thread: creates uSoundTex (R32F, kTexWidth x kTexRows), linear where the driver can filter floats.
     void init();
     void release();
-    // Keeps the frame for upload() and steps the held events from it. Call once per update, not per draw.
+    // Keeps the frame, steps the held events from it, and moves what a shader is shown (SoundBody: the envelopes, bands
+    // and band clocks with weight). Call once per update, not per draw.
     void step(const GeodeSoundFrame& frame, float dt);
     // Uploads the kept frame to the program `locs` belongs to, which must be bound (glUseProgram).
     // `drive` is the style's Audio drive slider (SceneParams.audioDrive). The texture goes on `unit`;
     // the active texture unit is left at 0. Names the program never reads cost one dropped call each.
     void upload(UniformCache& locs, float drive, int unit = 3);
 
+    // The engine's own frame, and the one the shaders are shown.
     const GeodeSoundFrame& frame() const { return frame_; }
+    const GeodeSoundFrame& shown() const { return shown_; }
     const ReactSignals& signals() const { return signals_; }
 
 private:
     GeodeSoundFrame frame_{};
+    GeodeSoundFrame shown_{};
+    SoundBody body_;
     ReactSignals signals_;
     Texture tex_;
     std::array<float, kVec4s * 4> scalars_{};

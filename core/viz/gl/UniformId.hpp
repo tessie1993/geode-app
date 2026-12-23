@@ -108,6 +108,7 @@ namespace geode::viz {
     X(uSoundDrive) \
     X(uSoundEvents) \
     X(uSoundTex) \
+    X(uSoundSection) \
     X(uSoundTimeSped) \
     X(uSpawn) \
     X(uSteps) \

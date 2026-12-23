@@ -6,16 +6,4 @@
 #define GEODE_STYLE_KNOB_READS(X) \
     X("morph_world", 0b000000)  /* reads none */ \
     X("pool", 0b001000)         /* Tone alone */ \
-    X("mandala_dome", 0b111011) /* no Flow */ \
-    X("bulb_classic", 0b101111) /* no Build: lib_bulb has no shared hand for k4 */ \
-    X("bulb_julia", 0b101111) \
-    X("bulb_slice", 0b101111) \
-    X("bulb_lotus", 0b101111) \
-    X("bulb_ink", 0b101111) \
-    X("bulb_glow", 0b101111) \
-    X("bulb_cavern", 0b101111) \
-    X("bulb_shell", 0b101111) \
-    X("bulb_prism", 0b101111) \
-    X("bulb_contour", 0b101111) \
-    X("bulb_chrome", 0b101111) \
-    X("bulb_hybrid", 0b101111)
+    X("mandala_dome", 0b111011) /* no Flow */

@@ -1,6 +1,7 @@
 #version 300 es
 #define VIEW_OWNS_SHAPE
 precision highp float;
+precision highp int;
 precision highp sampler2D;
 
 in vec2 vUv;
@@ -13,300 +14,288 @@ out vec4 fragColor;
 //#include lib_scene_grade
 //#include lib_chrys
 
-// Chrysanthemum Tunnel: flying down the inside of a flower turned inside
-// out. The tunnel wall is shingled with petal scales like an artichoke heart
-// or a pine cone: rows of scales, each row offset half a column from the
-// last, rooted at their far end with their tips pointing back toward the
-// viewer, the nearer row lying over the roots of the row beyond. At the far
-// end of the tunnel a small flower glows at the vanishing point.
+// Chrysanthemum Tunnel: a tunnel lined with petals that are made of petals, down to hairs.
 //
-// The old style drew the scales as a 2D pattern on one closed-form cylinder.
-// Now every scale is a real thin plate, marched: it lies flat on the wall at
-// its root and rises toward its tip, so the tips stand off the wall, catch
-// the headlamp, and leave a dark crevice (the ambient-occlusion taps) under
-// themselves where the next row tucks in. The wall is a shell (between the
-// bore radius and one unit beyond), so from a wide glide where the eye leaves
-// the bore it still reads as a lit pipe.
+// Family: Devaney's Cantor bouquet, the Julia set of c exp z, seen round one of its repelling points. There the set
+// is exactly the same after it has been multiplied by one complex number, so wrapped on a wall it is a
+// spiral stair of bouquets that never ends and never repeats a seam: the flight goes on for ever into the same flower.
+// A petal is where the next exponential runs off to the right; its edge is exact, so the lips are drawn as fine as a pixel,
+// and on every petal stand the petals of the next exponential. Between them all falls to one resting point,
+// and the ground is inlaid with the spirals by which it falls. The wall is a cone: a long tunnel, a trumpet, an open
+// flower or a dome, by one number.
 //
-// ---- camera -------------------------------------------------------------------
+// ---- audio ------------------------------------------------------------------
 //
-// camFly: travel down the bore is the rig's. The eye's z is rebased by
-// TU_ZWRAP (64). Every z term has a period that divides it: the rows repeat
-// every 32 (64 rows of 0.5, hashed by mod(row, 64)), the twist winding and the
-// bend have periods 32 and 64, and 64 divides the rig's 8192 travel wrap, so
-// neither the rebase nor the wrap ever shows. Catalogue's spin rolls the view
-// (uRotation), which down a round tube reads as the tunnel turning.
+//   bass         opens the trumpet and lifts the petals off the wall
+//   kick         a ring of light runs down the tunnel over petals and ground
+//   snare        draws every petal in to a sliver
+//   hats         light the lips
+//   notes        each lights the petals that have its number
+//   mids         wind the stair tighter, and turn c, so the petals curl the other way
+//   build        every bar the tunnel opens wider toward a flat flower
+//   drop         the stair is pulled out into rays and closes again inside out: a dome of petals, seen from above
+//   section      the colours
 //
-// ---- audio --------------------------------------------------------------------
+// ---- controls ---------------------------------------------------------------
 //
-// A section change is hidden inside a BLOOM. On SND_HELD_HARD_CUT the flower at
-// the vanishing point opens out until its petals fill the whole view, then
-// closes again (chrysBump over the 1.5 s envelope, so it starts from rest).
-// The tunnel's palette steps to a new hash of SND_CUT_COUNT exactly when the
-// envelope crosses its midpoint - the moment the bloom covers the screen - so
-// the old tunnel goes in behind the petals and a new one comes out. The bloom
-// is drawn at the scene's own light level; it is a change of shape and hue,
-// not a flash. The sub band (sndSpectrum(0.10)) lifts the scale tips off the
-// wall - geometry now, each scale by its own share - deepening the crevice
-// under each one. Brightness follows SND_LEVEL only.
+//   PULSE Breath, TEXTURE Hairs, FLOW Winding, TONE Pollen, BUILD Petals, SPACE Funnel
 //
-// ---- macros and knobs -----------------------------------------------------------
+// Speed runs the clocks. Morph turns c, Warp and Turbulence bend the tunnel, Spawn widens the petals over the ground,
+// Fractal draws finer ones, Front layer lifts them, Back layer lights the ground, Detail the search.
 //
-// Complexity: uMorph adds columns of scales round the tunnel (14 up to 22).
-// Chaos: uTurbulence + uWarp give the scales uneven lengths and torn edges,
-// and uWarp also bends the bore; uTwist winds the rows into a wavy helix.
-// Energy: uIntensity scales the section bloom and the sub lift. Colour: pal()
-// for the scales, the far flower and the fog. Knobs (offsets from 0.5, so off
-// is the tuned look): k0 PULSE the sub lift, k1 TEXTURE the torn edges, k2
-// FLOW the headlamp, k3 TONE the hue, k4 BUILD the bloom's reach, k5 SPACE the
-// bore radius.
-//
-// ---- why the distance estimate is safe -------------------------------------------
-//
-// Outside the band of radii the scales can occupy (gHmax deep inside the
-// wall), the field is the plain radial gap, exact. Inside it, each sample
-// measures the scale of its own column in three rows (the row it is in, the
-// row beyond whose tips reach over it, the row before whose root edge borders
-// it). A scale is at most 0.42 of its column wide and at most 1.76 rows long,
-// so every scale not measured is at least as far as the column edge (taken
-// per row) or the row cap (0.12 world units at the least): both are mixed in
-// with min(), which keeps the result a lower bound. The plates rise at most
-// 1.5 per unit along the row, the twist and bend shear by ~0.35, and the torn
-// edge adds up to ~0.5 per unit of Chaos, so the band's field is divided by
-// gLip = 1.9 + 0.5 * chaos, above sqrt(1 + 1.5^2 + 0.35^2). Arcs are measured
-// at the sample's own radius, so the across distance is true to within the
-// chord (cos 0.22, about 1%). A sphere around the eye is carved out of
-// everything, so the eye is never inside a scale. The march starts where the
-// ray leaves the inner cylinder no part of the band can reach.
+// Written from the mathematics; no code was taken from any published shader.
 
-#define TU_MAX_STEPS 110
-#define TU_RADIUS 4.0
-/** World units per row of scales. */
-#define TU_ROW 0.5
-/** A scale's length at rest, world units (1.6 rows). */
-#define TU_LEN 0.8
-/** Half-thickness of a scale plate. */
-#define TU_THICK 0.025
-/** Thickness of the wall shell behind the scales. */
-#define TU_SHELL 1.0
-/** Rebase period of the eye's z; divides 8192. */
-#define TU_ZWRAP 64.0
-#define TU_FAR 44.0
-#define TU_BUBBLE 0.7
+#define CT_TAU 6.2831853
+#define CT_STEPS 96
+#define CT_INKS 24
+#define CT_ITER 10
 
-float gT;
-float gChaos;
-float gR;
-float gCols;
-float gWidth;
-float gLiftW;
-float gHmax;
-float gTwistAmp;
-float gBend;
-float gLip;
-vec3 gEye;
+vec3 gInk[CT_INKS];
+vec2 gLam;        // c of c exp z
+vec2 gFix;        // a repelling point of it, and what it multiplies by
+vec2 gLogFix;
+vec2 gRest;       // the point everything between the petals falls to
+float gRestLog;
+float gArms;
+float gOpen;      // the wall's slant: 5 a long tunnel .. 0 flat .. below 0 a dome
+float gDeep;      // where the wall would come to a point
+float gFar;       // sqrt(1 + slant squared)
+float gEdge;      // where a petal begins
+float gRelief;
+float gGo;
+float gRing;
+float gRingOn;
+float gHat;
+float gLive;
+float gBend;       // the tunnel winds away
+float gBendAt;
+float gSwirl;
+float gRun;
+float gFine;
+float gLast;       // the finest petals still drawn
 
-/** The bore's centre at depth z: the Warp bend, periods 32 and 64. */
-vec2 boreCentre(float z) {
-    return gBend * vec2(sin(z * (CHRYS_TAU / 32.0)), cos(z * (CHRYS_TAU / 64.0)));
+vec3 ink(float t) {
+    t = fract(t) * float(CT_INKS);
+    int i = int(t);
+    return mix(gInk[i % CT_INKS], gInk[(i + 1) % CT_INKS], t - float(i));
 }
+vec2 mul(vec2 a, vec2 b) { return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x); }
+vec2 inv(vec2 a) { return vec2(a.x, -a.y) / dot(a, a); }
+vec2 cexp(vec2 z) { return exp(z.x) * vec2(cos(z.y), sin(z.y)); }
+vec2 clog(vec2 z) { return vec2(0.5 * log(dot(z, z)), atan(z.y, z.x)); }
 
-/** The style's world at p: its distance, and in `found` what is there (mat 1 on a scale, 0 on the bare wall; a.x the scale's u, a.y its v, a.z its hash). */
-float mapAt(vec3 p, inout ChrysHit found) {
-    vec2 q = p.xy - boreCentre(p.z);
-    float r = length(q);
-    float dWall = max(gR - r, r - gR - TU_SHELL);
-    found.mat = 0.0;
-    float d = dWall;
-    if (r > gR - gHmax) {
-        float h = gR - r;
-        float s = atan(q.y, q.x) / CHRYS_TAU * gCols + gTwistAmp * sin(p.z * (CHRYS_TAU / 32.0));
-        float wy = p.z / TU_ROW;
-        float row = floor(wy);
-        float colArc = CHRYS_TAU * r / gCols;
-        // Rows not measured: the ones beyond start 1.24 rows up at the nearest.
-        float capped = (row + 1.24 - wy) * TU_ROW;
-        float best = 1e9;
-        for (int k = -1; k < 2; k++) {
-            float rr = row + float(k);
-            float off = 0.5 * mod(rr, 2.0);
-            float ci = floor(s - off);
-            float cx = ci + 0.5 + off;
-            float id = mod(rr, 64.0) * 37.0 + mod(ci, gCols);
-            float hh = chrysHash1(id);
-            float len = TU_LEN * (1.0 + 0.05 * gChaos * chrysWobble(id, gT));
-            // Scale frame: root at the far edge of row rr, pointing back at the eye.
-            vec2 lq = vec2((s - cx) * colArc, (rr + 1.0 - wy) * TU_ROW);
-            vec4 pet = chrysLeaf(lq, len, gWidth, 0.35, 0.6);
-            pet.x += chrysFray(lq * 0.5, gChaos) * 0.75;
-            float u = clamp(pet.y, 0.0, 1.0);
-            // Flat on the wall at the root, rising toward the tip.
-            float hy = 0.06 * u + gLiftW * (0.75 + 0.5 * hh) * u * u;
-            float dc = max(pet.x, abs(h - hy) - TU_THICK);
-            if (dc < best) {
-                best = dc;
-                found.a.x = u;
-                found.a.y = pet.z;
-                found.a.z = hh;
-            }
-            // The rest of this row lies past the column edge.
-            capped = min(capped, (0.5 - abs(s - cx)) * colArc * 0.98 + 0.01);
+struct Bed { float h; float rim; float hue; float gap; vec2 net; float who; float vein; vec4 mark; float busy; vec4 pit; };
+
+/** The bouquet at u, a place on the wall as a logarithm; px a pixel there. */
+Bed bed(vec2 u, float px) {
+    Bed b = Bed(0.0, 0.0, 0.0, 1.0, vec2(0.0), 0.0, 0.0, vec4(0.0), 0.0, vec4(0.0));
+    // It is the same again each time the fixed point has multiplied it: bring it back to the first time.
+    float m = floor(u.x / gLogFix.x);
+    u -= m * gLogFix;
+    vec2 w = 0.42 * cexp(vec2(u.x - gLogFix.x, u.y));
+    vec2 one = vec2(1.0, 0.0);
+    vec2 c2 = 0.5 * inv(gFix - one);
+    vec2 c3 = mul(c2 + vec2(0.1666667, 0.0), inv(mul(gFix, gFix) - one));
+    vec2 w2 = mul(w, w);
+    vec2 z = gFix + w + mul(c2, w2) + mul(c3, mul(w2, w));
+    float D = length(w + 2.0 * mul(c2, w2));         // how fast it runs with the place on the wall
+    float lift = 1.0;
+    for (int i = 0; i < CT_ITER; i++) {
+        float y = z.y, was = D;
+        z = mul(gLam, cexp(z));
+        float size = length(z);
+        D *= size;
+        float e = z.x - gEdge;
+        float sd = e / D;                             // from the petal's edge, on the wall
+        float big = smoothstep(0.25, 1.3, was) * smoothstep(gLast, 0.2 * gLast, was * px);
+        float in_ = clamp(e / (abs(e) + 1.5), 0.0, 1.0);
+        float a = big / (1.0 + 0.6 * was);
+        float dome = max(3.0 * e / size, 0.0);
+        b.h += a * 1.45 * dome / (1.0 + dome);
+        float line = smoothstep(px * 1.3 + 0.022 / (1.0 + 0.4 * was), 0.3 * px, abs(sd)) * big;
+        b.rim = max(b.rim, line / (1.0 + 0.05 * was));
+        if (e > 0.0) {
+            b.gap = mix(b.gap, 0.0, big);
+            b.hue = mix(b.hue, log(was), big);
+            b.who = mix(b.who, floor(y / CT_TAU + 0.5), step(0.5, big));
+            b.vein = mix(b.vein, in_, big);
+            // Along it and across it, and how small a pixel is in those.
+            if (big > 0.3) b.mark = vec4(y, log(1.0 + e), was * px, D * px / (1.0 + e));
         }
-        float dp = min(best, capped) / gLip;
-        if (best < dWall) found.mat = 1.0;
-        d = min(dWall, dp);
-    } else {
-        // Clear of every scale: the gap to the band.
-        d = min(dWall, gR - gHmax - r + 0.01);
+        if (z.x > 11.0 || D * px > 60.0) break;
+        b.net = z;
+        // Far to the left everything is sent to the same place: keep where it was.
+        float sunk = smoothstep(1.2, 3.0, -z.x);
+        if (sunk > b.pit.w) b.pit = vec4(z, D * px, sunk);
     }
-    return max(d, TU_BUBBLE - length(p - gEye));
+    // Between the petals everything falls to one point: how long that takes, and from which side.
+    b.net = clog(b.net - gRest);
+    b.busy = D * px * exp(-b.net.x);
+    return b;
 }
 
-/** The style's world at p as a hit, for lib_chrys_field. */
-ChrysHit chrysMap(vec3 p) {
-    ChrysHit h = chrysHit(0.0);
-    float d = mapAt(p, h);
-    h.d = d;
-    return h;
-}
-
-//#include lib_chrys_field
+vec2 wind(float z) { return gBend * z * z * 0.14 * vec2(sin(0.5 * z + gBendAt), cos(0.43 * z + 0.8 * gBendAt)); }
 
 void main() {
-    ChrysHit fld = chrysHit(0.0);
-    vec2 uv = view();
+    vec2 uv = growBirths2(view());
+    float k0 = clamp(uKnob[0], 0.0, 1.0), k1 = clamp(uKnob[1], 0.0, 1.0), k2 = clamp(uKnob[2], 0.0, 1.0);
+    float k3 = clamp(uKnob[3], 0.0, 1.0), k4 = clamp(uKnob[4], 0.0, 1.0), k5 = clamp(uKnob[5], 0.0, 1.0);
+    gLive = clamp(SND_PRESENCE, 0.0, 1.0);
+    float kick = min(sndShaped(clamp(SND_KICK_ENV, 0.0, 1.0)), 1.0) * gLive;
+    float snare = min(sndShaped(clamp(SND_SNARE_ENV, 0.0, 1.0)), 1.0) * gLive;
+    float bass = clamp(sndLevel(SND_BASS_ATT), 0.0, 1.2) * gLive;
+    float mids = clamp(sndLevel(SND_MID_ATT), 0.0, 1.2) * gLive;
+    gHat = clamp(0.6 * sndShaped(SND_HAT_ENV) + 0.4 * sndLevel(SND_TREBLE_ATT), 0.0, 1.2) * gLive;
+    float bt = uSoundTimeSped.x, mt = uSoundTimeSped.y;
+    float bars = SND_BAR_COUNT + smoothstep(0.0, 1.0, clamp(SND_BAR_PHASE, 0.0, 1.0));
+    float held = SND_IN_BUILD, climb = SND_CLIMB, open_ = SND_IN_DROP;
+    float sect = SND_SECTION_GLIDE;
 
-    // The normalization shell (lib_chrys): every variable from its driver, mapped to its range here, once.
-    ChrysIn N = chrysIn();
-    float liftK = chrysSpan(N.emit, 1.0, 0.5, 1.5);
-    float lampK = chrysSpan(N.sway, 1.0, 0.5, 1.5);
-    float flareK = chrysSpan(N.glow, 1.0, 0.5, 1.5);
-    float hueShift = chrysSpan(N.tone, 0.0, -0.06, 0.06);
-
-    gT = uTime;  // uTime already integrates Speed (ShaderScene::update)
-    gChaos = clamp(chrysSpan(N.chaos, 0.0, 0.0, 2.0) * chrysSpan(N.fray, 1.0, 0.5, 1.5), 0.0, 2.0);
-    float swell = clamp(SND_LEVEL, 0.0, 1.5);
-    float sect = clamp(SND_HELD_HARD_CUT, 0.0, 1.0);
-    float lift = clamp(sndSpectrum(0.10) * uIntensity, 0.0, 1.5) * liftK;
-    gCols = 14.0 + 2.0 * floor(chrysSpan(N.rings, 0.0, 0.0, 4.0) + 0.5);
-    gR = chrysSpan(N.reach, TU_RADIUS, TU_RADIUS - 0.6, TU_RADIUS + 0.6);
-    gLiftW = 0.18 * lift;
-    gHmax = 0.06 + 1.25 * gLiftW + TU_THICK + 0.03;
-    gWidth = 0.30 * (CHRYS_TAU * gR / gCols) / TU_ROW;
-    gTwistAmp = chrysSpan(N.curl, 0.0, -1.0, 1.0);
-    gBend = chrysSpan(N.bend, 0.0, 0.0, 0.5);
-    gLip = 1.9 + 0.5 * gChaos;
-
-    // The palette steps at the bloom's peak, hidden behind its petals.
-    float sectionIdx = SND_CUT_COUNT - (sect > 0.5 ? 1.0 : 0.0);
-    float hue = chrysHash(vec2(sectionIdx * 0.73, 4.0)) + gT * 0.002 + hueShift;
-    float nextHue = chrysHash(vec2(SND_CUT_COUNT * 0.73, 4.0)) + gT * 0.002 + hueShift;
-
-    vec3 ro;
-    vec3 rd;
-    camFly(uv, ro, rd);
-    // Every z term tiles with a period dividing 64, so this shift is exact
-    // and invisible, and z keeps its precision far down the travel.
-    ro.z = mod(ro.z, TU_ZWRAP);
-    // Grow and layers (lib_grow) measure from the eye in the frame the world is read in.
-    growEye(ro);
-    gEye = ro;
-
-    // Skip the empty middle: nothing comes nearer the axis than the band's
-    // inner radius less the bend.
-    float rin = gR - gHmax - 1.42 * gBend - 0.05;
-    float t = 0.03;
-    float qa = dot(rd.xy, rd.xy);
-    float qc = dot(ro.xy, ro.xy) - rin * rin;
-    if (rin > 0.5 && qc < 0.0) {
-        if (qa < 1e-6) {
-            t = TU_FAR;
-        } else {
-            float qb = dot(ro.xy, rd.xy);
-            t = max(t, (-qb + sqrt(max(qb * qb - qa * qc, 0.0))) / qa);
-        }
+    float tone = 0.05 + 0.9 * (k3 - 0.5) + 0.09 * sect + 0.05 * sin(0.3 * mt) - 0.045 * held * climb - 0.33 * open_;
+    for (int i = 0; i < CT_INKS; i++) {
+        float t = float(i) / float(CT_INKS);
+        vec3 c = 0.5 + 0.5 * cos(CT_TAU * (vec3(0.0, 0.36, 0.68) + t + tone));
+        c = mix(c, c * c * (3.0 - 2.0 * c), 0.7);
+        gInk[i] = mix(c, pal(t + tone), mix(0.25, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
     }
 
-    float hitT = -1.0;
-    for (int i = 0; i < TU_MAX_STEPS; i++) {
-        // uSteps is the user's Detail; this loop's own bound is the constant.
-        if (float(i) >= uSteps) break;
-        if (t > TU_FAR) break;
-        fld = chrysField(ro + rd * t);
-        float d = fld.d;
-        float eps = 0.0012 + 0.0007 * t;
-        if (d < eps) {
-            hitT = t;
-            break;
-        }
-        t += max(d * 0.9, eps);
+    // c goes round inside the cardioid where there is still a point to fall to.
+    float r = 0.86 + 0.18 * (k4 - 0.5), ph = 1.9 * sin(0.33 * mt + 0.5 + 1.5 * uMorph);
+    vec2 mu = r * vec2(cos(ph), sin(ph));
+    gRest = mu;
+    gLam = mul(mu, cexp(-mu));
+    gFix = vec2(2.4, 7.3) - clog(gLam / 0.3);
+    for (int i = 0; i < 5; i++) {
+        vec2 E = mul(gLam, cexp(gFix));
+        gFix -= mul(E - gFix, inv(E - vec2(1.0, 0.0)));
     }
+    gLogFix = clog(gFix);
+    gArms = 5.0;
+    float beat = 2.0 * k0 + 4.0 * max(k0 - 0.5, 0.0);    // 1 as designed, 4 at the end of the slider
+    gFine = 2.0 * k1;
+    gLast = 0.25 + 1.6 * k1 + 1.5 * uFractal;
+    gRing = 1.0 - 4.0 * (1.0 - kick);
+    gRingOn = 0.8 * beat * smoothstep(0.02, 0.4, kick);
+    gEdge = 1.6 - 3.2 * (k4 - 0.5) * (k4 < 0.5 ? 0.9 : 0.45) + 0.5 * snare * beat - 0.6 * uSpawn;
+    gOpen = mix(4.0, 3.6 - 0.65 * climb, held);
+    gOpen = mix(gOpen, -0.55 + 0.25 * sin(0.8 * bars), open_);
+    gOpen += (3.0 - 3.6 * open_) * (0.5 - k5) * (k5 < 0.5 ? 1.6 : 1.0) * (1.0 - 0.5 * held * smoothstep(1.0, 4.0, climb));
+    gOpen *= 1.0 - 0.15 * beat * (bass - 0.45);
+    gFar = sqrt(1.0 + gOpen * gOpen);
+    gDeep = max(gOpen * 1.0, 2.0);
+    gRelief = mix(0.32, 0.20, open_) * (1.0 + 0.6 * uFrontLayer) * (1.0 + 0.75 * min(beat, 2.5) * (bass - 0.4));
+    gSwirl = 2.4 * (k2 - 0.5) * abs(k2 - 0.5) + 0.10 * (mids - 0.5) * (0.3 + 1.4 * k2) - open_ * (0.45 + 0.35 * sin(1.1 * bars));
+    gBend = (0.10 + 0.30 * clamp(uWarp + 0.5 * uTurbulence, 0.0, 1.5)) * (1.0 - open_);
+    gBendAt = 0.35 * bt;
+    gRun = 0.5 * mt;
 
-    vec3 fogCol = pal(hue + 0.12) * 0.12;
-    float ahead = pow(max(rd.z, 0.0), 24.0);
-    vec3 col = fogCol;
-    float fogAmt = 1.0;
+    vec3 ro = vec3(0.5 * sin(0.8 * bars), 0.45 * cos(0.65 * bars), 0.0);
+    ro.xy = mix(ro.xy, 0.80 * vec2(sin(0.5 * bars), -cos(0.5 * bars)), open_);
+    vec3 fw = normalize(vec3(mix(vec2(0.25 * sin(0.27 * mt), 0.2 * cos(0.31 * mt)), -0.62 * ro.xy, 0.8 * open_), 1.0));
+    vec3 rt = normalize(cross(vec3(0.0, 1.0, 0.0), fw));
+    vec3 up = cross(fw, rt);
+    vec3 rd = normalize(mat3(rt, up, fw) * (uCamBasis * vec3(uv, uCamFocal * 0.8)));
+    float px = 2.0 / (uResolution.y * max(uCamFocal * 0.8, 0.2));
 
-    if (hitT > 0.0) {
-        vec3 p = ro + rd * hitT;
-        vec3 n = chrysNormal(p, max(0.0015, 0.0008 * hitT));
-        // The crevice under each lifted tip, from two taps along the normal.
-        float occ = 0.0;
-        for (int k = 0; k < 2; k++) {
-            float hk = 0.05 + 0.1 * float(k);
-            occ += (hk - chrysField(p + n * hk).d) * (1.0 - 0.4 * float(k));
-        }
-        float ao = clamp(1.0 - 2.2 * occ, 0.3, 1.0);
-        // The hit at p again for the shading, after the normal and AO taps.
-        fld = chrysField(p);
-
-        vec3 base;
-        if (fld.mat > 0.5) {
-            vec3 pc = mix(pal(hue + 0.06 * fld.a.z) * 0.3, mix(pal(hue + 0.08 + 0.06 * fld.a.z), vec3(1.0), 0.2), fld.a.x);
-            base = pc * chrysPetalShade(vec4(0.0, fld.a.x, fld.a.y, 0.0), 0.35);
-        } else {
-            base = pal(hue + 0.5) * 0.04;
-        }
-        // Headlamp from the eye: the tips tilt toward it as they lift.
-        float ndv = clamp(dot(n, -rd), 0.0, 1.0);
-        float lamp = 0.35 + 0.85 * ndv * lampK;
-        col = base * lamp * ao;
-        // The far flower's light rims the scale edges facing it.
-        float fres = pow(1.0 - ndv, 3.0);
-        col += pal(hue + 0.1) * 0.10 * fres * max(n.z + 0.3, 0.0) * fld.mat;
-        col += vec3(0.25) * pow(ndv, 40.0) * fld.mat * fld.a.x * ao;
-
-        fogAmt = 1.0 - exp(-hitT * 0.055);
-        col = mix(col, fogCol, fogAmt);
+    gGo = 0.08 * bt + 0.14 * (SND_BAR_COUNT + SND_BAR_PHASE);
+    int most = int(clamp(uSteps, 32.0, float(CT_STEPS)));
+    float t = 0.05;
+    vec3 col = vec3(0.0);
+    Bed b;
+    bool hit = false;
+    float rr = 1.0, d = 0.0;
+    vec2 u;
+    float foot = 0.0;
+    for (int i = 0; i < CT_STEPS; i++) {
+        vec3 p = ro + rd * t;
+        p.xy -= wind(p.z);
+        rr = length(p.xy) + 1e-4;
+        d = (gDeep - p.z - gOpen * rr) / gFar;
+        float top = gRelief * rr;
+        if (d < top) {
+            float lr = log(rr);
+            u = vec2(gArms * lr * gFar * (1.0 - 2.0 * open_), gArms * (atan(p.y, p.x) + gSwirl * lr)) + gGo * gLogFix;
+            foot = px * t * gArms / rr / clamp(abs(dot(p.xy, rd.xy) / rr * gOpen + rd.z) / gFar, 0.4, 1.0);
+            b = bed(u, foot);
+            d -= top * min(b.h, 1.0);
+        } else d -= 0.8 * top;
+        if (d < 0.6 * px * t + 0.0005 || i >= most) { hit = true; break; }
+        if (t > 30.0) break;
+        t += d * 0.40;
     }
-    col += pal(hue + 0.1) * 0.25 * ahead * fogAmt;
-
-    // The flower at the vanishing point, and the bloom that hides the change.
-    if (rd.z > 0.05) {
-        vec2 vq = rd.xy / rd.z;
-        float bump = chrysBump(sect);
-        float size = 0.07 + 3.6 * uIntensity * flareK * bump;
-        float bh = mix(hue, nextHue, 1.0 - smoothstep(0.45, 0.55, sect));
-        vec2 fq = chrysTurn(gT * 0.1) * vq;
-        // At rest the flower sits far down the bore, behind the fog; while it
-        // blooms it opens in front of everything.
-        float cover = smoothstep(0.15, 0.45, bump);
-        float front = max(fogAmt, cover);
-        // Behind the petals, a disc that only exists during the bloom, so the
-        // gaps between petals never show the palette stepping.
-        col = mix(col, pal(bh + 0.04) * 0.14, cover * (1.0 - smoothstep(size * 0.55, size * 0.8, length(vq))));
-        for (int i = 0; i < 2; i++) {
-            float k = float(i);
-            float count = 9.0 + 4.0 * k;
-            vec4 pet = chrysPetal(chrysTurn(chrysRingOffset(k, count)) * fq, count, size * 0.12, size * (1.0 - 0.3 * k), 0.5, 0.4 / max(size, 0.2), 0.4, 0.5);
-            float m = (1.0 - smoothstep(-0.006 * (1.0 + size), 0.006 * (1.0 + size), pet.x)) * front;
-            vec3 pc = mix(pal(bh) * 0.18, pal(bh + 0.08) * 0.42, clamp(pet.y, 0.0, 1.0)) * chrysPetalShade(pet, 0.4);
-            col = mix(col, pc, m);
-        }
-        col = mix(col, pal(bh + 0.55) * 0.45, chrysCore(length(vq), size * 0.1) * front);
+    float sky = 0.0;
+    if (!hit) {
+        // Past the rim of the dome stands the same bouquet again, very far off.
+        sky = 1.0;
+        vec2 q = rd.xy / max(1.0 + rd.z, 0.05);
+        rr = length(q) + 1e-4;
+        gOpen = 0.0; gFar = 1.0;
+        u = vec2(gArms * log(rr), gArms * atan(q.y, q.x)) + 0.3 * gGo * gLogFix;
+        foot = 0.5 * px * gArms / rr;
+        t = 2.0;
     }
-
-    col *= 0.85 + 0.15 * swell;
-    col *= 0.75 + 0.25 * (1.0 - smoothstep(0.3, 2.2, length(uv)));
-    fragColor = vec4(grade(col), 1.0);
+    {
+        // Which way the wall leans here, from its height a little to each side.
+        float eps = max(foot, 0.004);
+        vec2 lean = vec2(0.0);
+        float h = 0.0;
+        for (int i = 0; i < 3; i++) {
+            vec2 du = vec2(i == 1 ? eps : 0.0, i == 2 ? eps : 0.0);
+            Bed b1 = bed(u + du, foot);
+            if (i == 0) { b = b1; h = b1.h; }
+            else lean += du * (min(b1.h, 1.0) - min(h, 1.0)) / (eps * eps);
+        }
+        vec3 p = sky > 0.5 ? rd : ro + rd * t;
+        if (sky < 0.5) p.xy -= wind(p.z);
+        vec2 e1 = normalize(p.xy + 1e-5);
+        vec3 nw = vec3(-e1 * gOpen, -1.0) / gFar;           // off the bare wall, to the eye
+        vec3 along = vec3(e1, -gOpen) / gFar;
+        vec3 round_ = vec3(-e1.y, e1.x, 0.0);
+        vec3 n = normalize(nw - gRelief * gArms * (along * lean.x + round_ * lean.y));
+        float lit = 0.5 + 0.5 * dot(n, normalize(vec3(-0.4, 0.7, -0.6)));
+        float ndv = max(dot(n, -rd), 0.0);
+        float who = sndChroma(mod(b.who + 12.0, 12.0));
+        who = who * who * gLive;
+        // A petal: deep at the root and in the folds, veined along, scaled across, pale at the lip.
+        float fib = abs(fract(b.mark.x * 2.0) - 0.5) * 2.0;
+        float scl = abs(fract(b.mark.y * 1.6 - 0.35 * gRun) - 0.5) * 2.0;
+        float veins = smoothstep(0.30 + 4.0 * b.mark.z, 0.0, 1.0 - fib) * smoothstep(0.35, 0.08, b.mark.z);
+        float scales = smoothstep(0.22 + 4.0 * b.mark.w, 0.0, 1.0 - scl) * smoothstep(0.35, 0.08, b.mark.w);
+        float hue = 0.105 * b.hue + 0.10 * b.vein;
+        float glowIn = 0.10 + 0.55 * b.vein * b.vein;
+        vec3 c = ink(hue) * glowIn * (0.12 + 1.5 * lit * lit);
+        c *= 0.55 + 0.45 * scl;
+        c += ink(hue + 0.10) * (veins * 0.35 + scales * 0.30) * (0.3 + lit) * gFine;
+        c += ink(hue + 0.05) * who * 0.5 * b.vein;
+        c += (0.3 * ink(hue) + 0.25 * vec3(1.0, 0.9, 0.75)) * pow(1.0 - ndv, 3.0) * lit;
+        // The ground between: spirals running down to where everything there falls.
+        float lr = log(length(gRest)), turn = atan(gRest.y, gRest.x);
+        float v = b.net.x / lr;
+        float w1 = abs(fract(2.0 * v - 0.4 * gRun) - 0.5) * 2.0;
+        float w2 = abs(fract((b.net.y - turn * v) * 3.0 / CT_TAU + 0.2 * gRun) - 0.5) * 2.0;
+        float n1 = 4.0 * b.busy / abs(lr), n2 = 1.5 * b.busy;
+        w1 = mix(w1, 0.5, smoothstep(0.1, 0.5, n1));
+        w2 = mix(w2, 0.5, smoothstep(0.1, 0.5, n2));
+        vec3 g = ink(0.52 + 0.08 * w1) * (0.05 + 0.22 * w1 * w2);
+        g += ink(0.60) * 0.40 * smoothstep(0.86 - 2.0 * n2, 0.99, w2) * (1.0 - smoothstep(0.03, 0.25, n2)) * (0.4 + 0.6 * w1);
+        g += ink(0.45) * 0.34 * smoothstep(0.86 - 2.0 * n1, 0.99, w1) * (1.0 - smoothstep(0.03, 0.25, n1));
+        float p1 = abs(fract(0.45 * b.pit.x + 0.3 * gRun) - 0.5) * 2.0, p2 = abs(fract(b.pit.y / CT_TAU * 3.0) - 0.5) * 2.0;
+        float pw = 0.9 * b.pit.z;
+        float pl = max(smoothstep(0.86 - 2.0 * pw, 0.99, p1), smoothstep(0.86 - 2.0 * pw, 0.99, p2)) * (1.0 - smoothstep(0.05, 0.3, pw));
+        g = mix(g, ink(0.55 + 0.06 * p1) * (0.04 + 0.14 * p1 * p2) + ink(0.66) * 0.34 * pl, b.pit.w);
+        g *= (0.35 + 0.9 * lit) * (1.0 + 0.8 * uBackLayer);
+        c = mix(c, g, b.gap);
+        float ring = gRingOn * exp(-5.0 * pow(log(rr) - gRing, 2.0));
+        c += mix(ink(hue + 0.42), vec3(1.0, 0.9, 0.75), 0.35) * b.rim * min(0.45 + gFine, 1.25) * (0.65 + 0.4 * gHat + 0.8 * ring);
+        c += ink(0.42) * ring * 0.25;
+        c *= exp(-0.05 * max(t - 1.0, 0.0));
+        col = c * (1.0 - 0.55 * sky);
+    }
+    float off = acos(clamp(dot(rd, normalize(vec3(wind(gDeep) - ro.xy, gDeep))), -1.0, 1.0));
+    col += (ink(0.3) * exp(-16.0 * off) * 1.2 + ink(0.12) * 0.25 * exp(-4.0 * off)) * (0.75 + 0.6 * bass);
+    col *= 0.6 + 0.4 * clamp(uIntensity, 0.0, 2.0);
+    // A soft shoulder: light gathers and never clips.
+    col = max(col, 0.0) * 1.35;
+    col = col / (1.0 + 0.55 * max(col.r, max(col.g, col.b)));
+    fragColor = vec4(grade(col * 1.25), 1.0);
 }

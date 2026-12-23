@@ -261,13 +261,7 @@ vec2 hzClimb(NebSong m) {
     float ease = smoothstep(0.0, 0.55, ph);
     float swell = smoothstep(0.1, 0.95, m.build);
     float up = 0.2 * swell;
-    if (abs(SND_SECTION_STATE - 2.0) < 0.5) {
-        float x = SND_SECTION_BARS + mix(ph, ease, 0.6);
-        // A build that comes to nothing sinks with the engine's reading, which is 0.25 where it is given up.
-        up += 0.8 * (1.0 - exp(-0.42 * x)) * smoothstep(0.25, 0.45, m.build);
-    } else if (abs(SND_SECTION_STATE - 3.0) < 0.5) {
-        up = max(up, 0.86 * exp(-6.0 * (SND_SECTION_BARS + ph)));
-    }
+    up = up * (1.0 - SND_IN_DROP) + 0.8 * (1.0 - exp(-0.42 * SND_CLIMB));
     return vec2(up, floor(m.bars) + ease);
 }
 
@@ -286,11 +280,7 @@ void main() {
     gKey = nebKeyShift(0.1) + 0.6 * nebKnob(3) + 0.06 * sin(1.7 * walk) + (0.04 + 0.13 * climb.x) * sin(1.6 * climb.y);
     for (int i = 0; i < 12; i++) gNotes[i] = clamp(sndChroma(float(i)) * uSoundDrive, 0.0, 1.0);
 
-    float drop = 0.0;
-    if (abs(SND_SECTION_STATE - 3.0) < 0.5) {
-        float bars = SND_SECTION_BARS + clamp(SND_BAR_PHASE, 0.0, 1.0);
-        drop = smoothstep(0.0, 0.9, bars) * (1.0 - smoothstep(4.0, 8.0, bars));
-    }
+    float drop = SND_IN_DROP;
     gMelt1 = clamp(0.30 + 0.24 * sin(1.45 * climb.y + 0.5) + 0.22 * climb.x + 0.12 * drop, 0.0, 0.75);
     gMirror = clamp(0.5 + 0.9 * sin(0.8 * climb.y + 0.4) + drop, 0.0, 1.0);
     float since = fract(m.beats);

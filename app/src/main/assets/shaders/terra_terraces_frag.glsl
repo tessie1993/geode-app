@@ -535,8 +535,8 @@ void main() {
     float drop = max(gSong.drop, clamp(uSpawn, 0.0, 1.0));
     // The build climbs a stair, one step to a bar, each its own change
     // (made early in the bar: the tracker may still move the bar's phase later on); the drop's first bar lets all go.
-    float climb = state == 2.0 ? SND_SECTION_BARS + smoothstep(0.0, 0.38, SND_BAR_PHASE) : (state == 3.0 ? 5.0 : 0.0);
-    float held = state == 3.0 ? 1.0 - gSong.drop : 1.0;
+    float climb = SND_CLIMB;
+    float held = 1.0 - gSong.drop;
     // Past its fifth bar a long build keeps breathing through the steps it has, and the colours go on turning.
     float longer = 0.5 - 0.5 * cos(TERRA_TAU * max(climb - 5.0, 0.0) / 4.0);
     float soften = clamp(climb, 0.0, 1.0) * held * (1.0 - 0.7 * longer);
@@ -545,7 +545,7 @@ void main() {
     float curl = clamp(climb - 3.0, 0.0, 1.0) * held * (1.0 - 0.8 * longer);
     float brim = clamp(climb - 4.0, 0.0, 1.0) * held;
     float build = 0.2 * (soften + approach + flood + curl + brim);
-    gInk = state == 2.0 ? 0.2 * (climb) : 0.0;
+    gInk = 0.2 * climb;
     gTint = curl;
 
     // ---- the jump: one every two beats, down on the beat ----

@@ -11,312 +11,323 @@ out vec4 fragColor;
 //#include lib_camera
 //#include lib_palette
 //#include lib_scene_grade
-//#include lib_lucid
+//#include lib_neon
 
-// Lucid Bulge: soap bubbles swelling out of a flat film, now a flight between
-// two films. A floor and a ceiling of soap film billow slowly above and below
-// the camera, and out of each one bubbles bulge toward the gap: spheres sunk
-// part way behind the film and joined to it by a soft meniscus, each slowly
-// rising and settling on its own clock, so the skin looks as if it breathes
-// domes out of itself. Small bubbles line the flight lane, big ones stand to
-// the sides.
+// Lucid Bulge: one living skin that swells into domes and sinks into wells, carved all over with what the brain draws by itself.
 //
-// The look is the 2D style's, carried onto real surfaces. A bubble is skinned
-// exactly as the old one was: its own surface direction, mapped from the pole
-// by arc length (asin, so the rim compresses as a pattern painted on a ball
-// does), feeds a simplex nest four levels deep that slides round the sphere.
-// Its colour is thin-film interference: the nest sets the film's thickness,
-// the true view angle adds the angle-of-view shift (so the rim runs through
-// more colours than the face), and the film drains toward each bubble's base
-// so its foot is thicker than its crown. A soft specular window and a dark
-// limb make it round. The films between the bubbles keep the cheaper
-// two-level nest, dimmer, with a contact shadow round every bubble's foot.
+// Fractal family: Kluever's form constants (tunnels, spirals, honeycombs, cobwebs), each cell of them holding them again.
 //
-// ---- camera and the wrap -----------------------------------------------------
-//
-// The shared rig flies the gap (camFly). Bubbles sit one per 8 x 8 cell of the
-// film; a cell's hashes read its z index mod 32, so the bubbles repeat every
-// 256 world units. The billow's z rates are whole multiples of 2 pi / 16. The
-// flat film's marbling is read through a conformal map of the plane onto an
-// annulus, q = R exp(k x) (cos k z, sin k z) with k = 2 pi / 256: it is
-// periodic in z with period 256 and, being conformal, never stretches the
-// noise more one way than the other. 256 divides the rig's 8192 travel wrap,
-// so the eye is rebased by mod(z, 256) before the march and neither the rebase
-// nor the wrap can show. The bubble skins are read in each bubble's own frame,
-// so they never see z at all. A sphere round the eye is carved out of
-// everything, so a rig path that brushes a dome never puts the eye in soap.
+// What people see with their eyes shut is nearly always one of four patterns. The eye's picture reaches the brain
+// through a logarithm (buCortex), and there each of the four is only a few plain waves. Here three waves run over the
+// skin. One alone is a tunnel or a spiral, two are a cobweb, three together a honeycomb, so their loudness slides one
+// form into the next without a cut. The middle of every cell is a new eye, with its own logarithm and its own three waves.
+// THE SKIN is the inside of a great ball. Its hubs, where the patterns run together without end, stand out as domes or
+// sink as wells, and one line of complex arithmetic joins them, so the spiral that leaves one is the spiral that enters the next.
 //
 // ---- audio ------------------------------------------------------------------
 //
-// PITCH walks the hue, as in the 2D style. The key detector's eased hue
-// (uKeyHue; uKeyStrength blends between the walked colour and the resting
-// one) and each pitch change (SND_HELD_NOTE_CHANGE, through lucidBump so the
-// nudge swells in rather than jumps) rotate the film's colour: the walk turns
-// the interference phase and the channel order together, both periodic in a
-// whole turn, so the eased key hue wrapping from 0.99 to 0.01 is seamless.
-// uBreath gently inflates every bubble, and so does the low end
-// (sndShaped(SND_LOW), slew-limited), a little: the domes swell on the bass,
-// smoothly, never on one frame. Brightness follows SND_INTENSITY gently. The
-// billow and the film's drift ride uFlowTime, so loudness sets their rate,
-// never their position.
+//   bass       the domes fill like lungs
+//   kick       a swelling leaves the great dome and runs over the whole skin, wells and all
+//   snare      the honeycomb snaps to a single wave, and closes again
+//   mids       wind the spirals
+//   notes      every cell belongs to a note and is lit from inside while it sounds
+//   hats       glint on the ridges
+//   build      bar by bar: rays, spirals, cobweb, honeycomb; the relief deepens and the eye comes nearer
+//   drop       the skin turns inside out: domes become wells, wells become towers, and we hang over the deepest
+//   section    another key of colour, another way round
 //
-// ---- macros and knobs -------------------------------------------------------
+// ---- the six knobs ----------------------------------------------------------
 //
-// Speed: uTime and uFlowTime (sphere spin, film drift, the bubbles' rise).
-// Complexity: uMorph thickens the film (more interference orders) and, past
-// 0.5, adds a nest level and an octave (lucidDetail). Chaos: uTurbulence/uWarp
-// raise warp strength (lucidChaos) and jitter the film (lucidJitter); uTwist,
-// uKaleido/uSymmetry, uZoom and uRotation reach the view through lucidView.
-// Color: the film is half pal(), half the physical interference ramp. Energy:
-// uIntensity scales the pitch nudge and the breathing. Knobs: k0 PULSE bass
-// swell, k1 TEXTURE marbling scale, k2 FLOW billow height, k3 TONE hue offset,
-// k4 BUILD specular and rim glow, k5 SPACE the gap between the films. All
-// neutral at 0.5.
+//   PULSE Breath, TEXTURE Eyes in eyes, FLOW Winding, TONE Skin colour, BUILD Relief, SPACE Room
 //
-// ---- why the distance estimate is safe --------------------------------------
+// Complexity (Morph) leans to the honeycomb, Warp and Turbulence bend the skin's pattern, Fractal deepens the cells,
+// Spawn swells the lesser domes, Front layer the great one, Back layer the ball round it.
 //
-// One film is measured at a time: the one on the point's own side of y = 0 (the films are mirror images through |y|, the ceiling's cells
-// shifted half a cell). Every part of the other film lies at least gG beyond
-// y = 0 (its height minus the billow minus the tallest dome), so its distance
-// is at least |y| + gG, and the field takes the min with that: still a lower
-// bound. The film is a height field, (H + b - |y|), divided by 1 plus the
-// billow's largest slope. A bubble is an exact sphere, joined to its film by a
-// polynomial smooth min, which only lowers the value, and by at most k / 4.
-// Only the nearest cell's bubble is measured; every sphere stays LB_GAP inside
-// its 8 x 8 cell (largest radius plus jitter), so a neighbour's blended bubble
-// is at least the wall distance plus LB_GAP minus k / 4 away, and the field
-// takes the min with that. The eye sphere joins through max, which keeps the
-// bound.
+// Written from Bressloff and Cowan's account of the cortical map; no code was taken from any published shader.
 
-#define LB_MAX_STEPS 110
-#define LB_FAR 48.0
-#define LB_ZWRAP 256.0
-/** Bubble cell size on the film, x and z. 256 / 8 = 32 cells per wrap. */
-#define LB_CELL 8.0
-#define LB_ZCELLS 32.0
-/** 2 pi / 16: the billow's z frequency unit. */
-#define LB_U 0.39269908
-/** 2 pi / 256: the conformal film map's angular rate. */
-#define LB_K 0.024543693
-/** Largest bubble radius (before inflation) and centre jitter (each axis, half range). */
-#define LB_RMAX 2.8
-#define LB_JIT 0.5
-/** Largest inflation factor: breath and bass together are clamped to this. */
-#define LB_INFL 1.2
-/** How far every sphere stays inside its cell: CELL / 2 - RMAX * INFL - JIT. */
-#define LB_GAP 0.14
-/** Meniscus radius where a bubble meets its film. */
-#define LB_MEN 0.3
-#define LB_BUBBLE 0.7
+#define BU_TAU 6.2831853
+#define BU_STEPS 88
+#define BU_HUBS 5
 
-float gH;
-float gB;
-float gPh;
-float gLipB;
-float gG;
-float gInfl;
-float gT;
-vec3 gEye;
+vec3 gInk[12];
+vec3 gHub[BU_HUBS];     // where a hub sits on the skin, seen from the ball's middle
+vec2 gRoot[BU_HUBS];    // and in the flat picture of it
+float gDome[BU_HUBS];   // how far it stands out, below 0 how deep it sinks
+float gBall;
+float gTall;
+float gLean;            // the pattern climbs the domes: + when the great hub is a dome
+vec3 gTurnN;            // the three waves: how often each goes round,
+vec3 gRiseK;            // how fast it climbs,
+vec3 gLoud;             // how loud it is
+vec3 gRun;              // and how far it has run
+float gRelief;
+float gNest;
+float gRing;
+float gRingK;
+float gBend;
+float gTime;
+// what buSkin() met
+vec2 gCell;             // the cell's number
+vec2 gIn;               // the place in it
+float gHigh;            // relief, -1..1
+float gHigh2;
+float gHigh3;
+float gLog;             // the cortex's depth: the logarithm of the distance from the hubs
+float gUp;              // how far it stands off the ball
 
-/** The billow of the film (in |y|), z rates LB_U and 2 LB_U. Slope at most gB * 0.632. */
-float billow(vec2 xz, float sgn) {
-    float ph = gPh + (sgn > 0.0 ? 2.1 : 0.0);
-    return gB * (0.6 * sin(0.31 * xz.x + LB_U * xz.y + ph)
-               + 0.4 * sin(-0.23 * xz.x + 2.0 * LB_U * xz.y - 0.7 * ph + 1.3));
+vec3 buInk(float t) {
+    t = fract(t) * 12.0;
+    int i = int(t);
+    return mix(gInk[i % 12], gInk[(i + 1) % 12], t - float(i));
 }
 
-/** Polynomial smooth min: never above min(a, b), so a lower bound stays one. */
-float sminP(float a, float b, float k) {
-    float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
-    return mix(b, a, h) - k * h * (1.0 - h);
+float buHash(vec2 p) {
+    vec3 q = fract(p.xyx * vec3(0.1453, 0.1621, 0.1379));
+    q += dot(q, q.yzx + 27.71);
+    return fract((q.x + q.y) * q.z);
 }
 
-/** The film on side `sgn` (-1 floor, +1 ceiling) with its bubbles. Hands what it found back in `found`. */
-float sheet(vec3 p, float sgn, inout LucidHit found) {
-    float ys = abs(p.y);
-    // The ceiling's cells sit half a cell over, so the films are not one mirror.
-    vec2 shift = sgn > 0.0 ? vec2(0.5 * LB_CELL) : vec2(0.0);
-    vec2 a = p.xz + shift;
-    vec2 cell = floor(a / LB_CELL);
-    vec2 key = vec2(cell.x, mod(cell.y, LB_ZCELLS)) + (sgn > 0.0 ? vec2(41.0, 13.0) : vec2(0.0));
-    float h1 = lucidHash(key);
-    vec2 h2 = lucidHash2(key + 7.7);
-    float h3 = lucidHash(key + 19.3);
-
-    vec2 c = (cell + 0.5) * LB_CELL + (h2 - 0.5) * (2.0 * LB_JIT);
-    vec2 l = a - c;
-    float wx = c.x - shift.x;
-    // Small bubbles under the flight lane, big ones to the sides.
-    float lane = mix(0.32, 1.0, smoothstep(3.0, 9.0, abs(wx)));
-    float R = (1.4 + (LB_RMAX - 1.4) * h1) * lane * gInfl;
-    // Each bubble rises and settles on its own slow clock.
-    float rise = 0.5 + 0.5 * sin(gT * 0.3 + h3 * 6.2831853);
-    float e = R * (0.5 - 0.3 * rise);
-    float hs = gH + billow(c - shift, sgn);
-    vec3 loc = vec3(l.x, ys - (hs + e), l.y);
-
-    float dP = (gH + billow(p.xz, sgn) - ys) / gLipB;
-    float dS = h3 < 0.12 ? 1e3 : length(loc) - R;
-    float d = sminP(dP, dS, LB_MEN);
-    // Any neighbour's blended bubble is at least this far (see the header).
-    vec2 la = abs(a - (cell + 0.5) * LB_CELL);
-    d = min(d, 0.5 * LB_CELL - max(la.x, la.y) + LB_GAP - 0.25 * LB_MEN);
-
-    found.mat = dS < dP ? 1.0 : 0.0;
-    found.a.x = sgn;
-    found.b.xyz = loc;
-    found.a.y = max(R, 1e-3);
-    found.a.z = length(l) - sqrt(max(R * R - e * e, 0.0));
-    found.a.w = h1 + h3;
-    return d;
+float buMin(float a, float b, float k) {
+    float h = max(k - abs(a - b), 0.0) / k;
+    return min(a, b) - h * h * k * 0.25;
 }
 
-/** The style's world at p: its distance, and in `found` what is there (mat 1 on a bubble, 0 on the film; a.x the side, a.y the bubble's radius, a.z its rim distance, a.w its cell hash, b.xyz the point in the bubble's frame). */
-float mapAt(vec3 p, inout LucidHit found) {
-    float sgn = p.y < 0.0 ? -1.0 : 1.0;
-    // The other film lies at least gG beyond y = 0.
-    float d = min(sheet(p, sgn, found), abs(p.y) + gG);
-    return max(d, LB_BUBBLE - length(p - gEye));
+vec2 buMul(vec2 a, vec2 b) { return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x); }
+vec2 buDiv(vec2 a, vec2 b) { return vec2(dot(a, b), a.y * b.x - a.x * b.y) / max(dot(b, b), 1e-9); }
+
+/** The hexagon that a place of the wave lattice lies in: its number, and the place in it, about 1 across. */
+vec4 buHex(vec2 q) {
+    vec2 s = vec2(1.0, 1.7320508);
+    vec4 c = floor(vec4(q, q - vec2(0.5, 0.8660254)) / s.xyxy + 0.5);
+    vec4 h = vec4(q - c.xy * s, q - (c.zw * s + vec2(0.5, 0.8660254)));
+    return dot(h.xy, h.xy) < dot(h.zw, h.zw) ? vec4(h.xy, c.xy) : vec4(h.zw, c.zw + 0.5);
 }
 
-/** The style's world at p as a hit, for lib_lucid_field. */
-LucidHit lucidMap(vec3 p) {
-    LucidHit h = lucidHit(0.0);
-    float d = mapAt(p, h);
-    h.d = d;
-    return h;
+/** Three waves at 120 degrees with their loudness; ridged a little, about -1..1. */
+float buWaves(vec3 ph, vec3 loud) {
+    float v = dot(cos(ph), loud) / (loud.x + loud.y + loud.z);
+    return v;
 }
 
-//#include lib_lucid_field
-
-/** The film colour at a hue walk; periodic in `walk` with period 1 (film phase and channel order both wrap). */
-vec3 walkFilm(float thick, float walk) {
-    vec3 film = mix(lucidFilm(thick + walk), pal(thick * 0.5), 0.5);
-    return lucidChannelTurn(film, walk * 3.0);
+/** The skin's distance at p (the ball's middle at 0), with the carving: the great waves always, the cells' own when fine. */
+float buSkin(vec3 p, bool fine) {
+    float r = length(p);
+    float d = gBall - r;
+    float up = d;
+    for (int i = 0; i < BU_HUBS; i++) {
+        vec3 at = gHub[i];
+        float R = gDome[i];
+        if (R > 0.02) {
+            // A dome is a ball half sunk; in the drop it is drawn out to a tower.
+            vec3 e = p - at * (gBall - 0.55 * R);
+            e += at * clamp(-dot(e, at), 0.0, gTall * R);
+            d = buMin(d, length(e) - R, 0.55 * R + 0.05);
+        }
+        else if (R < -0.02) {
+            // A well is a ball let into the wall, and in the drop a shaft.
+            vec3 e = p - at * (gBall - 0.30 * R);
+            e -= at * clamp(dot(e, at), 0.0, -0.7 * gTall * R);
+            d = -buMin(-d, length(e) + R, -0.7 * R);
+        }
+    }
+    up -= max(d, 0.0);
+    gUp = up;
+    // The flat picture of the ball, from its top.
+    vec2 z = p.xz / max(r - p.y, 0.02 * r);
+    z += gBend * 0.10 * sin(3.1 * z.yx + vec2(0.0, 2.0) + 0.31 * gTime);
+    vec2 w = vec2(1.0, 0.0), crowd = vec2(0.0);
+    for (int i = 0; i < BU_HUBS; i++) {
+        vec2 e = z - gRoot[i];
+        bool well = (i & 1) == 1;
+        w = well ? buDiv(w, e) : buMul(w, e);
+        crowd += (well ? -e : e) / max(dot(e, e), 1e-6);
+    }
+    float l = 0.5 * log(max(dot(w, w), 1e-9)) - gLean * up;
+    float a = atan(w.y, w.x);
+    gLog = l;
+    vec3 ph = gTurnN * a + gRiseK * l - gRun;
+    // The kick: a swelling that travels along the logarithm, so it is born at the hub and crosses everything.
+    float ring = l - gRing;
+    ring = gRingK * exp(-5.0 * ring * ring);
+    float h = buWaves(ph, gLoud);
+    float small = clamp(1.6 * (abs(d) + 0.25), 0.0, 1.0);
+    gHigh = h;
+    float scale = clamp(0.60 * gBall / ((1.0 + dot(z, z)) * (0.35 + length(crowd))), 0.0, 1.0);
+    if (fine) {
+        // The cell, its own eye, its own waves.
+        vec2 q = vec2(ph.x, (ph.x + 2.0 * ph.y) * 0.57735) / BU_TAU;
+        vec4 c = buHex(vec2(q.y * 0.8660254 * 0.0 + q.x, q.y));
+        gCell = c.zw;
+        gIn = c.xy;
+        float kind = buHash(c.zw + 3.7);
+        float li = 0.5 * log(max(dot(c.xy, c.xy), 1e-7));
+        float ai = atan(c.y, c.x);
+        float spin = kind < 0.5 ? 1.0 : -1.0;
+        vec3 ph2 = vec3(6.0, -3.0, -3.0) * ai * spin + vec3(1.5 * spin, 5.2, -5.2) * li + vec3(0.0, 1.0, -1.0) * 0.9 * gTime + BU_TAU * kind;
+        vec3 loud2 = vec3(1.0) + 1.5 * cos(BU_TAU * (vec3(0.0, 0.33, 0.67) + kind * 3.0 + 0.05 * gTime));
+        float env = smoothstep(0.52, 0.30, length(c.xy));
+        gHigh2 = buWaves(ph2, max(loud2, 0.0) + 0.02) * env;
+        // And once more, in the cells of the cell.
+        vec2 q3 = vec2(ph2.x, (ph2.x + 2.0 * ph2.y) * 0.57735) / BU_TAU;
+        vec4 c3 = buHex(q3);
+        gHigh3 = cos(26.0 * length(c3.xy) - 1.7 * gTime) * smoothstep(0.5, 0.35, length(c3.xy)) * env;
+        h += gNest * (0.40 * gHigh2 + 0.13 * gHigh3);
+    }
+    return d - gRelief * scale * small * h * 0.62 - 0.35 * ring * scale;
 }
 
 void main() {
-    LucidHit fld = lucidHit(0.0);
-    vec2 uv = lucidView(true);
-    float t = uTime;  // uTime already integrates Speed (ShaderScene::update)
-    float flow = uFlowTime;
-    float swell = clamp(SND_INTENSITY, 0.0, 1.5);
-    float chaos = lucidChaos();
+    vec2 uv = growBirths2(view());
+    float k0 = clamp(uKnob[0], 0.0, 1.0), k1 = clamp(uKnob[1], 0.0, 1.0), k2 = clamp(uKnob[2], 0.0, 1.0);
+    float k3 = clamp(uKnob[3], 0.0, 1.0), k4 = clamp(uKnob[4], 0.0, 1.0), k5 = clamp(uKnob[5], 0.0, 1.0);
+    float live = 1.0 - neonQuiet();
+    float kick = min(neonKick(), 1.0) * live;
+    float snare = min(sndShaped(clamp(SND_SNARE_ENV, 0.0, 1.0)), 1.0) * live;
+    float hat = min(neonSparkle(), 1.0) * live;
+    float bass = clamp(sndLevel(SND_BASS_ATT), 0.0, 1.2);
+    float mids = clamp(sndLevel(SND_MID_ATT), 0.0, 1.2);
+    vec3 clock = uSoundTimeSped;
+    float into = smoothstep(0.0, 0.9, clamp(SND_BAR_PHASE, 0.0, 1.0));
+    float bars = mod(SND_BAR_COUNT, 600.0) + into;
+    float climb = SND_CLIMB;
+    float tight = 1.0 - exp(-0.45 * climb);
+    float drop = SND_IN_DROP;
+    float sect = SND_SECTION_GLIDE;
+    float pulse = 2.0 * k0;
+    gTime = 0.7 * clock.x + 0.5 * clock.y;
 
-    // The normalization shell (lib_lucid): every variable from its driver, mapped to its range at its one site.
-    LucidIn N = lucidIn();
+    float tone = 0.9 * (k3 - 0.5) + 0.93 + 0.19 * sect + 0.045 * climb - 0.22 * drop + 0.008 * clock.y;
+    for (int i = 0; i < 12; i++) {
+        float x = float(i) / 12.0;
+        float t = tone + 0.13 * sin(BU_TAU * x) + 0.46 * smoothstep(0.35, 0.50, x) * smoothstep(0.90, 0.75, x);
+        vec3 c = 0.5 + 0.5 * cos(BU_TAU * (vec3(0.0, 0.33, 0.67) + t));
+        gInk[i] = neonPal(mix(c, c * c * 1.4, 0.6), t);
+    }
 
-    // The walk is never scaled (a scaled circular hue would jump where it
-    // wraps); key confidence instead blends the walked film with the resting one.
-    float walk = uKeyHue + 0.2 * lucidBump(SND_HELD_NOTE_CHANGE) * uIntensity + lucidSpan(N.tone, 0.0, -0.2, 0.2);
-    float rest = lucidSpan(N.tone, 0.0, -0.2, 0.2);
-    float keyed = clamp(uKeyStrength, 0.0, 1.0);
-    float orders = lucidSpan(N.depth, 1.0, 1.0, 1.8);
-    float bass = clamp(sndShaped(SND_LOW), 0.0, 1.0);
+    // The hubs: the great one below, four round it, by turns well and dome.
+    float round_ = 0.23 * gTime + 0.9 * sect;
+    gBall = 6.0 * mix(0.72, 1.45, smoothstep(0.0, 1.0, k5)) * (1.0 + 0.15 * uBackLayer);
+    float breath = 1.0 + 0.26 * pulse * (bass - 0.35);
+    float flip = smoothstep(0.0, 1.0, drop);
+    gTall = 2.2 * flip;
+    gLean = 0.75 * (1.0 - 2.0 * flip);
+    for (int i = 0; i < BU_HUBS; i++) {
+        float fi = float(i);
+        float s = mod(fi, 2.0) < 0.5 ? 1.0 : -1.0;
+        float around = round_ + BU_TAU * (fi - 0.5) / 4.0 + 0.32 * sin(0.21 * gTime + 2.1 * fi);
+        float out_ = mix(0.66, 0.44, flip) + 0.08 * sin(0.17 * gTime + 1.7 * fi);
+        vec2 at = i == 0 ? vec2(0.0) : out_ * vec2(cos(around), sin(around));
+        gRoot[i] = at;
+        // Back from the picture onto the ball.
+        float m = dot(at, at);
+        gHub[i] = vec3(2.0 * at.x, m - 1.0, 2.0 * at.y) / (m + 1.0);
+        float size = i == 0 ? 2.05 * (1.0 + 0.3 * uFrontLayer) : (1.35 + 0.35 * sin(0.33 * gTime + 2.6 * fi)) * (1.0 + 0.4 * uSpawn);
+        gDome[i] = size * breath * mix(s, i == 0 ? -1.0 : s * -0.72, flip) * mix(0.35, 1.30, k4) / 0.825;
+    }
 
-    gT = t;
-    float breath = (clamp(uBreath, 0.9, 1.1) - 1.0) * clamp(uIntensity, 0.0, 2.0);
-    gInfl = clamp(1.0 + breath + 0.08 * bass * lucidSpan(N.emit, 1.0, 0.2, 1.8), 0.8, LB_INFL);
-    gH = 4.4 * lucidSpan(N.reach, 1.0, 0.75, 1.25);
-    gB = clamp(0.3 * lucidSpan(N.flow, 1.0, 0.55, 1.45), 0.0, 0.5);
-    gPh = flow * 0.3 + t * 0.04;
-    gLipB = 1.0 + gB * 0.632;
-    // Tallest dome above its film: 0.8 R at full rise.
-    gG = max(gH - gB - 0.8 * LB_RMAX * LB_INFL, 0.0);
+    // The waves. Their windings are whole numbers and stay; everything else slides.
+    gTurnN = vec3(8.0, 13.0, -21.0);
+    float squash = mix(0.55, 1.0, 0.5 + 0.5 * sin(0.8 + 1.05 * bars * 0.5));
+    squash = mix(squash, 1.0, tight);
+    float wind = 5.0 * (k2 - 0.5) + 0.5 * sin(0.23 * gTime) + 0.35 * mids;
+    gRiseK = vec3(19.63, -16.74, -2.89) * squash + wind * 0.35 * gTurnN;
+    float stage = 0.5 * bars;
+    gLoud = 0.62 + 0.75 * cos(BU_TAU * (vec3(0.0, 0.333, 0.667) + 0.21 * stage));
+    gLoud = mix(max(gLoud, 0.0) + 0.05, vec3(1.0), clamp(max(tight, uMorph), 0.0, 1.0) * 0.85);
+    gLoud *= mix(vec3(1.0), vec3(1.0, 0.25, 0.25), 0.8 * snare * min(pulse, 1.0));
+    gRun = vec3(1.0, 0.35, -1.35) * (1.6 * gTime) * 0.9;
+    gRelief = mix(0.10, 1.05, k4) * mix(1.0, 0.8, max(2.0 * k4 - 1.0, 0.0)) * (0.70 + 0.55 * tight + 0.45 * drop);
+    gNest = mix(0.0, 1.9, k1) * (1.0 + 0.6 * uFractal);
+    gBend = 1.2 * k2 + 3.0 * max(k2 - 0.5, 0.0) + 1.2 * neonFlow() + 1.2 * neonChaos();
+    gRing = 5.0 * (1.0 - kick) - 2.0;
+    gRingK = pulse * smoothstep(0.02, 0.35, kick);
 
-    vec3 ro;
-    vec3 rd;
-    camFly(uv, ro, rd);
-    // Every z term repeats every 256 units (see the header): exact and invisible.
-    ro.z = mod(ro.z, LB_ZWRAP);
-    // Grow and layers (lib_grow) measure from the eye in the frame the world is read in.
-    growEye(ro);
-    gEye = ro;
+    // The eye goes round the great dome, near and far; in the drop it hangs over the well.
+    float high_ = mix(0.80 + 0.26 * sin(0.27 * gTime + 0.6), 0.62, tight);
+    float dist = mix(5.6 + 0.7 * sin(0.19 * gTime), 4.1, tight);
+    high_ = mix(high_, 0.74 + 0.12 * sin(0.5 * gTime), drop);
+    dist = mix(dist, 4.9, drop) * (1.0 + 0.8 * max(k4 - 0.5, 0.0)) * (1.0 - 0.20 * uCamDolly);
+    vec3 foot = vec3(0.0, -gBall + 1.5 * (1.0 - flip), 0.0);
+    vec3 ro = foot + dist * vec3(cos(round_) * cos(high_), sin(high_), sin(round_) * cos(high_));
+    ro *= min(1.0, 0.86 * gBall / length(ro));
+    vec3 aim = foot + vec3(0.35 * sin(0.31 * gTime), 0.35, 0.35 * cos(0.27 * gTime));
+    vec3 fw = normalize(aim - ro);
+    float bank = 0.20 * sin(0.26 * gTime);
+    vec3 rt = normalize(cross(fw, vec3(0.0, 1.0, 0.0)));
+    vec3 up = cross(rt, fw);
+    mat2 roll = mat2(cos(bank), -sin(bank), sin(bank), cos(bank));
+    float narrow = clamp(uSceneView.x, 0.42, 1.0);
+    float focal = uCamFocal * mix(0.92, 0.66, drop) * mix(0.72, 1.0, narrow);
+    vec3 rd = uCamBasis * vec3(roll * uv, focal);
+    rd = normalize(rt * rd.x + up * rd.y + fw * rd.z);
+    float px = 1.4 / (uResolution.y * max(focal, 0.2));
+    float pitch = mix(0.5, clamp(SND_PITCH_HEIGHT * 1.5, 0.0, 1.0), clamp(SND_PITCH_CONFIDENCE, 0.0, 1.0));
 
-    float tm = 0.03;
-    float hitT = -1.0;
+    float t = 0.02;
+    int tap = 0;
+    bool hit = false;
     float used = 0.0;
-    for (int i = 0; i < LB_MAX_STEPS; i++) {
-        // uSteps is the user's Detail; this loop's own bound is the constant.
-        if (float(i) >= uSteps) break;
-        if (tm > LB_FAR) break;
+    vec3 n = vec3(0.0);
+    float most = clamp(uSteps * 0.85, 40.0, float(BU_STEPS));
+    for (int i = min(int(uLife), 0); i < BU_STEPS + 4; i++) {
+        vec3 o = vec3(0.0);
+        if (hit) o = 0.5773 * (2.0 * vec3(float(((tap + 3) >> 1) & 1), float((tap >> 1) & 1), float(tap & 1)) - 1.0);
+        float d = buSkin(ro + rd * t + o * max(0.8 * px * t, 0.002), hit);
+        if (hit) {
+            n += o * d;
+            if (++tap == 4) break;
+            continue;
+        }
+        if (d < px * t * 1.5 || float(i) >= most) { hit = true; continue; }
         used = float(i);
-        fld = lucidField(ro + rd * tm);
-        float d = fld.d;
-        float eps = 0.0008 * tm + 0.0005;
-        if (d < eps) {
-            hitT = tm;
-            break;
-        }
-        tm += max(d * 0.9, eps);
+        t += d * 0.62;
     }
+    n = normalize(n + 1e-6);
+    vec3 p = ro + rd * t;
 
-    float fogK = 0.045;
-    float ahead = pow(max(rd.z, 0.0), 6.0);
-    vec3 fogCol = walkFilm(0.55, rest) * (0.025 + 0.08 * ahead) + vec3(0.004, 0.003, 0.007);
-    vec3 col = fogCol;
-
-    if (hitT > 0.0) {
-        vec3 p = ro + rd * hitT;
-        vec3 nrm = lucidNormal(p, max(0.0012, 0.001 * hitT));
-        // The hit at p again for the shading, after the normal taps.
-        fld = lucidField(p);
-        float sgn = fld.a.x;
-        float ndv = clamp(dot(nrm, -rd), 0.0, 1.0);
-        float fres = pow(1.0 - ndv, 3.0);
-        float ao = clamp(1.0 - used / max(uSteps, 1.0) * 1.1, 0.3, 1.0);
-        // The light comes from the gap, so floor and ceiling are both lit.
-        vec3 L = normalize(vec3(-0.45, -0.8 * sgn, 0.4));
-        float dif = max(dot(nrm, L), 0.0);
-        float spec = pow(max(dot(reflect(rd, nrm), L), 0.0), 40.0);
-        float glow = 1.0 + lucidSpan(N.glow, 0.0, -0.6, 0.6);
-        // The ceiling's film reads one interference order further on.
-        float sideShift = sgn > 0.0 ? 0.17 : 0.0;
-
-        vec3 surf;
-        if (fld.mat > 0.5) {
-            int depth = lucidDetail(4, 3);
-            int oct = lucidDetail(3, 2);
-            // The bubble's own frame: local y points away from the gap, so the
-            // pole (the crown) is -y. Arc length from the pole compresses the rim.
-            vec3 ns = fld.b.xyz / fld.a.y;
-            float up = clamp(-ns.y, -1.0, 1.0);
-            vec2 s = vec2(ns.x, ns.z * -sgn);
-            float rs = length(s);
-            vec2 q = s * (asin(min(rs, 0.9999)) / max(rs, 1e-4)) * 2.2 * lucidSpan(N.scale, 1.0, 0.6, 1.4);
-            q += vec2(t * 0.12, t * 0.03) + 9.0 * vec2(fld.a.w, fract(fld.a.w * 3.7));
-            q += lucidJitter(q, t);
-            vec4 n = lucidNest(q, depth, 1.35 * chaos, t * 0.2, LUCID_SIMPLEX, oct);
-            // View angle thickens the optical path; the film drains to the foot.
-            float thick = (0.9 + 0.5 * n.z + 0.7 * (1.0 - ndv) + 0.25 * (1.0 - up) + sideShift) * orders;
-            vec3 film = mix(walkFilm(thick, walk), walkFilm(thick, rest), 1.0 - keyed);
-            float limb = 0.35 + 0.65 * pow(ndv, 0.6);
-            surf = film * limb * (0.55 + 0.45 * smoothstep(-0.6, 0.8, n.z)) * (0.6 + 0.4 * dif) * (0.55 + 0.45 * ao);
-            // The soft window: a sharp highlight on a broad sheen.
-            float sheen = pow(max(dot(reflect(rd, nrm), L), 0.0), 6.0);
-            surf += vec3(spec * 0.55 + sheen * 0.06) * glow;
-            surf += pal(0.5 + rest) * fres * 0.25 * glow;
-        } else {
-            // The flat film: same colouring, two levels, dimmer, read through the
-            // conformal annulus map so it repeats with the 256 wrap.
-            float sc = 0.45 * lucidSpan(N.scale, 1.0, 0.6, 1.4);
-            float th = p.z * LB_K + (sgn > 0.0 ? 3.14159265 : 0.0);
-            vec2 q = (sc / LB_K) * exp(clamp(p.x, -60.0, 60.0) * LB_K) * vec2(cos(th), sin(th));
-            q += vec2(-flow * 0.05, t * 0.02);
-            q += lucidJitter(q, t);
-            vec4 n = lucidNest(q, 2, 1.1 * chaos, t * 0.15, LUCID_SIMPLEX, 2);
-            float thick = (0.6 + 0.45 * n.z + 0.35 * (1.0 - ndv) + sideShift) * orders;
-            vec3 film = mix(walkFilm(thick, walk), walkFilm(thick, rest), 1.0 - keyed);
-            surf = film * 0.32 * smoothstep(-0.7, 0.9, n.z) * (0.55 + 0.45 * dif) * ao;
-            surf += vec3(spec) * 0.12 * glow + pal(0.5 + rest) * fres * 0.08;
-            // Contact shadow where a bubble meets the film.
-            surf *= 0.25 + 0.75 * smoothstep(-0.2, 0.9, fld.a.z);
-        }
-        surf = lucidCubic(surf, 0.45);
-        col = mix(surf, fogCol, 1.0 - exp(-hitT * fogK));
-    }
-
-    col *= 0.85 + 0.12 * swell;
-    col *= 0.75 + 0.25 * (1.0 - smoothstep(0.4, 2.2, length(uv)));
-    fragColor = vec4(grade(col), 1.0);
+    float lamp = sndChroma(mod(floor(gCell.x * 5.0 + gCell.y * 7.0 + 0.5), 12.0));
+    lamp = lamp * lamp * live;
+    float id = buHash(gCell);
+    float ndv = max(-dot(n, rd), 0.0);
+    vec3 key = normalize(rt * 0.7 + up * (0.3 + 1.1 * pitch) - fw * 0.45);
+    float lit = max(dot(n, key), 0.0);
+    float back = max(dot(n, normalize(-rt + 0.2 * up - 0.1 * fw)), 0.0);
+    vec3 look = reflect(rd, n);
+    float edge = length(gIn);
+    float inside_ = smoothstep(0.52, 0.30, edge) * min(2.0 * k1, 1.0);
+    float ao = clamp(1.15 - used / 75.0, 0.2, 1.0) * mix(0.16, 1.0, smoothstep(-0.7, 0.45, gHigh)) * mix(1.0, 0.45 + 0.75 * smoothstep(-0.5, 0.5, gHigh2), inside_);
+    float hue = 0.05 * gLog + 0.10 * gHigh;
+    vec3 ridge = buInk(0.05 + hue);
+    vec3 cell = buInk(0.42 + 0.22 * id + 0.12 * gHigh2);
+    float inside = smoothstep(0.50, 0.40, edge) * smoothstep(-0.4, 0.3, gHigh) * min(2.0 * k1, 1.0);
+    vec3 base = mix(ridge, cell, inside);
+    base = mix(base, buInk(0.75 + hue), smoothstep(0.1, 0.5, gHigh3) * 0.7 * min(2.0 * k1, 1.0));
+    // Between the cells the skin is ruled with its own level lines, fine as a banknote.
+    float rule = gHigh * 2.0 + 0.35 * gHigh2 * inside_ + 0.5 * gLog - 0.15 * gTime;
+    float wide = max(fwidth(rule), 1e-4);
+    // Twice as many lines each time they stand twice as far apart, the new ones growing in between.
+    float oct = clamp(log2(mix(0.06, 0.22, k1) / wide), 0.0, 6.0);
+    float dens = exp2(floor(oct));
+    float la = abs(fract(rule * dens) - 0.5) * 2.0;
+    float lb = abs(fract(rule * dens * 2.0) - 0.5) * 2.0;
+    float line = mix(smoothstep(0.55, 0.15, la), smoothstep(0.55, 0.15, lb), fract(oct)) * smoothstep(0.6, 0.2, wide) * (1.0 - 0.75 * inside);
+    base = mix(base, buInk(0.62 + hue) * 0.55, 0.85 * line);
+    vec3 col = base * (0.06 + 1.15 * lit + 0.22 * back) * ao;
+    // Down a well it is dark, and at the bottom something burns.
+    float pit = max(-gUp, 0.0);
+    col *= mix(1.0, 0.45, smoothstep(0.3, 2.2, pit) * smoothstep(5.5, 3.5, pit));
+    col += buInk(0.32) * smoothstep(2.6, 5.2, pit) * (0.12 + 0.75 * smoothstep(-0.2, 0.7, gHigh)) * (0.4 + 0.7 * bass);
+    // Light from inside: the valleys glow, and the cell whose note sounds.
+    col += buInk(0.60 + hue) * smoothstep(-0.25, -0.75, gHigh) * (0.10 + 0.45 * bass);
+    col += cell * inside * (0.5 + 0.5 * gHigh2) * lamp * (0.1 + 2.6 * k0);
+    float spec = pow(max(dot(look, key), 0.0), 36.0);
+    col += mix(base, vec3(1.0, 0.95, 0.88), 0.55) * spec * (0.45 + 1.2 * hat);
+    col += buInk(0.30 + 0.5 * ndv + hue) * pow(1.0 - ndv, 3.0) * 0.55;
+    float ring = gLog - gRing;
+    col += buInk(0.9 + hue) * gRingK * 0.6 * exp(-5.0 * ring * ring) * (0.3 + 0.7 * base);
+    float mist = 1.0 - exp(-0.010 * t * t);
+    col = mix(col, buInk(0.55) * 0.12, mist * 0.7);
+    col *= 1.0 - 0.16 * smoothstep(0.7, 2.0, length(uv));
+    col /= 1.0 + 0.35 * max(col.r, max(col.g, col.b));
+    fragColor = vec4(neonFinish(col, 1.7 * neonGlow()), 1.0);
 }

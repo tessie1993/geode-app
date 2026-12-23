@@ -98,18 +98,10 @@ Hall between(Hall a, Hall b, float f) {
 void caveSetup() {
     float ease = smoothstep(0.0, 0.5, clamp(SND_BAR_PHASE, 0.0, 1.0));
     gStep = max(SND_BAR_COUNT + ease - 1.0, 0.0);
-    gClimb = abs(SND_SECTION_STATE - 2.0) < 0.5 ? (SND_SECTION_BARS + ease) * smoothstep(0.0, 0.5, gBuild) : 0.0;
+    gClimb = SND_CLIMB;
     float early = 0.2 * gBuild;
     gWound = early + (1.0 - early) * (1.0 - exp(-0.5 * gClimb));
-    gFlung = 0.0;
-    if (abs(SND_SECTION_STATE - 3.0) < 0.5) {
-        float bars = SND_SECTION_BARS + clamp(SND_BAR_PHASE, 0.0, 1.0);
-        float open = smoothstep(0.0, 0.5, bars);
-        gFlung = open * (1.0 - smoothstep(6.0, 12.0, bars));
-        // On the drop all of it is let go at a rush, not at a cut.
-        if (bars < 1.0) gClimb = 5.0 * (1.0 - open);
-        gWound = max(gWound, 0.92 * (1.0 - open));
-    }
+    gFlung = SND_IN_DROP;
     gPulse = 1.0 + (uKnob[0] < 0.5 ? 1.9 : 2.6) * neonKnob(0);
 
     float walk = mod(0.5 * gStep + 5.0 * hollowPhase(40.0) + 4.0 * neonKnob(4) + gHollowForm + 5.0, 5.0);

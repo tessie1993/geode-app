@@ -120,8 +120,6 @@ bool isMarched(const std::string& id);
 // Its shader reads the camera rig (uCamBasis), so ShaderScene::drawsCamera() will be true and the
 // Camera framing and feel controls move it. style_reads_test pins both facts to the shaders.
 bool fliesCamera(const std::string& id);
-// A Dive style whose shader spends no shaped sound, so Audio drive reaches it only through a dive's Music follow.
-bool deafToAudioDrive(const std::string& id);
 // How the style turns by default: a signed multiplier on the style's turn, 0 for a
 // style that holds still (bars, grids, landscapes and trees read as broken when they roll). The
 // user's Spin control (Scope::Spin) scales it, and shows only where it is not 0.

@@ -66,14 +66,11 @@ vec3 gAt;
 vec4 gTrap;
 
 /**
- * How far the build has climbed: its bars, one after another, each eased in over its first third, so that a
- * tracker's correction later in the bar does not show; it goes on for as long as the build does, and lets go as the drop lands.
+ * How far the build has climbed: its bars, one after another, going on for as long as it does and unwinding as the
+ * drop lands.
  */
 float hiveClimb() {
-    float ph = clamp(SND_BAR_PHASE, 0.0, 1.0);
-    float state = SND_SECTION_STATE;
-    if (abs(state - 2.0) < 0.5) return SND_SECTION_BARS + smoothstep(0.0, 0.36, ph);
-    return abs(state - 3.0) < 0.5 ? 5.0 * (1.0 - smoothstep(0.0, 0.4, SND_SECTION_BARS + ph)) : 0.0;
+    return SND_CLIMB;
 }
 
 mat3 hiveTurn(float a, float b) {
@@ -104,7 +101,7 @@ void hiveSetup() {
     gHollowTone += 0.09 * gClimb;
     float bars = SND_SECTION_BARS + clamp(SND_BAR_PHASE, 0.0, 1.0);
     // The drop: thrown open at once, and drawn together again over eight bars.
-    float burst = abs(SND_SECTION_STATE - 3.0) < 0.5 ? smoothstep(0.0, 0.35, bars) * (1.0 - smoothstep(5.0, 10.0, bars)) : 0.0;
+    float burst = SND_IN_DROP;
     float br = sin(HOLLOW_TAU * hollowPhase(330.0));
     float petal = neonKnob(4);
     float a = 0.05 * br + 0.35 * clamp(uWarp, 0.0, 1.0) + 0.40 * neonKnob(5) + (0.10 * sndShaped(SND_MIDDLE) * gDrive + 0.04 * gKickBounce) * gPulse + 0.05 * gClimb;

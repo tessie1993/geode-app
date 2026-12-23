@@ -1,4 +1,5 @@
 #version 300 es
+#define VIEW_OWNS_SHAPE
 precision highp float;
 precision highp sampler2D;
 
@@ -10,355 +11,322 @@ out vec4 fragColor;
 //#include lib_camera
 //#include lib_palette
 //#include lib_scene_grade
-//#include lib_sdf3
-//#include lib_arbor
+//#include lib_neon
 
-// Arbor Bolt: flying low down a storm valley at night, a churning cloud deck
-// overhead, rain slanting past, and lightning forking down out of the clouds
-// ahead onto the ridges, lighting the wet rock and the cloud base around it.
+// Arbor Bolt: a tree of lightning standing in a block of glass.
 //
-// The bolt is the same tree the flat style drew: arborTree2 grown downward with
-// a LOPSIDED fork (the +x child the long, barely turned main channel, the -x
-// child the short side spark flung wide) and a large per-branch jitter hashed
-// from the branch id, so every strike kinks somewhere new. In 3D it stands in a
-// vertical plane hung from the cloud base, turned by a hash, some way ahead of
-// the eye. Each pixel meets that plane analytically (one ray-plane divide) and
-// reads the tree there, so the bolt costs what it cost in 2D and stays sharp at
-// any distance. The terrain occludes it (the bolt is only drawn in front of the
-// ray's terrain hit), the cloud deck hides its top, and it is a light: the
-// ground, the wet specular and the cloud base all take its colour with distance.
+// Fractal family: Lichtenberg figures. A discharge goes out from a point; every channel parts in two, those in two again,
+// closer and finer toward the rim, and every channel is feathered with sparks of its own. Here the tree is written in
+// circles round its foot: in each ring there are twice as many channels as in the one inside it, and a channel finds its
+// parent by halving its number, so a point need look only at its own ring, however many thousand channels there are.
 //
-// Flash safety: as before, the bolt's own brightness never moves with a hit. A
-// new bolt GROWS in down the sky while the old one fades out on the same
-// envelope, so the light in the frame, the terrain's and the clouds' included,
-// is handed over, not added.
-//
-// ---- camera ------------------------------------------------------------------
-//
-// camFly down the valley (+z). The eye's z is rebased by BO_ZWRAP (256); the
-// terrain noise (64 and 128 cells over 256 units) and the cloud noise (16, 32
-// and 64 cells over 256 units) wrap their z lattice on exactly that period, so
-// neither the rebase nor the rig's 8192 travel wrap ever shows. The bolts are
-// placed relative to the eye along +z (and at a hashed world x across the
-// valley), so a strike stays ahead of the flight, and the rain is drawn on
-// world-fixed directions, so it turns with the view without a seam.
+// THE BLOCK is cut from slabs, and goes from cube to eight-sided crystal and back. Three sheets cross on its axis, each
+// with a tree in it, and light goes in by a face, is bent, and is thrown back by the far face to pass the trees again.
+// THE HALL: the same discharge spreads from the foot of the block over a wet floor, and another over the vault.
 //
 // ---- audio ------------------------------------------------------------------
 //
-// Onsets STRIKE. SND_ONSET_COUNT is the bolt's seed: every onset is a new strike,
-// with its own channel, kinks, side sparks, place across the valley and turn.
-// The onset envelope (SND_ONSET_ENV, 0.22 s) is the strike's progress, the new
-// bolt racing down from the cloud while the last one fades. Bass
-// (SND_BASS_PRESENCE) churns the clouds (the depth of their domain warp, never
-// their clock), air (sndSpectrum(0.93)) thickens the rain. Brightness follows
-// SND_LEVEL only.
+//   kick         a new discharge: white at the front that runs out from the foot to the last twig, cooling behind it
+//   bass         the charge that keeps the great channels glowing, and how thick they are
+//   snare        the channels jump aside, and swing back
+//   mids         spread the forks
+//   spectrum     every ring of the tree its own band, lows at the foot and highs in the twigs
+//   notes        light the faces of the block
+//   hats         sparks along the feathers and the edges of the glass
+//   build        a stage to every bar: the trees climb, we come nearer
+//   drop         we go in through the glass, and hang among mirrors with trees on every side
+//   section      how the block is cut, the colours
 //
-// ---- macros and knobs ---------------------------------------------------------
+// ---- controls ---------------------------------------------------------------
 //
-// Speed: uTime drives the clouds, rain and the bolt's crawl. Complexity:
-// uMorph adds a fork level to every strike (arbLevels, which also drops twig
-// levels on a small Detail budget). Chaos: uTurbulence and uWarp widen the
-// per-branch kink jitter into a wilder, more ragged bolt. Twist (uTwist) leans
-// every fork the same way, so the channel winds into a spiral. Colour: the halo,
-// the cloud light, the rock and the sky from pal(); the core stays near white.
-// Energy: uIntensity scales the cloud churn and rain. Space: the rig.
-// Knobs (offsets from 0.5, so off is the tuned look): k0 PULSE how far the
-// bolt's light reaches over the land, k1 TEXTURE the rain, k2 FLOW the cloud
-// churn, k3 TONE the hue, k4 BUILD the bolt's halo, k5 SPACE how far ahead the
-// strikes land. The mids lean the bolt's forks (arbMidBow).
+//   PULSE    Charge       how hard kick, bass and snare strike
+//   TEXTURE  Feathers     bare channels .. channels feathered with sparks
+//   FLOW     Wander       straight channels .. crooked ones that wander
+//   TONE     Heat         the colours
+//   BUILD    Branches     a few short arms .. a great thicket
+//   SPACE    Block        a small block in a great hall .. one that fills the view
 //
-// ---- why the distance estimate is safe ----------------------------------------
-//
-// Only the terrain is marched. It is a heightfield h(x, z), so p.y - h divided
-// by sqrt(1 + L^2), L a bound on |grad h|, is a lower bound on the distance.
-// L: the valley walls rise BO_RISE over BO_BANK on a smoothstep (slope at most
-// 1.5 * 5 / 9 = 0.83); a value noise with a smoothstep fade has |grad| at most
-// 1.5 * sqrt(2) per cell, so the broad noise (amplitude 2, 0.25 cells a unit)
-// adds 1.06 and its wall weighting 0.22, the ridged fine noise (its fold
-// doubles the slope; 0.45 at 0.5 cells a unit) 0.95. L < 3.07, and
-// sqrt(1 + 3.07^2) < BO_LIP. The bolt and the clouds are not marched (both are
-// exact ray-plane hits), so they add nothing to it. A sphere around the eye is
-// carved out of the terrain, so the eye is never inside a ridge, and rays that
-// climb above the highest ridge stop at once.
+// Speed runs the clocks. Morph cuts the block, Warp and Turbulence make the channels crooked, Detail how often the light
+// is thrown back in the glass. Written from scratch.
 
-#define BO_MAX_STEPS 96
-#define BO_FAR 60.0
-#define BO_TAU 6.2831853
-/** Rebase period of the eye's z: every z lattice wraps on it, and it divides 8192. */
-#define BO_ZWRAP 256.0
-#define BO_FLOOR -3.0
-#define BO_RISE 5.0
-/** Half-width of the open valley floor before the walls climb. */
-#define BO_WIDTH 5.0
-#define BO_BANK 9.0
-/** Above every ridge: floor + rise + both noise amplitudes. */
-#define BO_HMAX 4.5
-/** The cloud deck's base. */
-#define BO_CLOUD 6.0
-/** Gradient bound of the heightfield (see the header). */
-#define BO_LIP 3.25
-#define BO_BUBBLE 0.8
-/** World units per unit of the flat bolt's tree: its main channel (~2.1) spans cloud to ground. */
-#define BO_SCALE 4.6
-/** How far across the valley a strike may land, world units. */
-#define BO_SPREAD 18.0
+#define AB_TAU 6.2831853
+#define AB_SEG 4
+#define AB_INKS 16
 
-vec3 gEye;
-/** The flat bolt's form at rest, mapped by the shell (each strike adds its own lean and jitter). */
-ArborForm2 gBolt;
+vec3 gInk[AB_INKS];
+float gT;
+float gCut;              // cube 0 .. eight-sided 1
+float gSize;
+float gJump;
+float gCrook;
+float gFork;
+float gArms;             // how many channels leave the foot
+float gFeather;
+float gRingW;            // how many doublings a ring is wide: the fewer, the thicker the tree grows
+float gFront, gFrontOn;  // where the discharge has got to
+float gCharge;
+float gHat;
+float gReach;            // how far out a tree has grown
 
-/** Value noise on (x, z) whose z lattice wraps every `per` cells. */
-float boNoise2(vec2 p, float per) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    float z0 = mod(i.y, per);
-    float z1 = mod(i.y + 1.0, per);
-    float a = hash13(vec3(i.x, z0, 5.0));
-    float b = hash13(vec3(i.x + 1.0, z0, 5.0));
-    float c = hash13(vec3(i.x, z1, 5.0));
-    float d = hash13(vec3(i.x + 1.0, z1, 5.0));
-    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+vec3 ink(float t) {
+    t = fract(t) * float(AB_INKS);
+    int i = int(t);
+    return mix(gInk[i % AB_INKS], gInk[(i + 1) % AB_INKS], t - float(i));
 }
 
-/** Value noise in 3D whose z lattice wraps every `per` cells (y is free: the cloud's clock). */
-float boNoise3(vec3 p, float per) {
-    vec3 i = floor(p);
-    vec3 f = fract(p);
-    vec3 u = f * f * (3.0 - 2.0 * f);
-    float z0 = mod(i.z, per);
-    float z1 = mod(i.z + 1.0, per);
-    float a = mix(hash13(vec3(i.x, i.y, z0)), hash13(vec3(i.x + 1.0, i.y, z0)), u.x);
-    float b = mix(hash13(vec3(i.x, i.y + 1.0, z0)), hash13(vec3(i.x + 1.0, i.y + 1.0, z0)), u.x);
-    float c = mix(hash13(vec3(i.x, i.y, z1)), hash13(vec3(i.x + 1.0, i.y, z1)), u.x);
-    float d = mix(hash13(vec3(i.x, i.y + 1.0, z1)), hash13(vec3(i.x + 1.0, i.y + 1.0, z1)), u.x);
-    return mix(mix(a, b, u.y), mix(c, d, u.y), u.z);
+float hash1(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
+
+/** Where channel k of ring l leaves its ring, as a share of the circle: a place of its own, never at rest. */
+float node(float k, float l, float many, float seed) {
+    k = mod(k, many);
+    float h = hash1(k + 57.0 * l + seed);
+    return (0.62 + 0.10 * gFork) * (h - 0.5) + 0.16 * sin(AB_TAU * h * 3.0 + 0.5 * gT) + gJump * (fract(h * 7.31) - 0.5);
 }
 
-/** fbm of boNoise3: each octave doubles the frequency and the wrap, so the period holds. */
-float boCloudFbm(vec3 p, float per, int octaves) {
-    float sum = 0.0;
-    float amp = 0.5;
-    float norm = 0.0;
-    for (int i = 0; i < 3; i++) {
-        if (i >= octaves) break;
-        sum += amp * boNoise3(p, per);
-        norm += amp;
-        // Offset on x and the clock only: a z offset would have to be whole cells.
-        p = p * 2.0 + vec3(37.13, 11.71, 0.0);
-        per *= 2.0;
-        amp *= 0.5;
+/** The light of a tree at q round its foot; px a pixel there. x the channels, y the feathers, z how hot, w which ring. */
+vec4 tree(vec2 q, float px, float seed) {
+    // Crooked: the plane is shaken, more finely further out.
+    float r = length(q) + 1e-4;
+    vec2 z = q / r * log(r + 0.02) * 2.4;
+    q += gCrook * r * (0.13 * sin(z.yx * 1.9 + seed + vec2(0.2, -0.17) * gT) + 0.03 * sin(z.yx * 5.9 + seed * 2.0 + vec2(-0.3, 0.2) * gT));
+    r = length(q) + 1e-4;
+    float a = fract(atan(q.x, q.y) / AB_TAU);
+    float u = log2(r / 0.12) / gRingW;
+    float l = max(floor(u), -1.0), v = clamp(u - l, 0.0, 1.0);
+    float many = gArms * floor(exp2(l + 1.0) + 0.5);                  // channels that leave this ring
+    float base = floor(a * many);
+    float best = 1e3, own = 0.0, light = 0.0;
+    float swell = exp2(0.30 * max(u, 0.0)) * (0.8 + 0.5 * gCharge) * min(gRingW * 1.25, 1.1);
+    for (int i = -2; i <= 2; i++) {
+        float k = base + float(i);
+        float par = floor(k * 0.5);
+        float to = (k + 0.5 + node(k, l + 1.0, many, seed)) / many;
+        float from = l < 0.0 ? to : (par + 0.5 + node(par, l, many * 0.5, seed)) / (many * 0.5);
+        // One of the two goes straight on, the other leaves it later.
+        float late = mod(k, 2.0) < 0.5 ? 0.0 : 0.15 + 0.35 * hash1(par + seed);
+        float s = clamp((v - late) / (1.0 - late), 0.0, 1.0);
+        float mine = hash1(mod(k, many) + 57.0 * (l + 1.0) + seed);
+        // It goes in jerks.
+        float zig = abs(fract(v * 3.0 + mine * 5.0) - 0.5) + 0.5 * abs(fract(v * 7.0 + mine * 9.0) - 0.5) - 0.375;
+        float at = mix(from, to, s) + 0.16 * gCrook * zig * v * (1.0 - v) * 4.0 / many;
+        float slope = (to - from) * AB_TAU / (1.0 - late) / (gRingW * 0.693) * step(late, v);
+        float d = abs(a - at) * AB_TAU * r / sqrt(1.0 + slope * slope);
+        // How old a channel is: how many rings it has come straight through. Old ones are stout.
+        float age = 0.0, kk = mod(k, many);
+        for (int j = 0; j < 5; j++) { if (mod(kk, 2.0) > 0.5) break; age += 1.0; kk *= 0.5; }
+        age = min(mix(max(age - 1.0, 0.0), age, v), 3.5);
+        float thick = 0.0030 * (0.25 + age) * swell;
+        float w = max(thick, 0.7 * px);
+        float lit = thick * w / (d * d + w * w);
+        light += (lit * lit + 0.09 * exp(-d / (7.0 * thick))) * (0.10 + 0.22 * age);
+        if (d < best) { best = d; own = mine; }
     }
-    return sum / norm;
+    float cut = smoothstep(gReach + 0.25, gReach - 0.25, r * (0.85 + 0.3 * own));
+    // Feathers: sparks that leave the channel aslant, as in the figure on a charged plate.
+    float gap = AB_TAU * r / many;
+    float x = best / gap;
+    float comb = u * 6.0 - x * 4.0 + 3.0 * own + 0.5 * sin(7.0 * x + 5.0 * own + gT * 0.4);
+    float cw = clamp(1.7 * px * (6.0 / (r * gRingW * 0.693) + 5.0 / gap), 0.0, 1.0);   // how many combs a pixel holds
+    // Where they are too fine to see one by one, a haze as bright as they are.
+    float spark = smoothstep(0.30 + cw, 0.04, abs(fract(comb) - 0.5)) * (0.35 + 0.65 * fract(own * 5.7 + floor(comb) * 0.618));
+    float feather = mix(spark, 0.08, smoothstep(0.25, 0.75, cw)) * exp(-3.2 * x);
+    float behind = gFront - r;
+    float hot = gFrontOn * (behind > 0.0 ? exp(-2.0 * behind) : exp(18.0 * behind));
+    return vec4(min(light, 1.6) * cut, feather * cut, hot, u);
 }
 
-float terrainH(vec2 xz) {
-    float wall = smoothstep(BO_WIDTH, BO_WIDTH + BO_BANK, abs(xz.x));
-    // 64 cells over 256 units and 128 over 256: both wrap on BO_ZWRAP.
-    float n1 = boNoise2(xz * 0.25, 64.0);
-    float n2 = 1.0 - abs(2.0 * boNoise2(xz * 0.5 + vec2(31.7, 0.0), 128.0) - 1.0);
-    return BO_FLOOR + BO_RISE * wall + 2.0 * n1 * (0.35 + 0.65 * wall) + 0.45 * n2;
+/** What colour that is: white where the front passes, then through the ramp as it cools. */
+vec3 burn(vec4 b, float hue) {
+    float band = sndSpectrum(clamp(0.06 + 0.075 * b.w, 0.0, 0.95));
+    float heat = 0.32 + 0.35 * gCharge * exp(-0.22 * max(b.w, 0.0)) + 0.50 * band;
+    vec3 cool = ink(hue + 0.030 * b.w);
+    vec3 c = cool * b.x * heat * 1.5 + mix(cool, vec3(1.0, 0.95, 0.9), 0.35) * b.x * b.x * (0.10 + 0.35 * heat);
+    c += mix(ink(hue + 0.10), vec3(1.0, 0.97, 0.92), 0.4) * b.x * b.z * 0.8;
+    c += ink(hue + 0.14 + 0.03 * b.w) * b.y * gFeather * (0.35 + 0.35 * band + 0.7 * b.z + 0.35 * gHat);
+    return c;
 }
 
-/** The world the march meets: the valley, carved round the eye. The strikes are flat trees met analytically (boltHit). */
-ArborHit arborMap(vec3 p) {
-    float d = (p.y - terrainH(p.xz)) / BO_LIP;
-    return arbHit(max(d, BO_BUBBLE - length(p - gEye)));
+/** The slabs the block is cut from. Going in: the last face met; coming out: the first. */
+vec2 block(vec3 o, vec3 d, out vec3 nIn, out vec3 nOut, out vec2 rim) {
+    float a = -1e5, b = 1e5, a2 = -1e5, b2 = 1e5;
+    nIn = vec3(0.0); nOut = vec3(0.0);
+    float side = gSize * mix(1.0, 1.42, gCut), slant = gSize * mix(1.62, 0.92, gCut);
+    for (int i = 0; i < 7; i++) {
+        vec3 n = i == 0 ? vec3(1.0, 0.0, 0.0) : i == 1 ? vec3(0.0, 1.0, 0.0) : i == 2 ? vec3(0.0, 0.0, 1.0)
+               : 0.57735 * vec3(i == 4 || i == 6 ? -1.0 : 1.0, 1.0, i > 4 ? -1.0 : 1.0);
+        float w = i < 3 ? side * (i == 1 ? 1.12 : 1.0) : slant;
+        float k = dot(d, n), m = dot(o, n);
+        k = abs(k) < 1e-5 ? 1e-5 : k;
+        float t0 = (-w * sign(k) - m) / k, t1 = (w * sign(k) - m) / k;
+        if (t0 > a) { a2 = a; a = t0; nIn = -n * sign(k); } else a2 = max(a2, t0);
+        if (t1 < b) { b2 = b; b = t1; nOut = n * sign(k); } else b2 = min(b2, t1);
+    }
+    rim = vec2(a - a2, b2 - b);
+    return vec2(a, b);
 }
 
-//#include lib_arbor_field
-
-vec3 terrainNormal(vec2 xz, float e) {
-    float hx = terrainH(xz - vec2(e, 0.0)) - terrainH(xz + vec2(e, 0.0));
-    float hz = terrainH(xz - vec2(0.0, e)) - terrainH(xz + vec2(0.0, e));
-    return normalize(vec3(hx, 2.0 * e, hz));
-}
-
-/**
- * Strike `n` in its vertical plane: where the ray meets the plane (tB, negative
- * when behind), the tree's distance there in the flat bolt's units (dB), its
- * pixel footprint in those units (px), a 0..1 mask (in front, not edge-on, below
- * the cloud base) and the strike's light position (lp). Called unconditionally,
- * so the fwidth() inside sits in uniform control flow.
- */
-void boltHit(float n, vec3 ro, vec3 rd, float grow, float chaos, float t, float ahead,
-             out float tB, out float dB, out float px, out float mB, out vec3 lp) {
-    float yaw = (hash11(n * 3.1 + 0.7) - 0.5) * 0.9;
-    vec3 nrm = vec3(sin(yaw), 0.0, cos(yaw));
-    vec3 ax = vec3(cos(yaw), 0.0, -sin(yaw));
-    vec3 c = vec3((hash11(n * 1.7 + 0.3) - 0.5) * BO_SPREAD, BO_CLOUD, ro.z + ahead + 8.0 * hash11(n * 5.3 + 0.1));
-    float den = dot(rd, nrm);
-    float sden = (den < 0.0 ? -1.0 : 1.0) * max(abs(den), 1e-3);
-    tB = dot(c - ro, nrm) / sden;
-    vec3 h = ro + rd * tB;
-    vec2 q = vec2(dot(h - c, ax), h.y - c.y) / BO_SCALE;
-    // The flat style's frame: the tree grows down from the cloud.
-    vec2 p = -q;
-    px = max(length(fwidth(p)), 1e-4);
-    float lean = 0.03 * sin(t * 1.7 + n) + (hash11(n * 2.9) - 0.5) * 0.12 + arbMidBow();
-    ArborForm2 f = gBolt;
-    f.lean += lean;
-    f.jitter = 0.95 + 0.6 * chaos;
-    dB = arborTree2(p, f, grow, n * 13.37).d;
-    mB = step(0.0, tB) * smoothstep(0.03, 0.2, abs(den)) * (1.0 - smoothstep(-0.03, 0.01, q.y));
-    lp = c - vec3(0.0, 0.55 * (BO_CLOUD - BO_FLOOR), 0.0);
-}
-
-/** The bolt's light on a surface at p with normal nrm: wrap diffuse plus a wet specular. */
-vec3 boltLight(vec3 p, vec3 nrm, vec3 rd, vec3 lp, vec3 halo, float a) {
-    vec3 l = lp - p;
-    float dist = length(l);
-    l /= max(dist, 1e-3);
-    float dif = clamp((dot(nrm, l) + 0.2) / 1.2, 0.0, 1.0);
-    float spec = pow(max(dot(reflect(rd, nrm), l), 0.0), 24.0);
-    return halo * (0.9 * dif + 0.6 * spec) * a / (1.0 + 0.003 * dist * dist);
-}
-
-/** One layer of slanted rain on world-fixed directions; `cols` whole columns round the full turn. */
-float rainLayer(vec3 rd, float cols, float slant, float fall, float t, float dens, float seed) {
-    float ang = fract(atan(rd.x, rd.z) / BO_TAU);
-    float elev = clamp(rd.y / max(length(rd.xz), 1e-3), -3.0, 3.0);
-    vec2 rg = vec2(ang * cols + elev * slant, elev * 3.0 + t * fall);
-    // The column index wraps with the turn, so the seam behind is just another column.
-    float drop = hash13(vec3(mod(floor(rg.x), cols), floor(rg.y), seed));
-    return step(1.0 - dens, drop) * (1.0 - smoothstep(0.0, 0.5, abs(fract(rg.x) - 0.5)));
+/** The air of the hall and what the glass mirrors: one flowing field, warp fed by warp. */
+vec3 air(vec3 d) {
+    vec3 w = d * 1.8;
+    for (int i = 0; i < 3; i++) w += (0.42 + 0.35 * uKnob[2]) * sin(w.yzx * 1.6 + vec3(0.0, 2.1, 4.2) + vec3(0.21, -0.17, 0.13) * gT * (1.0 + 0.5 * float(i)));
+    float v = 0.85 * (w.x + 0.7 * w.y);
+    float e = abs(fract(v) - 0.5) * 2.0;
+    vec3 c = ink(0.55 + 0.05 * sin(2.4 * floor(v)) + 0.03 * w.z) * (0.03 + 0.30 * (1.0 - e) * (1.0 - e));
+    return c + ink(0.66 + 0.06 * sin(1.7 * floor(v))) * 0.34 * smoothstep(0.84, 0.99, e);
 }
 
 void main() {
-    vec2 uv = arbView();
-    float t = uTime;  // uTime already integrates Speed (ShaderScene::update)
+    vec2 uv = growBirths2(view());
+    float k0 = clamp(uKnob[0], 0.0, 1.0), k1 = clamp(uKnob[1], 0.0, 1.0), k2 = clamp(uKnob[2], 0.0, 1.0);
+    float k3 = clamp(uKnob[3], 0.0, 1.0), k4 = clamp(uKnob[4], 0.0, 1.0), k5 = clamp(uKnob[5], 0.0, 1.0);
+    float live = 1.0 - neonQuiet();
+    float pulse = k0 < 0.5 ? 2.0 * k0 : 1.0 + 2.4 * (k0 - 0.5);
+    float kick = min(neonKick(), 1.0) * live;
+    float snare = min(sndShaped(clamp(SND_SNARE_ENV, 0.0, 1.0)), 1.0) * live;
+    gHat = max(neonSparkle(), 0.6 * clamp(sndLevel(SND_TREBLE_ATT), 0.0, 1.0) - 0.2) * live;
+    float bass = clamp(sndLevel(SND_BASS_ATT), 0.0, 1.2) * live;
+    float mids = clamp(sndLevel(SND_MID_ATT), 0.0, 1.2) * live;
+    float climb = SND_CLIMB, held = SND_IN_BUILD, open_ = SND_IN_DROP;
+    float phase = clamp(SND_BAR_PHASE, 0.0, 1.0);
+    float swing = SND_BAR_COUNT + phase;
 
-    // The normalization shell (lib_arbor): every variable from its driver, mapped to its range here, once.
-    ArborIn N = arborIn();
-    float chaos = arbSpan(N.chaos, 0.0, 0.0, 2.0);
-    float ahead = arbSpan(N.reach, 20.0, 15.0, 25.0);
-    float reach = arbSpan(N.emit, 1.0, 0.4, 1.6);
-    float churnK = arbSpan(N.flow, 1.0, 0.4, 1.6);
-    float buildK = arbSpan(N.glow, 1.0, 0.4, 1.6);
-    float densK = arbSpan(N.density, 1.0, 0.3, 1.7);
-    float hueShift = arbSpan(N.tone, 0.0, -0.06, 0.06);
-    gBolt = arborShape2(ArborForm2(vec2(0.14, 0.80), vec2(0.86, 0.46), 0.0, 0.0, 0.30, 0.026, 0.85), N);
+    gT = 0.8 * uSoundTimeSped.x + 0.6 * uSoundTimeSped.y;
+    float tone = 0.8 * (k3 - 0.5) + 0.012 * gT + 0.21 * SND_SECTION_GLIDE + 0.05 * climb + 0.32 * open_;
+    for (int i = 0; i < AB_INKS; i++) {
+        float t = float(i) / float(AB_INKS) + tone;
+        vec3 c = 0.5 + 0.5 * cos(AB_TAU * (vec3(0.62, 0.95, 0.22) + t));
+        gInk[i] = neonPal(mix(c, c * c * 1.35, 0.6), t);
+    }
 
-    float energy = uIntensity;
-    float swell = clamp(SND_LEVEL, 0.0, 1.5);
-    float bass = clamp(SND_BASS_PRESENCE, 0.0, 1.5) * energy;
-    float air = clamp(sndSpectrum(0.93), 0.0, 1.0) * energy;
-    float onset = clamp(SND_ONSET_ENV, 0.0, 1.0);
-    float n = floor(SND_ONSET_COUNT);
+    gCut = 0.5 + 0.5 * sin(0.23 * gT + 1.1 * SND_SECTION_GLIDE + 3.0 * neonForm() + 0.7 * climb);
+    gCrook = 0.25 + 1.5 * k2 * k2 + 0.8 * neonChaos() + 0.8 * neonFlow();
+    gJump = 0.07 * snare * pulse;
+    gFork = clamp(1.0 + 1.2 * (mids - 0.4), 0.0, 2.0);
+    gArms = 5.0;
+    gFeather = 2.0 * k1 * (1.0 + clamp(uFractal, 0.0, 1.0));
+    gFront = 3.4 * (1.0 - kick);
+    gFrontOn = pulse * smoothstep(0.02, 0.35, kick);
+    gCharge = bass * min(pulse, 1.6);
+    float grown = mix(1.9, 0.7 + 0.45 * min(climb, 4.0), held);
+    gReach = mix(grown, 3.0, open_) * mix(0.75, 1.3, k4);
+    gRingW = mix(1.10, 0.62, k4);
 
-    float hue = 0.74 + 0.03 * sin(t * 0.04) + hueShift;
-    vec3 core = mix(vec3(1.0), pal(hue + 0.1), 0.15);
-    vec3 halo = pal(hue + 0.12);
+    // The block. In the drop it grows until we are inside; as its face goes by us it is as thin as air.
+    float grow = open_ * open_ * (3.0 - 2.0 * open_);
+    gSize = mix(1.0, 3.0, grow) * exp2(0.9 * (k5 - 0.5)) * (1.0 + 0.15 * uFrontLayer);
 
-    vec3 ro;
-    vec3 rd;
-    camFly(uv, ro, rd);
-    // Every z lattice wraps on BO_ZWRAP (a power of two), so this shift is
-    // exact and invisible, and z keeps its precision far down the travel.
-    ro.z = mod(ro.z, BO_ZWRAP);
-    // Grow and layers (lib_grow) measure from the eye in the frame the world is read in.
-    growEye(ro);
-    gEye = ro;
+    float narrow = clamp(uSceneView.x, 0.4, 1.0);
+    float yaw = 0.21 * gT + 0.35 * climb * held + 0.3 * clamp(uCamPos.x, -1.5, 1.5);
+    float el = mix(0.16 + 0.20 * sin(0.29 * gT + 0.5), 0.05 + 0.09 * climb, held);
+    el = mix(el, 0.35 * sin(0.7 * swing), open_);
+    float dist = mix(3.9 + 0.7 * sin(0.21 * gT + 1.0), 4.3 - 0.35 * min(climb, 5.0), held);
+    dist = mix(dist, 1.7 + 0.35 * sin(0.8 * swing), grow) * mix(1.25, 1.0, smoothstep(0.45, 1.0, narrow)) * (1.0 - 0.2 * uCamDolly);
+    vec3 ta = vec3(0.0, 0.05 * sin(0.3 * gT) - 0.25 * (1.0 - open_), 0.0);
+    vec3 ro = ta + dist * vec3(cos(el) * sin(yaw), sin(el), cos(el) * cos(yaw));
+    float bed = -1.25 - 2.6 * grow;
+    ro.y = max(ro.y, bed + 0.25);
+    vec3 fw = normalize(ta - ro);
+    float roll = 0.10 * sin(0.17 * gT) + 0.4 * open_ * sin(0.45 * swing);
+    vec3 rt = normalize(cross(vec3(sin(roll), cos(roll), 0.0), fw));
+    vec3 up = cross(fw, rt);
+    float foc = uCamFocal * mix(0.95, 0.68, open_);
+    vec3 rd = normalize(mat3(rt, up, fw) * (uCamBasis * vec3(uv, foc)));
+    float px1 = 2.0 / (uResolution.y * max(foc, 0.2));
 
-    // ---- the strikes --------------------------------------------------------
-    float levels = arbLevels(9.0, 1.0);
-    float tN;
-    float dN;
-    float pxN;
-    float mN;
-    vec3 lpN;
-    float tO;
-    float dO;
-    float pxO;
-    float mO;
-    vec3 lpO;
-    boltHit(n, ro, rd, 0.5 + levels * (1.0 - onset), chaos, t, ahead, tN, dN, pxN, mN, lpN);
-    boltHit(n - 1.0, ro, rd, levels, chaos, t, ahead, tO, dO, pxO, mO, lpO);
-    float aNew = 1.0 - 0.6 * onset;
-    float aOld = onset;
-
-    // ---- the valley ---------------------------------------------------------
-    float tm = 0.05;
-    float hitT = -1.0;
-    float used = 0.0;
-    // The ridges' top, raised by growSlack while a grow control is on (a layer drawn in lifts them toward
-    // the eye, children reach above them); BO_HMAX itself at rest.
-    float hMax = BO_HMAX + growSlack(abs(BO_HMAX - ro.y), 1.0, 0.2);
-    for (int i = 0; i < BO_MAX_STEPS; i++) {
-        // uSteps is the user's Detail; this loop's own bound is the constant.
-        if (float(i) >= uSteps) break;
-        if (tm > BO_FAR) break;
-        vec3 p = ro + rd * tm;
-        // Climbing above every ridge: nothing left to hit.
-        if (p.y > hMax && rd.y >= 0.0) break;
-        used = float(i);
-        float d = arborField(p).d;
-        float eps = 0.0015 + 0.0012 * tm;
-        if (d < eps) {
-            hitT = tm;
-            break;
+    vec3 col = vec3(0.0), see = vec3(1.0);
+    vec3 nI, nO;
+    vec2 rim;
+    vec2 hit = block(ro, rd, nI, nO, rim);
+    float in0 = max(max(hit.x, -hit.y), 0.0);
+    bool inside = hit.x < 0.0 && hit.y > 0.0;
+    bool meets = hit.y > max(hit.x, 0.0);
+    float edgeW = 0.012 + px1 * 3.0;
+    float thin = smoothstep(0.0, 0.9, abs(hit.x));       // glass close to the eye is as thin as air
+    vec3 o = ro, d = rd;
+    float gone = 0.0;
+    float foot = -0.92 * gSize * (1.0 - open_);
+    if (meets && !inside) {
+        vec3 P = ro + rd * hit.x;
+        float ndv = max(-dot(rd, nI), 0.0);
+        float fr = (0.05 + 0.95 * pow(1.0 - ndv, 5.0)) * thin;
+        float note = sndChroma(mod(floor(dot(nI, vec3(3.0, 5.0, 7.0)) * 2.0 + 24.0), 12.0));
+        note *= note * live;
+        col += air(reflect(rd, nI)) * fr * 1.5 + ink(0.30 + 0.1 * dot(nI, vec3(1.0, 2.0, 3.0))) * (0.02 + 0.10 * note) * thin;
+        float line_ = smoothstep(edgeW, 0.0, rim.x * ndv);
+        col += mix(ink(0.12), vec3(1.0), 0.35) * line_ * (0.35 + 0.8 * gHat) * thin;
+        see *= 1.0 - fr;
+        d = refract(rd, nI, 1.0 / mix(1.0, 1.42, thin));
+        o = P + d * 0.002;
+        gone = hit.x;
+    }
+    // Along the ray: through the sheets in the glass, thrown back by its faces, and at last out to floor or vault.
+    int most = meets ? int(clamp(uSteps / 26.0, 2.0, float(AB_SEG))) : 1;
+    bool glass = meets;
+    float turnA = 0.11 * gT, spin = 0.0;
+    for (int s = min(int(uSpawn), 0); s < AB_SEG; s++) {
+        bool last = s >= most - 1 || !glass;
+        float end = 1e5;
+        vec3 nA = vec3(0.0), nB = vec3(0.0);
+        vec2 rm = vec2(1.0);
+        if (!last) end = max(block(o, d, nA, nB, rm).y, 0.0);
+        for (int j = 0; j < 3; j++) {
+            vec2 q;
+            float t, seed, fade = 1.0, hue, scale = 1.0;
+            vec3 n = vec3(0.0, 1.0, 0.0);
+            if (last) {
+                // Floor and vault.
+                if (j > 0) break;
+                float h = d.y < 0.0 ? bed : 3.6 + 1.5 * grow + 0.6 * uBackLayer;
+                if (abs(d.y) < 1e-3) d.y = d.y < 0.0 ? -1e-3 : 1e-3;
+                t = (h - o.y) / d.y;
+                if (t < 0.0) break;
+                q = (o + d * t).xz;
+                scale = d.y < 0.0 ? 1.6 : 2.6;
+                seed = d.y < 0.0 ? 11.0 : 29.0;
+                hue = d.y < 0.0 ? 0.42 : 0.62;
+                fade = 1.0 / (1.0 + 0.012 * t * t);
+            } else {
+                float a = turnA + float(j) * 1.0471976;
+                n = vec3(cos(a), 0.0, sin(a));
+                float k = dot(d, n);
+                t = -dot(o, n) / (abs(k) < 1e-4 ? 1e-4 : k);
+                if (t < 0.0 || t > end) continue;
+                vec3 P = o + d * t;
+                q = vec2(P.x * n.z - P.z * n.x, P.y - foot);
+                scale = mix(1.0, 1.2, grow) * gSize / mix(1.0, 1.8, grow);
+                seed = 3.0 + 5.0 * float(j);
+                hue = 0.02 + 0.13 * float(j);
+                fade = smoothstep(0.02, 0.35, t + (s > 0 ? 1.0 : gone));
+            }
+            float px = px1 * (gone + t) / sqrt(max(abs(dot(d, n)), 0.05)) / scale;
+            vec4 b = tree(q / scale, px, seed);
+            vec3 c = burn(b, hue);
+            if (last) {
+                // Wet stone under it, cloud over it, lit by it.
+                vec3 flow = air(vec3(q.x, d.y < 0.0 ? 0.0 : 3.0, q.y) * 0.45);
+                float r = length(q);
+                vec3 lit = ink(0.08) * (0.10 + 0.4 * gCharge + 0.4 * gFrontOn * exp(-0.8 * abs(gFront - r / scale))) / (0.6 + 0.35 * r * r);
+                c = c * (d.y < 0.0 ? 1.0 : 0.9) + flow * (0.8 + 2.0 * lit) + lit * 0.35;
+                c = mix(ink(0.56) * 0.10 + air(d) * 0.55, c, fade);
+                fade = 1.0;
+            }
+            col += see * c * fade;
         }
-        tm += max(d * 0.95, 0.003 * tm);
+        if (last) break;
+        // The far face: some goes out, most is thrown back.
+        vec3 P = o + d * end;
+        float line_ = smoothstep(edgeW * 1.5, 0.0, rm.y * max(dot(d, nB), 0.0));
+        col += see * mix(ink(0.16), vec3(1.0), 0.25) * line_ * (0.22 + 0.6 * gHat);
+        col += see * air(refract(d, -nB, 1.0) + 0.3 * nB) * 0.20;
+        see *= mix(vec3(0.55), ink(0.35 + 0.08 * float(s)), 0.45) * 0.80;
+        gone += end;
+        if (s == most - 2) { o = P + d * 0.01; }
+        else { d = reflect(d, nB); o = P + d * 0.002; }
     }
-
-    // Storm haze: the old sky's dark, plus the air the strikes light.
-    vec3 fogCol = pal(hue) * 0.03 + vec3(0.01, 0.008, 0.02);
-    float airN = pow(max(dot(rd, normalize(lpN - ro)), 0.0), 14.0) * aNew;
-    float airO = pow(max(dot(rd, normalize(lpO - ro)), 0.0), 14.0) * aOld;
-    fogCol += halo * (airN + airO) * 0.10 * reach;
-
-    vec3 col = fogCol;
-    if (hitT > 0.0) {
-        vec3 p = ro + rd * hitT;
-        vec3 nrm = terrainNormal(p.xz, 0.02 + 0.0015 * hitT);
-        float ao = arbStepAO(used, uSteps);
-        float wallK = smoothstep(BO_WIDTH, BO_WIDTH + BO_BANK, abs(p.x));
-        vec3 rock = pal(hue + 0.55) * 0.03 + vec3(0.006, 0.005, 0.012);
-        // Dim fill from the cloud deck above.
-        vec3 sky = pal(hue + 0.05) * 0.05 * (0.4 + 0.6 * clamp(nrm.y, 0.0, 1.0));
-        col = rock * ao + sky * ao * (0.6 + 0.4 * wallK);
-        col += (boltLight(p, nrm, rd, lpN, halo, aNew) + boltLight(p, nrm, rd, lpO, halo, aOld)) * 0.5 * reach * (0.5 + 0.5 * ao);
-        col = mix(col, fogCol, 1.0 - exp(-hitT * 0.035));
-    } else if (rd.y > 0.0) {
-        // ---- the cloud deck -------------------------------------------------
-        float tc = (BO_CLOUD - ro.y) / max(rd.y, 1e-3);
-        vec2 cp = ro.xz + rd.xz * tc;
-        cp.x += t * 0.6;
-        float churn = (0.6 + 0.8 * bass) * churnK;
-        // 1/16 of a cell per unit: 16 cells over 256 units, doubling per octave.
-        vec3 c3 = vec3(cp.x / 16.0, t * 0.05, cp.y / 16.0);
-        float warp = boCloudFbm(c3 * 2.0 + vec3(5.2, 1.3, 0.0), 32.0, 2);
-        float cloud = boCloudFbm(c3 + vec3(warp * churn, 0.0, 0.0), 16.0, 3);
-        vec3 cc = mix(pal(hue) * 0.03 + vec3(0.01, 0.008, 0.02), pal(hue + 0.05) * 0.22, smoothstep(0.35, 0.8, cloud));
-        // The strikes light the cloud base around where they leave it.
-        float litN = exp(-length(cp - lpN.xz) * 0.07) * aNew;
-        float litO = exp(-length(cp - lpO.xz) * 0.07) * aOld;
-        cc += halo * cloud * (litN + litO) * 0.55 * reach;
-        float farK = 1.0 - exp(-tc * 0.02);
-        col = mix(cc, fogCol, max(farK, 1.0 - smoothstep(0.0, 0.08, rd.y)));
-    }
-
-    // ---- the bolts, in front of whatever the ray found ------------------------
-    float sceneT = hitT > 0.0 ? hitT : 1e4;
-    float vN = mN * step(tN, sceneT) * aNew;
-    float vO = mO * step(tO, sceneT) * aOld;
-    float nearN = max(dN, 0.0);
-    float nearO = max(dO, 0.0);
-    float fogN = exp(-max(tN, 0.0) * 0.012);
-    float fogO = exp(-max(tO, 0.0) * 0.012);
-    col += halo * (exp(-nearN * 28.0) * 0.35 + exp(-nearN * 7.0) * 0.06) * vN * fogN * buildK;
-    col += halo * (exp(-nearO * 28.0) * 0.35 + exp(-nearO * 7.0) * 0.06) * vO * fogO * buildK;
-    col = mix(col, core, arbInk(dN, pxN * 0.8) * vN);
-    col = mix(col, core, arbInk(dO, pxO * 0.8) * vO);
-
-    // ---- rain ---------------------------------------------------------------
-    float dens = 0.06 * (0.3 + air) * densK;
-    float rain = rainLayer(rd, 256.0, 12.0, 9.0, t, dens, 2.0) * 0.08
-               + rainLayer(rd, 512.0, 16.0, 13.0, t, dens, 3.0) * 0.04;
-    // Near a strike the rain catches its light.
-    col += pal(hue + 0.05) * rain * (1.0 + 3.0 * (airN + airO) * reach);
-
-    col *= 0.88 + 0.15 * swell;
-    col *= 0.8 + 0.2 * (1.0 - smoothstep(0.3, 2.0, length(uv)));
-    fragColor = vec4(grade(col), 1.0);
+    // The foot, where it all starts.
+    vec3 f = vec3(0.0, foot, 0.0) - ro;
+    float fd = length(cross(rd, f));
+    col += mix(ink(0.06), vec3(1.0, 0.95, 0.9), 0.5) * (0.006 + 0.016 * gCharge + 0.016 * gFrontOn * kick) / (0.02 + fd * fd * 1.6) * step(0.0, dot(rd, f));
+    col *= mix(1.0, neonGlow(), 0.7);
+    fragColor = vec4(neonFinish(col, 1.35), 1.0);
 }

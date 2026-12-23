@@ -131,7 +131,7 @@ const std::vector<Control>& table() {
         {"Drag to look", W::Check, "camTouch", "Two-finger drag to look", kOwn, R::Always, false},
         {"Camera smoothing", W::Slider, "camSmooth", nullptr, kOwn, R::Always, false},
         // Music
-        {"Audio drive", W::Slider, "audioDrive", "Sound strength", kOwn, R::Drive, false},
+        {"Audio drive", W::Slider, "audioDrive", "Sound strength", kOwn, R::Always, false},
         {"Reaction strength", W::Slider, "reactAmount", nullptr, kOwn, R::Always, false},
         {"Reaction DNA", W::Piece, "", "customize_personality", kOwn, R::Always, false},
         {"Bass gain", W::Slider, "bassGain", "Bass", kOwn, R::Always, false},
@@ -272,7 +272,6 @@ bool ruleHolds(const Control& c, const SceneParams& p, const RowContext& ctx) {
         case Rule::Trails: return live(c.key, p, ctx.styleId);
         case Rule::Tunnel: return tunnelDraws(p, ctx.styleId);
         case Rule::Follow: return p.get("flowEnabled") != 0.0f || tunnelDraws(p, ctx.styleId);
-        case Rule::Drive: return !catalogue::deafToAudioDrive(ctx.styleId) || tunnelDraws(p, ctx.styleId);
         case Rule::Unsearched: return ctx.query.find_first_not_of(" \t") == std::string::npos;
         case Rule::Transition: return ctx.transition;
     }

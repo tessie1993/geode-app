@@ -11,175 +11,378 @@ out vec4 fragColor;
 //#include lib_camera
 //#include lib_palette
 //#include lib_scene_grade
-//#include lib_sdf3
 //#include lib_bulb
 
-// Bulb Lotus: the LATITUDE variant of the bulb. Where the classic formula
-// multiplies the polar angle (measured from the pole), this one multiplies the
-// latitude (measured from the equator) - the other reading of "double the
-// angle" - and the body comes out as a flower rather than a seed head: five
-// petals round the pole (azimuth power 5) folding up and over each other.
-// The latitude power is a real number and moves freely, because latitude has
-// no wrap; only the azimuth power has to stay an integer (see lib_bulb).
+// Bulb Lotus: the calyx that opens from the pole.
 //
-// Grid cell MACRO x GLOW (see lib_bulb). The eye hovers just over the bloom
-// and looks down into its heart, so the frame is petals, never the flower's
-// outline. Nothing is lit by a normal: the flower glows from within. Light
-// pours from the pole axis (the trap's closeness to it), the thin petal edges
-// (the trap's closeness to the equatorial plane) and the folds (where the
-// ray crawled, by its step count), and every march step that passed near a
-// petal adds a little haze of its own, so the gaps between petals are veils
-// of light rather than holes. The family's one HIGH-KEY, low-contrast frame:
-// pastel on pale haze, soft everywhere. No normal also means four fractal
-// evaluations fewer per pixel.
+// FRACTAL: the bulb taken over the Riemann sphere. The ball is laid on the plane from its lower pole, the plane is wound round
+// (w -> a w^m), and laid back on the ball: angles keep their shape, so what grows at the pole is petals and not lobes. Three such
+// bodies stand one in another. With the point's own share small they are shut cups with a scalloped lip; as it grows, and the
+// power falls from 4.6 to 2, they open into stars whose every edge is a frond of smaller stars. m is a real number, with the
+// angle folded once, so a petal can be born between two others. The world is the same mathematics: a dome of petals laid on the
+// sky by the same projection, rows without end toward the pole, over a pool whose pads lie
+// on a spiral lattice; and each calyx wears the same drawing on its skin, rows that come out of the heart and go over the lip.
 //
-// ---- audio ------------------------------------------------------------------
+// Music: the bass opens the calyxes; a kick jolts out from the heart along the petals and over the pool; the snare turns calyx
+// against calyx; the mids spread the plane, so the petals curl; twelve shares stand round it for the twelve notes; the spectrum
+// lights the petals of the dome and the rims of the pads; hats light the fronds.
+// The verse breathes, looking down in and up again. The build opens one calyx after another from the inside out. The drop throws
+// all three to lace, seen from over the heart.
 //
-// PRESENCE opens the flower. The presence band (sndShaped(SND_HIGH) - voice and lead
-// instruments) raises the latitude power from 2.2 toward 4.0, so the petals
-// unfold and multiply while someone sings and close back into a bud in the
-// gaps; the eye sinks a little toward the heart as they open. Hats
-// (SND_HAT_ENV) shiver the azimuth phase, a tremble through the petals.
-// Brightness follows SND_ENERGY_TREND only.
-//
-// ---- macros -----------------------------------------------------------------
-//
-// Speed scales the petal twirl. Complexity (uMorph) adds up to two fractal
-// iterations (bulbIters). Chaos (uWarp, uTurbulence, uTwist) warps and twists
-// space before the fractal (bulbChaos, estimate divided by bulbChaosLip).
-// Energy (uIntensity) scales the presence bloom and the hat tremble. Colour is
-// tone(), the blossom ramp pal() tints. Space is the rig: its travel circles
-// the eye round the pole, its look and shake ride on top (bulbAim), the dolly
-// lowers it toward the heart.
+// The knobs: 0 PULSE how hard the music opens it; 1 TEXTURE plain lips to deep fronds and veins; 2 FLOW straight and still to
+// swirling petals; 3 TONE the hues and the light; 4 BUILD shut cup to open star; 5 SPACE in the heart to far over the pool.
+// Cost: one field call in one loop, three bodies of 5 rounds each behind a ball of its own; dome and pool are drawn, not marched.
 
-#define BL_MAX_STEPS 112
-#define BL_BOUND 1.45
-#define BL_M 5.0
-/** The eye's height over the bloom at rest; presence and the dolly lower it. */
-#define BL_EYE_H 1.68
-/** How far off the pole the eye circles, and where on the bloom it looks. */
-#define BL_EYE_OFF 0.42
-#define BL_AIM_OFF 0.22
-#define BL_AIM_Y 0.30
-#define BL_GLOW_K 10.0
-const float BL_SPIN = -3.0 * CAM_SPIN_UNIT;
+#define BL_STEPS 128
+#define BL_TAU 6.2831853
+#define BL_BOUND 1.95
+#define BL_CUPS 3
 
-float gLat;
-float gTwirl;
+/** Each calyx: how many times the plane is wound (one more than its petals), how far the plane is spread, how high the constant
+    stands, how much of the point itself is added again; its power, its size, its foot, its bound. */
+vec4 gWind[BL_CUPS];
+vec4 gSize[BL_CUPS];
+vec2 gTurn[BL_CUPS];
 int gIters;
+float gBar;
+float gDrive;
+float gHue;
+float gChaos;
+/** How far the petals are swept round as they go out. */
+float gSwirl;
+float gPixel;
+/** The jolt a kick gives: where on its way out, how strong. */
+vec2 gJolt;
+vec3 gRamp[12];
 
-// Its own ramp: blush, peach and a pale jade, all kept light.
-vec3 tone(float t) {
-    return bulbRamp(t, vec3(0.80, 0.62, 0.66), vec3(0.20, 0.22, 0.18), vec3(1.0), vec3(0.00, 0.15, 0.55));
+vec3 ink(float t) {
+    float x = fract(t) * 12.0;
+    int i = int(x);
+    float f = x - float(i);
+    return mix(gRamp[i % 12], gRamp[(i + 1) % 12], f * f * (3.0 - 2.0 * f));
 }
 
-float lotusDE(vec3 p, out vec4 tr) {
-    vec3 z = p;
-    float dr = 1.0;
-    float r = max(length(z), 1e-6);
-    float grow = max(gLat, BL_M);
-    float esc = float(gIters);
-    tr = vec4(dot(p, p), abs(p.y), length(p.xz), 1.0);
-    for (int i = 0; i < BULB_MAX_ITERS; i++) {
-        if (i >= gIters) break;
-        r = max(length(z), 1e-6);
-        if (r > 2.0) {
-            esc = float(i);
-            break;
-        }
-        float lat = asin(clamp(z.y / r, -1.0, 1.0)) * gLat;
-        float lon = atan(z.z, z.x + 1e-12) * BL_M + gTwirl;
-        float rm1 = pow(r, BL_M - 1.0);
-        dr = grow * rm1 * dr + 1.0;
-        float cl = cos(lat);
-        z = rm1 * r * vec3(cl * cos(lon), sin(lat), cl * sin(lon)) + p;
-        tr.x = min(tr.x, dot(z, z));
-        tr.y = min(tr.y, abs(z.y));
-        tr.z = min(tr.z, length(z.xz));
-    }
-    r = max(length(z), 1e-6);
-    tr.w = esc / float(max(gIters, 1));
-    return 0.5 * log(r) * r / dr;
+float swing(float band) {
+    return (band - 1.0) / (band + 1.0);
 }
 
-/** The style's body: its distance and orbit trap (mat unused). */
+float jolt(float r) {
+    float x = r - gJolt.x;
+    return gJolt.y * exp(-(x > 0.0 ? 40.0 : 8.0) * x * x);
+}
+
+/** The point in calyx k's own space: turned as it is turned, swept as it is swept. */
+vec3 inCup(vec3 p, int k) {
+    vec3 q = p - vec3(0.0, gSize[k].z, 0.0);
+    float a = gSwirl * length(q.xz);
+    q.xz = mat2(cos(a), -sin(a), sin(a), cos(a)) * q.xz;
+    q.xz = mat2(gTurn[k].x, -gTurn[k].y, gTurn[k].y, gTurn[k].x) * q.xz;
+    return q / gSize[k].y;
+}
+
+/** The flower: distance; trap x nearest to the middle, y to the equator, z how fine it is here, w the escape; mat which calyx. */
 BulbHit bulbMap(vec3 p) {
-    vec4 tr;
-    float d = lotusDE(bulbChaos(p), tr) / bulbChaosLip();
-    return BulbHit(d, tr, 0.0);
+    float lip = 1.0;
+    if (gChaos > 0.001) {
+        p += gChaos * 0.05 * sin(2.9 * p.yzx + vec3(0.0, 1.7, 3.1) + 0.6 * gBar);
+        lip = 1.0 + 0.3 * gChaos;
+    }
+    lip *= 1.0 + 0.55 * abs(gSwirl);
+    BulbHit best = BulbHit(1.0e3, vec4(1.0), 0.0);
+    for (int k = 0; k < BL_CUPS; k++) {
+        vec4 wind = gWind[k];
+        vec4 size = gSize[k];
+        vec3 q = p - vec3(0.0, size.z, 0.0);
+        // Nowhere near this one: its ball will do.
+        float ball = length(q) - size.w;
+        if (ball > 0.25) {
+            if (ball < best.d) best.d = ball;
+            continue;
+        }
+        q = inCup(p, k);
+        vec3 c = q * wind.w + vec3(0.0, wind.z, 0.0);
+        vec3 z = q;
+        float dr = 1.0;
+        float r = max(length(z), 1.0e-5);
+        float left = float(gIters);
+        vec4 trap = vec4(9.0, 9.0, 0.0, 0.0);
+        for (int i = 0; i < 9; i++) {
+            if (i >= gIters) break;
+            if (r > 4.0) {
+                left = float(i);
+                break;
+            }
+            // The ball laid on the plane from its lower pole, wound round, and laid back.
+            vec3 u = z / r;
+            float w = max(length(u.xz) / max(1.0 + u.y, 1.0e-4), 1.0e-4);
+            float wm = wind.y * pow(w, wind.x);
+            float a = atan(abs(u.z), u.x + 1.0e-7) * wind.x;
+            float back = 1.0 / (1.0 + wm * wm);
+            float stretch = wind.x * wm / w * (1.0 + w * w) * back;
+            float rn = pow(r, size.x - 1.0);
+            dr = rn * max(size.x, stretch) * dr + wind.w;
+            z = rn * r * vec3(2.0 * wm * back * cos(a), 2.0 * back - 1.0, 2.0 * wm * back * sin(a)) + c;
+            r = max(length(z), 1.0e-5);
+            trap.x = min(trap.x, r);
+            trap.y = min(trap.y, abs(z.y));
+        }
+        float lr = log(max(r, 1.0001));
+        float d = 0.5 * lr * r / dr * size.y;
+        if (d < best.d) {
+            trap.z = dr;
+            trap.w = clamp((left + 1.0 - log(max(lr, 0.01)) / log(size.x)) / float(gIters + 1), 0.0, 1.0);
+            best = BulbHit(d, trap, float(k));
+        }
+    }
+    best.d /= lip;
+    return best;
 }
 
 //#include lib_bulb_field
 
+/**
+ * The great lotus the world stands in: rows of petals on the ball laid on the plane, so that a petal keeps its shape however
+ * small it grows toward the pole. l is the logarithm of the way out from the pole, a the way round, blur a pixel there.
+ */
+vec3 petals(float l, float a, float blur, float many, float hue) {
+    float tall = 1.25 * BL_TAU / many;
+    float row0 = l / tall;
+    float px = blur / tall;
+    vec3 col = ink(hue + 0.30) * 0.10;
+    float base = floor(row0);
+    float around = a * many / BL_TAU;
+    // From the row nearest the pole to the one in front of it, each covering the feet of the last.
+    for (int j = 1; j < 4; j++) {
+        float row = base + float(j);
+        float v = (row - row0) / 2.35;
+        float at = around + 0.5 * mod(row, 2.0);
+        float who = floor(at);
+        float u = at - who - 0.5;
+        if (v > 1.0) continue;
+        float half1 = 0.60 * pow(max(sin(3.14159 * pow(clamp(v, 0.0, 1.0), 0.72)), 0.0), 0.62);
+        float inside = half1 - abs(u);
+        float soft = 0.010 + 1.5 * px;
+        float in1 = smoothstep(-soft, soft, inside) * smoothstep(0.0, 0.10 + px, v);
+        if (in1 <= 0.0) continue;
+        float note = sndSpectrum(0.10 + 0.8 * abs(fract(who / many) * 2.0 - 1.0)) * gDrive;
+        // Its own colour by its place, darker where it goes under the next; veins that run up from the foot and out to the lip.
+        float crisp = 1.0 / (1.0 + 300.0 * px * px);
+        float out1 = clamp(abs(u) / max(half1, 0.02), 0.0, 1.0);
+        float tone = hue + 0.15 * mod(row, 3.0) + 0.08 * mod(who, 2.0);
+        vec3 body = ink(tone + 0.22 * v + 0.12 * out1) * (0.05 + 0.85 * v * v + 0.60 * note * v);
+        float x = 6.0 * out1 + 3.0 * (1.0 - v) * out1;
+        float vein = 1.0 - smoothstep(0.10 + 5.0 * px, 0.22 + 12.0 * px, abs(fract(x) - 0.5));
+        body = mix(body, ink(tone + 0.33) * (0.20 + 0.75 * v), 0.75 * vein * crisp * smoothstep(0.1, 0.4, v));
+        // An inner petal drawn within it, a row of beads along the lip, and the lip.
+        float within = 0.62 * half1 - abs(u) - 0.10 * v;
+        body = mix(body, ink(tone + 0.52) * (0.15 + 0.9 * v), smoothstep(-soft, soft, within) * smoothstep(0.25, 0.32, v));
+        body += ink(tone + 0.70) * (1.0 - smoothstep(0.006 + px, 0.018 + 2.0 * px, abs(within))) * smoothstep(0.25, 0.32, v) * 0.7;
+        vec2 bead = vec2((fract(14.0 * v) - 0.5) * 0.16, inside - 0.085);
+        body = mix(body, ink(tone + 0.62) * (0.8 + 1.2 * note), (1.0 - smoothstep(0.030, 0.042 + 2.0 * px, length(bead))) * crisp * smoothstep(0.2, 0.3, v));
+        body += ink(tone + 0.45) * (1.0 - smoothstep(0.012 + px, 0.030 + 2.0 * px, inside)) * (0.55 + 0.9 * note);
+        col = mix(col, body, in1);
+    }
+    return col;
+}
+
 void main() {
     vec2 uv = view();
-    float swell = clamp(SND_ENERGY_TREND, 0.0, 1.5);
-    float presence = clamp(0.5 * sndShaped(SND_HIGH) + 0.5 * sndShaped(SND_MIDDLE) / 1.5, 0.0, 1.0);
-    float hat = clamp(SND_HAT_ENV, 0.0, 1.0);
-    float open = clamp(presence * bulbEnergy(), 0.0, 1.0);
-    gLat = 2.2 + 1.8 * open;
-    gTwirl = 0.05 * hat * bulbEnergy() * sin(bulbTime() * 23.0) + 0.1 * sin(bulbTime() * 0.05);
-    gIters = bulbIters(6);
+    float k0 = clamp(uKnob[0], 0.0, 1.0);
+    float k1 = clamp(uKnob[1], 0.0, 1.0);
+    float k2 = clamp(uKnob[2], 0.0, 1.0);
+    float k3 = clamp(uKnob[3], 0.0, 1.0);
+    float k4 = clamp(uKnob[4], 0.0, 1.0);
+    float k5 = clamp(uKnob[5], 0.0, 1.0);
 
-    // MACRO: hover over the heart and look down into it, a little off-axis,
-    // circling the pole with the rig's travel.
-    float a = uCamTravel * BL_SPIN;
-    float h = BL_EYE_H - 0.18 * open - 0.12 * uCamDolly;
-    vec3 eye = vec3(BL_EYE_OFF * cos(a), h, BL_EYE_OFF * sin(a));
-    vec3 aim = vec3(BL_AIM_OFF * cos(a + 2.4), BL_AIM_Y, BL_AIM_OFF * sin(a + 2.4));
-    vec3 ro;
-    vec3 rd;
-    bulbAim(uv, eye, aim, ro, rd);
-    // Grow and layers (lib_grow): the body at the origin is the subject, measured from this eye, kept off it.
-    growSetup(ro, 3.0, true);
+    float phase = clamp(SND_BAR_PHASE, 0.0, 1.0);
+    gBar = SND_BAR_COUNT + phase;
+    float step1 = SND_BAR_COUNT + smoothstep(0.0, 0.75, phase);
+    gDrive = clamp(1.4 * SND_DRIVE * uSoundDrive, 0.0, 1.0) * clamp(uIntensity, 0.0, 2.0);
+    float drop = SND_IN_DROP;
+    float build = SND_IN_BUILD;
+    float climb = SND_CLIMB;
+    float push = 2.0 * k0 * gDrive;
+    gHue = 0.03 * step1 + 0.25 * SND_SECTION_GLIDE + 0.15 * drop + 0.7 * (k3 - 0.5) + uColorShift;
+    gChaos = 1.2 * uTurbulence + 0.8 * uWarp + 1.6 * max(k2 - 0.5, 0.0);
+    for (int i = 0; i < 12; i++) {
+        float t = float(i) / 12.0;
+        // Blush, coral, gold, deep water green, indigo.
+        vec3 own = 0.5 + 0.5 * cos(BL_TAU * (t + 0.04 * sin(BL_TAU * t) + vec3(0.02, 0.44, 0.80)));
+        own = pow(own, vec3(1.4, 2.2, 1.6)) * vec3(1.15, 0.90, 1.05);
+        gRamp[i] = mix(own, pal(t), 0.25);
+    }
+    float beat = clamp(SND_BEAT_PHASE, 0.0, 1.0);
+    gJolt = vec2(2.4 * beat, push * smoothstep(0.02, 0.6, SND_KICK_ENV) * (1.0 - smoothstep(0.75, 1.0, beat)));
+    gPixel = 2.0 / (uCamFocal * uResolution.y);
 
-    float hue = 0.03 * sin(bulbTime() * 0.013);
+    // How far it is open: a slow breath in the verse, one calyx after another up the build, and all of it, to lace, on the drop.
+    float swell = push * swing(SND_BASS_ATT);
+    for (int k = 0; k < BL_CUPS; k++) {
+        float f = float(k);
+        float side = 1.0 - 2.0 * mod(f, 2.0);
+        float breath = 0.42 + 0.30 * sin(0.8 * step1 - 0.9 * f + 0.6);
+        float up = smoothstep(0.0, 1.0, (climb - 1.1 * (2.0 - f)) / 1.6);
+        float open = mix(mix(breath, 0.12 + 0.75 * up, build), 1.0, drop);
+        open = clamp(open + 0.20 * swell + 0.9 * (k4 - 0.5) + 0.2 * uMorph, 0.0, 1.15);
+        float many = mix(5.6 + 1.2 * sin(0.45 * step1 + f), 7.0 + f, drop) + 0.8 * f * (1.0 - drop);
+        gWind[k] = vec4(many, mix(1.4, 3.2, open) * (1.0 + 0.25 * push * swing(SND_MID_ATT)), mix(0.78, 0.36, open), mix(0.30, 0.86, open));
+        gSize[k] = vec4(mix(4.6, 2.15, open), (1.0 - 0.27 * f) * mix(1.12, 0.92, drop), 0.10 + 0.17 * f, 0.0);
+        gSize[k].w = gSize[k].y * mix(1.25, 1.95, clamp(open, 0.0, 1.0));
+        float turn = side * (0.22 * step1 + 0.15 * push * SND_SNARE_ENV) + 1.1 * f + 0.8 * clamp(uTwist, -1.0, 1.0) * f;
+        gTurn[k] = vec2(cos(turn), sin(turn));
+    }
+    gSwirl = k2 * (0.75 * sin(0.45 * step1 + 0.5) + 0.25 * drop + 0.3 * push * swing(SND_MID_ATT)) * 1.3;
+    gIters = clamp(int(3.6 + 3.2 * k1 + 2.0 * uMorph), 3, 9);
+    if (uSteps < 80.0) gIters = max(gIters - 1, 3);
 
-    float hitT = -1.0;
+    // The eye: down into the cup, then low over the water as it opens; on the drop it falls in over the heart.
+    float yaw = 0.5 + 0.45 * step1 + 0.3 * sin(0.31 * gBar);
+    float high = 0.62 + 0.34 * sin(1.2 * step1 + 0.9);
+    high = mix(high, 0.72 - 0.10 * climb, build);
+    high = mix(high, 1.12 + 0.22 * sin(0.9 * step1), drop);
+    float away = mix(2.55 + 0.5 * sin(1.5 * step1 + 1.2), 2.9 - 0.10 * climb, build);
+    away = mix(away, 1.70 + 0.25 * sin(1.1 * step1), drop) * mix(0.62, 1.5, k5) / pow(clamp(uSceneView.x, 0.45, 1.0), 0.6);
+    away *= 1.0 - 0.3 * uCamDolly;
+    vec2 cu = vec2(cos(high), sin(high));
+    vec2 cy = vec2(cos(yaw), sin(yaw));
+    vec3 fwd = vec3(-cu.x * cy.x, -cu.y, -cu.x * cy.y);
+    vec3 right = vec3(-cy.y, 0.0, cy.x);
+    mat3 frame = mat3(right, cross(fwd, right), fwd);
+    float bank = 0.20 * sin(0.6 * step1) + 0.35 * drop * sin(0.5 * gBar);
+    vec2 eye = mat2(cos(bank), -sin(bank), sin(bank), cos(bank)) * uv + vec2(0.24 * sin(0.9 * step1), 0.0) * (1.0 - drop);
+    vec3 ro = -fwd * away + vec3(0.0, 0.12, 0.0);
+    vec3 rd = normalize(frame * (uCamBasis * vec3(eye, uCamFocal)));
+    growSetup(ro, 1.5 * away, true);
+
+    float pool = -0.62;
+    float tPool = rd.y < -0.002 ? (pool - ro.y) / rd.y : 1.0e3;
+    vec2 tb = bulbBound(ro, rd, vec3(0.0, 0.1, 0.0), BL_BOUND + growSlack(BL_BOUND, 1.0, 0.2));
+    int mode = tb.y > 0.0 ? 0 : 9;
+    float t = max(tb.x, 0.15);
+    float far = min(tb.y, tPool);
     float used = 0.0;
-    float veil = 0.0;
-    vec4 trap = vec4(1.0);
-    // The grown body (lib_grow: a twin aside, children out of the crust, a layer opened) reaches past the
-    // bound by growSlack while a control is on; BL_BOUND itself at rest.
-    vec2 tb = bulbBound(ro, rd, vec3(0.0), BL_BOUND + growSlack(BL_BOUND, 1.0, 0.2));
-    if (tb.y > 0.0) {
-        float t = tb.x;
-        for (int i = 0; i < BL_MAX_STEPS; i++) {
-            if (float(i) >= uSteps) break;
-            if (t > tb.y) break;
-            used = float(i);
-            BulbHit h = bulbField(ro + rd * t);
-            float d = h.d;
-            // Every step near a petal lights the air a little: the veils.
-            veil += exp(-max(d, 0.0) * BL_GLOW_K) * 0.03;
-            float eps = bulbEps(t);
-            if (d < eps) {
-                hitT = t;
-                trap = h.trap;
-                break;
+    float eps = 1.0e-3;
+    float near = 1.0e3;
+    vec3 p = vec3(0.0);
+    vec3 nor = vec3(0.0);
+    vec3 light = vec3(0.0);
+    BulbHit hit = BulbHit(1.0, vec4(1.0), 0.0);
+    bool solid = false;
+    for (int i = 0; i < BL_STEPS + 6; i++) {
+        if (mode > 5) break;
+        int j = mode - 2;
+        vec3 tap = vec3(j == 0 || j == 3 ? 1.0 : -1.0, j == 1 || j == 3 ? 1.0 : -1.0, j == 2 || j == 3 ? 1.0 : -1.0);
+        vec3 q = mode == 0 ? ro + rd * t : p + tap * eps;
+        BulbHit h = bulbField(q);
+        if (mode == 0) {
+            eps = (0.8 * gPixel * t + 0.0005) * (1.0 + 0.0003 * used * used);
+            near = min(near, h.d);
+            if (h.d < eps) {
+                solid = true;
+                hit = h;
+                p = q;
+                mode = 2;
+                continue;
             }
-            t += max(d * 0.8, eps * 0.5);
+            float s = max(0.85 * h.d, 0.6 * eps);
+            light += ink(gHue + 0.12 * h.mat + 0.05) * exp(-45.0 * h.d) * min(s, 0.03) * (1.0 + 2.0 * jolt(length(q)));
+            used += 1.0;
+            t += s;
+            if (t > far || used >= uSteps) mode = 9;
+        } else {
+            nor += tap * h.d;
+            mode++;
         }
     }
 
-    // Pale haze, lighter overhead, with the veils of light added.
-    vec3 haze = mix(vec3(0.62, 0.58, 0.60), mix(tone(hue + 0.2), vec3(1.0), 0.6), smoothstep(-0.6, 0.5, rd.y));
-    vec3 glowCol = mix(tone(hue + 0.1), vec3(1.0, 0.92, 0.84), 0.5);
-    vec3 col = haze * 0.82 + glowCol * min(veil, 1.0) * 0.35;
+    float glint = clamp(max(SND_HAT_ENV, 0.6 * sndLevel(SND_TREBLE_ATT) - 0.2), 0.0, 1.0) * push;
+    vec3 key = normalize(vec3(0.5 * cy.x + 0.6 * cy.y, 0.9, 0.5 * cy.y - 0.6 * cy.x));
+    if (solid) nor = normalize(nor);
+    bool wet = !solid && rd.y < -0.002;
+    vec3 w = ro + rd * tPool;
+    float rho = max(length(w.xz), 1.0e-3);
 
-    if (hitT > 0.0) {
-        // Emission only: the heart, the thin edges and the folds.
-        float heart = exp(-trap.z * 4.0);
-        float thin = (1.0 - smoothstep(0.0, 0.4, trap.y));
-        float fold = smoothstep(0.25, 0.85, used / max(uSteps, 1.0));
-        // Escape colour (lib_shade): the smoothed escape count moves the petal along its ramp.
-        vec3 petal = mix(tone(hue + 0.35 * trap.y + 0.25 * sqrt(trap.x) + shadeEscape(trap.w)), vec3(1.0), 0.3);
-        col = petal * (0.48 + 0.30 * thin + 0.25 * heart);
-        col += glowCol * (0.35 * fold + 0.25 * heart * thin);
-        col += glowCol * min(veil, 1.0) * 0.2;
-        col = mix(col, haze, 1.0 - exp(-max(hitT - 0.5, 0.0) * 0.7));
+    // The great petals: met by the ray, or by what the water and the skin of the flower throw back.
+    vec3 look = vec3(rd.x, abs(rd.y), rd.z);
+    if (wet) {
+        float ripple = exp(-0.3 * tPool) * (0.09 * sin(11.0 * rho - 2.2 * gBar) + 0.35 * jolt(0.55 * rho + 0.3));
+        look = normalize(vec3(rd.x, abs(rd.y), rd.z) + vec3(w.x / rho, 0.0, w.z / rho) * ripple);
     }
+    look = growBackdrop(look, 0.2);
+    float many = 20.0;
+    float skinHue = gHue + 0.42;
+    float fine = gPixel;
+    if (solid) {
+        // The calyxes wear petals of the same drawing, rows that come out of the heart and go over the lip.
+        look = inCup(p, int(hit.mat));
+        float size = length(look);
+        look /= max(size, 1.0e-3);
+        many = 14.0 - 2.0 * hit.mat;
+        skinHue = gHue + 0.20 * hit.mat + 0.35 * hit.trap.x;
+        fine = gPixel * t / (gSize[int(hit.mat)].y * max(size, 0.1));
+    }
+    float side1 = max(length(look.xz), 1.0e-3);
+    float l = log(side1 / max(1.0 + look.y, 1.0e-3));
+    vec3 dome = petals(l - 0.16 * step1 - 0.06 * swell, atan(look.z, look.x) + 0.10 * sin(0.4 * gBar) + 0.25 * k2 * l,
+        fine / side1, many, skinHue);
+    // Mist where the pool meets the sky.
+    if (!solid) dome = mix(dome, ink(gHue + 0.62 + 0.15 * sin(3.0 * look.x + 0.3 * gBar)) * 0.34, 0.7 * exp(-22.0 * abs(rd.y)));
+    vec3 col = dome;
+    vec3 heartCol = mix(vec3(1.0, 0.74, 0.36), ink(gHue + 0.2), 0.35);
+    if (solid) {
+        vec4 tr = hit.trap;
+        float r = length(p - vec3(0.0, 0.15, 0.0));
+        float ndv = max(dot(nor, -rd), 0.0);
+        float ao = clamp(1.15 - used / max(uSteps, 1.0), 0.15, 1.0) * mix(0.15, 1.0, smoothstep(0.02, 0.7, tr.x));
+        float dif = max(dot(nor, key), 0.0);
+        // Thin as petals: the light of the heart comes through them, most where they are far out and fine.
+        vec3 toHeart = normalize(vec3(0.0, 0.35, 0.0) - p);
+        float through = 0.5 - 0.5 * dot(nor, toHeart);
+        float tip = smoothstep(0.35, 1.25, r / gSize[int(hit.mat)].y);
+        float hue = gHue + 0.16 * hit.mat + 0.26 * tip + 0.30 * tr.x + 0.5 * shadeEscape(tr.w) - 0.05;
+        vec3 skin = mix(ink(hue), 2.0 * dome, 0.80 - 0.35 * drop);
+        float a = atan(p.z, p.x);
+        float vein = 0.5 + 0.5 * cos(46.0 * tr.x + 10.0 * tr.y);
+        col = skin * (0.05 + 0.85 * dif * dif + 0.75 * through * exp(-0.7 * r)) * mix(1.0, mix(0.75, 0.35, drop) + mix(0.35, 0.90, drop) * vein, clamp(1.5 * k1, 0.0, 1.0));
+        col += heartCol * exp(-4.0 * r) * 0.5;
+        col += ink(hue + 0.40) * tip * tip * (0.22 + 1.1 * glint) * smoothstep(0.4, 0.9, tr.w);
+        // The twelve notes stand round it like hours: the one that sounds lights its share.
+        float note = sndChroma(floor((a / BL_TAU + 0.5) * 11.999)) * gDrive;
+        col += skin * note * tip * 0.7;
+        col += ink(hue + 0.5) * 0.5 * pow(1.0 - ndv, 3.0);
+        col += vec3(1.0, 0.95, 0.9) * pow(max(dot(reflect(rd, nor), key), 0.0), 26.0) * 0.4;
+        col += ink(hue + 0.25) * jolt(r) * 0.5;
+        col *= ao;
+    } else if (wet) {
+        // The pool: pads on the same spiral lattice as the petals, the sky between them.
+        float lp = log(rho);
+        many = 13.0;
+        float th = atan(w.z, w.x) + 0.35 * lp + 0.06 * gBar;
+        vec2 g = vec2(th * many / BL_TAU, lp * many / BL_TAU - 0.10 * step1);
+        g = vec2(g.x + 0.5 * mod(floor(g.y), 2.0), g.y);
+        vec2 id = floor(g);
+        vec2 f = g - id - 0.5;
+        float px = gPixel * tPool / max(-rd.y, 0.05) * many / BL_TAU / rho;
+        float d = length(f);
+        float cut = abs(atan(f.x, f.y + 1.0e-5));
+        float pad = smoothstep(0.42 + px, 0.40 - px, d) * smoothstep(0.10, 0.20, cut + 0.25 * step(d, 0.03)) * smoothstep(0.55, 0.9, rho);
+        float rib = 0.5 + 0.5 * cos(11.0 * cut);
+        vec3 leaf = ink(gHue + 0.50 + 0.07 * mod(id.y, 3.0) + 0.2 * d) * (0.12 + 0.55 * d + 0.55 * rib * rib * rib * d);
+        leaf += ink(gHue + 0.05) * smoothstep(0.028 + px, 0.0, abs(d - 0.39)) * (0.4 + 1.3 * sndSpectrum(0.05 + 0.08 * mod(id.x, 10.0)) * gDrive);
+        float fres = 0.35 + 0.65 * pow(1.0 - max(-rd.y, 0.0), 3.0);
+        vec3 deep = dome.brg * 0.65 + ink(gHue + 0.62) * 0.05;
+        col = deep * (0.5 + 0.5 * fres);
+        col = mix(col, leaf, pad / (1.0 + 30.0 * px * px));
+        col += heartCol * exp(-2.2 * rho) * 0.5 + ink(gHue + 0.15) * jolt(0.55 * rho + 0.3) * 0.4;
+        col *= mix(0.4, 1.0, smoothstep(0.0, 0.35, near));
+        col = mix(col, deep, smoothstep(5.0, 16.0, tPool));
+    }
+    col += light * 1.0;
+    col += ink(gHue + 0.1) * 0.4 * shadeStepGlow(used, uSteps);
 
-    col *= 0.88 + 0.12 * swell;
+    col *= mix(0.6, 1.4, k3) * 1.05;
+    col = col / (0.75 + 0.55 * max(col.r, max(col.g, col.b)));
+    col = max(mix(vec3(dot(col, vec3(0.30, 0.55, 0.15))), col, 1.12 + 0.25 * drop), 0.0);
+    col *= 1.0 - 0.10 * dot(uv, uv);
     fragColor = vec4(grade(col), 1.0);
 }

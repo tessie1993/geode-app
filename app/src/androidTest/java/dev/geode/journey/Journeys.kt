@@ -254,7 +254,9 @@ fun ComposeTestRule.scrollLazyListsTo(matcher: SemanticsMatcher) {
 
 /** Whether one viewport's step along each scroll axis moves the list: the same size performScrollToNode pages by. */
 private fun SemanticsNode.canPage(): Boolean {
-    val viewport = layoutInfo.coordinates.boundsInParent().size
+    // A page that slid out of view keeps its nodes for a while, with no place on screen to measure.
+    val place = layoutInfo.coordinates.takeIf { it.isAttached } ?: return false
+    val viewport = place.boundsInParent().size
     val vertical = SemanticsProperties.VerticalScrollAxisRange in config
     val horizontal = SemanticsProperties.HorizontalScrollAxisRange in config
     return (!vertical || viewport.height >= 1f) && (!horizontal || viewport.width >= 1f)

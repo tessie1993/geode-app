@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -74,7 +75,7 @@ class PresetRowTest {
     fun aTileAppliesAndItsButtonOpensTheActions() {
         showTile(picks(applied = NIGHT_DRIVE))
         compose.onNodeWithText(NIGHT_DRIVE).performClick()
-        compose.onNodeWithContentDescription("Preset actions").assertHeightIsAtLeast(48.dp).performClick()
+        compose.onNodeWithContentDescription("Preset actions").assertTouchHeightIsEqualTo(48.dp).performClick()
         assertEquals(listOf("tap $NIGHT_DRIVE", "menu $NIGHT_DRIVE"), events)
         assertEquals("Applied", state(NIGHT_DRIVE))
     }

@@ -224,7 +224,7 @@ void main() {
     }
     float narrow = smoothstep(0.42, 1.0, uSceneView.x);
     float go = 0.35 * bars + 0.5 * sect, high = 0.45 * sin(0.39 * bars + 1.0);
-    float dist = mix((3.0 + 0.55 * sin(0.7 * bars) + 0.35 * s1 - 0.95 * s4) * mix(1.25, 1.0, narrow) * mix(0.82, 1.22, k5), 1.95 + 0.25 * sin(0.6 * bars), in_);
+    float dist = mix((3.0 + 0.55 * sin(0.7 * bars) + 0.35 * s1 - 0.95 * s4) * mix(1.25, 1.0, narrow) * mix(0.82, 1.22, k5), (1.95 + 0.25 * sin(0.6 * bars)) * mix(0.75, 1.25, k5), in_);
     vec3 ro = dist * vec3(sin(go) * cos(high), sin(high), cos(go) * cos(high));
     vec3 to = vec3(0.45 * sin(0.33 * bars + 1.0), 0.35 * cos(0.41 * bars), 0.0) * mix(1.0, 2.0, in_);
     vec3 fw = normalize(to - ro);

@@ -129,7 +129,7 @@ void main() {
 
     float form = clamp(drop + neonForm(), 0.0, 1.0);
     gFold = mix(0.60, 3.2, k5) * (0.95 + 0.10 * climb) * (1.0 - 0.85 * form);
-    gLantern = 0.06 + 0.85 * form;
+    gLantern = 0.06 + 0.85 * form * mix(0.45, 1.55, k5);
     gBillow = 0.42 * k2 * (0.7 + 0.5 * mids) * (1.0 - 0.6 * form);
     // The angle between the gauzes: seven degrees, less by every bar of a build, three at the drop; and the great net is 1 / (2 sin(half of it)) times the small one.
     gTheta = radians(mix(1.6, 4.6, k4)) * (1.0 + 1.25 * (1.0 - form) * (1.0 - 0.16 * climb)) * (1.0 + 0.16 * sin(0.45 * bars) * (1.0 - form) + 0.05 * pulse * (bass - 0.45) * (1.0 - 0.6 * form));

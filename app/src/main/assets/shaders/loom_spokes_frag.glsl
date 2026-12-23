@@ -243,9 +243,9 @@ void main() {
         float x = 0.5 * bars + 1.37 * mod(id, 8.0) + 1.1;
         float k = 2.0 + 2.0 * k2 * (pingpong(floor(x) + smoothstep(0.15, 0.95, fract(x)), 2.0) - 1.0) + 0.30 * min(climb, 5.0) + 3.0 * (k4 - 0.5) + 3.0 * pow(max(k4 - 0.5, 0.0), 2.0);
         // In the hall by turns a plain hyperboloid, wrung to a waist, and a web across the way.
-        k = mix(k, 1.0 + mod(id, 2.0) + 6.0 * (k4 - 0.5) * k4, hall);
+        k = mix(k, 1.0 + mod(id, 2.0) + 6.0 * (k4 - 0.5) * max(k4, 0.35), hall);
         k = mix(k, -k, uFormula);
-        float twist = 0.5 * pulse * snare + 0.12 * mt + 1.9 * hall;
+        float twist = 0.5 * pulse * snare + 0.12 * mt + (1.9 + 1.6 * (k2 - 0.5)) * hall;
         float th = -0.5 * SP_TAU;
         vec2 ca = vec2(cos(th), sin(th)), cb = vec2(cos(k * th + twist), sin(k * th + twist));
         vec2 da = vec2(cos(dT), sin(dT)), db = vec2(cos(k * dT), sin(k * dT));

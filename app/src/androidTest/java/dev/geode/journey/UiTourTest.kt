@@ -123,6 +123,8 @@ class UiTourTest {
     fun tourPointers() {
         tour.requireShell("pointers", hasText(TOUR_SKIP_ALL))
         tour.shot("pointers", "start")
+        // Library's own ask for access would hold the tour back until it is answered.
+        grantMusic()
         tour.step("pointers", "start-open-library", "Library, and the tour waiting for a song") {
             tour.tapIfPresent(TOUR_OPEN_LIBRARY)
             null
@@ -366,7 +368,7 @@ class UiTourTest {
             tour.tap(STYLES)
             openPages()
         }
-        swipePage("looks-to-customize", "Customize", from = STYLES, to = CUSTOMIZE, at = LOW_ON_THE_PAGE)
+        swipePage("looks-to-customize", "Customize", from = STYLES, to = CUSTOMIZE, at = lowOnThePage())
         tour.step("pages", "back-to-styles", "one back from Customize is Styles") {
             tour.back()
             check(isOpen(STYLES)) { "back went to ${openPages()}" }
@@ -781,6 +783,9 @@ class UiTourTest {
 
     private fun dp(): Float = tour.window.density
 
+    /** On the grid of styles, under its strip of filters. On its side the phone has the mini player higher up. */
+    private fun lowOnThePage() = if (tour.window.width > tour.window.height) 0.65f else 0.8f
+
     private fun navItem(label: String) = hasText(label) or hasContentDescription(label)
 
     /** A Studio tab, not the Render button below the stack that shares its name. */
@@ -934,9 +939,6 @@ class UiTourTest {
         const val SWIPE_PX = 120f
         const val FADER_DP = 40f
         const val UNDER_NAMES_DP = 26f
-
-        /** On the grid of styles, under its strip of filters. */
-        const val LOW_ON_THE_PAGE = 0.8f
 
         /** A page slides in over several frames, each of them slow on the emulator. */
         const val PAGE_SETTLE_MS = 3_000L

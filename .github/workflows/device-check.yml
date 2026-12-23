@@ -144,8 +144,8 @@ jobs:
           api-level: ${{ matrix.api }}
           script: bash "$RUNNER_TEMP/device.sh"
 
-      # The reports are in the artifact; the log names what failed, so a red run can be read without the download.
-      - name: Name what failed
+      # The same is in the artifact; here it can be read without the download.
+      - name: What failed, and what each step of the tour saw
         if: ${{ !cancelled() }}
         run: |
           python3 - <<'PY'
@@ -157,8 +157,8 @@ jobs:
                       print("\n".join((bad.text or "").splitlines()[:25]))
           for path in sorted(glob.glob("ci-artifacts/ui-tour/**/report-*.json", recursive=True)):
               for row in json.load(open(path))["rows"]:
-                  if row.get("error"):
-                      print("STEP", f"{row['area']}/{row['step']}", "|", row.get("expected"), "|", row["error"])
+                  state = "failed" if row.get("error") else "ok"
+                  print("STEP", state, f"{row['area']}/{row['step']}", "|", row.get("expected"), "|", row.get("observed"), "|", row.get("error") or "")
           PY
 
       - name: Upload what the device saw

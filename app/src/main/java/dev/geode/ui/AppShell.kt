@@ -483,27 +483,16 @@ private fun AppContent(
                     // So do the Player beside Library and Studio's preview.
                     val transport = appState.onPlayer || playerPane || appState.showsRender
                     val showMini = !alone && (state.hasMedia || foreign) && !transport
-                    if (expanded) {
-                        AppShellExpanded(
-                            tabs = tabs,
-                            appState = appState,
-                            showTabs = !alone,
-                            miniPlayer = miniPlayer.takeIf { showMini },
-                            centerRail = sizeClass.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND),
-                            television = television,
-                            tabLabels = general.tabLabels,
-                            content = destinationContent,
-                        )
-                    } else {
-                        AppShellCompact(
-                            tabs = tabs,
-                            appState = appState,
-                            showTabs = !alone,
-                            miniPlayer = miniPlayer.takeIf { showMini },
-                            tabLabels = general.tabLabels,
-                            content = destinationContent,
-                        )
-                    }
+                    AppShell(
+                        wide = expanded,
+                        tabs = tabs,
+                        appState = appState,
+                        showTabs = !alone,
+                        miniPlayer = miniPlayer.takeIf { showMini },
+                        centerRail = sizeClass.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND),
+                        tabLabels = general.tabLabels,
+                        content = destinationContent,
+                    )
                 }
                 if (appState.searching) {
                     SearchScreen(
@@ -585,13 +574,13 @@ private fun AppContent(
 /**
  * Navigation 3's entry for every screen there is, in [GeodeDestination]'s order, each drawn by [screen]. Every screen
  * and not only those on the route, so a tab left and opened again is as it was: Navigation 3 drops the saved state of
- * an entry that leaves its list. Called above the bar and rail layouts, so a rotation that swaps them keeps it too.
+ * an entry that leaves its list.
  *
  * A screen that shows the visual runs up behind the bars and pads its own controls. The others keep clear of them, each
  * for itself, so none moves while it gives way to another. [libraryShowsVisual] is the Player beside Library.
  */
 @Composable
-private fun rememberScreens(
+internal fun rememberScreens(
     wide: Boolean,
     libraryShowsVisual: Boolean,
     screen: @Composable (GeodeDestination) -> Unit,
@@ -629,7 +618,7 @@ private fun rememberScreens(
  * so it comes first; on the Player, home, Back is the system's.
  */
 @Composable
-private fun ScreenDisplay(
+internal fun ScreenDisplay(
     appState: GeodeAppState,
     screens: List<NavEntry<GeodeDestination>>,
     motion: GeodeMotionScheme,
@@ -645,79 +634,44 @@ private fun ScreenDisplay(
 }
 
 /**
- * The phone shell: the screen, and under it the mini player ([MiniPlayer]) and the tab bar ([TabBar]) as two flat strips
- * down to the window's edge. Each screen keeps clear of the bars itself, or runs behind them. What the strips cover is consumed as insets, so a screen's own bottom padding and the keyboard's
+ * The screen and what is around it. On a phone the mini player ([MiniPlayer]) and the tab bar ([TabBar]) lie under it as
+ * two flat strips down to the window's edge. In a [wide] window the tabs are a rail down the side ([Rail]), and the mini
+ * player is along the bottom of the screen. Each screen keeps clear of the bars and the display cutout itself, or runs
+ * behind them (#864). What the strips cover is consumed as insets, so a screen's own bottom padding and the keyboard's
  * never count it twice.
+ *
+ * One layout and not two, so [content] keeps its place as the phone turns. In a second layout [NavDisplay] would set the
+ * screen up anew before the first one let go of its saved state, which Compose refuses with a crash.
  */
 @Composable
-private fun AppShellCompact(
-    tabs: List<ShellTab>,
-    appState: GeodeAppState,
-    showTabs: Boolean,
-    miniPlayer: (@Composable (Modifier) -> Unit)?,
-    tabLabels: TabLabels,
-    content: @Composable () -> Unit,
-) {
-    val strips = remember { mutableIntStateOf(0) }
-    val covered = remember { BottomInset(strips) }
-    Column(Modifier.fillMaxSize()) {
-        Box(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .consumeWindowInsets(covered),
-        ) { content() }
-        Column(Modifier.fillMaxWidth().onSizeChanged { strips.intValue = it.height }) {
-            miniPlayer?.invoke(Modifier)
-            if (showTabs) {
-                TabBar(
-                    tabs,
-                    selected = GeodeTabs.indexOf(appState.dest),
-                    onSelect = { appState.navigateTo(GeodeTabs[it]) },
-                    Modifier
-                        .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                        .grain()
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                        .navigationBarsPadding(),
-                    labels = tabLabels,
-                )
-            }
-        }
-    }
-}
-
-/**
- * The wide shell: the tabs down the side as a rail, the screen beside it, and the mini player along the bottom of the
- * screen. Each screen keeps clear of the bars and the display cutout itself, or runs behind them (#864).
- */
-@Composable
-private fun AppShellExpanded(
+internal fun AppShell(
+    wide: Boolean,
     tabs: List<ShellTab>,
     appState: GeodeAppState,
     showTabs: Boolean,
     miniPlayer: (@Composable (Modifier) -> Unit)?,
     centerRail: Boolean,
-    television: Boolean,
     tabLabels: TabLabels,
     content: @Composable () -> Unit,
 ) {
-    val strip = remember { mutableIntStateOf(0) }
-    val covered = remember { BottomInset(strip) }
-    // safeDrawing rather than the status and navigation bars alone: in landscape the display
-    // cutout sits on a side edge, where it would cover the rail or the content's far edge.
-    val railInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical)
-    val farInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Bottom)
+    val television = LocalTelevision.current
+    val strips = remember { mutableIntStateOf(0) }
+    val covered = remember { BottomInset(strips) }
+    val ground = MaterialTheme.colorScheme.surfaceContainerLowest
+    val rail = wide && showTabs
     Row(Modifier.fillMaxSize()) {
-        if (showTabs) {
+        if (rail) {
             Rail(
                 tabs,
                 appState,
                 centerRail,
                 tabLabels,
                 Modifier
-                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                    .background(ground)
                     .grain()
-                    .windowInsetsPadding(railInsets)
+                    // safeDrawing rather than the status and navigation bars alone: in landscape the display
+                    // cutout sits on a side edge, where it would cover the rail or the content's far edge.
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical))
                     .then(
                         if (television) {
                             Modifier.padding(start = TelevisionSafeArea.Horizontal).padding(vertical = TelevisionSafeArea.Vertical)
@@ -732,9 +686,7 @@ private fun AppShellExpanded(
             Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .then(
-                    if (showTabs) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier,
-                ),
+                .then(if (rail) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier),
         ) {
             Box(
                 Modifier
@@ -742,25 +694,48 @@ private fun AppShellExpanded(
                     .fillMaxWidth()
                     .consumeWindowInsets(covered),
             ) { content() }
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .onSizeChanged { strip.intValue = it.height }
-                    .background(MaterialTheme.colorScheme.surfaceContainer),
-            ) {
-                miniPlayer?.invoke(
-                    Modifier
-                        .windowInsetsPadding(farInsets)
-                        .then(
-                            if (television) {
-                                Modifier.padding(end = TelevisionSafeArea.Horizontal, bottom = TelevisionSafeArea.Vertical)
-                            } else {
-                                Modifier
-                            },
-                        ),
-                )
+            Column(Modifier.fillMaxWidth().onSizeChanged { strips.intValue = it.height }) {
+                if (wide) {
+                    WideMiniPlayer(television, miniPlayer)
+                } else {
+                    miniPlayer?.invoke(Modifier)
+                    if (showTabs) {
+                        TabBar(
+                            tabs,
+                            selected = GeodeTabs.indexOf(appState.dest),
+                            onSelect = { appState.navigateTo(GeodeTabs[it]) },
+                            Modifier
+                                .background(ground)
+                                .grain()
+                                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                                .navigationBarsPadding(),
+                            labels = tabLabels,
+                        )
+                    }
+                }
             }
         }
+    }
+}
+
+/** The mini player beside the rail, clear of the bars and the cutout at the window's far edges. */
+@Composable
+private fun WideMiniPlayer(
+    television: Boolean,
+    miniPlayer: (@Composable (Modifier) -> Unit)?,
+) {
+    Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer)) {
+        miniPlayer?.invoke(
+            Modifier
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Bottom))
+                .then(
+                    if (television) {
+                        Modifier.padding(end = TelevisionSafeArea.Horizontal, bottom = TelevisionSafeArea.Vertical)
+                    } else {
+                        Modifier
+                    },
+                ),
+        )
     }
 }
 

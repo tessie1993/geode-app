@@ -346,11 +346,6 @@ internal fun StyleTile(
 /**
  * The family last picked, kept for the process; null until the user picks one, so a fresh start
  * opens on every style.
- *
- * WHY not rememberSaveable alone: on a phone, rotating swaps the shell's bar layout
- * (`AppShellCompact`) for its rail layout (`AppShellExpanded`), so the whole Looks subtree leaves
- * the composition and comes back under a different parent. `GeodeGameActivity` handles the rotation
- * itself, so nothing is restored from a bundle (device QA on #252).
  */
 private object StylesFamilyMemory {
     var picked: String? = null

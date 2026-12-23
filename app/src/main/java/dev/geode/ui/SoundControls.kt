@@ -60,7 +60,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import dev.geode.ui.theme.GeodeGlass
 import dev.geode.ui.theme.GeodeSpacing
 import dev.geode.ui.theme.LocalSkin
 import dev.geode.ui.theme.TABULAR_FIGURES
@@ -94,7 +93,7 @@ internal fun FaderDesk(
     val cs = MaterialTheme.colorScheme
     val finish = LocalSkin.current.finish
     val palette = palette()
-    Column(modifier.fillMaxWidth().alpha(if (enabled) 1f else GeodeGlass.DISABLED_CONTENT)) {
+    Column(modifier.fillMaxWidth().alpha(if (enabled) 1f else OFF_ALPHA)) {
         FaderLabels(faders.map { it.valueText }, WIDEST_VALUE, strong = true)
         Box(Modifier.fillMaxWidth().height(height)) {
             Canvas(Modifier.fillMaxSize()) {
@@ -221,7 +220,7 @@ internal fun RoundKnob(
     val turn by rememberUpdatedState(onTurn)
     var focused by remember { mutableStateOf(false) }
     Column(
-        modifier.alpha(if (enabled) 1f else GeodeGlass.DISABLED_CONTENT),
+        modifier.alpha(if (enabled) 1f else OFF_ALPHA),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Canvas(
@@ -304,6 +303,10 @@ private fun Modifier.sliderSemantics(
     }
 
 internal val DESK_HEIGHT = 264.dp
+
+/** How the desk and the knobs look while the equalizer is off: it starts that way, so its names and values stay readable. */
+private const val OFF_ALPHA = 0.62f
+
 private val FADER_TOUCH = 48.dp
 
 /** Where the track ends: under the edge of a thumb at its limit. */

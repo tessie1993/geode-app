@@ -15,6 +15,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performSemanticsAction
@@ -342,13 +343,13 @@ class UiTourTest {
     fun pages() {
         tour.requireShell("pages", hasText(EMPTY_PLAYER))
         tour.step("pages", "playing", "the Player on Now playing, the test tone in it") { holdTone() }
-        swipePage("player-to-up-next", "Up next, with the tone in it", NOW_PLAYING)
-        swipePage("player-to-sound", "Sound", UP_NEXT)
+        swipePage("player-to-up-next", "Up next, with the tone in it", from = NOW_PLAYING, to = UP_NEXT)
+        swipePage("player-to-sound", "Sound", from = UP_NEXT, to = SOUND)
         // Off, the faders are dimmed and do not move.
         tour.step("pages", "equalizer-on", "the equalizer is on") { tour.tap(hasContentDescription(EQUALIZER)) }
         dragControl("fader", "the first band goes down and Sound stays", hasSpokenName(BAND)) { PointF(0f, FADER_DP * dp()) }
         dragControl("fader-sideways", "a drag across the bands moves none of them", hasSpokenName(BAND)) { PointF(SWIPE_PX * dp(), 0f) }
-        tour.step("pages", "sound-again", "Sound, wherever that drag led") { tour.tap(SOUND) }
+        tour.step("pages", "sound-again", "Sound, wherever that drag led") { openPage(SOUND) }
         tour.pages("pages", "sound", pages = 2)
         tour.step("pages", "back-to-the-song", "one back from Sound is Now playing, not Up next") {
             tour.back()
@@ -359,9 +360,9 @@ class UiTourTest {
             tour.tap(STYLES)
             openPages()
         }
-        swipePage("looks-to-customize", "Customize", STYLES)
+        swipePage("looks-to-customize", "Customize", from = STYLES, to = CUSTOMIZE, at = LOW_ON_THE_PAGE)
         dragControl("slider", "the first slider turns up and Customize stays", IS_SLIDER) { box -> PointF(box.width / 4f, 0f) }
-        swipePage("looks-to-presets", "Presets", CUSTOMIZE)
+        swipePage("looks-to-presets", "Presets", from = CUSTOMIZE, to = PRESETS)
         tour.step("pages", "back-home", "one back from three pages of Looks is the Player") {
             tour.back()
             openPages()
@@ -382,25 +383,40 @@ class UiTourTest {
                 openPages()
             }
             tour.step("themes", "${slug(theme)}-player", "the Player in $theme") { tour.tap(barTab(PLAYER)) }
-            tour.step("themes", "${slug(theme)}-sound", "Sound in $theme") { tour.tap(SOUND) }
+            tour.step("themes", "${slug(theme)}-sound", "Sound in $theme") { openPage(SOUND) }
             tour.step("themes", "${slug(theme)}-looks", "Customize in $theme") {
                 tour.tap(VISUALS)
-                tour.tap(CUSTOMIZE)
+                openPage(CUSTOMIZE)
             }
         }
     }
 
-    /** A finger drawn to the left on the page called [from], just under the pages' names, where no control has its own drag. */
+    /** Taps the page called [label] and waits until it has come to rest: its name is lit before the page is there. */
+    private fun openPage(label: String) {
+        tour.tap(studioTab(label))
+        SystemClock.sleep(PAGE_SETTLE_MS)
+        check(isOpen(label)) { "still on another page" }
+    }
+
+    private fun isOpen(label: String) = tour.waitFor(hasText(label) and isSelected())
+
+    /**
+     * A finger drawn to the left on the page called [from] brings [to]. It is drawn just under the pages' names, or [at] a
+     * share of the window's height where a strip lies under the names: a strip keeps its own drag.
+     */
     private fun swipePage(
         step: String,
         expected: String,
         from: String,
+        to: String,
+        at: Float? = null,
     ) {
         tour.step("pages", step, expected) {
             val name = checkNotNull(tour.bounds(studioTab(from))) { "no page called $from" }
-            val y = name.bottom + UNDER_NAMES_DP * dp()
+            val y = at?.let { it * tour.window.height } ?: (name.bottom + UNDER_NAMES_DP * dp())
             UiTourTouch.swipe(PointF(tour.window.width * 0.9f, y), PointF(tour.window.width * 0.6f, y))
-            SystemClock.sleep(UiTour.SHORT_SETTLE_MS * 2)
+            SystemClock.sleep(PAGE_SETTLE_MS)
+            check(isOpen(to)) { "the swipe left it on ${openPages()}" }
             openPages()
         }
     }
@@ -886,5 +902,11 @@ class UiTourTest {
         const val SWIPE_PX = 120f
         const val FADER_DP = 40f
         const val UNDER_NAMES_DP = 26f
+
+        /** On the grid of styles, under its strip of filters. */
+        const val LOW_ON_THE_PAGE = 0.8f
+
+        /** A page slides in over several frames, each of them slow on the emulator. */
+        const val PAGE_SETTLE_MS = 3_000L
     }
 }

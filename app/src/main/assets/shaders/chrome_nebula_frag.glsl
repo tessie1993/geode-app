@@ -248,7 +248,7 @@ void main() {
     float bars = SND_BAR_COUNT + mix(clamp(SND_BAR_PHASE, 0.0, 1.0), smoothstep(0.0, 1.0, SND_BAR_PHASE), 0.45);
     float drop = SND_IN_DROP, held = SND_IN_BUILD, climb = min(SND_CLIMB, 5.0) * held, sect = SND_SECTION_GLIDE;
 
-    float tone = 0.97 + 0.9 * (k3 - 0.5) + 0.19 * sect + 0.014 * bars + 0.05 * climb + 0.60 * drop;
+    float tone = 0.97 + 0.60 * (k3 - 0.5) + 0.19 * sect + 0.014 * bars + 0.05 * climb + 0.60 * drop;
     for (int i = 0; i < CN_INKS; i++) {
         float x = float(i) / float(CN_INKS);
         float t = tone + 0.14 * sin(CN_TAU * x) + 0.40 * smoothstep(0.32, 0.45, x) * smoothstep(0.86, 0.72, x);

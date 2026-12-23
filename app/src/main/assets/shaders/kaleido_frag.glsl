@@ -131,7 +131,7 @@ void main() {
     float drop = SND_IN_DROP, held = SND_IN_BUILD, sect = SND_SECTION_GLIDE;
     float climb = min(SND_CLIMB, 5.0), stage = floor(climb) + smoothstep(0.0, 0.6, fract(climb));
 
-    float tone = 1.80 + 0.9 * (k3 - 0.5) + 0.17 * sect + 0.035 * bars + 0.02 * climb * held - 0.22 * drop;
+    float tone = 1.80 + 0.60 * (k3 - 0.5) + 0.17 * sect + 0.035 * bars + 0.02 * climb * held - 0.22 * drop;
     for (int i = 0; i < KL_INKS; i++) {
         float x = float(i) / float(KL_INKS);
         float t = tone + 0.16 * sin(KL_TAU * x) + mix(0.44, 0.51, drop) * smoothstep(0.30, 0.45, x) * smoothstep(0.88, 0.74, x);

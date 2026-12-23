@@ -293,7 +293,7 @@ void main() {
     gHalf = mt;
     float drop = SND_IN_DROP, held = SND_IN_BUILD, climb = min(SND_CLIMB, 6.0), sect = SND_SECTION_GLIDE;
 
-    float tone = 0.09 + 0.9 * (k3 - 0.5) + 0.17 * sect + 0.012 * bars + 0.06 * climb * held + 0.42 * drop;
+    float tone = 0.09 + 0.60 * (k3 - 0.5) + 0.17 * sect + 0.012 * bars + 0.06 * climb * held + 0.42 * drop;
     for (int i = 0; i < MB_INKS; i++) {
         float x = float(i) / float(MB_INKS);
         float t = tone + 0.12 * sin(MB_TAU * x) + 0.45 * smoothstep(0.30, 0.44, x) * smoothstep(0.88, 0.72, x);

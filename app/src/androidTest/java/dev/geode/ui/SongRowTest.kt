@@ -63,7 +63,6 @@ class SongRowTest {
                     subtitle = "Kestrel",
                     artworkUri = null,
                     length = "4:02",
-                    levels = null,
                     playing = false,
                     favourite = true,
                     onClick = { onPress("play") },

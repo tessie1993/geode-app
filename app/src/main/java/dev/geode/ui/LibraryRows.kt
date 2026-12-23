@@ -1,7 +1,6 @@
 package dev.geode.ui
 
 import android.net.Uri
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -55,7 +54,6 @@ import dev.geode.model.QueueTrack
 import dev.geode.model.TrackTap
 import dev.geode.playback.PlaybackQueue
 import dev.geode.ui.theme.GeodeSpacing
-import dev.geode.ui.theme.GroundTint
 import dev.geode.ui.theme.LineIcon
 import dev.geode.ui.theme.LineIconArt
 import dev.geode.ui.theme.TABULAR_FIGURES
@@ -91,9 +89,8 @@ private fun PlayerViewModel.tapTrack(
 }
 
 /**
- * One song: its picture flush with the edge, title over artist, its waveform once it was analysed, and its length. The
- * one [playing] stands on a lighter ground with its title in the accent. A tap plays it; the ⋮ at its end, or holding
- * the row, opens what else it can do.
+ * One song: its picture flush with the edge, title over artist, and its length. The one [playing] stands on a lighter
+ * ground with its title in the accent. A tap plays it; the ⋮ at its end, or holding the row, opens what else it can do.
  */
 @Composable
 internal fun TrackRow(
@@ -121,7 +118,6 @@ internal fun TrackRow(
                     ).filter { it.isNotBlank() }.joinToString(" \u00b7 "),
             artworkUri = t.uri,
             length = LibraryBrowse.formatDuration(t.durationMs),
-            levels = rememberSongOutline(t.uri)?.levels,
             playing = playing,
             favourite = favourite,
             onClick = { viewModel.tapTrack(tap, t, queue) },
@@ -156,7 +152,7 @@ internal fun TrackRow(
 
 /**
  * How a song's row looks, wherever its parts come from. [onMenu] is the ⋮ at the row's end and the hold on the row. On a
- * narrow row the waveform gives way first, then the length, so the title keeps its room ([giveWay]).
+ * narrow row the length gives way, so the title keeps its room ([giveWay]).
  */
 @Composable
 internal fun SongRow(
@@ -164,7 +160,6 @@ internal fun SongRow(
     subtitle: String,
     artworkUri: String?,
     length: String,
-    levels: SongLevels?,
     playing: Boolean,
     favourite: Boolean,
     onClick: () -> Unit,
@@ -203,12 +198,6 @@ internal fun SongRow(
                     tint = cs.primary,
                     filled = true,
                 )
-            }
-            if (levels != null) {
-                val unplayed = remember(cs.primary) { GroundTint.from(cs.primary).unplayed }
-                Canvas(Modifier.giveWay(ROW_NAMES + ROW_LENGTH, ROW_WAVE).size(ROW_WAVE, ROW_WAVE_HEIGHT)) {
-                    drawWave(levels, 0f, cs.primary, if (playing) cs.primary else unplayed, size.height, ROW_WAVE_BAR.toPx())
-                }
             }
             Text(
                 length,
@@ -256,15 +245,12 @@ private fun Modifier.songSemantics(
 }
 
 /**
- * Leaves its place to what is before it when the row has less left than [text] (which grows with the font scale) and
- * [fixed] together. Read while the row is measured, so no row is composed twice to find its width.
+ * Leaves its place to what is before it when the row has less left than [room], which grows with the font scale. Read
+ * while the row is measured, so no row is composed twice to find its width.
  */
-private fun Modifier.giveWay(
-    text: Dp,
-    fixed: Dp = 0.dp,
-): Modifier =
+private fun Modifier.giveWay(room: Dp): Modifier =
     layout { measurable, constraints ->
-        if (constraints.maxWidth < (text * fontScale + fixed).roundToPx()) {
+        if (constraints.maxWidth < (room * fontScale).roundToPx()) {
             layout(0, 0) {}
         } else {
             val shown = measurable.measure(constraints)
@@ -383,11 +369,8 @@ private fun AddToPlaylistDialog(
 /** A row's height, and its picture's: full height and square, flush with the edge. */
 internal val LIBRARY_ROW = 64.dp
 internal val ROW_GAP = 2.dp
-private val ROW_WAVE = 64.dp
-private val ROW_WAVE_HEIGHT = 24.dp
-private val ROW_WAVE_BAR = 3.dp
 
-/** The least a song's names and its length keep of a row, at the normal text size, before the wave or the length goes. */
+/** The least a song's names and its length keep of a row, at the normal text size, before the length goes. */
 private val ROW_NAMES = 136.dp
 private val ROW_LENGTH = 45.dp
 

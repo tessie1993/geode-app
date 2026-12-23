@@ -1,7 +1,6 @@
 package dev.geode.ui
 
 import androidx.activity.compose.ReportDrawnWhen
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -43,11 +42,11 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -58,7 +57,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -83,10 +81,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.navigationevent.NavigationEventInfo
-import androidx.navigationevent.NavigationEventTransitionState
-import androidx.navigationevent.compose.NavigationBackHandler
-import androidx.navigationevent.compose.rememberNavigationEventState
+import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.runtime.rememberDecoratedNavEntries
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.ui.NavDisplay
 import androidx.window.core.layout.WindowSizeClass
 import dev.geode.R
 import dev.geode.audio.CaptureFailure
@@ -122,62 +120,9 @@ import dev.geode.ui.tour.TourNav
 import dev.geode.ui.tour.TourViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 
 private const val CRASH_REPORT_MAX_BYTES = 64 * 1024
-
-/** How far a screen fades at the end of a back gesture's travel: still legible, clearly leaving. */
-private const val BACK_FADE = 0.5f
-
-/**
- * Back from any screen but Player goes to Player, the app's home (#557 point 6), or from Settings to the screen it
- * was opened from ([GeodeAppState.back]), and the gesture
- * previews it: the returned provider reads how far the back gesture has travelled (0..1), which the
- * shell turns into the screen's fade. While the finger moves the value follows it exactly; on completion
- * or cancel the value eases back to 0 on the
- * theme's effects spring ([GeodeMotionScheme.fastEffectsSpec]), so the next screen fades in from where the
- * gesture left it and a cancel settles rather than jumps.
- *
- * Why a provider and an effect, not a value: the gesture changes the transition state every frame,
- * and this is a non-restartable composable (it returns a value), so a state read here would
- * invalidate the caller's scope and recompose the whole shell per frame. Instead a [snapshotFlow] in
- * a [LaunchedEffect] watches it and drives an [Animatable], and the caller reads the Animatable only
- * inside `graphicsLayer {}`, in the draw phase (jetpack-compose-performance skill, "Phase Deferral";
- * compose-performance skill, deferred reads). `collectLatest`, so a new gesture cuts a settle short
- * instead of queueing behind it. A fade and no slide or scale, so the reduced-motion scheme keeps it
- * as it is (spatial specs would snap there).
- *
- * The API: NavigationEvent's [NavigationBackHandler] with its [rememberNavigationEventState], whose
- * [NavigationEventTransitionState.InProgress] carries the progress. The navigation-event skill (and
- * its "Handle back gestures and predictive back animations" guide) names it for Compose on SDK 36+
- * in place of activity's `BackHandler`/`PredictiveBackHandler`: no Flow to collect and no
- * CancellationException to tell a cancel apart; the progress is snapshot state, watched above. It
- * shares the activity's one dispatcher with every `BackHandler` and Nav3's `NavDisplay`, and the
- * last registered enabled handler wins, which is why the caller composes this before every screen:
- * a screen's own back (Looks' pages and full screen, Studio's tabs, a sheet) comes first. It is disabled on
- * Player, so Back there is the system's back-to-home, with the system's own preview.
- */
-@Composable
-private fun rememberBack(
-    appState: GeodeAppState,
-    motion: GeodeMotionScheme,
-): () -> Float {
-    val backState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
-    NavigationBackHandler(
-        state = backState,
-        isBackEnabled = !appState.onPlayer,
-        onBackCompleted = appState::back,
-    )
-    val fade = remember { Animatable(0f) }
-    LaunchedEffect(backState, motion) {
-        snapshotFlow { (backState.transitionState as? NavigationEventTransitionState.InProgress)?.latestEvent?.progress }
-            .collectLatest { travel ->
-                if (travel != null) fade.snapTo(travel) else fade.animateTo(0f, motion.fastEffectsSpec())
-            }
-    }
-    return remember(fade) { { fade.value } }
-}
 
 @Composable
 fun AppRoot(stageSurface: StageSurfaceController) {
@@ -331,17 +276,21 @@ private fun AppContent(
     val onSecondScreen = secondScreen != null
     secondScreen?.let { SecondScreenCanvas(it, visualizerView) }
     StageRunEffect(visualizerView, onSecondScreen, viewModel::onDirectorStyleMoment)
-    // The part of the window the screen on show leaves open for the visual, in root pixels: the Player's upper part,
-    // Looks' band, all of it in full screen. The one StageView is hosted once below, behind it, so a screen
-    // without one hides it rather than detaching it (VisualizerCanvasHost).
-    val stageBounds = remember { mutableStateOf(IntRect.Zero) }
+    // The part of the window each screen leaves open for the visual, in root pixels: the Player's upper part, Looks'
+    // band, all of it in full screen. Kept per screen, since two are laid out while one gives way to the other or a
+    // back gesture shows the one underneath; the screen on show has the say. The one StageView is hosted once below,
+    // behind it, so a screen without one hides it rather than detaching it (VisualizerCanvasHost).
+    val stages = remember { mutableStateMapOf<GeodeDestination, StagePlace>() }
+    val stageBounds = remember(appState) { derivedStateOf { stages[appState.dest]?.inRoot ?: IntRect.Zero } }
     val markStage =
         remember {
-            Modifier.onGloballyPositioned { at ->
-                stageBounds.value = at.boundsInRoot().roundToIntRect()
-                VisualizerPipCoordinator.canvasBoundsPx = at.windowRect()
+            GeodeDestination.entries.associateWith { screen ->
+                Modifier.onGloballyPositioned { at -> stages[screen] = StagePlace(at.boundsInRoot().roundToIntRect(), at.windowRect()) }
             }
         }
+    LaunchedEffect(appState) {
+        snapshotFlow { stages[appState.dest]?.inWindow }.collect { if (it != null) VisualizerPipCoordinator.canvasBoundsPx = it }
+    }
 
     // The stage's surface casts the app's one frame-rate vote; the window and Compose cast none.
     VisualizerEngineBindings(viewModel, visualizerView)
@@ -358,8 +307,6 @@ private fun AppContent(
     // Android's "Remove animations" alone (data/SystemMotion, #336); the paywall below reads it too.
     val reducedMotion = rememberSystemReducedMotion()
     val motion = geodeMotionScheme(reducedMotion)
-    // Composed before the theme and every screen, so their own back handlers, registered later, win first.
-    val back = rememberBack(appState, motion)
     // The controls over the full-screen visual wake on entering it and on a new track.
     // A PiP window shows the visual alone until it closes.
     val tour by tourViewModel.uiState.collectAsStateWithLifecycle()
@@ -415,7 +362,7 @@ private fun AppContent(
         val player: @Composable (besideLibrary: Boolean) -> Unit = { besideLibrary ->
             PlayerScreen(
                 viewModel,
-                stage = markStage,
+                stage = markStage.getValue(if (besideLibrary) GeodeDestination.LIBRARY else GeodeDestination.PLAYER),
                 onOpenSearch = appState::openSearch,
                 onFullScreen = appState::openFullScreen,
                 onOpenSettings = appState::openSettings,
@@ -431,64 +378,60 @@ private fun AppContent(
                 onOpenSettings = appState::openSettings,
             )
         }
-        // Keyed by destination, not by position: rotating swaps the bar layout for the rail
-        // layout, which would otherwise drop every screen's saved tab and scroll state.
-        val destinationState = rememberSaveableStateHolder()
-        val destinationContent: @Composable () -> Unit = {
-            // The screen fades as a back gesture travels (rememberBack); the notices stay lit, since they
-            // belong to playback, not to the screen.
-            Box(Modifier.graphicsLayer { alpha = 1f - BACK_FADE * back() }) {
-                destinationState.SaveableStateProvider(appState.dest.name) {
-                    when (appState.dest) {
-                        GeodeDestination.PLAYER -> player(false)
-                        GeodeDestination.LIBRARY ->
-                            if (playerPane) {
-                                Row(Modifier.fillMaxSize()) {
-                                    Box(
-                                        Modifier
-                                            .weight(1f)
-                                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical)),
-                                    ) { library() }
-                                    Box(Modifier.weight(1f)) { player(true) }
-                                }
-                            } else {
-                                library()
-                            }
-                        GeodeDestination.VISUALS ->
-                            VisualsHub(
-                                viewModel,
-                                visualizerView,
-                                chrome = chrome,
-                                fullScreen = appState.fullScreen,
-                                nav = looksNav,
-                                stage = markStage,
-                                pip = inPip,
-                                requestedPage = appState.visualsPageRequest,
-                                onRequestedPageShown = { appState.visualsPageRequest = null },
-                            )
-                        GeodeDestination.SOUND -> SoundScreen(onOpenSettings = appState::openSettings)
-                        GeodeDestination.STUDIO ->
-                            StudioHub(
-                                viewModel,
-                                visualizerView,
-                                appState.studioSection,
-                                onSection = { appState.studioSection = it },
-                                onOpenSettings = appState::openSettings,
-                                onOpenLibrary = { appState.navigateTo(GeodeDestination.LIBRARY) },
-                            )
-                        GeodeDestination.SETTINGS ->
-                            SettingsScreen(
-                                viewModel,
-                                onBack = appState::back,
-                                requestedGroup = appState.settingsGroupRequest,
-                                onRequestedGroupShown = { appState.settingsGroupRequest = null },
-                                onOpenStudioRender = appState::openStudioRender,
-                                onPlayTutorial = tourViewModel::replay,
-                                onResetTutorials = tourViewModel::reset,
-                            )
+        // Every screen by its name, drawn by Navigation 3 below.
+        val screen: @Composable (GeodeDestination) -> Unit = { destination ->
+            when (destination) {
+                GeodeDestination.PLAYER -> player(false)
+                GeodeDestination.LIBRARY ->
+                    if (playerPane) {
+                        Row(Modifier.fillMaxSize()) {
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical)),
+                            ) { library() }
+                            Box(Modifier.weight(1f)) { player(true) }
+                        }
+                    } else {
+                        library()
                     }
-                }
+                GeodeDestination.VISUALS ->
+                    VisualsHub(
+                        viewModel,
+                        visualizerView,
+                        chrome = chrome,
+                        fullScreen = appState.fullScreen,
+                        nav = looksNav,
+                        stage = markStage.getValue(GeodeDestination.VISUALS),
+                        pip = inPip,
+                        requestedPage = appState.visualsPageRequest,
+                        onRequestedPageShown = { appState.visualsPageRequest = null },
+                    )
+                GeodeDestination.SOUND -> SoundScreen(onOpenSettings = appState::openSettings)
+                GeodeDestination.STUDIO ->
+                    StudioHub(
+                        viewModel,
+                        visualizerView,
+                        appState.studioSection,
+                        onSection = { appState.studioSection = it },
+                        onOpenSettings = appState::openSettings,
+                        onOpenLibrary = { appState.navigateTo(GeodeDestination.LIBRARY) },
+                    )
+                GeodeDestination.SETTINGS ->
+                    SettingsScreen(
+                        viewModel,
+                        onBack = appState::back,
+                        requestedGroup = appState.settingsGroupRequest,
+                        onRequestedGroupShown = { appState.settingsGroupRequest = null },
+                        onOpenStudioRender = appState::openStudioRender,
+                        onPlayTutorial = tourViewModel::replay,
+                        onResetTutorials = tourViewModel::reset,
+                    )
             }
+        }
+        val screens = rememberScreens(wide = expanded, libraryShowsVisual = playerPane, screen)
+        val destinationContent: @Composable () -> Unit = {
+            ScreenDisplay(appState, screens, motion)
             if (!inPip) {
                 Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
                     PlaybackNoticeBanner(viewModel)
@@ -529,18 +472,14 @@ private fun AppContent(
                     // So do the Player beside Library and Studio's preview.
                     val transport = appState.onPlayer || playerPane || appState.showsRender
                     val showMini = !alone && (state.hasMedia || foreign) && !transport
-                    val edgeToEdge = stageShown
                     if (expanded) {
                         AppShellExpanded(
                             tabs = tabs,
                             appState = appState,
                             showTabs = !alone,
                             miniPlayer = miniPlayer.takeIf { showMini },
-                            edgeToEdge = edgeToEdge,
                             centerRail = sizeClass.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND),
                             television = television,
-                            // On a TV the rail and every screen but Looks keep inside the overscan margins (TV-OV).
-                            overscan = television && appState.dest != GeodeDestination.VISUALS,
                             tabLabels = general.tabLabels,
                             content = destinationContent,
                         )
@@ -550,7 +489,6 @@ private fun AppContent(
                             appState = appState,
                             showTabs = !alone,
                             miniPlayer = miniPlayer.takeIf { showMini },
-                            edgeToEdge = edgeToEdge,
                             tabLabels = general.tabLabels,
                             content = destinationContent,
                         )
@@ -629,9 +567,70 @@ private fun AppContent(
 }
 
 /**
+ * Navigation 3's entry for every screen there is, in [GeodeDestination]'s order, each drawn by [screen]. Every screen
+ * and not only those on the route, so a tab left and opened again is as it was: Navigation 3 drops the saved state of
+ * an entry that leaves its list. Called above the bar and rail layouts, so a rotation that swaps them keeps it too.
+ *
+ * A screen that shows the visual runs up behind the bars and pads its own controls. The others keep clear of them, each
+ * for itself, so none moves while it gives way to another. [libraryShowsVisual] is the Player beside Library.
+ */
+@Composable
+private fun rememberScreens(
+    wide: Boolean,
+    libraryShowsVisual: Boolean,
+    screen: @Composable (GeodeDestination) -> Unit,
+): List<NavEntry<GeodeDestination>> {
+    val television = LocalTelevision.current
+    val clearOfBars =
+        if (wide) {
+            Modifier.safeDrawingPadding()
+        } else {
+            Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).imePadding()
+        }
+    val framed: @Composable (GeodeDestination) -> Unit = { destination ->
+        val behindBars = destination.showsVisual || (libraryShowsVisual && destination == GeodeDestination.LIBRARY)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .then(if (behindBars) Modifier else clearOfBars)
+                // On a TV every screen but Looks keeps inside the overscan margins (TV-OV).
+                .then(if (television && destination != GeodeDestination.VISUALS) TelevisionMargins else Modifier),
+        ) { screen(destination) }
+    }
+    // The latest one, so an entry kept from before a rotation does not draw with that window's values.
+    val latest by rememberUpdatedState(framed)
+    val entry = remember { { destination: GeodeDestination -> NavEntry(destination) { latest(destination) } } }
+    return rememberDecoratedNavEntries(
+        backStack = GeodeDestination.entries,
+        entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator<GeodeDestination>()),
+        entryProvider = entry,
+    )
+}
+
+/**
+ * The screen on show, and the way back from it: Back and its gesture's preview of the screen underneath are
+ * [NavDisplay]'s own. A screen's inner back (Looks' pages and full screen, Studio's tabs, a sheet) is registered later,
+ * so it comes first; on the Player, home, Back is the system's.
+ */
+@Composable
+private fun ScreenDisplay(
+    appState: GeodeAppState,
+    screens: List<NavEntry<GeodeDestination>>,
+    motion: GeodeMotionScheme,
+) {
+    NavDisplay(
+        entries = appState.route.map { screens[it.ordinal] },
+        modifier = Modifier.fillMaxSize(),
+        transitionSpec = { pageCrossFade(motion) },
+        popTransitionSpec = { pageCrossFade(motion) },
+        predictivePopTransitionSpec = { _ -> pageCrossFade(motion) },
+        onBack = appState::back,
+    )
+}
+
+/**
  * The phone shell: the screen, and under it the mini player ([MiniPlayer]) and the tab bar ([TabBar]) as two flat strips
- * down to the window's edge. A screen that shows the visual ([edgeToEdge]) runs up behind the status bar; the others
- * start under it. What the strips cover is consumed as insets, so a screen's own bottom padding and the keyboard's
+ * down to the window's edge. Each screen keeps clear of the bars itself, or runs behind them. What the strips cover is consumed as insets, so a screen's own bottom padding and the keyboard's
  * never count it twice.
  */
 @Composable
@@ -640,7 +639,6 @@ private fun AppShellCompact(
     appState: GeodeAppState,
     showTabs: Boolean,
     miniPlayer: (@Composable (Modifier) -> Unit)?,
-    edgeToEdge: Boolean,
     tabLabels: TabLabels,
     content: @Composable () -> Unit,
 ) {
@@ -651,16 +649,7 @@ private fun AppShellCompact(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .consumeWindowInsets(covered)
-                .then(
-                    if (edgeToEdge) {
-                        Modifier
-                    } else {
-                        Modifier
-                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                            .imePadding()
-                    },
-                ),
+                .consumeWindowInsets(covered),
         ) { content() }
         Column(Modifier.fillMaxWidth().onSizeChanged { strips.intValue = it.height }) {
             miniPlayer?.invoke(Modifier)
@@ -682,8 +671,7 @@ private fun AppShellCompact(
 
 /**
  * The wide shell: the tabs down the side as a rail, the screen beside it, and the mini player along the bottom of the
- * screen. A screen that shows the visual ([edgeToEdge]) runs behind the bars and the display cutout (#864) and pads
- * its own controls.
+ * screen. Each screen keeps clear of the bars and the display cutout itself, or runs behind them (#864).
  */
 @Composable
 private fun AppShellExpanded(
@@ -691,10 +679,8 @@ private fun AppShellExpanded(
     appState: GeodeAppState,
     showTabs: Boolean,
     miniPlayer: (@Composable (Modifier) -> Unit)?,
-    edgeToEdge: Boolean,
     centerRail: Boolean,
     television: Boolean,
-    overscan: Boolean,
     tabLabels: TabLabels,
     content: @Composable () -> Unit,
 ) {
@@ -736,15 +722,7 @@ private fun AppShellExpanded(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .consumeWindowInsets(covered)
-                    .then(if (edgeToEdge) Modifier else Modifier.safeDrawingPadding())
-                    .then(
-                        if (overscan) {
-                            Modifier.padding(horizontal = TelevisionSafeArea.Horizontal, vertical = TelevisionSafeArea.Vertical)
-                        } else {
-                            Modifier
-                        },
-                    ),
+                    .consumeWindowInsets(covered),
             ) { content() }
             Box(
                 Modifier
@@ -869,11 +847,19 @@ private fun Modifier.remoteKeepsChromeAwake(chrome: ShellChromeState): Modifier 
     }
 
 private val RAIL_WIDTH = 84.dp
+private val TelevisionMargins = Modifier.padding(horizontal = TelevisionSafeArea.Horizontal, vertical = TelevisionSafeArea.Vertical)
+
+/** Where a screen leaves the visual open: in the app's root for drawing, in the window for picture-in-picture. */
+private data class StagePlace(
+    val inRoot: IntRect,
+    val inWindow: android.graphics.Rect,
+)
 
 /**
  * Window-space bounds, not local: PictureInPictureParams.setSourceRectHint wants the same
  * coordinate space the platform draws the Activity's window in.
  */
+
 private fun LayoutCoordinates.windowRect(): android.graphics.Rect {
     val bounds = boundsInWindow()
     return android.graphics.Rect(bounds.left.toInt(), bounds.top.toInt(), bounds.right.toInt(), bounds.bottom.toInt())

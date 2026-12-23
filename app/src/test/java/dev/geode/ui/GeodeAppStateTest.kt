@@ -75,6 +75,32 @@ class GeodeAppStateTest {
     }
 
     @Test
+    fun theWayBackHoldsEachScreenOnceWithThePlayerAtItsFoot() {
+        val state = GeodeAppState()
+        assertEquals(listOf(GeodeDestination.PLAYER), state.route)
+        state.navigateTo(GeodeDestination.LIBRARY)
+        state.navigateTo(GeodeDestination.SOUND)
+        assertEquals("a tab takes the other's place", listOf(GeodeDestination.PLAYER, GeodeDestination.SOUND), state.route)
+        state.openFullScreen()
+        assertEquals(listOf(GeodeDestination.PLAYER, GeodeDestination.SOUND, GeodeDestination.VISUALS), state.route)
+        state.openSettings()
+        assertEquals(listOf(GeodeDestination.PLAYER, GeodeDestination.VISUALS, GeodeDestination.SETTINGS), state.route)
+        state.navigateTo(GeodeDestination.PLAYER)
+        assertEquals(listOf(GeodeDestination.PLAYER), state.route)
+        state.back()
+        assertEquals("home is never left behind", listOf(GeodeDestination.PLAYER), state.route)
+    }
+
+    @Test
+    fun fullScreenOpenedFromLooksStaysOnLooks() {
+        val state = GeodeAppState(dest = GeodeDestination.VISUALS)
+        state.openFullScreen()
+        state.back()
+        assertFalse(state.fullScreen)
+        assertEquals(GeodeDestination.VISUALS, state.dest)
+    }
+
+    @Test
     fun settingsStillGoesBackThereAfterARestore() {
         val state = GeodeAppState(dest = GeodeDestination.SOUND)
         state.openSettings()

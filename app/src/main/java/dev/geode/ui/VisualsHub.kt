@@ -512,7 +512,7 @@ private fun LooksMenu(
  * (the predictive spec takes the `@NavigationEvent.SwipeEdge Int`; `NavDisplay`'s own
  * `sizeTransform`, null, replaces the transform's).
  */
-private fun pageCrossFade(motion: GeodeMotionScheme): ContentTransform =
+internal fun pageCrossFade(motion: GeodeMotionScheme): ContentTransform =
     fadeIn(motion.defaultEffectsSpec()) togetherWith fadeOut(motion.defaultEffectsSpec())
 
 /** Whether Customize is in view, for what it polls native for: not while the Macros drawer is over it. */

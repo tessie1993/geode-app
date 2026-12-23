@@ -74,7 +74,16 @@ class GeodeAppState(
     bootDone: Boolean = false,
     studioSection: StudioSection = StudioSection.RENDER,
 ) {
-    var dest by mutableStateOf(dest)
+    /**
+     * The way back from the screen on show, home first: a Navigation 3 back stack. The Player is always at its foot, a
+     * tab or Settings lies on it, and Settings or full screen lies on the screen that opened it. One list replaced whole,
+     * so nothing ever sees it half changed.
+     */
+    var route by mutableStateOf(routeTo(dest))
+        private set
+
+    /** The screen on show. */
+    val dest: GeodeDestination get() = route.last()
 
     var searching by mutableStateOf(searching)
 
@@ -94,38 +103,38 @@ class GeodeAppState(
     var fullScreen by mutableStateOf(false)
         private set
 
-    /** Where leaving full screen, or Settings, goes back to. */
-    private var cameFrom = GeodeDestination.PLAYER
+    /** Whether full screen lies on another screen, which leaving it uncovers, and not on Looks itself. */
+    private var openedOverAScreen = false
 
     /** The visual alone on the whole screen; [leaveFullScreen] returns to the screen it was opened from. */
     fun openFullScreen() {
         if (fullScreen) return
-        val from = dest
-        navigateTo(GeodeDestination.VISUALS)
-        cameFrom = from
+        searching = false
+        openedOverAScreen = dest != GeodeDestination.VISUALS
+        // Out of the route first: Navigation 3 tells screens apart by key, so each is on it once.
+        if (openedOverAScreen) route = route - GeodeDestination.VISUALS + GeodeDestination.VISUALS
         fullScreen = true
     }
 
     fun leaveFullScreen() {
         if (!fullScreen) return
         fullScreen = false
-        if (cameFrom != GeodeDestination.VISUALS) navigateTo(cameFrom)
+        if (openedOverAScreen) route = route.dropLast(1)
+        openedOverAScreen = false
     }
 
     /** From full screen to the options under the visual, whichever screen opened it. */
     fun showLooks() {
-        fullScreen = false
+        if (fullScreen) navigateTo(GeodeDestination.VISUALS)
     }
 
-    fun openSettings() {
-        val from = dest
-        navigateTo(GeodeDestination.SETTINGS)
-        if (from != GeodeDestination.SETTINGS) cameFrom = from
-    }
+    fun openSettings() = navigateTo(GeodeDestination.SETTINGS)
 
     /** Back from a whole screen: Settings to the one it was opened from, every other to the Player. */
     fun back() {
-        navigateTo(if (dest == GeodeDestination.SETTINGS) cameFrom else GeodeDestination.PLAYER)
+        if (fullScreen) return leaveFullScreen()
+        searching = false
+        if (route.size > 1) route = route.dropLast(1)
     }
 
     fun openSearch() {
@@ -139,8 +148,15 @@ class GeodeAppState(
     /** Every change of destination goes through here, and closes the search overlay over it. */
     fun navigateTo(destination: GeodeDestination) {
         searching = false
+        val from = if (fullScreen) GeodeDestination.VISUALS else dest
         fullScreen = false
-        dest = destination
+        openedOverAScreen = false
+        route =
+            when {
+                destination != GeodeDestination.SETTINGS -> routeTo(destination)
+                from == GeodeDestination.SETTINGS -> route
+                else -> routeTo(from) + GeodeDestination.SETTINGS
+            }
     }
 
     /**
@@ -184,21 +200,32 @@ class GeodeAppState(
     companion object {
         val Saver: Saver<GeodeAppState, List<Any>> =
             Saver(
-                // Saved as the enum name, not its ordinal: reordering the navigation bar then
+                // Saved as the enum names, not their ordinals: reordering the navigation bar then
                 // cannot silently restore a process-death survivor onto a different screen.
-                save = { listOf(it.dest.name, it.searching, it.bootDone, it.studioSection.name, it.cameFrom.name) },
+                save = { state ->
+                    // Full screen is not saved: a restore lands on Looks itself, where the options are.
+                    val screens = if (state.fullScreen) routeTo(GeodeDestination.VISUALS) else state.route
+                    listOf(screens.joinToString(ROUTE_STEP) { it.name }, state.searching, state.bootDone, state.studioSection.name)
+                },
                 restore = {
                     GeodeAppState(
-                        dest = destination(it[0]),
                         searching = it[1] as Boolean,
                         bootDone = it[2] as Boolean,
                         studioSection = StudioSection.fromName(it.getOrNull(3) as? String) ?: StudioSection.RENDER,
-                    ).apply { cameFrom = destination(it.getOrNull(4)) }
+                    ).apply { route = savedRoute(it[0] as String) }
                 },
             )
 
-        private fun destination(name: Any?): GeodeDestination =
-            GeodeDestination.entries.firstOrNull { it.name == name } ?: GeodeDestination.PLAYER
+        private const val ROUTE_STEP = "/"
+
+        /** The way back from a screen opened from the bar, or on a cold start: straight home. */
+        private fun routeTo(screen: GeodeDestination): List<GeodeDestination> = listOf(GeodeDestination.PLAYER, screen).distinct()
+
+        /** A saved route, without what this version does not know; home is always at its foot. */
+        private fun savedRoute(names: String): List<GeodeDestination> {
+            val known = names.split(ROUTE_STEP).mapNotNull { name -> GeodeDestination.entries.firstOrNull { it.name == name } }
+            return (listOf(GeodeDestination.PLAYER) + known).distinct()
+        }
     }
 }
 

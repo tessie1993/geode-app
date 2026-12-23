@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -54,6 +55,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -230,14 +232,18 @@ private fun StageOverControls(
     }
 }
 
-/** The whole visual as a button to its full screen, under the controls that lie on it. */
+/**
+ * The whole visual as a button to its full screen, under the controls that lie on it. For a finger only: the button at
+ * the top does the same and has a name, so a screen reader and the remote are not given a second, nameless one.
+ */
 @Composable
 private fun BoxScope.StageTap(onFullScreen: () -> Unit) {
-    val label = stringResource(R.string.player_full_screen)
     Box(
         Modifier
             .matchParentSize()
-            .clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = label, onClick = onFullScreen),
+            .clearAndSetSemantics { }
+            .focusProperties { canFocus = false }
+            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onFullScreen),
     )
 }
 

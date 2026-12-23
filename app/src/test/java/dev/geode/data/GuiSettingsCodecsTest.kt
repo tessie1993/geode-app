@@ -5,6 +5,8 @@ import dev.geode.data.prefs.PrefsCodec
 import dev.geode.data.prefs.PrefsSettingsRepository
 import dev.geode.model.TestTourRules
 import dev.geode.model.TourChapter
+import dev.geode.model.TourProgress
+import dev.geode.ui.offersControlsHint
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -47,6 +49,18 @@ class GuiSettingsCodecsTest {
         AppStateCodec.save(prefs, state)
         assertFalse(prefs.contains(AppStateCodec.KEY_TUTORIAL_SEEN))
         assertEquals(TourChapter.entries.toSet(), AppStateCodec.read(prefs).tourProgress.done)
+    }
+
+    @Test
+    fun `tap for controls is offered three times, counted across starts, and never with tips off`() {
+        val prefs = MapPrefs()
+        repeat(3) {
+            val state = AppStateCodec.read(prefs)
+            assertTrue(state.offersControlsHint())
+            AppStateCodec.save(prefs, state.copy(controlsHints = state.controlsHints + 1))
+        }
+        assertFalse(AppStateCodec.read(prefs).offersControlsHint())
+        assertFalse(AppState(tourProgress = TourProgress(off = true)).offersControlsHint())
     }
 
     @Test

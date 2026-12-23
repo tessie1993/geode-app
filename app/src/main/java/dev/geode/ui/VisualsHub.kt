@@ -228,6 +228,10 @@ private fun LooksContent(
                         behaviour = behaviour,
                         actions = actions,
                         recording = record.recording,
+                        a11yTap =
+                            VisualTap(
+                                stringResource(if (fullScreen) R.string.visuals_gesture_show_mini_player else R.string.player_full_screen),
+                            ) { if (fullScreen) chrome.wake() else nav.onFullScreen() },
                         onTapDown = tapAlong,
                         onPinch = viewModel::nudgeTransform.takeIf { visualsSettings.touchTransform },
                         styleStepLabels = styleStepLabels,
@@ -421,6 +425,7 @@ private fun LooksFullScreen(
             }
         },
     )
+    FullScreenHint(chrome)
 }
 
 /** The top of Looks: its name with search, a random look and [menu], its pages, and on Styles the families. */

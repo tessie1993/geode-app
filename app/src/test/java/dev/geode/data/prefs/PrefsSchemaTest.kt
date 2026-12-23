@@ -112,7 +112,7 @@ class PrefsSchemaTest {
             },
             Owner("$DATA/AppState.kt", AppStateCodec.keys) {
                 val tour = TourProgress(resume = TourSpot.entries.first(), tips = setOf(GestureTip.SWIPE_STYLES))
-                AppStateCodec.save(it[general], AppState(tourProgress = tour))
+                AppStateCodec.save(it[general], AppState(tourProgress = tour, controlsHints = 2))
             },
             Owner("$DATA/BehaviourPrefs.kt", BehaviourCodec.keys) { BehaviourCodec.save(it[general], BehaviourPrefs()) },
             Owner("$DATA/ExportPrefs.kt", ExportPrefsStore.PREF_KEYS) {

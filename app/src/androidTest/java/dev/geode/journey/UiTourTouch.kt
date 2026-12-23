@@ -22,15 +22,22 @@ import kotlin.math.sin
  *
  * Timing is real time. The visual's detector (`ui/VisualGestures.kt`) decides a hold on a
  * coroutine timer and a double tap on the double-tap timeout, so the waits between events are
- * actual sleeps, and every event carries the uptime at which it was sent.
+ * actual sleeps, and every event carries the uptime at which it was sent. Only the last one waits for the app to have
+ * dealt with it, and so with those before it: a finger does not wait for a busy app, and a tap whose down did
+ * would be a finger held still for seconds.
  */
 object UiTourTouch {
     /** One tap: down and up [TAP_MS] apart, short of anything that reads as a hold. */
-    fun tap(at: PointF) = path(listOf(at), holdMs = TAP_MS)
+    fun tap(at: PointF) = tap(at, last = true)
+
+    private fun tap(
+        at: PointF,
+        last: Boolean,
+    ) = path(listOf(at), holdMs = TAP_MS, last = last)
 
     /** Two taps well inside the double-tap timeout (300 ms on stock Android). */
     fun doubleTap(at: PointF) {
-        tap(at)
+        tap(at, last = false)
         SystemClock.sleep(DOUBLE_TAP_GAP_MS)
         tap(at)
     }
@@ -87,7 +94,7 @@ object UiTourTouch {
             send(down, MotionEvent.ACTION_MOVE, listOf(a[i], b[i]))
         }
         send(down, MotionEvent.ACTION_POINTER_UP or POINTER_1, listOf(a.last(), b.last()))
-        send(down, MotionEvent.ACTION_UP, listOf(a.last()))
+        send(down, MotionEvent.ACTION_UP, listOf(a.last()), last = true)
     }
 
     /** The points of a straight line, both ends included. */
@@ -128,6 +135,7 @@ object UiTourTouch {
         points: List<PointF>,
         holdMs: Long = 0L,
         stepMs: Long = STEP_MS,
+        last: Boolean = true,
     ) {
         val down = SystemClock.uptimeMillis()
         send(down, MotionEvent.ACTION_DOWN, listOf(points.first()))
@@ -136,13 +144,14 @@ object UiTourTouch {
             SystemClock.sleep(stepMs)
             send(down, MotionEvent.ACTION_MOVE, listOf(points[i]))
         }
-        send(down, MotionEvent.ACTION_UP, listOf(points.last()))
+        send(down, MotionEvent.ACTION_UP, listOf(points.last()), last = last)
     }
 
     private fun send(
         downTime: Long,
         action: Int,
         points: List<PointF>,
+        last: Boolean = false,
     ): Boolean {
         val properties =
             Array(points.size) { i ->
@@ -178,7 +187,7 @@ object UiTourTouch {
                 0,
             )
         return try {
-            TourDevice.automation.injectInputEvent(event, true)
+            TourDevice.automation.injectInputEvent(event, last)
         } finally {
             event.recycle()
         }

@@ -179,14 +179,14 @@ class UiTourTest {
         }
         for (tab in LIBRARY_TABS) {
             tour.step("library", "page-${slug(tab)}", "the $tab page") { tour.tap(tab) }
-            tour.tapIfPresent(ALL_CATEGORIES)
+            if (!tour.tapIfPresent(LIBRARY_BACK)) tour.tapIfPresent(ALL_CATEGORIES)
         }
         tour.step("library", "search", "the search field with a query typed") {
             tour.tapIfPresent(SEARCH)
             compose.onAllNodes(hasSetTextAction()).onFirst().setTextWithoutKeyboard("tone")
             null
         }
-        for (i in 1..MAX_BACKS) if (tour.has(hasSetTextAction())) tour.back()
+        for (i in 1..MAX_SEARCH_BACKS) if (tour.waitFor(hasSetTextAction(), POINTER_WAIT_MS)) tour.back()
 
         tour.step("player", "playing", "the Player with the test tone playing") {
             val played = playTone()
@@ -678,6 +678,7 @@ class UiTourTest {
         const val SETTINGS = "Settings"
         const val MORE = "More"
         const val ALL_CATEGORIES = "All categories"
+        const val LIBRARY_BACK = "Back"
         const val MORE_OPTIONS = "More options"
         const val ALLOW_MUSIC = "Allow music access"
         const val SEARCH = "Search"
@@ -774,6 +775,9 @@ class UiTourTest {
 
         const val TONE_SECONDS = 60.0
         const val MAX_BACKS = 8
+
+        /** The keyboard, the words typed, the search. */
+        const val MAX_SEARCH_BACKS = 3
         const val MAX_POINTERS = 6
         const val POINTER_WAIT_MS = 3_000L
         const val PIP_SETTLE_MS = 2_500L

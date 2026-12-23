@@ -11,6 +11,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
+import dagger.hilt.android.testing.HiltAndroidRule
+import dagger.hilt.android.testing.HiltAndroidTest
 import dev.geode.ui.GeodeGameActivity
 import org.junit.Rule
 import org.junit.Test
@@ -21,12 +23,13 @@ import org.junit.runner.RunWith
  * The Looks tab: the Customize tab's controls work, and Presets saves the current look.
  */
 @LargeTest
+@HiltAndroidTest
 @RunWith(AndroidJUnit4::class)
 class VisualsJourneyTest {
     private val compose = createAndroidComposeRule<GeodeGameActivity>()
 
     @get:Rule
-    val rules: RuleChain = RuleChain.outerRule(Onboarded()).around(compose)
+    val rules: RuleChain = RuleChain.outerRule(HiltAndroidRule(this)).around(Onboarded()).around(compose)
 
     private fun openVisuals() {
         compose.awaitEmptyPlayer()

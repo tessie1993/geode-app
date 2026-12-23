@@ -256,6 +256,28 @@ def main():
     time.sleep(20)
     report["footprint"]["pausedInBackground"] = footprint()
 
+    # A headset's play key with the app gone: nothing can play during a call, nor once the saved song is
+    # deleted, and Android kills an app that then never brings its player to the foreground.
+    def play_key_with_app_gone(name):
+        sh(f"am kill {PKG}")
+        time.sleep(2)
+        gone = pid() is None
+        sh("input keyevent MEDIA_PLAY")
+        time.sleep(3)
+        came = pid() is not None
+        time.sleep(15)
+        report.setdefault("playKey", {})[name] = {"appWasGone": gone, "appCameBack": came, "aliveAfter": pid() is not None}
+
+    adb("emu", "gsm", "call", "5551234")
+    time.sleep(4)
+    sh("input keyevent CALL")
+    time.sleep(3)
+    play_key_with_app_gone("duringACall")
+    adb("emu", "gsm", "cancel", "5551234")
+    time.sleep(3)
+    sh(f"rm /sdcard/Music/{SONG}.wav")
+    play_key_with_app_gone("songDeleted")
+
     # Cold starts: the process is gone each time.
     starts = []
     sh(f"cmd package compile -m speed-profile -f {PKG}", timeout=180)

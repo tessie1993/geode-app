@@ -305,11 +305,11 @@
     <string name="library_permission_denied_forever">Music access is turned off for BeatRealms, and Android will not ask again from here. Open app settings to turn on Music and audio.</string>
     <string name="library_permission_allow">Allow music access</string>
     <string name="library_permission_open_settings">Open app settings</string>
-    <string name="library_no_music">No music found on device.</string>
+    <string name="library_no_music">No songs found. Add a folder in Settings › Library.</string>
     <string name="library_group_unnamed">(no name)</string>
     <string name="library_play_all">Play all</string>
     <string name="library_search_hint">Search titles, artists, albums</string>
-    <string name="library_no_results">Nothing matches that.</string>
+    <string name="library_no_results">No matches. Try fewer words.</string>
     <!-- Library with access granted and no songs (#340). -->
     <string name="library_empty_title">No songs here yet</string>
     <string name="library_empty_hint">BeatRealms lists the music Android has indexed on this phone. If you just copied songs over, rescan. If they live somewhere else, choose the folder. Or skip the library: the visuals can listen to another app or the room.</string>
@@ -332,6 +332,7 @@
     <string name="playlist_untitled">Playlist</string>
 
     <string name="action_more">More</string>
+    <string name="library_more_for">More for %1$s</string>
     <string name="action_play_next">Play next</string>
     <string name="action_add_to_playlist">Add to playlist</string>
     <string name="action_add_to_library_list">Add to library list</string>
@@ -352,7 +353,7 @@
     <string name="playlist_rename_title">Rename playlist</string>
     <string name="playlist_name_required">A playlist needs a name.</string>
     <string name="playlist_name_taken">There is already a playlist called \"%1$s\".</string>
-    <string name="playlist_none_yet">No playlists yet. Start one with \"New playlist\" above, save the current queue from Open queue on the Player, or use \"Add to playlist\" in any track\'s ⋮ menu.</string>
+    <string name="playlist_none_yet">No playlists yet. Start one with \"New playlist\" above, save the current queue from Open queue on the Player, or pick \"Add to playlist\" in the ⋮ menu at the end of a song.</string>
     <string name="playlist_untitled_track">Track %1$d</string>
     <string name="playlist_import_action">Import playlist…</string>
     <string name="playlist_import_done_title">Playlist imported</string>
@@ -476,7 +477,7 @@
     <string name="audio_react_mic">React to the microphone</string>
     <string name="audio_react_mic_explainer">Drives the visuals from what the phone hears — a room, an instrument, a speaker across the street. Your music keeps playing: the visuals react to the track and the room together, and to the room alone while nothing plays. On the phone\'s own speaker the microphone hears the track too; headphones keep the two apart. Audio is analysed live and never recorded, saved or sent anywhere.</string>
     <string name="audio_mic_denied">Microphone access is off for BeatRealms. Turn it on in Android Settings › Apps › BeatRealms 3D › Permissions to use live input.</string>
-    <string name="audio_mic_busy">The microphone could not be opened — another app may be using it.</string>
+    <string name="audio_mic_busy">The microphone could not be opened. Another app may be using it. Close it, then try again.</string>
 
     <!-- Settings › Audio › Other apps (playback capture). -->
     <string name="ext_visualize_other_apps">Visualize other apps</string>
@@ -908,7 +909,7 @@
     <string name="visuals_gesture_play_pause">Play or pause</string>
     <!-- Shake to screenshot (ui/EasterEggs.kt): the visual alone, saved to Pictures. -->
     <string name="visuals_screenshot_saved">Screenshot saved to Pictures</string>
-    <string name="visuals_screenshot_failed">Could not save the screenshot</string>
+    <string name="visuals_screenshot_failed">Screenshot not saved. Free some space, then try again.</string>
     <!-- The Macros drawer (ui/MacrosDrawer.kt). -->
     <string name="macros_drawer_title">Macros</string>
     <string name="macros_drawer_edit">Edit and make macros</string>
@@ -981,7 +982,7 @@
     <string name="prefs_track_tap_play_alone">Plays only that track</string>
     <string name="prefs_track_tap_play_next">Plays it next</string>
     <string name="prefs_track_tap_add_to_queue">Adds it to the queue</string>
-    <string name="prefs_track_tap_hint">With nothing loaded, a tap always plays. The ⋮ menu keeps every choice.</string>
+    <string name="prefs_track_tap_hint">With nothing loaded, a tap always plays. Play next and Add to queue are always in the ⋮ menu at the end of a song.</string>
     <string name="prefs_show_ab_loop">A–B loop button</string>
     <string name="prefs_show_ab_loop_hint">Under the Player\'s seek bar. While a loop runs it stays, so you can end it.</string>
     <string name="prefs_mini_player_previous">Previous on the mini player</string>

@@ -118,6 +118,7 @@ void CompositePass::bindTextures(UniformCache& p, const Inputs& inputs) {
     bind(composite_unit::kTexA, inputs.texA);
     bind(composite_unit::kTexB, inputs.texB);
     bind(composite_unit::kFlow, inputs.flowTex);
+    bind(composite_unit::kBloom, inputs.bloomTex != 0 ? inputs.bloomTex : zeroTex_.get());
     bind(composite_unit::kNoise, noiseTex_.get());
     p.set1f(Uniform::uDither, noiseTex_ ? kDitherAmount : 0.0f);
     // W00: underlay, see the class comment in CompositePass.hpp.

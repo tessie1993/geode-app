@@ -6,62 +6,63 @@ object ModulationNative {
         GeodeNative.ensureLoaded()
     }
 
-    // The user's modulation (core/viz/ModDocument, api/geode_modulation_api.h): the waves, the envelopes and
-    // the reaction routes. The shell holds each as the text it saves; native reads, edits and plays them.
+    // The user's modulation (core/viz/modulation, api/geode_modulation_api.h): the modulation matrix (6 LFOs,
+    // 4 envelopes, 32 routing rows) and the reaction routes. The shell holds each as the text it saves; native reads,
+    // edits and plays them.
 
     /** What the editors show (geode_mod_catalog_text): every name, label, range and count, as a line table. */
     external fun modCatalogText(): String
 
-    /** The saved waves as native reads them: every slot and field, each in range. Null or broken text: the defaults. */
-    external fun modLfosRead(text: String?): String
-
-    /** The saved envelopes, likewise. */
-    external fun modAdsrsRead(text: String?): String
+    /**
+     * The saved modulation as one matrix text: [lfos] is a matrix, or the waves saved before it, converted with the
+     * envelopes [adsrs]. Null or broken text: the defaults.
+     */
+    external fun modMatrixRead(
+        lfos: String?,
+        adsrs: String?,
+    ): String
 
     /** The user's saved routes as native reads them; null for text that is no route list (Auto). */
     external fun modReactionsRead(text: String?): String?
 
-    /** One wave slot: its [MOD_LFO_ENABLED]..[MOD_LFO_MOMENT] fields, then 1 while its target moves [styleId]. */
-    external fun modLfoValues(
-        lfos: String,
-        slot: Int,
+    /** LFO [lfo]'s [MATRIX_LFO_KIND]..[MATRIX_LFO_SHAPE] fields. Enums as catalog ordinals, -1 for none. */
+    external fun modMatrixLfoValues(
+        matrix: String,
+        lfo: Int,
+    ): FloatArray
+
+    /** LFO [lfo]'s shape as x, y, curve triples, x and y 0..1, curve -1..1 for the segment leaving the point. */
+    external fun modMatrixShape(
+        matrix: String,
+        lfo: Int,
+    ): FloatArray
+
+    /** Envelope [env]'s [MATRIX_ENV_ATTACK]..[MATRIX_ENV_TRACK] fields. */
+    external fun modMatrixEnvValues(
+        matrix: String,
+        env: Int,
+    ): FloatArray
+
+    /** How many routing rows the matrix has, at most [MATRIX_ROWS]. */
+    external fun modMatrixRowCount(matrix: String): Int
+
+    /** Row [row]'s [MATRIX_ROW_ON]..[MATRIX_ROW_AUX_INVERT] fields, then 1 while its destination moves [styleId]. */
+    external fun modMatrixRowValues(
+        matrix: String,
+        row: Int,
         styleId: String,
     ): FloatArray
 
-    /** One envelope: its [MOD_ADSR_ENABLED]..[MOD_ADSR_MOMENT] fields, then the ordinals of the targets it moves. */
-    external fun modAdsrValues(
-        adsrs: String,
-        slot: Int,
-    ): FloatArray
+    /** The target ordinals a row's destination picker lists on [styleId]. */
+    external fun modMatrixDests(styleId: String): IntArray
 
-    /** Which of the wave [slot]'s controls do anything as it stands (geode_mod_lfo_shows): [MOD_SHOWS_WAVE] and the rest. */
-    external fun modLfoShows(
-        lfos: String,
-        slot: Int,
-    ): Int
+    /** The playheads: [MATRIX_LFOS] phases, then [MATRIX_LFOS] values, then [MATRIX_ENVS] envelope values, all 0..1. */
+    external fun modMatrixLive(): FloatArray
 
-    /** Which of the envelope [slot]'s controls do anything as it stands (geode_mod_adsr_shows). */
-    external fun modAdsrShows(
-        adsrs: String,
-        slot: Int,
-    ): Int
-
-    // Mirrors of GEODE_MOD_SHOWS_*: the bits [modLfoShows] and [modAdsrShows] return.
-    const val MOD_SHOWS_WAVE: Int = 1
-    const val MOD_SHOWS_RATE: Int = 2
-    const val MOD_SHOWS_KNOB: Int = 4
-
-    /** The target ordinals a [picker] (a wave slot, or [MOD_PICKER_REACTION]) lists on [styleId]. */
+    /** The route editor's target ordinals on [styleId] ([picker] [MOD_PICKER_REACTION]). */
     external fun modTargetsOffered(
         styleId: String,
         picker: Int,
-    ): IntArray
-
-    /** The target ordinals an envelope's picker lists on [styleId]. */
-    external fun modAdsrTargetsOffered(
-        adsrs: String,
-        slot: Int,
-        styleId: String,
     ): IntArray
 
     /**
@@ -91,39 +92,60 @@ object ModulationNative {
         outMask: IntArray,
     ): String?
 
-    // Mirrors of GEODE_MOD_LFO_*: a wave's fields.
-    const val MOD_LFO_ENABLED: Int = 0
-    const val MOD_LFO_SOURCE: Int = 1
-    const val MOD_LFO_TARGET: Int = 2
-    const val MOD_LFO_WAVE: Int = 3
-    const val MOD_LFO_RATE_SECONDS: Int = 4
-    const val MOD_LFO_DEPTH: Int = 5
-    const val MOD_LFO_POLARITY: Int = 6
-    const val MOD_LFO_CURVE: Int = 7
-    const val MOD_LFO_BEATS: Int = 8
-    const val MOD_LFO_KNOB: Int = 9
-    const val MOD_LFO_MOMENT: Int = 10
+    // Mirrors of GEODE_MATRIX_*.
+    const val MATRIX_LFOS: Int = 6
+    const val MATRIX_ENVS: Int = 4
+    const val MATRIX_ROWS: Int = 32
+    const val MATRIX_SHAPE_POINTS: Int = 33
 
-    /** Where [modLfoValues] says whether the slot's target moves the style. */
-    const val MOD_LFO_REACHES: Int = 11
+    const val MATRIX_LFO_KIND: Int = 0
+    const val MATRIX_LFO_MODE: Int = 1
+    const val MATRIX_LFO_SYNC: Int = 2
+    const val MATRIX_LFO_HZ: Int = 3
+    const val MATRIX_LFO_BEATS: Int = 4
+    const val MATRIX_LFO_FEEL: Int = 5
+    const val MATRIX_LFO_PHASE: Int = 6
+    const val MATRIX_LFO_DELAY: Int = 7
+    const val MATRIX_LFO_RISE: Int = 8
+    const val MATRIX_LFO_SMOOTH: Int = 9
+    const val MATRIX_LFO_TRIGGER: Int = 10
+    const val MATRIX_LFO_SHAPE: Int = 11
 
-    // Mirrors of GEODE_MOD_ADSR_*: an envelope's fields; TARGET is edit-only.
-    const val MOD_ADSR_ENABLED: Int = 0
-    const val MOD_ADSR_ATTACK: Int = 1
-    const val MOD_ADSR_DECAY: Int = 2
-    const val MOD_ADSR_SUSTAIN: Int = 3
-    const val MOD_ADSR_RELEASE: Int = 4
-    const val MOD_ADSR_AMOUNT: Int = 5
-    const val MOD_ADSR_BAND: Int = 6
-    const val MOD_ADSR_GATE_THRESHOLD: Int = 7
-    const val MOD_ADSR_SUSTAIN_TRACK: Int = 8
-    const val MOD_ADSR_RETRIGGER: Int = 9
-    const val MOD_ADSR_KNOB: Int = 10
-    const val MOD_ADSR_MOMENT: Int = 11
-    const val MOD_ADSR_TARGET: Int = 12
+    const val MATRIX_ENV_ATTACK: Int = 0
+    const val MATRIX_ENV_HOLD: Int = 1
+    const val MATRIX_ENV_DECAY: Int = 2
+    const val MATRIX_ENV_SUSTAIN: Int = 3
+    const val MATRIX_ENV_RELEASE: Int = 4
+    const val MATRIX_ENV_ATTACK_CURVE: Int = 5
+    const val MATRIX_ENV_DECAY_CURVE: Int = 6
+    const val MATRIX_ENV_RELEASE_CURVE: Int = 7
+    const val MATRIX_ENV_TRIGGER: Int = 8
+    const val MATRIX_ENV_THRESHOLD: Int = 9
+    const val MATRIX_ENV_GATE: Int = 10
+    const val MATRIX_ENV_RETRIGGER: Int = 11
+    const val MATRIX_ENV_TRACK: Int = 12
 
-    /** Mirrors GEODE_MOD_ADSR_VALUES: the fields [modAdsrValues] writes before the target ordinals. */
-    const val MOD_ADSR_VALUES: Int = 12
+    const val MATRIX_ROW_ON: Int = 0
+    const val MATRIX_ROW_SOURCE: Int = 1
+    const val MATRIX_ROW_DEST: Int = 2
+    const val MATRIX_ROW_AMOUNT: Int = 3
+    const val MATRIX_ROW_BIPOLAR: Int = 4
+    const val MATRIX_ROW_CURVE: Int = 5
+    const val MATRIX_ROW_KNOB: Int = 6
+    const val MATRIX_ROW_AUX: Int = 7
+    const val MATRIX_ROW_AUX_INVERT: Int = 8
+    const val MATRIX_ROW_REACHES: Int = 9
+
+    /** A row's source code is 0 for none, 1..6 for an LFO, [MATRIX_ENV_CODE].. for an envelope, [MATRIX_SOUND_CODE] + a react source. */
+    const val MATRIX_ENV_CODE: Int = 11
+    const val MATRIX_SOUND_CODE: Int = 100
+
+    const val MATRIX_EDIT_LFO_SET: Int = 0
+    const val MATRIX_EDIT_ENV_SET: Int = 1
+    const val MATRIX_EDIT_ROUTE_ADD: Int = 2
+    const val MATRIX_EDIT_ROUTE_REMOVE: Int = 3
+    const val MATRIX_EDIT_ROUTE_SET: Int = 4
+    const val MATRIX_EDIT_CLEAR: Int = 5
 
     // Mirrors of GEODE_MOD_ROUTE_*: a route's fields.
     const val MOD_ROUTE_ENABLED: Int = 0
@@ -165,7 +187,10 @@ object ModulationNative {
     // native applies it with every rule and keeps the result, and nothing comes back. [modStateText] reads a text
     // held, to draw the editors, save it and hand a renderer its look.
 
-    /** What the shell saved: [reactions] as [modReactionsRead] read them (null: Auto), [mask] as [modHandLoad] decided. */
+    /**
+     * What the shell saved: the matrix in [lfos] with [adsrs] empty (or the two older texts, converted), [reactions]
+     * as [modReactionsRead] read them (null: Auto), [mask] as [modHandLoad] decided.
+     */
     external fun modStateLoad(
         lfos: String,
         adsrs: String,
@@ -173,19 +198,26 @@ object ModulationNative {
         mask: Int,
     )
 
-    /** One [field] (a [MOD_LFO_ENABLED]..) of the wave at [slot]; enums go as their catalog ordinal. */
-    external fun modStateLfoSet(
-        slot: Int,
+    /**
+     * One matrix edit ([op] a `MATRIX_EDIT_*`). LFO_SET and ENV_SET: [index] the LFO or envelope, [field] a
+     * `MATRIX_LFO_*` or `MATRIX_ENV_*`. ROUTE_ADD: [value] the source code, [field] the destination (0 none yet).
+     * ROUTE_REMOVE: [index] the row. ROUTE_SET: [index] the row, [field] a `MATRIX_ROW_*`.
+     */
+    external fun modStateMatrixEdit(
+        op: Int,
+        index: Int,
         field: Int,
         value: Float,
     )
 
-    /** One [field] of the envelope at [slot]; [MOD_ADSR_TARGET] adds or takes away the target [value] names. */
-    external fun modStateAdsrSet(
-        slot: Int,
-        field: Int,
-        value: Float,
+    /** Draws LFO [lfo]'s shape: x, y, curve triples. Native sorts them and pins the ends to x 0 and 1. */
+    external fun modStateMatrixShape(
+        lfo: Int,
+        points: FloatArray,
     )
+
+    /** Puts a whole matrix back (a preset's). */
+    external fun modStateMatrixLoad(matrix: String)
 
     /** One edit of the reactions ([op] a `MOD_EDIT_*`) on [styleId] and the params' reactSeed [seed]; native pushes the hand mask. */
     external fun modStateReactionsEdit(

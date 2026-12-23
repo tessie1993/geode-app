@@ -32,6 +32,7 @@ void assignUnits(UniformCache& p) {
     glUniform1i(p.loc(Uniform::uNoise), composite_unit::kNoise);
     glUniform1i(p.loc(Uniform::uUnderlay), composite_unit::kUnderlay);
     glUniform1i(p.loc(Uniform::uTexL), composite_unit::kTexL);
+    glUniform1i(p.loc(Uniform::uBloomTex), composite_unit::kBloom);
 }
 
 }  // namespace

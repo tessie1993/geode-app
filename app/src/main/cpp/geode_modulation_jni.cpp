@@ -1,5 +1,5 @@
-// JNI for the user's modulation (core/viz/ModDocument through api/geode_modulation_api.h): the waves, the
-// envelopes and the reaction routes as their saved texts. Marshals only. The renderer's three setters are
+// JNI for the user's modulation (core/viz/modulation through api/geode_modulation_api.h): the modulation matrix and
+// the reaction routes as their saved texts. Marshals only. The renderer's three setters are
 // in geode_viz_jni.cpp, beside the handle registry they need.
 #include <jni.h>
 
@@ -52,15 +52,10 @@ Java_dev_geode_engine_bridge_ModulationNative_modCatalogText(JNIEnv* env, jobjec
 }
 
 JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_ModulationNative_modLfosRead(JNIEnv* env, jobject, jstring text) {
-    Utf8Chars saved(env, text);
-    return textOf(env, false, [&](char* out, int capacity) { return geode_mod_lfos_read(saved.get(), out, capacity); });
-}
-
-JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_ModulationNative_modAdsrsRead(JNIEnv* env, jobject, jstring text) {
-    Utf8Chars saved(env, text);
-    return textOf(env, false, [&](char* out, int capacity) { return geode_mod_adsrs_read(saved.get(), out, capacity); });
+Java_dev_geode_engine_bridge_ModulationNative_modMatrixRead(JNIEnv* env, jobject, jstring lfos, jstring adsrs) {
+    Utf8Chars waves(env, lfos);
+    Utf8Chars envelopes(env, adsrs);
+    return textOf(env, false, [&](char* out, int capacity) { return geode_mod_matrix_read(waves.get(), envelopes.get(), out, capacity); });
 }
 
 // Null for text that is no route list: Auto.
@@ -71,18 +66,51 @@ Java_dev_geode_engine_bridge_ModulationNative_modReactionsRead(JNIEnv* env, jobj
 }
 
 JNIEXPORT jfloatArray JNICALL
-Java_dev_geode_engine_bridge_ModulationNative_modLfoValues(JNIEnv* env, jobject, jstring lfos, jint slot, jstring styleId) {
-    Utf8Chars saved(env, lfos);
-    Utf8Chars id(env, styleId);
-    float out[GEODE_MOD_LFO_VALUES] = {};
-    return floatsOf(env, out, geode_mod_lfo_values(saved.get(), slot, id.get(), out, GEODE_MOD_LFO_VALUES));
+Java_dev_geode_engine_bridge_ModulationNative_modMatrixLfoValues(JNIEnv* env, jobject, jstring matrix, jint index) {
+    Utf8Chars saved(env, matrix);
+    float out[GEODE_MATRIX_LFO_VALUES] = {};
+    return floatsOf(env, out, geode_mod_matrix_lfo_values(saved.get(), index, out, GEODE_MATRIX_LFO_VALUES));
 }
 
 JNIEXPORT jfloatArray JNICALL
-Java_dev_geode_engine_bridge_ModulationNative_modAdsrValues(JNIEnv* env, jobject, jstring adsrs, jint slot) {
-    Utf8Chars saved(env, adsrs);
-    float out[GEODE_MOD_ADSR_VALUES + kMaxTargets] = {};
-    return floatsOf(env, out, geode_mod_adsr_values(saved.get(), slot, out, GEODE_MOD_ADSR_VALUES + kMaxTargets));
+Java_dev_geode_engine_bridge_ModulationNative_modMatrixShape(JNIEnv* env, jobject, jstring matrix, jint index) {
+    Utf8Chars saved(env, matrix);
+    float out[GEODE_MATRIX_SHAPE_POINTS * 3] = {};
+    return floatsOf(env, out, geode_mod_matrix_shape_values(saved.get(), index, out, GEODE_MATRIX_SHAPE_POINTS * 3));
+}
+
+JNIEXPORT jfloatArray JNICALL
+Java_dev_geode_engine_bridge_ModulationNative_modMatrixEnvValues(JNIEnv* env, jobject, jstring matrix, jint index) {
+    Utf8Chars saved(env, matrix);
+    float out[GEODE_MATRIX_ENV_VALUES] = {};
+    return floatsOf(env, out, geode_mod_matrix_env_values(saved.get(), index, out, GEODE_MATRIX_ENV_VALUES));
+}
+
+JNIEXPORT jint JNICALL
+Java_dev_geode_engine_bridge_ModulationNative_modMatrixRowCount(JNIEnv* env, jobject, jstring matrix) {
+    Utf8Chars saved(env, matrix);
+    return geode_mod_matrix_row_count(saved.get());
+}
+
+JNIEXPORT jfloatArray JNICALL
+Java_dev_geode_engine_bridge_ModulationNative_modMatrixRowValues(JNIEnv* env, jobject, jstring matrix, jint row, jstring styleId) {
+    Utf8Chars saved(env, matrix);
+    Utf8Chars id(env, styleId);
+    float out[GEODE_MATRIX_ROW_VALUES] = {};
+    return floatsOf(env, out, geode_mod_matrix_row_values(saved.get(), row, id.get(), out, GEODE_MATRIX_ROW_VALUES));
+}
+
+JNIEXPORT jintArray JNICALL
+Java_dev_geode_engine_bridge_ModulationNative_modMatrixDests(JNIEnv* env, jobject, jstring styleId) {
+    Utf8Chars id(env, styleId);
+    int out[kMaxTargets] = {};
+    return intsOf(env, out, geode_mod_matrix_dests(id.get(), out, kMaxTargets));
+}
+
+JNIEXPORT jfloatArray JNICALL
+Java_dev_geode_engine_bridge_ModulationNative_modMatrixLive(JNIEnv* env, jobject) {
+    float out[GEODE_MATRIX_LIVE_VALUES] = {};
+    return floatsOf(env, out, geode_mod_matrix_live(out, GEODE_MATRIX_LIVE_VALUES));
 }
 
 JNIEXPORT jintArray JNICALL
@@ -90,14 +118,6 @@ Java_dev_geode_engine_bridge_ModulationNative_modTargetsOffered(JNIEnv* env, job
     Utf8Chars id(env, styleId);
     int out[kMaxTargets] = {};
     return intsOf(env, out, geode_mod_targets_offered(id.get(), picker, out, kMaxTargets));
-}
-
-JNIEXPORT jintArray JNICALL
-Java_dev_geode_engine_bridge_ModulationNative_modAdsrTargetsOffered(JNIEnv* env, jobject, jstring adsrs, jint slot, jstring styleId) {
-    Utf8Chars saved(env, adsrs);
-    Utf8Chars id(env, styleId);
-    int out[kMaxTargets] = {};
-    return intsOf(env, out, geode_mod_adsr_targets_offered(saved.get(), slot, id.get(), out, kMaxTargets));
 }
 
 JNIEXPORT jfloatArray JNICALL
@@ -146,13 +166,23 @@ Java_dev_geode_engine_bridge_ModulationNative_modStateLoad(JNIEnv* env, jobject,
 }
 
 JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_ModulationNative_modStateLfoSet(JNIEnv*, jobject, jint slot, jint field, jfloat value) {
-    geode_mod_state_lfo_set(slot, field, value);
+Java_dev_geode_engine_bridge_ModulationNative_modStateMatrixEdit(JNIEnv*, jobject, jint op, jint index, jint field, jfloat value) {
+    geode_mod_state_matrix_edit(op, index, field, value);
 }
 
 JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_ModulationNative_modStateAdsrSet(JNIEnv*, jobject, jint slot, jint field, jfloat value) {
-    geode_mod_state_adsr_set(slot, field, value);
+Java_dev_geode_engine_bridge_ModulationNative_modStateMatrixShape(JNIEnv* env, jobject, jint lfo, jfloatArray points) {
+    float held[GEODE_MATRIX_SHAPE_POINTS * 3] = {};
+    const jsize length = points ? env->GetArrayLength(points) : 0;
+    const jsize n = length < GEODE_MATRIX_SHAPE_POINTS * 3 ? length : GEODE_MATRIX_SHAPE_POINTS * 3;
+    if (n > 0) env->GetFloatArrayRegion(points, 0, n, held);
+    geode_mod_state_matrix_shape(lfo, held, n / 3);
+}
+
+JNIEXPORT void JNICALL
+Java_dev_geode_engine_bridge_ModulationNative_modStateMatrixLoad(JNIEnv* env, jobject, jstring matrix) {
+    Utf8Chars saved(env, matrix);
+    geode_mod_state_matrix_load(saved.get());
 }
 
 JNIEXPORT void JNICALL
@@ -189,18 +219,6 @@ Java_dev_geode_engine_bridge_ModulationNative_modStateText(JNIEnv* env, jobject,
 JNIEXPORT jint JNICALL
 Java_dev_geode_engine_bridge_ModulationNative_modStateHandMask(JNIEnv*, jobject) {
     return static_cast<jint>(geode_mod_state_hand_mask());
-}
-
-JNIEXPORT jint JNICALL
-Java_dev_geode_engine_bridge_ModulationNative_modLfoShows(JNIEnv* env, jobject, jstring lfos, jint slot) {
-    Utf8Chars saved(env, lfos);
-    return static_cast<jint>(geode_mod_lfo_shows(saved.get(), slot));
-}
-
-JNIEXPORT jint JNICALL
-Java_dev_geode_engine_bridge_ModulationNative_modAdsrShows(JNIEnv* env, jobject, jstring adsrs, jint slot) {
-    Utf8Chars saved(env, adsrs);
-    return static_cast<jint>(geode_mod_adsr_shows(saved.get(), slot));
 }
 
 }  // extern "C"

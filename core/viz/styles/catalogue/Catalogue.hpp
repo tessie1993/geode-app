@@ -120,6 +120,8 @@ bool isMarched(const std::string& id);
 // Its shader reads the camera rig (uCamBasis), so ShaderScene::drawsCamera() will be true and the
 // Camera framing and feel controls move it. style_reads_test pins both facts to the shaders.
 bool fliesCamera(const std::string& id);
+// A Dive style whose shader spends no shaped sound, so Audio drive reaches it only through a dive's Music follow.
+bool deafToAudioDrive(const std::string& id);
 // How the style turns by default: a signed multiplier on the style's turn, 0 for a
 // style that holds still (bars, grids, landscapes and trees read as broken when they roll). The
 // user's Spin control (Scope::Spin) scales it, and shows only where it is not 0.
@@ -140,6 +142,12 @@ bool colorsByEscape(const std::string& id);
 // StyleKnobReads.inc gives a mask of their own. False for a k outside 0..5.
 constexpr int kStyleKnobs = 6;
 bool readsKnob(const std::string& id, int k);
+// What knob k does in a style whose world names it (StyleKnobNames.inc); null where the general name stands.
+struct KnobName {
+    const char* label;
+    const char* description;
+};
+const KnobName* knobName(const std::string& id, int k);
 std::span<const Family> families();
 // The group a style is shown in: a family style by its family, a dedicated renderer's style by its
 // kind, a loose shader style by its own tag. Unknown ids are Silk's, so Flowing.

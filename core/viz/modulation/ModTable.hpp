@@ -129,24 +129,47 @@ constexpr bool everyLegacyFieldHasAModRow() {
 }
 static_assert(everyLegacyFieldHasAModRow(), "a legacy target's field keeps its GEODE_PARAM_MOD row");
 
-constexpr int addedCount() {
-    int n = 0;
-    for (int slot = 0; slot < static_cast<int>(kParamMods.size()); ++slot) {
-        if (kParamMods[static_cast<size_t>(slot)].on && !legacyWrites(slot)) ++n;
-    }
-    return n;
-}
+// Every target past the legacy table, ordinals kLegacyCount and on, in ordinal order. Append only: an ordinal is a saved
+// and wire value, so a field that gains a mod row goes on the END here, wherever its slot sits in the params.
+#define GEODE_MOD_SLOT(field) static_cast<int>(ParamSlot::field)
+inline constexpr std::array kAddedSlots{
+    // Ordinals 83..92: the style knobs and the screen effects.
+    GEODE_MOD_SLOT(knobPulse), GEODE_MOD_SLOT(knobTexture), GEODE_MOD_SLOT(knobFlow),
+    GEODE_MOD_SLOT(knobTone), GEODE_MOD_SLOT(knobBuild), GEODE_MOD_SLOT(knobSpace),
+    GEODE_MOD_SLOT(edgeGlow), GEODE_MOD_SLOT(edgeHue), GEODE_MOD_SLOT(halftone),
+    GEODE_MOD_SLOT(halftoneSize),
+    // Ordinals 93 on: every other continuous Customize slider of the look.
+    GEODE_MOD_SLOT(audioDrive), GEODE_MOD_SLOT(density), GEODE_MOD_SLOT(trailZoom),
+    GEODE_MOD_SLOT(trailWarp), GEODE_MOD_SLOT(hueRange), GEODE_MOD_SLOT(contrast),
+    GEODE_MOD_SLOT(gamma), GEODE_MOD_SLOT(scanlines), GEODE_MOD_SLOT(grain),
+    GEODE_MOD_SLOT(fluidPressure), GEODE_MOD_SLOT(fluidVelocityDissipation), GEODE_MOD_SLOT(fluidChromaticAging),
+    GEODE_MOD_SLOT(fluidStirrerSpeed), GEODE_MOD_SLOT(fluidPaletteCycleSpeed), GEODE_MOD_SLOT(fluidSpawnProgress),
+    GEODE_MOD_SLOT(fluidParticleLife), GEODE_MOD_SLOT(fluidParticleDrag), GEODE_MOD_SLOT(fluidParticleBrightness),
+    GEODE_MOD_SLOT(fluidBloomThreshold), GEODE_MOD_SLOT(fluidSunraysWeight), GEODE_MOD_SLOT(fluidCurlAudio),
+    GEODE_MOD_SLOT(fluidBloomAudio), GEODE_MOD_SLOT(fluidFadeAudio), GEODE_MOD_SLOT(fluidRadiusPulse),
+    GEODE_MOD_SLOT(cymaticsFundamental), GEODE_MOD_SLOT(cymaticsRing), GEODE_MOD_SLOT(cymaticsFocus),
+    GEODE_MOD_SLOT(cymaticsScale), GEODE_MOD_SLOT(cymaticsFill), GEODE_MOD_SLOT(cymaticsLine),
+    GEODE_MOD_SLOT(cymaticsGlow), GEODE_MOD_SLOT(cymaticsIridescence), GEODE_MOD_SLOT(cymaticsCaustic),
+    GEODE_MOD_SLOT(cymaticsFlow), GEODE_MOD_SLOT(cymaticsSwirl), GEODE_MOD_SLOT(motionAmount),
+    GEODE_MOD_SLOT(motionDrift), GEODE_MOD_SLOT(camSmooth), GEODE_MOD_SLOT(reactAmount),
+    GEODE_MOD_SLOT(camFlat), GEODE_MOD_SLOT(diveSpacing), GEODE_MOD_SLOT(diveShape),
+    GEODE_MOD_SLOT(diveBlend), GEODE_MOD_SLOT(diveFog), GEODE_MOD_SLOT(diveLens),
+    GEODE_MOD_SLOT(diveFollow),
+    GEODE_MOD_SLOT(exposure), GEODE_MOD_SLOT(filmic), GEODE_MOD_SLOT(sharpen),
+};
+#undef GEODE_MOD_SLOT
+inline constexpr int kAddedCount = static_cast<int>(kAddedSlots.size());
 
-// The fields with a mod row no legacy target writes, in slot order: ordinals kLegacyCount and on.
-inline constexpr int kAddedCount = addedCount();
-inline constexpr std::array<int, kAddedCount> kAddedSlots = [] {
-    std::array<int, kAddedCount> out{};
-    int n = 0;
+// Each mod row no legacy target writes is listed exactly once above, and nothing else is.
+constexpr bool addedListMatchesTheModRows() {
     for (int slot = 0; slot < static_cast<int>(kParamMods.size()); ++slot) {
-        if (kParamMods[static_cast<size_t>(slot)].on && !legacyWrites(slot)) out[static_cast<size_t>(n++)] = slot;
+        int listed = 0;
+        for (const int added : kAddedSlots) listed += added == slot ? 1 : 0;
+        if (listed != (kParamMods[static_cast<size_t>(slot)].on && !legacyWrites(slot) ? 1 : 0)) return false;
     }
-    return out;
-}();
+    return true;
+}
+static_assert(addedListMatchesTheModRows(), "append a new mod row's field to kAddedSlots");
 
 inline constexpr int kCount = kLegacyCount + kAddedCount;
 

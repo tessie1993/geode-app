@@ -135,7 +135,8 @@ class PrefsSchemaTest {
             Owner("$DATA/LfoStore.kt", LfoStore.PREF_KEYS) {
                 val store = LfoStore(it[general], readReactions = { null }, handLoad = { _, _, _ -> 0 })
                 store.save(store.load())
-                store.saveAdsrs(store.loadAdsrs())
+                // The envelopes key from before the matrix: nothing writes it now, older installs still hold it.
+                it[general].edit().putString(LfoStore.KEY_ADSR, "").apply()
                 store.saveReactions("reactions/2", 0)
                 // Routes this build cannot read are kept aside before they are dropped.
                 LfoStore(it[general], readReactions = { null }, handLoad = { _, _, _ -> -1 }).loadHandMask()

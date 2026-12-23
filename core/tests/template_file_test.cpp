@@ -426,7 +426,7 @@ void api() {
 
 void presetReadBoundary() {
     std::vector<float> frame(static_cast<size_t>(SceneParams::kFieldCount), -7.0f);
-    const char* text[4] = {};
+    const char* text[5] = {};
     float envelope[2] = {-7.0f, -7.0f};
     files::Preset p;
     p.name = "A look";

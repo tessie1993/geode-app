@@ -349,6 +349,10 @@ void testClock() {
     songmap::tell(0.0, true, 1.0f);
     check(songmap::live().map == nullptr, "the next song's place is never read in the last song's map");
     songmap::setLive(map);
+    songmap::tell(10'000.0, true, 1.0f);
+    const auto now = std::chrono::steady_clock::now();
+    check(std::fabs(songmap::live(now + std::chrono::seconds(10)).ms - 15'000.0) < 100.0, "a stale telling runs on five seconds at most");
+    check(std::fabs(songmap::live(now - std::chrono::milliseconds(500)).ms - 9'500.0) < 100.0, "a frame before the telling reads before it");
     songmap::tell(1000.0, false, 1.0f);
     check(songmap::live(later).ms == 1000.0, "and stands while paused");
     songmap::setLive(nullptr);

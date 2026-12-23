@@ -70,6 +70,12 @@ Java_dev_geode_engine_bridge_CustomizeNative_styleLabel(JNIEnv* env, jobject, js
 }
 
 JNIEXPORT jstring JNICALL
+Java_dev_geode_engine_bridge_CustomizeNative_styleKnobLabel(JNIEnv* env, jobject, jstring styleId, jint knob) {
+    Utf8Chars id(env, styleId);
+    return utf8String(env, geode_style_knob_label(textOf(id), knob));
+}
+
+JNIEXPORT jstring JNICALL
 Java_dev_geode_engine_bridge_CustomizeNative_styleFamilyLabel(JNIEnv* env, jobject, jstring family) {
     Utf8Chars name(env, family);
     return utf8String(env, geode_style_family_label(textOf(name)));

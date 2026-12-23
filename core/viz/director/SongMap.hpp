@@ -235,7 +235,9 @@ inline Now live(std::chrono::steady_clock::time_point at = std::chrono::steady_c
     std::lock_guard<std::mutex> guard(l.lock);
     Now n{l.map, l.ms, l.playing, l.track};
     if (n.ms >= 0.0 && l.playing) {
-        n.ms += std::max(0.0, std::chrono::duration<double, std::milli>(at - l.told).count()) * static_cast<double>(l.speed);
+        // A frame a little before the telling reads a little before it; a stale telling carries on no further than a few seconds.
+        const double since = std::clamp(std::chrono::duration<double, std::milli>(at - l.told).count(), -1000.0, 5000.0);
+        n.ms = std::max(0.0, n.ms + since * static_cast<double>(l.speed));
     }
     return n;
 }

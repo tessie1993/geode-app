@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "api/geode_api.h"
+#include "viz/modulation/ModMatrix.hpp"
 #include "viz/resolver/Resolver.hpp"
 #include "sound/PlayerSignals.hpp"
 #include "sound/SoundEngine.hpp"
@@ -30,6 +31,7 @@
 #include "viz/director/AutoSwitch.hpp"
 #include "viz/director/DropWarm.hpp"
 #include "viz/director/Director.hpp"
+#include "viz/passes/BloomPass.hpp"
 #include "viz/passes/DivePass.hpp"
 #include "viz/passes/FrontPass.hpp"
 #include "viz/fronts/FrontField.hpp"
@@ -200,8 +202,9 @@ public:
     bool directorStyleMomentsPending() const { return directorStyleMoments_.load(std::memory_order_acquire) > 0; }
     // The hand mask the reaction matrix merges under: an export's pinned one, else the process's (hand::global).
     uint32_t handMask() const { return settingsLatch_.handMask(); }
-    void setLfoConfigs(const std::array<LfoConfig, LfoEngine::kSlots>& configs);
-    void setAdsrConfigs(const std::array<AdsrConfig, AdsrEngine::kCount>& configs);
+    void setModMatrix(const modmatrix::Document& matrix);
+    // Where in the song an offscreen render's time 0 is, in seconds. Live renderers hear it from the player.
+    void setSongOrigin(double seconds) { songOrigin_.store(seconds, std::memory_order_relaxed); }
     void setReactionRoutes(const std::array<ReactRoute, ReactionEngine::kRoutes>& routes);
     // The Event Responder's rows and responses (viz/modulation/Responder), latched for the next frame like the routes.
     void setResponses(const responder::Config& config);
@@ -456,6 +459,7 @@ private:
     UiBlurRegion uiBlurRegion_;
     std::atomic<bool> uiBlurOn_{false};
     std::atomic<bool> offscreen_{false};
+    std::atomic<double> songOrigin_{0.0};
     std::atomic<bool> layerAlone_{false};
     std::atomic<bool> fedPlayersRing_{true};
     std::atomic<bool> fedOutputMix_{false};
@@ -552,11 +556,9 @@ private:
     bool morphRequested_ = false;
     float morphRequestSec_ = 0.0f;
     // The configs the shell last set, handed to the resolver at the next frame latch (stateLock_).
-    std::array<LfoConfig, LfoEngine::kSlots> lfoConfigs_{};
-    std::array<AdsrConfig, AdsrEngine::kCount> adsrConfigs_{};
+    modmatrix::Document modMatrix_{};
     std::array<ReactRoute, ReactionEngine::kRoutes> reactionRoutes_{};
-    bool lfoConfigsDirty_ = false;
-    bool adsrConfigsDirty_ = false;
+    bool modMatrixDirty_ = false;
     bool reactionRoutesDirty_ = false;
     responder::Config responses_;
     bool responsesDirty_ = false;
@@ -624,6 +626,7 @@ private:
     bool liquidWasOn_ = false;
     bool trailsWereOn_ = false;
     DivePass divePass_;
+    BloomPass bloomPass_;
     FrontPass frontPass_;
     fronts::FrontField fronts_;
     ThingPass thingPass_;

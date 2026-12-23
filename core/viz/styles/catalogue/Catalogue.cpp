@@ -9,6 +9,7 @@
 #include "viz/styles/fluid/FluidQuality.hpp"
 #include "viz/styles/cymatics/CymaticsMath.hpp"
 #include "viz/styles/catalogue/StyleBandReads.inc"
+#include "viz/styles/catalogue/StyleKnobNames.inc"
 #include "viz/styles/catalogue/StyleKnobReads.inc"
 #include "viz/styles/catalogue/StyleCatalog.hpp"
 
@@ -218,7 +219,19 @@ unsigned knobMask(const std::string& id) {
     return kEveryKnob;
 }
 bool showsBass(const std::string& id) { return readsBass(kindOf(id)) && !inList(noBassStyles(), id); }
-bool showsMid(const std::string& id) { return readsMid(kindOf(id)); }
+const std::vector<std::string>& noMidStyles() {
+    static const std::vector<std::string> kList = [] {
+        std::vector<std::string> v = {
+#define X(id) id,
+            GEODE_NO_MID_STYLES(X)
+#undef X
+        };
+        std::sort(v.begin(), v.end());
+        return v;
+    }();
+    return kList;
+}
+bool showsMid(const std::string& id) { return readsMid(kindOf(id)) && !inList(noMidStyles(), id); }
 bool showsTreble(const std::string& id) { return readsTreble(kindOf(id)) && !inList(noTrebleStyles(), id); }
 
 // Whether a scope reaches every style of a kind. MarchDetail, Spin, FamilyForm, Formula, Shapes, Shadow, Escape and
@@ -523,6 +536,24 @@ bool readsKnob(const std::string& id, int k) {
     return (kind == Kind::Shader || presentsIn3d(kind)) && (knobMask(id) & (1u << k)) != 0;
 }
 
+const KnobName* knobName(const std::string& id, int k) {
+    struct Named {
+        const char* id;
+        int knob;
+        KnobName name;
+    };
+    static constexpr Named kNamed[] = {
+#define X(id, knob, label, description) {id, knob, {label, description}},
+        GEODE_STYLE_KNOB_NAMES(X)
+#undef X
+    };
+    if (!readsKnob(id, k)) return nullptr;
+    for (const Named& n : kNamed) {
+        if (n.knob == k && id == n.id) return &n.name;
+    }
+    return nullptr;
+}
+
 std::span<const Family> families() { return kFamilies; }
 
 Look lookOf(const std::string& id) {
@@ -554,12 +585,18 @@ bool reaches(Scope scope, const std::string& styleId) {
     return reachesKind(scope, kindOf(styleId));
 }
 
+bool deafToAudioDrive(const std::string& id) {
+    static constexpr const char* kDeaf[] = {"dive_cycle", "dive_gyro",   "dive_helix",    "dive_jewel", "dive_lattice",
+                                            "dive_mandala", "dive_mushroom", "dive_neon", "dive_orbit"};
+    return std::any_of(std::begin(kDeaf), std::end(kDeaf), [&](const char* deaf) { return id == deaf; });
+}
+
 bool shows(Scope scope, const std::string& styleId) {
     switch (scope) {
         case Scope::BassBand: return showsBass(styleId);
         case Scope::MidBand: return showsMid(styleId);
         case Scope::TrebleBand: return showsTreble(styleId);
-        case Scope::BandGains: return showsBass(styleId) || showsMid(styleId) || showsTreble(styleId);
+        case Scope::BandGains: return showsBass(styleId) || readsMid(kindOf(styleId)) || showsTreble(styleId);
         default: return reaches(scope, styleId);
     }
 }

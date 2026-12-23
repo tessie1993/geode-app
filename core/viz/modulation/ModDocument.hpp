@@ -10,8 +10,8 @@
 #include "viz/modulation/Reactions.hpp"
 #include "viz/modulation/WaveRandomizer.hpp"
 
-// The user's whole modulation: the three waves, the two envelopes and the reaction routes set by hand,
-// with the text each is saved as, every edit an editor makes and every value an editor draws. The shell
+// The reaction routes set by hand, with their text, edits and values; and the three waves and two envelopes as saved
+// before the modulation matrix (viz/modulation/ModMatrixDocument, which converts them). The shell
 // keeps only the three texts (its prefs values) and asks here for the rest, so a default, a range, a
 // clamp or "which target may this slot move" exists once. Pure: no GL, the host tests build it.
 //
@@ -25,20 +25,6 @@
 // default, an unknown name its default (an unknown envelope target is dropped), a number out of range the
 // nearest the slot allows. A wave saved with rateHz (cycles a second) and no rateSeconds reads as its period.
 namespace geode::viz {
-
-// A wave's fields, in the order lfoValues() writes them.
-enum class LfoField { Enabled, Source, Target, Wave, RateSeconds, Depth, Polarity, Curve, Beats, Knob, Moment };
-constexpr int kLfoFieldCount = static_cast<int>(LfoField::Moment) + 1;
-// The fields, then 1 while the target moves something on the style asked about.
-constexpr int kLfoValues = kLfoFieldCount + 1;
-
-// An envelope's fields, in the order adsrValues() writes them; Target is edit-only: it adds the target
-// when the envelope does not move it yet and takes it away when it does.
-enum class AdsrField {
-    Enabled, Attack, Decay, Sustain, Release, Amount, Band, GateThreshold, SustainTrack, Retrigger, Knob, Moment, Target,
-};
-// The fields before Target; the envelope's target ordinals follow them.
-constexpr int kAdsrValues = static_cast<int>(AdsrField::Target);
 
 // A route's fields, in the order playingValues() writes them.
 enum class RouteField { Enabled, Source, Target, Mode, Amount, Curve, AttackSeconds, ReleaseSeconds };
@@ -84,22 +70,14 @@ struct ModDocument {
     // The hand mask to save beside reactionsText(); 0 while Auto.
     std::uint32_t handMask() const { return hand.user ? hand::kAll : 0u; }
 
-    // One field of one slot. An unknown slot or field, or an ordinal outside its enum, changes nothing;
-    // a number lands inside the slot's range. Picking a source also picks the direction it is useful in.
-    void setLfo(int slot, int field, float value);
-    void setAdsr(int slot, int field, float value);
     void editReactions(const StyleDna& dna, int op, int a, int b, float value);
 
-    // Each writes at most `capacity` values and returns how many it wrote.
-    int lfoValues(int slot, const std::string& styleId, float* out, int capacity) const;
-    int adsrValues(int slot, float* out, int capacity) const;
+    // Writes at most `capacity` values and returns how many it wrote.
     int playingValues(const StyleDna& dna, const std::string& styleId, float* out, int capacity) const;
 
-    // The target ordinals a picker lists on a style, in wire order: a wave slot's (0..kSlots-1, with None)
-    // or the route editor's (modtargets::kPickerReaction, without None).
+    // The target ordinals a picker lists on a style, in wire order: the route editor's
+    // (modtargets::kPickerReaction), or a wave slot's (0..kSlots-1, with None).
     static int targetsOffered(const std::string& styleId, int picker, int* out, int capacity);
-    // The envelope's: every target the style shows, and the ones it already moves so they can be taken away.
-    int adsrTargetsOffered(int slot, const std::string& styleId, int* out, int capacity) const;
 };
 
 }  // namespace geode::viz

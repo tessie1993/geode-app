@@ -76,7 +76,8 @@ object LooksNative {
 
     /**
      * A preset's text as org.json read it (core/viz/LookFiles, `geode_preset_read`): its params into [frame], into
-     * [strings] (four slots) the name, scene id, custom shader (null when absent) and saved palette id,
+     * [strings] (five slots) the name, scene id, custom shader (null when absent), saved palette id and
+     * modulation matrix (null when absent),
      * into [envelope] the attack and decay. False, nothing written, when it is no preset.
      */
     external fun presetRead(
@@ -95,6 +96,7 @@ object LooksNative {
         customShader: String?,
         frame: FloatArray,
         customPaletteId: String,
+        modulation: String?,
     ): String?
 
     /** [presetRenameProblem] and [presetFolderNameProblem]: no name is left once cleaned. */

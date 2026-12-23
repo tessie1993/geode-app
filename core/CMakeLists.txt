@@ -70,8 +70,6 @@ add_library(geode_core STATIC
     viz/modulation/ModDocument.cpp
     api/geode_mod_state_api.cpp
     viz/modulation/ModState.cpp
-    api/geode_mod_controls_api.cpp
-    viz/panel/ModControls.cpp
     api/geode_studio_api.cpp
     studio/StudioEdit.cpp
     viz/modulation/ReactionText.cpp
@@ -219,6 +217,7 @@ add_library(geode_core STATIC
     viz/params/ConfigFields.cpp
     viz/modulation/Lfo.cpp
     viz/modulation/ModMatrix.cpp
+    viz/modulation/ModMatrixDocument.cpp
     viz/modulation/ModTargets.cpp
     viz/modulation/MacroBank.cpp
     viz/modulation/MacroControls.cpp
@@ -232,6 +231,7 @@ add_library(geode_core STATIC
     viz/LayerState.cpp
     viz/passes/UiBlurPass.cpp
     viz/passes/DivePass.cpp
+    viz/passes/BloomPass.cpp
     viz/passes/FrontPass.cpp
     viz/passes/ThingPass.cpp
     viz/passes/FieldPass.cpp

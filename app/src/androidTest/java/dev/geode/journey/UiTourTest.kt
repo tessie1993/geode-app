@@ -7,11 +7,13 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performSemanticsAction
@@ -289,22 +291,28 @@ class UiTourTest {
             null
         }
         tour.pages("studio", "render", pages = 5)
+        // The options before the sources: a batch source hides the length and the place to save.
+        tour.step("studio", "more-options", "the folded options open") { tour.tap(MORE_OPTIONS) }
+        for (option in RENDER_OPTIONS) {
+            tour.step("studio", "option-${slug(option)}", "$option chosen or opened") { tour.tap(option) }
+            closeSheet()
+        }
         tour.step("studio", "source-menu", "the source sheet: which song, which look") { tour.tap(CHANGE_SOURCE) }
-        tour.back()
+        closeSheet()
         for (scope in RENDER_SCOPES) {
-            tour.step("studio", "source-${slug(scope)}", "the $scope source (a picker, or the paywall for a batch)") {
+            tour.step("studio", "source-${slug(scope)}", "$scope: its picker, or the source row naming it") {
                 tour.tap(CHANGE_SOURCE)
                 tour.tap(scope)
                 null
             }
-            tour.back()
-        }
-        tour.step("studio", "more-options", "the folded options open") { tour.tap(MORE_OPTIONS) }
-        for (option in RENDER_OPTIONS) {
-            tour.step("studio", "option-${slug(option)}", "$option chosen or opened") { tour.tap(option) }
-            if (option in RENDER_OPTIONS_THAT_OPEN) tour.back()
+            closeSheet()
         }
         tour.step("studio", "my-videos", "My videos, empty") { tour.tap(studioTab(MY_VIDEOS)) }
+    }
+
+    /** Back, only while a sheet or menu is over the page: with none open, back leaves Studio. */
+    private fun closeSheet() {
+        if (compose.onAllNodes(isRoot()).fetchSemanticsNodes().size > 1) tour.back()
     }
 
     /**
@@ -656,7 +664,6 @@ class UiTourTest {
         const val SETTINGS = "Settings"
         const val MORE = "More"
         const val ALL_CATEGORIES = "All categories"
-        const val CHANGE_SOURCE = "Choose the song and the look"
         const val MORE_OPTIONS = "More options"
         const val ALLOW_MUSIC = "Allow music access"
         const val SEARCH = "Search"
@@ -719,10 +726,16 @@ class UiTourTest {
                 "Preferences",
                 HELP_ABOUT,
             )
-        val RENDER_SCOPES = listOf("Play queue", "Playlist", "Chosen tracks")
+
+        /** Studio's source row: it shows the song, so only what its tap does names it. */
+        val CHANGE_SOURCE =
+            SemanticsMatcher("a tap that says 'Choose the song and the look'") {
+                it.config.getOrNull(SemanticsActions.OnClick)?.label == "Choose the song and the look"
+            }
+
+        val RENDER_SCOPES = listOf("Play queue", "Choose a playlist…", "Choose tracks…")
         val RENDER_OPTIONS =
-            listOf("Made for", "Segment", "Whole track", "Loop", "Ask where each time", "Videos library (Movies/BeatRealms)")
-        val RENDER_OPTIONS_THAT_OPEN = setOf("Made for", "Loop")
+            listOf("YouTube", "Segment", "Whole track", "Loop ♛", "Ask each time", "Videos library")
 
         /**
          * Customize's category tabs in order, each with the groups the walk opens: the native map's

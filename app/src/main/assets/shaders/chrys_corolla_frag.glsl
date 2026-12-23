@@ -177,14 +177,15 @@ vec4 coEnamel(vec4 net, float tone, float inlay, float px, float flow) {
     vec3 b = coInk(tone + 0.48 + 0.04 * mod(big, 3.0));
     vec3 col = mix(a, b * 0.85, odd);
     // Triangles within the triangle.
-    float t = net.y * (3.0 + 11.0 * inlay);
-    float fine = smoothstep(0.35, 0.10, px * (3.0 + 11.0 * inlay));
+    float many = 3.0 + 11.0 * min(inlay, 0.5);
+    float t = net.y * many;
+    float fine = smoothstep(0.35, 0.10, px * many);
     float band = smoothstep(0.30, 0.18, abs(fract(t) - 0.5));
     col = mix(col, mix(col * 0.18, mix(b, a, odd), 0.35 + 0.65 * mod(floor(t), 2.0)), band * fine * coSat(2.0 * inlay));
     // Past the middle of the knob every inner triangle is set in gold wire of its own, and carries one more inside it.
     float rich = smoothstep(0.55, 1.0, inlay);
     float t2 = abs(fract(2.0 * t) - 0.5);
-    col = mix(col, coInk(tone + 0.30 + 0.09 * mod(floor(2.0 * t), 4.0)), smoothstep(0.32, 0.20, t2) * fine * rich * 0.75);
+    col = mix(col, coInk(tone + 0.30 + 0.09 * mod(floor(2.0 * t), 4.0)), smoothstep(0.34, 0.22, t2) * fine * rich * 0.9);
     // A star of petals on every corner where the mirrors cross.
     float star = abs(fract(net.z * 5.0) - 0.5);
     col = mix(col, mix(coInk(tone + 0.74), col, 0.35) * 1.1, smoothstep(0.40, 0.28, star) * smoothstep(0.62, 0.50, net.z) * smoothstep(0.12, 0.04, px) * coSat(1.6 * inlay));

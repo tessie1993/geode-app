@@ -16,11 +16,11 @@
     <string name="library_back_to_results">Back to the results</string>
     <string name="styles_all">All</string>
     <string name="studio_open_folder">Open the videos folder</string>
-    <string name="render_in">Render in %1$s</string>
+    <string name="render_in">Render %1$s video</string>
     <string name="render_shape">Shape</string>
     <string name="render_size">Size</string>
-    <string name="render_frames">Frames</string>
-    <string name="render_codec">Codec</string>
+    <string name="render_frames">Frame rate</string>
+    <string name="render_codec">Video format</string>
     <string name="render_more_options">More options</string>
     <string name="render_change_source">Choose the song and the look</string>
     <string name="render_current_look_named">%1$s, current look</string>

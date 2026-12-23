@@ -504,9 +504,9 @@
     <string name="ext_fail_unavailable">The device would not open an audio capture at any format — another app may be holding it.</string>
 
     <!-- Export: shared by the Export tab and the export dialog. -->
-    <string name="render_group_play">Performance</string>
-    <string name="render_play_same">As it played</string>
-    <string name="render_play_new">New every time</string>
+    <string name="render_group_play">Visuals</string>
+    <string name="render_play_same">As they played</string>
+    <string name="render_play_new">New each time</string>
     <string name="render_group_save">Save to</string>
     <string name="render_save_library">Videos library</string>
     <string name="render_save_ask">Ask each time</string>
@@ -546,12 +546,12 @@
     <string name="export_leave_hint">You can leave BeatRealms — the render keeps going and finishes in the background.</string>
     <string name="export_saved_folder">Saved to your chosen folder.</string>
     <string name="export_saved_library">Saved to your Videos library (Movies/BeatRealms).</string>
-    <string name="export_failed">Failed: %1$s</string>
+    <string name="export_failed">Render failed. %1$s</string>
     <string name="export_upload_share_to">Upload / share to</string>
     <string name="export_upload_drive">Upload to Drive / Share</string>
     <string name="export_length">Length</string>
     <string name="export_whole_track">Whole track</string>
-    <string name="export_segment">Segment</string>
+    <string name="export_segment">Part of it</string>
     <string name="export_segment_hint">Drag to pick at least %1$d second of the track. Anything shorter renders the whole thing instead.</string>
     <string name="export_segment_summary">Renders %1$s–%2$s (%3$s). The clip starts at 0:00 in the file, and the visuals are the ones from that part of the track.</string>
     <string name="export_4k_fallback">4K depends on your device\'s encoder; it falls back automatically if unsupported.</string>
@@ -570,7 +570,7 @@
     <string name="export_loop_soundtrack_add">Add soundtrack clips…</string>
     <string name="export_loop_start">Render loop</string>
     <string name="export_loop_rendering">Rendering… %1$d%%</string>
-    <string name="export_loudness_target">Loudness target</string>
+    <string name="export_loudness_target">Loudness tips for</string>
     <string name="export_notification_permission_title">Show render progress?</string>
     <string name="export_notification_permission_body">BeatRealms can show how far the render is while you do something else, and tell you when the video is ready. Without it, the render still finishes.</string>
     <string name="export_notification_permission_skip">Not now</string>
@@ -631,9 +631,7 @@
     <string name="export_error_library_open">The new file in your Videos library could not be opened for writing.</string>
     <string name="export_error_library_publish">The render finished but could not be added to your Videos library, so it was removed. Try again.</string>
     <string name="export_error_destination_write">The folder you chose would not let the file be written. Some cloud providers refuse this; try your Videos library or a folder on the device.</string>
-    <string name="export_error_encoder_buffer_null">The video encoder returned an empty buffer (codec error state).</string>
-    <string name="export_error_encoder_no_output">The video encoder produced no output — this device\'s encoder or the chosen format may not be supported.</string>
-    <string name="export_error_encoder_stalled">The video encoder stalled while flushing — the export is incomplete.</string>
+    <string name="export_error_encoder">This phone could not make the video. Pick a smaller size, then render again.</string>
     <string name="export_error_loop_encoder_rejected">This device\'s video encoder would not accept %1$d×%2$d. Try a smaller size or a different aspect ratio.</string>
     <string name="export_error_loop_low_gpu_memory">There is not enough graphics memory to hold even one crossfade frame at %1$d×%2$d — render the loop at a smaller size.</string>
     <string name="export_error_loop_stopped">The loop render stopped unexpectedly.</string>

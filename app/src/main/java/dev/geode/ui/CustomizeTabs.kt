@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.R
 import dev.geode.engine.bridge.CustomizeNative
 import dev.geode.engine.bridge.ParamsNative
@@ -58,6 +59,10 @@ import dev.geode.model.ControlRange
 import dev.geode.model.ParamScope
 import dev.geode.model.SceneParams
 import dev.geode.model.StyleCatalogue
+import dev.geode.pro.FreeTier
+import dev.geode.pro.PaywallTrigger
+import dev.geode.pro.ProFeature
+import dev.geode.ui.pro.PaywallViewModel
 import dev.geode.ui.theme.GeodeSpacing
 
 val LocalParamLocks =
@@ -108,6 +113,21 @@ internal class ProLock(
 }
 
 internal val LocalProLock = compositionLocalOf { ProLock.OPEN }
+
+/** Which controls this user may keep a change to, and the way to Pro for the rest. */
+@Composable
+internal fun rememberCustomizeLock(): ProLock {
+    val paywall: PaywallViewModel = geodeViewModel()
+    val gate by paywall.gate.collectAsStateWithLifecycle()
+    val unlocked = gate.allows(ProFeature.ADVANCED_CUSTOMIZATION)
+    return remember(unlocked, paywall) {
+        ProLock(
+            unlocked = unlocked,
+            free = FreeTier.freeCustomizeControls(CustomizeMapTable.basicControls),
+            onLocked = { paywall.open(PaywallTrigger.Feature(ProFeature.ADVANCED_CUSTOMIZATION)) },
+        )
+    }
+}
 
 /** True inside a [ProGated] block that is locked: controls draw the Pro mark instead of their own buttons. */
 private val LocalLockedByPro = compositionLocalOf { false }
@@ -217,7 +237,7 @@ private val lockableKeys: Set<String> by lazy {
 }
 
 /**
- * A row's ⋮: reset, keep when randomizing, modulate. One small button per row in
+ * A row's ⋮: reset, keep when randomizing, move automatically, add to a knob. One small button per row in
  * place of the old Reset text button and lock toggle, so a glance down a page reads names and
  * values, not icons; the overflow is where Android users look for a row's actions.
  */
@@ -228,11 +248,12 @@ private fun RowMenu(
     onReset: (() -> Unit)?,
     about: String? = null,
     onModulate: (() -> Unit)? = null,
+    onAddToKnob: (() -> Unit)? = null,
 ) {
     val (kept, toggle) = LocalParamLocks.current
     // The engine says which controls a roll can move (core/viz/ParamRandomizer); only those can be kept.
     val lockable = lockKey in lockableKeys
-    val hasActions = lockable || onReset != null || onModulate != null
+    val hasActions = lockable || onReset != null || onModulate != null || onAddToKnob != null
     if (!hasActions && about == null) return
     var open by remember { mutableStateOf(false) }
     var explaining by remember { mutableStateOf(false) }
@@ -273,6 +294,12 @@ private fun RowMenu(
                 DropdownMenuItem(text = { Text(stringResource(R.string.modulation_modulate)) }, onClick = {
                     open = false
                     onModulate()
+                })
+            }
+            if (onAddToKnob != null) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.macro_add_to_knob)) }, onClick = {
+                    open = false
+                    onAddToKnob()
                 })
             }
         }
@@ -476,7 +503,7 @@ internal fun LabeledSlider(
     val reset: (() -> Unit)? = offDefault?.let { d -> { onChange(d) } }
     val resetLabel = stringResource(R.string.customize_a11y_reset)
     val sliderLabel = if (locked) stringResource(R.string.customize_a11y_part_of_pro, name) else name
-    // A slider a knob can move: long-press its name row (or TalkBack's action) to put it on a knob.
+    // A slider a knob can move: its ⋮, a long press on its name row or TalkBack's action puts it on a knob.
     val knobSlot = rememberKnobSlot(label)
     val knobLabel = stringResource(R.string.macro_add_to_knob)
     val links = LocalModLinks.current
@@ -523,7 +550,7 @@ internal fun LabeledSlider(
             ModMark(target)
             Spacer(Modifier.weight(1f))
             Text(shown, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (!locked) RowMenu(name, label, reset, onModulate = modulate)
+            if (!locked) RowMenu(name, label, reset, onModulate = modulate, onAddToKnob = knobSlot?.let { slot -> slot::open })
         }
         Slider(
             value = value,

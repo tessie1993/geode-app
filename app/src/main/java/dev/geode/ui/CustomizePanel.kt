@@ -51,10 +51,7 @@ import dev.geode.model.GestureTip
 import dev.geode.model.SceneParams
 import dev.geode.model.TourSpot
 import dev.geode.pro.FreeTier
-import dev.geode.pro.PaywallTrigger
-import dev.geode.pro.ProFeature
 import dev.geode.stage.StageView
-import dev.geode.ui.pro.PaywallViewModel
 import dev.geode.ui.theme.GeodeSpacing
 import dev.geode.ui.theme.LocalUiSounds
 import dev.geode.ui.theme.UiSound
@@ -84,23 +81,13 @@ internal fun CustomizePanel(
     visualizerView: StageView,
 ) {
     val visualsViewModel: VisualsViewModel = geodeViewModel()
-    val paywall: PaywallViewModel = geodeViewModel()
-    val gate by paywall.gate.collectAsStateWithLifecycle()
     val vizState = viewModel.vizState.collectAsStateWithLifecycle()
     val sceneId by remember { derivedStateOf { vizState.value.sceneId } }
     val liquidMode = visualsViewModel.liquidMode.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
     var showTips by rememberSaveable { mutableStateOf(false) }
-    val unlocked = gate.allows(ProFeature.ADVANCED_CUSTOMIZATION)
-    val proLock =
-        remember(unlocked, paywall) {
-            ProLock(
-                unlocked = unlocked,
-                free = FreeTier.freeCustomizeControls(CustomizeMapTable.basicControls),
-                onLocked = { paywall.open(PaywallTrigger.Feature(ProFeature.ADVANCED_CUSTOMIZATION)) },
-            )
-        }
+    val proLock = rememberCustomizeLock()
     val host = remember(viewModel, visualsViewModel, visualizerView) { AdvancedHost(viewModel, visualsViewModel, visualizerView) }
 
     // What this style offers, as native says.
@@ -244,7 +231,7 @@ private fun CustomizeHeader(
         nudge(GestureTip.SWIRL_RANDOMIZE)
         if (category == CustomizeCategory.QUICK_KNOBS) {
             // The knobs' turns, as before the bank (#1001): free, and native rolls them (core/viz/MacroBank).
-            macroStore.rollValues(viewModel.vizState.value.sceneId)
+            shuffleKnobs(context, macroStore, viewModel.vizState.value.sceneId)
         } else {
             val rolled = visualsViewModel.randomizeParams(category, basicsOnly = !proLock.unlocked)
             if (!rolled && !proLock.unlocked) proLock.onLocked()

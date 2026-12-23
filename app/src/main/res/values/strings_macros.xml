@@ -70,6 +70,8 @@
     <string name="macro_add_macro">Add knob</string>
     <string name="macro_remove_from_screen">Remove from screen</string>
     <string name="macro_randomize_turns">Shuffle knobs</string>
+    <string name="macro_shuffled">Knobs shuffled</string>
+    <string name="macro_knobs_hint">Drag a knob to turn it. Double tap to centre it.</string>
     <string name="macro_reset_all">Reset all knobs</string>
     <string name="macro_reset_all_title">Reset all knobs?</string>
     <string name="macro_reset_all_text">Your own knobs are deleted and the four original knobs go back to how they came.</string>

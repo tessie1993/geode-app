@@ -1,16 +1,20 @@
 package dev.geode.ui
 
+import android.content.Context
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
@@ -39,6 +43,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -63,8 +68,10 @@ import dev.geode.data.MacroLiveMod
 import dev.geode.data.MacroLiveTable
 import dev.geode.data.MacroStore
 import dev.geode.engine.bridge.MacroNative
+import dev.geode.geodeContainer
 import dev.geode.model.KnobSize
 import dev.geode.ui.theme.GeodeColors
+import dev.geode.ui.theme.GeodeSpacing
 import dev.geode.ui.theme.LocalReducedMotion
 import kotlinx.coroutines.delay
 import kotlin.math.abs
@@ -75,11 +82,11 @@ import kotlin.math.roundToInt
  * offsets to the params it links, on screen and in exports alike; the
  * names, hints and values come from the bank, and every turn is a native edit through [MacroStore].
  *
- * Drag a knob up or down, double-tap it back to centre, long-press it (or TalkBack's Edit knob) for its
- * editor ([KnobEditorDialog]); its ⋮ takes it off screen into the bank's library. Add macro under them
- * ([AddMacroButton]) makes a new one or puts one back from the library. The knobs on screen are native's
- * (the editor text), drawn at Settings › Look's knob size. Editing is the knob editor's, so [lock] gates it as
- * it gates Edit knobs.
+ * Drag a knob up or sideways, double-tap it back to centre, and its ⋮ (or a long press) has its editor
+ * ([KnobEditorDialog]) and takes it off screen into the bank's library. One line under them says so, since a dial
+ * does not say how it is held. The knobs on screen are native's (the editor text), drawn at Settings › Look's knob
+ * size. Editing is the knob editor's, so [lock] gates it as it gates Make your own knobs. Add knob is the caller's to
+ * place ([AddKnobRow]).
  */
 @Composable
 internal fun MacrosTab(
@@ -120,7 +127,7 @@ internal fun MacrosTab(
             }
         }
     Column {
-        // No caption over the knobs (UI V2 rule 3): each knob's ⋮ › What is this says what it does.
+        // No caption on a knob (UI V2 rule 3): its ⋮ › What is this says what it does.
         editor.knobs.filter { it.id != draftId }.chunked(dial.perRow).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 row.forEach { knob ->
@@ -140,16 +147,47 @@ internal fun MacrosTab(
                 repeat(dial.perRow - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-        AddMacroButton(state, editor, store, sceneId, allowed = editAllowed, onLocked = lock.onLocked)
+        Text(
+            stringResource(R.string.macro_knobs_hint),
+            modifier = Modifier.fillMaxWidth().padding(top = GeodeSpacing.XS),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
     if (editing != NO_KNOB) KnobEditorDialog(editing, state, store, sceneId) { editing = NO_KNOB }
+}
+
+/** Add knob ([AddMacroButton]): a new one, or one back from the library. New ones are the knob editor's, so [lock] gates them. */
+@Composable
+internal fun AddKnobRow(
+    sceneId: String,
+    lock: ProLock,
+) {
+    val context = LocalContext.current
+    val store = remember { context.geodeContainer.macros }
+    val bank by store.state.collectAsStateWithLifecycle()
+    val editor = rememberMacroEditor(bank, store, sceneId)
+    AddMacroButton(bank, editor, store, sceneId, allowed = lock.allows(EDITOR_KEY), onLocked = lock.onLocked)
+}
+
+/** New turns for the knobs on screen, with the way back: the params' undo does not reach the knob bank. */
+internal fun shuffleKnobs(
+    context: Context,
+    store: MacroStore,
+    sceneId: String,
+) {
+    val before = store.turns()
+    store.rollValues(sceneId)
+    if (store.turns() == before) return
+    val note = AppNote(context.getString(R.string.macro_shuffled), context.getString(R.string.action_undo)) { store.restoreTurns(before) }
+    context.geodeContainer.notes.show(note)
 }
 
 private const val NO_KNOB = -1
 private const val LIVE_POLL_MS = 33L
 
-/** Centre, or how far off it, for the label and TalkBack. */
-private fun knobText(v: Float): String = if (abs(v) < KNOB_EPSILON) "as styled" else "%+d%%".format((v * PERCENT).roundToInt())
+/** How far off centre, for the label and TalkBack: 0% is as the style came. */
+private fun knobText(v: Float): String = if (abs(v) < KNOB_EPSILON) "0%" else "%+d%%".format((v * PERCENT).roundToInt())
 
 /** A dial's drawn size and stroke, and how many share a row. */
 private class Dial(
@@ -160,8 +198,8 @@ private class Dial(
 
 private fun dialOf(size: KnobSize): Dial =
     when (size) {
-        KnobSize.SMALL -> Dial(KNOB_SIZE / 2, KNOB_STROKE / 2, KNOBS_PER_ROW_SMALL)
-        KnobSize.MEDIUM -> Dial(KNOB_SIZE * MEDIUM_SCALE, KNOB_STROKE * MEDIUM_SCALE, KNOBS_PER_ROW_MEDIUM)
+        KnobSize.SMALL -> Dial(KNOB_SIZE_SMALL, KNOB_STROKE * SMALL_SCALE, KNOBS_PER_ROW_SMALL)
+        KnobSize.MEDIUM -> Dial(KNOB_SIZE_MEDIUM, KNOB_STROKE * MEDIUM_SCALE, KNOBS_PER_ROW_MEDIUM)
         KnobSize.LARGE -> Dial(KNOB_SIZE, KNOB_STROKE, KNOBS_PER_ROW)
     }
 
@@ -211,6 +249,7 @@ private fun DrawScope.drawModulation(
     drawArc(colour, CENTRE_DEG + turn * HALF_SWEEP_DEG, (now - turn) * HALF_SWEEP_DEG, false, topLeft, arcSize, style = line)
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MacroKnobDial(
     knob: MacroEditorKnob,
@@ -228,6 +267,7 @@ private fun MacroKnobDial(
     val editLabel = stringResource(R.string.macro_edit_knob)
     val current by rememberUpdatedState(knob.value)
     val change by rememberUpdatedState(onChange)
+    val commit by rememberUpdatedState(onCommit)
     // A full sweep, -1 to 1, is two of these: a comfortable thumb travel.
     val unitPx = with(LocalDensity.current) { KNOB_DRAG_PER_UNIT.toPx() }
     val track = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
@@ -241,10 +281,14 @@ private fun MacroKnobDial(
         Box(
             Modifier
                 .size(dial.size)
+                // A sideways turn from the edge would be the back gesture, as with a slider.
+                .systemGestureExclusion()
                 .pointerInput(Unit) {
-                    detectVerticalDragGestures(onDragEnd = onCommit) { c, dy ->
+                    // Up or to the right turns it up. The dial already took every up and down drag that starts on it, so
+                    // taking the sideways ones too costs the list nothing.
+                    detectDragGestures(onDragEnd = { commit() }, onDragCancel = { commit() }) { c, moved ->
                         c.consume()
-                        change((current - dy / unitPx).coerceIn(-1f, 1f))
+                        change((current + (moved.x - moved.y) / unitPx).coerceIn(-1f, 1f))
                     }
                 }.pointerInput(Unit) {
                     detectTapGestures(onDoubleTap = { onSet(0f) }, onLongPress = { edit() })
@@ -273,14 +317,21 @@ private fun MacroKnobDial(
                 live()?.let { drawModulation(it, knob.value, reduced, stroke) }
             }
         }
-        // Name and value, then the ⋮: no caption (UI V2 rule 3), and the knobs keep one height.
         Text(knob.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // The ⋮ goes under the value where the two do not fit side by side, so a large font never squeezes it out.
+        FlowRow(horizontalArrangement = Arrangement.Center) {
+            Text(
+                text,
+                Modifier.align(Alignment.CenterVertically),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
             KnobMenu(
                 title = knob.name,
                 about = knob.hint,
                 centred = abs(knob.value) < KNOB_EPSILON,
+                onEdit = onEdit,
                 onReset = { onSet(0f) },
                 onRemove = onRemove,
             )
@@ -288,12 +339,13 @@ private fun MacroKnobDial(
     }
 }
 
-/** A knob's ⋮: What is this (when the knob has a hint), Reset (while it is off centre) and Remove from screen. */
+/** A knob's ⋮: What is this (when the knob has a hint), Edit knob, Reset (while it is off centre) and Remove from screen. */
 @Composable
 private fun KnobMenu(
     title: String,
     about: String,
     centred: Boolean,
+    onEdit: () -> Unit,
     onReset: () -> Unit,
     onRemove: () -> Unit,
 ) {
@@ -314,6 +366,10 @@ private fun KnobMenu(
                     explaining = true
                 })
             }
+            DropdownMenuItem(text = { Text(stringResource(R.string.macro_edit_knob)) }, onClick = {
+                open = false
+                onEdit()
+            })
             DropdownMenuItem(text = { Text(stringResource(R.string.action_reset)) }, enabled = !centred, onClick = {
                 open = false
                 onReset()
@@ -330,7 +386,12 @@ private fun KnobMenu(
 private const val KNOBS_PER_ROW = 2
 private const val KNOBS_PER_ROW_MEDIUM = 3
 private const val KNOBS_PER_ROW_SMALL = 4
-private const val MEDIUM_SCALE = 0.75f
+private const val SMALL_SCALE = 0.7f
+private const val MEDIUM_SCALE = 0.85f
+
+// Never under a touch target: the dial is what the finger holds.
+private val KNOB_SIZE_SMALL = 52.dp
+private val KNOB_SIZE_MEDIUM = 62.dp
 private val KNOB_SIZE = 72.dp
 private val KNOB_STROKE = 6.dp
 private val KNOB_DRAG_PER_UNIT = 110.dp

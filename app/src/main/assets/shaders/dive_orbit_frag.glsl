@@ -235,10 +235,11 @@ float line(float d, float wide, float foot) { return smoothstep(wide + foot, max
 vec3 beyond(vec3 d, float px) {
     vec3 w = d * 1.6;
     for (int i = 0; i < 3; i++) w += 0.5 * sin(w.yzx * (1.4 + 0.5 * float(i)) + vec3(0.0, 1.9, 4.0) + (i == 1 ? -0.13 : 0.17) * gTime);
-    float v = 1.0 * w.x + 0.8 * w.y - 0.7 * w.z;
     float el = d.y + 0.10 * sin(2.0 * atan(d.x, d.z) + 0.2 * gTime);
     float az = atan(d.x, d.z);
-    vec3 c = ink(0.55 + 0.06 * v) * (0.045 + 0.15 * pow(0.5 + 0.5 * sin(DO_TAU * 0.8 * v), 2.0));
+    // The smoke always runs on round the sky, so it never closes into an oval.
+    float v = 3.0 * az / DO_TAU + 1.5 * d.y + 0.14 * sin(1.7 * w.x) + 0.10 * sin(2.3 * w.y);
+    vec3 c = ink(0.55 + 0.06 * sin(DO_TAU * v)) * (0.050 + 0.08 * pow(0.5 + 0.5 * sin(DO_TAU * v), 2.0));
     // Great woven bands from horizon to horizon.
     float l = 0.0, h = 0.0;
     for (int j = 0; j < 5; j++) {
@@ -248,7 +249,7 @@ vec3 beyond(vec3 d, float px) {
         float b = smoothstep(0.075, 0.065, dd);
         float n = abs(fract(dd * 40.0) - 0.5) * 2.0;
         l = max(l, b * (0.25 + 0.75 * smoothstep(0.5, 0.9, n)));
-        h += b * (0.1 + 0.05 * float(j));
+        h += b * (0.20 + 0.12 * sin(th));
     }
     c = mix(c, ink(0.60 + h) * l * 0.42, 0.85 * smoothstep(0.0, 0.3, l)) + ink(0.05) * 0.10 * smoothstep(0.86, 1.0, 0.5 + 0.5 * sin(DO_TAU * 2.0 * v));
     return c * (1.0 + 0.8 * uBackLayer);

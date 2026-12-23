@@ -1,6 +1,5 @@
 package dev.geode.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,6 +52,7 @@ import dev.geode.ui.theme.LineIconArt
 import dev.geode.ui.theme.LocalUiSounds
 import dev.geode.ui.theme.StoneHapticCue
 import dev.geode.ui.theme.UiSound
+import dev.geode.ui.theme.litPanel
 import dev.geode.ui.theme.performStoneHaptic
 import dev.geode.ui.tour.LocalTourNudge
 import dev.geode.ui.tour.tourTarget
@@ -88,8 +88,16 @@ internal fun CustomizeActions(
         verticalArrangement = Arrangement.spacedBy(GeodeSpacing.S),
     ) {
         if (canShuffle) CellButton(LineIcon.DICE, shuffleLabel(category), shuffle)
-        CellButton(LineIcon.BOOKMARK, stringResource(R.string.customize_save_as_preset), { saving = true })
-        TabMenu(viewModel, category, proLock)
+        // One piece, so a large font never drops the ⋮ alone onto a line of its own.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CellButton(
+                LineIcon.BOOKMARK,
+                stringResource(R.string.customize_save_as_preset),
+                { saving = true },
+                Modifier.weight(1f, fill = false),
+            )
+            TabMenu(viewModel, category, proLock)
+        }
     }
     if (saving) SaveLookDialog(viewModel, visualizerView) { saving = false }
 }
@@ -129,18 +137,19 @@ private fun rememberShuffleTab(
     }
 }
 
-/** A square button beside others: an icon in the accent and its words. */
+/** A small raised button beside others: an icon in the accent and its words. */
 @Composable
 private fun CellButton(
     icon: LineIcon,
     label: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val view = LocalView.current
     Row(
-        Modifier
-            .background(cs.surfaceContainer)
+        modifier
+            .litPanel(MaterialTheme.shapes.medium)
             .clickable(role = Role.Button) {
                 view.performStoneHaptic(StoneHapticCue.TAP)
                 onClick()

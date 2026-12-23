@@ -21,7 +21,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,7 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -59,6 +58,7 @@ import dev.geode.stage.StageView
 import dev.geode.ui.theme.GeodeSpacing
 import dev.geode.ui.theme.LineIcon
 import dev.geode.ui.theme.LineIconArt
+import dev.geode.ui.theme.litBar
 
 /**
  * Looks › Presets: the built-ins and the user's own presets.
@@ -419,10 +419,14 @@ internal fun PresetsToolbar(
     ) {
         Button(
             onClick = onSave,
-            modifier = Modifier.weight(1f).heightIn(min = GeodeSpacing.TouchTarget),
-            shape = RectangleShape,
-            // The ground's own ink: the accent is already kept readable on it.
-            colors = ButtonDefaults.buttonColors(contentColor = MaterialTheme.colorScheme.background),
+            modifier = Modifier.weight(1f).heightIn(min = GeodeSpacing.TouchTarget).litBar(MaterialTheme.shapes.medium),
+            shape = MaterialTheme.shapes.medium,
+            // The bar is drawn under the button; the ground's own ink, which the accent is already kept readable on.
+            colors =
+                ButtonDefaults.buttonColors(
+                    containerColor = Color.Transparent,
+                    contentColor = MaterialTheme.colorScheme.background,
+                ),
             contentPadding = PaddingValues(horizontal = GeodeSpacing.M, vertical = GeodeSpacing.S),
         ) {
             LineIconArt(LineIcon.BOOKMARK, null, Modifier.size(18.dp))
@@ -431,17 +435,7 @@ internal fun PresetsToolbar(
             Text(stringResource(R.string.presets_save_as))
         }
         Box {
-            FilledTonalButton(
-                onClick = { importOpen = true },
-                modifier = Modifier.heightIn(min = GeodeSpacing.TouchTarget),
-                shape = RectangleShape,
-                colors =
-                    ButtonDefaults.filledTonalButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        contentColor = MaterialTheme.colorScheme.onBackground,
-                    ),
-                contentPadding = PaddingValues(horizontal = GeodeSpacing.L),
-            ) { Text(stringResource(R.string.presets_import), maxLines = 1) }
+            PanelButton(stringResource(R.string.presets_import), { importOpen = true })
             DropdownMenu(expanded = importOpen, onDismissRequest = { importOpen = false }) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.presets_import_paste)) },

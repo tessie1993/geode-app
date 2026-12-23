@@ -3,7 +3,6 @@
 package dev.geode.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -60,6 +59,7 @@ import dev.geode.ui.theme.GeodeSpacing
 import dev.geode.ui.theme.LineIcon
 import dev.geode.ui.theme.LineIconArt
 import dev.geode.ui.theme.StoneHapticCue
+import dev.geode.ui.theme.litPanel
 import dev.geode.ui.theme.performStoneHaptic
 
 /** Which presets are lit or marked, and what a tap and the menu do, for every piece of the page. */
@@ -250,8 +250,8 @@ private fun PresetNames(
 }
 
 /**
- * One preset by its name alone, for where its style is already said: filled in the text colour while it is on the
- * stage, as a chosen cell is everywhere, with a ♛ when its style is Pro and a mark when it is in the visual playlist.
+ * One preset by its name alone, for where its style is already said: lit while it is on the stage, as a chosen
+ * cell is everywhere, with a ♛ when its style is Pro and a mark when it is in the visual playlist.
  */
 @Composable
 internal fun PresetNameCell(
@@ -259,12 +259,11 @@ internal fun PresetNameCell(
     picks: PresetPicks,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
     val applied = entry.name == picks.applied
-    val ink = if (applied) cs.background else cs.onBackground
+    val ink = if (applied) accentTextColor() else MaterialTheme.colorScheme.onBackground
     Row(
         modifier
-            .background(if (applied) cs.onBackground else cs.surfaceContainer)
+            .litPanel(MaterialTheme.shapes.small, lit = applied)
             .presetControl(entry.name, picks)
             .heightIn(min = GeodeSpacing.TouchTarget)
             .padding(horizontal = NAME_PAD, vertical = GeodeSpacing.XS),

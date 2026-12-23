@@ -359,6 +359,29 @@ internal fun BigButton(
     }
 }
 
+/** A small raised button beside a page's main one, or for a small step inside a page. */
+@Composable
+internal fun PanelButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    Button(
+        onClick,
+        modifier.heightIn(min = GeodeSpacing.TouchTarget).litPanel(MaterialTheme.shapes.medium),
+        enabled = enabled,
+        shape = MaterialTheme.shapes.medium,
+        colors =
+            ButtonDefaults.buttonColors(
+                containerColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onBackground,
+                disabledContainerColor = Color.Transparent,
+            ),
+        contentPadding = PaddingValues(horizontal = GeodeSpacing.L, vertical = GeodeSpacing.S),
+    ) { Text(label) }
+}
+
 /** A row that opens something: a name, its value, and a chevron. */
 @Composable
 internal fun OpenRow(

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -301,17 +300,17 @@ private fun PanelPiece(
     }
 }
 
-/** A tonal button that ticks before it acts. */
+/** A small button that ticks before it acts. */
 @Composable
 private fun TapButton(
     text: String,
     onClick: () -> Unit,
 ) {
     val sounds = LocalUiSounds.current
-    FilledTonalButton(onClick = {
+    PanelButton(text, {
         sounds.play(UiSound.TAP)
         onClick()
-    }) { Text(text) }
+    })
 }
 
 /** Where a row's own words are: a control's label, a piece's word (core/viz/CustomizeRows.hpp). */

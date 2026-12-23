@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -78,13 +77,14 @@ internal fun AssignmentList(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                FilledTonalButton(
+                PanelButton(
+                    stringResource(R.string.modulation_add_assignment),
                     enabled = rows.size < ModulationNative.MATRIX_ROWS,
                     onClick = {
                         visuals.editMatrix(ModulationNative.MATRIX_EDIT_ROUTE_ADD, 0, 0, ModSourceRef.Lfo(0).code.toFloat())
                         screen.row = rows.size
                     },
-                ) { Text(stringResource(R.string.modulation_add_assignment)) }
+                )
             }
         }
     }

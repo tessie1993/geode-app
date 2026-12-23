@@ -17,7 +17,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -229,9 +228,11 @@ private fun AssignButton(
 ) {
     var picking by remember { mutableStateOf(false) }
     val count = remember(matrix) { ModulationNative.modMatrixRowCount(matrix) }
-    FilledTonalButton(onClick = { picking = true }, enabled = count < ModulationNative.MATRIX_ROWS) {
-        Text(stringResource(R.string.modulation_assign, modSourceName(source)))
-    }
+    PanelButton(
+        stringResource(R.string.modulation_assign, modSourceName(source)),
+        { picking = true },
+        enabled = count < ModulationNative.MATRIX_ROWS,
+    )
     if (picking) {
         TargetPickerDialog(
             selected = 0,

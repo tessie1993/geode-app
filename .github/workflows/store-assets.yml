@@ -278,6 +278,25 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+      # TEMPORARY: small previews in the log, for a reviewer who cannot download artifacts. Removed before merge.
+      - name: Previews in the log
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import base64, glob, io
+          from PIL import Image
+          for path in sorted(glob.glob("store-assets-out/screenshots/**/*.png", recursive=True)):
+              picture = Image.open(path).convert("RGB")
+              picture.thumbnail((960, 960))
+              out = io.BytesIO()
+              picture.save(out, "JPEG", quality=72)
+              data = base64.b64encode(out.getvalue()).decode()
+              print("PREVIEW-BEGIN", path)
+              for i in range(0, len(data), 2000):
+                  print("PREVIEW", data[i : i + 2000])
+              print("PREVIEW-END")
+          PY
+
       - name: Fail if a set is short or the wrong size
         if: always()
         run: |

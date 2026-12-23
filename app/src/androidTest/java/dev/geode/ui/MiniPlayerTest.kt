@@ -1,9 +1,9 @@
 package dev.geode.ui
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.assertTouchHeightIsEqualTo
+import androidx.compose.ui.test.assertTouchWidthIsEqualTo
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -45,8 +45,9 @@ class MiniPlayerTest {
             compose
                 .onNodeWithContentDescription(label)
                 .assertIsDisplayed()
-                .assertWidthIsAtLeast(48.dp)
-                .assertHeightIsAtLeast(48.dp)
+                // The drawn button is Material's 40 dp; what a finger hits is the touch target around it.
+                .assertTouchWidthIsEqualTo(48.dp)
+                .assertTouchHeightIsEqualTo(48.dp)
                 .performClick()
         }
         compose.onNodeWithText("Night Drive").assertIsDisplayed().performClick()

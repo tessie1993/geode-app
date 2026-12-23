@@ -14,356 +14,354 @@ out vec4 fragColor;
 //#include lib_scene_grade
 //#include lib_chrys
 
-// Chrysanthemum Kaleido: a flight down the inside of a kaleidoscope full of
-// flowers. The tube is a regular N-gon prism of mirror glass around the z
-// axis (N = Symmetry, 6 by default), and the space inside it is folded into
-// N angular wedges, so one wedge's bouquet is mirrored into every other one:
-// the old flat rosette, now with depth. Each 4-unit cell along z may hold one
-// whole flower - its own petal count, cup, tip and colour, two offset rings
-// of thin cupped petals around a domed heart - and, as in the flat style,
-// the flowers stream outward: each one is born small on the tube's axis,
-// opens as it drifts toward the mirrors and shrinks away before its life
-// wraps, so none ever pops. The faces lean toward the eye, so the flight
-// meets them face-on and the far end of the tube, the toy's light, glows
-// through their backs. The mirror faces are dark silvered glass that reflect
-// the flowers once (one bounded bounce), and thin bright seams mark the
-// tube's corners, where two mirrors meet, as on the real toy.
+// Chrysanthemum Kaleido: a bloom of folded silk that passes from the symmetry of a cube to that of a dodecahedron and on,
+// in a pavilion hung with the same silk.
 //
-// The camera is the shared rig (camFly): the eye rides the rig's path down
-// +z, and the rig's wander off the axis is what shows the folds in
-// perspective. The mirrors turn with time (an isometry), never with z, so the
-// only z terms are the flower cells (period 4, hashed by index mod 16) and
-// the seam glint, which is placed relative to the eye; the eye is rebased by
-// 64, which divides the rig's 8192 travel wrap, so both are invisible.
+// Family: Farris' symmetric wave functions, taken into space. Six standing waves are added, along six axes
+// that swing together by one number: at 0 they are the edges of a cube, at 0.618 the axes of an icosahedron, at 1 the
+// diagonals of a cube's faces, and between them a crystal nobody has named. Where the sum has one value is a sheet of
+// silk: cut round, the sheets are the petals of the bloom. The walls and the floor are another cut through the
+// same crystal, so its rosettes of three, five and six open and close there as it turns.
+// THE FRACTAL: the three pairs of waves are three numbers, and those are a place in the crystal again. Put back in, over
+// and over, they weave the silk: a pattern in every thread of the pattern, with the symmetry of the whole. Going
+// round a threefold axis the colours go round as well (Farris' colour wheel). Finer still, the waves cut lace into the hems.
 //
 // ---- audio ------------------------------------------------------------------
 //
-// No sound turns the mirrors: the beat's swing is gone (owner 2026-11-12, no
-// style spins to the music), and they turn on time alone. The bar
-// oscillator (uBarOsc, phase-locked and confidence-gated) breathes the
-// kaleidoscope's magnification over each bar: it moves the lens's focal
-// length, not the world. The high-mid band (sndLevel(SND_MID_HIGH_ATT))
-// slides the seams' glint down the mirrors. The stream rides uFlowPhase
-// (loudness sets its speed, never its direction). Brightness follows
-// SND_INTENSITY only.
+//   bass         opens the petals wider apart
+//   kick         a ring leaves the heart and parts the silk as it goes by, over the floor and up the walls
+//   snare        pleats the silk
+//   hats         glint along the threads
+//   notes        each lights its own spoke of the colour wheel
+//   mids         turn the crystal over
+//   pitch        lights the heart
+//   build        every bar the six axes swing on to the next symmetry and the eye comes closer
+//   drop         the bloom has grown past the eye: one flies down its fivefold axis, rosette behind rosette
+//   section      the colours, and the axis the crystal is seen along
 //
-// ---- macros and knobs -------------------------------------------------------
+// ---- controls ---------------------------------------------------------------
 //
-// Complexity: uMorph fills more of the cells with flowers (five in nine at 0,
-// every cell at 1, as the flat style went from five flowers to nine). Chaos:
-// uTurbulence + uWarp give the petals uneven lengths and ragged edges;
-// uTwist curls every flower. Energy: uIntensity scales the bar breathing.
-// Colour: pal() for every flower, the glass and the light.
-// Space: uZoom via view(); Symmetry is the mirror count. Knobs (offsets from
-// 0.5): k1 TEXTURE petal width, k2 FLOW petal flutter,
-// k3 TONE hue, k4 BUILD the hearts' glow, k5 SPACE tube width (k0 PULSE was
-// the swing's depth and is spent nowhere now).
+//   PULSE Beat ring, TEXTURE Lace, FLOW Wringing, TONE Dye, BUILD Petals, SPACE Bloom size
 //
-// ---- why the distance estimate is safe --------------------------------------
+// Speed runs the clocks. Morph swings the axes, Warp and Turbulence let the silk billow, Spawn lines every petal with a
+// second one, Fractal weaves deeper, Front layer sizes the bloom, Back layer the pavilion, Detail the search.
 //
-// The angular fold is a piecewise isometry and the mirror count an integer,
-// so the folded tube wall (a plane at the apothem) is exact. The time spin is
-// an isometry. A flower's petals are lib_chrys's 2D ring bound
-// extruded into a thin slab whose height bends with rho^2 (the cup); the cup's
-// slope, the curl's shear and the ragged edge are each bounded and their
-// product divides the flower term (gFLip). Each cell measures only its own
-// flower, clamped to the cell boundary plus the gap no flower can cross. A
-// flower that straddles a mirror line near the axis is measured only in its
-// own wedge, so its image across the line can be nearer than the estimate;
-// the 0.8 step factor and the small size of flowers near the axis cover it.
-// A sphere around the eye is carved out of everything, so the eye is never
-// inside a petal or a wall.
+// Written from the mathematics; no code was taken from any published shader.
 
-#define CK_MAX_STEPS 96
-#define CK_REFL_STEPS 40
-#define CK_FAR 34.0
-#define CK_REFL_FAR 16.0
-/** The eye's z rebase: a multiple of the cell, dividing 8192. */
-#define CK_ZWRAP 64.0
-/** Flower cell length along z (divides CK_ZWRAP). */
-#define CK_CELL 4.0
-/** The largest flower's reach from its cell centre along z, jitter included. */
-#define CK_REACH 1.7
-/** Base apothem of the mirror tube. */
-#define CK_R 4.4
-#define CK_BUBBLE 0.6
+#define KD_TAU 6.2831853
+#define KD_STEPS 80
+#define KD_INKS 24
 
-float gSeg;
-float gR;
-float gSpin;
+vec3 gInk[KD_INKS];
+float gSwing;      // the one number of the crystal
+float gK;          // waves to a unit of length
+float gLevel;      // which value of the sum is silk
+float gStack;      // from one sheet to the next
+float gSide;
+float gThick;
+float gBall;       // how far the bloom reaches
+float gFly;        // 0 a bloom .. 1 a world round the eye
+float gAir;        // 0..1, the clear way down the middle of it
+float gLoose;
+float gWring;
+float gBore;
+float gRun;
+float gWeave;
+float gPleat;
+float gFlow;
+float gRing;
+float gRingOn;
+float gHoles;      // 7 none .. 0 more hole than silk
+float gLace;       // how deep the border of lace is
+float gHat;
+float gLive;
+float gLift;
+float gDeep;
+vec3 gGo;
+mat3 gTurn;
 
-
-float gFLip;
-float gChaos;
-float gCurl;
-float gShare;
-float gWidth;
-float gFlutter;
-/** k4 BUILD: the hearts' glow. */
-float gBuild;
-vec3 gEye;
-
-/** PCG integer hash: exact on every device, unlike a sin() hash. */
-uint ckHash(uint h) {
-    h = h * 747796405u + 2891336453u;
-    h = ((h >> ((h >> 28u) + 4u)) ^ h) * 277803737u;
-    return (h >> 22u) ^ h;
+vec3 ink(float t) {
+    t = fract(t) * float(KD_INKS);
+    int i = int(t);
+    return mix(gInk[i % KD_INKS], gInk[(i + 1) % KD_INKS], t - float(i));
 }
 
-float ckUnit(uint h) { return float(h & 0xffffu) * (1.0 / 65536.0); }
+vec3 billow(vec3 p) {
+    // Wrung about its axis, and blown.
+    float a = gWring * p.z;
+    p.xy = vec2(cos(a) * p.x - sin(a) * p.y, sin(a) * p.x + cos(a) * p.y);
+    return p + gLoose * sin(1.7 * p.yzx + vec3(gRun, 1.3 - gRun, 0.7 * gRun));
+}
+
+/** The bloom at p: xyz the way its silk faces (not unit), w how far off it is. gLift: how deep below the rim. */
+vec4 bloom(vec3 p) {
+    vec3 q = gTurn * billow(p) * gK + gGo;
+    vec3 u = gSwing * q.yzx;
+    vec3 a = cos(q), b = cos(u);
+    vec3 da = sin(q), db = sin(u);
+    float s = 2.0 * dot(a, b);
+    vec3 g = -2.0 * (da * b + gSwing * (a * db).zxy);
+    vec3 gw = g * gTurn;
+    // The way down the middle: near the axis the sum is let down, so no sheet can cross there.
+    float bore = 7.5 * gAir * exp(-gBore * dot(p.xy, p.xy));
+    gw.xy += bore * 2.0 * gBore / gK * p.xy;
+    float l = length(gw);
+    // Sheet behind sheet, gStack apart in the sum. The slope and the sharpest bend the waves can make (4) tell how far
+    // the nearest must at least be.
+    // The kick's ring opens the silk as it goes by.
+    float away = mix(length(p), abs(p.z - 1.5), gFly) - gRing;
+    float f = s - gLevel - bore + 1.5 * gRingOn * exp(-7.0 * away * away);
+    f -= gStack * min(floor(f / gStack + 0.5), 0.0);
+    float e = abs(f);
+    if (uSpawn > 0.0) e = min(e, abs(e - 0.45 * uSpawn));
+    float d = ((sqrt(l * l + 10.0 * e) - l) * 0.20 - gThick) / gK;
+    gSide = sign(f);
+    float r = length(p);
+    // The rim goes in and out with the waves, so the bloom has petals and not the edge of a ball.
+    gLift = gBall * (1.0 + 0.085 * s) - r;
+    d = max(d, -0.35 * gLift);
+    return vec4(gw * gSide, d);
+}
 
 /**
- * Spin, swing and fold `p` into one wedge. x runs along the wedge's centre
- * line (the mirror face's normal), y across it from that line (0 .. apothem *
- * tan(seg / 2) at the corner), z is the untouched depth.
+ * The silk at q, a place in the crystal; w how wide a pixel is there. rgb its colour, a where thread lies.
+ * It is a brocade: bands of plain satin and bands of weave, and in the weave the same again, for the three pairs of
+ * waves are taken as a place in the crystal and looked up there.
  */
-vec3 ckFold(vec3 p) {
-    float r = length(p.xy);
-    // atan(0, 0) is undefined in GLSL ES; the fold is continuous at r = 0 anyway.
-    float a = r > 1e-5 ? atan(p.y, p.x) : 0.0;
-    a += gSpin;
-    a = abs(mod(a, gSeg) - 0.5 * gSeg);
-    return vec3(r * cos(a), r * sin(a), p.z);
-}
-
-/**
- * One ring of petals in the flower's frame `s` (face in xy, facing -z). The
- * slab's mid-surface rises toward -z with rho^2 (`bowl` per unit of size), so
- * the ring is a cup. Returns (distance, u, v, petal id).
- */
-vec4 ckRing(vec3 s, float size, float count, float r0, float lenK, float bowl, float lift0, float cup, float tip, float seed) {
-    float rho = length(s.xy);
-    float sector = CHRYS_TAU / count;
-    float a = rho > 1e-5 ? atan(s.y, s.x) : 0.0;
-    float pid = floor((a - gCurl * (rho - r0)) / sector + 0.5);
-    float len = size * lenK * (1.0 + 0.2 * gChaos * chrysWobble(mod(pid, count) + seed * 11.0, uTime));
-    vec4 pet = chrysPetal(s.xy, count, r0, len, gWidth, gCurl, cup, tip);
-    float u = clamp(pet.y, 0.0, 1.0);
-    // Ragged edge (Chaos) and flutter (k2): both small, both bounded in gFLip.
-    pet.x += 0.012 * gChaos * size * sin(pet.y * 23.0 + pid * 1.7);
-    float flut = gFlutter * size * 0.06 * sin(uTime * 2.3 + pid * 2.1 + seed * 6.0) * u;
-    float mid = s.z + lift0 + bowl * rho * rho / max(size, 0.05) + flut;
-    float thick = size * 0.03 * (1.0 - 0.5 * u) + 0.004;
-    pet.x = max(pet.x, abs(mid) - thick);
-    return pet;
-}
-
-/** The style's world at p: its distance, and in `found` what is there (mat 0 glass, 1 outer petals, 2 inner petals, 3 heart; a.x the flower's hue hash, a.y its cup, b the petal frame (d, u, v, id)). */
-float mapAt(vec3 p, inout ChrysHit found) {
-    vec3 q = ckFold(p);
-    float wall = gR - q.x;
-
-    float cz = floor(q.z / CK_CELL);
-    float lz = q.z - (cz + 0.5) * CK_CELL;
-    uint h = ckHash(uint(mod(cz, CK_ZWRAP / CK_CELL)) + 0x2c1u);
-    float h1 = ckUnit(h);
-    float h2 = ckUnit(ckHash(h));
-    float h3 = ckUnit(ckHash(h ^ 0x9e37u));
-    // A neighbour cell's flower is at least the boundary distance plus the gap away.
-    float fl = 0.5 * CK_CELL - abs(lz) + (0.5 * CK_CELL - CK_REACH);
-    float mat = 0.0;
-    vec4 pet = vec4(0.0);
-    float cup = h2;
-
-    if (h3 < gShare) {
-        // Stream outward from the axis; grow, then shrink away before the wrap.
-        float life = fract(h1 + uFlowPhase * 0.04 * (0.6 + 0.6 * h2));
-        float size = (0.42 + 0.34 * h1) * sin(CHRYS_PI * life);
-        float rad = 0.3 + (gR - 1.2) * life;
-        size = min(size, 0.12 + 0.45 * rad);
-        if (size > 0.02) {
-            float ang = 0.5 * gSeg * (0.15 + 0.7 * h2);
-            vec3 s = vec3(q.x - rad * cos(ang), q.y - rad * sin(ang), lz - (h3 / max(gShare, 0.01) - 0.5) * 1.2);
-            // The face leans toward the axis, then the flower turns on its own stem.
-            s.xz = chrysTurn(0.45) * s.xz;
-            s.xy = chrysTurn(uTime * (h1 - 0.5) * 0.6 + h1 * 6.0) * s.xy;
-            float count = 5.0 + floor(h1 * 9.0);
-            float tip = fract(h1 * 7.3);
-            vec4 outer = ckRing(s, size, count, size * 0.2, 0.8, 0.3 * cup, 0.0, cup, tip, h1);
-            vec3 si = vec3(chrysTurn(chrysRingOffset(1.0, count)) * s.xy, s.z);
-            vec4 inner = ckRing(si, size, count + 3.0, size * 0.12, 0.5, 0.7 * cup + 0.2, -size * 0.04, min(cup + 0.3, 1.0), tip, h1 + 5.0);
-            float heart = (length(vec3(s.xy, s.z * 1.5)) - size * 0.2) / 1.5;
-            float f = outer.x;
-            mat = 1.0;
-            pet = outer;
-            if (inner.x < f) { f = inner.x; mat = 2.0; pet = inner; }
-            if (heart < f) { f = heart; mat = 3.0; }
-            fl = min(fl, f / gFLip);
-            if (fl < f / gFLip - 1e-6) mat = 0.0;
-        }
+vec4 silk(vec3 q, float w, float tint) {
+    vec3 col = vec3(0.0);
+    float thread = 0.0, left = 1.0;
+    int most = 2 + int(gDeep);
+    float grow_ = 1.25 + 0.75 * gWeave + 0.6 * gPleat;
+    for (int i = 0; i < 5; i++) {
+        if (i > most) break;
+        float fi = float(i);
+        vec3 u = gSwing * q.yzx;
+        vec3 a = 2.0 * cos(q) * cos(u);
+        vec3 j = 2.0 * (abs(sin(q) * cos(u)) + gSwing * abs(cos(q) * sin(u)));
+        w *= 0.2 + 0.5 * length(j);
+        float s = a.x + a.y + a.z;
+        vec2 g = vec2(a.x - 0.5 * (a.y + a.z), 0.8660254 * (a.y - a.z));
+        float m = length(g);
+        float ang = atan(g.y, g.x) / KD_TAU;
+        float soft = clamp(1.4 * w, 0.0, 1.0);
+        float wheel = abs(2.0 * fract(ang + 0.5) - 1.0);        // folded in two, so that few hues are met
+        float v = 0.42 * s + 0.35 * m + (i == 0 ? 0.10 : -0.16) * gRun;
+        float e = abs(fract(v) - 0.5) * 2.0;                    // 1 on the seam between two bands
+        float plain = smoothstep(0.5 - soft, 0.5 + soft, abs(fract(0.5 * v) - 0.5) * 2.0);
+        float spoke = floor(12.0 * fract(ang + 1.0));
+        float note = sndChroma(spoke);
+        note = note * note * gLive * smoothstep(0.5, 1.5, m);
+        float h = tint + 0.07 * fi + 0.10 * wheel;
+        float fold = 0.25 + 0.75 * (1.0 - e) * (1.0 - e);
+        vec3 c = mix(ink(h) * 0.62 * fold, ink(h + 0.07) * 0.16 * fold, plain);
+        c += ink(h + 0.12) * note * 0.55 * (1.0 - e);
+        // Couched threads: on every seam, along the spokes of the wheel, and fine ones following the bands.
+        float ln = smoothstep(0.05 + 1.2 * w, 0.5 * w, 1.0 - e) / (1.0 + 1.5 * w);
+        float sp = abs(fract(6.0 * ang) - 0.5) * 2.0;
+        ln = max(ln, 0.75 * smoothstep(0.14 + 2.5 * w / (m + 0.1), 0.02, (1.0 - sp) * min(m, 1.0)) * smoothstep(0.6, 0.1, w));
+        float fine = abs(fract(5.0 * v) - 0.5) * 2.0;
+        c *= 1.0 - 0.5 * min(gWeave, 1.3) * smoothstep(0.45, 0.8, fine) * smoothstep(0.16, 0.03, w);
+        thread += left * ln * min(1.6 * gWeave, 1.3) * (i == 0 ? 1.0 : 0.45);
+        float into = (1.0 - 0.80 * plain) * smoothstep(1.6, 0.5, w) * (i == most ? 0.0 : clamp(0.55 + 0.35 * gWeave, 0.0, 0.92));
+        col += left * c * (1.0 - into) + left * into * ink(h) * 0.05;
+        left *= into;
+        if (left < 0.03) break;
+        q = a * grow_ + 0.4 * gRun * (i == 0 ? 1.0 : -0.6);
+        w *= grow_;
     }
-
-    float d = wall;
-    if (fl < wall) d = fl; else mat = 0.0;
-    found.mat = mat;
-    found.a.x = h1;
-    found.a.y = cup;
-    found.b = pet;
-    return max(d, CK_BUBBLE - length(p - gEye));
-}
-
-/** The style's world at p as a hit, for lib_chrys_field. */
-ChrysHit chrysMap(vec3 p) {
-    ChrysHit h = chrysHit(0.0);
-    float d = mapAt(p, h);
-    h.d = d;
-    return h;
-}
-
-//#include lib_chrys_field
-
-/** The light down the tube: the far end glows, the rest is jewel dark. */
-vec3 ckFog(vec3 rd, float hue, float swell) {
-    float ahead = pow(max(rd.z, 0.0), 6.0);
-    return pal(hue + 0.15) * (0.03 + (0.28 + 0.2 * swell) * ahead) + vec3(0.004, 0.003, 0.007);
-}
-
-/** A flower's petals or heart at `p` (`hit` the field there), lit by the eye and by the tube's far end. */
-vec3 ckFlowerShade(vec3 p, vec3 n, vec3 rd, float hue, float ao, ChrysHit hit) {
-    float fh = hue + 0.6 * hit.a.x;
-    vec3 nf = dot(n, rd) > 0.0 ? -n : n;
-    vec3 endL = vec3(0.0, 0.0, 1.0);
-    float diff = max(dot(nf, -rd), 0.0);
-    float through = max(dot(-nf, endL), 0.0);
-    float spec = pow(max(dot(reflect(rd, nf), -rd), 0.0), 24.0);
-    if (hit.mat > 2.5) {
-        // A contrasting heart, glowing with k4 BUILD.
-        float build = gBuild;
-        vec3 hc = pal(fh + 0.5) * 0.8;
-        return hc * (0.3 + 0.6 * diff) * ao + hc * 0.35 * build + vec3(spec) * 0.15;
-    }
-    float u = clamp(hit.b.y, 0.0, 1.0);
-    vec3 pc = mix(pal(fh) * 0.45, mix(pal(fh + 0.07), vec3(1.0), 0.2), u);
-    if (hit.mat > 1.5) pc = mix(pc, pal(fh + 0.04), 0.3);
-    pc *= chrysPetalShade(hit.b, hit.a.y);
-    return pc * (0.22 + 0.8 * diff) * ao + pc * through * 0.55 + vec3(spec) * 0.12 * ao;
+    return vec4(col, min(thread, 1.3));
 }
 
 void main() {
-    ChrysHit fld = chrysHit(0.0);
-    vec2 uv = view();
-    float t = uTime;  // uTime already integrates Speed (ShaderScene::update)
-    float swell = clamp(SND_INTENSITY, 0.0, 1.5);
+    vec2 uv = growBirths2(view());
+    float k0 = clamp(uKnob[0], 0.0, 1.0), k1 = clamp(uKnob[1], 0.0, 1.0), k2 = clamp(uKnob[2], 0.0, 1.0);
+    float k3 = clamp(uKnob[3], 0.0, 1.0), k4 = clamp(uKnob[4], 0.0, 1.0), k5 = clamp(uKnob[5], 0.0, 1.0);
+    gLive = clamp(SND_PRESENCE, 0.0, 1.0);
+    float kick = min(sndShaped(clamp(SND_KICK_ENV, 0.0, 1.0)), 1.0) * gLive;
+    float snare = min(sndShaped(clamp(SND_SNARE_ENV, 0.0, 1.0)), 1.0) * gLive;
+    float bass = clamp(sndLevel(SND_BASS_ATT), 0.0, 1.2) * gLive;
+    float mids = clamp(sndLevel(SND_MID_ATT), 0.0, 1.2) * gLive;
+    gHat = clamp(0.6 * sndShaped(SND_HAT_ENV) + 0.4 * sndLevel(SND_TREBLE_ATT), 0.0, 1.2) * gLive;
+    float bt = uSoundTimeSped.x, mt = uSoundTimeSped.y, tt = uSoundTimeSped.z;
+    float bars = SND_BAR_COUNT + smoothstep(0.0, 1.0, clamp(SND_BAR_PHASE, 0.0, 1.0));
+    float held = SND_IN_BUILD, climb = SND_CLIMB, open_ = SND_IN_DROP;
+    float sect = SND_SECTION_GLIDE;
+    float verse = (1.0 - held) * (1.0 - open_);
 
-    float mirrors = clamp(floor(uSymmetry + 0.5), 3.0, 12.0);
+    float tone = 0.86 + 0.9 * (k3 - 0.5) + 0.12 * sect + 0.05 * sin(0.35 * mt) + 0.045 * held * climb + 0.58 * open_;
+    for (int i = 0; i < KD_INKS; i++) {
+        float t = float(i) / float(KD_INKS);
+        vec3 c = 0.5 + 0.5 * cos(KD_TAU * (vec3(0.0, 0.34, 0.64) + t + tone));
+        c = mix(c, c * c * (3.0 - 2.0 * c), 0.7);
+        // One stretch of the wheel is undyed silk.
+        c = mix(c, vec3(1.0, 0.90, 0.74), 0.8 * smoothstep(0.14, 0.02, abs(t - 0.30)));
+        gInk[i] = mix(c, pal(t + tone), mix(0.25, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+    }
 
-    gSeg = CHRYS_TAU / mirrors;
-    // The normalization shell (lib_chrys): every variable from its driver, mapped to its range here, once.
-    ChrysIn N = chrysIn();
-    gR = max(3.4, chrysSpan(N.reach, CK_R, CK_R - 1.2, CK_R + 1.2));
-    gSpin = t * 0.02;
-    gChaos = chrysSpan(N.chaos, 0.0, 0.0, 2.0);
-    gCurl = chrysSpan(N.curl, 0.0, -4.0, 4.0);
-    gShare = (5.0 + chrysSpan(N.rings, 0.0, 0.0, 4.0)) / 9.0;
-    gWidth = chrysSpan(N.width, 0.5, 0.35, 0.65);
-    gFlutter = chrysSpan(N.sway, 0.5, 0.0, 1.0);
-    gBuild = chrysSpan(N.glow, 0.5, 0.0, 1.0);
-    // Cup slope (<= 1.4 * bowl at the inner ring), curl shear (curl * reach),
-    // ragged edge and flutter (~0.35 chaos, ~0.1): bounds multiplied.
-    gFLip = 1.45 * (1.0 + abs(gCurl) * 0.95) * (1.0 + 0.4 * gChaos) * (1.0 + 0.1 * gFlutter);
+    // The crystal.
+    float way = 0.5 - 0.5 * cos(1.05 * bars + 0.6);
+    gSwing = mix(way, clamp(0.22 * climb, 0.0, 1.0), held);
+    gSwing = mix(gSwing, 0.618 + 0.10 * sin(0.5 * bars), open_);
+    gSwing = clamp(gSwing + 0.4 * uMorph * (1.0 - gSwing), 0.0, 1.0);
+    gRun = 0.42 * mt + 0.25 * bt;
+    gLoose = 0.02 + 0.05 * k2 * k2 + 0.10 * clamp(uWarp, 0.0, 1.0) + 0.05 * clamp(uTurbulence, 0.0, 1.5);
+    gWring = (1.9 * k2 * k2 - 0.10) * mix(0.8, 0.55, open_) + 0.12 * (mids - 0.5) * k2;
+    gBore = 3.4 * exp2(-3.2 * (k5 - 0.5));
+    gWeave = 0.2 + 1.6 * k1;
+    gPleat = 0.8 * snare * (0.3 + k0);
+    gDeep = step(0.25, k1) + step(0.5, uFractal);
+    gFlow = k2;
+    gFly = smoothstep(0.0, 1.0, open_);
+    gK = mix(5.0, 6.6, held * smoothstep(0.0, 5.0, climb)) * exp2(1.1 * (k4 - 0.5));
+    gK = mix(gK, 6.8 * exp2(0.7 * (k4 - 0.5)), gFly);
+    gLevel = mix(1.1, 0.5, held) - (bass - 0.5) * (0.1 + 2.4 * k0) + 0.5 * sin(0.7 * bars) * verse;
+    gLevel = mix(gLevel, 1.3 - 1.9 * (bass - 0.35) * (0.1 + 1.8 * k0), gFly);
+    gLace = 0.10 + 0.40 * k1;
+    gHoles = mix(0.7, k1 < 0.5 ? 6.5 : -1.1, abs(2.0 * k1 - 1.0) * abs(2.0 * k1 - 1.0));
+    gStack = mix(2.9 - 0.6 * sin(0.8 * bars + 1.0), 3.6 - 0.36 * climb, held);
+    gStack = mix(gStack, 40.0, gFly);
+    gThick = 0.014;
+    float size = 1.34 * exp2(0.75 * (k5 - 0.5)) * (1.0 + 0.3 * uFrontLayer) * (1.0 + 0.10 * (bass - 0.5) * (0.5 + k0));
+    gBall = mix(size, 14.0, gFly * gFly);
+    gAir = smoothstep(0.1, 0.7, gFly);
 
-    vec3 ro;
-    vec3 rd;
-    camFly(uv, ro, rd);
-    // The bar breathes the lens: a longer focal length magnifies, the world stays put.
-    float zoom = 1.0 + 0.08 * clamp(uIntensity, 0.0, 2.0) * (uBarOsc - 0.5);
-    rd = normalize(uCamBasis * vec3(uv, uCamFocal * zoom));
-    // The flower cells hash by index mod 16 (64 units), so this rebase is exact.
-    ro.z = mod(ro.z, CK_ZWRAP);
-    // Grow and layers (lib_grow) measure from the eye in the frame the world is read in.
-    growEye(ro);
-    gEye = ro;
+    // How it lies: it rolls over slowly, and the build and the drop bring an axis of its symmetry to the eye.
+    float a1 = 0.23 * mt + 0.6 * sect, a2 = 0.4 + 0.7 * sin(0.17 * bt + 0.9 * sect);
+    vec3 ax = normalize(vec3(sin(a1) * cos(a2), sin(a2), cos(a1) * cos(a2)));
+    // The axis the first pair of waves runs along: fourfold in the cube, fivefold in the icosahedron, twofold beyond.
+    vec3 main_ = normalize(vec3(1.0, gSwing, 0.0));
+    ax = normalize(mix(main_ + (0.45 * ax + 0.22 * vec3(0.0, 0.4, 1.0)) * verse, main_, max(0.6 * held, gFly)));
+    vec3 sx = normalize(cross(vec3(0.21, 0.33, 0.92), ax));
+    vec3 sy = cross(ax, sx);
+    float sp = 0.9 + 0.16 * mt;
+    // Rows of the turn: world x, y and z (toward the eye) go to sx, sy and the axis.
+    gTurn = mat3(cos(sp) * sx + sin(sp) * sy, cos(sp) * sy - sin(sp) * sx, ax);
+    // The crystal streams along that axis toward the eye, so petals are born behind and open in front.
+    gGo = -main_ * (1.5 * bt + 0.5 * mt);
 
-    float hue = 0.3 + t * 0.003 + chrysSpan(N.tone, 0.0, -0.15, 0.15);
+    gRing = 6.0 * (1.0 - kick);
+    gRingOn = 1.6 * k0 * smoothstep(0.02, 0.4, kick);
 
-    float tt = 0.03;
-    float hitT = -1.0;
-    float used = 0.0;
-    for (int i = 0; i < CK_MAX_STEPS; i++) {
-        // uSteps is the user's Detail; this loop's own bound is the constant.
-        if (float(i) >= uSteps) break;
-        if (tt > CK_FAR) break;
-        used = float(i);
-        fld = chrysField(ro + rd * tt);
-        float d = fld.d;
-        float eps = 0.0008 * tt + 0.0005;
-        if (d < eps) {
-            hitT = tt;
+    // The eye goes round it on one slow path, down over the floor and up; the drop leaves it where the way is clear.
+    float narrow = mix(1.35, 1.0, smoothstep(0.45, 1.0, clamp(uSceneView.x, 0.4, 1.0)));
+    float yaw = 0.9 * sin(0.31 * mt) + 0.25 * uCamPos.x;
+    float el = 0.16 + 0.34 * sin(0.83 * bars + 0.4);
+    el = mix(el, 0.05 + 0.10 * climb, held);
+    float dist = mix(3.5 + 0.7 * cos(0.9 * bars), 4.0 - 0.36 * climb, held) * narrow;
+    dist *= clamp(uCamFocal / 1.5, 0.6, 1.4) * (1.0 - 0.2 * uCamDolly);
+    yaw *= 1.0 - gFly; el *= 1.0 - gFly;
+    dist = mix(dist, 1.5, gFly);
+    vec3 fw = -vec3(sin(yaw) * cos(el), sin(el), cos(yaw) * cos(el));
+    vec3 rt = normalize(cross(fw, vec3(0.0, 1.0, 0.0)));
+    vec3 up = cross(rt, fw);
+    vec3 ro = -fw * dist;
+    ro.xy += gFly * 0.25 * vec2(sin(0.6 * bt), cos(0.5 * bt));
+    float roll = 0.25 * sin(0.27 * mt) + 0.35 * gFly * sin(0.5 * bars);
+    rt = cos(roll) * rt + sin(roll) * up;
+    up = cross(rt, fw);
+    vec3 rd = normalize(mat3(rt, up, fw) * (uCamBasis * vec3(uv, uCamFocal * mix(1.0, 0.7, gFly))));
+    float px = 2.0 / (uResolution.y * max(uCamFocal, 0.2));
+    vec3 key = normalize(vec3(-0.5, 0.8, 0.45));
+
+    vec3 col = vec3(0.0);
+    float see = 1.0;
+    float reach = gBall * 1.4;
+    float B = dot(ro, rd), disc = B * B - dot(ro, ro) + reach * reach;
+    float t = 0.02, end = -1.0;
+    if (disc > 0.0) { disc = sqrt(disc); t = max(-B - disc, 0.02); end = min(-B + disc, 13.0); }
+    int most = int(clamp(uSteps * 0.75, 30.0, float(KD_STEPS)));
+    float dith = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    t += 0.04 * dith;
+    float halo = 0.0;
+    for (int i = 0; i < KD_STEPS; i++) {
+        if (i >= most || t > end || see < 0.05) break;
+        vec3 p = ro + rd * t;
+        vec4 f = bloom(p);
+        float wide = px * t;
+        if (f.w < 0.35 * wide + 0.001 && gLift > -0.3 * wide) {
+            float lift = gLift;
+            // Lace: toward the hem (in the drop, everywhere) the same waves, finer by the golden ratio four times over, cut the silk
+            // through, and where a hole is the ray goes on.
+            vec3 ql = (gTurn * p * gK + gGo) * 6.854;
+            float eye_ = 2.0 * dot(cos(ql), cos(gSwing * ql.yzx));
+            float border = max(smoothstep(gLace, 0.6 * gLace, lift) * smoothstep(0.02, 0.05, lift), 0.75 * gFly);
+            float cut = eye_ - mix(7.0, gHoles, border);
+            float ew = 6.854 * 2.2 * gK * wide;
+            if (cut > 0.0 && ew < 2.5) { t += 0.05; continue; }
+            float stitch = smoothstep(0.55 + ew, 0.1, -cut) * smoothstep(3.0, 1.0, ew);
+            vec3 n = normalize(f.xyz + 1e-5);
+            float side = gSide;
+            if (dot(n, rd) > 0.0) n = -n;
+            float r = length(p);
+            float ndv = -dot(n, rd);
+            vec4 s = silk((gTurn * p * gK + gGo) * 1.618, 1.618 * wide * gK / max(ndv, 0.3), (side > 0.0 ? 0.0 : 0.30) + 0.10 * r / max(gBall, 0.1) * (1.0 - gFly) + 0.05 * gFly * t);
+            float shade = clamp(bloom(p + 0.16 * n).w / 0.12, 0.0, 1.0);
+            s.rgb *= 0.25 + 0.75 * shade;
+            float ring = gRingOn * exp(-10.0 * (r - gRing) * (r - gRing));
+            // Satin: a broad sheen that slides over the folds, brightest where the silk turns away.
+            float lit = 0.5 + 0.5 * dot(n, mix(key, vec3(0.0, 0.0, -1.0), gFly));
+            vec3 hv = normalize(key - rd);
+            float sheen = pow(max(dot(n, hv), 0.0), 9.0);
+            float turnAway = pow(1.0 - ndv, 2.5);
+            s.a *= 1.0 + 0.9 * gFly;
+            float cave = mix(smoothstep(-0.2, 1.0, r / gBall), 1.0, gFly);
+            vec3 c = s.rgb * (0.30 + 1.25 * lit) * (1.0 + 0.9 * gFly) * (0.25 + 0.85 * cave);
+            c += (0.35 * s.rgb + 0.25 * ink(0.30)) * (sheen * 0.9 + 0.7 * turnAway * lit);
+            c += ink(0.30 + 0.12 * ndv) * s.a * (0.10 + 0.25 * lit * shade + 0.75 * gHat * (0.3 + turnAway) + 1.2 * ring);
+            c += ink(0.55) * ring * 0.7;
+            c += gFly * (0.45 * turnAway + 0.25 * bass * s.a) * ink(side > 0.0 ? 0.12 : 0.40);
+            c = mix(c, ink(0.30) * (0.20 + 0.45 * lit * shade + 0.7 * gHat + ring), 0.8 * stitch);
+            // The hem.
+            float hem = smoothstep(0.020 + wide, 0.006, lift) * (1.0 - gFly);
+            c = mix(c, ink(0.30) * (0.35 + 0.5 * lit + 0.6 * gHat + ring), 0.85 * hem);
+            // The light at the heart of it, through the folds.
+            c += ink(0.92) * exp(-3.4 * r) * (0.8 + 1.4 * bass) * (1.0 - gFly);
+            float fog = exp(-(0.01 + 0.20 * gFly) * t * 1.0);
+            col += see * c * fog;
+            col += see * (1.0 - fog) * ink(0.90) * 0.16;
+            see = 0.0;
             break;
         }
-        tt += max(d * 0.8, eps);
+        halo += exp(-14.0 * max(f.w, 0.0)) * 0.012;
+        t += max(f.w * 0.92, 0.35 * wide + 0.0015);
     }
 
-    float fogK = 0.055;
-    vec3 fogCol = ckFog(rd, hue, swell);
-    vec3 col = fogCol;
-
-    if (hitT > 0.0) {
-        vec3 p = ro + rd * hitT;
-        vec3 n = chrysNormal(p, max(0.0015, 0.0012 * hitT));
-        fld = chrysField(p);
-        float ao = clamp(1.0 - used / max(uSteps, 1.0) * 1.2, 0.25, 1.0);
-        vec3 surf;
-        if (fld.mat > 0.5) {
-            surf = ckFlowerShade(p, n, rd, hue, ao, fld);
-        } else {
-            vec3 q = ckFold(p);
-            float ndv = clamp(dot(n, -rd), 0.0, 1.0);
-            float fres = pow(1.0 - ndv, 3.0);
-            float halfW = gR * tan(0.5 * gSeg);
-            // Ground: a deep jewel gradient across the face, as the flat style's wedge.
-            float across = clamp(q.y / max(halfW, 0.01), 0.0, 1.0);
-            surf = mix(pal(hue + 0.5) * 0.04, pal(hue + 0.62) * 0.09, across);
-            surf *= 0.8 + 0.2 * cos(across * 3.0);
-            surf += fogCol * fres * 1.2;
-
-            // One bounce: the silvered glass shows the bouquet again. Skipped on
-            // the low Detail path, bounded by its own constant and by Detail.
-            if (uSteps >= 56.0) {
-                vec3 rr2 = reflect(rd, n);
-                vec3 ro2 = p + n * 0.02;
-                float t2 = 0.02;
-                float hit2 = -1.0;
-                float cap = uSteps * 0.4;
-                for (int i = 0; i < CK_REFL_STEPS; i++) {
-                    if (float(i) >= cap) break;
-                    if (t2 > CK_REFL_FAR) break;
-                    fld = chrysField(ro2 + rr2 * t2);
-                    float d = fld.d;
-                    float eps = 0.0015 * t2 + 0.001;
-                    if (d < eps) {
-                        hit2 = t2;
-                        break;
-                    }
-                    t2 += max(d * 0.8, eps);
-                }
-                vec3 refl = ckFog(rr2, hue, swell);
-                if (hit2 > 0.0) {
-                    vec3 p2 = ro2 + rr2 * hit2;
-                    fld = chrysField(p2);
-                    if (fld.mat > 0.5) {
-                        // Cheap: no second normal; the flower is lit as if face-on.
-                        refl = mix(ckFlowerShade(p2, -rr2, rr2, hue, 0.8, fld), refl, 1.0 - exp(-(hit2 + hitT) * fogK));
-                    } else {
-                        refl = mix(pal(hue + 0.55) * 0.05, refl, 1.0 - exp(-(hit2 + hitT) * fogK));
-                    }
-                }
-                surf += refl * (0.45 + 0.4 * fres);
-            }
-
-            // Mirror seams: a thin line along each corner, its glint sliding down the tube.
-            float px = hitT * 2.0 / (max(uCamFocal, 0.1) * uResolution.y);
-            float seam = 1.0 - smoothstep(0.0, 0.03 + 1.5 * px, abs(halfW - q.y));
-            float glintAt = fract(t * 0.07 + 0.8 * clamp(sndLevel(SND_MID_HIGH_ATT), 0.0, 1.0));
-            float zg = gEye.z + 2.0 + 20.0 * glintAt;
-            float glintD = (p.z - zg) * 0.6;
-            float glint = exp(-glintD * glintD);
-            surf += pal(hue + 0.15) * seam * (0.12 + 0.9 * glint);
-        }
-        col = mix(surf, fogCol, 1.0 - exp(-hitT * fogK));
+    if (see > 0.03) {
+        // The pavilion: an egg about it all, cut from the same crystal.
+        vec3 R = vec3(6.2, 3.1, 6.2) * (1.0 + 0.25 * uBackLayer);
+        vec3 c0 = vec3(0.0, 1.0, 0.0);
+        vec3 o = (ro - c0) / R, dd = rd / R;
+        float A = dot(dd, dd), b = dot(o, dd), C = dot(o, o) - 1.0;
+        float tw = (-b + sqrt(max(b * b - A * C, 0.0))) / A;
+        vec3 p = ro + rd * tw;
+        vec3 n = -normalize((p - c0) / (R * R));
+        float ndv = max(-dot(n, rd), 0.12);
+        // Every point looks up the crystal where its own spoke from the heart leaves a ball in it: so the rosettes stand
+        // round the bloom in full symmetry. The cloth hangs in folds of the same waves.
+        float k = 14.0 * exp2(-0.5 * uBackLayer);
+        vec3 q = gTurn * p / length(p) * k;
+        vec3 a = cos(q) * cos(gSwing * q.yzx);
+        float fall = a.x + a.y + a.z;
+        q = normalize(q + gTurn * rd * 0.05 * fall / (0.4 + ndv)) * k;
+        vec4 s = silk(q, px * tw * k / (length(p) * ndv), 0.52);
+        s.rgb *= 0.55 + 0.35 * fall;
+        float r = length(p);
+        float ring = gRingOn * exp(-3.0 * (r - gRing) * (r - gRing));
+        float under = exp(-0.55 * dot(p.xz, p.xz)) * step(p.y, 0.0);
+        vec3 c = s.rgb * (0.30 + 0.35 * smoothstep(-2.0, 3.0, p.y));
+        c += ink(0.60) * s.a * (0.16 + 0.8 * ring + 0.2 * gHat);
+        c += (ink(0.92) * 0.35 + s.rgb) * under * (0.4 + bass);
+        c += ink(0.55) * ring * 0.35;
+        col += see * c * mix(1.0, 0.4, gFly);
     }
-
-    col *= 0.85 + 0.15 * swell;
-    col *= 0.75 + 0.25 * (1.0 - smoothstep(0.5, 2.0, length(uv)));
-    fragColor = vec4(grade(col), 1.0);
+    col += halo * ink(0.95) * (0.3 + bass);
+    // The way out, far down the axis.
+    float off = acos(clamp(-rd.z, -1.0, 1.0));
+    col += gFly * mix(ink(0.30), ink(0.92), smoothstep(0.0, 0.3, off)) * (0.9 * exp(-14.0 * off) + 0.16 * exp(-3.0 * off)) * (0.7 + 0.8 * bass);
+    col *= 0.6 + 0.4 * clamp(uIntensity, 0.0, 2.0);
+    // A soft shoulder: light gathers and never clips.
+    col = max(mix(vec3(dot(col, vec3(0.299, 0.587, 0.114))), col, 1.15), 0.0) * 1.35;
+    col = col / (1.0 + 0.55 * max(col.r, max(col.g, col.b)));
+    fragColor = vec4(grade(col * 1.25), 1.0);
 }

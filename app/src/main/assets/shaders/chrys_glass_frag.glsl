@@ -13,444 +13,379 @@ out vec4 fragColor;
 //#include lib_scene_grade
 //#include lib_chrys
 
-// Chrysanthemum Glass: the rose window, now a cathedral you walk down. The
-// 2D style was one window seen face on: the flower cut into panes of
-// coloured glass held in black lead, six rings of petals (6, 6, 12, 12, 24,
-// 24, the counts a glazier would pick) over polar lozenges, a round boss and
-// a stone border pierced with round foils, the light strongest in the middle
-// as if the sun stood right behind it. Here that same window is glazed into
-// every bay of an endless Gothic nave, one in each side wall, set back in a
-// deep round embrasure. Half-round piers stand between the bays and carry
-// pointed transverse ribs over a pointed barrel vault.
+// Chrysanthemum Glass: a rose window that goes on for ever, and the coloured light it throws down a hall.
 //
-// The sun stands outside the left wall. Its light comes through the left
-// windows and lays each one's flower on the floor and the far wall as a pool
-// of coloured light (the window pattern projected along the sun, lead shadows
-// and all), and it draws coloured shafts through the dust of the nave. The
-// right windows glow dimmer, lit by the sky. Far down the nave, at infinity,
-// a great west rose turns very slowly in the haze: the 2D window itself,
-// always straight ahead down the travel axis, so the flight has a goal.
-//
-// ---- the camera -------------------------------------------------------------
-//
-// The shared rig, camFly: the eye rides the path down +z, held inside the
-// nave (|x| < width - 1, above the floor, below the vault). Every z term has a
-// period dividing 1024: the bays (8), each window's hash (128 windows a side
-// per 1024), the floor flags and wall courses (1 unit) and the dust (16 / k).
-// So the eye is rebased by mod 1024, which divides the rig's 8192 wrap and
-// keeps highp z precise far down the travel.
+// FRACTAL: Ford's circles, the Farey sequence drawn. Over every fraction p/q on a line stands a circle 1/(q*q) wide;
+// none of them ever cross, and between any two that touch stands the one of the fraction between them. Bent round a ring
+// they are the tracery of a rose window: each great pane is a whole number, the ones between it the halves, the thirds,
+// the fifths, down to the rim. The ring's inner edge is the rim of the next rose, so there is no last one, and in
+// every pane hangs a small rose of its own. Along the vault the same circles stand straight, as arcades.
+// A point finds its pane by the modular group's two moves, a step aside and a turn inside out, eight times at most.
 //
 // ---- audio ------------------------------------------------------------------
 //
-// As in 2D, pitch moves the colour. uKeyHue (the detected key, eased round
-// the hue circle) WALKS every pane of every window together as the harmony
-// moves, gated by uKeyStrength. Each pitch change (SND_HELD_NOTE_CHANGE) sends
-// a hue ripple out from each boss to its border as the envelope decays, so a
-// melody leaves rings turning colour all down the nave, and the coloured
-// pools on the floor follow it. Spectral presence (sndSpectrum(0.80)) swings
-// the sun a little, which tilts the shafts and slides the pools. Brightness
-// follows SND_INTENSITY only: hits never light the glass.
-// Knobs: k0 PULSE the ripple, k1 TEXTURE the streaks in the glass, k2 FLOW
-// the dust in the shafts, k3 TONE the hue, k4 BUILD the sun, k5 SPACE the
-// nave's width.
+//   beat         clockwork: the rings turn against each other, one pane to a beat, and settle
+//   bass         the sun behind the window
+//   kick         the lead swells and lights up in a ring that runs outward through every rose
+//   snare        the small roses spin half a pane
+//   notes        each fraction has a note, and its panes blaze while it sounds
+//   mids         swing the shafts of light
+//   hats         glints on the lead
+//   build        a second rose is born at the window's edge and draws in, a stage to a bar; the tracery winds up
+//   drop         the wall swells and closes round us: a globe of glass, a rose at either pole, and we hang inside
 //
-// ---- macros -----------------------------------------------------------------
+// ---- controls ---------------------------------------------------------------
 //
-// Kept from 2D. Speed: uTime (already Speed-integrated) turns the west rose.
-// Complexity: uMorph adds up to two more petal rings. Chaos: uTurbulence +
-// uWarp warp the lead into hand-cut, uneven panes; uTwist curls the petal
-// rings into a pinwheel. Energy: uIntensity scales the pitch ripple. Colour:
-// pal() for every pane, pool, shaft and spill (lead and stone are fixed).
-// Symmetry: uSymmetry is the glazier's base count. Detail: uSteps.
+//   PULSE Sunbursts, TEXTURE Small roses, FLOW Clockwork, TONE Glass, BUILD Second rose, SPACE Hall
 //
-// ---- why the estimate is safe ----------------------------------------------
+// Speed runs the clocks. Complexity (Morph) winds the tracery, Warp ripples the glass, Turbulence stains it, Intensity
+// the light. Spawn sets a third generation of roses in the panes, Fractal more fractions, Front layer the lead,
+// Back layer the arcades, Detail (steps) the shafts.
 //
-// The nave's air is the intersection of two circles (the pointed vault, an
-// exact distance to each, with y clamped up to the springing line so below
-// it they become the two straight walls; clamping keeps it 1-Lipschitz) and
-// the half-space above the floor. The window embrasures are exact capped
-// cylinders unioned into the air. The piers are exact vertical cylinders and
-// the ribs are tubes round the vault's own level set, 1-Lipschitz because the
-// vault term is. The bay fold uses |z - nearest pier| and z - window centre,
-// both continuous across the fold (the embrasure is far from the fold plane,
-// so its two sides agree there). min and max of bounds are bounds, so the
-// march never overshoots. A sphere round the eye is carved out of everything.
-// The lead, the panes and the light pools are shading only, never geometry.
-//
-// Budget: 96-step ceiling broken on uSteps, 4-tap normals, one AO tap, one
-// full window evaluation per glass or lit pixel (the pools reuse it), and ten
-// shaft samples that read a cheap pane tint, never the full window.
+// Written from the number theory; no code was taken from any shader.
 
-#define CG_MAX_STEPS 96
-#define CG_FAR 48.0
-#define CG_TAU 6.2831853
-/** Bay length along z: a pier, then a window, every 8 units (divides 1024). */
-#define CG_BAY 8.0
-#define CG_ZWRAP 1024.0
-/** Windows per side per 1024 units of z. */
-#define CG_WINDOWS 128.0
-#define CG_FLOOR -2.4
-/** Where the walls stop and the vault springs. */
-#define CG_SPRING 2.8
-/** Radius of each of the vault's two arcs; larger than the half-width, so the vault is pointed. */
-#define CG_VAULT_R 6.0
-#define CG_WIN_Y 0.8
-#define CG_WIN_R 1.6
-/** How deep each window sits in its embrasure. */
-#define CG_DEPTH 0.35
-#define CG_PIER 0.42
-#define CG_RIB 0.2
-#define CG_BUBBLE 0.6
-#define CG_SHAFT_STEPS 10
-/** The 2D window's radius in its own units: the panes end here. */
-#define RW_WINDOW 0.9
-#define RW_LEAD 0.0065
+#define RG_TAU 6.2831853
+#define RG_INKS 16
+#define RG_SHAFTS 9
 
-/** Half-width of the nave (k5 SPACE). */
-float gW;
-/** The eye, z rebased into 0..1024. */
-vec3 gEye;
-// The window's per-frame state, set once in main.
-float gRings;
-float gBase;
-float gChaos;
-float gPitch;
+vec3 gInks[RG_INKS];
 float gHue;
-float gRipple;
-float gStreak;
-/** Twist's sweep of the window's petals. */
-float gCurl;
+float gBeats;
+float gSpin2;
+float gFine;     // how much of the small roses shows
+float gLeadW;
+float gRing;
+float gRingOn;
+float gThird;
+int gFolds;
+float gStain;
+float gNotes;
 
-// ---- the window ---------------------------------------------------------------
+float rgSat(float x) { return clamp(x, 0.0, 1.0); }
+vec2 rgDiv(vec2 a, vec2 b) { return vec2(a.x * b.x + a.y * b.y, a.y * b.x - a.x * b.y) / max(dot(b, b), 1e-6); }
 
-vec3 glassCol(float h) {
-    vec3 g = pal(h);
-    return g * g * 1.25 + 0.04;
+void rgMix() {
+    for (int i = 0; i < RG_INKS; i++) {
+        float t = float(i) / float(RG_INKS);
+        float h = gHue + 0.09 * sin(RG_TAU * 2.0 * t) + 0.42 * smoothstep(0.42, 0.52, t) * smoothstep(1.0, 0.92, t) - 0.20 * smoothstep(0.72, 0.80, t) * smoothstep(1.0, 0.92, t);
+        vec3 c = 0.5 + 0.5 * cos(RG_TAU * (vec3(0.0, 0.34, 0.67) + h));
+        c = mix(c, c * c * (3.0 - 2.0 * c), 0.9);
+        gInks[i] = mix(c, pal(h), mix(0.25, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+    }
 }
 
-/**
- * The 2D rose window at `p` (its own units, the panes inside r = 0.9, the
- * stone border with its foils out to 0.9), for window `wid`. `aa` is the
- * pixel's footprint in those units: lines never go thinner than it and the
- * fine streaks and bubbles fade before they alias. Returns the colour of the
- * light through the glass, before the sun's strength is applied.
- */
-vec3 roseGlass(vec2 p, float wid, float aa) {
-    float r = length(p);
-    float ang = atan(p.y, p.x);
-    // The default pane: polar lozenges behind the petals.
-    float sector = CHRYS_TAU / 48.0;
-    float band = 0.09;
-    float la = (ang / sector - floor(ang / sector) - 0.5) * sector * r;
-    float lr = (fract(r / band) - 0.5) * band;
-    vec2 pane = vec2(0.0, floor(ang / sector) + 48.0 * floor(r / band));
-    float paneT = r / RW_WINDOW;
-    float lead = min(abs(abs(la) - 0.5 * sector * r), abs(abs(lr) - 0.5 * band));
+vec3 rgInk(float t) {
+    t = fract(t) * float(RG_INKS);
+    int i = int(t);
+    return mix(gInks[i % RG_INKS], gInks[(i + 1) % RG_INKS], t - float(i));
+}
 
-    // A pane laid on top hides the lead of the panes beneath it.
-    vec2 pc = p + gChaos * 0.025 * (vec2(chrysNoise(p * 6.0), chrysNoise(p * 6.0 + 9.0)) - 0.5);
-    for (int i = 7; i >= 0; i--) {
-        float k = float(i);
-        if (k >= gRings) continue;
-        float f = k * 5.0 / (gRings - 1.0);
-        float count = gBase * pow(2.0, floor(f * 0.5));
-        float tipR = 0.2 + 0.124 * f;
-        float len = 0.16 + 0.05 * f;
-        vec2 q = chrysTurn(chrysRingOffset(k, count)) * pc;
-        vec4 pet = chrysPetal(q, count, tipR - len, len, 0.62, gCurl, 0.45, 0.7);
-        if (pet.x < 0.0) {
-            pane = vec2(k + 1.0, mod(pet.w, count));
-            paneT = k / (gRings - 1.0);
-            lead = abs(pet.x);
-        } else {
-            lead = min(lead, pet.x);
-        }
+/** What a place in the window holds: glass (its light), the lead's height 0..1, how brightly the lead burns. */
+struct Pane {
+    vec3 glass;
+    float lead;
+    float burn;
+};
+
+/** z = x + iy of the half plane carried into the modular group's home region; the fraction p/q whose circle it met. */
+void rgFold(inout vec2 z, out vec2 pq, int n) {
+    vec2 a = vec2(1.0, 0.0), b = vec2(0.0, 1.0);
+    for (int i = 0; i < 10; i++) {
+        float s = floor(z.x + 0.5);
+        z.x -= s;
+        a -= s * b;
+        float m = dot(z, z);
+        if (m >= 1.0 || i >= n) break;
+        z = vec2(-z.x, z.y) / m;
+        vec2 t = a;
+        a = -b;
+        b = t;
     }
-    // The boss.
-    if (r < 0.09) {
-        pane = vec2(9.0, floor(mod(ang / (CHRYS_TAU / 6.0) + 6.0, 6.0)));
-        paneT = 0.0;
-        lead = min(abs(r - 0.09), r < 0.035 ? 0.035 - r : 1.0);
+    float sg = b.x < 0.0 ? -1.0 : 1.0;
+    pq = vec2(-b.y * sg, max(abs(b.x), 1.0));
+}
+
+/** The tracery at z (one ring or one arcade, 0 < y < 1), `turn` panes round, a unit of z being `unit` wide; px a pixel. */
+Pane rgPane(vec2 z, float turn, float id, float unit, float px, float wave, bool rough) {
+    Pane o;
+    vec2 z0 = z;
+    vec2 pq;
+    rgFold(z, pq, gFolds);
+    float scale = z0.y / max(z.y, 1e-4) * unit;
+    float d = abs(z.y - 1.0) * scale;
+    float p = mod(pq.x, turn), q = pq.y;
+    float seed = p * 5.0 + q * 3.0 + id * 7.0;
+    float note = sndChroma(mod(p * 7.0 + q * 2.0 + id * 5.0, 12.0));
+    note = note * note * gNotes;
+    float tone = 0.22 * id + 0.11 * q;
+    bool inPane = z.y > 1.0;
+    float ringHere = gRingOn * exp(-9.0 * wave * wave);
+    float w1 = gLeadW * min(unit * (0.014 + 0.018 / q), 0.020) * (1.0 + 0.9 * ringHere);
+    // The ring's own edges.
+    float edge = min(z0.y, 1.0 - z0.y) * unit;
+    if (rough) {
+        float open = smoothstep(0.0, 0.05 * unit, d);
+        o.glass = rgInk(tone + (inPane ? 0.0 : 0.5)) * (inPane ? 0.45 + 1.5 * note : 0.12) * open;
+        o.lead = 0.0;
+        o.burn = 0.0;
+        return o;
+    }
+    float lead = 0.0;
+    vec3 g;
+    if (inPane) {
+        // The small rose: the pane's own disc, ringed the same way.
+        float rad = 0.5 / (q * q);
+        vec2 c = (z0 - vec2(pq.x / q, rad)) / rad;
+        float r2 = max(length(c), 1e-4);
+        float m = 5.0 + mod(floor(seed), 4.0);
+        float y = -log(r2) * m / RG_TAU;
+        float lev = floor(y);
+        vec2 s = vec2(atan(c.x, -c.y) / RG_TAU * m + (mod(lev, 2.0) * 2.0 - 1.0) * gSpin2, y - lev);
+        float u2 = r2 * rad * RG_TAU / m * unit;
+        vec2 s0 = s;
+        vec2 pq2;
+        rgFold(s, pq2, gFolds - 3);
+        float sc2 = s0.y / max(s.y, 1e-4) * u2;
+        float d2 = abs(s.y - 1.0) * sc2;
+        float seen = gFine * smoothstep(1.5, 7.0, u2 / px);
+        float w2 = min(0.030 * u2, 0.010) * gLeadW + 0.35 * px;
+        bool in2 = s.y > 1.0;
+        // Panes within: bands that all touch where the circle touches the rim.
+        float bnd = log2(max(s.y, 1.0));
+        float hoop = fract(1.5 * bnd - 0.5 * gBeats);
+        vec3 a = rgInk(tone + 0.05 + 0.06 * pq2.y + 0.04 * lev);
+        vec3 b = rgInk(tone + 0.45 + 0.05 * lev);
+        vec3 small = in2 ? mix(a, b, 0.75 * smoothstep(0.55, 0.75, hoop) * smoothstep(1.0, 0.85, hoop)) * (0.75 + 0.35 * cos(RG_TAU * s.x))
+                         : rgInk(tone + 0.62) * (0.35 + 0.5 * smoothstep(0.86, 1.0, length(s)));
+        if (gThird > 0.0 && in2) small = mix(small, b * 1.3, gThird * smoothstep(0.12, 0.04, abs(length(vec2(s.x, s.y - 1.55)) - 0.32)));
+        // Far off the small rose is one colour, brighter to its middle.
+        vec3 plain = mix(a, b, 0.25 + 0.35 * sin(5.0 * r2 + id)) * (1.05 - 0.5 * r2);
+        g = mix(plain, small, seen);
+        g *= 0.40 + 0.35 * (1.0 - r2 * r2) + 2.3 * note;
+        lead = max(lead, seen * smoothstep(1.0, 0.0, d2 / w2) * 0.65);
+        lead = max(lead, seen * smoothstep(1.0, 0.0, min(s0.y, 1.0 - s0.y) * u2 / w2) * 0.6);
     } else {
-        lead = min(lead, abs(r - 0.09));
+        // Between three circles: dark glass, a jewel in the corner, and the straight lines of that geometry.
+        float jewel = length(vec2(abs(z.x) - 0.5, z.y - 0.8660254));
+        g = mix(rgInk(tone + 0.58) * 0.22, rgInk(tone + 0.78) * 1.1, smoothstep(0.115, 0.085, jewel) * smoothstep(1.0, 4.0, scale / px));
+        // Seen close, the jewel is a three leaved flower in rings.
+        vec2 jv = vec2(abs(z.x) - 0.5, z.y - 0.8660254);
+        float leaf = jewel / 0.115 / (0.72 + 0.28 * cos(3.0 * atan(jv.x, jv.y) + 3.0 * gSpin2));
+        float ringJ = fract(2.5 * leaf - 0.5 * gBeats);
+        vec3 bloom = mix(rgInk(tone + 0.78) * 1.1, rgInk(tone + 0.20 + 0.1 * floor(2.5 * leaf)), smoothstep(0.35, 0.5, ringJ) * smoothstep(1.0, 0.85, ringJ));
+        g = mix(g, bloom * (1.15 - 0.4 * leaf), smoothstep(0.115, 0.085, jewel) * gFine * smoothstep(0.03, 0.12, scale / unit) * smoothstep(8.0, 30.0, scale / px));
+        g += rgInk(tone + 0.78) * 0.45 * exp(-24.0 * max(jewel - 0.1, 0.0)) * (0.5 + note);
+        lead = max(lead, 0.7 * smoothstep(1.0, 0.0, (0.5 - abs(z.x)) * scale / (0.5 * w1)) * smoothstep(1.0, 4.0, scale / px));
+        lead = max(lead, 0.7 * smoothstep(1.0, 0.0, abs(jewel - 0.115) * scale / (0.4 * w1)) * smoothstep(1.0, 4.0, scale / px));
     }
-
-    // Hue: the pane's own hash (and its window's), the key walk, and the
-    // pitch ripple travelling outward as the envelope decays.
-    float front = 1.0 - gPitch;
-    float rx = (paneT - front) * 4.0;
-    float ripple = exp(-rx * rx) * sqrt(max(chrysBump(gPitch), 0.0));
-    float h = gHue + 0.38 * chrysHash(pane * vec2(1.7, 3.1) + wid * vec2(0.61, 0.37)) + gRipple * ripple;
-    vec3 glass = glassCol(h);
-    float seed = chrysHash(pane + 11.0 + wid);
-    vec2 sp = chrysTurn(seed * CHRYS_TAU) * p;
-    // Hand-blown streaks and seed bubbles, faded out before they alias.
-    float fine = 1.0 - smoothstep(0.004, 0.02, aa);
-    float streak = 1.0 - gStreak * fine + gStreak * fine * motionNoise(sp * vec2(46.0, 5.0));
-    float bubbles = step(0.985, chrysHash(floor(sp * 140.0))) * (1.0 - smoothstep(0.002, 0.006, aa));
-    float sun = 0.5 + 0.5 * exp(-r * 1.8);
-    vec3 col = glass * streak * sun + vec3(0.06) * bubbles * sun;
-
-    // Lead came: dark, with a dull highlight down its middle. Thinner than
-    // a pixel, it covers only its share of the pixel.
-    float lw = RW_LEAD;
-    float cover = min(1.0, 2.0 * lw / max(aa, 1e-4));
-    float lm = (1.0 - smoothstep(lw - aa, lw + aa, lead)) * cover;
-    vec3 leadCol = vec3(0.02, 0.02, 0.025) + vec3(0.03) * (1.0 - smoothstep(0.0, lw, lead));
-    col = mix(col, leadCol, lm);
-
-    // Stone border with round foils.
-    if (r > 0.84) {
-        float fs = CHRYS_TAU / 30.0;
-        float fa = (fract(ang / fs) - 0.5) * fs;
-        vec2 fq = vec2(r - 0.87, fa * 0.87);
-        float foil = length(fq) - 0.018;
-        float fid = floor(ang / fs);
-        vec3 fglass = glassCol(gHue + 0.5 + 0.2 * chrysHash1(fid + wid)) * 0.8;
-        float stoneShade = 0.05 + 0.03 * smoothstep(0.84, 0.87, r) * (1.0 - smoothstep(0.87, 0.9, r));
-        vec3 stoneCol = vec3(stoneShade * 1.1, stoneShade, stoneShade * 0.85);
-        vec3 border = mix(stoneCol, fglass, 1.0 - smoothstep(-aa, aa, foil));
-        border = mix(border, leadCol, (1.0 - smoothstep(lw - aa, lw + aa, abs(foil))) * cover);
-        col = mix(col, border, smoothstep(0.84 - aa, 0.84 + aa, r));
-    }
-    col *= 1.0 - 0.7 * smoothstep(RW_WINDOW - 0.01, RW_WINDOW, r);
-    return col;
-}
-
-/**
- * A cheap stand-in for roseGlass for the shafts, which read the window ten
- * times a pixel: the same ring counts and pane hues by band and sector, no
- * petals and no lead. Through dust nobody can see the difference.
- */
-vec3 roseTint(vec2 p, float wid) {
-    float r = length(p);
-    if (r > 0.84) return vec3(0.0);
-    float ang = atan(p.y, p.x);
-    float ring = min(floor(r * 8.0), 7.0);
-    float count = gBase * pow(2.0, floor(ring * 0.5));
-    float sid = mod(floor(ang / (CHRYS_TAU / count)), count);
-    float h = gHue + 0.38 * chrysHash(vec2(ring + 1.0, sid) * vec2(1.7, 3.1) + wid * vec2(0.61, 0.37));
-    return glassCol(h) * (0.5 + 0.5 * exp(-r * 1.8)) * 0.85;
-}
-
-// ---- the nave -------------------------------------------------------------------
-
-/** The vault and walls as one air term: negative in the nave, 0 on the stone. */
-float vaultAir(vec3 p) {
-    float ax = abs(p.x);
-    // The farther arc's centre is across the nave: its circle is the near wall's.
-    float off = CG_VAULT_R - gW;
-    return length(vec2(ax + off, max(p.y, CG_SPRING) - CG_SPRING)) - CG_VAULT_R;
-}
-
-/** The style's world at p: its distance, and in `found` what is there (the stone and the window's embrasure only: no slots). */
-float mapAt(vec3 p, inout ChrysHit found) {
-    float ax = abs(p.x);
-    float zb = mod(p.z, CG_BAY);
-    // Distance along z to the nearest pier plane, and offset from the window centre.
-    float zp = min(zb, CG_BAY - zb);
-    float zw = zb - 0.5 * CG_BAY;
-
-    float vault = vaultAir(p);
-    float air = max(vault, CG_FLOOR - p.y);
-    // The window embrasure: a capped cylinder across the nave, its caps the glass.
-    float rho = length(vec2(p.y - CG_WIN_Y, zw));
-    vec2 dd = vec2(rho - CG_WIN_R, ax - (gW + CG_DEPTH));
-    float cyl = min(max(dd.x, dd.y), 0.0) + length(max(dd, 0.0));
-    air = min(air, cyl);
-    float d = -air;
-
-    float pier = length(vec2(ax - gW, zp)) - CG_PIER;
-    float rib = length(vec2(vault, zp)) - CG_RIB;
-    d = min(d, min(pier, rib));
-    return max(d, CG_BUBBLE - length(p - gEye));
-}
-
-/** The style's world at p as a hit, for lib_chrys_field. */
-ChrysHit chrysMap(vec3 p) {
-    ChrysHit h = chrysHit(0.0);
-    float d = mapAt(p, h);
-    h.d = d;
-    return h;
-}
-
-//#include lib_chrys_field
-
-/** Window id on the side `side` (-1 left, +1 right) for the bay holding z. */
-float windowId(float z, float side) {
-    return mod(floor(z / CG_BAY), CG_WINDOWS) * 2.0 + (side > 0.0 ? 1.0 : 0.0);
-}
-
-/** Where the sun's ray from `p` crosses the left glass plane, in window units (r 0.9 at the edge); w is the id. */
-vec3 sunWindow(vec3 p, vec3 L) {
-    float tt = (-(gW + CG_DEPTH) - p.x) / L.x;
-    vec3 q = p + L * tt;
-    float qzw = mod(q.z, CG_BAY) - 0.5 * CG_BAY;
-    return vec3(vec2(qzw, q.y - CG_WIN_Y) * (RW_WINDOW / CG_WIN_R), windowId(q.z, -1.0));
-}
-
-/** What a fully hazed ray sees: the dark nave air and, far ahead, the west rose. */
-vec3 farColour(vec3 rd, vec3 fogCol, float light, float pxTan) {
-    vec3 col = fogCol;
-    if (rd.z > 0.05) {
-        vec2 e = rd.xy / rd.z - vec2(0.0, 0.05);
-        float er = length(e);
-        col += pal(gHue + 0.15) * 0.06 * exp(-er * 7.0) * light;
-        float sc = RW_WINDOW / 0.14;
-        vec2 lp = chrysTurn(uTime * 0.004) * e * sc;
-        if (length(lp) < RW_WINDOW + 0.02) {
-            col += roseGlass(lp, 300.0, max(pxTan * sc * 1.25, 0.002)) * 0.7 * light;
-        }
-    }
-    return col;
+    // Old glass: streaks and seeds.
+    float st = sin(9.0 * z0.x + 4.0 * sin(5.0 * z0.y + seed)) * sin(7.0 * z0.y + 3.0 * sin(6.0 * z0.x));
+    g *= 1.0 + (0.22 + 0.5 * gStain) * st;
+    // Past the finest fraction drawn, the glass is dark and the lead closes up.
+    lead = max(lead, smoothstep(1.0, 0.0, d / (w1 + 0.4 * px)));
+    lead = max(lead, smoothstep(1.0, 0.0, edge / (1.6 * w1 + 0.4 * px)));
+    float size = inPane ? 2.0 * unit / (q * q) : scale;
+    lead = max(lead, smoothstep(2.5, 0.5, size / px) * 0.6);
+    o.glass = g * (1.0 - smoothstep(0.15, 0.7, lead));
+    o.lead = sqrt(rgSat(lead));
+    o.burn = ringHere + 0.6 * note * (inPane ? 1.0 : 0.0);
+    return o;
 }
 
 void main() {
-    ChrysHit fld = chrysHit(0.0);
-    vec2 uv = view();
-    // The normalization shell (lib_chrys): every variable from its driver, mapped to its range here, once.
-    ChrysIn N = chrysIn();
-    gW = chrysSpan(N.reach, mix(3.7, 4.5, 0.5), 3.7, 4.5);
-    gChaos = chrysSpan(N.chaos, 0.0, 0.0, 2.0);
-    gRings = 6.0 + floor(chrysSpan(N.rings, 0.0, 0.0, 2.0) + 0.5);
-    gCurl = chrysSpan(N.curl, 0.0, -1.0, 1.0);
-    float rippleK = chrysSpan(N.emit, 1.0, 0.5, 1.5);
-    gStreak = chrysSpan(N.width, 0.18 * (0.4 + 1.2 * 0.5), 0.18 * 0.4, 0.18 * 1.6);
-    float sunK = chrysSpan(N.glow, 0.8 + 0.4 * 0.5, 0.8, 1.2);
-    float driftRate = chrysSpan(N.spin, 0.1 + 0.3 * 0.5, 0.1, 0.4);
-    float shaftK = chrysSpan(N.sway, 0.6 + 0.8 * 0.5, 0.6, 1.4);
-    float hueShift = chrysSpan(N.tone, 0.0, -0.1, 0.1);
+    vec2 uv = growBirths2(view());
+    float k0 = rgSat(uKnob[0]), k1 = rgSat(uKnob[1]), k2 = rgSat(uKnob[2]);
+    float k3 = rgSat(uKnob[3]), k4 = rgSat(uKnob[4]), k5 = rgSat(uKnob[5]);
+    float kick = rgSat(sndShaped(SND_KICK_ENV));
+    float snare = rgSat(sndShaped(SND_SNARE_ENV));
+    float hat = rgSat(0.7 * sndShaped(SND_HAT_ENV) + 0.35 * sndLevel(SND_TREBLE_ATT));
+    float bass = clamp(sndLevel(SND_BASS_ATT), 0.0, 1.2);
+    float mids = clamp(sndLevel(SND_MID_ATT), 0.0, 1.2);
+    float bt = uSoundTimeSped.x, mt = uSoundTimeSped.y;
+    float drop = SND_IN_DROP;
+    float climb = 5.0 - abs(mod(SND_CLIMB, 10.0) - 5.0);
+    float bars = SND_BAR_COUNT + smoothstep(0.0, 0.7, rgSat(SND_BAR_PHASE));
+    float beatEase = smoothstep(0.0, 0.55, rgSat(SND_BEAT_PHASE));
 
-    vec3 ro;
-    vec3 rd;
-    camFly(uv, ro, rd);
-    // Every z term tiles with a period dividing 1024, so this shift is
-    // invisible and exact (power of two); see the header.
-    ro.z = mod(ro.z, CG_ZWRAP);
-    // Held inside the nave whatever the rig's wander does.
-    ro.x = clamp(ro.x, -(gW - 1.0), gW - 1.0);
-    ro.y = clamp(ro.y, CG_FLOOR + 0.9, CG_SPRING + 1.5);
-    // Grow and layers (lib_grow) measure from the eye in the frame the world is read in.
-    growEye(ro);
-    gEye = ro;
+    gHue = 0.02 + 0.9 * (k3 - 0.5) + 0.009 * mt + 0.17 * SND_SECTION_GLIDE + 0.045 * climb + 0.30 * drop;
+    rgMix();
+    gBeats = mod(SND_BEAT_COUNT, 5040.0) + beatEase;
+    gSpin2 = 0.5 * snare * 2.0 * k0 + 0.10 * mt;
+    gFine = rgSat(2.0 * k1);
+    gLeadW = (1.25 - 0.45 * k1) * (1.0 + 0.4 * uFrontLayer);
+    gRing = -2.2 + 3.6 * (1.0 - kick);
+    gRingOn = smoothstep(0.02, 0.4, kick) * 2.0 * k0;
+    gThird = clamp(uSpawn, 0.0, 1.0);
+    gFolds = uSteps < 60.0 ? 6 : (uFractal > 0.4 ? 9 : 8);
+    gStain = clamp(uTurbulence, 0.0, 1.0);
+    gNotes = 0.4 + 1.2 * k0;
 
-    float swell = clamp(SND_INTENSITY, 0.0, 1.5);
-    float light = 0.8 + 0.2 * swell;
-    gPitch = clamp(SND_HELD_NOTE_CHANGE, 0.0, 1.0);
-    gBase = clamp(floor(uSymmetry + 0.5), 3.0, 12.0);
-    gHue = 0.6 + uKeyHue * clamp(uKeyStrength, 0.0, 1.0) + hueShift;
-    gRipple = 0.22 * uIntensity * rippleK;
-    // The sun outside the left wall, a little ahead; presence swings it.
-    vec3 L = normalize(vec3(-0.78, 0.5, 0.3 + 0.15 * clamp(sndSpectrum(0.80), 0.0, 1.0)));
+    // The room: a floor, a round vault, the window at the end; the drop lets the walls go and bends the window round us.
+    float far = mix(2.9, 1.75, k5 < 0.5 ? 1.0 - 2.0 * k5 : 0.0) + 1.5 * max(k5 - 0.5, 0.0) * 2.0;
+    float D = mix(far * (1.0 + 0.16 * sin(0.7854 * bars)) - 0.28 * rgSat(0.25 * climb) * far, 1.9, drop);
+    D *= 1.0 - 0.12 * uCamDolly;
+    float bend = drop * (0.62 + 0.10 * bass) + 0.10 * rgSat(0.3 * climb) * (1.0 - drop);
+    float hall = mix(1.55, 5.5, drop) * (1.0 + 0.10 * uBackLayer);
+    float floorY = mix(-0.92, -5.0, drop);
+    vec3 ro = vec3(0.42 * sin(0.21 * mt), -0.10 + 0.22 * sin(0.17 * bt), 0.0) * (1.0 - 0.6 * drop);
+    float wide = mix(1.75, 1.15, smoothstep(0.45, 1.2, uSceneView.x)) * mix(1.0, 1.25, drop);
+    vec3 rd = uCamBasis * normalize(vec3(uv * wide, uCamFocal * 0.9));
+    float yaw = -0.35 * sin(0.21 * mt) * (1.0 - drop) + drop * 0.38 * sin(0.3927 * bars);
+    float pit = 0.10 * sin(0.17 * bt + 0.6) - 0.05 + drop * 0.26 * cos(0.3927 * bars);
+    float rol = 0.10 * sin(0.13 * mt);
+    float cr = cos(rol), sr = sin(rol);
+    rd.xy = mat2(cr, -sr, sr, cr) * rd.xy;
+    float cp = cos(pit), sp = sin(pit);
+    rd.yz = mat2(cp, -sp, sp, cp) * rd.yz;
+    float cy = cos(yaw), sy = sin(yaw);
+    rd.xz = mat2(cy, -sy, sy, cy) * rd.xz;
+    float px = 2.0 * wide / (uResolution.y * uCamFocal * 0.9);
 
-    float t = 0.05;
-    float hitT = -1.0;
-    for (int i = 0; i < CG_MAX_STEPS; i++) {
-        // uSteps is the user's Detail; this loop's own bound is the constant.
-        if (float(i) >= uSteps) break;
-        fld = chrysField(ro + rd * t);
-        float d = fld.d;
-        if (d < 0.0015 + 0.0008 * t) {
-            hitT = t;
-            break;
-        }
-        t += d * 0.9;
-        if (t > CG_FAR) break;
-    }
+    // The nearest of the three.
+    vec3 T = vec3(0.0, 0.12, D);
+    vec3 q = ro - T;
+    float qb = bend * dot(q, rd) + rd.z;
+    float qc = bend * dot(q, q) + 2.0 * q.z;
+    float qs = qb * qb - bend * qc;
+    float tW = qs > 0.0 && qb + sqrt(max(qs, 0.0)) > 1e-3 ? -qc / (qb + sqrt(qs)) : 1e4;
+    vec2 e = ro.xy - vec2(0.0, 0.05);
+    float ca = max(dot(rd.xy, rd.xy), 1e-6), cb = dot(e, rd.xy), cc = dot(e, e) - hall * hall;
+    float tV = (-cb + sqrt(max(cb * cb - ca * cc, 0.0))) / ca;
+    float tF = rd.y < -1e-3 ? (floorY - ro.y) / rd.y : 1e4;
+    float t = min(tW, min(tV, tF));
+    int kind = t == tW ? 0 : (t == tF ? 1 : 2);
 
-    // World units per pixel at unit distance, for the line AA.
-    float pxTan = 2.0 / (max(uCamFocal, 0.1) * uResolution.y);
-    vec3 fogCol = vec3(0.012, 0.011, 0.014) + pal(gHue + 0.15) * 0.02 * light;
-    vec3 farCol = farColour(rd, fogCol, light, pxTan);
-    vec3 col = farCol;
-    float sceneT = hitT > 0.0 ? hitT : CG_FAR;
+    // The sun, and how the window's second rose, its winding and its fall inward go.
+    vec2 sun = vec2(0.34 * sin(0.23 * mt) + 0.16 * (mids - 0.5), -0.46 - 0.10 * sin(0.19 * bt));
+    float pole = 0.11 * climb + 0.9 * max(k4 - 0.45, 0.0) + 0.12 * (0.5 + 0.5 * sin(0.31 * mt)) + 0.10 * drop;
+    vec2 pb = pole * vec2(cos(0.27 * mt + 0.8), sin(0.27 * mt + 0.8));
+    float wind = 0.30 * sin(0.7854 * bars) + 0.22 * climb + 1.3 * (k4 - 0.5) + 1.5 * drop + clamp(uMorph, 0.0, 1.0);
+    float fallIn = 0.10 * bt + 0.07 * mt + 1.1 * drop;
+    float churn = k2 * 2.0;
+    float walk = 0.22 * bt + 0.16 * mt;
 
-    if (hitT > 0.0) {
-        vec3 p = ro + rd * hitT;
-        vec3 n = chrysNormal(p, max(0.0015, 0.001 * hitT));
-        float ao = clamp(1.0 - 2.0 * (0.3 - chrysField(p + n * 0.3).d), 0.35, 1.0);
-        float ndv = clamp(dot(n, -rd), 0.05, 1.0);
-        float ax = abs(p.x);
-        float side = p.x < 0.0 ? -1.0 : 1.0;
-        float zw = mod(p.z, CG_BAY) - 0.5 * CG_BAY;
-        // Window-local, mirrored on the right so both walls read the same way round.
-        vec2 wl = vec2(-side * zw, p.y - CG_WIN_Y);
-        float sc = RW_WINDOW / CG_WIN_R;
-
-        if (ax > gW + CG_DEPTH - 0.03 && length(wl) < CG_WIN_R + 0.02) {
-            // The glass: lit from behind, the sun side bright, the sky side dimmer.
-            float aa = max(hitT * pxTan / ndv * sc * 1.25, 0.002);
-            vec3 g = roseGlass(wl * sc, windowId(p.z, side), aa);
-            col = g * light * sunK * (side < 0.0 ? 1.0 : 0.55);
+    vec3 n = vec3(0.0, 0.0, 1.0);
+    vec3 shafts = vec3(0.0);
+    Pane c0;
+    float h0 = 0.0;
+    vec2 slope = vec2(0.0);
+    float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    int rays = uSteps < 60.0 ? 5 : RG_SHAFTS;
+    float reach = min(t, 1.15 * D);
+    float eps = max(px * t * 0.8, 0.0012);
+    float foot = px * t;
+    // One loop, one place where the window is read: the surface met and two looks beside it, then along the ray for the dust.
+    for (int i = min(int(uLife), 0); i < 3 + RG_SHAFTS; i++) {
+        if (i >= 3 + rays) break;
+        bool dust = i > 2;
+        vec2 w = vec2(0.0);
+        vec2 z;
+        float unit = 1.0, id = 0.0, turn = 24.0, wave = 9.0;
+        vec3 p = ro + rd * (dust ? reach * (float(i - 3) + jit) / float(rays) : t);
+        bool strip = false;
+        float fp = foot;
+        vec2 o = i == 1 ? vec2(eps, 0.0) : (i == 2 ? vec2(0.0, eps) : vec2(0.0));
+        if (dust || kind == 1) {
+            w = p.xy - T.xy - sun * (D - p.z) + o;
+            if (dust && (dot(w, w) > 2.6 || p.y < floorY)) continue;
+        } else if (kind == 0) {
+            vec3 h = p - T;
+            w = h.xy * 2.0 / max(2.0 + bend * h.z, 0.02) + o;
+            fp *= max(1.0, 1.0 + 0.25 * bend * dot(w, w)) / max(abs(rd.z), 0.35);
         } else {
-            // Stone: floor flags, or coursed blocks on walls, piers and vault.
-            // Rows offset by half a block; the row parity and the z cell
-            // index both have periods dividing 1024.
-            bool onFloor = p.y < CG_FLOOR + 0.03;
-            vec2 bp = onFloor ? vec2(p.x, p.z) : vec2(p.z, p.y * 2.0);
-            bp.x += 0.5 * mod(floor(bp.y), 2.0);
-            vec2 cell = floor(bp);
-            if (onFloor) {
-                cell.y = mod(cell.y, CG_ZWRAP);
-            } else {
-                cell.x = mod(cell.x, CG_ZWRAP);
-            }
-            vec2 bf = abs(fract(bp) - 0.5);
-            float jw = max(0.004, hitT * pxTan * 1.5);
-            float joint = smoothstep(0.5 - jw - 0.02, 0.5, max(bf.x, bf.y));
-            float stone = 0.035 + 0.015 * chrysHash(cell);
-            vec3 base = vec3(stone * 1.1, stone, stone * 0.9) * (1.0 - 0.5 * joint);
-
-            col = base * (0.35 + 0.65 * ao);
-            // Coloured spill from the four nearest windows, continuous across the bays.
-            float zc0 = floor((p.z - 0.5 * CG_BAY) / CG_BAY) * CG_BAY + 0.5 * CG_BAY;
-            for (int k = 0; k < 4; k++) {
-                float s = k < 2 ? -1.0 : 1.0;
-                float zc = zc0 + CG_BAY * float(k - 2 * (k / 2));
-                vec3 toL = vec3(s * (gW + CG_DEPTH), CG_WIN_Y, zc) - p;
-                float dl = length(toL);
-                float lam = max(dot(n, toL / max(dl, 1e-3)), 0.0);
-                vec3 tint = pal(gHue + 0.15 + 0.1 * s);
-                col += tint * tint * lam * 0.9 / (1.0 + dl * dl * 0.3) * light * (s < 0.0 ? 1.0 : 0.55) * ao;
-            }
-            // The sun through the left windows: each window's flower laid on
-            // the stone it falls on, lead shadows and all, softened a little.
-            float nl = dot(n, L);
-            if (nl > 0.0) {
-                vec3 sw = sunWindow(p, L);
-                if (length(sw.xy) < RW_WINDOW) {
-                    col += roseGlass(sw.xy, sw.z, 0.02) * nl * 0.75 * sunK * light;
-                }
-            }
-            float spec = pow(max(dot(reflect(rd, n), L), 0.0), 24.0);
-            col += vec3(0.02) * spec * ao;
+            // The vault: arcades standing on arcades.
+            strip = true;
+            float up = atan(p.y - 0.05, abs(p.x));
+            float s = (up + 0.70) * hall / 1.12 + o.y;
+            id = floor(s) + 3.0;
+            z = vec2((p.z + walk) / 1.12 * (mod(id, 2.0) * 2.0 - 1.0) + 0.5 * id + o.x, fract(s));
+            unit = 1.12;
+            fp /= max(abs(dot(normalize(vec2(p.x, p.y - 0.05)), rd.xy)), 0.12);
         }
-        col = mix(col, farCol, 1.0 - exp(-hitT * 0.05));
+        if (!strip) {
+            w += clamp(uWarp, 0.0, 1.0) * 0.06 * sin(3.0 * w.yx + vec2(0.0, 1.5) + 0.5 * mt);
+            // FLOW past the middle melts the tracery.
+            w += 0.16 * max(churn - 1.0, 0.0) * sin(2.6 * w.yx + vec2(0.4, 2.0) - 0.4 * mt + 0.8 * sin(3.1 * w.xy + 0.3 * bt));
+            vec2 den = vec2(1.0, 0.0) + vec2(w.x * pb.x - w.y * pb.y, w.x * pb.y + w.y * pb.x);
+            vec2 v = rgDiv(w, den);
+            float r = max(length(v), 1e-4);
+            float L = log(r) ;
+            wave = L - gRing;
+            float an = atan(v.y, v.x) + wind * L * 0.5;
+            L -= fallIn;
+            // Three roses to a turn, of twelve panes, six and nine.
+            const float WIDE = 2.268928;
+            float lap = floor(L / WIDE);
+            float y = L - lap * WIDE;
+            float N = 12.0, base = 0.0;
+            id = 0.0;
+            if (y > 0.523599) { N = 6.0; base = 0.523599; id = 1.0; }
+            if (y > 1.570796) { N = 9.0; base = 1.570796; id = 2.0; }
+            float per = N / RG_TAU;
+            id += 3.0 * mod(lap, 12.0);
+            float dirn = mod(id, 2.0) * 2.0 - 1.0;
+            float tick = mix(0.12 * mt, gBeats, smoothstep(0.02, 0.10, k2));
+            z = vec2(an * per + dirn * tick, 1.0 - (y - base) * per);
+            // Between beats FLOW lets them swing further before they settle.
+            z.x += dirn * 0.25 * (churn - 1.0) * sin(RG_TAU * 0.5 * beatEase) * (1.0 - beatEase);
+            unit = r / per * dot(den, den);
+            turn = N;
+        }
+        z.y = clamp(z.y, 1e-3, 1.0);
+        Pane c = rgPane(z, turn, id, unit, max(fp, 1e-4), wave, dust);
+        if (dust) {
+            shafts += c.glass * smoothstep(1.6, 0.7, length(w)) * smoothstep(floorY, floorY + 0.25, p.y);
+        } else if (i == 0) {
+            c0 = c;
+            h0 = c.lead;
+            if (kind == 1) i = 2;
+        } else if (i == 1) slope.x = c.lead - h0;
+        else slope.y = c.lead - h0;
     }
+    shafts /= float(rays);
 
-    // Shafts: the sun through the left windows, caught by the dust in the
-    // nave. Dithered samples along the ray up to what it hit, each reading
-    // the cheap tint of the window it lines up with.
-    vec3 shaft = vec3(0.0);
-    float segT = min(sceneT, 26.0);
-    float jit = chrysHash(gl_FragCoord.xy);
-    float drift = uTime * driftRate;
-    for (int i = 0; i < CG_SHAFT_STEPS; i++) {
-        float ts = (float(i) + jit) / float(CG_SHAFT_STEPS) * segT;
-        vec3 s = ro + rd * ts;
-        if (abs(s.x) > gW || s.y > CG_SPRING + 4.0) continue;
-        vec3 sw = sunWindow(s, L);
-        float rr = length(sw.xy) / RW_WINDOW;
-        if (rr > 0.93) continue;
-        // Dust: sines whose z periods (16/3, 16/5) divide the 1024 wrap.
-        float dust = 0.55 + 0.45 * sin(s.y * 1.9 + s.x * 1.3 + drift)
-                   * sin(s.z * (CG_TAU * 3.0 / 16.0) + s.y * 0.7 - drift * 0.6)
-                   + 0.2 * sin(s.z * (CG_TAU * 5.0 / 16.0) + s.x * 2.1 + drift * 0.8);
-        shaft += roseTint(sw.xy, sw.z) * max(dust, 0.0) * exp(-ts * 0.07);
+    vec3 p = ro + rd * t;
+    vec3 col;
+    float beat = 0.55 + 0.75 * bass * (0.4 + 1.2 * k0);
+    vec3 gold = mix(rgInk(0.80), vec3(1.0, 0.86, 0.62), 0.45);
+    if (kind == 1) {
+        // The floor: polished, so the pool of light lies on it and the window stands in it.
+        float joint = smoothstep(0.03, 0.0, min(abs(fract(p.x * 1.5) - 0.5), abs(fract((p.z + walk) * 1.5) - 0.5)));
+        float away = length(p.xy - T.xy - sun * (D - p.z));
+        float pool = smoothstep(2.4, 0.5, away);
+        col = c0.glass * (0.10 + 1.0 * pool) * beat * (1.0 - 0.7 * joint);
+        col += rgInk(0.55) * 0.05 * (1.0 + joint);
+        col += gold * c0.burn * 0.12 * pool;
+    } else {
+        slope *= 0.012 / eps * (kind == 0 ? 1.0 : 1.3);
+        vec3 nn = normalize(vec3(-slope, 1.0));
+        vec3 lt = kind == 0 ? normalize(vec3(0.5 * sin(0.3 * mt), 0.7, 0.6)) : normalize(vec3(0.9, 0.25, 0.45));
+        float key = max(dot(nn, lt), 0.0);
+        float spec = pow(max(dot(nn, normalize(lt + vec3(0.0, 0.0, 1.0))), 0.0), 40.0);
+        float isLead = smoothstep(0.25, 0.75, c0.lead);
+        float near = exp(-0.6 * max(D - p.z, 0.0));
+        // Wall glass is lit from the window; the window by the sun.
+        float light = kind == 0 ? beat * 0.95 : 0.12 + 0.70 * near * beat;
+        col = c0.glass * light;
+        vec3 metal = mix(rgInk(0.10), gold, key) * (0.015 + 0.42 * key * key * key);
+        metal += gold * spec * (0.55 + 1.8 * hat);
+        metal *= kind == 0 ? 1.0 : 0.35 + 0.9 * near;
+        col = mix(col, metal, isLead);
+        col += gold * isLead * c0.burn * 0.9;
+        col += rgInk(0.15) * 0.10 * exp(-3.0 * abs(p.z - D)) * float(kind == 2);
     }
-    shaft *= segT / float(CG_SHAFT_STEPS) * 0.028 * sunK * light * shaftK;
-    col += shaft;
+    // The dust in the shafts.
+    float air = smoothstep(0.25, 1.0, t / D);
+    vec3 beam = shafts * shafts * (1.2 + 1.2 * bass) * (0.35 + 0.65 * air) * mix(kind == 0 ? 0.35 : 0.8, 0.10, drop);
+    beam = beam / (1.0 + 1.6 * max(beam.r, max(beam.g, beam.b)));
+    col = col * (1.0 - 0.5 * rgSat(dot(beam, vec3(0.6)))) + beam * 0.7;
+    // Down the hall behind: never black.
+    if (kind == 2) col += rgInk(0.52 + 0.1 * sin(p.z)) * 0.05;
 
-    col *= 0.7 + 0.3 * (1.0 - smoothstep(0.5, 2.2, length(uv)));
+    col *= 1.0 - 0.09 * dot(uv, uv);
+    col *= 0.6 + 0.4 * clamp(uIntensity, 0.0, 2.0);
+    col = max(mix(vec3(dot(col, vec3(0.299, 0.587, 0.114))), col, 1.20), 0.0);
+    col = 1.0 - exp(-1.9 * col);
+    col = mix(col, col * col * (3.0 - 2.0 * col), 0.35);
     fragColor = vec4(grade(col), 1.0);
 }

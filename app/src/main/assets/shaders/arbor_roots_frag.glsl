@@ -1,4 +1,5 @@
 #version 300 es
+#define VIEW_OWNS_SHAPE
 precision highp float;
 precision highp sampler2D;
 
@@ -10,328 +11,322 @@ out vec4 fragColor;
 //#include lib_camera
 //#include lib_palette
 //#include lib_scene_grade
-//#include lib_sdf3
-//#include lib_arbor
+//#include lib_neon
 
-// Arbor Roots: a flight through the earth under a forest. The old style was a
-// flat cut through the soil below one tree; now the eye travels inside that
-// cut. The ground is a ceiling overhead, and from it, one per 8 x 8 cell, a
-// tree's root system hangs down into the dark, forking and wandering around
-// stones that float in the soil. Bedrock rolls along below, and the threads of
-// mycelium glow on every surface the light finds. The soil itself is the
-// medium the rays cross: a thick, warm fog, layered in strata by height.
+// Arbor Roots: a trunk whose roots are all the fractions there are.
 //
-// The roots are arborTree (the 3D fold) grown DOWNWARD: each cell flips y so
-// the trunk enters at the ceiling, turns the tree by a hashed yaw, rescales it
-// and reseeds its twist, so no two neighbours are the same tree. Gravity is
-// negative `bend` in the flipped frame, which pulls every fork toward world
-// down: roots plunge where branches would reach for light.
+// Fractal family: the Arnold tongues of the circle map. Something turns by a share W of a circle at every step and is
+// tugged, K hard, towards one place: t -> t + W - K/2PI sin(2 PI t). Tugged a little it falls into step near every
+// fraction, 1/2, 1/3, 2/5, and the harder the tug the wider the range that falls into step. Drawn over W and K each
+// fraction is a root: a point where K is 0, broadening upward, and between any two roots there is another, smaller.
 //
-// ---- camera ------------------------------------------------------------------
-//
-// camFly: the eye rides the rig's path down +z through the roots' lower
-// fringe (the path wanders |y| < ~1.2; the root tips reach to y ~ -1.6). The
-// eye's z is rebased by RT_ZWRAP (1024): root cells are 8 deep with their hash
-// wrapped every 128 cells, stone cells 2 deep wrapped every 512, the ceiling
-// and floor sines have z periods 16 and 32, and the shading noise lattice is
-// wrapped in z so its world period is 1024 too. 1024 divides the rig's 8192
-// travel wrap, so neither the rebase nor the wrap ever shows.
+// THE HALL is the inside of a ring. W runs round it, K falls from the inner wall to the outer. While the ring is wide
+// its inner wall is a trunk, spreading into roots on the floor and boughs on the vault. In the drop the ring closes to a
+// curving passage and every fraction is a rib that we fly under. How firmly a place is locked is how high it stands, so a root
+// is round, with a bright line along its back where the lock is perfect. Where nothing
+// locks, dark liquid runs in streams. Threads with beads on them hang round the trunk.
 //
 // ---- audio ------------------------------------------------------------------
 //
-// Sub (sndLevel(SND_SUB_ATT)) SPLAYS the roots, as before: it widens every
-// fork angle, so a deep sub passage fans every root system out sideways
-// through the soil and a quiet one draws it back into narrow taps. The beat
-// (SND_KICK_ENV) sends a sap front down the roots, trunk to tips, as a change
-// of HUE along the root (amber to the palette's cool end) at near-constant
-// lightness, not a flash; the front also leaves a faint glow in the soil
-// around the roots it passes. Swell ((0.5 * (SND_BASS_PRESENCE +
-// SND_MID_PRESENCE))) brightens the mycelium threads and the overall level.
+//   bass         the tug K: the roots swell and crowd each other
+//   kick         a wave of sap runs down the trunk and out along every root to the walls
+//   snare        a second tug, twice as quick, pinches the roots into strings of knots
+//   mids         wind the roots round the trunk
+//   notes        light the fractions: each share of a turn has its own note
+//   hats         glint on the backs of the roots, light the beads
+//   build        a stage to every bar: we come closer, K climbs, the roots wind and seethe
+//   drop         the hall closes to a ribbed passage and we fly round it
+//   section      how the roots are knotted, the colours
 //
-// ---- macros and knobs ------------------------------------------------------------
+// ---- controls ---------------------------------------------------------------
 //
-// Speed: uTime drives the roots' slow creep, their sway and the threads'
-// drift. Complexity: uMorph adds a fold level to every root system
-// (arbLevels, which also follows the Detail budget). Chaos: uTurbulence and
-// uWarp (arbChaos) raise the per-tree twist spread and the sway, the roots
-// kinking harder; uTwist winds every fork further round. Colour: soil, roots,
-// sap and threads from pal(). Energy: uIntensity scales the sub splay and the
-// sap front. Space: the camera rig.
-// Knobs (offsets from 0.5, so off is the tuned look): k0 PULSE the sap front's
-// strength, k1 TEXTURE the mycelium's thread width, k2 FLOW the roots' creep
-// and sway, k3 TONE the hue, k4 BUILD the sap's glow in the soil, k5 SPACE the
-// soil fog's density.
+//   PULSE    Sap          how strongly bass, kick and snare work
+//   TEXTURE  Bark         smooth glassy roots .. ringed and furrowed bark
+//   FLOW     Winding      straight roots .. roots wound about the trunk
+//   TONE     Colours      the colours
+//   BUILD    Girth        thin roots far apart .. swollen roots that run together
+//   SPACE    Hall         a slim trunk in a vast hall .. a stout one close by
 //
-// ---- why the distance estimate is safe ----------------------------------------
-//
-// Roots: each cell measures only its own tree, so the distance is clamped to
-// the cell boundary unless the point is below every root's reach (RT_BOTTOM:
-// trunk length / (1 - ratio) times the largest scale, from the base). The
-// fold is a true lower bound except where a twist swings a twig across a fold
-// plane (see lib_arbor), so the march steps at 0.75 of the estimate. Stones:
-// one ellipsoid per 2-unit cell, offset and sized so it stays 0.3 inside its
-// cell; the ellipsoid's estimate is divided by its largest axis scale, and
-// the neighbour bound is the cell edge plus that 0.3. Ceiling and floor are
-// planes with sine wobble whose slope is at most ~0.45, scaled by 0.88. A
-// sphere around the eye is carved out of roots and stones, so the eye is
-// never inside one.
+// Speed runs the clocks. Morph knots the roots, Warp winds them, Turbulence makes them seethe, Detail the length of the walk.
+// Written from scratch.
 
-#define RT_MAX_STEPS 112
-#define RT_FAR 34.0
-#define RT_TAU 6.2831853
-/** The ground overhead: roots hang from here. */
-#define RT_CEIL 3.2
-/** Bedrock below the deepest roots. */
-#define RT_FLOOR -3.6
-/** Root system cell, world units, in x and z. */
-#define RT_CELL 8.0
-/** Root cells along z before their hash repeats: 128 * 8 = 1024. */
-#define RT_ZCELLS 128.0
-/** Rebase period of the eye's z; divides 8192. */
-#define RT_ZWRAP 1024.0
-/** Where the tree's base sits, above the ceiling so the taproot enters through it. */
-#define RT_BASE (RT_CEIL + 0.4)
-/** Lowest any root can reach: 1.25 / (1 - 0.74) * 1.05 below the base, plus its girth. */
-#define RT_BOTTOM (RT_BASE - 5.2)
-/** Stone cell, world units, on every axis; z hash wraps every 512 cells. */
-#define RT_STONE 2.0
-#define RT_BUBBLE 0.7
+#define AR_TAU 6.2831853
+#define AR_N 26
+#define AR_STEPS 46
+#define AR_M 4.0
+#define AR_INKS 16
 
-vec3 gEye;
-float gTime;
-float gGrow;
-float gTilt;
-float gBend;
-float gTwist;
-float gSway;
-/** The roots' form, mapped by the shell; each cell adds its own twist. */
-ArborForm gForm;
+vec3 gInk[AR_INKS];
+float gT;
+float gBig, gTube;       // the ring: its radius, and the radius of its bore
+float gKin, gKout;       // the tug at the inner wall, at the outer
+float gKnot;             // the second tug
+float gWind;
+float gHigh;
+float gBark;
+float gRing, gRingOn;
+float gThread;
+vec3 gEye, gDir;         // the ray, to know how slantingly it meets the wall
+float gPx;
 
-/**
- * Value noise whose lattice wraps in z every `pz` cells, so a noise read at
- * frequency f has a world z period of pz / f. Same quintic as vnoise3.
- */
-float wnoise3(vec3 p, float pz) {
-    vec3 f = floor(p);
-    vec3 t = p - f;
-    vec3 w = t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
-    int x0 = int(f.x);
-    int y0 = int(f.y);
-    int z0 = int(mod(f.z, pz));
-    int z1 = int(mod(f.z + 1.0, pz));
-    vec4 lo;
-    vec4 hi;
-    hashCellCube(ivec3(x0, y0, z0), ivec3(x0 + 1, y0 + 1, z1), lo, hi);
-    float x00 = mix(lo.x, lo.y, w.x);
-    float x10 = mix(lo.z, lo.w, w.x);
-    float x01 = mix(hi.x, hi.y, w.x);
-    float x11 = mix(hi.z, hi.w, w.x);
-    return mix(mix(x00, x10, w.y), mix(x01, x11, w.y), w.z);
+/** How many of the roots a pixel covers at p, seen along the ray. */
+float footprint(vec3 p, vec2 c, float r) {
+    float graze = abs(dot(gDir, vec3(c.x * p.x / max(r, 1e-3), c.y, c.x * p.z / max(r, 1e-3))) / max(length(c), 1e-3));
+    return gPx * length(p - gEye) / (max(graze, 0.03) * max(r, 0.1)) * AR_M / AR_TAU;
 }
 
-/** The root system of the cell p is in, clamped to the cell (see the header). */
-ArborHit rootField(vec3 p) {
-    vec2 cell = floor(p.xz / RT_CELL);
-    vec2 f = p.xz - (cell + 0.5) * RT_CELL;
-    uint u = uhash3(uvec3(ivec3(int(cell.x), 7, int(mod(cell.y, RT_ZCELLS)))));
-    float h1 = uhashUnit(u);
-    u = uhash(u);
-    float h2 = uhashUnit(u);
-    u = uhash(u);
-    float h3 = uhashUnit(u);
-    vec2 base = (vec2(h1, h2) - 0.5) * 1.0;
-    float sc = 0.78 + 0.27 * h3;
-    // Flip y: the trunk grows down from the ceiling.
-    vec3 q = vec3(f.x - base.x, RT_BASE - p.y, f.y - base.y);
-    q.xz = rot2(h1 * RT_TAU) * q.xz;
-    ArborForm form = gForm;
-    form.twist = form.twist + (0.5 + 0.4 * gSway) * (h2 - 0.5) + gSway * sin(gTime * (0.4 + 0.3 * h3) + h1 * RT_TAU);
-    ArborHit hit = arborTree(q / sc, form, gGrow);
-    vec2 af = abs(f);
-    float toEdge = 0.5 * RT_CELL - max(af.x, af.y);
-    hit.d = min(hit.d * sc, max(toEdge, RT_BOTTOM - p.y));
-    return hit;
+// what the field found
+float fLock;             // how firmly it is locked
+float fTurn;             // the share of a turn it settles to
+float fAcross;           // 0 at a root's edge, more toward its back
+float fK;
+float fW;
+float fPhi;
+float fThread;           // which bead, or 0
+
+vec3 ink(float t) {
+    t = fract(t) * float(AR_INKS);
+    int i = int(t);
+    return mix(gInk[i % AR_INKS], gInk[(i + 1) % AR_INKS], t - float(i));
 }
 
-/** The stones: one squashed pebble in some 2-unit cells, fewer near the flight path. (distance, the stone's own hash) */
-vec2 stoneField(vec3 p) {
-    vec3 cell = floor(p / RT_STONE);
-    vec3 f = p - (cell + 0.5) * RT_STONE;
-    uint u = uhash3(uvec3(ivec3(int(cell.x), int(cell.y), int(mod(cell.z, 512.0)))));
-    float h = uhashUnit(u);
-    u = uhash(u);
-    float hr = uhashUnit(u);
-    u = uhash(u);
-    float hx = uhashUnit(u);
-    float yc = (cell.y + 0.5) * RT_STONE;
-    float keep = 0.62 + 0.3 * (1.0 - smoothstep(0.8, 2.4, abs(yc)));
-    float r = 0.2 + 0.25 * hr;
-    // Offset at most 0.25 per axis, radius at most 0.45: 0.3 clear of the cell wall.
-    vec3 q = f - (vec3(hx, hr, h) - 0.5) * 0.5;
-    float ds = h > keep ? (length(q * vec3(1.0, 1.4, 1.0)) - r) / 1.4 : 1e3;
-    vec3 af = abs(f);
-    float toEdge = 0.5 * RT_STONE - max(max(af.x, af.y), af.z);
-    return vec2(min(ds, toEdge + 0.3), hr);
+/** How high the root stands at W and K, 0..1. The finer the roots are to the eye, the shorter the walk that finds them. */
+float tongue(float w, float k, float foot) {
+    float th = 0.13, sum = 0.0, lya = 0.0, all = 0.0;
+    float a = k / AR_TAU;
+    float len = clamp(0.13 / max(foot, 1e-4), 7.0, float(AR_N)), from = 0.35 * len;
+    for (int n = 0; n < AR_N; n++) {
+        float u = (float(n) + 0.5 - from) / (len - from);
+        if (u >= 1.0) break;
+        float x = AR_TAU * th;
+        float s = sin(x), c = cos(x);
+        float adv = w - a * (s + gKnot * 2.0 * s * c);
+        th = fract(th + adv);
+        if (u <= 0.0) continue;
+        u *= 1.0 - u;
+        sum += u * adv;
+        all += u;
+        lya += u * log2(abs(1.0 - k * (c + 2.0 * gKnot * (2.0 * c * c - 1.0))) + 0.05);
+    }
+    fTurn = sum / all;
+    fLock = -lya / all;
+    fW = w; fK = k;
+    // The whole-number root is so wide that lines of equal lock would close into loops on it: there, go by its width.
+    float whole = 1.0 - abs(fract(w + 0.5) - 0.5) * AR_TAU / max(k, 0.05);
+    fAcross = whole > 0.0 ? 2.8 * whole : fLock;
+    float l = max(fLock - 0.10, 0.0);
+    return l * l / (l * l + 0.22);
 }
 
-/**
- * The world: roots, stones and soil. mat.x is 0 root, 1 stone, 2 soil (ceiling or floor); mat.y the root
- * field alone, for the sap's glow in the soil; mat.z the stone's own hash, for its tint.
- */
-ArborHit arborMap(vec3 p) {
-    ArborHit h = rootField(p);
-    float dr = h.d;
-    vec2 stone = stoneField(p);
-    float ds = stone.x;
-    float ceilY = RT_CEIL + 0.25 * sin(p.x * 0.7) * sin(p.z * (RT_TAU / 16.0));
-    float floorY = RT_FLOOR + 0.4 * sin(p.x * 0.45 + 1.0) * sin(p.z * (RT_TAU / 32.0)) + 0.2 * sin(p.x * 1.1 + p.z * (RT_TAU / 16.0));
-    float soil = min(ceilY - p.y, p.y - floorY) * 0.88;
-    float solid = max(min(dr, ds), RT_BUBBLE - length(p - gEye));
-    h.mat = vec4(soil < solid ? 2.0 : (dr < ds ? 0.0 : 1.0), dr, stone.y, 0.0);
-    h.d = min(solid, soil);
-    return h;
+/** Room left to the nearest wall or thread. */
+float map(vec3 p, bool fine) {
+    float r = length(p.xz);
+    float az = atan(p.z, p.x);
+    vec2 c = vec2(r - gBig, p.y);
+    float m = length(c);
+    float room = gTube - m;
+    fThread = 0.0;
+    float high = min(gHigh * r, 0.5 * gTube);
+    float d;
+    if (room > high * 1.05 + 0.05 && !fine) d = room - high;
+    else {
+        float co = m > 1e-4 ? -c.x / m : 1.0, si = m > 1e-4 ? c.y / m : 0.0;
+        fPhi = atan(si, co);
+        float w = AR_M * az / AR_TAU + gWind * si + 0.02 * sin(3.0 * fPhi + 0.4 * gT);
+        float in_ = 0.5 + 0.5 * co;
+        float k = mix(gKout, gKin, in_ * in_ * (1.6 - 0.6 * in_)) + 0.05 * sin(5.0 * fPhi - 0.6 * gT);
+        float wave = abs(fPhi) - gRing;
+        k += 0.22 * gRingOn * exp(-9.0 * wave * wave);
+        // Both tugs together stay just short of where the walk loses its way and the roots turn to dust.
+        float x = max(k, 0.0) * (1.0 + 1.7 * abs(gKnot)) / 1.22;
+        k = max(k, 0.0) / sqrt(sqrt(1.0 + x * x * x * x));
+        float foot = footprint(p, c, r);
+        float h = tongue(w, k, foot);
+        h = mix(h, 0.30 * in_, smoothstep(0.004, 0.024, foot));
+        // Bark: rings where the lock is equally firm, notches across.
+        h += gBark * h * (1.0 - smoothstep(0.002, 0.010, foot)) * (0.035 * sin(7.0 * fAcross) + 0.020 * sin(8.0 * fPhi + 3.0 * fAcross));
+        d = (room - high * h) * 0.55;
+    }
+    // Threads round the trunk, each two strands wound together, with a bead that travels.
+    float n = 7.0;
+    float id = floor(az / AR_TAU * n + 0.5);
+    vec2 da = vec2(cos(id * AR_TAU / n), sin(id * AR_TAU / n));
+    vec2 q = vec2(p.z * da.x - p.x * da.y, p.x * da.x + p.z * da.y - gThread);
+    float bead = p.y - 1.1 * sin(id * 2.4 + 0.35 * gT);
+    float tw = 5.0 * p.y + id + 0.5 * gT;
+    float e = min(length(q - 0.035 * vec2(cos(tw), sin(tw))), length(q + 0.035 * vec2(cos(tw), sin(tw)))) - 0.011;
+    float b = length(vec3(q, bead)) - 0.10 - 0.02 * sin(id * 5.0);
+    e = min(e, b);
+    if (e * 0.8 < d) { d = e * 0.8; fThread = (b <= e + 1e-4 ? 100.0 : 1.0) + mod(id + n, n); }
+    return d;
 }
 
-//#include lib_arbor_field
-
-/** The soil between the roots, as seen down a ray: warm topsoil above, dark clay below. */
-vec3 fogColour(vec3 rd, float hue, float swell) {
-    vec3 top = mix(vec3(0.16, 0.10, 0.06), pal(hue) * 0.22, 0.4);
-    vec3 deep = mix(vec3(0.05, 0.035, 0.025), pal(hue + 0.05) * 0.08, 0.4);
-    vec3 c = mix(deep, top, smoothstep(-0.7, 0.7, rd.y)) * 0.45;
-    return c + pal(hue + 0.45) * 0.012 * (1.0 + swell);
+/** The one liquid: what lies in the hollows, and what everything mirrors. */
+vec3 tide(vec3 q) {
+    vec3 w = q;
+    for (int i = 0; i < 3; i++) w += (0.40 + 0.3 * uKnob[2]) * sin(w.yzx * 1.6 + vec3(0.0, 2.1, 4.2) + vec3(0.21, -0.17, 0.13) * gT * (1.0 + 0.5 * float(i)));
+    float v = 0.8 * (w.x + 0.7 * w.y);
+    float e = abs(fract(v) - 0.5) * 2.0;
+    return ink(0.52 + 0.04 * sin(2.4 * floor(v)) + 0.02 * w.z) * (0.03 + 0.25 * (1.0 - e) * (1.0 - e)) + ink(0.66 + 0.06 * sin(1.7 * floor(v))) * 0.40 * smoothstep(0.84, 0.99, e);
 }
 
 void main() {
-    vec2 uv = arbView();
-    vec3 ro;
-    vec3 rd;
-    camFly(uv, ro, rd);
-    // Every z term tiles with a period dividing 1024 (see the header), so
-    // this shift is invisible, and it keeps highp z precise far down the
-    // 8192 travel.
-    ro.z = mod(ro.z, RT_ZWRAP);
-    // Grow and layers (lib_grow) measure from the eye in the frame the world is read in.
-    growEye(ro);
-    gEye = ro;
+    vec2 uv = growBirths2(view());
+    float k0 = clamp(uKnob[0], 0.0, 1.0), k1 = clamp(uKnob[1], 0.0, 1.0), k2 = clamp(uKnob[2], 0.0, 1.0);
+    float k3 = clamp(uKnob[3], 0.0, 1.0), k4 = clamp(uKnob[4], 0.0, 1.0), k5 = clamp(uKnob[5], 0.0, 1.0);
+    float live = 1.0 - neonQuiet();
+    float pulse = k0 < 0.5 ? 2.0 * k0 : 1.0 + 2.4 * (k0 - 0.5);
+    float kick = min(neonKick(), 1.0) * live;
+    float snare = min(sndShaped(clamp(SND_SNARE_ENV, 0.0, 1.0)), 1.0) * live;
+    float hat = max(neonSparkle(), 0.6 * clamp(sndLevel(SND_TREBLE_ATT), 0.0, 1.0) - 0.2) * live;
+    float bass = clamp(sndLevel(SND_BASS_ATT), 0.0, 1.2) * live;
+    float mids = clamp(sndLevel(SND_MID_ATT), 0.0, 1.2) * live;
+    float climb = SND_CLIMB, held = SND_IN_BUILD, open_ = SND_IN_DROP;
+    float phase = clamp(SND_BAR_PHASE, 0.0, 1.0);
+    float swing = SND_BAR_COUNT + phase;
 
-    float t = uTime;  // uTime already integrates Speed (ShaderScene::update)
-    float energy = uIntensity;
-    float swell = clamp((0.5 * (SND_BASS_PRESENCE + SND_MID_PRESENCE)), 0.0, 1.5);
-    float sub = clamp(sndLevel(SND_SUB_ATT), 0.0, 1.0) * energy;
-    float beat = clamp(SND_KICK_ENV * energy, 0.0, 1.0);
-
-    // The normalization shell (lib_arbor): every variable from its driver, mapped to its range here, once.
-    ArborIn N = arborIn();
-    float chaos = arbSpan(N.chaos, 0.0, 0.0, 2.0);
-    float flow = arbSpan(N.flow, 1.0, 0.25, 1.75);
-    float sapK = arbSpan(N.emit, 1.0, 0.2, 1.8);
-    float threadK = arbSpan(N.density, 1.0, 0.2, 1.8);
-    float fogK = arbSpan(N.reach, 1.0, 0.3, 1.7);
-    float glowK = arbSpan(N.glow, 1.0, 0.2, 1.8);
-    float hueShift = arbSpan(N.tone, 0.0, -0.15, 0.15);
-
-    float hue = 0.07 + 0.02 * sin(t * 0.03) + hueShift;
-
-    gTime = t;
-    gGrow = arbLevels(7.0, 1.0);
-    // Sub widens every fork; the splay is the old style's, now in 3D.
-    gTilt = 0.42 + 0.30 * sub;
-    // Negative bend in the flipped frame turns every fork toward world down.
-    gBend = -0.10 - 0.03 * sin(t * 0.13);
-    gTwist = 2.1 + 0.05 * flow * sin(t * 0.2);
-    gSway = (0.04 + 0.22 * chaos) * flow;
-    gForm = arborShape(ArborForm(2.0, gTilt, gBend, gTwist, 0.74, 1.25, 0.085, 0.74), N);
-
-    // Sap front: depth along a tree is level + along; the front runs from
-    // the trunk (0) to the tips while the beat envelope falls.
-    float front = (1.0 - beat) * (gGrow + 1.5);
-    float sapOn = smoothstep(0.0, 0.15, beat) * sapK;
-
-    float tm = 0.05;
-    float hitT = -1.0;
-    float used = 0.0;
-    float hitMat = 2.0;
-    float hitDepth = 0.0;
-    float hitStone = 0.0;
-    float glow = 0.0;
-    for (int i = 0; i < RT_MAX_STEPS; i++) {
-        // uSteps is the user's Detail; this loop's own bound is the constant.
-        if (float(i) >= uSteps) break;
-        used = float(i);
-        ArborHit h = arborField(ro + rd * tm);
-        float d = h.d;
-        float depth = h.level + h.along;
-        float behind = (depth - front) * 1.4;
-        glow += exp(-behind * behind) * exp(-max(h.mat.y, 0.0) * 10.0) * min(d, 0.5);
-        if (d < 0.0012 + 0.0008 * tm) {
-            hitT = tm;
-            hitMat = h.mat.x;
-            hitDepth = depth;
-            hitStone = h.mat.z;
-            break;
-        }
-        tm += d * 0.75;
-        if (tm > RT_FAR) break;
+    gT = 0.8 * uSoundTimeSped.x + 0.6 * uSoundTimeSped.y;
+    float tone = 0.8 * (k3 - 0.5) + 0.012 * gT + 0.19 * SND_SECTION_GLIDE + 0.05 * climb + 0.30 * open_;
+    for (int i = 0; i < AR_INKS; i++) {
+        float t = float(i) / float(AR_INKS) + tone;
+        vec3 c = 0.5 + 0.5 * cos(AR_TAU * (vec3(0.02, 0.24, 0.54) + t));
+        gInk[i] = neonPal(mix(c, c * c * 1.35, 0.3), t);
     }
 
-    vec3 fog = fogColour(rd, hue, swell);
-    vec3 rootCol = mix(vec3(0.62, 0.46, 0.30), pal(hue + 0.02), 0.45);
-    vec3 sapCol = pal(hue + 0.5) * 0.85;
-    vec3 col = fog;
-    if (hitT > 0.0) {
-        vec3 p = ro + rd * hitT;
-        vec3 n = arborNormal(p, 0.0015 + 0.001 * hitT);
-        // The headlight rides just above the eye.
-        vec3 lp = ro + uCamBasis[1] * 0.4;
-        vec3 toL = lp - p;
-        float dl = length(toL);
-        float atten = 1.0 / (1.0 + 0.03 * dl * dl);
-        vec3 lit = arbLight(n, rd, toL / max(dl, 1e-4), 0.4, 24.0);
-        float ao = arbStepAO(used, uSteps);
+    float close_ = smoothstep(0.0, 1.0, open_);
+    float a = mix(0.45, 1.05, k5) * (1.0 + 0.15 * uFrontLayer);
+    gTube = mix(mix(7.2, 4.2, k5), 1.75 * exp2(1.2 * (0.5 - k5)), close_) * (1.0 + 0.2 * uBackLayer);
+    gBig = gTube + mix(a, 3.0, close_);
+    float girth = k4 < 0.5 ? 1.1 * (k4 - 0.5) : 0.7 * (k4 - 0.5);
+    gKin = 0.95 + girth + 0.22 * (bass - 0.4) * pulse + 0.06 * held * min(climb, 5.0) + 0.3 * neonChaos();
+    gKin = mix(gKin, 1.0 + girth + 0.22 * (bass - 0.4) * pulse, close_);
+    gKout = mix(0.28 + 0.16 * k4, 0.72 + 0.6 * girth, close_);
+    gKnot = 0.10 + 0.28 * sin(0.17 * gT + 1.6 * SND_SECTION_GLIDE) + 0.30 * snare * min(pulse, 1.4) + 0.4 * neonForm() + 0.12 * held * climb;
+    gWind = (0.04 + 0.9 * k2 * k2) * sin(0.23 * gT + 0.6) + 0.20 * (mids - 0.4) * (0.4 + k2) + 0.16 * held * climb + 0.4 * neonFlow();
+    gHigh = 1.257 * (0.18 + 0.20 * k4);
+    gBark = (1.2 * k1 + 1.6 * k1 * k1) * (1.0 + clamp(uFractal, 0.0, 1.0));
+    gRing = 3.6 * (1.0 - kick);
+    gRingOn = pulse * smoothstep(0.02, 0.35, kick);
+    gThread = gBig - gTube + mix(2.2, 0.55, close_) + 0.5 * uSpawn;
 
-        // Soil strata, by height, broken by a z-wrapped noise.
-        float sn = wnoise3(p * 1.5, 1536.0);
-        float strata = fract(p.y * 0.9 + sn * 0.5);
-        vec3 soilA = mix(vec3(0.16, 0.10, 0.06), pal(hue) * 0.22, 0.4);
-        vec3 soilB = mix(vec3(0.09, 0.06, 0.04), pal(hue + 0.05) * 0.12, 0.4);
-        vec3 soil = mix(soilA, soilB, smoothstep(0.3, 0.7, strata)) * (0.75 + 0.35 * sn) * 2.2;
+    // The eye goes round the trunk; in the drop it goes with the ring.
+    float narrow = clamp(uSceneView.x, 0.4, 1.0);
+    float round_ = 0.17 * gT + 0.35 * swing * 0.5 + 0.2 * clamp(uCamPos.x, -1.5, 1.5);
+    float off = mix(5.3 + 2.0 * sin(0.31 * gT + 0.5), 5.6 - 0.65 * min(climb, 5.0), held) * mix(1.15, 1.0, smoothstep(0.45, 1.0, narrow)) * (1.0 - 0.2 * uCamDolly);
+    float er = mix(gBig - gTube + min(off, gTube * 1.5), gBig + 0.25 * sin(0.7 * swing), close_);
+    float ey = mix(2.4 * sin(0.27 * gT + 0.8), 0.30 * sin(0.9 * swing + 1.0), close_);
+    ey = mix(ey, 1.3 * sin(0.8 * climb), held * (1.0 - close_));
+    vec3 ro = vec3(er * cos(round_), ey, er * sin(round_));
+    vec3 inw = -vec3(cos(round_), 0.0, sin(round_));
+    vec3 tan_ = vec3(-sin(round_), 0.0, cos(round_));
+    vec3 fw = normalize(mix(normalize(vec3(inw.x, -0.24 * ey, inw.z) + 0.30 * sin(0.33 * gT) * tan_), normalize(tan_ + (0.34 + 0.12 * sin(0.8 * swing)) * inw - vec3(0.0, 0.25 * ey, 0.0)), close_));
+    float roll = 0.14 * sin(0.19 * gT) + 0.45 * open_ * sin(0.4 * swing);
+    vec3 rt = normalize(cross(vec3(0.0, 1.0, 0.0), fw));
+    vec3 up = cross(fw, rt);
+    vec3 r2 = rt * cos(roll) + up * sin(roll);
+    up = up * cos(roll) - rt * sin(roll);
+    float foc = uCamFocal * mix(0.80, 0.66, close_);
+    vec3 rd = normalize(mat3(r2, up, fw) * (uCamBasis * vec3(uv, foc)));
+    float px1 = 2.0 / (uResolution.y * max(foc, 0.2));
 
-        vec3 base;
-        float threadAmt;
-        float sap = 0.0;
-        if (hitMat < 0.5) {
-            float behind = (hitDepth - front) * 1.4;
-            sap = exp(-behind * behind) * sapOn;
-            base = mix(rootCol, sapCol, clamp(sap, 0.0, 1.0));
-            threadAmt = 0.4;
-        } else if (hitMat < 1.5) {
-            base = mix(vec3(0.32, 0.30, 0.28), pal(hue + 0.5) * 0.3, 0.3) * (0.7 + 0.3 * hitStone) * 1.6;
-            threadAmt = 0.7;
+    gEye = ro; gDir = rd; gPx = px1;
+    float t = 0.05;
+    int most = int(clamp(uSteps * 0.42, 20.0, float(AR_STEPS)));
+    int tap = -1, used = 0;
+    vec3 P = ro, N = vec3(0.0);
+    float lock = 0.0, across = 0.0, turn_ = 0.0, k = 0.0, w = 0.0, phi = 0.0, thread = 0.0, eps = 0.001, glow = 0.0;
+    for (int i = min(int(uLife), 0); i < AR_STEPS + 5; i++) {
+        vec3 o = tap < 0 ? vec3(0.0) : 0.5773 * (2.0 * vec3(float(((tap + 3) >> 1) & 1), float((tap >> 1) & 1), float(tap & 1)) - 1.0);
+        float d = map(tap < 0 ? ro + rd * t : P + o * eps, tap >= 0);
+        if (tap < 0) {
+            if (d < 0.5 * px1 * t || i >= most) {
+                t += d;
+                P = ro + rd * t; eps = 3.5 * px1 * t + 0.002; tap = 0; used = i;
+                lock = fLock; across = fAcross; turn_ = fTurn; k = fK; w = fW; phi = fPhi; thread = fThread;
+                continue;
+            }
+            t += d;
         } else {
-            base = soil;
-            threadAmt = 1.0;
+            N += o * d;
+            if (++tap > 3) break;
         }
-        col = base * (0.05 + 0.95 * lit.x * atten) * ao;
-        col += base * lit.y * 0.18 * ao + vec3(lit.z) * 0.12 * atten;
-        // Warm light seeping down from the ground overhead onto upward faces.
-        col += base * 0.04 * clamp(n.y * 0.5 + 0.5, 0.0, 1.0) * smoothstep(-1.0, RT_CEIL, p.y);
-        col += sapCol * sap * 0.12;
-
-        // Mycelium: thin glowing threads along a noise field's zero set,
-        // drifting slowly in x (no z drift, so the 1024 wrap holds).
-        float m = wnoise3(p * 2.0 + vec3(t * 0.04, 0.0, 0.0), 2048.0) - 0.5;
-        float thread = 1.0 - smoothstep(0.0, 0.03 * threadK, abs(m));
-        col += pal(hue + 0.45) * thread * threadAmt * (0.14 + 0.10 * swell) * ao;
-
-        col = mix(col, fog, 1.0 - exp(-hitT * 0.06 * fogK));
     }
-
-    // The sap's glow in the soil around the roots it passes, already
-    // weighted by how far the ray went through it.
-    col += sapCol * glow * sapOn * 0.2 * glowK;
-
-    col *= 0.9 + 0.12 * swell;
-    col *= 0.75 + 0.25 * (1.0 - smoothstep(0.4, 2.2, length(uv)));
-    fragColor = vec4(grade(col), 1.0);
+    N = normalize(N + 1e-7);
+    float px = px1 * t;
+    float r = length(P.xz);
+    vec3 lamp = vec3(0.0, 0.0, 0.0) + (gBig - gTube + 1.2) * vec3(cos(round_ + 0.9), 0.35 * sin(0.3 * gT), sin(round_ + 0.9));
+    vec3 lamp2 = ro + 0.7 * up - 0.4 * r2;
+    vec3 l1 = lamp - P, l2 = lamp2 - P;
+    float da = max(dot(N, normalize(l1)), 0.0) / (0.5 + 0.05 * dot(l1, l1));
+    float db = max(dot(N, normalize(l2)), 0.0) / (0.8 + 0.022 * dot(l2, l2));
+    float fr = pow(1.0 - max(dot(N, -rd), 0.0), 3.0);
+    vec3 mir = tide(reflect(rd, N) * 1.6);
+    // How many of the roots a pixel covers, where we look along the wall: there they melt into one.
+    vec2 tc = vec2(r - gBig, P.y) / max(length(vec2(r - gBig, P.y)), 1e-3);
+    vec3 wall = -vec3(tc.x * P.x / max(r, 1e-3), tc.y, tc.x * P.z / max(r, 1e-3));
+    float foot = footprint(P, vec2(r - gBig, P.y), r);
+    float melt = smoothstep(0.004, 0.026, foot);
+    fr *= 1.0 - melt;
+    N = normalize(mix(N, wall, 0.8 * melt));
+    float wave = abs(phi) - gRing;
+    wave = gRingOn * exp(-9.0 * wave * wave);
+    vec3 col;
+    if (thread > 0.5) {
+        float id = mod(thread, 100.0);
+        float note = sndChroma(id); note *= note * live;
+        vec3 c = ink(0.10 + 0.03 * id);
+        col = thread > 99.0 ? c * (0.15 + 0.6 * db + 1.4 * note + 0.5 * hat) + mir * 0.8 * smoothstep(0.16, 0.03, px / 0.10) + fr * ink(0.6) : c * (0.05 + 0.30 * db + 1.3 * pow(0.5 + 0.5 * cos(3.0 * P.y - 1.6 * gT + 2.0 * id), 6.0) * (0.4 + 0.6 * bass) + 0.8 * hat) + 0.5 * fr * c;
+    } else {
+        // Every root its own colour and its own note, by its fraction.
+        float on = mix(smoothstep(0.05, 0.30, lock), 0.5, 0.6 * smoothstep(0.10, 0.45, fwidth(lock)));
+        float part = abs(fract(turn_ + 0.5) - 0.5);
+        float note = sndChroma(mod(floor(part * 14.0 + 0.5) * 7.0, 12.0)); note *= note * live;
+        float hue = 0.02 + 0.62 * part;
+        hue += 0.08 * min(across, 2.5) * (1.0 - smoothstep(0.002, 0.012, foot)) + 0.07 * sin(2.0 * phi + 0.3 * gT);
+        vec3 body = ink(hue);
+        float high = max(lock - 0.10, 0.0);
+        high = high * high / (high * high + 0.22);
+        vec3 skin = body * (0.30 + 0.70 * body) * (0.03 + 0.85 * db * db * 1.6 + 1.0 * da) * (0.30 + 0.70 * high) + mir * mix(body, vec3(1.0), 0.15) * (0.25 + 0.6 * fr) * (1.0 - 0.8 * melt);
+        // Long inlaid strips down its length, laid like boards, each with its own shade.
+        vec2 sc = vec2((2.0 + 2.4 * k1) * across, 3.5 * phi);
+        sc.y += 0.38 * floor(sc.x);
+        vec2 sf = fract(sc) - 0.5;
+        float sa = clamp(1.6 * fwidth(3.2 * across) + 12.0 * foot, 0.0, 1.0);
+        float scale = smoothstep(0.50, 0.36, abs(sf.x)) * smoothstep(0.50, 0.47, abs(sf.y));
+        float own = fract(sin(dot(floor(sc), vec2(12.9898, 78.233))) * 43.7585);
+        skin *= mix(1.0, (0.30 + 0.75 * scale) * (0.55 + 0.8 * own), smoothstep(0.35, 0.08, sa) * min(1.6 * k1, 1.0));
+        skin += ink(hue + 0.10 + 0.2 * own) * scale * step(0.66, own) * smoothstep(0.30, 0.06, sa) * min(2.0 * k1, 1.0) * (0.10 + 0.8 * note + 0.6 * hat);
+        // Rings in the bark, and sap that runs in them.
+        float s = (2.0 + 2.4 * k1) * across;
+        float ws = clamp(fwidth(s) + 12.0 * foot, 0.0, 1.0);
+        float ringed = smoothstep(0.62, 0.9, abs(fract(s) - 0.5) * 2.0) * smoothstep(0.6, 0.15, ws);
+        float run = 0.5 + 0.5 * cos(7.0 * abs(phi) - 1.5 * gT + 3.0 * floor(s));
+        skin = mix(skin, ink(hue + 0.30) * (0.10 + 0.35 * db + 0.5 * run * run + 0.6 * note), ringed * smoothstep(0.0, 0.6, k1) * 0.75);
+        skin += body * note * 0.7 * high;
+        // The back of the root, where the lock is perfect.
+        float spine = smoothstep(1.9, 3.8, lock);
+        skin += mix(ink(hue + 0.12), vec3(1.0, 0.92, 0.75), 0.2) * spine * (0.45 + 0.5 * run + 1.2 * wave + 0.9 * hat);
+        // Between the roots: dark liquid.
+        vec3 low = tide(vec3(P.x, P.y, P.z) * 1.1) * 0.9;
+        // Streams that run with the roots, out from the trunk.
+        float lane = w * 24.0 + 0.35 * sin(3.0 * phi + 0.5 * gT);
+        float lw = clamp(36.0 * foot, 0.02, 1.0);
+        float strand = smoothstep(0.10 + lw, 0.02, abs(fract(lane) - 0.5)) * smoothstep(0.8, 0.25, lw);
+        float dash = 0.5 + 0.5 * cos(5.0 * abs(phi) - 1.3 * gT + 2.4 * floor(lane));
+        low += ink(0.40 + 0.03 * mod(floor(lane), 5.0)) * strand * (0.10 + 0.75 * dash * dash * dash + 0.9 * wave + 0.5 * sndSpectrum(fract(floor(lane) * 0.0833)));
+        float seethe = smoothstep(0.0, 0.5, -lock);
+        low = mix(low, ink(0.93 + 0.10 * lock) * (0.25 + 0.5 * bass), seethe * 0.8);
+        col = mix(low, skin, on);
+        // A lit edge where a root begins.
+        col += ink(hue + 0.45) * smoothstep(0.0, 0.10, lock) * smoothstep(0.34, 0.12, lock) * 0.45 * smoothstep(0.25, 0.05, fwidth(lock)) * smoothstep(0.25, 1.0, k);
+        col += ink(hue + 0.08) * wave * (0.25 + 0.6 * high);
+        col *= mix(0.40, 1.0, smoothstep(0.0, 0.5, high + 0.25));
+        vec3 far = ink(0.06 + 0.45 * abs(fract(w + 0.5) - 0.5));
+        col = mix(col, far * far * (0.10 + 0.8 * db + 0.8 * da) + far * wave * 0.5, 0.85 * melt);
+    }
+    col *= clamp(1.15 - 0.45 * float(used) / float(most), 0.2, 1.0);
+    vec3 haze = ink(0.58) * 0.10 + ink(0.05) * 0.22 * pow(max(dot(rd, fw), 0.0), 6.0) * close_;
+    col = mix(haze, col, exp(-0.0014 * t * t * (1.0 + 4.0 * close_)));
+    col *= mix(1.0, neonGlow(), 0.7);
+    fragColor = vec4(neonFinish(col, 1.4), 1.0);
 }

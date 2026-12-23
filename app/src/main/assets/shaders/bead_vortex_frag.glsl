@@ -1,4 +1,5 @@
 #version 300 es
+#define VIEW_OWNS_SHAPE
 precision highp float;
 precision highp sampler2D;
 
@@ -10,398 +11,448 @@ out vec4 fragColor;
 //#include lib_camera
 //#include lib_palette
 //#include lib_scene_grade
-//#include lib_sdf3
-//#include lib_touch
-//#include lib_shell
+//#include lib_neon
 
-// Bead Vortex: a flight down a tube whose walls are strands of segmented
-// beads - crimson, chartreuse and violet - winding round the bore toward a
-// white-hot core at the far end, through a purple haze of drifting motes.
-// It was a flat 1/r tunnel mapping with a faked tube normal; now every bead is
-// a real sphere on a real helix, lit by the core it winds toward.
+// Bead Vortex: one endless string of beads wound into a whirl, and every bead a ball wound from the same string.
 //
-// WHAT IS DRAWN. Two woven layers of helical strands about the bore. The inner
-// layer (BV_N1 strands at radius BV_R1) is fatter and brighter and winds one
-// way; the outer one (BV_N2 at BV_R2) is thinner, dimmer and winds the other,
-// so the wall reads as woven rather than tiled. Each strand is a chain of
-// spheres on a thin cord, so the necks between beads are real and shadowed.
-// Behind both is a dark membrane (BV_R3), the gap colour the old style showed
-// between the strands. The beads stream along their strands into the core.
+// Fractal family: Steinhaus' three-gap theorem. Lay beads round a ring, each a fixed angle on from the last: however many
+// you lay, the gaps between neighbours have only three sizes, and the largest is the sum of the other two. Those three
+// gaps are the strings the eye sees (gA, gB and their sum). The angle glides: one gap shrinks, another grows, and the
+// beads that stood in 8 strings stand in 13 without one bead being cut or moved out of line.
 //
-// THE CAMERA is the shared rig (camFly), flown down +z. The bore's centre is
-// the eye's own xy at the eye and eases to the world axis down the tunnel (as
-// Fractal Tunnel does), so the rig's sideways wander bends the tube toward it
-// instead of flying into the beads. Every z term tiles with period BV_ZWRAP
-// (32, divides the rig's 8192 wrap): each layer winds a whole number of turns
-// per 32, the beads sit every BV_PZ (128 per 32), the ripples, haze rings and
-// mote slices all divide 32. So ro.z is rebased mod 32 exactly and invisibly.
-// The style catalogue spins it (rate 1.4): that roll arrives through the rig.
+// THE WHIRL is a surface that keeps every bead round and every kiss a kiss (it is laid by angles only). One number shapes it:
+// a trumpet open to the sky, a well with straight walls, a closed spindle with a whirl at either end. THE BALLS are the same
+// lattice on a globe, small and smaller to the two holes where the string goes in; and their beads are striped by it again.
 //
-// ---- audio: one sound, one property -----------------------------------------
+// ---- audio ------------------------------------------------------------------
 //
-// Flow (uFlowPhase) and the bass clock (uSoundTimeSped.x) stream the beads
-//                      along their strands into the core. The weave turns on
-//                      time alone (owner 2026-11-12, no style spins to the music).
-// Kick (SND_KICK_ENV)  a swell runs down the tunnel: the beads it passes grow
-//                      and glow, and the ring recedes as the envelope falls.
-// Snare (SND_SNARE_ENV) the outer layer's rims light in the contrasting hue.
-// Hat (SND_HAT_ENV)    the motes in the haze sparkle.
-// Drop (SND_HELD_SURGE) the tube opens wide and the core flares, on a hump.
-// Pitch (SND_HELD_NOTE_CHANGE) slides the bead hues, as a hump.
-// SND_ENERGY_TREND     overall brightness, gently.
-// Touch                swells the beads under the finger, as before.
+//   bass       draws the string through the whirl, and fills the beads until they press on each other
+//   kick       a swell that starts in the throat and runs outward from bead to bead
+//   snare      the strings themselves flash and draw tight
+//   mids       roll the balls on their strings
+//   hats       a glint on the smallest beads
+//   notes      every twelfth bead is one pitch: the ones that sound light up, all along their string
+//   pitch      the height of the light
+//   build      the trumpet draws in, bar by bar, to a well
+//   drop       the well closes over us to a spindle, and we hang before the whirl at its end
+//   section    another angle and another key of colour
 //
-// Params: Morph thickens the cord between beads until the chain is a smooth
-// tube; Warp sways the bore in a slow helix; Turbulence ripples each strand's
-// radius; Intensity scales everything that glows. At their defaults (0, 0, 0,
-// 1) the look is the reference one.
+// ---- the six knobs ----------------------------------------------------------
 //
-// Knobs: k0 PULSE the kick swell, k1 TEXTURE the kernel ridges on each bead
-// (a cob of corn, as the flat style faked), k2 FLOW the haze density, k3 TONE
-// the depth between the two bead layers (a high melody pulls the inner layer
-// in and pushes the outer one out, so the vortex opens into two shells you
-// see between; a low one presses them into one dense wall; plus a small hue
-// offset; the outer layer stays clear of the wall), k4 BUILD the core and
-// halo, k5 SPACE the tube's width.
+//   PULSE    how far bass and kick swell the beads
+//   TEXTURE  plain pearls .. balls of balls of beads
+//   FLOW     the angle: few straight strings .. many close ones
+//   TONE     turns the colours
+//   BUILD    small beads on bare strings .. fat beads pressed together
+//   SPACE    a wide open trumpet .. a closed spindle
 //
-// ---- why the estimate is safe -----------------------------------------------
+// Morph and Turbulence shake the strings, Warp bends the axis, Fractal deepens the balls, Spawn swells the lit beads, Front
+// layer thickens the strings, Back layer brings on the far strings in the sky.
 //
-// A layer is measured in its own unrolled frame: arc round the bore, radius,
-// and z, sheared so each strand is a straight line. Only the nearest strand
-// and its nearest bead are measured, and the result is clamped to
-// (spacing - |offset|) - cap, the least distance any neighbour could be,
-// where cap = 0.46 of the smaller spacing bounds every bead and cord radius.
-// The arc is taken at sqrt(r * R), within half a percent of the true chord.
-// The bore bend, the Warp sway and the Turbulence ripple are not isometries
-// but each moves the field by under 0.15 per world unit (the ripple 0.118 at
-// Turbulence 1.5), and the strands'
-// own curvature is small at these radii; the march takes BV_STEP of the
-// estimate to cover all of it. A sphere around the eye is carved out of
-// everything, so the eye is never inside a bead.
+// Written from scratch. No code was taken from any published shader.
 
 #define BV_TAU 6.2831853
-#define BV_MAX_STEPS 96
-#define BV_FAR 28.0
-#define BV_STEP 0.75
-/** The world repeats along z every this many units (divides 8192). */
-#define BV_ZWRAP 32.0
-/** Bead spacing along z: 128 beads per period. */
-#define BV_PZ 0.25
-#define BV_BEADS_PER_WRAP 128.0
-#define BV_N1 18.0
-#define BV_N2 26.0
-#define BV_R1 1.6
-#define BV_R2 2.15
-#define BV_R3 2.7
-/** Whole turns per BV_ZWRAP of each layer; opposite signs weave them. */
-#define BV_T1 3.0
-#define BV_T2 -2.0
-#define BV_RB1 0.13
-#define BV_RB2 0.10
-#define BV_BEND_REACH 9.0
-#define BV_BUBBLE 0.45
+#define BV_STEPS 110
+#define BV_ROWS 18
 
-// ---- per-frame state, written in main(), read by map() ----------------------
-
-vec3 gEye;
-float gScale;
-float gSpin;
-float gFlow;
+vec3 gInk[12];
+vec2 gP;              // the shape above and below the throat: 1 trumpet, 0 well, -1 ball
+vec2 gZ[BV_ROWS + 1];
+vec2 gRow;            // how far along the string one bead is from the next
+// The two shortest ways from bead to bead (xy, zw), the ways back, their lengths: 0 on the whirl, 1 on every ball.
+vec4 gWay[2];
+vec4 gInv[2];
+vec2 gLen[2];
+float gCore;          // the great ball that hangs in the closed spindle, its radius
+mat3 gTurn;
+float gFill;
+vec4 gShift;          // how far the string has been drawn, less whole beads: xy the whirl, zw the great ball
+vec2 gWhole;          // and those whole beads
+float gDrawn;
+float gRoll;
 float gCord;
-float gSway;
-float gRipple;
-float gRingZ;
-float gRingAmt;
-float gTouch;
-/** k3 TONE: the inner and outer layers' radius scales (1, 1 at rest). */
-vec2 gSpread = vec2(1.0);
+float gDeep;
+float gRingAt, gRingK;
+vec3 gEye;
+float gPx;
+float gAt;
+float gU;             // where on the surface the last point was: the next one is near it
+// what bvMap() met
+float gPart;          // 0 a bead, 1 a string, 2 the lamp in the great ball
+float gBead;          // which bead
+float gSub;           // which bead of that ball
+vec2 gOn;             // where on that small bead
+float gSize;
+float gDent;
+/** How much of the bead's own small beads is drawn here: far off they would only sparkle. */
+float gNear;
+float gRing;
 
-// ---- reported back by map(): capture before the normal taps overwrite them --
-
-/** 0 inner layer, 1 outer layer, 2 membrane. */
-float gMat;
-/** Strand id (mod its count) of the winning layer. */
-float gStrand;
-/** Phase within the bead, -0.5..0.5: 0 at the bead's widest. */
-float gBeadPhase;
-/** Angle about the strand axis, for the kernel ridges. */
-float gAround;
-
-/** The bore's centre at depth z: the eye's xy at the eye, the world axis far away, plus Warp's sway. */
-vec2 boreCentre(float z) {
-    float dz = (z - gEye.z) / BV_BEND_REACH;
-    float w = z * (BV_TAU / BV_ZWRAP);
-    return gEye.xy / (1.0 + dz * dz) + gSway * vec2(sin(w), cos(w));
+vec3 bvInk(float t) {
+    t = fract(t) * 12.0;
+    int i = int(t);
+    return mix(gInk[i % 12], gInk[(i + 1) % 12], t - float(i));
 }
 
-/**
- * One woven layer: `n` strands at radius `r` winding `turns` whole turns per
- * BV_ZWRAP, beads of base radius `rb`. Writes the winner's details into the
- * gStrand / gBeadPhase / gAround outputs only when `take` beats `best`.
- */
-float strandLayer(vec3 p, float rr, float a, float r, float n, float turns, float rb, float seed, float best, float matId) {
-    float k = turns * (BV_TAU / BV_ZWRAP);
-    float kR = k * r;
-    float l = sqrt(1.0 + kR * kR);
-    // Strand coordinate round the bore, sheared by the winding. A 32-unit rebase
-    // shifts it by n * turns, a whole number of strands.
-    float u = (a - k * p.z - gSpin * sign(turns)) * n / BV_TAU;
-    float id = floor(u + 0.5);
-    float arc = (u - id) * (BV_TAU / n) * sqrt(rr * r);
-    float sp = (BV_TAU * r / n) / l;
-    float pa = BV_PZ * l;
-    float cap = 0.46 * min(sp, pa);
-    float perp = arc / l;
-    // Bead coordinate along the strand; a rebase shifts it by 128 beads.
-    float b = p.z / BV_PZ + arc * kR / (l * l * BV_PZ) - gFlow;
-    float bi = floor(b + 0.5);
-    float al = (b - bi) * pa;
-    float idm = mod(id, n);
-    float hs = uhashUnit(uhash3(uvec3(uint(idm), 7u, uint(seed))));
-    float hb = uhashUnit(uhash3(uvec3(uint(idm), uint(mod(bi, BV_BEADS_PER_WRAP)), uint(seed) + 11u)));
-    float rz = (p.z - gRingZ) / 1.6;
-    float ring = gRingAmt * exp(-rz * rz);
-    float rad = rb * gScale * (0.85 + 0.3 * hs) * (0.9 + 0.2 * hb) * (1.0 + 0.3 * ring) * (1.0 + 0.15 * gTouch);
-    rad = min(rad, cap);
-    float radial = rr - r - gRipple * sin(p.z * (BV_TAU * 4.0 / BV_ZWRAP) + idm * 1.7);
-    float dBead = length(vec3(al, perp, radial)) - rad;
-    float dCord = length(vec2(perp, radial)) - rad * gCord;
-    float d = smin(dBead, dCord, 0.03 * gScale);
-    // No neighbour strand or bead can be nearer than this.
-    d = min(d, min(sp - abs(perp), pa - abs(al)) - cap);
-    if (d < best) {
-        gMat = matId;
-        gStrand = idm;
-        gBeadPhase = b - bi;
-        gAround = atan(radial, perp + 1e-6);
+/** The outline: radius and height at u, and in zw how they change with it. */
+vec4 bvLine(float u) {
+    float s = u < 0.0 ? -1.0 : 1.0;
+    float k = u < 0.0 ? gP.y : gP.x;
+    float th = tanh(u);
+    float r = pow(cosh(clamp(u, -9.0, 9.0)), k);
+    float x = min(abs(u) * 2.0, float(BV_ROWS) - 0.001);
+    int i = int(x);
+    vec2 z = mix(gZ[i], gZ[i + 1], x - float(i));
+    return vec4(r, s * (u < 0.0 ? z.y : z.x), k * r * th, r * sqrt(max(1.0 - k * k * th * th, 0.0)));
+}
+
+/** The nearest bead of lattice k to q; off: from that bead to q. */
+void bvNearest(vec2 q, int k, out vec2 off) {
+    vec4 way = gWay[k], inv = gInv[k];
+    vec2 b = floor(vec2(inv.x * q.x + inv.y * q.y, inv.z * q.x + inv.w * q.y));
+    float bd = 1e9;
+    off = vec2(0.0);
+    for (int i = 0; i < 4; i++) {
+        vec2 o = q - (b.x + float(i & 1)) * way.xy - (b.y + float(i >> 1)) * way.zw;
+        float d = dot(o, o);
+        if (d < bd) { bd = d; off = o; }
     }
-    return d;
 }
 
-float bvField(vec3 p) {
-    vec2 rel = p.xy - boreCentre(p.z);
-    float rr = max(length(rel), 1e-4);
-    float a = (abs(rel.y) + abs(rel.x) > 0.0 ? atan(rel.y, rel.x) : 0.0);
-    float d = BV_R3 * gScale - rr;
-    gMat = 2.0;
-    gStrand = 0.0;
-    gBeadPhase = 0.0;
-    gAround = 0.0;
-    d = min(d, strandLayer(p, rr, a, BV_R2 * gScale * gSpread.y, BV_N2, BV_T2, BV_RB2, 2.0, d, 1.0));
-    d = min(d, strandLayer(p, rr, a, BV_R1 * gScale * gSpread.x, BV_N1, BV_T1, BV_RB1, 1.0, d, 0.0));
-    d = max(d, BV_BUBBLE - length(p - gEye));
-    return d;
-}
+float bvMap(vec3 world) {
+    float best = 1e3;
+    for (int kind = 0; kind < 2; kind++) {
+        // 0 the whirl; 1 the great ball, which is a whirl closed at both ends.
+        if (kind == 1 && gCore < 0.02) break;
+        vec3 p = world;
+        float whole = 1.0;
+        vec4 l = vec4(1.0);
+        float u = 0.0;
+        if (kind == 1) {
+            whole = gCore;
+            p = gTurn * p / whole;
+            float far = length(p);
+            // In its heart a lamp, so that one sees its near side only.
+            float lamp = (far - 0.66) * whole;
+            if (lamp < best) { best = lamp; gPart = 2.0; gBead = 0.0; gSub = 0.0; gOn = vec2(0.0); gDent = 1.0; gRing = 0.0; gSize = 1.0; gNear = gDeep; }
+            if (far > 1.35) { best = min(best, (far - 1.2) * whole); continue; }
+            float s = clamp(p.z / max(far, 1e-5), -0.9999, 0.9999);
+            u = 0.5 * log((1.0 + s) / (1.0 - s));
+            float c = 1.0 / cosh(u);
+            l = vec4(c, s, -c * s, c * c);
+        }
+        float r = length(p.xy);
+        float th = r > 1e-5 ? atan(p.y, p.x) : 0.0;
+        if (kind == 0) {
+            for (int i = 0; i < 2; i++) {
+                l = bvLine(gU);
+                gU += clamp(((r - l.x) * l.z + (p.z - l.y) * l.w) / max(l.x * l.x, 1e-4), -0.6, 0.6);
+                gU = clamp(gU, -9.0, 4.5);
+            }
+            l = bvLine(gU);
+            u = gU;
+        }
+        float size = l.x;
+        float off = length(vec2(r - l.x, p.z - l.y));
+        off = (r - l.x) * l.w - (p.z - l.y) * l.z < 0.0 ? -off : off;
+        float most = 0.5 * gLen[0].x * size;
+        if (abs(off) > 2.2 * most) { best = min(best, (abs(off) - 1.6 * most) * whole); continue; }
 
-/** bvField through lib_shell's hooks: exactly bvField(p) at rest, and bvField read once, in a loop the compiler cannot unroll. */
-float bvFieldGrown(vec3 p) {
-    shellStart3(p, SHELL_SPAWN, SHELL_FRACTAL, SHELL_FRONT, SHELL_BACK);
-    float r = 0.0;
-    for (int i = SHELL_FROM; i < SHELL_PASSES(7); i++) {
-        if (shellPass3(i)) r = shellKeep3(i, bvField(shellAt3(i)));
+        vec2 q = vec2(u, th) - (kind == 0 ? gShift.xy : gShift.zw);
+        vec2 o;
+        bvNearest(q, 0, o);
+        float bead = floor((q.x - o.x) / gRow.x + 0.5) - gWhole[kind];
+        float ring = kind == 1 ? 0.0 : gRingK * exp(-5.0 * (abs(u) - gRingAt) * (abs(u) - gRingAt));
+        // The strings: through every bead, along the shortest gap, and thinner along the next.
+        vec2 way = gWay[0].xy, next = gWay[0].zw;
+        float ca = abs(o.x * way.y - o.y * way.x) / gLen[0].x * size;
+        float cb = abs(o.x * next.y - o.y * next.x) / gLen[0].y * size;
+        float thin = gCord * most;
+        float cord = length(vec2(ca, off)) - thin;
+        cord = min(cord, length(vec2(cb, off)) - thin * 0.6 * smoothstep(2.6, 1.2, gLen[0].y / gLen[0].x));
+        // The bead itself, in the round.
+        vec4 lc;
+        if (kind == 0) lc = bvLine(u - o.x);
+        else { float c = 1.0 / cosh(u - o.x), s = tanh(u - o.x); lc = vec4(c, s, -c * s, c * c); }
+        vec2 er = vec2(cos(th - o.y), sin(th - o.y));
+        vec3 c3 = vec3(lc.x * er, lc.y);
+        float big = 0.5 * gLen[0].x * lc.x * gFill * (1.0 + 0.35 * ring);
+        if (kind == 0) big *= smoothstep(0.35, 0.8, length(c3 - gEye) / max(0.7 * lc.x, 0.3));
+        vec3 nu = vec3(er * lc.z, lc.w) / max(lc.x, 1e-4);
+        vec3 nt = vec3(-er.y, er.x, 0.0);
+        vec3 nn = cross(nt, nu);
+        vec3 v = p - c3 - nn * 0.25 * big * ring;
+        // Its poles lie on the string.
+        way /= gLen[0].x;
+        vec3 w = vec3(dot(v, nu) * way.y - dot(v, nt) * way.x, dot(v, nn), dot(v, nu) * way.x + dot(v, nt) * way.y);
+        float len = length(w);
+        float ball = len - big;
+        float fine = whole * big * gLen[1].x * 0.5 / (gPx * gAt);
+        float deep = gDeep * smoothstep(2.2, 7.0, fine);
+        float sub = 0.0, dent = 1.0;
+        vec2 on = o / gLen[0].x;
+        if (ball < 0.35 * big && deep > 0.0) {
+            float s = clamp(w.z / max(len, 1e-5), -0.985, 0.985);
+            float m = 0.5 * log((1.0 + s) / (1.0 - s));
+            float ph = length(w.xy) > 1e-6 ? atan(w.y, w.x) : 0.0;
+            vec2 q2 = vec2(m + 0.5 * gRow.y, ph + gRoll + bead * 1.7);
+            vec2 o2;
+            bvNearest(q2, 1, o2);
+            float m2 = m - o2.x, p2 = ph - o2.y;
+            float sech = 1.0 / cosh(m2);
+            float hold = big / (1.0 + 0.5 * gLen[1].x);
+            vec3 c2 = hold * vec3(sech * cos(p2), sech * sin(p2), tanh(m2));
+            float small = hold * sech * gLen[1].x * 0.56;
+            ball = mix(ball, min(length(w - c2) - small, len - hold * 0.93), deep);
+            sub = floor((q2.x - o2.x) / gRow.y + 0.5);
+            on = o2 / gLen[1].x;
+            dent = clamp((len - hold) / small, -1.0, 1.0);
+        }
+        float d = min(ball, cord) * whole;
+        if (d < best) {
+            best = d;
+            gPart = ball < cord ? 0.0 : 1.0;
+            gBead = bead;
+            gSub = sub;
+            gOn = on;
+            gDent = mix(1.0, dent, deep);
+            gNear = deep;
+            gRing = ring;
+            gSize = float(kind);
+        }
     }
-    return r;
+    return best * 0.85;
 }
 
-/**
- * The field every march, normal and occlusion tap reads: bvField, the style's
- * own, through lib_shell's hook (the identity until the shell drives it).
- */
-float map(vec3 p) {
-    return bvFieldGrown(p);
-}
-
-vec3 normalAt(vec3 p, float eps) {
-    vec2 k = vec2(1.0, -1.0);
-    return normalize(k.xyy * map(p + k.xyy * eps) + k.yyx * map(p + k.yyx * eps)
-                   + k.yxy * map(p + k.yxy * eps) + k.xxx * map(p + k.xxx * eps));
-}
-
-/** Crimson, olive-chartreuse or violet, toned toward the shade they sit in (the flat style's three). */
-vec3 beadColour(float pick, float hue) {
-    if (pick < 1.0) return pal(hue) * vec3(0.85, 0.45, 0.5);
-    if (pick < 2.0) return pal(hue + 0.75) * vec3(0.85, 0.8, 0.35);
-    return pal(hue + 0.20) * 0.9;
+/** The sky: the same string again, laid over the whole globe of heaven, beads in a dark flood. */
+vec3 bvSky(vec3 d, float t, float rough) {
+    vec3 w = d * 2.0;
+    for (int i = 0; i < 3; i++) w += 0.55 * sin(w.yzx * (1.5 + 0.5 * float(i)) + vec3(0.0, 1.9, 4.0) + (i == 1 ? -0.12 : 0.16) * t);
+    float v = 1.5 * w.x + 1.1 * w.y - 0.8 * w.z;
+    if (rough > 0.5) {
+        // Seen in a bead it is only soft light: its lines would be finer than a pixel there.
+        float soft = 0.5 + 0.5 * sin(2.1 * v);
+        return mix(bvInk(0.76), bvInk(0.94), soft) * (0.05 + 0.32 * soft * soft);
+    }
+    float e = fract(v), id = floor(v);
+    float pv = clamp(fwidth(v) * 1.5, 0.03, 0.5);
+    vec3 c = bvInk(0.80 + 0.10 * sin(1.7 * id)) * (0.03 + 0.30 * e * e) * smoothstep(0.0, pv, 1.0 - e);
+    c += bvInk(0.95) * 0.35 * smoothstep(1.0 - 2.0 * pv, 1.0 - pv, e) * smoothstep(1.0, 1.0 - pv, e);
+    float s = clamp(d.z, -0.995, 0.995);
+    vec2 q = vec2(0.5 * log((1.0 + s) / (1.0 - s)), length(d.xy) > 1e-5 ? atan(d.y, d.x) : 0.0);
+    q = 2.0 * (q + 0.10 * w.xy - vec2(0.3 * gDrawn, 0.0));
+    vec2 o;
+    bvNearest(q, 0, o);
+    float la = gLen[0].x;
+    float px = gPx * 3.0 / max(sqrt(1.0 - s * s), 0.05) / la;
+    float at = length(o) / la;
+    float cord = smoothstep(0.03 + 1.5 * px, 0.01, abs(o.x * gWay[0].y - o.y * gWay[0].x) / (la * la));
+    float pearl = smoothstep(0.30 + px, 0.30 - px, at);
+    float see = smoothstep(0.4, 0.1, px) * (0.8 + 0.6 * uBackLayer);
+    c = mix(c, bvInk(0.40 + 0.1 * e) * (0.05 + 0.22 * at + 0.5 * smoothstep(0.17, 0.0, length(o / la - vec2(0.10, -0.10)))), pearl * see * 0.8);
+    c += bvInk(0.45) * 0.20 * cord * see;
+    return c;
 }
 
 void main() {
-    // Advected before anything is measured off it, so the vortex leans the way
-    // the last spike aimed, as the flat style did.
-    vec2 uv = fluidWarp(view(), 1.0, 0.04);
+    vec2 uv = growBirths2(view());
+    float k0 = clamp(uKnob[0], 0.0, 1.0), k1 = clamp(uKnob[1], 0.0, 1.0), k2 = clamp(uKnob[2], 0.0, 1.0);
+    float k3 = clamp(uKnob[3], 0.0, 1.0), k4 = clamp(uKnob[4], 0.0, 1.0), k5 = clamp(uKnob[5], 0.0, 1.0);
+    float live = 1.0 - neonQuiet();
+    float pulse = 2.0 * k0;
+    float kick = min(neonKick(), 1.0) * live;
+    float snare = min(sndShaped(clamp(SND_SNARE_ENV, 0.0, 1.0)), 1.0) * live;
+    float hat = min(neonSparkle(), 1.0) * live;
+    float bass = clamp(sndLevel(SND_BASS_ATT), 0.0, 1.2);
+    float mids = clamp(sndLevel(SND_MID_ATT), 0.0, 1.2);
+    vec3 clock = uSoundTimeSped;
+    float into = smoothstep(0.0, 0.9, clamp(SND_BAR_PHASE, 0.0, 1.0));
+    float bars = mod(SND_BAR_COUNT, 600.0) + into;
+    float climb = min(SND_CLIMB, 8.0);
+    float drop = smoothstep(0.0, 1.0, SND_IN_DROP);
+    float sect = SND_SECTION_GLIDE;
 
-    float swell = clamp(SND_ENERGY_TREND * uSoundDrive, 0.0, 1.5);
-    float kick = clamp(SND_KICK_ENV * uSoundDrive, 0.0, 1.0);
-    float snare = clamp(SND_SNARE_ENV * uSoundDrive, 0.0, 1.0);
-    float hat = clamp(SND_HAT_ENV * uSoundDrive, 0.0, 1.0);
-    float drop = clamp(SND_HELD_SURGE, 0.0, 1.0);
-    float pitch = clamp(SND_HELD_NOTE_CHANGE, 0.0, 1.0);
-    float dropBump = 4.0 * drop * (1.0 - drop);
-    float pitchBump = 4.0 * pitch * (1.0 - pitch);
-    float glow = max(uIntensity, 0.0);
+    float tone = 0.02 + 0.8 * (k3 - 0.5) + 0.19 * sect + 0.03 * climb + 0.10 * drop + 0.05 * SND_CHORD_HUE;
+    for (int i = 0; i < 12; i++) {
+        float x = float(i % 4) / 3.0;
+        // Four of the beads, four of the strings and lit beads, four of the depth.
+        float t = tone + (i < 4 ? mix(-0.10, 0.14, x) : i < 8 ? mix(0.42, 0.54, x) : mix(0.20, 0.36, x));
+        vec3 c = 0.5 + 0.5 * cos(BV_TAU * (vec3(0.0, 0.32, 0.65) + t));
+        gInk[i] = neonPal(mix(c, c * c * 1.35, 0.65), t);
+    }
 
-    // ---- the shell: this style's shape as normalized inputs ---------------
-    //
-    // Every tunable of the shape is a 0..1 input here, set from the params and
-    // the six knobs and 0.5 at their defaults, and mapped to its range in this
-    // one place: lib_shell's shellMap(n, lo, rest, hi) puts 0.5 exactly on the
-    // value the style was tuned at, so the default look is unchanged, and the
-    // shell's hooks can later fractal out, move and manipulate any of them.
-    float nRing = clamp(uKnob[0], 0.0, 1.0);
-    float nCob = clamp(uKnob[1], 0.0, 1.0);
-    float nHaze = clamp(uKnob[2], 0.0, 1.0);
-    float nLayers = clamp(uKnob[3], 0.0, 1.0);
-    float nCore = clamp(uKnob[4], 0.0, 1.0);
-    float nTube = clamp(uKnob[5], 0.0, 1.0);
-    float nCord = 0.5 + 0.5 * clamp(uMorph, 0.0, 1.0);
-    float nSway = 0.5 + 0.5 * clamp(uWarp, 0.0, 1.0);
-    float nRipple = 0.5 + 0.5 * clamp(uTurbulence, 0.0, 1.0);
-    // The kick ring's depth, the kernel ridges' depth, the haze, the inner and
-    // outer layers' radii, the core's light, and the tube's width.
-    float ringK = shellMap(nRing, 0.0, 1.0, 2.0);
-    float cobDepth = shellMap(nCob, 0.0, 0.35, 0.7);
-    float fogK = shellMap(nHaze, 0.045, 0.075, 0.105);
-    float build = shellMap(nCore, 0.5, 1.0, 1.5);
-    gScale = shellMap(nTube, 0.85, 1.0, 1.15) * (1.0 + 0.25 * dropBump);
-    gSpread = vec2(shellMap(nLayers, 1.3, 1.0, 0.7), shellMap(nLayers, 0.85, 1.0, 1.15));
-    // The cord between the beads (Morph), the strands' sway (Warp), the ripple (Turbulence).
-    gCord = shellMap(nCord, 0.32, 0.32, 1.0);
-    gSway = shellMap(nSway, 0.0, 0.0, 0.5);
-    gRipple = shellMap(nRipple, 0.0, 0.0, 0.1) + 0.1 * clamp(uTurbulence - 1.0, 0.0, 0.5);
+    // The shape, and its height, which has no formula of its own: summed once.
+    float shut = 1.0 - exp(-0.30 * climb);
+    float bend = 0.06 * sin(BV_TAU * bars * 53.0 / 600.0) - 0.8 * (k5 - 0.5);
+    gP.x = clamp(mix(mix(0.92, 0.15, shut), -0.80, drop) + bend, -0.97, 0.98);
+    gP.y = clamp(mix(mix(-0.40, -0.22, shut), -0.62, drop) + 0.4 * bend, -0.97, 0.5);
+    gZ[0] = vec2(0.0);
+    for (int i = 0; i < BV_ROWS; i++) {
+        float u = 0.5 * (float(i) + 0.5), th = tanh(u);
+        gZ[i + 1] = gZ[i] + 0.5 * pow(vec2(cosh(u)), gP) * sqrt(max(1.0 - gP * gP * th * th, 0.0));
+    }
 
-    // The beads stream on integrated clocks, so a change of rate never slides
-    // them; the weave's turn is uTime's alone, which follows Speed and never
-    // the music (it used to ride the loudness clock too).
-    float travel = uFlowPhase * 4.0 + uTime * 0.9;
-    // Time alone, at the rate the loudness clock (uFlowPhase) used to add at a typical level.
-    gSpin = uTime * 0.252;
-    gFlow = travel * 1.2 + uSoundTimeSped.x * 0.8;
-    gTouch = touchFalloff(uv, 0.5);
-    gRingAmt = kick * ringK;
+    // The string. The angle depends on how far it has been drawn, so that its sum is exact and no bead is ever whipped round.
+    // Through the build it is wound closer and closer, so that new strings thread themselves in between the old.
+    gRow = vec2(mix(mix(0.017, 0.0062, 1.0 - exp(-0.75 * climb)), 0.0072, drop), mix(0.030, 0.011, smoothstep(0.5, 1.0, k1)) * (1.0 - 0.4 * clamp(uFractal, 0.0, 1.0)));
+    float drawn = 0.20 * clock.x + 0.05 * clock.y;
+    float rows = drawn / 0.017;
+    float sway = 0.0075, slow = 0.55;
+    float spun = (0.3815 * drawn - sway / slow * cos(slow * drawn)) / 0.017;
+    float lay = 0.3815 + sway * sin(slow * drawn) + 0.0095 * (k2 - 0.5) + 0.0016 * neonChaos() * sin(1.7 * clock.y)
+        + 0.0015 * sin(BV_TAU * bars * 47.0 / 600.0 + 1.3 * sect);
+    // In the build the angle settles near the golden one, where the strings wind as far from straight as they can.
+    lay = mix(lay, 0.38235 + 0.0009 * sin(slow * drawn) + 0.0095 * (k2 - 0.5), max(1.0 - exp(-1.6 * climb), drop));
+    // The row now in the throat keeps its place: the others turn about it as the angle glides.
+    // Whole beads are left out: the string looks the same from each of its beads.
+    gDrawn = drawn;
+    float back_ = -0.6 * rows;
+    gWhole = floor(vec2(rows, back_));
+    vec2 part_ = vec2(rows, back_) - gWhole;
+    gShift = vec4(gRow.x * part_.x, BV_TAU * (lay * part_.x - fract(spun)), gRow.x * part_.y, BV_TAU * lay * part_.y);
+    for (int k = 0; k < 2; k++) {
+        vec2 a = vec2(gRow[k], BV_TAU * lay), b = vec2(0.0, BV_TAU);
+        for (int i = 0; i < 12; i++) {
+            if (dot(a, a) > dot(b, b)) { vec2 s = a; a = b; b = s; }
+            float m = floor(dot(a, b) / dot(a, a) + 0.5);
+            if (m == 0.0) break;
+            b -= m * a;
+        }
+        if (a.x < 0.0) a = -a;
+        gWay[k] = vec4(a, b);
+        gLen[k] = vec2(length(a), length(b));
+        gInv[k] = vec4(b.y, -b.x, -a.y, a.x) / (a.x * b.y - a.y * b.x);
+    }
+    gCore = 0.40 * drop * (1.0 + 0.10 * pulse * (bass - 0.4));
+    float ta = 0.30 * clock.y, tb = 0.9 + 0.3 * sin(0.21 * clock.x);
+    gTurn = mat3(1.0, 0.0, 0.0, 0.0, cos(tb), -sin(tb), 0.0, sin(tb), cos(tb)) * mat3(cos(ta), -sin(ta), 0.0, sin(ta), cos(ta), 0.0, 0.0, 0.0, 1.0);
+    gFill = mix(0.55, 1.02, k4) * (1.0 + 0.16 * pulse * (bass - 0.4));
+    gRoll = 0.55 * clock.y + 0.8 * mids * 0.2;
+    gFill *= 1.0 + 0.14 * neonForm() * sin(0.8 * clock.y);
+    gCord = mix(0.12, 0.21, k4) * (1.0 + 0.8 * uFrontLayer) * (1.0 + 0.5 * snare);
+    gDeep = smoothstep(0.0, 0.4, k1);
+    gRingAt = 4.2 * (1.0 - sqrt(kick));
+    gRingK = pulse * smoothstep(0.02, 0.35, kick);
 
-    vec3 ro;
-    vec3 rd;
-    camFly(uv, ro, rd);
-    // Every z term tiles with a period dividing 32 (see the header), so this
-    // rebase is exact, and z keeps its precision far down the 8192 travel.
-    ro.z = mod(ro.z, BV_ZWRAP);
+    float round_ = 0.16 * clock.x + 0.17 * clock.y;
+    float swing = sin(0.26 * clock.x + 0.34 * clock.y + 0.2);
+    float high = mix(1.40 + 0.50 * swing, 1.05, shut);
+    high = mix(high, 0.42 + 0.22 * sin(0.7 * clock.y), drop);
+    float out_ = mix(mix(0.46, 0.30, shut), 0.66, drop);
+    vec3 ro = vec3(out_ * cos(round_), out_ * sin(round_), high);
     gEye = ro;
-    // The grow hooks (lib_shell) open round this eye, in the rebased frame the world is read in.
-    shellSetup3(ro, 3.0, 1.0, false);
-    // The swell leaves just ahead of the eye and recedes as the envelope falls.
-    gRingZ = ro.z + 2.0 + 16.0 * (1.0 - kick);
+    // Verse: now across the mouth, now down into it. Build: straight down the well. Drop: past the great ball to the far end.
+    float near = mix(mix(1.3 - 0.4 * swing, 0.35, shut), 0.25, drop);
+    ro.xy += 0.18 * neonFlow() * vec2(sin(0.9 * clock.y), cos(0.7 * clock.y));
+    gEye = ro;
+    vec3 to = vec3(-near * cos(round_ + 0.5), -near * sin(round_ + 0.5), mix(mix(0.05 - 0.75 * swing, -1.6, shut), -0.25, drop));
+    vec3 fw = normalize(to - ro);
+    float bank = 0.35 * sin(0.21 * clock.x);
+    vec3 rt = normalize(cross(fw, vec3(sin(bank) * sin(round_), -sin(bank) * cos(round_), cos(bank))));
+    vec3 up = cross(rt, fw);
+    float narrow = clamp(uSceneView.x, 0.42, 1.0);
+    float focal = uCamFocal * mix(0.72, 0.60, drop) * mix(mix(1.55, 1.0, smoothstep(0.0, 0.5, k5)), 0.62, smoothstep(0.5, 1.0, k5)) * mix(0.8, 1.0, narrow) * (1.0 + 0.15 * uCamDolly);
+    vec3 rd = normalize(mat3(rt, up, fw) * (uCamBasis * vec3(uv, focal)));
+    gPx = 1.5 / (uResolution.y * max(focal, 0.2));
+    float pitch = mix(0.4, clamp(SND_PITCH_HEIGHT, 0.0, 1.0), clamp(SND_PITCH_CONFIDENCE, 0.0, 1.0));
+    vec3 key = normalize(0.6 * rt + (0.4 + pitch) * up - 0.55 * fw);
 
-    float t = 0.03;
-    float hitT = -1.0;
-    float used = 0.0;
-    float hitMat = 2.0;
-    float hitStrand = 0.0;
-    float hitPhase = 0.0;
-    float hitAround = 0.0;
-    for (int i = 0; i < BV_MAX_STEPS; i++) {
-        // uSteps is the user's Detail; this loop's own bound is the constant.
-        if (float(i) >= uSteps) break;
-        if (t > BV_FAR) break;
-        used = float(i);
-        float d = map(ro + rd * t);
-        float eps = 0.0008 * t + 0.0005;
-        if (d < eps) {
-            hitT = t;
-            hitMat = gMat;
-            hitStrand = gStrand;
-            hitPhase = gBeadPhase;
-            hitAround = gAround;
-            break;
+    gU = sign(ro.z) * 0.8;
+    float t = 0.05;
+    bool hit = false;
+    int tap = 0, used = 0;
+    vec3 n = vec3(0.0);
+    float part = 0.0, bead = 0.0, sub = 0.0, core = 0.0, dent = 1.0, ring = 0.0, u = 0.0, deep = 1.0;
+    vec2 on = vec2(0.0);
+    vec3 glow = vec3(0.0);
+    int most = int(clamp(uSteps * 1.05, 40.0, float(BV_STEPS)));
+    for (int i = min(int(uLife), 0); i < BV_STEPS + 4; i++) {
+        vec3 o = vec3(0.0);
+        if (hit) gU = u;      // all four from the same start, or the search for the surface shows as grain
+        if (hit) o = 0.5773 * (2.0 * vec3(float(((tap + 3) >> 1) & 1), float((tap >> 1) & 1), float(tap & 1)) - 1.0);
+        gAt = t;
+        float d = bvMap(ro + rd * t + o * max(0.8 * gPx * t, 0.0005));
+        if (hit) {
+            n += o * d;
+            if (++tap == 4) break;
+            continue;
         }
-        t += max(d * BV_STEP, eps);
+        used = i;
+        if (d < 0.6 * gPx * t) { hit = true; part = gPart; bead = gBead; sub = gSub; on = gOn; core = gSize; dent = gDent; deep = gNear; ring = gRing; u = gU; continue; }
+        if (i >= most || t > 30.0) break;
+        t += d;
     }
-
-    float hue = 0.12 * pitchBump + shellMap(nLayers, -0.15, 0.0, 0.15) + 0.25 * dropBump;
-    vec3 coreDir = normalize(vec3(-ro.xy, 40.0));
-    float ahead = max(dot(rd, coreDir), 0.0);
-    float sceneT = hitT > 0.0 ? hitT : BV_FAR;
-
-    // The haze: purple, ringed in depth like the flat style's, brightest down the bore.
-    float zFar = ro.z + rd.z * sceneT;
-    float rings = 0.5 + 0.5 * sin(zFar * (BV_TAU * 6.0 / BV_ZWRAP) - travel * 3.0);
-    vec3 haze = (pal(0.24) * (0.24 + 0.28 * rings) + pal(0.36) * 0.2) * (0.55 + 0.6 * pow(ahead, 6.0));
-    vec3 gapCol = vec3(0.01, 0.0, 0.02);
-    vec3 col = haze;
-
-    if (hitT > 0.0) {
-        vec3 p = ro + rd * hitT;
-        vec3 n = normalAt(p, max(0.0015, 0.0012 * hitT));
-        float ndv = clamp(dot(n, -rd), 0.0, 1.0);
-        float fres = pow(1.0 - ndv, 3.0);
-        float ao = clamp(1.0 - used / max(uSteps, 1.0) * 1.2, 0.25, 1.0);
-        // Lit from the core: a point on the axis ahead, as the reference is.
-        vec3 lc = normalize(vec3(boreCentre(p.z + 10.0) - p.xy, 10.0));
-        float diff = max(dot(n, lc), 0.0);
-        float spec = pow(max(dot(reflect(rd, n), lc), 0.0), 18.0);
-
-        if (hitMat < 1.5) {
-            uint hp = uhash3(uvec3(uint(hitStrand), 3u, uint(hitMat) + 5u));
-            vec3 base = beadColour(floor(uhashUnit(hp) * 3.0), hue);
-            // Kernel ridges round each bead, like a cob; the flat style's fake, now on a real bead.
-            float cob = 1.0 - cobDepth * (0.5 + 0.5 * sin(hitAround * 9.0)) * (1.0 - abs(hitPhase) * 2.0);
-            float bulge = 0.5 + 0.5 * cos(BV_TAU * hitPhase);
-            vec3 c = base * (0.15 + 0.8 * diff) * cob;
-            c += vec3(0.5) * spec * 0.35;
-            c *= (0.45 + 0.55 * bulge) * ao;  // dark necks between beads
-            if (hitMat > 0.5) {
-                c *= 0.6;
-                c += pal(hue + 0.5) * snare * fres * 0.9 * glow;
-            }
-            float rz = (p.z - gRingZ) / 1.6;
-            float ring = gRingAmt * exp(-rz * rz);
-            c += pal(hue + 0.08) * ring * 0.45 * glow * bulge;
-            col = c;
+    vec3 look = rd;
+    if (hit) {
+        n = normalize(n + 1e-6);
+        look = reflect(rd, n);
+    }
+    vec3 back = bvSky(look, clock.x + 0.6 * clock.y, hit ? 1.0 : 0.0);
+    vec3 col = back;
+    if (hit) {
+        vec3 p = ro + rd * t;
+        float c1 = max(-dot(n, rd), 0.0);
+        float fr = pow(1.0 - c1, 3.0);
+        float lit = max(dot(n, key), 0.0);
+        float ao = clamp(1.2 - float(used) / 90.0, 0.2, 1.0) * mix(1.0, 0.35 + 0.65 * smoothstep(-0.6, 0.9, dent), deep);
+        float pitchOf = mod(bead, 12.0);
+        float note = sndChroma(pitchOf) * live;
+        note *= note;
+        float hueOf = 0.125 + 0.10 * sin(BV_TAU * bead / 13.0) + 0.05 * (c1 - 0.5) + core * (0.44 + 0.13 * sin(BV_TAU * bead / 8.0));
+        // A light burns down in the throat, and in the drop another in the heart of the great ball.
+        vec3 to_ = vec3(0.0, 0.0, mix(-0.5, -1.0, drop)) - p;
+        float far = dot(to_, to_);
+        float from = (0.25 + 0.75 * max(dot(n, to_) / sqrt(far), 0.0)) * (0.35 + 0.5 * bass) / (0.35 + far);
+        from *= 1.0 - 0.8 * core;
+        vec3 c;
+        if (part < 0.5) {
+            // Every bead of the ball is a pearl with a skin of its own: turned rings, and a film that shifts with the angle.
+            float each = step(4.5, mod(sub, 5.0) + 1.0) * deep;
+            float inner = length(on);
+            float wide = clamp(fwidth(inner) * 1.5, 0.02, 1.0);
+            float seen = smoothstep(0.30, 0.08, wide) * deep;
+            float turn_ = 0.5 + 0.5 * sin(16.0 * (on.x + 0.6 * on.y) + 2.4 * sub);
+            float band = smoothstep(0.62, 0.62 + 6.0 * wide, turn_) * seen;
+            float film = 0.5 + 0.5 * sin(9.0 * c1 * deep + 0.7 * sub);
+            vec3 own = bvInk(hueOf + 0.07 * film);
+            vec3 other = bvInk(0.36 + 0.14 * fract(sub / 3.0 + 0.001) + 0.05 * film - 0.24 * core);
+            own = mix(own, other, clamp(each + band * (1.0 - 2.0 * each), 0.0, 1.0) * 0.88);
+            c = own * (0.06 + 0.80 * lit + 0.12 * (0.5 + 0.5 * n.z)) + back * (0.45 + 1.3 * fr);
+            c += own * bvInk(0.95) * from * 2.2;
+            c += own * note * (0.35 + 0.9 * each) * (0.9 + clamp(uSpawn, 0.0, 1.0));
+            c += mix(own, vec3(1.0, 0.96, 0.9), 0.6) * pow(max(dot(look, key), 0.0), 50.0) * (0.6 + 0.9 * hat) * (0.35 + 0.65 * deep);
+        } else if (part > 1.5) {
+            // The same winding once more, laid in light: eight arms of beads in slow light, turning the other way.
+            vec3 g = normalize(gTurn * p);
+            float sn = clamp(g.z, -0.99, 0.99);
+            vec2 q = vec2(0.5 * log((1.0 + sn) / (1.0 - sn)), length(g.xy) > 1e-5 ? atan(g.y, g.x) : 0.0);
+            q += 0.16 * sin(2.0 * g.yz + 0.5 * clock.y) + vec2(0.5 * gDrawn, -0.2 * clock.y);
+            vec2 o;
+            bvNearest(q, 0, o);
+            float at = length(o) / gLen[0].x;
+            float wide = clamp(gPx * t * 1.6 / (0.66 * gCore * sqrt(1.0 - sn * sn) * gLen[0].x), 0.01, 1.0);
+            float arm = 0.5 + 0.5 * sin(8.0 * q.y + 9.0 * q.x + 0.6 * clock.x);
+            float seen = smoothstep(0.35, 0.08, wide);
+            float dot_ = smoothstep(0.40 + wide, 0.40 - wide, at) * (0.35 + 0.65 * smoothstep(0.0, 0.34, at));
+            float line = smoothstep(0.05 + wide, 0.05, abs(o.x * gWay[0].y - o.y * gWay[0].x) / (gLen[0].x * gLen[0].x));
+            c = bvInk(0.80 + 0.12 * arm) * (0.16 + 0.24 * arm * arm);
+            c += bvInk(0.04 + 0.18 * arm) * (0.35 + 0.9 * bass) * mix(0.35, max(dot_, 0.7 * line), seen) * (0.5 + 0.5 * arm);
+            c = mix(c, back, 0.5 * fr);
         } else {
-            col = mix(gapCol, haze * 0.35, 0.3 + 0.2 * rings) * (0.4 + 0.6 * diff);
+            // The string: laid of three plies, round, dark at its edges, and lit by the bead that slides on it.
+            float near_ = smoothstep(0.56, 0.40, length(on));
+            float ply = 0.5 + 0.5 * sin(26.0 * (on.x + 0.7 * on.y) + 5.0 * dot(n, up));
+            vec3 cord = bvInk(0.40 + 0.16 * near_ + 0.06 * ply);
+            c = cord * (0.02 + 0.30 * lit * lit + from * 0.35) * (0.12 + 0.88 * c1 * c1) * (0.45 + 0.7 * ply) + back * (0.15 + 0.5 * fr);
+            c += cord * near_ * near_ * c1 * (0.45 + 1.2 * note + 0.8 * snare);
+            c += mix(cord, vec3(1.0, 0.96, 0.9), 0.35) * pow(max(dot(look, key), 0.0), 24.0) * (0.4 + 0.7 * hat);
         }
-        col = mix(col, haze, 1.0 - exp(-hitT * fogK));
-    } else {
-        col = mix(gapCol, haze, 0.85);
+        c *= 1.0 + 0.9 * ring;
+        c *= ao;
+        float mist = 1.0 - exp(-0.010 * t * t);
+        col = mix(c, bvInk(0.78) * 0.10, mist);
     }
-
-    // Motes: points on z slices every 2 units, one hashed candidate per 0.6-unit
-    // cell, inside the inner layer. Slices sit at fixed world z (index wrapped
-    // by 32), so they hold still under the rebase and parallax is true.
-    if (rd.z > 0.08) {
-        float base = floor(ro.z * 0.5) + 1.0;
-        float pxk = 2.0 / (max(uCamFocal, 0.1) * uResolution.y);
-        for (int i = 0; i < 6; i++) {
-            float zi = (base + float(i)) * 2.0;
-            float ti = (zi - ro.z) / rd.z;
-            if (ti < 0.5 || ti > sceneT) continue;
-            vec2 xy = ro.xy + rd.xy * ti;
-            if (length(xy - boreCentre(zi)) > BV_R1 * gScale * gSpread.x - 0.25) continue;
-            vec2 cell = floor(xy / 0.6);
-            int slice = int(mod(zi, BV_ZWRAP) * 0.5 + 0.5);
-            float h = hashCell(ivec3(int(cell.x), int(cell.y), slice));
-            if (h < 0.55) continue;
-            float h2 = hashCell(ivec3(int(cell.x), int(cell.y), slice + 97));
-            vec2 c = (cell + 0.5 + (vec2(h, h2) - 0.5) * 0.6) * 0.6
-                   + 0.08 * vec2(sin(uTime * 0.4 + h * 30.0), cos(uTime * 0.33 + h2 * 30.0));
-            float r = 0.025 + ti * pxk;
-            float m = (1.0 - smoothstep(0.0, r, length(xy - c))) * min(1.0, 0.025 / r);
-            float tw = 0.5 + 0.5 * sin(uTime * (7.0 + 11.0 * h2) + h * 50.0);
-            vec3 moteCol = mix(pal(0.5), pal(0.88), step(0.8, h2));
-            col += moteCol * m * (0.5 + 1.6 * hat * tw) * exp(-ti * fogK);
-        }
-    }
-
-    // The core: a small white-hot sun ringed like a sunflower, with a warm halo
-    // that flares on a drop. Measured as the screen radius from the bore's end.
-    float cosA = dot(rd, coreDir);
-    float rs = sqrt(max(2.0 - 2.0 * cosA, 0.0)) * uCamFocal;
-    float seen = hitT > 0.0 ? 0.3 : 1.0;
-    float core = exp(-rs * rs * 260.0) * seen;
-    float sunRings = 0.6 + 0.4 * sin(rs * 110.0 - travel * 2.0);
-    float halo = exp(-rs * 11.0) * sunRings;
-    col += (vec3(1.0, 0.96, 0.75) * core * 2.6 + vec3(1.0, 0.82, 0.4) * halo * 0.5 * (0.5 + 0.5 * seen))
-         * build * (1.0 + 1.5 * dropBump) * glow;
-
-    col *= 0.85 + 0.2 * swell;
-    col *= 0.72 + 0.28 * (1.0 - smoothstep(0.4, 2.2, length(uv)));
-    fragColor = vec4(grade(col), 1.0);
+    col *= 1.0 - 0.18 * smoothstep(0.7, 2.0, length(uv));
+    col /= 1.0 + 0.40 * max(col.r, max(col.g, col.b));
+    fragColor = vec4(neonFinish(col, 1.75 * neonGlow()), 1.0);
 }

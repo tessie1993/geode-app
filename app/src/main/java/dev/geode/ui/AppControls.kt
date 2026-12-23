@@ -359,6 +359,26 @@ internal fun BigButton(
     }
 }
 
+/** A page's main action where it stands in a row, or under a few words: [BigButton]'s bar at a button's own size. */
+@Composable
+internal fun LitButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Button(
+        onClick,
+        modifier.heightIn(min = GeodeSpacing.TouchTarget).litBar(MaterialTheme.shapes.medium),
+        shape = MaterialTheme.shapes.medium,
+        colors =
+            ButtonDefaults.buttonColors(
+                containerColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.background,
+            ),
+        contentPadding = PaddingValues(horizontal = GeodeSpacing.L, vertical = GeodeSpacing.S),
+    ) { Text(label) }
+}
+
 /** A small raised button beside a page's main one, or for a small step inside a page. */
 @Composable
 internal fun PanelButton(

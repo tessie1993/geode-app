@@ -8,7 +8,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,13 +42,14 @@ fun AboutSection() {
             stringResource(if (AccountConfig.forBuild() == null) R.string.about_blurb else R.string.about_blurb_account),
             style = MaterialTheme.typography.bodySmall,
         )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { showLicenses = true }) { Text(stringResource(R.string.about_licenses)) }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PanelButton(stringResource(R.string.about_licenses), onClick = { showLicenses = true })
             if (BuildConfig.PRIVACY_POLICY_URL.isNotEmpty()) {
                 val uris = LocalUriHandler.current
-                OutlinedButton(onClick = { runCatching { uris.openUri(BuildConfig.PRIVACY_POLICY_URL) } }) {
-                    Text(stringResource(R.string.about_privacy_policy))
-                }
+                PanelButton(
+                    stringResource(R.string.about_privacy_policy),
+                    onClick = { runCatching { uris.openUri(BuildConfig.PRIVACY_POLICY_URL) } },
+                )
             }
         }
     }

@@ -16,7 +16,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -218,12 +217,7 @@ fun QueuePanel(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            FilledTonalButton(
-                onClick = { saving = true },
-                contentPadding =
-                    androidx.compose.foundation.layout
-                        .PaddingValues(horizontal = GeodeSpacing.M, vertical = GeodeSpacing.XS),
-            ) { Text(stringResource(R.string.queue_save_as_playlist)) }
+            PanelButton(stringResource(R.string.queue_save_as_playlist), onClick = { saving = true })
         }
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(),

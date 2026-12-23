@@ -22,10 +22,8 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.outlined.Computer
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -251,7 +249,7 @@ private fun CaptureNote(
             )
         }
         Actions {
-            FilledTonalButton(onClick = viewModel::stopExternalAudio) { Text(stringResource(R.string.action_stop_capture)) }
+            PanelButton(stringResource(R.string.action_stop_capture), onClick = viewModel::stopExternalAudio)
             if (unreadable) {
                 TextButton(onClick = { viewModel.openNotificationAccess(context) }) {
                     Text(stringResource(R.string.ext_allow_reading))
@@ -307,11 +305,11 @@ internal fun NothingPlayingActions(
             when (hasHistory) {
                 null -> Spacer(Modifier.height(GeodeSpacing.TouchTarget))
                 true -> {
-                    Button(onClick = onResume) { Text(stringResource(R.string.action_resume_last_played)) }
-                    onChooseSong?.let { FilledTonalButton(onClick = it) { Text(stringResource(R.string.player_choose_song)) } }
+                    LitButton(stringResource(R.string.action_resume_last_played), onClick = onResume)
+                    onChooseSong?.let { PanelButton(stringResource(R.string.player_choose_song), onClick = it) }
                 }
                 false -> {
-                    onChooseSong?.let { Button(onClick = it) { Text(stringResource(R.string.player_choose_song)) } }
+                    onChooseSong?.let { LitButton(stringResource(R.string.player_choose_song), onClick = it) }
                     ListenButton(onListenToApp, onListenToMic)
                 }
             }
@@ -331,7 +329,7 @@ private fun ListenButton(
         action()
     }
     Box {
-        FilledTonalButton(onClick = { open = true }) { Text(stringResource(R.string.library_empty_listen)) }
+        PanelButton(stringResource(R.string.library_empty_listen), onClick = { open = true })
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             MenuLine(Icons.Filled.Apps, stringResource(R.string.library_empty_listen_app)) { pick(onListenToApp) }
             MenuLine(Icons.Filled.Mic, stringResource(R.string.library_empty_listen_mic)) { pick(onListenToMic) }
@@ -361,7 +359,11 @@ private fun rememberListenStart(viewModel: PlayerViewModel): ListenStart {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Actions(content: @Composable () -> Unit) {
-    FlowRow(Modifier.padding(vertical = GeodeSpacing.XS), horizontalArrangement = Arrangement.spacedBy(GeodeSpacing.S)) { content() }
+    FlowRow(
+        Modifier.padding(vertical = GeodeSpacing.XS),
+        horizontalArrangement = Arrangement.spacedBy(GeodeSpacing.S),
+        verticalArrangement = Arrangement.spacedBy(GeodeSpacing.S),
+    ) { content() }
 }
 
 /** Everything the Player can do that is not on it: search, the other sound sources, sharing, the sleep timer, Settings. */

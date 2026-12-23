@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.ui.theme.GeodeSpacing
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,6 +42,11 @@ internal class AppNote(
 internal class AppNotes {
     private val _note = MutableStateFlow<AppNote?>(null)
     val note: StateFlow<AppNote?> = _note
+
+    /** Whether a note shown now is seen now: false in the background and in a PiP window, where it waits. */
+    @Volatile
+    var onScreen: Boolean = false
+        internal set
 
     fun show(note: AppNote) {
         _note.value = note
@@ -63,6 +69,10 @@ internal fun AppNotesHost(
     notes: AppNotes,
     top: Boolean = false,
 ) {
+    LifecycleStartEffect(notes) {
+        notes.onScreen = true
+        onStopOrDispose { notes.onScreen = false }
+    }
     val note by notes.note.collectAsStateWithLifecycle()
     val host = remember { SnackbarHostState() }
     LaunchedEffect(note) {

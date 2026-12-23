@@ -46,6 +46,7 @@ import dev.geode.data.PlayerPrefsStore
 import dev.geode.data.RecordPrefs
 import dev.geode.data.RecordPrefsStore
 import dev.geode.data.RecordSaveStore
+import dev.geode.data.RenderListing
 import dev.geode.data.SaveTarget
 import dev.geode.data.SoundInputSettings
 import dev.geode.data.SoundInputSettingsCodec
@@ -122,7 +123,7 @@ class PrefsSchemaTest {
             },
             Owner("$DATA/StudioPrefsStore.kt", StudioPrefsStore.PREF_KEYS) {
                 StudioPrefsStore(it[general]).saveLastTab("RENDER")
-                StudioPrefsStore(it[general]).saveKeepAsProject(true)
+                StudioPrefsStore(it[general]).saveRenderListing(RenderListing.ALWAYS)
             },
             Owner("$DATA/BootAnimationStore.kt", BootAnimationStore.PREF_KEYS) { BootAnimationStore(it[general]).save(false) },
             Owner("$DATA/CustomizeGroupsStore.kt", CustomizeGroupsCodec.keys) {

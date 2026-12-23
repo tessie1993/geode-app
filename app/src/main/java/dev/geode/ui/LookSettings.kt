@@ -37,21 +37,21 @@ import dev.geode.ui.theme.isReadableOnCanvas
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Settings › Look › Basics: the accent, interface sounds and vibration. */
+/** Settings › Appearance › Basics: the accent, interface sounds and vibration. */
 @Composable
 internal fun LookBasics(viewModel: SettingsViewModel) {
     val gui by viewModel.general.collectAsStateWithLifecycle()
     ThemeGroup(viewModel, gui)
 }
 
-/** Settings › Look › Text: its size and colour. */
+/** Settings › Appearance › Text: its size and colour. */
 @Composable
 internal fun LookTextSection(viewModel: SettingsViewModel) {
     val gui by viewModel.general.collectAsStateWithLifecycle()
     TextGroup(viewModel, gui)
 }
 
-/** Settings › Look › Layout: corners, tab bar labels, the Player's time, screen rotation, Quick knobs' size and the boot animation. */
+/** Settings › Appearance › Layout: corners, tab bar labels, the Player's time, screen rotation, Quick knobs' size and the boot animation. */
 @Composable
 internal fun LookLayoutSection(viewModel: SettingsViewModel) {
     val gui by viewModel.general.collectAsStateWithLifecycle()

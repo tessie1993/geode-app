@@ -29,7 +29,7 @@ enum class StoneHapticCue(
 }
 
 /**
- * Settings › Look › "Vibrate on touch", set by the theme. Process-wide rather than a composition
+ * Settings › Appearance › "Vibrate on touch", set by the theme. Process-wide rather than a composition
  * local because the cues are fired from click lambdas through a [View], dialogs' views included.
  */
 object StoneHaptics {

@@ -95,7 +95,7 @@ internal class LibraryInputs(
     val library: Flow<LibraryState>,
     val overrides: Flow<Map<String, LibraryTrack>>,
     val scanning: Flow<Boolean>,
-    /** Settings › Preferences › Library's opening order, until the screen picks one of its own. */
+    /** Settings › Watermark & buttons › Library's opening order, until the screen picks one of its own. */
     val defaultSort: Flow<LibrarySort> = flowOf(LibrarySort.TITLE),
 ) {
     companion object {
@@ -141,7 +141,7 @@ class LibraryViewModel
 
         // Search and sort survive process death with the rest of the screen's saved state, so
         // coming back to a filtered library does not silently reset it. A sort never picked here
-        // follows Settings › Preferences, read live: the prefs load after the screen may have opened.
+        // follows Settings › Watermark & buttons, read live: the prefs load after the screen may have opened.
         private val queryFlow: StateFlow<String> = savedStateHandle.getStateFlow(KEY_QUERY, "")
 
         /** What the search field shows: every keystroke, at once. The results follow [debouncedQuery]. */

@@ -25,6 +25,7 @@ class GeodeAppStateTest {
             listOf(
                 GeodeAppState::openSettingsFolders,
                 GeodeAppState::openStudioRender,
+                GeodeAppState::openMyVideos,
                 GeodeAppState::resetToPlayer,
             )
         for (go in shortcuts) {

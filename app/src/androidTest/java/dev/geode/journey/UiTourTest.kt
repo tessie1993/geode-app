@@ -701,20 +701,20 @@ class UiTourTest {
                 "Sound & equalizer",
                 "Output & devices",
                 "Library",
-                "Visual playback",
-                "Sound reaction",
+                "Auto Director & timer",
+                "Mic & other apps",
                 "Photosensitivity & motion",
                 "Displays & casting",
                 "Gestures & controls",
-                "Look",
+                "Appearance",
                 "Performance",
                 EXPORT,
-                "Preferences",
+                "Watermark & buttons",
                 HELP_ABOUT,
             )
         val RENDER_SCOPES = listOf("Play queue", "Playlist", "Chosen tracks")
         val RENDER_OPTIONS =
-            listOf("Made for", "Segment", "Whole track", "Loop", "Ask where each time", "Videos library (Movies/BeatRealms)")
+            listOf("Made for", "Part of it", "Whole track", "Loop", "Ask where each time", "Videos library (Movies/BeatRealms)")
         val RENDER_OPTIONS_THAT_OPEN = setOf("Made for", "Loop")
 
         /**

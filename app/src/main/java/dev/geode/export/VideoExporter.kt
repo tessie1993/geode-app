@@ -425,9 +425,10 @@ class VideoExporter(
             when (failure) {
                 VideoExportNative.VIDEO_FAILURE_ENCODER_REJECTED ->
                     context.getString(R.string.export_error_loop_encoder_rejected, aspect.width, aspect.height)
-                VideoExportNative.VIDEO_FAILURE_NO_OUTPUT -> context.getString(R.string.export_error_encoder_no_output)
-                VideoExportNative.VIDEO_FAILURE_STALLED -> context.getString(R.string.export_error_encoder_stalled)
-                VideoExportNative.VIDEO_FAILURE_EMPTY_BUFFER -> context.getString(R.string.export_error_encoder_buffer_null)
+                VideoExportNative.VIDEO_FAILURE_NO_OUTPUT,
+                VideoExportNative.VIDEO_FAILURE_STALLED,
+                VideoExportNative.VIDEO_FAILURE_EMPTY_BUFFER,
+                -> context.getString(R.string.export_error_encoder)
                 else -> detail.ifEmpty { context.getString(R.string.export_error_no_message) }
             }
         error(message)

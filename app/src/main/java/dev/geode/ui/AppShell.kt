@@ -474,6 +474,7 @@ private fun AppContent(
                                 appState.studioSection,
                                 onSection = { appState.studioSection = it },
                                 onOpenSettings = appState::openSettings,
+                                onOpenLibrary = { appState.navigateTo(GeodeDestination.LIBRARY) },
                             )
                         GeodeDestination.SETTINGS ->
                             SettingsScreen(
@@ -622,6 +623,7 @@ private fun AppContent(
             CastHost()
             SharedLinkConfirm()
             AudioFileOpened(appState)
+            StudioRequested(appState)
         }
     }
 }

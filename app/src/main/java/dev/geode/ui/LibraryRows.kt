@@ -1,7 +1,6 @@
 package dev.geode.ui
 
 import android.net.Uri
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -33,13 +32,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.R
@@ -49,13 +54,12 @@ import dev.geode.model.QueueTrack
 import dev.geode.model.TrackTap
 import dev.geode.playback.PlaybackQueue
 import dev.geode.ui.theme.GeodeSpacing
-import dev.geode.ui.theme.GroundTint
 import dev.geode.ui.theme.LineIcon
 import dev.geode.ui.theme.LineIconArt
 import dev.geode.ui.theme.TABULAR_FIGURES
 
 /**
- * Settings › Preferences › Library's tap on a track, provided once by [LibraryScreen]: the rows sit
+ * Settings › Watermark & buttons › Library's tap on a track, provided once by [LibraryScreen]: the rows sit
  * four lists deep (tracks, an album or artist, search, favourites), and none of the lists between
  * has any other use for it.
  */
@@ -68,7 +72,7 @@ internal fun rememberPlayingUri(viewModel: PlayerViewModel): State<String?> {
     return remember(state) { derivedStateOf { state.value.trackUri } }
 }
 
-/** A tap on [track] as Settings › Preferences › Library says; with nothing loaded every choice plays. */
+/** A tap on [track] as Settings › Watermark & buttons › Library says; with nothing loaded every choice plays. */
 private fun PlayerViewModel.tapTrack(
     tap: TrackTap,
     track: DeviceTrack,
@@ -85,9 +89,8 @@ private fun PlayerViewModel.tapTrack(
 }
 
 /**
- * One song: its picture flush with the edge, title over artist, its waveform once it was analysed, and its length. The
- * one [playing] stands on a lighter ground with its title in the accent. A tap plays it; holding it opens what else it
- * can do.
+ * One song: its picture flush with the edge, title over artist, and its length. The one [playing] stands on a lighter
+ * ground with its title in the accent. A tap plays it; the ⋮ at its end, or holding the row, opens what else it can do.
  */
 @Composable
 internal fun TrackRow(
@@ -104,7 +107,6 @@ internal fun TrackRow(
     var editing by remember { mutableStateOf(false) }
     var addingToPlaylist by remember { mutableStateOf(false) }
     val tap = LocalTrackTap.current
-    val haptics = LocalHapticFeedback.current
     Box {
         SongRow(
             title = stored?.title?.ifBlank { null } ?: t.title,
@@ -116,14 +118,10 @@ internal fun TrackRow(
                     ).filter { it.isNotBlank() }.joinToString(" \u00b7 "),
             artworkUri = t.uri,
             length = LibraryBrowse.formatDuration(t.durationMs),
-            levels = rememberSongOutline(t.uri)?.levels,
             playing = playing,
             favourite = favourite,
             onClick = { viewModel.tapTrack(tap, t, queue) },
-            onHold = {
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                menu = true
-            },
+            onMenu = { menu = true },
         )
         Box(Modifier.align(Alignment.BottomEnd).padding(end = ScreenMargin)) {
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -152,61 +150,113 @@ internal fun TrackRow(
     }
 }
 
-/** How a song's row looks, wherever its parts come from. */
+/**
+ * How a song's row looks, wherever its parts come from. [onMenu] is the ⋮ at the row's end and the hold on the row. On a
+ * narrow row the length gives way, so the title keeps its room ([giveWay]).
+ */
 @Composable
 internal fun SongRow(
     title: String,
     subtitle: String,
     artworkUri: String?,
     length: String,
-    levels: SongLevels?,
     playing: Boolean,
     favourite: Boolean,
     onClick: () -> Unit,
-    onHold: () -> Unit,
+    onMenu: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val nowPlaying = stringResource(R.string.library_now_playing)
+    val haptics = LocalHapticFeedback.current
     Row(
         modifier
             .fillMaxWidth()
             .padding(bottom = ROW_GAP)
-            .background(if (playing) cs.surfaceContainer else cs.background)
-            .combinedClickable(
-                onLongClickLabel = stringResource(R.string.action_more),
-                onLongClick = onHold,
-                onClick = onClick,
-            ).semantics { if (playing) stateDescription = nowPlaying }
-            .heightIn(min = LIBRARY_ROW),
+            .background(if (playing) cs.surfaceContainer else cs.background),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TrackArtwork(artworkUri, Modifier.size(LIBRARY_ROW), corner = 0.dp, decodeSize = LIBRARY_ROW)
-        RowNames(title, subtitle, if (playing) cs.primary else cs.onBackground)
-        if (favourite) {
-            LineIconArt(
-                LineIcon.HEART,
-                stringResource(R.string.a11y_favourite),
-                Modifier.padding(end = GeodeSpacing.M).size(16.dp),
-                tint = cs.primary,
-                filled = true,
+        Row(
+            Modifier
+                .weight(1f)
+                .songSemantics(title, subtitle, length, playing, favourite, onClick)
+                .combinedClickable(
+                    onLongClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onMenu()
+                    },
+                    onClick = onClick,
+                ).heightIn(min = LIBRARY_ROW),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TrackArtwork(artworkUri, Modifier.size(LIBRARY_ROW), corner = 0.dp, decodeSize = LIBRARY_ROW)
+            RowNames(title, subtitle, if (playing) cs.primary else cs.onBackground)
+            if (favourite) {
+                LineIconArt(
+                    LineIcon.HEART,
+                    null,
+                    Modifier.padding(end = GeodeSpacing.M).size(16.dp),
+                    tint = cs.primary,
+                    filled = true,
+                )
+            }
+            Text(
+                length,
+                Modifier.giveWay(ROW_NAMES + ROW_LENGTH).padding(start = GeodeSpacing.S),
+                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = TABULAR_FIGURES),
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
             )
         }
-        if (levels != null) {
-            val unplayed = remember(cs.primary) { GroundTint.from(cs.primary).unplayed }
-            Canvas(Modifier.size(ROW_WAVE, ROW_WAVE_HEIGHT)) {
-                drawWave(levels, 0f, cs.primary, if (playing) cs.primary else unplayed, size.height, ROW_WAVE_BAR.toPx())
-            }
-        }
-        Text(
-            length,
-            Modifier.padding(start = GeodeSpacing.S, end = ScreenMargin),
-            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = TABULAR_FIGURES),
-            color = cs.onSurfaceVariant,
-            maxLines = 1,
+        LineIconButton(
+            LineIcon.MORE,
+            stringResource(R.string.library_more_for, title),
+            onMenu,
+            Modifier.padding(end = ROW_END),
+            tint = cs.onSurfaceVariant,
         )
     }
 }
+
+/**
+ * What TalkBack hears of a song's row: the song, read as one, and that a tap plays it. The hold is left out, since the ⋮
+ * beside it opens the same menu under a name of its own; said on both, every song would offer "More" twice.
+ */
+@Composable
+private fun Modifier.songSemantics(
+    title: String,
+    subtitle: String,
+    length: String,
+    playing: Boolean,
+    favourite: Boolean,
+    onPlay: () -> Unit,
+): Modifier {
+    val nowPlaying = stringResource(R.string.library_now_playing)
+    val loved = stringResource(R.string.a11y_favourite)
+    val spoken = listOfNotNull(title, subtitle, loved.takeIf { favourite }, length).filter { it.isNotBlank() }.joinToString()
+    return clearAndSetSemantics {
+        text = AnnotatedString(title)
+        contentDescription = spoken
+        if (playing) stateDescription = nowPlaying
+        onClick {
+            onPlay()
+            true
+        }
+    }
+}
+
+/**
+ * Leaves its place to what is before it when the row has less left than [room], which grows with the font scale. Read
+ * while the row is measured, so no row is composed twice to find its width.
+ */
+private fun Modifier.giveWay(room: Dp): Modifier =
+    layout { measurable, constraints ->
+        if (constraints.maxWidth < (room * fontScale).roundToPx()) {
+            layout(0, 0) {}
+        } else {
+            val shown = measurable.measure(constraints)
+            layout(shown.width, shown.height) { shown.place(0, 0) }
+        }
+    }
 
 /** One album, artist or folder: the picture of its first song (or [icon]), its name over [subtitle]. */
 @Composable
@@ -319,6 +369,10 @@ private fun AddToPlaylistDialog(
 /** A row's height, and its picture's: full height and square, flush with the edge. */
 internal val LIBRARY_ROW = 64.dp
 internal val ROW_GAP = 2.dp
-private val ROW_WAVE = 64.dp
-private val ROW_WAVE_HEIGHT = 24.dp
-private val ROW_WAVE_BAR = 3.dp
+
+/** The least a song's names and its length keep of a row, at the normal text size, before the length goes. */
+private val ROW_NAMES = 136.dp
+private val ROW_LENGTH = 45.dp
+
+/** Puts a row's ⋮ under the play button of the strip above it ([PlayStrip]). */
+private val ROW_END = 6.dp

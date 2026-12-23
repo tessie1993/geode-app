@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * Settings › Preferences › Library's stored choices: a missing or renamed value reads as the
+ * Settings › Watermark & buttons › Library's stored choices: a missing or renamed value reads as the
  * default, never as some other page or tap.
  */
 class LibraryChoicesTest {

@@ -2311,7 +2311,8 @@ GEODE_API int             geode_webrtc_peers(int64_t handle);
 
 /* The cast's HTTP server (core/cast/LiveServer, LiveHttp, LiveSegments): the live stream served on the phone's
  * own Wi-Fi or Ethernet address (bound_dotted, and bound in host order with its prefix length, as
- * geode_link_admit reads them) on a port the OS picks, under a random path token. It cuts the muxer's
+ * geode_link_admit reads them) on a port the OS picks, under random path tokens, the
+ * TV's (its playlist and segments alone) and the browser link's (new for each share). It cuts the muxer's
  * fragmented MP4 into the init segment and the fragments, keeps the window, writes the playlist, and reads and
  * answers every request under hard bounds. One handle per cast stream, 0 = none; any thread.
  *   open:  webrtc is the stream's geode_webrtc_open handle (0 = none), asked for the answer to a browser's

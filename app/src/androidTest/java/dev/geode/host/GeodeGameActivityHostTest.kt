@@ -4,20 +4,27 @@ import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dagger.hilt.android.testing.HiltAndroidRule
+import dagger.hilt.android.testing.HiltAndroidTest
+import dev.geode.journey.aroundApp
 import dev.geode.ui.GeodeGameActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 
 /** The first-screen host contract: GameActivity's real surface, with Compose as sibling index 1. */
+@HiltAndroidTest
 @RunWith(AndroidJUnit4::class)
 class GeodeGameActivityHostTest {
+    private val compose = createAndroidComposeRule<GeodeGameActivity>()
+
     @get:Rule
-    val compose = createAndroidComposeRule<GeodeGameActivity>()
+    val rules: RuleChain = RuleChain.outerRule(HiltAndroidRule(this)).aroundApp(compose)
 
     @Test
     fun oneNativeSurfaceHasOneComposeSiblingAboveIt() {

@@ -1,5 +1,6 @@
 #include "stage/android/StageThread.hpp"
 
+#include <GLES3/gl3.h>
 #include <fcntl.h>
 #include <pthread.h>
 #include <sys/eventfd.h>
@@ -313,6 +314,8 @@ Outcome StageThread::swap() {
     util::traceCounter("geode.swapWaitUs", times.waitNs / 1000);
     return result == SwappyHost::Swap::Done ? Outcome::Done : outcomeOf(EglWindow::swapError());
 }
+
+void StageThread::finishGpu() { glFinish(); }
 
 void StageThread::releaseWindow(void* window) {
     if (voteWindow_ == window) voteWindow_ = nullptr;

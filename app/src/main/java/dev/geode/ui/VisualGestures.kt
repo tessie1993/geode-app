@@ -283,7 +283,12 @@ private suspend fun AwaitPointerEventScope.follow(
 ) {
     while (true) {
         val wait = TouchNative.gestureWaitMs(reader, SystemClock.uptimeMillis())
-        val event = if (wait > 0) withTimeoutOrNull(wait) { awaitPointerEvent() } else awaitPointerEvent()
+        val event =
+            if (wait > 0) {
+                awaitInTime(wait, SystemClock::uptimeMillis) { ms -> withTimeoutOrNull(ms) { awaitPointerEvent() } }
+            } else {
+                awaitPointerEvent()
+            }
         var live = 0
         val answer =
             if (event == null) {
@@ -307,6 +312,38 @@ private suspend fun AwaitPointerEventScope.follow(
         }
     }
 }
+
+/**
+ * What [receive] gets within [waitMs], or null once that time is truly up on [now]'s clock, the touches' own. A main
+ * thread held up past the timer runs the timer before the touches that queued behind it, so a swipe made meanwhile
+ * would read as a still finger and start a recording. A timer that ran late, or that was already due when it was set
+ * (the finger's landing itself was read late), therefore gives those touches [CATCH_UP_MS] to arrive before it counts.
+ * Inline, so [receive] may wait in the pointer scope, which lets nothing else suspend.
+ */
+internal inline fun <T : Any> awaitInTime(
+    waitMs: Long,
+    now: () -> Long,
+    receive: (Long) -> T?,
+): T? {
+    var wait = if (waitMs <= OVERDUE_MS) CATCH_UP_MS else waitMs
+    while (true) {
+        val due = now() + wait
+        val got = receive(wait)
+        if (got != null) return got
+        val over = now() - due
+        if (over in 0..LATE_MS) return null
+        wait = if (over < 0) -over else CATCH_UP_MS
+    }
+}
+
+/** What the reader answers for a deadline that has passed: the shortest wait there is. */
+internal const val OVERDUE_MS = 1L
+
+/** A timer further behind than two frames means the main thread was held up, and a lift may be waiting behind it. */
+internal const val LATE_MS = 32L
+
+/** Long enough for the moves that Android hands over with the next frame. */
+internal const val CATCH_UP_MS = 50L
 
 /** The fingers down in [event] as (x, y) px pairs into [points], in the event's order, as many as fit; how many. */
 private fun pressedInto(

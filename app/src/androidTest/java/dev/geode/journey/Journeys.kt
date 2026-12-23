@@ -1,6 +1,9 @@
 package dev.geode.journey
 
+import android.app.Activity
 import android.content.Context
+import android.util.Log
+import android.view.View
 import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -14,6 +17,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
@@ -26,6 +30,8 @@ import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.IdlingPolicies
 import androidx.test.espresso.IdlingResourceTimeoutException
+import androidx.test.ext.junit.rules.ActivityScenarioRule
+import androidx.test.platform.app.InstrumentationRegistry
 import dev.geode.data.AppStateCodec
 import dev.geode.data.GeodePrefsFiles
 import dev.geode.data.PerformanceSettings
@@ -34,6 +40,7 @@ import dev.geode.data.StartScreen
 import dev.geode.geodeContainer
 import kotlinx.coroutines.runBlocking
 import org.junit.rules.ExternalResource
+import org.junit.rules.RuleChain
 import java.util.concurrent.TimeUnit
 
 /**
@@ -55,7 +62,9 @@ import java.util.concurrent.TimeUnit
  * a mode from the device's RAM on first run, so the same journey would render at a different
  * scale on each AVD. On SwiftShader every frame is drawn on the CPU, so the stage's native
  * render thread and every window's HWUI render thread queue on the same host core: the heavier the
- * stage, the longer each app frame waits. Pinning keeps that cost fixed whatever AVD boots.
+ * stage, the longer each app frame waits. Pinning keeps that cost fixed whatever AVD boots, and the
+ * march goes down to the engine's own floor: at Saver's half, one frame of the style a new install
+ * opens on took 2-5 s, and tour cases of 20 minutes ran out of time.
  */
 class Onboarded(
     private val skipOnboarding: Boolean = true,
@@ -72,7 +81,7 @@ class Onboarded(
             }
         }
         val general = context.getSharedPreferences(GeodePrefsFiles.GENERAL, Context.MODE_PRIVATE)
-        PerformanceStore(general, context).set(PerformanceSettings.SAVER)
+        PerformanceStore(general, context).set(PerformanceSettings.SAVER.copy(marchScale = LEAST_MARCH_SCALE))
         // The journeys start from the empty Player; a new install opens on Library (#796). Through the
         // app's own repository: it read the file when the application started, before this rule.
         runBlocking { context.geodeContainer.behaviour.update { it.copy(startScreen = StartScreen.PLAYER) } }
@@ -88,6 +97,9 @@ class Onboarded(
         IdlingPolicies.setMasterPolicyTimeout(DEFAULT_MASTER_POLICY_TIMEOUT_S, TimeUnit.SECONDS)
     }
 }
+
+/** The fewest ray-march steps `Renderer::setUserQuality` takes. */
+private const val LEAST_MARCH_SCALE = 0.25f
 
 /** Espresso's idling budget in the journeys, well above the slowest frame CI has logged; the master policy stays above it. */
 private const val IDLING_RESOURCE_TIMEOUT_S = 60L
@@ -257,3 +269,35 @@ fun hasTextMatching(regex: Regex): SemanticsMatcher =
         val texts = node.config.getOrNull(SemanticsProperties.Text).orEmpty()
         texts.any { regex.matches(it.text) }
     }
+
+/**
+ * Logs under [tag] which view of [activity] takes the focus, and from what call: a field whose view loses it loses
+ * the keyboard too. On the main thread.
+ */
+internal fun logFocusMoves(
+    activity: Activity,
+    tag: String,
+) = activity.window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { from, to ->
+    Log.i(tag, "focus ${from.name()} -> ${to.name()}", Throwable("moved here"))
+}
+
+internal fun View?.name() = this?.javaClass?.simpleName ?: "none"
+
+/**
+ * Closes the app and lets its screens' effects end on the main thread, while the compose rule still runs. Left to the
+ * rule, they are cancelled on the test's own thread, which Media3's Cast route button throws on; and closing alone
+ * only queues their end on the test's clock, so the clock runs once more, on the main thread, to let it happen.
+ */
+fun AndroidComposeTestRule<out ActivityScenarioRule<*>, *>.closeApp() {
+    activityRule.scenario.close()
+    InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+    mainClock.advanceTimeByFrame()
+}
+
+/** [compose], innermost, for a test that opens the app: [closeApp] runs before the compose rule ends. */
+fun RuleChain.aroundApp(compose: AndroidComposeTestRule<out ActivityScenarioRule<*>, *>): RuleChain =
+    around(compose).around(
+        object : ExternalResource() {
+            override fun after() = compose.closeApp()
+        },
+    )

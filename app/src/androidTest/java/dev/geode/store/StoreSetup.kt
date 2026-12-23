@@ -268,6 +268,7 @@ internal class StoreStage(
         /** The controls over the visual fade 6 s after the last touch (GeneralSettings.miniPlayerFadeSeconds). */
         const val CHROME_FADE_MS = 20_000L
         const val SETTLE_MS = 4_000L
+
         /** Long enough for the biggest shaders' first compile on the software renderer, up to 17 s (#1617). */
         const val WARM_UP_MS = 20_000L
 

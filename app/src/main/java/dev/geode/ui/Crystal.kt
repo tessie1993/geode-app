@@ -141,7 +141,8 @@ fun CrystalOverline(
  * same picture. WHY not sized to it: the size is the visual's own, the one a recording and a cast carry; going from
  * the Player to full screen would rebuild every buffer and change the shape of a video half way.
  *
- * While a cast streams ([keepDrawing]) the same surface keeps drawing at the faint alpha under the other screens.
+ * While a cast streams or a recording runs ([keepDrawing]) the same surface keeps drawing at the faint alpha under the
+ * other screens: both are made of its frames.
  * A Presentation move is owned by [SecondScreenCanvas] and the controller, not by this layout node.
  */
 @Composable
@@ -194,5 +195,5 @@ internal fun stageRect(
     out[3] = out[1] + windowH
 }
 
-/** One 8-bit step: invisible under the screens, yet a drawing view (alpha above 0) for a cast that carries it. */
+/** One 8-bit step: invisible under the screens, yet a drawing view (alpha above 0) for the cast or the recording made of it. */
 private const val KEEP_DRAWING_ALPHA = 1f / 255f

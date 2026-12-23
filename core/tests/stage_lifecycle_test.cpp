@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "stage/StageLifecycle.hpp"
+#include "viz/StageRun.hpp"
 
 using namespace geode::stage;
 
@@ -632,9 +633,24 @@ void randomLong() {
     check(bad == 0, "every long random run keeps the invariants");
 }
 
+// A video being recorded, or a cast, is made of the stage's own frames: on a screen without the visual the host has
+// to leave the view drawing, or the picture stops while the sound goes on.
+void aRecordingGoesOnUnderAnotherScreen() {
+    namespace run = geode::viz::stage;
+    const auto mode = [](uint32_t hostFlags) {
+        const run::Host h = run::host(hostFlags, {0, 0, 1080, 2400}, 1080, 2400);
+        const uint32_t opaque = h.alpha == run::kHostHidden ? 0u : kViewOpaque;
+        return viewMode(kViewAttached | kViewWindowVisible | kViewShown | opaque);
+    };
+    check(mode(run::kHostShown) == RunMode::Animated, "the open visual draws");
+    check(mode(0) == RunMode::Stopped, "a hidden visual draws nothing");
+    check(mode(run::kHostCasting) == RunMode::Animated, "a hidden visual that is being recorded draws on");
+}
+
 }  // namespace
 
 int main() {
+    aRecordingGoesOnUnderAnotherScreen();
     viewPaths();
     trimReachesIdleStages();
     surfacePaths();

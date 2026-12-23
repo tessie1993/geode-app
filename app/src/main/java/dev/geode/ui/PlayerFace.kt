@@ -1,5 +1,6 @@
 package dev.geode.ui
 
+import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -44,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -53,6 +55,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -97,7 +100,10 @@ internal data class PlayerFaceState(
     val showLoop: Boolean = true,
     val canLoop: Boolean = false,
     val showTimeLeft: Boolean = false,
-    val recording: Boolean = false,
+    /** When the running recording started (`SystemClock.elapsedRealtime`); null while none runs. */
+    val recordingSince: Long? = null,
+    /** Recording needs Pro here: the tile wears the crown and its tap opens the offer. */
+    val recordLocked: Boolean = false,
     /** The song's parts in order; empty where it was never analysed. */
     val parts: List<SongPart> = emptyList(),
 )
@@ -129,7 +135,7 @@ internal class PlayerFaceActions(
  * [MIN_STAGE]; a window too short for both scrolls. [wide] puts the visual beside the controls instead (a tablet, a
  * phone on its side). [corner] is the button at the visual's top start, [menu] the one at its top end, and [notice]
  * what the state needs said or offered between the title and the song's line. [director] is what the Auto Director is doing,
- * read only by its tile.
+ * read only by its tile; [now] is the clock a running recording is timed on.
  */
 @Composable
 internal fun PlayerFace(
@@ -139,13 +145,14 @@ internal fun PlayerFace(
     stage: Modifier,
     modifier: Modifier = Modifier,
     director: () -> DirectorStatus = { DirectorStatus.Off },
+    now: () -> Long = SystemClock::elapsedRealtime,
     wide: Boolean = false,
     corner: @Composable () -> Unit = {},
     menu: @Composable () -> Unit = {},
     notice: (@Composable () -> Unit)? = null,
 ) {
     val controls: @Composable (Modifier) -> Unit = { width ->
-        PlayerControls(state, positionMs, director, actions, width)
+        PlayerControls(state, positionMs, director, now, actions, width)
     }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val pane = maxHeight
@@ -227,14 +234,18 @@ private fun StageOverControls(
     }
 }
 
-/** The whole visual as a button to its full screen, under the controls that lie on it. */
+/**
+ * The whole visual as a button to its full screen, under the controls that lie on it. For a finger only: the button at
+ * the top does the same and has a name, so a screen reader and the remote are not given a second, nameless one.
+ */
 @Composable
 private fun BoxScope.StageTap(onFullScreen: () -> Unit) {
-    val label = stringResource(R.string.player_full_screen)
     Box(
         Modifier
             .matchParentSize()
-            .clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = label, onClick = onFullScreen),
+            .clearAndSetSemantics { }
+            .focusProperties { canFocus = false }
+            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onFullScreen),
     )
 }
 
@@ -343,6 +354,7 @@ private fun PlayerControls(
     state: PlayerFaceState,
     positionMs: () -> Long,
     director: () -> DirectorStatus,
+    now: () -> Long,
     actions: PlayerFaceActions,
     modifier: Modifier = Modifier,
 ) {
@@ -360,7 +372,7 @@ private fun PlayerControls(
         )
         ClockRow(state, positionMs, actions.onLoop)
         TransportRow(state, actions)
-        ActionRow(state, director, actions)
+        ActionRow(state, director, now, actions)
     }
 }
 
@@ -487,6 +499,7 @@ private fun PlayButton(
 private fun ActionRow(
     state: PlayerFaceState,
     director: () -> DirectorStatus,
+    now: () -> Long,
     actions: PlayerFaceActions,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -497,10 +510,26 @@ private fun ActionRow(
         ActionTile(stringResource(R.string.player_random_look), actions.onRandomLook) {
             LineIconArt(LineIcon.DICE, null, tint = cs.onSurfaceVariant)
         }
-        ActionTile(stringResource(if (state.recording) R.string.player_stop else R.string.player_record), actions.onRecord) {
-            RecordMark(state.recording)
-        }
+        RecordTile(state.recordingSince, state.recordLocked, now, actions.onRecord)
         DirectorTile(director, actions.onDirector)
+    }
+}
+
+/** Record, and while it runs its stop with the time so far: read here, so a second recomposes this tile alone. */
+@Composable
+private fun RowScope.RecordTile(
+    since: Long?,
+    locked: Boolean,
+    now: () -> Long,
+    onClick: () -> Unit,
+) {
+    val recorded by rememberRecordedMs(since, now)
+    val label =
+        if (since == null) stringResource(R.string.player_record) else stringResource(R.string.player_stop_at, formatClock(recorded))
+    ActionTile(label, onClick) {
+        RecordMark(since != null)
+        // Beside the mark, which keeps the middle of the tile.
+        if (locked && since == null) ProCrown(Modifier.offset(x = CROWN_ASIDE))
     }
 }
 
@@ -577,7 +606,14 @@ private fun RowScope.ActionTileBody(
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Box(Modifier.height(24.dp), contentAlignment = Alignment.Center) { icon() }
-        Text(label, style = MaterialTheme.typography.labelMedium, color = ink, textAlign = TextAlign.Center, maxLines = 2)
+        Text(
+            label,
+            // Figures of one width: a time counting up in the name does not shake it.
+            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = TABULAR_FIGURES),
+            color = ink,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+        )
         under?.invoke()
     }
 }
@@ -613,9 +649,10 @@ private val COLUMN_MAX = 600.dp
 private val MIN_STAGE = 260.dp
 private val FADE = 224.dp
 private val WIDE_FADE = 120.dp
-private val PLAY = 88.dp
+private val PLAY = 80.dp
 private val PLAY_RING = 4.dp
-private val SKIP = 58.dp
+private val SKIP = 56.dp
 
 /** The Auto Director's share of the row beside the other tiles' 1: room for its status in one line at the usual size. */
 private const val DIRECTOR_WEIGHT = 1.3f
+private val CROWN_ASIDE = 22.dp

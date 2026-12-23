@@ -7,7 +7,9 @@
 
     <!-- Shown over a style that would not draw (ui/VisualsStage.kt). -->
 
-    <string name="stage_style_failed">This style did not load</string>
+    <string name="stage_style_failed">This style didn\'t start. Pick another one.</string>
+    <!-- Over the renderer's own report of what went wrong, shown as it came. -->
+    <string name="stage_style_failed_details">Details</string>
 
     <!-- Said after Random look (ui/PlayerSession.kt, randomizeEverything), with Undo beside it. -->
     <string name="random_look_now">Random look: %1$s</string>

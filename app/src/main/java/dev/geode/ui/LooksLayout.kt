@@ -29,10 +29,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.geode.R
-import dev.geode.model.TourSpot
 import dev.geode.ui.theme.GeodeSpacing
 import dev.geode.ui.theme.LineIcon
-import dev.geode.ui.tour.tourTarget
 
 /**
  * Where the parts of Looks go. Upright: [header], the visual in a band under it, then [page]. Wider than tall with
@@ -121,7 +119,7 @@ internal fun OnNow(
                 LineIcon.FULL_SCREEN,
                 stringResource(R.string.player_full_screen),
                 onFullScreen,
-                Modifier.align(Alignment.TopEnd).padding(GeodeSpacing.S).tourTarget(TourSpot.STAGE_TOOLS),
+                Modifier.align(Alignment.TopEnd).padding(GeodeSpacing.S),
             )
             Row(
                 Modifier.align(Alignment.BottomStart).padding(start = ScreenMargin, end = GeodeSpacing.S, bottom = GeodeSpacing.S),
@@ -162,4 +160,11 @@ private const val BAND_SHARE = 0.26f
 private val BAND_MIN = 120.dp
 private val BAND_MAX = 280.dp
 private val SCRIM = 110.dp
-private val SCRIM_BRUSH = Brush.verticalGradient(listOf(OverVisualDark.copy(alpha = 0f), OverVisualDark.copy(alpha = 0.8f)))
+
+/** Dark enough where the two lines of text start that they read over a white frame. */
+private val SCRIM_BRUSH =
+    Brush.verticalGradient(
+        0f to OverVisualDark.copy(alpha = 0f),
+        0.4f to OverVisualDark.copy(alpha = 0.62f),
+        1f to OverVisualDark.copy(alpha = 0.86f),
+    )

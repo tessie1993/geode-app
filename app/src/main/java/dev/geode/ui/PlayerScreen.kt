@@ -54,6 +54,7 @@ import dev.geode.R
 import dev.geode.audio.CaptureEnd
 import dev.geode.geodeContainer
 import dev.geode.model.QueueUiState
+import dev.geode.model.TourSpot
 import dev.geode.pro.ProFeature
 import dev.geode.ui.cast.CastButton
 import dev.geode.ui.cast.ComputerLinkDoor
@@ -61,6 +62,7 @@ import dev.geode.ui.cast.LinkDoor
 import dev.geode.ui.cast.running
 import dev.geode.ui.theme.GeodeSpacing
 import dev.geode.ui.theme.LineIcon
+import dev.geode.ui.tour.tourTarget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -92,6 +94,7 @@ internal fun PlayerScreen(
     val favourites by viewModel.favourites.collectAsStateWithLifecycle()
     val studio: StudioViewModel = geodeViewModel()
     val record by studio.recordState.collectAsStateWithLifecycle()
+    val gate by viewModel.gate.collectAsStateWithLifecycle()
     val visuals: VisualsViewModel = geodeViewModel()
     val director = remember(context) { context.geodeContainer.autoDirector }
     // Read only by its tile, so an analysis counting up recomposes nothing else.
@@ -110,7 +113,8 @@ internal fun PlayerScreen(
             loop = abLoop,
             showLoop = showAbLoop,
             showTimeLeft = showTimeLeft,
-            recording = record.recording,
+            recordingSince = record.since,
+            recordLocked = !gate.allows(ProFeature.STUDIO),
             parts = rememberSongOutline(state.trackUri.takeUnless { external.active })?.parts.orEmpty(),
         )
     val basicsOnly = { !viewModel.gate.value.allows(ProFeature.ADVANCED_CUSTOMIZATION) }
@@ -140,7 +144,7 @@ internal fun PlayerScreen(
             state = face,
             positionMs = { position.value },
             actions = actions,
-            stage = stage,
+            stage = stage.tourTarget(TourSpot.PLAYER_VISUAL),
             director = { directorStatus.value },
             // Beside each other where both get a usable half: a tablet, a phone on its side.
             wide = maxWidth > maxHeight && maxWidth >= WIDE_MIN_WIDTH,

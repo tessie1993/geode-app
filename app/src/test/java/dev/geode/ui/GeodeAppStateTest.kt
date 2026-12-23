@@ -116,6 +116,16 @@ class GeodeAppStateTest {
     }
 
     @Test
+    fun aSavedRecordingOpensInMyVideosFromFullScreen() {
+        val state = GeodeAppState(dest = GeodeDestination.PLAYER, studioSection = StudioSection.RENDER)
+        state.openFullScreen()
+        state.openMyVideos()
+        assertEquals(GeodeDestination.STUDIO, state.dest)
+        assertEquals(StudioSection.MY_VIDEOS, state.studioSection)
+        assertFalse(state.fullScreen)
+    }
+
+    @Test
     fun theFourTabsAreLibraryLooksSoundAndStudio() {
         assertEquals(
             listOf(GeodeDestination.LIBRARY, GeodeDestination.VISUALS, GeodeDestination.SOUND, GeodeDestination.STUDIO),

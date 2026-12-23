@@ -189,7 +189,7 @@ class GeodeAppState(
         navigateTo(GeodeDestination.STUDIO)
     }
 
-    /** Opens Studio › My videos: where a finished render is found. */
+    /** Opens Studio › My videos, where a recording just saved is. */
     fun openMyVideos() {
         studioSection = StudioSection.MY_VIDEOS
         navigateTo(GeodeDestination.STUDIO)

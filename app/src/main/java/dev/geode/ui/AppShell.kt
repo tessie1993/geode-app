@@ -118,6 +118,7 @@ import dev.geode.ui.tour.LocalTourNudge
 import dev.geode.ui.tour.TourHost
 import dev.geode.ui.tour.TourNav
 import dev.geode.ui.tour.TourViewModel
+import dev.geode.ui.tour.tourTarget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -343,7 +344,7 @@ private fun AppContent(
                 onPlayPause = viewModel::togglePlayPause,
                 onNext = viewModel::next,
                 onPrevious = if (general.miniPlayerPrevious) viewModel::previous else null,
-                modifier = modifier,
+                modifier = modifier.tourTarget(TourSpot.NAV_PLAYER),
             )
         }
         // Remembered: a fresh list each recomposition would recompose the tab bar and rail with it.
@@ -439,6 +440,7 @@ private fun AppContent(
                 }
                 AppNotesHost(context.geodeContainer.notes, top = appState.fullScreen)
             }
+            RecordNotes(onOpenMyVideos = appState::openMyVideos)
         }
         // Transparent where a screen leaves the visual open: GameActivity's native surface supplies the picture.
         Box(Modifier.fillMaxSize()) {
@@ -457,13 +459,15 @@ private fun AppContent(
                 // The one StageView has one parent: the second screen
                 // holds it while it is on, and this host steps aside.
                 if (!onSecondScreen) {
-                    // While a cast streams, the stage keeps drawing on every screen: the stream is its frames.
+                    // While a cast streams or a recording runs, the stage keeps drawing on every screen: both are
+                    // made of its frames, so a hidden one would freeze the picture while the sound went on.
                     val casting by CastMirror.streaming.collectAsStateWithLifecycle()
+                    val record by geodeViewModel<StudioViewModel>().recordState.collectAsStateWithLifecycle()
                     VisualizerCanvasHost(
                         visualizerView,
                         shown = stageShown,
                         bounds = stageBounds,
-                        keepDrawing = casting,
+                        keepDrawing = casting || record.recording,
                     )
                 }
                 Box(Modifier.fillMaxSize().groundAround(ground, stageBounds, open = stageShown && !onSecondScreen)) {
@@ -894,6 +898,7 @@ private fun showTourScreen(
 ) {
     when (screen) {
         TourNav.LIBRARY -> appState.navigateTo(GeodeDestination.LIBRARY)
+        TourNav.PLAYER -> appState.navigateTo(GeodeDestination.PLAYER)
         TourNav.VISUALS -> appState.openVisualsPage(VisualsPage.STYLES)
         TourNav.CUSTOMIZE -> appState.openVisualsPage(VisualsPage.CUSTOMIZE)
         TourNav.STUDIO -> appState.openStudioRender()
@@ -908,7 +913,6 @@ private val GeodeDestination.tourSpot: TourSpot?
     get() =
         when (this) {
             GeodeDestination.LIBRARY -> TourSpot.NAV_LIBRARY
-            GeodeDestination.VISUALS -> TourSpot.NAV_VISUALS
             else -> null
         }
 
@@ -917,6 +921,7 @@ private val GeodeDestination.tourPlace: TourPlace
         when (this) {
             GeodeDestination.LIBRARY -> TourPlace.LIBRARY
             GeodeDestination.VISUALS -> TourPlace.VISUALS
+            GeodeDestination.PLAYER -> TourPlace.PLAYER
             else -> TourPlace.ELSEWHERE
         }
 

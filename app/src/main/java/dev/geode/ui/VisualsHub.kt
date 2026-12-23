@@ -3,7 +3,6 @@
 package dev.geode.ui
 
 import android.os.SystemClock
-import android.widget.Toast
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -182,8 +181,6 @@ private fun LooksContent(
     KeepScreenOnWhileShown(keepsVisualsAwake(behaviour.keepScreenOnVisuals, watching, record.recording))
     val settingsViewModel: SettingsViewModel = geodeViewModel()
     val visualsSettings by settingsViewModel.visuals.collectAsStateWithLifecycle()
-    // Why a recording ended or was not kept (too short, the maximum length, a failure).
-    LaunchedEffect(record.note) { record.note?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
     var macros by rememberSaveable { mutableStateOf(false) }
     val fullScreenNow = { if (fullScreen) nav.onLeaveFullScreen() else nav.onFullScreen() }
     val actions =
@@ -231,6 +228,10 @@ private fun LooksContent(
                         behaviour = behaviour,
                         actions = actions,
                         recording = record.recording,
+                        a11yTap =
+                            VisualTap(
+                                stringResource(if (fullScreen) R.string.visuals_gesture_show_mini_player else R.string.player_full_screen),
+                            ) { if (fullScreen) chrome.wake() else nav.onFullScreen() },
                         onTapDown = tapAlong,
                         onPinch = viewModel::nudgeTransform.takeIf { visualsSettings.touchTransform },
                         styleStepLabels = styleStepLabels,
@@ -376,6 +377,7 @@ private fun LooksFullScreen(
     val general by settings.general.collectAsStateWithLifecycle()
     val player by viewModel.uiState.collectAsStateWithLifecycle()
     val external by viewModel.externalAudio.collectAsStateWithLifecycle()
+    val gate by viewModel.gate.collectAsStateWithLifecycle()
     val position = viewModel.positionMs.collectAsStateWithLifecycle()
     val nudge = LocalTourNudge.current
     val driven = external.driven
@@ -390,6 +392,7 @@ private fun LooksFullScreen(
                 durationMs = if (external.active) driven?.durationMs ?: 0L else player.durationMs,
                 parts = outline?.parts.orEmpty(),
                 recordingSince = record.since,
+                recordLocked = !gate.allows(ProFeature.STUDIO),
                 showArrows = general.stageArrows,
                 showRecord = general.stageRecord,
                 stepLabels = stepLabels,
@@ -422,6 +425,7 @@ private fun LooksFullScreen(
             }
         },
     )
+    FullScreenHint(chrome)
 }
 
 /** The top of Looks: its name with search, a random look and [menu], its pages, and on Styles the families. */

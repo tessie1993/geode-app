@@ -42,6 +42,9 @@ class StudioViewModel
 
         fun stopRecording() = session.record.stop()
 
+        /** The shell has said how the last recording ended ([RecordUiState.note]). */
+        fun recordNoteSaid(note: RecordNote) = session.record.noteSaid(note)
+
         /** The stage Record copies from, while it is on screen; null when it goes. */
         fun attachRecordStage(stage: Stage?) = session.record.attach(stage)
 

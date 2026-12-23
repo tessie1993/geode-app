@@ -198,8 +198,10 @@ void main() {
     gLine = 0.010;
     gFan = 0.25 + 1.2 * hats;
     gGlass = k3;
-    gRing = 6.0 * (1.0 - kick);
-    gRingOn = 2.4 * k0 * smoothstep(0.02, 0.35, kick);
+    // The beat carries the ring outward and the kick only lights it, so it never runs backward as the hit rises.
+    float beatAt = clamp(SND_BEAT_PHASE, 0.0, 1.0);
+    gRing = 0.2 + 5.6 * beatAt;
+    gRingOn = 2.2 * k0 * smoothstep(0.0, 0.6, kick) * smoothstep(1.0, 0.7, beatAt);
     gPx = 2.0 / (uResolution.y * max(uCamFocal, 0.2));
 
     gHall = 2.4 + 1.8 * k5;

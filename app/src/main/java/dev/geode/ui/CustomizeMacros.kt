@@ -292,9 +292,16 @@ private fun MacroKnobDial(
                 .pointerInput(Unit) {
                     // Up or to the right turns it up. The dial already took every up and down drag that starts on it, so
                     // taking the sideways ones too costs the list nothing.
-                    detectDragGestures(onDragEnd = { commit() }, onDragCancel = { commit() }) { c, moved ->
+                    // It counts from where the finger has it, not from what is drawn: a late frame must not lose a move.
+                    var at = 0f
+                    detectDragGestures(
+                        onDragStart = { at = current },
+                        onDragEnd = { commit() },
+                        onDragCancel = { commit() },
+                    ) { c, moved ->
                         c.consume()
-                        change((current + (moved.x - moved.y) / unitPx).coerceIn(-1f, 1f))
+                        at = (at + (moved.x - moved.y) / unitPx).coerceIn(-1f, 1f)
+                        change(at)
                     }
                 }.pointerInput(Unit) {
                     detectTapGestures(onDoubleTap = { onSet(0f) }, onLongPress = { edit() })

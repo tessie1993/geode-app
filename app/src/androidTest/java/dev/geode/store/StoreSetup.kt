@@ -34,6 +34,7 @@ import dev.geode.journey.UiTour
 import dev.geode.journey.VISUALS
 import dev.geode.journey.awaitMain
 import dev.geode.journey.awaitNode
+import dev.geode.journey.closeApp
 import dev.geode.journey.connectBrowser
 import dev.geode.journey.onMain
 import dev.geode.journey.publishSeededAppState
@@ -245,11 +246,10 @@ internal class StoreStage(
         SystemClock.sleep(REEL_CLOSE_MS)
     }
 
-    /** Stops the player and closes the activity before the compose rule cancels its Recomposer (see UiTourTest.release). */
+    /** Stops the player and closes the app before the compose rule ends ([closeApp]). */
     fun release() {
         browser?.let { b -> runCatching { b.stopAndRelease() } }
-        compose.activityRule.scenario.close()
-        InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+        compose.closeApp()
     }
 
     private companion object {

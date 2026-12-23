@@ -100,6 +100,7 @@ public:
 
 private:
     // `id`'s spliced program: built inline, or from the stager (0 and `placeholder` while it compiles).
+    bool compiling(const std::string& id) const;
     GLuint build(const std::string& id, const std::string& source, std::string* error, bool* placeholder);
     static constexpr size_t kMaxPrograms = 4;
 

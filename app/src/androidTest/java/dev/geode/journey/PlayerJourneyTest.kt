@@ -4,13 +4,15 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.media3.common.Player
 import androidx.media3.session.MediaBrowser
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
 import com.google.common.truth.Truth.assertThat
+import dagger.hilt.android.testing.HiltAndroidRule
+import dagger.hilt.android.testing.HiltAndroidTest
 import dev.geode.data.FavouritesStore
 import dev.geode.data.GeodePrefsFiles
 import dev.geode.ui.GeodeGameActivity
@@ -26,12 +28,13 @@ import org.junit.runner.RunWith
  * drives the same process-wide player either way.
  */
 @LargeTest
+@HiltAndroidTest
 @RunWith(AndroidJUnit4::class)
 class PlayerJourneyTest {
     private val compose = createAndroidComposeRule<GeodeGameActivity>()
 
     @get:Rule
-    val rules: RuleChain = RuleChain.outerRule(Onboarded()).around(compose)
+    val rules: RuleChain = RuleChain.outerRule(HiltAndroidRule(this)).around(Onboarded()).aroundApp(compose)
 
     private var browser: MediaBrowser? = null
 
@@ -45,10 +48,12 @@ class PlayerJourneyTest {
     fun playRestartsATrackThatHasEnded() {
         compose.awaitEmptyPlayer()
         val b = connectBrowser().also { browser = it }
-        val item = TestTrack.mediaItem(TestTrack.write())
+        // Long, and started near its end: the restart then plays for longer than the main thread can be held by one frame
+        // on the emulator's software GPU. Three seconds once came and went inside a four-second frame, and no listener saw it.
+        val item = TestTrack.mediaItem(TestTrack.write(RESTARTED_TRACK_S))
         onMain {
             b.repeatMode = Player.REPEAT_MODE_OFF
-            b.setMediaItem(item)
+            b.setMediaItem(item, NEAR_THE_END_MS)
             b.prepare()
             b.play()
         }
@@ -56,7 +61,6 @@ class PlayerJourneyTest {
             b.playbackState == Player.STATE_ENDED
         }
 
-        // Latched from a listener: the restarted track plays for only three seconds.
         val restarted = b.latchPlaying()
         compose.tap("Play")
 
@@ -119,5 +123,10 @@ class PlayerJourneyTest {
 
         compose.tap("Remove from favourites")
         compose.awaitNode(hasContentDescription("Add to favourites") and hasClickAction())
+    }
+
+    private companion object {
+        const val RESTARTED_TRACK_S = 30.0
+        const val NEAR_THE_END_MS = 28_000L
     }
 }

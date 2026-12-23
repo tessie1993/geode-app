@@ -331,6 +331,12 @@ void presetNames() {
     check(files::importedPresetName("glow", "Shared", {"Glow"}) == "glow", "an import's names are compared exactly");
     check(files::importedPresetName("  ", "Shared", {}) == "Shared", "a blank import takes the fallback");
 
+    check(files::presetDisplayName("orb_lattice \xc2\xb7 Deep Sea") == "Deep Sea", "a built-in reads as its look");
+    check(files::presetDisplayName("julia \xc2\xb7 Chill", "Julia") == "Chill (Julia)", "with its style where nothing else says it");
+    check(files::presetDisplayName("Night - drive", "Julia") == "Night - drive", "a user's name is its own");
+    check(files::presetDisplayName("julia \xc2\xb7 ") == "julia \xc2\xb7 ", "a key with no look stays readable");
+    check(files::presetDisplayName("").empty(), "no name, nothing");
+
     const std::vector<std::string> shelf = {"Glow \xc2\xb7 Cymatics", "Mine", "Glow"};
     check(files::isBuiltInPreset(shelf[0]) && !files::isBuiltInPreset("Mine - A"), "a built-in holds the separator");
     check(files::presetReplaceTarget(" Mine ", shelf) == std::optional<std::string>("Mine"), "a save over a user preset replaces it");

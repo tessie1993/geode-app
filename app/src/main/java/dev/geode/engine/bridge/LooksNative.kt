@@ -108,6 +108,15 @@ object LooksNative {
     /** True for a built-in preset's name, which holds " · " (`geode_preset_is_built_in`). */
     external fun presetIsBuiltIn(name: String): Boolean
 
+    /**
+     * Preset [name] as people read it: a built-in's look ("Chill" of "julia · Chill"), then [styleLabel] in brackets
+     * unless it is null; a user's name as it is (`geode_preset_display_name`).
+     */
+    external fun presetDisplayName(
+        name: String,
+        styleLabel: String?,
+    ): String
+
     /** A preset's name as the store keeps it, or [fallback] when nothing is left (`geode_preset_clean_name`). */
     external fun presetCleanName(
         raw: String,

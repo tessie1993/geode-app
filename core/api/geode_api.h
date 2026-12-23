@@ -853,7 +853,9 @@ GEODE_API int         geode_preset_read(const char* text, float* out_frame, int 
 GEODE_API const char* geode_preset_write(const char* name, const char* scene_id, float attack, float decay,
                                          const char* custom_shader, const float* frame, int n,
                                          const char* custom_palette_id, const char* modulation);
-/* Preset names (viz/looks/LookFiles). is_built_in: 1 when the name holds the built-ins' " · ". clean_name: the separator
+/* Preset names (viz/looks/LookFiles). is_built_in: 1 when the name holds the built-ins' " · ". display_name: the name
+ * people read, a built-in's look alone ("Chill" of "julia · Chill"), followed by `style_label` in brackets when it is
+ * not NULL; a user's name as it is. clean_name: the separator
  * as " - ", trimmed, `fallback` when nothing is left; folder_name: trimmed. rename_problem and folder_name_problem:
  * 0 fine, 1 blank, 2 taken (another of the `count` names, case ignored); `current` NULL for a new folder.
  * copy_name: a duplicate's free "<name> copy" ("... 2" on, case ignored); import_name: cleaned (`fallback` when
@@ -865,6 +867,7 @@ GEODE_API const char* geode_preset_clean_name(const char* raw, const char* fallb
 GEODE_API const char* geode_preset_folder_name(const char* raw);
 GEODE_API int         geode_preset_rename_problem(const char* raw, const char* current, const char* const* taken, int count);
 GEODE_API int         geode_preset_folder_name_problem(const char* raw, const char* current, const char* const* folders,
+GEODE_API const char* geode_preset_display_name(const char* name, const char* style_label);
                                                        int count);
 GEODE_API const char* geode_preset_copy_name(const char* name, const char* const* taken, int count);
 GEODE_API const char* geode_preset_import_name(const char* raw, const char* fallback, const char* const* taken, int count);

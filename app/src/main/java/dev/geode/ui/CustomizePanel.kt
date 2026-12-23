@@ -457,7 +457,7 @@ private fun BorrowCategoryDialog(
             } else {
                 LazyColumn(Modifier.heightIn(max = BORROW_LIST_MAX_HEIGHT)) {
                     items(presets) { preset ->
-                        DropdownMenuItem(text = { Text(preset.name) }, onClick = { onPick(preset.params) })
+                        DropdownMenuItem(text = { Text(presetLineLabel(preset.name, preset.sceneId)) }, onClick = { onPick(preset.params) })
                     }
                 }
             }

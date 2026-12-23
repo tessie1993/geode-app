@@ -431,7 +431,9 @@ internal fun StudioRenderTab(
                         listOfNotNull(
                             pluralStringResource(R.plurals.render_tracks_count, batchTracks.size, batchTracks.size)
                                 .takeIf { selection.scope.isBatch },
-                            selection.lookName
+                            selection.lookName?.let { name ->
+                                presetLineLabel(name, lookPresets.firstOrNull { it.name == name }?.sceneId.orEmpty())
+                            }
                                 ?: stringResource(
                                     R.string.render_current_look_named,
                                     remember(sceneOnStage) { sceneDisplayLabel(sceneOnStage) },

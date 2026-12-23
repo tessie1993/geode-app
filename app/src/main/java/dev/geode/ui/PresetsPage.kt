@@ -252,7 +252,7 @@ internal fun PresetsTab(
                                 VizPlaylistEntry(sceneId = preset.sceneId, presetName = name, label = name),
                             )
                         }
-                    PresetAction.SHARE -> sharePreset(context, visualsViewModel, name)
+                    PresetAction.SHARE -> sharePreset(context, visualsViewModel, name, presetLineLabel(name, preset.sceneId))
                     PresetAction.DUPLICATE ->
                         visualsViewModel.duplicatePreset(name)?.let { importNote = resources.getString(R.string.presets_copy_made, it) }
                     PresetAction.RENAME -> dialog = PresetDialog.Rename(name)
@@ -650,7 +650,7 @@ internal fun PresetRow(
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                entry.name,
+                presetLabel(entry.name),
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (applied) accentTextColor() else cs.onSurface,
                 maxLines = 1,

@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="modulation_title">Modulation</string>
-    <string name="modulation_entry_none">LFOs and envelopes</string>
+    <string name="modulation_entry_none">Waves and envelopes that move controls</string>
     <plurals name="modulation_entry_count">
-        <item quantity="one">%1$d assignment</item>
-        <item quantity="other">%1$d assignments</item>
+        <item quantity="one">%1$d movement set up</item>
+        <item quantity="other">%1$d movements set up</item>
     </plurals>
     <string name="modulation_tab_lfos">LFOs</string>
     <string name="modulation_tab_envelopes">Envelopes</string>
@@ -18,7 +18,7 @@
     <string name="modulation_clear_title">Clear all modulation?</string>
     <string name="modulation_clear_text">Every LFO, envelope and assignment goes back to its default. Undo brings them back.</string>
     <string name="modulation_style_knob">Style · %1$s</string>
-    <string name="modulation_modulate">Modulate this</string>
+    <string name="modulation_modulate">Move automatically</string>
     <string name="modulation_modulate_title">What moves %1$s?</string>
     <string name="modulation_rows_full">All assignments are in use. Delete one to add another.</string>
     <string name="modulation_rows_used">%1$d of %2$d assignments used</string>

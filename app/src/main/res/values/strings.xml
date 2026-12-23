@@ -804,7 +804,7 @@
     <string name="template_updated">Updated \"%1$s\".</string>
     <string name="template_share_subject">BeatRealms template: %1$s</string>
     <string name="template_untitled">Template</string>
-    <!-- Your colours (Customize › Look): the colour picker, the eyedropper and saved palettes. -->
+    <!-- Your colours (Customize › Colour): the colour picker, the eyedropper and saved palettes. -->
     <string name="palette_sv_square">Saturation and brightness</string>
     <string name="palette_sv_state">Saturation %1$d%%, brightness %2$d%%</string>
     <string name="palette_more_saturated">More saturated</string>
@@ -821,7 +821,7 @@
     <!-- Library a11y -->
     <string name="library_move_track_up">Move %1$s up</string>
     <string name="library_move_track_down">Move %1$s down</string>
-    <!-- Customize overview cards (CustomizePanel) and shared rows (CustomizeTabs) -->
+    <!-- Customize's groups (CustomizeBrowser) and shared rows (CustomizeTabs) -->
     <string name="customize_what_is_this">What is this</string>
     <string name="customize_about_close">Close</string>
     <string name="customize_card_expanded">Expanded</string>
@@ -847,7 +847,7 @@
     <string name="customize_a11y_close_search">Close search</string>
     <string name="customize_a11y_search">Search every control</string>
     <string name="customize_a11y_randomize">Randomize %1$s</string>
-    <string name="customize_a11y_randomize_all">Randomize every group</string>
+    <string name="customize_a11y_randomize_all">Randomize every tab</string>
     <string name="customize_a11y_undo">Undo</string>
     <string name="customize_a11y_more_options">More options</string>
     <string name="customize_summary_as_styled">As styled</string>
@@ -901,17 +901,17 @@
     <string name="visuals_gesture_previous_preset">Previous preset</string>
     <string name="visuals_gesture_next_look">Next look</string>
     <string name="visuals_gesture_previous_look">Previous look</string>
-    <string name="visuals_gesture_macros">Macros</string>
+    <string name="visuals_gesture_macros">Quick knobs</string>
     <string name="visuals_gesture_record">Record a video</string>
-    <string name="visuals_gesture_randomize">Randomize style, preset and settings</string>
+    <string name="visuals_gesture_randomize">Random look</string>
     <string name="visuals_gesture_touch_play">Stir the visual</string>
     <string name="visuals_gesture_play_pause">Play or pause</string>
     <!-- Shake to screenshot (ui/EasterEggs.kt): the visual alone, saved to Pictures. -->
     <string name="visuals_screenshot_saved">Screenshot saved to Pictures</string>
     <string name="visuals_screenshot_failed">Could not save the screenshot</string>
     <!-- The Macros drawer (ui/MacrosDrawer.kt). -->
-    <string name="macros_drawer_title">Macros</string>
-    <string name="macros_drawer_edit">Edit and make macros</string>
+    <string name="macros_drawer_title">Quick knobs</string>
+    <string name="macros_drawer_edit">Edit and make knobs</string>
     <!-- Settings, rebuilt in Customize's pattern (#337, #338, #336): tabs, Basics, sections. The fourteen tabs (2026-11-11). -->
     <string name="settings_back_to_list">Back to Settings</string>
     <string name="settings_group_position">%1$d of %2$d</string>
@@ -1038,9 +1038,9 @@
     <string name="settings_gesture_action_step_style">Next or previous style</string>
     <string name="settings_gesture_action_step_preset">Next or previous preset</string>
     <string name="settings_gesture_action_step_playlist">Next or previous playlist look</string>
-    <string name="settings_gesture_action_macros">Open Macros</string>
+    <string name="settings_gesture_action_macros">Open quick knobs</string>
     <string name="settings_gesture_action_record">Record</string>
-    <string name="settings_gesture_action_randomize">Randomize everything</string>
+    <string name="settings_gesture_action_randomize">Random look</string>
     <string name="settings_gesture_action_touch_play">Touch the visual</string>
     <string name="settings_gesture_action_play_pause">Play or pause</string>
     <string name="behavior_motion_system">Reduced motion</string>
@@ -1048,7 +1048,7 @@
     <string name="behavior_motion_system_off">Follows Android\'s Remove animations (Accessibility). Tap to change it there.</string>
     <!-- Customize: menus, dialogs and the editors' own words (CustomizePanel, CustomizeTabs, CustomizeAdvanced). -->
     <string name="customize_keep_when_randomizing">Keep when randomizing</string>
-    <string name="song_events_header">Song events</string>
+    <string name="song_events_header">What each sound does</string>
     <string name="song_events_hint">What the picture does on each sound. Every event starts off; adding a response switches its row on. Dimmed chips are the style\'s own reactions, each with its own switch.</string>
     <string name="song_events_add">+ Add response</string>
     <string name="song_events_add_title">Add a response to %1$s</string>
@@ -1102,7 +1102,7 @@
     <string name="customize_fluid_shaders_apply">Apply shaders</string>
     <string name="customize_fluid_shaders_builtin">Back to built-in</string>
     <string name="customize_reset_named">Reset %1$s</string>
-    <string name="customize_take_from_preset">Take %1$s from a preset</string>
+    <string name="customize_take_from_preset">Copy %1$s from a preset</string>
     <string name="customize_keep_named">Keep %1$s when randomizing</string>
     <string name="customize_reset_everything">Reset everything</string>
     <string name="customize_reset_everything_changed">Reset everything (%1$d changed)</string>
@@ -1110,7 +1110,7 @@
     <string name="customize_show_tips">Show tips</string>
     <string name="customize_reset_everything_title">Reset everything?</string>
     <string name="customize_reset_everything_text">Puts all %1$d changed controls back to their defaults, in every category. Undo brings them back, and saved presets are not touched.</string>
-    <string name="customize_take_from">Take %1$s from</string>
+    <string name="customize_take_from">Copy %1$s from</string>
     <string name="customize_take_none">No presets yet. Save as preset makes the first one.</string>
     <!-- Looks › Presets (PresetsPage, PresetActions): toolbar, cards, sheet and dialogs. -->
     <string name="preset_name">Preset name</string>

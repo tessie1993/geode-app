@@ -539,7 +539,7 @@ class UiTour(
         const val LEAVE_FULL_SCREEN = "Leave full screen"
         const val TOGGLE_FULL_SCREEN = "Full screen on or off"
         const val QUICK_SETTINGS_TITLE = "Visual settings"
-        const val MACROS_EDIT = "Edit and make macros"
+        const val MACROS_EDIT = "Edit and make knobs"
         const val PAYWALL_RESTORE = "Restore purchase"
         const val PAYWALL_CLOSE = "Close"
         const val MINI_PLAYER_OPEN = "Open Player"

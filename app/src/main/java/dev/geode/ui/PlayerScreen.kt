@@ -92,6 +92,7 @@ internal fun PlayerScreen(
     val favourites by viewModel.favourites.collectAsStateWithLifecycle()
     val studio: StudioViewModel = geodeViewModel()
     val record by studio.recordState.collectAsStateWithLifecycle()
+    val gate by viewModel.gate.collectAsStateWithLifecycle()
     val visuals: VisualsViewModel = geodeViewModel()
     val director = remember(context) { context.geodeContainer.autoDirector }
     // Read only by its tile, so an analysis counting up recomposes nothing else.
@@ -110,7 +111,8 @@ internal fun PlayerScreen(
             loop = abLoop,
             showLoop = showAbLoop,
             showTimeLeft = showTimeLeft,
-            recording = record.recording,
+            recordingSince = record.since,
+            recordLocked = !gate.allows(ProFeature.STUDIO),
             parts = rememberSongOutline(state.trackUri.takeUnless { external.active })?.parts.orEmpty(),
         )
     val basicsOnly = { !viewModel.gate.value.allows(ProFeature.ADVANCED_CUSTOMIZATION) }

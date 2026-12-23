@@ -495,6 +495,7 @@ private fun AppContent(
                 }
                 AppNotesHost(context.geodeContainer.notes, top = appState.fullScreen)
             }
+            RecordNotes(onOpenMyVideos = appState::openMyVideos)
         }
         // Transparent where a screen leaves the visual open: GameActivity's native surface supplies the picture.
         Box(Modifier.fillMaxSize()) {
@@ -513,13 +514,15 @@ private fun AppContent(
                 // The one StageView has one parent: the second screen
                 // holds it while it is on, and this host steps aside.
                 if (!onSecondScreen) {
-                    // While a cast streams, the stage keeps drawing on every screen: the stream is its frames.
+                    // While a cast streams or a recording runs, the stage keeps drawing on every screen: both are
+                    // made of its frames, so a hidden one would freeze the picture while the sound went on.
                     val casting by CastMirror.streaming.collectAsStateWithLifecycle()
+                    val record by geodeViewModel<StudioViewModel>().recordState.collectAsStateWithLifecycle()
                     VisualizerCanvasHost(
                         visualizerView,
                         shown = stageShown,
                         bounds = stageBounds,
-                        keepDrawing = casting,
+                        keepDrawing = casting || record.recording,
                     )
                 }
                 Box(Modifier.fillMaxSize().groundAround(ground, stageBounds, open = stageShown && !onSecondScreen)) {

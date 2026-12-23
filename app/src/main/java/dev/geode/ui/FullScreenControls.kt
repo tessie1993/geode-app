@@ -30,7 +30,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,7 +56,6 @@ import dev.geode.ui.theme.LocalGeodeMotion
 import dev.geode.ui.theme.StoneHapticCue
 import dev.geode.ui.theme.performStoneHaptic
 import dev.geode.ui.tour.tourTarget
-import kotlinx.coroutines.delay
 
 /** What the controls over the full-screen visual say. */
 internal data class FullScreenState(
@@ -69,6 +67,8 @@ internal data class FullScreenState(
     val parts: List<SongPart> = emptyList(),
     /** When the running recording started (`SystemClock.elapsedRealtime`); null while none runs. */
     val recordingSince: Long? = null,
+    /** Recording needs Pro here: the button wears the crown and its tap opens the offer. */
+    val recordLocked: Boolean = false,
     /** Settings › Preferences' ‹ › and Record buttons. A running recording always shows its stop. */
     val showArrows: Boolean = true,
     val showRecord: Boolean = true,
@@ -233,6 +233,15 @@ private fun Buttons(
         if (state.showRecord || recording) {
             Box((if (recording) Modifier else faded).size(RECORD)) {
                 if (shown || recording) RecordButton(recording, actions.onRecord, Modifier.tourTarget(TourSpot.STAGE_RECORD))
+                if (shown && !recording && state.recordLocked) {
+                    ProCrown(
+                        Modifier
+                            .align(
+                                Alignment.TopEnd,
+                            ).background(OverVisualDark.copy(alpha = 0.68f), CircleShape)
+                            .padding(vertical = 4.dp),
+                    )
+                }
             }
         }
         place { LineIconButton(LineIcon.DICE, stringResource(R.string.player_random_look), actions.onRandomLook, tint = Color.White) }
@@ -288,12 +297,7 @@ private fun RecordingTime(
     since: Long,
     now: () -> Long,
 ) {
-    val elapsed by produceState(now() - since, since) {
-        while (true) {
-            value = now() - since
-            delay(SECOND_MS - value % SECOND_MS)
-        }
-    }
+    val elapsed by rememberRecordedMs(since, now)
     val time = formatClock(elapsed)
     val said = stringResource(R.string.player_recording_for, time)
     Row(
@@ -319,4 +323,3 @@ private val COLUMN_MAX = 520.dp
 private val FLAT_BUTTONS = 360.dp
 private val RECORD_RED = Color(0xFFC8322B)
 private val DOT_RED = Color(0xFFFF6257)
-private const val SECOND_MS = 1000L

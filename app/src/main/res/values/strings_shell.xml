@@ -9,6 +9,8 @@
     <string name="player_random_look">Random look</string>
     <string name="player_record">Record</string>
     <string name="player_stop">Stop</string>
+    <!-- The Record tile while it records: %1$s is how long, as 0:42. -->
+    <string name="player_stop_at">Stop %1$s</string>
     <string name="player_recording_for">Recording, %1$s</string>
     <!-- What the Auto Director is doing, under its switch on the Player (ui/DirectorStatus.kt): a few words each. -->
     <string name="director_needs_song">Needs a song</string>

@@ -25,6 +25,7 @@ class GeodeAppStateTest {
             listOf(
                 GeodeAppState::openSettingsFolders,
                 GeodeAppState::openStudioRender,
+                GeodeAppState::openMyVideos,
                 GeodeAppState::resetToPlayer,
             )
         for (go in shortcuts) {
@@ -86,6 +87,16 @@ class GeodeAppStateTest {
         assertEquals(GeodeDestination.SETTINGS, restored.dest)
         restored.back()
         assertEquals(GeodeDestination.SOUND, restored.dest)
+    }
+
+    @Test
+    fun aSavedRecordingOpensInMyVideosFromFullScreen() {
+        val state = GeodeAppState(dest = GeodeDestination.PLAYER, studioSection = StudioSection.RENDER)
+        state.openFullScreen()
+        state.openMyVideos()
+        assertEquals(GeodeDestination.STUDIO, state.dest)
+        assertEquals(StudioSection.MY_VIDEOS, state.studioSection)
+        assertFalse(state.fullScreen)
     }
 
     @Test

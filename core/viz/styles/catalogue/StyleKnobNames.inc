@@ -645,10 +645,10 @@
     X("opal_domes", 4, "Fullness", "From small beads standing apart to great domes pressed together") \
     X("opal_domes", 5, "Horizon", "From the back of a little planet to the inside of a ball") \
     X("opal_drop", 0, "Ripples", "How far kick, bass and snare shake the pool and the drop.") \
-    X("opal_drop", 1, "Fire Grain", "From a few broad blades of fire to a thicket of fine ones.") \
-    X("opal_drop", 2, "Marbling", "From straight clean blades to blades stirred like marbled paper.") \
+    X("opal_drop", 1, "Fire Grain", "From a few broad stars of fire to a lace of fine ones.") \
+    X("opal_drop", 2, "Marbling", "From strict clean stars to stars stirred like marbled paper.") \
     X("opal_drop", 3, "Cloud", "From clear and dark to milky, in other hues.") \
-    X("opal_drop", 4, "Weight", "From thin beaded threads to heavy drops full of stone.") \
+    X("opal_drop", 4, "Weight", "From thin beads and clear shells to heavy drops full of fire.") \
     X("opal_drop", 5, "Nearness", "From far off over a wide pool to close beside the drop.") \
     X("opal_lava", 0, "Heave", "How far bass, kick and snare throw the plumes and roll them.") \
     X("opal_lava", 1, "Banding", "From a few broad bands to fine agate with plumes on plumes.") \

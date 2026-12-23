@@ -314,7 +314,7 @@ void main() {
             q += stir * sin(3.1 * q.yzx + vec3(1.0, 2.7, 4.4) + 1.9 * id + 0.2 * gT);
             q = drFold(q);
             // Once we are inside, every patch is mirrored again within itself, many small stars instead of a few great ones.
-            vec3 again = 0.9 * abs(mod(5.2 * q + vec3(0.8, 0.2, 0.6), 2.0) - 1.0) + 0.9 * q.zxy;
+            vec3 again = 0.9 * abs(mod(5.2 * q + vec3(0.3, 0.7, 0.1), 2.0) - 1.0) + 0.45 * q;
             l4[j] = drLyap(mix(q, again, drop) * gGrain * 2.2 * side + place, DR_DEEP, 3.21);
             calm += 0.25 * gLast;
             tr += 0.25 * smoothstep(0.03, 0.0, gTrap);

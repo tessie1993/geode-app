@@ -48,7 +48,8 @@ internal fun geodeColorScheme(
             onPrimaryContainer = accent?.let(VisualAccent::onContainer) ?: GeodeColors.OnPrimaryContainer,
             secondary = GeodeColors.Secondary,
             onSecondary = GeodeColors.OnSecondary,
-            secondaryContainer = ground.raisedHigh,
+            // A step over the raised ground: the second button lies on a tray that is that colour itself.
+            secondaryContainer = Color.White.copy(alpha = BUTTON_LIFT).compositeOver(ground.raisedHigh),
             onSecondaryContainer = GeodeColors.OnSecondaryContainer,
             tertiary = GeodeColors.Tertiary.intensity(),
             onTertiary = GeodeColors.OnTertiary,
@@ -100,6 +101,7 @@ internal fun secondaryTextFor(font: Color): Color {
 }
 
 private const val SECONDARY_TEXT_ALPHA = 0.78f
+private const val BUTTON_LIFT = 0.09f
 
 /** Whether [color] meets the body-text contrast minimum on every ground a screen draws. */
 fun isReadableOnCanvas(color: Color): Boolean = contrastRatio(color, GeodeColors.LightestGround) >= GeodeContrast.BODY_MIN

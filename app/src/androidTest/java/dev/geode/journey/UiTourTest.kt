@@ -337,6 +337,8 @@ class UiTourTest {
         // Off, the faders are dimmed and do not move.
         tour.step("pages", "equalizer-on", "the equalizer is on") { tour.tap(hasContentDescription(EQUALIZER)) }
         dragControl("fader", "the first band goes down and Sound stays", hasSpokenName(BAND)) { PointF(0f, FADER_DP * dp()) }
+        dragControl("fader-sideways", "a drag across the bands moves none of them", hasSpokenName(BAND)) { PointF(SWIPE_PX * dp(), 0f) }
+        tour.step("pages", "sound-again", "Sound, wherever that drag led") { tour.tap(SOUND) }
         tour.pages("pages", "sound", pages = 2)
         tour.step("pages", "back-to-the-song", "one back from Sound is Now playing, not Up next") {
             tour.back()

@@ -87,9 +87,9 @@ unwell from the visuals.
 ## 5. Feedback form
 
 1. Phone model and Android version
-2. App version (Settings › Backup, help & about › About)
+2. App version (⋮ › Settings › Backup, help & about › About)
 3. On how many days did you use the app? (1 / 2 to 4 / 5 to 9 / 10 or more)
-4. Which parts did you use? (Player / Library / Visuals / Customize / Presets / Pro trial / Render /
+4. Which parts did you use? (Player / Library / Looks / Sound / Customize / Presets / Pro trial / Render /
    Record / Cast or computer / Widget or tile / Microphone or other apps)
 5. Could you get from the first start to a moving visual without help? (Yes / With some trouble / No)
 6. Did anything crash, freeze, stutter or make the phone hot? What were you doing?

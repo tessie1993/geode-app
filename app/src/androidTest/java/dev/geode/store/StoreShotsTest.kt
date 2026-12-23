@@ -57,12 +57,12 @@ class StoreShotsTest {
 
     /** Styles: every family's pictures under the running visual. */
     @Test
-    @StoreShot(index = 2, name = "styles", styleId = NEBULA)
+    @StoreShot(index = 2, name = "styles")
     fun styles() = visualsPage(STYLES)
 
     @Test
-    @StoreShot(index = 3, name = "visual-nebula", styleId = NEBULA)
-    fun visualNebula() = visualAlone()
+    @StoreShot(index = 3, name = "visual-bulb", styleId = BULB)
+    fun visualBulb() = visualAlone()
 
     /** Customize: the categories a look is shaped with. */
     @Test
@@ -115,7 +115,8 @@ class StoreShotsTest {
         compose.awaitEmptyPlayer()
         stage.playGroove()
         stage.openVisuals()
-        compose.tap(tab)
+        // Looks opens on Styles; a tap there only adds waiting while the software renderer is busy.
+        if (tab != STYLES) compose.tap(tab)
         stage.warmUp()
         stage.shot()
     }
@@ -128,7 +129,6 @@ class StoreShotsTest {
         const val RENDER = "Render"
 
         // Family openers, the free style of each family (core/viz/Catalogue, pro/FreeTier).
-        const val NEBULA = "nebula_dust"
         const val TERRAIN = "terra_ridge"
         const val BULB = "bulb_classic"
 

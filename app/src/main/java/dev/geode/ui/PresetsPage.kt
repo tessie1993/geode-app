@@ -146,7 +146,7 @@ internal fun PresetsTab(
         }
     }
     val entries =
-        remember(presets, builtIn, forStyle, onStage, presetFolders) {
+        remember(presets, builtIn, forStyle, onStage, presetFolders, gate) {
             presets.mapIndexed { i, p ->
                 PresetEntry(
                     name = p.name,
@@ -155,12 +155,17 @@ internal fun PresetsTab(
                     folder = presetFolders.folderOf(p.name),
                     forThisStyle = forStyle[i],
                     onStage = p.name in onStage,
+                    locked = !gate.allowsStyle(p.sceneId),
                 )
             }
         }
     val filters = remember(folders) { PresetFiltering.filters(folders) }
     val filter = filters.firstOrNull { filterKeyOf(it) == filterKey } ?: PresetFilter.All
-    val shown = remember(entries, filter) { PresetFiltering.apply(entries, filter) }
+    val shown =
+        remember(entries, filter) {
+            val sections = PresetFiltering.sections(entries, filter)
+            sections.mine + sections.forStyle + sections.styles.flatMap { it.presets }
+        }
     val applied = remember(entries, lastTapped) { PresetFiltering.applied(entries, lastTapped) }
     val openFolder = (filter as? PresetFilter.Folder)?.name
 
@@ -217,7 +222,7 @@ internal fun PresetsTab(
                     PresetRow(
                         entry = entry,
                         applied = entry.name == applied,
-                        locked = !gate.allowsStyle(entry.sceneId),
+                        locked = entry.locked,
                         inPlaylist = vizPlaylistIndexOf(vizPlaylist, entry.name) >= 0,
                         onTap = {
                             byName[entry.name]?.let { p ->

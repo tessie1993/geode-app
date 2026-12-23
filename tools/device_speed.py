@@ -260,6 +260,35 @@ def memory(rooted):
     }
 
 
+# Samples every native allocation of the app, about one in 64 KB, and keeps what is still held and who asked for it.
+HEAP_PROFILE = f"""
+buffers {{ size_kb: 65536 }}
+data_sources {{ config {{ name: "android.heapprofd" heapprofd_config {{
+  sampling_interval_bytes: 65536 process_cmdline: "{PKG}" shmem_size_bytes: 8388608 block_client: true
+}} }} }}
+"""
+HEAP_TRACE = "/data/misc/perfetto-traces/native-heap.pftrace"
+
+
+def start_heap_profile():
+    """Android's own native heap profiler, as a process id. Only an emulator's rooted Android profiles a release app."""
+    got = subprocess.run(
+        ["adb", "shell", f"perfetto --txt -c - -o {HEAP_TRACE} --background"],
+        input=HEAP_PROFILE, capture_output=True, text=True, timeout=60,
+    )
+    ids = re.findall(r"(?m)^(\d+)\s*$", got.stdout)
+    return ids[-1] if ids else None
+
+
+def stop_heap_profile(profiler, out):
+    sh(f"kill -TERM {profiler}")
+    for _ in range(30):
+        time.sleep(2)
+        if not sh(f"ls -d /proc/{profiler} 2>/dev/null").strip():
+            break
+    adb("pull", HEAP_TRACE, str(out / "native-heap.pftrace"), timeout=120)
+
+
 def footprint():
     """Anonymous RSS plus swap in MB, and bitmap MB: what Play's memory limits count (Android vitals)."""
     p = pid()
@@ -408,10 +437,14 @@ def main():
 
     # Rebuild the activity again and again: with this on, Home destroys it and coming back makes a new one.
     sh("settings put global always_finish_activities 1")
-    memories = []
+    memories, profiler = [], None
     for i in range(REBUILDS + 1):
         if i % 12 == 0:
             memories.append({"rebuilds": i, **memory(rooted)})
+        if i == 0 and rooted:
+            profiler = start_heap_profile()
+            if not profiler:
+                notes.append("the native heap profiler did not start")
         sh("input keyevent HOME")
         time.sleep(1.5)
         sh(f"am start -W -n {ACTIVITY}", timeout=60)
@@ -419,6 +452,8 @@ def main():
         open_tab(TABS[i % len(TABS)])
     sh("settings put global always_finish_activities 0")
     report["memory"] = memories
+    if profiler:
+        stop_heap_profile(profiler, out)
 
     # Turning the phone keeps one activity; the surfaces are remade.
     sh("settings put system accelerometer_rotation 0")
@@ -429,8 +464,9 @@ def main():
     report["rotation"] = {"before": before, "after": memory(rooted)}
     shot(out, "after-rotations")
 
+    # Without --ignore-crashes a crash in any app ends it, Google's launcher included. The app's own are in the log.
     monkey = sh(
-        f"monkey -p {PKG} -s 42 --pct-syskeys 0 --pct-anyevent 0 --throttle 60 --ignore-timeouts --kill-process-after-error -v {MONKEY_EVENTS}",
+        f"monkey -p {PKG} -s 42 --pct-syskeys 0 --pct-anyevent 0 --throttle 60 --ignore-timeouts --ignore-crashes --kill-process-after-error -v {MONKEY_EVENTS}",
         timeout=1200,
     )
     (out / "monkey.txt").write_text(monkey)
@@ -448,9 +484,12 @@ def main():
         return [line for line in text if re.search(pattern, line)]
 
     report["anrStacks"] = main_stacks(out)
-    crash = lines(rf"FATAL EXCEPTION|am_crash.*{re.escape(PKG)}|>>> {re.escape(PKG)} <<<|Fatal signal .*app\.debug\)")
+    crash = lines(rf"AndroidRuntime: Process: {re.escape(PKG)}|am_crash.*{re.escape(PKG)}|>>> {re.escape(PKG)} <<<|Fatal signal .*app\.debug\)")
     anr = lines(rf"ANR in {re.escape(PKG)}|am_anr.*{re.escape(PKG)}")
     report["crashes"], report["anrs"] = crash[:20], anr[:20]
+    others = {line.split("Process: ")[1] for line in lines("AndroidRuntime: Process: ") if PKG not in line}
+    if others:
+        notes.append(f"other apps crashed: {'; '.join(sorted(others))}")
     report["skippedFrames"] = [line.split("Skipped ")[1] for line in lines(r"Choreographer: Skipped ")][:40]
     report["unclosed"] = lines(r"never released|A resource failed to call")[:20]
     report["jankTally"] = [line.split("GeodeJank")[1] for line in lines("GeodeJank")][-12:]

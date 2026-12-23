@@ -332,7 +332,7 @@ void main() {
         }
     }
 
-    float glint = clamp(SND_HAT_ENV, 0.0, 1.0) * push;
+    float glint = clamp(max(SND_HAT_ENV, 0.6 * sndLevel(SND_TREBLE_ATT) - 0.2), 0.0, 1.0) * push;
     float end = solid ? t : 1.0e3;
     if (solid) {
         nor = normalize(nor);

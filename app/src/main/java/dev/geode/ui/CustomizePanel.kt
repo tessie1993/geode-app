@@ -1,9 +1,7 @@
 package dev.geode.ui
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -147,18 +145,16 @@ internal fun CustomizePanel(
                 }
                 val browser: @Composable () -> Unit = {
                     if (query.isNotBlank()) {
-                        // A search shows every match at once, in every category; each control hides itself unless it matches.
+                        // A search shows every match at once, in every category, and nothing else.
                         Column(Modifier.fillMaxSize()) {
                             header(open)
-                            LazyColumn(
-                                modifier = Modifier.weight(1f).fillMaxWidth(),
-                                contentPadding = PaddingValues(horizontal = GeodeSpacing.S, vertical = GeodeSpacing.XS),
-                                verticalArrangement = Arrangement.spacedBy(GeodeSpacing.XS),
-                            ) {
-                                items(categories.flatMap(sectionsOf), key = { it.path }) { section ->
-                                    Column(Modifier.fillMaxWidth()) { CustomizeControls(section.controls, host, vizState, liquidMode) }
-                                }
-                            }
+                            CustomizeResults(
+                                remember(sectionsByCategory, categories) { categories.flatMap(sectionsOf).flatMap { it.controls } },
+                                host,
+                                vizState,
+                                liquidMode,
+                                Modifier.weight(1f).fillMaxWidth(),
+                            )
                         }
                     } else {
                         CustomizeBrowser(

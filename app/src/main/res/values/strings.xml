@@ -846,6 +846,7 @@
     <string name="customize_a11y_reset">Reset</string>
     <string name="customize_a11y_close_search">Close search</string>
     <string name="customize_a11y_search">Search every control</string>
+    <string name="customize_search_nothing">No control matches. Try another word.</string>
     <string name="customize_a11y_randomize">Randomize %1$s</string>
     <string name="customize_a11y_randomize_all">Randomize every tab</string>
     <string name="customize_a11y_undo">Undo</string>

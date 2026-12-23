@@ -360,16 +360,7 @@ private fun CustomizeHeader(
             onDismiss = { borrowing = false },
         )
     }
-    if (savingPreset) {
-        SavePresetDialog(
-            onDismiss = { savingPreset = false },
-            onSave = { name ->
-                // The one save path: the same call the Presets page makes.
-                visualsViewModel.savePreset(name, visualizerView.stage.customShaderFor(viewModel.vizState.value.sceneId))
-                savingPreset = false
-            },
-        )
-    }
+    if (savingPreset) SaveLookDialog(viewModel, visualizerView) { savingPreset = false }
     if (confirmReset) {
         val sounds = LocalUiSounds.current
         AlertDialog(
@@ -393,36 +384,30 @@ private fun CustomizeHeader(
     }
 }
 
+/** Save as preset from here: the Presets page's own form and save path. */
 @Composable
-private fun SavePresetDialog(
-    onDismiss: () -> Unit,
-    onSave: (String) -> Unit,
+internal fun SaveLookDialog(
+    viewModel: PlayerViewModel,
+    visualizerView: StageView,
+    onDone: () -> Unit,
 ) {
-    var name by remember { mutableStateOf("") }
-    val sounds = LocalUiSounds.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.customize_save_as_preset)) },
-        text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                singleLine = true,
-                placeholder = { Text(stringResource(R.string.preset_name)) },
-            )
+    val visualsViewModel: VisualsViewModel = geodeViewModel()
+    val folders by visualsViewModel.presetFolders.collectAsStateWithLifecycle()
+    val presets = remember(viewModel) { viewModel.vizState.value.presets }
+    SavePresetDialog(
+        initialFolder = "",
+        folders = folders.folders,
+        presets = presets,
+        onDismiss = onDone,
+        onSave = { name, folder ->
+            visualsViewModel.savePreset(name, visualizerView.stage.customShaderFor(viewModel.vizState.value.sceneId), folder)
+            onDone()
         },
-        confirmButton = {
-            TextButton(enabled = name.isNotBlank(), onClick = {
-                sounds.play(UiSound.CONFIRM)
-                onSave(name.trim())
-            }) { Text(stringResource(R.string.action_save)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 
 /**
- * ⋮ › Take a category from a preset: one part of another look laid over this
+ * ⋮ › Copy a category from a preset: one part of another look laid over this
  * one. Only the list is drawn here; which fields the category owns is native.
  */
 @Composable

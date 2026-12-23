@@ -1,294 +1,288 @@
 #version 300 es
+#define VIEW_OWNS_SHAPE
 precision highp float;
-// GLSL ES 3.00 defaults fragment sampler2D to LOWP (range [-2,2), ~8
-// fraction bits). uSoundTex is R32F; on GPUs honoring sampler precision
-// (Mali) every read is clamped and quantized.
+precision highp int;
 precision highp sampler2D;
 
 in vec2 vUv;
 out vec4 fragColor;
 
-// Morph, Warp and Turbulence are spent on the vanes below, not on the rays.
-#define VIEW_OWNS_SHAPE
 //#include lib_scene_uniforms
+//#include lib_scene_motion
 //#include lib_camera
-//#include lib_shell
 //#include lib_palette
 //#include lib_scene_grade
-//#include lib_sdf3
 
-// Spiral: the flat style's log-spiral arms, built as a vortex you fly down.
+// Spiral: ropes laid in rings that swear they are a spiral, until they are one.
 //
-// The scene is a tube around the z axis whose wall grows spiral vanes, thin
-// blades that curl inward from the wall toward an open core. In every cross
-// section a blade is a logarithmic spiral arm, the 2D style's picture exactly
-// (phase = arms * angle + wind * log(r) - time); along z the arms also wind as
-// a helix, so the tunnel is a rifled vortex turning about the flight axis.
-// The vanes stop at an inner radius, leaving an open core for the flight, and
-// down that core runs a glowing filament: the spiral's bright eye, seen
-// end-on as the hot centre at the vanishing point and side-on as a thread
-// of light when the rig wanders off the axis. Rings of light run along the
-// blades toward the eye, sharpened by the level as the 2D arms were.
+// Fractal family: cords laid of cords, on a logarithmic scale, after Fraser's twisted cord and Pinna's turning rings.
+// Every ring is a true circle; the light and dark strands it is laid of lean over, and the eye makes a spiral of the
+// lean. Each strand is laid of finer ones, those of finer ones again, and the rings are the same at every size, inward
+// and outward without end. They lie over a hill, with a thin bright cord wound between every two thick ones, and past
+// the hill stands a wall of the same. The rings can also really part and join up one turn further on; then the spiral is
+// true.
 //
-// The camera is the shared rig (camFly). Every z term has a period dividing
-// 16 (the helix wind is 3 turns per 16 units, the wobble 1 per 8, the hue
-// drift 1 per 16), and the eye is rebased by 16, a power of two that divides
-// the rig's 8192 travel wrap, so neither the wrap nor the rebase ever shows.
-//
-// Controls kept from the 2D style: Morph sets the arm count (2..6, as before,
-// now crossfaded between counts instead of jumping), Warp curls the arms
-// harder, Turbulence wobbles the blades along z, Intensity and the rest of
-// the grade as everywhere. Rotation and Sway still roll the view.
+// THE DROP makes the lie true: every ring opens into three arms, the hill turns inside out into a well, and the eye is
+// down in it, on the winding.
 //
 // ---- audio ------------------------------------------------------------------
 //
-// Bass (SND_BASS_ATT)        the arms wind tighter, as in 2D, and the eye
-//                            filament burns brighter.
-// Level (SND_LEVEL)          the light rings on the blades sharpen and
-//                            brighten (the 2D arms' pow(v, 3 - level)).
-// Kick (SND_KICK_ENV)        the blades thicken, pulsing the vortex walls.
-// Snare (SND_SNARE_ENV)      the blades' inner edges flare in a contrasting hue.
-// Treble (SND_TREBLE_ATT)    the specular sheen on the blades.
-// Drop (SND_HELD_SURGE)      the vortex opens: the core widens and the palette
-//                            swaps to its far side, on a hump, so it glides.
-// Pitch (SND_HELD_NOTE_CHANGE) slides the arm hue, as a hump.
-// SND_INTENSITY              overall level.
+//   bass       swells the cords, the inner ones first
+//   kick       a bulge of light runs inward from ring to ring
+//   snare      runs along the thin cords, and eases the lean of the strands
+//   mids       lay the strands tighter
+//   notes      each lights the ring that belongs to it, twelve rings to the octave
+//   hats       glint along the finest strands
+//   bars       lean the strands over to the other side and back: the spiral that is not there turns round
+//   build      bar by bar the hill rises, the thin cords swell, and the rings begin to part
+//   drop       the true spiral, and the well
 //
-// ---- knobs -----------------------------------------------------------------
+// ---- controls ---------------------------------------------------------------
 //
-// k0 PULSE the kick's thickening; k1 TEXTURE the ring density on the blades;
-// k2 FLOW extra radial winding; k3 TONE how the arms curl (a high melody
-// winds them into tight whorls round the eye, a low one straightens them into
-// long rifling; plus a small hue offset); k4 BUILD the eye's glow and the
-// blades' own thickness, so tension closes the vortex walls in around the
-// flight; k5 SPACE the width of the open core. All read as continuous offsets around
-// 0.5, never multiplying a clock, so a knob move never jumps the picture.
-// Every one of these, and the outer wall's radius and the fog (SPACE) and the
-// filament's width (BUILD), is one normalized input (lib_shell) set in one
-// block at the top of main and mapped there to its range; at rest each is the
-// constant the vortex was tuned with. The vanes are the field the grow hooks
-// act on (its shell wrapper): Spawn slides a second set of vanes along the flight,
-// Fractal grows vanes a third the size on the blades, the layers open the near
-// and far vortex.
+//   PULSE Swell, TEXTURE Strands, FLOW Lean, TONE Dye, BUILD Cord, SPACE Hill
 //
-// ---- why the distance estimate is safe --------------------------------------
+// Speed runs the clocks, Spin turns it. Morph parts the rings, Warp and Turbulence bend them, Spawn opens them into
+// three arms, Fractal shows the finer lay, Front layer thickens the cords, Back layer lights what is behind, Detail the
+// marching.
 //
-// A blade is the set where the phase s sits within gSpTh of a multiple of
-// 2pi. Its estimate is the phase distance divided by |grad s|, which is known
-// in closed form: the angle and log(r) terms are orthogonal with gradient
-// arms / r and wind / r, the helix term is the constant SP_KZ, and the wobble
-// adds at most its own amplitude times its rates. That is a first-order
-// estimate of a curved sheet, so it is capped at SP_SHEET_CAP and the march
-// steps at 0.7 of it. The blades are cut to r > gSpIn by a max, the outer wall
-// r < SP_OUT is a plain cylinder (exact), and a sphere around the eye is
-// carved out of everything, so the eye never starts inside a blade. The
-// filament is not geometry: it is an analytic glow, so it cannot be hit.
+// Written from the geometry; no code was taken from any published shader.
 
-#define SP_MAX_STEPS 96
-#define SP_FAR 42.0
-#define SP_ZWRAP 16.0
 #define SP_TAU 6.2831853
-/** Helix wind along z: 3 turns of phase per 16 world units. */
-#define SP_KZ (SP_TAU * 3.0 / 16.0)
-/** Blade wobble along z: 1 period per 8 world units. */
-#define SP_KW (SP_TAU / 8.0)
-/** The outer wall's radius at rest (gSpOut: SPACE). */
-#define SP_OUT 5.6
-#define SP_BUBBLE 0.8
-#define SP_SHEET_CAP 0.9
-/** The fog at rest (SPACE). */
-#define SP_FOG 0.045
+#define SP_INKS 12
+#define SP_STEPS 90
+#define SP_LAYS 20.0      // strands to the turn; an even number, or light would meet light
 
-float gSpArmsA;
-float gSpArmsB;
-float gSpArmMix;
-float gSpWind;
-float gSpTh;
-float gSpIn;
-float gSpTurb;
-float gSpSpin;
-float gSpOut;
-vec3 gSpEye;
+vec3 gInk[SP_INKS];
+float gPitch;       // from ring to ring, in the logarithm of the radius
+vec3 gWays;         // how much of rings, of a spiral with one arm, of one with three
+float gZoom;
+float gTurn;
+float gThick;
+float gLean;
+float gSlope;
+float gWaves;
+float gRoll;
+float gBump;
+float gBumpAt;
+float gBend;
 
-/** Signed distance to the blades of an `arms`-armed spiral at phase base, radius r. */
-float spSheet(float ang, float base, float arms, float r, float wobGrad) {
-    float s = ang * arms + base;
-    float u = abs(fract(s / SP_TAU + 0.5) - 0.5) * SP_TAU;
-    float g = sqrt((arms * arms + gSpWind * gSpWind) / (r * r) + SP_KZ * SP_KZ) + wobGrad;
-    return (u - gSpTh) / g;
+vec3 ink(float t) {
+    t = fract(t) * float(SP_INKS);
+    int i = int(t);
+    return mix(gInk[i % SP_INKS], gInk[(i + 1) % SP_INKS], smoothstep(0.0, 1.0, t - float(i)));
 }
 
-/** The vanes and the wall: the field the grow hooks act on (map() hands it to its shell wrapper). */
-float spiralField(vec3 w) {
-    float r = max(length(w.xy), 1e-3);
-    // atan(0, 0) is undefined in GLSL ES; the guard only matters on the axis,
-    // deep in the open core where the max below makes the angle irrelevant.
-    float ang = r > 2e-3 ? atan(w.y, w.x) : 0.0;
-    float wobA = gSpTurb * 0.35;
-    float wob = wobA * sin(w.z * SP_KW + ang * 2.0 + uTime * 0.6);
-    float wobGrad = wobA * (SP_KW + 2.0 / r);
-    float base = gSpWind * log(r) + SP_KZ * w.z - gSpSpin + wob;
-    float dA = spSheet(ang, base, gSpArmsA, r, wobGrad);
-    float dB = spSheet(ang, base, gSpArmsB, r, wobGrad);
-    float d = min(mix(dA, dB, gSpArmMix), SP_SHEET_CAP);
-    // Blades only outside the core, with a rounded inner edge.
-    d = smax(d, gSpIn - r, 0.25);
-    // The outer tube wall.
-    return min(d, gSpOut - r);
+/** The ground at radius r: a cone that is the same at every size, with swells running through it. */
+float ground(float lr, float r) {
+    return r * (gSlope + gWaves * sin(1.9 * lr - gRoll));
 }
 
-/** spiralField through lib_shell's hooks: exactly spiralField(p) at rest, and spiralField read once, in a loop the compiler cannot unroll. */
-float spiralFieldGrown(vec3 p) {
-    shellStart3(p, SHELL_SPAWN, SHELL_FRACTAL, SHELL_FRONT, SHELL_BACK);
-    float r = 0.0;
-    for (int i = SHELL_FROM; i < SHELL_PASSES(7); i++) {
-        if (shellPass3(i)) r = shellKeep3(i, spiralField(shellAt3(i)));
-    }
-    return r;
-}
-
-float map(vec3 w) {
-    return max(spiralFieldGrown(w), SP_BUBBLE - length(w - gSpEye));
-}
-
-vec3 normalAt(vec3 p, float eps) {
-    vec2 k = vec2(1.0, -1.0);
-    return normalize(k.xyy * map(p + k.xyy * eps) + k.yyx * map(p + k.yyx * eps)
-                   + k.yxy * map(p + k.yxy * eps) + k.xxx * map(p + k.xxx * eps));
+/**
+ * Where a point lies on its cord: -1..1 from one side of it to the other, and how whole the cord is there.
+ * Rings, a spiral of one arm and one of three are three waves; the cords lie where their sum crests. As one gives way to
+ * the next the rings part and join again by themselves, and there is no seam to hide.
+ */
+vec2 cordAt(float a, float th) {
+    vec3 b = a - vec3(0.0, 1.0, 3.0) * th;
+    vec2 w = vec2(dot(cos(b), gWays), dot(sin(b), gWays));
+    return vec2(atan(w.y, w.x) / 3.1415927, length(w));
 }
 
 void main() {
-    vec2 uv = view();
+    vec2 uv = growBirths2(view());
+    float k0 = clamp(uKnob[0], 0.0, 1.0), k1 = clamp(uKnob[1], 0.0, 1.0), k2 = clamp(uKnob[2], 0.0, 1.0);
+    float k3 = clamp(uKnob[3], 0.0, 1.0), k4 = clamp(uKnob[4], 0.0, 1.0), k5 = clamp(uKnob[5], 0.0, 1.0);
+    float live = clamp(SND_PRESENCE, 0.0, 1.0), pump = 2.0 * k0;
+    float kick = min(sndShaped(clamp(SND_KICK_ENV, 0.0, 1.0)), 1.0) * live;
+    float snare = min(sndShaped(clamp(SND_SNARE_ENV, 0.0, 1.0)), 1.0) * live;
+    float hat = clamp(0.6 * sndShaped(SND_HAT_ENV) + 0.4 * sndLevel(SND_TREBLE_ATT), 0.0, 1.2) * live;
+    float bass = clamp(sndLevel(SND_BASS_ATT), 0.0, 1.3) * live;
+    float mids = clamp(sndLevel(SND_MID_ATT), 0.0, 1.3) * live;
+    float bt = uSoundTimeSped.x, mt = uSoundTimeSped.y;
+    float bars = SND_BAR_COUNT + mix(clamp(SND_BAR_PHASE, 0.0, 1.0), smoothstep(0.0, 1.0, SND_BAR_PHASE), 0.5);
+    float climb = min(SND_CLIMB, 4.5), open_ = SND_IN_DROP, sect = SND_SECTION_GLIDE;
+    float push = smoothstep(0.0, 1.0, open_);
 
-    float swell = clamp(SND_INTENSITY, 0.0, 1.5);
-    float bass = sndLevel(SND_BASS_ATT);
-    float level = sndShaped(SND_LEVEL);
-    float kick = clamp(SND_KICK_ENV, 0.0, 1.0);
-    float snare = clamp(SND_SNARE_ENV, 0.0, 1.0);
-    float treble = sndLevel(SND_TREBLE_ATT);
-    float drop = clamp(SND_HELD_SURGE, 0.0, 1.0);
-    float pitch = clamp(SND_HELD_NOTE_CHANGE, 0.0, 1.0);
-    float dropBump = 4.0 * drop * (1.0 - drop);
-    float pitchBump = 4.0 * pitch * (1.0 - pitch);
+    float tone = 0.09 + 0.66 * (k3 - 0.5) + 0.14 * sect + 0.012 * bars + 0.30 * open_;
+    for (int i = 0; i < SP_INKS; i++) {
+        float x = float(i) / float(SP_INKS);
+        float t = tone + 0.10 * smoothstep(0.0, 0.25, x) + 0.32 * smoothstep(0.33, 0.50, x) + 0.32 * smoothstep(0.66, 0.80, x) + 0.26 * smoothstep(0.88, 1.0, x);
+        vec3 c = 0.5 + 0.5 * cos(SP_TAU * (vec3(0.0, 0.31, 0.62) + t));
+        c = mix(c, c * c * (3.0 - 2.0 * c), 0.8);
+        gInk[i] = mix(c, pal(t), mix(0.2, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+    }
 
-    // ---- the shape inputs (lib_shell): each 0..1, 0.5 the tuned look --------------------
-    float nPulse = shellKnob(0);                                   // PULSE    the kick's thickening
-    float nTexture = shellKnob(1);                                 // TEXTURE  ring density on the blades
-    float nFlow = shellKnob(2);                                    // FLOW     extra radial winding
-    float nTone = shellKnob(3);                                    // TONE     how the arms curl, the hue
-    float nBuild = shellKnob(4);                                   // BUILD    blade thickness, the eye's glow
-    float nSpace = shellKnob(5);                                   // SPACE    the core's and the wall's radius, fog
-    float nMorph = 0.5 + 0.5 * clamp(uMorph, 0.0, 1.0);            // Morph    the arm count
-    float nWarp = 0.5 + 0.5 * clamp(uWarp, 0.0, 1.0);              // Warp     the arms curl harder
-    float nTurb = 0.5 + 0.5 * clamp(uTurbulence / 1.5, 0.0, 1.0);  // Turbulence the blades' wobble
-    float kickTh = shellMap(nPulse, 0.2, 0.45, 0.7);
-    float ringK = shellMap(nTexture, 5.0, 9.0, 13.0);
-    float windFlow = shellMap(nFlow, -1.0, 0.0, 1.0);
-    float windTone = shellMap(nTone, -2.0, 0.0, 2.0);
-    float hueTone = shellMap(nTone, -0.2, 0.0, 0.2);
-    float th = shellMap(nBuild, 0.189, 0.42, 0.651);
-    float eyeK = shellMap(nBuild, 0.6, 1.0, 1.4);
-    float filK = shellMap(nBuild, 3.6, 3.0, 2.4);
-    float coreR = shellMap(nSpace, 2.4, 2.8, 3.2);
-    gSpOut = shellMap(nSpace, 5.0, SP_OUT, 6.4);
-    float fogK = shellMap(nSpace, 0.06, SP_FOG, 0.03);
-    float morph = shellMap(nMorph, 0.0, 0.0, 1.0);
-    float windWarp = shellMap(nWarp, 0.0, 0.0, 3.0);
-    gSpTurb = shellMap(nTurb, 0.0, 0.0, 1.5);
+    float hill = smoothstep(0.6, 4.2, climb) * (1.0 - push);
+    gPitch = 0.42 * mix(1.0, 1.2, push);
+    float lie = clamp(0.42 * smoothstep(2.0, 4.2, climb) + 0.45 * uMorph * (0.5 + 0.5 * sin(0.7 * bars)), 0.0, 1.0) * (1.0 - push);
+    float three = clamp(push + 0.4 * uSpawn, 0.0, 1.0);
+    gWays = vec3(1.0 - max(lie, three), lie * (1.0 - three), three);
+    gZoom = 0.95 * bars + 0.16 * mt;
+    gTurn = 0.10 * mt + 0.22 * bars;
+    gThick = mix(0.50, 0.97, k4) + 0.05 * uFrontLayer;
+    float thread = mix(0.06, 0.26, k4) * (1.0 + 0.7 * smoothstep(1.5, 3.2, climb) * (1.0 - push));
+    float flip = sin(0.39 * bars + 0.6);
+    gLean = (0.10 + 1.8 * k2) * (1.0 + 0.45 * (mids - 0.5)) * (flip / sqrt(0.06 + flip * flip) - 0.5 * pump * snare * flip) + 0.4 * uWarp;
+    gSlope = mix(mix(0.18 - 0.40 * sin(0.62 * bars + 0.3), 0.95, hill), -1.25, push) * mix(0.55, 1.35, k5);
+    gWaves = mix(mix(0.10, 0.20, hill), 0.16, push) * (0.6 + 0.8 * k5);
+    gRoll = 0.8 * bars + 0.12 * mt;
+    gBumpAt = mix(1.9, -2.6, sqrt(kick));
+    gBump = pump * smoothstep(0.02, 0.4, kick);
+    gBend = 0.05 + 0.10 * uTurbulence + 0.08 * uWarp;
 
-    // Morph picks the arm count as the 2D style did (2 + floor(morph * 4)),
-    // crossfading into the next count over the last fifth of each step.
-    float m = morph * 4.0;
-    float mf = floor(min(m, 3.999));
-    gSpArmsA = 2.0 + mf;
-    gSpArmsB = gSpArmsA + 1.0;
-    gSpArmMix = smoothstep(0.8, 1.0, m - mf);
-    gSpWind = max(2.5 + 3.0 * clamp(bass, 0.0, 1.2) + windWarp + windFlow + windTone, 0.3);
-    gSpTh = th + kickTh * kick;
-    gSpIn = coreR + 0.9 * dropBump;
-    // The 2D arms' own spin, a plain multiple of uTime.
-    gSpSpin = uTime * 1.8;
+    // The eye goes round the hill, now high above it, now low over the outer cords. At the drop it is down in the well.
+    float az = 0.40 * bars, lean = mix(mix(0.80 + 0.42 * sin(1.05 * bars - 0.6), 1.12, hill), 0.62, push);
+    float dist = mix(1.30, 1.02, push) * exp2(0.9 * (k5 - 0.5)) * (1.0 - 0.2 * uCamDolly) * (1.0 + 0.16 * sin(0.7 * bars + 1.0));
+    float s1 = sin(lean), hub = s1 * dist;
+    vec3 ro = vec3(hub * cos(az), hub * sin(az), cos(lean) * dist + 0.10);
+    ro.z += max(0.0, 0.30 * hub - ground(log(hub), hub) - ro.z);
+    vec3 side = vec3(-sin(az), cos(az), 0.0), in_ = vec3(-cos(az), -sin(az), 0.0);
+    float off = sin(0.85 * bars + 0.7);
+    vec3 aim = dist * (side * 0.50 * off / sqrt(0.35 + off * off) + in_ * (0.26 * sin(1.1 * bars + 2.0) - 0.05)) + vec3(0.0, 0.0, -0.22 * hill + 0.16 * push);
+    vec3 fw = normalize(aim - ro);
+    float roll = 0.45 * sin(0.53 * bars + 0.4);
+    vec3 rt = normalize(cross(fw, normalize(in_ * 0.4 + vec3(0.0, 0.0, 1.0) + side * roll)));
+    vec3 up = cross(rt, fw);
+    float focal = uCamFocal * 0.80 * mix(0.8, 1.0, smoothstep(0.45, 1.0, uSceneView.x));
+    vec3 rd = normalize(mat3(rt, up, fw) * (uCamBasis * vec3(uv, focal)));
+    float px = 2.0 / (uResolution.y * focal);
 
-    vec3 ro;
-    vec3 rd;
-    camFly(uv, ro, rd);
-    // Every z term tiles with a period dividing 16, so this rebase is exact.
-    ro.z = mod(ro.z, SP_ZWRAP);
-    gSpEye = ro;
-    // The layers are measured from the eye; a spawned set of vanes slides one unit along the flight.
-    shellSetup3(ro, 3.0, 1.0, false);
-
-    float t = 0.03;
-    float hitT = -1.0;
-    float used = 0.0;
-    for (int i = 0; i < SP_MAX_STEPS; i++) {
-        // uSteps is the user's Detail; this loop's own bound is the constant.
-        if (float(i) >= uSteps) break;
-        if (t > SP_FAR) break;
-        used = float(i);
-        float d = map(ro + rd * t);
-        float eps = 0.0008 * t + 0.0005;
-        if (d < eps) {
-            hitT = t;
-            break;
+    // The march: down to the cords, and to the ground between them.
+    float t = 0.0, stride = 0.46 / (1.0 + 0.35 * abs(gSlope));
+    int most = int(clamp(uSteps * 0.85, 20.0, float(SP_STEPS)));
+    vec3 p = ro;
+    vec2 cd = vec2(0.0);
+    float r = 1.0, lr = 0.0, th = 0.0, swell = 0.0, thin = 0.0, gone = 0.0;
+    int near_ = 0;
+    float outAt = 0.0, inAt = 0.0, dOut = 1.0, dIn = -1.0;
+    for (int i = 0; i < SP_STEPS + 4; i++) {
+        p = ro + rd * t;
+        r = max(length(p.xy), 1e-4);
+        lr = log(r);
+        th = atan(p.y, p.x) + gTurn + gBend * sin(2.6 * lr + 0.3 * mt);
+        cd = cordAt(SP_TAU * (lr / gPitch - gZoom + gBend * sin(3.0 * th + 0.23 * mt)), th);
+        float bq = lr - gBumpAt, whole = smoothstep(0.02, 0.45, cd.y);
+        swell = gThick * (1.0 + 0.24 * pump * (bass - 0.45) * exp(-0.3 * max(lr + 1.5, 0.0))) * (1.0 + 0.25 * gBump * exp(-6.0 * bq * bq)) * whole;
+        thin = thread * whole;
+        float y = abs(cd.x) - 1.0;
+        float high = max(sqrt(max(swell * swell - cd.x * cd.x, 0.0)), 1.25 * sqrt(max(thin * thin - y * y, 0.0)) + 0.18 * whole * step(abs(y), thin));
+        float d = p.z + ground(lr, r) - 0.41 * r * gPitch * high;
+        if (near_ > 0) {
+            if (near_ > 3) break;
+            if (d > 0.0) { outAt = t; dOut = d; } else { inAt = t; dIn = d; }
+            near_++;
+        } else if (d < 0.0 && i > 0) {
+            inAt = t; dIn = d; near_ = 1;
+        } else {
+            if (i >= most || t > 24.0) { gone = smoothstep(0.004, 0.012, d / (t + 0.1)); break; }
+            outAt = t; dOut = d;
+            t += max(d * stride, 0.002 + 0.024 * r);
+            continue;
         }
-        t += max(d * 0.7, eps);
+        t = mix(outAt, inAt, clamp(dOut / (dOut - dIn), 0.08, 0.92));
     }
 
-    float hue = 0.04 * sin(uTime * 0.02) + 0.5 * dropBump + 0.22 * pitchBump + hueTone;
-    float ahead = pow(max(rd.z, 0.0), 10.0);
-    vec3 fogCol = pal(hue + 0.5) * (0.03 + 0.18 * ahead) + vec3(0.004, 0.003, 0.008);
-    vec3 col = fogCol;
-    float sceneT = hitT > 0.0 ? hitT : SP_FAR;
+    vec3 col = vec3(0.0);
+    float show = 1.0, f = px * t / r;                       // f: a pixel, in the logarithm of the radius
+    vec3 lamp = normalize(vec3(0.75 * cos(az + 1.9), 0.75 * sin(az + 1.9), 0.75));
+    vec3 e = vec3(p.xy / r, 0.0);
+    vec3 T = normalize(vec3(e.xy, -(ground(lr + 0.02, r * 1.0202) - ground(lr, r)) / (0.0202 * r))), B = vec3(-e.y, e.x, 0.0), N = cross(T, B);
+    float ringNo = lr / gPitch - gZoom, haze = (1.0 - exp(-0.10 * max(t - 1.0, 0.0)));
+    for (int k = 0; k < 2; k++) {
+        float hand = k == 0 ? 1.0 : -1.0;
+        if (k == 0 && gone > 0.5) continue;
+        if (k == 1) {
+            if (show < 0.02) break;
+            if (gone > 0.5) {
+                // Past the hill stands a wall of the same cords, round a pole far off to one side.
+                vec3 A = normalize(in_ * 0.55 + side * 0.95 + vec3(0.0, 0.0, 0.75));
+                float c = dot(rd, A);
+                vec3 flat_ = rd - A * c;
+                float s = max(length(flat_), 1e-3);
+                T = (flat_ / s) * c - A * s;
+                B = normalize(cross(A, flat_));
+                N = -rd;
+                lr = log(s / (1.0 + c));
+                th = atan(dot(flat_, cross(A, side)), dot(flat_, side)) + 0.5 * gTurn;
+                f = px / s;
+                haze = 0.35;
+                gWays = vec3(1.0 - three, 0.0, three);
+            } else {
+                // What lies below: the same again, seen through the gaps.
+                p += rd * 0.30 * r / max(abs(dot(rd, N)) + 0.15, 0.3);
+                r = max(length(p.xy), 1e-4);
+                lr = log(r);
+                th = atan(p.y, p.x) - 0.7 * gTurn;
+            }
+            ringNo = lr / gPitch * (gone > 0.5 ? 1.8 : 1.0) - 0.6 * gZoom;
+            cd = cordAt(SP_TAU * ringNo, th);
+            float whole = smoothstep(0.02, 0.45, cd.y);
+            swell = (gone > 0.5 ? 0.90 : 0.80) * whole;
+            thin = 0.16 * whole;
+        }
+        float y = (abs(cd.x) - 1.0) * sign(cd.x);
+        bool isThin = abs(y) < thin + (k == 0 ? 0.035 : 0.0);
+        float wide = isThin ? thin : swell, x = clamp((isThin ? y : cd.x) / max(wide, 0.05), -1.0, 1.0);
+        float onCord = smoothstep(1.0, 1.0 - 2.5 * f / (gPitch * 0.5) - 0.02, isThin ? abs(x) : abs(cd.x) / max(wide, 0.05));
+        // Laid once, twice, three times: each lay's strands run slantwise over the last one's.
+        float round_ = asin(x * 0.995) / 1.5707963;
+        float lays = isThin ? 60.0 : SP_LAYS, slant = gLean * hand * (isThin ? -1.0 : 1.45);
+        float p1 = lays * th / SP_TAU + slant * round_;
+        float u1 = 2.0 * fract(p1) - 1.0, dark = isThin ? 0.0 : mod(floor(p1), 2.0);
+        float r1 = asin(u1 * 0.99) / 1.5707963;
+        float p2 = 2.2 * round_ + r1 + 0.21 * bt * hand, u2 = 2.0 * fract(p2) - 1.0;
+        float r2 = asin(u2 * 0.99) / 1.5707963;
+        float u3 = 2.0 * fract(3.0 * r1 + r2) - 1.0;
+        float r3 = asin(u3 * 0.99) / 1.5707963, u4 = 2.0 * fract(3.0 * r2 + 1.5 * r3) - 1.0;
+        float fp = f / (gPitch * max(wide, 0.05));
+        float see1 = smoothstep(0.7, 0.2, f * lays / SP_TAU), see2 = smoothstep(0.16, 0.06, fp) * mix(0.15, 1.0, k1), see3 = smoothstep(0.05, 0.02, fp) * clamp(1.5 * k1 + uFractal, 0.0, 1.0), see4 = smoothstep(0.018, 0.007, fp) * clamp(1.6 * k1 + uFractal, 0.0, 1.0);
+        // Which way each roundness faces: x outward from the middle, y round it.
+        vec2 g1 = normalize(vec2(slant * 2.0 / gPitch, lays / SP_TAU));
+        vec2 g2 = normalize(vec2(4.4 / gPitch, 0.0) + g1 * 4.0);
+        vec2 g3 = normalize(g1 * 6.0 + g2);
+        vec3 n = vec3(x * 0.95, 0.0, sqrt(max(1.0 - 0.9 * x * x, 0.02)));
+        n.xy += 0.75 * u1 * see1 * g1 + 0.55 * u2 * see2 * g2 + 0.45 * u3 * see3 * g3 + 0.40 * u4 * see4 * g2;
+        n = normalize(n);
+        float grooves = mix(1.0, sqrt(max(1.0 - u1 * u1, 0.0)), 0.75 * see1) * mix(1.0, 0.35 + 0.65 * sqrt(max(1.0 - u2 * u2, 0.0)), see2) * mix(1.0, 0.4 + 0.6 * sqrt(max(1.0 - u3 * u3, 0.0)), see3) * mix(1.0, 0.6 + 0.4 * sqrt(max(1.0 - u4 * u4, 0.0)), see4);
+        vec3 nn = normalize(T * n.x + B * n.y + N * n.z);
+        float key = 0.5 + 0.5 * dot(nn, lamp), rim = pow(1.0 - clamp(-dot(nn, rd), 0.0, 1.0), 3.0);
+        vec3 h = reflect(rd, nn);
+        float gl = pow(max(dot(h, lamp), 0.0), 26.0);
+        key *= key;
 
-    if (hitT > 0.0) {
-        vec3 p = ro + rd * hitT;
-        vec3 n = normalAt(p, max(0.0015, 0.0012 * hitT));
-        float r = max(length(p.xy), 1e-3);
-        float ang = r > 2e-3 ? atan(p.y, p.x) : 0.0;
-        float ndv = clamp(dot(n, -rd), 0.0, 1.0);
-        float ao = clamp(1.0 - used / max(uSteps, 1.0) * 1.2, 0.25, 1.0);
-        float spec = pow(max(dot(reflect(rd, n), -rd), 0.0), 32.0);
-        // The core light: the filament on the axis lights the blades' inner faces.
-        vec3 toAxis = normalize(vec3(-p.xy, 0.0) + 1e-4);
-        float core = max(dot(n, toAxis), 0.0) * exp(-(r - gSpIn) * 0.6);
-
-        // The 2D colour law, angle plus radius, plus a slow drift along z
-        // whose period is 16, the rebase.
-        float ch = ang / SP_TAU + r * 0.12 + 0.08 * sin(p.z * SP_TAU / 16.0) + hue;
-        vec3 base = pal(ch);
-        // Rings travelling inward along the blades toward the eye, sharpened
-        // by the level exactly as the 2D arms were.
-        float v = 0.5 + 0.5 * sin(log(r) * ringK * 2.0 + uTime * 2.2);
-        v = pow(v, 3.0 - clamp(level, 0.0, 1.0) * 1.6);
-        vec3 surf = base * (0.08 + 0.55 * ndv) * ao
-                  + base * v * (0.25 + level) * (0.6 + 0.4 * ndv)
-                  + pal(hue + 0.5) * core * (0.3 + 0.7 * bass) * ao
-                  + vec3(spec) * (0.15 + 0.5 * clamp(treble, 0.0, 1.0)) * ao;
-        // The blades' inner edges flare on the snare.
-        float edge = 1.0 - smoothstep(0.0, 0.45, r - gSpIn);
-        surf += pal(ch + 0.5) * edge * (0.12 + 1.1 * snare);
-        // The outer wall sits back in shadow so the blades read in front of it.
-        surf *= mix(1.0, 0.35, smoothstep(gSpOut - 0.5, gSpOut - 0.05, r));
-        col = mix(surf, fogCol, 1.0 - exp(-hitT * fogK));
+        float at = 0.09 * sin(0.9 * ringNo) + 0.05 * sin(th + 0.3 * mt) + 0.06 * uEscapeColor * u2 - (k == 1 && gone > 0.5 ? 0.17 : 0.0);
+        vec3 light = mix(ink(0.02 + at + 0.10 * u2 * see2 + 0.06 * u3 * see3), vec3(1.0, 0.94, 0.82), 0.22);
+        vec3 deep = ink(0.55 + at) * 0.34;
+        vec3 body = mix(light, deep, mix(0.4, dark, see1));
+        float note = sndChroma(mod(floor(ringNo + 0.5), 12.0));
+        note *= note * live * pump;
+        vec3 c = body * (0.10 + 1.05 * key * key + 0.20 * max(h.z, 0.0)) * (0.18 + 0.82 * grooves);
+        c += mix(light, vec3(1.0), 0.3) * gl * (0.25 + 1.0 * hat) * (1.0 - 0.6 * dark);
+        c += ink(0.62 + at + 0.2 * nn.x) * rim * 0.40;
+        c += ink(0.55 + at) * note * (0.20 + 0.6 * dark) * grooves;
+        // The thin cord between two thick ones glows, and the snare runs along it.
+        if (isThin) c = ink(0.83 + 0.3 * at) * (0.35 + 0.9 * key + 1.3 * pump * snare * (0.5 + 0.5 * sin(3.0 * th + 2.0 * ringNo))) * (0.25 + 0.75 * grooves) + 0.4 * gl;
+        float bq = lr - gBumpAt;
+        if (k == 0) c *= 1.0 + 1.4 * gBump * exp(-9.0 * bq * bq);
+        // The side of a cord goes down into the dark, warmed by the thin one beside it.
+        float edge = smoothstep(1.02, 0.7, abs(x));
+        c *= edge * 0.8 + 0.2;
+        if (!isThin) c += ink(0.83 + 0.3 * at) * (1.0 - edge) * 0.20;
+        if (k == 1) c = c * ((gone > 0.5 ? 1.25 : 0.6) + 0.4 * uBackLayer) * mix(vec3(1.0), ink(gone > 0.5 ? 0.45 : 0.62 + at) * 1.5, 0.35);
+        // Where everything is finer than a pixel there is only its light.
+        float fine = smoothstep(0.10, 0.42, f / gPitch);
+        c = mix(c, (light + deep) * 0.32 * (0.5 + 0.8 * key), fine);
+        c = mix(c, mix(ink(0.80), ink(0.62), 0.5 + 0.5 * sin(lr + 1.7 * rd.x)) * 0.45, haze * 0.5);
+        float solid = mix(onCord, 1.0, fine);
+        col += show * solid * c;
+        show *= 1.0 - solid;
     }
+    // Under it all, a slow glow.
+    float v = 0.5 + 0.5 * sin(3.0 * lr - 0.6 * mt + 2.0 * sin(2.0 * th + 0.2 * mt));
+    col += show * ink(0.80 + 0.15 * v) * (0.12 + 0.30 * v * v);
 
-    // The eye: a glowing filament on the z axis, integrated analytically along
-    // the ray. Closest approach in xy is dPerp at t0; a Gaussian profile
-    // integrates to sqrt(pi) / (k * s) over the line, clipped to the visible
-    // length, and faded where the closest point is behind the eye or the wall.
-    float s = max(length(rd.xy), 1e-4);
-    float dPerp = abs(ro.x * rd.y - ro.y * rd.x) / s;
-    float t0 = -dot(ro.xy, rd.xy) / (s * s);
-    float k = filK;
-    float along = min(1.7725 / (k * s), sceneT);
-    float seen = smoothstep(-1.0, 1.0, t0 * s * k) * smoothstep(-1.0, 1.0, (sceneT - t0) * s * k);
-    float fil = exp(-k * k * dPerp * dPerp) * along * seen;
-    float eyeGain = (0.12 + 0.6 * bass) * eyeK;
-    vec3 eyeCol = mix(pal(hue + 0.5), vec3(1.0), 0.3);
-    col += eyeCol * (1.0 - exp(-fil * eyeGain * 0.5)) * 0.9;
-
-    col *= 0.85 + 0.2 * swell;
-    col *= 0.72 + 0.28 * (1.0 - smoothstep(0.4, 2.2, length(uv)));
-    fragColor = vec4(grade(col), 1.0);
+    col *= 0.6 + 0.4 * clamp(uIntensity, 0.0, 2.0);
+    col = max(col, 0.0) * 1.7;
+    col = col / (1.0 + 0.55 * max(col.r, max(col.g, col.b)));
+    fragColor = vec4(grade(col * 1.2), 1.0);
 }

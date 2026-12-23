@@ -14,6 +14,10 @@
 # Code linked statically (libdatachannel, mbedTLS, libjuice in libgeode.so) shows up as the libc
 # imports it ends in. Not seen from here: networking done in Java or Kotlin.
 #
+# A bundle also carries each library's symbol table for Play's crash reports, under BUNDLE-METADATA, which
+# no phone receives (developer.android.com/guide/app-bundle/app-bundle-format). Those are skipped, but only
+# as <abi>/<library>.so.sym beside a packaged library of that name.
+#
 # The manifest is exact: an approved entry that no packaged library uses any more fails too, so an
 # approval cannot outlive its need and be picked up by a later change.
 #
@@ -54,6 +58,7 @@ NETWORK_PREFIXES = (
     "SSL_", "TLS_", "DTLS_", "BIO_", "mbedtls_", "wolfSSL_", "gnutls_", "curl_", "nghttp2_",
 )
 LIBRARY_PATH = re.compile(r"(?:^|/)lib/([^/]+)/([^/]+\.so)$")
+SYMBOLS_PATH = re.compile(r"^BUNDLE-METADATA/com\.android\.tools\.build\.debugsymbols/([^/]+)/([^/]+\.so)\.sym$")
 
 PT_DYNAMIC, SHT_DYNSYM, SHT_STRTAB = 2, 11, 3
 DT_NULL, DT_NEEDED, DT_STRTAB, DT_SYMTAB = 0, 1, 5, 6
@@ -142,6 +147,7 @@ def needed_and_imports(data, label):
 problems = []
 found = set()  # (library, kind, name), the union over the ABIs
 with zipfile.ZipFile(artifact) as archive:
+    packaged = {match.groups() for match in map(LIBRARY_PATH.search, archive.namelist()) if match}
     for entry in archive.infolist():
         if entry.is_dir():
             continue
@@ -151,6 +157,9 @@ with zipfile.ZipFile(artifact) as archive:
         if not is_elf:
             if entry.filename.endswith(".so"):
                 problems.append(f"{entry.filename}: named .so but not an ELF file")
+            continue
+        symbols = SYMBOLS_PATH.match(entry.filename)
+        if symbols and symbols.groups() in packaged:
             continue
         if not match:
             problems.append(f"{entry.filename}: ELF file outside lib/<abi>/")

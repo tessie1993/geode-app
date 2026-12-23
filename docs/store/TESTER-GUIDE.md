@@ -43,17 +43,17 @@ parts you like.
 ### 2. Everyday music player (days 2 and 3)
 
 1. In **Library**, look through Tracks, Albums, Artists, Playlists and Folders, and search for a song.
-2. Play an album. Try shuffle, repeat and the queue. Tap the heart on a song, and save
-   the queue as a playlist.
+2. Play an album. Try shuffle and repeat. Tap the heart on a song, and in
+   **Up next** on the Player save the queue as a playlist.
 3. Turn the screen off and listen for ten minutes. Use the controls on the lock screen.
-4. Set a **Sleep timer** (⋮ › Settings › Playback) and try the equalizer in the **Sound** tab.
+4. Set a **Sleep timer** (⋮ › Settings › Playback). On the **Player**, open **Up next** and **Sound**, and try the equalizer.
 5. Take a phone call or play a video in another app while music plays, then come back.
 
 *Tell us:* did the music ever stop, skip or start by itself? Was a song missing or named wrongly?
 
 ### 3. Visuals (days 3 to 5)
 
-1. In **Looks**, swipe sideways on the visual to change style. Under **Styles**, pick a few without a PRO badge.
+1. In **Looks**, swipe sideways on the visual to change style. Under **Styles**, pick a few without a **PRO** badge.
 2. Double tap the visual for full screen, and again to leave it. Turn the phone sideways and back.
 3. Try quiet music, loud music, and something with drums.
 4. On the **Player**, make sure **Auto Director** is on, then play the same song twice. Once the song is analysed,
@@ -69,11 +69,13 @@ the Performance mode if it stuttered or got hot.
 ### 4. Make it yours (days 5 to 7)
 
 1. In Looks, open **Customize** and move the **Quick knobs**.
-2. Open other tabs, change something under **Basics**, and roll the dice. Undo it.
+2. Open other tabs, such as **Colour** and **Shape**, and change something. Tap **Shuffle** on a tab, then undo it.
 3. Open **Presets**, tap **Save as preset** and give it a name. Close the app, open it again and load your
    look from **Mine**.
+4. In ⋮ › Settings › **Appearance**, try the six themes and keep the one you like.
 
-*Tell us:* did you find what you wanted to change? Was a name or control unclear?
+*Tell us:* did you find what you wanted to change? Was a name or control unclear? Which theme did you keep, and was
+anything hard to read in it?
 
 ### 5. Pro for one hour (one evening in week 2)
 
@@ -83,10 +85,10 @@ The trial runs **once, for one hour**, so start it when you have time.
 2. Try some Pro styles and Pro controls in Customize.
 3. In **Studio**, pick a song and tap **Render**. Leave the app while it works. The video
    should be in **My videos** afterwards. Trial videos are one minute long and carry a watermark.
-   Render the same song again with **Performance** on **New every time** and compare the two.
+   Render the same song again with **Visuals** set to **New each time** and compare the two.
 4. Hold a finger on the visual to record a live video.
 5. If you have a Chromecast or Google TV on your Wi-Fi, cast to it. If you have a computer, try
-   ⋮ › **Share to PC** in Looks.
+   ⋮ › **Share to PC** on the Player.
 
 *Tell us:* did the video play and look right? Would you pay once for Pro, and what for? What would
 stop you?

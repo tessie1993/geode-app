@@ -216,10 +216,13 @@ float map(vec3 p) {
         float hy = 1.0 - 2.0 * mix(o0, o2, smoothstep(0.0, 1.0, abs(f.x)));
         float H = h / cell;
         // Warp and weft, each a flattened thread.
-        vec2 a = vec2(abs(f.x) / gLoose, (H - gLift * hx) / 0.34), b = vec2(abs(f.y) / gLoose, (H - gLift * hy) / 0.34);
+        // Where it dives under the next one it narrows, so what lies on top has round ends.
+        vec2 end = smoothstep(0.12, 0.5, abs(f.yx)) * vec2(abs(o1 - o0), abs(o2 - o0));
+        vec2 wide = gLoose * (1.0 - 0.6 * end * end);
+        vec2 a = vec2(abs(f.x) / wide.x, (H - gLift * hx) / 0.34), b = vec2(abs(f.y) / wide.y, (H - gLift * hy) / 0.34);
         float da = (length(a) - 1.0) * 0.34, db = (length(b) - 1.0) * 0.34;
         d = mix(d, min(da, db) * cell, near_);
-        gAt = da < db ? vec4(u, f.x / gLoose, 1.0) : vec4(u, f.y / gLoose, 0.0);
+        gAt = da < db ? vec4(u, f.x / wide.x, 1.0) : vec4(u, f.y / wide.y, 0.0);
     }
     return max(d * safe, open_);
 }

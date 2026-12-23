@@ -153,6 +153,16 @@ def memory(rooted):
     }
 
 
+def footprint():
+    """Anonymous RSS plus swap in MB, and bitmap MB: what Play's memory limits count (Android vitals)."""
+    p = pid()
+    status = sh(f"cat /proc/{p}/status") if p else ""
+    kb = sum(int(v) for v in re.findall(r"(?:RssAnon|VmSwap):\s+(\d+)", status))
+    info = sh(f"dumpsys meminfo {PKG}", timeout=90)
+    bitmaps = re.search(r"Bitmap[^\n]*?\s(\d+)\s+(\d+)", info)
+    return {"anonPlusSwapMb": round(kb / 1024, 1), "bitmapLine": bitmaps.group(0).strip() if bitmaps else None}
+
+
 def write_song(path):
     """Forty seconds of kick, bass and chords, so the visuals have something to answer."""
     rate = 22050
@@ -235,6 +245,16 @@ def main():
     p = pid()
     if p:
         report["threadsWhilePlaying"] = sh(f"top -H -b -d 5 -n 2 -p {p} -o TID,%CPU,NAME", timeout=60).splitlines()[-25:]
+
+    # Play's limits differ by state: on screen, playing behind another app, and paused behind it.
+    # Play is the media key, so this holds whatever screen the walk ended on.
+    report["footprint"] = {"onScreen": footprint()}
+    sh("input keyevent HOME")
+    time.sleep(10)
+    report["footprint"]["playingInBackground"] = footprint()
+    sh("input keyevent MEDIA_PAUSE")
+    time.sleep(20)
+    report["footprint"]["pausedInBackground"] = footprint()
 
     # Cold starts: the process is gone each time.
     starts = []

@@ -261,6 +261,9 @@ def memory(rooted):
 
 
 # Samples every native allocation of the app, about one in 64 KB, and keeps what is still held and who asked for it.
+# The emulator's own graphics driver keeps a 4.5 MB buffer for each thread that ever used the GPU, so native memory climbs
+# in steps of that size as more worker threads decode a style's picture, and levels off. A phone's driver has no such
+# buffer; a leak of the app's would show here under libgeode.so or its own Java frames.
 HEAP_PROFILE = f"""
 buffers {{ size_kb: 65536 }}
 data_sources {{ config {{ name: "android.heapprofd" heapprofd_config {{

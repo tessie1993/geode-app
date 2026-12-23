@@ -105,7 +105,9 @@ void ShaderScene::update(const GeodeSoundFrame& sound, float dt) {
     timebase::step({p.speed * clockStep_, sound.hardCut > 0.0f || sound.sectionChange > 0.0f}, shaderTime_);
     rotationAngle_ = std::fmod(rotationAngle_ + p.rotation * clockStep_, kTwoPi);
     flow_.step(p.speed, clockStep_);
-    const float soundTimes[3] = {sound.bassTime, sound.midTime, sound.trebleTime};
+    // With the weight the styles are shown (SoundBody): a hit speeds the flow up, and it coasts.
+    const GeodeSoundFrame& shown = sound_.shown();
+    const float soundTimes[3] = {shown.bassTime, shown.midTime, shown.trebleTime};
     for (int b = 0; b < 3; ++b) soundTimeSped_[b].step(soundTimes[b], p.speed * std::max(clockRate_, 0.0f), kTimeWrapSeconds);
     if (pool_) {
         std::array<float, pool::kMaxFingers * 2> fingers{};

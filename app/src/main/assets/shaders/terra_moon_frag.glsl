@@ -434,12 +434,11 @@ void main() {
     float into = SND_SECTION_BARS + SND_BAR_PHASE;
     float wound = gSong.build;
     // It closes late and slowly, and once shut in a build it stays shut until the drop.
-    float whole = 0.55 * pow(wound, 6.0);
+    float whole = 0.55 * pow(wound, 6.0) * (1.0 - SND_IN_DROP);
     // A build is told by its bars, not by its strength, which is all there within a second. Bar by bar: the crust
     // runs together; the engraving climbs it; the moon swells and the pattern turns over; five blades part in it;
     // it is wrung like a spring. Past the fifth bar the last stages go round, and the pattern keeps turning.
-    float stage = 0.0;
-    if (state == 2.0) stage = floor(into) + smoothstep(0.0, 0.85, fract(into));
+    float stage = SND_CLIMB;
     float past = max(stage - 5.0, 0.0);
     float sway = 0.5 - 0.5 * cos(past * 1.5707963);
     float shut = smoothstep(0.0, 1.5, stage);
@@ -448,15 +447,8 @@ void main() {
     float blades = clamp(stage - 3.0, 0.0, 1.0) * (1.0 - 0.75 * sway);
     float wring = clamp(stage - 4.0, 0.0, 1.0) * (1.0 - 1.6 * sway);
     whole = max(whole, shut);
-    if (state == 3.0) {
-        // Let go: all of it from where the build left it, and the spring overshoots.
-        whole = exp(-9.0 * into);
-        engrave = whole;
-        ripe = exp(-3.0 * into);
-        blades = exp(-2.0 * into);
-        wring = exp(-2.6 * into) * cos(into * 7.0);
-        stage = 5.0 * ripe;
-    }
+    // Let go, the spring swings past and back.
+    if (state == 3.0) wring -= 0.6 * exp(-2.6 * into) * sin(into * 7.0);
     float run = state == 3.0 ? 1.0 - exp(-1.6 * into) : (state == 4.0 ? exp(-0.8 * into) : 0.0);
     float k4 = 2.0 * uKnob[4] - 1.0;
     whole = clamp(max(whole, -k4) * (1.0 - max(k4, 0.0)), 0.0, 1.0);
@@ -466,7 +458,7 @@ void main() {
     gMelt = (0.30 + 0.10 * sin(gClock * 0.23) + 0.30 * run + 0.10 * bass) * soft * (1.0 - 0.8 * whole * (1.0 - 0.65 * ripe * (1.0 - 0.6 * blades))) + 0.40 * gTerraWarp;
     // In the third bar of a build it sags right down, and is caught again as the blades part.
     float sag = sin(3.14159265 * clamp((stage - 1.8) / 1.7, 0.0, 1.0));
-    if (state == 2.0) gMelt += 0.75 * sag * min(soft, 1.4);
+    gMelt += SND_IN_BUILD * 0.75 * sag * min(soft, 1.4);
     gTwirl = 0.9 * gTerraTwist + 1.5 * wring * (1.0 + 0.15 * gKick);
     gSwell = 1.0 + 0.10 * run + 0.018 * gKick + 0.10 * ripe * (1.0 - run) - 0.16 * max(wring, 0.0) * (1.0 - run);
     gBlades = blades * (0.035 + 0.055 * max(wring, 0.0) + 0.05 * gKick) * (1.0 - run);

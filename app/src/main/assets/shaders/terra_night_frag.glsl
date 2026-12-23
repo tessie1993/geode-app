@@ -481,7 +481,7 @@ void main() {
     // and the eye do over the whole song turns on gSong.bars (along), which runs on through every change of section.
     float bars = SND_SECTION_BARS + SND_BAR_PHASE;
     float state = floor(SND_SECTION_STATE + 0.5);
-    float climb = state == 2.0 ? 1.0 - exp(-bars / 2.6) : 0.0;
+    float climb = 1.0 - exp(-SND_CLIMB / 2.6);
     // Half of it plain time: the bar clock hurries when the tempo tracker catches up, and the eye must not.
     float along = 0.45 * gSong.bars + 0.28 * terraTime();
     gAlong = along;
@@ -490,13 +490,8 @@ void main() {
     float breathe = 0.62 + 0.09 * sin(along * 0.6 - 0.9);
     float lift = mix(breathe, 0.875, smoothstep(0.0, 0.88, climb));
     float aloft = 0.0;
-    if (state == 3.0) {
-        lift = mix(0.875, 1.0, smoothstep(0.0, 0.9, bars));
-        aloft = smoothstep(0.7, 3.0, bars);
-    } else if (state == 4.0) {
-        aloft = 1.0 - smoothstep(0.0, 1.8, bars);
-        lift = mix(1.0, breathe, smoothstep(1.2, 3.2, bars));
-    }
+    lift = mix(lift, 1.0, SND_IN_DROP);
+    aloft = SND_IN_DROP * (state == 3.0 ? smoothstep(0.7, 3.0, bars) : 1.0);
     float breach = 2.0 * terraKnobN(4) - 1.0;
     lift = breach < 0.0 ? mix(lift, 0.34, -breach) : mix(lift, 1.0, min(breach * 1.6, 1.0));
     aloft = breach < 0.0 ? aloft * (1.0 + breach) : mix(aloft, 1.0, smoothstep(0.5, 1.0, breach));
@@ -504,8 +499,7 @@ void main() {
     gTall = 0.35 + 1.3 * terraKnobN(1);
     gInk = 1.5 * terraKnobN(3) * terraKnobN(3) + 1.25 * terraKnobN(3);
     gLift = lift + aloft;
-    // Let go over the drop's first bar, not on its first frame.
-    gGather = state == 3.0 ? 0.87 * (1.0 - smoothstep(0.0, 1.0, bars)) : climb;
+    gGather = climb;
     gGrown = !growIdle() || uLife > 0.0;
     gGlassy = smoothstep(0.88, 0.99, lift);
     float awake = smoothstep(0.58, 1.0, lift);
@@ -525,7 +519,7 @@ void main() {
     float knob = 2.0 * terraKnobN(2) - 1.0;
     gForm = vec2(smoothstep(-0.2, 0.7, sin(shape)), smoothstep(0.1, 0.8, sin(shape * 0.73 + 3.6)));
     gForm = mix(gForm, vec2(0.0), abs(knob));
-    float drop = state == 3.0 ? smoothstep(0.0, 0.9, bars) : aloft;
+    float drop = SND_IN_DROP;
     gSpike = clamp(0.95 * smoothstep(0.45, 0.85, gGather) + 0.5 * drop * (0.5 + 0.5 * sin(along * 1.3)) + 0.9 * max(knob, 0.0) - max(-knob, 0.0) + 0.10 * gKick, 0.0, 1.4);
     // It bursts into its eight corners, and they come back and part again.
     gSplit = drop * (0.13 + 0.12 * cos(along * 1.7)) + 0.05 * gSnare;

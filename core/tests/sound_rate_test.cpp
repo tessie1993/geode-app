@@ -3,7 +3,7 @@
 //   g++ -std=c++20 -O1 -Wall -Wextra -Werror -Icore core/tests/sound_rate_test.cpp core/sound/*.cpp core/output/FrameClock.cpp -o sound_rate_test
 //   ./sound_rate_test                          the synthetic song across frame rates, and export against live
 //   ./sound_rate_test --pcm <file.f32> <rate>  a real track (stereo float32) across frame rates, with a report
-//   ./sound_rate_test --write <file.tsv>       every frame's scalars at 60 fps, for tools/glslcheck --stills
+//   ./sound_rate_test --write <file.tsv>       every frame's scalars at 60 fps as a shader is shown them, for tools/glslcheck --stills
 //
 // Why: the analysis runs on a fixed hop of samples, not on the render frame, so an export must hear what
 // the screen hears. Every field at 30 and 120 fps must equal the 60 fps run wherever both have been written
@@ -29,6 +29,7 @@
 #include "output/FrameClock.hpp"
 #include "sound/SoundEngine.hpp"
 #include "tests/SoundFields.hpp"
+#include "viz/modulation/SoundBody.hpp"
 
 using geode::sound::SoundEngine;
 
@@ -250,7 +251,9 @@ Run run(const std::vector<float>& song, double fps, int rate = kRate) {
     return r;
 }
 
+// As the shaders are shown it: the drums, bands and clocks with SoundBody's weight.
 std::string tsv(const Run& r) {
+    geode::viz::SoundBody body;
     std::string out = "t";
     for (const Field& f : kFields) {
         out += '\t';
@@ -261,8 +264,11 @@ std::string tsv(const Run& r) {
     for (size_t i = 0; i < r.time.size(); i++) {
         std::snprintf(buf, sizeof buf, "%.4f", r.time[i]);
         out += buf;
-        for (float v : r.values[i]) {
-            std::snprintf(buf, sizeof buf, "\t%.6g", static_cast<double>(v));
+        GeodeSoundFrame f{};
+        for (int k = 0; k < kFieldCount; k++) f.*kFields[k].member = r.values[i][k];
+        f = body.step(f, static_cast<float>(r.time[i] - (i > 0 ? r.time[i - 1] : 0.0)));
+        for (const Field& field : kFields) {
+            std::snprintf(buf, sizeof buf, "\t%.6g", static_cast<double>(f.*field.member));
             out += buf;
         }
         out += '\n';

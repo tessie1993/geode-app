@@ -215,7 +215,7 @@ const SHADER_VALUES = {
   // unscaled ones: the BASS_TIME MID_TIME TREBLE_TIME scalars below.
   uSoundTimeSped: [37, 35, 33],
   // SoundUniforms::upload: the frame, the Audio drive slider at its default, held events, counts.
-  uSound: SOUND_SCALARS, uSoundDrive: 1, uSoundEvents: [0.2, 0, 0, 0], uSoundCounts: [41, 3],
+  uSound: SOUND_SCALARS, uSoundDrive: 1, uSoundEvents: [0.2, 0, 0, 0], uSoundCounts: [41, 3], uSoundForm: [1, 0, 0, 0],
   // CameraRig at rest: eye on the path at the base height, looking down +z, base focal.
   uCamPos: [0, 0, 37], uCamBasis: [1, 0, 0, 0, 1, 0, 0, 0, 1], uCamFocal: 1.6, uCamTravel: 37,
   uCamDolly: 0,
@@ -803,9 +803,20 @@ function goldenSong() {
     throw new Error(`golden song has ${order.length} scalars, lib_sound ${SOUND_SCALARS.length}: regenerate one of them`);
   }
   const col = (name) => header.indexOf(name) - 1;
-  const held = HELD.map(([name, fall]) => ({ i: col(name), fall, v: 0 }));
+  const held = HELD.map(([name, fall]) => ({ i: col(name), fall, v: 0, shown: [0, 0] }));
   const onsetI = col('onset'), cutI = col('hardCut');
   let onsets = 0, cuts = 0, last = 0;
+  const sectionI = col('sectionId');
+  const [stateI, barsI, phaseI] = ['sectionState', 'sectionBars', 'barPhase'].map(col);
+  // core/viz/modulation/SoundBody's section, build, drop and climb: critically damped springs [x, v].
+  const springs = [[0, 0], [0, 0], [0, 0], [0, 0]];
+  const settle = (s, target, w, dt) => {
+    const gap = s[0] - target, pull = s[1] + w * gap, ease = Math.exp(-w * dt);
+    s[0] = target + (gap + pull * dt) * ease;
+    s[1] = (s[1] - w * pull * dt) * ease;
+    return s[0];
+  };
+  const ramp = (x) => { const c = Math.min(1, Math.max(0, x)); return c * c * (3 - 2 * c); };
   return lines.slice(1).map((line) => {
     const f = line.split('\t').map(Number);
     const t = f[0];
@@ -817,7 +828,14 @@ function goldenSong() {
     for (const h of held) h.v = Math.max(h.v - dt / h.fall, vals[h.i] > 0 ? 1 : 0, 0);
     if (vals[onsetI] > 0) onsets = (onsets + 1) % 4096;
     if (vals[cutI] > 0) cuts = (cuts + 1) % 4096;
-    return { t, sound, events: held.map((h) => h.v), counts: [onsets, cuts], snd: (name) => vals[col(name)] };
+    const builds = Math.round(vals[stateI]) === 2, drops = Math.round(vals[stateI]) === 3;
+    const form = [
+      settle(springs[0], vals[sectionI], 4, dt),
+      settle(springs[1], builds ? 1 : 0, 7, dt),
+      settle(springs[2], drops ? 1 - ramp((vals[barsI] + vals[phaseI] - 14) / 4) : 0, 7, dt),
+      settle(springs[3], builds ? vals[barsI] + ramp(vals[phaseI] / 0.42) : 0, builds ? 30 : 5.5, dt),
+    ];
+    return { t, form, sound, events: held.map((h) => settle(h.shown, h.v, 22, dt)), counts: [onsets, cuts], snd: (name) => vals[col(name)] };
   });
 }
 
@@ -828,6 +846,7 @@ function songValues(row) {
     ...SHADER_VALUES,
     uFlowPhase: 0.08 * t, uFlowTime: 0.08 * t,
     uTime: t, uSound: row.sound, uSoundEvents: row.events, uSoundCounts: row.counts,
+    uSoundForm: row.form,
     uSoundTimeSped: [row.snd('bassTime'), row.snd('midTime'), row.snd('trebleTime')],
     uCamPos: [0, 0, t], uCamTravel: t,
   };

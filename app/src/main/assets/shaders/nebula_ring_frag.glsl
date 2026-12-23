@@ -404,20 +404,11 @@ void main() {
     float land = mix(smoothstep(0.0, 0.4, SND_BAR_PHASE), SND_BAR_PHASE, 0.35);
     float S = SND_BAR_COUNT + land;
     float climb = SND_SECTION_BARS + land;
-    float held = 0.9 * smoothstep(0.80, 1.0, m.build);
-    float build = held;
-    if (st == 2.0) {
-        held = smoothstep(0.0, 0.8, x);
-        build = min(1.15 * climb / sqrt(climb * climb + 14.0), 1.0);
-    }
-    float drop = 0.0;
-    if (st == 3.0) {
-        held = 1.0 - smoothstep(0.0, 0.5, x);
-        build = 0.94 * held;
-        drop = smoothstep(0.0, 0.7, x) * (1.0 - 0.5 * smoothstep(8.0, 16.0, x));
-    } else if (st > 3.5) {
-        drop = 0.5 * (1.0 - smoothstep(0.0, 1.0, x));
-    }
+    // What only loosens before a build is called; then the build itself, and it unwinds as the drop comes in.
+    float hint = 0.9 * smoothstep(0.80, 1.0, m.build) * (1.0 - SND_IN_DROP);
+    float held = max(hint, SND_IN_BUILD);
+    float build = max(hint, min(1.15 * SND_CLIMB / sqrt(SND_CLIMB * SND_CLIMB + 14.0), 1.0));
+    float drop = SND_IN_DROP;
     float bass = clamp(sndShaped(SND_LOW), 0.0, 1.3) * en;
     float mid = clamp(sndShaped(SND_MIDDLE), 0.0, 1.3) * en;
     gKey = nebKeyShift(0.08) + 0.25 * (m.sect - 0.5) + 0.13 * held * sin(S * 2.6) + 0.5 * (in0.tone - 0.5);
@@ -431,26 +422,20 @@ void main() {
     gCarve = min(gCarve + 0.5 * uFractal, 1.0);
     gFolds = 2 + int(4.0 * in0.texture + in0.detail + 1.6 * uFractal + 0.1);
     // Three lives: the iris breathing, then shut; the gyroscope; the tunnel.
-    float gyro = 0.0;
-    float tun = 0.0;
+    float gyro = smoothstep(1.2, 2.2, SND_CLIMB);
+    float tun = SND_IN_DROP;
     gShut = 0.30 + 0.30 * sin(0.62 * gT);
-    if (st == 2.0) {
-        gyro = smoothstep(1.2, 2.2, climb);
-        gShut = mix(gShut, 0.90, smoothstep(0.0, 1.0, climb)) * (1.0 - gyro);
-    } else if (st == 3.0) {
-        gyro = held;
-        tun = smoothstep(0.0, 0.8, x);
-        gShut = 0.0;
-    }
+    gShut = mix(gShut, 0.90, smoothstep(0.0, 1.0, SND_CLIMB)) * (1.0 - gyro) * (1.0 - tun);
     // Two blades on with every bar: always back on the same seven when it is let go.
-    gIris = st == 2.0 ? 2.0 * NEB_TAU / 7.0 * climb : 0.25 * gT;
+    gIris = 0.25 * gT + (st == 2.0 ? 2.0 * NEB_TAU / 7.0 * climb : 0.0);
     // Half about with every bar, which leaves a wheel as it was.
     float about = st == 2.0 ? NEB_PI * climb : 0.0;
     gTurnY = nebRot((-0.60 * sin(0.47 * gT) + 0.35 * sin(0.83 * gT)) * (1.0 - tun) + gyro * about);
     gTurnX = nebRot((0.40 * sin(0.71 * gT + 1.0)) * (1.0 - tun) + 0.55 * gyro * sin(S * 1.3));
-    gStep = st == 3.0 ? mix(1.7, 2.9, tun) : 0.0;
+    // The wheels behind come up from far off, and close ranks.
+    gStep = tun > 0.02 ? mix(16.0, 2.9, tun) : 0.0;
     gSpin = 0.35 * gT;
-    gHole = st == 3.0 ? smoothstep(0.0, 0.45, x) : 0.0;
+    gHole = tun;
     gStage = held;
     gCarry = S;
     gOpen = clamp(max(drop, 0.10 + 0.08 * sin(gT * 0.3)), 0.0, 1.0);

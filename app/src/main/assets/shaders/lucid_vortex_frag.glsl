@@ -29,7 +29,7 @@ out vec4 fragColor;
 //   kick       a wall of water runs out from us over both seas, the dye alight on it
 //   snare      wrings the whirls: every spiral snaps tighter and lets go
 //   notes      light the whirls that ride on the spouts, one to a note
-//   mids       carry us down the street
+//   mids       carry us down the street, and roughen the water
 //   hats       light the crests
 //   build      bar by bar the seas close in, the whirls rise as knots, the street winds up
 //   drop       a ring bursts outward and leaves the maelstrom behind it, seen from above
@@ -148,7 +148,7 @@ float lvMap(vec3 p) {
     gG = g * s;
     gNear = w.z;
     // The whirls stand out of the water: a shell round each core, sunk in the middle.
-    float slim = smoothstep(4.0, 1.0, d * g);
+    float slim = smoothstep(3.0, 0.9, d * g);
     if (slim > 0.0) {
         vec4 k = lvStreet(c);
         float shell = exp(-1.1 * k.z * k.z) - 0.75 * exp(-7.0 * k.z * k.z);
@@ -232,10 +232,10 @@ void main() {
     gHall = mix(gHall, 0.8 * mix(0.75, 1.3, k5), drop);
     gCore = (0.27 + 0.10 * pulse * bass + 0.12 * held + 0.12 * clamp(uSpawn, 0.0, 1.0)) * mix(1.0, 1.2, drop) * mix(0.5, 1.5, k4);
     gBlend = 0.9;
-    gWind = 1.5 * (k2 - 0.15) + 0.35 * sin(LV_TAU * 61.0 / 600.0 * swing) + 0.5 * held + 0.35 * neonFlow() + 0.28 * pulse * snare * snare * (3.0 - 2.0 * snare);
+    gWind = 1.5 * (k2 - 0.15) + 0.35 * sin(LV_TAU * 61.0 / 600.0 * swing) + 0.5 * held + 0.35 * neonFlow() + 0.20 * pulse * snare * snare * (3.0 - 2.0 * snare);
     gRun = vec2(mod(0.85 * clock.x + 0.3 * clock.y, LV_TAU * 64.0), mod(0.30 * clock.x + 0.12 * clock.y, 4.0 * LV_P * 32.0));
     gKnot = (mix(0.0, 1.9, k4) + 0.4 * held + 0.4 * neonForm()) * (1.0 + 0.4 * uFrontLayer);
-    gChop = 0.25 * neonChaos();
+    gChop = 0.25 * neonChaos() + 0.5 * mids;
     gWaveAt = mix(13.0, 2.4, kick);
     gWaveK = pulse * smoothstep(0.02, 0.35, kick);
     gSwell = 0.24 * pulse * (0.6 + 0.6 * bass);
@@ -278,7 +278,7 @@ void main() {
     float g = 1.0, ring = 0.0, near_ = 1.0, isHoop = 0.0, far = 0.0;
     float last = 0.0, stride = 1e3;
     vec3 glow = vec3(0.0);
-    int most = int(clamp(uSteps * 0.85, 40.0, float(LV_STEPS)));
+    int most = int(clamp(uSteps * 0.72, 36.0, float(LV_STEPS)));
     for (int i = min(int(uLife), 0); i < LV_STEPS + 4; i++) {
         vec3 o = vec3(0.0);
         if (hit) o = 0.5773 * (2.0 * vec3(float(((tap + 3) >> 1) & 1), float((tap >> 1) & 1), float(tap & 1)) - 1.0);

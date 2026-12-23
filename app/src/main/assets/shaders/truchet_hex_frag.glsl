@@ -55,6 +55,8 @@ vec3 gInk[TH_INKS];
 float gT;
 float gTurns;     // the tiles' own clock, in thirds of a turn
 float gLinger;    // how long they rest between turns
+float gCalm;      // 1 in the drop: what is near lies still, every rope joined to the next
+float gStill;     // the same for the net at hand
 float gThick;     // rope radius, in tiles
 float gLay;       // how deep the plies are cut
 float gCurl;      // curvature of the medallion
@@ -73,7 +75,6 @@ float gClear;
 mat3 gPose;
 // what net() met
 vec4 gRope;       // round it, along it, its height, which net
-vec2 gCell;
 
 vec3 ink(float t) {
     t = fract(t) * float(TH_INKS);
@@ -102,6 +103,8 @@ float net(vec3 q, float thick, bool three, float which) {
     // On its turntable.
     float clock = gTurns * 0.5 + r2 * 3.0;
     float way = floor(clock) + smoothstep(gLinger, 1.0, fract(clock));
+    // Round by thirds and back again, so that there is a short way home when the net must lie still.
+    way = (2.0 - abs(mod(way, 4.0) - 2.0)) * (1.0 - gStill);
     float place = floor(truchetHash3(vec3(id, 29.0 + which)) * 6.0);
     float sgn = mod(place, 2.0) > 0.5 ? -1.0 : 1.0;
     h = turn(turned + place * TH_TAU / 6.0 + way * TH_TAU / 3.0) * h;
@@ -136,8 +139,9 @@ float net(vec3 q, float thick, bool three, float which) {
         float d = length(e);
         if (d < best) {
             best = d;
-            gRope = vec4(atan(e.y, e.x), along, up, which);
-            gCell = id;
+            // The lay turns once in every strand, but at the tile's edge equally fast in all, short or long.
+            float ease = s.x > 1.5 ? 0.25 : s.x > 0.5 ? 0.13 : -0.24;
+            gRope = vec4(atan(e.y, e.x), along + ease * sin(TH_TAU * along) / TH_TAU, up, which);
         }
     }
     float rope = best - thick;
@@ -152,13 +156,13 @@ float net(vec3 q, float thick, bool three, float which) {
 float map(vec3 p) {
     float d = 1.0e3;
     vec4 rope = vec4(0.0);
-    vec2 cell = vec2(0.0);
     // One call for the medallion and for the nets behind.
     int most = uSpawn > 0.0 ? 3 : 2;
     for (int i = min(int(uLife), 0); i < most; i++) {
         float k;
         vec3 q;
         float thick = gThick, reach = 0.0;
+        gStill = gCalm;
         if (i != 1) {
             q = gPose * p;
             if (i == 2) q = vec3(q.x, -q.z, q.y) / clamp(uSpawn, 0.05, 1.0);
@@ -186,6 +190,7 @@ float map(vec3 p) {
             q.z += gBillow * sin(0.55 * p.x + 0.4 * gT) * sin(0.5 * p.y - 0.33 * gT) + gFall;
             float n = floor(q.z / gHang + 0.5);
             float world = n * gHang - gFall;
+            gStill = gCalm * smoothstep(-6.5, -3.0, world);
             q.z -= n * gHang;
             float w = (length(p.xy) - 2.0 * gWave.x - 0.5 * world) * 0.6;
             q.z -= 1.2 * gWave.y * exp(-w * w);
@@ -208,12 +213,11 @@ float map(vec3 p) {
             vec2 o = vec2(reach, q.z);
             float w = 3.0 * atan(o.y, o.x) + 24.0 * atan(q.y, q.x);
             float hoop = (length(o) - 0.17 + 0.05 * cos(w)) * k * 0.8;
-            if (hoop < e) { e = hoop; gRope = vec4(w / 3.0, 0.0, 0.5, 0.0); gCell = vec2(floor(w / TH_TAU), 7.0); }
+            if (hoop < e) { e = hoop; gRope = vec4(w / 3.0, 0.0, 0.5, 0.0); }
         }
-        if (e < d) { d = e; rope = vec4(gRope.xyz, float(i)); cell = gCell; }
+        if (e < d) { d = e; rope = vec4(gRope.xyz, float(i)); }
     }
     gRope = rope;
-    gCell = cell;
     d = max(d, gClear - length(p - gEye));
     return d * 0.72;
 }
@@ -265,6 +269,7 @@ void main() {
     gFall = gHang * 0.55 * bars;
     gTop = mix(-3.0, 6.0, drop);
     gHole = 1.15 * drop;
+    gCalm = smoothstep(0.0, 0.45, drop);
     float roll = 0.22 * bars;
     float nod = 0.85 * sin(1.15 * bars + 0.4) * (1.0 - drop);
     gPose = mat3(1.0);
@@ -296,7 +301,6 @@ void main() {
     bool hit = false;
     vec3 at = vec3(0.0), nor = vec3(0.0);
     vec4 got = vec4(0.0);
-    vec2 cell = vec2(0.0);
     int tap = -1;
     
     for (int i = 0; i < TH_STEPS + 4; i++) {
@@ -313,7 +317,6 @@ void main() {
             hit = true;
             at = ro + rd * t;
             got = gRope;
-            cell = gCell;
             tap = 0;
             continue;
         }
@@ -340,7 +343,9 @@ void main() {
         float across = abs(fract(ply + 0.5) - 0.5) * 2.0;
         float yarn = 0.5 + 0.5 * cos(TH_TAU * (3.0 * ply + 4.0 * got.y));
         float fine = smoothstep(0.03, 0.008, pixel * t / (gTile * gThick * 6.0));
-        float note = sndChroma(mod(floor(fract(lay + 0.1667) * 3.0) * 4.0 + cell.x + (hero ? 0.0 : 2.0), 12.0));
+        // The note belongs to the place and the ply, never to the tile, so it runs on over the edges.
+        float seat = 6.0 + 3.0 * sin(0.7 * at.x + 0.5 * at.y) + 5.0 * top + (hero ? 0.0 : 2.0), s0 = floor(seat);
+        float note = mix(sndChroma(mod(s0, 12.0)), sndChroma(mod(s0 + 1.0, 12.0)), smoothstep(0.0, 1.0, seat - s0));
         float h = hue + (hero ? 0.0 : 0.47) + mix(0.10, 0.20, drop) * top + 0.05 * got.z + 0.06 * sin(0.8 * at.x + 0.6 * at.y);
         h += hero ? 0.05 * r : 0.03 * at.z;
         vec3 base = ink(h);

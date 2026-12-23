@@ -252,7 +252,7 @@ fun UiTour.stageBaseline() {
 fun UiTour.openFullScreen() {
     if (!state().options) return
     attempt { tap(hasContentDescription(UiTour.FULL_SCREEN)) }
-    SystemClock.sleep(UiTour.SHORT_SETTLE_MS)
+    pass(UiTour.SHORT_SETTLE_MS)
 }
 
 /** The visual's own accessibility name (`visuals_gesture_surface`): present only on Looks. */

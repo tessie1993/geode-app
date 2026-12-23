@@ -1,11 +1,15 @@
 package dev.geode.journey
 
 import android.graphics.PointF
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.MotionEvent
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -190,6 +194,23 @@ object UiTourTouch {
             TourDevice.automation.injectInputEvent(event, last)
         } finally {
             event.recycle()
+            if (last) letTheAppCatchUp()
+        }
+    }
+
+    /**
+     * Returns once the main thread has been free for [CATCH_UP_MS]. The injection stops waiting for the app after a few
+     * seconds, and one frame on the emulator's software GPU can hold it for longer, the finger's lift still in the
+     * queue. The next step then moves the test's clock on without ever freeing the main thread, so the hold's timer
+     * ran out over a finger that had long gone, and a double tap opened Record.
+     */
+    private fun letTheAppCatchUp() {
+        val main = Handler(Looper.getMainLooper())
+        repeat(2) { round ->
+            if (round > 0) SystemClock.sleep(CATCH_UP_MS)
+            val free = CountDownLatch(1)
+            main.post { free.countDown() }
+            free.await(APP_BUSY_S, TimeUnit.SECONDS)
         }
     }
 
@@ -201,6 +222,10 @@ object UiTourTouch {
 
     /** The second pointer's index, shifted into a POINTER_DOWN / POINTER_UP action. */
     private const val POINTER_1 = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
+    private const val CATCH_UP_MS = 100L
+
+    /** Past this the tour's own waits say where the main thread stands. */
+    private const val APP_BUSY_S = 30L
     private const val TAP_MS = 60L
     private const val DOUBLE_TAP_GAP_MS = 90L
     private const val STEP_MS = 12L

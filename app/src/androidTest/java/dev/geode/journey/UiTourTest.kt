@@ -353,7 +353,7 @@ class UiTourTest {
             tour.step("full-screen", name, "a double tap on the visual switches between the two") {
                 val visual = checkNotNull(tour.bounds(hasContentDescription(LIVE_VISUAL))) { "no visual" }
                 UiTourTouch.doubleTap(PointF(visual.center.x, visual.center.y))
-                SystemClock.sleep(UiTour.SHORT_SETTLE_MS)
+                tour.pass(UiTour.SHORT_SETTLE_MS)
                 tour.state().summary()
             }
         }
@@ -514,7 +514,7 @@ class UiTourTest {
                 val box = checkNotNull(tour.bounds(mini))
                 val before = tour.state()
                 drive(PointF(box.center.x, box.center.y))
-                SystemClock.sleep(UiTour.SHORT_SETTLE_MS * 2)
+                tour.pass(UiTour.SHORT_SETTLE_MS * 2)
                 tour
                     .state()
                     .changesFrom(before)

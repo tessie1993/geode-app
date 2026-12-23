@@ -92,7 +92,7 @@ internal class LooksNav(
  * this screen so the gestures, the TV remote's focus and the recording go on through the change.
  *
  * By default a tap on the band opens full screen; there a tap shows or hides the controls. Everywhere a double tap
- * goes into and out of full screen, a sideways swipe steps the style, a swipe down pulls the Macros drawer
+ * goes into and out of full screen, a sideways swipe steps the style, a swipe down pulls the Quick knobs drawer
  * ([MacrosDrawer]), a hold records a video, a swirl randomizes and two fingers play with the visual.
  *
  * Back leaves full screen first, then retraces the pages. No per-entry ViewModel decorator: every ViewModel here
@@ -424,7 +424,10 @@ private fun LooksFullScreen(
     )
 }
 
-/** The top of Looks: its name with search, a random look and [menu], its pages, and on Styles the families. */
+/**
+ * The top of Looks: its name with undo, search, a random look and [menu], its pages, and on Styles the families. Undo
+ * is here and not only in Customize, so a random look or a preset is taken back from the page it was picked on.
+ */
 @Composable
 internal fun LooksHeader(
     title: String,
@@ -436,9 +439,11 @@ internal fun LooksHeader(
     onSearch: () -> Unit,
     onRandomLook: () -> Unit,
     menu: @Composable () -> Unit,
+    undo: @Composable () -> Unit = { UndoLookButton() },
 ) {
     Column {
         ScreenHeading(title, onBack = onBack) {
+            if (onBack == null) undo()
             LineIconButton(LineIcon.SEARCH, stringResource(R.string.action_search), onSearch)
             LineIconButton(LineIcon.DICE, stringResource(R.string.player_random_look), onRandomLook)
             menu()
@@ -456,6 +461,14 @@ internal fun LooksHeader(
             Box(Modifier.padding(top = GeodeSpacing.M))
         }
     }
+}
+
+/** The heading's undo: the last change to the look's controls, from any page of Looks. */
+@Composable
+internal fun UndoLookButton() {
+    val visualsViewModel: VisualsViewModel = geodeViewModel()
+    val history by visualsViewModel.paramHistory.collectAsStateWithLifecycle()
+    LineIconButton(LineIcon.UNDO, stringResource(R.string.action_undo), visualsViewModel::undoParams, enabled = history.canUndo)
 }
 
 /** Everything Looks can do that is not on it. */
@@ -515,5 +528,5 @@ private fun LooksMenu(
 private fun pageCrossFade(motion: GeodeMotionScheme): ContentTransform =
     fadeIn(motion.defaultEffectsSpec()) togetherWith fadeOut(motion.defaultEffectsSpec())
 
-/** Whether Customize is in view, for what it polls native for: not while the Macros drawer is over it. */
+/** Whether Customize is in view, for what it polls native for: not while the Quick knobs drawer is over it. */
 internal val LocalOptionsVisible = compositionLocalOf { true }

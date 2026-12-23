@@ -357,7 +357,7 @@ void offerMaskHasABitPerTarget() {
 // The style knobs are the first targets past the legacy table, ordinals 83..88 in slot order: each writes its own row,
 // half the range a full unit (a full-depth wave from 0.5 spans 0..1), held to the flash rate, and offered by every
 // picker on a style whose shader reads that knob, never on one that does not: Morph World, Silk, Fluid and Cymatics
-// read none, Pool reads Tone alone, the Bulb family no Build and Mandala Dome no Flow.
+// read none, Pool reads Tone alone, the Bulb family every one and Mandala Dome no Flow.
 void theStyleKnobsAreTargets() {
     const char* const fields[] = {"knobPulse", "knobTexture", "knobFlow", "knobTone", "knobBuild", "knobSpace"};
     check(modtargets::kTargetCount >= modtable::kLegacyCount + 6, "the six knobs follow the legacy targets");
@@ -384,7 +384,7 @@ void theStyleKnobsAreTargets() {
                 check(!modtargets::offeredTo(t, id, picker), field + " is not offered on " + id);
             }
             check(modtargets::offeredTo(t, "pool", picker) == (k == 3), field + ": Pool reads Tone alone");
-            check(modtargets::offeredTo(t, "bulb_glow", picker) == (k != 4), field + ": the Bulb family reads every knob but Build");
+            check(modtargets::offeredTo(t, "bulb_glow", picker), field + ": the Bulb family reads every knob");
             check(modtargets::offeredTo(t, "mandala_dome", picker) == (k != 2), field + ": Mandala Dome reads every knob but Flow");
         }
     }

@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -28,6 +29,8 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.AppNotIdleException
+import androidx.test.espresso.IdlingResourceTimeoutException
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
@@ -178,7 +181,7 @@ class UiTour(
         area: String,
         name: String,
     ): String? {
-        bounded("waiting for Compose to idle") { runCatching { compose.waitForIdle() } }
+        bounded("waiting for Compose to idle") { idle() }
         bounded("waiting for a drawn frame") { awaitOnScreen() }
         SystemClock.sleep(SHOT_SETTLE_MS)
         val n = case.index * CASE_STRIDE + shots++
@@ -251,6 +254,25 @@ class UiTour(
         bounded("letting $ms ms pass") { compose.mainClock.advanceTimeBy(ms) }
     }
 
+    /**
+     * Waits for Compose, and ends the case ([AppCrashed]) when what comes back is the app's own exception. Compose hands
+     * it over once, to whoever idles next, and the screens never change again; swallowed here, the rest of the tour
+     * would tap at a dead picture, where on a phone the app has crashed. A wait that ran out, and a moment with no
+     * window of the app's, are the tour's to live with.
+     */
+    private fun idle() {
+        val thrown = runCatching { compose.waitForIdle() }.exceptionOrNull() ?: return
+        val waitedInVain =
+            thrown is ComposeTimeoutException ||
+                thrown is IdlingResourceTimeoutException ||
+                thrown is AppNotIdleException ||
+                thrown.message.orEmpty().startsWith("No compose hierarchies found")
+        if (waitedInVain) return
+        Log.e(TAG, "${config.id} ${case.area}: the app threw", thrown)
+        row(area = case.area, step = "crash", shots = emptyList(), expected = "no exception", observed = "", error = describe(thrown))
+        throw AppCrashed(thrown)
+    }
+
     // -- finding and touching things ---------------------------------------------------------
 
     /** Whether any node, any window, matches; false while no compose window is up at all. */
@@ -258,6 +280,7 @@ class UiTour(
 
     fun nodes(matcher: SemanticsMatcher): List<SemanticsNode> =
         bounded("reading the semantics tree") {
+            idle()
             runCatching {
                 compose.onAllNodes(matcher).fetchSemanticsNodes(atLeastOneRootRequired = false)
             }.getOrElse { emptyList() }
@@ -292,7 +315,7 @@ class UiTour(
             val node = compose.onAllNodes(matcher).onFirst()
             runCatching { node.performScrollTo() }
             node.performClick()
-            runCatching { compose.waitForIdle() }
+            idle()
         }
     }
 
@@ -310,7 +333,7 @@ class UiTour(
         val action = node.config.getOrNull(SemanticsActions.CustomActions)?.firstOrNull { it.label == label } ?: return false
         return bounded("running the action $label") {
             val done = compose.runOnUiThread { action.action() }
-            runCatching { compose.waitForIdle() }
+            idle()
             done
         }
     }
@@ -359,7 +382,7 @@ class UiTour(
     /** Back, then a moment for the screen it lands on. */
     fun back() {
         UiTourTouch.back()
-        bounded("waiting for Compose to idle") { runCatching { compose.waitForIdle() } }
+        bounded("waiting for Compose to idle") { idle() }
         SystemClock.sleep(SHORT_SETTLE_MS)
     }
 
@@ -621,11 +644,11 @@ class UiTour(
 /**
  * Runs [block], keeping its failure as a value. The errors no code survives (out of memory, a
  * stack overflow, an interrupt from the case's time limit) are rethrown rather than written into a
- * report the process may not live to save, and so is [TourStuck], which ends the case.
+ * report the process may not live to save, and so are [TourStuck] and [AppCrashed], which end the case.
  */
 fun <T> attempt(block: () -> T): Result<T> =
     runCatching(block).onFailure {
-        if (it is VirtualMachineError || it is InterruptedException || it is TourStuck) throw it
+        if (it is VirtualMachineError || it is InterruptedException || it is TourStuck || it is AppCrashed) throw it
     }
 
 /**
@@ -646,6 +669,11 @@ class TourStuck(
         const val MAIN_FRAMES = 8
     }
 }
+
+/** An exception of the app's own code, met while waiting for its screens. On a phone it ends the app. */
+class AppCrashed(
+    cause: Throwable,
+) : AssertionError("the app threw ${describe(cause)}", cause)
 
 /** A failure as one report cell: its type and the first line of its message. */
 fun describe(error: Throwable): String {

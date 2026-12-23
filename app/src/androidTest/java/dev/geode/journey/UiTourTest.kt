@@ -72,7 +72,12 @@ class UiTourTest {
             .build()
 
     @get:Rule
-    val rules: RuleChain = RuleChain.outerRule(HiltAndroidRule(this)).around(setup).around(limit).around(compose)
+    val rules: RuleChain =
+        RuleChain
+            .outerRule(HiltAndroidRule(this))
+            .around(setup)
+            .around(limit)
+            .around(compose)
 
     private val tour by lazy { UiTour(compose, setup) }
     private var browser: MediaBrowser? = null

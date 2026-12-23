@@ -92,13 +92,24 @@ def tap(label, tries=6):
     return False
 
 
+def clear_the_way():
+    """Answers what a freeze leaves on screen: Android's own "Wait" question, and the app's report of it next start."""
+    for label in ("Wait", "Dismiss"):
+        tap(label, 1)
+
+
 def open_tab(tab):
     """A tap can put the visual on the whole screen, which hides the tab bar: Back brings the bar back."""
-    if tap(tab, 2):
-        return True
-    sh("input keyevent BACK")
-    time.sleep(2)
-    return tap(tab, 4)
+    for _ in range(4):
+        clear_the_way()
+        if tap(tab, 2):
+            return True
+        sh("input keyevent BACK")
+        time.sleep(4)
+        if pid() is None or PKG not in sh("dumpsys activity activities | grep -m1 topResumedActivity"):
+            sh(f"am start -W -n {ACTIVITY}", timeout=120)
+            time.sleep(4)
+    return False
 
 
 def pick_saver():
@@ -124,12 +135,20 @@ def pick_saver():
     return picked
 
 
+# The main thread asleep, waiting for its next message: whatever held it was over before Android took the stack.
+IDLE = re.compile(r"nativePollOnce")
+
 # The main thread handing a frame to Android's drawing thread and waiting for the GPU to take it.
-GPU_WAIT = re.compile(r"nSyncAndDrawFrame|syncAndDrawFrame|DrawFrameTask|HardwareRenderer\.n(?:Pause|SetSurface|Destroy|Stop)")
+GPU_WAIT = re.compile(r"HardwareRenderer\.n(?:SyncAndDrawFrame|Pause|SetStopped|SetSurface|Destroy)")
+
+
+def why(stack):
+    text = "\n".join(stack)
+    return "gpu" if GPU_WAIT.search(text) else "over" if IDLE.search(text) else "app"
 
 
 def main_stacks(out):
-    """The main thread's stack in every freeze trace Android wrote for the app, and whether it only waited for the GPU."""
+    """The main thread's stack in every freeze trace Android wrote for the app, and what it was doing."""
     adb("pull", "/data/anr", str(out), timeout=120)
     stacks = []
     for path in sorted((out / "anr").glob("*")):
@@ -138,7 +157,7 @@ def main_stacks(out):
                 continue
             main_thread = re.search(r'(?ms)^"main" .*?(?=^\s*$)', dump)
             stack = [line.strip() for line in main_thread.group(0).splitlines()] if main_thread else []
-            stacks.append({"file": path.name, "waitsForGpu": bool(GPU_WAIT.search("\n".join(stack))), "main": stack[:40]})
+            stacks.append({"file": path.name, "why": why(stack), "main": stack[:40]})
     return stacks
 
 
@@ -313,7 +332,7 @@ def main():
     # A headset's play key with the app gone: nothing can play during a call, nor once the saved song is
     # deleted, and Android kills an app that then never brings its player to the foreground.
     def play_key_with_app_gone(name):
-        sh(f"am kill {PKG}")
+        sh(f"kill -9 {pid()}" if rooted else f"am kill {PKG}")
         time.sleep(2)
         gone = pid() is None
         sh("input keyevent MEDIA_PLAY")
@@ -353,7 +372,7 @@ def main():
         time.sleep(1.5)
         sh(f"am start -W -n {ACTIVITY}", timeout=60)
         time.sleep(2)
-        tap(TABS[i % len(TABS)], 1)
+        open_tab(TABS[i % len(TABS)])
     sh("settings put global always_finish_activities 0")
     report["memory"] = memories
 
@@ -401,11 +420,12 @@ def main():
     # On an emulator the GPU is software and one frame can take seconds, so a main thread that only waits for it is
     # the emulator. On a phone it is a fault like any other, and so is any other freeze, or one with no stack to show why.
     emulator = "sdk" in report["device"]["ro.product.model"]
-    waits = [s for s in report["anrStacks"] if s["waitsForGpu"]]
-    if anr and not (emulator and waits and len(waits) == len(report["anrStacks"])):
-        problems.append(f"{len(anr)} ANR lines, {len(waits)} of {len(report['anrStacks'])} stacks waiting for the GPU")
+    kinds = [s["why"] for s in report["anrStacks"]]
+    seen = f"{kinds.count('gpu')} waiting for the GPU, {kinds.count('over')} over before Android looked, {kinds.count('app')} in other code"
+    if anr and not (emulator and "gpu" in kinds and "app" not in kinds):
+        problems.append(f"{len(anr)} ANR lines; stacks: {seen}")
     elif anr:
-        notes.append(f"{len(waits)} freezes on the emulator's software GPU, none in the app's own code")
+        notes.append(f"freezes on the emulator's software GPU: {seen}")
     if (last.get("activities") or 0) > 2:
         problems.append(f"{last['activities']} activities alive after {REBUILDS} rebuilds")
     if report["monkeyEvents"] < MONKEY_EVENTS:

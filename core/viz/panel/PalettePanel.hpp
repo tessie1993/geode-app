@@ -5,7 +5,7 @@
 
 #include "viz/params/Params.hpp"
 
-// Customize › Look's palette pages as the shell draws them: the stack card (Palettes), the palette list on
+// Customize › Colour's palette pages as the shell draws them: the stack card (Palettes), the palette list on
 // a style the stack does not draw, and Your colours' stop editor. Pure: no GL, no JNI.
 //
 // WHY native (owner 2026-11-12): how many stops a palette may hold, which stop a tap selects, what

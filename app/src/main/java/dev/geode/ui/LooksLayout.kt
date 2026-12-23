@@ -35,7 +35,8 @@ import dev.geode.ui.theme.LineIcon
 /**
  * Where the parts of Looks go. Upright: [header], the visual in a band under it, then [page]. Wider than tall with
  * room for both ([sideBySide]): the visual at the start, header and page beside it. With the options hidden the
- * visual has the whole screen.
+ * visual has the whole screen. Upright without [band], header and page have it all and the visual waits: a search's
+ * results need the height the keyboard leaves.
  *
  * One layout and not three, so [stage] stays the same composable through all of them: a gesture, the TV remote's
  * focus and a running recording go on as full screen opens or the phone turns.
@@ -47,6 +48,7 @@ internal fun LooksLayout(
     header: @Composable () -> Unit,
     page: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    band: Boolean = true,
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val side = optionsShown && sideBySide(maxWidth, maxHeight)
@@ -69,9 +71,14 @@ internal fun LooksLayout(
             }
             val panel = if (side) panelWidth(w.toDp()).roundToPx() else w
             val head = parts[1].measure(Constraints(minWidth = panel, maxWidth = panel, maxHeight = h))
-            val band = if (side) h else bandHeight(h.toDp()).roundToPx().coerceAtMost((h - head.height).coerceAtLeast(0))
-            val live = parts[0].measure(Constraints.fixed(if (side) w - panel else w, band))
-            val pageTop = if (side) head.height else head.height + band
+            val open =
+                when {
+                    side -> h
+                    band -> bandHeight(h.toDp()).roundToPx().coerceAtMost((h - head.height).coerceAtLeast(0))
+                    else -> 0
+                }
+            val live = parts[0].measure(Constraints.fixed(if (side) w - panel else w, open))
+            val pageTop = if (side) head.height else head.height + open
             val body = parts[2].measure(Constraints.fixed(panel, (h - pageTop).coerceAtLeast(0)))
             layout(w, h) {
                 live.placeRelative(0, if (side) 0 else head.height)
@@ -95,8 +102,8 @@ internal fun panelWidth(width: Dp): Dp = (width * PANEL_SHARE).coerceIn(PANEL_MI
 internal fun bandHeight(height: Dp): Dp = (height * BAND_SHARE).coerceIn(BAND_MIN, BAND_MAX)
 
 /**
- * What the band says over the visual: that this is the style on now, its name, whether it is a favourite, and the way
- * to full screen. Everything but the two buttons lets the touch through to the visual.
+ * What the band says over the visual: the style's name, one [line] about it ([BandLine]), whether it is a favourite,
+ * and the way to full screen. Everything but the two buttons lets the touch through to the visual.
  */
 @Composable
 internal fun OnNow(
@@ -105,6 +112,7 @@ internal fun OnNow(
     onFavourite: () -> Unit,
     onFullScreen: () -> Unit,
     modifier: Modifier = Modifier,
+    line: @Composable () -> Unit = { BandLine(stringResource(R.string.looks_on_now)) },
 ) {
     Box(Modifier.fillMaxSize()) {
         Box(
@@ -127,17 +135,13 @@ internal fun OnNow(
             ) {
                 Column(Modifier.weight(1f).padding(bottom = GeodeSpacing.XS).semantics(mergeDescendants = true) { }) {
                     Text(
-                        stringResource(R.string.looks_on_now),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
                         name,
                         style = MaterialTheme.typography.headlineSmall,
                         color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    line()
                 }
                 LineIconButton(
                     LineIcon.HEART,
@@ -149,6 +153,12 @@ internal fun OnNow(
             }
         }
     }
+}
+
+/** The small line under the band's name. */
+@Composable
+internal fun BandLine(text: String) {
+    Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
 }
 
 private val SIDE_MIN_WIDTH = 520.dp

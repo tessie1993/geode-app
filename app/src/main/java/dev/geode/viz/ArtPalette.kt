@@ -3,7 +3,7 @@ package dev.geode.viz
 import dev.geode.engine.bridge.PaletteNative
 
 /**
- * A cover's colours as a hue gradient, for Customize › Look's "Take the colours from the artwork" and the
+ * A cover's colours as a hue gradient, for Customize › Colour's "Take the colours from the artwork" and the
  * widget's glow. The reading is native (`core/viz/ArtPalette`); this only hands the pixels over.
  */
 object ArtPalette {

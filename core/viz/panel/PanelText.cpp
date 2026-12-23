@@ -49,7 +49,7 @@ constexpr Word kWords[] = {
     {"customize_label_value", 2},
     // Look's palette list on a style the stack does not draw.
     {"look_summary_custom", 0},
-    // Your colours (Customize › Look).
+    // Your colours (Customize › Colour).
     {"palette_stop", 3},
     {"palette_stop_add", 0},
     {"palette_stop_remove", 0},
@@ -60,7 +60,7 @@ constexpr Word kWords[] = {
     {"palette_none_yet", 0},
     {"palette_edit", 0},
     {"palette_delete", 0},
-    // The palette stack (Customize › Look › Palettes).
+    // The palette stack (Customize › Colour › Palettes).
     {"palette_stack_heading", 0},
     {"palette_stack_explainer", 0},
     {"palette_stack_add", 0},

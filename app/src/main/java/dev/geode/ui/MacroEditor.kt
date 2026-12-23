@@ -83,11 +83,11 @@ internal fun rememberMacroEditor(
 }
 
 /**
- * Customize › Quick knobs › Edit knobs: the macro bank's editor. A list of the knobs; a tap opens one
+ * Customize › Quick knobs › Make your own knobs: the macro bank's editor. A list of the knobs; a tap opens one
  * on its name, a Turn slider (so the edit shows on the visual behind the sheet while it is made) and
  * the params it moves, each with how far a full turn up and a full turn down push it, as a share of
  * the param's range (and in its own units), and the curve it follows. A knob's ⋮ moves, copies, resets or
- * deletes it, or takes it off screen into the library. New macros are made above, under the knobs ([AddMacroButton]).
+ * deletes it, or takes it off screen into the library. New knobs are made below ([AddKnobRow]).
  *
  * Everything offered is native's answer ([MacroStore.editor], core/viz/MacroBank's editorText): the
  * caps, which targets exist and reach [sceneId], whether a knob can be reset or removed, the curves.
@@ -626,8 +626,8 @@ private fun Note(text: String) {
 }
 
 /**
- * A target's label: the modulation pickers' own on the style in [LocalSceneId], else the Customize control that sets it
- * ([control], its control key, which is its name on screen), else its wire name.
+ * A target's label: the modulation pickers' own on the style in [LocalSceneId], else the words on the Customize control
+ * that sets it ([control], its key), else its wire name.
  */
 @Composable
 private fun targetLabel(
@@ -639,9 +639,16 @@ private fun targetLabel(
             .words("target")
             .firstOrNull { it.name == wire }
             ?.label
-            ?.ifEmpty { null } ?: control?.ifEmpty { null } ?: wire
+            ?.ifEmpty { null } ?: control?.ifEmpty { null }?.let(::controlLabel) ?: wire
     return targetName(LocalSceneId.current, wire, general)
 }
+
+/** What Customize calls the control named by [key]. */
+private fun controlLabel(key: String): String =
+    ModCatalog
+        .words("control")
+        .firstOrNull { it.name == key }
+        ?.label ?: key
 
 private const val NO_KNOB = -1
 private const val UNITS_EPSILON = 1e-6f
@@ -655,9 +662,9 @@ private const val STEP_DOWN = "\u2212"
 private const val STEP_UP = "+"
 
 /**
- * "Add macro" (+): a menu of New macro, an empty knob as a draft, then its editor ([MacroDraftDialog]) to fill it
+ * "Add knob" (+): a menu of New knob, an empty knob as a draft, then its editor ([MacroDraftDialog]) to fill it
  * by hand or with Random and save it under a name, and the knobs in the bank's library (the built-in ones taken
- * off screen and the user's), a tap putting one back. New macro is the knob editor's and follows [allowed]; putting
+ * off screen and the user's), a tap putting one back. New knob is the knob editor's and follows [allowed]; putting
  * a knob back is free, so a knob taken off screen can always come back. Each place that offers it shows its own
  * dialog only for the draft it made, so the drawer and Customize never both open one.
  */
@@ -803,7 +810,7 @@ private fun MacroDraftDialog(
 /**
  * A saved knob's editor as a popup, opened by a long press on the knob (or its TalkBack action): rename,
  * Random, its links with their range and curve, and Delete (Reset for a built-in knob). Edits are live and
- * saved as they are made, like Edit knobs.
+ * saved as they are made, like Make your own knobs.
  */
 @Composable
 internal fun KnobEditorDialog(

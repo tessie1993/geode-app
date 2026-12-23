@@ -210,7 +210,8 @@ internal fun UnderlineTabs(
 
 /**
  * One row of choices as small keys that scrolls sideways edge to edge: the chosen one is lit in the accent. A new
- * choice made elsewhere scrolls itself into view. [margin] is where the first one starts.
+ * choice made elsewhere scrolls itself into view. [margin] is where the first one starts; [cellModifier] marks one
+ * choice for the tour.
  */
 @Composable
 internal fun ChoiceStrip(
@@ -220,6 +221,7 @@ internal fun ChoiceStrip(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     margin: Dp = ScreenMargin,
+    cellModifier: (Int) -> Modifier = { Modifier },
 ) {
     val state = rememberLazyListState(initialFirstVisibleItemIndex = (selected - 1).coerceAtLeast(0))
     LaunchedEffect(selected) {
@@ -234,7 +236,7 @@ internal fun ChoiceStrip(
         contentPadding = PaddingValues(horizontal = margin),
         horizontalArrangement = Arrangement.spacedBy(CELL_GAP),
     ) {
-        itemsIndexed(labels) { i, label -> ChoiceCell(label, i == selected, enabled) { onSelect(i) } }
+        itemsIndexed(labels) { i, label -> ChoiceCell(label, i == selected, enabled, cellModifier(i)) { onSelect(i) } }
     }
 }
 
@@ -266,7 +268,7 @@ internal fun ChoiceRow(
             verticalArrangement = Arrangement.spacedBy(ROW_CELL_GAP),
         ) {
             val tight = labels.size > ROOMY_CHOICES
-            labels.forEachIndexed { i, label -> ChoiceCell(label, i == selected, enabled, tight) { onSelect(i) } }
+            labels.forEachIndexed { i, label -> ChoiceCell(label, i == selected, enabled, tight = tight) { onSelect(i) } }
         }
     }
 }
@@ -276,13 +278,14 @@ private fun ChoiceCell(
     label: String,
     selected: Boolean,
     enabled: Boolean,
+    modifier: Modifier = Modifier,
     tight: Boolean = false,
     onClick: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val view = LocalView.current
     Box(
-        Modifier
+        modifier
             .litPanel(MaterialTheme.shapes.small, lit = selected)
             .selectable(selected = selected, enabled = enabled, role = Role.RadioButton) {
                 view.performStoneHaptic(StoneHapticCue.TAP)

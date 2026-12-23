@@ -13,6 +13,7 @@
 
 #include "api/geode_modulation_api.h"
 #include "viz/modulation/ModCatalog.hpp"
+#include "viz/panel/CustomizeControls.hpp"
 #include "viz/frame/ExtraEffects.hpp"
 #include "viz/modulation/ModDocument.hpp"
 #include "viz/modulation/ModTargets.hpp"
@@ -375,7 +376,7 @@ void styleKnobTargets() {
     for (int k = 0; k < 6; ++k) {
         const auto t = static_cast<LfoTarget>(modtable::kLegacyCount + k);
         check(std::string(modcatalog::targetLabel(t)) == labels[k], std::string("a knob target reads ") + labels[k]);
-        check(hasLine(modcatalog::text(), "target|" + std::to_string(83 + k) + "|" + modtargets::name(t) + "|" + labels[k]),
+        check(hasLine(modcatalog::text(), "target|" + std::to_string(83 + k) + "|" + modtargets::name(t) + "|" + labels[k] + "|" + (labels[k] + sizeof("Style · ") - 1)),
               std::string("the catalog's target row carries ") + labels[k]);
     }
     check(std::string(modcatalog::targetLabel(LfoTarget::Life)) == "Life", "a target outside the Style section keeps its label");
@@ -409,9 +410,30 @@ bool hasLine(const std::string& text, const std::string& line) {
     return text.rfind(line + "\n", 0) == 0 || text.find("\n" + line + "\n") != std::string::npos;
 }
 
+// A picker calls a target what Customize calls the control that writes its field, and files it by that control's key.
+void targetsReadAsTheirControls() {
+    for (int i = 1; i < modtargets::kTargetCount; ++i) {
+        const auto t = static_cast<LfoTarget>(i);
+        const std::string label = modcatalog::targetLabel(t);
+        const std::string name = modtargets::name(t);
+        if (name.rfind("RETIRED", 0) == 0) {
+            check(label.empty() && std::string(modcatalog::targetControl(t)).empty(), name + " reads as nothing");
+            continue;
+        }
+        check(!label.empty(), name + " has a label");
+        const int slot = modtable::slotOf(i);
+        const auto* control = slot == modtable::kNoSlot
+                                  ? nullptr
+                                  : customize::controlOfField(SceneParams::spec(static_cast<ParamSlot>(slot)).name);
+        if (!control) continue;
+        check(std::string(modcatalog::targetControl(t)) == control->key, name + " is filed by its control");
+        if (label.rfind("Style · ", 0) != 0) check(label == customize::labelOf(*control), name + " reads as Customize does");
+    }
+}
+
 void catalog() {
     const std::string& text = modcatalog::text();
-    check(text.rfind("catalog|1\n", 0) == 0, "the catalog opens with its version");
+    check(text.rfind("catalog|2\n", 0) == 0, "the catalog opens with its version");
     for (const char* line : {
              "count|waves|3",
              "count|envelopes|2",
@@ -423,9 +445,13 @@ void catalog() {
              "beats|0|0|Free",
              "beats|1|1|1 beat",
              "beats|6|32|32 beats",
-             "target|0|NONE|None",
-             "target|5|RETIRED_5|",
-             "target|15|COLOR_SHIFT|Hue shift",
+             "target|0|NONE|None|",
+             "target|5|RETIRED_5||",
+             "target|15|COLOR_SHIFT|Colour shift|Hue shift",
+             "target|16|PALETTE_MIX|Palette 2 amount|Palette",
+             "target|69|LAYER_MIX|Layer mix|",
+             "control|0|Palette|Palette",
+             "control|3|Bloom|Glow",
              "source|0|LFO|Steady wave|0",
              "source|1|BASS|Bass band|1",
              "source|8|STEREO_PAN|L/R movement|0",
@@ -541,6 +567,7 @@ int main(int argc, char** argv) {
     reactionEdits();
     pickers();
     styleKnobTargets();
+    targetsReadAsTheirControls();
     catalog();
     momentRows(argc > 1 ? argv[1] : "core/tests/mod_catalog_music.txt");
     abi();

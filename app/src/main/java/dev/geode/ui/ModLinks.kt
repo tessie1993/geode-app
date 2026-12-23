@@ -102,7 +102,7 @@ internal fun ModMark(dest: Int?) {
     )
 }
 
-/** Slider ⋮ › Modulate this: pick an LFO or an envelope to move [dest]. */
+/** Slider ⋮ › Move automatically: pick an LFO or an envelope to move [dest]. */
 @Composable
 internal fun ModulateDialog(
     name: String,

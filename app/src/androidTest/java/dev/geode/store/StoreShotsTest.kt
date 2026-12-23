@@ -61,12 +61,12 @@ class StoreShotsTest {
     fun styles() = visualsPage(STYLES)
 
     @Test
-    @StoreShot(index = 3, name = "visual-bulb", styleId = BULB)
-    fun visualBulb() = visualAlone()
+    @StoreShot(index = 3, name = "visual-glass-orb", styleId = GLASS_ORB)
+    fun visualGlassOrb() = visualAlone()
 
     /** Customize: the categories a look is shaped with. */
     @Test
-    @StoreShot(index = 4, name = "customize", styleId = TERRAIN)
+    @StoreShot(index = 4, name = "customize", styleId = ARBOR)
     fun customize() = visualsPage(CUSTOMIZE)
 
     @Test
@@ -75,7 +75,7 @@ class StoreShotsTest {
 
     /** The music player, a track playing. */
     @Test
-    @StoreShot(index = 6, name = "player")
+    @StoreShot(index = 6, name = "player", director = true)
     fun player() {
         compose.awaitEmptyPlayer()
         stage.playGroove()
@@ -98,7 +98,7 @@ class StoreShotsTest {
 
     /** Presets: the saved and bundled looks. */
     @Test
-    @StoreShot(index = 8, name = "presets", styleId = BULB)
+    @StoreShot(index = 8, name = "presets", styleId = CHRYSANTHEMUM)
     fun presets() = visualsPage(PRESETS)
 
     private fun visualAlone() {
@@ -130,7 +130,9 @@ class StoreShotsTest {
 
         // Family openers, the free style of each family (core/viz/Catalogue, pro/FreeTier).
         const val TERRAIN = "terra_ridge"
-        const val BULB = "bulb_classic"
+        const val GLASS_ORB = "glass_orb"
+        const val ARBOR = "arbor_grove"
+        const val CHRYSANTHEMUM = "chrys_bloom"
 
         const val PAGE_SETTLE_MS = 2_000L
     }

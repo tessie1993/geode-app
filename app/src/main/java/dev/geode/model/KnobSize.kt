@@ -1,6 +1,6 @@
 package dev.geode.model
 
-/** How big Quick knobs' dials are drawn (Settings › Look › Layout), in the drawer and in Customize. [LARGE] is the size they first shipped at. */
+/** How big Quick knobs' dials are drawn (Settings › Appearance › Layout), in the drawer and in Customize. [LARGE] is the size they first shipped at. */
 enum class KnobSize {
     SMALL,
     MEDIUM,

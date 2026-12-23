@@ -1,7 +1,7 @@
 package dev.geode.model
 
 /**
- * What a tap on a track in Library does (Settings › Preferences › Library). [PLAY_LIST] is the tap
+ * What a tap on a track in Library does (Settings › Watermark & buttons › Library). [PLAY_LIST] is the tap
  * as it was before the choice existed: the track plays, and the list it was tapped in becomes the
  * queue. The ⋮ menu still offers every other way, whatever is chosen here.
  *

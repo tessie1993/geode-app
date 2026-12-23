@@ -277,7 +277,7 @@ class PlayerSession internal constructor(
 
     private val recordPrefs = dev.geode.data.RecordPrefsStore(prefsFiles.general)
 
-    /** Settings › Preferences › Watermark; the provider folds it into [renderLimits]. */
+    /** Settings › Watermark & buttons › Watermark; the provider folds it into [renderLimits]. */
     internal val watermarkPrefs: dev.geode.data.WatermarkPrefsRepository =
         PrefsSettingsRepository(prefsFiles.general, dev.geode.data.WatermarkPrefsCodec, storeScope)
     private val exportPrefs = dev.geode.data.ExportPrefsStore(prefsFiles.general)

@@ -23,7 +23,7 @@ enum class CornerStyle(
 
 /**
  * The app's own look and shell: what every screen draws with, how long the full-screen
- * controls stay, picture-in-picture and interface sounds, and Settings › Preferences' small choices for Library,
+ * controls stay, picture-in-picture and interface sounds, and Settings › Watermark & buttons' small choices for Library,
  * the players and the visual's icons (#1009, PR 5; was part of `GuiPrefs`).
  */
 data class GeneralSettings(
@@ -59,23 +59,23 @@ data class GeneralSettings(
     val showTimeLeft: Boolean = false,
     val screenRotation: ScreenRotation = ScreenRotation.FOLLOW,
     val knobSize: KnobSize = KnobSize.SMALL,
-    /** Settings › Preferences › Library: the page Library opens on. */
+    /** Settings › Watermark & buttons › Library: the page Library opens on. */
     val libraryStartTab: LibraryStartTab = LibraryStartTab.HOME,
     /**
-     * Settings › Preferences › Library: the order Library opens in, by `LibrarySort`'s name (that
+     * Settings › Watermark & buttons › Library: the order Library opens in, by `LibrarySort`'s name (that
      * enum is the screen's, and `data` may not name `ui`). Empty or unknown is the first order,
      * Title. A sort picked in Library itself still holds for the rest of the visit.
      */
     val librarySort: String = "",
-    /** Settings › Preferences › Library: what a tap on a track does. */
+    /** Settings › Watermark & buttons › Library: what a tap on a track does. */
     val trackTap: TrackTap = TrackTap.PLAY_LIST,
-    /** Settings › Preferences › Player: the A–B loop button under the Player's seek bar. */
+    /** Settings › Watermark & buttons › Player: the A–B loop button under the Player's seek bar. */
     val showAbLoop: Boolean = true,
-    /** Settings › Preferences › Player: a previous button on the mini player, beside play and next. */
+    /** Settings › Watermark & buttons › Player: a previous button on the mini player, beside play and next. */
     val miniPlayerPrevious: Boolean = false,
-    /** Settings › Preferences › Visuals: ‹ › at the sides of the visual (the sideways swipe still steps). */
+    /** Settings › Watermark & buttons › Visuals: ‹ › at the sides of the visual (the sideways swipe still steps). */
     val stageArrows: Boolean = true,
-    /** Settings › Preferences › Visuals: the Record icon on the visual (the hold still records; a running take keeps its stop). */
+    /** Settings › Watermark & buttons › Visuals: the Record icon on the visual (the hold still records; a running take keeps its stop). */
     val stageRecord: Boolean = true,
 ) {
     companion object {

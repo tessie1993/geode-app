@@ -1336,7 +1336,7 @@ GEODE_API int             geode_encoder_attempts(int requested_fps, int bit_rate
 typedef struct geode_export_pass geode_export_pass;
 GEODE_API const char*         geode_export_pass_error(const geode_export_pass*);   /* "" when clean or NULL */
 GEODE_API void                geode_export_pass_destroy(geode_export_pass*);
-/* Watermark placement (Settings › Preferences) and corner, and what the frames are (`use`). */
+/* Watermark placement (Settings › Watermark & buttons) and corner, and what the frames are (`use`). */
 #define GEODE_WATERMARK_NONE 0
 #define GEODE_WATERMARK_TILED 1
 #define GEODE_WATERMARK_CORNER 2

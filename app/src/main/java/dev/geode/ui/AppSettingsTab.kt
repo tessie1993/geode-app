@@ -50,7 +50,7 @@ import dev.geode.ui.theme.edgeFade
  * Settings' fifteen tabs, in the order the list shows them (owner, 2026-11-11, after a survey of
  * Poweramp, Symfonium and VJ apps' settings): how often people reach for each in
  * a music player and visualizer, playback and sound first, the look and the app's own housekeeping
- * last. Preferences, just before housekeeping, is the home of small choices that fit no other tab
+ * last. Watermark & buttons, just before housekeeping, is the home of small choices that fit no other tab
  * (the watermark first; owner, 2026-11-11), then how Library, the Player and the visual's icons
  * behave. Each tab's page is [basics] (always open) and [sections] that drop open below it.
  *
@@ -178,7 +178,7 @@ enum class SettingsGroupKey(
         /**
          * The ten groups before the regroup (2026-11-11), by the tab most of their rows went to:
          * Behaviour's own rows split four ways, so it opens on Gestures & controls, the half of it
-         * named in its title; Visuals opens on Visual playback; Tutorials and Backup became one tab.
+         * named in its title; Visuals opens on Auto Director & timer; Tutorials and Backup became one tab.
          * Wallpaper & screen saver (and the Screen saver tab that followed) is gone: it opens on Displays.
          */
         private val FORMER_GROUPS =

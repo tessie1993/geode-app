@@ -59,7 +59,7 @@ import dev.geode.ui.theme.LineIconArt
 import dev.geode.ui.theme.TABULAR_FIGURES
 
 /**
- * Settings › Preferences › Library's tap on a track, provided once by [LibraryScreen]: the rows sit
+ * Settings › Watermark & buttons › Library's tap on a track, provided once by [LibraryScreen]: the rows sit
  * four lists deep (tracks, an album or artist, search, favourites), and none of the lists between
  * has any other use for it.
  */
@@ -72,7 +72,7 @@ internal fun rememberPlayingUri(viewModel: PlayerViewModel): State<String?> {
     return remember(state) { derivedStateOf { state.value.trackUri } }
 }
 
-/** A tap on [track] as Settings › Preferences › Library says; with nothing loaded every choice plays. */
+/** A tap on [track] as Settings › Watermark & buttons › Library says; with nothing loaded every choice plays. */
 private fun PlayerViewModel.tapTrack(
     tap: TrackTap,
     track: DeviceTrack,

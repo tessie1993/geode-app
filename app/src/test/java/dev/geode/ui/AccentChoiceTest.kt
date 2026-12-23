@@ -8,7 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** Settings › Look's own accents: what the user picks is what the theme draws, and only while the accent is theirs. */
+/** Settings › Appearance's own accents: what the user picks is what the theme draws, and only while the accent is theirs. */
 class AccentChoiceTest {
     private val visual = Color(0xFF00FF88)
     private val own = AccentChoice.CHOICES.last().argb

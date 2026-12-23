@@ -105,7 +105,7 @@ We can only do this with testers on our licence list, who are not charged.
 
 - Add the BeatRealms **widget** to your home screen, or the **tile** to Quick Settings.
 - While a song plays in Visuals, go to the home screen: the visual should shrink into a small window.
-- Turn on **Live input** or **Visualize other apps** (Settings › Sound reaction). Android asks for
+- Turn on **Live input** or **Visualize other apps** (Settings › Mic & other apps). Android asks for
   permission first.
 - Use your usual headphones, Bluetooth speaker or car.
 - If you use large text or TalkBack, tell us how the app works with it.

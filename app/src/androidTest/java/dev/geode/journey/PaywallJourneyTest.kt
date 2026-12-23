@@ -7,6 +7,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
+import dagger.hilt.android.testing.HiltAndroidRule
+import dagger.hilt.android.testing.HiltAndroidTest
 import dev.geode.BuildConfig
 import dev.geode.ui.GeodeGameActivity
 import org.junit.Assume.assumeTrue
@@ -22,12 +24,14 @@ import org.junit.runner.RunWith
  * unlocks the style so the next tap goes straight through.
  */
 @LargeTest
+@HiltAndroidTest
 @RunWith(AndroidJUnit4::class)
 class PaywallJourneyTest {
+    private val hilt = HiltAndroidRule(this)
     private val compose = createAndroidComposeRule<GeodeGameActivity>()
 
     @get:Rule
-    val rules: RuleChain = RuleChain.outerRule(Onboarded()).around(compose)
+    val rules: RuleChain = RuleChain.outerRule(hilt).around(Onboarded()).around(compose)
 
     private val stylesTitle = hasText("Every visual style, unlocked")
 

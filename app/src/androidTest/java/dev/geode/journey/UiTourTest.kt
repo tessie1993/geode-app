@@ -22,6 +22,8 @@ import androidx.media3.session.MediaBrowser
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
 import androidx.test.platform.app.InstrumentationRegistry
+import dagger.hilt.android.testing.HiltAndroidRule
+import dagger.hilt.android.testing.HiltAndroidTest
 import dev.geode.ui.GeodeGameActivity
 import org.junit.After
 import org.junit.Rule
@@ -52,8 +54,10 @@ import java.util.concurrent.TimeUnit
  * and its row says so: that is a TalkBack finding in its own right.
  */
 @LargeTest
+@HiltAndroidTest
 @RunWith(AndroidJUnit4::class)
 class UiTourTest {
+    private val hilt = HiltAndroidRule(this)
     private val setup = TourSetup()
     private val compose = createAndroidComposeRule<GeodeGameActivity>()
 
@@ -71,7 +75,12 @@ class UiTourTest {
             .build()
 
     @get:Rule
-    val rules: RuleChain = RuleChain.outerRule(setup).around(limit).around(compose)
+    val rules: RuleChain =
+        RuleChain
+            .outerRule(hilt)
+            .around(setup)
+            .around(limit)
+            .around(compose)
 
     private val tour by lazy { UiTour(compose, setup) }
     private var browser: MediaBrowser? = null

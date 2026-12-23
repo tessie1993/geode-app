@@ -11,6 +11,8 @@ import androidx.media3.session.MediaBrowser
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
 import com.google.common.truth.Truth.assertThat
+import dagger.hilt.android.testing.HiltAndroidRule
+import dagger.hilt.android.testing.HiltAndroidTest
 import dev.geode.data.FavouritesStore
 import dev.geode.data.GeodePrefsFiles
 import dev.geode.ui.GeodeGameActivity
@@ -26,12 +28,14 @@ import org.junit.runner.RunWith
  * drives the same process-wide player either way.
  */
 @LargeTest
+@HiltAndroidTest
 @RunWith(AndroidJUnit4::class)
 class PlayerJourneyTest {
+    private val hilt = HiltAndroidRule(this)
     private val compose = createAndroidComposeRule<GeodeGameActivity>()
 
     @get:Rule
-    val rules: RuleChain = RuleChain.outerRule(Onboarded()).around(compose)
+    val rules: RuleChain = RuleChain.outerRule(hilt).around(Onboarded()).around(compose)
 
     private var browser: MediaBrowser? = null
 

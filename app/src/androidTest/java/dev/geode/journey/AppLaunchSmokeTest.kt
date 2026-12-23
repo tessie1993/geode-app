@@ -4,6 +4,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
+import dagger.hilt.android.testing.HiltAndroidRule
+import dagger.hilt.android.testing.HiltAndroidTest
 import dev.geode.ui.GeodeGameActivity
 import org.junit.Rule
 import org.junit.Test
@@ -15,13 +17,15 @@ import org.junit.runner.RunWith
  * crash or an onboarding step that can no longer be left.
  */
 @LargeTest
+@HiltAndroidTest
 @RunWith(AndroidJUnit4::class)
 class AppLaunchSmokeTest {
+    private val hilt = HiltAndroidRule(this)
     private val compose = createAndroidComposeRule<GeodeGameActivity>()
 
     /** Only the boot animation is skipped: the onboarding itself is what this test walks. */
     @get:Rule
-    val rules: RuleChain = RuleChain.outerRule(Onboarded(skipOnboarding = false)).around(compose)
+    val rules: RuleChain = RuleChain.outerRule(hilt).around(Onboarded(skipOnboarding = false)).around(compose)
 
     @Test
     fun freshInstallReachesThePlayer() {

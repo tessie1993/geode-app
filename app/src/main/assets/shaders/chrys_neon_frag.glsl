@@ -168,9 +168,9 @@ void web(Web w, vec3 ro, vec3 rd, float px, int most) {
                 gBare *= 1.0 - al;
                 // The cords themselves.
                 vec3 hot = mix(lit, vec3(1.0), 0.12);
-                gGlow += fog * gWire * hot * core * (0.22 + 0.5 * big + 1.1 * note + 1.2 * ring);
+                gGlow += fog * gWire * hot * core * (0.22 + 0.5 * big + 0.9 * note + 1.0 * ring);
                 gGlow += fog * gWire * lit * halo * (0.05 + 0.10 * big + 0.3 * note + 0.5 * ring);
-                gGlow += fog * gWire * mix(other, vec3(1.0), 0.4) * (0.25 + 0.9 * gHat) * halo * smoothstep(0.03, 0.0, rim);
+                gGlow += fog * gWire * mix(other, vec3(1.0), 0.4) * (0.30 + 0.6 * gHat) * halo * smoothstep(0.03, 0.0, rim);
             }
         }
         g1 = g; P1 = P; Q1 = Q;
@@ -181,7 +181,7 @@ void web(Web w, vec3 ro, vec3 rd, float px, int most) {
 
 /** Under the webs lies one more surface, inlaid with roses inside roses, each drawn round the last, for ever. */
 vec3 inlay(vec2 q, float foot, float K) {
-    vec3 col = vec3(0.0);
+    vec3 col = ink(0.62) * (0.035 + 0.30 * exp(-2.5 * length(q)));
     float lr = log(length(q) + 1e-4), an = atan(q.y, q.x);
     float turn = 0.0;
     for (int i = 0; i < 4; i++) {
@@ -191,7 +191,7 @@ vec3 inlay(vec2 q, float foot, float K) {
         float v = lr * (0.9 * two) + turn * (1.0 + 0.25 * float(i)) - 0.16 * gRun;
         float w = abs(fract(v) - 0.5) * 2.0;
         float f = foot * two * (2.2 + K * 0.4) / (length(q) + 1e-4);
-        col += ink(0.55 + 0.09 * float(i) + 0.10 * w) * (0.10 * w * w + (0.34 - 0.09 * float(i)) * smoothstep(1.0 - min(0.03 * two, 6.0 * f) - 2.0 * f, 1.0, w)) * (1.0 - smoothstep(0.05, 0.28, f));
+        col += ink(0.55 + 0.09 * float(i) + 0.10 * w) * (0.10 * w * w + (0.34 - 0.09 * float(i)) * smoothstep(1.0 - min(0.03 * two, 2.5 * f) - 2.0 * f, 1.0, w)) * (1.0 - smoothstep(0.05, 0.28, f));
     }
     // Two families of spirals weave a net over them.
     float net = 0.0, f = foot * 4.0 / (length(q) + 1e-4);
@@ -226,23 +226,24 @@ void main() {
         c = mix(c, c * c * (3.0 - 2.0 * c), 0.7);
         gInk[i] = mix(c, pal(t + tone), mix(0.25, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
     }
+    float beat = 2.0 * k0 + 4.0 * max(k0 - 0.5, 0.0);    // 1 as designed, 4 at the end of the slider
     gFine = 2.0 * k1 + uFractal;
     gSilk = 0.72 * (1.0 - 0.8 * smoothstep(0.5, 0.0, k3)) + 0.25 * smoothstep(0.5, 1.0, k3) + 0.3 * uFrontLayer;
     gWire = 1.0 + 0.8 * smoothstep(0.5, 0.0, k3) - 0.65 * smoothstep(0.5, 1.0, k3);
-    gWire /= 1.0 + 0.2 * held * climb;
+    gWire *= (1.0 + 0.4 * (beat - 1.0) * step(1.0, beat) * (bass - 0.4)) / (1.0 + 0.2 * held * climb);
     gRing = 1.7 - 3.6 * kick;
-    gRingOn = 2.0 * k0 * smoothstep(0.02, 0.4, kick);
+    gRingOn = (1.0 - 0.4 * open_) * beat * smoothstep(0.02, 0.5, kick);
     gRun = 0.5 * mt;
 
     const float STEP = 0.56;                        // from one web to the next one in
     float yaw = 0.16 * mt, el = 0.84 + 0.24 * sin(1.1 * bars);
     el = mix(el, 1.30, held * smoothstep(0.0, 4.0, climb));
-    el = mix(el, 1.34 + 0.16 * sin(1.7 * bars), open_);
+    el = mix(el, 1.45 + 0.07 * sin(1.7 * bars), open_);
     float dist = mix(mix(2.1, 2.5, held), 1.9, open_) * (1.0 - 0.5 * (k5 - 0.5));
     float flat_ = held * smoothstep(0.0, 4.0, climb);
     float cone = mix(-0.46 + 0.16 * sin(0.8 * bars), 0.0, flat_);
     cone = mix(cone, 1.9, open_) + (k5 - 0.5) * (0.9 + 0.8 * open_);
-    cone *= 1.0 + (0.45 - 0.25 * open_) * k0 * (bass - 0.45);
+    cone *= 1.0 + (0.20 - 0.10 * open_) * beat * (bass - 0.45);
     vec3 fw = -vec3(sin(yaw) * cos(el), cos(yaw) * cos(el), sin(el));
     vec3 rt = normalize(cross(fw, vec3(0.0, 0.0, 1.0)));
     vec3 up = cross(rt, fw);
@@ -280,9 +281,9 @@ void main() {
         w.petals = floor(count) + vec2(0.0, 1.0);
         w.blend = smoothstep(0.0, 1.0, fract(count));
         w.stride = mix(2.0, 1.35, open_) + (0.25 + 0.9 * k2) * mix(1.0, 0.75, open_) * sin(0.7 * bars + 0.8 * at)
-                 + 1.6 * (k2 - 0.5) + 0.6 * uMorph + (0.05 + 0.20 * k0) * (1.0 - 0.6 * open_) * snare + 0.05 * (mids - 0.5);
+                 + 1.6 * (k2 - 0.5) + 0.6 * uMorph + (0.15 * beat) * (1.0 - 0.6 * open_) * snare + 0.05 * (mids - 0.5);
         w.deep = 0.70 + 0.18 * sin(0.8 * bars + 0.5 * at) + 0.3 * (k4 - 0.5);
-        w.wave = 0.11 * (1.0 + 1.8 * k0 * (bass - 0.4)) + 0.2 * uWarp;
+        w.wave = 0.11 * (1.0 + 0.65 * beat * (bass - 0.4)) + 0.2 * uWarp;
         w.turn = 2.4 * J + (0.10 + 0.5 * uTurbulence) * sin(0.4 * mt + 0.7 * at);
         w.size = 5.0 * pow(STEP, at);
         w.low = cone * w.size;
@@ -325,7 +326,7 @@ void main() {
     gGlow /= 1.0 + 0.75 * max(gGlow.r, max(gGlow.g, gGlow.b));
     vec3 film = gFilm.rgb / max(gFilm.a, 1e-5);
     vec3 col = mix(film, back, gBare) + gGlow;
-    col += (ink(0.13 * (go + 6.5)) * 0.9 * exp(-14.0 * off) + ink(0.13 * (go + 5.0)) * 0.16 * exp(-4.0 * off)) * (0.5 + bass);
+    col += (ink(0.13 * (go + 6.5)) * 0.9 * exp(-14.0 * off) + ink(0.13 * (go + 5.0)) * 0.16 * exp(-4.0 * off)) * (0.7 + 0.5 * bass);
     col *= 0.6 + 0.4 * clamp(uIntensity, 0.0, 2.0);
     // A soft shoulder: light gathers and never clips.
     col = max(col, 0.0) * 1.35;

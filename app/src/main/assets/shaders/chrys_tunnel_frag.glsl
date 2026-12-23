@@ -46,7 +46,7 @@ out vec4 fragColor;
 // Written from the mathematics; no code was taken from any published shader.
 
 #define CT_TAU 6.2831853
-#define CT_STEPS 60
+#define CT_STEPS 96
 #define CT_INKS 24
 #define CT_ITER 10
 
@@ -171,18 +171,19 @@ void main() {
     }
     gLogFix = clog(gFix);
     gArms = 5.0;
+    float beat = 2.0 * k0 + 4.0 * max(k0 - 0.5, 0.0);    // 1 as designed, 4 at the end of the slider
     gFine = 2.0 * k1;
     gLast = 0.25 + 1.6 * k1 + 1.5 * uFractal;
     gRing = 1.0 - 4.0 * (1.0 - kick);
-    gRingOn = 1.6 * k0 * smoothstep(0.02, 0.4, kick);
-    gEdge = 1.6 - 3.2 * (k4 - 0.5) * (k4 < 0.5 ? 0.9 : 0.45) + 0.6 * snare * (0.3 + k0) - 0.6 * uSpawn;
+    gRingOn = 0.8 * beat * smoothstep(0.02, 0.4, kick);
+    gEdge = 1.6 - 3.2 * (k4 - 0.5) * (k4 < 0.5 ? 0.9 : 0.45) + 0.5 * snare * beat - 0.6 * uSpawn;
     gOpen = mix(4.0, 3.6 - 0.65 * climb, held);
     gOpen = mix(gOpen, -0.55 + 0.25 * sin(0.8 * bars), open_);
     gOpen += (3.0 - 3.6 * open_) * (0.5 - k5) * (k5 < 0.5 ? 1.6 : 1.0) * (1.0 - 0.5 * held * smoothstep(1.0, 4.0, climb));
-    gOpen *= 1.0 - 0.30 * k0 * (bass - 0.45);
+    gOpen *= 1.0 - 0.15 * beat * (bass - 0.45);
     gFar = sqrt(1.0 + gOpen * gOpen);
     gDeep = max(gOpen * 1.0, 2.0);
-    gRelief = mix(0.32, 0.20, open_) * (1.0 + 0.6 * uFrontLayer) * (1.0 + 1.5 * k0 * (bass - 0.4));
+    gRelief = mix(0.32, 0.20, open_) * (1.0 + 0.6 * uFrontLayer) * (1.0 + 0.75 * min(beat, 2.5) * (bass - 0.4));
     gSwirl = 2.4 * (k2 - 0.5) * abs(k2 - 0.5) + 0.10 * (mids - 0.5) * (0.3 + 1.4 * k2) - open_ * (0.45 + 0.35 * sin(1.1 * bars));
     gBend = (0.10 + 0.30 * clamp(uWarp + 0.5 * uTurbulence, 0.0, 1.5)) * (1.0 - open_);
     gBendAt = 0.35 * bt;
@@ -197,7 +198,7 @@ void main() {
     float px = 2.0 / (uResolution.y * max(uCamFocal * 0.8, 0.2));
 
     gGo = 0.08 * bt + 0.14 * (SND_BAR_COUNT + SND_BAR_PHASE);
-    int most = int(clamp(uSteps * 0.6, 24.0, float(CT_STEPS)));
+    int most = int(clamp(uSteps, 32.0, float(CT_STEPS)));
     float t = 0.05;
     vec3 col = vec3(0.0);
     Bed b;
@@ -220,7 +221,7 @@ void main() {
         } else d -= 0.8 * top;
         if (d < 0.6 * px * t + 0.0005 || i >= most) { hit = true; break; }
         if (t > 30.0) break;
-        t += d * 0.62;
+        t += d * 0.40;
     }
     float sky = 0.0;
     if (!hit) {

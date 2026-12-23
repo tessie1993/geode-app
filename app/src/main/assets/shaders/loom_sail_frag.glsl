@@ -255,6 +255,10 @@ void sail(int w, float one, float n, float set, vec3 ro, vec3 rd) {
         vec3 m0 = A + 0.5 * eu + lo * (ev + 0.5 * tw), m2 = A + 0.5 * eu + hi * (ev + 0.5 * tw);
         vec3 m1 = A + hi * (eu + 0.5 * tw) + 0.5 * ev, m3 = A + lo * (eu + 0.5 * tw) + 0.5 * ev;
         A = m0 + up; B = m1 - up; C = m2 + up; D = m3 - up;
+        // Where the ray misses the ball round the smaller one, it misses all that hangs in it.
+        vec3 cm = 0.25 * (A + B + C + D) - ro;
+        float cr = max(max(dot(A - ro - cm, A - ro - cm), dot(B - ro - cm, B - ro - cm)), max(dot(C - ro - cm, C - ro - cm), dot(D - ro - cm, D - ro - cm))), ca = dot(cm, rd);
+        if (dot(cm, cm) - ca * ca > 1.1 * cr) break;
     }
 }
 
@@ -351,10 +355,12 @@ void main() {
         set = max(set, gStar);
         if (set < 0.02 || (uSteps < 72.0 && w > 6)) continue;
         if (w > 0 && gStar < 0.001) {
-            // A ship is passed by at once where the ray goes wide of its mast.
+            // A ship is passed by at once where the ray goes wide of its mast, or over its head.
             float fw_ = float(w), aim = 2.39996 * fw_ + 0.4, far = (3.6 + 1.5 * fw_) * gNear;
             vec2 q = far * vec2(cos(aim), sin(aim)) - ro.xz;
-            if (abs(q.x * flatRd.y - q.y * flatRd.x) > 2.2 * gBroad * gBroad * (1.55 + 0.17 * fw_) || dot(q, flatRd) < -4.0) continue;
+            float size_ = gBroad * gBroad * (1.55 + 0.17 * fw_), way = dot(q, flatRd), climbs = rd.y / max(length(rd.xz), 1e-3);
+            if (abs(q.x * flatRd.y - q.y * flatRd.x) > 2.2 * size_ || way < -4.0) continue;
+            if (ro.y + min(climbs * max(way - 2.2 * size_, 0.0), climbs * (way + 2.2 * size_)) > 3.8 * size_ - 1.55) continue;
         }
         gBase = below ? seaT : 0.0;
         gDim = below ? sea * 0.9 * smoothstep(8.0, 3.5, seaT) : smoothstep(0.0, 0.25, set);

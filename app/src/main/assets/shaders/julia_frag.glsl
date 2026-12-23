@@ -1,10 +1,6 @@
 #version 300 es
 #define VIEW_OWNS_SHAPE
 precision highp float;
-precision highp int;
-// GLSL ES 3.00 defaults fragment sampler2D to LOWP (range [-2,2), ~8
-// fraction bits). uSoundTex is R32F; on GPUs honoring sampler precision
-// (Mali) every read is clamped and quantized.
 precision highp sampler2D;
 
 in vec2 vUv;
@@ -13,292 +9,382 @@ out vec4 fragColor;
 //#include lib_scene_uniforms
 //#include lib_scene_motion
 //#include lib_camera
-//#include lib_shell
 //#include lib_palette
 //#include lib_scene_grade
+//#include lib_neon
 
-// Julia: the audio-reactive Julia set, rebuilt as a solid. The same map,
-// z -> z^2 + c, run on quaternions instead of complex numbers, so the set is a
-// four-dimensional body; the picture is its 3D slice (real, i, j) at a k that
-// Warp moves, lit like a sculpture and turned slowly on the shared rig
-// (camAround). The old style's idea survives whole: c is still the one knob
-// that reshapes everything, it still orbits slowly, and the music still pushes
-// it. Its imaginary part is now a direction as well as a size, and that
-// direction drifts through i, j and k, so the body folds over itself as it
-// turns instead of only swapping one spiral for another.
+// Julia: a column without end in which every height is another Julia set, sawn into drums that lift apart so that the cut
+// faces show, each an agate of its own.
 //
-// c is kept near the Douady rabbit (-0.123 + 0.745i), which Morph slides toward
-// the Siegel disc (-0.391 + 0.587i). A quaternion Julia set is connected
-// exactly when the complex number (c.x, |c.yzw|) is in the Mandelbrot set, so
-// both ends are solid bodies and the small orbit around them only frays the
-// crust; the 2D style's seahorse-valley c would be dust in 3D.
+// Fractal family: the Julia stack. A Julia set belongs to one constant c. Here c is the height: going up, it walks round the
+// Mandelbrot set, so the walls pass from circle to rabbit to dendrite to dust and back to circle. Outside the wall the
+// potential, how fast a point flees, is known exactly with its slope, and that gives distance and light without probing.
 //
-// ---- camera -----------------------------------------------------------------
+// Music: bass - the drums lift apart, the nearest most; kick - a sheet of light runs outward along the lines of equal flight,
+// off the walls and on over the sky; snare - the drums twist against each other; mids - c walks on, so every drum changes
+// its set; notes - each drum has one and its face lights; pitch - the lamp; hats - the sawn rims glint; build - the walls
+// fray finer each bar; drop - c steps outside the Mandelbrot set, which opens a shaft down the middle, and we fall in.
 //
-// camAround at radius 4 about +y, three turns per 1024 world units of travel
-// (an integer multiple of CAM_SPIN_UNIT, so the rig's 8192 travel wrap lands on
-// a whole turn and is invisible). The subject is fixed at the origin and the
-// eye's position never reads uCamPos, so there is no world z to rebase. The
-// dolly (kick punches, drop pushes) pulls the eye in; it stays outside the
-// bounding sphere at every knob and dolly value.
-//
-// ---- audio ------------------------------------------------------------------
-//
-// Pitch change (SND_HELD_NOTE_CHANGE) glides c out to a hashed spot and back,
-//                      the spot re-picked per onset (pitchGlide), so the body
-//                      reshapes on every new note without snapping.
-// Onset (SND_ONSET_ENV) a brief hue phase step in the palette.
-// Kick (SND_KICK_ENV)  the body grows by up to 6%: scale, not brightness.
-// Bass, mids           still swing c's real part and its size.
-// Treble (SND_TREBLE_ATT) stretches the palette across the orbit-trap bands.
-// Spectrum             each trap band is lit by its own analyser band, as each
-//                      escape band was in 2D.
-// SND_INTENSITY        overall level, as everywhere.
-//
-// ---- macros and knobs -------------------------------------------------------
-//
-// Morph slides c from the rabbit toward the Siegel disc. Warp moves the k slice
-// through the fourth dimension. Turbulence widens c's slow orbit. Intensity
-// and the colour controls are grade(); Space is the rig. The six knobs are read
-// as offsets from 0.5, so with Note & key reactions off the style is exactly
-// as tuned: k0 PULSE the kick's growth, k1 TEXTURE the trap bands' density,
-// k2 FLOW the orbit's width, k3 TONE where the slice sits in the fourth
-// dimension (on top of Warp's drift: the melody's height carries the body
-// through k, so a rising line folds it into a new sculpture; plus a small hue
-// offset), k4 BUILD the glow the crust gives off into the air around it, on
-// hit and missed rays alike, so tension wraps the body in a luminous shell,
-// k5 SPACE the camera's distance.
-//
-// Every one of these, and the iteration count (TEXTURE: a timbre with more
-// grain draws more of the crust), is one normalized input (lib_shell) set in
-// one block at the top of main and mapped there to its range; at rest each is
-// the constant the body was tuned with. The body is the field the grow hooks
-// act on (its shell wrapper, about the origin): Spawn sets a twin body beside it,
-// Fractal grows bodies a third the size on the crust, Front layer swells the
-// body and Back layer what lies past it. A hook that is on widens the
-// bounding sphere so the copies are not clipped.
-//
-// ---- why the distance estimate is safe --------------------------------------
-//
-// The estimate is the standard one for a quadratic Julia set, |z| log|z| /
-// (2 |z'|), with |z'| carried as a running bound (|d(z^2)| <= 2 |z| |dz| holds
-// for quaternions, which is all the bound needs). It underestimates near the
-// set and the march takes 0.8 of it besides. |z'| is carried squared and the
-// escape radius is 4, so it grows at most 64x per iteration: 64^11 is ~7e19,
-// far below highp's limit, and it is floored before the divide. The kick's
-// scale is applied as s * DE(p / s), which is exact. The march is clipped to a
-// bounding sphere that contains every c the music can reach, so a missed ray
-// costs nothing past it, and both loops have constant bounds that uSteps and
-// the iteration budget only break early.
+// Knobs: 0 PULSE how far a beat moves and lights it; 1 TEXTURE smooth lobes .. finest lace; 2 FLOW how fast the sets change;
+// 3 TONE the hues, dark stone .. lit enamel; 4 BUILD one whole column .. thin plates far apart; 5 SPACE at the wall .. far off.
+// Morph moves the walk from the still rabbits to the fraying shore, Warp leans the column, Turbulence shakes the drums,
+// Spawn saws more plates, Fractal adds lace, Front layer the column's size, Back layer the sky's. Written from scratch.
 
-#define JQ_MAX_STEPS 120
-/** The iteration loop's bound; 11 at rest (gIters: TEXTURE). |z'|^2 grows at most 64x a step: 64^13 is ~3e23, inside highp. */
-#define JQ_ITERS 13
-#define JQ_BOUND 1.75
-#define JQ_CAM_R 4.0
-#define JQ_ESCAPE 16.0
-const float JQ_SPIN = 3.0 * CAM_SPIN_UNIT;
+#define JU_TAU 6.2831853
+#define JU_STEPS 110
+#define JU_ITER 15
+#define JU_INKS 12
 
-vec4 gC;
-float gSlice;
-float gScale;
-int gIters;
-/** Set by map(): the smallest |z|^2 the orbit met, and how many steps it ran before escaping (0..1). */
-float gTrap;
-float gEsc;
+vec3 gInk[JU_INKS];
+float gPeriod;      // height of one whole walk round the Mandelbrot set
+float gWalk;        // where on it height 0 is
+float gShore;       // 0 well inside .. 1 on the shore and beyond
+float gOut;         // 0 the walk on the shore .. 1 the walk outside it
+float gRho;         // how far outside
+float gBore;        // how far the shaft down the middle is bored
+float gDrum;        // height of a drum
+float gLift;        // half the cut between two drums
+float gNear;        // the height at which the cuts open widest
+float gFlat;        // how far every drum keeps to one single set
+float gTwist, gShake;
+float gSkin;        // the potential of the wall
+float gBlur;        // nothing finer than this can be seen from here
+float gBelt;        // how far the drums step out round their waist, along the lines of equal flight
+float gHold;         // no column is wider than this
+float gCourt;       // from one column to the next
+float gLean;
+int gMost;          // iterations
 
-/** The body: the field the grow hooks act on (map() hands it to its shell wrapper). */
-float juliaField(vec3 p) {
-    vec4 z = vec4(p / gScale, gSlice);
-    float dz2 = 1.0;
-    float trap = 1e9;
-    float m2 = dot(z, z);
-    float n = 0.0;
-    for (int i = 0; i < JQ_ITERS; i++) {
-        if (i >= gIters) break;
-        dz2 *= 4.0 * m2;
-        z = vec4(z.x * z.x - dot(z.yzw, z.yzw), 2.0 * z.x * z.yzw) + gC;
-        m2 = dot(z, z);
-        trap = min(trap, m2);
-        if (m2 > JQ_ESCAPE) break;
-        n += 1.0;
-    }
-    gTrap = trap;
-    gEsc = n / float(gIters);
-    float d = 0.25 * log(max(m2, 1e-8)) * sqrt(m2 / max(dz2, 1e-30));
-    return d * gScale;
+// What the last map() left behind.
+vec3 gN;            // slope of the potential, a unit vector
+float gPot;         // the potential's logarithm to base 2
+float gSteep;       // and its slope
+float gTrap, gBar;  // the orbit's nearest approach to the middle, and to the axis
+float gFine;        // how much a step is stretched after the first few iterations
+vec2 gHome;         // where it was then
+vec2 gNet;          // where the orbit was after three steps, a map of the wall that keeps every angle
+float gNetFine;
+vec2 gNet2;         // and after six
+float gNet2Fine;
+vec2 gLast;         // where the orbit ended
+float gFace;        // above 0: on the sawn face; how far in from the rim
+float gCell;        // which drum
+float gCount;
+
+mat2 turn(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
+vec2 mul(vec2 a, vec2 b) { return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x); }
+
+vec3 ink(float t) {
+    t = fract(t) * float(JU_INKS);
+    int i = int(t);
+    return mix(gInk[i % JU_INKS], gInk[(i + 1) % JU_INKS], t - float(i));
 }
 
-/** juliaField through lib_shell's hooks: exactly juliaField(p) at rest, and juliaField read once, in a loop the compiler cannot unroll. */
-float juliaFieldGrown(vec3 p) {
-    shellStart3(p, SHELL_SPAWN, SHELL_FRACTAL, SHELL_FRONT, SHELL_BACK);
-    float r = 0.0;
-    for (int i = SHELL_FROM; i < SHELL_PASSES(7); i++) {
-        if (shellPass3(i)) r = shellKeep3(i, juliaField(shellAt3(i)));
-    }
-    return r;
+/** An orbit that never flees, as a colour: whirls of petals round every place that comes back to the middle. */
+vec3 agate(float trap, vec2 home, float bar, float wide, float flow, float note) {
+    float s = max(sqrt(trap), 1.0e-3);
+    float v = log2(s);
+    float a = atan(home.y, home.x) / JU_TAU;
+    float soft = smoothstep(1.0, 0.15, 3.0 * wide / s);
+    float w = abs(fract(0.45 * v + 3.0 * a + flow) - 0.5) * 2.0;
+    float w2 = abs(fract(0.8 * v - 5.0 * a - flow) - 0.5) * 2.0;
+    vec3 c = ink(0.56 + 0.09 * v + 0.10 * w * soft) * (0.16 + 0.55 * mix(0.4, w * w, soft));
+    c += ink(0.72 + 0.08 * v) * smoothstep(0.74, 1.0, w2) * soft * (0.35 + 1.4 * note);
+    c += ink(0.98) * exp(-16.0 * bar) * 0.7;
+    return c * (0.55 + 0.45 * smoothstep(0.0, 0.25, s));
+}
+
+/** The constant at height y (xy), and how it changes with the height (zw). */
+vec4 constantAt(float y) {
+    float k = JU_TAU / gPeriod;
+    float a = k * y + gWalk;
+    vec2 e = vec2(cos(a), sin(a));
+    vec2 e2 = mul(e, e);
+    // Along the shore of the great heart, in and out of the bulbs that sit on it.
+    float s = 0.5 - 0.5 * e.x;
+    float bulb = mix(0.36, 0.27, gShore);
+    float r = mix(0.90, 1.015, gShore) + bulb * s * s * s;
+    float rs = bulb * 1.5 * s * s * e.y;
+    vec2 c = 0.5 * e - 0.25 * e2;
+    vec2 d = 0.5 * vec2(e2.y - e.y, e.x - e2.x);
+    vec4 on = vec4(r * c, r * d + rs * c);
+    // Outside it: the curve of equal flight, from the first terms of its Laurent series.
+    vec2 w = gRho * e;
+    vec2 v = vec2(e.x, -e.y) / gRho;
+    vec2 v2 = mul(v, v), v3 = mul(v2, v);
+    vec2 co = w - vec2(0.5, 0.0) + 0.125 * v - 0.25 * v2 + 0.117 * v3;
+    vec2 g = w - 0.125 * v + 0.5 * v2 - 0.351 * v3;
+    vec4 off = vec4(co, -g.y, g.x);
+    vec4 m = mix(on, off, gOut);
+    m.zw *= k;
+    return m;
 }
 
 float map(vec3 p) {
-    return juliaFieldGrown(p);
-}
-
-vec3 normalAt(vec3 p, float eps) {
-    vec2 k = vec2(1.0, -1.0);
-    return normalize(k.xyy * map(p + k.xyy * eps) + k.yyx * map(p + k.yyx * eps)
-                   + k.yxy * map(p + k.yxy * eps) + k.xxx * map(p + k.xxx * eps));
-}
-
-/**
- * A hashed point in the unit disc for event number `n` (PCG integer hash, so
- * it is exact on every device). Used to pick where the next glide goes.
- */
-vec2 hashSpot(float n) {
-    uint h = uint(max(n, 0.0)) * 747796405u + 2891336453u;
-    h = ((h >> ((h >> 28u) + 4u)) ^ h) * 277803737u;
-    h = (h >> 22u) ^ h;
-    float a = float(h & 0xffffu) * (6.2831853 / 65536.0);
-    float r = sqrt(float(h >> 16u) * (1.0 / 65536.0));
-    return vec2(cos(a), sin(a)) * r;
-}
-
-/**
- * The pitch-change glide, without frame-to-frame state (unchanged from the 2D
- * style). The SPOT is chosen by the onset count and eased from the previous
- * count's spot to the new one by the onset envelope, measured from 0.4 where
- * viz/Reactions triggers it, so it moves without ever stepping; the previous
- * count wraps like floor(SND_HIT_TIME) itself (4096). HOW FAR c travels toward
- * the spot is the pitch-change envelope as a hump, 4e(1-e), 0 before the event
- * and at its instant rise, so c eases out and back over the envelope's fall.
- */
-vec2 pitchGlide() {
-    float g = (1.0 - smoothstep(0.05, 0.4, clamp(SND_ONSET_ENV, 0.0, 1.0)));
-    vec2 spot = mix(hashSpot(mod(floor(SND_HIT_TIME) - 1.0, 4096.0)), hashSpot(floor(SND_HIT_TIME)), g);
-    float e = clamp(SND_HELD_NOTE_CHANGE, 0.0, 1.0);
-    return spot * (4.0 * e * (1.0 - e));
+    // A court of columns, each a stretch further along the walk.
+    vec2 yard = floor(p.xz / gCourt + 0.5);
+    p.xz -= yard * gCourt;
+    float far_ = length(p.xz);
+    float wall = 0.5 * gCourt - max(abs(p.x), abs(p.z));
+    p.y += 1.7 * yard.x - 2.3 * yard.y;
+    // The far ones are sawn as well.
+    bool own = dot(yard, yard) < 0.5;
+    float tall = own ? gDrum : 1.25 * gDrum;
+    float k = floor(p.y / tall + 0.5);
+    float mid = k * tall;
+    float q = p.y - mid;
+    gCell = k;
+    float lift = gLift * (0.35 + 1.3 * exp(-1.2 * (mid - gNear) * (mid - gNear) / (gDrum * gDrum * 4.0)));
+    if (!own) lift = 0.17 * tall;
+    // Each drum is turned and pushed a little on its own.
+    float a = gTwist * sin(1.9 * k + 0.6) + 0.10 * p.y;
+    mat2 m = turn(a);
+    vec2 o = gShake * vec2(sin(2.4 * k), cos(3.1 * k)) + gLean * vec2(sin(0.35 * p.y), cos(0.27 * p.y));
+    vec2 z = m * (p.xz - o);
+    vec4 c = constantAt(mid + q * (1.0 - gFlat));
+    c.zw *= 1.0 - gFlat;
+    vec2 dz = vec2(1.0, 0.0), dy = vec2(0.0);
+    float m2 = dot(z, z), n = 0.0, scale = 1.0;
+    gTrap = 1.0e3;
+    gBar = 1.0e3;
+    gFine = 1.0;
+    for (int i = 0; i < JU_ITER; i++) {
+        if (i >= gMost || m2 > 1.0e6) break;
+        dy = 2.0 * mul(z, dy) + c.zw;
+        dz = 2.0 * mul(z, dz);
+        z = vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + c.xy;
+        m2 = dot(z, z);
+        if (m2 < gTrap) { gTrap = m2; gHome = z; gFine = dot(dz, dz); }
+        if (i == 2) { gNet = z; gNetFine = dot(dz, dz); }
+        if (i == 5) { gNet2 = z; gNet2Fine = dot(dz, dz); }
+        gBar = min(gBar, abs(z.y) + 0.1 * abs(z.x));
+        scale *= 2.0;
+        n += 1.0;
+    }
+    gLast = z;
+    gCount = n;
+    float L = 0.5 * log(max(m2, 1.0e-12));
+    vec2 u = mul(dz, vec2(z.x, -z.y)) / max(m2, 1.0e-12);
+    vec2 h = vec2(u.x, -u.y) * m;
+    // The waist steps out in terraces.
+    float half_ = 0.5 * tall;
+    float e = 3.0 * max(1.0 - q * q / (half_ * half_), 0.0);
+    float ef = clamp(own ? fract(e) * 2.0 - 1.0 : fract(e), 0.0, 1.0);
+    float skin = max(gSkin, gBlur) * exp2((own ? gBelt : 0.7) * (floor(e) + ef * ef * (3.0 - 2.0 * ef)) / 3.0);
+    float slope = skin * 0.693 * (own ? gBelt : 0.7) / 3.0 * 12.0 * ef * (1.0 - ef) * (own ? -6.0 : -3.0) * q / (half_ * half_);
+    vec3 g = vec3(h.x, dot(dy, z) / max(m2, 1.0e-12) - slope * scale, h.y);
+    float len = length(g) + 1.0e-9;
+    gN = g / len;
+    float G = max(L, 1.0e-9) / scale;
+    gPot = log2(G);
+    gSteep = 1.44 * len / max(L, 1.0e-3);
+    // Koebe's quarter theorem: how far the wall is at least.
+    float away = (L / scale - skin) * scale / len;
+    away *= 0.75 / (1.0 + 1.6 * max(G, 0.0));
+    float saw = abs(q) - (half_ - lift);
+    float d = max(away, saw);
+    gFace = saw > away ? (q > 0.0 ? 2.0 : 1.0) : 0.0;
+    if (own && gBore > 0.0) {
+        // The shaft, wider in one drum and narrower in the next; its wall is a cut down through all the sets.
+        // Round it every drum has a whole rim, and the rims draw in toward the light.
+        float wide = gBore * (0.76 + 0.13 * sin(2.2 * k)) * mix(1.0, 0.5, smoothstep(1.0, 9.0, gNear - mid));
+        float rim = max(far_ - wide - 0.17, abs(q) - (half_ - lift) * 0.6) + 2.0 * (1.0 - gBore);
+        if (rim < d) { d = rim; gFace = far_ - wide > 0.165 ? 4.0 : (q > 0.0 ? 2.0 : 1.0); }
+        float bore = wide - far_;
+        if (bore > d) { d = bore; gFace = 3.0; }
+    }
+    d = min(d, max(away * 0.85, half_ - abs(q) + 0.5 * lift + 0.004));
+    // Between the columns there is nothing to look for.
+    if (far_ > gHold) d = max(d, far_ - gHold);
+    return min(d, max(wall, 0.0) + 0.45 * gCourt - gHold);
 }
 
 void main() {
-    vec2 uv = view();
+    vec2 uv = growBirths2(view());
+    float k0 = clamp(uKnob[0], 0.0, 1.0), k1 = clamp(uKnob[1], 0.0, 1.0), k2 = clamp(uKnob[2], 0.0, 1.0);
+    float k3 = clamp(uKnob[3], 0.0, 1.0), k4 = clamp(uKnob[4], 0.0, 1.0), k5 = clamp(uKnob[5], 0.0, 1.0);
+    float live = 1.0 - neonQuiet();
+    float pulse = 2.0 * k0;
+    float kick = min(neonKick(), 1.0) * live;
+    float snare = sndShaped(clamp(SND_SNARE_ENV, 0.0, 1.0)) * live;
+    float hat = sndShaped(clamp(SND_HAT_ENV, 0.0, 1.0)) * live;
+    float bass = clamp(sndLevel(SND_BASS_ATT), 0.0, 1.2) * live;
+    float treb = clamp(sndLevel(SND_TREBLE_ATT), 0.0, 1.2) * live;
+    float ph = clamp(SND_BAR_PHASE, 0.0, 1.0);
+    float bars = SND_BAR_COUNT + mix(ph, smoothstep(0.0, 1.0, ph), 0.6);
+    vec3 clock = uSoundTimeSped;
+    float climb = SND_CLIMB;
+    float drop = smoothstep(0.0, 1.0, SND_IN_DROP);
+    float glide = SND_SECTION_GLIDE;
+    float high = mix(0.5, clamp(SND_PITCH_HEIGHT, 0.0, 1.0), clamp(SND_PITCH_CONFIDENCE, 0.0, 1.0));
 
-    // ---- the shape inputs (lib_shell): each 0..1, 0.5 the tuned look --------------------
-    float nPulse = shellKnob(0);                                   // PULSE    the kick's growth
-    float nTexture = shellKnob(1);                                 // TEXTURE  trap band density, iterations
-    float nFlow = shellKnob(2);                                    // FLOW     the orbit's width
-    float nTone = shellKnob(3);                                    // TONE     the slice in the fourth dimension, the hue
-    float nBuild = shellKnob(4);                                   // BUILD    the crust's glow
-    float nSpace = shellKnob(5);                                   // SPACE    the camera's distance
-    float nMorph = 0.5 + 0.5 * clamp(uMorph, 0.0, 1.0);            // Morph    rabbit to Siegel disc
-    float nWarp = 0.5 + 0.5 * clamp(uWarp, 0.0, 1.0);              // Warp     the slice's drift
-    float nTurb = 0.5 + 0.5 * clamp(uTurbulence, 0.0, 1.0);        // Turbulence c's orbit width
-    float growK = shellMap(nPulse, 0.4, 1.0, 1.6);
-    float bandK = shellMap(nTexture, 0.25, 1.0, 1.75);
-    float iters = shellMap(nTexture, 7.0, 11.0, 13.0);
-    float orbitFlow = shellMap(nFlow, 0.5, 1.0, 1.5);
-    float sliceTone = shellMap(nTone, -0.25, 0.0, 0.25);
-    float hueTone = shellMap(nTone, -0.125, 0.0, 0.125);
-    float haloK = shellMap(nBuild, 0.25, 1.0, 1.75);
-    float airK = shellMap(nBuild, 0.0, 0.0, 0.8);
-    float camR = shellMap(nSpace, 1.15 * JQ_CAM_R, JQ_CAM_R, 0.85 * JQ_CAM_R);
-    float slide = shellMap(nMorph, 0.0, 0.0, 1.0);
-    float sliceWarp = shellMap(nWarp, 0.0, 0.0, 0.35);
-    float orbitTurb = shellMap(nTurb, 1.0, 1.0, 2.5) + 1.5 * clamp(uTurbulence - 1.0, 0.0, 0.5);
-    // The hooks grow about the body at the origin; a twin stands 0.6 aside at full Spawn.
-    shellSetup3(vec3(0.0), 2.0, 1.0, true);
+    // Three hues at a time: the stone, the fire in the cut, and a pale one between for the lines. They turn with the song.
+    float tone = 0.30 + 0.004 * clock.y + 0.19 * glide + 0.8 * (k3 - 0.5) + 0.02 * climb;
+    for (int i = 0; i < JU_INKS; i++) {
+        float x = float(i) / float(JU_INKS);
+        float fire = smoothstep(0.30, 0.50, x) * smoothstep(0.95, 0.80, x);
+        float pale = smoothstep(0.60, 0.72, x) * smoothstep(0.95, 0.82, x);
+        float t1 = tone + 0.05 * sin(JU_TAU * x), t2 = tone + 0.56 + 0.03 * sin(2.0 * JU_TAU * x);
+        vec3 a = 0.5 + 0.5 * cos(JU_TAU * (vec3(0.0, 0.33, 0.67) + t1));
+        vec3 b = 0.5 + 0.5 * cos(JU_TAU * (vec3(0.0, 0.33, 0.67) + t2));
+        a = neonPal(mix(a, a * a * 1.2, 0.7), t1);
+        b = neonPal(mix(b, b * b * 1.2, 0.6), t2);
+        gInk[i] = mix(mix(a, b, fire), mix(b, vec3(1.0, 0.95, 0.85), 0.45), pale);
+    }
 
-    float swell = clamp(SND_INTENSITY, 0.0, 1.5);
-    float kick = clamp(SND_KICK_ENV, 0.0, 1.0);
-    float onset = clamp(SND_ONSET_ENV, 0.0, 1.0);
+    gPeriod = 7.0;
+    gWalk = 0.9 + 0.10 * clock.y + 0.12 * (clamp(sndLevel(SND_MID_ATT), 0.0, 1.2) - 0.5) * pulse * live + 0.35 * sin(0.4 * bars) + 2.6 * (k2 - 0.5) * sin(0.33 * bars) + 0.08 * clock.x;
+    gShore = clamp(0.45 + 0.35 * sin(0.7 * bars + 1.2) + 0.10 * climb + 0.7 * neonForm(), 0.0, 1.0);
+    gOut = 0.22 * drop;
+    gBore = drop;
+    gRho = 1.10 + 0.04 * sin(0.9 * bars) + 0.05 * (bass - 0.5) * pulse;
+    gDrum = mix(0.95, 0.40, drop) * mix(1.9, 0.6, k4) * 0.82 / (1.0 + 0.8 * uSpawn);
+    gLift = gDrum * clamp(0.10 + 0.10 * k4 + 0.16 * (bass - 0.4) * pulse + 0.02 * climb, 0.015, 0.34);
+    gFlat = 0.55;
+    gTwist = (0.10 + 0.05 * climb + 0.22 * snare * pulse) * (1.0 - 0.4 * drop);
+    gShake = 0.05 + 0.25 * neonChaos();
+    gLean = 0.5 * neonFlow();
+    float lace = 6.5 + 0.8 * climb + 11.0 * (k1 - 0.5) + 1.5 * uFractal + 0.6 * drop;
+    gSkin = exp2(-clamp(lace, 1.6, 11.5));
+    gMost = int(clamp(ceil(lace + 3.5 + 3.0 * drop), 6.0, uSteps < 80.0 ? 12.0 : float(JU_ITER)));
 
-    // uTime is already the speed-integrated clock; never times Speed again.
-    float t = uTime * 0.15;
-    vec2 base = mix(vec2(-0.123, 0.745), vec2(-0.391, 0.587), smoothstep(0.0, 1.0, slide));
-    float amp = 0.035 * orbitTurb * orbitFlow;
-    vec2 c2 = base + amp * vec2(cos(t), sin(t * 1.3));
-    c2 += vec2(sndLevel(SND_BASS) * 0.04, sndShaped(SND_MIDDLE) * 0.025);
-    // c is the most sensitive parameter there is; 0.04 already reshapes the body.
-    c2 += 0.04 * pitchGlide();
-    // The imaginary part's direction wanders through i, j and k.
-    vec3 dir = normalize(vec3(cos(t * 0.37), sin(t * 0.37), 0.35 + 0.55 * sin(t * 0.23)));
-    gC = vec4(c2.x, c2.y * dir);
-    // Every slice of the 4D set lies inside JQ_BOUND, so TONE can move it freely.
-    gSlice = sliceWarp * sin(uTime * 0.05 + 1.0) + sliceTone;
-    gScale = 1.0 + 0.06 * growK * kick;
-    // A whole count; at low Detail at most 8, as before.
-    gIters = int(floor(iters + 0.5));
-    if (uSteps < 80.0) gIters = min(gIters, 8);
+    // The eye goes up round the column; at the drop it goes in and down the shaft.
+    gBelt = (2.6 + 0.5 * sin(1.1 * bars)) * smoothstep(0.0, 0.5, k4 + 0.2) * (1.0 - 0.85 * drop);
+    gCourt = 10.0;
+    float narrow = clamp(uSceneView.x, 0.42, 1.0);
+    float way = 0.16 * clock.x + 0.55 * bars;
+    float rise = 0.55 * bars + 0.10 * clock.y;
+    float lift = 0.20 + 0.70 * sin(bars - 1.35);
+    float dist = mix(1.9, 5.0, k5) * mix(1.35, 1.0, smoothstep(0.42, 1.0, narrow)) * (1.0 + 0.16 * sin(0.8 * bars + 2.0)) * (1.0 - 0.25 * uCamDolly) / (1.0 + 0.25 * uFrontLayer);
+    vec3 ta = vec3(0.35 * sin(0.6 * bars), rise, 0.35 * cos(0.6 * bars));
+    vec3 ro = vec3(dist * cos(way) * cos(lift), rise + dist * sin(lift), dist * sin(way) * cos(lift));
+    float fall = rise + 2.0 - 1.5 * (0.35 * clock.x + 0.6 * bars);
+    vec3 roW = vec3(-0.16 * cos(way), fall, -0.16 * sin(way));
+    vec3 taW = roW + vec3(0.42 * cos(way * 1.3), -1.0, 0.42 * sin(way * 1.3));
+    ro = mix(ro, roW, drop);
+    ta = mix(ta, taW, drop);
+    gNear = mix(rise - 0.1, fall - 2.0, drop);
+    vec3 fw = normalize(ta - ro);
+    vec3 side = normalize(cross(fw, normalize(mix(vec3(0.12 * sin(0.5 * bars), 1.0, 0.0), vec3(cos(way), 0.1, sin(way)), drop))));
+    vec3 up = cross(side, fw);
+    vec3 rd = normalize(mat3(side, up, fw) * (uCamBasis * vec3(uv, uCamFocal * mix(1.0, 0.62, drop))));
+    float px = 2.0 / (uResolution.y * uCamFocal);
 
-    vec3 ro;
-    vec3 rd;
-    camAround(uv, camR, JQ_SPIN, ro, rd);
-
-    // Clip the march to the bounding sphere; a hook that is on reaches past it (a twin aside, children out of
-    // the surface, a layer opened) by lib_shell's slack, 0 at rest.
-    float bound = JQ_BOUND * gScale + SHELL_SLACK(JQ_BOUND * gScale);
-    float b = dot(ro, rd);
-    float h = b * b - (dot(ro, ro) - bound * bound);
-    float hitT = -1.0;
-    float used = 0.0;
-    float closest = 1e9;
-    // The crust's glow gathered along the ray in front of whatever it hits,
-    // weighted by step length so Detail does not change it (BUILD; 0 at rest).
-    float air = 0.0;
-    float trap = 1.0;
-    float esc = 0.0;
-    if (h > 0.0) {
-        float sh = sqrt(h);
-        float tt = max(-b - sh, 0.0);
-        float tEnd = -b + sh;
-        for (int i = 0; i < JQ_MAX_STEPS; i++) {
-            // uSteps is the user's Detail; this loop's own bound is the constant.
-            if (float(i) >= uSteps) break;
-            if (tt > tEnd) break;
-            used = float(i);
-            float d = map(ro + rd * tt);
-            closest = min(closest, d);
-            air += exp(-max(d, 0.0) * 14.0) * max(d * 0.8, 0.002);
-            float eps = (uSteps < 80.0 ? 0.0014 : 0.0007) * tt + 0.0003;
-            if (d < eps) {
-                hitT = tt;
-                trap = gTrap;
-                esc = gEsc;
-                break;
-            }
-            tt += max(d * 0.8, eps);
+    gHold = 2.3 + 0.5 * neonFlow() + gShake;
+    float t0 = 0.02, t1 = 34.0;
+    // Light at the far end of the shaft.
+    float well = drop * smoothstep(0.80, 1.0, -rd.y);
+    float most = clamp(uSteps * 1.05, 40.0, float(JU_STEPS));
+    float t = t0, before = t0, used = 0.0;
+    float sheet = 0.0;
+    // The kick's sheet of light: how far out it is, as the potential's logarithm.
+    float front = mix(-7.0, 2.6, 1.0 - sqrt(kick));
+    float shine = smoothstep(0.0, 0.3, kick) * pulse;
+    bool met = false, sky = false, lost = false;
+    vec3 at = vec3(0.0), n = vec3(0.0);
+    float trap = 0.0, bar = 0.0, fine = 0.0, face = 0.0, cell = 0.0, pot = 0.0, fled = 0.0;
+    vec2 home = vec2(0.0), net = vec2(0.0), net2 = vec2(0.0);
+    float netFine = 0.0, net2Fine = 0.0, steep = 0.0;
+    vec3 look = rd;
+    for (int i = 0; i < JU_STEPS + 2; i++) {
+        vec3 p = ro + rd * t;
+        if (!sky && (met || t >= t1 || used > most)) {
+            // One more reading, of the set as it lies over the whole sky.
+            sky = true;
+            lost = !met && t < t1;
+            look = met ? reflect(rd, n) : rd;
+            float r = exp(1.15 * look.y * (1.0 + 0.4 * uBackLayer) + 0.12);
+            float a = atan(look.z, look.x) + 0.05 * clock.y;
+            p = vec3(r * cos(a), 0.0, r * sin(a));
+            p.y = floor((rise + 2.0) / gDrum) * gDrum;
+            gFlat = 0.0;
+            gTwist = 0.0;
+            p.y = rise * 0.5 + 0.6;
+            gDrum = 1.0e3;
+            gCourt = 1.0e3;
         }
+        gBlur = sky ? 0.0 : mix(1.5, 0.5, drop) * px * t;
+        float d = map(p);
+        if (sky) break;
+        used += 1.0;
+        float clear_ = 0.30 * smoothstep(0.02, 0.3, drop) - length(p - ro);
+        d = max(d, clear_);
+        if (d < 0.6 * px * t) {
+            met = true;
+            at = p;
+            n = gFace > 2.5 ? (gFace > 3.5 ? 1.0 : -1.0) * vec3(p.x, 0.0, p.z) / max(length(p.xz), 1.0e-3) : gFace > 0.0 ? vec3(0.0, gFace > 1.5 ? 1.0 : -1.0, 0.0) : gN;
+            trap = gTrap; bar = gBar; fine = gFine; face = gFace; cell = gCell; pot = gPot; home = gHome; net = gNet; netFine = gNetFine; net2 = gNet2; net2Fine = gNet2Fine; steep = gSteep; fled = length(gLast);
+            continue;
+        }
+        float e = gPot - front;
+        sheet += min(d, 0.25) * exp(-30.0 * e * e);
+        t += d;
     }
 
-    float hue = 0.58 + 0.04 * sin(uTime * 0.02) + hueTone + 0.12 * onset;
-    // A dim vertical wash behind the body.
-    vec3 col = pal(hue + 0.5) * (0.025 + 0.04 * (0.5 + 0.5 * uv.y)) + vec3(0.004, 0.004, 0.008);
+    // ---- the sky: the set at the eye's height -------------------------------------
+    float skyPot = gPot;
+    float skyTrap = sqrt(gTrap);
+    float inside = step(gCount, float(gMost) - 0.5) < 0.5 && dot(gLast, gLast) < 16.0 ? 1.0 : 0.0;
+    float line = abs(fract(1.5 * skyPot - 0.10 * clock.x) - 0.5) * 2.0;
+    float ray_ = 0.5 + 0.5 * sin(atan(gNet.y, gNet.x) * 3.0 + 1.5 * skyPot);
+    ray_ *= ray_;
+    float e = skyPot - front;
+    float wave = exp(-5.0 * e * e) * shine;
+    vec3 heaven = inside > 0.5
+        ? 0.45 * agate(gTrap, gHome, gBar, 0.0, 0.08 * clock.y, 0.0) + ink(0.08 + 0.45 * ray_) * (0.10 + 0.16 * ray_ * ray_)
+        : ink(0.05 + 0.05 * skyPot) * (0.09 + 0.10 * ray_ + 0.10 * smoothstep(-5.0, 1.0, skyPot)) + ink(0.55 + 0.04 * skyPot) * smoothstep(0.80, 1.0, line) * 0.30;
+    heaven += ink(0.6) * (0.5 * exp(-0.6 * abs(skyPot + 5.0)) + 0.8 * wave);
 
-    if (hitT > 0.0) {
-        vec3 p = ro + rd * hitT;
-        vec3 n = normalAt(p, max(0.0012, 0.0010 * hitT));
-        // Trap bands: nested shells of related hue, stretched by the treble.
-        float f = clamp(sqrt(trap) * bandK, 0.0, 1.0);
-        float idx = f * (1.0 + sndLevel(SND_TREBLE_ATT)) + 0.3 * esc + hue;
-        vec3 albedo = pal(idx) * (0.25 + f * 1.2 + sndSpectrum(f) * 0.8);
-
-        vec3 key = normalize(vec3(0.6, 0.75, -0.35));
-        float ndv = clamp(dot(n, -rd), 0.0, 1.0);
-        float diff = max(dot(n, key), 0.0);
-        float sky = 0.5 + 0.5 * n.y;
-        float rim = pow(1.0 - ndv, 3.0);
-        float spec = pow(max(dot(reflect(rd, n), key), 0.0), 28.0);
-        float ao = clamp(1.0 - used / max(uSteps, 1.0) * 1.3, 0.2, 1.0);
-        col = albedo * (0.12 + 0.85 * diff) * ao
-            + pal(hue + 0.33) * sky * 0.10 * ao
-            + pal(hue + 0.15) * rim * 0.45
-            + vec3(spec) * 0.35 * ao;
-    } else if (closest < 1e8) {
-        // The halo: how close a missed ray came to the crust.
-        float halo = exp(-closest * 9.0) * 0.35 * haloK;
-        col += pal(hue + 0.1) * halo * (0.6 + 0.6 * swell);
+    // Far columns stand in coloured air.
+    vec3 air = ink(0.12 + 0.10 * rd.y + 0.03 * t) * (0.24 + 0.12 * rd.y);
+    vec3 col = lost ? air : heaven;
+    if (met) {
+        float ndv = max(-dot(n, rd), 0.0);
+        vec3 lamp = normalize(vec3(cos(way + 1.0), 0.3 + 1.2 * high, sin(way + 1.0)));
+        float key = clamp(0.5 + 0.5 * dot(n, lamp), 0.0, 1.0);
+        float note = sndChroma(mod(cell, 12.0));
+        note *= note * live;
+        float s = sqrt(trap);
+        if (face > 0.0) {
+            vec3 stone = agate(trap, home, bar, sqrt(fine) * px * t, 0.12 * clock.y, note);
+            // Between the lace and the wall: lines of equal flight.
+            float free_ = smoothstep(2.0, 12.0, fled);
+            float often = mix(2.0, 4.0, drop);
+            float band = abs(fract(often * pot - 0.25 * clock.x) - 0.5) * 2.0;
+            float plain = smoothstep(0.10, 0.35, often * steep * px * t);
+            band = mix(band, 0.5, plain);
+            float rise_ = fract(0.35 * pot - 0.06 * clock.x);
+            vec3 shore = ink(0.98 + 0.05 * pot) * (0.10 + 0.40 * rise_ * rise_ + 0.25 * band * band) + ink(0.66 + 0.04 * pot) * smoothstep(0.80, 0.98, band) * 0.6;
+            stone = mix(stone, shore, free_);
+            col = stone * (0.45 + 0.8 * key + 0.9 * note) * (1.0 + 0.6 * (bass - 0.5) * pulse) + heaven * 0.15;
+        } else {
+            // The set's own field lines: they run down the wall, and where the lace begins each one forks.
+            float nr = length(net) + 1.0e-4, nr2 = length(net2) + 1.0e-4;
+            float ang = atan(net.y, net.x) / JU_TAU, ang2 = atan(net2.y, net2.x) / JU_TAU;
+            float wide = sqrt(netFine) * px * t / nr, wide2 = sqrt(net2Fine) * px * t / nr2;
+            float on1 = smoothstep(0.9, 0.2, wide), on2 = smoothstep(0.7, 0.1, wide2) * smoothstep(0.0, 0.5, k1);
+            float f1 = abs(fract(2.0 * ang + 0.12 * log(nr)) - 0.5) * 2.0;
+            float f2 = abs(fract(2.0 * ang2 + 0.20 * log(nr2) + 0.05 * clock.y) - 0.5) * 2.0;
+            float lines_ = smoothstep(0.90 - wide, 0.985, f1) * on1;
+            float stitch = smoothstep(0.84 - wide2, 0.97, f2) * on2;
+            float glaze = mix(0.5, f1 * f1, on1);
+            float swirl = 0.5 + 0.5 * sin(2.2 * log(nr) + JU_TAU * ang + 2.0 * at.y + 0.3 * clock.y);
+            vec3 body = ink(0.02 + 0.20 * glaze * swirl);
+            col = body * (0.03 + 0.12 * k3 + 0.72 * key * key * key) * (0.30 + 0.70 * glaze);
+            col += ink(0.52) * swirl * swirl * (1.0 - glaze) * on1 * (0.10 + 0.35 * key + 1.0 * note);
+            col += ink(0.72) * lines_ * (0.35 + 0.35 * key + 0.8 * hat) + ink(0.60) * stitch * (0.10 + 0.35 * key);
+            col += ink(0.66) * exp(-7.0 * bar) * 0.35;
+            col += heaven * (0.10 + 0.9 * pow(1.0 - ndv, 4.0)) * exp(-0.15 * t);
+        }
+        col *= clamp(1.25 - used / most, 0.25, 1.0);
+        float below = max(ro.y - at.y, 0.0);
+        col *= mix(1.0, 0.55 + 0.45 * smoothstep(0.0, 5.0, below), drop);
+        col = mix(col, ink(0.72) * 1.1, drop * smoothstep(3.0, 13.0, below) * smoothstep(2.0, 0.5, length(at.xz)));
+        col = mix(air, col, exp(-0.05 * max(t - 4.0, 0.0)));
     }
-    col += pal(hue + 0.2) * air * airK;
-
-    col *= 0.85 + 0.2 * swell;
-    col *= 0.72 + 0.28 * (1.0 - smoothstep(0.4, 2.2, length(uv)));
-    fragColor = vec4(grade(col), 1.0);
+    if (!met) col = mix(col, ink(0.72) * 1.2, smoothstep(0.5, 1.0, well));
+    col += ink(0.70) * 0.35 * pow(max(well, 0.0), 6.0);
+    col += ink(0.62) * sheet * shine * 0.65;
+    col *= neonGlow();
+    fragColor = vec4(neonFinish(col / (1.0 + 0.3 * max(col.r, max(col.g, col.b))), 1.35), 1.0);
 }

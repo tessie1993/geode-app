@@ -11,7 +11,12 @@ struct Name {
 
 // The styles whose name is not their id in words.
 constexpr Name kStyles[] = {
-    {"cymatics", "Original · Resonant Field"},
+    {"mandel", "Mandelbrot"},
+    {"scope", "Sound Wave"},
+    {"liss", "Looping Curves"},
+    {"noneuclid", "Impossible Space"},
+    {"kifs", "Folded Fractal"},
+    {"cymatics", "Resonant Field"},
     {"bessel_drum", "Drumhead"},
     {"rosensweig", "Rosensweig Spikes"},
     {"silk_web", "Halvorsen Web"},
@@ -54,7 +59,7 @@ constexpr Name kStyles[] = {
     {"myco_sporestorm", "Spore Storm"},
     {"myco_capillary", "Capillaries"},
     {"myco_frostvein", "Frost Veins"},
-    {"fluid", "Original · Dye"},
+    {"fluid", "Dye"},
     {"fluid_ink", "Ink Wash"},
     {"fluid_oilslick", "Oil Slick"},
     {"fluid_neon", "Neon Contours"},
@@ -65,9 +70,17 @@ constexpr Name kStyles[] = {
     {"fluid_aurora", "Aurora"},
 };
 
-// The families whose name is not their catalogue name with a capital.
+// The families whose name is not their catalogue name with a capital: plain words for what the pictures show, where the
+// catalogue's is a term of art ("truchet", "loom") or says nothing ("shaders", which every family is).
 constexpr Name kFamilies[] = {
+    {"shaders", "Mixed"},
+    {"arbor", "Trees"},
+    {"chrysanthemum", "Flowers"},
+    {"truchet", "Tiles"},
     {"foam", "Sphere Foam"},
+    {"fluor", "Fluorescent"},
+    {"loom", "Threads"},
+    {"cymatics", "Sound plates"},
 };
 
 char upper(char c) { return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c; }

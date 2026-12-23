@@ -109,10 +109,12 @@ int geode_library_index_search(const geode_library_index* index, const char* que
 
 int geode_search_sheet(const char* const* tracks, const unsigned char* preferred, int track_count,
                        const char* const* playlists, int playlist_count, const char* const* presets, int preset_count,
-                       const char* query, int* out, int max_out) try {
+                       const char* const* styles, int style_count, const char* query, int* out, int max_out) try {
+    using geode::library::SheetStyle;
     using geode::library::SheetTrack;
-    const bool counted = track_count >= 0 && playlist_count >= 0 && preset_count >= 0;
-    const bool held = (track_count <= 0 || tracks) && (playlist_count <= 0 || playlists) && (preset_count <= 0 || presets);
+    const bool counted = track_count >= 0 && playlist_count >= 0 && preset_count >= 0 && style_count >= 0;
+    const bool held = (track_count <= 0 || tracks) && (playlist_count <= 0 || playlists) &&
+                      (preset_count <= 0 || presets) && (style_count <= 0 || styles);
     geode::library::SheetHits hits;
     if (counted && held) {
         std::vector<SheetTrack> rows;
@@ -122,10 +124,16 @@ int geode_search_sheet(const char* const* tracks, const unsigned char* preferred
             rows.push_back(SheetTrack{{view(cell[0]), view(cell[1]), view(cell[2])}, view(cell[3]), view(cell[4]),
                                       preferred != nullptr && preferred[i] != 0});
         }
-        hits = geode::library::searchSheet(rows, names(playlists, playlist_count), names(presets, preset_count),
+        std::vector<SheetStyle> looks;
+        looks.reserve(static_cast<size_t>(style_count));
+        for (int i = 0; i < style_count; ++i) {
+            const char* const* cell = styles + static_cast<size_t>(i) * GEODE_SEARCH_SHEET_STYLE_FIELDS;
+            looks.push_back(SheetStyle{view(cell[0]), view(cell[1])});
+        }
+        hits = geode::library::searchSheet(rows, names(playlists, playlist_count), names(presets, preset_count), looks,
                                            view(query));
     }
-    return pack({hits.tracks, hits.playlists, hits.presets}, out, max_out);
+    return pack({hits.tracks, hits.playlists, hits.presets, hits.styles}, out, max_out);
 } catch (...) {
     return 0;
 }

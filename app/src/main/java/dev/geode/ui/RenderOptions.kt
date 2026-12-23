@@ -203,7 +203,7 @@ internal fun RenderSourceSheet(
             item { SheetHeading(R.string.render_group_look) }
             item { PickLine(stringResource(R.string.render_look_current), picked = lookName == null) { onLook(null) } }
             items(presets, key = { it.name }) { preset ->
-                PickLine(preset.name, picked = preset.name == lookName) { onLook(preset.name) }
+                PickLine(presetLineLabel(preset.name, preset.sceneId), picked = preset.name == lookName) { onLook(preset.name) }
             }
         }
     }

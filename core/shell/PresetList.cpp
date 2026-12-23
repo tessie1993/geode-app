@@ -50,6 +50,35 @@ std::vector<int> presetApply(const std::vector<PresetEntry>& entries, const Pres
     return shown;
 }
 
+PresetSections presetSections(const std::vector<PresetEntry>& entries, const PresetFilter& filter,
+                              const std::string& openStyle) {
+    PresetSections out;
+    const bool listsStyles = filter.kind == PresetFilter::Kind::All || filter.kind == PresetFilter::Kind::BuiltIn;
+    std::vector<int> grouped;
+    for (int row : presetApply(entries, filter)) {
+        const PresetEntry& e = entries[static_cast<size_t>(row)];
+        if (!e.builtIn) {
+            out.mine.push_back(row);
+            continue;
+        }
+        if (e.forThisStyle) out.forStyle.push_back(row);
+        const bool heldOpen = listsStyles && !openStyle.empty() && e.sceneId == openStyle;
+        if (!e.forThisStyle || heldOpen) grouped.push_back(row);
+    }
+    // presetApply lifts the style on stage to the front; a style held open keeps its own place.
+    std::sort(grouped.begin(), grouped.end());
+    for (int row : grouped) {
+        const PresetEntry& e = entries[static_cast<size_t>(row)];
+        auto it = std::find_if(out.styles.begin(), out.styles.end(), [&](const PresetGroup& g) { return g.sceneId == e.sceneId; });
+        if (it == out.styles.end()) it = out.styles.insert(out.styles.end(), PresetGroup{e.sceneId, e.locked, {}});
+        it->rows.push_back(row);
+    }
+    const auto lockedRow = [&](int row) { return entries[static_cast<size_t>(row)].locked; };
+    std::stable_partition(out.forStyle.begin(), out.forStyle.end(), [&](int row) { return !lockedRow(row); });
+    std::stable_partition(out.styles.begin(), out.styles.end(), [](const PresetGroup& g) { return !g.locked; });
+    return out;
+}
+
 int presetApplied(const std::vector<PresetEntry>& entries, const std::optional<std::string>& lastTapped) {
     int first = -1;
     for (size_t i = 0; i < entries.size(); ++i) {

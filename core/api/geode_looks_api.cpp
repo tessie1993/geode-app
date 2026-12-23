@@ -166,6 +166,11 @@ const char* geode_preset_write(const char* name, const char* scene_id, float att
 
 int geode_preset_is_built_in(const char* name) { return files::isBuiltInPreset(textOf(name)) ? 1 : 0; }
 
+const char* geode_preset_display_name(const char* name, const char* style_label) {
+    thread_local std::string out;
+    return hold(out, files::presetDisplayName(textOf(name), textOf(style_label)));
+}
+
 const char* geode_preset_clean_name(const char* raw, const char* fallback) {
     thread_local std::string out;
     return hold(out, files::cleanPresetName(textOf(raw), textOf(fallback)));

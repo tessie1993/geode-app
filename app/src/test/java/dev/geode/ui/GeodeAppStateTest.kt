@@ -64,6 +64,17 @@ class GeodeAppStateTest {
     }
 
     @Test
+    fun aStyleChosenInSearchShowsInLooksStyles() {
+        val state = GeodeAppState(dest = GeodeDestination.LIBRARY)
+        state.openSearch()
+        state.openStyle("terra_ridge")
+        assertFalse(state.searching)
+        assertEquals(GeodeDestination.VISUALS, state.dest)
+        assertEquals(VisualsPage.STYLES, state.visualsPageRequest)
+        assertEquals("terra_ridge", state.styleRequest)
+    }
+
+    @Test
     fun settingsGoesBackToTheScreenItWasOpenedFrom() {
         val state = GeodeAppState(dest = GeodeDestination.SOUND)
         state.openSettings()

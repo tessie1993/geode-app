@@ -139,13 +139,11 @@
     <!-- Mini-player above the nav bar. -->
     <string name="mini_player_idle">Now playing</string>
     <string name="mini_player_open">Open Player</string>
-    <string name="presets_save_look">Save look</string>
+    <string name="presets_save_as">Save as preset</string>
     <string name="presets_apply">Apply</string>
     <string name="presets_actions">Preset actions</string>
     <string name="presets_state_applied">Applied</string>
     <string name="presets_state_in_playlist">In the visual playlist</string>
-    <string name="presets_kind_built_in">Built-in</string>
-    <string name="presets_kind_mine">Mine</string>
 
     <!-- Offered once, after a run that crashed. -->
     <string name="crash_dialog_title">Previous crash captured</string>
@@ -153,13 +151,14 @@
     <string name="crash_clip_label">BeatRealms crash</string>
 
     <!-- Search across tracks, playlists and presets. -->
-    <string name="search_placeholder">Search tracks, playlists &amp; presets</string>
+    <string name="search_placeholder">Search songs, styles &amp; presets</string>
     <string name="search_close">Close search</string>
-    <string name="search_hint">Type to search your music</string>
+    <string name="search_hint">Find a song, a playlist, a style or a preset by name.</string>
     <string name="search_heading_tracks">Tracks (%1$d)</string>
     <string name="search_heading_playlists">Playlists (%1$d)</string>
+    <string name="search_heading_styles">Styles (%1$d)</string>
     <string name="search_heading_presets">Presets (%1$d)</string>
-    <string name="search_no_results">No results for “%1$s”</string>
+    <string name="search_no_results">No results for “%1$s”. Try fewer words, or part of a name.</string>
 
     <!-- Playback notices: a transient error strip under the top bar. -->
     <string name="notice_dismiss">Dismiss</string>
@@ -1132,10 +1131,21 @@
     <string name="presets_more_options">More preset options</string>
     <string name="presets_rename_this_folder">Rename this folder</string>
     <string name="presets_folders">Folders</string>
-    <string name="presets_empty_mine">You have not saved a preset yet. Set up a look you like, then tap Save look.</string>
-    <string name="presets_empty_style">No presets for this style yet. Save look makes the first one.</string>
+    <string name="presets_empty_mine">No presets of your own yet. Customize a style, then tap Save as preset.</string>
+    <string name="presets_empty_style">No presets for this style yet. Tap Save as preset to make the first.</string>
     <string name="presets_empty_built_in">No built-in presets here.</string>
-    <string name="presets_empty_folder">This folder is empty. Press and hold a preset, then choose Move to folder.</string>
+    <string name="presets_empty_folder">This folder is empty. Open the menu on one of your presets, then choose Move to folder.</string>
+    <string name="presets_for_style">Presets for %1$s</string>
+    <string name="presets_none_for_style">No ready-made presets for %1$s. Customize it, then tap Save as preset.</string>
+    <string name="presets_other_styles">Other styles</string>
+    <plurals name="presets_count">
+        <item quantity="one">%1$d preset</item>
+        <item quantity="other">%1$d presets</item>
+    </plurals>
+    <plurals name="presets_more">
+        <item quantity="one">%1$d more</item>
+        <item quantity="other">%1$d more</item>
+    </plurals>
     <string name="presets_filter_all">All</string>
     <string name="presets_filter_style">For this style</string>
     <string name="presets_filter_mine">Mine</string>
@@ -1147,7 +1157,6 @@
     <string name="presets_duplicate">Duplicate</string>
     <string name="presets_built_in_note">Built-in presets cannot be changed. Duplicate one to make it your own.</string>
     <string name="presets_move_to_folder">Move to folder</string>
-    <string name="presets_save_current_look">Save current look</string>
     <string name="presets_replace_with_current">Replace with current look</string>
     <string name="presets_name_built_in_clash">A built-in preset has this name. Pick another.</string>
     <string name="presets_name_replaces">You already have \"%1$s\". Saving replaces its look; there is no undo.</string>

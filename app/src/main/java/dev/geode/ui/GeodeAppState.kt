@@ -166,7 +166,7 @@ class GeodeAppState(
     var settingsGroupRequest by mutableStateOf<SettingsGroupKey?>(null)
 
     /**
-     * A page of the Visuals options another screen asked for (the tour's replay), opened once by
+     * A page of the Visuals options another screen asked for (the tour's replay, search), opened once by
      * `VisualsHub` and then cleared. Not saved, like [settingsGroupRequest].
      */
     internal var visualsPageRequest by mutableStateOf<VisualsPage?>(null)
@@ -175,6 +175,18 @@ class GeodeAppState(
     internal fun openVisualsPage(page: VisualsPage) {
         visualsPageRequest = page
         navigateTo(GeodeDestination.VISUALS)
+    }
+
+    /**
+     * A style search chose, put on once by `StylesTab`, where a locked one plays as a preview over its paywall, and
+     * then cleared. Not saved, like [settingsGroupRequest].
+     */
+    var styleRequest by mutableStateOf<String?>(null)
+
+    /** Puts style [id] on and shows it in Looks › Styles, out of search. */
+    fun openStyle(id: String) {
+        styleRequest = id
+        openVisualsPage(VisualsPage.STYLES)
     }
 
     /** Opens Settings › Library: where music folders and the short-track filter live. */

@@ -372,7 +372,7 @@ class UiTourTest {
             tour.state().summary()
         }
         tour.step("styles", "shader-family", "a shader family's styles") {
-            tour.tap(ARBOR)
+            tour.tap(TREES)
         }
         tour.step("styles", "your-styles", "Your styles: on screen, favourites, recent") {
             tour.tap(YOUR_STYLES)
@@ -410,12 +410,12 @@ class UiTourTest {
     private fun presets() {
         tour.step("presets", "open", "the Presets list") { tour.tap(PRESETS) }
         tour.pages("presets", "list", pages = 3)
-        tour.step("presets", "row-sheet", "a row's long-press sheet") {
+        tour.step("presets", "row-sheet", "a preset's long-press sheet") {
             compose.onAllNodes(LONG_PRESSABLE).onFirst().performSemanticsAction(SemanticsActions.OnLongClick)
             null
         }
         tour.back()
-        tour.step("presets", "save-dialog", "Save look's dialog") { tour.tap(SAVE_LOOK) }
+        tour.step("presets", "save-dialog", "Save as preset's dialog") { tour.tap(SAVE_AS_PRESET) }
         tour.back()
         tour.back()
     }
@@ -665,9 +665,9 @@ class UiTourTest {
         const val PRESETS = "Presets"
         const val YOUR_STYLES = "Your styles"
         const val SILK = "Silk"
-        const val ARBOR = "Arbor"
+        const val TREES = "Trees"
         const val LOCKED_STYLE = "Halvorsen Web"
-        const val SAVE_LOOK = "Save look"
+        const val SAVE_AS_PRESET = "Save as preset"
         const val QUICK_KNOBS = "Quick knobs"
         const val COLOUR = "Colour"
         const val COLLAPSE_ALL = "Collapse all"

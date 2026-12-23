@@ -519,18 +519,22 @@ GEODE_API void        geode_library_index_destroy(geode_library_index*);
 GEODE_API int         geode_library_index_order(const geode_library_index*, int sort, int* out, int max_out);
 GEODE_API int         geode_library_index_search(const geode_library_index*, const char* query, int* out, int max_out);
 
-/* The global search sheet (core/library/Search, searchSheet): tracks, playlists and presets for one query.
+/* The global search sheet (core/library/Search, searchSheet): tracks, playlists, presets and styles for one query.
  * `tracks` holds GEODE_SEARCH_SHEET_FIELDS UTF-8 strings per track: title, artist, album, one more field searched
  * after them (a folder, a genre), and the key every copy of one song shares (its URI). `preferred` (NULL = none)
- * holds one byte per track, nonzero for the copy shown when copies meet. `playlists` and `presets` are names.
- * Writes three counts (tracks, playlists, presets) and then those rows, best first, at most
+ * holds one byte per track, nonzero for the copy shown when copies meet. `playlists` and `presets` are names;
+ * `styles` holds GEODE_SEARCH_SHEET_STYLE_FIELDS strings per style: its name and its family's.
+ * Writes four counts (tracks, playlists, presets, styles) and then those rows, best first, at most
  * GEODE_SEARCH_SHEET_TRACKS tracks; returns the ints in all, so a value above `max_out` means the buffer was
- * short. A blank query, or a missing array with a count, finds nothing (three zero counts). */
+ * short. A blank query, or a missing array with a count, finds nothing (four zero counts). */
 #define GEODE_SEARCH_SHEET_FIELDS 5
+#define GEODE_SEARCH_SHEET_STYLE_FIELDS 2
+#define GEODE_SEARCH_SHEET_LISTS 4
 #define GEODE_SEARCH_SHEET_TRACKS 30
 GEODE_API int         geode_search_sheet(const char* const* tracks, const unsigned char* preferred, int track_count,
                                          const char* const* playlists, int playlist_count,
-                                         const char* const* presets, int preset_count, const char* query,
+                                         const char* const* presets, int preset_count,
+                                         const char* const* styles, int style_count, const char* query,
                                          int* out, int max_out);
 
 /* Lyrics (core/library/Lyrics). _parse reads `len` bytes of UTF-8 .lrc or plain lyrics (a NUL among them is text,
@@ -853,7 +857,9 @@ GEODE_API int         geode_preset_read(const char* text, float* out_frame, int 
 GEODE_API const char* geode_preset_write(const char* name, const char* scene_id, float attack, float decay,
                                          const char* custom_shader, const float* frame, int n,
                                          const char* custom_palette_id, const char* modulation);
-/* Preset names (viz/looks/LookFiles). is_built_in: 1 when the name holds the built-ins' " · ". clean_name: the separator
+/* Preset names (viz/looks/LookFiles). is_built_in: 1 when the name holds the built-ins' " · ". display_name: the name
+ * people read, a built-in's look alone ("Chill" of "julia · Chill"), followed by `style_label` in brackets when it is
+ * not NULL; a user's name as it is. clean_name: the separator
  * as " - ", trimmed, `fallback` when nothing is left; folder_name: trimmed. rename_problem and folder_name_problem:
  * 0 fine, 1 blank, 2 taken (another of the `count` names, case ignored); `current` NULL for a new folder.
  * copy_name: a duplicate's free "<name> copy" ("... 2" on, case ignored); import_name: cleaned (`fallback` when
@@ -861,6 +867,7 @@ GEODE_API const char* geode_preset_write(const char* name, const char* scene_id,
  * built_in_clash: 1 when `raw` names a built-in, case ignored. matches_scene: 1 when a built-in of style `preset`
  * is made for style `active`. Text out valid until the calling thread's next call of the same function. Pure. */
 GEODE_API int         geode_preset_is_built_in(const char* name);
+GEODE_API const char* geode_preset_display_name(const char* name, const char* style_label);
 GEODE_API const char* geode_preset_clean_name(const char* raw, const char* fallback);
 GEODE_API const char* geode_preset_folder_name(const char* raw);
 GEODE_API int         geode_preset_rename_problem(const char* raw, const char* current, const char* const* taken, int count);

@@ -1,5 +1,6 @@
 package dev.geode.ui
 
+import androidx.annotation.StringRes
 import androidx.annotation.WorkerThread
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButton
@@ -50,10 +52,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.R
 import dev.geode.data.MusicPlaylist
 import dev.geode.data.Preset
+import dev.geode.engine.bridge.CustomizeNative
 import dev.geode.engine.bridge.TagsNative
 import dev.geode.model.DeviceTrack
 import dev.geode.model.LibraryTrack
 import dev.geode.model.QueueTrack
+import dev.geode.model.StyleCatalogue
 import dev.geode.ui.theme.GeodeRadius
 import dev.geode.ui.theme.GeodeSpacing
 import dev.geode.ui.theme.StoneIcon
@@ -71,18 +75,52 @@ internal data class SearchTrackRow(
     val fromDevice: Boolean,
 )
 
+/** A style the search sheet offers, found by its own name or its family's. */
+internal data class SearchStyleRow(
+    val id: String,
+    val label: String,
+    val family: String,
+)
+
+/** The looks the sheet searches; [presetNames] are [presets]' names as people read them, which is what they type. */
+internal class SearchLooks(
+    val presets: List<Preset>,
+    val presetNames: List<String>,
+    val styles: List<SearchStyleRow>,
+)
+
+/** [presets] and every style with the names they are searched by: a native call each, so off the main thread. */
+@WorkerThread
+private fun searchLooks(presets: List<Preset>): SearchLooks {
+    val styleNames = StyleCatalogue.ids.associateWith(::sceneDisplayLabel)
+    val families =
+        buildMap {
+            StyleCatalogue.picker.forEach { (family, ids) ->
+                val label = CustomizeNative.styleFamilyLabel(family)
+                ids.forEach { put(it, label) }
+            }
+        }
+    return SearchLooks(
+        presets = presets,
+        presetNames = presets.map { presetLineLabel(it.name, it.sceneId) },
+        styles = styleNames.map { (id, label) -> SearchStyleRow(id, label, families[id].orEmpty()) },
+    )
+}
+
 /** One answer of [SearchSheet.search], best first; [query] is what it answers, so the screen can tell an old answer from "nothing found". */
 internal data class SearchHits(
     val query: String = "",
     val tracks: List<SearchTrackRow> = emptyList(),
     val playlists: List<MusicPlaylist> = emptyList(),
     val presets: List<Preset> = emptyList(),
+    val styles: List<SearchStyleRow> = emptyList(),
 ) {
-    val isEmpty: Boolean get() = tracks.isEmpty() && playlists.isEmpty() && presets.isEmpty()
+    val isEmpty: Boolean get() = tracks.isEmpty() && playlists.isEmpty() && presets.isEmpty() && styles.isEmpty()
 }
 
 /** Native's search ([TagsNative.searchSheet]); a seam for JVM tests, which have no libgeode. */
-internal typealias SearchSheetFn = (Array<ByteArray?>, BooleanArray, Array<ByteArray?>, Array<ByteArray?>, ByteArray) -> IntArray
+internal typealias SearchSheetFn =
+    (Array<ByteArray?>, BooleanArray, Array<ByteArray?>, Array<ByteArray?>, Array<ByteArray?>, ByteArray) -> IntArray
 
 /**
  * What the search sheet searches, as UTF-8 for native (`core/library/Search`, `searchSheet`): encoded once per
@@ -96,7 +134,7 @@ internal class SearchSheet(
     deviceTracks: List<DeviceTrack>,
     libraryTracks: List<LibraryTrack>,
     private val playlists: List<MusicPlaylist>,
-    private val presets: List<Preset>,
+    private val looks: SearchLooks,
     private val searchFn: SearchSheetFn = TagsNative::searchSheet,
 ) {
     private val tracks: List<SearchTrackRow> =
@@ -105,17 +143,20 @@ internal class SearchSheet(
     private val cells: Array<ByteArray?> = utf8(tracks.flatMap { it.fields + it.uri })
     private val preferred = BooleanArray(tracks.size) { tracks[it].fromDevice }
     private val playlistNames = utf8(playlists.map { it.name })
-    private val presetNames = utf8(presets.map { it.name })
+    private val presetNames = utf8(looks.presetNames)
+    private val styleNames = utf8(looks.styles.flatMap { listOf(it.label, it.family) })
 
     fun search(query: String): SearchHits {
         if (query.isBlank()) return SearchHits(query)
-        // Three counts (tracks, playlists, presets), then those rows, best first.
-        val found = searchFn(cells, preferred, playlistNames, presetNames, query.encodeToByteArray())
+        // Four counts (tracks, playlists, presets, styles), then those rows, best first.
+        val found = searchFn(cells, preferred, playlistNames, presetNames, styleNames, query.encodeToByteArray())
         return SearchHits(
             query = query,
             tracks = found.sheetRows(0).map { tracks[it] },
             playlists = found.sheetRows(1).map { playlists[it] },
-            presets = found.sheetRows(2).map { presets[it] },
+            // A list read twice (the built-ins and the files are merged) must not give one name two rows.
+            presets = found.sheetRows(2).map { looks.presets[it] }.distinctBy { it.name },
+            styles = found.sheetRows(3).map { looks.styles[it] },
         )
     }
 
@@ -137,18 +178,25 @@ internal class SearchSheet(
     private fun utf8(texts: List<String>): Array<ByteArray?> = Array(texts.size) { texts[it].encodeToByteArray() }
 }
 
-/** The rows of list [list] (0 tracks, 1 playlists, 2 presets) in native's answer. */
+/** The rows of list [list] (0 tracks, 1 playlists, 2 presets, 3 styles) in native's answer. */
 private fun IntArray.sheetRows(list: Int): List<Int> {
     val start = SHEET_LISTS + (0 until list).sumOf { this[it] }
     return (start until start + this[list]).map { this[it] }
 }
 
-private const val SHEET_LISTS = 3
+private const val SHEET_LISTS = 4
 
+/**
+ * One search over songs, playlists, styles and presets. A style is found here because the Styles page has 333 of them
+ * and no search of its own; [onStyle] puts the chosen one on and shows it there. [stylesFirst] is for a search opened
+ * from Looks, where a name typed is most likely a look's.
+ */
 @Composable
-fun SearchScreen(
+internal fun SearchScreen(
     viewModel: PlayerViewModel,
     onClose: () -> Unit,
+    onStyle: (String) -> Unit,
+    stylesFirst: Boolean,
 ) {
     val libraryViewModel: LibraryViewModel = geodeViewModel()
     var query by rememberSaveable { mutableStateOf("") }
@@ -171,16 +219,36 @@ fun SearchScreen(
     // Off the main thread: encoding and searching a large library takes longer than a frame, and this
     // runs while the user types. Until a new answer lands, the last one stays on screen.
     val playlists = library.playlists
-    val sheet by produceState<SearchSheet?>(null, deviceTracks, library.tracks, playlists, presets) {
-        value = withContext(Dispatchers.Default) { SearchSheet(deviceTracks, library.tracks, playlists, presets) }
+    val looks by produceState<SearchLooks?>(null, presets) {
+        value = withContext(Dispatchers.Default) { searchLooks(presets) }
+    }
+    val sheet by produceState<SearchSheet?>(null, deviceTracks, library.tracks, playlists, looks) {
+        val named = looks ?: return@produceState
+        value = withContext(Dispatchers.Default) { SearchSheet(deviceTracks, library.tracks, playlists, named) }
     }
     val hits by produceState(SearchHits(), sheet, debounced) {
         val searched = sheet ?: return@produceState
         value = withContext(Dispatchers.Default) { searched.search(debounced) }
     }
-    val trackResults = hits.tracks
-    val playlistResults = hits.playlists
-    val presetResults = hits.presets
+    val gate by viewModel.gate.collectAsStateWithLifecycle()
+    val picks =
+        SearchPicks(
+            onTrack = { t ->
+                viewModel.playFrom(hits.tracks.map { r -> QueueTrack(r.uri, r.title, r.subtitle) }, t.uri)
+                onClose()
+            },
+            onQueue = { t -> viewModel.enqueue(t.uri) },
+            onPlaylist = { pl ->
+                libraryViewModel.playPlaylist(pl.name)
+                onClose()
+            },
+            onStyle = { onStyle(it.id) },
+            onPreset = { p ->
+                viewModel.applyPreset(p)
+                onClose()
+            },
+            styleLocked = { !gate.allowsStyle(it) },
+        )
 
     Box(
         Modifier
@@ -214,7 +282,7 @@ fun SearchScreen(
             }
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = GeodeSpacing.S)) {
                 if (debounced.isBlank()) {
-                    item {
+                    item(key = "hint", contentType = "note") {
                         Text(
                             stringResource(R.string.search_hint),
                             Modifier.padding(vertical = 16.dp),
@@ -222,71 +290,16 @@ fun SearchScreen(
                         )
                     }
                 } else {
-                    if (trackResults.isNotEmpty()) {
-                        item {
-                            SearchHeading(
-                                stringResource(R.string.search_heading_tracks, trackResults.size),
-                                Modifier.padding(top = 8.dp),
-                            )
-                        }
-                        items(trackResults, key = { "t:${it.uri}" }) { t ->
-                            SearchRow(
-                                title = t.title,
-                                detail = t.subtitle,
-                                onClick = {
-                                    viewModel.playFrom(trackResults.map { r -> QueueTrack(r.uri, r.title, r.subtitle) }, t.uri)
-                                    onClose()
-                                },
-                                leading = { TrackArtwork(t.uri, Modifier.size(ROW_ART), corner = GeodeRadius.Small, decodeSize = ROW_ART) },
-                                trailing = {
-                                    IconButton(onClick = { viewModel.enqueue(t.uri) }) {
-                                        StoneIconArt(StoneIcon.QUEUE, stringResource(R.string.action_add_to_queue))
-                                    }
-                                },
-                            )
-                        }
-                    }
-                    if (playlistResults.isNotEmpty()) {
-                        item {
-                            SearchHeading(
-                                stringResource(R.string.search_heading_playlists, playlistResults.size),
-                                Modifier.padding(top = 8.dp),
-                            )
-                        }
-                        items(playlistResults, key = { "p:${it.name}" }) { pl ->
-                            SearchRow(
-                                title = pl.name,
-                                detail = pluralStringResource(R.plurals.track_count, pl.trackUris.size, pl.trackUris.size),
-                                onClick = {
-                                    libraryViewModel.playPlaylist(pl.name)
-                                    onClose()
-                                },
-                                leading = { SearchRowIcon(StoneIcon.LIBRARY) },
-                            )
-                        }
-                    }
-                    if (presetResults.isNotEmpty()) {
-                        item {
-                            SearchHeading(
-                                stringResource(R.string.search_heading_presets, presetResults.size),
-                                Modifier.padding(top = 8.dp),
-                            )
-                        }
-                        items(presetResults) { p ->
-                            SearchRow(
-                                title = p.name,
-                                detail = remember(p.sceneId) { sceneDisplayLabel(p.sceneId) },
-                                onClick = {
-                                    viewModel.applyPreset(p)
-                                    onClose()
-                                },
-                                leading = { SearchRowIcon(StoneIcon.VISUALIZER) },
-                            )
-                        }
+                    if (stylesFirst) {
+                        lookResults(hits, picks)
+                        musicResults(hits, picks)
+                    } else {
+                        musicResults(hits, picks)
+                        lookResults(hits, picks)
                     }
                     // Only an answer to this query says "nothing": before it lands there is none to give.
                     if (hits.isEmpty && hits.query == debounced) {
-                        item {
+                        item(key = "none", contentType = "note") {
                             Text(
                                 stringResource(R.string.search_no_results, debounced),
                                 Modifier.padding(vertical = 16.dp).semantics { liveRegion = LiveRegionMode.Polite },
@@ -297,6 +310,81 @@ fun SearchScreen(
                 }
             }
         }
+    }
+}
+
+/** What choosing a result does. */
+private class SearchPicks(
+    val onTrack: (SearchTrackRow) -> Unit,
+    val onQueue: (SearchTrackRow) -> Unit,
+    val onPlaylist: (MusicPlaylist) -> Unit,
+    val onStyle: (SearchStyleRow) -> Unit,
+    val onPreset: (Preset) -> Unit,
+    val styleLocked: (String) -> Boolean,
+)
+
+/** One kind of result, [type], under its heading with the count; nothing when there are none. */
+private fun <T> LazyListScope.resultGroup(
+    type: String,
+    @StringRes heading: Int,
+    results: List<T>,
+    key: (T) -> String,
+    row: @Composable (T) -> Unit,
+) {
+    if (results.isEmpty()) return
+    item(key = "heading:$type", contentType = "heading") {
+        SearchHeading(stringResource(heading, results.size), Modifier.padding(top = 8.dp))
+    }
+    items(results, key = { "$type:${key(it)}" }, contentType = { type }) { row(it) }
+}
+
+private fun LazyListScope.musicResults(
+    hits: SearchHits,
+    picks: SearchPicks,
+) {
+    resultGroup("track", R.string.search_heading_tracks, hits.tracks, { it.uri }) { t ->
+        SearchRow(
+            title = t.title,
+            detail = t.subtitle,
+            onClick = { picks.onTrack(t) },
+            leading = { TrackArtwork(t.uri, Modifier.size(ROW_ART), corner = GeodeRadius.Small, decodeSize = ROW_ART) },
+            trailing = {
+                IconButton(onClick = { picks.onQueue(t) }) {
+                    StoneIconArt(StoneIcon.QUEUE, stringResource(R.string.action_add_to_queue))
+                }
+            },
+        )
+    }
+    resultGroup("playlist", R.string.search_heading_playlists, hits.playlists, { it.name }) { pl ->
+        SearchRow(
+            title = pl.name,
+            detail = pluralStringResource(R.plurals.track_count, pl.trackUris.size, pl.trackUris.size),
+            onClick = { picks.onPlaylist(pl) },
+            leading = { SearchRowIcon(StoneIcon.LIBRARY) },
+        )
+    }
+}
+
+private fun LazyListScope.lookResults(
+    hits: SearchHits,
+    picks: SearchPicks,
+) {
+    resultGroup("style", R.string.search_heading_styles, hits.styles, { it.id }) { style ->
+        SearchRow(
+            title = style.label,
+            detail = style.family,
+            onClick = { picks.onStyle(style) },
+            leading = { StylePicture(style.id, Modifier.size(ROW_ART).clip(RoundedCornerShape(GeodeRadius.Small))) },
+            trailing = if (picks.styleLocked(style.id)) ({ ProCrown(Modifier.padding(end = GeodeSpacing.S)) }) else null,
+        )
+    }
+    resultGroup("preset", R.string.search_heading_presets, hits.presets, { it.name }) { p ->
+        SearchRow(
+            title = remember(p.name) { presetLabel(p.name) },
+            detail = remember(p.sceneId) { sceneDisplayLabel(p.sceneId) },
+            onClick = { picks.onPreset(p) },
+            leading = { SearchRowIcon(StoneIcon.VISUALIZER) },
+        )
     }
 }
 

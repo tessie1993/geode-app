@@ -358,6 +358,7 @@ private fun AppContent(
                     onShowOptions = appState::showLooks,
                     onOpenSearch = appState::openSearch,
                     onOpenSettings = appState::openSettings,
+                    style = StyleRequest({ appState.styleRequest }, { appState.styleRequest = null }),
                 )
             }
         val player: @Composable (besideLibrary: Boolean) -> Unit = { besideLibrary ->
@@ -499,7 +500,12 @@ private fun AppContent(
                     }
                 }
                 if (appState.searching) {
-                    SearchScreen(viewModel, onClose = appState::closeSearch)
+                    SearchScreen(
+                        viewModel,
+                        onClose = appState::closeSearch,
+                        onStyle = appState::openStyle,
+                        stylesFirst = appState.dest == GeodeDestination.VISUALS,
+                    )
                 }
             }
             CrashReportDialog()

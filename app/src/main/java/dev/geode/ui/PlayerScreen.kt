@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -251,13 +252,13 @@ private fun CaptureNote(
 }
 
 /**
- * Whether anything was ever played. Read off the main thread, because the first read waits for the history's file, and
- * saved, so coming back to the Player does not show its buttons disabled for a moment.
+ * Whether anything was ever played; null until that is known. Read off the main thread, because the first read waits
+ * for the history's file, and saved, so coming back to the Player does not swap its buttons a moment later.
  */
 @Composable
-private fun rememberHasHistory(viewModel: PlayerViewModel): Boolean {
+private fun rememberHasHistory(viewModel: PlayerViewModel): Boolean? {
     val tick by viewModel.historyTick.collectAsStateWithLifecycle()
-    var any by rememberSaveable { mutableStateOf(false) }
+    var any by rememberSaveable { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(tick) { any = withContext(Dispatchers.IO) { viewModel.recentlyPlayed().isNotEmpty() } }
     return any
 }
@@ -267,15 +268,84 @@ private fun NothingPlaying(
     viewModel: PlayerViewModel,
     onOpenLibrary: (() -> Unit)?,
 ) {
-    val canResume = rememberHasHistory(viewModel)
+    val listen = rememberListenStart(viewModel)
+    NothingPlayingActions(
+        hasHistory = rememberHasHistory(viewModel),
+        onResume = viewModel::resumeLastPlayed,
+        onChooseSong = onOpenLibrary,
+        onListenToApp = listen.toApp,
+        onListenToMic = listen.toMic,
+    )
+}
+
+/**
+ * The way to a first sound. Before anything was ever played ([hasHistory] false) that is choosing a song, filled, with
+ * listening to the room or another app beside it; afterwards it is resuming, and choosing a song beside that. While
+ * [hasHistory] is not known the row keeps its height and offers nothing, rather than a button that then changes.
+ * [onChooseSong] is null where the library is on screen already.
+ */
+@Composable
+internal fun NothingPlayingActions(
+    hasHistory: Boolean?,
+    onResume: () -> Unit,
+    onChooseSong: (() -> Unit)?,
+    onListenToApp: () -> Unit,
+    onListenToMic: () -> Unit,
+) {
     Box(Modifier.padding(horizontal = ScreenMargin)) {
         Actions {
-            Button(onClick = viewModel::resumeLastPlayed, enabled = canResume) {
-                Text(stringResource(R.string.action_resume_last_played))
+            when (hasHistory) {
+                null -> Spacer(Modifier.height(GeodeSpacing.TouchTarget))
+                true -> {
+                    Button(onClick = onResume) { Text(stringResource(R.string.action_resume_last_played)) }
+                    onChooseSong?.let { FilledTonalButton(onClick = it) { Text(stringResource(R.string.player_choose_song)) } }
+                }
+                false -> {
+                    onChooseSong?.let { Button(onClick = it) { Text(stringResource(R.string.player_choose_song)) } }
+                    ListenButton(onListenToApp, onListenToMic)
+                }
             }
-            onOpenLibrary?.let { FilledTonalButton(onClick = it) { Text(stringResource(R.string.action_open_library)) } }
         }
     }
+}
+
+/** The sound that is not a song of the app's: another app or the microphone, in the words the empty library uses. */
+@Composable
+private fun ListenButton(
+    onListenToApp: () -> Unit,
+    onListenToMic: () -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    val pick = { action: () -> Unit ->
+        open = false
+        action()
+    }
+    Box {
+        FilledTonalButton(onClick = { open = true }) { Text(stringResource(R.string.library_empty_listen)) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            MenuLine(Icons.Filled.Apps, stringResource(R.string.library_empty_listen_app)) { pick(onListenToApp) }
+            MenuLine(Icons.Filled.Mic, stringResource(R.string.library_empty_listen_mic)) { pick(onListenToMic) }
+        }
+    }
+}
+
+/** Starts listening, with the permission or the consent each source needs first. */
+private class ListenStart(
+    val toMic: () -> Unit,
+    val toApp: () -> Unit,
+)
+
+@Composable
+private fun rememberListenStart(viewModel: PlayerViewModel): ListenStart {
+    // Once Android stops showing the dialog, request() opens the app's Settings page instead, so
+    // the item never silently does nothing.
+    val micPermission =
+        rememberPermissionRequest(android.Manifest.permission.RECORD_AUDIO) { viewModel.setMicEnabled(true) }
+    val capture = rememberExternalCaptureLauncher(viewModel)
+    return ListenStart(
+        toMic = { if (viewModel.hasMicPermission()) viewModel.setMicEnabled(true) else micPermission.request() },
+        toApp = { capture.start() },
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -297,12 +367,8 @@ private fun PlayerMenu(
     val sleep = viewModel.sleepTimerRemainingMs.collectAsStateWithLifecycle()
     // Derived: only running or stopped recomposes, not every timer tick.
     val sleeping by remember { derivedStateOf { sleep.value != null } }
-    val canShuffle = rememberHasHistory(viewModel)
-    // Once Android stops showing the dialog, request() opens the app's Settings page instead, so
-    // the item never silently does nothing.
-    val micPermission =
-        rememberPermissionRequest(android.Manifest.permission.RECORD_AUDIO) { viewModel.setMicEnabled(true) }
-    val capture = rememberExternalCaptureLauncher(viewModel)
+    val canShuffle = rememberHasHistory(viewModel) == true
+    val listen = rememberListenStart(viewModel)
     val display = rememberConnectedDisplayControl()
     val pick = { action: () -> Unit ->
         open = false
@@ -318,20 +384,12 @@ private fun PlayerMenu(
                     Icons.Filled.Mic,
                     stringResource(if (micActive) R.string.quick_room_on else R.string.source_live_input),
                     on = micActive,
-                ) {
-                    pick {
-                        when {
-                            micActive -> viewModel.setMicEnabled(false)
-                            viewModel.hasMicPermission() -> viewModel.setMicEnabled(true)
-                            else -> micPermission.request()
-                        }
-                    }
-                }
+                ) { pick { if (micActive) viewModel.setMicEnabled(false) else listen.toMic() } }
                 MenuLine(
                     Icons.Filled.Apps,
                     stringResource(if (capturing) R.string.quick_capturing else R.string.source_other_apps),
                     on = capturing,
-                ) { pick { if (capturing) viewModel.stopExternalAudio() else capture.start() } }
+                ) { pick { if (capturing) viewModel.stopExternalAudio() else listen.toApp() } }
                 // Share to PC: the browser link and its sheet.
                 MenuLine(
                     if (door.link.running) Icons.Filled.Computer else Icons.Outlined.Computer,

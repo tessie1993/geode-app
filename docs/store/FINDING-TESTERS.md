@@ -32,8 +32,24 @@ people who only stream, so ask it first.
   developers and not music listeners, and some groups are public, so members' addresses can be seen. Only as a last resort.
 - **Rewards for ratings or reviews**, ever: Play forbids it. Testers' feedback is private and does not change the public rating.
 
-Pick **one** way to add testers, an email list or a Google Group, before the first invitation. A Google Group is easier: people join
-themselves. Set it so members cannot see each other's addresses and only owners can post.
+Testers join through a Google Group, so nobody has to send an address. How to set it up, and everything to click in Play Console, is
+in [ADDING-TESTERS.md](ADDING-TESTERS.md).
+
+### Named places
+
+Rules checked on 2026-12-23. Reddit and some forums could not be opened from here, so where it says *not read*, open the community's own
+rules before posting. One post per place, one place per day.
+
+| Place | Who | What is known about posting | Text |
+|---|---|---|---|
+| Your own contacts | 1 | No rules. Start here | A |
+| [r/androidapps](https://www.reddit.com/r/androidapps/) | 2 | Developers' own apps only in the weekly self-promotion thread; a separate post is removed with a 7-day ban ([secondhand](https://www.mediafa.st/subreddit/androidapps)) | B, short |
+| [Head-Fi](https://www.head-fi.org/) | 2 | Another developer has a thread there asking for Android beta testers for a music app; its rules and the reaction were *not read* | C, then B |
+| [XDA Forums](https://xdaforums.com/) | 2, 5 | Developers do post threads asking for beta testers; the rules were *not read* | C, then B |
+| [r/WeAreTheMusicMakers](https://www.reddit.com/r/WeAreTheMusicMakers/) | 3 | Only with a moderator's permission or in the weekly promotion thread ([secondhand](https://www.threadotter.com/subreddit-rules/wearethemusicmakers)) | C, then B |
+| [projectM](https://github.com/projectM-visualizer/projectm) community | 4 | Rules *not read*. Their app is a visualizer too, so ask first | C |
+| [r/TestMyApp](https://www.reddit.com/r/TestMyApp/), [r/AndroidClosedTesting](https://www.reddit.com/r/AndroidClosedTesting/) | 5 | Made for this; rules *not read*. Many posts there are swaps | B |
+| Android Central forums | later | Needs a working store link and a picture, one thread per app, no reward for testing ([rules](https://forums.androidcentral.com/help/developerrules)). Keep it for the launch | none now |
 
 ## Texts
 
@@ -47,7 +63,12 @@ Replace every [bracket]. Each text says who you are and carries the flashing lig
 > You need Android 13 or newer and a few songs saved on the phone, not only Spotify. It takes a few minutes, on several days. The
 > visuals are bright and can flash, so please say no if you or anyone near you is sensitive to flashing light.
 >
-> If yes, send me the Gmail address your Play Store uses and I'll send you the link.
+> If yes, with the Google account your Play Store uses:
+> 1. Join this group: [group link]
+> 2. Accept the test and install the app: [opt-in link]
+> 3. Tell me what you think: [form link]
+>
+> Please keep the app for the full 14 days, even if you stop using it. If you get stuck, message me.
 
 ### B. A community post
 
@@ -63,6 +84,12 @@ Replace every [bracket]. Each text says who you are and carries the flashing lig
 > Warning: the visuals are bright, full-screen and can flash. Please don't join if flashing light can affect you.
 >
 > Join: [group link], then [opt-in link]. Feedback: [form link]. Privacy policy: https://beatrealms3d.pages.dev/privacy-policy
+
+**Short version, for a weekly thread:**
+
+> BeatRealms 3D (Android 13+, in closed testing): an offline music player that draws 3D scenes from your own music files. No ads, no
+> account needed. I'm the developer, looking for people who keep music on their phone to use it for 14 days and tell me what's wrong.
+> The visuals can flash, so please skip it if you are sensitive to that. Join: [group link], then [opt-in link].
 
 ### C. To a moderator, before posting
 
@@ -91,5 +118,5 @@ Use D only for someone whose track you really listened to, one person at a time.
 
 - [ ] The gates in [CLOSED-TEST-CASES.md](CLOSED-TEST-CASES.md) pass.
 - [ ] The opt-in link works on a phone that is not yours.
-- [ ] The group or list and the feedback form exist.
+- [ ] Every step in [ADDING-TESTERS.md](ADDING-TESTERS.md) is done.
 - [ ] The owner has approved the text and the list of places.

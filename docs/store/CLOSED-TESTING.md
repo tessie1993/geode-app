@@ -43,6 +43,8 @@ texts to send, are in [FINDING-TESTERS.md](FINDING-TESTERS.md).
 
 ## 2. Open the track
 
+Every click is in [ADDING-TESTERS.md](ADDING-TESTERS.md).
+
 - [ ] Test and release › Testing › Closed testing › **Manage track** on the ready-made track.
 - [ ] Countries: include every country a tester's Play account is in.
 - [ ] Testers: choose the group or list, and enter the feedback form or address. It shows on the opt-in page.
@@ -94,12 +96,12 @@ unwell from the visuals.
 1. Phone model and Android version
 2. App version (⋮ › Settings › Backup, help & about › About)
 3. On how many days did you use the app? (1 / 2 to 4 / 5 to 9 / 10 or more)
-4. Which parts did you use? (Player / Library / Looks / Sound / Customize / Presets / Pro trial / Render /
+4. Which parts did you use? (Player / Library / Up next / Sound / Looks / Customize / Presets / Pro trial / Render /
    Record / Cast or computer / Widget or tile / Microphone or other apps)
 5. Could you get from the first start to a moving visual without help? (Yes / With some trouble / No)
 6. Did anything crash, freeze, stutter or make the phone hot? What were you doing?
 7. What was confusing?
-8. What did you like most?
+8. What did you like most? Which style and which theme did you keep?
 9. Would you use this instead of, or next to, your usual music app? Why?
 10. Would you pay once for Pro? For which part?
 

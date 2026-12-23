@@ -231,14 +231,24 @@ class UiTour(
         val deadline = SystemClock.uptimeMillis() + timeoutMs
         var now = state()
         while (now == before && SystemClock.uptimeMillis() < deadline) {
-            SystemClock.sleep(POLL_MS)
+            pass(POLL_MS)
             now = state()
         }
         if (now != before) {
-            SystemClock.sleep(settleMs)
+            pass(settleMs)
             now = state()
         }
         return now
+    }
+
+    /**
+     * Lets [ms] go by for the app too. In a Compose test every `delay` and timeout of the screens runs on the test's own
+     * clock, which stands still while the test sleeps: the wait for a second tap, the controls' fade and a tip's
+     * seven seconds would never end.
+     */
+    fun pass(ms: Long) {
+        SystemClock.sleep(ms)
+        bounded("letting $ms ms pass") { compose.mainClock.advanceTimeBy(ms) }
     }
 
     // -- finding and touching things ---------------------------------------------------------

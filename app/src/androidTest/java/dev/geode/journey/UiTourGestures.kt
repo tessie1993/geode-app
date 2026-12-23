@@ -244,7 +244,7 @@ fun UiTour.stageBaseline() {
     openFullScreen()
     val deadline = SystemClock.uptimeMillis() + CHROME_SLEEP_MS
     while (has(hasContentDescription(UiTour.LEAVE_FULL_SCREEN) and hasClickAction()) && SystemClock.uptimeMillis() < deadline) {
-        SystemClock.sleep(POLL_MS)
+        pass(POLL_MS)
     }
 }
 

@@ -86,9 +86,10 @@ if (privacyUrl.isNotEmpty() && !Regex("https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z
 
 android {
     namespace = "dev.geode"
-    // 37 is the floor the Compose 1.12 / lifecycle 2.11 / hilt-navigation 1.4
-    // AARs declare; targetSdk stays where it is.
-    compileSdk = 37
+    // 37.1 is the floor the Compose 1.13 AARs declare; targetSdk stays where it is.
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
     // r28 is the first NDK that aligns shared objects to 16 KB pages by default.
     ndkVersion = "28.0.13004108"
 

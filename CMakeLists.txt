@@ -52,8 +52,8 @@ find_package(game-activity REQUIRED CONFIG)
 # (developer.android.com/games/sdk/frame-pacing/opengl/update-build-settings: static over shared).
 find_package(games-frame-pacing REQUIRED CONFIG)
 
-# Show on a computer over WebRTC (core/cast/WebRtcLink, owner 2026-11-12): libdatachannel v0.24.6 (MPL-2.0) with
-# its own submodules (libjuice for ICE, libsrtp, usrsctp, plog), and Mbed TLS v3.6.7 (Apache-2.0) for DTLS, all
+# Show on a computer over WebRTC (core/cast/WebRtcLink, owner 2026-11-12): libdatachannel v0.25.0 (MPL-2.0) with
+# its own submodules (libjuice for ICE, libsrtp, usrsctp, plog), and Mbed TLS v3.6.8 (Apache-2.0) for DTLS, all
 # static inside libgeode, so they get its 16 KB page alignment. Unmodified submodules under third_party/; the one
 # setting changed is Mbed TLS's use_srtp extension, turned on by core/cast/mbedtls_user_config.h (it also leaves out
 # Mbed TLS's own socket helpers, which nothing uses). No ICE server is ever configured (WebRtcLink), so nothing in

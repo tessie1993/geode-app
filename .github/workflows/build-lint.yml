@@ -249,7 +249,7 @@ jobs:
         if: success() || (failure() && steps.sideload.outcome == 'success')
         run: bash tools/native-network-gate.sh app/build/outputs/apk/sideload/app-sideload.apk
 
-      # AGP 9.5.1 provides the standalone analyzer task. Run it even if the packaging gate
+      # AGP 9.5.3 provides the standalone analyzer task. Run it even if the packaging gate
       # above failed, but do not start another Gradle invocation after a failed build.
       - name: Generate R8 Configuration Analyzer report
         if: success() || (failure() && steps.sideload.outcome == 'success')

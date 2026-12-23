@@ -251,8 +251,11 @@ void main() {
         key *= key;
 
         float at = 0.09 * sin(0.9 * ringNo) + 0.05 * sin(th + 0.3 * mt) + 0.06 * uEscapeColor * u2 - (k == 1 && gone > 0.5 ? 0.17 : 0.0);
+        // Close to, the strands within a strand are dyed by turns, and lie deeper.
+        float odd = mod(floor(p2), 2.0) - 0.5, fibre = 0.5 + 0.5 * u3;
+        grooves *= mix(1.0, 0.45 + 0.75 * sqrt(max(1.0 - u2 * u2, 0.0)), see4);
         vec3 light = mix(ink(0.02 + at + 0.10 * u2 * see2 + 0.06 * u3 * see3), vec3(1.0, 0.94, 0.82), 0.22);
-        vec3 deep = ink(0.55 + at) * 0.34;
+        vec3 deep = ink(0.55 + at + see4 * (0.30 * odd + 0.10 * u3)) * (0.34 + 0.22 * see4 * fibre * (0.5 + odd));
         vec3 body = mix(light, deep, mix(0.4, dark, see1));
         float note = sndChroma(mod(floor(ringNo + 0.5), 12.0));
         note *= note * live * pump;

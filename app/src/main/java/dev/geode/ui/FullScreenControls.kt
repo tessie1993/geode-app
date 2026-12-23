@@ -51,13 +51,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.geode.R
-import dev.geode.model.TourSpot
 import dev.geode.ui.theme.GeodeSpacing
 import dev.geode.ui.theme.LineIcon
 import dev.geode.ui.theme.LocalGeodeMotion
 import dev.geode.ui.theme.StoneHapticCue
 import dev.geode.ui.theme.performStoneHaptic
-import dev.geode.ui.tour.tourTarget
 
 /** What the controls over the full-screen visual say. */
 internal data class FullScreenState(
@@ -227,7 +225,7 @@ private fun Buttons(
         }
         if (state.showRecord || recording) {
             Box((if (recording) Modifier else faded).size(RECORD)) {
-                if (shown || recording) RecordButton(recording, actions.onRecord, Modifier.tourTarget(TourSpot.STAGE_RECORD))
+                if (shown || recording) RecordButton(recording, actions.onRecord)
                 if (shown && !recording && state.recordLocked) {
                     ProCrown(
                         Modifier
@@ -246,7 +244,6 @@ private fun Buttons(
                     LineIcon.RIGHT,
                     state.stepLabels.first,
                     { actions.onStep(1) },
-                    Modifier.tourTarget(TourSpot.STAGE_ARROWS),
                     tint = Color.White,
                 )
             }
@@ -259,12 +256,11 @@ private fun Buttons(
 private fun RecordButton(
     recording: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier,
 ) {
     val view = LocalView.current
     val label = stringResource(if (recording) R.string.player_stop else R.string.player_record)
     Box(
-        modifier
+        Modifier
             .size(RECORD)
             .clip(CircleShape)
             .clickable(role = Role.Button) {

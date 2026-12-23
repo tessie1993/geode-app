@@ -58,9 +58,11 @@ class TourViewModelTest {
         val progress: TourProgress get() = value.value.tourProgress
     }
 
-    private val tabs = setOf(TourSpot.NAV_LIBRARY, TourSpot.NAV_VISUALS)
+    private val tabs = setOf(TourSpot.NAV_LIBRARY)
     private val onLibrary = TourFacts(shown = tabs, place = TourPlace.LIBRARY)
     private val onVisuals = TourFacts(shown = tabs + TourChapter.VISUALS.spots, place = TourPlace.VISUALS, playing = true)
+    private val onPlayer = TourFacts(shown = tabs + TourSpot.PLAYER_VISUAL, place = TourPlace.PLAYER, playing = true)
+    private val onCustomize = TourFacts(shown = tabs + TourChapter.CUSTOMIZE.spots, place = TourPlace.VISUALS, playing = true)
     private val startDone = TourProgress(done = setOf(TourChapter.START))
 
     private fun TestScope.tour(
@@ -76,28 +78,61 @@ class TourViewModelTest {
     private fun TestScope.settle() = advanceTimeBy(SETTLE)
 
     @Test
-    fun `a new install is led from a song to Visuals, then shown Visuals`() =
+    fun `a new install is led from a song to the Player and its visual, then shown Looks`() =
         runTest(main) {
             val data = FakeUserData(TourProgress())
             val vm = tour(data, onLibrary)
             assertEquals(TourSpot.PLAY_SONG, vm.spot())
             assertEquals(TourSpot.PLAY_SONG, data.progress.resume)
 
-            vm.onFacts(onLibrary.copy(playing = true))
+            vm.onFacts(onLibrary.copy(shown = tabs + TourSpot.NAV_PLAYER, playing = true))
             settle()
-            assertEquals(TourSpot.NAV_VISUALS, vm.spot())
+            assertEquals(TourSpot.NAV_PLAYER, vm.spot())
+
+            vm.onPrimary()
+            assertEquals(TourNav.PLAYER, vm.uiState.value.navigate)
+            vm.onNavigated()
+            // The Player is not up yet: the run waits for it instead of passing over its visual.
+            advanceTimeBy(FACTS_SETTLE)
+            assertNull(vm.uiState.value.step)
+            assertTrue(data.progress.done.isEmpty())
+
+            vm.onFacts(onPlayer)
+            advanceTimeBy(REPLAY_WAIT)
+            val visual = vm.uiState.value.step!!
+            assertEquals(TourSpot.PLAYER_VISUAL, visual.spot)
+            assertEquals(2, visual.count)
+            assertTrue(visual.last)
 
             vm.onPrimary()
             settle()
-            assertEquals(TourNav.VISUALS, vm.uiState.value.navigate)
-            vm.onNavigated()
             assertEquals(setOf(TourChapter.START), data.progress.done)
 
             vm.onFacts(onVisuals)
             settle()
-            val step = vm.uiState.value.step!!
-            assertEquals(TourSpot.VISUALS_TABS, step.spot)
-            assertEquals(4, step.count)
+            assertEquals(TourSpot.VISUALS_TABS, vm.spot())
+        }
+
+    @Test
+    fun `opening the Player by hand goes on to its visual`() =
+        runTest(main) {
+            val vm = tour(FakeUserData(TourProgress()), onLibrary.copy(shown = tabs + TourSpot.NAV_PLAYER, playing = true))
+            assertEquals(TourSpot.NAV_PLAYER, vm.spot())
+            vm.onFacts(onPlayer)
+            settle()
+            assertEquals(TourSpot.PLAYER_VISUAL, vm.spot())
+        }
+
+    @Test
+    fun `a replay of the first steps opens the Player`() =
+        runTest(main) {
+            val vm = tour(FakeUserData(TourProgress.Finished), TourFacts(playing = true))
+            vm.replay(listOf(TourChapter.START))
+            assertEquals(TourNav.PLAYER, vm.uiState.value.navigate)
+            vm.onNavigated()
+            vm.onFacts(onPlayer)
+            advanceTimeBy(REPLAY_WAIT + SETTLE)
+            assertEquals(TourSpot.PLAYER_VISUAL, vm.spot())
         }
 
     @Test
@@ -115,9 +150,9 @@ class TourViewModelTest {
     fun `a chapter with one control on screen is one step, then the Pro offer`() =
         runTest(main) {
             val data = FakeUserData(startDone)
-            val vm = tour(data, onVisuals.copy(shown = setOf(TourSpot.STAGE_RECORD)))
+            val vm = tour(data, onVisuals.copy(shown = setOf(TourSpot.VISUALS_TABS)))
             val step = vm.uiState.value.step!!
-            assertEquals(TourSpot.STAGE_RECORD, step.spot)
+            assertEquals(TourSpot.VISUALS_TABS, step.spot)
             assertTrue(step.last)
 
             vm.onPrimary()
@@ -131,14 +166,14 @@ class TourViewModelTest {
     fun `a control that leaves mid-step is passed over`() =
         runTest(main) {
             val data = FakeUserData(startDone)
-            val vm = tour(data, onVisuals)
-            vm.onFacts(onVisuals.copy(shown = setOf(TourSpot.STAGE_TOOLS)))
+            val vm = tour(data, onCustomize)
+            vm.onFacts(onCustomize.copy(shown = setOf(TourSpot.CUSTOMIZE_LIST)))
             settle()
-            assertEquals(TourSpot.STAGE_TOOLS, vm.spot())
-            vm.onFacts(onVisuals.copy(shown = emptySet()))
+            assertEquals(TourSpot.CUSTOMIZE_LIST, vm.spot())
+            vm.onFacts(onCustomize.copy(shown = emptySet()))
             settle()
             assertNull(vm.uiState.value.step)
-            assertTrue(TourChapter.VISUALS in data.progress.done)
+            assertTrue(TourChapter.CUSTOMIZE in data.progress.done)
         }
 
     @Test
@@ -173,19 +208,19 @@ class TourViewModelTest {
     fun `a chapter left half way picks up there next launch`() =
         runTest(main) {
             val data = FakeUserData(startDone)
-            val vm = tour(data, onVisuals)
+            val vm = tour(data, onCustomize)
             vm.onPrimary()
             settle()
-            assertEquals(TourSpot.STAGE_ARROWS, data.progress.resume)
+            assertEquals(TourSpot.CUSTOMIZE_LIST, data.progress.resume)
 
-            val next = tour(FakeUserData(data.progress), onVisuals)
-            assertEquals(TourSpot.STAGE_ARROWS, next.spot())
+            val next = tour(FakeUserData(data.progress), onCustomize)
+            assertEquals(TourSpot.CUSTOMIZE_LIST, next.spot())
         }
 
     @Test
     fun `the tour waits while it is held back and comes back on the same step`() =
         runTest(main) {
-            val vm = tour(FakeUserData(startDone), onVisuals)
+            val vm = tour(FakeUserData(startDone), onCustomize)
             vm.onPrimary()
             settle()
             vm.onCover(TourCover(paywall = true))
@@ -193,7 +228,7 @@ class TourViewModelTest {
             assertNull(vm.uiState.value.step)
             vm.onCover(TourCover())
             settle()
-            assertEquals(TourSpot.STAGE_ARROWS, vm.spot())
+            assertEquals(TourSpot.CUSTOMIZE_LIST, vm.spot())
         }
 
     @Test

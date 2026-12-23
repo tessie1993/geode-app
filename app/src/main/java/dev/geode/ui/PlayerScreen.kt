@@ -54,6 +54,7 @@ import dev.geode.R
 import dev.geode.audio.CaptureEnd
 import dev.geode.geodeContainer
 import dev.geode.model.QueueUiState
+import dev.geode.model.TourSpot
 import dev.geode.pro.ProFeature
 import dev.geode.ui.cast.CastButton
 import dev.geode.ui.cast.ComputerLinkDoor
@@ -61,6 +62,7 @@ import dev.geode.ui.cast.LinkDoor
 import dev.geode.ui.cast.running
 import dev.geode.ui.theme.GeodeSpacing
 import dev.geode.ui.theme.LineIcon
+import dev.geode.ui.tour.tourTarget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -142,7 +144,7 @@ internal fun PlayerScreen(
             state = face,
             positionMs = { position.value },
             actions = actions,
-            stage = stage,
+            stage = stage.tourTarget(TourSpot.PLAYER_VISUAL),
             director = { directorStatus.value },
             // Beside each other where both get a usable half: a tablet, a phone on its side.
             wide = maxWidth > maxHeight && maxWidth >= WIDE_MIN_WIDTH,

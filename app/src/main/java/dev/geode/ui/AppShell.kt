@@ -120,6 +120,7 @@ import dev.geode.ui.tour.LocalTourNudge
 import dev.geode.ui.tour.TourHost
 import dev.geode.ui.tour.TourNav
 import dev.geode.ui.tour.TourViewModel
+import dev.geode.ui.tour.tourTarget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -396,7 +397,7 @@ private fun AppContent(
                 onPlayPause = viewModel::togglePlayPause,
                 onNext = viewModel::next,
                 onPrevious = if (general.miniPlayerPrevious) viewModel::previous else null,
-                modifier = modifier,
+                modifier = modifier.tourTarget(TourSpot.NAV_PLAYER),
             )
         }
         // Remembered: a fresh list each recomposition would recompose the tab bar and rail with it.
@@ -909,6 +910,7 @@ private fun showTourScreen(
 ) {
     when (screen) {
         TourNav.LIBRARY -> appState.navigateTo(GeodeDestination.LIBRARY)
+        TourNav.PLAYER -> appState.navigateTo(GeodeDestination.PLAYER)
         TourNav.VISUALS -> appState.openVisualsPage(VisualsPage.STYLES)
         TourNav.CUSTOMIZE -> appState.openVisualsPage(VisualsPage.CUSTOMIZE)
         TourNav.STUDIO -> appState.openStudioRender()
@@ -923,7 +925,6 @@ private val GeodeDestination.tourSpot: TourSpot?
     get() =
         when (this) {
             GeodeDestination.LIBRARY -> TourSpot.NAV_LIBRARY
-            GeodeDestination.VISUALS -> TourSpot.NAV_VISUALS
             else -> null
         }
 
@@ -932,6 +933,7 @@ private val GeodeDestination.tourPlace: TourPlace
         when (this) {
             GeodeDestination.LIBRARY -> TourPlace.LIBRARY
             GeodeDestination.VISUALS -> TourPlace.VISUALS
+            GeodeDestination.PLAYER -> TourPlace.PLAYER
             else -> TourPlace.ELSEWHERE
         }
 

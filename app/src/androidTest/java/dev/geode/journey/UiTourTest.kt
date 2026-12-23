@@ -105,7 +105,7 @@ class UiTourTest {
 
     /**
      * A user past the safety notice who has not seen the tour: the first steps (a song, then
-     * Looks), Looks' pointers, the Customize and Studio pointers
+     * the Player and its visual), Looks' pointer, the Customize and Studio pointers
      * the first time each is on screen, then a replay from Settings › Tutorials.
      */
     @Test
@@ -117,11 +117,14 @@ class UiTourTest {
             tour.tapIfPresent(TOUR_OPEN_LIBRARY)
             null
         }
-        tour.step("pointers", "start-play", "a song playing; the tour points at the Looks tab") {
+        tour.step("pointers", "start-play", "a song playing; the tour points at the mini player") {
             val played = playTone()
-            "$played; pointer up: ${tour.waitFor(hasText(TOUR_OPEN_VISUALS))}"
+            "$played; pointer up: ${tour.waitFor(hasText(TOUR_OPEN_PLAYER))}"
         }
-        tour.step("pointers", "start-open-visuals", "Looks' pointers") { tour.tap(TOUR_OPEN_VISUALS) }
+        // By its text: the mini player behind the card has the same words as its spoken label.
+        tour.step("pointers", "start-open-player", "the Player, and a pointer at the visual") { tour.tap(hasText(TOUR_OPEN_PLAYER)) }
+        walkPointers("pointers", "player")
+        tour.step("pointers", "open-looks", "Looks' pointer, first time") { tour.tap(VISUALS) }
         walkPointers("pointers", "visuals")
         tour.step("pointers", "open-customize", "Customize's pointers, first time") { tour.tap(CUSTOMIZE) }
         walkPointers("pointers", "customize")
@@ -675,7 +678,7 @@ class UiTourTest {
         const val TOUR_SKIP_ALL = "Skip tour"
         const val TOUR_OK = "OK"
         const val TOUR_OPEN_LIBRARY = "Open Library"
-        const val TOUR_OPEN_VISUALS = "Open Looks"
+        const val TOUR_OPEN_PLAYER = "Open Player"
         const val TUTORIALS = "Tutorials"
         const val RENDER = "Render"
         const val MY_VIDEOS = "My videos"

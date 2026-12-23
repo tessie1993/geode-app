@@ -3,8 +3,6 @@ package dev.geode.journey
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import android.view.KeyEvent
-import android.view.View
-import android.view.ViewTreeObserver
 import android.view.WindowInsets
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -51,7 +49,7 @@ class SearchKeyboardJourneyTest {
         shell("ime reset")
         compose.awaitEmptyPlayer()
         compose.tap("Library")
-        logFocusMoves()
+        compose.runOnUiThread { logFocusMoves(compose.activity, TAG) }
         compose.tap("Search")
         compose.awaitNode(field)
         // Some of CI's emulators start with Android's keyboard refused for the whole screen, whatever the app asks.
@@ -99,18 +97,6 @@ class SearchKeyboardJourneyTest {
         val focus = compose.runOnUiThread { compose.activity.currentFocus.name() }
         Log.i(TAG, "$what; keyboard=${keyboardUp()} focus=$focus")
     }
-
-    /** Which view takes the focus, and from what call: a view that is not the field's puts the keyboard away. */
-    private fun logFocusMoves() =
-        compose.runOnUiThread {
-            compose.activity.window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener(
-                ViewTreeObserver.OnGlobalFocusChangeListener { from, to ->
-                    Log.i(TAG, "focus ${from.name()} -> ${to.name()}", Throwable("moved here"))
-                },
-            )
-        }
-
-    private fun View?.name() = this?.javaClass?.simpleName ?: "none"
 
     private companion object {
         const val TAG = "SearchKeyboard"

@@ -1,6 +1,9 @@
 package dev.geode.journey
 
+import android.app.Activity
 import android.content.Context
+import android.util.Log
+import android.view.View
 import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -262,3 +265,16 @@ fun hasTextMatching(regex: Regex): SemanticsMatcher =
         val texts = node.config.getOrNull(SemanticsProperties.Text).orEmpty()
         texts.any { regex.matches(it.text) }
     }
+
+/**
+ * Logs under [tag] which view of [activity] takes the focus, and from what call: a field whose view loses it loses
+ * the keyboard too. On the main thread.
+ */
+internal fun logFocusMoves(
+    activity: Activity,
+    tag: String,
+) = activity.window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { from, to ->
+    Log.i(tag, "focus ${from.name()} -> ${to.name()}", Throwable("moved here"))
+}
+
+internal fun View?.name() = this?.javaClass?.simpleName ?: "none"

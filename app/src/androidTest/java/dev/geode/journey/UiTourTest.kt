@@ -182,6 +182,8 @@ class UiTourTest {
             if (!tour.tapIfPresent(LIBRARY_BACK)) tour.tapIfPresent(ALL_CATEGORIES)
         }
         tour.step("library", "search", "the search field with a query typed") {
+            // Now and then the keyboard leaves as soon as the words are set, and Back does nothing after; the log says why.
+            tour.resumedActivity()?.let { onMain { logFocusMoves(it, "SearchKeyboard") } }
             tour.tapIfPresent(SEARCH)
             compose.onAllNodes(hasSetTextAction()).onFirst().setTextWithoutKeyboard("tone")
             null

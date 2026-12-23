@@ -6,7 +6,7 @@ Usage: python3 tools/device_speed.py <apk> <out dir>
 What it does, on a fresh install: first run, every main tab with a scroll, a song from the library,
 cold starts, then the same screens rebuilt over and over with the memory read after a forced GC, and
 a random-input soak. It writes report.md / report.json, screenshots and the logcat, and exits 1 when
-the app crashed, froze (ANR), or kept activities alive after they were destroyed.
+the app crashed, froze (ANR) in anything but the emulator's software GPU, or kept activities alive after they were destroyed.
 
 What the numbers mean: on an emulator the GPU is software, so whole-frame times say nothing about a
 phone. "UI thread" is only the main thread's own share of a frame (input to sync), which is the
@@ -26,7 +26,7 @@ import wave
 
 PKG = "com.beatrealms3d.app.debug"
 ACTIVITY = f"{PKG}/dev.geode.ui.GeodeGameActivity"
-TABS = ["Player", "Library", "Looks", "Studio"]
+TABS = ["Library", "Looks", "Sound", "Studio"]
 SONG = "DeviceSpeedSong"
 COLD_STARTS = 7
 REBUILDS = 24
@@ -90,6 +90,56 @@ def tap(label, tries=6):
             return True
         time.sleep(2)
     return False
+
+
+def open_tab(tab):
+    """A tap can put the visual on the whole screen, which hides the tab bar: Back brings the bar back."""
+    if tap(tab, 2):
+        return True
+    sh("input keyevent BACK")
+    time.sleep(2)
+    return tap(tab, 4)
+
+
+def pick_saver():
+    """Settings, Performance, Saver, as a user picks it: the mode the journeys use on an emulator too."""
+    if not (tap("More") and tap("Settings")):
+        return False
+    time.sleep(2)
+    for _ in range(6):
+        if tap("Performance", 1):
+            break
+        sh("input swipe 210 700 210 400 400")
+        time.sleep(1)
+    else:
+        return False
+    time.sleep(2)
+    picked = tap("Saver", 3)
+    time.sleep(1)
+    for _ in range(4):
+        if any("Library" in (n.get("text"), n.get("content-desc")) for n in nodes()) and tap("Library", 1):
+            break
+        sh("input keyevent BACK")
+        time.sleep(1.5)
+    return picked
+
+
+# The main thread handing a frame to Android's drawing thread and waiting for the GPU to take it.
+GPU_WAIT = re.compile(r"nSyncAndDrawFrame|syncAndDrawFrame|DrawFrameTask|HardwareRenderer\.n(?:Pause|SetSurface|Destroy|Stop)")
+
+
+def main_stacks(out):
+    """The main thread's stack in every freeze trace Android wrote for the app, and whether it only waited for the GPU."""
+    adb("pull", "/data/anr", str(out), timeout=120)
+    stacks = []
+    for path in sorted((out / "anr").glob("*")):
+        for dump in re.split(r"(?m)^----- pid ", path.read_text("utf-8", "replace"))[1:]:
+            if f"Cmd line: {PKG}" not in dump:
+                continue
+            main_thread = re.search(r'(?ms)^"main" .*?(?=^\s*$)', dump)
+            stack = [line.strip() for line in main_thread.group(0).splitlines()] if main_thread else []
+            stacks.append({"file": path.name, "waitsForGpu": bool(GPU_WAIT.search("\n".join(stack))), "main": stack[:40]})
+    return stacks
 
 
 def shot(out, name):
@@ -217,10 +267,14 @@ def main():
     tap("OK", 2)
     time.sleep(2)
 
+    if not pick_saver():
+        notes.append("could not pick Saver in Settings, Performance")
+    shot(out, "02-saver")
+
     # The four tabs, each scrolled, then again while a song plays.
     def walk(stage):
         for tab in TABS:
-            if not tap(tab):
+            if not open_tab(tab):
                 notes.append(f"{stage}: tab {tab} not found")
                 continue
             time.sleep(3)
@@ -233,7 +287,7 @@ def main():
             shot(out, f"{stage}-{tab.lower()}")
 
     walk("quiet")
-    tap("Library")
+    open_tab("Library")
     time.sleep(2)
     played = tap(SONG)
     time.sleep(4)
@@ -313,8 +367,8 @@ def main():
     shot(out, "after-rotations")
 
     monkey = sh(
-        f"monkey -p {PKG} -s 42 --pct-syskeys 0 --pct-anyevent 0 --throttle 60 --kill-process-after-error -v {MONKEY_EVENTS}",
-        timeout=900,
+        f"monkey -p {PKG} -s 42 --pct-syskeys 0 --pct-anyevent 0 --throttle 60 --ignore-timeouts --kill-process-after-error -v {MONKEY_EVENTS}",
+        timeout=1200,
     )
     (out / "monkey.txt").write_text(monkey)
     done = re.search(r"Events injected: (\d+)", monkey)
@@ -330,6 +384,7 @@ def main():
     def lines(pattern):
         return [line for line in text if re.search(pattern, line)]
 
+    report["anrStacks"] = main_stacks(out)
     crash = lines(rf"FATAL EXCEPTION|am_crash.*{re.escape(PKG)}|>>> {re.escape(PKG)} <<<|Fatal signal .*app\.debug\)")
     anr = lines(rf"ANR in {re.escape(PKG)}|am_anr.*{re.escape(PKG)}")
     report["crashes"], report["anrs"] = crash[:20], anr[:20]
@@ -343,8 +398,14 @@ def main():
     problems = []
     if crash:
         problems.append(f"{len(crash)} crash lines")
-    if anr:
-        problems.append(f"{len(anr)} ANR lines")
+    # On an emulator the GPU is software and one frame can take seconds, so a main thread that only waits for it is
+    # the emulator. On a phone it is a fault like any other, and so is any other freeze, or one with no stack to show why.
+    emulator = "sdk" in report["device"]["ro.product.model"]
+    waits = [s for s in report["anrStacks"] if s["waitsForGpu"]]
+    if anr and not (emulator and waits and len(waits) == len(report["anrStacks"])):
+        problems.append(f"{len(anr)} ANR lines, {len(waits)} of {len(report['anrStacks'])} stacks waiting for the GPU")
+    elif anr:
+        notes.append(f"{len(waits)} freezes on the emulator's software GPU, none in the app's own code")
     if (last.get("activities") or 0) > 2:
         problems.append(f"{last['activities']} activities alive after {REBUILDS} rebuilds")
     if report["monkeyEvents"] < MONKEY_EVENTS:

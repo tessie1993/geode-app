@@ -314,9 +314,10 @@ private suspend fun AwaitPointerEventScope.follow(
 }
 
 /**
- * What [receive] gets within [waitMs], or null once that time is truly up. A main thread held up past the timer runs
- * the timer before the touches that queued behind it, so a swipe made meanwhile would read as a still finger and start
- * a recording. A timer that ran late therefore gives those touches [CATCH_UP_MS] to arrive before it counts.
+ * What [receive] gets within [waitMs], or null once that time is truly up on [now]'s clock, the touches' own. A main
+ * thread held up past the timer runs the timer before the touches that queued behind it, so a swipe made meanwhile
+ * would read as a still finger and start a recording. A timer that ran late, or that was already due when it was set
+ * (the finger's landing itself was read late), therefore gives those touches [CATCH_UP_MS] to arrive before it counts.
  * Inline, so [receive] may wait in the pointer scope, which lets nothing else suspend.
  */
 internal inline fun <T : Any> awaitInTime(
@@ -324,14 +325,19 @@ internal inline fun <T : Any> awaitInTime(
     now: () -> Long,
     receive: (Long) -> T?,
 ): T? {
-    var wait = waitMs
+    var wait = if (waitMs <= OVERDUE_MS) CATCH_UP_MS else waitMs
     while (true) {
         val due = now() + wait
         val got = receive(wait)
-        if (got != null || now() - due <= LATE_MS) return got
-        wait = CATCH_UP_MS
+        if (got != null) return got
+        val over = now() - due
+        if (over in 0..LATE_MS) return null
+        wait = if (over < 0) -over else CATCH_UP_MS
     }
 }
+
+/** What the reader answers for a deadline that has passed: the shortest wait there is. */
+internal const val OVERDUE_MS = 1L
 
 /** A timer this far behind means the main thread was held up; a few frames of delay do not. */
 internal const val LATE_MS = 100L

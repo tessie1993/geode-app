@@ -10,8 +10,11 @@ class GestureTimerTest {
     private val waits = mutableListOf<Long>()
 
     /** Each wait takes as long as [took] says and hands over what [got] says. */
-    private fun await(vararg answers: Pair<Long, String?>): String? =
-        awaitInTime(400L, { clock }) { ms ->
+    private fun await(
+        vararg answers: Pair<Long, String?>,
+        wait: Long = 400L,
+    ): String? =
+        awaitInTime(wait, { clock }) { ms ->
             val (took, got) = answers[waits.size]
             waits += ms
             clock += took
@@ -38,5 +41,18 @@ class GestureTimerTest {
     @Test
     fun aSecondStallWaitsAgain() {
         assertEquals("move", await(5_000L to null, 2_000L to null, 10L to "move"))
+    }
+
+    @Test
+    fun aSwipeWhoseLandingWasReadLateIsStillRead() {
+        // The reader's answer once the hold's deadline has passed is 1 ms; the moves come with the next frame.
+        assertEquals("move", await(10L to "move", wait = 1L))
+        assertEquals(listOf(CATCH_UP_MS), waits)
+    }
+
+    @Test
+    fun aTimerThatRunsEarlyWaitsOutTheRest() {
+        assertNull(await(100L to null, 300L to null))
+        assertEquals(listOf(400L, 300L), waits)
     }
 }

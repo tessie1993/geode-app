@@ -1,10 +1,6 @@
 package dev.geode.ui
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -32,38 +28,23 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.media3.common.C
 import dev.geode.R
 import dev.geode.data.Lyrics
 import dev.geode.model.QueueTrack
@@ -78,133 +59,14 @@ import kotlinx.coroutines.flow.collectLatest
 @Composable
 fun PositionClock(
     positionMs: () -> Long,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.labelSmall,
     format: (Long) -> String = ::formatClock,
 ) {
     // The position ticks twice a second; the text changes once.
     val text by remember(positionMs, format) { derivedStateOf { format(positionMs()) } }
-    Text(text, style = MaterialTheme.typography.labelSmall)
+    Text(text, modifier, style = style)
 }
-
-@Composable
-fun TrackSeekBar(
-    positionMs: () -> Long,
-    durationMs: Long,
-    loopStartMs: Long?,
-    loopEndMs: Long?,
-    onSeek: (Float) -> Unit,
-    modifier: Modifier = Modifier,
-    trackHeight: Dp = SEEK_TRACK,
-    // Null: the playhead is a dot on the line (the Player); else a bar this tall (the mini player).
-    playheadHeight: Dp? = null,
-) {
-    var dragFraction by remember { mutableFloatStateOf(-1f) }
-    var focused by remember { mutableStateOf(false) }
-    // Read where it is drawn: a tick or a drag redraws the bar instead of recomposing it.
-    val playedNow = {
-        if (dragFraction >= 0f) {
-            dragFraction
-        } else if (durationMs > 0) {
-            (positionMs() / durationMs.toFloat()).coerceIn(0f, 1f)
-        } else {
-            0f
-        }
-    }
-    val primary = MaterialTheme.colorScheme.primary
-    val idle = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-    val loopTint = MaterialTheme.colorScheme.secondary.copy(alpha = 0.28f)
-    val playhead = MaterialTheme.colorScheme.onSurface
-    // The spoken position changes once a second, so the bar recomposes then and not per tick or drag event.
-    val positionLabel by remember(positionMs, durationMs) {
-        derivedStateOf { formatClock(if (dragFraction >= 0f) (dragFraction * durationMs).toLong() else positionMs()) }
-    }
-    val durationLabel = formatClock(durationMs)
-    val seekDescription = stringResource(R.string.seek_description, positionLabel, durationLabel)
-    Canvas(
-        modifier
-            .semantics {
-                contentDescription = seekDescription
-                progressBarRangeInfo = ProgressBarRangeInfo(playedNow(), 0f..1f)
-                setProgress { target ->
-                    onSeek(target.coerceIn(0f, 1f))
-                    true
-                }
-            }.onKeyEvent { event ->
-                // D-pad and arrow keys step as the remote's rewind and fast-forward do (TV-PC):
-                // Media3's default seek-back and seek-forward increments.
-                val stepMs =
-                    when (event.key) {
-                        Key.DirectionLeft -> -C.DEFAULT_SEEK_BACK_INCREMENT_MS
-                        Key.DirectionRight -> C.DEFAULT_SEEK_FORWARD_INCREMENT_MS
-                        else -> return@onKeyEvent false
-                    }
-                if (durationMs <= 0) return@onKeyEvent false
-                if (event.type == KeyEventType.KeyDown) onSeek(((positionMs() + stepMs) / durationMs.toFloat()).coerceIn(0f, 1f))
-                true
-            }.onFocusChanged { focused = it.isFocused }
-            .focusable()
-            .pointerInput(durationMs) {
-                detectTapGestures { offset ->
-                    onSeek((offset.x / size.width.toFloat()).coerceIn(0f, 1f))
-                }
-            }.pointerInput(durationMs) {
-                detectHorizontalDragGestures(
-                    onDragStart = { offset ->
-                        dragFraction = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                    },
-                    onDragEnd = {
-                        if (dragFraction >= 0f) onSeek(dragFraction)
-                        dragFraction = -1f
-                    },
-                    onDragCancel = { dragFraction = -1f },
-                ) { change, dragAmount ->
-                    change.consume()
-                    dragFraction = (dragFraction + dragAmount / size.width.toFloat()).coerceIn(0f, 1f)
-                }
-            },
-    ) {
-        // The canvas is the 48 dp touch target; the drawing keeps to a band around the track, so
-        // the Player's thumb is a dot on the line and not a bar the height of the target.
-        val played = playedNow()
-        val h = trackHeight.toPx()
-        val thumb = SEEK_THUMB_RADIUS.toPx()
-        val mid = size.height / 2f
-        if (loopStartMs != null && durationMs > 0) {
-            val from = (loopStartMs / durationMs.toFloat()).coerceIn(0f, 1f) * size.width
-            val to = ((loopEndMs ?: durationMs) / durationMs.toFloat()).coerceIn(0f, 1f) * size.width
-            drawRoundRect(
-                loopTint,
-                topLeft = Offset(from, mid - thumb),
-                size = Size((to - from).coerceAtLeast(2f), thumb * 2f),
-                cornerRadius = CornerRadius(h / 2f),
-            )
-        }
-        val y = mid - h / 2f
-        drawRoundRect(idle, Offset(0f, y), Size(size.width, h), CornerRadius(h / 2f))
-        drawRoundRect(primary, Offset(0f, y), Size(size.width * played, h), CornerRadius(h / 2f))
-        val head = playheadHeight?.toPx()
-        if (focused) {
-            // The remote's place: a ring round the playhead, the size of the band the drawing keeps to.
-            val x = (size.width * played).coerceIn(0f, size.width)
-            drawCircle(primary, radius = thumb * 2f, center = Offset(x, mid), style = Stroke(SEEK_FOCUS_RING.toPx()))
-        }
-        if (head == null) {
-            val x = (size.width * played).coerceIn(thumb, maxOf(thumb, size.width - thumb))
-            drawCircle(playhead, radius = thumb, center = Offset(x, mid))
-        } else {
-            val x = (size.width * played).coerceIn(1f, maxOf(1f, size.width - 1f))
-            drawRoundRect(
-                playhead,
-                topLeft = Offset(x - 1.dp.toPx(), mid - head / 2f),
-                size = Size(2.dp.toPx(), head),
-                cornerRadius = CornerRadius(1.dp.toPx()),
-            )
-        }
-    }
-}
-
-private val SEEK_TRACK = 4.dp
-private val SEEK_FOCUS_RING = 2.dp
-private val SEEK_THUMB_RADIUS = 6.dp
 
 @Composable
 fun LyricsPanel(

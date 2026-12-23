@@ -2,6 +2,7 @@ package dev.geode.ui.theme
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -40,7 +41,6 @@ class GlassContrastTest {
         val roles =
             mapOf(
                 "OnSurface" to GeodeColors.OnSurface,
-                "OnSurfaceVariant" to GeodeColors.OnSurfaceVariant,
                 "OnCanvas" to GeodeColors.OnCanvas,
                 "Secondary" to GeodeColors.Secondary,
                 "Primary" to GeodeColors.Primary,
@@ -48,6 +48,19 @@ class GlassContrastTest {
         roles.forEach { (name, color) ->
             val ratio = contrastOnGlass(color)
             assertTrue("$name reads $ratio:1 on the worst glass", ratio >= GeodeContrast.BODY_MIN)
+        }
+    }
+
+    @Test
+    fun quietTextReadsOnTheWorstGlassAndOnEveryGroundWhateverTheAccent() {
+        for (hue in 0 until 360 step 10) {
+            val tint = GroundTint.from(Color.hsl(hue.toFloat(), 0.8f, 0.75f))
+            assertTrue("quiet text at hue $hue on glass", contrastOnGlass(tint.quietText) >= GeodeContrast.BODY_MIN)
+            listOf(tint.deep, tint.ground, tint.raisedLow, tint.raised, tint.raisedHigh).forEach { ground ->
+                assertTrue("quiet text at hue $hue", contrastRatio(tint.quietText, ground) >= GeodeContrast.BODY_MIN)
+            }
+            assertTrue("raised at hue $hue", tint.raised.luminance() <= GeodeColors.LightestGround.luminance() + 0.001f)
+            assertTrue("unplayed wave at hue $hue", contrastRatio(tint.unplayed, tint.ground) >= GeodeContrast.LARGE_MIN)
         }
     }
 

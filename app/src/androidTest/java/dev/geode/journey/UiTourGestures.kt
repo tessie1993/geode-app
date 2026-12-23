@@ -36,8 +36,7 @@ class TourGesture(
 /**
  * The gestures on the visual, in the order the tour drives them: every one-finger and
  * two-finger gesture of `ui/VisualGestures.kt` with the defaults' action beside it. Positions are
- * fractions of the window, kept clear of the stage icons (‹ › at the sides' middle, the icon row
- * top-right, Record bottom-right) and of the mini player and tab bar at the bottom, so a gesture
+ * fractions of the window, kept clear of the way out at the top right and the controls along the bottom, so a gesture
  * that does nothing is the detector's doing, not a button's.
  */
 fun UiTour.visualGestures(): List<TourGesture> {
@@ -106,9 +105,9 @@ private fun edgeStart(insetPx: Int): Float = max(insetPx / 2f, EDGE_FALLBACK_PX)
 
 /**
  * Drives [g] from a clean stage and writes one row: the screenshots before and after, the
- * expected action, what changed (sheet, overlays, style, params, focus), whether its start or end
+ * expected action, what changed (options, overlays, style, params, focus), whether its start or end
  * fell in a system gesture inset, and a verdict. [prepare] puts the stage back to the visual
- * alone (sheet hidden, no overlay, chrome asleep) so each gesture is judged on its own.
+ * alone (full screen, no overlay, its controls asleep) so each gesture is judged on its own.
  */
 fun UiTour.runGesture(
     area: String,
@@ -131,14 +130,14 @@ fun UiTour.runGesture(
     val collision = startEdge != null || endEdge != null || safeStart != null || safeEnd != null
     // Focus alone over-reads: a popup of the app's own has no package in its window name.
     val systemTook = !after.resumed || focus == "shade" || focus == "home"
-    // A side swipe the system turns into back reaches the app as back, which brings a hidden
-    // sheet back: the app reacting, but to Android's gesture rather than its own.
-    val backRan = g.gesture == CanvasGesture.SWIPE_SIDEWAYS && !before.sheetShown && after.sheetShown
+    // A side swipe the system turns into back reaches the app as back, which leaves full
+    // screen: the app reacting, but to Android's gesture rather than its own.
+    val backRan = g.gesture == CanvasGesture.SWIPE_SIDEWAYS && !before.options && after.options
     val verdict =
         when {
             driven.isFailure -> "error"
             g.edge && systemTook -> "system took it"
-            g.edge && backRan -> "system took it (back; the app's back brought the sheet up)"
+            g.edge && backRan -> "system took it (back; the app's back left full screen)"
             g.edge && changes.isEmpty() -> "neither reacted"
             g.edge -> "app reacted"
             else -> judge(g.expectedAction, before, after)
@@ -197,7 +196,7 @@ private fun judge(
             GestureAction.OFF -> after.changesFrom(before).isEmpty()
             GestureAction.SHOW_MINI_PLAYER -> (after.miniPlayer && !before.miniPlayer) || (after.chromeAwake && !before.chromeAwake)
             GestureAction.QUICK_SETTINGS -> after.quickSettings && !before.quickSettings
-            GestureAction.TOGGLE_SHEET -> after.sheetShown != before.sheetShown
+            GestureAction.TOGGLE_SHEET -> after.options != before.options
             GestureAction.STEP_STYLE -> after.sceneId != before.sceneId
             GestureAction.STEP_PRESET -> after.sceneId != before.sceneId || after.paramsHash != before.paramsHash
             GestureAction.STEP_PLAYLIST -> after.sceneId != before.sceneId || after.paramsHash != before.paramsHash
@@ -223,8 +222,8 @@ private fun point(p: PointF) =
 
 /**
  * Back to the visual alone: overlays closed with back (as a user would), a running recording
- * stopped, the sheet hidden with its ×, and the chrome left to fall asleep, so a tap on the
- * bottom is judged on waking it rather than on a chrome that was already awake.
+ * stopped, full screen opened, and its controls left to fall asleep, so a tap on the
+ * bottom is judged on waking them rather than on controls that were already awake.
  */
 fun UiTour.stageBaseline() {
     // Stop first: the first stop opens the save sheet, which the loop below closes.
@@ -235,24 +234,23 @@ fun UiTour.stageBaseline() {
         back()
     }
     if (!has(hasContentDescription(LIVE_VISUAL))) attempt { tap(VISUALS) }
-    hideSheet()
+    openFullScreen()
     val deadline = SystemClock.uptimeMillis() + CHROME_SLEEP_MS
-    while (has(hasContentDescription(UiTour.FULLSCREEN) and hasClickAction()) && SystemClock.uptimeMillis() < deadline) {
+    while (has(hasContentDescription(UiTour.LEAVE_FULL_SCREEN) and hasClickAction()) && SystemClock.uptimeMillis() < deadline) {
         SystemClock.sleep(POLL_MS)
     }
 }
 
-/** Hides the options sheet (or side panel) with its ×, else its TalkBack close action. */
-fun UiTour.hideSheet() {
-    if (!state().sheetShown) return
-    val close = hasContentDescription(UiTour.SHEET_CLOSE) and hasClickAction()
-    if (has(close)) attempt { tap(close) } else customAction(UiTour.SHEET_CLOSE)
+/** The visual alone, with the button on it. */
+fun UiTour.openFullScreen() {
+    if (!state().options) return
+    attempt { tap(hasContentDescription(UiTour.FULL_SCREEN)) }
     SystemClock.sleep(UiTour.SHORT_SETTLE_MS)
 }
 
-/** The visual's own accessibility name (`visuals_gesture_surface`): present only on Visuals. */
+/** The visual's own accessibility name (`visuals_gesture_surface`): present only on Looks. */
 const val LIVE_VISUAL = "Live visual"
-const val VISUALS = "Visuals"
+const val VISUALS = "Looks"
 
 private const val HOLD_MARGIN_MS = 600L
 private const val SWIRL_TURNS = 2

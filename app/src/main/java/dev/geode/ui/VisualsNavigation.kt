@@ -2,26 +2,22 @@ package dev.geode.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.toMutableStateList
 import androidx.navigation3.runtime.NavKey
 import dev.geode.R
 
 /**
- * The pages of the Visuals panel, in tab order. [STYLES] is always the root of the route and
+ * The pages of Looks, in tab order. [STYLES] is always the root of the route and
  * every other page sits on it, so system back retraces the route to the styles before it leaves
- * Visuals. [SETTINGS] has no tab: it opens over the tab it was opened from.
+ * Looks. [SETTINGS] has no tab: it opens over the tab it was opened from.
  */
 internal enum class VisualsPage(
     @param:StringRes val titleRes: Int,
@@ -35,7 +31,7 @@ internal enum class VisualsPage(
 internal val VisualsTabs = listOf(VisualsPage.STYLES, VisualsPage.CUSTOMIZE, VisualsPage.PRESETS)
 
 /**
- * One step of the route through Visuals: a page. Each has exactly one key, so the route
+ * One step of the route through Looks: a page. Each has exactly one key, so the route
  * ([VisualsNavState.route]) says where the user is and back can undo each step in turn.
  *
  * Customize's category tabs are not steps (owner, 2026-11-12): switching one is a tap, not a back
@@ -85,53 +81,28 @@ private val VisualsRouteSaver =
     )
 
 /**
- * How much of the options sheet shows over the full-screen visual. [PEEK] is its header alone
- * (the tabs), [HALF] and [TALL] the page under it, [HIDDEN] the visual alone. Saved by name.
- */
-internal enum class SheetHeight { HIDDEN, PEEK, HALF, TALL }
-
-/**
- * Every navigation decision of the Visuals tab in one place: the route the user took through the
- * options (a [NavHistory] of [VisualsKey]s), how high the options sheet stands over the visual,
- * and what back undoes first. The screens only call these, so moving Visuals onto a top-level
- * NavDisplay later rewires this class and [VisualsHub], nothing else.
+ * Every navigation decision of Looks in one place: the route the user took through its pages (a [NavHistory] of
+ * [VisualsKey]s) and what back undoes first. The screens only call these.
  *
  * The route is true history: opening a tab goes forward from wherever the user is, it does not
- * clear back to Styles, so back retraces the way they came (Styles → Presets → Customize, back,
+ * clear back to Styles, so back retraces the way they came (Styles, Presets, Customize, back,
  * Presets, back, Styles). [NavHistory] says why a page already on the route is returned to rather
  * than added twice. Customize's category tabs add no back entries: back from Customize leaves it.
- *
- * The visual always fills the screen; the options are a floating sheet over
- * it whose height is [sheet]. In landscape the same state drives the side panel instead
- * (V2 rule 5): any shown height means the panel is out, [SheetHeight.HIDDEN] means it is away, so
- * turning the phone keeps the route, the page and whether the options are up.
- *
- * Back order, most recent first ([back] runs it whole): a hidden sheet
- * comes back at its last height, then the route in reverse, then the shell leaves Visuals.
+ * After the route the shell leaves Looks.
  */
 @Stable
 internal class VisualsNavState(
     val route: SnapshotStateList<VisualsKey>,
-    sheetState: MutableState<SheetHeight>,
-    lastShownState: MutableState<SheetHeight>,
 ) {
     private val history = NavHistory(route)
 
-    var sheet by sheetState
-        private set
-
-    /** The height the sheet comes back to when it is shown again. */
-    private var lastShown by lastShownState
-
-    /** The pages the panel's NavDisplay draws, the route's pages in order; each is on it once. */
+    /** The pages the NavDisplay draws, the route's pages in order; each is on it once. */
     val backStack: List<VisualsPage> by derivedStateOf { route.map { it.page } }
 
     /** The page on screen. */
     val top: VisualsPage get() = history.top.page
 
-    /**
-     * The lit tab: Settings has no tab, so the tab it was opened over stays lit.
-     */
+    /** The underlined tab: Settings has none, so the tab it was opened over stays marked. */
     val selectedTab: Int
         get() =
             route
@@ -139,49 +110,17 @@ internal class VisualsNavState(
                 .lastOrNull { it in VisualsTabs }
                 .let { VisualsTabs.indexOf(it ?: VisualsPage.STYLES) }
 
-    val sheetShown: Boolean get() = sheet != SheetHeight.HIDDEN
-
-    /** A tab: forward to its page, on top of the route so far (or back to it, if it is on it). */
+    /** A page: forward to it, on top of the route so far (or back to it, if it is on it). */
     fun openTab(page: VisualsPage) {
         history.open(VisualsKey.Page(page))
-        // A page wants room to show: a sheet down to its tabs rises to half.
-        if (sheet == SheetHeight.PEEK || sheet == SheetHeight.HIDDEN) settleSheet(SheetHeight.HALF)
     }
 
-    /** One step back along the route; false at Styles, where back leaves Visuals. */
+    /** One step back along the route; false at Styles, where back leaves Looks. */
     fun pop(): Boolean = history.pop()
-
-    /** The whole back order in one call; false when there is nothing left, so the shell leaves. */
-    fun back(): Boolean =
-        if (!sheetShown) {
-            showSheet()
-            true
-        } else {
-            pop()
-        }
-
-    /** The sheet at [height]; a shown height is remembered for the next [showSheet]. */
-    fun settleSheet(height: SheetHeight) {
-        sheet = height
-        if (height != SheetHeight.HIDDEN) lastShown = height
-    }
-
-    fun showSheet() = settleSheet(lastShown)
-
-    fun hideSheet() = settleSheet(SheetHeight.HIDDEN)
 }
-
-/** Saved by name, so a reordered enum cannot restore the wrong height. */
-private val SheetHeightSaver =
-    Saver<MutableState<SheetHeight>, String>(
-        save = { it.value.name },
-        restore = { name -> mutableStateOf(SheetHeight.entries.firstOrNull { it.name == name } ?: SheetHeight.HALF) },
-    )
 
 @Composable
 internal fun rememberVisualsNavState(): VisualsNavState {
     val route = rememberSaveable(saver = VisualsRouteSaver) { mutableStateListOf(VisualsKey.root) }
-    val sheet = rememberSaveable(saver = SheetHeightSaver) { mutableStateOf(SheetHeight.HALF) }
-    val lastShown = rememberSaveable(saver = SheetHeightSaver) { mutableStateOf(SheetHeight.HALF) }
-    return remember(route) { VisualsNavState(route, sheet, lastShown) }
+    return remember(route) { VisualsNavState(route) }
 }

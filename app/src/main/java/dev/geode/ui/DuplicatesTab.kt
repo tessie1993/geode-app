@@ -6,14 +6,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -25,10 +23,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.geode.R
 import dev.geode.geodeContainer
+import dev.geode.ui.theme.GeodeSpacing
 import kotlinx.coroutines.launch
 
 /**
@@ -50,14 +48,14 @@ internal fun DuplicatesTab(
         }
     LazyColumn(Modifier.fillMaxSize()) {
         if (groups.isEmpty()) {
-            item { Text(stringResource(R.string.duplicates_none), Modifier.padding(16.dp)) }
+            item { Text(stringResource(R.string.duplicates_none), Modifier.padding(ScreenMargin)) }
         }
         groups.forEach { group ->
             item(key = group.key) {
                 Text(
                     stringResource(R.string.duplicates_group, group.title, group.artist, group.tracks.size),
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(horizontal = ScreenMargin, vertical = GeodeSpacing.S),
                 )
             }
             items(group.tracks.size, key = { group.tracks[it].uri }) { index ->
@@ -66,23 +64,15 @@ internal fun DuplicatesTab(
                     Modifier
                         .fillMaxWidth()
                         .clickable { playerViewModel.playTrack(track.uri) }
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                        .padding(end = GeodeSpacing.S, bottom = ROW_GAP)
+                        .heightIn(min = LIBRARY_ROW),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TrackArtwork(track.uri, Modifier.size(40.dp), corner = 8.dp, decodeSize = 40.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(track.folder.ifBlank { track.uri }, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            listOf(track.album, LibraryBrowse.formatDuration(track.durationMs))
-                                .filter { it.isNotBlank() }
-                                .joinToString(" · "),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    TrackArtwork(track.uri, Modifier.size(LIBRARY_ROW), corner = 0.dp, decodeSize = LIBRARY_ROW)
+                    RowNames(
+                        track.folder.ifBlank { track.uri },
+                        listOf(track.album, LibraryBrowse.formatDuration(track.durationMs)).filter { it.isNotBlank() }.joinToString(" · "),
+                    )
                     TextButton(onClick = {
                         scope.launch {
                             val sender = context.geodeContainer.mediaStore.deleteRequest(listOf(Uri.parse(track.uri)))
@@ -97,7 +87,7 @@ internal fun DuplicatesTab(
                 pluralStringResource(R.plurals.duplicates_summary, groups.size, groups.size),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier.padding(ScreenMargin),
             )
         }
     }

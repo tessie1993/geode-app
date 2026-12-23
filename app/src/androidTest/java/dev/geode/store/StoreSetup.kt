@@ -6,13 +6,8 @@ import android.graphics.BitmapFactory
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
-import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.performClick
 import androidx.core.content.edit
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -35,11 +30,11 @@ import dev.geode.data.VizUiState
 import dev.geode.journey.LIVE_VISUAL
 import dev.geode.journey.Onboarded
 import dev.geode.journey.TourDevice
+import dev.geode.journey.UiTour
 import dev.geode.journey.VISUALS
 import dev.geode.journey.awaitMain
 import dev.geode.journey.awaitNode
 import dev.geode.journey.connectBrowser
-import dev.geode.journey.hasCustomAction
 import dev.geode.journey.onMain
 import dev.geode.journey.publishSeededAppState
 import dev.geode.journey.stopAndRelease
@@ -156,8 +151,8 @@ internal class StoreSetup(
 }
 
 /**
- * What a capture does with the running app: plays the demo groove, opens Visuals, clears the
- * options and the chrome off the visual, and writes the screenshot or the screen recording.
+ * What a capture does with the running app: plays the demo groove, opens Looks, clears the
+ * options and the controls off the visual, and writes the screenshot or the screen recording.
  *
  * Screenshots are the system compositor's (`screencap`, see [screen]), so they hold the GL surface's frame,
  * and they are written without an alpha channel: Play takes "JPEG or 24-bit PNG (no alpha)"
@@ -196,27 +191,14 @@ internal class StoreStage(
         compose.awaitNode(hasContentDescription(LIVE_VISUAL))
     }
 
-    /** The visual alone: the options hidden by their × (or its TalkBack action), the chrome left to fade. */
+    /** The visual alone: full screen, its controls left to fade. */
     fun visualAlone() {
-        // More than one try: on the software-rendered emulator a tap can land before the sheet has settled.
-        repeat(HIDE_TRIES) {
-            if (closeOnScreen()) compose.onAllNodes(CLOSE).onFirst().performClick() else customAction(HIDE_OPTIONS)
-            SystemClock.sleep(HIDE_SETTLE_MS)
-            if (!closeOnScreen()) {
-                // The fade's timer runs on the compose rule's clock, which a real sleep does not move.
-                compose.mainClock.advanceTimeBy(CHROME_FADE_MS)
-                SystemClock.sleep(HIDE_SETTLE_MS)
-                return
-            }
-        }
-        error("the options are still over the visual")
+        compose.tap(hasContentDescription(UiTour.FULL_SCREEN))
+        SystemClock.sleep(SETTLE_MS)
+        // The fade's timer runs on the compose rule's clock, which a real sleep does not move.
+        compose.mainClock.advanceTimeBy(CHROME_FADE_MS)
+        SystemClock.sleep(SETTLE_MS)
     }
-
-    /**
-     * Whether the options' × is on screen. Hidden options keep their nodes: VisualsSheet measures
-     * them to nothing and does not place them, so a node that merely exists says nothing.
-     */
-    private fun closeOnScreen(): Boolean = compose.onAllNodes(CLOSE).fetchSemanticsNodes().any { it.layoutInfo.isPlaced }
 
     /** Lets the visual run on the music before a capture, so it is mid-groove and not at its rest pose. */
     fun warmUp(ms: Long = WARM_UP_MS) = SystemClock.sleep(ms)
@@ -270,24 +252,15 @@ internal class StoreStage(
         InstrumentationRegistry.getInstrumentation().waitForIdleSync()
     }
 
-    private fun customAction(label: String): Boolean {
-        val node = compose.onAllNodes(hasCustomAction(label)).fetchSemanticsNodes().firstOrNull() ?: return false
-        val action = node.config.getOrNull(SemanticsActions.CustomActions)?.firstOrNull { it.label == label } ?: return false
-        return compose.runOnUiThread { action.action() }
-    }
-
     private companion object {
         const val TAG = "StoreShots"
-        const val HIDE_OPTIONS = "Hide the options"
-        val CLOSE = hasContentDescription(HIDE_OPTIONS) and hasClickAction()
         const val PNG_QUALITY = 100
         const val REEL_DIR = "/sdcard/store-assets/promo"
         const val REEL_BIT_RATE = 16_000_000
 
-        /** The mini player and stage icons fade 6 s after the last touch (GeneralSettings.miniPlayerFadeSeconds). */
+        /** The controls over the visual fade 6 s after the last touch (GeneralSettings.miniPlayerFadeSeconds). */
         const val CHROME_FADE_MS = 20_000L
-        const val HIDE_TRIES = 4
-        const val HIDE_SETTLE_MS = 4_000L
+        const val SETTLE_MS = 4_000L
         const val WARM_UP_MS = 6_000L
 
         /** screenrecord writes the MP4's index after its time is up. */

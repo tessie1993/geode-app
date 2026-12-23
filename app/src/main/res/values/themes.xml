@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- GameActivity derives from AppCompatActivity; retain a dark, no-action-bar window after the splash. -->
-    <style name="Theme.Geode" parent="Theme.AppCompat.NoActionBar" />
+    <style name="Theme.Geode" parent="Theme.AppCompat.NoActionBar">
+        <!-- The canvas behind every screen (GeodeColors.Canvas): Compose draws no background of its
+             own, since the native surface shows through it. AppCompat's own is a #303030 grey. -->
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
 
     <!-- System splash shown while the process cold-starts: the neon mark on brand void, the
          render's own background, so the icon circle the system draws has no visible edge.

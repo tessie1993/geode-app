@@ -6,6 +6,9 @@ import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 
@@ -57,10 +60,28 @@ internal enum class LitEdge { TOP, BOTTOM }
 
 /**
  * A round button. [main] is kept for the one control a screen is about: it may shine past its bounds, so leave a
- * quarter of its size free around it.
+ * quarter of its size free around it. Not [enabled], the whole of it is dimmed, that shine included.
  */
 @Composable
-internal fun Modifier.roundDial(main: Boolean = false): Modifier = surface { finish, palette -> with(finish) { dial(palette, main) } }
+internal fun Modifier.roundDial(
+    main: Boolean = false,
+    enabled: Boolean = true,
+): Modifier =
+    surface { finish, palette ->
+        val dial = with(finish) { dial(palette, main) }
+        if (enabled) dial else faded(dial)
+    }
+
+/** [piece] as one faint layer. Not the `alpha` modifier: its layer ends at the bounds and would cut the shine to a square. */
+private fun CacheDrawScope.faded(piece: Drawing): Drawing {
+    val whole = Rect(Offset.Zero, size).inflate(size.maxDimension / 2f)
+    val faint = Paint().apply { alpha = GeodeGlass.DISABLED_CONTENT }
+    return {
+        drawContext.canvas.saveLayer(whole, faint)
+        piece()
+        drawContext.canvas.restore()
+    }
+}
 
 /** The theme's grain over the ground of a whole screen. */
 @Composable

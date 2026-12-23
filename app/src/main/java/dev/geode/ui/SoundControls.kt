@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -67,9 +68,10 @@ import dev.geode.ui.theme.litBar
 import dev.geode.ui.theme.palette
 import kotlin.math.roundToInt
 
-/** One slider of the equalizer: its [value] between [min] and [max], as [valueText] says it over [name]; [spoken] is heard. */
+/** One slider of the equalizer: its [value] between [min] and [max], [valueText] over it, [shortName] under it; [name] and [spoken] are heard. */
 internal data class Fader(
     val name: String,
+    val shortName: String,
     val valueText: String,
     val value: Float,
     val min: Float,
@@ -93,7 +95,7 @@ internal fun FaderDesk(
     val finish = LocalSkin.current.finish
     val palette = palette()
     Column(modifier.fillMaxWidth().alpha(if (enabled) 1f else GeodeGlass.DISABLED_CONTENT)) {
-        FaderLabels(faders.map { it.valueText }, strong = true)
+        FaderLabels(faders.map { it.valueText }, WIDEST_VALUE, strong = true)
         Box(Modifier.fillMaxWidth().height(height)) {
             Canvas(Modifier.fillMaxSize()) {
                 if (faders.isEmpty()) return@Canvas
@@ -121,31 +123,38 @@ internal fun FaderDesk(
                 }
             }
         }
-        FaderLabels(faders.map { it.name }, strong = false)
+        val names = faders.map { it.shortName }
+        FaderLabels(names, names, strong = false)
     }
 }
 
+/** A word over or under each fader, in letters as small as the widest of [widths] needs to fit there: ten bands leave each 35 dp. */
 @Composable
 private fun FaderLabels(
     texts: List<String>,
+    widths: List<String>,
     strong: Boolean,
 ) {
+    val type = MaterialTheme.typography
+    val full = if (strong) type.titleSmall.copy(fontFeatureSettings = TABULAR_FIGURES) else type.labelMedium
+    val measurer = rememberTextMeasurer()
     // The faders say both, name and value.
-    Row(Modifier.fillMaxWidth().clearAndSetSemantics {}) {
-        texts.forEach { text ->
-            Text(
-                text,
-                Modifier.weight(1f),
-                style =
-                    if (strong) {
-                        MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = TABULAR_FIGURES)
-                    } else {
-                        MaterialTheme.typography.labelMedium
-                    },
-                color = if (strong) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-            )
+    BoxWithConstraints(Modifier.fillMaxWidth().clearAndSetSemantics {}) {
+        val room = (constraints.maxWidth / texts.size.coerceAtLeast(1)) * LABEL_SHARE
+        val needed = remember(measurer, widths, full) { widths.maxOfOrNull { measurer.measure(it, full, maxLines = 1).size.width } ?: 0 }
+        val style = if (needed > room) full.copy(fontSize = full.fontSize * (room / needed)) else full
+        Row(Modifier.fillMaxWidth()) {
+            texts.forEach { text ->
+                Text(
+                    text,
+                    Modifier.weight(1f),
+                    style = style,
+                    color = if (strong) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    softWrap = false,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
@@ -165,6 +174,7 @@ private fun FaderThumb(
     var held by remember { mutableFloatStateOf(-1f) }
     BoxWithConstraints(modifier, contentAlignment = Alignment.TopCenter) {
         val travel = with(LocalDensity.current) { (maxHeight - FADER_TOUCH).toPx() }.coerceAtLeast(1f)
+        val thumb = (maxWidth - THUMB_GAP).coerceAtMost(THUMB_WIDTH)
         val move: (Float) -> Unit = { to -> change(latest.min + to.coerceIn(0f, 1f) * (latest.max - latest.min)) }
         val drag =
             rememberDraggableState { delta ->
@@ -183,9 +193,9 @@ private fun FaderThumb(
             contentAlignment = Alignment.Center,
         ) {
             Box(
-                Modifier.size(THUMB_WIDTH, THUMB_HEIGHT).litBar(RoundedCornerShape(5.dp)),
+                Modifier.size(thumb, THUMB_HEIGHT).litBar(RoundedCornerShape(5.dp)),
                 contentAlignment = Alignment.Center,
-            ) { Box(Modifier.size(22.dp, if (focused) 4.dp else 2.dp).background(cs.background)) }
+            ) { Box(Modifier.size(thumb * THUMB_LINE, if (focused) 4.dp else 2.dp).background(cs.background)) }
         }
     }
 }
@@ -293,7 +303,7 @@ private fun Modifier.sliderSemantics(
         }
     }
 
-private val DESK_HEIGHT = 264.dp
+internal val DESK_HEIGHT = 264.dp
 private val FADER_TOUCH = 48.dp
 
 /** Where the track ends: under the edge of a thumb at its limit. */
@@ -302,6 +312,14 @@ private val FADER_TRACK = 4.dp
 private val CURVE = 2.5.dp
 private val THUMB_WIDTH = 38.dp
 private val THUMB_HEIGHT = 20.dp
+
+/** Between two thumbs of neighbouring bands, however many there are. */
+private val THUMB_GAP = 7.dp
+private const val THUMB_LINE = 0.58f
+
+/** The widest a band's level gets, so the row's letters keep one size while a fader moves. */
+private val WIDEST_VALUE = listOf("+00.0")
+private const val LABEL_SHARE = 0.92f
 private const val KEY_STEP = 0.05f
 
 private val KNOB_DIAL = 120.dp

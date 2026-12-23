@@ -5,8 +5,10 @@ import android.app.PictureInPictureParams
 import android.graphics.PointF
 import android.os.SystemClock
 import android.view.KeyEvent
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -323,6 +325,101 @@ class UiTourTest {
         tour.pages("settings", "paywall", pages = 4)
         tour.step("settings", "paywall-close", "the paywall closes") { tour.tap(UiTour.PAYWALL_CLOSE) }
     }
+
+    /** The pages that slide sideways, by finger, and that a slider or a fader on one of them keeps its own drag. */
+    @Test
+    @TourCase(index = 10, area = "pages")
+    fun pages() {
+        tour.requireShell("pages", hasText(EMPTY_PLAYER))
+        tour.step("pages", "playing", "the Player on Now playing, the test tone playing") { playTone() }
+        swipePage("player-to-up-next", "Up next, with the tone in it", NOW_PLAYING)
+        swipePage("player-to-sound", "Sound", UP_NEXT)
+        // Off, the faders are dimmed and do not move.
+        tour.step("pages", "equalizer-on", "the equalizer is on") { tour.tap(hasContentDescription(EQUALIZER)) }
+        dragControl("fader", "the first band goes down and Sound stays", hasSpokenName(BAND)) { PointF(0f, FADER_DP * dp()) }
+        tour.pages("pages", "sound", pages = 2)
+        tour.step("pages", "back-to-the-song", "one back from Sound is Now playing, not Up next") {
+            tour.back()
+            openPages()
+        }
+        tour.step("pages", "looks", "Looks on Styles") {
+            tour.tap(VISUALS)
+            tour.tap(STYLES)
+            openPages()
+        }
+        swipePage("looks-to-customize", "Customize", STYLES)
+        dragControl("slider", "the first slider turns up and Customize stays", IS_SLIDER) { box -> PointF(box.width / 4f, 0f) }
+        swipePage("looks-to-presets", "Presets", CUSTOMIZE)
+        tour.step("pages", "back-home", "one back from three pages of Looks is the Player") {
+            tour.back()
+            openPages()
+        }
+    }
+
+    /** Every theme on the real screens: its card in Settings chosen, then the Player and Customize in it. */
+    @Test
+    @TourCase(index = 11, area = "themes")
+    fun themes() {
+        tour.requireShell("themes", hasText(EMPTY_PLAYER))
+        playTone()
+        for (theme in THEMES) {
+            tour.step("themes", "${slug(theme)}-chosen", "Settings › Appearance, $theme chosen") {
+                openSettings()
+                tour.tapIfPresent(settingsTab(APPEARANCE))
+                tour.tap(theme)
+                openPages()
+            }
+            tour.step("themes", "${slug(theme)}-player", "the Player in $theme") { tour.tap(PLAYER) }
+            tour.step("themes", "${slug(theme)}-sound", "Sound in $theme") { tour.tap(SOUND) }
+            tour.step("themes", "${slug(theme)}-looks", "Customize in $theme") {
+                tour.tap(VISUALS)
+                tour.tap(CUSTOMIZE)
+            }
+        }
+    }
+
+    /** A finger drawn to the left on the page called [from], just under the pages' names, where no control has its own drag. */
+    private fun swipePage(
+        step: String,
+        expected: String,
+        from: String,
+    ) {
+        tour.step("pages", step, expected) {
+            val name = checkNotNull(tour.bounds(studioTab(from))) { "no page called $from" }
+            val y = name.bottom + UNDER_NAMES_DP * dp()
+            UiTourTouch.swipe(PointF(tour.window.width * 0.9f, y), PointF(tour.window.width * 0.6f, y))
+            SystemClock.sleep(UiTour.SHORT_SETTLE_MS * 2)
+            openPages()
+        }
+    }
+
+    /** Drags the first control matching [what] by the distance [by] gives for its bounds: what it said before and after. */
+    private fun dragControl(
+        step: String,
+        expected: String,
+        what: SemanticsMatcher,
+        by: (Rect) -> PointF,
+    ) {
+        tour.step("pages", step, expected) {
+            check(tour.waitFor(what)) { "nothing to drag" }
+            val box = checkNotNull(tour.bounds(what))
+            val before = reading(what)
+            val move = by(box)
+            UiTourTouch.swipe(PointF(box.center.x, box.center.y), PointF(box.center.x + move.x, box.center.y + move.y))
+            SystemClock.sleep(UiTour.SHORT_SETTLE_MS)
+            "from $before to ${reading(what)}; ${openPages()}"
+        }
+    }
+
+    private fun reading(what: SemanticsMatcher): Float? =
+        tour
+            .nodes(what)
+            .firstOrNull()
+            ?.config
+            ?.getOrNull(SemanticsProperties.ProgressBarRangeInfo)
+            ?.current
+
+    private fun openPages(): String = "open: ${tour.state().selected.joinToString()}"
 
     // -- Looks -------------------------------------------------------------------------------
 
@@ -642,6 +739,12 @@ class UiTourTest {
         const val CASE_LIMIT_MINUTES = 20L
 
         // The app's English strings (res/values), as the user reads them.
+        const val PLAYER = "Player"
+        const val NOW_PLAYING = "Now playing"
+        const val SOUND = "Sound"
+        const val EQUALIZER = "Equalizer"
+        const val APPEARANCE = "Appearance"
+        val THEMES = listOf("Geode", "Hi-Fi", "Glass", "Vivid", "Luminous Black", "Calm")
         const val SAFETY_TITLE = "Before the visuals start"
         const val SAFETY_ACK = "I understand"
         const val EMPTY_PLAYER = "Pick something to play"
@@ -736,6 +839,16 @@ class UiTourTest {
                 "Expert" to listOf("Second style on top"),
             )
 
+        val IS_SLIDER =
+            SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress) and
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
+
+        /** A band of the equalizer, as the device names it: "60 Hz", "14 kHz". */
+        const val BAND = "Hz"
+
+        /** A slider whose spoken name has [part] in it. */
+        fun hasSpokenName(part: String) = IS_SLIDER and hasContentDescription(part, substring = true)
+
         val LONG_PRESSABLE = SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick)
 
         const val TONE_SECONDS = 60.0
@@ -744,5 +857,7 @@ class UiTourTest {
         const val POINTER_WAIT_MS = 3_000L
         const val PIP_SETTLE_MS = 2_500L
         const val SWIPE_PX = 120f
+        const val FADER_DP = 40f
+        const val UNDER_NAMES_DP = 26f
     }
 }

@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -70,6 +71,14 @@ internal val OverVisualDark = Color(0xFF060812)
 
 /** The fill of a round button on the visual: its white icon reads over any frame. */
 internal val OverVisualFill = OverVisualDark.copy(alpha = 0.55f)
+
+/** The shade at a visual's foot, dark enough from where its text starts that white reads over a white frame. */
+internal val FootShade =
+    Brush.verticalGradient(
+        0f to OverVisualDark.copy(alpha = 0f),
+        0.4f to OverVisualDark.copy(alpha = 0.62f),
+        1f to OverVisualDark.copy(alpha = 0.86f),
+    )
 
 /** Every screen's top: its name, big, and up to three actions. [onBack] is for a page opened from another. */
 @Composable
@@ -195,7 +204,8 @@ internal fun UnderlineTabs(
                         onSelect(i)
                     }.heightIn(min = GeodeSpacing.TouchTarget)
                     .litTab(on, LitEdge.BOTTOM)
-                    .padding(horizontal = TAB_PAD),
+                    // Letters grown past the target keep clear of the mark under them.
+                    .padding(horizontal = TAB_PAD, vertical = TAB_FOOT),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -373,6 +383,7 @@ internal fun OpenRow(
 
 private val HEADING_HEIGHT = 56.dp
 private val TAB_PAD = 13.dp
+private val TAB_FOOT = 12.dp
 private val TAB_GAP = 0.dp
 private val CELL_GAP = 8.dp
 

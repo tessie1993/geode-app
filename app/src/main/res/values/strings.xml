@@ -217,7 +217,6 @@
 
     <!-- Automatic visual switching. -->
 
-    <string name="queue">Queue</string>
     <string name="queue_up_next">Up next</string>
 
     <!-- Quick actions under the player. -->
@@ -250,7 +249,7 @@
     <string name="lyrics_search_query">%1$s lyrics</string>
 
     <!-- Queue panel. -->
-    <string name="queue_empty_explainer">Nothing queued. Playing anything from a list — the library, a shelf on Home, a search result — queues that whole list.</string>
+    <string name="queue_empty_explainer">Nothing is up next. Play a song from Library or search, and the rest of its list lines up here.</string>
     <string name="queue_save_as_playlist">Save as playlist</string>
     <string name="queue_save_dialog_title">Save queue as playlist</string>
     <string name="action_move_up">Move up</string>
@@ -654,7 +653,7 @@
 
     <!-- Settings: Look tab. -->
     <string name="look_theme">Theme</string>
-    <string name="look_theme_own_colour">This theme has its own accent color.</string>
+    <string name="look_theme_own_colour">This theme has its own accent colour.</string>
     <string name="theme_geode">Geode</string>
     <string name="theme_hifi">Hi-Fi</string>
     <string name="theme_glass">Glass</string>
@@ -667,8 +666,8 @@
     <string name="look_group_text">Text</string>
     <string name="look_text_size">"Text size  %1$d%%"</string>
     <string name="look_text_size_hint">Scales every font in the app, live - including this one.</string>
-    <string name="look_font_color">Font color</string>
-    <string name="look_font_color_hint">Recolors the writing everywhere; Auto returns to the theme\'s own text colors.</string>
+    <string name="look_font_color">Font colour</string>
+    <string name="look_font_color_hint">Recolours the writing everywhere; Auto returns to the theme\'s own text colours.</string>
     <string name="look_group_layout">Layout</string>
     <string name="look_corner_style">Corner style</string>
     <string name="look_corner_sharp">Sharp</string>
@@ -676,9 +675,9 @@
     <string name="look_corner_pill">Pill</string>
     <string name="look_boot_animation">Boot animation</string>
     <string name="look_accent_follows_visual">Accent follows the visual</string>
-    <string name="look_accent_follows_visual_hint">Off lets you pick your own accent color.</string>
-    <string name="look_accent_colour">Accent color</string>
-    <string name="look_accent_colour_hint">Colors too dark to read are lightened, and grays show as light blue.</string>
+    <string name="look_accent_follows_visual_hint">Off lets you pick your own accent colour.</string>
+    <string name="look_accent_colour">Accent colour</string>
+    <string name="look_accent_colour_hint">Colours too dark to read are lightened, and greys show as light blue.</string>
     <string name="accent_light_blue">Light blue</string>
     <string name="accent_cyan">Cyan</string>
     <string name="accent_mint">Mint</string>

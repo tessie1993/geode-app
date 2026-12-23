@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -67,7 +68,15 @@ internal fun PictureTile(
                 .background(TILE_SCRIM),
         )
         // The app's one ♛ (shared with Customize), so Pro reads the same on every page.
-        if (face.locked) ProCrown(Modifier.align(Alignment.TopEnd).padding(GeodeSpacing.S))
+        if (face.locked) {
+            ProCrown(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .background(OverVisualPill, CircleShape)
+                    .padding(vertical = 4.dp),
+            )
+        }
         Row(Modifier.align(Alignment.BottomStart).fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f).padding(start = 10.dp, end = GeodeSpacing.XS, bottom = GeodeSpacing.S)) {
                 Text(

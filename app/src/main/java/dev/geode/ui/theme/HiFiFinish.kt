@@ -114,6 +114,8 @@ internal object HiFiFinish : Finish {
             drawCircle(SHADE.copy(alpha = 0.55f), r * (face + 0.04f), at, style = Stroke(r * 0.05f))
             drawCircle(turned, r * face, at)
             drawCircle(step, r * face, at, style = inner)
+            // The skips are of older metal, so Play is the brightest thing on the desk.
+            if (!main) drawCircle(TARNISH, r, at)
         }
     }
 
@@ -176,6 +178,7 @@ internal object HiFiFinish : Finish {
     private val GOLD = Color(0xFFD2B077)
     private val BRONZE = Color(0xFF9A7A48)
     private val SHADE = Color(0xFF4A3820)
+    private val TARNISH = Color.Black.copy(alpha = 0.34f)
     private val ENGRAVED = Color(0xFF1F160B)
 
     /** Light on a face turned on a lathe, clockwise from the right: two bright fans and the metal between them. */

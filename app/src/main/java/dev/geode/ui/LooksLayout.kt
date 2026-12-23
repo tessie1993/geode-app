@@ -21,7 +21,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
@@ -129,7 +128,7 @@ internal fun OnNow(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .height(SCRIM)
-                .background(SCRIM_BRUSH),
+                .background(FootShade),
         )
         Box(modifier.fillMaxSize()) {
             Row(
@@ -180,11 +179,3 @@ private const val BAND_SHARE = 0.38f
 private val BAND_MIN = 170.dp
 private val BAND_MAX = 420.dp
 private val SCRIM = 110.dp
-
-/** Dark enough where the two lines of text start that they read over a white frame. */
-private val SCRIM_BRUSH =
-    Brush.verticalGradient(
-        0f to OverVisualDark.copy(alpha = 0f),
-        0.4f to OverVisualDark.copy(alpha = 0.62f),
-        1f to OverVisualDark.copy(alpha = 0.86f),
-    )

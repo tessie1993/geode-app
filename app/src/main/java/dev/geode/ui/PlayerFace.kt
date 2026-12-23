@@ -47,7 +47,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalView
@@ -60,6 +59,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
@@ -234,11 +234,12 @@ private fun NowPlaying(
                 .widthIn(max = COLUMN_MAX)
                 .fillMaxWidth()
                 .padding(top = GeodeSpacing.S, bottom = GeodeSpacing.M),
-            verticalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = SpreadOut,
         ) {
             TitleRow(state, actions.onFavourite)
             notice?.invoke()
-            SongLine(state, positionMs, actions)
+            // Without a song there is nothing to seek, and its row goes to the ways to a first sound.
+            if (notice == null || state.durationMs > 0 || state.loop != null) SongLine(state, positionMs, actions)
             TransportRow(state, actions)
             KeyRow(state, director, now, actions)
         }
@@ -291,7 +292,7 @@ private fun StageFoot(
     Row(
         modifier
             .fillMaxWidth()
-            .background(FOOT_SHADE)
+            .background(FootShade)
             .padding(start = GeodeSpacing.S, end = GeodeSpacing.M, top = GeodeSpacing.XL, bottom = GeodeSpacing.S),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -328,6 +329,7 @@ private fun TitleRow(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
     Row(modifier.fillMaxWidth().padding(start = ScreenMargin, end = GeodeSpacing.M), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             // A title too long for one big line steps down in size before it is cut.
@@ -335,7 +337,7 @@ private fun TitleRow(
             Text(
                 state.title,
                 Modifier.semantics { heading() },
-                style = if (long) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
+                style = if (long) type.titleLarge.copy(fontFamily = type.headlineMedium.fontFamily) else type.headlineMedium,
                 color = cs.onBackground,
                 maxLines = if (long) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
@@ -378,13 +380,14 @@ private fun SongLine(
     Column(Modifier.fillMaxWidth()) {
         val line = Modifier.fillMaxWidth().padding(horizontal = ScreenMargin)
         Box {
-            SongPartName(state.parts, positionMs, state.durationMs, line)
+            // A name grown past the room over the line lifts itself, never the handle, out of the way.
+            SongPartName(state.parts, positionMs, state.durationMs, line.padding(bottom = HANDLE_ROOM))
             SongSeekLine(
                 positionMs = positionMs,
                 durationMs = state.durationMs,
                 parts = state.parts,
                 onSeek = actions.onSeek,
-                modifier = line,
+                modifier = line.align(Alignment.BottomCenter),
                 loopStartMs = state.loop?.startMs,
                 loopEndMs = state.loop?.endMs,
             )
@@ -451,7 +454,7 @@ private fun TransportRow(
             LineIcon.PREVIOUS,
             stringResource(R.string.action_previous),
             actions.onPrevious,
-            Modifier.size(SKIP).alpha(if (state.canPrevious) 1f else SKIP_OFF).roundDial(),
+            Modifier.size(SKIP).roundDial(enabled = state.canPrevious),
             tint = LocalSkin.current.finish.dialInk(palette(), main = false),
             iconSize = 28.dp,
             enabled = state.canPrevious,
@@ -461,7 +464,7 @@ private fun TransportRow(
             LineIcon.NEXT,
             stringResource(R.string.action_next),
             actions.onNext,
-            Modifier.size(SKIP).alpha(if (state.canNext) 1f else SKIP_OFF).roundDial(),
+            Modifier.size(SKIP).roundDial(enabled = state.canNext),
             tint = LocalSkin.current.finish.dialInk(palette(), main = false),
             iconSize = 28.dp,
             enabled = state.canNext,
@@ -494,8 +497,7 @@ private fun PlayButton(
     Box(
         Modifier
             .size(PLAY)
-            .alpha(if (enabled) 1f else GeodeGlass.DISABLED_CONTENT)
-            .roundDial(main = true)
+            .roundDial(main = true, enabled = enabled)
             .clip(CircleShape)
             .clickable(enabled = enabled, role = Role.Button) {
                 view.performStoneHaptic(StoneHapticCue.TAP)
@@ -506,7 +508,7 @@ private fun PlayButton(
         LineIconArt(
             if (playing) LineIcon.PAUSE else LineIcon.PLAY,
             stringResource(if (playing) R.string.action_pause else R.string.action_play),
-            Modifier.size(36.dp),
+            Modifier.size(36.dp).alpha(if (enabled) 1f else GeodeGlass.DISABLED_CONTENT),
             tint = LocalSkin.current.finish.dialInk(palette(), main = true),
         )
     }
@@ -639,6 +641,17 @@ private fun SmallSwitch(
     ) { Box(Modifier.padding(horizontal = 3.dp).size(18.dp).background(if (on) cs.background else cs.onSurfaceVariant, CircleShape)) }
 }
 
+/** The rows over the whole height, never closer than a gap: with the largest text they touched, and now the page scrolls. */
+private object SpreadOut : Arrangement.Vertical {
+    override val spacing = GeodeSpacing.S
+
+    override fun Density.arrange(
+        totalSize: Int,
+        sizes: IntArray,
+        outPositions: IntArray,
+    ) = with(Arrangement.SpaceBetween) { arrange(totalSize, sizes, outPositions) }
+}
+
 private val COLUMN_MAX = 600.dp
 private val MIN_STAGE = 180.dp
 private const val TRAY_SHARE = 0.54f
@@ -646,11 +659,7 @@ private val TRAY_MIN = 400.dp
 private val TRAY_MAX = 520.dp
 private val PLAY = 76.dp
 private val SKIP = 54.dp
-
-/** The dial of a skip there is no song for; its sign is dimmed on its own too. */
-private const val SKIP_OFF = 0.6f
 private val KEY = 54.dp
-private val FOOT_SHADE = Brush.verticalGradient(listOf(Color.Transparent, OverVisualDark.copy(alpha = 0.72f)))
 
 /** The Auto Director's share of the row beside Record's 1: room for its switch. */
 private const val DIRECTOR_WEIGHT = 1.45f

@@ -231,6 +231,9 @@ private val TRACK = 4.dp
 private val GAP = 4.dp
 private val HANDLE = 8.dp
 private val HANDLE_HELD = 11.dp
+
+/** From the foot of the line's target to over its held handle: what stands over the line stays above this. */
+internal val HANDLE_ROOM = LINE_FOOT + HANDLE_HELD
 private val FOCUS_RING = 14.dp
 private val FOCUS = 2.dp
 private val LOOP = 18.dp

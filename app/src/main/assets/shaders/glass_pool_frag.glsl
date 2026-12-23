@@ -148,7 +148,7 @@ float map(vec3 p) {
     float near = smoothstep(1.0, 2.4, length(p - gEye));
     near *= 1.0 - smoothstep(1.0, 2.4, out_) * smoothstep(0.35, 0.80, dot(p.xz, gEye.xz) / max(l * out_, 0.01));
     c += 0.10 * vec2(sin(0.7 * y), cos(0.6 * y));
-    float e = (length(c) - gColR * (1.0 + 0.42 * sin(y) + 0.16 * sin(2.618 * y + 1.0) + 1.6 * exp(-2.5 * abs(p.y))) * near) * 0.62;
+    float e = (length(c) - gColR * (1.0 + 0.42 * sin(y) + 0.16 * sin(2.618 * y + 1.0) + 1.6 * exp(-2.5 * abs(p.y))) * near) * 0.62 + 0.25 * (1.0 - near);
     if (e < d) { d = e; gWhat = 1.0; }
     e = (length(vec2(l - GP_RIM, p.y - 0.04)) - 0.13) * 0.9;
     if (e < d) { d = e; gWhat = 3.0; }

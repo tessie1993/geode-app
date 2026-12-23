@@ -14,522 +14,306 @@ out vec4 fragColor;
 #define GLASS_ENVS (GLASS_ENV_BIT_FRACTAL)
 //#include lib_glass
 
-// Glass Lens: a flight low over an endless LED floor that is playing the
-// music, through a gallery of magnifying lenses hanging in the air above it.
-// The 2D style was lenses drifting over a flat wall; here the wall is a floor
-// you travel along and the lenses are real bodies of glass you pass.
+// Glass Lens: light that went in between mirror balls and cannot decide which way out.
 //
-// The floor is the family's FRACTAL world laid out flat (wrapped round a
-// cylinder in direction space, so it repeats every 32 units along z without a
-// seam), lifted in bands by the live spectrum, low notes at the left. It is
-// built of LEDs: each one three narrow red, green and blue emitters. Seen
-// directly from the eye's height the emitters are smaller than a pixel and
-// average into the picture; under a lens they resolve into their RGB triads,
-// the moment the eye recognises "glass".
+// FRACTAL FAMILY: a Wada basin. Four polished balls touch, and between them are four gaps, each opening on a world of
+// its own colour. A ray of sight that goes in leaves by one of them, after one bounce or after many, and wherever two
+// of the worlds meet in the picture the others are there as well, at every scale: windows between windows between
+// windows, without end. Nothing is drawn; it is only followed, bounce after bounce.
 //
-// Each lens is a true biconvex body, the intersection of two balls, held in a
-// thin brass ring. A ray that hits one refracts in by Snell's law, crosses the
-// body, refracts out of the far face (both exits analytic: the far
-// intersection of the two balls), and goes on to read the floor or the dome:
-// once per channel at a slightly different index (dispersion, three reads of
-// the floor). Floating a little inside its focal length above the floor, each
-// lens shows an upright, magnified image, and it throws a soft shadow with a
-// focused hot spot on the floor below, toward the viewer, from the family's
-// back key light. Some lenses are kaleidoscopes: what they magnify folds into a
-// six-fold mandala that turns on time, as the 2D second lens did.
-//
-// ---- the camera -------------------------------------------------------------
-//
-// The shared rig, camFly: the eye rides the path down +z, above the lens
-// layer's middle. Lenses hang in rows every 4 units in a left and a right
-// lane, tilted up and back toward the eye and in toward the path, plus (with
-// Complexity) a low centre lane lying almost flat under the path. Rows hash
-// with a period of 256 (1024 units) and the floor picture and LED grid repeat
-// every 32 units (512 LEDs of 1/16), so the eye is rebased by mod 1024, which
-// divides the rig's 8192 wrap and keeps highp z precise far down the travel.
-// Everything else animates on time, never on z.
+// The balls glide from four to six and back, so the windows go from three-sided to eight about a square. Each mirror
+// may be cut with a twist, which winds the windows into whirls. Round the balls the sky itself is bent, as by a heavy
+// lens, and they hang over a floor ruled with their own lines of force.
 //
 // ---- audio ------------------------------------------------------------------
 //
-//   spectrum       lifts the floor's glow in bands, low notes at the left;
-//   bass           thickens every lens (its centre bulges, 0.31 -> 0.56 of its
-//                  radius), so its focal length shortens and the image under it
-//                  swells from about 1.6x to 2.6x: the lenses lean in on low notes;
-//   centroid       the dispersion: brighter music splits the colours at the rims;
-//   (no sound turns a lens or a mandala: the snare flip is gone, owner
-//                  2026-11-12, no style spins to the music);
-//   kick           jostles the lenses (an eased bump, never a jump);
-//   pan            the lanes lean toward the louder side;
-//   flatness       frosts the glass: grain on the faces, the magnified image hazy;
-//   hi-hat         glints on the faces;
-//   key            uKeyHue walks the palette, gated by uKeyStrength.
+//   bass      the balls swell and press the gaps shut
+//   kick      a ring of light runs out through the balls, the floor and the sky
+//   snare     the mirrors twist, and every window winds at once
+//   hats      the borders between the worlds glint
+//   notes     each ball has its notes, and burns in its own colour with them
+//   mids      the filigree of the skies turns
+//   pitch     the lamp
+//   build     a stage to a bar: the eye goes nearer, two more balls grow, the windows wind up
+//   drop      inside, in the hollow between the balls, windows on every side
+//   section   how many balls, the way they lie, the colours
 //
-// Knobs (each the identity at 0.5): k0 PULSE the kick's jostle, k1 TEXTURE the
-// LED triads and the frost grain, k2 FLOW the lenses' drift, k3 TONE the hue,
-// k4 BUILD the floor's glow, k5 SPACE the lanes' width.
+// ---- controls ---------------------------------------------------------------
 //
-// ---- macros -----------------------------------------------------------------
+//   PULSE    Swell          how hard the bass presses the balls together and the kick lights them
+//   TEXTURE  Bounces        from one plain reflection to windows within windows, and finer skies
+//   FLOW     Twist          from true mirrors to mirrors that wind every window into a whirl
+//   TONE     Silver         from clear silver to mirrors dyed deep in their own colours
+//   BUILD    Gaps           from balls standing apart to balls pressed into each other
+//   SPACE    Nearness       from the whole cluster far off to an eye right at the gap
 //
-// Kept from 2D. Speed: uTime (already Speed-integrated) drives the drift.
-// Complexity: uMorph fills more of the lanes and opens the centre lane.
-// Chaos: uWarp and uTurbulence widen the lenses' wobble and ripple their faces
-// (glassWobble), so the magnified image swims. Energy: uIntensity scales every
-// reaction (through glassListen). Colour: pal(). Detail: uSteps.
+// Speed runs the clocks. Complexity (Morph) and Fractal add bounces and filigree, Formula glides from four balls to
+// six, Warp and Turbulence dent the mirrors, Spawn brings in the last two balls, Front layer sizes the balls, Back
+// layer the skies.
 //
-// ---- why the estimate is safe ----------------------------------------------
-//
-// The march sees only the lenses; the floor is a plane hit analytically, and
-// the march stops at it. A lens's glass is the max of two exact ball
-// distances, a bound on their intersection; its ring is an exact torus. Each
-// row measures only its own three lenses, and every lens stays at least 0.45
-// inside its 4-unit row along z (drift, jostle and radius are all bounded
-// below), so the distance is clamped to the row boundary plus 0.35: a step
-// can cross into the next row but never reach its lenses. Far from a lens a
-// bounding ball stands in for it. Above the lens layer and outside the lanes
-// the plane bounds take over, and a sphere round the eye is carved out of
-// everything. min and max of bounds are bounds, so the march never overshoots.
-//
-// ---- cost -------------------------------------------------------------------
-//
-// A 96-step ceiling broken on uSteps; the three lenses of a row are computed
-// once per row the ray crosses (a small cache), not per step. Off the lenses
-// one floor or dome read (one fractal); on a lens three refracted reads and one
-// reflection, as the 2D style spent. Normals are analytic. Shadows test the
-// six lenses of the two rows that can shade a point, once per pixel.
+// Written from scratch; no code was taken from any published shader.
 
-#define LN_STEPS 96
-#define LN_FAR 40.0
-#define LN_FLOOR -3.0
-/** Rows of lenses along z, one every LN_CELL. 1024 / 4 = 256 rows before the hash repeats. */
-#define LN_CELL 4.0
-#define LN_ROWS 256.0
-#define LN_ZWRAP 1024.0
-/** The floor picture and the LED grid repeat every 32 units (it divides 1024). */
-#define LN_LOOP 32.0
-/** One LED: 32 / 512, so the grid also tiles the loop exactly. */
-#define LN_PITCH 0.0625
-/** Half-width of the lit floor; it fades out beyond. */
-#define LN_HALF 6.0
-#define LN_TUBE 0.045
-#define LN_BUBBLE 0.55
-/** Nothing of any lens rises above this (heights, bob, jostle and radius summed). */
-#define LN_LENS_TOP 0.2
-/** Nor reaches further out in x. */
-#define LN_LANE_MAX 5.5
-#define LN_FOG 0.045
+#define GW_BALLS 6
+#define GW_DEEP 9
+#define GW_INKS 24
 
-GlassLook gLk;
-GlassEar gEar;
-float gHue;
-float gDrift;
-float gFlow;
-float gPulse;
-float gTexture;
-float gBuild;
-float gSpace;
-float gComplex;
-float gThick;
-float gMag;
+vec3 gInk[GW_INKS];
+vec4 gBall[GW_BALLS];
+vec3 gOut[GW_BALLS];     // the gap across from each ball
+vec3 gLamp;
+float gRun;
+float gFine;             // depth of the skies' filigree
+float gSky;
+float gFloor;
+float gGlint;
+vec2 gRing;
+mat2 gA;
+mat2 gB;
 
-float gPixAng;
-vec3 gEye;
-vec3 gL;
-
-// The row cache: the march's current row and its three lenses.
-float gRow;
-vec3 gLC[3];
-vec3 gLA[3];
-float gLap[3];
-float gLon[3];
-float gLkale[3];
-float gLR[3];
-float gLo[3];
-/**
- * What the field holds at a point (lib_glass_field): the distance, the row it read, the lens it found
- * nearest (-1 none) and whether that was the glass (1) or the ring (2). The row's lenses themselves stay
- * in the gL* cache above, which fillRow keys by row: a read elsewhere refills it, never corrupts it, and
- * the shading refills it for the hit's row before it reads it.
- */
-struct GlassHit {
-    float d;
-    float row;
-    int lane;
-    int part;
-};
-
-// The shadow the green channel's floor read found, reused by red and blue.
-float gShMul;
-vec3 gShAdd;
-
-/**
- * Lens `lane` of row `row`: centre, axis (unit), aperture radius, whether it is
- * there, and whether it is a kaleidoscope. Pure in row and the frame's globals.
- */
-void lensParams(float row, int lane, out vec3 C, out vec3 A, out float ap, out float on, out float kale) {
-    float rw = mod(row, LN_ROWS);
-    float fl = float(lane);
-    float h1 = glassHash(vec2(rw * 1.13 + 0.7, fl * 7.1 + 1.3));
-    float h2 = glassHash(vec2(rw * 0.77 + 4.7, fl * 3.3 + 2.9));
-    float h3 = glassHash(vec2(fl * 5.9 + 9.1, rw * 0.71 + 3.3));
-    float h4 = glassHash(vec2(rw * 1.91 + 2.2, fl * 1.7 + 6.4));
-    float side = lane == 0 ? -1.0 : (lane == 1 ? 1.0 : 0.0);
-    float t = gDrift;
-    float thresh = lane == 2 ? 0.15 + 0.55 * gComplex : 0.62 + 0.38 * gComplex;
-    on = step(h4, thresh);
-    kale = step(0.72, h3);
-    ap = 0.6 + 0.22 * h1;
-    // z: at most 0.3 + 0.18 + 0.21 off the row's middle; with the radius that
-    // leaves 0.45 to the row boundary (the estimate's clamp needs it).
-    float zc = (row + 0.5) * LN_CELL + 0.6 * (h3 - 0.5) + 0.18 * sin(t * (0.05 + 0.03 * h2) + h2 * 7.0);
-    float x = side * (2.1 + 0.5 * h1) * gSpace + (lane == 2 ? 0.8 * (h2 - 0.5) : 0.0)
-            + 0.3 * gFlow * sin(t * (0.07 + 0.04 * h1) + h1 * 9.0) + 0.3 * gEar.pan;
-    float y = LN_FLOOR + (lane == 2 ? 0.95 + 0.3 * h2 : 1.25 + 0.65 * h2)
-            + 0.12 * gFlow * sin(t * (0.11 + 0.05 * h3) + h3 * 6.0);
-    C = vec3(x, y, zc) + (vec3(h1, h2, h3) - 0.5) * (0.28 * min(gEar.kick, 1.0) * gPulse);
-    // Tilted up and back toward the eye, and in toward the path; Chaos widens the wobble.
-    float w = 0.18 + 0.2 * glassChaos();
-    float s1 = sin(t * (0.06 + 0.03 * h3) + h1 * 5.0);
-    float s2 = sin(t * (0.05 + 0.02 * h1) + h3 * 4.0);
-    A = normalize(vec3(-side * 0.45 + w * s1, 1.0, -(lane == 2 ? 0.45 : 0.8) - w * s2));
+vec3 ink(float t) {
+    t = fract(t) * float(GW_INKS);
+    int i = int(t);
+    return mix(gInk[i % GW_INKS], gInk[(i + 1) % GW_INKS], t - float(i));
 }
 
-/** The two balls of a lens of aperture `ap`: their radius R and their centres' offset o along the axis. */
-void lensBalls(float ap, out float R, out float o) {
-    float h = gThick * ap;
-    R = (ap * ap + 0.25 * h * h) / h;
-    o = R - 0.5 * h;
-}
+mat2 turn(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 
-void fillRow(float row) {
-    gRow = row;
-    for (int i = 0; i < 3; i++) {
-        vec3 C;
-        vec3 A;
-        float ap;
-        float on;
-        float kale;
-        lensParams(row, i, C, A, ap, on, kale);
-        float R;
-        float o;
-        lensBalls(ap, R, o);
-        gLC[i] = C;
-        gLA[i] = A;
-        gLap[i] = ap;
-        gLon[i] = on;
-        gLkale[i] = kale;
-        gLR[i] = R;
-        gLo[i] = o;
+/** What a ray sees that has left the balls at o in direction d, `px` wide per unit of way. */
+vec3 world(vec3 o, vec3 d, float px, float soft) {
+    // Whose window: the gap it leaves by, and how near it is to the next.
+    float a = -9.0, b = -9.0;
+    int k = 0, k2 = 0;
+    for (int i = 0; i < GW_BALLS; i++) {
+        float h = dot(d, gOut[i]);
+        if (h > a) { b = a; k2 = k; a = h; k = i; }
+        else if (h > b) { b = h; k2 = i; }
     }
-}
-
-GlassHit glassMap(vec3 p) {
-    float row = floor(p.z / LN_CELL);
-    if (row != gRow) fillRow(row);
-    float d = 1e3;
-    GlassHit h;
-    h.row = row;
-    h.lane = -1;
-    h.part = 0;
-    for (int i = 0; i < 3; i++) {
-        if (gLon[i] < 0.5) continue;
-        vec3 pp = p - gLC[i];
-        float ball = length(pp) - (gLap[i] + LN_TUBE + 0.02);
-        if (ball > 0.25) {
-            d = min(d, ball);
-            continue;
-        }
-        vec3 A = gLA[i];
-        float glass = max(length(pp + A * gLo[i]) - gLR[i], length(pp - A * gLo[i]) - gLR[i]);
-        float ax = dot(pp, A);
-        float rr = sqrt(max(dot(pp, pp) - ax * ax, 0.0));
-        float ring = length(vec2(rr - gLap[i], ax)) - LN_TUBE;
-        float dl = min(glass, ring);
-        if (dl < d) {
-            d = dl;
-            h.lane = i;
-            h.part = ring < glass ? 2 : 1;
-        }
+    float lip = a - b;
+    // Seen straight, the worlds run into one another; the mirrors part them sharply.
+    float hue = 0.215 * mix(float(k + k2) * 0.5, float(k), smoothstep(0.0, mix(0.70, 0.02, soft), lip));
+    // The sky of that window: filigree folded out of three crossed mirrors.
+    vec3 q = d * gSky + vec3(0.31, 0.83, -0.27) + 0.37 * soft * gOut[k].zxy;
+    q.xz = gB * q.xz;
+    float s = gSky;
+    float line_ = 0.0;
+    float sheen = 0.0;
+    for (int i = min(int(uLife), 0); i < 4; i++) {
+        float on = clamp(gFine - float(i), 0.0, 1.0);
+        if (on <= 0.0) break;
+        q = abs(q) - vec3(0.62, 0.41, 0.53);
+        q.xy = gA * q.xy;
+        q.yz = gB * q.yz;
+        q *= 1.7;
+        s *= 1.7;
+        float w = px * s * 1.6;
+        float see = on * smoothstep(0.5, 0.08, w);
+        line_ = max(line_, see * smoothstep(0.022 + w, 0.006, 0.45 * abs(sin(2.0 * q.x + 1.2 * sin(1.6 * q.y + float(i))))));
+        line_ = max(line_, see * 0.7 * smoothstep(0.018 + w, 0.005, abs(q.z)));
+        sheen += 0.5 * on * sin(q.y * 1.3 + q.z + float(i));
     }
-    float zl = p.z - gRow * LN_CELL;
-    d = min(d, min(zl, LN_CELL - zl) + 0.35);
-    d = max(d, p.y - LN_LENS_TOP);
-    d = max(d, abs(p.x) - LN_LANE_MAX);
-    d = max(d, LN_BUBBLE - length(p - gEye));
-    h.d = d;
-    return h;
-}
-
-//#include lib_glass_field
-
-vec3 fogColour() {
-    return pal(gHue + 0.6) * 0.035;
-}
-
-/** The dome over the floor: the FRACTAL world, dimmed, sinking into the fog at the horizon. */
-vec3 skyColour(vec3 d) {
-    vec3 fc = fogColour();
-    float up = smoothstep(0.0, 0.4, d.y + 0.02);
-    if (up <= 0.0) return fc;
-    return fc + glassEnv(d, gLk) * (0.28 * up);
-}
-
-/**
- * The picture the LED floor shows at floor point q: the FRACTAL world round a
- * cylinder (period LN_LOOP in z), lifted in bands by the spectrum, low notes
- * at the left. `rough` frosts it.
- */
-vec3 wallPicture(vec2 q, float rough) {
-    float th = q.y * (GLASS_TAU / LN_LOOP);
-    vec3 d = normalize(vec3(q.x * 0.17, cos(th), sin(th)));
-    GlassLook l = gLk;
-    l.rough += rough;
-    float s = clamp(q.x / (2.0 * LN_HALF) + 0.5, 0.0, 1.0);
-    float band = clamp(sndSpectrum(s * 0.92 + 0.02) * 1.3, 0.0, 1.2);
-    float edge = 1.0 - smoothstep(LN_HALF, LN_HALF + 3.0, abs(q.x));
-    return glassFractal(d, l) * (0.55 + 0.9 * band) * gBuild * edge;
-}
-
-/**
- * The LED floor at q, for a pixel whose footprint on the floor is `fp` units.
- * Near and magnified, each LED shows its three emitters; once an emitter is
- * under a pixel the triads fade into their average (0.574 of the picture: the
- * emitters' lit share), so nothing aliases into moire far away.
- */
-vec3 ledFloor(vec2 q, float fp, float rough) {
-    vec2 g = q / LN_PITCH;
-    vec2 cell = floor(g);
-    vec2 f = g - cell - 0.5;
-    float vis = clamp((1.0 - smoothstep(0.12 * LN_PITCH, 0.35 * LN_PITCH, fp)) * gTexture, 0.0, 1.0);
-    vec3 pic = wallPicture(mix(q, (cell + 0.5) * LN_PITCH, vis), rough);
-    if (vis <= 0.0) return pic * 0.574;
-    float sx = (f.x + 0.5) * 3.0;
-    float k = min(floor(sx), 2.0);
-    float fx = fract(sx) - 0.5;
-    float m = (1.0 - smoothstep(0.28, 0.42, abs(fx))) * (1.0 - smoothstep(0.36, 0.46, abs(f.y)));
-    vec3 chan = vec3(1.0 - step(0.5, k), step(0.5, k) * (1.0 - step(1.5, k)), step(1.5, k));
-    return mix(pic * 0.574, pic * chan * (m * 3.0), vis);
-}
-
-/**
- * The lenses' shadows and hot spots at floor point P: for each lens of the two
- * rows the key light crosses on its way down, where the light ray through P
- * meets the lens's plane, in units of its radius. Inside the disc the light is
- * gathered into a spot (narrowing as the lens turns edge-on); the ring throws a
- * dark line. Writes gShMul and gShAdd.
- */
-void lensShadows(vec3 P) {
-    gShMul = 1.0;
-    gShAdd = vec3(0.0);
-    vec3 pm = P + gL * ((LN_FLOOR + 1.6 - P.y) / gL.y);
-    float rz = pm.z / LN_CELL;
-    float r0 = floor(rz);
-    float r1 = r0 + (fract(rz) < 0.5 ? -1.0 : 1.0);
-    for (int k = 0; k < 2; k++) {
-        float row = k == 0 ? r0 : r1;
-        for (int i = 0; i < 3; i++) {
-            vec3 C;
-            vec3 A;
-            float ap;
-            float on;
-            float kale;
-            lensParams(row, i, C, A, ap, on, kale);
-            if (on < 0.5) continue;
-            float den = dot(gL, A);
-            if (abs(den) < 0.03) continue;
-            float tl = dot(C - P, A) / den;
-            if (tl <= 0.0) continue;
-            float r = length(P + gL * tl - C) / ap;
-            float disc = 1.0 - smoothstep(0.85, 1.08, r);
-            float ring = exp(-(r - 1.0) * (r - 1.0) * 120.0);
-            gShMul *= 1.0 - 0.38 * disc - 0.35 * ring;
-            gShAdd += pal(gHue + 0.1) * (0.55 * exp(-r * r * 22.0) * abs(den));
+    float v = 0.5 + 0.5 * sin(sheen * 2.2 + 3.0 * d.y + gRun);
+    vec3 c = mix(ink(hue), ink(hue + 0.11), v) * (0.12 + 0.50 * v * v);
+    c += ink(hue + 0.06 + 0.10 * sheen) * line_ * 0.75;
+    // Each window has its own light, right in the middle of it.
+    c += mix(ink(hue + 0.03), vec3(1.0, 0.96, 0.9), 0.35) * pow(max(a, 0.0), 26.0) * 1.1;
+    float ring = 1.5 + 2.6 * acos(clamp(a, -1.0, 1.0));
+    if (d.y < -0.02 && gFloor < 0.0) {
+        // The floor: lines of force round where the balls stand.
+        float t = (gFloor - o.y) / d.y;
+        vec2 g = o.xz + d.xz * t;
+        float far_ = length(g);
+        float at = 0.0;
+        float turns = 0.0;
+        for (int i = 0; i < GW_BALLS; i++) {
+            vec2 e = g - gBall[i].xz * 1.25;
+            at += gBall[i].w * log(dot(e, e) + 0.05);
+            if (i < 4) turns += (mod(float(i), 2.0) * 2.0 - 1.0) * atan(e.y, e.x);
         }
+        float w = px * t / max(-d.y, 0.08);
+        // Whole numbers of lines leave every foot, so none of them breaks.
+        vec2 l = vec2(at * 1.1 - 0.7 * gRun, turns * 12.0 / 6.2831853 + 0.4 * gRun);
+        vec2 f = abs(fract(l) - 0.5) * 2.0;
+        vec2 sl = vec2(4.5, 5.0) / max(far_, 0.6) * w;
+        vec2 seen = smoothstep(vec2(0.9), vec2(0.2), sl);
+        float chk = 0.5 + 0.5 * sin(l.x * 3.14159) * sin(l.y * 3.14159) * min(seen.x, seen.y);
+        vec3 u = mix(ink(hue + 0.52), ink(hue + 0.40), chk) * (0.08 + 0.46 * chk);
+        u += ink(hue + 0.05) * (smoothstep(0.80, 0.97, f.x) * seen.x + 0.6 * smoothstep(0.84, 0.98, f.y) * seen.y) * 0.60;
+        u *= 0.35 + 0.65 * smoothstep(0.3, 1.8, far_);
+        // It has no edge: far out the sky shows through it.
+        float solid = smoothstep(9.0, 2.5, far_);
+        c = mix(c, u, solid);
+        ring = mix(ring, far_, solid);
     }
-}
-
-/** A kaleidoscope lens's fold: the floor about kc in six mirrored wedges, turning on time alone. */
-vec2 kaleFold(vec2 q, vec2 kc) {
-    vec2 kd = glassRot(0.1 * glassTime()) * (q - kc);
-    float len = length(kd);
-    if (len < 1e-4) return q;
-    float seg = GLASS_TAU / 6.0;
-    float ka = abs(mod(atan(kd.y, kd.x), seg) - seg * 0.5);
-    return kc + vec2(cos(ka), sin(ka)) * len + vec2(0.05 * sin(gDrift * 0.3), 0.0);
-}
-
-/**
- * What a ray from `o` along `dir` sees beyond the glass: the LED floor (with
- * the lenses' shadows, computed only when `shade` is set, else reused) or the
- * dome, fogged by the whole path `travelled` + the last leg. `fpk` scales the
- * pixel footprint (a lens magnifies it down); `kale` folds the floor about kc.
- */
-vec3 seeBeyond(vec3 o, vec3 dir, float travelled, float fpk, float rough, float kale, vec2 kc, bool shade) {
-    if (dir.y > -1e-3) return skyColour(dir);
-    float tf = (LN_FLOOR - o.y) / dir.y;
-    float tt = travelled + tf;
-    float fog = 1.0 - exp(-tt * LN_FOG);
-    vec3 fc = fogColour();
-    if (fog > 0.97) return fc;
-    vec3 P = o + dir * tf;
-    vec2 q = kale > 0.5 ? kaleFold(P.xz, kc) : P.xz;
-    float fp = tt * gPixAng * fpk / max(-dir.y, 0.12);
-    if (shade) lensShadows(P);
-    vec3 c = ledFloor(q, fp, rough) * gShMul + gShAdd;
-    return mix(c, fc, fog);
+    // Where two worlds meet.
+    float e = smoothstep(0.018 + 1.5 * px, 0.002, lip) * smoothstep(0.5, 0.05, px) * soft;
+    c += mix(ink(hue + 0.45), vec3(1.0, 0.97, 0.92), 0.5) * e * gGlint;
+    float w = (ring - gRing.x) * 1.6;
+    c += ink(hue + 0.08) * exp(-w * w) * gRing.y * 0.8;
+    return c;
 }
 
 void main() {
-    vec2 uv = view();
-    glassSetup();
-    vec3 ro;
-    vec3 rd;
-    camFly(uv, ro, rd);
-    // Every z term tiles with a period dividing 1024 (rows of 256 x 4, the floor's 32), so
-    // this rebase is invisible and exact, and highp z keeps its fraction far down the travel.
-    ro.z = mod(ro.z, LN_ZWRAP);
-    // Grow and layers (lib_grow) measure from the eye in the frame the world is read in.
-    growEye(ro);
-    gEye = ro;
+    vec2 uv = growBirths2(view());
+    float k0 = clamp(uKnob[0], 0.0, 1.0), k1 = clamp(uKnob[1], 0.0, 1.0), k2 = clamp(uKnob[2], 0.0, 1.0);
+    float k3 = clamp(uKnob[3], 0.0, 1.0), k4 = clamp(uKnob[4], 0.0, 1.0), k5 = clamp(uKnob[5], 0.0, 1.0);
+    float energy = clamp(uIntensity, 0.0, 2.0);
+    float kick = clamp(sndShaped(SND_KICK_ENV), 0.0, 1.0) * min(energy, 1.4);
+    float snare = clamp(sndShaped(SND_SNARE_ENV), 0.0, 1.0);
+    float hat = clamp(sndShaped(SND_HAT_ENV), 0.0, 1.0);
+    float bass = clamp(sndLevel(SND_BASS_ATT), 0.0, 1.2) * energy;
+    float mids = clamp(sndLevel(SND_MID_ATT), 0.0, 1.2);
+    float state = floor(SND_SECTION_STATE + 0.5);
+    float phase = clamp(SND_BAR_PHASE, 0.0, 1.0);
+    float bars = SND_SECTION_BARS + phase;
+    float sec = floor(SND_SECTION_ID + 0.5);
+    float climb = SND_SECTION_BARS + smoothstep(0.0, 0.42, phase);
+    float build = state == 2.0 ? smoothstep(0.0, 1.0, climb) : (state == 3.0 ? 1.0 - smoothstep(0.0, 0.35, bars) : 0.0);
+    float more = build * climb / (1.0 + 0.22 * climb);
+    float drop = state == 3.0 ? smoothstep(0.0, 0.35, bars) * (1.0 - smoothstep(15.0, 17.0, bars)) : 0.0;
+    vec3 T = uSoundTimeSped;
+    gRun = 0.35 * T.y;
 
-    gEar = glassListen();
-    gHue = 0.05 * sin(glassTime() * 0.02) + 0.12 * uKeyStrength * sin(GLASS_TAU * uKeyHue)
-         + 0.25 * (gGlassIn.tone - 0.5);
-    gLk = glassLook(GLASS_ENV_FRACTAL, gHue, gEar);
-    gL = glassKeyDir(gLk);
-    gDrift = glassTime();
-    gFlow = clamp(1.0 + 1.2 * (gGlassIn.flow - 0.5), 0.4, 1.6);
-    gPulse = clamp(1.0 + 1.0 * (gGlassIn.pulse - 0.5), 0.5, 1.5);
-    gTexture = clamp(1.0 + 1.2 * (gGlassIn.texture - 0.5), 0.4, 1.6);
-    gBuild = clamp(1.0 + 0.6 * (gGlassIn.build - 0.5), 0.7, 1.3);
-    gSpace = clamp(1.0 + 0.5 * (gGlassIn.space - 0.5), 0.75, 1.25);
-    gComplex = glassComplexity();
-    float bass = clamp(gEar.bass, 0.0, 1.0);
-    gThick = 0.31 + 0.25 * bass;
-    gMag = 1.6 + 1.0 * bass;
-
-    gPixAng = 2.0 / (max(uResolution.y, 1.0) * uCamFocal);
-    gRow = -1e9;
-    gShMul = 1.0;
-    gShAdd = vec3(0.0);
-    float frost = gEar.frost * 0.7;
-
-    // March the lenses only; the floor is a plane, so the march ends where it meets it.
-    float tFloor = rd.y < -1e-4 ? (LN_FLOOR - ro.y) / rd.y : 1e4;
-    float tMax = min(tFloor, LN_FAR);
-    // The lenses' top the march gives up above, widened by growSlack while a grow control is on (lib_grow: a twin, children, a layer opened); as was at rest.
-    float lensTop = LN_LENS_TOP + growSlack(abs(LN_LENS_TOP - ro.y), 1.0, 0.2);
-    float t = 0.02;
-    float hitT = -1.0;
-    // The field where the ray met a lens.
-    GlassHit hit;
-    hit.lane = -1;
-    hit.part = 0;
-    hit.row = gRow;
-    for (int i = 0; i < LN_STEPS; i++) {
-        // uSteps is the user's Detail; this loop's own bound is the constant.
-        if (float(i) >= uSteps) break;
-        vec3 p = ro + rd * t;
-        if (p.y > lensTop && rd.y >= 0.0) break;
-        GlassHit at = glassField(p);
-        float d = at.d;
-        if (d < 0.001 + 0.0008 * t) {
-            hitT = t;
-            hit = at;
-            break;
-        }
-        t += d * 0.95;
-        if (t > tMax) break;
+    float tone = 0.31 + 0.5 * (k3 - 0.5) + 0.23 * sec + 0.06 * more + 0.30 * drop + 0.03 * SND_NOTE_TIME;
+    for (int i = 0; i < GW_INKS; i++) {
+        vec3 c = clamp(pal(float(i) / float(GW_INKS) + tone), 0.0, 1.0);
+        c = mix(c, c * c * (1.5 - 0.5 * c), 0.85) + 0.012;
+        gInk[i] = mix(vec3(dot(c, vec3(0.35, 0.45, 0.2))) * vec3(0.95, 1.0, 1.08) + 0.04, c, min(0.15 + 1.9 * k3, 1.0));
     }
 
-    vec3 col;
-    vec3 p = ro + rd * max(hitT, 0.0);
-    if (hitT > 0.0 && hit.lane >= 0 && length(p - gEye) > LN_BUBBLE + 0.02) {
-        // The hit row's lenses (the cache holds the last row the field read).
-        if (gRow != hit.row) fillRow(hit.row);
-        vec3 C = gLC[0];
-        vec3 A = gLA[0];
-        float ap = gLap[0];
-        float kale = gLkale[0];
-        float R = gLR[0];
-        float o = gLo[0];
-        for (int i = 1; i < 3; i++) {
-            if (i == hit.lane) {
-                C = gLC[i];
-                A = gLA[i];
-                ap = gLap[i];
-                kale = gLkale[i];
-                R = gLR[i];
-                o = gLo[i];
-            }
-        }
-        vec3 pp = p - C;
-        float ax = dot(pp, A);
-        vec3 radial = pp - A * ax;
-        float rr = length(radial);
-        vec3 rdir = rr > 1e-4 ? radial / rr : vec3(0.0);
-        float fog = 1.0 - exp(-hitT * LN_FOG);
-        if (hit.part == 2) {
-            // The brass ring: a mirror of the dome, warmed toward the palette.
-            vec3 n = normalize(pp - rdir * ap);
-            vec3 rf = reflect(rd, n);
-            float cosI = clamp(dot(-rd, n), 0.0, 1.0);
-            vec3 brass = mix(vec3(0.95, 0.72, 0.42), pal(gHue + 0.6), 0.35);
-            float m = 1.0 - cosI;
-            float fr = 0.6 + 0.4 * m * m * m * m * m;
-            col = brass * glassEnvRough(rf, gLk, 0.04) * (0.9 * fr) + brass * 0.05
-                + brass * pow(max(dot(rf, gL), 0.0), 40.0) * 0.8;
-        } else {
-            vec3 S1 = C - A * o;
-            vec3 S2 = C + A * o;
-            vec3 n = (length(p - S1) - R) > (length(p - S2) - R) ? normalize(p - S1) : normalize(p - S2);
-            if (dot(n, rd) > 0.0) n = -n;
-            vec3 local = pp + vec3(mod(gRow, LN_ROWS) * 3.1, float(hit.lane) * 5.3, 0.0);
-            n = glassWobble(n, pp * 2.0, glassChaos());
-            n = glassGrain(n, local, clamp(frost * gTexture, 0.0, 1.0));
-            vec3 iors = glassIors(glassIor(GLASS_IOR), glassSpread(0.012 + 0.045 * gEar.sharp));
-            vec2 kc = C.xz;
-            float chord = 0.0;
-            vec3 seen = vec3(0.0);
-            // Green first: its floor read finds the shadows that red and blue reuse.
-            for (int c = 0; c < 3; c++) {
-                float ior = c == 0 ? iors.y : (c == 1 ? iors.x : iors.z);
-                vec3 rt = glassRefract(rd, n, 1.0 / ior);
-                vec2 h1 = glassSphere(p, rt, S1, R);
-                vec2 h2 = glassSphere(p, rt, S2, R);
-                float f1 = h1.y > 0.0 ? h1.y : 1e3;
-                float f2 = h2.y > 0.0 ? h2.y : 1e3;
-                float tx = min(f1, f2);
-                if (tx > 100.0) tx = 0.0;
-                vec3 pe = p + rt * tx;
-                vec3 ne = f1 < f2 ? normalize(pe - S1) : normalize(pe - S2);
-                vec3 out2 = glassRefract(rt, -ne, ior);
-                vec3 b = seeBeyond(pe, out2, hitT + tx, 1.0 / gMag, frost * 0.084, kale, kc, c == 0);
-                if (c == 0) {
-                    seen.g = b.g;
-                    chord = tx;
-                } else if (c == 1) {
-                    seen.r = b.r;
-                } else {
-                    seen.b = b.b;
-                }
-            }
-            float cosI = clamp(dot(-rd, n), 0.0, 1.0);
-            float fr = glassFresnel(cosI, glassIor(GLASS_IOR));
-            vec3 refl = glassEnvRough(reflect(rd, n), gLk, frost * 0.05) * 0.8;
-            vec3 beer = glassBeer(mix(vec3(1.0), pal(gHue + 0.5), 0.15), chord, 0.6);
-            float rl = rr / ap;
-            col = seen * beer * (1.0 - fr) + refl * (fr + 0.06);
-            col += glassRim(cosI, gHue + 0.2, 0.35);
-            // The polished bevel: a thin bright line just inside the ring.
-            col += mix(vec3(1.0), pal(gHue + 0.6), 0.3) * smoothstep(0.9, 0.98, rl) * 0.35;
-            col += vec3(1.0) * glassGlint(local, 3.0, gEar.hat * gTexture) * 0.5;
-        }
-        col = mix(col, fogColour(), fog);
-    } else {
-        // The floor seen directly is a little defocused: the eye sits on the lenses.
-        col = seeBeyond(ro, rd, 0.0, 1.0, 0.072, 0.0, vec2(0.0), true);
+    // ---- the balls: four at a tetrahedron's corners, gliding to six at an octahedron's ----
+    float six = 0.5 - 0.5 * cos(0.13 * T.x + 3.14159265 * sec);
+    six = smoothstep(0.35, 0.80, clamp(six * 0.8 + uFormula + 0.8 * uSpawn + 0.45 * smoothstep(1.0, 2.0, build * climb), 0.0, 1.0));
+    six = mix(six, 0.5 - 0.5 * cos(0.7854 * bars + 3.14159265 * (1.0 - six)), drop);
+    float press = (0.78 + 0.38 * k4) * (1.0 + (0.02 + 0.34 * k0) * (bass - 0.45)) * (1.0 + 0.25 * uFrontLayer) - 0.015 * drop;
+    press = clamp(press, 0.55, mix(1.20, 1.10, drop));
+    // A gap always leans toward the eye, and the cluster rolls about it.
+    float yaw = 0.21 * T.y + 0.9 * sec;
+    float lift = 0.24 + 0.22 * sin(0.19 * T.x);
+    vec3 eye = vec3(sin(yaw) * cos(lift), sin(lift), cos(yaw) * cos(lift));
+    vec3 e0 = normalize(eye + (0.32 - 0.20 * min(more, 1.0)) * vec3(sin(0.31 * T.x + 1.0), cos(0.27 * T.y), sin(0.23 * T.x + 2.0)));
+    vec3 e1 = normalize(cross(vec3(0.0, 1.0, 0.0), e0));
+    vec3 e2 = cross(e0, e1);
+    // From outside it stands like a stack, one ball over two, and only rocks; near by it may roll.
+    mat2 r1 = turn(3.30 + 0.30 * sin(0.21 * T.x) + 0.7 * more + drop * 0.17 * T.x);
+    vec3 P[GW_BALLS];
+    P[0] = mix(vec3(0.577, 0.577, 0.577), vec3(1.0, 0.0, 0.0), six);
+    P[1] = mix(vec3(0.577, -0.577, -0.577), vec3(0.0, -1.0, 0.0), six);
+    P[2] = mix(vec3(-0.577, 0.577, -0.577), vec3(-1.0, 0.0, 0.0), six);
+    P[3] = mix(vec3(-0.577, -0.577, 0.577), vec3(0.0, 0.0, 1.0), six);
+    P[4] = vec3(0.0, 1.0, 0.0);
+    P[5] = vec3(0.0, 0.0, -1.0);
+    for (int i = 0; i < GW_BALLS; i++) {
+        vec3 p = normalize(P[i]);
+        vec2 l = r1 * vec2(dot(p, vec3(0.7071, -0.7071, 0.0)), dot(p, vec3(0.4082, 0.4082, -0.8165)));
+        p = -0.57735 * (p.x + p.y + p.z) * e0 + l.x * e1 + l.y * e2;
+        float r = i < 4 ? mix(0.8165, 0.7071, six) : 0.7071 * smoothstep(0.0, 1.0, six);
+        gBall[i] = vec4(p, r * press);
+        gOut[i] = i < 4 || six > 0.5 ? -p : -p * six * 2.0;
     }
+    gRing = vec2(5.0 * (1.0 - kick), (0.1 + 1.6 * k0) * smoothstep(0.02, 0.4, kick) * (0.3 + 0.7 * kick));
+    gFine = clamp(0.6 + 3.6 * k1 + uFractal + 0.6 * uMorph, 0.0, 4.0);
+    gSky = 2.3 * (1.0 + 0.5 * uBackLayer);
+    gGlint = 0.35 + 1.3 * hat;
+    float fold_ = 0.55 + 0.16 * sin(0.4 * gRun) + 0.12 * (mids - 0.4);
+    gA = turn(fold_ + 0.3 * uWarp);
+    gB = turn(0.8 + 0.2 * sin(0.33 * T.x) + 0.2 * uTurbulence);
+    float twist = 2.4 * max(k2 - 0.22, 0.0) * (0.45 + 0.30 * sin(0.17 * T.y + sec) + 0.6 * snare + 0.22 * more) + 0.25 * uWarp;
+    // The bass also beats dents into the metal, and near the end of the knob it is quite soft.
+    float dent = 0.10 * (uWarp + uTurbulence) + 0.45 * k0 * k0 * k0 * (0.35 * bass + 0.65 * kick);
+    float swirl = drop * 2.6 * (k2 - 0.35);
 
-    col *= 0.85 + 0.15 * (1.0 - smoothstep(0.4, 2.2, length(uv)));
-    fragColor = vec4(grade(glassTone(col)), 1.0);
+    // ---- the eye ----
+    float narrow = smoothstep(0.45, 1.0, uSceneView.x);
+    float dist = mix(4.4, 1.9, k5) + 0.35 * sin(0.23 * T.y);
+    dist = mix(dist, 1.12, 1.0 - exp(-0.60 * more)) * mix(1.38, 1.0, narrow) * (1.0 - 0.22 * uCamDolly);
+    vec3 ro = dist * eye;
+    vec3 ta = vec3(0.0, 0.05, 0.0);
+    vec3 fw = normalize(ta - ro);
+    // In the drop: the hollow in the middle.
+    vec3 in_ = 0.06 * vec3(sin(0.5 * T.x), sin(0.41 * T.y), cos(0.37 * T.x));
+    ro = mix(ro, in_, drop);
+    // It looks past the balls, at where they touch, never square into one.
+    fw = normalize(fw + drop * 0.75 * (e1 * cos(0.3 * T.x) + e2 * sin(0.3 * T.x)));
+    vec3 rt = normalize(cross(vec3(0.0, 1.0, 0.0), fw));
+    vec3 up = cross(fw, rt);
+    uv = turn(0.35 * sin(0.2 * T.y) + drop * (0.9 + 0.2 * T.x)) * uv;
+    float focal = uCamFocal * mix(1.0, mix(0.62, 0.32, k5), drop);
+    vec3 rd = normalize(mat3(rt, up, fw) * (uCamBasis * vec3(uv, focal)));
+    ro += 0.12 * (1.0 - drop) * (uCamPos.x * rt + uCamPos.y * up) / (1.0 + length(uCamPos.xy));
+    float px = 2.0 / (uResolution.y * max(focal, 0.2));
+    gFloor = drop < 0.5 ? -2.0 : 1.0;
+    gLamp = normalize(vec3(0.5, 0.3 + 1.2 * clamp(SND_PITCH_HEIGHT, 0.0, 1.0), 0.4));
+
+    // ---- bounce after bounce ----
+    vec3 o = ro, d = rd;
+    vec3 keep = vec3(1.0);
+    vec3 col = vec3(0.0);
+    float wide = 0.0;
+    float spread = px;
+    float deep = clamp(1.0 + 7.5 * k1 + 1.5 * uMorph + 1.5 * uFractal, 1.0, min(2.0 + uSteps / 11.0, float(GW_DEEP)));
+    float n_ = 0.0;
+    bool out_ = false;
+    vec3 white = vec3(1.0, 0.97, 0.92);
+    for (int i = 0; i <= GW_DEEP; i++) {
+        float t = 1e3;
+        int k = -1;
+        for (int j = 0; j < GW_BALLS; j++) {
+            vec3 e = o - gBall[j].xyz;
+            float b = dot(e, d);
+            float h = b * b - dot(e, e) + gBall[j].w * gBall[j].w;
+            if (h <= 0.0) continue;
+            h = -b - sqrt(h);
+            if (h > 1e-3 && h < t) { t = h; k = j; }
+        }
+        if (k < 0) { out_ = true; break; }
+        float on = clamp(deep - float(i), 0.0, 1.0);
+        if (on <= 0.0) break;
+        vec3 p = o + d * t;
+        vec3 c0 = gBall[k].xyz;
+        vec3 n = (p - c0) / gBall[k].w;
+        wide += spread * t;
+        float ndv = max(-dot(n, d), 0.02);
+        float f = float(k);
+        float hue = f * 0.215 + 0.30;
+        float note = max(sndChroma(f * 2.0), sndChroma(f * 2.0 + 1.0));
+        vec3 dye = ink(hue + 0.10 * (1.0 - ndv));
+        // Fine rings turned into the metal, about the line to the middle.
+        float lat = acos(clamp(dot(n, -normalize(c0)), -1.0, 1.0));
+        float g = abs(fract(lat * 5.5 - 0.3 * gRun) - 0.5) * 2.0;
+        float groove = smoothstep(0.90, 0.99, g) * smoothstep(0.25, 0.05, wide * 6.0);
+        float rim = pow(1.0 - ndv, 4.0);
+        vec3 add = dye * (groove * (0.30 + 1.2 * note * note) + 0.05 + 0.55 * rim + 0.35 * note * note * (1.0 - ndv));
+        float sp = max(dot(reflect(d, n), gLamp), 0.0);
+        add += white * (pow(sp, 300.0) * 2.0 + pow(sp, 30.0) * 0.12);
+        float w = (length(p) - gRing.x) * 1.8;
+        add += dye * exp(-w * w) * gRing.y * 0.6;
+        col += keep * add * mix(1.0, 0.7, min(float(i), 1.0));
+        keep *= mix(vec3(0.90), 0.22 + 1.05 * dye, (0.05 + 0.85 * k3) * on) * (0.80 + 0.20 * ndv);
+        // The mirror, and its twist.
+        vec3 m = normalize(n + dent * sin(6.0 * p.yzx + gRun) + swirl * cross(normalize(c0), n));
+        d = reflect(d, m);
+        float a = twist * (1.0 - ndv);
+        float cs = cos(a), sn = sin(a);
+        d = d * cs + cross(m, d) * sn + m * dot(m, d) * (1.0 - cs);
+        if (dot(d, n) < 0.02) d = normalize(d + n * (0.02 - dot(d, n)));
+        spread = spread + 2.0 * wide / (gBall[k].w * ndv);
+        o = p + n * 1e-3;
+        n_ += on;
+    }
+    if (n_ < 0.5) {
+        // Past the balls the way is bent, as by a heavy lens.
+        float b = -dot(ro, rd);
+        vec3 near = ro + rd * b;
+        float r = length(near);
+        d = normalize(rd - near / r * 0.55 / (r * r) * smoothstep(0.0, 1.0, b));
+        o = near;
+        spread *= 1.5;
+    }
+    vec3 far_ = world(o, d, min(spread, 1.0), min(0.25 * n_, 1.0));
+    col += keep * far_ * (out_ ? 1.0 + 0.10 * n_ : 0.5);
+
+    col = max(col, 0.0) * 1.6;
+    float m = max(max(col.r, col.g), col.b);
+    col *= (1.0 - exp(-1.5 * m)) / max(m, 1e-3);
+    fragColor = vec4(grade(col), 1.0);
 }

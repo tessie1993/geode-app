@@ -144,7 +144,9 @@ float map(vec3 p) {
     vec2 c = vec2(l * cos(a) - GP_RIM, l * sin(a));
     float y = p.y * 2.6 + gColAt + id * 1.7;
     // None stands in the eye's way.
+    float out_ = length(gEye.xz);
     float near = smoothstep(1.0, 2.4, length(p - gEye));
+    near *= 1.0 - smoothstep(1.0, 2.4, out_) * smoothstep(0.35, 0.80, dot(p.xz, gEye.xz) / max(l * out_, 0.01));
     c += 0.10 * vec2(sin(0.7 * y), cos(0.6 * y));
     float e = (length(c) - gColR * (1.0 + 0.42 * sin(y) + 0.16 * sin(2.618 * y + 1.0) + 1.6 * exp(-2.5 * abs(p.y))) * near) * 0.62;
     if (e < d) { d = e; gWhat = 1.0; }

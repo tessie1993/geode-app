@@ -81,6 +81,8 @@ float gWind;
 /** The husk: for each whorl how its thorns curve, how long and how wide they are, where they stand. */
 vec4 gHusk[T_WHORLS];
 float gTeeth;
+/** No thorn reaches further than this from the root. */
+float gReach;
 float gWring;
 float gFieldAt;
 float gLobes;
@@ -220,7 +222,11 @@ float map(vec3 p) {
     p.xz = turn(gWring * (p.y + 1.25) / (1.0 + 0.06 * dot(p.xz, p.xz))) * p.xz;
     float who = 0.0;
     vec4 leaf = vec4(0.0);
-    for (int i = 0; i < T_WHORLS; i++) {
+    // Too far off for any thorn to reach.
+    float off = length(p + vec3(0.0, 1.25, 0.0)) - gReach;
+    if (off > 0.3) {
+        if (off < d) { d = off; who = 1.0; }
+    } else for (int i = 0; i < T_WHORLS; i++) {
         float h = whorl(p, gHusk[i], 0.5 * float(i), float(i)) / (1.0 + abs(gWring) * (0.5 + 0.4 * length(p.xz)));
         if (h < d) { d = h; who = 1.0; leaf = gLeaf; }
     }
@@ -344,10 +350,12 @@ void setup() {
     bloom = mix(bloom, 0.0, shut);
     bloom = mix(bloom, 1.0, open);
     bloom = clamp(bloom + 1.5 * neonKnob(4), 0.0, 1.0);
+    gReach = 0.0;
     for (int i = 0; i < T_WHORLS; i++) {
         float k = float(i);
         float b = clamp(bloom * 1.25 - 0.13 * (2.0 - k), 0.0, 1.1);
         gHusk[i] = vec4(mix(0.62, mix(-0.42, -0.24, open), b) + 0.02, 2.2 + 0.35 * k + (1.6 - 0.5 * k) * open, (0.42 - 0.04 * k + 0.16 * open) * (1.0 - 0.45 * clamp(uFormula, 0.0, 1.0)), mix(-0.62, -0.95 - 0.15 * k * open, b));
+        gReach = max(gReach, gHusk[i].y + 0.05 * k + 0.55);
     }
     gTeeth = 0.05 + 1.4 * uKnob[1] + 0.5 * gSnare + 0.5 * clamp(uFractal, 0.0, 1.0);
     gBriar = vec4(mix(mix(2.7, 2.0, shut), 5.8, open) * exp2(1.1 * neonKnob(5)) * (1.0 + 0.3 * uFrontLayer), 0.115 * (1.0 + 0.5 * uFrontLayer), 2.3 / (1.0 + 1.2 * clamp(uSpawn, 0.0, 1.0)), 0.42);

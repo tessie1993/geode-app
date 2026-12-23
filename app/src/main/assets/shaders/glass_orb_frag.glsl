@@ -83,6 +83,7 @@ float gCut;       // distance to the nearest engraved line
 float gSize;      // the size of one unit here
 vec3 gLast;       // where the walk ended
 float gDome;      // how high up its own pearl
+float gHand;      // where it stood before each mirror took it, so in the drop no two halves are dressed alike
 
 vec3 ink(float t) {
     t = fract(t) * float(GO_INKS);
@@ -145,7 +146,9 @@ void pearls(vec3 n, float unit, float px) {
     gCut = 1e3;
     float w = (n.y - gRing.x) * 4.0;
     r2 *= 1.0 + 2.0 * gRing.y * exp(-w * w);
+    gHand = 0.0;
     for (int i = 0; i < GO_DEEP; i++) {
+        if (i < 4) gHand += 0.55 * dot(p, vec3(0.75, -0.53, 0.40));
         p = fold(p);
         vec3 d = p - gCap;
         float d2 = max(dot(d, d), 1e-5);
@@ -394,9 +397,10 @@ void main() {
         float cut = smoothstep(1.8, 0.4, gCut / max(wide, 0.002 * unit)) * smoothstep(0.5 * wide, 6.0 * wide, gSize * 0.3);
         // Every other pearl answers in the far colour.
         float odd = 0.5 - 0.5 * cos(3.14159265 * lv);
-        float hue = 0.05 * lv + 0.70 * odd + 0.06 * gLast.x + 0.08 * gLast.z;
+        float hand = gHand * drop;
+        float hue = 0.05 * lv + 0.70 * odd + 0.06 * gLast.x + 0.08 * gLast.z + 0.24 * hand;
         float oil = 0.5 + 0.5 * cos(9.0 * gLast.y + 7.0 * gLast.z + 1.3 * lv - 1.5 * gRun);
-        vec3 body = mix(ink(hue), ink(hue + 0.12), oil);
+        vec3 body = mix(ink(hue), ink(hue + 0.12), oil) * clamp(1.0 - 0.85 * hand, 0.25, 1.6);
         vec3 hot = mix(ink(0.42 - 0.30 * odd + 0.05 * lv), vec3(1.0, 0.95, 0.88), 0.35);
         if (hit && i < 2) {
             vec3 c = body * (0.10 + 0.55 * oil) * min(lv + 0.25, 1.0) + hot * (0.55 * rim + 0.30 * glow) + ink(0.1) * cut * 0.3;
@@ -425,7 +429,7 @@ void main() {
             float lit = mix(0.90, 1.0, inside);
             vec3 c = body * (0.10 + 0.30 * oil + 0.55 * gDome) * min(0.45 * lv, 1.0) * (0.8 + 0.5 * inside);
             c += hot * 0.30 * pow(gDome, 6.0) * min(lv, 1.0);
-            c += hot * (rim * 0.55 + glow * 0.14) * (0.25 + 0.25 * lv);
+            c += hot * (rim * 0.55 + glow * 0.14) * (0.25 + 0.25 * lv) * clamp(1.0 - 0.8 * hand, 0.2, 1.5);
             c += ink(0.93) * cut * (0.10 + 0.8 * hat);
             c += sea * (0.55 - 0.25 * inside);
             float w_ = (q.y - gRing.x) * 6.0;

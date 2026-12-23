@@ -52,7 +52,7 @@ class ShellTabsTest {
         compose.waitForIdle()
 
         compose.tap("Sound")
-        compose.awaitNode(hasText("Equalizer"))
+        compose.awaitNode(hasContentDescription("Equalizer"))
 
         // Settings opens from every screen's ⋮ menu. It is a list of fourteen tabs; a tab opens as its page, ‹ › step to the next one
         // and ← returns to the list. The list is lazy, so the waits name the first two tabs: the
@@ -70,7 +70,7 @@ class ShellTabsTest {
 
         // Back returns to the screen Settings was opened from, and from any tab to the Player.
         compose.tap("Back")
-        compose.awaitNode(hasText("Equalizer"))
+        compose.awaitNode(hasContentDescription("Equalizer"))
         UiTourTouch.back()
         compose.awaitEmptyPlayer()
     }

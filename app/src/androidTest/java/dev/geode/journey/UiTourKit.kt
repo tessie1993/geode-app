@@ -314,8 +314,14 @@ class UiTour(
         fy: Float,
     ) = PointF(window.width * fx, window.height * fy)
 
-    /** A swipe up the middle of the screen: scrolls the list under it down by about half a page. */
-    fun scrollDown() = UiTourTouch.swipe(at(0.5f, SCROLL_FROM), at(0.5f, SCROLL_TO))
+    /**
+     * A swipe up the page: scrolls the list under it down by about half a page. On its side the phone has the visual in
+     * the middle, where a swipe up opens full screen, and the page on the right.
+     */
+    fun scrollDown() {
+        val x = if (window.width > window.height) 0.85f else 0.5f
+        UiTourTouch.swipe(at(x, SCROLL_FROM), at(x, SCROLL_TO))
+    }
 
     /**
      * Screenshots a scrolling screen a page at a time: [step] for its top, then up to [pages]

@@ -92,6 +92,7 @@ class UiTourTest {
     @After
     fun release() {
         browser?.let { b -> runCatching { b.stopAndRelease() } }
+        TestTrack.removeFromLibrary()
         compose.activityRule.scenario.close()
         InstrumentationRegistry.getInstrumentation().waitForIdleSync()
     }
@@ -164,11 +165,12 @@ class UiTourTest {
         tour.requireShell("player", hasText(EMPTY_PLAYER))
         tour.pages("player", "empty", pages = 2)
         tour.step("player", "more-menu", "the ⋮ menu: search, sources, sleep, Settings") { tour.tap(MORE) }
-        tour.back()
+        closeSheet()
 
+        TestTrack.addToLibrary(TONE_SECONDS)
         tour.step("library", "open", "the music-access rationale (permission not granted yet)") { tour.tap(LIBRARY) }
         tour.step("library", "allow-music", "Android's permission dialog over the app") { tour.tap(ALLOW_MUSIC) }
-        tour.step("library", "granted", "the library, empty on the emulator") {
+        tour.step("library", "granted", "the library, with one song") {
             grantMusic()
             tour.back()
             tour.tap(VISUALS)
@@ -184,8 +186,7 @@ class UiTourTest {
             compose.onAllNodes(hasSetTextAction()).onFirst().setTextWithoutKeyboard("tone")
             null
         }
-        tour.back()
-        tour.back()
+        for (i in 1..MAX_BACKS) if (tour.has(hasSetTextAction())) tour.back()
 
         tour.step("player", "playing", "the Player with the test tone playing") {
             val played = playTone()
@@ -198,8 +199,8 @@ class UiTourTest {
             null
         }
         tour.step("player", "queue-save-dialog", "the save-as-playlist dialog") { tour.tap(SAVE_AS_PLAYLIST) }
-        tour.back()
-        tour.back()
+        closeSheet()
+        closeSheet()
         tour.shot("player", "queue-closed")
     }
 
@@ -310,7 +311,7 @@ class UiTourTest {
         tour.step("studio", "my-videos", "My videos, empty") { tour.tap(studioTab(MY_VIDEOS)) }
     }
 
-    /** Back, only while a sheet or menu is over the page: with none open, back leaves Studio. */
+    /** Back, only while a sheet or menu is over the page: with none open, back leaves the page, and then the app. */
     private fun closeSheet() {
         if (compose.onAllNodes(isRoot()).fetchSemanticsNodes().size > 1) tour.back()
     }
@@ -366,7 +367,17 @@ class UiTourTest {
         }
     }
 
+    /** Looks with its options, wherever the step before ended: a step that failed may have left it, or the app. */
+    private fun looks() {
+        tour.ensureForeground()
+        closeSheet()
+        // Full screen, its controls awake or asleep.
+        if (!tour.state().options && tour.has(hasContentDescription(LIVE_VISUAL))) tour.back()
+        if (!tour.state().options) tour.tapIfPresent(VISUALS)
+    }
+
     private fun styles() {
+        looks()
         tour.step("styles", "open", "the Styles list") {
             tour.tap(STYLES)
             null
@@ -389,14 +400,16 @@ class UiTourTest {
             tour.tap(YOUR_STYLES)
         }
         tour.step("styles", "row-menu", "a style's long-press menu") {
+            // Your styles is empty on a new install.
+            tour.tap(ARBOR)
             compose.onAllNodes(LONG_PRESSABLE).onFirst().performSemanticsAction(SemanticsActions.OnLongClick)
             null
         }
-        tour.back()
-        tour.back()
+        closeSheet()
     }
 
     private fun customizeFree() {
+        looks()
         tour.step("customize-free", "open", "Customize as a free user") {
             tour.tap(CUSTOMIZE)
             null
@@ -416,20 +429,19 @@ class UiTourTest {
             tour.tap(QUICK_KNOBS)
             tour.tap(BASICS)
         }
-        tour.back()
     }
 
     private fun presets() {
+        looks()
         tour.step("presets", "open", "the Presets list") { tour.tap(PRESETS) }
         tour.pages("presets", "list", pages = 3)
         tour.step("presets", "row-sheet", "a row's long-press sheet") {
             compose.onAllNodes(LONG_PRESSABLE).onFirst().performSemanticsAction(SemanticsActions.OnLongClick)
             null
         }
-        tour.back()
+        closeSheet()
         tour.step("presets", "save-dialog", "Save look's dialog") { tour.tap(SAVE_LOOK) }
-        tour.back()
-        tour.back()
+        closeSheet()
     }
 
     /**
@@ -752,7 +764,7 @@ class UiTourTest {
                 "Motion" to listOf(BASICS),
                 "Dive" to listOf(BASICS),
                 "Camera" to listOf(BASICS),
-                "Music" to listOf(BASICS, "Listening", "Notes & key", "Reactions"),
+                "Music" to listOf(BASICS, "Listening", "Reactions"),
                 "Effects" to listOf(BASICS, "Transition detail"),
                 "Liquid" to listOf(BASICS),
                 "Expert" to listOf("Layers"),

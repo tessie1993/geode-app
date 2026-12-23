@@ -65,7 +65,6 @@ float gRB[2];
 float gIn[2];      // the foam inside: its wires
 mat4 gTurn;        // the turning in four dimensions
 mat4 gTurn2;
-vec4 gFar;         // where the eye's far side lies
 float gRing;       // the kick, as an angle from the middle of space
 float gRingK;
 float gOil;
@@ -87,9 +86,6 @@ const vec4 OB_C24 = vec4(0.5, 0.5, 0.5, 0.5);
 const vec4 OB_D24 = vec4(0.707107, 0.707107, 0.0, 0.0);
 const vec4 OB_C120 = vec4(0.809017, 0.5, 0.309017, 0.0);
 const vec4 OB_D120 = vec4(0.925615, 0.218508, 0.218508, 0.218508);
-
-/** A rate that comes round whole when the sound clocks wrap (3600 s). */
-float obPh(float clock, float rate) { return clock * floor(rate * 572.9578 + 0.5) / 572.9578; }
 
 vec3 obInk(float t) {
     t = fract(t) * 12.0;
@@ -276,7 +272,7 @@ void main() {
     }
 
     // The corner's place in the chamber: weights that hand over from one corner to the next, a stage to a bar.
-    float m = 0.5 * barsIn + 1.9 * sect + 4.0 * (k4 - 0.5) + 4.0 * neonForm() + 0.24 * snare;
+    float m = 0.5 * barsIn + 1.9 * sect + 3.0 * (k4 - 0.5) + 4.0 * neonForm() + 0.24 * snare;
     vec4 at = pow(vec4(0.5) + 0.5 * cos(m * 1.5707963 - vec4(0.0, 1.5707963, 3.1415927, 4.712389)), vec4(1.6));
     at += 0.02;
     float w1 = drop;
@@ -401,7 +397,7 @@ void main() {
             film += vec3(1.0, 0.96, 0.9) * (0.9 * smoothstep(0.93, 0.96, g) * bars + 0.10 * pow(max(g, 0.0), 12.0));
             float chi = 2.0 * atan(length(p)) - gRing;
             film *= exp(-0.30 * max(tc / far - 0.6, 0.0)) * (1.0 - 0.25 * drop);
-            film += own * gRingK * exp(-30.0 * chi * chi) * 0.55;
+            film += own * gRingK * exp(-40.0 * chi * chi) * 0.28;
             col += thr * film * fade;
             thr *= mix(vec3(1.0), mix(vec3(0.93), 0.45 + 0.55 * own, 0.35 + 0.5 * k3) * (1.0 - 0.35 * rim * rim), fade);
             films++;
@@ -437,12 +433,14 @@ void main() {
         c = mix(c, obInk(0.45 + 0.55 * wire) * (0.15 + 0.9 * lit), ring * min(1.6 * k1, 1.0) * 0.75);
         c += obInk(0.35 + 0.55 * wire) * bead * (0.25 + 0.9 * hat);
         float chi = 2.0 * atan(length(p)) - gRing;
-        c += obInk(0.42) * gRingK * exp(-22.0 * chi * chi) * 1.1;
+        c += mix(own, obInk(0.42), 0.5) * gRingK * exp(-40.0 * chi * chi) * 0.40;
         c *= exp(-0.42 * max(t / far - 0.3, 0.0)) * (0.22 + 0.78 * lit) * (1.0 - 0.35 * drop);
         env = c * mix(1.0, 0.8, wire);
     } else env *= 0.6;
     col += thr * env;
-    col += obInk(0.12) * halo * (0.22 + 0.4 * gRingK);
+    col += obInk(0.12) * halo * (0.22 + 0.1 * gRingK);
     col *= 1.0 - 0.15 * smoothstep(0.7, 2.0, length(uv));
-    fragColor = vec4(neonFinish(col, 1.15 * neonGlow()), 1.0);
+    // A soft shoulder that keeps the hue.
+    col /= 1.0 + 0.30 * max(col.r, max(col.g, col.b));
+    fragColor = vec4(neonFinish(col, 1.30 * neonGlow()), 1.0);
 }

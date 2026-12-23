@@ -392,7 +392,6 @@ private fun AppContent(
                 isPlaying = playing,
                 positionMs = { position.value },
                 durationMs = miniDurationMs,
-                levels = rememberSongOutline(state.trackUri.takeUnless { foreign })?.levels,
                 onOpenPlayer = { appState.navigateTo(GeodeDestination.PLAYER) },
                 onPlayPause = viewModel::togglePlayPause,
                 onNext = viewModel::next,

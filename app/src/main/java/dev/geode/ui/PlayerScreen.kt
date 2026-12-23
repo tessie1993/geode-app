@@ -111,7 +111,7 @@ internal fun PlayerScreen(
             showLoop = showAbLoop,
             showTimeLeft = showTimeLeft,
             recording = record.recording,
-            shape = rememberSongOutline(state.trackUri.takeUnless { external.active }),
+            parts = rememberSongOutline(state.trackUri.takeUnless { external.active })?.parts.orEmpty(),
         )
     val basicsOnly = { !viewModel.gate.value.allows(ProFeature.ADVANCED_CUSTOMIZATION) }
     val trackUri = state.trackUri

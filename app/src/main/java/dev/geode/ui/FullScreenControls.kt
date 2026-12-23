@@ -66,7 +66,7 @@ internal data class FullScreenState(
     val playing: Boolean,
     val canPlayPause: Boolean,
     val durationMs: Long,
-    val levels: SongLevels? = null,
+    val parts: List<SongPart> = emptyList(),
     /** When the running recording started (`SystemClock.elapsedRealtime`); null while none runs. */
     val recordingSince: Long? = null,
     /** Settings › Preferences' ‹ › and Record buttons. A running recording always shows its stop. */
@@ -88,7 +88,7 @@ internal class FullScreenActions(
 
 /**
  * The controls over the full-screen visual: the look and the song, ‹ ›, play, Record and a random look at the bottom
- * over the song's wave, the way out at the top right with [corner] (Cast) before it. They fade out while [awake] is
+ * over the song's line, the way out at the top right with [corner] (Cast) before it. They fade out while [awake] is
  * false and then leave the screen, so a tap there reaches the visual. A running recording keeps its time and its stop
  * where they were.
  */
@@ -157,17 +157,18 @@ internal fun FullScreenControls(
                 if (shown) Names(state, faded)
                 Buttons(state, actions, shown, faded, Modifier.fillMaxWidth().padding(top = GeodeSpacing.S))
             }
-            Box(Modifier.fillMaxWidth().padding(horizontal = ScreenMargin).heightIn(min = SEEK_ROW), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.fillMaxWidth().padding(horizontal = ScreenMargin).heightIn(min = GeodeSpacing.TouchTarget),
+                contentAlignment = Alignment.Center,
+            ) {
                 if (shown) {
-                    SongSeekBar(
+                    SongSeekLine(
                         positionMs,
                         state.durationMs,
-                        state.levels,
+                        state.parts,
                         actions.onSeek,
-                        faded.fillMaxWidth().height(SEEK_ROW),
-                        waveHeight = WAVE,
+                        faded.fillMaxWidth(),
                         unplayed = Color.White.copy(alpha = 0.4f),
-                        playhead = false,
                     )
                 }
             }
@@ -314,8 +315,6 @@ private val SHADE_FLAT = 190.dp
 private val SHADE_BRUSH =
     Brush.verticalGradient(listOf(OverVisualDark.copy(alpha = 0f), OverVisualDark.copy(alpha = 0.86f)))
 private val RECORD = 72.dp
-private val WAVE = 26.dp
-private val SEEK_ROW = 48.dp
 private val COLUMN_MAX = 520.dp
 private val FLAT_BUTTONS = 360.dp
 private val RECORD_RED = Color(0xFFC8322B)

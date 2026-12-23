@@ -93,7 +93,7 @@ internal class GroundTint private constructor(
     /** Secondary text: light enough for 4.5:1 on the worst glass too ([GeodeGlass.WorstBackdrop]). */
     val quietText = tone(0.26f, 0.81f)
 
-    /** The part of a song's waveform still to come, against [ground] and [raised]. */
+    /** The part of a song's line still to come, against [ground] and [raised]. */
     val unplayed = tone(0.22f, 0.48f)
 
     private fun tone(

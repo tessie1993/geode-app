@@ -33,7 +33,6 @@ class MiniPlayerTest {
                     isPlaying = true,
                     positionMs = { 30_000L },
                     durationMs = 60_000L,
-                    levels = null,
                     onOpenPlayer = { pressed += "player" },
                     onPlayPause = { pressed += "pause" },
                     onNext = { pressed += "next" },

@@ -56,11 +56,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -100,7 +96,8 @@ internal data class PlayerFaceState(
     val canLoop: Boolean = false,
     val showTimeLeft: Boolean = false,
     val recording: Boolean = false,
-    val shape: SongOutline? = null,
+    /** The song's parts in order; empty where it was never analysed. */
+    val parts: List<SongPart> = emptyList(),
 )
 
 /** What the Player's controls do. */
@@ -129,7 +126,7 @@ internal class PlayerFaceActions(
  * In one column everything under the title keeps its size and the visual takes what is left, never less than
  * [MIN_STAGE]; a window too short for both scrolls. [wide] puts the visual beside the controls instead (a tablet, a
  * phone on its side). [corner] is the button at the visual's top start, [menu] the one at its top end, and [notice]
- * what the state needs said or offered between the title and the wave. [director] is what the Auto Director is doing,
+ * what the state needs said or offered between the title and the song's line. [director] is what the Auto Director is doing,
  * read only by its tile.
  */
 @Composable
@@ -348,55 +345,20 @@ private fun PlayerControls(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxWidth()) {
-        SectionNames(state.shape?.parts.orEmpty(), positionMs, state.durationMs)
-        SongSeekBar(
+        val line = Modifier.fillMaxWidth().padding(horizontal = ScreenMargin)
+        SongPartName(state.parts, positionMs, state.durationMs, line)
+        SongSeekLine(
             positionMs = positionMs,
             durationMs = state.durationMs,
-            levels = state.shape?.levels,
+            parts = state.parts,
             onSeek = actions.onSeek,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = ScreenMargin).height(66.dp),
+            modifier = line,
             loopStartMs = state.loop?.startMs,
             loopEndMs = state.loop?.endMs,
         )
         ClockRow(state, positionMs, actions.onLoop)
         TransportRow(state, actions)
         ActionRow(state, director, actions)
-    }
-}
-
-/** The song's parts by name over the wave, each where it starts and the one playing in the accent. */
-@Composable
-private fun SectionNames(
-    parts: List<SongPart>,
-    positionMs: () -> Long,
-    durationMs: Long,
-) {
-    val names = parts.map { stringResource(it.name) }
-    val measurer: TextMeasurer = rememberTextMeasurer()
-    val quiet = MaterialTheme.typography.labelMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
-    val lit: TextStyle = quiet.copy(color = accentTextColor(), fontWeight = FontWeight.SemiBold)
-    // Sixteen dp stays free without parts, so the wave does not move when a song's shape comes in.
-    Canvas(Modifier.fillMaxWidth().padding(horizontal = ScreenMargin).height(SECTION_ROW)) {
-        if (durationMs <= 0 || parts.isEmpty()) return@Canvas
-        val now = parts.indexOfLast { it.startMs <= positionMs() }
-        val gap = 5.dp.toPx()
-        val places = parts.map { it.startMs / durationMs.toFloat() * size.width }
-        val current = names.getOrNull(now)?.let { measurer.measure(it, lit, maxLines = 1) }
-        val nowAt = if (current != null) places[now].coerceAtMost(size.width - current.size.width) else 0f
-        var free = 0f
-        parts.indices.forEach { i ->
-            if (i == now) return@forEach
-            val text = measurer.measure(names[i], quiet, maxLines = 1)
-            val x = places[i]
-            val end = x + text.size.width
-            // The part playing always keeps its name; one with no room beside it goes without.
-            val clashes = current != null && x < nowAt + current.size.width + gap && end + gap > nowAt
-            if (x >= free && end <= size.width && !clashes) {
-                drawText(text, topLeft = Offset(x, 0f))
-                free = end + gap
-            }
-        }
-        current?.let { drawText(it, topLeft = Offset(nowAt, 0f)) }
     }
 }
 
@@ -554,7 +516,7 @@ private fun RowScope.ActionTile(
             view.performStoneHaptic(StoneHapticCue.TAP)
             onClick()
         },
-        icon,
+        icon = icon,
     )
 }
 
@@ -649,7 +611,6 @@ private val MIN_STAGE = 260.dp
 private val FADE = 224.dp
 private val WIDE_FADE = 120.dp
 private val PLAY = 80.dp
-private val SECTION_ROW = 20.dp
 
 /** The Auto Director's share of the row beside the other tiles' 1: room for its status in one line at the usual size. */
 private const val DIRECTOR_WEIGHT = 1.3f

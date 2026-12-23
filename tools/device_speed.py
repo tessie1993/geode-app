@@ -31,6 +31,8 @@ SONG = "DeviceSpeedSong"
 COLD_STARTS = 7
 REBUILDS = 60
 MONKEY_EVENTS = 4000
+FREEZE_MS = 4000  # Android calls 5 s without an answer a freeze; the touch can arrive after the frame began.
+DUMP_LATE_MS = 1000  # How long after a frame's end a trace is still about that frame.
 
 
 def adb(*args, timeout=60, binary=False):
@@ -168,9 +170,28 @@ def why(stack):
     return "over" if IDLE.search(text) else "android"
 
 
+def slow_draw_before(log, dumped_ms):
+    """Whether a frame that took the GPU seconds ended just before the trace, taken at uptime [dumped_ms].
+
+    Android takes the trace after the freeze is noticed. When the frame has ended by then, the main thread is at work
+    on the touches that waited, and its stack says nothing of the freeze; the frame's own times do.
+    """
+    for line in log.splitlines():
+        if "Davey!" not in line:
+            continue
+        t = {key: int(ns) / 1e6 for key, ns in re.findall(r"(\w+)=(\d+)", line)}
+        if not {"IssueDrawCommandsStart", "SwapBuffers", "FrameCompleted"} <= t.keys():
+            continue
+        drew = t["SwapBuffers"] - t["IssueDrawCommandsStart"]
+        if drew >= FREEZE_MS and 0 <= dumped_ms - t["FrameCompleted"] <= DUMP_LATE_MS:
+            return True
+    return False
+
+
 def main_stacks(out):
     """The main thread's stack in every freeze trace Android wrote for the app, and what it was doing."""
     adb("pull", "/data/anr", str(out), timeout=120)
+    log = (out / "logcat.txt").read_text("utf-8", "replace")
     stacks = []
     for path in sorted((out / "anr").glob("*")):
         for dump in re.split(r"(?m)^----- pid ", path.read_text("utf-8", "replace"))[1:]:
@@ -178,7 +199,11 @@ def main_stacks(out):
                 continue
             main_thread = re.search(r'(?ms)^"main" .*?(?=^\s*$)', dump)
             stack = [line.strip() for line in main_thread.group(0).splitlines()] if main_thread else []
-            stacks.append({"file": path.name, "why": why(stack), "main": stack[:60]})
+            reason = why(stack)
+            at = re.search(r"dumping pid: \d+ at (\d+)", path.read_text("utf-8", "replace"))
+            if reason == "app" and at and slow_draw_before(log, int(at.group(1))):
+                reason = "gpu"
+            stacks.append({"file": path.name, "why": reason, "main": stack[:60]})
     return stacks
 
 

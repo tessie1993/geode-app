@@ -25,7 +25,8 @@ out vec4 fragColor;
 // ---- audio ------------------------------------------------------------------
 //
 //   bass         the cut goes deeper on it, so the pattern keeps changing; and it fattens the leaves
-//   kick         a light and a swelling run along the folded band, up one leg, round the bend and down the next
+//   kick         the knife bites deeper for a moment, and a light and a swelling run along the folded band, up one leg,
+//                round the bend and down the next
 //   snare        the slabs slip against each other like a fault, and back
 //   hats         crystals glint along the leaves
 //   mids         move the liquid in the walls and behind, and light the brink of the cave
@@ -151,7 +152,7 @@ float map(vec3 p) {
         slope = max(slope, min(R / max(r, 1.0e-3), 2.5));
     }
     float o = fract(q.x / full - gKick.x) - 0.5;
-    gLight = gKick.y * exp(-60.0 * o * o);
+    gLight = gKick.y * exp(-420.0 * o * o);
 
     // And the band is itself a band folded flat, and that one again: closed loops within loops.
     float id = 0.0;
@@ -275,7 +276,7 @@ void main() {
     gR = how.y * mix(1.25, 0.85, k1);
     gH = how.z;
     gFolds = clamp(body.x + 2.8 * (k1 - 0.5) + clamp(uFractal, 0.0, 1.0), 1.0, 5.0);
-    gFill = clamp(body.y + (k4 < 0.5 ? 0.22 : 1.1) * (0.5 - k4) + 0.10 * (bass - 0.5) * pulse, 0.16, 0.96);
+    gFill = clamp(body.y + (k4 < 0.5 ? 0.22 : 1.1) * (0.5 - k4) + 0.20 * (bass - 0.6) * pulse, 0.16, 0.96);
     gRelief = body.z * (1.0 + 0.8 * uFrontLayer) * mix(0.5, 1.5, k4);
     gFine = mix(0.022, 0.009, k1) / uCamFocal;
     gPitch = mix(3.0, 1.5, burst);
@@ -289,7 +290,7 @@ void main() {
     gStar = mix(0.20, 0.30, burst);
     gTip = how.x;
     gCounter = counter;
-    gSlip = 0.40 * snare * pulse;
+    gSlip = 0.75 * snare * pulse;
     gSwing = 0.10 + 0.55 * k2 * k2 + 0.35 * gFoldFlow;
     gSwingAt = 0.45 * clocks.y;
     gRough = 0.14 * gFoldChaos;
@@ -302,9 +303,9 @@ void main() {
         gKnead[j] = 0.37 * k + (mod(k, 2.0) < 0.5 ? 1.0 : -1.0) * (0.05 * clocks.x + 0.25 * bars) + (0.15 + 0.6 * k2) * sin(0.3 * clocks.y + 2.1 * k);
     }
 
-    gFly = 0.16 * clocks.x + 2.2 * burst * since;
+    gFly = 0.16 * clocks.x + burst * (2.2 * since + 0.30 * kick * pulse);
     float far = mix(4.6, 3.7, clamp(uSceneView.x, 0.4, 1.0)) * mix(0.8, 1.25, k5) * (1.0 - 0.2 * uCamDolly);
-    gFace = mix(-1.2 - 0.9 * uFrontLayer, -far - 4.0, burst);
+    gFace = mix(-1.2 - 0.9 * uFrontLayer + 0.45 * kick * pulse, -far - 4.0, burst);
     float yaw = (0.60 * sin(0.85 * bars + 0.5)) * (1.0 - 0.8 * burst) + 0.2 * clamp(uCamPos.x, -1.5, 1.5);
     float pitch = (0.45 * sin(0.65 * bars + 1.0)) * (1.0 - 0.8 * burst) + 0.15 * clamp(uCamPos.y, -1.0, 1.0);
     float roll = 0.35 * sin(0.5 * bars) + 0.25 * burst * since;
@@ -398,7 +399,7 @@ void main() {
             col += ink(hue + 0.6) * fr * 0.4;
         }
         col *= occ;
-        col += ink(hue + 0.52) * more.z * 0.9 * occ;
+        col += ink(hue + 0.52) * more.z * 0.8 * occ;
         // The brink of the hollow burns, slab after slab; in the drop it is what is seen first.
         float lip = max(more.w, 0.0);
         col *= mix(1.0, 0.35 + 0.65 * exp(-1.6 * lip), burst);

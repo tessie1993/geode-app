@@ -163,11 +163,15 @@ void peZeros(float p[7], vec3 o, vec3 e, float al, out float r[6]) {
             float f1 = 0.0;
             if (d == 6 && i < 5) {
                 // Where two sheets are close, all hangs on this place between them: closer, on the spot.
-                float a = peAt(o + e * (hi - 0.004), al), b = peAt(o + e * hi, al), g = peAt(o + e * (hi + 0.004), al);
-                float bow = a + g - 2.0 * b;
-                if ((b > 0.0) == (f0 > 0.0)) hi = clamp(hi - 0.002 * clamp((g - a) / (abs(bow) < 1e-12 ? 1e-12 : bow), -10.0, 10.0), lo, i < 4 ? max(r[i + 1], lo) : 1.0);
+                f1 = peAt(o + e * hi, al);
+                if ((f1 > 0.0) == (f0 > 0.0)) {
+                    float a = peAt(o + e * (hi - 0.004), al), g = peAt(o + e * (hi + 0.004), al);
+                    float bow = a + g - 2.0 * f1;
+                    hi = clamp(hi - 0.002 * clamp((g - a) / (abs(bow) < 1e-12 ? 1e-12 : bow), -10.0, 10.0), lo, i < 4 ? max(r[i + 1], lo) : 1.0);
+                    f1 = peAt(o + e * hi, al);
+                }
             }
-            if (d == 6) f1 = peAt(o + e * hi, al);
+            else if (d == 6) f1 = peAt(o + e * hi, al);
             else for (int k = d; k >= 0; k--) f1 = f1 * hi + c[k];
             lo0 = hi;
             bool up = f1 > 0.0;
@@ -175,7 +179,7 @@ void peZeros(float p[7], vec3 o, vec3 e, float al, out float r[6]) {
             float x = abs(f0) < abs(f1) ? lo : hi;
             if (has) {
                 x = 0.5 * (lo + hi);
-                for (int n = 0; n < (d == 6 ? 10 : 8); n++) {
+                for (int n = 0; n < (d == 6 ? 22 : 16); n++) {
                     float f = 0.0, s = 0.0;
                     for (int k = d; k >= 0; k--) { s = s * x + f; f = f * x + c[k]; }
                     if (d == 6) f = peAt(o + e * x, al);
@@ -184,7 +188,8 @@ void peZeros(float p[7], vec3 o, vec3 e, float al, out float r[6]) {
                     if (!(to > lo && to < hi)) to = 0.5 * (lo + hi);
                     float by = abs(to - x);
                     x = to;
-                    if (by < (d == 6 ? 4e-6 : 2e-5)) break;
+                    // A step this small leaves an error of about its square.
+                    if (by < (d == 6 ? 5e-5 : d == 5 ? 4e-4 : 2e-3)) break;
                 }
             } else if (d == 6) x = 9.0;
             r[i] = x;
@@ -197,11 +202,23 @@ void peZeros(float p[7], vec3 o, vec3 e, float al, out float r[6]) {
 vec2 peWhere(vec3 x, float al) {
     float k = 0.4714045;
     // tan(u) solves a cubic; of its three answers one is on this sheet.
-    float a = x.x + k * x.z, b = x.y, c = x.x - 3.0 * k * x.z, d = x.y;
-    // Turned over where the tangent would run away: then it is the cotangent.
-    bool over = abs(a) < abs(d);
-    if (over) { float h = a; a = d; d = h; h = b; b = c; c = h; }
-    a = abs(a) < 1e-5 ? 1e-5 : a;
+    // Of six directions to count u from, the one is taken in which no tangent can run away.
+    float a = 0.0, b = 0.0, c = 0.0, d = 0.0, turned = 0.0;
+    for (int i = 0; i < 6; i++) {
+        float cf = i == 0 ? 1.0 : i == 1 ? 0.8660254 : i == 2 ? 0.5 : i == 3 ? 0.0 : i == 4 ? -0.5 : -0.8660254;
+        float sf = i == 0 ? 0.0 : i == 1 || i == 5 ? 0.5 : i == 3 ? 1.0 : 0.8660254;
+        vec2 e = vec2(x.x * cf - x.y * sf, x.x * sf + x.y * cf);
+        vec2 g = k * x.z * (i == 0 ? vec2(1.0, 0.0) : i == 1 ? vec2(0.0, 1.0) : i == 2 ? vec2(-1.0, 0.0)
+               : i == 3 ? vec2(0.0, -1.0) : i == 4 ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
+        if (abs(e.x + g.x) > abs(a)) {
+            a = e.x + g.x;
+            b = e.y + 3.0 * g.y;
+            c = e.x - 3.0 * g.x;
+            d = e.y - g.y;
+            turned = float(i) * PE_PI / 6.0;
+        }
+    }
+    a = abs(a) < 1e-6 ? 1e-6 : a;
     b /= 3.0 * a; c /= a; d /= a;
     float P = c / 3.0 - b * b;
     float Q = b * b * b - 0.5 * b * c + 0.5 * d;
@@ -223,9 +240,7 @@ vec2 peWhere(vec3 x, float al) {
     float least = 1e9;
     for (int i = 0; i < 3; i++) {
         float t = i == 0 ? m.x : i == 1 ? m.y : m.z;
-        float cu = 1.0 / sqrt(1.0 + t * t), su = t * cu;
-        if (over) { float h = cu; cu = abs(su); su = su < 0.0 ? -h : h; }
-        float u = atan(su, cu);
+        float u = turned + atan(t), cu = cos(u), su = sin(u);
         // One step closer, for what the cubic rounded away.
         {
             float s = x.x * cu - x.y * su - 3.0 * k * x.z * cu * (4.0 * cu * cu - 3.0);
@@ -329,7 +344,8 @@ void main() {
         float al = (0.98 + loose) * sin(0.26 * gTime + 1.9 * id);
         al = mix(al, 1.05 + 0.10 * sin(0.3 * gTime + id), smoothstep(0.0, 2.0, climb));
         al = mix(al, 1.36 + 0.17 * sin(0.33 * gTime + 1.9 * id), drop);
-        al *= mix(0.25, 1.0, smoothstep(0.0, 0.5, k4)) + 0.55 * max(k4 - 0.5, 0.0);
+        al *= mix(0.25, 1.0, smoothstep(0.0, 0.5, k4));
+        al = mix(al, 1.32 + 0.40 * drop + 0.08 * sin(0.3 * gTime + id), 1.8 * max(k4 - 0.5, 0.0));
         bent[i] = al;
         float knock = pulse * 0.35 * snare * (mod(id, 2.0) < 0.5 ? 1.0 : -1.0);
         mat2 a = peRot(0.19 * gTime * (mod(id, 2.0) < 0.5 ? 1.0 : -1.0) + 2.1 * id + knock);
@@ -346,7 +362,7 @@ void main() {
         for (int j = 0; j < 6; j++) zero[i * 6 + j] = 1e6;
         from[i] = o;
         dir[i] = d;
-        if (dot(near, near) > reach * reach) continue;
+        if (seen[i] < 0.02 || dot(near, near) > reach * reach) continue;
         float p[7], r[6];
         near.z += 1.0;
         peAlong(near, d * l, al, p);
@@ -451,7 +467,7 @@ void main() {
         c *= mix(1.1, 0.36, smoothstep(0.8, 2.0, float(w) + age) * (1.0 - 0.6 * uBackLayer));
         col += through * solid * c;
         through *= 1.0 - solid;
-        if (through < 0.05) break;
+        if (through < 0.07) break;
     }
     col += through * peSky(rd, 0.04) * 0.8;
     col *= 1.0 - 0.18 * smoothstep(0.7, 2.0, length(uv));

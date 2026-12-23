@@ -7,12 +7,16 @@
 #include <thread>
 
 #include "api/geode_export_job_api.h"
+#include "api/geode_viz_internal.hpp"
 #include "output/android/EncoderGl.hpp"
 #include "output/android/MediaCodecSink.hpp"
 
 namespace geode::output::videoexport {
 
 namespace {
+
+// How long the track is analysed between two looks at the cancel.
+constexpr int kSongSliceMs = 100;
 
 class AndroidHost final : public Host {
 public:
@@ -54,15 +58,29 @@ public:
         job_ = geode_export_job_create(viz_, fd, setup_.trackOffset, setup_.trackLength, scene.fps,
                                        setup_.rangeStartMs);
         if (!job_) return "export job not created";
+        const std::string& sceneId = setup_.take ? setup_.take->events.front().state[take::kScene] : setup_.sceneId;
         const int64_t handMask =
-            geode_export_job_begin(job_, setup_.width, setup_.height, setup_.sceneId.c_str(),
+            geode_export_job_begin(job_, setup_.width, setup_.height, sceneId.c_str(),
                                    setup_.entitled ? 1 : 0,
                                    scene.durationMs);
         if (handMask < 0) {
-            error_ = "native renderer cannot draw \"" + setup_.sceneId + "\"";
+            error_ = "native renderer cannot draw \"" + sceneId + "\"";
             return error_.c_str();
         }
         pushLook();
+        fps_ = scene.fps;
+        if (setup_.seed) geode::api::vizPinSeed(viz_, *setup_.seed);
+        if (setup_.take) {
+            play_ = std::make_unique<take::Player>(setup_.take);
+            geode::api::vizPinSeed(viz_, setup_.take->seed);
+            geode::api::vizPinDirector(viz_, setup_.take->directed());
+        }
+        // The Auto Director's song map: the kept one, or the track is analysed now. Without one it stays out.
+        while (geode_export_job_song(job_, kSongSliceMs)) {
+            if (scene.cancelled && scene.cancelled->load(std::memory_order_relaxed)) return "cancelled";
+        }
+        // The take's first look, over the one above, and its own say on the director.
+        perform(0);
         // A track it cannot hear fails the render; it used to export a picture the silence rule froze (#999 F1).
         if (!geode_export_job_warm(job_)) return "the track's audio could not be heard";
         return nullptr;
@@ -80,7 +98,10 @@ public:
         return nullptr;
     }
 
-    bool renderFrame(int64_t frame) override { return geode_export_job_frame(job_, frame, 0) != 0; }
+    bool renderFrame(int64_t frame) override {
+        perform(frame * 1000 / fps_);
+        return geode_export_job_frame(job_, frame, 0) != 0;
+    }
 
     const char* present(int64_t ptsNs, int64_t timeMs) override {
         if (mark_) geode_export_watermark_draw(mark_, setup_.width, setup_.height, timeMs);
@@ -100,6 +121,13 @@ public:
     void closeSurface() override { gl_.close(); }
 
 private:
+    // The changes the take holds up to `ms` of the video.
+    void perform(int64_t ms) {
+        if (!play_) return;
+        uint32_t changed = 0;
+        if (const take::State* state = play_->at(ms, &changed)) geode::api::vizPerform(viz_, *state, changed);
+    }
+
     // The look as the live renderer takes it, on the scene being drawn, then the underlay.
     void pushLook() {
         if (setup_.lookSet) {
@@ -131,6 +159,8 @@ private:
     geode_viz* viz_ = nullptr;
     geode_export_job* job_ = nullptr;
     geode_export_pass* mark_ = nullptr;
+    std::unique_ptr<take::Player> play_;
+    int fps_ = 1;
 };
 
 }  // namespace

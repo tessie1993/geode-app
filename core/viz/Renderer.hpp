@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "api/geode_api.h"
+#include "viz/modulation/ModMatrix.hpp"
 #include "viz/resolver/Resolver.hpp"
 #include "sound/PlayerSignals.hpp"
 #include "sound/SoundEngine.hpp"
@@ -30,6 +31,7 @@
 #include "viz/director/AutoSwitch.hpp"
 #include "viz/director/DropWarm.hpp"
 #include "viz/director/Director.hpp"
+#include "viz/passes/BloomPass.hpp"
 #include "viz/passes/DivePass.hpp"
 #include "viz/passes/FrontPass.hpp"
 #include "viz/fronts/FrontField.hpp"
@@ -137,6 +139,20 @@ public:
     // switch, `entitled` and `durationMs` (director::forExport). Any thread.
     // Returns the pinned hand mask.
     uint32_t pinEngineSettings(bool entitled, long long durationMs) { return settingsLatch_.pinForExport(entitled, durationMs); }
+    // The rest of an export's pinned play, after pinEngineSettings and before the first frame: whether its director is
+    // on, the analysed song that plans from, and another play's seed.
+    bool pinnedDirector() const { return settingsLatch_.pinnedDirector(); }
+    void pinSong(songmap::MapPtr map, long long startMs) { settingsLatch_.pinSong(std::move(map), startMs); }
+    void pinSeed(uint64_t seed) { settingsLatch_.pinSeed(seed); }
+    void editPin(const std::function<void(signal::EngineSettings&)>& edit) { settingsLatch_.editPin(edit); }
+    void pinLayer(const layer_state::Layer& layer);
+    // The frame just drawn: the style on screen ("" before the first) and the settings it was latched with. Render thread.
+    std::string drawnSceneId() const { return activeScene_ ? activeScene_->id() : std::string(); }
+    const signal::EngineSettings& drawnSettings() const { return frameSettings_; }
+    // How the last change of style was made, as played rather than as asked: "random" drawn, Auto's own length. "" before
+    // the first. Render thread.
+    const std::string& playedTransitionId() const { return playedTransitionId_; }
+    int64_t playedTransitionMs() const { return playedTransitionMs_; }
     // Customize › Layers is process-wide (viz/LayerState, geode_layer_set): every renderer follows it.
     // An export pins the layer it started with (geode_viz_set_offscreen), so a live edit during a
     // background render never reaches the video; off follows the store again. Any thread.
@@ -155,8 +171,8 @@ public:
     // from the ring itself (hearAnalysis); without one they go to this renderer's own analysis: an export's,
     // inline (AnalysisThread::pump), or a live feed's with the mic layered in, on its own thread.
     void writeAudio(const float* interleaved, int frames, int channels, int sampleRateHz);
-    // A seek, track change or source switch: drop what was heard.
-    void resetAudio();
+    // A seek, track change or source switch: drop what was heard. `from`: the ring sample the new stream is heard from.
+    void resetAudio(int64_t from);
     // Export: the pre-roll the shell wrote before frame 0 is heard (output/PreRoll): its triggers dropped,
     // its raw PCM not frame 0's, the song started over where the plan says. False when nothing was heard.
     bool endPreRoll(int64_t rangeStartMs);
@@ -187,8 +203,9 @@ public:
     bool directorStyleMomentsPending() const { return directorStyleMoments_.load(std::memory_order_acquire) > 0; }
     // The hand mask the reaction matrix merges under: an export's pinned one, else the process's (hand::global).
     uint32_t handMask() const { return settingsLatch_.handMask(); }
-    void setLfoConfigs(const std::array<LfoConfig, LfoEngine::kSlots>& configs);
-    void setAdsrConfigs(const std::array<AdsrConfig, AdsrEngine::kCount>& configs);
+    void setModMatrix(const modmatrix::Document& matrix);
+    // Where in the song an offscreen render's time 0 is, in seconds. Live renderers hear it from the player.
+    void setSongOrigin(double seconds) { songOrigin_.store(seconds, std::memory_order_relaxed); }
     void setReactionRoutes(const std::array<ReactRoute, ReactionEngine::kRoutes>& routes);
     // The Event Responder's rows and responses (viz/modulation/Responder), latched for the next frame like the routes.
     void setResponses(const responder::Config& config);
@@ -205,6 +222,8 @@ public:
     // start of the next frame; see CompositePass.hpp for the pass itself. `pixels` is Android's
     // Bitmap.getPixels ARGB layout; null (or a non-positive size) clears the layer.
     void setUnderlayRgba(const uint32_t* pixels, int width, int height, int blend, float amount);
+    // Any thread: the held image's blend and amount alone, with no conversion and no upload; nothing without an image.
+    void setUnderlayMix(int blend, float amount);
     // Any thread: returns a copy (see Renderer.cpp) since fail() mutates lastError_ concurrently.
     std::string lastError() const;
     bool knows(const std::string& sceneId) const { return registry_.knows(sceneId); }
@@ -300,7 +319,9 @@ private:
     Scene* resolveActiveScene();
     void hearRequest(const std::string& requestedId);
     // This frame's engine settings (viz/resolver/EngineSettings): the process globals, or an export's pinned copy.
-    signal::EngineSettings latchEngineSettings() { return settingsLatch_.latch(reducedMotion_.load(std::memory_order_relaxed)); }
+    signal::EngineSettings latchEngineSettings(double timeSeconds) {
+        return settingsLatch_.latch(reducedMotion_.load(std::memory_order_relaxed), timeSeconds);
+    }
     // Latches the requested params and configs, steps the resolver, then the device masks.
     SceneParams resolveParams(float dt, float wallDt);
     const GeodeSoundFrame& trimmedSound(const SceneParams& p);
@@ -439,6 +460,7 @@ private:
     UiBlurRegion uiBlurRegion_;
     std::atomic<bool> uiBlurOn_{false};
     std::atomic<bool> offscreen_{false};
+    std::atomic<double> songOrigin_{0.0};
     std::atomic<bool> layerAlone_{false};
     std::atomic<bool> fedPlayersRing_{true};
     std::atomic<bool> fedOutputMix_{false};
@@ -459,6 +481,7 @@ private:
     int64_t listenPosition_ = -1;
     int64_t lastListen_ = -1;     // and how long it has stood still, for a paused speaker
     float listenStillSeconds_ = 0.0f;
+    int64_t heardTo_ = -1;        // the last sample read of this analysis, over a flush that forgets the speaker's
     bool sectionChangeOwed_ = false;  // a boundary: the next frame fires sectionChange, as the engine's step did
     sound::interp::FrameReader soundReader_;
     sound::interp::Hits soundHits_;
@@ -534,11 +557,9 @@ private:
     bool morphRequested_ = false;
     float morphRequestSec_ = 0.0f;
     // The configs the shell last set, handed to the resolver at the next frame latch (stateLock_).
-    std::array<LfoConfig, LfoEngine::kSlots> lfoConfigs_{};
-    std::array<AdsrConfig, AdsrEngine::kCount> adsrConfigs_{};
+    modmatrix::Document modMatrix_{};
     std::array<ReactRoute, ReactionEngine::kRoutes> reactionRoutes_{};
-    bool lfoConfigsDirty_ = false;
-    bool adsrConfigsDirty_ = false;
+    bool modMatrixDirty_ = false;
     bool reactionRoutesDirty_ = false;
     responder::Config responses_;
     bool responsesDirty_ = false;
@@ -575,6 +596,7 @@ private:
     int underlayBlend_ = 0;
     float underlayAmount_ = 0.0f;
     bool underlayDirty_ = false;
+    bool underlayMixDirty_ = false;  // the blend or amount alone changed (setUnderlayMix)
     // setStyleSchedule's latest schedule, moved into styleSchedule_ by the GL thread (stateLock_).
     std::optional<StyleSchedule> styleScheduleRequest_;
     StyleSchedule styleSchedule_;
@@ -605,6 +627,7 @@ private:
     bool liquidWasOn_ = false;
     bool trailsWereOn_ = false;
     DivePass divePass_;
+    BloomPass bloomPass_;
     FrontPass frontPass_;
     fronts::FrontField fronts_;
     ThingPass thingPass_;
@@ -714,6 +737,8 @@ private:
     // draws one per change, warmed ahead as nextRandomTransition_, and an automatic change fades longer.
     std::string switchTransitionId_ = kFirstTransitionId;
     int64_t switchTransitionMs_ = kFirstTransitionMs;
+    std::string playedTransitionId_;
+    int64_t playedTransitionMs_ = 0;
     std::string nextRandomTransition_;
     uint64_t transitionRng_ = 0;
     uint64_t seenAutoMark_ = 0;

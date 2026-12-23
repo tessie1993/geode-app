@@ -45,9 +45,8 @@ void StageCore::apply(const Command& command, int64_t nowMs) {
                 lifecycle_.resume();
             }
             break;
-        case kStageRedraw: lifecycle_.redrawNeeded(); break;
-        case kStageRedrawSync:
-            seenRedrawSeq_ = std::max(seenRedrawSeq_, command.t);
+        case kStageRedraw:
+            askedRedrawSeq_ = std::max(askedRedrawSeq_, command.t);
             lifecycle_.redrawNeeded();
             break;
         case kStageCap:
@@ -71,8 +70,9 @@ void StageCore::step(int64_t nowMs) {
     runActions();
     // Already acknowledged inside runActions when the surface moved; this is for a hand-over that moved none.
     acknowledge();
-    // A stage that cannot draw owes the redraw's sender no frame: it must not wait for one.
-    if (!lifecycle_.canDraw()) acknowledgeRedraw();
+    // Any single frame owed was drawn above, so a stage that does not pace (it cannot draw, or its pacing just stopped)
+    // has no frame coming: the redraw is answered without one.
+    if (!paces()) answerRedraw();
     if (serviceDue_) {
         serviceDue_ = false;
         if (client_) client_->service(lifecycle_.canDraw());
@@ -110,7 +110,7 @@ void StageCore::drawPaced() {
     paced_.store(fps, std::memory_order_relaxed);
     int64_t drawNs = 0;
     const bool swapped = draw(fps, cap_, presentNs, drawNs);
-    acknowledgeRedraw();
+    answerRedraw();
     port_.frameWork(budget_.budgetNs, drawNs, swapped && p.swapPaces ? port_.lastGpuNs() : 0, start);
     util::traceCounter("geode.cpuUs", drawNs / 1000);
     if (const int64_t gpuNs = port_.lastGpuNs(); gpuNs > 0) util::traceCounter("geode.gpuUs", gpuNs / 1000);
@@ -186,10 +186,11 @@ void StageCore::acknowledge() {
     port_.windowApplied(appliedSeq_);
 }
 
-void StageCore::acknowledgeRedraw() {
-    if (seenRedrawSeq_ <= appliedRedrawSeq_) return;
-    appliedRedrawSeq_ = seenRedrawSeq_;
-    port_.redrawApplied(appliedRedrawSeq_);
+void StageCore::answerRedraw() {
+    if (askedRedrawSeq_ <= redrawn_.load(std::memory_order_relaxed)) return;
+    redrawn_.store(askedRedrawSeq_, std::memory_order_relaxed);
+    // Released with the sequence before it, so a shell that takes the bit reads the number it speaks of.
+    events_.fetch_or(kFrameRedrawn, std::memory_order_release);
 }
 
 void StageCore::runActions() {
@@ -245,7 +246,7 @@ Outcome StageCore::execute(const Action& action) {
             clock_.restart();
             int64_t drawNs = 0;
             draw(paced_.load(std::memory_order_relaxed), cap_, clock_.next(0, port_.nowNs(), budget_.budgetNs, budget_.periodNs), drawNs);
-            acknowledgeRedraw();
+            answerRedraw();
             return Outcome::Done;
         }
         case Act::ClientTrimSpares:

@@ -1244,7 +1244,6 @@ void everyGlidingParamIsAnOption() {
         check(macrobank::linkable(t), std::string("every modulation target's param is an option: ") + modtargets::name(t));
         check(macrobank::name(t) == modtargets::name(t), std::string("and keeps its target's name: ") + modtargets::name(t));
     }
-    check(linkableTargets().size() > static_cast<size_t>(modtargets::kTargetCount), "more params than the modulation targets");
     for (int slot = 0; slot < SceneParams::kFieldCount; ++slot) {
         const auto at = static_cast<ParamSlot>(slot);
         const ParamSpec& spec = SceneParams::spec(at);

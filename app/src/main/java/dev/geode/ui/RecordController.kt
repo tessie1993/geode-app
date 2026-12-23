@@ -1,6 +1,7 @@
 package dev.geode.ui
 
 import android.app.Application
+import android.os.SystemClock
 import dev.geode.R
 import dev.geode.data.RecordFiles
 import dev.geode.data.RecordPrefs
@@ -26,6 +27,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 data class RecordUiState(
     val recording: Boolean = false,
+    /** When the running recording was started, on `SystemClock.elapsedRealtime`; null while none runs. */
+    val since: Long? = null,
     val note: String? = null,
     /** A finished recording with nowhere to go yet (the first one): its title, until `RecordSaveSheet` is answered. */
     val pendingSave: String? = null,
@@ -115,11 +118,11 @@ internal class RecordController(
         val height = view.surfaceHeight
         if (width <= 0 || height <= 0) return
         stopRequested = false
-        _state.update { it.copy(recording = true, note = null) }
+        _state.update { it.copy(recording = true, since = SystemClock.elapsedRealtime(), note = null) }
         scope.launch {
             val started = open(view, width, height)
             if (started == null) {
-                _state.update { it.copy(recording = false) }
+                _state.update { it.copy(recording = false, since = null) }
                 showNote(application.getString(R.string.record_failed))
                 return@launch
             }
@@ -191,14 +194,14 @@ internal class RecordController(
         val recordedMs = RecorderNative.recorderRecordedMs(a.recorder, RecorderNative.recordNowNs())
         val why = RecorderNative.recorderStopped(a.recorder)
         val limitMs = RecorderNative.recorderLimitMs(a.recorder)
-        // The handles go once the stage holds neither (a stage that is gone holds none); one that never does keeps them.
+        // The handles go once the stage holds neither (a stage that is gone may until its last frame ends); one that never does keeps them.
         val closed = withTimeoutOrNull(CLOSE_WAIT_MS) { while (!a.stage.recordClosed) delay(TICK_MS) } != null
         if (closed) {
             RecorderNative.recordSessionDestroy(a.session)
             RecorderNative.recorderDestroy(a.recorder)
         }
         if (active === a) active = null
-        _state.update { it.copy(recording = false) }
+        _state.update { it.copy(recording = false, since = null) }
         val keep = saved && RecorderNative.recordWorthKeeping(recordedMs)
         val uri = withContext(Dispatchers.IO) { a.output.finish(keep) }
         val title = a.track?.title?.takeIf { it.isNotBlank() } ?: application.getString(R.string.record_default_name)

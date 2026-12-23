@@ -5,7 +5,6 @@ import android.app.PictureInPictureParams
 import android.graphics.PointF
 import android.os.SystemClock
 import android.view.KeyEvent
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -106,7 +105,7 @@ class UiTourTest {
 
     /**
      * A user past the safety notice who has not seen the tour: the first steps (a song, then
-     * Visuals), Visuals' pointers, the Customize and Studio pointers
+     * Looks), Looks' pointers, the Customize and Studio pointers
      * the first time each is on screen, then a replay from Settings › Tutorials.
      */
     @Test
@@ -118,29 +117,29 @@ class UiTourTest {
             tour.tapIfPresent(TOUR_OPEN_LIBRARY)
             null
         }
-        tour.step("pointers", "start-play", "a song playing; the tour points at the Visuals tab") {
+        tour.step("pointers", "start-play", "a song playing; the tour points at the Looks tab") {
             val played = playTone()
             "$played; pointer up: ${tour.waitFor(hasText(TOUR_OPEN_VISUALS))}"
         }
-        tour.step("pointers", "start-open-visuals", "Visuals' pointers") { tour.tap(TOUR_OPEN_VISUALS) }
+        tour.step("pointers", "start-open-visuals", "Looks' pointers") { tour.tap(TOUR_OPEN_VISUALS) }
         walkPointers("pointers", "visuals")
         tour.step("pointers", "open-customize", "Customize's pointers, first time") { tour.tap(CUSTOMIZE) }
         walkPointers("pointers", "customize")
         tour.step("pointers", "open-studio", "Studio's pointers, first time") { tour.tap(STUDIO) }
         walkPointers("pointers", "studio")
         tour.step("pointers", "settings-tutorials", "Settings › Tutorials, every chapter ticked") {
-            tour.tap(SETTINGS)
+            openSettings()
             openTutorials()
             null
         }
         tour.pages("pointers", "tutorials-list", pages = 2)
-        tour.step("pointers", "replay-customize", "the Customize chapter replays on Visuals") {
+        tour.step("pointers", "replay-customize", "the Customize chapter replays on Looks") {
             tour.tap(chapterRow(CUSTOMIZE))
             null
         }
         walkPointers("pointers", "replay-customize")
         tour.step("pointers", "replay-skip", "a replay skipped from its first pointer leaves Studio's page alone") {
-            tour.tap(SETTINGS)
+            openSettings()
             openTutorials()
             tour.tap(chapterRow(STUDIO))
             tour.waitFor(hasText(TOUR_SKIP) and hasClickAction(), POINTER_WAIT_MS)
@@ -154,19 +153,21 @@ class UiTourTest {
     fun playerAndLibrary() {
         tour.requireShell("player", hasText(EMPTY_PLAYER))
         tour.pages("player", "empty", pages = 2)
-        tour.step("player", "more-card", "the More card's quick actions") { tour.tap(MORE) }
+        tour.step("player", "more-menu", "the ⋮ menu: search, sources, sleep, Settings") { tour.tap(MORE) }
+        tour.back()
 
         tour.step("library", "open", "the music-access rationale (permission not granted yet)") { tour.tap(LIBRARY) }
         tour.step("library", "allow-music", "Android's permission dialog over the app") { tour.tap(ALLOW_MUSIC) }
         tour.step("library", "granted", "the library, empty on the emulator") {
             grantMusic()
             tour.back()
-            tour.tap(PLAYER)
+            tour.tap(VISUALS)
             tour.tap(LIBRARY)
             null
         }
         for (tab in LIBRARY_TABS) {
-            tour.step("library", "tab-${slug(tab)}", "the $tab tab") { tour.tap(tab) }
+            tour.step("library", "page-${slug(tab)}", "the $tab page") { tour.tap(tab) }
+            tour.tapIfPresent(ALL_CATEGORIES)
         }
         tour.step("library", "search", "the search field with a query typed") {
             tour.tapIfPresent(SEARCH)
@@ -178,7 +179,7 @@ class UiTourTest {
 
         tour.step("player", "playing", "the Player with the test tone playing") {
             val played = playTone()
-            tour.tap(PLAYER)
+            tour.tapIfPresent(hasClickLabel(UiTour.MINI_PLAYER_OPEN))
             played
         }
         tour.pages("player", "playing-scroll", pages = 3)
@@ -192,20 +193,19 @@ class UiTourTest {
         tour.shot("player", "queue-closed")
     }
 
-    /** Visuals as a free user: every sheet height, every page, the overlays and back's order. */
+    /** Looks as a free user: full screen and back, every page, the overlays and back's order. */
     @Test
     @TourCase(index = 4, area = "visuals")
     fun visuals() {
         tour.requireShell("visuals", hasText(EMPTY_PLAYER))
-        tour.step("visuals", "open", "Visuals with the sheet at its saved height") {
+        tour.step("visuals", "open", "Looks, its visual over (or beside) the options") {
             playTone()
             tour.tap(VISUALS)
             tour.waitFor(hasContentDescription(LIVE_VISUAL))
             tour.state().summary()
         }
         tour.measureWindow()
-        if (tour.config.landscape) panelSizes() else sheetHeights()
-
+        fullScreen()
         styles()
         customizeFree()
         presets()
@@ -218,10 +218,9 @@ class UiTourTest {
     @TourCase(index = 5, area = "customize", pro = true)
     fun customize() {
         tour.requireShell("customize", hasText(EMPTY_PLAYER))
-        tour.step("customize", "open", "Customize, sheet tall") {
+        tour.step("customize", "open", "Customize") {
             tour.tap(VISUALS)
             tour.tap(CUSTOMIZE)
-            sheetTall()
             tour.state().summary()
         }
         for ((tab, groups) in CUSTOMIZE_TABS) {
@@ -282,15 +281,17 @@ class UiTourTest {
             null
         }
         tour.pages("studio", "render", pages = 5)
-        tour.step("studio", "source-menu", "the Source dropdown") { tour.tap(DROPDOWN) }
+        tour.step("studio", "source-menu", "the source sheet: which song, which look") { tour.tap(CHANGE_SOURCE) }
+        tour.back()
         for (scope in RENDER_SCOPES) {
             tour.step("studio", "source-${slug(scope)}", "the $scope source (a picker, or the paywall for a batch)") {
-                tour.tap(DROPDOWN)
+                tour.tap(CHANGE_SOURCE)
                 tour.tap(scope)
                 null
             }
             tour.back()
         }
+        tour.step("studio", "more-options", "the folded options open") { tour.tap(MORE_OPTIONS) }
         for (option in RENDER_OPTIONS) {
             tour.step("studio", "option-${slug(option)}", "$option chosen or opened") { tour.tap(option) }
             if (option in RENDER_OPTIONS_THAT_OPEN) tour.back()
@@ -306,7 +307,7 @@ class UiTourTest {
     @TourCase(index = 9, area = "settings")
     fun settings() {
         tour.requireShell("settings", hasText(EMPTY_PLAYER))
-        tour.step("settings", "open", "Settings, the Go Pro row on top") { tour.tap(SETTINGS) }
+        tour.step("settings", "open", "Settings, the Go Pro row on top") { openSettings() }
         for (tab in SETTINGS_TABS) {
             tour.step("settings", "tab-${slug(tab)}", "the $tab tab") { tour.tap(settingsTab(tab)) }
             tour.pages("settings", slug(tab), pages = 5)
@@ -321,81 +322,40 @@ class UiTourTest {
         tour.step("settings", "paywall-close", "the paywall closes") { tour.tap(UiTour.PAYWALL_CLOSE) }
     }
 
-    // -- Visuals -----------------------------------------------------------------------------
+    // -- Looks -------------------------------------------------------------------------------
 
-    /**
-     * Each height three ways: dragging the handle (what a finger does), a tab tap (which raises a
-     * peeking sheet to half) and the handle's TalkBack actions. Every row records where the
-     * handle came to rest.
-     */
-    private fun sheetHeights() {
-        val drags = listOf("tall" to 0.12f, "half" to 0.5f, "peek" to 0.9f, "hidden" to 0.985f)
-        for ((name, fy) in drags) {
-            tour.step("sheet", "drag-$name", "the sheet settles $name") { dragSheetTo(fy) }
+    /** The visual alone and back, each way there is: the button, a double tap, back and TalkBack's action. */
+    private fun fullScreen() {
+        tour.step("full-screen", "button", "the visual alone, its controls over it") {
+            tour.openFullScreen()
+            tour.state().summary()
         }
-        tour.step("sheet", "back-from-hidden", "back brings a hidden sheet back") {
+        tour.step("full-screen", "back", "back shows the options again") {
             tour.back()
             tour.state().summary()
         }
-        tour.step("sheet", "actions-to-peek", "collapse, collapse: down to the tabs") {
-            repeat(2) { tour.customAction(UiTour.SHEET_COLLAPSE) }
-            tour.state().summary()
-        }
-        tour.step("sheet", "tab-raises-to-half", "a tab tap on a peeking sheet raises it to half") {
-            tour.tap(PRESETS)
-            tour.state().summary()
-        }
-        for ((label, name) in listOf(UiTour.SHEET_EXPAND to "expand", UiTour.SHEET_COLLAPSE to "collapse")) {
-            tour.step("sheet", "action-$name", "TalkBack's $label") {
-                tour.customAction(label)
+        for (name in listOf("double-tap-in", "double-tap-out")) {
+            tour.step("full-screen", name, "a double tap on the visual switches between the two") {
+                val visual = checkNotNull(tour.bounds(hasContentDescription(LIVE_VISUAL))) { "no visual" }
+                UiTourTouch.doubleTap(PointF(visual.center.x, visual.center.y))
+                SystemClock.sleep(UiTour.SHORT_SETTLE_MS)
                 tour.state().summary()
             }
         }
-        tour.step("sheet", "action-close", "TalkBack's close hides it") {
-            tour.customAction(UiTour.SHEET_CLOSE)
-            tour.state().summary()
-        }
-        tour.step("sheet", "double-tap-back", "a double tap on the visual brings it back") {
-            UiTourTouch.doubleTap(tour.at(0.5f, 0.4f))
-            SystemClock.sleep(UiTour.SHORT_SETTLE_MS)
-            tour.state().summary()
-        }
-        tour.tapIfPresent(STYLES)
-    }
-
-    /** Landscape's side panel: its edge's TalkBack actions and a drag of the edge itself. */
-    private fun panelSizes() {
-        for ((label, name) in listOf(UiTour.PANEL_WIDER to "wider", UiTour.PANEL_NARROWER to "narrower")) {
-            tour.step("panel", "action-$name", "TalkBack's $label") {
-                tour.customAction(label)
+        for (name in listOf("action-in", "action-out")) {
+            tour.step("full-screen", name, "TalkBack's ${UiTour.TOGGLE_FULL_SCREEN}") {
+                tour.customAction(UiTour.TOGGLE_FULL_SCREEN)
                 tour.state().summary()
             }
         }
-        tour.step("panel", "drag-edge", "dragging the edge toward the panel narrows it") {
-            val edge = checkNotNull(tour.bounds(hasContentDescription(UiTour.PANEL_HANDLE))) { "no panel edge" }
-            val from = PointF(edge.center.x, edge.center.y)
-            UiTourTouch.swipe(from, PointF(from.x + tour.window.width * 0.15f, from.y))
-            tour.state().summary()
-        }
-        tour.step("panel", "close", "the × hides the panel") {
-            tour.hideSheet()
-            tour.state().summary()
-        }
-        tour.step("panel", "back-from-hidden", "back brings it back") {
-            tour.back()
-            tour.state().summary()
-        }
-        tour.tapIfPresent(STYLES)
     }
 
     private fun styles() {
         tour.step("styles", "open", "the Styles list") {
             tour.tap(STYLES)
-            sheetTall()
             null
         }
         tour.pages("styles", "list", pages = 3)
-        tour.step("styles", "family-menu", "the family dropdown open") { tour.tap(STYLE_FAMILY) }
         tour.step("styles", "family-silk", "the Silk family's styles") { tour.tap(SILK) }
         tour.step("styles", "locked-style", "a Pro style plays while the paywall offers it") {
             tour.tap(LOCKED_STYLE)
@@ -407,11 +367,9 @@ class UiTourTest {
             tour.state().summary()
         }
         tour.step("styles", "shader-family", "a shader family's styles") {
-            tour.tap(STYLE_FAMILY)
             tour.tap(ARBOR)
         }
         tour.step("styles", "your-styles", "Your styles: on screen, favourites, recent") {
-            tour.tap(STYLE_FAMILY)
             tour.tap(YOUR_STYLES)
         }
         tour.step("styles", "row-menu", "a style's long-press menu") {
@@ -425,7 +383,6 @@ class UiTourTest {
     private fun customizeFree() {
         tour.step("customize-free", "open", "Customize as a free user") {
             tour.tap(CUSTOMIZE)
-            sheetTall()
             null
         }
         tour.pages("customize-free", "top", pages = 2)
@@ -462,12 +419,12 @@ class UiTourTest {
     /**
      * Back from the deepest point the walk reached (Presets, Customize
      * and Styles), one press at a time, recording where each lands: the route in reverse, then
-     * Visuals is left.
+     * Looks is left.
      */
     private fun backOrder() {
         for (i in 1..MAX_BACKS) {
             val pressed =
-                tour.step("back", "press-$i", "one level up the route; Styles last, then Visuals is left") {
+                tour.step("back", "press-$i", "one level up the route; Styles last, then Looks is left") {
                     val before = tour.state()
                     tour.back()
                     tour
@@ -482,11 +439,11 @@ class UiTourTest {
         tour.tapIfPresent(VISUALS)
     }
 
-    /** Visual settings (the ⚙ at the top, a page of the options) and the Macros drawer (a swipe down). */
+    /** Visual settings (in the ⋮ menu, a page of the options) and the Macros drawer (a swipe down). */
     private fun overlays() {
-        tour.step("quick-settings", "open", "Visual settings, from the gear at the top") {
-            tour.stageBaseline()
-            tour.tap(hasContentDescription(UiTour.QUICK_SETTINGS_TITLE))
+        tour.step("quick-settings", "open", "Visual settings, from the ⋮ menu") {
+            tour.tap(MORE)
+            tour.tap(UiTour.QUICK_SETTINGS_TITLE)
             "open=${tour.waitFor(hasText(UiTour.QUICK_SETTINGS_TITLE))}"
         }
         tour.pages("quick-settings", "body", pages = 3)
@@ -513,20 +470,19 @@ class UiTourTest {
         }
     }
 
-    /** The floating mini player: a tap opens Library, a swipe down hides it, a swipe up opens Player. */
+    /** The mini player over the tab bar: a tap or a swipe up opens the Player, a swipe down does nothing. */
     private fun miniPlayerGestures() {
-        val mini = hasCustomAction(UiTour.MINI_PLAYER_OPEN)
+        val mini = hasClickLabel(UiTour.MINI_PLAYER_OPEN)
         val cases =
             listOf(
-                Triple("tap", "Library opens") { c: PointF -> UiTourTouch.tap(c) },
-                Triple("swipe-down", "the player hides") { c: PointF -> UiTourTouch.swipe(c, PointF(c.x, c.y + SWIPE_PX * dp())) },
+                Triple("tap", "Player opens") { c: PointF -> UiTourTouch.tap(c) },
+                Triple("swipe-down", "nothing changes") { c: PointF -> UiTourTouch.swipe(c, PointF(c.x, c.y + SWIPE_PX * dp())) },
                 Triple("swipe-up", "Player opens") { c: PointF -> UiTourTouch.swipe(c, PointF(c.x, c.y - SWIPE_PX * dp())) },
             )
         for ((name, expected, drive) in cases) {
             tour.step("mini-player", name, expected) {
-                tour.stageBaseline()
-                UiTourTouch.tap(tour.at(0.5f, 0.6f))
-                check(tour.waitFor(mini)) { "the mini player did not wake" }
+                tour.tapIfPresent(LIBRARY)
+                check(tour.waitFor(mini)) { "no mini player" }
                 val box = checkNotNull(tour.bounds(mini))
                 val before = tour.state()
                 drive(PointF(box.center.x, box.center.y))
@@ -538,12 +494,12 @@ class UiTourTest {
                     .joinToString("; ")
             }
         }
-        tour.step("mini-player", "back-to-visuals", "Visuals again") { tour.tap(VISUALS) }
+        tour.step("mini-player", "back-to-looks", "Looks again") { tour.tap(VISUALS) }
     }
 
     /**
      * Picture-in-picture two ways: asked for directly, and the way the app enters it below
-     * Android 12 (home while Visuals plays, `onUserLeaveHint`). Each is followed by bringing the
+     * Android 12 (home while Looks plays, `onUserLeaveHint`). Each is followed by bringing the
      * app back, which a PiP window answers by expanding.
      */
     private fun pictureInPicture() {
@@ -558,7 +514,7 @@ class UiTourTest {
             tour.ensureForeground()
             tour.state().summary()
         }
-        tour.step("pip", "home-key", "home while Visuals plays enters PiP by itself") {
+        tour.step("pip", "home-key", "home while Looks plays enters PiP by itself") {
             val activity = compose.activity
             UiTourTouch.key(KeyEvent.KEYCODE_HOME)
             SystemClock.sleep(PIP_SETTLE_MS)
@@ -601,7 +557,7 @@ class UiTourTest {
     private fun exportLink() {
         tour.step("settings", "export-open-studio", "Settings › Export opens Studio › Render") { tour.tap(OPEN_STUDIO_RENDER) }
         tour.step("settings", "export-return", "back in Settings, Export group") {
-            tour.tap(SETTINGS)
+            openSettings()
             tour.tapIfPresent(settingsTab(EXPORT))
             null
         }
@@ -634,19 +590,10 @@ class UiTourTest {
         }
     }
 
-    /** Drags the sheet's handle to [fy] of the window height and reports where it settled. */
-    private fun dragSheetTo(fy: Float): String {
-        val handle = checkNotNull(tour.bounds(hasContentDescription(UiTour.SHEET_HANDLE))) { "no sheet handle (hidden?)" }
-        val from = PointF(handle.center.x, handle.top + HANDLE_GRAB_DP * dp())
-        UiTourTouch.swipe(from, PointF(from.x, tour.window.height * fy), steps = DRAG_STEPS, stepMs = DRAG_STEP_MS)
-        SystemClock.sleep(UiTour.SHORT_SETTLE_MS)
-        return tour.state().summary()
-    }
-
-    /** Raises a portrait sheet to tall for the pages with long lists; the side panel has no heights. */
-    private fun sheetTall() {
-        if (tour.config.landscape) return
-        repeat(2) { if (tour.state().sheet != "tall") tour.customAction(UiTour.SHEET_EXPAND) }
+    /** Settings, from the ⋮ menu of whatever screen is up. */
+    private fun openSettings() {
+        tour.tap(MORE)
+        tour.tap(SETTINGS)
     }
 
     /**
@@ -697,11 +644,13 @@ class UiTourTest {
         const val SAFETY_TITLE = "Before the visuals start"
         const val SAFETY_ACK = "I understand"
         const val EMPTY_PLAYER = "Pick something to play"
-        const val PLAYER = "Player"
         const val LIBRARY = "Library"
         const val STUDIO = "Studio"
         const val SETTINGS = "Settings"
         const val MORE = "More"
+        const val ALL_CATEGORIES = "All categories"
+        const val CHANGE_SOURCE = "Choose the song and the look"
+        const val MORE_OPTIONS = "More options"
         const val ALLOW_MUSIC = "Allow music access"
         const val SEARCH = "Search"
         const val OPEN_QUEUE = "Open queue"
@@ -710,7 +659,6 @@ class UiTourTest {
         const val STYLES = "Styles"
         const val CUSTOMIZE = "Customize"
         const val PRESETS = "Presets"
-        const val STYLE_FAMILY = "Style family"
         const val YOUR_STYLES = "Your styles"
         const val SILK = "Silk"
         const val ARBOR = "Arbor"
@@ -727,7 +675,7 @@ class UiTourTest {
         const val TOUR_SKIP_ALL = "Skip tour"
         const val TOUR_OK = "OK"
         const val TOUR_OPEN_LIBRARY = "Open Library"
-        const val TOUR_OPEN_VISUALS = "Open Visuals"
+        const val TOUR_OPEN_VISUALS = "Open Looks"
         const val TUTORIALS = "Tutorials"
         const val RENDER = "Render"
         const val MY_VIDEOS = "My videos"
@@ -782,7 +730,7 @@ class UiTourTest {
                 "Motion" to listOf(BASICS),
                 "Dive" to listOf(BASICS),
                 "Camera" to listOf(BASICS),
-                "Music" to listOf(BASICS, "Listening", "Notes & key", "Reactions", "Envelopes", "Waves"),
+                "Music" to listOf(BASICS, "Listening", "Notes & key", "Reactions"),
                 "Effects" to listOf(BASICS, "Transition detail"),
                 "Liquid" to listOf(BASICS),
                 "Expert" to listOf("Layers"),
@@ -790,17 +738,11 @@ class UiTourTest {
 
         val LONG_PRESSABLE = SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick)
 
-        /** Studio's Source chooser, the first dropdown in the Render stack. */
-        val DROPDOWN = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.DropdownList)
-
         const val TONE_SECONDS = 60.0
         const val MAX_BACKS = 8
         const val MAX_POINTERS = 6
         const val POINTER_WAIT_MS = 3_000L
         const val PIP_SETTLE_MS = 2_500L
-        const val HANDLE_GRAB_DP = 8f
         const val SWIPE_PX = 120f
-        const val DRAG_STEPS = 30
-        const val DRAG_STEP_MS = 16L
     }
 }

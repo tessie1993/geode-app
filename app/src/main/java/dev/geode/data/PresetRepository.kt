@@ -22,6 +22,8 @@ data class Preset(
     val decay: Float,
     val customShader: String? = null,
     val params: SceneParams = SceneParams.DEFAULT,
+    /** The modulation matrix saved with the look ("" for none); null leaves the modulation as it is. */
+    val modulation: String? = null,
 )
 
 /**
@@ -152,6 +154,7 @@ class PresetStore(
                     p.customShader,
                     p.params.frame(),
                     p.params.customPaletteId,
+                    p.modulation,
                 ),
             )
 
@@ -161,7 +164,7 @@ class PresetStore(
          */
         fun fromJson(json: String): Preset {
             val frame = FloatArray(SceneParams.FIELDS)
-            val strings = arrayOfNulls<String>(4)
+            val strings = arrayOfNulls<String>(5)
             val envelope = FloatArray(2)
             require(LooksNative.presetRead(json, frame, strings, envelope)) { "not a preset" }
             require(strings[1].orEmpty() in StyleCatalogue.ids) { "no such style" }
@@ -172,6 +175,7 @@ class PresetStore(
                 decay = envelope[1],
                 customShader = strings[2],
                 params = SceneParams.read(frame, strings[3].orEmpty()),
+                modulation = strings[4],
             )
         }
 

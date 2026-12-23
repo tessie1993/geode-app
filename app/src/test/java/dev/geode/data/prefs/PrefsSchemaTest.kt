@@ -98,7 +98,7 @@ class PrefsSchemaTest {
     private val owners =
         listOf(
             Owner("$DATA/GeneralSettings.kt", GeneralSettingsCodec.keys) {
-                GeneralSettingsCodec.save(it[general], GeneralSettings(fontColorArgb = 1))
+                GeneralSettingsCodec.save(it[general], GeneralSettings(fontColorArgb = 1, accentColorArgb = 1))
             },
             Owner("$DATA/SoundInputSettings.kt", SoundInputSettingsCodec.keys) {
                 val tuning = List(SoundNative.SOUND_TUNING_FLOATS) { 0f }
@@ -135,7 +135,8 @@ class PrefsSchemaTest {
             Owner("$DATA/LfoStore.kt", LfoStore.PREF_KEYS) {
                 val store = LfoStore(it[general], readReactions = { null }, handLoad = { _, _, _ -> 0 })
                 store.save(store.load())
-                store.saveAdsrs(store.loadAdsrs())
+                // The envelopes key from before the matrix: nothing writes it now, older installs still hold it.
+                it[general].edit().putString(LfoStore.KEY_ADSR, "").apply()
                 store.saveReactions("reactions/2", 0)
                 // Routes this build cannot read are kept aside before they are dropped.
                 LfoStore(it[general], readReactions = { null }, handLoad = { _, _, _ -> -1 }).loadHandMask()
@@ -228,6 +229,7 @@ class PrefsSchemaTest {
     private val passThrough =
         setOf(
             "$DATA/GeodePrefsFiles.kt",
+            "$DATA/RestoreGate.kt",
             "$DATA/prefs/SettingsRepository.kt",
             "$DATA/VizStateStore.kt",
             "$DATA/FavouritesRepository.kt",
@@ -311,8 +313,8 @@ class PrefsSchemaTest {
 
     @Test
     fun aRestoreSkipsAValueOfAnotherTypeThanItsKeys() {
-        assertTrue(BackupFormat.hasDeclaredType(general, "gui_opacity", 0.5f))
-        assertFalse(BackupFormat.hasDeclaredType(general, "gui_opacity", "0.5"))
+        assertTrue(BackupFormat.hasDeclaredType(general, "gui_accent_intensity", 0.5f))
+        assertFalse(BackupFormat.hasDeclaredType(general, "gui_accent_intensity", "0.5"))
         assertTrue(BackupFormat.hasDeclaredType(player, "bookmark:content://track", 1_000L))
         assertFalse(BackupFormat.hasDeclaredType(player, "bookmark:content://track", 1_000))
         // A key no store declares is read by none, so it cannot throw.

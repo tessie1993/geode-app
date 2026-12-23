@@ -75,9 +75,9 @@ internal class HoldRingState {
  * no direction of its own steps forward.
  */
 internal class VisualActions(
-    val showMiniPlayer: () -> Unit,
+    val showControls: () -> Unit,
     val quickSettings: () -> Unit,
-    val toggleSheet: () -> Unit,
+    val toggleFullScreen: () -> Unit,
     val stepStyle: (Int) -> Unit,
     val stepPreset: (Int) -> Unit,
     val stepPlaylist: (Int) -> Unit,
@@ -94,9 +94,9 @@ internal class VisualActions(
         val dir = if (step < 0) -1 else 1
         when (action) {
             GestureAction.OFF -> Unit
-            GestureAction.SHOW_MINI_PLAYER -> showMiniPlayer()
+            GestureAction.SHOW_MINI_PLAYER -> showControls()
             GestureAction.QUICK_SETTINGS -> quickSettings()
-            GestureAction.TOGGLE_SHEET -> toggleSheet()
+            GestureAction.TOGGLE_SHEET -> toggleFullScreen()
             GestureAction.STEP_STYLE -> stepStyle(dir)
             GestureAction.STEP_PRESET -> stepPreset(dir)
             GestureAction.STEP_PLAYLIST -> stepPlaylist(dir)
@@ -503,8 +503,8 @@ internal fun rememberVisualA11yActions(
             GestureAction.STEP_PLAYLIST to
                 (stringResource(R.string.visuals_gesture_next_look) to stringResource(R.string.visuals_gesture_previous_look)),
         )
-    // Full screen (the sheet hidden) has its own stage icon, which fades with the chrome, so
-    // TalkBack keeps it even when no gesture is mapped to it.
+    // Full screen's own button fades with the other controls, so TalkBack keeps it here even when no gesture is mapped
+    // to it.
     val mapped = (CanvasGesture.entries.map(actionFor) + GestureAction.TOGGLE_SHEET).distinct()
     val list = mutableListOf<CustomAccessibilityAction>()
     for (a in mapped) {

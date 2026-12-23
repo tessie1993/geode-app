@@ -18,6 +18,7 @@ int64_t ExportFrames::begin(const ExportStart& start, ExportTarget& target) {
     // Every frame steps the engine by exactly 1/fps, the first one included (#377).
     target.setFrameRate(clock_.fps());
     target.surface(start.width, start.height);
+    target.songStartsAt(static_cast<double>(rangeStartMs_) / 1000.0);
     if (!target.setScene(start.sceneId)) return -1;
     // Pinned before the look: the hand mask the pin returns is what the routes merge under (the export's, not the
     // live one), so live edits and the player moving on never reach the render.

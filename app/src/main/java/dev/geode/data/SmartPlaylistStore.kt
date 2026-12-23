@@ -64,7 +64,7 @@ class SmartPlaylistStore(
                 .listFiles { f -> f.extension == "json" }
                 ?.mapNotNull { runCatching { it.readText() }.getOrNull() }
                 .orEmpty()
-        return playlistsOf(LibraryNative.smartList(texts.toTypedArray()))
+        return playlistsOf(readList(texts.toTypedArray()))
     }
 
     fun save(playlist: SmartPlaylist): Boolean {
@@ -84,6 +84,9 @@ class SmartPlaylistStore(
         private const val HEAD_FIELDS = 3
         private const val RULE_FIELDS = 3
         private const val TRACK_CELLS = 5
+
+        /** Native's reading of the files; a seam for JVM tests, which have no libgeode. */
+        internal var readList: (Array<String>) -> String? = { LibraryNative.smartList(it) }
 
         /**
          * The tracks [playlist] picks from [tracks], in their order (native, `geode_smart_resolve`): [history] is the

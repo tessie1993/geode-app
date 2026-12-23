@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Add
@@ -41,6 +40,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,7 +74,6 @@ import dev.geode.model.PresetFiltering
 import dev.geode.model.VizPlaylistEntry
 import dev.geode.stage.StageView
 import dev.geode.ui.theme.GeodeGlass
-import dev.geode.ui.theme.GeodeRadius
 import dev.geode.ui.theme.GeodeSpacing
 import dev.geode.ui.theme.StoneHapticCue
 import dev.geode.ui.theme.StoneIcon
@@ -107,7 +106,10 @@ internal fun PresetsTab(
     visualizerView: StageView,
 ) {
     val visualsViewModel: VisualsViewModel = geodeViewModel()
-    val viz by viewModel.vizState.collectAsStateWithLifecycle()
+    val vizState = viewModel.vizState.collectAsStateWithLifecycle()
+    val presets by remember { derivedStateOf { vizState.value.presets } }
+    val sceneId by remember { derivedStateOf { vizState.value.sceneId } }
+    val vizPlaylist by remember { derivedStateOf { vizState.value.vizPlaylist } }
     val gate by viewModel.gate.collectAsStateWithLifecycle()
     val presetFolders by visualsViewModel.presetFolders.collectAsStateWithLifecycle()
     val folders = presetFolders.folders
@@ -131,21 +133,28 @@ internal fun PresetsTab(
                 }
             }
         }
-    val byName = remember(viz.presets) { viz.presets.associateBy { it.name } }
-    // Two native calls per preset: once per list or style, not on every param move.
-    val builtIn = remember(viz.presets) { viz.presets.map { BuiltInPresets.isBuiltIn(it.name) } }
-    val forStyle = remember(viz.presets, viz.sceneId) { viz.presets.map { LooksNative.presetMatchesScene(it.sceneId, viz.sceneId) } }
+    val byName = remember(presets) { presets.associateBy { it.name } }
+    // Two native calls per preset: once per list or style.
+    val builtIn = remember(presets) { presets.map { BuiltInPresets.isBuiltIn(it.name) } }
+    val forStyle = remember(presets, sceneId) { presets.map { LooksNative.presetMatchesScene(it.sceneId, sceneId) } }
+    // Derived: a pinch or a macro moves the params many times a second, and the page follows only when
+    // that changes which presets match the stage.
+    val onStage by remember(presets) {
+        derivedStateOf {
+            val stage = vizState.value
+            presets.filter { it.sceneId == stage.sceneId && it.params == stage.params }.mapTo(HashSet()) { it.name }
+        }
+    }
     val entries =
-        remember(viz.presets, viz.sceneId, viz.params, presetFolders) {
-            viz.presets.mapIndexed { i, p ->
-                val looks = p.sceneId == viz.sceneId && p.params == viz.params
+        remember(presets, builtIn, forStyle, onStage, presetFolders) {
+            presets.mapIndexed { i, p ->
                 PresetEntry(
                     name = p.name,
                     sceneId = p.sceneId,
                     builtIn = builtIn[i],
                     folder = presetFolders.folderOf(p.name),
                     forThisStyle = forStyle[i],
-                    onStage = looks,
+                    onStage = p.name in onStage,
                 )
             }
         }
@@ -209,7 +218,7 @@ internal fun PresetsTab(
                         entry = entry,
                         applied = entry.name == applied,
                         locked = !gate.allowsStyle(entry.sceneId),
-                        inPlaylist = vizPlaylistIndexOf(viz.vizPlaylist, entry.name) >= 0,
+                        inPlaylist = vizPlaylistIndexOf(vizPlaylist, entry.name) >= 0,
                         onTap = {
                             byName[entry.name]?.let { p ->
                                 lastTapped = p.name
@@ -226,7 +235,7 @@ internal fun PresetsTab(
     // A preset deleted or renamed from elsewhere while its sheet was open just closes the sheet.
     menuFor?.let(byName::get)?.let { preset ->
         val name = preset.name
-        val playlistIndex = vizPlaylistIndexOf(viz.vizPlaylist, name)
+        val playlistIndex = vizPlaylistIndexOf(vizPlaylist, name)
         PresetActionsSheet(
             preset = preset,
             builtIn = BuiltInPresets.isBuiltIn(name),
@@ -271,7 +280,7 @@ internal fun PresetsTab(
             SavePresetDialog(
                 initialFolder = d.folder,
                 folders = folders,
-                presets = viz.presets,
+                presets = presets,
                 onDismiss = close,
                 onSave = { name, folder ->
                     saveCurrent(name, folder)
@@ -283,7 +292,7 @@ internal fun PresetsTab(
                 title = stringResource(R.string.presets_rename_title),
                 initial = d.name,
                 confirmLabel = stringResource(R.string.action_rename),
-                error = { presetRenameError(resources, it, d.name, viz.presets.map { p -> p.name }) },
+                error = { presetRenameError(resources, it, d.name, presets.map { p -> p.name }) },
                 onDismiss = close,
                 onConfirm = { to ->
                     visualsViewModel.renamePreset(d.name, to)?.let { if (lastTapped == d.name) lastTapped = it }
@@ -604,7 +613,7 @@ internal fun PresetRow(
 ) {
     val view = LocalView.current
     val cs = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(GeodeRadius.Medium)
+    val shape = MaterialTheme.shapes.medium
     val actionsLabel = stringResource(R.string.presets_actions)
     val appliedText = stringResource(R.string.presets_state_applied)
     val playlistText = stringResource(R.string.presets_state_in_playlist)

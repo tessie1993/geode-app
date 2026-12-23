@@ -252,6 +252,7 @@ std::optional<Preset> readPreset(std::string_view text) {
     p.attack = finiteIn(*attack, kAttackMin, kAttackMax);
     p.decay = finiteIn(*decay, kDecayMin, kDecayMax);
     if (doc->get("customShader")) p.customShader = textAt("customShader");
+    if (doc->get("modulation")) p.modulation = textAt("modulation");
     // The params are read from the stored text itself where it is standard JSON: org.json would print a whole
     // double as a long first. Anything else org.json took is read as org.json printed it.
     std::string ignored;
@@ -275,6 +276,7 @@ std::string writePreset(const Preset& p) {
         }
     }
     if (p.customShader) entries.emplace_back("customShader", json::quoted(*p.customShader));
+    if (p.modulation) entries.emplace_back("modulation", json::quoted(*p.modulation));
     std::string out = "{\n";
     for (size_t i = 0; i < entries.size(); ++i) line(out, 1, entries[i].first, entries[i].second, i + 1 == entries.size());
     return out + "}";

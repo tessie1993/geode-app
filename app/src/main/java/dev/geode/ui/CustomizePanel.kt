@@ -109,7 +109,9 @@ internal fun CustomizePanel(
     // Built once per style, not on each pass (a slider drag recomposes this panel), and one stable lambda so the browser can skip.
     val sectionsByCategory =
         remember(shown) {
-            CustomizeCategory.entries.associateWith { c -> CustomizeMapTable.sectionsOf(c).filter { it.path in shown } }
+            CustomizeCategory.entries.associateWith { c ->
+                CustomizeMapTable.sectionsOf(c).filter { it.path in shown && it.drawsSomething() }
+            }
         }
     val sectionsOf: (CustomizeCategory) -> List<CustomizeSection> = remember(sectionsByCategory) { { c -> sectionsByCategory.getValue(c) } }
 
@@ -121,15 +123,12 @@ internal fun CustomizePanel(
     val open = categories.firstOrNull { it.name == remembered.tab } ?: categories.firstOrNull() ?: CustomizeCategory.QUICK_KNOBS
     val locked by visualsViewModel.lockedParams.collectAsStateWithLifecycle()
 
+    val modulation = rememberSaveable(saver = ModScreenState.Saver) { ModScreenState() }
+
     CompositionLocalProvider(
         LocalParamLocks provides (locked to visualsViewModel::toggleParamLock),
         LocalProLock provides proLock,
         LocalShowTips provides showTips,
-        LocalReactTo provides {
-            // "Make it react to music": Music, with its Reactions open.
-            groups.expand("${CustomizeCategory.MUSIC.name}/reactions")
-            groups.selectTab(CustomizeCategory.MUSIC.name)
-        },
     ) {
         ProvideKnobLinks(sceneId, proLock) {
             ParamSurface(sceneId = sceneId, query = query) {
@@ -148,6 +147,7 @@ internal fun CustomizePanel(
                         showTips = showTips,
                         onShowTips = { showTips = it },
                     )
+                    ModulationEntry(modulation, proLock)
                     if (searching) {
                         OutlinedTextField(
                             value = query,
@@ -158,35 +158,43 @@ internal fun CustomizePanel(
                         )
                     }
                 }
-                if (query.isNotBlank()) {
-                    // A search shows every match at once, in every category; each control hides itself unless it matches.
-                    Column(Modifier.fillMaxSize()) {
-                        header(open)
-                        LazyColumn(
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            contentPadding = PaddingValues(horizontal = GeodeSpacing.S, vertical = GeodeSpacing.XS),
-                            verticalArrangement = Arrangement.spacedBy(GeodeSpacing.XS),
-                        ) {
-                            items(categories.flatMap(sectionsOf), key = { it.path }) { section ->
-                                Column(Modifier.fillMaxWidth()) { CustomizeControls(section.controls, host, vizState, liquidMode) }
+                val browser: @Composable () -> Unit = {
+                    if (query.isNotBlank()) {
+                        // A search shows every match at once, in every category; each control hides itself unless it matches.
+                        Column(Modifier.fillMaxSize()) {
+                            header(open)
+                            LazyColumn(
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                contentPadding = PaddingValues(horizontal = GeodeSpacing.S, vertical = GeodeSpacing.XS),
+                                verticalArrangement = Arrangement.spacedBy(GeodeSpacing.XS),
+                            ) {
+                                items(categories.flatMap(sectionsOf), key = { it.path }) { section ->
+                                    Column(Modifier.fillMaxWidth()) { CustomizeControls(section.controls, host, vizState, liquidMode) }
+                                }
                             }
                         }
+                    } else {
+                        CustomizeBrowser(
+                            categories = categories,
+                            selected = open,
+                            onSelect = { groups.selectTab(it.name) },
+                            sectionsOf = sectionsOf,
+                            openGroups = openGroups,
+                            onToggleGroup = { groups.toggle(it.path) },
+                            // This tab only; groups.collapseAll(null) would close every tab's.
+                            onCollapseAll = { groups.collapseAll(it.name) },
+                            onExpandAll = { c -> sectionsOf(c).forEach { groups.expand(it.path) } },
+                            sectionLocked = { !proLock.unlocked && !FreeTier.customizeSectionFree(it.basics) },
+                            modifier = Modifier.fillMaxSize(),
+                            header = header,
+                        ) { section -> CustomizeControls(section.controls, host, vizState, liquidMode) }
                     }
+                }
+                // The modulation screens take the panel's place; a trial that ends while they are open closes them.
+                if (modulation.open && proLock.allows(MOD_PRO_KEY)) {
+                    ParamSurface(sceneId = sceneId, query = "") { ModulationScreen(modulation) }
                 } else {
-                    CustomizeBrowser(
-                        categories = categories,
-                        selected = open,
-                        onSelect = { groups.selectTab(it.name) },
-                        sectionsOf = sectionsOf,
-                        openGroups = openGroups,
-                        onToggleGroup = { groups.toggle(it.path) },
-                        // This tab only; groups.collapseAll(null) would close every tab's.
-                        onCollapseAll = { groups.collapseAll(it.name) },
-                        onExpandAll = { c -> sectionsOf(c).forEach { groups.expand(it.path) } },
-                        sectionLocked = { !proLock.unlocked && !FreeTier.customizeSectionFree(it.basics) },
-                        modifier = Modifier.fillMaxSize(),
-                        header = header,
-                    ) { section -> CustomizeControls(section.controls, host, vizState, liquidMode) }
+                    ProvideModLinks(sceneId, proLock, modulation, browser)
                 }
             }
         }

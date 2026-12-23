@@ -244,8 +244,12 @@ Job::End Job::drawStop(Writer& writer, const DriftStop& stop, int index, int cou
     // out of. The engine settings are pinned for exactly that long.
     const int loopFrames = spec_.loopFrames();
     const int sourceFrames = loopFrames + kept;
-    const StopScene scene{fps_, static_cast<int64_t>(sourceFrames) * 1000 / fps_, stop.hueOffset, stop.warmthOffset};
-    if (const char* why = host_.prepareScene(scene)) return fail(Failure::Stopped, why);
+    const StopScene scene{fps_, static_cast<int64_t>(sourceFrames) * 1000 / fps_, stop.hueOffset, stop.warmthOffset,
+                          &cancelled_};
+    if (const char* why = host_.prepareScene(scene)) {
+        if (cancelled_.load(std::memory_order_relaxed)) return End::Cancelled;
+        return fail(Failure::Stopped, why);
+    }
     if (const char* why = host_.prepareMark()) return fail(Failure::Stopped, why);
     for (int frame = 0; frame < sourceFrames; ++frame) {
         if (cancelled_.load(std::memory_order_relaxed)) return End::Cancelled;

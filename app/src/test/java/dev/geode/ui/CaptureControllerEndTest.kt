@@ -46,6 +46,10 @@ class CaptureControllerEndTest {
     private class FakeNatives : CaptureNatives {
         override fun micActive() = false
 
+        override fun startMic() = false
+
+        override fun stopMic() = Unit
+
         override var capturing = false
 
         override var quiet = false
@@ -94,10 +98,12 @@ class CaptureControllerEndTest {
     }
 
     private fun TestScope.controller(): CaptureController =
-        CaptureController(app, backgroundScope, 0L, 0L, host, natives, StandardTestDispatcher(testScheduler)).also {
+        CaptureController(app, backgroundScope, 0L, 0L, host, natives, io(), lane = io()).also {
             it.start()
             runCurrent()
         }
+
+    private fun TestScope.io() = StandardTestDispatcher(testScheduler)
 
     private fun TestScope.consent() {
         service = Robolectric.buildService(PlaybackCaptureService::class.java).create()
@@ -162,7 +168,8 @@ class CaptureControllerEndTest {
     @Test
     fun noOutputMixCanBeOpened() {
         val seam = CaptureNatives::class.java.methods
-        assertEquals(setOf("micActive", "getCapturing", "getQuiet", "startCapture", "stopCapture"), seam.map { it.name }.toSet())
+        val expected = setOf("micActive", "startMic", "stopMic", "getCapturing", "getQuiet", "startCapture", "stopCapture")
+        assertEquals(expected, seam.map { it.name }.toSet())
         val natives = IngestNative::class.java.declaredMethods + CastNative::class.java.declaredMethods
         val mixes = natives.map { it.name }.filter { it.contains("mix", ignoreCase = true) || it.contains("DeviceRing") }
         assertEquals(emptyList<String>(), mixes)

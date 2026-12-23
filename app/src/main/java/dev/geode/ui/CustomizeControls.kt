@@ -1,6 +1,5 @@
 package dev.geode.ui
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
@@ -113,6 +112,7 @@ private fun ControlRow(
                 default = f[7].toFloatOrNull(),
                 unit = f[8].toInt(),
                 steps = f[9].toInt(),
+                field = f[2],
                 onChange = edit,
             )
         "INT" -> LabeledIntSlider(f[1], f[4].toInt(), f[5].toInt()..f[6].toInt(), f[3], ParamScope.UNIVERSAL) { edit(it.toFloat()) }
@@ -201,27 +201,6 @@ private fun PanelPiece(
             ProGated(lockKey, label) { ReactionsSection(p, reactions, handMask, vm::editReactions, vm::rerollReactions) }
         }
         "@transition_style" -> TransitionPicker(viz.transitionId, host.viewModel::setTransitionId)
-        "@envelopes" -> {
-            val adsrs by vm.adsrs.collectAsStateWithLifecycle()
-            ProGated(lockKey, label) {
-                Column {
-                    for (i in 0 until ModCatalog.count("envelopes")) {
-                        AdsrCard(index = i, adsrs = adsrs, onChange = { field, value -> vm.setAdsr(i, field, value) })
-                    }
-                }
-            }
-        }
-        "@waves" -> {
-            val lfos by vm.lfos.collectAsStateWithLifecycle()
-            ProGated(lockKey, label) {
-                Column {
-                    TapButton(text) { vm.randomizeWaves() }
-                    for (i in 0 until ModCatalog.count("waves")) {
-                        ModulatorCard(index = i, lfos = lfos, onChange = { field, value -> vm.setLfo(i, field, value) })
-                    }
-                }
-            }
-        }
         "@layers" -> ProGated(lockKey, label) { LayersPage() }
         "@shader_code" -> ProGated(lockKey, label) { ShaderCodePage(host) }
         "@art_palette" -> {

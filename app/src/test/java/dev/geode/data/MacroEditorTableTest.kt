@@ -2,6 +2,7 @@ package dev.geode.data
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -45,6 +46,31 @@ class MacroEditorTableTest {
         assertTrue(mine.canLink)
         assertEquals(3 to 7, shine.addCount to shine.addMax)
         assertEquals(3 to 10, mine.addCount to mine.addMax)
+    }
+
+    @Test
+    fun `a turn is laid over the read, and only the turned knob is a new one`() {
+        val held = state.knobs.map { MacroKnob(it.id, it.name, it.hint, it.value) }
+        val bank = MacroBankState(knobs = held.dropLast(1) + held.last().copy(value = -0.25f))
+        val turned = state.turnedBy(bank)
+        assertEquals(-0.25f, turned.knobs.last().value)
+        assertEquals(state.knobs.last().links, turned.knobs.last().links)
+        state.knobs.dropLast(1).forEachIndexed { i, knob -> assertSame(knob, turned.knobs[i]) }
+        assertSame(state, state.turnedBy(MacroBankState(knobs = held)))
+    }
+
+    @Test
+    fun `while a draft is open its own turns show`() {
+        val mine = state.knobs.last()
+        val draft = MacroDraft("knob|${mine.id}|0.75|Mine|", mine.id)
+        assertEquals(
+            0.75f,
+            state
+                .turnedBy(MacroBankState(draft = draft))
+                .knobs
+                .last()
+                .value,
+        )
     }
 
     @Test

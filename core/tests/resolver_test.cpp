@@ -26,6 +26,8 @@
 #include <string>
 #include <vector>
 
+#include "viz/modulation/ModMatrixDocument.hpp"
+#include "sound/PlayerSignals.hpp"
 #include "viz/resolver/Resolver.hpp"
 #include "sound/Harmony.hpp"
 #include "viz/panel/CustomizeMap.hpp"
@@ -166,6 +168,44 @@ LfoConfig sineOn(LfoTarget target, float depth, float rateSeconds) {
     return c;
 }
 
+// The scenarios below are written as the waves and envelopes saved before the matrix, converted as a user's are
+// (viz/modulation/ModMatrixDocument): each call replaces its half of the resolver's document and keeps the other.
+namespace mm = geode::viz::modmatrix;
+
+mm::Document withHalf(const mm::Document& had, const mm::Document& now, bool envelopes) {
+    mm::Document out = had;
+    if (envelopes) out.envs = now.envs; else out.lfos = now.lfos;
+    out.rows = {};
+    size_t n = 0;
+    for (const mm::Document* from : {&now, &had}) {
+        for (const mm::Row& r : from->rows) {
+            const bool mine = (r.source.kind == mm::SourceKind::Env) == envelopes;
+            if (r.source.kind != mm::SourceKind::None && mine == (from == &now) && n < out.rows.size()) out.rows[n++] = r;
+        }
+    }
+    return out;
+}
+
+mm::Document converted(const std::array<LfoConfig, LfoEngine::kSlots>& lfos) {
+    geode::viz::ModDocument saved;
+    saved.lfos = lfos;
+    return mm::readDocument(saved.lfosText(), "");
+}
+
+mm::Document converted(const std::array<AdsrConfig, AdsrEngine::kCount>& envs) {
+    geode::viz::ModDocument saved;
+    saved.adsrs = envs;
+    return mm::readDocument("", saved.adsrsText());
+}
+
+void setLfoConfigs(Resolver& r, const std::array<LfoConfig, LfoEngine::kSlots>& lfos) {
+    r.setModMatrix(withHalf(r.matrix().doc, converted(lfos), false));
+}
+
+void setAdsrConfigs(Resolver& r, const std::array<AdsrConfig, AdsrEngine::kCount>& envs) {
+    r.setModMatrix(withHalf(r.matrix().doc, converted(envs), true));
+}
+
 ReactRoute route(ReactSource source, LfoTarget target, float amount) {
     ReactRoute r;
     r.enabled = true;
@@ -192,7 +232,7 @@ void testOrder() {
     bool raised = true;
     std::array<LfoConfig, LfoEngine::kSlots> configs{};
     configs[0] = sineOn(LfoTarget::Saturation, 0.3f, 1.0f);
-    lfo->setLfoConfigs(configs);
+    setLfoConfigs(*lfo, configs);
     const SceneParams requested;
     float t = 0.0f;
     float maxPlain = 0.0f;
@@ -390,12 +430,12 @@ void configureRich(Resolver& r) {
     std::array<LfoConfig, LfoEngine::kSlots> lfos{};
     lfos[0] = sineOn(LfoTarget::Zoom, 0.2f, 3.0f);
     lfos[1] = sineOn(LfoTarget::Brightness, 0.2f, 0.7f);
-    r.setLfoConfigs(lfos);
+    setLfoConfigs(r, lfos);
     std::array<AdsrConfig, AdsrEngine::kCount> envs{};
     envs[0].enabled = true;
     envs[0].targets = {LfoTarget::Warp, LfoTarget::Intensity};
     envs[0].amount = 0.8f;
-    r.setAdsrConfigs(envs);
+    setAdsrConfigs(r, envs);
     std::array<ReactRoute, ReactionEngine::kRoutes> routes{};
     routes[0] = route(ReactSource::Bass, LfoTarget::Twist, 0.6f);
     routes[1] = route(ReactSource::Level, LfoTarget::Bloom, 0.5f);
@@ -463,6 +503,60 @@ void testDirectorForExport() {
     check(director::liveAmount(true, false, -1, true) == 0.0f, "free gets no taste from a position before the song");
 }
 
+// The song playing now, analysed ahead: the director drives nothing without it.
+geode::viz::songmap::MapPtr analysedSong() {
+    auto map = std::make_shared<geode::viz::songmap::Map>();
+    map->durationMs = 300'000;
+    for (int i = 0; i < 4; ++i) {
+        geode::viz::songmap::Section s;
+        s.startMs = 30'000 * i;
+        s.id = i % 2;
+        s.energy = i % 2 == 0 ? 0.3f : 0.9f;
+        s.valence = i % 2 == 0 ? -0.4f : 0.6f;
+        s.gems.fill(1.0f / 9.0f);
+        map->sections.push_back(s);
+    }
+    return map;
+}
+
+// The director works from an analysed track only: live, the one the app's own player plays; in an export, its own.
+void testDirectorNeedsTheSong() {
+    using geode::signal::SettingsLatch;
+    namespace director = geode::viz::director;
+    namespace songmap = geode::viz::songmap;
+    namespace player = geode::sound::player;
+    const songmap::MapPtr song = analysedSong();
+    director::setGlobal(true, 1.0f, 5);
+    SettingsLatch live;
+    check(live.latch(false).director.amount == 0.0f, "a track not analysed yet is not directed");
+    songmap::setLive(song);
+    check(live.latch(false).director.amount == 0.0f, "nor one whose place in it is not known");
+    songmap::tell(31'000.0, false, 1.0f);
+    const EngineSettings on = live.latch(false);
+    check(on.director.amount == 1.0f && on.songMap == song && on.songMs == 31'000.0, "an analysed one is, from where it is");
+    player::setPlayerIsSource(false);
+    check(live.latch(false).director.amount == 0.0f, "another app's audio is not the player's track");
+    player::setPlayerIsSource(true);
+    player::setMicSource(player::GainSource::kMic);
+    check(live.latch(false).director.amount == 0.0f, "nor is the mic while the player stands");
+    songmap::tell(31'000.0, true, 1.0f);
+    check(live.latch(false).director.amount == 1.0f, "a mic layered over the playing track leaves it directed");
+    player::setMicSource(player::GainSource::kNone);
+
+    SettingsLatch pinned;
+    pinned.pinSong(song, 1000);
+    check(live.latch(false).songMs >= 31'000.0 && !pinned.pinned(), "a latch that is not pinned takes no song");
+    pinned.pinForExport(true, 10'000);
+    check(pinned.latch(false, 1.0).director.amount == 0.0f, "an export of a track not analysed is not directed, whatever plays");
+    pinned.pinSong(song, 40'000);
+    pinned.pinSeed(99);
+    songmap::setLive(nullptr);
+    const EngineSettings e = pinned.latch(false, 2.5);
+    check(e.director.amount == 1.0f && e.songMap == song && e.songMs == 42'500.0, "an export hears its own song from where its range is");
+    check(e.director.seed == 99 && pinned.directorSeed() == 99, "and can be another play of it");
+    director::setGlobal(false, 0.0f, 0);
+}
+
 // A pinned latch (an export, #350) keeps the macro bank, the hand mask and the director it
 // was pinned with while every process global flips each frame; a live latch follows
 // the globals. Reduced motion is the renderer's own and passes through either way.
@@ -473,12 +567,16 @@ void testLatchPinnedAgainstGlobals() {
     const std::uint32_t whole = hand::kAll;
     macrobank::setGlobal(knobs);
     hand::setGlobal(whole, true);
+    const auto song = analysedSong();
+    geode::viz::songmap::setLive(song);
+    geode::viz::songmap::tell(1000.0, true, 1.0f);
     // The live free taste has run out (amount 0), but a 30 s free export is still directed throughout.
     director::setGlobal(true, 0.0f, 42);
     SettingsLatch pinned;
     check(!pinned.pinned(), "a latch starts live");
     const std::uint32_t mask = pinned.pinForExport(false, 30'000);
     check(pinned.pinned(), "pinForExport pins the latch");
+    pinned.pinSong(song, 0);
     check(mask == whole, "the pin hands back the hand mask it pinned");
     SettingsLatch live;
     bool held = true;
@@ -508,8 +606,10 @@ void testLatchPinnedAgainstGlobals() {
     director::setGlobal(true, 1.0f, 7);
     SettingsLatch longFree;
     longFree.pinForExport(false, 120'000);
+    longFree.pinSong(song, 0);
     check(longFree.latch(false).director.amount == 0.0f, "a free export past the taste is not directed, even mid-taste live");
     director::setGlobal(false, 0.0f, 0);
+    geode::viz::songmap::setLive(nullptr);
 }
 
 // Same inputs, same bits: params and camera moves, over 600 frames
@@ -554,13 +654,13 @@ void testSafetyLast() {
     lfos[1] = sineOn(LfoTarget::Intensity, 2.0f, 0.5f);
     lfos[2] = sineOn(LfoTarget::Bloom, 2.0f, 0.6f);
     for (LfoConfig& c : lfos) c.polarity = geode::viz::ModPolarity::Positive;
-    r->setLfoConfigs(lfos);
+    setLfoConfigs(*r, lfos);
     std::array<AdsrConfig, AdsrEngine::kCount> envs{};
     envs[0].enabled = true;
     envs[0].targets = {LfoTarget::Brightness, LfoTarget::Bloom};
     envs[0].amount = 2.0f;
     envs[0].gateThreshold = 0.05f;
-    r->setAdsrConfigs(envs);
+    setAdsrConfigs(*r, envs);
     std::array<ReactRoute, ReactionEngine::kRoutes> routes{};
     routes[0] = route(ReactSource::Level, LfoTarget::Brightness, 2.0f);
     routes[1] = route(ReactSource::Bass, LfoTarget::Intensity, 2.0f);
@@ -614,16 +714,13 @@ struct Rng {
 // frame from the style id, where the resolver caches it per style, so the cache is held to it too. The
 // parity property below holds the resolver to it bit for bit.
 struct OldChain {
-    viz::LfoEngine lfo;
-    viz::AdsrEngine adsr;
+    mm::Engine matrix;
     viz::ReactionEngine reactions;
     viz::Director director;
     int directorCommitsSeen = 0;
     SceneParams displayedParams;
     float morphFadeSec = 0.0f;
     float morphRemainSec = 0.0f;
-    std::array<float, LfoEngine::kSlots> envRate{};
-    std::array<float, LfoEngine::kSlots> envDepth{};
     SceneParams params;
     int styleMoments = 0;
     viz::CameraRig::Moves cameraMoves{};
@@ -659,14 +756,11 @@ struct OldChain {
             // A section or drop the director commits at, only while it drives (Director::styleMoment).
             if (director.styleMoment()) styleMoments += 1;
         }
-        const auto& envValues = adsr.tick(dt, soundFrame);
-        AdsrEngine::lfoOffsets(adsr.configs, envValues, envRate, envDepth);
-        const auto& lfoValues = lfo.tick(dt, soundFrame, envRate.data(), envDepth.data());
+        reactions.tick(soundFrame, dt, &director.emotion());
+        matrix.tick(dt, soundFrame, reactions.signals(), {-1.0, static_cast<std::uint32_t>(s.director.seed)});
         SceneParams p = director.applyAxes(director.apply(displayedParams));
         if (s.bank) p = macrobank::apply(p, *s.bank, styleId);
-        lfo.apply(p, lfoValues);
-        AdsrEngine::apply(p, adsr.configs, envValues);
-        reactions.tick(soundFrame, dt, &director.emotion());
+        matrix.apply(p);
         reactions.apply(p);
         // Spin: a steady turn at 0.5 rad/s x the style's rate x the Spin dial x Speed, on a style that turns.
         if (spin != 0.0f) p.rotation = std::clamp(p.rotation + 0.5f * spin * std::clamp(p.motionDrift, 0.0f, 1.0f) * p.speed, -3.0f, 3.0f);
@@ -815,7 +909,7 @@ float randomDt(Rng& g) {
 // Parity: the resolver gives the old chain's frames bit for bit (params, style moments, camera moves)
 // over 16 seeded runs of 900 frames, with configs, settings, requests,
 // style switches, preset morphs and new surfaces changing at random. Kills any two stages swapped (director/
-// director/axes/bank/LFO nesting, LFO/envelope, envelope/reactions, reactions/safety), any stage dropped, the morph's x3 and <= 0, the fade's 0.01 cut, max, slew and dt/fade,
+// director/axes/bank/matrix nesting, matrix/reactions, reactions/safety), any stage dropped, the morph's x3 and <= 0, the fade's 0.01 cut, max, slew and dt/fade,
 // the style moments' Section || Drop and their reset each frame, the
 // camera moves read from the director's axes, the bank's reach per style, reducedMotion passed to the clamp, and every reset() of a stage.
 // The same frames also hold the flash caps (safety last).
@@ -845,11 +939,10 @@ void testParityWithTheOldChain() {
                 const auto lfos = randomLfos(g);
                 const auto envs = randomEnvelopes(g);
                 const auto routes = randomRoutes(g);
-                now->setLfoConfigs(lfos);
-                now->setAdsrConfigs(envs);
+                setLfoConfigs(*now, lfos);
+                setAdsrConfigs(*now, envs);
                 now->setReactionRoutes(routes);
-                old->lfo.configs = lfos;
-                old->adsr.configs = envs;
+                old->matrix.doc = withHalf(withHalf(old->matrix.doc, converted(lfos), false), converted(envs), true);
                 old->reactions.routes = routes;
             }
             if (g.below(100) == 0) s = randomSettings(g);
@@ -1099,7 +1192,7 @@ void testDisabledStagesAreExactIdentity() {
         c = sineOn(LfoTarget::Brightness, 2.0f, 0.3f);
         c.enabled = false;
     }
-    off->setLfoConfigs(lfos);
+    setLfoConfigs(*off, lfos);
     std::array<AdsrConfig, AdsrEngine::kCount> envs{};
     for (AdsrConfig& c : envs) {
         c.enabled = false;
@@ -1107,7 +1200,7 @@ void testDisabledStagesAreExactIdentity() {
         c.amount = 2.0f;
         c.gateThreshold = 0.01f;
     }
-    off->setAdsrConfigs(envs);
+    setAdsrConfigs(*off, envs);
     std::array<ReactRoute, ReactionEngine::kRoutes> routes{};
     for (ReactRoute& r : routes) {
         r = route(ReactSource::Level, LfoTarget::Brightness, 2.0f);
@@ -1295,7 +1388,7 @@ void testAWaveTurnsAKnob() {
     configs[0].knob = colour;
     auto waved = std::make_unique<Resolver>();
     auto still = std::make_unique<Resolver>();
-    waved->setLfoConfigs(configs);
+    setLfoConfigs(*waved, configs);
     const SceneParams requested;
     std::vector<float> sat;
     std::vector<float> steady;
@@ -1319,7 +1412,7 @@ void testAWaveTurnsAKnob() {
     // A slot on a knob the bank does not have, or with no knob, moves nothing.
     configs[0].knob = 4242;
     auto lost = std::make_unique<Resolver>();
-    lost->setLfoConfigs(configs);
+    setLfoConfigs(*lost, configs);
     std::vector<float> none;
     t = 0.0f;
     for (int i = 0; i < 120; ++i, t += kDt) none.push_back(lost->step(requested, musicAt(t, 93.0f), kDt, s, style(kStyle, i == 0)).params.saturation);
@@ -1344,8 +1437,8 @@ void testAnEnvelopeTurnsAKnob() {
     waves[0].knob = colour;
     auto r = std::make_unique<Resolver>();
     auto plain = std::make_unique<Resolver>();
-    r->setAdsrConfigs(envs);
-    r->setLfoConfigs(waves);
+    setAdsrConfigs(*r, envs);
+    setLfoConfigs(*r, waves);
     const SceneParams requested;
     float moved = 0.0f;
     float t = 0.0f;
@@ -1374,7 +1467,7 @@ void testKnobModulationAtAnyFrameRate() {
     const std::array<int, 3> rates = {30, 60, 120};
     for (size_t k = 0; k < rates.size(); ++k) {
         auto r = std::make_unique<Resolver>();
-        r->setLfoConfigs(configs);
+        setLfoConfigs(*r, configs);
         const float dt = 1.0f / static_cast<float>(rates[k]);
         const SceneParams requested;
         const int frames = rates[k] * 3;
@@ -1393,7 +1486,7 @@ void testSilenceHoldsAKnobStill() {
     configs[0] = sineOn(LfoTarget::Macro, 0.5f, 1.0f);
     configs[0].knob = colour;
     auto r = std::make_unique<Resolver>();
-    r->setLfoConfigs(configs);
+    setLfoConfigs(*r, configs);
     const SceneParams requested;
     for (int i = 0; i < 30; ++i) r->step(requested, musicAt(static_cast<float>(i) * kDt, 77.0f), kDt, s, style(kStyle, i == 0));
     const GeodeSoundFrame silent{};
@@ -1489,6 +1582,8 @@ void testDirectorLeavesTheBankAlone() {
     macrobank::setGlobal(mine);
     const auto before = macrobank::global();
     geode::viz::director::setGlobal(true, 1.0f, 77);
+    geode::viz::songmap::setLive(analysedSong());
+    geode::viz::songmap::tell(0.0, true, 1.0f);
     SettingsLatch live;
     auto r = std::make_unique<Resolver>();
     configureRich(*r);
@@ -1507,6 +1602,7 @@ void testDirectorLeavesTheBankAlone() {
     for (float v : r->director().axes()) turned = turned || v != 0.0f;
     check(turned, "and turned its own axes");
     check(untouched && macrobank::global() == before && *macrobank::global() == mine, "the user's bank is exactly as set");
+    geode::viz::songmap::setLive(nullptr);
     geode::viz::director::setGlobal(false, 0.0f, 0);
     macrobank::setGlobal(macrobank::defaultBank());
 }
@@ -1645,7 +1741,7 @@ void testScreenEffectsSwingAtMostTheirCap() {
         lfos[1] = sineOn(static_cast<LfoTarget>(91), 3.0f, 1.0f);
         lfos[2] = sineOn(static_cast<LfoTarget>(91), 3.0f, 0.7f);
         lfos[2].polarity = geode::viz::ModPolarity::Negative;
-        r->setLfoConfigs(lfos);
+        setLfoConfigs(*r, lfos);
         std::array<ReactRoute, ReactionEngine::kRoutes> routes{};
         routes[0] = route(ReactSource::Level, static_cast<LfoTarget>(89), 2.0f);
         routes[1] = route(ReactSource::Bass, static_cast<LfoTarget>(91), -2.0f);
@@ -1727,6 +1823,7 @@ int main() {
     testReducedMotionOnce();
     testPinnedAgainstGlobals();
     testDirectorForExport();
+    testDirectorNeedsTheSong();
     testLatchPinnedAgainstGlobals();
     testDeterministic();
     testSafetyLast();

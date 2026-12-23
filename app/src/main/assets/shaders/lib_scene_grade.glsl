@@ -1,7 +1,7 @@
 // grade() - the shared colour grade every fragment style ends on.
 //
 // Shared by every fragment style, for the same reason lib_scene_uniforms is:
-// this block is the meaning of eleven user controls (Bloom, Posterize,
+// this block is the meaning of ten user controls (Posterize,
 // Duotone, Saturation, Contrast, Gamma, Temperature, Solarize, Flash,
 // Brightness/Intensity, Invert), and one slider has to mean one thing on every
 // style that offers it.
@@ -13,8 +13,8 @@
 // Resolved once per frame in core/viz/styles/shader/SceneTerms.hpp.
 uniform vec4 uSceneGrade;
 
+// Glow is not here: the composite draws it over every style (composite_frag.glsl, viz/passes/BloomPass).
 vec3 grade(vec3 col) {
-    if (uBloom > 0.001) col += uBloom * col * col;
     if (uPosterize > 0.001) {
         col = floor(col * uSceneGrade.x + 0.5) / uSceneGrade.x;
     }

@@ -380,7 +380,7 @@ void theCatalogueFollowsTheShaders(const std::string& assetsRoot) {
 // family ungraded (grade::gateFor), so a style that stops reading one of these uniforms leaves its control dead.
 void everyShaderStyleReadsTheLookControls(const std::string& assetsRoot) {
     static const char* const kLook[] = {"uPalBase", "uPalRange",  "uPalLutMix", "uColorShift",  "uHueRange", "uSat", "uBright",
-                                        "uContrast", "uGamma", "uIntensity", "uTemperature", "uBloom"};
+                                        "uContrast", "uGamma", "uIntensity", "uTemperature"};
     // The shared grade packs these four controls; a style may still spell the legacy uniform itself.
     static const std::set<std::string> kPackedGrade = {"uBright", "uGamma", "uIntensity", "uTemperature"};
     AAssetManager assets{assetsRoot};
@@ -553,7 +553,6 @@ const std::vector<Carrier>& shaderCarriers() {
         {"gamma", {"uGamma", "uSceneGrade"}},
         {"intensity", {"uIntensity", "uSceneGrade"}},
         {"temperature", {"uTemperature", "uSceneGrade"}},
-        {"bloom", {"uBloom"}},
         {"posterize", {"uPosterize"}},
         {"duotone", {"uDuotone"}},
         {"solarize", {"uSolarize"}},
@@ -579,6 +578,8 @@ const std::set<std::string>& sharedStageFields() {
         "chromaAb", "vignette", "scanlines", "grain", "fisheye",
         // The screen effects (Effects › Stylise): the composite's frame stages, over every texture whatever its gate.
         "edgeGlow", "edgeHue", "halftone", "halftoneSize",
+        // Glow and the finishing controls: composite frame stages too.
+        "bloom", "exposure", "filmic", "sharpen",
         "trails", "trailLength", "trailZoom", "trailWarp",
         "flowEnabled", "flowStrength", "flowForce", "flowCurl", "liquidBorn", "liquidAge", "liquidSurface",
         "endlessZoom", "endlessZoomSpeed", "camFlat",
@@ -700,7 +701,7 @@ std::string readFile(const std::string& path) {
 // the geometry and stylize group, mirror, invert and the colour grade
 // (zoom and rotation with it) to the fluid family.
 bool compositeApplies(catalogue::Kind, const std::string& field) {
-    static const std::set<std::string> kGeo = {"warp",   "ripple", "kaleidoFolds", "tile",        "twist",    "bloom", "posterize",
+    static const std::set<std::string> kGeo = {"warp",   "ripple", "kaleidoFolds", "tile",        "twist",    "posterize",
                                                "driftX", "driftY", "sway",         "temperature", "solarize", "life"};
     static const std::set<std::string> kFluidOnly = {"mirror",   "invert",     "zoom",  "rotation",   "saturation", "brightness",
                                                      "intensity", "contrast", "gamma", "colorShift"};
@@ -780,7 +781,8 @@ void everyShownControlReachesItsStyle(const std::string& assetsRoot, const std::
         // The other direction of StyleBandReads.inc: a style it lists as reading no bass (or no treble) must not
         // reach a word that carries the band. The hidden row is only true if the style really is deaf to it.
         if (shader) {
-            for (const auto& [scope, field] : {std::pair{catalogue::Scope::BassBand, "bassGain"}, std::pair{catalogue::Scope::TrebleBand, "trebGain"}}) {
+            for (const auto& [scope, field] : {std::pair{catalogue::Scope::BassBand, "bassGain"}, std::pair{catalogue::Scope::TrebleBand, "trebGain"},
+                                             std::pair{catalogue::Scope::MidBand, "midGain"}}) {
                 if (!catalogue::reaches(scope, id) || catalogue::shows(scope, id)) continue;
                 std::string read;
                 for (const char* u : carrierOf(field)->anyOf) {

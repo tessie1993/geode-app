@@ -99,11 +99,6 @@ int ordinalOf(float value, int count) {
     return r >= 0.0f && r < static_cast<float>(count) ? static_cast<int>(r) : -1;
 }
 
-int wholeOf(float value, int fallback) {
-    if (!std::isfinite(value)) return fallback;
-    return static_cast<int>(std::clamp(std::round(value), -1.0e9f, 1.0e9f));
-}
-
 // The parsed text's slots: empty unless the text is a JSON array.
 std::vector<Value> slotsOf(std::string_view text) {
     const std::optional<Value> doc = json::parse(std::string(text));
@@ -373,105 +368,6 @@ std::string ModDocument::reactionsText() const {
     return text;
 }
 
-void ModDocument::setLfo(int slot, int field, float value) {
-    if (slot < 0 || slot >= LfoEngine::kSlots || field < 0 || field >= kLfoFieldCount) return;
-    LfoConfig& c = lfos[static_cast<size_t>(slot)];
-    switch (static_cast<LfoField>(field)) {
-        case LfoField::Enabled:
-            c.enabled = value > 0.5f;
-            break;
-        case LfoField::Source:
-            if (const int i = ordinalOf(value, modcatalog::kSourceCount); i >= 0) {
-                c.source = static_cast<ModSource>(i);
-                c.polarity = modtargets::naturalPolarity(c.source);
-            }
-            break;
-        case LfoField::Target:
-            if (const int i = ordinalOf(value, modtargets::kTargetCount); i >= 0) c.target = static_cast<LfoTarget>(i);
-            break;
-        case LfoField::Wave:
-            if (const int i = ordinalOf(value, modcatalog::kWaveCount); i >= 0) c.wave = static_cast<LfoWave>(i);
-            break;
-        case LfoField::RateSeconds:
-            if (std::isfinite(value)) c.rateSeconds = config::clampTo(config::Slot::lfo_rateSeconds, value);
-            break;
-        case LfoField::Depth:
-            if (std::isfinite(value)) c.depth = config::clampTo(config::Slot::lfo_depth, value);
-            break;
-        case LfoField::Polarity:
-            if (const int i = ordinalOf(value, modcatalog::kPolarityCount); i >= 0) c.polarity = static_cast<ModPolarity>(i);
-            break;
-        case LfoField::Curve:
-            if (const int i = ordinalOf(value, modcatalog::kCurveCount); i >= 0) c.curve = static_cast<ModCurve>(i);
-            break;
-        case LfoField::Beats:
-            c.beats = beatsOf(value);
-            break;
-        case LfoField::Knob:
-            c.knob = knobOf(wholeOf(value, 0));
-            break;
-        case LfoField::Moment:
-            c.moment = momentOf(wholeOf(value, -1));
-            break;
-    }
-}
-
-void ModDocument::setAdsr(int slot, int field, float value) {
-    if (slot < 0 || slot >= AdsrEngine::kCount || field < 0 || field > static_cast<int>(AdsrField::Target)) return;
-    AdsrConfig& c = adsrs[static_cast<size_t>(slot)];
-    const bool finite = std::isfinite(value);
-    switch (static_cast<AdsrField>(field)) {
-        case AdsrField::Enabled:
-            c.enabled = value > 0.5f;
-            break;
-        case AdsrField::Attack:
-            if (finite) c.attack = config::clampTo(config::Slot::adsr_attack, value);
-            break;
-        case AdsrField::Decay:
-            if (finite) c.decay = config::clampTo(config::Slot::adsr_decay, value);
-            break;
-        case AdsrField::Sustain:
-            if (finite) c.sustain = config::clampTo(config::Slot::adsr_sustain, value);
-            break;
-        case AdsrField::Release:
-            if (finite) c.release = config::clampTo(config::Slot::adsr_release, value);
-            break;
-        case AdsrField::Amount:
-            if (finite) c.amount = config::clampTo(config::Slot::adsr_amount, value);
-            break;
-        case AdsrField::Band:
-            if (const int i = ordinalOf(value, modcatalog::kBandCount); i >= 0) c.band = static_cast<EnvBand>(i);
-            break;
-        case AdsrField::GateThreshold:
-            if (finite) c.gateThreshold = config::clampTo(config::Slot::adsr_gateThreshold, value);
-            break;
-        case AdsrField::SustainTrack:
-            c.sustainTrack = value > 0.5f;
-            break;
-        case AdsrField::Retrigger:
-            c.retrigger = value > 0.5f;
-            break;
-        case AdsrField::Knob:
-            c.knob = knobOf(wholeOf(value, 0));
-            break;
-        case AdsrField::Moment:
-            c.moment = momentOf(wholeOf(value, -1));
-            break;
-        case AdsrField::Target: {
-            const int i = ordinalOf(value, modtargets::kTargetCount);
-            if (i <= 0) break;
-            const auto target = static_cast<LfoTarget>(i);
-            const auto at = std::find(c.targets.begin(), c.targets.end(), target);
-            if (at == c.targets.end()) {
-                c.targets.push_back(target);
-            } else {
-                c.targets.erase(at);
-            }
-            break;
-        }
-    }
-}
-
 void ModDocument::editReactions(const StyleDna& dna, int op, int a, int b, float value) {
     if (op < 0 || op >= kReactionEditCount) return;
     const auto edit = static_cast<ReactionEdit>(op);
@@ -501,48 +397,6 @@ void ModDocument::editReactions(const StyleDna& dna, int op, int a, int b, float
     hand.user = true;
 }
 
-int ModDocument::lfoValues(int slot, const std::string& styleId, float* out, int capacity) const {
-    if (slot < 0 || slot >= LfoEngine::kSlots) return 0;
-    const LfoConfig& c = lfos[static_cast<size_t>(slot)];
-    const bool reaches = c.target == LfoTarget::None || (modtargets::offeredTo(c.target, styleId, slot) && !modtargets::droppedByTier(c.target));
-    const std::array<float, kLfoValues> values{{
-        flagValue(c.enabled),
-        static_cast<float>(c.source),
-        static_cast<float>(c.target),
-        static_cast<float>(c.wave),
-        c.rateSeconds,
-        c.depth,
-        static_cast<float>(c.polarity),
-        static_cast<float>(c.curve),
-        c.beats,
-        static_cast<float>(c.knob),
-        static_cast<float>(c.moment),
-        flagValue(reaches),
-    }};
-    return copyOut(values.data(), kLfoValues, out, capacity);
-}
-
-int ModDocument::adsrValues(int slot, float* out, int capacity) const {
-    if (slot < 0 || slot >= AdsrEngine::kCount) return 0;
-    const AdsrConfig& c = adsrs[static_cast<size_t>(slot)];
-    std::vector<float> values{
-        flagValue(c.enabled),
-        c.attack,
-        c.decay,
-        c.sustain,
-        c.release,
-        c.amount,
-        static_cast<float>(c.band),
-        c.gateThreshold,
-        flagValue(c.sustainTrack),
-        flagValue(c.retrigger),
-        static_cast<float>(c.knob),
-        static_cast<float>(c.moment),
-    };
-    for (LfoTarget t : c.targets) values.push_back(static_cast<float>(t));
-    return copyOut(values.data(), static_cast<int>(values.size()), out, capacity);
-}
-
 int ModDocument::playingValues(const StyleDna& dna, const std::string& styleId, float* out, int capacity) const {
     RouteArray playing{};
     const int count = mergeHand(hand, dna, playing);
@@ -563,17 +417,6 @@ int ModDocument::targetsOffered(const std::string& styleId, int picker, int* out
     if (picker >= 0 && picker < LfoEngine::kSlots) offered.push_back(static_cast<int>(LfoTarget::None));
     for (int i = 1; i < modtargets::kTargetCount; ++i) {
         if (modtargets::offeredTo(static_cast<LfoTarget>(i), styleId, picker)) offered.push_back(i);
-    }
-    return copyOut(offered.data(), static_cast<int>(offered.size()), out, capacity);
-}
-
-int ModDocument::adsrTargetsOffered(int slot, const std::string& styleId, int* out, int capacity) const {
-    if (slot < 0 || slot >= AdsrEngine::kCount) return 0;
-    const AdsrConfig& c = adsrs[static_cast<size_t>(slot)];
-    std::vector<int> offered;
-    for (int i = 1; i < modtargets::kTargetCount; ++i) {
-        const auto t = static_cast<LfoTarget>(i);
-        if (modtargets::offered(t) && (moves(c, t) || modtargets::reaches(t, styleId))) offered.push_back(i);
     }
     return copyOut(offered.data(), static_cast<int>(offered.size()), out, capacity);
 }

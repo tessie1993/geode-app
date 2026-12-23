@@ -89,6 +89,8 @@ public:
     bool poll(Layer& out);
     // Latches the store's current layer; later sets never reach poll until unpin.
     void pin();
+    // Pins `layer` instead: an export making a recorded change again (output/Take).
+    void pin(const Layer& layer);
     // Follows the store again from its current value.
     void unpin();
     bool pinned() const { return pinned_; }

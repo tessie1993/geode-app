@@ -53,7 +53,7 @@ internal fun LibraryEmpty(
         modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 16.dp),
+            .padding(horizontal = ScreenMargin, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
@@ -108,7 +108,7 @@ internal fun LibraryEmpty(
 /**
  * [LibraryEmpty] wired to the app: Rescan re-asks MediaStore (and re-walks any chosen folders),
  * the folder button opens Settings › Library, and listening starts the capture the Player's quick
- * actions start (same permission and consent steps) and then opens Visuals, where the sound is.
+ * actions start (same permission and consent steps) and then opens Looks, where the sound is.
  */
 @Composable
 internal fun LibraryEmptyHost(
@@ -123,7 +123,7 @@ internal fun LibraryEmptyHost(
     val minTrackSeconds by libraryViewModel.minTrackSeconds.collectAsStateWithLifecycle()
     val micPermission =
         rememberPermissionRequest(android.Manifest.permission.RECORD_AUDIO) {
-            if (playerViewModel.setMicEnabled(true) == null) onOpenVisuals()
+            playerViewModel.setMicEnabled(true, onOpened = onOpenVisuals)
         }
     val capture = rememberExternalCaptureLauncher(playerViewModel, onStarted = onOpenVisuals)
     LibraryEmpty(
@@ -135,7 +135,7 @@ internal fun LibraryEmptyHost(
         onListenToMic = {
             // A mic that fails to open keeps the user here rather than on a visual with nothing to hear.
             if (playerViewModel.hasMicPermission()) {
-                if (playerViewModel.setMicEnabled(true) == null) onOpenVisuals()
+                playerViewModel.setMicEnabled(true, onOpened = onOpenVisuals)
             } else {
                 micPermission.request()
             }

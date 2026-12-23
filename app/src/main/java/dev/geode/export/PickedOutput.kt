@@ -24,6 +24,9 @@ internal class PickedOutput private constructor(
     val uri: Uri,
     private val staged: File?,
 ) {
+    /** Where the render's bytes are until [commit]: its staged file, or the document itself. */
+    val written: Uri get() = staged?.let(Uri::fromFile) ?: uri
+
     /** What the render writes into; null when it cannot be opened. */
     fun open(): ParcelFileDescriptor? =
         if (staged != null) {

@@ -64,6 +64,9 @@ SceneParams limitSwing(const SceneParams& p, const SceneParams& base) {
     const auto held = [](float v, float from, float swing) { return std::clamp(v, from - swing, from + swing); };
     out.edgeGlow = held(p.edgeGlow, base.edgeGlow, kMaxEdgeGlowSwing);
     out.halftone = held(p.halftone, base.halftone, kMaxHalftoneSwing);
+    out.exposure = held(p.exposure, base.exposure, kMaxExposureSwing);
+    out.filmic = held(p.filmic, base.filmic, kMaxFilmicSwing);
+    out.sharpen = held(p.sharpen, base.sharpen, kMaxSharpenSwing);
     return out;
 }
 

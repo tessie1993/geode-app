@@ -40,6 +40,8 @@ public:
         // Customize › Layers: the layer's own target, blended over the transition's result (zeroTex when none).
         GLuint texL = 0;
         GLuint flowTex = 0;
+        // Glow's blurred bright parts (viz/passes/BloomPass), zeroTex when none.
+        GLuint bloomTex = 0;
         float progress = 1.0f;
         float layerMix = 0.5f;
         int blendOrdinal = 0;
@@ -82,6 +84,8 @@ public:
     // width * height RGBA8 pixels, uploaded straight from the renderer's retained buffer, no copy.
     // width/height <= 0 or a short buffer is treated as a clear.
     void uploadUnderlay(const std::vector<uint8_t>& rgba, int width, int height, int blend, float amount);
+    // GL thread only: how the uploaded underlay blends, the texture left as it is; nothing without one.
+    void setUnderlayMix(int blend, float amount);
     void clearUnderlay();
     GLuint underlayTexOrZero() const { return underlayTex_.ok() ? underlayTex_.id() : zeroTex_.get(); }
     int underlayBlendMode() const { return underlayBlendMode_; }

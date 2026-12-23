@@ -25,7 +25,7 @@ import dev.geode.playback.ReplayGain
 
 private val SLEEP_TIMER_CHOICES = listOf(0, 15, 30, 45, 60)
 
-private val REPLAYGAIN_MODES =
+internal val REPLAYGAIN_MODES =
     listOf(
         ReplayGain.MODE_OFF to R.string.playback_replaygain_off,
         ReplayGain.MODE_TRACK to R.string.playback_replaygain_track,
@@ -260,15 +260,12 @@ private fun ResumeLongTracks(
     prefs: PlayerPrefs,
     onChange: (PlayerPrefs) -> Unit,
 ) {
-    Column {
-        PlaybackSwitchRow(stringResource(R.string.playback_resume_long_tracks), prefs.resumeLongTracks) {
-            onChange(prefs.copy(resumeLongTracks = it))
-        }
-        Text(
-            stringResource(R.string.playback_resume_long_tracks_explainer),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    PlaybackSwitchRow(
+        stringResource(R.string.playback_resume_long_tracks),
+        prefs.resumeLongTracks,
+        stringResource(R.string.playback_resume_long_tracks_explainer),
+    ) {
+        onChange(prefs.copy(resumeLongTracks = it))
     }
 }
 
@@ -320,14 +317,13 @@ private fun BitPerfectSettings(
 ) {
     if (!BitPerfectOutput.supported) return
     Column {
-        PlaybackSwitchRow(stringResource(R.string.playback_bit_perfect), prefs.bitPerfect) {
+        PlaybackSwitchRow(
+            stringResource(R.string.playback_bit_perfect),
+            prefs.bitPerfect,
+            stringResource(R.string.playback_bit_perfect_explainer),
+        ) {
             onChange(prefs.copy(bitPerfect = it))
         }
-        Text(
-            stringResource(R.string.playback_bit_perfect_explainer),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         // Said before it is switched on too, so nobody finds their EQ or crossfade gone and calls it a bug.
         Text(
             stringResource(R.string.playback_bit_perfect_paused),
@@ -343,15 +339,12 @@ private fun NativeOutputSettings(
     prefs: PlayerPrefs,
     onChange: (PlayerPrefs) -> Unit,
 ) {
-    Column {
-        PlaybackSwitchRow(stringResource(R.string.playback_native_output), prefs.nativeOutput) {
-            onChange(prefs.copy(nativeOutput = it))
-        }
-        Text(
-            stringResource(R.string.playback_native_output_explainer),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    PlaybackSwitchRow(
+        stringResource(R.string.playback_native_output),
+        prefs.nativeOutput,
+        stringResource(R.string.playback_native_output_explainer),
+    ) {
+        onChange(prefs.copy(nativeOutput = it))
     }
 }
 
@@ -359,10 +352,12 @@ private fun NativeOutputSettings(
 private fun PlaybackSwitchRow(
     label: String,
     checked: Boolean,
+    summary: String? = null,
     onChange: (Boolean) -> Unit,
 ) {
-    LabeledSwitch(
-        label,
+    SettingsSwitchRow(
+        title = label,
+        summary = summary,
         checked = checked,
         onCheckedChange = onChange,
     )

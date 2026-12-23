@@ -72,7 +72,7 @@ import dev.geode.ui.theme.floatingGlass
  *
  * It slides on the app's spatial spring ([LocalGeodeMotion]), which is a jump under reduced
  * motion, and fades on the effects spec, which stays. While it is open the options sheet fades out
- * under it (the caller's [hiddenUnderDropIn]), so only the visual shows through its glass.
+ * under it, so only the visual shows through its glass.
  */
 @Composable
 internal fun MacrosDrawer(

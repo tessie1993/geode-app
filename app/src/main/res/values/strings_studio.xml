@@ -7,13 +7,11 @@
 
     <!-- Studio › Render -->
     <string name="render_group_source">Source</string>
-    <string name="render_group_format">Format</string>
     <string name="render_destination">Made for</string>
     <string name="render_destination_custom">Custom</string>
     <string name="render_length_loop">Loop</string>
     <string name="render_pro_mark">" ♛"</string>
     <!-- The Render bar's summary: quality · frame rate · where it is saved. -->
-    <string name="render_summary">%1$s · %2$s · %3$s</string>
     <string name="render_keep_title">Add it to My videos?</string>
     <string name="render_keep_body">My videos lists the video with its song and look, so you can find it, play it and share it again.</string>
     <string name="render_keep_yes">Add</string>
@@ -25,10 +23,11 @@
     <string name="settings_keep_renders_never">Never, just the video</string>
 
     <!-- Studio › My videos -->
-    <string name="my_videos_empty">Nothing here yet. Render a video, or record one on Visuals.</string>
+    <string name="my_videos_empty">Nothing here yet. Render a video, or record one from the full-screen visual.</string>
     <string name="my_videos_deleted">Deleted %1$s</string>
     <string name="my_videos_undo">Undo</string>
     <string name="my_videos_play">Play</string>
+    <string name="my_videos_render_4k">Render in 4K</string>
     <string name="my_videos_share">Share</string>
     <string name="my_videos_delete">Delete</string>
     <string name="my_videos_thumbnail_unavailable">Video unavailable</string>

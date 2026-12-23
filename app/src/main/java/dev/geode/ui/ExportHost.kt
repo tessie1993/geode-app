@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.R
+import dev.geode.data.RenderPlay
 import dev.geode.export.ExportAspect
 import dev.geode.export.ExportCodec
 import dev.geode.export.TimeOfDayDrift
@@ -36,6 +37,9 @@ private val PendingExportSaver =
                     req.rangeStartMs,
                     req.rangeDurationMs,
                     req.codec.name,
+                    req.play.takePath,
+                    req.play.newSeed,
+                    req.play.song.orEmpty(),
                 )
             }
         },
@@ -50,6 +54,7 @@ private val PendingExportSaver =
                     rangeStartMs = saved[5] as Long,
                     rangeDurationMs = saved[6] as Long,
                     codec = ExportCodec.valueOf(saved[7] as String),
+                    play = RenderPlay(saved[8] as String, saved[9] as Boolean, (saved[10] as String).ifEmpty { null }),
                 )
             }
         },
@@ -204,7 +209,7 @@ internal fun rememberVisualizerExport(
         viewModel.startExport(
             req.aspect,
             req.fps,
-            visualizerView.stage.exportSceneFactory(req.sceneId),
+            visualizerView.stage.exportSceneFactory(req.sceneId, req.play),
             destination = dest,
             range = req.range,
             codec = req.codec,

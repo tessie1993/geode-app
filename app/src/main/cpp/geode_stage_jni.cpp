@@ -80,9 +80,14 @@ Java_dev_geode_engine_bridge_StageNative_stageResume(JNIEnv*, jobject, jlong sta
     geode_stage_resume(stageOf(stage));
 }
 
-JNIEXPORT void JNICALL
+JNIEXPORT jlong JNICALL
 Java_dev_geode_engine_bridge_StageNative_stageRedraw(JNIEnv*, jobject, jlong stage) {
-    geode_stage_redraw(stageOf(stage));
+    return static_cast<jlong>(geode_stage_redraw(stageOf(stage)));
+}
+
+JNIEXPORT jlong JNICALL
+Java_dev_geode_engine_bridge_StageNative_stageRedrawnSequence(JNIEnv*, jobject, jlong stage) {
+    return static_cast<jlong>(geode_stage_redrawn_sequence(stageOf(stage)));
 }
 
 JNIEXPORT void JNICALL
@@ -153,6 +158,11 @@ Java_dev_geode_engine_bridge_StageNative_stageSetUnderlay(JNIEnv* env, jobject, 
     geode_viz_set_underlay_rgba(viz, fits ? reinterpret_cast<const uint32_t*>(data) : nullptr, fits ? width : 0, fits ? height : 0,
                                 blend, amount);
     if (data) env->ReleaseIntArrayElements(pixels, data, JNI_ABORT);
+}
+
+JNIEXPORT void JNICALL
+Java_dev_geode_engine_bridge_StageNative_stageSetUnderlayMix(JNIEnv*, jobject, jlong stage, jint blend, jfloat amount) {
+    geode_viz_set_underlay_mix(StageViz(stage), blend, amount);
 }
 
 JNIEXPORT void JNICALL

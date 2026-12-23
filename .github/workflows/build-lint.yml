@@ -63,11 +63,13 @@ jobs:
       - name: Native host tests under ThreadSanitizer, and the sound golden
         run: bash tools/host-tests.sh tsan golden
 
-      # Pull requests and manual runs read the shared cache but never replace it.
+      # Pull requests and manual runs read the shared cache but never replace it. The run on a merge to
+      # main saves it: only this job downloads the unit-test, lint and detekt libraries, and a pull
+      # request that has to fetch them again goes red when Maven Central answers 429.
       - name: Set up the Android build
         uses: ./.github/actions/android-build-setup
         with:
-          gradle-cache-read-only: true
+          gradle-cache-read-only: ${{ github.event_name != 'push' }}
           ccache: true
 
       - name: Assemble debug APK
@@ -115,12 +117,14 @@ jobs:
       # The Data safety form declares no analytics, ads or crash reporting. This reads what Gradle
       # resolves for the release build. Firebase by product: Cast's own logging (datatransport) brings
       # firebase-encoders, which only serialises its anonymous log records and opens no connection.
+      # firebase-auth is allowed since the optional sign-in (app/.../account): it is no analytics, and it
+      # brings App Check's interfaces (firebase-appcheck-interop), not App Check itself.
       - name: No analytics, ads or crash-reporting SDK in the release build
         if: success() || failure()
         run: |
           set -euo pipefail
           deps=$(./gradlew :app:dependencies --configuration releaseRuntimeClasspath --no-daemon -q)
-          banned='firebase-(analytics|crashlytics|messaging|perf|config|installations|auth|firestore|database|storage|appcheck|inappmessaging|dynamic-links|ml)|play-services-ads|play-services-measurement|play-services-analytics|crashlytics|sentry|bugsnag|appsflyer|adjust|amplitude|mixpanel'
+          banned='firebase-(analytics|crashlytics|messaging|perf|config|installations|firestore|database|storage|appcheck(-playintegrity|-debug)?:|inappmessaging|dynamic-links|ml)|play-services-ads|play-services-measurement|play-services-analytics|crashlytics|sentry|bugsnag|appsflyer|adjust|amplitude|mixpanel'
           if echo "$deps" | grep -iE "$banned"; then
             echo "::error::An analytics, ads or crash-reporting SDK is in the release build; the Data safety form declares none."; exit 1
           fi

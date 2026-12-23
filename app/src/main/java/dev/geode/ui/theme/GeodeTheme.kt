@@ -8,18 +8,23 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.sp
+import dev.geode.R
 import dev.geode.ui.ColorDerive
 
 /**
  * The colour scheme, built from [GeodeColors].
  *
  * [accentSource] is the current visual's main colour; the primary colours are derived from it
- * through [VisualAccent] (its hue, lifted until it reads on black). Null, the default, keeps the
- * theme's own #9CC7FF family exactly as it was, so nothing changes on screen until a caller feeds
- * the visual's colour in. [accentIntensity] scales the accent's saturation (the Look setting);
- * [fontColorOverride] is the user's chosen text colour, applied only where it stays readable on
- * the canvas.
+ * through [VisualAccent] (its hue, lifted until it reads on black), and the grounds, raised surfaces
+ * and quiet text take a trace of colour from it too ([GroundTint]), so the whole screen belongs to
+ * the visual. Null keeps the theme's own #9CC7FF family. [accentIntensity] scales the accent's
+ * saturation (the Look setting); [fontColorOverride] is the user's chosen text colour, applied only
+ * where it stays readable on the canvas.
  */
 fun geodeColorScheme(
     accentIntensity: Float = 1f,
@@ -30,6 +35,7 @@ fun geodeColorScheme(
     // Intensity first, then the rule, so a fully saturated Look setting cannot push the accent
     // back under the contrast floor.
     val accent = accentSource?.let { VisualAccent.from(it.intensity()) }
+    val ground = GroundTint.from(accent ?: GeodeColors.Primary)
     val base =
         darkColorScheme(
             primary = accent ?: GeodeColors.Primary.intensity(),
@@ -38,25 +44,25 @@ fun geodeColorScheme(
             onPrimaryContainer = accent?.let(VisualAccent::onContainer) ?: GeodeColors.OnPrimaryContainer,
             secondary = GeodeColors.Secondary,
             onSecondary = GeodeColors.OnSecondary,
-            secondaryContainer = GeodeColors.SecondaryContainer,
+            secondaryContainer = ground.raisedHigh,
             onSecondaryContainer = GeodeColors.OnSecondaryContainer,
             tertiary = GeodeColors.Tertiary.intensity(),
             onTertiary = GeodeColors.OnTertiary,
-            background = GeodeColors.Canvas,
+            background = ground.ground,
             onBackground = GeodeColors.OnCanvas,
-            surface = GeodeColors.Surface,
+            surface = ground.ground,
             onSurface = GeodeColors.OnSurface,
-            surfaceVariant = GeodeColors.SurfaceContainerHigh,
-            onSurfaceVariant = GeodeColors.OnSurfaceVariant,
-            surfaceContainerLowest = GeodeColors.CanvasRaised,
-            surfaceContainerLow = GeodeColors.SurfaceContainerLow,
-            surfaceContainer = GeodeColors.SurfaceContainer,
-            surfaceContainerHigh = GeodeColors.SurfaceContainerHigh,
-            surfaceContainerHighest = GeodeColors.SurfaceContainerHighest,
-            surfaceBright = GeodeColors.SurfaceContainerHighest,
-            surfaceDim = GeodeColors.Canvas,
+            surfaceVariant = ground.raised,
+            onSurfaceVariant = ground.quietText,
+            surfaceContainerLowest = ground.deep,
+            surfaceContainerLow = ground.raisedLow,
+            surfaceContainer = ground.raised,
+            surfaceContainerHigh = ground.raised,
+            surfaceContainerHighest = ground.raisedHigh,
+            surfaceBright = ground.raisedHigh,
+            surfaceDim = ground.deep,
             outline = GeodeColors.Outline,
-            outlineVariant = GeodeColors.OutlineVariant,
+            outlineVariant = ground.line,
             error = GeodeColors.Error,
             onError = GeodeColors.OnError,
             errorContainer = GeodeColors.ErrorContainer,
@@ -82,8 +88,8 @@ internal fun secondaryTextFor(font: Color): Color {
     var alpha = SECONDARY_TEXT_ALPHA
     while (alpha < 1f) {
         val dimmed = font.copy(alpha = alpha)
-        val blended = dimmed.compositeOver(GeodeColors.Canvas)
-        if (contrastRatio(blended, GeodeColors.Canvas) >= GeodeContrast.BODY_MIN) return dimmed
+        val blended = dimmed.compositeOver(GeodeColors.LightestGround)
+        if (contrastRatio(blended, GeodeColors.LightestGround) >= GeodeContrast.BODY_MIN) return dimmed
         alpha += 0.04f
     }
     return font
@@ -91,44 +97,59 @@ internal fun secondaryTextFor(font: Color): Color {
 
 private const val SECONDARY_TEXT_ALPHA = 0.78f
 
-/** Whether [color] meets the body-text contrast minimum against the black canvas. */
-fun isReadableOnCanvas(color: Color): Boolean = contrastRatio(color, GeodeColors.Canvas) >= GeodeContrast.BODY_MIN
+/** Whether [color] meets the body-text contrast minimum on every ground a screen draws. */
+fun isReadableOnCanvas(color: Color): Boolean = contrastRatio(color, GeodeColors.LightestGround) >= GeodeContrast.BODY_MIN
+
+/** The app's one typeface, bundled so it reads the same on every phone; a letter it lacks falls back to the system's. */
+internal val AppFont =
+    FontFamily(
+        Font(R.font.barlow_semi_condensed_regular, FontWeight.Normal),
+        Font(R.font.barlow_semi_condensed_medium, FontWeight.Medium),
+        Font(R.font.barlow_semi_condensed_semibold, FontWeight.SemiBold),
+        Font(R.font.barlow_semi_condensed_bold, FontWeight.Bold),
+    )
+
+/** Figures of one width, for times and values that change in place. */
+internal const val TABULAR_FIGURES = "tnum"
 
 /**
- * The Material 3 type scale on the system sans, scaled by the user's text-size setting.
+ * The type scale on [AppFont], scaled by the user's text-size setting. It is a condensed face, so each
+ * step is set a little larger than Material's: big bold headings, and small text no smaller than 13 sp.
  *
- * The scale itself is Material's; the app only multiplies it, so system font and OEM font
- * choices carry through. Every sp of a style is scaled (size, line height, letter spacing), as
- * Android's own font scale does, so the setting acts as the app's font scale. Scaling the type
- * rather than `LocalDensity` is what lets it reach every Dialog and Popup: their windows take a
- * fresh density from the context, but they inherit the theme.
+ * Every sp of a style is scaled (size, line height, letter spacing), as Android's own font scale
+ * does, so the setting acts as the app's font scale. Scaling the type rather than `LocalDensity` is
+ * what lets it reach every Dialog and Popup: their windows take a fresh density from the context,
+ * but they inherit the theme.
  */
 fun geodeTypography(textScale: Float = 1f): Typography {
-    val base = Typography()
-    if (textScale == 1f) return base
-
-    fun TextStyle.scaled(): TextStyle =
-        copy(
-            fontSize = fontSize.scaledBy(textScale),
-            lineHeight = lineHeight.scaledBy(textScale),
-            letterSpacing = letterSpacing.scaledBy(textScale),
-        )
+    fun style(
+        size: Float,
+        line: Float,
+        weight: FontWeight,
+        tracking: Float = 0f,
+    ) = TextStyle(
+        fontFamily = AppFont,
+        fontWeight = weight,
+        fontSize = size.sp.scaledBy(textScale),
+        lineHeight = line.sp.scaledBy(textScale),
+        letterSpacing = tracking.sp.scaledBy(textScale),
+    )
     return Typography(
-        displayLarge = base.displayLarge.scaled(),
-        displayMedium = base.displayMedium.scaled(),
-        displaySmall = base.displaySmall.scaled(),
-        headlineLarge = base.headlineLarge.scaled(),
-        headlineMedium = base.headlineMedium.scaled(),
-        headlineSmall = base.headlineSmall.scaled(),
-        titleLarge = base.titleLarge.scaled(),
-        titleMedium = base.titleMedium.scaled(),
-        titleSmall = base.titleSmall.scaled(),
-        bodyLarge = base.bodyLarge.scaled(),
-        bodyMedium = base.bodyMedium.scaled(),
-        bodySmall = base.bodySmall.scaled(),
-        labelLarge = base.labelLarge.scaled(),
-        labelMedium = base.labelMedium.scaled(),
-        labelSmall = base.labelSmall.scaled(),
+        displayLarge = style(56f, 60f, FontWeight.Bold, -0.8f),
+        displayMedium = style(48f, 52f, FontWeight.Bold, -0.7f),
+        displaySmall = style(42f, 44f, FontWeight.Bold, -0.6f),
+        headlineLarge = style(34f, 40f, FontWeight.Bold, -0.3f),
+        headlineMedium = style(28f, 34f, FontWeight.Bold, -0.2f),
+        headlineSmall = style(24f, 30f, FontWeight.Bold),
+        titleLarge = style(20f, 26f, FontWeight.SemiBold),
+        titleMedium = style(18f, 24f, FontWeight.SemiBold),
+        titleSmall = style(17f, 22f, FontWeight.SemiBold),
+        bodyLarge = style(17f, 24f, FontWeight.Normal),
+        bodyMedium = style(16f, 22f, FontWeight.Normal),
+        bodySmall = style(15f, 20f, FontWeight.Normal),
+        labelLarge = style(16f, 20f, FontWeight.Medium),
+        labelMedium = style(14f, 18f, FontWeight.Medium),
+        labelSmall = style(13f, 16f, FontWeight.Medium),
     )
 }
 
@@ -139,6 +160,9 @@ private fun TextUnit.scaledBy(factor: Float): TextUnit = if (isSp) this * factor
  * read `LocalDensity.fontScale`: the app's font scale is that times this.
  */
 val LocalTextScale = compositionLocalOf { 1f }
+
+/** What the theme's accent is made from before the intensity setting, so a preview can apply another intensity. */
+val LocalAccentSource = compositionLocalOf<Color?> { null }
 
 /**
  * [color]'s contrast against the worst the glass can put behind it ([GeodeGlass.WorstBackdrop]:

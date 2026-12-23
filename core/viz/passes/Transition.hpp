@@ -52,6 +52,7 @@ inline constexpr int kFlow = 2;
 inline constexpr int kNoise = 4;
 inline constexpr int kUnderlay = 5;
 inline constexpr int kTexL = 6;
+inline constexpr int kBloom = 3;
 }  // namespace composite_unit
 
 // The base composite program plus an LRU of four spliced variants.

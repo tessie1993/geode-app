@@ -74,7 +74,6 @@ void thresholds() {
         {"births", composite::kBirths, [](composite::Look& l, bool on) { l.life = on ? 0.01f : 0.0f; }},
         {"drift", composite::kDrift, [](composite::Look& l, bool on) { l.driftX = on ? 0.0011f : 0.001f; }},
         {"tile", composite::kTile, [](composite::Look& l, bool on) { l.tile = on ? 1.02f : 1.01f; }},
-        {"bloom", composite::kBloom, [](composite::Look& l, bool on) { l.bloom = on ? 0.0011f : 0.001f; }},
         {"posterize", composite::kPosterize, [](composite::Look& l, bool on) { l.posterize = on ? 0.0011f : 0.001f; }},
         {"hue", composite::kHue, [](composite::Look& l, bool on) { l.hue = on ? 0.00011f : 0.0001f; }},
         {"saturation", composite::kSaturation, [](composite::Look& l, bool on) { l.saturation = on ? 1.00011f : 1.00005f; }},
@@ -184,7 +183,7 @@ void frame() {
     l.camFlat = {0.0f, 0.0f, 0.0f, 0.5f};
     l.camTilt = {0.3f, 0.4f};
     const composite::FrameTerms t = composite::frameTerms(l);
-    check(near(t.geo[0], 6.2831853f / 6.0f) && near(t.geo[1], 1.0f) && near(t.geo[2], 0.03f) && near(t.geo[3], 0.06f), "geometry terms");
+    check(near(t.geo[0], 6.2831853f / 6.0f) && near(t.geo[1], 1.0f) && near(t.geo[2], 0.25f) && near(t.geo[3], 0.075f), "geometry terms");
     check(near(t.geo2[0], 1.0f) && near(t.geo2[1], -1.0f) && near(t.geo2[3], 1.5f), "drift and twist exponent");
     check(near(t.shade[0], 3.0f) && near(t.shade[1], 0.5f) && near(t.shade[2], 0.12f) && near(t.shade[3], 0.25f), "shading terms");
     check(near(t.hueCS[0], std::cos(0.25f * 6.2831f)) && near(t.hueCS[1], std::sin(0.25f * 6.2831f)), "hue's cos and sin");
@@ -256,17 +255,39 @@ void screenEffects() {
           "an unknown output height or ratio still gives finite rows");
 }
 
+// Glow and the finishing controls: frame stages too.
+void finishing() {
+    check((frameOf([](composite::Look& l) { l.bloom = 0.0011f; }) == composite::kGlowLift), "glow with no blurred picture lifts in place");
+    check((frameOf([](composite::Look& l) { l.bloom = 0.5f; l.glowReady = true; }) == composite::kGlow), "glow adds the blurred picture");
+    check(frameOf([](composite::Look& l) { l.bloom = 0.001f; l.glowReady = true; }) == 0, "glow at 0.001 is off");
+    check(frameOf([](composite::Look& l) { l.sharpen = 0.5f; }) == composite::kSharpen, "sharpen");
+    check(frameOf([](composite::Look& l) { l.exposure = -0.5f; }) == composite::kTone, "exposure down runs the tone stage");
+    check(frameOf([](composite::Look& l) { l.filmic = 0.5f; }) == composite::kTone, "filmic runs the tone stage");
+    composite::Look l;
+    l.exposure = -1.0f;
+    l.filmic = 2.0f;
+    l.ratio = 0.5f;
+    const composite::FrameTerms t = composite::frameTerms(l);
+    check(near(t.screen[composite::kScreenTone][0], 0.5f) && near(t.screen[composite::kScreenTone][1], 1.0f),
+          "exposure is a gain in stops, filmic held to 0..1");
+    check(near(t.screen[composite::kScreenSharp][0], composite::kSharpenReach / 0.5f), "sharpen's taps are square");
+    composite::Source s;
+    s.fx.sharpen = 1.0f;
+    s.extraEffects = false;
+    check(composite::describe(s).frame.frameFlags == 0, "extra effects off: no sharpen");
+}
+
 // The rows for a few looks, as text: core/tests/screen_terms.txt holds them, and glslcheck's own copy of screenTerms
 // (tools/glslcheck/check.mjs) is held to that file, so the two cannot drift.
 std::string screenTermsText() {
     struct Case {
-        float edgeGlow, edgeHue, halftone, halftoneSize, outputHeight, ratio;
+        float edgeGlow, edgeHue, halftone, halftoneSize, outputHeight, ratio, exposure, filmic, sharpen;
     };
-    const Case cases[] = {{0.0f, 0.0f, 0.0f, 0.5f, 2400.0f, 0.45f},
-                          {0.5f, 0.25f, 0.75f, 0.5f, 2400.0f, 0.45f},
-                          {1.0f, 0.5f, 1.0f, 1.0f, 320.0f, 0.5625f},
-                          {0.3f, 0.9f, 0.2f, 0.0f, 1080.0f, 1.7778f}};
-    std::string out = "screen|1\n";
+    const Case cases[] = {{0.0f, 0.0f, 0.0f, 0.5f, 2400.0f, 0.45f, 0.0f, 0.0f, 0.0f},
+                          {0.5f, 0.25f, 0.75f, 0.5f, 2400.0f, 0.45f, 0.5f, 0.5f, 0.5f},
+                          {1.0f, 0.5f, 1.0f, 1.0f, 320.0f, 0.5625f, -1.0f, 1.0f, 1.0f},
+                          {0.3f, 0.9f, 0.2f, 0.0f, 1080.0f, 1.7778f, -0.25f, 0.0f, 0.3f}};
+    std::string out = "screen|2\n";
     char line[512];
     for (const Case& c : cases) {
         composite::Look l;
@@ -276,9 +297,12 @@ std::string screenTermsText() {
         l.halftoneSize = c.halftoneSize;
         l.outputHeight = c.outputHeight;
         l.ratio = c.ratio;
+        l.exposure = c.exposure;
+        l.filmic = c.filmic;
+        l.sharpen = c.sharpen;
         const composite::FrameTerms t = composite::frameTerms(l);
-        std::snprintf(line, sizeof line, "in|%g|%g|%g|%g|%g|%g|flags|%d\n", c.edgeGlow, c.edgeHue, c.halftone, c.halftoneSize, c.outputHeight,
-                      c.ratio, t.frameFlags);
+        std::snprintf(line, sizeof line, "in|%g|%g|%g|%g|%g|%g|%g|%g|%g|flags|%d\n", c.edgeGlow, c.edgeHue, c.halftone, c.halftoneSize,
+                      c.outputHeight, c.ratio, c.exposure, c.filmic, c.sharpen, t.frameFlags);
         out += line;
         for (const auto& row : t.screen) {
             std::snprintf(line, sizeof line, "row|%.6g|%.6g|%.6g|%.6g\n", row[0], row[1], row[2], row[3]);
@@ -307,6 +331,11 @@ void theShaderAgrees() {
     const auto has = [&](const std::string& line) { return glsl.find(line) != std::string::npos; };
     check(has("const int kEdgeGlow = " + std::to_string(composite::kEdgeGlow) + ";"), "the shader's kEdgeGlow");
     check(has("const int kHalftone = " + std::to_string(composite::kHalftone) + ";"), "the shader's kHalftone");
+    check(has("const int kSharpen = " + std::to_string(composite::kSharpen) + ";") &&
+              has("const int kTone = " + std::to_string(composite::kTone) + ";") &&
+              has("const int kGlow = " + std::to_string(composite::kGlow) + ";") &&
+              has("const int kGlowLift = " + std::to_string(composite::kGlowLift) + ";"),
+          "the shader's finishing flags");
     check(has("uniform vec4 uPostScreen[" + std::to_string(composite::kScreenRows) + "];"), "the shader's uPostScreen rows");
     check(has("if (on(uFxFrame, kEdgeGlow))") && has("if (on(uFxFrame, kHalftone))"), "each stage behind its flag");
     // The dot grid is the screen's: built from gl_FragCoord, never from a texture's sample uv (which a Slide, a Zoom,
@@ -383,6 +412,7 @@ int main(int argc, char** argv) {
     }
     neutral();
     thresholds();
+    finishing();
     gates();
     camera();
     rotation();

@@ -1,5 +1,9 @@
 #include "viz/modulation/ModCatalog.hpp"
 
+#include <initializer_list>
+#include <array>
+
+#include "viz/modulation/ModMatrix.hpp"
 #include <array>
 
 #include "viz/modulation/ModTargets.hpp"
@@ -94,6 +98,43 @@ void configRange(std::string& out, const char* name, config::Slot slot) {
     rangeRow(out, name, s.defaultValue, s.min, s.max);
 }
 
+// The modulation matrix's counts, choices and slider reaches (viz/modulation/ModMatrix). The names are the ones a
+// saved matrix carries (ModMatrixDocument).
+void matrixRows(std::string& out) {
+    namespace mm = geode::viz::modmatrix;
+    countRow(out, "lfos", mm::kLfos);
+    countRow(out, "envs", mm::kEnvs);
+    countRow(out, "matrixRows", mm::kRows);
+    countRow(out, "shapePoints", mm::kMaxPoints);
+    const auto choices = [&out](const char* kind, std::initializer_list<std::array<const char*, 2>> words) {
+        int i = 0;
+        for (const auto& w : words) out += row(kind, i++, w[0], w[1]) + "\n";
+    };
+    choices("lfoKind", {{"SHAPE", "Shape"}, {"SAMPLE_HOLD", "Sample & hold"}, {"RANDOM_SMOOTH", "Smooth random"},
+                        {"LORENZ", "Lorenz chaos"}, {"ROSSLER", "R\xc3\xb6ssler chaos"}});
+    choices("lfoMode", {{"FREE", "Free"}, {"RETRIG", "Retrigger"}, {"ONE_SHOT", "One shot"}});
+    choices("lfoFeel", {{"STRAIGHT", "Straight"}, {"TRIPLET", "Triplet"}, {"DOTTED", "Dotted"}});
+    choices("lfoShape", {{"TRIANGLE", "Triangle"}, {"SINE", "Sine"}, {"SAW_DOWN", "Saw down"}, {"SAW_UP", "Saw up"},
+                         {"SQUARE", "Square"}, {"EXP_DOWN", "Exponential"}});
+    const mm::LfoConfig lfo{};
+    const mm::EnvConfig env{};
+    const auto range = [&out](const char* name, float def, mm::Range r) { rangeRow(out, name, def, r.min, r.max); };
+    range("matrix.hz", lfo.hz, mm::kHzRange);
+    range("matrix.beats", lfo.beats, mm::kBeatsRange);
+    range("matrix.phase", lfo.phase, mm::kUnitRange);
+    range("matrix.delay", lfo.delay, mm::kDelayRange);
+    range("matrix.rise", lfo.rise, mm::kDelayRange);
+    range("matrix.smooth", lfo.smooth, mm::kSmoothRange);
+    range("matrix.attack", env.attack, mm::kStageRange);
+    range("matrix.hold", env.hold, mm::kStageRange);
+    range("matrix.decay", env.decay, mm::kStageRange);
+    range("matrix.sustain", env.sustain, mm::kUnitRange);
+    range("matrix.release", env.release, mm::kReleaseRange);
+    range("matrix.curve", 0.0f, mm::kBendRange);
+    range("matrix.threshold", env.threshold, mm::kThresholdRange);
+    range("matrix.amount", 0.5f, mm::kAmountRange);
+}
+
 std::string build() {
     std::string out = "catalog|" + std::to_string(kTextVersion) + "\n";
     countRow(out, "waves", LfoEngine::kSlots);
@@ -154,6 +195,7 @@ std::string build() {
         const Words& w = kMoments[static_cast<size_t>(i)];
         out += row("moment", i, w.name, w.label) + "\n";
     }
+    matrixRows(out);
     return out;
 }
 

@@ -460,7 +460,7 @@ const COMPOSITE_VALUES = {
   uPostShade: [24, 1, 0, 1], uPostHueCS: [1, 0], uPostLens: [0, 0, 0, 0], uPostLens2: [0, 0, 37 * 1.2, 37 * 3],
   uPostBirths: [0, 0, 0, 0], uPostScreen: [0, 0, 0, 0],
 };
-const COMPOSITE_TEXTURES = { uTexA: 'scene', uTexB: 'outgoing', uTexL: 'layer', uNoise: 'dither', uFlow: 'zero', uUnderlay: 'zero' };
+const COMPOSITE_TEXTURES = { uTexA: 'scene', uTexB: 'outgoing', uTexL: 'layer', uNoise: 'dither', uFlow: 'zero', uUnderlay: 'zero', uBloomTex: 'zero' };
 // TransitionStyle's ordinals (VisualSafety.hpp) and TransitionCatalog::kStyleLibrary.
 const TRANSITION_STYLES = { fade: 1, melt: 2, slide: 3, zoom: 4 };
 const STYLE_LIBRARY = 5;
@@ -480,6 +480,7 @@ function screenConstants() {
   };
   return {
     edgeGlow: int('kEdgeGlow'), halftone: int('kHalftone'), rows: int('kScreenRows'),
+    sharpen: int('kSharpen'), tone: int('kTone'), sharpReach: float('kSharpenReach'),
     reach: float('kEdgeReach'), fine: float('kDotsFine'), coarse: float('kDotsCoarse'), angle: float('kDotAngle'),
   };
 }
@@ -488,8 +489,8 @@ function screenConstants() {
 function screenTerms(fx, height, ratio) {
   const K = screenConstants();
   const clamp01 = (v) => Math.min(Math.max(v, 0), 1);
-  const look = { edgeGlow: 0, edgeHue: 0, halftone: 0, halftoneSize: 0.5, ...fx };
-  for (const k of Object.keys(fx)) if (!['edgeGlow', 'edgeHue', 'halftone', 'halftoneSize'].includes(k)) throw new Error(`--fx: no such screen effect param ${k}`);
+  const look = { edgeGlow: 0, edgeHue: 0, halftone: 0, halftoneSize: 0.5, exposure: 0, filmic: 0, sharpen: 0, ...fx };
+  for (const k of Object.keys(fx)) if (!['edgeGlow', 'edgeHue', 'halftone', 'halftoneSize', 'exposure', 'filmic', 'sharpen'].includes(k)) throw new Error(`--fx: no such screen effect param ${k}`);
   const f32 = Math.fround;
   const hue = f32(look.edgeHue * 6.2831855);
   const r = ratio > 0 ? ratio : 1;
@@ -501,22 +502,26 @@ function screenTerms(fx, height, ratio) {
     Math.cos(hue), Math.sin(hue), 0, 0,
     c, s, -s, c,
     1 / pixel, clamp01(look.halftone), 0, 0,
+    2 ** look.exposure, clamp01(look.filmic), clamp01(look.sharpen), 0,
+    K.sharpReach / r, K.sharpReach, 0, 0,
   ];
   if (rows.length !== K.rows * 4) throw new Error(`screenTerms: ${rows.length / 4} rows, CompositeTerms.hpp has ${K.rows}`);
-  const flags = (look.edgeGlow > 0.001 ? K.edgeGlow : 0) | (look.halftone > 0.001 ? K.halftone : 0);
+  const flags = (look.edgeGlow > 0.001 ? K.edgeGlow : 0) | (look.halftone > 0.001 ? K.halftone : 0)
+    | (look.sharpen > 0.001 ? K.sharpen : 0) | (look.exposure !== 0 || look.filmic > 0.001 ? K.tone : 0);
   return { rows, flags };
 }
 
 // This copy of screenTerms against core/tests/screen_terms.txt, which composite_terms_test holds to the C++.
 function checkScreenTerms() {
   const lines = fs.readFileSync(path.join(ROOT, 'core', 'tests', 'screen_terms.txt'), 'utf8').trim().split('\n');
-  if (lines[0] !== 'screen|1') throw new Error('core/tests/screen_terms.txt: unknown version');
-  for (let i = 1; i < lines.length; i += 5) {
+  if (lines[0] !== 'screen|2') throw new Error('core/tests/screen_terms.txt: unknown version');
+  const rowCount = screenConstants().rows;
+  for (let i = 1; i < lines.length; i += 1 + rowCount) {
     const f = lines[i].split('|');
-    const [edgeGlow, edgeHue, halftone, halftoneSize, height, ratio] = f.slice(1, 7).map(Number);
-    const t = screenTerms({ edgeGlow, edgeHue, halftone, halftoneSize }, height, ratio);
-    if (t.flags !== Number(f[8])) throw new Error(`screenTerms flags differ from core/tests/screen_terms.txt (${lines[i]})`);
-    for (let row = 0; row < 4; row++) {
+    const [edgeGlow, edgeHue, halftone, halftoneSize, height, ratio, exposure, filmic, sharpen] = f.slice(1, 10).map(Number);
+    const t = screenTerms({ edgeGlow, edgeHue, halftone, halftoneSize, exposure, filmic, sharpen }, height, ratio);
+    if (t.flags !== Number(f[11])) throw new Error(`screenTerms flags differ from core/tests/screen_terms.txt (${lines[i]})`);
+    for (let row = 0; row < rowCount; row++) {
       const want = lines[i + 1 + row].split('|').slice(1).map(Number);
       for (let k = 0; k < 4; k++) {
         const got = t.rows[row * 4 + k];
@@ -610,11 +615,14 @@ async function flashCheck(args, registry) {
     return Number(m[1]);
   };
   const depth = constant('kMaxFlashDepth');
-  const swing = { edgeGlow: constant('kMaxEdgeGlowSwing'), halftone: constant('kMaxHalftoneSwing') };
+  const swing = { edgeGlow: constant('kMaxEdgeGlowSwing'), halftone: constant('kMaxHalftoneSwing'),
+    exposure: constant('kMaxExposureSwing'), filmic: constant('kMaxFilmicSwing'), sharpen: constant('kMaxSharpenSwing') };
   const cases = [
     ['edgeGlow', 0, swing.edgeGlow, true], ['edgeGlow', 1, 1 - swing.edgeGlow, true], ['edgeGlow', 0, 0.7, false], ['edgeGlow', 0, 1, false],
     ['halftone', 0, swing.halftone, true], ['halftone', 1, 1 - swing.halftone, true], ['halftone', 0, 0.5, true],
     ['halftone', 0.5, 1, true], ['halftone', 0, 1, false],
+    ['exposure', 0, swing.exposure, true], ['exposure', 0, -swing.exposure, true], ['filmic', 0, swing.filmic, true],
+    ['filmic', 1 - swing.filmic, 1, true], ['filmic', 0, 1, false], ['sharpen', 0, swing.sharpen, true], ['sharpen', 1 - swing.sharpen, 1, true],
   ];
   // --fx holds the details for every case (halftoneSize=0, the finest screen; edgeHue=0.5).
   const extra = Object.fromEntries(args.fx.map((kv) => { const [k, v] = kv.split('='); return [k, Number(v)]; }));
@@ -651,7 +659,7 @@ async function flashCheck(args, registry) {
   } finally {
     await browser.close();
   }
-  console.log(`flash depth ${(100 * depth).toFixed(0)}% of linear luminance; swings: edge glow ${swing.edgeGlow}, halftone ${swing.halftone}` +
+  console.log(`flash depth ${(100 * depth).toFixed(0)}% of linear luminance; swings: ${Object.entries(swing).map(([k, v]) => `${k} ${v}`).join(", ")}` +
     (args.fx.length ? `; with ${args.fx.join(',')}` : '') + (args.set.length ? `; ${args.set.join(' ')}` : ''));
   for (const r of rows) console.log(r);
   process.exit(ok ? 0 : 1);

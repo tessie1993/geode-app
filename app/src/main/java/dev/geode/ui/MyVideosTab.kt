@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Videocam
@@ -41,7 +40,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -53,10 +51,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.R
+import dev.geode.data.Take
 import dev.geode.editor.ProjectId
 import dev.geode.export.StudioClips
 import dev.geode.geodeContainer
-import dev.geode.ui.theme.floatingGlass
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -71,7 +69,10 @@ import kotlinx.coroutines.withContext
  * [StudioViewModel.deleteVideoLater], which keeps waiting if the tab is left meanwhile.
  */
 @Composable
-internal fun MyVideosTab(viewModel: StudioViewModel) {
+internal fun MyVideosTab(
+    viewModel: StudioViewModel,
+    onRenderTake: (Take, String) -> Unit,
+) {
     val editor by viewModel.editor.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -114,7 +115,7 @@ internal fun MyVideosTab(viewModel: StudioViewModel) {
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 160.dp),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(ScreenMargin),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -133,6 +134,7 @@ internal fun MyVideosTab(viewModel: StudioViewModel) {
                     item = item,
                     onPlay = { handOut(item) { context.viewVideo(it) } },
                     onShare = { handOut(item) { context.shareVideo(it, chooserTitle, item.title) } },
+                    onRenderTake = { onRenderTake(it, item.title) },
                     onDelete = { delete(item) },
                 )
             }
@@ -152,24 +154,32 @@ private data class MyVideo(
     val key: String get() = VideoDelete.keyOf(uri)
 }
 
-/** A tap plays it; Share and Delete (with Undo) sit behind the card's ⋮, as on every row in the app. */
+/**
+ * A tap plays it; Share, Render in 4K for a recording that can be played again ([Take]), and Delete
+ * (with Undo) sit behind the card's ⋮, as on every row in the app.
+ */
 @Composable
 private fun MyVideoCard(
     item: MyVideo,
     onPlay: () -> Unit,
     onShare: () -> Unit,
+    onRenderTake: (Take) -> Unit,
     onDelete: () -> Unit,
 ) {
+    val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
+    // Looked up when the menu opens: only a recording has a take, and few are ever rendered again.
+    val take by produceState<Take?>(null, item.uri, menu) {
+        if (menu && value == null) value = withContext(Dispatchers.IO) { Take.of(context, item.uri) }
+    }
     Column(
         Modifier
             .fillMaxWidth()
-            .floatingGlass()
             .clickable(
                 role = Role.Button,
                 onClickLabel = stringResource(R.string.my_videos_play),
                 onClick = onPlay,
-            ).padding(12.dp),
+            ),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         VideoThumbnail(item.uri)
@@ -197,6 +207,9 @@ private fun MyVideoCard(
                         }
                     }
                     DropdownMenuItem(text = { Text(stringResource(R.string.my_videos_share)) }, onClick = pick(onShare))
+                    take?.let { t ->
+                        DropdownMenuItem(text = { Text(stringResource(R.string.my_videos_render_4k)) }, onClick = pick { onRenderTake(t) })
+                    }
                     DropdownMenuItem(text = { Text(stringResource(R.string.my_videos_delete)) }, onClick = pick(onDelete))
                 }
             }
@@ -225,7 +238,6 @@ private fun VideoThumbnail(uri: String) {
         Modifier
             .fillMaxWidth()
             .aspectRatio(16f / 9f)
-            .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {

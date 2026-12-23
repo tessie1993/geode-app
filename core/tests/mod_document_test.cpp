@@ -280,83 +280,6 @@ void retiredMomentsListsLoadAsAuto() {
           "a route editor mask with moments handed back loads whole");
 }
 
-void waveEdits() {
-    ModDocument doc;
-    doc.setLfo(0, static_cast<int>(LfoField::Source), static_cast<float>(ModSource::Bass));
-    check(doc.lfos[0].source == ModSource::Bass && doc.lfos[0].polarity == ModPolarity::Positive,
-          "a band only rises, so picking one turns the wave up only");
-    doc.setLfo(0, static_cast<int>(LfoField::Source), static_cast<float>(ModSource::StereoPan));
-    check(doc.lfos[0].polarity == ModPolarity::Bipolar, "left and right goes both ways");
-    doc.setLfo(0, static_cast<int>(LfoField::Polarity), static_cast<float>(ModPolarity::Negative));
-    check(doc.lfos[0].polarity == ModPolarity::Negative && doc.lfos[0].source == ModSource::StereoPan,
-          "the direction is still the user's to set");
-
-    doc.setLfo(0, static_cast<int>(LfoField::Source), 99.0f);
-    doc.setLfo(0, static_cast<int>(LfoField::Wave), -1.0f);
-    doc.setLfo(0, static_cast<int>(LfoField::Target), 1000.0f);
-    doc.setLfo(0, static_cast<int>(LfoField::Curve), std::nanf(""));
-    check(doc.lfos[0].source == ModSource::StereoPan && doc.lfos[0].wave == LfoWave::Sine &&
-              doc.lfos[0].target == LfoTarget::None && doc.lfos[0].curve == ModCurve::Linear,
-          "an ordinal outside its enum changes nothing");
-
-    doc.setLfo(1, static_cast<int>(LfoField::RateSeconds), 1000.0f);
-    check(doc.lfos[1].rateSeconds == LfoConfig::kMaxRateSeconds, "a period lands inside its range");
-    doc.setLfo(1, static_cast<int>(LfoField::RateSeconds), std::nanf(""));
-    check(doc.lfos[1].rateSeconds == LfoConfig::kMaxRateSeconds, "a period that is no number changes nothing");
-    doc.setLfo(1, static_cast<int>(LfoField::Depth), -3.0f);
-    check(doc.lfos[1].depth == 0.0f, "a depth lands inside its range");
-    doc.setLfo(1, static_cast<int>(LfoField::Beats), 4.0f);
-    check(doc.lfos[1].beats == 4.0f, "an offered beat period is taken");
-    doc.setLfo(1, static_cast<int>(LfoField::Beats), 5.0f);
-    check(doc.lfos[1].beats == 0.0f, "a beat period nothing offers is free timing");
-    doc.setLfo(1, static_cast<int>(LfoField::Enabled), 1.0f);
-    doc.setLfo(1, static_cast<int>(LfoField::Knob), 7.0f);
-    doc.setLfo(1, static_cast<int>(LfoField::Moment), static_cast<float>(Moment::Drop));
-    check(doc.lfos[1].enabled && doc.lfos[1].knob == 7 && doc.lfos[1].moment == static_cast<int>(Moment::Drop),
-          "the switch, the knob and the moment set");
-    doc.setLfo(1, static_cast<int>(LfoField::Moment), -1.0f);
-    check(doc.lfos[1].moment == -1, "no moment runs free");
-
-    const std::string before = doc.lfosText();
-    doc.setLfo(-1, 0, 1.0f);
-    doc.setLfo(LfoEngine::kSlots, 0, 1.0f);
-    doc.setLfo(0, -1, 1.0f);
-    doc.setLfo(0, kLfoFieldCount, 1.0f);
-    check(doc.lfosText() == before, "an unknown slot or field changes nothing");
-}
-
-void envelopeEdits() {
-    ModDocument doc;
-    const int target = static_cast<int>(AdsrField::Target);
-    doc.setAdsr(0, target, static_cast<float>(ordinal(LfoTarget::Zoom)));
-    doc.setAdsr(0, target, static_cast<float>(ordinal(LfoTarget::Bloom)));
-    check(doc.adsrs[0].targets.size() == 2, "a target the envelope does not move is added");
-    doc.setAdsr(0, target, static_cast<float>(ordinal(LfoTarget::Zoom)));
-    check(doc.adsrs[0].targets.size() == 1 && doc.adsrs[0].targets[0] == LfoTarget::Bloom, "one it moves is taken away");
-    doc.setAdsr(0, target, 0.0f);
-    doc.setAdsr(0, target, 5000.0f);
-    check(doc.adsrs[0].targets.size() == 1, "nothing, and an ordinal outside the enum, are no target");
-
-    doc.setAdsr(1, static_cast<int>(AdsrField::Attack), 0.0f);
-    doc.setAdsr(1, static_cast<int>(AdsrField::Release), 50.0f);
-    doc.setAdsr(1, static_cast<int>(AdsrField::Amount), 50.0f);
-    doc.setAdsr(1, static_cast<int>(AdsrField::GateThreshold), 0.0f);
-    check(doc.adsrs[1].attack == 0.005f && doc.adsrs[1].release == 2.0f && doc.adsrs[1].amount == 1.5f &&
-              doc.adsrs[1].gateThreshold == 0.05f,
-          "each number lands inside its range");
-    doc.setAdsr(1, static_cast<int>(AdsrField::Band), static_cast<float>(EnvBand::Treble));
-    doc.setAdsr(1, static_cast<int>(AdsrField::Band), 44.0f);
-    doc.setAdsr(1, static_cast<int>(AdsrField::Retrigger), 0.0f);
-    doc.setAdsr(1, static_cast<int>(AdsrField::SustainTrack), 1.0f);
-    check(doc.adsrs[1].band == EnvBand::Treble && !doc.adsrs[1].retrigger && doc.adsrs[1].sustainTrack,
-          "the band and the switches set; a band outside the enum changes nothing");
-
-    const std::string before = doc.adsrsText();
-    doc.setAdsr(AdsrEngine::kCount, 0, 1.0f);
-    doc.setAdsr(0, target + 1, 1.0f);
-    check(doc.adsrsText() == before, "an unknown envelope or field changes nothing");
-}
-
 void reactionEdits() {
     // A style that deals nothing of its own, so what plays is exactly the user's.
     const StyleDna none{};
@@ -410,35 +333,6 @@ void reactionEdits() {
     check(!doc.hand.user && doc.reactionsText().empty() && doc.handMask() == 0u, "clearing is Auto again");
 }
 
-void values() {
-    ModDocument doc;
-    doc.readLfos(kSavedLfos);
-    float lfo[kLfoValues] = {};
-    check(doc.lfoValues(0, "", lfo, kLfoValues) == kLfoValues, "a wave slot writes all its values");
-    check(lfo[static_cast<int>(LfoField::Enabled)] == 1.0f &&
-              lfo[static_cast<int>(LfoField::Source)] == static_cast<float>(ModSource::Bass) &&
-              lfo[static_cast<int>(LfoField::Target)] == static_cast<float>(ordinal(LfoTarget::Zoom)) &&
-              lfo[static_cast<int>(LfoField::RateSeconds)] == 4.5f && lfo[static_cast<int>(LfoField::Beats)] == 8.0f &&
-              lfo[static_cast<int>(LfoField::Moment)] == -1.0f,
-          "a wave's values are its fields, in field order");
-    check(doc.lfoValues(1, "", lfo, kLfoValues) == kLfoValues && lfo[kLfoFieldCount] == 1.0f,
-          "a wave aimed at nothing has nothing to miss");
-    check(doc.lfoValues(0, "", lfo, 3) == 3, "a short buffer gets what fits");
-    check(doc.lfoValues(LfoEngine::kSlots, "", lfo, kLfoValues) == 0 && doc.lfoValues(-1, "", lfo, kLfoValues) == 0 &&
-              doc.lfoValues(0, "", nullptr, kLfoValues) == 0,
-          "an unknown slot or no buffer writes nothing");
-
-    doc.readAdsrs(kSavedAdsrs);
-    float adsr[kAdsrValues + 8] = {};
-    check(doc.adsrValues(0, adsr, kAdsrValues + 8) == kAdsrValues + 2, "an envelope writes its fields, then its targets");
-    check(adsr[static_cast<int>(AdsrField::Release)] == 0.35f && adsr[static_cast<int>(AdsrField::Retrigger)] == 1.0f &&
-              adsr[kAdsrValues] == static_cast<float>(ordinal(LfoTarget::Zoom)) &&
-              adsr[kAdsrValues + 1] == static_cast<float>(ordinal(LfoTarget::Bloom)),
-          "an envelope's values are its fields in field order, its targets after them");
-    check(doc.adsrValues(1, adsr, kAdsrValues + 8) == kAdsrValues, "an envelope with no target writes none");
-    check(doc.adsrValues(AdsrEngine::kCount, adsr, kAdsrValues) == 0, "an unknown envelope writes nothing");
-}
-
 std::vector<int> offeredTo(const std::string& style, int picker) {
     std::vector<int> out(static_cast<size_t>(modtargets::kTargetCount) + 1);
     out.resize(static_cast<size_t>(ModDocument::targetsOffered(style, picker, out.data(), static_cast<int>(out.size()))));
@@ -467,14 +361,6 @@ void pickers() {
     int two[2] = {-1, -1};
     check(ModDocument::targetsOffered("", 0, two, 2) == 2 && two[0] == 0, "a short buffer gets the first that fit");
 
-    ModDocument doc;
-    doc.readAdsrs(kSavedAdsrs);
-    std::vector<int> env(static_cast<size_t>(modtargets::kTargetCount));
-    env.resize(static_cast<size_t>(doc.adsrTargetsOffered(0, "", env.data(), static_cast<int>(env.size()))));
-    check(holds(env, LfoTarget::Zoom) && holds(env, LfoTarget::Bloom), "an envelope lists what it already moves");
-    check(holds(env, LfoTarget::Lfo1Rate) && holds(env, LfoTarget::Macro) && !holds(env, LfoTarget::None),
-          "an envelope may steer any wave and a knob, never nothing");
-    check(doc.adsrTargetsOffered(AdsrEngine::kCount, "", env.data(), 1) == 0, "an unknown envelope lists nothing");
 }
 
 bool hasLine(const std::string& text, const std::string& line);
@@ -602,18 +488,25 @@ void momentRows(const char* fixture) {
 }
 
 void abi() {
-    const std::string defaults = defaultLfos();
-    char big[4096];
-    check(geode_mod_lfos_read(nullptr, big, sizeof big) == static_cast<int>(defaults.size()) && defaults == big,
-          "no saved waves reads as the defaults");
-    check(geode_mod_lfos_read(kSavedLfos, nullptr, 0) > 0, "a call with no buffer still says the length");
+    char big[8192];
+    const int need = geode_mod_matrix_read(nullptr, nullptr, big, sizeof big);
+    check(need > 0 && need == static_cast<int>(std::strlen(big)), "nothing saved reads as the default matrix");
+    check(geode_mod_matrix_read(kSavedLfos, nullptr, nullptr, 0) > 0, "a call with no buffer still says the length");
     char small[8];
     std::memset(small, 'x', sizeof small);
-    check(geode_mod_lfos_read(nullptr, small, sizeof small) == static_cast<int>(defaults.size()) &&
-              std::strlen(small) == sizeof small - 1 && defaults.compare(0, sizeof small - 1, small) == 0,
+    check(geode_mod_matrix_read(nullptr, nullptr, small, sizeof small) == need && std::strlen(small) == sizeof small - 1 &&
+              std::strncmp(small, big, sizeof small - 1) == 0,
           "a short buffer gets the start, terminated, and the length the whole text needs");
-    check(geode_mod_adsrs_read("nonsense", big, sizeof big) == static_cast<int>(defaultAdsrs().size()) && defaultAdsrs() == big,
-          "broken envelopes read as the defaults");
+    char edited[8192];
+    geode_mod_matrix_edit(big, GEODE_MATRIX_EDIT_ROUTE_ADD, 0, ordinal(LfoTarget::Warp), 2.0f, edited, sizeof edited);
+    float row[GEODE_MATRIX_ROW_VALUES] = {};
+    check(geode_mod_matrix_row_count(edited) == 1 &&
+              geode_mod_matrix_row_values(edited, 0, "plasma", row, GEODE_MATRIX_ROW_VALUES) == GEODE_MATRIX_ROW_VALUES &&
+              row[GEODE_MATRIX_ROW_SOURCE] == 2.0f && row[GEODE_MATRIX_ROW_DEST] == static_cast<float>(ordinal(LfoTarget::Warp)),
+          "an added route reads back");
+    char same[8192];
+    geode_mod_matrix_edit(edited, 99, 0, 0, 1.0f, same, sizeof same);
+    check(std::strcmp(same, edited) == 0, "an edit that names nothing hands back what came in");
 
     check(geode_mod_reactions_read(kSavedReactions, big, sizeof big) == static_cast<int>(std::strlen(kSavedReactions)) &&
               std::strcmp(big, kSavedReactions) == 0,
@@ -629,23 +522,7 @@ void abi() {
     check(geode_mod_hand_load("[]", 1, 5) == -1 && geode_mod_hand_load("reactions/1|junk", 0, 0) == -1,
           "routes that no longer read are dropped, whatever mask sat beside them");
 
-    geode_mod_lfo_edit(nullptr, 2, GEODE_MOD_LFO_DEPTH, 5.0f, big, sizeof big);
-    float lfo[GEODE_MOD_LFO_VALUES] = {};
-    check(geode_mod_lfo_values(big, 2, nullptr, lfo, GEODE_MOD_LFO_VALUES) == GEODE_MOD_LFO_VALUES &&
-              lfo[GEODE_MOD_LFO_DEPTH] == 1.0f && lfo[GEODE_MOD_LFO_RATE_SECONDS] == 2.0f,
-          "an edit hands back the waves with the field set, inside its range");
-    const std::string edited = big;
-    check(geode_mod_lfo_edit(edited.c_str(), 9, GEODE_MOD_LFO_DEPTH, 0.5f, big, sizeof big) == static_cast<int>(edited.size()) &&
-              edited == big,
-          "an edit that names no slot hands back what came in");
-
-    geode_mod_adsr_edit(nullptr, 1, GEODE_MOD_ADSR_TARGET, static_cast<float>(ordinal(LfoTarget::Warp)), big, sizeof big);
-    float adsr[GEODE_MOD_ADSR_VALUES + 4] = {};
-    check(geode_mod_adsr_values(big, 1, adsr, GEODE_MOD_ADSR_VALUES + 4) == GEODE_MOD_ADSR_VALUES + 1 &&
-              adsr[GEODE_MOD_ADSR_VALUES] == static_cast<float>(ordinal(LfoTarget::Warp)),
-          "an envelope's target edit adds the target");
     int offered[4] = {};
-    check(geode_mod_adsr_targets_offered(big, 1, nullptr, offered, 4) == 4, "an envelope's picker fills a short buffer");
     check(geode_mod_targets_offered(nullptr, GEODE_MOD_PICKER_REACTION, offered, 4) == 4 && offered[0] != 0,
           "the route editor's picker never lists nothing");
     check(std::string(geode_mod_catalog_text()) == modcatalog::text(), "the catalog crosses as it is built");
@@ -653,55 +530,15 @@ void abi() {
 
 }  // namespace
 
-// Edge glow is one of Performance's extra effects (four fetches a pixel): with them off it draws nothing, so a wave or a
-// route on it reads as missing its target, as one on a control the style does not draw does. Edge hue, Halftone and Dot
-// size still play.
-void edgeGlowIsInertWithoutExtraEffects() {
-    const auto edge = static_cast<LfoTarget>(89);
-    const auto dots = static_cast<LfoTarget>(91);
-    ModDocument doc;
-    doc.lfos[0].enabled = true;
-    doc.lfos[0].target = edge;
-    doc.lfos[1].enabled = true;
-    doc.lfos[1].target = dots;
-    float lfo[kLfoValues] = {};
-    const auto reaches = [&](int slot) { return doc.lfoValues(slot, "plasma", lfo, kLfoValues) == kLfoValues && lfo[kLfoFieldCount] == 1.0f; };
-    geode::viz::frame::setExtraEffects(true);
-    check(reaches(0) && reaches(1), "with extra effects on, a wave on Edge glow or Halftone reaches the style");
-    check(!modtargets::droppedByTier(edge) && !modtargets::droppedByTier(dots), "nothing is dropped with them on");
-    geode::viz::frame::setExtraEffects(false);
-    check(!reaches(0) && reaches(1), "with them off, a wave on Edge glow misses; one on Halftone still plays");
-    check(modtargets::droppedByTier(edge) && !modtargets::droppedByTier(dots) && !modtargets::droppedByTier(static_cast<LfoTarget>(90)) &&
-              !modtargets::droppedByTier(LfoTarget::Bloom),
-          "only Edge glow is dropped");
-    ReactRoute onEdge{};
-    onEdge.source = ReactSource::Bass;
-    onEdge.target = edge;
-    onEdge.amount = 0.5f;
-    doc.hand.routes[0] = onEdge;
-    doc.hand.count = 1;
-    doc.hand.user = true;
-    float playing[ReactionEngine::kRoutes * kRouteValues] = {};
-    const int wrote = doc.playingValues(StyleDna{}, "plasma", playing, static_cast<int>(std::size(playing)));
-    check(wrote >= kRouteValues && playing[kRouteFieldCount] == 0.0f, "a route on Edge glow misses with extra effects off");
-    geode::viz::frame::setExtraEffects(true);
-    doc.playingValues(StyleDna{}, "plasma", playing, static_cast<int>(std::size(playing)));
-    check(playing[kRouteFieldCount] == 1.0f, "and reaches again with them on");
-}
-
 int main(int argc, char** argv) {
     savedWavesRead();
-    edgeGlowIsInertWithoutExtraEffects();
     olderWavesRead();
     forgivingWaves();
     savedEnvelopesRead();
     forgivingEnvelopes();
     savedReactionsRead();
     retiredMomentsListsLoadAsAuto();
-    waveEdits();
-    envelopeEdits();
     reactionEdits();
-    values();
     pickers();
     styleKnobTargets();
     catalog();

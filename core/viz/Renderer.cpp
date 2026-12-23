@@ -77,6 +77,11 @@ void Renderer::pinLayer(bool on) {
     }
 }
 
+void Renderer::pinLayer(const layer_state::Layer& layer) {
+    std::lock_guard<std::mutex> lock(stateLock_);
+    layerFollower_.pin(layer);
+}
+
 // Under stateLock_, once a frame from beginFrame. The layer is process-wide (viz/LayerState, #364), so
 // the live screen and an export both draw what Customize › Layers set; the
 // follower hands it over only when it changed (or once, pinned, in an export). resolveLayerScene turns
@@ -170,17 +175,24 @@ void Renderer::hearAnalysis(std::shared_ptr<sound::SharedAnalysis> analysis) {
     sharedSound_ = std::move(analysis);
     sharedHeard_.store(sharedSound_ != nullptr, std::memory_order_release);
     soundReader_.restart();
+    heardTo_ = -1;
     if (!sharedSound_) return;
+    // Nothing of the last source stays if this analysis has no hop to read yet (the mic off, and nothing played).
+    soundReader_.forget(soundFrame_, soundEmotion_, soundHits_);
+    soundHeard_ = false;
     sharedSound_->thread().setTuning(soundTuning_);
     ownListening_ = {};
     ownSound_.reset();
     ownRing_.reset();
 }
 
-void Renderer::resetAudio() {
+void Renderer::resetAudio(int64_t from) {
     {
         std::lock_guard<std::mutex> lock(soundLock_);
         soundWave_.reset();
+        // A seek drops what the sink still held, which the shared analysis, ahead of the speaker, already heard: its
+        // hits are never played, so the next read must not fire them.
+        if (sharedSound_ && heardTo_ >= 0 && from > heardTo_) soundReader_.heardThrough(sharedSound_->thread(), from - 1);
         // The shared analysis restarts at the epoch on its own; the own ring starts one.
         if (!sharedSound_ && ownRing_) ownRing_->beginEpoch();
     }
@@ -296,12 +308,23 @@ void Renderer::setUnderlayRgba(const uint32_t* pixels, int width, int height, in
     underlayDirty_ = true;
 }
 
+// Any thread. The layer's blend and amount alone, so a drag of the amount neither converts nor uploads the image
+// again. Nothing without an image, whose own call brings its blend and amount.
+void Renderer::setUnderlayMix(int blend, float amount) {
+    std::lock_guard<std::mutex> lock(stateLock_);
+    if (!underlayRgba_) return;
+    underlayBlend_ = blend;
+    underlayAmount_ = amount;
+    underlayMixDirty_ = true;
+}
+
 // GL thread, called once per frame from beginFrame(). Shares (not swaps, unlike
 // applyPendingFluidInjection: the buffer is retained state that must survive a surface recreation,
 // not a one-shot request) the latched bytes out from under stateLock_, then does the
 // glTexImage2D/glTexSubImage2D upload unlocked. The buffer is immutable, so sharing it is safe.
 void Renderer::applyUnderlayUpload() {
     bool underlayDirty = false;
+    bool mixDirty = false;
     std::shared_ptr<const std::vector<uint8_t>> underlayRgba;
     int underlayWidth = 0;
     int underlayHeight = 0;
@@ -311,12 +334,14 @@ void Renderer::applyUnderlayUpload() {
         std::lock_guard<std::mutex> lock(stateLock_);
         underlayDirty = underlayDirty_;
         underlayDirty_ = false;
+        mixDirty = underlayMixDirty_;
+        underlayMixDirty_ = false;
+        underlayBlend = underlayBlend_;
+        underlayAmount = underlayAmount_;
         if (underlayDirty) {
             underlayRgba = underlayRgba_;
             underlayWidth = underlayWidth_;
             underlayHeight = underlayHeight_;
-            underlayBlend = underlayBlend_;
-            underlayAmount = underlayAmount_;
         }
     }
     if (underlayDirty) {
@@ -325,19 +350,15 @@ void Renderer::applyUnderlayUpload() {
         } else {
             compositePass_.clearUnderlay();
         }
+    } else if (mixDirty) {
+        compositePass_.setUnderlayMix(underlayBlend, underlayAmount);
     }
 }
 
-void Renderer::setLfoConfigs(const std::array<LfoConfig, LfoEngine::kSlots>& configs) {
+void Renderer::setModMatrix(const modmatrix::Document& matrix) {
     std::lock_guard<std::mutex> lock(stateLock_);
-    lfoConfigs_ = configs;
-    lfoConfigsDirty_ = true;
-}
-
-void Renderer::setAdsrConfigs(const std::array<AdsrConfig, AdsrEngine::kCount>& configs) {
-    std::lock_guard<std::mutex> lock(stateLock_);
-    adsrConfigs_ = configs;
-    adsrConfigsDirty_ = true;
+    modMatrix_ = matrix;
+    modMatrixDirty_ = true;
 }
 
 void Renderer::setReactionRoutes(const std::array<ReactRoute, ReactionEngine::kRoutes>& routes) {
@@ -444,6 +465,7 @@ void Renderer::onSurfaceCreated() {
     uiBlurPass_.release();
     liquidPass_.release();
     divePass_.release();
+    bloomPass_.release();
     frontPass_.release();
     thingPass_.release();
     fieldPass_.release();
@@ -498,6 +520,7 @@ void Renderer::onSurfaceCreated() {
     }
     // Endless zoom is an extra: without its pass the picture shows undived.
     if (!divePass_.create(assets_, stagedPrograms_, *fadeVert, &error)) GEODE_LOGW(kTag, "endless zoom off: %s", error.c_str());
+    if (!bloomPass_.create(assets_, stagedPrograms_, *fadeVert, &error)) GEODE_LOGW(kTag, "glow blur off: %s", error.c_str());
     // Fronts are an extra: without the pass the picture shows without them.
     if (!frontPass_.create(assets_, stagedPrograms_, *fadeVert, &error)) GEODE_LOGW(kTag, "fronts off: %s", error.c_str());
     if (!thingPass_.create(assets_, stagedPrograms_, *fadeVert, &error)) GEODE_LOGW(kTag, "things off: %s", error.c_str());
@@ -680,6 +703,7 @@ void Renderer::trimScenes(const std::string& keepId, TrimShed shed) {
         // sides and their display alone are five screens of pixels). Each is built again by the frame that needs it.
         liquidPass_.releaseTargets();
         divePass_.releaseTarget();
+        bloomPass_.releaseTargets();
         frontPass_.releaseTarget();
         thingPass_.releaseTarget();
         fieldPass_.releaseTarget();

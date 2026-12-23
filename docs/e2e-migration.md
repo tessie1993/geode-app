@@ -43,7 +43,7 @@ Semantic selectors remain the primary assertions. These tests do not prove nativ
 New harness:
 
 - `GeodeGameActivityHostRule` — ActivityScenario/Compose setup and deterministic teardown.
-- `GameActivityHostProbe` — direct callback installation, Activity/window generation, pending-window replay, synchronous destroy/redraw acknowledgement, and Swappy attach/detach ownership.
+- `GameActivityHostProbe` — direct callback installation, Activity/window generation, pending-window replay, synchronous destroy acknowledgement, the later redraw answer, and Swappy attach/detach ownership.
 - `StageProbe` — the one StageThread identity, native window attached, size, display ID, first frame, and input acknowledgement.
 - `WindowProbe` — bounds/location/insets/orientation/PiP/multi-window/display ID.
 - `DeviceShell` — checked commands, captured/restored device settings.
@@ -53,7 +53,7 @@ Required production debug-only hooks:
 - Direct native host generation/state snapshot.
 - Pending window replay count.
 - Native window attached/detached acknowledgement.
-- Redraw completion acknowledgement.
+- Redraw answers: each `drawingFinished` exactly once.
 - First-frame-presented event.
 - Input sequence acknowledgement.
 - StageThread identity token across recreation.
@@ -65,7 +65,7 @@ Hooks must be debug-only and must not add per-frame JNI in release.
 
 Add focused tests:
 
-- `GameActivityLifecycleTest`: cold/warm launch, direct callback installation, background/foreground, recreation, process death, surface reattachment, retained Stage/StageThread identity, synchronous window-destroy and redraw callbacks.
+- `GameActivityLifecycleTest`: cold/warm launch, direct callback installation, background/foreground, recreation, process death, surface reattachment, retained Stage/StageThread identity, the synchronous window-destroy callback and the asynchronous redraw answer.
 - `GameActivityInputTest`: touch, multi-touch, key, D-pad, IME, overlay-vs-native routing, no duplicate/lost events.
 - `WindowModeTest`: runtime rotation, PiP enter/exit/auto-enter/actions, split-screen, free-form resize, rapid resize, focus loss.
 - `SecondDisplayTest`: display add/remove/change, Presentation/fallback, same View restoration.
@@ -106,7 +106,7 @@ Remain user-controlled:
 - Compose is a sibling above it.
 - The direct GameActivity callback table is installed; no glue thread or `android_main` exists.
 - Native window state received before Stage attach replays once through the direct host.
-- `onNativeWindowDestroyed` and `onNativeWindowRedrawNeeded` return only after StageThread acknowledgement.
+- `onNativeWindowDestroyed` returns only after StageThread acknowledgement; a redraw request returns at once and is answered after its frame.
 - Stale Activity/window generations cannot clear the new surface.
 - Recreation retains Stage/StageThread identity and replaces only the native host/controller/surface.
 - PiP continues rendering while Activity is paused and stops on stop.

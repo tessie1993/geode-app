@@ -11,6 +11,7 @@ import android.os.Process
 import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.MediaStore
+import dev.geode.billing.PrefsEntitlementStore
 import dev.geode.data.AppStateCodec
 import dev.geode.data.AppStateRepository
 import dev.geode.data.AtomicWrite
@@ -35,6 +36,7 @@ import dev.geode.data.OpenedAudioSource
 import dev.geode.data.PaletteStackCodec
 import dev.geode.data.PaletteStackStore
 import dev.geode.data.PerformanceStore
+import dev.geode.data.SongAnalyser
 import dev.geode.data.SoundInputSettingsCodec
 import dev.geode.data.SoundInputSettingsRepository
 import dev.geode.data.StyleShelfCodec
@@ -80,6 +82,7 @@ class GeodeContainer(
         }
 
     init {
+        appScope.launch(Dispatchers.IO) { bestEffort(TAG, "name the analysis folder") { SongAnalyser.keepIn(context) } }
         // Off the crash dialog's wait (lastExit): the style quarantine's stand-ins and how its suspects died.
         appScope.launch(Dispatchers.IO) {
             bestEffort(TAG, "tell the style quarantine") {
@@ -125,6 +128,9 @@ class GeodeContainer(
         AutoDirectorStore(PrefsSettingsRepository(prefsFiles.general, AutoDirectorCodec, appScope), appScope) {
             withContext(Dispatchers.IO) { keepSet.start() }
         }
+
+    /** The tracks analysed ahead for the Auto Director, their .bin files in the app's own files. */
+    val songAnalyser: SongAnalyser by lazy { SongAnalyser(context.applicationContext, appScope) }
 
     /** The Styles grid's favourites and recents. */
     val styleShelf = StyleShelfStore(PrefsSettingsRepository(prefsFiles.viz, StyleShelfCodec, appScope), appScope)
@@ -202,13 +208,13 @@ class GeodeContainer(
     }
 
     /**
-     * Deletes the per-track analysis cache (`filesDir/analysis`) older builds wrote. The offline
+     * Deletes the per-track analysis cache (`filesDir/analysis`) older builds wrote; today's song maps are in [SongAnalyser.DIRECTORY]. The offline
      * analyser that read it is gone (the sound engine hears the track itself, live and in export),
      * and its Settings row with it, so nothing else would ever reclaim the space.
      */
     private fun sweepRetiredAnalysisCache(filesDir: File) {
         appScope.launch(Dispatchers.IO) {
-            bestEffort(TAG, "sweep retired analysis cache") { File(filesDir, "analysis").deleteRecursively() }
+            bestEffort(TAG, "sweep retired analysis cache") { File(filesDir, SongAnalyser.RETIRED_DIRECTORY).deleteRecursively() }
         }
     }
 
@@ -239,12 +245,16 @@ class GeodeContainer(
      *
      * The UI's `PlayerSession`, built on Main before the first frame, reads the library prefs the
      * same way (`MusicLibraryRepository`), and billing, built with it, the Pro cache
-     * (`PrefsEntitlementStore`).
+     * (`PrefsEntitlementStore`). A buyer's cache is also checked there against its Keystore seal, calls
+     * to another process, so the seal is made here too, in a coroutine of its own to have it early.
      *
      * It also loads libgeode (`GeodeNative.ensureLoaded`, which the first `*Native` touch would otherwise
      * run on Main) and opens the `general` file, so the settings repositories' `current()` is a lookup.
      */
     private fun warmPlaybackPrefs() {
+        appScope.launch(Dispatchers.IO) {
+            bestEffort(TAG, "warm the Pro seal") { PrefsEntitlementStore(prefsFiles.pro).warmSeal() }
+        }
         appScope.launch(Dispatchers.IO) {
             GeodeNative.ensureLoaded()
             prefsFiles.general

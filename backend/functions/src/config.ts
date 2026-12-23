@@ -47,6 +47,8 @@ export const IP_LIMIT = { limit: 120, windowSec: 600 };
 export const UNCONFIRMED_IP_LIMIT = { limit: 5, windowSec: 600 };
 // The same across all callers, so that a flood from many addresses cannot use up the Play API quota.
 export const NEW_TOKEN_LIMIT = { limit: 300, windowSec: 600 };
+// Requests to the account endpoint by one signed-in user.
+export const USER_LIMIT = { limit: 30, windowSec: 3600 };
 export const TOKEN_LIMIT = { limit: 12, windowSec: 3600 };
 export const MAX_RECORDED_INSTALLS = 50;
 // An install not seen for this long gives its slot back, so the cap counts installs in recent use.

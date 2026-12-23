@@ -142,10 +142,14 @@ data class SignedPurchase(
     companion object {
         private val PRODUCT_ID = Regex(""""productId"\s*:\s*"([^"]*)"""")
         private val PRODUCT_IDS = Regex(""""productIds"\s*:\s*\[([^\]]*)]""")
+        private val TOKEN = Regex(""""purchaseToken"\s*:\s*"([^"]*)"""")
         private val STATE = Regex(""""purchaseState"\s*:\s*(\d+)""")
 
         // Play's purchaseState inside the signed JSON; the library reads every other value as purchased.
         private const val STATE_PENDING = "4"
+
+        /** The purchase token in [json], or null when it names none (the fake's cache holds no purchase). */
+        fun purchaseTokenOf(json: String): String? = TOKEN.find(json)?.groupValues?.get(1)
 
         /**
          * Whether [json], a purchase as Play signed it, is Pro paid for: it names
@@ -202,6 +206,20 @@ class InMemoryEntitlementStore(
 }
 
 /**
+ * The grant this process saved while the Keystore would not seal it, null when there is none.
+ *
+ * Without it the two readers of the cache disagreed on such a phone: Play confirmed the purchase and
+ * the app said Pro, while [ProSnapshot] read the unsealed record back as not owned, so a buyer was
+ * refused Cast and the auto-director for good. It lives in memory only and holds what
+ * [PrefsEntitlementStore.save] was given, so nothing found on disk is ever believed for lack of a
+ * seal: after a restart Play has to list the purchase again. Every save replaces it, a refund's too.
+ */
+class UnsealedGrant {
+    @Volatile
+    internal var saved: CachedEntitlement? = null
+}
+
+/**
  * The on-device cache, in its own small prefs file. Reads are synchronous on purpose: the
  * Cast, an export and the auto-director feed run outside the UI and its injection graph and must know at once
  * what is unlocked (see [ProSnapshot]).
@@ -214,25 +232,42 @@ class PrefsEntitlementStore(
      * update from a version that wrote none ([of]). Anywhere else such a cache was put there.
      */
     private val adoptUnsealed: Boolean = false,
+    /** Where a grant this installation could not seal is remembered; the app's stores share one ([of]), null remembers none. */
+    private val unsealed: UnsealedGrant? = null,
 ) : EntitlementStore {
     /**
      * The cache, owned only while its seal is this installation's. One restored from a backup, moved
      * from another phone or copied into the file reads as not owned, so it grants nothing until Play
      * lists the purchase for the account signed in here.
+     *
+     * The one exception is the very record this process saved and could not seal ([UnsealedGrant]).
      */
     override fun load(): CachedEntitlement {
-        val stored =
-            CachedEntitlement(
-                owned = prefs.getBoolean(KEY_OWNED, false),
-                verifiedAtMs = prefs.getLong(KEY_VERIFIED_AT, 0L),
-                purchaseJson = prefs.getString(KEY_PURCHASE_JSON, null).orEmpty(),
-                signature = prefs.getString(KEY_SIGNATURE, null).orEmpty(),
-                missingSinceMs = prefs.getLong(KEY_MISSING_SINCE, 0L),
-                missingSeenMs = prefs.getLong(KEY_MISSING_SEEN, 0L),
-                refundedToken = prefs.getString(KEY_REFUNDED_TOKEN, null).orEmpty(),
-            )
-        return if (stored.owned && !sealedHere(stored)) stored.copy(owned = false) else stored
+        val stored = stored()
+        val vouchedFor = !stored.owned || stored == unsealed?.saved || sealedHere(stored)
+        return if (vouchedFor) stored else stored.copy(owned = false)
     }
+
+    /**
+     * Makes the seal the next [load] compares with, off the main thread, so a buyer's start does not
+     * wait on the Keystore there. Decides and writes nothing; without an owned cache it does nothing.
+     */
+    fun warmSeal() {
+        val stored = stored()
+        if (stored.owned) binding.seal(stored.sealPayload())
+    }
+
+    /** The file as it is, whoever wrote it: [load] says what it is worth. */
+    private fun stored(): CachedEntitlement =
+        CachedEntitlement(
+            owned = prefs.getBoolean(KEY_OWNED, false),
+            verifiedAtMs = prefs.getLong(KEY_VERIFIED_AT, 0L),
+            purchaseJson = prefs.getString(KEY_PURCHASE_JSON, null).orEmpty(),
+            signature = prefs.getString(KEY_SIGNATURE, null).orEmpty(),
+            missingSinceMs = prefs.getLong(KEY_MISSING_SINCE, 0L),
+            missingSeenMs = prefs.getLong(KEY_MISSING_SEEN, 0L),
+            refundedToken = prefs.getString(KEY_REFUNDED_TOKEN, null).orEmpty(),
+        )
 
     private fun sealedHere(stored: CachedEntitlement): Boolean {
         val expected = binding.seal(stored.sealPayload())
@@ -248,6 +283,8 @@ class PrefsEntitlementStore(
 
     override fun save(entitlement: CachedEntitlement) {
         val seal = if (entitlement.owned) binding.seal(entitlement.sealPayload()).orEmpty() else ""
+        // Before the file: a reader on another thread never finds a revoked record still remembered.
+        unsealed?.saved = entitlement.takeIf { it.owned && seal.isEmpty() }
         prefs
             .edit()
             .putBoolean(KEY_OWNED, entitlement.owned)
@@ -281,11 +318,14 @@ class PrefsEntitlementStore(
                 cache(PrefType.STRING, KEY_PURCHASE_JSON, KEY_SIGNATURE, KEY_REFUNDED_TOKEN, KEY_BINDING)
             }
 
+        /** One for the process: billing's store and every [ProSnapshot] must agree about an unsealed grant. */
+        private val unsealedHere = UnsealedGrant()
+
         fun open(context: Context): SharedPreferences = context.geodeContainer.prefsFiles.pro
 
         /** The app's store: sealed to this installation, taking over the unsealed cache of the version before on an update. */
         fun of(context: Context): PrefsEntitlementStore =
-            PrefsEntitlementStore(open(context), KeystoreInstallBinding, adoptUnsealed = wasUpdated(context))
+            PrefsEntitlementStore(open(context), KeystoreInstallBinding, adoptUnsealed = wasUpdated(context), unsealed = unsealedHere)
 
         /**
          * Whether this installation has been updated since it was installed. A fresh install, which is

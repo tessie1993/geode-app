@@ -15,6 +15,7 @@
 #include "viz/panel/CustomizeMap.hpp"
 #include "viz/params/Config.hpp"
 #include "viz/modulation/ModDocument.hpp"
+#include "viz/modulation/ModMatrixDocument.hpp"
 #include "viz/modulation/ModState.hpp"
 #include "viz/panel/ParamRandomizer.hpp"
 #include "viz/panel/PanelRoll.hpp"
@@ -243,15 +244,25 @@ int geode_customize_randomize(const char* style_id, const char* category, const 
 
 int geode_mod_waves_randomize(const char* style_id, const char* locked, uint64_t seed, int running_only,
                               const float* params, const char* lfos, char* out, int capacity) try {
-    geode::viz::ModDocument doc;
-    doc.readLfos(lfos ? lfos : "");
-    const std::string was = doc.lfosText();
+    namespace mm = geode::viz::modmatrix;
+    mm::Document doc = mm::readDocument(lfos ? lfos : "", {});
+    bool changed = false;
     if (!running_only || lockedSet(locked).count(waves::kLockKey) == 0) {
-        doc.lfos = waves::randomize(doc.lfos, SceneParams::fromWire(params), seed, style_id ? style_id : "",
-                                    running_only ? waves::Roll::Running : waves::Roll::All);
+        const waves::Set was = mm::wavesOf(doc);
+        const waves::Set rolled = waves::randomize(was, SceneParams::fromWire(params), seed, style_id ? style_id : "",
+                                                   running_only ? waves::Roll::Running : waves::Roll::All);
+        // Only a slot the roll touched is written back: the rest keep the settings the roll knows nothing of.
+        for (size_t i = 0; i < rolled.size(); ++i) {
+            geode::viz::ModDocument before;
+            geode::viz::ModDocument after;
+            before.lfos[0] = was[i];
+            after.lfos[0] = rolled[i];
+            if (before.lfosText() == after.lfosText()) continue;
+            mm::setWave(doc, static_cast<int>(i), rolled[i]);
+            changed = true;
+        }
     }
-    const std::string now = doc.lfosText();
-    return geode::api::textOut(now == was ? std::string() : now, out, capacity);
+    return geode::api::textOut(changed ? mm::writeMatrix(doc) : std::string(), out, capacity);
 } catch (...) {
     return geode::api::textOut(std::string(), out, capacity);
 }
@@ -272,8 +283,8 @@ const char* geode_mod_waves_roll(const char* style_id, const char* locked, int a
 void geode_mod_state_waves_roll(const char* style_id, int all, const float* params) try {
     auto& s = geode::viz::modstate::shared();
     std::lock_guard<std::mutex> lock(s.lock);
-    const char* rolled = geode_mod_waves_roll(style_id, s.state.keep().c_str(), all, params, s.state.lfos().c_str());
-    if (rolled) s.state.setLfos(rolled);
+    const char* rolled = geode_mod_waves_roll(style_id, s.state.keep().c_str(), all, params, s.state.matrix().c_str());
+    if (rolled) s.state.loadMatrix(rolled);
 } catch (...) {
 }
 

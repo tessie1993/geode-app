@@ -47,11 +47,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.geode.R
@@ -84,9 +81,6 @@ val LocalParamQuery = compositionLocalOf { "" }
  * the controls first and no hint paragraphs between them, and the names already say most of it.
  */
 val LocalShowTips = compositionLocalOf { false }
-
-/** Opens the reaction editor ("Make it react to music"); null where the panel has none to open. */
-internal val LocalReactTo = compositionLocalOf<(() -> Unit)?> { null }
 
 /** How far a Pro control the user may not keep is dimmed. No lock icon per row: the ♛ is on the page. */
 private const val LOCKED_ALPHA = 0.6f
@@ -223,7 +217,7 @@ private val lockableKeys: Set<String> by lazy {
 }
 
 /**
- * A row's ⋮: reset, keep when randomizing, make it react to music. One small button per row in
+ * A row's ⋮: reset, keep when randomizing, modulate. One small button per row in
  * place of the old Reset text button and lock toggle, so a glance down a page reads names and
  * values, not icons; the overflow is where Android users look for a row's actions.
  */
@@ -233,13 +227,13 @@ private fun RowMenu(
     lockKey: String,
     onReset: (() -> Unit)?,
     about: String? = null,
+    onModulate: (() -> Unit)? = null,
 ) {
     val (kept, toggle) = LocalParamLocks.current
     // The engine says which controls a roll can move (core/viz/ParamRandomizer); only those can be kept.
     val lockable = lockKey in lockableKeys
-    val reactTo = LocalReactTo.current
-    val hasActions = lockable || onReset != null
-    if (!hasActions && reactTo == null && about == null) return
+    val hasActions = lockable || onReset != null || onModulate != null
+    if (!hasActions && about == null) return
     var open by remember { mutableStateOf(false) }
     var explaining by remember { mutableStateOf(false) }
     Box {
@@ -275,10 +269,10 @@ private fun RowMenu(
                     },
                 )
             }
-            if (reactTo != null) {
-                DropdownMenuItem(text = { Text(stringResource(R.string.customize_make_it_react)) }, onClick = {
+            if (onModulate != null) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.modulation_modulate)) }, onClick = {
                     open = false
-                    reactTo()
+                    onModulate()
                 })
             }
         }
@@ -410,59 +404,6 @@ internal fun DropdownRow(
     }
 }
 
-/** One entry of a [MultiPickButton]'s menu: its name, whether it is on, whether it can be. */
-@Immutable
-internal class MenuPick(
-    val label: String,
-    val checked: Boolean,
-    val enabled: Boolean = true,
-)
-
-/**
- * Several picks from one list (what an envelope moves) as one button: the [summary] ("Zoom, Bloom") and ▾,
- * opening a menu of checkboxes. The menu stays open while the user ticks, the way a checkable menu does, and
- * closes on a tap outside. [name] is what TalkBack calls the button; [summary] is read as its state.
- */
-@Composable
-internal fun MultiPickButton(
-    name: String,
-    summary: String,
-    picks: List<MenuPick>,
-    modifier: Modifier = Modifier,
-    onToggle: (Int) -> Unit,
-) {
-    var open by remember { mutableStateOf(false) }
-    Box(modifier) {
-        TextButton(
-            onClick = { open = true },
-            modifier =
-                Modifier.semantics {
-                    contentDescription = name
-                    stateDescription = summary
-                },
-        ) {
-            Text(summary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            picks.forEachIndexed { i, pick ->
-                DropdownMenuItem(
-                    text = { Text(pick.label) },
-                    // The trailing box has no click of its own, so the item carries the checked state for TalkBack.
-                    modifier =
-                        Modifier.semantics {
-                            role = Role.Checkbox
-                            toggleableState = ToggleableState(pick.checked)
-                        },
-                    enabled = pick.enabled,
-                    trailingIcon = { Checkbox(checked = pick.checked, onCheckedChange = null, enabled = pick.enabled) },
-                    onClick = { onToggle(i) },
-                )
-            }
-        }
-    }
-}
-
 /** A named, keepable pick from a list, as one [DropdownRow]. Hidden as one unit when the parameter is not live here. */
 @Composable
 internal fun ParamChips(
@@ -501,7 +442,9 @@ internal fun ParamChips(
  * picture follows while it is held; on release it springs back and the paywall offers to keep it.
  *
  * [steps] is Material's tick count between the ends (0, the default, slides freely): a param that moves in whole
- * counts but stays a float, so a knob or a wave can still move it (Kaleidoscope), stops on each count by hand.
+ * counts but stays a float, so a knob or an LFO can still move it (Kaleidoscope), stops on each count by hand.
+ *
+ * [field] is the scene param the slider sets, where it sets one: it is what an LFO or envelope can modulate.
  */
 @Composable
 internal fun LabeledSlider(
@@ -513,6 +456,7 @@ internal fun LabeledSlider(
     default: Float? = null,
     unit: Int = ParamsNative.PARAM_UNIT_OWN,
     steps: Int = 0,
+    field: String? = null,
     onChange: (Float) -> Unit,
 ) {
     val name = display.removeSuffix(" (s)").removeSuffix(" (Hz)")
@@ -535,6 +479,17 @@ internal fun LabeledSlider(
     // A slider a knob can move: long-press its name row (or TalkBack's action) to put it on a knob.
     val knobSlot = rememberKnobSlot(label)
     val knobLabel = stringResource(R.string.macro_add_to_knob)
+    val links = LocalModLinks.current
+    // Asked only where a panel offers modulation.
+    val target = remember(field, links != null) { field?.takeIf { links != null }?.let { targetOfField(it) } }
+    var modulating by remember { mutableStateOf(false) }
+    val modulate: (() -> Unit)? =
+        if (links != null && !locked && target?.let { it in links.offered } == true) {
+            { if (links.allowed) modulating = true else links.onLocked() }
+        } else {
+            null
+        }
+    val modulateLabel = stringResource(R.string.modulation_modulate)
     Column(Modifier.alpha(if (locked) LOCKED_ALPHA else 1f)) {
         Row(
             modifier =
@@ -556,6 +511,7 @@ internal fun LabeledSlider(
                                     CustomAccessibilityAction(resetLabel) { true.also { action() } }
                                 },
                                 knobSlot?.let { slot -> CustomAccessibilityAction(knobLabel) { true.also { slot.open() } } },
+                                modulate?.let { action -> CustomAccessibilityAction(modulateLabel) { true.also { action() } } },
                             )
                         if (actions.isNotEmpty()) customActions = actions
                     },
@@ -564,9 +520,10 @@ internal fun LabeledSlider(
             Text(name, style = MaterialTheme.typography.bodyMedium)
             KeptMark(label)
             KnobMark(knobSlot)
+            ModMark(target)
             Spacer(Modifier.weight(1f))
             Text(shown, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (!locked) RowMenu(name, label, reset)
+            if (!locked) RowMenu(name, label, reset, onModulate = modulate)
         }
         Slider(
             value = value,
@@ -599,6 +556,7 @@ internal fun LabeledSlider(
         )
     }
     knobSlot?.let { AddToKnobHost(it, name) }
+    if (modulating && links != null && target != null) ModulateDialog(name, target, links) { modulating = false }
 }
 
 /**
@@ -627,6 +585,7 @@ internal fun LabeledSlider(
         default = SceneParams.DEFAULT[name],
         unit = unit,
         steps = steps,
+        field = name,
     ) { onChange(params.with(name, it)) }
 }
 

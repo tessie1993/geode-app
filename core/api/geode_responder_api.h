@@ -19,6 +19,7 @@ extern "C" {
    its events, which are listed on the row as "style default" responses and edited with the route calls. */
 
 #define GEODE_RESP_ROWS 16
+#define GEODE_RESP_EVERY_ROW (-1)
 #define GEODE_RESP_KINDS 16 /* a response's kind: 0 moves a parameter, 1 Things, 2 Fronts, 3 Fields, 4 Clock control (their kind-params are P0..P5, see viz/things/ThingResponse.hpp and its siblings) */
 
 /* A response's fields, in geode_resp_values' order and as geode_resp_edit's `field`. Enums travel as ordinals:
@@ -81,7 +82,8 @@ GEODE_API const char* geode_resp_row_name(int row);
 
 /* Every row's GEODE_RESP_ROW_VALUES, in row order, for the text (NULL: a new style's), the style and the hand mask. */
 GEODE_API int geode_resp_rows(const char* reactions, const char* style_id, int seed, unsigned mask, float* out, int capacity);
-/* One row's responses, GEODE_RESP_LIST_VALUES each: the user's in order, then the style's own routes on its events. */
+/* One row's responses, GEODE_RESP_LIST_VALUES each: the user's in order, then the style's own routes on its events.
+   GEODE_RESP_EVERY_ROW lists every row's, row by row (GEODE_RESP_ROW names each one's), for one read of the text. */
 GEODE_API int geode_resp_values(const char* reactions, const char* style_id, int seed, unsigned mask, int row, float* out,
                                 int capacity);
 /* One edit (GEODE_RESP_EDIT_*). The new reactions text, routes and all; an edit that names nothing hands back what

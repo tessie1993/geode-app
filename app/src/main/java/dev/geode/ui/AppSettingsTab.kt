@@ -4,12 +4,8 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,7 +13,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -42,17 +37,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.geode.R
 import dev.geode.model.TourChapter
 import dev.geode.ui.pro.GoProSettingsRow
-import dev.geode.ui.theme.GeodeRadius
 import dev.geode.ui.theme.GeodeSpacing
 import dev.geode.ui.theme.StoneIcon
+import dev.geode.ui.theme.canvasCard
 import dev.geode.ui.theme.edgeFade
-import dev.geode.ui.theme.floatingGlass
 
 /**
  * Settings' fifteen tabs, in the order the list shows them (owner, 2026-11-11, after a survey of
@@ -293,7 +285,12 @@ internal fun AppSettingsTab(
                     contentPadding = PaddingValues(horizontal = GeodeSpacing.L, vertical = GeodeSpacing.S),
                     verticalArrangement = Arrangement.spacedBy(GeodeSpacing.S),
                 ) {
-                    item { GoProSettingsRow() }
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(GeodeSpacing.S)) {
+                            GoProSettingsRow()
+                            AccountSettingsRow()
+                        }
+                    }
                     items(SettingsGroupKey.entries, key = { it.name }) { entry ->
                         SettingsGroupRow(entry) { groupName = entry.name }
                     }
@@ -345,12 +342,11 @@ private fun SettingsGroupRow(
     group: SettingsGroupKey,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(GeodeRadius.Large)
     SettingsRow(
         title = stringResource(group.titleRes),
         summary = stringResource(group.summaryRes),
         icon = group.icon,
-        modifier = Modifier.floatingGlass(shape = shape, elevation = 2.dp),
+        modifier = Modifier.canvasCard(MaterialTheme.shapes.large),
         contentPadding = PaddingValues(horizontal = GeodeSpacing.L, vertical = GeodeSpacing.M),
         onClick = onClick,
         trailing = {
@@ -484,7 +480,7 @@ private fun OpenStudioRenderRow(onOpenStudioRender: () -> Unit) {
     CrystalButton(onClick = onOpenStudioRender) { Text(stringResource(R.string.settings_export_open_studio)) }
 }
 
-/** A lazy list of [SettingsGroup] cards; Studio › Render's options still use it. */
+/** A lazy list of cards; Studio › Render's options still use it. */
 @Composable
 internal fun SettingsTabColumn(content: LazyListScope.() -> Unit) {
     LazyColumn(
@@ -493,31 +489,4 @@ internal fun SettingsTabColumn(content: LazyListScope.() -> Unit) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
         content = content,
     )
-}
-
-@Composable
-internal fun SettingsGroup(
-    title: String,
-    modifier: Modifier = Modifier,
-    header: (@Composable RowScope.() -> Unit)? = null,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Column(
-        modifier
-            .fillMaxWidth()
-            .crystalPanel(
-                0.30f,
-                MaterialTheme.colorScheme.surfaceVariant,
-                MaterialTheme.colorScheme.primary,
-                corner = 18.dp,
-                glowStrength = 0.45f,
-            ).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            CrystalOverline(title, Modifier.weight(1f).semantics { heading() })
-            header?.invoke(this)
-        }
-        content()
-    }
 }

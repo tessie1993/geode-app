@@ -63,6 +63,12 @@ object CustomizeNative {
     /** A style's display name (core/viz/StyleNames). */
     external fun styleLabel(styleId: String): String
 
+    /** What style knob [knob] (0..5) is called on [styleId]; empty where the general name stands. */
+    external fun styleKnobLabel(
+        styleId: String,
+        knob: Int,
+    ): String
+
     /** A Styles page family's display name (core/viz/StyleNames). */
     external fun styleFamilyLabel(family: String): String
 

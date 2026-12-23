@@ -91,15 +91,11 @@ private fun MicToggleRow(
     active: Boolean,
     onToggle: (Boolean) -> Unit,
 ) {
-    LabeledSwitch(
-        stringResource(R.string.audio_react_mic),
+    SettingsSwitchRow(
+        title = stringResource(R.string.audio_react_mic),
+        summary = stringResource(R.string.audio_react_mic_explainer),
         checked = active,
         onCheckedChange = onToggle,
-    )
-    Text(
-        stringResource(R.string.audio_react_mic_explainer),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 

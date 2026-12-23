@@ -215,7 +215,8 @@ internal class VisualSettingsController(
         if (!allowed) shaders.revoke()
     }
 
-    fun applyPreset(preset: Preset) {
+    /** Puts [preset]'s look up; true when that changed the params and so recorded an undo step. */
+    fun applyPreset(preset: Preset): Boolean {
         // Read once, here: the entitlement is enforced where the look is applied, whoever asked.
         val advanced = host.customShadersAllowed
         // A preset is a choice: it ends any style preview rather than being saved under it.
@@ -230,13 +231,15 @@ internal class VisualSettingsController(
                 decay = decay,
             )
         }
-        if (state.value.params != before.params) history.record(before.params, before.sceneId, discrete = true)
+        val changed = state.value.params != before.params
+        if (changed) history.record(before.params, before.sceneId, discrete = true)
         vizStateStore.persist()
         emitPresetMorph()
         if (!advanced) shaders.revoke()
         val apply = shaderApplyFor(preset, advanced)
         shaders.note(apply)
         _vizApply.tryEmit(apply)
+        return changed
     }
 
     /**

@@ -31,6 +31,8 @@ public:
     // The new GL surface and its size.
     virtual void surface(int width, int height) = 0;
     virtual bool setScene(const std::string& sceneId) = 0;
+    // Where in the song frame 0 sits, so the modulators read as they did there live.
+    virtual void songStartsAt(double /*seconds*/) {}
     // Pins the engine settings for durationMs; the hand mask the pin holds.
     virtual uint32_t pinEngineSettings(bool entitled, int64_t durationMs) = 0;
     // output::endPreRoll on the renderer's engine; false when it heard nothing.

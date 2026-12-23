@@ -35,6 +35,7 @@ static_assert(static_cast<int>(stage::Kind::View) == GEODE_STAGE_KIND_VIEW && st
 static_assert(stage::kFrameLiquidChanged == GEODE_FRAME_LIQUID_CHANGED);
 static_assert(stage::kFrameErrorChanged == GEODE_FRAME_ERROR_CHANGED);
 static_assert(stage::kFrameDirectorMoment == GEODE_FRAME_DIRECTOR_MOMENT && stage::kFrameStillReady == GEODE_FRAME_STILL_READY);
+static_assert(stage::kFrameRedrawn == GEODE_FRAME_REDRAWN);
 
 namespace {
 
@@ -144,6 +145,7 @@ struct Stage {
 std::mutex gLock;
 std::unordered_map<uintptr_t, std::shared_ptr<Stage>> gStages;
 uintptr_t gLastId = 0;
+stage::RetiredClients gRetired;  // under gLock: of the stages delisted
 
 geode_stage* enlist(std::shared_ptr<Stage> stage) {
     std::lock_guard<std::mutex> guard(gLock);
@@ -162,6 +164,8 @@ std::shared_ptr<Stage> delist(const geode_stage* handle) {
     std::lock_guard<std::mutex> guard(gLock);
     const auto it = gStages.find(reinterpret_cast<uintptr_t>(handle));
     if (it == gStages.end()) return nullptr;
+    // Under the one lock: a recorder's owner never finds the stage gone and its client not yet counted.
+    gRetired.add(it->second->live);
     std::shared_ptr<Stage> stage = std::move(it->second);
     gStages.erase(it);
     return stage;
@@ -298,14 +302,15 @@ void geode_stage_resume(geode_stage* s) {
     onThread(s, "geode_stage_resume", [](StageThread& t) { t.setPaused(false); });
 }
 
-void geode_stage_redraw(geode_stage* s) {
-    onThread(s, "geode_stage_redraw", [](StageThread& t) { t.redraw(); });
+long long geode_stage_redraw(geode_stage* s) {
+    int64_t sequence = 0;
+    onThread(s, "geode_stage_redraw", [&](StageThread& t) { sequence = t.redraw(); });
+    return sequence;
 }
 
-int geode_stage_redraw_sync(geode_stage* s) {
-    bool applied = false;
-    onThread(s, "geode_stage_redraw_sync", [&](StageThread& t) { applied = t.redrawAndWait(); });
-    return applied ? 1 : 0;
+long long geode_stage_redrawn_sequence(const geode_stage* s) {
+    const std::shared_ptr<Stage> stage = find(s);
+    return stage ? stage->thread->redrawnSequence() : 0;
 }
 
 void geode_stage_set_cap(geode_stage* s, float cap_fps) {
@@ -442,8 +447,11 @@ void geode_stage_record_stop(geode_stage* s) {
 }
 
 int geode_stage_record_closed(const geode_stage* s) {
-    const std::shared_ptr<stage::LiveClient> live = liveOf(s);
-    return !live || live->recordClosed() ? 1 : 0;
+    std::lock_guard<std::mutex> guard(gLock);
+    const auto it = gStages.find(reinterpret_cast<uintptr_t>(s));
+    // The shell forgets its handle as it closes the stage, so one that is gone answers for every stage that is.
+    if (it == gStages.end()) return gRetired.recordClosed() ? 1 : 0;
+    return !it->second->live || it->second->live->recordClosed() ? 1 : 0;
 }
 
 size_t geode_stage_error(const geode_stage* s, char* out, size_t capacity) {

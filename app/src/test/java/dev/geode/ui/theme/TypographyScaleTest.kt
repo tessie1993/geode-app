@@ -3,6 +3,7 @@ package dev.geode.ui.theme
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TypographyScaleTest {
@@ -27,7 +28,7 @@ class TypographyScaleTest {
 
     @Test
     fun everyStyleScalesLikeAFontScale() {
-        val base = Typography().styles()
+        val base = geodeTypography(1f).styles()
         val scaled = geodeTypography(1.3f).styles()
         base.zip(scaled).forEach { (b, s) ->
             assertEquals(b.fontSize.value * 1.3f, s.fontSize.value, 0.001f)
@@ -38,7 +39,10 @@ class TypographyScaleTest {
     }
 
     @Test
-    fun oneIsMaterialsScale() {
-        assertEquals(Typography().styles(), geodeTypography(1f).styles())
+    fun everyStyleIsTheAppsFaceAndNoSmallerThanThirteen() {
+        geodeTypography(1f).styles().forEach { style ->
+            assertEquals(AppFont, style.fontFamily)
+            assertTrue(style.fontSize.value >= 13f)
+        }
     }
 }

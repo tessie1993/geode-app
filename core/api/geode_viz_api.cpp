@@ -6,6 +6,7 @@
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -39,6 +40,7 @@
 #include "viz/looks/LookSnapshot.hpp"
 #include "viz/modulation/MacroBank.hpp"
 #include "viz/modulation/ModDocument.hpp"
+#include "viz/modulation/ModMatrixDocument.hpp"
 #include "viz/modulation/ModState.hpp"
 #include "viz/modulation/ModTargets.hpp"
 #include "viz/modulation/ReactionDna.hpp"
@@ -57,11 +59,31 @@
 #include "viz/frame/LiveFrame.hpp"
 #include "viz/frame/PresentTime.hpp"
 #include "viz/frame/RecordTap.hpp"
+#include "output/Take.hpp"
+#include "sound/PlayerSignals.hpp"
+#include "viz/director/DirectorTuning.hpp"
 #include "viz/frame/CastTee.hpp"
 #include "viz/glsl/ShaderOverrides.hpp"
 #include "viz/gl/StyleQuarantine.hpp"
 
 struct geode_viz {
+    // What a recording's take compares from one kept frame to the next. The shared parts are held, so a pointer that is
+    // the same is the same value.
+    struct TakeSeen {
+        std::string scene;
+        geode::signal::EngineSettings settings;
+        uint64_t look = 0;
+        uint64_t layer = 0;
+        uint32_t morphs = 0;
+        bool same(const TakeSeen& o) const {
+            const auto& a = settings;
+            const auto& b = o.settings;
+            return scene == o.scene && look == o.look && layer == o.layer && morphs == o.morphs && a.bank == b.bank &&
+                   a.palettes == b.palettes && a.directorTuning == b.directorTuning && a.kept == b.kept && a.reach == b.reach &&
+                   a.handMask == b.handMask && a.director.amount == b.director.amount;
+        }
+    };
+
     geode_viz(AAssetManager* assets, std::string cacheDir) : renderer(assets, std::move(cacheDir)) {
         // An export's style schedule switches the scene without the shell: the routes follow it in the same
         // frame, on the render thread, before the frame's params resolve (#352).
@@ -125,11 +147,72 @@ struct geode_viz {
         stillFresh = true;
     }
 
+    // The look a kept frame is drawn with, into the recording's take when it is another than the last (output/Take).
+    // Render thread only.
+    void noteTake() {
+        if (!takeLog) return;
+        namespace take = geode::output::take;
+        namespace player = geode::sound::player;
+        const geode::signal::EngineSettings& s = renderer.drawnSettings();
+        TakeSeen now;
+        now.scene = renderer.drawnSceneId();
+        now.settings = s;
+        now.settings.songMap = nullptr;
+        now.look = lookVersion.load();
+        now.layer = geode::viz::layer_state::generation();
+        now.morphs = morphs.load();
+        if (!now.same(takeSeen)) {
+            takeSeen = now;
+            ++takeVersion;
+        }
+        const geode::viz::songmap::Now song = geode::viz::songmap::live();
+        const take::Place place{song.ms,
+                                song.playing && player::playerIsSource() && player::micSource() == player::GainSource::kNone,
+                                s.director.seed, song.track};
+        if (now.scene.empty() || !takeLog->due(recordPtsNs, place, takeVersion)) return;
+        takeLog->add(takeState(now));
+    }
+
+    // Everything takeSeen names, as output/Take keeps it.
+    geode::output::take::State takeState(const TakeSeen& seen) {
+        namespace take = geode::output::take;
+        const geode::signal::EngineSettings& s = seen.settings;
+        take::State out;
+        out[take::kScene] = seen.scene;
+        {
+            std::lock_guard<std::mutex> lock(lookLock);
+            const geode::viz::LookSnapshot& l = shellLook.look();
+            out[take::kParams] = take::floats(l.params);
+            out[take::kLfos] = l.lfos;
+            out[take::kAdsrs] = l.adsrs;
+            out[take::kTuning] = take::floats(l.tuning);
+            out[take::kReactions] = l.hasReactions ? "1" + l.reactions : "";
+            out[take::kReducedMotion] = l.reducedMotion ? "1" : "0";
+            out[take::kTransition] = std::to_string(l.transitionMs) + ' ' + l.transitionId;
+        }
+        // The change of style as it played: a drawn "random" and Auto's own fades are not found again from the setting.
+        if (!renderer.playedTransitionId().empty()) {
+            out[take::kTransition] = std::to_string(renderer.playedTransitionMs()) + ' ' + renderer.playedTransitionId();
+        }
+        if (s.bank) out[take::kBank] = geode::viz::macrobank::encode(*s.bank);
+        if (s.palettes) out[take::kPalettes] = geode::viz::palette::encode(*s.palettes);
+        out[take::kDirector] = std::to_string(s.director.amount) + ' ' + std::to_string(static_cast<int>(s.reach));
+        if (s.directorTuning) out[take::kDirectorTuning] = geode::viz::director::tuningText(*s.directorTuning);
+        if (s.kept) {
+            for (const std::string& key : *s.kept) out[take::kKept] += key + '\n';
+        }
+        out[take::kLayer] = geode::viz::layer_state::encode(geode::viz::layer_state::get());
+        out[take::kHand] = std::to_string(s.handMask);
+        out[take::kMorph] = std::to_string(seen.morphs) + ' ' + std::to_string(morphSeconds.load());
+        return out;
+    }
+
     // Record's tee (geode_viz_record_start): the finished visual into the encoder's surface, when the
     // recorder's clock kept this frame (recordPtsNs, asked in geode_viz_render). A frame the driver will not
     // take ends the recording. Render thread only.
     void recordFrame(GLuint fbo, int width, int height) {
         if (!recorder || recordPtsNs < 0) return;
+        noteTake();
         bool ok = recordTap.begin(fbo, width, height);
         if (ok) {
             if (recordWatermark) geode_export_watermark_draw(recordWatermark, recordTap.width(), recordTap.height(), 0);
@@ -141,8 +224,9 @@ struct geode_viz {
     geode::viz::Renderer renderer;
     geode::viz::GyroLook gyro;  // GL thread only (geode_viz_gyro_*)
     std::mutex configLock;
-    std::array<geode::viz::LfoConfig, geode::viz::LfoEngine::kSlots> lfo{};
-    std::array<geode::viz::AdsrConfig, geode::viz::AdsrEngine::kCount> adsr{};
+    // The modulation as set: a matrix text in lfoText, or the waves and envelopes saved before it.
+    std::string lfoText;
+    std::string adsrText;
     // Set by geode_viz_prepare_offscreen: every set_params then carries the export's pinned params.
     std::atomic<bool> offline{false};
     // The live frame (geode_viz_frame): its order, and the scene, quality and gyro latched for it from any
@@ -176,8 +260,9 @@ struct geode_viz {
     // The ring layered over it (geode_pcm_ring_set_layer) and this renderer's mix of the two.
     std::shared_ptr<const geode::audio::ingest::PcmRing> feedLayerRing;
     std::unique_ptr<geode::audio::ingest::LayerMix> feedLayer;
-    // This renderer listening to the ring's shared analysis; none while the mic is layered in, which only this
-    // renderer hears (Renderer::writeAudio analyses it on its own thread). Declared after feedRing.
+    // This renderer's hold on the ring's shared analysis, kept while the mic is layered in too: that mix only this
+    // renderer hears and analyses (Renderer::writeAudio), and once the mic is off the shared one knows the song still.
+    // Declared after feedRing.
     geode::sound::SharedAnalysis::Listening feedListening;
     // Record (geode_viz_record_start): the recording's clock, shared with the encoder thread's handle, the
     // GL copy into the encoder and the frame's PTS, -1 for a frame the clock left out. Render thread only.
@@ -185,6 +270,14 @@ struct geode_viz {
     geode::viz::frame::RecordTap recordTap;
     geode_export_pass* recordWatermark = nullptr;
     int64_t recordPtsNs = -1;
+    // The recording's take, what it was last told of and how often that changed. Render thread only.
+    std::shared_ptr<geode::output::take::Log> takeLog;
+    TakeSeen takeSeen;
+    uint64_t takeVersion = 0;
+    // How often the shell's look changed, and the preset glides asked for with the last one's length. Any thread.
+    std::atomic<uint64_t> lookVersion{0};
+    std::atomic<uint32_t> morphs{0};
+    std::atomic<float> morphSeconds{0.0f};
     // Cast's tee (geode_viz_set_cast_source): whether this renderer is the stage the cast carries, and the tee it
     // last copied into (render thread only).
     std::atomic<bool> castSource{false};
@@ -334,7 +427,10 @@ void geode_viz_set_transition(geode_viz* v, const char* id, int64_t duration_ms)
 }
 
 void geode_viz_begin_param_morph(geode_viz* v, float seconds) {
-    if (v) v->renderer.beginParamMorph(seconds);
+    if (!v) return;
+    v->morphSeconds.store(seconds);
+    v->morphs.fetch_add(1);
+    v->renderer.beginParamMorph(seconds);
 }
 
 void geode_viz_set_touch(geode_viz* v, const float* xy_ndc, int points) {
@@ -383,7 +479,7 @@ void geode_viz_feed_ring(geode_viz* v, const geode_pcm_ring* ring) {
         v->feedListening = {};
         return;
     }
-    if (auto layer = ring->layerRing(); layer != v->feedLayerRing) {
+    if (auto layer = ring->heardLayer(); layer != v->feedLayerRing) {
         v->feedLayer.reset();
         v->feedLayerRing = std::move(layer);
         try {
@@ -417,20 +513,18 @@ void geode_viz_feed_ring(geode_viz* v, const geode_pcm_ring* ring) {
     const int64_t limit = geode_playout_listen_limit(playout, geode::viz::frame::listenAtNs(nowNs, v->presentNs));
     // The ring is analysed once, on its own thread, ahead of the speaker, for every renderer hearing it; this
     // frame reads it at the speaker's sample. The mic layered over it is heard by this renderer alone.
-    const bool shared = v->feedLayer == nullptr;
     const auto& listening = v->feedListening.shared();
-    if (shared ? !(listening && listening->hears(*v->feedRing)) : listening != nullptr) {
-        geode::sound::SharedAnalysis::Listening next(shared ? ringAnalysis(*ring) : nullptr);
-        v->renderer.hearAnalysis(next.shared());
-        v->feedListening = std::move(next);
+    if (!(listening && listening->hears(*v->feedRing))) {
+        v->feedListening = geode::sound::SharedAnalysis::Listening(ringAnalysis(*ring));
     }
+    v->renderer.hearAnalysis(v->feedLayer ? nullptr : listening);
     v->renderer.setListenPosition(limit);
     // A take ends where the rate changes, so a frame that straddles one takes twice; the bound keeps a
     // writer that outruns this loop from holding the frame.
     for (int run = 0; run < kFeedRunsPerFrame; ++run) {
         const geode::audio::ingest::Cursor::Take take = v->feedCursor->take(limit);
         if (take.restarted) {
-            v->renderer.resetAudio();
+            v->renderer.resetAudio(v->feedCursor->position() - take.frames);
             if (v->recorder) v->recorder->restarted();
         }
         if (take.frames <= 0) break;
@@ -557,6 +651,21 @@ responder::Config responderConfigOf(const char* reactions) {
     responder::Config config;
     if (reactions) reactiontext::decodeResponses(reactions, config);
     return config;
+}
+
+// The user's responses on `row`, in order (GEODE_RESP_ORIGIN_USER), appended to `out`.
+void appendUserResponses(const responder::Config& config, int row, std::vector<float>& out) {
+    for (int i = 0; i < config.count; ++i) {
+        const responder::Response& r = config.responses[static_cast<size_t>(i)];
+        if (r.row != row) continue;
+        const size_t at = out.size();
+        out.resize(at + static_cast<size_t>(responder::kListValues));
+        responder::fieldValues(r, out.data() + at);
+        out[at + static_cast<size_t>(responder::kFieldCount)] = static_cast<float>(static_cast<int>(responder::Origin::User));
+        out[at + static_cast<size_t>(responder::kFieldCount) + 1] = -1.0f;
+        out[at + static_cast<size_t>(responder::kFieldCount) + 2] = -1.0f;
+        out[at + static_cast<size_t>(responder::kFieldCount) + 3] = -1.0f;
+    }
 }
 
 // The style's routes of the matrix that sit on `row`, as listed responses (GEODE_RESP_ORIGIN_STYLE), appended to `out`.
@@ -688,24 +797,89 @@ bool geode::api::takeVizStill(geode_viz* v, int& width, int& height, std::vector
     return true;
 }
 
+bool geode::api::vizPinnedDirector(const geode_viz* v) { return v && v->renderer.pinnedDirector(); }
+
+void geode::api::vizPinSong(geode_viz* v, viz::songmap::MapPtr map, int64_t startMs) {
+    if (v) v->renderer.pinSong(std::move(map), startMs);
+}
+
+void geode::api::vizPinDirector(geode_viz* v, bool on) {
+    if (v) v->renderer.editPin([on](signal::EngineSettings& s) { s.director.amount = on ? 1.0f : 0.0f; });
+}
+
+void geode::api::vizPerform(geode_viz* v, const output::take::State& state, uint32_t changed) {
+    namespace take = output::take;
+    if (!v) return;
+    const auto number = [](const std::string& s) { return std::strtod(s.c_str(), nullptr); };
+    // The part after the first space.
+    const auto rest = [](const std::string& s) {
+        const size_t at = s.find(' ');
+        return at == std::string::npos ? std::string() : s.substr(at + 1);
+    };
+    v->renderer.editPin([&](signal::EngineSettings& s) {
+        if ((changed >> take::kBank) & 1u) {
+            s.bank = state[take::kBank].empty() ? nullptr : std::make_shared<const viz::macrobank::Bank>(viz::macrobank::decode(state[take::kBank]));
+        }
+        if ((changed >> take::kPalettes) & 1u) {
+            s.palettes = state[take::kPalettes].empty() ? nullptr : std::make_shared<const viz::palette::Stack>(viz::palette::decode(state[take::kPalettes]));
+        }
+        if ((changed >> take::kDirectorTuning) & 1u) {
+            s.directorTuning = std::make_shared<const viz::director::Tuning>(viz::director::parseTuning(state[take::kDirectorTuning]));
+        }
+        if ((changed >> take::kKept) & 1u) {
+            auto kept = std::make_shared<viz::director::Kept>();
+            std::istringstream lines(state[take::kKept]);
+            for (std::string key; std::getline(lines, key);) kept->insert(key);
+            s.kept = std::move(kept);
+        }
+        s.director.amount = static_cast<float>(number(state[take::kDirector]));
+        s.reach = static_cast<viz::director::Reach>(std::clamp(static_cast<int>(number(rest(state[take::kDirector]))), 0, 2));
+        s.handMask = static_cast<uint32_t>(number(state[take::kHand]));
+    });
+    if ((changed >> take::kLayer) & 1u) v->renderer.pinLayer(viz::layer_state::decode(state[take::kLayer]));
+    // The first look has nothing to glide from.
+    if (((changed >> take::kMorph) & 1u) != 0 && changed != (1u << take::kFields) - 1u) {
+        geode_viz_begin_param_morph(v, static_cast<float>(number(rest(state[take::kMorph]))));
+    }
+    // The transition first, so a switch of style on the same frame is made with it.
+    const std::vector<float> params = take::floats(state[take::kParams]);
+    const std::vector<float> tuning = take::floats(state[take::kTuning]);
+    const std::string transition = rest(state[take::kTransition]);
+    const std::string& reactions = state[take::kReactions];
+    geode_viz_look look{};
+    look.scene_id = state[take::kScene].c_str();
+    look.params = params.empty() ? nullptr : params.data();
+    look.param_count = static_cast<int>(params.size());
+    look.lfos = state[take::kLfos].c_str();
+    look.adsrs = state[take::kAdsrs].c_str();
+    look.tuning = tuning.empty() ? nullptr : tuning.data();
+    look.tuning_count = static_cast<int>(tuning.size());
+    look.reactions = reactions.empty() ? nullptr : reactions.c_str() + 1;
+    look.reduced_motion = state[take::kReducedMotion] == "1" ? 1 : 0;
+    look.transition_id = transition.c_str();
+    look.transition_ms = static_cast<int64_t>(number(state[take::kTransition]));
+    geode_viz_set_look(v, &look);
+    if ((changed >> take::kScene) & 1u) geode_viz_set_scene(v, look.scene_id);
+}
+
+void geode::api::vizPinSeed(geode_viz* v, uint64_t seed) {
+    if (v) v->renderer.pinSeed(seed);
+}
+
 extern "C" {
 
 void geode_viz_set_lfos(geode_viz* v, const char* lfos) {
     if (!v) return;
-    ModDocument doc;
-    doc.readLfos(text(lfos));
     std::lock_guard<std::mutex> lock(v->configLock);
-    v->lfo = doc.lfos;
-    v->renderer.setLfoConfigs(v->lfo);
+    v->lfoText = text(lfos);
+    v->renderer.setModMatrix(modmatrix::readDocument(v->lfoText, v->adsrText));
 }
 
 void geode_viz_set_adsrs(geode_viz* v, const char* adsrs) {
     if (!v) return;
-    ModDocument doc;
-    doc.readAdsrs(text(adsrs));
     std::lock_guard<std::mutex> lock(v->configLock);
-    v->adsr = std::move(doc.adsrs);
-    v->renderer.setAdsrConfigs(v->adsr);
+    v->adsrText = text(adsrs);
+    v->renderer.setModMatrix(modmatrix::readDocument(v->lfoText, v->adsrText));
 }
 
 void geode_viz_set_reactions(geode_viz* v, const char* reactions) {
@@ -772,24 +946,17 @@ int geode_resp_rows(const char* reactions, const char* style_id, int seed, unsig
 
 int geode_resp_values(const char* reactions, const char* style_id, int seed, unsigned mask, int row, float* out,
                       int capacity) try {
-    if (!style_id || row < 0 || row >= responder::kRows) return 0;
+    const bool every = row == GEODE_RESP_EVERY_ROW;
+    if (!style_id || (!every && (row < 0 || row >= responder::kRows))) return 0;
     const ModDocument doc = reactionsOf(reactions, mask);
     const responder::Config config = reactions ? responderConfigOf(reactions) : responder::newStyleConfig();
     RouteArray playing{};
     const int count = mergeHand(doc.hand, dnaOf(style_id, seed), playing);
     std::vector<float> values;
-    for (int i = 0; i < config.count; ++i) {
-        const responder::Response& r = config.responses[static_cast<size_t>(i)];
-        if (r.row != row) continue;
-        const size_t at = values.size();
-        values.resize(at + static_cast<size_t>(responder::kListValues));
-        responder::fieldValues(r, values.data() + at);
-        values[at + static_cast<size_t>(responder::kFieldCount)] = static_cast<float>(static_cast<int>(responder::Origin::User));
-        values[at + static_cast<size_t>(responder::kFieldCount) + 1] = -1.0f;
-        values[at + static_cast<size_t>(responder::kFieldCount) + 2] = -1.0f;
-        values[at + static_cast<size_t>(responder::kFieldCount) + 3] = -1.0f;
+    for (int at = every ? 0 : row; at < (every ? responder::kRows : row + 1); ++at) {
+        appendUserResponses(config, at, values);
+        appendStyleDefaults(config, playing, count, at, values);
     }
-    appendStyleDefaults(config, playing, count, row, values);
     return copyFloats(values, out, capacity);
 } catch (...) {
     return 0;
@@ -1026,6 +1193,7 @@ void geode_viz_set_look(geode_viz* v, const geode_viz_look* look) {
         std::lock_guard<std::mutex> one(v->lookLock);
         const uint32_t parts = v->shellLook.take(std::move(next));
         const LookSnapshot& l = v->shellLook.look();
+        if (parts != 0) v->lookVersion.fetch_add(1);
         if ((parts & kLookScene) != 0) geode_viz_request_scene(v, l.sceneId.c_str());
         if ((parts & kLookParams) != 0 && !l.params.empty()) geode_viz_set_params(v, l.params.data(), static_cast<int>(l.params.size()));
         if ((parts & kLookLfos) != 0) geode_viz_set_lfos(v, l.lfos.c_str());
@@ -1111,6 +1279,10 @@ size_t geode_viz_scene_ids(geode_viz* v, char* out, size_t capacity) {
 
 void geode_viz_set_underlay_rgba(geode_viz* v, const uint32_t* pixels, int width, int height, int blend, float amount) {
     if (v) v->renderer.setUnderlayRgba(pixels, width, height, blend, amount);
+}
+
+void geode_viz_set_underlay_mix(geode_viz* v, int blend, float amount) {
+    if (v) v->renderer.setUnderlayMix(blend, amount);
 }
 
 // Any thread (above the GL-thread divider). Renderer::lastError() copies the
@@ -1233,6 +1405,7 @@ int geode_viz_record_start(geode_viz* v, const geode_recorder* recorder, void* n
     if (!v || !recorder || !recorder->recorder) return 0;
     if (!v->recordTap.start(native_window, width, height)) return 0;
     v->recorder = recorder->recorder;
+    v->takeLog = recorder->take;
     v->recordWatermark = watermark;
     v->recordPtsNs = -1;
     return 1;
@@ -1246,8 +1419,13 @@ void geode_viz_record_stop(geode_viz* v) {
     if (!v) return;
     v->recordTap.stop();
     v->recorder.reset();
+    v->takeLog.reset();
     v->recordWatermark = nullptr;
     v->recordPtsNs = -1;
+}
+
+void geode_viz_set_song_origin(geode_viz* v, double seconds) {
+    if (v) v->renderer.setSongOrigin(seconds);
 }
 
 void geode_viz_prepare_offscreen(geode_viz* v) {

@@ -260,11 +260,12 @@ void paramScopesMatchTheOldParamScope() {
               catalogue::reaches(Scope::TrebleBand, "life_orbium"),
           "life reaches every band: a link, a route or a roll may still write a gain there");
     // A control is SHOWN only where the style reads the band (StyleBandReads.inc); reaches() is never narrowed by it.
-    check(catalogue::shows(Scope::BassBand, "life_orbium") && catalogue::shows(Scope::MidBand, "life_orbium") &&
+    check(catalogue::shows(Scope::BassBand, "life_orbium") && !catalogue::shows(Scope::MidBand, "life_orbium") &&
               !catalogue::shows(Scope::TrebleBand, "life_orbium") && catalogue::shows(Scope::BandGains, "life_orbium"),
-          "life shows the bass and mid gains, not the treble");
-    check(catalogue::reaches(Scope::BassBand, "tunnel") && !catalogue::shows(Scope::BassBand, "tunnel") &&
-              catalogue::shows(Scope::TrebleBand, "tunnel") && catalogue::shows(Scope::MidBand, "tunnel") &&
+          "life shows the bass gain, not the mid or treble");
+    check(catalogue::shows(Scope::BandGains, "voronoi"), "a style deaf to every band keeps Rise and Fall, which shape every envelope");
+    check(catalogue::reaches(Scope::BassBand, "arbor_frost") && !catalogue::shows(Scope::BassBand, "arbor_frost") &&
+              catalogue::shows(Scope::TrebleBand, "arbor_frost") && catalogue::shows(Scope::MidBand, "arbor_frost") &&
               catalogue::shows(Scope::BassBand, "silk_web"),
           "a shader style that reads no bass hides Bass gain and keeps the others");
     check(catalogue::reaches(Scope::ShaderLook, "life_orbium") && catalogue::reaches(Scope::Turbulence, "life_orbium") &&

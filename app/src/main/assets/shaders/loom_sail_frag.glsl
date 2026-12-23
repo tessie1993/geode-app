@@ -74,6 +74,7 @@ float gRho;        // each sail to the one below it
 float gBase;       // how far the ray has come already, where it is seen in the water
 float gDim;
 float gStitch;
+float gWide;       // openings wider than usual
 float gHat;
 float gPump;
 float gLive;
@@ -212,7 +213,7 @@ void sail(int w, float one, float n, float set, vec3 ro, vec3 rd) {
     float gust = gGustOn * exp(-0.8 * (one - gGust) * (one - gGust)), haze = mix(exp(-0.055 * max(along, 0.0)), 1.0, 0.75 * gStar);
     // The sails of the greatest star keep out of the eye.
     float shy = n > 23.5 ? 0.9 * gStar : 0.0;
-    float band = mix(0.52, 0.205, gStitch);
+    float band = mix(0.52, 0.205, gStitch) - 0.035 * gWide;
     for (int gen = 0; gen < 3; gen++) {
         float fg = float(gen);
         vec3 a0 = A - ro, eu = B - A, ev = D - A, tw = C - B - ev;
@@ -285,13 +286,13 @@ void main() {
     gStar = clamp(smoothstep(0.0, 1.0, open_) + 0.3 * uMorph * (1.0 - open_), 0.0, 1.0);
     gFill = 0.30 * k0 - 0.10 + 0.70 * k0 * bass + 0.05 * sin(0.7 * gT);
     gUp = k4; gBroad = 1.0 + 0.07 * tight; gNear = 1.0 - 0.115 * tight;
-    gRelief = 0.17 + 0.16 * gFill + 0.12 * uSpawn + 0.12 * uFractal;
+    gRelief = (0.17 + 0.16 * gFill + 0.12 * uSpawn + 0.12 * uFractal) * (1.0 + 0.8 * smoothstep(0.5, 1.0, k1));
     // One sail more with every bar of the build.
     gSet = mix(2.0, 5.0, k4) + 0.4 * sin(0.6 * bars) + 0.9 * tight;
     gShake = mix(1.7, -0.7, sqrt(snare));
     gShakeOn = gPump * smoothstep(0.02, 0.35, snare);
     gCloth = 1.0 + 0.8 * uFrontLayer;
-    gStitch = smoothstep(0.1, 0.6, k1);
+    gStitch = smoothstep(0.1, 0.6, k1); gWide = smoothstep(0.5, 1.0, k1);
     gGust = mix(9.0, -2.5, sqrt(kick));
     gGustOn = gPump * smoothstep(0.02, 0.4, kick);
 

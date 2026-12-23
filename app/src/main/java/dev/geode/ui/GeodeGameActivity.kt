@@ -599,7 +599,10 @@ class GeodeGameActivity : GameActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && (currentFocus == null || currentFocus === mSurfaceView)) composeView?.requestFocus()
+        // For keys and remotes only. Under touch a button takes no focus but a text field does, so the first one on
+        // the page got it, and the keyboard opened by itself when a dialog closed or the user came back to the app.
+        if (!hasFocus || window.decorView.isInTouchMode) return
+        if (currentFocus == null || currentFocus === mSurfaceView) composeView?.requestFocus()
     }
 
     override fun onDestroy() {

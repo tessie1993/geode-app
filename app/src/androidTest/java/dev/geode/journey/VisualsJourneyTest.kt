@@ -5,6 +5,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performScrollTo
@@ -14,6 +15,7 @@ import androidx.test.filters.LargeTest
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dev.geode.ui.GeodeGameActivity
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -86,5 +88,31 @@ class VisualsJourneyTest {
         compose.awaitNode(hasText("Journey look"))
         compose.tap("Mine")
         compose.awaitNode(hasText("Journey look"))
+    }
+
+    /**
+     * Closing the paywall over a page with a text field leaves the field alone. The window coming back asked Compose
+     * for the focus, and under touch only a text field takes it: the keyboard opened by itself over Customize.
+     */
+    @Test
+    fun closingThePaywallDoesNotOpenAField() {
+        openVisuals()
+        compose.tap("Customize")
+        compose.tap("Look")
+        compose.tap("Your colours")
+        compose.awaitNode(hasSetTextAction())
+        compose.tap("Your colours, part of Pro")
+        compose.awaitNode(hasText("Restore purchase"))
+        compose.waitUntil(JOURNEY_TIMEOUT_MS) { !compose.activity.hasWindowFocus() }
+        compose.tap("Close")
+        compose.waitUntil(JOURNEY_TIMEOUT_MS) { compose.activity.hasWindowFocus() }
+        val field = hasSetTextAction() and isFocused()
+        val taken = runCatching { compose.waitUntil(STAYS_MS) { compose.onAllNodes(field).fetchSemanticsNodes().isNotEmpty() } }.isSuccess
+        assertTrue("a text field took the focus when the paywall closed", !taken)
+    }
+
+    private companion object {
+        /** How long a field has to take the focus after the window is back. */
+        const val STAYS_MS = 3_000L
     }
 }

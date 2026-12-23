@@ -585,12 +585,6 @@ bool reaches(Scope scope, const std::string& styleId) {
     return reachesKind(scope, kindOf(styleId));
 }
 
-bool deafToAudioDrive(const std::string& id) {
-    static constexpr const char* kDeaf[] = {"dive_cycle", "dive_gyro",   "dive_helix",    "dive_jewel", "dive_lattice",
-                                            "dive_mandala", "dive_mushroom", "dive_neon", "dive_orbit"};
-    return std::any_of(std::begin(kDeaf), std::end(kDeaf), [&](const char* deaf) { return id == deaf; });
-}
-
 bool shows(Scope scope, const std::string& styleId) {
     switch (scope) {
         case Scope::BassBand: return showsBass(styleId);

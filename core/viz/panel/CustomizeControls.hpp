@@ -33,7 +33,6 @@ enum class Rule {
     Trails,        // with Trails on, where the style has the switch
     Tunnel,        // while the dive stage draws its tunnel: Endless zoom, Travel zoom, or Liquid on a 3D style
     Follow,        // while anything travels that Music follow shapes: Tunnel, or Liquid
-    Drive,         // hidden on a style whose sound Audio drive cannot reach, unless a dive travels
     Unsearched,    // while the search box is empty: a whole page, no one row to match
     Transition,    // while a style transition is chosen
 };

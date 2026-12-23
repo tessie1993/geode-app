@@ -117,7 +117,7 @@ const std::vector<Control>& table() {
         {"Drag to look", W::Check, "camTouch", "Two-finger drag to look", kOwn, R::Always, false},
         {"Camera smoothing", W::Slider, "camSmooth", nullptr, kOwn, R::Always, false},
         // Music
-        {"Audio drive", W::Slider, "audioDrive", "Sound strength", kOwn, R::Drive, false},
+        {"Audio drive", W::Slider, "audioDrive", "Sound strength", kOwn, R::Always, false},
         {"Reaction strength", W::Slider, "reactAmount", nullptr, kOwn, R::Always, false},
         {"Reaction DNA", W::Piece, "", "customize_personality", kOwn, R::Always, false},
         {"Bass gain", W::Slider, "bassGain", "Bass", kOwn, R::Always, false},

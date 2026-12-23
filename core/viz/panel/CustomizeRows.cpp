@@ -72,7 +72,6 @@ bool ruleHolds(const Control& c, const SceneParams& p, const RowContext& ctx) {
         case Rule::Trails: return live(c.key, p, ctx.styleId);
         case Rule::Tunnel: return tunnelDraws(p, ctx.styleId);
         case Rule::Follow: return p.get("flowEnabled") != 0.0f || tunnelDraws(p, ctx.styleId);
-        case Rule::Drive: return !catalogue::deafToAudioDrive(ctx.styleId) || tunnelDraws(p, ctx.styleId);
         case Rule::Unsearched: return ctx.query.find_first_not_of(" \t") == std::string::npos;
         case Rule::Transition: return ctx.transition;
     }

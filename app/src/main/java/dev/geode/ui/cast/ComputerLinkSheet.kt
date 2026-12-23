@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.R
@@ -92,11 +93,17 @@ internal fun ComputerLinkRow(modifier: Modifier = Modifier) {
                 horizontalArrangement = Arrangement.spacedBy(GeodeSpacing.S),
             ) {
                 Text(stringResource(R.string.link_row), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    stringResource(linkRowValue(door.link, door.locked)),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                val value = linkRowValue(door.link, door.locked)
+                // The badge says it needs Pro; the row's name a second time only squeezed the first.
+                if (value != R.string.link_row_locked) {
+                    Text(
+                        stringResource(value),
+                        Modifier.weight(1f, fill = false),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.End,
+                    )
+                }
                 if (door.locked) ProBadge()
             }
             if (linkStopShown(door.link)) {

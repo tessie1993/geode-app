@@ -1,7 +1,8 @@
 # Permissions: what each is for, and the foreground service declaration
 
 Checked against `app/src/main/AndroidManifest.xml` on 2026-12-15: 14 `<uses-permission>`
-entries, and 17 names in the merged release manifest (three come from libraries, below).
+entries, and 17 names in the merged release manifest (three come from libraries, below). Firebase
+Authentication has since added an 18th, `READ_GSERVICES`.
 Permissions and components are given by name, not by line; code paths are under
 `app/src/main/java/dev/geode/`. The released list is pinned in `tools/release-permissions.txt`,
 and `tools/check-manifest.sh release` fails the bundle (`release.yml`) on a name that is not there.
@@ -19,6 +20,7 @@ and `tools/check-manifest.sh release` fails the bundle (`release.yml`) on a name
 | `VIBRATE` | Haptic feedback | Not runtime | `ui/theme/StoneHapticCue.kt`, `ui/VisualGestures.kt` |
 | `WAKE_LOCK` | Music keeps playing with the screen off | Not runtime | Media3 playback |
 | `com.android.vending.BILLING` | Sell and restore Pro through the Play Store app | Not runtime; merged from the Billing Library | `billing/PlayBillingRepository.kt` |
+| `com.google.android.providers.gsf.permission.READ_GSERVICES` | Lets Google's reCAPTCHA library, which Firebase Authentication brings, read Google Play services' settings. The app's own code does not use it | Not runtime; merged from Firebase Authentication, also in a build with sign-in off | reported by the security review, 2026-12-23; `tools/release-permissions.txt` lists it |
 | `RECEIVE_BOOT_COMPLETED` | WorkManager (brought by Glance for the home-screen widget) puts pending work back after a restart; the app has no boot receiver of its own | Not runtime; merged from WorkManager | `tools/release-permissions.txt` header |
 
 The merged manifest also carries `com.beatrealms3d.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`,
@@ -65,11 +67,14 @@ the five parts (six with the microphone), each showing the user starting the tas
 | `mediaProcessing` | `export.ExportService` on Android 15 and newer | Media transcoding | After the user taps Render, draws the visual frame by frame and encodes it with the song into an MP4 file on the device. A notification shows progress and lets the user stop. | The render is killed partway and the video file is lost. | Studio › Render, tap Render, leave the app, show the progress notification, come back to the finished file. |
 | `dataSync` | `export.ExportService` below Android 15, where `mediaProcessing` does not exist; Android checks the type only from Android 14, so in practice Android 14 only | **Local processing: Other** (a direct, user-started local task; "Import or export" is for moving files, which this is not) | The same render as above on Android 14, which has no media-processing type. Nothing is uploaded or downloaded; the task writes one local MP4 file. | The render is killed partway and the video file is lost. | The same clip as mediaProcessing, recorded on Android 14 if Play asks. |
 
-**`mediaProjection` is the weakest fit.** Play's one listed use case for it is "Media or Content
-Projection and streaming or recording with MediaProjection API", and its video rule speaks of
-streaming or recording the screen to an external display. The app uses MediaProjection only for
+**`mediaProjection` is the weakest fit.** Play's one listed use case for it is projecting media to
+other displays with the MediaProjection API, and its video rule speaks of "capturing, recording, or
+streaming of the device screen to an external display"
+([answer/13392821](https://support.google.com/googleplay/android-developer/answer/13392821), read again 2026-12-23). The app uses MediaProjection only for
 Android's audio playback capture (the API Android requires to hear another app's sound), with
-no screen capture. Pick that use case, say plainly in the description that it captures audio
+no screen capture. The same page calls its list non-exhaustive and lets you enter your own use case, so if
+the form offers that, enter "Audio playback capture for an on-screen music visual, no screen capture"; otherwise
+pick the listed one. Either way, say plainly in the description that it captures audio
 only, for an on-screen visual, and show the system consent dialog in the video. If a reviewer
 rejects it, the fallback is to drop "Visualize other apps" from the store build, not to
 reword it.

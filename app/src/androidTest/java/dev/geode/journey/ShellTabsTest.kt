@@ -16,7 +16,7 @@ import org.junit.Test
 import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 
-/** Every tab of the shell opens, for a user past onboarding who let the app see their music. */
+/** Every tab of the shell opens, and Settings from the menu, for a user past onboarding who let the app see their music. */
 @LargeTest
 @RunWith(AndroidJUnit4::class)
 class ShellTabsTest {
@@ -41,18 +41,21 @@ class ShellTabsTest {
         compose.tap("Library")
         compose.awaitNoNode(hasText("Pick something to play"))
 
-        compose.tap("Visuals")
-        compose.awaitNode(hasContentDescription("Show or hide the options"))
+        compose.tap(VISUALS)
+        compose.awaitNode(hasContentDescription(LIVE_VISUAL))
 
         // Default intent is BOTH, which shows Studio (behind its Pro gate for a free user).
         compose.tap("Studio")
         compose.waitForIdle()
 
-        // Settings is a list of fourteen tabs; a tab opens as its page, ‹ › step to the next one
+        compose.tap("Sound")
+        compose.awaitNode(hasText("Equalizer"))
+
+        // Settings opens from every screen's ⋮ menu. It is a list of fourteen tabs; a tab opens as its page, ‹ › step to the next one
         // and ← returns to the list. The list is lazy, so the waits name the first two tabs: the
         // later ones sit below the fold on a phone-sized emulator and are never composed. (Before
         // the regroup this walked Behaviour & gestures into Visuals; both tabs are gone.)
-        compose.tap("Settings")
+        compose.openSettings()
         compose.awaitNode(hasText("Playback"))
         compose.tap("Playback")
         compose.awaitNode(hasText("Sleep timer"))
@@ -62,20 +65,23 @@ class ShellTabsTest {
         compose.tap("Back to Settings")
         compose.awaitNode(hasText("Playback"))
 
-        compose.tap("Player")
+        // Back returns to the screen Settings was opened from, and from any tab to the Player.
+        compose.tap("Back")
+        compose.awaitNode(hasText("Equalizer"))
+        UiTourTouch.back()
         compose.awaitEmptyPlayer()
     }
 
     /**
-     * Coming back to the app finds the tab bar on Visuals, however long it was away: the chrome's
+     * Coming back to the app finds the tab bar on Looks, however long it was away: the chrome's
      * sleep timer used to run out in the background, and with no track loaded the bar faded even
      * under the open options.
      */
     @Test
     fun theTabBarIsThereWhenTheAppComesBack() {
         compose.awaitEmptyPlayer()
-        compose.tap("Visuals")
-        compose.awaitNode(hasContentDescription("Show or hide the options"))
+        compose.tap(VISUALS)
+        compose.awaitNode(hasContentDescription(LIVE_VISUAL))
 
         compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)

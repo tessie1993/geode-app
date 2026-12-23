@@ -10,27 +10,27 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.systemGestureExclusion
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,7 +42,6 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -178,6 +177,32 @@ fun CrystalSlider(
 }
 
 /**
+ * A [CrystalSlider] for a setting that redraws the whole app when it changes (the theme's colour or
+ * type): the drag moves only what [content] draws, and [onCommit] gets the value once, on release.
+ * A swipe or key press of TalkBack counts as a release of its own.
+ */
+@Composable
+internal fun CommitSlider(
+    value: Float,
+    onCommit: (Float) -> Unit,
+    label: @Composable (Float) -> String,
+    valueRange: ClosedFloatingPointRange<Float>,
+    content: @Composable (shown: Float, slider: @Composable () -> Unit) -> Unit,
+) {
+    // Kept after the release: the saved value comes back a moment later, and is then the same.
+    var shown by remember(value) { mutableFloatStateOf(value) }
+    content(shown) {
+        CrystalSlider(
+            value = shown,
+            onValueChange = { shown = it },
+            valueRange = valueRange,
+            onValueChangeFinished = { onCommit(shown) },
+            label = label(shown),
+        )
+    }
+}
+
+/**
  * A switch with its label as one control: the whole row toggles, and TalkBack reads the label with
  * the state ("Interface sounds, on, switch"). A bare Switch next to a Text announces only "on".
  */
@@ -200,42 +225,6 @@ fun LabeledSwitch(
     ) {
         Text(label, Modifier.weight(1f), style = style)
         Switch(checked = checked, onCheckedChange = null, enabled = enabled)
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun CrystalTabs(
-    titles: List<String>,
-    selected: Int,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    PrimaryScrollableTabRow(
-        selectedTabIndex = selected,
-        modifier = modifier,
-        edgePadding = GeodeSpacing.S,
-        containerColor = Color.Transparent,
-        contentColor = accentTextColor(),
-        divider = { Box(Modifier.fillMaxWidth().height(1.dp).background(cs.outlineVariant)) },
-    ) {
-        titles.forEachIndexed { i, title ->
-            val sel = i == selected
-            Tab(
-                selected = sel,
-                onClick = { onSelect(i) },
-                selectedContentColor = accentTextColor(),
-                unselectedContentColor = cs.onSurfaceVariant,
-                text = {
-                    Text(
-                        title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
-                    )
-                },
-            )
-        }
     }
 }
 

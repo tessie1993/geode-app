@@ -98,7 +98,7 @@ class PrefsSchemaTest {
     private val owners =
         listOf(
             Owner("$DATA/GeneralSettings.kt", GeneralSettingsCodec.keys) {
-                GeneralSettingsCodec.save(it[general], GeneralSettings(fontColorArgb = 1))
+                GeneralSettingsCodec.save(it[general], GeneralSettings(fontColorArgb = 1, accentColorArgb = 1))
             },
             Owner("$DATA/SoundInputSettings.kt", SoundInputSettingsCodec.keys) {
                 val tuning = List(SoundNative.SOUND_TUNING_FLOATS) { 0f }
@@ -313,8 +313,8 @@ class PrefsSchemaTest {
 
     @Test
     fun aRestoreSkipsAValueOfAnotherTypeThanItsKeys() {
-        assertTrue(BackupFormat.hasDeclaredType(general, "gui_opacity", 0.5f))
-        assertFalse(BackupFormat.hasDeclaredType(general, "gui_opacity", "0.5"))
+        assertTrue(BackupFormat.hasDeclaredType(general, "gui_accent_intensity", 0.5f))
+        assertFalse(BackupFormat.hasDeclaredType(general, "gui_accent_intensity", "0.5"))
         assertTrue(BackupFormat.hasDeclaredType(player, "bookmark:content://track", 1_000L))
         assertFalse(BackupFormat.hasDeclaredType(player, "bookmark:content://track", 1_000))
         // A key no store declares is read by none, so it cannot throw.

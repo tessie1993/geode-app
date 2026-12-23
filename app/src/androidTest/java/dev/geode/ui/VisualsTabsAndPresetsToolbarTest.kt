@@ -25,7 +25,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * #865: every Visuals tab label is fully inside the side panel at its narrowest width.
+ * #865: every Looks tab label is fully inside the side panel at its narrowest width.
  * #866: the Save look label wraps at 2x font scale instead of ending in an ellipsis, and is one
  * line at the default scale in a 360 dp phone's sheet.
  */
@@ -36,14 +36,12 @@ class VisualsTabsAndPresetsToolbarTest {
 
     @Test
     fun everyTabLabelFitsAtTheNarrowestPanel() {
-        val labels = mutableListOf<String>()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val labels = VisualsTabs.map { context.getString(it.titleRes) }
         compose.setContent {
-            val context = InstrumentationRegistry.getInstrumentation().targetContext
-            VisualsTabs.forEach { labels += context.getString(it.titleRes) }
             MaterialTheme {
-                // The panel's narrowest width, less the 48 dp close button beside the tabs.
-                Row(Modifier.width(PANEL_MIN - 48.dp)) {
-                    VisualsTabRow(selectedTab = 0, onSelect = {})
+                Row(Modifier.width(PANEL_MIN)) {
+                    UnderlineTabs(labels, selected = 0, onSelect = {})
                 }
             }
         }

@@ -1,7 +1,6 @@
 package dev.geode.ui
 
 import android.Manifest
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -27,12 +26,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -42,17 +41,16 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -62,8 +60,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryScrollableTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
@@ -79,13 +75,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -115,35 +109,15 @@ import dev.geode.model.DeviceTrack
 import dev.geode.model.LibraryStartTab
 import dev.geode.model.LibraryTrack
 import dev.geode.model.QueueTrack
-import dev.geode.model.TrackTap
 import dev.geode.playback.PlaybackQueue
 import dev.geode.ui.theme.GeodeSpacing
+import dev.geode.ui.theme.LineIcon
+import dev.geode.ui.theme.LineIconArt
 import dev.geode.ui.theme.LocalGeodeMotion
 import dev.geode.ui.theme.StoneIcon
 import dev.geode.ui.theme.StoneIconArt
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
-
-/** Playlists sit last and behave differently: hand-ordered, so search and sort do not apply. */
-private const val PLAYLISTS_TAB = 4
-private const val DUPLICATES_TAB = 5
-
-/** The tab row's position of each tab Settings › Preferences can open Library on. */
-private fun LibraryStartTab.tabIndex(): Int =
-    when (this) {
-        LibraryStartTab.TRACKS -> 0
-        LibraryStartTab.ALBUMS -> 1
-        LibraryStartTab.ARTISTS -> 2
-        LibraryStartTab.FOLDERS -> 3
-        LibraryStartTab.PLAYLISTS -> PLAYLISTS_TAB
-    }
-
-/**
- * Settings › Preferences › Library's tap on a track, provided once by [LibraryScreen]: the rows sit
- * four lists deep (tracks, an album or artist, search, favourites), and none of the lists between
- * has any other use for it.
- */
-private val LocalTrackTap = staticCompositionLocalOf { TrackTap.PLAY_LIST }
 
 /**
  * The pane width from which a landscape or expanded window splits the library into two columns
@@ -171,40 +145,43 @@ private fun libraryLandscapeOrExpanded(): Boolean {
 }
 
 /** Centres a list and caps it at [LIBRARY_COLUMN_MAX] per column, so a wide pane is not one stretched row. */
-private fun Modifier.libraryListWidth(columns: Int): Modifier =
+internal fun Modifier.libraryListWidth(columns: Int): Modifier =
     fillMaxSize()
         .wrapContentWidth(Alignment.CenterHorizontally)
         .widthIn(max = LIBRARY_COLUMN_MAX * columns)
         .fillMaxWidth()
 
 /**
- * [onOpenFolders] opens Settings › Library and [onOpenVisuals] opens Visuals: the empty library's
- * ways out ([LibraryEmptyHost]).
+ * The library: a first page of six categories over what was played last, each opening its own list under a heading with
+ * a way back. [onOpenFolders] opens Settings › Library and [onOpenVisuals] opens Looks: the empty library's ways out
+ * ([LibraryEmptyHost]).
  *
- * Search is the library's own: the header's icon turns the header into the field, and while it is
- * open the tabs step aside for one result list (artists, albums, tracks). Back, or the arrow,
- * closes it and returns to the tab that was open.
+ * Search is the library's own: the heading's icon turns the heading into the field, and while it is open the page
+ * steps aside for one result list (artists, albums, tracks). Back, or the arrow, closes it and returns to the page
+ * that was open.
  */
 @Composable
 fun LibraryScreen(
     onOpenFolders: () -> Unit = {},
     onOpenVisuals: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
 ) {
     val settings: SettingsViewModel = geodeViewModel()
     val general by settings.general.collectAsStateWithLifecycle()
     CompositionLocalProvider(LocalTrackTap provides general.trackTap) {
-        LibraryContent(onOpenFolders, onOpenVisuals, general.libraryStartTab)
+        LibraryContent(onOpenFolders, onOpenVisuals, onOpenSettings, general.libraryStartTab)
     }
 }
 
 /**
- * [startTab] is where the tabs stand until one is picked; read live rather than seeded once, since
+ * [startTab] is the page that stands until one is picked; read live rather than seeded once, since
  * the prefs may finish loading after the screen first draws.
  */
 @Composable
 private fun LibraryContent(
     onOpenFolders: () -> Unit,
     onOpenVisuals: () -> Unit,
+    onOpenSettings: () -> Unit,
     startTab: LibraryStartTab,
 ) {
     val libraryViewModel: LibraryViewModel = geodeViewModel()
@@ -220,11 +197,22 @@ private fun LibraryContent(
     val state by libraryViewModel.uiState.collectAsStateWithLifecycle()
     // The field shows every keystroke; the list follows the debounced query in [state].
     val query by libraryViewModel.query.collectAsStateWithLifecycle()
-    val duplicates by libraryViewModel.duplicates.collectAsStateWithLifecycle()
     val hiddenShort by libraryViewModel.hiddenShortTracks.collectAsStateWithLifecycle()
     LaunchedEffect(granted, reloadKey) { if (granted) libraryViewModel.refreshDeviceTracks() }
-    var pickedTab by rememberSaveable { mutableStateOf<Int?>(null) }
-    val tab = pickedTab ?: startTab.tabIndex()
+    var picked by rememberSaveable { mutableStateOf<LibraryPage?>(null) }
+    val page = picked ?: LibraryPage.of(startTab)
+    // The album, artist or folder open on its page; another page starts with none.
+    var openGroup by rememberSaveable(page) { mutableStateOf<String?>(null) }
+    val folderRows = remember(state.browse.folders) { FolderTree.rows(state.browse.folders) }
+    val groups =
+        when (page) {
+            LibraryPage.ALBUMS -> state.browse.albums
+            LibraryPage.ARTISTS -> state.browse.artists
+            LibraryPage.FOLDERS -> folderRows
+            else -> emptyMap()
+        }
+    // A group that is gone (its last song deleted) leaves its list, not a page with nothing on it.
+    val opened = openGroup?.takeIf { it in groups }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     // A query kept across process death reopens the search it belongs to.
     val searching = searchOpen || query.isNotEmpty()
@@ -232,21 +220,14 @@ private fun LibraryContent(
         libraryViewModel.setQuery("")
         searchOpen = false
     }
-    // Declared before the lists, so an album or artist opened from the results closes first.
+    // The last one registered answers back first: an open album, then the search, then the page.
+    val leaving = rememberPredictiveDismiss(enabled = page != LibraryPage.HOME) { picked = LibraryPage.HOME }
     rememberPredictiveDismiss(enabled = searching, onDismiss = closeSearch)
-    val tabs =
-        listOf(
-            stringResource(R.string.library_tab_tracks),
-            stringResource(R.string.library_tab_albums),
-            stringResource(R.string.library_tab_artists),
-            stringResource(R.string.library_tab_folders),
-            stringResource(R.string.library_tab_playlists),
-            stringResource(R.string.library_tab_duplicates),
-        )
-    // Already searched, sorted and grouped by the ViewModel, off the main thread — the screen
-    // draws what it is handed.
-    val shown = state.tracks
-    val landscapeOrExpanded = libraryLandscapeOrExpanded()
+    val closing = rememberPredictiveDismiss(enabled = opened != null && !searching) { openGroup = null }
+    val rescan: () -> Unit = {
+        libraryViewModel.rescanMediaRoots()
+        reloadKey++
+    }
 
     Column(Modifier.fillMaxSize()) {
         if (searching) {
@@ -260,34 +241,29 @@ private fun LibraryContent(
                 onClose = closeSearch,
             )
         } else {
-            LibraryHeader(onSearch = { searchOpen = true })
-        }
-        if (!granted) {
-            PermissionRationales.Shown()
-            val canAskAgain = access.status != PermissionStatus.PERMANENTLY_DENIED
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    stringResource(
-                        if (canAskAgain) {
-                            R.string.library_permission_rationale
-                        } else {
-                            R.string.library_permission_denied_forever
-                        },
-                    ),
-                )
-                // request() opens the system dialog, or app Settings once Android stops asking.
-                Button(onClick = access::request) {
-                    Text(
-                        stringResource(
-                            if (canAskAgain) R.string.library_permission_allow else R.string.library_permission_open_settings,
-                        ),
-                    )
+            ScreenHeading(
+                if (opened == null) stringResource(page.title) else opened.ifEmpty { stringResource(R.string.library_group_unnamed) },
+                onBack =
+                    when {
+                        opened != null -> ({ openGroup = null })
+                        page != LibraryPage.HOME -> ({ picked = LibraryPage.HOME })
+                        else -> null
+                    },
+            ) {
+                LineIconButton(LineIcon.SEARCH, stringResource(R.string.action_search), { searchOpen = true })
+                ScreenMenu { pick ->
+                    MenuLine(Icons.Filled.Refresh, stringResource(R.string.folders_rescan), enabled = granted) { pick(rescan) }
+                    MenuLine(Icons.Filled.Settings, stringResource(R.string.nav_settings)) { pick(onOpenSettings) }
                 }
             }
+        }
+        if (!granted) {
+            MusicAccess(access)
             return
         }
+        val landscapeOrExpanded = libraryLandscapeOrExpanded()
         // The results outlive a closed search by the moment the library takes to list itself again:
-        // better than the tabs flashing the last hits.
+        // better than the page flashing the last hits.
         if (searching || state.isSearching) {
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                 val columns = if (landscapeOrExpanded && maxWidth >= LIBRARY_SPLIT_WIDTH) 2 else 1
@@ -295,52 +271,69 @@ private fun LibraryContent(
             }
             return
         }
-        if (state.showEmptyLibrary && tab != PLAYLISTS_TAB) {
+        if (state.showEmptyLibrary && page != LibraryPage.PLAYLISTS) {
             // Granted, asked, and nothing: the ways out instead of an empty list (#340). Playlists
             // stay reachable, since a playlist can hold imported files MediaStore does not list.
             LibraryEmptyHost(
                 libraryViewModel = libraryViewModel,
                 playerViewModel = playerViewModel,
-                onRescan = {
-                    libraryViewModel.rescanMediaRoots()
-                    reloadKey++
-                },
+                onRescan = rescan,
                 onChooseFolder = onOpenFolders,
                 onOpenVisuals = onOpenVisuals,
                 modifier = Modifier.weight(1f),
             )
             HiddenShortTracks(hiddenShort, onOpenFolders)
-            TextButton(onClick = { pickedTab = PLAYLISTS_TAB }, modifier = Modifier.padding(horizontal = 16.dp)) {
+            TextButton(onClick = { picked = LibraryPage.PLAYLISTS }, modifier = Modifier.padding(horizontal = GeodeSpacing.S)) {
                 Text(stringResource(R.string.library_tab_playlists))
             }
             return
         }
-        PrimaryScrollableTabRow(selectedTabIndex = tab, containerColor = Color.Transparent, divider = {}) {
-            tabs.forEachIndexed { i, t -> Tab(selected = i == tab, onClick = { pickedTab = i }, text = { Text(t) }) }
-        }
         if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        // Measured below the tabs, where the lists live: the pane's own width decides the split.
-        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+        // Measured below the heading, where the lists live: the pane's own width decides the split.
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).dismissTransform(if (opened != null) closing else leaving)) {
             val wide = landscapeOrExpanded && maxWidth >= LIBRARY_SPLIT_WIDTH
             val columns = if (wide) 2 else 1
-            Column(Modifier.fillMaxSize()) {
-                // Sort belongs to the track-shaped tabs. Playlists are ordered by hand, and
-                // re-sorting someone's running order out from under them would be a bug, not a feature.
-                if (tab != PLAYLISTS_TAB && tab != DUPLICATES_TAB) {
-                    SortPicker(state.sort, libraryViewModel::setSort, Modifier.padding(horizontal = GeodeSpacing.S))
+            if (opened != null) {
+                GroupTracks(groups.getValue(opened), playerViewModel, libraryViewModel, columns)
+                return@BoxWithConstraints
+            }
+            val open = { name: String -> openGroup = name }
+            // Grouping walks the whole library, so the ViewModel does it off the main thread
+            // (LibraryBrowse.browse); the pages only draw the groups.
+            when (page) {
+                LibraryPage.HOME -> {
+                    val home by libraryViewModel.home.collectAsStateWithLifecycle()
+                    LibraryHome(home, playerViewModel, libraryViewModel, columns, onOpen = { picked = it })
                 }
-                if (tab == 0) HiddenShortTracks(hiddenShort, onOpenFolders)
-                // Grouping walks the whole library, so the ViewModel does it off the main thread
-                // (LibraryBrowse.browse); the tabs only draw the groups.
-                when (tab) {
-                    0 -> TrackList(shown, playerViewModel, libraryViewModel, columns, loading = state.loading)
-                    1 -> GroupList(state.browse.albums, playerViewModel, libraryViewModel, columns)
-                    2 -> GroupList(state.browse.artists, playerViewModel, libraryViewModel, columns)
-                    3 -> FoldersTab(state.browse.folders, playerViewModel, wide)
-                    PLAYLISTS_TAB -> PlaylistsTab(libraryViewModel, playerViewModel, wide)
-                    DUPLICATES_TAB -> DuplicatesTab(duplicates, playerViewModel, onDeleted = { reloadKey++ })
+                LibraryPage.TRACKS ->
+                    TrackList(state, playerViewModel, libraryViewModel, columns) {
+                        HiddenShortTracks(hiddenShort, onOpenFolders)
+                    }
+                LibraryPage.ALBUMS, LibraryPage.ARTISTS -> GroupList(groups, columns, onOpen = open)
+                LibraryPage.PLAYLISTS -> PlaylistsTab(libraryViewModel, playerViewModel, wide)
+                LibraryPage.FOLDERS -> FoldersTab(folderRows, libraryViewModel, wide, open)
+                LibraryPage.DUPLICATES -> {
+                    val duplicates by libraryViewModel.duplicates.collectAsStateWithLifecycle()
+                    DuplicatesTab(duplicates, playerViewModel, onDeleted = { reloadKey++ })
                 }
             }
+        }
+    }
+}
+
+/** Why the library is empty before music access, and the button that asks for it. */
+@Composable
+private fun MusicAccess(access: PermissionRequestState) {
+    PermissionRationales.Shown()
+    val canAskAgain = access.status != PermissionStatus.PERMANENTLY_DENIED
+    Column(Modifier.padding(horizontal = ScreenMargin, vertical = GeodeSpacing.S), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(
+            stringResource(if (canAskAgain) R.string.library_permission_rationale else R.string.library_permission_denied_forever),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        // request() opens the system dialog, or app Settings once Android stops asking.
+        Button(onClick = access::request) {
+            Text(stringResource(if (canAskAgain) R.string.library_permission_allow else R.string.library_permission_open_settings))
         }
     }
 }
@@ -382,7 +375,7 @@ private fun SortPicker(
 /**
  * One pick from a list, Material's way: the current value and a ▾ on a 48 dp row, and an M3
  * [DropdownMenu] with a check on the chosen item (TalkBack hears it as selected). Shared by the
- * library's sort, the smart playlist editor's rule pickers and the Styles page's family pick;
+ * library's sort and the smart playlist editor's rule pickers;
  * [detail] is a quiet note at an item's end (a family's style count).
  */
 @Composable
@@ -445,334 +438,102 @@ internal fun <T> LibraryDropdownRow(
     }
 }
 
+/** Every track: its order, shuffle and play for all of them, then the songs. */
 @Composable
 private fun TrackList(
-    tracks: List<DeviceTrack>,
+    state: LibraryUiState,
     viewModel: PlayerViewModel,
     libraryViewModel: LibraryViewModel,
-    columns: Int = 1,
-    loading: Boolean = false,
+    columns: Int,
+    note: @Composable () -> Unit,
 ) {
+    // Already sorted by the ViewModel, off the main thread: the screen draws what it is handed.
+    val tracks = state.tracks
     val queue = remember(tracks) { tracks.map(PlaybackQueue::queueTrack) }
+    Column(Modifier.fillMaxSize()) {
+        PlayStrip(viewModel, queue) {
+            SortPicker(state.sort, libraryViewModel::setSort, Modifier.padding(start = GeodeSpacing.M))
+        }
+        note()
+        SongList(tracks, queue, viewModel, libraryViewModel, columns) {
+            if (tracks.isEmpty() && !state.loading) {
+                item(key = "empty", span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
+                    Text(stringResource(R.string.library_no_music), Modifier.padding(ScreenMargin))
+                }
+            }
+        }
+    }
+}
+
+/** [tracks] as rows; a wide pane flows them into side-by-side columns. [more] goes under them. */
+@Composable
+private fun SongList(
+    tracks: List<DeviceTrack>,
+    queue: List<QueueTrack>,
+    viewModel: PlayerViewModel,
+    libraryViewModel: LibraryViewModel,
+    columns: Int,
+    subtitle: ((DeviceTrack) -> String)? = null,
+    more: LazyGridScope.() -> Unit = {},
+) {
     // Collected once for the list: per row it was a ViewModel lookup and a collector per item.
     val overrides by libraryViewModel.trackOverrides.collectAsStateWithLifecycle()
     val favourites by libraryViewModel.favourites.collectAsStateWithLifecycle()
-    // Still a list, read row by row; a wide pane only flows it into side-by-side columns.
+    val playing = rememberPlayingUri(viewModel)
     LazyVerticalGrid(GridCells.Fixed(columns), Modifier.libraryListWidth(columns)) {
         items(tracks, key = { it.uri }, contentType = { "track" }) { t ->
-            TrackRow(t, viewModel, libraryViewModel, overrides[t.uri], t.uri in favourites, queue = queue)
-        }
-        if (tracks.isEmpty() && !loading) {
-            item(key = "empty", span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
-                Text(stringResource(R.string.library_no_music), Modifier.padding(16.dp))
-            }
-        }
-    }
-}
-
-/** A tap on [track] as Settings › Preferences › Library says; with nothing loaded every choice plays. */
-private fun PlayerViewModel.tapTrack(
-    tap: TrackTap,
-    track: DeviceTrack,
-    queue: List<QueueTrack>,
-) {
-    val loaded = uiState.value.hasMedia
-    when {
-        tap == TrackTap.PLAY_NEXT && loaded -> playNext(track.uri)
-        tap == TrackTap.ADD_TO_QUEUE && loaded -> enqueue(track.uri)
-        tap == TrackTap.PLAY_ALONE -> playFrom(listOf(PlaybackQueue.queueTrack(track)), track.uri)
-        queue.isEmpty() -> playTrack(track.uri)
-        else -> playFrom(queue, track.uri)
-    }
-}
-
-@Composable
-private fun TrackRow(
-    t: DeviceTrack,
-    viewModel: PlayerViewModel,
-    libraryViewModel: LibraryViewModel,
-    stored: LibraryTrack?,
-    favourite: Boolean,
-    subtitleOverride: String? = null,
-    queue: List<QueueTrack> = emptyList(),
-) {
-    val title = stored?.title?.ifBlank { null } ?: t.title
-    // Title, artist, album, duration and artwork \u2014 and nothing else. No tempo, no key, no
-    // analysed badge: the library never waits on analysis, so it has nothing to report about it.
-    val subtitle =
-        subtitleOverride
-            ?: listOf(
-                stored?.artist?.ifBlank { null } ?: t.artist,
-                stored?.album?.ifBlank { null } ?: t.album,
-            ).filter { it.isNotBlank() }.joinToString(" \u00b7 ")
-    val duration = LibraryBrowse.formatDuration(t.durationMs)
-    var menu by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf(false) }
-    var addingToPlaylist by remember { mutableStateOf(false) }
-    val tap = LocalTrackTap.current
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable { viewModel.tapTrack(tap, t, queue) }
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TrackArtwork(t.uri, Modifier.size(44.dp), corner = 8.dp, decodeSize = 44.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (subtitle.isNotBlank()) {
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        if (favourite) {
-            StoneIconArt(
-                StoneIcon.FAVORITE,
-                stringResource(R.string.a11y_favourite),
-                Modifier.padding(start = 8.dp).size(16.dp),
-                tint = MaterialTheme.colorScheme.primary,
-                selected = true,
+            TrackRow(
+                t,
+                viewModel,
+                libraryViewModel,
+                overrides[t.uri],
+                t.uri in favourites,
+                playing = t.uri == playing.value,
+                subtitleOverride = subtitle?.invoke(t),
+                queue = queue,
             )
         }
-        if (duration.isNotBlank()) {
-            Text(
-                duration,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 8.dp),
-            )
-        }
-        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.action_more)) }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(
-                text = {
-                    Text(stringResource(if (favourite) R.string.action_favourite_remove else R.string.action_favourite_add))
-                },
-                onClick = {
-                    libraryViewModel.toggleFavourite(t.uri)
-                    menu = false
-                },
-            )
-            DropdownMenuItem(text = { Text(stringResource(R.string.action_play_next)) }, onClick = {
-                viewModel.playNext(t.uri)
-                menu = false
-            })
-            DropdownMenuItem(text = { Text(stringResource(R.string.action_add_to_queue)) }, onClick = {
-                viewModel.enqueue(t.uri)
-                menu = false
-            })
-            DropdownMenuItem(text = { Text(stringResource(R.string.action_add_to_playlist)) }, onClick = {
-                addingToPlaylist = true
-                menu = false
-            })
-            DropdownMenuItem(text = { Text(stringResource(R.string.action_add_to_library_list)) }, onClick = {
-                libraryViewModel.importTracks(listOf(Uri.parse(t.uri)))
-                menu = false
-            })
-            DropdownMenuItem(text = { Text(stringResource(R.string.action_edit_track_info)) }, onClick = {
-                editing = true
-                menu = false
-            })
-        }
-    }
-    if (editing) {
-        TrackInfoEditor(uri = t.uri, viewModel = libraryViewModel, onDismiss = { editing = false })
-    }
-    if (addingToPlaylist) {
-        AddToPlaylistDialog(uri = t.uri, viewModel = libraryViewModel, onDismiss = { addingToPlaylist = false })
+        more()
     }
 }
 
-@Composable
-private fun AddToPlaylistDialog(
-    uri: String,
-    viewModel: LibraryViewModel,
-    onDismiss: () -> Unit,
-) {
-    val library by viewModel.library.collectAsStateWithLifecycle()
-    var naming by remember { mutableStateOf(false) }
-    if (naming) {
-        PlaylistNameDialog(
-            title = stringResource(R.string.playlist_new),
-            confirmLabel = stringResource(R.string.action_create),
-            taken = library.playlists.map { it.name }.toSet(),
-            onName = { name -> viewModel.createMusicPlaylist(name, listOf(uri)) },
-            onDismiss = onDismiss,
-        )
-        return
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.action_add_to_playlist)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                library.playlists.forEach { pl ->
-                    Text(
-                        pl.name,
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                viewModel.addTrackToPlaylist(pl.name, uri)
-                                onDismiss()
-                            }.padding(vertical = 10.dp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Text(
-                    stringResource(R.string.playlist_new_branch),
-                    Modifier.fillMaxWidth().clickable { naming = true }.padding(vertical = 10.dp),
-                    color = accentTextColor(),
-                )
-            }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
-    )
-}
-
+/** Albums, artists or folders by name; [icon] stands in for the picture where a group has none of its own. */
 @Composable
 private fun GroupList(
     groups: Map<String, List<DeviceTrack>>,
-    viewModel: PlayerViewModel,
-    libraryViewModel: LibraryViewModel,
-    columns: Int = 1,
+    columns: Int,
+    icon: LineIcon? = null,
+    onOpen: (String) -> Unit,
 ) {
-    var open by rememberSaveable { mutableStateOf<String?>(null) }
-    val sel = open
-    val dismiss = rememberPredictiveDismiss(enabled = sel != null) { open = null }
-    if (sel != null && groups.containsKey(sel)) {
-        GroupDetail(
-            sel,
-            groups.getValue(sel),
-            viewModel,
-            libraryViewModel,
-            columns,
-            onBack = { open = null },
-            Modifier.dismissTransform(dismiss),
-        )
-    } else {
-        val names = remember(groups) { groups.keys.sorted() }
-        LazyVerticalGrid(GridCells.Fixed(columns), Modifier.libraryListWidth(columns)) {
-            items(names, key = { it }, contentType = { "group" }) { g ->
-                val count = groups.getValue(g).size
-                GroupRow(g, pluralStringResource(R.plurals.track_count, count, count), onClick = { open = g })
-            }
+    val names = remember(groups) { groups.keys.sorted() }
+    LazyVerticalGrid(GridCells.Fixed(columns), Modifier.libraryListWidth(columns)) {
+        items(names, key = { it }, contentType = { "group" }) { name ->
+            val tracks = groups.getValue(name)
+            GroupRow(name, trackCount(tracks.size), tracks.firstOrNull()?.uri, onClick = { onOpen(name) }, icon = icon)
         }
     }
 }
 
-/** One album or artist as a row: its name over [subtitle]. */
+/** An album's, artist's or folder's tracks: how many, shuffle and play, then the list. */
 @Composable
-private fun GroupRow(
-    name: String,
-    subtitle: String,
-    onClick: () -> Unit,
-) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
-            .heightIn(min = 48.dp)
-            .padding(horizontal = GeodeSpacing.L, vertical = 10.dp),
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(name.ifEmpty { stringResource(R.string.library_group_unnamed) }, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(
-            subtitle,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-/** An album's or artist's tracks, opened in place: back, Play all, Shuffle, then the list. */
-@Composable
-private fun GroupDetail(
-    name: String,
+private fun GroupTracks(
     tracks: List<DeviceTrack>,
     viewModel: PlayerViewModel,
     libraryViewModel: LibraryViewModel,
     columns: Int,
-    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val overrides by libraryViewModel.trackOverrides.collectAsStateWithLifecycle()
-    val favourites by libraryViewModel.favourites.collectAsStateWithLifecycle()
+    val queue = remember(tracks) { tracks.map(PlaybackQueue::queueTrack) }
     Column(modifier) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            // A real button rather than a text link: the link's touch target was its 24 dp line height.
-            TextButton(
-                onClick = onBack,
-                colors = ButtonDefaults.textButtonColors(contentColor = accentTextColor()),
-            ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.action_back))
-            }
+        PlayStrip(viewModel, queue) {
             Text(
-                name.ifEmpty { stringResource(R.string.library_group_unnamed) },
-                Modifier.padding(end = 12.dp).semantics { heading() },
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        val queue = remember(tracks) { tracks.map(PlaybackQueue::queueTrack) }
-        FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = { viewModel.playAll(queue) },
-                contentPadding = PaddingValues(horizontal = GeodeSpacing.M, vertical = GeodeSpacing.XS),
-            ) { Text(stringResource(R.string.library_play_all)) }
-            FilledTonalButton(
-                onClick = { viewModel.playAll(queue, shuffled = true) },
-                contentPadding = PaddingValues(horizontal = GeodeSpacing.M, vertical = GeodeSpacing.XS),
-            ) { Text(stringResource(R.string.action_shuffle)) }
-        }
-        LazyVerticalGrid(GridCells.Fixed(columns), Modifier.libraryListWidth(columns)) {
-            items(tracks, key = { it.uri }, contentType = { "track" }) { t ->
-                TrackRow(
-                    t,
-                    viewModel,
-                    libraryViewModel,
-                    overrides[t.uri],
-                    t.uri in favourites,
-                    subtitleOverride = t.album,
-                    queue = queue,
-                )
-            }
-        }
-    }
-}
-
-/** The library's title and the icon that opens its search. */
-@Composable
-private fun LibraryHeader(onSearch: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = GeodeSpacing.L, vertical = GeodeSpacing.S),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                stringResource(R.string.app_name),
-                style = MaterialTheme.typography.titleSmall,
+                trackCount(tracks.size),
+                Modifier.padding(start = ScreenMargin),
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Text(
-                stringResource(R.string.nav_library),
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.semantics { heading() },
-            )
         }
-        IconButton(onClick = onSearch) { StoneIconArt(StoneIcon.SEARCH, stringResource(R.string.action_search)) }
+        SongList(tracks, queue, viewModel, libraryViewModel, columns, subtitle = { it.album })
     }
 }
 
@@ -792,12 +553,10 @@ private fun LibrarySearchField(
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(start = GeodeSpacing.XS, end = GeodeSpacing.L, top = GeodeSpacing.S, bottom = GeodeSpacing.S),
+            .padding(start = 6.dp, end = ScreenMargin, bottom = GeodeSpacing.S),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onClose) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.search_close))
-        }
+        LineIconButton(LineIcon.LEFT, stringResource(R.string.search_close), onClose)
         OutlinedTextField(
             value = query,
             onValueChange = onQueryChange,
@@ -861,20 +620,22 @@ private fun LibrarySearchResults(
         }
     }
     if (opened != null) {
-        GroupDetail(
-            opened.name,
-            opened.tracks,
-            viewModel,
-            libraryViewModel,
-            columns,
-            onBack = closeGroup,
-            Modifier.dismissTransform(dismiss),
-        )
+        Column(Modifier.dismissTransform(dismiss)) {
+            GroupRow(
+                opened.name,
+                stringResource(R.string.library_back_to_results),
+                opened.tracks.firstOrNull()?.uri,
+                onClick = closeGroup,
+                icon = LineIcon.LEFT,
+            )
+            GroupTracks(opened.tracks, viewModel, libraryViewModel, columns)
+        }
         return
     }
     val queue = remember(browse.tracks) { browse.tracks.map(PlaybackQueue::queueTrack) }
     val overrides by libraryViewModel.trackOverrides.collectAsStateWithLifecycle()
     val favourites by libraryViewModel.favourites.collectAsStateWithLifecycle()
+    val playing = rememberPlayingUri(viewModel)
     val variousArtists = stringResource(R.string.library_search_various_artists)
     LazyVerticalGrid(GridCells.Fixed(columns), Modifier.libraryListWidth(columns), state = grid) {
         if (!state.isSearching) {
@@ -900,9 +661,7 @@ private fun LibrarySearchResults(
                 ResultsHeading(stringResource(R.string.library_tab_artists))
             }
             items(browse.artistHits, key = { "artist:${it.name}" }, contentType = { "group" }) { hit ->
-                val count = hit.tracks.size
-                val tracks = pluralStringResource(R.plurals.track_count, count, count)
-                GroupRow(hit.name, tracks, onClick = { openArtist = hit.name })
+                GroupRow(hit.name, trackCount(hit.tracks.size), hit.tracks.firstOrNull()?.uri, onClick = { openArtist = hit.name })
             }
         }
         if (browse.albumHits.isNotEmpty()) {
@@ -910,11 +669,10 @@ private fun LibrarySearchResults(
                 ResultsHeading(stringResource(R.string.library_tab_albums))
             }
             items(browse.albumHits, key = { "album:${it.name}" }, contentType = { "group" }) { hit ->
-                val count = hit.tracks.size
                 val artists = hit.tracks.map { it.artist }.distinct()
                 val artist = artists.singleOrNull() ?: variousArtists
-                val tracks = pluralStringResource(R.plurals.track_count, count, count)
-                GroupRow(hit.name, "$artist \u00b7 $tracks", onClick = { openAlbum = hit.name })
+                val tracks = trackCount(hit.tracks.size)
+                GroupRow(hit.name, "$artist \u00b7 $tracks", hit.tracks.firstOrNull()?.uri, onClick = { openAlbum = hit.name })
             }
         }
         if (browse.tracks.isNotEmpty()) {
@@ -922,7 +680,7 @@ private fun LibrarySearchResults(
                 ResultsHeading(stringResource(R.string.search_heading_tracks, browse.tracks.size))
             }
             items(browse.tracks, key = { it.uri }, contentType = { "track" }) { t ->
-                TrackRow(t, viewModel, libraryViewModel, overrides[t.uri], t.uri in favourites, queue = queue)
+                TrackRow(t, viewModel, libraryViewModel, overrides[t.uri], t.uri in favourites, t.uri == playing.value, queue = queue)
             }
         }
     }
@@ -933,10 +691,9 @@ private fun ResultsHeading(text: String) {
     Text(
         text,
         Modifier
-            .padding(start = GeodeSpacing.L, end = GeodeSpacing.L, top = GeodeSpacing.M, bottom = GeodeSpacing.XS)
+            .padding(start = ScreenMargin, end = ScreenMargin, top = GeodeSpacing.M, bottom = GeodeSpacing.S)
             .semantics { heading() },
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
+        style = MaterialTheme.typography.titleMedium,
     )
 }
 
@@ -947,7 +704,10 @@ private fun SearchNote(
     modifier: Modifier = Modifier,
     detail: String? = null,
 ) {
-    Column(modifier.padding(GeodeSpacing.L), verticalArrangement = Arrangement.spacedBy(GeodeSpacing.XS)) {
+    Column(
+        modifier.padding(horizontal = ScreenMargin, vertical = GeodeSpacing.L),
+        verticalArrangement = Arrangement.spacedBy(GeodeSpacing.XS),
+    ) {
         Text(title)
         if (detail != null) {
             Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -979,18 +739,15 @@ private fun FavouritesRow(
                         true
                     }
                 }
-            }.padding(horizontal = 16.dp, vertical = 12.dp),
+            }.padding(end = 6.dp, bottom = ROW_GAP)
+            .heightIn(min = LIBRARY_ROW),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        StoneIconArt(StoneIcon.FAVORITE, null, tint = MaterialTheme.colorScheme.primary, selected = true)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.auto_favourites))
-            Text(pluralStringResource(R.plurals.track_count, count, count), style = MaterialTheme.typography.bodySmall)
+        Box(Modifier.size(LIBRARY_ROW).background(MaterialTheme.colorScheme.surfaceContainer), contentAlignment = Alignment.Center) {
+            LineIconArt(LineIcon.HEART, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary, filled = true)
         }
-        IconButton(onClick = onPlay, enabled = count > 0) {
-            StoneIconArt(StoneIcon.PLAY, stringResource(R.string.action_play))
-        }
+        RowNames(stringResource(R.string.auto_favourites), trackCount(count))
+        LineIconButton(LineIcon.PLAY, stringResource(R.string.action_play), onPlay, enabled = count > 0)
     }
 }
 
@@ -1006,6 +763,7 @@ private fun PlaylistsTab(
     val overrides by viewModel.trackOverrides.collectAsStateWithLifecycle()
     val favouriteTracks = remember(favourites, deviceTracks) { LibraryBrowse.favouriteTracks(favourites, deviceTracks) }
     val favouriteQueue = remember(favouriteTracks) { favouriteTracks.map(PlaybackQueue::queueTrack) }
+    val playing = rememberPlayingUri(playerViewModel)
     var favouritesOpen by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var expanded by remember { mutableStateOf<String?>(null) }
@@ -1022,7 +780,7 @@ private fun PlaylistsTab(
         }
     Column {
         FlowRow(
-            Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+            Modifier.padding(horizontal = ScreenMargin, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             FilledTonalButton(
@@ -1052,7 +810,15 @@ private fun PlaylistsTab(
                 }
                 if (favouritesOpen) {
                     items(favouriteTracks, key = { "favourite:${it.uri}" }, contentType = { "track" }) { t ->
-                        TrackRow(t, playerViewModel, viewModel, overrides[t.uri], favourite = true, queue = favouriteQueue)
+                        TrackRow(
+                            t,
+                            playerViewModel,
+                            viewModel,
+                            overrides[t.uri],
+                            favourite = true,
+                            playing = t.uri == playing.value,
+                            queue = favouriteQueue,
+                        )
                     }
                     if (favouriteTracks.isEmpty()) {
                         item(key = "favourites-empty", contentType = "empty") {
@@ -1071,27 +837,22 @@ private fun PlaylistsTab(
                             Modifier
                                 .fillMaxWidth()
                                 .clickable { expanded = if (expanded == pl.name) null else pl.name }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                .padding(end = 6.dp, bottom = ROW_GAP)
+                                .heightIn(min = LIBRARY_ROW),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(pl.name)
-                                Text(
-                                    pluralStringResource(
-                                        R.plurals.track_count,
-                                        pl.trackUris.size,
-                                        pl.trackUris.size,
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            }
+                            TrackArtwork(
+                                pl.trackUris.firstOrNull(),
+                                Modifier.size(LIBRARY_ROW),
+                                corner = 0.dp,
+                                decodeSize = LIBRARY_ROW,
+                            )
+                            RowNames(pl.name, trackCount(pl.trackUris.size))
                             IconButton(onClick = {
                                 renaming = pl.name
                                 renameText = pl.name
                             }) { StoneIconArt(StoneIcon.EDIT, stringResource(R.string.action_rename)) }
-                            IconButton(onClick = { viewModel.playPlaylist(pl.name) }) {
-                                StoneIconArt(StoneIcon.PLAY, stringResource(R.string.action_play))
-                            }
+                            LineIconButton(LineIcon.PLAY, stringResource(R.string.action_play), { viewModel.playPlaylist(pl.name) })
                             IconButton(onClick = { deleting = pl.name }) {
                                 StoneIconArt(StoneIcon.CLOSE, stringResource(R.string.playlist_delete_title))
                             }
@@ -1105,7 +866,7 @@ private fun PlaylistsTab(
                     item(key = "empty", contentType = "empty") {
                         Text(
                             stringResource(R.string.playlist_none_yet),
-                            Modifier.padding(16.dp),
+                            Modifier.padding(ScreenMargin),
                         )
                     }
                 }
@@ -1327,19 +1088,18 @@ private fun PlaylistTracks(
 @Composable
 private fun FoldersTab(
     folders: Map<String, List<DeviceTrack>>,
-    viewModel: PlayerViewModel,
-    wide: Boolean = false,
+    libraryViewModel: LibraryViewModel,
+    wide: Boolean,
+    onOpen: (String) -> Unit,
 ) {
-    val libraryViewModel: LibraryViewModel = geodeViewModel()
-    val folderRows = remember(folders) { FolderTree.rows(folders) }
     val deviceFolders: @Composable (Modifier) -> Unit = { modifier ->
         Column(modifier) {
             Text(
                 stringResource(R.string.folders_device),
-                Modifier.padding(horizontal = 16.dp, vertical = 4.dp).semantics { heading() },
-                style = MaterialTheme.typography.titleSmall,
+                Modifier.padding(horizontal = ScreenMargin, vertical = GeodeSpacing.S).semantics { heading() },
+                style = MaterialTheme.typography.titleMedium,
             )
-            GroupList(folderRows, viewModel, libraryViewModel)
+            GroupList(folders, columns = 1, icon = LineIcon.FOLDER, onOpen = onOpen)
         }
     }
     // The library folders are tools, the device folders are the content: the tools fold into one
@@ -1393,7 +1153,7 @@ private fun LibraryFoldersCard(libraryViewModel: LibraryViewModel) {
             named.isEmpty() -> "0"
             else -> named.joinToString(", ") { it.second }
         }
-    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+    Card(Modifier.fillMaxWidth().padding(horizontal = ScreenMargin, vertical = 4.dp)) {
         Row(
             Modifier
                 .fillMaxWidth()

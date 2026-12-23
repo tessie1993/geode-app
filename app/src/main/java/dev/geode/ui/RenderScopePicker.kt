@@ -1,7 +1,6 @@
 package dev.geode.ui
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,22 +9,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,7 +29,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.geode.R
 import dev.geode.engine.bridge.RenderPlanNative
-import dev.geode.ui.pro.ProBadge
 
 /** One track a render covers: its audio URI and its title. */
 data class BatchTrack(
@@ -101,65 +92,6 @@ internal fun renderScopeLabel(scope: RenderScope): String =
             RenderScope.CHOSEN_TRACKS -> R.string.render_scope_chosen
         },
     )
-
-/**
- * The Render bar's "what does Render cover" control: the scope's name and what it resolves to
- * (the playing track, "12 tracks", the playlist's name). Tapping it lists the four scopes; the two
- * that need a choice open their picker as they are picked. Batches show the PRO badge for users
- * without it; picking one is allowed, and Render then opens the paywall (PlayerViewModel.startBatch).
- */
-@Composable
-internal fun RenderScopeChooser(
-    scope: RenderScope,
-    summary: String,
-    batchLocked: Boolean,
-    onScope: (RenderScope) -> Unit,
-    onPickPlaylist: () -> Unit,
-    onPickTracks: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var open by remember { mutableStateOf(false) }
-    Box(modifier) {
-        Column(Modifier.minimumInteractiveComponentSize().clickable(role = Role.DropdownList) { open = true }) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(renderScopeLabel(scope), style = MaterialTheme.typography.labelMedium)
-                Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
-            }
-            Text(
-                summary,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            RenderScope.entries.forEach { option ->
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            when (option) {
-                                RenderScope.PLAYLIST -> stringResource(R.string.render_scope_pick_playlist)
-                                RenderScope.CHOSEN_TRACKS -> stringResource(R.string.render_scope_pick_tracks)
-                                else -> renderScopeLabel(option)
-                            },
-                        )
-                    },
-                    trailingIcon = { if (option.isBatch && batchLocked) ProBadge() },
-                    onClick = {
-                        open = false
-                        onScope(option)
-                        when (option) {
-                            RenderScope.PLAYLIST -> onPickPlaylist()
-                            RenderScope.CHOSEN_TRACKS -> onPickTracks()
-                            RenderScope.CURRENT_TRACK, RenderScope.PLAY_QUEUE -> Unit
-                        }
-                    },
-                )
-            }
-        }
-    }
-}
 
 @Composable
 internal fun PlaylistPickerDialog(

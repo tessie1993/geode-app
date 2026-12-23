@@ -1,28 +1,41 @@
+@file:Suppress("MatchingDeclarationName")
+
 package dev.geode.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.R
 import dev.geode.audio.AudioFxState
+import dev.geode.ui.theme.GeodeSpacing
+import kotlin.math.roundToInt
 
-@Composable
-fun EqualizerSettings(viewModel: SettingsViewModel) {
-    val fx by viewModel.audioFx.collectAsStateWithLifecycle()
-    EqualizerCard(
-        fx = fx,
+/** What a turn of the equalizer's controls does, whichever screen draws them. */
+internal class EqualizerActions(
+    val onEnabled: (Boolean) -> Unit,
+    val onPreset: (Int) -> Unit,
+    val onBand: (Int, Int) -> Unit,
+    val onBassBoost: (Int) -> Unit,
+    val onLoudness: (Int) -> Unit,
+) {
+    constructor(viewModel: SettingsViewModel) : this(
         onEnabled = viewModel::setAudioFxEnabled,
         onPreset = viewModel::useAudioFxPreset,
         onBand = viewModel::setAudioFxBand,
@@ -31,104 +44,133 @@ fun EqualizerSettings(viewModel: SettingsViewModel) {
     )
 }
 
+/** Whether the device granted anything to turn: without it there is nothing to switch on. */
+internal val AudioFxState.anyEffect: Boolean get() = available || bassAvailable || loudnessAvailable
+
+/** Settings › Sound & equalizer: the Sound screen's own controls under a titled switch. */
+@Composable
+fun EqualizerSettings(viewModel: SettingsViewModel) {
+    val fx by viewModel.audioFx.collectAsStateWithLifecycle()
+    EqualizerCard(fx, remember(viewModel) { EqualizerActions(viewModel) })
+}
+
 @Composable
 internal fun EqualizerCard(
     fx: AudioFxState,
-    onEnabled: (Boolean) -> Unit,
-    onPreset: (Int) -> Unit,
-    onBand: (Int, Int) -> Unit,
-    onBassBoost: (Int) -> Unit,
-    onLoudness: (Int) -> Unit,
+    actions: EqualizerActions,
 ) {
-    val anyEffect = fx.available || fx.bassAvailable || fx.loudnessAvailable
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.eq_title),
+                Modifier.weight(1f).semantics { heading() },
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            EqualizerSwitch(fx, actions.onEnabled)
+        }
+        EqualizerControls(fx, actions, margin = 0.dp)
+    }
+}
+
+/** The whole effects chain, on or off. */
+@Composable
+internal fun EqualizerSwitch(
+    fx: AudioFxState,
+    onEnabled: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // The title beside it is a separate node, so the switch carries its own name.
     val title = stringResource(R.string.eq_title)
-    SettingsGroup(
-        title = title,
-        header = {
-            Switch(
-                checked = fx.enabled && anyEffect,
-                onCheckedChange = onEnabled,
-                // The group title is the switch's only label; it sits in a separate node.
-                modifier = Modifier.semantics { contentDescription = title },
-                enabled = anyEffect,
-            )
-        },
-    ) {
-        if (!fx.attached) {
-            Text(
-                stringResource(R.string.eq_no_session),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            return@SettingsGroup
+    Switch(
+        checked = fx.enabled && fx.anyEffect,
+        onCheckedChange = onEnabled,
+        modifier = modifier.semantics { contentDescription = title },
+        enabled = fx.anyEffect,
+    )
+}
+
+/**
+ * The equalizer itself: its presets, the faders with their curve, and the two knobs. [margin] is the edge the screen
+ * leaves; the presets scroll through it. A device that grants nothing, or no sound yet, says so in their place.
+ */
+@Composable
+internal fun EqualizerControls(
+    fx: AudioFxState,
+    actions: EqualizerActions,
+    modifier: Modifier = Modifier,
+    margin: Dp = ScreenMargin,
+) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(GeodeSpacing.L)) {
+        if (!fx.attached || !fx.anyEffect) {
+            EqualizerNote(if (fx.attached) R.string.eq_unsupported else R.string.eq_no_session, margin)
+            return@Column
         }
-        if (!anyEffect) {
-            Text(
-                stringResource(R.string.eq_unsupported),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            return@SettingsGroup
-        }
-        Text(
-            stringResource(R.string.audio_dsp_visuals_notice),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        val controlsOn = fx.enabled
-        if (!fx.available) {
-            Text(
-                stringResource(R.string.eq_partial),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        if (!fx.available) EqualizerNote(R.string.eq_partial, margin)
         if (fx.presets.isNotEmpty()) {
-            Text(stringResource(R.string.eq_preset), style = MaterialTheme.typography.labelMedium)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                itemsIndexed(fx.presets) { i, name ->
-                    FilterChip(
-                        selected = fx.presetIndex == i,
-                        onClick = { onPreset(i) },
-                        label = { Text(name) },
-                        enabled = controlsOn,
+            ChoiceStrip(fx.presets, fx.presetIndex, actions.onPreset, enabled = fx.enabled, margin = margin)
+        }
+        if (fx.bands.isNotEmpty()) {
+            FaderDesk(
+                fx.bands.map {
+                    Fader(
+                        name = it.label,
+                        valueText = it.levelLabel.removeSuffix(DB),
+                        spoken = it.levelLabel,
+                        value = it.levelMb.toFloat(),
+                        min = it.minMb.toFloat(),
+                        max = it.maxMb.toFloat(),
                     )
-                }
+                },
+                onChange = { i, mb -> actions.onBand(i, mb.roundToInt()) },
+                Modifier.padding(horizontal = margin),
+                enabled = fx.enabled,
+            )
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = margin), horizontalArrangement = Arrangement.SpaceEvenly) {
+            if (fx.bassAvailable) {
+                RoundKnob(
+                    name = stringResource(R.string.eq_bass_boost),
+                    valueText = stringResource(R.string.eq_percent, percentOf(fx.bassBoost, fx.bassMax)),
+                    fraction = fractionOf(fx.bassBoost, fx.bassMax),
+                    onTurn = { actions.onBassBoost((it * fx.bassMax).roundToInt()) },
+                    enabled = fx.enabled,
+                )
             }
-            if (fx.presetIndex < 0) {
-                Text(
-                    stringResource(R.string.eq_custom),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            if (fx.loudnessAvailable) {
+                RoundKnob(
+                    name = stringResource(R.string.eq_loudness),
+                    valueText = fx.loudnessLabel,
+                    fraction = fractionOf(fx.loudness, fx.loudnessMax),
+                    onTurn = { actions.onLoudness((it * fx.loudnessMax).roundToInt()) },
+                    enabled = fx.enabled,
                 )
             }
         }
-        fx.bands.forEachIndexed { i, band ->
-            CrystalSlider(
-                label = stringResource(R.string.eq_band, band.label, band.levelLabel),
-                value = band.levelMb.toFloat(),
-                onValueChange = { onBand(i, it.toInt()) },
-                valueRange = band.minMb.toFloat()..band.maxMb.toFloat(),
-                enabled = controlsOn,
-            )
-        }
-        if (fx.bassAvailable) {
-            CrystalSlider(
-                label = stringResource(R.string.eq_bass_boost, fx.bassBoost / 10),
-                value = fx.bassBoost.toFloat(),
-                onValueChange = { onBassBoost(it.toInt()) },
-                valueRange = 0f..fx.bassMax.toFloat(),
-                enabled = controlsOn,
-            )
-        }
-        if (fx.loudnessAvailable) {
-            CrystalSlider(
-                label = stringResource(R.string.eq_loudness, fx.loudnessLabel),
-                value = fx.loudness.toFloat(),
-                onValueChange = { onLoudness(it.toInt()) },
-                valueRange = 0f..fx.loudnessMax.toFloat(),
-                enabled = controlsOn,
-            )
-        }
     }
 }
+
+@Composable
+private fun EqualizerNote(
+    text: Int,
+    margin: Dp,
+) {
+    Text(
+        stringResource(text),
+        Modifier.padding(horizontal = margin),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+private fun fractionOf(
+    value: Int,
+    max: Int,
+): Float = if (max > 0) (value / max.toFloat()).coerceIn(0f, 1f) else 0f
+
+private fun percentOf(
+    value: Int,
+    max: Int,
+): Int = (fractionOf(value, max) * 100).roundToInt()
+
+/** The unit a band's level ends in; over a fader the number alone fits, and is heard with its unit. */
+private const val DB = " dB"

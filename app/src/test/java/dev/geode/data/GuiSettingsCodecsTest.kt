@@ -80,6 +80,17 @@ class GuiSettingsCodecsTest {
     }
 
     @Test
+    fun theUsersAccentIsKeptAndGoingBackToLightBlueClearsIt() {
+        val prefs = MapPrefs()
+        val violet = 0xFFD3B8FF.toInt()
+        GeneralSettingsCodec.save(prefs, GeneralSettings(accentFollowsVisual = false, accentColorArgb = violet))
+        assertEquals(violet, GeneralSettingsCodec.read(prefs).accentColorArgb)
+        GeneralSettingsCodec.save(prefs, GeneralSettingsCodec.read(prefs).copy(accentColorArgb = null))
+        assertFalse(prefs.contains(GeneralSettingsCodec.KEY_ACCENT_COLOR))
+        assertNull(GeneralSettingsCodec.read(prefs).accentColorArgb)
+    }
+
+    @Test
     fun theSubjectsShareOneFileWithoutWritingOverEachOther() =
         runTest {
             val prefs = MapPrefs()

@@ -188,12 +188,12 @@ private fun NotificationButtonsRow(
 @Composable
 internal fun PictureInPictureSection(viewModel: SettingsViewModel) {
     val general by viewModel.general.collectAsStateWithLifecycle()
-    LabeledSwitch(
-        stringResource(R.string.behavior_pip_auto_enter),
+    SettingsSwitchRow(
+        title = stringResource(R.string.behavior_pip_auto_enter),
+        summary = stringResource(R.string.behavior_pip_auto_enter_hint),
         checked = general.autoEnterPip,
         onCheckedChange = { viewModel.updateGeneral { s -> s.copy(autoEnterPip = it) } },
     )
-    SettingsHint(stringResource(R.string.behavior_pip_auto_enter_hint))
 }
 
 /**
@@ -230,12 +230,12 @@ internal fun ReducedMotionRow() {
 internal fun TouchSmearRow(viewModel: SettingsViewModel) {
     val visuals by viewModel.visuals.collectAsStateWithLifecycle()
     Column {
-        LabeledSwitch(
-            stringResource(R.string.behavior_touch_smear),
+        SettingsSwitchRow(
+            title = stringResource(R.string.behavior_touch_smear),
+            summary = stringResource(R.string.behavior_touch_smear_hint),
             checked = visuals.touchSmear,
             onCheckedChange = { viewModel.updateVisuals { s -> s.copy(touchSmear = it) } },
         )
-        SettingsHint(stringResource(R.string.behavior_touch_smear_hint))
         if (visuals.touchSmear) {
             CrystalSlider(
                 label = stringResource(R.string.behavior_smear_strength, (visuals.touchSmearStrength * 100).toInt()),
@@ -251,22 +251,20 @@ internal fun TouchSmearRow(viewModel: SettingsViewModel) {
 @Composable
 internal fun TouchTransformRow(viewModel: SettingsViewModel) {
     val visuals by viewModel.visuals.collectAsStateWithLifecycle()
-    Column {
-        LabeledSwitch(
-            stringResource(R.string.behavior_touch_transform),
-            checked = visuals.touchTransform,
-            onCheckedChange = { viewModel.updateVisuals { s -> s.copy(touchTransform = it) } },
-        )
-        SettingsHint(stringResource(R.string.behavior_touch_transform_hint))
-    }
+    SettingsSwitchRow(
+        title = stringResource(R.string.behavior_touch_transform),
+        summary = stringResource(R.string.behavior_touch_transform_hint),
+        checked = visuals.touchTransform,
+        onCheckedChange = { viewModel.updateVisuals { s -> s.copy(touchTransform = it) } },
+    )
 }
 
 /** Displays & casting › Connected display: the visual on HDMI, USB-C or a wireless display (Pro, as Cast). */
 @Composable
 internal fun ConnectedDisplaySection() {
     val control = rememberConnectedDisplayControl()
-    LabeledSwitch(
-        stringResource(R.string.behavior_display_use),
+    SettingsSwitchRow(
+        title = stringResource(R.string.behavior_display_use),
         checked = control.on,
         onCheckedChange = { control.toggle() },
     )

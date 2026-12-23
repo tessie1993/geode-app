@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SecondaryTextTest {
-    private fun onCanvas(color: Color) = contrastRatio(color.compositeOver(GeodeColors.Canvas), GeodeColors.Canvas)
+    private fun onCanvas(color: Color) = contrastRatio(color.compositeOver(GeodeColors.LightestGround), GeodeColors.LightestGround)
 
     @Test
     fun brightFontKeepsTheUsualDimming() {
@@ -17,8 +17,8 @@ class SecondaryTextTest {
 
     @Test
     fun borderlineFontIsDimmedLessSoItStaysReadable() {
-        // About 4.7:1 on black on its own; dimmed to 78% it would fall to about 3.2:1.
-        val grey = Color(0xFF777777)
+        // Just readable on its own; dimmed to 78% it would fall under the minimum.
+        val grey = Color(0xFF999999)
         assertTrue(isReadableOnCanvas(grey))
         assertTrue(onCanvas(grey.copy(alpha = 0.78f)) < GeodeContrast.BODY_MIN)
 

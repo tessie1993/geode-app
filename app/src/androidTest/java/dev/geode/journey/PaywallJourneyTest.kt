@@ -39,19 +39,18 @@ class PaywallJourneyTest {
 
     /**
      * Silk styles are Pro: ten styles are free (FreeTier). A tap loads a style; a Pro one
-     * plays on the visual while the paywall offers it. Silk is picked in the Styles family dropdown.
+     * plays on the visual while the paywall offers it. Silk is one of the family chips over the styles.
      */
     private fun tapLockedStyle() {
         compose.tap("Styles")
-        compose.tap("Style family")
         compose.tap("Silk")
         compose.tap("Halvorsen Web")
     }
 
     private fun openVisualsStyles() {
         compose.awaitEmptyPlayer()
-        compose.tap("Visuals")
-        compose.awaitNode(hasContentDescription("Show or hide the options"))
+        compose.tap(VISUALS)
+        compose.awaitNode(hasContentDescription(LIVE_VISUAL))
     }
 
     @Test

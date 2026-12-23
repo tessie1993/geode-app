@@ -2,7 +2,6 @@ package dev.geode.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -37,15 +36,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
@@ -54,9 +49,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -79,30 +72,26 @@ import dev.geode.engine.bridge.DirectorNative
 import dev.geode.geodeContainer
 import dev.geode.model.ScreenRotation
 import dev.geode.ui.cast.ComputerLinkRow
-import dev.geode.ui.theme.GeodeGlass
 import dev.geode.ui.theme.GeodeSpacing
 import dev.geode.ui.theme.StoneIcon
 import dev.geode.ui.theme.StoneIconArt
-import dev.geode.ui.theme.floatingGlass
 import kotlin.math.roundToInt
 
 /**
- * Visuals › Settings: a page of the options sheet, opened by the ⚙ at the top of the visual (owner:
- * a page, not a drop-down over the visual, and no gesture for it). It holds the settings a listener
+ * Looks › Visual settings: a page of the panel under the visual, opened from the screen's ⋮. It holds the settings a listener
  * reaches for while watching, split from Customize by kind: what changes the look by itself (the Auto Director,
- * the style timer and what it steps through, the visual playlist) and how the glass over the visual
- * behaves (the sheet's opacity, how long the mini player stays), and "Show on a computer" (the Cast stream to a
- * browser, `ui/cast/ComputerLinkRow`), since the ⚙ sits beside the Cast icon.
+ * the style timer and what it steps through, the visual playlist), how long
+ * the full-screen controls stay, and "Show on a computer" (the Cast stream to a browser, `ui/cast/ComputerLinkRow`).
  *
  * It owns no state of its own. Every row reads and writes the store the matching Settings row uses,
  * so the two can never disagree: the Auto Director is [AutoDirectorStore], the timer, its sources and the
- * playlist are [PlayerViewModel]'s Auto visuals (`AutoVisualsPrefsStore`), and the glass rows are
+ * playlist are [PlayerViewModel]'s Auto visuals (`AutoVisualsPrefsStore`), and the controls' fade is
  * [GeneralSettings] through [SettingsViewModel] (as Settings › Look). Gating stays where it is: a free user
  * may switch the Auto Director on and gets the first minute of each song (native director::liveAmount).
  *
  * Every control is one row, at least [GeodeSpacing.TouchTarget] tall. From [TWO_COLUMN_WIDTH] the
- * rows split into two columns (the landscape panel, a tablet). Back is the sheet's: the page is on
- * the route, so Back returns to the tab under it.
+ * rows split into two columns (the landscape panel, a tablet). The page is on Looks' route,
+ * so Back returns to the page under it.
  *
  * [onOpenPlaylist], when the shell has a place to edit the playlist, turns the playlist row into its
  * entry point; without it the row only shows how many looks the playlist holds.
@@ -121,43 +110,12 @@ internal fun VisualsSettingsPage(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = GeodeSpacing.L, vertical = GeodeSpacing.XS),
+                .padding(horizontal = ScreenMargin, vertical = GeodeSpacing.XS),
         ) {
-            // Settings has no tab of its own, so the page names itself under the tabs.
-            Text(
-                stringResource(R.string.visuals_qs_title),
-                Modifier.padding(vertical = GeodeSpacing.S).semantics { heading() },
-                style = MaterialTheme.typography.titleMedium,
-            )
             QuickSettingsRows(viewModel, general, settings::updateGeneral, onOpenPlaylist, twoColumns)
         }
     }
 }
-
-/**
- * Hides the options under an open drop-in (quick settings or the Macros drawer): the sheet or the
- * landscape panel fades to [fade] (the caller animates it on the motion scheme's effects spec, so
- * "Remove animations" makes it a cut), and while [open] it takes no touch or keyboard focus and
- * leaves the TalkBack tree. Its size and the nav state are untouched, so it comes back exactly where it was.
- */
-@OptIn(ExperimentalComposeUiApi::class)
-internal fun Modifier.hiddenUnderDropIn(
-    open: Boolean,
-    fade: () -> Float,
-): Modifier =
-    graphicsLayer { alpha = fade() }
-        .then(
-            if (open) {
-                Modifier
-                    .clearAndSetSemantics { }
-                    // Keyboard focus moving on from the drop-in skips the hidden pages too.
-                    .focusProperties { onEnter = { cancelFocusChange() } }
-                    .focusGroup()
-                    .pointerInput(Unit) { swallowEverything() }
-            } else {
-                Modifier
-            },
-        )
 
 /**
  * A drop-in panel keeps every drag that starts on it. Its own controls and scroll take theirs first;
@@ -206,15 +164,6 @@ private suspend fun PointerInputScope.claimLeftoverDrags() {
     }
 }
 
-/** Every touch on a hidden sheet ends here, before its pages see it. */
-private suspend fun PointerInputScope.swallowEverything() {
-    awaitPointerEventScope {
-        while (true) {
-            awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
-        }
-    }
-}
-
 /** Which of the controller's two timed modes the timer switch runs. */
 private enum class TimerSource(
     @param:StringRes val labelRes: Int,
@@ -253,8 +202,8 @@ private fun QuickSettingsRows(
     val right: @Composable () -> Unit = {
         ConnectedDisplayRows()
         TimerPoolRow(viewModel, viz, timer.source, onOpenPlaylist)
-        GlassRows(general, onGeneralChange)
-        // Beside the Cast icon's ⚙: the stream to a browser, for a computer without a Chromecast.
+        ControlsFadeRow(general, onGeneralChange)
+        // The stream to a browser, for a computer without a Chromecast.
         ComputerLinkRow()
     }
     if (twoColumns) {
@@ -640,20 +589,12 @@ private fun PlaylistRow(
     }
 }
 
-/** The glass over the visual: the sheet's opacity and the mini player's fade. */
+/** How long the controls stay over the full-screen visual after a touch. */
 @Composable
-private fun GlassRows(
+private fun ControlsFadeRow(
     general: GeneralSettings,
     onGeneralChange: ((GeneralSettings) -> GeneralSettings) -> Unit,
 ) {
-    SliderRow(
-        label = stringResource(R.string.visuals_qs_sheet_opacity),
-        // The value the glass draws, so the % never names a fill outside the clamp (#559).
-        valueText = stringResource(R.string.visuals_qs_percent, (general.barOpacity.coerceIn(SHEET_OPACITY_RANGE) * 100).roundToInt()),
-        value = general.barOpacity,
-        valueRange = SHEET_OPACITY_RANGE,
-        onValueChange = { opacity -> onGeneralChange { it.copy(barOpacity = opacity) } },
-    )
     val fade = general.miniPlayerFadeSeconds.roundToInt()
     SliderRow(
         label = stringResource(R.string.visuals_qs_fade),
@@ -855,13 +796,6 @@ private const val LARGE_SCREEN_DP = 600
 
 private val INTERVAL_RANGE =
     AutoVisualsPrefsStore.INTERVAL_SEC.first.toFloat()..AutoVisualsPrefsStore.INTERVAL_SEC.last.toFloat()
-
-/**
- * The range the sheet-opacity setting ([GeneralSettings.barOpacity]) moves in: exactly the range
- * [floatingGlass] clamps its fill to, so every stop of the slider changes what is drawn and the %
- * shown is the fill drawn (#559).
- */
-internal val SHEET_OPACITY_RANGE = GeodeGlass.MATTE_FILL_MIN..GeodeGlass.MATTE_FILL_MAX
 
 /** How dense the drop-in panels are: the visual shows as colour, nothing behind reads as text. */
 internal const val DROP_IN_FILL = 0.9f

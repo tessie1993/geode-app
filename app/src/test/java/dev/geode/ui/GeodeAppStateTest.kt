@@ -1,10 +1,15 @@
 package dev.geode.ui
 
+import androidx.compose.runtime.saveable.SaverScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The search overlay belongs to the screen it opened over: any change of destination closes it. */
+/**
+ * The search overlay belongs to the screen it opened over: any change of destination closes it. Full screen and
+ * Settings go back to the screen they were opened from.
+ */
 class GeodeAppStateTest {
     @Test
     fun navigatingClosesSearch() {
@@ -27,5 +32,67 @@ class GeodeAppStateTest {
             go(state)
             assertFalse(state.searching)
         }
+    }
+
+    @Test
+    fun fullScreenReturnsToTheScreenItWasOpenedFrom() {
+        val state = GeodeAppState(dest = GeodeDestination.PLAYER)
+        state.openFullScreen()
+        assertEquals(GeodeDestination.VISUALS, state.dest)
+        assertTrue(state.fullScreen)
+        state.leaveFullScreen()
+        assertEquals(GeodeDestination.PLAYER, state.dest)
+        assertFalse(state.fullScreen)
+    }
+
+    @Test
+    fun theOptionsFromFullScreenStayOnLooks() {
+        val state = GeodeAppState(dest = GeodeDestination.PLAYER)
+        state.openFullScreen()
+        state.showLooks()
+        assertEquals(GeodeDestination.VISUALS, state.dest)
+        assertFalse(state.fullScreen)
+    }
+
+    @Test
+    fun anyOtherScreenEndsFullScreen() {
+        val state = GeodeAppState()
+        state.openFullScreen()
+        state.navigateTo(GeodeDestination.STUDIO)
+        assertFalse(state.fullScreen)
+    }
+
+    @Test
+    fun settingsGoesBackToTheScreenItWasOpenedFrom() {
+        val state = GeodeAppState(dest = GeodeDestination.SOUND)
+        state.openSettings()
+        state.openSettingsFolders()
+        state.back()
+        assertEquals(GeodeDestination.SOUND, state.dest)
+        state.back()
+        assertEquals(GeodeDestination.PLAYER, state.dest)
+    }
+
+    @Test
+    fun settingsStillGoesBackThereAfterARestore() {
+        val state = GeodeAppState(dest = GeodeDestination.SOUND)
+        state.openSettings()
+        val keepsAll =
+            object : SaverScope {
+                override fun canBeSaved(value: Any) = true
+            }
+        val saved = with(GeodeAppState.Saver) { keepsAll.save(state) }
+        val restored = checkNotNull(GeodeAppState.Saver.restore(checkNotNull(saved)))
+        assertEquals(GeodeDestination.SETTINGS, restored.dest)
+        restored.back()
+        assertEquals(GeodeDestination.SOUND, restored.dest)
+    }
+
+    @Test
+    fun theFourTabsAreLibraryLooksSoundAndStudio() {
+        assertEquals(
+            listOf(GeodeDestination.LIBRARY, GeodeDestination.VISUALS, GeodeDestination.SOUND, GeodeDestination.STUDIO),
+            GeodeTabs,
+        )
     }
 }

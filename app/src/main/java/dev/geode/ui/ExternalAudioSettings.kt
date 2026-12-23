@@ -1,5 +1,6 @@
 package dev.geode.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,6 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -25,17 +27,13 @@ fun ExternalAudioSettings(viewModel: PlayerViewModel) {
     val capture = rememberExternalCaptureLauncher(viewModel)
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        LabeledSwitch(
-            stringResource(R.string.ext_visualize_other_apps),
+        SettingsSwitchRow(
+            title = stringResource(R.string.ext_visualize_other_apps),
+            summary = stringResource(R.string.ext_explainer),
             checked = external.active || external.awaitingConsent,
             onCheckedChange = { want ->
                 if (want) capture.start() else viewModel.stopExternalAudio()
             },
-        )
-        Text(
-            stringResource(R.string.ext_explainer),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
         val ended = external.ended
@@ -128,13 +126,9 @@ private fun RefusedNotice(
     Column(
         Modifier
             .fillMaxWidth()
-            .crystalPanel(
-                0.32f,
-                MaterialTheme.colorScheme.surfaceVariant,
-                MaterialTheme.colorScheme.error,
-                corner = 16.dp,
-                glowStrength = 0.5f,
-            ).padding(12.dp),
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         CrystalOverline(stringResource(R.string.ext_silence_title), color = MaterialTheme.colorScheme.error)

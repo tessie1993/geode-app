@@ -42,9 +42,10 @@ class StartDestinationTest {
     }
 
     @Test
-    fun everyScreenButSettingsIsRecordedAsTheLastOne() {
-        assertNull(GeodeDestination.SETTINGS.startScreen)
-        GeodeDestination.entries.filter { it != GeodeDestination.SETTINGS }.forEach { destination ->
+    fun everyScreenButSoundAndSettingsIsRecordedAsTheLastOne() {
+        val never = setOf(GeodeDestination.SOUND, GeodeDestination.SETTINGS)
+        never.forEach { assertNull(it.startScreen) }
+        GeodeDestination.entries.minus(never).forEach { destination ->
             val screen = checkNotNull(destination.startScreen)
             // Recorded, then read back as "where you left off", it is the same screen.
             val prefs = BehaviourPrefs(startScreen = StartScreen.LAST_USED, lastScreen = screen)

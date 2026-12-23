@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Add
@@ -75,7 +74,6 @@ import dev.geode.model.PresetFiltering
 import dev.geode.model.VizPlaylistEntry
 import dev.geode.stage.StageView
 import dev.geode.ui.theme.GeodeGlass
-import dev.geode.ui.theme.GeodeRadius
 import dev.geode.ui.theme.GeodeSpacing
 import dev.geode.ui.theme.StoneHapticCue
 import dev.geode.ui.theme.StoneIcon
@@ -615,7 +613,7 @@ internal fun PresetRow(
 ) {
     val view = LocalView.current
     val cs = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(GeodeRadius.Medium)
+    val shape = MaterialTheme.shapes.medium
     val actionsLabel = stringResource(R.string.presets_actions)
     val appliedText = stringResource(R.string.presets_state_applied)
     val playlistText = stringResource(R.string.presets_state_in_playlist)

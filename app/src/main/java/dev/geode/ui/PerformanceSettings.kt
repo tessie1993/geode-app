@@ -122,14 +122,12 @@ private fun PerformanceDetailControls(
         ),
         PerformanceSettings.SCALES.indexOf(settings.marchScale),
     ) { onChange(settings.copy(marchScale = PerformanceSettings.SCALES[it])) }
-    Column {
-        LabeledSwitch(
-            stringResource(R.string.perf_post_fx),
-            checked = settings.postFx,
-            onCheckedChange = { onChange(settings.copy(postFx = it)) },
-        )
-        Hint(stringResource(R.string.perf_post_fx_hint))
-    }
+    SettingsSwitchRow(
+        title = stringResource(R.string.perf_post_fx),
+        summary = stringResource(R.string.perf_post_fx_hint),
+        checked = settings.postFx,
+        onCheckedChange = { onChange(settings.copy(postFx = it)) },
+    )
     Hint(stringResource(R.string.perf_export_note))
 }
 

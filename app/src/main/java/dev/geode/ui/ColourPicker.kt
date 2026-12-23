@@ -47,12 +47,14 @@ import kotlin.math.roundToInt
 /**
  * The Photoshop picker for one colour: a saturation and brightness square under a hue strip, and a hex
  * field. [rgb] is a packed 0xRRGGBB; every conversion is native (core/viz/Colour.hpp). The hue is kept
- * here between changes, so dragging to grey and back does not lose it.
+ * here between changes, so dragging to grey and back does not lose it. [onDone] follows the last
+ * [onChange] of a drag, and every change that is not a drag.
  */
 @Composable
 internal fun ColourPicker(
     rgb: Int,
     onChange: (Int) -> Unit,
+    onDone: () -> Unit = {},
 ) {
     var hsv by remember { mutableStateOf(hsvOf(rgb)) }
     // Another stop or a hex code changed the colour: start from its own HSV.
@@ -62,9 +64,12 @@ internal fun ColourPicker(
         onChange(PaletteNative.colourFromHsv(h, s, v))
     }
     Column {
-        SaturationValueSquare(hsv, emit)
-        HueStrip(hsv[0]) { h -> emit(h, hsv[1], hsv[2]) }
-        HexField(rgb, onChange)
+        SaturationValueSquare(hsv, emit, onDone)
+        HueStrip(hsv[0], { h -> emit(h, hsv[1], hsv[2]) }, onDone)
+        HexField(rgb) {
+            onChange(it)
+            onDone()
+        }
     }
 }
 
@@ -77,8 +82,10 @@ private const val PERCENT = 100f
 private fun SaturationValueSquare(
     hsv: FloatArray,
     emit: (Float, Float, Float) -> Unit,
+    onDone: () -> Unit,
 ) {
     val latest by rememberUpdatedState(hsv)
+    val done by rememberUpdatedState(onDone)
     val set by rememberUpdatedState(emit)
     val pure = packedColour(PaletteNative.colourFromHsv(hsv[0], 1f, 1f))
     val label = stringResource(R.string.palette_sv_square)
@@ -92,6 +99,7 @@ private fun SaturationValueSquare(
         ).map { (name, d) ->
             CustomAccessibilityAction(stringResource(name)) {
                 set(latest[0], latest[1] + d.first, latest[2] + d.second)
+                done()
                 true
             }
         }
@@ -101,9 +109,14 @@ private fun SaturationValueSquare(
             .fillMaxWidth()
             .height(SQUARE_HEIGHT)
             .clip(RoundedCornerShape(6.dp))
-            .pointerInput(Unit) { detectTapGestures { at(it, size) } }
-            .pointerInput(Unit) { detectDragGestures { change, _ -> at(change.position, size) } }
-            .semantics {
+            .pointerInput(Unit) {
+                detectTapGestures {
+                    at(it, size)
+                    done()
+                }
+            }.pointerInput(Unit) {
+                detectDragGestures(onDragEnd = { done() }, onDragCancel = { done() }) { change, _ -> at(change.position, size) }
+            }.semantics {
                 contentDescription = label
                 stateDescription = state
                 customActions = actions
@@ -125,8 +138,10 @@ private const val HUE_STOPS = 13
 private fun HueStrip(
     hue: Float,
     onHue: (Float) -> Unit,
+    onDone: () -> Unit,
 ) {
     val set by rememberUpdatedState(onHue)
+    val done by rememberUpdatedState(onDone)
     val colours = remember { List(HUE_STOPS) { packedColour(PaletteNative.colourFromHsv(it / (HUE_STOPS - 1f), 1f, 1f)) } }
     val label = stringResource(R.string.palette_hue_strip)
     val at = { x: Float, width: Int -> set((x / width).coerceIn(0f, 1f)) }
@@ -134,13 +149,19 @@ private fun HueStrip(
         Modifier
             .fillMaxWidth()
             .height(GeodeSpacing.TouchTarget)
-            .pointerInput(Unit) { detectTapGestures { at(it.x, size.width) } }
-            .pointerInput(Unit) { detectDragGestures { change, _ -> at(change.position.x, size.width) } }
-            .semantics {
+            .pointerInput(Unit) {
+                detectTapGestures {
+                    at(it.x, size.width)
+                    done()
+                }
+            }.pointerInput(Unit) {
+                detectDragGestures(onDragEnd = { done() }, onDragCancel = { done() }) { change, _ -> at(change.position.x, size.width) }
+            }.semantics {
                 contentDescription = label
                 progressBarRangeInfo = ProgressBarRangeInfo(hue, 0f..1f, steps = 0)
                 setProgress { value ->
                     set(value.coerceIn(0f, 1f))
+                    done()
                     true
                 }
             },

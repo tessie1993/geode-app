@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Looks › Styles (ui/StylesPage.kt): the families, the tiles and their long-press menu. -->
+<!-- Looks › Styles (ui/StylesPage.kt): the families, the tiles and their menu. -->
 <resources>
     <string name="styles_on_screen">On screen</string>
     <string name="styles_more_options">More options</string>
     <string name="styles_favourite_add">Add to favourites</string>
     <string name="styles_favourite_remove">Remove from favourites</string>
-    <string name="styles_playlist_add">Add to visuals playlist</string>
+    <string name="styles_playlist_add">Add to visual playlist</string>
     <string name="styles_recent_remove">Remove from Recent</string>
     <string name="styles_random">Random style</string>
     <string name="styles_random_family">Random family</string>

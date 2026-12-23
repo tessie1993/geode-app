@@ -3,15 +3,10 @@
 package dev.geode.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -31,14 +26,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -48,8 +37,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import dev.geode.pro.FreeTier
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.R
@@ -61,6 +48,7 @@ import dev.geode.model.StyleEntry
 import dev.geode.model.StyleShelf
 import dev.geode.model.VizPlaylistEntry
 import dev.geode.pro.FeatureGate
+import dev.geode.pro.FreeTier
 import dev.geode.ui.pro.PaywallViewModel
 import dev.geode.ui.theme.GeodeSpacing
 import dev.geode.ui.theme.LineIcon
@@ -90,8 +78,8 @@ internal class StyleFamilies(
 
     val names = listOf(EVERY, YOURS) + listOfNotNull(FREE.takeIf { free }) + familyNames
 
-    var picked by mutableStateOf(StylesFamilyMemory.picked ?: families.entries.firstOrNull { sceneId in it.value }?.key ?: EVERY)
-            FREE -> order.filter { it in FreeTier.freeStyleIds }
+    // A pick this strip no longer has (Free, once Pro is bought) falls back to every style.
+    var picked by mutableStateOf(StylesFamilyMemory.picked?.takeIf { it in names } ?: EVERY)
         private set
 
     fun pick(name: String) {
@@ -103,6 +91,7 @@ internal class StyleFamilies(
         when (picked) {
             EVERY -> stageStyleOrder()
             YOURS -> shelf.yours(order, null)
+            FREE -> order.filter { it in FreeTier.freeStyleIds }
             else -> families[picked].orEmpty()
         }
 
@@ -118,7 +107,6 @@ internal class StyleFamilies(
         onScreen: String,
     ): String? {
         val next = SoundNative.stylesRandomFamily(familyOf, open(gate), order.indexOf(onScreen))
-        const val FREE = "#free"
         if (next !in order.indices) return null
         pick(familyNames[familyOf[next]])
         return order[next]
@@ -130,6 +118,7 @@ internal class StyleFamilies(
         // Never a catalogue family's name: those are lowercase words.
         const val EVERY = "#all"
         const val YOURS = "#yours"
+        const val FREE = "#free"
     }
 }
 
@@ -138,7 +127,6 @@ internal fun rememberStyleFamilies(free: Boolean): StyleFamilies = remember(free
 
 @Composable
 internal fun rememberStyleShelf(): StyleShelf {
-        StyleFamilies.FREE -> stringResource(R.string.styles_free)
     val context = LocalContext.current
     val shelf by context.geodeContainer.styleShelf.shelf
         .collectAsStateWithLifecycle()
@@ -150,6 +138,7 @@ internal fun familyName(name: String): String =
     when (name) {
         StyleFamilies.EVERY -> stringResource(R.string.styles_all)
         StyleFamilies.YOURS -> stringResource(R.string.styles_yours)
+        StyleFamilies.FREE -> stringResource(R.string.styles_free)
         else -> CustomizeNative.styleFamilyLabel(name)
     }
 
@@ -164,14 +153,14 @@ internal fun familyName(name: String): String =
  * A Pro style a free user taps still plays on the visual while the paywall offers it, as a half
  * sheet under the visual (`StylePaywallSheet`) so the preview stays in view. Closing the paywall
  * without buying, or leaving the page, puts the chosen style back ([PlayerViewModel.leaveScenePreview]).
- * A long press opens the tile's menu (favourite, add to the visual playlist, remove from Recent), and TalkBack gets
-    request: StyleRequest,
- * the same items as custom actions.
+ * A long press opens the tile's menu (favourite, add to the visual playlist, remove from Recent), the tile on screen
+ * has a button for it, and TalkBack gets the same items as custom actions.
  */
 @Composable
 internal fun StylesTab(
     viewModel: PlayerViewModel,
     families: StyleFamilies,
+    request: StyleRequest,
 ) {
     val context = LocalContext.current
     val shelfStore = remember { context.geodeContainer.styleShelf }
@@ -215,6 +204,12 @@ internal fun StylesTab(
         val id = unlocking
         if (!paywallOpen && id != null && !gate.allowsStyle(id)) {
             unlocking = null
+            viewModel.leaveScenePreview()
+        }
+    }
+    val grid = rememberLazyGridState()
+    // Only a new pick scrolls: a tap leaves the grid where it is.
+    LaunchedEffect(families.picked) { grid.scrollToItem(maxOf(0, ids.indexOf(sceneId))) }
     // After the paywall's effects above, so a locked style's preview is not ended by the page's first look at them.
     val requested = request.id()
     LaunchedEffect(requested) {
@@ -224,12 +219,6 @@ internal fun StylesTab(
         grid.scrollToItem(maxOf(0, families.styles(shelf).indexOf(id)))
         request.onShown()
     }
-            viewModel.leaveScenePreview()
-        }
-    }
-    val grid = rememberLazyGridState()
-    // Only a new pick scrolls: a tap leaves the grid where it is.
-    LaunchedEffect(families.picked) { grid.scrollToItem(maxOf(0, ids.indexOf(sceneId))) }
     if (ids.isEmpty()) {
         Text(
             stringResource(R.string.styles_yours_empty),
@@ -256,25 +245,25 @@ internal fun StylesTab(
                 onTap = { load(id) },
                 onToggleFavourite = { shelfStore.toggleFavourite(id) },
                 onAddToPlaylist = { viewModel.addToVizPlaylist(VizPlaylistEntry(sceneId = id, label = label)) },
-/** A style another screen asked Styles to put on, once; [id] gives null when there is none. */
-internal class StyleRequest(
-    val id: () -> String?,
-    val onShown: () -> Unit,
-)
-
                 onRemoveRecent = { shelfStore.removeRecent(id) },
             )
         }
     }
 }
 
+/** A style another screen asked Styles to put on, once; [id] gives null when there is none. */
+internal class StyleRequest(
+    val id: () -> String?,
+    val onShown: () -> Unit,
+)
+
 /**
  * One style: its picture to the edges, its name over the foot of it, a heart when it is a favourite, a ♛ when it is
  * Pro, and a frame in the accent while it is on screen.
  *
  * A long press opens the tile's menu: favourite, add to the visual playlist (not for a locked style, which the
- * playlist would only skip), and remove from Recent when it is there. TalkBack reads the same items as custom
- * actions, so nothing hides behind a hold.
+ * playlist would only skip), and remove from Recent when it is there. The style on screen also shows a button for it,
+ * on that one tile so three hundred buttons do not cover the pictures. TalkBack reads the same items as custom actions.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -291,7 +280,6 @@ internal fun StyleTile(
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
-    val accent = MaterialTheme.colorScheme.primary
     var menuOpen by remember { mutableStateOf(false) }
     val favouriteAction = stringResource(if (favourite) R.string.styles_favourite_remove else R.string.styles_favourite_add)
     val playlistAction = stringResource(R.string.styles_playlist_add)
@@ -304,60 +292,42 @@ internal fun StyleTile(
             if (!locked) add(playlistAction to onAddToPlaylist)
             if (recent) add(recentAction to onRemoveRecent)
         }
-    Box(
-        modifier
-            .fillMaxWidth()
-            .aspectRatio(TILE_SHAPE)
-            .combinedClickable(
-                role = Role.Button,
-                onClick = onTap,
-                onLongClick = {
-                    view.performStoneHaptic(StoneHapticCue.CONFIRM)
-                    menuOpen = true
-                },
-                onLongClickLabel = moreOptions,
-            ).semantics {
-                // The ♛ adds "Pro" to what TalkBack reads, so the name stays plain here.
-                contentDescription = entry.label
-                if (chosen) stateDescription = onScreen
-                customActions =
-                    menu.map { (label, action) ->
-                        CustomAccessibilityAction(label) {
-                            action()
-                            true
-                        }
-                    }
-            }.drawWithContent {
-                drawContent()
-                if (chosen) {
-                    val frame = FRAME.toPx()
-                    drawRect(accent, Offset(frame / 2f, frame / 2f), Size(size.width - frame, size.height - frame), style = Stroke(frame))
-                }
-            },
-    ) {
-        StylePicture(entry.id, Modifier.matchParentSize())
-        Box(
+    // The menu hangs from the tile, so its anchor is this box around it.
+    Box(modifier) {
+        PictureTile(
+            TileFace(entry.id, entry.label, chosen = chosen, locked = locked),
             Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .fillMaxHeight(SCRIM_SHARE)
-                .background(TILE_SCRIM),
-        )
-        // The app's one ♛ (shared with Customize), so Pro reads the same on every page.
-        if (locked) ProCrown(Modifier.align(Alignment.TopEnd).padding(GeodeSpacing.S))
-        Row(
-            Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 10.dp, vertical = GeodeSpacing.S),
-            verticalAlignment = Alignment.CenterVertically,
+                .combinedClickable(
+                    role = Role.Button,
+                    onClick = onTap,
+                    onLongClick = {
+                        view.performStoneHaptic(StoneHapticCue.CONFIRM)
+                        menuOpen = true
+                    },
+                    onLongClickLabel = moreOptions,
+                ).semantics {
+                    // The ♛ adds "Pro" to what TalkBack reads, so the name stays plain here.
+                    contentDescription = entry.label
+                    if (chosen) stateDescription = onScreen
+                    customActions =
+                        menu.map { (label, action) ->
+                            CustomAccessibilityAction(label) {
+                                action()
+                                true
+                            }
+                        }
+                },
         ) {
-            Text(
-                entry.label,
-                Modifier.weight(1f),
-                style = MaterialTheme.typography.titleSmall,
-                color = Color.White,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (favourite) LineIconArt(LineIcon.HEART, null, Modifier.size(18.dp), tint = accent, filled = true)
+            if (favourite) {
+                LineIconArt(
+                    LineIcon.HEART,
+                    null,
+                    Modifier.padding(end = if (chosen) 0.dp else 10.dp, bottom = if (chosen) 15.dp else GeodeSpacing.S).size(18.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                    filled = true,
+                )
+            }
+            if (chosen) LineIconButton(LineIcon.MORE, moreOptions, { menuOpen = true }, tint = Color.White)
         }
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
             menu.forEach { (label, action) ->
@@ -372,15 +342,6 @@ internal fun StyleTile(
         }
     }
 }
-
-private val TILE_MIN = 150.dp
-private val TILE_GAP = 2.dp
-private val FRAME = 3.dp
-
-/** A tile's width over its height. */
-private const val TILE_SHAPE = 1.13f
-private const val SCRIM_SHARE = 0.5f
-private val TILE_SCRIM = Brush.verticalGradient(listOf(OverVisualDark.copy(alpha = 0f), OverVisualDark.copy(alpha = 0.85f)))
 
 /**
  * The family last picked, kept for the process; null until the user picks one, so a fresh start

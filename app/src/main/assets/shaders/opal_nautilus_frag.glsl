@@ -62,6 +62,7 @@ float gFat;       // the tube, against its distance from the axis
 float gRib;       // ribs, and thorns on them
 float gThorn;
 float gRooms;     // rooms to a turn
+float gInside;    // 0 the shell from without .. 1 the tube from within
 float gGrow;      // how far the rooms have wandered
 float gFold;      // how deep the walls fold
 float gFold3;
@@ -125,7 +126,7 @@ float naMap(vec3 p) {
     float across = length(u) / gFat;
     gTurnAt = turn - gLip;
     float wave = turn - gRing;
-    float swell = 1.0 + 0.16 * gRingK * exp(-9.0 * wave * wave);
+    float swell = 1.0 + 0.16 * (1.0 - gInside) * gRingK * exp(-9.0 * wave * wave);
     // Ribs, and a thorn on every rib along the shoulder.
     float rib = 0.5 + 0.5 * cos(NA_TAU * (3.0 * gRooms * turn + 3.0 * gGrow));
     float crown = 0.5 + 0.5 * cos(a - 0.7);
@@ -149,8 +150,10 @@ float naMap(vec3 p) {
     win = min(win, light);
     gRim = win / len;
     dSkin = max(dSkin, min(win, 0.09 * len));
-    float dWall = max(max(edge - 0.018 * len, (across - 1.0) * body), (gHole - across) * body * 0.8);
-    float dThread = across * body - 0.045 * body * (1.0 + 0.8 * exp(-60.0 * (f - 0.5) * (f - 0.5)));
+    // The way through a wall is a flower of five round leaves, turned a little from wall to wall.
+    float leaf = 1.0 + 0.16 * gInside * cos(5.0 * a + 1.3 * floor(room + 0.5));
+    float dWall = max(max(edge - mix(0.018, 0.060, gInside) * len, (across - 1.0) * body), (gHole * leaf - across) * body * 0.8);
+    float dThread = across * body - 0.045 * body * (1.0 - 2.0 * gInside) * (1.0 + 0.8 * exp(-60.0 * (f - 0.5) * (f - 0.5)));
     float d = min(dSkin, dWall);
     gPart = dSkin < dWall ? 0.0 : 1.0;
     dThread = mix(dThread, 1.0, step(0.55, gHole));
@@ -269,12 +272,13 @@ void main() {
     gThorn *= 1.0 - drop;
     float pulse = 2.0 * k0;
     gFat *= 1.0 + 0.16 * pulse * (bass - 0.4);
-    gRooms = 7.0;
+    gInside = smoothstep(0.1, 0.9, drop);
+    gRooms = 7.0 + (11.0 + 9.0 * (k4 - 0.5)) * gInside;
     gGrow = -(0.42 * clock.y + 0.20 * clock.x + 1.5 * drop);
     gFold = (mix(0.0, 0.46, k1) + 0.16 * snare) * (1.0 + 0.4 * tight);
     gFold3 = 0.02 + 0.10 * k1 + 0.14 * clamp(uFractal, 0.0, 1.0);
-    gOpen = 0.62 + 0.24 * clamp(uSpawn, 0.0, 1.0) + 0.12 * tight - 0.10 * drop;
-    gHole = mix(0.16, 0.62, drop);
+    gOpen = (0.62 + 0.24 * clamp(uSpawn, 0.0, 1.0) + 0.12 * tight) * (1.0 - gInside);
+    gHole = mix(0.16, 0.66, drop);
     gLip = 0.0;
     gRingK = pulse * smoothstep(0.02, 0.3, kick);
     gRing = mix(0.9, -2.6, kick);
@@ -298,7 +302,7 @@ void main() {
     vec3 fw = normalize(ta - ro);
     vec3 rt = normalize(cross(vec3(0.25 * sin(0.23 * clock.x), 1.0, 0.0), fw));
     vec3 up = cross(fw, rt);
-    float focal = uCamFocal * mix(1.0, 0.55, drop);
+    float focal = uCamFocal * mix(1.0, mix(0.78, 0.40, k5), drop);
     vec3 rd = normalize(mat3(rt, up, fw) * (uCamBasis * vec3(uv, focal)));
     float px = 1.3 / (uResolution.y * max(focal, 0.2));
     gEye = ro;
@@ -367,10 +371,31 @@ void main() {
         float g = fract(6.0 * f);
         float seen = smoothstep(0.35, 0.06, px * t * gRooms * 6.0 / (NA_TAU * gScale * exp(gW * turnAt)));
         col *= mix(1.0, 0.55 + 0.75 * smoothstep(0.0, 0.5, g) * smoothstep(1.0, 0.8, g), seen * min(1.5 * k1 + 0.2, 1.0) * (part < 0.5 ? 1.0 : 0.5));
-        // Inside, the walls are written over: the suture again, thinner and thinner, between two sutures.
+        // Within, every skin is opal: a film whose colour runs with the slant, and flakes that flash as one goes by.
+        float deepIn = clamp(-2.4 * (turnAt + gLip) - 0.30, 0.0, 1.0);
+        if (gInside > 0.0) {
+            vec2 cell = vec2(room * 5.0, 3.0 * across + 2.0 * sin(3.0 * f + 9.0 * back.x));
+            vec2 ci = floor(cell);
+            vec2 cf = abs(fract(cell) - 0.5);
+            float flake = fract(sin(dot(ci, vec2(41.3, 289.1))) * 4375.85);
+            vec3 film = 0.5 + 0.5 * cos(NA_TAU * (vec3(0.0, 0.34, 0.67) + 1.1 * c1 + 0.45 * across + 1.6 * turnAt + 0.35 * back.y + 0.05 * gTime));
+            film = mix(film, naInk(0.04 + 0.7 * c1 + 0.14 * id), 0.35);
+            vec3 flash_ = 0.5 + 0.5 * cos(NA_TAU * (vec3(0.0, 0.33, 0.66) + flake + 0.8 * c1));
+            float on = pow(0.5 + 0.5 * cos(NA_TAU * (flake + 1.5 * c1 + 0.8 * back.y)), 5.0) * smoothstep(0.5, 0.30, max(cf.x, cf.y));
+            // The light stands at the far end, so near rooms are dusk and far ones day.
+            float day = 0.95 * deepIn * deepIn;
+            // The film lies in bands with night between them, so the dark flows along the tube.
+            float band = 0.5 + 0.5 * sin(NA_TAU * (1.6 * across + 1.3 * c1 + 0.5 * f) + 2.0 * back.y);
+            band = mix(0.06, 1.0, band * band);
+            vec3 pearl2 = film * film * (0.13 + 0.62 * lit + day) * band * ao + flash_ * flash_ * on * (0.24 + 0.4 * day + 0.6 * lamp);
+            col = mix(col, pearl2, gInside);
+        }
+        // The walls are written over: the suture again, thinner and thinner, between two sutures, and finer room by room.
         float w2 = px * t * gRooms / (NA_TAU * gScale * exp(gW * turnAt));
+        float lv = 5.0 * deepIn * gInside;
         for (int i = 0; i < 2; i++) {
             float many = i == 0 ? 4.0 : 16.0;
+            many *= mix(1.0, 0.5 * exp2(floor(0.5 * lv)), gInside);
             float l2 = abs(fract(many * f + (i == 0 ? 0.0 : 3.0 * across)) - 0.5) / many;
             float th2 = 0.05 / many + 0.8 * w2;
             col += naInk(0.60 + 0.12 * id + 0.35 * float(i)) * smoothstep(th2, 0.3 * th2, l2) * smoothstep(0.35, 0.08, w2 * many) * (0.42 + 0.23 * drop) * min(2.0 * k1, 1.3) * (0.5 + 1.2 * lamp);
@@ -384,9 +409,9 @@ void main() {
         if (part > 0.5) col += fire * (0.06 + 0.8 * lamp * lamp) * (1.0 - 0.6 * across);
         if (part > 1.5) col = mix(fire, vec3(1.0, 0.9, 0.75), 0.4) * (0.7 + 1.4 * lamp);
         float wv = turnAt - gRing;
-        col += fire * gRingK * exp(-24.0 * wv * wv) * 0.28;
-        col += mix(naInk(0.5 + 0.3 * back.y), vec3(1.0), 0.25) * (fr * 0.35 + 0.7 * pow(max(dot(back, key), 0.0), 40.0));
-        col *= mix(1.0, exp(-0.55 * t), drop);
+        col += fire * gRingK * exp(-mix(24.0, 90.0, gInside) * wv * wv) * mix(0.28, 0.14, gInside);
+        col += mix(naInk(0.5 + 0.3 * back.y), vec3(1.0), 0.25) * (fr * mix(0.35, 0.10, gInside) + 0.7 * pow(max(dot(back, key), 0.0), 40.0));
+        col += mix(naInk(0.12), vec3(1.0, 0.93, 0.82), 0.25) * gInside * deepIn * deepIn * deepIn * (0.22 + 0.35 * bass);
     } else {
         // The stone: under foot flat, overhead drawn up into a dome round the axis.
         bool low = rd.y < -1e-3;
@@ -401,7 +426,7 @@ void main() {
         } else {
             q = 5.5 * rd.xz / (1.0 + rd.y) + 7.0;
             tt = 4.5;
-            dim = 0.15 + 0.75 * smoothstep(0.0, 0.25, rd.y);
+            dim = 0.05 + 0.85 * smoothstep(0.0, 0.40, rd.y);
         }
         float ppx = low ? px * tt / max(-rd.y, 0.05) : px * 5.5;
         float r = length(p.xz);
@@ -410,10 +435,10 @@ void main() {
         col = naStone(q, ppx, 0.25 + 0.9 * floorRing + 0.4 * sndSpectrum(clamp(0.1 * r, 0.02, 0.8)) * live) * dim;
         col += naInk(0.10) * floorRing * 0.16;
         if (low) col *= mix(0.25, 1.0, smoothstep(0.2, 2.2, r));
-        col += naInk(0.52) * 0.22 * exp(-10.0 * abs(rd.y));
+        col += naInk(0.52) * 0.24 * exp(-7.0 * abs(rd.y));
         col *= 1.0 - 0.45 * drop;
     }
-    col += thread * 0.05;
+    col += thread * 0.05 * (1.0 - gInside);
     col *= 1.0 - 0.18 * smoothstep(0.7, 2.0, length(uv));
     col /= 1.0 + 0.45 * max(col.r, max(col.g, col.b));
     fragColor = vec4(neonFinish(col, 1.3 * neonGlow()), 1.0);

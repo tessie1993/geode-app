@@ -55,7 +55,9 @@ import java.util.concurrent.TimeUnit
  * a mode from the device's RAM on first run, so the same journey would render at a different
  * scale on each AVD. On SwiftShader every frame is drawn on the CPU, so the stage's native
  * render thread and every window's HWUI render thread queue on the same host core: the heavier the
- * stage, the longer each app frame waits. Pinning keeps that cost fixed whatever AVD boots.
+ * stage, the longer each app frame waits. Pinning keeps that cost fixed whatever AVD boots, and the
+ * march goes down to the engine's own floor: at Saver's half, one frame of the style a new install
+ * opens on took 2-5 s, and tour cases of 20 minutes ran out of time.
  */
 class Onboarded(
     private val skipOnboarding: Boolean = true,
@@ -72,7 +74,7 @@ class Onboarded(
             }
         }
         val general = context.getSharedPreferences(GeodePrefsFiles.GENERAL, Context.MODE_PRIVATE)
-        PerformanceStore(general, context).set(PerformanceSettings.SAVER)
+        PerformanceStore(general, context).set(PerformanceSettings.SAVER.copy(marchScale = LEAST_MARCH_SCALE))
         // The journeys start from the empty Player; a new install opens on Library (#796). Through the
         // app's own repository: it read the file when the application started, before this rule.
         runBlocking { context.geodeContainer.behaviour.update { it.copy(startScreen = StartScreen.PLAYER) } }
@@ -88,6 +90,9 @@ class Onboarded(
         IdlingPolicies.setMasterPolicyTimeout(DEFAULT_MASTER_POLICY_TIMEOUT_S, TimeUnit.SECONDS)
     }
 }
+
+/** The fewest ray-march steps `Renderer::setUserQuality` takes. */
+private const val LEAST_MARCH_SCALE = 0.25f
 
 /** Espresso's idling budget in the journeys, well above the slowest frame CI has logged; the master policy stays above it. */
 private const val IDLING_RESOURCE_TIMEOUT_S = 60L

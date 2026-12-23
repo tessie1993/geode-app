@@ -10,9 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
@@ -110,6 +108,7 @@ fun StudioHub(
     section: StudioSection,
     onSection: (StudioSection) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenLibrary: () -> Unit,
 ) {
     val context = LocalContext.current
     val prefs = remember { StudioPrefsStore(context.geodeContainer.prefsFiles.general) }
@@ -222,7 +221,7 @@ fun StudioHub(
                         },
                     ) {
                         when (tab) {
-                            StudioSection.RENDER -> StudioRenderTab(viewModel, visualizerView, gate)
+                            StudioSection.RENDER -> StudioRenderTab(viewModel, visualizerView, gate, onOpenLibrary)
                             StudioSection.MY_VIDEOS -> MyVideosTab(studioViewModel, renderTake)
                         }
                     }
@@ -297,6 +296,9 @@ private val studioRouteSaver =
  * - More options, folded: a destination (TikTok, Shorts, …) that fills in its own defaults from Settings › Export, the
  *   loudness, the length and where the file goes.
  *
+ * With nothing playing the source row offers the way to a song. In a window wider than tall the preview stands beside the
+ * choices ([RenderLayout]).
+ *
  * The Render button sits in [RenderBar] and names the size; ♛ on it says the choice is Pro. Pressing
  * it with a Pro choice by a free user offers the paywall or a free version of the
  * same video (the free limits, never a dead end). Every finished video is listed in My videos, unless Settings › Export
@@ -307,6 +309,7 @@ internal fun StudioRenderTab(
     viewModel: PlayerViewModel,
     visualizerView: StageView,
     gate: FeatureGate,
+    onOpenLibrary: () -> Unit,
 ) {
     val paywall: PaywallViewModel = geodeViewModel()
     val studioViewModel: StudioViewModel = geodeViewModel()
@@ -412,9 +415,9 @@ internal fun StudioRenderTab(
     val proChoice = gate.blockingExportFeature(minOf(chosenAspect.width, chosenAspect.height), options.fps) != null
     val lengthLabels = lengthLabels(loopLocked = !gate.allows(ProFeature.FULL_LENGTH_EXPORT))
     val saveLabels = listOf(stringResource(R.string.render_save_library), stringResource(R.string.render_save_ask))
-    Column(Modifier.fillMaxSize()) {
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-            RenderPreview(sceneOnStage, player.isPlaying, player.hasMedia, viewModel::togglePlayPause)
+    RenderLayout(
+        preview = { RenderPreview(sceneOnStage, player.isPlaying, player.hasMedia, viewModel::togglePlayPause, it) },
+        options = {
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -441,6 +444,7 @@ internal fun StudioRenderTab(
                                 ),
                         ).joinToString(" · "),
                     onClick = { choosing = true },
+                    onChooseSong = onOpenLibrary.takeIf { selection.scope == RenderScope.CURRENT_TRACK && !player.hasMedia },
                 )
                 RenderVideoOptions(options, update, newSeed) { newSeed = it }
                 FoldRow(
@@ -470,40 +474,42 @@ internal fun StudioRenderTab(
                     }
                 }
             }
-        }
-        RenderBar(
-            exportState = export,
-            renderLabel =
-                stringResource(R.string.render_in, exportQualityLabel(options.quality)) +
-                    if (proChoice) stringResource(R.string.render_pro_mark) else "",
-            canRender = if (selection.scope.isBatch) batchTracks.isNotEmpty() else player.hasMedia,
-            onRender = render@{
-                if (selection.scope.isBatch) {
-                    val look = lookPresets.firstOrNull { it.name == selection.lookName }
-                    val renderer = visualizerView.stage
-                    val sceneId = look?.sceneId?.takeIf { it in renderer.availableSceneIds() } ?: vizState.value.sceneId
-                    askNotifications()
-                    viewModel.startBatch(
-                        tracks = batchTracks,
-                        aspect = ExportAspect.of(options.quality, options.ratio),
-                        fps = options.fps,
-                        sceneFactory = renderer.exportSceneFactory(sceneId, RenderPlay(newSeed = newSeed)),
-                        sceneParams = look?.params,
-                        codec = options.codec,
-                    )
-                    studioViewModel.batchStartTried(sceneId, listed = studioPrefs.renderListing() != RenderListing.NEVER)
-                    return@render
-                }
-                val aspect = ExportAspect.of(options.quality, options.ratio)
-                val blocking = gate.blockingExportFeature(minOf(aspect.width, aspect.height), options.fps)
-                // No free version to offer: without Pro or the trial nothing renders, and the trial
-                // renders at any size.
-                if (blocking != null) paywall.open(PaywallTrigger.Feature(blocking)) else renderListed(options)
-            },
-            onCancel = studioViewModel::cancelExport,
-            onClearResult = studioViewModel::resetExportState,
-        )
-    }
+        },
+        bar = {
+            RenderBar(
+                exportState = export,
+                renderLabel =
+                    stringResource(R.string.render_in, exportQualityLabel(options.quality)) +
+                        if (proChoice) stringResource(R.string.render_pro_mark) else "",
+                canRender = if (selection.scope.isBatch) batchTracks.isNotEmpty() else player.hasMedia,
+                onRender = render@{
+                    if (selection.scope.isBatch) {
+                        val look = lookPresets.firstOrNull { it.name == selection.lookName }
+                        val renderer = visualizerView.stage
+                        val sceneId = look?.sceneId?.takeIf { it in renderer.availableSceneIds() } ?: vizState.value.sceneId
+                        askNotifications()
+                        viewModel.startBatch(
+                            tracks = batchTracks,
+                            aspect = ExportAspect.of(options.quality, options.ratio),
+                            fps = options.fps,
+                            sceneFactory = renderer.exportSceneFactory(sceneId, RenderPlay(newSeed = newSeed)),
+                            sceneParams = look?.params,
+                            codec = options.codec,
+                        )
+                        studioViewModel.batchStartTried(sceneId, listed = studioPrefs.renderListing() != RenderListing.NEVER)
+                        return@render
+                    }
+                    val aspect = ExportAspect.of(options.quality, options.ratio)
+                    val blocking = gate.blockingExportFeature(minOf(aspect.width, aspect.height), options.fps)
+                    // No free version to offer: without Pro or the trial nothing renders, and the trial
+                    // renders at any size.
+                    if (blocking != null) paywall.open(PaywallTrigger.Feature(blocking)) else renderListed(options)
+                },
+                onCancel = studioViewModel::cancelExport,
+                onClearResult = studioViewModel::resetExportState,
+            )
+        },
+    )
     if (choosing) {
         RenderSourceSheet(
             scope = selection.scope,

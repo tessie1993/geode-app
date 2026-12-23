@@ -7,6 +7,8 @@
 
     <!-- Studio › Render -->
     <string name="render_group_source">Source</string>
+    <!-- The source row's button while nothing is playing; opens the Library. -->
+    <string name="render_choose_song">Choose a song</string>
     <string name="render_destination">Made for</string>
     <string name="render_destination_custom">Custom</string>
     <string name="render_length_loop">Loop</string>

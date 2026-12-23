@@ -1,96 +1,61 @@
 name: Store assets
 
-# Captures the Play Store listing's pictures from the real app on the emulator and uploads them
-# as the artifacts store-assets-<screen>-<run>: the screenshot sets (phone, 7-inch and 10-inch tablet),
-# rendered frames for the feature graphic, and raw screen recordings for the promo video.
+# Walks the whole app on the emulator and uploads what it saw: numbered screenshots of every
+# screen, sheet, page and gesture, plus ui-tour-report.md / .json (one row per step or gesture:
+# expected, observed, system gesture inset collisions, errors) and the device's logcat. A design
+# audit downloads the artifact instead of needing a device.
 #
-# Manual only: what goes on the store page is the owner's call, and a run costs an hour or more
-# of software rendering per screen. Nothing here uploads to Play; the owner picks files from the artifact.
+# The tour is the instrumented test dev.geode.journey.UiTourTest, skipped unless the
+# instrumentation argument uitour=1 is set, so android.yml's emulator job never pays for it. It
+# runs here once per look (uitourConfig=portrait, landscape, font), each in its own job and on its
+# own emulator, side by side. One config takes 35-60 min, so three in a row ran past any sensible
+# timeout (run 45536974759 was cancelled at 2h30 in its third). A config that fails or crashes
+# loses only its own screenshots and artifact.
+# A tour step that cannot find its control is written in the report, not failed: the job fails only when a config's run
+# failed (the app crashed, or the activity never came up), and uploads everything either way.
 #
-# The captures are instrumented tests in dev.geode.store, each skipped unless its own argument is
-# set (storeshots=1, storereel=1, storeframes=1), so the ordinary emulator job never runs them.
-#
-# One emulator per screen. Its panel is a 2560 x 1600 tablet, and each set's screen is cut from it
-# with `wm size` and `wm density`: Play wants 16:9 for large screens, which no stock device
-# profile is, and a phone screenshot's long side may be at most twice its short side, which rules
-# out today's tall phone profiles. The collect step checks every file against the size it asked
-# for and against Play's limits, and the job fails when a set is short or the wrong size.
-#
-# Free and Pro (the owner's rule, 2026-11-11): the screenshots are the free app, every style in them
-# one a free user keeps; the promo clips are recorded as a Pro owner (fake billing) on Pro styles.
-# The tests fix that themselves, so there is no input for it.
-#
-# The default is saver alone: at high and balanced the emulator timed out or crashed on most
-# captures (run 51021658265). Pictures at full quality have to come from a phone.
-#
-# Quality: the app's Settings > Performance decides the visual's render scale. Each set is tried
-# at the first mode in `quality` and, if captures are missing (the app died under the cost of
-# software rendering), again at the next, keeping the fullest attempt.
+# Gesture navigation is switched on before the tour, so WindowInsets.systemGestures are the
+# ones a gesture-nav phone has and the report's edge collisions mean something.
 
+# Manual only: pull requests are gated by build-lint.yml (build, unit tests and lint).
 on:
   workflow_dispatch:
     inputs:
-      forms:
-        description: "Screens to capture (phone, phone-land, tablet7, tablet10)"
-        default: "phone tablet7 tablet10"
-        required: true
-      quality:
-        description: "Settings > Performance modes to try, best first (high, balanced, saver)"
-        default: "saver"
-        required: true
-      reel_seconds:
-        description: "Length of each promo clip in seconds (0 = no clips)"
-        default: "0"
-        required: true
-      frames:
-        description: "1 = render feature-graphic frames; 0 = skip"
-        default: "0"
-        required: true
+      phone:
+        description: The emulator's screen (.github/actions/android-emulator). oppo-find-x9 is the owner's phone.
+        type: choice
+        options: [oppo-find-x9, pixel-9, compact-1080p, budget-720p, tablet-10in, avd-default]
+        default: oppo-find-x9
+      android:
+        description: The emulator's API level. 33 is minSdk, 36 targetSdk.
+        type: choice
+        options: ["36", "35", "34", "33"]
+        default: "36"
 
 permissions:
   contents: read
 
 concurrency:
-  # A second run waits: the first may be an hour in, and its captures would be lost.
-  group: store-assets-${{ github.ref }}
-  cancel-in-progress: false
+  group: ui-tour-${{ github.run_id }}
+  cancel-in-progress: true
 
 jobs:
-  # One emulator per screen, side by side, so a set that dies costs only itself.
-  forms:
-    name: Screens to capture
+  tour:
+    name: UI tour (${{ matrix.name }})
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions: {}
-    outputs:
-      forms: ${{ steps.list.outputs.forms }}
-    steps:
-      - id: list
-        env:
-          FORMS: ${{ inputs.forms || 'phone tablet7 tablet10' }}
-        run: |
-          for form in $FORMS; do
-            case "$form" in
-              phone|phone-land|tablet7|tablet10) ;;
-              *) echo "::error::unknown screen '$form' (phone, phone-land, tablet7, tablet10)"; exit 1 ;;
-            esac
-          done
-          echo "forms=$(jq -cn --arg f "$FORMS" '$f | split(" ") | map(select(. != ""))')" >> "$GITHUB_OUTPUT"
-
-  capture:
-    name: Store assets (${{ matrix.form }})
-    needs: forms
     strategy:
       fail-fast: false
       matrix:
-        form: ${{ fromJSON(needs.forms.outputs.forms) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
+        include:
+          - { name: pages, config: portrait, cases: "dev.geode.journey.UiTourTest#pages" }
+          - { name: large-text, config: font, cases: "dev.geode.journey.UiTourTest#pages" }
+    # One config on a software-rendered emulator (portrait took 38 min, font more than 60), plus the
+    # native build. The emulator step has its own, shorter limit, so a slow tour still uploads what
+    # it recorded; this one is the backstop.
+    timeout-minutes: 150
     env:
-      STORE_FORMS: ${{ matrix.form }}
-      STORE_QUALITY: ${{ inputs.quality || 'saver' }}
-      STORE_REEL_SECONDS: ${{ inputs.reel_seconds || '0' }}
-      STORE_FRAMES: ${{ inputs.frames || '0' }}
+      UITOUR_CONFIG: ${{ matrix.config }}
+      UITOUR_CASES: ${{ matrix.cases }}
 
     steps:
       - name: Check out repository
@@ -98,7 +63,7 @@ jobs:
         with:
           # third_party/* are submodules; the root CMakeLists.txt builds them.
           submodules: recursive
-          persist-credentials: false
+          ref: ${{ matrix.ref || github.sha }}
 
       - name: Set up the Android build
         uses: ./.github/actions/android-build-setup
@@ -106,184 +71,394 @@ jobs:
           gradle-cache-read-only: true
           ccache: true
 
+      # Every drawing call of the screens waits behind the visual's frames on the one software GPU: the visual rests
+      # between two frames here, so this run says nothing about its speed.
+      - name: Let the visual rest between frames
+        run: |
+          python3 - <<'PY'
+          p = "core/stage/android/StageThread.cpp"
+          s = open(p).read()
+          a = "    if (!choreographer_ || vsyncPosted_) return;\n"
+          assert s.count(a) == 1
+          s = s.replace(a, a + "    std::this_thread::sleep_for(std::chrono::milliseconds(1500));\n")
+          open(p, "w").write("#include <thread>\n" + s)
+          PY
+
+      - name: Add the probe
+        run: |
+          cat > app/src/androidTest/java/dev/geode/ui/SurfaceCostTest.kt <<'KT'
+          package dev.geode.ui
+
+          import android.os.Handler
+          import android.os.HandlerThread
+          import android.os.SystemClock
+          import android.util.Log
+          import android.view.FrameMetrics
+          import android.view.Window
+          import androidx.activity.ComponentActivity
+          import androidx.activity.compose.setContent
+          import androidx.compose.foundation.background
+          import androidx.compose.foundation.layout.Box
+          import androidx.compose.foundation.layout.Column
+          import androidx.compose.foundation.layout.fillMaxSize
+          import androidx.compose.foundation.layout.fillMaxWidth
+          import androidx.compose.foundation.layout.height
+          import androidx.compose.foundation.layout.padding
+          import androidx.compose.foundation.layout.size
+          import androidx.compose.material3.MaterialTheme
+          import androidx.compose.runtime.Composable
+          import androidx.compose.runtime.mutableIntStateOf
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.draw.drawBehind
+          import androidx.compose.ui.unit.dp
+          import androidx.test.core.app.ActivityScenario
+          import androidx.test.ext.junit.runners.AndroidJUnit4
+          import dev.geode.data.GeneralSettings
+          import dev.geode.model.AppTheme
+          import dev.geode.ui.theme.grain
+          import dev.geode.ui.theme.litPanel
+          import dev.geode.ui.theme.roundDial
+          import dev.geode.ui.theme.tray
+          import org.junit.Test
+          import org.junit.runner.RunWith
+          import java.util.concurrent.LinkedBlockingQueue
+          import java.util.concurrent.TimeUnit
+
+          @RunWith(AndroidJUnit4::class)
+          class SurfaceCostTest {
+              private val actions = PlayerFaceActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+              private val song = PlayerFaceState("Outrun Drive", "Glass Harbour", "Mira Sol", canPlayPause = true, canNext = true, durationMs = 228_000)
+
+              @Test
+              fun cost() {
+                  ActivityScenario.launch(ComponentActivity::class.java).use { s ->
+                      for (theme in AppTheme.entries) {
+                          val pieces: List<Pair<String, @Composable () -> Unit>> =
+                              listOf(
+                                  "ground" to {},
+                                  "tray" to { Box(Modifier.fillMaxWidth().height(430.dp).tray()) },
+                                  "play" to { Box(Modifier.padding(60.dp).size(84.dp).roundDial(main = true)) },
+                                  "skip" to { Box(Modifier.padding(60.dp).size(56.dp).roundDial()) },
+                                  "skip-off" to { Box(Modifier.padding(60.dp).size(56.dp).roundDial(enabled = false)) },
+                                  "keys" to { Column { repeat(4) { Box(Modifier.padding(8.dp).size(100.dp, 60.dp).litPanel(MaterialTheme.shapes.medium, it == 0)) } } },
+                                  "player" to { PlayerFace(song, { 84_000L }, actions, Modifier) },
+                              )
+                          for ((name, piece) in pieces) measure(s, "$theme $name", theme, piece)
+                          swipe(s, theme)
+                      }
+                  }
+              }
+
+              private fun swipe(
+                  s: ActivityScenario<ComponentActivity>,
+                  theme: AppTheme,
+              ) {
+                  val page = androidx.compose.runtime.mutableStateOf(PlayerPage.NOW)
+                  val times = LinkedBlockingQueue<Long>()
+                  val thread = HandlerThread("cost").apply { start() }
+                  val listener = Window.OnFrameMetricsAvailableListener { _, m, _ -> times += m.getMetric(FrameMetrics.TOTAL_DURATION) }
+                  var size = android.graphics.Point()
+                  s.onActivity { a ->
+                      size = android.graphics.Point(a.window.decorView.width, a.window.decorView.height)
+                      a.setContent {
+                          CrystalMaterialTheme(general = GeneralSettings(theme = theme)) {
+                              Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).grain()) {
+                                  PlayerFace(song, { 84_000L }, actions, Modifier, page = page.value, onPage = { page.value = it })
+                              }
+                          }
+                      }
+                  }
+                  SystemClock.sleep(1_500)
+                  s.onActivity { a -> a.window.addOnFrameMetricsAvailableListener(listener, Handler(thread.looper)) }
+                  val from = SystemClock.uptimeMillis()
+                  val y = size.y * 0.62f
+                  dev.geode.journey.UiTourTouch.swipe(android.graphics.PointF(size.x * 0.9f, y), android.graphics.PointF(size.x * 0.5f, y))
+                  SystemClock.sleep(1_000)
+                  s.onActivity { it.window.removeOnFrameMetricsAvailableListener(listener) }
+                  thread.quitSafely()
+                  val all = times.toList().sorted()
+                  Log.i("IDLEPROBE", "COST %s swipe to %s: %d frames, median %.1f ms, worst %.1f ms, %d ms in all".format(theme, page.value, all.size, all.getOrElse(all.size / 2) { -1 } / 1e6, (all.lastOrNull() ?: -1L) / 1e6, SystemClock.uptimeMillis() - from))
+              }
+
+              private fun measure(
+                  s: ActivityScenario<ComponentActivity>,
+                  name: String,
+                  theme: AppTheme,
+                  piece: @Composable () -> Unit,
+              ) {
+                  val poke = mutableIntStateOf(0)
+                  val times = LinkedBlockingQueue<Long>()
+                  val thread = HandlerThread("cost").apply { start() }
+                  val listener =
+                      Window.OnFrameMetricsAvailableListener { _, m, _ ->
+                          times += m.getMetric(FrameMetrics.SYNC_DURATION) + m.getMetric(FrameMetrics.COMMAND_ISSUE_DURATION) +
+                              m.getMetric(FrameMetrics.SWAP_BUFFERS_DURATION) + m.getMetric(FrameMetrics.GPU_DURATION)
+                      }
+                  s.onActivity { a ->
+                      a.window.addOnFrameMetricsAvailableListener(listener, Handler(thread.looper))
+                      a.setContent {
+                          CrystalMaterialTheme(general = GeneralSettings(theme = theme)) {
+                              Box(Modifier.fillMaxSize().drawBehind { poke.intValue }.background(MaterialTheme.colorScheme.background).grain()) { piece() }
+                          }
+                      }
+                  }
+                  val first = times.poll(60, TimeUnit.SECONDS) ?: -1
+                  SystemClock.sleep(700)
+                  times.clear()
+                  val later =
+                      (1..6).mapNotNull {
+                          s.onActivity { poke.intValue++ }
+                          times.poll(60, TimeUnit.SECONDS)
+                      }
+                  s.onActivity { it.window.removeOnFrameMetricsAvailableListener(listener) }
+                  thread.quitSafely()
+                  Log.i("IDLEPROBE", "COST %-26s first %6.1f ms, then median %6.1f ms".format(name, first / 1e6, later.sorted().getOrElse(later.size / 2) { -1 } / 1e6))
+              }
+          }
+          KT
+
+      # Both APKs before the emulator exists, as in android.yml: built inside the emulator step,
+      # the native build shares the emulator's vCPUs.
       - name: Build app and test APKs
         run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace --no-daemon
 
-      - name: Write the capture script
+      # The emulator runner runs each line of its script on its own and stops at the first that
+      # fails, which cannot express "run the config, then collect its files". So the script is
+      # written here and the emulator step runs that one line.
+      - name: Write the tour script
         run: |
-          cat > "$RUNNER_TEMP/store-assets.sh" <<'SH'
+          cat > "$RUNNER_TEMP/ui-tour.sh" <<'SH'
+          #!/usr/bin/env bash
           set -uo pipefail
-          OUT=store-assets-out
-          mkdir -p "$OUT/raw" "$OUT/logs"
+          OUT=ui-tour-out
+          mkdir -p "$OUT/raw"
+          # The system's own time limits, ten times as long: the software GPU is that slow.
+          adb_as() {
+            for _ in $(seq 30); do
+              [ "$(timeout 10 adb shell id -u 2>/dev/null | tr -d '\r')" = "$2" ] && return 0
+              timeout 10 adb "$1" || true
+              sleep 2
+            done
+            echo "::error::adb never answered as user $2"
+            return 1
+          }
+          slow_hardware() {
+            adb_as root 0 || return 1
+            adb shell 'setprop ro.hw_timeout_multiplier 10; stop; setprop sys.boot_completed 0; start'
+            timeout 300 adb shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 2; done' || return 1
+            adb_as unroot 2000 || return 1
+            test "$(adb shell getprop ro.hw_timeout_multiplier | tr -d '\r')" = 10 || return 1
+            adb shell input keyevent 82
+          }
+          slow_hardware || exit 1
+          sleep 15
           adb shell settings put global window_animation_scale 0
           adb shell settings put global transition_animation_scale 0
           adb shell settings put global animator_duration_scale 0
-          # Gesture navigation: a thin pill, not three buttons, under every screenshot.
+          adb shell settings put secure long_press_timeout 1500
+          # Gesture navigation: the edge strips become Android's back, home and shade gestures.
           adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural || true
           sleep 10
+          adb shell settings get secure navigation_mode > "$OUT/navigation_mode.txt" || true
+          adb shell cmd overlay list | grep -i navbar > "$OUT/navbar_overlays.txt" || true
           adb shell input keyevent 82
-          # A clean status bar, as Play asks: fixed clock, full battery, no notifications.
-          demo() {
-            adb shell settings put global sysui_demo_allowed 1 || true
-            adb shell am broadcast -a com.android.systemui.demo -e command exit || true
-            adb shell am broadcast -a com.android.systemui.demo -e command enter || true
-            adb shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 1200 || true
-            adb shell am broadcast -a com.android.systemui.demo -e command battery -e level 100 -e plugged false || true
-            adb shell am broadcast -a com.android.systemui.demo -e command network -e wifi show -e level 4 -e fully true || true
-            adb shell am broadcast -a com.android.systemui.demo -e command notifications -e visible false || true
-          }
+          # SystemUI demo mode: a fixed clock, full battery and signal and no notification icons, so
+          # screenshots differ only where the app does (screenshot evidence must be deterministic).
+          adb shell settings put global sysui_demo_allowed 1 || true
+          adb shell am broadcast -a com.android.systemui.demo -e command enter || true
+          adb shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 1200 || true
+          adb shell am broadcast -a com.android.systemui.demo -e command battery -e level 100 -e plugged false || true
+          adb shell am broadcast -a com.android.systemui.demo -e command network -e wifi show -e level 4 || true
+          adb shell am broadcast -a com.android.systemui.demo -e command notifications -e visible false || true
           timeout 30 adb logcat -G 16M >/dev/null 2>&1 || true
-          adb logcat -b main,system,crash -v threadtime > "$OUT/logs/logcat.txt" 2>&1 &
+          adb logcat -b main,system,crash,events -v threadtime > "$OUT/logcat.txt" 2>&1 &
           LOGCAT_PID=$!
-          # The host's memory every 30 s, for the day the emulator dies again (run 43112454833 lost it
-          # in the 10-inch set with nothing in logcat or the emulator's output to say why).
-          ( while sleep 30; do echo "== $(date -u +%T)"; free -m | sed -n 2p; ps -eo rss=,comm= --sort=-rss | head -4; done ) \
-            > "$OUT/logs/host-memory.txt" 2>&1 &
-          MEM_PID=$!
-
-          # The screen each set is cut to: logical size and density. Width x height as the user
-          # holds it; sw = short side * 160 / density (phone 411 dp, 7-inch 600 dp, 10-inch 720 dp).
-          screen() {
-            case "$1" in
-              phone)      echo "1080x1920 420" ;;
-              phone-land) echo "1920x1080 420" ;;
-              tablet7)    echo "1920x1080 288" ;;
-              tablet10)   echo "2560x1440 320" ;;
-              *)          echo "" ;;
-            esac
-          }
-          set_screen() {
-            read -r size density <<<"$(screen "$1")"
-            adb shell wm size "$size"
-            adb shell wm density "$density"
-            sleep 5
-            demo
-            adb shell wm size > "$OUT/logs/wm-$1.txt" 2>&1 || true
-            adb shell wm density >> "$OUT/logs/wm-$1.txt" 2>&1 || true
-          }
-          reset_screen() {
-            adb shell wm size reset || true
-            adb shell wm density reset || true
-          }
-          # run <log name> <class> <gate arg> <form> <quality> [extra -P args...]
-          run() {
-            local log="$1" class="$2" gate="$3" form="$4" quality="$5"
-            shift 5
+          # What the app's threads wait on, every 30 s.
+          ( n=0; while sleep 30; do pid=$(adb shell pidof com.beatrealms3d.app.debug | tr -d '\r'); [ -n "$pid" ] || continue
+              n=$((n+1)); { echo "=== sample $n $(date -u +%T)"; adb shell "su 0 debuggerd -b $pid"; } >> "$OUT/stacks.txt" 2>&1
+              { echo "=== top $n $(date -u +%T)"; adb shell "top -H -b -n 1 -m 12 -o %CPU,PID,CMD,NAME"; } >> "$OUT/top.txt" 2>&1; done ) &
+          SAMPLER_PID=$!
+          failed=""
+          for cfg in $UITOUR_CONFIG; do
+            echo "::group::UI tour, $cfg"
             ./gradlew :app:connectedDebugAndroidTest --stacktrace --no-daemon \
-              -Pandroid.testInstrumentationRunnerArguments.class="dev.geode.store.$class" \
-              -Pandroid.testInstrumentationRunnerArguments."$gate"=1 \
-              -Pandroid.testInstrumentationRunnerArguments.storeForm="$form" \
-              -Pandroid.testInstrumentationRunnerArguments.storeQuality="$quality" \
+              -Pandroid.testInstrumentationRunnerArguments.class="$UITOUR_CASES" \
+              -Pandroid.testInstrumentationRunnerArguments.uitour=1 \
+              -Pandroid.testInstrumentationRunnerArguments.uitourConfig="$cfg" \
               -Pandroid.testInstrumentationRunnerArguments.useTestStorageService=true \
-              "$@" 2>&1 | tee "$OUT/logs/$log.log"
-            return "${PIPESTATUS[0]}"
-          }
-
-          SHOTS=8
-          for form in $STORE_FORMS; do
-            if [ -z "$(screen "$form")" ]; then echo "::warning::unknown form $form"; continue; fi
-            set_screen "$form"
-            best=-1
-            for quality in $STORE_QUALITY; do
-              echo "::group::Screenshots, $form, $quality"
-              # Again before each try: a crash of the emulator's system in the last one ends demo mode.
-              timeout 120 adb wait-for-device || true
-              demo
-              adb shell rm -rf /sdcard/googletest/test_outputfiles/store-shots || true
-              run "shots-$form-$quality" StoreShotsTest storeshots "$form" "$quality" || true
-              # Why each capture failed, in the job's own log: Gradle only names an HTML report.
-              python3 - <<'PY' || true
-          import glob, xml.etree.ElementTree as ET
-          for path in glob.glob("app/build/outputs/androidTest-results/**/*.xml", recursive=True):
-              for case in ET.parse(path).getroot().iter("testcase"):
-                  for bad in case.findall("failure") + case.findall("error"):
-                      print("FAILED", case.get("name"), "\n".join((bad.text or "").splitlines()[:12]))
-          PY
-              tmp="$OUT/raw/shots-$form-$quality"
-              mkdir -p "$tmp"
-              timeout 600 adb pull /sdcard/googletest/test_outputfiles/store-shots "$tmp" >/dev/null 2>&1 || true
-              got=$(find "$tmp" -name '*.png' | wc -l)
-              echo "$form at $quality: $got of $SHOTS screenshots"
-              echo "::endgroup::"
-              if [ "$got" -gt "$best" ]; then
-                best=$got
-                rm -rf "$OUT/raw/shots-$form"
-                mv "$tmp" "$OUT/raw/shots-$form"
-                echo "$quality" > "$OUT/raw/shots-$form/quality.txt"
-              fi
-              [ "$got" -ge "$SHOTS" ] && break
-            done
-            if [ "$STORE_REEL_SECONDS" != "0" ] && { [ "$form" = phone ] || [ "$form" = phone-land ]; }; then
-              echo "::group::Promo clips, $form"
-              adb shell rm -rf /sdcard/store-assets || true
-              quality=$(cat "$OUT/raw/shots-$form/quality.txt" 2>/dev/null || echo balanced)
-              run "reel-$form" StoreReelTest storereel "$form" "$quality" \
-                -Pandroid.testInstrumentationRunnerArguments.storeReelSeconds="$STORE_REEL_SECONDS" || true
-              mkdir -p "$OUT/raw/reel"
-              timeout 900 adb pull /sdcard/store-assets/promo "$OUT/raw/reel" >/dev/null 2>&1 || true
-              echo "::endgroup::"
-            fi
-            reset_screen
-          done
-
-          if [ "$STORE_FRAMES" = "1" ]; then
-            echo "::group::Feature graphic frames"
-            adb shell rm -rf /sdcard/googletest/test_outputfiles/store-frames || true
-            run frames StoreFramesTest storeframes none high || true
-            mkdir -p "$OUT/raw/frames"
-            timeout 600 adb pull /sdcard/googletest/test_outputfiles/store-frames "$OUT/raw/frames" >/dev/null 2>&1 || true
+              2>&1 | tee "$OUT/gradle-$cfg.log"
+            [ "${PIPESTATUS[0]}" -eq 0 ] || failed="$failed $cfg"
+            # Both routes the files can take: the device folder TestStorage writes, and AGP's
+            # copy of it (AGP may clear either between runs, so each run is collected at once).
+            mkdir -p "$OUT/raw/$cfg"
+            timeout 600 adb pull /sdcard/googletest/test_outputfiles/ui-tour "$OUT/raw/$cfg/device" >/dev/null 2>&1 || true
+            cp -r app/build/outputs/connected_android_test_additional_output "$OUT/raw/$cfg/agp" 2>/dev/null || true
+            cp -r app/build/reports/androidTests "$OUT/raw/$cfg/test-report" 2>/dev/null || true
+            cp -r app/build/outputs/androidTest-results "$OUT/raw/$cfg/test-results" 2>/dev/null || true
+            # The test puts these back itself; this covers a run that died before it could.
+            adb shell settings put system font_scale 1.0 || true
+            adb shell settings put system user_rotation 0 || true
+            adb shell settings put system accelerometer_rotation 1 || true
             echo "::endgroup::"
-          fi
-          kill "$LOGCAT_PID" "$MEM_PID" >/dev/null 2>&1 || true
-          touch "$OUT/raw/finished"
+          done
+          kill "$LOGCAT_PID" "$SAMPLER_PID" >/dev/null 2>&1 || true
+          adb shell dumpsys dropbox --print data_app_anr > "$OUT/anr.txt" 2>&1 || true
+          echo "$failed" | xargs > "$OUT/failed-configs.txt"
           SH
-          chmod +x "$RUNNER_TEMP/store-assets.sh"
+          chmod +x "$RUNNER_TEMP/ui-tour.sh"
 
       # The same emulator as android.yml's instrumented tests: .github/actions/android-emulator.
-      - name: Capture on the emulator
+      - name: Run the tour on the emulator
+        timeout-minutes: 110
         uses: ./.github/actions/android-emulator
         with:
-          # A 2560 x 1600 panel, so every set's `wm size` fits inside it.
-          profile: Nexus 10
-          script: bash "$RUNNER_TEMP/store-assets.sh"
+          phone: ${{ inputs.phone || 'oppo-find-x9' }}
+          api-level: ${{ inputs.android || '36' }}
+          script: bash "$RUNNER_TEMP/ui-tour.sh"
 
-      - name: Host kernel log
+      # One folder per config with its screenshots, whichever route delivered them, and the
+      # cases' report fragments merged into ui-tour-report.md / .json per config and overall.
+      - name: Collect screenshots and merge the reports
         if: always()
         shell: bash
         run: |
-          # If the emulator died, the host kernel says whether it was killed (OOM) or crashed (segfault).
-          mkdir -p store-assets-out/logs
-          sudo dmesg -T > store-assets-out/logs/host-dmesg.txt 2>&1 || true
-          grep -iE "out of memory|oom-kill|killed process|segfault|qemu" store-assets-out/logs/host-dmesg.txt \
-            || echo "no OOM kill or segfault in the host kernel log"
-          ls -la /tmp/android-runner/ 2>/dev/null || true
+          mkdir -p ui-tour-out
+          python3 - <<'PY'
+          import json, os, pathlib, shutil
 
-      - name: Collect and check the assets
+          out = pathlib.Path("ui-tour-out")
+          raw = out / "raw"
+          configs = os.environ["UITOUR_CONFIG"].split()
+          for path in sorted(raw.rglob("*")) if raw.exists() else []:
+              if not path.is_file() or "ui-tour" not in path.parts:
+                  continue
+              rel = path.parts[path.parts.index("ui-tour") + 1:]
+              if not rel or rel[0] not in configs:
+                  continue
+              dest = out.joinpath(*rel)
+              dest.parent.mkdir(parents=True, exist_ok=True)
+              shutil.copy2(path, dest)
+
+          def cell(text):
+              return str(text if text is not None else "").replace("|", "\\|").replace("\n", " ")
+
+          everything = {"configs": {}}
+          summary = []
+          for cfg in configs:
+              folder = out / cfg
+              cases = []
+              for report in sorted(folder.glob("report-*.json")) if folder.exists() else []:
+                  try:
+                      cases.append(json.loads(report.read_text()))
+                  except ValueError as e:
+                      cases.append({"case": report.name, "rows": [], "error": f"unreadable: {e}"})
+              rows = [row for case in cases for row in case.get("rows", [])]
+              device = next((case.get("device") for case in cases if case.get("device")), {})
+              shots = len(list(folder.glob("*.png"))) if folder.exists() else 0
+              errors = sum(1 for row in rows if row.get("error"))
+              mismatches = sum(1 for row in rows if "MISMATCH" in str(row.get("observed", "")))
+              collisions = sum(1 for row in rows if row.get("insetCollision") == "yes")
+              everything["configs"][cfg] = {"device": device, "cases": cases}
+              summary.append(f"| {cfg} | {len(cases)} | {len(rows)} | {shots} | {errors} | {mismatches} | {collisions} |")
+              if not folder.exists():
+                  continue
+              lines = [f"# UI tour: {cfg}", "", f"Device and insets: `{json.dumps(device)}`", ""]
+              lines += ["✅ the step ran, ❌ it could not be done (see error). Each screenshot has its accessibility tree beside it",
+                        "(`<name>.layout.json`, `android layout`'s shape); *unlabeled* lists actionable nodes TalkBack cannot name.", ""]
+              lines += ["| | case | step | screenshots | expected | observed | inset collision | unlabeled | error |",
+                        "|---|---|---|---|---|---|---|---|---|"]
+              for row in rows:
+                  shots_md = " ".join(f"[{name}]({name})" for name in row.get("screenshots", []))
+                  lines.append("| " + " | ".join(cell(v) for v in [
+                      "❌" if row.get("error") else "✅", row.get("case"), f"{row.get('area')}/{row.get('step')}", shots_md,
+                      row.get("expected"), row.get("observed"), row.get("insetCollision", ""),
+                      "; ".join(row.get("unlabeledInteractive", [])), row.get("error"),
+                  ]) + " |")
+              unlabeled = sorted({u for row in rows for u in row.get("unlabeledInteractive", [])})
+              lines += ["", f"## Actionable nodes with no label ({len(unlabeled)})", ""] + [f"- {u}" for u in unlabeled]
+              (folder / "ui-tour-report.md").write_text("\n".join(lines) + "\n")
+              (folder / "ui-tour-report.json").write_text(json.dumps(everything["configs"][cfg], indent=2))
+
+          head = ["# UI tour", "", "| config | cases | rows | screenshots | step errors | gesture mismatches | inset collisions |",
+                  "|---|---|---|---|---|---|---|"]
+          failed = (out / "failed-configs.txt").read_text().strip() if (out / "failed-configs.txt").exists() else ""
+          tail = ["", f"Configs whose run failed (crash or no activity): {failed or 'none'}", "",
+                  "Per-config tables: `<config>/ui-tour-report.md`. Screenshots: `<config>/NNN_<area>_<step>_<orientation>_<fontscale>.png`."]
+          (out / "ui-tour-report.md").write_text("\n".join(head + summary + tail) + "\n")
+          (out / "ui-tour-report.json").write_text(json.dumps(everything, indent=2))
+
+          # Recording is checked on its own: a run that "passed" proves nothing about the files.
+          missing = [cfg for cfg in configs if not list((out / cfg).glob("*.png"))]
+          (out / "missing-screenshots.txt").write_text(" ".join(missing))
+          for cfg in configs:
+              print(f"{cfg}: {len(list((out / cfg).glob('*.png')))} screenshots in ui-tour-out/{cfg}/")
+          with open(os.environ.get("GITHUB_STEP_SUMMARY", "/dev/null"), "a") as s:
+              s.write("\n".join(head + summary + tail) + "\n")
+
+          # The merged folders hold every screenshot; drop the raw copies so the artifact is not twice the size.
+          for cfg in configs:
+              for sub in ("device", "agp"):
+                  shutil.rmtree(raw / cfg / sub, ignore_errors=True)
+          PY
+
+      - name: What each step saw, and why a test failed
         if: always()
         shell: bash
         run: |
-          # Wheels only: the runner's python3 is 3.14, which Pillow 11.0.0 has no wheel for, and its
-          # source build needs libjpeg headers the runner lacks. 12.0.0 ships cp314 manylinux wheels.
-          python3 -m pip install --quiet --only-binary=:all: "pillow==12.0.0"
-          python3 tools/store_assets_collect.py store-assets-out
+          python3 - <<'PY'
+          import glob, json, xml.etree.ElementTree as ET
+          for path in glob.glob("app/build/outputs/androidTest-results/**/*.xml", recursive=True):
+              for case in ET.parse(path).getroot().iter("testcase"):
+                  bad = case.findall("failure") + case.findall("error")
+                  print("RESULT", case.get("classname"), case.get("name"), case.get("time"), "FAILED" if bad else "passed")
+                  for b in bad:
+                      print("\n".join((b.text or "").splitlines()[:30]))
+          import re
+          kinds = {}
+          for line in open("ui-tour-out/logcat.txt", errors="replace"):
+              if "IDLEPROBE" in line or "residency:" in line or "FATAL" in line or "ANR in" in line:
+                  key = "probe" if "IDLEPROBE" in line else re.sub(r"[0-9.]+", "", line)[:60]
+                  kinds[key] = kinds.get(key, 0) + 1
+                  if key == "probe" or kinds[key] % 5 == 1:
+                      print("LOG", line.rstrip()[:420])
+          import os
+          def sections(path, keep, limit, most):
+              if not os.path.exists(path): return
+              count = 0
+              for block in re.split(r"\n\s*\n|(?==== )|(?=\n\")", open(path, errors="replace").read()):
+                  head = block.strip()[:200]
+                  if block.strip().startswith("===") and len(block.strip()) < 60: print("WAIT", block.strip()); continue
+                  if re.search(keep, head):
+                      count += 1
+                      if count > most: return
+                      for line in block.strip().splitlines()[:limit]: print("WAIT", line[:200])
+          sections("ui-tour-out/stacks.txt", r'"(RenderThread|.*[Gg]eode.*|.*GL.*|hwuiTask.*|main|.*beatrealms.*)"', 12, 90)
+          sections("ui-tour-out/anr.txt", r'"(main|RenderThread|.*[Gg]eode.*|.*GL.*)"', 24, 12)
+          if os.path.exists("ui-tour-out/top.txt"):
+              for line in open("ui-tour-out/top.txt", errors="replace").read().splitlines()[:150]: print("TOP", line[:120])
+          for path in sorted(glob.glob("ui-tour-out/*/report-*.json")):
+              for row in json.load(open(path)).get("rows", []):
+                  print("STEP", "FAIL" if row.get("error") else "ok", f"{row['area']}/{row['step']}", "|", row.get("expected"), "|", row.get("observed"), "|", row.get("error") or "", "|", "; ".join(row.get("unlabeledInteractive", [])))
+          PY
 
-      - name: Upload the assets
+      - name: Upload the tour
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: store-assets-${{ matrix.form }}-${{ github.run_number }}
-          path: |
-            store-assets-out/
-            !store-assets-out/raw/
+          name: ui-tour-${{ github.run_number }}-${{ matrix.name }}
+          path: ui-tour-out/
           if-no-files-found: warn
-          retention-days: 30
+          retention-days: 14
 
-      - name: Fail if a set is short or the wrong size
+      - name: Fail if a config's run failed or recorded nothing
         if: always()
         run: |
-          problems=$(cat store-assets-out/problems.txt 2>/dev/null || echo "the collect step did not run")
-          if [ -n "$problems" ]; then
-            echo "::error::Store assets are incomplete; see store-assets-out/report.md in the artifact."
-            echo "$problems"
-            exit 1
+          failed=$(cat ui-tour-out/failed-configs.txt 2>/dev/null || echo "unknown (the tour script did not finish)")
+          missing=$(cat ui-tour-out/missing-screenshots.txt 2>/dev/null || echo "all")
+          if [ -n "$missing" ]; then
+            echo "::error::No screenshots were recorded for: $missing (expected ui-tour-out/<config>/NNN_*.png)."
           fi
+          if [ -n "$failed" ]; then
+            echo "::error::UI tour run failed for: $failed (the app crashed or the activity never came up). Screenshots and reports were still uploaded."
+          fi
+          if [ -n "$failed$missing" ]; then exit 1; fi

@@ -339,8 +339,8 @@ internal inline fun <T : Any> awaitInTime(
 /** What the reader answers for a deadline that has passed: the shortest wait there is. */
 internal const val OVERDUE_MS = 1L
 
-/** A timer this far behind means the main thread was held up; a few frames of delay do not. */
-internal const val LATE_MS = 100L
+/** A timer further behind than two frames means the main thread was held up, and a lift may be waiting behind it. */
+internal const val LATE_MS = 32L
 
 /** Long enough for the moves that Android hands over with the next frame. */
 internal const val CATCH_UP_MS = 50L

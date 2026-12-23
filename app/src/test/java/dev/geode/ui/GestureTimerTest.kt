@@ -33,6 +33,11 @@ class GestureTimerTest {
     }
 
     @Test
+    fun aLiftQueuedBehindAStallThatEndsJustAfterTheTimerIsStillRead() {
+        assertEquals("up", await(460L to null, 10L to "up"))
+    }
+
+    @Test
     fun aFingerThatStayedStillIsAHoldAfterAStallToo() {
         assertNull(await(5_000L to null, 50L to null))
         assertEquals(2, waits.size)

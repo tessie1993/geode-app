@@ -14,545 +14,462 @@ out vec4 fragColor;
 #define GLASS_ENVS (GLASS_ENV_BIT_FRACTAL)
 //#include lib_glass
 
-// Glass Prism: a real triangular prism, a solid bar of glass standing in a
-// dark hazy room. A white beam crosses the room, strikes its left face and
-// leaves the right as a fan of rainbow that sweeps through the haze and lands
-// on a screen wall as a spectrum band; the screen's colour spills onto a glossy
-// floor that mirrors it. The eye walks round the bench and sees all of it in
-// depth: the beam as a lit shaft, the fan as a sheet of coloured light, the
-// glass as a body that refracts the room behind it.
+// Glass Prism: one beam goes into a prism made of prisms, and the song's spectrum comes out.
 //
-// ---- the optics ---------------------------------------------------------------
+// FRACTAL FAMILY: the Sierpinski triangle, hinged. A cut glass triangle stands in the middle; on each of its sides sits
+// the whole thing again at half the size, and so on inward to splinters. Every generation hangs on the one before by a
+// hinge along the shared edge, one leaf forward and one back, so the flat gasket folds up like paper into a crown, a
+// cup, a shut tetrahedron, or screws into three-armed spirals, and opens again, with no piece ever cut.
 //
-// The beam travels in the prism's cross-section (the plane z = 0), so its
-// optics stay exact in 2D, as before: the beam is clipped against the
-// triangle's three faces, refracted in by Snell, crossed to the face it reaches
-// first and refracted out, once per wavelength (glassIors). The fan's
-// wavelength at any point of the plane comes from its angle about the fan's
-// virtual apex, so the band is continuous for the cost of three traces. The
-// exit face's Fresnel share reflects back inside and leaves by the third face
-// as a faint ghost fan, as every real prism throws.
+// A white beam enters from the side. What leaves is a fan of colour, and the fan is the music's spectrum, bass at one
+// edge and treble at the other. Behind stands a wall of light folded by the same triangle, tile in tile, fans in every
+// tile, growing for ever out of the point behind the stone; a basket of glass threads, every one straight, bends round it
+// all as a hyperboloid. In the drop we are inside the prism: a three-sided shaft, and across it gate after gate, each a
+// whole gasket whose petals fold open as we come.
 //
-// In 3D the light is a thin slab about z = 0. A view ray crosses that slab
-// once, so the fan, the ghost and the motes are read where the ray meets the
-// plane, brightened by 1 / |rd.z| (the slab's line integral, clamped at
-// grazing). The beam is a Gaussian tube: its glow is the closed-form line
-// integral at the ray's closest approach to the segment. Both are exact,
-// alias-free and cost nothing per step. The soft haze round the shafts is a
-// short fixed-step march (below).
+// ---- audio ------------------------------------------------------------------
 //
-// The glass body is a convex polyhedron (three faces and two end caps), so
-// the view ray meets it EXACTLY by clipping against its five planes, as Glass
-// Gem does: entry, Fresnel reflection of the room, refraction across, exit per
-// wavelength into the room behind (the screen, the floor, the fractal dark),
-// and from Balanced up a second internal bounce (glassBounces). Where the
-// refracted ray crosses the beam's plane inside the glass, the beam's own path
-// glows. The edges catch the light, brightest on the faces turned to the beam.
+//   spectrum  the fan: each colour's reach and brightness is its own band
+//   bass      how thick the stones are cut
+//   kick      a ring runs out through the wall and swells the stones as it passes
+//   snare     the hinges snap, every generation at once, and ease back
+//   hats      the cut edges glint
+//   notes     each thread of the basket is a note
+//   mids      the spiral turn of the generations
+//   pitch     where the beam comes in
+//   build     a stage to a bar: the hinges fold it further, another fan opens, the eye moves in
+//   drop      inside, down the shaft, a gate to every two beats
+//   section   the way it is hinged, the colours, the side
 //
-// ---- camera -------------------------------------------------------------------
+// ---- controls ---------------------------------------------------------------
 //
-// camAround with no spin: the eye sits on the rig's sphere round the bench's
-// centre, a quarter turn off the screen's normal so the fan runs into depth
-// (and fits a portrait phone), drifting slowly from side to side, a little
-// above the beam. The rig's look, dolly and shake move it as for every object
-// style. No term depends on uCamTravel, so the rig's 8192 travel wrap cannot
-// show.
+//   PULSE    Snap           how far the hits move the hinges and swell the stones
+//   TEXTURE  Splinters      from one great stone to prisms on prisms down to splinters
+//   FLOW     Spiral         from strict triangles to three-armed whirls
+//   TONE     Dispersion     from clear white glass to glass that burns in every colour
+//   BUILD    Fold           from a flat window to a shut crown
+//   SPACE    Way in         from a stone far off to close against it; in the drop, how wide the shaft opens
 //
-// ---- audio --------------------------------------------------------------------
+// Speed runs the clocks. Complexity (Morph) and Fractal add generations, Formula folds on, Warp and Turbulence bend the
+// wall of light, Spawn doubles the threads, Front layer sizes the prism, Back layer the wall.
 //
-//   centroid       the fan's width: bright mixes spray a broad rainbow, dull ones a
-//                  narrow ribbon (the IOR spread);
-//   pitch height   the beam's angle of incidence: the fan swings up and down the
-//                  screen with the melody;
-//   snare          fires a bright packet of light down the beam, through the glass
-//                  and out across the fan;
-//   bass           the beam's width;
+// Written from scratch; no code was taken from any published shader.
 
-//   flatness       thickens the haze (frost): noise fills the room with light;
-//   hat            dust motes sparkle in the beams.
-//
-// ---- macros and knobs ------------------------------------------------------------
-//
-// Speed scales the rock and the camera's drift. Complexity raises the base
-// IOR, bending the fan further. Chaos jitters the faces, so the fan shivers,
-// and wobbles the glass's normals. Energy scales every reaction. Colour: the
-// room and a share of the rainbow from pal(). Space is the rig.
-// Knobs (offsets from 0.5, so off is the tuned look): k0 PULSE the snare
-// packet, k1 TEXTURE the smoke's contrast, k2 FLOW the soft haze glow, k3 TONE
-// the hue, k4 BUILD the fan's brightness, k5 SPACE the dispersion.
-//
-// ---- why there is no distance estimate to break -------------------------------
-//
-// Nothing here is sphere-traced. The prism, floor and screen are planes met in
-// closed form; the light sheets and the beam are integrated analytically. The
-// only loop over distance is the haze march, which takes a fixed number of
-// equal steps (Detail sets how many, PR_HAZE_MAX caps it) between the eye and
-// the first solid hit, so it can neither overshoot a surface nor run long.
-//
-// ---- cost ---------------------------------------------------------------------
-//
-// Four 3-plane traces per pixel (three wavelengths and the ghost), one 5-plane
-// clip, one to six room lookups (six only on the glass), 8 to 32 haze steps of
-// a segment distance and an angle each. No noise texture, no SDF.
+#define GR_TAU 6.2831853
+#define GR_STEPS 72
+#define GR_DEEP 6
+#define GR_INKS 24
+#define GR_WIDE 2.7
+#define GR_GATE 2.7
 
-#define PR_IOR 1.5
-#define PR_INRADIUS 0.4
-/** Half-length of the bar along z. */
-#define PR_LEN 0.9
-#define PR_SCREEN 1.55
-#define PR_SCREEN_HALF 1.5
-#define PR_SCREEN_TOP 1.35
-#define PR_FLOOR -1.05
-#define PR_CAM_R 4.2
-/** Compile-time ceiling on the haze march; the body breaks on uSteps. */
-#define PR_HAZE_MAX 32
-#define PR_FAR 1e4
+vec3 gInk[GR_INKS];
+vec2 gHinge[GR_DEEP];
+vec2 gTurn[GR_DEEP];
+float gDeep;
+float gSize;      // how much of its place a stone fills
+float gCut;       // how steep its faces are
+float gBody;
+float gInside;    // 0 before the prism .. 1 in it
+float gFly;
+float gWind;      // how the shaft winds
+float gOpen;      // how far its gates fold open
+float gBars;
+float gBarR;
+mat3 gPose;
+vec2 gRing;
+float gRun;
+float gBend;
+float gWall;
+float gZoom;
 
-vec2 gN[3];
-vec2 gC;
-vec4 gPl[5];
+// What map() was nearest to.
+float gLvl;       // generation, 9 a bar
+float gRidge;     // distance to its nearest cut edge
+float gId;
 
-// The light's path in the plane z = 0, set once in main.
-vec2 gA;
-vec2 gD;
-vec2 gPin;
-vec2 gPeG;
-vec2 gDG;
-vec2 gDR;
-vec2 gApex;
-float gAngB;
-vec2 gOut;
-vec2 gGDir;
-float gGhostK;
-float gSpread;
-float gR;
-float gHue;
-GlassLook gLk;
-
-float cross2(vec2 a, vec2 b) {
-    return a.x * b.y - a.y * b.x;
+vec3 ink(float t) {
+    t = fract(t) * float(GR_INKS);
+    int i = int(t);
+    return mix(gInk[i % GR_INKS], gInk[(i + 1) % GR_INKS], t - float(i));
 }
 
-vec2 refract2(vec2 i, vec2 n, float eta) {
-    vec2 r = refract(i, n, eta);
-    return dot(r, r) < 1e-6 ? reflect(i, n) : r;
+mat2 turn(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
+
+/** p folded into the sector of a triangle's upper corner. */
+vec2 third(vec2 p) {
+    p.x = abs(p.x);
+    p -= 2.0 * max(dot(p, vec2(0.5, -0.8660254)), 0.0) * vec2(0.5, -0.8660254);
+    p.x = abs(p.x);
+    return p;
 }
 
-/** The ray a + t d against the triangle: (t in, t out) and the faces it enters and leaves by. */
-vec2 prismClip(vec2 a, vec2 d, out int fin, out int fout) {
-    float tin = -1e5;
-    float tout = 1e5;
-    fin = 0;
-    fout = 0;
-    for (int i = 0; i < 3; i++) {
-        float den = dot(gN[i], d);
-        float num = PR_INRADIUS - dot(gN[i], a - gC);
-        if (abs(den) < 1e-6) {
-            if (num < 0.0) tout = -1e5;
-        } else {
-            float tt = num / den;
-            if (den < 0.0) {
-                if (tt > tin) {
-                    tin = tt;
-                    fin = i;
-                }
-            } else if (tt < tout) {
-                tout = tt;
-                fout = i;
+/** The plane tiled by mirrored triangles (corners at distance 1): where p lies in its own. */
+vec2 tile(vec2 p) {
+    const vec2 r = vec2(1.7320508, 3.0);
+    vec2 a = mod(p, r) - 0.5 * r;
+    vec2 b = mod(p - 0.5 * r, r) - 0.5 * r;
+    a = dot(a, a) < dot(b, b) ? a : b;
+    // Six triangles meet at a corner.
+    a = abs(a);
+    float k = a.x * 0.5 + a.y * 0.8660254;
+    float q = a.x * 0.8660254 - a.y * 0.5;
+    if (abs(q) > 0.57735 * k) { k = a.x; q = a.y; }
+    return vec2(abs(q), 1.0 - k);
+}
+
+/** The prism of prisms, its outer triangle's corners at distance 1. from: the first generation that is there. */
+float prism(vec3 p, int from, float open) {
+    float d = 1e3;
+    float s = 1.0;
+    float nrm = 1.0 / sqrt(1.0 + gCut * gCut);
+    for (int i = 0; i < GR_DEEP; i++) {
+        float on = clamp(gDeep - float(i), 0.0, 1.0);
+        if (on <= 0.0) break;
+        if (i >= from) {
+            // The stone: a triangle with three faces rising from its girdle on either side, and a table on top.
+            float up = p.y;
+            float si = 0.8660254 * abs(p.x) - 0.5 * p.y;
+            float a = max(up, si);
+            float z = abs(p.z);
+            float r = 0.25 * gSize * (0.3 + 0.7 * on);
+            float e = (a - r + z * gCut) * nrm;
+            float tab = z - 0.62 * r / gCut;
+            float f = max(e, tab) / s;
+            if (f < d) {
+                d = f;
+                gLvl = float(i);
+                gRidge = min(min(abs(e - tab), up > si ? up - si : min(si - up, abs(p.x) * 1.4)), z) / s;
             }
         }
+        // On to the generation on its sides, one leaf folded forward and one back.
+        p.xy = third(p.xy);
+        if (from == 0) p.z = -abs(p.z);
+        // The great stone bears branches on its corners as well, six in all.
+        if (from == 0 && i == 0) p.xy -= 2.0 * max(dot(p.xy, vec2(0.8660254, -0.5)), 0.0) * vec2(0.8660254, -0.5);
+        p.y -= 0.25;
+        vec2 h = i == 0 && from > 0 ? vec2(cos(open), sin(open)) : gHinge[i];
+        p.yz = vec2(p.y * h.x - p.z * h.y, p.y * h.y + p.z * h.x);
+        p.y -= 0.25;
+        p *= 2.0;
+        s *= 2.0;
+        p.xy = vec2(p.x * gTurn[i].x - p.y * gTurn[i].y, p.x * gTurn[i].y + p.y * gTurn[i].x);
     }
-    return vec2(tin, tout);
+    return d * 0.92;
 }
 
-/** One wavelength through the prism: entry point, exit point and exit direction. */
-void prismTrace(vec2 a, vec2 d, float ior, out vec2 pin, out vec2 pout, out vec2 dir) {
-    int fi;
-    int fo;
-    vec2 tt = prismClip(a, d, fi, fo);
-    pin = a + d * tt.x;
-    vec2 d1 = refract2(d, gN[fi], 1.0 / ior);
-    vec2 start = pin + d1 * 1e-3;
-    vec2 t2 = prismClip(start, d1, fi, fo);
-    pout = start + d1 * t2.y;
-    dir = normalize(refract2(d1, -gN[fo], ior));
+float map(vec3 p) {
+    float d;
+    if (gInside < 0.5) {
+        d = prism(gPose * p / gBody, 0, 0.0) * gBody;
+        // The basket: straight threads, the ruling of a hyperboloid.
+        float w = GR_TAU / gBars;
+        vec2 q = p.xy;
+        float l2 = dot(q, q);
+        // At height z the ruling has turned by atan(z tan / R); its radius grows with it.
+        float R = 2.35;
+        float lean = p.z * 0.9 / R;
+        float r = R * sqrt(1.0 + lean * lean);
+        float a = atan(q.y, q.x) - atan(lean) + 0.10 * gRun;
+        float id = floor(a / w);
+        a = (fract(a / w) - 0.5) * w;
+        float l = sqrt(l2);
+        float e = length(vec2((l - r) * 0.80, l * sin(a) * 0.74)) - gBarR;
+        e *= 0.8;
+        if (e < d) { d = e; gLvl = 9.0; gId = id; gRidge = 1.0; }
+    } else {
+        // A shaft of three sides that winds as it goes.
+        p.xy = turn(gWind * p.z) * p.xy;
+        float z = p.z + gFly;
+        float k = floor(z / GR_GATE);
+        // Near gates stand open, far ones are shut.
+        // They fold away from the eye, and stay within their own stretch of the shaft.
+        z -= k * GR_GATE;
+        float open = -gOpen * smoothstep(4.0, 0.4, k * GR_GATE + 0.4 - gFly) - abs(gHinge[0].y) * 0.3;
+        d = prism(vec3(p.xy, z - 0.4) / GR_WIDE, 1, open) * GR_WIDE;
+        d = min(d, GR_GATE - z + 0.12);
+        gId = k;
+        // Its walls: panes with the pattern sunk in them.
+        float e = GR_WIDE * 0.5 - max(-p.y, 0.8660254 * abs(p.x) + 0.5 * p.y);
+        if (e < d) { d = e; gLvl = 8.0; gRidge = 1.0; }
+        d *= 0.85;
+    }
+    return d;
 }
 
-float segDist(vec2 p, vec2 a, vec2 b) {
-    vec2 ab = b - a;
-    float h = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
-    return length(p - a - ab * h);
-}
-
-/** Signed distance-like measure to the triangle in the plane: > 0 outside. */
-float insideTri(vec2 p) {
-    float m = -1e3;
-    for (int i = 0; i < 3; i++) m = max(m, dot(gN[i], p - gC) - PR_INRADIUS);
-    return m;
-}
-
+/** The colours a prism sorts light into, s 0 red .. 1 violet, as the palette has them. */
 vec3 rainbow(float s) {
-    return mix(glassSpectrum(clamp(s, 0.0, 1.0)), pal(gHue + 0.7 * s), 0.25);
+    return ink(0.02 + 0.80 * s) * smoothstep(-0.02, 0.10, s) * smoothstep(1.02, 0.90, s);
 }
 
-/** The fan at a point of the plane: its weight, the wavelength s (0 red, 1 violet) and the distance along it. */
-float fanAt(vec2 p, out float s, out float along) {
-    vec2 u = p - gApex + vec2(1e-5, 0.0);
-    float angU = atan(cross2(gDR, u), dot(gDR, u));
-    s = angU / gAngB;
-    along = dot(p - gPeG, gDG);
-    float band = smoothstep(-0.08, 0.06, s) * (1.0 - smoothstep(0.94, 1.08, s));
-    return band * smoothstep(0.0, 0.05, along) * step(0.0, dot(u, gDG)) * step(p.x, PR_SCREEN);
-}
-
-/** The ghost fan's ray at a point of the plane: a soft line widening with distance. */
-float ghostAt(vec2 p) {
-    vec2 gu = p - gOut;
-    float ga = dot(gu, gGDir);
-    float gd = length(gu - gGDir * max(ga, 0.0));
-    float gw = 0.004 + 0.03 * max(ga, 0.0) * gSpread * 4.0;
-    return gGhostK * exp(-gd * gd / (gw * gw)) * step(0.0, ga) * step(p.x, PR_SCREEN);
-}
-
-/** The screen wall's colour at a point on it: the spectrum band where the fan lands, the ghost's dot. */
-vec3 screenAt(vec3 h) {
-    float s;
-    float along;
-    vec2 p = vec2(PR_SCREEN - 1e-3, h.y);
-    float band = fanAt(p, s, along);
-    float wz = gR * (1.0 + 0.3 * max(along, 0.0));
-    float zf = exp(-h.z * h.z / (wz * wz)) * gR / wz;
-    float halo = exp(-abs(h.z) / (wz * 6.0)) * 0.12;
-    vec3 col = pal(gHue + 0.6) * 0.035;
-    col += rainbow(s) * band * (zf * 1.8 + halo);
-    col += mix(vec3(1.0), pal(gHue + 0.3), 0.3) * ghostAt(p) * zf * 0.8;
-    return col;
-}
-
-/** Ray against the screen panel: the hit distance or PR_FAR. */
-float screenHit(vec3 ro, vec3 rd) {
-    if (rd.x <= 1e-4) return PR_FAR;
-    float t = (PR_SCREEN - ro.x) / rd.x;
-    if (t <= 0.0) return PR_FAR;
-    vec3 h = ro + rd * t;
-    if (abs(h.z) > PR_SCREEN_HALF || h.y > PR_SCREEN_TOP || h.y < PR_FLOOR) return PR_FAR;
-    return t;
-}
-
-/** The room without the glass: screen, glossy floor, and the family's fractal dark beyond. `th` is the hit distance. */
-vec3 stage(vec3 ro, vec3 rd, out float th) {
-    float tS = screenHit(ro, rd);
-    float tF = PR_FAR;
-    if (rd.y < -1e-4) tF = (PR_FLOOR - ro.y) / rd.y;
-    if (tF <= 0.0) tF = PR_FAR;
-    th = min(tS, tF);
-    if (tS < tF) return screenAt(ro + rd * tS);
-    if (tF < PR_FAR) {
-        vec3 h = ro + rd * tF;
-        vec3 col = pal(gHue + 0.55) * 0.02;
-        // Faint tiles for depth, fading with distance.
-        vec2 g = abs(fract(h.xz * 2.0) - 0.5);
-        col += pal(gHue + 0.6) * 0.025 * (1.0 - smoothstep(0.0, 0.03, min(g.x, g.y))) * exp(-tF * 0.25);
-        // The screen's colour spills on the floor in front of it.
-        vec3 spill = rainbow(0.5) * 0.5 + vec3(0.12);
-        col += spill * 0.16 * exp(-max(PR_SCREEN - h.x, 0.0) * 1.8) * exp(-h.z * h.z * 1.5) * step(h.x, PR_SCREEN);
-        // The prism's glow pooled under it.
-        vec2 dp = h.xz - vec2(gC.x, 0.0);
-        col += vec3(0.9, 0.95, 1.0) * 0.05 * exp(-dot(dp, dp) * 3.0);
-        // Gloss: the screen mirrored in the floor, with Schlick's falloff.
-        vec3 rr = vec3(rd.x, -rd.y, rd.z);
-        float tm = screenHit(h, rr);
-        if (tm < PR_FAR) {
-            float fr = 0.04 + 0.96 * pow(1.0 - clamp(-rd.y, 0.0, 1.0), 5.0);
-            col += screenAt(h + rr * tm) * (0.12 + 0.6 * fr) * exp(-tm * 0.6);
-        }
-        return col;
-    }
-    return glassEnv(rd, gLk) * 0.4;
-}
-
-/** The glass bar: (t near, t far) and the entry face's normal. near > far is a miss. */
-vec2 barEnter(vec3 ro, vec3 rd, out vec3 n) {
-    float tn = -1e4;
-    float tf = 1e4;
-    n = vec3(0.0, 1.0, 0.0);
+/** The wall of light at g: triangles in triangles growing for ever out of the middle, a fan of colour in every one. */
+vec3 wall(vec2 g, float px) {
+    g += gBend * sin(1.1 * g.yx + vec2(gRun, 1.7 - 0.8 * gRun)) + 0.4 * gBend * sin(2.3 * g.yx + vec2(2.0, -gRun));
+    float r = length(g);
+    float w = (r - gRing.x) * 1.3;
+    float wave = exp(-w * w) * gRing.y;
+    float f_ = fract(gZoom);
+    float first = floor(gZoom);
+    float k = gWall * exp2(-f_) * (1.0 - 0.14 * wave);
+    vec2 q = tile(turn(0.12 * gRun) * g * k);
+    px *= k;
+    vec3 c = vec3(0.0);
+    float s = 1.0;
+    float keep = 1.0;
     for (int i = 0; i < 5; i++) {
-        vec3 pn = gPl[i].xyz;
-        float den = dot(rd, pn);
-        float num = gPl[i].w - dot(ro, pn);
-        if (abs(den) < 1e-6) {
-            if (num < 0.0) return vec2(1.0, -1.0);
-            continue;
-        }
-        float t = num / den;
-        if (den < 0.0) {
-            if (t > tn) {
-                tn = t;
-                n = pn;
-            }
-        } else {
-            tf = min(tf, t);
-        }
+        float e = float(i) - f_;
+        float on = smoothstep(-1.0, 0.2, e) * clamp(gDeep + 0.5 - e, 0.0, 1.0) * smoothstep(0.30, 0.08, px * s);
+        float id = float(i) + first;
+        // A fan of colour from the corner, combed fine.
+        vec2 f = vec2(q.x, 1.0 - q.y);
+        float a = atan(f.x, max(f.y, 1e-3)) / 0.5236;
+        float comb = 0.5 + 0.5 * sin(a * 14.0 + 2.0 * gRun + id);
+        float l = length(f);
+        float at = 0.52 + 0.10 * id + 0.20 * a;
+        vec3 fan = ink(at) * (exp(-1.6 * l) + 0.12) * (0.45 + 0.55 * comb);
+        // The pane in the middle holds the light back, and its rim carries it.
+        float t = max(q.y, 0.8660254 * abs(q.x) - 0.5 * q.y) - 0.25;
+        float pane = smoothstep(px * s, -px * s, t);
+        c += keep * on * fan * (0.30 + 0.9 * wave);
+        c = mix(c, c * 0.25 + ink(0.40 + 0.07 * id) * (0.03 + 0.14 * smoothstep(-0.25, 0.0, t)), pane * on * keep);
+        float line_ = smoothstep(1.6 * px * s + 0.010, 0.4 * px * s, abs(t));
+        c += keep * on * line_ * ink(0.60 + 0.10 * id) * (0.32 + 0.6 * wave);
+        keep *= 1.0 - 0.85 * pane * on;
+        q = third(q);
+        q.y -= 0.5;
+        q *= 2.0;
+        s *= 2.0;
     }
-    return vec2(tn, tf);
-}
-
-/** From a point inside, the distance to the face the ray leaves by, and that face's outward normal. */
-float barExit(vec3 p, vec3 rd, out vec3 n) {
-    float tf = 1e4;
-    n = vec3(0.0, 1.0, 0.0);
-    for (int i = 0; i < 5; i++) {
-        vec3 pn = gPl[i].xyz;
-        float den = dot(rd, pn);
-        if (den > 1e-6) {
-            float t = (gPl[i].w - dot(p, pn)) / den;
-            if (t < tf) {
-                tf = t;
-                n = pn;
-            }
-        }
-    }
-    return max(tf, 0.0);
-}
-
-/** The beam's glow along a ray: the Gaussian tube's line integral at closest approach, before `tEnd`. */
-vec2 beamAlong(vec3 ro, vec3 rd, float tEnd, out float bAlong) {
-    vec3 A = vec3(gA, 0.0);
-    vec3 D = vec3(gD, 0.0);
-    float len = length(gPin - gA);
-    vec3 w0 = ro - A;
-    float b = dot(rd, D);
-    float dd = dot(rd, w0);
-    float e = dot(D, w0);
-    float den = max(1.0 - b * b, 1e-4);
-    float s = clamp((e - b * dd) / den, 0.0, len);
-    float t = max(dot(A + D * s - ro, rd), 0.0);
-    float dist = length(ro + rd * t - A - D * s);
-    bAlong = s - len;
-    float sinA = max(sqrt(den), 0.25);
-    float vis = step(t, tEnd);
-    return vec2(exp(-dist * dist / (gR * gR)), exp(-dist * 9.0 / (gR * 30.0))) * vis / sinA;
+    return c;
 }
 
 void main() {
-    // Life's births (lib_grow): no field loop here to run them in, so each is the picture's middle again,
-    // small, at its spawn point; uv itself at Life 0.
     vec2 uv = growBirths2(view());
-    glassSetup();
-    float t = glassTime();
-    GlassEar ear = glassListen();
-    float k0 = gGlassIn.pulse - 0.5;
-    float k1 = gGlassIn.texture - 0.5;
-    float k2 = gGlassIn.flow - 0.5;
-    float k3 = gGlassIn.tone - 0.5;
-    float k4 = gGlassIn.build - 0.5;
-    float k5 = gGlassIn.space - 0.5;
+    float k0 = clamp(uKnob[0], 0.0, 1.0), k1 = clamp(uKnob[1], 0.0, 1.0), k2 = clamp(uKnob[2], 0.0, 1.0);
+    float k3 = clamp(uKnob[3], 0.0, 1.0), k4 = clamp(uKnob[4], 0.0, 1.0), k5 = clamp(uKnob[5], 0.0, 1.0);
+    float energy = clamp(uIntensity, 0.0, 2.0);
+    float kick = clamp(sndShaped(SND_KICK_ENV), 0.0, 1.0) * min(energy, 1.4);
+    float snare = clamp(sndShaped(SND_SNARE_ENV), 0.0, 1.0);
+    float hat = clamp(sndShaped(SND_HAT_ENV), 0.0, 1.0);
+    float bass = clamp(sndLevel(SND_BASS_ATT), 0.0, 1.2) * energy;
+    float mids = clamp(sndLevel(SND_MID_ATT), 0.0, 1.2);
+    float state = floor(SND_SECTION_STATE + 0.5);
+    float phase = clamp(SND_BAR_PHASE, 0.0, 1.0);
+    float bars = SND_SECTION_BARS + phase;
+    float sec = floor(SND_SECTION_ID + 0.5);
+    float climb = SND_SECTION_BARS + smoothstep(0.0, 0.42, phase);
+    float build = state == 2.0 ? smoothstep(0.0, 1.0, climb) : 0.0;
+    float more = build * climb / (1.0 + 0.16 * climb);
+    float drop = state == 3.0 ? 1.0 - smoothstep(15.0, 16.0, bars) : 0.0;
+    vec3 T = uSoundTimeSped;
+    gRun = 0.35 * T.y;
+    gInside = drop > 0.5 ? 1.0 : 0.0;
+    gWind = 0.64 * k2 * k2;
+    gOpen = k4 < 0.5 ? 0.3 + 1.9 * k4 : 0.95 + 0.6 * k4;
 
-    gSpread = glassSpread((0.015 + 0.045 * ear.sharp) * (1.0 + 0.9 * k5));
-    float ior = glassIor(PR_IOR + 0.12 * glassComplexity());
-    gHue = 0.05 * sin(t * 0.02) + 0.12 * uKeyStrength * sin(GLASS_TAU * uKeyHue) + 0.3 * k3;
-    float chaos = glassChaos();
-    float haze = (0.6 + 0.8 * ear.frost) * (1.0 + 0.8 * k1);
-    float bw = 1.0 + 1.5 * clamp(ear.bass, 0.0, 1.2);
-    gR = 0.028 * bw;
-    float fanGain = 1.0 + 0.9 * k4;
-    gLk = glassLook(GLASS_ENV_FRACTAL, gHue, ear);
-
-    // ---- the 2D optics in the plane z = 0 ----
-    gC = vec2(-0.45, -0.05);
-    // Time alone rocks the prism: no sound turns it (owner 2026-11-12, no style spins to the music).
-    float rock = 0.42 + 0.07 * sin(t * 0.11);
-    for (int i = 0; i < 3; i++) {
-        float fi = float(i);
-        float a = rock - 1.5707963 + fi * 2.0943951 + chaos * 0.05 * sin(t * 0.9 + fi * 2.3);
-        gN[i] = vec2(cos(a), sin(a));
-        gPl[i] = vec4(gN[i], 0.0, PR_INRADIUS + dot(gN[i], gC));
-    }
-    gPl[3] = vec4(0.0, 0.0, 1.0, PR_LEN);
-    gPl[4] = vec4(0.0, 0.0, -1.0, PR_LEN);
-
-    vec2 aim = gC + gN[2] * PR_INRADIUS;
-    gD = normalize(vec2(1.0, 0.3 + 0.32 * ear.height + 0.03 * sin(t * 0.09)));
-    gA = aim - gD * 6.0;
-
-    vec3 iors = glassIors(ior, gSpread);
-    vec2 peR;
-    vec2 peB;
-    vec2 dB;
-    prismTrace(gA, gD, iors.x, gPin, peR, gDR);
-    prismTrace(gA, gD, iors.y, gPin, gPeG, gDG);
-    prismTrace(gA, gD, iors.z, gPin, peB, dB);
-
-    // The ghost: the exit face's reflected share crosses to the third face and leaves.
-    int fi0;
-    int fo0;
-    vec2 d1p = refract2(gD, gN[2], 1.0 / ior);
-    prismClip(gPin + d1p * 1e-3, d1p, fi0, fo0);
-    vec2 dIn = reflect(d1p, -gN[fo0]);
-    vec2 gStart = gPeG + dIn * 1e-3;
-    int fi1;
-    int fo1;
-    vec2 t2 = prismClip(gStart, dIn, fi1, fo1);
-    gOut = gStart + dIn * t2.y;
-    gGDir = normalize(refract2(dIn, -gN[fo1], ior));
-    gGhostK = glassFresnel(abs(dot(d1p, gN[fo0])), ior) * 4.0;
-
-    // The fan's virtual apex and angular width.
-    float cr = cross2(gDR, dB);
-    gApex = gPeG - gDG;
-    if (abs(cr) > 1e-4) gApex = peR + gDR * (cross2(peB - peR, dB) / cr);
-    float angB = atan(cr, dot(gDR, dB));
-    gAngB = angB < 0.0 ? min(angB, -1e-3) : max(angB, 1e-3);
-
-    // ---- the eye ----
-    vec3 ro;
-    vec3 rd;
-    camAround(uv, PR_CAM_R, 0.0, ro, rd);
-    float yaw = 0.55 + 0.22 * sin(t * 0.04);
-    float pitch = 0.16 + 0.05 * sin(t * 0.03 + 1.0);
-    mat3 ry = mat3(cos(yaw), 0.0, -sin(yaw), 0.0, 1.0, 0.0, sin(yaw), 0.0, cos(yaw));
-    mat3 rx = mat3(1.0, 0.0, 0.0, 0.0, cos(pitch), sin(pitch), 0.0, -sin(pitch), cos(pitch));
-    mat3 turn = ry * rx;
-    vec3 centre = vec3(0.45, -0.1, 0.0);
-    ro = centre + turn * ro;
-    rd = normalize(turn * rd);
-
-    // ---- what the ray meets ----
-    vec3 nIn;
-    vec2 bar = barEnter(ro, rd, nIn);
-    bool onGlass = bar.x < bar.y && bar.y > 0.0 && bar.x > 0.0;
-    float tStage = 0.0;
-    vec3 col = vec3(0.0);
-    if (!onGlass) col = stage(ro, rd, tStage);
-    float tEnd = onGlass ? bar.x : tStage;
-    float pulseAt = (1.0 - clamp(SND_SNARE_ENV, 0.0, 1.0)) * 9.0 - 6.0;
-    float pulseK = ear.snare * (1.0 + 1.4 * k0);
-
-    if (onGlass) {
-        vec3 p = ro + rd * bar.x;
-        vec3 n = glassWobble(nIn, p, 0.5 * chaos);
-        float cosI = max(dot(n, -rd), 0.0);
-        float fr = glassFresnel(cosI, ior);
-        float th;
-        vec3 acc = stage(p + n * 1e-3, reflect(rd, n), th) * fr;
-        vec3 dIn3 = glassRefract(rd, n, 1.0 / ior);
-        vec3 nx;
-        float tx = barExit(p, dIn3, nx);
-        vec3 q = p + dIn3 * tx;
-        vec3 tint = mix(vec3(1.0), pal(gHue + 0.55), 0.15);
-        vec3 absorb = glassBeer(tint, tx, 0.6);
-        float fExit = glassFresnel(max(dot(dIn3, nx), 0.0), ior);
-        vec3 er = glassRefract(dIn3, -nx, iors.x);
-        vec3 eg = glassRefract(dIn3, -nx, iors.y);
-        vec3 eb = glassRefract(dIn3, -nx, iors.z);
-        vec3 qo = q + nx * 1e-3;
-        vec3 behind = vec3(stage(qo, er, th).r, stage(qo, eg, th).g, stage(qo, eb, th).b);
-        acc += behind * absorb * (1.0 - fExit) * 1.15;
-        if (glassBounces() > 1) {
-            vec3 d2 = reflect(dIn3, nx);
-            vec3 n3;
-            float t3 = barExit(q + d2 * 1e-3, d2, n3);
-            vec3 q3 = q + d2 * (t3 + 1e-3);
-            vec3 e2 = glassRefract(d2, -n3, ior);
-            acc += stage(q3 + n3 * 1e-3, e2, th) * absorb * absorb * fExit * 1.6;
-        }
-        // The beam's path inside the glass, where the refracted view ray crosses its plane.
-        if (abs(dIn3.z) > 1e-4) {
-            float tz = -p.z / dIn3.z;
-            if (tz > 0.0 && tz < tx) {
-                vec2 c = (p + dIn3 * tz).xy;
-                float inner = segDist(c, gPin, gPeG);
-                float ginner = segDist(c, gPeG, gOut);
-                float sg = 1.0 / max(abs(dIn3.z), 0.3);
-                float ia = dot(c - gPin, gD);
-                float ip = pulseK * exp(-(ia - pulseAt) * (ia - pulseAt) * 8.0) * 2.0;
-                acc += mix(vec3(1.0), glassSpectrum(0.5), 0.3) * (exp(-inner * inner * 3000.0) * (0.8 + ip) + exp(-inner * 18.0) * 0.12) * sg;
-                acc += vec3(0.8, 0.85, 1.0) * exp(-ginner * ginner * 5000.0) * gGhostK * 0.5 * sg;
-            }
-        }
-        // Edges: how near the entry point is to each other face; the side faces turned to the beam shine most.
-        float edge = 0.0;
-        for (int i = 0; i < 5; i++) {
-            float e = gPl[i].w - dot(gPl[i].xyz, p);
-            float notEntry = step(1e-3, length(gPl[i].xyz - nIn));
-            // Caps have no in-plane normal, so they read 0.3 here.
-            float facing = 0.3 + 0.7 * max(dot(gPl[i].xy, -gD), 0.0);
-            edge += notEntry * (exp(-e * 90.0) * 0.25 + exp(-e * 140.0) * 0.6 * facing);
-        }
-        acc += vec3(0.85, 0.9, 1.0) * edge;
-        acc += glassRim(cosI, gHue + 0.55, 0.2);
-        acc += vec3(1.0) * glassGlint(p, 9.0, ear.hat * 0.5);
-        col = acc;
+    float tone = 0.5 * (k3 - 0.5) + 0.17 * sec + 0.06 * more + 0.20 * gInside + 0.02 * SND_NOTE_TIME;
+    float burn = mix(0.25, 1.0, min(2.0 * k3, 1.0));
+    for (int i = 0; i < GR_INKS; i++) {
+        vec3 c = clamp(pal(float(i) / float(GR_INKS) + tone), 0.0, 1.0);
+        c = mix(c, c * c * (1.5 - 0.5 * c), 0.7 + 0.3 * k3) + 0.015;
+        gInk[i] = mix(vec3(dot(c, vec3(0.35, 0.45, 0.2)) + 0.12), c, burn);
     }
 
-    // ---- the light in the air, in front of the first solid hit ----
-    // The beam: a lit shaft, with the snare's packet running down it.
-    float bAlong;
-    vec2 beam = beamAlong(ro, rd, tEnd, bAlong);
-    float bPulse = pulseK * exp(-(bAlong - pulseAt) * (bAlong - pulseAt) * 8.0) * 3.0;
-    float dustK = 1.0 + 0.6 * k1;
-    col += vec3(1.0, 0.98, 0.94) * (beam.x * (1.1 + bPulse) * 0.6 + beam.y * 0.05 * haze);
+    // ---- the hinges ----
+    float form = 0.9 * sec + 0.16 * T.x + 2.0 * clamp(uFormula, 0.0, 1.0) + 0.8 * uMorph;
+    float fold_ = (0.06 + 1.10 * k4) * (0.52 + 0.36 * sin(form)) + 0.36 * more;
+    fold_ += (0.10 + 0.75 * k0) * snare * 0.6;
+    if (gInside > 0.5) fold_ = 0.75 * (0.4 + 1.2 * k4) * sin(0.5 * form + 1.5708 * floor(bars)) * smoothstep(0.0, 0.5, phase) + 0.35 * snare * k0;
+    float whirl = 2.6 * max(k2 - 0.18, 0.0) * (0.45 * sin(0.21 * T.y + sec) + 0.40 * mids + 0.42) + 0.30 * uWarp;
+    for (int i = 0; i < GR_DEEP; i++) {
+        float f = float(i);
+        float h = fold_ * (i == 0 ? 1.0 : 0.50 + 0.30 * sin(1.7 * f + form) + 0.10 * more);
+        gHinge[i] = vec2(cos(h), sin(h));
+        float g = whirl * (0.45 + 0.35 * f);
+        gTurn[i] = vec2(cos(g), sin(g));
+    }
+    gDeep = clamp(0.95 + 5.3 * k1 + 1.2 * uMorph + 1.2 * uFractal, 1.0, min(1.5 + uSteps / 20.0, float(GR_DEEP)));
+    gSize = 1.06 + 0.10 * k0 * (bass - 0.4) + 0.10 * (1.0 - k1);
+    gRing = vec2(6.0 * (1.0 - kick), k0 * 2.0 * smoothstep(0.02, 0.4, kick) * (0.3 + 0.7 * kick));
+    gCut = mix(1.30, 0.62, clamp(0.30 + (0.15 + 0.7 * k0) * bass, 0.0, 1.0));
+    gBend = 0.04 + 0.16 * k2 + 0.20 * (uWarp + uTurbulence);
+    gWall = mix(0.42, 0.28, k5) / (1.0 + 0.5 * uBackLayer) * (1.0 + 0.15 * sin(0.17 * T.y));
+    gBody = (2.15 + 0.14 * more + 0.05 * kick * k0) * (1.0 + 0.4 * uFrontLayer);
+    gBars = uSpawn > 0.0 ? 36.0 : 18.0;
+    gBarR = 0.016 + 0.010 * clamp(uSpawn, 0.0, 1.0);
+    gFly = 2.0 * GR_GATE * bars + 0.2 * T.x;
+    gZoom = 0.10 * T.x + 0.35 * climb * step(1.5, state) + 0.5 * k5;
 
-    // The sheet: fan, ghost and motes where the ray crosses z = 0.
-    if (abs(rd.z) > 1e-4) {
-        float tq = -ro.z / rd.z;
-        if (tq > 0.0 && tq < tEnd) {
-            vec2 qp = (ro + rd * tq).xy;
-            float sheet = 1.0 / max(abs(rd.z), 0.3);
-            vec2 sw = vec2(glassNoise(qp * 2.0 + vec2(t * 0.07, 0.0)), glassNoise(qp * 2.3 + vec2(0.0, -t * 0.09) + 5.0));
-            float smoke = 0.5 + 0.5 * glassNoise(qp * 3.5 + 1.6 * sw + vec2(-t * 0.12, t * 0.05));
-            float dust = 0.25 + 1.5 * dustK * smoke * smoke;
-            float out2 = step(0.0, insideTri(qp));
-            float s;
-            float along;
-            float fan = fanAt(qp, s, along) * out2;
-            float pulse = pulseK * exp(-(along - pulseAt) * (along - pulseAt) * 8.0) * 2.0;
-            col += rainbow(s) * fan * (0.45 * haze * dust * fanGain + pulse) * sheet * 0.8 / (1.0 + 0.5 * max(along, 0.0));
-            col += mix(vec3(1.0), pal(gHue + 0.3), 0.3) * ghostAt(qp) * out2 * (0.4 + 0.6 * haze * dust) * sheet * 0.8;
-            // Dust motes in the light, sparkling on the hat.
-            vec2 mg = qp * 30.0 + vec2(t * 0.3, sin(t * 0.2));
-            vec2 mid = floor(mg);
-            float mh = glassHash(mid);
-            float bd = segDist(qp, gA, gPin);
-            float lightHere = clamp(fan * 4.0 + exp(-bd * 12.0), 0.0, 1.0);
-            if (mh > 0.9) {
-                float md = length(fract(mg) - 0.5 - (glassHash2(mid) - 0.5) * 0.5);
-                col += vec3(1.0) * exp(-md * md * 120.0) * lightHere * (0.2 + 1.5 * ear.hat);
-            }
+    // ---- the pose and the eye ----
+    float narrow = smoothstep(0.45, 1.0, uSceneView.x);
+    mat2 a1 = turn(0.38 * sin(0.23 * T.y) + 0.35 * more);
+    mat2 a2 = turn(0.24 * sin(0.19 * T.x + 1.0) - 0.08 * more);
+    mat2 a3 = turn(0.30 * T.x + 1.25 + 1.05 * sec + 0.75 * more);
+    gPose = mat3(a3[0][0], a3[0][1], 0.0, a3[1][0], a3[1][1], 0.0, 0.0, 0.0, 1.0)
+          * mat3(1.0, 0.0, 0.0, 0.0, a2[0][0], a2[0][1], 0.0, a2[1][0], a2[1][1])
+          * mat3(a1[0][0], 0.0, a1[0][1], 0.0, 1.0, 0.0, a1[1][0], 0.0, a1[1][1]);
+    // The way it leans goes round, so no side of it is ever its top.
+    mat2 a4 = turn(0.9 + 0.13 * T.y + 0.5 * more);
+    gPose = gPose * mat3(a4[0][0], a4[0][1], 0.0, a4[1][0], a4[1][1], 0.0, 0.0, 0.0, 1.0);
+    float yaw = 0.30 * sin(0.17 * T.y + 0.5) + 0.15 * more;
+    float lift = 0.28 * sin(0.21 * T.x);
+    float dist = (mix(6.2, 2.7, k5) + 0.5 * sin(0.27 * T.y) - 0.18 * more) * mix(1.42, 1.0, narrow) * (1.0 - 0.22 * uCamDolly);
+    vec3 ro = dist * vec3(sin(yaw) * cos(lift), sin(lift), -cos(yaw) * cos(lift));
+    vec3 ta = vec3(0.18 * sin(0.31 * T.y) * narrow, 0.0, 0.0);
+    if (gInside > 0.5) {
+        ro = vec3(0.22 * sin(0.33 * T.y), 0.18 * sin(0.41 * T.x), 0.0);
+        ta = ro + vec3(0.25 * sin(0.27 * T.x), 0.20 * cos(0.31 * T.y), 1.6);
+    }
+    vec3 fw = normalize(ta - ro);
+    vec3 rt = normalize(cross(vec3(0.0, 1.0, 0.0), fw));
+    vec3 up = cross(fw, rt);
+    uv = turn(gInside > 0.5 ? 0.16 * T.y : 0.10 * sin(0.3 * T.y)) * uv;
+    vec3 rd = normalize(mat3(rt, up, fw) * (uCamBasis * vec3(uv, uCamFocal * mix(1.0, mix(0.92, 0.36, k5), gInside))));
+    ro += 0.12 * (uCamPos.x * rt + uCamPos.y * up) / (1.0 + length(uCamPos.xy));
+    float px = 2.0 / (uResolution.y * max(uCamFocal * mix(1.0, mix(0.92, 0.36, k5), gInside), 0.2));
+
+    // ---- the march ----
+    float t = 0.05;
+    float end = 13.0;
+    if (gInside < 0.5) {
+        vec2 h = glassSphere(ro, rd, vec3(0.0), 4.2);
+        t = max(h.x, 0.05);
+        end = h.y;
+    }
+    bool hit = false;
+    
+    int most = int(clamp(uSteps * 0.85, 26.0, float(GR_STEPS)));
+    for (int i = 0; i < GR_STEPS; i++) {
+        if (i >= most || t > end) break;
+        float d = map(ro + rd * t);
+        if (d < px * t * 0.7 + 0.0004) { hit = true; break; }
+        t += d;
+    }
+    vec3 p = ro + rd * t;
+    vec3 n = vec3(0.0, 0.0, -1.0);
+    vec3 d1 = rd;
+    vec3 d2 = rd;
+    float lvl = 0.0, ridge = 1.0, id = 0.0;
+    if (hit) {
+        lvl = gLvl; ridge = gRidge; id = gId;
+        n = vec3(0.0);
+        for (int i = min(int(uLife), 0); i < 4; i++) {
+            vec3 o = 0.5773 * (2.0 * vec3(float(((i + 3) >> 1) & 1), float((i >> 1) & 1), float(i & 1)) - 1.0);
+            n += o * map(p + o * (0.5 * px * t + 0.0006));
+        }
+        n = normalize(n);
+        d1 = glassRefract(rd, n, 1.0 / glassIor(1.45));
+        d2 = reflect(rd, n);
+    }
+
+    // ---- the wall, seen straight, bent, and mirrored ----
+    vec3 seen[2];
+    seen[1] = vec3(0.0);
+    for (int i = 0; i < 2; i++) {
+        if (i == 1 && !hit) break;
+        vec3 d = i == 0 ? d1 : d2;
+        vec2 g;
+        float all;
+        if (gInside < 0.5) {
+            // It curves round behind, so no way out is dark.
+            float z = 2.6 - p.z * float(hit);
+            vec3 o = hit ? p : ro;
+            vec3 q = o + d * ((i == 0 ? 2.6 - o.z : 3.0) / max(abs(d.z), 0.35));
+            g = q.xy + (i == 1 ? 3.0 * n.xy : vec2(0.0));
+            all = 6.0;
+        } else {
+            g = d.xy / max(abs(d.z), 0.12) * 2.2 + (hit ? 0.7 * p.xy : vec2(0.0));
+            all = 3.0;
+        }
+        seen[i] = wall(g, px * all * (hit ? 5.0 : 1.0));
+    }
+    vec3 col = seen[0] * (hit ? 1.0 : mix(0.85, 1.2, gInside));
+
+    float beamY = 0.35 * (clamp(SND_PITCH_HEIGHT, 0.0, 1.0) - 0.4);
+    if (hit) {
+        float ndv = max(-dot(n, rd), 0.0);
+        float fr = glassFresnel(ndv, 1.6);
+        vec3 lamp = normalize(vec3(-0.6, 0.75, -0.6));
+        float dif = max(dot(n, lamp), 0.0);
+        float wide = px * t;
+        float w = (length(p.xy) - gRing.x) * 1.8;
+        float wave = exp(-w * w) * gRing.y;
+        vec3 white = vec3(1.0, 0.97, 0.92);
+        float sp = max(dot(n, normalize(lamp - rd)), 0.0);
+        if (lvl > 8.5) {
+            // A thread, lit along its length by its note.
+            float note = sndChroma(mod(id * 7.0, 12.0));
+            vec3 c = ink(0.06 + 0.5 * abs(fract(id / 9.0) * 2.0 - 1.0));
+            col = c * (0.30 + 0.6 * ndv + 1.5 * note * note + wave) + white * pow(sp, 40.0) * 0.8 + seen[1] * 0.3;
+        } else if (lvl > 7.5) {
+            // The shaft's own walls, unrolled.
+            vec2 q = turn(gWind * p.z) * p.xy;
+            float along = p.z + gFly;
+            float side = -q.y > 0.8660254 * abs(q.x) + 0.5 * q.y ? 0.0 : sign(q.x);
+            vec2 e = side == 0.0 ? vec2(1.0, 0.0) : vec2(-0.5 * side, 0.8660254);
+            float u = dot(q, e);
+            vec2 g = vec2(u, along) * 1.15;
+            vec3 c = wall(g, wide * 1.6 / max(ndv, 0.15));
+            float corner = GR_WIDE * 0.8660254 - abs(u);
+            float band = min(sndSpectrum(0.04 + 0.88 * abs(u) / (GR_WIDE * 0.87)), 1.0);
+            col = c * 1.7 + seen[1] * fr * 1.5;
+            col += ink(0.10 + 0.08 * floor(along / GR_GATE)) * (1.1 * exp(-corner * 14.0) + 0.35 * exp(-corner * 2.5) * (0.4 + band)) ;
+        } else {
+            // Each face sorts the light by the way it leans.
+            float s = 0.5 + 0.5 * dot(n, normalize(vec3(0.8, 0.5, 0.35)));
+            float gate = gInside > 0.5 ? 0.17 * id : 0.0;
+            vec3 fire = rainbow(clamp(0.06 + 0.88 * fract(0.7 * s + 0.31 * lvl + 0.12 * lvl * lvl * 0.5 + 0.10 * gRun + gate), 0.0, 1.0));
+            fire *= 0.35 + 1.0 * fire;
+            float step_ = exp2(lvl) / (gInside > 0.5 ? GR_WIDE : gBody);
+            // Deep glass: dark in the heart, lit where the face catches, the wall bent through it.
+            col = seen[0] * mix(1.6, 0.9, k3) * (0.25 + 0.75 * ndv);
+            col = mix(col, fire * (0.05 + 1.05 * dif * dif + 0.30 * pow(1.0 - ndv, 2.0)), 0.40 + 0.30 * k3);
+            col += seen[1] * (0.15 + 1.6 * fr);
+            // Triangles in triangles, cut into every face.
+            float c = abs(fract(ridge * step_ * 9.0 - 0.6 * gRun) - 0.5) * 2.0;
+            col += fire * smoothstep(0.84, 0.99, c) * smoothstep(0.30, 0.06, wide * step_ * 9.0) * (0.22 + 0.6 * mids);
+            float line_ = smoothstep(1.6 * wide + 0.005 / step_, 0.3 * wide, ridge);
+            vec3 edge = mix(ink(0.10 + 0.14 * lvl + gate), white, 0.40);
+            col += edge * line_ * (0.80 + 1.2 * hat);
+            col += edge * 0.22 * exp(-ridge * step_ * 16.0);
+            col += white * (pow(sp, 120.0) * 1.3 + pow(sp, 14.0) * 0.14) + fire * wave * 0.5;
         }
     }
-
-    // The soft haze round the shafts: a fixed-step march to the first solid hit.
-    int steps = int(clamp(uSteps * 0.3, 8.0, float(PR_HAZE_MAX)));
-    float tMax = min(tEnd, PR_CAM_R * 2.0);
-    float dt = tMax / float(steps);
-    float jit = glassHash(gl_FragCoord.xy);
-    vec3 glow = vec3(0.0);
-    for (int i = 0; i < PR_HAZE_MAX; i++) {
-        if (i >= steps) break;
-        vec3 p = ro + rd * (dt * (float(i) + jit));
-        float bd = segDist(p.xy, gA, gPin);
-        float b3 = sqrt(bd * bd + p.z * p.z);
-        float wisp = 0.6 + 0.4 * sin(p.x * 2.1 + 1.5 * sin(p.z * 1.7 + t * 0.1) + t * 0.07) * sin(p.y * 2.7 - t * 0.05 + sin(p.x * 1.3));
-        vec3 l = vec3(1.0, 0.97, 0.92) * exp(-b3 * 7.0);
-        float s;
-        float along;
-        float f = fanAt(p.xy, s, along) * step(0.0, insideTri(p.xy));
-        l += rainbow(s) * f * exp(-abs(p.z) * 6.0) / (1.0 + 0.7 * max(along, 0.0));
-        glow += l * wisp;
+    if (gInside > 0.5) {
+        // The far end burns.
+        float far_ = hit ? 1.0 - exp(-0.010 * t * t) : 1.0;
+        float axis = length(ro.xy + rd.xy / max(rd.z, 0.1) * 9.0);
+        col = mix(col, ink(0.05 + 0.03 * gFly) * 0.55 + vec3(1.0, 0.94, 0.84) * exp(-1.6 * axis * axis), far_);
     }
-    col += glow * dt * haze * 0.22 * (1.0 + 0.9 * k2);
 
-    // The entry and exit spots flare where the beam meets the glass.
-    vec3 pin3 = vec3(gPin, 0.0) - ro;
-    vec3 pe3 = vec3(gPeG, 0.0) - ro;
-    float dPin = length(pin3 - rd * max(dot(pin3, rd), 0.0));
-    float dPe = length(pe3 - rd * max(dot(pe3, rd), 0.0));
-    col += vec3(1.0, 0.97, 0.92) * exp(-dPin * 30.0) * (0.5 + bPulse * 0.2);
-    col += rainbow(0.5) * exp(-dPe * 26.0) * 0.35;
-
-    // Haze fog toward the room's dark.
-    col = mix(col, pal(gHue + 0.6) * 0.02, 1.0 - exp(-min(tEnd, 30.0) * 0.015 * haze));
-
-    fragColor = vec4(grade(glassTone(col)), 1.0);
+    // ---- the beam and the fan: light in the plane the prism stands in ----
+    if (gInside < 0.5) {
+        float tp = -ro.z / rd.z;
+        float front = hit && t < tp ? 0.22 : 1.0;
+        vec2 q = (ro + rd * tp).xy;
+        // In from the left, straight, white.
+        vec2 b = turn(0.22 + beamY) * (q - vec2(0.0, 0.0));
+        float w = 0.020 + 0.018 * kick;
+        float on = smoothstep(0.25, -0.35, b.x);
+        float hum = b.y - 0.05 * sndWave(clamp(-b.x * 0.18, 0.0, 1.0)) * on;
+        col += vec3(1.0, 0.98, 0.94) * on * front * (exp(-hum * hum / (w * w)) * 1.3 + 0.22 * exp(-abs(hum) * 7.0));
+        // Out to the right, sorted; in a build, one more fan to a bar.
+        int fans = 1 + int(min(more, 2.0) + 0.98);
+        for (int i = 0; i < 3; i++) {
+            if (i >= fans) break;
+            float grown = i == 0 ? 1.0 : clamp(more - float(i) + 1.0, 0.0, 1.0);
+            vec2 f = turn(-0.10 + beamY + 2.0944 * float(i)) * q;
+            float r = length(f);
+            float s = atan(f.y, f.x) / (0.80 + 0.35 * k3) + 0.5;
+            if (s < 0.0 || s > 1.0 || f.x < 0.0) continue;
+            float band = min(sndSpectrum(0.04 + 0.88 * s), 1.0);
+            float reach = 0.9 + 4.5 * band;
+            float ray = 0.55 + 0.45 * sin(s * 95.0 + 1.6 * gRun);
+            float in_ = smoothstep(0.30, 1.0, r) * exp(-r / reach);
+            col += rainbow(1.0 - s) * in_ * ray * (0.35 + 1.5 * band) * grown * front;
+        }
+    }
+    col = max(col, 0.0) * 1.4;
+    float m = max(max(col.r, col.g), col.b);
+    col *= (1.0 - exp(-1.5 * m)) / max(m, 1e-3);
+    fragColor = vec4(grade(col), 1.0);
 }

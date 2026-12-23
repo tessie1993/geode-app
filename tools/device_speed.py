@@ -113,19 +113,27 @@ def open_tab(tab):
 
 
 def pick_saver():
-    """Settings, Performance, Saver, as a user picks it: the mode the journeys use on an emulator too."""
-    if not (tap("More") and tap("Settings")):
-        return False
-    time.sleep(2)
-    for _ in range(6):
-        if tap("Performance", 1):
+    """Settings, Performance, Saver, as a user picks it: the mode the journeys use on an emulator too.
+
+    Until it is picked the visual draws at full cost, which on a software GPU can freeze the app long enough for
+    Android's "isn't responding" question to cover the page, so each go answers that first and carries on.
+    """
+    picked = False
+    for _ in range(5):
+        clear_the_way()
+        if tap("Settings", 1) or (tap("More", 2) and tap("Settings", 3)):
+            time.sleep(2)
+        for _ in range(6):
+            clear_the_way()
+            if tap("Performance", 1):
+                break
+            swipe(0.76, 0.43, 400)
+            time.sleep(1)
+        time.sleep(2)
+        clear_the_way()
+        picked = tap("Saver", 3)
+        if picked:
             break
-        swipe(0.76, 0.43, 400)
-        time.sleep(1)
-    else:
-        return False
-    time.sleep(2)
-    picked = tap("Saver", 3)
     time.sleep(1)
     for _ in range(4):
         if any("Library" in (n.get("text"), n.get("content-desc")) for n in nodes()) and tap("Library", 1):

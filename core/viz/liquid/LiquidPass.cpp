@@ -213,6 +213,8 @@ GLuint LiquidPass::run(const Frame& f) {
     uniforms_.set1i(Uniform::uFeedback, f.feedback ? 1 : 0);
     uniforms_.set1f(Uniform::uShimmer, f.shimmer * frames60(f.dt));
     uniforms_.set1f(Uniform::uLight, f.light);
+    uniforms_.set1f(Uniform::uEchoKeep, fresh_ ? 0.0f : f.echoKeep);
+    uniforms_.set1f(Uniform::uEchoHue, f.echoHue);
     uniforms_.set1f(Uniform::uTime, f.time);
     glBindVertexArray(f.quadVao);
     glDrawArrays(GL_TRIANGLES, 0, 3);

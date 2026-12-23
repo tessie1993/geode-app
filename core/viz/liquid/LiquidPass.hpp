@@ -51,6 +51,8 @@ public:
         bool feedback = true;
         float shimmer = 0.0f;
         float light = 0.0f;
+        float echoKeep = 0.0f;  // a world's glow echo (WorldEcho.hpp): the light kept this frame, 0 for no glow echo
+        float echoHue = 0.0f;   // its hue turn this frame, radians
         float time = 0.0f;
         GLuint quadVao = 0;
     };

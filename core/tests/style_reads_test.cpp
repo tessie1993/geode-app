@@ -29,9 +29,11 @@
 #include <vector>
 
 #include "viz/styles/catalogue/Catalogue.hpp"
+#include "viz/styles/catalogue/StyleKnobNames.inc"
 #include "viz/panel/CustomizeMap.hpp"
 #include "viz/glsl/ShaderSource.hpp"
 #include "viz/gl/UniformId.hpp"
+#include "viz/liquid/WorldEcho.hpp"
 #include "viz/styles/shader/SceneTerms.hpp"
 
 using namespace geode::viz;
@@ -811,6 +813,22 @@ void everyShownControlReachesItsStyle(const std::string& assetsRoot, const std::
     }
 }
 
+// A world's own echo (WorldEcho.hpp) runs in a shader style's Trails, so every id it lists must be one.
+void everyWorldEchoIsAShaderStyle() {
+    for (const auto& e : geode::viz::liquid::echo::kWorldEchoes) {
+        check(catalogue::isShaderStyle(e.id), std::string(e.id) + " has an echo and is a shader style");
+    }
+}
+
+// A knob named for one world (StyleKnobNames.inc) must be a knob, of a shader style, that the style reads.
+void everyNamedKnobIsRead() {
+#define GEODE_NAMED_KNOB(id, knob, label, note)                                                             \
+    check(catalogue::isShaderStyle(id) && catalogue::readsKnob(id, knob) && label[0] != 0 && note[0] != 0,  \
+          std::string(id) + " names knob " + std::to_string(knob) + " and reads it");
+    GEODE_STYLE_KNOB_NAMES(GEODE_NAMED_KNOB)
+#undef GEODE_NAMED_KNOB
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -836,6 +854,8 @@ int main(int argc, char** argv) {
     thePrototypeReaderFindsOnlyPrototypes();
     noStyleDeclaresAFunctionAhead(root);
     pixelateIsGone(root);
+    everyWorldEchoIsAShaderStyle();
+    everyNamedKnobIsRead();
     everyShownControlReachesItsStyle(root, core, gaps, matrix);
     if (failures == 0) std::printf("style_reads_test: ok\n");
     return failures == 0 ? 0 : 1;

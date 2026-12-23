@@ -974,7 +974,7 @@ void Renderer::renderFrame(double timeSeconds, GLuint targetFbo) {
     drawFields(dt, wallDt);
     // The scene target's trail echo (TrailPass) frees its own target on the same idle window.
     trailPass_.releaseIdle(wallDt, kFeedbackIdleSeconds - kStepSumSlack);
-    GLuint shown = trails ? drawTrails(p, dt, wallDt) : drawLiquid(*scene, p, dt);
+    GLuint shown = trails ? drawTrails(*scene, p, dt, wallDt) : drawLiquid(*scene, p, dt);
     shown = drawDive(*scene, p, wallDt, shown);
     shown = drawPhysics(p, dt, wallDt, shown);
     uiBlurPass_.releaseIdle(wallDt, kUiBlurIdleSeconds - kStepSumSlack);
@@ -1183,7 +1183,7 @@ GLuint Renderer::drawBorn(Scene& scene, const SceneParams& p, float dt) {
     return bornFbo_.tex();
 }
 
-GLuint Renderer::drawTrails(const SceneParams& p, float dt, float wallDt) {
+GLuint Renderer::drawTrails(const Scene& scene, const SceneParams& p, float dt, float wallDt) {
     namespace motion = liquid::motion;
     if (!trailsWereOn_) {
         // Starts from this frame's style: an old pour must not show.
@@ -1192,7 +1192,12 @@ GLuint Renderer::drawTrails(const SceneParams& p, float dt, float wallDt) {
     }
     // The motion is per second and already held to the silence rule, so it steps on the wall clock;
     // the frame clock (dt) has that rule in it too and would apply it twice.
-    const motion::Motion heard = motion::trailMotion({p.trailZoom, p.trailWarp}, soundFrame_, frameSettings_.reducedMotion);
+    const float time = static_cast<float>(timeSeconds_);
+    const motion::TrailAsk ask{p.trailZoom, p.trailWarp};
+    const liquid::echo::WorldEcho* world = liquid::echo::find(scene.id());
+    const motion::Motion heard = world != nullptr
+                                     ? liquid::echo::motionFor(*world, ask, soundFrame_, time, frameSettings_.reducedMotion)
+                                     : motion::trailMotion(ask, soundFrame_, frameSettings_.reducedMotion);
     liquid::LiquidPass::Frame f;
     f.styleTex = sceneShown_;
     f.bornTex = sceneShown_;
@@ -1200,8 +1205,12 @@ GLuint Renderer::drawTrails(const SceneParams& p, float dt, float wallDt) {
     f.styleWidth = renderWidth_;
     f.styleHeight = renderHeight_;
     f.dt = dt;
-    f.terms = motion::derive(motion::perFrame(heard, wallDt), static_cast<float>(timeSeconds_));
+    f.terms = motion::derive(motion::perFrame(heard, wallDt), time);
     f.inject = endless::feedback::sustainInject(p.trailLength, dt);
+    if (world != nullptr) {
+        f.echoKeep = liquid::echo::keepFor(*world, p.trailLength, soundFrame_, dt);
+        f.echoHue = liquid::echo::hueFor(*world, soundFrame_, dt);
+    }
     f.edge = kLiquidEdge;
     f.sharpen = kLiquidSharpen;
     f.bornGain = 0.0f;

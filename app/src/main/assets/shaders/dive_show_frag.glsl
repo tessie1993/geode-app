@@ -37,8 +37,8 @@ out vec4 fragColor;
 //   notes        each lights the forms that have its number
 //   build        bar by bar a second crowd of forms comes out of the walls and the children on every form grow
 //   drop         the walls draw far back and leave two cages of lace, one round the other, in the figures of the next two
-//                worlds, turning against each other; the flight falls half a world further, into other colours
-//   section      the colours
+//                worlds, turning against each other; the flight falls half a world further
+//   drops, sections, runs of sixteen onsets    pass on to the next of the piece's six palettes
 //
 // ---- controls ---------------------------------------------------------------
 //
@@ -56,7 +56,8 @@ out vec4 fragColor;
 #define SH_CELL 1.40
 #define SH_SHELL 2.1
 
-vec3 gInk[SH_INKS];
+vec3 gInk[2 * SH_INKS];  // this world's stretch of the palette, then the next world's
+float gNext;
 float gHome;        // the number of the world the flight is in, 0..24
 float gWide;        // how far a hall opens past its passage
 float gLen;         // the length of one world along the way
@@ -69,6 +70,7 @@ float gBloom;
 float gNotch;
 float gBent;        // Warp and Turbulence: how far the walls are wrung
 float gHero;
+vec2 gLean;         // where the flight is round the middle of this hall, and where it comes into the next
 float gCrowd;       // how far the second crowd of forms has come out
 float gRing;
 float gRingOn;
@@ -80,11 +82,15 @@ float oId;
 float oSize;
 vec3 oAt;
 
+/** The palette a little way t along from its start for this world, 0..0.8, passing into the next world's as gNext goes to 1. */
 vec3 ink(float t) {
-    t = fract(t) * float(SH_INKS);
+    t = clamp(t / 0.8, 0.0, 0.999) * float(SH_INKS - 1);
     int i = int(t);
-    return mix(gInk[i % SH_INKS], gInk[(i + 1) % SH_INKS], t - float(i));
+    vec3 a = mix(gInk[i], gInk[i + 1], t - float(i)), b = mix(gInk[SH_INKS + i], gInk[SH_INKS + i + 1], t - float(i));
+    return mix(a, b, gNext);
 }
+/** How far the colours at s worlds on have passed from this world's to the next's: they change in the passage. */
+float passed(float s) { return smoothstep(0.5, 1.0, s); }
 mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
 float tri(float x) { return abs(fract(x) - 0.5) * 2.0; }
 float hash(vec2 p) {
@@ -99,15 +105,12 @@ vec2 axis(float s) {
     return vec2(1.05 * sin(2.0 * a), 0.75 * cos(3.0 * a));
 }
 
-/** Each world has its own place on the colour wheel, and slides into the next one's in the passage. */
-float tint(float s) { return 0.10 * (floor(s) + smoothstep(0.5, 1.0, fract(s))); }
-
 /** How far out of the wall the forms of a world stand, x of the way through it: at either end they have all folded in. */
 float risen(float x) { return smoothstep(0.03, 0.24, x) * smoothstep(0.97, 0.76, x); }
 
-/** The five worlds' figures in a square of half-side 1, g folded into its corner: a cross, a cut stone, a round, linked hoops, a flower. Below 0 inside. */
+/** The five worlds' figures in a square of half-side 1, g folded into its corner: a frame of girders, a cut stone, a round, linked hoops, a flower. Below 0 inside. */
 float figure(vec2 g, float kind) {
-    if (kind < 0.5) return min(g.x, g.y) - 0.24;
+    if (kind < 0.5) return 0.80 - max(g.x, g.y);
     if (kind < 1.5) return max((g.x + g.y) * 0.7071, max(g.x, g.y)) - 0.86;
     float r = length(g);
     if (kind < 2.5) return r - 0.88;
@@ -123,21 +126,21 @@ float figure(vec2 g, float kind) {
  */
 vec3 carved(vec2 e, float kind, float foot) {
     float h = 0.0, small = 0.0, line = 0.0, a = 1.0, fr = 1.0;
-    for (int i = 0; i < 6; i++) {
+    for (int i = 0; i < (kind < 0.5 ? 4 : 6); i++) {
         float on = smoothstep(0.42, 0.14, foot * fr);
         if (on <= 0.0) { h += 0.3 * a; break; }
         vec2 g = 2.0 * abs(fract(e) - 0.5);
         float r = length(g), rim = figure(g, kind), f;
-        if (kind < 0.5) f = smoothstep(0.14, -0.10, rim);
+        if (kind < 0.5) f = 0.40 * smoothstep(0.40, -0.16, rim);
         else if (kind < 1.5) f = clamp(-1.7 * rim, 0.0, 0.85);
         else if (kind < 2.5) { f = clamp(-1.29 * rim * (r + 0.88), 0.0, 1.0); f *= 2.0 - f; }
         else if (kind < 3.5) f = 0.55 * smoothstep(0.34, -0.13, rim);
         else { f = clamp(-1.6 * rim, 0.0, 1.0); f *= (2.0 - f) * (0.4 + 0.6 * r); }
         h += a * mix(0.4, f, on);
         small = max(small, on * f * float(i) / 5.0);
-        line = max(line, on * smoothstep(0.05 + 2.0 * foot * fr, 0.0, abs(rim)) * (1.0 - 0.10 * float(i)));
+        line = max(line, on * smoothstep(0.05 + 2.0 * foot * fr, 0.0, abs(rim)) * (1.0 - (kind < 0.5 ? 0.20 : 0.10) * float(i)));
         e = vec2(e.x - e.y, e.x + e.y) + 0.5;
-        fr *= 1.4142; a *= 0.60;
+        fr *= 1.4142; a *= kind < 0.5 ? 0.42 : 0.60;
     }
     return vec3(h, small, line);
 }
@@ -187,7 +190,7 @@ float form(vec3 v, float kind, float h, float foot, out float part, out vec3 at)
             if (0.30 / s < foot) break;
         }
     } else if (kind < 2.5) {
-        // Caps: a stem and its cap, and five smaller ones leaning out from under it.
+        // Caps: a stem and its cap, and seven smaller ones leaning out from under it.
         c = v;
         for (int i = 0; i < 3; i++) {
             float tall = 0.66;
@@ -195,16 +198,16 @@ float form(vec3 v, float kind, float h, float foot, out float part, out vec3 at)
             float bend = 0.03 * sin(5.0 * c.y + 6.0 * h);
             float st = length(vec2(r - bend, max(max(c.y - tall, -c.y - 0.05), 0.0))) - (0.040 + 0.045 * (1.0 - smoothstep(0.0, 0.6, c.y))) * gGirth;
             float y = c.y - tall, big = 0.36 * mix(0.85, 1.15, gBloom);
-            float dome = length(vec2(r, y * 1.35)) - big;
+            float dome = length(vec2(r, y * 1.6 - 0.25 * r * r)) - big * (1.0 + 0.055 * cos(8.0 * atan(c.z, c.x) + 9.0 * h));
             float under = 0.06 + 0.35 * r - y * 1.2 - 0.10;
             float cap = max(dome, under * 0.8) * 0.74;
             if (st / s < d) { d = st / s; part = 2.0; at = vec3(c.y * 3.0, atan(c.z, c.x), float(i)); }
             if (cap / s < d) { d = cap / s; part = under * 0.8 > dome ? 2.0 : 1.0; at = vec3(r / big, atan(c.z, c.x), float(i)); }
-            float w = SH_TAU / 5.0, a = atan(c.z, c.x) + 1.3 * h + 0.3 * gNotch;
+            float w = SH_TAU / 7.0, a = atan(c.z, c.x) + 1.3 * h + 0.3 * gNotch;
             a -= w * floor(a / w + 0.5);
             c = vec3(r * cos(a) - 0.045, c.y - 0.20, r * sin(a));
             c.xy = rot(0.98) * c.xy;
-            float k = 2.0 / (i == 0 ? 1.0 : gGrow);
+            float k = 2.35 / (i == 0 ? 1.0 : gGrow);
             c *= k; s *= k;
             if (0.40 / s < foot) break;
         }
@@ -264,7 +267,7 @@ float map(vec3 p, float foot) {
     float R = 1.0 / (1.0 - gWide * sn * sn);
     float u = SH_LONG * (s + gWide / (2.0 * SH_TAU * (1.0 - 0.5 * gWide)) * sin(SH_TAU * s));
     float r = length(q.xy), rho = r / R;
-    float th = atan(q.y, q.x) + 0.55 * sin(SH_TAU * s) + gBent * sin(1.9 * u + 0.5 * gTurn);
+    float th = atan(q.y, q.x) + 0.55 * sin(SH_TAU * s) + gBent * sin(2.0 * SH_TAU * u / SH_LONG + 0.5 * gTurn);
     // The wall, pleated where one world folds into the next, folds in folds.
     float x = fract(u / SH_LONG), folded = 1.0 - risen(x);
     float zig = u * 2.0 + 0.22 * tri(th * 8.0 / SH_TAU + 0.5);
@@ -275,27 +278,29 @@ float map(vec3 p, float foot) {
     float best = (wallAt - rho - pl * mix(1.0, 2.5, gOpen)) * R;
     // Its carving, looked at only from near by.
     float deep = 0.10 * mix(1.0, 3.0, gOpen);
-    if (best < 0.25 * R * wallAt) {
+    if (best < 3.6 * deep * R) {
         float wk = mod(gHome + floor(u / SH_LONG), 5.0);
         best = (best - deep * risen(x) * R * carved(vec2(th * 8.0 / SH_TAU, u * 1.2857143), wk, foot * 1.27 / (R * wallAt)).x) * 0.66;
-    } else best -= 0.30 * deep * R;
+    } else best -= 2.5 * deep * R;
     oPart = 0.0; oKind = mod(gHome + floor(s), 5.0); oAt = vec3(u, th, rho); oId = 0.0; oSize = R * wallAt;
-    // The drop: the wall draws far back and leaves cages of lace standing, one round the other, each in the figures of another world.
-    if (gOpen > 0.02) {
-        float k = rho > 1.5 ? 1.0 : 0.0, sh = k > 0.5 ? SH_SHELL : 1.0, square = 0.7853982 * sh * R;
+    // The drop: the wall draws far back and leaves cages of lace standing, one round the other, each in the figures of another
+    // world. The hall of girders has a cage of its own at all times: square bars, braced crosswise, and braced again.
+    float hall = mod(gHome + floor(u / SH_LONG), 5.0), frame = hall < 0.5 && rho < 1.5 ? 1.0 : 0.0, stand = max(gOpen, frame * risen(x));
+    if (stand > 0.02) {
+        float k = rho > 1.5 ? 1.0 : 0.0, sh = k > 0.5 ? SH_SHELL : 1.0 - 0.11 * frame, square = 0.7853982 * sh * R;
         float dr = abs(rho - sh) * R, d = dr - 0.1 * square;
         if (d < 0.10 * square) {
-            float ck = mod(gHome + floor(u / SH_LONG) + 1.0 + k, 5.0), fr = 1.0, thick = 0.042 * square * gOpen * gGirth, was = d;
-            vec2 e = vec2(th * 8.0 / SH_TAU + (k - 0.5) * 0.25 * gTurn, u * 1.2857143);
+            float ck = frame > 0.5 ? 0.0 : mod(hall + 1.0 + k, 5.0), fr = 1.0, thick = (0.042 - 0.010 * frame) * square * stand * gGirth, was = d;
+            vec2 e = vec2(th * 8.0 / SH_TAU + (k - 0.5) * 0.25 * gTurn * (1.0 - frame), u * 1.2857143);
             d = 1e3;
-            for (int i = 0; i < 2; i++) {
+            for (int i = 0; i < 2 + int(2.0 * frame); i++) {
                 vec2 g = 2.0 * abs(fract(e) - 0.5);
                 float dl = abs(figure(g, ck)) * 0.5 / fr * square * 0.8;
                 float th_ = thick * smoothstep(0.4, 1.4, thick / foot);
-                float l = length(vec2(dl, dr)) - th_;
-                if (l < d) { d = l; if (l < best) { oPart = i == 0 ? 3.0 : 4.0; oAt = vec3(e, float(i)); oKind = ck; oId = 0.1 * float(i); oSize = square * 0.5; } }
+                float l = mix(length(vec2(dl, dr)), max(dl, dr), frame) - th_;
+                if (l < d) { d = l; if (l < best) { oPart = mod(float(i), 2.0) < 0.5 ? 3.0 : 4.0; oAt = vec3(e, float(i)); oKind = ck; oId = 0.1 * float(i); oSize = square * 0.5; } }
                 e = vec2(e.x - e.y, e.x + e.y) + 0.5;
-                fr *= 1.4142; thick *= 0.55;
+                fr *= 1.4142; thick *= mix(0.55, 0.66, frame);
             }
             d = max(d * 0.8, was);
         }
@@ -321,10 +326,12 @@ float map(vec3 p, float foot) {
             float zc = floor(u / SH_CELL + st), lz = u / SH_CELL + st - zc - 0.5;
             float up = risen(fract((zc + 0.5 - st) * SH_CELL / SH_LONG));
             if (up < 0.03) { best = min(best, ((0.5 - abs(lz)) * SH_CELL + 0.32) * R); continue; }
-            id = hash(vec2(sec, zc + 10.0 * mod(gHome, 25.0)));
+            id = hash(vec2(sec, mod(zc + 5.0 * gHome, 125.0)));
             vec2 l = rho * vec2(cos(a), sin(a));
             size = 0.50 * mix(0.75, 1.12, gGirth - 0.4) * up * (0.66 + 0.34 * id) * (c == 2 ? 0.95 * gCrowd : 1.0);
             v = vec3(l.y, 1.02 - l.x, lz * SH_CELL) / size;
+            // Caps lean over, down the hall, so their stems and gills are seen.
+            if (kind > 1.5 && kind < 2.5) v.yz = rot(0.75 + 0.4 * id) * v.yz;
             size *= R;
             // The forms keep well clear of the borders between them, so a step may go a little over.
             edge = min((0.5 - abs(lz)) * SH_CELL + 0.32, (0.5 * w - abs(a)) * rho + 0.10) * R;
@@ -334,7 +341,11 @@ float map(vec3 p, float foot) {
             size = 2.0 * gHero * (kind > 1.5 && kind < 2.5 ? 0.86 : 1.0);
             v = vec3(q.xy, q.z - (home + 0.5) * gLen) / size;
             id = 0.37;
-            if (kind > 3.5) v = vec3(v.x, -v.z + 0.12, v.y); else { v.xy = rot(0.35 * sin(0.4 * gTurn + kind)) * v.xy; v.y += 0.5; }
+            if (kind > 3.5) v = vec3(v.x, -v.z + 0.12, v.y); else {
+                // The tree of caps stands across the line from the flight, so it is always seen from the side.
+                float lean = kind > 1.5 && kind < 2.5 ? -(home < 0.5 ? gLean.x : gLean.y) : 0.35 * sin(0.4 * gTurn + kind);
+                v.xy = rot(lean) * v.xy; v.y += 0.5;
+            }
         }
         float hull = (length(v - vec3(0.0, 0.5, 0.0)) - 0.72) * size;
         if (hull > 0.12 * size) { best = min(best, min(hull, edge)); continue; }
@@ -346,18 +357,25 @@ float map(vec3 p, float foot) {
     return max(best * 0.92, 0.07 - length(p - gEye));
 }
 
-/** The flight's place, s worlds on: which of the five paths it flies changes from hall to hall, out of step with the worlds. */
+/** Which of the five paths is flown in hall `num`: it changes from hall to hall, out of step with the worlds. */
+float wayOf(float num) { return mod(2.0 * num + floor(num / 5.0), 5.0); }
+
+/** Where the flight is round the middle of hall `num`, f of the way through it. */
+float bearing(float num, float f, float flow) {
+    num = mod(num, 25.0);
+    float way = wayOf(num), a = 2.4 * num;
+    if (way > 0.5 && way < 1.5) a += flow * 1.3 * sin(SH_TAU * 1.5 * f);          // the serpent
+    else if (way > 1.5 && way < 2.5) a += flow * SH_TAU * (f - 0.5);              // the helix
+    else if (way > 3.5) a += flow * SH_TAU * smoothstep(0.22, 0.80, f);           // round the great one
+    return a;
+}
+
+/** The flight's place, s worlds on. */
 vec3 path(float s, float flow) {
-    float n = floor(s), f = s - n, num = gHome + n;
-    float way = mod(2.0 * num + floor(num / 5.0), 5.0);
+    float n = floor(s), f = s - n, num = gHome + n, way = wayOf(num), a = bearing(num, f, flow);
     float swell = sin(0.5 * SH_TAU * f); swell *= swell;
-    float a = 2.4 * num, out_ = 1.0;
-    if (way < 0.5) out_ = 0.95;                                                             // straight past
-    else if (way < 1.5) a += flow * 1.3 * sin(SH_TAU * 1.5 * f);                            // the serpent
-    else if (way < 2.5) a += flow * SH_TAU * (f - 0.5);                                     // the helix
-    else if (way < 3.5) out_ = 0.98 + 0.14 * flow * sin(SH_TAU * 3.0 * f);                   // the accordion, drawn in and out
-    else a += flow * SH_TAU * smoothstep(0.22, 0.80, f);                                    // round the great one
-    float w = 0.44 / (1.0 - gWide) * out_;
+    float w = 0.44 / (1.0 - gWide);
+    if (way > 2.5 && way < 3.5) w *= 0.98 + 0.14 * flow * sin(SH_TAU * 3.0 * f);  // the accordion, drawn in and out
     return vec3(axis(s) + w * swell * vec2(cos(a), sin(a)), s * gLen);
 }
 
@@ -384,12 +402,21 @@ void main() {
     f += 0.42 * sin(SH_TAU * f) / SH_TAU;
     gHome = mod(gHome, 25.0);
 
-    float tone = 0.10 + 0.7 * (k3 - 0.5) + 0.13 * sect + 0.17 * (gHome + f) + 0.35 * open_;
-    for (int i = 0; i < SH_INKS; i++) {
-        float t = float(i) / float(SH_INKS);
-        vec3 c = 0.5 + 0.5 * cos(SH_TAU * (vec3(0.0, 0.30, 0.62) + t + tone));
-        c = mix(c, c * c * (3.0 - 2.0 * c), 0.8);
-        gInk[i] = mix(c, pal(t + tone), mix(0.25, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+    // The piece's six palettes (lib_dive), changed where they always were: on drops, on sections and after every run of
+    // onsets. The place in their order glides, so one passes into the next: over about half a second on a drop or a
+    // section, and at the end of a run by an eighth on each of its last eight onsets.
+    float runs = SND_ONSET_COUNT / DIVE_PAL_ONSETS;
+    float order = floor(runs) + max(2.0 * fract(runs) - 1.0, 0.0) + sect + open_;
+    int was = dive_palSlot(floor(order)), now = dive_palSlot(floor(order) + 1.0);
+    float glide = fract(order);
+    for (int i = 0; i < 2 * SH_INKS; i++) {
+        float t = 0.8 * float(i % SH_INKS) / float(SH_INKS - 1) + 0.2 * mod(gHome + float(i / SH_INKS), 5.0) + 0.8 * (k3 - 0.5);
+        vec3 c = clamp(mix(dive_cpal(t, was), dive_cpal(t, now), glide), 0.0, 1.0);
+        // Their hues, driven to the full: the middle greys go out of them.
+        c -= 0.85 * min(c.r, min(c.g, c.b));
+        c *= mix(1.0, 0.95 / max(max(c.r, max(c.g, c.b)), 0.2), 0.7);
+        c = mix(c, c * c * (3.0 - 2.0 * c), 0.5);
+        gInk[i] = mix(c, pal(t), mix(0.15, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
     }
 
     gWide = mix(0.32, 0.72, k5) + 0.055 * (1.0 - abs(2.0 * k5 - 1.0));
@@ -408,11 +435,12 @@ void main() {
     gRingOn = pump * smoothstep(0.02, 0.35, kick);
 
     float flow = 2.0 * k2;
+    gLean = vec2(bearing(gHome, f, flow), bearing(gHome + 1.0, 0.0, flow));
     vec3 ro = path(f, flow);
     ro.xy += 0.05 * vec2(sin(0.9 * bars), cos(0.7 * bars));
     vec3 ahead = path(f + 0.17, flow);
     vec3 great = vec3(axis(0.5), 0.5 * gLen);
-    float way = mod(2.0 * gHome + floor(gHome / 5.0), 5.0);
+    float way = wayOf(gHome);
     float look = smoothstep(0.04, 0.22, f) * smoothstep(way > 3.5 ? 0.74 : 0.54, way > 3.5 ? 0.54 : 0.34, f);
     vec3 fw = normalize(mix(normalize(ahead - ro), normalize(great - ro), 0.8 * look));
     // It leans into the bend.
@@ -459,11 +487,17 @@ void main() {
 
     float seen = hitT > 0.0 ? hitT : t;
     float s = (ro.z + rd.z * seen) / gLen;
-    float hue = tint(s), hazeHue = tint((ro.z + rd.z * min(seen, 7.0)) / gLen);
-    // What is far off is lost in the light of the world it stands in.
-    vec3 fogc = mix(1.0, 0.42, open_) * ink(0.42 + hazeHue) * 0.34 + ink(0.52 + hazeHue) * mix(0.22, 0.5, open_) * pow(max(dot(rd, fw), 0.0), 6.0);
+    // What is far off is lost in the light of the world it stands in. That light is a slow whirl, brightest in its heart, and at the drop it is all there is.
+    gNext = passed((ro.z + rd.z * min(seen, 7.0)) / gLen) * (1.0 - open_);
+    vec3 end = normalize(vec3(axis(f + 0.7), (f + 0.7) * gLen) - ro);
+    vec2 to = vec2(dot(rd - end, rt), dot(rd - end, up));
+    float tr = length(to) + 0.015, arm = 0.5 + 0.5 * cos(5.0 * atan(to.y, to.x) + 5.0 * log(tr) - 1.2 * gTurn);
+    float arm2 = 0.5 + 0.5 * cos(5.0 * atan(to.y, to.x) - 8.0 * log(tr) + 0.8 * gTurn);
+    vec3 whirl = mix(ink(0.50), ink(0.10), arm) * (0.25 + 0.75 * arm * arm + 0.35 * arm2 * arm2) * exp(-3.2 * tr) + ink(0.28) * exp(-14.0 * tr) * 1.2;
+    vec3 fogc = mix(ink(0.42) * 0.26 + whirl * 0.42, whirl * 0.75 + ink(0.45) * 0.05, open_);
+    gNext = passed(s);
     // A look that never came to an end sees the wall's mean through the haze.
-    vec3 col = mix((ink(hue + 0.44) + ink(hue + 0.58)) * 0.16, fogc, 1.0 - exp(-0.0085 * seen * seen - 0.03 * seen));
+    vec3 col = mix((ink(0.44) + ink(0.58)) * 0.16, fogc, 1.0 - exp(-0.0085 * seen * seen - 0.03 * seen));
     if (hitT > 0.0) {
         float ndv = max(dot(nrm, -rd), 0.0);
         vec3 toGreat = vec3(axis(floor(s) + 0.5), (floor(s) + 0.5) * gLen) - base;
@@ -476,7 +510,7 @@ void main() {
         float who = sndChroma(mod(floor(id * 12.0) + 5.0 * kind, 12.0)); who = who * who * live;
         float ao = 0.18 + 0.82 * air;
         float crisp = smoothstep(0.05, 0.01, foot / size);
-        vec3 body, trim = ink(hue + 0.92);
+        vec3 body, trim = ink(0.30);
         float line = 0.0, gloss = 0.35, level = loc.z;
         // Every surface is carved or inlaid with the figures of its world, laid out in its own coordinates.
         vec2 e = loc.xy;
@@ -493,22 +527,22 @@ void main() {
         if (part > 0.5 && kind > 1.5 && kind < 2.5) c.x = mix(0.9, c.x, smoothstep(0.05, 0.22, loc.x));
         if (part < 0.5) {
             float up_ = risen(fract(loc.x / SH_LONG));
-            float stream = sin(1.5 * SH_TAU * e.y / 9.0 + 2.0 * sin(SH_TAU * e.x / 4.0 + 0.5 * mt) + 0.6 * mt);
-            body = mix(ink(hue + 0.40 + 0.05 * stream), ink(hue + 0.60), c.y) * mix(0.40, 0.08 + 0.42 * c.x * c.x, up_) * mix(1.0, 0.45, open_);
+            float stream = sin(2.0 * SH_TAU * e.y / 9.0 + 2.0 * sin(SH_TAU * e.x / 4.0 + 0.5 * mt) + 0.6 * mt);
+            body = mix(ink(0.40 + 0.05 * stream), ink(0.60), c.y) * mix(0.40, 0.08 + 0.42 * c.x * c.x, up_) * mix(1.0, 0.45, open_);
             body *= mix(1.0, 0.40 + 1.0 * tri(loc.x * 2.0 + 0.22 * tri(loc.y * 8.0 / SH_TAU + 0.5)), 0.8 * (1.0 - up_));
             line = c.z * up_ * min(gPleat, 1.6) * 0.8;
             gloss = 0.25;
-            trim = ink(hue + 0.36);
+            trim = ink(0.36);
         } else if (part > 2.5) {
-            body = mix(ink(hue + 0.04 + 0.05 * kind), ink(hue + 0.86), part - 3.0) * (0.65 + 0.35 * sin(SH_TAU * (loc.x + loc.y) + mt));
+            body = (kind < 0.5 ? mix(ink(0.46), ink(0.66), part - 3.0) * (1.0 - 0.18 * level) : mix(ink(0.04 + 0.05 * kind), ink(0.26), part - 3.0)) * (0.65 + 0.35 * sin(SH_TAU * (loc.x + loc.y) + mt));
             gloss = 0.5;
         } else {
-            body = mix(ink(hue + 0.02 + 0.05 * level), ink(hue + 0.12), 0.5 + 0.5 * sin(3.0 * loc.x));
+            body = mix(ink(0.02 + 0.05 * level), ink(0.12), 0.5 + 0.5 * sin(3.0 * loc.x));
             // Every other hoop is of the other metal.
-            if (kind > 2.5 && kind < 3.5 && part < 1.5) body = mix(ink(hue + 0.10), ink(hue + 0.90), mod(level, 2.0)) * 0.8;
-            if (part > 1.5) body = mix(ink(hue + 0.86), ink(hue + 0.96), 0.5 + 0.5 * sin(2.0 * loc.y + level)) * 0.95;
+            if (kind > 2.5 && kind < 3.5 && part < 1.5) body = mix(ink(0.10), ink(0.30), mod(level, 2.0)) * 0.8;
+            if (part > 1.5) body = mix(ink(0.26), ink(0.34), 0.5 + 0.5 * sin(2.0 * loc.y + level)) * 0.95;
             float gills = part > 1.5 && kind > 1.5 && kind < 2.5 ? sin(40.0 * loc.y) * smoothstep(0.10, 0.03, fine) : 0.0;
-            body = mix(body, ink(hue + 0.24), 0.6 * c.y * k1 * 2.0 * step(part, 1.5)) * mix(1.0, 0.24 + 0.72 * c.x, min(k1 * 1.6, 1.0)) * (1.0 + 0.4 * gills);
+            body = mix(body, ink(0.24), 0.6 * c.y * k1 * 2.0 * step(part, 1.5)) * mix(1.0, 0.24 + 0.72 * c.x, min(k1 * 1.6, 1.0)) * (1.0 + 0.4 * gills);
             line = c.z * k1 * 1.1;
             gloss = kind > 0.5 && kind < 1.5 ? 0.9 : 0.5;
         }
@@ -516,17 +550,17 @@ void main() {
         vec3 v = reflect(rd, nrm);
         float bands = 0.5 + 0.5 * sin(6.0 * v.y + 3.0 * sin(3.0 * v.x + 0.4 * mt) + 2.0 * v.z);
         float fres = pow(1.0 - ndv, 3.0) * mix(0.35, 1.0, crisp);
-        vec3 env = ink(hue + 0.40 + 0.22 * v.y) * mix(0.35, 0.10 + 0.9 * bands * bands, crisp);
+        vec3 env = ink(0.40 + 0.22 * v.y) * mix(0.35, 0.10 + 0.9 * bands * bands, crisp);
         col += env * (0.4 + 1.2 * k3) * gloss * (0.35 + 1.4 * fres) * mix(body, vec3(1.0), 0.35) * ao;
         col += vec3(1.0, 0.95, 0.86) * pow(max(dot(v, normalize(-rd + 0.6 * up - 0.3 * rt)), 0.0), 40.0) * gloss * (0.5 + 1.0 * hat * step(0.5, part)) * crisp;
         col += trim * line * (0.30 + 0.75 * hat) * ao;
-        col += body * (0.6 * who * pump + 0.9 * ringAt);
-        float haze = 1.0 - exp(-(0.0085 * hitT * hitT + 0.03 * hitT) * mix(1.0, 0.6, open_)) * (1.0 - 0.92 * smoothstep(9.0, 17.0, hitT));
+        col += body * (0.6 * who * pump + 0.65 * ringAt);
+        float haze = 1.0 - exp(-(0.0085 * hitT * hitT + 0.03 * hitT) * mix(1.0, 0.6, open_)) * (1.0 - 0.92 * smoothstep(mix(6.5, 5.0, open_), mix(12.5, 11.0, open_), hitT));
         col = mix(col, fogc * (1.0 + 0.6 * uBackLayer), haze);
         // The outer cages stand in the dusk.
         col *= 1.0 - 0.6 * open_ * smoothstep(1.3, 2.6, length(base.xy - axis(s)) * (1.0 - gWide * pow(sin(0.5 * SH_TAU * s), 2.0)));
     }
-    col += ink(hue + 0.05) * min(halo, 1.0) * (0.14 + 0.22 * hat) * (1.0 + 0.8 * uFrontLayer);
+    col += ink(0.05) * min(halo, 1.0) * (0.14 + 0.22 * hat) * (1.0 + 0.8 * uFrontLayer);
 
     col *= 0.6 + 0.4 * clamp(uIntensity, 0.0, 2.0);
     col = max(col, 0.0) * 1.5;

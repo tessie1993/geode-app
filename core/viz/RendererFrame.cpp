@@ -990,7 +990,7 @@ void Renderer::renderFrame(double timeSeconds, GLuint targetFbo) {
     if (compositeHook_) compositeHook_(frameFbo, width_, height_);
     if (frameFbo != targetFbo || blurRegion.active()) uiBlurPass_.draw(blurRegion, targetFbo, width_, height_, quadVao_.get());
     updatePcmWanted();
-    noteStillDrawn();
+    noteStillDrawn(blurRegion.active());
 }
 
 // How long every input must have stood the same before a frame is left undrawn: past the idle windows that free
@@ -1010,7 +1010,9 @@ bool Renderer::stillRepeats(const Scene& scene, const SceneParams& p, float wall
     const auto lookYaw = lookYaw_.load(std::memory_order_relaxed);
     const auto lookPitch = lookPitch_.load(std::memory_order_relaxed);
     const bool otherSame = stillDrawn_ && stillTouch_ == touchField_.points() && stillPose_ == camera_.pose() &&
-                           stillYaw_ == lookYaw && stillPitch_ == lookPitch;
+                           stillYaw_ == lookYaw && stillPitch_ == lookPitch &&
+                           stillMarch_ == marchScale_.load(std::memory_order_relaxed) &&
+                           stillPostFx_ == userPostFx_.load(std::memory_order_relaxed);
     const bool inputsSame = otherSame && std::memcmp(&stillSound_, &soundFrame_, sizeof soundFrame_) == 0;
     const bool quiet = inputsSame && frameStill_ && sceneStep_ == 0.0f && framePcmCount_ == 0 && heldScene_ == &scene && !sceneJustSwitched_ &&
                        scene.family() == SceneFamily::Shader && !requestedPending_ && stager_.idle() &&
@@ -1022,8 +1024,8 @@ bool Renderer::stillRepeats(const Scene& scene, const SceneParams& p, float wall
     stillSeconds_ = quiet ? stillSeconds_ + wallDt : 0.0f;
     // Clock control's freeze with "hold last frame": the scene clock stands at 0, so the picture is the one on the
     // window whatever the sound does, and nothing is drawn. Everything else that picture reads must still stand: no
-    // look, size or redraw owed (frameStill_), no new PCM, the same touch and camera.
-    const bool frozen = sceneClock_.holds() && otherSame && frameStill_ && framePcmCount_ == 0 &&
+    // look, size or redraw owed (frameStill_), no new PCM, the same touch, camera and quality, and no UI blur in it.
+    const bool frozen = sceneClock_.holds() && otherSame && !stillBlurred_ && frameStill_ && framePcmCount_ == 0 &&
                         heldScene_ == &scene && !sceneJustSwitched_ &&
                         !requestedPending_ && layerScene_ == nullptr && outgoingScene_ == nullptr &&
                         !uiBlurOn_.load(std::memory_order_relaxed) &&
@@ -1032,13 +1034,16 @@ bool Renderer::stillRepeats(const Scene& scene, const SceneParams& p, float wall
 }
 
 // After a frame that drew: what it saw, for the next frame to compare with.
-void Renderer::noteStillDrawn() {
+void Renderer::noteStillDrawn(bool blurred) {
     stillDrawn_ = true;
     stillSound_ = soundFrame_;
     stillTouch_ = touchField_.points();
     stillPose_ = camera_.pose();
     stillYaw_ = lookYaw_.load(std::memory_order_relaxed);
     stillPitch_ = lookPitch_.load(std::memory_order_relaxed);
+    stillMarch_ = marchScale_.load(std::memory_order_relaxed);
+    stillPostFx_ = userPostFx_.load(std::memory_order_relaxed);
+    stillBlurred_ = blurred;
 }
 
 // The PCM tail (PcmHandoff) is mixed down only while a built scene reads it, or a build is under way that soon will:

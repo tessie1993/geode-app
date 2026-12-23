@@ -139,6 +139,7 @@ void TransitionPrograms::forget() {
 UniformCache& TransitionPrograms::steady(UniformCache& full) {
     if (steady_.program() != 0) return steady_;
     if (steadyFailed_ || source_.empty()) return full;
+    if (compiling(kSteadyId)) return full;
     std::string error;
     bool placeholder = false;
     const GLuint program = build(kSteadyId, steadySource(source_), &error, &placeholder);
@@ -161,7 +162,7 @@ UniformCache& TransitionPrograms::programFor(const std::string& id) {
             return *lru_.back().second;
         }
     }
-    if (failed_.count(id) != 0) return base_;
+    if (failed_.count(id) != 0 || compiling(id)) return base_;
     const TransitionCatalog::Def* def = definition(id);
     if (!def) return base_;
     std::string error;
@@ -182,17 +183,18 @@ UniformCache& TransitionPrograms::programFor(const std::string& id) {
     return *lru_.back().second;
 }
 
+// Asked again only once the stager is idle: each ask for a program it has not finished queues another copy. Tested
+// before the source is put together, which would otherwise be copied and dropped on every frame of the wait.
+bool TransitionPrograms::compiling(const std::string& id) const {
+    return staged_ && pending_.count(id) != 0 && !stager_.idle();
+}
+
 GLuint TransitionPrograms::build(const std::string& id, const std::string& source, std::string* error,
                                  bool* placeholder) {
     *placeholder = false;
     if (!staged_) {
         const util::TraceSection section("geode.transitionCompile");
         return program::build(fadeVert_, source, cache_, error);
-    }
-    // Asked again only once the stager is idle: each ask for a program it has not finished queues another copy.
-    if (pending_.count(id) != 0 && !stager_.idle()) {
-        *placeholder = true;
-        return 0;
     }
     GLuint program = 0;
     bool deferred = false;

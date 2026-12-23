@@ -296,7 +296,7 @@ void main() {
     gInvert = (k5 < 0.5 ? 0.62 : 0.80) * (0.5 - k5);
     gBend = 0.95 * k2 * k2 * k2 + 0.35 * gFoldFlow;
     gBendAt = 0.5 * clocks.y;
-    gRough = 0.06 * gFoldChaos;
+    gRough = 0.14 * gFoldChaos;
     gCopies = uSpawn > 0.0 ? 2 : 1;
     gTwin = vec3(2.6 - 1.2 * uSpawn, 0.8, 0.6);
 

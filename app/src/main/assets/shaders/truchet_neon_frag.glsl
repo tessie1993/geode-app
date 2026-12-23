@@ -11,349 +11,524 @@ out vec4 fragColor;
 //#include lib_camera
 //#include lib_palette
 //#include lib_scene_grade
-//#include lib_truchet
+//#include lib_neon
 
-// Truchet Neon: a hall of neon tubing, flown through. The old style drew thin
-// neon lines on black; now the lines are real glass tubes lying on a black
-// glass floor, and a second tiling hangs from a black glass ceiling, so the
-// eye glides between two planes of glowing paths that run off into the fog.
+// Truchet Neon: three islands with endlessly wrinkled neon shores, whose pieces glide over each other and change places.
 //
-// Each floor (and ceiling) cell of NE_CELL world units holds Smith's quarter
-// tile, and each quarter arc is three concentric tubes (radius 1/3, 1/2 and
-// 2/3 of a cell about its corner), as before. Across an edge the middle tube
-// meets a middle tube, and the 1/3 tube meets the neighbour's 2/3 tube, so the
-// tubes fall into two families of paths that never touch: the middle ones
-// glow in one hue, the outer pair in another, and both drift slowly across
-// the hall. Each tube is a hot white-ish core with a halo of its family's
-// colour, gathered along the ray as it passes (the bloom is volumetric now,
-// so a tube near the eye has a wide halo and a far one a tight line). The
-// floor is wet black glass: it mirrors the tubing, which is most of what
-// reads as depth. No colour is keyed to the cell id (the family's rule): hue
-// comes from a smooth field of position.
+// FRACTAL: Rauzy's, out of the numbers 1, 1, 2, 4, 7, 13, 24, where each is the sum of the three before. Lay unit cubes on
+// a slanting plane whose slope is the growth of those numbers: seen along that slope their faces are a tiling by three
+// lozenges, and by a rule that never misses, faces gather into larger tiles of three kinds, those into larger ones, and
+// their outlines close in on a shore that is wrinkled at every size. Here it is read upward, from the lozenge under a
+// point to the great tile over it (raTile), in plain sums, so that every line drawn is a true border of some size.
+// THE ISLANDS: Rauzy's shape falls into three pieces, and each piece is the whole again, smaller by one, two and three
+// turns of the numbers. So there are three islands of three sizes, each of three pieces, cut from the same lozenges.
+// THE EXCHANGE: move each piece along its own edge of the cube and the three make the same island again in another order.
+// They do so on the bar, one passing over another.
 //
-// ---- camera ------------------------------------------------------------------
+// ---- audio ------------------------------------------------------------------
 //
-// camFly: the rig's path runs down +z between the planes; its glide, spiral,
-// orbit and hover all stay inside the hall's half-height NE_HALF (the spiral's
-// widest swing is 2 units, the orbit circles the origin, which is just another
-// spot on two endless planes). The eye's z is rebased by NE_ZWRAP = 64 world
-// units = 32 cells: the cell ids wrap mod 32 (even, so the checkerboard holds),
-// and every z term of the warp and the hue field has a period of 8, 16 or 32
-// cells, so the rebase and the rig's 8192 travel wrap never show.
+//   bar        the pieces of every island rise, glide across each other and change places
+//   bass       the islands rise and the light in the gaps wells up
+//   kick       a ring of light runs out over sea, cliffs and shores
+//   snare      the finest borders light up
+//   spectrum   the tiles: lows light the great borders, highs the small ones
+//   mids       brighten the streams that flow over the land
+//   build      islands and pieces draw apart, and the eye goes down among the cliffs, bar by bar
+//   drop       an endless shaft of gates cut to the same shores, folded by mirrors into a six-fold star
+//   section    another key of colour, another side to look from
 //
-// ---- audio -------------------------------------------------------------------
+// ---- the six knobs ----------------------------------------------------------
 //
-// Onsets (SND_ONSET_COUNT, SND_ONSET_ENV) swing a scattered third of the tiles a
-// quarter turn, as before, and a turning tile hops its tubes off the floor on
-// the way round, so the tubing re-routes in the air. Geometry only.
-// Mids (sndShaped(SND_MIDDLE)) widen the halo, as before. The bass
-// (SND_BASS_PRESENCE) breathes the tubes' thickness; it used to breathe the
-// tile scale, which a z-periodic world cannot do without a seam. The key
-// leans both hues. Brightness follows SND_LEVEL only; nothing flashes on a hit.
+//   PULSE    Beat       how high the pieces leap when they trade, and how far bass and kick move all
+//   TEXTURE  Wiring     only the great shores .. every border down to the lozenge
+//   FLOW     Twist      islands and gates turned one way .. the other
+//   TONE     Gas        turns the neon round the wheel
+//   BUILD    Doors      pieces shut tight .. far apart
+//   SPACE    Shaft      low islands on a near sea .. tall cliffs over a deep one
 //
-// ---- macros and knobs --------------------------------------------------------
+// Complexity (Morph) builds the terraces up, Warp and Turbulence set islands and gates swaying, Fractal lights the finest
+// borders, Spawn draws the pieces apart, Front layer lifts the first island or gate, Back layer the sea or the deep gates.
 //
-// Speed: uTime drifts the hues and bends. Complexity: uMorph used to shrink the
-// tiles; here it threads a third family of tubes between the others (radius
-// 5/12 and 7/12, which also meet each other across every edge) and slims all
-// of them. Chaos: uWarp / uTurbulence bend the plane before tiling, with
-// z-periodic bends; uTwist in view(). Energy: uIntensity scales the hop, the
-// halo's mid widening and the bass breathing. Colour: pal(), at full
-// saturation. Space: view() and the rig.
-// Knobs are offsets from 0.5, so off is the tuned look: k0 PULSE the hop,
-// k1 TEXTURE the floor's gloss and the tubes' girth, k2 FLOW the halo width, k3 TONE the hue,
-// k4 BUILD the far haze, k5 SPACE the hall's height.
-//
-// ---- why the distance estimate is safe ---------------------------------------
-//
-// Within a cell the tubes are exact: a tube is the planar distance to its arc
-// (min over both corners and every lane, so a ring from the far corner is
-// never missed) lifted into a circle of radius NE_R about the tube's height.
-// Neighbours' tubes meet ours at the edge midpoint lanes, square to the edge,
-// and a turning tile's arc ends can poke a few hundredths of a cell over the
-// edge, so below the highest any tube can reach (tubes plus the full hop) the
-// step is also clamped to the distance to the cell's border; above it the
-// height alone is a true bound. The plane is bent before tiling by a map whose
-// slope is at most 0.91 per axis; every distance is divided by its Lipschitz
-// bound (1 + that slope), and the bend's determinant stays above 0.2, so it
-// never folds. Only the nearer plane's tiling is evaluated; the far plane is
-// bounded by its slab height. A sphere around the eye is carved out of
-// everything, so the eye is never inside a tube.
+// Written from scratch from the Arnoux-Ito dual substitution; no code was taken from any published shader.
 
-#define NE_MAX_STEPS 96
-#define NE_REFL_STEPS 40
-#define NE_FAR 48.0
-#define NE_REFL_FAR 22.0
-/** World units per tile. */
-#define NE_CELL 2.0
-/** Cells along z before the ids repeat: 32 * NE_CELL = NE_ZWRAP. Even, so the parity holds. */
-#define NE_ZCELLS 32.0
-/** Rebase period of the eye's z; divides the rig's 8192. */
-#define NE_ZWRAP 64.0
-/** Half-height of the hall at rest: floor at -NE_HALF, ceiling at +NE_HALF. */
-#define NE_HALF 2.8
-/** Tube radius at rest, world units. */
-#define NE_R 0.07
-#define NE_BUBBLE 0.6
-#define NE_FOG 0.045
+#define RA_TAU 6.2831853
+#define RA_N 8        // turns from the lozenge up to the great tile, in the gates
+#define RA_MOST 12    // and in the greatest island
+#define RA_WALK 72
+#define RA_LAYERS 9   // at most; fewer when Detail is low
 
-// Per-pixel constants, set once in main().
-float gHalf;
-float gR;
-float gHopAmp;
-float gFadeIn;
-float gLip;
-float gHits;
-float gEnv;
-float gT;
-vec3 gEye;
+vec3 gInk[12];
+int gN = RA_N;
+vec2 gFine = vec2(1.4961827, 11.3463027);  // to the scale of the lozenges, for gN turns
+float gStep;        // height of the terrace, 0 .. 2.24, if the borders were not read
+float gLeave;       // how far along dir the lozenge ends
+vec2 gCell;
+vec2 gAt[RA_MOST + 1];
+int gKind[RA_MOST + 1];
+float gBorder[2];   // to the two nearest borders of the lozenge
+int gRank[2];       // and how great a tile each of them bounds
+
+vec3 raInk(float t) {
+    t = fract(t) * 12.0;
+    int i = int(t);
+    return mix(gInk[i % 12], gInk[(i + 1) % 12], t - float(i));
+}
+
+vec2 raMul(vec2 a, vec2 b) { return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x); }
+
+// The slope of the plane, the three cube edges as seen along it, and the turn-and-shrink of one size.
+const vec3 RA_V = vec3(1.0, 0.83928676, 0.54368901);
+const float RA_BETA = 1.83928676;
+const vec2 RA_ALPHA = vec2(-0.41964338, 0.60629073);
+const vec2 RA_E1 = vec2(1.0, 0.0);
+const vec2 RA_E2 = vec2(-1.41964338, 0.60629073);
+const vec2 RA_E3 = vec2(-0.77184451, -1.11514251);
+
+vec2 raEdge(int i) { return i == 1 ? RA_E1 : (i == 2 ? RA_E2 : RA_E3); }
 
 /**
- * What the field holds at a point (lib_truchet_field): the distance, the three lane families' own
- * distances (middle, outer, inner), the hue field there and the material (0 plane, 1 middle, 2 outer,
- * 3 inner tube).
+ * The tiles over the point q, from the lozenge up, in gAt and gKind; the greatest is the last. If want is above 0 the
+ * reading stops unless that tile is the middle piece of that kind. True if it was.
  */
-struct TruchetHit {
-    float d;
-    float dMid;
-    float dOut;
-    float dIn;
-    float fld;
-    float mat;
-};
-
-/** Push a palette colour to full saturation: gas in glass, not pastel. */
-vec3 neonize(vec3 c) {
-    float lo = min(c.r, min(c.g, c.b));
-    float hi = max(c.r, max(c.g, c.b));
-    return clamp((c - lo) / max(hi - lo, 1e-3), 0.0, 1.0);
-}
-
-/**
- * Chaos: lib_truchet's bend, rebuilt with z periods of 16 and 8 cells so it
- * survives the rebase. Both terms read the unbent point, so the Jacobian is
- * [[1, a], [b, 1]] with |a| <= 0.393 A + 0.785 B and |b| <= 0.29 A + 1.07 B
- * (at most 0.91 and 0.85 at the top of both sliders): Lipschitz 1 + max(a, b),
- * determinant 1 - ab > 0.2. Identity at default.
- */
-vec2 neonWarp(vec2 q, float t) {
-    float a = 0.8 * (2.0 * gTruchetIn.warp);
-    float b = 0.18 * (2.0 * gTruchetIn.chaos);
-    if (a + b <= 1e-4) return q;
-    vec2 o = q;
-    q.x += a * sin(o.y * (TRUCHET_TAU / 16.0) + t * 0.21) + b * sin(o.y * (TRUCHET_TAU / 8.0) - t * 0.37 + 2.1);
-    q.y += a * sin(o.x * 0.29 - t * 0.17 + 1.3) + b * sin(o.x * 1.07 + t * 0.33);
-    return q;
-}
-
-/** The hue field, about -1..1, cell units; z periods of 32 and 16 cells. */
-float neonField(vec2 q, float t) {
-    float a = sin(q.x * 0.23 + 1.7 * sin(q.y * (TRUCHET_TAU / 32.0) + t * 0.05) + t * 0.03);
-    float b = sin(q.y * (TRUCHET_TAU / 16.0) - q.x * 0.07 - t * 0.04 + 1.9);
-    return 0.5 * (a + b);
-}
-
-/** min over both corners of |l - r|: the planar distance to a lane of radius r, cell units. */
-float laneDist(float l1, float l2, float r) {
-    return min(abs(l1 - r), abs(l2 - r));
-}
-
-/**
- * The tubing of one plane. xz is the world point, yRel its height above that
- * plane, idOff an even shift of the cell ids so the ceiling rolls its own
- * tiles. Returns a bound on the distance to the nearest tube in .d, with each
- * family's own distance (dMid, dOut, dIn) for the halo and the hue field.
- */
-TruchetHit tubing(vec2 xz, float yRel, float idOff) {
-    TruchetHit h;
-    vec2 q = neonWarp(xz * (1.0 / NE_CELL), gT);
-    h.fld = neonField(q, gT);
-    vec2 cell = floor(q);
-    vec2 f0 = q - cell - 0.5;
-    vec2 id = vec2(cell.x + idOff, mod(cell.y, NE_ZCELLS));
-
-    vec3 roll = truchetRoll(id, gHits, gEnv, 3.0);
-    float bitOld = step(0.5, roll.x);
-    float bitNew = step(0.5, roll.y);
-    float bit = bitNew;
-    float hop = 0.0;
-    vec2 f = f0;
-    if (bitOld != bitNew && roll.z < 1.0) {
-        // A quarter turn maps one diagonal onto the other; the tile rises on
-        // the way round and is back down when it lands.
-        f = truchetRot(-roll.z * TRUCHET_PI * 0.5) * f0;
-        bit = bitOld;
-        hop = sin(TRUCHET_PI * roll.z);
+bool raTile(vec2 q, int want) {
+    const vec3 down = vec3(3.38297577, 1.83928676, 1.0);
+    vec2 Q0 = raMul(q, gFine);
+    vec2 Q = Q0;
+    vec2 near[2];
+    for (int j = 0; j < 3; j++) {
+        if (j > 0) Q = near[j - 1];
+        // Down the slope through the cubes to the first face of the plane.
+        vec3 X = vec3(0.38158008 * Q.x + 0.03740117 * Q.y, -0.33622812 * Q.x + 0.39664828 * Q.y, -0.18280353 * Q.x - 0.68109306 * Q.y);
+        vec3 x = floor(X);
+        vec3 tn = (x + 1.0 - X) / down;
+        float h = dot(x, RA_V);
+        int kind = 1;
+        float along = 0.0;
+        for (int k = 0; k < 6; k++) {
+            if (h > -1e-4) break;
+            vec3 s = tn.x < tn.y && tn.x < tn.z ? vec3(1.0, 0.0, 0.0) : (tn.y < tn.z ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0));
+            kind = s.x > 0.5 ? 1 : (s.y > 0.5 ? 2 : 3);
+            along = dot(s, tn);
+            x += s;
+            h += dot(s, RA_V);
+            tn += s / down;
+        }
+        vec2 c = x.x * RA_E1 + x.y * RA_E2 + x.z * RA_E3;
+        if (j == 0) {
+            vec3 at = X + along * down - x;
+            vec2 st = kind == 1 ? at.yz : (kind == 2 ? at.xz : at.xy);
+            vec2 a = kind == 1 ? RA_E2 : RA_E1;
+            vec2 b = kind == 3 ? RA_E2 : RA_E3;
+            float area = abs(a.x * b.y - a.y * b.x);
+            vec2 off = min(st, 1.0 - st);
+            gBorder[0] = off.x * area / length(b);
+            gBorder[1] = off.y * area / length(a);
+            near[0] = Q0 + a * (st.x < 0.5 ? -st.x - 0.02 : 1.02 - st.x);
+            near[1] = Q0 + b * (st.y < 0.5 ? -st.y - 0.02 : 1.02 - st.y);
+            gCell = st;
+            gAt[0] = c;
+            gKind[0] = kind;
+        }
+        int rank = j > 0 && kind == gKind[0] && dot(c - gAt[0], c - gAt[0]) < 0.01 ? 0 : -1;
+        for (int k = 1; k <= RA_MOST; k++) {
+            if (rank >= 0 || k > gN) break;
+            h *= RA_BETA;
+            c = raMul(c, RA_ALPHA);
+            if (kind < 3 && h > 0.999) {
+                h -= 1.0;
+                c.x -= 1.0;
+                kind++;
+            } else kind = 1;
+            if (j == 0) {
+                gAt[k] = c;
+                gKind[k] = kind;
+            } else if (kind == gKind[k] && dot(c - gAt[k], c - gAt[k]) < 0.01) rank = k;
+        }
+        if (j == 0) {
+            if (want > 0 && (kind != want || dot(c, c) > 0.01)) return false;
+        } else gRank[j - 1] = rank < 0 ? gN + 1 : rank;
     }
-    vec2 g = vec2(bit > 0.5 ? -f.x : f.x, f.y);
-    float l1 = length(vec2(0.5) - g);
-    float l2 = length(g + vec2(0.5));
+    return true;
+}
 
-    float pm = laneDist(l1, l2, 0.5) * NE_CELL;
-    float po = min(laneDist(l1, l2, 1.0 / 3.0), laneDist(l1, l2, 2.0 / 3.0)) * NE_CELL;
-    float yc = yRel - gR - gHopAmp * hop;
-    float inv = 1.0 / gLip;
-    h.dMid = (length(vec2(pm, yc)) - gR) * inv;
-    h.dOut = (length(vec2(po, yc)) - gR) * inv;
-    h.dIn = 1e3;
-    if (gFadeIn > 0.01) {
-        float pi = min(laneDist(l1, l2, 5.0 / 12.0), laneDist(l1, l2, 7.0 / 12.0)) * NE_CELL;
-        float ri = gR * gFadeIn;
-        h.dIn = (length(vec2(pi, yRel - ri - gHopAmp * hop)) - ri) * inv;
+/** The short reading, for walking along dir: is the great tile over q the middle piece want? Fills in gLeave and gStep. */
+bool raStep(vec2 q, vec2 dir, int want) {
+    const vec3 down = vec3(3.38297577, 1.83928676, 1.0);
+    vec2 Q = raMul(q, gFine);
+    vec3 X = vec3(0.38158008 * Q.x + 0.03740117 * Q.y, -0.33622812 * Q.x + 0.39664828 * Q.y, -0.18280353 * Q.x - 0.68109306 * Q.y);
+    vec3 x = floor(X);
+    vec3 tn = (x + 1.0 - X) / down;
+    vec3 s = vec3(1.0, 0.0, 0.0);
+    float h = dot(x, RA_V), along = 0.0;
+    for (int k = 0; k < 6; k++) {
+        if (h > -1e-4) break;
+        s = tn.x < tn.y && tn.x < tn.z ? vec3(1.0, 0.0, 0.0) : (tn.y < tn.z ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0));
+        along = dot(s, tn);
+        x += s;
+        h += dot(s, RA_V);
+        tn += s / down;
     }
-    float d = min(h.dMid, min(h.dOut, h.dIn));
-
-    // Neighbours may hold arcs this cell cannot see (a turning tile's ends,
-    // a hopping neighbour): below the highest any tube reaches, never step
-    // further than the cell's border.
-    vec2 af = abs(f0);
-    float toEdge = (0.5 - max(af.x, af.y)) * NE_CELL * inv;
-    float top = 2.0 * gR + gHopAmp;
-    h.d = min(d, max(toEdge + 0.03, yRel - top));
-    h.mat = 1.0;
-    return h;
+    vec3 at = X + along * down - x;
+    vec2 st = s.x > 0.5 ? at.yz : (s.y > 0.5 ? at.xz : at.xy);
+    vec2 a = s.x > 0.5 ? RA_E2 : RA_E1, b = s.z > 0.5 ? RA_E2 : RA_E3;
+    vec2 D = raMul(dir, gFine);
+    vec2 v = vec2(D.x * b.y - D.y * b.x, a.x * D.y - a.y * D.x) / (a.x * b.y - a.y * b.x);
+    v += vec2(abs(v.x) < 1e-6 ? 1e-6 : 0.0, abs(v.y) < 1e-6 ? 1e-6 : 0.0);
+    vec2 till = (step(0.0, v) - st) / v;
+    till += vec2(till.x < 1e-5 ? 1.0 : 0.0, till.y < 1e-5 ? 1.0 : 0.0) / abs(v);
+    gLeave = min(till.x, till.y);
+    vec2 c = x.x * RA_E1 + x.y * RA_E2 + x.z * RA_E3;
+    float kind = s.x + 2.0 * s.y + 3.0 * s.z;
+    gStep = 0.0;
+    for (int k = 1; k <= gN; k++) {
+        h *= RA_BETA;
+        c = vec2(c.x * RA_ALPHA.x - c.y * RA_ALPHA.y, c.x * RA_ALPHA.y + c.y * RA_ALPHA.x);
+        float up = kind < 2.5 && h > 0.999 ? 1.0 : 0.0;
+        h -= up;
+        c.x -= up;
+        kind = up * kind + 1.0;
+        if (k < gN - 1) gStep = 0.62 * gStep + 0.5 * (kind - 1.0);
+    }
+    return abs(kind - float(want)) < 0.5 && dot(c, c) < 0.01;
 }
 
-TruchetHit truchetMap(vec3 p) {
-    float yF = p.y + gHalf;
-    float yC = gHalf - p.y;
-    bool lower = p.y < 0.0;
-    TruchetHit h = tubing(p.xz, lower ? yF : yC, lower ? 0.0 : 1000.0);
-    float dT = h.d;
-    // The far plane's tubing lies wholly below its slab top.
-    float top = 2.0 * gR + gHopAmp;
-    dT = min(dT, (lower ? yC : yF) - top);
-    float dP = min(yF, yC);
-    float d = min(dT, dP);
-    h.mat = dP < dT ? 0.0 : (h.dMid <= h.dOut && h.dMid <= h.dIn ? 1.0 : (h.dOut <= h.dIn ? 2.0 : 3.0));
-    h.d = max(d, NE_BUBBLE - length(p - gEye));
-    return h;
+// Middle and reach of the three pieces, and the middle of the whole.
+const vec3 RA_LIE[3] = vec3[3](vec3(-0.155, 0.145, 0.99), vec3(1.060, -0.170, 0.73), vec3(0.745, 0.700, 0.56));
+// The scale of the lozenges for 12, 11, 10, 9 and 8 turns.
+const vec2 RA_FINE[5] = vec2[5](vec2(21.499665, -32.198379), vec2(10.499387, 26.546884), vec2(-20.501128, -4.774543), vec2(11.497924, -10.426038), vec2(1.496183, 11.346303));
+const vec2 RA_HEART = vec2(0.343, 0.136);
+const vec2 RA_HOME[3] = vec2[3](vec2(-0.95, -0.25), vec2(0.88, 0.58), vec2(0.52, -1.02));
+
+/** Dim streams that flow over land and sea: x where, y how bright. */
+vec2 raStream(vec2 p, float clock) {
+    vec2 w = p * 1.7;
+    for (int i = 0; i < 3; i++) w += 0.55 * sin(w.yx * (1.5 + 0.45 * float(i)) + vec2(0.0, 2.1) + (i == 1 ? -0.33 : 0.42) * clock);
+    float e = 0.5 + 0.5 * sin(4.0 * w.x + 2.5 * w.y);
+    return vec2(0.10 * (w.x + w.y), e * e * e);
 }
 
-//#include lib_truchet_field
+/** The three islands, seen from above. */
+vec3 raIslands(vec2 uv, float focal, float pulse, float kick, float snare, float hat, float bass, float mids, float live, float tight, float barsIn, float into) {
+    float k1 = clamp(uKnob[1], 0.0, 1.0), k2 = clamp(uKnob[2], 0.0, 1.0), k4 = clamp(uKnob[4], 0.0, 1.0), k5 = clamp(uKnob[5], 0.0, 1.0);
+    vec3 clock = uSoundTimeSped;
+    float sect = SND_SECTION_GLIDE;
+    // The eye goes round them, leaning in and out.
+    float side = 0.8 * sect + 0.10 * clock.x + 0.9 * sin(RA_TAU * 43.0 / 600.0 * barsIn);
+    float low = 0.46 + 0.21 * sin(RA_TAU * 89.0 / 600.0 * barsIn + 0.6) + 0.02 * tight;
+    float dist = mix(2.60 + 0.40 * sin(RA_TAU * 61.0 / 600.0 * barsIn + 2.0), 1.75, tight) * (1.0 - 0.15 * uCamDolly);
+    vec3 fw = -vec3(sin(low) * vec2(cos(side), sin(side)), cos(low));
+    vec3 rt = vec3(-sin(side), cos(side), 0.0);
+    vec3 up = cross(rt, fw);
+    vec3 aim = vec3(0.35 * vec2(sin(0.23 * clock.y), cos(0.19 * clock.y)) + vec2(0.15 * uCamPos.x, 0.0), 0.05);
+    vec3 ro = aim - fw * dist;
+    vec3 rd = normalize(mat3(rt, up, fw) * (uCamBasis * vec3(uv, focal)));
+    rd.z = min(rd.z, -0.02);
+    float px = 1.3 / (uResolution.y * max(focal, 0.2));
+
+    float even = mod(floor(barsIn + 1e-4 - into) + 0.5, 2.0) < 1.0 ? into : 1.0 - into;
+    float part = mix(0.0, 0.62, k4 * (0.35 + 0.65 * k4)) + 0.22 * tight + 0.35 * clamp(uSpawn, 0.0, 1.0);
+    float sea = -mix(0.35, 1.75, k5) + 0.4 * uBackLayer;
+    float hill = 0.115 * (0.7 + 1.2 * neonForm());
+    // Where each of the nine pieces is: a mover for the ground plane, and its height.
+    vec4 turn[3];
+    vec2 shift[9];
+    float rise[9];
+    float size[3];
+    for (int i = 0; i < 3; i++) {
+        float x = float(i);
+        size[i] = i == 0 ? 1.0 : (i == 1 ? 0.7373527 : 0.5436890);
+        float an = 2.17623 * x + (i == 1 ? -1.0 : 1.0) * (0.07 * clock.x + 2.6 * (k2 - 0.5)) + 0.25 * neonFlow() * sin(0.5 * clock.y + x);
+        vec2 at = RA_HOME[i] * (1.02 + 0.45 * part) + 0.07 * vec2(sin(0.31 * clock.x + 2.0 * x), cos(0.27 * clock.x + 1.3 * x)) * (1.0 + 2.0 * neonFlow());
+        turn[i] = vec4(at, cos(an), sin(an));
+        float go = i == 1 ? 1.0 - even : even;
+        float base = 0.16 * sin(RA_TAU * 77.0 / 600.0 * barsIn + 2.1 * x) + 0.16 * pulse * (bass - 0.4) * (1.0 - 0.25 * x) + (i == 0 ? 0.5 * uFrontLayer : 0.0) + 0.10 * tight * (x - 1.0);
+        for (int m = 0; m < 3; m++) {
+            vec2 edge = raEdge(m + 1);
+            vec2 lie = RA_LIE[m].xy + go * edge - RA_HEART;
+            shift[3 * i + m] = go * edge - RA_HEART + 0.55 * part * lie;
+            rise[3 * i + m] = base + 0.20 * pulse * float(m) * size[i] * sin(3.14159 * go) + 0.05 * neonChaos() * sin(1.7 * clock.y + 2.0 * float(m) + x);
+        }
+    }
+
+    // Between which two lengths of the ray each piece can be met at all.
+    vec2 span[9];
+    for (int c = 0; c < 9; c++) {
+        int i = c / 3;
+        int m = c - 3 * i;
+        vec2 cs = turn[i].zw;
+        vec2 l = shift[c] + RA_LIE[m].xy;
+        l = ro.xy - turn[i].xy - size[i] * vec2(cs.x * l.x - cs.y * l.y, cs.y * l.x + cs.x * l.y);
+        float a = dot(rd.xy, rd.xy) + 1e-6, b = dot(l, rd.xy), reach = RA_LIE[m].z * size[i];
+        float e = b * b - a * (dot(l, l) - reach * reach);
+        float cap = (ro.z - rise[c] - 2.24 * hill * size[i]) / -rd.z;
+        span[c] = e < 0.0 ? vec2(0.0, -1.0) : vec2(max((-b - sqrt(e)) / a, cap), (-b + sqrt(e)) / a);
+    }
+    // On a coarse screen the lozenges stop a turn or two earlier, where they would be smaller than two dots.
+    float dot_ = 2.0 * px * dist;
+    int most = dot_ < 0.0258287 ? RA_MOST : (dot_ < 0.0350290 ? RA_MOST - 1 : RA_MOST - 2);
+    // Each piece is walked by itself, lozenge by lozenge, no further than the nearest hit so far; then what was hit is read
+    // again with its borders.
+    int who = -1, g = 0;
+    bool wall = false, last = false;
+    float bottom = (sea - ro.z) / rd.z;
+    float hit = bottom, top = 0.0, near = 9.0;
+    float t = max(span[0].x, 0.05);
+    vec2 q = vec2(0.0), dq = vec2(0.0);
+    int walk = clamp(int(uSteps * 0.75), 40, RA_WALK);
+    for (int n = min(int(uLife), 0); n <= RA_WALK; n++) {
+        while (g < 9 && t >= min(span[g].y, hit)) {
+            g++;
+            if (g < 9) t = max(span[g].x, 0.05);
+        }
+        last = g > 8 || n >= walk;
+        int which = last ? who : g;
+        int i = max(which, 0) / 3;
+        if (last) t = hit;
+        vec3 at = ro + rd * t;
+        if (which < 0) {
+            // The sea is one more tiling, of greater lozenges.
+            gN = RA_N;
+            gFine = vec2(1.4961827, 11.3463027);
+            q = at.xy / 2.6 + 0.02 * vec2(clock.x, clock.y);
+            dq = rd.xy / 2.6;
+        } else {
+            gN = most - i;
+            gFine = RA_FINE[RA_MOST - gN];
+            vec2 cs = turn[i].zw;
+            vec2 l = at.xy - turn[i].xy;
+            q = vec2(cs.x * l.x + cs.y * l.y, cs.x * l.y - cs.y * l.x) / size[i] - shift[which];
+            dq = vec2(cs.x * rd.x + cs.y * rd.y, cs.x * rd.y - cs.y * rd.x) / size[i];
+        }
+        if (last) break;
+        bool in_ = raStep(q, dq, which - 3 * i + 1);
+        if (in_) {
+            // Terraces by the kinds of the larger tiles.
+            float high = rise[g] + hill * size[i] * gStep;
+            float down = (high - at.z) / rd.z;
+            if (down < gLeave && t + max(down, 0.0) < hit) {
+                hit = t + max(down, 0.0);
+                who = g;
+                top = high;
+                wall = high - at.z > 0.004;
+                t = 1e6;
+                continue;
+            }
+        }
+        t += gLeave + 4e-4;
+    }
+    raTile(q, who < 0 ? 0 : who - 3 * (who / 3) + 1);
+    vec3 p = ro + rd * hit;
+
+    // The light in the gaps.
+    vec2 stream = raStream(p.xy + (who < 0 ? 0.0 : 0.4 * float(who)), clock.x);
+    float key = who < 0 ? 0.10 : 0.94 + 0.09 * float(who / 3) + 0.13 * float(who - 3 * (who / 3));
+    vec3 well = raInk(0.66 + 0.5 * stream.x) * (0.55 + 0.9 * bass);
+    float r = length(p.xy) - 4.5 * (1.0 - kick);
+    float ring = pulse * kick * exp(-7.0 * r * r);
+    float lozenge = who < 0 ? 2.6 * 0.087378 : (most == RA_MOST ? 0.0258287 : (most == RA_MOST - 1 ? 0.0350290 : 0.0475065));
+    float fine = px * t;
+    vec3 line = vec3(0.0);
+    float shore = 0.0;
+    for (int e = 0; e < 2; e++) {
+        float rank = float(gRank[e]) - float(gN);
+        float d = gBorder[e] * lozenge;
+        float w = (who < 0 ? 0.012 : 0.0085) * exp2(0.42 * rank);
+        float show = rank > 0.5 ? 1.0 : smoothstep(0.0, 1.0, rank + 1.0 + 9.0 * k1 + 3.0 * uFractal) * exp2(0.42 * rank);
+        show = max(show, 0.55 * snare * step(-9.5, rank));
+        float lamp = sndSpectrum(clamp(0.08 - 0.07 * rank, 0.03, 0.8)) * live;
+        float g = smoothstep(w + fine, max(w - fine, 0.0), d) * min(1.0, 1.4 * w / fine + 0.15) + 0.35 * exp(-d / (2.5 * w + fine));
+        line = max(line, (raInk((who < 0 ? 0.70 : key + 0.55) + 0.03 * rank) + (rank > 0.5 ? 0.35 : 0.0)) * g * show * (0.35 + 1.0 * lamp));
+        if (rank > 0.5) shore = max(shore, exp(-d / 0.02));
+    }
+    vec3 c;
+    if (who < 0) {
+        // Sea: dark glass over the light, brightest close to the cliffs.
+        for (int i = 0; i < 9; i++) {
+            vec4 u = turn[i / 3];
+            vec2 l = p.xy - u.xy;
+            vec2 at = vec2(u.z * l.x + u.w * l.y, u.z * l.y - u.w * l.x) / size[i / 3] - shift[i];
+            int m = i % 3;
+            near = min(near, (length(at - RA_LIE[m].xy) - 0.8 * RA_LIE[m].z) * size[i / 3]);
+        }
+        float at = exp(-2.8 * max(near, 0.0));
+        float face = gKind[0] == 1 ? 1.0 : (gKind[0] == 2 ? 0.7 : 0.45);
+        c = well * (0.03 + 0.95 * at) * face * (0.25 + 0.9 * stream.y);
+        c += raInk(0.12 + stream.x) * 0.16 * face * (0.25 + stream.y * stream.y * 1.5) * (gKind[4] == 1 ? 1.0 : 0.5);
+        c += line * (0.45 + 0.8 * at + 2.0 * ring);
+    } else {
+        vec3 own = raInk(key + 0.05 * float(gKind[gN - 3]));
+        float under = max(top - p.z, 0.0);
+        if (wall) {
+            // Cliffs in layers, lit from below by the gap and from above by their own shore.
+            vec2 off = min(gCell, 1.0 - gCell);
+            int k = gKind[0];
+            vec2 a = raEdge(k == 1 ? 2 : 1), b = raEdge(k == 3 ? 2 : 3);
+            vec2 along = off.x < off.y ? b : a;
+            float lit = abs(dot(normalize(along), normalize(raMul(dq, gFine))));
+            float layer = 0.55 + 0.45 * sin(46.0 * under + 5.0 * stream.x);
+            c = well * (0.12 + 1.25 * exp(-1.9 * (p.z - sea))) * (0.35 + 0.65 * (1.0 - lit)) * (0.4 + 0.6 * layer);
+            c += own * 0.10 * layer * (1.2 - lit);
+            c += raInk(key + 0.55) * exp(-26.0 * under) * (0.7 + ring);
+            c += raInk(key + 0.2) * 1.4 * ring * layer;
+        } else {
+            vec2 dome = raMul(q, gFine);
+            for (int k = 0; k < 6; k++) dome = raMul(dome, RA_ALPHA);
+            dome -= gAt[6];
+            float sun = clamp(0.5 + 0.40 * dot(dome, vec2(0.6, 0.8)), 0.0, 1.2);
+            float face = (gKind[0] == 1 ? 1.0 : (gKind[0] == 2 ? 0.72 : 0.5)) * (gKind[3] == 1 ? 1.0 : (gKind[3] == 2 ? 0.8 : 0.62));
+            float tall = (top - rise[who]) / (hill * 1.6);
+            c = own * (0.05 + 0.62 * sun * sun) * face * (0.45 + 0.75 * tall);
+            c += raInk(key + 0.20 + stream.x) * stream.y * (0.12 + 0.30 * mids) * (0.5 + 0.5 * face);
+            c += raInk(key + 0.55) * shore * 0.35;
+            c += line * (0.9 + 0.5 * hat + 1.8 * ring) + own * 0.35 * ring;
+        }
+    }
+    vec3 haze = raInk(0.70 + 0.1 * uv.x) * (0.06 + 0.10 * bass + 0.12 * stream.y);
+    return mix(haze, c, exp(-0.006 * hit * hit * hit));
+}
 
 void main() {
-    vec2 uv = view();
-    truchetSetup();
-    vec3 ro;
-    vec3 rd;
-    camFly(uv, ro, rd);
-    // Every z term repeats within 64 world units (see the header), so this
-    // shift is exact and invisible; without it a highp z far down the 8192
-    // travel keeps too little fraction for the tubes' thin halos.
-    ro.z = mod(ro.z, NE_ZWRAP);
-    // Grow and layers (lib_grow) measure from the eye in the frame the world is read in.
-    growEye(ro);
-    gEye = ro;
+    vec2 uv = growBirths2(view());
+    float k0 = clamp(uKnob[0], 0.0, 1.0), k1 = clamp(uKnob[1], 0.0, 1.0), k2 = clamp(uKnob[2], 0.0, 1.0);
+    float k3 = clamp(uKnob[3], 0.0, 1.0), k4 = clamp(uKnob[4], 0.0, 1.0), k5 = clamp(uKnob[5], 0.0, 1.0);
+    float live = 1.0 - neonQuiet();
+    float kick = min(neonKick(), 1.0) * live;
+    float snare = min(sndShaped(clamp(SND_SNARE_ENV, 0.0, 1.0)), 1.0) * live;
+    float hat = min(neonSparkle(), 1.0) * live;
+    float bass = clamp(sndLevel(SND_BASS_ATT), 0.0, 1.2);
+    float mids = clamp(sndLevel(SND_MID_ATT), 0.0, 1.2);
+    vec3 clock = uSoundTimeSped;
+    float into = smoothstep(0.0, 0.9, clamp(SND_BAR_PHASE, 0.0, 1.0));
+    float barsIn = mod(SND_BAR_COUNT, 600.0) + into;
+    float climb = SND_CLIMB;
+    float tight = 1.0 - exp(-0.45 * climb);
+    float drop = SND_IN_DROP;
+    float sect = SND_SECTION_GLIDE;
+    float pulse = 2.0 * k0;
 
-    float e = truchetEnergy();
-    float morph = gTruchetIn.detail;
-    float swell = clamp(SND_LEVEL, 0.0, 1.5);
-    float mids = clamp(sndShaped(SND_MIDDLE), 0.0, 1.2) * e;
-    float bass = clamp(SND_BASS_PRESENCE, 0.0, 1.5);
-
-    gT = truchetTime();
-    gHits = floor(SND_ONSET_COUNT);
-    gEnv = SND_ONSET_ENV;
-    gHalf = NE_HALF + 1.2 * (gTruchetIn.space - 0.5);
-    // TEXTURE the tubes' girth (the shell's texture input, a quarter either way); the bass swells them on top.
-    gR = truchetAt(gTruchetIn.texture, NE_R, 0.25) * (1.0 + 0.35 * bass * e) * (1.0 - 0.25 * morph);
-    gHopAmp = clamp(0.35 * e * (1.0 + 2.0 * (gTruchetIn.pulse - 0.5)), 0.0, 0.8);
-    gFadeIn = smoothstep(0.15, 0.85, morph);
-    float wa = 0.8 * (2.0 * gTruchetIn.warp);
-    float wb = 0.18 * (2.0 * gTruchetIn.chaos);
-    gLip = 1.0 + max(0.393 * wa + 0.785 * wb, 0.29 * wa + 1.07 * wb);
-
-    // Halo falloff per world unit: the mids widen it, FLOW widens it more.
-    float kG = (7.0 - 3.0 * mids) * (1.0 - 0.6 * (gTruchetIn.flow - 0.5));
-
-    // ---- primary march, gathering the tubes' halo on the way --------------
-    float t = 0.05;
-    float hitT = -1.0;
-    float hitMat = 0.0;
-    vec3 glow = vec3(0.0);  // mid, outer, inner families
-    float fs = 0.0;
-    float ws = 0.0;
-    for (int i = 0; i < NE_MAX_STEPS; i++) {
-        // uSteps is the user's Detail; this loop's own bound is the constant.
-        if (float(i) >= uSteps) break;
-        vec3 p = ro + rd * t;
-        TruchetHit at = truchetField(p);
-        float d = at.d;
-        float w = clamp(d, 0.02, 0.5) * exp(-t * NE_FOG);
-        vec3 h = vec3(exp(-kG * max(at.dMid, 0.0)), exp(-kG * max(at.dOut, 0.0)), exp(-kG * max(at.dIn, 0.0))) * w;
-        glow += h;
-        float hs = h.x + h.y + h.z;
-        fs += at.fld * hs;
-        ws += hs;
-        if (d < 0.0015 + 0.0008 * t) {
-            hitT = t;
-            hitMat = at.mat;
-            break;
-        }
-        t += d * 0.9;
-        if (t > NE_FAR) break;
+    float tone = 0.62 * (k3 - 0.5) + 0.20 + 0.21 * sect - 0.05 * climb + 0.006 * clock.y + 0.08 * SND_CHORD_HUE + 0.50 * drop - 0.33 * (1.0 - drop);
+    for (int i = 0; i < 12; i++) {
+        float x = float(i) / 12.0;
+        float t = tone + 0.15 * sin(RA_TAU * x) + 0.45 * smoothstep(0.35, 0.50, x) * smoothstep(0.92, 0.76, x);
+        vec3 c = 0.5 + 0.5 * cos(RA_TAU * (vec3(0.0, 0.33, 0.67) + t));
+        gInk[i] = neonPal(mix(c, c * c * 1.35, 0.7), t);
     }
 
-    float hue = 0.05 * sin(gT * 0.017) + 0.12 * uKeyStrength * sin(TRUCHET_TAU * uKeyHue)
-              + 0.25 * (gTruchetIn.tone - 0.5);
-    float fAvg = 0.12 * fs / max(ws, 1e-4);
-    vec3 cMid = neonize(pal(hue + 0.15 + fAvg));
-    vec3 cOut = neonize(pal(hue + 0.62 + fAvg));
-    vec3 cIn = neonize(pal(hue + 0.38 + fAvg));
-    vec3 haze = mix(cMid, cOut, 0.5) * (0.018 + 0.03 * (gTruchetIn.build - 0.5));
-
-    vec3 col = haze;
-    if (hitT > 0.0) {
-        vec3 p = ro + rd * hitT;
-        vec3 surf;
-        if (hitMat > 0.5) {
-            // A tube: emissive glass, white-hot where it faces the eye.
-            vec3 n = truchetNormal(p, max(0.0015, 0.001 * hitT));
-            TruchetHit hit = truchetField(p);
-            float fl = 0.12 * hit.fld;
-            vec3 c = hitMat < 1.5 ? neonize(pal(hue + 0.15 + fl))
-                   : (hitMat < 2.5 ? neonize(pal(hue + 0.62 + fl)) : neonize(pal(hue + 0.38 + fl)));
-            float facing = clamp(dot(n, -rd), 0.0, 1.0);
-            surf = c * (0.30 + 0.45 * facing) + mix(c, vec3(1.0), 0.65) * pow(facing, 3.0) * 0.85;
-        } else {
-            // Wet black glass: a short second march gathers what it mirrors.
-            vec3 n = vec3(0.0, p.y < 0.0 ? 1.0 : -1.0, 0.0);
-            vec3 rr = reflect(rd, n);
-            vec3 ro2 = p + n * 0.02;
-            float t2 = 0.03;
-            vec3 rg = vec3(0.0);
-            vec3 rhit = vec3(0.0);
-            float rBudget = uSteps * 0.45;
-            for (int j = 0; j < NE_REFL_STEPS; j++) {
-                if (float(j) >= rBudget) break;
-                vec3 q = ro2 + rr * t2;
-                TruchetHit rat = truchetField(q);
-                float d = rat.d;
-                float w = clamp(d, 0.02, 0.5) * exp(-t2 * NE_FOG * 1.5);
-                rg += vec3(exp(-kG * max(rat.dMid, 0.0)), exp(-kG * max(rat.dOut, 0.0)), exp(-kG * max(rat.dIn, 0.0))) * w;
-                if (d < 0.002 + 0.001 * t2) {
-                    if (rat.mat > 0.5) {
-                        vec3 c = rat.mat < 1.5 ? cMid : (rat.mat < 2.5 ? cOut : cIn);
-                        rhit = mix(c, vec3(1.0), 0.4) * 0.7 * exp(-t2 * NE_FOG * 1.5);
-                    }
-                    break;
-                }
-                t2 += d * 0.9;
-                if (t2 > NE_REFL_FAR) break;
-            }
-            float fres = pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 4.0);
-            float gloss = clamp(1.0 + 1.4 * (gTruchetIn.texture - 0.5), 0.2, 1.8);
-            vec3 refl = rhit + (cMid * rg.x + cOut * rg.y + cIn * rg.z * gFadeIn) * 0.6;
-            surf = pal(hue + 0.55) * 0.012 + refl * (0.18 + 0.55 * fres) * gloss;
-        }
-        col = mix(haze, surf, exp(-hitT * NE_FOG));
+    float narrow = clamp(uSceneView.x, 0.42, 1.0);
+    float focal = uCamFocal * mix(0.85, 0.62, drop) * mix(0.8, 1.0, narrow);
+    // The drop's mirrors arrive as a ring that runs out from the middle.
+    float rr = length(uv);
+    float mirror = 3.2 * drop;
+    if (mirror > rr) {
+        float an = atan(uv.y, uv.x) + 0.10 * clock.x;
+        an = abs(mod(an, RA_TAU / 6.0) - RA_TAU / 12.0) - 0.05 * clock.y;
+        uv = rr * vec2(cos(an), sin(an));
     }
+    if (mirror <= rr) {
+        vec3 land = raIslands(uv, uCamFocal * 1.05 * mix(0.8, 1.0, narrow), pulse, kick, snare, hat, bass, mids, live, tight, barsIn, into);
+        land += raInk(0.4) * exp(-30.0 * abs(mirror - rr)) * drop * (1.0 - drop) * 4.0;
+        land *= 1.3 - 0.2 * smoothstep(0.7, 2.0, rr);
+        land /= 1.0 + 0.40 * max(land.r, max(land.g, land.b));
+        fragColor = vec4(neonFinish(land, 1.75 * neonGlow()), 1.0);
+        return;
+    }
+    float lean = mix(0.55, 0.10, max(drop, 0.5 * tight));
+    vec2 tilt = lean * vec2(sin(RA_TAU * 71.0 / 600.0 * barsIn + 1.9 * sect), cos(RA_TAU * 53.0 / 600.0 * barsIn + 0.7 * sect + 0.1 * clock.x));
+    vec3 rd = normalize(uCamBasis * vec3(uv, focal));
+    rd = normalize(rd + vec3(tilt, 0.0) * 0.9);
+    float px = 1.3 / (uResolution.y * max(focal, 0.2));
 
-    // The halo, already fogged step by step.
-    col += (cMid * glow.x + cOut * glow.y + cIn * glow.z * gFadeIn) * 0.6;
-
-    col *= 0.85 + 0.12 * swell;
-    col *= 0.75 + 0.25 * (1.0 - smoothstep(0.3, 2.2, length(uv)));
-    fragColor = vec4(grade(col), 1.0);
+    float gone = 0.42 * clock.x + 0.20 * clock.y;
+    float part = fract(gone);
+    float first = floor(gone);
+    float apart = mix(mix(0.25, 0.62, k5) * (1.0 + 0.5 * tight), mix(0.8, 1.7, k5), drop);
+    float shrink = mix(0.17 + 0.20 * sin(RA_TAU * 97.0 / 600.0 * barsIn + 2.2), 0.0, smoothstep(0.0, 1.0, drop));
+    float beat = mod(SND_BEAT_COUNT, 600.0) + clamp(SND_BEAT_PHASE, 0.0, 1.0);
+    vec2 eye = -tilt * mix(1.0, 0.6, drop) + 0.12 * vec2(sin(0.31 * clock.y), cos(0.27 * clock.y));
+    vec3 sum = vec3(0.0);
+    float open = 1.0;
+    float bend = 0.22 * neonFlow() + 0.20 * neonForm();
+    int gates = clamp(int(uSteps * 0.1), 6, RA_LAYERS);
+    for (int l = min(int(uLife), 0); l < gates; l++) {
+        float far = float(l) + 1.0 - part;
+        float id = first + float(l);
+        float z = apart * far + 0.25;
+        z *= 1.0 + 0.25 * (l < 2 ? -uFrontLayer : uBackLayer) * far / float(gates);
+        vec2 p = eye + rd.xy / rd.z * z;
+        float size = 1.15 * exp(-shrink * far) * (1.0 + 0.06 * pulse * (bass - 0.4)) ;
+        p += bend * sin(p.yx * 2.3 + vec2(0.0, 1.7) + 0.4 * clock.x + far) + 0.08 * neonChaos() * sin(p.yx * 9.0 + 2.0 * clock.y);
+        // Each gate stands turned by the one turn of the numbers, so in the pit each island is a piece of the one round it.
+        float an = 2.17623 * id + (1.6 * (k2 - 0.5) + 0.07 * (mids - 0.4)) * far * 0.5 + 0.06 * clock.x;
+        p = mat2(cos(an), -sin(an), sin(an), cos(an)) * p / size;
+        float scale = z / size;
+        // How far the three pieces have gone along their edges: 0 and 1 are shut, beyond that the gate is open.
+        float turnOf = 0.5 * (beat + id);
+        float ease = floor(turnOf) + smoothstep(0.1, 1.0, fract(turnOf));
+        float swap = 0.5 - 0.5 * cos(RA_TAU * 0.5 * ease);
+        float wide = mix(0.45, 2.35, k4) + 0.5 * tight + 1.1 * clamp(uSpawn, 0.0, 1.0);
+        float go = 1.0 + wide * smoothstep(4.0, 0.3, far) + 0.45 * pulse * swap * smoothstep(0.5, 3.0, far);
+        float here = smoothstep(0.03, 0.30, far) * smoothstep(float(gates), float(gates) - 1.5, far);
+        if (dot(p, p) > 900.0) continue;
+        bool plate = false;
+        int piece = 0;
+        for (int m = 1; m < 5; m++) {
+            int i = m < 4 ? m : 0;
+            if (m < 4 && dot(p - go * raEdge(m), p - go * raEdge(m)) > 2.8) continue;
+            if (raTile(p - (m < 4 ? go * raEdge(m) : vec2(0.0)), i)) { plate = true; piece = i; break; }
+        }
+        if (!plate) continue;
+        int top = gKind[RA_N];
+        bool middle = dot(gAt[RA_N], gAt[RA_N]) < 0.01;
+        // Solid sheet, or a window in it.
+        float body = piece > 0 ? 1.0 : (middle ? 0.0 : (top == 1 ? 1.0 : 1.0 - clamp(max(top == 3 ? max(drop, uSpawn) : 0.0, 4.0 * k4 - 2.6), 0.0, 1.0)));
+        vec3 line = vec3(0.0);
+        float fine = px * scale;
+        float unit = 0.08739;
+        for (int e = 0; e < 2; e++) {
+            float rank = float(gRank[e]);
+            float w = 0.0030 * exp2(0.36 * rank);
+            w = min(w, (1.0 + 0.45 * rank) * 1.4 * fine);
+            float d = gBorder[e] * unit;
+            float show = rank > float(RA_N) - 0.5 ? 1.0 : smoothstep(0.0, 1.0, rank - (7.0 - 8.0 * k1 - 3.0 * uFractal)) * mix(pow(rank / float(RA_N), 2.8), 1.0, 0.04 + 0.5 * max(k1 - 0.5, 0.0) + 0.4 * clamp(uFractal, 0.0, 1.0));
+            float lamp = sndSpectrum(clamp(0.72 - 0.08 * rank, 0.03, 0.8)) * live;
+            // A tube: hot in the core, its gas around it.
+            float core = smoothstep(0.55 * w + fine, max(0.55 * w - fine, 0.0), d);
+            float g = 0.75 * smoothstep(1.3 * w + fine, 0.4 * w, d) + 0.40 * exp(-d / (3.0 * w + fine));
+            line = max(line, (raInk(0.05 * rank + 0.13 * id) * g + (0.25 + 0.05 * rank) * core * vec3(1.0, 0.93, 0.88)) * show * (0.35 + 1.05 * lamp + (rank < 3.5 ? 0.55 * snare : 0.0)) * min(1.0, w / fine + 0.15) * (middle && piece == 0 && gRank[e] <= RA_N ? 0.0 : 1.0));
+        }
+        // The lozenges are the faces of cubes, lit from one side; tiles of a middle size are domed.
+        float face = gKind[0] == 1 ? 1.0 : (gKind[0] == 2 ? 0.55 : 0.25);
+        vec2 dome = raMul(p, gFine);
+        for (int k = 0; k < 4; k++) dome = raMul(dome, RA_ALPHA);
+        dome -= gAt[4];
+        float sun = 0.5 + 0.38 * dot(dome, vec2(0.6, 0.8));
+        vec3 glass = raInk(0.13 * id + 0.40 + 0.17 * float(gKind[4]) + 0.10 * sun) * (gKind[5] == 1 ? 0.5 : 1.15) * (0.05 + 0.36 * sun * sun) * (0.65 + 0.5 * face);
+        // The three pieces that travel are each of their own colour.
+        if (piece > 0) glass = mix(glass, raInk(0.13 * id + 0.29 * float(piece) + 0.08 * sun) * (0.10 + 0.55 * sun * sun) * (0.6 + 0.5 * face), 0.85);
+        glass *= 0.8 + 0.4 * gCell.x * gCell.y;
+        // Near by, a finer drawing comes up in every lozenge.
+        float in_ = min(gBorder[0], gBorder[1]) * unit;
+        float etch = smoothstep(0.55, 0.85, abs(fract(in_ * 110.0 - 0.3 * clock.x) - 0.5) * 2.0) * smoothstep(0.0035, 0.0012, fine) * k1 * 2.0;
+        glass = mix(glass, raInk(0.13 * id + 0.80) * (0.12 + 0.25 * sun), 0.55 * min(etch, 1.0));
+        float ring = exp(-1.5 * (far - 8.0 * (1.0 - kick)) * (far - 8.0 * (1.0 - kick))) * pulse * kick;
+        float deep = exp(-0.16 * far);
+        vec3 c = (glass * (0.7 + ring) + line * (0.9 + 1.0 * ring)) * deep;
+        float cover = mix(0.10, 1.0, body);
+        if (middle && piece == 0) { c = line * deep; cover = 0.0; } else c = mix(line * deep, c, body);
+        sum += open * here * c * (0.8 + 0.2 * body);
+        open *= 1.0 - here * cover;
+        if (open < 0.02) break;
+    }
+    // At the bottom, light.
+    vec2 q = rd.xy / rd.z;
+    vec2 w = q * 1.5;
+    for (int i = 0; i < 3; i++) w += 0.5 * sin(w.yx * (1.6 + 0.5 * float(i)) + vec2(0.0, 2.1) + (i == 1 ? -0.3 : 0.4) * clock.x);
+    vec3 back = raInk(0.12 * w.x + 0.2) * (0.10 + 0.35 * pow(0.5 + 0.5 * sin(3.0 * w.x + 2.0 * w.y), 3.0));
+    back += raInk(0.3) * 0.02 / (dot(q, q) + 0.03) * (0.5 + kick);
+    sum += open * back;
+    sum += raInk(0.4) * exp(-30.0 * abs(mirror - rr)) * drop * (1.0 - drop) * 4.0;
+    vec3 col = sum * 1.3;
+    col *= 1.0 - 0.18 * smoothstep(0.7, 2.0, rr);
+    col /= 1.0 + 0.40 * max(col.r, max(col.g, col.b));
+    fragColor = vec4(neonFinish(col, 1.75 * neonGlow()), 1.0);
 }

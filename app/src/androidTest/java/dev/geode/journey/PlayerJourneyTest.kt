@@ -48,10 +48,12 @@ class PlayerJourneyTest {
     fun playRestartsATrackThatHasEnded() {
         compose.awaitEmptyPlayer()
         val b = connectBrowser().also { browser = it }
-        val item = TestTrack.mediaItem(TestTrack.write())
+        // Long, and started near its end: the restart then plays for longer than the main thread can be held by one frame
+        // on the emulator's software GPU. Three seconds once came and went inside a four-second frame, and no listener saw it.
+        val item = TestTrack.mediaItem(TestTrack.write(RESTARTED_TRACK_S))
         onMain {
             b.repeatMode = Player.REPEAT_MODE_OFF
-            b.setMediaItem(item)
+            b.setMediaItem(item, NEAR_THE_END_MS)
             b.prepare()
             b.play()
         }
@@ -59,7 +61,6 @@ class PlayerJourneyTest {
             b.playbackState == Player.STATE_ENDED
         }
 
-        // Latched from a listener: the restarted track plays for only three seconds.
         val restarted = b.latchPlaying()
         compose.tap("Play")
 
@@ -122,5 +123,10 @@ class PlayerJourneyTest {
 
         compose.tap("Remove from favourites")
         compose.awaitNode(hasContentDescription("Add to favourites") and hasClickAction())
+    }
+
+    private companion object {
+        const val RESTARTED_TRACK_S = 30.0
+        const val NEAR_THE_END_MS = 28_000L
     }
 }

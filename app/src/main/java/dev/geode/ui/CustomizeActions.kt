@@ -155,7 +155,8 @@ private fun CellButton(
                 onClick()
             }.heightIn(min = GeodeSpacing.TouchTarget)
             .padding(horizontal = GeodeSpacing.M),
-        horizontalArrangement = Arrangement.spacedBy(GeodeSpacing.S),
+        // Close together, so both buttons and the ⋮ share one line on a 390 dp phone.
+        horizontalArrangement = Arrangement.spacedBy(GeodeSpacing.XS),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         LineIconArt(icon, null, Modifier.size(20.dp), tint = accentTextColor())

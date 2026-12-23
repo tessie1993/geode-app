@@ -392,6 +392,7 @@ class UiTourTest {
                 tour.tap(VISUALS)
                 openPage(CUSTOMIZE)
             }
+            tour.step("themes", "${slug(theme)}-presets", "Presets in $theme") { openPage(PRESETS) }
         }
     }
 

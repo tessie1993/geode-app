@@ -242,10 +242,10 @@ void main() {
     float x = SND_SECTION_BARS + SND_BAR_PHASE;
     float ease = smoothstep(0.0, 0.42, SND_BAR_PHASE);
     float S = SND_BAR_COUNT + ease;
-    float climb = st == 2.0 ? SND_SECTION_BARS + ease : 0.0;
+    float climb = SND_CLIMB;
     float built = climb / (climb + 2.6);
     // The drop never opens quite all the way: it breathes between half open and nearly inside out, bar by bar.
-    float drop = st == 3.0 ? smoothstep(0.0, 0.7, x) * (0.66 + 0.18 * sin(1.3 * S)) : 0.0;
+    float drop = SND_IN_DROP * (0.66 + 0.18 * sin(1.3 * S));
     // The last knob brings the front in on us whatever the song does.
     drop = max(drop, smoothstep(0.0, 1.0, kSpace));
 

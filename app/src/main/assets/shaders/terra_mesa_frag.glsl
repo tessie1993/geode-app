@@ -444,14 +444,13 @@ void main() {
     float turnIn = smoothstep(0.0, 0.42, SND_BAR_PHASE);
     float bars = mod(SND_BAR_COUNT, 256.0) + turnIn;
     // The build's own bars. Each is a new stage; past eight they go back down, so a long build never stands still.
-    float climb = state == 2.0 ? SND_SECTION_BARS + turnIn : 0.0;
+    float climb = SND_CLIMB;
     float stage = 8.0 - abs(mod(climb, 16.0) - 8.0);
-    float shut = 0.35 * smoothstep(0.2, 0.77, gSong.build) + (state == 2.0 ? 0.62 * (1.0 - exp(-0.9 * climb)) : 0.0);
-    if (state == 3.0) shut = 1.0 - smoothstep(0.0, 0.3, into);
+    float shut = 0.35 * smoothstep(0.2, 0.77, gSong.build) * (1.0 - SND_IN_DROP) + 0.62 * (1.0 - exp(-0.9 * climb));
     float dawn = smoothstep(1.0, 2.0, stage);       // second bar: the rose windows rise
     float thread = smoothstep(2.0, 3.0, stage);     // third: the mountain is cut to lace
     float ghost = smoothstep(3.0, 4.0, stage);      // fourth: the flower stands up in it, still half shut
-    float drop = state == 3.0 ? smoothstep(0.0, 0.8, into) : (state == 4.0 ? 1.0 - gSong.calm : 0.0);
+    float drop = SND_IN_DROP;
     float ring = state == 3.0 ? exp(-2.0 * into) * sin(into * 8.0) : 0.0;
 
     vec2 ratio = vec2(max(uSceneView.x, 0.2), 1.0);

@@ -329,16 +329,16 @@ void main() {
     float phase = kaSat(SND_BAR_PHASE);
     float ease = smoothstep(0.0, 0.42, phase);
     float bars = SND_SECTION_BARS + ease;
-    float on2 = state == 2.0 ? 1.0 : 0.0;
-    float climb = on2 * bars;
+    float on2 = SND_IN_BUILD;
+    float climb = SND_CLIMB;
     float c0 = on2 * kaSat(climb), c1 = on2 * kaSat(climb - 1.0), c2 = on2 * kaSat(climb - 2.0);
     float c3 = on2 * kaSat(climb - 3.0), c4 = on2 * kaSat(climb - 4.0);
     float swing = on2 * sin(KA_TAU * 0.2 * max(climb - 5.0, 0.0));
-    float drop = state == 3.0 ? smoothstep(0.0, 0.32, SND_SECTION_BARS + phase) * (1.0 - smoothstep(12.0, 16.0, bars)) : 0.0;
+    float drop = SND_IN_DROP;
     float verse = 1.0 - max(on2, drop);
     float alt = 0.5 + 0.5 * cos(3.14159265 * SND_SECTION_GLIDE);
 
-    gHue = 0.86 + 0.9 * (k3 - 0.5) + 0.012 * mt + 0.10 * verse * sin(1.5708 * bars) + 0.17 * SND_SECTION_GLIDE + 0.09 * (c1 + c3) + 0.30 * drop;
+    gHue = 0.86 + 0.9 * (k3 - 0.5) + 0.012 * mt + 0.10 * verse * sin(1.5708 * (SND_BAR_COUNT + ease)) + 0.17 * SND_SECTION_GLIDE + 0.09 * (c1 + c3) + 0.30 * drop;
     gTone = k3;
     kaMix();
     gFine = k1;
@@ -380,15 +380,15 @@ void main() {
     vec3 eye = vec3(sinh(rad) * cos(way), sinh(rad) * sin(way), cosh(rad));
     vec3 er = vec3(cosh(rad) * cos(way), cosh(rad) * sin(way), sinh(rad));
     vec3 ea = vec3(-sin(way), cos(way), 0.0);
-    float hop = 0.5 + 0.5 * cos(3.14159265 * bars);
+    float hop = 0.5 + 0.5 * cos(3.14159265 * (SND_BAR_COUNT + ease));
     float y = (mix(-0.30, 0.10, hop) + 0.04 * sin(0.6 * bt)) * tall;
     y = mix(y, gFloor + 0.17, 0.9 * c0 * (1.0 - c2));
     y = mix(y, gSpring + gRise + 0.42 + 0.12 * swing, c2 * (1.0 - c4));
-    y = mix(y, 0.42 + 0.16 * cos(KA_TAU * 0.25 * bars), smoothstep(0.45, 1.0, drop));
+    y = mix(y, 0.42 + 0.16 * cos(KA_TAU * 0.25 * (SND_BAR_COUNT + ease)), smoothstep(0.45, 1.0, drop));
     y += 0.06 * uCamPos.y;
     float turn = 0.55 * sin(0.29 * mt + 0.4) + 0.9 * c3 + 0.6 * swing + 0.35 * (1.0 - alt) + drop * 0.35 * bt;
     float pitch = mix(0.34, -0.02, hop) * verse + 0.10 * sin(0.33 * bt) + 0.08 * on2 - 0.10 * c0 * (1.0 - c2) - 0.62 * c2 * (1.0 - c4) + 0.30 * c4 - 1.33 * drop;
-    pitch += drop * 0.55 * smoothstep(1.0, 1.9, bars) * (0.6 + 0.4 * sin(1.5708 * bars));
+    pitch += drop * 0.55 * smoothstep(1.0, 1.9, bars) * (0.6 + 0.4 * sin(1.5708 * (SND_BAR_COUNT + ease)));
     float roll = 0.10 * sin(0.27 * mt) + 0.45 * c3 * (1.0 - c4) + 0.20 * swing;
 
     vec3 rd = uCamBasis * normalize(vec3(uv, uCamFocal * mix(0.82, 0.62, drop)));

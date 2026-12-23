@@ -268,11 +268,11 @@ void main() {
     float phase = clamp(SND_BAR_PHASE, 0.0, 1.0);
     float into = smoothstep(0.0, 0.40, phase);
     float bars = SND_SECTION_BARS + phase;
+    float swing = SND_BAR_COUNT + phase;  // the song's bars: what sways on them is not jerked by a new section
     float walk = SND_BAR_COUNT + into;
-    float climb = SND_SECTION_BARS + into;
-    float held = state == 2.0 ? smoothstep(0.0, 0.40, bars) : (state == 3.0 && SND_SECTION_BARS < 0.5 ? 1.0 - smoothstep(0.0, 0.30, phase) : 0.0);
-    if (state != 2.0) climb = 5.0;
-    float drop = state == 3.0 ? smoothstep(0.0, 0.42, bars) * (1.0 - smoothstep(14.0, 20.0, bars)) : 0.0;
+    float climb = SND_CLIMB;
+    float held = SND_IN_BUILD;
+    float drop = SND_IN_DROP;
     float time = uTime * 0.9;
     gTime = time + 0.6 * uSoundTimeSped.y;
 
@@ -287,7 +287,7 @@ void main() {
     // The ruling degree: up and down with the bars, up by two a bar in a build, and round again past the top.
     float rule = 5.2 + 2.4 * sin(1.1 * walk + 0.4);
     rule = mix(rule, 10.5 - abs(mod(1.8 * climb + 1.0, 16.0) - 8.0), held);
-    rule = mix(rule, 4.6 + 1.6 * sin(1.5708 * bars), drop);
+    rule = mix(rule, 4.6 + 1.6 * sin(1.5708 * swing), drop);
     rule = clamp(rule + 5.0 * (k1 - 0.5) + 2.0 * clamp(uFractal, 0.0, 1.0), 1.5, float(FO_TOP) - 0.5);
     // Three axes, six, or the golden six.
     gAx = 1.618 - 0.62 * (0.5 + 0.5 * sin(0.45 * walk + 1.7 * SND_SECTION_GLIDE + 2.0)) - 0.9 * neonForm() * (0.5 + 0.5 * sin(0.19 * time));
@@ -347,8 +347,8 @@ void main() {
     float narrow = clamp(uSceneView.x, 0.42, 1.0);
     float yaw = 0.30 * time + 0.5 * walk;
     float high = 0.30 + 0.34 * sin(0.95 * walk + 1.2);
-    high = mix(high, 0.12 + 0.3 * sin(1.3 * bars), drop);
-    float dist = (3.7 + 0.7 * sin(0.85 * walk + 2.0) + 0.5 * held + 0.3 * drop * sin(2.0 * bars)) * mix(1.42, 1.0, smoothstep(0.45, 1.0, narrow));
+    high = mix(high, 0.12 + 0.3 * sin(1.3 * swing), drop);
+    float dist = (3.7 + 0.7 * sin(0.85 * walk + 2.0) + 0.5 * held + 0.3 * drop * sin(2.0 * swing)) * mix(1.42, 1.0, smoothstep(0.45, 1.0, narrow));
     dist *= (1.0 - 0.22 * uCamDolly) * uCamFocal / 1.6;
     vec3 F = -vec3(sin(yaw) * cos(high), sin(high), cos(yaw) * cos(high));
     vec3 R = normalize(cross(vec3(0.0, 1.0, 0.0), F));

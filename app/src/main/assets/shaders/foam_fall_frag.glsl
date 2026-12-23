@@ -151,8 +151,8 @@ void main() {
     float phase = clamp(SND_BAR_PHASE, 0.0, 1.0);
     float bars = SND_SECTION_BARS + phase;
     float into = smoothstep(0.0, 0.42, phase);
-    float climb = state == 2.0 ? SND_SECTION_BARS + into : (state == 3.0 ? 5.0 * (1.0 - smoothstep(0.0, 0.5, bars)) : 0.0);
-    float drop = state == 3.0 ? smoothstep(0.0, 0.8, bars) * (1.0 - smoothstep(14.0, 18.0, bars)) : 0.0;
+    float climb = SND_CLIMB;
+    float drop = SND_IN_DROP;
 
     gT = uSoundTimeSped.x * 0.6 + uSoundTimeSped.y * 0.6;
     float tone = 0.8 * (k3 - 0.5) + 0.012 * gT + 0.19 * SND_SECTION_GLIDE;

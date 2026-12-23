@@ -9,7 +9,8 @@
 // on the struct. Nothing here is driven or clamped: shape it in the style. The drum envelopes (kick, snare, hat), the band
 // levels, the spectrum and EQ, and the bass, mid, treble and curved clocks come with weight (core/viz/modulation/SoundBody:
 // a damped spring each), so a shape can read them directly: a hit pushes, swings a little past and settles, and a flow
-// gathers speed and coasts. Everything else is the engine's own value.
+// gathers speed and coasts. The beat, bar and phrase clocks are the engine's too, but where the tracker corrects one by a
+// leap the leap comes in over about half a second. Everything else is the engine's own value.
 //
 // uSoundTex (R32F, 128 x 4): row 0 the 64-point log spectrum 0..1, row 1 the stabilised waveform -1..1,
 // row 2 the 16 EQ bands (relative), row 3 the medium chroma (12 pitch classes, loudest 1). sndSpectrum /
@@ -29,8 +30,12 @@ uniform float uSoundDrive;
 uniform vec4 uSoundEvents;
 /** Onsets and hard cuts seen so far, wrapping at 4096: hash them for a variation per hit or per big moment. */
 uniform vec2 uSoundCounts;
-/** The section number on its way from the last section's to this one's, over about a second. */
-uniform float uSoundSection;
+/**
+ * Where the song is, without steps (core/viz/modulation/SoundBody): the section number gliding from the last one's to
+ * this one's over about a second; how much of the picture is a build's and a drop's, 0..1, each in and out within half
+ * a second; and the bars of the build so far, which unwind to 0 when it ends.
+ */
+uniform vec4 uSoundForm;
 
 #define SND_BASS               uSound[0].x
 #define SND_MID                uSound[0].y
@@ -164,7 +169,11 @@ uniform float uSoundSection;
 #define SND_CUT_COUNT          uSoundCounts.y
 // SND_SECTION_ID steps; this glides. Use it where the section turns a colour, an angle or a size, and the stepped
 // one to pick or hash.
-#define SND_SECTION_GLIDE      uSoundSection
+#define SND_SECTION_GLIDE      uSoundForm.x
+// Likewise SND_SECTION_STATE steps, and `state == 2.0 ? ... : 0.0` lets go of a whole build in one frame. These do not.
+#define SND_IN_BUILD           uSoundForm.y
+#define SND_IN_DROP            uSoundForm.z
+#define SND_CLIMB              uSoundForm.w
 
 /** The log spectrum at x (0 = 20 Hz, 1 = 20 kHz), 0..1, times the drive. */
 float sndSpectrum(float x) { return textureLod(uSoundTex, vec2(clamp(x, 0.0, 1.0), 0.5 / 4.0), 0.0).r * uSoundDrive; }

@@ -46,7 +46,7 @@ vec3 gKind[FS_SHELLS];   // each shell's film: Scherk's tower, Enneper's ruffle,
 vec4 gHow[FS_SHELLS];    // wings, wringing, how far it has risen, handle
 mat3 gTurn[FS_SHELLS];
 float gRose;     // how far all the shells have turned to face us as one rosette
-float gMany;     // and of how many petals
+vec3 gMany;      // and of how many petals: this section's and the next's, and how far from one to the other
 float gFreq;     // storeys of the tower
 float gFine;     // a ripple on the film
 float gThick;
@@ -79,7 +79,7 @@ float field(vec3 p, int k) {
     float r = length(p.xy) + 1e-4;
     // Swirled round its axis and heavier on one side, a film never has a left that mirrors its right.
     float a = atan(p.y, p.x) + (0.75 - 0.35 * gRose) * r;
-    float wave = mix(sin(how.x * a + how.y * p.z) * (0.85 + 0.45 * sin(a + 0.6 * p.z + how.z)), sin(gMany * a + 0.6 * how.y * p.z), gRose);
+    float wave = mix(sin(how.x * a + how.y * p.z) * (0.85 + 0.45 * sin(a + 0.6 * p.z + how.z)), mix(sin(gMany.x * a + 0.6 * how.y * p.z), sin(gMany.y * a + 0.6 * how.y * p.z), gMany.z), gRose);
     float g = r * r * (0.55 + 0.45 * r);
     float scherk = (sin(gFreq * p.z - how.z) - g * wave) / (1.0 + g);
     float e = min(r, 2.2);
@@ -174,8 +174,8 @@ void main() {
     float bars = SND_SECTION_BARS + phase;
     float sec = floor(SND_SECTION_ID + 0.5);
     float into = smoothstep(0.0, 0.42, phase);
-    float climb = state == 2.0 ? SND_SECTION_BARS + into : (state == 3.0 ? 5.0 * (1.0 - smoothstep(0.0, 0.5, bars)) : 0.0);
-    float drop = state == 3.0 ? smoothstep(0.0, 0.6, bars) * (1.0 - smoothstep(14.0, 18.0, bars)) : 0.0;
+    float climb = SND_CLIMB;
+    float drop = SND_IN_DROP;
 
     gT = uSoundTimeSped.x * 0.6 + uSoundTimeSped.y * 0.6;
     float tone = 0.8 * (k3 - 0.5) + 0.012 * gT + 0.19 * SND_SECTION_GLIDE;
@@ -185,7 +185,8 @@ void main() {
         gInk[i] = neonPal(mix(c, c * c * 1.3, 0.6), t);
     }
     gRose = drop;
-    gMany = 5.0 + mod(sec, 4.0);
+    float petals = floor(SND_SECTION_GLIDE);
+    gMany = vec3(5.0 + mod(vec2(petals, petals + 1.0), 4.0), SND_SECTION_GLIDE - petals);
     gFreq = 3.1;
     gFine = 0.10 * max(k1 - 0.5, 0.0) * 2.0 + 0.06 * neonChaos();
     gWild = k2 + neonFlow();

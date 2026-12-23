@@ -213,10 +213,11 @@ void main() {
     float state = floor(SND_SECTION_STATE + 0.5);
     float phase = clamp(SND_BAR_PHASE, 0.0, 1.0);
     float bars = SND_SECTION_BARS + phase;
-    float climb = SND_SECTION_BARS + smoothstep(0.0, 0.42, phase);
-    float build = state == 2.0 ? smoothstep(0.0, 1.0, climb) : (state == 3.0 ? 1.0 - smoothstep(0.0, 0.4, bars) : 0.0);
+    float swing = SND_BAR_COUNT + phase;  // the song's bars: what sways on them is not jerked by a new section
+    float climb = SND_CLIMB;
+    float build = SND_IN_BUILD;
     float more = build * climb / (1.0 + 0.22 * climb);
-    float drop = state == 3.0 ? smoothstep(0.0, 0.35, bars) * (1.0 - 0.6 * smoothstep(12.0, 18.0, bars)) : 0.0;
+    float drop = SND_IN_DROP;
     vec3 T = uSoundTimeSped;
     gRun = 0.30 * T.y;
 
@@ -228,7 +229,7 @@ void main() {
     float ink_ = smoothstep(0.35, 1.0, k3);
 
     // ---- the pearls: where the first cap stands, how wide it is, how it is wound ----
-    float s = SND_SECTION_GLIDE * 1.0 + 0.7 * uMorph + 3.0 * clamp(uFormula, 0.0, 1.0) + 0.12 * T.x + (build > 0.0 && state == 2.0 ? climb : 0.0);
+    float s = SND_SECTION_GLIDE * 1.0 + 0.7 * uMorph + 3.0 * clamp(uFormula, 0.0, 1.0) + 0.12 * T.x + SND_CLIMB;
     s = mod(s + 0.35, 3.0);
     float into = smoothstep(0.15, 0.85, fract(s));
     const vec3 A = vec3(1.0, 0.0, 0.0);
@@ -240,11 +241,11 @@ void main() {
     a = clamp(a, 0.12, 1.05);
     gCap = gAxis / cos(a);
     gCapR = tan(a);
-    float w = 3.2 * (k2 - 0.25) * (0.6 + 0.4 * sin(0.23 * T.y)) + 1.1 * snare * (0.3 + k2) + 0.5 * drop * (1.0 + 0.8 * sin(1.5708 * bars)) + 0.35 * more;
+    float w = 3.2 * (k2 - 0.25) * (0.6 + 0.4 * sin(0.23 * T.y)) + 1.1 * snare * (0.3 + k2) + 0.5 * drop * (1.0 + 0.8 * sin(1.5708 * swing)) + 0.35 * more;
     w += 0.9;
     gWind = vec2(cos(w), sin(w));
     gLean = normalize(gAxis + 1.05 * vec3(sin(0.13 * T.x), 0.8, cos(0.13 * T.x)) - 1.05 * gAxis.yzx);
-    gBoost = clamp(0.42 * sin(0.21 * T.y + 1.0) + 0.45 * drop * sin(0.7854 * bars), -0.75, 0.75);
+    gBoost = clamp(0.42 * sin(0.21 * T.y + 1.0) + 0.45 * drop * sin(0.7854 * swing), -0.75, 0.75);
     gDeep = clamp(0.9 + 5.2 * k1 + 1.5 * uMorph + 1.5 * uFractal, 1.0, min(2.0 + uSteps / 16.0, float(GO_DEEP)));
     gHigh = 0.36 * (0.7 + 0.6 * k4) * (0.55 + 0.35 * k0 + 0.95 * k0 * min(bass, 1.0)) + 0.24 * drop;
     gFold = 0.55 + 0.6 * k2 + 0.25 * mids + 0.4 * uWarp;

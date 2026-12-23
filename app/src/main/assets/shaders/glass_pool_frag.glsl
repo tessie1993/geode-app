@@ -200,10 +200,10 @@ void main() {
     float state = floor(SND_SECTION_STATE + 0.5);
     float phase = clamp(SND_BAR_PHASE, 0.0, 1.0);
     float bars = SND_SECTION_BARS + phase;
-    float climb = SND_SECTION_BARS + smoothstep(0.0, 0.42, phase);
-    float build = state == 2.0 ? smoothstep(0.0, 1.0, climb) : (state == 3.0 ? 1.0 - smoothstep(0.0, 0.3, bars) : 0.0);
+    float climb = SND_CLIMB;
+    float build = SND_IN_BUILD;
     float more = build * climb / (1.0 + 0.22 * climb);
-    gSnap = state == 3.0 ? smoothstep(0.0, 0.22, bars) * (1.0 - smoothstep(15.0, 17.0, bars)) : 0.0;
+    gSnap = SND_IN_DROP;
     vec3 T = uSoundTimeSped;
     gRun = 0.35 * T.y;
 
@@ -214,7 +214,7 @@ void main() {
     }
 
     // ---- the waves: how many sides they come from, and each one's slide ----
-    float s = mod(SND_SECTION_GLIDE + 0.14 * T.x + 3.0 * clamp(uFormula, 0.0, 1.0) + (state == 2.0 ? climb : 0.0), 4.0);
+    float s = mod(SND_SECTION_GLIDE + 0.14 * T.x + 3.0 * clamp(uFormula, 0.0, 1.0) + climb, 4.0);
     float into = smoothstep(0.2, 0.8, fract(s));
     vec4 sides = vec4(5.0, 4.0, 6.0, 3.0);
     float ma = sides[int(s) % 4];

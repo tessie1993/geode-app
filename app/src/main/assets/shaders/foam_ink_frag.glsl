@@ -219,14 +219,14 @@ void main() {
     float state = floor(SND_SECTION_STATE + 0.5);
     float phase = inSat(SND_BAR_PHASE);
     float ease = smoothstep(0.0, 0.42, phase);
-    float bars = SND_SECTION_BARS + ease;
-    float on2 = state == 2.0 ? 1.0 : 0.0;
-    float at5 = mod(bars, 5.0);
-    float c0 = on2 * inSat(bars);
+    float bars = SND_BAR_COUNT + ease;
+    float on2 = SND_IN_BUILD;
+    float at5 = 4.0 - abs(mod(SND_CLIMB, 8.0) - 4.0);
+    float c0 = on2 * inSat(SND_CLIMB);
     float c1 = on2 * smoothstep(0.9, 1.6, at5) * (1.0 - smoothstep(3.6, 4.4, at5));
-    float c2 = on2 * smoothstep(2.0, 3.0, at5) * (1.0 - smoothstep(4.0, 5.0, at5));
+    float c2 = on2 * smoothstep(2.0, 3.0, at5);
     float c3 = on2 * smoothstep(3.0, 4.0, at5);
-    float drop = state == 3.0 ? smoothstep(0.0, 0.28, SND_SECTION_BARS + phase) * (1.0 - smoothstep(12.0, 16.0, bars)) : 0.0;
+    float drop = SND_IN_DROP;
     float verse = 1.0 - max(on2, drop);
 
     gHue = 0.60 + 0.9 * (k3 - 0.5) + 0.011 * mt + 0.10 * verse * sin(1.5708 * bars) + 0.23 * SND_SECTION_GLIDE - 0.12 * c1 + 0.17 * c3 + 0.30 * drop;

@@ -269,13 +269,13 @@ void main() {
     float state = floor(SND_SECTION_STATE + 0.5);
     float phase = clamp(SND_BAR_PHASE, 0.0, 1.0);
     float into = smoothstep(0.0, 0.42, phase);
-    float climb = SND_SECTION_BARS + into;
+    float climb = SND_CLIMB;
     float bars = SND_SECTION_BARS + phase;
+    float swing = SND_BAR_COUNT + phase;  // the song's bars: what sways on them is not jerked by a new section
     float sec = floor(SND_SECTION_ID + 0.5);
-    float open_ = state == 3.0 ? smoothstep(0.0, 0.45, bars) * (1.0 - smoothstep(12.0, 18.0, bars)) : 0.0;
-    float held = state == 2.0 ? smoothstep(0.0, 1.0, climb) : (state == 3.0 ? 1.0 - smoothstep(0.0, 0.30, bars) : 0.0);
+    float open_ = SND_IN_DROP;
+    float held = SND_IN_BUILD;
 
-    if (state != 2.0) climb = 5.0;
     float tone = 0.8 * (k3 - 0.5) + neonKeyTurn() + 0.13 * SND_SECTION_GLIDE + 0.05 * held * climb + 0.10 * open_ + 0.09 * sin(uTime * FL_RATE(90));
     for (int i = 0; i < FL_INKS; i++) {
         float t = float(i) / float(FL_INKS) + tone;
@@ -304,7 +304,7 @@ void main() {
     // Seven rings. In a verse they breathe half open; a build shuts one more every bar; the drop throws them flat.
     float bloom = 0.55 + 1.3 * (k4 - 0.5) + 0.12 * sin(uTime * FL_RATE(620)) + 0.25 * neonForm();
     gRise = held * (0.55 * smoothstep(2.0, 3.0, climb) + 0.35 * smoothstep(4.0, 5.0, climb) + 0.12 * sin(1.5708 * max(climb - 5.0, 0.0)));
-    gWring = held * (1.1 * smoothstep(1.0, 2.0, climb) - 2.0 * smoothstep(3.0, 4.0, climb) + 1.2 * sin(1.5708 * max(climb - 4.0, 0.0))) + 2.2 * max(k2 - 0.5, 0.0) * sin(1.3 * gTide) + (0.15 + 0.4 * k2) * open_ * sin(0.8 * bars) + 0.25 * neonFlow();
+    gWring = held * (1.1 * smoothstep(1.0, 2.0, climb) - 2.0 * smoothstep(3.0, 4.0, climb) + 1.2 * sin(1.5708 * max(climb - 4.0, 0.0))) + 2.2 * max(k2 - 0.5, 0.0) * sin(1.3 * gTide) + (0.15 + 0.4 * k2) * open_ * sin(0.8 * swing) + 0.25 * neonFlow();
     float many = 5.0 + mod(sec, 3.0);
     for (int k = 0; k < FL_RINGS; k++) {
         float fk = float(k);
@@ -314,7 +314,7 @@ void main() {
         float tip = mix(2.5 - 0.3 * out_, 1.7 - 1.35 * out_, clamp(bloom + 0.35 * out_ - 0.1, 0.0, 1.2));
         tip += (0.02 + 1.10 * k0) * (bass - 0.5) * (0.4 + out_);
         tip = mix(tip, 2.75, shut);
-        tip = mix(tip, 1.15 - 1.75 * out_ + 0.12 * sin(1.5708 * bars) - 2.2 * (k4 - 0.5) * (0.35 + out_), open_);
+        tip = mix(tip, 1.15 - 1.75 * out_ + 0.12 * sin(1.5708 * swing) - 2.2 * (k4 - 0.5) * (0.35 + out_), open_);
         tip += (0.05 + 0.5 * k2) * 0.35 * sin(1.7 * gTide - 0.8 * fk) * out_ * (1.0 - held);
         tip = clamp(tip, -2.6, 2.8);
         float c = tip / gLong[k];
@@ -335,7 +335,7 @@ void main() {
     float narrow = clamp(uSceneView.x, 0.4, 1.0);
     float dist = mix(4.1, 3.4, crane) * (1.0 + 0.10 * sin(uTime * FL_RATE(410))) * (1.0 - 0.25 * uCamDolly);
     dist = mix(dist, 3.9 - 0.25 * min(climb, 5.0), held);
-    dist = mix(dist, 3.05 + 0.5 * sin(0.9 * bars), open_);
+    dist = mix(dist, 3.05 + 0.5 * sin(0.9 * swing), open_);
     dist *= mix(1.45, 1.0, smoothstep(0.45, 1.0, narrow)) * exp2(1.4 * (k5 - 0.5)) * clamp(uCamFocal / 1.5, 0.6, 1.4);
     vec3 ta = vec3(0.0, mix(0.55, 0.15, open_) + 0.75 * gRise, 0.0);
     vec3 ro = ta + dist * vec3(cos(el) * sin(yaw), sin(el), cos(el) * cos(yaw));

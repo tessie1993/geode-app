@@ -453,9 +453,8 @@ void main() {
     // c0 beads, c1 the pearl opens to lace, c2 the knot takes the air, c3 the hill of spines, c4 the eclipse.
     float bp = clamp(SND_BAR_PHASE, 0.0, 1.0);
     float into = smoothstep(0.0, 0.29, bp);
-    float climb = SND_SECTION_BARS + into;
-    float held = state == 2.0 ? 1.0 : (state == 3.0 && SND_SECTION_BARS < 0.5 ? 1.0 - smoothstep(0.0, 0.14, bp) : 0.0);
-    if (state != 2.0) climb = 5.0;
+    float climb = SND_CLIMB;
+    float held = SND_IN_BUILD;
     float c0 = held * clamp(climb, 0.0, 1.0);
     float c1 = held * clamp(climb - 1.0, 0.0, 1.0);
     float c2 = held * clamp(climb - 2.0, 0.0, 1.0);
@@ -464,11 +463,11 @@ void main() {
     float k0 = clamp(uKnob[0], 0.0, 1.0), k1 = clamp(uKnob[1], 0.0, 1.0), k2 = clamp(uKnob[2], 0.0, 1.0);
     float k3 = clamp(uKnob[3], 0.0, 1.0), k4 = clamp(uKnob[4], 0.0, 1.0), k5 = clamp(uKnob[5], 0.0, 1.0);
     gLift = 0.62 * c0 + 0.12 * (c1 + c2 + c3);
-    float drop = state == 3.0 ? smoothstep(0.0, 0.12, inBars) * (1.0 - 0.6 * smoothstep(10.0, 14.0, inBars)) : 0.0;
+    float drop = SND_IN_DROP;
     drop = max(drop, neonSurge());
     float bob = 0.62 + 0.75 * exp(-1.1 * inBars) + 0.55 * gKick;
     // The splash stands lower and higher by turns, a bar to each.
-    if (state == 3.0) bob *= 0.8 + 0.35 * cos(3.14159265 * (SND_SECTION_BARS + into));
+    bob *= mix(1.0, 0.8 + 0.35 * cos(3.14159265 * (SND_BAR_COUNT + into)), drop);
     gCrown = 1.05 * drop * bob * (0.25 + 1.5 * k4) + 1.6 * max(k4 - 0.5, 0.0) * (1.0 - held) * (0.7 + 0.5 * gKick);
     gBig = 0.4 + 1.2 * k4;
     gLace = k1;
@@ -509,7 +508,7 @@ void main() {
     gRipple = (0.010 + 0.05 * neonSparkle()) * (0.4 + 1.2 * k1);
     gSpin = MC_TAU * mod(gT * 355.0 / 7100.0 + uSoundTimeSped.y * 142.0 / 7100.0, 1.0);
 
-    float hour = 0.21 * SND_SECTION_GLIDE + 0.9 * (k3 - 0.5) + 0.07 * (c1 + c3) + (state == 2.0 ? 0.10 * max(climb - 4.0, 0.0) : 0.10 * held);
+    float hour = 0.21 * SND_SECTION_GLIDE + 0.9 * (k3 - 0.5) + 0.07 * (c1 + c3) + (0.10 * max(SND_CLIMB - 4.0, 0.0));
     gTone = hour + neonKeyTurn();
     // Two evenings, turn about: cream and coral under blue, then mint and violet under wine.
     float eve = 0.5 - 0.5 * cos(3.14159265 * SND_SECTION_GLIDE);

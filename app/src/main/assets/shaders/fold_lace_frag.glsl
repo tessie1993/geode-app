@@ -235,10 +235,9 @@ void hear() {
     float into = smoothstep(0.0, 0.42, bar);
     gBars = SND_BAR_COUNT + into;
     float state = floor(SND_SECTION_STATE + 0.5);
-    gClimb = state == 2.0 ? SND_SECTION_BARS + into : 0.0;
+    gClimb = SND_CLIMB;
     float bars = SND_SECTION_BARS + bar;
-    if (state == 3.0 && SND_SECTION_BARS < 0.5) gClimb = 5.0 * (1.0 - smoothstep(0.0, 0.14, bar));
-    gDrop = state == 3.0 ? smoothstep(0.0, 0.16, bars) * (1.0 - smoothstep(10.0, 16.0, bars)) : 0.0;
+    gDrop = SND_IN_DROP;
     gTone = 0.9 * neonKnob(3) + 0.11 * SND_SECTION_GLIDE + 0.012 * gBars;
 }
 

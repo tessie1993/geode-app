@@ -61,22 +61,19 @@ float gHole;
 float gSize;
 
 /**
- * How far the build has climbed: its bars, one after another, each eased in over its first third, so that a
- * tracker's correction later in the bar does not show; it goes on for as long as the build does, and lets go as the drop lands.
+ * How far the build has climbed: its bars, one after another, going on for as long as it does and unwinding as the
+ * drop lands.
  */
 float boneClimb() {
-    float ph = clamp(SND_BAR_PHASE, 0.0, 1.0);
-    float state = SND_SECTION_STATE;
-    if (abs(state - 2.0) < 0.5) return SND_SECTION_BARS + smoothstep(0.0, 0.36, ph);
-    return abs(state - 3.0) < 0.5 ? 5.0 * (1.0 - smoothstep(0.0, 0.4, SND_SECTION_BARS + ph)) : 0.0;
+    return SND_CLIMB;
 }
 
 void boneSetup() {
     gPulse = 1.0 + 2.0 * neonKnob(0);
     for (int i = 0; i < 12; i++) gNotes[i] = sndChroma(float(i)) * gDrive;
     float bars = SND_SECTION_BARS + clamp(SND_BAR_PHASE, 0.0, 1.0);
-    float burst = abs(SND_SECTION_STATE - 3.0) < 0.5 ? 1.0 - smoothstep(4.0, 9.0, bars) : 0.0;
-    float opened = burst * smoothstep(0.0, 0.3, bars);
+    float burst = SND_IN_DROP;
+    float opened = burst;
     gClimb = boneClimb();
     vec4 stage = clamp(gClimb - vec4(0.0, 1.0, 2.0, 3.0), 0.0, 1.0);
     float last = clamp(gClimb - 4.0, 0.0, 1.0);
@@ -438,7 +435,7 @@ void main() {
             base *= mix(1.0, 0.30, in2) * shade;
             // The kick runs out from the windows along the bands.
             float wave = open2 - mix(2.6, -0.2, gKick);
-            glow = m.rgb * painted * (0.10 + 0.9 * exp(-9.0 * wave * wave) * gKick * gPulse);
+            glow = m.rgb * painted * (0.10 + 0.9 * exp(-9.0 * wave * wave) * gKick * gKick * (1.0 - 0.6 * gKick) * gPulse);
             glow += hollowCol(gHollowTone + 0.15 + 1.2 * deep + 0.125 * gBeats) * in2 * (0.10 + 0.045 * min(gClimb, 5.0) + 0.35 * gDrop + 0.35 * gKick * gPulse);
             occ = 0.30 + 0.70 * occ;
         } else {

@@ -53,6 +53,7 @@ private:
     GeodeSoundFrame shown_{};
     SoundBody body_;
     ReactSignals signals_;
+    float events_[4]{};
     Texture tex_;
     std::array<float, kVec4s * 4> scalars_{};
     std::array<float, kTexWidth * kTexRows> texData_{};

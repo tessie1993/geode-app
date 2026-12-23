@@ -255,17 +255,17 @@ void main() {
     float state = floor(SND_SECTION_STATE + 0.5);
     float phase = clamp(SND_BAR_PHASE, 0.0, 1.0);
     float bars = SND_SECTION_BARS + phase;
-    float climb = SND_SECTION_BARS + smoothstep(0.0, 0.42, phase);
-    float build = state == 2.0 ? smoothstep(0.0, 1.0, climb) : 0.0;
+    float climb = SND_CLIMB;
+    float build = SND_IN_BUILD;
     float more = build * climb / (1.0 + 0.16 * climb);
-    float drop = state == 3.0 ? 1.0 - smoothstep(15.0, 16.0, bars) : 0.0;
+    float drop = SND_IN_DROP;
     vec3 T = uSoundTimeSped;
     gRun = 0.35 * T.y;
     gInside = drop > 0.5 ? 1.0 : 0.0;
     gWind = 0.64 * k2 * k2;
     gOpen = k4 < 0.5 ? 0.3 + 1.9 * k4 : 0.95 + 0.6 * k4;
 
-    float tone = 0.5 * (k3 - 0.5) + 0.17 * SND_SECTION_GLIDE + 0.06 * more + 0.20 * gInside + 0.02 * SND_NOTE_TIME;
+    float tone = 0.5 * (k3 - 0.5) + 0.17 * SND_SECTION_GLIDE + 0.06 * more + 0.20 * drop + 0.02 * SND_NOTE_TIME;
     float burn = mix(0.25, 1.0, min(2.0 * k3, 1.0));
     for (int i = 0; i < GR_INKS; i++) {
         vec3 c = clamp(pal(float(i) / float(GR_INKS) + tone), 0.0, 1.0);
@@ -296,7 +296,7 @@ void main() {
     gBars = uSpawn > 0.0 ? 36.0 : 18.0;
     gBarR = 0.016 + 0.010 * clamp(uSpawn, 0.0, 1.0);
     gFly = 2.0 * GR_GATE * bars + 0.2 * T.x;
-    gZoom = 0.10 * T.x + 0.35 * climb * step(1.5, state) + 0.5 * k5;
+    gZoom = 0.10 * T.x + 0.35 * climb + 0.5 * k5;
 
     // ---- the pose and the eye ----
     float narrow = smoothstep(0.45, 1.0, uSceneView.x);
@@ -322,9 +322,11 @@ void main() {
     vec3 rt = normalize(cross(vec3(0.0, 1.0, 0.0), fw));
     vec3 up = cross(fw, rt);
     uv = turn(gInside > 0.5 ? 0.16 * T.y : 0.10 * sin(0.3 * T.y)) * uv;
-    vec3 rd = normalize(mat3(rt, up, fw) * (uCamBasis * vec3(uv, uCamFocal * mix(1.0, mix(0.92, 0.36, k5), gInside))));
+    // The drop goes in through its wall: the eye is drawn onto it, and falls out wide on the other side.
+    float focal = gInside > 0.5 ? mix(0.92, 0.36, k5) * (1.0 + 6.0 * (1.0 - drop) * (1.0 - drop)) : 1.0 + 6.0 * drop * drop;
+    vec3 rd = normalize(mat3(rt, up, fw) * (uCamBasis * vec3(uv, uCamFocal * focal)));
     ro += 0.12 * (uCamPos.x * rt + uCamPos.y * up) / (1.0 + length(uCamPos.xy));
-    float px = 2.0 / (uResolution.y * max(uCamFocal * mix(1.0, mix(0.92, 0.36, k5), gInside), 0.2));
+    float px = 2.0 / (uResolution.y * max(uCamFocal * focal, 0.2));
 
     // ---- the march ----
     float t = 0.05;
@@ -470,5 +472,8 @@ void main() {
     col = max(col, 0.0) * 1.4;
     float m = max(max(col.r, col.g), col.b);
     col *= (1.0 - exp(-1.5 * m)) / max(m, 1e-3);
+    // The glass itself goes by, dark, as the eye passes through it.
+    float through = 9.0 * (drop - 0.5);
+    col *= 1.0 - 0.75 * exp(-through * through);
     fragColor = vec4(grade(col), 1.0);
 }

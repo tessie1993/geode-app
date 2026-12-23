@@ -165,10 +165,11 @@ void main() {
     float state = floor(SND_SECTION_STATE + 0.5);
     float phase = clamp(SND_BAR_PHASE, 0.0, 1.0);
     float bars = SND_SECTION_BARS + phase;
-    float climb = SND_SECTION_BARS + smoothstep(0.0, 0.42, phase);
-    float build = state == 2.0 ? smoothstep(0.0, 1.0, climb) : (state == 3.0 ? 1.0 - smoothstep(0.0, 0.35, bars) : 0.0);
+    float swing = SND_BAR_COUNT + phase;  // the song's bars: what sways on them is not jerked by a new section
+    float climb = SND_CLIMB;
+    float build = SND_IN_BUILD;
     float more = build * climb / (1.0 + 0.22 * climb);
-    float drop = state == 3.0 ? smoothstep(0.0, 0.35, bars) * (1.0 - smoothstep(15.0, 17.0, bars)) : 0.0;
+    float drop = SND_IN_DROP;
     vec3 T = uSoundTimeSped;
     gRun = 0.35 * T.y;
 
@@ -182,7 +183,7 @@ void main() {
     // ---- the balls: four at a tetrahedron's corners, gliding to six at an octahedron's ----
     float six = 0.5 - 0.5 * cos(0.13 * T.x + 3.14159265 * SND_SECTION_GLIDE);
     six = smoothstep(0.35, 0.80, clamp(six * 0.8 + uFormula + 0.8 * uSpawn + 0.45 * smoothstep(1.0, 2.0, build * climb), 0.0, 1.0));
-    six = mix(six, 0.5 - 0.5 * cos(0.7854 * bars + 3.14159265 * (1.0 - six)), drop);
+    six = mix(six, 0.5 - 0.5 * cos(0.7854 * swing + 3.14159265 * (1.0 - six)), drop);
     float press = (0.78 + 0.38 * k4) * (1.0 + (0.02 + 0.34 * k0) * (bass - 0.45)) * (1.0 + 0.25 * uFrontLayer) - 0.015 * drop;
     press = clamp(press, 0.55, mix(1.20, 1.10, drop));
     // A gap always leans toward the eye, and the cluster rolls about it.

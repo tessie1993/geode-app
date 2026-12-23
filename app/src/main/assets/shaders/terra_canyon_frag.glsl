@@ -488,12 +488,12 @@ void main() {
     float state = floor(SND_SECTION_STATE + 0.5);
     float inBars = SND_SECTION_BARS + SND_BAR_PHASE;
     // The drop erupts out of what the build leaves, over its first bar and a half; a breakdown lets it close.
-    float erupt = state == 3.0 ? smoothstep(0.0, 0.7, inBars) : (state == 4.0 ? 1.0 - smoothstep(0.5, 2.0, inBars) : 0.0);
+    float erupt = SND_IN_DROP;
     float hour = state == 3.0 ? smoothstep(0.3, 1.6, inBars) : (state == 4.0 ? 1.0 - smoothstep(0.0, 1.5, inBars) : 0.0);
     // The build is climbed bar by bar, each one a step that lands before the next: stages counts them, rise is how
     // much of the whole it comes to and never quite tops out. The drop unwinds the same two, so it starts unbroken.
     float landed = smoothstep(0.0, 0.7, clamp(SND_BAR_PHASE, 0.0, 1.0));
-    float stages = state == 2.0 ? SND_SECTION_BARS + landed : (state == 3.0 ? 5.0 * (1.0 - erupt) : 0.0);
+    float stages = SND_CLIMB;
     float rise = 1.0 - exp(-stages / 3.0);
     depth = mix(mix(depth, 0.40, rise), -1.0, erupt);
     // BUILD holds the world to one side of itself.
@@ -521,7 +521,7 @@ void main() {
     gKickAge = 1.0 - kick;
     gTiles = clamp(1.0 - 1.2 * abs(depth) + 0.6 * rise + 1.2 * gTerraIn.detail + 0.6 * max(2.0 * k2 - 1.0, 0.0), 0.0, 1.0);
     gFlip = clamp(SND_SNARE_TOGGLE, 0.0, 1.0);
-    gHue = SND_SECTION_GLIDE * 0.2 + t0 * 0.004 + 0.7 * (k3 - 0.5) + (state == 2.0 ? 0.2 * stages : 0.0);
+    gHue = SND_SECTION_GLIDE * 0.2 + t0 * 0.004 + 0.7 * (k3 - 0.5) + 0.2 * stages;
     gGold = 0.15 + 0.85 * clamp(sndLevel(SND_MID_ATT), 0.0, 1.2) * (0.4 + 1.2 * k0) + 0.4 * gSong.build;
     gJewel = k3;
     tintSetup();

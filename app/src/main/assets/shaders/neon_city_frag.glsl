@@ -311,19 +311,19 @@ void main() {
     float state = floor(SND_SECTION_STATE + 0.5);
     float phase = clamp(SND_BAR_PHASE, 0.0, 1.0);
     float bars = SND_SECTION_BARS + phase;
+    float swing = SND_BAR_COUNT + phase;  // the song's bars: what sways on them is not jerked by a new section
     // The build climbs by its bars, a stage to each, done well inside its bar so that a corrected bar phase moves
     // nothing: c0 rooted, c1 wrung, c2 drawn out, c3 the land curls, c4 a needle. Past the last the sun swells on.
     float into = smoothstep(0.0, 0.29, phase);
-    float climb = SND_SECTION_BARS + into;
-    float held = state == 2.0 ? 1.0 : (state == 3.0 && SND_SECTION_BARS < 0.5 ? 1.0 - smoothstep(0.0, 0.16, phase) : 0.0);
-    if (state != 2.0) climb = 5.0;
+    float climb = SND_CLIMB;
+    float held = SND_IN_BUILD;
     float c0 = held * clamp(climb, 0.0, 1.0);
     float c1 = held * clamp(climb - 1.0, 0.0, 1.0);
     float c2 = held * clamp(climb - 2.0, 0.0, 1.0);
     float c3 = held * clamp(climb - 3.0, 0.0, 1.0);
     float c4 = held * clamp(climb - 4.0, 0.0, 1.0);
     float more = held * max(climb - 5.0, 0.0);
-    float drop = state == 3.0 ? 1.0 - smoothstep(12.0, 18.0, bars) : 0.0;
+    float drop = SND_IN_DROP;
     float open_ = drop * smoothstep(0.02, 0.30, bars);
     drop = max(drop * (1.0 - exp(-5.0 * bars) * cos(7.0 * bars)), 0.5 * neonSurge());
     float stomp = 2.0 * k0;
@@ -346,7 +346,7 @@ void main() {
     gStand = alt * (1.0 - c0) + 0.10 * sin(uTime * NC_RATE(700)) + (0.12 * step_ - 0.42 * kick) * stomp * (1.0 - 0.7 * c0) + leap + 0.5 * drop;
 
     // The habit: another to each section, half a one to each bar of a verse, more by Complexity.
-    float g = SND_SECTION_GLIDE + 0.5 * (state == 2.0 || state == 3.0 ? 0.0 : climb == 5.0 ? SND_SECTION_BARS + into : 0.0) + 3.4 * neonForm() + 0.35 * sin(uTime * NC_RATE(210));
+    float g = SND_SECTION_GLIDE + 0.5 * (SND_BAR_COUNT + into) + 3.4 * neonForm() + 0.35 * sin(uTime * NC_RATE(210));
     g = max(g, 0.0);
     gHabit = mix(habit(floor(g)), habit(floor(g) + 1.0), smoothstep(0.0, 1.0, fract(g)));
     gHabit = mix(gHabit, vec4(0.9, 0.10, 0.30, 0.9), 0.85 * c0 * (1.0 - c2));              // rooted: a squat block
@@ -406,7 +406,7 @@ void main() {
     gSunX = normalize(cross(up, gSunDir));
     gSunY = cross(gSunDir, gSunX);
     gSunR = 0.34 * (1.0 + 0.30 * sin(uTime * NC_RATE(530))) + 0.16 * c0 + 0.22 * c1 + 0.34 * c2 + 0.50 * c3 + 0.70 * c4 + 0.30 * more / (1.0 + 0.2 * more);
-    gSunR = mix(gSunR, 0.50 + 0.10 * sin(1.5708 * bars), open_) * (1.0 + 0.10 * bass + 0.05 * kick) * (1.0 + 0.55 * uBackLayer);
+    gSunR = mix(gSunR, 0.50 + 0.10 * sin(1.5708 * swing), open_) * (1.0 + 0.10 * bass + 0.05 * kick) * (1.0 + 0.55 * uBackLayer);
     gInside = open_;
     gWild = clamp(0.5 * drop + 0.5 * neonChaos() + 0.2 * kick + 0.25 * c1 + 0.35 * c3 + 0.1 * more, 0.0, 1.3);
     float eaten = max(smoothstep(0.0, 1.0, 0.5 * (c2 + c3)), 0.0);   // the land goes into the sun as well

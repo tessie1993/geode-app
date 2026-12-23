@@ -154,14 +154,14 @@ void main() {
     float state = floor(SND_SECTION_STATE + 0.5);
     float phase = ghSat(SND_BAR_PHASE);
     float ease = smoothstep(0.0, 0.42, phase);
-    float bars = SND_SECTION_BARS + ease;
-    float on2 = state == 2.0 ? 1.0 : 0.0;
-    float drop = state == 3.0 && SND_SECTION_BARS < 14.5 ? smoothstep(0.0, 0.35, SND_SECTION_BARS + phase) : 0.0;
-    float turned = state == 3.0 && SND_SECTION_BARS < 14.5 ? 1.0 : 0.0;
+    float bars = SND_BAR_COUNT + ease;
+    float on2 = SND_IN_BUILD;
+    float drop = SND_IN_DROP;
+    float turned = drop;
     float verse = 1.0 - max(on2, turned);
-    float step_ = mod(bars, 5.0);
+    float step_ = 4.0 - abs(mod(SND_CLIMB, 8.0) - 4.0);
 
-    gHue = 0.60 + 0.9 * (k3 - 0.5) + 0.010 * mt + 0.10 * verse * sin(1.5708 * bars) + 0.12 * on2 * bars + 0.21 * SND_SECTION_GLIDE + 0.74 * turned;
+    gHue = 0.60 + 0.9 * (k3 - 0.5) + 0.010 * mt + 0.10 * verse * sin(1.5708 * bars) + 0.12 * SND_CLIMB + 0.21 * SND_SECTION_GLIDE + 0.74 * turned;
     ghMix();
 
     // The box: its scale is below minus one, so each room is the last one turned round; the further below, the more broken.
@@ -170,8 +170,8 @@ void main() {
     gInner = clamp(0.25 + 0.14 * (0.4 + k0) * (bass - 0.4) + 0.06 * sin(0.17 * mt), 0.06, 0.8);
     gWall = 1.0 + 0.10 * sin(0.8 * bars + 1.0) + 0.06 * uSpawn;
     gFit = 0.85;
-    float tw = 0.16 * sin(0.11 * mt + 1.5708 * bars * verse) + 0.45 * uMorph + 0.10 * k2;
-    float place = 1.5708 * bars * verse + 0.6 * SND_SECTION_GLIDE;
+    float tw = 0.16 * sin(0.11 * mt + 1.5708 * bars) + 0.45 * uMorph + 0.10 * k2;
+    float place = 1.5708 * bars + 0.6 * SND_SECTION_GLIDE;
     // The slices lie across an axis of the box, now the one through its faces, now the one through its corners, and it
     // folds with a turn about the same axis: so every section is a rose, of four or of three and six.
     float corner = mix(smoothstep(-0.25, 0.25, sin(place + 0.9)), 1.0, max(on2, 0.0));
@@ -183,7 +183,7 @@ void main() {
     gTurn = mat3(gNorm.x * h + vec3(c1, g.z, -g.y), gNorm.y * h + vec3(-g.z, c1, g.x), gNorm.z * h + vec3(g.y, -g.x, c1));
 
     // The eye goes round the body, now far off, now between two sheets; in the drop it is where the shells begin.
-    float way = 0.16 * mt + 0.9 * place + 0.12 * (uCamTravel - uTime) + 0.5 * on2 * bars;
+    float way = 0.16 * mt + 0.9 * place + 0.12 * (uCamTravel - uTime) + 0.5 * SND_CLIMB;
     float off = mix(0.32 + 0.30 * sin(place + 0.4), 0.30 + 0.25 * sin(1.2566 * step_ + 0.6), on2) + 0.08 * sin(0.23 * bt);
     float narrow = mix(1.25, 1.0, smoothstep(0.45, 1.0, clamp(uSceneView.x, 0.4, 1.0)));
     float dist = mix(4.3 + 1.2 * sin(place + 2.2), 5.6 - 0.75 * step_, on2) * narrow * (1.0 - 0.18 * uCamDolly);
@@ -203,17 +203,17 @@ void main() {
     vec3 rt = normalize(cross(ay, fw));
     vec3 up = cross(fw, rt);
     vec3 v = uCamBasis * normalize(vec3(uv, uCamFocal * mix(1.05, 0.62, drop)));
-    v.xy = ghRot(0.25 * sin(0.19 * mt) + 0.4 * on2 * bars) * v.xy;
+    v.xy = ghRot(0.25 * sin(0.19 * mt) + 0.4 * SND_CLIMB) * v.xy;
     vec3 rd = normalize(mat3(rt, up, fw) * v);
     float px = 2.0 / (uResolution.y * max(uCamFocal, 0.2));
 
     gCap = mix(0.75 + 0.85 * sin(place + 1.2) + 0.12 * sin(0.3 * bt), 2.6 - 0.45 * step_, on2);
-    gEndless = turned;
+    gEndless = step(0.03, turned);
     gBore = turned * (0.34 + 0.45 * k0 * (bass - 0.4)) + on2 * 0.40 * smoothstep(3.0, 4.0, step_) + 0.22 * verse * smoothstep(0.2, 0.9, sin(place + 2.0));
     gTele = on2 * 0.16 * smoothstep(2.0, 3.0, step_) + turned * 0.05 * sin(0.7854 * bars);
     gGap = mix(0.55, 1.6, k5) * mix(1.0, 0.65 + 0.45 * smoothstep(2.0, 3.0, step_), on2);
-    gGo = 0.35 * bars * (1.0 - turned) + (0.06 + 0.20 * k2) * mt + turned * 0.5 * bars;
-    float cutting = mix(1.0, smoothstep(0.0, 1.0, bars), on2);
+    gGo = 0.35 * bars + (0.06 + 0.20 * k2) * mt;
+    float cutting = mix(1.0, smoothstep(0.0, 1.0, SND_CLIMB), on2);
     gThick = 1.0 - cutting * clamp(mix(0.42, 0.62, turned) + (0.06 + 0.85 * k0) * (bass - 0.4) + 0.26 * (k0 - 0.5) + 0.32 * k0 * k0 * kick, 0.12, 0.85);
     gTwist = (0.10 + 0.5 * k2 * k2) * sin(place + 0.3 * mt) * verse + on2 * 0.45 * smoothstep(1.0, 2.0, step_) + turned * (0.26 + 0.16 * sin(0.7854 * bars));
     gSlip = 1.1 * snare * k0;

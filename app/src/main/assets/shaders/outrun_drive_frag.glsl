@@ -530,15 +530,14 @@ void main() {
     // The build, a stage to a bar; each step is done well inside its bar, so a corrected bar phase moves nothing.
     float bp = clamp(SND_BAR_PHASE, 0.0, 1.0);
     float into = smoothstep(0.0, 0.29, bp);
-    float climb = SND_SECTION_BARS + into;
-    float held = state == 2.0 ? 1.0 : (dropped && SND_SECTION_BARS < 0.5 ? 1.0 - smoothstep(0.0, 0.12, bp) : 0.0);
-    if (state != 2.0) climb = 5.0;
+    float climb = SND_CLIMB;
+    float held = SND_IN_BUILD;
     float c0 = held * clamp(climb, 0.0, 1.0);
     float c1 = held * clamp(climb - 1.0, 0.0, 1.0);
     float c2 = held * clamp(climb - 2.0, 0.0, 1.0);
     float c3 = held * clamp(climb - 3.0, 0.0, 1.0);
     float c4 = held * clamp(climb - 4.0, 0.0, 1.0);
-    float more = state == 2.0 ? max(climb - 5.0, 0.0) : 0.0;
+    float more = max(climb - 5.0, 0.0);
     // Bars on end, for what changes from bar to bar in any music.
     float bar = mod(SND_BAR_COUNT, 512.0) + into;
     float k0 = clamp(uKnob[0], 0.0, 1.0), k1 = clamp(uKnob[1], 0.0, 1.0), k2 = clamp(uKnob[2], 0.0, 1.0);

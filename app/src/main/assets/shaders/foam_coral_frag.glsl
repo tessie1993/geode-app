@@ -214,16 +214,16 @@ void main() {
     float state = floor(SND_SECTION_STATE + 0.5);
     float phase = coSat(SND_BAR_PHASE);
     float ease = smoothstep(0.0, 0.42, phase);
-    float bars = SND_SECTION_BARS + ease;
-    float on2 = state == 2.0 ? 1.0 : 0.0;
-    // The build goes round after its fifth stage: each stage swells in and gives way.
-    float at5 = mod(bars, 5.0);
-    float c0 = on2 * coSat(bars);
-    float c1 = on2 * coSat(bars - 1.0);
+    float bars = SND_BAR_COUNT + ease;
+    float on2 = SND_IN_BUILD;
+    // Each stage of the build swells in and gives way; past the last they are gone through backwards.
+    float at5 = 4.0 - abs(mod(SND_CLIMB, 8.0) - 4.0);
+    float c0 = on2 * coSat(SND_CLIMB);
+    float c1 = on2 * coSat(SND_CLIMB - 1.0);
     float c2 = on2 * smoothstep(1.0, 2.0, at5) * (1.0 - smoothstep(3.0, 4.0, at5));
     float c3 = on2 * smoothstep(2.0, 3.0, at5);
-    float c4 = on2 * smoothstep(3.0, 4.0, at5) * (1.0 - smoothstep(4.0, 5.0, at5) * step(5.0, bars));
-    float drop = state == 3.0 ? smoothstep(0.0, 0.30, SND_SECTION_BARS + phase) * (1.0 - smoothstep(12.0, 16.0, bars)) : 0.0;
+    float c4 = on2 * smoothstep(3.0, 4.0, at5);
+    float drop = SND_IN_DROP;
     float verse = 1.0 - max(on2, drop);
 
     gHue = 0.02 + 0.9 * (k3 - 0.5) + 0.010 * mt + 0.09 * verse * sin(1.5708 * bars) + 0.21 * SND_SECTION_GLIDE + 0.13 * c1 + 0.16 * c3 + 0.36 * drop;
@@ -247,7 +247,7 @@ void main() {
     gDomes = 0.55 * (1.0 + 0.8 * uBackLayer);
 
     // The pattern: spots, stripes, labyrinth, and on.
-    float form = verse * (0.5 + 0.5 * sin(1.5708 * bars + 0.8)) + on2 * (0.4 + 0.6 * coSat(bars - 0.5)) + 1.4 * uMorph;
+    float form = verse * (0.5 + 0.5 * sin(1.5708 * bars + 0.8)) + on2 * (0.4 + 0.6 * coSat(SND_CLIMB - 0.5)) + 1.4 * uMorph;
     gSpots = 0.62 * (1.0 - coSat(form)) + 0.25 * drop * sin(1.5708 * bars);
     gAlign = coSat(0.95 * exp(-16.0 * (fract(0.5 * form) - 0.25) * (fract(0.5 * form) - 0.25)) - 0.2 * drop);
     gFine = coSat(0.10 + 1.0 * k1 + 0.3 * uFractal);

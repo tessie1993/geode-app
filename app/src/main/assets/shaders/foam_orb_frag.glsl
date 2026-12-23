@@ -174,16 +174,16 @@ void main() {
     float state = floor(SND_SECTION_STATE + 0.5);
     float phase = obSat(SND_BAR_PHASE);
     float ease = smoothstep(0.0, 0.42, phase);
-    float bars = SND_SECTION_BARS + ease;
-    float on2 = state == 2.0 ? 1.0 : 0.0;
-    float drop = state == 3.0 ? smoothstep(0.0, 0.30, SND_SECTION_BARS + phase) * (1.0 - smoothstep(12.0, 16.0, bars)) : 0.0;
+    float bars = SND_BAR_COUNT + ease;
+    float on2 = SND_IN_BUILD;
+    float drop = SND_IN_DROP;
     float verse = 1.0 - max(on2, drop);
 
     // One hue step to every fall, so the ball fallen into has a colour of its own.
-    gHue = 0.52 + 0.9 * (k3 - 0.5) + 0.010 * mt + 0.09 * verse * sin(1.5708 * bars) + 0.17 * on2 * bars + 0.21 * SND_SECTION_GLIDE + 0.33 * drop;
+    gHue = 0.52 + 0.9 * (k3 - 0.5) + 0.010 * mt + 0.09 * verse * sin(1.5708 * bars) + 0.17 * SND_CLIMB + 0.21 * SND_SECTION_GLIDE + 0.33 * drop;
     obMix();
 
-    float stage = mod(floor(bars), 4.0);
+    float stage = mod(floor(SND_CLIMB), 4.0);
     float swell = 0.5 - 0.5 * cos(OB_TAU * phase);
     float turnover = 0.5 + 0.5 * sin(1.5708 * bars + 1.0 + SND_SECTION_GLIDE);
     gFaces = obSat(1.7 * (k4 - 0.42) + 0.75 * verse * turnover + 1.0 * on2 * swell * (stage == 0.0 ? 1.0 : 0.0) + 1.1 * snare * k0 + uMorph);
@@ -213,11 +213,11 @@ void main() {
     vec3 A = normalize(vec3(OB_V.z, 0.0, -OB_V.x));
     vec3 B = vec3(0.0, 1.0, 0.0);
     float narrow = clamp(uSceneView.x, 0.4, 1.0);
-    float way = 0.20 * mt + 0.6 * SND_SECTION_GLIDE + 0.12 * (uCamTravel - uTime) + 0.7 * bars * verse;
+    float way = 0.20 * mt + 0.6 * SND_SECTION_GLIDE + 0.12 * (uCamTravel - uTime) + 0.7 * bars;
     float tilt = mix(0.95 + 0.55 * sin(1.5708 * bars + 0.6 + 0.05 * bt), 0.62 + 0.45 * swell * (mod(stage, 2.0) < 0.5 ? 1.0 : -0.6), on2);
     float dist = (3.4 + 1.1 * sin(1.1 * bars + 2.4 + 0.1 * mt)) * mix(1.45, 1.0, smoothstep(0.45, 1.0, narrow)) * (1.0 - 0.18 * uCamDolly);
     float fall = on2 * (ease + 0.10 * phase * (1.0 - ease));
-    if (on2 > 0.5) dist = 3.6 * mix(1.35, 1.0, smoothstep(0.45, 1.0, narrow));
+    dist = mix(dist, 3.6 * mix(1.35, 1.0, smoothstep(0.45, 1.0, narrow)), on2);
     vec3 star = OB_V * gLift / (1.0 - gKid);
     vec3 ro = dist * (sin(tilt) * (cos(way) * A + sin(way) * B) + cos(tilt) * OB_V);
     vec3 ta = OB_V * 0.12;
@@ -235,7 +235,7 @@ void main() {
     vec3 rt = normalize(cross(pole, fw));
     vec3 up = cross(fw, rt);
     vec3 v = uCamBasis * normalize(vec3(uv, uCamFocal * mix(1.0, 0.60, drop)));
-    v.xy = obRot(0.22 * sin(0.21 * mt) + 0.5 * on2 * bars) * v.xy;
+    v.xy = obRot(0.22 * sin(0.21 * mt) + 0.5 * SND_CLIMB) * v.xy;
     vec3 rd = normalize(mat3(rt, up, fw) * v);
     float px = 2.0 / (uResolution.y * max(uCamFocal, 0.2));
 

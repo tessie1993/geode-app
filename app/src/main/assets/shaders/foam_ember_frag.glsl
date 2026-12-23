@@ -125,11 +125,11 @@ void main() {
     float bars = SND_SECTION_BARS + phase;
     float sec = floor(SND_SECTION_ID + 0.5);
     float into = smoothstep(0.0, 0.42, phase);
-    float climb = state == 2.0 ? SND_SECTION_BARS + into : (state == 3.0 ? 5.0 * (1.0 - smoothstep(0.0, 0.5, bars)) : 0.0);
-    float drop = state == 3.0 ? smoothstep(0.0, 0.8, bars) * (1.0 - smoothstep(14.0, 18.0, bars)) : 0.0;
+    float climb = SND_CLIMB;
+    float drop = SND_IN_DROP;
 
     gT = uSoundTimeSped.x * 0.6 + uSoundTimeSped.y * 0.6;
-    float tone = 0.66 * (k3 - 0.5) - 0.10 + 0.04 * sin(0.11 * gT + 1.0) - 0.07 * mod(sec, 3.0);
+    float tone = 0.66 * (k3 - 0.5) - 0.10 + 0.04 * sin(0.11 * gT + 1.0) - 0.14 * abs(fract(SND_SECTION_GLIDE / 3.0) * 2.0 - 1.0);
     for (int i = 0; i < 12; i++) {
         float t = float(i) / 12.0 + tone;
         vec3 c = 0.5 + 0.5 * cos(EM_TAU * (t - vec3(0.04, 0.26, 0.55)));
@@ -137,11 +137,12 @@ void main() {
     }
     gRough = 0.42 + 0.26 * k1 + 0.05 * uFractal;
     gWarp = 0.30 + 0.35 * k2 + 0.25 * neonFlow() + 0.08 * mids;
+    float was = floor(SND_SECTION_GLIDE);  // the notes the sizes glow on pass from one section's to the next's
     for (int i = 0; i < EM_OCTAVES; i++) {
         float f = float(i);
         gStep[i] = emRot(0.9 + 0.7 * f + 0.5 * neonForm()) * (1.75 + 0.06 * sin(f * 2.4));
         gShift[i] = vec2(1.7, 4.1) * f + vec2(0.11, -0.09) * gT * (1.0 + 0.3 * f) + 0.6 * neonChaos() * sin(gT * 0.7 + f);
-        gLit[i] = 0.10 + 1.1 * sndChroma(mod(f * 5.0 + sec, 12.0)) + 0.9 * snare * pulse * step(2.0, f);
+        gLit[i] = 0.10 + 1.1 * mix(sndChroma(mod(f * 5.0 + was, 12.0)), sndChroma(mod(f * 5.0 + was + 1.0, 12.0)), SND_SECTION_GLIDE - was) + 0.9 * snare * pulse * step(2.0, f);
     }
 
     // Where we look: a page tilted slowly this way and that.
@@ -161,7 +162,7 @@ void main() {
     float lens = 9.0, seam = 9.0, ringId = 0.0;
     vec2 mid = 0.42 * vec2(sin(0.31 * gT), cos(0.27 * gT + SND_SECTION_GLIDE));
     if (sun) {
-        float many = 6.0 + 2.0 * mod(sec, 3.0);
+        float many = 8.0;
         float sn = sin(0.5 * EM_TAU / many);
         // Leaning the whole plane through a circle keeps every ring a ring, but swells one side of it.
         vec2 c = 0.22 * vec2(sin(0.4 * gT), cos(0.33 * gT));

@@ -187,18 +187,18 @@ void main() {
     float phase = clamp(SND_BAR_PHASE, 0.0, 1.0);
     float into = smoothstep(0.0, 0.40, phase);
     float bars = SND_SECTION_BARS + phase;
+    float swing = SND_BAR_COUNT + phase;  // the song's bars: what sways on them is not jerked by a new section
     float walk = SND_BAR_COUNT + into;
     float sec = floor(SND_SECTION_ID + 0.5);
-    float climb = SND_SECTION_BARS + into;
-    float held = state == 2.0 ? 1.0 : (state == 3.0 && SND_SECTION_BARS < 0.5 ? 1.0 - smoothstep(0.0, 0.30, phase) : 0.0);
-    if (state != 2.0) climb = 5.0;
+    float climb = SND_CLIMB;
+    float held = SND_IN_BUILD;
     float c0 = held * clamp(climb, 0.0, 1.0);
     float c1 = held * clamp(climb - 1.0, 0.0, 1.0);
     float c2 = held * clamp(climb - 2.0, 0.0, 1.0);
     float c3 = held * clamp(climb - 3.0, 0.0, 1.0);
     float c4 = held * clamp(climb - 4.0, 0.0, 1.0);
     float cyc = held * sin(1.7 * max(climb - 5.0, 0.0));
-    float drop = state == 3.0 ? smoothstep(0.0, 0.40, bars) * (1.0 - smoothstep(14.0, 20.0, bars)) : 0.0;
+    float drop = SND_IN_DROP;
     float time = uTime * 0.9;
 
     float tone = 0.8 * (k3 - 0.5) + 0.085 * walk + 0.19 * SND_SECTION_GLIDE + 0.12 * drop;
@@ -215,7 +215,7 @@ void main() {
     gMove = vec2(0.55 + 0.15 * sin(0.17 * time), 0.10);
     gTurn = 0.5 + 0.35 * sin(0.7 * walk) + 0.10 * uSoundTimeSped.y;
     gWhirl = 2.6 + 1.6 * s + 1.0 * mids + 3.0 * form + 3.5 * c0 * (1.0 - c1) - 2.0 * c1 * (1.0 - c2) + 5.0 * c2 * (1.0 - c3) - 2.0 * c3 + 2.0 * cyc;
-    gWhirl = mix(gWhirl, 2.0 + 1.0 * sin(1.5708 * bars), drop);
+    gWhirl = mix(gWhirl, 2.0 + 1.0 * sin(1.5708 * swing), drop);
     gWave = (0.34 - 0.08 * s - 0.10 * held + 0.22 * c1 * (1.0 - c2) - 0.15 * c2 * (1.0 - c3) + 0.08 * c3 - 0.10 * drop) * (0.15 + 1.7 * k2);
     gWave += (0.05 + 0.70 * k0) * 0.40 * (bass - 0.45) * awake + 0.35 * neonFlow() + 0.35 * neonChaos();
     gWave = max(gWave, 0.0);
@@ -240,9 +240,9 @@ void main() {
     // The cloth widens along z; from the side it is a fan, from the end the whole fold.
     float narrow = clamp(uSceneView.x, 0.42, 1.0);
     float side = 0.62 + 0.50 * sin(1.25 * walk + 2.4) + 0.35 * c0 * (1.0 - c1) - 0.3 * c2;
-    side = mix(side, 0.16 * sin(0.9 * bars), drop);
+    side = mix(side, 0.16 * sin(0.9 * swing), drop);
     float round_ = 0.22 * time + 0.45 * walk;
-    float dist = (6.2 + 0.9 * sin(0.8 * walk) - 0.6 * c1 + 1.5 * c3 + drop * (2.6 - 1.6 * sin(1.7 * bars))) * mix(mix(0.45, 1.0, min(2.0 * k5, 1.0)), 1.9, max(2.0 * k5 - 1.0, 0.0));
+    float dist = (6.2 + 0.9 * sin(0.8 * walk) - 0.6 * c1 + 1.5 * c3 + drop * (2.6 - 1.6 * sin(1.7 * swing))) * mix(mix(0.45, 1.0, min(2.0 * k5, 1.0)), 1.9, max(2.0 * k5 - 1.0, 0.0));
     dist *= mix(1.25, 1.0, smoothstep(0.45, 1.0, narrow)) * (1.0 - 0.22 * uCamDolly) * uCamFocal / 1.6;
     vec3 F = vec3(sin(side) * cos(round_), sin(side) * sin(round_), cos(side));
     vec3 U0 = vec3(-sin(0.13 * time), cos(0.13 * time), 0.0);

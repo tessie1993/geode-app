@@ -33,6 +33,8 @@ void SoundUniforms::step(const GeodeSoundFrame& frame, float dt) {
     frame_ = frame;
     signals_.step(frame_, dt);
     shown_ = body_.step(frame_, dt);
+    constexpr ReactSource kHeld[4] = {ReactSource::HardCut, ReactSource::Surge, ReactSource::Returned, ReactSource::NoteChange};
+    for (int i = 0; i < 4; ++i) events_[i] = body_.event(i, signals_.value(kHeld[i]), dt);
 }
 
 // The whole GeodeSoundFrame as SoundBody shows it: scalars as uSound (lib_sound names them), the arrays as uSoundTex.
@@ -59,10 +61,9 @@ void SoundUniforms::upload(UniformCache& locs, float drive, int unit) {
     }
     locs.set1f(Uniform::uSoundDrive, std::max(drive, 0.0f));
     const ReactSignals& r = signals_;
-    locs.set4f(Uniform::uSoundEvents, r.value(ReactSource::HardCut), r.value(ReactSource::Surge), r.value(ReactSource::Returned),
-               r.value(ReactSource::NoteChange));
+    locs.set4f(Uniform::uSoundEvents, events_[0], events_[1], events_[2], events_[3]);
     locs.set2f(Uniform::uSoundCounts, r.onsetCount(), r.cutCount());
-    locs.set1f(Uniform::uSoundSection, body_.section());
+    locs.set4f(Uniform::uSoundForm, body_.section(), body_.building(), body_.dropped(), body_.climb());
 }
 
 }  // namespace geode::viz

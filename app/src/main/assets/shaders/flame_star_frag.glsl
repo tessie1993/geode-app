@@ -311,11 +311,11 @@ void main() {
     float state = floor(SND_SECTION_STATE + 0.5);
     float phase = clamp(SND_BAR_PHASE, 0.0, 1.0);
     float into = smoothstep(0.0, 0.42, phase);
-    float climb = SND_SECTION_BARS + into;
+    float climb = SND_CLIMB;
     float bars = SND_SECTION_BARS + phase;
-    float open_ = state == 3.0 ? smoothstep(0.0, 0.45, bars) * (1.0 - smoothstep(12.0, 18.0, bars)) : 0.0;
-    float held = state == 2.0 ? smoothstep(0.0, 1.0, climb) : (state == 3.0 ? 1.0 - smoothstep(0.0, 0.30, bars) : 0.0);
-    if (state != 2.0) climb = 5.0;
+    float swing = SND_BAR_COUNT + phase;  // the song's bars: what sways on them is not jerked by a new section
+    float open_ = SND_IN_DROP;
+    float held = SND_IN_BUILD;
 
     float tone = 0.8 * (k3 - 0.5) + neonKeyTurn() + 0.17 * SND_SECTION_GLIDE + 0.06 * held * climb + 0.30 * open_ + 0.10 * sin(uTime * FS_RATE(80));
     for (int i = 0; i < FS_INKS; i++) {
@@ -362,7 +362,7 @@ void main() {
     gLift = mix(gLift, -3.4 + 0.5 * bass + 1.6 * (k4 - 0.5), open_);
     gBroad = mix(mix(0.85, 0.55, held), 1.15, open_);
     gSwell = clamp(1.0 + (0.1 + 1.5 * k0) * (0.8 * bass - 0.28), 0.55, 1.8);
-    gTwist = 2.6 * k2 * k2 * (0.65 + 0.35 * sin(0.8 * gTide)) * (1.0 - 0.6 * open_) + 0.9 * neonChaos() + held * (0.55 * smoothstep(3.0, 4.0, climb) + 0.35 * sin(1.5708 * max(climb - 4.0, 0.0))) + 0.22 * open_ * sin(0.8 * bars);
+    gTwist = 2.6 * k2 * k2 * (0.65 + 0.35 * sin(0.8 * gTide)) * (1.0 - 0.6 * open_) + 0.9 * neonChaos() + held * (0.55 * smoothstep(3.0, 4.0, climb) + 0.35 * sin(1.5708 * max(climb - 4.0, 0.0))) + 0.22 * open_ * sin(0.8 * swing);
 
     for (int k = 0; k < FS_CAGES; k++) {
         float f = float(k);
@@ -379,11 +379,11 @@ void main() {
     float yaw = 0.5 + uTime * FS_RATE(290) + 0.25 * clamp(uCamPos.x, -1.5, 1.5) + 0.3 * held * climb;
     float crane = 0.5 - 0.5 * cos(uTime * FS_RATE(590) + 0.4);
     float el = mix(mix(0.02, 0.42, crane), 0.10, held);
-    el = mix(el, 0.16 + 0.10 * sin(bars), open_);
+    el = mix(el, 0.16 + 0.10 * sin(swing), open_);
     float narrow = clamp(uSceneView.x, 0.4, 1.0);
     float dist = mix(4.5, 3.7, crane) * (1.0 - 0.25 * uCamDolly);
     dist = mix(dist, 4.7 - 0.22 * min(climb, 5.0), held);
-    dist = mix(dist, 3.0 - 0.5 * sin(0.8 * bars), open_);
+    dist = mix(dist, 3.0 - 0.5 * sin(0.8 * swing), open_);
     dist *= mix(1.45, 1.0, smoothstep(0.45, 1.0, narrow)) * exp2(1.3 * (k5 - 0.5)) * clamp(uCamFocal / 1.5, 0.6, 1.4);
     gMid = vec3(0.0, 2.15 + 1.4 * open_ + 0.06 * sin(3.0 * gTide), 0.0);
     vec3 ta = gMid - vec3(0.0, 0.22 * (1.0 - open_), 0.0);
@@ -398,7 +398,7 @@ void main() {
     // It keeps its face to us and turns it from side to side; a build lays it back until it stands in profile.
     vec2 lean = vec2(0.55 * sin(uTime * FS_RATE(510) + 0.6), 0.22 + 0.34 * sin(uTime * FS_RATE(370)));
     lean = mix(lean, vec2(0.35 * sin(1.2 * climb), 0.10 + 0.22 * min(climb, 4.0)), held);
-    lean = mix(lean, vec2(0.16 * sin(0.9 * bars), 0.14 * cos(1.1 * bars)), open_);
+    lean = mix(lean, vec2(0.16 * sin(0.9 * swing), 0.14 * cos(1.1 * swing)), open_);
     vec3 ax = normalize(-fw + lean.x * rt + lean.y * upv);
     vec3 sx = normalize(cross(ax, upv + 0.001 * rt));
     gAxis = mat3(sx, ax, cross(sx, ax));

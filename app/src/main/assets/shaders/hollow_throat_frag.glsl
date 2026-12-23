@@ -165,19 +165,14 @@ void throatSetup() {
     // very frame of the drop, so the drop section takes over from where a full build stood.)
     // The build-up saturates within a bar, so the climb is counted in bars, each winding it on by a stage that
     // is smaller than the last and never the end.
-    float climb = abs(SND_SECTION_STATE - 2.0) < 0.5 ? throatStep(SND_SECTION_BARS + clamp(SND_BAR_PHASE, 0.0, 1.0)) : 0.0;
+    float climb = SND_CLIMB;
     float stage = throatStep(gBars);
     gWound = max(0.12 * smoothstep(0.06, 0.62, gBuild), 0.52 * (1.0 - exp(-0.36 * climb)));
     gHollowTone += 0.10 * stage;
     // The walls keep to one half of the palette and the Bloom to the other, always half of it apart.
     gHollowTone = 0.04 + 0.38 * (0.5 - 0.5 * cos(0.5 * HOLLOW_TAU * gHollowTone));
-    gBurst = 0.0;
-    if (abs(SND_SECTION_STATE - 3.0) < 0.5) {
-        float bars = SND_SECTION_BARS + clamp(SND_BAR_PHASE, 0.0, 1.0);
-        float away = 1.0 - smoothstep(5.0, 9.0, bars);
-        gBurst = smoothstep(0.0, 0.5, bars) * away;
-        gWound = max(gWound, mix(0.46, 1.0, gBurst) * away);
-    }
+    gBurst = SND_IN_DROP;
+    gWound = max(gWound, gBurst);
     // The drop trades the two halves, quickly, for half way through the two are one colour.
     float trade = smoothstep(0.3, 0.7, gBurst);
     gHollowTone += 0.50 * trade;

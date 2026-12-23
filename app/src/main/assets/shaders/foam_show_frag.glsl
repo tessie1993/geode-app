@@ -232,25 +232,26 @@ void main() {
     float state = floor(SND_SECTION_STATE + 0.5);
     float phase = shSat(SND_BAR_PHASE);
     float ease = smoothstep(0.0, 0.42, phase);
-    float bars = SND_SECTION_BARS + ease;
+    float bars = SND_BAR_COUNT + ease;
     float sec = floor(SND_SECTION_ID + 0.5);
-    float on2 = state == 2.0 ? 1.0 : 0.0;
-    float drop = state == 3.0 && SND_SECTION_BARS < 14.5 ? 1.0 : 0.0;
+    float on2 = SND_IN_BUILD;
+    float drop = SND_IN_DROP;
     float verse = 1.0 - max(on2, drop);
 
     // Which space. In a build the next one comes with the bar; round the bar line everything is thin as thread.
     float stop = mod(sec * 2.0, 7.0);
-    if (on2 > 0.5) stop = mod(floor(SND_SECTION_BARS) + 1.0 + SND_SECTION_GLIDE, 7.0);
-    if (drop > 0.5) stop = 5.0 + mod(sec, 2.0);
+    if (state == 2.0) stop = mod(SND_SECTION_BARS + 1.0 + sec, 7.0);
+    if (state == 3.0) stop = 5.0 + mod(sec, 2.0);
     shSpace(shPlace(stop));
     float thin = on2 * (1.0 - smoothstep(0.0, 0.35, phase) * (1.0 - smoothstep(0.88, 1.0, phase)));
+    if (state == 3.0 && SND_SECTION_BARS < 0.5) thin = max(thin, 1.0 - smoothstep(0.0, 0.35, phase));
     float grown = 1.0 - 0.85 * thin;
 
-    gHue = 0.08 + 0.9 * (k3 - 0.5) + 0.010 * mt + 0.09 * verse * sin(1.5708 * bars) + 0.23 * on2 * floor(SND_SECTION_BARS) + 0.21 * SND_SECTION_GLIDE + 0.45 * drop;
+    gHue = 0.08 + 0.9 * (k3 - 0.5) + 0.010 * mt + 0.09 * verse * sin(1.5708 * bars) + 0.23 * SND_CLIMB + 0.21 * SND_SECTION_GLIDE + 0.45 * drop;
     shMix();
 
     // The body: by turns a cage of beams, a wall of roses, a cloud of crystals.
-    float turn = bars * verse + 1.7 * SND_SECTION_GLIDE;
+    float turn = bars + 1.7 * SND_SECTION_GLIDE;
     float a0 = 0.5 + 0.5 * sin(1.5708 * turn), a1 = 0.5 + 0.5 * sin(1.5708 * turn + 2.1), a2 = 0.5 + 0.5 * sin(1.5708 * turn + 4.2);
     float cage = mix(1.35, 0.35, k4), jewel = mix(0.45, 1.5, k4);
     gBeam = (0.055 + 0.085 * a0) * cage * grown * (1.0 - 0.75 * drop);

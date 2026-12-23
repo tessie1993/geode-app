@@ -307,11 +307,10 @@ void main() {
     float state = floor(SND_SECTION_STATE + 0.5);
     float phase = clamp(SND_BAR_PHASE, 0.0, 1.0);
     float into = smoothstep(0.0, 0.42, phase);
-    float climb = SND_SECTION_BARS + into;
     float bars = SND_SECTION_BARS + phase;
-    float build = state == 2.0 ? climb : (state == 3.0 && SND_SECTION_BARS < 0.5 ? 6.0 * (1.0 - smoothstep(0.0, 0.2, phase)) : 0.0);
+    float build = SND_CLIMB;
     float tight = 1.0 - exp(-0.40 * build);
-    float drop = state == 3.0 ? (1.0 - smoothstep(12.0, 18.0, bars)) * smoothstep(0.0, 0.30, bars) : 0.0;
+    float drop = SND_IN_DROP;
 
     // Hues: a few at a time, gliding with the song.
     float tone = 0.90 + 0.8 * (k3 - 0.5) + 0.17 * SND_SECTION_GLIDE - 0.055 * build - 0.04 * drop + 0.006 * clock.y + 0.10 * SND_CHORD_HUE;

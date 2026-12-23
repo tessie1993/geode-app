@@ -387,20 +387,11 @@ void main() {
     float land = mix(smoothstep(0.0, 0.4, SND_BAR_PHASE), SND_BAR_PHASE, 0.35);
     float S = SND_BAR_COUNT + land;
     float climb = SND_SECTION_BARS + land;
-    float held = 0.9 * smoothstep(0.80, 1.0, m.build);
-    gBuild = held;
-    if (st == 2.0) {
-        held = smoothstep(0.0, 0.8, x);
-        gBuild = min(1.15 * climb / sqrt(climb * climb + 14.0), 1.0);
-    }
-    gDrop = 0.0;
-    if (st == 3.0) {
-        held = 1.0 - smoothstep(0.0, 0.5, x);
-        gBuild = 0.94 * held;
-        gDrop = smoothstep(0.0, 0.8, x) * (1.0 - smoothstep(12.0, 16.0, x));
-    } else if (st > 3.5) {
-        gDrop = 0.6 * (1.0 - smoothstep(0.0, 1.0, x));
-    }
+    // What only loosens before a build is called; then the build itself, and it unwinds as the drop comes in.
+    float hint = 0.9 * smoothstep(0.80, 1.0, m.build) * (1.0 - SND_IN_DROP);
+    float held = max(hint, SND_IN_BUILD);
+    gBuild = max(hint, min(1.15 * SND_CLIMB / sqrt(SND_CLIMB * SND_CLIMB + 14.0), 1.0));
+    gDrop = SND_IN_DROP;
     float bass = clamp(sndShaped(SND_LOW), 0.0, 1.3) * en;
     float mid = clamp(sndShaped(SND_MIDDLE), 0.0, 1.3) * en;
     gKey = nebKeyShift(0.05) + 0.09 * smoothstep(0.4, 0.6, m.sect) + 0.16 * held * sin(S * 2.6) + 0.5 * (in0.tone - 0.5);

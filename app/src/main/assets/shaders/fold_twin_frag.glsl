@@ -279,10 +279,9 @@ void setup() {
     bool build = abs(SND_SECTION_STATE - 2.0) < 0.5;
     bool drop = abs(SND_SECTION_STATE - 3.0) < 0.5;
     float bars = SND_SECTION_BARS + ph;
-    float climb = build ? SND_SECTION_BARS + ease : drop ? 5.0 * (1.0 - smoothstep(0.0, 0.3, bars)) : 0.0;
+    float climb = SND_CLIMB;
     float shut = 1.0 - exp(-0.55 * climb);
-    float open = drop ? smoothstep(0.0, 0.55, bars) * (1.0 - smoothstep(8.0, 13.0, bars)) : 0.0;
-    if (abs(SND_SECTION_STATE - 4.0) < 0.5) open = 1.0 - smoothstep(0.0, 1.5, bars);
+    float open = SND_IN_DROP;
 
     gHue = 0.10 + 0.03 * gStep + 0.5 * neonKnob(3) + 0.35 * open;
     gWave = 26.0 * (1.0 - gKick);
@@ -321,8 +320,8 @@ void setup() {
 void main() {
     vec2 uv = growBirths2(view());
     setup();
-    float open = abs(SND_SECTION_STATE - 3.0) < 0.5 ? smoothstep(0.0, 0.6, SND_SECTION_BARS + clamp(SND_BAR_PHASE, 0.0, 1.0)) : 0.0;
-    float shut = smoothstep(0.0, 3.0, abs(SND_SECTION_STATE - 2.0) < 0.5 ? SND_SECTION_BARS + smoothstep(0.0, 0.42, SND_BAR_PHASE) : 0.0);
+    float open = SND_IN_DROP;
+    float shut = smoothstep(0.0, 3.0, SND_CLIMB);
     vec3 ro;
     vec3 rd;
     camFly(uv, ro, rd);

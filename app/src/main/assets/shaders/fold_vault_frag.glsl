@@ -376,9 +376,8 @@ void setup() {
     bool build = abs(SND_SECTION_STATE - 2.0) < 0.5;
     bool drop = abs(SND_SECTION_STATE - 3.0) < 0.5;
     float bars = SND_SECTION_BARS + ph;
-    gClimb = build ? SND_SECTION_BARS + ease : drop ? 5.0 * (1.0 - smoothstep(0.0, 0.5, bars)) : 0.0;
-    gOpen = drop ? smoothstep(0.0, 0.5, bars) * (1.0 - smoothstep(8.0, 13.0, bars)) : 0.0;
-    if (abs(SND_SECTION_STATE - 4.0) < 0.5) gOpen = 1.0 - smoothstep(0.0, 1.5, bars);
+    gClimb = SND_CLIMB;
+    gOpen = SND_IN_DROP;
     float grow = 1.0 - exp(-0.45 * gClimb);
     float slow = uTime * V_RATE(120);
     float k5 = 2.0 * neonKnob(5);

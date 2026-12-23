@@ -248,11 +248,10 @@ void main() {
     float ease = smoothstep(0.0, 0.42, phase);
     float bars = SND_BAR_COUNT + ease;
     vec3 clocks = uSoundTimeSped;
-    float climb = SND_SECTION_BARS + ease;
-    float held = state == 2.0 ? 1.0 : state == 3.0 && SND_SECTION_BARS < 0.5 ? 1.0 - smoothstep(0.0, 0.2, phase) : 0.0;
-    if (state != 2.0) climb = 5.0;
+    float climb = SND_CLIMB;
+    float held = SND_IN_BUILD;
     float since = SND_SECTION_BARS + phase;
-    float burst = state == 3.0 ? smoothstep(0.0, 0.30, since) * (1.0 - smoothstep(10.0, 16.0, since)) : 0.0;
+    float burst = SND_IN_DROP;
 
     float tone = 0.08 + 0.012 * clocks.x + 0.27 * SND_SECTION_GLIDE + 0.64 * (k3 - 0.5) + 0.05 * held * climb + 0.28 * burst;
     for (int i = 0; i < SC_INKS; i++) {
@@ -261,7 +260,7 @@ void main() {
         gInk[i] = neonPal(mix(c, c * c * 1.35, 0.65), t);
     }
 
-    float g = 1.3 * SND_SECTION_GLIDE + 0.5 * (state == 2.0 || state == 3.0 ? 0.0 : climb == 5.0 ? SND_SECTION_BARS + ease : 0.0) + 2.4 * gFoldForm;
+    float g = 1.3 * SND_SECTION_GLIDE + 0.5 * (SND_BAR_COUNT + ease) + 2.4 * gFoldForm;
     vec4 how = mix(plan_(floor(g)), plan_(floor(g) + 1.0), smoothstep(0.45, 1.0, fract(g)));
     how = mix(how, plan_(1.0), gLayerPick.y);
     how = mix(how, vec4(0.448, 0.64, 0.50, 1.20), gLayerPick.z);
@@ -277,7 +276,7 @@ void main() {
         how = mix(how, stage, held);
     }
     // The drop: inside out. What was stone goes, and what was hollow stands there as light.
-    how = mix(how, vec4(0.372 + 0.024 * sin(1.5708 * (SND_SECTION_BARS + ease)), 0.46, 0.52, 0.7854), burst);
+    how = mix(how, vec4(0.372 + 0.024 * sin(1.5708 * (SND_BAR_COUNT + ease)), 0.46, 0.52, 0.7854), burst);
     // BUILD: from hollow gone to stone, to stone gone to light.
     how.y = clamp(how.y + (k4 < 0.5 ? 0.6 : 1.15) * (0.5 - k4), 0.20, 1.0);
     how.z = clamp(how.z * mix(0.15, 1.0, min(2.0 * k4, 1.0)) + 0.8 * max(k4 - 0.5, 0.0), 0.0, 0.95);

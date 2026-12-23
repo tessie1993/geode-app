@@ -207,8 +207,8 @@ void main() {
     float phase = clamp(SND_BAR_PHASE, 0.0, 1.0);
     float bars = SND_SECTION_BARS + phase;
     float into = smoothstep(0.0, 0.42, phase);
-    float climb = state == 2.0 ? SND_SECTION_BARS + into : (state == 3.0 ? 5.0 * (1.0 - smoothstep(0.0, 0.5, bars)) : 0.0);
-    float drop = state == 3.0 ? smoothstep(0.0, 0.45, bars) * (1.0 - smoothstep(14.0, 18.0, bars)) : 0.0;
+    float climb = SND_CLIMB;
+    float drop = SND_IN_DROP;
 
     gT = uSoundTimeSped.x * 0.7 + uSoundTimeSped.y * 0.5;
     gFall = 0.55 * gT + (state == 3.0 ? 2.4 * (SND_SECTION_BARS + into) : 0.0);

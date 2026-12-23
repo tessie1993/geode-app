@@ -328,11 +328,11 @@ void main() {
     float phase = clamp(SND_BAR_PHASE, 0.0, 1.0);
     float into = smoothstep(0.0, 0.40, phase);
     float bars = SND_SECTION_BARS + phase;
+    float swing = SND_BAR_COUNT + phase;  // the song's bars: what sways on them is not jerked by a new section
     float walk = SND_BAR_COUNT + into;
     // The build, a stage to a bar; after the fifth the last two go on trading places.
-    float climb = SND_SECTION_BARS + into;
-    float held = state == 2.0 ? 1.0 : (state == 3.0 && SND_SECTION_BARS < 0.5 ? 1.0 - smoothstep(0.0, 0.30, phase) : 0.0);
-    if (state != 2.0) climb = 5.0;
+    float climb = SND_CLIMB;
+    float held = SND_IN_BUILD;
     float c0 = held * clamp(climb, 0.0, 1.0);
     float c1 = held * clamp(climb - 1.0, 0.0, 1.0);
     float c2 = held * clamp(climb - 2.0, 0.0, 1.0);
@@ -340,7 +340,7 @@ void main() {
     float c4 = held * clamp(climb - 4.0, 0.0, 1.0);
     float past = held * max(climb - 5.0, 0.0);
     float cyc = sin(1.9 * past);
-    float drop = state == 3.0 ? smoothstep(0.0, 0.42, bars) * (1.0 - smoothstep(14.0, 20.0, bars)) : 0.0;
+    float drop = SND_IN_DROP;
     float time = uTime * 0.9;
 
     float tone = 0.8 * (k3 - 0.5) + 0.045 * walk + 0.17 * SND_SECTION_GLIDE + 0.10 * drop + 0.04 * sin(time * 0.21);
@@ -357,7 +357,7 @@ void main() {
     al = mix(al, 0.62, c0 * (1.0 - c2));
     al = mix(al, 1.45, c2 * (1.0 - 0.5 * c3));
     al = mix(al, 0.80 + 0.35 * cyc, c4);
-    al = mix(al, 1.42 + 0.16 * sin(1.5708 * bars), drop);
+    al = mix(al, 1.42 + 0.16 * sin(1.5708 * swing), drop);
     // SPACE past its middle draws the globe out into a pod.
     al = mix(al, 0.62, 1.6 * max(k5 - 0.5, 0.0));
     gAl = vec2(al, al * (0.50 + 0.05 * sway));
@@ -365,7 +365,7 @@ void main() {
     gCos = cos(gAl);
     // The rise from ball to ball: every halving shows the next pair of arms.
     float dense = 3.85 + 0.45 * sin(0.83 * walk + 1.0) + 0.55 * c1 - 0.45 * c2 + 0.75 * c4 + 0.3 * cyc;
-    dense = mix(dense, 3.95 + 0.25 * sin(1.5708 * bars), drop);
+    dense = mix(dense, 3.95 + 0.25 * sin(1.5708 * swing), drop);
     dense += (k4 < 0.5 ? 3.4 : 2.4) * (k4 - 0.5);
     float rise = exp(-clamp(dense, 1.4, 5.4)) * 1.12;
     float shear = 2.0 * k2;
@@ -423,7 +423,7 @@ void main() {
     gFrame = transpose(mat3(X, Y, Z));
     vec3 aim = vec3(0.16 * sin(0.33 * time), 0.12 * cos(0.27 * time), 0.0) * ext * (1.0 - 0.5 * drop);
     gAt = aim - Z * (0.5 * min(high, 1.8)) * mix(0.55, 1.0, drop);
-    float dist = ext * (1.75 + 0.45 * sin(0.7 * walk + 2.0) - 0.35 * c1 + 0.2 * c3 + 0.35 * drop * sin(2.2 * bars + 0.6)) * mix(1.35, 1.0, smoothstep(0.45, 1.0, narrow));
+    float dist = ext * (1.75 + 0.45 * sin(0.7 * walk + 2.0) - 0.35 * c1 + 0.2 * c3 + 0.35 * drop * sin(2.2 * swing + 0.6)) * mix(1.35, 1.0, smoothstep(0.45, 1.0, narrow));
     dist *= (1.0 - 0.22 * uCamDolly) * uCamFocal / 1.6 * 1.25;
     vec3 ro = vec3(0.10 * clamp(uCamPos.x, -1.5, 1.5) * ext, 0.10 * clamp(uCamPos.y, -1.5, 1.5) * ext, -dist);
     dist = max(dist, 1.45 * ext);

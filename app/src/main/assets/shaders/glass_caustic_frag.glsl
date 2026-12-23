@@ -281,8 +281,8 @@ void main() {
     float state = floor(SND_SECTION_STATE + 0.5);
     float in_ = SND_SECTION_BARS + phase;
     gBars = SND_BAR_COUNT + ease;
-    gClimb = state == 2.0 ? SND_SECTION_BARS + ease : state == 3.0 ? 5.0 * (1.0 - smoothstep(0.0, 0.6, in_)) : 0.0;
-    gDrop = state == 3.0 ? smoothstep(0.0, 0.75, in_) : state == 4.0 ? 1.0 - smoothstep(0.0, 2.0, in_) : 0.0;
+    gClimb = SND_CLIMB;
+    gDrop = SND_IN_DROP;
     float c1 = clamp(gClimb, 0.0, 1.0);
     float c2 = clamp(gClimb - 1.0, 0.0, 1.0);
     float c3 = clamp(gClimb - 2.0, 0.0, 1.0);

@@ -291,12 +291,13 @@ void main() {
     // The way the song has come, in bars, each eased: it never starts over, so what travels on it never jumps.
     float way = SND_BAR_COUNT + smoothstep(0.0, 0.42, SND_BAR_PHASE);
     // A build climbs bar by bar as long as it lasts; the first signs of one count for a third.
-    float climb = state == 2.0 ? SND_SECTION_BARS + smoothstep(0.0, 0.42, SND_BAR_PHASE) : 0.0;
+    float climb = SND_CLIMB;
 
     // By itself the body rises for a while in every 142 s; a drop raises it at once.
     float alone = smoothstep(0.90, 0.99, cos(TERRA_TAU * (uTime / 142.0 - 0.72)));
-    float woke = state == 3.0 ? smoothstep(0.0, 0.9, inBars) : (state == 4.0 ? 1.0 - smoothstep(0.0, 2.0, inBars) : 0.0);
-    float build = (state == 2.0 ? 0.3 + 0.7 * (1.0 - exp2(-0.6 * climb)) : (state == 3.0 ? 0.91 * (1.0 - woke) : 0.3 * smoothstep(0.0, 0.8, gSong.build)));
+    float woke = SND_IN_DROP;
+    float wound = 1.0 - exp2(-0.6 * SND_CLIMB);
+    float build = mix(0.3 * smoothstep(0.0, 0.8, gSong.build) * (1.0 - SND_IN_DROP), 0.3 + 0.7 * wound, max(SND_IN_BUILD, wound));
     gRisen = max(alone * (1.0 - build), woke);
     gPlate = clamp(smoothstep(0.12, 0.6, build) + smoothstep(0.55, 0.95, sin(t0 * 0.09)) + gTerraIn.detail, 0.0, 1.0);
 

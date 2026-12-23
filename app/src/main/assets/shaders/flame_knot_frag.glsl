@@ -359,9 +359,9 @@ void main() {
     float x = SND_SECTION_BARS + SND_BAR_PHASE;
     float ease = smoothstep(0.0, 0.42, SND_BAR_PHASE);
     float S = SND_BAR_COUNT + ease;
-    float climb = st == 2.0 ? SND_SECTION_BARS + ease : 0.0;
+    float climb = SND_CLIMB;
     float built = climb / (climb + 2.0);
-    gDrop = st == 3.0 ? smoothstep(0.0, 0.7, x) : 0.0;
+    gDrop = SND_IN_DROP;
     gHue = 0.13 * sin(1.15 * S - 1.6) + 0.05 * SND_SECTION_GLIDE + 0.28 * kTone;
     gInk[0] = knInk(0.02);
     gInk[1] = knInk(0.17);

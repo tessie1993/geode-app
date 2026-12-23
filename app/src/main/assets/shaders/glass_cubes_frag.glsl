@@ -325,10 +325,9 @@ void main() {
     float into = smoothstep(0.0, 0.42, phase);
     float climb = SND_SECTION_BARS + into;
     float bars = SND_SECTION_BARS + phase;
-    float held = state == 3.0 && SND_SECTION_BARS < 0.5 ? 1.0 - smoothstep(0.0, 0.2, phase) : 0.0;
-    float build = state == 2.0 ? climb : 6.0 * held;
+    float build = SND_CLIMB;
     float tight = 1.0 - exp(-0.40 * build);
-    float drop = state == 3.0 ? (1.0 - smoothstep(12.0, 18.0, bars)) * smoothstep(0.0, 0.30, bars) : 0.0;
+    float drop = SND_IN_DROP;
 
     float tone = 0.12 + 0.8 * (k3 - 0.5) + 0.21 * SND_SECTION_GLIDE + 0.05 * build + 0.12 * drop + 0.007 * clock.y + 0.12 * SND_CHORD_HUE;
     for (int i = 0; i < CB_INKS; i++) {

@@ -129,9 +129,9 @@ void main() {
     float st = floor(SND_SECTION_STATE + 0.5);
     float ease = smoothstep(0.0, 0.42, SND_BAR_PHASE);
     float S = SND_BAR_COUNT + ease;
-    float climb = st == 2.0 ? SND_SECTION_BARS + ease : 0.0;
+    float climb = SND_CLIMB;
     float built = climb / (climb + 2.4);
-    gDrop = st == 3.0 ? smoothstep(0.0, 0.6, SND_SECTION_BARS + SND_BAR_PHASE) : 0.0;
+    gDrop = SND_IN_DROP;
     float form = neonForm();
     float flow = neonFlow();
     gHue = 0.12 * sin(0.8 * S + 0.05 * gT + 1.1 * SND_SECTION_GLIDE - 1.4) + 0.03 * built + 0.28 * kTone;

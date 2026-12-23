@@ -63,8 +63,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Preset [name] as people read it where its style shows beside it: "Chill", never the key "julia · Chill". */
+internal fun presetLabel(name: String): String = LooksNative.presetDisplayName(name, null)
+
+/** Preset [name] where nothing beside it says the style: a built-in names its own, "Chill (Julia)". */
+internal fun presetLineLabel(
+    name: String,
+    sceneId: String,
+): String = LooksNative.presetDisplayName(name, sceneDisplayLabel(sceneId))
+
 /**
- * The long-press sheet of a preset row. It and the dialogs below hold no state beyond what is
+ * What a preset offers beyond a tap, from its menu button or a hold. It and the dialogs below hold no state beyond what is
  * typed, so `PresetsTab` stays the one place that decides what an action does.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -79,7 +88,7 @@ internal fun PresetActionsSheet(
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = GeodeSpacing.S)) {
             Text(
-                preset.name,
+                presetLabel(preset.name),
                 Modifier.padding(horizontal = GeodeSpacing.XL),
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 2,
@@ -162,7 +171,7 @@ internal fun SavePresetDialog(
     val builtInClash = LooksNative.presetBuiltInClash(name, names)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.presets_save_current_look)) },
+        title = { Text(stringResource(R.string.presets_save_as)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(GeodeSpacing.S)) {
                 OutlinedTextField(
@@ -384,19 +393,21 @@ internal fun clipboardText(context: android.content.Context): String? =
 
 /**
  * Shares a preset as a `geode://preset` link when it fits in one, else as the preset's JSON file
- * through the presets FileProvider. A built-in has no file, so one too long for a link shares nothing.
+ * through the presets FileProvider. A built-in has no file, so one too long for a link shares nothing. [label] is
+ * what the message calls it.
  */
 internal fun sharePreset(
     context: android.content.Context,
     viewModel: VisualsViewModel,
     name: String,
+    label: String,
 ) {
     val link = viewModel.presetShareLink(name)
     if (link != null) {
         val send =
             android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                 type = "text/plain"
-                putExtra(android.content.Intent.EXTRA_SUBJECT, "BeatRealms preset: $name")
+                putExtra(android.content.Intent.EXTRA_SUBJECT, "BeatRealms preset: $label")
                 putExtra(android.content.Intent.EXTRA_TEXT, link)
             }
         runCatching { context.startActivity(android.content.Intent.createChooser(send, "Share preset")) }

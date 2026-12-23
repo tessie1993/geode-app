@@ -32,6 +32,10 @@ import kotlinx.coroutines.delay
 internal class ShellChromeState {
     private var shown by mutableStateOf(true)
 
+    /** Asleep because the timer ran out, not because the user sent them away: they may not know how to get them back. */
+    var faded by mutableStateOf(false)
+        private set
+
     /** Set by [rememberShellChrome] while a PiP window is up; a wake then waits until it ends. */
     internal var held by mutableStateOf(false)
 
@@ -49,6 +53,7 @@ internal class ShellChromeState {
 
     fun wake() {
         shown = true
+        faded = false
         stamp++
     }
 
@@ -59,10 +64,12 @@ internal class ShellChromeState {
 
     fun hide() {
         shown = false
+        faded = false
     }
 
     internal fun sleep() {
         shown = false
+        faded = true
     }
 }
 

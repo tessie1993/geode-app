@@ -49,8 +49,8 @@ import dev.geode.ui.theme.StoneIconArt
 
 /**
  * The knobs as Customize's sliders see them: which sliders a knob can move and which knobs move each now
- * (native's controls table, `geode_macro_bank_controls`), so a slider can be marked and long-pressed into
- * "Add to knob". The knob editor's lock gates the edit, as it does Edit knobs.
+ * (native's controls table, `geode_macro_bank_controls`), so a slider can be marked and put on a
+ * knob from its ⋮ or by a long press on its name. The knob editor's lock gates the edit.
  */
 @Immutable
 internal class KnobLinks(
@@ -131,7 +131,7 @@ internal fun KnobMark(slot: KnobSlot?) {
 
 /**
  * "Add to knob" for one slider: every saved knob, a tap putting the slider's param on it or taking it off,
- * and New macro, a draft that already moves it (native names it after the slider), opened to be saved.
+ * and New knob, a draft that already moves it (native names it after the slider), opened to be saved.
  */
 @Composable
 internal fun AddToKnobHost(

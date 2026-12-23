@@ -219,26 +219,30 @@ Java_dev_geode_engine_bridge_TagsNative_libraryIndexSearch(JNIEnv* env, jobject,
 }
 
 // The global search sheet (core/library/Search): GEODE_SEARCH_SHEET_FIELDS UTF-8 cells per track, one preferred
-// flag per track, the playlist and preset names, and the query. Only marshalling here; the buffer is sized for
+// flag per track, the playlist and preset names, GEODE_SEARCH_SHEET_STYLE_FIELDS cells per style, and the query. Only marshalling here; the buffer is sized for
 // every row, so native searches once.
 JNIEXPORT jintArray JNICALL
 Java_dev_geode_engine_bridge_TagsNative_searchSheet(JNIEnv* env, jobject, jobjectArray tracks, jbooleanArray preferred,
-                                                     jobjectArray playlists, jobjectArray presets, jbyteArray query) {
+                                                     jobjectArray playlists, jobjectArray presets, jobjectArray styles,
+                                                     jbyteArray query) {
     return guarded(env, jintArray{}, [&]() -> jintArray {
         const Cells trackCells = cellsOf(env, tracks);
         const Cells playlistNames = cellsOf(env, playlists);
         const Cells presetNames = cellsOf(env, presets);
+        const Cells styleCells = cellsOf(env, styles);
+        const size_t styleCount = styleCells.pointers.size() / GEODE_SEARCH_SHEET_STYLE_FIELDS;
         const auto count = static_cast<jsize>(trackCells.pointers.size() / GEODE_SEARCH_SHEET_FIELDS);
         std::vector<jboolean> flags(static_cast<size_t>(count), JNI_FALSE);
         const jsize flagged = preferred ? std::min(count, env->GetArrayLength(preferred)) : 0;
         if (flagged > 0) env->GetBooleanArrayRegion(preferred, 0, flagged, flags.data());
         const std::string text = textOf(env, query);
-        const size_t capacity = 3 + static_cast<size_t>(count) + playlistNames.pointers.size() + presetNames.pointers.size();
+        const size_t capacity = GEODE_SEARCH_SHEET_LISTS + static_cast<size_t>(count) + playlistNames.pointers.size() +
+                                presetNames.pointers.size() + styleCount;
         std::vector<jint> packed(capacity);
         const int total = geode_search_sheet(trackCells.pointers.data(), flags.data(), static_cast<int>(count),
                                              playlistNames.pointers.data(), static_cast<int>(playlistNames.pointers.size()),
                                              presetNames.pointers.data(), static_cast<int>(presetNames.pointers.size()),
-                                             text.c_str(), packed.data(), static_cast<int>(capacity));
+                                             styleCells.pointers.data(), static_cast<int>(styleCount), text.c_str(), packed.data(), static_cast<int>(capacity));
         packed.resize(std::min(capacity, static_cast<size_t>(std::max(total, 0))));
         return intsOf(env, packed);
     });

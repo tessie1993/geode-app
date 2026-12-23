@@ -7,6 +7,7 @@ import dev.geode.data.prefs.PrefType
 import dev.geode.data.prefs.PrefsCodec
 import dev.geode.data.prefs.SettingsRepository
 import dev.geode.data.prefs.prefKeys
+import dev.geode.model.AppTheme
 import dev.geode.model.KnobSize
 import dev.geode.model.LibraryStartTab
 import dev.geode.model.ScreenRotation
@@ -23,11 +24,13 @@ enum class CornerStyle(
 
 /**
  * The app's own look and shell: what every screen draws with, how long the full-screen
- * controls stay, picture-in-picture and interface sounds, and Settings › Preferences' small choices for Library,
+ * controls stay, picture-in-picture and interface sounds, and Settings › Watermark & buttons' small choices for Library,
  * the players and the visual's icons (#1009, PR 5; was part of `GuiPrefs`).
  */
 data class GeneralSettings(
-    val cornerStyle: CornerStyle = CornerStyle.SHARP,
+    /** What the app is made of, on every screen. A theme with a colour of its own keeps it whatever the accent settings say. */
+    val theme: AppTheme = AppTheme.GEODE,
+    val cornerStyle: CornerStyle = CornerStyle.ROUNDED,
     val accentIntensity: Float = 1f,
     /**
      * How long the controls over the full-screen visual stay after the last touch before they fade, in
@@ -59,23 +62,23 @@ data class GeneralSettings(
     val showTimeLeft: Boolean = false,
     val screenRotation: ScreenRotation = ScreenRotation.FOLLOW,
     val knobSize: KnobSize = KnobSize.SMALL,
-    /** Settings › Preferences › Library: the page Library opens on. */
+    /** Settings › Watermark & buttons › Library: the page Library opens on. */
     val libraryStartTab: LibraryStartTab = LibraryStartTab.HOME,
     /**
-     * Settings › Preferences › Library: the order Library opens in, by `LibrarySort`'s name (that
+     * Settings › Watermark & buttons › Library: the order Library opens in, by `LibrarySort`'s name (that
      * enum is the screen's, and `data` may not name `ui`). Empty or unknown is the first order,
      * Title. A sort picked in Library itself still holds for the rest of the visit.
      */
     val librarySort: String = "",
-    /** Settings › Preferences › Library: what a tap on a track does. */
+    /** Settings › Watermark & buttons › Library: what a tap on a track does. */
     val trackTap: TrackTap = TrackTap.PLAY_LIST,
-    /** Settings › Preferences › Player: the A–B loop button under the Player's seek bar. */
+    /** Settings › Watermark & buttons › Player: the A–B loop button under the Player's seek bar. */
     val showAbLoop: Boolean = true,
-    /** Settings › Preferences › Player: a previous button on the mini player, beside play and next. */
+    /** Settings › Watermark & buttons › Player: a previous button on the mini player, beside play and next. */
     val miniPlayerPrevious: Boolean = false,
-    /** Settings › Preferences › Visuals: ‹ › at the sides of the visual (the sideways swipe still steps). */
+    /** Settings › Watermark & buttons › Visuals: ‹ › at the sides of the visual (the sideways swipe still steps). */
     val stageArrows: Boolean = true,
-    /** Settings › Preferences › Visuals: the Record icon on the visual (the hold still records; a running take keeps its stop). */
+    /** Settings › Watermark & buttons › Visuals: the Record icon on the visual (the hold still records; a running take keeps its stop). */
     val stageRecord: Boolean = true,
 ) {
     companion object {
@@ -90,6 +93,7 @@ typealias GeneralSettingsRepository = SettingsRepository<GeneralSettings>
 
 /** How [GeneralSettings] sit in `geode-prefs`, under the keys `GuiPrefs` used. */
 object GeneralSettingsCodec : PrefsCodec<GeneralSettings> {
+    internal const val KEY_THEME = "gui_theme"
     internal const val KEY_CORNER = "gui_corners"
     internal const val KEY_ACCENT = "gui_accent_intensity"
     internal const val KEY_MINI_PLAYER_FADE = "gui_mini_player_fade_sec"
@@ -139,7 +143,7 @@ object GeneralSettingsCodec : PrefsCodec<GeneralSettings> {
 
     override val keys =
         prefKeys(GeodePrefsFiles.GENERAL) {
-            portable(PrefType.STRING, KEY_CORNER, KEY_TAB_LABELS, KEY_SCREEN_ROTATION, KEY_KNOB_SIZE)
+            portable(PrefType.STRING, KEY_THEME, KEY_CORNER, KEY_TAB_LABELS, KEY_SCREEN_ROTATION, KEY_KNOB_SIZE)
             portable(PrefType.FLOAT, KEY_ACCENT, KEY_MINI_PLAYER_FADE, KEY_TEXT_SCALE)
             portable(PrefType.INT, KEY_FONT_COLOR, KEY_ACCENT_COLOR)
             portable(PrefType.BOOLEAN, KEY_AUTO_ENTER_PIP, KEY_UI_SOUNDS)
@@ -154,6 +158,7 @@ object GeneralSettingsCodec : PrefsCodec<GeneralSettings> {
     override fun read(prefs: SharedPreferences): GeneralSettings {
         val d = defaults
         return GeneralSettings(
+            theme = AppTheme.fromName(prefs.getString(KEY_THEME, null)),
             cornerStyle = CornerStyle.entries.firstOrNull { it.name == prefs.getString(KEY_CORNER, null) } ?: d.cornerStyle,
             accentIntensity = prefs.getFloat(KEY_ACCENT, d.accentIntensity),
             miniPlayerFadeSeconds = prefs.getFloat(KEY_MINI_PLAYER_FADE, d.miniPlayerFadeSeconds),
@@ -194,6 +199,7 @@ object GeneralSettingsCodec : PrefsCodec<GeneralSettings> {
         value: GeneralSettings,
     ) {
         editor
+            .putString(KEY_THEME, value.theme.name)
             .putString(KEY_CORNER, value.cornerStyle.name)
             .putFloat(KEY_ACCENT, value.accentIntensity)
             .putFloat(KEY_MINI_PLAYER_FADE, value.miniPlayerFadeSeconds)

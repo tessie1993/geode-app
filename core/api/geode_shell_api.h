@@ -106,15 +106,21 @@ GEODE_API void geode_tour_place_card(const int* hole, int card_width, int card_h
 #define GEODE_PRESET_BUILT_IN 1
 #define GEODE_PRESET_FOR_THIS_STYLE 2
 #define GEODE_PRESET_ON_STAGE 4
+#define GEODE_PRESET_LOCKED 8
+#define GEODE_PRESET_SECTIONS_HEAD 3 /* ints before a page's rows */
 /* The chips in order, the four shelves and then the user's folders (blank ones dropped, each once), as kind and
    folder pairs into out (room for capacity pairs, 2 * capacity ints): the folder is the index into folders of
    the chip's name, -1 for a shelf. Returns how many chips there are. */
 GEODE_API int geode_preset_filters(const char* const* folders, int count, int* out, int capacity);
-/* The rows the filter (kind, and filter_folder's name for a folder chip) leaves, as indices into the count rows
-   (each a name, a folder and its flags), into out (room for count); returns how many: the user's own first,
-   then the built-ins, those made for the style on stage ahead of the rest; a name shows once. */
-GEODE_API int geode_preset_apply(const char* const* names, const char* const* folders, const int* flags, int count,
-                                 int filter_kind, const char* filter_folder, int* out);
+/* The page for a filter (kind, and filter_folder's name for a folder chip) over the count rows (each a name, a
+   style id, a folder and its flags), as ints: how many built-ins are made for the style on stage, how many rows are
+   the user's own, how many other styles have built-ins; then those rows, and per style how many rows it has and
+   those rows. A row is its index; a name shows once; the styles the person may keep come first. open_style (NULL for
+   none) stays among the other styles while it is on stage. Writes out up to capacity and returns the ints it needs,
+   never more than GEODE_PRESET_SECTIONS_HEAD + 3 * count. */
+GEODE_API int geode_preset_sections(const char* const* names, const char* const* scene_ids, const char* const* folders,
+                                    const int* flags, int count, int filter_kind, const char* filter_folder,
+                                    const char* open_style, int* out, int capacity);
 /* The one row that gets the check, or -1: the last tapped (NULL for none) while it is on stage, else the first
    row on stage. */
 GEODE_API int geode_preset_applied(const char* const* names, const int* flags, int count, const char* last_tapped);

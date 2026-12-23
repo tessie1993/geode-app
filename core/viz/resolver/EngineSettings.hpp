@@ -26,7 +26,7 @@ struct EngineSettings {
     std::shared_ptr<const viz::director::Tuning> directorTuning;
     viz::director::Reach reach = viz::director::Reach::Look;  // how far the director reaches past its look
     std::shared_ptr<const viz::director::Kept> kept;          // Customize's keep set; null keeps nothing
-    // Customize › Look's palette stack (viz/colour/Palette). Null: the look keeps none and its old colour params draw.
+    // Customize › Colour's palette stack (viz/colour/Palette). Null: the look keeps none and its old colour params draw.
     std::shared_ptr<const viz::palette::Stack> palettes;
     // The song as analysed ahead (viz/director/SongMap) and where in it this frame is, in ms; null and -1 for none.
     // The director drives only with one: director.amount is 0 without.

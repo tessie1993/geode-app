@@ -23,7 +23,6 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -206,7 +205,7 @@ internal fun PaletteDropdown(
 }
 
 /**
- * Your colours (Customize › Look, Pro): up to eight colour stops (native's cap) made the Photoshop way, a
+ * Your colours (Customize › Colour, Pro): up to eight colour stops (native's cap) made the Photoshop way, a
  * square and a hue strip and a hex field. Every change plays on the
  * visual at once (the stops are scene params, so Cast, export and presets carry
  * them as they carry any palette); Save names them and lists them beside the built-ins. The editor is
@@ -257,14 +256,15 @@ internal fun YourColoursCard(
             label = { Text(panelText("palette_name_label")) },
             modifier = Modifier.fillMaxWidth(),
         )
-        OutlinedButton(
+        PanelButton(
+            panelText("palette_save"),
             onClick = {
                 val stored = palettes.save(PaletteStore.create(name, CustomizeNative.paletteMakerStops(state).toList()))
                 name = ""
                 onChange(p.withSavedPalette(stored))
             },
             enabled = name.isNotBlank(),
-        ) { Text(panelText("palette_save")) }
+        )
         SavedPaletteList(palettes, onEdit = { palette ->
             name = palette.name
             commit(CustomizeNative.paletteMakerOpen(palette.stops.toIntArray(), palette.baseHue, palette.hueSpan))

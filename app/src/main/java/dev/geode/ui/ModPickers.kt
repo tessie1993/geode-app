@@ -216,7 +216,7 @@ internal fun TargetPickerDialog(
         }
     val shown =
         groups
-            .map { (title, words) -> title to words.filter { CustomizeNative.customizeMatches(query, it.label) } }
+            .map { (title, words) -> title to words.filter { it.matches(query) } }
             .filter { it.second.isNotEmpty() }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -248,3 +248,7 @@ internal fun TargetPickerDialog(
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
+
+/** A search finds a target by the words it reads as and by its control's key, as Customize's own search does. */
+private fun ModWord.matches(query: String): Boolean =
+    CustomizeNative.customizeMatches(query, label) || CustomizeNative.customizeMatches(query, control)

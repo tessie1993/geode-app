@@ -26,7 +26,8 @@ import wave
 
 PKG = "com.beatrealms3d.app.debug"
 ACTIVITY = f"{PKG}/dev.geode.ui.GeodeGameActivity"
-TABS = ["Library", "Looks", "Sound", "Studio"]
+TABS = ["Player", "Library", "Looks", "Studio"]
+SCREENS = [*TABS, "Sound"]  # Sound is a page of the Player.
 SONG = "DeviceSpeedSong"
 COLD_STARTS = 7
 REBUILDS = 60
@@ -102,6 +103,8 @@ def clear_the_way():
 
 def open_tab(tab):
     """A tap can put the visual on the whole screen, which hides the tab bar: Back brings the bar back."""
+    if tab == "Sound":
+        return open_tab("Player") and tap(tab, 3)
     for _ in range(4):
         clear_the_way()
         if tap(tab, 2):
@@ -391,9 +394,9 @@ def main():
         notes.append("could not pick Saver in Settings, Performance")
     shot(out, "02-saver")
 
-    # The four tabs, each scrolled, then again while a song plays.
+    # The four tabs and Sound, each scrolled, then again while a song plays.
     def walk(stage):
-        for tab in TABS:
+        for tab in SCREENS:
             if not open_tab(tab):
                 notes.append(f"{stage}: tab {tab} not found")
                 continue
@@ -477,7 +480,7 @@ def main():
         time.sleep(1.5)
         sh(f"am start -W -n {ACTIVITY}", timeout=60)
         time.sleep(2)
-        open_tab(TABS[i % len(TABS)])
+        open_tab(SCREENS[i % len(SCREENS)])
     sh("settings put global always_finish_activities 0")
     report["memory"] = memories
     if profiler:

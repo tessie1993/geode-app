@@ -2,7 +2,7 @@ package dev.geode.ui
 
 /**
  * Every row Settings draws, by name: one setting, or a block of settings that always travel
- * together (the ten gestures' map, the sound engine's tuning, Look's text colour and size). Each
+ * together (the ten gestures' map, the sound engine's tuning, Appearance's text colour and size). Each
  * is placed exactly once, in one tab's [SettingsGroupKey.basics] or one [SettingsSectionKey.rows],
  * and `SettingsMapTest` holds that, so a regroup can never drop a row or show one twice.
  *
@@ -39,12 +39,12 @@ enum class SettingsRowKey {
     LYRICS,
     PRESET_FOLDER,
 
-    // Visual playback
+    // Auto Director & timer
     AUTO_DIRECTOR,
     STYLE_TIMER,
     PRESET_MORPH,
 
-    // Sound reaction
+    // Mic & other apps
     LIVE_INPUT,
     OTHER_APPS_AUDIO,
     SOUND_TUNING,
@@ -64,9 +64,9 @@ enum class SettingsRowKey {
     TOUCH_SMEAR,
     TOUCH_TRANSFORM,
 
-    // Look: the accent and interface sounds, text colour and size, and the layout are blocks
-    START_SCREEN,
+    // Appearance: the theme with its accent and interface sounds, text colour and size, and the layout are blocks
     LOOK_THEME,
+    START_SCREEN,
     LOOK_TEXT,
     LOOK_LAYOUT,
 
@@ -79,7 +79,7 @@ enum class SettingsRowKey {
     KEEP_RENDERS,
     RECORD_QUALITY,
 
-    // Preferences: the watermark's placement and Pro's switch are one block, as are Library's
+    // Watermark & buttons: the watermark's placement and Pro's switch are one block, as are Library's
     // opening tab, order and tap, the Player's buttons and the visual's icons
     WATERMARK,
     LIBRARY_PREFS,

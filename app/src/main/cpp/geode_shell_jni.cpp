@@ -1,6 +1,7 @@
 // JNI for the shell's rules (core/shell through api/geode_shell_api.h): marshalling only.
 #include <jni.h>
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -251,19 +252,22 @@ JNIEXPORT jintArray JNICALL Java_dev_geode_engine_bridge_ShellNative_presetFilte
     return intsOf(env, pairs);
 }
 
-JNIEXPORT jintArray JNICALL Java_dev_geode_engine_bridge_ShellNative_presetApply(JNIEnv* env, jobject, jobjectArray names,
-                                                                             jobjectArray folders, jintArray flags,
-                                                                             jint filterKind, jstring filterFolder) {
+JNIEXPORT jintArray JNICALL Java_dev_geode_engine_bridge_ShellNative_presetSections(
+    JNIEnv* env, jobject, jobjectArray names, jobjectArray sceneIds, jobjectArray folders, jintArray flags, jint filterKind,
+    jstring filterFolder, jstring openStyle) {
     const Ids nameIds(env, names);
+    const Ids styleIds(env, sceneIds);
     const Ids folderIds(env, folders);
     const Utf8Chars folder(env, filterFolder);
-    if (!nameIds.ok() || !folderIds.ok() || unread(filterFolder, folder)) return nullptr;
-    const int count = nameIds.count() < folderIds.count() ? nameIds.count() : folderIds.count();
+    const Utf8Chars open(env, openStyle);
+    if (!nameIds.ok() || !styleIds.ok() || !folderIds.ok() || unread(filterFolder, folder) || unread(openStyle, open)) return nullptr;
+    const int count = std::min({nameIds.count(), styleIds.count(), folderIds.count()});
     const std::vector<int> marks = intsIn(env, flags, count);
-    std::vector<int> rows(static_cast<size_t>(count));
-    const int shown = geode_preset_apply(nameIds.get(), folderIds.get(), marks.data(), count, filterKind, folder.get(), rows.data());
-    rows.resize(static_cast<size_t>(shown));
-    return intsOf(env, rows);
+    std::vector<int> page(static_cast<size_t>(GEODE_PRESET_SECTIONS_HEAD + 3 * count));
+    const int need = geode_preset_sections(nameIds.get(), styleIds.get(), folderIds.get(), marks.data(), count, filterKind,
+                                           folder.get(), open.get(), page.data(), static_cast<int>(page.size()));
+    page.resize(static_cast<size_t>(need));
+    return intsOf(env, page);
 }
 
 JNIEXPORT jint JNICALL Java_dev_geode_engine_bridge_ShellNative_presetApplied(JNIEnv* env, jobject, jobjectArray names,

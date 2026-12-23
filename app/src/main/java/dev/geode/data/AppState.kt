@@ -25,6 +25,8 @@ data class AppState(
      * Settings › Tutorials' tips switch, which stays with this install like the rest of it.
      */
     val tourProgress: TourProgress = TourProgress(),
+    /** How often "Tap for controls" was shown over the full-screen visual (`ui/FullScreenHint`). */
+    val controlsHints: Int = 0,
 )
 
 typealias AppStateRepository = SettingsRepository<AppState>
@@ -37,6 +39,7 @@ object AppStateCodec : PrefsCodec<AppState> {
     internal const val KEY_TUTORIAL_RESUME = "gui_tutorial_resume"
     internal const val KEY_TUTORIAL_TIPS = "gui_tutorial_tips"
     internal const val KEY_TUTORIAL_OFF = "gui_tutorial_off"
+    internal const val KEY_CONTROLS_HINTS = "gui_controls_hints"
 
     /** Read-only: the retired first-run answer, kept solely so an old install counts as set up. */
     internal const val KEY_INTENT = "gui_intent"
@@ -54,6 +57,7 @@ object AppStateCodec : PrefsCodec<AppState> {
         prefKeys(GeodePrefsFiles.GENERAL) {
             state(PrefType.BOOLEAN, KEY_SAFETY_ACKNOWLEDGED, KEY_SETUP_DONE, KEY_TUTORIAL_OFF)
             state(PrefType.STRING, KEY_TUTORIAL_DONE, KEY_TUTORIAL_RESUME, KEY_TUTORIAL_TIPS)
+            state(PrefType.INT, KEY_CONTROLS_HINTS)
             retired(PrefType.STRING, KEY_INTENT, KEY_SAFETY_CHOICE)
             retired(PrefType.BOOLEAN, KEY_TUTORIAL_SEEN, backup = BackupClass.STATE)
             retired(null, KEY_TUTORIAL_ON_FIRST_RUN)
@@ -79,6 +83,7 @@ object AppStateCodec : PrefsCodec<AppState> {
                     legacySeen = prefs.getBoolean(KEY_TUTORIAL_SEEN, false),
                     off = prefs.getBoolean(KEY_TUTORIAL_OFF, false),
                 ),
+            controlsHints = prefs.getInt(KEY_CONTROLS_HINTS, 0),
         )
 
     override fun write(
@@ -92,6 +97,7 @@ object AppStateCodec : PrefsCodec<AppState> {
             .putString(KEY_TUTORIAL_RESUME, value.tourProgress.encodeResume())
             .putString(KEY_TUTORIAL_TIPS, value.tourProgress.encodeTips())
             .putBoolean(KEY_TUTORIAL_OFF, value.tourProgress.off)
+            .putInt(KEY_CONTROLS_HINTS, value.controlsHints)
             .remove(KEY_TUTORIAL_SEEN)
             .remove(KEY_TUTORIAL_ON_FIRST_RUN)
     }

@@ -6,7 +6,7 @@ import dev.geode.R
 import dev.geode.data.GeneralSettings
 import dev.geode.model.ScreenRotation
 
-/** Settings › Look › Layout's screen rotation row and its hint (Visuals › Settings has its own row on the same key). */
+/** Settings › Appearance › Layout's screen rotation row and its hint (Visuals › Settings has its own row on the same key). */
 @Composable
 internal fun ScreenRotationRow(
     general: GeneralSettings,

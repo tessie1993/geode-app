@@ -72,14 +72,16 @@ object TagsNative {
     /**
      * The global search sheet (core/library/Search): [tracks] holds five UTF-8 cells per track (title, artist,
      * album, one more field, and the URI every copy of a song shares), [preferred] marks the copy shown when
-     * copies meet, [playlists] and [presets] are names. Returns three counts (tracks, playlists, presets), then
-     * those rows, best first. A blank [query] finds nothing.
+     * copies meet, [playlists] and [presets] are names, [styles] holds two cells per style (its name and its
+     * family's). Returns four counts (tracks, playlists, presets, styles), then those rows, best first. A blank
+     * [query] finds nothing.
      */
     external fun searchSheet(
         tracks: Array<ByteArray?>,
         preferred: BooleanArray,
         playlists: Array<ByteArray?>,
         presets: Array<ByteArray?>,
+        styles: Array<ByteArray?>,
         query: ByteArray,
     ): IntArray
 

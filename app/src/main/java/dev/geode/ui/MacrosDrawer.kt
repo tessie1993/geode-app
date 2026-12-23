@@ -49,10 +49,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.R
 import dev.geode.data.MacroStore
 import dev.geode.geodeContainer
-import dev.geode.pro.FreeTier
-import dev.geode.pro.PaywallTrigger
-import dev.geode.pro.ProFeature
-import dev.geode.ui.pro.PaywallViewModel
 import dev.geode.ui.theme.GeodeSpacing
 import dev.geode.ui.theme.LocalGeodeMotion
 import dev.geode.ui.theme.StoneIcon
@@ -60,14 +56,14 @@ import dev.geode.ui.theme.StoneIconArt
 import dev.geode.ui.theme.floatingGlass
 
 /**
- * The Macros drawer: the macro bank's knobs on a glass panel pulled down from the top of the visual
+ * The Quick knobs drawer: the macro bank's knobs on a glass panel pulled down from the top of the visual
  * (a swipe down, by default; ui-flow decisions: "Macros live in both places", here and as
  * Customize's first page). The knobs are Customize › Quick knobs' own ([MacrosTab]) over the same
  * [MacroStore], so a turn here is a turn there.
  *
- * The dice gives the knobs new turns (native, free like Customize's), and the edit icon ([onEdit]) opens Customize
- * on Quick knobs, where Edit knobs ([MacroEditor]) is. Here a knob turns, a long press opens its editor, and Add
- * macro makes one (gated like Customize's knob editor) or puts one back. It closes the standard ways: Back, a tap outside, the ×, or pushing
+ * The dice gives the knobs new turns ([shuffleKnobs], free like Customize's), and the edit icon ([onEdit]) opens Customize
+ * on Quick knobs, where Make your own knobs ([MacroEditor]) is. Here a knob turns, its ⋮ opens its editor, and Add
+ * knob makes one (gated like Customize's knob editor) or puts one back. It closes the standard ways: Back, a tap outside, the ×, or pushing
  * it back up. No scrim, as with the quick settings, so the visual stays lit while the knobs move it.
  *
  * It slides on the app's spatial spring ([LocalGeodeMotion]), which is a jump under reduced
@@ -115,17 +111,7 @@ private fun MacrosDrawerPanel(
     val store = remember { context.geodeContainer.macros }
     val macros by store.state.collectAsStateWithLifecycle()
     // The same gate as Customize's knob editor, which the drawer sits outside of.
-    val paywall: PaywallViewModel = geodeViewModel()
-    val gate by paywall.gate.collectAsStateWithLifecycle()
-    val unlocked = gate.allows(ProFeature.ADVANCED_CUSTOMIZATION)
-    val lock =
-        remember(unlocked, paywall) {
-            ProLock(
-                unlocked = unlocked,
-                free = FreeTier.freeCustomizeControls(CustomizeMapTable.basicControls),
-                onLocked = { paywall.open(PaywallTrigger.Feature(ProFeature.ADVANCED_CUSTOMIZATION)) },
-            )
-        }
+    val lock = rememberCustomizeLock()
     val closePx = with(LocalDensity.current) { CLOSE_DRAG.toPx() }
     var dragged by remember { mutableFloatStateOf(0f) }
     val drag = rememberDraggableState { delta -> dragged += delta }
@@ -155,7 +141,7 @@ private fun MacrosDrawerPanel(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            IconButton(onClick = { store.rollValues(sceneId) }) {
+            IconButton(onClick = { shuffleKnobs(context, store, sceneId) }) {
                 Icon(Icons.Filled.Casino, contentDescription = stringResource(R.string.macro_randomize_turns))
             }
             IconButton(onClick = onEdit) {
@@ -170,6 +156,7 @@ private fun MacrosDrawerPanel(
         val scroll = rememberScrollState()
         Column(Modifier.weight(1f, fill = false).verticalScroll(scroll, enabled = scroll.maxValue > 0)) {
             MacrosTab(macros, store, sceneId, lock)
+            AddKnobRow(sceneId, lock)
         }
     }
 }

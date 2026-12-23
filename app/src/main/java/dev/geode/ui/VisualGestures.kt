@@ -40,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toOffset
@@ -143,7 +144,7 @@ internal class VisualActions(
  * new gesture, so a quick tap then a swipe keeps the swipe.
  *
  * TalkBack users get each mapped action as a custom action ([a11yActions]): with TalkBack on, a
- * two-finger drag is its scroll, so the gestures themselves are out of reach.
+ * two-finger drag is its scroll, so the gestures themselves are out of reach. Their double tap is [a11yTap].
  *
  * Callbacks go through [rememberUpdatedState] because the pointer loop is keyed only on the
  * insets, so a remapped gesture or a new lambda never restarts a gesture in flight; the map is
@@ -159,6 +160,7 @@ internal fun Modifier.visualGestures(
     onTouchPoints: (FloatArray, Int) -> Unit,
     onPinch: ((zoomFactor: Float, degrees: Float) -> Unit)?,
     a11yActions: List<CustomAccessibilityAction>,
+    a11yTap: VisualTap,
     onTapDown: (Long) -> Unit = {},
 ): Modifier {
     val action by rememberUpdatedState(actionFor)
@@ -261,8 +263,18 @@ internal fun Modifier.visualGestures(
             // Named, so TalkBack can land on the visual at all and offer its actions there.
             contentDescription = surface
             customActions = a11yActions
+            onClick(a11yTap.label) {
+                a11yTap.action()
+                true
+            }
         }
 }
+
+/** What activating the visual does under TalkBack or a switch, whose tap never reaches the pointer reader, and how it is said. */
+internal class VisualTap(
+    val label: String,
+    val action: () -> Unit,
+)
 
 /**
  * Follows one gesture's pointers until the reader says its fingers are gone, waiting on the hold

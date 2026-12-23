@@ -13,13 +13,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.R
+import dev.geode.data.RenderListing
 import dev.geode.data.RenderPlay
+import dev.geode.data.StudioPrefsStore
 import dev.geode.export.ExportAspect
 import dev.geode.export.ExportCodec
 import dev.geode.export.TimeOfDayDrift
+import dev.geode.geodeContainer
 import dev.geode.stage.StageView
 
 private val PendingExportSaver =
@@ -248,6 +252,13 @@ fun ExportHost(
     val viz by viewModel.vizState.collectAsStateWithLifecycle()
     val loop by studioViewModel.loopState.collectAsStateWithLifecycle()
     val askNotifications = rememberRenderNotificationAsk()
+    val context = LocalContext.current
+    // Right after a start: a loop is listed in My videos and its end said as any render's is.
+    val startTried = {
+        val listed = StudioPrefsStore(context.geodeContainer.prefsFiles.general).renderListing() != RenderListing.NEVER
+        val track = studioViewModel.currentTrack(viewModel.uiState.value.title)
+        studioViewModel.loopStartTried(track.takeIf { listed }, viz.sceneId)
+    }
     var pendingLoopExport by rememberSaveable(stateSaver = PendingLoopExportSaver) {
         mutableStateOf<PendingLoopExport?>(null)
     }
@@ -267,6 +278,7 @@ fun ExportHost(
                     req.audioClips.map { Uri.parse(it) },
                     destination = dest,
                 )
+                startTried()
             }
         }
     LoopRenderSheet(
@@ -283,6 +295,7 @@ fun ExportHost(
                 req.drift,
                 req.audioClips,
             )
+            startTried()
         },
         onStartToDestination = { req ->
             askNotifications()

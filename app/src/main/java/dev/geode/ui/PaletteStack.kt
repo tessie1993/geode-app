@@ -11,7 +11,6 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,7 +29,7 @@ import dev.geode.model.SceneParams
 import dev.geode.ui.theme.GeodeSpacing
 
 /**
- * Customize › Look › Palettes: the stack every shader style takes its colours from, and Look's one palette
+ * Customize › Colour › Palettes: the stack every shader style takes its colours from, and Look's one palette
  * list on those styles. The card is native's (core/viz/PalettePanel `stackCard`): each layer's
  * row, swatch and amount param, and whether Blend and Add show; this draws the rows and sends each edit to
  * the store, which hands it to native.
@@ -99,7 +98,7 @@ private fun StackLayerRow(
             }
         }
         PaletteSwatch(swatch, Modifier.fillMaxWidth())
-        Slider(
+        LineSlider(
             value = f[4].toFloat(),
             onValueChange = { onChange(p.with(f[3], it)) },
             valueRange = f[5].toFloat()..f[6].toFloat(),

@@ -11,7 +11,7 @@ This is an intentional architectural rebuild, not a compatibility shell. GameAct
 BeatRealms 3D is an offline, no-account music player, real-time GPU music visualizer, and video studio. The migration must preserve the product, not merely the current Activity implementation:
 
 - Local music playback: tracks, albums, artists, folders, playlists, search, queue, shuffle, repeat, sleep timer, ReplayGain, EQ, fades, lyrics, history, and favourites.
-- Audio-reactive visuals: 333 advertised styles, 700+ bundled looks, audio feature extraction, Auto mode, customization, presets, textures, gestures, tilt, touch smear, liquid mode, still capture, and live recording.
+- Audio-reactive visuals: 333 advertised styles, 700+ bundled looks, audio feature extraction, Auto Director, customization, presets, textures, gestures, tilt, touch smear, liquid mode, still capture, and live recording.
 - Video studio: loop renders, single/batch queue/playlist renders, 720p/1080p/4K, 24–60 FPS, H.264/HEVC, aspect-ratio templates, watermarking, cancellation, background execution, and saved output.
 - Beyond the Activity: Google Cast, browser/WebRTC link, connected-display `Presentation`, PiP, home-screen widget, Quick Settings tile, playback service/MediaSession, Android Auto/TV entry points, deep links, audio-file intents, and voice search.
 - Product shell: safety/photosensitivity notice, setup, tutorial, free/Pro entitlement, trial, paywall, themes, reduced motion, accessibility, and multi-pane/adaptive layouts.

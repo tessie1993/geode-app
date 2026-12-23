@@ -1,7 +1,12 @@
 package dev.geode.ui
 
+import android.content.res.Resources
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -12,13 +17,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.geode.R
 import dev.geode.data.VizUiState
 import dev.geode.engine.bridge.CustomizeNative
 import dev.geode.geodeContainer
 import dev.geode.model.ParamScope
 import dev.geode.model.SceneParams
+import dev.geode.ui.theme.GeodeSpacing
 import dev.geode.ui.theme.LocalUiSounds
 import dev.geode.ui.theme.UiSound
 
@@ -36,17 +48,83 @@ internal fun CustomizeControls(
     vizState: State<VizUiState>,
     liquidMode: State<Int>,
 ) {
+    val rows by rememberControlRows(keys, vizState, liquidMode)
+    rows.forEach { ControlRow(it, host, vizState) }
+}
+
+/** The native rows for [keys], read through a derived state, not in composition: a slider drag recomposes only a section whose rows changed. */
+@Composable
+private fun rememberControlRows(
+    keys: List<String>,
+    vizState: State<VizUiState>,
+    liquidMode: State<Int>,
+): State<List<ControlFields>> {
     val sceneId = LocalSceneId.current
     val query = LocalParamQuery.current
-    // Read through a derived state, not in composition: a slider drag recomposes only a section whose rows changed.
-    val rows by remember(keys, sceneId, query, vizState, liquidMode) {
+    return remember(keys, sceneId, query, vizState, liquidMode) {
         val section = SectionRows(sceneId, keys, query)
         derivedStateOf {
             val viz = vizState.value
             section.of(viz.params, viz.transitionId != null, liquidMode.value)
         }
     }
-    rows.forEach { ControlRow(it, host, vizState) }
+}
+
+/**
+ * What the panel's search finds among [keys]: one row a control, whatever tab it sits in, then [more]. A search that
+ * finds nothing says so. A page of its own (the reactions, the palette maker) has no one row to find, so it is left
+ * out; whether words match is native's ([CustomizeNative.customizeMatches]).
+ */
+@Composable
+internal fun CustomizeResults(
+    keys: List<String>,
+    host: AdvancedHost,
+    vizState: State<VizUiState>,
+    liquidMode: State<Int>,
+    modifier: Modifier = Modifier,
+    more: (@Composable () -> Unit)? = null,
+) {
+    val rows by rememberControlRows(keys, vizState, liquidMode)
+    val query = LocalParamQuery.current
+    val resources = LocalResources.current
+    val found = remember(rows, query, resources) { rows.filter { it.foundBy(query, resources) } }
+    if (found.isEmpty() && more == null) {
+        Text(
+            stringResource(R.string.customize_search_nothing),
+            modifier = Modifier.padding(ScreenMargin).semantics { liveRegion = LiveRegionMode.Polite },
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
+    LazyColumn(modifier, contentPadding = PaddingValues(horizontal = ScreenMargin, vertical = GeodeSpacing.S)) {
+        items(found, key = { it.list[0] + it.list[1] }) { row -> Column(Modifier.fillMaxWidth()) { ControlRow(row, host, vizState) } }
+        if (more != null) item(key = "more") { more() }
+    }
+}
+
+/** Whether a search finds this row, by the words on it and by its control's key. */
+private fun ControlFields.foundBy(
+    query: String,
+    resources: Resources,
+): Boolean {
+    fun word(cell: String): String = PanelWords.byId[cell.removePrefix(PanelWords.WORD)]?.let { resources.getString(it) }.orEmpty()
+
+    val words =
+        when (list[0]) {
+            "SLIDER", "INT", "CHECK", "CHIPS", "PICK" -> listOf(list[1], list[KEY_WORDS])
+            "SHELL" -> listOf(list[1], word(list[KEY_WORDS]))
+            "PIECE" ->
+                when (list[1]) {
+                    "@macros" -> listOf(CustomizeCategory.QUICK_KNOBS.title)
+                    "@macro_editor" -> listOf(word(list[KEY_WORDS]))
+                    "@personality" -> listOf(list[2], word(list[KEY_WORDS]))
+                    "@palette_stack", "@palette_list" -> listOf(list[2])
+                    else -> emptyList()
+                }
+            else -> emptyList()
+        }
+    return words.any { CustomizeNative.customizeMatches(query, it) }
 }
 
 /** One section's rows as native last gave them: asked for again on a new look, parsed again only when the text differs. */
@@ -222,18 +300,21 @@ private fun PanelPiece(
     }
 }
 
-/** A tonal button that ticks before it acts. */
+/** A small button that ticks before it acts. */
 @Composable
 private fun TapButton(
     text: String,
     onClick: () -> Unit,
 ) {
     val sounds = LocalUiSounds.current
-    FilledTonalButton(onClick = {
+    PanelButton(text, {
         sounds.play(UiSound.TAP)
         onClick()
-    }) { Text(text) }
+    })
 }
+
+/** Where a row's own words are: a control's label, a piece's word (core/viz/CustomizeRows.hpp). */
+private const val KEY_WORDS = 3
 
 /** Where a pick row's choices start (core/viz/CustomizeRows.hpp). */
 private const val CHOICES = 5

@@ -113,9 +113,13 @@ std::string writePreset(const Preset& p);
 
 // ---- Preset names ----------------------------------------------------------------------------------------------
 
-// What a built-in preset's name holds between its look and its style ("Glow · Cymatics"); a user's never does.
+// What a built-in preset's name holds between its style's id and its look ("julia · Chill"); a user's never does.
 inline constexpr std::string_view kBuiltInSeparator = " \xc2\xb7 ";
 bool isBuiltInPreset(std::string_view name);
+// A preset's name as people read it. A built-in's own name is a key (the visual playlist, links and the built-in check
+// hold it) that starts with a raw style id, so only its look is read: "julia · Chill" is "Chill". Where nothing beside
+// the name says the style, `style` (its display name) follows it: "Chill (Julia)". A user's name is its own.
+std::string presetDisplayName(std::string_view name, std::string_view style = {});
 
 // Two names alike but for case, as Kotlin's equals(ignoreCase = true) compares them: each code point as the lower
 // case of its upper case (Latin, Greek, Cyrillic, Armenian, full-width Latin; elsewhere exact).

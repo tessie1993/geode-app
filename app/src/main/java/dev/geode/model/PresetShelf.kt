@@ -9,7 +9,7 @@ import dev.geode.engine.bridge.ShellNative
  *
  * [forThisStyle] is worked out by the page, since the style families (every Cymatics variant
  * sharing the Cymatics presets) live in the catalogue. [onStage] says the stage shows this
- * preset's look right now: same style, same params.
+ * preset's look right now: same style, same params. [locked] says its style is Pro and not this user's.
  */
 data class PresetEntry(
     val name: String,
@@ -18,12 +18,27 @@ data class PresetEntry(
     val folder: String = "",
     val forThisStyle: Boolean = false,
     val onStage: Boolean = false,
+    val locked: Boolean = false,
 )
 
+/** Every built-in made for one style: a tile that opens in place. */
+data class PresetStyleGroup(
+    val sceneId: String,
+    val locked: Boolean,
+    val presets: List<PresetEntry>,
+)
+
+/** What the page draws for one [PresetFilter], in order. An empty section is not drawn. */
+data class PresetSections(
+    val forStyle: List<PresetEntry> = emptyList(),
+    val mine: List<PresetEntry> = emptyList(),
+    val styles: List<PresetStyleGroup> = emptyList(),
+) {
+    val isEmpty: Boolean get() = forStyle.isEmpty() && mine.isEmpty() && styles.isEmpty()
+}
+
 /**
- * The Presets list's filter chips. One row of chips replaced a long list with a header for each
- * folder and a second list of built-ins: the shelves the user reaches for first, then each of
- * their folders.
+ * The Presets page's filters: the shelves the user reaches for first, then each of their folders.
  */
 sealed interface PresetFilter {
     data object All : PresetFilter
@@ -40,12 +55,12 @@ sealed interface PresetFilter {
 }
 
 /**
- * The Presets list's rules, native's (core/shell/PresetList through [ShellNative]): which chips show, which
- * rows a chip leaves and in what order, and the one row that gets the check. Kotlin only hands the rows over
- * and maps the answers back.
+ * The Presets list's rules, native's (core/shell/PresetList through [ShellNative]): which filters show, how a
+ * filter's presets group into sections and in what order, and the one preset that is lit. Kotlin only hands the
+ * rows over and maps the answers back.
  */
 object PresetFiltering {
-    /** The chips in order: the four shelves, then the user's folders as the store lists them (blank ones dropped, each once). */
+    /** The filters in order: the four shelves, then the user's folders as the store lists them (blank ones dropped, each once). */
     fun filters(folders: List<String>): List<PresetFilter> =
         ShellNative.presetFilters(folders.toTypedArray()).asList().chunked(2).map { (kind, folder) ->
             when (kind) {
@@ -58,15 +73,15 @@ object PresetFiltering {
         }
 
     /**
-     * The rows [filter] leaves, in list order: the user's own first (what they made is what they
-     * came for), then the built-ins, those made for the style on stage ahead of the rest. A name
-     * shows once: the store can hold a user preset that shadows nothing, but a list read twice
-     * (the session merges the built-ins and the files) must not draw two rows for it.
+     * What [filter] leaves, grouped: the built-ins of the style on stage, the user's own, then the other built-ins
+     * by style, the styles this user may keep first. [openStyle] is the group the user has open: it keeps its place
+     * when a tap in it puts its style on stage, rather than closing under the finger.
      */
-    fun apply(
+    fun sections(
         entries: List<PresetEntry>,
         filter: PresetFilter,
-    ): List<PresetEntry> {
+        openStyle: String? = null,
+    ): PresetSections {
         val kind =
             when (filter) {
                 PresetFilter.All -> ShellNative.PRESET_FILTER_ALL
@@ -75,19 +90,31 @@ object PresetFiltering {
                 PresetFilter.BuiltIn -> ShellNative.PRESET_FILTER_BUILT_IN
                 is PresetFilter.Folder -> ShellNative.PRESET_FILTER_FOLDER
             }
-        val rows =
-            ShellNative.presetApply(
+        val wire =
+            ShellNative.presetSections(
                 names(entries),
+                entries.map { it.sceneId }.toTypedArray(),
                 entries.map { it.folder }.toTypedArray(),
                 flags(entries),
                 kind,
                 (filter as? PresetFilter.Folder)?.name,
+                openStyle,
             )
-        return rows.map { entries[it] }
+        // The three sizes, the first two sections' rows, then each style's size and rows.
+        var at = SECTIONS_HEAD
+        val take = { count: Int -> List(count) { entries[wire[at++]] } }
+        val forStyle = take(wire[0])
+        val mine = take(wire[1])
+        val styles =
+            List(wire[2]) {
+                val rows = take(wire[at++])
+                PresetStyleGroup(rows.first().sceneId, rows.first().locked, rows)
+            }
+        return PresetSections(forStyle, mine, styles)
     }
 
     /**
-     * The one row that gets the check. The preset the user last tapped wins while the stage
+     * The one preset that is lit. The preset the user last tapped wins while the stage
      * still shows its look; otherwise the first preset whose look the stage shows, so a look
      * applied from somewhere else (a shared link, auto-visuals) is marked too. Null once the
      * user has changed anything, since no preset is on stage then.
@@ -104,6 +131,9 @@ object PresetFiltering {
             val e = entries[i]
             (if (e.builtIn) ShellNative.PRESET_BUILT_IN else 0) or
                 (if (e.forThisStyle) ShellNative.PRESET_FOR_THIS_STYLE else 0) or
-                (if (e.onStage) ShellNative.PRESET_ON_STAGE else 0)
+                (if (e.onStage) ShellNative.PRESET_ON_STAGE else 0) or
+                (if (e.locked) ShellNative.PRESET_LOCKED else 0)
         }
+
+    private const val SECTIONS_HEAD = 3
 }

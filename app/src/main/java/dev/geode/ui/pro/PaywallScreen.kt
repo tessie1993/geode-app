@@ -15,6 +15,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -596,6 +597,7 @@ private fun ComparisonTable(highlighted: ProFeature?) {
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
                 .clearAndSetSemantics { },
+            horizontalArrangement = Arrangement.spacedBy(COLUMN_GAP),
         ) {
             Text(
                 stringResource(R.string.pro_compare_feature),
@@ -654,6 +656,7 @@ private fun CompareRowView(
             .heightIn(min = MIN_TOUCH)
             .padding(horizontal = 8.dp)
             .clearAndSetSemantics { contentDescription = spoken },
+        horizontalArrangement = Arrangement.spacedBy(COLUMN_GAP),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -835,6 +838,9 @@ private val CONTENT_MAX_WIDTH = 560.dp
 private val CTA_HEIGHT = 56.dp
 private val MIN_TOUCH = 48.dp
 private const val LABEL_WEIGHT = 1.6f
+
+/** Between the columns of the comparison, so two long cells never read as one. */
+private val COLUMN_GAP = 12.dp
 private const val STATUS_SCRIM_ALPHA = 0.85f
 
 // The style sheet: about half the window, so the previewed visual keeps the top half; matte glass

@@ -41,6 +41,7 @@ import dev.geode.data.GeneralSettings
 import dev.geode.ui.theme.GeodeGlass
 import dev.geode.ui.theme.GeodeSpacing
 import dev.geode.ui.theme.LocalGeodeMotion
+import dev.geode.ui.theme.Skin
 import dev.geode.ui.theme.VisualAccent
 import dev.geode.ui.theme.edgeFade
 
@@ -156,8 +157,13 @@ private val SWATCH_SIZE = 36.dp
 /** Red round to red, as a hue wheel. */
 private val HUES = listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)
 
-/** The colour the theme's accent is made from: the visual's while it follows it, else the user's own. Null is light blue. */
+/**
+ * The colour the accent is made from: the theme's own where it has one, else the visual's while the accent follows it,
+ * else the user's. Null is light blue.
+ */
 internal fun accentSourceFor(
     general: GeneralSettings,
     visual: Color?,
-): Color? = if (general.accentFollowsVisual) visual else general.accentColorArgb?.let { Color(it) }
+): Color? =
+    Skin.of(general.theme).accent
+        ?: if (general.accentFollowsVisual) visual else general.accentColorArgb?.let { Color(it) }

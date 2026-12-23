@@ -335,7 +335,7 @@ class VisualsViewModel
         fun offerFor(data: String): SharedLinkOffer? {
             if (PresetLink.isPresetLink(data)) {
                 val preset = PresetLink.decode(data)?.let(::readImported) ?: return null
-                return SharedLinkOffer.Preset(data, preset.name, hasShader = preset.customShader != null)
+                return SharedLinkOffer.Preset(data, presetLineLabel(preset.name, preset.sceneId), hasShader = preset.customShader != null)
             }
             if (!TemplateCodec.hasLink(data)) return null
             val template = (TemplateCodec.read(data) as? TemplateParse.Parsed)?.template ?: return null

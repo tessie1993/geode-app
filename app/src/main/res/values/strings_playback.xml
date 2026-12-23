@@ -9,7 +9,7 @@
     <string name="notification_favourite">Add to favourites</string>
     <string name="notification_unfavourite">Remove from favourites</string>
     <string name="settings_beh_notif_room">The notification has room for two. Turning on a third turns one off.</string>
-    <string name="library_favourites_empty">No favourites yet. Tap the heart in Player, or a track\'s ⋮ menu here.</string>
+    <string name="library_favourites_empty">No favourites yet. Tap the heart on the Player, or pick \"Add to favourites\" in the ⋮ menu at the end of a song.</string>
     <string name="opened_audio_untitled">Opened file</string>
     <string name="opened_audio_refused">BeatRealms can\'t play that file.</string>
     <!-- Listening to other apps, ended by Android rather than the person (ui/CaptureController, CaptureNotice). -->

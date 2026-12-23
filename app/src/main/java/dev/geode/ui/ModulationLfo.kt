@@ -14,7 +14,6 @@ import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -118,10 +117,10 @@ internal fun LfoEditor(
         LfoTiming(::at, set)
         if (lfo < WAVE_SLOTS) {
             val sounds = LocalUiSounds.current
-            FilledTonalButton(onClick = {
+            PanelButton(stringResource(R.string.modulation_randomize_lfos), {
                 sounds.play(UiSound.TAP)
                 visuals.randomizeWaves()
-            }) { Text(stringResource(R.string.modulation_randomize_lfos)) }
+            })
         }
     }
     if (picking) {

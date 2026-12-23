@@ -343,6 +343,7 @@ class UiTourTest {
     fun pages() {
         tour.requireShell("pages", hasText(EMPTY_PLAYER))
         tour.step("pages", "playing", "the Player on Now playing, the test tone in it") { holdTone() }
+        tour.pages("pages", "now-playing", pages = 2)
         swipePage("player-to-up-next", "Up next, with the tone in it", from = NOW_PLAYING, to = UP_NEXT)
         swipePage("player-to-sound", "Sound", from = UP_NEXT, to = SOUND)
         // Off, the faders are dimmed and do not move.
@@ -361,12 +362,15 @@ class UiTourTest {
             openPages()
         }
         swipePage("looks-to-customize", "Customize", from = STYLES, to = CUSTOMIZE, at = LOW_ON_THE_PAGE)
-        dragControl("slider", "the first slider turns up and Customize stays", IS_SLIDER) { box -> PointF(box.width / 4f, 0f) }
-        swipePage("looks-to-presets", "Presets", from = CUSTOMIZE, to = PRESETS)
-        tour.step("pages", "back-home", "one back from three pages of Looks is the Player") {
+        tour.step("pages", "back-to-styles", "one back from Customize is Styles") {
             tour.back()
-            openPages()
+            check(isOpen(STYLES)) { "back went to ${openPages()}" }
         }
+        tour.step("pages", "customize", "Customize by its name") { openPage(CUSTOMIZE) }
+        dragControl("slider", "the first slider turns up and Customize stays", IS_SLIDER) { box -> PointF(box.width / 4f, 0f) }
+        // By its name: Customize is sliders and strips from top to bottom, and each keeps its own drag.
+        tour.step("pages", "presets", "Presets") { openPage(PRESETS) }
+        tour.pages("pages", "presets", pages = 2)
     }
 
     /** Every theme on the real screens: its card in Settings chosen, then the Player and Customize in it. */
@@ -439,13 +443,14 @@ class UiTourTest {
         }
     }
 
+    /** Where the first control matching [what] stands, as a share of its range. */
     private fun reading(what: SemanticsMatcher): Float? =
         tour
             .nodes(what)
             .firstOrNull()
             ?.config
             ?.getOrNull(SemanticsProperties.ProgressBarRangeInfo)
-            ?.current
+            ?.let { (it.current - it.range.start) / (it.range.endInclusive - it.range.start) }
 
     private fun openPages(): String = "open: ${tour.state().selected.joinToString()}"
 

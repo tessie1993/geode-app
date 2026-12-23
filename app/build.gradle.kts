@@ -427,6 +427,7 @@ dependencies {
     implementation(libs.navigation3.runtime)
     implementation(libs.navigation3.ui)
     ksp(libs.hilt.compiler)
+    ksp(libs.kotlin.metadata.jvm)
     implementation(libs.compose.material.icons.extended)
     implementation(libs.activity.compose)
     implementation(libs.glance.appwidget)
@@ -458,6 +459,7 @@ dependencies {
     testImplementation(libs.compose.ui.test.junit4.accessibility)
     testImplementation(libs.hilt.android.testing)
     kspTest(libs.hilt.compiler)
+    kspTest(libs.kotlin.metadata.jvm)
 
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
@@ -474,6 +476,7 @@ dependencies {
     androidTestImplementation(libs.compose.ui.test.junit4.accessibility)
     androidTestImplementation(libs.hilt.android.testing)
     kspAndroidTest(libs.hilt.compiler)
+    kspAndroidTest(libs.kotlin.metadata.jvm)
     // The empty ComponentActivity createComposeRule() launches; debug only, never shipped.
     debugImplementation(libs.compose.ui.test.manifest)
 }

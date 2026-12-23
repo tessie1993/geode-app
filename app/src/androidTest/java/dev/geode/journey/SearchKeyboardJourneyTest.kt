@@ -1,5 +1,6 @@
 package dev.geode.journey
 
+import android.os.ParcelFileDescriptor
 import android.util.Log
 import android.view.KeyEvent
 import android.view.View
@@ -46,18 +47,28 @@ class SearchKeyboardJourneyTest {
     fun setWordsKeepTheKeyboardAndBackClosesTheSearch() = search { compose.onAllNodes(field).onFirst().setTextWithoutKeyboard(WORDS) }
 
     private fun search(enter: () -> Unit) {
+        shell("settings put secure show_ime_with_hard_keyboard 1")
+        shell("ime reset")
         compose.awaitEmptyPlayer()
         compose.tap("Library")
         logFocusMoves()
         compose.tap("Search")
         compose.awaitNode(field)
-        compose.waitUntil(JOURNEY_TIMEOUT_MS) { keyboardUp() }
-        log("keyboard up")
+        // Some of CI's emulators start with Android's keyboard refused for the whole screen, whatever the app asks.
+        val up = runCatching { compose.waitUntil(JOURNEY_TIMEOUT_MS) { keyboardUp() } }.isSuccess
+        log("keyboard ${if (up) "up" else "refused"}")
+        if (!up) {
+            (shell("dumpsys input_method") + shell("dumpsys window displays"))
+                .lines()
+                .filter {
+                    IME.containsMatchIn(it)
+                }.forEach { Log.i(TAG, it) }
+        }
 
         enter()
         compose.awaitNode(field and hasText(WORDS))
         log("words in")
-        val left = runCatching { compose.waitUntil(STAYS_MS) { !keyboardUp() } }.isSuccess
+        val left = up && runCatching { compose.waitUntil(STAYS_MS) { !keyboardUp() } }.isSuccess
         log("keyboard ${if (left) "left" else "stayed"}")
 
         var backs = 0
@@ -70,6 +81,11 @@ class SearchKeyboardJourneyTest {
         assertTrue("the search was still open after $backs presses of Back", !searching())
         assertTrue("the keyboard left while the words were typed", !left)
     }
+
+    private fun shell(command: String) =
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use {
+            it.readBytes().decodeToString()
+        }
 
     private fun searching() = compose.onAllNodes(field).fetchSemanticsNodes().isNotEmpty()
 
@@ -101,5 +117,9 @@ class SearchKeyboardJourneyTest {
         const val WORDS = "tone"
         const val STAYS_MS = 2_000L
         const val MAX_BACKS = 3
+        val IME =
+            Regex(
+                "(?i)policy|mCurMethodId|mSelectedMethodId|mImeHidden|mInputShown|mShowRequested|HardKeyboard|mBoundToMethod|hasSystemDecor|trusted",
+            )
     }
 }

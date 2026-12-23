@@ -561,6 +561,9 @@ class GeodeGameActivity : GameActivity() {
         )
         followScreenRotation()
         val contentRoot = findViewById<FrameLayout>(contentViewId)
+        // GameActivity makes its surface focusable, so a screen reader stopped on it and had nothing to say. The visual
+        // is named by the Compose layer above it.
+        mSurfaceView.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         val controller = StageSurfaceController(mSurfaceView, contentRoot)
         stageSurface = controller
         val compose =

@@ -1,0 +1,319 @@
+#!/usr/bin/env python3
+"""Runs the shrunk (R8) APK on a connected device and measures it the way a user would meet it.
+
+Usage: python3 tools/device_speed.py <apk> <out dir>
+
+What it does, on a fresh install: first run, every main tab with a scroll, a song from the library,
+cold starts, then the same screens rebuilt over and over with the memory read after a forced GC, and
+a random-input soak. It writes report.md / report.json, screenshots and the logcat, and exits 1 when
+the app crashed, froze (ANR), or kept activities alive after they were destroyed.
+
+What the numbers mean: on an emulator the GPU is software, so whole-frame times say nothing about a
+phone. "UI thread" is only the main thread's own share of a frame (input to sync), which is the
+app's own work; compare it between builds, not with a phone. On a real phone every number counts.
+Needs `adb root` (a google_apis emulator) for the forced GC; without it memory is reported unforced.
+"""
+import json
+import math
+import pathlib
+import re
+import statistics
+import struct
+import subprocess
+import sys
+import time
+import wave
+
+PKG = "com.beatrealms3d.app.debug"
+ACTIVITY = f"{PKG}/dev.geode.ui.GeodeGameActivity"
+TABS = ["Player", "Library", "Looks", "Studio"]
+SONG = "DeviceSpeedSong"
+COLD_STARTS = 7
+REBUILDS = 24
+MONKEY_EVENTS = 4000
+
+
+def adb(*args, timeout=60, binary=False):
+    try:
+        r = subprocess.run(["adb", *args], capture_output=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return b"" if binary else ""
+    return r.stdout if binary else (r.stdout + r.stderr).decode("utf-8", "replace")
+
+
+def sh(cmd, timeout=60):
+    return adb("shell", cmd, timeout=timeout)
+
+
+def pid():
+    got = sh(f"pidof {PKG}").split()
+    return got[0] if got and got[0].isdigit() else None
+
+
+def nodes():
+    """Every element on screen; the visuals never go idle, so it must not wait for idle."""
+    try:
+        r = subprocess.run(["android", "layout", "--flat", "--no-idle"], capture_output=True, timeout=60)
+        out = r.stdout.decode("utf-8", "replace")
+        data = json.loads(out[min(i for i in (out.find("["), out.find("{")) if i >= 0):])
+    except (subprocess.TimeoutExpired, ValueError):
+        return []
+    found = []
+
+    def walk(item):
+        if isinstance(item, list):
+            for child in item:
+                walk(child)
+        elif isinstance(item, dict):
+            if "center" in item:
+                found.append(item)
+            for value in item.values():
+                if isinstance(value, (list, dict)):
+                    walk(value)
+
+    walk(data)
+    return found
+
+
+def tap(label, tries=6):
+    """Taps the lowest element named [label]: the tab bar is at the bottom, headings are above it."""
+    for _ in range(tries):
+        hits = []
+        for n in nodes():
+            if label in (n.get("text"), n.get("content-desc")) and not n.get("off-screen"):
+                xy = [int(v) for v in re.findall(r"-?\d+", str(n["center"]))]
+                if len(xy) == 2:
+                    hits.append(xy)
+        if hits:
+            x, y = max(hits, key=lambda p: p[1])
+            sh(f"input tap {x} {y}")
+            return True
+        time.sleep(2)
+    return False
+
+
+def shot(out, name):
+    (out / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
+
+
+def percentile(values, p):
+    values = sorted(values)
+    return values[min(len(values) - 1, math.ceil(p / 100 * len(values)) - 1)] if values else None
+
+
+def frames():
+    """Main-thread milliseconds of each recent frame, and the whole-frame janky share."""
+    text = sh(f"dumpsys gfxinfo {PKG} framestats")
+    ui, head = [], None
+    for line in text.splitlines():
+        cells = line.strip().rstrip(",").split(",")
+        if "HandleInputStart" in cells and "SyncQueued" in cells:
+            head = cells
+        elif head and len(cells) == len(head) and cells[0].isdigit():
+            row = dict(zip(head, map(int, cells)))
+            if row["Flags"] == 0 and row["SyncQueued"] > row["HandleInputStart"] > 0:
+                ui.append((row["SyncQueued"] - row["HandleInputStart"]) / 1e6)
+    total = re.search(r"Total frames rendered: (\d+)", text)
+    janky = re.search(r"Janky frames: \d+ \(([\d.]+)%\)", text)
+    return {
+        "frames": int(total.group(1)) if total else 0,
+        "wholeFrameJankyPct": float(janky.group(1)) if janky else None,
+        "sampled": len(ui),
+        "uiP50": percentile(ui, 50),
+        "uiP90": percentile(ui, 90),
+        "uiP99": percentile(ui, 99),
+        "uiOver8ms": sum(v > 8.3 for v in ui),
+    }
+
+
+def memory(rooted):
+    p = pid()
+    if p and rooted:
+        for _ in range(3):
+            sh(f"kill -10 {p}")  # SIGUSR1: ART runs a full GC
+            time.sleep(1.5)
+    text = sh(f"dumpsys meminfo {PKG}", timeout=90)
+
+    def num(pattern):
+        m = re.search(pattern, text)
+        return int(m.group(1)) if m else None
+
+    threads = sh(f"ls /proc/{p}/task | wc -l").strip() if p else ""
+    fds = sh(f"ls /proc/{p}/fd | wc -l").strip() if p and rooted else ""
+    return {
+        "pssKb": num(r"TOTAL PSS:\s+(\d+)"),
+        "javaKb": num(r"Java Heap:\s+(\d+)"),
+        "nativeKb": num(r"Native Heap:\s+(\d+)"),
+        "graphicsKb": num(r"Graphics:\s+(\d+)"),
+        "activities": num(r"Activities:\s+(\d+)"),
+        "viewRoots": num(r"ViewRootImpl:\s+(\d+)"),
+        "views": num(r"\bViews:\s+(\d+)"),
+        "threads": int(threads) if threads.isdigit() else None,
+        "fds": int(fds) if fds.isdigit() else None,
+    }
+
+
+def write_song(path):
+    """Forty seconds of kick, bass and chords, so the visuals have something to answer."""
+    rate = 22050
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        data = bytearray()
+        for i in range(rate * 40):
+            t = i / rate
+            beat = t % 0.5
+            kick = math.sin(2 * math.pi * (50 + 90 * math.exp(-beat * 30)) * beat) * math.exp(-beat * 9)
+            chord = sum(math.sin(2 * math.pi * f * t) for f in (220, 277.2, 329.6)) / 3
+            data += struct.pack("<h", int(32767 * max(-1, min(1, 0.6 * kick + 0.25 * chord))))
+        w.writeframes(bytes(data))
+
+
+def main():
+    apk, out = sys.argv[1], pathlib.Path(sys.argv[2])
+    out.mkdir(parents=True, exist_ok=True)
+    report, notes = {}, []
+    rooted = "cannot run as root" not in adb("root")
+    adb("wait-for-device", timeout=60)
+    time.sleep(3)
+    report["device"] = {k: sh(f"getprop {k}").strip() for k in ("ro.product.model", "ro.build.version.sdk", "ro.product.cpu.abi")}
+
+    log = open(out / "logcat.txt", "wb")
+    adb("logcat", "-G", "16M")
+    logcat = subprocess.Popen(["adb", "logcat", "-b", "main,system,crash,events", "-v", "threadtime"], stdout=log)
+
+    adb("uninstall", PKG)
+    installed = adb("install", "-g", apk, timeout=300)
+    if "Success" not in installed:
+        print(installed)
+        return 1
+    write_song(out / "song.wav")
+    adb("push", str(out / "song.wav"), f"/sdcard/Music/{SONG}.wav")
+    (out / "song.wav").unlink()
+    sh("content call --uri content://media --method scan_volume --arg external_primary")
+
+    # First run, as a new user meets it.
+    first = sh(f"am start -W -n {ACTIVITY}", timeout=120)
+    report["firstStartMs"] = next((int(v) for v in re.findall(r"TotalTime: (\d+)", first)), None)
+    time.sleep(6)
+    shot(out, "01-first-run")
+    if not tap("I understand", 10):
+        notes.append("first run: no 'I understand' button found")
+    time.sleep(3)
+    if not tap("Skip tour", 5):
+        notes.append("first run: no 'Skip tour' button found")
+    time.sleep(2)
+    tap("OK", 2)
+    time.sleep(2)
+
+    # The four tabs, each scrolled, then again while a song plays.
+    def walk(stage):
+        for tab in TABS:
+            if not tap(tab):
+                notes.append(f"{stage}: tab {tab} not found")
+                continue
+            time.sleep(3)
+            sh(f"dumpsys gfxinfo {PKG} reset")
+            for _ in range(3):
+                sh("input swipe 210 640 210 300 250")
+                sh("input swipe 210 300 210 640 250")
+            time.sleep(1)
+            report.setdefault("screens", {})[f"{stage}/{tab}"] = frames()
+            shot(out, f"{stage}-{tab.lower()}")
+
+    walk("quiet")
+    tap("Library")
+    time.sleep(2)
+    played = tap(SONG)
+    time.sleep(4)
+    session = sh("dumpsys media_session")
+    report["songPlays"] = bool(played and re.search(r"state=(PLAYING|3)\b|state=PlaybackState \{state=(PLAYING\()?3", session))
+    if not played:
+        notes.append("the test song did not show in Library")
+    walk("playing")
+    p = pid()
+    if p:
+        report["threadsWhilePlaying"] = sh(f"top -H -b -d 5 -n 2 -p {p} -o TID,%CPU,NAME", timeout=60).splitlines()[-25:]
+
+    # Cold starts: the process is gone each time.
+    starts = []
+    sh(f"cmd package compile -m speed-profile -f {PKG}", timeout=180)
+    for _ in range(COLD_STARTS):
+        sh(f"am force-stop {PKG}")
+        time.sleep(3)
+        got = re.findall(r"TotalTime: (\d+)", sh(f"am start -W -n {ACTIVITY}", timeout=120))
+        starts += [int(v) for v in got]
+        time.sleep(4)
+    report["coldStartMs"] = {"all": starts, "median": statistics.median(starts) if starts else None}
+
+    # Rebuild the activity again and again: with this on, Home destroys it and coming back makes a new one.
+    sh("settings put global always_finish_activities 1")
+    memories = []
+    for i in range(REBUILDS + 1):
+        if i % 6 == 0:
+            memories.append({"rebuilds": i, **memory(rooted)})
+        sh("input keyevent HOME")
+        time.sleep(1.5)
+        sh(f"am start -W -n {ACTIVITY}", timeout=60)
+        time.sleep(2)
+        tap(TABS[i % len(TABS)], 1)
+    sh("settings put global always_finish_activities 0")
+    report["memory"] = memories
+
+    # Turning the phone keeps one activity; the surfaces are remade.
+    sh("settings put system accelerometer_rotation 0")
+    before = memory(rooted)
+    for i in range(12):
+        sh(f"settings put system user_rotation {(i + 1) % 2}")
+        time.sleep(1.5)
+    report["rotation"] = {"before": before, "after": memory(rooted)}
+    shot(out, "after-rotations")
+
+    monkey = sh(
+        f"monkey -p {PKG} -s 42 --pct-syskeys 0 --pct-anyevent 0 --throttle 60 --kill-process-after-error -v {MONKEY_EVENTS}",
+        timeout=900,
+    )
+    (out / "monkey.txt").write_text(monkey)
+    done = re.search(r"Events injected: (\d+)", monkey)
+    report["monkeyEvents"] = int(done.group(1)) if done else 0
+    shot(out, "after-monkey")
+    sh("input keyevent HOME")
+    time.sleep(3)
+    logcat.terminate()
+    log.close()
+
+    text = (out / "logcat.txt").read_text("utf-8", "replace").splitlines()
+
+    def lines(pattern):
+        return [line for line in text if re.search(pattern, line)]
+
+    crash = lines(rf"FATAL EXCEPTION|am_crash.*{re.escape(PKG)}|>>> {re.escape(PKG)} <<<|Fatal signal .*app\.debug\)")
+    anr = lines(rf"ANR in {re.escape(PKG)}|am_anr.*{re.escape(PKG)}")
+    report["crashes"], report["anrs"] = crash[:20], anr[:20]
+    report["skippedFrames"] = [line.split("Skipped ")[1] for line in lines(r"Choreographer: Skipped ")][:40]
+    report["unclosed"] = lines(r"never released|A resource failed to call")[:20]
+    report["jankTally"] = [line.split("GeodeJank")[1] for line in lines("GeodeJank")][-12:]
+    report["slowLocks"] = lines(r"Long monitor contention")[:20]
+    report["notes"] = notes
+
+    last = memories[-1] if memories else {}
+    problems = []
+    if crash:
+        problems.append(f"{len(crash)} crash lines")
+    if anr:
+        problems.append(f"{len(anr)} ANR lines")
+    if (last.get("activities") or 0) > 2:
+        problems.append(f"{last['activities']} activities alive after {REBUILDS} rebuilds")
+    if report["monkeyEvents"] < MONKEY_EVENTS:
+        problems.append(f"random input stopped at {report['monkeyEvents']} of {MONKEY_EVENTS}")
+    if not report["songPlays"]:
+        problems.append("the test song did not play")
+    report["problems"] = problems
+    (out / "report.json").write_text(json.dumps(report, indent=2))
+    print(json.dumps(report, indent=2))
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

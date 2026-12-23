@@ -2,6 +2,7 @@ package dev.geode.data.backup
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -10,6 +11,7 @@ import dev.geode.BuildConfig
 import dev.geode.RingLog
 import dev.geode.data.GeodePrefsFiles
 import dev.geode.data.LfoStore
+import dev.geode.data.RestoreGate
 import dev.geode.di.IoDispatcher
 import dev.geode.engine.bridge.BackupNative
 import dev.geode.engine.bridge.ModulationNative
@@ -29,6 +31,7 @@ import java.io.IOException
 import java.nio.file.Files
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.system.exitProcess
 
 /** What an inspected backup holds, for the screen that asks which parts to restore. */
 data class BackupPreview(
@@ -50,8 +53,11 @@ data class BackupPreview(
  * worked. Prefs are written with commit() after the files. Staging lives in noBackupFilesDir,
  * on the same filesystem as filesDir so the renames are renames, and outside Auto Backup.
  *
- * Stores and controllers read their files once and keep them in memory, so a restore asks the
- * user to restart the app instead of trying to reload twenty owners in place.
+ * Stores and controllers read their files once and keep them in memory, so a restore restarts the
+ * app instead of trying to reload twenty owners in place. The next save from any of them (a track
+ * change, a minute of listening) would write the old copy back, so [RestoreGate] holds every store's
+ * writes from the first swap, and the restart is done here: a screen that asked for the restore may
+ * be stopped or gone by the time it ends.
  */
 @Singleton
 class BackupRepository
@@ -74,6 +80,9 @@ class BackupRepository
 
         /** Native's reading of reaction routes; a seam for JVM tests, which have no libgeode. */
         internal var readReactions: (String) -> String? = { ModulationNative.modReactionsRead(it) }
+
+        /** Ends the process and starts the app afresh; a seam for JVM tests, which would end with it. */
+        internal var restart: () -> Unit = ::restartApp
 
         /** Writes every section to [destination]. */
         suspend fun export(destination: Uri) =
@@ -139,31 +148,60 @@ class BackupRepository
                 }
             }
 
-        /** Replaces [sections] with what [inspect] staged, then drops the staging directory. */
+        /**
+         * Replaces [sections] with what [inspect] staged, drops the staging directory and restarts the app. It
+         * throws only when nothing was replaced; the app then goes on as it was.
+         */
         suspend fun restore(sections: Set<BackupSection>) =
             onStaging {
                 guarded("restore") {
-                    var wrote = false
                     try {
                         val plan = restorePlan(staged, sections)
                         // Before the first swap: what My videos lists now is the app's own, what a backup brings is not.
                         StudioClips.seedFrom(context)
-                        for (section in plan) {
-                            swapFiles(section)
-                            // Files are on disk from here: the stores still hold the old copy in memory.
-                            wrote = true
-                            section.prefs.forEach(::restorePrefs)
-                            RingLog.note(TAG, "restored ${section.id}")
-                        }
-                    } catch (e: BackupException) {
-                        throw if (wrote) BackupException(e.problem, e.message.orEmpty(), e, wroteSomething = true) else e
-                    } catch (e: IOException) {
-                        throw if (wrote) BackupException(BackupProblem.IO_FAILED, "restore: ${e.message}", e, wroteSomething = true) else e
+                        replaceWith(plan)
                     } finally {
                         discardStaging()
                     }
                 }
             }
+
+        /** Swaps the sections of [plan] in and restarts the app, also when only some of them went in. */
+        internal fun replaceWith(plan: List<SectionPlan>) {
+            var wrote = false
+            try {
+                RestoreGate.restoring { restored ->
+                    for (section in plan) {
+                        swapFiles(section)
+                        // Files are on disk from here: the stores still hold the old copy in memory.
+                        wrote = true
+                        restored()
+                        section.prefs.forEach(::restorePrefs)
+                        RingLog.note(TAG, "restored ${section.id}")
+                    }
+                }
+            } catch (e: BackupException) {
+                RingLog.note(TAG, "restore stopped part-way", e)
+                throw e
+            } finally {
+                if (wrote) {
+                    discardStaging()
+                    restart()
+                }
+            }
+        }
+
+        /**
+         * Android starts the new screen only while the app has a visible one; left in the background, the
+         * process just ends, music included, and the app opens on the restored data the next time.
+         */
+        private fun restartApp() {
+            bestEffort(TAG, "start the app again") {
+                val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
+                launch?.component?.let { context.startActivity(Intent.makeRestartActivityTask(it)) }
+            }
+            exitProcess(0)
+        }
 
         suspend fun discard() = onStaging { discardStaging() }
 
@@ -385,8 +423,9 @@ class BackupRepository
             if (!editor.commit()) fail(BackupProblem.IO_FAILED, "could not write ${plan.file}")
         }
 
-        // The framework caches one instance per name for the process, so this is the same
-        // object GeodePrefsFiles and every store already hold: a commit here is what they read.
+        // The framework caches one instance per name for the process, so this is the same object
+        // GeodePrefsFiles wraps for every store: a commit here is what they read, and does not pass the
+        // RestoreGate that holds their writes.
         private fun prefsFile(name: String): SharedPreferences = context.getSharedPreferences(name, Context.MODE_PRIVATE)
 
         /** Turns platform failures into [BackupException]s, so callers handle one type. */

@@ -101,7 +101,7 @@ Must not:
 - The selected AGDK native path is the direct `GameActivity` struct/callback API. `GameActivity_onCreate` fills the framework-owned `GameActivityCallbacks`; callbacks run on the app main thread. `native_app_glue`/`android_main` are optional and are not linked because StageThread already is the single native game/render loop (`https://developer.android.com/reference/games/game-activity/struct/game-activity`, `https://developer.android.com/reference/games/game-activity/struct/game-activity-callbacks`).
 - GameActivity 4.4.2 exposes protected `mSurfaceView` and `contentViewId`; the content root is `findViewById<FrameLayout>(contentViewId)`. Its default `onSetUpWindow()` uses RGBA_8888 and `SOFT_INPUT_ADJUST_RESIZE`, not RGB_565.
 - A `ComposeView` can be added as a sibling View above the native surface. `ComponentActivity.setContent` replaces the content View and is therefore not the hosting mechanism for this rebuild (`kb://android/develop/ui/compose/migrate/interoperability-apis/compose-in-views`).
-- Direct native window callbacks own `ANativeWindow` lifecycle. `onNativeWindowDestroyed` must synchronously stop StageThread/EGL use before returning; `onNativeWindowRedrawNeeded` waits for redraw completion. The Kotlin controller must not duplicate those callbacks.
+- Direct native window callbacks own `ANativeWindow` lifecycle. `onNativeWindowDestroyed` must synchronously stop StageThread/EGL use before returning; a redraw never waits on the main thread: `StageSurfaceController` answers `SurfaceHolder.Callback2.surfaceRedrawNeededAsync` once StageThread has drawn, and `onNativeWindowRedrawNeeded` returns at once. The Kotlin controller must not duplicate the window create/resize/destroy callbacks.
 - Direct touch/key/text event objects are callback-scoped. `android_input_buffer` belongs to the optional glue path and is not used by this direct-callback design.
 - Audio remains media/music-focused. Existing Oboe exact-format and Medium sample-rate conversion behavior is preserved; AGDK game low-latency defaults are not applied without a separate audio-product decision.
 - PiP pauses the Activity while content remains visible; rendering must not stop on raw `onPause`. Existing `StageRunEffect` semantics remain authoritative (`kb://android/develop/ui/views/picture-in-picture`).
@@ -119,14 +119,14 @@ Must not:
 - Compose is added as a sibling above that surface, not via replacing the activity content with `setContent`.
 - The Compose overlay is transparent wherever the visual is visible; the Activity window/native surface supplies the black background. The existing opaque AppShell root background must not cover the SurfaceView.
 - `libgeode.so` is loaded deterministically and idempotently before GameActivity native initialization.
-- The direct native GameActivity host owns `ANativeWindow` create/resize/redraw/destroy and binds the retained Stage to it. `StageSurfaceController` owns only View/layout/display/sensor/performance concerns and never duplicates native window callbacks.
+- The direct native GameActivity host owns `ANativeWindow` create/resize/destroy and binds the retained Stage to it. `StageSurfaceController` owns View/layout/display/sensor/performance concerns and the redraw answer, and never hands a window over.
 - The same surface view can be reparented into a `Presentation` for second-display output and reclaimed afterward.
 - PiP, split-screen, fold, rotation, keyboard, and multi-window continue through existing configuration handling.
 - `StageRunEffect` remains the draw-visibility policy; raw Activity pause/resume must not freeze PiP, second-display, or visible multi-window rendering.
 - The direct callback host is a full AGDK integration: no `android_main`, `native_app_glue`, whole-window `takeSurface`, duplicate renderer, duplicate StageThread, or duplicate `JNI_OnLoad`.
 - Back, touch, TV remote, IME, and Compose gestures have one explicit owner per context. Compose retains shell/UI gestures and semantics; direct native input callbacks return `false` unless a future native visual-input route is explicitly designed.
 - Hilt injection and retained stage creation happen after GameActivity’s native initialization; the GameActivity native handle is not the retained stage handle.
-- Native window destruction and redraw callbacks use bounded synchronous StageThread acknowledgements before returning, as required by the GameActivity callback contract.
+- Native window destruction callbacks use bounded synchronous StageThread acknowledgements before returning, as required by the GameActivity callback contract. Redraw requests are answered later through `surfaceRedrawNeededAsync`, each exactly once: when the frame is on screen, when none will come, when the surface goes, or after one second.
 - `GeodeGameActivity.onDestroy` releases controller/weak Stage ownership before `super.onDestroy`, because GameActivity's superclass path forces surface destruction and native termination.
 
 ## Pacing and Performance Contract
@@ -160,7 +160,7 @@ Must not:
 - Compose controls/sheets render above the visual and receive input.
 - Rotation, resize, fold, keyboard, PiP, background/foreground, and Activity recreation preserve stage state.
 - Second-display connect/disconnect reparents the same surface without a second renderer.
-- `onNativeWindowDestroyed` waits for EGL detachment; `onNativeWindowRedrawNeeded` waits for redraw completion.
+- `onNativeWindowDestroyed` waits for EGL detachment; a redraw request never holds the main thread, and its `drawingFinished` runs exactly once.
 - No native surface callback is dropped or applied after destruction.
 
 ### Rendering and shaders

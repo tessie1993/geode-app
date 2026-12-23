@@ -23,6 +23,7 @@
 #include "viz/gl/Quad.hpp"
 #include "viz/gl/SceneTarget.hpp"
 #include "viz/director/DirectorStyle.hpp"
+#include "viz/director/SongMap.hpp"
 #include "viz/director/TransitionChoice.hpp"
 
 namespace geode::viz {
@@ -91,7 +92,7 @@ float Renderer::beginFrame(double timeSeconds) {
         std::lock_guard<std::mutex> lock(soundLock_);
         latchTuning();
         // The engine settings, latched once per frame for the resolver.
-        frameSettings_ = latchEngineSettings();
+        frameSettings_ = latchEngineSettings(timeSeconds);
         sound::SharedAnalysis* heard = sharedSound_ ? sharedSound_.get() : ownSound_.get();
         float fade = 1.0f;
         // What the player told the analysis (core/sound/PlayerSignals), live renderers only: an export hears
@@ -116,8 +117,11 @@ float Renderer::beginFrame(double timeSeconds) {
                 heard->thread().setFadeGain(sound::player::fadeGain());
             }
             if (player) fade = sound::player::fadeGain();
-            // The player's song position; the mic and another app's audio have none.
-            resolver_.setSongPosition(player ? sound::player::songPositionAt(timeSeconds) : -1.0);
+            // The player's song position; the mic and another app's audio have none, and neither does an empty queue.
+            const auto at = std::chrono::steady_clock::time_point(
+                std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(timeSeconds)));
+            const songmap::Now song = songmap::live(at);
+            resolver_.setSongPosition(player && song.track && song.ms >= 0.0 ? song.ms / 1000.0 : -1.0);
         } else {
             resolver_.setSongPosition(songOrigin_.load(std::memory_order_relaxed) + timeSeconds);
         }
@@ -196,11 +200,11 @@ void Renderer::readSound(const sound::SharedAnalysis& heard, float dt, float fad
     int64_t position = sharedSound_ ? std::min(listenPosition_, head) : head;
     listenStillSeconds_ = position == lastListen_ ? listenStillSeconds_ + dt : 0.0f;
     lastListen_ = position;
-    // A paused speaker, once its writer has stopped and the analysis runs on silence: the frame is that silence, as
-    // the renderer's own engine heard it, not the last sample played held forever. The hops the sink still holds
-    // fire when the speaker plays them, not now.
-    const bool paused =
-        position >= 0 && listenStillSeconds_ > kListenStillSeconds && sound::interp::FrameReader::starved(analysis);
+    if (position >= 0) heardTo_ = position;
+    // A paused speaker, or a stopped one (no sample known), once its writer has stopped and the analysis runs on
+    // silence: the frame is that silence, as the renderer's own engine heard it, not the last sample played held
+    // forever. The hops the sink still holds fire when the speaker plays them, not now.
+    const bool paused = listenStillSeconds_ > kListenStillSeconds && sound::interp::FrameReader::starved(analysis);
     if (paused) position = std::max(position, analysis.newestPosition());
     trimmedValid_ = false;
     const bool heardNow = paused ? soundReader_.readStill(analysis, soundFrame_, soundEmotion_, soundHits_)
@@ -313,6 +317,8 @@ Scene* Renderer::resolveActiveScene() {
             switchTransitionMs_ = transition_choice::eventMs(frameTransitionDurationMs_, autoSwitch_.automatic(), event,
                                                              frameGrid_.known ? frameGrid_.beatSeconds : 0.0f, frameSettings_.reducedMotion);
         }
+        playedTransitionId_ = cuts ? frameTransitionId_ : switchTransitionId_;
+        playedTransitionMs_ = cuts ? frameTransitionDurationMs_ : switchTransitionMs_;
         // A style not yet proven on this driver is guarded from its first draw however it was built: a drop's warm the
         // drop did not use, an Auto hold a newer request replaced, a spare kept from earlier (arm touches nothing for one
         // proven, armed or drawn by the user's own shader).

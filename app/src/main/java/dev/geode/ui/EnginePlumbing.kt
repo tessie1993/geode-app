@@ -91,7 +91,7 @@ fun VisualizerEngineBindings(
     // The look is one value fed from one collector (#345): a slider drag or a pinch edits params at
     // pointer rate, and an effect keyed on them relaunched a coroutine per edit, each a frame late. The
     // stage passes on only the parts that changed (`geode_stage_set_look`), so an unrelated vizState change costs nothing.
-    // The underlay is mapped once per background push: a new instance would re-send the whole image.
+    // The underlay is mapped once per background push; the stage re-sends the image only when its pixels are a new array.
     LaunchedEffect(reducedMotion) {
         val underlay =
             visualsViewModel.backgroundPush.map { b ->

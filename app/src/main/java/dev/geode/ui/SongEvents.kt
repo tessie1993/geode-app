@@ -33,6 +33,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -78,11 +79,18 @@ internal fun SongEventsPage(
     val catalogue = ResponseCatalogue.live
     val sceneId = LocalSceneId.current
     val seed = p.int("reactSeed")
-    val look = remember(p) { p.frame() }
+    // Read by the open card alone: another control's drag makes a new frame and no row changes with it.
+    val look = rememberUpdatedState(remember(p) { p.frame() })
+    val saved by rememberUpdatedState(reactions)
     val rows =
         remember(reactions, sceneId, seed, handMask) {
             ResponderNative.responderRows(reactions, sceneId, seed, handMask)
                 ?: FloatArray(0)
+        }
+    val held = remember(sceneId) { ListedRows() }
+    val listed =
+        remember(held, reactions, sceneId, seed, handMask) {
+            held.read(ResponderNative.responderValues(reactions, sceneId, seed, handMask, ResponderNative.RESP_EVERY_ROW) ?: FloatArray(0))
         }
     var open by rememberSaveable { mutableStateOf("") }
     var adding by rememberSaveable { mutableIntStateOf(-1) }
@@ -122,23 +130,23 @@ internal fun SongEventsPage(
                 info = info,
                 on = on,
                 light = { status.value.getOrElse(info.row) { 0f } },
-                chips = remember(reactions, sceneId, seed, handMask) { listedOf(reactions, sceneId, seed, handMask, info.row) },
+                chips = listed.getOrElse(info.row) { emptyList() },
                 open = open,
-                look = look,
+                look = { look.value },
                 catalogue = catalogue,
                 vm = vm,
                 onOpen = { open = if (open == it) "" else it },
                 onAdd = { adding = info.row },
-                onReset = { undo = RowUndo(info.row, info.label, reactions) },
+                onReset = { undo = RowUndo(info.row, info.label, saved) },
             )
         }
-        undo?.let { saved ->
-            LaunchedEffect(saved) {
+        undo?.let { cleared ->
+            LaunchedEffect(cleared) {
                 delay(UNDO_MS)
                 undo = null
             }
-            UndoBar(stringResource(R.string.song_events_row_cleared, saved.label)) {
-                vm.restoreReactions(saved.reactions)
+            UndoBar(stringResource(R.string.song_events_row_cleared, cleared.label)) {
+                vm.restoreReactions(cleared.reactions)
                 undo = null
             }
         }
@@ -166,38 +174,6 @@ private data class RowUndo(
     val reactions: String?,
 )
 
-/** One response a row lists: the user's (its place among the user's) or a style's own (its route). */
-private class Listed(
-    val userIndex: Int,
-    val source: Int,
-    val target: Int,
-    val fields: FloatArray,
-    val title: String,
-) {
-    val style: Boolean get() = userIndex < 0
-    val enabled: Boolean get() = fields[ResponderNative.RESP_ENABLED] > 0.5f
-}
-
-private fun listedOf(
-    reactions: String?,
-    sceneId: String,
-    seed: Int,
-    handMask: Int,
-    row: Int,
-): List<Listed> {
-    val all = ResponderNative.responderValues(reactions, sceneId, seed, handMask, row) ?: return emptyList()
-    var user = 0
-    return List(all.size / ResponderNative.RESP_LIST_VALUES) { i ->
-        val at = i * ResponderNative.RESP_LIST_VALUES
-        val fields = all.copyOfRange(at, at + ResponderNative.RESP_FIELDS)
-        val styled = all[at + ResponderNative.RESP_FIELDS].toInt() == ResponderNative.RESP_ORIGIN_STYLE
-        // After the origin and the route's index: the style route's source and target ordinals, which mute it.
-        val source = all[at + ResponderNative.RESP_FIELDS + 2].toInt()
-        val target = all[at + ResponderNative.RESP_FIELDS + 3].toInt()
-        Listed(if (styled) -1 else user++, source, target, fields, ResponderNative.responderTitle(fields))
-    }
-}
-
 /** A tile's response as a new style would hold it on [row]: native adds it to an empty text and lists it. */
 private fun tileFields(
     tile: Int,
@@ -216,7 +192,7 @@ private fun EventRow(
     light: () -> Float,
     chips: List<Listed>,
     open: String,
-    look: FloatArray,
+    look: () -> FloatArray,
     catalogue: ResponseCatalogue,
     vm: VisualsViewModel,
     onOpen: (String) -> Unit,
@@ -287,7 +263,7 @@ private fun EventRow(
             }
         }
         chips.firstOrNull { !it.style && open == "${info.row}:${it.userIndex}" }?.let { chip ->
-            ResponseCard(info.row, chip, look, catalogue, vm) { onOpen("${info.row}:${chip.userIndex}") }
+            ResponseCard(info.row, chip, look(), catalogue, vm) { onOpen("${info.row}:${chip.userIndex}") }
         }
     }
 }

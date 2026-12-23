@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
@@ -65,9 +66,13 @@ import dev.geode.data.ExportDestination
 import dev.geode.data.ExportFps
 import dev.geode.data.ExportPrefsStore
 import dev.geode.data.Preset
+import dev.geode.data.RenderPlay
 import dev.geode.data.StudioPrefsStore
+import dev.geode.data.Take
 import dev.geode.data.exportCodecLabel
 import dev.geode.data.exportQualityLabel
+import dev.geode.editor.TrackRef
+import dev.geode.engine.bridge.ExportNative
 import dev.geode.engine.bridge.RenderPlanNative
 import dev.geode.export.ExportAspect
 import dev.geode.export.ExportCodec
@@ -185,6 +190,7 @@ fun StudioHub(
             }
         },
     )
+    val renderTake = rememberTakeRender(viewModel, visualizerView, studioViewModel) { select(StudioSection.RENDER) }
     Column(Modifier.fillMaxSize()) {
         GlowTitle(
             stringResource(R.string.nav_studio),
@@ -217,12 +223,49 @@ fun StudioHub(
                     ) {
                         when (tab) {
                             StudioSection.RENDER -> StudioRenderTab(viewModel, visualizerView, gate)
-                            StudioSection.MY_VIDEOS -> MyVideosTab(studioViewModel)
+                            StudioSection.MY_VIDEOS -> MyVideosTab(studioViewModel, renderTake)
                         }
                     }
                 }
             }
         }
+    }
+}
+
+/**
+ * My videos' "Render in 4K": the recording's take, played again over its song at the recording's own shape and frame
+ * rate and listed in My videos when it is done. [onShown] opens the Render tab, whose bar shows the progress; a render
+ * already running keeps going and is shown instead.
+ */
+@Composable
+private fun rememberTakeRender(
+    viewModel: PlayerViewModel,
+    visualizerView: StageView,
+    studioViewModel: StudioViewModel,
+    onShown: () -> Unit,
+): (Take, String) -> Unit {
+    val context = LocalContext.current
+    val start = rememberVisualizerExport(viewModel, visualizerView, studioViewModel::renderStartTried)
+    return { take, title ->
+        if (!studioViewModel.exportState.value.phase.isBusy) {
+            val quality = ExportQuality.UHD4K
+            val size = IntArray(2)
+            ExportNative.exportFrameSize(quality.shortSide, take.width, take.height, size)
+            studioViewModel.keepNextRenderAsProject(TrackRef(take.song, title, take.durationMs), take.sceneId)
+            start(
+                PendingExport(
+                    aspect = ExportAspect(size[0], size[1], quality.bitRate),
+                    fps = take.fps,
+                    sceneId = take.sceneId,
+                    rangeStartMs = take.startMs,
+                    rangeDurationMs = take.durationMs,
+                    codec = ExportPrefsStore(context.geodeContainer.prefsFiles.general).load().codec,
+                    play = RenderPlay(takePath = take.path, song = take.song),
+                ),
+                false,
+            )
+        }
+        onShown()
     }
 }
 
@@ -270,7 +313,9 @@ internal fun StudioRenderTab(
     val paywall: PaywallViewModel = geodeViewModel()
     val studioViewModel: StudioViewModel = geodeViewModel()
     val player by viewModel.uiState.collectAsStateWithLifecycle()
-    val viz by viewModel.vizState.collectAsStateWithLifecycle()
+    val vizState = viewModel.vizState.collectAsStateWithLifecycle()
+    // Derived: the visual's params move without recomposing this tab. The style on stage is read when a render starts.
+    val presets by remember { derivedStateOf { vizState.value.presets } }
     val export = studioViewModel.exportState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val store = remember { ExportPrefsStore(context.geodeContainer.prefsFiles.general) }
@@ -284,6 +329,7 @@ internal fun StudioRenderTab(
     }
     var length by rememberSaveable(stateSaver = RenderLengthSaver) { mutableStateOf(RenderLength()) }
     var askWhere by rememberSaveable { mutableStateOf(false) }
+    var newSeed by rememberSaveable { mutableStateOf(false) }
     var loopOpen by rememberSaveable { mutableStateOf(false) }
     var keepAsk by remember { mutableStateOf<ExportDefaults?>(null) }
     val startExport = rememberVisualizerExport(viewModel, visualizerView, studioViewModel::renderStartTried)
@@ -296,11 +342,13 @@ internal fun StudioRenderTab(
     var picking by rememberSaveable { mutableStateOf<RenderPick?>(null) }
     val libraryTracks = remember(deviceTracks) { deviceTracks.map { BatchTrack(it.uri, it.title) } }
     val titles = remember(libraryTracks) { libraryTracks.associate { it.uri to it.title } }
-    // Smart playlists are resolved only while their list can be seen or one of them is chosen.
-    val playlists =
-        remember(library, deviceTracks, picking, selection.scope) {
-            if (picking != RenderPick.PLAYLIST && selection.scope != RenderScope.PLAYLIST) {
-                emptyList()
+    // Playlists are listed only while their list can be seen or one of them is chosen. Null until then, and
+    // until the smart ones are resolved, which walks the whole library and so happens off the main thread.
+    val playlistsWanted = picking == RenderPick.PLAYLIST || selection.scope == RenderScope.PLAYLIST
+    val playlists by produceState<List<RenderPlaylist>?>(null, playlistsWanted, library, deviceTracks) {
+        value =
+            if (!playlistsWanted) {
+                null
             } else {
                 library.playlists.map { p ->
                     RenderPlaylist(p.name, p.trackUris.map { BatchTrack(it, titles[it] ?: it.substringAfterLast('/')) })
@@ -309,21 +357,21 @@ internal fun StudioRenderTab(
                         RenderPlaylist(p.name, libraryViewModel.resolveSmartPlaylist(p).map { BatchTrack(it.uri, it.title) })
                     }
             }
-        }
-    // Remembered: the order is native and O(tracks), and this tab recomposes on every vizState emission.
+    }
+    // Remembered: the order is native and O(tracks).
     val batchTracks =
         remember(selection.scope, selection.playlistName, selection.chosenUris, queue.tracks, playlists, titles) {
             RenderScope.tracksFor(
                 selection.scope,
                 current = null,
                 queue = queue.tracks.map { BatchTrack(it.uri, it.title.ifBlank { it.uri.substringAfterLast('/') }) },
-                playlist = playlists.firstOrNull { it.name == selection.playlistName }?.tracks.orEmpty(),
+                playlist = playlists?.firstOrNull { it.name == selection.playlistName }?.tracks.orEmpty(),
                 chosen = selection.chosenUris.map { BatchTrack(it, titles[it] ?: it.substringAfterLast('/')) },
             )
         }
     val lookPresets =
-        remember(viz.presets) {
-            (viz.presets + BuiltInPresets.ALL)
+        remember(presets) {
+            (presets + BuiltInPresets.ALL)
                 .filter { it.customShader == null }
                 .distinctBy { it.name }
         }
@@ -332,17 +380,18 @@ internal fun StudioRenderTab(
     val renderOne: (ExportDefaults, Boolean) -> Unit = { chosen, keep ->
         val track = studioViewModel.currentTrack(player.title)
         if (keep && track != null) {
-            studioViewModel.keepNextRenderAsProject(track, viz.sceneId)
+            studioViewModel.keepNextRenderAsProject(track, vizState.value.sceneId)
         }
         val range = length.rangeFor(player.durationMs)
         startExport(
             PendingExport(
                 aspect = ExportAspect.of(chosen.quality, chosen.ratio),
                 fps = chosen.fps,
-                sceneId = viz.sceneId,
+                sceneId = vizState.value.sceneId,
                 rangeStartMs = range?.startMs ?: 0L,
                 rangeDurationMs = range?.durationMs ?: 0L,
                 codec = chosen.codec,
+                play = RenderPlay(newSeed = newSeed),
             ),
             askWhere,
         )
@@ -386,6 +435,14 @@ internal fun StudioRenderTab(
                         selection = selection.copy(lookName = name)
                         // One song renders what is on stage, so the chosen preset goes on stage.
                         if (!selection.scope.isBatch) lookPresets.firstOrNull { it.name == name }?.let(viewModel::applyPreset)
+                    }
+                }
+                item {
+                    RenderGroup(stringResource(R.string.render_group_play)) {
+                        RenderChipRow {
+                            RenderChip(stringResource(R.string.render_play_same), !newSeed) { newSeed = false }
+                            RenderChip(stringResource(R.string.render_play_new), newSeed) { newSeed = true }
+                        }
                     }
                 }
                 item {
@@ -441,12 +498,12 @@ internal fun StudioRenderTab(
                 if (selection.scope.isBatch) {
                     val look = lookPresets.firstOrNull { it.name == selection.lookName }
                     val renderer = visualizerView.stage
-                    val sceneId = look?.sceneId?.takeIf { it in renderer.availableSceneIds() } ?: viz.sceneId
+                    val sceneId = look?.sceneId?.takeIf { it in renderer.availableSceneIds() } ?: vizState.value.sceneId
                     viewModel.startBatch(
                         tracks = batchTracks,
                         aspect = ExportAspect.of(options.quality, options.ratio),
                         fps = options.fps,
-                        sceneFactory = renderer.exportSceneFactory(sceneId),
+                        sceneFactory = renderer.exportSceneFactory(sceneId, RenderPlay(newSeed = newSeed)),
                         sceneParams = look?.params,
                         codec = options.codec,
                     )
@@ -475,14 +532,17 @@ internal fun StudioRenderTab(
     }
     when (picking) {
         RenderPick.PLAYLIST ->
-            PlaylistPickerDialog(
-                playlists = playlists,
-                onPick = { name ->
-                    selection = selection.copy(scope = RenderScope.PLAYLIST, playlistName = name)
-                    picking = null
-                },
-                onDismiss = { picking = null },
-            )
+            // Opens once the list is ready: an empty one would say there are no playlists.
+            playlists?.let { listed ->
+                PlaylistPickerDialog(
+                    playlists = listed,
+                    onPick = { name ->
+                        selection = selection.copy(scope = RenderScope.PLAYLIST, playlistName = name)
+                        picking = null
+                    },
+                    onDismiss = { picking = null },
+                )
+            }
         RenderPick.TRACKS ->
             TrackChecklistDialog(
                 tracks = libraryTracks,

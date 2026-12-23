@@ -7,10 +7,12 @@ import android.os.Looper
 import android.os.MessageQueue
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.util.Log
 import android.view.Surface
 import dev.geode.data.LookSnapshot
 import dev.geode.data.LookUnderlay
 import dev.geode.data.PerformanceSettings
+import dev.geode.data.RenderPlay
 import dev.geode.engine.bridge.DirectorNative
 import dev.geode.engine.bridge.StageNative
 import dev.geode.export.SceneFactory
@@ -146,6 +148,7 @@ class Stage(
 
     // The ring handed to native last.
     private var heard = 0L
+    private val redraws = RedrawAnswers()
     private var sentUnderlay: LookUnderlay? = null
     private var underlaySent = false
     private var stillThen: ((Bitmap) -> Unit)? = null
@@ -176,6 +179,7 @@ class Stage(
         }
         eventFd = null
         stillThen = null
+        redraws.answerAll()
         owned.handle = 0L
         if (h == 0L) return
         StageNative.stageSetSound(h, 0L)
@@ -275,6 +279,7 @@ class Stage(
         windowed = false
         surfaceWidth = 0
         surfaceHeight = 0
+        redraws.answerAll()
     }
 
     /** What the app's view sees of itself, as `StageNative.STAGE_VIEW_*` bits. */
@@ -290,9 +295,18 @@ class Stage(
         poll()
     }
 
-    /** `surfaceRedrawNeeded`: one frame now, even while the vsync is stopped. */
-    fun redraw() {
-        StageNative.stageRedraw(handle)
+    /**
+     * `surfaceRedrawNeededAsync`: one frame now, even while the vsync is stopped. Returns at once; [drawn] runs exactly
+     * once on the main thread, when the frame is on screen, when none will come, or after [REDRAW_LIMIT_MS]. Main thread.
+     */
+    fun redraw(drawn: Runnable) {
+        val sequence = StageNative.stageRedraw(handle)
+        if (sequence == 0L) {
+            drawn.run()
+            return
+        }
+        redraws.ask(sequence, drawn)
+        main.postDelayed({ redrawOverdue(sequence) }, REDRAW_LIMIT_MS)
         poll()
     }
 
@@ -315,13 +329,18 @@ class Stage(
 
     fun recordStop() = StageNative.stageRecordStop(handle)
 
-    /** True when no tee is open or waiting to open, and for a stage that is gone: the recorder and session may be freed. */
+    /** True when no tee is open or waiting to open, by a stage still ending after [close] too: the recorder and session may be freed. */
     val recordClosed: Boolean get() = StageNative.stageRecordClosed(handle)
 
-    fun exportSceneFactory(sceneId: String): SceneFactory {
+    fun exportSceneFactory(
+        sceneId: String,
+        play: RenderPlay = RenderPlay(),
+    ): SceneFactory {
         val id = sceneId
+        val chosen = play
         return object : SceneFactory {
             override val sceneId: String = id
+            override val play: RenderPlay = chosen
         }
     }
 
@@ -348,13 +367,18 @@ class Stage(
             l.transitionId,
             l.transitionMs,
         )
-        // The picture is megabytes, so it crosses only as a new object, as the stores make one for a change.
+        // The picture is megabytes, so it crosses only when its pixels are a new array; a drag of its blend or amount
+        // is a new object over the same pixels and sends those two values alone.
         val u = l.underlay
-        if (!underlaySent || u !== sentUnderlay) {
+        val sent = sentUnderlay
+        if (underlaySent && u === sent) return
+        if (u != null && sent != null && u.samePicture(sent)) {
+            StageNative.stageSetUnderlayMix(handle, u.blend, u.amount)
+        } else {
             StageNative.stageSetUnderlay(handle, u?.pixels, u?.width ?: 0, u?.height ?: 0, u?.blend ?: 0, u?.amount ?: 0f)
-            sentUnderlay = u
-            underlaySent = true
         }
+        sentUnderlay = u
+        underlaySent = true
     }
 
     /** Without the event descriptor, keeps the event poll going for a while: what a single frame of a stopped stage says is still read. */
@@ -402,10 +426,16 @@ class Stage(
         val h = handle
         if (h == 0L) return
         val events = StageNative.stageTakeEvents(h)
+        if (events and StageNative.FRAME_REDRAWN != 0) redraws.answerThrough(StageNative.stageRedrawnSequence(h))
         if (events and StageNative.FRAME_LIQUID_CHANGED != 0) liquid.value = StageNative.stageLiquidMode(h)
         if (events and StageNative.FRAME_ERROR_CHANGED != 0) onShaderError(StageNative.stageError(h)?.ifEmpty { null })
         if (events and StageNative.FRAME_DIRECTOR_MOMENT != 0 && StageNative.stageTakeDirectorMoments(h) > 0) onDirectorStyleMoment()
         if (events and StageNative.FRAME_STILL_READY != 0) deliverStill(h)
+    }
+
+    /** A wedged frame must not hold the system's window back for good. */
+    private fun redrawOverdue(sequence: Long) {
+        if (redraws.answerThrough(sequence) > 0) Log.w(TAG, "a redraw was answered before its frame")
     }
 
     /** The still to whoever asked; one that cannot be read is asked for again. */
@@ -459,6 +489,11 @@ class Stage(
     }
 
     private companion object {
+        const val TAG = "GeodeStage"
+
+        /** The longest a redraw's answer waits for its frame. */
+        const val REDRAW_LIMIT_MS = 1_000L
+
         /** Long enough for a stopped stage's one frame (a redraw, a still) to finish and be read. */
         const val POLL_LINGER_MS = 5_000L
 

@@ -191,6 +191,9 @@ add_library(geode_core STATIC
     output/RenderBatch.cpp
     api/geode_render_plan_api.cpp
     output/LoudnessScan.cpp
+    output/SongScan.cpp
+    output/Take.cpp
+    api/geode_song_map_api.cpp
     api/geode_export_audio_api.cpp
     viz/glsl/ShaderSource.cpp
     viz/gl/GlCaps.cpp
@@ -222,6 +225,7 @@ add_library(geode_core STATIC
     viz/director/DirectorReach.cpp
     viz/director/DirectorStyle.cpp
     viz/director/DirectorTuning.cpp
+    viz/director/SongMap.cpp
     viz/director/StyleEnergy.cpp
     viz/LayerPick.cpp
     viz/LayerState.cpp

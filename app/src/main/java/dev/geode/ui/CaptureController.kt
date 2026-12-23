@@ -16,6 +16,8 @@ import dev.geode.engine.bridge.IngestNative
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +25,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicInteger
 
 data class MicState(
     val active: Boolean = false,
@@ -40,15 +43,33 @@ data class ExternalAudioState(
     val hearingSilence: Boolean = false,
     /** Android ended the capture without the person (the screen locked, the status-bar chip): kept until they resume or stop. */
     val ended: CaptureEnd? = null,
+    /** Android consented and the capture is being opened off the main thread; [awaitingConsent] stays on screen until it is. */
+    val opening: Boolean = false,
 ) {
-    /** A capture, or what one Android ended left behind: the player's own play or the mic replaces it. */
-    val holdsSource: Boolean get() = active || ended != null
+    /** A capture (or one about to run), or what one Android ended left behind: the player's own play or the mic replaces it. */
+    val holdsSource: Boolean get() = active || opening || ended != null
 
     fun stopped(): ExternalAudioState =
-        copy(active = false, awaitingConsent = false, refusedByApp = false, hearingSilence = false, ended = null)
+        copy(
+            active = false,
+            awaitingConsent = false,
+            refusedByApp = false,
+            hearingSilence = false,
+            ended = null,
+            opening = false,
+        )
 
     /** The capture stopped writing: [reason] is Android's when its projection went, null otherwise. */
-    fun ended(reason: CaptureEnd?): ExternalAudioState = copy(active = false, refusedByApp = false, hearingSilence = false, ended = reason)
+    fun ended(reason: CaptureEnd?): ExternalAudioState =
+        copy(
+            active = false,
+            // A capture ended while it was still opening has had its consent; a consent asked for since waits on.
+            awaitingConsent = awaitingConsent && !opening,
+            refusedByApp = false,
+            hearingSilence = false,
+            ended = reason,
+            opening = false,
+        )
 
     val refusingApp: String? get() = if (refusedByApp) nowPlaying?.appLabel else null
 
@@ -94,9 +115,17 @@ internal fun pollWanted(
     mic: MicState,
 ): Boolean = playerPlaying || mic.active || external.active || external.awaitingConsent
 
-/** The libgeode captures the controller drives, apart so a JVM test can stand in for them. */
+/**
+ * The libgeode captures the controller drives, apart so a JVM test can stand in for them. The start and stop calls
+ * wait for the audio server, so they run on the capture lane only; the rest are plain reads for any thread.
+ */
 internal interface CaptureNatives {
     fun micActive(): Boolean
+
+    /** Opens the mic; false when the device gives no stream. */
+    fun startMic(): Boolean
+
+    fun stopMic()
 
     /** Another app's capture ([PlaybackCapture]). */
     val capturing: Boolean
@@ -109,11 +138,32 @@ internal interface CaptureNatives {
 }
 
 private class LibgeodeCaptures(
+    private val application: Application,
     ring: Long,
+    private val micRing: Long,
 ) : CaptureNatives {
     private val playback = PlaybackCapture(ring)
 
     override fun micActive() = IngestNative.micActive()
+
+    /** The mic's stream is native (`core/audio/ingest/MicInput`); this hands it the ring and the device's answers. */
+    override fun startMic(): Boolean {
+        // A new epoch before the first block: nothing an earlier run left in the ring is heard.
+        IngestNative.pcmRingBeginEpoch(micRing)
+        val audio = application.getSystemService(AudioManager::class.java)
+        val rate = audio?.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toIntOrNull() ?: 0
+        val unprocessed = audio?.getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true"
+        return IngestNative.micStart(rate, unprocessed)
+    }
+
+    /**
+     * The epoch ends the mic's stream for every reader: what waited in a renderer's mix is dropped, and a paused
+     * player counts as the source again.
+     */
+    override fun stopMic() {
+        IngestNative.micStop()
+        IngestNative.pcmRingBeginEpoch(micRing)
+    }
 
     override val capturing get() = playback.active
 
@@ -124,15 +174,25 @@ private class LibgeodeCaptures(
     override fun stopCapture() = playback.stop()
 }
 
+/**
+ * Opening and closing a capture waits for the audio server (up to seconds when it is stuck), so none of it runs on
+ * the main thread. One lane, in the order asked: a start and the stop after it cannot swap. The process's, not a
+ * session's, because the mic and the rings are: a session's last stop runs before the next session's first start.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+private val captureLane: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1)
+
+/** Main-thread methods, whose device work goes to [lane] in call order and reports back on [scope]. */
 internal class CaptureController(
     private val application: Application,
     private val scope: CoroutineScope,
     capture: Long,
     /** The mic's own ring, layered over the player's natively: the mic never takes [capture]. */
-    private val micRing: Long,
+    micRing: Long,
     private val host: Host,
-    private val natives: CaptureNatives = LibgeodeCaptures(capture),
+    private val natives: CaptureNatives = LibgeodeCaptures(application, capture, micRing),
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    lane: CoroutineDispatcher = captureLane,
 ) {
     interface Host {
         /** Before another app's audio is captured; the mic never pauses the player. */
@@ -141,7 +201,7 @@ internal class CaptureController(
         /**
          * The ring changes hands: a new epoch, and whether the player (not a capture of another app) writes
          * it. Called with false before a capture starts writing and with the new owner once one has
-         * stopped, so the ring never has two writers.
+         * stopped, so the ring never has two writers. Runs on the capture lane, in order with both.
          */
         fun resetSound(playerOwnsRing: Boolean)
 
@@ -170,18 +230,43 @@ internal class CaptureController(
         _notice.value = null
     }
 
+    /** Not [scope]'s child, and never cancelled: [shutdown]'s stops still run after the session's scope has gone. */
+    private val laneScope = CoroutineScope(SupervisorJob() + lane)
+
+    /** [work] after everything asked of the lane before it, then [publish] on main unless the session has ended. */
+    private fun <T> onLane(
+        publish: (T) -> Unit = {},
+        work: () -> T,
+    ) {
+        laneScope.launch {
+            val result = work()
+            scope.launch { publish(result) }
+        }
+    }
+
+    /** What main last asked of the mic: the native stream follows it, a lane's wait behind. */
+    private enum class MicRequest { CLOSED, OPENING, OPEN }
+
+    private var mic = MicRequest.CLOSED
+
+    /** Counts the mic's starts and stops: a start superseded before the lane reached it, or while it opened, is dropped. */
+    private val micGeneration = AtomicInteger()
+
+    /** The same for the capture of another app. */
+    private val captureGeneration = AtomicInteger()
+
+    private fun micRunning(): Boolean = mic == MicRequest.OPENING || (mic == MicRequest.OPEN && natives.micActive())
+
     /** The mic was stopped because the app left the screen, and comes back with it ([onForeground]). */
     private var micPausedInBackground = false
 
     private var inBackground = false
 
-    /**
-     * Stops the mic. The epoch ends its stream for every reader: what waited in a renderer's mix is
-     * dropped, and a paused player counts as the source again.
-     */
+    /** Stops the mic. The close is always queued, behind any start still opening, so a late open is closed too. */
     private fun stopMic() {
-        IngestNative.micStop()
-        IngestNative.pcmRingBeginEpoch(micRing)
+        micGeneration.incrementAndGet()
+        mic = MicRequest.CLOSED
+        onLane<Unit> { natives.stopMic() }
         CastService.setMicWanted(application, false)
     }
 
@@ -194,7 +279,7 @@ internal class CaptureController(
      */
     fun onBackground() {
         inBackground = true
-        if (!natives.micActive() || CastService.micHeld.value) return
+        if (!micRunning() || CastService.micHeld.value) return
         pauseMicInBackground()
     }
 
@@ -228,13 +313,13 @@ internal class CaptureController(
         // mic toggle but never read back, so a restart silently dropped it. Never request the
         // permission here: if it has since been revoked, leave the pref as-is and stay silent —
         // the person can re-enable it from the mic control, which will prompt as usual.
-        if (host.micReactivePref && !natives.micActive() && hasMicPermission()) {
+        if (host.micReactivePref && hasMicPermission()) {
             setMicEnabled(true)
         }
         // The cast ended (or lost the microphone type) with the app away: Android would hand the mic silence.
         scope.launch {
             CastService.micHeld.collect { held ->
-                if (!held && inBackground && natives.micActive()) pauseMicInBackground()
+                if (!held && inBackground && micRunning()) pauseMicInBackground()
             }
         }
         scope.launch {
@@ -254,7 +339,7 @@ internal class CaptureController(
         }
     }
 
-    /** The projection the capture reads, kept past a capture that died on its own until the projection's end says why. */
+    /** The projection the capture reads (or is being opened on), kept past a capture that died on its own until the projection's end says why. */
     private var projectionInUse: MediaProjection? = null
 
     /**
@@ -270,9 +355,12 @@ internal class CaptureController(
 
     /** The other app's capture stops, and the ring goes back to the player. */
     private fun releaseCapture() {
+        captureGeneration.incrementAndGet()
         nowPlayingBridge.unwatch()
-        natives.stopCapture()
-        host.resetSound(!externalAudioOwnsRing())
+        onLane<Unit> {
+            natives.stopCapture()
+            host.resetSound(!externalAudioOwnsRing())
+        }
     }
 
     /**
@@ -294,8 +382,14 @@ internal class CaptureController(
     /**
      * The mic as a layer over playback: it writes its own ring, so the player keeps playing and keeps its
      * ring, and the visuals hear both. Only a capture of another app still gives way to it.
+     *
+     * Returns a refusal known at once (no permission). The device opens off the main thread: [micState] says how
+     * that went, and [onOpened] runs on main once the mic is on, never for a start that failed or was stopped.
      */
-    fun setMicEnabled(enabled: Boolean): CaptureFailure? {
+    fun setMicEnabled(
+        enabled: Boolean,
+        onOpened: () -> Unit = {},
+    ): CaptureFailure? {
         if (!enabled) {
             micPausedInBackground = false
             stopMic()
@@ -303,28 +397,41 @@ internal class CaptureController(
             host.setMicReactivePref(false)
             return null
         }
-        if (natives.micActive()) return null
-        if (natives.capturing || _externalAudio.value.holdsSource) stopExternalAudio()
-        // A new epoch before the first block: nothing an earlier run left in the ring is heard.
-        IngestNative.pcmRingBeginEpoch(micRing)
-        val failure = startMic()
-        if (failure != null) {
-            _micState.value = MicState(active = false, failure = failure)
-            return failure
+        if (mic == MicRequest.OPEN && natives.micActive()) {
+            onOpened()
+            return null
         }
-        _micState.value = MicState(active = true)
-        host.setMicReactivePref(true)
-        CastService.setMicWanted(application, true)
+        if (_externalAudio.value.holdsSource) stopExternalAudio()
+        if (!hasMicPermission()) {
+            _micState.value = MicState(active = false, failure = CaptureFailure.PERMISSION)
+            return CaptureFailure.PERMISSION
+        }
+        openMic(onOpened)
         return null
     }
 
-    /** The mic's stream is native (`core/audio/ingest/MicInput`); this hands it the ring and the device's answers. */
-    private fun startMic(): CaptureFailure? {
-        if (!hasMicPermission()) return CaptureFailure.PERMISSION
-        val audio = application.getSystemService(AudioManager::class.java)
-        val rate = audio?.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toIntOrNull() ?: 0
-        val unprocessed = audio?.getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true"
-        return if (IngestNative.micStart(rate, unprocessed)) null else CaptureFailure.UNAVAILABLE
+    private fun openMic(onOpened: () -> Unit) {
+        val generation = micGeneration.incrementAndGet()
+        mic = MicRequest.OPENING
+        onLane(publish = { opened: Boolean -> if (generation == micGeneration.get()) onMicStarted(opened, onOpened) }) {
+            generation == micGeneration.get() && natives.startMic()
+        }
+    }
+
+    private fun onMicStarted(
+        opened: Boolean,
+        onOpened: () -> Unit,
+    ) {
+        if (!opened) {
+            mic = MicRequest.CLOSED
+            _micState.value = MicState(active = false, failure = CaptureFailure.UNAVAILABLE)
+            return
+        }
+        mic = MicRequest.OPEN
+        _micState.value = MicState(active = true)
+        host.setMicReactivePref(true)
+        CastService.setMicWanted(application, true)
+        onOpened()
     }
 
     fun hasMicPermission(): Boolean =
@@ -386,10 +493,31 @@ internal class CaptureController(
             return
         }
         host.pausePlayback()
-        if (natives.micActive()) setMicEnabled(false)
+        if (micRunning()) setMicEnabled(false)
+        // Held from here, so the projection going while the capture opens is seen as its end.
+        projectionInUse = projection
+        _externalAudio.update { it.copy(opening = true) }
+        val generation = captureGeneration.incrementAndGet()
+        onLane(publish = { failure: CaptureFailure? ->
+            // Stopped, ended or replaced while it opened: that is already on screen, and its close already queued.
+            if (generation == captureGeneration.get()) onCaptureStarted(projection, failure)
+        }) {
+            if (generation == captureGeneration.get()) openCapture(projection) else null
+        }
+    }
+
+    /** On the lane: the ring is the capture's while it starts, and the player's again when it could not. */
+    private fun openCapture(projection: MediaProjection): CaptureFailure? {
         host.resetSound(playerOwnsRing = false)
         val failure = natives.startCapture(projection)
         host.resetSound(!externalAudioOwnsRing())
+        return failure
+    }
+
+    private fun onCaptureStarted(
+        projection: MediaProjection,
+        failure: CaptureFailure?,
+    ) {
         if (failure != null) PlaybackCaptureService.stop(application)
         projectionInUse = projection.takeIf { failure == null }
         _externalAudio.update {
@@ -399,6 +527,7 @@ internal class CaptureController(
                 failure = failure,
                 refusedByApp = false,
                 ended = null,
+                opening = false,
             )
         }
         failure?.let { _notice.value = CaptureNotice.Failed(it) }
@@ -450,11 +579,13 @@ internal class CaptureController(
             try {
                 val access = withContext(io) { nowPlayingBridge.hasAccess() }
                 notificationAccessAbsent = !access
-                // Read once: the capture thread can end between two reads of the native state.
-                val capturing = natives.capturing
+                // Read once: the capture thread can end between two reads of the native state. Neither a capture still
+                // opening nor one stopped whose close is queued is this poll's to judge: what was asked for says.
+                val asked = _externalAudio.value.let { it.active && !it.opening }
+                val capturing = asked && natives.capturing
                 // A capture that ended on its own (an AudioRecord error, the audio server restarting, the lock) must
                 // hand the ring back as a stop does; mirrored as merely inactive, the player stays shut out of its ring.
-                if (_externalAudio.value.active && !capturing) {
+                if (asked && !capturing) {
                     captureDied()
                     _externalAudio.update { it.copy(hasSessionAccess = access) }
                     return@launch
@@ -463,7 +594,6 @@ internal class CaptureController(
                 val quiet = capturing && natives.quiet
                 _externalAudio.update {
                     it.copy(
-                        active = capturing,
                         hasSessionAccess = access,
                         refusedByApp = quiet && (it.nowPlaying?.playing ?: false),
                         hearingSilence = quiet,
@@ -478,13 +608,16 @@ internal class CaptureController(
 
     /** A mic that stopped on its own is reported and forgotten; one [onBackground] paused is not dead, it comes back with the app. */
     fun refreshMicState() {
-        if (micPausedInBackground || !_micState.value.active || natives.micActive()) return
-        IngestNative.pcmRingBeginEpoch(micRing)
-        CastService.setMicWanted(application, false)
+        if (micPausedInBackground || !_micState.value.active || micRunning()) return
+        stopMic()
         _micState.value = MicState(active = false, failure = CaptureFailure.UNAVAILABLE)
         host.setMicReactivePref(false)
     }
 
+    /**
+     * Ends every capture without waiting for it: the closes go to the lane at once, behind at most the one device
+     * call it is in, and [laneScope] outlives the session, so a start still opening is closed as well.
+     */
     fun shutdown() {
         nowPlayingBridge.unwatch()
         stopMic()
@@ -494,7 +627,7 @@ internal class CaptureController(
         // a released playback session, for the rest of the process.
         if (natives.capturing || _externalAudio.value.active || projectionInUse != null) stopExternalAudio()
         // The playback session outlives this one: its tap must not stay shut out of its own ring.
-        host.resetSound(playerOwnsRing = true)
+        onLane<Unit> { host.resetSound(playerOwnsRing = true) }
     }
 }
 

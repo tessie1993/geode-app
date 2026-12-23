@@ -25,8 +25,6 @@ import dev.geode.data.LyricsLoader
 import dev.geode.data.MusicLibraryRepository
 import dev.geode.data.OpenedAudioSource
 import dev.geode.data.PlayerPrefs
-import dev.geode.data.PlayerPrefsCodec
-import dev.geode.data.PlayerPrefsRepository
 import dev.geode.data.Preset
 import dev.geode.data.PresetRepository
 import dev.geode.data.PresetStore
@@ -112,9 +110,6 @@ class PlayerSession internal constructor(
 
     private val prefsFiles = container.prefsFiles
 
-    private val playerPrefsRepository: PlayerPrefsRepository =
-        PrefsSettingsRepository(prefsFiles.player, PlayerPrefsCodec, storeScope)
-
     private val favouritesRepository: FavouritesRepository =
         SharedPrefsFavouritesRepository(prefsFiles.favourites, storeScope)
 
@@ -148,7 +143,10 @@ class PlayerSession internal constructor(
 
     val externalAudio: StateFlow<ExternalAudioState> get() = captureController.externalAudio
 
-    fun setMicEnabled(enabled: Boolean): CaptureFailure? = captureController.setMicEnabled(enabled)
+    fun setMicEnabled(
+        enabled: Boolean,
+        onOpened: () -> Unit = {},
+    ): CaptureFailure? = captureController.setMicEnabled(enabled, onOpened)
 
     fun stopExternalAudio() = captureController.stopExternalAudio()
 
@@ -199,7 +197,7 @@ class PlayerSession internal constructor(
 
     internal val settings: PlayerSettingsController =
         PlayerSettingsController(
-            playerPrefsRepository,
+            playback.playerPrefs,
             container.appScope,
             playback.player,
             playback.audioFx,
@@ -258,20 +256,15 @@ class PlayerSession internal constructor(
 
     private var currentUri: Uri? = null
 
-    private val bookmarks =
-        dev.geode.playback.TrackBookmarks(dev.geode.data.BookmarkStore(prefsFiles.player)) {
-            settings.playerPrefs.value.resumeLongTracks
-        }
-
     internal val listening: ListeningTracker =
         ListeningTracker(
             playback.history,
+            playback.listenTime,
             favouritesRepository,
             sessionRepository,
             storeScope,
             object : ListeningTracker.Host {
                 override val player: Player get() = this@PlayerSession.player
-                override val currentUri: Uri? get() = this@PlayerSession.currentUri
 
                 override fun mediaItemFor(uri: Uri) = queueController.mediaItemFor(uri)
 
@@ -465,12 +458,21 @@ class PlayerSession internal constructor(
         if (tracks.isNotEmpty()) playFrom(tracks, tracks.first().uri)
     }
 
-    fun resolveSmartPlaylist(playlist: SmartPlaylist): List<DeviceTrack> =
-        SmartPlaylistStore.resolve(playlist, deviceTracks.value, listening.historyText(), favourites.value)
+    /** Off the caller's thread: it hands native every track of the library, and may be the first to read the history's file. */
+    suspend fun resolveSmartPlaylist(playlist: SmartPlaylist): List<DeviceTrack> =
+        withContext(Dispatchers.IO) {
+            SmartPlaylistStore.resolve(playlist, deviceTracks.value, listening.historyText(), favourites.value)
+        }
+
+    // The smart playlist about to play; a second tap replaces it, and so does any other queue started meanwhile.
+    private var smartPlay: Job? = null
 
     fun playSmartPlaylist(playlist: SmartPlaylist) {
-        val tracks = resolveSmartPlaylist(playlist).map(PlaybackQueue::queueTrack)
-        if (tracks.isNotEmpty()) playFrom(tracks, tracks.first().uri)
+        smartPlay?.cancel()
+        smartPlay =
+            scope.launch {
+                queueController.playLoaded { resolveSmartPlaylist(playlist).map(PlaybackQueue::queueTrack) }
+            }
     }
 
     fun currentTrackUri(): String? = currentUri?.toString()
@@ -769,7 +771,7 @@ class PlayerSession internal constructor(
         )
 
     internal val editor: EditorController =
-        EditorController(EditorProjectStore(application), storeScope) { StudioClips.created(application, it) }.also { it.start() }
+        EditorController(EditorProjectStore(application), storeScope) { StudioClips.created(application, it) }.also { it.start(scope) }
 
     // W02: the background image behind the scene - see BackgroundController for why it takes no Host.
     internal val backgroundController: BackgroundController =
@@ -944,10 +946,6 @@ class PlayerSession internal constructor(
 
     private suspend fun attachPlayback() {
         val pp = settings.loadedPlayerPrefs()
-        if (container.behaviour.loaded().rememberShuffleRepeat) {
-            player.shuffleModeEnabled = pp.shuffle
-            player.repeatMode = pp.repeatMode
-        }
         settings.applyPlaybackPrefs(pp)
         val alreadyLoaded = player.currentMediaItem != null
         if (alreadyLoaded) {
@@ -966,7 +964,6 @@ class PlayerSession internal constructor(
                     if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
                         currentUri = player.currentMediaItem?.localConfiguration?.uri
                         onTrackChanged()
-                        bookmarks.onTrackStarted(player)
                     }
                 }
 
@@ -981,10 +978,7 @@ class PlayerSession internal constructor(
                 }
 
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
-                    if (!isPlaying) {
-                        bookmarks.flush(player)
-                        return
-                    }
+                    if (!isPlaying) return
                     if (externalAudio.value.holdsSource) stopExternalAudio()
                     fades.ensureAudibleAfterExternalPlay()
                     PlaybackService.ensureRunning(application)
@@ -1033,14 +1027,12 @@ class PlayerSession internal constructor(
         scope.launch { merge(externalAudio, captureController.micState).collect { pollWake.trySend(Unit) } }
         while (true) {
             refresh()
-            listening.accrueListenTime()
             queueController.enforceAbLoop()
             queueController.refreshQueue()
             captureController.refreshExternalAudio()
             captureController.refreshMicState()
             autoVisuals.advanceVizPlaylist()
             autoVisuals.advanceRandomMode()
-            bookmarks.onPoll(player)
             delay(POLL_INTERVAL_MS)
             if (!pollWanted(player.isPlaying, externalAudio.value, captureController.micState.value)) pollWake.receive()
         }

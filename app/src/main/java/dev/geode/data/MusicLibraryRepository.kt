@@ -31,6 +31,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -59,6 +61,16 @@ data class LibraryState(
     val playlists: List<MusicPlaylist> = emptyList(),
     val smartPlaylists: List<SmartPlaylist> = emptyList(),
 )
+
+/**
+ * The library's tracks by uri, built on [compute] and only when the tracks themselves changed: a folder scan publishes
+ * a library per batch, and every playlist edit publishes one with the same tracks.
+ */
+internal fun Flow<LibraryState>.trackOverrides(compute: CoroutineDispatcher = Dispatchers.Default): Flow<Map<String, LibraryTrack>> =
+    map { it.tracks }
+        .distinctUntilChanged { old, new -> old === new }
+        .map { tracks -> tracks.associateBy { it.uri } }
+        .flowOn(compute)
 
 /**
  * One rescan per burst of MediaStore changes: a scan of a folder notifies once per file, and each
@@ -187,28 +199,18 @@ internal class MusicLibraryRepository(
     override val library: StateFlow<LibraryState> = _library
 
     override val trackOverrides: StateFlow<Map<String, LibraryTrack>> =
-        _library
-            .map { st -> st.tracks.associateBy { it.uri } }
-            .stateIn(
-                scope,
-                SharingStarted.Eagerly,
-                _library.value.tracks.associateBy { it.uri },
-            )
+        _library.trackOverrides().stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
     fun refresh() {
         // In the playlist edits' lane: a list read before an edit can then never be published after it.
         scope.launch(playlistEdits) {
-            val tracks = trackLibrary.list()
             val playlists = musicPlaylists.list()
             val smart = smartPlaylists.list()
-            withContext(Dispatchers.Main) {
-                _library.update {
-                    if (it.tracks.isNotEmpty() || it.playlists.isNotEmpty()) {
-                        it.copy(smartPlaylists = smart)
-                    } else {
-                        it.copy(tracks = tracks, playlists = playlists, smartPlaylists = smart)
-                    }
-                }
+            // Published here and not from another thread, which would let an edit in between. The tracks are read
+            // and published under writeTracks' lock, so an import that wrote first is in them, not lost to them.
+            synchronized(trackLibrary) {
+                val tracks = trackLibrary.list()
+                _library.update { it.copy(tracks = tracks, playlists = playlists, smartPlaylists = smart) }
             }
         }
     }

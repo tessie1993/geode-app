@@ -40,10 +40,11 @@ public:
 
     // Opens the encoders for a stage of stageWidth x stageHeight at the first size the device takes of the
     // ones encoderAttempt offers for shortSide, the muxer, and starts the thread. Null when no encoder or
-    // muxer would start; nothing runs then. now is the recorder's clock (geode_record_now_ns).
+    // muxer would start; nothing runs then. now is the recorder's clock (geode_record_now_ns). `saved` runs on the
+    // thread once the file is whole, before the state says so (its descriptor is still open).
     static std::unique_ptr<Session> open(std::shared_ptr<Recorder> recorder, std::unique_ptr<sink::Codecs> codecs,
                                          int stageWidth, int stageHeight, int shortSide, int fps,
-                                         std::function<int64_t()> now);
+                                         std::function<int64_t()> now, std::function<void(const Session&)> saved = {});
 
     // Stops a recording still running (as a failure) and joins the thread.
     ~Session();
@@ -72,6 +73,7 @@ private:
 
     std::shared_ptr<Recorder> recorder_;
     std::function<int64_t()> now_;
+    std::function<void(const Session&)> saved_;
     std::unique_ptr<sink::Codecs> codecs_;
     std::unique_ptr<sink::Muxer> muxer_;
     std::unique_ptr<Host> host_;

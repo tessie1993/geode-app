@@ -202,6 +202,7 @@ void geode_pcm_ring_set_layer(geode_pcm_ring* r, const geode_pcm_ring* layer) {
     std::shared_ptr<const PcmRing> shared = layer ? layer->ring : nullptr;
     std::lock_guard<std::mutex> lock(r->layerLock);
     r->layer = std::move(shared);
+    r->layerIsMic = layer && layer->kind == GEODE_PCM_RING_MIC;
 }
 
 void geode_pcm_ring_begin_epoch(geode_pcm_ring* r) {

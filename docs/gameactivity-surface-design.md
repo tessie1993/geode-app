@@ -24,7 +24,7 @@ The selected AGDK native path is GameActivity's **direct C callback API**:
 - The callback-table pointer is framework-owned; the app changes its function fields, not the pointer.
 - Saved-state memory passed to `GameActivity_onCreate` is released after the callback returns; copy anything retained.
 - `onNativeWindowDestroyed` must stop all drawing and synchronize with any render thread before returning. The window must not be touched afterward.
-- `onNativeWindowRedrawNeeded` should not return until the window has been redrawn in its current state.
+- `onNativeWindowRedrawNeeded` promises a redrawn window only by not returning until it is. The platform's asynchronous form is `SurfaceHolder.Callback2.surfaceRedrawNeededAsync`; `SurfaceView` waits for every registered callback's answer, so the controller's holds the promise and the native one returns at once.
 - The direct callback API and `native_app_glue` are alternative integration layers; choosing direct callbacks does not mean avoiding AGDK.
 
 References:
@@ -91,7 +91,7 @@ The retained Stage is still created from the application Context by Compose. Nat
 |---|---|
 | `onNativeWindowCreated` | Record the window/generation and dimensions; acquire it through `StageThread::setWindow` when a Stage is bound, otherwise retain it as pending. |
 | `onNativeWindowResized` | Send the new dimensions to the bound Stage. |
-| `onNativeWindowRedrawNeeded` | Request a redraw and bounded-wait until StageThread acknowledges completion before returning. |
+| `onNativeWindowRedrawNeeded` | Nothing: it returns at once. `StageSurfaceController` hears the same request as `surfaceRedrawNeededAsync`, asks the Stage for a frame and answers when it is drawn. |
 | `onNativeWindowDestroyed` | Verify window identity/generation, detach the EGL window, and bounded-wait until StageThread acknowledges detachment before returning. Never touch the window afterward. |
 | `onDestroy` | Ensure the window is detached, unbind the retained Stage, detach Swappy, and delete the host. |
 | `onStart` / `onResume` / `onPause` / `onStop` | Record Activity lifecycle if needed, but do not bypass `StageRunEffect`; PiP, second-display, and multi-window policy remains explicit. |
@@ -104,11 +104,12 @@ The retained Stage is still created from the application Context by Compose. Nat
 
 ### Required synchronous native contracts
 
-The existing asynchronous window command is not sufficient for `onNativeWindowDestroyed`. Add narrow bounded-wait operations that reuse StageThread's sequence acknowledgement:
+The existing asynchronous window command is not sufficient for `onNativeWindowDestroyed`. Add a narrow bounded-wait operation that reuses StageThread's sequence acknowledgement:
 
 - `setWindowAndWait(window, width, height)` — used for destruction and any callback that must guarantee EGL detachment.
-- `redrawAndWait()` — used by `onNativeWindowRedrawNeeded`.
-- C API wrappers for the direct host, such as `geode_stage_set_window_sync` and `geode_stage_redraw_sync`.
+- A C API wrapper for the direct host, `geode_stage_set_window_sync`.
+
+A redraw has no waiting form. `geode_stage_redraw` returns a number, and the frame event `GEODE_FRAME_REDRAWN` tells the main looper that `geode_stage_redrawn_sequence` has moved.
 
 A timeout is logged and handled as a failed handover; the main thread must not wait indefinitely. These operations change synchronization only, not frame-rate policy.
 
@@ -156,8 +157,8 @@ fun setUiBlurRegion(...)
 
 The controller:
 
-- Does **not** register a competing native `SurfaceHolder.Callback2` path.
-- Does **not** call `stageSetWindow`, `stageSetSize`, or `stageRedraw`; the direct GameActivity host owns those callbacks.
+- Does **not** call `stageSetWindow` or `stageSetSize`; the direct GameActivity host owns the window itself.
+- Registers a `SurfaceHolder.Callback2` that answers `surfaceRedrawNeededAsync` exactly once per request (`RedrawAnswers`): on the frame, when none will come, when the surface goes, or after one second.
 - May use the holder for buffer sizing (`setFixedSize` / `setSizeFromLayout`).
 - Owns View layout, alpha, display observation, buffer dimensions, sensors, blur, performance, and weak Stage attachment.
 - Clears its weak Stage ownership on release without closing the retained Stage.
@@ -249,7 +250,7 @@ Direct GameActivity lifecycle callbacks record state but do not override this Co
 - Direct callback table is installed and survives release.
 - Pending window before Stage bind replays once.
 - `onNativeWindowDestroyed` waits for StageThread EGL detachment.
-- `onNativeWindowRedrawNeeded` waits for redraw completion.
+- A redraw request never holds the main thread; its `drawingFinished` runs exactly once, after the frame when there is one.
 - Stale Activity/window generations cannot clear a newer surface.
 - Activity recreation retains Stage identity and replaces only host/controller.
 - Presentation move/restore produces one renderer and one StageThread.

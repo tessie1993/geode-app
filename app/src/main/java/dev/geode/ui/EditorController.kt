@@ -8,6 +8,7 @@ import dev.geode.editor.StudioProject
 import dev.geode.editor.TrackRef
 import dev.geode.engine.bridge.StudioNative
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -30,27 +31,44 @@ data class EditorUiState(
  * stored: a saved recording becomes one in [keepRecording], and a one-tap render the
  * user adds to My videos becomes one in [createWithLook].
  *
- * The store is touched only on [storeScope], one write at a time, so a list read always follows
+ * The store is touched only on [storeScope]'s one lane, one write at a time, so a list read always follows
  * the write before it.
  */
 internal class EditorController(
     private val store: EditorProjectStore,
     private val storeScope: CoroutineScope,
-    /** Told the URI of each render the app itself lists, on [storeScope]: what My videos may later delete or share. */
+    private val edits: Edits = NativeEdits,
+    /** Told the URI of each render the app itself lists, on the store's lane: what My videos may later delete or share. */
     private val onRenderListed: (String) -> Unit = {},
 ) {
+    /** What native makes for a new project; a seam so a JVM test needs no native library. */
+    interface Edits {
+        fun kind(): String?
+
+        fun edit(
+            track: TrackRef?,
+            sceneId: String?,
+            renderMs: Long,
+        ): String?
+    }
+
+    // The store's lane without the session's life: a recording stopped by the session's end is finished
+    // after [storeScope] is cancelled, and its video must still be listed.
+    private val keepScope = CoroutineScope(storeScope.coroutineContext + SupervisorJob())
+
     private val _state = MutableStateFlow(EditorUiState())
     val state: StateFlow<EditorUiState> = _state
 
     /**
-     * Reads the project list once at start, first deleting the projects that list no video: only
-     * the old replayed takes were saved without one, and the owner chose to delete those.
+     * Deletes the projects that list no video at start: only the old replayed takes were saved without one,
+     * and the owner chose to delete those. Then reads the list, and again after each recording kept, on
+     * [scope]: one the session before this started ends up in this one's My videos too.
      */
-    fun start() {
+    fun start(scope: CoroutineScope) {
         storeScope.launch {
             store.list().filter { it.renders.isEmpty() }.forEach { store.delete(it.id) }
-            refreshLists()
         }
+        scope.launch { recordingsKept.collect { storeScope.launch { refreshLists() } } }
     }
 
     /** A saved recording in My videos: a project over [track] (none for the mic or another app) listing [render]. */
@@ -58,9 +76,9 @@ internal class EditorController(
         track: TrackRef?,
         render: ProjectRender,
     ) {
-        storeScope.launch {
+        keepScope.launch {
             newProject(render.label.ifBlank { nextName(store.list()) }, track, null, render)?.let(::saveNew)
-            refreshLists()
+            recordingsKept.update { it + 1 }
         }
     }
 
@@ -92,10 +110,8 @@ internal class EditorController(
         sceneId: String?,
         render: ProjectRender,
     ): StudioProject? {
-        val kind = StudioNative.studioKindRead(null) ?: return null
-        val edit =
-            StudioNative.studioEditNew(track?.uri, track?.title.orEmpty(), track?.durationMs ?: 0L, sceneId, render.durationMs)
-                ?: return null
+        val kind = edits.kind() ?: return null
+        val edit = edits.edit(track, sceneId, render.durationMs) ?: return null
         val now = store.clock()
         return StudioProject(
             id = store.newId(),
@@ -137,7 +153,20 @@ internal class EditorController(
         return "$DEFAULT_NAME $n"
     }
 
+    private object NativeEdits : Edits {
+        override fun kind() = StudioNative.studioKindRead(null)
+
+        override fun edit(
+            track: TrackRef?,
+            sceneId: String?,
+            renderMs: Long,
+        ) = StudioNative.studioEditNew(track?.uri, track?.title.orEmpty(), track?.durationMs ?: 0L, sceneId, renderMs)
+    }
+
     companion object {
+        /** Bumps once a recording is in the store. The process's, not a session's: see [start]. */
+        private val recordingsKept = MutableStateFlow(0)
+
         /** Prefix of the names new projects get ("Project 3") when the song has no title. */
         const val DEFAULT_NAME = "Project"
     }

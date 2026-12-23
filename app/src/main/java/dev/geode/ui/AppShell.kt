@@ -656,6 +656,7 @@ private fun AppContent(
             }
             RecordSaveHost()
             PaywallHost(reducedMotion = reducedMotion)
+            AccountHost()
             CastHost()
             SharedLinkConfirm()
             AudioFileOpened(appState)

@@ -143,6 +143,7 @@ private:
     // The moments as they come, for the Event Responder.
     viz::MomentWatch momentWatch_;
     viz::Director director_;
+    viz::songmap::Follower songPlace_;
     int directorCommitsSeen_ = 0;
     viz::DirectorReach directorReach_;
 

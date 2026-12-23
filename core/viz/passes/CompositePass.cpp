@@ -58,6 +58,11 @@ void CompositePass::uploadUnderlay(const std::vector<uint8_t>& rgba, int width, 
         underlayTex_.createImage(GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, width, height, GL_LINEAR, GL_CLAMP_TO_EDGE);
     }
     underlayTex_.upload(GL_RGBA, GL_UNSIGNED_BYTE, rgba.data(), width, height);
+    setUnderlayMix(blend, amount);
+}
+
+void CompositePass::setUnderlayMix(int blend, float amount) {
+    if (!underlayTex_.ok()) return;
     underlayBlendMode_ = std::clamp(blend, 0, 2);
     underlayAmount_ = std::clamp(amount, 0.0f, 1.0f);
 }

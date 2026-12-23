@@ -113,8 +113,8 @@
         android:protectionLevel="signature" />
 
     <!-- allowBackup stays on: what the user made here (presets, playlists, templates, settings) lives
-         only on the device, and Auto Backup is how it reaches a new phone. The app keeps no account,
-         password or token; what must not travel is excluded in backup_rules.xml and
+         only on the device, and Auto Backup is how it reaches a new phone. The app keeps no
+         password; a build with sign-in keeps Firebase's session, which unlocks nothing. What must not travel is excluded in backup_rules.xml and
          data_extraction_rules.xml (BackupRulesCoverageTest). -->
     <application
         android:name=".GeodeApp"

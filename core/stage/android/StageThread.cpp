@@ -142,27 +142,19 @@ void StageThread::setPaused(bool paused) {
     push(c, Merge::LastWins);
 }
 
-void StageThread::redraw() {
+int64_t StageThread::redraw() {
+    // Numbered and pushed under one lock: a later number never merges under an earlier one, and none is handed to a
+    // thread that has finished.
+    std::lock_guard<std::mutex> lock(ackLock_);
+    if (finished_) return 0;
     Command c;
     c.kind = kStageRedraw;
-    push(c, Merge::LastWins);
-}
-
-bool StageThread::redrawAndWait() {
-    int64_t sequence = 0;
-    {
-        std::lock_guard<std::mutex> lock(ackLock_);
-        if (finished_) return false;
-        sequence = nextSeq_.fetch_add(1) + 1;
-        Command c;
-        c.kind = kStageRedrawSync;
-        c.t = sequence;
-        if (inbox_->queue.push(c, Merge::Ordered) == Pushed::Full) {
-            GEODE_LOGE(kTag, "redraw hand-over dropped");
-            return false;
-        }
+    c.t = nextSeq_.fetch_add(1) + 1;
+    if (inbox_->queue.push(c, Merge::LastWins) == Pushed::Full) {
+        GEODE_LOGE(kTag, "redraw request dropped");
+        return 0;
     }
-    return waitApplied(sequence);
+    return c.t;
 }
 
 void StageThread::setCap(float capFps) {
@@ -406,7 +398,5 @@ void StageThread::windowApplied(int64_t sequence) {
     appliedSeq_ = std::max(appliedSeq_, sequence);
     ackCv_.notify_all();
 }
-
-void StageThread::redrawApplied(int64_t sequence) { windowApplied(sequence); }
 
 }  // namespace geode::stage::platform

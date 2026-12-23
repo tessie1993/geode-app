@@ -70,7 +70,24 @@ data class MacroEditorState(
     val targets: List<MacroTarget> = emptyList(),
     /** Every curve a link can take, in the order to offer them. */
     val curves: List<String> = emptyList(),
-)
+) {
+    /**
+     * This read with each knob's turn as [bank] holds it now. A turn is all a drag changes here, so a drag needs no new
+     * read; a knob that did not turn keeps its instance, so its dial is not drawn again.
+     */
+    fun turnedBy(bank: MacroBankState): MacroEditorState {
+        val drawn = bank.draft?.let { MacroStore.knobsOf(it.text) } ?: bank.knobs
+        val turns = drawn.associate { it.id to it.value }
+        if (knobs.all { (turns[it.id] ?: it.value) == it.value }) return this
+        return copy(
+            knobs =
+                knobs.map { knob ->
+                    val turn = turns[knob.id] ?: knob.value
+                    if (turn == knob.value) knob else knob.copy(value = turn)
+                },
+        )
+    }
+}
 
 /**
  * What the waves and envelopes on a knob add to its turn on the visual now ([add]), the most they can take it down and

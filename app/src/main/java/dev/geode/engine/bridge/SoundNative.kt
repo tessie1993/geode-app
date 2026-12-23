@@ -22,15 +22,6 @@ object SoundNative {
      */
     external fun soundSetPlayerSource(on: Boolean)
 
-    /**
-     * Where the player is in its song ([positionMs] below 0: no song) and its [speed] (0 while paused). The
-     * modulators read their phase from it, so live playback and a render of the same song move alike. Any thread.
-     */
-    external fun soundSetSongPosition(
-        positionMs: Long,
-        speed: Float,
-    )
-
     // Settings › Audio's listening tuning (core/sound/Tuning). The shell keeps only the saved floats, null for
     // the engine's defaults, so a reset follows the engine when they change.
 

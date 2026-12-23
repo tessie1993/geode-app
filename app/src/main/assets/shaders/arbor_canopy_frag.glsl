@@ -226,7 +226,8 @@ void main() {
         for (int i = 0; i < CA_ROUNDS; i++) {
             if (float(i) >= gRounds) break;
             float r2 = max(dot(z, z), 1e-3);
-            z = abs(z) / r2 - c;
+            // The first round turns the plane inside out without folding it, so no roof is a mirror image of itself.
+            z = (i == 0 ? z : abs(z)) / r2 - c;
             s /= r2;
             if (i == 0) continue;
             float fi = float(i);
@@ -235,6 +236,7 @@ void main() {
             l /= size;
             float w = px * s / size;
             float fade = smoothstep(0.5, 0.12, w) * clamp(gRounds - fi, 0.0, 1.0);
+            fade *= smoothstep(0.35, 0.80, s);   // no leaf so great that it is the whole roof
             if (fade <= 0.0) continue;
             float d = caLeaf(l, gWide);
             // Spawn: a second leaf grows across the first.

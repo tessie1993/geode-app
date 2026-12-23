@@ -118,7 +118,9 @@ private const val MILLIS_PER_SECOND = 1000f
 
 /**
  * Restarts [chrome]'s sleep timer on any touch down inside, without taking the touch: watched on
- * the Initial pass, so the buttons and swipes under it work as before.
+ * the Initial pass, so the buttons and swipes under it work as before. It belongs on what holds both the
+ * controls and the visual, never on the controls: they fill the screen over the visual, and Compose gives a
+ * touch to the topmost of two overlapping siblings that listens, so the visual would get none.
  */
 internal fun Modifier.restartsSleepTimer(chrome: ShellChromeState): Modifier =
     pointerInput(chrome) {

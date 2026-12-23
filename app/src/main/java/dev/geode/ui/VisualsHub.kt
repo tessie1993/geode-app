@@ -223,7 +223,7 @@ private fun LooksContent(
         context.geodeContainer.styleShelf.pushRecent(id)
     }
     val sideways = behaviour.actionFor(CanvasGesture.SWIPE_SIDEWAYS)
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().restartsSleepTimer(chrome)) {
         LooksLayout(
             optionsShown = optionsShown,
             band = !searching,
@@ -424,7 +424,6 @@ private fun LooksFullScreen(
                 },
                 onSeek = viewModel::seekTo,
             ),
-        modifier = Modifier.restartsSleepTimer(chrome),
         corner = {
             Box(Modifier.size(GeodeSpacing.TouchTarget).background(OverVisualFill, CircleShape), contentAlignment = Alignment.Center) {
                 CastButton()

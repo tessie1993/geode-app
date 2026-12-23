@@ -26,10 +26,11 @@ out vec4 fragColor;
 // The floor is a dark mirror, and the vault is painted on it in light, each colour focused a little higher than the last.
 //
 // Music: a kick runs up the shafts from foot to vault as a band of light, and swells them as it goes by; the bass is their
-// girth; the snare flashes along the edges where the shafts part, and nudges the arms round in the fold; the mids wind them; every column
-// has its note and burns with it; the hats are the edges, the treble parts the colours on the floor; the pitch is how high the clear light stands. In the build the
-// hall bends down on both sides, further with every bar, the splitting runs down the shafts toward the floor, and on the
-// drop the two ends meet: the floor is gone, the columns are the spokes of a wheel, and the way goes down its axle.
+// girth; the snare flashes along the edges where the shafts part; the mids wind the arms of the fold; every column has its
+// note and burns with it; the hats are the edges, the treble parts the colours on the floor; the pitch is how high the clear
+// light stands. In the build the hall bends down on both sides, further with every bar, the splitting runs down the shafts
+// toward the floor, and on the drop the two ends meet: the floor is gone, the columns are the spokes of a wheel, and the way
+// goes down its axle.
 //
 // Morph turns the arms, Formula makes the shafts from eight sided to starred, Warp winds them, Turbulence ripples the
 // faces, Spawn and Fractal bring the splitting down and out, Front layer is the girth, Back layer the height of the vault,
@@ -47,6 +48,7 @@ out vec4 fragColor;
 
 vec3 gInk[AR_INKS];
 float gKick;
+float gKickLit;     // its light: softer in the wheel, where every shaft is in view at once
 float gKickAt;     // how high the kick has run, 0 foot to 1 vault
 float gPulse;
 float gBeats;
@@ -124,7 +126,7 @@ float stone(vec3 p) {
     float fan = max(0.0, (up - 0.76) / 0.24);
     float run = gKickAt - up;
     float r = gGirth * (1.0 - 0.55 * grow.x - 0.23 * grow.y - 0.08 * grow.z + 0.55 * foot * foot);
-    r += 0.30 * fan * fan * fan + 0.035 * gKick * gPulse * exp(-40.0 * run * run);
+    r += 0.30 * fan * fan * fan + 0.014 * gKickLit * gPulse * exp(-40.0 * run * run);
     r = mix(r, r * smoothstep(gTip, gTip + 0.34, up) - 0.02 * step(up, gTip), step(0.001, gTip));
     float side = (q.x + q.y) * 0.7071068;
     float d8 = max(q.x, side);
@@ -164,7 +166,7 @@ void main() {
     float snare = sndShaped(clamp(SND_SNARE_ENV, 0.0, 1.0)) * awake;
     float bass = clamp(sndLevel(SND_BASS_ATT), 0.0, 1.2);
     float mids = clamp(sndLevel(SND_MID_ATT), 0.0, 1.2);
-    float hats = neonSparkle();
+    float hats = neonSparkle() * (1.0 - 0.45 * SND_IN_DROP);
     float treb = clamp(sndLevel(SND_TREBLE_ATT), 0.0, 1.2);
     vec3 clock = uSoundTimeSped;
     float beat = clamp(SND_BEAT_PHASE, 0.0, 1.0);
@@ -175,7 +177,9 @@ void main() {
     float climb = SND_CLIMB;
     float drop = SND_IN_DROP;
     float c0 = smoothstep(0.0, 1.0, climb), c1 = smoothstep(1.0, 2.0, climb), c2 = smoothstep(2.0, 3.0, climb), c3 = smoothstep(3.0, 4.0, climb);
+    // The section glides, and here it sets out as softly as it comes to rest.
     float sect = SND_SECTION_GLIDE;
+    sect = floor(sect) + smoothstep(0.0, 1.0, fract(sect));
 
     gTone = 0.9 * neonKnob(3) + 0.13 * sect + 0.012 * gBars + 0.18 * drop + 0.05 * SND_CHORD_HUE;
     for (int i = 0; i < AR_INKS; i++) {
@@ -186,21 +190,22 @@ void main() {
     }
 
     // The plan. The arms swing inside the fold: on a mirror there are four branches, between two of them eight.
-    float swing = 0.39 + 0.39 * sin(0.50 * gBars + 1.7 * neonForm() * 1.8 + 0.35 * sect) + 0.02 * snare * gPulse;
-    float swing2 = 0.39 + 0.39 * sin(0.73 * gBars + 2.0 + 2.2 * neonForm()) - 0.04 * snare * gPulse;
+    float swing = 0.39 + 0.39 * sin(0.50 * gBars + 1.7 * neonForm() * 1.8 + 0.35 * sect);
+    float swing2 = 0.39 + 0.39 * sin(0.73 * gBars + 2.0 + 2.2 * neonForm());
     float fine = clamp(0.15 + 1.7 * uKnob[1] + 0.35 * uFractal, 0.0, 1.9);
     gArm0 = 0.80 * vec2(cos(swing), sin(swing));
     gArm1 = 0.34 * min(fine, 1.45) * vec2(cos(swing2), sin(swing2));
     gArm2 = 0.17 * smoothstep(0.35, 1.2, fine) * vec2(cos(0.785 - swing), sin(0.785 - swing));
     float low = clamp(0.45 * c1 + 0.35 * c2 + 0.6 * uSpawn, 0.0, 1.0);
     gFrom = mix(vec3(0.14, 0.40, 0.62), vec3(-0.12, 0.10, 0.36), low * (1.0 - drop)) + 0.06 * sin(0.4 * gBars) * vec3(1.0, 0.5, 0.0) + drop * vec3(0.22, 0.16, 0.08);
-    gWind = (0.10 + 0.9 * k2) * (0.42 * sin(0.31 * clock.y) + 0.10 * mids) + 0.9 * neonFlow();
-    gGirth = 0.25 * exp2(2.3 * neonKnob(4)) * (0.92 + 0.20 * bass * gPulse) * (1.0 + 0.5 * uFrontLayer);
+    gWind = (0.10 + 0.9 * k2) * (0.42 * sin(0.31 * clock.y) + 0.025 * mids) + 0.9 * neonFlow();
+    gGirth = 0.25 * exp2(2.3 * neonKnob(4)) * (0.98 + 0.09 * bass * gPulse) * (1.0 + 0.5 * uFrontLayer);
     gNet = 3.2 * exp2(1.6 * neonKnob(1));
     gLace = smoothstep(0.0, 0.7, uKnob[1]);
     gStar = clamp(uFormula, 0.0, 1.0);
     gHigh = 3.7 * (1.0 + 0.25 * uBackLayer);
-    gKickAt = 1.25 * (1.0 - gKick);
+    gKickAt = 1.25 * (1.0 - gKick) * sqrt(1.0 - gKick);
+    gKickLit = gKick * gKick * mix(0.85, 0.42, drop);
 
     // The bend: a hill that breathes; then every bar of the build further down; then the wheel.
     float bend = 0.045 + 0.035 * sin(0.45 * gBars) + 0.42 * neonKnob(5) + 0.045 * c0 + 0.03 * c1 + 0.03 * c2 + 0.03 * c3;
@@ -245,7 +250,7 @@ void main() {
         if (mode == 1) {
             e = 0.5773 * (2.0 * vec3(float(((tap + 3) >> 1) & 1), float((tap >> 1) & 1), float(tap & 1)) - 1.0);
             p = at + e * (0.7 * px * gone + 0.0006);
-        } else if (mode == 2) p = vec3(at.x, gHigh * (0.60 + (0.02 + 0.05 * treb) * float(tap) + 0.16 * high), at.z);
+        } else if (mode == 2) p = vec3(at.x, gHigh * (0.60 + (0.02 + 0.05 * treb) * float(tap) + 0.07 * high), at.z);
         gFlat = mode == 2;
         float d = stone(p);
         if (mode == 0) {
@@ -255,7 +260,7 @@ void main() {
                 // Light stands in the air about the shafts, most where the kick is.
                 if (inside > 0.0) {
                     float run = gKickAt - gRise;
-                    col += thr * ink(gTone + 0.30 * gRise + 0.1) * min(d, 0.25) * exp(-7.0 * d - 0.10 * far) * (0.16 + 0.6 * gKick * gPulse * exp(-30.0 * run * run)) * 0.8;
+                    col += thr * ink(gTone + 0.30 * gRise + 0.1) * min(d, 0.25) * exp(-7.0 * d - 0.10 * far) * (0.16 + 0.6 * gKickLit * gPulse * exp(-30.0 * run * run)) * 0.8;
                 }
                 t += d + (inside < 0.0 ? 0.004 : 0.0);
                 continue;
@@ -288,7 +293,7 @@ void main() {
             float ndv = max(-dot(n, rd), 0.0);
             float fog = exp(-0.105 * gone);
             float run = gKickAt - seen.x;
-            float band = exp(-46.0 * run * run) * gKick * gPulse;
+            float band = exp(-46.0 * run * run) * gKickLit * gPulse;
             float note = sndChroma(mod(id.x * 5.0 + id.y * 7.0, 12.0));
             note *= note * awake;
             bool vault = seen.x > 0.985;
@@ -311,11 +316,11 @@ void main() {
             float dark = mix(1.0, smoothstep(-0.05, 0.75, trap * 1.4 + 0.25 * seen.x), clamp(uShadow, 0.0, 1.0));
             vec3 c = own * own * (0.03 + mix(0.62, 0.40, smoothstep(0.3, 0.8, seen.x)) * key * key + 0.14 * rim) * dark;
             c += rain * mix(vec3(1.0), ink(tone + 0.3) * 1.5, 0.6) * (0.10 + 0.55 * rim) * dark;
-            c += mix(own, vec3(1.0), 0.35) * edge * (0.40 + 0.6 * hats + 0.6 * band + 0.28 * snare * gPulse * smoothstep(0.3, 0.6, seen.x));
+            c += mix(own, vec3(1.0), 0.35) * edge * (0.46 + 0.36 * hats + 0.6 * band + 0.36 * snare * gPulse * smoothstep(0.3, 0.6, seen.x));
             c += ink(tone + 0.4) * ring * (0.12 + 0.35 * mids) * dark;
             c += ink(tone + 0.12) * (band * 0.7 * (0.3 + 0.7 * ndv) + note * 0.32 * (0.4 + 0.6 * dark));
             float lace = net(vec2(gNet * a.y, gNet * gHigh * seen.x - 0.25 * clock.x + 0.5 * a.z), gNet * w) * smoothstep(0.12, 0.45, seen.x);
-            c = c * (1.0 - 0.72 * lace * gLace) + ink(tone + 0.42) * lace * gLace * (0.30 + 0.45 * hats + 0.9 * band) * (0.35 + 0.65 * dark);
+            c = c * (1.0 - 0.72 * lace * gLace) + ink(tone + 0.42) * lace * gLace * (0.34 + 0.28 * hats + 0.9 * band) * (0.35 + 0.65 * dark);
             if (vault) {
                 // Between the fans the vault is open work: stars in a dark web.
                 float star = length(a.xy);
@@ -342,8 +347,8 @@ void main() {
         paint[tap] += line_;
         if (++tap < 3) continue;
         float fog = exp(-0.105 * gone);
-        float out_ = length(a.xz - vec2(0.0, go)) - 9.0 * (1.0 - gKick);
-        float wave = exp(-1.4 * out_ * out_) * gKick * gPulse;
+        float out_ = length(a.xz - vec2(0.0, go)) - 7.2 * gKickAt;
+        float wave = exp(-1.4 * out_ * out_) * gKickLit * gPulse;
         vec3 own = ink(gTone + 0.55 + 0.08 * length(at.xz - vec2(0.0, go)));
         vec3 c = paint * mix(vec3(1.0), own * 1.6, 0.45) * (0.42 + 1.4 * wave);
         c += own * own * 0.10;

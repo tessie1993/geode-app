@@ -38,9 +38,12 @@ jobs:
           - { part: journeys, arg: "1", api: "36" }
           - { part: journeys, arg: "2", api: "36" }
           - { part: journeys, arg: "3", api: "36" }
-          - { part: tour, arg: portrait, api: "36" }
-          - { part: tour, arg: landscape, api: "36" }
-          - { part: tour, arg: font, api: "36" }
+          - { part: tour, arg: portrait-0, api: "36" }
+          - { part: tour, arg: portrait-1, api: "36" }
+          - { part: tour, arg: landscape-0, api: "36" }
+          - { part: tour, arg: landscape-1, api: "36" }
+          - { part: tour, arg: font-0, api: "36" }
+          - { part: tour, arg: font-1, api: "36" }
           - { part: release, arg: android-13, api: "33" }
           - { part: release, arg: android-16, api: "36" }
     env:
@@ -81,18 +84,32 @@ jobs:
           adb shell settings put secure long_press_timeout 1500
           adb shell input keyevent 82
           args=android.testInstrumentationRunnerArguments
+          # Android's own setting for hardware this slow (Build.HW_TIMEOUT_MULTIPLIER): it waits ten times as long before it
+          # calls an app frozen, and kills it. A frame of a visual takes seconds here, and Android killed the studio and
+          # visuals tours for it. The release part keeps the normal limit and says what each freeze waited for.
+          slow_hardware() {
+            adb root && adb wait-for-device
+            adb shell 'setprop ro.hw_timeout_multiplier 10; stop; setprop sys.boot_completed 0; start'
+            timeout 300 adb shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 2; done' || return 1
+            adb unroot && adb wait-for-device
+            test "$(adb shell getprop ro.hw_timeout_multiplier | tr -d '\r')" = 10 || return 1
+            adb shell input keyevent 82
+          }
           case "$PART" in
             journeys)
+              slow_hardware || exit 1
               mkdir -p ~/.gradle
               printf '%s\n' "$args.numShards=4" "$args.shardIndex=$ARG" >> ~/.gradle/gradle.properties
               bash tools/connected-tests.sh
               ;;
             tour)
+              slow_hardware || exit 1
               adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural || true
               sleep 10
               adb logcat -b main,system,crash,events -v threadtime > ci-artifacts/logcat.txt 2>&1 &
               timeout 4500 ./gradlew :app:connectedDebugAndroidTest --stacktrace --no-daemon \
-                "-P$args.class=dev.geode.journey.UiTourTest" "-P$args.uitour=1" "-P$args.uitourConfig=$ARG" \
+                "-P$args.class=dev.geode.journey.UiTourTest" "-P$args.uitour=1" "-P$args.uitourConfig=${ARG%-*}" \
+                "-P$args.numShards=2" "-P$args.shardIndex=${ARG#*-}" \
                 "-P$args.useTestStorageService=true"
               status=$?
               timeout 600 adb pull /sdcard/googletest/test_outputfiles/ui-tour ci-artifacts/ui-tour >/dev/null 2>&1 || true

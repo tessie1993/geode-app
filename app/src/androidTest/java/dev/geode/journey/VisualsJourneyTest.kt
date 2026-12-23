@@ -5,7 +5,6 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performScrollTo
@@ -92,7 +91,8 @@ class VisualsJourneyTest {
 
     /**
      * Closing the paywall over a page with a text field leaves the field alone. The window coming back asked Compose
-     * for the focus, and under touch only a text field takes it: the keyboard opened by itself over Customize.
+     * for the focus, and under touch only a text field takes it: the keyboard opened by itself, for a field of the
+     * locked Pro block at that. A locked block has no semantics, so the view is asked whether text is being typed.
      */
     @Test
     fun closingThePaywallDoesNotOpenAField() {
@@ -100,14 +100,13 @@ class VisualsJourneyTest {
         compose.tap("Customize")
         compose.tap("Look")
         compose.tap("Your colours")
-        compose.awaitNode(hasSetTextAction())
         compose.tap("Your colours, part of Pro")
         compose.awaitNode(hasText("Restore purchase"))
         compose.waitUntil(JOURNEY_TIMEOUT_MS) { !compose.activity.hasWindowFocus() }
         compose.tap("Close")
         compose.waitUntil(JOURNEY_TIMEOUT_MS) { compose.activity.hasWindowFocus() }
-        val field = hasSetTextAction() and isFocused()
-        val taken = runCatching { compose.waitUntil(STAYS_MS) { compose.onAllNodes(field).fetchSemanticsNodes().isNotEmpty() } }.isSuccess
+        val typing = { compose.runOnUiThread { compose.activity.currentFocus?.onCheckIsTextEditor() == true } }
+        val taken = runCatching { compose.waitUntil(STAYS_MS, typing) }.isSuccess
         assertTrue("a text field took the focus when the paywall closed", !taken)
     }
 

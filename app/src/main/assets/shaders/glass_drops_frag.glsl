@@ -332,7 +332,7 @@ void main() {
 
     gStirA = uSoundTimeSped.x * 0.9 + 0.5 * uSoundTimeSped.y;
     gStirB = uSoundTimeSped.y * 0.8 + 0.3 * uSoundTimeSped.z;
-    gHue = 0.012 * uSoundTimeSped.y + 0.065 * gBars + 0.23 * SND_SECTION_ID + 0.30 * gDrop + 0.40 * (k3 - 0.5);
+    gHue = 0.012 * uSoundTimeSped.y + 0.065 * gBars + 0.23 * SND_SECTION_GLIDE + 0.30 * gDrop + 0.40 * (k3 - 0.5);
     inkSetup();
 
     // ---- the roots, and what stands near them

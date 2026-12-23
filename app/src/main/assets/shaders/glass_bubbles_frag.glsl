@@ -291,7 +291,7 @@ void main() {
 
     gStirA = uSoundTimeSped.x * 0.9 + 0.5 * uSoundTimeSped.y;
     gStirB = uSoundTimeSped.y * 0.8 + 0.3 * uSoundTimeSped.z;
-    gHue = 0.010 * uSoundTimeSped.y + 0.055 * gBars + 0.23 * SND_SECTION_ID + 0.35 * (k3 - 0.5) + 0.30 * gDrop;
+    gHue = 0.010 * uSoundTimeSped.y + 0.055 * gBars + 0.23 * SND_SECTION_GLIDE + 0.35 * (k3 - 0.5) + 0.30 * gDrop;
     inkSetup();
     gSet = 0.4 + 0.6 * smoothstep(0.1, 0.6, k1);
     gThin = mix(-0.6, 1.6, k3) + 0.4 * gTreb + 0.5 * c4;

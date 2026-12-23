@@ -213,7 +213,6 @@ void main() {
     float state = floor(SND_SECTION_STATE + 0.5);
     float phase = clamp(SND_BAR_PHASE, 0.0, 1.0);
     float bars = SND_SECTION_BARS + phase;
-    float sec = floor(SND_SECTION_ID + 0.5);
     float climb = SND_SECTION_BARS + smoothstep(0.0, 0.42, phase);
     float build = state == 2.0 ? smoothstep(0.0, 1.0, climb) : (state == 3.0 ? 1.0 - smoothstep(0.0, 0.4, bars) : 0.0);
     float more = build * climb / (1.0 + 0.22 * climb);
@@ -221,7 +220,7 @@ void main() {
     vec3 T = uSoundTimeSped;
     gRun = 0.30 * T.y;
 
-    float tone = 0.8 * (k3 - 0.5) + 0.10 * sec + 0.05 * more + 0.30 * drop + 0.03 * SND_NOTE_TIME + 0.62;
+    float tone = 0.8 * (k3 - 0.5) + 0.10 * SND_SECTION_GLIDE + 0.05 * more + 0.30 * drop + 0.03 * SND_NOTE_TIME + 0.62;
     for (int i = 0; i < GO_INKS; i++) {
         vec3 c = clamp(pal(float(i) / float(GO_INKS) + tone), 0.0, 1.0);
         gInk[i] = mix(c, c * c * (1.5 - 0.5 * c), 0.7) + 0.02;
@@ -229,7 +228,7 @@ void main() {
     float ink_ = smoothstep(0.35, 1.0, k3);
 
     // ---- the pearls: where the first cap stands, how wide it is, how it is wound ----
-    float s = sec * 1.0 + 0.7 * uMorph + 3.0 * clamp(uFormula, 0.0, 1.0) + 0.12 * T.x + (build > 0.0 && state == 2.0 ? climb : 0.0);
+    float s = SND_SECTION_GLIDE * 1.0 + 0.7 * uMorph + 3.0 * clamp(uFormula, 0.0, 1.0) + 0.12 * T.x + (build > 0.0 && state == 2.0 ? climb : 0.0);
     s = mod(s + 0.35, 3.0);
     float into = smoothstep(0.15, 0.85, fract(s));
     const vec3 A = vec3(1.0, 0.0, 0.0);
@@ -252,7 +251,7 @@ void main() {
     gBend = 0.05 * (uWarp + uTurbulence) + 0.03 * max(k2 - 0.5, 0.0);
     gRing = vec2(mix(1.25, -1.15, kick), (0.05 + 0.22 * k0) * smoothstep(0.02, 0.35, kick));
     gBody = (0.86 + 0.08 * more + 0.04 * bass) * (1.0 + 0.45 * uFrontLayer) * (1.0 + 0.10 * drop);
-    float spin = 0.16 * T.x + 0.4 * sec + 0.55 * more;
+    float spin = 0.16 * T.x + 0.4 * SND_SECTION_GLIDE + 0.55 * more;
     float tip = 0.55 * sin(0.17 * T.y) - 0.30 * more + 0.6 * drop;
     mat2 sy = turn(spin), sx = turn(tip);
     mat2 sz = turn(0.62 + 0.25 * sin(0.11 * T.x) + 1.05 * more);
@@ -263,7 +262,7 @@ void main() {
     // ---- the eye: round the ball, high and low, near and far ----
     float inside = clamp(drop + 2.0 * max(k5 - 0.5, 0.0), 0.0, 1.0);
     float narrow = smoothstep(0.45, 1.0, uSceneView.x);
-    float yaw = 0.10 * T.y + 0.9 * sec + 0.5 * more;
+    float yaw = 0.10 * T.y + 0.9 * SND_SECTION_GLIDE + 0.5 * more;
     float lift = 0.42 + 0.34 * sin(0.27 * T.x + 0.4) - 0.10 * more - 0.55 * drop;
     float dist = mix(4.6, 3.5, min(2.0 * k5, 1.0)) + 0.45 * sin(0.19 * T.y) - 0.18 * more - 0.1 * drop;
     dist *= mix(1.45, 1.0, narrow) * (1.0 - 0.25 * uCamDolly);

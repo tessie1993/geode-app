@@ -255,7 +255,6 @@ void main() {
     float state = floor(SND_SECTION_STATE + 0.5);
     float phase = clamp(SND_BAR_PHASE, 0.0, 1.0);
     float bars = SND_SECTION_BARS + phase;
-    float sec = floor(SND_SECTION_ID + 0.5);
     float climb = SND_SECTION_BARS + smoothstep(0.0, 0.42, phase);
     float build = state == 2.0 ? smoothstep(0.0, 1.0, climb) : 0.0;
     float more = build * climb / (1.0 + 0.16 * climb);
@@ -266,7 +265,7 @@ void main() {
     gWind = 0.64 * k2 * k2;
     gOpen = k4 < 0.5 ? 0.3 + 1.9 * k4 : 0.95 + 0.6 * k4;
 
-    float tone = 0.5 * (k3 - 0.5) + 0.17 * sec + 0.06 * more + 0.20 * gInside + 0.02 * SND_NOTE_TIME;
+    float tone = 0.5 * (k3 - 0.5) + 0.17 * SND_SECTION_GLIDE + 0.06 * more + 0.20 * gInside + 0.02 * SND_NOTE_TIME;
     float burn = mix(0.25, 1.0, min(2.0 * k3, 1.0));
     for (int i = 0; i < GR_INKS; i++) {
         vec3 c = clamp(pal(float(i) / float(GR_INKS) + tone), 0.0, 1.0);
@@ -275,11 +274,11 @@ void main() {
     }
 
     // ---- the hinges ----
-    float form = 0.9 * sec + 0.16 * T.x + 2.0 * clamp(uFormula, 0.0, 1.0) + 0.8 * uMorph;
+    float form = 0.9 * SND_SECTION_GLIDE + 0.16 * T.x + 2.0 * clamp(uFormula, 0.0, 1.0) + 0.8 * uMorph;
     float fold_ = (0.06 + 1.10 * k4) * (0.52 + 0.36 * sin(form)) + 0.36 * more;
     fold_ += (0.10 + 0.75 * k0) * snare * 0.6;
     if (gInside > 0.5) fold_ = 0.75 * (0.4 + 1.2 * k4) * sin(0.5 * form + 1.5708 * floor(bars)) * smoothstep(0.0, 0.5, phase) + 0.35 * snare * k0;
-    float whirl = 2.6 * max(k2 - 0.18, 0.0) * (0.45 * sin(0.21 * T.y + sec) + 0.40 * mids + 0.42) + 0.30 * uWarp;
+    float whirl = 2.6 * max(k2 - 0.18, 0.0) * (0.45 * sin(0.21 * T.y + SND_SECTION_GLIDE) + 0.40 * mids + 0.42) + 0.30 * uWarp;
     for (int i = 0; i < GR_DEEP; i++) {
         float f = float(i);
         float h = fold_ * (i == 0 ? 1.0 : 0.50 + 0.30 * sin(1.7 * f + form) + 0.10 * more);
@@ -303,7 +302,7 @@ void main() {
     float narrow = smoothstep(0.45, 1.0, uSceneView.x);
     mat2 a1 = turn(0.38 * sin(0.23 * T.y) + 0.35 * more);
     mat2 a2 = turn(0.24 * sin(0.19 * T.x + 1.0) - 0.08 * more);
-    mat2 a3 = turn(0.30 * T.x + 1.25 + 1.05 * sec + 0.75 * more);
+    mat2 a3 = turn(0.30 * T.x + 1.25 + 1.05 * SND_SECTION_GLIDE + 0.75 * more);
     gPose = mat3(a3[0][0], a3[0][1], 0.0, a3[1][0], a3[1][1], 0.0, 0.0, 0.0, 1.0)
           * mat3(1.0, 0.0, 0.0, 0.0, a2[0][0], a2[0][1], 0.0, a2[1][0], a2[1][1])
           * mat3(a1[0][0], 0.0, a1[0][1], 0.0, 1.0, 0.0, a1[1][0], 0.0, a1[1][1]);

@@ -326,7 +326,7 @@ void main() {
     gBands = clamp(2.0 * gTerraIn.level, 0.0, 1.25) * 0.8;
     gPale = 1.0 - smoothstep(0.0, 0.45, gTerraIn.tone);
     gNeon = smoothstep(0.5, 1.0, gTerraIn.tone);
-    gHue = 0.4 * SND_SECTION_ID + 0.004 * t0 + 0.06 * way;
+    gHue = 0.4 * SND_SECTION_GLIDE + 0.004 * t0 + 0.06 * way;
     tintSetup();
 
     // The eye sails down the strait, dives under the mirror in a build and climbs high over the ribbon.

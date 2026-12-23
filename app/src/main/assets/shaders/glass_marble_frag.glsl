@@ -378,7 +378,7 @@ void main() {
 
     gStirA = uSoundTimeSped.x * 0.9 + 0.4 * uSoundTimeSped.y;
     gStirB = uSoundTimeSped.y * 0.8 + 0.3 * uSoundTimeSped.z;
-    gHue = 0.012 * uSoundTimeSped.y + 0.09 * gBars + 0.23 * SND_SECTION_ID + 0.5 * (k3 - 0.5) + 0.05 * gClimb + 0.33 * gDrop;
+    gHue = 0.012 * uSoundTimeSped.y + 0.09 * gBars + 0.23 * SND_SECTION_GLIDE + 0.5 * (k3 - 0.5) + 0.05 * gClimb + 0.33 * gDrop;
     inkSetup();
     gFire = 0.25 + 1.5 * k3 * (0.5 + 0.5 * k3) + 0.25 * c4 + 0.30 * gDrop;
 

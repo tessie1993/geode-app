@@ -311,7 +311,6 @@ void main() {
     float state = floor(SND_SECTION_STATE + 0.5);
     float phase = clamp(SND_BAR_PHASE, 0.0, 1.0);
     float bars = SND_SECTION_BARS + phase;
-    float sec = floor(SND_SECTION_ID + 0.5);
     // The build climbs by its bars, a stage to each, done well inside its bar so that a corrected bar phase moves
     // nothing: c0 rooted, c1 wrung, c2 drawn out, c3 the land curls, c4 a needle. Past the last the sun swells on.
     float into = smoothstep(0.0, 0.29, phase);
@@ -330,7 +329,7 @@ void main() {
     float stomp = 2.0 * k0;
 
     // The palette, once round.
-    float tone = 0.9 * (k3 - 0.5) + neonKeyTurn() + 0.08 * (c1 + c3) + 0.10 * more + 0.13 * sec;
+    float tone = 0.9 * (k3 - 0.5) + neonKeyTurn() + 0.08 * (c1 + c3) + 0.10 * more + 0.13 * SND_SECTION_GLIDE;
     for (int i = 0; i < NC_INKS; i++) {
         float t = float(i) / float(NC_INKS) + tone;
         vec3 c = 0.5 + 0.5 * cos(NC_TAU * (vec3(0.0, 0.33, 0.62) + t));
@@ -347,7 +346,7 @@ void main() {
     gStand = alt * (1.0 - c0) + 0.10 * sin(uTime * NC_RATE(700)) + (0.12 * step_ - 0.42 * kick) * stomp * (1.0 - 0.7 * c0) + leap + 0.5 * drop;
 
     // The habit: another to each section, half a one to each bar of a verse, more by Complexity.
-    float g = sec + 0.5 * (state == 2.0 || state == 3.0 ? 0.0 : climb == 5.0 ? SND_SECTION_BARS + into : 0.0) + 3.4 * neonForm() + 0.35 * sin(uTime * NC_RATE(210));
+    float g = SND_SECTION_GLIDE + 0.5 * (state == 2.0 || state == 3.0 ? 0.0 : climb == 5.0 ? SND_SECTION_BARS + into : 0.0) + 3.4 * neonForm() + 0.35 * sin(uTime * NC_RATE(210));
     g = max(g, 0.0);
     gHabit = mix(habit(floor(g)), habit(floor(g) + 1.0), smoothstep(0.0, 1.0, fract(g)));
     gHabit = mix(gHabit, vec4(0.9, 0.10, 0.30, 0.9), 0.85 * c0 * (1.0 - c2));              // rooted: a squat block
@@ -379,7 +378,7 @@ void main() {
     gTide = uTime * 710.0 / 7100.0 + uSoundTimeSped.x * 852.0 / 7100.0 + 1.6 * neonForm();
     gStir = 0.40 + 0.16 * bass + 0.50 * k2 + 0.25 * neonFlow() + 0.16 * kick;
     gWave = vec2(1.7 * (1.0 - kick), 0.40 * k0 * smoothstep(0.02, 0.4, kick));
-    gMirror = clamp(0.5 - 0.5 * cos(3.14159265 * sec) + c1 + 0.35 * neonForm(), 0.0, 1.0);
+    gMirror = clamp(0.5 - 0.5 * cos(3.14159265 * SND_SECTION_GLIDE) + c1 + 0.35 * neonForm(), 0.0, 1.0);
 
     // The eye goes round in half a minute, from the street to over the points and back; a drop throws it round.
     float yaw = 0.30 + uTime * NC_RATE(213) + 0.25 * clamp(uCamPos.x, -1.5, 1.5) + 0.6 * drop;

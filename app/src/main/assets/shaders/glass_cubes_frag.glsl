@@ -321,7 +321,6 @@ void main() {
     vec3 clock = uSoundTimeSped;
 
     float state = floor(SND_SECTION_STATE + 0.5);
-    float sec = floor(SND_SECTION_ID + 0.5);
     float phase = clamp(SND_BAR_PHASE, 0.0, 1.0);
     float into = smoothstep(0.0, 0.42, phase);
     float climb = SND_SECTION_BARS + into;
@@ -331,7 +330,7 @@ void main() {
     float tight = 1.0 - exp(-0.40 * build);
     float drop = state == 3.0 ? (1.0 - smoothstep(12.0, 18.0, bars)) * smoothstep(0.0, 0.30, bars) : 0.0;
 
-    float tone = 0.12 + 0.8 * (k3 - 0.5) + 0.21 * sec + 0.05 * build + 0.12 * drop + 0.007 * clock.y + 0.12 * SND_CHORD_HUE;
+    float tone = 0.12 + 0.8 * (k3 - 0.5) + 0.21 * SND_SECTION_GLIDE + 0.05 * build + 0.12 * drop + 0.007 * clock.y + 0.12 * SND_CHORD_HUE;
     for (int i = 0; i < CB_INKS; i++) {
         float a = float(i) / float(CB_INKS);
         float t = tone + 0.22 * sin(GLASS_TAU * a) + (i >= 6 && i <= 9 ? 0.70 : 0.0);
@@ -345,7 +344,7 @@ void main() {
     float lean = mix(0.10, 1.05, k4 * k4 * 0.5 + 0.25 * k4) + 0.13 * sin(0.21 * clock.x) + 0.5 * clamp(uMorph, 0.0, 1.0);
     lean = mix(lean + 0.17 * min(build, 3.0) + 0.05 * max(build - 3.0, 0.0), 1.0472 + 1.1 * (k4 - 0.5) + 0.25 * sin(0.7854 * climb), drop);
     vec3 to = normalize(vec3(1.0, 0.35 + 0.65 * smoothstep(0.0, 1.0, tight + drop), 0.15 + 0.85 * smoothstep(0.3, 0.9, tight + drop)));
-    mat3 plan = glassEuler(vec3(0.10 * sin(0.17 * clock.x), 0.35 + 0.09 * clock.x * (1.0 - drop) + 1.1 * sec, 0.12 * tight + 0.10 * clock.y * drop));
+    mat3 plan = glassEuler(vec3(0.10 * sin(0.17 * clock.x), 0.35 + 0.09 * clock.x * (1.0 - drop) + 1.1 * SND_SECTION_GLIDE, 0.12 * tight + 0.10 * clock.y * drop));
     float cl = cos(lean), sl = sin(lean);
     for (int i = 0; i < 3; i++) {
         vec3 e = vec3(i == 0, i == 1, i == 2);
@@ -361,7 +360,7 @@ void main() {
     }
     gBlock = mix(1.75, 1.05, k5) * (1.0 - 0.35 * clamp(uBackLayer, -1.0, 1.0)) * (1.0 - 0.10 * tight);
     float travel = 0.10 * clock.x + (state == 3.0 ? 1.1 * climb : 0.0);
-    gAt = vec4(0.31, 0.17, 0.0, 0.0) + vec4(to, 0.0) * (0.35 * slip) + 7.0 * sec;
+    gAt = vec4(0.31, 0.17, 0.0, 0.0) + vec4(to, 0.0) * (0.35 * slip) + 7.0 * SND_SECTION_GLIDE;
     gAt.w += 0.16 * clock.x + 0.25 * slip + 0.4 * clamp(uTurbulence, 0.0, 1.5) * sin(0.5 * clock.y);
     vec3 fly = vec3(0.0, 0.0, travel * 2.2) / gBlock;
     gAt += vec4(dot(gA[0], fly), dot(gA[1], fly), dot(gA[2], fly), dot(gA[3], fly));
@@ -402,7 +401,7 @@ void main() {
     // The eye.
     float high = mix(0.5, clamp(SND_PITCH_HEIGHT, 0.0, 1.0), clamp(SND_PITCH_CONFIDENCE, 0.0, 1.0));
     float narrow = clamp(uSceneView.x, 0.42, 1.0);
-    float way = 0.24 * clock.x + 2.0 * sec + 0.25 * clamp(uCamPos.x, -1.5, 1.5);
+    float way = 0.24 * clock.x + 2.0 * SND_SECTION_GLIDE + 0.25 * clamp(uCamPos.x, -1.5, 1.5);
     float lift = 0.18 + 0.50 * sin(0.41 * clock.x + 2.2);
     float dist = mix(3.4, 2.5, k5) * mix(1.40, 1.0, smoothstep(0.42, 1.0, narrow)) * (1.0 + 0.24 * (1.0 - tight) * sin(0.9 * clock.x)) * (1.0 - 0.20 * tight);
     dist *= 1.0 - 0.22 * uCamDolly;

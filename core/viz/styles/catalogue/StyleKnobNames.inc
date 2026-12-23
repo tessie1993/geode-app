@@ -14,12 +14,12 @@
     X("flame_helix", 3, "Oil", "Turns all the colours of the tower and the sky") \
     X("flame_helix", 4, "Horns", "From hanging bells through spiral stairs to open trumpets") \
     X("flame_helix", 5, "Storeys", "From many crowded floors to a few great ones") \
-    X("flame_knot", 0, "Strike", "How hard the kick, bass and notes strike the line and light it") \
-    X("flame_knot", 1, "Unwinding", "From one bare line to a wide sheaf of strands within strands") \
-    X("flame_knot", 2, "Harp", "From no strings to a dense bright harp strung across the knot") \
-    X("flame_knot", 3, "Line colours", "Turns the colours of the line, its strands and the walls") \
+    X("flame_knot", 0, "Strike", "How hard the kick, bass and notes strike the cable and light it") \
+    X("flame_knot", 1, "Unwinding", "From a thin tight cord to a fat cable whose strands stand apart") \
+    X("flame_knot", 2, "Harp", "From no threads to a dense bright film of them across the knot") \
+    X("flame_knot", 3, "Line colours", "Turns the colours of the strands, the threads and the walls") \
     X("flame_knot", 4, "Wall patterns", "From a few large woven knots on the walls to a crowd of small ones") \
-    X("flame_knot", 5, "Mirrors", "From dull dark walls to a hall of clear mirrors") \
+    X("flame_knot", 5, "Nearness", "From far off, the whole knot in view, to in among its loops") \
     X("flame_lotus", 0, "Petal beat", "How far the bass opens the petals and how strong the ring of light runs") \
     X("flame_lotus", 1, "Lace", "From plain porcelain petals to inlaid ones to lace cut right through") \
     X("flame_lotus", 2, "Current", "From a still pond to a wild one, with petals that sway and wring") \
@@ -92,6 +92,12 @@
     X("foam_ghost", 3, "Mist to neon", "From thin pale mist to dense slices in neon ink, through all the hues.") \
     X("foam_ghost", 4, "Rooms", "From a rounded, whole body to one broken into many sharp chambers.") \
     X("foam_ghost", 5, "Slices", "From many thin slices close together to a few thick blocks far apart.") \
+    X("foam_ice", 0, "Strike", "How hard the beat strikes the ice and swells the crystal.") \
+    X("foam_ice", 1, "Cracks", "From a few great cracks to ice crazed all through.") \
+    X("foam_ice", 2, "Drift", "How fast you drift and how far the vault and its cracks twist.") \
+    X("foam_ice", 3, "Hue", "Turns the colours of ice, crystal and cracks round the wheel.") \
+    X("foam_ice", 4, "Growth", "From a smooth crystal in open air to a spiked one in a full vault.") \
+    X("foam_ice", 5, "Nearness", "From a small crystal among small cells to a great one close by.") \
     X("foam_ink", 0, "Pressure", "How hard the kick swells the fingers and springs their tips apart.") \
     X("foam_ink", 1, "Veins", "From plain wet ink to marbled bands veined in fine threads.") \
     X("foam_ink", 2, "Combs", "From still round flowers to ink combed and swirled into feathers.") \

@@ -220,7 +220,6 @@ void main() {
     float phase = inSat(SND_BAR_PHASE);
     float ease = smoothstep(0.0, 0.42, phase);
     float bars = SND_SECTION_BARS + ease;
-    float sec = floor(SND_SECTION_ID + 0.5);
     float on2 = state == 2.0 ? 1.0 : 0.0;
     float at5 = mod(bars, 5.0);
     float c0 = on2 * inSat(bars);
@@ -230,7 +229,7 @@ void main() {
     float drop = state == 3.0 ? smoothstep(0.0, 0.28, SND_SECTION_BARS + phase) * (1.0 - smoothstep(12.0, 16.0, bars)) : 0.0;
     float verse = 1.0 - max(on2, drop);
 
-    gHue = 0.60 + 0.9 * (k3 - 0.5) + 0.011 * mt + 0.10 * verse * sin(1.5708 * bars) + 0.23 * sec - 0.12 * c1 + 0.17 * c3 + 0.30 * drop;
+    gHue = 0.60 + 0.9 * (k3 - 0.5) + 0.011 * mt + 0.10 * verse * sin(1.5708 * bars) + 0.23 * SND_SECTION_GLIDE - 0.12 * c1 + 0.17 * c3 + 0.30 * drop;
     inMix();
     gBar = floor(SND_BAR_COUNT + 0.5);
     gAge = 0.35 * phase + 0.65 * smoothstep(0.0, 0.7, phase);
@@ -256,7 +255,7 @@ void main() {
     // The eye: over the bath, leaning and turning, close and far; in the fourth stage down to a tip.
     vec3 ray = uCamBasis * normalize(vec3(uv, uCamFocal));
     vec2 s = ray.xy / max(ray.z, 0.2) * uCamFocal;
-    s = inRot(0.13 * mt + 0.5 * sec + 0.3 * c3) * s;
+    s = inRot(0.13 * mt + 0.5 * SND_SECTION_GLIDE + 0.3 * c3) * s;
     vec2 lean = (0.16 + 0.34 * k5) * vec2(sin(0.31 * mt), cos(0.26 * mt + 0.6)) * (1.0 - 0.7 * drop);
     float sink = 1.0 / max(1.0 + dot(lean, s), 0.25);
     float zoom = mix(1.35, 0.72, k5) * (1.0 + 0.16 * sin(0.37 * bt)) * (1.0 - 0.52 * c2) * (1.0 - 0.10 * uCamDolly);

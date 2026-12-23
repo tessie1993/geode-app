@@ -245,8 +245,7 @@ void main() {
     float climb = st == 2.0 ? SND_SECTION_BARS + ease : 0.0;
     float built = climb / (climb + 2.0);
     gDrop = st == 3.0 ? smoothstep(0.0, 0.8, x) : 0.0;
-    float sect = floor(SND_SECTION_ID + 0.5);
-    gHue = 0.11 * sin(0.9 * S + 0.05 * gT + 1.2 * sect) + 0.28 * kTone;
+    gHue = 0.11 * sin(0.9 * S + 0.05 * gT + 1.2 * SND_SECTION_GLIDE) + 0.28 * kTone;
     gCold = wbInk(0.43);
     gColdOn = wbInk(0.55);
     gHot = wbInk(0.98);

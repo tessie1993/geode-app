@@ -200,7 +200,6 @@ void main() {
     float state = floor(SND_SECTION_STATE + 0.5);
     float phase = clamp(SND_BAR_PHASE, 0.0, 1.0);
     float bars = SND_SECTION_BARS + phase;
-    float sec = floor(SND_SECTION_ID + 0.5);
     float climb = SND_SECTION_BARS + smoothstep(0.0, 0.42, phase);
     float build = state == 2.0 ? smoothstep(0.0, 1.0, climb) : (state == 3.0 ? 1.0 - smoothstep(0.0, 0.3, bars) : 0.0);
     float more = build * climb / (1.0 + 0.22 * climb);
@@ -208,14 +207,14 @@ void main() {
     vec3 T = uSoundTimeSped;
     gRun = 0.35 * T.y;
 
-    float tone = 0.7 * (k3 - 0.5) + 0.14 * sec + 0.07 * more + 0.22 * gSnap + 0.025 * SND_NOTE_TIME + 0.45;
+    float tone = 0.7 * (k3 - 0.5) + 0.14 * SND_SECTION_GLIDE + 0.07 * more + 0.22 * gSnap + 0.025 * SND_NOTE_TIME + 0.45;
     for (int i = 0; i < GP_INKS; i++) {
         vec3 c = clamp(pal(float(i) / float(GP_INKS) + tone), 0.0, 1.0);
         gInk[i] = mix(c, c * c * (1.5 - 0.5 * c), 0.8) + 0.015;
     }
 
     // ---- the waves: how many sides they come from, and each one's slide ----
-    float s = mod(sec + 0.14 * T.x + 3.0 * clamp(uFormula, 0.0, 1.0) + (state == 2.0 ? climb : 0.0), 4.0);
+    float s = mod(SND_SECTION_GLIDE + 0.14 * T.x + 3.0 * clamp(uFormula, 0.0, 1.0) + (state == 2.0 ? climb : 0.0), 4.0);
     float into = smoothstep(0.2, 0.8, fract(s));
     vec4 sides = vec4(5.0, 4.0, 6.0, 3.0);
     float ma = sides[int(s) % 4];
@@ -255,7 +254,7 @@ void main() {
 
     // ---- the eye ----
     float narrow = smoothstep(0.45, 1.0, uSceneView.x);
-    float yaw = 0.09 * T.y + 1.3 * sec + 0.45 * more;
+    float yaw = 0.09 * T.y + 1.3 * SND_SECTION_GLIDE + 0.45 * more;
     float lift = mix(0.62 + 0.26 * sin(0.25 * T.x), 1.20, 1.0 - exp(-0.62 * more));
     float dist = mix(3.5, 6.3, k5) + 0.7 * sin(0.21 * T.y + 1.0) + 0.30 * more;
     dist *= mix(1.35, 1.0, narrow) * (1.0 - 0.22 * uCamDolly);

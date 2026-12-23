@@ -175,24 +175,23 @@ void main() {
     float phase = obSat(SND_BAR_PHASE);
     float ease = smoothstep(0.0, 0.42, phase);
     float bars = SND_SECTION_BARS + ease;
-    float sec = floor(SND_SECTION_ID + 0.5);
     float on2 = state == 2.0 ? 1.0 : 0.0;
     float drop = state == 3.0 ? smoothstep(0.0, 0.30, SND_SECTION_BARS + phase) * (1.0 - smoothstep(12.0, 16.0, bars)) : 0.0;
     float verse = 1.0 - max(on2, drop);
 
     // One hue step to every fall, so the ball fallen into has a colour of its own.
-    gHue = 0.52 + 0.9 * (k3 - 0.5) + 0.010 * mt + 0.09 * verse * sin(1.5708 * bars) + 0.17 * on2 * bars + 0.21 * sec + 0.33 * drop;
+    gHue = 0.52 + 0.9 * (k3 - 0.5) + 0.010 * mt + 0.09 * verse * sin(1.5708 * bars) + 0.17 * on2 * bars + 0.21 * SND_SECTION_GLIDE + 0.33 * drop;
     obMix();
 
     float stage = mod(floor(bars), 4.0);
     float swell = 0.5 - 0.5 * cos(OB_TAU * phase);
-    float turnover = 0.5 + 0.5 * sin(1.5708 * bars + 1.0 + sec);
+    float turnover = 0.5 + 0.5 * sin(1.5708 * bars + 1.0 + SND_SECTION_GLIDE);
     gFaces = obSat(1.7 * (k4 - 0.42) + 0.75 * verse * turnover + 1.0 * on2 * swell * (stage == 0.0 ? 1.0 : 0.0) + 1.1 * snare * k0 + uMorph);
     vec3 a1 = 1.55 * OB_F, a2 = 0.96 * OB_V, a3 = vec3(0.0, 0.0, 0.96);
     gSpike.xyz = normalize(cross(a2 - a1, a3 - a1));
     gSpike.xyz *= sign(dot(gSpike.xyz, a1));
     gSpike.w = dot(gSpike.xyz, a1);
-    gHero = obSat(verse * smoothstep(0.35, 0.95, sin(1.5708 * bars - 0.9 + sec)) + on2 * swell * (mod(stage, 2.0) < 0.5 ? 0.0 : 1.0) + 0.4 * snare * k0 + 1.4 * smoothstep(0.6, 1.0, k4));
+    gHero = obSat(verse * smoothstep(0.35, 0.95, sin(1.5708 * bars - 0.9 + SND_SECTION_GLIDE)) + on2 * swell * (mod(stage, 2.0) < 0.5 ? 0.0 : 1.0) + 0.4 * snare * k0 + 1.4 * smoothstep(0.6, 1.0, k4));
     gStar = 0.35 + 0.65 * smoothstep(-0.5, 0.5, sin(0.7854 * bars + 0.2 * mt + 1.0));
     gStar *= smoothstep(0.0, 0.4, k4);
     gKind = smoothstep(0.2, 0.8, 0.5 + 0.5 * sin(0.7854 * bars + 0.31 * mt));
@@ -214,7 +213,7 @@ void main() {
     vec3 A = normalize(vec3(OB_V.z, 0.0, -OB_V.x));
     vec3 B = vec3(0.0, 1.0, 0.0);
     float narrow = clamp(uSceneView.x, 0.4, 1.0);
-    float way = 0.20 * mt + 0.6 * sec + 0.12 * (uCamTravel - uTime) + 0.7 * bars * verse;
+    float way = 0.20 * mt + 0.6 * SND_SECTION_GLIDE + 0.12 * (uCamTravel - uTime) + 0.7 * bars * verse;
     float tilt = mix(0.95 + 0.55 * sin(1.5708 * bars + 0.6 + 0.05 * bt), 0.62 + 0.45 * swell * (mod(stage, 2.0) < 0.5 ? 1.0 : -0.6), on2);
     float dist = (3.4 + 1.1 * sin(1.1 * bars + 2.4 + 0.1 * mt)) * mix(1.45, 1.0, smoothstep(0.45, 1.0, narrow)) * (1.0 - 0.18 * uCamDolly);
     float fall = on2 * (ease + 0.10 * phase * (1.0 - ease));

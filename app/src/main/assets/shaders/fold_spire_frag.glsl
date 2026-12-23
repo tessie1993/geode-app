@@ -234,7 +234,6 @@ void main() {
     float bass = clamp(sndLevel(SND_BASS_ATT), 0.0, 1.2) * live;
     float mids = clamp(sndLevel(SND_MID_ATT), 0.0, 1.2) * live;
     float state = floor(SND_SECTION_STATE + 0.5);
-    float sec = floor(SND_SECTION_ID + 0.5);
     float phase = clamp(SND_BAR_PHASE, 0.0, 1.0);
     float ease = smoothstep(0.0, 0.42, phase);
     float bars = SND_BAR_COUNT + ease;
@@ -247,7 +246,7 @@ void main() {
     float since = SND_SECTION_BARS + phase;
     float burst = state == 3.0 ? smoothstep(0.0, 0.28, since) * (1.0 - smoothstep(10.0, 16.0, since)) : 0.0;
 
-    gTone = 0.15 + 0.012 * clocks.x + 0.23 * sec + 0.64 * (k3 - 0.5) + 0.06 * held * climb + 0.70 * burst;
+    gTone = 0.15 + 0.012 * clocks.x + 0.23 * SND_SECTION_GLIDE + 0.64 * (k3 - 0.5) + 0.06 * held * climb + 0.70 * burst;
     for (int i = 0; i < SP_INKS; i++) {
         float t = float(i) / float(SP_INKS) + gTone;
         vec3 c = 0.5 + 0.5 * cos(FOLD_TAU * (vec3(0.0, 0.33, 0.62) + t));
@@ -255,7 +254,7 @@ void main() {
     }
 
     // The order it is built in: half a step to a bar of verse, another start to each section.
-    float g = 1.7 * sec + 0.5 * (state == 2.0 || state == 3.0 ? 0.0 : SND_SECTION_BARS + ease) + 2.6 * gFoldForm + 0.05 * clocks.y;
+    float g = 1.7 * SND_SECTION_GLIDE + 0.5 * (state == 2.0 || state == 3.0 ? 0.0 : SND_SECTION_BARS + ease) + 2.6 * gFoldForm + 0.05 * clocks.y;
     vec4 how = orderAt(g);
     // Formula: as the song has it, then the open star, then the chains.
     how = mix(how, order(1.0), gLayerPick.y);
@@ -285,7 +284,7 @@ void main() {
     gRoseN = 12.0;
     gRing = vec2(mix(2.4, -1.6, kick), 0.13 * pulse * smoothstep(0.0, 0.35, kick));
     // How many towers meet: two, tip to tip; four for a while in a verse; six on the drop.
-    float four = state == 2.0 ? held * smoothstep(3.0, 4.0, climb) : smoothstep(0.0, 1.0, abs(mod(SND_SECTION_BARS + ease + 2.0 * sec, 8.0) - 6.0) < 1.0 ? 1.0 - abs(mod(SND_SECTION_BARS + ease + 2.0 * sec, 8.0) - 6.0) : 0.0);
+    float four = state == 2.0 ? held * smoothstep(3.0, 4.0, climb) : smoothstep(0.0, 1.0, abs(mod(SND_SECTION_BARS + ease + 2.0 * SND_SECTION_GLIDE, 8.0) - 6.0) < 1.0 ? 1.0 - abs(mod(SND_SECTION_BARS + ease + 2.0 * SND_SECTION_GLIDE, 8.0) - 6.0) : 0.0);
     gArms = burst > 0.0 ? vec2(2.0, 6.0) : vec2(2.0, 4.0);
     gArmMix = burst > 0.0 ? smoothstep(0.0, 1.0, burst) : four;
     float many = max(gArmMix, 0.0);

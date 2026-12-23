@@ -215,7 +215,6 @@ void main() {
     float phase = coSat(SND_BAR_PHASE);
     float ease = smoothstep(0.0, 0.42, phase);
     float bars = SND_SECTION_BARS + ease;
-    float sec = floor(SND_SECTION_ID + 0.5);
     float on2 = state == 2.0 ? 1.0 : 0.0;
     // The build goes round after its fifth stage: each stage swells in and gives way.
     float at5 = mod(bars, 5.0);
@@ -227,7 +226,7 @@ void main() {
     float drop = state == 3.0 ? smoothstep(0.0, 0.30, SND_SECTION_BARS + phase) * (1.0 - smoothstep(12.0, 16.0, bars)) : 0.0;
     float verse = 1.0 - max(on2, drop);
 
-    gHue = 0.02 + 0.9 * (k3 - 0.5) + 0.010 * mt + 0.09 * verse * sin(1.5708 * bars) + 0.21 * sec + 0.13 * c1 + 0.16 * c3 + 0.36 * drop;
+    gHue = 0.02 + 0.9 * (k3 - 0.5) + 0.010 * mt + 0.09 * verse * sin(1.5708 * bars) + 0.21 * SND_SECTION_GLIDE + 0.13 * c1 + 0.16 * c3 + 0.36 * drop;
     coMix();
 
     // The screw and its frill.
@@ -259,7 +258,7 @@ void main() {
 
     // The eye goes round the reef, high and low; under the rims in the third stage; over the throat in the drop.
     float narrow = clamp(uSceneView.x, 0.4, 1.0);
-    float yaw = 0.21 * mt + 0.5 * sec + 0.15 * (uCamTravel - uTime);
+    float yaw = 0.21 * mt + 0.5 * SND_SECTION_GLIDE + 0.15 * (uCamTravel - uTime);
     float high = 0.85 + 0.75 * sin(0.37 * bt + 0.5) - 0.3 * c0 - 1.7 * c2 + 0.9 * c3 * (1.0 - c4);
     float dist = (3.6 + 0.7 * sin(0.29 * mt) - 0.9 * c2 - 0.6 * c3 + 0.9 * c4) * mix(1.35, 1.0, smoothstep(0.45, 1.0, narrow));
     vec3 ro = vec3(dist * sin(yaw), high, dist * cos(yaw));

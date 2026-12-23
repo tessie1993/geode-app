@@ -403,7 +403,7 @@ void main() {
     }
     float bass = clamp(sndShaped(SND_LOW), 0.0, 1.3) * en;
     float mid = clamp(sndShaped(SND_MIDDLE), 0.0, 1.3) * en;
-    gKey = nebKeyShift(0.05) + 0.5 * floor(m.sect * 2.0) * 0.18 + 0.16 * held * sin(S * 2.6) + 0.5 * (in0.tone - 0.5);
+    gKey = nebKeyShift(0.05) + 0.09 * smoothstep(0.4, 0.6, m.sect) + 0.16 * held * sin(S * 2.6) + 0.5 * (in0.tone - 0.5);
     gMirror = smoothstep(0.45, 1.0, in0.tone);
     gKick = (m.kick * en + 0.25) * 2.6 * in0.pulse * (0.5 + in0.pulse);
     gBeat = fract(m.beats);

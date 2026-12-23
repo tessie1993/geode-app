@@ -448,7 +448,6 @@ void main() {
     float state = floor(SND_SECTION_STATE + 0.5);
     float inBars = SND_SECTION_BARS + clamp(SND_BAR_PHASE, 0.0, 1.0);
     float build = neonBuild();
-    float sec = floor(SND_SECTION_ID + 0.5);
 
     // Gravity goes a stage to a bar, each done well inside its bar so that a corrected bar phase moves nothing:
     // c0 beads, c1 the pearl opens to lace, c2 the knot takes the air, c3 the hill of spines, c4 the eclipse.
@@ -510,10 +509,10 @@ void main() {
     gRipple = (0.010 + 0.05 * neonSparkle()) * (0.4 + 1.2 * k1);
     gSpin = MC_TAU * mod(gT * 355.0 / 7100.0 + uSoundTimeSped.y * 142.0 / 7100.0, 1.0);
 
-    float hour = 0.21 * sec + 0.9 * (k3 - 0.5) + 0.07 * (c1 + c3) + (state == 2.0 ? 0.10 * max(climb - 4.0, 0.0) : 0.10 * held);
+    float hour = 0.21 * SND_SECTION_GLIDE + 0.9 * (k3 - 0.5) + 0.07 * (c1 + c3) + (state == 2.0 ? 0.10 * max(climb - 4.0, 0.0) : 0.10 * held);
     gTone = hour + neonKeyTurn();
     // Two evenings, turn about: cream and coral under blue, then mint and violet under wine.
-    float eve = 0.5 - 0.5 * cos(3.14159265 * sec);
+    float eve = 0.5 - 0.5 * cos(3.14159265 * SND_SECTION_GLIDE);
     gSkyA = mix(mix(vec3(1.25, 0.95, 0.55), vec3(0.80, 1.25, 0.95), eve), neon(0.10), 0.18);
     gSkyB = mix(mix(vec3(1.25, 0.33, 0.42), vec3(0.35, 0.45, 1.25), eve), neon(0.30), 0.22);
     gSkyC = mix(mix(vec3(0.16, 0.20, 1.0), vec3(0.75, 0.06, 0.50), eve), neon(0.62), 0.22);
@@ -536,7 +535,7 @@ void main() {
     gTide = gT * 710.0 / 7100.0 + uSoundTimeSped.x * 852.0 / 7100.0 + 1.6 * neonForm();
     gStir = 0.42 + 0.35 * k2 + 0.18 * bass + 0.14 * gKick + 0.25 * neonFlow();
     gWave = vec2(1.7 * (1.0 - min(gKick, 1.0)), 0.34 * k0 * smoothstep(0.02, 0.4, gKick));
-    gMirror = clamp(0.5 - 0.5 * cos(3.14159265 * sec) + c1, 0.0, 1.0);
+    gMirror = clamp(0.5 - 0.5 * cos(3.14159265 * SND_SECTION_GLIDE) + c1, 0.0, 1.0);
     vec3 ro = vec3(sin(yaw) * dist, high, -cos(yaw) * dist);
     vec3 look = vec3(0.0, 1.20 + 0.45 * c2 + 0.35 * drop, 0.0);
     vec3 fw = normalize(look - ro);

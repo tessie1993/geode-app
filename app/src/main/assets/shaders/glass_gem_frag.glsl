@@ -305,7 +305,6 @@ void main() {
 
     // Where in the song. A build goes on a cut a bar, done well inside its bar.
     float state = floor(SND_SECTION_STATE + 0.5);
-    float sec = floor(SND_SECTION_ID + 0.5);
     float phase = clamp(SND_BAR_PHASE, 0.0, 1.0);
     float into = smoothstep(0.0, 0.42, phase);
     float climb = SND_SECTION_BARS + into;
@@ -315,7 +314,7 @@ void main() {
     float drop = state == 3.0 ? (1.0 - smoothstep(12.0, 18.0, bars)) * smoothstep(0.0, 0.30, bars) : 0.0;
 
     // Hues: a few at a time, gliding with the song.
-    float tone = 0.90 + 0.8 * (k3 - 0.5) + 0.17 * sec - 0.055 * build - 0.04 * drop + 0.006 * clock.y + 0.10 * SND_CHORD_HUE;
+    float tone = 0.90 + 0.8 * (k3 - 0.5) + 0.17 * SND_SECTION_GLIDE - 0.055 * build - 0.04 * drop + 0.006 * clock.y + 0.10 * SND_CHORD_HUE;
     for (int i = 0; i < GM_INKS; i++) {
         float x = float(i) / float(GM_INKS);
         float t = tone + 0.20 * sin(GLASS_TAU * x) + 0.42 * smoothstep(0.30, 0.42, x) * smoothstep(0.66, 0.54, x);
@@ -346,18 +345,18 @@ void main() {
     gSwim = 0.28 * clock.y + 0.10 * clock.x;
     gStir = 0.12 + 0.62 * k2 + 0.10 * mids + 0.35 * clamp(uWarp, 0.0, 1.5) + 0.12 * tight;
     gMelt = (0.10 + 0.60 * chaos + 2.2 * max(k2 - 0.35, 0.0)) * (0.3 + 0.7 * drop);
-    gFold = 1.95 + 0.30 * sin(0.07 * clock.x + sec) - 0.35 * uBackLayer;
+    gFold = 1.95 + 0.30 * sin(0.07 * clock.x + SND_SECTION_GLIDE) - 0.35 * uBackLayer;
     gWave = 1.05 * (1.0 - kick);
     gWaveOn = 2.0 * k0 * smoothstep(0.0, 0.30, kick) * smoothstep(1.0, 0.8, kick);
     gShine = (0.45 + 0.55 * clamp(uIntensity, 0.0, 2.0)) * (0.72 + 0.56 * k0);
     gGlint = hat;
-    gVault = glassEuler(vec3(0.05 * clock.x, 0.06 * clock.y + sec, 0.03 * clock.x));
+    gVault = glassEuler(vec3(0.05 * clock.x, 0.06 * clock.y + SND_SECTION_GLIDE, 0.03 * clock.x));
     gTurn = glassEuler(vec3(0.35 + 0.25 * sin(0.11 * clock.x), 0.16 * clock.x, 0.22 * sin(0.09 * clock.y)));
     gSpin = glassEuler(vec3(0.30 * clock.y, (0.2 + 0.9 * k2) * 0.5 * clock.y, 0.21 * clock.x));
     float high = mix(0.5, clamp(SND_PITCH_HEIGHT, 0.0, 1.0), clamp(SND_PITCH_CONFIDENCE, 0.0, 1.0));
 
     // The eye: round the stone, low and high, near and far; in the drop through a face and round the heart.
-    float way = 0.21 * clock.x + 1.7 * sec + 0.25 * clamp(uCamPos.x, -1.5, 1.5) + 0.4 * tight;
+    float way = 0.21 * clock.x + 1.7 * SND_SECTION_GLIDE + 0.25 * clamp(uCamPos.x, -1.5, 1.5) + 0.4 * tight;
     float lift = 0.12 + 0.46 * sin(0.33 * clock.x - 3.7) + 0.3 * tight;
     float narrow = clamp(uSceneView.x, 0.42, 1.0);
     float dist = mix(5.6, 2.15, k5) * mix(1.45, 1.0, smoothstep(0.42, 1.0, narrow)) * (1.0 + 0.26 * (1.0 - tight) * sin(1.1 * clock.x + 0.43)) * (1.0 - 0.36 * tight);

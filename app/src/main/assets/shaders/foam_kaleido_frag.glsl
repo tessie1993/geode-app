@@ -329,7 +329,6 @@ void main() {
     float phase = kaSat(SND_BAR_PHASE);
     float ease = smoothstep(0.0, 0.42, phase);
     float bars = SND_SECTION_BARS + ease;
-    float sec = floor(SND_SECTION_ID + 0.5);
     float on2 = state == 2.0 ? 1.0 : 0.0;
     float climb = on2 * bars;
     float c0 = on2 * kaSat(climb), c1 = on2 * kaSat(climb - 1.0), c2 = on2 * kaSat(climb - 2.0);
@@ -337,9 +336,9 @@ void main() {
     float swing = on2 * sin(KA_TAU * 0.2 * max(climb - 5.0, 0.0));
     float drop = state == 3.0 ? smoothstep(0.0, 0.32, SND_SECTION_BARS + phase) * (1.0 - smoothstep(12.0, 16.0, bars)) : 0.0;
     float verse = 1.0 - max(on2, drop);
-    float alt = 0.5 + 0.5 * cos(3.14159265 * sec);
+    float alt = 0.5 + 0.5 * cos(3.14159265 * SND_SECTION_GLIDE);
 
-    gHue = 0.86 + 0.9 * (k3 - 0.5) + 0.012 * mt + 0.10 * verse * sin(1.5708 * bars) + 0.17 * sec + 0.09 * (c1 + c3) + 0.30 * drop;
+    gHue = 0.86 + 0.9 * (k3 - 0.5) + 0.012 * mt + 0.10 * verse * sin(1.5708 * bars) + 0.17 * SND_SECTION_GLIDE + 0.09 * (c1 + c3) + 0.30 * drop;
     gTone = k3;
     kaMix();
     gFine = k1;
@@ -355,13 +354,13 @@ void main() {
     gNeedle = c4 * (1.0 - 0.5 * abs(swing)) + 0.35 * snare * k0 * verse;
     gThick = (0.026 + 0.050 * k4) * (1.0 + 0.7 * uFrontLayer) * (1.0 - 0.25 * drop);
     gFlare = (1.1 + 2.4 * k4 + 0.9 * bass) * (1.0 - 0.6 * c4) * (1.0 - 0.75 * drop);
-    gFoil = kaSat(0.25 + 1.2 * (k4 - 0.3) + 0.35 * sin(0.45 * mt + sec)) + 0.9 * snare * (0.3 + k0);
+    gFoil = kaSat(0.25 + 1.2 * (k4 - 0.3) + 0.35 * sin(0.45 * mt + SND_SECTION_GLIDE)) + 0.9 * snare * (0.3 + k0);
     gSwirl = 0.02 + 0.09 * k2 + 0.24 * k2 * k2 + 0.10 * mids * k0;
     gGlow = 2.4 * k0;
     gWring = 26.0 * (k2 + 0.3) * sin(0.31 * mt) + 30.0 * c1 + 16.0 * mids;
     gLamp = mix(0.20, 0.36, kaSat(SND_PITCH_HEIGHT)) * tall + 0.03 * sin(1.3 * bt) - 1.05 * drop;
     gLampR = 0.070 * (1.0 + 0.25 * bass + 0.5 * uFractal) * (1.0 + 0.5 * drop);
-    gLampA = kaSat(0.5 + 0.5 * sin(0.5 * mt + 2.0 * sec) + 0.5 * uMorph);
+    gLampA = kaSat(0.5 + 0.5 * sin(0.5 * mt + 2.0 * SND_SECTION_GLIDE) + 0.5 * uMorph);
 
     // The rose: a disc in the verse, a band as the build goes on, a half-plane past it.
     gModel = clamp(0.35 * (0.5 - 0.5 * cos(0.37 * mt + 1.0)) * verse + 1.0 * c1 + 0.8 * c3 + 1.2 * uMorph + 0.7 * drop + 0.5 * (1.0 - alt) * verse, 0.0, 2.0);
@@ -375,7 +374,7 @@ void main() {
     gBeads = 0.25 + 1.3 * hat;
 
     // The eye: round a ring of seven rooms, through the middle of every arch; in the drop over the heart of one.
-    float way = 0.235 * mt + 0.05 * bt + 0.5 * sec + 0.1 * (uCamTravel - uTime);
+    float way = 0.235 * mt + 0.05 * bt + 0.5 * SND_SECTION_GLIDE + 0.1 * (uCamTravel - uTime);
     float fell = smoothstep(0.0, 0.55, drop);
     float rad = mix(0.93 + 0.055 * cos(7.0 * way), 0.13 + 0.10 * sin(0.4 * mt), fell);
     vec3 eye = vec3(sinh(rad) * cos(way), sinh(rad) * sin(way), cosh(rad));

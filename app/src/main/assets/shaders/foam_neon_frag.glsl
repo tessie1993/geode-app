@@ -152,7 +152,7 @@ void main() {
     float drop = state == 3.0 ? smoothstep(0.0, 0.8, bars) * (1.0 - smoothstep(14.0, 18.0, bars)) : 0.0;
 
     gT = uSoundTimeSped.x * 0.6 + uSoundTimeSped.y * 0.6;
-    float tone = 0.8 * (k3 - 0.5) + 0.012 * gT + 0.21 * sec + 0.07 * climb;
+    float tone = 0.8 * (k3 - 0.5) + 0.012 * gT + 0.21 * SND_SECTION_GLIDE + 0.07 * climb;
     for (int i = 0; i < 12; i++) {
         float t = float(i) / 12.0 + tone;
         vec3 c = 0.5 + 0.5 * cos(FN_TAU * (vec3(0.0, 0.38, 0.62) + t));

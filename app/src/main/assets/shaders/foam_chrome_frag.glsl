@@ -206,7 +206,6 @@ void main() {
     float state = floor(SND_SECTION_STATE + 0.5);
     float phase = clamp(SND_BAR_PHASE, 0.0, 1.0);
     float bars = SND_SECTION_BARS + phase;
-    float sec = floor(SND_SECTION_ID + 0.5);
     float into = smoothstep(0.0, 0.42, phase);
     float climb = state == 2.0 ? SND_SECTION_BARS + into : (state == 3.0 ? 5.0 * (1.0 - smoothstep(0.0, 0.5, bars)) : 0.0);
     float drop = state == 3.0 ? smoothstep(0.0, 0.45, bars) * (1.0 - smoothstep(14.0, 18.0, bars)) : 0.0;
@@ -214,11 +213,11 @@ void main() {
     gT = uSoundTimeSped.x * 0.7 + uSoundTimeSped.y * 0.5;
     gFall = 0.55 * gT + (state == 3.0 ? 2.4 * (SND_SECTION_BARS + into) : 0.0);
     // P, gyroid, Diamond in turn.
-    float m = 0.21 * gT + 2.1 * sec + climb * 1.05 + 3.0 * neonForm();
+    float m = 0.21 * gT + 2.1 * SND_SECTION_GLIDE + climb * 1.05 + 3.0 * neonForm();
     vec3 mix_ = pow(0.5 + 0.5 * cos(m - vec3(0.0, 2.094, 4.189)), vec3(2.0));
     mix_ /= dot(mix_, vec3(1.0));
     gP = mix_.x; gG = mix_.y; gD = mix_.z;
-    gShear = 3.0 * sin(0.16 * gT + sec) + 6.5 * sin(1.1 * climb) + 5.0 * (k2 - 0.5) + 2.0 * neonChaos() * sin(0.5 * gT);
+    gShear = 3.0 * sin(0.16 * gT + SND_SECTION_GLIDE) + 6.5 * sin(1.1 * climb) + 5.0 * (k2 - 0.5) + 2.0 * neonChaos() * sin(0.5 * gT);
     gStir = 0.10 + 1.6 * k2 * k2 + 0.8 * neonFlow() + 0.4 * mids * k2 * 2.0;
     gReach = FC_N * mix(0.55, 1.0, min(2.0 * k5, 1.0)) * mix(1.0, 1.7, max(2.0 * k5 - 1.0, 0.0));
     gWall = 0.60 - 0.26 * (bass - 0.5) * pulse + 0.35 * (0.5 - k4) - 0.08 * drop;
@@ -230,14 +229,14 @@ void main() {
     gSlide = 0.4 * gT;
     gEngrave = 0.20 * k1 * k1 + 0.10 * neonChaos() + 0.09 * clamp(uFractal, 0.0, 1.0);
     gThird = 0.14 + 0.35 * clamp(uFractal, 0.0, 1.0) + 0.25 * max(k1 - 0.5, 0.0);
-    float tone = 0.7 * (k3 - 0.5) + 0.017 * gT + 0.17 * sec + 0.05 * climb;
+    float tone = 0.7 * (k3 - 0.5) + 0.017 * gT + 0.17 * SND_SECTION_GLIDE + 0.05 * climb;
     for (int i = 0; i < 12; i++) {
         float t = float(i) / 12.0 + tone;
         vec3 c = 0.5 + 0.5 * cos(FC_TAU * (vec3(0.02, 0.36, 0.62) + t));
         gInk[i] = neonPal(mix(c, c * c * 1.3, 0.6), t);
     }
     gPlane = vec2(cos(0.21 * gT + 0.6), sin(0.21 * gT + 0.6));
-    gMirror = 0.5 + 0.5 * sin(0.3 * gT + sec);
+    gMirror = 0.5 + 0.5 * sin(0.3 * gT + SND_SECTION_GLIDE);
 
     float yaw = (0.60 * sin(0.19 * gT) + 0.3 * clamp(uCamPos.x, -1.0, 1.0)) * (1.0 - 0.85 * drop);
     float tip = 0.75 + 0.45 * sin(0.23 * gT + 1.0);

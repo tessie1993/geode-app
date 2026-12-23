@@ -409,7 +409,7 @@ void main() {
     float reach = 2.0 * (gTerraIn.reach - 0.5);
     gNave = (2.0 + (reach > 0.0 ? 1.3 : 0.45) * reach - 0.35 * build + 0.55 * gFree - 0.9 * thick) * (1.0 + 0.04 * low);
     gHigh = 1.0 + (reach > 0.0 ? 0.9 : 0.35) * reach - 0.12 * build;
-    gHue = 0.21 * SND_SECTION_ID + 0.006 * t0 + 0.075 * way;
+    gHue = 0.21 * SND_SECTION_GLIDE + 0.006 * t0 + 0.075 * way;
     gSat = smoothstep(0.0, 0.52, gTerraIn.tone);
     gWild = 1.0 + 4.0 * max(2.0 * gTerraIn.tone - 1.0, 0.0);
     tintSetup();

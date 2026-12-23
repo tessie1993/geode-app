@@ -188,12 +188,11 @@ void main() {
     float into = smoothstep(0.0, 0.42, phase);
     float climb = SND_SECTION_BARS + into;
     float bars = SND_SECTION_BARS + phase;
-    float sec = floor(SND_SECTION_ID + 0.5);
     float open_ = state == 3.0 ? smoothstep(0.0, 0.45, bars) * (1.0 - smoothstep(12.0, 18.0, bars)) : 0.0;
     float held = state == 2.0 ? smoothstep(0.0, 1.0, climb) : (state == 3.0 ? 1.0 - smoothstep(0.0, 0.30, bars) : 0.0);
     if (state != 2.0) climb = 5.0;
 
-    float tone = 0.8 * (k3 - 0.5) + neonKeyTurn() + 0.65 + 0.21 * sec + 0.07 * held * climb + 0.25 * open_ + 0.10 * sin(uTime * FH_RATE(70));
+    float tone = 0.8 * (k3 - 0.5) + neonKeyTurn() + 0.65 + 0.21 * SND_SECTION_GLIDE + 0.07 * held * climb + 0.25 * open_ + 0.10 * sin(uTime * FH_RATE(70));
     for (int i = 0; i < FH_INKS; i++) {
         float t = float(i) / float(FH_INKS) + tone;
         vec3 c = 0.5 + 0.5 * cos(FH_TAU * (vec3(0.02, 0.36, 0.66) + t));

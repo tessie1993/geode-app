@@ -276,7 +276,7 @@ void main() {
     float held = state == 2.0 ? smoothstep(0.0, 1.0, climb) : (state == 3.0 ? 1.0 - smoothstep(0.0, 0.30, bars) : 0.0);
 
     if (state != 2.0) climb = 5.0;
-    float tone = 0.8 * (k3 - 0.5) + neonKeyTurn() + 0.13 * sec + 0.05 * held * climb + 0.10 * open_ + 0.09 * sin(uTime * FL_RATE(90));
+    float tone = 0.8 * (k3 - 0.5) + neonKeyTurn() + 0.13 * SND_SECTION_GLIDE + 0.05 * held * climb + 0.10 * open_ + 0.09 * sin(uTime * FL_RATE(90));
     for (int i = 0; i < FL_INKS; i++) {
         float t = float(i) / float(FL_INKS) + tone;
         vec3 c = 0.5 + 0.5 * cos(FL_TAU * (vec3(0.0, 0.36, 0.66) + t));
@@ -284,7 +284,7 @@ void main() {
     }
     gTide = uTime * FL_RATE(700) * 0.7 + 0.12 * uSoundTimeSped.y;
     gStir = 0.18 + 0.85 * k2 + 0.12 * mids + 0.3 * neonFlow();
-    gMirror = clamp(0.5 - 0.5 * cos(3.14159265 * sec) + open_, 0.0, 1.0);
+    gMirror = clamp(0.5 - 0.5 * cos(3.14159265 * SND_SECTION_GLIDE) + open_, 0.0, 1.0);
     gRing = 0.2 + 3.6 * (1.0 - kick);
     gRingOn = 2.4 * k0 * smoothstep(0.02, 0.35, kick);
     gLace = 2.0 * k1;

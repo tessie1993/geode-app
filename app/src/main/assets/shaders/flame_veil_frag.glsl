@@ -201,7 +201,7 @@ void main() {
     float drop = state == 3.0 ? smoothstep(0.0, 0.40, bars) * (1.0 - smoothstep(14.0, 20.0, bars)) : 0.0;
     float time = uTime * 0.9;
 
-    float tone = 0.8 * (k3 - 0.5) + 0.085 * walk + 0.19 * sec + 0.12 * drop;
+    float tone = 0.8 * (k3 - 0.5) + 0.085 * walk + 0.19 * SND_SECTION_GLIDE + 0.12 * drop;
     for (int i = 0; i < FV_INKS; i++) {
         float t = float(i) / float(FV_INKS) + tone;
         vec3 c = 0.5 + 0.5 * cos(FV_TAU * (vec3(0.95, 0.27, 0.55) + t));

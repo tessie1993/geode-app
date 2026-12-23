@@ -155,24 +155,23 @@ void main() {
     float phase = ghSat(SND_BAR_PHASE);
     float ease = smoothstep(0.0, 0.42, phase);
     float bars = SND_SECTION_BARS + ease;
-    float sec = floor(SND_SECTION_ID + 0.5);
     float on2 = state == 2.0 ? 1.0 : 0.0;
     float drop = state == 3.0 && SND_SECTION_BARS < 14.5 ? smoothstep(0.0, 0.35, SND_SECTION_BARS + phase) : 0.0;
     float turned = state == 3.0 && SND_SECTION_BARS < 14.5 ? 1.0 : 0.0;
     float verse = 1.0 - max(on2, turned);
     float step_ = mod(bars, 5.0);
 
-    gHue = 0.60 + 0.9 * (k3 - 0.5) + 0.010 * mt + 0.10 * verse * sin(1.5708 * bars) + 0.12 * on2 * bars + 0.21 * sec + 0.74 * turned;
+    gHue = 0.60 + 0.9 * (k3 - 0.5) + 0.010 * mt + 0.10 * verse * sin(1.5708 * bars) + 0.12 * on2 * bars + 0.21 * SND_SECTION_GLIDE + 0.74 * turned;
     ghMix();
 
     // The box: its scale is below minus one, so each room is the last one turned round; the further below, the more broken.
-    float fold = sin(1.2566 * bars + 0.9 * sec + 0.05 * mt);
+    float fold = sin(1.2566 * bars + 0.9 * SND_SECTION_GLIDE + 0.05 * mt);
     gScale = -1.62 - 0.22 * fold - 0.9 * (k4 - 0.5) - 0.40 * turned;
     gInner = clamp(0.25 + 0.14 * (0.4 + k0) * (bass - 0.4) + 0.06 * sin(0.17 * mt), 0.06, 0.8);
     gWall = 1.0 + 0.10 * sin(0.8 * bars + 1.0) + 0.06 * uSpawn;
     gFit = 0.85;
     float tw = 0.16 * sin(0.11 * mt + 1.5708 * bars * verse) + 0.45 * uMorph + 0.10 * k2;
-    float place = 1.5708 * bars * verse + 0.6 * sec;
+    float place = 1.5708 * bars * verse + 0.6 * SND_SECTION_GLIDE;
     // The slices lie across an axis of the box, now the one through its faces, now the one through its corners, and it
     // folds with a turn about the same axis: so every section is a rose, of four or of three and six.
     float corner = mix(smoothstep(-0.25, 0.25, sin(place + 0.9)), 1.0, max(on2, 0.0));

@@ -269,7 +269,6 @@ void main() {
     float into = smoothstep(0.0, 0.40, phase);
     float bars = SND_SECTION_BARS + phase;
     float walk = SND_BAR_COUNT + into;
-    float sec = floor(SND_SECTION_ID + 0.5);
     float climb = SND_SECTION_BARS + into;
     float held = state == 2.0 ? smoothstep(0.0, 0.40, bars) : (state == 3.0 && SND_SECTION_BARS < 0.5 ? 1.0 - smoothstep(0.0, 0.30, phase) : 0.0);
     if (state != 2.0) climb = 5.0;
@@ -277,7 +276,7 @@ void main() {
     float time = uTime * 0.9;
     gTime = time + 0.6 * uSoundTimeSped.y;
 
-    float tone = 0.8 * (k3 - 0.5) + 0.075 * walk + 0.17 * sec + 0.12 * drop;
+    float tone = 0.8 * (k3 - 0.5) + 0.075 * walk + 0.17 * SND_SECTION_GLIDE + 0.12 * drop;
     for (int i = 0; i < FO_INKS; i++) {
         float t = float(i) / float(FO_INKS) + tone;
         vec3 c = 0.5 + 0.5 * cos(FO_TAU * (vec3(0.10, 0.44, 0.72) + t));
@@ -291,7 +290,7 @@ void main() {
     rule = mix(rule, 4.6 + 1.6 * sin(1.5708 * bars), drop);
     rule = clamp(rule + 5.0 * (k1 - 0.5) + 2.0 * clamp(uFractal, 0.0, 1.0), 1.5, float(FO_TOP) - 0.5);
     // Three axes, six, or the golden six.
-    gAx = 1.618 - 0.62 * (0.5 + 0.5 * sin(0.45 * walk + 1.7 * sec + 2.0)) - 0.9 * neonForm() * (0.5 + 0.5 * sin(0.19 * time));
+    gAx = 1.618 - 0.62 * (0.5 + 0.5 * sin(0.45 * walk + 1.7 * SND_SECTION_GLIDE + 2.0)) - 0.9 * neonForm() * (0.5 + 0.5 * sin(0.19 * time));
     gAx = mix(gAx, 1.618, 0.8 * drop);
     gNorm = inversesqrt(1.0 + gAx * gAx);
     float wide = 0.9 + 1.4 * k1;

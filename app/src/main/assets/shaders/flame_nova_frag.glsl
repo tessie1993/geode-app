@@ -248,9 +248,8 @@ void main() {
     float drop = st == 3.0 ? smoothstep(0.0, 0.7, x) * (0.66 + 0.18 * sin(1.3 * S)) : 0.0;
     // The last knob brings the front in on us whatever the song does.
     drop = max(drop, smoothstep(0.0, 1.0, kSpace));
-    float sect = floor(SND_SECTION_ID + 0.5);
 
-    gHue = 0.012 * gT + 0.05 * sect - 0.02 * drop + 0.30 * kTone;
+    gHue = 0.012 * gT + 0.05 * SND_SECTION_GLIDE - 0.02 * drop + 0.30 * kTone;
     float arms = mix(4.4 + 0.8 * sin(0.21 * gT) + 2.4 * built, 5.4 + 1.3 * sin(1.7 * S), drop);
     gArms = clamp(arms + 1.6 * kReach, 2.4, 7.0);
     for (int i = 0; i < NV_ROOTS; i++) {

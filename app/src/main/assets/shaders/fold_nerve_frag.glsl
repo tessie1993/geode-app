@@ -216,7 +216,7 @@ void hear() {
     float bars = SND_SECTION_BARS + bar;
     if (state == 3.0 && SND_SECTION_BARS < 0.5) gClimb = 5.0 * (1.0 - smoothstep(0.0, 0.14, bar));
     gDrop = state == 3.0 ? smoothstep(0.0, 0.18, bars) * (1.0 - smoothstep(10.0, 16.0, bars)) : 0.0;
-    gTone = 0.9 * neonKnob(3) + 0.12 * floor(SND_SECTION_ID + 0.5) + 0.010 * gBars;
+    gTone = 0.9 * neonKnob(3) + 0.12 * SND_SECTION_GLIDE + 0.010 * gBars;
     for (int i = 0; i < NV_INKS; i++) {
         float t = float(i) / float(NV_INKS);
         vec3 own = clamp(vec3(0.55, 0.42, 0.52) + vec3(0.60, 0.42, 0.55) * cos(NV_TAU * (t + vec3(0.02, 0.30, 0.62))), 0.0, 1.0);
@@ -244,7 +244,7 @@ void main() {
     float c3 = clamp(gClimb - 3.0, 0.0, 1.0);
 
     // The node: one form melts into the next.
-    float g = 0.5 * gBars + 3.0 * neonForm() + 4.0 * uFormula + floor(SND_SECTION_ID + 0.5) + 2.0 * neonKnob(4);
+    float g = 0.5 * gBars + 3.0 * neonForm() + 4.0 * uFormula + SND_SECTION_GLIDE + 2.0 * neonKnob(4);
     int fa = int(mod(floor(g), 4.0));
     int fb = (fa + 1) % 4;
     float ff = smoothstep(0.0, 1.0, fract(g));

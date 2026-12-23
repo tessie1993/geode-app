@@ -201,7 +201,7 @@ void main() {
     float tight = 1.0 - exp(-0.40 * build);
     float drop = state == 3.0 ? (1.0 - smoothstep(15.0, 16.0, bars)) * smoothstep(0.0, 0.35, bars) : 0.0;
 
-    float tone = 0.30 + 0.8 * (k3 - 0.5) - 0.19 * sec - 0.050 * build - 0.46 * drop + 0.007 * clock.y + 0.12 * SND_CHORD_HUE;
+    float tone = 0.30 + 0.8 * (k3 - 0.5) - 0.19 * SND_SECTION_GLIDE - 0.050 * build - 0.46 * drop + 0.007 * clock.y + 0.12 * SND_CHORD_HUE;
     for (int i = 0; i < IC_INKS; i++) {
         float a = float(i) / float(IC_INKS);
         float t = tone + 0.15 * sin(GLASS_TAU * a) + (i >= 5 && i <= 7 ? 0.42 : 0.0);
@@ -224,7 +224,7 @@ void main() {
     // The eye: aslant over the caps, then above them, then between them.
     float high = mix(0.5, clamp(SND_PITCH_HEIGHT, 0.0, 1.0), clamp(SND_PITCH_CONFIDENCE, 0.0, 1.0));
     float narrow = clamp(uSceneView.x, 0.42, 1.0);
-    float way = 0.27 * clock.x + 1.3 * sec + 0.3 * clamp(uCamPos.x, -1.5, 1.5);
+    float way = 0.27 * clock.x + 1.3 * SND_SECTION_GLIDE + 0.3 * clamp(uCamPos.x, -1.5, 1.5);
     float lean = mix(0.88 + 0.32 * sin(0.8 * clock.x), 0.35, tight);
     float dist = mix(3.5, 2.7, 0.5 + 0.5 * sin(0.8 * clock.x + 0.8)) * mix(1.45, 1.0, smoothstep(0.42, 1.0, narrow)) * (1.0 - 0.10 * tight) * (1.0 - 0.22 * uCamDolly);
     vec3 roV = dist * vec3(sin(lean) * cos(way), sin(lean) * sin(way), cos(lean));

@@ -521,7 +521,7 @@ void main() {
     gKickAge = 1.0 - kick;
     gTiles = clamp(1.0 - 1.2 * abs(depth) + 0.6 * rise + 1.2 * gTerraIn.detail + 0.6 * max(2.0 * k2 - 1.0, 0.0), 0.0, 1.0);
     gFlip = clamp(SND_SNARE_TOGGLE, 0.0, 1.0);
-    gHue = SND_SECTION_ID * 0.2 + t0 * 0.004 + 0.7 * (k3 - 0.5) + (state == 2.0 ? 0.2 * stages : 0.0);
+    gHue = SND_SECTION_GLIDE * 0.2 + t0 * 0.004 + 0.7 * (k3 - 0.5) + (state == 2.0 ? 0.2 * stages : 0.0);
     gGold = 0.15 + 0.85 * clamp(sndLevel(SND_MID_ATT), 0.0, 1.2) * (0.4 + 1.2 * k0) + 0.4 * gSong.build;
     gJewel = k3;
     tintSetup();

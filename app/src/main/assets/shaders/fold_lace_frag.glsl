@@ -239,7 +239,7 @@ void hear() {
     float bars = SND_SECTION_BARS + bar;
     if (state == 3.0 && SND_SECTION_BARS < 0.5) gClimb = 5.0 * (1.0 - smoothstep(0.0, 0.14, bar));
     gDrop = state == 3.0 ? smoothstep(0.0, 0.16, bars) * (1.0 - smoothstep(10.0, 16.0, bars)) : 0.0;
-    gTone = 0.9 * neonKnob(3) + 0.11 * floor(SND_SECTION_ID + 0.5) + 0.012 * gBars;
+    gTone = 0.9 * neonKnob(3) + 0.11 * SND_SECTION_GLIDE + 0.012 * gBars;
 }
 
 void main() {
@@ -291,7 +291,7 @@ void main() {
     float open_ = 0.46 + 0.16 * sin(2.1 * id + 0.5 * gBars) - 0.16 * bass * gPulse + 0.95 * neonKnob(4);
     open_ = mix(mix(open_, 0.94, c0), 0.54 + 0.4 * neonKnob(4) + 0.17 * cos(2.6 * lr - 1.5708 * gBeats), gDrop);
     float w = clamp(open_, 0.12, 0.97);
-    float group = 0.045 * uSoundTimeSped.x + 0.31 * id + 0.6 * floor(SND_SECTION_ID + 0.5) + neonForm() + uFormula;
+    float group = 0.045 * uSoundTimeSped.x + 0.31 * id + 0.6 * SND_SECTION_GLIDE + neonForm() + uFormula;
     vec2 mu = groupAt(group, 0.02 + 0.10 * neonFlow());
     float s = M * mu.y / (LC_TAU * w) * exp2(-0.8 * uFrontLayer);
     float rush = 0.25 * gBeats + 0.5 * gBars * gDrop;

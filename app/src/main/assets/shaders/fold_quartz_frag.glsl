@@ -181,7 +181,7 @@ void hear() {
     float bars = SND_SECTION_BARS + bar;
     if (state == 3.0 && SND_SECTION_BARS < 0.5) gClimb = 5.0 * (1.0 - smoothstep(0.0, 0.14, bar));
     gDrop = state == 3.0 ? smoothstep(0.0, 0.18, bars) * (1.0 - smoothstep(10.0, 16.0, bars)) : 0.0;
-    gTone = 0.9 * neonKnob(3) + 0.12 * floor(SND_SECTION_ID + 0.5) + 0.010 * gBars;
+    gTone = 0.9 * neonKnob(3) + 0.12 * SND_SECTION_GLIDE + 0.010 * gBars;
     for (int i = 0; i < QZ_INKS; i++) {
         float t = float(i) / float(QZ_INKS);
         vec3 own = clamp(vec3(0.55, 0.42, 0.52) + vec3(0.60, 0.42, 0.55) * cos(QZ_TAU * (t + vec3(0.02, 0.30, 0.62))), 0.0, 1.0);
@@ -213,10 +213,9 @@ void main() {
     float c1 = clamp(gClimb - 1.0, 0.0, 1.0);
     float c2 = clamp(gClimb - 2.0, 0.0, 1.0);
     float c3 = clamp(gClimb - 3.0, 0.0, 1.0);
-    float sect = floor(SND_SECTION_ID + 0.5);
 
     // The habit: a bar takes it a step on, and it melts from one into the next.
-    float g = 0.5 * gBars + sect + 3.0 * neonForm() + 2.0 * uFormula;
+    float g = 0.5 * gBars + SND_SECTION_GLIDE + 3.0 * neonForm() + 2.0 * uFormula;
     int ha = int(mod(floor(g), 4.0));
     vec4 h = mix(habit(ha), habit((ha + 1) % 4), smoothstep(0.0, 1.0, fract(g)));
     gLong = h.xyz * (1.0 + vec3(0.16 * gKick, 0.22 * gSnare, 0.10 * neonSparkle()) * gPulse) * (1.0 + 0.18 * c1);

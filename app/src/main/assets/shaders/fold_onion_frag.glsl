@@ -171,7 +171,7 @@ void hear() {
     float bars = SND_SECTION_BARS + bar;
     if (state == 3.0 && SND_SECTION_BARS < 0.5) gClimb = 5.0 * (1.0 - smoothstep(0.0, 0.14, bar));
     gDrop = state == 3.0 ? smoothstep(0.0, 0.18, bars) * (1.0 - smoothstep(10.0, 16.0, bars)) : 0.0;
-    gTone = 0.9 * neonKnob(3) + 0.13 * floor(SND_SECTION_ID + 0.5) + 0.010 * gBars;
+    gTone = 0.9 * neonKnob(3) + 0.13 * SND_SECTION_GLIDE + 0.010 * gBars;
     for (int i = 0; i < ON_INKS; i++) {
         float t = float(i) / float(ON_INKS);
         vec3 own = clamp(vec3(0.55, 0.42, 0.52) + vec3(0.60, 0.42, 0.55) * cos(ON_TAU * (t + vec3(0.02, 0.30, 0.62))), 0.0, 1.0);

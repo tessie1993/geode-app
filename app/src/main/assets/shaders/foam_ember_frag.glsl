@@ -148,7 +148,7 @@ void main() {
     float narrow = clamp(uSceneView.x, 0.45, 1.0);
     vec3 rd = uCamBasis * vec3(uv, 1.3);
     vec2 z = 1.3 * rd.xy / max(rd.z, 0.3);
-    vec2 tilt = 0.20 * vec2(sin(0.23 * gT + sec), cos(0.19 * gT)) * (1.0 - 0.5 * drop);
+    vec2 tilt = 0.20 * vec2(sin(0.23 * gT + SND_SECTION_GLIDE), cos(0.19 * gT)) * (1.0 - 0.5 * drop);
     z /= max(1.0 + dot(z, tilt), 0.4);
     z = emRot(0.07 * gT) * z / mix(narrow, 1.0, 0.35) * exp2(1.5 * (0.5 - k5));
     float px = 2.2 / (uResolution.y * mix(narrow, 1.0, 0.35)) * exp2(1.5 * (0.5 - k5));
@@ -159,7 +159,7 @@ void main() {
     float wipe = eye - cover + 0.12 * sin(5.0 * atan(z.y, z.x) + 7.0 * eye);
     bool sun = drop > 0.0 && wipe < 0.0;
     float lens = 9.0, seam = 9.0, ringId = 0.0;
-    vec2 mid = 0.42 * vec2(sin(0.31 * gT), cos(0.27 * gT + sec));
+    vec2 mid = 0.42 * vec2(sin(0.31 * gT), cos(0.27 * gT + SND_SECTION_GLIDE));
     if (sun) {
         float many = 6.0 + 2.0 * mod(sec, 3.0);
         float sn = sin(0.5 * EM_TAU / many);

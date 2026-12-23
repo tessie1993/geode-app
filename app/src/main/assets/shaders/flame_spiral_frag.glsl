@@ -329,7 +329,6 @@ void main() {
     float into = smoothstep(0.0, 0.40, phase);
     float bars = SND_SECTION_BARS + phase;
     float walk = SND_BAR_COUNT + into;
-    float sec = floor(SND_SECTION_ID + 0.5);
     // The build, a stage to a bar; after the fifth the last two go on trading places.
     float climb = SND_SECTION_BARS + into;
     float held = state == 2.0 ? 1.0 : (state == 3.0 && SND_SECTION_BARS < 0.5 ? 1.0 - smoothstep(0.0, 0.30, phase) : 0.0);
@@ -344,7 +343,7 @@ void main() {
     float drop = state == 3.0 ? smoothstep(0.0, 0.42, bars) * (1.0 - smoothstep(14.0, 20.0, bars)) : 0.0;
     float time = uTime * 0.9;
 
-    float tone = 0.8 * (k3 - 0.5) + 0.045 * walk + 0.17 * sec + 0.10 * drop + 0.04 * sin(time * 0.21);
+    float tone = 0.8 * (k3 - 0.5) + 0.045 * walk + 0.17 * SND_SECTION_GLIDE + 0.10 * drop + 0.04 * sin(time * 0.21);
     for (int i = 0; i < FS_INKS; i++) {
         float t = float(i) / float(FS_INKS) + tone;
         vec3 c = 0.5 + 0.5 * cos(FS_TAU * (vec3(0.02, 0.36, 0.62) + t));

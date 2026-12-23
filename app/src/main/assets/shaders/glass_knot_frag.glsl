@@ -277,7 +277,7 @@ void main() {
     float tight = 1.0 - exp(-0.40 * build);
     float drop = state == 3.0 ? (1.0 - smoothstep(12.0, 18.0, bars)) * smoothstep(0.0, 0.35, bars) : 0.0;
 
-    float tone = 0.19 + 0.8 * (k3 - 0.5) + 0.19 * sec - 0.04 * build + 0.84 * drop + 0.007 * clock.y + 0.12 * SND_CHORD_HUE;
+    float tone = 0.19 + 0.8 * (k3 - 0.5) + 0.19 * SND_SECTION_GLIDE - 0.04 * build + 0.84 * drop + 0.007 * clock.y + 0.12 * SND_CHORD_HUE;
     for (int i = 0; i < KN_INKS; i++) {
         float a = float(i) / float(KN_INKS);
         float t = tone + 0.17 * sin(GLASS_TAU * a) + (i >= 5 && i <= 8 ? 0.72 : 0.0);
@@ -320,7 +320,7 @@ void main() {
     float over = 0.35 * sin(0.17 * clock.x) + 1.35 * smoothstep(0.45, 1.0, k5) ;
     over *= 1.0 - drop;
     gOver = glassRot(over);
-    float tip = 0.21 * clock.x + 1.3 * sec;
+    float tip = 0.21 * clock.x + 1.3 * SND_SECTION_GLIDE;
     gOver2 = glassRot(mix(tip, GLASS_PI * floor(tip / GLASS_PI + 0.5), drop));
 
     // The pages: how many, and how far turned.
@@ -331,7 +331,7 @@ void main() {
     // The eye.
     float high = mix(0.5, clamp(SND_PITCH_HEIGHT, 0.0, 1.0), clamp(SND_PITCH_CONFIDENCE, 0.0, 1.0));
     float narrow = clamp(uSceneView.x, 0.42, 1.0);
-    float way = 0.31 * clock.x + 1.1 * sec + 0.25 * clamp(uCamPos.x, -1.5, 1.5);
+    float way = 0.31 * clock.x + 1.1 * SND_SECTION_GLIDE + 0.25 * clamp(uCamPos.x, -1.5, 1.5);
     float lift = mix(0.75 + 0.55 * sin(0.37 * clock.x + 0.3), 1.45 + 0.09 * sin(0.7 * clock.x), drop);
     float dist = mix(6.9, 4.0, k5) * mix(1.40, 1.0, smoothstep(0.42, 1.0, narrow)) * (1.0 + 0.22 * (1.0 - tight) * sin(0.8 * clock.x + 0.8)) * (1.0 - 0.22 * tight * (1.0 - tight) + 0.08 * tight);
     dist = mix(dist, mix(5.2, 2.3, k5) * (1.0 - 0.30 * k0 * (bass - 0.45)), drop) * (1.0 - 0.22 * uCamDolly);

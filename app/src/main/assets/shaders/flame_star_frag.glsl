@@ -313,12 +313,11 @@ void main() {
     float into = smoothstep(0.0, 0.42, phase);
     float climb = SND_SECTION_BARS + into;
     float bars = SND_SECTION_BARS + phase;
-    float sec = floor(SND_SECTION_ID + 0.5);
     float open_ = state == 3.0 ? smoothstep(0.0, 0.45, bars) * (1.0 - smoothstep(12.0, 18.0, bars)) : 0.0;
     float held = state == 2.0 ? smoothstep(0.0, 1.0, climb) : (state == 3.0 ? 1.0 - smoothstep(0.0, 0.30, bars) : 0.0);
     if (state != 2.0) climb = 5.0;
 
-    float tone = 0.8 * (k3 - 0.5) + neonKeyTurn() + 0.17 * sec + 0.06 * held * climb + 0.30 * open_ + 0.10 * sin(uTime * FS_RATE(80));
+    float tone = 0.8 * (k3 - 0.5) + neonKeyTurn() + 0.17 * SND_SECTION_GLIDE + 0.06 * held * climb + 0.30 * open_ + 0.10 * sin(uTime * FS_RATE(80));
     for (int i = 0; i < FS_INKS; i++) {
         float t = float(i) / float(FS_INKS) + tone;
         vec3 c = 0.5 + 0.5 * cos(FS_TAU * (vec3(0.0, 0.34, 0.66) + t));
@@ -334,7 +333,7 @@ void main() {
     gWind = 0.16 * uSoundTimeSped.y * (0.3 + 1.4 * k2);
 
     // How far the stars have grown, in stars. Going up by one brings the next out of the heart.
-    float flow = 0.5 * (SND_BAR_COUNT + mix(phase, into, 0.6)) + 0.6 + sec + neonForm() + open_ * 0.35 * min(bars, 12.0);
+    float flow = 0.5 * (SND_BAR_COUNT + mix(phase, into, 0.6)) + 0.6 + SND_SECTION_GLIDE + neonForm() + open_ * 0.35 * min(bars, 12.0);
     float first = floor(flow), grown = flow - first;
     gRim = mix(2.05, 7.0, open_) * (1.0 - 0.10 * held * smoothstep(3.0, 4.0, climb));
     // Each fits in the one outside it, so sizes are found from the outermost in.

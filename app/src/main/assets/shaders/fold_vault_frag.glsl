@@ -409,7 +409,7 @@ void setup() {
     gWaveUp = gKick * gPulse;
 
     // The seed corner wanders in its cell.
-    float id = SND_SECTION_ID - 1.0 + smoothstep(0.0, 1.0, bars);
+    float id = SND_SECTION_GLIDE;
     float t1 = 0.62 * gStep + 2.6 * neonForm() + 0.9 * id;
     float sx = 0.27 + 0.20 * sin(t1);
     float sy = sx * (0.5 + 0.45 * sin(0.7 * t1 + 1.0));

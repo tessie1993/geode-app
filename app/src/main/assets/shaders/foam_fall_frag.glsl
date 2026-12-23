@@ -150,19 +150,18 @@ void main() {
     float state = floor(SND_SECTION_STATE + 0.5);
     float phase = clamp(SND_BAR_PHASE, 0.0, 1.0);
     float bars = SND_SECTION_BARS + phase;
-    float sec = floor(SND_SECTION_ID + 0.5);
     float into = smoothstep(0.0, 0.42, phase);
     float climb = state == 2.0 ? SND_SECTION_BARS + into : (state == 3.0 ? 5.0 * (1.0 - smoothstep(0.0, 0.5, bars)) : 0.0);
     float drop = state == 3.0 ? smoothstep(0.0, 0.8, bars) * (1.0 - smoothstep(14.0, 18.0, bars)) : 0.0;
 
     gT = uSoundTimeSped.x * 0.6 + uSoundTimeSped.y * 0.6;
-    float tone = 0.8 * (k3 - 0.5) + 0.012 * gT + 0.19 * sec;
+    float tone = 0.8 * (k3 - 0.5) + 0.012 * gT + 0.19 * SND_SECTION_GLIDE;
     for (int i = 0; i < 12; i++) {
         float t = float(i) / 12.0 + tone;
         vec3 c = 0.5 + 0.5 * cos(FL_TAU * (vec3(0.0, 0.35, 0.65) + t));
         gInk[i] = neonPal(mix(c, c * c * 1.3, 0.6), t);
     }
-    float m1 = sin(0.13 * gT + 1.7 * sec), m2 = sin(0.17 * gT + 2.0 + 0.9 * sec);
+    float m1 = sin(0.13 * gT + 1.7 * SND_SECTION_GLIDE), m2 = sin(0.17 * gT + 2.0 + 0.9 * SND_SECTION_GLIDE);
     gFall = -(0.16 * gT * (0.6 + 0.8 * k2) + (state >= 2.0 && state <= 3.0 ? SND_SECTION_BARS + into : 0.0));
     gOpen = 0.42 + 0.22 * (k5 - 0.5) + 0.05 * m1;
     vec3 ax = normalize(vec3(1.0, 0.30 + 0.17 * m2 + 0.45 * neonForm(), 0.16 + 0.14 * m1 + 0.10 * climb * (1.0 - drop)));
@@ -176,7 +175,7 @@ void main() {
     gWave = vec2(-5.0 + 7.0 * (1.0 - kick), 0.9 * pulse * smoothstep(0.02, 0.35, kick));
 
     // The eye stays one length from the bottom of the well; the well itself pours past it.
-    float yaw = 0.21 * gT + 2.0 * sec, pitch = 0.5 + 0.35 * sin(0.16 * gT);
+    float yaw = 0.21 * gT + 2.0 * SND_SECTION_GLIDE, pitch = 0.5 + 0.35 * sin(0.16 * gT);
     vec3 ro = vec3(cos(yaw) * cos(pitch), sin(pitch), sin(yaw) * cos(pitch)) * (1.0 - 0.30 * (bass - 0.6) * pulse);
     vec3 at = 0.25 * vec3(sin(0.3 * gT), cos(0.23 * gT), sin(0.19 * gT + 1.0));
     vec3 fw = normalize(at - ro);

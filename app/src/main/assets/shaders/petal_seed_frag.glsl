@@ -74,6 +74,7 @@ float gDigits;
 float gHead;
 float gWind;
 float gBud;
+float gTiny;       // how far the wreath is too small to see
 float gPx;
 float gWaveAt, gWaveOn;
 
@@ -105,6 +106,7 @@ float map(vec3 p, float away) {
     gKind = 0.0; gLevel = 0.0; gWire = 1e3; gOn = vec4(0.0); gId = 0.0; gOwn = j;
     // Far above the ground there is nothing to look for.
     if (bound > 1.15 * tall) return bound - tall;
+    gTiny = smoothstep(26.0, 12.0, scale / (gPx * away));
     vec3 q = p / scale;
     float rr = r / scale, way = mod(j, 2.0) < 0.5 ? 1.0 : -1.0;
     float th = atan(q.z, q.x) + SD_TAU * 0.1 * j + gWind * j + gTurn.w * way;
@@ -185,8 +187,11 @@ float map(vec3 p, float away) {
         scale *= gRho;
     }
     // The next wreath may be nearer than what we saw of this one.
+    best *= 0.78;
+    // Wreaths of a few pixels, at the very middle, melt into one smooth point.
+    best = mix(best, (bound - 0.10 * r) * 0.8, gTiny);
     float walls = min(out_ * exp(gShell * (j - gFlow)) - r, r - in_ * exp(gShell * (j - gFlow)));
-    return min(best * 0.78, max(walls, 0.0) + 0.045 * r);
+    return min(best, max(walls, 0.0) + max(0.045 * r, 3.0 * gPx * away));
 }
 
 /** The sky: the same numbers laid flat, ball in ball, stirred. x light on the rims, y how deep, z which. */
@@ -313,7 +318,7 @@ void main() {
     float t = 0.05, end = 12.0, used = 0.0, lost = 0.0;
     bool hit = false;
     vec3 p = ro, n = vec3(0.0);
-    float kind = 0.0, id = 0.0, own = 0.0, level = 0.0, wire = 0.0;
+    float tiny = 0.0, kind = 0.0, id = 0.0, own = 0.0, level = 0.0, wire = 0.0;
     vec4 on = vec4(0.0);
     int tap = 0;
     int most = int(clamp(uSteps * 0.8, 30.0, float(SD_STEPS)));
@@ -330,7 +335,7 @@ void main() {
         if (d < px * t * (0.7 + 0.02 * float(i))) {
             hit = true;
             p = at;
-            kind = gKind; id = gId; own = gOwn; level = gLevel; wire = gWire; on = gOn;
+            kind = gKind; tiny = gTiny; id = gId; own = gOwn; level = gLevel; wire = gWire; on = gOn;
             used = float(i);
             continue;
         }
@@ -342,7 +347,7 @@ void main() {
             if (lost >= 1.0) break;
             hit = true;
             p = at;
-            kind = gKind; id = gId; own = gOwn; level = gLevel; wire = gWire; on = gOn;
+            kind = gKind; tiny = gTiny; id = gId; own = gOwn; level = gLevel; wire = gWire; on = gOn;
             used = float(i);
         }
     }
@@ -423,6 +428,8 @@ void main() {
             col += ink(0.40) * smoothstep(0.016, 0.004, abs(abs(on.y - 0.62) - 0.155)) * fade * 0.25;
             gloss = 0.03 + 0.35 * fr;
         }
+        col = mix(col, ink(0.06) * (0.10 + 0.75 * lit), tiny);
+        gloss = mix(gloss, 0.12, tiny);
         ao = mix(1.0, ao, 0.8 + 0.2 * uShadow);
         col *= ao;
         col += (flow * 1.1 + mix(ink(0.05), vec3(1.0), 0.6) * lamp * 0.75) * gloss * ao;

@@ -11,396 +11,429 @@ out vec4 fragColor;
 //#include lib_camera
 //#include lib_palette
 //#include lib_scene_grade
-#define GLASS_ENVS (GLASS_ENV_BIT_FRACTAL | GLASS_ENV_BIT_DEEP)
+#define GLASS_ENVS (GLASS_ENV_BIT_FRACTAL)
 //#include lib_glass
 
-// Glass Caustic: a swim low over a sunlit sea floor. Rippled sand rolls away
-// in long dunes into a blue haze, and glass spheres lie half sunk in it, one
-// or none to every 8 x 8 patch. Across the sand crawls the caustic net of the
-// waves overhead in three wavelengths (glassCausticRGB): the lines re-knot and
-// split into thin rainbows where they fold. Each sphere throws its own
-// focused, dispersed spot on the sand away from the sun, with a soft shadow
-// round it, and shows the sea through it upside down, refracted with two
-// bounces. As in the flat style the floor is alive: the family's FRACTAL world
-// glows up through the sand in patches, like bioluminescence. Between eye and
-// floor slanting shafts fall from the surface (a few taps along the ray, more
-// at higher quality), and marine snow - real points in the water, three
-// shells deep - drifts past as you swim. Look up and the rippled surface
-// opens Snell's window onto the light; outside it, total internal reflection
-// shows the dim sea.
+// Glass Caustic: light folded until it stands by itself.
 //
-// ---- camera -----------------------------------------------------------------
+// Fractal family: the deltoid map z -> z^2 - 2 k conj(z) + c, the lens whose caustic is the three-cusped star, sent through
+// itself again and again: where each lens folds the light there is a sheet, and in the folds of the sheet, sheets.
 //
-// camFly: the eye rides the rig's path down +z, its view pitched down toward
-// the sand inside the rig's own frame (so yaw, roll and shake still turn it).
-// The eye is held between SC_EYE_LO, above the tallest sphere, and SC_EYE_HI,
-// under the surface, so the rig's wander never takes it into glass or air.
-// Every z term has a period dividing 1024: the dunes, the sand ripples, the
-// caustic waves (each wave's z wavenumber is a whole multiple of SC_KZ =
-// 2pi/1024), the sphere cells (128 along z), the shaft and glow noise lattices (1280
-// and 256 cells) and the snow lattice (1024). So the eye's z is rebased into 0..1024,
-// exactly and invisibly, and the rig's 8192 wrap never shows.
+// Light falls through water and where it folds over itself it burns. Here the folds are not lines on the sea floor, they
+// stand up: a tower of sheets of solid light from the floor to the surface, waisted to a point and spreading again (the
+// elliptic umbilic), three-cusped however it is cut, every sheet folded into smaller ones. Below lies the floor with its
+// net of light, above the skin of the water with the same net seen from beneath. On the drop the star unfolds: the map is
+// the shadow of an endless pavement of triangles, and the tower opens out into that, a hall of light without walls, its
+// pillars flaring into vaults and we going down the nave.
 //
 // ---- audio ------------------------------------------------------------------
 //
-//   kick         a surge: the swell lifts and the net stretches, eased;
-//   centroid     caustic sharpness: bright mixes cut fine bright lines;
-//   flatness     turbidity: noise thickens the haze and softens the net;
-
-//   pitch height the sun's height: shafts steepen as the melody climbs;
-//   hat          the marine snow and the spheres glitter;
-//   bass         the spheres' IOR, so their spots tighten on low notes;
-//   snare        folds the fractal glow harder (GlassLook.warp).
+//   bass     swells the lanterns of the tower; in the hall, the pillars
+//   kick     a ring of light runs up the sheets, and a wave out over the floor
+//   snare    strikes the lens: all folds shiver out of true and ring back
+//   mids     bend the lens, so the folds inside the folds change places
+//   hats     burn in the cusps
+//   notes    twelve heights of the tower, each lit by its own note
+//   treble   fine rays combed into the sheets
+//   build    a stage a bar: the tower is wrung, the lens is laid through itself once more, the waists rise and close, the
+//            sheets fan apart; and on round for as long as the build lasts
+//   drop     the star unfolds into the hall
+//   bars     every bar the eye takes a step round and the tower a turn
 //
-// ---- macros and knobs -------------------------------------------------------
+// ---- the six knobs ----------------------------------------------------------
 //
-// Speed scales the waves and the current. Complexity adds finer sand ripples.
-// Chaos stirs a cross-current and wobbles the glass. Energy scales every
-// reaction. Knobs, each read as an offset from 0.5 (exactly this picture
-// while Note & key reactions are off): k0 PULSE the kick's surge, k1 TEXTURE
-// the sand ripples, k2 FLOW the cross-current, k3 TONE the hue, k4 BUILD the
-// shafts, k5 SPACE how far you see (less haze).
+//   0 PULSE    Struck light   how hard kick, snare and bass strike the sheets
+//   1 TEXTURE  Folds          two bare sheets .. folds in the folds of the folds
+//   2 FLOW     Wringing       hanging straight .. wrung like a cloth
+//   3 TONE     Dispersion     one colour of light .. split through the whole rainbow
+//   4 BUILD    Lens bend      the pure star .. bent till it breaks into three-armed curls
+//   5 SPACE    Depth          far off, the whole tower .. in between the sheets
 //
-// ---- why the estimate is safe ----------------------------------------------
+// Complexity (uMorph) and Fractal lay the lens through itself again; Chaos (uWarp, uTurbulence) roughens the water; Energy
+// (uIntensity) scales the reactions; Spawn sets more swallowtails swimming, Front layer swells them, Back layer deepens the
+// net on floor and surface, Life sets small worlds of the same in the air. No clock runs without sound.
 //
-// The sand is a heightfield, y = SC_FLOOR + dune(xz), and the march steps the
-// vertical gap times SC_STEPK = 0.85 <= 1 / sqrt(1 + G^2), where G = 0.30
-// bounds |grad dune| (summed term by term in duneH's comment): a true lower
-// bound on the distance. The fine ripples are only in the normal, never the
-// field. A sphere is measured exactly, and only in its own cell; every
-// sphere stays 1.5 inside its cell (jitter 1.5, radius at most 1, half cell
-// 4), so any other cell's sphere is at least toEdge + 1.5 away, and above
-// SC_TOP no sphere reaches at all: the bound max(toEdge + 1.5, y - SC_TOP)
-// caps the step. The march starts on the plane SC_TOP, above every sphere
-// and dune, so rays that look up never march; a ray that runs out of Detail
-// before it lands takes the flat floor.
-//
-// ---- cost -------------------------------------------------------------------
-//
-// At most SC_MAX_STEPS steps of two sines and one sphere, breaking on uSteps.
-// Then one caustic wave sum, one fractal lookup on the sand or a two-bounce
-// sphere trace, 4 / 6 / 8 shaft taps and three snow shells.
+// The map and its caustic are public mathematics; the code is this file's own. Cost: at most 84 steps of at most 6 lenses.
 
-#define SC_MAX_STEPS 112
-#define SC_FAR 38.0
-#define SC_FLOOR -4.0
-/** Above every dune (0.47) and sphere top (0.47 + 1.3): nothing to march above it. */
-#define SC_TOP -2.2
-#define SC_EYE_LO -1.7
-#define SC_EYE_HI 2.6
-/** The water surface overhead. */
-#define SC_SURF 3.4
-/** 0.9 / sqrt(1 + 0.30^2), rounded down: the heightfield's step factor. */
-#define SC_STEPK 0.85
-/** 2pi / 1024: every z wavenumber is a whole multiple of it. */
-#define SC_KZ 0.0061359232
-#define SC_ZWRAP 1024.0
-/** Sphere cells: 8 world units, 128 of them along z before the hash repeats. */
-#define SC_CELL 8.0
-#define SC_ZCELLS 128.0
+#define CS_STEPS 84
+#define CS_TAILS 5
+#define CS_PI 3.14159265
 
-/** What the field holds at a point (lib_glass_field): the distance, the cell's ball (centre xyz, radius w; w <= 0: none) and the material (1 ball, 0 sand). */
-struct GlassHit {
-    float d;
-    vec4 ball;
-    float mat;
-};
+float gKick;
+float gSnare;
+float gHat;
+float gBass;
+float gMid;
+float gTreb;
+float gBars;
+float gClimb;
+float gDrop;
+float gPulse;
+float gHue;
+float gChaos;
+float gStirA;
+float gStirB;
+float gPx;
+float gRainbow;
 
-/**
- * Long dunes across the current, slowly swelling, plus shorter ridges.
- * |grad| bound: term one 0.35 * (0.21, 0.264 + 0.4 * 11 KZ) and term two
- * 0.12 * (0.8 * 1.3, 163 KZ), summed per axis: (0.199, 0.222), length 0.30.
- */
-float duneH(vec2 xz) {
-    float a = 0.35 * sin(xz.x * 0.21 + xz.y * (43.0 * SC_KZ) + 0.7) * (0.6 + 0.4 * sin(xz.y * (11.0 * SC_KZ)));
-    return a + 0.12 * sin(xz.y * (163.0 * SC_KZ) + 0.8 * sin(xz.x * 1.3));
-}
+float gPitch;      // lanterns up the tower
+float gRise;       // how far they have risen
+float gWide;       // how wide a lantern is
+float gWaist;      // and how narrow its waist
+float gTwist;
+float gSpin;
+float gOpen;       // how far the star has unfolded into the pavement
+float gHall;       // the pavement's size
+vec3 gLens;        // the lens: its strength, how that goes with height, at what rate
+vec4 gShift;       // what is added: how much, how it turns with height, its angle, its steady part
+float gLenses;     // how many times through
+vec4 gTail[CS_TAILS];   // the swallowtails: where, one over how large
+vec4 gTurn[CS_TAILS];   // how they are turned: yaw, and roll
+float gMany;
 
-/** The sphere in `cell`, if it has one: centre and radius (w = 0 when empty). */
-vec4 ballIn(vec2 cell) {
-    vec2 key = vec2(cell.x, mod(cell.y, SC_ZCELLS));
-    float h = glassHash(key + 0.37);
-    if (h < 0.42) return vec4(0.0);
-    vec2 j = glassHash2(key + vec2(17.0, 5.0));
-    float r = 0.45 + 0.55 * fract(h * 7.31);
-    vec2 c = (cell + 0.5) * SC_CELL + (j - 0.5) * 3.0;
-    // Half sunk: the centre 0.3 r above the sand under it.
-    return vec4(c.x, SC_FLOOR + duneH(c) + 0.3 * r, c.y, r);
-}
+// what the last map() found
+vec3 gN;
+vec2 gZ;
+float gSheet;      // which lens folded this
+float gNext;       // how far the next sheet is
 
-GlassHit glassMap(vec3 p) {
-    float dSand = (p.y - SC_FLOOR - duneH(p.xz)) * SC_STEPK;
-    vec2 cell = floor(p.xz / SC_CELL);
-    vec4 b = ballIn(cell);
-    float dBall = b.w > 0.0 ? length(p - b.xyz) - b.w : 1e5;
-    vec2 f = p.xz - (cell + 0.5) * SC_CELL;
-    vec2 af = abs(f);
-    float toEdge = 0.5 * SC_CELL - max(af.x, af.y);
-    float d = min(dSand, max(toEdge + 1.5, p.y - SC_TOP));
-    GlassHit h;
-    h.mat = dBall < d ? 1.0 : 0.0;
-    h.ball = b;
-    h.d = min(d, dBall);
-    return h;
-}
+vec3 gRamp[12];
 
-//#include lib_glass_field
-
-/**
- * The caustic waves: lib_glass's five golden-angle waves (glassWaves) with
- * each wavevector's z part rounded to a whole multiple of SC_KZ, so the net
- * repeats exactly over the z rebase. Phases take world xz; amplitudes and the
- * Hessian are in the lib's scaled space (world x 2.2), where glassCausticRGB's
- * focus depths were tuned. Returns the slope (for the surface normal).
- */
-vec2 seaWaves(vec2 xz, float t, float chop, out vec3 hess) {
-    vec2 g = vec2(0.0);
-    vec3 hs = vec3(0.0);
-    for (int i = 0; i < 5; i++) {
-        vec2 kw;
-        float k;
-        if (i == 0) { kw = vec2(1.8157, 202.0 * SC_KZ); k = 1.0; }
-        else if (i == 1) { kw = vec2(-3.1145, 72.0 * SC_KZ); k = 1.43; }
-        else if (i == 2) { kw = vec2(2.8551, -567.0 * SC_KZ); k = 2.0449; }
-        else if (i == 3) { kw = vec2(0.3479, 1047.0 * SC_KZ); k = 2.9242; }
-        else { kw = vec2(-6.572, -1049.0 * SC_KZ); k = 4.1816; }
-        vec2 kq = kw / 2.2;
-        float amp = chop * 0.32 / (k * k);
-        float ph = dot(kw, xz) + sqrt(k) * 1.6 * t + float(i) * 1.7;
-        float s = sin(ph);
-        g += amp * cos(ph) * kq;
-        hs -= amp * s * vec3(kq.x * kq.x, kq.y * kq.y, kq.x * kq.y);
+/** The palette once round, deepened: read from here, so that the palette itself is written out once. */
+void inkSetup() {
+    for (int i = min(int(uLife), 0); i < 12; i++) {
+        vec3 c = clamp(pal(gHue + gRainbow * (float(i) < 6.5 ? float(i) : float(i) - 12.0) / 12.0), 0.0, 1.0);
+        gRamp[i] = c * c * (1.15 - 0.15 * c) + 0.012;
     }
-    hess = hs;
-    return g;
 }
 
-/** Value noise, -1..1, whose lattice repeats every `period` cells along y: 1024 world units over the scale it is read at. */
-float seaNoise(vec2 p, float period) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    float y0 = mod(i.y, period);
-    float y1 = mod(i.y + 1.0, period);
-    float a = glassHash(vec2(i.x, y0));
-    float b = glassHash(vec2(i.x + 1.0, y0));
-    float c = glassHash(vec2(i.x, y1));
-    float d = glassHash(vec2(i.x + 1.0, y1));
-    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y) * 2.0 - 1.0;
+vec3 ink(float t) {
+    float x = fract(t) * 12.0;
+    int i = min(int(x), 11);
+    return mix(gRamp[i], gRamp[i == 11 ? 0 : i + 1], x - float(i));
 }
 
-/** Sand ripples for the normal only: long ones across the current, finer ones with Complexity and TEXTURE. */
-float ripH(vec2 sp, float fine) {
-    float r = sin(sp.y * (815.0 * SC_KZ) + 0.8 * sin(sp.x * 1.3)) * 0.5 + 0.5;
-    r += fine * (sin(sp.y * (2119.0 * SC_KZ) + sp.x * 3.0) * 0.5 + 0.5);
-    return r;
+vec2 mul(vec2 a, vec2 b) {
+    return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x);
+}
+
+/**
+ * How far p is from the nearest sheet. Place goes to a point z of the star, with how z changes along x, height and depth
+ * carried along through every step, so the way out of a sheet comes out exact and nothing has to be asked twice.
+ */
+float map(vec3 p) {
+    float ph = p.y * gPitch - gRise;
+    float a = gWide * (gWaist + (1.0 - gWaist) * (0.5 - 0.5 * cos(ph)));
+    float ah = gWide * (1.0 - gWaist) * 0.5 * sin(ph) * gPitch * (1.0 - gOpen);
+    a = mix(a, gHall, gOpen);
+    float s = 1.0 / a;
+    float at = gTwist * p.y + gSpin;
+    float c = cos(at) * s;
+    float n = sin(at) * s;
+    vec2 sway = 0.13 * (1.0 - gOpen) * vec2(sin(1.1 * p.y + 0.3 * gStirA), cos(0.9 * p.y - 0.23 * gStirA));
+    vec2 o = p.xz - sway;
+    vec2 q = vec2(c * o.x - n * o.y, n * o.x + c * o.y);
+    vec2 qx = vec2(c, n);
+    vec2 qz = vec2(-n, c);
+    vec2 qh = -ah * s * q + gTwist * vec2(-q.y, q.x);
+
+    // The star is the pavement's shadow: three waves at a third of a turn. Near a triangle's middle it is a plain copy.
+    vec2 z = vec2(0.0);
+    vec2 zx = z;
+    vec2 zh = z;
+    vec2 zz = z;
+    for (int j = min(int(uLife), 0); j < 3; j++) {
+        float f = float(j) * 2.0943951;
+        vec2 k = vec2(cos(f), sin(f));
+        float u = dot(k, q) * 0.6666667;
+        float cu = cos(u);
+        float su = sin(u);
+        z += mul(k, vec2((cu - 1.0) * gOpen, mix(u, su, gOpen)));
+        vec2 e = mul(k, vec2(-su * gOpen, mix(1.0, cu, gOpen))) * 0.6666667;
+        zx += e * dot(k, qx);
+        zh += e * dot(k, qh);
+        zz += e * dot(k, qz);
+    }
+
+    // The lens there: how strong, how it goes on changing with height.
+    float w = gLens.z * p.y + 0.21 * gStirA;
+    float lam = gLens.x + gLens.y * sin(w);
+    float lamh = gLens.y * cos(w) * gLens.z;
+    float hall = smoothstep(-1.1, 1.5, p.y);
+    lam = mix(lam, 0.34 + 2.5 * hall * hall, gOpen);
+    lamh = mix(lamh, 5.0 * hall * 0.4, gOpen);
+    float g = gShift.y * p.y + gShift.z;
+    vec2 add = gShift.x * vec2(cos(g), sin(g)) + vec2(gShift.w, 0.0);
+    vec2 addh = gShift.x * gShift.y * vec2(-sin(g), cos(g));
+
+    float best = 1e3;
+    gNext = 1e3;
+    gSheet = 0.0;
+    for (int i = min(int(uLife), 0); i < 6; i++) {
+        if (float(i) >= gLenses) break;
+        float m = max(length(z), 1e-4);
+        vec3 grad = vec3(dot(z, zx), dot(z, zh), dot(z, zz)) / m;
+        if (i == 0 && m > 4.6) {
+            best = (m - 4.3) / length(grad);
+            break;
+        }
+        if (m > 5.0) break;
+        // The lens folds the light where |z| is its strength.
+        grad.y -= lamh;
+        float l = max(length(grad), 1e-3);
+        float d = abs(m - lam) / l;
+        if (d < best) {
+            gNext = best;
+            best = d;
+            gN = grad / l;
+            gZ = z / m;
+            gSheet = float(i);
+        } else {
+            gNext = min(gNext, d);
+        }
+        // Through the lens.
+        zx = 2.0 * (mul(z, zx) - lam * vec2(zx.x, -zx.y));
+        zz = 2.0 * (mul(z, zz) - lam * vec2(zz.x, -zz.y));
+        zh = 2.0 * (mul(z, zh) - lam * vec2(zh.x, -zh.y) - lamh * vec2(z.x, -z.y)) + addh;
+        z = mul(z, z) - 2.0 * lam * vec2(z.x, -z.y) + add;
+    }
+    // The swallowtails: where x^4 + a x^2 + b x + c has two roots in one. Two cusps, and the sheet passing through itself.
+    for (int j = min(int(uLife), 0); j < CS_TAILS; j++) {
+        if (float(j) >= gMany) break;
+        vec4 e = gTurn[j];
+        vec3 l = p - gTail[j].xyz;
+        float big = 1.0 / gTail[j].w;
+        float r = length(l) * gTail[j].w;
+        if (r > 1.0) {
+            best = min(best, (r - 0.97) * big);
+            continue;
+        }
+        l.xz = vec2(e.x * l.x - e.y * l.z, e.y * l.x + e.x * l.z);
+        l.xy = vec2(e.z * l.x - e.w * l.y, e.w * l.x + e.z * l.y);
+        vec3 v = vec3(l.y * gTail[j].w * 1.30 - 0.75, l.x * gTail[j].w * 1.05, l.z * gTail[j].w * 0.60 + 0.03);
+        float aa = v.x * v.x;
+        float bb = v.y * v.y;
+        float disc = 16.0 * aa * aa * v.z - 4.0 * aa * v.x * bb - 128.0 * aa * v.z * v.z + 144.0 * v.x * bb * v.z - 27.0 * bb * bb + 256.0 * v.z * v.z * v.z;
+        vec3 u = vec3(64.0 * aa * v.x * v.z - 12.0 * aa * bb - 256.0 * v.x * v.z * v.z + 144.0 * bb * v.z,
+            v.y * (-8.0 * aa * v.x + 288.0 * v.x * v.z - 108.0 * bb),
+            16.0 * aa * aa - 256.0 * aa * v.z + 144.0 * v.x * bb + 768.0 * v.z * v.z);
+        u = vec3(u.y * 1.05, u.x * 1.30, u.z * 0.60);
+        float slope = length(u) + 1e-4;
+        float d = 0.8 * big * abs(disc) / sqrt(slope * slope + 2.5 * abs(disc));
+        if (d < best) {
+            gNext = 1.0;
+            best = d;
+            u /= slope;
+            u.xy = vec2(e.z * u.x + e.w * u.y, e.z * u.y - e.w * u.x);
+            u.xz = vec2(e.x * u.x + e.y * u.z, e.x * u.z - e.y * u.x);
+            gN = u;
+            // Which point of the curve it is: the double root itself.
+            gZ = vec2(r, 2.2 * v.y / (abs(v.x) + 0.35) + 1.3 * v.x);
+            gSheet = 8.0 + float(j);
+        }
+    }
+    return best;
+}
+
+/** The net of light on the floor and on the skin of the water: waves on waves, and where they focus. */
+vec3 net(vec2 x, float px, float far) {
+    vec3 hess = vec3(0.0);
+    float k = 1.25;
+    float g = 0.62 + 0.10 * gChaos + 0.25 * uBackLayer;
+    vec2 dir = vec2(0.8, 0.6);
+    for (int i = min(int(uLife), 0); i < 6; i++) {
+        float f = dot(dir, x) * k + (0.55 + 0.21 * float(i)) * gStirA * (i % 2 == 0 ? 1.0 : -1.0) + 2.4 * float(i);
+        float on = g * (1.0 - smoothstep(0.15, 0.6, px * k));
+        hess += on * sin(f) * vec3(dir.x * dir.x, dir.x * dir.y, dir.y * dir.y);
+        x += dir * on * cos(f) / k;
+        dir = mat2(-0.7374, 0.6755, -0.6755, -0.7374) * dir;
+        k *= 1.55;
+        g *= 0.90;
+    }
+    vec3 reach = 1.0 + vec3(-0.07, 0.0, 0.07) * (0.3 + 1.4 * gRainbow);
+    vec3 det = abs((1.0 + reach * hess.x) * (1.0 + reach * hess.z) - reach * reach * hess.y * hess.y);
+    vec3 lit = 0.055 / (0.035 + det * det + 0.12 * det);
+    vec3 c = ink(0.30 + 0.12 * hess.x + 0.10 * hess.z);
+    return c * (0.05 + 0.10 * (hess.x + hess.z + 1.0)) * far + lit * mix(vec3(0.6), 2.2 * ink(0.5 + 0.22 * hess.z - 0.1 * hess.x), 0.85) * far * 0.62;
 }
 
 void main() {
-    vec2 uv = view();
+    vec2 uv = growBirths2(view());
     glassSetup();
-    float t = glassTime();
-    GlassEar ear = glassListen();
-
     float k0 = gGlassIn.pulse;
     float k1 = gGlassIn.texture;
     float k2 = gGlassIn.flow;
     float k3 = gGlassIn.tone;
     float k4 = gGlassIn.build;
     float k5 = gGlassIn.space;
+    float en = min(glassEnergy(), 1.5);
+    gPulse = 2.0 * k0 * (0.4 + 1.2 * k0);
+    gKick = clamp(sndShaped(SND_KICK_ENV) * en, 0.0, 1.0);
+    gSnare = clamp(sndShaped(SND_SNARE_ENV) * en, 0.0, 1.0);
+    gHat = clamp(sndShaped(SND_HAT_ENV) * en, 0.0, 1.0);
+    gBass = clamp(sndLevel(SND_BASS_ATT) * en, 0.0, 1.3);
+    gMid = clamp(sndLevel(SND_MID_ATT) * en, 0.0, 1.3);
+    gTreb = clamp(sndLevel(SND_TREBLE_ATT) * en, 0.0, 1.2);
+    gChaos = min(glassChaos(), 2.0);
 
-    float hue = 0.05 * sin(t * 0.02) + 0.12 * uKeyStrength * sin(GLASS_TAU * uKeyHue) + 0.25 * (k3 - 0.5);
-    GlassLook lk = glassLook(GLASS_ENV_FRACTAL, hue, ear);
-    // The spheres look into the sea they lie in.
-    GlassLook lkSea = lk;
-    lkSea.env = GLASS_ENV_DEEP;
-    vec3 key = glassKeyDir(lk);
-    vec3 sunDir = normalize(vec3(key.x, max(key.y, 0.4), key.z));
+    float phase = clamp(SND_BAR_PHASE, 0.0, 1.0);
+    float ease = smoothstep(0.0, 0.42, phase);
+    float state = floor(SND_SECTION_STATE + 0.5);
+    float in_ = SND_SECTION_BARS + phase;
+    gBars = SND_BAR_COUNT + ease;
+    gClimb = state == 2.0 ? SND_SECTION_BARS + ease : state == 3.0 ? 5.0 * (1.0 - smoothstep(0.0, 0.6, in_)) : 0.0;
+    gDrop = state == 3.0 ? smoothstep(0.0, 0.75, in_) : state == 4.0 ? 1.0 - smoothstep(0.0, 2.0, in_) : 0.0;
+    float c1 = clamp(gClimb, 0.0, 1.0);
+    float c2 = clamp(gClimb - 1.0, 0.0, 1.0);
+    float c3 = clamp(gClimb - 2.0, 0.0, 1.0);
+    float c4 = clamp(gClimb - 3.0, 0.0, 1.0);
+    float more = max(gClimb - 4.0, 0.0);
 
-    // The rig's ray, pitched down toward the sand in the rig's own frame.
-    vec3 v = vec3(uv, uCamFocal);
-    float pitch = 0.34;
-    v.yz = mat2(cos(pitch), sin(pitch), -sin(pitch), cos(pitch)) * v.yz;
-    vec3 rd = normalize(uCamBasis * v);
-    vec3 ro = uCamPos;
-    // Exact, invisible rebase (see the header): far down the 8192 travel a
-    // highp z keeps ~0.001 of fraction, and the caustics would speckle.
-    ro.z = mod(ro.z, SC_ZWRAP);
-    ro.y = clamp(ro.y, SC_EYE_LO, SC_EYE_HI);
-    // Grow and layers (lib_grow): this eye of the style's own rides the way, measured from where it is;
-    // Life's births hang ahead of it in the rig's frame.
-    growSetup(ro, 3.0, false);
-    gGrowBasis = uCamBasis;
+    gStirA = uSoundTimeSped.x * 0.9 + 0.5 * uSoundTimeSped.y;
+    gStirB = uSoundTimeSped.y * 0.8 + 0.3 * uSoundTimeSped.z;
+    gHue = 0.012 * uSoundTimeSped.y + 0.07 * gBars + 0.23 * SND_SECTION_ID + 0.35 * gDrop;
+    gRainbow = mix(0.16, 1.0, min(1.25 * k3, 1.0)) + 0.10 * gDrop * k3;
+    inkSetup();
 
-    vec3 water = mix(vec3(0.03, 0.3, 0.42), pal(hue + 0.5), 0.35);
-    float haze = (0.07 + 0.1 * ear.frost) * (1.5 - k5);
-    vec3 fogCol = water * 0.12;
-    vec3 col = fogCol;
-    float tHit = SC_FAR;
+    // ---- the tower, the lens
+    gPitch = 2.35;
+    gRise = 0.30 * gStirA + 0.9 * gBars * k2 + 1.2 * c3 + 1.1 * more;
+    gWide = (0.40 + 0.05 * gBass * gPulse) * (1.0 + 0.25 * c4);
+    gWaist = mix(0.16, 0.05, c3);
+    float screw = 2.0 * k2;
+    gTwist = (0.55 * sin(0.8 * gBars + 0.6) + 1.25 * c1 + 0.8 * c4) * screw * (1.0 - gDrop) + 0.22 * gDrop * (k2 - 0.5);
+    gSpin = 0.35 * gBars + 0.07 * gStirB;
+    gOpen = gDrop;
+    gHall = 0.30 * (1.0 + 0.06 * gBass * gPulse);
+    float bend = k4 * (0.6 + 0.8 * k4);
+    gLens = vec3(1.0 + 0.10 * sin(0.9 * gBars), 0.24 * (0.5 + bend) + 0.12 * c4, 1.4);
+    gShift = vec4(0.62 * bend * (0.55 + 0.45 * sin(1.3 * gBars + 0.5) * (1.0 - 0.6 * k4) + 0.45 * k4 * k4) + 0.20 * gSnare * gPulse, 1.1 + 0.6 * c1, 0.5 * gBars + 0.35 * gStirB, 0.10 * gMid);
+    gShift.x *= 1.0 - 0.25 * gDrop;
+    gLenses = clamp(1.6 + 3.2 * k1 + 1.0 * glassComplexity() + 0.8 * clamp(uFractal, 0.0, 1.0) + 1.0 * c2 * (1.0 - c4) - 0.8 * gDrop, 1.5, uSteps < 70.0 ? 4.0 : 6.0);
 
-    float chop = 0.75 + 0.5 * ear.kick * (0.5 + k0) + 0.2 * clamp(ear.bass, 0.0, 1.2);
-    float sharp = mix(0.06, 0.014, ear.sharp) * (1.0 + 1.5 * ear.frost);
-    float ior = glassIor(1.45 + 0.15 * clamp(ear.bass, 0.0, 1.0));
-    vec2 drift = vec2(0.05 * t, 0.0);
-
-    if (rd.y < -0.001) {
-        float tm = max((ro.y - SC_TOP) / -rd.y, 0.0);
-        float hit = -1.0;
-        float mat = 0.0;
-        vec4 ball = vec4(0.0);
-        for (int i = 0; i < SC_MAX_STEPS; i++) {
-            // uSteps is the user's Detail; this loop's own bound is the constant.
-            if (float(i) >= uSteps) break;
-            if (tm > SC_FAR) break;
-            GlassHit at = glassField(ro + rd * tm);
-            float d = at.d;
-            if (d < glassEps(tm)) {
-                hit = tm;
-                mat = at.mat;
-                ball = at.ball;
-                break;
-            }
-            tm += d;
-        }
-        // Out of Detail before landing: the flat floor, where the ray meets it.
-        if (hit < 0.0) {
-            float tf = (ro.y - SC_FLOOR) / -rd.y;
-            if (tf < SC_FAR) hit = tf;
-        }
-
-        if (hit > 0.0 && mat > 0.5) {
-            tHit = hit;
-            vec3 p = ro + rd * hit;
-            vec3 n = glassWobble(normalize(p - ball.xyz), p, glassChaos());
-            float cosI = clamp(dot(n, -rd), 0.0, 1.0);
-            float fr = glassFresnel(cosI, ior);
-            vec3 tint = mix(vec3(1.0), water * 2.0, 0.3);
-            vec3 through = glassSphereTrace(p, n, rd, ball.xyz, ball.w, ior, glassSpread(0.02 + 0.03 * ear.sharp), tint, 0.4, glassBounces(), lkSea);
-            vec3 rr = reflect(rd, n);
-            col = through * (1.0 - fr) * 1.3 + glassEnv(rr, lkSea) * fr;
-            col += vec3(1.0, 0.97, 0.9) * 3.0 * pow(max(dot(rr, sunDir), 0.0), 180.0);
-            col += glassRim(cosI, hue, 1.0);
-            col += mix(water, vec3(1.0), 0.5) * pow(max(1.0 - cosI, 0.0), 3.0) * 0.4;
-            col += vec3(0.9, 0.97, 1.0) * glassGlint(p, 9.0, ear.hat) * (0.3 + fr);
-        } else if (hit > 0.0) {
-            tHit = hit;
-            vec3 fp = ro + rd * hit;
-            vec2 sp = fp.xz + drift;
-            // The normal: the dunes, then the ripples on them (bump only).
-            float e = 0.02 + 0.001 * hit;
-            float fine = (glassComplexity() * 0.4 + 0.1) * (0.5 + k1);
-            float rw = 0.025 * (0.5 + k1) * (1.0 - smoothstep(8.0, 24.0, hit));
-            float h0 = duneH(fp.xz) + rw * ripH(sp, fine);
-            float hx = duneH(fp.xz + vec2(e, 0.0)) + rw * ripH(sp + vec2(e, 0.0), fine);
-            float hz = duneH(fp.xz + vec2(0.0, e)) + rw * ripH(sp + vec2(0.0, e), fine);
-            vec3 n = normalize(vec3(h0 - hx, e, h0 - hz));
-            float rip = ripH(sp, fine);
-
-            // Sand: pale and grained, a few dark stones (cells 1.5 a unit: 1536 along z).
-            vec2 sc = sp * 1.5;
-            vec2 sci = floor(sc);
-            float stone = smoothstep(0.86, 0.9, glassHash(vec2(sci.x, mod(sci.y, 1536.0))) * (1.0 - length(fract(sc) - 0.5)));
-            vec3 sand = mix(vec3(0.75, 0.68, 0.52), pal(hue + 0.15), 0.2) * (0.55 + 0.25 * rip / (1.0 + fine));
-            sand = mix(sand, vec3(0.08, 0.07, 0.07), stone * 0.8);
-            float dif = 0.55 + 0.45 * max(dot(n, sunDir), 0.0);
-            sand *= dif;
-            // The sea floor is alive: the FRACTAL world glows through the sand in
-            // patches. Mirrored by sines so the lookup stays bounded and z-periodic.
-            vec2 fq = vec2(sin(sp.x * 0.31), sin(sp.y * (51.0 * SC_KZ))) * 1.4;
-            float patchy = smoothstep(-0.2, 0.7, seaNoise(sp * 0.25, 256.0));
-            sand = sand * 0.4 + glassFractal2(fq, lk, 0.0) * (0.5 + 1.1 * patchy);
-
-            // The net: waves at the point above, shifted toward the sun so it leans with the light.
-            vec3 hess;
-            float cur = glassChaos() * 0.3 + 0.2 * (k2 - 0.5);
-            vec2 curr = cur * vec2(sin(sp.y * (163.0 * SC_KZ) + t), cos(sp.x - t));
-            seaWaves(fp.xz + (sunDir.xz * 1.5 + curr) / 2.2, t * 0.9, chop, hess);
-            vec3 caus = glassCausticRGB(hess, 2.4, 0.03 + 0.04 * ear.sharp, sharp);
-            // Far lines are finer than a pixel: let them settle to their mean instead of shimmering.
-            caus = mix(caus, vec3(0.3), smoothstep(10.0, 30.0, hit));
-
-            // The sphere in this patch: its shadow and its focused spot, cast away from the sun.
-            vec4 b = ballIn(floor(fp.xz / SC_CELL));
-            float shadow = 1.0;
-            vec3 spot = vec3(0.0);
-            if (b.w > 0.0) {
-                float lift = b.y - (SC_FLOOR + duneH(b.xz));
-                vec2 fc = b.xz - sunDir.xz / sunDir.y * lift;
-                vec2 rel = fp.xz - fc + sunDir.xz * 0.8 * b.w;
-                float s2 = 1.0 / (b.w * b.w);
-                float r2 = dot(rel, rel) * s2;
-                vec2 dc = fp.xz - fc;
-                shadow = 1.0 - 0.6 * exp(-dot(dc, dc) * s2 * 0.8);
-                float k = (14.0 + 30.0 * (ior - 1.45)) * 0.49;
-                spot = vec3(exp(-r2 * k * 0.8), exp(-r2 * k), exp(-r2 * k * 1.25)) * 2.2;
-            }
-            vec3 sun = mix(vec3(1.0, 0.95, 0.8), water * 2.0, 0.25);
-            col = sand * (0.45 + 1.8 * caus * sun * shadow + spot * sun);
-        }
-    } else if (rd.y > 0.001) {
-        // The surface overhead: Snell's window onto the light, the dim sea mirrored outside it.
-        float ts = (SC_SURF - ro.y) / rd.y;
-        if (ts < SC_FAR) {
-            tHit = ts;
-            vec3 sp = ro + rd * ts;
-            vec3 hess;
-            vec2 g = seaWaves(sp.xz, t * 0.9, chop, hess);
-            vec3 nDown = -normalize(vec3(-g.x * 0.8, 1.0, -g.y * 0.8));
-            vec3 tr = refract(rd, nDown, 1.33);
-            if (dot(tr, tr) < 1e-6) {
-                col = water * 0.22 + glassEnv(reflect(rd, nDown), lkSea) * 0.15;
-            } else {
-                vec3 sky = mix(water, vec3(1.0), 0.6) * 0.9 + glassEnv(tr, lk) * 0.6;
-                sky += vec3(1.0, 0.96, 0.85) * 3.0 * pow(max(dot(tr, sunDir), 0.0), 60.0);
-                // The window's rim burns brightest, as the refracted horizon crowds into it.
-                float edge = 1.0 - clamp(dot(tr, vec3(0.0, 1.0, 0.0)), 0.0, 1.0);
-                col = sky * (0.7 + 0.8 * edge * edge);
-            }
-        }
+    // ---- the swallowtails
+    gMany = 2.0 + 3.0 * clamp(uSpawn, 0.0, 1.0);
+    for (int j = min(int(uLife), 0); j < CS_TAILS; j++) {
+        float f = float(j);
+        float a = 2.4 * f + 0.55 * gBars + 0.09 * gStirB;
+        float big = (0.74 + 0.18 * sin(1.7 * f + 0.8 * gBars) + 0.10 * gBass * gPulse) * (1.0 + 0.4 * uFrontLayer) * clamp(gMany - f, 0.05, 1.0);
+        vec3 c = vec3(sin(a) * 1.75, 0.55 * sin(1.3 * a + f), cos(a) * 1.75);
+        gTail[j] = vec4(c * mix(1.0, 0.75, gDrop), (1.0 + 0.5 * gDrop) / big);
+        float y = a * 0.7 + 0.4 * sin(0.21 * gStirA + f);
+        float b = 0.9 * sin(0.5 * a + 0.13 * gStirA) + 0.35 * gSnare * gPulse;
+        gTurn[j] = vec4(cos(y), sin(y), cos(b), sin(b));
     }
 
-    // The water between: absorption, then the shafts.
-    float fog = 1.0 - exp(-tHit * haze);
-    col = mix(col, fogCol, fog);
-    float q = glassQuality();
-    int taps = q < 0.3 ? 4 : (q < 0.6 ? 6 : 8);
-    float shafts = 0.0;
-    float span = min(tHit, 14.0);
-    float j = glassHash(uv * 400.0);
-    for (int i = 0; i < 8; i++) {
-        if (i >= taps) break;
-        float fi = (float(i) + j) / float(taps);
-        vec3 x = ro + rd * span * fi;
-        // Follow the sun's ray up to the surface: the shaft is the light that came through there.
-        vec2 s = x.xz - sunDir.xz / sunDir.y * (SC_SURF - x.y);
-        float sh = seaNoise(s * 1.25 + t * 0.15, 1280.0) * 0.5 + 0.5;
-        shafts += pow(sh, 4.0) * exp(-span * fi * 0.15);
-    }
-    col += mix(water, vec3(1.0), 0.4) * shafts / float(taps) * 0.9 * lk.glow * (0.5 + k4);
+    // ---- the eye
+    float narrow = min(uSceneView.x, 1.0);
+    float dist = (2.55 + 0.75 * sin(1.9 * gBars + 0.3) - 0.3 * c2) * exp2(1.5 * (0.5 - k5)) * (1.0 - 0.25 * uCamDolly);
+    dist /= mix(0.70, 1.0, smoothstep(0.45, 1.0, narrow));
+    float yaw = 0.42 * gBars + 0.05 * gStirB;
+    vec3 ro = vec3(sin(yaw), 0.0, -cos(yaw)) * dist;
+    ro.y = 0.75 * sin(1.1 * gBars + 0.9);
+    vec3 ta = vec3(0.35 * sin(2.1 * gBars) * cos(yaw), -0.35 * ro.y + 0.3 * sin(1.6 * gBars), 0.35 * sin(2.1 * gBars) * sin(yaw));
+    // In the hall: down the nave.
+    float go = 0.75 * in_ + 0.45 * ease;
+    float way = 0.5236;
+    vec3 nave = vec3(sin(way), 0.0, cos(way));
+    vec3 roH = nave * go * 1.4 + vec3(0.25 * sin(gBars), -0.25 + 0.30 * sin(1.2 * gBars), 0.25 * cos(gBars));
+    for (int j = min(int(uLife), 0); j < CS_TAILS; j++) gTail[j].xyz += (roH + nave * 3.6) * gDrop - normalize(ro) * vec3(1.0, 0.0, 1.0) * (0.9 - 0.9 * gDrop);
+    ro = mix(ro, roH, gDrop);
+    ta = mix(ta, roH + nave * 2.0 + vec3(nave.z, 0.0, -nave.x) * (0.85 + 0.45 * sin(0.9 * gBars)) + vec3(0.0, 0.25 + 0.4 * sin(0.7 * gBars), 0.0), gDrop);
+    vec3 fw = normalize(ta - ro);
+    vec3 rt = normalize(cross(vec3(0.0, 1.0, 0.0), fw));
+    vec3 up = cross(fw, rt);
+    float bank = 0.42 * sin(1.3 * gBars + 0.2) * (1.0 - 0.6 * gDrop);
+    vec3 r1 = cos(bank) * rt + sin(bank) * up;
+    up = cos(bank) * up - sin(bank) * rt;
+    rt = r1;
+    vec3 lens = uCamBasis * vec3(uv, uCamFocal * mix(1.0, 0.66, gDrop));
+    vec3 rd = normalize(rt * lens.x + up * lens.y + fw * lens.z);
+    float px = 2.0 / (uResolution.y * max(uCamFocal, 0.2));
 
-    // Marine snow: real specks in the water, gathered from three shells round
-    // the eye, each speck faded by how far it sits from its shell.
-    for (int l = 0; l < 3; l++) {
-        float dl = 1.3 + 1.4 * float(l);
-        if (dl > tHit) break;
-        vec3 sp = ro + rd * dl + vec3(0.0, t * 0.05, 0.0);
-        vec3 ci = floor(sp);
-        vec3 key3 = vec3(ci.x, ci.y, mod(ci.z, SC_ZWRAP));
-        float h = glassHash3(key3 + float(l) * 7.0);
-        if (h > 0.9) {
-            vec3 o = vec3(glassHash3(key3 + 3.1), glassHash3(key3 + 5.7), glassHash3(key3 + 9.3)) - 0.5;
-            vec3 c = ci + 0.5 + o * 0.7 - vec3(0.0, t * 0.05, 0.0);
-            vec3 w = c - ro;
-            float tc = dot(w, rd);
-            if (tc > 0.2) {
-                float dp = length(w - rd * tc) / (0.012 * tc);
-                float shell = exp(-(tc - dl) * (tc - dl) * 12.0);
-                float glit = 0.15 + 0.9 * ear.hat * step(0.6, fract(h * 17.0 + t));
-                col += vec3(0.85, 0.95, 1.0) * exp(-dp * dp) * shell * glit * 0.6;
-            }
+    // ---- floor and surface
+    float floorY = mix(-1.75, -1.10, gDrop);
+    float roofY = mix(1.95, 1.55, gDrop);
+    float end = ((rd.y < 0.0 ? floorY : roofY) - ro.y) / (abs(rd.y) < 1e-3 ? (rd.y < 0.0 ? -1e-3 : 1e-3) : rd.y);
+    float reach = min(end, mix(dist + 3.0, 15.0, gDrop));
+
+    // ---- through the sheets
+    vec3 col = vec3(0.0);
+    float thru = 1.0;
+    float t = max(dist - 2.9, 0.02) * (1.0 - gDrop) + 0.02 + 0.5 * gDrop;
+    float ringAt = mix(-2.0, 2.4, 1.0 - gKick);
+    float whole = floor(gLenses);
+    float glow = 0.0;
+    int hits = 0;
+    for (int i = min(int(uLife), 0); i < CS_STEPS; i++) {
+        if (t > reach || thru < 0.04 || hits > 13 || float(i) > uSteps) break;
+        vec3 x = ro + rd * t;
+        gPx = px * t;
+        float d = map(x);
+        float eps = 0.0010 + 0.6 * gPx;
+        if (d > eps) {
+            float s = min(d * 0.56, 0.4);
+            glow += thru * s * exp2(-d * 22.0);
+            t += max(s, eps);
+            continue;
         }
+        hits++;
+        float nd = abs(dot(gN, rd));
+        float graze = 1.0 - nd;
+        bool tail = gSheet > 7.0;
+        float an = tail ? 1.1 * gZ.y : atan(gZ.y, gZ.x);
+        float id = gSheet;
+        // The cusps of a sheet are where three times its angle comes round: there the light piles up.
+        float cusp = 0.5 + 0.5 * cos(3.0 * an);
+        cusp *= cusp;
+        cusp *= cusp;
+        float comb = 0.5 + 0.5 * cos(an * (tail ? 9.0 : 27.0) + 6.0 * sin(2.0 * x.y + an) + 0.5 * gStirB);
+        comb = comb * comb * comb * smoothstep(0.012, 0.003, gPx * exp2(min(id, 3.0)));
+        float seam = exp2(-gNext * 130.0 / (1.0 + 60.0 * gPx));
+        float key = mod(x.y * 5.0 + 60.0, 12.0);
+        float note = mix(sndChroma(floor(key)), sndChroma(mod(floor(key) + 1.0, 12.0)), smoothstep(0.2, 0.8, fract(key)));
+        float hue = 0.23 * (tail ? 2.0 * id : id) + 0.12 * sin(an + 0.7 * x.y) + 0.16 * x.y;
+        float g3 = graze * graze * graze;
+        vec3 c = ink(hue) * ((tail ? 0.06 : 0.045) + 0.16 * graze + 0.95 * g3 + (0.10 + 0.55 * gHat) * cusp);
+        c += ink(hue + 0.36) * seam * (0.16 + 0.75 * note);
+        c += ink(hue + 0.14) * comb * ((tail ? 0.12 : 0.05) + 0.25 * gTreb);
+        // On the broad sheets lies the net the waves would have thrown.
+        vec3 y = x * 3.1 + 0.8 * sin(x.yzx * 2.3 + 0.17 * gStirA);
+        y += 0.55 * sin(y.zxy * 2.1 - 0.13 * gStirB);
+        float web = abs(sin(y.x) + sin(y.y + 1.0) + sin(y.z + 2.0));
+        web = 0.045 / (0.045 + web * web) * (tail ? 1.0 : id < 0.5 ? 0.9 : 0.25);
+        c = c * (1.15 + 0.9 * web) + ink(hue + 0.42 + 0.1 * y.x) * web * (0.26 + 0.35 * gMid);
+        float ring = x.y - ringAt;
+        c += ink(hue + 0.5) * exp(-14.0 * ring * ring) * smoothstep(0.02, 0.35, gKick) * gPulse * (0.12 + 0.60 * graze);
+        float op = (tail ? 0.16 : 0.30) + 0.25 * web + 0.45 * g3 + 0.10 * cusp + 0.15 * seam;
+        // The last lens comes in slowly.
+        float part = tail ? 1.0 - smoothstep(0.55, 0.98, gZ.x) : id >= whole ? gLenses - whole : 1.0;
+        // In the hall no sheet hangs right before the eye.
+        part *= mix(tail ? smoothstep(0.9, 2.2, t) : 1.0, smoothstep(0.55, 1.3, t), gDrop);
+        float haze = exp(-0.012 * t * t);
+        col += thru * c * part * haze;
+        thru *= 1.0 - clamp(op, 0.0, 0.9) * part;
+        t += 2.6 * eps / max(nd, 0.25);
     }
+    // ---- and what they stand in
+    vec2 at = ro.xz + rd.xz * end;
+    float wash = length(at - ro.xz) - 7.0 * (1.0 - gKick);
+    wash = exp(-0.8 * wash * wash) * smoothstep(0.02, 0.35, gKick) * gPulse;
+    float far = exp(-0.030 * end * end * mix(1.0, 0.5, gDrop));
+    vec3 back = net(at * 1.3 + vec2(0.0, rd.y < 0.0 ? 0.0 : 5.0), px * end / max(abs(rd.y), 0.05) * 1.3, far) * (rd.y < 0.0 ? 1.0 : 0.7) * (1.0 + 0.8 * wash);
+    float level = exp(-26.0 * rd.y * rd.y);
+    // Shafts of light hang where neither is near: bundles of rays, each a bundle of finer ones.
+    float az = atan(rd.x, rd.z);
+    float hang = az + 0.10 * rd.y * sin(3.0 * az + 1.0);
+    float shaft = 0.5 + 0.5 * sin(hang * 5.0 + 0.11 * gStirA + 1.3 * sin(hang * 3.0 - 0.09 * gStirB));
+    float fine = 0.5 + 0.5 * sin(hang * 23.0 - 0.17 * gStirA + 2.0 * shaft);
+    float hair = 0.5 + 0.5 * sin(hang * 97.0 + 0.3 * gStirB + 3.0 * fine);
+    float rays = shaft * shaft * (0.35 + 0.65 * fine * fine * (0.4 + 1.2 * hair * hair * hair));
+    back += (ink(0.62 + 0.15 * rd.x) * (0.05 + 0.10 * level) + ink(0.40 + 0.25 * shaft + 0.2 * rd.y) * rays * (0.22 + 0.22 * gMid)) * (1.0 - 0.8 * far);
+    col += thru * back;
+    col += ink(0.08) * (1.0 - exp(-3.0 * glow)) * (1.0 - gDrop) * (0.07 + 0.13 * gBass * gPulse);
 
-    col *= 0.85 + 0.15 * (1.0 - smoothstep(0.4, 2.2, length(uv)));
-    fragColor = vec4(grade(glassTone(col)), 1.0);
+    col *= 0.86 + 0.14 * (1.0 - smoothstep(0.5, 2.1, length(uv)));
+    col = col * (1.55 - 0.25 * gDrop + 0.12 * col) / (1.0 + 0.46 * col);
+    fragColor = vec4(grade(col), 1.0);
 }

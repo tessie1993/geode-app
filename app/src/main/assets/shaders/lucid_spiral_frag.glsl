@@ -117,7 +117,11 @@ vec2 lsBuild(float j) {
     return mod(j, 2.0) < 0.5 ? vec2(-2.0, 6.0) : vec2(2.0, 5.0);
 }
 
-float lsRun(float f) { return mix(-4.6, 2.8, f); }
+float lsRun(float f) {
+    // Out of sight at both ends, and unhurried across the part that is seen.
+    float g = 2.0 * f - 1.0, g2 = g * g;
+    return -0.3 + g * (1.6 + 2.9 * g2 * g2);
+}
 
 /** Four steps from the floor at x = LS_A up (or down) to the next larger court at x = 1, each a slab with one edge. */
 float lsStairs(float x, float z, float f, out float at) {
@@ -160,7 +164,7 @@ float lsMap(vec3 p) {
     float hoopAt = gNextAt;
     if (gClimb > 0.001) {
         float j = floor(gClimb);
-        float at = lsRun(smoothstep(0.0, 0.75, gClimb - j));
+        float at = lsRun(gClimb - j);
         if (u < at) nm = lsBuild(j + 1.0);
         else if (j > 0.5) nm = lsBuild(j);
         hoop = abs(u - at);
@@ -324,8 +328,8 @@ void main() {
     gVault = mix(0.03, 0.10, k4);
     gSwim = 0.30 * k2 * k2 + 0.10 * neonFlow();
     gStorey = 0.9 * pulse * snare * snare * (3.0 - 2.0 * snare) + 0.8 * neonForm() + 0.5 * neonChaos() + 0.25 * sin(0.4 * clock.y);
-    gWaveAt = mix(1.9, -2.6, kick);
-    gWaveK = pulse * smoothstep(0.02, 0.35, kick);
+    gWaveAt = mix(1.9, -2.6, sqrt(kick));
+    gWaveK = pulse * smoothstep(0.02, 0.5, kick);
     gRail = 0.016 + 0.02 * clamp(uSpawn, 0.0, 1.0);
     gDeep = 2 + int(clamp(uFractal, 0.0, 1.0) + 0.5);
 

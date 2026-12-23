@@ -24,9 +24,8 @@ out vec4 fragColor;
 // Music: each of the nine triangles is a note of the scale and rises and lights its rim while that note sounds; the bass swells
 // the whole dome; the kick is a ring of light that runs down the terraces from the point in the middle to the petals; the snare
 // gives the triangles a turn against one another; the mids open the petals; the highs sharpen the rims. Each bar of the build
-// raises the terraces; at the drop we dive through its middle into
-// the next, which turns inside out into a deep well lit from its floor, and the whole plan is wound
-// round its middle, every straight rim a curved blade, the same turn at every size.
+// raises the terraces; at the drop we dive through the middle into the next plan, which sinks to a bowl while the same drawing
+// comes down over us as a vault, turned the other way, both wound into curved blades, with rings of petals between them.
 //
 // Morph turns the triangles, Formula bevels the terraces, Warp bends the plan, Turbulence makes it swim, Spawn opens the petals,
 // Fractal the small domes, Front layer the height, Back layer the light of the sky.

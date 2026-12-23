@@ -360,7 +360,7 @@ void main() {
     vec3 ez = vec3(sin(way), 0.0, cos(way));
     vec3 ey = vec3(0.0, cos(lean), 0.0) + ez * sin(lean);
     ez = ez * cos(lean) - vec3(0.0, sin(lean), 0.0);
-    float roll = 0.24 * gT - 0.4 * climb + 1.3 * drop;
+    float roll = 0.24 * gT - 0.4 * climb + 0.8 * drop;
     gPose = transpose(mat3(ex * cos(roll) + ez * sin(roll), ey, ez * cos(roll) - ex * sin(roll)));
     vec3 ta = vec3(0.7 * cos(way), 0.0, -0.7 * sin(way)) * (1.0 * sin(0.53 * gT + 0.6) * (1.0 - drop) + 1.0 * drop);
     gEye = ro;

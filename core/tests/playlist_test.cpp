@@ -1,5 +1,6 @@
 // Host-side checks for the playlist file reader (core/library/Playlist): M3U, PLS and XSPF, the names, the
 // durations and the DOCTYPE refusal, then the C ABI's wire text. Built and run by CI ("Native host tests").
+#include <chrono>
 #include <cstdio>
 #include <string>
 
@@ -71,6 +72,23 @@ void xspfReadsTracksAndDecodesText() {
     check(p.entries[0].title == "A <b> A" && p.entries[0].durationMs == 180000, "entities and ms");
     check(p.entries[0].baseName == "Caf\xC3\xA9.mp3", "the base name is percent-decoded");
     check(p.entries[1].location == "b.mp3" && p.entries[1].durationMs == kUnknownDuration, "prefixed tags, negative unknown");
+}
+
+// 4 MB of entities took a minute when each was replaced in place; in one pass it is a blink.
+void xspfDecodesATitleMadeOfEntities() {
+    std::string title;
+    const size_t count = 800'000;
+    for (size_t i = 0; i < count; ++i) title += "&amp;";
+    const auto began = std::chrono::steady_clock::now();
+    const Playlist p = parsePlaylist("x.xspf", "<playlist><trackList><track><location>a.mp3</location><title>" + title +
+                                                   "</title></track></trackList></playlist>");
+    const auto took = std::chrono::steady_clock::now() - began;
+    check(p.ok && p.entries.size() == 1 && p.entries[0].title == std::string(count, '&'), "every entity is decoded");
+    check(took < std::chrono::seconds(10), "in time that grows with the text, not with its square");
+    const Playlist twice = parsePlaylist("x.xspf",
+                                         "<playlist><trackList><track><location>a</location><title>&amp;lt;</title>"
+                                         "</track></trackList></playlist>");
+    check(twice.entries.size() == 1 && twice.entries[0].title == "&lt;", "a decoded & does not start another entity");
 }
 
 void xspfRefusesWhatCannotBeTrusted() {
@@ -177,6 +195,7 @@ int main() {
     m3uWithoutAHeaderOrNameUsesTheFileName();
     plsIsOrderedByItsNumbers();
     xspfReadsTracksAndDecodesText();
+    xspfDecodesATitleMadeOfEntities();
     xspfRefusesWhatCannotBeTrusted();
     unknownFilesAreUnreadable();
     contentBeatsTheExtension();

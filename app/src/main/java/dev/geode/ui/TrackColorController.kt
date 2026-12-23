@@ -9,6 +9,7 @@ import dev.geode.R
 import dev.geode.engine.bridge.VizNative
 import dev.geode.model.SceneParams
 import dev.geode.playback.MediaArtwork
+import dev.geode.util.setLocalSource
 import dev.geode.viz.ArtPalette
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -77,7 +78,7 @@ internal class TrackColorController(
             val retriever = MediaMetadataRetriever()
             val bytes =
                 try {
-                    retriever.setDataSource(application, uri)
+                    retriever.setLocalSource(application, uri)
                     retriever.embeddedPicture
                 } finally {
                     retriever.release()

@@ -5,6 +5,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
+#include "library/JsonRead.hpp"
 #include "util/Json.hpp"
 
 namespace geode::library {
@@ -202,7 +203,7 @@ LibraryRead readLibrary(std::string_view text) {
     LibraryRead r;
     if (isBlank(text)) return r;
     const std::string trimmed = trimKotlin(text);
-    const auto root = json::parseLeading(trimmed);
+    const auto root = json::parseLeading(trimmed, jsonread::kStoreLimits);
     const json::Value* array = nullptr;
     if (root && trimmed.front() == '[') {
         if (root->kind() == json::Value::Kind::Array) array = &*root;

@@ -19,8 +19,8 @@ import dev.geode.geodeContainer
 import dev.geode.ui.theme.LineIcon
 
 /**
- * The app's top-level screens. The four with a [tab] are the navigation bar's, in this order. The Player is home: the
- * mini player and Back open it. Settings opens from every screen's menu, and Back returns to that screen.
+ * The app's top-level screens. The four with a [tab] are the navigation bar's, in this order. The Player is home: its
+ * tab, the mini player and Back open it. Settings opens from every screen's menu, and Back returns to that screen.
  *
  * Each destination carries its own label and icon so the bar is built from this list rather
  * than from a parallel one, and a `when` over these has no `else`, so adding a screen is a
@@ -30,16 +30,24 @@ enum class GeodeDestination(
     @param:StringRes val labelRes: Int,
     internal val tab: LineIcon? = null,
 ) {
-    PLAYER(R.string.nav_player),
+    PLAYER(R.string.nav_player, LineIcon.PLAY),
     LIBRARY(R.string.nav_library, LineIcon.LIBRARY),
     VISUALS(R.string.nav_visuals, LineIcon.LOOKS),
-    SOUND(R.string.nav_sound, LineIcon.SOUND),
     STUDIO(R.string.nav_studio, LineIcon.STUDIO),
     SETTINGS(R.string.nav_settings),
 }
 
 /** The navigation bar's screens, in its order. */
 internal val GeodeTabs = GeodeDestination.entries.filter { it.tab != null }
+
+/** The pages of the Player side by side: the song, what comes after it, and how it sounds. */
+enum class PlayerPage(
+    @param:StringRes val labelRes: Int,
+) {
+    NOW(R.string.library_now_playing),
+    UP_NEXT(R.string.queue_up_next),
+    SOUND(R.string.nav_sound),
+}
 
 /**
  * The tabs of [GeodeDestination.STUDIO], in the order they show. Studio owns everything that makes
@@ -90,6 +98,9 @@ class GeodeAppState(
     var bootDone by mutableStateOf(bootDone)
 
     var studioSection by mutableStateOf(studioSection)
+
+    /** The Player's open page. Going to the Player always starts at the song. */
+    var playerPage by mutableStateOf(PlayerPage.NOW)
 
     /** Studio's Render page has a play button of its own on its preview. */
     val showsRender: Boolean get() = dest == GeodeDestination.STUDIO && studioSection == StudioSection.RENDER
@@ -151,6 +162,7 @@ class GeodeAppState(
         val from = if (fullScreen) GeodeDestination.VISUALS else dest
         fullScreen = false
         openedOverAScreen = false
+        if (destination == GeodeDestination.PLAYER) playerPage = PlayerPage.NOW
         route =
             when {
                 destination != GeodeDestination.SETTINGS -> routeTo(destination)
@@ -217,14 +229,23 @@ class GeodeAppState(
                 save = { state ->
                     // Full screen is not saved: a restore lands on Looks itself, where the options are.
                     val screens = if (state.fullScreen) routeTo(GeodeDestination.VISUALS) else state.route
-                    listOf(screens.joinToString(ROUTE_STEP) { it.name }, state.searching, state.bootDone, state.studioSection.name)
+                    listOf(
+                        screens.joinToString(ROUTE_STEP) { it.name },
+                        state.searching,
+                        state.bootDone,
+                        state.studioSection.name,
+                        state.playerPage.name,
+                    )
                 },
                 restore = {
                     GeodeAppState(
                         searching = it[1] as Boolean,
                         bootDone = it[2] as Boolean,
                         studioSection = StudioSection.fromName(it.getOrNull(3) as? String) ?: StudioSection.RENDER,
-                    ).apply { route = savedRoute(it[0] as String) }
+                    ).apply {
+                        route = savedRoute(it[0] as String)
+                        playerPage = PlayerPage.entries.firstOrNull { page -> page.name == it.getOrNull(4) } ?: PlayerPage.NOW
+                    }
                 },
             )
 
@@ -258,7 +279,7 @@ fun rememberGeodeAppState(): GeodeAppState {
             )
         }
     // "Where you left off" reopens the last screen shown, recorded each time it changes (the
-    // repository writes on IO); Sound and Settings are never one, so leaving the app there reopens the screen before it.
+    // repository writes on IO); Settings is never one, so leaving the app there reopens the screen before it.
     LaunchedEffect(state.dest) {
         val screen = state.dest.startScreen ?: return@LaunchedEffect
         behaviour.update { it.copy(lastScreen = screen) }
@@ -279,7 +300,7 @@ internal fun BehaviourPrefs.startDestination(): GeodeDestination =
         StartScreen.STUDIO -> GeodeDestination.STUDIO
     }
 
-/** This destination as a start screen; null for Sound and Settings, which the app never opens on. */
+/** This destination as a start screen; null for Settings, which the app never opens on. */
 internal val GeodeDestination.startScreen: StartScreen?
     get() =
         when (this) {
@@ -287,5 +308,5 @@ internal val GeodeDestination.startScreen: StartScreen?
             GeodeDestination.LIBRARY -> StartScreen.LIBRARY
             GeodeDestination.VISUALS -> StartScreen.VISUALS
             GeodeDestination.STUDIO -> StartScreen.STUDIO
-            GeodeDestination.SOUND, GeodeDestination.SETTINGS -> null
+            GeodeDestination.SETTINGS -> null
         }

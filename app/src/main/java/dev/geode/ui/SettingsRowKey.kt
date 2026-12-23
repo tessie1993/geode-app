@@ -64,9 +64,9 @@ enum class SettingsRowKey {
     TOUCH_SMEAR,
     TOUCH_TRANSFORM,
 
-    // Appearance: the accent and interface sounds, text colour and size, and the layout are blocks
-    START_SCREEN,
+    // Appearance: the theme with its accent and interface sounds, text colour and size, and the layout are blocks
     LOOK_THEME,
+    START_SCREEN,
     LOOK_TEXT,
     LOOK_LAYOUT,
 

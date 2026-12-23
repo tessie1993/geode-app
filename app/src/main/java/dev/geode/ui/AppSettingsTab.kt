@@ -128,7 +128,7 @@ enum class SettingsGroupKey(
     LOOK(
         R.string.settings_group_look,
         R.string.settings_group_look_summary,
-        listOf(SettingsRowKey.START_SCREEN, SettingsRowKey.LOOK_THEME),
+        listOf(SettingsRowKey.LOOK_THEME, SettingsRowKey.START_SCREEN),
         listOf(SettingsSectionKey.LOOK_TEXT, SettingsSectionKey.LOOK_LAYOUT),
     ),
     PERFORMANCE(

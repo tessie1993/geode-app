@@ -5,15 +5,14 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.dp
 
 /**
- * The design tokens of the app's one theme.
+ * The design tokens every theme of the app shares ([Skin] holds what differs).
  *
  * Every colour, spacing step, radius and duration the UI draws with comes from here, so the look
  * can be changed in one place and this file (with [GeodeTheme]) can move into a
  * `:core:designsystem` module without dragging screens along. Nothing in here touches `android.*`.
  *
- * The visual is the artwork and the only light in the room: dark grounds that take a trace of colour from
- * the visual ([GroundTint]), one accent taken from it ([VisualAccent]), panels and round controls of dark
- * metal lit from above ([litPanel], [metalDial]), and a condensed face for big headings and dense rows.
+ * The visual is the artwork: dark grounds with a trace of colour ([GroundTint]), one accent, the visual's
+ * ([VisualAccent]) or the theme's own, surfaces the theme draws ([Finish]), and a condensed face for dense rows.
  * Controls that float over the live visual are black glass ([GeodeGlass]). Dark only, by decision: no light
  * variant and no dynamic colour.
  */
@@ -77,24 +76,26 @@ object GeodeColors {
 internal class GroundTint private constructor(
     private val hue: Float,
     private val strength: Float,
+    /** Every step but the lightest is darker: an unlit pixel of an OLED screen is the ground. */
+    private val black: Boolean = false,
 ) {
     /** Behind the tab bar: a step below the ground. */
-    val deep = tone(0.55f, 0.05f)
+    val deep = tone(0.55f, if (black) 0f else 0.05f)
 
     /** The screen itself. */
-    val ground = tone(0.45f, 0.08f)
-    val raisedLow = tone(0.42f, 0.11f)
+    val ground = tone(0.45f, if (black) 0f else 0.08f)
+    val raisedLow = tone(0.42f, if (black) 0.045f else 0.11f)
 
     /** Rows, chips and the mini player. */
-    val raised = tone(0.40f, 0.15f)
-    val raisedHigh = tone(0.34f, 0.21f)
-    val line = tone(0.34f, 0.25f)
+    val raised = tone(0.40f, if (black) 0.09f else 0.15f)
+    val raisedHigh = tone(0.34f, if (black) 0.15f else 0.21f)
+    val line = tone(0.34f, if (black) 0.20f else 0.25f)
 
     /** Secondary text: light enough for 4.5:1 on the worst glass too ([GeodeGlass.WorstBackdrop]). */
     val quietText = tone(0.26f, 0.81f)
 
     /** The part of a song's line still to come, against [ground] and [raised]. */
-    val unplayed = tone(0.22f, 0.48f)
+    val unplayed = tone(0.22f, 0.53f)
 
     private fun tone(
         saturation: Float,
@@ -112,12 +113,25 @@ internal class GroundTint private constructor(
         /** A quiet accent (a grey visual) keeps at least this much of the tint. */
         private const val MIN_STRENGTH = 0.35f
 
-        fun from(accent: Color): GroundTint {
+        fun from(accent: Color): GroundTint = near(accent, 1f)
+
+        /** The grounds that belong to [accent], holding back its colour to [strength] of it. */
+        fun near(
+            accent: Color,
+            strength: Float,
+        ): GroundTint {
             val hsl = Hsl.of(accent)
             val own = hsl.hue.mod(360f)
             val hue = if (own in COOLEST..WARMEST) own else ((own + 180f + LEAN).mod(360f)).coerceIn(COOLEST, WARMEST)
-            return GroundTint(hue, (hsl.saturation / FULL_SATURATION).coerceIn(MIN_STRENGTH, 1f))
+            return GroundTint(hue, (hsl.saturation / FULL_SATURATION).coerceIn(MIN_STRENGTH, 1f) * strength)
         }
+
+        /** The grounds of a theme with a colour of its own, whatever the visual is. */
+        fun of(
+            hue: Float,
+            strength: Float,
+            black: Boolean = false,
+        ): GroundTint = GroundTint(hue, strength, black)
     }
 }
 

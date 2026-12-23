@@ -76,11 +76,11 @@ class GeodeAppStateTest {
 
     @Test
     fun settingsGoesBackToTheScreenItWasOpenedFrom() {
-        val state = GeodeAppState(dest = GeodeDestination.SOUND)
+        val state = GeodeAppState(dest = GeodeDestination.STUDIO)
         state.openSettings()
         state.openSettingsFolders()
         state.back()
-        assertEquals(GeodeDestination.SOUND, state.dest)
+        assertEquals(GeodeDestination.STUDIO, state.dest)
         state.back()
         assertEquals(GeodeDestination.PLAYER, state.dest)
     }
@@ -90,10 +90,10 @@ class GeodeAppStateTest {
         val state = GeodeAppState()
         assertEquals(listOf(GeodeDestination.PLAYER), state.route)
         state.navigateTo(GeodeDestination.LIBRARY)
-        state.navigateTo(GeodeDestination.SOUND)
-        assertEquals("a tab takes the other's place", listOf(GeodeDestination.PLAYER, GeodeDestination.SOUND), state.route)
+        state.navigateTo(GeodeDestination.STUDIO)
+        assertEquals("a tab takes the other's place", listOf(GeodeDestination.PLAYER, GeodeDestination.STUDIO), state.route)
         state.openFullScreen()
-        assertEquals(listOf(GeodeDestination.PLAYER, GeodeDestination.SOUND, GeodeDestination.VISUALS), state.route)
+        assertEquals(listOf(GeodeDestination.PLAYER, GeodeDestination.STUDIO, GeodeDestination.VISUALS), state.route)
         state.openSettings()
         assertEquals(listOf(GeodeDestination.PLAYER, GeodeDestination.VISUALS, GeodeDestination.SETTINGS), state.route)
         state.navigateTo(GeodeDestination.PLAYER)
@@ -113,17 +113,13 @@ class GeodeAppStateTest {
 
     @Test
     fun settingsStillGoesBackThereAfterARestore() {
-        val state = GeodeAppState(dest = GeodeDestination.SOUND)
+        val state = GeodeAppState(dest = GeodeDestination.STUDIO)
         state.openSettings()
-        val keepsAll =
-            object : SaverScope {
-                override fun canBeSaved(value: Any) = true
-            }
         val saved = with(GeodeAppState.Saver) { keepsAll.save(state) }
         val restored = checkNotNull(GeodeAppState.Saver.restore(checkNotNull(saved)))
         assertEquals(GeodeDestination.SETTINGS, restored.dest)
         restored.back()
-        assertEquals(GeodeDestination.SOUND, restored.dest)
+        assertEquals(GeodeDestination.STUDIO, restored.dest)
     }
 
     @Test
@@ -137,10 +133,35 @@ class GeodeAppStateTest {
     }
 
     @Test
-    fun theFourTabsAreLibraryLooksSoundAndStudio() {
+    fun goingToThePlayerStartsAtTheSongAndALookElsewhereKeepsItsPage() {
+        val state = GeodeAppState()
+        state.playerPage = PlayerPage.SOUND
+        state.openSettings()
+        state.back()
+        assertEquals("back from Settings is where it was left", PlayerPage.SOUND, state.playerPage)
+        state.navigateTo(GeodeDestination.LIBRARY)
+        state.navigateTo(GeodeDestination.PLAYER)
+        assertEquals(PlayerPage.NOW, state.playerPage)
+    }
+
+    @Test
+    fun theOpenPlayerPageIsKeptAcrossARestore() {
+        val state = GeodeAppState()
+        state.playerPage = PlayerPage.UP_NEXT
+        val saved = with(GeodeAppState.Saver) { keepsAll.save(state) }
+        assertEquals(PlayerPage.UP_NEXT, checkNotNull(GeodeAppState.Saver.restore(checkNotNull(saved))).playerPage)
+    }
+
+    @Test
+    fun theFourTabsAreThePlayerLibraryLooksAndStudio() {
         assertEquals(
-            listOf(GeodeDestination.LIBRARY, GeodeDestination.VISUALS, GeodeDestination.SOUND, GeodeDestination.STUDIO),
+            listOf(GeodeDestination.PLAYER, GeodeDestination.LIBRARY, GeodeDestination.VISUALS, GeodeDestination.STUDIO),
             GeodeTabs,
         )
     }
+
+    private val keepsAll =
+        object : SaverScope {
+            override fun canBeSaved(value: Any) = true
+        }
 }

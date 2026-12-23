@@ -4,7 +4,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,10 +21,7 @@ import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -58,7 +53,6 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -687,7 +681,6 @@ private fun SliderRow(
  * its touch area stays the slider's full width and row height. A thumb at 0 sits in the back-gesture
  * strip, so the slider is excluded from it (as Crystal's slider was).
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SlimSlider(
     value: Float,
@@ -696,18 +689,13 @@ private fun SlimSlider(
     steps: Int,
     modifier: Modifier = Modifier,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val colors = SliderDefaults.colors()
-    Slider(
+    LineSlider(
         value = value.coerceIn(valueRange),
         onValueChange = onValueChange,
         modifier = modifier.systemGestureExclusion(),
-        colors = colors,
-        interactionSource = interaction,
-        steps = steps,
-        thumb = { SliderDefaults.Thumb(interactionSource = interaction, colors = colors, thumbSize = SLIM_THUMB) },
-        track = { state -> SliderDefaults.Track(sliderState = state, modifier = Modifier.height(SLIM_TRACK), colors = colors) },
         valueRange = valueRange,
+        steps = steps,
+        slim = true,
     )
 }
 
@@ -764,8 +752,6 @@ private val TWO_COLUMN_WIDTH = 600.dp
 private val REACH_LABELS =
     listOf(R.string.visuals_qs_reach_look, R.string.visuals_qs_reach_shuffle, R.string.visuals_qs_reach_modulate)
 
-private val SLIM_TRACK = 6.dp
-private val SLIM_THUMB = DpSize(4.dp, 24.dp)
 private val VALUE_MIN_WIDTH = 40.dp
 private val MENU_VALUE_MAX_WIDTH = 160.dp
 private val CHECK_SLOT = 24.dp

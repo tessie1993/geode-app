@@ -61,10 +61,11 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import dev.geode.ui.theme.GeodeGlass
 import dev.geode.ui.theme.GeodeSpacing
+import dev.geode.ui.theme.LocalSkin
 import dev.geode.ui.theme.TABULAR_FIGURES
-import kotlin.math.cos
+import dev.geode.ui.theme.litBar
+import dev.geode.ui.theme.palette
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 /** One slider of the equalizer: its [value] between [min] and [max], as [valueText] says it over [name]; [spoken] is heard. */
 internal data class Fader(
@@ -89,6 +90,8 @@ internal fun FaderDesk(
     height: Dp = DESK_HEIGHT,
 ) {
     val cs = MaterialTheme.colorScheme
+    val finish = LocalSkin.current.finish
+    val palette = palette()
     Column(modifier.fillMaxWidth().alpha(if (enabled) 1f else GeodeGlass.DISABLED_CONTENT)) {
         FaderLabels(faders.map { it.valueText }, strong = true)
         Box(Modifier.fillMaxWidth().height(height)) {
@@ -110,7 +113,7 @@ internal fun FaderDesk(
                     curve.cubicTo(middle, a.y, middle, b.y, b.x, b.y)
                     b
                 }
-                drawPath(curve, cs.primary, style = Stroke(CURVE.toPx()))
+                drawPath(curve, finish.played(palette), style = Stroke(CURVE.toPx()))
             }
             Row(Modifier.fillMaxSize()) {
                 faders.forEachIndexed { i, fader ->
@@ -180,9 +183,9 @@ private fun FaderThumb(
             contentAlignment = Alignment.Center,
         ) {
             Box(
-                Modifier.size(THUMB_WIDTH, THUMB_HEIGHT).background(if (focused) cs.primary else cs.onBackground, RoundedCornerShape(4.dp)),
+                Modifier.size(THUMB_WIDTH, THUMB_HEIGHT).litBar(RoundedCornerShape(5.dp)),
                 contentAlignment = Alignment.Center,
-            ) { Box(Modifier.size(22.dp, 2.dp).background(cs.background)) }
+            ) { Box(Modifier.size(22.dp, if (focused) 4.dp else 2.dp).background(cs.background)) }
         }
     }
 }
@@ -202,6 +205,8 @@ internal fun RoundKnob(
     dial: Dp = KNOB_DIAL,
 ) {
     val cs = MaterialTheme.colorScheme
+    val finish = LocalSkin.current.finish
+    val palette = palette()
     val latest by rememberUpdatedState(fraction)
     val turn by rememberUpdatedState(onTurn)
     var focused by remember { mutableStateOf(false) }
@@ -231,12 +236,9 @@ internal fun RoundKnob(
             val stroke = Stroke(line, cap = StrokeCap.Round)
             val at = fraction.coerceIn(0f, 1f)
             drawArc(cs.outlineVariant, KNOB_START, KNOB_SWEEP, false, Offset(inset, inset), box, style = stroke)
-            if (at > 0f) drawArc(cs.primary, KNOB_START, KNOB_SWEEP * at, false, Offset(inset, inset), box, style = stroke)
+            if (at > 0f) drawArc(finish.played(palette), KNOB_START, KNOB_SWEEP * at, false, Offset(inset, inset), box, style = stroke)
             val face = box.width / 2f * KNOB_FACE
-            drawCircle(if (focused) cs.surfaceContainerHighest else cs.surfaceContainer, face)
-            val angle = Math.toRadians((KNOB_START + KNOB_SWEEP * at).toDouble())
-            val way = Offset(cos(angle).toFloat(), sin(angle).toFloat())
-            drawLine(cs.onBackground, center + way * (face * 0.52f), center + way * (face * 0.9f), KNOB_MARK.toPx(), StrokeCap.Round)
+            with(finish) { knob(palette, face, KNOB_START + KNOB_SWEEP * at, focused) }
         }
         Text(
             valueText,
@@ -305,7 +307,6 @@ private const val KEY_STEP = 0.05f
 private val KNOB_DIAL = 120.dp
 private val KNOB_ARC = 6.dp
 private val KNOB_EDGE = 6.dp
-private val KNOB_MARK = 4.dp
 private val KNOB_TRAVEL = 220.dp
 private const val KNOB_START = 135f
 private const val KNOB_SWEEP = 270f

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,11 +25,9 @@ import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,7 +50,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.R
 import dev.geode.audio.CaptureEnd
 import dev.geode.geodeContainer
-import dev.geode.model.QueueUiState
 import dev.geode.model.TourSpot
 import dev.geode.pro.ProFeature
 import dev.geode.ui.cast.CastButton
@@ -68,7 +64,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * The Player: the live visual with the song under it ([PlayerFace] draws it). This reads the app's state for it and
- * holds what opens over it, the queue and the menu. [stage] marks where the shell lays the live visual.
+ * holds its other pages and the menu. [stage] marks where the shell lays the live visual.
  */
 @Composable
 internal fun PlayerScreen(
@@ -79,6 +75,8 @@ internal fun PlayerScreen(
     onOpenSettings: () -> Unit,
     // Null where the library is already on screen beside the Player: the button would go nowhere.
     onOpenLibrary: (() -> Unit)?,
+    page: PlayerPage,
+    onPage: (PlayerPage) -> Unit,
     showTimeLeft: Boolean = false,
     showAbLoop: Boolean = true,
 ) {
@@ -101,8 +99,6 @@ internal fun PlayerScreen(
     val directorStatus = rememberDirectorStatus(viewModel)
     // Derived: only a change of scene recomposes, not every parameter tick.
     val sceneId by remember { derivedStateOf { viz.value.sceneId } }
-    // The whole queue: reorder, remove, save as a playlist.
-    var queueSheet by rememberSaveable { mutableStateOf(false) }
     // The mic is a layer over playback: with a track loaded the screen stays the track's.
     val roomOnly = mic.active && !state.hasMedia && !external.active
     val hasSource = external.active || roomOnly || state.hasMedia
@@ -133,18 +129,31 @@ internal fun PlayerScreen(
                 onPlayPause = viewModel::togglePlayPause,
                 onNext = viewModel::next,
                 onRepeat = viewModel::cycleRepeatMode,
-                onQueue = { queueSheet = true },
                 onRandomLook = { visuals.randomizeEverything(basicsOnly = basicsOnly()) },
                 onRecord = { if (recording) studio.stopRecording() else studio.startRecording() },
                 onDirector = director::setEnabled,
             )
         }
+    CloseOnBack(enabled = page != PlayerPage.NOW) { onPage(PlayerPage.NOW) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         PlayerFace(
             state = face,
             positionMs = { position.value },
             actions = actions,
             stage = stage.tourTarget(TourSpot.PLAYER_VISUAL),
+            page = page,
+            onPage = onPage,
+            upNext = {
+                QueuePanel(
+                    queue = queue,
+                    favourites = favourites,
+                    onPlayIndex = viewModel::playQueueIndex,
+                    onMoveUp = { viewModel.moveQueueItem(it, it - 1) },
+                    onRemove = viewModel::removeQueueItem,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            },
+            sound = { SoundPage() },
             director = { directorStatus.value },
             // Beside each other where both get a usable half: a tablet, a phone on its side.
             wide = maxWidth > maxHeight && maxWidth >= WIDE_MIN_WIDTH,
@@ -165,9 +174,6 @@ internal fun PlayerScreen(
                     else -> null
                 },
         )
-    }
-    if (queueSheet) {
-        QueueSheet(viewModel, queue, favourites, onDismiss = { queueSheet = false })
     }
 }
 
@@ -438,27 +444,6 @@ internal fun MenuLine(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun QueueSheet(
-    viewModel: PlayerViewModel,
-    queue: QueueUiState,
-    favourites: Set<String>,
-    onDismiss: () -> Unit,
-) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        QueuePanel(
-            queue = queue,
-            favourites = favourites,
-            onPlayIndex = viewModel::playQueueIndex,
-            onMoveUp = { viewModel.moveQueueItem(it, it - 1) },
-            onRemove = viewModel::removeQueueItem,
-            modifier = Modifier.fillMaxWidth().fillMaxHeight(QUEUE_SHEET_HEIGHT),
-        )
-    }
-}
-
-private const val QUEUE_SHEET_HEIGHT = 0.85f
 private const val SLEEP_MINUTES = 30
 
 /** The least width that gives the visual and the song two usable halves side by side. */

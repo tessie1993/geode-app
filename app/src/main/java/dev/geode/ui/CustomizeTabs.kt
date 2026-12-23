@@ -1,6 +1,7 @@
 package dev.geode.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +25,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -160,6 +160,8 @@ internal fun ProGated(
             Modifier
                 .matchParentSize()
                 .clickable(onClickLabel = unlockLabel, role = Role.Button, onClick = lock.onLocked)
+                // A sideways drag here is one on the slider under it, which cannot move: it does not turn the page.
+                .pointerInput(Unit) { detectHorizontalDragGestures { change, _ -> change.consume() } }
                 .semantics {
                     contentDescription = lockedLabel
                     if (value != null) stateDescription = value
@@ -552,7 +554,7 @@ internal fun LabeledSlider(
             Text(shown, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (!locked) RowMenu(name, label, reset, onModulate = modulate, onAddToKnob = knobSlot?.let { slot -> slot::open })
         }
-        Slider(
+        LineSlider(
             value = value,
             onValueChange = { v ->
                 if (locked && before == null) {
@@ -676,7 +678,7 @@ internal fun LabeledIntSlider(
     ProGated(label, display, "$value") {
         Column(Modifier.padding(vertical = GeodeSpacing.XXS)) {
             ControlLabelRow(panelFormat("customize_label_value", display, "$value"), label)
-            Slider(
+            LineSlider(
                 value = value.toFloat(),
                 onValueChange = { onChange(ParamsNative.sliderIntValue(it, range.first, range.last)) },
                 valueRange = range.first.toFloat()..range.last.toFloat(),

@@ -653,6 +653,14 @@
     <string name="export_error_extend_too_big">%1$.1f h at this quality would come to about %2$.1f GB, past the %3$.0f GB an MP4 written on Android can address. Render the loop at about %4$.1f Mbps (a smaller size or lower quality) or make the video shorter.</string>
 
     <!-- Settings: Look tab. -->
+    <string name="look_theme">Theme</string>
+    <string name="look_theme_own_colour">This theme has its own accent color.</string>
+    <string name="theme_geode">Geode</string>
+    <string name="theme_hifi">Hi-Fi</string>
+    <string name="theme_glass">Glass</string>
+    <string name="theme_vivid">Vivid</string>
+    <string name="theme_luminous_black">Luminous Black</string>
+    <string name="theme_calm">Calm</string>
     <string name="look_accent_intensity">"Accent intensity  %1$d%%"</string>
     <string name="look_ui_sounds">Interface sounds</string>
     <string name="look_ui_sounds_hint">Soft taps on buttons and tabs. Follows the system touch-sounds setting.</string>
@@ -921,7 +929,7 @@
     <string name="settings_group_gestures">Gestures &amp; controls</string>
     <string name="settings_group_gestures_summary">What each gesture on the visual does, touch</string>
     <string name="settings_group_look">Appearance</string>
-    <string name="settings_group_look_summary">Where the app opens, accent, sounds, text, layout</string>
+    <string name="settings_group_look_summary">Theme, accent, where the app opens, sounds, text, layout</string>
     <string name="settings_group_performance">Performance</string>
     <string name="settings_group_performance_summary">Quality for the screen</string>
     <string name="settings_group_library">Library</string>

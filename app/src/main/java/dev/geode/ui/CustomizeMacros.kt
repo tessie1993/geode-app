@@ -73,6 +73,8 @@ import dev.geode.model.KnobSize
 import dev.geode.ui.theme.GeodeColors
 import dev.geode.ui.theme.GeodeSpacing
 import dev.geode.ui.theme.LocalReducedMotion
+import dev.geode.ui.theme.LocalSkin
+import dev.geode.ui.theme.palette
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -274,7 +276,8 @@ private fun MacroKnobDial(
     // A full sweep, -1 to 1, is two of these: a comfortable thumb travel.
     val unitPx = with(LocalDensity.current) { KNOB_DRAG_PER_UNIT.toPx() }
     val track = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
-    val arc = MaterialTheme.colorScheme.primary
+    val finish = LocalSkin.current.finish
+    val palette = palette()
     val text = knobText(knob.value)
     // Only who moves the knob is read in composition (it changes rarely); the values are read in the draw below.
     val liveNow by rememberUpdatedState(live)
@@ -316,8 +319,10 @@ private fun MacroKnobDial(
                 val line = Stroke(stroke, cap = StrokeCap.Round)
                 drawArc(track, START_DEG, SWEEP_DEG, false, topLeft, arcSize, style = line)
                 // From the top (centre) toward the turn.
-                drawArc(arc, CENTRE_DEG, knob.value * HALF_SWEEP_DEG, false, topLeft, arcSize, style = line)
+                drawArc(finish.played(palette), CENTRE_DEG, knob.value * HALF_SWEEP_DEG, false, topLeft, arcSize, style = line)
                 live()?.let { drawModulation(it, knob.value, reduced, stroke) }
+                val face = size.minDimension / 2f - stroke * KNOB_INSET
+                with(finish) { knob(palette, face, CENTRE_DEG + knob.value * HALF_SWEEP_DEG, focused = false) }
             }
         }
         Text(knob.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -407,4 +412,7 @@ private const val CENTRE_DEG = 270f
 private const val HALF_SWEEP_DEG = 135f
 private const val MOD_INSET = 1.9f
 private const val MOD_STROKE = 0.6f
+
+/** The knob's face, clear of the arc and of the modulation's ring in it. */
+private const val KNOB_INSET = 2.7f
 private const val MOD_RANGE_ALPHA = 0.35f

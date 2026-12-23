@@ -42,8 +42,8 @@ class StartDestinationTest {
     }
 
     @Test
-    fun everyScreenButSoundAndSettingsIsRecordedAsTheLastOne() {
-        val never = setOf(GeodeDestination.SOUND, GeodeDestination.SETTINGS)
+    fun everyScreenButSettingsIsRecordedAsTheLastOne() {
+        val never = setOf(GeodeDestination.SETTINGS)
         never.forEach { assertNull(it.startScreen) }
         GeodeDestination.entries.minus(never).forEach { destination ->
             val screen = checkNotNull(destination.startScreen)

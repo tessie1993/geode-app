@@ -3,6 +3,7 @@ package dev.geode.data
 import android.content.SharedPreferences
 import dev.geode.data.prefs.PrefsCodec
 import dev.geode.data.prefs.PrefsSettingsRepository
+import dev.geode.model.AppTheme
 import dev.geode.model.TestTourRules
 import dev.geode.model.TourChapter
 import dev.geode.model.TourProgress
@@ -215,5 +216,15 @@ class GuiSettingsCodecsTest {
                 pending.forEach { (k, v) -> if (v == null) values.remove(k) else values[k] = v }
             }
         }
+    }
+
+    @Test
+    fun theThemeIsKeptAndOneThisVersionDoesNotKnowIsGeode() {
+        val prefs = MapPrefs()
+        assertEquals(AppTheme.GEODE, GeneralSettingsCodec.read(prefs).theme)
+        GeneralSettingsCodec.save(prefs, GeneralSettingsCodec.read(prefs).copy(theme = AppTheme.LUMINOUS_BLACK))
+        assertEquals(AppTheme.LUMINOUS_BLACK, GeneralSettingsCodec.read(prefs).theme)
+        prefs.values[GeneralSettingsCodec.KEY_THEME] = "NEON"
+        assertEquals(AppTheme.GEODE, GeneralSettingsCodec.read(prefs).theme)
     }
 }

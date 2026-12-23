@@ -2,6 +2,7 @@ package dev.geode.ui.theme
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -21,9 +22,10 @@ import androidx.compose.ui.unit.Dp
  * [fillAlpha] is the user's sheet opacity where there is one, clamped to the range the glass
  * stays readable in: [GeodeGlass.MATTE_FILL_MIN] is the lowest alpha at which the theme's text
  * still clears 4.5:1 over a pure white frame ([GeodeGlass.WorstBackdrop]), so no setting can draw
- * glass the text fails on.
+ * glass the text fails on. A theme with a colour of its own holds its glass darker still ([Skin.glassFloor]).
  */
-fun Modifier.floatingGlass(
+@Composable
+internal fun Modifier.floatingGlass(
     shape: Shape = RoundedCornerShape(GeodeRadius.Floating),
     fillAlpha: Float = GeodeGlass.MATTE_FILL,
     elevation: Dp = GeodeElevation.Floating,
@@ -36,4 +38,4 @@ fun Modifier.floatingGlass(
             ambientColor = GeodeColors.Shadow.copy(alpha = GeodeElevation.AMBIENT_ALPHA),
             spotColor = GeodeColors.Shadow.copy(alpha = GeodeElevation.SPOT_ALPHA),
         ).clip(shape)
-        .background(GeodeColors.Canvas.copy(alpha = fillAlpha.coerceIn(GeodeGlass.MATTE_FILL_MIN, GeodeGlass.MATTE_FILL_MAX)))
+        .background(GeodeColors.Canvas.copy(alpha = fillAlpha.coerceIn(LocalSkin.current.glassFloor, GeodeGlass.MATTE_FILL_MAX)))

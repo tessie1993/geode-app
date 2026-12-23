@@ -3,6 +3,7 @@ package dev.geode.ui
 import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -10,8 +11,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -20,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -34,7 +34,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -51,7 +50,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -70,11 +68,14 @@ import dev.geode.ui.theme.GeodeGlass
 import dev.geode.ui.theme.GeodeSpacing
 import dev.geode.ui.theme.LineIcon
 import dev.geode.ui.theme.LineIconArt
+import dev.geode.ui.theme.LocalSkin
 import dev.geode.ui.theme.StoneHapticCue
 import dev.geode.ui.theme.TABULAR_FIGURES
 import dev.geode.ui.theme.litPanel
-import dev.geode.ui.theme.metalDial
+import dev.geode.ui.theme.palette
 import dev.geode.ui.theme.performStoneHaptic
+import dev.geode.ui.theme.roundDial
+import dev.geode.ui.theme.tray
 
 /** How the line under the title reads: a plain fact, something to act on, or a failure. */
 internal enum class LineTone { QUIET, NOTICE, ERROR }
@@ -121,21 +122,21 @@ internal class PlayerFaceActions(
     val onPlayPause: () -> Unit,
     val onNext: () -> Unit,
     val onRepeat: () -> Unit,
-    val onQueue: () -> Unit,
     val onRandomLook: () -> Unit,
     val onRecord: () -> Unit,
     val onDirector: (Boolean) -> Unit,
 )
 
 /**
- * The Player: the live visual on top, fading into the ground, and the song's controls under it. This draws nothing
- * where the visual goes: [stage] marks that part (the shell lays the app's one visual there, behind this screen).
+ * The Player: the live visual on top and a tray of controls under it, with its pages side by side: the song, what is
+ * [upNext] and the [sound]. This draws nothing where the visual goes: [stage] marks that part (the shell lays the app's
+ * one visual there, behind this screen).
  *
- * In one column everything under the title keeps its size and the visual takes what is left, never less than
- * [MIN_STAGE]; a window too short for both scrolls. [wide] puts the visual beside the controls instead (a tablet, a
- * phone on its side). [corner] is the button at the visual's top start, [menu] the one at its top end, and [notice]
- * what the state needs said or offered between the title and the song's line. [director] is what the Auto Director is doing,
- * read only by its tile; [now] is the clock a running recording is timed on.
+ * The tray keeps one height on every page, so the visual never moves, and the visual takes what is left, never less
+ * than [MIN_STAGE]. [wide] puts the visual beside the tray instead (a tablet, a phone on its side). [corner] is the
+ * button at the visual's top start, [menu] the one at its top end, and [notice] what the state needs said or offered
+ * between the title and the song's line. [director] is what the Auto Director is doing, read only by its key; [now] is
+ * the clock a running recording is timed on.
  */
 @Composable
 internal fun PlayerFace(
@@ -144,6 +145,10 @@ internal fun PlayerFace(
     actions: PlayerFaceActions,
     stage: Modifier,
     modifier: Modifier = Modifier,
+    page: PlayerPage = PlayerPage.NOW,
+    onPage: (PlayerPage) -> Unit = {},
+    upNext: @Composable () -> Unit = {},
+    sound: @Composable () -> Unit = {},
     director: () -> DirectorStatus = { DirectorStatus.Off },
     now: () -> Long = SystemClock::elapsedRealtime,
     wide: Boolean = false,
@@ -151,85 +156,91 @@ internal fun PlayerFace(
     menu: @Composable () -> Unit = {},
     notice: (@Composable () -> Unit)? = null,
 ) {
-    val controls: @Composable (Modifier) -> Unit = { width ->
-        PlayerControls(state, positionMs, director, now, actions, width)
+    val picture: @Composable (Modifier) -> Unit = { place ->
+        Box(place.then(stage)) {
+            StageTap(actions.onFullScreen)
+            StageTop(actions, corner, menu)
+            StageFoot(state.styleName, actions, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+    val pages: @Composable (Modifier) -> Unit = { place ->
+        PlayerPages(page, onPage, place) { shown ->
+            when (shown) {
+                PlayerPage.NOW -> NowPlaying(state, positionMs, actions, director, now, notice)
+                PlayerPage.UP_NEXT -> upNext()
+                PlayerPage.SOUND -> sound()
+            }
+        }
     }
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val pane = maxHeight
         if (wide) {
             Row(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1.1f).fillMaxHeight().then(stage)) {
-                    StageFade(Modifier.align(Alignment.BottomCenter).height(WIDE_FADE))
-                    StageTap(actions.onFullScreen)
-                    StageTop(actions, corner, menu)
-                    StyleStepper(state.styleName, actions.onStep, Modifier.align(Alignment.BottomStart).padding(bottom = GeodeSpacing.S))
-                }
-                Column(
+                picture(Modifier.weight(1.1f).fillMaxHeight())
+                pages(
                     Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .verticalScroll(rememberScrollState())
-                        .heightIn(min = pane)
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.End))
-                        .padding(vertical = GeodeSpacing.S),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    val column = Modifier.widthIn(max = COLUMN_MAX)
-                    TitleRow(state, actions.onFavourite, column)
-                    notice?.let { Box(column.fillMaxWidth()) { it() } }
-                    Spacer(Modifier.height(GeodeSpacing.L))
-                    controls(column)
-                }
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.End)),
+                )
             }
         } else {
-            StageOverControls(
-                pane,
-                Modifier.verticalScroll(rememberScrollState()),
-                stage = {
-                    Box(Modifier.fillMaxSize().then(stage)) {
-                        StageFade(Modifier.align(Alignment.BottomCenter).height(FADE))
-                        StageTap(actions.onFullScreen)
-                        StageTop(actions, corner, menu)
-                        Column(Modifier.align(Alignment.BottomCenter).widthIn(max = COLUMN_MAX).padding(bottom = GeodeSpacing.S)) {
-                            StyleStepper(state.styleName, actions.onStep)
-                            TitleRow(state, actions.onFavourite)
-                        }
-                    }
-                },
-                controls = {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                        notice?.let { Box(Modifier.widthIn(max = COLUMN_MAX).fillMaxWidth()) { it() } }
-                        controls(Modifier.widthIn(max = COLUMN_MAX))
-                    }
-                },
-            )
+            val tray = trayHeight(maxHeight)
+            Column(Modifier.fillMaxSize()) {
+                picture(Modifier.fillMaxWidth().weight(1f))
+                pages(Modifier.fillMaxWidth().height(tray).tray())
+            }
         }
     }
 }
 
-/** The controls at their own height at the bottom, and the visual on what is left of [pane] above them. */
+/** The tray's height in a pane [pane] tall: about half of it, room for every control, and the visual's least kept free. */
+internal fun trayHeight(pane: Dp): Dp =
+    (pane * TRAY_SHARE).coerceIn(TRAY_MIN, TRAY_MAX).coerceAtMost((pane - MIN_STAGE).coerceAtLeast(0.dp))
+
+/** The names of the pages, and the pages under them, side by side. */
 @Composable
-private fun StageOverControls(
-    pane: Dp,
+private fun PlayerPages(
+    page: PlayerPage,
+    onPage: (PlayerPage) -> Unit,
     modifier: Modifier,
-    stage: @Composable () -> Unit,
-    controls: @Composable () -> Unit,
+    content: @Composable (PlayerPage) -> Unit,
 ) {
-    Layout(
-        content = {
-            Box { stage() }
-            Box { controls() }
-        },
-        modifier = modifier,
-    ) { (stageBox, controlsBox), constraints ->
-        val loose = constraints.copy(minHeight = 0)
-        val below = controlsBox.measure(loose)
-        val room = maxOf(pane.roundToPx() - below.height, MIN_STAGE.roundToPx())
-        val above = stageBox.measure(loose.copy(minHeight = room, maxHeight = room))
-        layout(constraints.maxWidth, room + below.height) {
-            above.place(0, 0)
-            below.place(0, room)
+    Column(modifier.padding(top = GeodeSpacing.S)) {
+        UnderlineTabs(PlayerPage.entries.map { stringResource(it.labelRes) }, page.ordinal, { onPage(PlayerPage.entries[it]) })
+        SidewaysPages(
+            count = PlayerPage.entries.size,
+            selected = page.ordinal,
+            onSettled = { onPage(PlayerPage.entries[it]) },
+            modifier = Modifier.fillMaxWidth().weight(1f),
+        ) { content(PlayerPage.entries[it]) }
+    }
+}
+
+/** The song and its controls, spread over the page's height; a page too short for them scrolls. */
+@Composable
+private fun NowPlaying(
+    state: PlayerFaceState,
+    positionMs: () -> Long,
+    actions: PlayerFaceActions,
+    director: () -> DirectorStatus,
+    now: () -> Long,
+    notice: (@Composable () -> Unit)?,
+) {
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            Modifier
+                .verticalScroll(rememberScrollState())
+                .heightIn(min = maxHeight)
+                .widthIn(max = COLUMN_MAX)
+                .fillMaxWidth()
+                .padding(top = GeodeSpacing.S, bottom = GeodeSpacing.M),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            TitleRow(state, actions.onFavourite)
+            notice?.invoke()
+            SongLine(state, positionMs, actions)
+            TransportRow(state, actions)
+            KeyRow(state, director, now, actions)
         }
     }
 }
@@ -270,15 +281,23 @@ private fun BoxScope.StageTop(
     }
 }
 
-/** The visual sinking into the ground, so the title on it reads over any frame. */
+/** At the visual's foot: the style, its neighbours, and a random look. Shaded, so the name reads over any frame. */
 @Composable
-private fun StageFade(modifier: Modifier) {
-    val ground = MaterialTheme.colorScheme.background
-    Box(
+private fun StageFoot(
+    styleName: String,
+    actions: PlayerFaceActions,
+    modifier: Modifier,
+) {
+    Row(
         modifier
             .fillMaxWidth()
-            .background(Brush.verticalGradient(0f to ground.copy(alpha = 0f), 0.62f to ground.copy(alpha = 0.82f), 1f to ground)),
-    )
+            .background(FOOT_SHADE)
+            .padding(start = GeodeSpacing.S, end = GeodeSpacing.M, top = GeodeSpacing.XL, bottom = GeodeSpacing.S),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StyleStepper(styleName, actions.onStep, Modifier.weight(1f))
+        OverVisualButton(LineIcon.DICE, stringResource(R.string.player_random_look), actions.onRandomLook)
+    }
 }
 
 /** ‹ The visual's name ›: the arrows step to the next or the previous style. */
@@ -288,7 +307,7 @@ internal fun StyleStepper(
     onStep: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(modifier.padding(start = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         LineIconButton(LineIcon.LEFT, stringResource(R.string.a11y_previous_style), { onStep(-1) }, tint = Color.White)
         Text(
             name,
@@ -309,14 +328,14 @@ private fun TitleRow(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    Row(modifier.fillMaxWidth().padding(start = ScreenMargin, end = GeodeSpacing.M), verticalAlignment = Alignment.Bottom) {
+    Row(modifier.fillMaxWidth().padding(start = ScreenMargin, end = GeodeSpacing.M), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             // A title too long for one big line steps down in size before it is cut.
             var long by remember(state.title) { mutableStateOf(false) }
             Text(
                 state.title,
                 Modifier.semantics { heading() },
-                style = if (long) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displaySmall,
+                style = if (long) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
                 color = cs.onBackground,
                 maxLines = if (long) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
@@ -349,30 +368,28 @@ private fun TitleRow(
     }
 }
 
+/** Where the song is: the part playing, the line to seek on, and the clocks under it. */
 @Composable
-private fun PlayerControls(
+private fun SongLine(
     state: PlayerFaceState,
     positionMs: () -> Long,
-    director: () -> DirectorStatus,
-    now: () -> Long,
     actions: PlayerFaceActions,
-    modifier: Modifier = Modifier,
 ) {
-    Column(modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth()) {
         val line = Modifier.fillMaxWidth().padding(horizontal = ScreenMargin)
-        SongPartName(state.parts, positionMs, state.durationMs, line)
-        SongSeekLine(
-            positionMs = positionMs,
-            durationMs = state.durationMs,
-            parts = state.parts,
-            onSeek = actions.onSeek,
-            modifier = line,
-            loopStartMs = state.loop?.startMs,
-            loopEndMs = state.loop?.endMs,
-        )
+        Box {
+            SongPartName(state.parts, positionMs, state.durationMs, line)
+            SongSeekLine(
+                positionMs = positionMs,
+                durationMs = state.durationMs,
+                parts = state.parts,
+                onSeek = actions.onSeek,
+                modifier = line,
+                loopStartMs = state.loop?.startMs,
+                loopEndMs = state.loop?.endMs,
+            )
+        }
         ClockRow(state, positionMs, actions.onLoop)
-        TransportRow(state, actions)
-        ActionRow(state, director, now, actions)
     }
 }
 
@@ -398,8 +415,6 @@ private fun ClockRow(
                     color = if (state.loop != null) accentTextColor() else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-        } else {
-            Spacer(Modifier.height(GeodeSpacing.TouchTarget))
         }
         val end = clock.copy(textAlign = TextAlign.End)
         if (state.showTimeLeft) {
@@ -436,7 +451,8 @@ private fun TransportRow(
             LineIcon.PREVIOUS,
             stringResource(R.string.action_previous),
             actions.onPrevious,
-            Modifier.size(SKIP).metalDial(),
+            Modifier.size(SKIP).roundDial(),
+            tint = LocalSkin.current.finish.dialInk(palette(), main = false),
             iconSize = 28.dp,
             enabled = state.canPrevious,
         )
@@ -445,7 +461,8 @@ private fun TransportRow(
             LineIcon.NEXT,
             stringResource(R.string.action_next),
             actions.onNext,
-            Modifier.size(SKIP).metalDial(),
+            Modifier.size(SKIP).roundDial(),
+            tint = LocalSkin.current.finish.dialInk(palette(), main = false),
             iconSize = 28.dp,
             enabled = state.canNext,
         )
@@ -465,7 +482,7 @@ private fun TransportRow(
     }
 }
 
-/** Play and pause: the one control of the screen the light comes from. */
+/** Play and pause: the one control the screen is about. */
 @Composable
 private fun PlayButton(
     playing: Boolean,
@@ -478,7 +495,7 @@ private fun PlayButton(
         Modifier
             .size(PLAY)
             .alpha(if (enabled) 1f else GeodeGlass.DISABLED_CONTENT)
-            .metalDial(PLAY_RING, glow = enabled)
+            .roundDial(main = true)
             .clip(CircleShape)
             .clickable(enabled = enabled, role = Role.Button) {
                 view.performStoneHaptic(StoneHapticCue.TAP)
@@ -490,131 +507,105 @@ private fun PlayButton(
             if (playing) LineIcon.PAUSE else LineIcon.PLAY,
             stringResource(if (playing) R.string.action_pause else R.string.action_play),
             Modifier.size(36.dp),
-            tint = cs.primary,
+            tint = LocalSkin.current.finish.dialInk(palette(), main = true),
         )
     }
 }
 
+/** The two things the app does with a song: direct the visual, and record it. */
 @Composable
-private fun ActionRow(
+private fun KeyRow(
     state: PlayerFaceState,
     director: () -> DirectorStatus,
     now: () -> Long,
     actions: PlayerFaceActions,
 ) {
-    val cs = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().padding(horizontal = GeodeSpacing.M).padding(top = GeodeSpacing.M, bottom = GeodeSpacing.S)) {
-        ActionTile(stringResource(R.string.queue_up_next), actions.onQueue) {
-            LineIconArt(LineIcon.QUEUE, null, tint = cs.onSurfaceVariant)
-        }
-        ActionTile(stringResource(R.string.player_random_look), actions.onRandomLook) {
-            LineIconArt(LineIcon.DICE, null, tint = cs.onSurfaceVariant)
-        }
-        RecordTile(state.recordingSince, state.recordLocked, now, actions.onRecord)
-        DirectorTile(director, actions.onDirector)
+    Row(
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(horizontal = ScreenMargin),
+        horizontalArrangement = Arrangement.spacedBy(GeodeSpacing.M),
+    ) {
+        DirectorKey(director, actions.onDirector, Modifier.weight(DIRECTOR_WEIGHT).fillMaxHeight())
+        RecordKey(state.recordingSince, state.recordLocked, now, actions.onRecord, Modifier.weight(1f).fillMaxHeight())
     }
 }
 
-/** Record, and while it runs its stop with the time so far: read here, so a second recomposes this tile alone. */
+/** Record, and while it runs its stop with the time so far: read here, so a second recomposes this key alone. */
 @Composable
-private fun RowScope.RecordTile(
+private fun RecordKey(
     since: Long?,
     locked: Boolean,
     now: () -> Long,
     onClick: () -> Unit,
+    modifier: Modifier,
 ) {
     val recorded by rememberRecordedMs(since, now)
-    val label =
-        if (since == null) stringResource(R.string.player_record) else stringResource(R.string.player_stop_at, formatClock(recorded))
-    ActionTile(label, onClick) {
-        RecordMark(since != null)
-        // Beside the mark, which keeps the middle of the tile.
-        if (locked && since == null) ProCrown(Modifier.offset(x = CROWN_ASIDE))
-    }
-}
-
-@Composable
-private fun RowScope.ActionTile(
-    label: String,
-    onClick: () -> Unit,
-    icon: @Composable () -> Unit,
-) {
     val view = LocalView.current
-    ActionTileBody(
-        label,
-        MaterialTheme.colorScheme.onSurfaceVariant,
-        Modifier.clickable(remember { MutableInteractionSource() }, ripple(bounded = false, radius = 40.dp), role = Role.Button) {
-            view.performStoneHaptic(StoneHapticCue.TAP)
-            onClick()
-        },
-        icon = icon,
-    )
+    Row(
+        modifier
+            .litPanel(MaterialTheme.shapes.medium, lit = since != null)
+            .clickable(role = Role.Button) {
+                view.performStoneHaptic(StoneHapticCue.TAP)
+                onClick()
+            }.heightIn(min = KEY)
+            .padding(horizontal = GeodeSpacing.M, vertical = GeodeSpacing.XS),
+        horizontalArrangement = Arrangement.spacedBy(GeodeSpacing.S, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RecordMark(since != null)
+        Text(
+            if (since == null) stringResource(R.string.player_record) else stringResource(R.string.player_stop_at, formatClock(recorded)),
+            Modifier.weight(1f, fill = false),
+            // Figures of one width: a time counting up in the name does not shake it.
+            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = TABULAR_FIGURES),
+            maxLines = 2,
+        )
+        if (locked && since == null) ProCrown()
+    }
 }
 
 /**
  * The Auto Director as a switch of its own: the app's brightest idea is one tap from the song. Under its name it says
  * what it is doing, and the switch is dimmed while it is on and cannot act; it still turns, being the user's to turn.
- * Two lines are always kept for the status, so a word that changes mid-song never moves the visual above.
  */
 @Composable
-private fun RowScope.DirectorTile(
+private fun DirectorKey(
     director: () -> DirectorStatus,
     onToggle: (Boolean) -> Unit,
+    modifier: Modifier,
 ) {
     val status = director()
     val on = status != DirectorStatus.Off
     val cs = MaterialTheme.colorScheme
     val view = LocalView.current
-    ActionTileBody(
-        stringResource(R.string.visuals_qs_auto),
-        if (on) cs.onBackground else cs.onSurfaceVariant,
-        Modifier.toggleable(on, remember { MutableInteractionSource() }, ripple(bounded = false, radius = 40.dp), role = Role.Switch) {
-            view.performStoneHaptic(StoneHapticCue.TAP)
-            onToggle(it)
-        },
-        weight = DIRECTOR_WEIGHT,
-        under = {
+    Row(
+        modifier
+            .litPanel(MaterialTheme.shapes.medium, lit = on && status.canAct)
+            .toggleable(on, role = Role.Switch) {
+                view.performStoneHaptic(StoneHapticCue.TAP)
+                onToggle(it)
+            }.heightIn(min = KEY)
+            .padding(horizontal = GeodeSpacing.M, vertical = GeodeSpacing.XS),
+        horizontalArrangement = Arrangement.spacedBy(GeodeSpacing.S),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
             Text(
-                directorStatusShort(status),
-                style = MaterialTheme.typography.labelSmall,
-                color = if (status.canAct) accentTextColor() else cs.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                minLines = 2,
+                stringResource(R.string.visuals_qs_auto),
+                style = MaterialTheme.typography.labelLarge,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-        },
-    ) { SmallSwitch(on, Modifier.alpha(if (status.canAct) 1f else GeodeGlass.DISABLED_CONTENT)) }
-}
-
-@Composable
-private fun RowScope.ActionTileBody(
-    label: String,
-    ink: Color,
-    press: Modifier,
-    weight: Float = 1f,
-    under: (@Composable () -> Unit)? = null,
-    icon: @Composable () -> Unit,
-) {
-    Column(
-        Modifier
-            .weight(weight)
-            .then(press)
-            .heightIn(min = 56.dp)
-            .padding(vertical = GeodeSpacing.XS),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        Box(Modifier.height(24.dp), contentAlignment = Alignment.Center) { icon() }
-        Text(
-            label,
-            // Figures of one width: a time counting up in the name does not shake it.
-            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = TABULAR_FIGURES),
-            color = ink,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-        )
-        under?.invoke()
+            if (on) {
+                Text(
+                    directorStatusShort(status),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (status.canAct) accentTextColor() else cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        SmallSwitch(on, Modifier.alpha(if (status.canAct || !on) 1f else GeodeGlass.DISABLED_CONTENT))
     }
 }
 
@@ -629,30 +620,34 @@ private fun RecordMark(recording: Boolean) {
     }
 }
 
-/** The size of an icon, so the tile keeps its line: the tile around it is the switch TalkBack and a finger use. */
+/** On is a lit track with its bead at the end, off a dark one: told by place and by light. The key around it is the switch. */
 @Composable
 private fun SmallSwitch(
     on: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val skin = LocalSkin.current
+    val palette = palette()
     Box(
-        modifier.size(38.dp, 22.dp).litPanel(CircleShape, lit = on),
+        modifier
+            .size(44.dp, 24.dp)
+            .background(cs.surfaceContainerLowest, CircleShape)
+            .then(if (on) Modifier.background(skin.finish.played(palette), CircleShape) else Modifier)
+            .border(1.dp, if (on) Color.Transparent else cs.outline, CircleShape),
         contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
-    ) {
-        val thumb = Modifier.offset(x = if (on) (-3).dp else 3.dp).size(16.dp)
-        Box(if (on) thumb.background(cs.primary, CircleShape) else thumb.metalDial(2.dp))
-    }
+    ) { Box(Modifier.padding(horizontal = 3.dp).size(18.dp).background(if (on) cs.background else cs.onSurfaceVariant, CircleShape)) }
 }
 
 private val COLUMN_MAX = 600.dp
-private val MIN_STAGE = 260.dp
-private val FADE = 224.dp
-private val WIDE_FADE = 120.dp
-private val PLAY = 80.dp
-private val PLAY_RING = 4.dp
-private val SKIP = 56.dp
+private val MIN_STAGE = 180.dp
+private const val TRAY_SHARE = 0.54f
+private val TRAY_MIN = 400.dp
+private val TRAY_MAX = 520.dp
+private val PLAY = 76.dp
+private val SKIP = 54.dp
+private val KEY = 54.dp
+private val FOOT_SHADE = Brush.verticalGradient(listOf(Color.Transparent, OverVisualDark.copy(alpha = 0.72f)))
 
-/** The Auto Director's share of the row beside the other tiles' 1: room for its status in one line at the usual size. */
-private const val DIRECTOR_WEIGHT = 1.3f
-private val CROWN_ASIDE = 22.dp
+/** The Auto Director's share of the row beside Record's 1: room for its switch. */
+private const val DIRECTOR_WEIGHT = 1.45f

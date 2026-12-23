@@ -56,6 +56,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -73,6 +74,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -108,10 +110,14 @@ import dev.geode.ui.pro.PaywallViewModel
 import dev.geode.ui.pro.ProNoticeChip
 import dev.geode.ui.theme.GeodeMotionScheme
 import dev.geode.ui.theme.GeodeSpacing
+import dev.geode.ui.theme.LocalGrain
+import dev.geode.ui.theme.LocalSkin
 import dev.geode.ui.theme.LocalTelevision
+import dev.geode.ui.theme.Skin
 import dev.geode.ui.theme.TelevisionSafeArea
 import dev.geode.ui.theme.VisualAccent
 import dev.geode.ui.theme.geodeMotionScheme
+import dev.geode.ui.theme.grain
 import dev.geode.ui.theme.isTelevision
 import dev.geode.ui.theme.rememberSystemReducedMotion
 import dev.geode.ui.tour.LocalTourNudge
@@ -369,6 +375,8 @@ private fun AppContent(
                 onFullScreen = appState::openFullScreen,
                 onOpenSettings = appState::openSettings,
                 onOpenLibrary = if (besideLibrary) null else ({ appState.navigateTo(GeodeDestination.LIBRARY) }),
+                page = appState.playerPage,
+                onPage = { appState.playerPage = it },
                 showTimeLeft = general.showTimeLeft,
                 showAbLoop = general.showAbLoop,
             )
@@ -409,7 +417,6 @@ private fun AppContent(
                         requestedPage = appState.visualsPageRequest,
                         onRequestedPageShown = { appState.visualsPageRequest = null },
                     )
-                GeodeDestination.SOUND -> SoundScreen(onOpenSettings = appState::openSettings)
                 GeodeDestination.STUDIO ->
                     StudioHub(
                         viewModel,
@@ -449,7 +456,6 @@ private fun AppContent(
             // from accessibility keeps TalkBack from swiping into the app beneath. (The tour is a
             // Dialog, a window of its own, so it needs no such help.)
             val overlayUp = (bootAnimEnabled == false || appState.bootDone) && (!onboarding.safetyAcknowledged || !onboarding.setupDone)
-            val ground = MaterialTheme.colorScheme.background
             Box(
                 Modifier
                     .fillMaxSize()
@@ -471,7 +477,7 @@ private fun AppContent(
                         keepDrawing = casting || record.recording,
                     )
                 }
-                Box(Modifier.fillMaxSize().groundAround(ground, stageBounds, open = stageShown && !onSecondScreen)) {
+                Box(Modifier.fillMaxSize().groundAround(stageBounds, open = stageShown && !onSecondScreen)) {
                     // Full screen and a PiP window are the visual alone. The Player has its own transport.
                     val alone = appState.fullScreen || inPip
                     // So do the Player beside Library and Studio's preview.
@@ -670,6 +676,7 @@ private fun AppShellCompact(
                     onSelect = { appState.navigateTo(GeodeTabs[it]) },
                     Modifier
                         .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                        .grain()
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                         .navigationBarsPadding(),
                     labels = tabLabels,
@@ -709,6 +716,7 @@ private fun AppShellExpanded(
                 tabLabels,
                 Modifier
                     .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                    .grain()
                     .windowInsetsPadding(railInsets)
                     .then(
                         if (television) {
@@ -792,30 +800,42 @@ private fun Rail(
 }
 
 /**
- * The app's ground, painted everywhere but over [stage] while it is [open]: the native visual is behind this window
- * and shows through what is left unpainted. The bounds are read in the draw pass, so a stage that moves repaints
- * this and recomposes nothing.
+ * The app's ground and the theme's grain on it, painted everywhere but over [stage] while it is [open]: the native
+ * visual is behind this window and shows through what is left unpainted. The part left open reaches a little way under
+ * what lies below it ([trayReach]), for the rounded corners of the tray there. The bounds are read in the draw pass, so
+ * a stage that moves repaints this and recomposes nothing.
  */
+@Composable
 private fun Modifier.groundAround(
-    ground: Color,
     stage: State<IntRect>,
     open: Boolean,
-): Modifier =
-    drawBehind {
+): Modifier {
+    val ground = SolidColor(MaterialTheme.colorScheme.background)
+    val brushes = listOfNotNull(ground, LocalGrain.current)
+    val skin = LocalSkin.current
+    return drawBehind {
         val hole = if (open) stage.value else IntRect.Zero
         if (hole.isEmpty) {
-            drawRect(ground)
+            brushes.forEach { drawRect(it) }
             return@drawBehind
         }
-        val left = hole.left.toFloat()
-        val top = hole.top.toFloat()
-        val right = hole.right.toFloat()
-        val bottom = hole.bottom.toFloat()
-        drawRect(ground, Offset.Zero, Size(size.width, top.coerceAtLeast(0f)))
-        drawRect(ground, Offset(0f, bottom), Size(size.width, (size.height - bottom).coerceAtLeast(0f)))
-        drawRect(ground, Offset(0f, top), Size(left.coerceAtLeast(0f), bottom - top))
-        drawRect(ground, Offset(right, top), Size((size.width - right).coerceAtLeast(0f), bottom - top))
+        val left = hole.left.toFloat().coerceAtLeast(0f)
+        val top = hole.top.toFloat().coerceAtLeast(0f)
+        val right = hole.right.toFloat().coerceAtMost(size.width)
+        val bottom = (hole.bottom + trayReach(skin).toPx()).coerceAtMost(size.height)
+        brushes.forEach {
+            drawRect(it, Offset.Zero, Size(size.width, top))
+            drawRect(it, Offset(0f, bottom), Size(size.width, size.height - bottom))
+            drawRect(it, Offset(0f, top), Size(left, bottom - top))
+            drawRect(it, Offset(right, top), Size(size.width - right, bottom - top))
+        }
     }
+}
+
+/** How far the visual shows on under a tray: its corners, and where the theme's tray is glass, as far as that is clear. */
+private fun trayReach(skin: Skin): Dp = if (skin.seeThrough) GLASS_REACH else skin.trayCorner
+
+private val GLASS_REACH = 260.dp
 
 /** The accent a palette gives, from native (`geode_colour_palette_accent`); [VisualAccent.Fallback] when it gives no colour. */
 private fun paletteAccent(

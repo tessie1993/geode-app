@@ -14,6 +14,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import dev.geode.R
+import dev.geode.model.AppTheme
 import dev.geode.ui.ColorDerive
 
 /**
@@ -24,18 +25,21 @@ import dev.geode.ui.ColorDerive
  * and quiet text take a trace of colour from it too ([GroundTint]), so the whole screen belongs to
  * the visual. Null keeps the theme's own #9CC7FF family. [accentIntensity] scales the accent's
  * saturation (the Look setting); [fontColorOverride] is the user's chosen text colour, applied only
- * where it stays readable on the canvas.
+ * where it stays readable on the canvas. [skin] is the theme: its grounds, and its accent where it has one of its
+ * own, which neither [accentSource] nor [accentIntensity] changes.
  */
-fun geodeColorScheme(
+internal fun geodeColorScheme(
     accentIntensity: Float = 1f,
     fontColorOverride: Color? = null,
     accentSource: Color? = null,
+    skin: Skin = Skin.of(AppTheme.GEODE),
 ): ColorScheme {
     fun Color.intensity(): Color = Color(ColorDerive.scaleSaturation(toArgbInt(), accentIntensity))
     // Intensity first, then the rule, so a fully saturated Look setting cannot push the accent
     // back under the contrast floor.
-    val accent = accentSource?.let { VisualAccent.from(it.intensity()) }
-    val ground = GroundTint.from(accent ?: GeodeColors.Primary)
+    // A theme's own colour is used as it is: chosen to read on its grounds, and its floating glass is darker for it.
+    val accent = skin.accent ?: accentSource?.let { VisualAccent.from(it.intensity()) }
+    val ground = skin.grounds(accent ?: GeodeColors.Primary)
     val base =
         darkColorScheme(
             primary = accent ?: GeodeColors.Primary.intensity(),
@@ -113,7 +117,7 @@ internal val AppFont =
 internal const val TABULAR_FIGURES = "tnum"
 
 /**
- * The type scale on [AppFont], scaled by the user's text-size setting. It is a condensed face, so each
+ * The type scale on [AppFont], the big titles in the theme's own [headings], scaled by the user's text-size setting. It is a condensed face, so each
  * step is set a little larger than Material's: big bold headings, and small text no smaller than 13 sp.
  *
  * Every sp of a style is scaled (size, line height, letter spacing), as Android's own font scale
@@ -121,26 +125,30 @@ internal const val TABULAR_FIGURES = "tnum"
  * what lets it reach every Dialog and Popup: their windows take a fresh density from the context,
  * but they inherit the theme.
  */
-fun geodeTypography(textScale: Float = 1f): Typography {
+fun geodeTypography(
+    textScale: Float = 1f,
+    headings: FontFamily = AppFont,
+): Typography {
     fun style(
         size: Float,
         line: Float,
         weight: FontWeight,
         tracking: Float = 0f,
+        family: FontFamily = AppFont,
     ) = TextStyle(
-        fontFamily = AppFont,
+        fontFamily = family,
         fontWeight = weight,
         fontSize = size.sp.scaledBy(textScale),
         lineHeight = line.sp.scaledBy(textScale),
         letterSpacing = tracking.sp.scaledBy(textScale),
     )
     return Typography(
-        displayLarge = style(56f, 60f, FontWeight.Bold, -0.8f),
-        displayMedium = style(48f, 52f, FontWeight.Bold, -0.7f),
-        displaySmall = style(42f, 44f, FontWeight.Bold, -0.6f),
-        headlineLarge = style(34f, 40f, FontWeight.Bold, -0.3f),
-        headlineMedium = style(28f, 34f, FontWeight.Bold, -0.2f),
-        headlineSmall = style(24f, 30f, FontWeight.Bold),
+        displayLarge = style(56f, 60f, FontWeight.Bold, -0.8f, headings),
+        displayMedium = style(48f, 52f, FontWeight.Bold, -0.7f, headings),
+        displaySmall = style(42f, 44f, FontWeight.Bold, -0.6f, headings),
+        headlineLarge = style(34f, 40f, FontWeight.Bold, -0.3f, headings),
+        headlineMedium = style(28f, 34f, FontWeight.Bold, -0.2f, headings),
+        headlineSmall = style(24f, 30f, FontWeight.Bold, family = headings),
         titleLarge = style(20f, 26f, FontWeight.SemiBold),
         titleMedium = style(18f, 24f, FontWeight.SemiBold),
         titleSmall = style(17f, 22f, FontWeight.SemiBold),
@@ -161,7 +169,7 @@ private fun TextUnit.scaledBy(factor: Float): TextUnit = if (isSp) this * factor
  */
 val LocalTextScale = compositionLocalOf { 1f }
 
-/** What the theme's accent is made from before the intensity setting, so a preview can apply another intensity. */
+/** The current visual's main colour, for a setting's preview to make an accent from as the app does. */
 val LocalAccentSource = compositionLocalOf<Color?> { null }
 
 /**

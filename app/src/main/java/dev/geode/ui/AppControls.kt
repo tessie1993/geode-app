@@ -138,6 +138,7 @@ internal fun OverVisualButton(
     description: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     LineIconButton(
         icon,
@@ -145,6 +146,7 @@ internal fun OverVisualButton(
         onClick,
         modifier.background(OverVisualFill, CircleShape),
         tint = Color.White,
+        enabled = enabled,
     )
 }
 

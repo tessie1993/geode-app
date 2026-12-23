@@ -13,7 +13,6 @@ import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -116,7 +115,7 @@ internal fun ModSlider(
                 )
             }
         }
-        Slider(
+        LineSlider(
             value = if (log) logPosition(value, range) else value.coerceIn(range.start, range.endInclusive),
             onValueChange = { onChange(if (log) logValue(it, range) else it) },
             valueRange = if (log) 0f..1f else range,

@@ -34,9 +34,9 @@ class LooksLayoutTest {
 
     @Test
     fun theBandGrowsWithTheWindowWithinItsLimits() {
-        assertEquals(120f, bandHeight(300.dp).value, 0.5f)
-        assertEquals(844f * 0.26f, bandHeight(844.dp).value, 0.5f)
-        assertEquals(280f, bandHeight(1600.dp).value, 0.5f)
+        assertEquals(170f, bandHeight(300.dp).value, 0.5f)
+        assertEquals(844f * 0.38f, bandHeight(844.dp).value, 0.5f)
+        assertEquals(420f, bandHeight(1600.dp).value, 0.5f)
     }
 
     @Test

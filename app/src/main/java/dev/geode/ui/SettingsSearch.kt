@@ -118,6 +118,7 @@ internal val SettingNames: Map<SettingsRowKey, List<SettingName>> =
         SettingsRowKey.START_SCREEN to listOf(SettingName(R.string.settings_beh_start_screen, R.string.settings_beh_start_last)),
         SettingsRowKey.LOOK_THEME to
             listOf(
+                SettingName(R.string.look_theme),
                 SettingName(R.string.look_accent_follows_visual, R.string.look_accent_follows_visual_hint),
                 SettingName(R.string.look_accent_intensity),
                 SettingName(R.string.look_accent_colour, R.string.look_accent_colour_hint),

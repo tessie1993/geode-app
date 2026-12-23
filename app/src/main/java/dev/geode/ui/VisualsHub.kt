@@ -12,9 +12,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -47,8 +49,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation3.runtime.NavEntry
-import androidx.navigation3.ui.NavDisplay
 import dev.geode.R
 import dev.geode.data.BehaviourPrefs
 import dev.geode.data.CanvasGesture
@@ -66,7 +66,6 @@ import dev.geode.ui.cast.running
 import dev.geode.ui.theme.GeodeMotionScheme
 import dev.geode.ui.theme.GeodeSpacing
 import dev.geode.ui.theme.LineIcon
-import dev.geode.ui.theme.LocalGeodeMotion
 import dev.geode.ui.theme.LocalTelevision
 import dev.geode.ui.tour.LocalTourNudge
 import dev.geode.ui.tour.fits
@@ -86,9 +85,9 @@ internal class LooksNav(
 )
 
 /**
- * Looks: the live visual and everything that changes it. The visual shows in a band under the family chips (beside
- * the options where the window is wide), so every change is seen as it is made, and the pages are Styles first, then
- * Customize and Presets, a Navigation 3 back stack ([VisualsNavState]).
+ * Looks: the live visual and everything that changes it. The visual shows over a tray of options (beside them where the
+ * window is wide), so every change is seen as it is made. The pages lie side by side, Styles first, then Customize and
+ * Presets ([SidewaysPages]); the visual's settings open over them. [VisualsNavState] keeps the way back.
  *
  * [fullScreen] is the same visual alone, with [FullScreenControls] over it that fade with [chrome]. It is part of
  * this screen so the gestures, the TV remote's focus and the recording go on through the change.
@@ -251,15 +250,23 @@ private fun LooksContent(
                             onFavourite = { context.geodeContainer.styleShelf.toggleFavourite(sceneId) },
                             onFullScreen = nav.onFullScreen,
                             modifier =
-                                if (side) {
-                                    Modifier.windowInsetsPadding(
-                                        WindowInsets.safeDrawing.only(
-                                            WindowInsetsSides.Top + WindowInsetsSides.Start,
-                                        ),
-                                    )
-                                } else {
-                                    Modifier
-                                },
+                                Modifier.windowInsetsPadding(
+                                    WindowInsets.safeDrawing.only(
+                                        WindowInsetsSides.Top + if (side) WindowInsetsSides.Start else WindowInsetsSides.Horizontal,
+                                    ),
+                                ),
+                            actions = {
+                                UndoLookButton()
+                                OverVisualButton(LineIcon.DICE, stringResource(R.string.player_random_look), randomLook)
+                                LooksMenu(
+                                    // The controls' own lines lead while they are what is on screen.
+                                    lead = { pick -> if (customizing) CustomizeMenuLines(viewModel, customize, sceneId, pick) },
+                                    onRandomStyle = { families.randomStyle(gate, sceneId)?.let(choose) },
+                                    onRandomFamily = { families.randomFamily(gate, sceneId)?.let(choose) },
+                                    onVisualSettings = { pages.openTab(VisualsPage.SETTINGS) },
+                                    onOpenSettings = nav.onOpenSettings,
+                                )
+                            },
                             line = {
                                 if (customizing) ChangesOnBand(viewModel) else BandLine(stringResource(R.string.looks_on_now))
                             },
@@ -269,11 +276,7 @@ private fun LooksContent(
             },
             header = {
                 LooksHeader(
-                    title =
-                        stringResource(
-                            if (pages.top == VisualsPage.SETTINGS) R.string.visuals_qs_title else R.string.nav_visuals,
-                        ),
-                    onBack = if (pages.top == VisualsPage.SETTINGS) ({ pages.pop() }) else null,
+                    onCloseSettings = if (pages.top == VisualsPage.SETTINGS) ({ pages.pop() }) else null,
                     tabs = VisualsTabs.map { stringResource(it.titleRes) },
                     selectedTab = pages.selectedTab,
                     onTab = { pages.openTab(VisualsTabs[it]) },
@@ -284,48 +287,33 @@ private fun LooksContent(
                             searching -> HeadingSearch(R.string.customize_a11y_close_search, open = true, customize::closeSearch)
                             else -> HeadingSearch(R.string.customize_a11y_search, onClick = customize::openSearch)
                         },
-                    onRandomLook = randomLook,
-                    menu = {
-                        LooksMenu(
-                            // The controls' own lines lead while they are what is on screen.
-                            lead = { pick -> if (customizing) CustomizeMenuLines(viewModel, customize, sceneId, pick) },
-                            onRandomStyle = { families.randomStyle(gate, sceneId)?.let(choose) },
-                            onRandomFamily = { families.randomFamily(gate, sceneId)?.let(choose) },
-                            onVisualSettings = { pages.openTab(VisualsPage.SETTINGS) },
-                            onOpenSettings = nav.onOpenSettings,
-                        )
-                    },
                 )
             },
             page = {
-                kept.SaveableStateProvider("pages") {
-                    val pageMotion = LocalGeodeMotion.current
-                    NavDisplay(
-                        backStack = pages.backStack,
-                        onBack = { pages.pop() },
-                        // On a TV the options are one focus group the remote enters from the stage (StageRemote).
-                        modifier =
-                            Modifier
-                                .fillMaxSize()
-                                .then(if (television) Modifier.focusRequester(optionsFocus).focusGroup() else Modifier),
-                        // All three on the theme's motion (#557), never Nav3's own 700 ms tweens and 0.7 scale.
-                        transitionSpec = { pageCrossFade(pageMotion) },
-                        popTransitionSpec = { pageCrossFade(pageMotion) },
-                        predictivePopTransitionSpec = { _ -> pageCrossFade(pageMotion) },
-                        entryProvider = { page ->
-                            NavEntry(page) {
-                                when (page) {
-                                    VisualsPage.STYLES -> StylesTab(viewModel, families, nav.style)
+                // Before the pages, so what is open on one of them closes first.
+                CloseOnBack(enabled = pages.top != VisualsPage.STYLES) { pages.pop() }
+                Box(
+                    // On a TV the options are one focus group the remote enters from the stage (StageRemote).
+                    Modifier
+                        .fillMaxSize()
+                        .then(if (television) Modifier.focusRequester(optionsFocus).focusGroup() else Modifier),
+                ) {
+                    if (pages.top == VisualsPage.SETTINGS) {
+                        kept.SaveableStateProvider("settings") { VisualsSettingsPage(viewModel) }
+                    } else {
+                        kept.SaveableStateProvider("pages") {
+                            SidewaysPages(VisualsTabs.size, pages.selectedTab, { pages.swipeTo(VisualsTabs[it]) }, Modifier.fillMaxSize()) {
+                                when (VisualsTabs[it]) {
                                     VisualsPage.CUSTOMIZE ->
                                         CompositionLocalProvider(LocalOptionsVisible provides !macros) {
                                             CustomizePanel(viewModel, visualizerView, customize)
                                         }
                                     VisualsPage.PRESETS -> PresetsTab(viewModel, visualizerView)
-                                    VisualsPage.SETTINGS -> VisualsSettingsPage(viewModel)
+                                    else -> StylesTab(viewModel, families, nav.style)
                                 }
                             }
-                        },
-                    )
+                        }
+                    }
                 }
             },
         )
@@ -454,31 +442,27 @@ internal class HeadingSearch(
 )
 
 /**
- * The top of Looks: its name with undo, search, a random look and [menu], its pages, and on Styles the families. Undo
- * is here and not in Customize, so a random look or a preset is taken back from the page it was picked on.
+ * The top of the options: the pages by name with the search at their end, and on Styles the families. While the
+ * visual's settings are open ([onCloseSettings]) it is their name and the way back.
  */
 @Composable
 internal fun LooksHeader(
-    title: String,
-    onBack: (() -> Unit)?,
+    onCloseSettings: (() -> Unit)?,
     tabs: List<String>,
     selectedTab: Int,
     onTab: (Int) -> Unit,
     families: StyleFamilies?,
     search: HeadingSearch,
-    onRandomLook: () -> Unit,
-    menu: @Composable () -> Unit,
-    undo: @Composable () -> Unit = { UndoLookButton() },
 ) {
-    Column {
-        ScreenHeading(title, onBack = onBack) {
-            if (onBack == null) undo()
-            LineIconButton(if (search.open) LineIcon.CLOSE else LineIcon.SEARCH, stringResource(search.label), search.onClick)
-            LineIconButton(LineIcon.DICE, stringResource(R.string.player_random_look), onRandomLook)
-            menu()
+    Column(Modifier.padding(top = GeodeSpacing.S)) {
+        if (onCloseSettings != null) {
+            ScreenHeading(stringResource(R.string.visuals_qs_title), onBack = onCloseSettings)
+            return@Column
         }
-        if (onBack != null) return@Column
-        UnderlineTabs(tabs, selectedTab, onTab, Modifier.tourTarget(TourSpot.VISUALS_TABS))
+        Row(Modifier.fillMaxWidth().padding(end = GeodeSpacing.S), verticalAlignment = Alignment.CenterVertically) {
+            UnderlineTabs(tabs, selectedTab, onTab, Modifier.weight(1f).tourTarget(TourSpot.VISUALS_TABS))
+            LineIconButton(if (search.open) LineIcon.CLOSE else LineIcon.SEARCH, stringResource(search.label), search.onClick)
+        }
         if (families != null) {
             ChoiceStrip(
                 families.names.map { familyName(it) },
@@ -492,12 +476,12 @@ internal fun LooksHeader(
     }
 }
 
-/** The heading's undo: the last change to the look's controls, from any page of Looks. */
+/** The last change to the look's controls taken back, from any page of Looks. */
 @Composable
 internal fun UndoLookButton() {
     val visualsViewModel: VisualsViewModel = geodeViewModel()
     val history by visualsViewModel.paramHistory.collectAsStateWithLifecycle()
-    LineIconButton(LineIcon.UNDO, stringResource(R.string.action_undo), visualsViewModel::undoParams, enabled = history.canUndo)
+    OverVisualButton(LineIcon.UNDO, stringResource(R.string.action_undo), visualsViewModel::undoParams, enabled = history.canUndo)
 }
 
 /** Everything Looks can do that is not on it, after the lines the page adds ([lead]). */
@@ -518,7 +502,7 @@ private fun LooksMenu(
     // Outside the menu: the share's sheet stays up once the menu has closed.
     ComputerLinkDoor { door: LinkDoor ->
         Box {
-            LineIconButton(LineIcon.MORE, stringResource(R.string.action_more), { open = true })
+            OverVisualButton(LineIcon.MORE, stringResource(R.string.action_more), { open = true })
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 lead(pick)
                 MenuLine(Icons.Filled.Tune, stringResource(R.string.visuals_qs_title)) { pick(onVisualSettings) }

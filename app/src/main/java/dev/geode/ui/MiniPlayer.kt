@@ -42,9 +42,9 @@ import dev.geode.R
 import dev.geode.model.TabLabels
 import dev.geode.model.TourSpot
 import dev.geode.ui.theme.GeodeSpacing
-import dev.geode.ui.theme.GroundTint
 import dev.geode.ui.theme.LineIcon
 import dev.geode.ui.theme.LineIconArt
+import dev.geode.ui.theme.LocalSkin
 import dev.geode.ui.theme.LocalTextScale
 import dev.geode.ui.theme.StoneHapticCue
 import dev.geode.ui.theme.litTab
@@ -75,7 +75,8 @@ internal fun MiniPlayer(
 ) {
     val cs = MaterialTheme.colorScheme
     val accent = cs.primary
-    val unplayed = remember(accent) { GroundTint.from(accent).unplayed }
+    val skin = LocalSkin.current
+    val unplayed = remember(accent, skin) { skin.grounds(accent).unplayed }
     val view = LocalView.current
     val open by rememberUpdatedState(onOpenPlayer)
     Column(

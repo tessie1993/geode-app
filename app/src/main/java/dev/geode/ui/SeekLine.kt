@@ -42,10 +42,11 @@ import androidx.compose.ui.unit.dp
 import androidx.media3.common.C
 import dev.geode.R
 import dev.geode.ui.theme.GeodeSpacing
-import dev.geode.ui.theme.GroundTint
+import dev.geode.ui.theme.LocalSkin
+import dev.geode.ui.theme.palette
 
 /**
- * The song as one slim line: what has played in the accent, a round handle where it is. Tap or drag anywhere on it to
+ * The song as one slim line: what has played lit, and the theme's handle where it is. Tap or drag anywhere on it to
  * seek; it takes a full touch target around the line. Where the song was analysed the line is parted at the borders of
  * its [parts], so a drop can be aimed at; without parts it is whole, and nothing moves when they come in. The A-B loop
  * is a lit band with a mark at each end. Without a length ([durationMs] 0) it has no handle: there is nowhere to go.
@@ -59,8 +60,10 @@ internal fun SongSeekLine(
     modifier: Modifier = Modifier,
     loopStartMs: Long? = null,
     loopEndMs: Long? = null,
-    unplayed: Color = GroundTint.from(MaterialTheme.colorScheme.primary).unplayed,
+    unplayed: Color = LocalSkin.current.grounds(MaterialTheme.colorScheme.primary).unplayed,
 ) {
+    val finish = LocalSkin.current.finish
+    val palette = palette()
     var dragFraction by remember { mutableFloatStateOf(-1f) }
     var focused by remember { mutableStateOf(false) }
     val stretches = remember(parts, durationMs) { songStretches(parts, durationMs) }
@@ -116,10 +119,10 @@ internal fun SongSeekLine(
         if (loopStartMs != null && durationMs > 0) {
             drawLoop(playedShare(loopStartMs, durationMs), loopEndMs?.let { playedShare(it, durationMs) }, accent)
         }
-        drawStretches(stretches, played, accent, unplayed)
+        drawStretches(stretches, played, finish.played(palette), unplayed)
         if (durationMs <= 0) return@Canvas
-        val at = Offset(size.width * played, center.y)
-        drawHandle(at, (if (dragFraction >= 0f) HANDLE_HELD else HANDLE).toPx(), accent)
+        val at = Offset(size.width * played, lineY)
+        with(finish) { handle(palette, at, (if (dragFraction >= 0f) HANDLE_HELD else HANDLE).toPx()) }
         // The remote's place: a ring round the handle.
         if (focused) drawCircle(accent, FOCUS_RING.toPx(), at, style = Stroke(FOCUS.toPx()))
     }
@@ -152,14 +155,17 @@ internal fun songStretches(
     return (listOf(0f) + borders + 1f).zipWithNext(::Stretch)
 }
 
+/** Where the line runs: low in the touch target, so the part's name fits over it and the clocks come close under it. */
+private val DrawScope.lineY: Float get() = size.height - LINE_FOOT.toPx()
+
 private fun DrawScope.drawStretches(
     stretches: List<Stretch>,
     played: Float,
-    accent: Color,
+    lit: Brush,
     unplayed: Color,
 ) {
     val thick = TRACK.toPx()
-    val top = center.y - thick / 2f
+    val top = lineY - thick / 2f
     val round = CornerRadius(thick / 2f)
     val gap = GAP.toPx() / 2f
     val head = played * size.width
@@ -168,29 +174,9 @@ private fun DrawScope.drawStretches(
         // A part shorter than the gaps keeps a dot of line, so it is never lost.
         val to = (stretch.to * size.width - if (stretch.to < 1f) gap else 0f).coerceAtLeast(from + thick)
         drawRoundRect(unplayed, Offset(from, top), Size(to - from, thick), round)
-        val lit = to.coerceAtMost(head) - from
-        if (lit > 0f) drawRoundRect(accent, Offset(from, top), Size(lit, thick), round)
+        val done = to.coerceAtMost(head) - from
+        if (done > 0f) drawRoundRect(lit, Offset(from, top), Size(done, thick), round)
     }
-}
-
-/** A polished stud with the accent's light round it; its own light comes from above, as on every ring of the app. */
-private fun DrawScope.drawHandle(
-    at: Offset,
-    radius: Float,
-    accent: Color,
-) {
-    val reach = radius * HANDLE_GLOW
-    drawCircle(
-        Brush.radialGradient(0.3f to accent.copy(alpha = 0.55f), 1f to accent.copy(alpha = 0f), center = at, radius = reach),
-        reach,
-        at,
-    )
-    val lit = at - Offset(0f, radius * 0.45f)
-    drawCircle(
-        Brush.radialGradient(0f to Color.White, 0.5f to HANDLE_METAL, 1f to HANDLE_SHADE, center = lit, radius = radius * 1.6f),
-        radius,
-        at,
-    )
 }
 
 /** The loop from A to B, or from A to the song's end while [to] is not set yet. */
@@ -200,7 +186,7 @@ private fun DrawScope.drawLoop(
     accent: Color,
 ) {
     val tall = LOOP.toPx()
-    val top = center.y - tall / 2f
+    val top = lineY - tall / 2f
     val start = from * size.width
     val end = (to ?: 1f) * size.width
     val mark = Size(LOOP_MARK.toPx(), tall)
@@ -240,13 +226,11 @@ internal fun SongPartName(
     )
 }
 
+private val LINE_FOOT = 15.dp
 private val TRACK = 4.dp
 private val GAP = 4.dp
 private val HANDLE = 8.dp
 private val HANDLE_HELD = 11.dp
-private const val HANDLE_GLOW = 2.1f
-private val HANDLE_METAL = Color(0xFFE3E4E8)
-private val HANDLE_SHADE = Color(0xFF8C8E97)
 private val FOCUS_RING = 14.dp
 private val FOCUS = 2.dp
 private val LOOP = 18.dp

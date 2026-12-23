@@ -283,7 +283,12 @@ private suspend fun AwaitPointerEventScope.follow(
 ) {
     while (true) {
         val wait = TouchNative.gestureWaitMs(reader, SystemClock.uptimeMillis())
-        val event = if (wait > 0) withTimeoutOrNull(wait) { awaitPointerEvent() } else awaitPointerEvent()
+        val event =
+            if (wait > 0) {
+                awaitInTime(wait, SystemClock::uptimeMillis) { ms -> withTimeoutOrNull(ms) { awaitPointerEvent() } }
+            } else {
+                awaitPointerEvent()
+            }
         var live = 0
         val answer =
             if (event == null) {
@@ -307,6 +312,32 @@ private suspend fun AwaitPointerEventScope.follow(
         }
     }
 }
+
+/**
+ * What [receive] gets within [waitMs], or null once that time is truly up. A main thread held up past the timer runs
+ * the timer before the touches that queued behind it, so a swipe made meanwhile would read as a still finger and start
+ * a recording. A timer that ran late therefore gives those touches [CATCH_UP_MS] to arrive before it counts.
+ * Inline, so [receive] may wait in the pointer scope, which lets nothing else suspend.
+ */
+internal inline fun <T : Any> awaitInTime(
+    waitMs: Long,
+    now: () -> Long,
+    receive: (Long) -> T?,
+): T? {
+    var wait = waitMs
+    while (true) {
+        val due = now() + wait
+        val got = receive(wait)
+        if (got != null || now() - due <= LATE_MS) return got
+        wait = CATCH_UP_MS
+    }
+}
+
+/** A timer this far behind means the main thread was held up; a few frames of delay do not. */
+internal const val LATE_MS = 100L
+
+/** Long enough for the moves that Android hands over with the next frame. */
+internal const val CATCH_UP_MS = 50L
 
 /** The fingers down in [event] as (x, y) px pairs into [points], in the event's order, as many as fit; how many. */
 private fun pressedInto(

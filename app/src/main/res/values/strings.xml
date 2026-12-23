@@ -916,6 +916,8 @@
     <string name="settings_group_position">%1$d of %2$d</string>
     <string name="settings_previous_group">Previous group</string>
     <string name="settings_next_group">Next group</string>
+    <!-- The field over Settings' groups; it finds a row by its name or its description. -->
+    <string name="settings_search_hint">Search settings</string>
     <string name="settings_basics">Basics</string>
     <string name="settings_group_playback">Playback</string>
     <string name="settings_group_playback_summary">Crossfade, fades, sleep timer, queue end, speed, ReplayGain</string>

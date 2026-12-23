@@ -9,11 +9,13 @@
 # tools:node="remove"), then add the line here in the same change. Remove a line when its
 # permission leaves the manifest.
 #
-# From app/src/main/AndroidManifest.xml, plus three that libraries add: com.android.vending.BILLING
+# From app/src/main/AndroidManifest.xml, plus four that libraries add: com.android.vending.BILLING
 # (Play Billing), <applicationId>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION (androidx.core's
 # own signature permission for its unexported receivers; it reaches nothing outside the app) and
 # android.permission.RECEIVE_BOOT_COMPLETED (WorkManager, which Glance brings for the widget: its
-# RescheduleReceiver puts pending work back after a restart; the app has no boot receiver of its own).
+# RescheduleReceiver puts pending work back after a restart; the app has no boot receiver of its own) and
+# com.google.android.providers.gsf.permission.READ_GSERVICES (reCAPTCHA, which Firebase Auth brings with the
+# optional sign-in: it reads Google Play services' settings, asks the user nothing and is granted at install).
 android.permission.ACCESS_NETWORK_STATE
 android.permission.FOREGROUND_SERVICE
 android.permission.FOREGROUND_SERVICE_DATA_SYNC
@@ -31,3 +33,4 @@ android.permission.VIBRATE
 android.permission.WAKE_LOCK
 com.android.vending.BILLING
 com.beatrealms3d.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+com.google.android.providers.gsf.permission.READ_GSERVICES

@@ -16,6 +16,7 @@ import dev.geode.engine.bridge.LibraryNative
 import dev.geode.model.DeviceTrack
 import dev.geode.model.LibraryTrack
 import dev.geode.util.bestEffort
+import dev.geode.util.setLocalSource
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -299,7 +300,7 @@ internal class MusicLibraryRepository(
         runCatching {
             val r = android.media.MediaMetadataRetriever()
             try {
-                r.setDataSource(application, uri)
+                r.setLocalSource(application, uri)
                 RAW_TAGS.forEachIndexed { at, key -> tags[at] = r.extractMetadata(key) }
             } finally {
                 bestEffort(TAG, "r.release()") { r.release() }

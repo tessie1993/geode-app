@@ -225,6 +225,9 @@ jobs:
           test -n "$apk" || { echo "::error::assembleSideload produced no APK"; exit 1; }
           tools/r8-check.sh sideload "$apk"
 
+      - name: The release build's libraries add no unlisted permission
+        run: tools/check-manifest.sh sideload
+
       # Keep the exact minified artifact even when a later packaging gate finds a problem.
       - name: Upload minified sideload APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

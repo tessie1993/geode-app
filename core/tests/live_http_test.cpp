@@ -53,6 +53,8 @@ void check(bool ok, const char* what) {
 }
 
 const std::string kToken = "0123456789abcdef0123456789abcdef";
+const std::string kNextToken = "fedcba9876543210fedcba9876543210";
+const std::string kTvToken = "00112233445566778899aabbccddeeff";
 constexpr int64_t kDeadline = 10'000;
 
 int64_t zero() { return 0; }
@@ -300,8 +302,8 @@ void add(LiveSegments& stream, const Buf& bytes) { stream.write(bytes.data(), by
 
 std::string text(const Buf& b) { return std::string(b.begin(), b.end()); }
 
-std::string get(const std::string& name, const char* method = "GET") {
-    return std::string(method) + " /" + kToken + "/" + name + " HTTP/1.1\r\nHost: 10.0.0.2:4321\r\n\r\n";
+std::string get(const std::string& name, const char* method = "GET", const std::string& token = kToken) {
+    return std::string(method) + " /" + token + "/" + name + " HTTP/1.1\r\nHost: 10.0.0.2:4321\r\n\r\n";
 }
 
 std::string head(int status, Resource resource, size_t length = 0) {
@@ -314,9 +316,9 @@ struct Served {
     bool shut;
 };
 
-Served serve(LiveHttp& http, const std::string& sends, size_t piece = SIZE_MAX) {
+Served serve(LiveHttp& http, const std::string& sends, size_t piece = SIZE_MAX, bool receiver = false) {
     Script s(sends, piece);
-    const bool counted = http.serve(s, kDeadline);
+    const bool counted = http.serve(s, kDeadline, 0, receiver);
     return {counted, s.out, s.shut};
 }
 
@@ -649,7 +651,8 @@ void testLinkRevoked() {
                       out = "v=0\r\n";
                       return 0;
                   },
-                  zero);
+                  zero, nullptr, kTvToken);
+    const auto tv = [&](const std::string& name) { return serve(http, get(name, "GET", kTvToken), SIZE_MAX, true); };
     add(stream, header());
     for (uint8_t n = 0; n < 4; ++n) add(stream, fragment(n));
     const std::string playing = head(200, Resource::Stream) + text(header()) + text(fragment(3));
@@ -661,7 +664,7 @@ void testLinkRevoked() {
         if (n == 1) http.serve(second, kDeadline);
     };
     second.onPause = [&](int n) {
-        if (n == 2) http.setLink(false);
+        if (n == 2) http.setLink(false, kNextToken);
         if (n == 3) add(stream, fragment(4));
     };
     http.serve(first, kDeadline);
@@ -669,13 +672,14 @@ void testLinkRevoked() {
     check(first.shut && second.shut && second.pauses == 2 && first.pauses == 1, "every feed ends at its next look");
 
     // A fragment in hand does not carry a feed past the end either.
-    http.setLink(true);
-    Script busy(get("stream.mp4"));
+    http.setLink(true, {});
+    check(http.token() == kNextToken, "shared again: a new link");
+    Script busy(get("stream.mp4", "GET", kNextToken));
     int cut = 4;
     busy.onPause = [&](int n) {
         if (n == 1) {
             for (int i = 0; i < 3; ++i) add(stream, fragment(static_cast<uint8_t>(++cut)));
-            http.setLink(false);
+            http.setLink(false, kToken);
         }
     };
     http.serve(busy, kDeadline);
@@ -690,19 +694,80 @@ void testLinkRevoked() {
     check(http.notFound() == 0, "neither is a stranger's 404");
 
     // The TV's session is its playlist and segments: untouched.
-    r = serve(http, get("init.mp4"));
+    r = tv("init.mp4");
     check(r.counted && r.out == head(200, Resource::Init, header().size()) + text(header()), "the TV still gets its files");
-    r = serve(http, get("live.m3u8"));
+    r = tv("live.m3u8");
     check(r.counted, "and its playlist");
 
-    // Shared again: a new feed and a new offer are taken.
-    http.setLink(true);
+    // A link that was never closed keeps its token however often it is confirmed; one already closed is not dealt another.
+    http.setLink(false, kNextToken);
+    check(http.token() == kToken, "a closed link closed again keeps the token the next share gets");
+    http.setLink(true, {});
+    http.setLink(true, {});
+    check(http.token() == kToken, "an open link stays the same link");
     Script again(get("stream.mp4"));
     again.stopping = true;
     http.serve(again, kDeadline);
     check(again.out.rfind(head(200, Resource::Stream) + text(header()), 0) == 0, "shared again, a browser is fed again");
     r = serve(http, post("Content-Length: " + std::to_string(sdp.size()) + "\r\n", sdp));
     check(offers == 1, "and an offer answered");
+
+    // The link shared before is dead: page, feed and files.
+    for (const char* name : {"", "stream.mp4", "live.m3u8", "init.mp4"})
+        check(serve(http, get(name, "GET", kNextToken)).out == head(404, Resource::None), "the link stopped earlier opens nothing");
+
+    // No token to be had for the next link: nobody opens it, an empty path token least of all.
+    http.setLink(false, {});
+    http.setLink(true, {});
+    check(serve(http, get("", "GET", "")).out == head(404, Resource::None), "no token: no link");
+    check(tv("live.m3u8").counted, "and the TV plays on");
+}
+
+// The TV's receiver tells every sender on the Wi-Fi the URL it plays: with a link shared too, that URL opened the
+// page, the feed and WebRTC to anyone, no code typed.
+void testTvToken() {
+    LiveSegments stream(zero);
+    int offers = 0;
+    LiveHttp http(stream, kToken, [&](std::string_view, std::string&) { return ++offers; }, zero, nullptr, kTvToken);
+    add(stream, header());
+    for (uint8_t n = 0; n < 4; ++n) add(stream, fragment(n));
+
+    for (const char* name : {"live.m3u8", "init.mp4", "seg2.m4s"}) {
+        check(serve(http, get(name, "GET", kTvToken), SIZE_MAX, true).counted, "the TV gets its files by its own token");
+        check(serve(http, get(name, "GET", kTvToken)).out == head(404, Resource::None), "nobody else does");
+        check(serve(http, get(name)).counted, "a browser gets them by the link's");
+    }
+    check(serve(http, get("live.m3u8", "OPTIONS", kTvToken), SIZE_MAX, true).out == head(204, Resource::Playlist), "the TV's preflight");
+    for (const bool receiver : {false, true}) {
+        for (const char* name : {"", "index.html", "player.js", "stream.mp4", "rtc"})
+            check(serve(http, get(name, "GET", kTvToken), SIZE_MAX, receiver).out == head(404, Resource::None),
+                  "the TV's token opens no page, feed or WebRTC");
+        const Served bare = serve(http, "GET /" + kTvToken + " HTTP/1.1\r\n\r\n", SIZE_MAX, receiver);
+        check(bare.out == head(404, Resource::None), "and redirects nowhere");
+        const Served offer = serve(http, "POST /" + kTvToken + "/rtc HTTP/1.1\r\nContent-Length: 3\r\n\r\nv=0", SIZE_MAX, receiver);
+        check(offers == 0 && offer.out == head(404, Resource::None), "nor takes an offer");
+    }
+    // A TV with a browser of its own opens the shared link like any computer.
+    check(serve(http, get(""), SIZE_MAX, true).counted, "the link opens on the TV too");
+}
+
+// A connection that says nothing gives its worker back long before its deadline.
+void testSilent() {
+    class Silent final : public Script {
+    public:
+        Silent() : Script("", SIZE_MAX, false) {}
+        int read(uint8_t* out, size_t cap, int64_t deadlineMs) override {
+            if (reads == 0) firstDeadline = deadlineMs;
+            return Script::read(out, cap, deadlineMs);
+        }
+        int64_t firstDeadline = 0;
+    };
+    LiveSegments stream(zero);
+    LiveHttp http(stream, kToken, nullptr, zero);
+    Silent quiet;
+    check(!http.serve(quiet, kDeadline) && quiet.firstDeadline == LiveHttp::kHeadMs, "a silent client is given kHeadMs");
+    Silent late;
+    check(!http.serve(late, 5) && late.firstDeadline == 5, "and never past its own deadline");
 }
 
 // ---- The typed code ----
@@ -782,6 +847,17 @@ void testPair() {
     r = serve(http, typedPost(lengthOf(right), right + "trailing"));
     check(r.out == head(200, Resource::Pair, path.size()) + path && heard == right, "after the gap the right code pairs");
 
+    // Another site's page in the viewer's browser: refused before it costs that computer a try.
+    calls = 0;
+    const std::string host = "Host: 10.0.0.2:4321\r\n";
+    for (const char* origin : {"http://evil.example", "https://10.0.0.2:4321", "http://10.0.0.2:80", "null"}) {
+        r = serve(http, typedPost(host + "oRiGiN: " + origin + "\r\n" + lengthOf(body), body));
+        check(calls == 0 && r.out == head(403, Resource::Pair), "another origin's try is not counted");
+    }
+    right = share::pair::display(pairing.code(now));
+    r = serve(http, typedPost(host + "Origin: http://10.0.0.2:4321\r\n" + lengthOf(right), right));
+    check(calls == 1 && r.out == head(200, Resource::Pair, path.size()) + path, "the short link's own page pairs");
+
     // The body's bounds: nothing reaches the pairing.
     calls = 0;
     right = share::pair::display(pairing.code(now));
@@ -853,6 +929,8 @@ int main() {
     testFeedEnds();
     testFeedCap();
     testLinkRevoked();
+    testTvToken();
+    testSilent();
     testOffer();
     testPair();
     if (failures == 0) std::printf("live_http_test: all passed\n");

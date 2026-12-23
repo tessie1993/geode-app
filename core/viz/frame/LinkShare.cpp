@@ -13,10 +13,6 @@ using hls::detail::be32;
 using hls::detail::forEachBox;
 using hls::detail::isType;
 
-bool isStreamFile(Resource r) {
-    return r == Resource::Master || r == Resource::Playlist || r == Resource::Init || r == Resource::Segment;
-}
-
 // A segment name, seg<decimal>.m4s, to its sequence; -1 when it is not one.
 int64_t segmentSequence(std::string_view name) {
     if (name.size() <= kSegmentPrefix.size() + kSegmentSuffix.size()) return -1;
@@ -182,6 +178,10 @@ std::string trakCodec(const uint8_t* trak, size_t n, bool& video) {
 }
 
 }  // namespace
+
+bool isStreamFile(Resource r) {
+    return r == Resource::Master || r == Resource::Playlist || r == Resource::Init || r == Resource::Segment;
+}
 
 bool validToken(std::string_view token) {
     if (token.size() != kTokenChars) return false;

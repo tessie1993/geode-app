@@ -14,6 +14,7 @@ namespace share = viz::frame::link;
 namespace {
 
 constexpr int kOk = 200;
+constexpr int kForbidden = 403;
 constexpr int kNotFound = 404;
 constexpr int kLengthRequired = 411;
 constexpr int kTooLarge = 413;
@@ -23,6 +24,23 @@ constexpr int kBusy = 503;
 constexpr size_t kLineBreak = 2;   // what a header line costs beyond its text
 
 const uint8_t* bytesOf(std::string_view text) { return reinterpret_cast<const uint8_t*>(text.data()); }
+
+// The first header called name (lowercase), without the spaces around its value; "" when there is none.
+std::string_view headerValue(const Request& request, std::string_view name) {
+    for (const std::string& header : request.headers) {
+        std::string_view line = header;
+        if (line.size() <= name.size() || line[name.size()] != ':') continue;
+        const bool same = std::equal(name.begin(), name.end(), line.begin(), [](char want, char c) {
+            return want == (c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c);
+        });
+        if (!same) continue;
+        line.remove_prefix(name.size() + 1);
+        while (!line.empty() && (line.front() == ' ' || line.front() == '\t')) line.remove_prefix(1);
+        while (!line.empty() && (line.back() == ' ' || line.back() == '\t')) line.remove_suffix(1);
+        return line;
+    }
+    return {};
+}
 
 }  // namespace
 
@@ -135,21 +153,33 @@ void AdmissionBudget::served(int peer) {
 
 // ---- LiveHttp ----
 
-LiveHttp::LiveHttp(const LiveSegments& stream, std::string token, Answer answer, std::function<int64_t()> nowMs, Pair pair)
+LiveHttp::LiveHttp(const LiveSegments& stream, std::string token, Answer answer, std::function<int64_t()> nowMs, Pair pair,
+                   std::string tvToken)
     : stream_(stream),
       token_(std::move(token)),
+      tvToken_(std::move(tvToken)),
       answer_(std::move(answer)),
       nowMs_(std::move(nowMs)),
       pair_(std::move(pair)) {}
 
-void LiveHttp::setLink(bool open) {
-    link_.store(open);
-    if (!open) linkClosed_.fetch_add(1);
+void LiveHttp::setLink(bool open, std::string nextToken) {
+    const bool was = link_.exchange(open);
+    if (open) return;
+    if (was) {
+        std::lock_guard<std::mutex> hold(tokenLock_);
+        token_ = std::move(nextToken);
+    }
+    linkClosed_.fetch_add(1);
 }
 
-bool LiveHttp::serve(Connection& connection, int64_t deadlineMs, uint32_t peer) {
+std::string LiveHttp::token() const {
+    std::lock_guard<std::mutex> hold(tokenLock_);
+    return token_;
+}
+
+bool LiveHttp::serve(Connection& connection, int64_t deadlineMs, uint32_t peer, bool receiver) {
     try {
-        const bool served = answer(connection, deadlineMs, peer);
+        const bool served = answer(connection, deadlineMs, peer, receiver);
         connection.shutdownWrite();
         drain(connection, deadlineMs);
         return served;
@@ -159,10 +189,10 @@ bool LiveHttp::serve(Connection& connection, int64_t deadlineMs, uint32_t peer) 
     }
 }
 
-bool LiveHttp::answer(Connection& connection, int64_t deadlineMs, uint32_t peer) {
+bool LiveHttp::answer(Connection& connection, int64_t deadlineMs, uint32_t peer, bool receiver) {
     RequestReader reader(connection);
     Request request;
-    switch (reader.readHead(deadlineMs, request)) {
+    switch (reader.readHead(std::min(deadlineMs, nowMs_() + kHeadMs), request)) {
         case Head::Line: break;
         case Head::TooLong:
             return respond(connection, kUriTooLong, share::Resource::None, nullptr, 0, true, deadlineMs);
@@ -180,9 +210,14 @@ bool LiveHttp::answer(Connection& connection, int64_t deadlineMs, uint32_t peer)
         const std::string_view rest = line.substr(firstSpace + 1);
         target = rest.substr(0, rest.find(' '));
     }
-    const share::Route route = share::route(method, target, token_);
+    const std::string token = this->token();
+    share::Route route = share::route(method, target, token);
+    if (route.status == kNotFound && receiver) {
+        const share::Route tv = share::route(method, target, tvToken_);
+        if (share::isStreamFile(tv.resource)) route = tv;
+    }
     if (route.status == kNotFound) notFound_.fetch_add(1);
-    if (route.status != kOk) return respond(connection, route.status, route.resource, nullptr, 0, true, deadlineMs);
+    if (route.status != kOk) return respond(connection, route.status, route.resource, nullptr, 0, true, deadlineMs, token);
     const bool sendBody = method != "HEAD";
     if (route.resource == share::Resource::Stream) return feed(connection, sendBody, deadlineMs);
     if (route.resource == share::Resource::Rtc) return offer(connection, reader, request, deadlineMs);
@@ -243,7 +278,7 @@ bool LiveHttp::feed(Connection& connection, bool sendBody, int64_t deadlineMs) {
         return false;
     }
     connection.noDelay();
-    const std::string head = share::responseHead(kOk, share::Resource::Stream, 0, token_);
+    const std::string head = share::responseHead(kOk, share::Resource::Stream, 0, {});
     const int64_t startBy = nowMs_() + kFeedWriteMs;
     bool open = connection.write(bytesOf(head), head.size(), startBy) && connection.write(init->data(), init->size(), startBy);
     int64_t sent = -1;
@@ -284,11 +319,18 @@ bool LiveHttp::offer(Connection& connection, RequestReader& reader, const Reques
 // every other status carries nothing. Never true: no TV fetch.
 bool LiveHttp::pair(Connection& connection, RequestReader& reader, const Request& request, int64_t deadlineMs,
                     uint32_t peer) {
+    // Another site's page in the viewer's browser could spend that computer's tries; the short link's own page
+    // names this server as its origin, and a client that is no browser names none.
+    const std::string_view origin = headerValue(request, "origin");
+    if (!origin.empty() && origin != "http://" + std::string(headerValue(request, "host"))) {
+        respond(connection, kForbidden, share::Resource::Pair, nullptr, 0, true, deadlineMs);
+        return false;
+    }
     std::string typed;
     if (!postBody(connection, reader, request, share::Resource::Pair, share::pair::kBodyMax, deadlineMs, typed)) return false;
     // A NUL is no code symbol; as '?' it stays a wrong try and the text stays whole wherever it is handed on.
     std::replace(typed.begin(), typed.end(), '\0', '?');
-    const std::string path = share::pairedPath(token_);
+    const std::string path = share::pairedPath(token());
     const int status = pair_ && !path.empty() ? pair_(peer, typed, nowMs_()) : static_cast<int>(share::pair::kClosed);
     const bool paired = status == kOk;
     respond(connection, status, share::Resource::Pair, paired ? bytesOf(path) : nullptr, paired ? path.size() : 0, true,
@@ -312,8 +354,8 @@ bool LiveHttp::postBody(Connection& connection, RequestReader& reader, const Req
 }
 
 bool LiveHttp::respond(Connection& connection, int status, share::Resource resource, const uint8_t* body, size_t size,
-                       bool sendBody, int64_t deadlineMs) {
-    const std::string head = share::responseHead(status, resource, static_cast<int64_t>(body ? size : 0), token_);
+                       bool sendBody, int64_t deadlineMs, std::string_view token) {
+    const std::string head = share::responseHead(status, resource, static_cast<int64_t>(body ? size : 0), token);
     bool sent = connection.write(bytesOf(head), head.size(), deadlineMs);
     if (sent && body && size > 0 && sendBody) sent = connection.write(body, size, deadlineMs);
     return sent && status == kOk;

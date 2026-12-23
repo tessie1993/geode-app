@@ -2,10 +2,12 @@
 # The promises Play and the privacy policy rest on, read from a merged manifest:
 # no AD_ID, Play Billing present, Android TV's declarations (no required
 # hardware feature, the TV launcher entry, its banner), targetSdk at Play's floor. For the
-# release manifest also: every permission is listed in tools/release-permissions.txt.
+# release manifest also: every permission is listed in tools/release-permissions.txt. The sideload build carries
+# the release's libraries, so a pull request checks its list too and a new permission fails there, not at a release.
 #
-# Usage: tools/check-manifest.sh [debug|release]
+# Usage: tools/check-manifest.sh [debug|sideload|release]
 #   debug    after :app:assembleDebug, by build-lint.yml (every pull request)
+#   sideload after :app:assembleSideload, by build-lint.yml (every pull request)
 #   release  after :app:bundleRelease, by release.yml
 set -euo pipefail
 variant=${1:-debug}
@@ -37,7 +39,7 @@ PY
 target=$(sed -n 's/.*android:targetSdkVersion="\([0-9]*\)".*/\1/p' "$manifest" | head -n 1)
 echo "targetSdkVersion=$target"
 [ "${target:-0}" -ge 36 ] || { echo "::error::targetSdkVersion $target is below Play's requirement (36)"; exit 1; }
-[ "$variant" = release ] || exit 0
+[ "$variant" != debug ] || exit 0
 # A library update must not add a permission to the store build unseen. The names are read as
 # XML, since the merger may put android:name on its own line.
 requested=$(python3 - "$manifest" <<'PY' | LC_ALL=C sort -u
@@ -48,10 +50,12 @@ for element in ET.parse(sys.argv[1]).getroot():
         print(element.get(NAME))
 PY
 )
+# The sideload build's own id ends in .debug, and one permission is named after the id.
+[ "$variant" = release ] || requested=${requested//com.beatrealms3d.app.debug./com.beatrealms3d.app.}
 test -n "$requested" || { echo "::error::No <uses-permission> read from the merged manifest"; exit 1; }
 echo "Permissions requested:"; echo "$requested" | sed 's/^/  /'
 unexpected=$(comm -23 <(echo "$requested") <(grep -v '^#' tools/release-permissions.txt | sed '/^$/d' | LC_ALL=C sort -u))
 if [ -n "$unexpected" ]; then
-  echo "::error::The merged release manifest requests permissions that are not in tools/release-permissions.txt: $(echo $unexpected). See that file's header."
+  echo "::error::The merged $variant manifest requests permissions that are not in tools/release-permissions.txt: $(echo $unexpected). See that file's header."
   exit 1
 fi

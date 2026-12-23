@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Bundle
 import androidx.core.net.toUri
+import dev.geode.util.setLocalSource
 
 object MediaArtwork {
     /**
@@ -42,7 +43,7 @@ object MediaArtwork {
         val retriever = android.media.MediaMetadataRetriever()
         val bytes =
             try {
-                retriever.setDataSource(context, uri.toUri())
+                retriever.setLocalSource(context, uri.toUri())
                 retriever.embeddedPicture
             } finally {
                 retriever.release()

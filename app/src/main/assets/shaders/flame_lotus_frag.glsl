@@ -56,7 +56,7 @@ out vec4 fragColor;
 #define FL_RINGS 7
 #define FL_LAYERS 6
 #define FL_ITER 22
-#define FL_SHIP 36
+#define FL_SHIP 44
 #define FL_INKS 24
 
 vec3 gInk[FL_INKS];

@@ -263,9 +263,33 @@ class UiTourTest {
     fun gestures() {
         tour.requireShell("gestures", hasText(EMPTY_PLAYER))
         openStageWithTone("gestures")
-        for (g in tour.visualGestures()) tour.runGesture("gesture", g) { tour.stageBaseline() }
+        for (g in tour.visualGestures()) {
+            if (g.name == "swirl") undoingTheRandomLook("gesture", g) else tour.runGesture("gesture", g) { tour.stageBaseline() }
+        }
         miniPlayerGestures()
         for (g in tour.edgeGestures()) tour.runGesture("edge", g) { tour.stageBaseline() }
+    }
+
+    /**
+     * Two circles deal a style at random, and some take the software GPU ten seconds and more a frame: kept, the look
+     * decides by chance whether the steps after it can run. So its Undo is tapped, which wants a check of its own.
+     */
+    private fun undoingTheRandomLook(
+        area: String,
+        swirl: TourGesture,
+    ) {
+        tour.stageBaseline()
+        val before = tour.state().sceneId
+        tour.runGesture(area, swirl) {}
+        tour.step(area, "swirl-undo", "Undo brings the look before the circles back") {
+            val dealt = tour.state()
+            tour.tap("Undo")
+            val now = tour.awaitChange(dealt, UNDO_WAIT_MS, UNDO_SETTLE_MS)
+            check(now.sceneId != dealt.sceneId || now.paramsHash != dealt.paramsHash) { "the look stayed ${dealt.sceneId}" }
+            // No style is saved before the first change, so there may be none to compare with.
+            check(before == null || now.sceneId == before) { "back to ${now.sceneId}, not $before" }
+            "style ${dealt.sceneId}→${now.sceneId}"
+        }
     }
 
     /** The Pro side of the gestures (a hold records, two circles randomize), then PiP. */
@@ -276,8 +300,10 @@ class UiTourTest {
         openStageWithTone("gestures-pro")
         val wanted = setOf("hold", "swirl")
         for (g in tour.visualGestures().filter { it.name in wanted }) {
-            tour.runGesture("gesture-pro", g) { tour.stageBaseline() }
-            if (g.name == "hold") {
+            if (g.name == "swirl") {
+                undoingTheRandomLook("gesture-pro", g)
+            } else {
+                tour.runGesture("gesture-pro", g) { tour.stageBaseline() }
                 // The hold starts a recording; the first stop saves it and asks where recordings go.
                 tour.step("gesture-pro", "stop-recording", "the recording stops and is saved") {
                     tour.tapIfPresent(UiTour.STOP_RECORDING)
@@ -946,6 +972,8 @@ class UiTourTest {
         const val MAX_SEARCH_BACKS = 3
         const val MAX_POINTERS = 6
         const val POINTER_WAIT_MS = 3_000L
+        const val UNDO_WAIT_MS = 60_000L
+        const val UNDO_SETTLE_MS = 1_000L
         const val PIP_SETTLE_MS = 2_500L
         const val SWIPE_PX = 120f
         const val FADER_DP = 40f

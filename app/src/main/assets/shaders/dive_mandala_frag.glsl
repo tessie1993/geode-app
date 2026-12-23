@@ -147,7 +147,7 @@ float mdMap(vec3 p) {
     d = max(d, (r - gLip) * 0.45);
     // The way through the heart.
     gMouth = gHeart * (1.0 + 0.30 * cos(2.0 * half_));
-    return max(d, (0.85 * gMouth - r) * 0.6);
+    return max(d, (0.88 * gMouth - r) * 0.8);
 }
 
 /** z to the n plus a number, again and again. Out: how near a ring of the orbit, how near one of its rays. */
@@ -305,6 +305,9 @@ void main() {
         if (tap < 0) {
             if (d < px * t * 0.8 + 0.0006) {
                 p = ro + rd * t;
+                // Where a petal has already faded away there is nothing to look at.
+                float r0 = length(p.xy);
+                if (r0 > gLip - 0.004 * gRim || r0 < 0.9 * gMouth + 0.01) { t += 0.05 + 2.0 * px * t; used += 1.0; if (t > far || i >= most) break; continue; }
                 A = gA; F = gF; G = gG; N = gN; cell = gCell; root = gRoot; lip = gLip; mouth = gMouth;
                 eps = 0.7 * px * t + 0.001;
                 n = vec3(0.0);
@@ -312,7 +315,7 @@ void main() {
                 continue;
             }
             used += 1.0;
-            t += max(d * 0.85, 0.004);
+            t += max(d * 0.85, 0.006 + 0.5 * px * t);
             if (t > far || i >= most) break;
             continue;
         }
@@ -342,7 +345,8 @@ void main() {
             float x = 0.955 * (N * la - lg) - 0.20 * gRuffleAt;
             float y = 6.0 * (atan(F.y, F.x) - atan(G.y, G.x)) / MD_TAU;
             // Taken crosswise the meshes are scales in two sets of spirals, as in the head of a sunflower.
-            vec2 sc = fract(0.5 * vec2(x + y, x - y) * 2.0 * 0.5);
+            vec2 sp = 0.5 * vec2(x + y, x - y);
+            vec2 sc = fract(sp);
             float w = 0.030 + 1.4 * mesh;
             float worn = min(2.0 * k1, 1.0) * smoothstep(0.30, 0.09, mesh);
             float lift = 0.5 * (sc.x + sc.y);
@@ -350,6 +354,18 @@ void main() {
             float web = smoothstep(1.0 - w, 1.0, max(so.x, so.y)) * worn;
             float eye = lift * lift * (1.0 - 0.75 * smoothstep(0.80, 1.0, max(sc.x, sc.y)));
             float seed_ = smoothstep(0.10 + 2.0 * mesh, 0.0, abs(length(sc - 0.62) - 0.20)) * worn;
+            // Near by every scale is itself a head of scales, and each of those once more.
+            float small = 0.0, tone_ = 1.0;
+            for (int k = 1; k < 3; k++) {
+                float m = k == 1 ? 4.0 : 16.0;
+                float on = smoothstep(0.30, 0.10, mesh * m) * worn;
+                if (on <= 0.0) break;
+                vec2 s2 = fract(sp * m);
+                vec2 e2 = max(s2, 1.0 - s2);
+                float w2 = 0.05 + 1.4 * mesh * m;
+                small = max(small, on * smoothstep(1.0 - w2, 1.0, max(e2.x, e2.y)));
+                tone_ *= mix(1.0, 0.55 + 0.45 * (s2.x + s2.y), on);
+            }
             vec2 lace = mdLace(A * 0.92, N, fine);
             float lw = 1.0 + 0.0022 / fine;
             float thread = max(smoothstep(lw, 0.3 * lw, lace.y), smoothstep(lw, 0.3 * lw, lace.x)) * smoothstep(9.0, 3.0, t) * smoothstep(0.3, 1.8, t);
@@ -363,7 +379,8 @@ void main() {
             c = body * (0.10 + 0.85 * dif * dif * (0.35 + 0.65 * up_));
             c = mix(c, ink(hue + 0.32 + 0.10 * side) * (0.10 + 0.95 * dif * dif) * (0.15 + 1.5 * eye), 0.78 * worn);
             c += ink(hue + 0.50) * seed_ * 0.35 * dif;
-            c *= ao;
+            c *= ao * tone_;
+            c += ink(hue + 0.40) * small * 0.22;
             c += ink(hue + 0.55) * web * (0.30 + 0.5 * note);
             c += ink(hue + 0.45) * rib * 0.30;
             c += ink(hue + 0.62) * thread * (0.30 + 0.9 * note + 0.8 * wave + 0.6 * hat);
@@ -383,7 +400,7 @@ void main() {
         see *= 1.0 - a;
         if (a > 0.01) lay++;
         if (see < 0.04 || lay > 9) { see = lay > 9 ? see * 0.6 : 0.0; break; }
-        t += 0.03 / max(ndv, 0.15) + 2.0 * px * t;
+        t += (a > 0.01 ? 0.03 : 0.07) / max(ndv, 0.15) + 2.0 * px * t;
         used *= 0.5;
     }
     col += see * (wall + glow);

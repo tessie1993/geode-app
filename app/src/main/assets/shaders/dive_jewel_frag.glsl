@@ -158,6 +158,7 @@ float jwMap(vec3 p) {
                 float m = max((a.x + a.y + a.z) * 0.57735 - gCut.x, max(a.x - gCut.y, (a.x + max(a.y, a.z)) * 0.70711 - gCut.z));
                 e = min(e, m / k);
                 a.x -= 0.80;
+                a.yz = mat2(0.80, -0.60, 0.60, 0.80) * a.yz;    // each smaller one turned about its point
                 a *= 1.95;
                 k *= 1.95;
             }

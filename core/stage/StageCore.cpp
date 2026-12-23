@@ -117,6 +117,9 @@ void StageCore::drawPaced() {
     int64_t drawNs = 0;
     const bool swapped = draw(fps, cap_, presentNs, drawNs);
     answerRedraw();
+    // A swap returns with the frames before it still on the GPU's queue, and a rest behind those would be no rest for the
+    // screen. Empty the queue first; the frame's time below is then the GPU's own.
+    if (swapped && lastFrameNs_ > kStalledFrameNs) port_.finishGpu();
     const int64_t end = port_.nowNs();
     const int64_t restNs = restAfterFrameNs(end - start, lastFrameNs_);
     restUntilNs_ = restNs > 0 ? end + restNs : 0;

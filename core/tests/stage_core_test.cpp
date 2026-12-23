@@ -42,6 +42,8 @@ struct Port final : StagePort {
     int contextCreates = 0, contextDestroys = 0, surfaceCreates = 0, surfaceDestroys = 0;
     Outcome nextSwap = Outcome::Done;
     int swaps = 0;
+    int finishes = 0;
+    int64_t gpuQueue = 0;  // what is still on the GPU when a swap returns
     std::vector<void*> released;
     void* rateWindow = nullptr;
     float rate = -1.0f;
@@ -105,6 +107,10 @@ struct Port final : StagePort {
         const Outcome out = nextSwap;
         nextSwap = Outcome::Done;
         return out;
+    }
+    void finishGpu() override {
+        finishes++;
+        now += gpuQueue;
     }
     void wakeAtVsync() override { vsyncWakes++; }
     void releaseWindow(void* window) override { released.push_back(window); }
@@ -531,6 +537,34 @@ void aStalledVisualLeavesTheGpuToTheScreen() {
     check(r.core.waitMs(0) == 0, "a visual that keeps up again is not held back");
 }
 
+// Red against: a rest that starts while the GPU still draws the frames queued behind the swap, and a stage that takes the
+// quick swap after an emptied queue for a visual that keeps up, so it rests only now and then.
+void theRestStartsOnceTheGpuIsIdle() {
+    Rig r;
+    r.show();
+    r.port.swapCost = 10'000'000;
+    r.turns(2);
+    check(r.port.finishes == 0, "a visual that keeps up never waits for the GPU");
+    r.port.swapCost = 5'000'000'000;
+    r.turns(1);
+    check(r.port.finishes == 0, "nor does the first slow frame");
+    r.port.swapCost = 1'000'000;
+    r.port.gpuQueue = 5'000'000'000;
+    for (int i = 1; i <= 3; ++i) {
+        const int64_t before = r.port.now;
+        r.turns(1);
+        check(r.port.finishes == i && r.port.now - before >= 5'000'000'000, "after it each frame empties the GPU's queue");
+        check(r.core.waitMs(0) == 1000, "and only then rests");
+        r.port.now += 1'000'000'000;
+    }
+    r.port.gpuQueue = 20'000'000;
+    r.turns(1);
+    check(r.core.waitMs(0) == 0, "a visual that keeps up again does not rest");
+    const int finishes = r.port.finishes;
+    r.turns(3);
+    check(r.port.finishes == finishes, "nor wait for the GPU");
+}
+
 void pauseAndLoss() {
     Rig r;
     r.show();
@@ -791,6 +825,7 @@ int main() {
     withoutSwappyTheVsyncPacesEachFrame();
     theFrameBudgetFollowsTheModeAndTheWorkIsTheDraw();
     aStalledVisualLeavesTheGpuToTheScreen();
+    theRestStartsOnceTheGpuIsIdle();
     pauseAndLoss();
     serviceAndQuit();
     theRateVoteFollowsTheCapNotTheFrames();

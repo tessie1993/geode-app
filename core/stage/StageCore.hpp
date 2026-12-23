@@ -61,6 +61,8 @@ public:
     // The frame just drawn goes to the window through the pacer: Done, ContextLost, or BadSurface for any other
     // failure. Blocks until the pacer lets the frame go (Swappy's swap interval, or the window's own back-pressure).
     virtual Outcome swap() = 0;
+    // Waits until the GPU has drawn every frame handed to it.
+    virtual void finishGpu() = 0;
     // No swap holds the next frame back (the frame swapped nothing, or the pacer is not Swappy): the platform's next vsync
     // (Choreographer) is the next frame's turn, and the loop sleeps until it comes (kStageVsync).
     virtual void wakeAtVsync() = 0;

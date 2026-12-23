@@ -13,225 +13,377 @@ out vec4 fragColor;
 //#include lib_scene_grade
 //#include lib_chrys
 
-// Chrysanthemum Corolla: one flower head in 3D, raymarched, orbited with
-// camAround. A domed, floret-textured core, and around it three rings of
-// thin curved petals. Each petal's centreline is a circular arc in its own
-// (radius, height) half-plane, so one number - the arc's curvature - takes it
-// from a bud petal curled up over the core to an open petal drooping at the
-// tip, and the distance to an arc is exact and cheap (no iteration). The
-// petals are thin enough to be lit from behind: a key light that falls on
-// the far side of a petal glows through it.
+// Chrysanthemum Corolla: a flower of trumpets, every one inlaid with the triangles of its own geometry.
 //
-// The head is tilted toward the camera's starting side, so the orbit sweeps
-// from a face-on bloom round to its pale undersides and back.
-//
-// Budget: 112-step ceiling, broken on uSteps; one bounding-sphere test first
-// so rays that miss the flower never march. Below uSteps 72 the inner ring
-// and the near-miss glow are dropped (the low-quality path). Normals are the
-// 4-tap tetrahedron.
+// SHAPE: the pseudosphere, Beltrami's trumpet. A ball is curved the same everywhere, and so is this, but the other
+// way: it is a piece of the hyperbolic plane rolled up. Wind it (Dini's surface) and the trumpet is a rolled leaf that
+// slides over itself. Eleven stand in three whorls on one stem and open like a flower, bud to star to ball.
+// FRACTAL: on such a surface a tiling of the hyperbolic plane fits without stretching, so the enamel is one: triangles
+// of a Hecke group, reflected in their own sides without end. Every triangle on the trumpet is truly the same size.
+// The corner angle glides, so threes turn into fours and fives and the net refolds itself. In the sky the same net is
+// drawn flat, and there the triangles do crowd, smaller and smaller, along a ring they never reach.
 //
 // ---- audio ------------------------------------------------------------------
 //
-// The drop (SND_HELD_SURGE) UNFOLDS the flower: across its 2.5 s envelope every
-// ring's elevation and curvature swing from the half-open rest pose to a full
-// bloom, the outer petals laid nearly flat with drooping tips, and fold back.
-// chrysBump shapes it, so the unfolding starts from rest on the drop and
-// never snaps. SND_ENERGY_TREND opens the rest pose a little, so loud passages sit
-// fuller. The bass band breathes the core's radius by a few percent. The head
-// turns on its own axis with uDrift. Brightness follows SND_ENERGY_TREND only.
+//   bass         fills the trumpets: they flare and stretch
+//   kick         a band of light climbs from the throats to the lips and on across the sky
+//   snare        the leaves unroll a turn and spring back
+//   notes        each trumpet has a note, and lights up from within while it sounds
+//   mids         the lips ruffle
+//   hats         glints on the gold between the enamels
+//   build        the flower opens a stage to a bar, and the corners of the triangles sharpen
+//   drop         the eye rises over the flower and looks straight down on it, wide open, with a fourth whorl out
 //
-// ---- macros -----------------------------------------------------------------
+// ---- controls ---------------------------------------------------------------
 //
-// Speed scales the head's own spin and the hue clock. Complexity:
-// uMorph adds a fourth, innermost ring (high-quality path only; the march
-// ceiling is unchanged). Chaos: uTurbulence + uWarp give each petal its own
-// length and lift, a shaggy, wind-tossed head; uTwist swirls the rings into
-// a pinwheel around the axis. Energy: uIntensity scales the drop unfold and
-// the bass breath. Colour: pal() for petals, core and backdrop. Camera: the
-// rig, via camAround (uZoom still applies through view()). Knobs (lib_flame's
-// roles, offsets from 0.5 so off is the tuned look): k0 PULSE the emission,
-// k1 TEXTURE the petals' width, k2 FLOW added to Warp's share of the shag, k3
-// TONE the palette position, k4 BUILD the near-miss glow, k5 SPACE the reach
-// of the orbit.
+//   PULSE Breath, TEXTURE Inlay, FLOW Ruffles, TONE Enamel, BUILD Rolled leaves, SPACE Bloom
+//
+// Speed runs the clocks. Complexity (Morph) opens the flower, Warp bends it, Turbulence tears the lips, Intensity the
+// light. Spawn grows more whorls, Fractal finer inlay, Front layer the trumpets' width, Back layer the sky's net, Twist
+// the stem, Detail (steps) the march.
+//
+// Written from the geometry; no code was taken from any shader.
 
-#define CO_MAX_STEPS 112
-#define CO_BOUND 1.8
+#define CO_TAU 6.2831853
+#define CO_INKS 16
+#define CO_STEPS 72
 
-const vec3 CO_AXIS = vec3(0.0, 0.5, -0.8660254);
-const vec3 CO_SIDE = vec3(0.0, 0.8660254, 0.5);
-/** How far below the orbit centre the core sits, along the head's axis. */
-#define CO_LIFT 0.35
+vec3 gInks[CO_INKS];
+float gHue;
+vec4 gWhorl;     // the whorls' lean from the stem
+vec4 gLong;      // how long their trumpets are
+vec4 gWide;      // and how wide their mouths
+float gWind;     // how far a leaf climbs in a turn
+float gRuff;
+float gRuffAt;
+float gThick;
+float gLam;      // the net: twice the cosine of its corner
+float gAround;   // tiles round a trumpet
+float gBend;
+float gSeedR;
+float gWhorls;
+float gTear;
 
-float gOpen;
-float gSpin;
-float gBass;
-bool gLowQ;
-float gChaos;
-float gRings;
-/** k1 TEXTURE on the petals' width. */
-float gWide;
-/** Twist's spiral of the petals, radians per unit out from the axis. */
-float gCurl;
+float coSat(float x) { return clamp(x, 0.0, 1.0); }
 
-vec3 toFlower(vec3 p) {
-    // The head's visual mass sits up its axis from the core, so the core is
-    // dropped below the orbit centre: centred on the core, the petals hung off
-    // one edge of the frame and the style read as a dark screen with a fringe.
-    vec3 q = vec3(p.x, dot(p, CO_AXIS) + CO_LIFT, dot(p, CO_SIDE));
-    q.xz = chrysTurn(gSpin) * q.xz;
-    return q;
+void coMix() {
+    for (int i = 0; i < CO_INKS; i++) {
+        float t = float(i) / float(CO_INKS);
+        float h = gHue + 0.10 * sin(CO_TAU * 2.0 * t) + 0.45 * smoothstep(0.45, 0.55, t) * smoothstep(1.0, 0.92, t) - 0.16 * smoothstep(0.75, 0.82, t) * smoothstep(1.0, 0.92, t);
+        vec3 c = 0.5 + 0.5 * cos(CO_TAU * (vec3(0.0, 0.34, 0.67) + h));
+        c = mix(c, c * c * (3.0 - 2.0 * c), 0.85);
+        gInks[i] = mix(c, pal(h), mix(0.28, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+    }
 }
 
-// One ring of petals. Returns (distance, u along the petal).
-vec2 petalRing(vec3 q, float count, float r0, float len, float width, float elev, float bend, float twist) {
-    float rho = length(q.xz);
-    float phi = atan(q.z, q.x) + twist + gCurl * rho;
-    float sector = CHRYS_TAU / count;
-    float id = floor(phi / sector + 0.5);
-    float across = (phi - id * sector) * rho;
-    float hid = chrysHash1(mod(id, count) + r0 * 31.0);
-    float l = len * (0.9 + 0.2 * hid) * (1.0 + 0.2 * gChaos * (chrysHash1(hid * 7.0 + 1.0) - 0.5));
-    elev += 0.25 * gChaos * (hid - 0.5);
-    // The centreline: a circle of radius 1/bend leaving (r0, 0) at angle elev.
-    float k = abs(bend) < 0.05 ? (bend < 0.0 ? -0.05 : 0.05) : bend;
-    float rad = 1.0 / k;
-    vec2 x = vec2(rho, q.y);
-    vec2 p0 = vec2(r0, 0.0);
-    vec2 c = p0 + rad * vec2(-sin(elev), cos(elev));
-    vec2 v0 = p0 - c;
-    vec2 vx = x - c;
-    float th = atan(v0.x * vx.y - v0.y * vx.x, dot(v0, vx));
-    float u = (th / k) / l;
-    float dn = abs(length(vx) - abs(rad));
-    float w = width * l * chrysProfile(u, 0.4, 0.6);
-    w = min(w, 0.48 * sector * max(rho, 0.05));
-    float d = max(max(dn - 0.011, abs(across) - w), (abs(u - 0.5) - 0.5) * l);
-    return vec2(d, u);
+vec3 coInk(float t) {
+    t = fract(t) * float(CO_INKS);
+    int i = int(t);
+    return mix(gInks[i % CO_INKS], gInks[(i + 1) % CO_INKS], t - float(i));
 }
 
-/** The style's world at p: its distance, and in `found` what is there (mat 0 core, 1 + ring index on a petal; a.x the petal's u). */
-float mapAt(vec3 p, inout ChrysHit found) {
-    vec3 q = toFlower(p);
-    float core = (length(vec3(q.x, q.y * 1.6, q.z)) - 0.3 * (1.0 + 0.06 * gBass)) / 1.6;
-    core += 0.006 * sin(q.x * 42.0) * sin(q.z * 42.0);
-    float d = core;
-    found.mat = 0.0;
-    found.a.x = 0.0;
-    float rings = gLowQ ? 2.0 : gRings;
-    for (int i = 0; i < 4; i++) {
-        float k = float(i);
-        if (k >= rings) break;
-        float t = min(k * 0.5, 1.0);
-        float elev = mix(mix(1.2, 1.5, t), mix(0.1, 0.95, t), gOpen);
-        float bend = mix(mix(1.5, 2.6, t), mix(-0.6, -0.15, t), gOpen);
-        float count = max(16.0 - 3.0 * k, 6.0);
-        vec2 pr = petalRing(q, count, 0.26 - 0.045 * k, max(1.3 - 0.3 * k, 0.45), (0.42 + 0.04 * k) * gWide, elev, bend, k * 0.37);
-        if (pr.x < d) {
-            d = pr.x;
-            found.mat = 1.0 + k;
-            found.a.x = pr.y;
+/** What the march met: distance, side (-1 inside the trumpet, 1 outside), place on it (angle, depth as 1 / radius), whorl, number, mouth's size. */
+struct Horn {
+    float d;
+    float side;
+    float th;
+    float y;
+    float whorl;
+    float id;
+    float wide;
+    float lip;
+};
+
+Horn coMap(vec3 p) {
+    // The whole plant sways: outer parts later than inner.
+    p.xz += gBend * p.y * p.y * vec2(sin(gRuffAt * 0.6 - p.y), cos(gRuffAt * 0.5 - p.y));
+    Horn o;
+    o.d = length(p) - gSeedR;
+    o.side = 1.0;
+    o.whorl = -1.0;
+    o.th = atan(p.z, p.x);
+    o.y = 1.0;
+    o.id = 0.0;
+    o.wide = gSeedR;
+    o.lip = 0.0;
+    float az = atan(p.z, p.x);
+    for (int j = 0; j < 4; j++) {
+        if (float(j) >= gWhorls) break;
+        float H = j == 0 ? gLong.x : (j == 1 ? gLong.y : (j == 2 ? gLong.z : gLong.w));
+        float R = j == 0 ? gWide.x : (j == 1 ? gWide.y : (j == 2 ? gWide.z : gWide.w));
+        float A = j == 0 ? gWhorl.x : (j == 1 ? gWhorl.y : (j == 2 ? gWhorl.z : gWhorl.w));
+        float m = j == 0 ? 1.0 : 5.0;
+        float off = j == 2 ? 0.5 : 0.0;
+        float n = j == 0 ? 0.0 : floor(az / CO_TAU * m - off + 0.5);
+        float ph = (n + off) * CO_TAU / m;
+        float cA = cos(A), sA = sin(A), cP = cos(ph), sP = sin(ph);
+        vec3 ax = vec3(sA * cP, cA, sA * sP);
+        vec3 e1 = vec3(cA * cP, -sA, cA * sP);
+        vec3 e2 = vec3(-sP, 0.0, cP);
+        float h = dot(p, ax);
+        vec2 q = vec2(dot(p, e1), dot(p, e2));
+        float r = max(length(q), 1e-4);
+        float th = atan(q.y, q.x);
+        // The tractrix: how deep under the mouth a trumpet of this radius lies.
+        float c = min(r / R, 0.9999);
+        float deep = R * (log((1.0 + sqrt(1.0 - c * c)) / c) - sqrt(1.0 - c * c));
+        float lip = c * c * c;
+        float f = H - h - deep + gRuff * R * lip * (sin(5.0 * th + gRuffAt + n) + 0.5 * sin(10.0 * th - 1.4 * gRuffAt) + 0.25 * sin(20.0 * th + 2.0 * gRuffAt));
+        // Dini's winding: the leaf climbs as it goes round, and lies three deep.
+        float w = gWind * R;
+        f += w * th / CO_TAU;
+        f -= w * clamp(floor(f / max(w, 1e-4) + 0.5), -1.0, 1.0);
+        float d = r < R ? abs(f) * c : length(vec2(r - R, f));
+        d = max(d - gThick * R * (0.35 + 0.65 * c), -h);
+        d += gTear * lip * 0.03 * sin(37.0 * th) * sin(23.0 * h);
+        if (d < o.d) {
+            o.d = d;
+            o.side = f > 0.0 ? 1.0 : -1.0;
+            o.th = th;
+            o.y = 1.0 / c;
+            o.whorl = float(j);
+            o.id = n < 0.0 ? n + m : n;
+            o.wide = R;
+            o.lip = smoothstep(0.93, 0.995, r / R);
         }
     }
-    return d;
+    return o;
 }
 
-/** The style's world at p as a hit, for lib_chrys_field. */
-ChrysHit chrysMap(vec3 p) {
-    ChrysHit h = chrysHit(0.0);
-    float d = mapAt(p, h);
-    h.d = d;
-    return h;
+/** The net at z = x + iy: which triangle (count of mirrors), hyperbolic distance to its nearest side, to its corners' ring, and height in the cusp. */
+vec4 coNet(vec2 z) {
+    float n = 0.0;
+    float half_ = 0.5 * gLam;
+    for (int i = 0; i < 14; i++) {
+        float x = z.x;
+        float cell = floor(x / gLam + 0.5);
+        x -= cell * gLam;
+        if (x < 0.0) { x = -x; n += 1.0; }
+        z.x = x;
+        float m = dot(z, z);
+        if (m >= 1.0) break;
+        z /= m;
+        n += 1.0;
+    }
+    float a = z.x / z.y, b = (half_ - z.x) / z.y, c = (dot(z, z) - 1.0) / (2.0 * z.y);
+    return vec4(n, min(a, min(b, c)), length(vec2(z.x, z.y - 1.0)) / sqrt(z.y), z.y);
 }
 
-//#include lib_chrys_field
+/** Enamel for a triangle: its colour, and in w how much of it is gold wire. px in hyperbolic length. */
+vec4 coEnamel(vec4 net, float tone, float inlay, float px, float flow) {
+    float odd = mod(net.x, 2.0);
+    float big = floor(net.x * 0.5);
+    vec3 a = coInk(tone + 0.05 * mod(big, 5.0));
+    vec3 b = coInk(tone + 0.48 + 0.04 * mod(big, 3.0));
+    vec3 col = mix(a, b * 0.85, odd);
+    // Triangles within the triangle.
+    float t = net.y * (3.0 + 11.0 * inlay);
+    float fine = smoothstep(0.35, 0.10, px * (3.0 + 11.0 * inlay));
+    float band = smoothstep(0.30, 0.18, abs(fract(t) - 0.5));
+    col = mix(col, mix(col * 0.18, mix(b, a, odd), 0.35 + 0.65 * mod(floor(t), 2.0)), band * fine * coSat(2.0 * inlay));
+    // Past the middle of the knob every inner triangle is set in gold wire of its own, and carries one more inside it.
+    float rich = smoothstep(0.55, 1.0, inlay);
+    float t2 = abs(fract(2.0 * t) - 0.5);
+    col = mix(col, coInk(tone + 0.30 + 0.09 * mod(floor(2.0 * t), 4.0)), smoothstep(0.32, 0.20, t2) * fine * rich * 0.75);
+    // A star of petals on every corner where the mirrors cross.
+    float star = abs(fract(net.z * 5.0) - 0.5);
+    col = mix(col, mix(coInk(tone + 0.74), col, 0.35) * 1.1, smoothstep(0.40, 0.28, star) * smoothstep(0.62, 0.50, net.z) * smoothstep(0.12, 0.04, px) * coSat(1.6 * inlay));
+    // Down in the cusp nothing is left but rings.
+    float ring = log2(max(net.w, 1.0));
+    float hoop = smoothstep(0.35, 0.15, abs(fract(3.0 * ring + flow) - 0.5));
+    col = mix(col, mix(coInk(tone + 0.70), col * 0.25, hoop), smoothstep(0.35, 1.0, ring) * 0.8);
+    col = mix(col, 0.45 * (coInk(tone + 0.1) + coInk(tone + 0.52)), smoothstep(0.35, 1.3, px));
+    float wire = smoothstep(0.022 + px, 0.006, net.y) * smoothstep(0.5, 0.12, px);
+    float eyelet = smoothstep(0.03 + px, 0.01, abs(net.z - 0.20)) * smoothstep(0.3, 0.08, px);
+    float inner = smoothstep(0.09, 0.04, abs(fract(t) - 0.5) * 0.5) * fine * smoothstep(0.03, 0.08, net.y) * rich;
+    return vec4(col * (0.62 + 0.38 * smoothstep(0.0, 0.10, net.y)), max(max(wire, 0.6 * inner), 0.8 * eyelet * coSat(3.0 * inlay)));
+}
 
 void main() {
-    ChrysHit fld = chrysHit(0.0);
-    vec2 uv = view();
-    // The normalization shell (lib_chrys): every variable from its driver, mapped to its range here, once.
-    ChrysIn N = chrysIn();
-    gWide = chrysSpan(N.width, 1.0, 0.8, 1.2);
-    gCurl = chrysSpan(N.curl, 0.0, -1.0, 1.0);
-    gChaos = clamp(chrysSpan(N.chaos, 0.0, 0.0, 2.0) + chrysSpan(N.sway, 0.0, -0.25, 0.25), 0.0, 2.0);
-    gRings = 3.0 + step(0.5, N.rings);
-    float orbit = chrysSpan(N.reach, 3.6, 3.06, 4.14);
-    float glowK = chrysSpan(N.glow, 1.0, 0.5, 1.5);
-    float emit = chrysSpan(N.emit, 1.0, 0.75, 1.25);
-    float hueShift = chrysSpan(N.tone, 0.0, -0.3, 0.3);
-    float swell = clamp(SND_ENERGY_TREND, 0.0, 1.5);
-    float t = uTime;  // uTime already integrates Speed (ShaderScene::update)
-    float drop = clamp(SND_HELD_SURGE, 0.0, 1.0);
-    gBass = clamp(sndLevel(SND_BASS_ATT) * uIntensity, 0.0, 1.5);
-    gOpen = clamp(0.55 + 0.12 * swell + 0.4 * uIntensity * chrysBump(drop), 0.0, 1.0);
-    gSpin = t * 0.04 + uDrift * 0.1;
-    gLowQ = uSteps < 72.0;
-    float hue = 0.04 + 0.03 * sin(t * 0.025) + hueShift;
+    vec2 uv = growBirths2(view());
+    float k0 = coSat(uKnob[0]), k1 = coSat(uKnob[1]), k2 = coSat(uKnob[2]);
+    float k3 = coSat(uKnob[3]), k4 = coSat(uKnob[4]), k5 = coSat(uKnob[5]);
+    float kick = coSat(sndShaped(SND_KICK_ENV));
+    float snare = coSat(sndShaped(SND_SNARE_ENV));
+    float hat = coSat(0.7 * sndShaped(SND_HAT_ENV) + 0.35 * sndLevel(SND_TREBLE_ATT));
+    float bass = clamp(sndLevel(SND_BASS_ATT), 0.0, 1.2);
+    float mids = clamp(sndLevel(SND_MID_ATT), 0.0, 1.2);
+    float bt = uSoundTimeSped.x, mt = uSoundTimeSped.y;
+    float drop = SND_IN_DROP;
+    float climb = 5.0 - abs(mod(SND_CLIMB, 10.0) - 5.0);
+    float bars = SND_BAR_COUNT + smoothstep(0.0, 0.7, coSat(SND_BAR_PHASE));
+    float verse = 1.0 - max(SND_IN_BUILD, drop);
 
-    vec3 ro;
-    vec3 rd;
-    camAround(uv, orbit, 6.0 * CAM_SPIN_UNIT, ro, rd);
+    gHue = 0.86 + 0.9 * (k3 - 0.5) + 0.010 * mt + 0.19 * SND_SECTION_GLIDE + 0.05 * climb + 0.33 * drop;
+    coMix();
 
-    vec3 bg = pal(hue + 0.6) * 0.025 + pal(hue + 0.52) * 0.09 * exp(-length(uv) * 1.4);
-    vec3 col = bg;
+    // How far the flower is open: a bud, a goblet, a star, a ball.
+    float open = 0.42 + 0.20 * sin(0.7854 * bars) * verse + 0.17 * climb + 0.75 * (k5 - 0.5) + 0.4 * clamp(uMorph, 0.0, 1.0);
+    open = mix(clamp(open, 0.0, 1.35), 0.38 + 0.14 * cos(1.5708 * bars), drop);
+    float breath = 1.0 + 0.22 * (bass - 0.5) * 2.0 * k0;
+    float wideK = (1.0 + 0.35 * uFrontLayer) * breath;
+    gWhorl = vec4(0.0, 0.42 + 0.72 * open, 0.75 + 1.25 * open, 1.0 + 1.75 * open);
+    gLong = vec4(mix(1.55, 1.75, drop), 1.28, 1.12 + 0.55 * drop, 0.95 + 1.15 * drop) * (0.92 + 0.08 * breath);
+    gWide = vec4(mix(0.52, 0.80, drop), 0.48, 0.46 + 0.22 * drop, 0.34 + 0.50 * drop) * wideK;
+    float fourth = max(smoothstep(0.0, 0.3, uSpawn), smoothstep(0.02, 0.8, drop));
+    gWhorls = 3.0 + step(0.01, fourth);
+    gWide.w *= max(fourth, 0.02);
+    gWind = 0.52 * k4 * (1.0 + 0.36 * snare * 2.0 * k0) * (1.0 + 0.35 * sin(0.23 * mt)) + 0.5 * drop * k4 + 0.02;
+    gRuff = 0.02 + 0.16 * k2 * (0.5 + 0.8 * mids);
+    gRuffAt = 0.9 * mt;
+    gThick = 0.030;
+    gBend = 0.02 + 0.04 * k2 + 0.10 * clamp(uWarp, 0.0, 1.0);
+    gSeedR = 0.20 * (1.0 + 0.5 * bass * k0);
+    gTear = clamp(uTurbulence, 0.0, 1.0);
+    // The net's corner: thirds, quarters, fifths, sixths of a half turn, and everything between.
+    float corner = 3.0 + coSat(0.5 + 0.5 * sin(0.17 * mt + 1.3 * SND_SECTION_GLIDE)) * 1.5 + 0.55 * climb + 1.5 * drop;
+    gLam = 2.0 * cos(3.14159265 / corner);
+    gAround = 2.0;
 
-    float b = dot(ro, rd);
-    // The grown world (lib_grow: a twin aside, children, a layer opened) reaches past the bound by growSlack
-    // while a control is on; the bound itself at rest.
-    float boundR = CO_BOUND + growSlack(CO_BOUND, 1.0, 0.2);
-    float h = b * b - (dot(ro, ro) - boundR * boundR);
-    if (h > 0.0) {
-        float sq = sqrt(h);
-        float t = max(-b - sq, 0.01);
-        float tEnd = -b + sq;
-        float hitT = -1.0;
-        float used = 0.0;
-        float glow = 0.0;
-        for (int i = 0; i < CO_MAX_STEPS; i++) {
-            if (float(i) >= uSteps) break;
-            if (t > tEnd) break;
-            used = float(i);
-            fld = chrysField(ro + rd * t);
-            float d = fld.d;
-            float eps = 0.0008 * t + 0.0005;
-            if (d < eps) {
-                hitT = t;
-                break;
-            }
-            if (!gLowQ) glow += exp(-d * 30.0) * 0.006;
-            t += max(d * 0.6, eps);
+    // The eye goes round the flower, in and out; in the drop above it, looking straight down on the middle trumpet.
+    float ang = 0.20 * mt + 0.35 * bars * 0.7854;
+    float hi = 0.60 + 0.62 * sin(0.7854 * bars + 0.6) * verse + 0.25 * (1.0 - verse) * sin(0.3927 * bars) + 0.10 * climb;
+    float dist = (3.05 + 0.35 * sin(0.7854 * bars + 2.0) - 0.16 * climb) * mix(1.25, 1.0, smoothstep(0.45, 1.0, uSceneView.x)) * (1.0 - 0.15 * uCamDolly);
+    vec3 roA = dist * vec3(cos(hi) * cos(ang), sin(hi), cos(hi) * sin(ang));
+    vec3 atA = vec3(0.0, 0.62, 0.0);
+    vec3 roB = vec3(0.42 * cos(0.7854 * bars), 3.35 + 0.35 * cos(1.5708 * bars), 0.42 * sin(0.7854 * bars));
+    vec3 atB = vec3(0.12 * cos(0.7854 * bars), 1.0, 0.12 * sin(0.7854 * bars));
+    float in_ = smoothstep(0.0, 1.0, drop);
+    vec3 ro = mix(roA, roB, in_);
+    ro.y += 1.2 * in_ * (1.0 - in_);
+    vec3 at = mix(atA, atB, in_);
+    vec3 fw = normalize(at - ro);
+    vec3 side0 = vec3(-sin(ang), 0.0, cos(ang));
+    vec3 rt = normalize(mix(normalize(cross(vec3(0.0, 1.0, 0.0), fw) + 1e-4), -side0, 0.5 * in_));
+    rt = normalize(rt - fw * dot(rt, fw));
+    vec3 up = cross(fw, rt);
+    float wide = mix(1.15, 1.30, in_);
+    float flowS = 0.35 * mt + 1.5 * drop;
+    vec3 cv = uCamBasis * normalize(vec3(uv * wide, uCamFocal));
+    vec3 rd = normalize(rt * cv.x + up * cv.y + fw * cv.z);
+    float px = 2.0 * wide / (uResolution.y * uCamFocal);
+
+    // March, then four looks for the slope, all through one read of the flower.
+    float t = 0.02;
+    float bR = 2.1 + 0.6 * drop;
+    float bb = dot(ro - vec3(0.0, 0.6, 0.0), rd);
+    vec3 oc = ro - vec3(0.0, 0.6, 0.0);
+    float disc = bb * bb - dot(oc, oc) + bR * bR;
+    float tEnd = -1.0;
+    if (disc > 0.0) { float sq = sqrt(disc); t = max(-bb - sq, 0.02); tEnd = -bb + sq; }
+    Horn hz;
+    Horn hn;
+    vec3 p = ro;
+    vec3 n = vec3(0.0);
+    vec3 glow = vec3(0.0);
+    bool hit = false;
+    int tap = -1;
+    float eps = 0.002;
+    int most = int(clamp(uSteps * 0.8, 36.0, float(CO_STEPS)));
+    for (int i = min(int(uLife), 0); i < CO_STEPS + 5; i++) {
+        vec2 k = vec2(1.0, -1.0);
+        vec3 o = vec3(0.0);
+        if (tap < 0) {
+            if (t > tEnd || i >= most) { if (!(i >= most && t < tEnd && hn.d < 0.02)) break; hit = true; }
+            p = ro + rd * t;
+        } else o = eps * (tap == 0 ? k.xyy : (tap == 1 ? k.yyx : (tap == 2 ? k.yxy : k.xxx)));
+        hn = coMap(p + o);
+        if (tap >= 0) {
+            n += o * hn.d;
+            tap++;
+            if (tap > 3) break;
+            continue;
         }
-        if (hitT > 0.0) {
-            vec3 p = ro + rd * hitT;
-            vec3 n = chrysNormal(p, 0.0012 * hitT + 0.0006);
-            fld = chrysField(p);
-            float mat = fld.mat;
-            float u = clamp(fld.a.x, 0.0, 1.0);
-            // A petal has two faces; light the one we are looking at.
-            vec3 nf = dot(n, rd) > 0.0 ? -n : n;
-            vec3 lightDir = normalize(vec3(0.45, 0.85, -0.3));
-            float diff = max(dot(nf, lightDir), 0.0);
-            float through = max(dot(-nf, lightDir), 0.0);
-            float spec = pow(max(dot(reflect(rd, nf), lightDir), 0.0), 20.0);
-            float ao = clamp(1.0 - used / max(uSteps, 1.0) * 1.1, 0.3, 1.0);
-            if (mat < 0.5) {
-                vec3 q = toFlower(p);
-                float speck = 0.5 + 0.5 * sin(q.x * 42.0) * sin(q.z * 42.0);
-                col = mix(pal(hue + 0.12) * 0.5, vec3(1.0, 0.85, 0.5), 0.4) * (0.45 + 0.55 * diff) * (0.75 + 0.25 * speck);
-                col += pal(hue + 0.1) * 0.15;
-            } else {
-                float ring = mat - 1.0;
-                vec3 base = pal(hue + 0.05 * ring) * 0.4;
-                vec3 tipc = mix(pal(hue + 0.05 * ring + 0.08), vec3(1.0, 0.94, 0.9), 0.3);
-                vec3 pc = mix(base, tipc, smoothstep(0.0, 0.9, u));
-                col = pc * (0.25 + 0.85 * diff) + pc * through * 0.55 + vec3(spec) * 0.12;
-            }
-            col *= ao;
-            col = mix(col, bg, smoothstep(2.0, 6.0, hitT) * 0.5);
+        if (hn.d < 0.0007 * t + 0.0004 || hit) {
+            hit = true;
+            hz = hn;
+            tap = 0;
+            eps = max(0.0016, px * t);
+            continue;
         }
-        col += pal(hue + 0.08) * glow * glowK;
+        // Light gathers along the lips and out of the throats.
+        float note = hn.whorl < 0.0 ? 0.0 : sndChroma(mod(hn.whorl * 5.0 + hn.id * 2.0, 12.0));
+        glow += coInk(0.62 + 0.07 * hn.whorl + 0.05 * hn.id) * exp(-26.0 * hn.d) * (0.010 + 0.055 * note * note) * min(hn.d * 8.0, 1.0);
+        t += max(hn.d * 0.62, 0.002);
     }
 
-    col *= 0.85 + 0.15 * swell;
-    col *= emit;
+    // The kick's band: a depth on every trumpet, and the same depth in the sky.
+    float band = mix(3.2, -1.6, 1.0 - kick);
+    float bandOn = smoothstep(0.02, 0.35, kick) * 2.0 * k0;
+    float flow = -0.55 * bt;
+
+    // The sky's net round the axis we look along, so there is always a ring the triangles never reach.
+    vec3 axis = normalize(mix(vec3(0.25 * sin(0.11 * mt), 0.75, 0.0) - 0.9 * normalize(vec3(roA.x, 0.0, roA.z)), vec3(0.0, -1.0, 0.0), 0.0));
+    vec3 a1 = normalize(cross(axis, vec3(0.31, 0.2, 0.93)));
+    vec3 a2 = cross(axis, a1);
+    vec2 w = vec2(dot(rd, a1), dot(rd, a2)) / max(1.0 + dot(rd, axis), 0.04);
+    w += 0.10 * k2 * sin(3.0 * w.yx + vec2(0.0, 1.7) + 0.3 * mt);
+    float rw = max(length(w), 1e-3);
+    float spun = 9.0;
+    float sS = spun * gLam / CO_TAU;
+    float level = -log(rw) + 0.25 + 0.25 * uBackLayer + 0.10 * sin(0.21 * bt);
+    // Rings within rings: past a mirror line the net runs down to its next far shore.
+    float P = 0.62;
+    level = abs(mod(level + 0.12 * flowS, 2.0 * P) - P) - 0.0;
+    vec2 zs = vec2((atan(w.y, w.x) + 0.10 * mt + 0.6 * log(rw)) * sS, abs(level) * sS + 1e-4);
+    // On the trumpet the net lies true: x round it, y the depth.
+    float sH = gAround * gLam / CO_TAU;
+    vec2 zh = vec2((hz.th + 0.12 * mt) * sH, hz.y * sH);
+    vec4 net = coNet(hit ? zh : zs);
+    float inl = coSat(k1 + 0.5 * uFractal) + 0.35 * drop * coSat(2.0 * k1);
+
+    vec3 col;
+    float hp = hit ? px * t / max(hz.wide * max(abs(dot(normalize(n), rd)), 0.25), 0.05) : px * 0.6 * (1.0 + rw * rw) / rw * sS / zs.y;
+    vec4 en = coEnamel(net, hit ? 0.02 + 0.16 * hz.whorl + (hz.side < 0.0 ? 0.0 : 0.30) : 0.12 + 0.10 * SND_SECTION_GLIDE, inl, hp, flow);
+    vec3 gold = mix(coInk(0.84), vec3(1.0, 0.84, 0.58), 0.45);
+    // The sky first: it is also the colour of the air.
+    float hug = exp(-3.0 * abs(level));
+    vec3 air = mix(coInk(0.55), coInk(0.10), coSat(0.5 + 0.5 * level)) ;
+    if (!hit) {
+        float ringS = exp(-5.0 * (level * 2.0 - band) * (level * 2.0 - band)) * bandOn;
+        col = en.rgb * (0.17 + 0.16 * smoothstep(0.0, 1.2, abs(level))) + air * 0.05;
+        col += gold * en.a * (0.20 + 0.30 * ringS + 0.12 * hat);
+        col += coInk(0.68) * hug * (0.16 + 0.35 * bass) + en.rgb * ringS * 0.16;
+    } else {
+        n = normalize(n);
+        if (dot(n, rd) > 0.0) n = -n;
+        float inside = hz.side < 0.0 ? 1.0 : 0.0;
+        float note = hz.whorl < 0.0 ? bass : sndChroma(mod(hz.whorl * 5.0 + hz.id * 2.0, 12.0));
+        note = note * note * (0.5 + k0);
+        vec3 L = normalize(vec3(0.45, 0.85, 0.30));
+        float key = max(dot(n, L), 0.0);
+        float fill = 0.5 + 0.5 * n.y;
+        float fres = pow(1.0 - max(dot(n, -rd), 0.0), 3.0);
+        float depth = 1.0 / hz.y;
+        // Deep in the throat it is dark but for its own lamp.
+        float shade = mix(1.0, mix(0.25, 1.0, smoothstep(0.05, 0.85, depth)), inside);
+        col = en.rgb * (0.16 + 0.85 * key + 0.28 * fill) * shade;
+        // Thin leaves let the light through.
+        col += en.rgb * coInk(0.72) * 0.35 * max(dot(-n, L), 0.0) * smoothstep(0.2, 1.0, depth);
+        float lamp = exp(-3.2 * depth) * inside;
+        col += coInk(0.62 + 0.05 * hz.id) * (lamp * (0.5 + 1.6 * note + 0.6 * drop) + en.rgb * 1.3 * note * (0.3 + 0.7 * inside));
+        vec3 hv = normalize(L - rd);
+        float sp = max(dot(n, hv), 0.0);
+        vec3 wire = gold * (0.12 + 0.75 * key + 0.30 * fill) + gold * pow(sp, 24.0) * (0.9 + 0.8 * hat);
+        col = mix(col, wire * mix(0.6, 1.0, shade), en.a);
+        col += (0.5 + 0.5 * coInk(0.30)) * pow(sp, 70.0) * (0.6 + 0.4 * hat);
+        col += air * fres * 0.75;
+        // The lip is a bead of gold.
+        col = mix(col, gold * (0.25 + 0.9 * key + 0.5 * bass), 0.85 * hz.lip);
+        float bz = log2(max(hz.y, 1.0)) - band;
+        float ringH = exp(-10.0 * bz * bz) * bandOn;
+        col += (coInk(0.68) * 0.14 + en.rgb * 0.38 + gold * en.a * 0.7) * ringH;
+        if (hz.whorl < 0.0) {
+            // The seed they all grow from: rings on a bead, lit by the bass.
+            float sr = fract(7.0 * acos(clamp(n.y, -1.0, 1.0)) / 3.14159265 + flow);
+            col = mix(coInk(0.66), coInk(0.12), smoothstep(0.3, 0.5, sr) * smoothstep(1.0, 0.8, sr)) * (0.15 + 0.6 * key + 0.5 * bass) + gold * pow(sp, 30.0) + air * fres;
+        }
+    }
+    col += glow * (1.0 + 0.8 * bass);
+    col *= 1.0 - 0.08 * dot(uv, uv);
+    col *= 0.6 + 0.4 * clamp(uIntensity, 0.0, 2.0);
+    col = max(mix(vec3(dot(col, vec3(0.299, 0.587, 0.114))), col, 1.20), 0.0);
+    col = 1.0 - exp(-1.9 * col);
+    col = mix(col, col * col * (3.0 - 2.0 * col), 0.35);
     fragColor = vec4(grade(col), 1.0);
 }

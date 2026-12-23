@@ -125,8 +125,6 @@ float look(int k, vec3 p) {
         vec2 n = q / max(l, 1e-4);
         oN[i] = vec2(n.x * back.x + n.y * back.y, n.y * back.x - n.x * back.y);
         step_ = min(step_, abs(d));
-        // Well outside a tube there is no need to look for those inside it.
-        if (d > max(0.10 * s, 0.035)) break;
         float o = i < SP_DEEP - 1 ? gOpen[i] : 0.0;
         if (o < 0.02) break;
         float ang = (k == 2 && i == 0 ? 4.5 : gRate[i]) * along / turns + gRoll[i] * (k == 1 ? -1.0 : 1.0);
@@ -140,7 +138,7 @@ float look(int k, vec3 p) {
         float in_ = mix(0.94, 0.455 - (i == 0 ? 0.17 : 0.05) * loose, o);
         q /= in_; s *= in_;
     }
-    return step_ * 0.85;
+    return step_ * 0.72;
 }
 
 /** One line of a family at every whole number. */
@@ -216,15 +214,11 @@ void main() {
     vec3 L1 = normalize(vec3(0.5, 0.8, 0.4)), L2 = normalize(-0.7 * rd + vec3(0.3, 0.6, -0.2));
     vec3 H1 = normalize(L1 - rd), H2 = normalize(L2 - rd);
     for (int i = 0; i < SP_STEPS; i++) {
-        if (float(i) > most || t > 9.0 || through < 0.08) break;
+        if (float(i) > most || t > 9.0 || through < 0.05) break;
         vec3 p = ro + rd * t;
         float go = 9.0;
         for (int k = 0; k < SP_RINGS; k++) {
-            left_[k] -= last;
-            if (left_[k] > 0.03) { go = min(go, left_[k]); continue; }
-            float free_ = look(k, p);
-            go = min(go, free_);
-            left_[k] = oD.x > 8.0 ? free_ : 0.0;
+            go = min(go, look(k, p));
             vec4 d = oD, w = was[k];
             was[k] = d;
             if (w.x > 90.0) continue;
@@ -281,7 +275,7 @@ void main() {
             col += through * c * near_;
             through *= 1.0 - a * near_;
         }
-        last = max(go, 0.014 + 0.009 * t);
+        last = max(go, 0.010 + 0.007 * t);
         t += last;
     }
 

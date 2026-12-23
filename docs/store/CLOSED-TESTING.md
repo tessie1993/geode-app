@@ -21,11 +21,13 @@ account skips it. Check Play Console › Settings › Developer account. If it a
 - Google can ask for more testing if there are too few testers **or they hardly use the app**. Twelve
   names on a list are not enough.
 
-*Judgement:* recruit **20**, so that losing a few does not cost another two weeks.
+*Judgement:* recruit **20**, so that losing a few does not cost another two weeks. Where to find them, and the
+texts to send, are in [FINDING-TESTERS.md](FINDING-TESTERS.md).
 
 ## 1. Before the track opens
 
-- [ ] A signed bundle from [UPLOAD.md](UPLOAD.md) step 4 has run on the internal track, on a real phone.
+- [ ] A signed bundle from [UPLOAD.md](UPLOAD.md) step 4 has run on the internal track, on a real phone, and the
+      gates in [CLOSED-TEST-CASES.md](CLOSED-TEST-CASES.md) pass.
 - [ ] The Play dashboard's "Set up your app" tasks are done. Closed testing needs them; internal
       testing does not.
 - [ ] The product `beatrealms3d_pro` is active, or journeys 5 and 6 show no price.

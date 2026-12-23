@@ -90,7 +90,7 @@ unlisted, ads off, the visuals within the first 10 seconds, and music you hold t
 | Category | Music & Audio | 12 of 16 competitors; the video-only tools sit in Video Players & Editors |
 | Tags (up to 5) | Take what Manage tags suggests for music players and music and audio first; add a video tag only if one fits "makes videos" | Google publishes no tag list; none could be read from here |
 | Contact email | yours; it is shown publicly | required |
-| Website, phone | optional | a website is recommended by Play |
+| Website, phone | `https://beatrealms3d.pages.dev`, once the new site is live; phone optional | a website is recommended by Play |
 | Privacy policy URL | `https://beatrealms3d.pages.dev/privacy-policy` | required, also in App content |
 | Feature graphic alt text | BeatRealms 3D wordmark beside a glowing neon eye made of sound waves, over purple equalizer bars | 140 characters at most |
 | Screenshot alt text | the last column of the screenshot table above | 140 characters at most |

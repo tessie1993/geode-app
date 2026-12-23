@@ -11,7 +11,7 @@
     <string name="playback_refused_title">Playback could not keep running</string>
     <string name="playback_refused_text">Android did not let BeatRealms play in the background. Tap to open the app and press play.</string>
     <string name="export_channel_name">Rendering video</string>
-    <string name="export_channel_description">Shown while BeatRealms is rendering a video, so the render is not interrupted.</string>
+    <string name="export_channel_description">Shown while BeatRealms is rendering a video, so the render is not interrupted, and once the video is ready.</string>
     <string name="export_notification_title">Rendering video</string>
     <string name="export_notification_cancel">Cancel</string>
     <string name="export_notification_text">BeatRealms is rendering your visuals.</string>
@@ -572,7 +572,7 @@
     <string name="export_loop_rendering">Rendering… %1$d%%</string>
     <string name="export_loudness_target">Loudness target</string>
     <string name="export_notification_permission_title">Show render progress?</string>
-    <string name="export_notification_permission_body">BeatRealms can show a notification with the render\'s progress and time remaining, so you can check on it without reopening this dialog. Without it, the render still finishes — you just won\'t see progress outside the app.</string>
+    <string name="export_notification_permission_body">BeatRealms can show how far the render is while you do something else, and tell you when the video is ready. Without it, the render still finishes.</string>
     <string name="export_notification_permission_skip">Not now</string>
     <string name="capture_notification_permission_title">Show when BeatRealms is listening?</string>
     <string name="capture_notification_permission_body">While BeatRealms listens to other apps, a notification shows it\'s on and lets you stop it. Without it, Android still shows its capture indicator, but you\'ll have to open the app to stop listening.</string>
@@ -642,7 +642,7 @@
     <string name="export_error_loop_encoder_failed">This device\'s video encoder failed while rendering the loop: %1$s</string>
     <string name="export_error_loop_no_output">The video encoder produced no output for this loop.</string>
     <string name="export_error_loop_stalled">The video encoder stalled while finishing the loop.</string>
-    <string name="export_error_no_message">no message</string>
+    <string name="export_error_no_message">Something went wrong. Render again, or pick a smaller size.</string>
     <string name="export_stopped_time_limit">Android stopped the render at its time limit for work in the background. Open BeatRealms and render again.</string>
 
     <!-- Export: loop / long-form failures (LoopExtend). Destination errors reuse the export_error_* above. -->

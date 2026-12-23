@@ -173,6 +173,12 @@ class GeodeAppState(
         navigateTo(GeodeDestination.STUDIO)
     }
 
+    /** Opens Studio › My videos: where a finished render is found. */
+    fun openMyVideos() {
+        studioSection = StudioSection.MY_VIDEOS
+        navigateTo(GeodeDestination.STUDIO)
+    }
+
     fun resetToPlayer() = navigateTo(GeodeDestination.PLAYER)
 
     companion object {

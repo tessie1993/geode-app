@@ -521,6 +521,7 @@ class GeodeGameActivity : GameActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        receiveStudioRequest(intent)
         receiveSharedLink(intent)
         receiveAudioFile(this, intent, playerViewModel)
     }
@@ -584,6 +585,7 @@ class GeodeGameActivity : GameActivity() {
         jankStats = JankStats.createAndTrack(window, jankTally)
         jankTally.stats = jankStats
         if (savedInstanceState == null) {
+            receiveStudioRequest(intent)
             receiveSharedLink(intent)
             receiveAudioFile(this, intent, playerViewModel)
         }

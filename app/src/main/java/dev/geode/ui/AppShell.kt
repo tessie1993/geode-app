@@ -623,6 +623,7 @@ private fun AppContent(
             CastHost()
             SharedLinkConfirm()
             AudioFileOpened(appState)
+            StudioRequested(appState)
         }
     }
 }

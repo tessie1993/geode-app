@@ -62,6 +62,7 @@ import dev.geode.data.ExportDefaults
 import dev.geode.data.ExportDestination
 import dev.geode.data.ExportFps
 import dev.geode.data.ExportPrefsStore
+import dev.geode.data.RenderListing
 import dev.geode.data.RenderPlay
 import dev.geode.data.StudioPrefsStore
 import dev.geode.data.Take
@@ -298,8 +299,8 @@ private val studioRouteSaver =
  *
  * The Render button sits in [RenderBar] and names the size; ♛ on it says the choice is Pro. Pressing
  * it with a Pro choice by a free user offers the paywall or a free version of the
- * same video (the free limits, never a dead end); a single render then asks once whether to add it
- * to My videos, unless the user told it to stop asking.
+ * same video (the free limits, never a dead end). Every finished video is listed in My videos, unless Settings › Export
+ * says never or to ask first ([RenderListing]).
  */
 @Composable
 internal fun StudioRenderTab(
@@ -378,7 +379,7 @@ internal fun StudioRenderTab(
                 .distinctBy { it.name }
         }
 
-    // The single render itself, after the Pro question and the keep-as-project question.
+    // The single render itself, after the Pro question and, for those who chose it, My videos' own.
     val renderOne: (ExportDefaults, Boolean) -> Unit = { chosen, keep ->
         val track = studioViewModel.currentTrack(player.title)
         if (keep && track != null) {
@@ -398,12 +399,14 @@ internal fun StudioRenderTab(
             askWhere,
         )
     }
-    val askKeepThenRender: (ExportDefaults) -> Unit = { chosen ->
-        when (val remembered = studioPrefs.keepAsProject()) {
-            null -> keepAsk = chosen
-            else -> renderOne(chosen, remembered)
+    val renderListed: (ExportDefaults) -> Unit = { chosen ->
+        when (studioPrefs.renderListing()) {
+            RenderListing.ASK -> keepAsk = chosen
+            RenderListing.ALWAYS -> renderOne(chosen, true)
+            RenderListing.NEVER -> renderOne(chosen, false)
         }
     }
+    val askNotifications = rememberRenderNotificationAsk()
 
     val chosenAspect = ExportAspect.of(options.quality, options.ratio)
     val proChoice = gate.blockingExportFeature(minOf(chosenAspect.width, chosenAspect.height), options.fps) != null
@@ -479,6 +482,7 @@ internal fun StudioRenderTab(
                     val look = lookPresets.firstOrNull { it.name == selection.lookName }
                     val renderer = visualizerView.stage
                     val sceneId = look?.sceneId?.takeIf { it in renderer.availableSceneIds() } ?: vizState.value.sceneId
+                    askNotifications()
                     viewModel.startBatch(
                         tracks = batchTracks,
                         aspect = ExportAspect.of(options.quality, options.ratio),
@@ -487,13 +491,14 @@ internal fun StudioRenderTab(
                         sceneParams = look?.params,
                         codec = options.codec,
                     )
+                    studioViewModel.batchStartTried(sceneId, listed = studioPrefs.renderListing() != RenderListing.NEVER)
                     return@render
                 }
                 val aspect = ExportAspect.of(options.quality, options.ratio)
                 val blocking = gate.blockingExportFeature(minOf(aspect.width, aspect.height), options.fps)
                 // No free version to offer: without Pro or the trial nothing renders, and the trial
                 // renders at any size.
-                if (blocking != null) paywall.open(PaywallTrigger.Feature(blocking)) else askKeepThenRender(options)
+                if (blocking != null) paywall.open(PaywallTrigger.Feature(blocking)) else renderListed(options)
             },
             onCancel = studioViewModel::cancelExport,
             onClearResult = studioViewModel::resetExportState,
@@ -527,7 +532,7 @@ internal fun StudioRenderTab(
         RenderKeepProjectDialog(
             onAnswer = { keep, dontAskAgain ->
                 keepAsk = null
-                if (dontAskAgain) studioPrefs.saveKeepAsProject(keep)
+                if (dontAskAgain) studioPrefs.saveRenderListing(if (keep) RenderListing.ALWAYS else RenderListing.NEVER)
                 renderOne(chosen, keep)
             },
             onDismiss = { keepAsk = null },
@@ -561,10 +566,10 @@ internal fun StudioRenderTab(
 }
 
 /**
- * "Add it to My videos?" before a single render starts. My videos lists renders by the project
- * that holds them, so a kept render becomes a project of the song and the look (never edited:
- * Studio has no editor); "don't ask again" stores the answer in [StudioPrefsStore]. Dismissing the
- * dialog renders nothing.
+ * "Add it to My videos?" before a single render starts, for whoever chose to be asked each time in Settings › Export.
+ * My videos lists renders by the project that holds them, so a kept render becomes a project of the
+ * song and the look (never edited: Studio has no editor); "don't ask again" stores the answer in
+ * [StudioPrefsStore]. Dismissing the dialog renders nothing.
  */
 @Composable
 private fun RenderKeepProjectDialog(

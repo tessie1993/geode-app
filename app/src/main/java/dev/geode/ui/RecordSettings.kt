@@ -17,6 +17,7 @@ import dev.geode.data.ExportFps
 import dev.geode.data.ExportPrefsStore
 import dev.geode.data.RecordPrefs
 import dev.geode.data.RecordPrefsStore
+import dev.geode.data.RenderListing
 import dev.geode.data.StudioPrefsStore
 import dev.geode.data.exportQualityLabel
 import dev.geode.engine.bridge.ExportNative
@@ -137,30 +138,30 @@ internal fun recordLengthLabel(
     }
 
 /**
- * Settings › Export › Basics: Render's "add it to My videos?" ([StudioPrefsStore.keepAsProject]).
- * Its "don't ask again" used to be final; here it can be asked again, or answered either way.
+ * Settings › Export › Basics: whether a finished render is listed in My videos ([StudioPrefsStore.renderListing]).
+ * "Ask each time" is about single renders; a batch or a loop is listed without a question.
  */
 @Composable
 internal fun KeepRendersRow() {
     val context = LocalContext.current
     val store = remember { StudioPrefsStore(context.geodeContainer.prefsFiles.general) }
-    var keep by remember { mutableStateOf(store.keepAsProject()) }
+    var listing by remember { mutableStateOf(store.renderListing()) }
     SettingsChoiceRow(
         title = stringResource(R.string.settings_keep_renders),
-        options = listOf(null, true, false),
-        selected = keep,
+        options = RenderListing.entries,
+        selected = listing,
         label = {
             stringResource(
                 when (it) {
-                    null -> R.string.settings_keep_renders_ask
-                    true -> R.string.settings_keep_renders_always
-                    false -> R.string.settings_keep_renders_never
+                    RenderListing.ALWAYS -> R.string.settings_keep_renders_always
+                    RenderListing.ASK -> R.string.settings_keep_renders_ask
+                    RenderListing.NEVER -> R.string.settings_keep_renders_never
                 },
             )
         },
         onSelect = {
-            keep = it
-            store.saveKeepAsProject(it)
+            listing = it
+            store.saveRenderListing(it)
         },
     )
 }

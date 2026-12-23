@@ -22,6 +22,13 @@
     <string name="settings_keep_renders_always">Always</string>
     <string name="settings_keep_renders_never">Never, just the video</string>
 
+    <!-- Said once a render ends, wherever the user is: a line in the app, a notification outside it. -->
+    <string name="render_ready">Video ready</string>
+    <string name="render_ready_batch">%1$d of %2$d videos ready</string>
+    <string name="render_ready_in_videos">Tap to see it in My videos.</string>
+    <string name="render_ready_in_folder">Tap to open Studio.</string>
+    <string name="render_failed_title">Render failed</string>
+
     <!-- Studio › My videos -->
     <string name="my_videos_empty">Nothing here yet. Render a video, or record one from the full-screen visual.</string>
     <string name="my_videos_deleted">Deleted %1$s</string>

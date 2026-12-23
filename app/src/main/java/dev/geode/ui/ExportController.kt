@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import androidx.core.net.toUri
 import dev.geode.R
+import dev.geode.RingLog
 import dev.geode.data.BackgroundPrefsStore
 import dev.geode.data.ExportDefaults
 import dev.geode.data.ExportPrefsStore
@@ -166,8 +167,7 @@ internal class ExportController(
                     } else if (exportCancelled) {
                         _exportState.value = ExportUiState()
                     } else {
-                        val detail = "${t.javaClass.simpleName}: ${t.message ?: application.getString(R.string.export_error_no_message)}"
-                        _exportState.value = ExportUiState(phase = ExportPhase.Failed(detail))
+                        _exportState.value = ExportUiState(phase = ExportPhase.Failed(told(t)))
                     }
                 } finally {
                     ExportRun.finish()
@@ -241,7 +241,7 @@ internal class ExportController(
                             } catch (c: kotlinx.coroutines.CancellationException) {
                                 throw c
                             } catch (t: Throwable) {
-                                BatchOutcome.Failed(t.message ?: t.javaClass.simpleName)
+                                BatchOutcome.Failed(told(t))
                             }
                         batch = if (outcome == BatchOutcome.Cancelled) batch.cancelRest() else batch.record(outcome)
                         track = batch.current
@@ -251,11 +251,17 @@ internal class ExportController(
                     _exportState.value = batch.cancelRest().toUiState()
                     throw t
                 } catch (t: Throwable) {
-                    _exportState.value = ExportUiState(phase = ExportPhase.Failed(t.message ?: t.javaClass.simpleName))
+                    _exportState.value = ExportUiState(phase = ExportPhase.Failed(told(t)))
                 } finally {
                     ExportRun.finish()
                 }
             }
+    }
+
+    /** What the user reads of [t]; its class and trace go to the log, where they help. */
+    private fun told(t: Throwable): String {
+        RingLog.note(TAG, "render failed", t)
+        return t.message ?: application.getString(R.string.export_error_no_message)
     }
 
     private fun mixClip(uri: Uri) = MixClip(uri, uri.lastPathSegment.orEmpty().substringAfterLast('/'))
@@ -495,8 +501,7 @@ internal class ExportController(
                     } else if (loopCancelled) {
                         _loopState.value = LoopUiState()
                     } else {
-                        val detail = "${t.javaClass.simpleName}: ${t.message ?: application.getString(R.string.export_error_no_message)}"
-                        _loopState.value = LoopUiState(phase = ExportPhase.Failed(detail))
+                        _loopState.value = LoopUiState(phase = ExportPhase.Failed(told(t)))
                     }
                 } finally {
                     ExportRun.finish()
@@ -561,6 +566,8 @@ internal class ExportController(
     }
 
     private companion object {
+        const val TAG = "ExportController"
+
         // Extending mostly copies already-encoded samples, so it gets less of the bar than the
         // GPU render does.
         const val RENDER_SPAN = 0.7f

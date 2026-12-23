@@ -466,7 +466,7 @@ private fun SettingsRowContent(
 /**
  * Export, loop render and their defaults belong to Studio › Render; Export & recording's Basics
  * points there, so someone who looks for them in Settings (where they used to be) still finds the
- * way. Render's "add it to My videos?" answer stays changeable beside it ([KeepRendersRow]), and
+ * way. Whether a render is listed in My videos is chosen beside it ([KeepRendersRow]), and
  * what a recorded take renders at is the tab's one section ([RecordSection]): a take renders in
  * the background with no Render page to choose on.
  */

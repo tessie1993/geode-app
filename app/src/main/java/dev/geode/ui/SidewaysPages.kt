@@ -2,6 +2,7 @@ package dev.geode.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,10 +50,14 @@ internal fun SidewaysPages(
     HorizontalPager(
         state = pager,
         modifier = modifier,
+        flingBehavior = PagerDefaults.flingBehavior(pager, snapPositionalThreshold = TURNS_AT),
         userScrollEnabled = !LocalTelevision.current,
         key = { it },
     ) { Box(Modifier.nestedScroll(KeepsItsOwnDrag)) { page(it) } }
 }
+
+/** How far across the screen a slow drag brings the next page; a quick one needs less. Compose's own is half of it. */
+private const val TURNS_AT = 0.2f
 
 /** What a strip did not use of a sideways drag ends here, so reaching its last chip never turns the page. */
 private val KeepsItsOwnDrag =

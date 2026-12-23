@@ -353,7 +353,8 @@ private fun TitleRow(
                         LineTone.NOTICE -> accentTextColor()
                         LineTone.ERROR -> cs.error
                     },
-                maxLines = if (state.tone == LineTone.QUIET) 1 else 3,
+                // Under a song this is its artist. Without one it says what can be played, and is read to its end.
+                maxLines = if (state.tone == LineTone.QUIET && state.canPlayPause) 1 else 3,
                 overflow = TextOverflow.Ellipsis,
             )
         }

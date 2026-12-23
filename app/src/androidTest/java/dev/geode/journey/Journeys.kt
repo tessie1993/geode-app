@@ -227,10 +227,10 @@ fun ComposeTestRule.openSettings() {
  * It first gives the node a moment to appear on its own: right after a tap that changes page,
  * the old page's lists are still on screen and the wanted node is not yet composed, and
  * scrolling the wrong list there is wasted at best. Grids are skipped (a lazy grid reports
- * neither its rows nor its columns, -1 and -1, where a lazy list knows one of the two):
+ * neither its rows nor its columns, -1 and -1, where a lazy list knows both):
  * performScrollToNode on the Styles grid never returned, which hung the journeys for the
  * whole job. A journey that needs a card in the grid filters or searches to it instead. Pages side
- * by side are skipped as well (a pager knows both counts): searched, they turn to the last page and
+ * by side are skipped as well: searched, they turn to the last page and
  * take the list that holds the node off the screen.
  *
  * Lists with no room on their scroll axis are skipped too: performScrollToNode pages by the
@@ -247,8 +247,10 @@ fun ComposeTestRule.scrollLazyListsTo(matcher: SemanticsMatcher) {
     val lists = onAllNodes(hasScrollToNodeAction())
     lists.fetchSemanticsNodes().forEachIndexed { i, node ->
         val info = node.config.getOrNull(SemanticsProperties.CollectionInfo)
-        val isList = info == null || (info.rowCount < 0) != (info.columnCount < 0)
-        if (isList && node.canPage()) {
+        val isGrid = info != null && info.rowCount < 0 && info.columnCount < 0
+        // Only a pager offers these, and a list names its rows and columns just as a pager does its pages.
+        val isPager = SemanticsActions.PageLeft in node.config || SemanticsActions.PageUp in node.config
+        if (!isGrid && !isPager && node.canPage()) {
             runCatching { lists[i].performScrollToNode(matcher) }
         }
     }

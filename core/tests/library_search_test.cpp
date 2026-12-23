@@ -23,6 +23,7 @@ using geode::library::SearchRow;
 using geode::library::searchSheet;
 using geode::library::searchTracks;
 using geode::library::SheetHits;
+using geode::library::SheetStyle;
 using geode::library::SheetTrack;
 using geode::library::Sort;
 using geode::library::termMatches;
@@ -264,6 +265,7 @@ SheetTrack sheetTrack(const char* title, const char* artist, const char* album, 
 }
 
 const std::vector<std::string_view> kNoNames;
+const std::vector<SheetStyle> kNoStyles;
 
 void sheetRanksTitleArtistAlbumThenTheExtraField() {
     const std::vector<SheetTrack> tracks = {
@@ -272,10 +274,10 @@ void sheetRanksTitleArtistAlbumThenTheExtraField() {
         sheetTrack("Teen", "Spirit Band", "A", "", "u2"),
         sheetTrack("Song", "Band", "Album", "/music/teen spirit", "u3"),
     };
-    const SheetHits hits = searchSheet(tracks, kNoNames, kNoNames, "teen spirit");
+    const SheetHits hits = searchSheet(tracks, kNoNames, kNoNames, kNoStyles, "teen spirit");
     check(hits.tracks == std::vector<int>({1, 2, 0, 3}),
           "a title holding every word, then one that needs the artist, the album, the folder or genre");
-    check(searchSheet(tracks, kNoNames, kNoNames, "   ").tracks.empty(), "a blank query finds nothing");
+    check(searchSheet(tracks, kNoNames, kNoNames, kNoStyles, "   ").tracks.empty(), "a blank query finds nothing");
 }
 
 void sheetShowsOneHitPerSong() {
@@ -284,7 +286,7 @@ void sheetShowsOneHitPerSong() {
         sheetTrack("Halo", "Beyonce", "I Am", "/music", "content://1", true),
         sheetTrack("Halo Remix", "DJ", "B", "", "content://2"),
     };
-    check(searchSheet(tracks, kNoNames, kNoNames, "halo").tracks == std::vector<int>({1, 2}),
+    check(searchSheet(tracks, kNoNames, kNoNames, kNoStyles, "halo").tracks == std::vector<int>({1, 2}),
           "two copies of a song are one hit, shown as the device's copy, placed by the first");
 
     const std::vector<SheetTrack> later = {
@@ -293,11 +295,11 @@ void sheetShowsOneHitPerSong() {
         sheetTrack("Halo", "A", "B", "", "m"),
         sheetTrack("Halo", "C", "D", "", "k", true),
     };
-    check(searchSheet(later, kNoNames, kNoNames, "halo").tracks == std::vector<int>({3, 2}),
+    check(searchSheet(later, kNoNames, kNoNames, kNoStyles, "halo").tracks == std::vector<int>({3, 2}),
           "a song ranks by its best copy");
 
     const std::vector<SheetTrack> keyless = {sheetTrack("Halo", "A", "B", "", ""), sheetTrack("Halo", "C", "D", "", "")};
-    check(searchSheet(keyless, kNoNames, kNoNames, "halo").tracks == std::vector<int>({0, 1}),
+    check(searchSheet(keyless, kNoNames, kNoNames, kNoStyles, "halo").tracks == std::vector<int>({0, 1}),
           "tracks without a key are never copies");
 }
 
@@ -310,7 +312,7 @@ void sheetKeepsThirtyTracks() {
     }
     std::vector<SheetTrack> tracks;
     for (size_t i = 0; i < titles.size(); ++i) tracks.push_back(sheetTrack(titles[i].c_str(), "A", "B", "", keys[i].c_str()));
-    const SheetHits hits = searchSheet(tracks, kNoNames, kNoNames, "love");
+    const SheetHits hits = searchSheet(tracks, kNoNames, kNoNames, kNoStyles, "love");
     check(hits.tracks.size() == static_cast<size_t>(geode::library::kMaxSheetTracks) && hits.tracks.front() == 0 &&
               hits.tracks.back() == 29,
           "at most thirty tracks, ties in the caller's order");
@@ -319,17 +321,17 @@ void sheetKeepsThirtyTracks() {
 void sheetFindsPlaylistsAndPresetsByName() {
     const std::vector<std::string_view> playlists = {"Road Trip", "Chill", "Trip Hop Mix"};
     const std::vector<std::string_view> presets = {"Deep Trip", "Ember"};
-    const SheetHits hits = searchSheet({}, playlists, presets, "trip");
+    const SheetHits hits = searchSheet({}, playlists, presets, kNoStyles, "trip");
     check(hits.playlists == std::vector<int>({2, 0}), "a name that starts with the query first");
     check(hits.presets == std::vector<int>({0}), "presets by name");
-    check(searchSheet({}, playlists, presets, "trip chill").playlists.empty(), "every word must land in the name");
+    check(searchSheet({}, playlists, presets, kNoStyles, "trip chill").playlists.empty(), "every word must land in the name");
 
     const std::vector<std::string_view> mixes = {"Radiohed Classics"};
     const std::vector<SheetTrack> tracks = {sheetTrack("Creep", "Radiohead", "Pablo Honey", "", "a")};
-    const SheetHits typed = searchSheet(tracks, mixes, kNoNames, "radiohead");
+    const SheetHits typed = searchSheet(tracks, mixes, kNoNames, kNoStyles, "radiohead");
     check(typed.tracks == std::vector<int>({0}) && typed.playlists.empty(),
           "a misspelling is not tried while something matches as typed");
-    check(searchSheet({}, mixes, kNoNames, "radiohead").playlists == std::vector<int>({0}),
+    check(searchSheet({}, mixes, kNoNames, kNoStyles, "radiohead").playlists == std::vector<int>({0}),
           "and is tried when nothing does");
 }
 
@@ -338,10 +340,24 @@ void sheetFoldsLettersAsAPlainKeyboardTypesThem() {
         sheetTrack("Straße", "Røisin", "Łódź", "", "a"),
         sheetTrack("Æther", "İstanbul", "INXS", "", "b"),
     };
-    check(searchSheet(tracks, kNoNames, kNoNames, "strasse roisin lodz").tracks == std::vector<int>({0}),
+    check(searchSheet(tracks, kNoNames, kNoNames, kNoStyles, "strasse roisin lodz").tracks == std::vector<int>({0}),
           "ß, ø and Ł with its accent");
-    check(searchSheet(tracks, kNoNames, kNoNames, "AETHER istanbul inxs").tracks == std::vector<int>({1}),
+    check(searchSheet(tracks, kNoNames, kNoNames, kNoStyles, "AETHER istanbul inxs").tracks == std::vector<int>({1}),
           "Æ, a dotted capital I, and upper case");
+}
+
+void sheetFindsStylesByNameAndFamily() {
+    const std::vector<SheetStyle> styles = {
+        {"Neon Chrome Sea", "Mixed"}, {"Glass Orb", "Glass"}, {"Chrome Nebula", "Mixed"}, {"Looking Glass", "Nebula"},
+    };
+    const auto found = [&](const char* query) { return searchSheet({}, kNoNames, kNoNames, styles, query).styles; };
+    check(found("chrome") == std::vector<int>({2, 0}), "a name that starts with the query first");
+    check(found("nebula") == std::vector<int>({2, 3}), "by its own name, then by its family's");
+    check(found("glass orb") == std::vector<int>({1}), "every word must land");
+    check(found("crome").size() == 2, "a misspelling when nothing matches as typed");
+    const std::vector<std::string_view> presets = {"Crome"};
+    check(searchSheet({}, kNoNames, presets, styles, "crome").styles.empty(), "and not while something does");
+    check(found("  ").empty(), "a blank query finds nothing");
 }
 
 void sheetCAbi() {
@@ -353,20 +369,21 @@ void sheetCAbi() {
     const unsigned char preferred[] = {0, 1, 0};
     const char* playlists[] = {"Halo nights"};
     const char* presets[] = {"Ember"};
+    const char* styles[] = {"Glass Orb", "Glass", "Halo Drift", "Life"};
     int out[16] = {};
-    check(geode_search_sheet(tracks, preferred, 3, playlists, 1, presets, 1, "halo", out, 16) == 5,
-          "three counts and two rows");
-    check(out[0] == 1 && out[1] == 1 && out[2] == 0 && out[3] == 1 && out[4] == 0,
-          "one track (the device's copy), one playlist, no preset");
-    check(geode_search_sheet(tracks, nullptr, 3, playlists, 1, presets, 1, "halo", out, 16) == 5 && out[3] == 0,
+    check(geode_search_sheet(tracks, preferred, 3, playlists, 1, presets, 1, styles, 2, "halo", out, 16) == 7,
+          "four counts and three rows");
+    check(out[0] == 1 && out[1] == 1 && out[2] == 0 && out[3] == 1 && out[4] == 1 && out[5] == 0 && out[6] == 1,
+          "one track (the device's copy), one playlist, no preset, one style");
+    check(geode_search_sheet(tracks, nullptr, 3, playlists, 1, presets, 1, styles, 2, "halo", out, 16) == 7 && out[4] == 0,
           "no flags: the first copy");
-    check(geode_search_sheet(tracks, preferred, 3, playlists, 1, presets, 1, "halo", out, 2) == 5,
+    check(geode_search_sheet(tracks, preferred, 3, playlists, 1, presets, 1, styles, 2, "halo", out, 2) == 7,
           "the total even when the buffer is short");
-    int zeros[3] = {7, 7, 7};
-    check(geode_search_sheet(nullptr, nullptr, 3, nullptr, 0, nullptr, 0, "halo", zeros, 3) == 3 && zeros[0] == 0 &&
-              zeros[1] == 0 && zeros[2] == 0,
+    int zeros[4] = {7, 7, 7, 7};
+    check(geode_search_sheet(nullptr, nullptr, 3, nullptr, 0, nullptr, 0, nullptr, 0, "halo", zeros, 4) == 4 &&
+              zeros[0] == 0 && zeros[1] == 0 && zeros[2] == 0 && zeros[3] == 0,
           "a missing array with a count finds nothing");
-    check(geode_search_sheet(tracks, preferred, 3, playlists, 1, presets, 1, nullptr, zeros, 3) == 3 && zeros[0] == 0,
+    check(geode_search_sheet(tracks, preferred, 3, playlists, 1, presets, 1, styles, 2, nullptr, zeros, 4) == 4 && zeros[0] == 0,
           "no query finds nothing");
 }
 
@@ -393,6 +410,7 @@ int main() {
     sheetShowsOneHitPerSong();
     sheetKeepsThirtyTracks();
     sheetFindsPlaylistsAndPresetsByName();
+    sheetFindsStylesByNameAndFamily();
     sheetFoldsLettersAsAPlainKeyboardTypesThem();
     sheetCAbi();
     if (failures == 0) std::printf("library_search_test: all passed\n");

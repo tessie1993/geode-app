@@ -55,7 +55,7 @@ internal enum class LibraryPage(
     ;
 
     companion object {
-        /** The page each choice of Settings › Preferences opens Library on. */
+        /** The page each choice of Settings › Watermark & buttons opens Library on. */
         fun of(start: LibraryStartTab): LibraryPage = valueOf(start.name)
     }
 }

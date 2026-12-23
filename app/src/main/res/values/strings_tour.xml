@@ -8,34 +8,30 @@
     <string name="tour_skip">Skip</string>
     <string name="tour_skip_tour">Skip tour</string>
     <string name="tour_ok">OK</string>
-    <string name="tour_replay_note">You can replay the tour in Settings, under Tutorials &amp; help.</string>
+    <string name="tour_replay_note">You can replay the tour in Settings, under Backup, help &amp; about.</string>
 
     <!-- First steps: once, on a new install. -->
     <string name="tour_nav_library_title">Start with a song</string>
     <string name="tour_nav_library_body">Open Library and play any song.</string>
     <string name="tour_nav_library_action">Open Library</string>
     <string name="tour_play_song">Play any song to go on.</string>
-    <string name="tour_nav_visuals_title">Now see it</string>
-    <string name="tour_nav_visuals_body">Looks turns your music into light.</string>
-    <string name="tour_nav_visuals_action">Open Looks</string>
+    <string name="tour_nav_player_title">Now see it</string>
+    <string name="tour_nav_player_body">The Player turns your song into light.</string>
+    <string name="tour_nav_player_action">Open Player</string>
+    <string name="tour_player_visual_title">Your song, live</string>
+    <string name="tour_player_visual_body">Tap the visual for full screen. Record saves it as a video. Auto Director changes the look with the music.</string>
 
     <!-- Looks. -->
-    <string name="tour_visuals_tabs_title">Pick a look</string>
-    <string name="tour_visuals_tabs_body">Styles picks a look. Customize changes it. Presets saves it.</string>
-    <string name="tour_stage_arrows_title">Next style</string>
-    <string name="tour_stage_arrows_body">The arrows step to the next or previous style.</string>
-    <string name="tour_stage_tools_title">Full screen</string>
-    <string name="tour_stage_tools_body">Shows the visual alone. Touch it for the controls: record, a random look, and the way back.</string>
-    <string name="tour_stage_record_title">Record</string>
-    <string name="tour_stage_record_body">Records the visual and the music as a video. Find it in Studio, under My videos.</string>
+    <string name="tour_visuals_tabs_title">Make your look</string>
+    <string name="tour_visuals_tabs_body">Pick a style, customize it, then save it as a preset.</string>
 
     <!-- Customize. -->
     <string name="tour_customize_knobs_title">Quick knobs</string>
     <string name="tour_customize_knobs_body">A few knobs that move the whole look at once.</string>
     <string name="tour_customize_list_title">A tab for each part</string>
-    <string name="tour_customize_list_body">Look, Shape, Motion, Music and more. Tap a group to open it; it stays open until you close it.</string>
-    <string name="tour_customize_randomize_title">Roll the dice</string>
-    <string name="tour_customize_randomize_body">The dice rolls new settings for the tab you are on; the menu beside it rolls every tab. Undo takes them back.</string>
+    <string name="tour_customize_list_body">Colour, Music, Shape, Motion and more. The first controls are open; tap a group for the rest.</string>
+    <string name="tour_customize_randomize_title">Shuffle one tab</string>
+    <string name="tour_customize_randomize_body">Shuffle rolls new settings for the tab you are on. The arrow at the top takes it back.</string>
 
     <!-- Studio. -->
     <string name="tour_studio_render_title">Make a video</string>
@@ -44,7 +40,7 @@
     <string name="tour_studio_videos_body">Your renders and recordings are kept under My videos.</string>
 
     <!-- One-time gesture tips. -->
-    <string name="tour_tip_swipe_styles">Tip: swipe sideways on the visual to change style.</string>
+    <string name="tour_tip_swipe_styles">Tip: in Looks and full screen, swipe sideways on the visual to change style.</string>
     <string name="tour_tip_double_tap_sheet">Tip: double tap the visual for full screen, and again to come back.</string>
     <string name="tour_tip_hold_to_record">Tip: hold the visual to start recording.</string>
     <string name="tour_tip_swipe_up_player">Tip: swipe the mini player up to open Player.</string>

@@ -61,43 +61,50 @@ internal fun OnboardingScaffold(
             Modifier
                 .widthIn(max = 480.dp)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = GeodeSpacing.XL, vertical = GeodeSpacing.XXL),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .padding(horizontal = GeodeSpacing.XL),
         ) {
-            // One screen needs no "step 1 of 1".
-            if (stepCount > 1) {
-                StepDots(step, stepCount)
-                Spacer(Modifier.height(GeodeSpacing.XXL))
-            }
-            Box(
-                Modifier
-                    .size(72.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                StoneIconArt(icon, null, Modifier.size(36.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
-            Spacer(Modifier.height(GeodeSpacing.XL))
-            Text(
-                title,
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.semantics { heading() },
-            )
-            Spacer(Modifier.height(GeodeSpacing.M))
-            Text(
-                body,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-            extra()
-            Spacer(Modifier.height(GeodeSpacing.XXL))
+            // The words scroll where they do not fit; the button under them is always there.
             Column(
-                Modifier.fillMaxWidth(),
+                Modifier
+                    .weight(1f, fill = false)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = GeodeSpacing.XXL),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                // One screen needs no "step 1 of 1".
+                if (stepCount > 1) {
+                    StepDots(step, stepCount)
+                    Spacer(Modifier.height(GeodeSpacing.XXL))
+                }
+                Box(
+                    Modifier
+                        .size(72.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    StoneIconArt(icon, null, Modifier.size(36.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                }
+                Spacer(Modifier.height(GeodeSpacing.XL))
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Spacer(Modifier.height(GeodeSpacing.M))
+                Text(
+                    body,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                extra()
+            }
+            Column(
+                Modifier.fillMaxWidth().padding(vertical = GeodeSpacing.XL),
                 verticalArrangement = Arrangement.spacedBy(GeodeSpacing.S + GeodeSpacing.XXS),
                 content = actions,
             )

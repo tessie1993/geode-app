@@ -80,15 +80,19 @@ object ShellNative {
     external fun presetFilters(folders: Array<String>): IntArray
 
     /**
-     * The rows a filter ([filterKind], and [filterFolder] for a folder chip) leaves, as indices into the rows
-     * ([names], [folders] and [flags], the [PRESET_BUILT_IN] marks), in list order (`geode_preset_apply`).
+     * The page a filter ([filterKind], and [filterFolder] for a folder chip) leaves of the rows ([names],
+     * [sceneIds], [folders] and [flags], the [PRESET_BUILT_IN] marks): three counts (built-ins for the style on
+     * stage, the user's own, other styles with built-ins), then those rows as indices, then per style its count and
+     * its rows. [openStyle] stays among the other styles while it is on stage (`geode_preset_sections`).
      */
-    external fun presetApply(
+    external fun presetSections(
         names: Array<String>,
+        sceneIds: Array<String>,
         folders: Array<String>,
         flags: IntArray,
         filterKind: Int,
         filterFolder: String?,
+        openStyle: String?,
     ): IntArray
 
     /** The one row that gets the check, or -1 (`geode_preset_applied`). */
@@ -109,6 +113,7 @@ object ShellNative {
     const val PRESET_BUILT_IN: Int = 1
     const val PRESET_FOR_THIS_STYLE: Int = 2
     const val PRESET_ON_STAGE: Int = 4
+    const val PRESET_LOCKED: Int = 8
 
     /**
      * The onboarding tour's rules (core/shell/Tour). Chapters, spots, tips and places cross as their ordinals,

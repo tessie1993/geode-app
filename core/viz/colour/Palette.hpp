@@ -10,7 +10,7 @@
 #include "viz/colour/Colour.hpp"
 #include "viz/params/Params.hpp"
 
-// Customize › Look's palettes: the one colour source every style kind will draw from (owner rule: once
+// Customize › Colour's palettes: the one colour source every style kind will draw from (owner rule: once
 // the user picks palettes, no other colours appear). A Palette is up to 16 colours with its gradient
 // options; a Stack is the look's palettes, the primary first, which compose() turns into one ramp of
 // colours over t in 0..1. The look keeps its stack by value as one opaque string (encode/decode), so a

@@ -1,6 +1,7 @@
 package dev.geode.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,8 +11,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -31,11 +35,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.geode.R
@@ -47,10 +54,10 @@ import dev.geode.ui.theme.canvasCard
 import dev.geode.ui.theme.edgeFade
 
 /**
- * Settings' fifteen tabs, in the order the list shows them (owner, 2026-11-11, after a survey of
+ * Settings' fourteen tabs, in the order the list shows them (owner, 2026-11-11, after a survey of
  * Poweramp, Symfonium and VJ apps' settings): how often people reach for each in
  * a music player and visualizer, playback and sound first, the look and the app's own housekeeping
- * last. Preferences, just before housekeeping, is the home of small choices that fit no other tab
+ * last. Watermark & buttons, just before housekeeping, is the home of small choices that fit no other tab
  * (the watermark first; owner, 2026-11-11), then how Library, the Player and the visual's icons
  * behave. Each tab's page is [basics] (always open) and [sections] that drop open below it.
  *
@@ -121,7 +128,7 @@ enum class SettingsGroupKey(
     LOOK(
         R.string.settings_group_look,
         R.string.settings_group_look_summary,
-        listOf(SettingsRowKey.START_SCREEN, SettingsRowKey.LOOK_THEME),
+        listOf(SettingsRowKey.LOOK_THEME, SettingsRowKey.START_SCREEN),
         listOf(SettingsSectionKey.LOOK_TEXT, SettingsSectionKey.LOOK_LAYOUT),
     ),
     PERFORMANCE(
@@ -178,7 +185,7 @@ enum class SettingsGroupKey(
         /**
          * The ten groups before the regroup (2026-11-11), by the tab most of their rows went to:
          * Behaviour's own rows split four ways, so it opens on Gestures & controls, the half of it
-         * named in its title; Visuals opens on Visual playback; Tutorials and Backup became one tab.
+         * named in its title; Visuals opens on Auto Director & timer; Tutorials and Backup became one tab.
          * Wallpaper & screen saver (and the Screen saver tab that followed) is gone: it opens on Displays.
          */
         private val FORMER_GROUPS =
@@ -250,6 +257,9 @@ enum class SettingsSectionKey(
  * Back leaves a group before it leaves Settings; ‹ › step sideways without a back entry, so back
  * from any group returns to the list. The open group and the open sections are saved by name, so
  * rotation and process death come back to them.
+ *
+ * The field over the list finds a setting by its words and opens its page at that row ([SettingsSearchField]); back from
+ * there returns to what was found, then to the groups.
  */
 @Composable
 internal fun AppSettingsTab(
@@ -265,44 +275,43 @@ internal fun AppSettingsTab(
     // stepped away from and back to opens as it was left.
     var openSections by rememberSaveable { mutableStateOf("") }
     val group = SettingsGroupKey.fromName(groupName)
+    var query by rememberSaveable { mutableStateOf("") }
+    // The row a search result opened, which its page scrolls to; kept while that page is shown.
+    var found by rememberSaveable { mutableStateOf<SettingsRowKey?>(null) }
+    val openGroup: (SettingsGroupKey?) -> Unit = {
+        found = null
+        groupName = it?.name
+    }
     val listState = rememberLazyListState()
     // Another screen asked for a group (the empty library's "Choose a music folder" → Library):
     // open it once, then hand the request back so a later visit opens where the user left it.
     LaunchedEffect(requestedGroup) {
         if (requestedGroup != null) {
-            groupName = requestedGroup.name
+            openGroup(requestedGroup)
             onRequestedGroupShown()
         }
     }
-    CloseOnBack(enabled = group != null) { groupName = null }
+    CloseOnBack(enabled = group != null || query.isNotEmpty()) { if (group != null) openGroup(null) else query = "" }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = SettingsMaxWidth).fillMaxSize()) {
             if (group == null) {
-                // The rows dissolve under the screen's heading instead of showing a half-cut line.
-                LazyColumn(
-                    Modifier.fillMaxSize().edgeFade(listState, horizontal = false),
-                    state = listState,
-                    contentPadding = PaddingValues(horizontal = GeodeSpacing.L, vertical = GeodeSpacing.S),
-                    verticalArrangement = Arrangement.spacedBy(GeodeSpacing.S),
-                ) {
-                    item {
-                        Column(verticalArrangement = Arrangement.spacedBy(GeodeSpacing.S)) {
-                            GoProSettingsRow()
-                            AccountSettingsRow()
-                        }
-                    }
-                    items(SettingsGroupKey.entries, key = { it.name }) { entry ->
-                        SettingsGroupRow(entry) { groupName = entry.name }
-                    }
+                val search: (String) -> Unit = {
+                    query = it
+                    listState.requestScrollToItem(0)
+                }
+                SettingsGroupList(query, search, listState, openGroup) { setting ->
+                    openGroup(setting.group)
+                    found = setting.row
+                    if (setting.section != null) openSections = openSections.withSection(setting.group, setting.section)
                 }
             } else {
-                val open = openSections.split(',').filter { it.isNotEmpty() }.toSet()
+                val open = openSections.sectionNames()
                 SettingsGroupHeader(
                     title = stringResource(group.titleRes),
                     index = group.ordinal,
                     count = SettingsGroupKey.entries.size,
-                    onBack = { groupName = null },
-                    onStep = { groupName = SettingsGroupKey.entries[it].name },
+                    onBack = { openGroup(null) },
+                    onStep = { openGroup(SettingsGroupKey.entries[it]) },
                     modifier = Modifier.padding(horizontal = GeodeSpacing.XS),
                 )
                 // Keyed by group, so a step to the next group starts at its top.
@@ -320,6 +329,7 @@ internal fun AppSettingsTab(
                         SettingsGroupPage(
                             group = group,
                             viewModel = viewModel,
+                            found = found,
                             open = { "${group.name}/${it.name}" in open },
                             onToggle = { section ->
                                 val name = "${group.name}/${section.name}"
@@ -336,16 +346,75 @@ internal fun AppSettingsTab(
     }
 }
 
+/** The sections named open in AppSettingsTab's saved "GROUP/SECTION,GROUP/SECTION". */
+private fun String.sectionNames(): Set<String> = split(',').filter { it.isNotEmpty() }.toSet()
+
+private fun String.withSection(
+    group: SettingsGroupKey,
+    section: SettingsSectionKey,
+): String = (sectionNames() + "${group.name}/${section.name}").joinToString(",")
+
+/** The search field over the groups; while it holds a word, the settings that answer it stand in the groups' place. */
+@Composable
+private fun SettingsGroupList(
+    query: String,
+    onQuery: (String) -> Unit,
+    listState: LazyListState,
+    onGroup: (SettingsGroupKey) -> Unit,
+    onFound: (FoundSetting) -> Unit,
+) {
+    val resources = LocalResources.current
+    // Read once, when the first word is typed.
+    val settings = remember(resources) { lazy { everySetting { resources.getString(it) } } }
+    val answers = remember(settings, query) { if (query.isBlank()) emptyList() else settings.value.matching(query) }
+    SettingsSearchField(query, onQuery, Modifier.padding(horizontal = GeodeSpacing.L, vertical = GeodeSpacing.S))
+    // The rows dissolve under the field instead of showing a half-cut line.
+    LazyColumn(
+        Modifier.fillMaxSize().edgeFade(listState, horizontal = false),
+        state = listState,
+        contentPadding = PaddingValues(horizontal = GeodeSpacing.L, vertical = GeodeSpacing.S),
+        verticalArrangement = Arrangement.spacedBy(GeodeSpacing.S),
+    ) {
+        if (query.isBlank()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(GeodeSpacing.S)) {
+                    GoProSettingsRow()
+                    AccountSettingsRow()
+                }
+            }
+            items(SettingsGroupKey.entries, key = { it.name }) { entry ->
+                SettingsGroupRow(entry) { onGroup(entry) }
+            }
+        } else {
+            items(answers) { setting ->
+                SettingsListRow(setting.title, setting.place, setting.group.icon) { onFound(setting) }
+            }
+            if (answers.isEmpty()) {
+                item { SettingsHint(stringResource(R.string.search_no_results, query.trim())) }
+            }
+        }
+    }
+}
+
 /** One group in the list: its icon, name and one-line summary, and a chevron into it. */
 @Composable
 private fun SettingsGroupRow(
     group: SettingsGroupKey,
     onClick: () -> Unit,
+) = SettingsListRow(stringResource(group.titleRes), stringResource(group.summaryRes), group.icon, onClick)
+
+/** A card of the list, a group's or a found setting's, that opens a page. */
+@Composable
+private fun SettingsListRow(
+    title: String,
+    summary: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
 ) {
     SettingsRow(
-        title = stringResource(group.titleRes),
-        summary = stringResource(group.summaryRes),
-        icon = group.icon,
+        title = title,
+        summary = summary,
+        icon = icon,
         modifier = Modifier.canvasCard(MaterialTheme.shapes.large),
         contentPadding = PaddingValues(horizontal = GeodeSpacing.L, vertical = GeodeSpacing.M),
         onClick = onClick,
@@ -369,11 +438,12 @@ private class SettingsPageDeps(
     val onResetTutorials: () -> Unit,
 )
 
-/** A tab's page: Basics, then its sections, each open or closed by [open]; every row by its key. */
+/** A tab's page: Basics, then its sections, each open or closed by [open]; every row by its key, scrolled to [found]. */
 @Composable
 private fun SettingsGroupPage(
     group: SettingsGroupKey,
     viewModel: PlayerViewModel,
+    found: SettingsRowKey?,
     open: (SettingsSectionKey) -> Boolean,
     onToggle: (SettingsSectionKey) -> Unit,
     onOpenStudioRender: () -> Unit,
@@ -384,8 +454,11 @@ private fun SettingsGroupPage(
     // BehaviourPrefs' rows sit on seven tabs now, all on the container's one repository.
     val behaviour = rememberBehaviourPrefs()
     val deps = SettingsPageDeps(viewModel, settings, behaviour, onOpenStudioRender, onPlayTutorial, onResetTutorials)
+    val row: @Composable (SettingsRowKey) -> Unit = {
+        if (it == found) ScrolledTo { SettingsRowContent(it, deps) } else SettingsRowContent(it, deps)
+    }
     SettingsBasicsCard {
-        group.basics.forEach { SettingsRowContent(it, deps) }
+        group.basics.forEach { row(it) }
     }
     group.sections.forEach { section ->
         SettingsSectionCard(
@@ -393,9 +466,24 @@ private fun SettingsGroupPage(
             expanded = open(section),
             onToggle = { onToggle(section) },
         ) {
-            section.rows.forEach { SettingsRowContent(it, deps) }
+            section.rows.forEach { row(it) }
         }
     }
+}
+
+/** Scrolls the page to [content], the row a search opened, once the page has been laid out. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ScrolledTo(content: @Composable () -> Unit) {
+    val place = remember { BringIntoViewRequester() }
+    LaunchedEffect(place) {
+        withFrameNanos { }
+        place.bringIntoView()
+    }
+    Column(
+        Modifier.bringIntoViewRequester(place).padding(vertical = GeodeSpacing.S),
+        verticalArrangement = Arrangement.spacedBy(GeodeSpacing.S),
+    ) { content() }
 }
 
 /** One row by its key: whichever tab holds it, it draws and stores the same. */
@@ -466,7 +554,7 @@ private fun SettingsRowContent(
 /**
  * Export, loop render and their defaults belong to Studio › Render; Export & recording's Basics
  * points there, so someone who looks for them in Settings (where they used to be) still finds the
- * way. Render's "add it to My videos?" answer stays changeable beside it ([KeepRendersRow]), and
+ * way. Whether a render is listed in My videos is chosen beside it ([KeepRendersRow]), and
  * what a recorded take renders at is the tab's one section ([RecordSection]): a take renders in
  * the background with no Render page to choose on.
  */

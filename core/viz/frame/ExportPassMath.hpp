@@ -5,7 +5,7 @@
 // (export/WatermarkOverlay.kt, LoopRender's seam), float for float, because
 // the acceptance for #442 is the same frames before and after: a rounding that moved one tile edge or one
 // dissolve weight would show up in a pixel diff of a fixed export. The watermark's placement (corner, end
-// card) came later, with Settings › Preferences; with the tiled default every value is still the old one.
+// card) came later, with Settings › Watermark & buttons; with the tiled default every value is still the old one.
 
 #include <algorithm>
 #include <cmath>
@@ -70,7 +70,7 @@ inline Tiles tiles(int frameWidth, int frameHeight, int tileWidth, int tileHeigh
             static_cast<float>(frameHeight) / static_cast<float>(tileHeight)};
 }
 
-// Where the mark goes (Settings › Preferences › Watermark), the GEODE_WATERMARK_* codes of geode_api.h. Tiled is
+// Where the mark goes (Settings › Watermark & buttons › Watermark), the GEODE_WATERMARK_* codes of geode_api.h. Tiled is
 // the free tier's original diagonal pattern and every unknown code; Corner is one small mark; End card a large
 // centred mark over a dimmed picture for the video's last seconds.
 constexpr int kNone = 0;

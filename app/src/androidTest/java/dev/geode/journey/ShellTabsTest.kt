@@ -51,6 +51,9 @@ class ShellTabsTest {
         compose.tap("Studio")
         compose.waitForIdle()
 
+        // Sound is a page of the Player, beside the song.
+        compose.tap("Player")
+        compose.awaitEmptyPlayer()
         compose.tap("Sound")
         compose.awaitNode(hasContentDescription("Equalizer"))
 
@@ -68,7 +71,7 @@ class ShellTabsTest {
         compose.tap("Back to Settings")
         compose.awaitNode(hasText("Playback"))
 
-        // Back returns to the screen Settings was opened from, and from any tab to the Player.
+        // Back returns to the page Settings was opened from, and from there to the song.
         compose.tap("Back")
         compose.awaitNode(hasContentDescription("Equalizer"))
         UiTourTouch.back()

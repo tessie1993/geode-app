@@ -22,7 +22,7 @@ data class PalettePick(
     val name: String,
 )
 
-/** The stack as Customize › Look draws it; every field is read from native's editor text. */
+/** The stack as Customize › Colour draws it; every field is read from native's editor text. */
 data class PaletteStackState(
     val text: String = "",
     val layers: List<String> = emptyList(),
@@ -32,7 +32,7 @@ data class PaletteStackState(
 )
 
 /**
- * The palette stack (Customize › Look › Palettes): the palettes every style takes its colours from, in
+ * The palette stack (Customize › Colour › Palettes): the palettes every style takes its colours from, in
  * order, process-wide like the macro bank. The stack is native's text and every edit is a native call;
  * this store keeps the text and hands it to native on load and after each edit. An unset stack draws
  * the look's own palette. Each layer's amount is the look's (its `paletteAmount0..7` params).
@@ -145,7 +145,7 @@ class PaletteStackCodec(
 }
 
 /**
- * A saved palette (Customize › Look's your colours), held as its file's text; every field is native's read
+ * A saved palette (Customize › Colour's your colours), held as its file's text; every field is native's read
  * of it (core/viz/LookFiles: the id rule, the defaults, the five-colour cap).
  */
 class CustomPalette(

@@ -52,6 +52,13 @@ JNIEXPORT jboolean JNICALL Java_dev_geode_engine_bridge_LooksNative_presetIsBuil
 }
 
 JNIEXPORT jstring JNICALL
+Java_dev_geode_engine_bridge_LooksNative_presetDisplayName(JNIEnv* env, jobject, jstring name, jstring styleLabel) {
+    Utf8Chars text(env, name);
+    Utf8Chars style(env, styleLabel);
+    return utf8String(env, geode_preset_display_name(textOf(text), style.get()));
+}
+
+JNIEXPORT jstring JNICALL
 Java_dev_geode_engine_bridge_LooksNative_presetCleanName(JNIEnv* env, jobject, jstring raw, jstring fallback) {
     Utf8Chars text(env, raw);
     Utf8Chars instead(env, fallback);

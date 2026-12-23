@@ -29,7 +29,10 @@ import dev.geode.data.GeneralSettings
 import dev.geode.geodeContainer
 import dev.geode.model.KnobSize
 import dev.geode.model.TabLabels
+import dev.geode.ui.theme.GeodeSpacing
 import dev.geode.ui.theme.LocalAccentSource
+import dev.geode.ui.theme.LocalSkin
+import dev.geode.ui.theme.Skin
 import dev.geode.ui.theme.edgeFade
 import dev.geode.ui.theme.geodeColorScheme
 import dev.geode.ui.theme.geodeTypography
@@ -37,21 +40,21 @@ import dev.geode.ui.theme.isReadableOnCanvas
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Settings › Look › Basics: the accent, interface sounds and vibration. */
+/** Settings › Appearance › Basics: the theme, its accent, interface sounds and vibration. */
 @Composable
 internal fun LookBasics(viewModel: SettingsViewModel) {
     val gui by viewModel.general.collectAsStateWithLifecycle()
     ThemeGroup(viewModel, gui)
 }
 
-/** Settings › Look › Text: its size and colour. */
+/** Settings › Appearance › Text: its size and colour. */
 @Composable
 internal fun LookTextSection(viewModel: SettingsViewModel) {
     val gui by viewModel.general.collectAsStateWithLifecycle()
     TextGroup(viewModel, gui)
 }
 
-/** Settings › Look › Layout: corners, tab bar labels, the Player's time, screen rotation, Quick knobs' size and the boot animation. */
+/** Settings › Appearance › Layout: corners, tab bar labels, the Player's time, screen rotation, Quick knobs' size and the boot animation. */
 @Composable
 internal fun LookLayoutSection(viewModel: SettingsViewModel) {
     val gui by viewModel.general.collectAsStateWithLifecycle()
@@ -63,28 +66,11 @@ private fun ThemeGroup(
     viewModel: SettingsViewModel,
     gui: GeneralSettings,
 ) {
-    Column {
-        CommitSlider(
-            value = gui.accentIntensity,
-            onCommit = { viewModel.updateGeneral { s -> s.copy(accentIntensity = it) } },
-            label = { stringResource(R.string.look_accent_intensity, (it * 100).toInt()) },
-            valueRange = 0.5f..1.5f,
-        ) { shown, slider ->
-            // The slider itself is the preview while it is dragged; the app follows on release.
-            val source = LocalAccentSource.current
-            val accent = remember(shown, source) { geodeColorScheme(accentIntensity = shown, accentSource = source).primary }
-            MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = accent)) { slider() }
-        }
-        SettingsSwitchRow(
-            title = stringResource(R.string.look_accent_follows_visual),
-            summary = stringResource(R.string.look_accent_follows_visual_hint),
-            checked = gui.accentFollowsVisual,
-            onCheckedChange = { viewModel.updateGeneral { s -> s.copy(accentFollowsVisual = it) } },
-        )
-        if (!gui.accentFollowsVisual) {
-            AccentColourRow(gui.accentColorArgb) { picked -> viewModel.updateGeneral { s -> s.copy(accentColorArgb = picked) } }
-        }
+    Column(verticalArrangement = Arrangement.spacedBy(GeodeSpacing.S)) {
+        ThemePicker(gui) { viewModel.updateGeneral { s -> s.copy(theme = it) } }
+        if (Skin.of(gui.theme).accent != null) SettingsHint(stringResource(R.string.look_theme_own_colour))
     }
+    if (Skin.of(gui.theme).accent == null) AccentGroup(viewModel, gui)
     Column {
         SettingsSwitchRow(
             title = stringResource(R.string.look_ui_sounds),
@@ -98,6 +84,38 @@ private fun ThemeGroup(
             checked = gui.haptics,
             onCheckedChange = { viewModel.updateGeneral { s -> s.copy(haptics = it) } },
         )
+    }
+}
+
+/** The accent's own settings, for a theme that takes its colour from the visual or the user. */
+@Composable
+private fun AccentGroup(
+    viewModel: SettingsViewModel,
+    gui: GeneralSettings,
+) {
+    Column {
+        CommitSlider(
+            value = gui.accentIntensity,
+            onCommit = { viewModel.updateGeneral { s -> s.copy(accentIntensity = it) } },
+            label = { stringResource(R.string.look_accent_intensity, (it * 100).toInt()) },
+            valueRange = 0.5f..1.5f,
+        ) { shown, slider ->
+            val skin = LocalSkin.current
+            // The slider itself is the preview while it is dragged; the app follows on release.
+            val source = accentSourceFor(gui, LocalAccentSource.current)
+            val accent =
+                remember(shown, source, skin) { geodeColorScheme(accentIntensity = shown, accentSource = source, skin = skin).primary }
+            MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = accent)) { slider() }
+        }
+        SettingsSwitchRow(
+            title = stringResource(R.string.look_accent_follows_visual),
+            summary = stringResource(R.string.look_accent_follows_visual_hint),
+            checked = gui.accentFollowsVisual,
+            onCheckedChange = { viewModel.updateGeneral { s -> s.copy(accentFollowsVisual = it) } },
+        )
+        if (!gui.accentFollowsVisual) {
+            AccentColourRow(gui.accentColorArgb) { picked -> viewModel.updateGeneral { s -> s.copy(accentColorArgb = picked) } }
+        }
     }
 }
 

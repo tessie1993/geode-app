@@ -120,7 +120,7 @@ void theStyleKnobsAreOneGroup() {
         }
     }
     check(placed == std::vector<std::string>(std::begin(keys), std::end(keys)), "the Style group holds the six knobs in role order");
-    check(customize::sectionTitle("style_knobs") == "Style", "the group reads Style");
+    check(customize::sectionTitle("style_knobs") == "Made for this style", "the group says whose controls these are");
     const SceneParams p;
     const std::string list = "Pulse\nTexture\nFlow\nTone\nBuild\nSpace";
     const auto rows = rowsOf(list, p, on("plasma"));
@@ -150,6 +150,7 @@ void theStyleKnobsAreOneGroup() {
 void theScreenEffectsAreOneGroup() {
     const char* const keys[] = {"Edge glow", "Edge hue", "Halftone", "Dot size"};
     const char* const fields[] = {"edgeGlow", "edgeHue", "halftone", "halftoneSize"};
+    const char* const labels[] = {"Edge glow", "Edge colour", "Print dots", "Dot size"};
     const char* const defaults[] = {"0", "0", "0", "0.5"};
     const char* const words[] = {"customize_edge_glow", "customize_edge_hue", "customize_halftone", nullptr};
     std::vector<std::string> placed;
@@ -168,7 +169,7 @@ void theScreenEffectsAreOneGroup() {
         check(rows.size() == 8, std::string("the header, four sliders and three tips on ") + id);
         for (int k = 0; k < 4; ++k) {
             const auto* r = rowFor(rows, "SLIDER", keys[k]);
-            check(r && (*r)[2] == fields[k] && (*r)[3] == keys[k] && (*r)[4] == defaults[k] && (*r)[5] == "0" && (*r)[6] == "1" &&
+            check(r && (*r)[2] == fields[k] && (*r)[3] == labels[k] && (*r)[4] == defaults[k] && (*r)[5] == "0" && (*r)[6] == "1" &&
                       (*r)[7] == defaults[k],
                   std::string(keys[k]) + ": its field, 0..1, at its default on " + id);
             const auto* tip = rowFor(rows, "HINT", keys[k]);
@@ -302,8 +303,14 @@ void wordsAndNames() {
     }
     check(catalogue::styleLabel("silk_web") == "Halvorsen Web", "a named style");
     check(catalogue::styleLabel("neon_city") == "Neon City", "an id in words");
-    check(catalogue::familyLabel("foam") == "Sphere Foam" && catalogue::familyLabel("arbor") == "Arbor", "family names");
-    check(std::string(geode_style_label("fluid")) == "Original · Dye", "the C ABI's style name");
+    check(catalogue::familyLabel("foam") == "Sphere Foam" && catalogue::familyLabel("arbor") == "Trees" &&
+              catalogue::familyLabel("glass") == "Glass", "family names");
+    check(std::string(geode_style_label("fluid")) == "Dye", "the C ABI's style name");
+    // No name shows a raw family id: every family the picker lists reads as a name of its own.
+    std::set<std::string> families;
+    for (const auto& family : catalogue::pickerFamilies()) {
+        check(families.insert(catalogue::familyLabel(family.name)).second, "a family named once: " + family.name);
+    }
     check(geode_customize_query_blank(nullptr) == 1 && geode_customize_query_blank("") == 1 && geode_customize_query_blank(" \t ") == 1,
           "a blank search");
     check(geode_customize_query_blank(" x ") == 0, "a search with something in it");
@@ -315,12 +322,22 @@ void titlesAreTheMapsOwn() {
     check(customize::sectionTitle("colour_detail") == "Colour detail", "a section title");
     check(customize::sectionTitle("fluid_layers") == "Fluid: layers", "Fluid: layers");
     check(customize::sectionTitle("some_new_one") == "Some new one", "an untitled section reads as its words");
+    check(std::string(customize::title(customize::Category::Look)) == "Colour" &&
+              std::string(customize::name(customize::Category::Look)) == "LOOK",
+          "Colour keeps the saved name LOOK");
+    check(std::string(customize::title(customize::Category::Engine)) == "Style extras", "Style extras' title");
     // Every section has words of its own in the table: none falls back to its id.
     for (const auto& section : customize::sections()) {
         const std::string title = customize::sectionTitle(section.id);
         check(!title.empty() && title.find('_') == std::string::npos && title.find('|') == std::string::npos,
               std::string("a titled section: ") + section.id);
+        // A folded group says what is inside; Basics is drawn open and the modulation screens replace the other two.
+        const std::string id = section.id;
+        const std::string what = customize::sectionWhat(id);
+        check(what.empty() == (id == "basics" || id == "waves" || id == "envelopes"), "a folded group's line: " + id);
+        check(what.find('|') == std::string::npos && what != title, "a line of its own: " + id);
     }
+    check(std::string(customize::sectionWhat("song_events")) == "Kick, snare, hats, drops", "what is inside What each sound does");
     std::istringstream text(customize::text());
     std::string head;
     std::getline(text, head);
@@ -328,6 +345,11 @@ void titlesAreTheMapsOwn() {
     std::string row;
     std::getline(text, row);
     check(row == "category|QUICK_KNOBS|ALWAYS|Quick knobs", "a category row carries its title");
+    // The tabs, in the order a listener reaches for them.
+    for (const char* tab : {"LOOK", "MUSIC", "SHAPE", "MOTION", "EFFECTS", "CAMERA", "DIVE", "LIQUID", "ENGINE", "EXPERT"}) {
+        std::getline(text, row);
+        check(row.rfind(std::string("category|") + tab + "|", 0) == 0, std::string("the next tab is ") + tab);
+    }
 }
 
 // The owner's layout (was the shell's CustomizeMapTableTest): the Basics a listener reaches for first.

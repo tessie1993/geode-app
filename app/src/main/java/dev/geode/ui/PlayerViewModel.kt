@@ -321,7 +321,7 @@ class PlayerViewModel
             if (idle) session.followRender(destination, audioClips)
         }
 
-        /** The entitlement's wordmark, placed as Settings › Preferences says now; the render keeps this one. */
+        /** The entitlement's wordmark, placed as Settings › Watermark & buttons says now; the render keeps this one. */
         private fun pinnedWatermark() =
             gate.value.renderLimits
                 .withMark(session.watermarkPrefs.value.value)

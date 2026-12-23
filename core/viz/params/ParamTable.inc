@@ -535,7 +535,7 @@ GEODE_PARAM(Float, camFlat, 0.0f, 0.0f, 1.0f, Fade)
 GEODE_PARAM_META(camFlat, "Travel zoom", Universal, kMod, 0, 0)
 GEODE_PARAM_MOD(camFlat, 1.0f, 0)
 
-// Your colours (Customize › Look): the first palette's own colour stops, each a packed 0xRRGGBB
+// Your colours (Customize › Colour): the first palette's own colour stops, each a packed 0xRRGGBB
 // (viz/colour/Colour.hpp), kNoStop (-1) unset. Set from paletteStop0 on, they replace that slot's ramp: the
 // stops evenly round a loop (lib_palette's palStops), the first stop's hue for the styles that colour by
 // one hue. Appended so every wire index survives; a float carries 0xFFFFFF exactly, as reactSeed's max.
@@ -591,7 +591,7 @@ GEODE_PARAM(Float, diveFollow, 1.0f, 0.0f, 2.0f, Fade)
 GEODE_PARAM_META(diveFollow, "Music follow", EndlessZoom, kMod, 0, 0)
 GEODE_PARAM_MOD(diveFollow, 1.0f, 0)
 
-// The palette stack's amounts (viz/colour/Palette.hpp, Customize › Look): how much each layer is used, the primary
+// The palette stack's amounts (viz/colour/Palette.hpp, Customize › Colour): how much each layer is used, the primary
 // first, beside the stack the look keeps as text. The defaults are palette::defaultAmounts(). Appended so
 // every wire index survives. The stack's own roll deals them, never the param roll. Palette 2's amount is
 // what LfoTarget::PaletteMix writes (the old Palette blend's slot), on shader styles.
@@ -714,7 +714,7 @@ GEODE_PARAM(Float, shapes, 0.0f, 0.0f, 1.0f, Fade)
 GEODE_PARAM_META(shapes, "Shapes", Shapes, kMod, 0, 0)
 GEODE_PARAM_MOD(shapes, 1.0f, 0)
 
-// Soft shadows (Customize › Look › Light detail): how dark the key light's soft shadows fall on a raymarched
+// Soft shadows (Customize › Colour › Light detail): how dark the key light's soft shadows fall on a raymarched
 // style's lit surface (lib_shade: a shadow ray toward the key keeps min(k d / t), so the penumbra widens with
 // distance from what casts it). 0 lights everything as if nothing stood in the way and traces no shadow ray; 1
 // lets a shadow take all of the key's light (a glass or a petal lets some through). It runs at Detail's full
@@ -726,7 +726,7 @@ GEODE_PARAM(Float, shadow, 0.6f, 0.0f, 1.0f, Fade)
 GEODE_PARAM_META(shadow, "Soft shadows", Shadow, kMod, 0, 0)
 GEODE_PARAM_MOD(shadow, 1.0f, kModLight)
 
-// Escape colour (Customize › Look › Colour detail): how far a fractal fold's escape (the iteration its orbit
+// Escape colour (Customize › Colour › Colour detail): how far a fractal fold's escape (the iteration its orbit
 // left at, smoothed) or its orbit trap moves the colour along the style's own palette (lib_shade's shadeEscape):
 // 0 none, 1 a whole sweep from the lowest value to the highest. Always the palette's colours, never a hue of its
 // own, so no narrowing. The default, 0.5, is the new look the owner chose. A luminance target like Palette

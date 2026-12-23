@@ -107,23 +107,31 @@ struct SheetTrack {
     bool preferred;
 };
 
-// What the global search sheet shows for one query: rows of the tracks, playlists and presets it was
-// handed, best first.
+// One visual style of the global search sheet: its name as people read it and its family's.
+struct SheetStyle {
+    std::string_view label;
+    std::string_view family;
+};
+
+// What the global search sheet shows for one query: rows of the tracks, playlists, presets and styles it
+// was handed, best first.
 struct SheetHits {
     std::vector<int> tracks;
     std::vector<int> playlists;
     std::vector<int> presets;
+    std::vector<int> styles;
 };
 
 inline constexpr int kMaxSheetTracks = 30;
 
-// The global search sheet (tracks, playlists, presets), matched and ranked as `SearchIndex::search`
+// The global search sheet (tracks, playlists, presets, styles), matched and ranked as `SearchIndex::search`
 // ranks tracks, with a track's extra field as a fourth after the album. The copies of one song (one
 // key; an empty key is never a copy) are one hit: ranked by its best copy, placed among equals by its
 // first, shown as its preferred copy. At most `kMaxSheetTracks` tracks. Playlists and presets match by
-// name, ties in the caller's order. A misspelling is only tried when nothing matches as typed; a blank
+// name, a style by its name and then its family's, ties in the caller's order. A misspelling is only tried when nothing matches as typed; a blank
 // query finds nothing.
 SheetHits searchSheet(const std::vector<SheetTrack>& tracks, const std::vector<std::string_view>& playlists,
-                      const std::vector<std::string_view>& presets, std::string_view query);
+                      const std::vector<std::string_view>& presets, const std::vector<SheetStyle>& styles,
+                      std::string_view query);
 
 }  // namespace geode::library

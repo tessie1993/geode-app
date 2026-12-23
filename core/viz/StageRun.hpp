@@ -40,8 +40,8 @@ inline bool castLeadsAuto(uint32_t flags) { return (flags & kCasting) != 0 && !d
 inline uint32_t run(uint32_t flags) { return (draws(flags) ? kDraws : 0u) | (castLeadsAuto(flags) ? kCastLeadsAuto : 0u); }
 
 // Where the shell lays the stage's view out and how it hides it (ui/Crystal's VisualizerCanvasHost). Off Visuals the
-// view keeps its last Visuals rect at alpha 0, so its surface survives. While a cast streams it keeps drawing on
-// every tab, since the stream is its frames (core/viz/frame/CastTee):
+// view keeps its last Visuals rect at alpha 0, so its surface survives. While a cast streams or a recording runs it
+// keeps drawing on every tab, since both are its frames (core/viz/frame/CastTee, core/output/Recorder):
 // - at a faint alpha under the other screens. With Visuals never laid out this process (a cast started from the
 //   Player's Share to PC tile or the system's output switcher) there is no rect yet, so it takes the window: a
 //   0 x 0 view never drew, and the stream fell back to a second renderer that showed another visual until Visuals
@@ -50,7 +50,7 @@ inline uint32_t run(uint32_t flags) { return (draws(flags) ? kDraws : 0u) | (cas
 //   (tee::place).
 enum HostFlag : uint32_t {
     kHostShown = 1u << 0,    // Visuals is the open screen
-    kHostCasting = 1u << 1,  // a cast or a computer link streams
+    kHostCasting = 1u << 1,  // a cast or a computer link streams, or a recording runs
 };
 enum HostAlpha : int {
     kHostHidden = 0,

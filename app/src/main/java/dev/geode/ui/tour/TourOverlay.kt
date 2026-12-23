@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeContent
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -53,8 +55,10 @@ import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -72,6 +76,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 import dev.geode.R
 import dev.geode.model.Tour
 import dev.geode.model.TourRect
+import dev.geode.model.TourSpot
 import dev.geode.ui.theme.GeodeColors
 import dev.geode.ui.theme.GeodeElevation
 import dev.geode.ui.theme.GeodeRadius
@@ -295,7 +300,8 @@ private fun TourCard(
             if (count > 1) {
                 Text(
                     stringResource(R.string.tour_step_of, index, count),
-                    Modifier.weight(1f).align(Alignment.CenterVertically),
+                    // Asks for its one line whole, so the buttons go under it before it breaks.
+                    Modifier.weight(1f).width(IntrinsicSize.Max).align(Alignment.CenterVertically),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -339,6 +345,7 @@ internal fun TourHint(
     ) {
         AnimatedVisibility(
             visibleState = visible,
+            modifier = Modifier.underPageNames(),
             enter = fadeIn(motion.defaultEffectsSpec()) + slideInVertically(motion.defaultSpatialSpec()) { -slide },
         ) {
             Column(
@@ -377,6 +384,24 @@ internal fun TourHint(
         }
     }
 }
+
+/** Keeps a hint off the names of Looks' pages: where it would lie over them, on a short screen or in a large font, it goes under them. */
+private fun Modifier.underPageNames(): Modifier =
+    layout { measurable, constraints ->
+        val card = measurable.measure(constraints)
+        layout(card.width, card.height) {
+            val at = coordinates?.positionOnScreen() ?: Offset.Zero
+            val over = Rect(at, Size(card.width.toFloat(), card.height.toFloat()))
+            card.place(0, hintDrop(over, TourTargets.boundsOf(TourSpot.VISUALS_TABS), GeodeSpacing.S.toPx()).roundToInt())
+        }
+    }
+
+/** How far down the hint at [card] goes so that it does not cover [names]: 0 where it does not. */
+internal fun hintDrop(
+    card: Rect,
+    names: Rect?,
+    gap: Float,
+): Float = if (names != null && card.overlaps(names)) names.bottom + gap - card.top else 0f
 
 private const val SCRIM_ALPHA = 0.70f
 private const val ENTER_SCALE = 0.94f

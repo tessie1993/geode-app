@@ -14,13 +14,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -252,9 +249,7 @@ private fun EventRow(
                     )
                 }
             }
-            OutlinedButton(onClick = onAdd, modifier = Modifier.heightIn(min = GeodeSpacing.TouchTarget)) {
-                Text(stringResource(R.string.song_events_add))
-            }
+            PanelButton(stringResource(R.string.song_events_add), onClick = onAdd)
             if (users > 0 || on) {
                 TextButton(onClick = {
                     onReset()
@@ -351,7 +346,7 @@ private fun ResponseCard(
             CardHeading(R.string.song_events_often)
             catalogue.common.filter { it.field !in ENVELOPE_FIELDS }.forEach { ResponseControlRow(it, fields, look, set) }
             Row(Modifier.fillMaxWidth().padding(top = GeodeSpacing.S), horizontalArrangement = Arrangement.spacedBy(GeodeSpacing.S)) {
-                FilledTonalButton(onClick = { vm.previewResponse(fields) }) { Text(stringResource(R.string.song_events_play_once)) }
+                PanelButton(stringResource(R.string.song_events_play_once), onClick = { vm.previewResponse(fields) })
                 TextButton(onClick = {
                     vm.editResponder(ResponderNative.RESP_EDIT_REMOVE, row, index)
                     onClose()
@@ -392,7 +387,7 @@ private fun ResponseControlRow(
             Text(control.label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             Text(shown, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Slider(
+        LineSlider(
             value = value.coerceIn(control.range),
             onValueChange = { set(control.field, it) },
             valueRange = control.range,
@@ -461,7 +456,7 @@ private fun AddResponseSheet(
                         Text(tile.line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     TextButton(onClick = { onPreview(tileFields(tile)) }) { Text(stringResource(R.string.song_events_preview)) }
-                    FilledTonalButton(onClick = { onAdd(tile) }) { Text(stringResource(R.string.song_events_add_button)) }
+                    PanelButton(stringResource(R.string.song_events_add_button), onClick = { onAdd(tile) })
                 }
             }
             Spacer(Modifier.size(GeodeSpacing.XL))

@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -121,17 +120,19 @@ internal fun ReactionsSection(
         sounds.play(UiSound.TAP)
         action()
     }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(GeodeSpacing.S)) {
-        FilledTonalButton(onClick = { tap(onReroll) }) { Text(stringResource(R.string.customize_reactions_shuffle)) }
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(GeodeSpacing.S),
+        verticalArrangement = Arrangement.spacedBy(GeodeSpacing.S),
+    ) {
+        PanelButton(stringResource(R.string.customize_reactions_shuffle), { tap(onReroll) })
         if (reactions != null) {
-            FilledTonalButton(onClick = { tap { onEdit(ModulationNative.MOD_EDIT_CLEAR, 0, 0, 0f) } }) {
-                Text(stringResource(R.string.customize_reactions_use_style))
-            }
+            PanelButton(
+                stringResource(R.string.customize_reactions_use_style),
+                { tap { onEdit(ModulationNative.MOD_EDIT_CLEAR, 0, 0, 0f) } },
+            )
         }
         if (count < ModCatalog.count("routes")) {
-            FilledTonalButton(onClick = { tap { onEdit(ModulationNative.MOD_EDIT_ROUTE_ADD, 0, 0, 0f) } }) {
-                Text(stringResource(R.string.action_add))
-            }
+            PanelButton(stringResource(R.string.action_add), { tap { onEdit(ModulationNative.MOD_EDIT_ROUTE_ADD, 0, 0, 0f) } })
         }
     }
     repeat(count) { i ->

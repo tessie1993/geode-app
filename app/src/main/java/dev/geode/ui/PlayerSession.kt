@@ -9,6 +9,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
+import dev.geode.R
 import dev.geode.audio.CaptureFailure
 import dev.geode.cast.CastMirror
 import dev.geode.data.AutoVisualsPrefsStore
@@ -276,7 +277,7 @@ class PlayerSession internal constructor(
 
     private val recordPrefs = dev.geode.data.RecordPrefsStore(prefsFiles.general)
 
-    /** Settings › Preferences › Watermark; the provider folds it into [renderLimits]. */
+    /** Settings › Watermark & buttons › Watermark; the provider folds it into [renderLimits]. */
     internal val watermarkPrefs: dev.geode.data.WatermarkPrefsRepository =
         PrefsSettingsRepository(prefsFiles.general, dev.geode.data.WatermarkPrefsCodec, storeScope)
     private val exportPrefs = dev.geode.data.ExportPrefsStore(prefsFiles.general)
@@ -691,10 +692,14 @@ class PlayerSession internal constructor(
      * bundled preset made for it, then the roll over that look with
      * Customize's kept controls held. This only lists what the shell knows and applies the pick through
      * [applyPreset] or [selectScene]. [basicsOnly] (no Pro) is the dice's free rule: the free Basics roll.
+     *
+     * The app then names the new style and offers Undo, which puts the whole look back. The panel's own Undo
+     * cannot: it steps within one style, and this changes the style.
      */
     fun randomizeEverything(basicsOnly: Boolean) {
         val seed = Random.nextLong()
         val viz = _vizState.value
+        val matrix = modulation.matrix.value
         val locked = StyleCatalogue.ids.filterNot(allowsStyle)
         val picks = IntArray(1)
         val style =
@@ -709,6 +714,16 @@ class PlayerSession internal constructor(
         // No paywall interrupts the gesture: a preset's shader a free user may not draw is just left out.
         if (preset != null) applyPreset(preset, shaderUpsell = false) else selectScene(style)
         modulation.randomizeAllRoll(viz.params, seed, basicsOnly)
+        application.geodeContainer.notes.show(
+            AppNote(
+                application.getString(R.string.random_look_now, sceneDisplayLabel(_vizState.value.sceneId)),
+                application.getString(R.string.action_undo),
+            ) {
+                visual.restoreLook(viz)
+                if (modulation.matrix.value != matrix) modulation.loadMatrix(matrix, record = false)
+                autoVisuals.noteHandPick(viz.sceneId)
+            },
+        )
     }
 
     fun importPresetFile(

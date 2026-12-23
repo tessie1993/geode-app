@@ -521,12 +521,13 @@ class GeodeGameActivity : GameActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        receiveStudioRequest(intent)
         receiveSharedLink(intent)
         receiveAudioFile(this, intent, playerViewModel)
     }
 
     /**
-     * Settings › Look › Screen rotation, live. No recreation follows a forced turn (`configChanges`
+     * Settings › Appearance › Screen rotation, live. No recreation follows a forced turn (`configChanges`
      * in the manifest), so Visuals' route and sheet stay as they were. Android ignores the request in
      * multi-window and, from targetSdk 36, on screens 600 dp and wider; a Presentation on a
      * connected display is another display and never turns with it.
@@ -587,6 +588,7 @@ class GeodeGameActivity : GameActivity() {
         jankStats = JankStats.createAndTrack(window, jankTally)
         jankTally.stats = jankStats
         if (savedInstanceState == null) {
+            receiveStudioRequest(intent)
             receiveSharedLink(intent)
             receiveAudioFile(this, intent, playerViewModel)
         }

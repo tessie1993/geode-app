@@ -5,8 +5,9 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
-import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -19,7 +20,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** A Presets row: text only, a tap applies, a long press or its TalkBack action opens the sheet. */
+/** A preset, as a name or as a picture tile: a tap applies, a long press or its TalkBack action opens the sheet. */
 @RunWith(AndroidJUnit4::class)
 class PresetRowTest {
     @get:Rule
@@ -27,44 +28,60 @@ class PresetRowTest {
 
     private val events = mutableListOf<String>()
 
-    private fun show(
-        applied: Boolean,
-        inPlaylist: Boolean = false,
-    ) {
-        compose.setContent {
-            MaterialTheme {
-                PresetRow(
-                    entry = PresetEntry(name = "Night Drive", sceneId = "test_style", builtIn = false),
-                    applied = applied,
-                    locked = false,
-                    inPlaylist = inPlaylist,
-                    onTap = { events += "tap" },
-                    onMenu = { events += "menu" },
-                )
-            }
-        }
+    private fun picks(
+        applied: String? = null,
+        queued: Set<String> = emptySet(),
+    ) = PresetPicks(applied, queued, onTap = { events += "tap $it" }, onMenu = { events += "menu $it" })
+
+    private fun showName(
+        name: String,
+        picks: PresetPicks,
+    ) = compose.setContent {
+        MaterialTheme { PresetNameCell(PresetEntry(name, sceneId = "julia", builtIn = true), picks) }
     }
 
-    private fun row() = compose.onNode(hasClickAction())
+    private fun showTile(picks: PresetPicks) =
+        compose.setContent {
+            MaterialTheme { PresetTile(PresetEntry(NIGHT_DRIVE, sceneId = "julia", builtIn = false), picks) }
+        }
+
+    private fun state(text: String) =
+        compose
+            .onNodeWithText(text)
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsProperties.StateDescription)
 
     @Test
-    fun tapAppliesAndLongPressOpensTheActions() {
-        show(applied = false)
-        compose.onNodeWithText("Night Drive").assertExists()
-        compose.onNodeWithText("Mine").assertExists()
-        row().assertHeightIsAtLeast(48.dp).performClick()
-        row().performSemanticsAction(SemanticsActions.OnLongClick)
-        val custom = row().fetchSemanticsNode().config[SemanticsActions.CustomActions]
+    fun aBuiltInShowsItsLookAndActsOnItsStoredName() {
+        showName(CHILL, picks())
+        val cell = compose.onNodeWithText("Chill")
+        cell.assertHeightIsAtLeast(48.dp).performClick()
+        cell.performSemanticsAction(SemanticsActions.OnLongClick)
+        val custom = cell.fetchSemanticsNode().config[SemanticsActions.CustomActions]
         assertEquals(listOf("Preset actions"), custom.map { it.label })
         compose.runOnUiThread { custom.single().action() }
-        assertEquals(listOf("tap", "menu", "menu"), events)
-        assertNull(row().fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
+        assertEquals(listOf("tap $CHILL", "menu $CHILL", "menu $CHILL"), events)
+        assertNull(state("Chill"))
     }
 
     @Test
-    fun theAppliedRowSaysSo() {
-        show(applied = true, inPlaylist = true)
-        val state = row().fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
-        assertEquals("Applied, In the visual playlist", state)
+    fun theAppliedPresetSaysSo() {
+        showName(CHILL, picks(applied = CHILL, queued = setOf(CHILL)))
+        assertEquals("Applied, In the visual playlist", state("Chill"))
+    }
+
+    @Test
+    fun aTileAppliesAndItsButtonOpensTheActions() {
+        showTile(picks(applied = NIGHT_DRIVE))
+        compose.onNodeWithText(NIGHT_DRIVE).performClick()
+        compose.onNodeWithContentDescription("Preset actions").assertTouchHeightIsEqualTo(48.dp).performClick()
+        assertEquals(listOf("tap $NIGHT_DRIVE", "menu $NIGHT_DRIVE"), events)
+        assertEquals("Applied", state(NIGHT_DRIVE))
+    }
+
+    private companion object {
+        const val CHILL = "julia · Chill"
+        const val NIGHT_DRIVE = "Night Drive"
     }
 }

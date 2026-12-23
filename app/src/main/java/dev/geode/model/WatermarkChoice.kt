@@ -25,7 +25,7 @@ data class WatermarkChoice(
         const val USE_LOOP = 2
         const val USE_LIVE = 3
 
-        /** Settings › Preferences' choices, in the order its rows list them. */
+        /** Settings › Watermark & buttons' choices, in the order its rows list them. */
         val PLACEMENTS = listOf(TILED, CORNER, END_CARD)
         val CORNERS = listOf(TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT)
 

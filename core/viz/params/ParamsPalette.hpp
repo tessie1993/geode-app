@@ -2,7 +2,7 @@
 #include "viz/params/Params.hpp"
 
 // The look's own palette inside its scene params: the two hue overrides (paletteBaseOverride, paletteRangeOverride)
-// and your colours' stops (paletteStop0..7). Customize › Look's palette chips, your-colours editor, the artwork
+// and your colours' stops (paletteStop0..7). Customize › Colour's palette chips, your-colours editor, the artwork
 // palette and a saved palette all set it through these, so the rules (what clearing leaves, how many stops a look
 // holds, the hue range) live once. Pure; host-tested in core/tests/look_files_test.cpp.
 namespace geode::viz::palette_params {

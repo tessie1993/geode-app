@@ -22,21 +22,21 @@ import dev.geode.data.NativeLookDefaults
 import dev.geode.engine.bridge.SoundNative
 import kotlin.math.roundToInt
 
-/** Sound reaction › Basics: the microphone, a layer over whatever plays. */
+/** Mic & other apps › Basics: the microphone, a layer over whatever plays. */
 @Composable
 internal fun LiveInputRow(viewModel: PlayerViewModel) {
     CrystalOverline(stringResource(R.string.source_live_input), color = MaterialTheme.colorScheme.onSurfaceVariant)
     LiveInputGroup(viewModel)
 }
 
-/** Sound reaction › Basics: other apps' audio, and naming what they play. */
+/** Mic & other apps › Basics: other apps' audio, and naming what they play. */
 @Composable
 internal fun OtherAppsAudioRow(viewModel: PlayerViewModel) {
     CrystalOverline(stringResource(R.string.source_other_apps), color = MaterialTheme.colorScheme.onSurfaceVariant)
     ExternalAudioSettings(viewModel)
 }
 
-/** Sound reaction › Analysis: the sound engine's tuning. */
+/** Mic & other apps › Analysis: the sound engine's tuning. */
 @Composable
 internal fun SoundAnalysisSection(viewModel: SettingsViewModel) {
     val input by viewModel.soundInput.collectAsStateWithLifecycle()
@@ -46,7 +46,7 @@ internal fun SoundAnalysisSection(viewModel: SettingsViewModel) {
 }
 
 /**
- * Visual playback › Preset morph: how long one look glides into the next when a preset is applied
+ * Auto Director & timer › Preset morph: how long one look glides into the next when a preset is applied
  * ([dev.geode.data.VisualsSettings.presetMorphSeconds]); it moved from Sound input with the regroup, since
  * it is how the visual changes, not how it hears.
  */

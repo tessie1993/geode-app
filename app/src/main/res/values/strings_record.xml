@@ -8,10 +8,12 @@
     <string name="record_save_folder">Choose a folder…</string>
     <string name="record_save_remember">Use for every recording</string>
     <string name="record_save_later">Videos library, ask next time</string>
-    <!-- Notes the stage shows when a recording ends. -->
+    <!-- What the app says when a recording starts and when it ends, wherever the user is (ui/RecordNotes.kt). -->
+    <string name="record_started">Recording started</string>
+    <string name="record_saved">Saved to My videos</string>
     <string name="record_default_name">Recording</string>
     <string name="record_too_short">Too short, not saved</string>
-    <string name="record_failed">The recording could not be saved</string>
+    <string name="record_failed">Recording not saved. Free some space, then try again.</string>
     <string name="record_stopped_resized">Recording stopped when the screen turned, and was saved</string>
     <string name="record_stopped_full">Recording stopped at the largest file a video can hold, and was saved</string>
     <string name="record_folder_refused">Can\'t save to that folder. Pick another.</string>

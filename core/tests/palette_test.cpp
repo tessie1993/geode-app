@@ -1,4 +1,4 @@
-// The palette stack (viz/colour/Palette, Customize › Look): each gradient option, the 16-colour and 8-palette caps,
+// The palette stack (viz/colour/Palette, Customize › Colour): each gradient option, the 16-colour and 8-palette caps,
 // Share and Mix, the mirror of one palette, one colour's three drawings, the text codec and the edits, an old
 // look's colours drawn as they were, the recent colours, and the library text against the fixture.
 //

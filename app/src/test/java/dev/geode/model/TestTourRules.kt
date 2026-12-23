@@ -14,9 +14,9 @@ object TestTourRules : Tour.Rules {
         facts: TourFacts,
     ): Boolean =
         when (spot) {
-            TourSpot.NAV_LIBRARY -> facts.place != TourPlace.ELSEWHERE || facts.playing
+            TourSpot.NAV_LIBRARY -> facts.place == TourPlace.LIBRARY || facts.place == TourPlace.VISUALS || facts.playing
             TourSpot.PLAY_SONG -> facts.playing || facts.place == TourPlace.VISUALS
-            TourSpot.NAV_VISUALS -> facts.place == TourPlace.VISUALS
+            TourSpot.NAV_PLAYER -> facts.place == TourPlace.VISUALS || (facts.place == TourPlace.PLAYER && facts.playing)
             else -> false
         }
 
@@ -35,9 +35,12 @@ object TestTourRules : Tour.Rules {
         facts: TourFacts,
     ): TourStep? {
         val rest = run.chapter?.spots?.drop(run.at) ?: return null
-        val open = rest.filter { available(it, facts) }
-        val spot = open.firstOrNull() ?: return null
-        return TourStep(spot, index = run.seen + 1, count = run.seen + open.count { it.kind != TourStepKind.WAIT })
+        val spot = rest.firstOrNull { available(it, facts) } ?: return null
+        val counted =
+            rest.dropWhile { it != spot }.count {
+                it.kind != TourStepKind.WAIT && (available(it, facts) || (run.chapter == TourChapter.START && !reached(it, facts)))
+            }
+        return TourStep(spot, index = run.seen + 1, count = run.seen + counted)
     }
 
     override fun pass(

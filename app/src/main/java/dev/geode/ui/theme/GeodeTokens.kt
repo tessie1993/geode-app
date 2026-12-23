@@ -11,11 +11,11 @@ import androidx.compose.ui.unit.dp
  * can be changed in one place and this file (with [GeodeTheme]) can move into a
  * `:core:designsystem` module without dragging screens along. Nothing in here touches `android.*`.
  *
- * The visual is the artwork and everything else stays quiet: flat dark grounds that take a trace of
- * colour from the visual ([GroundTint]), one accent taken from it ([VisualAccent]), square edges, and
- * a condensed face for big headings and dense rows. Controls that float over the live visual are
- * black glass ([GeodeGlass]). No glows, no cards. Dark only, by decision: no light variant and no
- * dynamic colour.
+ * The visual is the artwork and the only light in the room: dark grounds that take a trace of colour from
+ * the visual ([GroundTint]), one accent taken from it ([VisualAccent]), panels and round controls of dark
+ * metal lit from above ([litPanel], [metalDial]), and a condensed face for big headings and dense rows.
+ * Controls that float over the live visual are black glass ([GeodeGlass]). Dark only, by decision: no light
+ * variant and no dynamic colour.
  */
 object GeodeColors {
     /**

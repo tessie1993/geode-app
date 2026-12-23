@@ -20,6 +20,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -66,7 +67,6 @@ internal fun SongSeekLine(
     // Read where it is drawn: a tick or a drag redraws the line instead of recomposing it.
     val playedNow = { if (dragFraction >= 0f) dragFraction else playedShare(positionMs(), durationMs) }
     val accent = MaterialTheme.colorScheme.primary
-    val handle = MaterialTheme.colorScheme.onSurface
     // The spoken position changes once a second, so the line recomposes then and not per tick or drag event.
     val positionLabel by remember(positionMs, durationMs) {
         derivedStateOf { formatClock(if (dragFraction >= 0f) (dragFraction * durationMs).toLong() else positionMs()) }
@@ -119,7 +119,7 @@ internal fun SongSeekLine(
         drawStretches(stretches, played, accent, unplayed)
         if (durationMs <= 0) return@Canvas
         val at = Offset(size.width * played, center.y)
-        drawCircle(handle, (if (dragFraction >= 0f) HANDLE_HELD else HANDLE).toPx(), at)
+        drawHandle(at, (if (dragFraction >= 0f) HANDLE_HELD else HANDLE).toPx(), accent)
         // The remote's place: a ring round the handle.
         if (focused) drawCircle(accent, FOCUS_RING.toPx(), at, style = Stroke(FOCUS.toPx()))
     }
@@ -173,6 +173,26 @@ private fun DrawScope.drawStretches(
     }
 }
 
+/** A polished stud with the accent's light round it; its own light comes from above, as on every ring of the app. */
+private fun DrawScope.drawHandle(
+    at: Offset,
+    radius: Float,
+    accent: Color,
+) {
+    val reach = radius * HANDLE_GLOW
+    drawCircle(
+        Brush.radialGradient(0.3f to accent.copy(alpha = 0.55f), 1f to accent.copy(alpha = 0f), center = at, radius = reach),
+        reach,
+        at,
+    )
+    val lit = at - Offset(0f, radius * 0.45f)
+    drawCircle(
+        Brush.radialGradient(0f to Color.White, 0.5f to HANDLE_METAL, 1f to HANDLE_SHADE, center = lit, radius = radius * 1.6f),
+        radius,
+        at,
+    )
+}
+
 /** The loop from A to B, or from A to the song's end while [to] is not set yet. */
 private fun DrawScope.drawLoop(
     from: Float,
@@ -224,6 +244,9 @@ private val TRACK = 4.dp
 private val GAP = 4.dp
 private val HANDLE = 8.dp
 private val HANDLE_HELD = 11.dp
+private const val HANDLE_GLOW = 2.1f
+private val HANDLE_METAL = Color(0xFFE3E4E8)
+private val HANDLE_SHADE = Color(0xFF8C8E97)
 private val FOCUS_RING = 14.dp
 private val FOCUS = 2.dp
 private val LOOP = 18.dp

@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -46,6 +47,7 @@ import dev.geode.ui.theme.LineIcon
 import dev.geode.ui.theme.LineIconArt
 import dev.geode.ui.theme.LocalTextScale
 import dev.geode.ui.theme.StoneHapticCue
+import dev.geode.ui.theme.litTab
 import dev.geode.ui.theme.performStoneHaptic
 import dev.geode.ui.tour.tourTarget
 
@@ -79,7 +81,7 @@ internal fun MiniPlayer(
     Column(
         modifier
             .fillMaxWidth()
-            .background(cs.surfaceContainer)
+            .background(Brush.verticalGradient(listOf(cs.surfaceContainerHighest, cs.surfaceContainerLow)))
             .pointerInput(Unit) {
                 var dy = 0f
                 detectVerticalDragGestures(
@@ -200,6 +202,7 @@ internal fun ShellTabItem(
                 view.performStoneHaptic(StoneHapticCue.TAP)
                 onClick()
             }.semantics(mergeDescendants = true) { if (!showLabel) contentDescription = tab.label }
+            .litTab(selected)
             .heightIn(min = TAB_HEIGHT)
             .padding(vertical = 5.dp),
         verticalArrangement = Arrangement.Center,

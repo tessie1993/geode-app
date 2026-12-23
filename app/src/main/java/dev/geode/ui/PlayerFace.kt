@@ -69,6 +69,8 @@ import dev.geode.ui.theme.LineIcon
 import dev.geode.ui.theme.LineIconArt
 import dev.geode.ui.theme.StoneHapticCue
 import dev.geode.ui.theme.TABULAR_FIGURES
+import dev.geode.ui.theme.litPanel
+import dev.geode.ui.theme.metalDial
 import dev.geode.ui.theme.performStoneHaptic
 
 /** How the line under the title reads: a plain fact, something to act on, or a failure. */
@@ -422,8 +424,8 @@ private fun TransportRow(
             LineIcon.PREVIOUS,
             stringResource(R.string.action_previous),
             actions.onPrevious,
-            Modifier.size(64.dp),
-            iconSize = 34.dp,
+            Modifier.size(SKIP).metalDial(),
+            iconSize = 28.dp,
             enabled = state.canPrevious,
         )
         PlayButton(state.playing, state.canPlayPause, actions.onPlayPause)
@@ -431,8 +433,8 @@ private fun TransportRow(
             LineIcon.NEXT,
             stringResource(R.string.action_next),
             actions.onNext,
-            Modifier.size(64.dp),
-            iconSize = 34.dp,
+            Modifier.size(SKIP).metalDial(),
+            iconSize = 28.dp,
             enabled = state.canNext,
         )
         LineIconButton(
@@ -451,7 +453,7 @@ private fun TransportRow(
     }
 }
 
-/** Play and pause, the one round filled button of the screen. */
+/** Play and pause: the one control of the screen the light comes from. */
 @Composable
 private fun PlayButton(
     playing: Boolean,
@@ -464,8 +466,8 @@ private fun PlayButton(
         Modifier
             .size(PLAY)
             .alpha(if (enabled) 1f else GeodeGlass.DISABLED_CONTENT)
+            .metalDial(PLAY_RING, glow = enabled)
             .clip(CircleShape)
-            .background(cs.primary)
             .clickable(enabled = enabled, role = Role.Button) {
                 view.performStoneHaptic(StoneHapticCue.TAP)
                 onClick()
@@ -475,8 +477,8 @@ private fun PlayButton(
         LineIconArt(
             if (playing) LineIcon.PAUSE else LineIcon.PLAY,
             stringResource(if (playing) R.string.action_pause else R.string.action_play),
-            Modifier.size(38.dp),
-            tint = cs.onPrimary,
+            Modifier.size(36.dp),
+            tint = cs.primary,
         )
     }
 }
@@ -599,10 +601,11 @@ private fun SmallSwitch(
 ) {
     val cs = MaterialTheme.colorScheme
     Box(
-        modifier.size(34.dp, 20.dp).background(if (on) cs.primary else cs.outline, CircleShape),
+        modifier.size(38.dp, 22.dp).litPanel(CircleShape, lit = on),
         contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
-        Box(Modifier.offset(x = if (on) (-3).dp else 3.dp).size(14.dp).background(if (on) cs.onPrimary else cs.background, CircleShape))
+        val thumb = Modifier.offset(x = if (on) (-3).dp else 3.dp).size(16.dp)
+        Box(if (on) thumb.background(cs.primary, CircleShape) else thumb.metalDial(2.dp))
     }
 }
 
@@ -610,7 +613,9 @@ private val COLUMN_MAX = 600.dp
 private val MIN_STAGE = 260.dp
 private val FADE = 224.dp
 private val WIDE_FADE = 120.dp
-private val PLAY = 80.dp
+private val PLAY = 88.dp
+private val PLAY_RING = 4.dp
+private val SKIP = 58.dp
 
 /** The Auto Director's share of the row beside the other tiles' 1: room for its status in one line at the usual size. */
 private const val DIRECTOR_WEIGHT = 1.3f

@@ -27,7 +27,7 @@ enum class CornerStyle(
  * the players and the visual's icons (#1009, PR 5; was part of `GuiPrefs`).
  */
 data class GeneralSettings(
-    val cornerStyle: CornerStyle = CornerStyle.SHARP,
+    val cornerStyle: CornerStyle = CornerStyle.ROUNDED,
     val accentIntensity: Float = 1f,
     /**
      * How long the controls over the full-screen visual stay after the last touch before they fade, in

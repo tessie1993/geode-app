@@ -139,7 +139,7 @@
     <!-- Mini-player above the nav bar. -->
     <string name="mini_player_idle">Now playing</string>
     <string name="mini_player_open">Open Player</string>
-    <string name="presets_save_look">Save look</string>
+    <string name="presets_save_as">Save as preset</string>
     <string name="presets_apply">Apply</string>
     <string name="presets_actions">Preset actions</string>
     <string name="presets_state_applied">Applied</string>
@@ -1137,8 +1137,8 @@
     <string name="presets_more_options">More preset options</string>
     <string name="presets_rename_this_folder">Rename this folder</string>
     <string name="presets_folders">Folders</string>
-    <string name="presets_empty_mine">You have not saved a preset yet. Set up a look you like, then tap Save look.</string>
-    <string name="presets_empty_style">No presets for this style yet. Save look makes the first one.</string>
+    <string name="presets_empty_mine">No presets of your own yet. Customize a style, then tap Save as preset.</string>
+    <string name="presets_empty_style">No presets for this style yet. Tap Save as preset to make the first.</string>
     <string name="presets_empty_built_in">No built-in presets here.</string>
     <string name="presets_empty_folder">This folder is empty. Press and hold a preset, then choose Move to folder.</string>
     <string name="presets_filter_all">All</string>
@@ -1152,7 +1152,6 @@
     <string name="presets_duplicate">Duplicate</string>
     <string name="presets_built_in_note">Built-in presets cannot be changed. Duplicate one to make it your own.</string>
     <string name="presets_move_to_folder">Move to folder</string>
-    <string name="presets_save_current_look">Save current look</string>
     <string name="presets_replace_with_current">Replace with current look</string>
     <string name="presets_name_built_in_clash">A built-in preset has this name. Pick another.</string>
     <string name="presets_name_replaces">You already have \"%1$s\". Saving replaces its look; there is no undo.</string>

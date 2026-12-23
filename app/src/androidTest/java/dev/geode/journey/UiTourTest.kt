@@ -411,7 +411,7 @@ class UiTourTest {
             null
         }
         tour.back()
-        tour.step("presets", "save-dialog", "Save look's dialog") { tour.tap(SAVE_LOOK) }
+        tour.step("presets", "save-dialog", "Save as preset's dialog") { tour.tap(SAVE_AS_PRESET) }
         tour.back()
         tour.back()
     }
@@ -663,7 +663,7 @@ class UiTourTest {
         const val SILK = "Silk"
         const val TREES = "Trees"
         const val LOCKED_STYLE = "Halvorsen Web"
-        const val SAVE_LOOK = "Save look"
+        const val SAVE_AS_PRESET = "Save as preset"
         const val QUICK_KNOBS = "Quick knobs"
         const val LOOK = "Look"
         const val BASICS = "Basics"

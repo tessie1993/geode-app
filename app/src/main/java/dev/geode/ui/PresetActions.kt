@@ -171,7 +171,7 @@ internal fun SavePresetDialog(
     val builtInClash = LooksNative.presetBuiltInClash(name, names)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.presets_save_current_look)) },
+        title = { Text(stringResource(R.string.presets_save_as)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(GeodeSpacing.S)) {
                 OutlinedTextField(

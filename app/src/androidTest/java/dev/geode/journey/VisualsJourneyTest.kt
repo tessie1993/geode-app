@@ -69,14 +69,14 @@ class VisualsJourneyTest {
     }
 
     /**
-     * Presets has one save path: "Save look" opens a dialog, and the saved look shows as
+     * Presets has one save path: "Save as preset" opens a dialog, and the saved look shows as
      * a row, under Mine too.
      */
     @Test
     fun savingTheCurrentLookAddsAPresetRow() {
         openVisuals()
         compose.tap("Presets")
-        compose.tap("Save look")
+        compose.tap("Save as preset")
         compose.awaitNode(hasSetTextAction())
         compose.onNode(hasSetTextAction()).setTextWithoutKeyboard("Journey look")
         compose.tap("Save")

@@ -71,7 +71,7 @@ the Performance mode if it stuttered or got hot.
 
 1. In Visuals, open **Customize** and move the **Quick knobs**.
 2. Open other tabs, change something under **Basics**, and roll the dice. Undo it.
-3. Open **Presets**, tap **Save look** and give it a name. Close the app, open it again and load your
+3. Open **Presets**, tap **Save as preset** and give it a name. Close the app, open it again and load your
    look from **Mine**.
 
 *Tell us:* did you find what you wanted to change? Was a name or control unclear?

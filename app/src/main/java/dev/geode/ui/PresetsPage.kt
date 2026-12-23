@@ -93,7 +93,7 @@ import dev.geode.ui.theme.selectedGlow
  * fixed shelves (All, For this style, Mine, Built-in) as chips, then one "Folders ▾" chip whose
  * menu lists every folder and "New folder", so the row stays one row however many folders exist.
  *
- * One way to save, at the top: "Save look" opens one dialog with the name and the
+ * One way to save, at the top: "Save as preset" opens one dialog with the name and the
  * folder, and calls the same [VisualsViewModel.savePreset] as Customize's "Save as preset", with
  * the stage's own shader text so a custom GLSL look is kept too.
  *
@@ -439,8 +439,8 @@ internal fun PresetsToolbar(
         ) {
             Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-            // Two words, so one line on a 360 dp phone; at a large font it wraps rather than cut (#866).
-            Text(stringResource(R.string.presets_save_look))
+            // One line on a 360 dp phone; at a large font it wraps rather than cut (#866).
+            Text(stringResource(R.string.presets_save_as))
         }
         Box {
             FilledTonalButton(

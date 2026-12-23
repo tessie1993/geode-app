@@ -120,7 +120,7 @@ def pick_saver():
     for _ in range(6):
         if tap("Performance", 1):
             break
-        sh("input swipe 210 700 210 400 400")
+        swipe(0.76, 0.43, 400)
         time.sleep(1)
     else:
         return False
@@ -142,9 +142,22 @@ IDLE = re.compile(r"nativePollOnce")
 GPU_WAIT = re.compile(r"HardwareRenderer\.n(?:SyncAndDrawFrame|Pause|SetStopped|SetSurface|Destroy)")
 
 
+# Android's own code. After R8 the app's classes have other names, so the app is whatever is not on this list.
+ANDROID = re.compile(r"at (?:android|com\.android|java|javax|jdk|libcore|dalvik|sun)\.")
+
+
 def why(stack):
+    """gpu, over, android (its own code only, such as a call into a busy system), or app."""
     text = "\n".join(stack)
-    return "gpu" if GPU_WAIT.search(text) else "over" if IDLE.search(text) else "app"
+    if GPU_WAIT.search(text):
+        return "gpu"
+    calls = [line for line in stack if line.startswith("at ")]
+    # Opening a window always asks Android's window manager and waits for its answer.
+    if any("android.view.IWindowSession$Stub$Proxy" in line for line in calls[:3]):
+        return "android"
+    if not calls or "libgeode.so" in text or not all(ANDROID.match(line) for line in calls):
+        return "app"
+    return "over" if IDLE.search(text) else "android"
 
 
 def main_stacks(out):
@@ -157,12 +170,26 @@ def main_stacks(out):
                 continue
             main_thread = re.search(r'(?ms)^"main" .*?(?=^\s*$)', dump)
             stack = [line.strip() for line in main_thread.group(0).splitlines()] if main_thread else []
-            stacks.append({"file": path.name, "why": why(stack), "main": stack[:40]})
+            stacks.append({"file": path.name, "why": why(stack), "main": stack[:60]})
     return stacks
 
 
 def shot(out, name):
     (out / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
+
+
+def swipe(start, end, ms=250):
+    """Up or down the middle of the screen, between two shares of its height."""
+    w, h = map(int, re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1])
+    sh(f"input swipe {w // 2} {int(h * start)} {w // 2} {int(h * end)} {ms}")
+
+
+def quarter_screen():
+    """Half the pixels each way at half the density: the same screens and layout, a quarter of the drawing."""
+    w, h = map(int, re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1])
+    dpi = int(re.findall(r"(\d+)", sh("wm density"))[-1])
+    sh(f"wm size {w // 2}x{h // 2}")
+    sh(f"wm density {dpi // 2}")
 
 
 def percentile(values, p):
@@ -258,6 +285,12 @@ def main():
     time.sleep(3)
     report["device"] = {k: sh(f"getprop {k}").strip() for k in ("ro.product.model", "ro.build.version.sdk", "ro.product.cpu.abi")}
 
+    # The emulator draws on the processor: at full size one frame of a visual took 2 to 5 seconds and the run spent its
+    # time frozen instead of testing the app.
+    emulator = "sdk" in report["device"]["ro.product.model"]
+    if emulator:
+        quarter_screen()
+
     log = open(out / "logcat.txt", "wb")
     adb("logcat", "-G", "16M")
     logcat = subprocess.Popen(["adb", "logcat", "-b", "main,system,crash,events", "-v", "threadtime"], stdout=log)
@@ -299,8 +332,8 @@ def main():
             time.sleep(3)
             sh(f"dumpsys gfxinfo {PKG} reset")
             for _ in range(3):
-                sh("input swipe 210 640 210 300 250")
-                sh("input swipe 210 300 210 640 250")
+                swipe(0.7, 0.33)
+                swipe(0.33, 0.7)
             time.sleep(1)
             report.setdefault("screens", {})[f"{stage}/{tab}"] = frames()
             shot(out, f"{stage}-{tab.lower()}")
@@ -419,9 +452,9 @@ def main():
         problems.append(f"{len(crash)} crash lines")
     # On an emulator the GPU is software and one frame can take seconds, so a main thread that only waits for it is
     # the emulator. On a phone it is a fault like any other, and so is any other freeze, or one with no stack to show why.
-    emulator = "sdk" in report["device"]["ro.product.model"]
     kinds = [s["why"] for s in report["anrStacks"]]
-    seen = f"{kinds.count('gpu')} waiting for the GPU, {kinds.count('over')} over before Android looked, {kinds.count('app')} in other code"
+    seen = f"{kinds.count('gpu')} waiting for the GPU, {kinds.count('over')} over before Android looked, "
+    seen += f"{kinds.count('android')} in Android's own code, {kinds.count('app')} in the app"
     if anr and not (emulator and "gpu" in kinds and "app" not in kinds):
         problems.append(f"{len(anr)} ANR lines; stacks: {seen}")
     elif anr:

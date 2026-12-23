@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import dev.geode.pro.FreeTier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -68,14 +69,15 @@ import dev.geode.ui.theme.StoneHapticCue
 import dev.geode.ui.theme.performStoneHaptic
 
 /**
- * The families the Styles page filters by, as chips over the visual: every style, the user's own shelf, then the
- * native catalogue's families in its order ([StyleCatalogue.picker]), one flat level (owner, 2026-11-11: "no nested
- * families in families"). It starts on the family of the style on screen and keeps the last pick for the process
+ * The families the Styles page filters by, as cells over the visual: every style, the user's own shelf, the [free]
+ * styles for someone without Pro, then the native catalogue's families in its order ([StyleCatalogue.picker]), one
+ * flat level (owner, 2026-11-11: "no nested families in families"). It starts on every style, since the family of the
+ * style on screen hid the other three hundred from a newcomer, and keeps the last pick for the process
  * ([StylesFamilyMemory]). The random draws are native too (`core/viz/StylePick`).
  */
 @Stable
 internal class StyleFamilies(
-    sceneId: String,
+    free: Boolean,
 ) {
     private val families = StyleCatalogue.picker
     private val familyNames = families.keys.toList()
@@ -86,9 +88,10 @@ internal class StyleFamilies(
     /** Each style's family index, for the native draw. */
     private val familyOf = IntArray(order.size) { i -> familyNames.indexOfFirst { order[i] in families.getValue(it) } }
 
-    val names = listOf(EVERY, YOURS) + familyNames
+    val names = listOf(EVERY, YOURS) + listOfNotNull(FREE.takeIf { free }) + familyNames
 
     var picked by mutableStateOf(StylesFamilyMemory.picked ?: families.entries.firstOrNull { sceneId in it.value }?.key ?: EVERY)
+            FREE -> order.filter { it in FreeTier.freeStyleIds }
         private set
 
     fun pick(name: String) {
@@ -115,6 +118,7 @@ internal class StyleFamilies(
         onScreen: String,
     ): String? {
         val next = SoundNative.stylesRandomFamily(familyOf, open(gate), order.indexOf(onScreen))
+        const val FREE = "#free"
         if (next !in order.indices) return null
         pick(familyNames[familyOf[next]])
         return order[next]
@@ -130,10 +134,11 @@ internal class StyleFamilies(
 }
 
 @Composable
-internal fun rememberStyleFamilies(sceneId: String): StyleFamilies = remember { StyleFamilies(sceneId) }
+internal fun rememberStyleFamilies(free: Boolean): StyleFamilies = remember(free) { StyleFamilies(free) }
 
 @Composable
 internal fun rememberStyleShelf(): StyleShelf {
+        StyleFamilies.FREE -> stringResource(R.string.styles_free)
     val context = LocalContext.current
     val shelf by context.geodeContainer.styleShelf.shelf
         .collectAsStateWithLifecycle()
@@ -379,7 +384,7 @@ private val TILE_SCRIM = Brush.verticalGradient(listOf(OverVisualDark.copy(alpha
 
 /**
  * The family last picked, kept for the process; null until the user picks one, so a fresh start
- * opens on the family of the style on screen.
+ * opens on every style.
  *
  * WHY not rememberSaveable alone: on a phone, rotating swaps the shell's bar layout
  * (`AppShellCompact`) for its rail layout (`AppShellExpanded`), so the whole Looks subtree leaves

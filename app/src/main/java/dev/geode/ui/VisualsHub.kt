@@ -213,7 +213,7 @@ private fun LooksContent(
     val television = LocalTelevision.current
     val stageFocus = remember { FocusRequester() }
     val optionsFocus = remember { FocusRequester() }
-    val families = rememberStyleFamilies(sceneId)
+    val families = rememberStyleFamilies(free = !gate.isPro)
     val shelf = rememberStyleShelf()
     // Keeps each page's place while full screen has the options away.
     val kept = rememberSaveableStateHolder()

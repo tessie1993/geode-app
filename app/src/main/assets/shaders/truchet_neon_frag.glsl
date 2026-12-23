@@ -123,8 +123,9 @@ bool raTile(vec2 q, int want) {
             vec2 off = min(st, 1.0 - st);
             gBorder[0] = off.x * area / length(b);
             gBorder[1] = off.y * area / length(a);
-            near[0] = Q0 + a * (st.x < 0.5 ? -st.x - 0.02 : 1.02 - st.x);
-            near[1] = Q0 + b * (st.y < 0.5 ? -st.y - 0.02 : 1.02 - st.y);
+            vec2 in_ = clamp(st, 0.04, 0.96) - st;
+            near[0] = Q0 + a * (st.x < 0.5 ? -st.x - 0.02 : 1.02 - st.x) + b * in_.y;
+            near[1] = Q0 + b * (st.y < 0.5 ? -st.y - 0.02 : 1.02 - st.y) + a * in_.x;
             gCell = st;
             gAt[0] = c;
             gKind[0] = kind;
@@ -207,9 +208,16 @@ vec2 raStream(vec2 p, float clock) {
     return vec2(0.10 * (w.x + w.y), e * e * e);
 }
 
-/** The three islands, seen from above. */
-vec3 raIslands(vec2 uv, float focal, float pulse, float kick, float snare, float hat, float bass, float mids, float live, float tight, float barsIn, float into) {
-    float k1 = clamp(uKnob[1], 0.0, 1.0), k2 = clamp(uKnob[2], 0.0, 1.0), k4 = clamp(uKnob[4], 0.0, 1.0), k5 = clamp(uKnob[5], 0.0, 1.0);
+// What raIslands() saw, for raLand() to paint.
+vec3 gAtP;
+vec2 gAsk, gDir;    // the point to read with its borders, and the way of the ray there
+int gWho;           // 0 .. 8 a piece of an island, -1 the sea
+bool gWall;
+float gHit, gDot, gLozenge, gTall, gUnder, gOver, gNear;
+
+/** The three islands, seen from above: walks to what the ray meets first. */
+void raIslands(vec2 uv, float focal, float pulse, float bass, float tight, float barsIn, float into) {
+    float k2 = clamp(uKnob[2], 0.0, 1.0), k4 = clamp(uKnob[4], 0.0, 1.0), k5 = clamp(uKnob[5], 0.0, 1.0);
     vec3 clock = uSoundTimeSped;
     float sect = SND_SECTION_GLIDE;
     // The eye goes round them, leaning in and out.
@@ -316,22 +324,42 @@ vec3 raIslands(vec2 uv, float focal, float pulse, float kick, float snare, float
         }
         t += gLeave + 4e-4;
     }
-    raTile(q, who < 0 ? 0 : who - 3 * (who / 3) + 1);
     vec3 p = ro + rd * hit;
+    if (who < 0) {
+        for (int i = 0; i < 9; i++) {
+            vec4 u = turn[i / 3];
+            vec2 l = p.xy - u.xy;
+            vec2 at = vec2(u.z * l.x + u.w * l.y, u.z * l.y - u.w * l.x) / size[i / 3] - shift[i];
+            int m = i % 3;
+            near = min(near, (length(at - RA_LIE[m].xy) - 0.8 * RA_LIE[m].z) * size[i / 3]);
+        }
+    }
+    gAtP = p; gAsk = q; gDir = dq; gWho = who; gWall = wall; gHit = hit; gNear = near;
+    gDot = px * hit;
+    gLozenge = who < 0 ? 2.6 * 0.087378 : (most == RA_MOST ? 0.0258287 : (most == RA_MOST - 1 ? 0.0350290 : 0.0475065));
+    gUnder = max(top - p.z, 0.0);
+    gOver = p.z - sea;
+    gTall = (top - rise[max(who, 0)]) / (hill * 1.6);
+}
 
+/** Paints it, once raTile() has read gAsk. */
+vec3 raLand(vec2 uv, float pulse, float kick, float snare, float hat, float bass, float mids, float live) {
+    float k1 = clamp(uKnob[1], 0.0, 1.0);
+    vec3 clock = uSoundTimeSped;
+    vec3 p = gAtP;
+    int who = gWho;
     // The light in the gaps.
     vec2 stream = raStream(p.xy + (who < 0 ? 0.0 : 0.4 * float(who)), clock.x);
     float key = who < 0 ? 0.10 : 0.94 + 0.09 * float(who / 3) + 0.13 * float(who - 3 * (who / 3));
     vec3 well = raInk(0.66 + 0.5 * stream.x) * (0.55 + 0.9 * bass);
     float r = length(p.xy) - 4.5 * (1.0 - kick);
     float ring = pulse * kick * exp(-7.0 * r * r);
-    float lozenge = who < 0 ? 2.6 * 0.087378 : (most == RA_MOST ? 0.0258287 : (most == RA_MOST - 1 ? 0.0350290 : 0.0475065));
-    float fine = px * t;
+    float fine = gDot;
     vec3 line = vec3(0.0);
     float shore = 0.0;
     for (int e = 0; e < 2; e++) {
         float rank = float(gRank[e]) - float(gN);
-        float d = gBorder[e] * lozenge;
+        float d = gBorder[e] * gLozenge;
         float w = (who < 0 ? 0.012 : 0.0085) * exp2(0.42 * rank);
         float show = rank > 0.5 ? 1.0 : smoothstep(0.0, 1.0, rank + 1.0 + 9.0 * k1 + 3.0 * uFractal) * exp2(0.42 * rank);
         show = max(show, 0.55 * snare * step(-9.5, rank));
@@ -343,40 +371,33 @@ vec3 raIslands(vec2 uv, float focal, float pulse, float kick, float snare, float
     vec3 c;
     if (who < 0) {
         // Sea: dark glass over the light, brightest close to the cliffs.
-        for (int i = 0; i < 9; i++) {
-            vec4 u = turn[i / 3];
-            vec2 l = p.xy - u.xy;
-            vec2 at = vec2(u.z * l.x + u.w * l.y, u.z * l.y - u.w * l.x) / size[i / 3] - shift[i];
-            int m = i % 3;
-            near = min(near, (length(at - RA_LIE[m].xy) - 0.8 * RA_LIE[m].z) * size[i / 3]);
-        }
-        float at = exp(-2.8 * max(near, 0.0));
+        float at = exp(-2.8 * max(gNear, 0.0));
         float face = gKind[0] == 1 ? 1.0 : (gKind[0] == 2 ? 0.7 : 0.45);
         c = well * (0.03 + 0.95 * at) * face * (0.25 + 0.9 * stream.y);
         c += raInk(0.12 + stream.x) * 0.16 * face * (0.25 + stream.y * stream.y * 1.5) * (gKind[4] == 1 ? 1.0 : 0.5);
         c += line * (0.45 + 0.8 * at + 2.0 * ring);
     } else {
         vec3 own = raInk(key + 0.05 * float(gKind[gN - 3]));
-        float under = max(top - p.z, 0.0);
-        if (wall) {
+        float under = gUnder;
+        if (gWall) {
             // Cliffs in layers, lit from below by the gap and from above by their own shore.
             vec2 off = min(gCell, 1.0 - gCell);
             int k = gKind[0];
             vec2 a = raEdge(k == 1 ? 2 : 1), b = raEdge(k == 3 ? 2 : 3);
             vec2 along = off.x < off.y ? b : a;
-            float lit = abs(dot(normalize(along), normalize(raMul(dq, gFine))));
+            float lit = abs(dot(normalize(along), normalize(raMul(gDir, gFine))));
             float layer = 0.55 + 0.45 * sin(46.0 * under + 5.0 * stream.x);
-            c = well * (0.12 + 1.25 * exp(-1.9 * (p.z - sea))) * (0.35 + 0.65 * (1.0 - lit)) * (0.4 + 0.6 * layer);
+            c = well * (0.12 + 1.25 * exp(-1.9 * gOver)) * (0.35 + 0.65 * (1.0 - lit)) * (0.4 + 0.6 * layer);
             c += own * 0.10 * layer * (1.2 - lit);
             c += raInk(key + 0.55) * exp(-26.0 * under) * (0.7 + ring);
             c += raInk(key + 0.2) * 1.4 * ring * layer;
         } else {
-            vec2 dome = raMul(q, gFine);
+            vec2 dome = raMul(gAsk, gFine);
             for (int k = 0; k < 6; k++) dome = raMul(dome, RA_ALPHA);
             dome -= gAt[6];
             float sun = clamp(0.5 + 0.40 * dot(dome, vec2(0.6, 0.8)), 0.0, 1.2);
             float face = (gKind[0] == 1 ? 1.0 : (gKind[0] == 2 ? 0.72 : 0.5)) * (gKind[3] == 1 ? 1.0 : (gKind[3] == 2 ? 0.8 : 0.62));
-            float tall = (top - rise[who]) / (hill * 1.6);
+            float tall = gTall;
             c = own * (0.05 + 0.62 * sun * sun) * face * (0.45 + 0.75 * tall);
             c += raInk(key + 0.20 + stream.x) * stream.y * (0.12 + 0.30 * mids) * (0.5 + 0.5 * face);
             c += raInk(key + 0.55) * shore * 0.35;
@@ -384,7 +405,7 @@ vec3 raIslands(vec2 uv, float focal, float pulse, float kick, float snare, float
         }
     }
     vec3 haze = raInk(0.70 + 0.1 * uv.x) * (0.06 + 0.10 * bass + 0.12 * stream.y);
-    return mix(haze, c, exp(-0.006 * hit * hit * hit));
+    return mix(haze, c, exp(-0.006 * gHit * gHit * gHit));
 }
 
 void main() {
@@ -424,14 +445,8 @@ void main() {
         an = abs(mod(an, RA_TAU / 6.0) - RA_TAU / 12.0) - 0.05 * clock.y;
         uv = rr * vec2(cos(an), sin(an));
     }
-    if (mirror <= rr) {
-        vec3 land = raIslands(uv, uCamFocal * 1.05 * mix(0.8, 1.0, narrow), pulse, kick, snare, hat, bass, mids, live, tight, barsIn, into);
-        land += raInk(0.4) * exp(-30.0 * abs(mirror - rr)) * drop * (1.0 - drop) * 4.0;
-        land *= 1.3 - 0.2 * smoothstep(0.7, 2.0, rr);
-        land /= 1.0 + 0.40 * max(land.r, max(land.g, land.b));
-        fragColor = vec4(neonFinish(land, 1.75 * neonGlow()), 1.0);
-        return;
-    }
+    bool land = mirror <= rr;
+    if (land) raIslands(uv, uCamFocal * 1.05 * mix(0.8, 1.0, narrow), pulse, bass, tight, barsIn, into);
     float lean = mix(0.55, 0.10, max(drop, 0.5 * tight));
     vec2 tilt = lean * vec2(sin(RA_TAU * 71.0 / 600.0 * barsIn + 1.9 * sect), cos(RA_TAU * 53.0 / 600.0 * barsIn + 0.7 * sect + 0.1 * clock.x));
     vec3 rd = normalize(uCamBasis * vec3(uv, focal));
@@ -468,14 +483,19 @@ void main() {
         float wide = mix(0.45, 2.35, k4) + 0.5 * tight + 1.1 * clamp(uSpawn, 0.0, 1.0);
         float go = 1.0 + wide * smoothstep(4.0, 0.3, far) + 0.45 * pulse * swap * smoothstep(0.5, 3.0, far);
         float here = smoothstep(0.03, 0.30, far) * smoothstep(float(gates), float(gates) - 1.5, far);
-        if (dot(p, p) > 900.0) continue;
+        if (!land && dot(p, p) > 900.0) continue;
         bool plate = false;
         int piece = 0;
         for (int m = 1; m < 5; m++) {
             int i = m < 4 ? m : 0;
-            if (m < 4 && dot(p - go * raEdge(m), p - go * raEdge(m)) > 2.8) continue;
-            if (raTile(p - (m < 4 ? go * raEdge(m) : vec2(0.0)), i)) { plate = true; piece = i; break; }
+            vec2 at = p - (m < 4 ? go * raEdge(m) : vec2(0.0));
+            if (land) {
+                at = gAsk;
+                i = gWho < 0 ? 0 : gWho - 3 * (gWho / 3) + 1;
+            } else if (m < 4 && dot(at, at) > 2.8) continue;
+            if (raTile(at, i) || land) { plate = true; piece = i; break; }
         }
+        if (land) break;
         if (!plate) continue;
         int top = gKind[RA_N];
         bool middle = dot(gAt[RA_N], gAt[RA_N]) < 0.01;
@@ -519,13 +539,17 @@ void main() {
         open *= 1.0 - here * cover;
         if (open < 0.02) break;
     }
-    // At the bottom, light.
-    vec2 q = rd.xy / rd.z;
-    vec2 w = q * 1.5;
-    for (int i = 0; i < 3; i++) w += 0.5 * sin(w.yx * (1.6 + 0.5 * float(i)) + vec2(0.0, 2.1) + (i == 1 ? -0.3 : 0.4) * clock.x);
-    vec3 back = raInk(0.12 * w.x + 0.2) * (0.10 + 0.35 * pow(0.5 + 0.5 * sin(3.0 * w.x + 2.0 * w.y), 3.0));
-    back += raInk(0.3) * 0.02 / (dot(q, q) + 0.03) * (0.5 + kick);
-    sum += open * back;
+    if (land) {
+        sum = raLand(uv, pulse, kick, snare, hat, bass, mids, live);
+    } else {
+        // At the bottom, light.
+        vec2 q = rd.xy / rd.z;
+        vec2 w = q * 1.5;
+        for (int i = 0; i < 3; i++) w += 0.5 * sin(w.yx * (1.6 + 0.5 * float(i)) + vec2(0.0, 2.1) + (i == 1 ? -0.3 : 0.4) * clock.x);
+        vec3 back = raInk(0.12 * w.x + 0.2) * (0.10 + 0.35 * pow(0.5 + 0.5 * sin(3.0 * w.x + 2.0 * w.y), 3.0));
+        back += raInk(0.3) * 0.02 / (dot(q, q) + 0.03) * (0.5 + kick);
+        sum += open * back;
+    }
     sum += raInk(0.4) * exp(-30.0 * abs(mirror - rr)) * drop * (1.0 - drop) * 4.0;
     vec3 col = sum * 1.3;
     col *= 1.0 - 0.18 * smoothstep(0.7, 2.0, rr);

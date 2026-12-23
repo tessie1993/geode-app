@@ -1,4 +1,4 @@
-// Host-side checks for Customize › Look's palette pages (core/viz/panel/PalettePanel): Your colours' stop editor and its
+// Host-side checks for Customize › Colour's palette pages (core/viz/panel/PalettePanel): Your colours' stop editor and its
 // limits, the stack card's rows, the palette list's choice, and the C ABI over them. Built and run by CI
 // (.github/workflows/native-host-tests.yml, "Customize rows host tests"); no GL.
 #include <cstdio>

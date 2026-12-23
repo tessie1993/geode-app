@@ -27,10 +27,11 @@
 namespace geode::viz::customize {
 
 // Bumped whenever a row type or field changes meaning; Kotlin refuses a table it cannot read.
-constexpr int kTextVersion = 2;
+constexpr int kTextVersion = 3;
 
-// In panel order. Names match Kotlin's CustomizeCategory.
-enum class Category { QuickKnobs, Look, Shape, Motion, Dive, Camera, Music, Effects, Liquid, Engine, Expert };
+// In panel order: what a listener reaches for first, then what goes deeper. Names match Kotlin's CustomizeCategory
+// and are saved (keep sets, opened groups); the words on the tabs are title()'s.
+enum class Category { QuickKnobs, Look, Music, Shape, Motion, Effects, Camera, Dive, Liquid, Engine, Expert };
 constexpr int kCategoryCount = 11;
 
 // Which styles a category or section is offered on, beyond each control's own scope. A section is
@@ -47,7 +48,7 @@ struct Section {
     Category category;
     // Unique within its category; the panel saves which sections are open by it.
     const char* id;
-    // The always-open, free section at the top. At most one per category.
+    // The free section at the top, drawn open with no header; the others fold under it. At most one per category.
     bool basics;
     Show show;
     std::vector<const char*> controls;
@@ -72,10 +73,12 @@ std::optional<Category> categoryNamed(std::string_view name);
 const char* name(Category category);
 const char* name(Show show);
 
-// The words the panel shows: a category's tab title, and a section's group header by its id (the same id
-// in two categories, "basics", reads the same). The shell keeps no words of its own for either.
+// The words the panel shows: a category's tab title, and by a section's id its group's title and the line under
+// it that says what is inside ("" for a group that never folds, and for an id the map has not). The shell keeps no
+// words of its own for any of them.
 const char* title(Category category);
 std::string sectionTitle(std::string_view sectionId);
+const char* sectionWhat(std::string_view sectionId);
 
 // A kept category, each of which can be locked against the next
 // random load: "#MOTION" in a lock set holds every control Motion owns. Returns the set with each
@@ -158,7 +161,7 @@ int changedCount(const SceneParams& current);
 // The map as the shell reads it. Rows, '|'-separated, one per line, in this order:
 //   customize|<kTextVersion>
 //   category|<CATEGORY>|<SHOW>|<title>                        panel order
-//   section|<CATEGORY>|<id>|BASICS or PRO|<SHOW>|<key>,<key>,...|<title>   sections() order
+//   section|<CATEGORY>|<id>|BASICS or PRO|<SHOW>|<key>,<key>,...|<title>|<what is inside>   sections() order
 // Built once; the reference lives for the process.
 const std::string& text();
 

@@ -390,7 +390,7 @@ class UiTourTest {
             tour.step("customize-free", "tab-${slug(tab)}", "the $tab tab") { tour.tap(tab) }
         }
         tour.step("customize-free", "pro-group", "a Pro group opens, its ♛ control offers the paywall") {
-            tour.tap(LOOK)
+            tour.tap(COLOUR)
             tour.tap(YOUR_COLOURS)
             tour.tap(LOCKED_COLOURS)
             "paywall=${tour.waitFor(hasText(UiTour.PAYWALL_RESTORE))}"
@@ -665,7 +665,7 @@ class UiTourTest {
         const val LOCKED_STYLE = "Halvorsen Web"
         const val SAVE_LOOK = "Save look"
         const val QUICK_KNOBS = "Quick knobs"
-        const val LOOK = "Look"
+        const val COLOUR = "Colour"
         const val BASICS = "Basics"
         const val YOUR_COLOURS = "Your colours"
         const val LOCKED_COLOURS = "Your colours, part of Pro"
@@ -719,21 +719,21 @@ class UiTourTest {
 
         /**
          * Customize's category tabs in order, each with the groups the walk opens: the native map's
-         * sections (core/viz/CustomizeMap) by their native titles (`sectionTitle`). Engine is
+         * sections (core/viz/CustomizeMap) by their native titles (`sectionTitle`). Style extras is
          * left out: it shows only on a style with an engine of its own.
          */
         val CUSTOMIZE_TABS =
             linkedMapOf(
-                QUICK_KNOBS to listOf(BASICS, "Edit knobs"),
-                LOOK to listOf(BASICS, "Your colours"),
+                QUICK_KNOBS to listOf(BASICS, "Make your own knobs"),
+                COLOUR to listOf(BASICS, YOUR_COLOURS),
+                "Music" to listOf(BASICS, "Bass, mids & highs", "What follows the music"),
                 "Shape" to listOf(BASICS, "Form"),
                 "Motion" to listOf(BASICS),
-                "Dive" to listOf(BASICS),
-                "Camera" to listOf(BASICS),
-                "Music" to listOf(BASICS, "Listening", "Notes & key", "Reactions"),
                 "Effects" to listOf(BASICS, "Transition detail"),
+                "Camera" to listOf(BASICS),
+                "Dive" to listOf(BASICS),
                 "Liquid" to listOf(BASICS),
-                "Expert" to listOf("Layers"),
+                "Expert" to listOf("Second style on top"),
             )
 
         val LONG_PRESSABLE = SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick)

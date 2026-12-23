@@ -30,7 +30,7 @@ import dev.geode.model.SceneParams
 import dev.geode.ui.theme.GeodeSpacing
 
 /**
- * Customize › Look › Palettes: the stack every shader style takes its colours from, and Look's one palette
+ * Customize › Colour › Palettes: the stack every shader style takes its colours from, and Look's one palette
  * list on those styles. The card is native's (core/viz/PalettePanel `stackCard`): each layer's
  * row, swatch and amount param, and whether Blend and Add show; this draws the rows and sends each edit to
  * the store, which hands it to native.

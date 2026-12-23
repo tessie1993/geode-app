@@ -938,7 +938,7 @@ GEODE_API int         geode_art_palette_extract(const int32_t* argb, int n, floa
 GEODE_API void        geode_palette_ramp(const int* stops, int count, int samples, int* out);
 GEODE_API void        geode_palette_stops_from_hues(float base, float range, int count, int* out);
 GEODE_API void        geode_params_palette_preview(const float* params, int samples, int* out);
-/* The palette stack (viz/colour/Palette.hpp, Customize › Look): the look's palettes, the primary first, up to 8, each
+/* The palette stack (viz/colour/Palette.hpp, Customize › Colour): the look's palettes, the primary first, up to 8, each
  * up to 16 colours with its options (SMOOTH|STEPS, MIRROR|LOOP, RGB|HUE|OKLAB, a position per stop, and for one
  * colour SHADES|FLAT|TO_BLACK), shared by blend SHARE (each its amount's part of the ramp) or MIX, meeting at a
  * SOFT edge (a bounded cross-fade; the default) or a HARD one under SHARE, and fullRange (0: colour moves stay
@@ -979,7 +979,7 @@ GEODE_API const char* geode_palette_stack_set_blend(const char* stack, const cha
 GEODE_API const char* geode_palette_stack_set_edge(const char* stack, const char* edge);
 GEODE_API const char* geode_palette_stack_set_full_range(const char* stack, int on);
 GEODE_API void        geode_palette_stack_set(const char* stack);
-/* The stack as Customize › Look draws it: "palettestack|1|<layers>|<room>|<BLEND>", a "layer|<i>|<name>" per
+/* The stack as Customize › Colour draws it: "palettestack|1|<layers>|<room>|<BLEND>", a "layer|<i>|<name>" per
  * layer and a "pick|<index>|<name>" per library palette. add_library appends library palette `index` (the
  * stack unchanged out of range or when full). layer_swatch and library_swatch: `samples` colours of that
  * palette's own run, zeros out of range. Pure, any thread. */

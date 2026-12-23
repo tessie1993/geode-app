@@ -210,39 +210,9 @@ internal fun targetOfField(
     return targets.firstOrNull { it.name == name && it.ordinal != 0 }?.ordinal
 }
 
-/** Targets whose picker words are not their Customize control's key, by saved name: the key, to group them by. */
-internal val TARGET_CONTROL_KEYS: Map<String, String> =
-    mapOf(
-        "WARP" to "Domain warp",
-        "CHROMA_AB" to "Chromatic aberration",
-        "CAM_FLY" to "Fly speed",
-        "CAM_ORBIT" to "Swing",
-        "CAM_PUSH" to "Push in",
-        "CAM_YAW" to "Look turn",
-        "CAM_PITCH" to "Look tilt",
-        "CAM_ROLL" to "Roll",
-        "CAM_FOV" to "Field of view",
-        "CAM_SHAKE" to "Handheld shake",
-        "FLOW_CURL" to "Flow curl",
-        "FLOW_FORCE" to "Flow force",
-        "DIVE_SPEED" to "Dive speed",
-        "DIVE_AIM_X" to "Dive aim X",
-        "DIVE_AIM_Y" to "Dive aim Y",
-        "PALETTE_MIX" to "Palette",
-        "PALETTE_AMOUNT_1" to "Palette",
-        "PALETTE_AMOUNT_3" to "Palette",
-        "PALETTE_AMOUNT_4" to "Palette",
-        "PALETTE_AMOUNT_5" to "Palette",
-        "PALETTE_AMOUNT_6" to "Palette",
-        "PALETTE_AMOUNT_7" to "Palette",
-        "PALETTE_AMOUNT_8" to "Palette",
-    )
-
-private const val STYLE_PREFIX = "Style · "
-
 /**
- * [targets] under the Customize category whose control each is ([categoryOf], by control key), in the order the
- * categories first appear in [order]; a target no category holds goes under [other].
+ * [targets] under the Customize category whose control each is ([categoryOf], by the control key native names on the
+ * target's row), in the order the categories first appear in [order]; a target no category holds goes under [other].
  */
 internal fun groupTargets(
     targets: List<ModWord>,
@@ -252,8 +222,7 @@ internal fun groupTargets(
 ): List<Pair<String, List<ModWord>>> {
     val grouped =
         targets.groupBy { word ->
-            val key = TARGET_CONTROL_KEYS[word.name] ?: word.label.removePrefix(STYLE_PREFIX)
-            categoryOf[key] ?: other
+            categoryOf[word.control] ?: other
         }
     return (order + other).distinct().mapNotNull { title -> grouped[title]?.let { title to it } }
 }

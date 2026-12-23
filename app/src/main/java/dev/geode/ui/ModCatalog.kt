@@ -9,9 +9,12 @@ internal data class ModWord(
     val ordinal: Int,
     val name: String,
     val label: String,
-    /** The row's further fields: a reaction source's group key and event mark. */
+    /** The row's further fields: a reaction source's group key and event mark, a target's control. */
     val more: List<String> = emptyList(),
-)
+) {
+    /** On a `target` row, the key of the Customize control that writes it; empty for none. */
+    val control: String get() = more.firstOrNull().orEmpty()
+}
 
 /**
  * What the modulation editors show, read once from native (core/viz/ModCatalog, `geode_mod_catalog_text`):

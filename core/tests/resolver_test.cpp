@@ -1607,7 +1607,7 @@ void testDirectorLeavesTheBankAlone() {
     macrobank::setGlobal(macrobank::defaultBank());
 }
 
-// Customize › Look end to end through the chain: every control the map files under Look names schema
+// Customize › Colour end to end through the chain: every control the map files under Look names schema
 // fields, and moving its first field (within what the safety clamp lets show) moves the resolved value,
 // with the director off and at full weight (base plus modulation: it must never replace the slider).
 void testEveryLookControlReachesTheResolvedParams() {

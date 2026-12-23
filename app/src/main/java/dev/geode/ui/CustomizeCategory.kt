@@ -31,7 +31,7 @@ data class CustomizeCategory(
     }
 }
 
-/** One row of the native map, one collapsible group in its tab: a category's Basics (free) or a Pro section. */
+/** One row of the native map: a category's Basics (free, drawn open at the top of its tab) or a Pro group that folds under it. */
 internal data class CustomizeSection(
     val category: CustomizeCategory,
     /** Unique inside its category; the open ones are saved by [path]. */
@@ -41,6 +41,8 @@ internal data class CustomizeSection(
     val controls: List<String>,
     /** The words on the group's header. */
     val title: String,
+    /** The small line under it: what is inside; empty for a group that never folds. */
+    val what: String,
 ) {
     val path: String get() = "${category.name}/$id"
 }
@@ -54,7 +56,7 @@ internal data class CustomizeSection(
  */
 internal object CustomizeMapTable {
     /** core/viz/CustomizeMap.hpp's `kTextVersion`. */
-    const val VERSION: Int = 2
+    const val VERSION: Int = 3
 
     const val TEXT_FILE_PROPERTY: String = "geode.customize"
 
@@ -68,7 +70,9 @@ internal object CustomizeMapTable {
         val byName = categories.associateBy { it.name }
         fields("section").mapNotNull { f ->
             val controls = f[5].split(',').filter(String::isNotEmpty)
-            byName[f[1]]?.let { CustomizeSection(it, f[2], basics = f[3] == "BASICS", controls = controls, title = f[6]) }
+            byName[f[1]]?.let {
+                CustomizeSection(it, f[2], basics = f[3] == "BASICS", controls = controls, title = f[6], what = f.getOrElse(7) { "" })
+            }
         }
     }
 

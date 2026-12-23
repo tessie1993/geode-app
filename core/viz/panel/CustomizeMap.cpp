@@ -31,6 +31,16 @@ const std::vector<Section>& table() {
         {C::Look, "colour_detail", false, S::Always, {"Hue shift", "Hue range", "Temperature", "Escape colour"}},
         {C::Look, "light_detail", false, S::Always, {"Exposure", "Filmic", "Contrast", "Gamma", "Intensity", "Soft shadows"}},
 
+        // The auto-director's switch is not a Customize control: it is Visuals › Settings' first row (and
+        // Settings › Visual playback), since it changes the look with the song rather than being part of it.
+        {C::Music, "basics", true, S::Always, {"Audio drive", "Reaction strength", "Reaction DNA"}},
+        // Song events (viz/modulation/Responder): each event row and the responses it plays, the page that edits them.
+        {C::Music, "song_events", false, S::Always, {"@song_events"}},
+        {C::Music, "listening", false, S::Always, {"Bass gain", "Mid gain", "Treble gain", "@rise_fall"}},
+        // What reacts to what stays with the music; the waves and envelopes, slot editors for the deep
+        // end, are Expert's (owner, 2026-11-12).
+        {C::Music, "reactions", false, S::Always, {"@reactions"}},
+
         {C::Shape, "basics", true, S::Always, {"Morph", "Kaleidoscope", "Detail"}},
         {C::Shape, "form", false, S::Always, {"Domain warp", "Twist", "Ripple", "Turbulence", "Life"}},
         {C::Shape, "symmetry", false, S::Always, {"Mirror", "Tile"}},
@@ -66,26 +76,6 @@ const std::vector<Section>& table() {
         // Spin shows only on the styles that turn (catalogue::Scope::Spin); 0 holds them still.
         {C::Motion, "inner_motion", false, S::Always, {"Camera shake", "Spin"}},
 
-        // The endless zoom (viz/passes/EndlessZoom.hpp): on, and how fast, then the tunnel it draws.
-        {C::Dive, "basics", true, S::Always, {"Endless zoom", "Dive speed"}},
-        {C::Dive, "tunnel", false, S::Always, {"Ring spacing", "Tunnel shape", "Dive blend", "Depth fade"}},
-        {C::Dive, "spiral_aim", false, S::Always, {"Dive twist", "Dive aim X", "Dive aim Y", "Dive lens"}},
-        {C::Dive, "travel", false, S::Always, {"Music follow", "Travel zoom"}},
-
-        {C::Camera, "basics", true, S::Always, {"Camera path", "Fly speed"}},
-        {C::Camera, "framing", false, S::ThreeD, {"Field of view", "Swing", "Push in", "Look turn", "Look tilt", "Roll"}},
-        {C::Camera, "feel", false, S::ThreeD, {"Handheld shake", "Tilt phone to look", "Drag to look", "Camera smoothing"}},
-
-        // The auto-director's switch is not a Customize control: it is Visuals › Settings' first row (and
-        // Settings › Visual playback), since it changes the look with the song rather than being part of it.
-        {C::Music, "basics", true, S::Always, {"Audio drive", "Reaction strength", "Reaction DNA"}},
-        // Song events (viz/modulation/Responder): each event row and the responses it plays, the page that edits them.
-        {C::Music, "song_events", false, S::Always, {"@song_events"}},
-        {C::Music, "listening", false, S::Always, {"Bass gain", "Mid gain", "Treble gain", "@rise_fall"}},
-        // What reacts to what stays with the music; the waves and envelopes, slot editors for the deep
-        // end, are Expert's (owner, 2026-11-12).
-        {C::Music, "reactions", false, S::Always, {"@reactions"}},
-
         {C::Effects, "basics", true, S::Always, {"Trails", "Vignette", "@transition_style"}},
         {C::Effects, "trail_detail", false, S::Always, {"Trail length", "Trail zoom (echo in/out)", "Trail warp (liquid echo)"}},
         {C::Effects, "lens", false, S::Always, {"Sharpen", "Chromatic aberration", "Fisheye"}},
@@ -93,6 +83,16 @@ const std::vector<Section>& table() {
         // The screen effects the composite lays over any style (viz/passes/CompositeTerms.hpp), each amount then its detail.
         {C::Effects, "stylise", false, S::Always, {"Edge glow", "Edge hue", "Halftone", "Dot size"}},
         {C::Effects, "transition_detail", false, S::Always, {"@transition_length", "Glide time"}},
+
+        {C::Camera, "basics", true, S::Always, {"Camera path", "Fly speed"}},
+        {C::Camera, "framing", false, S::ThreeD, {"Field of view", "Swing", "Push in", "Look turn", "Look tilt", "Roll"}},
+        {C::Camera, "feel", false, S::ThreeD, {"Handheld shake", "Tilt phone to look", "Drag to look", "Camera smoothing"}},
+
+        // The endless zoom (viz/passes/EndlessZoom.hpp): on, and how fast, then the tunnel it draws.
+        {C::Dive, "basics", true, S::Always, {"Endless zoom", "Dive speed"}},
+        {C::Dive, "tunnel", false, S::Always, {"Ring spacing", "Tunnel shape", "Dive blend", "Depth fade"}},
+        {C::Dive, "spiral_aim", false, S::Always, {"Dive twist", "Dive aim X", "Dive aim Y", "Dive lens"}},
+        {C::Dive, "travel", false, S::Always, {"Music follow", "Travel zoom"}},
 
         {C::Liquid, "basics", true, S::Always, {"Flow field on", "Flow strength"}},
         {C::Liquid, "push_swirl", false, S::Always, {"Flow force", "Flow curl"}},
@@ -202,63 +202,73 @@ const std::vector<HeldControl>& held() {
     return kHeld;
 }
 
-constexpr const char* kCategoryNames[] = {"QUICK_KNOBS", "LOOK",    "SHAPE",  "MOTION", "DIVE",  "CAMERA",
-                                          "MUSIC",       "EFFECTS", "LIQUID", "ENGINE", "EXPERT"};
+constexpr const char* kCategoryNames[] = {"QUICK_KNOBS", "LOOK",   "MUSIC", "SHAPE",  "MOTION", "EFFECTS",
+                                          "CAMERA",      "DIVE",   "LIQUID", "ENGINE", "EXPERT"};
 static_assert(std::size(kCategoryNames) == kCategoryCount, "one name per category");
 constexpr const char* kShowNames[] = {"ALWAYS", "THREE_D", "PARTICLES", "ENGINE", "SHADER_CODE"};
 
-// The tab titles, in panel order (were the shell's CustomizeCategory words).
-constexpr const char* kCategoryTitles[] = {"Quick knobs", "Look",    "Shape",  "Motion", "Dive",  "Camera",
-                                           "Music",       "Effects", "Liquid", "Engine", "Expert"};
+// The tab titles, in panel order. Look reads "Colour" and Engine "Style extras": their names above are in
+// saved keep sets, opened groups and presets' locks, so only the words changed.
+constexpr const char* kCategoryTitles[] = {"Quick knobs", "Colour", "Music",  "Shape",        "Motion", "Effects",
+                                           "Camera",      "Dive",   "Liquid", "Style extras", "Expert"};
 static_assert(std::size(kCategoryTitles) == kCategoryCount, "one title per category");
 
-// The group headers, by section id (were the shell's SECTION_TITLES). An id with none reads as its words.
-struct SectionTitle {
+// The group headers, by section id (one with no row here reads as its words): the title, and the line under it that says what is inside ("" where
+// nothing folds: Basics is drawn open, and the wave and envelope groups are the modulation screens').
+struct SectionWords {
     const char* id;
     const char* title;
+    const char* what;
 };
-constexpr SectionTitle kSectionTitles[] = {
-    {"basics", "Basics"},
-    {"knob_editor", "Edit knobs"},
-    {"colour_detail", "Colour detail"},
-    {"light_detail", "Light detail"},
-    {"palette_maker", "Your colours"},
-    {"form", "Form"},
-    {"symmetry", "Symmetry"},
-    {"grow", "Grow & layers"},
-    {"style_knobs", "Style"},
-    {"particles", "Particles"},
-    {"journey", "Journey"},
-    {"emitters", "Emitters"},
-    {"stirrers", "Stirrers"},
-    {"fluid_quality", "Quality"},
-    {"drift", "Drift"},
-    {"tunnel", "Tunnel"},
-    {"spiral_aim", "Spiral & aim"},
-    {"travel", "Travel"},
-    {"inner_motion", "Inner motion"},
-    {"framing", "Framing"},
-    {"feel", "Feel"},
-    {"song_events", "Song events"},
-    {"listening", "Listening"},
-    {"trail_detail", "Trail detail"},
-    {"lens", "Lens"},
-    {"film", "Film"},
-    {"stylise", "Stylise"},
-    {"push_swirl", "Push & swirl"},
-    {"surface", "Surface"},
-    {"transition_detail", "Transition detail"},
-    {"reactions", "Reactions"},
-    {"envelopes", "Envelopes"},
-    {"waves", "Waves"},
-    {"fluid_flow", "Fluid: flow"},
-    {"fluid_look", "Fluid: glow"},
-    {"fluid_layers", "Fluid: layers"},
-    {"plate", "Plate"},
-    {"plate_look", "Plate: look"},
-    {"layers", "Layers"},
-    {"shader_code", "Shader code"},
+constexpr SectionWords kSectionWords[] = {
+    {"basics", "Basics", ""},
+    {"knob_editor", "Make your own knobs", "Name them and choose what each one turns"},
+    {"palette_maker", "Your colours", "Up to eight you pick and can save"},
+    {"colour_detail", "Colour detail", "Shift, range and warmth"},
+    {"light_detail", "Light detail", "Exposure, contrast and midtones"},
+    {"song_events", "What each sound does", "Kick, snare, hats, drops"},
+    {"listening", "Bass, mids & highs", "How hard each one pushes"},
+    {"reactions", "What follows the music", "Every link from a sound to a control"},
+    {"form", "Form", "Warp, twist, ripple and turbulence"},
+    {"symmetry", "Symmetry", "Mirror and tile"},
+    {"grow", "Copies & depth", "More copies, fractals and layers in depth"},
+    {"style_knobs", "Made for this style", "What this style reads its own way"},
+    {"particles", "Particles", "Their shape, size and number"},
+    {"journey", "Paths", "Where the colour is born and where it is pulled"},
+    {"emitters", "Splashes on hits", "What each beat throws in"},
+    {"stirrers", "Stirring", "What moves it between the beats"},
+    {"fluid_quality", "Quality", "Finer fluid, or a cooler phone"},
+    {"drift", "Drift", "Sway, sideways, up and down"},
+    {"inner_motion", "Shake & spin", "How the music shakes it, and its spin"},
+    {"trail_detail", "Trail detail", "Length, zoom and ripple"},
+    {"lens", "Lens", "Sharpen, colour fringe and bulge"},
+    {"film", "Film", "Grain, scanlines and colour tricks"},
+    {"stylise", "Stylise", "Glowing edges and print dots"},
+    {"transition_detail", "Transition detail", "How long a change of style takes"},
+    {"framing", "Framing", "Field of view, swing, turn and roll"},
+    {"feel", "Feel", "Wobble, tilt and drag to look"},
+    {"tunnel", "Tunnel", "Rings, shape and depth"},
+    {"spiral_aim", "Spiral & aim", "Twist it, and where it heads"},
+    {"travel", "Travel", "How the music and zoom carry you"},
+    {"push_swirl", "Push & swirl", "How hard it pushes and curls"},
+    {"surface", "Surface", "Where it is born, and how its colour ages"},
+    {"fluid_flow", "Fluid: flow", "Swirl, fade and pressure"},
+    {"fluid_look", "Fluid: glow", "Its glow, sunrays and embossing"},
+    {"fluid_layers", "Fluid: layers", "The ink and the particles over it"},
+    {"plate", "Plate", "Its shape, base note and waves"},
+    {"plate_look", "Plate: look", "Lines, glow and sheen"},
+    {"waves", "Waves", ""},
+    {"envelopes", "Envelopes", ""},
+    {"layers", "Second style on top", "Blend another style over this one"},
+    {"shader_code", "Shader code", "Edit the code this style runs"},
 };
+
+const SectionWords* sectionWords(std::string_view id) {
+    for (const auto& w : kSectionWords) {
+        if (id == w.id) return &w;
+    }
+    return nullptr;
+}
 
 const randomizer::RolledKey* rolled(std::string_view key) {
     for (const auto& roll : randomizer::rolledKeys()) {
@@ -350,9 +360,7 @@ const char* name(Show show) { return kShowNames[static_cast<int>(show)]; }
 const char* title(Category category) { return kCategoryTitles[static_cast<int>(category)]; }
 
 std::string sectionTitle(std::string_view sectionId) {
-    for (const auto& t : kSectionTitles) {
-        if (sectionId == t.id) return t.title;
-    }
+    if (const SectionWords* words = sectionWords(sectionId)) return words->title;
     // Its words: "trail_detail" reads "Trail detail".
     std::string out(sectionId);
     for (char& c : out) {
@@ -360,6 +368,11 @@ std::string sectionTitle(std::string_view sectionId) {
     }
     if (!out.empty() && out[0] >= 'a' && out[0] <= 'z') out[0] = static_cast<char>(out[0] - 'a' + 'A');
     return out;
+}
+
+const char* sectionWhat(std::string_view sectionId) {
+    const SectionWords* words = sectionWords(sectionId);
+    return words ? words->what : "";
 }
 
 std::optional<Category> categoryOf(std::string_view key) {
@@ -558,7 +571,7 @@ const std::string& text() {
                 if (i > 0) out += ',';
                 out += section.controls[i];
             }
-            out += "|" + sectionTitle(section.id) + '\n';
+            out += "|" + sectionTitle(section.id) + "|" + sectionWhat(section.id) + "\n";
         }
         return out;
     }();

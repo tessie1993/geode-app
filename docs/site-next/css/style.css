@@ -1,4 +1,4 @@
-/* BeatRealms 3D: seven swiped pages over one 3D scene. */
+/* BeatRealms 3D: eight swiped pages over one 3D scene. */
 
 :root {
   --field: rgb(13 10 38);
@@ -53,6 +53,10 @@ a { color: inherit; text-underline-offset: .22em; text-decoration-thickness: 1px
 .g-stop, .playing .g-play { display: none; }
 .playing .g-stop { display: inline; }
 
+.links { display: flex; gap: clamp(14px, 2.2vw, 34px); margin-left: auto; margin-right: clamp(14px, 2.2vw, 34px); font-weight: 600; font-size: 18px; }
+.links a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
+@media (hover: hover) { .links a:hover { text-decoration: underline; } }
+.lede a, .small a { color: var(--ink); }
 .sound { font-size: 16px; min-height: 44px; padding: 0 16px; border-radius: 13px; }
 .bars { display: inline-flex; align-items: end; gap: 3px; height: 14px; }
 .bars i { width: 3px; height: 100%; background: currentColor; transform-origin: bottom; transform: scaleY(.22); }
@@ -157,6 +161,14 @@ h2 { font-size: clamp(50px, min(7.2vw, 13.6vh), 128px); }
 .no-3d .knob:nth-child(2n) { left: 75%; }
 .no-3d .knob:nth-child(n + 3) { top: 78%; }
 
+/* player */
+#player { --bg: radial-gradient(70% 70% at 62% 40%, #0f5a60, #031214); }
+#player .sheet { grid-template: "intro stage" 1fr "deck stage" auto / minmax(0, 48fr) minmax(0, 52fr); }
+#player .intro { align-self: center; }
+.skins button { padding: 0 16px; }
+#player .said { margin-top: 15px; }
+#player .small { margin-top: 5px; }
+
 /* film */
 #film { --bg: radial-gradient(70% 60% at 60% 40%, #15151f, #020203); }
 #film .sheet { grid-template: "intro stage" 1fr "deck stage" auto / minmax(0, 34fr) minmax(0, 66fr); }
@@ -204,6 +216,12 @@ h2 { font-size: clamp(50px, min(7.2vw, 13.6vh), 128px); }
 .foot a { display: inline-block; padding: 5px 0; margin-right: 16px; color: var(--ink); }
 
 /* without 3D: the same pictures, held still */
+.no-3d #player .slot { --still: url(../assets/screens/theme-geode.webp); }
+.no-3d[data-skin="hifi"] #player .slot { --still: url(../assets/screens/theme-hifi.webp); }
+.no-3d[data-skin="glass"] #player .slot { --still: url(../assets/screens/theme-glass.webp); }
+.no-3d[data-skin="vivid"] #player .slot { --still: url(../assets/screens/theme-vivid.webp); }
+.no-3d[data-skin="black"] #player .slot { --still: url(../assets/screens/theme-black.webp); }
+.no-3d[data-skin="calm"] #player .slot { --still: url(../assets/screens/theme-calm.webp); }
 .no-3d .slot { display: grid; place-items: center; }
 .no-3d .slot::before { content: ""; height: min(100%, 560px); aspect-ratio: .47; border-radius: 34px; background: var(--still) center / cover; box-shadow: 0 0 0 7px #08070d, 0 0 0 9px #57538f, 0 30px 80px rgb(0 0 0 / .5); }
 .no-3d #home .slot { --still: url(../assets/flame_lotus.webp); }
@@ -248,9 +266,12 @@ h2 { font-size: clamp(50px, min(7.2vw, 13.6vh), 128px); }
   .lede { margin-top: 12px; font-size: clamp(16.5px, 4.5vw, 24px); line-height: 1.32; }
   .small { font-size: 15.5px; }
   .said { font-size: 18px; }
-  #home .sheet, #hear .sheet, #shape .sheet, #film .sheet, #pro .sheet { grid-template: "intro" auto "stage" minmax(200px, 1fr) "deck" auto / minmax(0, 1fr); row-gap: 14px; }
+  #home .sheet, #hear .sheet, #shape .sheet, #player .sheet, #film .sheet, #pro .sheet { grid-template: "intro" auto "stage" minmax(200px, 1fr) "deck" auto / minmax(0, 1fr); row-gap: 14px; }
   #worlds .sheet { grid-template: "stage" 1fr "intro" auto "deck" auto / minmax(0, 1fr); row-gap: 16px; }
-  #hear .intro, #shape .intro, #film .intro, #pro .intro, #home .intro { align-self: start; }
+  #hear .intro, #shape .intro, #player .intro, #film .intro, #pro .intro, #home .intro { align-self: start; }
+  .skins { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .skins button { padding: 0 6px; min-height: 44px; }
+  #player .said { margin-top: 9px; min-height: 2.5em; }
   #home .deck { gap: 4px 18px; }
   #home .deck .btn { padding: 0 20px 0 17px; font-size: 19px; min-height: 56px; }
   #home .small { font-size: 15px; line-height: 1.25; }
@@ -271,13 +292,15 @@ h2 { font-size: clamp(50px, min(7.2vw, 13.6vh), 128px); }
   #quiet .intro { align-self: start; }
   #quiet .rest { margin-top: 12px; min-height: 44px; }
   .foot p + p { margin-top: 0; }
-  .faq { max-height: 34vh; }
+  .faq { max-height: 25vh; }
   .q { min-height: 44px; font-size: 17px; }
   .foot { margin-top: 12px; font-size: 14.5px; }
   .pager { width: calc(100vw - 28px); bottom: calc(10px + env(safe-area-inset-bottom)); }
-  .pager button { font-size: 14.5px; }
+  .pager button { font-size: 13.5px; }
   .step { display: none; }
-  .sound { font-size: 15.5px; padding: 0 13px; }
+  .sound { padding: 0 14px; }
+  .sound .sound-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .links { font-size: 16.5px; }
 }
 @media (max-width: 860px) and (max-height: 700px) {
   .lede { font-size: 16px; }
@@ -295,12 +318,13 @@ h2 { font-size: clamp(50px, min(7.2vw, 13.6vh), 128px); }
   .pager { bottom: 0; } .step { bottom: 3px; }
   .sheet { row-gap: 8px; column-gap: 24px; }
   .btn-solid { min-height: 48px; font-size: 18px; }
-  .swipehint, #hear .said, #pro .small { display: none; }
+  .swipehint, #hear .said, #pro .small, #player .small { display: none; }
   #home .deck { gap: 2px 16px; }
   .stem { min-height: 44px; font-size: 16px; } .stems { gap: 6px; }
   .stem i { width: 20px; height: 20px; }
   .seg button { min-height: 44px; padding: 0 12px; font-size: 16px; }
   .bigswitch { min-height: 48px; }
+  .skins button { padding: 0 9px; }
   .faq { max-height: 48vh; } .q { min-height: 44px; font-size: 16px; } .foot { margin-top: 6px; font-size: 14px; }
   .foot p + p { margin-top: 0; }
   #quiet .rest { margin-top: 8px; min-height: 44px; }

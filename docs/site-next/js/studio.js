@@ -26,6 +26,7 @@ const DAY = (top, mid, bot, light, k = 1) => ({
 });
 export const RIGS = {
   home: NIGHT(0x5fd6ff, 0xff7ab8), world: NIGHT(0xffffff, 0xffffff), hear: DAY(0x4a68ff, 0x2036d8, 0x0c1878, 0xf2f5ff),
+  player: NIGHT(0x9fe8ff, 0xffffff, 0xffffff, 0.7),
   shape: DAY(0xffffff, 0xe9e4da, 0xc8c2b6, 0xffffff, 0.8), film: NIGHT(0xb8c8ff, 0xffe2c4, 0xffffff, 0.55), pro: NIGHT(0xff5fd0, 0x9d6bff, 0xffe6f6), quiet: NIGHT(0xff8a6a, 0x9a6ad0, 0xffc8a8, 0.45),
 };
 const vertex = 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';

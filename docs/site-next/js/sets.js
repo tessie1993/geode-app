@@ -194,7 +194,7 @@ export async function createSets(world, pause) {
   const desk = createConsole(); await pause();
   const cinema = createCinema(world); await pause();
   const ball = createBall();
-  const rails = [[speakers, 2], [desk, 3], [cinema, 4], [ball, 5]];
+  const rails = [[speakers, 2], [desk, 3], [cinema, 5], [ball, 6]];
   for (const [s] of rails) root.add(s.root);
   return {
     root, speakers, desk, cinema, ball,

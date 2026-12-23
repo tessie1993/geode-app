@@ -10,6 +10,7 @@ const LOOK = [
   { lo: 0x000000, hi: 0x050510, lamp: [0, 0, 3], y: -1.98, halo: 0.6, mirror: 0.4, air: 0.1, vig: 0.2 }, // worlds
   { lo: 0x0a1a9e, hi: 0x3355ff, lamp: [-1.5, 1.6, 4.2], y: -2.0, halo: 0.12, mirror: 0.1, air: 0, vig: 0.16 }, // hear
   { lo: 0xc7c1b3, hi: 0xf1eee6, lamp: [-2, 2.4, 5], y: -2.25, halo: 0.02, mirror: 0.03, air: 0, vig: 0.08 }, // shape
+  { lo: 0x031214, hi: 0x0f5a60, lamp: [0.8, 0.6, 3.4], y: -1.98, halo: 0.5, mirror: 0.45, air: 0.03, vig: 0.22 }, // player: painted in the theme's colour
   { lo: 0x010102, hi: 0x07070d, lamp: [0, 1, 4], y: -1.7, halo: 0.5, mirror: 0.6, air: 0.035, vig: 0.2 }, // film
   { lo: 0x180322, hi: 0x7c1470, lamp: [0.4, 0.2, 3], y: -2.7, halo: 0, mirror: 0, air: 0, vig: 0.22 }, // pro
   { lo: 0x070405, hi: 0x1c0d10, lamp: [0, 0, 4], y: -0.125, halo: 0.9, mirror: 0, air: 0.16, vig: 0.3 }, // quiet
@@ -106,6 +107,7 @@ export function createRoom(world) {
       for (let k = 0; k < N; k++) mix[k] = packed[i][k] + (packed[j][k] - packed[i][k]) * e;
       u.uLo.value.fromArray(mix, 0); u.uHi.value.fromArray(mix, 3); u.uLamp.value.fromArray(mix, 6); u.uK.value.fromArray(mix, 9); u.uVig.value = mix[13];
     },
+    paint(i, lo, hi) { packed[i].splice(0, 6, lo.r, lo.g, lo.b, hi.r, hi.g, hi.b); },
     floor: () => u.uK.value.x,
   };
 }

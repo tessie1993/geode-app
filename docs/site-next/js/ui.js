@@ -1,15 +1,23 @@
-// The HTML layer: swiping between seven pages, the pager and the controls on each page.
+// The HTML layer: swiping between eight pages, the pager and the controls on each page.
 
 const NONE = {};
 // Each page's field and ink. Header and pager take them on as you swipe.
-const FIELD = [[13, 10, 38], [6, 5, 14], [24, 48, 214], [226, 221, 210], [4, 4, 8], [62, 9, 66], [15, 8, 10]];
+const FIELD = [[13, 10, 38], [6, 5, 14], [24, 48, 214], [226, 221, 210], [6, 30, 34], [4, 4, 8], [62, 9, 66], [15, 8, 10]];
 const LIGHT = [247, 245, 255], INK = [22, 19, 28];
-const INKS = [LIGHT, LIGHT, LIGHT, INK, LIGHT, LIGHT, LIGHT];
+const INKS = [LIGHT, LIGHT, LIGHT, INK, LIGHT, LIGHT, LIGHT, LIGHT];
 const WORLDS = {
   neon_city: 'Crystal towers under a sky that ripples.',
   black_hole: 'Light bends round the bass.',
   terra_volcano: 'A lava floor with a storm behind it.',
   arbor_grove: 'One tree at dusk. The bass is its wind.',
+};
+const SKINS = {
+  geode: 'Geode. Cut crystal on dark stone, in the colour of your song.',
+  hifi: 'Hi-Fi. Brass knobs on black leather.',
+  glass: 'Glass. Clear panes that let the picture through.',
+  vivid: 'Vivid. Violet, pink and a glow.',
+  black: 'Luminous Black. True black, drawn in light.',
+  calm: 'Calm. Flat and soft, nothing shines.',
 };
 const FILMS = { wide: 'Wide, for a TV.', tall: 'Vertical, for a phone.', square: 'Square, for a feed.', cinema: 'Cinema, for showing off.' };
 
@@ -165,7 +173,7 @@ export function initUI(callbacks = NONE) {
     root.style.setProperty('--inside', clamp(1 - Math.abs(p - 1) * 1.7, 0, 1).toFixed(3));
     theme?.setAttribute('content', rgb(FIELD[i], FIELD[i + 1], f));
 
-    // The active segment is wider; all seven always add up to the whole line.
+    // The active segment is wider; together they always add up to the whole line.
     const unit = 100 / (cells.length + grow);
     const centres = [];
     let left = 0;
@@ -505,6 +513,12 @@ export function initUI(callbacks = NONE) {
     filmWorld.textContent = b.textContent.trim();
     root.dataset.world = b.dataset.world;
     if (tell) { replay(worldSaid); call('onWorld', b.dataset.world); }
+  });
+  const skinSaid = $('#skin-said');
+  choices($('.skins'), (b, tell) => {
+    skinSaid.textContent = SKINS[b.dataset.skin];
+    root.dataset.skin = b.dataset.skin;
+    if (tell) { replay(skinSaid); call('onSkin', b.dataset.skin); }
   });
   choices($('.films'), (b, tell) => {
     filmSaid.textContent = FILMS[b.dataset.film];

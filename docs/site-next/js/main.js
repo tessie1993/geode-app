@@ -1,30 +1,33 @@
-// Ties the page, the song and the 3D together: one renderer behind seven swiped pages.
+// Ties the page, the song and the 3D together: one renderer behind eight swiped pages.
 import * as THREE from 'three';
 import { initUI } from './ui.js';
 import { createSong } from './song.js';
 
-const LAST = 6, FOV = 22, PI = Math.PI;
-const PAGE = { home: 0, worlds: 1, hear: 2, shape: 3, film: 4, pro: 5, quiet: 6 };
+const LAST = 7, FOV = 22, PI = Math.PI;
+const PAGE = { home: 0, worlds: 1, hear: 2, shape: 3, player: 4, film: 5, pro: 6, quiet: 7 };
 // How the phone is held on each page, how high the camera is (degrees) and what has to fit in the slot.
 const POSES = [
   { x: 0.05, y: -0.46, z: 0.045, pitch: 3, box: [2.7, 3.7] },
   { x: 0, y: 0, z: 0, pitch: 0, box: [1, 1] },
   { x: 0, y: 0, z: 0, pitch: 3, box: [5.35, 4.35], at: [0, -0.12, 0.35] },
   { x: 0, y: 0, z: 0, pitch: 6, box: [5.0, 4.4], at: [0, 0, -0.06] },
+  { x: 0.02, y: 0.36, z: -0.02, pitch: 2, box: [2.5, 3.62] },
   { x: -0.12, y: PI, z: 0, pitch: 4, box: [5.3, 3.9], at: [0, -1.12, 1.5], scale: 0.4 },
   { x: 0, y: PI * 2.4, z: 0, pitch: 2, box: [4.1, 4.0], at: [0, 0.1, 0], scale: 0.02 },
   { x: -PI / 2, y: 0, z: 0.5, pitch: 40, box: [3.7, 3.5] },
 ];
-const RIG = ['home', 'world', 'hear', 'shape', 'film', 'pro', 'quiet'];
-const WORLD = ['flame_lotus', null, 'flame_star', 'opal_ribbon', null, null, 'arbor_grove']; // null: the one the visitor picked
+const RIG = ['home', 'world', 'hear', 'shape', 'player', 'film', 'pro', 'quiet'];
+const WORLD = ['flame_lotus', null, 'flame_star', 'opal_ribbon', null, null, null, 'arbor_grove']; // null: the one the visitor picked
 
+// The app's six themes, in the order of assets/themes.webp: how each paints the room.
+const SKINS = { geode: [0x031214, 0x0f5a60], hifi: [0x140b04, 0x6b4520], glass: [0x04141c, 0x2b6f86], vivid: [0x12052a, 0x5a2aa8], black: [0x010204, 0x0a2230], calm: [0x1c0f0d, 0x9c4438] }, SKIN = Object.keys(SKINS);
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const root = document.documentElement, canvas = document.getElementById('scene'), slots = [...document.querySelectorAll('[data-slot]')];
 const { clamp, lerp } = THREE.MathUtils, ease = (t) => t * t * (3 - 2 * t), damp = (a, b, r, dt) => a + (b - a) * (1 - Math.exp(-r * dt));
 const ask = new URLSearchParams(location.search), FORCE = Number(ask.get('q')) || 0; // ?q=20000 draws the worlds that small, for testing
 
 const song = createSong();
-const state = { p: 0, world: 'neon_city', film: 'wide', pro: false, knobs: { shape: 0, motion: 0, colour: 0, depth: 0 } };
+const state = { p: 0, world: 'neon_city', film: 'wide', skin: 'geode', pro: false, knobs: { shape: 0, motion: 0, colour: 0, depth: 0 } };
 let live = null;
 
 const ui = initUI({
@@ -33,6 +36,7 @@ const ui = initUI({
   onStem(name, on) { song.setStem(name, on); live?.wake(); },
   onWorld(id) { state.world = id; live?.wake(); },
   onKnob(id, v) { state.knobs[id] = v; live?.wake(); },
+  onSkin(id) { state.skin = id; live?.wake(); },
   onFilm(shape) { state.film = shape; live?.wake(); },
   onPro(on) { state.pro = on; live?.wake(); },
   onTap() { live?.tap(); },
@@ -148,7 +152,7 @@ async function start() {
     pointer.sx = damp(pointer.sx, still ? 0 : pointer.x, 4, real); pointer.sy = damp(pointer.sy, still ? 0 : pointer.y, 4, real);
 
     nudgeV += (-nudge * 260 - nudgeV * 15) * dt; nudge += nudgeV * dt;
-    const inside = near(PAGE.worlds), free = (1 - inside) * (1 - near(PAGE.shape)) * (1 - near(PAGE.quiet)) * (1 - near(PAGE.hear) * 0.6);
+    const inside = near(PAGE.worlds), free = (1 - inside) * (1 - near(PAGE.shape)) * (1 - near(PAGE.quiet)) * (1 - near(PAGE.player) * 0.4) * (1 - near(PAGE.hear) * 0.6);
     qa.setFromEuler(eu.set(a.x, a.y, a.z)); qb.setFromEuler(eu.set(b.x, b.y, b.z));
     phone.root.quaternion.copy(qa).slerp(qb, f);
     qa.setFromEuler(eu.set(-pointer.sy * 0.05 * free + nudge * 0.04, pointer.sx * 0.09 * free + nudge * 0.1, nudge * 0.02)); phone.root.quaternion.premultiply(qa);
@@ -161,7 +165,7 @@ async function start() {
     phone.root.updateMatrixWorld();
 
     // which world, in which shape
-    const id = WORLD[page] || state.world, shape = page === PAGE.worlds || (shownP > 0.45 && shownP < 1.55) ? w / h : page === PAGE.film ? FILM[state.film] : 1.43 / 3.17;
+    const id = WORLD[page] || state.world, shape = page === PAGE.worlds || (shownP > 0.45 && shownP < 1.55) ? w / h : page === PAGE.film ? FILM[state.film] : page === PAGE.player ? 1.04 : 1.43 / 3.17;
     world.want(id, clamp(shape, 0.36, 2.6), { cut: still && !world.id });
     if (page === PAGE.pro) world.load('arbor_grove');
     for (const k in bend) bend[k] = still ? state.knobs[k] : damp(bend[k], state.knobs[k], 9, real);
@@ -173,6 +177,14 @@ async function start() {
     phone.screen.uniforms.uPortal.value = portal; phone.screen.uniforms.uRes.value.copy(res);
     phone.screen.uniforms.uGrade.value.set(sees ? bend.colour * 0.55 : 0, sees ? 1 + Math.max(0, bend.colour) * 0.35 - Math.max(0, -bend.colour) * 0.45 : 1, 0, 0);
     room.uniforms.uFull.value = inside > 0.985 ? 1 : 0; room.uniforms.uAspect.value = w / h;
+
+    // the app's Player on the glass, and its theme
+    const tray = ease(clamp(near(PAGE.player) * 1.7 - 0.7, 0, 1)), S = phone.screen.uniforms, want = SKIN.indexOf(state.skin), skin = S.uSkin.value;
+    S.uTray.value = tray;
+    if (skin.y !== want && skin.z >= 1) skin.set(skin.y, want, 0);
+    skin.z = still ? 1 : Math.min(1, skin.z + real * 2.6);
+    paint.lo.lerp(to.lo.setHex(SKINS[state.skin][0], THREE.LinearSRGBColorSpace), still ? 1 : 1 - Math.exp(-5 * real)); paint.hi.lerp(to.hi.setHex(SKINS[state.skin][1], THREE.LinearSRGBColorSpace), still ? 1 : 1 - Math.exp(-5 * real));
+    room.paint(PAGE.player, paint.lo, paint.hi);
 
     // light
     room.setProgress(shownP);
@@ -213,6 +225,7 @@ async function start() {
     if (!document.hidden && (!still || now < idleUntil)) frame ||= requestAnimationFrame(tick);
   }
   let drewRest = 0;
+  const colour = (n) => new THREE.Color().setHex(n, THREE.LinearSRGBColorSpace), paint = { lo: colour(SKINS.geode[0]), hi: colour(SKINS.geode[1]) }, to = { lo: new THREE.Color(), hi: new THREE.Color() };
 
   document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
   calm.addEventListener?.('change', wake);

@@ -36,6 +36,29 @@ export function screenMaterial(world, extra = {}) {
   });
 }
 
+// The app's own Player, from the real app: its six themes in one picture, 3 x 2. It slides up over the
+// live visual the way it does in the app, and a new theme wipes across the old one.
+const TRAY = 538 / 920;
+function appScreen(world) {
+  const map = new THREE.TextureLoader().load('./assets/themes.webp'); map.generateMipmaps = false; map.minFilter = THREE.LinearFilter;
+  const m = screenMaterial(world, { uApp: { value: map }, uTray: { value: 0 }, uSkin: { value: new THREE.Vector3(0, 0, 1) } });
+  m.fragmentShader = m.fragmentShader
+    .replace('void main() {', `uniform sampler2D uApp; uniform float uTray; uniform vec3 uSkin;
+      vec3 tray(vec2 q, float n) { vec2 c = vec2(mod(n, 3.0), 1.0 - floor(n / 3.0)); return texture2D(uApp, (clamp(q, 0.002, 0.998) + c) / vec2(3.0, 2.0)).rgb; }
+      void main() {
+        float top = uTray * ${TRAY.toFixed(4)}, over = top > 0.01 ? max(top - 0.03, 0.0) : 0.0;`)
+    .replace('vec2 own = crop(vUv, uShape, uShape), page', 'vec2 own = vec2(vUv.x, max(vUv.y - over, 0.0) / (1.0 - over)), page')
+    .replace('float want = mix(uShape,', 'float want = mix(uShape / (1.0 - over),')
+    .replace('gl_FragColor = vec4(c * uGain, 1.0);', `
+        vec2 q = vec2(vUv.x, (vUv.y - top) / ${TRAY.toFixed(4)} + 1.0);
+        vec2 e = vec2(abs(vUv.x - 0.5) * ${SCREEN.w.toFixed(3)}, (top - vUv.y) * ${SCREEN.h.toFixed(3)}), h = vec2(${(SCREEN.w / 2).toFixed(3)} - 0.075, 0.075);
+        float round_ = e.x > h.x && e.y < h.y ? length(e - h) - 0.075 : -e.y, on = 1.0 - smoothstep(-0.004, 0.004, round_);
+        c *= 1.0 - 0.45 * smoothstep(-0.32, 0.0, vUv.y > top ? -(vUv.y - top) : 0.0) * step(0.01, top) * 0.8;
+        if (on > 0.0) c = mix(c, mix(tray(q, uSkin.x), tray(q, uSkin.y), smoothstep(-0.02, 0.02, uSkin.z * 1.04 - 0.02 - vUv.x)), on);
+        gl_FragColor = vec4(c * uGain, 1.0);`);
+  return m;
+}
+
 export function createPhone(world) {
   const root = new THREE.Group(), S = SIZE, seg = 18, es = 7;
   const mShell = satin({ color: 0x4b4880, roughness: 0.34, metalness: 0.8 });
@@ -51,7 +74,7 @@ export function createPhone(world) {
   add(slab({ w: S.w - 0.072, h: S.h - 0.072, d: 0.03, r: S.r - 0.034, ef: 0.014, seg, es: 4, z: S.d / 2 - 0.002 }), mGlass);
   add(slab({ w: S.w - 0.15, h: S.h - 0.15, d: 0.02, r: S.r - 0.065, ef: 0.004, eb: 0.012, seg, es: 3, z: -S.d / 2 - 0.002 }), mBack);
 
-  const screen = screenMaterial(world);
+  const screen = appScreen(world);
   add(face(SCREEN.w, SCREEN.h, SCREEN.r, S.d / 2 + 0.0142), screen);
   // The front glass adds only its reflections to the light underneath.
   const gloss = new THREE.MeshPhysicalMaterial({ color: 0x000000, roughness: 0.05, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, envMapIntensity: 0.75 });

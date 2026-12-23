@@ -4,8 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>BeatRealms 3D</title>
-<meta name="claude:search" content="A website preview for BeatRealms 3D, a music player and 3D music visualizer for Android. Seven pages you swipe left and right. A live 3D phone runs the app's own shader styles and moves to an original song made in the browser. Visitors pick a world, mute parts of the song in front of real pumping loudspeakers, turn four 3D knobs, change the shape of a film, light a mirror ball made of the app's styles, and read answers about privacy. Also known as: landing page, product launch site, horizontal swipe website.">
+<meta name="claude:search" content="A website preview for BeatRealms 3D, a music player and 3D music visualizer for Android. Eight pages you swipe left and right, plus side-scrolling features and guides pages. A live 3D phone runs the app's own shader styles and moves to an original song made in the browser. Visitors pick a world, mute parts of the song in front of real pumping loudspeakers, turn four 3D knobs, dress the player in six themes, change the shape of a film, light a mirror ball made of the app's styles, and read answers about privacy. Also known as: landing page, product launch site, horizontal swipe website.">
 <meta name="description" content="A music player and 3D music visualizer for Android. 333 visual styles move with every drum hit, note and drop.">
+<link rel="canonical" href="https://beatrealms3d.pages.dev/">
+<meta property="og:title" content="BeatRealms 3D">
+<meta property="og:description" content="Play a song on your phone and fly through it.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://beatrealms3d.pages.dev/">
+<meta property="og:image" content="https://beatrealms3d.pages.dev/assets/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0d0a26">
 <meta name="color-scheme" content="dark">
 <link rel="icon" type="image/png" href="./assets/icon.png">
@@ -14,13 +21,14 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600&amp;display=swap">
 <link rel="stylesheet" href="./css/style.css">
-<noscript><style>.pager,.step,.poke,.swipehint,[data-sound],.stems,.knobs,#knobs-reset,.switchrow,.said{display:none!important}.a{grid-template-rows:1fr!important}.a>div{visibility:visible!important}</style></noscript>
+<noscript><style>.pager,.step,.poke,.swipehint,[data-sound],.stems,.skins,.knobs,#knobs-reset,.switchrow,.said{display:none!important}.a{grid-template-rows:1fr!important}.a>div{visibility:visible!important}</style></noscript>
 </head>
 <body>
 <canvas id="scene" aria-hidden="true"></canvas>
 
 <header class="top">
   <a class="brand" href="#home"><img src="./assets/wordmark.svg" width="130" height="52" alt="BeatRealms 3D"></a>
+  <nav class="links" aria-label="More about the app"><a href="./features.html">Features</a><a href="./tutorials.html">Guides</a></nav>
   <button class="btn btn-quiet sound" type="button" data-sound data-play="Play the song" data-stop="Stop the song" aria-pressed="false">
     <span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="sound-label">Play the song</span>
   </button>
@@ -60,7 +68,7 @@
         <button type="button" role="radio" aria-checked="false" data-world="arbor_grove">Arbor Grove</button>
       </div>
       <p class="said" id="world-said" aria-live="polite">Crystal towers under a sky that ripples.</p>
-      <p class="small">The app has 333 styles, from quiet to wild.</p>
+      <p class="small"><a href="./features.html#styles">See all 333 styles</a></p>
     </div>
     <div class="stage"><div class="slot" data-slot aria-hidden="true"></div></div>
   </div>
@@ -105,6 +113,28 @@
   </div>
 </section>
 
+<section class="page" data-page id="player" aria-labelledby="player-h" data-name="Player" tabindex="-1">
+  <div class="sheet">
+    <div class="intro">
+      <h2 id="player-h" data-split>A music player, dressed six ways.</h2>
+      <p class="lede" data-par="24">Albums, playlists, a queue, timed lyrics and a ten-band equalizer. All of it is free, and so are the six themes.</p>
+    </div>
+    <div class="deck" data-par="36">
+      <div class="seg skins" role="radiogroup" aria-label="Pick a theme">
+        <button type="button" role="radio" aria-checked="true" data-skin="geode">Geode</button>
+        <button type="button" role="radio" aria-checked="false" data-skin="hifi">Hi-Fi</button>
+        <button type="button" role="radio" aria-checked="false" data-skin="glass">Glass</button>
+        <button type="button" role="radio" aria-checked="false" data-skin="vivid">Vivid</button>
+        <button type="button" role="radio" aria-checked="false" data-skin="black" aria-label="Luminous Black">Black</button>
+        <button type="button" role="radio" aria-checked="false" data-skin="calm">Calm</button>
+      </div>
+      <p class="said" id="skin-said" aria-live="polite">Geode. Cut crystal on dark stone, in the colour of your song.</p>
+      <p class="small">The app’s own screen, with a live picture above it. <a href="./features.html#player">Everything the player does</a></p>
+    </div>
+    <div class="stage"><div class="slot" data-slot aria-hidden="true"></div><button class="poke" type="button"><span class="vh">Nudge the phone</span></button></div>
+  </div>
+</section>
+
 <section class="page" data-page id="film" aria-labelledby="film-h" data-name="Film" tabindex="-1">
   <div class="sheet">
     <div class="intro">
@@ -129,7 +159,7 @@
   <div class="sheet">
     <div class="intro">
       <h2 id="pro-h" data-split>Ten styles free. All 333 with Pro.</h2>
-      <p class="lede" data-par="24">Every bright facet is a real style from the app.</p>
+      <p class="lede" data-par="24">Every bright facet is a real style from the app. <a href="./features.html#included">Compare Free and Pro</a></p>
     </div>
     <div class="deck" data-par="36">
       <div class="switchrow">
@@ -151,14 +181,19 @@
     </div>
     <div class="deck" data-par="36">
       <div class="faq" tabindex="-1">
-        <div class="qa"><h3><button class="q" type="button" aria-expanded="false" aria-controls="a1">Do I need an account?<i aria-hidden="true"></i></button></h3><div class="a" id="a1"><div><p>No. There are no ads and no analytics of ours either. Your music, history and settings stay on your phone.</p></div></div></div>
-        <div class="qa"><h3><button class="q" type="button" aria-expanded="false" aria-controls="a2">Does it work offline?<i aria-hidden="true"></i></button></h3><div class="a" id="a2"><div><p>Yes. It plays the audio files on your phone. The internet is only used to check a Pro purchase, for the optional sign-in in versions that offer it, and your own Wi-Fi to show the visuals on a TV or computer.</p></div></div></div>
-        <div class="qa"><h3><button class="q" type="button" aria-expanded="false" aria-controls="a3">Can it follow other music?<i aria-hidden="true"></i></button></h3><div class="a" id="a3"><div><p>Yes, if you turn that on. It can listen through the microphone, or follow another app that allows it.</p></div></div></div>
-        <div class="qa"><h3><button class="q" type="button" aria-expanded="false" aria-controls="a4">Can it play on my TV?<i aria-hidden="true"></i></button></h3><div class="a" id="a4"><div><p>With Pro: over Google Cast, by HDMI or USB-C, or in a browser on a computer on the same Wi-Fi.</p></div></div></div>
-        <div class="qa"><h3><button class="q" type="button" aria-expanded="false" aria-controls="a5">Is it safe with photosensitive epilepsy?<i aria-hidden="true"></i></button></h3><div class="a" id="a5"><div><p>No. The visuals are bright and fast and can flash. If you or anyone watching is sensitive to flashing light, do not use them, and stop at once if you feel unwell.</p></div></div></div>
+        <div class="qa"><h3><button class="q" type="button" aria-expanded="false" aria-controls="a1">What is BeatRealms 3D?<i aria-hidden="true"></i></button></h3><div class="a" id="a1"><div><p>A music player for the songs on your phone, 3D visuals that hear the song as it plays, and a studio that turns both into a music video. One Android app.</p></div></div></div>
+        <div class="qa"><h3><button class="q" type="button" aria-expanded="false" aria-controls="a2">Is it free?<i aria-hidden="true"></i></button></h3><div class="a" id="a2"><div><p>The whole music player is, with ten visual styles, the quick knobs and the basic controls. Share the app and you keep one more style. Pro is one purchase, not a subscription. It opens all 333 styles, every control and music videos. You can try everything for an hour first.</p></div></div></div>
+        <div class="qa"><h3><button class="q" type="button" aria-expanded="false" aria-controls="a3">Do I need an account?<i aria-hidden="true"></i></button></h3><div class="a" id="a3"><div><p>No. There are no ads and no analytics of ours either. Your music, history and settings stay on your phone.</p></div></div></div>
+        <div class="qa"><h3><button class="q" type="button" aria-expanded="false" aria-controls="a4">Does it work offline?<i aria-hidden="true"></i></button></h3><div class="a" id="a4"><div><p>Yes. It plays the audio files on your phone. The internet is only used to check a Pro purchase, for the optional sign-in in versions that offer it, and your own Wi-Fi to show the visuals on a TV or computer.</p></div></div></div>
+        <div class="qa"><h3><button class="q" type="button" aria-expanded="false" aria-controls="a5">Can it follow other music?<i aria-hidden="true"></i></button></h3><div class="a" id="a5"><div><p>Yes, if you turn that on. It can listen through the microphone, or follow another app that allows it.</p></div></div></div>
+        <div class="qa"><h3><button class="q" type="button" aria-expanded="false" aria-controls="a6">Can I make a music video?<i aria-hidden="true"></i></button></h3><div class="a" id="a6"><div><p>With Pro. It renders on the phone in 720p, 1080p or 4K, up to 60 frames a second, in six shapes from 9:16 to 21:9. Every video is saved to Movies/BeatRealms, or a folder you choose.</p></div></div></div>
+        <div class="qa"><h3><button class="q" type="button" aria-expanded="false" aria-controls="a7">Can it play on my TV?<i aria-hidden="true"></i></button></h3><div class="a" id="a7"><div><p>With Pro: over Google Cast, by HDMI or USB-C, or in a browser on a computer on the same Wi-Fi.</p></div></div></div>
+        <div class="qa"><h3><button class="q" type="button" aria-expanded="false" aria-controls="a8">Which phones does it run on?<i aria-hidden="true"></i></button></h3><div class="a" id="a8"><div><p>Android 13 or newer.</p></div></div></div>
+        <div class="qa"><h3><button class="q" type="button" aria-expanded="false" aria-controls="a9">Is there a tutorial?<i aria-hidden="true"></i></button></h3><div class="a" id="a9"><div><p>Two. The app has a short tour that points at its real buttons, and this site has <a href="./tutorials.html">step-by-step guides</a>.</p></div></div></div>
+        <div class="qa"><h3><button class="q" type="button" aria-expanded="false" aria-controls="a10">Is it safe with photosensitive epilepsy?<i aria-hidden="true"></i></button></h3><div class="a" id="a10"><div><p>No. The visuals are bright and fast and can flash. The app limits how far and how fast its own effects change the brightness, but it can’t make the picture safe for everyone. If you or anyone watching is sensitive to flashing light, do not use the visuals, and stop at once if you feel unwell.</p></div></div></div>
       </div>
       <footer class="foot">
-        <p><a href="./privacy-policy.html">Privacy policy</a> <a href="./delete-account.html">Delete my data</a> <a href="mailto:tt.i.bogers@gmail.com">Contact</a></p>
+        <p><a href="./features.html">Features</a> <a href="./tutorials.html">Guides</a> <a href="./privacy-policy.html">Privacy policy</a> <a href="./delete-account.html">Delete my data</a> <a href="mailto:tt.i.bogers@gmail.com">Contact</a></p>
         <p>BeatRealms 3D by Bear2Bear Creations</p>
       </footer>
     </div>
@@ -175,9 +210,10 @@
     <li><button type="button" data-go="1"><span>Worlds</span></button></li>
     <li><button type="button" data-go="2"><span>Hear</span></button></li>
     <li><button type="button" data-go="3"><span>Shape</span></button></li>
-    <li><button type="button" data-go="4"><span>Film</span></button></li>
-    <li><button type="button" data-go="5"><span>Pro</span></button></li>
-    <li><button type="button" data-go="6"><span>Quiet</span></button></li>
+    <li><button type="button" data-go="4"><span>Player</span></button></li>
+    <li><button type="button" data-go="5"><span>Film</span></button></li>
+    <li><button type="button" data-go="6"><span>Pro</span></button></li>
+    <li><button type="button" data-go="7"><span>Quiet</span></button></li>
   </ol>
   <span class="thumb" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
 </nav>

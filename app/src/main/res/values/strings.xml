@@ -859,33 +859,32 @@
     <string name="transition_from_library">From the library</string>
     <string name="transition_library">Library</string>
     <string name="transition_library_pick">Pick one of %1$d</string>
-    <!-- Looks › Visual settings (VisualsQuickSettings) -->
-    <string name="visuals_qs_title">Visual settings</string>
+    <!-- Looks › Auto & screen settings (VisualsQuickSettings) -->
+    <string name="visuals_qs_title">Auto &amp; screen settings</string>
     <string name="visuals_qs_auto">Auto Director</string>
     <string name="visuals_qs_auto_about">Changes the look with the song\'s sections, drops and key changes</string>
-    <string name="visuals_qs_song_none">Directs the songs you play here, once each is analysed</string>
-    <string name="visuals_qs_song_analysing">Analysing this song</string>
-    <string name="visuals_qs_song_analysing_percent">Analysing this song, %1$d%%</string>
+    <string name="visuals_qs_song_none">Works on songs you play here. Each is analysed first.</string>
+    <string name="visuals_qs_free_minute_over">This song\'s free minute is over. Pro directs the whole song.</string>
     <plurals name="visuals_qs_song_ready">
         <item quantity="one">Song analysed: %1$d section</item>
         <item quantity="other">Song analysed: %1$d sections</item>
     </plurals>
     <string name="visuals_qs_song_unavailable">This track can\'t be analysed, so your own look stays</string>
-    <string name="visuals_qs_reach">Director reach</string>
-    <string name="visuals_qs_auto_tuning">Director settings</string>
-    <string name="visuals_qs_auto_tuning_about">How the director leans, morphs, climbs and steps styles</string>
-    <string name="visuals_qs_reach_look">Look only</string>
-    <string name="visuals_qs_reach_shuffle">Shuffle controls</string>
-    <string name="visuals_qs_reach_modulate">Shuffle and move sliders</string>
+    <string name="visuals_qs_reach">It may change</string>
+    <string name="visuals_qs_auto_tuning">Fine-tune Auto Director</string>
+    <string name="visuals_qs_auto_tuning_about">How fast and how far it changes the visual</string>
+    <string name="visuals_qs_reach_look">The look</string>
+    <string name="visuals_qs_reach_shuffle">Also your controls</string>
+    <string name="visuals_qs_reach_modulate">Also moves them live</string>
     <string name="visuals_qs_timer">Change style on a timer</string>
     <string name="visuals_qs_every">Every</string>
     <string name="visuals_qs_seconds">%1$d s</string>
-    <string name="visuals_qs_steps_through">Steps through</string>
+    <string name="visuals_qs_steps_through">Next style from</string>
     <string name="visuals_qs_source_random">Random</string>
-    <string name="visuals_qs_source_playlist">Playlist</string>
+    <string name="visuals_qs_source_playlist">Visual playlist</string>
     <string name="visuals_qs_pick_presets">Presets</string>
     <string name="visuals_qs_playlist">Visual playlist</string>
-    <string name="visuals_qs_playlist_empty">Empty</string>
+    <string name="visuals_qs_playlist_empty">Empty. Hold a style or preset to add it.</string>
     <plurals name="visuals_qs_playlist_count">
         <item quantity="one">%1$d look</item>
         <item quantity="other">%1$d looks</item>
@@ -895,7 +894,7 @@
     <!-- Gestures on the full-screen visual (ui/VisualGestures.kt): TalkBack custom actions, named by what each does. -->
     <string name="visuals_gesture_surface">Live visual</string>
     <string name="visuals_gesture_show_mini_player">Show the controls</string>
-    <string name="visuals_gesture_quick_settings">Visual settings</string>
+    <string name="visuals_gesture_quick_settings">Open auto &amp; screen settings</string>
     <string name="visuals_gesture_toggle_sheet">Full screen on or off</string>
     <string name="visuals_gesture_next_preset">Next preset</string>
     <string name="visuals_gesture_previous_preset">Previous preset</string>
@@ -903,7 +902,7 @@
     <string name="visuals_gesture_previous_look">Previous look</string>
     <string name="visuals_gesture_macros">Macros</string>
     <string name="visuals_gesture_record">Record a video</string>
-    <string name="visuals_gesture_randomize">Randomize style, preset and settings</string>
+    <string name="visuals_gesture_randomize">Random look</string>
     <string name="visuals_gesture_touch_play">Stir the visual</string>
     <string name="visuals_gesture_play_pause">Play or pause</string>
     <!-- Shake to screenshot (ui/EasterEggs.kt): the visual alone, saved to Pictures. -->
@@ -925,7 +924,7 @@
     <string name="settings_group_output">Output &amp; devices</string>
     <string name="settings_group_output_summary">Headphones, notification buttons, native output, bit-perfect USB</string>
     <string name="settings_group_visual_playback">Visual playback</string>
-    <string name="settings_group_visual_playback_summary">Auto, the style timer and what it picks, preset morph</string>
+    <string name="settings_group_visual_playback_summary">Auto Director, style timer, blend between presets</string>
     <string name="settings_group_sound_reaction">Sound reaction</string>
     <string name="settings_group_sound_reaction_summary">Microphone, other apps\' audio, note reactions, how the visual listens</string>
     <string name="settings_group_safety">Photosensitivity &amp; motion</string>
@@ -1033,14 +1032,14 @@
     <string name="settings_gesture_two_finger_drag">Drag with two fingers</string>
     <string name="settings_gesture_pinch">Pinch and twist</string>
     <string name="settings_gesture_action_mini_player">Show the controls</string>
-    <string name="settings_gesture_action_quick_settings">Open visual settings</string>
+    <string name="settings_gesture_action_quick_settings">Open auto &amp; screen settings</string>
     <string name="settings_gesture_action_toggle_sheet">Full screen on or off</string>
     <string name="settings_gesture_action_step_style">Next or previous style</string>
     <string name="settings_gesture_action_step_preset">Next or previous preset</string>
     <string name="settings_gesture_action_step_playlist">Next or previous playlist look</string>
     <string name="settings_gesture_action_macros">Open Macros</string>
     <string name="settings_gesture_action_record">Record</string>
-    <string name="settings_gesture_action_randomize">Randomize everything</string>
+    <string name="settings_gesture_action_randomize">Random look</string>
     <string name="settings_gesture_action_touch_play">Touch the visual</string>
     <string name="settings_gesture_action_play_pause">Play or pause</string>
     <string name="behavior_motion_system">Reduced motion</string>

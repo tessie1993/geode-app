@@ -57,14 +57,14 @@ parts you like.
 1. In **Visuals**, swipe sideways to change style. Open **Styles** and pick a few without a PRO badge.
 2. Double tap the visual to hide and show the options. Turn the phone sideways and back.
 3. Try quiet music, loud music, and something with drums.
-4. Open the gear on the visual and make sure **Auto** is on, then play the same song twice. Auto directs the
+4. On the **Player**, make sure **Auto Director** is on, then play the same song twice. It directs the
    camera and motion to the song, and each play should be a new take. Without Pro it directs the first minute of
    each song.
 5. Watch for ten minutes. Does the phone get hot, or the picture stutter? If so, choose **Balanced** or
    **Saver** in Settings › Performance and compare.
 
 *Tell us:* which style is your favourite? Did drums, quiet parts and the big
-moments of the song show in the picture, or did it feel random? Did Auto suit the song? Name your phone and
+moments of the song show in the picture, or did it feel random? Did Auto Director suit the song? Name your phone and
 the Performance mode if it stuttered or got hot.
 
 ### 4. Make it yours (days 5 to 7)

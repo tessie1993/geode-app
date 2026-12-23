@@ -439,9 +439,9 @@ class UiTourTest {
         tour.tapIfPresent(VISUALS)
     }
 
-    /** Visual settings (in the ⋮ menu, a page of the options) and the Macros drawer (a swipe down). */
+    /** Auto & screen settings (in the ⋮ menu, a page of the options) and the Macros drawer (a swipe down). */
     private fun overlays() {
-        tour.step("quick-settings", "open", "Visual settings, from the ⋮ menu") {
+        tour.step("quick-settings", "open", "Auto & screen settings, from the ⋮ menu") {
             tour.tap(MORE)
             tour.tap(UiTour.QUICK_SETTINGS_TITLE)
             "open=${tour.waitFor(hasText(UiTour.QUICK_SETTINGS_TITLE))}"

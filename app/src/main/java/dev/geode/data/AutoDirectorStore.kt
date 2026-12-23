@@ -87,6 +87,11 @@ class AutoDirectorStore internal constructor(
      * minute again and drops it).
      */
     val freeTasteEnded: StateFlow<Boolean> = tasteEnded.asStateFlow()
+
+    private val minuteOver = MutableStateFlow(false)
+
+    /** The same spent minute, but kept while the song is paused: what the Player's switch says of itself. */
+    val freeMinuteOver: StateFlow<Boolean> = minuteOver.asStateFlow()
     private var loaded = false
     private var pushed: Triple<Boolean, Float, Long>? = null
     private var pushedReach: Int? = null
@@ -174,8 +179,10 @@ class AutoDirectorStore internal constructor(
     private fun push() {
         if (!loaded) return
         val on = repository.value.value.enabled
-        val amount = DirectorNative.directorLiveAmount(on, gate.allows(ProFeature.AUTO_DIRECTOR), positionMs, playing)
-        tasteEnded.value = on && playing && amount <= 0f && !gate.allows(ProFeature.AUTO_DIRECTOR)
+        val pro = gate.allows(ProFeature.AUTO_DIRECTOR)
+        val amount = DirectorNative.directorLiveAmount(on, pro, positionMs, playing)
+        minuteOver.value = on && !pro && DirectorNative.directorLiveAmount(on, pro, positionMs, true) <= 0f
+        tasteEnded.value = playing && minuteOver.value
         val next = Triple(on, amount, seed)
         if (next == pushed) return
         pushed = next

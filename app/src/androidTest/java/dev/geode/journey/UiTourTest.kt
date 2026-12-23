@@ -6,6 +6,7 @@ import android.graphics.PointF
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -380,7 +381,7 @@ class UiTourTest {
                 tour.tap(theme)
                 openPages()
             }
-            tour.step("themes", "${slug(theme)}-player", "the Player in $theme") { tour.tap(PLAYER) }
+            tour.step("themes", "${slug(theme)}-player", "the Player in $theme") { tour.tap(barTab(PLAYER)) }
             tour.step("themes", "${slug(theme)}-sound", "Sound in $theme") { tour.tap(SOUND) }
             tour.step("themes", "${slug(theme)}-looks", "Customize in $theme") {
                 tour.tap(VISUALS)
@@ -744,6 +745,10 @@ class UiTourTest {
 
     /** A Studio tab, not the Render button below the stack that shares its name. */
     private fun studioTab(label: String) = hasText(label) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)
+
+    /** A name in the bar, not the choice of the same name in Settings (the screen the app opens on). */
+    private fun barTab(label: String) =
+        (hasText(label) or hasContentDescription(label)) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
 
     /** A tab in Settings' list, not a nav item of the same name (Library is both). */
     private fun settingsTab(label: String) = hasText(label) and !SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)

@@ -340,7 +340,7 @@ class UiTourTest {
     @TourCase(index = 10, area = "pages")
     fun pages() {
         tour.requireShell("pages", hasText(EMPTY_PLAYER))
-        tour.step("pages", "playing", "the Player on Now playing, the test tone playing") { playTone() }
+        tour.step("pages", "playing", "the Player on Now playing, the test tone in it") { holdTone() }
         swipePage("player-to-up-next", "Up next, with the tone in it", NOW_PLAYING)
         swipePage("player-to-sound", "Sound", UP_NEXT)
         // Off, the faders are dimmed and do not move.
@@ -372,7 +372,7 @@ class UiTourTest {
     @TourCase(index = 11, area = "themes")
     fun themes() {
         tour.requireShell("themes", hasText(EMPTY_PLAYER))
-        playTone()
+        holdTone()
         for (theme in THEMES) {
             tour.step("themes", "${slug(theme)}-chosen", "Settings › Appearance, $theme chosen") {
                 openSettings()
@@ -720,6 +720,17 @@ class UiTourTest {
         }
         awaitMain("the tone to play") { b.isPlaying }
         return "tone playing"
+    }
+
+    /**
+     * The tone loaded and paused. While it plays the clocks move twice a second, and on the emulator one frame can
+     * take longer than that, so Compose is never idle and every step waits its limit out.
+     */
+    private fun holdTone(): String {
+        playTone()
+        onMain { checkNotNull(browser).pause() }
+        awaitMain("the tone to pause") { browser?.isPlaying == false }
+        return "tone loaded"
     }
 
     /** Music access, granted from the shell as a user who said yes would have. */

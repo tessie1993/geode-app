@@ -7,7 +7,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,6 +30,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -97,12 +100,15 @@ internal fun MiniPlayer(
             }.clickable(role = Role.Button, onClickLabel = stringResource(R.string.mini_player_open)) {
                 view.performStoneHaptic(StoneHapticCue.TAP)
                 onOpenPlayer()
-            }.drawBehind {
-                val line = Size(size.width, LINE.toPx())
-                drawRect(unplayed, size = line)
-                drawRect(accent, size = line.copy(width = size.width * playedShare(positionMs(), durationMs)))
-            }.padding(top = LINE),
+            },
     ) {
+        // A layer of its own: a tick redraws this line, not the whole window.
+        Spacer(
+            Modifier.fillMaxWidth().height(LINE).graphicsLayer().drawBehind {
+                drawRect(unplayed)
+                drawRect(accent, size = size.copy(width = size.width * playedShare(positionMs(), durationMs)))
+            },
+        )
         Row(Modifier.fillMaxWidth().heightIn(min = ROW), verticalAlignment = Alignment.CenterVertically) {
             TrackArtwork(artworkUri, Modifier.size(ROW), corner = 0.dp, image = artwork)
             Column(Modifier.weight(1f).padding(horizontal = GeodeSpacing.M)) {

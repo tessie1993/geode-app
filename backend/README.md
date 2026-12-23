@@ -28,16 +28,16 @@ sends nothing to this backend.
 3. `cp .firebaserc.example .firebaserc`, put the project id in it. Optional settings (region,
    switches): `cp functions/.env.example functions/.env.<project-id>`.
 4. Google Cloud console, same project: enable **Google Play Android Developer API**.
-5. Play Console > Users and permissions > Invite new users: add the functions' service account
-   with **View financial data, orders, and cancellation survey responses** and **Manage orders and
-   subscriptions**. No project linking. The functions run as the project's default compute service
-   account, `<project-number>-compute@developer.gserviceaccount.com`; this is Firebase's default
-   and is not set anywhere in this repository, so confirm the account in the Cloud console (Cloud
-   Run > the function > Security) before inviting it.
-6. `gcloud pubsub topics create play-rtdn --project <project-id>`; on that topic grant **Pub/Sub
+5. `gcloud pubsub topics create play-rtdn --project <project-id>`; on that topic grant **Pub/Sub
    Publisher** to `google-play-developer-notifications@system.gserviceaccount.com`.
-7. `cd functions && npm ci && npm test && cd .. && npx firebase-tools@15 deploy` (functions,
-   deny-all Firestore rules, and the TTL policy on `rateLimits.expireAt`).
+6. `cd functions && npm ci && npm test && cd .. && npx firebase-tools@15 deploy` (functions,
+   deny-all Firestore rules, and the TTL policy on `rateLimits.expireAt`). The first deploy also makes
+   the functions a service account of their own, `firebase-fn-...`, with the roles `src/index.ts`
+   declares; whoever deploys needs the right to create it and to grant roles (a project owner has it).
+7. Play Console > Users and permissions > Invite new users: add that service account with **View
+   financial data, orders, and cancellation survey responses** and **Manage orders and
+   subscriptions**. No project linking. Its address is in the deploy's output and in the Cloud console
+   (Cloud Run > the function > Security). Until it is invited, `verifyPurchase` answers `503`.
 8. Play Console > Monetize > Monetization setup > Real-time developer notifications: topic
    `projects/<project-id>/topics/play-rtdn`, choose **Get all notifications for subscriptions and
    one-time products**, press **Send test message** (the `playRtdn` log shows "test notification").
@@ -62,10 +62,8 @@ After the setup above:
    `com.beatrealms3d.app`, and add the **SHA-1 and SHA-256** of the app signing key (Play Console >
    App integrity > App signing). Play re-signs what testers install, so the upload key's fingerprints
    alone make sign-in fail for them; add those too only to test a locally signed release build.
-3. Give the functions' service account (step 5 above) the **Firebase Authentication Admin** role in
-   Google Cloud > IAM, if it does not already hold it or Editor: `account` looks users up and deletes them.
-4. Deploy again. The deploy prints the URL of `account`.
-5. Give the build all five values, as Gradle properties, environment variables, or (for the Play
+3. Deploy, if that is not done yet. The deploy prints the URL of `account`.
+4. Give the build all five values, as Gradle properties, environment variables, or (for the Play
    bundle) GitHub repository **variables** of the same names as the environment variables. They are
    public identifiers, not secrets. Some but not all of them fails the build.
 
@@ -267,4 +265,3 @@ purchases using real-time developer notifications.
 - It did not say that `purchases` records have no expiry; they have none.
 - Its Data safety paragraph omitted the order id, the purpose split, deletion on request and the
   hashed IP being the only IP-derived data stored.
-- The service-account address in step 5 is Firebase's default and is not verifiable from this repo.

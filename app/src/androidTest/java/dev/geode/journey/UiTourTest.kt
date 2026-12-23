@@ -495,6 +495,8 @@ class UiTourTest {
                 Triple("swipe-down", "nothing changes") { c: PointF -> UiTourTouch.swipe(c, PointF(c.x, c.y + SWIPE_PX * dp())) },
                 Triple("swipe-up", "Player opens") { c: PointF -> UiTourTouch.swipe(c, PointF(c.x, c.y - SWIPE_PX * dp())) },
             )
+        // Full screen has no tab bar and no mini player.
+        if (tour.state().let { !it.options && !it.miniPlayer }) tour.back()
         for ((name, expected, drive) in cases) {
             tour.step("mini-player", name, expected) {
                 tour.tapIfPresent(LIBRARY)

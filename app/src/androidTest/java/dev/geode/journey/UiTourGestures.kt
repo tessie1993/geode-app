@@ -140,7 +140,7 @@ fun UiTour.runGesture(
             g.edge && backRan -> "system took it (back; the app's back left full screen)"
             g.edge && changes.isEmpty() -> "neither reacted"
             g.edge -> "app reacted"
-            else -> judge(g.expectedAction, before, after)
+            else -> judge(g, before, after)
         }
     val expected =
         if (g.edge) {
@@ -180,21 +180,28 @@ fun UiTour.runGesture(
 }
 
 /**
- * Whether what changed is what [action] does. Null where the semantics tree cannot see the
+ * Whether what changed is what [g]'s action does. Null where the semantics tree cannot see the
  * effect at all: touch play stirs the visual and play/pause only the sound, and neither leaves
  * anything a test can read, so the screenshots are the evidence.
  */
 private fun judge(
-    action: GestureAction?,
+    g: TourGesture,
     before: TourState,
     after: TourState,
 ): String {
     val paywalled = after.paywall && !before.paywall
     val ok: Boolean? =
-        when (action) {
+        when (g.expectedAction) {
             null -> null
-            GestureAction.OFF -> after.changesFrom(before).isEmpty()
-            GestureAction.SHOW_MINI_PLAYER -> (after.miniPlayer && !before.miniPlayer) || (after.chromeAwake && !before.chromeAwake)
+            // A pinch with no action of its own still moves the Zoom and Rotation sliders (Settings, on by default).
+            GestureAction.OFF ->
+                if (g.gesture == CanvasGesture.PINCH_TWIST) {
+                    after.paramsHash != before.paramsHash
+                } else {
+                    after.changesFrom(before).isEmpty()
+                }
+            // It wakes sleeping controls and puts awake ones to sleep.
+            GestureAction.SHOW_MINI_PLAYER -> after.chromeAwake != before.chromeAwake
             GestureAction.QUICK_SETTINGS -> after.quickSettings && !before.quickSettings
             GestureAction.TOGGLE_SHEET -> after.options != before.options
             GestureAction.STEP_STYLE -> after.sceneId != before.sceneId
@@ -258,15 +265,16 @@ private const val SWIRL_RADIUS = 0.2f
 private const val PAIR_STEPS = 24
 private const val EDGE_FALLBACK_PX = 3f
 private const val MAX_DISMISSALS = 3
-private const val CHROME_SLEEP_MS = 12_000L
+private const val CHROME_SLEEP_MS = 30_000L
 private const val POLL_MS = 150L
 
 /**
  * How long a gesture's effect may take to show: a single tap waits out the double-tap timeout
- * before it fires, and a hold fills its ring first. A gesture that changes nothing (pinch, touch
- * play) costs this whole wait, which is the price of not judging "nothing" too early.
+ * before it fires, a hold fills its ring first, and a software GPU can hold the UI thread for
+ * seconds. A gesture that changes nothing (touch play) costs this whole wait, which is the price
+ * of not judging "nothing" too early.
  */
-private const val GESTURE_TIMEOUT_MS = 3_000L
+private const val GESTURE_TIMEOUT_MS = 8_000L
 
 /** Once something changed: the live state the style is read from is saved through a 400 ms window (`VizStateStore`). */
 private const val GESTURE_SETTLE_MS = 700L

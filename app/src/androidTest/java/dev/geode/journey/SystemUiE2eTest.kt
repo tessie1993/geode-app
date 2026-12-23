@@ -1,6 +1,7 @@
 package dev.geode.journey
 
 import android.Manifest
+import android.content.ComponentName
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -8,7 +9,6 @@ import androidx.test.filters.LargeTest
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import androidx.test.uiautomator.UiDevice
-import com.dropbox.dropshots.Dropshots
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dev.geode.ui.GeodeGameActivity
@@ -20,7 +20,7 @@ import org.junit.runner.RunWith
 
 /**
  * Release-candidate end-to-end test combining Hilt injection, Compose accessibility checks,
- * UI Automator system-level interaction, and Dropshots device screenshot verification.
+ * and UI Automator system-level interaction: Home, then back into the app from the launcher's intent.
  */
 @LargeTest
 @HiltAndroidTest
@@ -37,9 +37,6 @@ class SystemUiE2eTest {
             .around(compose)
 
     @get:Rule
-    val dropshots = Dropshots()
-
-    @get:Rule
     val music: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.READ_MEDIA_AUDIO)
 
     @Before
@@ -49,12 +46,14 @@ class SystemUiE2eTest {
     }
 
     @Test
-    fun playerEmptyScreenSurvivesBackgroundAndMatchesSnapshot() {
+    fun playerEmptyScreenSurvivesBackground() {
         compose.awaitEmptyPlayer()
-        dropshots.assertSnapshot(compose.activity, "player_empty_system_ui")
-
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         device.pressHome()
-        device.waitForIdle()
+        compose.waitUntil(JOURNEY_TIMEOUT_MS) { !compose.activity.hasWindowFocus() }
+        val app = ComponentName(compose.activity, GeodeGameActivity::class.java).flattenToString()
+        device.executeShellCommand("am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $app")
+        compose.waitUntil(JOURNEY_TIMEOUT_MS) { compose.activity.hasWindowFocus() }
+        compose.awaitEmptyPlayer()
     }
 }

@@ -6,6 +6,7 @@ import androidx.documentfile.provider.DocumentFile
 import dev.geode.R
 import dev.geode.engine.bridge.TagsNative
 import dev.geode.model.LyricLine
+import dev.geode.util.setLocalSource
 
 data class Lyrics(
     val lines: List<LyricLine>,
@@ -108,7 +109,7 @@ object LyricsLoader {
             val retriever = android.media.MediaMetadataRetriever()
             val raw =
                 try {
-                    retriever.setDataSource(context, trackUri)
+                    retriever.setLocalSource(context, trackUri)
                     retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_WRITER)
                 } finally {
                     retriever.release()

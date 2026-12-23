@@ -13,6 +13,7 @@ import dev.geode.engine.bridge.LoopJobNative
 import dev.geode.model.WatermarkChoice
 import dev.geode.pro.ProFeature
 import dev.geode.util.bestEffort
+import dev.geode.util.setLocalSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -154,7 +155,7 @@ class LoopRender(
             bestEffort(TAG, "read the duration of a soundtrack clip") {
                 val retriever = android.media.MediaMetadataRetriever()
                 try {
-                    retriever.setDataSource(context, uri)
+                    retriever.setLocalSource(context, uri)
                     ms =
                         retriever
                             .extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)

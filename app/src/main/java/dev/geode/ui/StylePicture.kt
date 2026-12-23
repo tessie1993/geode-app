@@ -69,6 +69,8 @@ internal fun StylePicture(
 ) {
     val context = LocalContext.current
     val picture by produceState(StylePictures.peek(id), id) {
+        // Set first: the state outlives a change of [id], and would go on showing the style before it.
+        value = StylePictures.peek(id)
         if (value == null) value = StylePictures.load(context, id)
     }
     Box(modifier) {

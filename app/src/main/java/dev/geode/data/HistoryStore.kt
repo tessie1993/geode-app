@@ -57,7 +57,11 @@ class HistoryStore(
 
     private fun readLocked() {
         if (!file.exists()) return
-        val text = runCatching { file.readText() }.getOrNull()
+        if (StoreFile.TRACKS.tooLarge(file)) {
+            readable = AtomicWrite.quarantine(file)
+            return
+        }
+        val text = runCatching { StoreFile.TRACKS.text(file) }.getOrNull()
         if (text == null) {
             readable = false
             return

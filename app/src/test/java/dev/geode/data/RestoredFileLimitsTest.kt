@@ -1,8 +1,11 @@
 package dev.geode.data
 
+import android.content.ContextWrapper
 import dev.geode.export.StudioClips
 import dev.geode.model.ImportLimits
+import dev.geode.model.LibraryTrack
 import dev.geode.model.TestCatalogue
+import dev.geode.util.LocalMedia
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -11,6 +14,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
 
 /**
@@ -63,6 +67,62 @@ class RestoredFileLimitsTest {
         assertThrows(IllegalArgumentException::class.java) { EditorProjectJson.renderUris(many) }
         val some = File(tmp.root, "some.json").apply { writeText("""{"renders":${renders(2)}}""") }
         assertEquals(2, EditorProjectJson.renderUris(some).size)
+    }
+
+    private val app =
+        object : ContextWrapper(null) {
+            override fun getFilesDir(): File = tmp.root
+        }
+
+    @Test
+    fun `a file of the app's own past its cap is refused before it is read`() {
+        StoreFile.entries.forEach { kind ->
+            assertThrows(IOException::class.java) { kind.text(sparse(kind.name, kind.bytes + 1)) }
+        }
+        val fits = File(tmp.root, "fits.json").apply { writeText("{}") }
+        assertEquals("{}", StoreFile.PALETTE.text(fits))
+    }
+
+    @Test
+    fun `an oversized library is set aside and never handed to native`() {
+        val file = sparse("library.json", StoreFile.TRACKS.bytes + 1)
+        val read = mutableListOf<String>()
+        TrackLibrary.rules =
+            object : TrackLibrary.Rules {
+                private fun edit(text: String) = TrackLibrary.Edit(false, false, "", emptyList()).also { read += text }
+
+                override fun read(text: String) = edit(text)
+
+                override fun add(
+                    text: String,
+                    tracks: List<LibraryTrack>,
+                ) = edit(text)
+
+                override fun saveInfo(
+                    text: String,
+                    track: LibraryTrack,
+                ) = edit(text)
+
+                override fun applyFresh(
+                    text: String,
+                    fresh: List<TrackLibrary.Fresh>,
+                ) = edit(text)
+
+                override fun removeUnderTree(
+                    text: String,
+                    treeUri: String,
+                ) = edit(text)
+            }
+        TrackLibrary(app).list()
+        assertEquals(listOf(""), read)
+        assertFalse(file.exists())
+        assertEquals(StoreFile.TRACKS.bytes + 1, File(tmp.root, "library.json.corrupt").length())
+    }
+
+    @Test
+    fun `media from anywhere but this device is not opened`() {
+        listOf(null, "content", "file", "android.resource").forEach { assertTrue("$it", LocalMedia.isLocal(it)) }
+        listOf("http", "https", "HTTP", "rtsp", "udp", "rtmp", "data", "").forEach { assertFalse(it, LocalMedia.isLocal(it)) }
     }
 
     private fun preset(shader: String?) = Preset("Restored", "style", attack = 0.5f, decay = 0.1f, customShader = shader)

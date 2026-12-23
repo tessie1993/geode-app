@@ -100,9 +100,13 @@ class TrackLibrary(
         }
     }
 
-    /** The file's text run through [block]; null when the file cannot be read or native failed. An unreadable library is set aside. */
+    /**
+     * The file's text run through [block]; null when the file cannot be read or native failed. An unreadable library,
+     * or one too large to be this app's, is set aside.
+     */
     private fun edit(block: (String) -> Edit?): Edit? {
-        val text = if (file.exists()) runCatching { file.readText() }.getOrNull() ?: return null else ""
+        if (StoreFile.TRACKS.tooLarge(file) && !file.renameTo(quarantineFile())) return null
+        val text = if (file.exists()) runCatching { StoreFile.TRACKS.text(file) }.getOrNull() ?: return null else ""
         val edit = block(text) ?: return null
         if (edit.corruptInput) runCatching { file.renameTo(quarantineFile()) }
         return edit

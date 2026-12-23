@@ -26,7 +26,7 @@ fun interface InstallBinding {
  * nothing, and Pro then waits for Play to list the purchase.
  */
 object KeystoreInstallBinding : InstallBinding {
-    private val shared = SharedSeal(::make)
+    private val shared = SharedSeal(make = ::make)
 
     override fun seal(payload: String): String? = shared.seal(payload)
 
@@ -59,22 +59,40 @@ object KeystoreInstallBinding : InstallBinding {
 }
 
 /**
- * Remembers the last seal [make] made: [ProSnapshot] reads the cache on playback and export paths, and
- * one Keystore round trip per payload is enough.
+ * Remembers the last two seals [make] made: [ProSnapshot] reads the cache on playback and export paths, and
+ * one Keystore round trip per payload is enough. Two, because taking in a purchase reads the cache as it was and
+ * writes the new one, and Play signs a purchase again once it is acknowledged.
  *
  * One thread makes it at a time, so a first read on the main thread that meets the start-up warm-up
  * (`GeodeContainer`) waits for that seal instead of asking the Keystore for a second one; the key, too,
- * is only ever made once. [make] must not wait on another thread that seals. A failure is not remembered.
+ * is only ever made once. [make] must not wait on another thread that seals.
+ *
+ * A failure is remembered for [RETRY_AFTER_NS]: on a phone whose Keystore refuses, every read of the cache asked it
+ * again, and those reads are on the main thread at each new track.
  */
 internal class SharedSeal(
+    private val nowNs: () -> Long = System::nanoTime,
     private val make: (payload: String) -> String?,
 ) : InstallBinding {
+    private class Made(
+        val payload: String,
+        val seal: String?,
+        val atNs: Long,
+    )
+
     @Volatile
-    private var last: Pair<String, String>? = null
+    private var made: List<Made> = emptyList()
 
-    override fun seal(payload: String): String? = known(payload) ?: synchronized(this) { known(payload) ?: madeNow(payload) }
+    override fun seal(payload: String): String? = (known(payload) ?: synchronized(this) { known(payload) ?: madeNow(payload) }).seal
 
-    private fun known(payload: String): String? = last?.takeIf { it.first == payload }?.second
+    private fun known(payload: String): Made? =
+        made.firstOrNull { it.payload == payload && (it.seal != null || nowNs() - it.atNs < RETRY_AFTER_NS) }
 
-    private fun madeNow(payload: String): String? = make(payload)?.also { last = payload to it }
+    private fun madeNow(payload: String): Made =
+        Made(payload, make(payload), nowNs()).also { fresh -> made = (listOf(fresh) + made.filter { it.payload != payload }).take(KEPT) }
+
+    companion object {
+        private const val KEPT = 2
+        internal const val RETRY_AFTER_NS = 30_000_000_000L
+    }
 }

@@ -193,6 +193,9 @@ interface EntitlementStore {
     fun load(): CachedEntitlement
 
     fun save(entitlement: CachedEntitlement)
+
+    /** Makes what [save] will need for [purchase], which can be slow: called off the main thread, before it. */
+    fun prepare(purchase: SignedPurchase) = Unit
 }
 
 class InMemoryEntitlementStore(
@@ -281,6 +284,10 @@ class PrefsEntitlementStore(
         return adopted
     }
 
+    override fun prepare(purchase: SignedPurchase) {
+        binding.seal(sealPayload(purchase.json, purchase.signature))
+    }
+
     override fun save(entitlement: CachedEntitlement) {
         val seal = if (entitlement.owned) binding.seal(entitlement.sealPayload()).orEmpty() else ""
         // Before the file: a reader on another thread never finds a revoked record still remembered.
@@ -298,7 +305,12 @@ class PrefsEntitlementStore(
             .apply()
     }
 
-    private fun CachedEntitlement.sealPayload(): String = "$purchaseJson\n$signature"
+    private fun CachedEntitlement.sealPayload(): String = sealPayload(purchaseJson, signature)
+
+    private fun sealPayload(
+        json: String,
+        signature: String,
+    ): String = "$json\n$signature"
 
     companion object {
         const val PREFS_FILE: String = GeodePrefsFiles.PRO

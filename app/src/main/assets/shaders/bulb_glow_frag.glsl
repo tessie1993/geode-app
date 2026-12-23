@@ -14,119 +14,254 @@ out vec4 fragColor;
 //#include lib_sdf3
 //#include lib_bulb
 
-// Bulb Glow: no surface at all. The bulb is a glowing gas - every march step
-// emits light by how close it is to the set (exp of the distance estimate)
-// and the set's interior is a dense core that also absorbs, so the far side
-// fades behind the near one and the body has depth without a single normal.
-// The emission is coloured by the orbit trap, so the gas is layered in hue
-// like a nebula. Black space around it.
+// Bulb Glow: a cage of light spun by orbits, hanging in glowing gas. There is no surface in it at all.
 //
-// The ray never stops on a hit, so it spends its budget crossing the bound:
-// steps are clamped to a band (fine near the set, coarse in the clear) and
-// the march ends once the absorbed light makes the rest invisible. Five
-// fractal iterations (four at low Detail) - glow hides the finest crust anyway.
+// Fractal family: quadratic iteration among the quaternions, drawn the Buddhabrot way: not where an orbit ends, but
+// where it passes.
+//
+// Take a point, square it, turn it, add a constant, and again. Whenever this orbit runs by one certain ring of fire, the
+// point it set out from glows (bgLight). So what is seen is the ring and all its ancestors: two rings that land on it,
+// four that land on those, eight, sixteen, each a thread bent through the others. As the constant wanders the threads
+// swell, link, twist and let go. Past a certain distance space is mirrored in a sphere, so the same cage arches over
+// us as well, inside out, and behind it the gas shows in folds how long the orbits stay.
 //
 // ---- audio ------------------------------------------------------------------
 //
-// SECTIONS choose the power. Each section change (SND_CUT_COUNT) hashes a new
-// integer power from 3 to 12 - a fat three-lobed cloud, a spiny twelve-fold
-// star - and the section envelope (SND_HELD_HARD_CUT) carries the gas from the old
-// form to the new: during the 1.5 s glide both estimates are evaluated and
-// blended, so the cloud melts from one shape into the next instead of
-// snapping. Spectral flux (sndLevel(SND_FLUX)) widens the hue spread of the emission.
-// Brightness follows SND_LEVEL only.
+//   spectrum  each generation of rings has its band: the lows light the great ring, the highs the finest threads
+//   bass      the size of the first ring, and so of all its descendants
+//   kick      a flash that runs from the finest generation up to the first
+//   snare     every thread splits in two and closes again
+//   mids      the cage slides through the fourth dimension
+//   hats      sparks in the finest threads
+//   notes     move the colours along the generations
+//   build     bar by bar a second ring, linked through the first, lights up and one more generation is born
+//   drop      forty-eight mirrors close from the rim inward, like an iris: the cage becomes a jewel of threads
+//   section   another constant, another key of colour
 //
-// ---- macros -----------------------------------------------------------------
+// ---- the six knobs ----------------------------------------------------------
 //
-// Speed scales the spin of the cloud. Complexity (uMorph) adds up to two fractal
-// iterations (bulbIters). Chaos (uWarp, uTurbulence, uTwist) warps and twists
-// space before the fractal (bulbChaos, estimate divided by bulbChaosLip).
-// Energy (uIntensity) scales the flux hue spread. Colour is tone(), the nebula ramp pal() tints; Space is
-// the rig (camAround), its radius the k5 SPACE reach; the other knobs as lib_bulb.
+//   PULSE    Fire         faint steady threads .. blazing ones that swell with the bass
+//   TEXTURE  Generations  two or three great rings .. the whole family down to the finest
+//   FLOW     Fourth way   how far the cage is tilted out of our space
+//   TONE     Hue          turns the colours of threads and gas
+//   BUILD    Ring size    a small tight knot of rings .. a wide open cage
+//   SPACE    Closeness    the whole cage from outside .. a view from between its threads
+//
+// Complexity (Morph) and Fractal bring more generations, Warp and Turbulence stir, Spawn lights the second ring, Front
+// layer swells the cage, Back layer draws the mirrored one in. Written from scratch; no code was taken from anywhere.
 
-#define BG_MAX_STEPS 96
-#define BG_BOUND 1.5
-#define BG_CAM_R 3.6
-#define BG_GLOW_K 14.0
-const float BG_SPIN = 2.0 * CAM_SPIN_UNIT;
+#define BG_STEPS 72
+/** The most generations of rings drawn. */
+#define BG_GENS 9
+#define BG_BOUND 9.0
 
-// Grid cell WHOLE x GLOW (see lib_bulb): light on black, a whole cloud with no
-// surface. Its own ramp is a nebula: violet, magenta and a cold cyan edge.
-vec3 tone(float t) {
-    return bulbRamp(t, vec3(0.55, 0.40, 0.65), vec3(0.45, 0.40, 0.35), vec3(1.0, 0.9, 0.8), vec3(0.70, 0.85, 0.15));
+float gT;
+vec4 gC;         // the constant every orbit adds at each turn
+float gSlice;    // where our space cuts the fourth dimension
+mat3 gTurn;      // every turn of the iteration also turns space by this
+vec4 gPlane2;    // a second ring linked through the first
+float gSecond;   // and how far it is lit
+vec4 gPlane;     // the plane the first ring lies in
+float gFacet;    // how far the mirrors have closed
+mat3 gView;
+vec3 gRoom;      // where in its room the set stands
+float gWorld;    // past this radius space is mirrored: the set again, inside out
+mat2 gFold4;     // and how it is tilted there
+float gR;        // the first ring
+float gSplit;    // two rings out of one
+float gStir;     // Warp and Turbulence
+float gSize;
+float gGens;     // generations born so far
+float gNear;     // the nearest filament
+float gBandOf[BG_GENS];
+vec3 gInkOf[BG_GENS];
+vec3 gInk2Of[BG_GENS];
+vec3 gInk[12];
+
+vec3 bgInk(float t) {
+    t = fract(t) * 12.0;
+    int i = int(t);
+    return mix(gInk[i % 12], gInk[(i + 1) % 12], t - float(i));
 }
 
-float gPowOld;
-float gPowNew;
-float gBlend;
-mat3 gSpin;
-int gIters;
+mat2 bgRot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 
-float powerFor(float section) {
-    return 3.0 + floor(hash11(section * 0.618 + 0.37) * 9.99);
-}
-
-/** The style's body: its distance and orbit trap (mat unused). */
-BulbHit bulbMap(vec3 p) {
-    p = bulbChaos(gSpin * p);
-    vec4 tr;
-    float d = bulbDE(p, gPowNew, gPowNew, vec2(0.0), gIters, tr);
-    if (gBlend < 0.999) {
-        vec4 tr0;
-        float d0 = bulbDE(p, gPowOld, gPowOld, vec2(0.0), gIters, tr0);
-        d = mix(d0, d, gBlend);
-        tr = mix(tr0, tr, gBlend);
+/**
+ * The light at p. Its orbit is followed, z squared plus c among the quaternions, and each time it passes near the
+ * ring (a circle of radius gR in the hyperplane w = 0) the point glows: what shows are the ring and all its ancestors.
+ * w is how wide a filament is here. rgb the light, a the gas (how long the orbit stays).
+ */
+vec4 bgLight(vec3 p, float w) {
+    p = gView * p / gSize;
+    if (gStir > 0.001) p += gStir * sin(p.yzx * 3.0 + vec3(0.7, -0.5, 0.6) * gT);
+    // The mirrors of a cube, forty-eight rooms; half closed they only squeeze.
+    if (gFacet > 0.001 && w < 0.03) {
+        p += gFacet * (sqrt(p * p + 1e-4) - p);
+        float e = 0.5 * (p.x - p.y);
+        e = gFacet * (sqrt(e * e + 1e-4) - e);
+        p.xy += vec2(e, -e);
+        e = 0.5 * (p.x - p.z);
+        e = gFacet * (sqrt(e * e + 1e-4) - e);
+        p.xz += vec2(e, -e);
+        e = 0.5 * (p.y - p.z);
+        e = gFacet * (sqrt(e * e + 1e-4) - e);
+        p.yz += vec2(e, -e);
+        p -= gFacet * gRoom;
     }
-    return BulbHit(d / bulbChaosLip(), tr, 0.0);
+    float back = 1.0;
+    float pp = dot(p, p);
+    if (pp > gWorld) {
+        back = pp / gWorld;
+        p /= back;
+        p.xy = p.yx;
+        w /= back;
+    }
+    vec4 z = vec4(p, gSlice);
+    z.xw = gFold4 * z.xw;
+    float dr = 1.0;
+    float m = dot(z, z);
+    vec3 sum = vec3(0.0);
+    gNear = 1e3;
+    float stay = 0.0;
+    float thin = 1.0;
+    for (int i = 0; i < BG_GENS; i++) {
+        float l = sqrt(m);
+        float born = clamp(gGens - float(i), 0.0, 1.0);
+        if (born <= 0.0) break;
+        float d = length(vec2(abs(l - gR) - gSplit, dot(z, gPlane))) / dr;
+        float ww = w * (0.35 + 0.65 * born);
+        float g = ww * ww / (ww * ww + d * d) * min(dr * dr * thin, 1.0);
+        sum += gInkOf[i] * (gBandOf[i] * born) * g * sqrt(g) / ww;
+        gNear = min(gNear, d);
+        if (gSecond > 0.01) {
+            d = length(vec2(l - 0.86 * gR, dot(z, gPlane2))) / dr;
+            g = ww * ww / (ww * ww + d * d) * min(dr * dr * thin, 1.0);
+            sum += gInk2Of[i] * (gBandOf[i] * born * gSecond) * g * sqrt(g) / ww;
+            gNear = min(gNear, d);
+        }
+        thin *= 0.42;
+        dr *= 2.0 * l;
+        z = vec4(z.x * z.x - dot(z.yzw, z.yzw), 2.0 * z.x * z.yzw);
+        z.xyz = gTurn * z.xyz;
+        z += gC;
+        m = dot(z, z);
+        stay += exp(-1.5 * m);
+        if (m > 16.0) break;
+    }
+    gNear *= back * gSize / (1.0 + 3.0 * gStir);
+    return vec4(sum / back, stay / back);
 }
-
-//#include lib_bulb_field
 
 void main() {
-    vec2 uv = view();
-    float swell = clamp(SND_LEVEL, 0.0, 1.5);
-    float sect = clamp(SND_HELD_HARD_CUT, 0.0, 1.0);
-    float flux = clamp(sndLevel(SND_FLUX), 0.0, 1.0);
-    gPowNew = powerFor(SND_CUT_COUNT);
-    gPowOld = powerFor(SND_CUT_COUNT - 1.0);
-    gBlend = 1.0 - smoothstep(0.04, 0.96, sect);
-    gSpin = rotY(bulbTime() * 0.05) * rotX(0.35 * sin(bulbTime() * 0.031));
-    gIters = bulbIters(5);
+    vec2 uv = growBirths2(view());
+    float k0 = uKnob[0], k1 = uKnob[1], k2 = uKnob[2], k3 = uKnob[3], k4 = uKnob[4], k5 = uKnob[5];
+    float live = clamp(SND_PRESENCE, 0.0, 1.0);
+    float kick = sndShaped(clamp(SND_KICK_ENV, 0.0, 1.0)) * live;
+    float snare = sndShaped(clamp(SND_SNARE_ENV, 0.0, 1.0)) * live;
+    float hat = sndShaped(clamp(SND_HAT_ENV, 0.0, 1.0)) * live;
+    float bass = clamp(sndLevel(SND_BASS_ATT), 0.0, 1.3);
+    float mids = clamp(sndLevel(SND_MID_ATT), 0.0, 1.3);
+    // The mirrors close like an iris, from the rim of the picture inward: outside its edge the cage stands complete,
+    // inside it the old threads burn on until they are covered. No ray ever sees a half-closed one but at the edge.
+    float glide = SND_IN_DROP;
+    float iris = length(uv) * (1.0 + 0.07 * cos(6.0 * atan(uv.y, uv.x))) - 1.09 * length(vec2(uResolution.x / uResolution.y, 1.0)) * (1.0 - 1.42 * glide);
+    float drop = smoothstep(-0.035, 0.035, iris) * smoothstep(0.0, 0.02, glide);
+    float climb = SND_CLIMB;
+    float build = climb / sqrt(climb * climb + 6.0);
+    float bar = SND_BAR_COUNT + smoothstep(0.0, 1.0, SND_BAR_PHASE);
+    float sect = SND_SECTION_GLIDE;
+    gT = uSoundTimeSped.x * 0.6 + uSoundTimeSped.y * 0.5;
 
-    vec3 ro;
-    vec3 rd;
-    camAround(uv, bulbOrbit(BG_CAM_R), BG_SPIN, ro, rd);
+    float a = 0.23 * gT + 1.3 * sect + 0.18 * climb * (1.0 - drop);
+    gC = vec4(-0.16 + 0.24 * sin(a), 0.40 * sin(0.7 * a + 1.0), 0.36 * cos(0.6 * a), 0.12 * sin(0.9 * a));
+    gC = mix(gC, vec4(-0.42, 0.20 * sin(a), 0.26, 0.05), drop);
+    gSlice = 0.22 * sin(0.31 * gT) + 0.025 * (mids - 0.5);
+    gFold4 = bgRot(0.3 * sin(0.17 * gT) + 0.8 * (k2 - 0.5));
+    float tw = 0.9 * sin(0.21 * gT + 0.7 * sect) + 0.5;
+    gTurn = mat3(1.0);
+    mat2 r1 = bgRot(tw);
+    mat2 r2 = bgRot(0.6 * cos(0.16 * gT));
+    gTurn = mat3(1.0, 0.0, 0.0, 0.0, r1[0][0], r1[0][1], 0.0, r1[1][0], r1[1][1]) * mat3(r2[0][0], 0.0, r2[0][1], 0.0, 1.0, 0.0, r2[1][0], 0.0, r2[1][1]);
+    float tp = 0.23 * gT + 0.5 * climb * (1.0 - drop);
+    gPlane = normalize(vec4(0.0, cos(tp), sin(tp), 0.35 * sin(0.7 * tp)));
+    gPlane2 = normalize(vec4(sin(0.8 * tp), -sin(tp), cos(tp), 0.2));
+    gSecond = max(clamp(climb * 0.6, 0.0, 1.0), drop) * 0.9 + 0.25 + clamp(uSpawn, 0.0, 1.0);
+    gWorld = 2.4 * (1.0 - 0.3 * clamp(uBackLayer, -1.0, 1.0));
+    gR = 0.95 + 0.14 * (bass - 0.5) * k0 + 0.5 * (k4 - 0.5);
+    gSplit = 0.024 * snare * (0.4 + 1.2 * k0);
+    gGens = 6.0 + 0.5 * climb + 5.0 * (k1 - 0.5) + 1.5 * drop + 1.5 * clamp(uMorph, 0.0, 1.0) + 1.5 * clamp(uFractal, 0.0, 1.0);
+    gGens = min(gGens, float(BG_GENS));
+    gStir = 0.10 * clamp(uWarp, 0.0, 1.0) + 0.06 * clamp(uTurbulence / 1.5, 0.0, 1.0);
+    gSize = 1.0 + 0.25 * clamp(uFrontLayer, -1.0, 1.0);
 
-    float hue = 0.72 + 0.06 * sin(bulbTime() * 0.011);
-    float spread = 0.45 + 0.5 * flux * bulbEnergy();
-
-    vec3 acc = vec3(0.0);
-    float trans = 1.0;
-    // The grown body (lib_grow: a twin aside, children out of the crust, a layer opened) reaches past the
-    // bound by growSlack while a control is on; BG_BOUND itself at rest.
-    vec2 tb = bulbBound(ro, rd, vec3(0.0), BG_BOUND + growSlack(BG_BOUND, 1.0, 0.2));
-    if (tb.y > 0.0) {
-        float t = tb.x;
-        for (int i = 0; i < BG_MAX_STEPS; i++) {
-            if (float(i) >= uSteps) break;
-            if (t > tb.y) break;
-            BulbHit h = bulbField(ro + rd * t);
-            float d = h.d;
-            float dens = exp(-max(d, 0.0) * BG_GLOW_K);
-            float stepLen = clamp(abs(d) * 0.7, 0.012, 0.11);
-            // Escape colour (lib_shade): the smoothed escape count moves the light along the ramp.
-            vec3 em = tone(hue + spread * (sqrt(h.trap.x) + 0.5 * h.trap.y) + shadeEscape(h.trap.w));
-            // The interior burns hotter and whiter than the halo around it.
-            float core = step(d, 0.0);
-            em = mix(em, mix(em, vec3(1.0), 0.35), core);
-            acc += em * dens * stepLen * trans * 2.4;
-            trans *= exp(-dens * stepLen * (1.2 + 5.0 * core));
-            if (trans < 0.03) break;
-            t += stepLen;
-        }
+    float tone = 0.9 * (k3 - 0.5) + 0.013 * gT + 0.21 * sect + 0.05 * climb;
+    for (int i = 0; i < 12; i++) {
+        float t = float(i) / 12.0 + tone;
+        gInk[i] = bulbRamp(t, vec3(0.52, 0.42, 0.55), vec3(0.48, 0.44, 0.45), vec3(1.0), vec3(0.95, 0.30, 0.62));
+        gInk[i] = max(mix(vec3(dot(gInk[i], vec3(0.3, 0.6, 0.1))), gInk[i], 1.4), 0.0);
+    }
+    for (int i = 0; i < BG_GENS; i++) {
+        float f = float(i);
+        gInkOf[i] = bgInk(0.055 * f + 0.03 * SND_NOTE_TIME + shadeEscape(f / 9.0));
+        gInk2Of[i] = bgInk(0.36 + 0.05 * f);
+        float pulse = f - mix(8.0, -0.5, kick);
+        gBandOf[i] = 0.55 + 0.7 * sndSpectrum(0.10 + 0.085 * f) + 1.5 * k0 * kick * exp(-pulse * pulse) + 0.4 * hat * smoothstep(3.0, 6.0, f);
     }
 
-    vec3 col = vec3(0.004, 0.003, 0.008) + acc;
-    col *= 0.78 + 0.25 * swell;
+    float focal = uCamFocal * 0.85;
+    float dist = 1.55 + 0.25 * sin(bar * 0.6) + 1.0 * drop - 1.2 * (k5 - 0.5);
+    float yaw = 0.21 * gT;
+    float tip = 0.35 * sin(bar * 0.7);
+    float roll = 0.75 + 0.30 * climb * (1.0 - drop) + 0.95 * sin(bar * 0.45 + 0.9);
+    vec3 fwd = -vec3(sin(yaw) * cos(tip), sin(tip), cos(yaw) * cos(tip));
+    gView = bulbFrame(fwd, vec3(sin(roll), cos(roll), 0.0));
+    gFacet = max(drop, 0.0);
+    gRoom = vec3(0.72 + 0.14 * sin(bar * 0.9), 0.42, 0.14);
+    mat3 V = bulbFrame(normalize(vec3(0.10 * sin(bar * 0.8), 0.08 * cos(bar * 0.6), 1.0)), vec3(0.0, 1.0, 0.0)) * uCamBasis;
+    vec3 ro = vec3(0.12 * sin(bar * 0.5), 0.10 * cos(bar * 0.7), -dist);
+    vec3 rd = normalize(V * vec3(uv, focal));
+    float px = 1.0 / (uResolution.y * focal);
+
+    vec3 col = vec3(0.0);
+    float light = (0.165 - 0.035 * drop) * 2.45 / sqrt(max(gGens, 1.0)) * (0.6 + 0.8 * k0);
+    float gas = 0.0;
+    vec2 B = bulbBound(ro, rd, vec3(0.0), BG_BOUND);
+    float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    vec3 f = rd * 1.9;
+    for (int i = 0; i < 2; i++) f += 0.35 * sin(f.yzx * 1.9 + vec3(0.0, 2.1, 4.2) + vec3(0.23, -0.19, 0.15) * gT);
+    vec3 far = f * 0.62;
+    vec4 deep = vec4(0.0);
+    float t = 0.10 + 0.015 * jit;
+    int most = int(min(uSteps, float(BG_STEPS)));
+    for (int i = 0; i < BG_STEPS; i++) {
+        bool last = i >= most - 1 || t > B.y;
+        float w = last ? 0.035 : 0.0030 + px * t * 0.8;
+        vec4 l = bgLight(last ? far : ro + rd * t, w);
+        if (last) {
+            // Behind it all, the same orbits once more, huge and out of focus.
+            deep = l;
+            break;
+        }
+        float ds = clamp(0.38 * gNear, 0.8 * w, 0.10 + 0.12 * t);
+        col += l.rgb * ds * light * smoothstep(0.08, 0.55, t) / (1.0 + 0.25 * t * t);
+        gas += l.a * ds;
+        t += ds;
+    }
+    // The gas: how long the orbits along this ray stay, in folds of light and dark.
+    gas = gas / (0.8 + gas);
+    float fold = 1.6 * deep.a + 0.35 * f.x - 0.25 * gT;
+    float tri = abs(fract(fold) - 0.5) * 2.0;
+    float fw = fwidth(fold);
+    tri = mix(tri, 0.5, smoothstep(0.15, 0.5, fw));
+    vec3 dust = mix(bgInk(0.55 + 0.10 * deep.a), bgInk(0.78 + 0.10 * f.z), tri) * (0.26 + 0.50 * tri * tri + 0.25 * gas * gas);
+    dust += bgInk(0.35 + 0.1 * deep.a) * smoothstep(0.80 - fw, 0.96 + fw, tri) * smoothstep(0.45, 0.12, fw) * 0.40;
+    dust += deep.rgb * 0.0085;
+    dust *= 1.0 - 0.55 * smoothstep(0.35, 0.9, gas);
+    col += dust;
+    col += bgInk(0.12 + 0.15 * length(uv)) * 3.2 * glide * (1.0 - glide) * (exp(-55.0 * abs(iris)) + 0.35 * exp(-9.0 * abs(iris)));
+    float top = max(max(col.r, col.g), col.b);
+    col = mix(vec3(dot(col, vec3(0.3, 0.6, 0.1))), col, 1.15);
+    col = max(col, 0.0) / (1.0 + 0.42 * top);
+    col = 1.12 * mix(col, sqrt(col), 0.12);
     fragColor = vec4(grade(col), 1.0);
 }

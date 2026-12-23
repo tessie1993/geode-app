@@ -29,7 +29,7 @@ ACTIVITY = f"{PKG}/dev.geode.ui.GeodeGameActivity"
 TABS = ["Library", "Looks", "Sound", "Studio"]
 SONG = "DeviceSpeedSong"
 COLD_STARTS = 7
-REBUILDS = 24
+REBUILDS = 60
 MONKEY_EVENTS = 4000
 
 
@@ -240,6 +240,9 @@ def memory(rooted):
         "pssKb": num(r"TOTAL PSS:\s+(\d+)"),
         "javaKb": num(r"Java Heap:\s+(\d+)"),
         "nativeKb": num(r"Native Heap:\s+(\d+)"),
+        # What native code holds now (dumpsys: PSS, two private, swap, RSS, heap size, then this); "nativeKb" also
+        # counts freed memory the allocator keeps.
+        "nativeAllocKb": num(r"Native Heap(?:\s+\d+){6}\s+(\d+)"),
         "graphicsKb": num(r"Graphics:\s+(\d+)"),
         "activities": num(r"Activities:\s+(\d+)"),
         "viewRoots": num(r"ViewRootImpl:\s+(\d+)"),
@@ -399,7 +402,7 @@ def main():
     sh("settings put global always_finish_activities 1")
     memories = []
     for i in range(REBUILDS + 1):
-        if i % 6 == 0:
+        if i % 12 == 0:
             memories.append({"rebuilds": i, **memory(rooted)})
         sh("input keyevent HOME")
         time.sleep(1.5)

@@ -40,10 +40,13 @@ jobs:
           - { part: journeys, arg: "3", api: "36" }
           - { part: tour, arg: portrait-0, api: "36" }
           - { part: tour, arg: portrait-1, api: "36" }
+          - { part: tour, arg: portrait-2, api: "36" }
           - { part: tour, arg: landscape-0, api: "36" }
           - { part: tour, arg: landscape-1, api: "36" }
+          - { part: tour, arg: landscape-2, api: "36" }
           - { part: tour, arg: font-0, api: "36" }
           - { part: tour, arg: font-1, api: "36" }
+          - { part: tour, arg: font-2, api: "36" }
           - { part: release, arg: android-13, api: "33" }
           - { part: release, arg: android-16, api: "36" }
     env:
@@ -120,7 +123,7 @@ jobs:
               adb logcat -b main,system,crash,events -v threadtime > ci-artifacts/logcat.txt 2>&1 &
               timeout 4500 ./gradlew :app:connectedDebugAndroidTest --stacktrace --no-daemon \
                 "-P$args.class=dev.geode.journey.UiTourTest" "-P$args.uitour=1" "-P$args.uitourConfig=${ARG%-*}" \
-                "-P$args.numShards=2" "-P$args.shardIndex=${ARG#*-}" \
+                "-P$args.numShards=3" "-P$args.shardIndex=${ARG#*-}" \
                 "-P$args.useTestStorageService=true"
               status=$?
               timeout 600 adb pull /sdcard/googletest/test_outputfiles/ui-tour ci-artifacts/ui-tour >/dev/null 2>&1 || true

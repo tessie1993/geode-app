@@ -641,12 +641,11 @@ class UiTourTest {
 
     private companion object {
         /**
-         * The slowest passing cases took 13.5 min (`gestures`, 811 s, landscape) and 13.4 min
-         * (`visuals`, 802 s, font) in UI tour run 45957586631, and `gestures` ranged 681 to 811 s
-         * across runs: 20 min leaves about half again over the slowest. A config's cases add up to
-         * about 56 min, so one case run out still ends inside the emulator step's 110 min.
+         * The visual a new install opens on takes over a second a frame on the emulator's software GPU, so a
+         * gesture with its two screenshots takes over a minute: `gestures` was still in its last ones at 20 min
+         * (Device check run 51252059140, landscape).
          */
-        const val CASE_LIMIT_MINUTES = 20L
+        const val CASE_LIMIT_MINUTES = 40L
 
         // The app's English strings (res/values), as the user reads them.
         const val SAFETY_TITLE = "Before the visuals start"

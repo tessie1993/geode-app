@@ -302,8 +302,14 @@ void wordsAndNames() {
     }
     check(catalogue::styleLabel("silk_web") == "Halvorsen Web", "a named style");
     check(catalogue::styleLabel("neon_city") == "Neon City", "an id in words");
-    check(catalogue::familyLabel("foam") == "Sphere Foam" && catalogue::familyLabel("arbor") == "Arbor", "family names");
-    check(std::string(geode_style_label("fluid")) == "Original · Dye", "the C ABI's style name");
+    check(catalogue::familyLabel("foam") == "Sphere Foam" && catalogue::familyLabel("arbor") == "Trees" &&
+              catalogue::familyLabel("glass") == "Glass", "family names");
+    check(std::string(geode_style_label("fluid")) == "Dye", "the C ABI's style name");
+    // No name shows a raw family id: every family the picker lists reads as a name of its own.
+    std::set<std::string> families;
+    for (const auto& family : catalogue::pickerFamilies()) {
+        check(families.insert(catalogue::familyLabel(family.name)).second, "a family named once: " + family.name);
+    }
     check(geode_customize_query_blank(nullptr) == 1 && geode_customize_query_blank("") == 1 && geode_customize_query_blank(" \t ") == 1,
           "a blank search");
     check(geode_customize_query_blank(" x ") == 0, "a search with something in it");

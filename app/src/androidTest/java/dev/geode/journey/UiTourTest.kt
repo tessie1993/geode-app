@@ -367,7 +367,7 @@ class UiTourTest {
             tour.state().summary()
         }
         tour.step("styles", "shader-family", "a shader family's styles") {
-            tour.tap(ARBOR)
+            tour.tap(TREES)
         }
         tour.step("styles", "your-styles", "Your styles: on screen, favourites, recent") {
             tour.tap(YOUR_STYLES)
@@ -661,7 +661,7 @@ class UiTourTest {
         const val PRESETS = "Presets"
         const val YOUR_STYLES = "Your styles"
         const val SILK = "Silk"
-        const val ARBOR = "Arbor"
+        const val TREES = "Trees"
         const val LOCKED_STYLE = "Halvorsen Web"
         const val SAVE_LOOK = "Save look"
         const val QUICK_KNOBS = "Quick knobs"

@@ -562,6 +562,8 @@ class GeodeGameActivity : GameActivity() {
         )
         followScreenRotation()
         val contentRoot = findViewById<FrameLayout>(contentViewId)
+        // The native picture has no words of its own: the control over it speaks for it.
+        mSurfaceView.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         val controller = StageSurfaceController(mSurfaceView, contentRoot)
         stageSurface = controller
         val compose =

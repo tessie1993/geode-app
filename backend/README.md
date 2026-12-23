@@ -82,6 +82,13 @@ deletion rule applies: an in-app path (Settings > Account > Delete account) **an
 names the app and says how to ask for deletion, whose address goes in the form
 (https://support.google.com/googleplay/android-developer/answer/13327111). That page does not exist yet.
 
+Also before that build: keep the sign-in out of backups. Firebase Auth stores the user and tokens in two
+preference files, `com.google.firebase.auth.api.Store.<key>.xml` and
+`com.google.firebase.auth.api.crypto.<key>.xml`, where `<key>` is `W0RFRkFVTFRd+` followed by the
+Firebase App ID in unpadded base64url. Backup rules take exact names only, so once the App ID exists, add
+both as `sharedpref` excludes to `backup_rules.xml` and to both sections of `data_extraction_rules.xml`,
+with a test that works the names out from the App ID. Names read from firebase-auth 25.0.0, not on a device.
+
 To delete an account on request: find the user by email under Authentication > Users and note the
 User UID; in Firestore remove `uid` and `linkedAt` from `purchases` documents with that `uid`; then
 delete the user. Deleting the user alone leaves the `uid` behind.

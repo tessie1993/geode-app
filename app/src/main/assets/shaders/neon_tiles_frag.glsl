@@ -1,4 +1,5 @@
 #version 300 es
+#define VIEW_OWNS_SHAPE
 precision highp float;
 precision highp sampler2D;
 
@@ -10,382 +11,403 @@ out vec4 fragColor;
 //#include lib_camera
 //#include lib_palette
 //#include lib_scene_grade
-//#include lib_sdf3
-//#include lib_touch
-//#include lib_shell
+//#include lib_neon
 
-// Neon Tiles: a flight down a kaleidoscope hall. The hall is a regular N-gon
-// prism (4, 6 or 8 faces), and its cross-section IS the old kaleidoscope fold:
-// folding xy into one mirrored wedge leaves a single wall plane, so every face
-// carries the same mirrored tile pattern. The walls are dark glazed tiles
-// with the star and cross motifs raised out of them on two lattices (a square
-// one and one turned 45 degrees), outlined in neon, with a finer third lattice
-// of faint lines between them for the old recursive edges. A refractive glass
-// orb hangs at the centre of the view, a little ahead of the eye, and bends
-// the real hall behind it (two analytic refractions, then a second march).
-// The hall slowly spins and twists one turn per 64 units.
+// Neon Tiles: an endless fall through floors of eightfold neon tiling, each floor the one above it cut into smaller tiles
+// of the same kinds; on the drop the floors fold up into a great eightfold jewel with jewel inside jewel.
 //
-// The camera is the shared rig (camFly). Every z term has a period dividing
-// 64 (tiles 2, 1 and 0.5; the wall wave 8; the twist 64), so the eye is
-// rebased by 64, which divides the rig's 8192 wrap: the wrap is invisible and
-// z stays precise.
+// Fractal family: the Ammann-Beenker tiling, squares and slim rhombs that never repeat. It is the shadow of a flat sheet
+// cut through the four-dimensional grid of cubes: four families of parallel lines cross, and every crossing is a tile.
+// Every floor is the last one inflated by the silver ratio, 1 + sqrt 2, so all its corners are corners of the next floor
+// too. Moving the sheet sideways through the grid makes the tiles change places, three at a time (phason flips).
 //
-// ---- audio ------------------------------------------------------------------
+// Music: bass - the panes open and close; mids - the sheet slides and tiles change places; kick - a ring of light runs out
+// from below; snare - the places where tiles are changing flash; notes - each of twelve has its own corners, and lights
+// them; hats - the finest floors glint; pitch - tilts the view up or down; build - faster fall and more light; drop - the
+// jewel.
 //
-// Treble (SND_HIGH)           neon line width, as in the flat style.
-// Bass (SND_BASS_PRESENCE)    the orb's refraction: its index rises, the hall
-//                              behind it bends harder.
-// (no sound spins the hall: it turns on time alone, owner 2026-11-12, no style
-//                              spins to the music)
-// Kick (SND_KICK_ENV)         the tiles just ahead of the eye push out of the
-//                              wall (geometry, not brightness).
-// Section (SND_CUT_COUNT)     re-tiles the hall: 4, 6 or 8 faces, the prism
-//                              morphing over the section envelope while the
-//                              neon dims and relights. uKaleido with
-//                              uSymmetry still pins the face count.
-// Level (SND_LEVEL)           the neon bloom (col += k col^2).
-// Knobs: k0 PULSE kick push, k1 TEXTURE line width, k2 FLOW wall wave,
-// k3 TONE the tiles' relief and a small hue offset (a high melody raises the
-// stars and crosses out of the wall in deep relief, a low one presses them
-// nearly flat; the step bound follows the height), k4 BUILD bloom, k5 SPACE
-// hall width (all exactly neutral at 0.5).
-// Morph raises the tiles, Warp waves the walls, Turbulence lights the fine lattice.
-//
-// ---- why the estimate is safe ----------------------------------------------
-//
-// The fold is an isometry per wedge and picks the nearest face of a convex
-// regular polygon, so gR - q.x is the exact distance to the hall's wall from
-// inside. Blending two fold counts mixes two 1-Lipschitz fields. The raised
-// tiles are a clamp of a 1-Lipschitz 2D distance times NT_BEVEL * height, the
-// wall wave adds amplitude * 2pi/8, the kick ramp a little more, the twist a
-// factor sqrt(1 + (r k)^2) < 1.04; the field is divided by the sum of those
-// bounds (gLipInv). A sphere around the eye is carved out of everything, so
-// the eye never sits in a wall, and the orb is analytic.
+// Knobs: 0 PULSE how hard the beat drives it; 1 TEXTURE bare frames .. panes full of inner lines; 2 FLOW how far and fast the
+// tiles change places; 3 TONE the hues, thin .. wide tubes; 4 BUILD open wells .. closed floors; 5 SPACE close .. high above.
+// Morph shapes the panes, Turbulence and Warp bend the floors, Fractal adds floors, Spawn closes panes, Front layer the
+// jewel's size, Back layer the floors above. Written from scratch.
 
 #define NT_TAU 6.2831853
-#define NT_LEVELS 7.0
-#define NT_MAX_STEPS 96
-#define NT_FAR 44.0
-#define NT_ZWRAP 64.0
-/** One twist turn per 64 world units: divides the rebase. */
-#define NT_TWIST (6.2831853 / 64.0)
-/** Inverse width of the tiles' bevel, per world unit. */
-#define NT_BEVEL 2.5
-#define NT_BUBBLE 0.75
-#define NT_ORB_DIST 2.8
-#define NT_ORB_R 0.95
+#define NT_SILVER 2.4142136
+#define NT_SLOTS 12
+#define NT_INKS 12
 
-float gFoldA;
-float gFoldB;
-float gBlend;
-float gSpin;
-float gR;
-float gH;
-float gWave;
-float gKick;
-float gLipInv;
-vec3 gEye;
+const vec2 E[4] = vec2[4](vec2(1.0, 0.0), vec2(0.70710678, 0.70710678), vec2(0.0, 1.0), vec2(-0.70710678, 0.70710678));
+const vec2 F[4] = vec2[4](vec2(1.0, 0.0), vec2(-0.70710678, 0.70710678), vec2(0.0, -1.0), vec2(0.70710678, 0.70710678));
+// The six pairs of directions, the commonest tiles first, with the other two directions of each.
+const ivec4 PAIR[6] = ivec4[6](ivec4(0, 2, 1, 3), ivec4(1, 3, 0, 2), ivec4(0, 1, 2, 3), ivec4(1, 2, 0, 3), ivec4(2, 3, 0, 1), ivec4(0, 3, 1, 2));
 
-vec2 kaleido(vec2 p, float n) {
-    float w = NT_TAU / n;
-    float a = mod((abs(p.y) + abs(p.x) > 0.0 ? atan(p.y, p.x) : 0.0), w);
-    a = abs(a - 0.5 * w);
-    return length(p) * vec2(cos(a), sin(a));
+vec3 gInk[NT_INKS];
+
+// What the last tile() found.
+vec2 gAt;       // where in the tile, 0..1 each way
+ivec2 gWays;    // which two directions it is made of
+int gKind;
+float gDet;     // its slimness: 1 a square, 0.707 a rhomb
+vec2 gDeep;     // where its middle lies in the hidden plane
+float gEase;    // 0 as it changes places .. 1 settled
+float gName;    // a number of its own
+
+mat2 turn(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
+
+vec3 ink(float t) {
+    t = fract(t) * float(NT_INKS);
+    int i = int(t);
+    return mix(gInk[i % NT_INKS], gInk[(i + 1) % NT_INKS], t - float(i));
 }
 
-float ndot(vec2 a, vec2 b) {
-    return a.x * b.x - a.y * b.y;
-}
-
-float sdRhombus(vec2 p, vec2 b) {
-    p = abs(p);
-    float h = clamp(ndot(b - 2.0 * p, b) / dot(b, b), -1.0, 1.0);
-    float d = length(p - 0.5 * b * vec2(1.0 - h, 1.0 + h));
-    return d * sign(p.x * b.y + p.y * b.x - b.x * b.y);
-}
-
-float sdBox2(vec2 p, vec2 b) {
-    vec2 d = abs(p) - b;
-    return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
-}
-
-float sdStar(vec2 p, float r) {
-    return min(sdRhombus(p, vec2(r, r * 0.35)), sdRhombus(p, vec2(r * 0.35, r)));
-}
-
-float sdCrossShape(vec2 p, float w, float l) {
-    return min(sdBox2(p, vec2(l, w)), sdBox2(p, vec2(w, l)));
-}
-
-// x = world distance to the nearest motif edge, y = 1 for the star, 0 for the cross.
-// The lattice period is 1 / scale world units.
-vec2 tiles(vec2 p, float scale) {
-    vec2 c = fract(p * scale) - 0.5;
-    float star = sdStar(c, 0.42) / scale;
-    float crs = sdCrossShape(c, 0.06, 0.45) / scale;
-    return star < crs ? vec2(star, 1.0) : vec2(crs, 0.0);
-}
-
-// A 45-degree lattice whose cell is 1/sqrt(2): its period along z is exactly 1.
-vec2 tilesTurned(vec2 p) {
-    vec2 r = mat2(0.70710678, -0.70710678, 0.70710678, 0.70710678) * p;
-    return tiles(r + 0.25, 1.41421356);
-}
-
-// The two motif lattices of the flat style: cells 2 and 1/sqrt(2), z periods 2 and 1.
-vec2 motif(vec2 w) {
-    vec2 a = tiles(w, 0.5);
-    vec2 b = tilesTurned(w);
-    return a.x < b.x ? a : b;
-}
-
-/** xy into the hall's spinning, twisting frame. */
-vec2 hallXY(vec3 p) {
-    return rot2(gSpin + p.z * NT_TWIST) * p.xy;
-}
-
-/** x = signed distance to the wall (positive inside), yz = wall coordinates of the dominant fold. */
-vec3 wallFrame(vec3 p) {
-    vec2 xy = hallXY(p);
-    vec2 qa = kaleido(xy, gFoldA);
-    vec2 qb = kaleido(xy, gFoldB);
-    float wave = gWave * sin(p.z * (NT_TAU / 8.0));
-    float plane = gR + wave - mix(qa.x, qb.x, gBlend);
-    vec2 q = gBlend < 0.5 ? qa : qb;
-    return vec3(plane, q.y, p.z);
-}
-
-float ntField(vec3 p) {
-    vec3 f = wallFrame(p);
-    vec2 m = motif(f.yz);
-    // Only the tiles just ahead of the eye answer the kick.
-    float push = 1.0 + gKick * exp(-abs(p.z - gEye.z - 3.0) * 0.3);
-    float lift = gH * push * clamp(-m.x * NT_BEVEL, 0.0, 1.0);
-    float d = (f.x - lift) * gLipInv;
-    return max(d, NT_BUBBLE - length(p - gEye));
-}
-
-/** ntField through lib_shell's hooks: exactly ntField(p) at rest, and ntField read once, in a loop the compiler cannot unroll. */
-float ntFieldGrown(vec3 p) {
-    shellStart3(p, SHELL_SPAWN, SHELL_FRACTAL, SHELL_FRONT, SHELL_BACK);
-    float r = 0.0;
-    for (int i = SHELL_FROM; i < SHELL_PASSES(7); i++) {
-        if (shellPass3(i)) r = shellKeep3(i, ntField(shellAt3(i)));
+/** The tile of side 1 at x, for the sheet at c in the hidden plane. */
+void tile(vec2 x, vec2 c) {
+    vec2 g = 0.5 * c - vec2(0.25, 0.10355339);
+    vec2 p = 0.5 * x - vec2(0.25, 0.60355339);
+    float gam[4], at[4];
+    for (int k = 0; k < 4; k++) {
+        gam[k] = dot(g, F[k]);
+        at[k] = dot(p, E[k]) + gam[k];
     }
-    return r;
-}
-
-/**
- * The field every march, normal and occlusion tap reads: ntField, the style's
- * own, through lib_shell's hook (the identity until the shell drives it).
- */
-float map(vec3 p) {
-    return ntFieldGrown(p);
-}
-
-vec3 normalAt(vec3 p, float eps) {
-    vec2 k = vec2(1.0, -1.0);
-    return normalize(k.xyy * map(p + k.xyy * eps) + k.yyx * map(p + k.yyx * eps)
-                   + k.yxy * map(p + k.yxy * eps) + k.xxx * map(p + k.xxx * eps));
-}
-
-float marchHall(vec3 ro, vec3 rd, float tMax, float budget, out float used) {
-    used = 0.0;
-    float t = 0.02;
-    for (int i = 0; i < NT_MAX_STEPS; i++) {
-        // budget is the user's Detail; this loop's own bound is the constant.
-        if (float(i) >= budget) break;
-        if (t > tMax) break;
-        used = float(i);
-        float d = map(ro + rd * t);
-        float eps = 0.0007 * t + 0.0006;
-        if (d < eps) return t;
-        t += max(d, eps);
-    }
-    return -1.0;
-}
-
-float neon(float d, float w) {
-    return (1.0 - smoothstep(0.0, w, abs(d))) + 0.25 * (1.0 - smoothstep(0.0, w * 6.0, abs(d)));
-}
-
-float gWidth;
-float gHue;
-float gRelight;
-
-/** The neon on the wall at a point: three lattices, the coarse ones the motifs. */
-vec3 wallNeon(vec3 p, float px) {
-    vec2 w = wallFrame(p).yz;
-    float lw = max(gWidth, px * 1.5);
-    vec3 col = vec3(0.0);
-    for (int i = 0; i < 3; i++) {
-        vec2 m;
-        float cell;
-        if (i == 0) {
-            m = motif(w);
-            cell = 2.0;
-        } else if (i == 1) {
-            m = tiles(w + vec2(0.5, 0.25), 1.0);
-            cell = 1.0;
-        } else {
-            m = tiles(w + vec2(0.25, 0.125), 2.0);
-            cell = 0.5;
+    gAt = vec2(0.5);
+    gWays = ivec2(0, 2);
+    gDeep = vec2(0.0);
+    gDet = 1.0;
+    gEase = 1.0;
+    gKind = 0;
+    gName = 0.0;
+    for (int n = 0; n < 6; n++) {
+        ivec4 q = PAIR[n];
+        vec2 a = E[q.x], b = E[q.y], o = E[q.z], u = E[q.w];
+        float det = a.x * b.y - a.y * b.x;
+        // The other two directions, written in this pair.
+        vec2 oo = vec2(o.x * b.y - o.y * b.x, a.x * o.y - a.y * o.x) / det;
+        vec2 uu = vec2(u.x * b.y - u.y * b.x, a.x * u.y - a.y * u.x) / det;
+        vec2 xx = vec2(x.x * b.y - x.y * b.x, a.x * x.y - a.y * x.x) / det;
+        vec2 low = ceil(vec2(at[q.x], at[q.y]) - 0.605);
+        for (int s = 0; s < 4; s++) {
+            vec2 m = low + vec2(float(s & 1), float(s >> 1));
+            vec2 l = m - vec2(gam[q.x], gam[q.y]);
+            float v = dot(oo, l) + gam[q.z], w = dot(uu, l) + gam[q.w];
+            float kv = ceil(v), kw = ceil(w);
+            vec2 r = xx - kv * oo - kw * uu - m;
+            if (r.x >= 0.0 && r.x < 1.0 && r.y >= 0.0 && r.y < 1.0) {
+                gAt = r;
+                gWays = q.xy;
+                gKind = n;
+                gDet = det;
+                gDeep = (m.x + 0.5) * F[q.x] + (m.y + 0.5) * F[q.y] + kv * F[q.z] + kw * F[q.w] - c;
+                vec2 near = vec2(kv - v, kw - w);
+                near = min(near, 1.0 - near);
+                gEase = smoothstep(0.0, 0.10, min(near.x, near.y));
+                gName = mod(m.x + 3.0 * m.y + 5.0 * kv + 7.0 * kw, 12.0);
+                return;
+            }
         }
-        float hue = m.y > 0.5 ? mix(0.61, 0.89, fract(0.37 * float(i) + 0.1 * sin(uTime * 0.11))) : 0.33;
-        float glow = neon(m.x, lw / (1.0 + 0.4 * float(i))) / (1.0 + 0.6 * float(i));
-        // A lattice finer than a few pixels would only alias: fade it out.
-        float keep = 1.0 - smoothstep(0.06 * cell, 0.2 * cell, px);
-        float weight = i == 2 ? 0.35 + 0.9 * clamp(uTurbulence, 0.0, 1.5) : 1.0;
-        col += pal(hue + gHue) * glow * keep * weight;
     }
-    return col * gRelight;
 }
 
-vec3 fogColour(vec3 rd) {
-    float ahead = pow(max(rd.z, 0.0), 10.0);
-    return pal(0.75 + gHue) * 0.03 + pal(0.61 + gHue) * 0.14 * ahead + vec3(0.003, 0.002, 0.006);
-}
-
-/** A cheap stand-in for the hall seen in a reflection: the round tube inscribed in it. */
-vec3 hallEnv(vec3 o, vec3 d, float pxScale) {
-    float a = dot(d.xy, d.xy);
-    vec3 fog = fogColour(d);
-    if (a < 1e-4) return fog;
-    float r = gR * 0.97;
-    float b = dot(o.xy, d.xy);
-    float c = dot(o.xy, o.xy) - r * r;
-    float h = max(b * b - a * c, 0.0);
-    float t = max((-b + sqrt(h)) / a, 0.0);
-    vec3 neonCol = wallNeon(o + d * t, t * pxScale);
-    return mix(neonCol * 0.7 + pal(0.7 + gHue) * 0.02, fog, 1.0 - exp(-t * 0.06));
-}
-
-vec3 shadeHall(vec3 ro, vec3 rd, float t, float used, float budget, float pxScale) {
-    vec3 fog = fogColour(rd);
-    if (t < 0.0) return fog;
-    vec3 p = ro + rd * t;
-    vec3 n = normalAt(p, max(0.0015, 0.0012 * t));
-    float ndv = clamp(dot(n, -rd), 0.0, 1.0);
-    float fres = pow(1.0 - ndv, 3.0);
-    float ao = clamp(1.0 - used / max(budget, 1.0) * 1.1, 0.3, 1.0);
-    vec3 em = wallNeon(p, t * pxScale);
-    // Glazed tile: the neon lights it from inside, the far glow glints on it.
-    vec3 axis = normalize(vec3(0.0, 0.0, 1.0));
-    float spec = pow(max(dot(reflect(rd, n), axis), 0.0), 24.0);
-    vec3 base = pal(0.70 + gHue) * (0.025 + 0.05 * ndv) * ao;
-    vec3 col = base + em * (0.55 + 0.45 * ndv) + pal(0.61 + gHue) * spec * 0.25 * ao
-             + fogColour(reflect(rd, n)) * fres * 0.6;
-    return mix(col, fog, 1.0 - exp(-t * 0.06));
+/** A lantern far off at c, seen along rd from the origin: light, and how much it hides. r is its size, turned by `spin`. */
+vec4 lantern(vec3 c, vec3 rd, float r, float beta, float spin, float px, float part) {
+    float t = dot(c, rd);
+    vec3 o = rd * t - c;
+    if (t < 0.5 || dot(o, o) > 5.0 * r * r) return vec4(0.0);
+    vec2 across = normalize(vec2(-rd.y, rd.x));
+    vec2 x = vec2(dot(o.xy, across), o.z / sqrt(max(1.0 - rd.z * rd.z, 0.05)));
+    float w = 1.3 * px * t;
+    vec4 sum = vec4(0.0);
+    // Lantern in lantern, each a silver step smaller and turned the other way.
+    for (int k = 0; k < 3; k++) {
+        float R = r * pow(NT_SILVER, -float(k));
+        float wide = (R - abs(x.y) * sin(beta)) / cos(beta);
+        float d = max((abs(x.x) - wide) * cos(beta), abs(x.y) - R);
+        if (d > 3.0 * R) break;
+        float line = smoothstep(w, 0.2 * w, abs(d));
+        float in_ = smoothstep(w, -w, d);
+        if (in_ > 0.0) {
+            float a = asin(clamp(x.x / max(wide, 1.0e-3), -1.0, 1.0)) / NT_TAU * 8.0 + (k == 1 ? -spin : spin);
+            float y = 1.5 * x.y / R;
+            // Its tiling: two slanted families and the ribs between.
+            vec3 m = abs(fract(vec3(a + y, a - y, a)) - 0.5);
+            float thin = w / R * 1.6 / max(1.0 - abs(x.x) / max(wide, 1.0e-3), 0.15);
+            vec3 l = smoothstep(vec3(thin), vec3(0.2 * thin), m) * smoothstep(0.35, 0.10, thin);
+            line = max(line, in_ * max(l.x, max(l.y, l.z)));
+        }
+        vec3 lit = ink(0.50 + 0.07 * float(k)) * (0.9 * line + 0.22 * exp(-7.0 * max(d, 0.0) / R) * (1.0 - in_)) + ink(0.10) * in_ * 0.16;
+        lit += ink(0.80) * exp(-9.0 * dot(x, x) / (R * R)) * in_ * 0.35;
+        sum.rgb += (1.0 - 0.5 * sum.a) * lit;
+        sum.a = max(sum.a, max(line, 0.75 * in_));
+    }
+    return sum;
 }
 
 void main() {
-    vec2 uv = view();
-    float bassA = clamp(SND_BASS_PRESENCE, 0.0, 1.3);
-    float trebA = clamp(sndShaped(SND_HIGH), 0.0, 1.3);
-    float enA = clamp(sndShaped(SND_LEVEL), 0.0, 1.3);
-    float kick = clamp(SND_KICK_ENV, 0.0, 1.0);
+    vec2 uv = growBirths2(view());
+    float k0 = clamp(uKnob[0], 0.0, 1.0), k1 = clamp(uKnob[1], 0.0, 1.0), k2 = clamp(uKnob[2], 0.0, 1.0);
+    float k3 = clamp(uKnob[3], 0.0, 1.0), k4 = clamp(uKnob[4], 0.0, 1.0), k5 = clamp(uKnob[5], 0.0, 1.0);
+    float live = 1.0 - neonQuiet();
+    float pulse = 2.0 * k0;
+    float kick = min(neonKick(), 1.0) * live;
+    float snare = sndShaped(clamp(SND_SNARE_ENV, 0.0, 1.0)) * live;
+    float hat = sndShaped(clamp(SND_HAT_ENV, 0.0, 1.0)) * live;
+    float bass = clamp(sndLevel(SND_BASS_ATT), 0.0, 1.2) * live;
+    float mids = clamp(sndLevel(SND_MID_ATT), 0.0, 1.2) * live;
+    float treb = clamp(sndLevel(SND_TREBLE_ATT), 0.0, 1.2) * live;
+    float ph = clamp(SND_BAR_PHASE, 0.0, 1.0);
+    float bars = SND_BAR_COUNT + mix(ph, smoothstep(0.0, 1.0, ph), 0.6);
+    vec3 clock = uSoundTimeSped;
+    float climb = SND_CLIMB;
+    float drop = smoothstep(0.0, 1.0, SND_IN_DROP);
+    float high = mix(0.5, clamp(SND_PITCH_HEIGHT, 0.0, 1.0), clamp(SND_PITCH_CONFIDENCE, 0.0, 1.0));
 
-    // ---- the shell: this style's shape as normalized inputs ---------------
-    //
-    // Every tunable of the shape is a 0..1 input here, set from the params and
-    // the six knobs and 0.5 at their defaults, and mapped to its range in this
-    // one place: lib_shell's shellMap(n, lo, rest, hi) puts 0.5 exactly on the
-    // value the style was tuned at, so the default look is unchanged, and the
-    // shell's hooks can later fractal out, move and manipulate any of them.
-    float nPush = clamp(uKnob[0], 0.0, 1.0);
-    float nLine = clamp(uKnob[1], 0.0, 1.0);
-    float nWave = clamp(0.5 + (0.12 * clamp(uWarp, 0.0, 1.5) + 0.3 * (uKnob[2] - 0.5)) / 0.66, 0.0, 1.0);
-    float nRelief = clamp(uKnob[3], 0.0, 1.0);
-    float nTiles = 0.5 + 0.5 * clamp(uMorph, 0.0, 1.0);
-    float nBloom = clamp(uKnob[4], 0.0, 1.0);
-    float nHall = clamp(uKnob[5], 0.0, 1.0);
-
-    // Faces: pinned by Symmetry when Kaleido is on, else 4, 6 or 8 per
-    // section, crossfaded over the section envelope.
-    float sw = 1.0 - clamp(SND_HELD_HARD_CUT, 0.0, 1.0);
-    sw = sw * sw * (3.0 - 2.0 * sw);
-    if (uKaleido > 0.5 && uSymmetry >= 2.0) {
-        gFoldA = max(uSymmetry, 3.0);
-        gFoldB = gFoldA;
-        gBlend = 1.0;
-        gRelight = 1.0;
-    } else {
-        gFoldA = 4.0 + 2.0 * float(uhash(uint(mod(SND_CUT_COUNT - 1.0, 4096.0)) + 0x51du) % 3u);
-        gFoldB = 4.0 + 2.0 * float(uhash(uint(mod(SND_CUT_COUNT, 4096.0)) + 0x51du) % 3u);
-        gBlend = sw;
-        // The neon dims while the hall reshapes and relights on the new tiling.
-        gRelight = gFoldA == gFoldB ? 1.0 : 0.25 + 0.75 * abs(2.0 * sw - 1.0);
+    // Three hues at a time: the panes', the tubes' across from it, and a pale one where light is strongest.
+    float tone = 0.34 - 0.004 * clock.y - 0.13 * SND_SECTION_GLIDE + 0.8 * (k3 - 0.5) - 0.03 * climb;
+    for (int i = 0; i < NT_INKS; i++) {
+        float x = float(i) / float(NT_INKS);
+        float warm = smoothstep(0.36, 0.52, x) * smoothstep(0.98, 0.84, x);
+        float pale = smoothstep(0.70, 0.80, x) * smoothstep(0.96, 0.84, x);
+        float t1 = tone + 0.10 * sin(NT_TAU * x), t2 = tone + 0.66 + 0.9 * (x - 0.56);
+        vec3 a = 0.5 + 0.5 * cos(NT_TAU * (vec3(0.0, 0.33, 0.67) + t1));
+        vec3 b = 0.5 + 0.5 * cos(NT_TAU * (vec3(0.0, 0.33, 0.67) + t2));
+        a = neonPal(mix(a, a * a * 1.2, 0.7), t1);
+        b = neonPal(mix(b, b * b * 1.2, 0.6), t2);
+        gInk[i] = mix(mix(a, b, warm), mix(b, vec3(1.0, 0.96, 0.88), 0.55), pale);
     }
 
-    // Time alone, at the rate the loudness clock (uFlowPhase) used to add at a typical level.
-    gSpin = uTime * 0.51;
-    // The hall's apothem, the tiles' height (Morph raises them, TONE scales the
-    // relief), the walls' wave and how far the kick pushes the tiles.
-    gR = shellMap(nHall, 1.87, 2.2, 2.53);
-    gH = shellMap(nTiles, 0.06, 0.06, 0.16) * shellMap(nRelief, 0.2, 1.0, 1.8);
-    gWave = shellMap(nWave, 0.0, 0.0, 0.33);
-    gKick = 1.2 * kick * shellMap(nPush, 0.0, 1.0, 2.0);
-    float liftMax = gH * (1.0 + gKick);
-    // Bevel slope, wave slope, the kick ramp's z slope, and the twist's stretch.
-    gLipInv = 1.0 / ((1.0 + liftMax * NT_BEVEL + gWave * (NT_TAU / 8.0) + gH * gKick * 0.3) * 1.04);
-    // The neon lines' width and the hue's small offset.
-    gWidth = mix(0.035, 0.1, clamp(trebA, 0.0, 1.0)) * shellMap(nLine, 0.4, 1.0, 1.6);
-    gHue = shellMap(nRelief, -0.075, 0.0, 0.075);
-    // The level's bloom.
-    float bloomBase = shellMap(nBloom, 0.1, 0.25, 0.4);
+    // The fall: one floor for every whole step, for ever.
+    float fall = 0.26 * bars + 0.05 * clock.x + 0.35 * SND_CLIMB;
+    float part = fract(fall);
+    // Where the sheet lies in the hidden plane. A quarter turn and a silver step for each floor keep all floors in one tiling.
+    vec2 hidden = mix(0.25, 1.5, k2) * vec2(cos(0.21 * clock.y + 0.3 * bars), sin(0.16 * clock.y + 0.23 * bars + 0.7));
 
-    vec3 ro;
-    vec3 rd;
-    camFly(uv, ro, rd);
-    // Every z term tiles with a period dividing 64, so this rebase is exact
-    // and invisible (power of two), and z keeps its precision.
-    ro.z = mod(ro.z, NT_ZWRAP);
-    gEye = ro;
-    // The grow hooks (lib_shell) open round this eye, in the rebased frame the world is read in.
-    shellSetup3(ro, 3.0, 1.0, false);
-    float pxScale = 2.0 / (max(uCamFocal, 0.1) * uResolution.y);
+    float narrow = clamp(uSceneView.x, 0.42, 1.0);
+    float yaw = 0.22 * bars + 0.04 * clock.x;
+    float tip = mix(0.78 + 0.50 * sin(1.35 * bars + 0.6) + 0.25 * (high - 0.5), 0.46 + 0.26 * sin(0.9 * bars), drop);
+    vec3 fw = vec3(cos(yaw) * cos(tip), sin(yaw) * cos(tip), -sin(tip));
+    float lean = 0.55 * sin(0.8 * bars) * (1.0 - 0.5 * drop);
+    vec3 side = normalize(cross(fw, vec3(0.0, 0.0, 1.0)));
+    vec3 up = cross(side, fw);
+    side = cos(lean) * side + sin(lean) * up;
+    up = cross(side, fw);
+    vec3 rd = normalize(mat3(side, up, fw) * (uCamBasis * vec3(uv, uCamFocal * 0.85)));
+    vec2 bend = vec2(sin(3.1 * rd.y + 0.3 * clock.y), cos(2.7 * rd.x - 0.25 * clock.y));
+    rd = normalize(rd + vec3(0.0, 0.0, 0.20 * neonChaos() * bend.x + 0.16 * neonFlow() * bend.y));
+    float px = 2.0 / (uResolution.y * uCamFocal * 0.85);
 
-    // The orb: analytic, at the centre of the view.
-    vec3 oc = ro - (ro + uCamBasis[2] * NT_ORB_DIST);
-    float ob = dot(oc, rd);
-    float occ = dot(oc, oc) - NT_ORB_R * NT_ORB_R;
-    float oh = ob * ob - occ;
-    float tOrb = oh > 0.0 ? -ob - sqrt(oh) : -1.0;
+    float scale = 0.95 * mix(1.7, 0.55, k5);
+    vec2 stand = vec2(1.2 * sin(0.31 * bars), 1.2 * cos(0.27 * bars));
 
-    float used;
-    float tMax = tOrb > 0.0 ? tOrb : NT_FAR;
-    float t = marchHall(ro, rd, tMax, uSteps, used);
-    vec3 col;
-    if (tOrb > 0.0 && t < 0.0) {
-        vec3 c = ro + uCamBasis[2] * NT_ORB_DIST;
-        vec3 p1 = ro + rd * tOrb;
-        vec3 n1 = (p1 - c) / NT_ORB_R;
-        float ior = mix(1.3, 1.85, bassA / 1.3);
-        vec3 d1 = refract(rd, n1, 1.0 / ior);
-        vec3 p2 = p1 + d1 * max(-2.0 * dot(p1 - c, d1), 0.0);
-        vec3 n2 = (p2 - c) / NT_ORB_R;
-        vec3 d2 = refract(d1, -n2, ior);
-        if (dot(d2, d2) < 0.5) d2 = reflect(d1, -n2);
-        float budget2 = uSteps * 0.6;
-        float used2;
-        float t2 = marchHall(p2, d2, NT_FAR, budget2, used2);
-        vec3 through = shadeHall(p2, d2, t2, used2, budget2, pxScale);
-        vec3 refl = hallEnv(p1, reflect(rd, n1), pxScale);
-        float fres = pow(max(1.0 - max(dot(n1, -rd), 0.0), 0.0), 3.0);
-        vec3 orb = mix(through, refl, fres) * 1.15 + pal(0.75 + gHue) * 0.05;
-        // Anti-aliased rim: the ray's miss distance from the sphere, in pixels.
-        float miss = sqrt(max(dot(oc, oc) - ob * ob, 0.0));
-        float edge = clamp((NT_ORB_R - miss) / max(tOrb * pxScale, 1e-4), 0.0, 1.0);
-        col = mix(hallEnv(ro, rd, pxScale), orb, edge);
-    } else {
-        col = shadeHall(ro, rd, t, used, uSteps, pxScale);
+    // The jewel: thirty-two hands of light behind eighteen facets, a shell inside a shell.
+    float away = 4.7 * mix(1.4, 1.0, smoothstep(0.42, 1.0, narrow)) * (1.0 - 0.2 * uCamDolly) * mix(0.8, 1.3, k5);
+    vec3 jo = -fw * away;
+    float beta = 0.76 + 0.10 * sin(0.8 * bars);
+    float spin = 0.13 * clock.x + 0.2 * bars;
+    vec4 shell = 1.75 * (1.0 + 0.3 * uFrontLayer) * pow(vec4(1.6), -vec4(0.0, 1.0, 2.0, 3.0) + part) * (0.25 + 0.75 * drop);
+    vec4 in_ = vec4(-1.0e3), out_ = vec4(1.0e3), in2 = in_, out2 = out_;
+    ivec4 inOf = ivec4(0), outOf = ivec4(0);
+    if (drop > 0.01) {
+        for (int i = 0; i < 18; i++) {
+            float a = spin + NT_TAU / 8.0 * float(i & 7) + (i > 7 ? NT_TAU / 16.0 : 0.0);
+            vec3 n = vec3(cos(beta) * vec2(cos(a), sin(a)), i > 7 ? -sin(beta) : sin(beta));
+            if (i > 15) n = vec3(0.0, 0.0, i > 16 ? -1.0 : 1.0);
+            float dn = dot(rd, n);
+            vec4 t = (shell - dot(jo, n)) / (abs(dn) < 1.0e-4 ? 1.0e-4 : dn);
+            if (dn < 0.0) {
+                inOf = ivec4(mix(vec4(inOf), vec4(float(i)), step(in_, t)));
+                in2 = max(in2, min(in_, t));
+                in_ = max(in_, t);
+            } else {
+                outOf = ivec4(mix(vec4(outOf), vec4(float(i)), step(t, out_)));
+                out2 = min(out2, max(out_, t));
+                out_ = min(out_, t);
+            }
+        }
     }
 
-    col = floor(col * NT_LEVELS + 0.5) / NT_LEVELS;
-    col += clamp(bloomBase + 0.4 * enA, 0.0, 1.0) * col * col;
-    if (!touchIdle()) {
-        col += pal(0.5 + 0.15 * sin(uTime * 0.05)) * min(touchWake(uv), 3.0) * 0.05;
+    float front = 5.0 * (1.0 - sqrt(kick));
+    float shine = smoothstep(0.0, 0.3, kick) * pulse;
+    float tube = mix(0.012, 0.045, k3);
+    float floors = clamp(4.0 + 1.5 * uFractal + 0.012 * (uSteps - 90.0), 3.0, 6.0);
+    vec3 col = vec3(0.0);
+    float through = 1.0;
+    int start = drop > 0.01 ? 0 : 8;
+
+    for (int i = start; i < 8 + 6; i++) {
+        if (through < 0.03) break;
+        if (i == 8 && drop > 0.01) {
+            // Smaller lanterns rise round the great one, near ones and far ones; all stand mirrored in the floor.
+            float ground = -2.0;
+            for (int n = 0; n < 33; n++) {
+                bool far2 = (n & 15) > 7, wet = n > 15;
+                if (wet && rd.z > 0.0) break;
+                float a = NT_TAU / 8.0 * (float(n & 7) + (far2 ? 0.5 : 0.0)) + 0.03 * bars;
+                float own = 0.5 + 0.5 * sin(2.4 * float(n & 15) + 0.7);
+                float up_ = mix(ground - 1.5, (far2 ? 0.9 : -0.35) + 0.8 * own + 0.12 * sin(1.3 * bars + 4.0 * own), smoothstep(0.25 * own, 0.6 + 0.4 * own, drop));
+                vec3 at = vec3((far2 ? 11.0 : 5.6) * vec2(cos(a), sin(a)), up_);
+                float big = (far2 ? 1.15 : 0.75) * (0.75 + 0.5 * own);
+                if (n == 32) { at = vec3(0.0); big = shell.y; }
+                if (wet) at.z = 2.0 * ground - at.z;
+                vec4 l = lantern(at - jo, wet ? normalize(rd + vec3(0.0, 0.0, 0.006 * sin(60.0 * rd.x + 45.0 * rd.y + clock.y))) : rd, big, beta, spin * (own > 0.5 ? 1.0 : -1.0) + own, px, part);
+                float air = drop * (wet ? 0.45 : 1.0) * (far2 ? 0.65 : 1.0);
+                col += through * air * l.rgb * (0.8 + 0.5 * bass);
+                through *= 1.0 - (wet ? 0.15 : 0.8) * air * l.a;
+            }
+        }
+        float t, show, size, level, seam = 1.0e3;
+        vec2 q;
+        vec3 U, V, N, p;
+        if (i < 8) {
+            // Front facets from the outer shell in, then back facets from the inner shell out.
+            int s = i < 4 ? i : 7 - i;
+            if (in_[s] >= out_[s]) continue;
+            t = i < 4 ? in_[s] : out_[s];
+            if (t < 0.1) continue;
+            int of = i < 4 ? inOf[s] : outOf[s];
+            float a = spin + NT_TAU / 8.0 * float(of & 7) + (of > 7 ? NT_TAU / 16.0 : 0.0);
+            float ud = of > 7 ? -1.0 : 1.0;
+            N = vec3(cos(beta) * vec2(cos(a), sin(a)), ud * sin(beta));
+            U = vec3(-sin(a), cos(a), 0.0);
+            if (of > 15) N = vec3(0.0, 0.0, of > 16 ? -1.0 : 1.0);
+            V = cross(N, U);
+            p = jo + rd * t;
+            level = float(s) - part;
+            seam = 0.6 * (i < 4 ? in_[s] - in2[s] : out2[s] - out_[s]);
+            size = 0.62 * scale * pow(NT_SILVER, -level) * 0.8;
+            q = vec2(dot(p, U), dot(p, V)) / size;
+            show = drop * smoothstep(0.56, 0.42, shell[s] / away) * smoothstep(3.0, 2.2, level);
+        } else {
+            // Floors below, or the same going up.
+            float k = float(i - 8);
+            if (k > floors) break;
+            bool down = rd.z < 0.0;
+            level = (down ? 1.0 + k : -k) - part;
+            float z = pow(NT_SILVER, -level);
+            t = (z - 1.0) / (abs(rd.z) < 1.0e-4 ? 1.0e-4 * sign(rd.z + 1.0e-9) : rd.z);
+            p = vec3(stand, 1.0) + rd * t;
+            size = 0.80 * scale * z;
+            q = p.xy / size;
+            U = vec3(1.0, 0.0, 0.0);
+            V = vec3(0.0, 1.0, 0.0);
+            N = vec3(0.0, 0.0, 1.0);
+            show = smoothstep(0.04, 0.30, abs(z - 1.0)) * (down ? smoothstep(floors + 0.2, floors - 0.8, k - part) : smoothstep(3.0, 1.4, k + part) * (1.0 + 0.5 * uBackLayer));
+            show *= 1.0 - 0.6 * drop;
+        }
+        float facing = abs(dot(rd, N));
+        float foot = px * t / (size * max(facing, 0.08));
+        show *= smoothstep(0.8, 0.25, foot);
+        if (show < 0.01) continue;
+        vec2 c = pow(NT_SILVER, -max(level, -1.5)) * hidden * turn(0.5 * NT_TAU * level);
+        // Twice: the tile we are in, and the smaller tile it is cut into, a silver step down in the same tiling.
+        vec2 at0 = vec2(0.5), deep0 = vec2(0.0);
+        ivec2 ways0 = ivec2(0, 2);
+        int kind0 = 0;
+        float det0 = 1.0, ease0 = 1.0, name0 = 0.0, young = 0.0, youngNote = 0.0;
+        for (int g = 0; g < 2; g++) {
+            if (g > 0 && foot > 0.10) break;
+            tile(g < 1 ? q : q * NT_SILVER, g < 1 ? c : -c / NT_SILVER);
+            if (g < 1) {
+                at0 = gAt; ways0 = gWays; kind0 = gKind; det0 = gDet; deep0 = gDeep; ease0 = gEase; name0 = gName;
+            } else {
+                vec2 o2 = min(gAt, 1.0 - gAt) * gDet;
+                float n2 = min(o2.x, o2.y), w2 = 2.6 * foot;
+                young = (smoothstep(0.020 + w2, 0.020 - w2, n2) + 0.30 * exp(-11.0 * n2)) * smoothstep(0.10, 0.04, foot);
+                youngNote = sndChroma(gName);
+                youngNote *= youngNote * live * smoothstep(0.10, 0.04, foot);
+            }
+        }
+        gAt = at0; gWays = ways0; gKind = kind0; gDet = det0; gDeep = deep0; gEase = ease0; gName = name0;
+
+        // How near the ray passes each tube, in tile sides: a true round tube in space.
+        vec2 e1 = E[gWays.x], e2 = E[gWays.y];
+        float u1 = dot(rd, U * e1.x + V * e1.y), u2 = dot(rd, U * e2.x + V * e2.y);
+        vec2 off = min(gAt, 1.0 - gAt) * gDet;
+        vec2 pass_ = off * facing / sqrt(max(1.0 - vec2(u2 * u2, u1 * u1), 0.02));
+        float nearest = min(pass_.x, pass_.y);
+        float inner = min(off.x, off.y);
+        float pxl = px * t / size;
+        // Where the light of the kick stands.
+        float run = (i < 8 ? 1.6 * length(p) : log(1.0 + 2.0 * length(p.xy - stand) / max(size, 0.05))) - front;
+        float hot = exp(-3.0 * run * run) * shine;
+        float r = tube * (0.6 + 0.4 * gEase) * (1.0 + 0.30 * (bass - 0.5) * pulse + 0.7 * hot);
+        float line = smoothstep(r + pxl, r - pxl, nearest) * min(1.0, 2.0 * r / pxl);
+        float round_ = sqrt(max(1.0 - nearest * nearest / (r * r), 0.0));
+        vec2 corner = min(gAt, 1.0 - gAt);
+        float node = length(corner.x * e1 + corner.y * e2 * sign((gAt.x - 0.5) * (gAt.y - 0.5)));
+
+        float turning = 1.0 - gEase;
+        float deep = dot(gDeep, gDeep);
+        float hue = 0.06 + 0.10 * sin(1.1 * level + 2.2 * deep);
+        float warm = 0.50 + 0.08 * sin(1.9 * level) + 0.05 * deep;
+        float note = sndChroma(gName);
+        note *= note * live;
+
+        // Panes: dark glass with lines that follow the frame, open in the middle of the squares.
+        float big = gDet > 0.9 ? 0.5 : 0.35355;
+        float in1 = inner / big;
+        float full = mix(-0.25, 1.25, clamp(k4 + 0.35 * uSpawn + 0.12 * (bass - 0.5) * pulse, 0.0, 1.0)) + 0.35 * sin(3.0 * deep + 0.4 * bars) + (gDet > 0.9 ? -0.15 : 0.40);
+        float hole = mix(in1, 1.0 - 1.4 * length(gAt - 0.5), neonForm());
+        float soft = 2.0 * foot + 0.02;
+        float pane = smoothstep(full + soft, full - soft, hole);
+        float rings = mix(2.0, 5.0, k1);
+        float wave = abs(fract(rings * in1 - 0.12 * clock.y - 0.5) - 0.5) * 2.0;
+        float fine = smoothstep(0.55, 1.0, 1.0 - wave) * smoothstep(0.5, 0.12, rings * foot / big) * smoothstep(0.0, 0.4, k1) * mix(0.55, 1.0, smoothstep(0.5, 1.0, k1));
+        // The finest cut: a lattice along the tile's own sides.
+        vec2 comb2 = abs(fract(gAt * 6.0 + 0.5) - 0.5) / 6.0 * gDet;
+        float lace = smoothstep(1.4 * foot + 0.006, 0.3 * foot, min(comb2.x, comb2.y)) * smoothstep(0.10, 0.03, foot) * smoothstep(0.55, 1.0, k1);
+        fine = max(fine, 0.9 * lace);
+        float slant = 0.35 + 0.65 * fract(0.31 * float(gKind) + 0.12);
+        float sheen = pow(1.0 - facing, 3.0);
+        vec3 glass = ink(hue + 0.02 * float(gKind)) * (0.04 + 0.30 * slant * slant * (1.0 - 0.6 * in1) + 0.4 * sheen);
+        glass += ink(hue + 0.05) * fine * (0.42 + 0.9 * hot);
+        glass += ink(warm) * (0.9 * turning * (0.03 + 1.1 * snare * pulse) + 0.16 * hot * (1.0 - in1) + 0.22 * note * (1.0 - in1) + 0.9 * note * fine);
+        // The next generation glows in the glass already, dim, and rises with the melody.
+        glass += ink(warm + 0.06) * young * (i < 8 ? 0.35 : 1.0) * (0.22 + 0.75 * mids + 0.5 * hot) * smoothstep(-0.1, 0.3, k1);
+        glass += ink(0.74) * youngNote * (0.12 + 0.6 * young);
+        // Tubes with a white heart.
+        vec3 lamp = ink(warm) * (0.35 + 0.75 * round_) + ink(0.80) * pow(round_, 6.0) * (0.45 + 0.5 * climb);
+        lamp *= 0.75 + 1.4 * hot + (0.5 * hat + 0.3 * treb) * smoothstep(1.5, 3.0, level);
+        lamp += ink(0.80) * exp(-90.0 * node * node) * (0.25 + 1.6 * note);
+        float haze = exp(-0.10 * t);
+        float halo = exp(-13.0 * nearest) * 0.22 * smoothstep(1.0, 0.2, foot);
+
+        // The jewel's own edges, where facet meets facet.
+        float rib = 0.010 * (0.4 + shell[min(i, 7 - i) & 3]);
+        float ridge = i < 8 ? smoothstep(rib + px * t, rib - px * t, seam) : 0.0;
+        float core = max(1.0 - seam / rib, 0.0);
+        lamp = mix(lamp, ink(0.52) * (0.4 + 0.6 * core + 0.6 * hot) + ink(0.80) * core * core * 0.7, ridge);
+        line = max(line, ridge);
+        halo += i < 8 ? 0.30 * exp(-14.0 * seam) : 0.0;
+
+        float a = show * (1.0 - (1.0 - pane * 0.90) * (1.0 - line));
+        vec3 here = mix(glass * pane * 0.90, lamp, line);
+        col += through * show * haze * (here + ink(warm) * halo * (0.7 + 0.6 * bass + hot));
+        through *= 1.0 - a;
     }
-    col *= 0.7 + 0.3 * (1.0 - smoothstep(0.5, 2.2, length(uv)));
-    fragColor = vec4(grade(col), 1.0);
+
+    // Where the floors run out, haze, and out of it a city of the same tiles: towers, behind them smaller ones, a silver
+    // step each time, and all of it upside down in the floor.
+    float rise = abs(rd.z), wetness = rd.z < 0.0 ? 0.75 : 1.0;
+    float ha = atan(rd.y, rd.x) / NT_TAU + 0.5;
+    vec3 far_ = ink(0.08) * 0.05 + ink(0.10) * exp(-13.0 * rise) * (0.42 + 0.12 * climb) + mix(ink(0.10), vec3(1.0, 0.80, 0.62), 0.6) * exp(-38.0 * rise) * 0.40;
+    for (int j = 2; j >= 0; j--) {
+        float n = j > 1 ? 233.0 : (j > 0 ? 97.0 : 40.0);
+        float step_ = n / 40.0, u = ha * n + 0.3 * float(j);
+        float id = mod(floor(u), n), x = abs(fract(u) - 0.5) * 2.0;
+        float tall = 0.5 + 0.25 * sin(id * NT_TAU * 17.0 / n + 1.0) + 0.25 * sin(id * NT_TAU * 29.0 / n + 2.0 * float(j));
+        float top = (0.012 + 0.17 * pow(tall, 3.0)) / sqrt(step_) * (1.0 + 0.25 * bass * sin(id * NT_TAU * 7.0 / n)) * (1.0 - 1.3 * x) * step(x, 0.62);
+        float du = px * n / NT_TAU;
+        float body = smoothstep(px, -px, rise - top) * smoothstep(0.60 + 2.0 * du, 0.60 - 2.0 * du, x);
+        float rimmed = max(smoothstep(2.4 * px, 0.5 * px, abs(rise - top)) * step(x, 0.60), body * smoothstep(0.54 - 3.0 * du, 0.58, x));
+        // Its windows: rhombs.
+        vec2 g = vec2(2.0 * x, rise * 40.0 * step_ / 3.0);
+        vec2 l2 = abs(fract(vec2(g.x + g.y, g.x - g.y)) - 0.5);
+        float mesh = smoothstep(0.08 + 5.0 * du, 0.02, min(l2.x, l2.y)) * smoothstep(0.30, 0.08, du);
+        vec3 c = mix(ink(0.12), ink(0.56), clamp(1.0 - rise / max(top, 0.01), 0.0, 1.0)) * (0.55 - 0.10 * float(j)) * (0.5 + 0.7 * mids) + ink(0.50 + 0.05 * sin(id)) * (0.7 * rimmed + 0.25 * mesh * step(0.0, sin(3.7 * id + floor(g.y))));
+        c *= (0.75 + 0.35 * climb) * mix(1.0, 0.6, 0.5 * float(j));
+        far_ = mix(far_, c, max(body, rimmed) * (1.0 - 0.75 * exp(-35.0 * rise) - 0.15 * float(j)) * (rd.z < 0.0 ? 0.4 : 1.0));
+    }
+    far_ *= wetness;
+    col += through * far_;
+    col *= neonGlow();
+    fragColor = vec4(neonFinish(col / (1.0 + 0.3 * max(col.r, max(col.g, col.b))), 1.35), 1.0);
 }

@@ -340,6 +340,8 @@
     <string name="action_delete">Delete</string>
     <string name="action_create">Create</string>
     <string name="action_ok">OK</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_open">Open</string>
 
     <!-- The analysed badge announces itself as one phrase; the gem is decoration. -->
 

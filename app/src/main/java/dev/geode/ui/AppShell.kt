@@ -494,6 +494,7 @@ private fun AppContent(
                     PlaybackNoticeBanner(viewModel)
                     CaptureNoticeBanner(viewModel)
                 }
+                AppNotesHost(context.geodeContainer.notes, top = appState.fullScreen)
             }
         }
         // Transparent where a screen leaves the visual open: GameActivity's native surface supplies the picture.

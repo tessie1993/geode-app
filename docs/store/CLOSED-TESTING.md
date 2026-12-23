@@ -38,6 +38,9 @@ texts to send, are in [FINDING-TESTERS.md](FINDING-TESTERS.md).
 - [ ] Settings › Licence testing: add the two or three people who do journey 6. Everyone else would
       be charged real money, so they get the free trial only.
 
+**Testers install from Google Play only.** Never send them an APK from this repository's Releases page: those are signed with
+`app/debug.keystore`, which is public, so anyone could make an "update" the phone would accept.
+
 ## 2. Open the track
 
 - [ ] Test and release › Testing › Closed testing › **Manage track** on the ready-made track.

@@ -100,6 +100,7 @@ The stream is plain HTTP on your local network, with a random secret in its addr
 - **`VIBRATE`**: haptic feedback for the app's controls.
 - **`WAKE_LOCK`**: keeps the music playing while the screen is off.
 - **`RECEIVE_BOOT_COMPLETED`**: comes with the Android component that updates the home-screen widget, so pending updates continue after a restart. BeatRealms does not start by itself.
+- **`READ_GSERVICES`**: comes with Google's sign-in component, to read the settings of Google Play services on the phone. BeatRealms' own code does not use it.
 
 BeatRealms requests no camera, contacts or location permission.
 

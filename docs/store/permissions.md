@@ -1,7 +1,8 @@
 # Permissions: what each is for, and the foreground service declaration
 
 Checked against `app/src/main/AndroidManifest.xml` on 2026-12-15: 14 `<uses-permission>`
-entries, and 17 names in the merged release manifest (three come from libraries, below).
+entries, and 17 names in the merged release manifest (three come from libraries, below). Firebase
+Authentication has since added an 18th, `READ_GSERVICES`.
 Permissions and components are given by name, not by line; code paths are under
 `app/src/main/java/dev/geode/`. The released list is pinned in `tools/release-permissions.txt`,
 and `tools/check-manifest.sh release` fails the bundle (`release.yml`) on a name that is not there.
@@ -19,6 +20,7 @@ and `tools/check-manifest.sh release` fails the bundle (`release.yml`) on a name
 | `VIBRATE` | Haptic feedback | Not runtime | `ui/theme/StoneHapticCue.kt`, `ui/VisualGestures.kt` |
 | `WAKE_LOCK` | Music keeps playing with the screen off | Not runtime | Media3 playback |
 | `com.android.vending.BILLING` | Sell and restore Pro through the Play Store app | Not runtime; merged from the Billing Library | `billing/PlayBillingRepository.kt` |
+| `com.google.android.providers.gsf.permission.READ_GSERVICES` | Lets Google's reCAPTCHA library, which Firebase Authentication brings, read Google Play services' settings. The app's own code does not use it | Not runtime; merged from Firebase Authentication, also in a build with sign-in off | reported by the security review, 2026-12-23; `tools/release-permissions.txt` lists it once #1636 is merged |
 | `RECEIVE_BOOT_COMPLETED` | WorkManager (brought by Glance for the home-screen widget) puts pending work back after a restart; the app has no boot receiver of its own | Not runtime; merged from WorkManager | `tools/release-permissions.txt` header |
 
 The merged manifest also carries `com.beatrealms3d.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`,

@@ -8,6 +8,7 @@ import android.view.InputDevice
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.inspector.WindowInspector
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.math.PI
@@ -27,23 +28,59 @@ import kotlin.math.sin
  * Timing is real time. The visual's detector (`ui/VisualGestures.kt`) decides a hold on a
  * coroutine timer and a double tap on the double-tap timeout, so the waits between events are
  * actual sleeps, and every event carries the uptime at which it was sent. Only the last one waits for the app to have
- * dealt with it, and so with those before it: a finger does not wait for a busy app, and a tap whose down did
- * would be a finger held still for seconds.
+ * dealt with it, and so with those before it: a finger does not wait for a busy app. A tap is the exception, as those
+ * waits are longer than it is ([touchApp]).
  */
 object UiTourTouch {
-    /** One tap: down and up [TAP_MS] apart, short of anything that reads as a hold. */
-    fun tap(at: PointF) = tap(at, last = true)
+    /** One tap on the app: down and up [TAP_MS] apart, short of anything that reads as a hold. */
+    fun tap(at: PointF) = touchApp(at, 0L)
 
-    private fun tap(
+    /** Two taps on the app, well inside the double-tap timeout (300 ms on stock Android). */
+    fun doubleTap(at: PointF) = touchApp(at, 0L, TAP_MS + DOUBLE_TAP_GAP_MS)
+
+    /** One tap the system sees first, for a place it may keep for itself: slower than a finger on a busy device. */
+    fun systemTap(at: PointF) = path(listOf(at), holdMs = TAP_MS)
+
+    /**
+     * Taps at [at] in the app's front window, one starting at each of [startsMs], all posted before the first runs.
+     * UiAutomation cannot tap on time here: it lets every window settle before it sends a down and again after an up
+     * (`UiAutomationConnection.injectInputEvent`), seconds on a software GPU, while the down keeps the time from before
+     * the wait. The app then rightly read a tap as a hold and a double tap as two. These keep a finger's times however
+     * late the main thread gets to them, which is also how a phone hands over touches made while it was busy.
+     */
+    private fun touchApp(
         at: PointF,
-        last: Boolean,
-    ) = path(listOf(at), holdMs = TAP_MS, last = last)
+        vararg startsMs: Long,
+    ) {
+        val main = Handler(Looper.getMainLooper())
+        val done = CountDownLatch(startsMs.size)
+        val first = SystemClock.uptimeMillis() + LEAD_MS
+        for (start in startsMs) {
+            val down = first + start
+            main.postAtTime({ touchFront(at, down, down, MotionEvent.ACTION_DOWN) }, down)
+            main.postAtTime(
+                {
+                    touchFront(at, down, down + TAP_MS, MotionEvent.ACTION_UP)
+                    done.countDown()
+                },
+                down + TAP_MS,
+            )
+        }
+        done.await(APP_BUSY_S, TimeUnit.SECONDS)
+    }
 
-    /** Two taps well inside the double-tap timeout (300 ms on stock Android). */
-    fun doubleTap(at: PointF) {
-        tap(at, last = false)
-        SystemClock.sleep(DOUBLE_TAP_GAP_MS)
-        tap(at)
+    private fun touchFront(
+        at: PointF,
+        downMs: Long,
+        ms: Long,
+        action: Int,
+    ) {
+        val window = WindowInspector.getGlobalWindowViews().lastOrNull { it.isShown } ?: return
+        val origin = IntArray(2).also(window::getLocationOnScreen)
+        val event = MotionEvent.obtain(downMs, ms, action, at.x - origin[0], at.y - origin[1], 0)
+        event.source = InputDevice.SOURCE_TOUCHSCREEN
+        window.dispatchTouchEvent(event)
+        event.recycle()
     }
 
     /** A finger held still at [at] for [ms], then lifted. */
@@ -139,7 +176,6 @@ object UiTourTouch {
         points: List<PointF>,
         holdMs: Long = 0L,
         stepMs: Long = STEP_MS,
-        last: Boolean = true,
     ) {
         val down = SystemClock.uptimeMillis()
         send(down, MotionEvent.ACTION_DOWN, listOf(points.first()))
@@ -148,7 +184,7 @@ object UiTourTouch {
             SystemClock.sleep(stepMs)
             send(down, MotionEvent.ACTION_MOVE, listOf(points[i]))
         }
-        send(down, MotionEvent.ACTION_UP, listOf(points.last()), last = last)
+        send(down, MotionEvent.ACTION_UP, listOf(points.last()), last = true)
     }
 
     private fun send(
@@ -194,23 +230,6 @@ object UiTourTouch {
             TourDevice.automation.injectInputEvent(event, last)
         } finally {
             event.recycle()
-            if (last) letTheAppCatchUp()
-        }
-    }
-
-    /**
-     * Returns once the main thread has been free for [CATCH_UP_MS]. The injection stops waiting for the app after a few
-     * seconds, and one frame on the emulator's software GPU can hold it for longer, the finger's lift still in the
-     * queue. The next step then moves the test's clock on without ever freeing the main thread, so the hold's timer
-     * ran out over a finger that had long gone, and a double tap opened Record.
-     */
-    private fun letTheAppCatchUp() {
-        val main = Handler(Looper.getMainLooper())
-        repeat(2) { round ->
-            if (round > 0) SystemClock.sleep(CATCH_UP_MS)
-            val free = CountDownLatch(1)
-            main.post { free.countDown() }
-            free.await(APP_BUSY_S, TimeUnit.SECONDS)
         }
     }
 
@@ -222,7 +241,7 @@ object UiTourTouch {
 
     /** The second pointer's index, shifted into a POINTER_DOWN / POINTER_UP action. */
     private const val POINTER_1 = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
-    private const val CATCH_UP_MS = 100L
+    private const val LEAD_MS = 20L
 
     /** Past this the tour's own waits say where the main thread stands. */
     private const val APP_BUSY_S = 30L

@@ -88,7 +88,7 @@ fun UiTour.edgeGestures(): List<TourGesture> {
         swipe("edge-swipe-down-from-top", CanvasGesture.SWIPE_DOWN, PointF(w * 0.5f, top), at(0.5f, 0.5f), edge = true),
         swipe("edge-swipe-up-from-bottom", CanvasGesture.SWIPE_UP, PointF(w * 0.5f, bottom), at(0.5f, 0.5f), edge = true),
         TourGesture("edge-tap-top", CanvasGesture.TAP_TOP, PointF(w * 0.5f, top), PointF(w * 0.5f, top), edge = true) {
-            UiTourTouch.tap(PointF(w * 0.5f, top))
+            UiTourTouch.systemTap(PointF(w * 0.5f, top))
         },
     )
 }

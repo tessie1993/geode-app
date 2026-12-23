@@ -7,6 +7,10 @@ is in [TESTER-GUIDE.md](TESTER-GUIDE.md). Screen names are left out where the re
 Run on at least two phones with a build **installed from Google Play**: one recent, one modest (4 GB of memory). One should
 run Android 13 (the oldest supported) and one Android 15 or newer. **Gate** = the track does not open while it fails.
 
+#1635 runs part of this on emulators (Android 16, and the release build on 13 and 16): the first run and its notice (A1),
+rotation and picture-in-picture (D3), the Pro page's screens, and code size and memory (G). An emulator cannot show smoothness, heat, battery,
+a recording with real sound, a purchase or a cast to a real TV, so do those first on the phones.
+
 Write results in a private sheet: case, phone, Android version, app version, pass or fail, note. No tester names here.
 
 ## A. Install and update
@@ -62,6 +66,7 @@ If it shows a real one, stop. The test cards are Google's
 | D7 | Record live for a minute | The video has picture and sound in step | yes |
 | D8 | Cast to a TV; share to a computer on the same Wi-Fi | Picture and sound arrive; both stop when told to | |
 | D9 | Turn on "Remove animations" in Android's settings | The app's own effects calm down | yes |
+| D10 | With a Bluetooth keyboard or a TV remote, move to a locked Pro control and press Enter | The Pro page opens; the control does not change | |
 
 ## E. What the policies promise
 

@@ -34,6 +34,9 @@ characters.
 
 ## Screenshots
 
+> **Do not upload these yet.** They show the app before its redesign (#1611). Take the set again
+> once the UI work is done; the capture tests already follow the new screens.
+
 The set is in `fastlane/metadata/android/en-US/images/` (`phoneScreenshots`,
 `sevenInchScreenshots`, `tenInchScreenshots`), captured 2026-12-22 from the free app on an
 emulator by `.github/workflows/store-assets.yml`: Actions › Store assets › Run workflow, once it is

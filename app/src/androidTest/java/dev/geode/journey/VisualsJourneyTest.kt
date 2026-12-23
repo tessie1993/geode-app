@@ -3,11 +3,14 @@ package dev.geode.journey
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
@@ -69,19 +72,21 @@ class VisualsJourneyTest {
     }
 
     /**
-     * Presets has one save path: "Save as preset" opens a dialog, and the saved look shows as
-     * a row, under Mine too.
+     * Presets has one save path: "Save as preset" opens a dialog, and the saved look shows under Mine and on All,
+     * where the presets of the style on screen come before it.
      */
     @Test
-    fun savingTheCurrentLookAddsAPresetRow() {
+    fun savingTheCurrentLookAddsAPreset() {
         openVisuals()
         compose.tap("Presets")
         compose.tap("Save as preset")
         compose.awaitNode(hasSetTextAction())
         compose.onNode(hasSetTextAction()).setTextWithoutKeyboard("Journey look")
         compose.tap("Save")
-        compose.awaitNode(hasText("Journey look"))
         compose.tap("Mine")
         compose.awaitNode(hasText("Journey look"))
+        compose.tap("All")
+        // The strip is a list too; the presets are the last one.
+        compose.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("Journey look"))
     }
 }

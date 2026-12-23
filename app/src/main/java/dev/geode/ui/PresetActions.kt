@@ -73,7 +73,7 @@ internal fun presetLineLabel(
 ): String = LooksNative.presetDisplayName(name, sceneDisplayLabel(sceneId))
 
 /**
- * The long-press sheet of a preset row. It and the dialogs below hold no state beyond what is
+ * What a preset offers beyond a tap, from its menu button or a hold. It and the dialogs below hold no state beyond what is
  * typed, so `PresetsTab` stays the one place that decides what an action does.
  */
 @OptIn(ExperimentalMaterial3Api::class)

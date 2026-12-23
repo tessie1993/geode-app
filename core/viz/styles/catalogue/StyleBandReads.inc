@@ -19,15 +19,13 @@
     X("hollow_coral") X("hollow_hive") X("hollow_neuron") X("hollow_ribs") X("hollow_roots") X("hollow_shell") \
     X("hollow_sinew") X("hollow_throat") X("jelly_abyss") X("kaleido") X("life_bug") X("life_coral") \
     X("life_gyre") X("life_helix") X("life_hydro") X("life_labyrinth") X("life_mitosis") X("life_orbium") \
-    X("life_pulsar") X("life_worms") X("liss") X("loom_basket") X("loom_braid") X("loom_cloth") X("loom_cocoon") \
-    X("loom_curtain") X("loom_net") X("loom_rope") X("loom_sail") X("loom_spokes") X("loom_spool") \
-    X("lucid_bulge") X("lucid_lattice") X("lucid_mandala") X("lucid_petal") X("mandel") X("mandelbox_cathedral") \
-    X("menger_core") X("metaballs") X("nebula_cluster") X("nebula_dust") X("nebula_flight") X("nebula_horizon") \
-    X("nebula_nova") X("nebula_pillars") X("nebula_pulsar") X("nebula_ring") X("nebula_spiral") X("nebula_storm") \
-    X("nebula_web") X("neon_chrome_sea") X("opal_bubbles") X("opal_cells") X("opal_domes") X("opal_drop") \
-    X("opal_lava") X("opal_melt") X("opal_nautilus") X("opal_pearls") X("opal_ribbon") X("opal_rings") \
-    X("outrun_drive") X("particle_tunnel") X("petal_bells") X("petal_buds") X("petal_drift") X("petal_fern") \
-    X("petal_garland") X("petal_gates") X("petal_rose") X("petal_scales") X("petal_seed") X("petal_stair") \
+    X("life_pulsar") X("life_worms") X("liss") X("lucid_bulge") X("lucid_lattice") X("lucid_mandala") \
+    X("lucid_petal") X("mandel") X("mandelbox_cathedral") X("menger_core") X("metaballs") X("nebula_cluster") \
+    X("nebula_dust") X("nebula_flight") X("nebula_horizon") X("nebula_nova") X("nebula_pillars") \
+    X("nebula_pulsar") X("nebula_ring") X("nebula_spiral") X("nebula_storm") X("nebula_web") X("neon_chrome_sea") \
+    X("opal_bubbles") X("opal_cells") X("opal_domes") X("opal_drop") X("opal_lava") X("opal_melt") \
+    X("opal_nautilus") X("opal_pearls") X("opal_ribbon") X("opal_rings") X("outrun_drive") X("particle_tunnel") \
+    X("petal_bells") X("petal_drift") X("petal_fern") X("petal_gates") X("petal_rose") X("petal_seed") \
     X("plasma") X("ribbon_storm") X("ring") X("ringed_planet") X("ripples") X("starfield") X("terra_canyon") \
     X("terra_dunes") X("terra_glacier") X("terra_mesa") X("terra_moon") X("terra_ridge") X("terra_terraces") \
     X("terra_topo") X("terra_volcano") X("terra_wire") X("truchet_maze") X("truchet_neon") X("truchet_quad") \
@@ -39,11 +37,9 @@
     X("dive_cycle") X("fractal_dive") X("fractal_temple") X("fractal_tunnel") X("glow_vortex") X("grid") \
     X("gyroid_cavern") X("hex_hive") X("hexgrid") X("hollow_bone") X("hollow_cave") X("kaleido") X("life_bug") \
     X("life_coral") X("life_gyre") X("life_helix") X("life_hydro") X("life_labyrinth") X("life_mitosis") \
-    X("life_orbium") X("life_pulsar") X("life_worms") X("loom_basket") X("loom_braid") X("loom_cloth") \
-    X("loom_cocoon") X("loom_curtain") X("loom_net") X("loom_rope") X("loom_sail") X("loom_spokes") \
+    X("life_orbium") X("life_pulsar") X("life_worms") X("loom_basket") X("loom_sail") X("loom_spokes") \
     X("loom_spool") X("lucid_disc") X("mandala_dome") X("mandel") X("mandelbox_cathedral") X("menger_core") \
     X("merkaba_grid") X("metaballs") X("morph_world") X("neon_tiles") X("opal_nautilus") X("opal_pearls") \
-    X("orb_lattice") X("outrun_drive") X("particle_tunnel") X("petal_bells") X("petal_buds") X("petal_drift") \
-    X("petal_fern") X("petal_garland") X("petal_gates") X("petal_rose") X("petal_scales") X("petal_seed") \
-    X("petal_stair") X("plasma") X("pool") X("ribbon_storm") X("ringed_planet") X("scope") X("solar") X("spiral") \
-    X("starfield") X("supershape") X("tunnel") X("voronoi") X("warp") X("waves")
+    X("orb_lattice") X("outrun_drive") X("particle_tunnel") X("plasma") X("pool") X("ribbon_storm") \
+    X("ringed_planet") X("scope") X("solar") X("spiral") X("starfield") X("supershape") X("tunnel") X("voronoi") \
+    X("warp") X("waves")

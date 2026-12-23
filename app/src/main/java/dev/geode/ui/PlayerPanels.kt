@@ -318,7 +318,15 @@ internal fun PlaylistNameDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
-        text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                // The title names the field on screen; TalkBack reads the field alone.
+                modifier = Modifier.semantics { contentDescription = title },
+                singleLine = true,
+            )
+        },
         confirmButton = {
             Button(
                 onClick = {

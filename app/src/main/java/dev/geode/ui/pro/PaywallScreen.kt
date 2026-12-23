@@ -57,6 +57,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -72,6 +73,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -219,7 +222,7 @@ fun PaywallScreen(
 ) {
     Box(
         if (asSheet) {
-            Modifier.fillMaxWidth().fillMaxHeight(SHEET_HEIGHT_FRACTION)
+            Modifier.fillMaxWidth().fillMaxHeight(sheetShare())
         } else {
             Modifier.fillMaxSize().background(ProColors.background)
         },
@@ -601,7 +604,7 @@ private fun ComparisonTable(highlighted: ProFeature?) {
         ) {
             Text(
                 stringResource(R.string.pro_compare_feature),
-                Modifier.weight(LABEL_WEIGHT),
+                Modifier.weight(labelWeight()),
                 style = headerStyle(),
                 color = ProColors.muted,
             )
@@ -640,7 +643,7 @@ private fun cellText(
 private fun headerStyle() = MaterialTheme.typography.labelMedium
 
 @Composable
-private fun CompareRowView(
+internal fun CompareRowView(
     row: CompareRow,
     highlighted: Boolean,
 ) {
@@ -661,7 +664,7 @@ private fun CompareRowView(
     ) {
         Text(
             label,
-            Modifier.weight(LABEL_WEIGHT),
+            Modifier.weight(labelWeight()),
             style = MaterialTheme.typography.bodyMedium,
             color = Color.White,
             fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal,
@@ -838,6 +841,12 @@ private val CONTENT_MAX_WIDTH = 560.dp
 private val CTA_HEIGHT = 56.dp
 private val MIN_TOUCH = 48.dp
 private const val LABEL_WEIGHT = 1.6f
+private const val LARGE_TEXT = 1.3f
+
+/** The names' share beside a tier's: with large text the tiers need as much, or their words break in the middle. */
+@Composable
+@ReadOnlyComposable
+private fun labelWeight() = if (LocalDensity.current.fontScale >= LARGE_TEXT) 1f else LABEL_WEIGHT
 
 /** Between the columns of the comparison, so two long cells never read as one. */
 private val COLUMN_GAP = 12.dp
@@ -847,6 +856,22 @@ private const val STATUS_SCRIM_ALPHA = 0.85f
 // (nearly opaque, so the offer stays readable over any visual) on a scrim light enough to see the
 // style through.
 private const val SHEET_HEIGHT_FRACTION = 0.55f
+
+/** On a phone on its side half the window holds the button and nothing of the offer, so the sheet takes nearly all of it. */
+private const val SHORT_SHEET_FRACTION = 0.9f
+private val SHORT_WINDOW = 480.dp
+
+@Composable
+@ReadOnlyComposable
+private fun sheetShare() =
+    if (LocalWindowInfo.current.containerDpSize.height <
+        SHORT_WINDOW
+    ) {
+        SHORT_SHEET_FRACTION
+    } else {
+        SHEET_HEIGHT_FRACTION
+    }
+
 private const val SHEET_GLASS_ALPHA = 0.94f
 private const val SHEET_SCRIM_ALPHA = 0.2f
 private const val HERO_BARS = 56

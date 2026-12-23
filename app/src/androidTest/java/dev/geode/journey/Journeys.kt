@@ -202,9 +202,16 @@ private const val DUMP_TAG = "JourneyTree"
  */
 fun ComposeTestRule.tap(label: String) = tap(hasText(label) or hasContentDescription(label))
 
+/**
+ * Holds only for a node with a place on screen. A lazy list composes its next items ahead of a scroll; until they are
+ * placed they sit in the tree at the list's own start, and a tap on one lands on whatever is drawn there: "Effects",
+ * next in Customize's strip, opened Quick knobs, its first.
+ */
+val isLaidOut = SemanticsMatcher("is placed") { it.layoutInfo.isPlaced }
+
 /** [tap] for a label only a matcher can pin down, such as one with a price in it. */
 fun ComposeTestRule.tap(what: SemanticsMatcher) {
-    val matcher = what and hasClickAction()
+    val matcher = what and hasClickAction() and isLaidOut
     scrollLazyListsTo(matcher)
     awaitNode(matcher)
     val node = onAllNodes(matcher).onFirst()

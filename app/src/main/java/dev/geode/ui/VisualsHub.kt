@@ -81,6 +81,8 @@ internal class LooksNav(
     val onShowOptions: () -> Unit,
     val onOpenSearch: () -> Unit,
     val onOpenSettings: () -> Unit,
+    /** The style search was asked for. */
+    val style: StyleRequest,
 )
 
 /**
@@ -298,7 +300,7 @@ private fun LooksContent(
                         entryProvider = { page ->
                             NavEntry(page) {
                                 when (page) {
-                                    VisualsPage.STYLES -> StylesTab(viewModel, families)
+                                    VisualsPage.STYLES -> StylesTab(viewModel, families, nav.style)
                                     VisualsPage.CUSTOMIZE ->
                                         CompositionLocalProvider(LocalOptionsVisible provides !macros) {
                                             CustomizePanel(viewModel, visualizerView)

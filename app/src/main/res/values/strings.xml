@@ -153,13 +153,14 @@
     <string name="crash_clip_label">BeatRealms crash</string>
 
     <!-- Search across tracks, playlists and presets. -->
-    <string name="search_placeholder">Search tracks, playlists &amp; presets</string>
+    <string name="search_placeholder">Search songs, styles &amp; presets</string>
     <string name="search_close">Close search</string>
-    <string name="search_hint">Type to search your music</string>
+    <string name="search_hint">Find a song, a playlist, a style or a preset by name.</string>
+    <string name="search_heading_styles">Styles (%1$d)</string>
     <string name="search_heading_tracks">Tracks (%1$d)</string>
     <string name="search_heading_playlists">Playlists (%1$d)</string>
     <string name="search_heading_presets">Presets (%1$d)</string>
-    <string name="search_no_results">No results for “%1$s”</string>
+    <string name="search_no_results">No results for “%1$s”. Try fewer words, or part of a name.</string>
 
     <!-- Playback notices: a transient error strip under the top bar. -->
     <string name="notice_dismiss">Dismiss</string>

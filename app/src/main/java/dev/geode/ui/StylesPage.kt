@@ -152,13 +152,15 @@ internal fun familyName(name: String): String =
  * Looks › Styles: the picked family's styles as pictures, each one frame of its own shader. The style on screen
  * is named over the visual above ([OnNow]) and framed in the grid; tiles keep their catalogue order, so a tapped style
  * stays where it was tapped (owner, 2026-11-18: it used to jump to the top and vanish from under the finger). Opening
- * a family scrolls to the style on screen when it is in it.
+ * a family scrolls to the style on screen when it is in it. A style chosen elsewhere ([request], from search) goes on
+ * as a tapped one does and is scrolled to.
  *
  * A tap loads the style: the visual changes at once, and that is the choice (no "Use style" step).
  * A Pro style a free user taps still plays on the visual while the paywall offers it, as a half
  * sheet under the visual (`StylePaywallSheet`) so the preview stays in view. Closing the paywall
  * without buying, or leaving the page, puts the chosen style back ([PlayerViewModel.leaveScenePreview]).
  * A long press opens the tile's menu (favourite, add to the visual playlist, remove from Recent), and TalkBack gets
+    request: StyleRequest,
  * the same items as custom actions.
  */
 @Composable
@@ -208,6 +210,15 @@ internal fun StylesTab(
         val id = unlocking
         if (!paywallOpen && id != null && !gate.allowsStyle(id)) {
             unlocking = null
+    // After the paywall's effects above, so a locked style's preview is not ended by the page's first look at them.
+    val requested = request.id()
+    LaunchedEffect(requested) {
+        val id = requested ?: return@LaunchedEffect
+        load(id)
+        if (id !in ids) families.pick(StyleFamilies.EVERY)
+        grid.scrollToItem(maxOf(0, families.styles(shelf).indexOf(id)))
+        request.onShown()
+    }
             viewModel.leaveScenePreview()
         }
     }
@@ -240,6 +251,12 @@ internal fun StylesTab(
                 onTap = { load(id) },
                 onToggleFavourite = { shelfStore.toggleFavourite(id) },
                 onAddToPlaylist = { viewModel.addToVizPlaylist(VizPlaylistEntry(sceneId = id, label = label)) },
+/** A style another screen asked Styles to put on, once; [id] gives null when there is none. */
+internal class StyleRequest(
+    val id: () -> String?,
+    val onShown: () -> Unit,
+)
+
                 onRemoveRecent = { shelfStore.removeRecent(id) },
             )
         }

@@ -357,28 +357,20 @@ void main() {
     // and the eye do over the whole song turns on gSong.bars (along), which runs on through every change of section.
     float bars = SND_SECTION_BARS + SND_BAR_PHASE;
     float state = floor(SND_SECTION_STATE + 0.5);
-    float climb = state == 2.0 ? 1.0 - exp(-bars / 2.6) : 0.0;
+    float climb = 1.0 - exp(-SND_CLIMB / 2.6);
     // Half of it plain time: the bar clock hurries when the tempo tracker catches up, and the eye must not.
     float along = 0.45 * gSong.bars + 0.28 * terraTime();
     gAlong = along;
-    float build = climb;
-    float open = 0.0;
-    if (state == 3.0) {
-        build = 0.88;
-        open = smoothstep(0.0, 1.1, bars);
-    } else if (state == 4.0) {
-        open = 1.0 - smoothstep(0.0, 2.5, bars);
-        build = 0.88 * open;
-    }
+    float open = SND_IN_DROP;
+    float build = min(climb + 0.88 * open, 1.0);
     float idle = 0.5 + 0.5 * sin(t * 0.21 - 0.9);
     float knobFlow = 2.0 * terraKnobN(2) - 1.0;
     gLoose = clamp(0.30 + 0.16 * idle * idle + 0.26 * build * (1.0 - open) + 0.40 * open * (0.85 + 0.15 * sin(t * 0.5)) + (knobFlow < 0.0 ? knobFlow : knobFlow * 0.9), 0.0, 1.15);
     float knobTwin = 2.0 * terraKnobN(4) - 1.0;
     gSplit = 0.40 * smoothstep(0.35, 1.0, sin(t * 0.13 + 2.2)) * (1.0 - min(build * 3.0, 1.0));
     // A second one pushes out in the middle of the build and is swallowed again.
-    if (state == 2.0) gSplit += 0.42 * smoothstep(0.30, 0.52, climb) * (1.0 - smoothstep(0.62, 0.80, climb));
-    if (state == 3.0) gSplit = 0.40 * smoothstep(1.0, 3.5, bars);
-    if (state == 4.0) gSplit = 0.40 * open;
+    gSplit += SND_IN_BUILD * 0.42 * smoothstep(0.30, 0.52, climb) * (1.0 - smoothstep(0.62, 0.80, climb));
+    gSplit += 0.40 * open * (state == 3.0 ? smoothstep(1.0, 3.5, bars) : 1.0);
     gSplit = mix(gSplit * (1.0 + min(knobTwin, 0.0)), 0.74, max(knobTwin, 0.0));
     gStar = clamp(0.10 * idle + 0.80 * smoothstep(0.55, 0.95, build) * (1.0 - open) + open * (0.75 + 0.25 * sin(along * 1.1)) + 0.08 * gKick, 0.0, 1.05);
     gCore = 0.80 + 0.10 * gLoud + 1.1 * build + 0.05 * gKick;

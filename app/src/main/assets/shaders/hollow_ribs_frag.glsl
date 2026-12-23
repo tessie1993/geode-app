@@ -147,17 +147,10 @@ void ribsSetup() {
     gPulse = 1.0 + (uKnob[0] < 0.5 ? 1.9 : 2.6) * neonKnob(0);
     float ease = smoothstep(0.0, 0.5, clamp(SND_BAR_PHASE, 0.0, 1.0));
     gStep = max(SND_BAR_COUNT + ease - 1.0, 0.0);
-    gClimb = abs(SND_SECTION_STATE - 2.0) < 0.5 ? (SND_SECTION_BARS + ease) * smoothstep(0.0, 0.5, gBuild) : 0.0;
-    // On the drop all of it unwinds at a rush, not at a cut.
-    if (abs(SND_SECTION_STATE - 3.0) < 0.5 && SND_SECTION_BARS < 0.5) gClimb = 5.0 * (1.0 - smoothstep(0.0, 0.45, clamp(SND_BAR_PHASE, 0.0, 1.0)));
+    gClimb = SND_CLIMB;
     float early = 0.25 * gBuild;
     gWound = early + (1.0 - early) * (1.0 - exp(-0.5 * gClimb));
-    gOpen = 0.0;
-    if (abs(SND_SECTION_STATE - 3.0) < 0.5) {
-        float bars = SND_SECTION_BARS + clamp(SND_BAR_PHASE, 0.0, 1.0);
-        gOpen = smoothstep(0.0, 0.35, bars) * (1.0 - smoothstep(6.0, 12.0, bars));
-        gWound = max(gWound, 1.0 - smoothstep(0.0, 0.35, bars));
-    }
+    gOpen = SND_IN_DROP;
     vec4 a;
     vec4 b;
     vec4 c;

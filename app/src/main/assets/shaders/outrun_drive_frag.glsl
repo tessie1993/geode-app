@@ -530,15 +530,14 @@ void main() {
     // The build, a stage to a bar; each step is done well inside its bar, so a corrected bar phase moves nothing.
     float bp = clamp(SND_BAR_PHASE, 0.0, 1.0);
     float into = smoothstep(0.0, 0.29, bp);
-    float climb = SND_SECTION_BARS + into;
-    float held = state == 2.0 ? 1.0 : (dropped && SND_SECTION_BARS < 0.5 ? 1.0 - smoothstep(0.0, 0.12, bp) : 0.0);
-    if (state != 2.0) climb = 5.0;
+    float climb = SND_CLIMB;
+    float held = SND_IN_BUILD;
     float c0 = held * clamp(climb, 0.0, 1.0);
     float c1 = held * clamp(climb - 1.0, 0.0, 1.0);
     float c2 = held * clamp(climb - 2.0, 0.0, 1.0);
     float c3 = held * clamp(climb - 3.0, 0.0, 1.0);
     float c4 = held * clamp(climb - 4.0, 0.0, 1.0);
-    float more = state == 2.0 ? max(climb - 5.0, 0.0) : 0.0;
+    float more = max(climb - 5.0, 0.0);
     // Bars on end, for what changes from bar to bar in any music.
     float bar = mod(SND_BAR_COUNT, 512.0) + into;
     float k0 = clamp(uKnob[0], 0.0, 1.0), k1 = clamp(uKnob[1], 0.0, 1.0), k2 = clamp(uKnob[2], 0.0, 1.0);
@@ -606,7 +605,7 @@ void main() {
     vec3[4] sun = vec3[4](vec3(0.98, 0.70, 0.16), vec3(0.99, 0.80, 0.42), vec3(0.98, 0.52, 0.40), vec3(0.99, 0.84, 0.30));
     vec3[4] cool = vec3[4](vec3(0.10, 0.56, 0.55), vec3(0.32, 0.30, 0.68), vec3(0.12, 0.62, 0.50), vec3(0.60, 0.20, 0.44));
     int set = int(mod(sec, 4.0));
-    float tone = 0.8 * (k3 - 0.5) + 0.13 * sec + 0.10 * (c1 + c3) + 0.08 * more;
+    float tone = 0.8 * (k3 - 0.5) + 0.13 * SND_SECTION_GLIDE + 0.10 * (c1 + c3) + 0.08 * more;
     gFoil = max(2.0 * k3 - 1.0, 0.0);
     float pale = max(1.0 - 2.0 * k3, 0.0);
     gPaper[0] = mix(vec3(0.07, 0.09, 0.27), pal(tone + 0.65) * 0.25, 0.3);
@@ -614,7 +613,7 @@ void main() {
     gPaper[2] = mix(sun[set], pal(tone + 0.18), 0.16);
     gPaper[3] = vec3(0.98, 0.93, 0.83);
     gPaper[4] = mix(cool[set], pal(tone + 0.5), 0.22);
-    gPaper[5] = mix(vec3(0.98, 0.80, 0.70), vec3(0.76, 0.88, 0.86), 0.5 - 0.5 * cos(3.14159265 * sec));
+    gPaper[5] = mix(vec3(0.98, 0.80, 0.70), vec3(0.76, 0.88, 0.86), 0.5 - 0.5 * cos(3.14159265 * SND_SECTION_GLIDE));
 
     for (int i = 0; i < 6; i++) {
         vec3 c = gPaper[i];
@@ -657,7 +656,7 @@ void main() {
     gLaid = turn(1.9 * neonForm()) * mat2(1.0 + 0.8 * neonForm(), 0.0, 0.0, 1.0 - 0.4 * neonForm());
     gStir = 0.14 + 0.82 * k2 + 0.16 * bass + 0.14 * kick + 0.30 * neonFlow();
     gWave = vec2(1.7 * (1.0 - min(kick, 1.0)), (0.20 + 0.45 * k0) * k0 * smoothstep(0.02, 0.4, kick));
-    gMirror = clamp(0.5 - 0.5 * cos(3.14159265 * sec) + c1, 0.0, 1.0);
+    gMirror = clamp(0.5 - 0.5 * cos(3.14159265 * SND_SECTION_GLIDE) + c1, 0.0, 1.0);
     float px = 1.0 / (uResolution.y * max(uCamFocal, 0.2)) * 2.0;
     float far_ = PD_FAR;
 

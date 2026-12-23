@@ -246,12 +246,11 @@ void main() {
     float turnIn = smoothstep(0.0, 0.42, SND_BAR_PHASE);
     float bars = mod(SND_BAR_COUNT, 256.0) + turnIn;
     // The build's own bars; past eight they go back down, so a long build never stands still.
-    float climb = state == 2.0 ? SND_SECTION_BARS + turnIn : 0.0;
+    float climb = SND_CLIMB;
     float stage = 8.0 - abs(mod(climb, 16.0) - 8.0);
-    float shut = 0.35 * smoothstep(0.2, 0.77, gSong.build) + (state == 2.0 ? 0.62 * (1.0 - exp(-1.2 * climb)) : 0.0);
-    if (state == 3.0) shut = 1.0 - smoothstep(0.0, 0.35, into);
-    float swell = state == 3.0 ? 5.0 * shut : stage;     // what mounted in the build runs out in the drop's first moments
-    float drop = state == 3.0 ? smoothstep(0.0, 1.0, into) : (state == 4.0 ? 1.0 - gSong.calm : 0.0);
+    float shut = 0.35 * smoothstep(0.2, 0.77, gSong.build) * (1.0 - SND_IN_DROP) + 0.62 * (1.0 - exp(-1.2 * climb));
+    float swell = stage;     // what mounted in the build runs out in the drop's first moments
+    float drop = SND_IN_DROP;
 
     gLake = -1.55 + 0.085 * swell + 0.04 * bass;
 

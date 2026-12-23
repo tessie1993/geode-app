@@ -100,7 +100,7 @@ void taleSetup() {
     float bars = SND_SECTION_BARS + clamp(SND_BAR_PHASE, 0.0, 1.0);
     float state = SND_SECTION_STATE;
     gWalk = gBars;
-    gClimb = state > 1.5 && state < 2.5 ? bars : state > 2.5 ? 5.0 * (1.0 - smoothstep(0.0, 0.35, bars)) : 0.0;
+    gClimb = SND_CLIMB;
     gClimb *= smoothstep(0.0, 0.3, gDrive);
     gBud = 1.0 - exp(-0.55 * gClimb);
 }
@@ -113,10 +113,7 @@ void coralSetup() {
     // A new shape every bar and a half, always on the way to the next.
     float n = floor(gWalk / 1.5);
     float go = smoothstep(0.35, 1.0, fract(gWalk / 1.5));
-    float held = 0.0;
-    if (abs(SND_SECTION_STATE - 3.0) < 0.5) {
-        held = smoothstep(0.0, 0.12, bars) * smoothstep(12.0, 5.0, bars);
-    }
+    float held = SND_IN_DROP;
     vec4 a = mix(coralPose(n), coralPose(n + 1.0), go);
     vec3 b = mix(coralPose2(n), coralPose2(n + 1.0), go);
     float bud = gBud;

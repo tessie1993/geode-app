@@ -309,8 +309,7 @@ vec3 duSky(vec3 d) {
  * right in mid bar moves nothing.
  */
 float duClimb() {
-    if (abs(SND_SECTION_STATE - 2.0) > 0.5) return 0.0;
-    return SND_SECTION_BARS + smoothstep(0.0, 0.34, SND_BAR_PHASE);
+    return SND_CLIMB;
 }
 
 /** The eye, carried round the subject: turned by yaw, raised by pitch, drawn in by k, its gaze lifted to `at`. */
@@ -341,18 +340,10 @@ void main() {
     float st = floor(SND_SECTION_STATE + 0.5);
     // Before the build is called it only loosens; then every bar takes it further apart.
     gClimb = duClimb();
-    float build = st == 2.0 ? 0.20 + 0.80 * (1.0 - exp(-0.40 * gClimb)) : 0.22 * m.build * m.build * (3.0 - 2.0 * m.build) * step(st, 1.5);
-    float held = 0.0;
-    float drop = 0.0;
-    float slam = 0.0;
-    if (st == 3.0) {
-        build = 0.9 * (1.0 - smoothstep(0.0, 0.20, x));
-        held = 1.0 - smoothstep(0.0, 0.5, x);
-        drop = smoothstep(0.0, 0.35, x) * (1.0 - 0.5 * smoothstep(8.0, 16.0, x));
-        slam = smoothstep(0.0, 0.2, x) * (1.0 - smoothstep(0.2, 2.5, x));
-    } else if (st > 3.5) {
-        drop = 0.5 * (1.0 - smoothstep(0.0, 1.0, x));
-    }
+    float called = 0.20 * SND_IN_BUILD + 0.80 * (1.0 - exp(-0.40 * gClimb));
+    float build = max(called, 0.22 * m.build * m.build * (3.0 - 2.0 * m.build) * step(st, 1.5));
+    float drop = SND_IN_DROP;
+    float slam = st == 3.0 ? smoothstep(0.0, 0.2, x) * (1.0 - smoothstep(0.2, 2.5, x)) : 0.0;
     gBass = clamp(sndShaped(SND_LOW), 0.0, 1.3) * en;
     float mid = clamp(sndShaped(SND_MIDDLE), 0.0, 1.3);
     gKick = m.kick * en * 2.0 * in0.pulse;
@@ -363,15 +354,15 @@ void main() {
     // ---- the constant, and how far it is driven out ----
     gLoose = clamp(1.5 * max(in0.build - 0.5, 0.0) + build, 0.0, 1.0);
     float solid = clamp(1.0 - 2.0 * in0.build, 0.0, 1.0) * (1.0 - build);
-    float go = 0.17 * gT + 0.09 * SND_NOTE_TIME + 0.70 * gClimb + 3.4 * held;
-    gDusk = 0.85 * (1.0 - exp(-0.30 * gClimb)) + 0.66 * held;
+    float go = 0.17 * gT + 0.09 * SND_NOTE_TIME + 0.70 * gClimb;
+    gDusk = 0.85 * (1.0 - exp(-0.30 * gClimb));
     gC = 0.44 * cos(vec4(0.6, 3.6, 1.7, 1.2) + go * vec4(0.71, 1.13, 0.87, 1.57)) - vec4(0.20, 0.0, 0.0, 0.0);
     gC *= 1.0 - 0.35 * solid + 0.42 * gLoose + 0.05 * gKick;
     gIter = clamp(3.0 + 8.0 * in0.texture + 2.0 * in0.detail + 2.0 * uFractal, 3.0, 11.0);
     gStones = clamp(1.6 + 4.0 * in0.texture + uFractal, 1.0, 5.0);
     gSize = mix(0.66, 1.80, in0.space) * (1.0 + 0.22 * drop + 0.06 * gLoose + 0.05 * gKick);
     gCut = mix(0.42, -0.02, clamp(0.35 * mid + 0.55 * drop + 0.5 * in0.detail, 0.0, 1.0)) + 0.5 * gLoose;
-    gWhirl = 5.6 * (in0.flow - 0.5) + 2.4 * (1.0 - exp(-0.22 * gClimb)) + 1.6 * held + 0.45 * sin(0.31 * gT);
+    gWhirl = 5.6 * (in0.flow - 0.5) + 2.4 * (1.0 - exp(-0.22 * gClimb)) + 0.45 * sin(0.31 * gT);
     gStorey = nebRot(0.12 + 0.14 * sin(0.2 * gT) + 0.9 * (in0.flow - 0.5) + 0.22 * m.snare * en);
     float a1 = 0.23 * gT;
     float a2 = 0.5 * sin(0.17 * gT);
@@ -386,7 +377,7 @@ void main() {
     camAround(growBirths2(uv), 6.4, CAM_SPIN_UNIT, ro, rd);
     // The eye goes round it, now near the sand and now over the dunes. In a build it climbs a step
     // and a turn every bar till it looks down on the cloud; the drop sets it on the ground again, under the giant.
-    gSwing = 0.62 * sin(0.50 * gT + 2.6) + 0.30 * gClimb * exp(-0.05 * gClimb) + 1.2 * held;
+    gSwing = 0.62 * sin(0.50 * gT + 2.6) + 0.30 * gClimb * exp(-0.05 * gClimb);
     float pitch = 0.05 + 0.14 * sin(0.46 * gT + 1.0) + 0.42 * build * (1.0 - drop) - 0.05 * drop;
     float dolly = 1.0 + 0.24 * sin(0.62 * gT) * (1.0 - 0.7 * drop) + 0.04 * drop + build * (0.20 - 0.09 * sin(1.9 * gClimb));
     duCarry(ro, rd, gSwing, pitch, dolly, 0.04 * sin(0.3 * gT) + 0.07 * build * sin(1.6 * gClimb), vec3(0.0, -0.30 + 0.20 * drop, 0.0));

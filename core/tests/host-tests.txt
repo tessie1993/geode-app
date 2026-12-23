@@ -70,6 +70,9 @@ rate_phases_test | stub | core/tests/rate_phases_test.cpp core/viz/params/Params
     core/viz/modulation/Lfo.cpp core/viz/modulation/VisualSafety.cpp |
 # A modulation cable's smoothing step (core/viz/modulation/Slew.hpp): the same value at equal times at 30/60/90/144 fps, tau 0 follows, a huge dt snaps without overshoot.
 slew_test | stub | core/tests/slew_test.cpp |
+# The weight of what the shaders are shown (core/viz/modulation/SoundBody.hpp): a hit pushes over a few frames, swings past and settles, a flow
+# gathers speed and coasts, the same at 30/60/144 fps; triggers, counts and phases stay the engine's own.
+sound_body_test | stub | core/tests/sound_body_test.cpp |
 # The picture clock's wrap (core/viz/clock/TimeBase.hpp): a seam takes away whole periods, none pops mid-phrase.
 time_base_test | stub | core/tests/time_base_test.cpp |
 # The envelope and the beat-timed wave smooth in seconds: equal levels at equal times at 30/60/120 fps, a stage's leftover frame carried on.

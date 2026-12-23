@@ -34,41 +34,36 @@ characters.
 
 ## Screenshots
 
-> **Do not upload these yet.** They show the app before its redesign (#1611). Take the set again
-> once the UI work is done; the capture tests already follow the new screens.
-
 The set is in `fastlane/metadata/android/en-US/images/` (`phoneScreenshots`,
-`sevenInchScreenshots`, `tenInchScreenshots`), captured 2026-12-22 from the free app on an
-emulator by `.github/workflows/store-assets.yml`: Actions › Store assets › Run workflow, once it is
-on main. It runs at the Saver render quality, because High and Balanced time out without a GPU,
-and the app's controls stay over the full-screen visuals. Pictures from a real phone at High would
-look better. Take the set again after any change to the app's look.
+`sevenInchScreenshots`, `tenInchScreenshots`): the redesigned app (#1633) in its default Geode theme, captured
+2026-12-23 from the free app on an emulator by `.github/workflows/store-assets.yml` (Actions › Store assets › Run
+workflow), then saved as JPEG at quality 95. It runs at the Saver render quality, because High and Balanced time out without a
+GPU, so pictures from a real phone at High would look sharper. Take the set again after any change to the app's look, and look at
+every picture: a run can catch a system window or a page that is still loading.
 
-Upload in this order. Play shows the first three most. Captions are optional; if you add them,
+Upload in this order; every set has all eight. Play shows the first three most. Captions are optional; if you add them,
 Play wants them under 20% of the image, with no "best", "new", "free" or "download now".
 
-| File | Sets | Caption | Alt text (140 characters at most) |
-|---|---|---|---|
-| `01-visual-neon-chrome-sea` | all | 3D visuals that move with your music | Glowing neon flower rising over a rippling chrome sea in purple, pink and cyan |
-| `02-styles` | phone, 7-inch | 333 visual styles | Styles list open on the Nebula family, over a drifting green nebula |
-| `04-customize` | all | Shape every look | Customize page with quick knobs, look and shape tabs, over a red mountain landscape |
-| `05-visual-terrain` | all | Fly through 3D scenes | Red mountain ridges under a glowing sun, with the music controls below |
-| `06-player` | phone | A full music player | Music player with a song playing, a seek bar, shuffle and repeat |
-| `07-studio-render` | all | Make music videos (Pro) | Studio page set to render the playing song as a 1080p video |
-| `08-presets` | all | More than 700 presets | Presets list with Save as preset and Import, over a 3D fractal |
+| File | Caption | Alt text (140 characters at most) |
+|---|---|---|
+| `01-visual-neon-chrome-sea` | 3D visuals that move with your music | A coral-like globe over a rippling chrome sea, with lightning across a pink, orange and blue sky |
+| `02-styles` | 333 visual styles | Styles page with pictures of Neon Chrome Sea, Black Hole and more, under the running visual |
+| `03-visual-glass-orb` | Every song looks different | A patterned glass orb with small floating spheres above flower-shaped platforms |
+| `04-customize` | Shape every look | Customize page with quick knobs for shape, motion, colour and depth, and a button to save a preset |
+| `05-visual-terrain` | Fly through 3D scenes | A dream landscape of striped hills and mushroom shapes under a glowing, hollow moon |
+| `06-player` | A full music player | Music player with a crystal play button, a seek line and Auto Director switched on |
+| `07-studio-render` | Make music videos (Pro) | Studio page set to render the playing song as a 1080p video, with shape and size choices |
+| `08-presets` | More than 700 presets | Presets page with Save as preset, Import and presets such as Chill, Punchy and Hypno |
 
-Left out on purpose: Nebula Dust full screen (too dim and blurry small), the Player on tablets
-(half the screen is empty), and Styles on the 10-inch tablet (the emulator timed out).
-
-Every style above is one a free user keeps (your rule of 2026-11-11). Use your own or
+Every style shown running is one a free user keeps (your rule of 2026-11-11); the crown marks Pro. Use your own or
 licence-free music with artwork you may show if you retake any. Clean status bar: full battery and
 signal, no notifications.
 
 | Set | Size | Count | Play's rule |
 |---|---|---|---|
-| Phone | 1080 x 1920 portrait | 7 | 2 to 8; PNG without alpha or JPEG; at least 4 at 1080 px for recommendation slots |
-| 7-inch tablet | 1920 x 1080 | 6 | at least 4; 16:9 or 9:16; sides 1080 to 7680 px |
-| 10-inch tablet | 2560 x 1440 | 5 | same |
+| Phone | 1080 x 1920 portrait | 8 | 2 to 8; PNG without alpha or JPEG; at least 4 at 1080 px for recommendation slots |
+| 7-inch tablet | 1920 x 1080 | 8 | at least 4; 16:9 or 9:16; sides 1080 to 7680 px |
+| 10-inch tablet | 2560 x 1440 | 8 | same |
 
 Without a tablet, `adb shell wm size 1920x1080` (and `wm density`) on the phone gives the tablet
 layouts, as the workflow does; `adb shell wm size reset` afterwards. Tablet sets are not

@@ -183,6 +183,9 @@ internal fun shuffleKnobs(
     context.geodeContainer.notes.show(note)
 }
 
+/** How many knobs are off their centre, as the panel shows it: what counts as a change of the look beside the controls. */
+internal fun turnedKnobs(bank: MacroBankState): Int = bank.knobs.count { abs(it.value) >= KNOB_EPSILON }
+
 private const val NO_KNOB = -1
 private const val LIVE_POLL_MS = 33L
 

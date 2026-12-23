@@ -830,12 +830,7 @@
     <string name="customize_card_collapse">Collapse</string>
     <!-- Customize TalkBack labels (content descriptions, states, click and custom actions), issue #554's audit -->
     <string name="customize_collapse_all">Collapse all</string>
-    <string name="customize_expand_all_in">Expand all groups in %1$s</string>
-    <string name="customize_a11y_previous">Previous tab</string>
-    <string name="customize_a11y_next">Next tab</string>
-    <string name="customize_a11y_previous_named">Previous tab, %1$s</string>
-    <string name="customize_a11y_next_named">Next tab, %1$s</string>
-    <string name="customize_collapse_all_in">Collapse all groups in %1$s</string>
+    <string name="customize_expand_all">Expand all</string>
     <string name="customize_a11y_pro">Pro</string>
     <string name="customize_a11y_unlock_pro">Unlock with Pro</string>
     <string name="customize_a11y_part_of_pro">%1$s, part of Pro</string>
@@ -847,15 +842,7 @@
     <string name="customize_a11y_close_search">Close search</string>
     <string name="customize_a11y_search">Search every control</string>
     <string name="customize_search_nothing">No control matches. Try another word.</string>
-    <string name="customize_a11y_randomize">Randomize %1$s</string>
     <string name="customize_a11y_randomize_all">Randomize every tab</string>
-    <string name="customize_a11y_undo">Undo</string>
-    <string name="customize_a11y_more_options">More options</string>
-    <string name="customize_summary_as_styled">As styled</string>
-    <plurals name="customize_summary_changed">
-        <item quantity="one">%1$d change</item>
-        <item quantity="other">%1$d changes</item>
-    </plurals>
     <string name="transition_built_in">Transition</string>
     <string name="transition_from_library">From the library</string>
     <string name="transition_library">Library</string>
@@ -1108,6 +1095,14 @@
     <string name="customize_reset_everything">Reset everything</string>
     <string name="customize_reset_everything_changed">Reset everything (%1$d changed)</string>
     <string name="customize_save_as_preset">Save as preset</string>
+    <!-- %1$s is a tab's title, in lower case: Shuffle colour. -->
+    <string name="customize_shuffle_tab">Shuffle %1$s</string>
+    <!-- Under the style's name on the visual, while Customize is on: the changes follow the user to every style. -->
+    <plurals name="customize_changes_everywhere">
+        <item quantity="one">%1$d change, on every style</item>
+        <item quantity="other">%1$d changes, on every style</item>
+    </plurals>
+    <string name="customize_director_waits">Auto Director keeps this style while you edit.</string>
     <string name="customize_show_tips">Show tips</string>
     <string name="customize_reset_everything_title">Reset everything?</string>
     <string name="customize_reset_everything_text">Puts all %1$d changed controls back to their defaults, in every category. Undo brings them back, and saved presets are not touched.</string>

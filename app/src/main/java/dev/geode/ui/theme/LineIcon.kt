@@ -57,6 +57,8 @@ enum class LineIcon(
     FOLDER("M3.5 6.5h6l2 2.3h9v10h-17z"),
     DUPLICATE("M8.5 8.5h11v11h-11zM15.5 8.5v-4h-11v11h4"),
     UNDO("M8.7 4.8 4.5 9l4.2 4.2M4.5 9h9.3a5 5 0 0 1 0 10H9.5", mirrored = true),
+    CLOSE("M6 6l12 12M18 6 6 18"),
+    BOOKMARK("M6.5 4h11v16L12 15.8 6.5 20z"),
     CHECK("M5 12.5l4.7 4.7L19 7.5"),
     PLAY("M7 4.5v15l12.5-7.5z", solid = true),
     PAUSE("M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z", solid = true),

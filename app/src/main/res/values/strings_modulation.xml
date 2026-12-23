@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="modulation_title">Modulation</string>
+    <!-- The way in from Customize, Music: the screens it opens keep their own words. -->
+    <string name="modulation_entry_title">Automatic movement</string>
     <string name="modulation_entry_none">Waves and envelopes that move controls</string>
     <plurals name="modulation_entry_count">
         <item quantity="one">%1$d movement set up</item>

@@ -262,7 +262,6 @@ private fun PanelPiece(
             val store = remember { context.geodeContainer.macros }
             val macros by store.state.collectAsStateWithLifecycle()
             MacrosTab(macros, store, viz.sceneId, LocalProLock.current)
-            AddKnobRow(viz.sceneId, LocalProLock.current)
         }
         "@macro_editor" -> {
             val store = remember { context.geodeContainer.macros }

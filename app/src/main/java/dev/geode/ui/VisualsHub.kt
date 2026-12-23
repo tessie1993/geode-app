@@ -4,6 +4,7 @@ package dev.geode.ui
 
 import android.os.SystemClock
 import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -142,15 +143,18 @@ private fun LooksContent(
     val gate by viewModel.gate.collectAsStateWithLifecycle()
     // Every navigation decision lives in VisualsNavState (VisualsNavigation.kt); this only draws.
     val pages = rememberVisualsNavState()
-    // A page asked for from outside (the tour's replay).
+    val customize = rememberCustomizeState()
+    // A page asked for from outside (the tour's replay), as it is without a search over it.
     LaunchedEffect(requestedPage) {
         val page = requestedPage ?: return@LaunchedEffect
+        customize.closeSearch()
         pages.openTab(page)
         onRequestedPageShown()
     }
     // A PiP window shows the visual alone.
     val optionsShown = !fullScreen && !pip
     val customizing = optionsShown && pages.top == VisualsPage.CUSTOMIZE
+    val searching = customizing && customize.searching
     DisposableEffect(customizing) {
         viewModel.setCustomizing(customizing)
         onDispose { viewModel.setCustomizing(false) }
@@ -224,6 +228,7 @@ private fun LooksContent(
     Box(Modifier.fillMaxSize()) {
         LooksLayout(
             optionsShown = optionsShown,
+            band = !searching,
             stage = { side ->
                 Box(stage.fillMaxSize()) {
                     VisualsStage(
@@ -236,13 +241,13 @@ private fun LooksContent(
                         styleStepLabels = styleStepLabels,
                         remote = if (television) StageRemote(stageFocus, optionsFocus, optionsShown, side) else null,
                     )
-                    if (optionsShown) {
+                    if (optionsShown && (side || !searching)) {
                         OnNow(
                             name = sceneDisplayLabel(sceneId),
                             favourite = shelf.isFavourite(sceneId),
                             onFavourite = { context.geodeContainer.styleShelf.toggleFavourite(sceneId) },
                             onFullScreen = nav.onFullScreen,
-                            Modifier.then(
+                            modifier =
                                 if (side) {
                                     Modifier.windowInsetsPadding(
                                         WindowInsets.safeDrawing.only(
@@ -252,7 +257,9 @@ private fun LooksContent(
                                 } else {
                                     Modifier
                                 },
-                            ),
+                            line = {
+                                if (customizing) ChangesOnBand(viewModel) else BandLine(stringResource(R.string.looks_on_now))
+                            },
                         )
                     }
                 }
@@ -268,10 +275,17 @@ private fun LooksContent(
                     selectedTab = pages.selectedTab,
                     onTab = { pages.openTab(VisualsTabs[it]) },
                     families = families.takeIf { pages.top == VisualsPage.STYLES },
-                    onSearch = nav.onOpenSearch,
+                    search =
+                        when {
+                            !customizing -> HeadingSearch(R.string.action_search, onClick = nav.onOpenSearch)
+                            searching -> HeadingSearch(R.string.customize_a11y_close_search, open = true, customize::closeSearch)
+                            else -> HeadingSearch(R.string.customize_a11y_search, onClick = customize::openSearch)
+                        },
                     onRandomLook = randomLook,
                     menu = {
                         LooksMenu(
+                            // The controls' own lines lead while they are what is on screen.
+                            lead = { pick -> if (customizing) CustomizeMenuLines(viewModel, customize, sceneId, pick) },
                             onRandomStyle = { families.randomStyle(gate, sceneId)?.let(choose) },
                             onRandomFamily = { families.randomFamily(gate, sceneId)?.let(choose) },
                             onVisualSettings = { pages.openTab(VisualsPage.SETTINGS) },
@@ -301,7 +315,7 @@ private fun LooksContent(
                                     VisualsPage.STYLES -> StylesTab(viewModel, families)
                                     VisualsPage.CUSTOMIZE ->
                                         CompositionLocalProvider(LocalOptionsVisible provides !macros) {
-                                            CustomizePanel(viewModel, visualizerView)
+                                            CustomizePanel(viewModel, visualizerView, customize)
                                         }
                                     VisualsPage.PRESETS -> PresetsTab(viewModel, visualizerView)
                                     VisualsPage.SETTINGS -> VisualsSettingsPage(viewModel)
@@ -348,8 +362,10 @@ private fun LooksContent(
                 macros = false
                 nav.onShowOptions()
                 pages.openTab(VisualsPage.CUSTOMIZE)
-                // Customize on Quick knobs, its editor open: the groups start collapsed, and this asked for the editor.
+                // Customize on Quick knobs, its editor open: groups start folded, and this asked for the editor.
                 context.geodeContainer.customizeGroups.run {
+                    customize.closeSearch()
+                    customize.modulation.close()
                     selectTab(CustomizeCategory.QUICK_KNOBS.name)
                     expand("${CustomizeCategory.QUICK_KNOBS.name}/knob_editor")
                 }
@@ -424,9 +440,16 @@ private fun LooksFullScreen(
     )
 }
 
+/** What the heading's magnifier does on this page, and what it is called; [open] shows the × that closes the search. */
+internal class HeadingSearch(
+    @param:StringRes val label: Int,
+    val open: Boolean = false,
+    val onClick: () -> Unit,
+)
+
 /**
  * The top of Looks: its name with undo, search, a random look and [menu], its pages, and on Styles the families. Undo
- * is here and not only in Customize, so a random look or a preset is taken back from the page it was picked on.
+ * is here and not in Customize, so a random look or a preset is taken back from the page it was picked on.
  */
 @Composable
 internal fun LooksHeader(
@@ -436,7 +459,7 @@ internal fun LooksHeader(
     selectedTab: Int,
     onTab: (Int) -> Unit,
     families: StyleFamilies?,
-    onSearch: () -> Unit,
+    search: HeadingSearch,
     onRandomLook: () -> Unit,
     menu: @Composable () -> Unit,
     undo: @Composable () -> Unit = { UndoLookButton() },
@@ -444,7 +467,7 @@ internal fun LooksHeader(
     Column {
         ScreenHeading(title, onBack = onBack) {
             if (onBack == null) undo()
-            LineIconButton(LineIcon.SEARCH, stringResource(R.string.action_search), onSearch)
+            LineIconButton(if (search.open) LineIcon.CLOSE else LineIcon.SEARCH, stringResource(search.label), search.onClick)
             LineIconButton(LineIcon.DICE, stringResource(R.string.player_random_look), onRandomLook)
             menu()
         }
@@ -471,13 +494,14 @@ internal fun UndoLookButton() {
     LineIconButton(LineIcon.UNDO, stringResource(R.string.action_undo), visualsViewModel::undoParams, enabled = history.canUndo)
 }
 
-/** Everything Looks can do that is not on it. */
+/** Everything Looks can do that is not on it, after the lines the page adds ([lead]). */
 @Composable
 private fun LooksMenu(
     onRandomStyle: () -> Unit,
     onRandomFamily: () -> Unit,
     onVisualSettings: () -> Unit,
     onOpenSettings: () -> Unit,
+    lead: @Composable (pick: (() -> Unit) -> Unit) -> Unit = {},
 ) {
     var open by remember { mutableStateOf(false) }
     val display = rememberConnectedDisplayControl()
@@ -490,6 +514,7 @@ private fun LooksMenu(
         Box {
             LineIconButton(LineIcon.MORE, stringResource(R.string.action_more), { open = true })
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                lead(pick)
                 MenuLine(Icons.Filled.Tune, stringResource(R.string.visuals_qs_title)) { pick(onVisualSettings) }
                 MenuLine(LineIcon.SHUFFLE.vector, stringResource(R.string.styles_random)) { pick(onRandomStyle) }
                 MenuLine(LineIcon.SHUFFLE.vector, stringResource(R.string.styles_random_family)) { pick(onRandomFamily) }

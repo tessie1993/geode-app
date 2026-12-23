@@ -224,13 +224,15 @@ class UiTourTest {
             tour.state().summary()
         }
         for ((tab, groups) in CUSTOMIZE_TABS) {
-            tour.step("customize", "tab-${slug(tab)}", "the $tab tab, every group collapsed") { tour.tap(tab) }
+            tour.step("customize", "tab-${slug(tab)}", "the $tab tab, its Basics open and its groups folded") { tour.tap(tab) }
             for (group in groups) {
                 tour.step("customize", "${slug(tab)}-${slug(group)}", "$tab › $group opens and stays open") { tour.tap(group) }
                 tour.pages("customize", "${slug(tab)}-${slug(group)}-body", pages = 2)
             }
+            if (groups.isEmpty()) continue
             tour.step("customize", "${slug(tab)}-collapse-all", "Collapse all closes $tab's groups") {
-                tour.tap("Collapse all groups in $tab")
+                tour.tap(MORE)
+                tour.tap(COLLAPSE_ALL)
             }
         }
     }
@@ -398,7 +400,6 @@ class UiTourTest {
         tour.tapIfPresent(UiTour.PAYWALL_CLOSE)
         tour.step("customize-free", "free-group", "Quick knobs' Basics, free") {
             tour.tap(QUICK_KNOBS)
-            tour.tap(BASICS)
         }
         tour.back()
     }
@@ -666,7 +667,7 @@ class UiTourTest {
         const val SAVE_LOOK = "Save look"
         const val QUICK_KNOBS = "Quick knobs"
         const val COLOUR = "Colour"
-        const val BASICS = "Basics"
+        const val COLLAPSE_ALL = "Collapse all"
         const val YOUR_COLOURS = "Your colours"
         const val LOCKED_COLOURS = "Your colours, part of Pro"
         const val TOUR_NEXT = "Next"
@@ -718,21 +719,21 @@ class UiTourTest {
         val RENDER_OPTIONS_THAT_OPEN = setOf("Made for", "Loop")
 
         /**
-         * Customize's category tabs in order, each with the groups the walk opens: the native map's
-         * sections (core/viz/CustomizeMap) by their native titles (`sectionTitle`). Style extras is
-         * left out: it shows only on a style with an engine of its own.
+         * Customize's category tabs in order, each with the folded groups the walk opens under its open Basics: the
+         * native map's sections (core/viz/panel/CustomizeMap) by their native titles. Style extras is left out: it
+         * shows only on a style with an engine of its own.
          */
         val CUSTOMIZE_TABS =
             linkedMapOf(
-                QUICK_KNOBS to listOf(BASICS, "Make your own knobs"),
-                COLOUR to listOf(BASICS, YOUR_COLOURS),
-                "Music" to listOf(BASICS, "Bass, mids & highs", "What follows the music"),
-                "Shape" to listOf(BASICS, "Form"),
-                "Motion" to listOf(BASICS),
-                "Effects" to listOf(BASICS, "Transition detail"),
-                "Camera" to listOf(BASICS),
-                "Dive" to listOf(BASICS),
-                "Liquid" to listOf(BASICS),
+                QUICK_KNOBS to listOf("Make your own knobs"),
+                COLOUR to listOf(YOUR_COLOURS),
+                "Music" to listOf("Bass, mids & highs", "What follows the music"),
+                "Shape" to listOf("Form"),
+                "Motion" to emptyList(),
+                "Effects" to listOf("Transition detail"),
+                "Camera" to emptyList(),
+                "Dive" to emptyList(),
+                "Liquid" to emptyList(),
                 "Expert" to listOf("Second style on top"),
             )
 

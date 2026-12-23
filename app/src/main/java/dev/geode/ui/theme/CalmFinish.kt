@@ -29,7 +29,13 @@ internal object CalmFinish : Finish {
     ): Drawing {
         val cs = palette.cs
         val face = if (lit) palette.accent.copy(alpha = 0.13f) else Color.Transparent
-        val soft = raised(outline, SolidColor(if (lit) cs.surfaceContainerHigh else cs.surfaceContainerHighest), Color.White.copy(alpha = 0.07f), Color.Transparent)
+        val soft =
+            raised(
+                outline,
+                SolidColor(if (lit) cs.surfaceContainerHigh else cs.surfaceContainerHighest),
+                Color.White.copy(alpha = 0.07f),
+                Color.Transparent,
+            )
         return {
             soft()
             drawOutline(outline, face)

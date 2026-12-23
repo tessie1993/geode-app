@@ -451,7 +451,7 @@ private fun TransportRow(
             LineIcon.PREVIOUS,
             stringResource(R.string.action_previous),
             actions.onPrevious,
-            Modifier.size(SKIP).roundDial(),
+            Modifier.size(SKIP).alpha(if (state.canPrevious) 1f else SKIP_OFF).roundDial(),
             tint = LocalSkin.current.finish.dialInk(palette(), main = false),
             iconSize = 28.dp,
             enabled = state.canPrevious,
@@ -461,7 +461,7 @@ private fun TransportRow(
             LineIcon.NEXT,
             stringResource(R.string.action_next),
             actions.onNext,
-            Modifier.size(SKIP).roundDial(),
+            Modifier.size(SKIP).alpha(if (state.canNext) 1f else SKIP_OFF).roundDial(),
             tint = LocalSkin.current.finish.dialInk(palette(), main = false),
             iconSize = 28.dp,
             enabled = state.canNext,
@@ -646,6 +646,9 @@ private val TRAY_MIN = 400.dp
 private val TRAY_MAX = 520.dp
 private val PLAY = 76.dp
 private val SKIP = 54.dp
+
+/** The dial of a skip there is no song for; its sign is dimmed on its own too. */
+private const val SKIP_OFF = 0.6f
 private val KEY = 54.dp
 private val FOOT_SHADE = Brush.verticalGradient(listOf(Color.Transparent, OverVisualDark.copy(alpha = 0.72f)))
 

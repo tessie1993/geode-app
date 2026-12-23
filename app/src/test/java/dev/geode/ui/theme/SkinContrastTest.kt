@@ -62,12 +62,16 @@ class SkinContrastTest {
             val skin = Skin.of(theme)
             (if (skin.accent == null) VISUALS else listOf(skin.accent)).forEach { source ->
                 listOf(0.5f, 1f, 1.5f).forEach { intensity ->
-                    body("$theme from $source at $intensity", geodeColorScheme(accentIntensity = intensity, accentSource = source, skin = skin))
+                    body(
+                        "$theme from $source at $intensity",
+                        geodeColorScheme(accentIntensity = intensity, accentSource = source, skin = skin),
+                    )
                 }
             }
         }
 
-    private fun ColorScheme.steps() = listOf(background, surface, surfaceContainerLowest, surfaceContainerLow, surfaceContainer, surfaceContainerHigh)
+    private fun ColorScheme.steps() =
+        listOf(background, surface, surfaceContainerLowest, surfaceContainerLow, surfaceContainer, surfaceContainerHigh)
 
     private fun check(
         what: String,
@@ -81,6 +85,7 @@ class SkinContrastTest {
 
     private companion object {
         /** A visual of every hue, one with hardly any, and black and white. */
-        val VISUALS = (0 until 360 step 20).map { Color.hsl(it.toFloat(), 0.9f, 0.6f) } + listOf(Color(0xFF5C5A58), Color.Black, Color.White)
+        val VISUALS =
+            (0 until 360 step 20).map { Color.hsl(it.toFloat(), 0.9f, 0.6f) } + listOf(Color(0xFF5C5A58), Color.Black, Color.White)
     }
 }

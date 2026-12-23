@@ -28,7 +28,7 @@ The GameActivity rebuild must preserve product behavior and process-wide ownersh
 | Widget and Quick Settings tile | Glance widget metadata/artwork/progress/actions; tile controls playback or launches app. | SessionToken/MediaController, service pending intents, lock-screen state. |
 | Deep links, opened audio, voice search | Preset/template confirmation, content URI validation/grant checks, one-shot intent consumption. Voice search is not an Activity intent (the manifest has no `MEDIA_PLAY_FROM_SEARCH` filter): “play X” reaches `PlaybackService`'s media session (`VoiceSearch`). | `onCreate` vs `onNewIntent`, singleTask, URI grants, navigation. |
 | Pro, billing, paywall | Free/Trial/Pro entitlement, signed purchase cache, one-hour trial, feature gates, purchase/restore/pending flows. | Foreground Activity for billing UI, persistent entitlement/paywall state. |
-| Themes, motion, accessibility | Always-dark Crystal/Material theme, visual accent, reduced motion, font scale, TalkBack semantics, contrast, TV focus. | Compose CompositionLocals, system settings, edge-to-edge, semantics. |
+| Themes, motion, accessibility | Six always-dark themes (Settings › Appearance; Geode is the default), visual accent in the two that take it, reduced motion, font scale, TalkBack semantics, contrast, TV focus. | Compose CompositionLocals, system settings, edge-to-edge, semantics. |
 | Wallpaper/dream | No current `WallpaperService` or `DreamService`; only retired preference cleanup. The store listing does not mention either. | Not implemented; requires separate feature/surface design. |
 
 ## Non-negotiable preservation scenarios

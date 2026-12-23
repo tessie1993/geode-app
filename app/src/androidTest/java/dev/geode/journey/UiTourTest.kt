@@ -186,14 +186,11 @@ class UiTourTest {
             played
         }
         tour.pages("player", "playing-scroll", pages = 3)
-        tour.step("player", "queue-sheet", "the queue sheet") {
-            if (!tour.tapIfPresent(OPEN_QUEUE)) tour.tap(UP_NEXT)
-            null
-        }
+        tour.step("player", "up-next", "the page of what plays next") { tour.tap(UP_NEXT) }
         tour.step("player", "queue-save-dialog", "the save-as-playlist dialog") { tour.tap(SAVE_AS_PLAYLIST) }
         tour.back()
         tour.back()
-        tour.shot("player", "queue-closed")
+        tour.shot("player", "up-next-left")
     }
 
     /** Looks as a free user: full screen and back, every page, the overlays and back's order. */
@@ -657,7 +654,6 @@ class UiTourTest {
         const val MORE_OPTIONS = "More options"
         const val ALLOW_MUSIC = "Allow music access"
         const val SEARCH = "Search"
-        const val OPEN_QUEUE = "Open queue"
         const val UP_NEXT = "Up next"
         const val SAVE_AS_PLAYLIST = "Save as playlist"
         const val STYLES = "Styles"

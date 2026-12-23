@@ -35,7 +35,7 @@ out vec4 fragColor;
 //   hats      sparks in the finest threads
 //   notes     move the colours along the generations
 //   build     bar by bar a second ring, linked through the first, lights up and one more generation is born
-//   drop      forty-eight mirrors close: the cage becomes a jewel of threads
+//   drop      forty-eight mirrors close from the rim inward, like an iris: the cage becomes a jewel of threads
 //   section   another constant, another key of colour
 //
 // ---- the six knobs ----------------------------------------------------------
@@ -161,14 +161,18 @@ void main() {
     float hat = sndShaped(clamp(SND_HAT_ENV, 0.0, 1.0)) * live;
     float bass = clamp(sndLevel(SND_BASS_ATT), 0.0, 1.3);
     float mids = clamp(sndLevel(SND_MID_ATT), 0.0, 1.3);
-    float drop = SND_IN_DROP;
+    // The mirrors close like an iris, from the rim of the picture inward: outside its edge the cage stands complete,
+    // inside it the old threads burn on until they are covered. No ray ever sees a half-closed one but at the edge.
+    float glide = SND_IN_DROP;
+    float iris = length(uv) * (1.0 + 0.07 * cos(6.0 * atan(uv.y, uv.x))) - 1.09 * length(vec2(uResolution.x / uResolution.y, 1.0)) * (1.0 - 1.42 * glide);
+    float drop = smoothstep(-0.035, 0.035, iris) * smoothstep(0.0, 0.02, glide);
     float climb = SND_CLIMB;
     float build = climb / sqrt(climb * climb + 6.0);
     float bar = SND_BAR_COUNT + smoothstep(0.0, 1.0, SND_BAR_PHASE);
     float sect = SND_SECTION_GLIDE;
     gT = uSoundTimeSped.x * 0.6 + uSoundTimeSped.y * 0.5;
 
-    float a = 0.23 * gT + 1.3 * sect + 0.18 * climb;
+    float a = 0.23 * gT + 1.3 * sect + 0.18 * climb * (1.0 - drop);
     gC = vec4(-0.16 + 0.24 * sin(a), 0.40 * sin(0.7 * a + 1.0), 0.36 * cos(0.6 * a), 0.12 * sin(0.9 * a));
     gC = mix(gC, vec4(-0.42, 0.20 * sin(a), 0.26, 0.05), drop);
     gSlice = 0.22 * sin(0.31 * gT) + 0.025 * (mids - 0.5);
@@ -178,7 +182,7 @@ void main() {
     mat2 r1 = bgRot(tw);
     mat2 r2 = bgRot(0.6 * cos(0.16 * gT));
     gTurn = mat3(1.0, 0.0, 0.0, 0.0, r1[0][0], r1[0][1], 0.0, r1[1][0], r1[1][1]) * mat3(r2[0][0], 0.0, r2[0][1], 0.0, 1.0, 0.0, r2[1][0], 0.0, r2[1][1]);
-    float tp = 0.23 * gT + 0.5 * climb;
+    float tp = 0.23 * gT + 0.5 * climb * (1.0 - drop);
     gPlane = normalize(vec4(0.0, cos(tp), sin(tp), 0.35 * sin(0.7 * tp)));
     gPlane2 = normalize(vec4(sin(0.8 * tp), -sin(tp), cos(tp), 0.2));
     gSecond = max(clamp(climb * 0.6, 0.0, 1.0), drop) * 0.9 + 0.25 + clamp(uSpawn, 0.0, 1.0);
@@ -208,7 +212,7 @@ void main() {
     float dist = 1.55 + 0.25 * sin(bar * 0.6) + 1.0 * drop - 1.2 * (k5 - 0.5);
     float yaw = 0.21 * gT;
     float tip = 0.35 * sin(bar * 0.7);
-    float roll = 0.75 + 0.45 * climb + 0.95 * sin(bar * 0.45 + 0.9);
+    float roll = 0.75 + 0.30 * climb * (1.0 - drop) + 0.95 * sin(bar * 0.45 + 0.9);
     vec3 fwd = -vec3(sin(yaw) * cos(tip), sin(tip), cos(yaw) * cos(tip));
     gView = bulbFrame(fwd, vec3(sin(roll), cos(roll), 0.0));
     gFacet = max(drop, 0.0);
@@ -254,6 +258,7 @@ void main() {
     dust += deep.rgb * 0.0085;
     dust *= 1.0 - 0.55 * smoothstep(0.35, 0.9, gas);
     col += dust;
+    col += bgInk(0.12 + 0.15 * length(uv)) * 3.2 * glide * (1.0 - glide) * (exp(-55.0 * abs(iris)) + 0.35 * exp(-9.0 * abs(iris)));
     float top = max(max(col.r, col.g), col.b);
     col = mix(vec3(dot(col, vec3(0.3, 0.6, 0.1))), col, 1.15);
     col = max(col, 0.0) / (1.0 + 0.42 * top);

@@ -1,7 +1,10 @@
 package dev.geode.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -9,6 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -18,14 +23,12 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import dev.geode.pro.ProFeature
 import dev.geode.ui.pro.COMPARE_ROWS
 import dev.geode.ui.pro.CompareRowView
 import dev.geode.ui.theme.geodeColorScheme
 import dev.geode.ui.theme.geodeTypography
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -97,14 +100,20 @@ class FitsTheWindowTest {
     @Test
     @Config(qualifiers = UPRIGHT)
     fun theOfferBreaksNoWordWithLargeText() {
-        val row = COMPARE_ROWS.single { ProFeature.ADVANCED_CUSTOMIZATION in it.features }
-        show(fontScale = 1.5f) { Box(Modifier.width(OFFER_WIDTH)) { CompareRowView(row, highlighted = false) } }
-        val cell = compose.onNodeWithText("Every control", substring = true, useUnmergedTree = true).layout()
-        val words = cell.layoutInput.text.text
-        for (line in 1 until cell.lineCount) {
-            val at = cell.getLineStart(line)
-            assertTrue("\"$words\" breaks at $at", words[at - 1].isWhitespace())
+        // The counted rows ask the native engine for their numbers; those are the shortest cells.
+        val rows = COMPARE_ROWS.filter { it.freeCount == null && it.proCount == null }
+        show(fontScale = 1.5f) {
+            Column(Modifier.width(OFFER_WIDTH).verticalScroll(rememberScrollState())) {
+                for (row in rows) CompareRowView(row, highlighted = false)
+            }
         }
+        val isText = SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)
+        val cells = compose.onAllNodes(isText, useUnmergedTree = true)
+        val broken =
+            List(cells.fetchSemanticsNodes().size) { cells[it].layout() }.filter { cell ->
+                (1 until cell.lineCount).any { !cell.layoutInput.text[cell.getLineStart(it) - 1].isWhitespace() }
+            }
+        assertEquals(emptyList<String>(), broken.map { it.layoutInput.text.text })
     }
 
     private companion object {

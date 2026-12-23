@@ -21,6 +21,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
@@ -354,8 +355,15 @@ class UiTour(
      * the middle, where a swipe up opens full screen, and the page on the right.
      */
     fun scrollDown() {
-        val x = if (window.width > window.height) 0.85f else 0.5f
-        UiTourTouch.swipe(at(x, SCROLL_FROM), at(x, SCROLL_TO))
+        val onItsSide = window.width > window.height
+        // On its side a page scrolls at the right. A sheet or dialog lies in the middle, its buttons at the foot:
+        // a swipe beside it closes it, and one on the buttons moves nothing.
+        if (onItsSide && compose.onAllNodes(isRoot()).fetchSemanticsNodes().size > 1) {
+            UiTourTouch.swipe(at(0.5f, SHEET_SCROLL_FROM), at(0.5f, SHEET_SCROLL_TO))
+        } else {
+            val x = if (onItsSide) 0.85f else 0.5f
+            UiTourTouch.swipe(at(x, SCROLL_FROM), at(x, SCROLL_TO))
+        }
     }
 
     /**
@@ -640,6 +648,8 @@ class UiTour(
         private const val FINGERPRINT_NODES = 40
         private const val SCROLL_FROM = 0.72f
         private const val SCROLL_TO = 0.40f
+        private const val SHEET_SCROLL_FROM = 0.62f
+        private const val SHEET_SCROLL_TO = 0.30f
     }
 }
 

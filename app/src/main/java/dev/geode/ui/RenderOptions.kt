@@ -4,9 +4,12 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,6 +28,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -43,7 +48,10 @@ import dev.geode.ui.theme.GeodeSpacing
 import dev.geode.ui.theme.LineIcon
 import dev.geode.ui.theme.LineIconArt
 
-/** The top of Studio › Render: the style the video will show, and play for hearing what goes with it. */
+/**
+ * The top of Studio › Render: the style the video will show, and play for hearing what goes with it. On a wide screen
+ * the picture stands at a size it is sharp at, over a soft copy of itself, instead of being stretched from side to side.
+ */
 @Composable
 internal fun RenderPreview(
     sceneId: String,
@@ -52,8 +60,13 @@ internal fun RenderPreview(
     onPlayPause: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier.fillMaxWidth().height(PREVIEW_HEIGHT), contentAlignment = Alignment.Center) {
-        StylePicture(sceneId, Modifier.fillMaxSize())
+    BoxWithConstraints(modifier.fillMaxWidth().height(PREVIEW_HEIGHT).clipToBounds(), contentAlignment = Alignment.Center) {
+        val wide = maxWidth > PREVIEW_STRETCH_MAX
+        StylePicture(sceneId, Modifier.fillMaxSize().then(if (wide) Modifier.blur(PREVIEW_BLUR) else Modifier))
+        if (wide) {
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = PREVIEW_DIM)))
+            StylePicture(sceneId, Modifier.fillMaxHeight().aspectRatio(1f))
+        }
         if (canPlay) {
             LineIconButton(
                 if (playing) LineIcon.PAUSE else LineIcon.PLAY,
@@ -221,5 +234,10 @@ internal fun FoldRow(
 }
 
 private val PREVIEW_HEIGHT = 220.dp
+
+/** The widest a style's picture (288 px a side) is stretched: a phone held upright. */
+private val PREVIEW_STRETCH_MAX = 480.dp
+private val PREVIEW_BLUR = 24.dp
+private const val PREVIEW_DIM = 0.45f
 private val PREVIEW_BUTTON = 64.dp
 private val SOURCE_ROW = 72.dp

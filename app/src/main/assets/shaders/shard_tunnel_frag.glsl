@@ -121,7 +121,7 @@ float tuMap(vec3 p) {
     p.xy += sway(p.z);
     float swell = gRingOn * exp(-0.35 * (p.z - gRingAt) * (p.z - gRingAt));
     vec3 q = vec3(p.xy, p.z + gAlong);
-    float phase = gPh0, scale = 1.0, best = 1e3, cap = -1e3;
+    float phase = gPh0, scale = 1.0, best = 1e3, cap = -1e3, plain = 0.0, smooth_ = 1e3;
     gKind = 0.0;
     gStone = 0.0;
     gTie = 0.0;
@@ -171,6 +171,8 @@ float tuMap(vec3 p) {
         }
         if (l > 0) {
             float d = max((body + (l == 1 ? gGap - 0.02 * swell : 0.02)) * scale, cap);
+            // A chain too fine to see is drawn smooth.
+            if (l == 2) { d = mix(d, max(smooth_, cap), plain); bary = mix(bary, vec4(0.3), plain); }
             if (d < best) { best = d; gKind = float(l); gBary = bary; gStone = stone; }
         }
         if (l == 2) break;
@@ -180,11 +182,12 @@ float tuMap(vec3 p) {
         cap = max(cap, (abs(next.z - 0.5 * len) - 0.5 * len) * scale);
         float seen = 0.5 * wide * scale / (gPx * near_ + 1e-4);
         if (l == 0 && room > 0.55) return min(best, min(room, 0.8 * h));
-        if (l == 1 && (room > 0.12 || seen < 4.0)) {
+        if (l == 1 && (room > 0.12 || seen < 6.0)) {
             float d = max(room + 0.25 * wide * scale, cap);
             if (d < best) { best = d; gKind = 2.0; gBary = vec4(0.3); gStone = floor(next.z * 9.0); }
             break;
         }
+        if (l == 1) { plain = smoothstep(14.0, 6.0, seen); smooth_ = room + 0.25 * wide * scale; }
         scale *= wide;
         q = next / wide;
         phase = l == 0 ? gSpinAt * (mod(which, 2.0) < 0.5 ? 1.0 : -1.0) + which : 1.7 * which;

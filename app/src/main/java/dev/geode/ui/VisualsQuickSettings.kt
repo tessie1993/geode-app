@@ -66,7 +66,6 @@ import dev.geode.R
 import dev.geode.data.AutoDirectorStore
 import dev.geode.data.AutoVisualsPrefsStore
 import dev.geode.data.GeneralSettings
-import dev.geode.data.SongPlan
 import dev.geode.data.VizUiState
 import dev.geode.engine.bridge.DirectorNative
 import dev.geode.geodeContainer
@@ -78,7 +77,7 @@ import dev.geode.ui.theme.StoneIconArt
 import kotlin.math.roundToInt
 
 /**
- * Looks › Visual settings: a page of the panel under the visual, opened from the screen's ⋮. It holds the settings a listener
+ * Looks › Auto & screen settings: a page of the panel under the visual, opened from the screen's ⋮. It holds the settings a listener
  * reaches for while watching, split from Customize by kind: what changes the look by itself (the Auto Director,
  * the style timer and what it steps through, the visual playlist), how long
  * the full-screen controls stay, and "Show on a computer" (the Cast stream to a browser, `ui/cast/ComputerLinkRow`).
@@ -232,7 +231,8 @@ internal fun StyleTimerRows(viewModel: PlayerViewModel) {
 
 /**
  * The Auto Director's switch ([AutoDirectorStore]), named and explained in one line so it reads as what
- * it is, and how far it reaches while it is on. Its only homes are here and Settings › Visual playback.
+ * it is, with what it is doing now ([directorStatus]) and how far it reaches while it is on. Its only homes are here
+ * and Settings › Visual playback.
  */
 @Composable
 internal fun AutoDirectorRows() {
@@ -247,31 +247,11 @@ internal fun AutoDirectorRows() {
         description = stringResource(R.string.visuals_qs_auto_about),
     )
     if (directorOn) {
-        SongPlanLine()
+        val status by rememberDirectorStatus(geodeViewModel())
+        SettingsHint(directorStatusFull(status))
         ReachRow(reach, director::setReach)
         DirectorTuningRows(director)
     }
-}
-
-/** Whether the track playing has been analysed: the director works from an analysed song only. */
-@Composable
-private fun SongPlanLine() {
-    val context = LocalContext.current
-    val analyser = remember { context.geodeContainer.songAnalyser }
-    val plan by analyser.plan.collectAsStateWithLifecycle()
-    val text =
-        when (val p = plan) {
-            SongPlan.None -> stringResource(R.string.visuals_qs_song_none)
-            is SongPlan.Analysing ->
-                if (p.progress > 0f) {
-                    stringResource(R.string.visuals_qs_song_analysing_percent, (p.progress * PERCENT).toInt())
-                } else {
-                    stringResource(R.string.visuals_qs_song_analysing)
-                }
-            is SongPlan.Ready -> pluralStringResource(R.plurals.visuals_qs_song_ready, p.sections, p.sections)
-            SongPlan.Unavailable -> stringResource(R.string.visuals_qs_song_unavailable)
-        }
-    SettingsHint(text)
 }
 
 /**
@@ -328,7 +308,6 @@ private fun DirectorTuningRow(
 private const val TUNING_MIN = 0
 private const val TUNING_MAX = 1
 private const val TUNING_SWITCH = 3
-private const val PERCENT = 100
 
 /** The timer's source as the rows show it, and the user's own pick while the timer is off. */
 private class TimerSourceState(
@@ -492,7 +471,7 @@ private fun ReachRow(
     }
 }
 
-/** "Steps through": Random or the visual playlist, one row whose value opens the choice. */
+/** "Next style from": Random or the visual playlist, one row whose value opens the choice. */
 @Composable
 private fun SourceRow(
     source: TimerSource,
@@ -580,6 +559,9 @@ private fun PlaylistRow(
             } else {
                 pluralStringResource(R.plurals.visuals_qs_playlist_count, count, count)
             },
+            // Half the row: the empty playlist says how it is filled, and wraps.
+            Modifier.weight(1f),
+            textAlign = TextAlign.End,
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

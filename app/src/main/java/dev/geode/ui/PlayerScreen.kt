@@ -93,7 +93,8 @@ internal fun PlayerScreen(
     val record by studio.recordState.collectAsStateWithLifecycle()
     val visuals: VisualsViewModel = geodeViewModel()
     val director = remember(context) { context.geodeContainer.autoDirector }
-    val directing by director.enabled.collectAsStateWithLifecycle()
+    // Read only by its tile, so an analysis counting up recomposes nothing else.
+    val directorStatus = rememberDirectorStatus(viewModel)
     // Derived: only a change of scene recomposes, not every parameter tick.
     val sceneId by remember { derivedStateOf { viz.value.sceneId } }
     // The whole queue: reorder, remove, save as a playlist.
@@ -109,7 +110,6 @@ internal fun PlayerScreen(
             showLoop = showAbLoop,
             showTimeLeft = showTimeLeft,
             recording = record.recording,
-            directing = directing,
             shape = rememberSongOutline(state.trackUri.takeUnless { external.active }),
         )
     val basicsOnly = { !viewModel.gate.value.allows(ProFeature.ADVANCED_CUSTOMIZATION) }
@@ -140,6 +140,7 @@ internal fun PlayerScreen(
             positionMs = { position.value },
             actions = actions,
             stage = stage,
+            director = { directorStatus.value },
             // Beside each other where both get a usable half: a tablet, a phone on its side.
             wide = maxWidth > maxHeight && maxWidth >= WIDE_MIN_WIDTH,
             corner = {

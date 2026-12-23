@@ -100,7 +100,6 @@ internal data class PlayerFaceState(
     val canLoop: Boolean = false,
     val showTimeLeft: Boolean = false,
     val recording: Boolean = false,
-    val directing: Boolean = false,
     val shape: SongOutline? = null,
 )
 
@@ -130,7 +129,8 @@ internal class PlayerFaceActions(
  * In one column everything under the title keeps its size and the visual takes what is left, never less than
  * [MIN_STAGE]; a window too short for both scrolls. [wide] puts the visual beside the controls instead (a tablet, a
  * phone on its side). [corner] is the button at the visual's top start, [menu] the one at its top end, and [notice]
- * what the state needs said or offered between the title and the wave.
+ * what the state needs said or offered between the title and the wave. [director] is what the Auto Director is doing,
+ * read only by its tile.
  */
 @Composable
 internal fun PlayerFace(
@@ -139,13 +139,14 @@ internal fun PlayerFace(
     actions: PlayerFaceActions,
     stage: Modifier,
     modifier: Modifier = Modifier,
+    director: () -> DirectorStatus = { DirectorStatus.Off },
     wide: Boolean = false,
     corner: @Composable () -> Unit = {},
     menu: @Composable () -> Unit = {},
     notice: (@Composable () -> Unit)? = null,
 ) {
     val controls: @Composable (Modifier) -> Unit = { width ->
-        PlayerControls(state, positionMs, actions, width)
+        PlayerControls(state, positionMs, director, actions, width)
     }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val pane = maxHeight
@@ -342,6 +343,7 @@ private fun TitleRow(
 private fun PlayerControls(
     state: PlayerFaceState,
     positionMs: () -> Long,
+    director: () -> DirectorStatus,
     actions: PlayerFaceActions,
     modifier: Modifier = Modifier,
 ) {
@@ -358,7 +360,7 @@ private fun PlayerControls(
         )
         ClockRow(state, positionMs, actions.onLoop)
         TransportRow(state, actions)
-        ActionRow(state, actions)
+        ActionRow(state, director, actions)
     }
 }
 
@@ -520,6 +522,7 @@ private fun PlayButton(
 @Composable
 private fun ActionRow(
     state: PlayerFaceState,
+    director: () -> DirectorStatus,
     actions: PlayerFaceActions,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -533,7 +536,7 @@ private fun ActionRow(
         ActionTile(stringResource(if (state.recording) R.string.player_stop else R.string.player_record), actions.onRecord) {
             RecordMark(state.recording)
         }
-        DirectorTile(state.directing, actions.onDirector)
+        DirectorTile(director, actions.onDirector)
     }
 }
 
@@ -555,12 +558,18 @@ private fun RowScope.ActionTile(
     )
 }
 
-/** The Auto Director as a switch of its own: the app's brightest idea is one tap from the song. */
+/**
+ * The Auto Director as a switch of its own: the app's brightest idea is one tap from the song. Under its name it says
+ * what it is doing, and the switch is dimmed while it is on and cannot act; it still turns, being the user's to turn.
+ * Two lines are always kept for the status, so a word that changes mid-song never moves the visual above.
+ */
 @Composable
 private fun RowScope.DirectorTile(
-    on: Boolean,
+    director: () -> DirectorStatus,
     onToggle: (Boolean) -> Unit,
 ) {
+    val status = director()
+    val on = status != DirectorStatus.Off
     val cs = MaterialTheme.colorScheme
     val view = LocalView.current
     ActionTileBody(
@@ -570,7 +579,19 @@ private fun RowScope.DirectorTile(
             view.performStoneHaptic(StoneHapticCue.TAP)
             onToggle(it)
         },
-    ) { SmallSwitch(on) }
+        weight = DIRECTOR_WEIGHT,
+        under = {
+            Text(
+                directorStatusShort(status),
+                style = MaterialTheme.typography.labelSmall,
+                color = if (status.canAct) accentTextColor() else cs.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                minLines = 2,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+    ) { SmallSwitch(on, Modifier.alpha(if (status.canAct) 1f else GeodeGlass.DISABLED_CONTENT)) }
 }
 
 @Composable
@@ -578,11 +599,13 @@ private fun RowScope.ActionTileBody(
     label: String,
     ink: Color,
     press: Modifier,
+    weight: Float = 1f,
+    under: (@Composable () -> Unit)? = null,
     icon: @Composable () -> Unit,
 ) {
     Column(
         Modifier
-            .weight(1f)
+            .weight(weight)
             .then(press)
             .heightIn(min = 56.dp)
             .padding(vertical = GeodeSpacing.XS),
@@ -591,6 +614,7 @@ private fun RowScope.ActionTileBody(
     ) {
         Box(Modifier.height(24.dp), contentAlignment = Alignment.Center) { icon() }
         Text(label, style = MaterialTheme.typography.labelMedium, color = ink, textAlign = TextAlign.Center, maxLines = 2)
+        under?.invoke()
     }
 }
 
@@ -607,10 +631,13 @@ private fun RecordMark(recording: Boolean) {
 
 /** The size of an icon, so the tile keeps its line: the tile around it is the switch TalkBack and a finger use. */
 @Composable
-private fun SmallSwitch(on: Boolean) {
+private fun SmallSwitch(
+    on: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val cs = MaterialTheme.colorScheme
     Box(
-        Modifier.size(34.dp, 20.dp).background(if (on) cs.primary else cs.outline, CircleShape),
+        modifier.size(34.dp, 20.dp).background(if (on) cs.primary else cs.outline, CircleShape),
         contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
         Box(Modifier.offset(x = if (on) (-3).dp else 3.dp).size(14.dp).background(if (on) cs.onPrimary else cs.background, CircleShape))
@@ -623,3 +650,6 @@ private val FADE = 224.dp
 private val WIDE_FADE = 120.dp
 private val PLAY = 80.dp
 private val SECTION_ROW = 20.dp
+
+/** The Auto Director's share of the row beside the other tiles' 1: room for its status in one line at the usual size. */
+private const val DIRECTOR_WEIGHT = 1.3f

@@ -9,6 +9,14 @@
     <string name="player_record">Record</string>
     <string name="player_stop">Stop</string>
     <string name="player_recording_for">Recording, %1$s</string>
+    <!-- What the Auto Director is doing, under its switch on the Player (ui/DirectorStatus.kt): a few words each. -->
+    <string name="director_needs_song">Needs a song</string>
+    <string name="director_learning">Learning song</string>
+    <string name="director_learning_percent">Learning song %1$d%%</string>
+    <string name="director_directing">Directing</string>
+    <string name="director_ready">Ready</string>
+    <string name="director_no_analysis">No analysis for this song</string>
+    <string name="director_free_minute_over">Free minute is over</string>
     <string name="looks_on_now">On now</string>
     <string name="library_home">All categories</string>
     <string name="library_recently_added">Recently added</string>

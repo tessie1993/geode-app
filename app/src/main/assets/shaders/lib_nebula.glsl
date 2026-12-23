@@ -719,7 +719,7 @@ NebSong nebSong() {
     m.phrase = clamp(SND_PHRASE_PHASE, 0.0, 1.0);
     m.build = clamp(SND_BUILD_UP, 0.0, 1.0);
     m.surge = clamp(SND_HELD_SURGE, 0.0, 1.0);
-    m.sect = fract(SND_SECTION_ID * 0.381966 + 0.13);
+    m.sect = 1.0 - abs(2.0 * fract(0.190983 * SND_SECTION_GLIDE + 0.065) - 1.0);  // glides between sections
     // GEODE_SECTION_*: intro 0, verse 1, build 2, drop 3, breakdown 4, outro 5.
     float s = SND_SECTION_STATE;
     m.calm = (s < 0.5 || s > 3.5) ? 1.0 : 0.0;

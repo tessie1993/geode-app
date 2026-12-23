@@ -5,10 +5,12 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
+import dagger.hilt.android.testing.HiltAndroidRule
+import dagger.hilt.android.testing.HiltAndroidTest
 import dev.geode.ui.GeodeGameActivity
 import org.junit.Rule
 import org.junit.Test
@@ -23,12 +25,13 @@ import org.junit.runner.RunWith
  * render belongs in an export test of its own.
  */
 @LargeTest
+@HiltAndroidTest
 @RunWith(AndroidJUnit4::class)
 class ExportJourneyTest {
     private val compose = createAndroidComposeRule<GeodeGameActivity>()
 
     @get:Rule
-    val rules: RuleChain = RuleChain.outerRule(Onboarded()).around(compose)
+    val rules: RuleChain = RuleChain.outerRule(HiltAndroidRule(this)).around(Onboarded()).aroundApp(compose)
 
     @Test
     fun renderButtonIsReachable() {
@@ -36,8 +39,11 @@ class ExportJourneyTest {
         compose.tap("Studio")
         compose.tap("Render")
 
-        // The bar's button names the size it renders in; the "Render" tab above the page has Role.Tab.
-        val button = hasText("Render in", substring = true) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
+        // The bar's button names the size it renders ("Render 1080p video"); the "Render" tab above the page has Role.Tab.
+        val button =
+            hasText("Render ", substring = true) and
+                hasText(" video", substring = true) and
+                SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
         compose.awaitNode(button)
         compose.onAllNodes(button).onFirst().assertIsDisplayed()
     }

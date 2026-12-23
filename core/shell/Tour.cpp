@@ -17,11 +17,9 @@ struct SpotInfo {
 constexpr std::array<SpotInfo, kTourSpotCount> kSpots{{
     {TourChapter::Start, TourStepKind::Go, "NAV_LIBRARY"},
     {TourChapter::Start, TourStepKind::Wait, "PLAY_SONG"},
-    {TourChapter::Start, TourStepKind::Go, "NAV_VISUALS"},
+    {TourChapter::Start, TourStepKind::Go, "NAV_PLAYER"},
+    {TourChapter::Start, TourStepKind::Point, "PLAYER_VISUAL"},
     {TourChapter::Visuals, TourStepKind::Point, "VISUALS_TABS"},
-    {TourChapter::Visuals, TourStepKind::Point, "STAGE_ARROWS"},
-    {TourChapter::Visuals, TourStepKind::Point, "STAGE_TOOLS"},
-    {TourChapter::Visuals, TourStepKind::Point, "STAGE_RECORD"},
     {TourChapter::Customize, TourStepKind::Point, "CUSTOMIZE_KNOBS"},
     {TourChapter::Customize, TourStepKind::Point, "CUSTOMIZE_LIST"},
     {TourChapter::Customize, TourStepKind::Point, "CUSTOMIZE_RANDOMIZE"},
@@ -115,9 +113,12 @@ TourProgress tourFinished() {
 
 bool tourReached(TourSpot spot, const TourFacts& facts) {
     switch (spot) {
-        case TourSpot::NavLibrary: return facts.place != TourPlace::Elsewhere || facts.playing;
+        case TourSpot::NavLibrary:
+            return facts.place == TourPlace::Library || facts.place == TourPlace::Visuals || facts.playing;
         case TourSpot::PlaySong: return facts.playing || facts.place == TourPlace::Visuals;
-        case TourSpot::NavVisuals: return facts.place == TourPlace::Visuals;
+        // The Player with nothing playing has nothing to see yet. In Looks the user already sees the visual.
+        case TourSpot::NavPlayer:
+            return facts.place == TourPlace::Visuals || (facts.place == TourPlace::Player && facts.playing);
         default: return false;
     }
 }
@@ -139,10 +140,12 @@ std::optional<TourStep> tourStep(const TourRun& run, const TourFacts& facts) {
     const size_t from = static_cast<size_t>(std::max(run.at, 0));
     std::optional<TourSpot> first;
     int pointers = 0;
+    const bool travels = run.chapters.front() == TourChapter::Start;
     for (size_t i = from; i < spots.size(); ++i) {
-        if (!tourAvailable(spots[i], facts)) continue;
-        if (!first) first = spots[i];
-        if (tourSpotKind(spots[i]) != TourStepKind::Wait) ++pointers;
+        const bool open = tourAvailable(spots[i], facts);
+        if (open && !first) first = spots[i];
+        const bool ahead = first && travels && !tourReached(spots[i], facts);
+        if ((open || ahead) && tourSpotKind(spots[i]) != TourStepKind::Wait) ++pointers;
     }
     if (!first) return std::nullopt;
     TourStep step;

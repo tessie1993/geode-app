@@ -56,9 +56,9 @@ parts you like.
 1. In **Looks**, swipe sideways on the visual to change style. Under **Styles**, pick a few without a PRO badge.
 2. Double tap the visual for full screen, and again to leave it. Turn the phone sideways and back.
 3. Try quiet music, loud music, and something with drums.
-4. In Looks, open ⋮ › **Visual settings** and make sure **Auto Director** is on, then play the same song twice.
-   Once the song is analysed, it changes the look with the song's sections and drops, and each play should be a
-   new take. Without Pro it directs the first minute of each song.
+4. On the **Player**, make sure **Auto Director** is on, then play the same song twice. Once the song is analysed,
+   it changes the look with the song's sections and drops, and each play should be a new take. Without Pro it
+   directs the first minute of each song.
 5. Watch for ten minutes. Does the phone get hot, or the picture stutter? If so, choose **Balanced** or
    **Saver** in ⋮ › Settings › Performance and compare.
 
@@ -70,7 +70,7 @@ the Performance mode if it stuttered or got hot.
 
 1. In Looks, open **Customize** and move the **Quick knobs**.
 2. Open other tabs, change something under **Basics**, and roll the dice. Undo it.
-3. Open **Presets**, tap **Save look** and give it a name. Close the app, open it again and load your
+3. Open **Presets**, tap **Save as preset** and give it a name. Close the app, open it again and load your
    look from **Mine**.
 
 *Tell us:* did you find what you wanted to change? Was a name or control unclear?
@@ -104,8 +104,8 @@ We can only do this with testers on our licence list, who are not charged.
 ### 7. The rest of your phone (week 2, whichever you like)
 
 - Add the BeatRealms **widget** to your home screen, or the **tile** to Quick Settings.
-- While a song plays in Looks, go to the home screen: the visual should shrink into a small window.
-- Turn on **Live input** or **Visualize other apps** (⋮ › Settings › Sound reaction). Android asks for
+- While a song plays in **Looks**, go to the home screen: the visual should shrink into a small window.
+- Turn on **Live input** or **Visualize other apps** (⋮ › Settings › **Mic & other apps**). Android asks for
   permission first.
 - Use your usual headphones, Bluetooth speaker or car.
 - If you use large text or TalkBack, tell us how the app works with it.

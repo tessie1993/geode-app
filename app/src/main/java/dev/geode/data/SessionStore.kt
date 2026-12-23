@@ -33,8 +33,12 @@ class SessionStore(
 
     fun load(): Saved? {
         if (!file.isFile) return null
-        val text = runCatching { file.readText() }.getOrNull() ?: return null
-        val positionText = runCatching { if (positionFile.isFile) positionFile.readText() else "" }.getOrDefault("")
+        if (StoreFile.TRACKS.tooLarge(file)) {
+            AtomicWrite.quarantine(file)
+            return null
+        }
+        val text = runCatching { StoreFile.TRACKS.text(file) }.getOrNull() ?: return null
+        val positionText = runCatching { if (positionFile.isFile) StoreFile.TRACKS.text(positionFile) else "" }.getOrDefault("")
         val wire = LibraryNative.sessionRead(text, positionText) ?: return null
         val saved = savedOf(wire)
         // No session in it (garbage, a newer app's file, no track): moved aside, as a corrupt file.

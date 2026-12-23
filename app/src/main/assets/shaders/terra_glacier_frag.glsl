@@ -362,12 +362,13 @@ void main() {
     float low = clamp(sndShaped(SND_LOW) * energy, 0.0, 1.2);
     float state = floor(SND_SECTION_STATE + 0.5);
     float inBars = SND_SECTION_BARS + SND_BAR_PHASE;
-    float burst = state == 3.0 ? smoothstep(0.0, 1.2, inBars) : (state == 4.0 ? 1.0 - smoothstep(0.0, 2.0, inBars) : 0.0);
+    float burst = SND_IN_DROP;
     // The way the song has come, in bars, each eased: it never starts over, so what travels on it never jumps.
     float way = SND_BAR_COUNT + smoothstep(0.0, 0.42, SND_BAR_PHASE);
     // A build climbs bar by bar as long as it lasts; the first signs of one count for a third.
-    float climb = state == 2.0 ? SND_SECTION_BARS + smoothstep(0.0, 0.42, SND_BAR_PHASE) : 0.0;
-    float build = (state == 2.0 ? 0.3 + 0.7 * (1.0 - exp2(-0.6 * climb)) : (state == 3.0 ? 0.91 * (1.0 - burst) : 0.3 * smoothstep(0.0, 0.8, gSong.build)));
+    float climb = SND_CLIMB;
+    float wound = 1.0 - exp2(-0.6 * SND_CLIMB);
+    float build = mix(0.3 * smoothstep(0.0, 0.8, gSong.build) * (1.0 - SND_IN_DROP), 0.3 + 0.7 * wound, max(SND_IN_BUILD, wound));
     float alone = smoothstep(0.72, 0.97, sin(uTime * TERRA_TAU / 142.0 + 2.4)) * (1.0 - build);
     gFree = max(burst, alone);
 
@@ -409,7 +410,7 @@ void main() {
     float reach = 2.0 * (gTerraIn.reach - 0.5);
     gNave = (2.0 + (reach > 0.0 ? 1.3 : 0.45) * reach - 0.35 * build + 0.55 * gFree - 0.9 * thick) * (1.0 + 0.04 * low);
     gHigh = 1.0 + (reach > 0.0 ? 0.9 : 0.35) * reach - 0.12 * build;
-    gHue = 0.21 * SND_SECTION_ID + 0.006 * t0 + 0.075 * way;
+    gHue = 0.21 * SND_SECTION_GLIDE + 0.006 * t0 + 0.075 * way;
     gSat = smoothstep(0.0, 0.52, gTerraIn.tone);
     gWild = 1.0 + 4.0 * max(2.0 * gTerraIn.tone - 1.0, 0.0);
     tintSetup();

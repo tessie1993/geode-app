@@ -14,7 +14,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -264,13 +263,11 @@ private fun LoopRenderControls(
             TextButton(onClick = { onRemoveClip(clip) }) { Text(stringResource(R.string.action_delete)) }
         }
     }
-    OutlinedButton(onClick = onAddClips, modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.export_loop_soundtrack_add))
-    }
-    Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.export_loop_start))
-    }
-    OutlinedButton(onClick = onStartToDestination, modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.export_render_to_folder))
-    }
+    PanelButton(stringResource(R.string.export_loop_soundtrack_add), onClick = onAddClips, modifier = Modifier.fillMaxWidth())
+    LitButton(stringResource(R.string.export_loop_start), onClick = onStart, modifier = Modifier.fillMaxWidth())
+    PanelButton(
+        stringResource(R.string.export_render_to_folder),
+        onClick = onStartToDestination,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }

@@ -1,6 +1,6 @@
 #version 300 es
+#define VIEW_OWNS_SHAPE
 precision highp float;
-// GLSL ES 3.00 defaults fragment sampler2D to LOWP; uSoundTex is R32F.
 precision highp sampler2D;
 
 in vec2 vUv;
@@ -14,294 +14,487 @@ out vec4 fragColor;
 //#include lib_sdf3
 //#include lib_arbor
 
-// Arbor Grove: one tree on a hill against a low dusk sun, smaller ones on the
-// far ridge, the first stars coming out above. It was the family's flat free
-// style; now the hill and the tree are marched, so the crown has depth, the
-// sun rims it when you look into the light and lights its face when you turn
-// away, and the ground fogs into the haze of the ridge. It is still the
-// plainest statement of the family's idea: a silhouette the music blows about.
+// Arbor Grove: a tree built of cubes standing on cubes, in an avenue of its own kind.
 //
-// The tree is arborTree (a mirror fork, twisted per level so the forks spread
-// round the trunk in 3D, a touch of gravity so the outer limbs settle), with
-// a leaf pad on every tip (the walk's tip, a sphere there) so the crown
-// reads as a crown and not a bare winter frame. The hill is a smooth height
-// field under it. The far ridge and its trees are NOT marched: they sit on
-// the horizon, where parallax is nil, so they are the old 2D silhouettes
-// (arborTree2 in azimuth and elevation) drawn in the sky, cheap and sharp.
+// Fractal family: the Pythagoras tree. On every cube stands a right-angled roof, and on each of the roof's two slopes a
+// smaller cube, for ever. The angle of the roof is the tree's whole character: even, it is a broad crown; uneven, it
+// curls into a fern; and each cube may take a quarter turn on its slope, which makes a flat fan into a bush.
 //
-// ---- camera -------------------------------------------------------------------
+// The ground is Pythagoras's as well: the pavement of squares in two sizes that proves his theorem, its two sides
+// sliding against each other, every square paved again inside. The sky is the same pavement rolled up by the complex
+// logarithm, so that it runs in a spiral into its own middle without a seam. The ground is a dark mirror.
 //
-// camAround: the rig's orbit about the tree, its look and dolly. The eye stays
-// within GR_ORBIT of the origin and never travels, so the 8192 wrap cannot
-// reach the world; the turn is 2 * CAM_SPIN_UNIT, an integer multiple, so the
-// travel wrap lands on a whole turn and never jumps. The eye is lifted out of
-// the hill if the rig's pitch would put it underground.
+// ---- audio ------------------------------------------------------------------
 //
-// ---- audio ---------------------------------------------------------------------
+//   kick         a wave runs up the tree, swelling one generation of cubes after another, while a ring of light runs
+//                out over the pavement and through the sky
+//   spectrum     every generation of cubes is a band, the seed the lows, the twigs the highs: loud, it glows and fills
+//                out; quiet, it draws in
+//   bass         opens and closes the angle of the roofs; its clock draws the sky inward
+//   mids         curl the branches; their clock turns the squares in the panels
+//   snare        knocks every cube round on its slope
+//   treble, hats light among the twigs, glints on their bars
+//   chroma       every paving square is a note and lights when it sounds
+//   build        bar by bar the crown winds itself up into a bud, its cubes open into lanterns and it leaves the ground
+//   drop         the bud bursts: a tree out of all six faces of the seed cube, hung in the air, the avenue gone
+//   section      another turn of the cubes, another colour
 //
-// Bass is the WIND, as before. SND_BASS_PRESENCE (slew-limited, so no frame
-// can jerk a branch) sets how far the crown bows downwind: the tree is
-// sheared by the square of the height, so the trunk barely moves while the
-// crown bows, and the same lean nudges the per-level twist, which compounds
-// down the folds so the twigs whip. A slow gust oscillator rides on top so a
-// held bass note still sways, and the kick (SND_KICK_ENV) adds a short puff.
-// Air (sndSpectrum(0.93)) glints on the outermost leaf pads on the sun side,
-// small points, never the frame. The sun's halo widens with SND_LEVEL only.
+// ---- controls ---------------------------------------------------------------
 //
-// ---- macros and knobs ------------------------------------------------------------
+//   PULSE Pulse, TEXTURE Lantern cubes, FLOW Curl, TONE Colours, BUILD Growth, SPACE Distance
 //
-// Speed: uTime drives the gust, the twinkle and every clock. Complexity:
-// uMorph adds a fold level (arbLevels, cut by Detail). Chaos: uTurbulence and
-// uWarp flutter the twist and gust; uTwist winds the forks into a spiral.
-// Colour: sky, sun, rim and leaves lean on pal() without leaving dusk.
-// Energy: uIntensity scales the bass lean, the kick puff and the air glints.
-// Space: the rig's orbit, look and dolly. Knobs (offsets from 0.5, so off is
-// the tuned look): k0 PULSE the kick puff, k1 TEXTURE the leaf pads' size,
-// k2 FLOW the gust's rate and depth, k3 TONE the sky's hue, k4 BUILD the
-// sun's halo, k5 SPACE the haze. The mids bow the limbs (arbMidBow).
+// Morph grows more generations, Warp curls them, Turbulence gives each generation an angle of its own, Twist turns the
+// cubes on their slopes. Spawn, Fractal, the layers and Life are lib_arbor_field's. Detail is the length of the walk.
 //
-// ---- why the distance estimate is safe ----------------------------------------------
-//
-// Hill: p.y minus a height whose slope is at most 0.23 (the bump's peak slope
-// 0.144 plus the ripple's 0.085), so its gradient is below 1.03; scaled by
-// 0.95. Tree: a bounding sphere first (an exact lower bound outside it), then
-// the fold, a true lower bound almost everywhere (lib_arbor's header). The
-// wind shear moves a point by gLean * h^2 with h clamped to GR_SHEAR_TOP, so
-// its Jacobian is at most 1 + 2 * |gLean| * GR_SHEAR_TOP; the tree distance
-// is divided by exactly that. The march then steps at 0.8 of the estimate to
-// hide the fold's rare overshoot where a twisted twig crosses a fold plane.
+// Cost: at most 84 readings of the tree, one mirror, no noise. Written from scratch.
 
-#define GR_MAX_STEPS 120
-#define GR_FAR 42.0
-#define GR_HILL -1.9
-#define GR_ORBIT 9.5
-/** Height above the trunk's foot where the wind shear stops growing. */
-#define GR_SHEAR_TOP 5.0
-/** Largest |gLean|: 0.024 * 25 = 0.6 world units of bow at the crown. */
-#define GR_LEAN_MAX 0.024
-#define GR_BOUND_Y 2.3
-#define GR_BOUND_R 4.8
+#define GR_TAU 6.2831853
+#define GR_LEVELS 9
+#define GR_STEPS 84
+#define GR_FAR 26.0
+#define GR_INKS 12
 
-ArborForm gF;
+vec3 gInk[GR_INKS];
+/** For each generation: cosine and sine of the elbow; cosine and sine of the quarter turn. */
+vec4 gElbow[GR_LEVELS];
+/** For each generation: how much the wave swells its cubes, and its band of the spectrum. */
+vec2 gSwell[GR_LEVELS];
+vec2 gCurl;
 float gGrow;
-float gLean;
-vec2 gWind;
-float gPad;
-float gTreeY;
-vec3 gSun;
-/** The far trees' form at rest, mapped by the shell (each tree adds its own lean and jitter). */
-ArborForm2 gFar;
+float gStar;      // 0 standing on the ground .. 1 a tree out of every face of the seed cube
+float gCore;      // how deep the panels lie: a carved block .. a lantern with a loose core
+float gBar;       // the width of the frame round a panel
+float gLift;
+float gFloor;
+float gHue;
+vec2 gTile;       // the two sides of the pavement's squares
+float gZoom;
+float gWide;      // how much of the sky's spiral is seen
+vec2 gRing;       // the kick's ring: how far out, how strong
+float gAvenue;
+float gClock;
+float gSpeck;     // a cube smaller than this is under a pixel
 
-float groundH(vec2 xz) {
-    return GR_HILL + 0.75 * exp(-dot(xz, xz) * 0.05) + 0.12 * sin(xz.x * 0.45 + 0.4) * sin(xz.y * 0.5 + 1.1);
+vec3 ink(float t) {
+    t = fract(t) * float(GR_INKS);
+    int i = int(t);
+    return mix(gInk[i % GR_INKS], gInk[(i + 1) % GR_INKS], t - float(i));
 }
 
-/** Elevation (sine) of the far ridge's crest at azimuth az; whole frequencies, so it closes round the turn. */
-float ridgeEl(float az) {
-    return 0.035 + 0.03 * sin(az * 3.0 + 1.0) + 0.015 * sin(az * 7.0 + 0.3);
-}
+mat2 turn(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 
-/** The tree with leaf pads; mat.x is 1 on bark, 2 on a leaf pad. */
-ArborHit treeD(vec3 p) {
-    vec3 q = p - vec3(0.0, gTreeY, 0.0);
-    float bound = length(q - vec3(0.0, GR_BOUND_Y, 0.0)) - GR_BOUND_R;
-    if (bound > 0.5) {
-        ArborHit far = arbHit(bound);
-        far.mat.x = 1.0;
-        return far;
+/**
+ * The tree, its seed cube of side 1 standing on the origin. x how far; and in the hit: generation, how far across a
+ * frame bar, which panel.
+ */
+ArborHit tree(vec3 p, float grow, float px) {
+    ArborHit hit = arbHit(1.0e3);
+    float s = 1.0;
+    float path = 0.0;
+    // The two brothers that stand on a roof; first of all the seed, alone.
+    vec4 one = vec4(p, 1.0);
+    vec4 two = one;
+    bool pair = false;
+    // The branch not taken that comes nearest: its place, size, generation, and how near it can be.
+    vec4 other = vec4(0.0);
+    vec2 otherAt = vec2(0.0);
+    float otherIn = 1.0e3;
+    int i = 0;
+    for (int walk = 0; walk < 2 * GR_LEVELS; walk++) {
+        float fill = i < GR_LEVELS ? 0.5 * min(grow - float(i), 1.0) : 0.0;
+        bool over = fill <= 0.0 || max(one.w, two.w) < px;
+        if (!over) {
+            fill *= 0.965 + gSwell[i].x;
+            for (int k = 0; k < 2; k++) {
+                if (k == 1 && !pair) break;
+                vec4 c = k == 0 ? one : two;
+                vec3 at = c.xyz - vec3(0.0, fill, 0.0);
+                vec3 b = abs(at);
+                float m = max(b.x, max(b.y, b.z)) - fill;
+                if (m * c.w > hit.d) continue;
+                float mid = max(min(b.x, b.y), min(max(b.x, b.y), b.z));
+                // A frame of bars, and in it a block set back by gCore.
+                float d = max(m, fill * (1.0 - gBar) - mid);
+                float in_ = m + fill * gCore;
+                float e = min(d, in_) * c.w;
+                if (e < hit.d) {
+                    hit.d = e;
+                    hit.level = float(i);
+                    hit.path = path + float(k);
+                    hit.along = d < in_ ? 1.0 : 0.0;
+                    hit.mat = vec4(at / fill, c.w);
+                }
+            }
+            // Go on up the nearer; the farther is kept in mind.
+            if (pair) {
+                float d1 = (length(one.xyz - vec3(0.0, 1.3, 0.0)) - 2.4) * one.w;
+                float d2 = (length(two.xyz - vec3(0.0, 1.3, 0.0)) - 2.4) * two.w;
+                bool first = d1 < d2;
+                float far_ = max(d1, d2);
+                if (far_ < otherIn && otherIn < 1.5e3) {
+                    otherIn = far_;
+                    other = first ? two : one;
+                    otherAt = vec2(float(i), path + (first ? 1.0 : 0.0));
+                }
+                if (!first) { one = two; path += 1.0; }
+                over = min(d1, d2) > hit.d;
+            }
+        }
+        if (over) {
+            // The end of this walk. If the branch not taken could hold something nearer, down that one, once.
+            if (otherIn >= hit.d) break;
+            otherIn = 2.0e3;
+            one = other;
+            i = int(otherAt.x);
+            path = otherAt.y;
+        }
+        // Up onto the roof, and out over both its slopes; there each cube tips by the curl and takes its quarter turn.
+        vec4 el = gElbow[i];
+        vec2 r = one.xy - vec2(el.x * el.x - 0.5, 1.0 + el.x * el.y);
+        vec2 rl = r + 0.5 * el.x * el.xy;
+        vec2 rr = r - 0.5 * el.y * vec2(el.y, -el.x);
+        rl = vec2(dot(rl, el.xy), dot(rl, vec2(-el.y, el.x)));
+        rr = vec2(dot(rr, vec2(el.y, -el.x)), dot(rr, el.xy));
+        vec3 pl = vec3(gCurl.x * rl.x + gCurl.y * rl.y, gCurl.x * rl.y - gCurl.y * rl.x, one.z) / el.x;
+        vec3 pr = vec3(gCurl.x * rr.x - gCurl.y * rr.y, gCurl.x * rr.y + gCurl.y * rr.x, one.z) / el.y;
+        s = one.w;
+        one = vec4(el.z * pl.x + el.w * pl.z, pl.y, el.z * pl.z - el.w * pl.x, s * el.x);
+        two = vec4(el.z * pr.x + el.w * pr.z, pr.y, el.z * pr.z - el.w * pr.x, s * el.y);
+        path *= 2.0;
+        pair = true;
+        i++;
     }
-    float h = clamp(q.y, 0.0, GR_SHEAR_TOP);
-    q.xz -= gWind * (gLean * h * h);
-    float lip = 1.0 + 2.0 * abs(gLean) * GR_SHEAR_TOP;
-    ArborHit hit = arborTree(q, gF, gGrow);
-    float bark = hit.d;
-    float pad = hit.tip - gPad * (0.7 + 0.6 * arbBranchHash(hit.path, 0.0, 3.0));
-    hit.mat.x = pad < bark ? 2.0 : 1.0;
-    hit.d = min(bark, pad) / lip;
     return hit;
 }
 
-/** The world: the hill and the tree. mat.x is 0 on the ground, 1 bark, 2 leaf. */
 ArborHit arborMap(vec3 p) {
-    float g = (p.y - groundH(p.xz)) * 0.95;
-    ArborHit tr = treeD(p);
-    if (g < tr.d) tr.mat.x = 0.0;
-    tr.d = min(g, tr.d);
-    return tr;
+    ArborHit h = arbHit(1.0e3);
+    float seam = 1.0e3;
+    // The hero, then the nearest of the avenue.
+    for (int i = min(int(uLife), 0); i < 3; i++) {
+        vec3 q = p - vec3(0.0, gLift, 0.0);
+        float grow = gGrow;
+        float big = 1.0;
+        float reach = 3.3;
+        if (i == 1) {
+            // After the drop: out of the nearest of the seed cube's five other faces.
+            if (gStar < 0.02) continue;
+            grow = 1.0 + (grow - 1.0) * gStar;
+            q.y -= 0.5;
+            vec3 a = abs(q);
+            if (a.x > a.z && (a.x > a.y || q.y > 0.0)) q = vec3(q.y * sign(q.x), a.x, q.z);
+            else if (a.z > a.y || q.y > 0.0) q = vec3(q.x, a.z, q.y * sign(q.z));
+            else q = vec3(q.x, a.y, q.z);
+            // Never past the plane where the next face takes over.
+            seam = max(0.7 * (q.y - max(abs(q.x), abs(q.z))), 0.03);
+            q.y += 0.5;
+        }
+        if (i == 2) {
+            if (gAvenue < 0.02) break;
+            big = 1.25;
+            float z = q.z - 2.6;
+            float cell = clamp(floor(z / 5.0 + 0.5), 0.0, 3.0);
+            q = vec3(abs(p.x) - 4.6 - 0.35 * cell, p.y - gFloor, z - 5.0 * cell);
+            q.xz = turn(0.5 + 0.7 * cell) * q.xz;
+            q /= big;
+            grow = gAvenue * 6.5;
+            reach = 3.0;
+        }
+        float ball = (length(q - vec3(0.0, 1.4, 0.0)) - reach) * big;
+        if (ball > 0.4) {
+            if (ball < h.d) h.d = ball;
+            continue;
+        }
+        ArborHit c = tree(q, grow, gSpeck / big);
+        c.d *= big;
+        c.mat.w *= big;
+        c.tip = i == 2 ? 1.0 : 0.0;
+        if (c.d < h.d) h = c;
+    }
+    if (seam < h.d) {
+        h.d = seam;
+        h.along = -1.0;
+    }
+    return h;
 }
 
 //#include lib_arbor_field
 
-/** Dusk sky without the far ridge: warm at the horizon toward the sun, night overhead, stars, sun and halo. */
-vec3 skyCol(vec3 rd, float hue, float swell, float halo, float t) {
-    float el = rd.y;
-    float toSun = max(dot(rd, gSun), 0.0);
-    vec3 horizon = mix(pal(hue + 0.02) * 1.15, vec3(1.0, 0.52, 0.24), 0.35);
-    vec3 dusk = mix(pal(hue + 0.30) * 0.55, vec3(0.50, 0.20, 0.32), 0.35);
-    vec3 night = pal(hue + 0.62) * 0.05 + vec3(0.02, 0.018, 0.06);
-    vec3 low = mix(dusk * 0.7, horizon, 0.35 + 0.65 * toSun * toSun);
-    vec3 col = mix(low, dusk, smoothstep(-0.02, 0.30, el));
-    col = mix(col, night, smoothstep(0.18, 0.85, el));
+/**
+ * The pavement: Pythagoras's own, squares of two sizes, no two of a size sharing an edge. At p, sides ab: the square's
+ * number, where in it (-1..1), and in z which size (0 great, 1 small), w how far from its edge.
+ */
+vec4 pave(vec2 p, vec2 ab, out vec2 id) {
+    float l = dot(ab, ab);
+    vec2 g = floor(vec2(dot(p, ab), dot(p, vec2(-ab.y, ab.x))) / l);
+    vec4 o = vec4(0.0);
+    id = vec2(0.0);
+    for (int i = 0; i < 4; i++) {
+        vec2 c = g + vec2(-float(i & 1), float(i >> 1));
+        vec2 q = p - c.x * ab - c.y * vec2(-ab.y, ab.x);
+        vec2 e = q - 0.5 * ab.x;
+        float d = max(abs(e.x), abs(e.y));
+        if (d <= 0.5 * ab.x) { o = vec4(2.0 * e / ab.x, 0.0, 0.5 * ab.x - d); id = c; break; }
+        e = q - vec2(ab.x, 0.0) - 0.5 * ab.y;
+        d = max(abs(e.x), abs(e.y));
+        if (d <= 0.5 * ab.y) { o = vec4(2.0 * e / ab.y, 1.0, 0.5 * ab.y - d); id = c + 0.5; break; }
+    }
+    return o;
+}
 
-    vec3 sunCol = mix(pal(hue + 0.05), vec3(1.0, 0.85, 0.6), 0.55);
-    float ang = sqrt(max(2.0 * (1.0 - dot(rd, gSun)), 0.0));
-    col += sunCol * (1.0 - smoothstep(0.034, 0.040, ang)) * 0.8;
-    col += horizon * exp(-ang * (5.0 - 1.3 * swell)) * (0.30 + 0.12 * swell) * halo;
+float hash2(vec2 p) {
+    vec3 q = fract(vec3(p.xyx) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+}
 
-    vec3 sp = rd * 150.0;
-    float s = hashCell(ivec3(floor(sp)));
-    float star = (1.0 - smoothstep(0.0, 0.3, length(fract(sp) - 0.5))) * step(0.993, s);
-    star *= smoothstep(0.15, 0.6, el) * (0.6 + 0.4 * sin(t * (1.0 + 3.0 * s) + s * 400.0));
-    col += vec3(0.85, 0.85, 1.0) * star * 0.7;
+/** Pavement within pavement: every square paved again. */
+vec3 mosaic(vec2 p, float hue, float px, float lit, float rings, float deep) {
+    vec3 col = vec3(0.0);
+    float w = 1.0;
+    vec2 ab = gTile;
+    for (int i = 0; i < 3; i++) {
+        vec2 id;
+        vec4 t = pave(p, ab, id);
+        float h = hash2(id + 7.0 * float(i));
+        float size = mix(ab.x, ab.y, t.z);
+        float note = sndChroma(floor(12.0 * h));
+        note *= note;
+        // Squares in the square, turning as they shrink.
+        float line = smoothstep(0.045 + px, 0.012, t.w);
+        vec3 body = ink(hue + 0.16 * t.z + 0.06 * h + 0.05 * float(i));
+        float bowl = 1.0 - max(abs(t.x), abs(t.y));
+        float nest = abs(fract(3.0 * bowl - rings) - 0.5) * 2.0;
+        vec3 c = body * (0.16 + 0.40 * bowl * bowl + 0.55 * note * lit) * (0.55 + 0.45 * smoothstep(0.1, 0.5, nest));
+        c = mix(c, ink(hue + 0.55 + 0.1 * t.z) * (0.55 + 0.7 * note * lit), line * 0.85);
+        col = mix(col, c, w);
+        w *= max(deep, smoothstep(0.35, 0.75, 1.1 * abs(2.0 * fract(h * 7.0 + 0.10 * gClock) - 1.0))) * smoothstep(0.30, 0.06, px / size);
+        if (w < 0.02) break;
+        p = t.xy * 1.5 + 3.0 * h;
+        px *= 3.0 / size;
+        p = turn(0.3) * p;
+    }
     return col;
 }
 
-/** Coverage of one far-ridge tree standing at azimuth az0, scale in radians. */
-float farTree(float az, float el, float az0, float scale, float seed, float px, float lean, float jitter) {
-    float da = az - az0;
-    da -= ARB_TAU * floor(da / ARB_TAU + 0.5);
-    vec2 q = vec2(da, el - ridgeEl(az0) + 0.004) / scale;
-    if (abs(q.x) > 1.8 || q.y < -0.1 || q.y > 1.9) return 0.0;
-    ArborForm2 f = gFar;
-    f.lean += lean;
-    f.jitter = jitter;
-    float d = arborTree2(q, f, arbLevels2(7.0, 1.0), seed).d * scale;
-    return arbInk(d, px);
-}
-
-/** What a ray that leaves the scene sees: the sky, the hazy ridge and its trees. */
-vec3 backdrop(vec3 rd, float hue, float swell, float halo, float t, float px, float lean, float jitter) {
-    vec3 col = skyCol(rd, hue, swell, halo, t);
-    float az = atan(rd.z, rd.x);
-    float el = rd.y;
-    if (el < 0.14) {
-        vec3 haze = mix(col, pal(hue + 0.45) * 0.18 + vec3(0.05, 0.02, 0.04), 0.62);
-        col = mix(col, haze, arbInk(el - ridgeEl(az), px));
-        float sunAz = atan(gSun.z, gSun.x);
-        float ft = farTree(az, el, sunAz + 0.30, 0.055, 3.0, px, lean * 0.6, jitter + 0.1);
-        ft = max(ft, farTree(az, el, sunAz + 2.70, 0.045, 7.0, px, lean * 0.5, jitter + 0.1));
-        ft = max(ft, farTree(az, el, sunAz - 2.20, 0.040, 13.0, px, lean * 0.5, jitter + 0.1));
-        col = mix(col, haze * 0.8, ft);
-    }
+/** The sky: the same pavement, rolled up by the complex logarithm into a spiral that runs into its own middle. */
+vec3 sky(vec3 d, float px, float lit) {
+    vec2 z = vec2(d.x, d.y - 0.10) / (1.12 + d.z) * gWide;
+    float r = max(length(z), 1.0e-3);
+    // One slow swell runs through it, warp fed by warp.
+    vec2 w = 2.2 * z;
+    w += 0.45 * sin(1.7 * w.yx + vec2(0.0, 1.9) + vec2(0.5, -0.4) * gClock);
+    w += 0.35 * sin(2.3 * w.yx + vec2(2.6, 0.7) - vec2(0.3, 0.45) * gClock);
+    float v = 0.5 + 0.5 * sin(2.6 * w.x + 2.0 * w.y + 1.5 * log(r));
+    float ring = (r - 0.55 * gRing.x) * 6.0;
+    vec2 lg = vec2(log(r) + 0.10 * gRing.y * ring * exp(-ring * ring) - gZoom, atan(z.y, z.x));
+    lg += 0.09 * vec2(sin(3.0 * lg.y + w.x), 0.0);
+    // Once round must be a whole step of the pavement: so many squares along one way, so many along the other.
+    vec2 u = gTile;
+    vec2 step_ = vec2(7.0 * u.x - 3.0 * u.y, 7.0 * u.y + 3.0 * u.x) / GR_TAU;
+    vec2 m = vec2(step_.y, -step_.x);
+    vec2 p = vec2(lg.x * m.x - lg.y * m.y, lg.x * m.y + lg.y * m.x);
+    float e = px / r * length(m);
+    vec3 col = mosaic(p, gHue + 0.40 + 0.12 * v, e, lit, gClock * 0.35, smoothstep(0.55, 1.0, r));
+    col *= (0.55 + 1.6 * v * v) * (1.0 - 0.35 * gStar);
+    col += ink(gHue + 0.72) * 0.14 * (1.0 - v);
+    col += ink(gHue + 0.08) * (0.55 * exp(-7.0 * r) + 0.35 * exp(-ring * ring) * gRing.y);
     return col;
 }
 
 void main() {
-    vec2 uv = arbView();
+    vec2 uv = view();
+    float k0 = clamp(uKnob[0], 0.0, 1.0), k1 = clamp(uKnob[1], 0.0, 1.0), k2 = clamp(uKnob[2], 0.0, 1.0);
+    float k3 = clamp(uKnob[3], 0.0, 1.0), k4 = clamp(uKnob[4], 0.0, 1.0), k5 = clamp(uKnob[5], 0.0, 1.0);
+    float pulse = 2.0 * k0 * clamp(SND_PRESENCE, 0.0, 1.0);
+    float kick = sndShaped(clamp(SND_KICK_ENV, 0.0, 1.0));
+    float snare = sndShaped(clamp(SND_SNARE_ENV, 0.0, 1.0));
+    float hat = sndShaped(clamp(SND_HAT_ENV, 0.0, 1.0));
+    float bass = clamp(SND_BASS_ATT - 1.0, -1.0, 1.0) * uSoundDrive;
+    float mids = clamp(SND_MID_ATT - 1.0, -1.0, 1.5) * uSoundDrive;
+    float treb = clamp(SND_TREBLE_ATT - 1.0, -1.0, 1.5) * uSoundDrive;
+    float bars = SND_BAR_COUNT + mix(clamp(SND_BAR_PHASE, 0.0, 1.0), smoothstep(0.0, 1.0, SND_BAR_PHASE), 0.35);
+    float drop = SND_IN_DROP;
+    float climb = SND_CLIMB;
+    float wind_ = SND_IN_BUILD * (1.0 - exp(-0.45 * climb));
+    float part = SND_SECTION_GLIDE;
+    gClock = 0.20 * uSoundTimeSped.y;
+    gHue = 0.045 * bars + 0.13 * part + 0.22 * drop + 0.5 * (k3 - 0.5);
+    for (int i = 0; i < GR_INKS; i++) gInk[i] = pal(float(i) / float(GR_INKS));
 
-    float t = uTime;  // uTime already integrates Speed (ShaderScene::update)
-    float energy = uIntensity;
-    // The normalization shell (lib_arbor): every variable from its driver, mapped to its range here, once.
-    ArborIn N = arborIn();
-    float chaos = arbSpan(N.chaos, 0.0, 0.0, 2.0);
-    float kickK = arbSpan(N.emit, 1.0, 0.2, 1.8);
-    float gustRate = arbSpan(N.flow, 1.0, 0.6, 1.4);
-    float gustAmp = arbSpan(N.flow, 0.45, 0.3, 0.6);
-    gPad = arbSpan(N.density, 0.10, 0.04, 0.16);
-    float hue = arbSpan(N.tone, 0.0, -0.05, 0.05);
-    float halo = arbSpan(N.glow, 1.0, 0.3, 1.7);
-    float fogK = arbSpan(N.reach, 0.032, 0.0128, 0.0512);
-    gFar = arborShape2(ArborForm2(vec2(0.50, 0.44), vec2(0.70, 0.66), 0.0, 0.0, 0.40, 0.09, 0.70), N);
+    // ---- the tree ----
+    float sway = sin(0.55 * bars) * (0.5 + k2);
+    float elbow = 0.785 + 0.20 * sway * (1.0 - 0.6 * drop) + (0.10 * bass) * pulse + 0.25 * wind_ - 0.10 * drop;
+    float quarter = 1.5707963 * (0.5 + 0.5 * sin(0.42 * bars + 0.8 + 1.4 * part)) * (1.0 - 0.8 * wind_) * (1.0 - 0.7 * drop) + 1.1 * drop + 0.35 * snare * pulse + 0.8 * uTwist;
+    float curl = 0.10 * sin(0.37 * bars + 1.0) + 0.08 * mids * pulse + 0.55 * wind_ - 0.05 * drop + 0.9 * (k2 - 0.5) + 0.4 * uWarp;
+    gCurl = vec2(cos(curl), sin(curl));
+    float front = 9.0 * (1.0 - kick);
+    float hit_ = smoothstep(0.0, 0.25, kick) * pulse;
+    for (int i = 0; i < GR_LEVELS; i++) {
+        float f = float(i);
+        // The outer cubes answer a little later than the inner ones.
+        float e = elbow + 0.10 * sin(0.55 * bars - 0.45 * f) + 0.35 * uTurbulence * sin(2.4 * f + gClock);
+        e = clamp(e, 0.50, 1.07);
+        float q = quarter + 0.12 * sin(0.42 * bars - 0.5 * f);
+        gElbow[i] = vec4(cos(e), sin(e), cos(q), sin(q));
+        float away = f - front;
+        gSwell[i] = vec2(0.13 * exp(-0.7 * away * away) * hit_, min(sndSpectrum(0.05 + 0.10 * f), 1.0));
+        // Every generation is a band: where its band is quiet its cubes draw in.
+        gSwell[i].x -= 0.16 * pulse * (1.0 - smoothstep(0.05, 0.75, gSwell[i].y));
+    }
+    float detail = uSteps < 80.0 ? 2.0 : uSteps < 104.0 ? 1.0 : 0.0;
+    gGrow = clamp(mix(4.0, 11.5, k4) + 2.0 * uMorph - 0.5 * detail, 3.0, float(GR_LEVELS));
+    gStar = max(smoothstep(0.05, 1.0, drop), smoothstep(0.55, 1.0, k4));
+    gCore = mix(0.05, 0.42, smoothstep(0.0, 1.0, 0.25 + 0.2 * sin(0.8 * bars) + 0.75 * drop + 0.35 * wind_)) * min(2.0 * k1, 1.0) + 0.5 * max(k1 - 0.5, 0.0) + 0.015;
+    gBar = k1 < 0.5 ? mix(0.46, 0.20, 2.0 * k1) : mix(0.20, 0.07, 2.0 * k1 - 1.0);
+    float hang = max(max(drop, 0.35 * wind_), 0.8 * gStar);
+    gLift = 0.05 + 1.1 * hang + 0.10 * hang * sin(0.9 * bars);
+    gFloor = -1.6 * drop - 0.4 * (k5 - 0.5);
+    gAvenue = clamp(1.0 - 1.1 * drop, 0.0, 1.0);
+    float ratio = 0.52 + 0.22 * sin(0.33 * bars + 0.5) + 0.15 * drop;
+    gTile = normalize(vec2(1.0, ratio)) * 1.1;
+    gWide = 0.55 + 0.9 * k5 * k5 + 0.45 * k5;
+    gZoom = 0.16 * uSoundTimeSped.x;
+    gRing = vec2(4.5 * (1.0 - kick), hit_);
 
-    float swell = clamp(SND_LEVEL, 0.0, 1.5);
-    float bass = clamp(SND_BASS_PRESENCE, 0.0, 1.5) * energy;
-    float kick = clamp(SND_KICK_ENV, 0.0, 1.0) * energy * kickK;
-    float air = clamp(sndSpectrum(0.93), 0.0, 1.0) * energy;
+    // ---- the eye: one long swing round the tree, low, high, near, far ----
+    float yaw = 0.85 * sin(0.52 * bars + 0.2) + 0.5 * drop * sin(0.5 * bars) + CAM_SPIN_UNIT * 8.0 * (uCamTravel - uTime);
+    float high = mix(0.9 + 0.75 * sin(0.47 * bars + 2.2), 1.5, 0.6 * wind_ + 0.4 * drop);
+    float dist = mix(4.4, 7.8, k5) * (1.0 + 0.20 * sin(0.63 * bars) - 0.22 * wind_ + 0.12 * drop) * (1.0 - 0.3 * uCamDolly);
+    dist /= pow(clamp(uSceneView.x, 0.3, 1.0), 0.45);
+    vec3 aim = vec3(0.0, mix(1.65, 0.5 + gLift, drop), 0.0);
+    vec3 ro = aim + dist * vec3(sin(yaw) * 0.97, 0.0, -cos(yaw));
+    ro.y = max(high, gFloor + 0.3);
+    vec3 fw = normalize(aim - ro);
+    vec3 rt = normalize(cross(vec3(0.0, 1.0, 0.0), fw));
+    mat3 cam = mat3(rt, cross(fw, rt), fw);
+    float roll = 0.14 * sin(0.41 * bars) * (1.0 + drop);
+    uv = turn(roll) * uv;
+    vec3 rd = normalize(cam * (uCamBasis * vec3(uv, uCamFocal)));
+    growSetup(ro, 3.0, true);
+    gGrowBasis = cam;
 
-    // ---- the wind -------------------------------------------------------------
-    float gust = 0.55 + gustAmp * sin(t * 1.25 * gustRate) * sin(t * 0.53 * gustRate + 1.0);
-    float flutter = chaos * 0.35 * sin(t * 4.1) * sin(t * 2.7 + 1.3);
-    float lean = (0.15 + 0.9 * bass) * (gust - 0.35) + 0.12 * sin(t * 0.37) + flutter + 0.35 * kick;
-    lean = clamp(lean, -1.0, 1.0);
-    gLean = GR_LEAN_MAX * lean;
-    float windA = 0.6 + 0.4 * sin(t * 0.05);
-    gWind = vec2(cos(windA), sin(windA));
-
-    gGrow = arbLevels(8.0, 1.0);
-    float twist = 2.25 + 0.07 * lean + chaos * 0.12 * sin(t * 3.1 + 0.4);
-    gF = arborShape(ArborForm(2.0, 0.50, 0.05 + 0.02 * lean + arbMidBow(), twist, 0.72, 1.15, 0.085, 0.72), N);
-    gTreeY = groundH(vec2(0.0)) - 0.05;
-
-    float sunAz = -1.2;
-    gSun = normalize(vec3(cos(sunAz), 0.10, sin(sunAz)));
-    // The 2D far trees take the old flat lean and jitter.
-    float lean2 = (0.006 + 0.04 * bass) * (gust - 0.35) + 0.010 * sin(t * 0.37) + 0.07 * flutter;
-    float jitter2 = 0.20 + 0.45 * chaos;
-
-    vec3 ro;
-    vec3 rd;
-    camAround(uv, GR_ORBIT, 2.0 * CAM_SPIN_UNIT, ro, rd);
-    ro.y = max(ro.y, groundH(ro.xz) + 0.5);
-    // Angular pixel footprint, taken here in uniform control flow.
-    float px = max(length(fwidth(rd)), 1e-4);
-
-    float tm = 0.05;
-    float hitT = -1.0;
+    float pixel = 1.0 / (uCamFocal * uResolution.y * 0.5);
+    float n = min(uSteps * 0.875, float(GR_STEPS));
+    vec3 eye = ro;
+    float t = 0.02;
+    float far0 = 0.0;           // what was walked before the pavement threw the ray back
+    bool wet = false;
+    bool hit = false;
+    vec3 pav = vec3(0.0);
+    vec2 pavAt = vec2(0.0);
+    float glow = 0.0;
+    float hot = 0.0;
     float used = 0.0;
-    float hitMat = 0.0;
-    float hitLevel = 0.0;
-    float hitPath = 0.0;
-    for (int i = 0; i < GR_MAX_STEPS; i++) {
-        // uSteps is the user's Detail; this loop's own bound is the constant.
-        if (float(i) >= uSteps) break;
-        used = float(i);
-        ArborHit h = arborField(ro + rd * tm);
-        float d = h.d;
-        if (d < 0.0005 + 0.0008 * tm) {
-            hitT = tm;
-            hitMat = h.mat.x;
-            hitLevel = h.level;
-            hitPath = h.path;
-            break;
+    ArborHit h = arbHit(1.0e3);
+    ArborHit got = h;
+    vec3 at = vec3(0.0);
+    vec3 nor = vec3(0.0);
+    int tap = -1;
+    // One loop for the walk and for the four taps of the slope: one place the field is read.
+    for (int i = 0; i < GR_STEPS + 4; i++) {
+        vec3 kk = tap == 0 ? vec3(1.0, -1.0, -1.0) : tap == 1 ? vec3(-1.0, -1.0, 1.0) : tap == 2 ? vec3(-1.0, 1.0, -1.0) : vec3(1.0);
+        float eps = max(0.6 * pixel * (t + far0), 0.0006);
+        gSpeck = 1.3 * pixel * (t + far0);
+        h = arborField(tap < 0 ? ro + rd * t : at + kk * eps);
+        if (tap >= 0) {
+            nor += kk * h.d;
+            tap++;
+            if (tap > 3) break;
+            continue;
         }
-        tm += d * 0.8;
-        if (tm > GR_FAR) break;
+        if (h.along >= 0.0 && h.d < 0.9 * pixel * (t + far0) + 0.0004) {
+            hit = true;
+            got = h;
+            at = ro + rd * t;
+            tap = 0;
+            continue;
+        }
+        used += 1.0;
+        if (used > n) break;
+        float d = h.d * 0.86;
+        if (h.along >= 0.0) glow += exp(-16.0 * h.d) * min(d, 0.12) * (h.level > 5.5 ? 1.0 : 0.35);
+        t += d;
+        if (!wet && rd.y < 0.0) {
+            float ts = (gFloor - ro.y) / rd.y;
+            if (t > ts) {
+                if (ts > GR_FAR) break;
+                // The pavement: a dark mirror; the ray goes on, thrown back.
+                wet = true;
+                far0 = ts;
+                ro += rd * ts;
+                ro.y += 0.001;
+                pavAt = ro.xz;
+                rd.y = -rd.y;
+                t = 0.02;
+            }
+        }
+        if (t + far0 > GR_FAR) break;
     }
 
-    vec3 col;
-    if (hitT > 0.0) {
-        vec3 p = ro + rd * hitT;
-        vec3 n = arborNormal(p, 0.0012 * hitT + 0.0006);
-        float ao = arbStepAO(used, uSteps);
-        vec3 horizon = mix(pal(hue + 0.02) * 1.15, vec3(1.0, 0.52, 0.24), 0.35);
-        vec3 dusk = mix(pal(hue + 0.30) * 0.55, vec3(0.50, 0.20, 0.32), 0.35);
-        vec3 sunCol = mix(pal(hue + 0.05), vec3(1.0, 0.85, 0.6), 0.55);
-        vec3 ink = vec3(0.025, 0.018, 0.04);
-        // Into the light: the tree is the old silhouette with a rim. Away from
-        // it: the sun's low warm light on its face.
-        float intoSun = max(dot(rd, gSun), 0.0);
-        float backlit = intoSun * intoSun;
-        vec3 lit = arbLight(n, rd, gSun, 0.35, 16.0);
-        float skyLight = 0.5 + 0.5 * n.y;
-
-        if (hitMat < 0.5) {
-            vec3 grass = mix(ink, pal(hue + 0.35) * 0.08, 0.5);
-            col = grass * (0.6 + 0.6 * skyLight) * ao + horizon * lit.x * 0.10 * (1.0 - backlit);
-            col += horizon * lit.y * 0.12 * backlit;
+    float lit = 0.5 + 0.8 * pulse * min(SND_LEVEL, 1.0);
+    if (hit) nor = normalize(nor + 1.0e-9);
+    vec3 env = sky(hit ? reflect(rd, nor) : rd, hit ? 0.03 : pixel, lit);
+    vec3 col = env;
+    float gone = t + far0;
+    if (hit) {
+        float ndv = clamp(-dot(nor, rd), 0.0, 1.0);
+        float rim = pow(1.0 - ndv, 4.0);
+        float lv = got.level;
+        vec3 b = got.mat.xyz;
+        vec3 a = abs(b);
+        // Which face, and where on it.
+        vec2 f = a.x > a.y && a.x > a.z ? b.yz : a.y > a.z ? b.xz : b.xy;
+        float hue = gHue + 0.055 * lv + 0.17 * got.tip + 0.06 * fract(got.path * 0.618);
+        float band = gSwell[int(lv)].y;
+        vec3 key = normalize(vec3(-0.5, 0.75, -0.55));
+        float dif = clamp(dot(nor, key) * 0.6 + 0.4, 0.0, 1.0);
+        float occ = clamp(1.15 - used / n, 0.25, 1.0);
+        vec3 base;
+        if (got.along > 0.5) {
+            // The bars: metal, bright along their middle.
+            base = mix(ink(hue + 0.50), vec3(1.0, 0.82, 0.55), 0.35) * (0.35 + 0.75 * dif);
+            col = base * occ + env * (0.35 + 0.8 * rim);
+            col += base * (hat * 0.9 * smoothstep(3.0, 7.0, lv) + 6.0 * max(gSwell[int(lv)].x, 0.0));
         } else {
-            vec3 base = hitMat > 1.5 ? mix(ink, pal(hue + 0.30) * 0.22 + vec3(0.03, 0.05, 0.02), 0.6) : ink * 1.4;
-            col = base * (0.5 + 0.8 * skyLight) * ao;
-            col += base * dusk * 0.6 * skyLight * ao;
-            col += sunCol * base * 3.0 * lit.x * (1.0 - backlit) * ao;
-            // Rim on the edge that faces the sun, strongest looking into it.
-            col += horizon * lit.y * (0.15 + 0.55 * backlit);
-            // Leaves glow through when the sun is behind them.
-            if (hitMat > 1.5) col += horizon * 0.25 * backlit * pow(max(dot(-n, gSun), 0.0), 2.0) * 0.6;
-            // Air glints on the outermost pads, sun side only, a few of them.
-            float outer = step(gGrow - 2.5, hitLevel) * step(1.5, hitMat);
-            float pick = step(0.55, arbBranchHash(hitPath, 1.0, 9.0));
-            float tw = 0.5 + 0.5 * sin(t * 7.0 + arbBranchHash(hitPath, 2.0, 5.0) * 40.0);
-            float sunSide = smoothstep(0.0, 0.5, dot(n, gSun));
-            col += sunCol * outer * pick * tw * sunSide * air * 0.9;
+            // The panels: enamel, squares turning inward in squares, lit by this generation's band.
+            f /= max(1.0 - gCore, 0.3);
+            float w = 1.0;
+            float line = 0.0;
+            float in_ = 0.0;
+            float th = 0.42 * (0.4 + 1.2 * k1) + 0.25 * sin(gClock + lv);
+            float k = cos(th) + sin(th);
+            mat2 tw = turn(th) * k;
+            float e = pixel * gone / (0.5 * got.mat.w);
+            for (int i = 0; i < 6; i++) {
+                float m = 1.0 - max(abs(f.x), abs(f.y));
+                line = max(line, smoothstep(0.10 + 2.0 * e, 0.02, abs(m)) * w);
+                if (m > 0.0) in_ = float(i) + 1.0;
+                f = tw * f;
+                e *= k;
+                w *= 0.88 * smoothstep(1.2, 0.3, e);
+            }
+            base = mix(ink(hue + 0.05 * in_), ink(hue + 0.33), 0.5 * mod(in_, 2.0));
+            col = base * (0.12 + 0.55 * dif + 1.5 * band * band * pulse) * occ;
+            col += ink(hue + 0.62) * line * (0.35 + 0.9 * band + 0.5 * drop);
+            col += env * (0.12 + 0.75 * rim);
         }
-        vec3 fogCol = skyCol(normalize(vec3(rd.x, 0.02, rd.z)), hue, swell, halo, t);
-        fogCol = mix(fogCol, pal(hue + 0.45) * 0.18 + vec3(0.05, 0.02, 0.04), 0.45);
-        col = mix(col, fogCol, 1.0 - exp(-hitT * fogK));
-    } else {
-        col = backdrop(rd, hue, swell, halo, t, px, lean2, jitter2);
+        col = mix(col, ink(gHue + 0.45) * 0.10 + env * 0.25, 1.0 - exp(-0.0045 * gone * gone));
     }
-
-    col *= 0.9 + 0.12 * swell;
-    col *= 0.78 + 0.22 * (1.0 - smoothstep(0.5, 2.2, length(uv)));
+    col += ink(gHue + 0.16) * glow * (0.35 + 1.1 * treb * pulse + 0.8 * hat);
+    if (wet) {
+        float r = length(pavAt);
+        float ring = (r - gRing.x) * 1.8;
+        float e = pixel * far0 / max(abs(rd.y), 0.08);
+        vec3 stone = mosaic(turn(0.10 * bars) * pavAt * 1.25, gHue + 0.05, e * 1.25, lit * 1.3, gClock, 0.0);
+        stone *= 0.55 + 1.6 * exp(-ring * ring) * gRing.y + 0.6 * exp(-0.25 * r * r);
+        float fr = 0.22 + 0.7 * pow(1.0 - abs(rd.y), 5.0);
+        vec3 seen = mix(stone, col, fr);
+        col = mix(seen, col, smoothstep(6.0, 20.0, far0));
+    }
+    col *= 1.0 - 0.45 * dot(vUv - 0.5, vUv - 0.5);
+    // A soft shoulder: light bends over, it never clips.
+    col = max(mix(vec3(dot(col, vec3(0.3, 0.6, 0.1))), col, 1.15), 0.0) * 1.6;
+    col = col / (1.0 + 0.55 * col);
     fragColor = vec4(grade(col), 1.0);
 }

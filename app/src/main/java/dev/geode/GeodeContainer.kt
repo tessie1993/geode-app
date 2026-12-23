@@ -53,6 +53,7 @@ import dev.geode.diag.StyleVerdicts
 import dev.geode.engine.bridge.GeodeNative
 import dev.geode.engine.bridge.VizNative
 import dev.geode.pro.FreeTier
+import dev.geode.ui.AppNotes
 import dev.geode.util.bestEffort
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -137,6 +138,9 @@ class GeodeContainer(
 
     /** Customize's tab and the groups the user opened. */
     val customizeGroups = CustomizeGroupsStore(PrefsSettingsRepository(prefsFiles.general, CustomizeGroupsCodec, appScope), appScope)
+
+    /** What the app says after an action, on whatever screen the user is then. */
+    internal val notes = AppNotes()
 
     /** Settings › Performance. */
     val performance: PerformanceStore by lazy { PerformanceStore(prefsFiles.general, context.applicationContext) }

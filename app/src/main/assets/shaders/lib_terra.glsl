@@ -277,7 +277,7 @@ void terraSongSetup() {
     gSong.build = clamp(SND_BUILD_UP, 0.0, 1.0);
     float state = floor(SND_SECTION_STATE + 0.5);
     float in1 = smoothstep(0.0, 1.0, SND_SECTION_BARS + SND_BAR_PHASE);
-    gSong.drop = state == 3.0 ? in1 : 0.0;
+    gSong.drop = SND_IN_DROP;
     gSong.calm = (state == 0.0 || state >= 4.0) ? in1 : 0.0;
     gSong.sectionSeed = terraRand(SND_SECTION_ID, 5.0);
 }

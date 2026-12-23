@@ -493,7 +493,8 @@ std::vector<int> rankNames(const std::vector<Field>& names, const Query& query, 
 }  // namespace
 
 SheetHits searchSheet(const std::vector<SheetTrack>& tracks, const std::vector<std::string_view>& playlists,
-                      const std::vector<std::string_view>& presets, std::string_view text) {
+                      const std::vector<std::string_view>& presets, const std::vector<SheetStyle>& styles,
+                      std::string_view text) {
     const Query query = queryOf(text);
     SheetHits hits;
     if (query.terms.empty()) return hits;
@@ -505,6 +506,9 @@ SheetHits searchSheet(const std::vector<SheetTrack>& tracks, const std::vector<s
     }
     const std::vector<Field> playlistNames = foldNames(playlists);
     const std::vector<Field> presetNames = foldNames(presets);
+    std::vector<std::array<Field, 2>> styleNames;
+    styleNames.reserve(styles.size());
+    for (const SheetStyle& s : styles) styleNames.push_back(std::array<Field, 2>{foldField(s.label), foldField(s.family)});
     for (const bool typos : {false, true}) {
         // One entry per song, at the place of its first copy; `tie` is that place.
         std::vector<Scored> found;
@@ -528,7 +532,13 @@ SheetHits searchSheet(const std::vector<SheetTrack>& tracks, const std::vector<s
         hits.tracks = sortedRows(found, static_cast<size_t>(kMaxSheetTracks));
         hits.playlists = rankNames(playlistNames, query, typos);
         hits.presets = rankNames(presetNames, query, typos);
-        if (!hits.tracks.empty() || !hits.playlists.empty() || !hits.presets.empty()) break;
+        std::vector<Scored> named;
+        for (size_t i = 0; i < styleNames.size(); ++i) {
+            const int rank = rankOf(query, Fields{{&styleNames[i][0], &styleNames[i][1]}, 2}, typos);
+            if (rank >= 0) named.push_back({rank, static_cast<int>(i), static_cast<int>(i)});
+        }
+        hits.styles = sortedRows(named, named.size());
+        if (!hits.tracks.empty() || !hits.playlists.empty() || !hits.presets.empty() || !hits.styles.empty()) break;
     }
     return hits;
 }

@@ -74,16 +74,7 @@ class ExportService : Service() {
 
     /** Once, in [onCreate]: the channel and the foreground start. Updates go through [build] and notify. */
     private fun startForegroundNotification(state: ExportRun.State) {
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(
-                CHANNEL_ID,
-                getString(dev.geode.R.string.export_channel_name),
-                NotificationManager.IMPORTANCE_LOW,
-            ).apply {
-                description = getString(dev.geode.R.string.export_channel_description)
-                setShowBadge(false)
-            },
-        )
+        getSystemService(NotificationManager::class.java).createNotificationChannel(channel(this))
         startForeground(NOTIFICATION_ID, build(state), foregroundType())
     }
 
@@ -120,10 +111,21 @@ class ExportService : Service() {
     companion object {
         /** The Cancel button's action: reaches the same [ExportRun.requestCancel] as the in-app Cancel. */
         const val ACTION_CANCEL = "dev.geode.export.CANCEL"
-        private const val CHANNEL_ID = "geode-export"
+        internal const val CHANNEL_ID = "geode-export"
         private const val NOTIFICATION_ID = 4711
         private const val PROGRESS_MAX = 1000
         private const val UPDATE_MS = 1_000L
+
+        /** The one channel rendering speaks on: its progress here, and its end ([RenderEndNotice]). */
+        internal fun channel(context: Context) =
+            NotificationChannel(
+                CHANNEL_ID,
+                context.getString(dev.geode.R.string.export_channel_name),
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = context.getString(dev.geode.R.string.export_channel_description)
+                setShowBadge(false)
+            }
 
         fun start(context: Context) {
             runCatching { context.startForegroundService(Intent(context, ExportService::class.java)) }

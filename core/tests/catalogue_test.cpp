@@ -264,8 +264,8 @@ void paramScopesMatchTheOldParamScope() {
               !catalogue::shows(Scope::TrebleBand, "life_orbium") && catalogue::shows(Scope::BandGains, "life_orbium"),
           "life shows the bass gain, not the mid or treble");
     check(catalogue::shows(Scope::BandGains, "voronoi"), "a style deaf to every band keeps Rise and Fall, which shape every envelope");
-    check(catalogue::reaches(Scope::BassBand, "arbor_frost") && !catalogue::shows(Scope::BassBand, "arbor_frost") &&
-              catalogue::shows(Scope::TrebleBand, "arbor_frost") && catalogue::shows(Scope::MidBand, "arbor_frost") &&
+    check(catalogue::reaches(Scope::BassBand, "nebula_veil") && !catalogue::shows(Scope::BassBand, "nebula_veil") &&
+              catalogue::shows(Scope::TrebleBand, "nebula_veil") && catalogue::shows(Scope::MidBand, "nebula_veil") &&
               catalogue::shows(Scope::BassBand, "silk_web"),
           "a shader style that reads no bass hides Bass gain and keeps the others");
     check(catalogue::reaches(Scope::ShaderLook, "life_orbium") && catalogue::reaches(Scope::Turbulence, "life_orbium") &&
@@ -430,8 +430,8 @@ void textRoundTrips() {
         check(!catalogue::reaches(scope, "morph_world") && !catalogue::reaches(scope, "silk_web") && !catalogue::reaches(scope, "fluid_marble"),
               knob + " reaches no style that reads no knob");
         check(catalogue::reaches(scope, "pool") == (k == 3), knob + ": Pool reads Tone alone");
-        check(catalogue::reaches(scope, "bulb_classic") == (k != 4) && catalogue::reaches(scope, "bulb_hybrid") == (k != 4),
-              knob + ": the Bulb family reads every knob but Build");
+        check(catalogue::reaches(scope, "bulb_classic") && catalogue::reaches(scope, "bulb_hybrid"),
+              knob + ": the Bulb family reads every knob");
         check(catalogue::reaches(scope, "mandala_dome") == (k != 2), knob + ": Mandala Dome reads every knob but Flow");
     }
     check(!catalogue::readsKnob("plasma", -1) && !catalogue::readsKnob("plasma", catalogue::kStyleKnobs), "no knob outside 0..5");

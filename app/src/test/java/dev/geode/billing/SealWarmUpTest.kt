@@ -67,12 +67,34 @@ class SealWarmUpTest {
     }
 
     @Test
-    fun `a Keystore that failed is asked again`() {
+    fun `a Keystore that failed is asked again after a while, not at every read`() {
         var answer: String? = null
-        val flaky = SharedSeal { answer }
+        var now = 0L
+        val flaky =
+            SharedSeal({ now }) {
+                made.incrementAndGet()
+                answer
+            }
         assertNull(flaky.seal("p"))
         answer = "s"
+        now = SharedSeal.RETRY_AFTER_NS - 1
+        assertNull(flaky.seal("p"))
+        assertEquals(1, made.get())
+        now = SharedSeal.RETRY_AFTER_NS
         assertEquals("s", flaky.seal("p"))
+    }
+
+    @Test
+    fun `a purchase prepared off the main thread is read and saved without the Keystore`() {
+        val store = PrefsEntitlementStore(file.prefs, keystore())
+        store.save(owned)
+        store.prepare(SignedPurchase("{acknowledged}", "sig2"))
+        made.set(0)
+        val held = store.load()
+        assertTrue(held.owned)
+        store.save(held.after(PlayAnswer.FullList(SignedPurchase("{acknowledged}", "sig2")), 2_000L))
+        assertTrue(store.load().owned)
+        assertEquals(0, made.get())
     }
 
     private companion object {

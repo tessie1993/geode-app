@@ -36,7 +36,7 @@ data class MacroEditorKnob(
     val addMax: Int = 0,
 )
 
-/** A knob in the bank's library, off screen: what Add macro offers to put back. */
+/** A knob in the bank's library, off screen: what Add knob offers to put back. */
 data class MacroLibraryKnob(
     val id: Int,
     val builtIn: Boolean,

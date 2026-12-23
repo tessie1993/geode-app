@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "library/JsonRead.hpp"
 #include "library/TrackLibraryDoc.hpp"
 #include "library/TrackRules.hpp"
 
@@ -533,7 +534,21 @@ void treeRemoval() {
     check(e.corruptInput && !e.changed && e.tracks.empty(), "a corrupt file is set aside and nothing is written");
 }
 
+// A restored backup can hold any text: one of millions of values is refused before it fills the memory.
+void valueLimit() {
+    const auto list = [](size_t values) {
+        std::string s = "{\"tracks\":[{\"uri\":\"content://a\"}";
+        s.reserve(s.size() + 2 * values + 2);
+        for (size_t i = 0; i < values; ++i) s += ",0";
+        return s + "]}";
+    };
+    const LibraryRead held = readLibrary(list(jsonread::kMaxStoreValues / 2));
+    check(!held.corrupt && held.tracks.size() == 1, "a library under the value limit is read");
+    check(readLibrary(list(jsonread::kMaxStoreValues)).corrupt, "one past it is unreadable");
+}
+
 int main() {
+    valueLimit();
     tagChain();
     walk();
     numericTitles();

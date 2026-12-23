@@ -3,8 +3,11 @@ package dev.geode.data
 import android.content.SharedPreferences
 import dev.geode.data.prefs.PrefsCodec
 import dev.geode.data.prefs.PrefsSettingsRepository
+import dev.geode.model.AppTheme
 import dev.geode.model.TestTourRules
 import dev.geode.model.TourChapter
+import dev.geode.model.TourProgress
+import dev.geode.ui.offersControlsHint
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -47,6 +50,18 @@ class GuiSettingsCodecsTest {
         AppStateCodec.save(prefs, state)
         assertFalse(prefs.contains(AppStateCodec.KEY_TUTORIAL_SEEN))
         assertEquals(TourChapter.entries.toSet(), AppStateCodec.read(prefs).tourProgress.done)
+    }
+
+    @Test
+    fun `tap for controls is offered three times, counted across starts, and never with tips off`() {
+        val prefs = MapPrefs()
+        repeat(3) {
+            val state = AppStateCodec.read(prefs)
+            assertTrue(state.offersControlsHint())
+            AppStateCodec.save(prefs, state.copy(controlsHints = state.controlsHints + 1))
+        }
+        assertFalse(AppStateCodec.read(prefs).offersControlsHint())
+        assertFalse(AppState(tourProgress = TourProgress(off = true)).offersControlsHint())
     }
 
     @Test
@@ -201,5 +216,15 @@ class GuiSettingsCodecsTest {
                 pending.forEach { (k, v) -> if (v == null) values.remove(k) else values[k] = v }
             }
         }
+    }
+
+    @Test
+    fun theThemeIsKeptAndOneThisVersionDoesNotKnowIsGeode() {
+        val prefs = MapPrefs()
+        assertEquals(AppTheme.GEODE, GeneralSettingsCodec.read(prefs).theme)
+        GeneralSettingsCodec.save(prefs, GeneralSettingsCodec.read(prefs).copy(theme = AppTheme.LUMINOUS_BLACK))
+        assertEquals(AppTheme.LUMINOUS_BLACK, GeneralSettingsCodec.read(prefs).theme)
+        prefs.values[GeneralSettingsCodec.KEY_THEME] = "NEON"
+        assertEquals(AppTheme.GEODE, GeneralSettingsCodec.read(prefs).theme)
     }
 }

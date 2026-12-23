@@ -62,7 +62,7 @@ class SmartPlaylistStore(
         val texts =
             dir
                 .listFiles { f -> f.extension == "json" }
-                ?.mapNotNull { runCatching { it.readText() }.getOrNull() }
+                ?.mapNotNull { runCatching { StoreFile.SMART_PLAYLIST.text(it) }.getOrNull() }
                 .orEmpty()
         return playlistsOf(readList(texts.toTypedArray()))
     }

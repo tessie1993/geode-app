@@ -16,7 +16,8 @@ namespace geode::viz::frame::link {
 // Security, as the owner asked ("make sure the connection is secure"): a connection is let in or refused by
 // its source address before a byte is read (admit: a TV cast admits the Cast device alone, a live link the
 // phone's own subnet); then every path sits under a 128-bit
-// random token (SecureRandom in the shell, new per stream), compared in constant time; a wrong token, an
+// random token (from the kernel; one for the TV and one for the browser link, which is new each time it is
+// shared: cast/LiveHttp), compared in constant time; a wrong token, an
 // unknown name, a query on an unknown name or any other path is a bare 404 (off the token only the typed path's
 // page, which hands out the token's path for a right code, LinkPair.hpp); only GET, HEAD and OPTIONS; no
 // response caches (no-store), sniffs (nosniff) or leaks a referrer, and the page runs under a CSP with no
@@ -72,6 +73,9 @@ struct Route {
     Resource resource = Resource::None;
     int64_t sequence = -1;   // Segment only
 };
+
+// The files a TV's receiver plays from: the playlists, the init segment and the segments.
+bool isStreamFile(Resource r);
 
 // True for a well-formed token (kTokenChars lowercase hex).
 bool validToken(std::string_view token);
@@ -179,7 +183,7 @@ int step(int* state, int event, int arg);
 // connection in by its source address first, closing it unread otherwise:
 //   - a TV cast (kWantTv) admits the Cast device's own IPv4 address, as the Cast SDK names it, and nothing
 //     else; when the SDK names no IPv4 address it falls back to the subnet rule below, or the TV could never
-//     fetch (the token still guards);
+//     fetch (the token still guards, and the TV's opens the stream's files alone);
 //   - a live link (kWantLink) admits any site-local IPv4 peer (10/8, 172.16/12, 192.168/16) on the subnet the
 //     server is bound to, the phone's own address included: the browser's address is not known in advance,
 //     and the link says "anyone on this Wi-Fi with this link can watch";

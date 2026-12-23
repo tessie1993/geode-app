@@ -101,7 +101,7 @@ void taleSetup() {
     float bars = SND_SECTION_BARS + clamp(SND_BAR_PHASE, 0.0, 1.0);
     float state = SND_SECTION_STATE;
     gWalk = gBars;
-    gClimb = state > 1.5 && state < 2.5 ? bars : state > 2.5 ? 5.0 * (1.0 - smoothstep(0.0, 0.35, bars)) : 0.0;
+    gClimb = SND_CLIMB;
     gClimb *= smoothstep(0.0, 0.3, gDrive);
     gBud = 1.0 - exp(-0.55 * gClimb);
 }
@@ -114,10 +114,7 @@ void rootsSetup() {
     // Another plait every two bars, always on the way to the next.
     float n = floor(gWalk * 0.5);
     float go = smoothstep(0.25, 1.0, fract(gWalk * 0.5));
-    gHeld = 0.0;
-    if (abs(SND_SECTION_STATE - 3.0) < 0.5) {
-        gHeld = smoothstep(0.0, 0.15, bars) * smoothstep(12.0, 5.0, bars);
-    }
+    gHeld = SND_IN_DROP;
     vec4 pose = mix(rootsPose(n), rootsPose(n + 1.0), go);
     float bud = gBud;
     float flow = 1.0 + 2.0 * neonKnob(2);

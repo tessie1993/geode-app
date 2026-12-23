@@ -32,6 +32,10 @@ import kotlinx.coroutines.delay
 internal class ShellChromeState {
     private var shown by mutableStateOf(true)
 
+    /** Asleep because the timer ran out, not because the user sent them away: they may not know how to get them back. */
+    var faded by mutableStateOf(false)
+        private set
+
     /** Set by [rememberShellChrome] while a PiP window is up; a wake then waits until it ends. */
     internal var held by mutableStateOf(false)
 
@@ -49,6 +53,7 @@ internal class ShellChromeState {
 
     fun wake() {
         shown = true
+        faded = false
         stamp++
     }
 
@@ -59,10 +64,12 @@ internal class ShellChromeState {
 
     fun hide() {
         shown = false
+        faded = false
     }
 
     internal fun sleep() {
         shown = false
+        faded = true
     }
 }
 
@@ -111,7 +118,9 @@ private const val MILLIS_PER_SECOND = 1000f
 
 /**
  * Restarts [chrome]'s sleep timer on any touch down inside, without taking the touch: watched on
- * the Initial pass, so the buttons and swipes under it work as before.
+ * the Initial pass, so the buttons and swipes under it work as before. It belongs on what holds both the
+ * controls and the visual, never on the controls: they fill the screen over the visual, and Compose gives a
+ * touch to the topmost of two overlapping siblings that listens, so the visual would get none.
  */
 internal fun Modifier.restartsSleepTimer(chrome: ShellChromeState): Modifier =
     pointerInput(chrome) {

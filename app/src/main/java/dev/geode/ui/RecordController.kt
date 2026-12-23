@@ -2,6 +2,7 @@ package dev.geode.ui
 
 import android.app.Application
 import android.os.SystemClock
+import androidx.annotation.StringRes
 import dev.geode.R
 import dev.geode.data.RecordFiles
 import dev.geode.data.RecordPrefs
@@ -29,10 +30,40 @@ data class RecordUiState(
     val recording: Boolean = false,
     /** When the running recording was started, on `SystemClock.elapsedRealtime`; null while none runs. */
     val since: Long? = null,
-    val note: String? = null,
+    /** How the last recording ended, until the shell has said it (`RecordNotes`). */
+    val note: RecordNote? = null,
     /** A finished recording with nowhere to go yet (the first one): its title, until `RecordSaveSheet` is answered. */
     val pendingSave: String? = null,
+    /** The folder picked for [pendingSave] cannot be written to: the sheet is still up and says so. */
+    val folderRefused: Boolean = false,
 )
+
+/** What a recording's end has to say; [saved], the video is in My videos. Compared as itself: two ends may read alike. */
+class RecordNote(
+    val text: String,
+    val saved: Boolean,
+)
+
+/**
+ * The words for a recording's end: whether its file was [finished], was long enough to keep and was [kept], and [why]
+ * it stopped (`RecorderNative.RECORD_STOP_*`). One stopped by a limit says which, for nobody asked it to stop.
+ */
+@StringRes
+internal fun recordEndText(
+    finished: Boolean,
+    longEnough: Boolean,
+    kept: Boolean,
+    why: Int,
+): Int =
+    when {
+        !finished -> R.string.record_failed
+        !longEnough -> R.string.record_too_short
+        !kept -> R.string.record_failed
+        why == RecorderNative.RECORD_STOP_MAX_LENGTH -> R.string.record_stopped_at_max
+        why == RecorderNative.RECORD_STOP_RESIZED -> R.string.record_stopped_resized
+        why == RecorderNative.RECORD_STOP_FILE_FULL -> R.string.record_stopped_full
+        else -> R.string.record_saved
+    }
 
 /**
  * Record (Pro): a video of what is on the stage and what it hears, captured live until the user
@@ -90,6 +121,9 @@ internal class RecordController(
     private var stage: Stage? = null
     private var active: Active? = null
     private var waiting: RecordFiles.Waiting? = null
+
+    /** What to say once [waiting] is placed: it is not saved anywhere the user knows of before that. */
+    private var waitingEnd = application.getString(R.string.record_saved)
     private var ticker: Job? = null
     private var stopRequested = false
 
@@ -118,12 +152,12 @@ internal class RecordController(
         val height = view.surfaceHeight
         if (width <= 0 || height <= 0) return
         stopRequested = false
-        _state.update { it.copy(recording = true, since = SystemClock.elapsedRealtime(), note = null) }
+        _state.update { it.copy(recording = true, since = SystemClock.elapsedRealtime()) }
         scope.launch {
             val started = open(view, width, height)
             if (started == null) {
                 _state.update { it.copy(recording = false, since = null) }
-                showNote(application.getString(R.string.record_failed))
+                say(application.getString(R.string.record_failed))
                 return@launch
             }
             active = started
@@ -205,49 +239,35 @@ internal class RecordController(
         val keep = saved && RecorderNative.recordWorthKeeping(recordedMs)
         val uri = withContext(Dispatchers.IO) { a.output.finish(keep) }
         val title = a.track?.title?.takeIf { it.isNotBlank() } ?: application.getString(R.string.record_default_name)
-        when {
-            !saved -> showNote(application.getString(R.string.record_failed))
-            !keep -> showNote(application.getString(R.string.record_too_short))
-            else -> endNote(why, limitMs)?.let(::showNote)
-        }
-        if (uri == null) return
+        val limit = recordLengthLabel(application, (limitMs / MS_PER_SECOND).toInt())
+        val end = application.getString(recordEndText(saved, keep, kept = uri != null, why), limit)
+        if (uri == null) return say(end)
         val scratch = a.output.scratch
         if (scratch != null) {
             waiting = withContext(Dispatchers.IO) { files.park(scratch, title, recordedMs, a.track) }
+            waitingEnd = end
             _state.update { it.copy(pendingSave = title) }
         } else {
             host.keep(a.track, ProjectRender(uri.toString(), title, System.currentTimeMillis(), recordedMs))
+            say(end, saved = true)
         }
     }
-
-    private fun endNote(
-        why: Int,
-        limitMs: Long,
-    ): String? =
-        when (why) {
-            RecorderNative.RECORD_STOP_MAX_LENGTH ->
-                application.getString(R.string.record_stopped_at_max, recordLengthLabel(application, (limitMs / MS_PER_SECOND).toInt()))
-            RecorderNative.RECORD_STOP_RESIZED -> application.getString(R.string.record_stopped_resized)
-            RecorderNative.RECORD_STOP_FILE_FULL -> application.getString(R.string.record_stopped_full)
-            else -> null
-        }
 
     /**
      * The answer to [RecordUiState.pendingSave]: the waiting recording goes to [target], kept as the
      * place for every later recording when [remember] is set. A folder whose grant will not hold
-     * leaves the sheet up with a note.
+     * leaves the sheet up, saying so ([RecordUiState.folderRefused]).
      */
     fun chooseSaveTarget(
         target: SaveTarget,
         remember: Boolean = true,
     ) {
         val w = waiting ?: return
-        _state.update { it.copy(pendingSave = null) }
+        _state.update { it.copy(pendingSave = null, folderRefused = false) }
         scope.launch {
             val chosen = withContext(Dispatchers.IO) { files.saveTargets.choose(target, remember) }
             if (!chosen) {
-                _state.update { it.copy(pendingSave = w.title) }
-                showNote(application.getString(R.string.record_folder_refused))
+                _state.update { it.copy(pendingSave = w.title, folderRefused = true) }
                 return@launch
             }
             place(w, target)
@@ -257,7 +277,7 @@ internal class RecordController(
     /** The sheet was dismissed: this recording goes to the Videos library, and the next one asks again. */
     fun skipPendingSave() {
         val w = waiting ?: return
-        _state.update { it.copy(pendingSave = null) }
+        _state.update { it.copy(pendingSave = null, folderRefused = false) }
         scope.launch { place(w, SaveTarget.VideosLibrary) }
     }
 
@@ -267,21 +287,21 @@ internal class RecordController(
     ) {
         waiting = null
         val uri = withContext(Dispatchers.IO) { files.place(w.file, target) }
-        uri?.let { host.keep(w.track, ProjectRender(it.toString(), w.title, System.currentTimeMillis(), w.durationMs)) }
-            ?: showNote(application.getString(R.string.record_failed))
+        if (uri == null) return say(application.getString(R.string.record_failed))
+        host.keep(w.track, ProjectRender(uri.toString(), w.title, System.currentTimeMillis(), w.durationMs))
+        say(waitingEnd, saved = true)
     }
 
-    private fun showNote(note: String) {
-        _state.update { it.copy(note = note) }
-        scope.launch {
-            delay(NOTE_MS)
-            _state.update { if (it.note == note) it.copy(note = null) else it }
-        }
-    }
+    private fun say(
+        text: String,
+        saved: Boolean = false,
+    ) = _state.update { it.copy(note = RecordNote(text, saved)) }
+
+    /** The shell has said [note]; a newer one stays. */
+    fun noteSaid(note: RecordNote) = _state.update { if (it.note === note) it.copy(note = null) else it }
 
     private companion object {
         const val TICK_MS = 250L
-        const val NOTE_MS = 4_000L
         const val CLOSE_WAIT_MS = 5_000L
         const val MS_PER_SECOND = 1_000L
     }

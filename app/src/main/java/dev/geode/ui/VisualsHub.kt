@@ -3,7 +3,7 @@
 package dev.geode.ui
 
 import android.os.SystemClock
-import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -12,9 +12,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -47,8 +49,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation3.runtime.NavEntry
-import androidx.navigation3.ui.NavDisplay
 import dev.geode.R
 import dev.geode.data.BehaviourPrefs
 import dev.geode.data.CanvasGesture
@@ -66,7 +66,6 @@ import dev.geode.ui.cast.running
 import dev.geode.ui.theme.GeodeMotionScheme
 import dev.geode.ui.theme.GeodeSpacing
 import dev.geode.ui.theme.LineIcon
-import dev.geode.ui.theme.LocalGeodeMotion
 import dev.geode.ui.theme.LocalTelevision
 import dev.geode.ui.tour.LocalTourNudge
 import dev.geode.ui.tour.fits
@@ -81,18 +80,20 @@ internal class LooksNav(
     val onShowOptions: () -> Unit,
     val onOpenSearch: () -> Unit,
     val onOpenSettings: () -> Unit,
+    /** The style search was asked for. */
+    val style: StyleRequest,
 )
 
 /**
- * Looks: the live visual and everything that changes it. The visual shows in a band under the family chips (beside
- * the options where the window is wide), so every change is seen as it is made, and the pages are Styles first, then
- * Customize and Presets, a Navigation 3 back stack ([VisualsNavState]).
+ * Looks: the live visual and everything that changes it. The visual shows over a tray of options (beside them where the
+ * window is wide), so every change is seen as it is made. The pages lie side by side, Styles first, then Customize and
+ * Presets ([SidewaysPages]); the visual's settings open over them. [VisualsNavState] keeps the way back.
  *
  * [fullScreen] is the same visual alone, with [FullScreenControls] over it that fade with [chrome]. It is part of
  * this screen so the gestures, the TV remote's focus and the recording go on through the change.
  *
  * By default a tap on the band opens full screen; there a tap shows or hides the controls. Everywhere a double tap
- * goes into and out of full screen, a sideways swipe steps the style, a swipe down pulls the Macros drawer
+ * goes into and out of full screen, a sideways swipe steps the style, a swipe down pulls the Quick knobs drawer
  * ([MacrosDrawer]), a hold records a video, a swirl randomizes and two fingers play with the visual.
  *
  * Back leaves full screen first, then retraces the pages. No per-entry ViewModel decorator: every ViewModel here
@@ -142,15 +143,18 @@ private fun LooksContent(
     val gate by viewModel.gate.collectAsStateWithLifecycle()
     // Every navigation decision lives in VisualsNavState (VisualsNavigation.kt); this only draws.
     val pages = rememberVisualsNavState()
-    // A page asked for from outside (the tour's replay).
+    val customize = rememberCustomizeState()
+    // A page asked for from outside (the tour's replay), as it is without a search over it.
     LaunchedEffect(requestedPage) {
         val page = requestedPage ?: return@LaunchedEffect
+        customize.closeSearch()
         pages.openTab(page)
         onRequestedPageShown()
     }
     // A PiP window shows the visual alone.
     val optionsShown = !fullScreen && !pip
     val customizing = optionsShown && pages.top == VisualsPage.CUSTOMIZE
+    val searching = customizing && customize.searching
     DisposableEffect(customizing) {
         viewModel.setCustomizing(customizing)
         onDispose { viewModel.setCustomizing(false) }
@@ -182,8 +186,6 @@ private fun LooksContent(
     KeepScreenOnWhileShown(keepsVisualsAwake(behaviour.keepScreenOnVisuals, watching, record.recording))
     val settingsViewModel: SettingsViewModel = geodeViewModel()
     val visualsSettings by settingsViewModel.visuals.collectAsStateWithLifecycle()
-    // Why a recording ended or was not kept (too short, the maximum length, a failure).
-    LaunchedEffect(record.note) { record.note?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
     var macros by rememberSaveable { mutableStateOf(false) }
     val fullScreenNow = { if (fullScreen) nav.onLeaveFullScreen() else nav.onFullScreen() }
     val actions =
@@ -211,7 +213,7 @@ private fun LooksContent(
     val television = LocalTelevision.current
     val stageFocus = remember { FocusRequester() }
     val optionsFocus = remember { FocusRequester() }
-    val families = rememberStyleFamilies(sceneId)
+    val families = rememberStyleFamilies(free = !gate.isPro)
     val shelf = rememberStyleShelf()
     // Keeps each page's place while full screen has the options away.
     val kept = rememberSaveableStateHolder()
@@ -221,9 +223,10 @@ private fun LooksContent(
         context.geodeContainer.styleShelf.pushRecent(id)
     }
     val sideways = behaviour.actionFor(CanvasGesture.SWIPE_SIDEWAYS)
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().restartsSleepTimer(chrome)) {
         LooksLayout(
             optionsShown = optionsShown,
+            band = !searching,
             stage = { side ->
                 Box(stage.fillMaxSize()) {
                     VisualsStage(
@@ -231,84 +234,86 @@ private fun LooksContent(
                         behaviour = behaviour,
                         actions = actions,
                         recording = record.recording,
+                        a11yTap =
+                            VisualTap(
+                                stringResource(if (fullScreen) R.string.visuals_gesture_show_mini_player else R.string.player_full_screen),
+                            ) { if (fullScreen) chrome.wake() else nav.onFullScreen() },
                         onTapDown = tapAlong,
                         onPinch = viewModel::nudgeTransform.takeIf { visualsSettings.touchTransform },
                         styleStepLabels = styleStepLabels,
                         remote = if (television) StageRemote(stageFocus, optionsFocus, optionsShown, side) else null,
                     )
-                    if (optionsShown) {
+                    if (optionsShown && (side || !searching)) {
                         OnNow(
                             name = sceneDisplayLabel(sceneId),
                             favourite = shelf.isFavourite(sceneId),
                             onFavourite = { context.geodeContainer.styleShelf.toggleFavourite(sceneId) },
                             onFullScreen = nav.onFullScreen,
-                            Modifier.then(
-                                if (side) {
-                                    Modifier.windowInsetsPadding(
-                                        WindowInsets.safeDrawing.only(
-                                            WindowInsetsSides.Top + WindowInsetsSides.Start,
-                                        ),
-                                    )
-                                } else {
-                                    Modifier
-                                },
-                            ),
+                            modifier =
+                                Modifier.windowInsetsPadding(
+                                    WindowInsets.safeDrawing.only(
+                                        WindowInsetsSides.Top + if (side) WindowInsetsSides.Start else WindowInsetsSides.Horizontal,
+                                    ),
+                                ),
+                            actions = {
+                                UndoLookButton()
+                                OverVisualButton(LineIcon.DICE, stringResource(R.string.player_random_look), randomLook)
+                                LooksMenu(
+                                    // The controls' own lines lead while they are what is on screen.
+                                    lead = { pick -> if (customizing) CustomizeMenuLines(viewModel, customize, sceneId, pick) },
+                                    onRandomStyle = { families.randomStyle(gate, sceneId)?.let(choose) },
+                                    onRandomFamily = { families.randomFamily(gate, sceneId)?.let(choose) },
+                                    onVisualSettings = { pages.openTab(VisualsPage.SETTINGS) },
+                                    onOpenSettings = nav.onOpenSettings,
+                                )
+                            },
+                            line = {
+                                if (customizing) ChangesOnBand(viewModel) else BandLine(stringResource(R.string.looks_on_now))
+                            },
                         )
                     }
                 }
             },
             header = {
                 LooksHeader(
-                    title =
-                        stringResource(
-                            if (pages.top == VisualsPage.SETTINGS) R.string.visuals_qs_title else R.string.nav_visuals,
-                        ),
-                    onBack = if (pages.top == VisualsPage.SETTINGS) ({ pages.pop() }) else null,
+                    onCloseSettings = if (pages.top == VisualsPage.SETTINGS) ({ pages.pop() }) else null,
                     tabs = VisualsTabs.map { stringResource(it.titleRes) },
                     selectedTab = pages.selectedTab,
                     onTab = { pages.openTab(VisualsTabs[it]) },
                     families = families.takeIf { pages.top == VisualsPage.STYLES },
-                    onSearch = nav.onOpenSearch,
-                    onRandomLook = randomLook,
-                    menu = {
-                        LooksMenu(
-                            onRandomStyle = { families.randomStyle(gate, sceneId)?.let(choose) },
-                            onRandomFamily = { families.randomFamily(gate, sceneId)?.let(choose) },
-                            onVisualSettings = { pages.openTab(VisualsPage.SETTINGS) },
-                            onOpenSettings = nav.onOpenSettings,
-                        )
-                    },
+                    search =
+                        when {
+                            !customizing -> HeadingSearch(R.string.action_search, onClick = nav.onOpenSearch)
+                            searching -> HeadingSearch(R.string.customize_a11y_close_search, open = true, customize::closeSearch)
+                            else -> HeadingSearch(R.string.customize_a11y_search, onClick = customize::openSearch)
+                        },
                 )
             },
             page = {
-                kept.SaveableStateProvider("pages") {
-                    val pageMotion = LocalGeodeMotion.current
-                    NavDisplay(
-                        backStack = pages.backStack,
-                        onBack = { pages.pop() },
-                        // On a TV the options are one focus group the remote enters from the stage (StageRemote).
-                        modifier =
-                            Modifier
-                                .fillMaxSize()
-                                .then(if (television) Modifier.focusRequester(optionsFocus).focusGroup() else Modifier),
-                        // All three on the theme's motion (#557), never Nav3's own 700 ms tweens and 0.7 scale.
-                        transitionSpec = { pageCrossFade(pageMotion) },
-                        popTransitionSpec = { pageCrossFade(pageMotion) },
-                        predictivePopTransitionSpec = { _ -> pageCrossFade(pageMotion) },
-                        entryProvider = { page ->
-                            NavEntry(page) {
-                                when (page) {
-                                    VisualsPage.STYLES -> StylesTab(viewModel, families)
+                // Before the pages, so what is open on one of them closes first.
+                CloseOnBack(enabled = pages.top != VisualsPage.STYLES) { pages.pop() }
+                Box(
+                    // On a TV the options are one focus group the remote enters from the stage (StageRemote).
+                    Modifier
+                        .fillMaxSize()
+                        .then(if (television) Modifier.focusRequester(optionsFocus).focusGroup() else Modifier),
+                ) {
+                    if (pages.top == VisualsPage.SETTINGS) {
+                        kept.SaveableStateProvider("settings") { VisualsSettingsPage(viewModel) }
+                    } else {
+                        kept.SaveableStateProvider("pages") {
+                            SidewaysPages(VisualsTabs.size, pages.selectedTab, { pages.swipeTo(VisualsTabs[it]) }, Modifier.fillMaxSize()) {
+                                when (VisualsTabs[it]) {
                                     VisualsPage.CUSTOMIZE ->
                                         CompositionLocalProvider(LocalOptionsVisible provides !macros) {
-                                            CustomizePanel(viewModel, visualizerView)
+                                            CustomizePanel(viewModel, visualizerView, customize)
                                         }
                                     VisualsPage.PRESETS -> PresetsTab(viewModel, visualizerView)
-                                    VisualsPage.SETTINGS -> VisualsSettingsPage(viewModel)
+                                    else -> StylesTab(viewModel, families, nav.style)
                                 }
                             }
-                        },
-                    )
+                        }
+                    }
                 }
             },
         )
@@ -348,8 +353,10 @@ private fun LooksContent(
                 macros = false
                 nav.onShowOptions()
                 pages.openTab(VisualsPage.CUSTOMIZE)
-                // Customize on Quick knobs, its editor open: the groups start collapsed, and this asked for the editor.
+                // Customize on Quick knobs, its editor open: groups start folded, and this asked for the editor.
                 context.geodeContainer.customizeGroups.run {
+                    customize.closeSearch()
+                    customize.modulation.close()
                     selectTab(CustomizeCategory.QUICK_KNOBS.name)
                     expand("${CustomizeCategory.QUICK_KNOBS.name}/knob_editor")
                 }
@@ -376,6 +383,7 @@ private fun LooksFullScreen(
     val general by settings.general.collectAsStateWithLifecycle()
     val player by viewModel.uiState.collectAsStateWithLifecycle()
     val external by viewModel.externalAudio.collectAsStateWithLifecycle()
+    val gate by viewModel.gate.collectAsStateWithLifecycle()
     val position = viewModel.positionMs.collectAsStateWithLifecycle()
     val nudge = LocalTourNudge.current
     val driven = external.driven
@@ -388,8 +396,9 @@ private fun LooksFullScreen(
                 playing = driven?.playing ?: player.isPlaying,
                 canPlayPause = if (external.active) driven?.controls?.playPause == true else player.hasMedia,
                 durationMs = if (external.active) driven?.durationMs ?: 0L else player.durationMs,
-                levels = outline?.levels,
+                parts = outline?.parts.orEmpty(),
                 recordingSince = record.since,
+                recordLocked = !gate.allows(ProFeature.STUDIO),
                 showArrows = general.stageArrows,
                 showRecord = general.stageRecord,
                 stepLabels = stepLabels,
@@ -415,36 +424,44 @@ private fun LooksFullScreen(
                 },
                 onSeek = viewModel::seekTo,
             ),
-        modifier = Modifier.restartsSleepTimer(chrome),
         corner = {
             Box(Modifier.size(GeodeSpacing.TouchTarget).background(OverVisualFill, CircleShape), contentAlignment = Alignment.Center) {
                 CastButton()
             }
         },
     )
+    FullScreenHint(chrome)
 }
 
-/** The top of Looks: its name with search, a random look and [menu], its pages, and on Styles the families. */
+/** What the heading's magnifier does on this page, and what it is called; [open] shows the × that closes the search. */
+internal class HeadingSearch(
+    @param:StringRes val label: Int,
+    val open: Boolean = false,
+    val onClick: () -> Unit,
+)
+
+/**
+ * The top of the options: the pages by name with the search at their end, and on Styles the families. While the
+ * visual's settings are open ([onCloseSettings]) it is their name and the way back.
+ */
 @Composable
 internal fun LooksHeader(
-    title: String,
-    onBack: (() -> Unit)?,
+    onCloseSettings: (() -> Unit)?,
     tabs: List<String>,
     selectedTab: Int,
     onTab: (Int) -> Unit,
     families: StyleFamilies?,
-    onSearch: () -> Unit,
-    onRandomLook: () -> Unit,
-    menu: @Composable () -> Unit,
+    search: HeadingSearch,
 ) {
-    Column {
-        ScreenHeading(title, onBack = onBack) {
-            LineIconButton(LineIcon.SEARCH, stringResource(R.string.action_search), onSearch)
-            LineIconButton(LineIcon.DICE, stringResource(R.string.player_random_look), onRandomLook)
-            menu()
+    Column(Modifier.padding(top = GeodeSpacing.S)) {
+        if (onCloseSettings != null) {
+            ScreenHeading(stringResource(R.string.visuals_qs_title), onBack = onCloseSettings)
+            return@Column
         }
-        if (onBack != null) return@Column
-        UnderlineTabs(tabs, selectedTab, onTab, Modifier.tourTarget(TourSpot.VISUALS_TABS))
+        Row(Modifier.fillMaxWidth().padding(end = GeodeSpacing.S), verticalAlignment = Alignment.CenterVertically) {
+            UnderlineTabs(tabs, selectedTab, onTab, Modifier.weight(1f).tourTarget(TourSpot.VISUALS_TABS))
+            LineIconButton(if (search.open) LineIcon.CLOSE else LineIcon.SEARCH, stringResource(search.label), search.onClick)
+        }
         if (families != null) {
             ChoiceStrip(
                 families.names.map { familyName(it) },
@@ -458,13 +475,22 @@ internal fun LooksHeader(
     }
 }
 
-/** Everything Looks can do that is not on it. */
+/** The last change to the look's controls taken back, from any page of Looks. */
+@Composable
+internal fun UndoLookButton() {
+    val visualsViewModel: VisualsViewModel = geodeViewModel()
+    val history by visualsViewModel.paramHistory.collectAsStateWithLifecycle()
+    OverVisualButton(LineIcon.UNDO, stringResource(R.string.action_undo), visualsViewModel::undoParams, enabled = history.canUndo)
+}
+
+/** Everything Looks can do that is not on it, after the lines the page adds ([lead]). */
 @Composable
 private fun LooksMenu(
     onRandomStyle: () -> Unit,
     onRandomFamily: () -> Unit,
     onVisualSettings: () -> Unit,
     onOpenSettings: () -> Unit,
+    lead: @Composable (pick: (() -> Unit) -> Unit) -> Unit = {},
 ) {
     var open by remember { mutableStateOf(false) }
     val display = rememberConnectedDisplayControl()
@@ -475,8 +501,9 @@ private fun LooksMenu(
     // Outside the menu: the share's sheet stays up once the menu has closed.
     ComputerLinkDoor { door: LinkDoor ->
         Box {
-            LineIconButton(LineIcon.MORE, stringResource(R.string.action_more), { open = true })
+            OverVisualButton(LineIcon.MORE, stringResource(R.string.action_more), { open = true })
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                lead(pick)
                 MenuLine(Icons.Filled.Tune, stringResource(R.string.visuals_qs_title)) { pick(onVisualSettings) }
                 MenuLine(LineIcon.SHUFFLE.vector, stringResource(R.string.styles_random)) { pick(onRandomStyle) }
                 MenuLine(LineIcon.SHUFFLE.vector, stringResource(R.string.styles_random_family)) { pick(onRandomFamily) }
@@ -512,8 +539,8 @@ private fun LooksMenu(
  * (the predictive spec takes the `@NavigationEvent.SwipeEdge Int`; `NavDisplay`'s own
  * `sizeTransform`, null, replaces the transform's).
  */
-private fun pageCrossFade(motion: GeodeMotionScheme): ContentTransform =
+internal fun pageCrossFade(motion: GeodeMotionScheme): ContentTransform =
     fadeIn(motion.defaultEffectsSpec()) togetherWith fadeOut(motion.defaultEffectsSpec())
 
-/** Whether Customize is in view, for what it polls native for: not while the Macros drawer is over it. */
+/** Whether Customize is in view, for what it polls native for: not while the Quick knobs drawer is over it. */
 internal val LocalOptionsVisible = compositionLocalOf { true }

@@ -55,7 +55,7 @@ Play wants them under 20% of the image, with no "best", "new", "free" or "downlo
 | `05-visual-terrain` | all | Fly through 3D scenes | Red mountain ridges under a glowing sun, with the music controls below |
 | `06-player` | phone | A full music player | Music player with a song playing, a seek bar, shuffle and repeat |
 | `07-studio-render` | all | Make music videos (Pro) | Studio page set to render the playing song as a 1080p video |
-| `08-presets` | all | More than 700 presets | Presets list with Save look and Import, over a 3D fractal |
+| `08-presets` | all | More than 700 presets | Presets list with Save as preset and Import, over a 3D fractal |
 
 Left out on purpose: Nebula Dust full screen (too dim and blurry small), the Player on tablets
 (half the screen is empty), and Styles on the 10-inch tablet (the emulator timed out).

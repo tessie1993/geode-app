@@ -91,7 +91,7 @@ internal fun EqualizerSwitch(
 
 /**
  * The equalizer itself: its presets, the faders with their curve, and the two knobs. [margin] is the edge the screen
- * leaves; the presets scroll through it. A device that grants nothing, or no sound yet, says so in their place.
+ * leaves; the presets scroll through it. [deskHeight] is the faders' own height. A device that grants nothing, or no sound yet, says so in their place.
  */
 @Composable
 internal fun EqualizerControls(
@@ -99,6 +99,7 @@ internal fun EqualizerControls(
     actions: EqualizerActions,
     modifier: Modifier = Modifier,
     margin: Dp = ScreenMargin,
+    deskHeight: Dp = DESK_HEIGHT,
 ) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(GeodeSpacing.L)) {
         if (!fx.attached || !fx.anyEffect) {
@@ -114,6 +115,7 @@ internal fun EqualizerControls(
                 fx.bands.map {
                     Fader(
                         name = it.label,
+                        shortName = it.label.removeSuffix(HERTZ).replace(KILOHERTZ, "k"),
                         valueText = it.levelLabel.removeSuffix(DB),
                         spoken = it.levelLabel,
                         value = it.levelMb.toFloat(),
@@ -124,6 +126,7 @@ internal fun EqualizerControls(
                 onChange = { i, mb -> actions.onBand(i, mb.roundToInt()) },
                 Modifier.padding(horizontal = margin),
                 enabled = fx.enabled,
+                height = deskHeight,
             )
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = margin), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -174,3 +177,7 @@ private fun percentOf(
 
 /** The unit a band's level ends in; over a fader the number alone fits, and is heard with its unit. */
 private const val DB = " dB"
+
+/** The units a band's name ends in: under a fader "250" and "4k" fit, as other equalizers write them. */
+private const val HERTZ = " Hz"
+private const val KILOHERTZ = " kHz"

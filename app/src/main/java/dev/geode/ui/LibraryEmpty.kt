@@ -10,9 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -74,17 +72,10 @@ internal fun LibraryEmpty(
             )
         }
         val buttonWidth = Modifier.widthIn(min = 240.dp)
-        FilledTonalButton(onClick = onRescan, modifier = buttonWidth) {
-            Text(stringResource(R.string.library_empty_rescan))
-        }
-        OutlinedButton(onClick = onChooseFolder, modifier = buttonWidth) {
-            Text(stringResource(R.string.library_empty_choose_folder))
-        }
+        PanelButton(stringResource(R.string.library_empty_rescan), onClick = onRescan, modifier = buttonWidth)
+        PanelButton(stringResource(R.string.library_empty_choose_folder), onClick = onChooseFolder, modifier = buttonWidth)
         Box {
-            OutlinedButton(
-                onClick = { listenMenu = true },
-                modifier = buttonWidth,
-            ) { Text(stringResource(R.string.library_empty_listen)) }
+            PanelButton(stringResource(R.string.library_empty_listen), onClick = { listenMenu = true }, modifier = buttonWidth)
             DropdownMenu(expanded = listenMenu, onDismissRequest = { listenMenu = false }) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.library_empty_listen_app)) },

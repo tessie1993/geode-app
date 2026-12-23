@@ -145,7 +145,7 @@ class MacroStore internal constructor(
     /** A new turn for every knob on screen that moves something on [styleId], a new roll each call. */
     fun rollValues(styleId: String) = edit { MacroNative.macroBankRollValues(it, styleId, Random.nextLong()) }
 
-    /** Off screen into the bank's library; Add macro offers it back. */
+    /** Off screen into the bank's library; Add knob offers it back. */
     fun hide(id: Int) = edit { MacroNative.macroBankHideKnob(it, id) }
 
     /** From the library back on screen, last. */
@@ -223,6 +223,15 @@ class MacroStore internal constructor(
         val ids = knobsOf(_state.value.working).map { it.id }
         edit(persist = true, turn = true) { text -> ids.fold(text) { bank, id -> MacroNative.macroBankSetValue(bank, id, 0f) } }
     }
+
+    /** Every knob's turn as it is now, by id: what [restoreTurns] takes back. */
+    fun turns(): Map<Int, Float> = knobsOf(_state.value.working).associate { it.id to it.value }
+
+    /** The knobs of [turns] turned back to what they were; a knob gone since, or made since, is left alone. */
+    fun restoreTurns(turns: Map<Int, Float>) =
+        edit(persist = true, turn = true) { text ->
+            turns.entries.fold(text) { bank, (id, value) -> MacroNative.macroBankSetValue(bank, id, value) }
+        }
 
     /** Saves what a drag left behind (see [setValue]). */
     fun commit() = write()

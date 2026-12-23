@@ -267,10 +267,9 @@ void main() {
     // and the eye do over the whole song turns on gSong.bars (along), which runs on through every change of section.
     float bars = SND_SECTION_BARS + SND_BAR_PHASE;
     float state = floor(SND_SECTION_STATE + 0.5);
-    float climb = state == 2.0 ? 1.0 - exp(-bars / 2.6) : 0.0;
+    float climb = 1.0 - exp(-SND_CLIMB / 2.6);
     // Half of it plain time: the bar clock hurries when the tempo tracker catches up, and the eye must not.
     float along = 0.45 * gSong.bars + 0.28 * terraTime();
-    bool dropped = state == 3.0 || state == 4.0;
     // Coast, mirror, bud, rosette, a bar or so to each.
     float wander = smoothstep(-0.2, 0.9, sin(t * 0.16 + 0.4)) * (1.0 - smoothstep(0.0, 0.3, climb));
     gMirror = max(wander, smoothstep(0.02, 0.36, climb));
@@ -278,14 +277,11 @@ void main() {
     // Late in the build it starts to unwind, working with the beat.
     gOpen = max(0.55 * wander, (0.30 + 0.10 * sin(TERRA_TAU * gSong.beats * 0.5)) * smoothstep(0.66, 0.90, climb));
     float wound = climb;
-    if (dropped) {
-        float o = state == 3.0 ? clamp(bars / 0.8, 0.0, 1.0) : 1.0 - smoothstep(0.0, 2.5, bars);
-        wound = state == 3.0 ? 0.88 * (1.0 - smoothstep(0.0, 1.0, o)) : 0.0;
-        gMirror = state == 3.0 ? 1.0 : max(o, wander);
-        gRose = state == 3.0 ? 1.0 : max(o, 0.35 * wander * wander);
-        // The arms overshoot as they open, then hold.
-        gOpen = state == 3.0 ? mix(0.30, 1.0, smoothstep(0.0, 1.0, o)) + 0.10 * sin(o * 3.14159) : o;
-    }
+    float o = SND_IN_DROP;
+    gMirror = min(gMirror + o, 1.0);
+    gRose = min(gRose + o, 1.0);
+    // The arms overshoot as they open, then hold.
+    gOpen = mix(gOpen, 1.0, o) + 0.10 * sin(o * 3.14159);
     // c walks round the edge of the Mandelbrot set, just outside it, where the Julia set is richest.
     float th = t * 0.075 + 1.9 + 1.5 * terraKnobN(2) * 2.0 + 0.22 * gMid * gPulse + 0.10 * sin(t * 0.31) + 0.55 * wound + 0.13 * along;
     vec2 e1 = vec2(cos(th), sin(th));

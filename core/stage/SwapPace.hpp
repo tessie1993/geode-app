@@ -76,6 +76,20 @@ inline bool vsyncDraws(int64_t presentNs, int64_t lastNs, int64_t budgetNs, int6
     return presentNs - lastNs >= budgetNs - periodNs / 2;
 }
 
+// A frame longer than this leaves no picture to keep smooth: under 4 a second.
+inline constexpr int64_t kStalledFrameNs = 250'000'000;
+// The longest rest: the picture still moves.
+inline constexpr int64_t kLongestRestNs = 1'000'000'000;
+
+// How long the stage leaves the GPU alone after a paced frame that took `frameNs`, the one before it `lastNs`. The GPU does
+// one thing at a time and Android draws the screen's buttons and lists on it too, so a visual far too heavy for it, drawn back
+// to back, holds up every touch until Android says the app isn't responding. As long as the frame took, so the screen gets
+// half; none after a single slow frame, which is a style loading.
+inline int64_t restAfterFrameNs(int64_t frameNs, int64_t lastNs) {
+    if (frameNs <= kStalledFrameNs || lastNs <= kStalledFrameNs) return 0;
+    return frameNs < kLongestRestNs ? frameNs : kLongestRestNs;
+}
+
 // The presentation time each frame is drawn for: the picture's clock (its step) and where the sound is read. The
 // time comes from the pacer: Swappy's desired presentation time for the frame it starts (its startFrame tracer
 // callback, fired at the end of the swap before: the time it stamps this frame's swap with), or, without Swappy, the

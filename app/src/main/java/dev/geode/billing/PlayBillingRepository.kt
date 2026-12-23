@@ -217,8 +217,11 @@ class PlayBillingRepository(
      * Grants, acknowledges or reports each purchase. [fullList] means [purchases] is everything
      * Play holds for this user, so a missing Pro purchase is a revocation; an update from
      * [onPurchasesUpdated] carries only what changed and never revokes.
+     *
+     * The first seal on an install makes a Keystore key, which can take long enough to freeze the screen just as a
+     * purchase completes, so it is made off the main thread first. The cache is read only after that wait.
      */
-    private fun handle(
+    private suspend fun handle(
         purchases: List<Purchase>,
         fullList: Boolean,
     ) {
@@ -227,6 +230,7 @@ class PlayBillingRepository(
             pro.filter {
                 it.purchaseState == Purchase.PurchaseState.PURCHASED && verifier.isGenuine(it.originalJson, it.signature)
             }
+        withContext(Dispatchers.IO) { completed.forEach { store.prepare(SignedPurchase(it.originalJson, it.signature)) } }
         val cache = store.load()
         val granted = completed.filterNot { cache.refuses(it.purchaseToken) }
         val genuine = granted.firstOrNull()?.let { SignedPurchase(it.originalJson, it.signature) }

@@ -28,8 +28,8 @@ data class EditorUiState(
  * Keeps the list of Studio's project folders (`files/projects/<id>/`) and the renders each one
  * lists. Studio has no editor: the owner dropped video editing from the launch (#227), so nothing
  * here opens, edits or undoes a project. A project is only how a recording and a kept render are
- * stored: a saved recording becomes one in [keepRecording], and a one-tap render the
- * user adds to My videos becomes one in [createWithLook].
+ * stored: a saved recording becomes one in [keepRecording], and a finished render one in
+ * [createWithLook].
  *
  * The store is touched only on [storeScope]'s one lane, one write at a time, so a list read always follows
  * the write before it.
@@ -61,14 +61,14 @@ internal class EditorController(
 
     /**
      * Deletes the projects that list no video at start: only the old replayed takes were saved without one,
-     * and the owner chose to delete those. Then reads the list, and again after each recording kept, on
+     * and the owner chose to delete those. Then reads the list, and again after each video kept, on
      * [scope]: one the session before this started ends up in this one's My videos too.
      */
     fun start(scope: CoroutineScope) {
         storeScope.launch {
             store.list().filter { it.renders.isEmpty() }.forEach { store.delete(it.id) }
         }
-        scope.launch { recordingsKept.collect { storeScope.launch { refreshLists() } } }
+        scope.launch { videosKept.collect { storeScope.launch { refreshLists() } } }
     }
 
     /** A saved recording in My videos: a project over [track] (none for the mic or another app) listing [render]. */
@@ -78,14 +78,14 @@ internal class EditorController(
     ) {
         keepScope.launch {
             newProject(render.label.ifBlank { nextName(store.list()) }, track, null, render)?.let(::saveNew)
-            recordingsKept.update { it + 1 }
+            videosKept.update { it + 1 }
         }
     }
 
     /**
-     * A one-tap render the user added to My videos: [track] on an audio lane and the look on stage
-     * ([sceneId]) as one visual clip over the whole song,
-     * listing the finished [render]. Made after the file exists, so a failed render leaves no folder.
+     * A finished render in My videos: [track] on an audio lane and the look on stage ([sceneId]) as one
+     * visual clip over the whole song, listing [render]. Made after the file exists, so a failed render
+     * leaves no folder.
      */
     fun createWithLook(
         track: TrackRef,
@@ -95,6 +95,7 @@ internal class EditorController(
         storeScope.launch {
             newProject(track.title.ifBlank { nextName(store.list()) }, track, sceneId, render)?.let(::saveNew)
             refreshLists()
+            videosKept.update { it + 1 }
         }
     }
 
@@ -164,8 +165,8 @@ internal class EditorController(
     }
 
     companion object {
-        /** Bumps once a recording is in the store. The process's, not a session's: see [start]. */
-        private val recordingsKept = MutableStateFlow(0)
+        /** Bumps once a recording or a render is in the store. The process's, not a session's: see [start]. */
+        private val videosKept = MutableStateFlow(0)
 
         /** Prefix of the names new projects get ("Project 3") when the song has no title. */
         const val DEFAULT_NAME = "Project"

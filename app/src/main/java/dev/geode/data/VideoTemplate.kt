@@ -388,7 +388,7 @@ class TemplateRepository(
     }
 
     private fun readOrSkip(file: File): VideoTemplate? {
-        val text = runCatching { file.readText() }.getOrNull() ?: return null
+        val text = runCatching { StoreFile.TEMPLATE.text(file) }.getOrNull() ?: return null
         val why =
             when (val parse = TemplateCodec.read(text)) {
                 is TemplateParse.Parsed -> return parse.template.copy(origin = TemplateOrigin.SAVED)

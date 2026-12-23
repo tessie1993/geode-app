@@ -42,7 +42,7 @@
     <string name="pro_row_studio">Record live videos</string>
     <string name="pro_row_cast">Cast to TV, second screen, show on a computer</string>
     <string name="pro_row_customization">Customize</string>
-    <string name="pro_row_auto_director">Auto-director</string>
+    <string name="pro_row_auto_director">Auto Director</string>
     <string name="pro_row_auto_director_free">First minute</string>
     <string name="pro_row_auto_director_pro">Whole song</string>
     <string name="pro_included">Included</string>
@@ -59,7 +59,7 @@
     <string name="pro_price_loading">Getting the price…</string>
     <string name="pro_price_note">One-time purchase, billed by Google Play. No subscription.</string>
     <string name="pro_restore">Restore purchase</string>
-    <string name="pro_chip_auto_mode">Auto mode goes on through the whole song with Pro</string>
+    <string name="pro_chip_auto_mode">Auto Director runs through the whole song with Pro</string>
     <string name="pro_share_keep_style">Share BeatRealms 3D and keep this style free</string>
     <string name="pro_share_chooser">Share BeatRealms 3D</string>
     <string name="pro_share_text">Music visuals that move to your own songs: BeatRealms 3D %1$s</string>

@@ -132,6 +132,9 @@ public:
     static constexpr int64_t kFeedPollMs = 10;
     static constexpr int64_t kFeedWriteMs = 5'000;
     static constexpr int64_t kDrainMs = 1'000;
+    // How long a connection may take over its request's head: one that says nothing must not hold a worker for
+    // its whole deadline.
+    static constexpr int64_t kHeadMs = 3'000;
 
     // The answer to a browser's WebRTC offer into out: >= 0, or a negative GEODE_WEBRTC_REFUSED_*.
     using Answer = std::function<int(std::string_view offer, std::string& out)>;
@@ -140,16 +143,19 @@ public:
     // nowMs: a share::pair::Result.
     using Pair = std::function<int(uint32_t peer, std::string_view typed, int64_t nowMs)>;
 
-    // token: the stream's path token (share::kTokenChars lowercase hex). nowMs: a monotonic clock in ms, the
+    // token: the browser link's path token (share::kTokenChars lowercase hex). nowMs: a monotonic clock in ms, the
     // one the connections' deadlines are on. pair: the typed path's pairing; with none, every try finds it closed.
+    // tvToken: the TV's own, which opens the playlists, init and segments for a receiver and nothing else. Two,
+    // because the receiver tells every device on the Wi-Fi the URL it plays: that one must not open the link.
     LiveHttp(const LiveSegments& stream, std::string token, Answer answer, std::function<int64_t()> nowMs,
-             Pair pair = nullptr);
+             Pair pair = nullptr, std::string tvToken = {});
 
     // Reads one request off the connection and answers it, all by deadlineMs (a browser's feed alone outlives
     // it; each of its writes has its own deadline), then ends the response and reads what the client still
     // sends until it closes, briefly, so the close is clean. True when a file was served (200): the caller
-    // counts a TV's fetch by it. Never throws.
-    bool serve(Connection& connection, int64_t deadlineMs, uint32_t peer = 0);
+    // counts a TV's fetch by it. receiver: let in as the TV (share::kReceiver), so the TV's token counts too.
+    // Never throws.
+    bool serve(Connection& connection, int64_t deadlineMs, uint32_t peer = 0, bool receiver = false);
 
     // Ends every feed at its next look.
     void stop() { stopped_.store(true); }
@@ -157,14 +163,17 @@ public:
     // Whether a browser link is shared (open until told otherwise). Closing it ends every browser's feed at its
     // next look and refuses new feeds and WebRTC offers, on connections let in before as well: "Show on a
     // computer" switched off stops what its browsers already play, not only who may connect next. The TV's
-    // files are served as before.
-    void setLink(bool open);
+    // files are served as before. An open link that closes takes nextToken as its token from then on, so the
+    // link it shared stays dead when a new one is shared over the same stream; "" makes a link nobody can open.
+    void setLink(bool open, std::string nextToken);
 
-    const std::string& token() const { return token_; }
+    // The browser link's token now.
+    std::string token() const;
+    const std::string& tvToken() const { return tvToken_; }
     int64_t notFound() const { return notFound_.load(); }
 
 private:
-    bool answer(Connection& connection, int64_t deadlineMs, uint32_t peer);
+    bool answer(Connection& connection, int64_t deadlineMs, uint32_t peer, bool receiver);
     bool feed(Connection& connection, bool sendBody, int64_t deadlineMs);
     bool offer(Connection& connection, RequestReader& reader, const Request& request, int64_t deadlineMs);
     bool pair(Connection& connection, RequestReader& reader, const Request& request, int64_t deadlineMs, uint32_t peer);
@@ -173,12 +182,15 @@ private:
     bool postBody(Connection& connection, RequestReader& reader, const Request& request,
                   viz::frame::link::Resource resource, int64_t max, int64_t deadlineMs, std::string& body);
     // The head for status and resource, then body unless the request was a HEAD; true for a 200 that went out.
+    // token: the one a redirect names.
     bool respond(Connection& connection, int status, viz::frame::link::Resource resource, const uint8_t* body,
-                 size_t size, bool sendBody, int64_t deadlineMs);
+                 size_t size, bool sendBody, int64_t deadlineMs, std::string_view token = {});
     void drain(Connection& connection, int64_t deadlineMs);
 
     const LiveSegments& stream_;
-    const std::string token_;
+    mutable std::mutex tokenLock_;
+    std::string token_;   // under tokenLock_
+    const std::string tvToken_;
     const Answer answer_;
     const std::function<int64_t()> nowMs_;
     const Pair pair_;

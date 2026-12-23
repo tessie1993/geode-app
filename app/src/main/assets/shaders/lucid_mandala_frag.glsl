@@ -11,321 +11,420 @@ out vec4 fragColor;
 //#include lib_camera
 //#include lib_palette
 //#include lib_scene_grade
-//#include lib_sdf3
-//#include lib_lucid
+//#include lib_neon
 
-// Lucid Mandala: a flight down the bore of a jewelled mandala. The flat style
-// folded one wedge of a simplex nest around the screen centre; here the fold
-// is around the z axis, so the space the eye flies through is cut into
-// mirrored wedges and everything in one wedge repeats in every other. The bore
-// is a faceted prism of those wedges, and the family's simplex nest (four
-// levels deep, as before) is painted on its faces as the stone the mandala is
-// carved from. Every 4 units along the bore a rosette of cut jewels stands in
-// the air, two rings of them per wedge (one on the wedge's centre line, one on
-// its mirror line, so they interleave like a mandala's petals). The jewels are
-// born at the heart (the axis), stream outward along the radius growing as
-// they go, and dissolve again at the rim: the old "born at its heart,
-// dissolving at the rim" stream, now with depth. Successive rosettes are
-// phase-shifted, so down the bore the rings read as a slow spiral. The far
-// end of the bore is a soft glow: the mandala's heart, seen from inside.
+// Lucid Mandala: a flower of seven flowers of seven flowers, opening ring by ring over a sea of islands made of islands.
 //
-// The camera is the shared rig (camFly): the eye rides the rig's path down +z
-// near the axis, and the rig's wander off it is what turns the fold into
-// perspective. The whole bore twists once per 64 world units; the rosette
-// cells are 4 long; the face pattern reads z through a mirrored triangle wave
-// of period 128 (a crease every 64 units, which on a mandala reads as one more
-// mirror line), so the eye is rebased by 128, which divides the rig's 8192
-// travel wrap: the wrap and the rebase are both invisible.
+// Fractal family: Gosper's island, the tile that seven copies of itself fill without a gap, each copy smaller by the
+// root of seven and turned by nineteen degrees.
+//
+// THE FLOWER (maFlower) is that rule in space: one tile in the middle and six round it, hinged on the first and lifting
+// like petals, every one of them the same seven again. How far each size of petal is open, lifted and turned is its own.
+// THE SEA (maSea) is the rule in the plane, done in whole numbers: which island, and which island in that, and so on up,
+// each point belongs to is read off by dividing by one complex number, so every coast is the true fractal coast. It is laid
+// inside a ball round us by the map that keeps shapes, so it is floor, wall and roof at once, and it grows for ever.
 //
 // ---- audio ------------------------------------------------------------------
 //
-// Hats (SND_HAT_ENV) add FOLD SEGMENTS, as in the flat style: 8 wedges at rest,
-// growing toward 12 as the hats get busy. The fold count is an integer, so the
-// geometry is cross-faded between the two neighbouring even counts by the
-// fractional part: arms split and merge instead of popping. uIntensity scales
-// how far the hats reach. The slow accumulated turn (uDrift) spins the whole
-// bore. sndShaped(SND_MIDDLE) sharpens the jewel contrast. Kick (SND_KICK_ENV)
-// swells the jewels a little (k0 PULSE scales it, eased by the envelope).
-// Brightness follows SND_LEVEL gently.
+//   bass       the petals lift
+//   kick       a ring runs outward over flower and sea, tiles rising in it
+//   snare      every ring turns against the one inside it and springs back
+//   mids       the sea grows outward and the flower turns
+//   notes      the seven tiles of every island light with the notes that sound
+//   hats       the coasts glint
+//   pitch      the height of the light
+//   build      one more size of petal opens with every bar, from the great ones to the smallest
+//   drop       the flower lies wide open under us, face to face, wheels turning in wheels, and the sea closes to a ball
+//   section    another key of colour, another way round
 //
-// ---- macros and knobs -------------------------------------------------------
+// ---- the six knobs ----------------------------------------------------------
 //
-// Speed is in uTime and uFlowTime (the outward stream). Complexity: uMorph adds
-// up to 4 wedges and, past 0.5, a nest level and an octave (lucidDetail).
-// Chaos: uTurbulence/uWarp raise the nest's warp strength and jitter it
-// (lucidChaos, lucidJitter). Kaleido: when uKaleido is on, uSymmetry replaces
-// the 8-wedge rest count (lucidView(false): the user's fold is this style's
-// fold, never applied twice); the bore keeps at least 4 faces. Color: pal()
-// picks every stone. Space: uZoom/uRotation/uTwist through lucidView, as a
-// lens on the rays. Detail (uSteps) bounds the march and trims the nest.
-// Knobs (offsets from 0.5): k0 PULSE kick swell, k1 TEXTURE nest scale on the
-// faces, k2 FLOW how far each rosette's ring phase leads the last (the spiral),
-// k3 TONE hue, k4 BUILD facet glints, k5 SPACE bore width.
+//   PULSE    Bloom        how far the music lifts and turns the petals
+//   TEXTURE  Coastline    broad calm islands .. islands within islands, every coast inlaid
+//   FLOW     Whirl        petals in line .. every ring wound against the next
+//   TONE     Enamel       turns the hues
+//   BUILD    Petals       a flat snowflake .. a deep cup of upright petals
+//   SPACE    Height       low over the petals .. high above the whole
 //
-// ---- why the distance estimate is safe --------------------------------------
+// Morph and Turbulence loosen the hinges, Warp bends the sea, Fractal grows the tiles, Spawn raises the hearts, Front layer
+// enlarges the flower, Back layer the ball round it.
 //
-// The angular fold is a piecewise isometry and the fold count is an integer,
-// so a folded field is exact wherever each wedge's contents stay inside the
-// wedge: every jewel's size is capped by its centre's distance to the nearest
-// mirror line (rad * sin(seg / 2)), so none crosses into a neighbour. The bore
-// face in a folded wedge is a plane, exact. A jewel is an octahedron cut by a
-// slab (an intersection, a lower bound). Each cell measures only its own
-// rosette, clamped to the cell boundary plus the gap no jewel can cross. The
-// twist rotates xy by an angle linear in z; its Lipschitz bound
-// sqrt(1 + (r_max * twist)^2), with r_max the prism's corner, divides the
-// field. The fold cross-fade mixes two 1-Lipschitz fields, which stays
-// 1-Lipschitz. A sphere around the eye is carved out of everything.
-//
-// The nest itself is never marched: it is read once per pixel, at the hit,
-// exactly as often as the flat style read it.
+// Written from scratch from Gosper's and Mandelbrot's description of the tile; no code was taken from any published shader.
 
-#define LM_MAX_STEPS 96
-#define LM_FAR 36.0
-#define LM_TAU 6.2831853
-/** The eye's z rebase: the face pattern's mirror period, divides 8192. */
-#define LM_ZWRAP 128.0
-/** One full turn of the bore per 64 units (divides LM_ZWRAP). */
-#define LM_TWIST (6.2831853 / 64.0)
-/** Rosette cell length along z (divides LM_ZWRAP). */
-#define LM_CELL 4.0
-/** Base apothem of the bore. */
-#define LM_R 4.4
-/** The largest jewel's reach from its centre, with margin. */
-#define LM_GEM_MAX 0.95
-#define LM_BUBBLE 0.6
+#define MA_TAU 6.2831853
+#define MA_ROOT 2.6457513
+/** Nineteen degrees: the turn from one size to the next. */
+#define MA_TURN 0.3334732
+#define MA_LN 0.9729551
+#define MA_STEPS 88
+#define MA_SIZES 4
 
-float gSegLo;
-float gSegHi;
-float gBlend;
-float gR;
-float gGem;
-float gSpin;
-float gLead;
-float gStream;
-float gLip;
+vec3 gInk[12];
 vec3 gEye;
+float gOpen[MA_SIZES];
+mat2 gTip[MA_SIZES];
+float gLift[MA_SIZES];
+mat2 gSpin[MA_SIZES];
+float gPlate[MA_SIZES + 1];
+float gLeave;     // the great petals, once grown past, wither to nothing
+float gAge;       // how far this size is on its way to become the next
+mat2 gFace;
+float gRise;
+float gFull;
+float gThick;
+float gGrow;
+float gRing;
+float gRingK;
+float gTime;
+float gBall;
+float gFloor;
+float gBevel;
+// what maFlower() met
+float gSize;
+float gWay;
+vec2 gTile;
+float gHeart;
 
-/** Twist and fold `p` into one wedge of `seg` radians: x along the wedge's centre line, y across it. */
-vec3 lmFold(vec3 p, float seg) {
-    float r = length(p.xy);
-    // atan(0, 0) is undefined in GLSL ES; the fold is continuous at r = 0 anyway.
-    float a = r > 1e-5 ? atan(p.y, p.x) : 0.0;
-    a += p.z * LM_TWIST + gSpin;
-    a = abs(mod(a + 0.5 * seg, seg) - 0.5 * seg);
-    return vec3(r * cos(a), r * sin(a), p.z);
+vec3 maInk(float t) {
+    t = fract(t) * 12.0;
+    int i = int(t);
+    return mix(gInk[i % 12], gInk[(i + 1) % 12], t - float(i));
 }
 
-/** One jewel at (rad, ang) in the wedge frame, ring phase ph. */
-float lmJewel(vec3 q, float lz, float rad, float ang, float ph, float halfSeg, float h) {
-    vec3 s = vec3(q.x - rad * cos(ang), q.y - rad * sin(ang), lz);
-    float sa = gSpin * 3.0 + h * LM_TAU;
-    s.xy = mat2(cos(sa), -sin(sa), sin(sa), cos(sa)) * s.xy;
-    // Born at the heart, full mid-way, dissolved at the rim; never wider than
-    // its wedge (the distance from its centre to the nearest mirror line).
-    float size = gGem * sin(3.14159265 * ph);
-    size = min(size, min(0.9 * rad * sin(halfSeg), 0.8 * (gR - rad)));
-    size = max(size, 0.0);
-    return max(sdOctahedron(s, size), abs(s.z) - 0.42 * size);
+mat2 maRot(float a) {
+    float c = cos(a), s = sin(a);
+    return mat2(c, -s, s, c);
 }
 
-/** The bore of `seg`-radian wedges at `p`. Hands its material, ring phase and hash back in its out parameters. */
-float lmBore(vec3 p, float seg, out float mat, out float ph, out float gh) {
-    vec3 q = lmFold(p, seg);
-    float wall = gR - q.x;
-
-    float cz = floor(q.z / LM_CELL);
-    float lz = q.z - (cz + 0.5) * LM_CELL;
-    float ci = mod(cz, LM_ZWRAP / LM_CELL);
-    float h = uhashUnit(uhash(uint(ci) + 0x9e1u));
-    // Each rosette's rings lead the last by gLead, so the bore reads as a spiral.
-    float base = gStream + ci * gLead + h * 0.25;
-    float phA = fract(base);
-    float phB = fract(base + 0.5);
-    float rIn = 0.3;
-    float rOut = gR * 0.86;
-    float halfSeg = 0.5 * seg;
-    float ja = lmJewel(q, lz, mix(rIn, rOut, phA), 0.0, phA, halfSeg, h);
-    float jb = lmJewel(q, lz, mix(rIn, rOut, phB), halfSeg, phB, halfSeg, h + 0.37);
-    float gem = min(ja, jb);
-    // A neighbour cell's jewel is at least the boundary distance plus the gap away.
-    gem = min(gem, 0.5 * LM_CELL - abs(lz) + (0.5 * LM_CELL - LM_GEM_MAX));
-
-    mat = gem < wall ? 1.0 : 0.0;
-    ph = ja < jb ? phA : phB;
-    gh = ja < jb ? h : fract(h + 0.37);
-    return min(wall, gem);
+/** To the edge of a six-sided tile whose flats are 0.5 from its middle, below 0 inside. */
+float maHex(vec2 p) {
+    p = abs(p);
+    return max(p.x, dot(p, vec2(0.5, 0.8660254))) - 0.5;
 }
 
-/** The style's world at p: its distance, and in `found` what is there (mat 1 on a jewel, 0 on the bore face; a.x the jewel's ring phase (0 at the heart, 1 at the rim), a.y its hash). */
-float mapAt(vec3 p, inout LucidHit found) {
-    float m;
-    float ph;
-    float gh;
-    // gBlend is uniform, so these branches are coherent; the second bore is
-    // only measured while the fold sits between two even counts.
-    float d = lmBore(p, gBlend < 0.001 ? gSegLo : gSegHi, m, ph, gh);
-    if (gBlend >= 0.001 && gBlend < 0.999) {
-        float m0;
-        float ph0;
-        float gh0;
-        float d0 = lmBore(p, gSegLo, m0, ph0, gh0);
-        if (gBlend < 0.5) {
-            ph = ph0;
-            gh = gh0;
+float maFlower(vec3 p) {
+    float s = 1.0 / gGrow;
+    p *= s;
+    float far = length(p.xy) * gGrow;
+    float ring = gRingK * exp(-5.0 * (far - gRing) * (far - gRing));
+    p.z -= 0.10 * ring + gRise;
+    p.xy = gFace * p.xy;
+    float best = 1e3;
+    gWay = 0.0;
+    float way = 0.0, hearts = 0.0;
+    for (int i = 0; i <= MA_SIZES; i++) {
+        // The plate this size stands on: every size is there, the smaller on the backs of the larger.
+        float rim = maHex(p.xy) + 0.5 - 0.5 * gFull * gPlate[i];
+        float slab = max(rim, abs(p.z) - gThick * (i == MA_SIZES ? 1.0 : 0.55));
+        float bevel = (rim * 0.7 + abs(p.z) - gThick - 0.02) * 0.8;
+        float d = max(slab, bevel) / s;
+        if (gPlate[i] > 0.02 && d < best) {
+            best = d;
+            gSize = float(i);
+            gTile = p.xy;
+            gWay = way;
+            gHeart = hearts;
         }
-        d = mix(d0, d, gBlend);
-        m = mix(m0, m, gBlend);
+        if (i == MA_SIZES) break;
+        // Which of the six is it, or the middle one.
+        float a = floor(atan(p.y, p.x) / (MA_TAU / 6.0) + 0.5);
+        float an = a * MA_TAU / 6.0;
+        float c = cos(an), sn = sin(an);
+        vec2 q = vec2(c * p.x + sn * p.y, -sn * p.x + c * p.y);
+        float out_ = 1.0 / MA_ROOT;
+        way *= 0.5;
+        if (q.x > out_ * 0.5 * (1.0 + 0.35 * gOpen[i])) {
+            p.xy = q;
+            // The hinge is on the edge of the middle tile.
+            p.x -= 0.5 * out_;
+            p.xz = gTip[i] * p.xz;
+            p.x -= (0.5 + 0.35 * gOpen[i]) * out_;
+            p.z -= 0.6 * gThick;
+            if (i == 0) {
+                p /= gLeave;
+                s /= gLeave;
+            }
+            way += (a + 3.0) / 6.0;
+        } else {
+            p.z -= gLift[i];
+            hearts += 1.0;
+        }
+        p *= MA_ROOT;
+        s *= MA_ROOT;
+        p.xy = gSpin[i] * p.xy;
     }
-    found.mat = m;
-    found.a.x = ph;
-    found.a.y = gh;
-    return max(d / gLip, LM_BUBBLE - length(p - gEye));
+    return best;
 }
 
-/** The style's world at p as a hit, for lib_lucid_field. */
-LucidHit lucidMap(vec3 p) {
-    LucidHit h = lucidHit(0.0);
-    float d = mapAt(p, h);
-    h.d = d;
-    return h;
+float maMap(vec3 p) {
+    float bound = length(p) - 0.78 * gGrow;
+    if (bound > 0.3) return bound;
+    return max(maFlower(p) * 0.72, 0.25 - length(p - gEye));
 }
 
-//#include lib_lucid_field
+/** The nearest whole number of the six-sided lattice, as (a, b) in a + b w. */
+vec2 maRound(vec2 p) {
+    float b = p.y / 0.8660254;
+    float a = p.x - 0.5 * b;
+    float c = -a - b;
+    vec3 r = floor(vec3(a, b, c) + 0.5);
+    vec3 e = abs(r - vec3(a, b, c));
+    if (e.x > e.y && e.x > e.z) r.x = -r.y - r.z;
+    else if (e.y > e.z) r.y = -r.x - r.z;
+    return r.xy;
+}
+
+vec2 maUnit(float k) {
+    k = mod(k, 6.0);
+    return k < 0.5 ? vec2(1.0, 0.0) : k < 1.5 ? vec2(0.0, 1.0) : k < 2.5 ? vec2(-1.0, 1.0)
+         : k < 3.5 ? vec2(-1.0, 0.0) : k < 4.5 ? vec2(0.0, -1.0) : vec2(1.0, -1.0);
+}
+
+/** The island z lies in, one size up; seat: which of its seven tiles z is, 0 the middle, 1 to 6 round it. */
+vec2 maUp(vec2 z, out float seat) {
+    float r = mod(z.x + 5.0 * z.y, 7.0);
+    seat = r < 0.5 ? 0.0 : r < 1.5 ? 1.0 : r < 2.5 ? 5.0 : r < 3.5 ? 6.0 : r < 4.5 ? 3.0 : r < 5.5 ? 2.0 : 4.0;
+    if (seat > 0.5) z -= maUnit(seat - 1.0);
+    return floor(vec2(3.0 * z.x + z.y, 2.0 * z.y - z.x) / 7.0 + 0.5);
+}
+
+/**
+ * The sea of islands at q, seen with pixels wide units across. x how high it stands, y a coast, z hue, w what sounds there.
+ */
+vec4 maSea(vec2 q, float wide, float zoom, float fine) {
+    float lod = log(max(wide, 1e-5) * fine) / MA_LN + zoom;
+    float n = floor(lod);
+    float f = lod - n;
+    float e = n - zoom;
+    q = maRot(e * MA_TURN) * q * exp(-e * MA_LN);
+    vec2 z = maRound(q);
+    vec2 l = q - vec2(z.x + 0.5 * z.y, 0.8660254 * z.y);
+    float turn = atan(l.y, l.x) / (MA_TAU / 6.0);
+    float k = floor(turn + 0.5);
+    float k2 = k + (turn > k ? 1.0 : -1.0);
+    vec2 z1 = z + maUnit(k), z2 = z + maUnit(k2);
+    float e1 = 0.5 - dot(l, vec2(cos(k * MA_TAU / 6.0), sin(k * MA_TAU / 6.0)));
+    float e2 = 0.5 - dot(l, vec2(cos(k2 * MA_TAU / 6.0), sin(k2 * MA_TAU / 6.0)));
+    float high = 0.0, hue = 0.0, coast = 0.0, sound = 0.0;
+    // Each tile is a cushion, lit from one side.
+    gBevel = dot(l, vec2(0.8, 0.6)) * dot(l, l) * 4.0 * (1.0 - f);
+    float w = 1.0 - f;
+    for (int i = 0; i < 6; i++) {
+        float d1 = any(greaterThan(abs(z - z1), vec2(0.1))) ? 1.0 : 0.0;
+        float d2 = any(greaterThan(abs(z - z2), vec2(0.1))) ? 1.0 : 0.0;
+        // How many sizes above the smallest that shows, without a jump where the next size takes over.
+        float over = float(i) - f;
+        float broad = min((0.055 + 0.036 * over) * exp(MA_LN * f), 0.45);
+        float line = max(d1 * smoothstep(broad, 0.25 * broad, e1), d2 * smoothstep(broad, 0.25 * broad, e2));
+        coast = max(coast, w * line * (0.38 + 0.16 * over));
+        float seat, x;
+        vec2 up = maUp(z, seat);
+        z1 = maUp(z1, x);
+        z2 = maUp(z2, x);
+        float level = n + float(i);
+        float big = 0.42 + 0.25 * over;
+        high += w * big * (seat < 0.5 ? 1.0 : 0.35 * mod(seat, 2.0));
+        hue += w * (seat < 0.5 ? 0.16 : 0.028 * seat) * (mod(level, 2.0) < 0.5 ? 1.0 : -1.0);
+        sound += w * big * (seat < 0.5 ? 0.0 : sndChroma(2.0 * seat - 2.0 + mod(level, 2.0)) * 0.5);
+        z = up;
+        w = i == 4 ? f : 1.0;
+    }
+    return vec4(high, coast, hue, sound);
+}
 
 void main() {
-    LucidHit fld = lucidHit(0.0);
-    vec2 uv = lucidView(false);
-    float t = uTime;  // uTime already integrates Speed (ShaderScene::update)
-    float flow = uFlowTime;
-    // The normalization shell (lib_lucid): every variable from its driver, mapped to its range at its one site.
-    LucidIn N = lucidIn();
-    float hat = clamp(SND_HAT_ENV, 0.0, 1.0) * uIntensity;
-    float mid = clamp(sndShaped(SND_MIDDLE), 0.0, 1.5);
-    float swell = clamp(SND_LEVEL, 0.0, 1.5);
-    float kick = clamp(SND_KICK_ENV, 0.0, 1.0);
-    // Eased: the swell rises with the envelope's fall, not on the hit's frame.
-    float kickSwell = lucidBump(kick) * lucidSpan(N.emit, 0.5, 0.0, 1.0);
+    vec2 uv = growBirths2(view());
+    float k0 = clamp(uKnob[0], 0.0, 1.0), k1 = clamp(uKnob[1], 0.0, 1.0), k2 = clamp(uKnob[2], 0.0, 1.0);
+    float k3 = clamp(uKnob[3], 0.0, 1.0), k4 = clamp(uKnob[4], 0.0, 1.0), k5 = clamp(uKnob[5], 0.0, 1.0);
+    float live = 1.0 - neonQuiet();
+    float kick = min(neonKick(), 1.0) * live;
+    float snare = min(sndShaped(clamp(SND_SNARE_ENV, 0.0, 1.0)), 1.0) * live;
+    float hat = min(neonSparkle(), 1.0) * live;
+    float bass = clamp(sndLevel(SND_BASS_ATT), 0.0, 1.2);
+    float mids = clamp(sndLevel(SND_MID_ATT), 0.0, 1.2);
+    vec3 clock = uSoundTimeSped;
+    float into = smoothstep(0.0, 1.0, clamp(SND_BAR_PHASE, 0.0, 1.0));
+    float barsIn = mod(SND_BAR_COUNT, 600.0) + into;
+    float climb = SND_CLIMB;
+    float tight = 1.0 - exp(-0.35 * climb);
+    float drop = smoothstep(0.0, 1.0, SND_IN_DROP);
+    float sect = SND_SECTION_GLIDE;
+    float pulse = 2.0 * k0;
+    gTime = clock.x + 0.5 * clock.y;
 
-    int depth = lucidDetail(4, 3);
-    int oct = lucidDetail(3, 2);
+    float tone = 0.70 * (k3 - 0.5) + 0.88 + 0.19 * sect + 0.05 * climb + 0.28 * drop + 0.006 * clock.y;
+    for (int i = 0; i < 12; i++) {
+        float x = float(i) / 12.0;
+        float t = tone + 0.13 * sin(MA_TAU * x) + 0.44 * smoothstep(0.32, 0.46, x) * smoothstep(0.86, 0.70, x);
+        vec3 c = 0.5 + 0.5 * cos(MA_TAU * (vec3(0.0, 0.31, 0.64) + t));
+        gInk[i] = neonPal(mix(c, c * c * 1.35, 0.65), t);
+    }
 
-    // The fold count, cross-faded between the two neighbouring even counts.
-    float rest = (uKaleido > 0.5 && uSymmetry >= 2.0) ? uSymmetry : 8.0;
-    float segs = max(rest + 4.0 * hat + lucidSpan(N.depth, 0.0, 0.0, 4.0), 4.0);
-    float lo = 2.0 * floor(segs * 0.5);
-    float f = (segs - lo) * 0.5;
-    gBlend = f * f * (3.0 - 2.0 * f);
-    gSegLo = LM_TAU / lo;
-    gSegHi = LM_TAU / (lo + 2.0);
+    float loose = 0.25 * neonForm() + 0.25 * neonChaos();
+    // The flower grows from its heart for ever: when a petal has grown by the root of seven it is the next size up.
+    float grow = 0.16 * clock.y + 0.05 * clock.x + 0.12 * climb + 0.5 * drop;
+    gAge = fract(grow);
+    gLeave = max(smoothstep(1.0, 0.45, gAge), 0.012);
+    float turn0 = 0.0;
+    for (int j = 0; j <= MA_SIZES; j++) {
+        // The last one round is the size that has just gone.
+        int i = j < MA_SIZES ? j : 0;
+        float x = j < MA_SIZES ? float(j) - gAge : -1.0;
+        // The build opens one size after another; between builds they breathe, the small ones a little behind the great.
+        float breath = 0.5 + 0.5 * sin(MA_TAU * 61.0 / 600.0 * barsIn - 0.8 * x + 1.0);
+        float open = mix(0.15 + 0.55 * breath, 1.0, smoothstep(x, x + 1.0, climb));
+        open = mix(open, 0.12 + 0.12 * sin(0.5 * gTime - x), drop);
+        open *= 0.6 + loose;
+        float tip = mix(0.05, 1.25, k4) * (0.25 + 0.75 * open) * mix(1.0, 0.62, clamp(x, 0.0, 1.0)) + 0.40 * pulse * (bass - 0.15) / (1.0 + 0.5 * max(x, 0.0));
+        tip = mix(tip, 0.05 + 0.55 * k4 * (0.5 + 0.5 * sin(0.45 * gTime - 1.1 * x)), drop);
+        float lift = mix(0.05 + 0.10 * open * k4 + 0.06 * uSpawn, 0.03 - 0.05 * k4, drop);
+        float dir = cos(0.5 * MA_TAU * x);
+        float whirl = (k2 - 0.5) * 1.6 + 0.35 * k2 * sin(0.27 * gTime - 0.7 * x) + pulse * (0.22 * snare + 0.12 * (mids - 0.4)) * dir + 0.9 * drop * dir * sin(0.25 * clock.y);
+        if (j < MA_SIZES) {
+            gOpen[i] = open;
+            gTip[i] = maRot(tip);
+            gLift[i] = lift;
+            gSpin[i] = maRot(-MA_TURN - whirl);
+        } else {
+            gFace = maRot(gAge * (MA_TURN + whirl));
+            gRise = -gAge * lift;
+        }
+    }
+    for (int i = 0; i <= MA_SIZES; i++) gPlate[i] = smoothstep(0.9, 1.8, float(i) - gAge) * (i == MA_SIZES ? smoothstep(0.0, 0.6, gAge) : 1.0);
+    gFull = 0.90 + 0.08 * uFractal;
+    gThick = 0.085;
+    gGrow = 1.75 * (1.0 + 0.2 * uFrontLayer) * mix(1.0, 2.0, drop) * exp(MA_LN * gAge);
+    gRing = 5.0 * pow(1.0 - sqrt(kick), 1.5);
+    gRingK = pulse * smoothstep(0.02, 0.6, kick);
+    gBall = mix(7.5, 4.2, max(drop, 0.45 * tight)) * (1.0 + 0.25 * uBackLayer);
+    gFloor = -1.15;
 
-    // uDrift is an accumulated angle: only the fixed 0.35 scales it (lib_scene_motion).
-    gSpin = uDrift * 0.35 + t * 0.02;
-    gR = max(3.4, lucidSpan(N.reach, LM_R, LM_R - 0.7, LM_R + 0.7));
-    gGem = min(0.6 + 0.25 * kickSwell, 0.9);
-    gStream = flow * 0.06 + t * 0.01;
-    gLead = lucidSpan(N.flow, 0.11, 0.02, 0.2);
-    // The twist's Lipschitz bound at the prism's corner (apothem / cos(pi / 4)
-    // for the fewest faces the bore allows, 4).
-    float rMax = gR * 1.4142136;
-    gLip = sqrt(1.0 + rMax * rMax * LM_TWIST * LM_TWIST);
-
-    vec3 ro;
-    vec3 rd;
-    camFly(uv, ro, rd);
-    // Every z term has a period dividing 128, so this rebase is exact.
-    ro.z = mod(ro.z, LM_ZWRAP);
-    // Grow and layers (lib_grow) measure from the eye in the frame the world is read in.
-    growEye(ro);
+    // Where we look from: a slow spiral stair over the flower.
+    float round_ = 0.23 * clock.x + 0.12 * clock.y + 1.7 * sect + 0.4 * climb;
+    // It stays turned to us; once in a long while we swoop past the rim.
+    float swoop = smoothstep(0.80, 1.0, sin(MA_TAU * 31.0 / 600.0 * barsIn + 3.4)) * (1.0 - min(climb, 1.0));
+    float height = 1.00 + 0.17 * sin(MA_TAU * 113.0 / 600.0 * barsIn + 0.2) - 0.22 * swoop + 0.25 * (k5 - 0.5) + 0.12 * tight;
+    height = mix(height, 1.40 + 0.10 * sin(0.3 * gTime), drop);
+    float dist = mix(1.5, 3.3, k5) + 0.28 * sin(0.55 * clock.x + 1.9) - 0.15 * tight + 0.75 * drop;
+    dist *= 1.0 - 0.25 * uCamDolly;
+    vec3 ro = dist * vec3(cos(round_) * cos(height), sin(round_) * cos(height), sin(height));
     gEye = ro;
+    vec3 aim = vec3(0.0, 0.0, 0.18 * (1.0 - drop)) + 0.18 * vec3(sin(0.31 * gTime), cos(0.27 * gTime), 0.0) * (1.0 - drop);
+    vec3 fw = normalize(aim - ro);
+    vec3 rt = normalize(cross(fw, vec3(-0.0 * cos(round_), 0.0, 1.0) + 1e-3));
+    vec3 up = cross(rt, fw);
+    float bank = 0.25 * sin(0.17 * gTime) + 0.2 * uCamPos.x;
+    vec3 r2 = cos(bank) * rt + sin(bank) * up;
+    up = cross(r2, fw);
+    float narrow = clamp(uSceneView.x, 0.42, 1.0);
+    float focal = uCamFocal * mix(1.0, 0.85, drop) * mix(0.72, 1.0, narrow);
+    vec3 rd = normalize(mat3(r2, up, fw) * (uCamBasis * vec3(uv, focal)));
+    float px = 1.3 / (uResolution.y * max(focal, 0.2));
+    float high = mix(0.5, clamp(SND_PITCH_HEIGHT, 0.0, 1.0), clamp(SND_PITCH_CONFIDENCE, 0.0, 1.0));
+    vec3 key = normalize(0.8 * r2 + 0.3 * up + vec3(0.0, 0.0, 0.25 + 0.9 * high));
 
-    float tm = 0.03;
-    float hitT = -1.0;
-    float used = 0.0;
-    float mat = 0.0;
-    float ph = 0.0;
-    float gh = 0.0;
-    for (int i = 0; i < LM_MAX_STEPS; i++) {
-        // uSteps is the user's Detail; this loop's own bound is the constant.
-        if (float(i) >= uSteps) break;
-        if (tm > LM_FAR) break;
-        used = float(i);
-        fld = lucidField(ro + rd * tm);
-        float d = fld.d;
-        float eps = 0.0008 * tm + 0.0005;
-        if (d < eps) {
-            hitT = tm;
-            mat = fld.mat;
-            ph = fld.a.x;
-            gh = fld.a.y;
+    float t = 0.05;
+    bool hit = false;
+    int tap = 0;
+    int used = 0;
+    float air = 1.0;
+    vec3 n = vec3(0.0);
+    float size = 0.0, way = 0.0, hearts = 0.0;
+    vec2 tile = vec2(0.0);
+    float glow = 0.0;
+    int most = int(clamp(uSteps * 0.85, 40.0, float(MA_STEPS)));
+    for (int i = min(int(uLife), 0); i < MA_STEPS + 5; i++) {
+        vec3 o = vec3(0.0);
+        if (hit && tap < 4) o = 0.5773 * (2.0 * vec3(float(((tap + 3) >> 1) & 1), float((tap >> 1) & 1), float(tap & 1)) - 1.0);
+        bool open = hit && tap == 4;
+        float d = maMap(ro + rd * t + (open ? n * 0.10 : o * max(0.6 * px * t, 0.0009)));
+        if (open) {
+            air = clamp(d / 0.068, 0.0, 1.0);
             break;
         }
-        tm += max(d * 0.9, eps);
-    }
-
-    float hue = 0.03 * sin(t * 0.019) + lucidSpan(N.tone, 0.0, -0.15, 0.15);
-    float fogK = 0.055;
-    // The far end of the bore is the mandala's heart, glowing softly.
-    float ahead = pow(max(rd.z, 0.0), 10.0);
-    vec3 fogCol = pal(hue + 0.6) * (0.03 + (0.22 + 0.2 * swell) * ahead) + vec3(0.004, 0.003, 0.007);
-    vec3 col = fogCol;
-
-    if (hitT > 0.0) {
-        vec3 p = ro + rd * hitT;
-        vec3 n = lucidNormal(p, max(0.0015, 0.0012 * hitT));
-        float ndv = clamp(dot(n, -rd), 0.0, 1.0);
-        float fres = pow(1.0 - ndv, 3.0);
-        float ao = clamp(1.0 - used / max(uSteps, 1.0) * 1.2, 0.25, 1.0);
-        float spec = pow(max(dot(reflect(rd, n), -rd), 0.0), 48.0);
-        float build = lucidSpan(N.glow, 0.5, 0.0, 1.0);
-        float px = hitT * 2.0 / (max(uCamFocal, 0.1) * uResolution.y);
-        float r = length(p.xy) / gR;
-
-        vec3 surf;
-        if (mat < 0.5) {
-            // The bore face: the flat style's jewel field, read once. The face's
-            // own frame is (across the wedge, along the bore); z goes through a
-            // mirrored triangle wave of period 128 so the rebase lands on it.
-            vec3 qa = lmFold(p, gSegLo);
-            vec3 qb = lmFold(p, gSegHi);
-            vec3 q = mix(qa, qb, gBlend);
-            float zz = 64.0 * abs(2.0 * fract(p.z / LM_ZWRAP) - 1.0);
-            float dens = lucidSpan(N.scale, 1.0, 0.7, 1.3);
-            vec2 fq = vec2(zz * 0.55 - flow * 0.35 - t * 0.05, q.y * 1.1) * dens;
-            fq += lucidJitter(fq, t);
-            vec4 nst = lucidNest(fq, depth, 1.6 * lucidChaos(), t * 0.25, LUCID_SIMPLEX, oct);
-
-            float fh = 0.5 + 0.5 * nst.z;
-            float ring = 0.5 + 0.5 * cos(zz * 1.2 - flow * 0.8 + nst.x * 2.0);
-            vec3 stone = pal(fh * 0.8 + 0.15 * ring + hue);
-            surf = stone * (0.2 + 0.85 * smoothstep(0.15, 0.95, fh)) * (0.45 + 0.55 * ao);
-            // Facet glints along the creases of the nest.
-            surf += pal(fh + 0.5 + hue) * smoothstep(0.55, 1.1, nst.w) * (0.3 + 0.4 * build);
-            // The mirror joints: the prism's corners, where two faces meet.
-            float seg = mix(gSegLo, gSegHi, gBlend);
-            float joint = 1.0 - smoothstep(0.0, 0.03 + 1.5 * px, abs(gR * tan(0.5 * seg) - q.y));
-            surf += pal(hue + 0.55) * joint * (0.25 + 0.35 * swell);
-            surf += fogCol * fres + vec3(spec) * 0.15 * ao;
-            surf = lucidChannelTurn(surf, 1.4 * r - t * 0.03);
-        } else {
-            // A cut jewel: a palette hue per stone, facets steered by the normal,
-            // a dispersed fake refraction (each channel at its own offset) and a
-            // hard glint. The ring phase picks the setting, as the radius did.
-            float gHue = hue + gh * 0.8 + 0.15 * ph;
-            vec3 body = pal(gHue + 0.25 * dot(n, vec3(0.35, 0.5, 0.2)));
-            float diff = clamp(dot(n, normalize(vec3(0.0, 0.4, 1.0))) * 0.5 + 0.5, 0.0, 1.0);
-            float film = gHue + 1.3 * (1.0 - ndv);
-            vec3 thin = vec3(pal(film).r, pal(film + 0.13).g, pal(film + 0.26).b);
-            surf = body * (0.1 + 0.6 * diff) * ao
-                 + thin * (0.15 + 0.7 * fres)
-                 + vec3(spec) * (0.35 + 0.65 * build)
-                 + body * 0.25 * kickSwell;
-            surf = lucidChannelTurn(surf, 1.4 * r - t * 0.03);
+        if (hit) {
+            n += o * d;
+            if (++tap == 4) n = normalize(n + 1e-6);
+            continue;
         }
-        surf = lucidCubic(surf, 0.55 + 0.3 * clamp(mid, 0.0, 1.0));
-        col = mix(surf, fogCol, 1.0 - exp(-hitT * fogK));
+        used = i;
+        glow += 0.006 / (0.02 + d);
+        if (d < px * t) { hit = true; size = gSize; way = gWay; tile = gTile; hearts = gHeart; continue; }
+        if (i >= most || t > dist + 2.6) break;
+        t += d;
     }
-
-    col *= 0.85 + 0.12 * swell;
-    col *= 0.75 + 0.25 * (1.0 - smoothstep(0.5, 2.0, length(uv)));
-    fragColor = vec4(grade(col), 1.0);
+    vec3 from = ro, look = rd;
+    if (hit) {
+        from = ro + rd * t;
+        look = reflect(rd, n);
+    }
+    // The ball of the sea: a flat plane bent up until it closes over us.
+    vec3 mid = vec3(0.0, 0.0, gFloor + gBall);
+    vec3 at = from - mid;
+    float b = dot(at, look);
+    float go = -b + sqrt(max(b * b - dot(at, at) + gBall * gBall, 0.0));
+    vec3 s = at + look * go;
+    float open_ = max(gBall - s.z, 0.004);
+    vec2 q = 2.0 * gBall * s.xy / open_;
+    q += (0.10 + 0.5 * neonFlow()) * sin(0.8 * q.yx + vec2(0.0, 2.0) + 0.3 * gTime) / (1.0 + 0.1 * dot(q, q));
+    // The sea is wound up with the petals: a spiral that keeps every angle.
+    float wound = 1.5 * (k2 - 0.5);
+    q = maRot(wound * log(length(q) + 0.05)) * q;
+    float zoom = 0.10 * clock.y + 0.05 * clock.x + 0.6 * drop + 0.10 * climb;
+    float slant = max(dot(look, s / gBall), 0.15);
+    float wide = (hit ? 0.05 : px * (go + (hit ? t : 0.0)) / slant) * 2.0 * gBall / open_ * sqrt(1.0 + wound * wound);
+    // Great soft islands, and through the straits between them others, deeper down and larger still, drifting under them.
+    vec4 sea = maSea(q, wide, zoom, mix(110.0, 26.0, k1));
+    float bevel = gBevel;
+    vec2 under = 0.42 * (q + 1.6 * look.xy / max(slant, 0.35)) + 0.5 * vec2(sin(0.11 * gTime), cos(0.09 * gTime));
+    vec4 deep = maSea(under, 0.42 * wide, 0.6 * zoom + 0.4, mix(150.0, 50.0, k1));
+    float strait = smoothstep(1.15, 0.75, sea.x);
+    float dist2 = length(s.xy);
+    float wave = gRingK * exp(-3.0 * (dist2 - gRing) * (dist2 - gRing));
+    float level = sea.x + 0.8 * wave;
+    float light = clamp(0.50 + 1.1 * bevel, 0.05, 1.4);
+    if (hit) light = 0.5;
+    vec3 col = maInk(0.52 + sea.z + 0.05 * dist2) * (0.03 + 0.10 * sea.x) * (0.15 + 1.5 * light);
+    col += maInk(0.10 + 0.5 * sea.z) * sea.y * (0.30 + 0.45 * hat + 0.7 * wave) ;
+    col += maInk(0.34 + sea.z) * sea.w * sea.w * 0.12 * live;
+    vec3 below = maInk(0.60 + deep.z) * (0.02 + 0.07 * deep.x) + maInk(0.16 + 0.5 * deep.z) * deep.y * deep.y * 0.16;
+    col = mix(col, below * (0.55 + 0.45 * smoothstep(0.75, 0.2, sea.x)), 0.92 * strait * (1.0 - sea.y * sea.y));
+    if (!hit) {
+        col *= 0.85;
+        // As wide as the flower is once its great petals have withered.
+        float spread = gGrow * mix(1.0, 1.0 / MA_ROOT, smoothstep(0.4, 1.0, gAge));
+        // The flower's shade on the water under it, and the air between.
+        col *= 1.0 - 0.75 * exp(-0.9 * dot(s.xy, s.xy) / (spread * spread)) * smoothstep(0.3, -0.5, s.z / gBall);
+        col *= mix(1.0, 0.55, smoothstep(2.0, 12.0, go));
+    } else {
+        float c1 = max(-dot(n, rd), 0.0);
+        float fr = pow(1.0 - c1, 4.0);
+        float lit = max(dot(n, key), 0.0);
+        float ao = clamp(1.2 - float(used) / 80.0, 0.25, 1.0) * (0.22 + 0.78 * air);
+        float far = length(from.xy);
+        float ring = gRingK * exp(-5.0 * (far - gRing) * (far - gRing));
+        float scale = pow(MA_ROOT, size) / gGrow;
+        float fine = px * t * scale;
+        float seat = mod(floor(way * 64.0 * 6.0 + 0.5), 12.0);
+        float note = sndChroma(seat) * live;
+        note *= note;
+        float odd = 0.5 + 0.5 * cos(0.5 * MA_TAU * (hearts - gAge));
+        vec3 own = maInk(0.02 + 0.50 * smoothstep(0.35, 0.65, odd) + 0.07 * (size - gAge) + 0.05 * (hearts - gAge) + 0.10 * way + 0.16 * log2(far + 0.15));
+        vec3 deep = maInk(0.50 + 0.50 * smoothstep(0.35, 0.65, odd) + 0.06 * (size - gAge) + 0.10 * (hearts - gAge));
+        // Every tile is inlaid with its own outline, smaller and smaller, turned as the sizes are.
+        float rim = -maHex(tile);
+        float lines = abs(fract(rim * mix(4.0, 11.0, k1) + 0.15) - 0.5) * 2.0;
+        float inlay = smoothstep(0.55 - 8.0 * fine, 0.65 + 8.0 * fine, lines) * smoothstep(0.12, 0.03, fine) * smoothstep(0.0, 0.4, k1);
+        vec3 c = mix(own, deep, inlay * 0.85) * (0.05 + 1.15 * lit * lit + 0.10 * (0.5 + 0.5 * n.z));
+        c += col * (0.35 + 2.5 * fr);
+        c += own * note * (0.4 + 0.5 * inlay);
+        c += maInk(0.40 + 0.05 * (size - gAge)) * smoothstep(0.10, 0.02, rim) * smoothstep(0.10, 0.02, fine) * (0.12 + 0.6 * hat);
+        c += mix(own, vec3(1.0, 0.95, 0.9), 0.55) * pow(max(dot(look, key), 0.0), 34.0) * (0.8 + 0.8 * hat);
+        c += own * ring * 0.5;
+        col = c * ao;
+    }
+    col += maInk(0.36) * glow * 0.045 * (0.5 + bass * k0);
+    col *= 1.0 - 0.20 * smoothstep(0.7, 2.0, length(uv));
+    col /= 1.0 + 0.40 * max(col.r, max(col.g, col.b));
+    fragColor = vec4(neonFinish(col, 1.8 * neonGlow()), 1.0);
 }

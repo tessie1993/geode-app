@@ -1,7 +1,6 @@
 #version 300 es
 #define VIEW_OWNS_SHAPE
 precision highp float;
-// GLSL ES 3.00 defaults fragment sampler2D to LOWP; uSoundTex is R32F.
 precision highp sampler2D;
 
 in vec2 vUv;
@@ -12,337 +11,347 @@ out vec4 fragColor;
 //#include lib_camera
 //#include lib_palette
 //#include lib_scene_grade
-//#include lib_touch
-//#include lib_sdf3
-//#include lib_lucid
+//#include lib_neon
 
-// Lucid Vortex: a maelstrom of molten metal, flown down its throat. The old
-// style swirled a plane about a wandering centre, the turn growing as 1/r, and
-// advected the swirled plane through a curl field level by level. Now the
-// whirlpool is a real bore around the world's z axis: a hot shell whose wall
-// is wound into a spiral that tightens with DEPTH the way the old one
-// tightened toward its centre (far ahead reads as the tight core, near as the
-// broad arcs), rotating as a whole, breathing into throats every 32 units,
-// with embers circling the axis in the open air, the inner rings faster than
-// the outer ones as in any real vortex.
+// Lucid Vortex: a street of waterspouts between two seas, each spout wound with whirls that are wound with whirls.
 //
-// The wall's paint is still this style's: curl advection (fluidWarp, one call
-// per level), so the material shears into filaments and never knots, read as
-// heat through a blackbody ramp mixed with the palette's metal. The heat is
-// emissive; a dim headlight on the eye adds a cool sheen to the crust so the
-// relief reads, and the far end of the bore is the dark drain.
+// Fractal family: Karman's vortex street, taken of itself. Two rows of whirls, turning opposite ways, have an exact flow:
+// one complex function (lvStreet) whose angle says how far round a whirl you are and whose size says how deep in. Those two
+// numbers are again a plane, with every square still a square, so the same street can be laid out on it: whirls on rings round
+// each whirl, all the way in, and on those once more. Along the edges of the eyes the dye is folded ever finer.
 //
-// ---- camera ------------------------------------------------------------------
+// THE SEAS below and above rise and sink to meet in a spout wherever a whirl stands. THE MAELSTROM is the same street
+// laid round a point by the logarithm: rows that spiral in for ever, the sky gone, the spouts loose horns.
 //
-// camFly: the dive down the throat is the rig's fly speed, its dolly and
-// drop pushes already in uCamPos. The eye's z is rebased by LV_ZWRAP = 32.
-// Every z term is wrap-exact: the wall's relief uses u = z * TAU / 16 times
-// whole numbers, the standing twist turns once per 32 units, the throat
-// breathes with period 32, the paint's z noise is a lattice wrapped every 8
-// cells at 8 / 32 cells per unit (each octave doubles both), its curl offset
-// circles once per 32 units, and the ember slices are indexed mod 16 slices of
-// 2 units. The energy winding and the drain's wander are measured from the eye,
-// so the rebase moves both sides alike. 32 divides 8192, so the rig's travel
-// wrap never shows either.
+// ---- audio ------------------------------------------------------------------
 //
-// ---- audio -------------------------------------------------------------------
+//   bass       thickens the spouts and drives the flow (its clock)
+//   kick       a wall of water runs out from us over both seas, the dye alight on it
+//   snare      wrings the whirls: every spiral snaps tighter and lets go
+//   notes      light the whirls that ride on the spouts, one to a note
+//   mids       carry us down the street, and roughen the water
+//   hats       light the crests
+//   build      bar by bar the seas close in, the whirls rise as knots, the street winds up
+//   drop       a ring bursts outward and leaves the maelstrom behind it, seen from above
+//   section    another heading and other colours
 //
-// Relative energy (uEnergyRel, against the track's own 20 s norm) sets the
-// SWIRL TIGHTNESS, as before: a passage louder than the track's norm winds
-// the wall's spiral tighter per unit of depth, a quiet one relaxes it into
-// long arcs. It is a winding, not a rate, so it never jumps the spin.
-// uOrbit (the slow wander that re-targets on novelty and sections) leans the
-// drain: the bore's far end swings toward it. A finger drags the eye of the
-// vortex: the axis follows the touch anchor. Onsets (SND_ONSET_ENV, on
-// lucidBump so they ease in) make the embers flare. SND_ENERGY_TREND sets
-// the overall glow gently.
+// ---- the six knobs ----------------------------------------------------------
 //
-// ---- macros and knobs ----------------------------------------------------------
+//   PULSE    Surge        how high the kick's wall stands, how much the spouts swell
+//   TEXTURE  Dye          broad quiet bands .. dye folded into fine lines
+//   FLOW     Winding      whirls in rings .. whirls in tight spirals
+//   TONE     Tide         the colours
+//   BUILD    Whirls       thin smooth spouts .. thick ones, the whirls on them knots and shells
+//   SPACE    Gap          two seas that nearly touch .. a high open hall
 //
-// Speed: in uTime (the whirl's rotation, the embers' orbits) and the rig's fly
-// speed. Complexity: uMorph past 0.5 adds a curl level and an octave
-// (lucidDetail), and uMorph deepens the wall's relief. Chaos:
-// uTurbulence/uWarp raise the curl advection (lucidChaos) and jitter the paint
-// (lucidJitter); uTwist adds to the winding. Color: the metal is pal(), the
-// glow the blackbody ramp. Energy: uIntensity scales the energy winding, the
-// drain's wander and the ember flare. Space: uZoom, uRotation and the
-// kaleidoscope through view().
-// Knobs (offsets from 0.5, so off is the tuned look): k0 PULSE the ember
-// flare, k1 TEXTURE the filaments' sharpness, k2 FLOW the curl advection,
-// k3 TONE the metal's hue, k4 BUILD the heat, k5 SPACE the bore radius.
+// Speed runs the clocks. Morph lifts the whirls, Warp winds them, Turbulence chops the water, Spawn thickens the spouts, Fractal
+// folds the dye once more, Front layer swells the relief, Back layer clears the far air.
 //
-// ---- why the distance estimate is safe ----------------------------------------
-//
-// The geometry reads only the cheap relief field (wallField, |f| <= 1), never
-// the curl nest, whose gradient has no useful bound; the nest paints the hit
-// point only. wallField slopes at most 4.8 per radian of angle and 3.1 per
-// unit of u (1.2 per world unit along z). The relief is at most
-// LV_RELIEF_MAX = 0.4 and the wall never comes nearer the axis than ~2.75
-// units, so across the wall it slopes < 0.7, along z < 0.48. The winding
-// (standing twist 0.2 rad per unit plus the energy winding, clamped to 0.3)
-// moves the angle along z by < 0.5 rad per unit, adding 0.5 * 4.8 * 0.4 < 0.96;
-// the throat's breathing adds 0.1 and the drain's lean (gradient
-// 0.08 * |wander| with |wander| <= 1.5) 0.12. sqrt(1 + 0.7^2 + 1.66^2) < 2.06,
-// so dividing the radial gap by LV_LIP = 2.2 keeps every step short of the
-// wall. Near the axis the angular slope per world unit grows as 1/r, but there
-// the radial gap is more than three relief heights, so the estimate is still
-// below the true distance. A sphere around the eye is carved out of the shell,
-// so the eye is never inside it however far a finger drags the axis.
+// Written from scratch from the published flow; no code was taken from any published shader.
 
-#define LV_MAX_STEPS 96
 #define LV_TAU 6.2831853
-/** Rebase period of the eye's z; divides 8192. */
-#define LV_ZWRAP 32.0
-/** u = z * LV_UF: the relief's depth coordinate, period 16. */
-#define LV_UF (6.2831853 / 16.0)
-#define LV_RADIUS 4.2
-#define LV_SHELL 0.35
-#define LV_RELIEF_MAX 0.4
-#define LV_LIP 2.2
-#define LV_FAR 40.0
-#define LV_BUBBLE 0.8
-/** The paint's z noise: cells per world unit, and the lattice period that makes 32 units. */
-#define LV_ZCELLS 0.25
-#define LV_ZPERIOD 8.0
+#define LV_STEPS 88
+#define LV_INKS 12
+#define LV_H 1.0
+#define LV_P 2.0
+#define LV_N 4.0
 
-vec3 gEye;
-vec2 gAxis;
-vec2 gWander;
-float gRadius;
-float gRelief;
+vec3 gInk[LV_INKS];
+float gHall;      // half the way between the seas
+float gCore;      // how thick a spout is
+float gBlend;     // how wide the seas run up into it
 float gWind;
-float gSpin;
-float gPhase;
+vec2 gRun;        // how far the whirls have gone round, and in
+float gKnot;
+float gChop;
+float gTime;
+float gWaveAt;
+float gWaveK;
+float gSwell;
+float gRip;       // how far the upper sea is torn away
+float gDropR;     // the maelstrom reaches this far
+float gFunnel;
+float gDrop;
+vec2 gGo;         // how far down the street
+float gHat;
 
-vec3 blackbody(float h) {
-    h = clamp(h, 0.0, 1.0);
-    return clamp(vec3(h * 2.6, h * 2.6 - 0.9, h * 3.2 - 2.2), 0.0, 1.0);
-}
+// what lvMap() met
+vec2 gC1;         // place in the first whirl's own street
+float gG;         // how many times finer that is
+float gRing;
+float gNear;      // from the nearest core
+float gHoop;
+float gFar;
 
-/** The relief, whole angular frequencies and whole multiples of u only. x = angle, y = u. */
-float wallField(vec2 q) {
-    float a = q.x;
-    float u = q.y;
-    float s = 0.6 * sin(3.0 * a + 2.0 * u + 0.8 * sin(2.0 * a - 3.0 * u + gPhase));
-    s += 0.4 * sin(5.0 * a - u + 1.7 + gPhase * 0.6);
-    return s;
-}
-
-/** The vortex axis at depth z: the touch drag, plus the drain leaning toward uOrbit ahead of the eye. */
-vec2 axisAt(float z) {
-    float ahead = 1.0 - exp(-max(z - gEye.z, 0.0) * 0.08);
-    return gAxis + gWander * ahead;
-}
-
-/** The spiral's angle at depth z: standing twist (one turn per 32), the energy winding from the eye, the spin. */
-float windAt(float z) {
-    return z * (LV_TAU / 32.0) + gWind * (z - gEye.z) + gSpin;
-}
-
-/** The style's world at p: its distance, and in `found` what is there (no slots). */
-float mapAt(vec3 p, inout LucidHit found) {
-    vec2 c = p.xy - axisAt(p.z);
-    float r = length(c);
-    float ang = r > 1e-4 ? atan(c.y, c.x) : 0.0;
-    vec2 q = vec2(ang + windAt(p.z), p.z * LV_UF);
-    float wall = gRadius + 0.5 * sin(p.z * (LV_TAU / 32.0) + 0.7) + gRelief * wallField(q);
-    float d = (abs(wall - r) - LV_SHELL) / LV_LIP;
-    return max(d, LV_BUBBLE - length(p - gEye));
-}
-
-/** The style's world at p as a hit, for lib_lucid_field. */
-LucidHit lucidMap(vec3 p) {
-    LucidHit h = lucidHit(0.0);
-    float d = mapAt(p, h);
-    h.d = d;
-    return h;
-}
-
-//#include lib_lucid_field
-
-/** Value noise whose lattice wraps every `period` cells along z, 0..1. */
-float lvNoise(vec3 p, float period) {
-    vec3 f = floor(p);
-    vec3 t = p - f;
-    vec3 w = t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
-    ivec2 i = ivec2(f.xy);
-    int z0 = int(mod(f.z, period));
-    int z1 = int(mod(f.z + 1.0, period));
-    vec4 lo;
-    vec4 hi;
-    hashCellCube(ivec3(i.x, i.y, z0), ivec3(i.x + 1, i.y + 1, z1), lo, hi);
-    float x00 = mix(lo.x, lo.y, w.x);
-    float x10 = mix(lo.z, lo.w, w.x);
-    float x01 = mix(hi.x, hi.y, w.x);
-    float x11 = mix(hi.z, hi.w, w.x);
-    return mix(mix(x00, x10, w.y), mix(x01, x11, w.y), w.z);
+vec3 ink(float t) {
+    t = fract(t) * float(LV_INKS);
+    int i = int(t);
+    return mix(gInk[i % LV_INKS], gInk[(i + 1) % LV_INKS], t - float(i));
 }
 
 /**
- * fbm of lvNoise. Lacunarity is exactly 2 with the period doubled per octave,
- * so every octave still repeats every 32 world units; the octaves are turned
- * in xy only (turning z into xy would break that), which keeps them off one axis.
+ * The street at z (x along it, y across, more streets beside it by mirrors). xy: how far round, how far in; z: the distance
+ * to the nearest core; w: 1 at the cores of one row, -1 at the other's.
  */
-float lvFbm(vec3 p, int octaves) {
-    float sum = 0.0;
-    float amp = 0.5;
-    float norm = 0.0;
-    float period = LV_ZPERIOD;
-    for (int o = 0; o < LUCID_MAX_OCTAVES; o++) {
-        if (o >= octaves) break;
-        sum += amp * lvNoise(p, period);
-        norm += amp;
-        p = vec3(LUCID_OCT_ROT * p.xy * 2.0 + vec2(13.7, 7.1), p.z * 2.0 + 5.0);
-        period *= 2.0;
-        amp *= 0.5;
+vec4 lvStreet(vec2 z) {
+    z.y = LV_P - abs(mod(z.y + LV_P, 4.0 * LV_P) - 2.0 * LV_P);
+    vec2 a = 0.5 * vec2(z.x, z.y - LV_H), b = 0.5 * vec2(z.x, z.y + LV_H);
+    vec2 ea = exp(vec2(a.y, b.y));
+    vec2 ch = 0.5 * (ea + 1.0 / ea), sh = 0.5 * (ea - 1.0 / ea);
+    float sn = sin(a.x), cs = cos(a.x);
+    vec2 u = vec2(sn * ch.x, cs * sh.x);        // sine: zero in the one row
+    vec2 v = vec2(cs * ch.y, -sn * sh.y);       // cosine: zero in the other
+    float u2 = dot(u, u) + 1e-7, v2 = dot(v, v) + 1e-7;
+    vec2 q = vec2(dot(u, v), u.y * v.x - u.x * v.y);
+    return vec4(atan(q.y, q.x), 0.5 * log(u2 / v2), 2.0 * inversesqrt(1.0 / u2 + 1.0 / v2), (v2 - u2) / (u2 + v2));
+}
+
+float lvSmin(float a, float b, float k) {
+    float h = max(k - abs(a - b), 0.0) / k;
+    return min(a, b) - 0.25 * h * h * k;
+}
+
+float lvMap(vec3 p) {
+    float r = max(length(p.xy), 1e-4);
+    gFar = r;
+    float s = 1.0;
+    vec2 q = p.xy + gGo;
+    float z = p.z;
+    float hoop = r - gDropR;
+    float top = gHall + gRip;
+    if (hoop < 0.0) {
+        // The maelstrom: once round is two whirls, and every such turn further in is the same again, smaller.
+        s = 2.0 / r;
+        float l = log(r);
+        q = vec2(2.0 * atan(p.y, p.x) + 1.1 * l, 2.0 * l - gGo.x * 0.35);
+        z = (p.z - gFunnel * r) * s;
+        top = gHall * 7.0;
     }
-    return sum / max(norm, 1e-4);
+    gRing = gWaveK * exp(-2.0 * (r - gWaveAt) * (r - gWaveAt));
+    vec4 w = lvStreet(q);
+    float core = gCore;
+    // Under an open sky the spouts taper to a point.
+    float open_ = hoop < 0.0 ? 1.0 : min(gRip, 1.0);
+    float high = z + gHall;
+    core *= mix(1.0, 1.35 - 0.95 * high, open_);
+    float swell = 0.45 * gRing + gSwell * (1.0 - open_) * sin(q.x - 0.8 * gTime) * cos(1.5708 * q.y);
+    float floor_ = high - swell;
+    float seas = min(floor_, top - z - swell);
+    float d = lvSmin(seas, w.z - core, gBlend);
+    // The chart on it all: on the seas the flow's own, on the spouts going on up them.
+    float up = max(seas, 0.0) / max(w.z, 0.7 * gCore);
+    vec2 c = vec2(w.x, w.y - w.w * up);
+    c.x += gWind * c.y;
+    c = LV_N * c + gRun;
+    float g = LV_N / max(w.z * (1.0 - 0.35 * smoothstep(1.0, 2.4, w.z)), 0.7 * gCore) * (1.0 + 0.4 * abs(gWind));
+    gC1 = c;
+    gG = g * s;
+    gNear = w.z;
+    // The whirls stand out of the water: a shell round each core, sunk in the middle.
+    float slim = smoothstep(3.0, 0.9, d * g);
+    if (slim > 0.0) {
+        vec4 k = lvStreet(c);
+        float shell = exp(-1.1 * k.z * k.z) - 0.75 * exp(-7.0 * k.z * k.z);
+        float arms = 0.5 + 0.5 * cos(2.0 * k.x + 2.6 * k.y);
+        d -= slim * gKnot * (shell * (0.75 + 0.45 * arms) + 0.10 * arms) / g;
+        d *= 1.0 - 0.38 * slim;
+    }
+    d -= gChop * 0.05 * sin(3.0 * q.x + gTime) * sin(3.0 * q.y - 1.3 * gTime);
+    d /= s;
+    // The ring that parts the two.
+    gHoop = 0.0;
+    if (gDropR > 0.02) {
+        float e = length(vec2(hoop, p.z + 0.35 * gDropR)) - 0.13 * gDropR - 0.05;
+        d = min(d, abs(hoop) + 0.03 * gDropR + 0.01);
+        if (e < d) { d = e; gHoop = 1.0; }
+    }
+    return d;
+}
+
+/**
+ * Folded dye: the street laid on itself again and again, each time on the whirls of the last, until a pixel can hold no more.
+ * c: place in the street, fine: a pixel in the same measure. crest: the bright seams, core: the hearts of the whirls.
+ */
+vec3 lvDye(vec2 c, float fine, float hue, float deep, out float crest, out float core) {
+    vec3 a = ink(0.02 + hue) * 0.05;
+    crest = 0.0;
+    core = 0.0;
+    float full = 1.0;
+    for (int i = 0; i < 5; i++) {
+        float on = smoothstep(0.7, 0.12, fine) * clamp(deep - float(i), 0.0, 1.0);
+        if (on <= 0.0) break;
+        vec4 k = lvStreet(c);
+        float grow = 1.0 / max(k.z, 0.12);
+        float w = fine * grow;
+        float h = hue + 0.16 * float(i);
+        // Two tongues of dye wind into every whirl, one bright and one deep.
+        float arm = 0.5 + 0.5 * sin(k.x + (1.3 + gWind) * k.y + (k.w > 0.0 ? 0.0 : 2.0));
+        float sheet = smoothstep(0.5 - 0.5 * w - 0.12, 0.5 + 0.5 * w + 0.12, arm);
+        float row = 0.5 + 0.5 * k.w;
+        a = mix(a, ink(0.10 + h + 0.30 * row) * mix(0.035, mix(0.30, 1.0, row), sheet * sheet), on * (i == 0 ? 0.92 : 0.46 / float(i)));
+        // The seam where the water of one row meets the other's, and the lip of each tongue.
+        float seam = smoothstep(1.7 * w + 0.03, 0.4 * w, abs(k.y));
+        float lip = smoothstep(0.10 + 1.2 * w, 0.02, abs(arm - 0.62)) * smoothstep(1.2, 0.3, w);
+        crest = max(crest, on * full * max(seam * 0.8, lip));
+        core = max(core, on * full * exp(-9.0 * k.z * k.z));
+        full *= 0.80;
+        c = 3.0 * vec2(k.x + gWind * k.y, k.y) + gRun * (i % 2 == 0 ? 1.0 : -1.0);
+        fine = 3.0 * w * (1.0 + 0.4 * abs(gWind));
+    }
+    return a;
 }
 
 void main() {
-    LucidHit fld = lucidHit(0.0);
-    vec2 uv = view();
-    float t = uTime;  // uTime already integrates Speed (ShaderScene::update)
+    vec2 uv = growBirths2(view());
+    float k0 = clamp(uKnob[0], 0.0, 1.0), k1 = clamp(uKnob[1], 0.0, 1.0), k2 = clamp(uKnob[2], 0.0, 1.0);
+    float k3 = clamp(uKnob[3], 0.0, 1.0), k4 = clamp(uKnob[4], 0.0, 1.0), k5 = clamp(uKnob[5], 0.0, 1.0);
+    float live = 1.0 - neonQuiet();
+    float kick = min(neonKick(), 1.0) * live;
+    float snare = min(sndShaped(clamp(SND_SNARE_ENV, 0.0, 1.0)), 1.0) * live;
+    gHat = max(min(neonSparkle(), 1.0), 0.6 * clamp(sndLevel(SND_TREBLE_ATT), 0.0, 1.0) - 0.2) * live;
+    float bass = clamp(sndLevel(SND_BASS_ATT), 0.0, 1.2) * live;
+    float mids = clamp(sndLevel(SND_MID_ATT), 0.0, 1.2) * live;
+    vec3 clock = uSoundTimeSped;
+    float swing = mod(SND_BAR_COUNT, 600.0) + smoothstep(0.0, 0.9, clamp(SND_BAR_PHASE, 0.0, 1.0));
+    float drop = SND_IN_DROP;
+    float sect = SND_SECTION_GLIDE;
+    float held = 1.0 - exp(-0.45 * SND_CLIMB);
+    float pulse = 2.0 * k0;
 
-    // The normalization shell (lib_lucid): every variable from its driver, mapped to its range at its one site.
-    LucidIn N = lucidIn();
-
-    float swell = clamp(SND_ENERGY_TREND * uSoundDrive, 0.0, 1.5);
-    float rel = clamp(uEnergyRel - 0.6, 0.0, 1.4) * uIntensity;
-    float onset = lucidBump(SND_ONSET_ENV * uSoundDrive) * clamp(uIntensity, 0.0, 2.0);
-    float chaos = lucidChaos();
-    int depthLevels = lucidDetail(3, 2);
-    int oct = lucidDetail(3, 2);
-
-    // Winding per unit of depth: the old 1/r tightening, spent on distance.
-    gWind = clamp(0.03 + 0.11 * rel + lucidSpan(N.twist, 0.0, -0.08, 0.08), -0.3, 0.3);
-    gSpin = mod(t * 0.12, LV_TAU);
-    gPhase = mod(t * 0.21, LV_TAU);
-    gRelief = LV_RELIEF_MAX * lucidSpan(N.depth, 0.55, 0.55, 1.0);
-    gRadius = LV_RADIUS + lucidSpan(N.reach, 0.0, -0.55, 0.55);
-    gAxis = touchAnchor() * touchStrength() * 0.9;
-    gWander = uOrbit * 1.2 * uIntensity;
-    float wl = length(gWander);
-    if (wl > 1.5) gWander *= 1.5 / wl;
-
-    vec3 ro;
-    vec3 rd;
-    camFly(uv, ro, rd);
-    // Every z term tiles with a period dividing 32 (see the header), so this
-    // shift is exact and invisible, and z keeps its precision.
-    ro.z = mod(ro.z, LV_ZWRAP);
-    // Grow and layers (lib_grow) measure from the eye in the frame the world is read in.
-    growEye(ro);
-    gEye = ro;
-
-    float tm = 0.03;
-    float hitT = -1.0;
-    float used = 0.0;
-    for (int i = 0; i < LV_MAX_STEPS; i++) {
-        // uSteps is the user's Detail; this loop's own bound is the constant.
-        if (float(i) >= uSteps) break;
-        if (tm > LV_FAR) break;
-        used = float(i);
-        fld = lucidField(ro + rd * tm);
-        float d = fld.d;
-        float eps = 0.0008 * tm + 0.0008;
-        if (d < eps) {
-            hitT = tm;
-            break;
-        }
-        tm += max(d * 0.9, eps);
+    float tone = 0.9 * (k3 - 0.5) + 0.97 + 0.21 * sect + 0.05 * SND_CLIMB + 0.07 * SND_CHORD_HUE;
+    for (int i = 0; i < LV_INKS; i++) {
+        float x = float(i) / float(LV_INKS);
+        float t = tone + 0.14 * sin(LV_TAU * x) + 0.46 * smoothstep(0.32, 0.46, x) * smoothstep(0.86, 0.70, x);
+        vec3 c = 0.5 + 0.5 * cos(LV_TAU * (vec3(0.0, 0.29, 0.60) + t));
+        gInk[i] = neonPal(mix(c, c * c * 1.35, 0.6), t);
     }
 
-    float hue0 = lucidSpan(N.tone, 0.0, -0.075, 0.075);
-    float ahead = pow(max(dot(rd, normalize(uCamBasis[2])), 0.0), 6.0);
-    // Smoke lit by the walls, and the drain: the bore's far end sinks to black.
-    vec3 fogCol = (blackbody(0.3) * 0.10 + pal(hue0 + 0.05) * 0.02) * (1.0 - 0.9 * ahead)
-                + vec3(0.004, 0.002, 0.002);
-    vec3 col = fogCol;
-    float sceneT = hitT > 0.0 ? hitT : LV_FAR;
+    gTime = 0.8 * clock.x + 0.4 * clock.y;
+    gDrop = drop;
+    gHall = mix(2.0, 1.0, held) * mix(0.5, 1.9, k5);
+    gHall = mix(gHall, 0.8 * mix(0.75, 1.3, k5), drop);
+    gCore = (0.27 + 0.10 * pulse * bass + 0.12 * held + 0.12 * clamp(uSpawn, 0.0, 1.0)) * mix(1.0, 1.2, drop) * mix(0.5, 1.5, k4);
+    gBlend = 0.9;
+    gWind = 1.5 * (k2 - 0.15) + 0.35 * sin(LV_TAU * 61.0 / 600.0 * swing) + 0.5 * held + 0.35 * neonFlow() + 0.20 * pulse * snare * snare * (3.0 - 2.0 * snare);
+    gRun = vec2(mod(0.85 * clock.x + 0.3 * clock.y, LV_TAU * 64.0), mod(0.30 * clock.x + 0.12 * clock.y, 4.0 * LV_P * 32.0));
+    gKnot = (mix(0.0, 1.9, k4) + 0.4 * held + 0.4 * neonForm()) * (1.0 + 0.4 * uFrontLayer);
+    gChop = 0.25 * neonChaos() + 0.5 * mids;
+    gWaveAt = mix(13.0, 2.4, kick);
+    gWaveK = pulse * smoothstep(0.02, 0.35, kick);
+    gSwell = 0.24 * pulse * (0.6 + 0.6 * bass);
+    gFunnel = 0.62;
+    float rise = smoothstep(0.0, 0.45, drop);
+    gRip = 14.0 * rise * rise;
+    gDropR = drop > 0.202 ? exp(mix(-3.5, 3.6, (drop - 0.2) / 0.8)) : 0.0;
 
-    if (hitT > 0.0) {
-        vec3 p = ro + rd * hitT;
-        vec3 n = lucidNormal(p, max(0.0015, 0.0012 * hitT));
+    // The eye goes down the street, leaning from one side of the rows to the other.
+    float gone = 0.80 * clock.y + 0.55 * clock.x;
+    gGo = vec2(mod(gone, LV_TAU * 256.0), -0.55 * cos(gone));
+    float lean = 0.30 * sin(gone);
+    float yaw = 0.40 * sin(gone) + 0.42 * sin(LV_TAU * 71.0 / 600.0 * swing + 0.8) + 0.2 * clamp(uCamPos.x, -1.5, 1.5);
+    float pit = -0.12 + 0.34 * sin(LV_TAU * 89.0 / 600.0 * swing + 1.4) * (1.0 - 0.6 * held);
+    vec3 ro = vec3(0.0, 0.0, 0.25 * gHall * sin(0.31 * gone));
+    vec3 fw = vec3(cos(yaw) * cos(pit), sin(yaw) * cos(pit), sin(pit));
+    // Over the maelstrom: high and outside it, going round.
+    float about = 0.30 * clock.x + 0.8 * sect;
+    float el = 0.94 + 0.12 * sin(0.5 * clock.x);
+    float dist = 3.6 + 0.5 * sin(0.4 * clock.x + 1.0);
+    vec3 ro2 = dist * vec3(cos(el) * cos(about), cos(el) * sin(about), sin(el));
+    ro = mix(ro, ro2, vec3(vec2(smoothstep(0.15, 0.8, drop)), rise));
+    fw = normalize(mix(fw, normalize(vec3(0.0, 0.0, -0.15) - ro2), smoothstep(0.0, 0.8, drop)));
+    ro *= 1.0 - 0.15 * uCamDolly * drop;
+    lean = mix(lean, 0.25 * sin(0.4 * clock.x), drop);
+    vec3 rt = normalize(cross(fw, vec3(0.0, 0.0, 1.0)));
+    vec3 up = cross(rt, fw);
+    float cl = cos(lean), sl = sin(lean);
+    float narrow = clamp(uSceneView.x, 0.42, 1.0);
+    float focal = uCamFocal * mix(0.80, 0.95, drop) * mix(0.85, 1.0, narrow);
+    vec3 rd = normalize(mat3(rt * cl + up * sl, up * cl - rt * sl, fw) * (uCamBasis * vec3(uv, focal)));
+    float px = 1.3 / (uResolution.y * max(focal, 0.2));
 
-        // The paint, on the hit point only. Turning the wall point by the
-        // spiral's angle is seamless all the way round (it is a rotation of
-        // Cartesian xy, not an unrolled angle), and every z read is periodic.
-        vec2 c = p.xy - axisAt(p.z);
-        vec2 q = lucidRot(windAt(p.z)) * c * 0.5;
-        float zp = p.z * (LV_TAU / 32.0);
-        vec2 zoff = 3.0 * vec2(cos(zp), sin(zp));
-        q += lucidJitter(q, t);
-        float push = 0.32 * chaos * lucidSpan(N.flow, 1.0, 0.4, 1.6);
-        for (int i = 0; i < LUCID_MAX_DEPTH; i++) {
-            if (i >= depthLevels) break;
-            float lv = float(i);
-            vec2 off = zoff + vec2(0.0, t * 0.03);
-            q = fluidWarp(q + off, 0.7 + 0.45 * lv, push / (1.0 + lv)) - off;
+    float t = 0.05;
+    bool hit = false;
+    int tap = 0;
+    int used = 0;
+    vec3 n = vec3(0.0);
+    vec2 c1 = vec2(0.0);
+    float g = 1.0, ring = 0.0, near_ = 1.0, isHoop = 0.0, far = 0.0;
+    float last = 0.0, stride = 1e3;
+    vec3 glow = vec3(0.0);
+    int most = int(clamp(uSteps * 0.72, 36.0, float(LV_STEPS)));
+    for (int i = min(int(uLife), 0); i < LV_STEPS + 4; i++) {
+        vec3 o = vec3(0.0);
+        if (hit) o = 0.5773 * (2.0 * vec3(float(((tap + 3) >> 1) & 1), float((tap >> 1) & 1), float(tap & 1)) - 1.0);
+        float d = lvMap(ro + rd * t + o * max(0.9 * px * t, 0.0008));
+        if (hit) {
+            n += o * d;
+            if (++tap == 4) break;
+            continue;
         }
-        float zn = p.z * LV_ZCELLS;
-        float heat = lvFbm(vec3(q * 1.4, zn), oct);
-        float fil = 1.0 - abs(2.0 * lvFbm(vec3(q * 2.3 + 4.1, zn + 3.0), oct) - 1.0);
-        fil = pow(fil, 6.0 + lucidSpan(N.scale, 0.0, -2.0, 2.0));
-
-        float h = clamp(heat * 0.75 + fil * 0.55 - 0.2 + lucidSpan(N.glow, 0.0, -0.125, 0.125), 0.0, 1.0);
-        vec3 metal = pal(hue0 + 0.05 + 0.2 * heat);
-        vec3 glow = mix(blackbody(h), metal * h * 1.4, 0.35);
-        glow = lucidCubic(glow, 0.5);
-
-        // The crust: a dim headlight on the cooled metal, so the relief reads.
-        float ndv = clamp(dot(n, -rd), 0.0, 1.0);
-        float ao = clamp(1.0 - used / max(uSteps, 1.0) * 1.2, 0.3, 1.0);
-        float spec = pow(max(dot(reflect(rd, n), -rd), 0.0), 24.0);
-        float fres = pow(1.0 - ndv, 3.0);
-        float cool = 1.0 - h;
-        vec3 crust = metal * (0.05 + 0.12 * ndv + 0.25 * spec) * cool * ao
-                   + pal(hue0 + 0.55) * fres * 0.06 * cool;
-        vec3 wall = glow * (0.75 + 0.25 * ndv) + crust;
-
-        col = mix(wall, fogCol, 1.0 - exp(-hitT * 0.055));
-    }
-
-    // Embers: points on world z slices every 2 units ahead of the eye, in
-    // rings round the axis. Each ring turns rigidly at its own rate, faster
-    // near the axis (0.9 / (r + 0.4) rad per second), and holds 6 + 4 * ring
-    // whole sectors, so a ring wraps with no seam and the shear lives between
-    // rings, never inside one. Slices sit at fixed world z, indexed mod 16.
-    if (abs(rd.z) > 0.08) {
-        float dir = rd.z > 0.0 ? 1.0 : -1.0;
-        float base = rd.z > 0.0 ? floor(ro.z * 0.5) + 1.0 : ceil(ro.z * 0.5) - 1.0;
-        float flare = clamp(0.25 + 1.8 * onset * lucidSpan(N.emit, 1.0, 0.2, 1.8), 0.0, 3.0);
-        for (int i = 0; i < 6; i++) {
-            float zi = (base + dir * float(i)) * 2.0;
-            float ti = (zi - ro.z) / rd.z;
-            if (ti < 0.5 || ti > sceneT) continue;
-            vec2 c = ro.xy + rd.xy * ti - axisAt(zi);
-            float r = length(c);
-            if (r > gRadius - 0.8 || r < 1e-3) continue;
-            float ring = floor(r / 0.7);
-            float rc = (ring + 0.5) * 0.7;
-            float omega = 0.9 / (rc + 0.4);
-            float turn = mod(omega * t, LV_TAU);
-            float sectors = 6.0 + 4.0 * ring;
-            float a = atan(c.y, c.x) - turn;
-            float cellA = floor(fract(a / LV_TAU) * sectors);
-            int slice = int(mod(zi * 0.5, 16.0));
-            float h1 = hashCell(ivec3(int(ring), int(cellA), slice));
-            if (h1 < 0.5) continue;
-            float h2 = hashCell(ivec3(int(ring), int(cellA), slice + 53));
-            float ea = (cellA + 0.25 + 0.5 * h2) * LV_TAU / sectors + turn;
-            float er = rc + (h1 - 0.75) * 0.4;
-            vec2 e = er * vec2(cos(ea), sin(ea));
-            float pxi = ti * 2.0 / (max(uCamFocal, 0.1) * uResolution.y);
-            float rad = 0.03 + pxi;
-            float m = (1.0 - smoothstep(0.0, rad, length(c - e))) * min(1.0, 0.03 / rad);
-            float tw = 0.6 + 0.4 * sin(t * (5.0 + 7.0 * h2) + h1 * 40.0);
-            vec3 ember = blackbody(0.75 + 0.25 * h2);
-            col += ember * m * flare * tw * exp(-ti * 0.055);
+        used = i;
+        if (d < -0.7 * px * t && last > px * t) {
+            t -= last;
+            stride = 0.3 * last;
+            last = stride;
+            t += last;
+            continue;
         }
+        if (d < 0.7 * px * t) {
+            hit = true;
+            c1 = gC1; g = gG; ring = gRing; near_ = gNear; isHoop = gHoop; far = gFar;
+            continue;
+        }
+        if (t > 30.0 || (i >= most && d > 0.03 * t)) break;
+        if (i >= most) {
+            hit = true;
+            c1 = gC1; g = gG; ring = gRing; near_ = gNear; isHoop = gHoop; far = gFar;
+            continue;
+        }
+        last = max(min(d * 0.62, stride), 0.3 * px * t);
+        glow += ink(0.30) * exp(-6.0 * d) * last * 0.25 * exp(-0.12 * t);
+        t += last;
     }
-
-    col *= 0.85 + 0.12 * swell;
-    col *= 0.75 + 0.25 * (1.0 - smoothstep(0.4, 2.2, length(uv)));
-    fragColor = vec4(grade(col), 1.0);
+    // The far air, streaked by the same flow.
+    vec2 sky = vec2(atan(rd.y, rd.x) * 3.0, 3.0 * rd.z) + 0.2 * gRun;
+    float cr, co;
+    vec3 air = lvDye(sky, 3.0 * px, 0.0, 3.0, cr, co) * 0.35;
+    air += ink(0.40) * cr * 0.30;
+    vec3 haze = air * 0.5 + ink(0.62) * ink(0.62) * 0.14 * exp(-6.0 * rd.z * rd.z);
+    vec3 col = haze;
+    if (hit) {
+        n = normalize(n + 1e-6);
+        vec3 p = ro + rd * t;
+        float fine = px * t * g / max(-dot(n, rd), 0.35);
+        float seen = smoothstep(1.2, 0.2, fine);
+        vec3 key = normalize(mix(vec3(0.4, 0.5, 0.55), vec3(0.5, -0.3, 0.75), drop));
+        float lit = 0.5 + 0.5 * dot(n, key);
+        lit *= lit * (p.z > 0.0 ? mix(0.55, 1.0, drop) : 1.0);
+        float cf = max(-dot(n, rd), 0.0);
+        float fr = pow(1.0 - cf, 3.0);
+        float ao = 1.0 - 0.55 * smoothstep(22.0, 80.0, float(used));
+        float hue = 0.05 * sin(0.5 * p.x + 0.3 * gTime) + 0.10 * smoothstep(1.2, 0.3, near_) + (p.z > 0.0 ? 0.10 * (1.0 - drop) : 0.0);
+        float crest, core;
+        float deep = 1.0 + 4.0 * k1 + 0.8 * clamp(uFractal, 0.0, 1.0);
+        vec3 c = lvDye(c1, fine, hue, deep, crest, core) * (0.14 + 1.5 * lit);
+        c *= mix(0.42, 1.15, smoothstep(2.1, 0.5, near_));
+        // Which whirl this is, for its note.
+        vec2 id = floor(vec2(c1.x / LV_TAU + 0.5, c1.y / (2.0 * LV_P) + 0.5));
+        float note = sndChroma(mod(id.x * 5.0 + id.y * 3.0, 12.0));
+        note = note * note * live;
+        c += ink(0.42 + hue) * crest * (0.55 + 0.7 * gHat + 0.9 * ring) * (0.4 + 0.6 * lit);
+        c += mix(ink(0.12 + hue), vec3(1.0, 0.9, 0.7), 0.25) * core * (0.15 + 1.3 * note + 0.5 * ring);
+        c += ink(0.70 + 0.4 * cf) * fr * 0.22;
+        c += vec3(1.0, 0.95, 0.88) * pow(max(dot(reflect(rd, n), key), 0.0), 60.0) * (0.16 + 0.4 * gHat) * seen;
+        c += ink(0.08 + hue) * ring * 0.35;
+        if (isHoop > 0.5) c = ink(0.42) * (0.3 + 1.0 * lit) + ink(0.1) * fr;
+        c *= ao;
+        float mist = 1.0 - exp(-(0.0055 - 0.0045 * uBackLayer) * t * t * mix(1.0, 0.35, drop));
+        col = mix(c, haze, clamp(mist, 0.0, 0.95));
+        // Light down the throat of the maelstrom.
+        col += ink(0.40) * drop * (0.35 + 0.6 * bass) * exp(-7.0 * far);
+    }
+    col += glow * (0.6 + 0.8 * bass);
+    col *= 1.0 - 0.15 * smoothstep(0.8, 2.0, length(uv));
+    col /= 1.0 + 0.35 * max(col.r, max(col.g, col.b));
+    fragColor = vec4(neonFinish(col, 2.2 * neonGlow()), 1.0);
 }

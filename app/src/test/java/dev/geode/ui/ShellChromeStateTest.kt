@@ -76,4 +76,16 @@ class ShellChromeStateTest {
         chrome.held = false
         assertEquals(true, chrome.awake)
     }
+
+    @Test
+    fun onlyATimerThatRanOutCountsAsFaded() {
+        val chrome = ShellChromeState()
+        assertEquals(false, chrome.faded)
+        chrome.sleep()
+        assertEquals(true, chrome.faded)
+        chrome.wake()
+        assertEquals(false, chrome.faded)
+        chrome.hide()
+        assertEquals("the user sent them away", false, chrome.faded)
+    }
 }

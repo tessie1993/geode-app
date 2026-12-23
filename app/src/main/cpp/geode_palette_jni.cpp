@@ -1,5 +1,5 @@
 // JNI for the look's palette stack (core/viz/Palette through api/geode_api.h): the stack as opaque text, its
-// edits, the swatches Customize › Look draws and the stack every renderer of the process reads. Marshals only.
+// edits, the swatches Customize › Colour draws and the stack every renderer of the process reads. Marshals only.
 #include <jni.h>
 
 #include <algorithm>

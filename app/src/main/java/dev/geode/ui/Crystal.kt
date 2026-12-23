@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.geode.data.CornerStyle
 import dev.geode.data.GeneralSettings
 import dev.geode.engine.bridge.SoundNative
 import dev.geode.stage.StageSurfaceController
@@ -30,28 +31,31 @@ import dev.geode.ui.theme.GeodeColors
 import dev.geode.ui.theme.GeodeGlass
 import dev.geode.ui.theme.LocalAccentSource
 import dev.geode.ui.theme.LocalGeodeMotion
+import dev.geode.ui.theme.LocalGrain
 import dev.geode.ui.theme.LocalReducedMotion
+import dev.geode.ui.theme.LocalSkin
 import dev.geode.ui.theme.LocalTelevision
 import dev.geode.ui.theme.LocalTextScale
 import dev.geode.ui.theme.LocalUiSounds
+import dev.geode.ui.theme.Skin
 import dev.geode.ui.theme.StoneHaptics
 import dev.geode.ui.theme.geodeColorScheme
 import dev.geode.ui.theme.geodeMotionScheme
 import dev.geode.ui.theme.geodeTypography
 import dev.geode.ui.theme.isReadableOnCanvas
+import dev.geode.ui.theme.rememberGrain
 import dev.geode.ui.theme.rememberSystemReducedMotion
 import dev.geode.ui.theme.rememberUiSounds
 import dev.geode.ui.theme.televisionRipple
 
 /**
- * The app's one theme: black glass on the Material 3 type scale, with M3 Expressive motion.
+ * The theme the user picked ([GeneralSettings.theme], [Skin]) on the Material 3 type scale, with M3 Expressive motion.
  *
  * The `Crystal*` names are kept as the seam every screen already calls through; what they draw
- * is now plain Material with the [GeodeColors]/[GeodeGlass] tokens.
+ * is plain Material with the [GeodeColors]/[GeodeGlass] tokens and the theme's surfaces.
  *
- * [accentSource] is the current visual's main colour, which the accent follows
- * ([dev.geode.ui.theme.VisualAccent]) unless [GeneralSettings.accentFollowsVisual] is off, when it is the
- * user's own ([accentSourceFor]); null keeps the fallback #9CC7FF. The motion scheme follows the system's "Remove animations" live, or the app's
+ * [accentSource] is the current visual's main colour. Whether it is the accent is [accentSourceFor]'s to say: a theme
+ * with a colour of its own keeps that. Null keeps the fallback #9CC7FF. The motion scheme follows the system's "Remove animations" live, or the app's
  * own reduced-motion setting.
  */
 @Composable
@@ -61,14 +65,16 @@ internal fun CrystalMaterialTheme(
     content: @Composable () -> Unit,
 ) {
     val fontColor = general.fontColorArgb?.let { Color(it) }?.takeIf { isReadableOnCanvas(it) }
+    val skin = Skin.of(general.theme)
     // ColorScheme has no equals and sits in a static local: a new one recomposes everything under the theme.
     val schemeAccent = accentSourceFor(general, accentSource)
     val scheme =
-        remember(general.accentIntensity, fontColor, schemeAccent) {
+        remember(skin, general.accentIntensity, fontColor, schemeAccent) {
             geodeColorScheme(
                 accentIntensity = general.accentIntensity,
                 fontColorOverride = fontColor,
                 accentSource = schemeAccent,
+                skin = skin,
             )
         }
     // Android's "Remove animations" alone (data/SystemMotion, #336), watched live.
@@ -82,12 +88,15 @@ internal fun CrystalMaterialTheme(
         LocalGeodeMotion provides geodeMotionScheme(reducedMotion),
         LocalUiSounds provides rememberUiSounds(general.uiSounds),
         LocalTextScale provides textScale,
-        LocalAccentSource provides schemeAccent,
+        LocalAccentSource provides accentSource,
+        LocalSkin provides skin,
+        LocalGrain provides rememberGrain(skin),
     ) {
         MaterialTheme(
             colorScheme = scheme,
-            shapes = general.cornerStyle.shapes(),
-            typography = geodeTypography(textScale),
+            // Round corners are each theme's own; sharp and pill are the user's, whatever the theme.
+            shapes = if (general.cornerStyle == CornerStyle.ROUNDED) skin.shapes else general.cornerStyle.shapes(),
+            typography = geodeTypography(textScale, skin.headings),
         ) {
             // A remote's focus, lit in the accent on a TV (televisionRipple); a phone keeps Material's.
             if (LocalTelevision.current) {
@@ -141,7 +150,8 @@ fun CrystalOverline(
  * same picture. WHY not sized to it: the size is the visual's own, the one a recording and a cast carry; going from
  * the Player to full screen would rebuild every buffer and change the shape of a video half way.
  *
- * While a cast streams ([keepDrawing]) the same surface keeps drawing at the faint alpha under the other screens.
+ * While a cast streams or a recording runs ([keepDrawing]) the same surface keeps drawing at the faint alpha under the
+ * other screens: both are made of its frames.
  * A Presentation move is owned by [SecondScreenCanvas] and the controller, not by this layout node.
  */
 @Composable
@@ -194,5 +204,5 @@ internal fun stageRect(
     out[3] = out[1] + windowH
 }
 
-/** One 8-bit step: invisible under the screens, yet a drawing view (alpha above 0) for a cast that carries it. */
+/** One 8-bit step: invisible under the screens, yet a drawing view (alpha above 0) for the cast or the recording made of it. */
 private const val KEEP_DRAWING_ALPHA = 1f / 255f

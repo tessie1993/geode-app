@@ -521,12 +521,13 @@ class GeodeGameActivity : GameActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        receiveStudioRequest(intent)
         receiveSharedLink(intent)
         receiveAudioFile(this, intent, playerViewModel)
     }
 
     /**
-     * Settings › Look › Screen rotation, live. No recreation follows a forced turn (`configChanges`
+     * Settings › Appearance › Screen rotation, live. No recreation follows a forced turn (`configChanges`
      * in the manifest), so Visuals' route and sheet stay as they were. Android ignores the request in
      * multi-window and, from targetSdk 36, on screens 600 dp and wider; a Presentation on a
      * connected display is another display and never turns with it.
@@ -561,6 +562,9 @@ class GeodeGameActivity : GameActivity() {
         )
         followScreenRotation()
         val contentRoot = findViewById<FrameLayout>(contentViewId)
+        // GameActivity makes its surface focusable, so a screen reader stopped on it and had nothing to say. The visual
+        // is named by the Compose layer above it.
+        mSurfaceView.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         val controller = StageSurfaceController(mSurfaceView, contentRoot)
         stageSurface = controller
         val compose =
@@ -584,6 +588,7 @@ class GeodeGameActivity : GameActivity() {
         jankStats = JankStats.createAndTrack(window, jankTally)
         jankTally.stats = jankStats
         if (savedInstanceState == null) {
+            receiveStudioRequest(intent)
             receiveSharedLink(intent)
             receiveAudioFile(this, intent, playerViewModel)
         }
@@ -596,7 +601,10 @@ class GeodeGameActivity : GameActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && (currentFocus == null || currentFocus === mSurfaceView)) composeView?.requestFocus()
+        // For keys and remotes only. Under touch a button takes no focus but a text field does, so the first one on
+        // the page got it, and the keyboard opened by itself when a dialog closed or the user came back to the app.
+        if (!hasFocus || window.decorView.isInTouchMode) return
+        if (currentFocus == null || currentFocus === mSurfaceView) composeView?.requestFocus()
     }
 
     override fun onDestroy() {

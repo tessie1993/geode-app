@@ -253,6 +253,7 @@ add_library(geode_core STATIC
     viz/styles/catalogue/Catalogue.cpp
     viz/styles/catalogue/CataloguePresets.cpp
     viz/panel/ParamRandomizer.cpp
+    viz/panel/CustomizeControls.cpp
     viz/panel/CustomizeMap.cpp
     viz/panel/CustomizeRows.cpp
     viz/panel/PanelText.cpp

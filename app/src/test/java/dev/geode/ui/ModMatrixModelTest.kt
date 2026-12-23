@@ -18,9 +18,17 @@ class ModMatrixModelTest {
     }
 
     @Test
-    fun theGroupingKeysAreCustomizeControls() {
-        val controls = CustomizeMapTable.sections.flatMap { it.controls }.toSet()
-        assertEquals(emptySet<String>(), TARGET_CONTROL_KEYS.values.toSet() - controls)
+    fun targetsGroupUnderTheirControlsTab() {
+        val categoryOf = CustomizeMapTable.sections.flatMap { s -> s.controls.map { it to s.category.title } }.toMap()
+        val zoom = ModWord(2, "ZOOM", "Zoom", listOf("Zoom"))
+        val hue = ModWord(15, "COLOR_SHIFT", "Colour shift", listOf("Hue shift"))
+        val flow = ModWord(85, "knobFlow", "Style · Flow", listOf("Flow"))
+        val mix = ModWord(69, "LAYER_MIX", "Layer mix", listOf(""))
+        val groups = groupTargets(listOf(zoom, hue, mix, flow), categoryOf, CustomizeCategory.entries.map { it.title }, "Other")
+        assertEquals(
+            listOf("Colour" to listOf(hue), "Shape" to listOf(flow), "Motion" to listOf(zoom), "Other" to listOf(mix)),
+            groups,
+        )
     }
 
     @Test

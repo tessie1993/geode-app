@@ -9,6 +9,12 @@ local.properties
 keystore.properties
 *.jks
 *.keystore
+# What docs/store/UPLOAD.md has the owner make by hand: the upload key as text, the Play service account's key.
+*.b64
+*.p12
+*.pem
+key.json
+*service-account*.json
 
 # Service credentials. The upload feature needs OAuth client ids and secrets
 # for YouTube, TikTok and Instagram, and the moment those exist locally they

@@ -29,7 +29,7 @@ namespace geode::cast {
 // Bounds: kWorkers threads serve; at most kWorkers + kQueue connections are in flight, one past that is closed
 // at once (so many addresses can't pile up sockets); one remote address holds at most kMaxPerAddress (a
 // browser opens up to six to one host); a connection gets one kConnectionMs deadline from accept however
-// slowly it sends or reads. A browser's feed alone outlives it, each of its writes under its own deadline.
+// slowly it sends or reads, and LiveHttp::kHeadMs of it for its request's head. A browser's feed alone outlives it, each of its writes under its own deadline.
 // While a TV is cast to, a live link's peers (let in by address, before any token is read) share the places
 // and workers less kReservedPlaces and kReservedWorkers, and the TV's connections are served first, so no
 // number of subnet addresses can keep the TV's fetches out (AdmissionBudget).
@@ -70,7 +70,8 @@ public:
     // Who the stream is for (share::kWant* bits) and the Cast device's IPv4 address (0 = none named). Opens the
     // typed path's pairing (geode_link_pair_open) while a browser link is wanted, closes it otherwise; stop()
     // closes it too. A link no longer wanted also ends what its browsers already hold: their connections, their
-    // feeds and their WebRTC peers. The TV's connections are not touched.
+    // feeds, their WebRTC peers and the link's token: the next link shared is a new one. The TV's connections and
+    // its playlist's URL are not touched.
     void admit(uint32_t tv, int wants);
 
     LiveSegments& segments() { return segments_; }
@@ -79,7 +80,7 @@ public:
     int port() const { return port_.load(); }
     // The page at the bound address, dotted ("http://a.b.c.d:port/token/"); "" before start.
     std::string pageUrl() const;
-    // The playlist's URL, as the TV's receiver loads it.
+    // The playlist's URL, as the TV's receiver loads it: under the TV's own token, which opens no browser page.
     std::string playlistUrl() const;
     // The link a user sees, copies and shares (share::shareUrl); the dotted page when that cannot be made.
     std::string shareUrl() const;

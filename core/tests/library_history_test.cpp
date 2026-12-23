@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "library/History.hpp"
+#include "library/JsonRead.hpp"
 
 using namespace geode::library;
 
@@ -182,7 +183,15 @@ void wire() {
 }
 }  // namespace
 
+// A restored backup can hold any text: one of millions of values is refused before it fills the memory.
+void valueLimit() {
+    std::string s = "[0";
+    for (size_t i = 0; i < jsonread::kMaxStoreValues; ++i) s += ",0";
+    check(historyParse(s + "]").corrupt, "a history past the value limit is unreadable");
+}
+
 int main() {
+    valueLimit();
     reading();
     playing();
     ordering();

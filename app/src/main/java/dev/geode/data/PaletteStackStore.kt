@@ -209,7 +209,7 @@ class PaletteStore(
 
     private fun files(): List<File> = dir.listFiles().orEmpty().filter { it.isFile && it.extension == "json" }
 
-    private fun File.text(): String? = runCatching { readText() }.getOrNull()
+    private fun File.text(): String? = runCatching { StoreFile.PALETTE.text(this) }.getOrNull()
 
     companion object {
         fun create(

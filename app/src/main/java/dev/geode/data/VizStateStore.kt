@@ -2,6 +2,7 @@ package dev.geode.data
 
 import android.content.SharedPreferences
 import dev.geode.engine.bridge.DirectorNative
+import dev.geode.model.ImportLimits
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,7 +45,7 @@ internal class VizStateStore(
         val json = prefs.getString(KEY_LIVE_STATE, null) ?: return base
         return runCatching {
             val p = PresetStore.fromJson(json)
-            savedShader = p.customShader?.takeIf { it.isNotEmpty() }?.let { p.sceneId to it }
+            savedShader = p.customShader?.takeIf { it.isNotEmpty() && ImportLimits.acceptsShader(it) }?.let { p.sceneId to it }
             base.copy(sceneId = p.sceneId, attack = p.attack, decay = p.decay, params = p.params)
         }.getOrDefault(base)
     }

@@ -63,11 +63,13 @@ jobs:
       - name: Native host tests under ThreadSanitizer, and the sound golden
         run: bash tools/host-tests.sh tsan golden
 
-      # Pull requests and manual runs read the shared cache but never replace it.
+      # Pull requests and manual runs read the shared cache but never replace it. The run on a merge to
+      # main saves it: only this job downloads the unit-test, lint and detekt libraries, and a pull
+      # request that has to fetch them again goes red when Maven Central answers 429.
       - name: Set up the Android build
         uses: ./.github/actions/android-build-setup
         with:
-          gradle-cache-read-only: true
+          gradle-cache-read-only: ${{ github.event_name != 'push' }}
           ccache: true
 
       - name: Assemble debug APK

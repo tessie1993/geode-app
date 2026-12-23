@@ -9,6 +9,7 @@ import androidx.test.filters.LargeTest
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dev.geode.journey.awaitEmptyPlayer
+import dev.geode.journey.awaitNode
 import dev.geode.journey.tap
 import dev.geode.ui.GeodeGameActivity
 import org.junit.After
@@ -79,13 +80,15 @@ class StoreShotsTest {
     fun player() {
         compose.awaitEmptyPlayer()
         stage.playGroove()
+        // The page follows the player a moment later, and on the 10-inch screen later than the warm-up.
+        compose.awaitNode(hasText(DemoGroove.TITLE), PAGE_FOLLOWS_MS)
         stage.warmUp()
         stage.shot()
     }
 
     /** Studio › Render: the song playing as the source of a video. */
     @Test
-    @StoreShot(index = 7, name = "studio-render")
+    @StoreShot(index = 7, name = "studio-render", styleId = CHRYSANTHEMUM)
     fun studioRender() {
         compose.awaitEmptyPlayer()
         stage.playGroove()
@@ -96,9 +99,9 @@ class StoreShotsTest {
         stage.shot()
     }
 
-    /** Presets: the saved and bundled looks. */
+    /** Presets: the saved and bundled looks. On the first style, the one free style that has bundled presets. */
     @Test
-    @StoreShot(index = 8, name = "presets", styleId = CHRYSANTHEMUM)
+    @StoreShot(index = 8, name = "presets")
     fun presets() = visualsPage(PRESETS)
 
     private fun visualAlone() {
@@ -135,5 +138,6 @@ class StoreShotsTest {
         const val CHRYSANTHEMUM = "chrys_bloom"
 
         const val PAGE_SETTLE_MS = 2_000L
+        const val PAGE_FOLLOWS_MS = 90_000L
     }
 }

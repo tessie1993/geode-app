@@ -33,7 +33,7 @@ out vec4 fragColor;
 //   spectrum     how tall the florets stand, low sounds at the top, high ones far out
 //   hats         glints on the seeds
 //   build        a stage a bar: 8 spokes, 13, 21, then the florets stretch to quills
-//   drop         the hill sinks through itself to a well, all florets open to cups with a light in each, and we go in
+//   drop         the hill sinks through itself to a well, all florets open to toothed crowns round a head of seeds, and we go in
 //
 // ---- controls ---------------------------------------------------------------
 //

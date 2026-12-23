@@ -20,7 +20,8 @@ name: Store assets
 # one a free user keeps; the promo clips are recorded as a Pro owner (fake billing) on Pro styles.
 # The tests fix that themselves, so there is no input for it.
 #
-# The default is saver alone: at high and balanced the emulator timed out or crashed on most
+# The default is saver, twice: the software renderer can time out on one capture and manage it on
+# the next try, and a complete set stops there. At high and balanced the emulator timed out or crashed on most
 # captures (run 51021658265). Pictures at full quality have to come from a phone.
 #
 # Quality: the app's Settings > Performance decides the visual's render scale. Each set is tried
@@ -35,8 +36,8 @@ on:
         default: "phone tablet7 tablet10"
         required: true
       quality:
-        description: "Settings > Performance modes to try, best first (high, balanced, saver)"
-        default: "saver"
+        description: "Settings > Performance modes to try, best first (high, balanced, saver); a repeat is a second try"
+        default: "saver saver"
         required: true
       reel_seconds:
         description: "Length of each promo clip in seconds (0 = no clips)"
@@ -44,6 +45,10 @@ on:
         required: true
       frames:
         description: "1 = render feature-graphic frames; 0 = skip"
+        default: "0"
+        required: true
+      previews:
+        description: "1 = print small previews into the log as base64 JPEG, for a reviewer who cannot download artifacts; 0 = skip"
         default: "0"
         required: true
 
@@ -88,7 +93,7 @@ jobs:
     timeout-minutes: 180
     env:
       STORE_FORMS: ${{ matrix.form }}
-      STORE_QUALITY: ${{ inputs.quality || 'saver' }}
+      STORE_QUALITY: ${{ inputs.quality || 'saver saver' }}
       STORE_REEL_SECONDS: ${{ inputs.reel_seconds || '0' }}
       STORE_FRAMES: ${{ inputs.frames || '0' }}
 
@@ -120,12 +125,16 @@ jobs:
           adb shell settings put global animator_duration_scale 0
           # Gesture navigation: a thin pill, not three buttons, under every screenshot.
           adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural || true
+          # No "Pixel Launcher isn't responding" over the pictures: the launcher starves behind the software renderer.
+          adb shell settings put global hide_error_dialogs 1
           sleep 10
           adb shell input keyevent 82
           # A clean status bar, as Play asks: fixed clock, full battery, no notifications.
           demo() {
             adb shell settings put global sysui_demo_allowed 1 || true
             adb shell am broadcast -a com.android.systemui.demo -e command exit || true
+            # The exit is handled later than the broadcast returns; entering at once can leave a second Wi-Fi icon.
+            sleep 3
             adb shell am broadcast -a com.android.systemui.demo -e command enter || true
             adb shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 1200 || true
             adb shell am broadcast -a com.android.systemui.demo -e command battery -e level 100 -e plugged false || true
@@ -277,6 +286,24 @@ jobs:
             !store-assets-out/raw/
           if-no-files-found: warn
           retention-days: 30
+
+      - name: Previews in the log
+        if: ${{ !cancelled() && inputs.previews == '1' }}
+        run: |
+          python3 - <<'PY'
+          import base64, glob, io
+          from PIL import Image
+          for path in sorted(glob.glob("store-assets-out/screenshots/**/*.png", recursive=True)):
+              picture = Image.open(path).convert("RGB")
+              picture.thumbnail((960, 960))
+              out = io.BytesIO()
+              picture.save(out, "JPEG", quality=72)
+              data = base64.b64encode(out.getvalue()).decode()
+              print("PREVIEW-BEGIN", path)
+              for i in range(0, len(data), 2000):
+                  print("PREVIEW", data[i : i + 2000])
+              print("PREVIEW-END")
+          PY
 
       - name: Fail if a set is short or the wrong size
         if: always()

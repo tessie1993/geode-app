@@ -29,7 +29,8 @@ name: Play release bundle
 # Repository variable (Settings > Secrets and variables > Actions > Variables):
 #   PLAY_LICENSE_KEY   Play Console > Monetize with Play > Monetization setup >
 #                      Licensing: the Base64 RSA public key. Public, not a secret;
-#                      the app checks purchase signatures with it.
+#                      the app checks purchase signatures with it. Not needed while the
+#                      key below is right: a variable, when set, wins over it.
 #
 # Version: every run reserves a new release number N (tag apk-v<base>.N, the sequence
 # merge-release.yml numbers its pre-releases from) and records the bundle's versionCode as a
@@ -57,6 +58,10 @@ concurrency:
   group: geode-play-release
   cancel-in-progress: false
 
+env:
+  # BeatRealms 3D's licence key from Play Console. Public: every copy of the app carries it.
+  PLAY_LICENSE_KEY: ${{ vars.PLAY_LICENSE_KEY || 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsRc6cH0P59Bhc3uR3YtM/R15wm6WJSBUCgk+aGwGjzLEStADEiVHpjGkzuDti1C3mmK1Km+AsnoFP48ZMz0ByZ2YFtFUpbIDOvezsOiwcMuZXL0wQOrHPCpxy7vswrav01CDcg5KiItH4ByF9zKwz2Hn097brj4bNwauSsrZsSozFTL97Xl5/elIIMqOotEagjEGA9tQAsbUPTWR1S5HPSSqlFvPMbMDoMYugXvuL7BKQKeVo6o+4oIA2/NzFqlTGm2hPFBh+RZIYSydLPodfGPq4M0HWp15wWEXp2+IqJlxQzCU1reY9/nos9ADlAoHYLSSEeN0h30HUNaVOOG2twIDAQAB' }}
+
 jobs:
   # Seconds, before the 45-minute gate: the wrong branch or a missing licence key stops here.
   source:
@@ -79,13 +84,13 @@ jobs:
       # Gradle's own checkPlayLicenseKey, which runs for signed builds only.
       - name: The licence key is set
         env:
-          LICENSE_KEY: ${{ vars.PLAY_LICENSE_KEY }}
+          LICENSE_KEY: ${{ env.PLAY_LICENSE_KEY }}
         run: |
           set -euo pipefail
           [ -n "${LICENSE_KEY:-}" ] \
-            || { echo "::error::Variable PLAY_LICENSE_KEY is not set in this repository. It is described at the top of release.yml."; exit 1; }
+            || { echo "::error::PLAY_LICENSE_KEY is empty. It is described at the top of release.yml."; exit 1; }
           if ! printf '%s' "$LICENSE_KEY" | base64 -d 2>/dev/null | openssl rsa -pubin -inform DER -noout 2>/dev/null; then
-            echo "::error::PLAY_LICENSE_KEY (repository variable) is not a Base64 X.509 RSA public key."
+            echo "::error::PLAY_LICENSE_KEY is not a Base64 X.509 RSA public key."
             exit 1
           fi
 
@@ -235,11 +240,10 @@ jobs:
         with:
           gradle-cache-read-only: true
 
-      # app/build.gradle.kts reads PLAY_LICENSE_KEY from the environment. With no GEODE_KEYSTORE*
+      # app/build.gradle.kts reads PLAY_LICENSE_KEY from the environment (set for the whole workflow). With no GEODE_KEYSTORE*
       # it gives the release build no signing config, and bundleRelease leaves the bundle unsigned.
       - name: Build release AAB
         env:
-          PLAY_LICENSE_KEY: ${{ vars.PLAY_LICENSE_KEY }}
           # Empty (variable unset) builds an app that makes no purchase check; see backend/README.md.
           VERIFY_URL: ${{ vars.VERIFY_URL }}
           # All unset builds an app without sign-in; some but not all of them fails the build. See backend/README.md.

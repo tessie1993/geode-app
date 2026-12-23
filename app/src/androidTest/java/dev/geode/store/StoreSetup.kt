@@ -27,6 +27,7 @@ import dev.geode.data.PerformanceStore
 import dev.geode.data.Preset
 import dev.geode.data.PresetStore
 import dev.geode.data.VizUiState
+import dev.geode.geodeContainer
 import dev.geode.journey.LIVE_VISUAL
 import dev.geode.journey.Onboarded
 import dev.geode.journey.TourDevice
@@ -56,6 +57,9 @@ internal typealias StoreRule = AndroidComposeTestRule<ActivityScenarioRule<Geode
  * comes up. In a free capture the style has to be one a free user keeps ([FreeTier.freeStyleIds]),
  * and [StoreSetup] refuses any other: a locked style would be swapped for the first style at
  * start, and the capture would show something other than its name says.
+ *
+ * [director] leaves Auto Director on in a free capture. It is off by default there: it steps to
+ * other styles as the song moves, so the picture would no longer show the style it is named for.
  */
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.RUNTIME)
@@ -63,6 +67,7 @@ internal annotation class StoreShot(
     val index: Int,
     val name: String,
     val styleId: String = FreeTier.FIRST_STYLE_ID,
+    val director: Boolean = false,
 )
 
 /**
@@ -124,6 +129,8 @@ internal class StoreSetup(
         // No gesture tips: one would lie over the picture and hold the chrome on screen.
         general.edit(commit = true) { putBoolean(AppStateCodec.KEY_TUTORIAL_OFF, true) }
         publishSeededAppState(context)
+        // Through the live store, which may have read its prefs before this rule ran.
+        if (!pro && !shot.director) onMain { context.geodeContainer.autoDirector.setEnabled(false) }
         val fresh = VizUiState()
         val look = Preset(LIVE_LOOK_NAME, shot.styleId, fresh.attack, fresh.decay, null, fresh.params)
         context.getSharedPreferences(GeodePrefsFiles.VIZ, Context.MODE_PRIVATE).edit(commit = true) {
@@ -261,7 +268,9 @@ internal class StoreStage(
         /** The controls over the visual fade 6 s after the last touch (GeneralSettings.miniPlayerFadeSeconds). */
         const val CHROME_FADE_MS = 20_000L
         const val SETTLE_MS = 4_000L
-        const val WARM_UP_MS = 6_000L
+
+        /** Long enough for the biggest shaders' first compile on the software renderer, up to 17 s (#1617). */
+        const val WARM_UP_MS = 20_000L
 
         /** screenrecord writes the MP4's index after its time is up. */
         const val REEL_CLOSE_MS = 2_000L

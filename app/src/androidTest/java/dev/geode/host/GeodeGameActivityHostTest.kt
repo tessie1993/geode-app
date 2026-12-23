@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
+import dev.geode.journey.aroundApp
 import dev.geode.ui.GeodeGameActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -23,7 +24,7 @@ class GeodeGameActivityHostTest {
     private val compose = createAndroidComposeRule<GeodeGameActivity>()
 
     @get:Rule
-    val rules: RuleChain = RuleChain.outerRule(HiltAndroidRule(this)).around(compose)
+    val rules: RuleChain = RuleChain.outerRule(HiltAndroidRule(this)).aroundApp(compose)
 
     @Test
     fun oneNativeSurfaceHasOneComposeSiblingAboveIt() {

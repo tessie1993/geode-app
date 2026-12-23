@@ -24,7 +24,7 @@ class AppLaunchSmokeTest {
 
     /** Only the boot animation is skipped: the onboarding itself is what this test walks. */
     @get:Rule
-    val rules: RuleChain = RuleChain.outerRule(HiltAndroidRule(this)).around(Onboarded(skipOnboarding = false)).around(compose)
+    val rules: RuleChain = RuleChain.outerRule(HiltAndroidRule(this)).around(Onboarded(skipOnboarding = false)).aroundApp(compose)
 
     @Test
     fun freshInstallReachesThePlayer() {

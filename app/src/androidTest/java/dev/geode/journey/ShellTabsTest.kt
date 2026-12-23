@@ -26,7 +26,7 @@ class ShellTabsTest {
     private val compose = createAndroidComposeRule<GeodeGameActivity>()
 
     @get:Rule
-    val rules: RuleChain = RuleChain.outerRule(HiltAndroidRule(this)).around(Onboarded()).around(compose)
+    val rules: RuleChain = RuleChain.outerRule(HiltAndroidRule(this)).around(Onboarded()).aroundApp(compose)
 
     /**
      * Music access, granted up front as a user who said yes would have: the Library tab asks for

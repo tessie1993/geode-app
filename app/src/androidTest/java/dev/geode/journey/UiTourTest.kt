@@ -21,7 +21,6 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaBrowser
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
-import androidx.test.platform.app.InstrumentationRegistry
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dev.geode.ui.GeodeGameActivity
@@ -85,16 +84,13 @@ class UiTourTest {
     private var browser: MediaBrowser? = null
 
     /**
-     * Closes the activity and lets the main thread finish detaching its window before the
-     * compose rule cancels its Recomposer on this thread: an effect still alive then is
-     * cancelled off the main thread, which Media3's Cast route button throws on.
+     * Stops the player and closes the app before the compose rule ends ([closeApp]).
      */
     @After
     fun release() {
         browser?.let { b -> runCatching { b.stopAndRelease() } }
         TestTrack.removeFromLibrary()
-        compose.activityRule.scenario.close()
-        InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+        compose.closeApp()
     }
 
     // -- cases -------------------------------------------------------------------------------

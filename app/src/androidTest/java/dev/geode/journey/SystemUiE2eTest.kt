@@ -34,7 +34,7 @@ class SystemUiE2eTest {
         RuleChain
             .outerRule(hiltRule)
             .around(Onboarded())
-            .around(compose)
+            .aroundApp(compose)
 
     @get:Rule
     val music: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.READ_MEDIA_AUDIO)

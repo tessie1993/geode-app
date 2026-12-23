@@ -144,6 +144,23 @@ jobs:
           api-level: ${{ matrix.api }}
           script: bash "$RUNNER_TEMP/device.sh"
 
+      # The reports are in the artifact; the log names what failed, so a red run can be read without the download.
+      - name: Name what failed
+        if: ${{ !cancelled() }}
+        run: |
+          python3 - <<'PY'
+          import glob, json, xml.etree.ElementTree as ET
+          for path in glob.glob("app/build/outputs/androidTest-results/**/TEST-*.xml", recursive=True):
+              for case in ET.parse(path).getroot().iter("testcase"):
+                  for bad in case.findall("failure") + case.findall("error"):
+                      print("FAILED", case.get("classname"), case.get("name"), case.get("time"))
+                      print("\n".join((bad.text or "").splitlines()[:25]))
+          for path in sorted(glob.glob("ci-artifacts/ui-tour/**/report-*.json", recursive=True)):
+              for row in json.load(open(path))["rows"]:
+                  if row.get("error"):
+                      print("STEP", f"{row['area']}/{row['step']}", "|", row.get("expected"), "|", row["error"])
+          PY
+
       - name: Upload what the device saw
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

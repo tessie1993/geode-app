@@ -499,6 +499,38 @@ void theFrameBudgetFollowsTheModeAndTheWorkIsTheDraw() {
     check(r.core.frameBudgetNs() == kPeriod90, "and its budget is one refresh period of the mode the system runs");
 }
 
+// Red against: a visual that takes seconds a frame drawn back to back, which left Android's own drawing no GPU time and
+// the app frozen; a rest after the one slow frame of a style loading; and a redraw the platform waits for held by the rest.
+void aStalledVisualLeavesTheGpuToTheScreen() {
+    Rig r;
+    r.show();
+    r.port.swapCost = 400'000'000;
+    r.turns(1);
+    check(r.core.waitMs(0) == 0, "one slow frame is no reason to rest");
+    r.port.swapCost = 10'000'000;
+    r.turns(1);
+    r.port.swapCost = 400'000'000;
+    r.turns(1);
+    check(r.core.waitMs(0) == 0, "nor is another after a quick one");
+    r.turns(1);
+    check(r.core.waitMs(0) == 400, "two in a row are: the stage rests as long as the frame took");
+    int frames = r.client->frames;
+    r.port.now += 399'999'999;
+    r.turns(3);
+    check(r.client->frames == frames && r.core.waitMs(0) == 1, "it draws nothing until then, whatever wakes it");
+    r.port.now += 1;
+    r.port.swapCost = 5'000'000'000;
+    r.turns(1);
+    check(r.client->frames == frames + 1 && r.core.waitMs(0) == 1000, "then it draws, and rests a second at most");
+    frames = r.client->frames;
+    r.send(command(kStageRedraw, 0, 0, 0.0f, 0.0f, 1));
+    check(r.client->frames == frames + 1 && r.core.redrawnSequence() == 1, "a redraw the platform waits for does not wait for the rest");
+    r.port.now += 1'000'000'000;
+    r.port.swapCost = 10'000'000;
+    r.turns(1);
+    check(r.core.waitMs(0) == 0, "a visual that keeps up again is not held back");
+}
+
 void pauseAndLoss() {
     Rig r;
     r.show();
@@ -758,6 +790,7 @@ int main() {
     aFrameThatRepeatsThePictureIsNotSwapped();
     withoutSwappyTheVsyncPacesEachFrame();
     theFrameBudgetFollowsTheModeAndTheWorkIsTheDraw();
+    aStalledVisualLeavesTheGpuToTheScreen();
     pauseAndLoss();
     serviceAndQuit();
     theRateVoteFollowsTheCapNotTheFrames();

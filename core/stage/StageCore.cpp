@@ -65,6 +65,11 @@ void StageCore::apply(const Command& command, int64_t nowMs) {
 
 bool StageCore::paces() const { return client_ && lifecycle_.vsyncOn() && lifecycle_.canDraw(); }
 
+int64_t StageCore::restLeftNs() const {
+    if (restUntilNs_ == 0 || askedRedrawSeq_ > redrawn_.load(std::memory_order_relaxed)) return 0;
+    return std::max<int64_t>(restUntilNs_ - port_.nowNs(), 0);
+}
+
 void StageCore::step(int64_t nowMs) {
     lifecycle_.tick(nowMs);
     runActions();
@@ -77,7 +82,7 @@ void StageCore::step(int64_t nowMs) {
         serviceDue_ = false;
         if (client_) client_->service(lifecycle_.canDraw());
     }
-    if (paces() && !vsyncWait_) {
+    if (paces() && !vsyncWait_ && restLeftNs() == 0) {
         drawPaced();
         // What the frame's swap made of the lifecycle (a lost context, a bad surface) is settled before the loop sleeps.
         runActions();
@@ -85,7 +90,8 @@ void StageCore::step(int64_t nowMs) {
 }
 
 int64_t StageCore::waitMs(int64_t nowMs) const {
-    if (paces()) return vsyncWait_ ? -1 : 0;
+    // Rounded up: a wake just short of the rest's end would spin.
+    if (paces()) return vsyncWait_ ? -1 : (restLeftNs() + 999'999) / 1'000'000;
     const int64_t deadline = lifecycle_.deadlineMs();
     return deadline >= 0 ? std::max<int64_t>(deadline - nowMs, 0) : -1;
 }
@@ -111,6 +117,10 @@ void StageCore::drawPaced() {
     int64_t drawNs = 0;
     const bool swapped = draw(fps, cap_, presentNs, drawNs);
     answerRedraw();
+    const int64_t end = port_.nowNs();
+    const int64_t restNs = restAfterFrameNs(end - start, lastFrameNs_);
+    restUntilNs_ = restNs > 0 ? end + restNs : 0;
+    lastFrameNs_ = end - start;
     port_.frameWork(budget_.budgetNs, drawNs, swapped && p.swapPaces ? port_.lastGpuNs() : 0, start);
     util::traceCounter("geode.cpuUs", drawNs / 1000);
     if (const int64_t gpuNs = port_.lastGpuNs(); gpuNs > 0) util::traceCounter("geode.gpuUs", gpuNs / 1000);
@@ -230,6 +240,8 @@ Outcome StageCore::execute(const Action& action) {
             clock_.restart();
             lastShownNs_ = 0;
             lastVsyncNs_ = 0;
+            restUntilNs_ = 0;
+            lastFrameNs_ = 0;
             vsyncWait_ = false;
             port_.pace(true, budget_);
             voteRate(true);

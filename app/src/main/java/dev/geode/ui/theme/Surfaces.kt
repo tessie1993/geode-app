@@ -8,9 +8,15 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.toOffset
+import kotlin.math.ceil
+import kotlin.math.floor
 
 /*
  * The surfaces every screen is made of, drawn by the theme in use ([Skin.finish]). A screen names the piece it wants,
@@ -68,20 +74,33 @@ internal fun Modifier.roundDial(
     enabled: Boolean = true,
 ): Modifier =
     surface { finish, palette ->
-        val dial = with(finish) { dial(palette, main) }
-        if (enabled) dial else faded(dial)
+        val reach = Rect(Offset.Zero, size).inflate(size.maxDimension * SHINE)
+        painted(reach, if (enabled) 1f else GeodeGlass.DISABLED_CONTENT, with(finish) { dial(palette, main) })
     }
 
-/** [piece] as one faint layer. Not the `alpha` modifier: its layer ends at the bounds and would cut the shine to a square. */
-private fun CacheDrawScope.faded(piece: Drawing): Drawing {
-    val whole = Rect(Offset.Zero, size).inflate(size.maxDimension / 2f)
-    val faint = Paint().apply { alpha = GeodeGlass.DISABLED_CONTENT }
-    return {
-        drawContext.canvas.saveLayer(whole, faint)
-        piece()
-        drawContext.canvas.restore()
-    }
+/**
+ * [piece] painted once into a picture of [area] and laid down whole from then on, as faint as [alpha]. For a piece made of
+ * many shapes: the graphics chip would cut each of them anew every time anything on the screen moves.
+ */
+internal fun CacheDrawScope.painted(
+    area: Rect,
+    alpha: Float = 1f,
+    piece: Drawing,
+): Drawing {
+    // Whole pixels, so the picture lies on the screen's own and stays sharp.
+    val place = area.roundOut()
+    if (size.isEmpty() || place.isEmpty) return {}
+    val picture = ImageBitmap(place.width, place.height)
+    val canvas = Canvas(picture).apply { translate(-place.left.toFloat(), -place.top.toFloat()) }
+    CanvasDrawScope().draw(this, layoutDirection, canvas, size, piece)
+    val corner = place.topLeft.toOffset()
+    return { drawImage(picture, corner, alpha) }
 }
+
+private fun Rect.roundOut() = IntRect(floor(left).toInt(), floor(top).toInt(), ceil(right).toInt(), ceil(bottom).toInt())
+
+/** How far past its bounds a dial may shine, as a share of its size. */
+private const val SHINE = 0.3f
 
 /** The theme's grain over the ground of a whole screen. */
 @Composable

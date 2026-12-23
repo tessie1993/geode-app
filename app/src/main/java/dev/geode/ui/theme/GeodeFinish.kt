@@ -2,6 +2,7 @@ package dev.geode.ui.theme
 
 import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
@@ -28,13 +29,17 @@ internal object GeodeFinish : Finish {
         val whole = Path().apply { addOutline(outline) }
         val under = Path().apply { addPath(whole, Offset(0f, seam)) }
         val crystal = seamFacets(GemTones(palette.accent), corner + seam)
+        val cut =
+            painted(Rect(0f, 0f, size.width, corner + seam)) {
+                clipPath(under, ClipOp.Difference) { drawGem(crystal, 0.6.dp.toPx()) }
+            }
         val lip = Stroke(1.dp.toPx())
         val glow = topGlow(palette.accent, 0.20f)
         return {
             drawOutline(outline, face)
             palette.grain?.let { drawOutline(outline, it) }
             drawOutline(outline, glow)
-            clipPath(under, ClipOp.Difference) { drawGem(crystal, 0.6.dp.toPx()) }
+            cut()
             drawPath(under, Color.Black.copy(alpha = 0.6f), style = lip)
         }
     }

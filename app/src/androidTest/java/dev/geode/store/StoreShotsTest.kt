@@ -119,9 +119,20 @@ class StoreShotsTest {
         stage.playGroove()
         stage.openVisuals()
         // Looks opens on Styles; a tap there only adds waiting while the software renderer is busy.
-        if (tab != STYLES) compose.tap(tab)
+        if (tab != STYLES) openTab(tab)
         stage.warmUp()
         stage.shot()
+    }
+
+    /** A tap while the busy emulator still lays Looks out can miss, and the picture then shows Styles: tap until the tab is on. */
+    private fun openTab(tab: String) {
+        val on = hasText(tab) and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true)
+        repeat(TAB_TAPS - 1) {
+            compose.tap(tab)
+            if (runCatching { compose.awaitNode(on, TAB_OPENS_MS) }.isSuccess) return
+        }
+        compose.tap(tab)
+        compose.awaitNode(on)
     }
 
     private companion object {
@@ -139,5 +150,7 @@ class StoreShotsTest {
 
         const val PAGE_SETTLE_MS = 2_000L
         const val PAGE_FOLLOWS_MS = 90_000L
+        const val TAB_OPENS_MS = 8_000L
+        const val TAB_TAPS = 3
     }
 }

@@ -125,12 +125,16 @@ jobs:
           adb shell settings put global animator_duration_scale 0
           # Gesture navigation: a thin pill, not three buttons, under every screenshot.
           adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural || true
+          # No "Pixel Launcher isn't responding" over the pictures: the launcher starves behind the software renderer.
+          adb shell settings put global hide_error_dialogs 1
           sleep 10
           adb shell input keyevent 82
           # A clean status bar, as Play asks: fixed clock, full battery, no notifications.
           demo() {
             adb shell settings put global sysui_demo_allowed 1 || true
             adb shell am broadcast -a com.android.systemui.demo -e command exit || true
+            # The exit is handled later than the broadcast returns; entering at once can leave a second Wi-Fi icon.
+            sleep 3
             adb shell am broadcast -a com.android.systemui.demo -e command enter || true
             adb shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 1200 || true
             adb shell am broadcast -a com.android.systemui.demo -e command battery -e level 100 -e plugged false || true

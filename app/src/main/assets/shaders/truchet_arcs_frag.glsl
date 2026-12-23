@@ -393,10 +393,14 @@ void main() {
         col += ink(hue + 0.62) * fres * 0.45;
         col = mix(col, ink(hue + 0.5) * 0.11, 1.0 - exp(-0.004 * t * t * t * 0.3));
     }
-    // The heart of the scroll, a coal at the far end of the stair.
+    // The heart of the scroll, a fire at the far end of the stair.
     vec3 heart = vec3(0.0, 0.0, 0.3 - tall) - ro;
-    float hq = length(cross(rd, heart)), hz = dot(rd, heart);
-    col += ink(hue + 0.12 + 0.1 * exp(-6.0 * hq)) * step(0.0, hz) * (0.10 / (0.10 + hq * hq)) * (1.5 + 0.5 * max(bass, 0.0) * pulse) * drop;
+    vec3 hc = cross(rd, heart);
+    float hq = length(hc), hz = dot(rd, heart);
+    // Five tongues of fire that wind outward, so the end of the stair is a blaze and no round disc.
+    float tongue = 0.5 + 0.5 * cos(5.0 * atan(hc.y, hc.x) + 4.0 * log(hq + 0.03) - 0.8 * uSoundTimeSped.y);
+    tongue = mix(0.35, tongue * tongue, smoothstep(0.0, 0.22, hq));
+    col += ink(hue + 0.12 + 0.16 * tongue) * step(0.0, hz) * (0.16 / (0.16 + hq * hq)) * (0.12 + 1.5 * tongue) * (1.5 + 0.5 * max(bass, 0.0) * pulse) * drop;
     // The axis itself, a thread of light seen through the holes.
     vec3 rx = cross(rd, vec3(0.0, 0.0, 1.0));
     float gap = abs(dot(ro, rx)) / max(length(rx), 1.0e-3);

@@ -55,6 +55,8 @@ out vec4 fragColor;
 #define PN_WALLS 14
 
 vec3 gInk[12];
+// The inks asked for by one fixed name, looked up once: a place in an array is dear to read at every step.
+vec3 gInk10, gInk15, gInk30, gInk36, gInk64, gInk66;
 // The mirrors by their angles, and the corner. A chamber's centre is always at w = 1.
 vec4 gM1;
 vec4 gM2;
@@ -89,29 +91,48 @@ vec4 gMark;       // a direction fixed in the solid: how each chamber lies to it
 float gDeeper;    // how much of the nest there is
 
 vec3 pnInk(float t) {
-    t = fract(t) * 12.0;
-    int i = int(t);
-    return mix(gInk[i % 12], gInk[(i + 1) % 12], t - float(i));
+    // Fixed reads and weights, no computed index: that is much quicker to compile, and to draw.
+    float x = fract(t) * 12.0;
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x - k), 0.0), b = max(1.0 - abs(x - 4.0 - k), 0.0), c = max(1.0 - abs(x - 8.0 - k), 0.0);
+    // Past the last comes the first again.
+    a.x += max(x - 11.0, 0.0);
+    return mat4x3(gInk[0], gInk[1], gInk[2], gInk[3]) * a + mat4x3(gInk[4], gInk[5], gInk[6], gInk[7]) * b + mat4x3(gInk[8], gInk[9], gInk[10], gInk[11]) * c;
 }
 
-/** v folded into the cell of the mirrors, and two more carried through the same mirrors. */
-vec4 pnFold(vec4 v, inout mat2x4 a) {
+/** v folded into the cell of the mirrors, and as many as `carry` more carried through the same mirrors. Each mirror leans
+ * over two of the four ways only, so that a turn in it is a turn in a plane. */
+vec4 pnFold(vec4 v, inout mat2x4 both, int carry) {
+    vec2 m1 = gM1.xy, m2 = gM2.yz, m3 = gM3.zw;
+    vec4 a = both[0], b = both[1];
     for (int i = 0; i < PN_FOLDS; i++) {
         float t0 = min(v.x, 0.0);
         v.x = abs(v.x);
-        a[0].x *= t0 < 0.0 ? -1.0 : 1.0;
-        a[1].x *= t0 < 0.0 ? -1.0 : 1.0;
-        float t1 = min(dot(v, gM1), 0.0);
-        v -= 2.0 * t1 * gM1;
-        if (t1 < 0.0) a -= outerProduct(gM1, 2.0 * (gM1 * a));
-        float t2 = min(dot(v, gM2), 0.0);
-        v -= 2.0 * t2 * gM2;
-        if (t2 < 0.0) a -= outerProduct(gM2, 2.0 * (gM2 * a));
-        float t3 = min(dot(v, gM3), 0.0);
-        v -= 2.0 * t3 * gM3;
-        if (t3 < 0.0) a -= outerProduct(gM3, 2.0 * (gM3 * a));
-        if (t0 + t1 + t2 + t3 > -1e-6) break;
+        float t1 = min(dot(v.xy, m1), 0.0);
+        v.xy -= 2.0 * t1 * m1;
+        float t2 = min(dot(v.yz, m2), 0.0);
+        v.yz -= 2.0 * t2 * m2;
+        float t3 = min(dot(v.zw, m3), 0.0);
+        v.zw -= 2.0 * t3 * m3;
+        if (carry > 0) {
+            mat4x2 r = mat4x2(a.x, b.x, a.y, b.y, a.z, b.z, a.w, b.w);
+            vec4 on = 2.0 * vec4(lessThan(vec4(t0, t1, t2, t3), vec4(0.0)));
+            vec2 x = r[0] - on.x * r[0], s = on.y * (x * m1.x + r[1] * m1.y);
+            vec2 y = r[1] - s * m1.y;
+            x -= s * m1.x;
+            s = on.z * (y * m2.x + r[2] * m2.y);
+            y -= s * m2.x;
+            vec2 z = r[2] - s * m2.y;
+            s = on.w * (z * m3.x + r[3] * m3.y);
+            z -= s * m3.x;
+            vec2 w = r[3] - s * m3.y;
+            a = vec4(x.x, y.x, z.x, w.x);
+            b = vec4(x.y, y.y, z.y, w.y);
+        }
+        // The first mirror's turn undoes nothing, so with the other three still it lies in the cell.
+        if (t1 + t2 + t3 > -1e-6) break;
     }
+    both = mat2x4(a, b);
     return v;
 }
 
@@ -121,11 +142,24 @@ vec3 pnBars(vec4 v, float beyond) {
     float a = dot(v, gV);
     vec4 q = min(v * gE, 0.0) * vec4(1.0, 1.0, 1.0, beyond);
     float m = min(min(q.x, q.y), min(q.z, q.w));
-    vec4 one = m == q.x ? vec4(1.0, 0.0, 0.0, 0.0) : (m == q.y ? vec4(0.0, 1.0, 0.0, 0.0) : (m == q.z ? vec4(0.0, 0.0, 1.0, 0.0) : vec4(0.0, 0.0, 0.0, 1.0)));
-    return vec3(length(v - a * gV - gE * (m * one)) + (a < 0.0 ? 1.0 : 0.0), dot(one, vec4(0.0, 1.0, 2.0, 3.0)), -m);
+    // The corner and the bar's way are square to each other, so what is left of v beside them follows from its length.
+    float which = m == q.x ? 0.0 : (m == q.y ? 1.0 : (m == q.z ? 2.0 : 3.0));
+    return vec3(sqrt(max(dot(v, v) - a * a - m * m, 0.0)) + (a < 0.0 ? 1.0 : 0.0), which, -m);
 }
 
-vec3 pnBent(vec3 p) { return p + gBend * sin(1.7 * p.yzx + vec3(0.0, 2.0, 4.0) + 0.4 * gT); }
+/** exp(-x) for x from nought up, within a hundredth, for a fraction of the price: the map asks for it at every step. */
+float pnFall(float x) {
+    x = 1.0 + 0.125 * x * (1.0 + x * (0.0625 + 0.0026 * x));
+    x *= x; x *= x;
+    return 1.0 / (x * x);
+}
+
+vec3 pnBent(vec3 p) { 
+    // A sine of two parabolas is near enough for a bend this slight.
+    vec3 x = fract((1.7 * p.yzx + vec3(0.0, 2.0, 4.0) + 0.4 * gT) / PN_TAU + 0.5) - 0.5;
+    x *= 8.0 - 16.0 * abs(x);
+    return p + gBend * x * (0.775 + 0.225 * abs(x));
+}
 
 float map(vec3 p) {
     vec3 q = pnBent(p);
@@ -136,8 +170,6 @@ float map(vec3 p) {
     float d = 9.0;
     // Glass thins where it would come against the eye.
     float room = smoothstep(0.02, gClear, length(p - gEye));
-    gWall = 9.0;
-    gHeart = vec2(0.0);
     // No two of its parts are alike: glass is thicker to one side of the hypersphere, and each chamber's nest has a size
     // of its own, so that no mirror of the solid is a mirror of the picture.
     float uneven = 1.0 + 0.38 * dot(h, gMark);
@@ -145,23 +177,26 @@ float map(vec3 p) {
     float f = wide;
     float grow = 1.0;
     float whole = 1.0;
+    vec4 met = vec4(0.0);
+    float metFade = 1.0;
+    vec2 heart2 = vec2(0.0);
     float fade = 1.0;
     for (int level = 0; level < 3; level++) {
         // Where the far pole goes tells how great the chamber is, the same all through it.
         mat2x4 pole = mat2x4(level == 0 ? gSpin[3] : vec4(0.0, 0.0, 0.0, 1.0), gMark);
-        vec4 v = gCage && level > 0 ? h : pnFold(h, pole);
+        vec4 v = gCage && level > 0 ? h : pnFold(h, pole, 2 - level);
         vec3 b = pnBars(v, gCage && level > 0 ? 0.0 : 1.0);
         // A bar is thickest at its corners, and drawn out thin between them.
-        float rod = gRod * gThick * gShare * room * uneven * (0.42 + 0.58 * exp(-b.z / (gRod * 4.5)));
+        float rod = gRod * gThick * gShare * room * uneven * (0.42 + 0.58 * pnFall(b.z / (gRod * 4.5)));
         if (level > 0) {
             // Thin in the great outer chambers, where it stands about the eye.
             rod *= 0.9 * gDeeper * grow;
         }
-        rod *= 1.0 + gRings * cos(b.z / gRod * 2.6);
+        if (gRings > 0.0) rod *= 1.0 + gRings * cos(b.z / gRod * 2.6);
         float near_ = min(b.x - rod, length(v - gV) - rod * gCorner) * f;
         if (near_ < d) {
             d = near_;
-            gKind = b.y; gAlong = b.z / gRod; gLevel = float(level); gSize = rod * f; gFade = fade;
+            met = vec4(b.y, b.z / gRod, float(level), rod * f); metFade = fade;
         }
         if (level == 0) gWall = dot(v, gM3) * wide;
         if (level == 2 || gDeeper < 0.02) break;
@@ -185,12 +220,14 @@ float map(vec3 p) {
             break;
         }
         float out_ = sqrt(l2) - 1.34 * gReach;
-        gHeart[level] = gDeeper * grow * exp(-2.2 * l2 / (gReach * gReach)) / max(f, 1e-3);
+        float heart = gDeeper * grow * pnFall(2.2 * l2 / (gReach * gReach)) / max(f, 1e-3);
+        heart2 = level == 0 ? vec2(heart, 0.0) : vec2(heart2.x, heart);
         if (gCage) { h = vec4(l, 1.0) / sqrt(1.0 + l2); continue; }
         if (out_ > 0.0) { d = min(d, (out_ + 0.08) * f); break; }
         h = vec4(2.0 * l, l2 - 1.0) / (1.0 + l2);
         f *= 0.5 * (1.0 + l2);
     }
+    gKind = met.x; gAlong = met.y; gLevel = met.z; gSize = met.w; gFade = metFade; gHeart = heart2;
     return d;
 }
 
@@ -200,7 +237,7 @@ vec3 pnDeep(vec3 d, float ring) {
     for (int i = 0; i < 3; i++) w += (0.45 + gBend) * sin(w.yzx * (1.3 + 0.25 * float(i)) + vec3(0.0, 2.1, 4.2) + vec3(0.21, -0.17, 0.13) * gT);
     float a = 0.5 + 0.5 * sin(1.6 * w.x + 0.9 * w.y);
     float b = 0.5 + 0.5 * sin(1.3 * w.z - 1.1 * w.y + 1.0);
-    vec3 c = pnInk(0.08 + 0.22 * b) * (0.045 + 0.17 * a * a * a) + pnInk(0.64) * 0.13 * b * b * b * b * (1.0 - a);
+    vec3 c = pnInk(0.08 + 0.22 * b) * (0.045 + 0.17 * a * a * a) + gInk64 * 0.13 * b * b * b * b * (1.0 - a);
     return c * (1.0 + 2.2 * ring);
 }
 
@@ -212,18 +249,18 @@ vec3 pnCaustic(vec3 d) {
         if (i == 1) q = -0.6 * q.yzx;
         float r2 = dot(q, q);
         mat2x4 no = mat2x4(0.0);
-        float e = pnBars(pnFold(gSpin * (vec4(2.0 * q, r2 - 1.0) / (1.0 + r2)), no), 1.0).x;
-        c += i == 0 ? pnInk(0.66) * (0.10 * exp(-9.0 * e) + 0.30 * exp(-320.0 * (e - 0.10) * (e - 0.10))) : pnInk(0.30) * 0.32 * exp(-7.0 * e);
+        float e = pnBars(pnFold(gSpin * (vec4(2.0 * q, r2 - 1.0) / (1.0 + r2)), no, 0), 1.0).x;
+        c += i == 0 ? gInk66 * (0.10 * exp(-9.0 * e) + 0.30 * exp(-320.0 * (e - 0.10) * (e - 0.10))) : gInk30 * 0.32 * exp(-7.0 * e);
     }
     return c;
 }
 
 /** What the glass is lit by: the dark, two soft lamps and a long window. */
 vec3 pnLight(vec3 d, float soft) {
-    float a = max(dot(d, normalize(vec3(0.5, 0.75, -0.35))), 0.0);
-    float e = max(dot(d, normalize(vec3(-0.8, -0.1, 0.5))), 0.0);
+    float a = max(dot(d, vec3(0.51709, 0.77563, -0.36196)), 0.0);
+    float e = max(dot(d, vec3(-0.84327, -0.10541, 0.52705)), 0.0);
     float y = d.y - 0.25 * d.x + 0.12;
-    return vec3(1.0, 0.97, 0.93) * (1.1 * mix(1.0, 0.35, soft) * smoothstep(0.90 - 0.4 * soft, 0.95, a) + 0.22 * a * a * a) + pnInk(0.64) * (0.9 * mix(1.0, 0.35, soft) * smoothstep(0.90 - 0.4 * soft, 0.96, e) + 0.25 * e * e * e) + pnInk(0.15) * 0.45 * exp(-60.0 * y * y);
+    return vec3(1.0, 0.97, 0.93) * (1.1 * mix(1.0, 0.35, soft) * smoothstep(0.90 - 0.4 * soft, 0.95, a) + 0.22 * a * a * a) + gInk64 * (0.9 * mix(1.0, 0.35, soft) * smoothstep(0.90 - 0.4 * soft, 0.96, e) + 0.25 * e * e * e) + gInk15 * 0.45 * exp(-60.0 * y * y);
 }
 
 /** The mirrors of the family {p,q,r}, given as the halves of their angles' turns, and a corner by its distances from them. */
@@ -298,6 +335,9 @@ void main() {
         gInk[i] = neonPal(mix(c, c * c * 1.35, 0.6), h);
     }
 
+    gInk10 = pnInk(0.10); gInk15 = pnInk(0.15); gInk30 = pnInk(0.30);
+    gInk36 = pnInk(0.36); gInk64 = pnInk(0.64); gInk66 = pnInk(0.66);
+
     // Which solid: a plain one in the verse, a richer one with each bar of the build, and in the drop the richest.
     float plain = 0.5 + 0.5 * cos(0.5 * PN_TAU * SND_SECTION_GLIDE);
     float fam = min(plain + min(climb, 3.0) + 2.0 * clamp(uFormula, 0.0, 1.0), 3.0);
@@ -363,7 +403,7 @@ void main() {
     int most_ = gCage ? PN_WALLS : 6;
     // What the depth of the drop goes over into, bars and dark alike.
     float ahead = length(rd - fw);
-    vec3 haze = pnInk(0.10) * 0.05 + pnInk(0.30) * 0.07 + pnInk(0.64) * 0.9 * exp(-7.0 * ahead * ahead);
+    vec3 haze = gInk10 * 0.05 + gInk30 * 0.07 + gInk64 * 0.9 * exp(-7.0 * ahead * ahead);
     int most = int(min(uSteps * mix(0.95, 0.75, drop), float(PN_STEPS)));
     bool hit = false;
     vec3 n = vec3(0.0);
@@ -399,7 +439,7 @@ void main() {
             vec3 shine = vec3(0.0);
             for (int j = 0; j < 4; j++) {
                 vec3 lamp = pnLight(j == 0 ? a : (j == 1 ? b : (j == 2 ? c : reflect(rd, n))), far_);
-                if (j < 3) bent[j] += 0.9 * lamp[j]; else shine = lamp;
+                if (j < 3) bent += 0.9 * lamp * vec3(j == 0, j == 1, j == 2); else shine = lamp;
             }
             vec3 own = pnInk(0.10 + 0.13 * kind + 0.18 * (r * r - 1.0) / (r * r + 1.0) + 0.27 * level_);
             float core = mix(1.0, mix(0.55, 0.12, clamp(uShadow, 0.0, 1.0)), smoothstep(0.45, 0.95, ndv));
@@ -414,12 +454,12 @@ void main() {
             glass += shine * (0.12 + 0.9 * s * s) * (1.0 - 0.6 * far_);
             // Light that runs along the bars, and the corners' flash.
             float bead = pow(0.5 + 0.5 * cos(along * 0.9 - 2.5 * t), 12.0) * clamp(uSpawn, 0.0, 1.0);
-            glass += pnInk(0.64) * (1.4 * bead + 1.1 * snare * exp(-along * 1.2) * (1.0 - 0.8 * clear_)) * (0.3 + 0.7 * ndv);
+            glass += gInk64 * (1.4 * bead + 1.1 * snare * exp(-along * 1.2) * (1.0 - 0.8 * clear_)) * (0.3 + 0.7 * ndv);
             float shell = ringK * exp(-4.0 * (r - ringAt) * (r - ringAt));
-            glass += (own * 0.35 + pnInk(0.64) * s) * shell * 1.3;
+            glass += (own * 0.35 + gInk64 * s) * shell * 1.3;
             // In the drop what is far goes over into the light of its depth.
             float fog = 1.0 - exp(-mix(0.006, 0.85, drop) * tt * tt);
-            col += through * solid * mix(glass, mix(pnInk(0.10) * 0.05, haze, drop), fog);
+            col += through * solid * mix(glass, mix(gInk10 * 0.05, haze, drop), fog);
             if (clear_ < 0.03 && solid > 0.97) break;
             // On through the bar, bent as by a lens.
             through *= mix(vec3(1.0), clear_ * mix(vec3(0.96), own, 0.12 * k3) * (1.0 - 0.8 * s * s), solid);
@@ -456,7 +496,7 @@ void main() {
             vec4 way4 = gSpin * ((vec4(2.0 * rd, 2.0 * dot(b, rd)) - h * 2.0 * dot(b, rd)) * 0.5);
             vec4 m = gMark;
             mat2x4 both = mat2x4(m, way4);
-            vec4 v = pnFold(gSpin * h, both);
+            vec4 v = pnFold(gSpin * h, both, 2);
             m = both[0];
             way4 = both[1];
             float mine = m.w;
@@ -509,7 +549,7 @@ void main() {
         if (tt < past) go = min(max(go, near_ * 0.5), past - tt + 1e-4);
         else if (walls < most_) go = min(go, max(wall * 0.96, thin * 0.6));
         // The solids within glow, each level its own hue.
-        col += through * go * (pnInk(0.64) * heart.x * 0.16 + pnInk(0.36) * heart.y * 0.22) * (0.6 + 0.8 * pulse * bass) * exp(-0.05 * tt);
+        col += through * go * (gInk64 * heart.x * 0.16 + gInk36 * heart.y * 0.22) * (0.6 + 0.8 * pulse * bass) * pnFall(0.05 * tt);
         tt += go;
     }
     if (!hit) {

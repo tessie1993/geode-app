@@ -68,9 +68,12 @@ float gRing, gRingOn;
 float oTier, oNiche, oUp, oSide, oUp2, oSide2, oScale, oLog, oShock;
 
 vec3 ink(float t) {
-    t = fract(t) * float(CO_INKS);
-    int i = int(t);
-    return mix(gInk[i % CO_INKS], gInk[(i + 1) % CO_INKS], t - float(i));
+    // Fixed reads and weights, no computed index: that is much quicker to compile.
+    float x = fract(t) * 12.0;
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x - k), 0.0), b = max(1.0 - abs(x - 4.0 - k), 0.0), c = max(1.0 - abs(x - 8.0 - k), 0.0);
+    a.x += max(x - 11.0, 0.0);
+    return mat4x3(gInk[0], gInk[1], gInk[2], gInk[3]) * a + mat4x3(gInk[4], gInk[5], gInk[6], gInk[7]) * b + mat4x3(gInk[8], gInk[9], gInk[10], gInk[11]) * c;
 }
 
 /** How a tier rises across its own depth: at the middle of a niche at once, at a rib only at the very end. */

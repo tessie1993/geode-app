@@ -38,7 +38,7 @@ out vec4 fragColor;
 
 vec3 gInk[12];
 float gT;
-vec3 gSite[8];   // the eight cells of the clathrate; they slide, and every cell changes its faces
+float gPair;     // the clathrate has a cell at 0, one at 1/2, and a pair on each axis, this far off; they slide, and every cell changes its faces
 float gGap;      // the clear air between two cells
 float gFill;     // how much of space is frozen
 float gSplit;    // how many cells are broken into finer ones
@@ -55,6 +55,13 @@ mat3 gPose;
 float gSpin;
 
 float gNear;     // the size of a pixel where the ray is
+vec3 gWay;       // which way the ray runs, in the foam's own space, per unit of the world
+vec3 gRay;       // and in the world
+float gStep;     // of the last field(): how far the ray may go; more than the distance, where it only crosses a cell
+float gIn;       // of the last icWalls(): how far to where the walls are gGone away on every side, and to the next cell
+float gOut;
+vec3 gLeg;       // of the last icCell(): the way from the cell's centre
+vec3 gA, gB;     // and from the two lone cells nearest to p, for icSite()
 float gName;     // of the last icFoam(): the cell's own number, 0..1
 vec4 gCell;      // of the last field(): the cell's own number, its note, shell, how deep the finer cells go
 
@@ -62,34 +69,91 @@ mat2 icRot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 float icHash(vec3 p) { p = fract(p * vec3(0.1031, 0.1130, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
 
 vec3 icInk(float t) {
-    t = fract(t) * 12.0;
-    int i = int(t);
-    return mix(gInk[i % 12], gInk[(i + 1) % 12], t - float(i));
+    // Fixed reads and weights, no computed index: that is much quicker to compile.
+    vec3 x = vec3(0.0, 4.0, 8.0) - fract(t) * 12.0;
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x.x + k), 0.0), b = max(1.0 - abs(x.y + k), 0.0), c = max(1.0 - abs(x.z + k), 0.0);
+    a.x += max(-x.z - 3.0, 0.0);
+    return mat4x3(gInk[0], gInk[1], gInk[2], gInk[3]) * a + mat4x3(gInk[4], gInk[5], gInk[6], gInk[7]) * b + mat4x3(gInk[8], gInk[9], gInk[10], gInk[11]) * c;
 }
 
-/** Weaire and Phelan's foam at p, one lattice step to a unit. x: distance to the nearest wall, yzw: the cell's centre. */
-vec4 icFoam(vec3 p) {
-    vec3 v[8];
-    float best = 9.0;
-    int at = 0;
+/** Weaire and Phelan's foam, one lattice step to a unit: finds the cell p lies in, and returns its centre. */
+vec3 icCell(vec3 p) {
+    gA = p - floor(p + 0.5);
+    gB = p - 0.5 - floor(p);
+    // Of each pair the nearer one is on our side.
+    vec3 g = abs(gA) - gPair, aa = gA * gA, bb = gB * gB, gg = g * g;
+    float best = aa.x + aa.y + aa.z, l = bb.x + bb.y + bb.z;
+    vec3 on = step(0.0, gA), side = 2.0 * on - 1.0;
+    gLeg = gA;
+    float at = 0.0;
+    if (l < best) { best = l; gLeg = gB; at = 1.0; }
+    l = gg.x + aa.y + bb.z;
+    if (l < best) { best = l; gLeg = vec3(g.x * side.x, gA.y, gB.z); at = 3.0 - on.x; }
+    l = bb.x + gg.y + aa.z;
+    if (l < best) { best = l; gLeg = vec3(gB.x, g.y * side.y, gA.z); at = 5.0 - on.y; }
+    l = aa.x + bb.y + gg.z;
+    if (l < best) { best = l; gLeg = vec3(gA.x, gB.y, g.z * side.z); at = 7.0 - on.z; }
+    vec3 c = p - gLeg;
+    gName = icHash(floor(c + 0.01) * 3.0 + vec3(at, 5.0, 9.0));
+    return c;
+}
+
+/** The way to p from the nearest copy of cell i. */
+vec3 icSite(int i) {
+    if (i < 2) return i == 0 ? gA : gB;
+    vec3 d = i < 4 ? vec3(gA.xy, gB.z) : i < 6 ? vec3(gB.x, gA.yz) : vec3(gA.x, gB.y, gA.z);
+    float u = (i & 1) == 0 ? gPair : -gPair;
+    vec3 k = i < 4 ? vec3(1.0, 0.0, 0.0) : i < 6 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
+    d -= u * k;
+    return d - k * floor(d + 0.5);
+}
+
+/**
+ * How far p is from the nearest wall of the cell just found. The cell is cut by planes, so for a ray that runs along `way`
+ * its end is known at once (gOut), and where it is first `gap` away from every wall (gIn, beyond gOut if nowhere).
+ */
+float icWalls(vec3 way, float gap) {
+    float wall = 9.0, best = dot(gLeg, gLeg);
+    vec3 pace = 1.0 / max(abs(way), 1e-4), ahead = sign(way);
+    float in_ = 0.0, far = 9.0, end = 9.0, slow = inversesqrt(dot(way, way));
     for (int i = 0; i < 8; i++) {
-        vec3 d = p - gSite[i];
-        d -= floor(d + 0.5);
-        v[i] = d;
-        float l = dot(d, d);
-        if (l < best) { best = l; at = i; }
-    }
-    float wall = 9.0;
-    vec3 m = v[at];
-    for (int i = 0; i < 8; i++) {
-        if (i == at) continue;
-        float w = (dot(v[i], v[i]) - best) / (2.0 * length(v[i] - m));
+        vec3 d = icSite(i);
+        vec3 e = gLeg - d;
+        float l = dot(e, e);
+        if (l < 1e-6) continue;
+        l = inversesqrt(l);
+        float w = (dot(d, d) - best) * 0.5 * l;
         // A little rounding, so that every edge catches the light.
         float h = max(0.016 - abs(w - wall), 0.0);
         wall = min(w, wall) - h * h * 15.0;
+        float a = dot(way, e) * l;
+        // When the ray has gone so far, another copy of that neighbour is the nearer one.
+        vec3 f = (0.5 - d * ahead) * pace;
+        float turn = min(f.x, min(f.y, f.z));
+        float at = a > 1e-4 ? w / a : 9.0;
+        end = min(end, at < turn ? at : turn + max(w - a * turn, 0.0) * slow);
+        if (a > 1e-4) far = min(far, (w - gap) / a);
+        else if (w < gap) in_ = max(in_, (gap - w) / max(-a, 1e-4));
     }
-    gName = icHash(floor(p - m - gSite[at] + 0.5) * 3.0 + vec3(float(at), 5.0, 9.0));
-    return vec4(wall, p - m);
+    gIn = in_ < far ? in_ : 9.0;
+    gOut = end;
+    return wall;
+}
+
+/** The same distance alone, where no ray runs on. */
+float icWall() {
+    float wall = 9.0, best = dot(gLeg, gLeg);
+    for (int i = 0; i < 8; i++) {
+        vec3 d = icSite(i);
+        vec3 e = gLeg - d;
+        float l = dot(e, e);
+        if (l < 1e-6) continue;
+        float w = (dot(d, d) - best) * 0.5 * inversesqrt(l);
+        float h = max(0.016 - abs(w - wall), 0.0);
+        wall = min(w, wall) - h * h * 15.0;
+    }
+    return wall;
 }
 
 /** The mirrors of the icosahedron: every direction folded into one of its hundred and twenty corners. */
@@ -104,10 +168,17 @@ vec3 icFold(vec3 p) {
     return abs(p);
 }
 
+/** How far along the ray the sphere of radius r about the crystal's heart is next crossed, from q; 99 if never. */
+float icBall(vec3 q, float r) {
+    float b = dot(q, gRay), c = dot(q, q) - r * r, h = b * b - c;
+    if (h < 0.0 || (c > 0.0 && b > 0.0)) return 99.0;
+    return c > 0.0 ? -b - sqrt(h) : -b + sqrt(h);
+}
+
 /** Distance to the ice: the vault of cells all round, and the crystal hanging in it. */
 float field(vec3 p) {
     float s = 1.0, shell = 0.0, bound, cut = -9.0, frame = 9.0;
-    vec3 q = p - gHeart;
+    vec3 q = p - gHeart, from = q;
     float r = length(q) + 1e-5;
     bool core = r < gBig * 1.05;
     float f = gSize;
@@ -115,9 +186,13 @@ float field(vec3 p) {
         // Shell inside shell without end, turning against each other.
         shell = floor(log(r) / IC_STEP - gZoom);
         s = exp(IC_STEP * (shell + gZoom));
+        bound = min(min(icBall(from, s), icBall(from, 1.6 * s)), icBall(from, gBig * 1.05)) + 0.004 * s;
+        float gone = smoothstep(0.54, 0.625, s / gBig);     // the outermost shell shatters away
+        if (gone >= 1.0) {
+            gStep = bound;
+            return 1.0;
+        }
         q = gPose * q / s;
-        r /= s;
-        bound = min(min(r - 1.0, 1.6 - r), gBig * 1.05 / s - r);
         q.xy *= icRot((mod(shell, 2.0) < 0.5 ? 1.0 : -1.0) * gSpin);
         q = vec3(IC_FIVE.z * q.x + IC_FIVE.x * q.z, q.y, IC_FIVE.z * q.z - IC_FIVE.x * q.x);
         q = icFold(q);
@@ -130,25 +205,42 @@ float field(vec3 p) {
         win = min(win, w3);
         cut = max(abs(skin) - 0.045, -win);
         frame = length(vec2(rim, skin)) - 0.032;
-        float gone = smoothstep(0.54, 0.625, s / gBig);     // the outermost shell shatters away
         cut += 0.25 * gone;
         frame += 0.25 * gone;
         f = 2.6;
+        // Away from its skin the grain of the crystal does not matter yet.
+        float off = min(cut, frame);
+        if (off > 0.05) {
+            gStep = min(off * s, bound);
+            return off * s;
+        }
     } else {
         q = p;
         q.xy *= icRot(gTwist * q.z);
-        bound = r - gBig * 1.05;
+        bound = icBall(from, gBig * 1.05) + 0.004;
+        // Is anything frozen near by? If not, leap: no cell needs to be looked for.
+        vec3 w = p * 1.25 + vec3(0.0, 0.0, 0.10 * gT);
+        w += 0.5 * sin(w.zxy * 1.3 + 0.11 * gT);
+        float ice = dot(sin(w), cos(w.yzx)) * 0.9 + 1.9 * (gFill - 0.5) + 0.05;
+        vec3 e = p - gEye, way = gHeart - gEye;
+        float k = clamp(dot(e, way) / dot(way, way), 0.0, 1.0);
+        float clear = 2.2 * (length(e - way * k) - 0.8 - 0.75 * gBig * k);
+        float leap = max(-0.43 - clear + 0.75 * gMelt, (-0.43 - ice + 0.75 * gMelt) * 0.7) / 2.2 - 0.72 / f;
+        if (leap > 0.06) {
+            gStep = min(leap, bound);
+            return leap;
+        }
     }
     vec3 lift = core ? vec3(0.13, 0.21, 0.07) * shell : vec3(0.0);
-    vec4 c = icFoam(q * f + lift);
+    vec3 at = q * f + lift, mid = icCell(at);
     float h = fract(gName + 0.618 * shell);
-    float d, fine = 0.0;
+    float d, fine = 0.0, far = 0.0;
     if (core) {
-        d = max(cut, (0.8 * gGap - c.x) / f);
+        d = max(cut, (0.8 * gGap - icWall()) / f);
         if (frame < d) { d = frame; fine = 3.0; }
     } else {
         // Where it is frozen, and a clear way from the eye to the crystal.
-        vec3 o = c.yzw / f;
+        vec3 o = mid / f;
         o.xy *= icRot(-gTwist * o.z);
         vec3 w = o * 1.25 + vec3(0.0, 0.0, 0.10 * gT);
         w += 0.5 * sin(w.zxy * 1.3 + 0.11 * gT);
@@ -156,24 +248,31 @@ float field(vec3 p) {
         vec3 e = o - gEye, way = gHeart - gEye;
         float k = clamp(dot(e, way) / dot(way, way), 0.0, 1.0);
         float clear = 2.2 * (length(e - way * k) - 0.8 - 0.75 * gBig * k);
-        // Far from any frozen cell the ray may leap.
-        float leap = max(-0.43 - clear + 0.75 * gMelt, (-0.43 - ice + 0.75 * gMelt) * 0.7) / 2.2 - 0.72 / f;
         ice = min(ice, clear) - 0.75 * gMelt;
         float gap = gGap + 0.32 * (1.0 - smoothstep(-0.25, 0.30, ice + 0.35 * (h - 0.5)));
-        d = gap > 0.30 ? c.x + 0.02 : gap - c.x;
+        float wall = icWalls(gWay * f, gap);
+        float end = gOut;
+        d = gap > 0.30 ? wall + 0.02 : gap - wall;
+        // An open cell is crossed in one step; in a frozen one we go to its face, or past it.
+        far = gap > 0.30 ? end : min(gIn, end);
         if (h < gSplit && gap <= 0.30 && gNear * f < 0.007) {
             // This one has broken into cells of its own.
-            vec4 c2 = icFoam(q * f * 2.6 + 3.0 * h);
+            vec3 q2 = q * f * 2.6 + 3.0 * h;
+            icCell(q2);
             float h2 = gName;
             float in_ = 0.02 + 0.30 * step(h2, 0.40);
-            d = min(max(d, (in_ > 0.28 ? c2.x + 0.01 : in_ - c2.x) / 2.6), c.x + 0.02);
+            float w2 = icWalls(gWay * f * 2.6, in_);
+            d = min(max(d, (in_ > 0.28 ? w2 + 0.01 : in_ - w2) / 2.6), wall + 0.02);
+            far = min(max(gap - wall > 0.0 ? far : 0.0, in_ > 0.28 ? gOut : min(gIn, gOut)), end);
             fine = 1.0 + h2;
         }
         d /= f;
-        if (gap > 0.30) d = max(d, 0.9 * leap);
+        far = 0.97 * far + 0.002;
     }
     gCell = vec4(h, floor(h * 11.99), core ? shell : 1e3, fine);
-    return min(d * s, max((bound + (core ? 0.045 : 0.06)) * s, 3.0 * gNear));
+    d *= s;
+    gStep = min(max(d, far), max(bound, 0.5 * gNear));
+    return d;
 }
 
 void main() {
@@ -202,14 +301,7 @@ void main() {
         gInk[i] = neonPal(c * c * 1.35, t);
     }
     float u = 0.25 + 0.05 * sin(0.21 * gT) + 0.07 * neonForm();
-    gSite[0] = vec3(0.0);
-    gSite[1] = vec3(0.5);
-    gSite[2] = vec3(u, 0.0, 0.5);
-    gSite[3] = vec3(1.0 - u, 0.0, 0.5);
-    gSite[4] = vec3(0.5, u, 0.0);
-    gSite[5] = vec3(0.5, 1.0 - u, 0.0);
-    gSite[6] = vec3(0.0, 0.5, u);
-    gSite[7] = vec3(0.0, 0.5, 1.0 - u);
+    gPair = u;
     gGap = 0.022 + 0.035 * bass * k0 + 0.03 * snare * k0 + 0.01 * climb;
     gFill = -0.12 + 0.90 * k4 + 0.02 * climb + 0.1 * uSpawn;
     gSplit = 0.04 + 0.80 * k1 + 0.05 * min(climb, 6.0) + 0.2 * uFractal;
@@ -251,6 +343,15 @@ void main() {
     for (int i = 0; i < IC_STEPS + 4; i++) {
         vec3 e = tap < 0 ? vec3(0.0) : 0.5773 * (2.0 * vec3(float(((tap + 3) >> 1) & 1), float((tap >> 1) & 1), float(tap & 1)) - 1.0);
         gNear = px * t;
+        if (tap < 0) {
+            gRay = rd;
+            // The ray as the twisted foam sees it.
+            vec3 x = ro + rd * t;
+            float a = gTwist * x.z;
+            gWay.z = rd.z;
+            vec2 y = x.xy * icRot(a);
+            gWay.xy = rd.xy * icRot(a) + gTwist * rd.z * vec2(-y.y, y.x);
+        }
         d = field(tap < 0 ? ro + rd * t : hit + e * max(px * t, 1e-3));
         if (tap >= 0) {
             n += e * d;
@@ -258,8 +359,8 @@ void main() {
             continue;
         }
         if (d < 1.2 * px * t) { hit = ro + rd * t; cell = gCell; tap = 0; continue; }
-        t += d * 0.95;
-        if (t > 11.0 || i > most) break;
+        t += gStep * 0.95;
+        if (t > 6.4 || i > most) break;
     }
     bool on = tap > 3;
     float note = sndChroma(cell.y);
@@ -290,7 +391,7 @@ void main() {
     }
     col *= fog;
     // The cracks: walls of finer and finer foams, seen one behind another down through the ice; or far off, over the whole sky.
-    float wave = (on ? 0.8 * length(hit - gHeart) : 1.0 + 2.0 * length(uv)) - 5.0 * (1.0 - kick);
+    float wave = mix(1.0 + 2.0 * length(uv), 0.8 * length(hit - gHeart), smoothstep(0.0, 0.35, fog)) - 5.0 * (1.0 - kick);
     wave = exp(-2.0 * wave * wave) * smoothstep(0.02, 0.3, kick) * pulse;
     float stir = 0.10 + 0.25 * k2 + 0.12 * mids + 0.3 * neonChaos();
     for (int i = 0; i < IC_LAYERS; i++) {
@@ -300,11 +401,13 @@ void main() {
         float size = (sky ? 1.0 : scale) * exp2(f * (0.25 + 1.1 * k1));
         vec3 q = (sky ? air : from + look * span * f) * size;
         q += stir * sin(q.yzx * 1.7 + f + 0.15 * gT) + 0.5 * stir * sin(q.zxy * 4.1);
-        vec4 c = icFoam(q * 0.7 + f * 0.37);
+        q = q * 0.7 + f * 0.37;
+        icCell(q);
+        float wall = icWall();
         float p = 1.6 * px * (sky ? 2.2 : t) * size / max(sky ? 1.0 : ndv, 0.25);
         float w = 0.004 + 0.003 * f;
-        float line = (1.0 - smoothstep(w, w + 1.3 * p, c.x)) * smoothstep(0.35, 0.08, p) + 0.16 * exp(-c.x / (6.0 * w));
-        float lit = 0.18 + 0.9 * sndChroma(mod(f * 5.0 + cell.y, 12.0)) + (on ? 2.0 : 1.2) * wave + 0.6 * snare * pulse * step(3.0, f);
+        float line = (1.0 - smoothstep(w, w + 1.3 * p, wall)) * smoothstep(0.35, 0.08, p) + 0.16 * exp(-wall / (6.0 * w));
+        float lit = 0.18 + 0.9 * sndChroma(mod(f * 5.0 + cell.y, 12.0)) + mix(1.2, 2.0, smoothstep(0.0, 0.35, fog)) * wave + 0.6 * snare * pulse * step(3.0, f);
         float part = smoothstep(0.55, 0.15, gName);       // not every wall has cracked
         vec3 k = icInk((sky ? 0.02 : hue) + 0.07 * f + 0.03) * line * lit * (0.35 + 0.65 * part);
         col += k * (sky ? (0.40 + 0.35 * uBackLayer) * (1.0 - fog) : 0.75 * (1.0 - fr) * fog) * exp(-0.12 * f);

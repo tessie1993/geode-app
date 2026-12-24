@@ -108,9 +108,17 @@ float gDeep;             // how thick it is here
 mat2 turn(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 
 vec3 ink(float t) {
-    t = fract(t) * float(FS_INKS);
-    int i = int(t);
-    return mix(gInk[i % FS_INKS], gInk[(i + 1) % FS_INKS], t - float(i));
+    // Fixed reads and weights, no computed index: that is much quicker to compile.
+    float x = fract(t) * 24.0;
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x - k), 0.0);
+    a.x += max(x - 23.0, 0.0);
+    return mat4x3(gInk[0], gInk[1], gInk[2], gInk[3]) * a
+        + mat4x3(gInk[4], gInk[5], gInk[6], gInk[7]) * max(1.0 - abs(x - 4.0 - k), 0.0)
+        + mat4x3(gInk[8], gInk[9], gInk[10], gInk[11]) * max(1.0 - abs(x - 8.0 - k), 0.0)
+        + mat4x3(gInk[12], gInk[13], gInk[14], gInk[15]) * max(1.0 - abs(x - 12.0 - k), 0.0)
+        + mat4x3(gInk[16], gInk[17], gInk[18], gInk[19]) * max(1.0 - abs(x - 16.0 - k), 0.0)
+        + mat4x3(gInk[20], gInk[21], gInk[22], gInk[23]) * max(1.0 - abs(x - 20.0 - k), 0.0);
 }
 
 /** How high the carving stands over the plan. */
@@ -243,13 +251,15 @@ vec4 web(vec3 p, int k, float wide) {
 }
 
 /** What the star is made of where the ray came down on it: p over the plan, y up, d the way we look. */
-vec3 carved(vec3 p, vec3 d, float wide) {
-    float h0 = relief(p.xz);
+vec3 carved(vec3 p, vec3 d, float wide, float wideHere) {
+    // Its height here and a little to both sides; the place itself comes last, so that what relief() leaves behind is its own.
+    float e = max(0.7 * wide, 0.05 * wideHere);
+    vec3 h3 = vec3(0.0);
+    for (int i = 0; i < 3; i++) h3 = vec3(h3.yz, relief(p.xz + (i == 0 ? vec2(e, 0.0) : i == 1 ? vec2(0.0, e) : vec2(0.0))));
+    float h0 = h3.z;
     float near_ = gNear, cell = gCell, hw = gWide, strap = gStrap, at = gAt, along = gAlong, deep = gDeep;
     int g = int(gOf);
-    float e = max(0.7 * wide, 0.05 * hw);
-    float hx = relief(p.xz + vec2(e, 0.0)), hz = relief(p.xz + vec2(0.0, e));
-    vec2 s = clamp(vec2(hx - h0, hz - h0) / e, -3.0, 3.0);
+    vec2 s = clamp(vec2(h3.x - h0, h3.y - h0) / e, -3.0, 3.0);
     vec3 n = normalize(vec3(-s.x, 1.0, -s.y));
     float r = length(p.xz);
     float name = gName[g];
@@ -412,7 +422,7 @@ void main() {
         vec3 d = rd * gAxis;
         float oo = dot(o.xz, o.xz), od = dot(o.xz, d.xz), dd = max(dot(d.xz, d.xz), 1e-5);
         // The star: down through the slab it is carved in, no wider than its rim.
-        float tS = 1e5;
+        float tS = 1e5, hwS = 0.0;
         float h = od * od - dd * (oo - 1.04 * gRim * gRim);
         if (h > 0.0 && abs(d.y) > 1e-4) {
             h = sqrt(h);
@@ -423,24 +433,31 @@ void main() {
             int go = pass == 0 ? most : most / 2;
             float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
             float was = t;
-            for (int i = 0; i < FS_STEPS; i++) {
-                if (i >= go || t > end) break;
-                vec3 p = o + d * t;
+            // Once it is through the carving it closes in, in the same loop: relief() written out twice is compiled twice.
+            int left = -1;
+            float a = 0.0, b = 0.0;
+            for (int i = 0; i < FS_STEPS + 5; i++) {
+                if (left < 0 && (i >= go || t > end)) break;
+                vec3 p = o + d * (left < 0 ? t : 0.5 * (a + b));
                 // High over the carving the hill alone says how far to go.
                 float air = p.y - gLift / (1.0 + dot(p.xz, p.xz) / (gBroad * gBroad)) - roof;
-                if (air > 0.03) { was = t; t += max(0.6 * air, 0.03); continue; }
+                if (left < 0 && air > 0.03) { was = t; t += max(0.6 * air, 0.03); continue; }
                 float gap = p.y - relief(p.xz);
+                if (left > 0) {
+                    if (gap < 0.0) b = 0.5 * (a + b); else a = 0.5 * (a + b);
+                    left--;
+                    tS = b;
+                    hwS = gWide;
+                    if (left == 0) break;
+                    continue;
+                }
                 if (gap < 0.0) {
                     if (gap < -gDeep) { was = t; t += 0.03; continue; }
                     // Close in on it.
-                    float a = was, b = t;
-                    for (int j = 0; j < 5; j++) {
-                        float m = 0.5 * (a + b);
-                        vec3 q = o + d * m;
-                        if (q.y < relief(q.xz)) b = m; else a = m;
-                    }
-                    tS = b;
-                    break;
+                    a = was;
+                    b = t;
+                    left = 5;
+                    continue;
                 }
                 was = t;
                 t += clamp(0.55 * gap, 0.010 + 0.004 * t, pass > 0 ? 0.16 : gap > 4.0 ? 0.055 : 0.11) * (i == 0 && gRim > 4.0 ? 0.4 + 0.6 * grain : 1.0);
@@ -482,7 +499,7 @@ void main() {
             col += see * mix(vec3(1.0, 0.86, 0.6), ink(0.05), smoothstep(0.03, 0.35, rh)) * (0.35 + 0.8 * rays) * exp(-9.0 * rh / (0.6 + 0.8 * bass)) * (0.7 + 0.6 * bass);
         }
         if (tS < tW) {
-            col += see * carved(o + d * tS, d, gPx * (gone + tS)) * mix(1.0, 1.15 * exp(-0.30 * tS * tS / (dist * dist)), open_);
+            col += see * carved(o + d * tS, d, gPx * (gone + tS), hwS) * mix(1.0, 1.15 * exp(-0.30 * tS * tS / (dist * dist)), open_);
             see = 0.0;
             break;
         }

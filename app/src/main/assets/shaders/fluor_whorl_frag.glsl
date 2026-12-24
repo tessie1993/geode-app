@@ -68,14 +68,19 @@ float gSplit;               // whether lines part where they spread (in the roll
 float gFacet;
 float gAway;                // how far off the eye is: it sets how often the lines have parted
 
+bool gPaint;                // whether land() is to find what only the colours need
+
 float oF, oPhase, oLevel, oLine, oRingAt, oHue, oFineLine, oNote;
 int oHeart;
 vec2 oFrom;
 
 vec3 ink(float t) {
-    t = fract(t) * float(WH_INKS);
-    int i = int(t);
-    return mix(gInk[i % WH_INKS], gInk[(i + 1) % WH_INKS], t - float(i));
+    // Fixed reads and weights, no computed index: that is much quicker to compile.
+    vec3 x = vec3(0.0, 4.0, 8.0) - fract(t) * 12.0;
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x.x + k), 0.0), b = max(1.0 - abs(x.y + k), 0.0), c = max(1.0 - abs(x.z + k), 0.0);
+    a.x += max(-x.z - 3.0, 0.0);
+    return mat4x3(gInk[0], gInk[1], gInk[2], gInk[3]) * a + mat4x3(gInk[4], gInk[5], gInk[6], gInk[7]) * b + mat4x3(gInk[8], gInk[9], gInk[10], gInk[11]) * c;
 }
 float whHash(float n) { return fract(sin(n * 12.9898 + 4.1) * 4375.85); }
 
@@ -99,20 +104,23 @@ float land(vec2 q) {
     vec2 g = vec2(0.0);
     for (int i = 0; i < 6; i++) {
         int k = clamp(int(row - gRow0) + i / 3, 0, WH_ROWS - 1) * 3 + i % 3;
-        vec4 h = gHeart[k];
+        vec4 h = gHeart[k], kd = gKind[k];
         vec2 d = q - h.xy;
         d.x -= WH_WIDE * floor(d.x / WH_WIDE + 0.5);
-        float a = gKind[k].x;
+        float a = kd.x;
+        // Too far off to pull at the lines at all.
+        if (!gPaint && max(abs(d.x), abs(d.y)) - a > 2.9) continue;
         vec2 e = d - h.zw * clamp(dot(d, h.zw), -a, a);
         float l = sqrt(dot(e, e) + 0.004);
         if (gFacet > 0.0) l = mix(l, sqrt(pow(max(abs(e.x), 0.5 * abs(e.x) + 0.866 * abs(e.y)), 2.0) + 0.004), gFacet);
         float w = exp(-5.0 * l);
-        s += w; g += w * e / l; amp += w * gKind[k].y; float wh = exp(-2.2 * l) * max(1.0 - abs(q.y / WH_DEEP - row - float(i / 3)), 0.0); hues += wh * vec3(1.0, gKind[k].zw);
+        s += w; g += w / l * e; amp += w * kd.y;
+        if (gPaint) hues += exp(-2.2 * l) * max(1.0 - abs(q.y / WH_DEEP - row - float(i / 3)), 0.0) * vec3(1.0, kd.zw);
         if (w > most) { most = w; oHeart = k; oFrom = d; }
     }
     float F = -log(s) * 0.2;
     g /= s; amp /= s;
-    oF = F; oHue = hues.y / hues.x; oNote = hues.z / hues.x;
+    oF = F;
     float r = F - gRing;
     oRingAt = gRingOn * exp(-14.0 * r * r);
     float b = 1.0 + 1.5 * F * F;
@@ -125,8 +133,11 @@ float land(vec2 q) {
     float ph = WH_TAU * (F / 0.8 - gSwim);
     float rr = mix(ridge(n * ph), ridge(2.0 * n * ph), f);
     float wide = 0.8 * exp2(-lev) / slope;
-    oPhase = n * ph; oLevel = lev; oLine = rr;
-    oFineLine = mix(ridge(4.0 * n * ph), ridge(8.0 * n * ph), f);
+    if (gPaint) {
+        oHue = hues.y / hues.x; oNote = hues.z / hues.x;
+        oPhase = n * ph; oLevel = lev; oLine = rr;
+        oFineLine = mix(ridge(4.0 * n * ph), ridge(8.0 * n * ph), f);
+    }
     return H + gRidge * min(wide, 0.4) * (rr - 0.5) * (1.0 + 0.8 * oRingAt);
 }
 
@@ -183,7 +194,13 @@ void main() {
     float px = 2.0 / (uResolution.y * max(focal, 0.2));
 
     gRow0 = floor(ro.z / WH_DEEP) - 2.0;
-    for (int i = 0; i < WH_ROWS * 3; i++) {
+    // Only the rows this ray can come over.
+    float far_ = mix(15.0, 25.0, drop);
+    // (The deepest pit is no deeper than this, so a ray that goes down has met the ground by then.)
+    float down = min(far_, (ro.y + 0.75 * gHill + 0.3) / max(-rd.y, 1e-3));
+    vec2 span = (vec2(min(rd.z, 0.0), max(rd.z, 0.0)) * down + ro.z + vec2(-1.0, 1.0) * (gBend + 0.05)) / WH_DEEP - gRow0;
+    int first = clamp(int(floor(span.x)), 0, WH_ROWS - 1), last = clamp(int(floor(span.y)) + 1, 0, WH_ROWS - 1);
+    for (int i = first * 3; i < last * 3 + 3; i++) {
         float row = gRow0 + float(i / 3), id = 3.0 * mod(row, 512.0) + float(i % 3);
         float note = sndChroma(mod(id * 7.0, 12.0));
         float h = whHash(id), h2 = whHash(id + 91.7);
@@ -196,32 +213,37 @@ void main() {
     }
 
     float most = clamp(uSteps * 0.62, 40.0, float(WH_STEPS));
-    float t = 0.15, hitT = -1.0, used = 0.0, eps = 0.001, d0 = 0.0, tOver = 0.0, tIn = 0.0; int halved = 0;
+    float t = 0.15, hitT = -1.0, used = 0.0, eps = 0.001, tOver = 0.0, tIn = 0.0, dOver = 0.0, dIn = 0.0; int halved = 0, side = 0;
     vec3 nrm = vec3(0.0), base = ro, p = ro, arch = vec3(0.0);
     float sHue = 0.0, sNote = 0.0, sFine = 0.0, sF = 0.0, sPhase = 0.0, sLevel = 0.0, sLine = 0.0, sRing = 0.0;
     vec2 sFrom = vec2(0.0);
     int tap = -1;
-    float far_ = mix(15.0, 25.0, drop);
+    gPaint = false;
     float archHue = 0.0;
-    for (int i = 0; i < WH_STEPS + 5; i++) {
+    for (int i = 0; i < WH_STEPS + 6; i++) {
         vec3 kx = vec3(0.0);
-        if (tap >= 0) {
+        if (tap >= 0 && tap < 4) {
             kx = vec3(tap == 0 || tap == 3 ? 1.0 : -1.0, tap == 2 || tap == 3 ? 1.0 : -1.0, tap == 1 || tap == 3 ? 1.0 : -1.0);
             p = base + kx * eps;
-        } else { p = ro + rd * t; gAway = max(t, 0.4); }
+        } else if (tap < 0) { p = ro + rd * t; gAway = max(t, 0.4); }
         float d = map(p);
         if (tap == -2) {
-            // Under the ground: halve the way back to it.
-            if (d < 0.0) tOver = t; else tIn = t;
-            if (++halved < 7) { t = 0.5 * (tIn + tOver); continue; }
+            // Under the ground: back to it, by where a line between the two depths would cross it.
+            if (d < 0.0) { tOver = t; dOver = d; if (side < 0) dIn *= 0.5; side = -1; } else { tIn = t; dIn = d; if (side > 0) dOver *= 0.5; side = 1; }
+            if (++halved < 6) { t = mix(tIn, tOver, dIn / (dIn - dOver)); continue; }
             d = 0.0;
+        }
+        if (tap == 9) {
+            // Once more where it was hit, for what the colours need.
+            base = p; tap = 0; gPaint = false;
+            sF = oF; sPhase = oPhase; sLevel = oLevel; sLine = oLine; sRing = oRingAt; sHue = oHue; sNote = oNote; sFine = oFineLine; sFrom = oFrom;
+            continue;
         }
         if (tap >= 0) { nrm += kx * d; if (++tap > 3) { nrm = normalize(nrm); break; } continue; }
         used += 1.0;
-        if (d < 0.0 && tap == -1 && used > 1.0) { tap = -2; tOver = t; t = 0.5 * (tIn + tOver); continue; }
+        if (d < 0.0 && tap == -1 && used > 1.0) { tap = -2; tOver = t; dOver = d; t = mix(tIn, tOver, dIn / (dIn - dOver)); continue; }
         if (d < 0.6 * px * t) {
-            hitT = t; base = p; tap = 0; eps = 1.2 * px * t + 0.0005;
-            sF = oF; sPhase = oPhase; sLevel = oLevel; sLine = oLine; sRing = oRingAt; sHue = oHue; sNote = oNote; sFine = oFineLine; sFrom = oFrom;
+            hitT = t; tap = 9; eps = 1.2 * px * t + 0.0005; gPaint = true;
             continue;
         }
         // The arches from loop to loop.
@@ -233,14 +255,17 @@ void main() {
             float R = kd.x * (1.0 + (0.20 + 0.12 * drop) * float(j)), lean = (float(j) - 1.0) * 0.45;
             float a = length(vec2(length(vec2(u, up_ * (1.0 + 1.1 * drop))) - R, v - lean * up_));
             close_ = min(close_, a);
+            // Further off it cannot be seen, and hearts that have not parted bear none.
+            if (a > 0.5 || kd.x < 0.12) continue;
             float run = 0.5 + 0.5 * sin(5.0 * atan(up_, u) - 5.0 * tt + 2.0 * float(j) + 6.0 * sF);
             float g = smoothstep(0.020 + 0.022 * drop + 1.5 * px * t, 0.004, a) * 1.3 + 0.10 * exp(-a * 11.0);
             arch[j % 3] = max(arch[j % 3], g * smoothstep(0.12, 0.35, kd.x) * (0.45 + run * run * (0.6 + hat)) / (1.0 + (0.012 + 0.03 * drop) * t * t));
         }
         archHue = kd.z;
-        tIn = t;
-        t += min(d * mix(0.62, 0.50, drop), max(0.8 * close_, 0.02 + 0.006 * t));
-        if (t > far_ || used > most) { if (drop > 0.0) { hitT = min(t, far_); base = p; tap = 0; eps = 1.2 * px * t; sF = oF; sPhase = oPhase; sLevel = oLevel; sLine = oLine; sRing = oRingAt; sHue = oHue; sNote = oNote; sFine = oFineLine; sFrom = oFrom; continue; } break; }
+        tIn = t; dIn = d;
+        // Longer steps while the ground is well below.
+        t += min(d * mix(0.62, 0.50, drop) * (1.0 + 0.4 * smoothstep(0.25, 0.6, d)), max(0.95 * close_, 0.03 + 0.008 * t));
+        if (t > far_ || used > most) { if (drop > 0.0) { hitT = min(t, far_); tap = 9; eps = 1.2 * px * t; gPaint = true; continue; } break; }
     }
 
     // The sky: the same lines, far off and slow.

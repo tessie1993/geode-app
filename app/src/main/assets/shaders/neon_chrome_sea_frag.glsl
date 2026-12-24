@@ -550,6 +550,9 @@ void main() {
     vec3 through = vec3(1.0);
     float gone = 0.0;
     int budget = int(min(uSteps, float(MC_STEPS)));
+    // What the ray sees at its very end: the sky, and for some the hoops in it. Looked up once, after the last leg.
+    vec3 lastRd = rd;
+    float lastSoft = 0.0, lastHoops = 0.0;
     for (int leg = 0; leg < 3; leg++) {
         // Up to the first thing that can be met: nothing stands above `lid`.
         float lid = 0.35 + 3.0 * gSwell + gSpine + max(max(gLift * 4.2, max(gRise + 1.35 * gBody, gKnotY + 1.1 * gCoil + 0.3 + 2.0 * gThick)), 2.4 * gCrown);
@@ -580,15 +583,19 @@ void main() {
             hit = true;
             gNear = false;
         }
+        col += through * hoops(ro, rd, hit ? t : 1e4, px * (1.0 + float(leg) * 4.0));
         if (!hit) {
-            col += through * (sky(rd, 0.25 * float(leg)) + hoops(ro, rd, 1e4, px * (1.0 + float(leg) * 4.0)));
+            lastRd = rd;
+            lastSoft = 0.25 * float(leg);
             break;
         }
-        col += through * hoops(ro, rd, t, px * (1.0 + float(leg) * 4.0));
         vec3 p = ro + rd * t;
         // Metal looking closely at itself: one soft tone, not a mirror in a mirror gone to dust.
         if (leg > 0 && t < 0.5 && p.y > 0.12) {
-            col += through * mix(gSkyB * 0.35, sky(vec3(rd.x, abs(rd.y), rd.z), 0.5), 0.25 + t);
+            col += through * gSkyB * 0.35 * (0.75 - t);
+            through *= 0.25 + t;
+            lastRd = vec3(rd.x, abs(rd.y), rd.z);
+            lastSoft = 0.5;
             break;
         }
         gone += t;
@@ -626,11 +633,15 @@ void main() {
         ro = p + n * (0.004 + 0.002 * gone);
         // Nor is a pearl of many buds: each shows the open sky, not its neighbours' specks.
         if (gone > 14.0 || leg == 2 || (what == 1 && (leg > 0 || gDeep > 1.6))) {
-            vec3 r = vec3(rd.x, abs(rd.y), rd.z);
+            lastRd = vec3(rd.x, abs(rd.y), rd.z);
             float near_ = what == 1 ? 0.45 + 0.55 * smoothstep(-0.5, 0.3, rd.y) : 1.0;
-            col += through * near_ * (sky(r, 0.4) + hoops(ro, r, 1e4, px * 6.0));
+            through *= near_;
+            lastSoft = 0.4;
+            lastHoops = 1.0;
             break;
         }
     }
+    col += through * sky(lastRd, lastSoft);
+    if (lastHoops > 0.0) col += through * hoops(ro, lastRd, 1e4, px * 6.0);
     fragColor = vec4(neonFinish(col, 0.70), 1.0);
 }

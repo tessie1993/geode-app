@@ -17,7 +17,7 @@ vec4 foldAt(vec3 p) {
     vec4 spawn = vec4(1.0e9);
     vec4 child = vec4(1.0e9);
     vec4 born = vec4(1.0e9);
-    for (int i = min(int(uSteps), 0); i < 6; i++) {
+    for (int i = min(int(uSteps), 0), n = growPasses(); i < n; i++) {
         if ((i == 1 && !(uSpawn > 0.0)) || (i == 2 && !(uFractal > 0.0)) || (i > 2 && !growBorn(i - 3))) continue;
         vec4 r = foldMap(i == 0 ? q : (i == 1 ? q + growSpawnShift(vec3(0.0, 0.0, 1.0), 1.0) : (i == 2 ? growChildSpace(q, 3.0, 2.0) : growBirthAt(i - 3, p))));
         if (i == 0) m = r;

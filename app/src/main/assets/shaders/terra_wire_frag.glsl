@@ -244,7 +244,9 @@ float twMap(vec3 p) {
         }
     }
     // The land, drawn up into the neck.
-    if (p.y < 0.6) {
+    // Never higher than this, kick and neck and all, so well over it nothing is asked of it.
+    float over = p.y - (gLand0 + 1.09 * gTerraRelief + 0.62 + 0.10 * gKick);
+    if (p.y < 0.6 && (gGrown || over * 0.70 < d + 0.13)) {
         vec2 xz = p.xz + uCamPos.xz;
         float rr = dot(p.xz, p.xz);
         float land = gGrown ? terraField(xz) : gTerraRelief * terraMap(xz);
@@ -438,25 +440,40 @@ void main() {
         if (p.y > 3.0 && rd.y > 0.0) { tt = TW_FAR + 1.0; }
     }
     if (hitT < 0.0 && tt < TW_FAR && last < 0.03 * tt) hitT = tt;
+    vec3 p = ro + rd * hitT;
+    float mat = gMat;
+    float turn = gTurn;
+    float trap = gTrap;
+    vec3 f = gAt;
+    vec3 n = vec3(0.0);
+    if (hitT > 0.0) n = twNormal(p, 0.0007 * hitT + 0.0008);
+    float ndv = clamp(dot(n, -rd), 0.0, 1.0);
+    vec3 rf = reflect(rd, n);
 
-    vec4 back = twLiquid(uv);
-    vec3 dome = twSky(rd, 1.0);
+    // The liquid and the dome, each read here for what is behind and once more for what is hit: bent by the form,
+    // unbent at its edge, and in its mirror.
+    vec4 back = vec4(0.0);
+    vec4 wet = vec4(0.0);
+    vec3 dome = vec3(0.0);
+    vec3 env = vec3(0.0);
+    for (int i = min(int(uSpawn), 0); i < (hitT > 0.0 ? 2 : 1); i++) {
+        vec4 q = twLiquid(i < 1 ? uv : uv + (mat > 0.5 ? 0.55 : 0.30) * n.xy * ndv * ndv);
+        vec3 c = twSky(i < 1 ? rd : rf, i < 1 ? 1.0 : 0.6);
+        if (i < 1) {
+            back = q;
+            dome = c;
+        } else {
+            wet = q;
+            env = c * 1.8;
+        }
+    }
     // The dome is leaded glass over the liquid: its lines stay, its panes are the liquid's.
     vec3 sky = dome * (0.55 + 0.6 * back.a) + back.rgb * back.a * 0.42;
     vec3 col = sky;
     if (hitT > 0.0) {
-        vec3 p = ro + rd * hitT;
-        float mat = gMat;
-        float turn = gTurn;
-        float trap = gTrap;
-        vec3 f = gAt;
-        vec3 n = twNormal(p, 0.0007 * hitT + 0.0008);
-        float ndv = clamp(dot(n, -rd), 0.0, 1.0);
         float fre = pow(1.0 - ndv, 4.0);
         vec3 l = normalize(vec3(-0.55, 0.75, -0.62));
         float dif = clamp(0.30 + 0.70 * dot(n, l), 0.0, 1.0);
-        vec3 rf = reflect(rd, n);
-        vec3 env = twSky(rf, 0.6) * 1.8;
         // Strip lights round the horizon of the mirror world.
         env += clamp(terraPal(0.3 + rf.y * 0.8 + 0.3 * rf.x + 0.03 * t), 0.0, 1.0) * pow(0.5 + 0.5 * cos(rf.y * 11.0 + 2.0 * rf.x), 3.0) * 0.85;
         float spec = pow(max(dot(rf, l), 0.0), 36.0);
@@ -470,8 +487,6 @@ void main() {
         vec3 film = 0.5 + 0.5 * cos(TERRA_TAU * (vec3(0.0, 0.33, 0.67) + 1.3 * ndv + 0.35 * p.y + 0.2 * p.x + 0.05 * t));
         vec3 base;
         float shine;
-        // Bent by the form, unbent at its edge.
-        vec4 wet = twLiquid(uv + (mat > 0.5 ? 0.55 : 0.30) * n.xy * ndv * ndv);
         if (mat > 1.5) {
             // Jewel and halo: orbit-trap inks, gilt at the finest rings.
             float k = clamp(trap, 0.0, 2.0);
@@ -514,7 +529,8 @@ void main() {
             shine = 0.35;
             // Between the grooves the ground is inlaid with the fold, laid out round the neck.
             vec2 z2 = p.xz - vec2(0.0, 0.16);
-            float in_ = twFold(vec3(z2 * 0.42, 0.0), gFolds) / 0.42;
+            float in_ = 1.0;
+            if (ll < 5.5) in_ = twFold(vec3(z2 * 0.42, 0.0), gFolds) / 0.42;
             float tr = clamp(gTrap, 0.0, 2.0);
             float fine = hitT * 0.0022 / (ndv + 0.12);
             float inlay = (1.0 - smoothstep(0.0, 0.010 + fine, in_)) / (1.0 + 9.0 * fine) * smoothstep(5.5, 1.5, ll);

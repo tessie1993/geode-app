@@ -57,7 +57,7 @@ out vec4 fragColor;
 #define PR_STEPS 112
 #define PR_MANY 1.5
 
-vec3 gInk[PR_INKS];
+vec3 gInk[PR_INKS + 1];
 float gFall;      // how far the rain has come, in halvings of its height
 float gBend_;     // one over the width of the ball: 0 is a plane
 float gShake;
@@ -85,6 +85,7 @@ float gDrop;      // which drop
 float gNear = 1.0; // drops shrink away from the eye
 float gFar = 1.0;  // and are lost in the distance
 bool gInside = false;  // looking out through a drop: no more drops
+float gDip;       // how steeply the ray climbs
 float gFull;      // how much of the ground has its rain
 
 // the light
@@ -108,7 +109,7 @@ float hash2(vec2 p) { p = fract(p * vec2(0.1031, 0.1130)); p += dot(p, p.yx + 33
 vec3 ink(float t) {
     t = fract(t) * float(PR_INKS);
     int i = int(t);
-    return mix(gInk[i % PR_INKS], gInk[(i + 1) % PR_INKS], t - float(i));
+    return mix(gInk[i], gInk[i + 1], t - float(i));
 }
 
 /** Airy's function squared, close enough: a bright bow at 0, fringes below it, dark above. */
@@ -130,23 +131,21 @@ vec3 unbend(vec3 p) {
 
 vec2 sway(vec2 q) { return 0.10 * sin(q.yx * 1.1 + vec2(0.0, 1.7)) + gShake * 0.12 * sin(q.yx * 3.1 + vec2(3.0, -2.0) * gTide); }
 
-/** Where the nearest thread is, seen from q, l halvings down: every halving it parts in four, on an arc. */
-vec2 part(vec2 q, float l, out float sig) {
-    float s = 0.25 * gWide * gSpread;
-    sig = 0.0;
-    l = max(l, 0.0);
+/** Down the tree of threads from q, from halving `from` to l: every halving it parts in four, on an arc. s is how far apart. */
+vec2 part(vec2 q, float from, float l, inout float s, inout float sig) {
     for (int i = 0; i < 8; i++) {
-        float on = l - float(i);
-        if (on <= 0.0) break;
+        float on = l - from;
+        if (on <= 0.0 || from > 7.5) break;
         on = min(on, 1.0);
         float way = on * on * (3.0 - 2.0 * on);
         q = vec2(q.x * gTurn.x - q.y * gTurn.y, q.x * gTurn.y + q.y * gTurn.x);
         if (way > 0.5) {
-            sig = sig * 2.0 + (q.x > 0.0 ? 1.0 : 0.0) + (q.y > 0.0 ? 1.7 : 0.0);
             gLast = (q.x > 0.0 ? 1.0 : 0.0) + (q.y > 0.0 ? 2.0 : 0.0);
+            sig = sig * 2.0 + (q.x > 0.0 ? 1.0 : 0.0) + (q.y > 0.0 ? 1.7 : 0.0);
         }
         q = abs(q) - s * way * vec2(1.0, gFour);
         s *= 0.5;
+        from += 1.0;
     }
     return q;
 }
@@ -172,15 +171,18 @@ float forest(vec3 p) {
     gSee *= here;
     if (here <= 0.0) return max(edge, 0.15) / gScale;
     if (gSee <= 0.0) return max(0.5 * y, 0.02) / gScale;
-    float sig;
-    vec2 a = part(q, l, sig);
+    float g = PR_MANY * l - gFall + grain, j = floor(g + 0.5);
+    float lj = (j + gFall - grain) / PR_MANY, yj = exp2(-lj);
+    // The thread beside us and the one the nearest drop hangs on are the same but for the last halvings.
+    float sig = 0.0, s = 0.25 * gWide * gSpread, same = max(floor(min(l, lj)), 0.0);
+    q = part(q, 0.0, same, s, sig);
+    float s0 = s, sig0 = sig, last0 = gLast;
+    vec2 a = part(q, same, l, s, sig);
     a.x = abs(a.x) - 0.05 * y * gSplit;
     float h = length(a);
     gCell = cell + 0.13 * sig;
     gCord = h / gScale;
-    float g = PR_MANY * l - gFall + grain, j = floor(g + 0.5);
-    float yj = exp2(-(j + gFall - grain) / PR_MANY);
-    float v = y - yj, lj = -log2(yj);
+    float v = y - yj;
     float big = fract(j * 0.618 + 0.37 * grain);
     // A drop runs thin where its thread parts, and gathers again below: no twins.
     float u = lj > 0.0 ? fract(lj) : 0.6;
@@ -193,7 +195,8 @@ float forest(vec3 p) {
     float cord = h - gSee * gThread * y, ball = abs(v) - r;
     if (gInside) ball = 1e3;
     else if (ball < max(cord, 0.03 * y)) {
-        float far_ = length(part(q, lj, sig));
+        s = s0; sig = sig0; gLast = last0;
+        float far_ = length(part(q, same, lj, s, sig));
         // Of those that part, one keeps most of the water and the one across from it goes dry.
         float own = lj > 0.5 ? abs(gLast - floor(4.0 * fract(0.618 * j + grain))) : 0.0;
         float share = own < 0.5 ? 1.0 : own > 2.5 ? 0.0 : 0.42;
@@ -201,8 +204,9 @@ float forest(vec3 p) {
     }
     gBall = ball / gScale;
     gDrop = sig + 3.7 * j + 0.3 * grain;
-    float slab = (0.5 - abs(g - j)) * 0.46 * y;
-    return min(min(min(gBall, max(slab, 0.17 * y) / gScale), cord / gScale), max(edge, 0.12) / gScale);
+    // Drops hang in layers. A level ray stays in its own for long; a steep one soon meets the next.
+    float slab = clamp((0.5 - abs(g - j)) * 0.46, 0.17, 0.23) * y / clamp(abs(gDip) + 2.5 * gBend_, 0.25, 1.0);
+    return min(min(min(gBall, slab / gScale), cord / gScale), max(edge, 0.12) / gScale);
 }
 
 /** How far along a ray the water is. */
@@ -323,7 +327,7 @@ void main() {
     float bars = SND_BAR_COUNT + phase;
 
     float tone = 0.5 * (k3 - 0.5) + neonKeyTurn() + 0.21 * SND_SECTION_GLIDE + 0.035 * bars + 0.22 * drop;
-    for (int i = 0; i < PR_INKS; i++) {
+    for (int i = 0; i <= PR_INKS; i++) {
         float t = float(i) / float(PR_INKS) + tone;
         vec3 c = 0.5 + 0.5 * cos(PR_TAU * (vec3(0.60, 0.92, 0.22) + t));
         gInk[i] = neonPal(mix(c, c * c * 1.35, 0.7), t);
@@ -402,6 +406,7 @@ void main() {
     float eps = 0.0, hue = 0.0, lit = 0.0, high = 1.0;
     for (int i = 0; i < PR_STEPS; i++) {
         if (i >= most) break;
+        gDip = rd.y;
         vec3 k = stage == 3 ? vec3(1.0, -1.0, -1.0) : stage == 4 ? vec3(-1.0, -1.0, 1.0) : stage == 5 ? vec3(-1.0, 1.0, -1.0) : vec3(1.0);
         vec3 p = stage > 2 ? hit + k * max(1.2 * eps, 0.0015) : ro + rd * t;
         float far = gone + t;
@@ -444,17 +449,20 @@ void main() {
             continue;
         }
         eps = 0.7 * px * far + 0.0006;
-        float hs = hash2(floor(gCell * 8.0));
-        float note = sndChroma(floor(hs * 12.0));
-        float climb_ = 1.6 * gHigh - 1.5 * wave + 2.0;
-        float flash = waveOn * exp(-climb_ * climb_ * 0.6);
+        float hs = 0.0, note = 0.0, climb_ = 1.6 * gHigh - 1.5 * wave + 2.0;
+        float flash = waveOn > 0.0 ? waveOn * exp(-climb_ * climb_ * 0.6) : 0.0;
         float st = clamp((bounces > 0 || lens ? 1.0 : 0.8) * d, 0.8 * eps, 0.9);
         // Threads of light: they shine into the air we look through.
         float cord = gCord * gScale / y, foot_ = gFoot * gScale / y;
         float w2 = gThread * gThread * 0.5 + 0.7 * foot_ * foot_, k_ = w2 / (cord * cord + w2);
         float glow = k_ * k_ * min(st * gScale / y / sqrt(w2), 3.0) * 0.55 * min(1.0, gThread / foot_) * gSee;
-        vec3 tint = mix(ink(0.05 + 0.03 * gHigh), ink(0.05 + 0.10 * gHigh + 0.35 * hs), min(vivid, 1.0));
-        col += see * tint * glow * gNear * (0.35 + 0.35 * drop + 0.9 * note * note * live + 1.2 * flash) * exp(-0.10 * far);
+        if (glow > 0.0005) {
+            hs = hash2(floor(gCell * 8.0));
+            note = sndChroma(floor(hs * 12.0));
+            vec3 tint = ink(0.05 + 0.10 * gHigh + 0.35 * hs);
+            if (vivid < 1.0) tint = mix(ink(0.05 + 0.03 * gHigh), tint, vivid);
+            col += see * tint * glow * gNear * (0.35 + 0.35 * drop + 0.9 * note * note * live + 1.2 * flash) * exp(-0.10 * far);
+        }
         if (gBall < eps && far > 0.2 && !lens) {
             stage = 1;
             hit = p;

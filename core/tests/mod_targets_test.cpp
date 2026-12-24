@@ -357,7 +357,7 @@ void offerMaskHasABitPerTarget() {
 // The style knobs are the first targets past the legacy table, ordinals 83..88 in slot order: each writes its own row,
 // half the range a full unit (a full-depth wave from 0.5 spans 0..1), held to the flash rate, and offered by every
 // picker on a style whose shader reads that knob, never on one that does not: Morph World, Silk, Fluid and Cymatics
-// read none, Pool reads Tone alone, the Bulb family every one and Mandala Dome no Flow.
+// read none, Pool reads Tone alone and the Bulb family every one.
 void theStyleKnobsAreTargets() {
     const char* const fields[] = {"knobPulse", "knobTexture", "knobFlow", "knobTone", "knobBuild", "knobSpace"};
     check(modtargets::kTargetCount >= modtable::kLegacyCount + 6, "the six knobs follow the legacy targets");
@@ -377,7 +377,7 @@ void theStyleKnobsAreTargets() {
         applyLfoTargetInPlace(p, t, -5.0f);
         check(p.get(field) == 0.0f, field + ": held to 0..1");
         for (int picker = modtargets::kPickerReaction; picker < LfoEngine::kSlots; ++picker) {
-            for (const char* id : {"plasma", "neon_city", "arbor_willow", "flame_veil", "glass_gem", "life_bug"}) {
+            for (const char* id : {"plasma", "neon_city", "arbor_willow", "flame_veil", "glass_gem", "life_bug", "mandala_dome"}) {
                 check(modtargets::offeredTo(t, id, picker), field + " is offered on " + id);
             }
             for (const char* id : {"morph_world", "silk_web", "fluid_marble", "cymatics"}) {
@@ -385,7 +385,6 @@ void theStyleKnobsAreTargets() {
             }
             check(modtargets::offeredTo(t, "pool", picker) == (k == 3), field + ": Pool reads Tone alone");
             check(modtargets::offeredTo(t, "bulb_glow", picker), field + ": the Bulb family reads every knob");
-            check(modtargets::offeredTo(t, "mandala_dome", picker) == (k != 2), field + ": Mandala Dome reads every knob but Flow");
         }
     }
 }

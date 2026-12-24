@@ -56,12 +56,13 @@ out vec4 fragColor;
 
 const mat3 SP_LEAN = mat3(0.6201, 0.6801, 0.3910, -0.7845, 0.5376, 0.3090, 0.0, -0.4984, 0.8670);
 
-vec3 gInk[SP_INKS];
-float gOpen[SP_DEEP];
-float gRate[SP_DEEP];
-float gRoll[SP_DEEP];
+vec3 gInk[SP_INKS + 1];
+vec4 gOpen;
+vec4 gRate;
+vec4 gRoll;
 float gLoose;
 float gTube;
+float gLeast;      // the shortest step we take here
 float gRun;
 float gRunOn;
 float gLink;
@@ -69,12 +70,14 @@ float gSway;
 float gT;
 float gPer;
 
-// What the last look at one ring found, for each depth of winding.
-vec4 oD;                   // how far outside its tube, below 0 inside
-vec2 oQ[SP_DEEP];          // where round the tube
-vec2 oN[SP_DEEP];          // and which way that is in the plain cut through the ring
-float oAlong[SP_DEEP];     // how far along the thread
-float oR[SP_DEEP];         // the tube's own radius
+// What the last look at one ring found.
+vec4 oD;                   // for each depth of winding how far outside its tube, below 0 inside
+// And for the one depth that was asked for:
+vec2 oQ;                   // where round the tube
+vec2 oN;                   // and which way that is in the plain cut through the ring
+float oAlong;              // how far along the thread
+float oR;                  // the tube's own radius
+float oDeep;               // how far out in the winding round it
 vec3 oOut;                 // away from the ring's axis
 vec3 oUp;
 float oSize;
@@ -82,55 +85,85 @@ float oSize;
 vec3 ink(float t) {
     t = fract(t) * float(SP_INKS);
     int i = int(t);
-    return mix(gInk[i % SP_INKS], gInk[(i + 1) % SP_INKS], t - float(i));
+    return mix(gInk[i], gInk[i + 1], t - float(i));
 }
 mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 
 /** Looks at ring k from p. Returns a step that is safe there. */
-float look(int k, vec3 p) {
-    vec3 u = p;
-    float size = 1.0;
-    mat3 m = mat3(1.0);
-    if (k == 1) {
-        // The second ring goes through the first.
-        u.x -= 1.0;
-        m = mat3(1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, -1.0, 0.0);
-    } else if (k == 2) {
-        m = SP_LEAN;
-        size = SP_GREAT;
-    }
-    u = m * u / size;
+float march(int k, vec3 p) {
+    // The second ring goes through the first.
+    float size = k == 2 ? SP_GREAT : 1.0;
+    vec3 u = k == 0 ? p : (k == 1 ? vec3(p.x - 1.0, -p.z, p.y) : SP_LEAN * p / SP_GREAT);
     float tube = gTube * (k == 2 ? 0.8 + 0.2 * gLink : 1.0), loose = gLoose * (k == 2 ? 1.0 : 0.25);
     float rho = length(u.xz), wide = tube * (1.06 + 0.5 * loose);
     oD = vec4(9.0);
     // Far from the ring its plain tube is near enough.
-    float clear = (length(vec2(rho - 1.0, u.y)) - wide - gSway) * size * 0.85;
+    float clear = (length(vec2(rho - 1.0, u.y)) - wide - gSway) * size * 0.98;
     if (clear > 0.10 * size) return clear;
     float th = atan(u.z, u.x);
     vec2 q = vec2(rho - 1.0, u.y + gSway * sin(2.0 * th + gT + 2.0 * float(k)));
-    oSize = size;
     float hull = (length(q) - wide) * size * 0.8;
     if (hull > 0.05 * size) return hull;
-    oOut = vec3(u.x, 0.0, u.z) / max(rho, 1e-3) * m;
-    oUp = vec3(0.0, 1.0, 0.0) * m;
     q /= tube;
     float s = tube * size, along = th, turns = 1.0, step_ = 9.0;
-    vec2 back = vec2(1.0, 0.0);
     for (int i = 0; i < SP_DEEP; i++) {
         // The swelling that runs along the thread.
-        float at = fract(along / (SP_TAU * turns) - gRun + 0.5) - 0.5;
-        float r = 1.0 + gRunOn * 0.12 * exp(-60.0 * at * at * turns);
+        float r = 1.0;
+        if (gRunOn > 0.0) {
+            float at = fract(along / (SP_TAU * turns) - gRun + 0.5) - 0.5;
+            r += gRunOn * 0.12 * exp(-60.0 * at * at * turns);
+        }
         float l = length(q), d = (l - r) * s;
-        oD[i] = d; oQ[i] = q; oAlong[i] = along; oR[i] = s;
-        vec2 n = q / max(l, 1e-4);
-        oN[i] = vec2(n.x * back.x + n.y * back.y, n.y * back.x - n.x * back.y);
+        if (i == 0) oD.x = d; else if (i == 1) oD.y = d; else if (i == 2) oD.z = d; else oD.w = d;
         step_ = min(step_, abs(d));
+        // Well outside this winding, all those within it are farther still.
+        if (d > 0.08 * s + gLeast) break;
         float o = i < SP_DEEP - 1 ? gOpen[i] : 0.0;
         if (o < 0.02) break;
         float ang = (k == 2 && i == 0 ? 4.5 : gRate[i]) * along / turns + gRoll[i] * (k == 1 ? -1.0 : 1.0);
         vec2 cs = vec2(cos(ang), sin(ang));
         q = vec2(cs.x * q.x + cs.y * q.y, cs.x * q.y - cs.y * q.x);
-        back = vec2(back.x * cs.x - back.y * cs.y, back.x * cs.y + back.y * cs.x) ;
+        if (q.x < 0.0) { q = -q; along += SP_TAU * turns; }
+        turns *= 2.0;
+        float soft = 0.16 * o * (1.0 - o);
+        q.x = sqrt(q.x * q.x + soft * soft) - (0.505 + (i == 0 ? 0.26 : (i == 1 ? 0.12 : 0.05)) * loose) * o;
+        float in_ = mix(0.94, 0.455 - (i == 0 ? 0.17 : 0.05) * loose, o);
+        q /= in_; s *= in_;
+    }
+    return step_ * (k == 2 ? 0.72 : 0.9);
+}
+
+/** Looks closely at winding `ask` of ring k, there where it is met. */
+void look(int k, vec3 p, int ask) {
+    // The second ring goes through the first.
+    float size = k == 2 ? SP_GREAT : 1.0;
+    vec3 u = k == 0 ? p : (k == 1 ? vec3(p.x - 1.0, -p.z, p.y) : SP_LEAN * p / SP_GREAT);
+    float tube = gTube * (k == 2 ? 0.8 + 0.2 * gLink : 1.0), loose = gLoose * (k == 2 ? 1.0 : 0.25);
+    float rho = length(u.xz);
+    float th = atan(u.z, u.x);
+    vec2 q = vec2(rho - 1.0, u.y + gSway * sin(2.0 * th + gT + 2.0 * float(k)));
+    oSize = size;
+    q /= tube;
+    float s = tube * size, along = th, turns = 1.0;
+    vec2 back = vec2(1.0, 0.0);
+    for (int i = 0; i < SP_DEEP; i++) {
+        float l = length(q);
+        if (i == ask - 1) oDeep = l;
+        if (i == ask) {
+            oQ = q; oAlong = along; oR = s;
+            oOut = vec3(u.x, 0.0, u.z) / max(rho, 1e-3);
+            oUp = vec3(0.0, 1.0, 0.0);
+            if (k == 1) { oOut = vec3(oOut.x, oOut.z, 0.0); oUp = vec3(0.0, 0.0, -1.0); }
+            else if (k == 2) { oOut = oOut * SP_LEAN; oUp = oUp * SP_LEAN; }
+            vec2 n = q / max(l, 1e-4);
+            oN = vec2(n.x * back.x + n.y * back.y, n.y * back.x - n.x * back.y);
+            break;
+        }
+        float o = i < SP_DEEP - 1 ? gOpen[i] : 0.0;
+        float ang = (k == 2 && i == 0 ? 4.5 : gRate[i]) * along / turns + gRoll[i] * (k == 1 ? -1.0 : 1.0);
+        vec2 cs = vec2(cos(ang), sin(ang));
+        q = vec2(cs.x * q.x + cs.y * q.y, cs.x * q.y - cs.y * q.x);
+        back = vec2(back.x * cs.x - back.y * cs.y, back.x * cs.y + back.y * cs.x);
         if (q.x < 0.0) { q = -q; back = -back; along += SP_TAU * turns; }
         turns *= 2.0;
         float soft = 0.16 * o * (1.0 - o);
@@ -138,8 +171,10 @@ float look(int k, vec3 p) {
         float in_ = mix(0.94, 0.455 - (i == 0 ? 0.17 : 0.05) * loose, o);
         q /= in_; s *= in_;
     }
-    return step_ * 0.72;
 }
+
+/** The 30th power. */
+float shine(float x) { float a = x * x, b = a * a, c = b * b; return a * b * c * c * c; }
 
 /** One line of a family at every whole number. */
 float thread(float x, float w, float f) {
@@ -162,7 +197,7 @@ void main() {
     gT = 0.6 * mt + 0.3 * bt;
 
     float tone = 0.06 + 0.8 * (k3 - 0.5) + 0.16 * sect + 0.015 * bars - 0.15 * open_;
-    for (int i = 0; i < SP_INKS; i++) {
+    for (int i = 0; i <= SP_INKS; i++) {
         float x = float(i) / float(SP_INKS);
         float t = tone + 0.12 * sin(SP_TAU * x) + 0.42 * smoothstep(0.30, 0.45, x) * smoothstep(0.88, 0.74, x);
         vec3 c = 0.5 + 0.5 * cos(SP_TAU * (vec3(0.0, 0.29, 0.61) + t));
@@ -205,76 +240,85 @@ void main() {
     float px = 1.5 / (uResolution.y * max(focal, 0.2));
 
     float most = clamp(uSteps * 1.0, 50.0, float(SP_STEPS));
-    vec4 was[SP_RINGS];
-    // How far the ray may still go before it can come near each ring.
-    float left_[SP_RINGS];
-    for (int k = 0; k < SP_RINGS; k++) { was[k] = vec4(99.0); left_[k] = 0.0; }
+    vec4 was0 = vec4(99.0), was1 = was0, was2 = was0;
     float t = 0.12, last = 0.0, through = 1.0;
     vec3 col = vec3(0.0);
     vec3 L1 = normalize(vec3(0.5, 0.8, 0.4)), L2 = normalize(-0.7 * rd + vec3(0.3, 0.6, -0.2));
     vec3 H1 = normalize(L1 - rd), H2 = normalize(L2 - rd);
     for (int i = 0; i < SP_STEPS; i++) {
-        if (float(i) > most || t > 9.0 || through < 0.05) break;
+        if (float(i) > most || t > 9.0 || through < 0.07) break;
         vec3 p = ro + rd * t;
-        float go = 9.0;
-        for (int k = 0; k < SP_RINGS; k++) {
-            go = min(go, look(k, p));
-            vec4 d = oD, w = was[k];
-            was[k] = d;
-            if (w.x > 90.0) continue;
-            // A wall has been gone through where a sign has changed: the outermost is drawn.
-            bvec4 cross_ = lessThan(d * w, vec4(0.0));
-            if (!any(cross_)) continue;
-            int n = cross_.x ? 0 : (cross_.y ? 1 : (cross_.z ? 2 : 3));
-            float fk = float(k), fn = float(n);
-            // The wall itself lies between this step and the last: look again just there.
-            look(k, p - rd * last * clamp(d[n] / (d[n] - w[n]), 0.0, 1.0));
-            vec3 nor = normalize(oOut * oN[n].x + oUp * oN[n].y), way = normalize(cross(oOut, oUp));
-            float ndv = max(abs(dot(nor, rd)), 0.06);
-            // Wound one way and then back across, closer on the thin rings than on the thick.
-            float lon = oAlong[n] / SP_TAU, psi = atan(oQ[n].y, oQ[n].x) / SP_TAU;
-            float a_ = (k == 2 ? 3.0 : 1.0) * (n == 0 ? 36.0 : (n == 1 ? 46.0 : 60.0)) * gPer, b_ = n == 0 ? 7.0 : (n == 1 ? 4.0 : 2.0);
-            vec2 gr = vec2(a_ / (SP_TAU * oSize), b_ / (SP_TAU * oR[n]));
-            float f = px * t * length(gr) / ndv;
-            float x1 = lon * a_ + psi * b_, x2 = lon * a_ - psi * b_;
-            // The innermost winding is close and full; those outside it are gauze.
-            float solid = n == SP_DEEP - 1 ? 1.0 : 1.0 - smoothstep(0.0, 0.5, gOpen[n]);
-            float leaving = d[n] > 0.0 ? (k == 2 ? 1.0 - gLink : 1.0) : 0.0;
-            float wd = mix(0.045, 0.07, solid);
-            float l1 = thread(x1, wd, f), l2 = thread(x2, wd, f);
-            // The shine of silk: brightest across the way the thread lies.
-            vec3 round_ = cross(nor, way);
-            vec3 T1 = normalize(round_ * gr.x - way * gr.y), T2 = normalize(round_ * gr.x + way * gr.y);
-            float s1 = dot(T1, H1), s2 = dot(T2, H1), s3 = dot(T1, H2), s4 = dot(T2, H2);
-            float sh1 = pow(1.0 - s1 * s1, 30.0) + 0.6 * pow(1.0 - s3 * s3, 60.0), sh2 = pow(1.0 - s2 * s2, 30.0) + 0.6 * pow(1.0 - s4 * s4, 60.0);
-            float band = floor(lon * 3.0);
-            float note = sndChroma(mod(band * 5.0 + 4.0 * fn, 12.0)); note *= note * live;
-            float at = fract(lon / exp2(fn) - gRun + 0.5) - 0.5, run = gRunOn * exp(-60.0 * at * at * exp2(fn));
-            float hue = 0.03 + 0.11 * fn + 0.17 * fk + 0.05 * mod(band, 4.0) + 0.10 * uEscapeColor * fn;
-            vec3 c1 = ink(hue), c2 = mix(ink(hue + 0.42), ink(hue + 0.07), solid);
-            float rim = pow(1.0 - ndv, 3.0);
-            float show = n == 0 ? 1.0 : smoothstep(0.05, 0.6, gOpen[n - 1]);
-            float inn = n == 0 ? 1.0 : smoothstep(-0.2, 1.0, length(oQ[n - 1]));
-            float lit = (0.10 + 0.75 * max(dot(nor, L1) * (d[n] > 0.0 ? -1.0 : 1.0), 0.0) + 0.25 * ndv) * (0.25 + 0.75 * inn) * (1.0 - 0.5 * leaving) + 0.5 * run + 0.7 * note * pump;
-            sh1 *= 0.35 + 0.65 * inn; sh2 *= 0.35 + 0.65 * inn;
-            vec3 c = c1 * l1 * (lit + sh1 * (0.8 + 0.8 * hat)) + c2 * l2 * (1.0 - 0.7 * l1) * (lit + sh2 * (0.8 + 0.8 * hat));
-            float a = max(l1, l2);
-            // The silk between the threads.
-            float film = mix(0.02 + 0.40 * rim, 1.0, solid) * (1.0 + 0.6 * uFrontLayer);
-            // Closely wound: hair beside hair, with one long shine down the whole of it.
-            float hair = thread(lon * a_ * 4.0 + psi, 0.22, px * t * 4.0 * gr.x / ndv);
-            float h1 = dot(round_, H1), h2 = dot(round_, H2);
-            float satin = pow(1.0 - h1 * h1, 22.0) * (1.0 - leaving) * smoothstep(-0.2, 0.5, dot(nor, L1)) + 0.8 * pow(1.0 - h2 * h2, 50.0) * ndv;
-            vec3 dyed = mix(c1, ink(hue + 0.30), smoothstep(0.55, 0.75, 0.5 + 0.5 * sin(SP_TAU * 3.0 * lon)));
-            vec3 core = dyed * (0.75 * lit + (0.9 + 0.8 * hat) * satin * (0.35 + 0.65 * inn)) * (0.45 + 0.75 * hair);
-            c += (core * solid + ink(hue + 0.10 + 0.2 * rim) * (0.30 * rim + 0.25 * run) * film) * (1.0 - a);
-            a = clamp(max(a * (0.78 + 0.2 * uShadow), film), 0.0, 1.0);
-            // The outer winding keeps the light; those inside it stand in its shade, the more so the fuller it is wound.
-            c *= n == 0 ? 1.0 + 0.35 * held : mix(1.0, 0.62 - 0.10 * fn, held);
-            float near_ = smoothstep(0.15, 0.7, t) * show * exp(-0.10 * t);
-            col += through * c * near_;
-            through *= 1.0 - a * near_;
+        gLeast = 0.012 + 0.009 * t;
+        float go = march(0, p);
+        vec4 d0 = oD;
+        go = min(go, march(1, p));
+        vec4 d1 = oD;
+        go = min(go, march(2, p));
+        vec4 d2 = oD;
+        // Most steps cross nothing at all.
+        vec4 any_ = min(min(d0 * was0, d1 * was1), d2 * was2);
+        if (min(min(any_.x, any_.y), min(any_.z, any_.w)) < 0.0 && was0.x < 90.0) {
+            for (int k = 0; k < SP_RINGS; k++) {
+                vec4 d = k == 0 ? d0 : (k == 1 ? d1 : d2), w = k == 0 ? was0 : (k == 1 ? was1 : was2);
+                // A wall has been gone through where a sign has changed: the outermost is drawn.
+                bvec4 cross_ = lessThan(d * w, vec4(0.0));
+                if (!any(cross_)) continue;
+                int n = cross_.x ? 0 : (cross_.y ? 1 : (cross_.z ? 2 : 3));
+                float fk = float(k), fn = float(n);
+                // The wall itself lies between this step and the last: look again just there.
+                look(k, p - rd * last * clamp(d[n] / (d[n] - w[n]), 0.0, 1.0), n);
+                vec3 nor = normalize(oOut * oN.x + oUp * oN.y), way = normalize(cross(oOut, oUp));
+                float ndv = max(abs(dot(nor, rd)), 0.06);
+                // Wound one way and then back across, closer on the thin rings than on the thick.
+                float lon = oAlong / SP_TAU, psi = atan(oQ.y, oQ.x) / SP_TAU;
+                float a_ = (k == 2 ? 3.0 : 1.0) * (n == 0 ? 36.0 : (n == 1 ? 46.0 : 60.0)) * gPer, b_ = n == 0 ? 7.0 : (n == 1 ? 4.0 : 2.0);
+                vec2 gr = vec2(a_ / (SP_TAU * oSize), b_ / (SP_TAU * oR));
+                float f = px * t * length(gr) / ndv;
+                float x1 = lon * a_ + psi * b_, x2 = lon * a_ - psi * b_;
+                // The innermost winding is close and full; those outside it are gauze.
+                float solid = n == SP_DEEP - 1 ? 1.0 : 1.0 - smoothstep(0.0, 0.5, gOpen[n]);
+                float leaving = d[n] > 0.0 ? (k == 2 ? 1.0 - gLink : 1.0) : 0.0;
+                float wd = mix(0.045, 0.07, solid);
+                float l1 = thread(x1, wd, f), l2 = thread(x2, wd, f);
+                // The shine of silk: brightest across the way the thread lies.
+                vec3 round_ = cross(nor, way);
+                vec3 T1 = normalize(round_ * gr.x - way * gr.y), T2 = normalize(round_ * gr.x + way * gr.y);
+                float s1 = dot(T1, H1), s2 = dot(T2, H1), s3 = dot(T1, H2), s4 = dot(T2, H2);
+                float sh1 = shine(1.0 - s1 * s1), sh2 = shine(1.0 - s2 * s2), sh3 = shine(1.0 - s3 * s3), sh4 = shine(1.0 - s4 * s4);
+                sh1 += 0.6 * sh3 * sh3; sh2 += 0.6 * sh4 * sh4;
+                float band = floor(lon * 3.0);
+                float note = sndChroma(mod(band * 5.0 + 4.0 * fn, 12.0)); note *= note * live;
+                float at = fract(lon / exp2(fn) - gRun + 0.5) - 0.5, run = gRunOn > 0.0 ? gRunOn * exp(-60.0 * at * at * exp2(fn)) : 0.0;
+                float hue = 0.03 + 0.11 * fn + 0.17 * fk + 0.05 * mod(band, 4.0) + 0.10 * uEscapeColor * fn;
+                vec3 c1 = ink(hue), c2 = ink(hue + mix(0.42, 0.07, solid));
+                float rim = (1.0 - ndv) * (1.0 - ndv) * (1.0 - ndv);
+                float show = n == 0 ? 1.0 : smoothstep(0.05, 0.6, gOpen[n - 1]);
+                float inn = n == 0 ? 1.0 : smoothstep(-0.2, 1.0, oDeep);
+                float lit = (0.10 + 0.75 * max(dot(nor, L1) * (d[n] > 0.0 ? -1.0 : 1.0), 0.0) + 0.25 * ndv) * (0.25 + 0.75 * inn) * (1.0 - 0.5 * leaving) + 0.5 * run + 0.7 * note * pump;
+                sh1 *= 0.35 + 0.65 * inn; sh2 *= 0.35 + 0.65 * inn;
+                vec3 c = c1 * l1 * (lit + sh1 * (0.8 + 0.8 * hat)) + c2 * l2 * (1.0 - 0.7 * l1) * (lit + sh2 * (0.8 + 0.8 * hat));
+                float a = max(l1, l2);
+                // The silk between the threads.
+                float film = mix(0.02 + 0.40 * rim, 1.0, solid) * (1.0 + 0.6 * uFrontLayer);
+                vec3 core = vec3(0.0);
+                if (solid > 0.0) {
+                    // Closely wound: hair beside hair, with one long shine down the whole of it.
+                    float hair = thread(lon * a_ * 4.0 + psi, 0.22, px * t * 4.0 * gr.x / ndv);
+                    float h1 = dot(round_, H1), h2 = dot(round_, H2);
+                    float satin = pow(1.0 - h1 * h1, 22.0) * (1.0 - leaving) * smoothstep(-0.2, 0.5, dot(nor, L1)) + 0.8 * pow(1.0 - h2 * h2, 50.0) * ndv;
+                    vec3 dyed = mix(c1, ink(hue + 0.30), smoothstep(0.55, 0.75, 0.5 + 0.5 * sin(SP_TAU * 3.0 * lon)));
+                    core = dyed * (0.75 * lit + (0.9 + 0.8 * hat) * satin * (0.35 + 0.65 * inn)) * (0.45 + 0.75 * hair);
+                }
+                c += (core * solid + ink(hue + 0.10 + 0.2 * rim) * (0.30 * rim + 0.25 * run) * film) * (1.0 - a);
+                a = clamp(max(a * (0.78 + 0.2 * uShadow), film), 0.0, 1.0);
+                // The outer winding keeps the light; those inside it stand in its shade, the more so the fuller it is wound.
+                c *= n == 0 ? 1.0 + 0.35 * held : mix(1.0, 0.62 - 0.10 * fn, held);
+                float near_ = smoothstep(0.15, 0.7, t) * show * exp(-0.10 * t);
+                col += through * c * near_;
+                through *= 1.0 - a * near_;
+            }
         }
+        was0 = d0; was1 = d1; was2 = d2;
         last = max(go, 0.010 + 0.007 * t);
         t += last;
     }
@@ -283,7 +327,7 @@ void main() {
     vec3 s = growBackdrop(rd, 0.3);
     vec2 g = s.xy / (1.25 + s.z);
     vec3 back = ink(0.60) * 0.035;
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 4 && through > 0.02; i++) {
         float fi = float(i);
         vec2 q = g - vec2(cos(1.57 * fi + 0.6 + 0.11 * gT), sin(1.57 * fi + 0.6 + 0.11 * gT)) * (0.75 + 0.35 * mod(fi, 2.0) + 0.10 * sin(0.3 * gT + fi));
         float d = length(q), many = 44.0 + 12.0 * fi, ang = atan(q.y, q.x) / SP_TAU * many;

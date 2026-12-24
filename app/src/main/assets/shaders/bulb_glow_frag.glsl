@@ -73,15 +73,18 @@ float gStir;     // Warp and Turbulence
 float gSize;
 float gGens;     // generations born so far
 float gNear;     // the nearest filament
-float gBandOf[BG_GENS];
-vec3 gInkOf[BG_GENS];
-vec3 gInk2Of[BG_GENS];
+// Of each generation: its light in the first ring and in the second, and w how wide its threads are.
+vec4 gLit[BG_GENS];
+vec3 gLit2[BG_GENS];
 vec3 gInk[12];
 
 vec3 bgInk(float t) {
-    t = fract(t) * 12.0;
-    int i = int(t);
-    return mix(gInk[i % 12], gInk[(i + 1) % 12], t - float(i));
+    // Fixed reads and weights, no computed index: that is much quicker to compile.
+    vec3 x = vec3(0.0, 4.0, 8.0) - fract(t) * 12.0;
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x.x + k), 0.0), b = max(1.0 - abs(x.y + k), 0.0), c = max(1.0 - abs(x.z + k), 0.0);
+    a.x += max(-x.z - 3.0, 0.0);
+    return mat4x3(gInk[0], gInk[1], gInk[2], gInk[3]) * a + mat4x3(gInk[4], gInk[5], gInk[6], gInk[7]) * b + mat4x3(gInk[8], gInk[9], gInk[10], gInk[11]) * c;
 }
 
 mat2 bgRot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
@@ -124,30 +127,33 @@ vec4 bgLight(vec3 p, float w) {
     gNear = 1e3;
     float stay = 0.0;
     float thin = 1.0;
-    for (int i = 0; i < BG_GENS; i++) {
-        float l = sqrt(m);
-        float born = clamp(gGens - float(i), 0.0, 1.0);
-        if (born <= 0.0) break;
-        float d = length(vec2(abs(l - gR) - gSplit, dot(z, gPlane))) / dr;
-        float ww = w * (0.35 + 0.65 * born);
-        float g = ww * ww / (ww * ww + d * d) * min(dr * dr * thin, 1.0);
-        sum += gInkOf[i] * (gBandOf[i] * born) * g * sqrt(g) / ww;
-        gNear = min(gNear, d);
-        if (gSecond > 0.01) {
-            d = length(vec2(l - 0.86 * gR, dot(z, gPlane2))) / dr;
-            g = ww * ww / (ww * ww + d * d) * min(dr * dr * thin, 1.0);
-            sum += gInk2Of[i] * (gBandOf[i] * born * gSecond) * g * sqrt(g) / ww;
-            gNear = min(gNear, d);
-        }
-        thin *= 0.42;
-        dr *= 2.0 * l;
-        z = vec4(z.x * z.x - dot(z.yzw, z.yzw), 2.0 * z.x * z.yzw);
-        z.xyz = gTurn * z.xyz;
-        z += gC;
-        m = dot(z, z);
-        stay += exp(-1.5 * m);
-        if (m > 16.0) break;
+    bool on = true;
+    float l, d, ww, g;
+    // Generation after generation, written out one by one: an array read by a counted index is dear.
+#define BG_ONE(i) \
+    if (on && gGens > float(i)) { \
+        l = sqrt(m); \
+        ww = w * gLit[i].w; \
+        d = length(vec2(abs(l - gR) - gSplit, dot(z, gPlane))) / dr; \
+        g = ww * ww / (ww * ww + d * d) * min(dr * dr * thin, 1.0); \
+        sum += gLit[i].rgb * (g * sqrt(g) / ww); \
+        gNear = min(gNear, d); \
+        if (gSecond > 0.01) { \
+            d = length(vec2(l - 0.86 * gR, dot(z, gPlane2))) / dr; \
+            g = ww * ww / (ww * ww + d * d) * min(dr * dr * thin, 1.0); \
+            sum += gLit2[i] * (g * sqrt(g) / ww); \
+            gNear = min(gNear, d); \
+        } \
+        thin *= 0.42; \
+        dr *= 2.0 * l; \
+        z = vec4(z.x * z.x - dot(z.yzw, z.yzw), 2.0 * z.x * z.yzw); \
+        z.xyz = gTurn * z.xyz; \
+        z += gC; \
+        m = dot(z, z); \
+        stay += exp(-1.5 * m); \
+        on = m <= 16.0; \
     }
+    BG_ONE(0) BG_ONE(1) BG_ONE(2) BG_ONE(3) BG_ONE(4) BG_ONE(5) BG_ONE(6) BG_ONE(7) BG_ONE(8)
     gNear *= back * gSize / (1.0 + 3.0 * gStir);
     return vec4(sum / back, stay / back);
 }
@@ -202,10 +208,10 @@ void main() {
     }
     for (int i = 0; i < BG_GENS; i++) {
         float f = float(i);
-        gInkOf[i] = bgInk(0.055 * f + 0.03 * SND_NOTE_TIME + shadeEscape(f / 9.0));
-        gInk2Of[i] = bgInk(0.36 + 0.05 * f);
-        float pulse = f - mix(8.0, -0.5, kick);
-        gBandOf[i] = 0.55 + 0.7 * sndSpectrum(0.10 + 0.085 * f) + 1.5 * k0 * kick * exp(-pulse * pulse) + 0.4 * hat * smoothstep(3.0, 6.0, f);
+        float pulse = f - mix(8.0, -0.5, kick), born = clamp(gGens - f, 0.0, 1.0);
+        float band = born * (0.55 + 0.7 * sndSpectrum(0.10 + 0.085 * f) + 1.5 * k0 * kick * exp(-pulse * pulse) + 0.4 * hat * smoothstep(3.0, 6.0, f));
+        gLit[i] = vec4(bgInk(0.055 * f + 0.03 * SND_NOTE_TIME + shadeEscape(f / 9.0)) * band, 0.35 + 0.65 * born);
+        gLit2[i] = bgInk(0.36 + 0.05 * f) * band * gSecond;
     }
 
     float focal = uCamFocal * 0.85;

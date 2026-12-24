@@ -1,4 +1,5 @@
 #version 300 es
+#define VIEW_OWNS_SHAPE
 precision highp float;
 precision highp sampler2D;
 
@@ -10,446 +11,446 @@ out vec4 fragColor;
 //#include lib_camera
 //#include lib_palette
 //#include lib_scene_grade
-//#include lib_sdf3
-//#include lib_shell
+//#include lib_neon
 
-// Jelly Abyss: a slow drift through deep water past bioluminescent jellyfish,
-// with marine snow and light shafts from the surface far above.
+// Jelly Abyss: lanterns of glass, spun as fine as radiolaria, drift in deep water. Each is a sphere of hexagonal openwork
+// with a smaller sphere in it, and a smaller one in that, held together by long glass spines that stand far out into the
+// dark. We are inside such a lantern ourselves: its walls are the far edge of the sea.
 //
-// Each jelly is an SDF: a hollow ellipsoid bell cut open underneath, six
-// trailing tentacles (one tentacle folded into six angular sectors) and a
-// frilled oral arm. They are domain-repeated in a JA_CELL grid, one per cell,
-// some cells empty, so new ones keep drifting into view. The march glows as
-// it goes: emission near the bells and tentacles is integrated along the ray,
-// so thin tentacles still read at distance where no step lands on them.
-//
-// The camera is the shared rig (camFly). The cells of the corridor the rig's
-// paths live in (|x| < 5 and |y| < 5: glide, spiral and orbit all stay inside
-// it, orbit's 5.4 radius reaches only into a live cell's empty margin) hold no
-// jelly, and every jelly stays JA_MARGIN inside its own cell, so the camera
-// is never inside one. Each cell's distance is clamped to the cell boundary
-// plus that margin, which keeps the repeated field a true lower bound. The
-// cell hash repeats every 32 cells (256 units) along z, which divides the
-// rig's 8192 travel wrap, and the march runs with z rebased into that tile.
+// Fractal family: Goldberg polyhedra, one in another. All directions are folded by the mirrors of the icosahedron onto one
+// small triangle, and that is paved with hexagons; in every hexagon lies a net three times as fine, and in that one more.
+// At the drop the same symmetry is used at the next size up: every spine bears a lantern, whose spines bear lights.
 //
 // ---- audio ------------------------------------------------------------------
 //
-// Each sound moves a DIFFERENT property:
+//   bass       the shells breathe, one out as the next goes in, and the light in the heart swells
+//   kick       a sphere of light leaves the heart, passes out through shell after shell and away into the water
+//   snare      the knots of the net flash
+//   hats       the tips of the spines
+//   notes      groups of pores, twelve ways alike round the sphere, fill with a film of light
+//   mids       turn the shells against each other
+//   treble     the finest net inside the pores
+//   pitch      where the lamp stands
+//   beat       other points of light flash in the water at each
+//   build      each bar one more shell grows inside, and we sink in through the outer net
+//   drop       it opens: twelve lanterns ride out on the twelve spines of the first, buds that open into petals, and a
+//              stream of others passes close by; other colours
 //
-//   kick (SND_KICK_ENV)         the bells contract (squash and stretch) and the
-//                          jellies jet upward on a 0-1-0 bump as it falls
-//   snare (SND_SNARE_ENV)        a bioluminescent pulse runs down every tentacle
-//   hats (SND_HAT_ENV)         marine-snow flakes sparkle
-//   onset (SND_ONSET_ENV)        jellies change colour one at a time: each onset
-//                          (floor(SND_HIT_TIME)) recolours about one in JA_RECOLOUR,
-//                          cross-fading over the envelope with a brief glow
-//   low bands (vec4(sndLevel(SND_SUB_ATT), sndSpectrum(0.23), sndShaped(SND_LOW), sndSpectrum(0.57)))   tentacle sway: the current drags them further
-//   high bands (vec4(sndLevel(SND_MID_HIGH_ATT), sndSpectrum(0.80), sndLevel(SND_TREBLE_ATT), sndLevel(SND_FLUX)))  the glow of the radial canals inside each bell
-//   drop (SND_HELD_SURGE)       the whole swarm lights up, the snow turns into a
-//                          glowing swarm, and the palette swaps for its length
-//   pitch change (SND_HELD_NOTE_CHANGE) and the key hue: a hue drift
-//   section (SND_CUT_COUNT) the depth zone: sunlit, twilight, midnight,
-//                          abyss; water, fog, shafts and jelly hues follow,
-//                          eased over the section envelope
+// Morph rounds the pores from hexagons to rings, Warp drives the currents, Turbulence tumbles the lanterns, Spawn adds
+// lanterns far off, Fractal brings out the nets within nets, Front layer thickens the glass, Back layer lights the water.
+// Knobs: PULSE how the shells breathe and flash; TEXTURE open rings to nets in nets; FLOW drift and turning; TONE the hues;
+// BUILD hair-thin glass to heavy tracery; SPACE from afar to close.
 //
-// Overall level follows (0.5 * (SND_BASS_PRESENCE + SND_MID_PRESENCE)) only.
-//
-// ---- knobs ------------------------------------------------------------------
-//
-// Flame's, Opal's and Hollow's roles, each read as its offset from 0.5 so off
-// is the tuned look: k0 PULSE the emission, k1 TEXTURE the tentacles' width
-// (an exact radius scale), k2 FLOW added to the current's sway (+-0.1, inside
-// what the 0.6 step covers), k3 TONE the palette position and how far the
-// tentacles trail (a high melody draws them out long, a low one curls them up
-// short under the bell; at their longest the tips stay inside the cell),
-// k4 BUILD the glow
-// integrated along the ray, k5 SPACE the reach (far plane and fog).
-//
-// ---- shape inputs (lib_shell) ----------------------------------------------
-//
-// Every tunable of the swarm is a normalized input, mapped to its range in one
-// place (the top of main) and read from globals. 0.5 is the look as tuned: the
-// knobs rest there exactly while Note & key is off. Only knobs drive them here:
-// this style leaves Morph, Warp and Turbulence to view(), which already bends
-// its picture with them. Music reaches these only through the knobs (the
-// reaction matrix); none reads the sound.
-//
-//   input       driver           lo .. rest .. hi
-//   gTentW      k1 TEXTURE       the tentacles' radius 0.5 .. 1 .. 1.5
-//   sTentN      k1 TEXTURE       tentacles round the bell 4 .. 6 .. 8 (whole, so the sectors close)
-//   sSway       k2 FLOW          added to the current's sway -0.1 .. 0 .. 0.1
-//   gTentL      k3 TONE          the tentacles' length 0.4 .. 1 .. 1.6
-//   sOral       k3 TONE          the oral arm, of a tentacle's length 0.4 .. 0.55 .. 0.8
-//   sBell       k4 BUILD         the bell's size 0.8 .. 1 .. 1.15 (its crown stays JA_MARGIN inside the cell)
-//   sEmpty      k5 SPACE         the share of empty cells 0.15 .. 0.3 .. 0.55
-//   reach       k5 SPACE         far plane and fog 0.8 .. 1 .. 1.2
-//
-// The cell (10 by 10 by 8) stays a constant: 32 of it along z are the 256 the
-// eye is rebased by. The swarm goes through its shell wrapper, so the shell's
-// spawn, fractal, front and back hooks reach it.
+// Cost: nothing is marched: spheres and spines are met exactly, and sorted. Own code.
 
-/** Compile-time ceiling. uSteps is the runtime budget. */
-#define JA_MAX_STEPS 96
-#define JA_FAR 48.0
 #define JA_TAU 6.2831853
-#define JA_CELL vec3(10.0, 10.0, 8.0)
-/** Every jelly stays at least this far inside its own cell. */
-#define JA_MARGIN 0.5
-/** About one jelly in this many takes a new colour per onset. */
-#define JA_RECOLOUR 7.0
-/** 2pi / 256: the z wavenumber unit that keeps the light shafts periodic over the rebased tile. */
-#define JA_KZ 0.02454369
+#define JA_HITS 16
+#define JA_LANTERNS 25
+#define JA_VAST 5
 
-float gContract;
-float gJet;
-float gSway;
-float gZoneHue;
-float gOnsetProg;
-/** k1 TEXTURE: the tentacles' radius scale, 0.5..1.5 (1 at rest). */
-float gTentW = 1.0;
-/** k3 TONE: the tentacles' length scale (1 at rest). */
-float gTentL = 1.0;
-/** Shape inputs (see the header). */
-float sTentN;
-float sOral;
-float sBell;
-float sEmpty;
+const vec3 JA_M = vec3(-0.5, -0.8090170, 0.3090170);      // with x = 0 and y = 0 the mirrors of the icosahedron
+const vec3 JA_F3 = vec3(0.0, 0.3568221, 0.9341724);       // where three meet: the middle of the triangle
+const vec3 JA_F5 = vec3(0.5257311, 0.0, 0.8506508);       // where five meet: its corner
 
-// What map() last found: the live cell's jelly, in jelly-local units.
-float gAlive;
-float gSeed;
-float gLen;
-vec3 gQ;
-float gDB;
-float gDT;
+vec3 gInk[12];
+float gT;
+float gTone;
+float gOther;
+float gAccent;
+float gPx;
+float gAwake;
+float gRound;
+float gFat;
+float gNet;
+float gSnare;
+float gTreb;
+float gFront;
+float gRingOn;
+int gNets;
+vec3 gLamp;
 
-/** iq's ellipsoid bound; not exact, so its caller scales the step down. */
-float sdEllipsoid(vec3 p, vec3 r) {
-    float k0 = length(p / r);
-    float k1 = length(p / (r * r));
-    return k0 * (k0 - 1.0) / max(k1, 1e-4);
+vec4 gHit[JA_HITS];
+float gAt[JA_HITS];
+int gHits;
+
+vec3 ink(float t) {
+    // Fixed reads and weights, no computed index: that is much quicker to compile.
+    vec3 x = vec3(0.0, 4.0, 8.0) - fract(t) * 12.0;
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x.x + k), 0.0), b = max(1.0 - abs(x.y + k), 0.0), c = max(1.0 - abs(x.z + k), 0.0);
+    a.x += max(-x.z - 3.0, 0.0);
+    return mat4x3(gInk[0], gInk[1], gInk[2], gInk[3]) * a + mat4x3(gInk[4], gInk[5], gInk[6], gInk[7]) * b + mat4x3(gInk[8], gInk[9], gInk[10], gInk[11]) * c;
 }
 
-/** Bell and tentacles of one jelly at local q (bell centre at the origin, opening down). */
-void jellyParts(vec3 q, float seed) {
-    float idle = 0.12 * (0.5 + 0.5 * sin(uTime * 1.1 + seed * JA_TAU));
-    float c = gContract + idle;
-    vec3 r = vec3(0.95 * (1.0 - 0.28 * c), 0.72 * (1.0 + 0.3 * c), 0.95 * (1.0 - 0.28 * c)) * sBell;
-    float e = sdEllipsoid(q, r);
-    // The scalloped margin: the cut edge rises and falls around the rim.
-    float cut = -(q.y + 0.08 + 0.05 * sin(q.x * 9.0 + uTime) * sin(q.z * 9.0));
-    gDB = max(abs(e) - 0.045, cut);
-
-    float len = 2.6 * (0.85 + 0.3 * fract(seed * 7.7)) * gTentL;
-    gLen = len;
-    float s = clamp(-q.y / len, 0.0, 1.0);
-    // The current drags the whole skirt one way, more toward the tips. Applied
-    // before the sector fold so a swaying tentacle never crosses a sector edge.
-    float ph = uTime * 0.9 + uFlowPhase * 0.6 + seed * JA_TAU;
-    vec2 sw = gSway * s * s * vec2(sin(q.y * 1.4 + ph), 0.6 * cos(q.y * 1.1 + ph * 0.8));
-    vec3 qt = vec3(q.x - sw.x, q.y, q.z - sw.y);
-
-    float sector = JA_TAU / sTentN;
-    float k = floor(atan(qt.z, qt.x + 1e-7) / sector + 0.5);
-    vec2 xz = rot2(k * sector) * qt.xz;
-    float wig = 0.05 * sin(q.y * 5.0 + k * 2.0 + uTime * 2.0) * s;
-    vec3 off = vec3(xz.x - 0.55 * r.x * (1.0 - 0.35 * s), q.y - clamp(q.y, -len, 0.0), xz.y - wig);
-    float dT = length(off) - 0.035 * (1.0 - 0.6 * s) * gTentW;
-
-    // The oral arm: shorter, thicker, frilled.
-    float len2 = sOral * len;
-    float s2 = clamp(-q.y / len2, 0.0, 1.0);
-    vec3 off2 = vec3(qt.x, q.y - clamp(q.y, -len2, 0.0), qt.z);
-    float frill = (0.09 + 0.04 * sin(q.y * 14.0 + uTime * 2.0)) * (1.0 - 0.5 * s2);
-    gDT = min(dT, length(off2) - frill);
-}
-
-/**
- * The repeated field. Returns a step-safe distance and leaves the cell's jelly
- * in the g* globals for the glow and the shading.
- */
-float mapField(vec3 p) {
-    vec3 cid = floor(p / JA_CELL + 0.5);
-    vec3 lc = p - cid * JA_CELL;
-    vec3 db = 0.5 * JA_CELL - abs(lc);
-    float dBound = max(min(db.x, min(db.y, db.z)), 0.0) + JA_MARGIN;
-    float h = hashCell(ivec3(int(cid.x), int(cid.y), int(mod(cid.z, 32.0))));
-    gSeed = h;
-    // The rig's corridor holds no jelly, and some other cells are empty so the
-    // swarm never reads as a grid.
-    gAlive = (abs(cid.x) + abs(cid.y) < 0.5 || hash11(h * 3.3 + 0.2) < sEmpty) ? 0.0 : 1.0;
-    if (gAlive < 0.5) {
-        gDB = 1e3;
-        gDT = 1e3;
-        return dBound;
+/** Puts a hit in its place among the others, the nearest first. */
+void put(float t, vec4 c) {
+    if (c.a <= 0.003) return;
+    int i = min(gHits, JA_HITS - 1);
+    if (gHits == JA_HITS && t > gAt[i]) return;
+    for (int k = 0; k < JA_HITS; k++) {
+        if (i == 0 || gAt[i - 1] <= t) break;
+        gAt[i] = gAt[i - 1];
+        gHit[i] = gHit[i - 1];
+        i--;
     }
-    float h1 = hash11(h * 17.0 + 1.0);
-    float h2 = hash11(h * 29.0 + 2.0);
-    float h3 = hash11(h * 41.0 + 3.0);
-    float size = 0.7 + 0.3 * h3;
-    vec3 c = vec3((h1 - 0.5) * 2.4,
-                  1.5 + (h2 - 0.5) * 1.6 + 0.3 * sin(uTime * 0.35 + h * JA_TAU) + gJet * 0.8,
-                  (h3 - 0.5) * 2.4);
-    vec3 q = (lc - c) / size;
-    jellyParts(q, h);
-    gQ = q;
-    gDB *= size;
-    gDT *= size;
-    // The bell bound and the sway's bend both overestimate; 0.6 covers them.
-    return min(min(gDB, gDT) * 0.6, dBound);
+    gAt[i] = t;
+    gHit[i] = c;
+    gHits = min(gHits + 1, JA_HITS);
 }
 
-/** mapField through lib_shell's hooks: exactly mapField(p) at rest, and mapField read once, in a loop the compiler cannot unroll. */
-float mapFieldGrown(vec3 p) {
-    shellStart3(p, SHELL_SPAWN, SHELL_FRACTAL, SHELL_FRONT, SHELL_BACK);
-    float r = 0.0;
-    for (int i = SHELL_FROM; i < SHELL_PASSES(7); i++) {
-        if (shellPass3(i)) r = shellKeep3(i, mapField(shellAt3(i)));
+mat3 turnBy(vec3 a) {
+    vec3 c = cos(a), s = sin(a);
+    return mat3(c.y * c.z, c.y * s.z, -s.y,
+                s.x * s.y * c.z - c.x * s.z, s.x * s.y * s.z + c.x * c.z, s.x * c.y,
+                c.x * s.y * c.z + s.x * s.z, c.x * s.y * s.z - s.x * c.z, c.x * c.y);
+}
+
+/** Folds the direction p onto the one triangle, and takes two more directions with it. */
+void fold(inout vec3 p, inout vec3 a, inout vec3 b) {
+    for (int i = 0; i < 5; i++) {
+        vec2 s = vec2(p.x < 0.0 ? -1.0 : 1.0, p.y < 0.0 ? -1.0 : 1.0);
+        p.xy *= s; a.xy *= s; b.xy *= s;
+        float d = dot(p, JA_M);
+        if (d >= 0.0) break;
+        p -= 2.0 * d * JA_M;
+        a -= 2.0 * dot(a, JA_M) * JA_M;
+        b -= 2.0 * dot(b, JA_M) * JA_M;
     }
-    return r;
 }
 
-/** The swarm as the shell sees it: spawn, fractal, front and back route through here (identity at rest). */
-float map(vec3 p) {
-    return mapFieldGrown(p);
+/** The hexagon g lies in: x, y the ways to its nearest and next side, z a number of its own; side the way to the nearest. */
+vec3 hexes(vec2 g, out vec2 side) {
+    const vec2 s = vec2(1.7320508, 1.0);
+    vec2 a = mod(g, s) - 0.5 * s, b = mod(g + 0.5 * s, s) - 0.5 * s;
+    vec2 a2 = mod(g + 0.5 * s, s) - 0.5 * s;
+    vec2 h = dot(a, a) < dot(a2, a2) ? a : a2;
+    vec2 c = g - h;
+    vec2 q = abs(h);
+    vec3 v = vec3(q.y, dot(q, vec2(0.8660254, 0.5)), abs(dot(q, vec2(0.8660254, -0.5))));
+    float top = max(v.x, max(v.y, v.z)), low = min(v.x, min(v.y, v.z)), mid = v.x + v.y + v.z - top - low;
+    vec2 u = v.y >= top ? vec2(0.8660254, 0.5) : (v.x >= top ? vec2(0.0, 1.0) : vec2(0.8660254, -0.5));
+    side = u * vec2(h.x < 0.0 ? -1.0 : 1.0, h.y < 0.0 ? -1.0 : 1.0);
+    // Round pores: the way to the side bends into the way to a circle.
+    float ring = length(h);
+    float d = mix(0.5 - top, 0.5 - ring * 0.97, gRound);
+    side = normalize(mix(side, h / max(ring, 1.0e-3), gRound));
+    return vec3(d, 0.5 - mid, fract(sin(dot(floor(c * 4.0 + 0.5), vec2(12.98, 78.23))) * 43758.5));
 }
 
-vec3 normalAt(vec3 p, float eps) {
-    vec2 k = vec2(1.0, -1.0);
-    return normalize(k.xyy * map(p + k.xyy * eps) + k.yyx * map(p + k.yyx * eps)
-                   + k.yxy * map(p + k.yxy * eps) + k.xxx * map(p + k.xxx * eps));
+/** Glass: clear in the middle, bright at its rims. n the way it faces. */
+vec4 glass(vec3 n, vec3 rd, vec3 lamp, vec3 dye, vec3 rimDye) {
+    float f = 1.0 - abs(dot(n, rd));
+    vec3 e = reflect(rd, n);
+    float shine = pow(max(dot(e, lamp), 0.0), 26.0);
+    float sheen = smoothstep(0.3, 0.95, 0.5 + 0.5 * sin(4.0 * e.x + 5.0 * e.y));
+    float key = max(dot(n, lamp), 0.0);
+    vec3 c = dye * (0.015 + 0.34 * key * key * key + 0.16 * sheen) + mix(dye, rimDye, 0.6) * f * f * f * 1.25 + (0.25 + 0.75 * dye) * shine * 0.6;
+    return vec4(c, 0.62 + 0.38 * f);
 }
 
-/** This jelly's hue. `fresh` is 1 the instant an onset recoloured it, falling to 0. */
-float jellyHue(float seed, out float fresh) {
-    float n = floor(SND_HIT_TIME) + seed * JA_RECOLOUR;
-    float idx = floor(n / JA_RECOLOUR);
-    // The jellies whose count just wrapped are the ones the last onset took.
-    float justNow = step(mod(n, JA_RECOLOUR), 1.0);
-    float hNew = gZoneHue + 0.6 * fract(idx * 0.618034 + seed * 0.25);
-    float hOld = gZoneHue + 0.6 * fract((idx - 1.0) * 0.618034 + seed * 0.25);
-    fresh = justNow * (1.0 - gOnsetProg);
-    return justNow > 0.5 ? mix(hOld, hNew, gOnsetProg) : hNew;
-}
-
-/** Depth zone z: water colour, and (fog density, shaft strength, jelly hue, snow amount). */
-void zoneParams(float z, out vec3 water, out vec4 prm) {
-    float zi = mod(z, 4.0);
-    if (zi < 0.5) {
-        water = vec3(0.02, 0.10, 0.14);
-        prm = vec4(0.050, 1.0, 0.50, 1.0);
-    } else if (zi < 1.5) {
-        water = vec3(0.015, 0.03, 0.09);
-        prm = vec4(0.042, 0.5, 0.72, 0.8);
-    } else if (zi < 2.5) {
-        water = vec3(0.006, 0.008, 0.03);
-        prm = vec4(0.036, 0.15, 0.92, 0.6);
-    } else {
-        water = vec3(0.003, 0.012, 0.012);
-        prm = vec4(0.030, 0.0, 0.30, 0.45);
+/** One shell, seen at p (a direction from its middle). many: how many hexagons along the triangle's side. */
+vec4 shell(vec3 p, vec3 rd, vec3 lamp, float many, float px, bool front, float near, vec3 dye, vec3 rimDye, float hue, float wave, float seed) {
+    fold(p, rd, lamp);
+    vec3 e1 = normalize(JA_F5 / dot(JA_F5, JA_F3) - JA_F3), e2 = cross(JA_F3, e1);
+    float w = dot(p, JA_F3);
+    vec2 q = vec2(dot(p, e1), dot(p, e2)) / w;
+    float unit = 1.3231 / many;                                  // the side of a triangle of the paving
+    vec2 g = (q - vec2(0.7639, 0.0)) / unit;
+    float slant = max(abs(dot(p, rd)), 0.10);
+    float foot = px / unit / slant * 0.8;
+    vec4 sum = vec4(0.0);
+    vec3 out_ = front ? p : -p;
+    float film = 0.0, scale = 1.0;
+    for (int i = 0; i < 3; i++) {
+        if (i >= gNets) break;
+        float on = i == 0 ? 1.0 : gNet * (i == 1 ? 1.0 : 0.8) * (1.0 - smoothstep(0.12, 0.35, foot * scale));
+        if (on <= 0.01) break;
+        vec2 side;
+        vec3 h = hexes(g * scale, side);
+        // Thicker where three struts meet.
+        float knot = exp(-(h.x + h.y) * 9.0);
+        float fat = (i == 0 ? 0.105 : 0.060) * gFat * (1.0 + 0.9 * knot);
+        float f = foot * scale;
+        float edge = smoothstep(fat + f, max(fat - f, 0.0), h.x) * on * min(1.0, fat / max(f, 1.0e-4));
+        if (i == 0) {
+            float note = sndChroma(floor(h.z * 12.0)) * gAwake;
+            film = note * note * smoothstep(0.0, 0.45, h.x);
+        }
+        float x = clamp(h.x / fat, 0.0, 1.0);
+        vec3 n = normalize(out_ * sqrt(max(1.0 - x * x, 0.03)) - (e1 * side.x + e2 * side.y) * x);
+        vec4 c = glass(n, rd, lamp, i == 0 ? dye : mix(dye, rimDye, 0.35), rimDye);
+        c.rgb *= i == 0 ? 1.0 : 0.55 + 0.7 * gTreb;
+        c.rgb += (rimDye + 0.35) * knot * gSnare * (i == 0 ? 0.6 : 0.2);
+        c.rgb += (dye + 0.10) * wave * (i == 0 ? 0.8 : 0.4);
+        if (i > 0) c *= 0.48;
+        c *= edge;
+        sum += (1.0 - sum.a) * c;
+        scale *= 3.0;
     }
+    // A film of light stands in the pores that sound.
+    float thin = 1.0 - slant;
+    vec3 soap = ink(hue + 0.16 * thin + 0.10 * seed);
+    sum += (1.0 - sum.a) * vec4(soap * (0.50 * film * (0.4 + thin) + 0.03 * thin * thin + 0.12 * wave), 0.25 * film + 0.06 * thin);
+    // What is near the eye is clear, not milky.
+    return sum * near;
 }
 
 void main() {
-    // ---- shape inputs: each normalized input mapped to its range, here only (see the header).
-    gTentW = shellMap(shellKnob(1), 0.5, 1.0, 1.5);
-    sTentN = floor(shellMap(shellKnob(1), 4.0, 6.0, 8.0) + 0.5);
-    float sSway = shellMap(shellKnob(2), -0.1, 0.0, 0.1);
-    gTentL = shellMap(shellKnob(3), 0.4, 1.0, 1.6);
-    sOral = shellMap(shellKnob(3), 0.4, 0.55, 0.8);
-    sBell = shellMap(shellKnob(4), 0.8, 1.0, 1.15);
-    sEmpty = shellMap(shellKnob(5), 0.15, 0.3, 0.55);
-    float reach = shellMap(shellKnob(5), 0.8, 1.0, 1.2);
+    vec2 uv = growBirths2(view());
+    float k0 = clamp(uKnob[0], 0.0, 1.0), k1 = clamp(uKnob[1], 0.0, 1.0), k2 = clamp(uKnob[2], 0.0, 1.0);
+    float k3 = clamp(uKnob[3], 0.0, 1.0), k4 = clamp(uKnob[4], 0.0, 1.0), k5 = clamp(uKnob[5], 0.0, 1.0);
+    gAwake = 1.0 - neonQuiet();
+    float kick = min(neonKick(), 1.0) * gAwake;
+    gSnare = min(sndShaped(clamp(SND_SNARE_ENV, 0.0, 1.0)), 1.0) * gAwake * (0.3 + 1.4 * k0);
+    float hat = min(neonSparkle(), 1.0) * gAwake;
+    float bass = clamp(sndLevel(SND_BASS_ATT), 0.0, 1.2);
+    float mids = clamp(sndLevel(SND_MID_ATT), 0.0, 1.2);
+    gTreb = clamp(sndLevel(SND_TREBLE_ATT), 0.0, 1.2);
+    float into = clamp(SND_BAR_PHASE, 0.0, 1.0);
+    into = mix(into, smoothstep(0.0, 1.0, into), 0.6);
+    float bars = SND_BAR_COUNT + into;
+    float climb = min(SND_CLIMB, 5.0);
+    float drop = SND_IN_DROP;
+    float sect = SND_SECTION_GLIDE;
+    float pace = 0.3 + 1.4 * k2;
+    float dive = drop * drop * (3.0 - 2.0 * drop);
+    gT = 0.5 * (uSoundTimeSped.x + uSoundTimeSped.y) * pace;
 
-    vec2 uv = view();
-    float kPulse = clamp(uKnob[0], 0.0, 1.0) - 0.5;
-    float kTone = clamp(uKnob[3], 0.0, 1.0) - 0.5;
-    float kBuild = clamp(uKnob[4], 0.0, 1.0) - 0.5;
-
-    float swell = clamp((0.5 * (SND_BASS_PRESENCE + SND_MID_PRESENCE)), 0.0, 1.5);
-    float kick = clamp(SND_KICK_ENV, 0.0, 1.0);
-    float snare = clamp(SND_SNARE_ENV, 0.0, 1.0);
-    float hats = clamp(SND_HAT_ENV, 0.0, 1.0);
-    float onset = clamp(SND_ONSET_ENV, 0.0, 1.0);
-    float drop = clamp(SND_HELD_SURGE, 0.0, 1.0);
-    float pitch = clamp(SND_HELD_NOTE_CHANGE, 0.0, 1.0);
-    float hiBand = clamp(0.6 * sndLevel(SND_MID_HIGH_ATT) + 0.5 * sndSpectrum(0.80), 0.0, 1.0);
-
-    // Kick: contract at once, jet on the bump as the envelope falls (0 at the
-    // hit and at rest, so the jellies glide up and settle back).
-    gContract = 0.55 * kick;
-    gJet = 4.0 * kick * (1.0 - kick);
-    gSway = 0.15 + 0.25 * clamp(sndShaped(SND_LOW), 0.0, 1.5) / 1.5 + 0.2 * clamp(sndLevel(SND_SUB_ATT), 0.0, 1.0) + sSway;
-    // 0 on the onset's frame (it triggers to 0.4..1), 1 once it has fallen.
-    gOnsetProg = (1.0 - smoothstep(0.05, 0.4, onset));
-
-    // ---- depth zone, eased across a section change ---------------------------
-    float sec = floor(SND_CUT_COUNT);
-    float secBlend = (1.0 - smoothstep(0.15, 0.95, clamp(SND_HELD_HARD_CUT, 0.0, 1.0)));
-    vec3 waterP;
-    vec3 waterC;
-    vec4 prmP;
-    vec4 prmC;
-    zoneParams(sec - 1.0, waterP, prmP);
-    zoneParams(sec, waterC, prmC);
-    vec3 water = mix(waterP, waterC, secBlend);
-    vec4 prm = mix(prmP, prmC, secBlend);
-    float fogD = prm.x / reach;
-
-    // The drop swaps the palette for its length and glides back as it ends.
-    float dropHue = 0.4 * smoothstep(0.0, 0.3, drop);
-    float keyHue = 0.08 * sin(JA_TAU * uKeyHue) * clamp(uKeyStrength, 0.0, 1.0);
-    gZoneHue = prm.z + dropHue + 0.12 * pitch + keyHue + 0.02 * sin(uTime * 0.04) + 0.6 * kTone;
-    water = mix(water, pal(gZoneHue + 0.5) * length(water) * 0.6, 0.3);
-
-    vec3 ro;
-    vec3 rd;
-    camFly(uv, ro, rd);
-    // Exact (power of two) and invisible: every z term tiles with 256.
-    ro.z = mod(ro.z, 256.0);
-    // The grow hooks (lib_shell) open round this eye, in the rebased frame the world is read in.
-    shellSetup3(ro, 3.0, 2.0, false);
-
-    // ---- march, integrating the jellies' glow on the way ---------------------
-    float t = 0.05;
-    float hitT = -1.0;
-    // What map() leaves at the hit, kept so the shading needs no extra map(p) after the normal taps.
-    float hitAlive = 0.0;
-    float hitSeed = 0.0;
-    float hitLen = 0.0;
-    vec3 hitQ = vec3(0.0);
-    float hitDB = 0.0;
-    float hitDT = 0.0;
-    float glowAmt = 0.0;
-    vec2 hueVec = vec2(0.0);
-    for (int i = 0; i < JA_MAX_STEPS; i++) {
-        if (float(i) >= uSteps) break;
-        if (t > JA_FAR * reach) break;
-        float d = map(ro + rd * t);
-        float stepLen = max(d, 0.015 + 0.002 * t);
-        if (gAlive > 0.5) {
-            float fresh;
-            float hue = jellyHue(gSeed, fresh);
-            // Snare: a pulse front runs from the bell to the tips as it falls.
-            float s = clamp(-gQ.y / gLen, 0.0, 1.0);
-            float front = 1.1 * (1.0 - snare) - 0.05;
-            float flash = sqrt(snare) * exp(-(s - front) * (s - front) * 40.0) * step(gQ.y, 0.0);
-            float rb = exp(-gDB * 6.0) * 0.12 * (0.25 + 0.6 * kick + 1.5 * fresh + 1.6 * drop);
-            float rt = exp(-gDT * 30.0) * (0.4 + 4.0 * flash + 1.2 * drop);
-            float e = (rb + rt) * exp(-t * fogD) * min(stepLen, 1.0);
-            glowAmt += e;
-            hueVec += e * vec2(cos(JA_TAU * hue), sin(JA_TAU * hue));
-        }
-        if (d < 0.002 * t + 0.004) {
-            hitT = t;
-            hitAlive = gAlive;
-            hitSeed = gSeed;
-            hitLen = gLen;
-            hitQ = gQ;
-            hitDB = gDB;
-            hitDT = gDT;
-            break;
-        }
-        t += stepLen;
+    for (int i = 0; i < 12; i++) {
+        float t = float(i) / 12.0;
+        vec3 c = 0.5 + 0.5 * cos(JA_TAU * (vec3(0.0, 0.36, 0.64) + t));
+        gInk[i] = neonPal(mix(c, c * c * 1.4, 0.8), t);
     }
-    float tEnd = hitT > 0.0 ? hitT : JA_FAR * reach;
+    gTone = 0.50 * (k3 - 0.5) + 0.006 * bars + 0.03 * sect + 0.41 - 0.27 * dive;     // the glass
+    gOther = -0.13 + 0.33 * dive;                                                    // the water
+    gAccent = 0.43 + 0.32 * dive;                                                    // the light in the heart
+    gRound = clamp(0.35 + 0.45 * sin(0.9 * bars) * 0.6 + 0.6 * neonForm(), 0.0, 1.0);
+    gFat = exp2(2.2 * (k4 - 0.5)) * (1.0 + 0.6 * uFrontLayer);
+    gNet = clamp(2.0 * k1 - 0.15 + 0.6 * uFractal, 0.0, 1.0);
+    gFront = 7.0 * (1.0 - sqrt(kick));
+    gRingOn = smoothstep(0.0, 0.25, kick) * (1.0 - 0.75 * smoothstep(0.55, 1.0, kick)) * (0.4 + 1.2 * k0);
 
-    // Water: lighter looking up toward the surface.
-    vec3 fogCol = water * (0.25 + 0.75 * smoothstep(-0.5, 1.0, rd.y));
-    vec3 col = fogCol;
+    // ---- the eye ----
+    float a = 0.36 * bars * pace + 0.5, lift = 0.35 * sin(0.55 * bars + 0.4);
+    float level_ = 2.0 + 0.62 * sin(1.35 * bars + 1.2);
+    level_ = mix(level_, 1.95 - 0.25 * climb, SND_IN_BUILD);
+    float dist = mix(level_, 2.45 + 0.45 * sin(0.8 * bars), dive) * exp2(-0.9 * (k5 - 0.5)) / mix(1.0, clamp(uSceneView.x, 0.6, 1.0), 0.8);
+    vec3 dir = normalize(vec3(cos(a), lift, sin(a)));
+    vec3 ro = dir * dist;
+    vec3 aim = 0.62 * vec3(sin(0.8 * bars), 0.6 * cos(0.63 * bars), cos(0.8 * bars)) * mix(1.0, 1.6, dive);
+    vec3 fw = normalize(aim - ro);
+    vec3 up0 = normalize(vec3(0.25 * sin(0.5 * bars), 1.0, 0.0));
+    vec3 rt = normalize(cross(up0, fw)), up = cross(fw, rt);
+    float focal = uCamFocal * 0.80 * (1.0 + 0.10 * uCamDolly);
+    vec3 look = uCamBasis * vec3(uv, focal);
+    vec3 rd = normalize(rt * look.x + up * look.y + fw * look.z);
+    gPx = 1.4 / uResolution.y / focal;
+    float high = mix(0.6, clamp(SND_PITCH_HEIGHT, 0.0, 1.0), clamp(SND_PITCH_CONFIDENCE, 0.0, 1.0));
+    gLamp = normalize(-0.5 * fw + 0.7 * rt * sin(0.6 * bars) + up * (0.2 + 1.1 * high));
 
-    if (hitT > 0.0) {
-        vec3 p = ro + rd * hitT;
-        vec3 n = normalAt(p, 0.001 * hitT + 0.002);
-        gAlive = hitAlive;
-        gSeed = hitSeed;
-        gLen = hitLen;
-        gQ = hitQ;
-        gDB = hitDB;
-        gDT = hitDT;
-        float fresh;
-        float hue = jellyHue(gSeed, fresh);
-        float glowMul = 1.0 + 0.6 * kick + 2.0 * fresh + 1.5 * drop;
-        vec3 jc;
-        if (gDB <= gDT) {
-            // The bell: see-through in the middle, bright at grazing and at
-            // the rim, with four radial canals that ride the high bands.
-            float fr = 1.0 - abs(dot(n, -rd));
-            fr *= fr;
-            float ang = atan(gQ.z, gQ.x + 1e-7);
-            float canal = smoothstep(0.55, 1.0, 0.5 + 0.5 * cos(ang * 4.0)) * (1.0 - smoothstep(0.15, 0.75, length(gQ.xz))) * step(0.0, gQ.y);
-            float rim = exp(-max(gQ.y + 0.08, 0.0) * 10.0);
-            jc = fogCol * 0.6 + pal(hue) * (0.12 + 0.9 * fr + 0.6 * canal * (0.4 + 1.2 * hiBand) + 0.7 * rim) * glowMul;
-            jc += vec3(0.8, 0.9, 1.0) * pow(max(dot(reflect(rd, n), vec3(0.0, 1.0, 0.0)), 0.0), 20.0) * 0.25 * prm.y;
+    // ---- the water, and the walls of the lantern we are in ----
+    vec3 q = rd * 2.4 + vec3(0.0, -0.10, 0.06) * gT;
+    float bend = 0.55 + 0.5 * neonFlow();
+    vec3 w1 = q + bend * sin(q.yzx * 1.7 + vec3(0.13, 0.17, 0.11) * gT);
+    vec3 w2 = w1 + 0.6 * bend * sin(w1.zxy * 2.9 - 0.15 * gT);
+    float s1 = sin(w2.x * 2.1 + w2.y * 1.3), s2 = sin(w2.y * 4.3 - w2.z * 3.1 + 2.0 * s1);
+    float vein = pow(1.0 - abs(s1), 5.0), vein2 = pow(1.0 - abs(s2), 7.0);
+    float above = 0.5 + 0.5 * rd.y;
+    float around = atan(rd.z, rd.x);
+    float shaft = (0.5 + 0.5 * sin(9.0 * around + 2.0 * s1 + 0.2 * gT)) * (0.5 + 0.5 * sin(23.0 * around - 0.3 * gT + s1));
+    shaft *= smoothstep(-0.3, 0.9, rd.y);
+    vec3 sea = ink(gTone + gOther), sea2 = ink(gTone + gOther - 0.10);
+    float flash = exp(-0.8 * (6.5 - gFront) * (6.5 - gFront)) * gRingOn;
+    vec3 sky = mix(sea2 * 0.05, sea * 0.17, above) + sea * (0.22 * vein + 0.20 * vein2 * (0.3 + vein) + 0.30 * shaft * (0.4 + 0.6 * high));
+    sky *= 1.0 + 0.9 * uBackLayer;
+
+    gHits = 0;
+    vec3 col = vec3(0.0);
+    // Points of light drift in the water, near and far; at every beat others of them flash.
+    vec3 motes = vec3(0.0);
+    float beat_ = 0.25 * (SND_BEAT_COUNT + clamp(SND_BEAT_PHASE, 0.0, 1.0));
+    for (int i = 0; i < 6; i++) {
+        float L = 1.0 * pow(1.45, float(i)), cell = 0.32 * pow(1.36, float(i));
+        vec3 q3 = (ro + rd * L + vec3(0.05, -0.09, 0.03) * gT + 7.0 * float(i)) / cell, id = floor(q3);
+        vec3 h = fract(sin(vec3(dot(id, vec3(12.9, 78.2, 37.7)), dot(id, vec3(39.3, 11.1, 83.1)), dot(id, vec3(73.1, 52.2, 9.1)))) * 43758.5);
+        vec3 to_ = (id + 0.5 + 0.30 * (h - 0.5) - q3);
+        float deep = dot(to_, rd), px3 = gPx * L / cell;
+        float d2 = max(dot(to_, to_) - deep * deep, 0.0);
+        float size = 0.010 + 0.014 * h.x;
+        float spark = pow(0.5 + 0.5 * cos(JA_TAU * (beat_ + h.y)), 6.0);
+        float s3 = size + px3;
+        motes += ink(gTone + (h.z < 0.6 ? gOther + 0.12 : gAccent)) * (exp(-d2 / (s3 * s3)) * size / s3 * 2.0 + 0.10 * exp(-d2 / (30.0 * size * size)))
+               * smoothstep(0.35, 0.12, abs(deep)) * step(0.45, h.x + 0.2 * uSpawn) * (0.10 + 1.3 * spark * (0.4 + 0.6 * k0)) * exp(-0.08 * L);
+    }
+    float stay = 0.12 + 0.45 * neonChaos();
+    float beat = (bass - 0.4) * k0;
+    // ---- the lanterns: the first, the twelve on its spines, and those that drift far off ----
+    float size0 = mix(1.0, 0.82, dive);
+    mat3 M0 = turnBy(vec3(0.21, 0.27, 0.13) * gT * 0.5 + 0.10 * bars + stay * sin(vec3(0.31, 0.23, 0.27) * gT));
+    int far = (uSteps < 50.0 ? 2 : 4) + int(3.0 * uSpawn + 0.01), nets = uSteps < 50.0 ? 2 : 3;
+    gNets = nets;
+    float glow = 0.0;
+    vec3 lamp0 = gLamp;
+    for (int n = -1 - JA_VAST; n < JA_LANTERNS; n++) {
+        vec3 c;
+        float R, there = 1.0;
+        int shells = 3;
+        float many = 4.0;
+        mat3 M;
+        vec3 P, D, cup = vec3(0.0);
+        bool wall_ = n < 0, vast = n < -1;
+        if (vast) {
+            // Lanterns as big as cathedrals, far down in the dark and all about.
+            float f = float(-2 - n), b = f * 1.2566 + 0.02 * gT;
+            float dip = mod(f, 2.0) < 0.5 ? -0.62 : 0.10;
+            c = 17.0 * normalize(vec3(cos(b), dip, sin(b))); R = 4.6 + 1.6 * sin(2.3 * f + 1.0); shells = 3; many = 3.0;
+        } else if (wall_) {
+            c = vec3(0.0); R = 11.0; shells = 1; many = 5.0;
+        } else if (n == 0) {
+            c = vec3(0.0); R = size0; shells = 4;
+        } else if (n < 13) {
+            if (dive <= 0.0) continue;
+            int k = n - 1, j = k % 6;
+            float s = k < 6 ? 1.0 : -1.0;
+            vec3 v = j == 0 ? vec3(0.5257, 0.0, 0.8507) : (j == 1 ? vec3(-0.5257, 0.0, 0.8507) : (j == 2 ? vec3(0.8507, 0.5257, 0.0)
+                   : (j == 3 ? vec3(0.8507, -0.5257, 0.0) : (j == 4 ? vec3(0.0, 0.8507, 0.5257) : vec3(0.0, 0.8507, -0.5257)))));
+            float lag = smoothstep(0.0, 1.0, clamp(dive * 1.5 - 0.04 * float(k), 0.0, 1.0));
+            c = s * (v * M0) * mix(0.6, 1.72 + 0.10 * sin(0.4 * gT + float(k)), lag);
+            R = (0.60 + 0.10 * sin(2.4 * float(k))) * lag;
+            cup = c / max(length(c), 1.0e-3);
+            many = 3.0;
+            there = smoothstep(0.0, 0.4, lag);
+            if (R < 0.02) continue;
         } else {
-            float s = clamp(-gQ.y / gLen, 0.0, 1.0);
-            float front = 1.1 * (1.0 - snare) - 0.05;
-            float flash = sqrt(snare) * exp(-(s - front) * (s - front) * 40.0);
-            jc = fogCol * 0.5 + pal(hue + 0.06) * (0.35 + 3.0 * flash + 1.2 * drop) * (0.6 + 0.4 * glowMul);
+            int k = n - 13;
+            if (n > 19) {
+                // At the drop a stream of others comes the other way and passes close by.
+                if (dive <= 0.0) break;
+                float f = float(n - 20), b = a - 0.55 * bars * pace + f * 1.2566, y = 0.62 * sin(2.4 * f + 0.7);
+                c = vec3(cos(b) * 2.75, y + (y > 0.0 ? 0.30 : -0.30) + 0.12 * sin(0.5 * gT + f), sin(b) * 2.75);
+                R = 0.42 + 0.12 * sin(2.9 * f);
+                many = 3.0;
+                there = smoothstep(0.25 + 0.08 * f, 0.60 + 0.08 * f, dive);
+                if (f != 1.0) cup = normalize(vec3(0.5 * sin(3.0 * f + 0.2 * gT), y > 0.0 ? 1.0 : -1.0, 0.5 * cos(2.0 * f + 0.2 * gT)));
+            } else {
+            if (k >= far) continue;
+            float f = float(k);
+            float b = f * 1.55 + 0.05 * gT + 0.8;
+            c = vec3(cos(b) * (4.4 + 0.7 * sin(2.0 * f)), 1.7 * sin(1.9 * f + 0.09 * gT), sin(b) * (4.4 + 0.7 * sin(2.0 * f)));
+            R = 0.85 + 0.30 * sin(3.1 * f);
+            many = 3.0;
+            }
         }
-        col = mix(fogCol, jc, exp(-hitT * fogD));
-    }
-
-    // The integrated glow, in the jellies' averaged hue.
-    if (glowAmt > 1e-5 && dot(hueVec, hueVec) > 1e-12) {
-        float gh = atan(hueVec.y, hueVec.x) / JA_TAU;
-        col += pal(gh) * glowAmt * 2.5 * (1.0 + kBuild);
-    }
-
-    // ---- light shafts: a few fixed samples along the ray ---------------------
-    if (prm.y > 0.001) {
-        float sh = 0.0;
-        float tPrev = 0.0;
-        for (int i = 0; i < 6; i++) {
-            float fi = float(i);
-            float ts = 1.0 + fi * fi * 0.9 + fi * 1.5;
-            if (ts > tEnd) break;
-            vec3 p = ro + rd * ts;
-            float u = p.x + p.y * 0.35;
-            float v = p.z - p.y * 0.2;
-            float a = 0.5 + 0.5 * sin(u * 0.9 + 0.6 * sin(v * (9.0 * JA_KZ) + uTime * 0.2));
-            float b = 0.5 + 0.5 * sin(v * (20.0 * JA_KZ) + u * 0.3 + uTime * 0.15);
-            float m = a * b;
-            sh += m * m * m * exp(-ts * fogD) * smoothstep(-6.0, 8.0, p.y) * (ts - tPrev);
-            tPrev = ts;
+        vec3 o = ro - c;
+        float b = dot(o, rd), off2 = dot(o, o) - b * b, reach = R * (wall_ ? 1.0 : 2.1);
+        if (off2 > reach * reach || (b > 0.0 && dot(o, o) > reach * reach)) continue;
+        float seed = fract(float(n + 1) * 0.618);
+        float far_ = max(-b, 0.0);
+        float hue = gTone + 0.10 * (seed - 0.5) * (n > 0 ? 1.0 : 0.0);
+        vec3 dye = ink(hue), rimDye = ink(hue + 0.13), fire = ink(gTone + gAccent);
+        // The light in the heart.
+        if ((!wall_ || vast) && b < 0.0) {
+            float h2 = off2 / (R * R);
+            if (vast) sky += fire * 0.10 * (0.4 + bass) * exp(-5.0 * h2);
+            else col += fire * there * exp(-0.10 * far_) * (0.020 / (0.012 + h2) * exp(-2.0 * h2)) * (0.35 + 0.9 * bass);
         }
-        col += mix(vec3(0.6, 0.85, 1.0), pal(gZoneHue + 0.5), 0.3) * sh * prm.y * 0.035;
-    }
-
-    // ---- marine snow: flake layers every 2 units along z, world-anchored -----
-    float az = abs(rd.z);
-    if (az > 0.08) {
-        float sgn = rd.z >= 0.0 ? 1.0 : -1.0;
-        float base = sgn > 0.0 ? floor(ro.z * 0.5) + 1.0 : ceil(ro.z * 0.5) - 1.0;
-        vec3 snow = vec3(0.0);
-        for (int i = 0; i < 5; i++) {
-            float zp = (base + sgn * float(i)) * 2.0;
-            float ts = (zp - ro.z) / rd.z;
-            if (ts > tEnd) break;
-            vec3 p = ro + rd * ts;
-            vec2 g = (p.xy + vec2(0.0, uTime * 0.12)) * 4.0;
-            vec2 cell = floor(g);
-            float li = mod(zp * 0.5, 128.0);
-            float h = hashCell(ivec3(int(cell.x), int(cell.y), int(li)));
-            vec2 jit = vec2(fract(h * 13.1), fract(h * 71.7)) - 0.5;
-            float dd = length(fract(g) - 0.5 - jit * 0.6);
-            float fade = exp(-ts * fogD * 1.2) * smoothstep(0.3, 1.0, ts);
-            float flake = step(0.55, h) * (1.0 - smoothstep(0.0, 0.07, dd)) * fade;
-            float tw = 0.5 + 0.5 * sin(uTime * 25.0 + h * 90.0);
-            float sparkle = step(0.8, fract(h * 37.0)) * hats * tw;
-            snow += vec3(0.75, 0.85, 0.9) * flake * (0.35 + 1.8 * sparkle) * prm.w;
-            // The drop's swarm: a share of the flakes glows in the palette.
-            float swarm = step(fract(h * 5.3), 0.6 * drop) * (1.0 - smoothstep(0.0, 0.16, dd)) * fade;
-            snow += pal(gZoneHue + 0.2 + 0.3 * fract(h * 3.7)) * swarm * 1.4;
+        float thr0 = there;
+        for (int s = 0; s < 4; s++) {
+            if (s >= shells) break;
+            // One more shell grows inside with every bar of the build.
+            float grown = n == 0 ? clamp(2.6 + climb + 2.0 * dive - float(s), 0.0, 1.0) : 1.0;
+            if (grown <= 0.0) break;
+            float r = R * pow(0.56, float(s)) * (1.0 + (wall_ ? 0.0 : 0.22) * beat * ((s & 1) == 0 ? -0.6 : 1.0)) * mix(0.6, 1.0, grown);
+            if (off2 >= r * r) continue;
+            float half_ = sqrt(r * r - off2);
+            float sg = (s & 1) == 0 ? 1.0 : -1.0;
+            float mine = gT * (0.10 + 0.06 * float(s)) * sg + 1.3 * float(s) + 5.0 * seed;
+            M = n == 0 && s == 0 ? M0 : turnBy(vec3(mine, 0.7 * mine + 0.3 * sg * bars * 0.4, 0.4 * mine + stay * sin(0.3 * gT + float(s))));
+            if (wall_ && !vast) M = turnBy(vec3(0.3, 0.05 * bars, 0.2));
+            D = M * rd;
+            vec3 L = M * lamp0;
+            for (int e = 0; e < 2; e++) {
+                float t = -b + (e == 0 ? -half_ : half_);
+                if (t < 0.02) continue;
+                P = M * (o + rd * t) / r;
+                float fog = (vast ? 0.42 * exp(-0.03 * t) * (0.7 + 0.8 * sndSpectrum(0.1 + 0.15 * float(-2 - n))) : exp(-(wall_ ? 0.10 : 0.13) * t));
+                float gone = length(o + rd * t) - gFront * (n > 0 ? 0.6 : 1.0);
+                float wave = exp(-7.0 * gone * gone) * gRingOn;
+                if (wall_) wave = flash * 1.5;
+                float near = smoothstep(0.03, 0.30, t) * thr0 * grown;
+                // From the outer shell inward the glass goes over into another hue.
+                if (!wall_) { dye = ink(hue - (0.14 - 0.08 * dive) * float(s)); rimDye = ink(hue - (0.14 - 0.08 * dive) * float(s) + 0.12); }
+                float rim = 0.0, lat_ = 0.0;
+                if (dot(cup, cup) > 0.5 && s < 2) {
+                    // These open like buds: five petals round the mouth, the inner shell a little less than the outer.
+                    vec3 pw = (o + rd * t) / r;
+                    vec3 c1 = normalize(cross(cup, vec3(0.31, 0.84, 0.44))), c2 = cross(cup, c1);
+                    float lon = 2.5 * atan(dot(pw, c1), dot(pw, c2)) + 0.6 * float(s) + 0.15 * gT, up_ = dot(pw, cup);
+                    float bud = 0.5 + 0.5 * sin(0.45 * gT + 2.0 * float(n)) + 0.8 * (bass - 0.4) * k0;
+                    // A bud that turns its mouth to us closes: else it would be rings round one bright spot.
+                    float shut = smoothstep(0.62, 0.92, dot(cup, dir));
+                    float edge = mix(-0.25, 0.10, float(s)) - 0.30 * bud + 1.6 * shut + 0.90 * sqrt(abs(cos(lon)) + 0.02);
+                    float steep = 0.90 * 2.5 * 0.5 * abs(sin(lon)) / sqrt(abs(cos(lon)) + 0.02) / max(sqrt(1.0 - up_ * up_), 0.2);
+                    float pr = gPx * t / r;
+                    lat_ = (up_ - edge) / sqrt(1.0 - min(up_ * up_, 0.9) + steep * steep);
+                    rim = smoothstep(0.022 + pr, max(0.022 - pr, 0.0), abs(lat_)) * min(1.0, 0.022 / pr);
+                    near *= smoothstep(0.02 + pr, 0.02 - pr, lat_);
+                    if (near <= 0.0) continue;
+                }
+                vec4 g = shell(P, D, L, max(many - float(s) * (n == 0 ? 1.0 : 1.0), 1.0), gPx * t / r, e == 0, near, dye, rimDye, hue + 0.10 * float(s), wave, seed);
+                if (wall_) { sky += g.rgb * mix(sea, vec3(1.0), 0.15) * 0.55 * fog * 2.2; continue; }
+                // The far side of a shell stands in the water behind it.
+                if (e == 1) g.rgb *= 0.38;
+                // Lit from within: the inner shells are the brighter.
+                g.rgb += g.a * fire * (0.10 + 0.25 * bass) * exp(-3.0 * r / R) * 0.9;
+                g = mix(g, vec4(mix(rimDye, fire, 0.4) * (0.35 + 0.5 * clamp(1.0 - abs(lat_) / 0.022, 0.0, 1.0)), 1.0) * near, rim);
+                put(t, vec4(g.rgb * fog, g.a * (0.35 + 0.65 * fog)));
+            }
         }
-        col += snow * smoothstep(0.08, 0.3, az);
+        if (wall_) continue;
+        // ---- its spines ----
+        mat3 A = n == 0 ? M0 : turnBy(vec3(1.0, 0.7, 0.4) * (gT * 0.10 + 5.0 * seed) + vec3(0.0, 0.12 * bars, stay * sin(0.3 * gT)));
+        vec3 ol = A * o, dl = A * rd, ll = A * lamp0;
+        float long_ = R * (n == 0 ? mix(1.75, 2.2, dive) : (n < 13 ? 0.98 : 1.75)) * (1.0 + 0.15 * beat);
+        for (int j = 0; j < 6; j++) {
+            vec3 v = j == 0 ? vec3(0.5257, 0.0, 0.8507) : (j == 1 ? vec3(-0.5257, 0.0, 0.8507) : (j == 2 ? vec3(0.8507, 0.5257, 0.0)
+                   : (j == 3 ? vec3(0.8507, -0.5257, 0.0) : (j == 4 ? vec3(0.0, 0.8507, 0.5257) : vec3(0.0, 0.8507, -0.5257)))));
+            float cg = dot(dl, v), s2 = max(1.0 - cg * cg, 1.0e-4);
+            float od = dot(ol, dl), ov = dot(ol, v);
+            float t = (cg * ov - od) / s2, l = ov + t * cg;
+            float al = abs(l);
+            if (t < 0.03 || al > long_ * 1.05 || al < 0.16 * R) continue;
+            vec3 x3 = ol + dl * t - v * l;
+            float d = length(x3), px = gPx * t;
+            float y = al / long_;
+            float w = R * 0.030 * gFat * (1.0 - 0.85 * y * y);
+            // Collars on the spine, closer and closer to its tip.
+            float beads = 0.5 + 0.5 * cos(9.0 * log(max(1.06 - y, 0.02)) - 0.4 * gT);
+            beads = pow(beads, 6.0) * smoothstep(0.35, 0.6, y);
+            w *= 1.0 + 1.1 * beads;
+            float on = smoothstep(w + px, max(w - px, 0.0), d) * min(1.0, w / px) * smoothstep(1.0, 0.97, y);
+            float fog = exp(-0.13 * t);
+            vec3 sideV = x3 / max(d, 1.0e-5);
+            vec3 toEye = normalize(cross(v, cross(v, dl)));
+            if (dot(toEye, dl) > 0.0) toEye = -toEye;
+            float x = clamp(d / w, 0.0, 1.0);
+            vec3 nn = normalize(sideV * x + toEye * sqrt(max(1.0 - x * x, 0.0)));
+            vec4 g = glass(nn, dl, ll, dye, rimDye);
+            float gone = al - gFront * (n > 0 ? 0.6 : 1.0);
+            g.rgb += (dye + 0.2) * exp(-7.0 * gone * gone) * gRingOn;
+            float near = smoothstep(0.03, 0.30, t) * there * fog;
+            float tip = exp(-pow((y - 0.99) * long_ / (0.05 * R), 2.0)) * exp(-d * d / (0.0016 * R * R + px * px));
+            put(t, vec4(g.rgb * on * near + (fire + 0.1) * tip * near * (0.25 + 1.3 * hat), g.a * on * near));
+        }
     }
 
-    col *= (0.8 + 0.25 * swell) * (1.0 + 0.5 * kPulse);
-    col *= 0.72 + 0.28 * (1.0 - smoothstep(0.4, 2.2, length(uv)));
-    // Exposure shoulder before grade(): the scene is mostly dark water or sky, and
-    // grade()'s contrast pivots on 0.5, so lift the darks ~2.4x and roll the
-    // highlights off rather than clip them.
-    col = vec3(1.0) - exp(-max(col, 0.0) * 2.4);
-    fragColor = vec4(grade(col), 1.0);
+    vec3 lit = vec3(0.0);
+    float thr = 1.0;
+    for (int i = 0; i < JA_HITS; i++) {
+        if (i >= gHits || thr < 0.01) break;
+        lit += thr * gHit[i].rgb;
+        thr *= 1.0 - clamp(gHit[i].a, 0.0, 1.0);
+    }
+    col = lit + col * (0.35 + 0.65 * thr) + thr * sky + motes * (0.25 + 0.75 * thr) * (0.3 + 0.7 * gAwake);
+    fragColor = vec4(neonFinish(col, 1.2 + 0.3 * dive), 1.0);
 }

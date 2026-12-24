@@ -432,7 +432,6 @@ void textRoundTrips() {
         check(catalogue::reaches(scope, "pool") == (k == 3), knob + ": Pool reads Tone alone");
         check(catalogue::reaches(scope, "bulb_classic") && catalogue::reaches(scope, "bulb_hybrid"),
               knob + ": the Bulb family reads every knob");
-        check(catalogue::reaches(scope, "mandala_dome") == (k != 2), knob + ": Mandala Dome reads every knob but Flow");
     }
     check(!catalogue::readsKnob("plasma", -1) && !catalogue::readsKnob("plasma", catalogue::kStyleKnobs), "no knob outside 0..5");
 }

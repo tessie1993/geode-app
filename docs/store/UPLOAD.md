@@ -40,8 +40,7 @@ passwords**, never paste them in an issue or chat. If the upload key is lost, Pl
 ## 4. The signing environment, its secrets and the variable, then the bundle
 
 The names are the ones `.github/workflows/release.yml` reads (`BEATREALMS_UPLOAD_*` for the
-upload keystore, `PLAY_LICENSE_KEY` for Play Billing signature verification, and optionally
-`PLAY_SERVICE_ACCOUNT_JSON` for draft uploads).
+upload keystore and `PLAY_LICENSE_KEY` for Play Billing signature verification).
 
 The two jobs of `release.yml` that read the upload key run in the **`play-release`**
 environment, check out nothing and run no code from the repository. Put the four secrets in that
@@ -80,11 +79,11 @@ exist as repository secrets, delete them there once the environment has them.)
       The run's summary shows the upload certificate's SHA-256; it must be the one Play Console
       shows under Test and release › App integrity › Upload key certificate.
 
-- [ ] Let GitHub send every merge to Play's internal testing. Once: in Google Cloud turn on the **Google Play
-      Android Developer API** and create a service account without roles and a JSON key for it; in Play Console ›
-      Users and permissions invite its email for this app only, with **View app information** and **Release apps
-      to testing tracks**; save the key file's text as the secret `PLAY_SERVICE_ACCOUNT_JSON` in the
-      `play-release` environment and delete the file. The app's very first bundle has to go in by hand (step 5;
+- [ ] Let GitHub send every merge to Play's internal testing. Once: in Play Console ›
+      Users and permissions invite `play-release@synesthesia123.iam.gserviceaccount.com` for this app only, with
+      **View app information** and **Release apps to testing tracks**. There is no key: Google accepts that account
+      only from this repository's `play-release` environment on `main` or `release` (workload identity pool `github`
+      in the Google Cloud project "geode"). The app's very first bundle has to go in by hand (step 5;
       [Google's rule](https://developers.google.com/android-publisher/edits)).
 
       From then on, a merge to `main` whose checks pass is built, signed and rolled out to the internal testers,

@@ -4,9 +4,10 @@ name: Play upload
 # track, or only looks at what Play has. No other track is possible here. release.yml calls it with the
 # bundle it just signed; by hand, on main, it takes the bundle of an earlier run.
 #
-# It signs in with PLAY_SERVICE_ACCOUNT_JSON, a secret in the play-release environment: the JSON key of a
-# Google service account invited in Play Console › Users and permissions, for this app only, to view
-# app information and release to testing tracks. Those rights are the real limit on what the key can do.
+# It signs in as the Google service account below without a key: Google trusts GitHub's own word that this
+# is the play-release environment of this repository, on main or release (workload identity federation).
+# The account is invited in Play Console › Users and permissions, for this app only, to view app
+# information and release to testing tracks. Those rights are the real limit on what it can do.
 #
 # Like release.yml's sign job, this checks out nothing and runs no script from the repository.
 on:
@@ -39,13 +40,6 @@ on:
       rollout:
         type: string
         required: true
-      skip_without_key:
-        description: "Without PLAY_SERVICE_ACCOUNT_JSON: end with a notice, not an error"
-        type: boolean
-        default: false
-    secrets:
-      PLAY_SERVICE_ACCOUNT_JSON:
-        required: false
 
 permissions: {}
 
@@ -62,8 +56,11 @@ jobs:
     environment: play-release
     permissions:
       actions: read # the signed bundle is an artifact of another run
+      id-token: write # GitHub's word for who this job is, which Google accepts as its login
     env:
       PACKAGE: com.beatrealms3d.app
+      SERVICE_ACCOUNT: play-release@synesthesia123.iam.gserviceaccount.com
+      PROVIDER: //iam.googleapis.com/projects/558431273221/locations/global/workloadIdentityPools/github/providers/geode-app
     steps:
       - name: The run made a signed bundle from main
         if: inputs.action == 'upload' && !inputs.signed_artifact
@@ -94,21 +91,8 @@ jobs:
         env:
           ACTION: ${{ inputs.action }}
           ROLLOUT: ${{ inputs.rollout }}
-          SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          SKIP_WITHOUT_KEY: ${{ inputs.skip_without_key }}
         run: |
           set -euo pipefail
-          if [ -z "$SERVICE_ACCOUNT_JSON" ] && [ "$SKIP_WITHOUT_KEY" = true ]; then
-            echo "::notice::Signed, but not sent to Play: PLAY_SERVICE_ACCOUNT_JSON is not set yet in the play-release environment."
-            echo "- Not sent to Play: PLAY_SERVICE_ACCOUNT_JSON is not set yet." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          [ -n "$SERVICE_ACCOUNT_JSON" ] || { echo "::error::PLAY_SERVICE_ACCOUNT_JSON is not set in the play-release environment."; exit 1; }
-          # Never shows any of the value: it may be a key pasted with a mistake.
-          jq -e '.type == "service_account" and (.client_email | type) == "string" and (.private_key | type) == "string"' \
-            <<< "$SERVICE_ACCOUNT_JSON" > /dev/null 2>&1 \
-            || { echo "::error::PLAY_SERVICE_ACCOUNT_JSON is not the whole text of a service account key file. Paste it again, from the first { to the last }."; exit 1; }
-
           reply=$(mktemp)
           # Prints the reply; on an HTTP error shows the service's message and fails.
           call() {
@@ -121,21 +105,23 @@ jobs:
             cat "$reply"
           }
 
-          umask 077
-          trap 'rm -f "$RUNNER_TEMP/sa.pem"' EXIT
-          email=$(jq -r .client_email <<< "$SERVICE_ACCOUNT_JSON")
-          jq -r .private_key <<< "$SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/sa.pem"
-          b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
-          now=$(date +%s)
-          claims=$(jq -cn --arg iss "$email" --argjson iat "$now" --argjson exp "$((now + 900))" \
-            '{iss:$iss,scope:"https://www.googleapis.com/auth/androidpublisher",aud:"https://oauth2.googleapis.com/token",iat:$iat,exp:$exp}')
-          unsigned="$(printf '{"alg":"RS256","typ":"JWT"}' | b64url).$(printf '%s' "$claims" | b64url)"
-          signature=$(printf '%s' "$unsigned" | openssl dgst -sha256 -sign "$RUNNER_TEMP/sa.pem" | b64url)
-          token=$(printf '%s' "$unsigned.$signature" | call https://oauth2.googleapis.com/token \
-            --data-urlencode grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer \
-            --data-urlencode assertion@- | jq -er .access_token)
+          # GitHub vouches for this job, Google swaps that for a short login as the service account.
+          identity=$(call -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" --get "$ACTIONS_ID_TOKEN_REQUEST_URL" \
+            --data-urlencode "audience=https:$PROVIDER" | jq -er .value)
+          echo "::add-mask::$identity"
+          federated=$(jq -cn --arg audience "$PROVIDER" --arg token "$identity" \
+            '{grantType:"urn:ietf:params:oauth:grant-type:token-exchange",audience:$audience,
+              scope:"https://www.googleapis.com/auth/cloud-platform",
+              requestedTokenType:"urn:ietf:params:oauth:token-type:access_token",
+              subjectTokenType:"urn:ietf:params:oauth:token-type:jwt",subjectToken:$token}' \
+            | call -H 'Content-Type: application/json' --data @- https://sts.googleapis.com/v1/token | jq -er .access_token)
+          echo "::add-mask::$federated"
+          token=$(call -H "Authorization: Bearer $federated" -H 'Content-Type: application/json' \
+            --data '{"scope":["https://www.googleapis.com/auth/androidpublisher"],"lifetime":"1800s"}' \
+            "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/$SERVICE_ACCOUNT:generateAccessToken" \
+            | jq -er .accessToken)
           echo "::add-mask::$token"
-          echo "Google accepted the key."
+          echo "Google accepted the login."
 
           api="https://androidpublisher.googleapis.com/androidpublisher/v3/applications/$PACKAGE"
           upload="https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications/$PACKAGE"

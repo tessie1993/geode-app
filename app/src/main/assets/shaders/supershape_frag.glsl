@@ -32,19 +32,19 @@ out vec4 fragColor;
 // The knobs: 0 PULSE how strongly the drums and bass work the body; 1 TEXTURE the ribs and pores of the shell; 2 FLOW the
 // speed; 3 TONE the hues; 4 BUILD which body it is; 5 SPACE from near before us to far off, small in its hall.
 //
-// Cost: one march, three bodies a step, the smaller only where they can be near; a miss goes on for thirty steps in the hall. Own code; the formula is Gielis' of 2003.
+// Cost: one march, three bodies a step, the smaller only where they can be near; a miss goes on for some steps more in the hall. Own code; the formula is Gielis' of 2003.
 
 #define SU_TAU 6.2831853
 #define SU_INKS 12
-#define SU_STEPS 76
-#define SU_FAR 30          // steps in the hall behind
+#define SU_STEPS 46
+#define SU_FAR 16          // steps in the hall behind
 #define SU_LEVELS 3
 
 vec3 gInk[SU_INKS + 1];
 vec4 gNum[SU_LEVELS];      // spines round, spines up, sharpness (as a power), fullness
 float gLean[SU_LEVELS];    // whether a spine or a valley lies on the girdle
 vec4 gSpin[SU_LEVELS];     // cosine and sine of the turn on the tip, and the rocking
-float gSize, gPore, gRock, gPx, gRoom, gTurnC, gTurnS, gFoot;
+float gSize, gPore, gRock, gPx, gRoom, gTurnC, gTurnS, gFoot, gReach, gRough;  // gRough: 1 on the way, where a ball will do for a body; 0 for the looks at the surface
 int gDeep;                 // how many generations are looked at
 vec3 gAxis;
 
@@ -59,31 +59,50 @@ vec3 ink(float t) {
 
 /** The superformula at angle a, 1 at the spines, less between them; and how steeply it goes there. */
 vec2 outline(float a, float m, float n, float full) {
-    float x = 0.25 * m * a, c = abs(cos(x)) + 1.0e-3, s = abs(sin(x)) + 1.0e-3;
-    float pc = pow(c, n), ps = pow(s, n), all = pc + ps;
-    float r = pow(all * exp2(0.5 * n - 1.0), -1.0 / full);
-    return vec2(r, 0.25 * m * n / full * (pc * s / c - ps * c / s) / all);
+    // From the square of the cosine, so that there is one cosine in it, and both powers at once.
+    float cc = 0.5 + 0.49999 * cos(0.5 * m * a), ss = 1.0 - cc;
+    vec2 both = exp2(0.5 * n * log2(vec2(cc, ss)));
+    float all = both.x + both.y, t = sqrt(ss / cc);
+    return vec2(exp2(-(log2(all) + 0.5 * n - 1.0) / full), 0.25 * m * n / full * (both.x * t - both.y / t) / all);
+}
+
+/** The angle of (x, y) without its sign, 0 to half a turn, by a short series; y is not below 0. */
+float angle(float y, float x) {
+    float ax = abs(x), a = min(ax, y) / max(max(ax, y), 1.0e-6), s = a * a;
+    float r = ((-0.0464965 * s + 0.1593142) * s - 0.3276228) * s * a + a;
+    r = y > ax ? 1.5707963 - r : r;
+    return x < 0.0 ? 3.1415927 - r : r;
 }
 
 /** How far to the bodies, from a place in their own space. */
 float body(vec3 p) {
     float d = 1.0e3, size = 1.0, which = 0.0;
     gFar = length(p);
+    // All of it keeps within this much of the heart.
+    if (gRough > 0.5 && gFar > gReach + 0.12) return gFar - gReach;
     for (int i = 0; i < SU_LEVELS; i++) {
         vec4 num = gNum[i];
-        float rho = length(p.xy) + 1.0e-5, th = abs(atan(p.y, p.x + 1.0e-6));
+        float rho = length(p.xy) + 1.0e-5, th = angle(abs(p.y), p.x);
         vec2 one = outline(th, num.x, num.z, num.w);
-        float flat_ = rho / one.x, ph = abs(atan(p.z, flat_)), q = length(vec2(flat_, p.z));
-        vec2 two = outline(ph + gLean[i] * SU_TAU * 0.5 / num.y, num.y, num.z, num.w);
-        float co = flat_ / max(q, 1.0e-4), up = one.x * two.x, lean2 = two.y * two.x / max(q, 0.2);
-        float steep = sqrt((co * co / (one.x * one.x)) * (1.0 + one.y * one.y) + 1.0 - co * co) * sqrt(1.0 + lean2 * lean2);
-        // Ribs and pores, that follow the spines.
-        // Round cells with sharp creases between them, and on every cell a finer net of the same.
-        float px = 1.5 * num.x * th, py = 2.0 * num.y * ph;
-        float grain = abs(sin(px)) + abs(sin(py)) + abs(sin(px + py)) - 1.35;
-        float rib = abs(sin(4.0 * px + py)) + abs(sin(4.0 * py - px)) - 1.2;
-        float relief = (0.80 * grain + 0.45 * rib * smoothstep(1.0, 3.0, size / gFoot * 0.02)) * smoothstep(0.02, 0.2, co) * gPore;
-        float e = (q - two.x - 0.030 * relief) / steep * size;
+        float flat_ = rho / one.x, ph = angle(abs(p.z), flat_), q = length(vec2(flat_, p.z));
+        float e, up = 0.0, relief = 0.0, off = length(p) - 1.06;
+        if (gRough > 0.5 && off > 0.22) {
+            e = off * size;                                       // clear of this body: its ball is all one need know
+        } else {
+            vec2 two = outline(ph + gLean[i] * SU_TAU * 0.5 / num.y, num.y, num.z, num.w);
+            float co = flat_ / max(q, 1.0e-4), lean2 = two.y * two.x / max(q, 0.2);
+            float steep = sqrt((co * co / (one.x * one.x)) * (1.0 + one.y * one.y) + 1.0 - co * co) * sqrt(1.0 + lean2 * lean2);
+            up = one.x * two.x;
+            e = q - two.x;
+            if (gRough < 0.5 || e < 0.10 * steep) {
+                // Round cells with sharp creases between them, and on every cell a finer net of the same, that follow the spines.
+                float px = 1.5 * num.x * th, py = 2.0 * num.y * ph, net = smoothstep(1.0, 3.0, size / gFoot * 0.02);
+                float grain = abs(sin(px)) + abs(sin(py)) + abs(sin(px + py)) - 1.35;
+                float rib = net > 0.0 ? abs(sin(4.0 * px + py)) + abs(sin(4.0 * py - px)) - 1.2 : 0.0;
+                relief = (0.80 * grain + 0.45 * rib * net) * smoothstep(0.02, 0.2, co) * gPore;
+            }
+            e = (e - 0.030 * relief) / steep * size;
+        }
         // Grown together at the foot.
         float k = 0.10 * size, h = max(k - abs(e - d), 0.0) / k;
         if (e < d) { gGen = float(i); gUp = up; gGrain = relief; gWhich = which; }
@@ -99,15 +118,18 @@ float body(vec3 p) {
         vec2 ct = vec2(cos(th1), sin(th1)), cp = vec2(cos(ph1), sin(ph1));
         vec3 a = vec3(p.x * ct.x + p.y * ct.y, p.y * ct.x - p.x * ct.y, p.z);
         a = vec3(a.x * cp.x + a.z * cp.y, a.y, a.z * cp.x - a.x * cp.y);
-        a.yz += gRock * a.x * sin(gSpin[i].zw + vec2(2.0, 1.0) * which) * 0.12;
+        if (gRock > 0.0) a.yz += gRock * a.x * sin(gSpin[i].zw + vec2(2.0, 1.0) * which) * 0.12;
         // No larger than there is room for between its neighbours; at the pole itself there is one alone.
         float s = max(min(gSize * (0.55 + 0.45 * cp.x), 4.2 * cp.x / num.x), 0.5 * gSize * smoothstep(0.14, 0.0, cp.x));
         a.x -= 0.90 + 0.35 * s;
         p = vec3(a.y, a.z, a.x) / s;
         p.xy = vec2(p.x * gSpin[i].x - p.y * gSpin[i].y, p.y * gSpin[i].x + p.x * gSpin[i].y);
         size *= s;
-        // The whole small body keeps within one and a half of itself; farther off that is all one need know.
-        if ((length(p) - 1.6) * size > max(d, 0.03 * size)) break;
+        // The whole small body keeps within so much of itself; farther off it cannot be the nearest.
+        float clear_ = length(p) - (i + 2 >= gDeep ? 1.15 : gReach);
+        if (clear_ * size > max(d, 0.03 * size)) break;
+        // And while we are well clear of it, its ball will do.
+        if (gRough > 0.5 && clear_ > 0.30) { d = min(d, clear_ * size); break; }
     }
     return d;
 }
@@ -166,18 +188,21 @@ void main() {
         float full = dot(is, vec4(1.9, 1.7, 2.6, mix(7.0, 2.2, great))) * (1.0 + 0.55 * bass * pulse) / (1.0 + 0.10 * climb * (1.0 - is.w));
         // On the drop as many as there is room for, so that the rosettes mesh, with one more in the middle of each.
         vec4 hall = i == 0 ? vec4(10.0, 8.0, 4.0, 2.3) : i == 1 ? vec4(8.0, 4.0, 3.8, 2.2) : vec4(8.0, 4.0, 4.2, 2.2);
+        hall += (k4 - 0.5) * (i == 0 ? (k4 < 0.5 ? vec4(5.0, 3.0, 1.0, 0.0) : vec4(6.0, 4.0, 2.0, 1.2)) : i == 1 ? (k4 < 0.5 ? vec4(6.0, 0.0, -2.4, -0.8) : vec4(8.0, 3.0, 4.0, -1.4)) : (k4 < 0.5 ? vec4(6.0, 0.0, -2.0, 1.2) : vec4(-6.0, 0.0, 4.0, 5.0)));
+        hall = max(hall, vec4(3.0, 2.0, 2.0, 1.4));
         gNum[i] = mix(vec4(round_, upward, sharp, full), hall + vec4(0.0, 0.0, 0.8 * snare * pulse, 0.7 * bass * pulse), drop);
         gLean[i] = mix(1.0 - cube, 1.0, drop);
         gSpin[i] = vec4(cos(turn), sin(turn), 1.3 * clock.y + float(i), 1.7 * clock.y + 2.0 * float(i));
     }
     gSize = 0.42 + 0.10 * uSpawn;
+    gReach = 0.95 + 1.55 * gSize;
     gPore = 0.1 + 1.8 * k1 + uFractal;
     gRock = neonChaos();
 
     // The eye goes round the body; on the drop it hangs in the middle of the hall and looks about.
     float narrow = clamp(uSceneView.x, 0.42, 1.0);
-    float focal = uCamFocal * mix(0.70, 1.0, smoothstep(0.42, 1.0, narrow)) * (1.0 + 0.12 * uCamDolly) * mix(1.0, 0.62, drop);
-    float az = 0.42 * bars + 0.4, el = 0.45 * sin(0.37 * bars + 0.5);
+    float focal = uCamFocal * mix(0.70, 1.0, smoothstep(0.42, 1.0, narrow)) * (1.0 + 0.12 * uCamDolly) * mix(1.0, 0.62 * exp2(1.5 * (0.5 - k5)), drop);
+    float az = 0.42 * bars + 0.9 * (k2 - 0.5) * bars + 0.4, el = 0.45 * sin(0.37 * bars + 0.5);
     vec3 to = vec3(cos(el) * cos(az), cos(el) * sin(az), sin(el));
     float dist = (2.25 + 0.30 * sin(0.7 * bars) - 0.10 * bass * pulse) * exp2(0.8 * (k5 - 0.5)) * (1.0 - 0.16 * uFrontLayer);
     float inside = (0.30 + 0.14 * sin(0.9 * bars)) * exp2(0.8 * (k5 - 0.5)) * (1.0 - 0.3 * uFrontLayer);
@@ -198,12 +223,13 @@ void main() {
     gTurnS = sin(turn);
     gRoom = mix(0.35, 0.10, drop);
 
-    float most = clamp(uSteps * 0.8, 40.0, float(SU_STEPS));
+    float most = clamp(uSteps * 0.47, 30.0, float(SU_STEPS));
     float t = 0.02, tapped = -1.0, keep = 0.0, gen = 0.0, high = 0.0, grain = 0.0, which = 0.0, heart = 0.0, closest = 1.0e3, taken = 0.0;
     vec3 n = vec3(0.0), from = ro, along = rd;
     float reach = mix(5.5, 5.0, drop);
     bool hall_ = false;
     gDeep = SU_LEVELS;
+    gRough = 1.0;
     // One place where the field is read: the march, then four looks for how the surface lies. A look that misses the body goes
     // on into the hall round it, which is the same body turned inside out, slowly turning the other way.
     for (int i = 0; i < SU_STEPS + SU_FAR + 5; i++) {
@@ -215,23 +241,25 @@ void main() {
         gFoot = gPx * t * scale;
         float d = body(at) / scale;
         if (tapped >= 0.0) {
+            if (tapped < 0.5) { gen = gGen; high = gUp; grain = gGrain; which = gWhich; heart = gFar; }
             n += e * d;
             tapped += 1.0;
             if (tapped > 3.5) break;
             continue;
         }
         d = max(d, (hall_ ? 0.1 : gRoom) - length(p - from));
-        float eps = (hall_ ? 1.6 : 0.9) * gPx * t + 0.0004;
+        float eps = (hall_ ? 2.5 : 1.1) * gPx * t + 0.0004;
         if (!hall_) closest = min(closest, d / (gPx * t + 1.0e-4));
         taken += 1.0;
         bool spent = taken > (hall_ ? float(SU_FAR) : most);
-        if (d < eps || (spent && (hall_ || d < 12.0 * eps))) {
-            gen = gGen; high = gUp; grain = gGrain; which = gWhich; heart = gFar;
+        if (d < eps || (spent && (hall_ || d < 14.0 * eps))) {
+            gRough = 0.0;
             keep = max(1.2 * gPx * t, 0.0006);
             tapped = 0.0;
             continue;
         }
-        t += d * (hall_ ? 0.8 : 0.62);
+        // Longer strides in the open, careful ones by the surface.
+        t += d * (hall_ ? 0.95 : mix(0.70, 0.98, smoothstep(0.012, 0.08, d)));
         if (t > reach || spent) {
             if (hall_) break;
             hall_ = true;

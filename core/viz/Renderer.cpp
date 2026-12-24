@@ -15,6 +15,7 @@
 #include "viz/styles/catalogue/Catalogue.hpp"
 #include "viz/director/AutoPlan.hpp"
 #include "viz/director/DirectorStyle.hpp"
+#include "viz/frame/PictureShort.hpp"
 #include "viz/gl/GlProber.hpp"
 #include "viz/glsl/ShaderOverrides.hpp"
 #include "viz/passes/Underlay.hpp"
@@ -484,6 +485,7 @@ void Renderer::onSurfaceCreated() {
     trailPass_.release();
     compositePass_.release();
     uiBlurPass_.release();
+    upscalePass_.release();
     liquidPass_.release();
     divePass_.release();
     bloomPass_.release();
@@ -575,12 +577,24 @@ void Renderer::onSurfaceCreated() {
 void Renderer::surfaceChanged(int width, int height) {
     // A new window starts with no picture on it: the next frame is drawn.
     stillDrawn_ = false;
-    width_ = std::max(width, 1);
-    height_ = std::max(height, 1);
+    windowWidth_ = std::max(width, 1);
+    windowHeight_ = std::max(height, 1);
+    upscaleRefused_ = false;
+    followPictureSize();
     glViewport(0, 0, width_, height_);
     resizeTargets();
     // The targets were rebuilt: the next frame steps by 0, not by that.
     restartClock();
+}
+
+bool Renderer::followPictureSize() {
+    // An export draws the size it was given, whatever the phone's screen is set to.
+    const bool own = offscreen_.load(std::memory_order_relaxed) || upscaleRefused_;
+    const frame::BufferSize size = frame::pictureSize(own ? 0 : frame::pictureShort(), windowWidth_, windowHeight_);
+    if (size.width == width_ && size.height == height_) return false;
+    width_ = size.width;
+    height_ = size.height;
+    return true;
 }
 
 void Renderer::setUserQuality(float marchScale, bool postFx) {
@@ -609,9 +623,10 @@ void Renderer::setUiBlurRegion(const UiBlurRegion& region) {
 }
 
 void Renderer::resizeTargets() {
-    // The scene targets are the surface's pixels, one to one. Settings › Performance's render resolution
+    // The scene targets are the picture's pixels, one to one. Settings › Performance's render resolution
     // is the surface's size: the shell sizes the window buffer and the display's scaler fills the screen,
-    // so the composite, the UI blur and the final pass shade the same pixels the scene does.
+    // so the composite and the UI blur shade the same pixels the scene does. With Sharper upscaling the
+    // surface is the view's size and UpscalePass, the one pass over the window's pixels, fills it.
     // A new window of the size the scenes already have (a resume) leaves them as they are: a resize
     // restarts a simulation. A lost context released every scene, and each is sized as it is built.
     const bool sameSize = sizeStamp_ != 0 && width_ == renderWidth_ && height_ == renderHeight_;
@@ -733,6 +748,7 @@ void Renderer::trimScenes(const std::string& keepId, TrimShed shed) {
         fieldPass_.releaseTarget();
         trailPass_.releaseTargets();
         uiBlurPass_.releaseTargets();
+        upscalePass_.releaseTargets();
         physicsLayers_.releaseTargets();
         bornFbo_.release();
     }

@@ -103,7 +103,7 @@ class PerformanceStore(
             } else {
                 runCatching { prefs.getInt(KEY_FPS, fallback.fpsCap) }.getOrDefault(fallback.fpsCap)
             }
-        val settings = PerformanceSettings(resolution, fpsCap, marchScale, postFx)
+        val settings = PerformanceSettings(resolution, fpsCap, marchScale, postFx, prefs.getBoolean(KEY_SHARP_UPSCALE, false))
         if (oldScale != null || migrated) save(settings)
         return settings
     }
@@ -125,6 +125,7 @@ class PerformanceStore(
             putInt(KEY_FPS, settings.fpsCap)
             putFloat(KEY_MARCH, settings.marchScale)
             putBoolean(KEY_POST_FX, settings.postFx)
+            putBoolean(KEY_SHARP_UPSCALE, settings.sharpUpscale)
             remove(RETIRED_RENDER_SCALE)
             remove(RETIRED_FPS_CAP)
         }
@@ -135,6 +136,7 @@ class PerformanceStore(
         const val KEY_FPS = "perf_live_fps"
         const val KEY_MARCH = "perf_march_scale"
         const val KEY_POST_FX = "perf_post_fx"
+        const val KEY_SHARP_UPSCALE = "perf_sharp_upscale"
 
         /** The rate key the 30 fps lock (2026-11-28 to 2026-12-15) overwrote with 30 on every install: never read, removed on save. */
         const val RETIRED_FPS_CAP = "perf_fps_cap"
@@ -160,6 +162,7 @@ class PerformanceStore(
                 KEY_FPS,
                 KEY_MARCH,
                 KEY_POST_FX,
+                KEY_SHARP_UPSCALE,
                 RETIRED_FPS_CAP,
                 RETIRED_RENDER_SCALE,
                 RETIRED_ADAPT_FRAME_TIME,
@@ -171,7 +174,7 @@ class PerformanceStore(
             prefKeys(GeodePrefsFiles.GENERAL) {
                 device(PrefType.INT, KEY_RESOLUTION, KEY_FPS)
                 device(PrefType.FLOAT, KEY_MARCH)
-                device(PrefType.BOOLEAN, KEY_POST_FX)
+                device(PrefType.BOOLEAN, KEY_POST_FX, KEY_SHARP_UPSCALE)
                 retired(PrefType.INT, RETIRED_FPS_CAP, backup = BackupClass.DEVICE)
                 retired(PrefType.FLOAT, RETIRED_RENDER_SCALE, backup = BackupClass.DEVICE)
                 retired(PrefType.BOOLEAN, RETIRED_ADAPT_FRAME_TIME, backup = BackupClass.DEVICE)
@@ -207,7 +210,13 @@ class PerformanceStore(
         ) = PerfNative.perfViewSet(width, height)
 
         override fun settingsSet(settings: PerformanceSettings) =
-            PerfNative.perfSettingsSet(settings.resolution, settings.fpsCap, settings.marchScale, settings.postFx)
+            PerfNative.perfSettingsSet(
+                settings.resolution,
+                settings.fpsCap,
+                settings.marchScale,
+                settings.postFx,
+                settings.sharpUpscale,
+            )
 
         override fun resolutionRead(): ResolutionMirror = ResolutionMirror.read()
 

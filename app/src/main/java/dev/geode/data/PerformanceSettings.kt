@@ -22,6 +22,11 @@ data class PerformanceSettings(
     val marchScale: Float,
     /** Shader-style Trails, flow distortion, fluid bloom and edge glow: the optional passes. */
     val postFx: Boolean,
+    /**
+     * Sharper upscaling: a [resolution] under the screen's is scaled up by the visual's own last pass (Snapdragon
+     * GSR 1, `core/viz/passes/UpscalePass`) instead of the display. No part of a mode: picking one keeps it.
+     */
+    val sharpUpscale: Boolean = false,
 ) {
     companion object {
         // Tiers, the choices, first-run pick and the fps caps are native (core/viz/frame/Quality, LiveFps).

@@ -75,6 +75,7 @@
 #include "viz/frame/Quality.hpp"
 #include "viz/frame/LiveFps.hpp"
 #include "viz/passes/UiBlurPass.hpp"
+#include "viz/passes/UpscalePass.hpp"
 #include "viz/modulation/SpeedClock.hpp"
 #include "viz/modulation/VisualSafety.hpp"
 #include "viz/liquid/LiquidMath.hpp"
@@ -258,8 +259,9 @@ public:
     bool frameRepeated() const { return repeated_; }
     // The sound frame the last render stepped to. Render thread only.
     const GeodeSoundFrame& soundFrame() const { return soundFrame_; }
-    int width() const { return width_; }
-    int height() const { return height_; }
+    // The window's size (or an export's frame), which a recording is opened for: not the picture's (width_).
+    int width() const { return windowWidth_; }
+    int height() const { return windowHeight_; }
     void warmTransition(const std::string& id);
     void cut();
     void render(double timeSeconds, GLuint targetFbo);
@@ -321,6 +323,8 @@ private:
     // the frame's step dt times musicRate_, and requests its change, if any. Still, it holds (#999 F3).
     void applyStyleSchedule(float dt);
     void resizeTargets();
+    // Gives the picture the size Settings › Performance now asks for in this window. True when it changed.
+    bool followPictureSize();
     Scene* resolveActiveScene();
     void hearRequest(const std::string& requestedId);
     // This frame's engine settings (viz/resolver/EngineSettings): the process globals, or an export's pinned copy.
@@ -463,6 +467,9 @@ private:
     // with no sheet skip the lock.
     UiBlurPass uiBlurPass_;
     UiBlurRegion uiBlurRegion_;
+    UpscalePass upscalePass_;
+    bool upscaleSharp_ = false;    // the last frame's UpscalePass::sharp()
+    bool upscaleRefused_ = false;  // no memory for the picture's own target in this window: draw at its size
     std::atomic<bool> uiBlurOn_{false};
     std::atomic<bool> offscreen_{false};
     std::atomic<double> songOrigin_{0.0};
@@ -673,6 +680,9 @@ private:
     std::optional<SceneParams> outgoingParams_;
     double transitionStartS_ = 0.0;
     bool sceneJustSwitched_ = false;
+    int windowWidth_ = 1;
+    int windowHeight_ = 1;
+    // The finished picture: the window's size, or smaller with Sharper upscaling (UpscalePass fills the window).
     int width_ = 1;
     int height_ = 1;
     int renderWidth_ = 1;

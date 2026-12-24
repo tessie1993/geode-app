@@ -80,7 +80,7 @@ private fun PerformanceModeControls(
                 stringResource(R.string.perf_mode_high),
             ),
         selected = mode?.ordinal ?: -1,
-        onSelect = { onChange(PerformanceMode.entries[it].settings) },
+        onSelect = { onChange(PerformanceMode.entries[it].settings.copy(sharpUpscale = settings.sharpUpscale)) },
     )
     Hint(
         stringResource(
@@ -101,6 +101,12 @@ private fun PerformanceDetailControls(
     onChange: (PerformanceSettings) -> Unit,
 ) {
     ResolutionControls(settings, resolution, onChange)
+    SettingsSwitchRow(
+        title = stringResource(R.string.perf_sharp_upscale),
+        summary = stringResource(R.string.perf_sharp_upscale_hint),
+        checked = settings.sharpUpscale,
+        onCheckedChange = { onChange(settings.copy(sharpUpscale = it)) },
+    )
     val refreshRates = rememberDisplayRefreshRates()
     val fpsCaps = remember(refreshRates) { liveFpsCaps(refreshRates) }
     Column {
@@ -154,7 +160,7 @@ private fun ResolutionControls(
             Spacer(Modifier.height(6.dp))
             Hint(
                 stringResource(
-                    R.string.perf_resolution_hint,
+                    if (settings.sharpUpscale) R.string.perf_resolution_hint_sharp else R.string.perf_resolution_hint,
                     resolution.drawnWidth,
                     resolution.drawnHeight,
                     resolution.modeWidth,

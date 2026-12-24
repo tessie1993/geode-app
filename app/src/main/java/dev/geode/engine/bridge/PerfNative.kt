@@ -69,12 +69,13 @@ object PerfNative {
         viewHeight: Int,
     )
 
-    /** The user's resolution, fps cap, march scale and post FX. */
+    /** The user's resolution, fps cap, march scale, post FX and Sharper upscaling. */
     external fun perfSettingsSet(
         resolution: Int,
         fpsCap: Int,
         marchScale: Float,
         postFx: Boolean,
+        sharpUpscale: Boolean,
     )
 
     /** Fills [out] ([PERF_DESCRIPTOR_INTS]) with native's descriptor, in the order of `PERF_FIELD_*`; false if [out] is short. */

@@ -1314,8 +1314,8 @@ Java_dev_geode_engine_bridge_PerfNative_perfViewSet(JNIEnv*, jobject, jint viewW
 
 JNIEXPORT void JNICALL
 Java_dev_geode_engine_bridge_PerfNative_perfSettingsSet(JNIEnv*, jobject, jint resolution, jint fpsCap, jfloat marchScale,
-                                                        jboolean postFx) {
-    geode_perf_settings_set(resolution, fpsCap, marchScale, postFx ? 1 : 0);
+                                                        jboolean postFx, jboolean sharpUpscale) {
+    geode_perf_settings_set(resolution, fpsCap, marchScale, postFx ? 1 : 0, sharpUpscale ? 1 : 0);
 }
 
 JNIEXPORT jboolean JNICALL

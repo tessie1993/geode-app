@@ -1481,10 +1481,11 @@ GEODE_API int             geode_perf_resolution_for_scale(float render_scale);
    derives the descriptor once; the shell and the screen read it as published (geode_perf_resolution_read) and
    compute nothing. panel_set: the display's largest physical mode (Display.Mode.getPhysicalWidth/Height over
    getSupportedModes) and its current one, in the panel's natural orientation (0 for unknown). view_set: the stage
-   view's size in pixels. settings_set: the user's resolution, fps cap, march scale and post FX (0/1). */
+   view's size in pixels. settings_set: the user's resolution, fps cap, march scale, post FX (0/1) and Sharper upscaling
+   (0/1: the window is the view's size, and the live renderer scales the picture up to it itself). */
 GEODE_API void            geode_perf_panel_set(int panel_width, int panel_height, int mode_width, int mode_height);
 GEODE_API void            geode_perf_view_set(int view_width, int view_height);
-GEODE_API void            geode_perf_settings_set(int resolution, int fps_cap, float march_scale, int post_fx);
+GEODE_API void            geode_perf_settings_set(int resolution, int fps_cap, float march_scale, int post_fx, int sharp_upscale);
 /* The descriptor, GEODE_PERF_DESCRIPTOR_INTS ints into out in the order of GEODE_PERF_FIELD_*: the stored
    resolution; the preset these values are on this panel (-1: Custom); the index of the selected step (-1: none); the
    window buffer for the view and what the resolution draws full screen on the current mode (0 x 0 while there is no

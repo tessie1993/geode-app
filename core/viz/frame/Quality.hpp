@@ -92,6 +92,18 @@ inline BufferSize bufferSize(int resolution, int modeWidth, int modeHeight, int 
     return {side(viewWidth), side(viewHeight)};
 }
 
+// Sharper upscaling (viz/passes/UpscalePass): the window is the view's own size and the picture is drawn at the
+// render resolution inside it, the last pass scaling it up. `pictureShort` is the picture's short side as the shell's
+// events left it (ResolutionState::pictureShort), 0 with the setting off. Never more than the window: while a window
+// still has the size it had before the setting changed, or the view turned, the picture keeps the window's shape.
+inline BufferSize pictureSize(int pictureShort, int windowWidth, int windowHeight) {
+    const int window = shortSide(windowWidth, windowHeight);
+    if (pictureShort <= 0 || pictureShort >= window) return {windowWidth, windowHeight};
+    const double s = static_cast<double>(pictureShort) / static_cast<double>(window);
+    const auto side = [s](int px) { return std::clamp(static_cast<int>(std::lround(px * s)), 1, px); };
+    return {side(windowWidth), side(windowHeight)};
+}
+
 // The tier these values are on a panel with short side `panelShort`, or -1 once the user changed one (the tab
 // reads "Custom"). Resolutions compare as drawn: Balanced's 900 on a 720p panel is its Native.
 inline int modeOf(int resolution, int fpsCap, float marchScale, bool postFx, int panelShort) {

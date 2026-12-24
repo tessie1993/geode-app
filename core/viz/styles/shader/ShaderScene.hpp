@@ -10,7 +10,7 @@
 #include "viz/modulation/SpeedClock.hpp"
 #include "viz/params/Params.hpp"
 #include "viz/gl/Program.hpp"
-#include "viz/gl/ProgramStager.hpp"
+#include "viz/gl/LiveBuild.hpp"
 #include "viz/styles/shared/Scene.hpp"
 #include "viz/glsl/SoundUniforms.hpp"
 #include "viz/gl/Texture.hpp"
@@ -99,6 +99,10 @@ private:
 
     std::mutex pendingLock_;
     std::optional<std::string> pendingFragment_;
+    // GL thread: the source taken from pendingFragment_ and not built yet. Live, editBuild_ compiles it while the
+    // program on screen keeps drawing.
+    std::optional<std::string> edit_;
+    LiveBuild editBuild_;
 
     SceneParams params_;
     float rotationAngle_ = 0.0f;
@@ -140,13 +144,12 @@ private:
     // the stock source, which has every part.
     uint32_t worldParts_ = 0;
     // The every-part stock program, kept while a variant draws: a retarget that needs parts the variant lacks
-    // draws it again until the next variant is built, which a live scene never does on the frame (worldStager_).
+    // draws it again until the next variant is built, which a live scene never does on the frame (worldBuild_).
     GLuint stockProgram_ = 0;
     UniformCache stockUniforms_;
-    ProgramStager worldStager_;
-    // The parts the stager is building (0: none) and when they were asked for.
+    LiveBuild worldBuild_;
+    // The parts worldBuild_ is building (0: none).
     uint32_t worldAsked_ = 0;
-    double worldAskedAtS_ = 0.0;
 
     // Pool (shaders/pool_frag): the surface's waves, rings and wakes, built only for that style.
     std::unique_ptr<pool::Pool> pool_;

@@ -12,6 +12,7 @@ namespace geode::viz {
 
 void FluidScene::init() {
     sim_.onShaderError = [this](const std::string& m) { host_.onShaderError(m); };
+    sim_.offscreen = host_.offscreen;
     sim_.setTemperature(style_.buoyancy > 0.0f);
     sim_.create();
     choreography_.reset();

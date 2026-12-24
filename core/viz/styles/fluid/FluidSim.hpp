@@ -11,6 +11,7 @@
 #include "viz/gl/Program.hpp"
 #include "viz/gl/Quad.hpp"
 #include "viz/gl/FluidBuffers.hpp"
+#include "viz/gl/LiveBuild.hpp"
 #include "viz/styles/fluid/FluidEmitters.hpp"
 #include "viz/styles/fluid/FluidMath.hpp"
 #include "viz/gl/ProgramLoader.hpp"
@@ -60,6 +61,8 @@ public:
     float heat = 0.0f;
     float cooling = 0.5f;
     std::function<void(const std::string&)> onShaderError = [](const std::string&) {};
+    // Whether this sim's frames are an export's (SceneHost::offscreen); unset reads as live.
+    std::function<bool()> offscreen;
 
     bool available() const { return available_; }
     const Formats& texFormats() const { return formats_; }
@@ -121,8 +124,12 @@ private:
 
     void allocGrids(bool preserve);
     void copyInto(const Fbo& src, const Fbo& dst);
+    // Once per frame: moves the user's injection shaders on, and takes both once they are whole.
     void compileInjectionIfNeeded();
-    std::optional<UniformCache> compileCustom(const std::string& src, std::optional<UniformCache> current, std::string* firstError);
+    // 0 for no source, or with the reason in `firstError` (the first one is kept) when it did not build.
+    GLuint compileCustom(const std::string& src, std::string* firstError) const;
+    // `program` was built from `src`: 0 keeps the program there is, unless there is no source any more.
+    static void takeCustom(std::optional<UniformCache>& custom, const std::string& src, GLuint program);
     void runInjection(DoubleFbo& target, int mode, std::optional<UniformCache>& custom, float dt);
     void runBatchedSplats(DoubleFbo& target, int mode);
     // `scratch` null is first-order; else the field's MacCormack scratch, made on first use.
@@ -143,7 +150,7 @@ private:
     void set1f(int prog, Uniform name, float v) { glUniform1f(loc(prog, name), v); }
     void set2f(int prog, Uniform name, float a, float b) { glUniform2f(loc(prog, name), a, b); }
     void set3f(int prog, Uniform name, float a, float b, float c) { glUniform3f(loc(prog, name), a, b, c); }
-    void deleteCustom(std::optional<UniformCache>& custom);
+    static void deleteCustom(std::optional<UniformCache>& custom);
 
     const ProgramLoader& loader_;
     bool velocityOnly_;
@@ -185,6 +192,14 @@ private:
     std::string pendingForceSrc_;
     std::string pendingDyeSrc_;
     bool injectionDirty_ = false;
+    // GL thread: the sources taken from the two above and not built yet. Live, injectionBuild_ compiles them while
+    // the programs in customForce_ and customDye_ keep injecting.
+    struct Injection {
+        std::string force;
+        std::string dye;
+    };
+    std::optional<Injection> injectionEdit_;
+    LiveBuild injectionBuild_{loader_.cache};
     bool available_ = false;
 };
 

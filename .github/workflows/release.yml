@@ -20,6 +20,8 @@ name: Play release bundle
 # Secrets, in the play-release environment (Settings > Environments), or the repository's:
 #   BEATREALMS_UPLOAD_KEYSTORE_BASE64   base64 of the upload keystore (.jks):
 #                                   base64 -w0 beatrealms-upload.jks
+#                                   or that base64, a dot and the keystore's password in one value: then
+#                                   the two password secrets below are not read (one paste on a phone)
 #   BEATREALMS_UPLOAD_STORE_PASSWORD    the keystore password
 #   BEATREALMS_UPLOAD_KEY_ALIAS         the key alias inside it
 #   BEATREALMS_UPLOAD_KEY_PASSWORD      the key password
@@ -112,6 +114,15 @@ jobs:
           KEY_PASSWORD: ${{ secrets.BEATREALMS_UPLOAD_KEY_PASSWORD }}
         run: |
           set -euo pipefail
+          # One value may carry both: <base64>.<password>. Base64 has no dot. GitHub masks the whole
+          # secret only, so its parts are masked here.
+          if [[ "${KEYSTORE_BASE64:-}" == *.* ]]; then
+            STORE_PASSWORD=${KEYSTORE_BASE64#*.}
+            KEYSTORE_BASE64=${KEYSTORE_BASE64%%.*}
+            KEY_PASSWORD=$STORE_PASSWORD
+            echo "::add-mask::$STORE_PASSWORD"
+            echo "::add-mask::$KEYSTORE_BASE64"
+          fi
           missing=
           [ -n "${KEYSTORE_BASE64:-}" ] || missing="$missing BEATREALMS_UPLOAD_KEYSTORE_BASE64,"
           [ -n "${STORE_PASSWORD:-}" ] || missing="$missing BEATREALMS_UPLOAD_STORE_PASSWORD,"
@@ -379,6 +390,15 @@ jobs:
           AAB_SHA256: ${{ needs.bundle.outputs.aab_sha256 }}
         run: |
           set -euo pipefail
+          # One value may carry both: <base64>.<password>. Base64 has no dot. GitHub masks the whole
+          # secret only, so its parts are masked here.
+          if [[ "$KEYSTORE_BASE64" == *.* ]]; then
+            STORE_PASSWORD=${KEYSTORE_BASE64#*.}
+            KEYSTORE_BASE64=${KEYSTORE_BASE64%%.*}
+            KEY_PASSWORD=$STORE_PASSWORD
+            echo "::add-mask::$STORE_PASSWORD"
+            echo "::add-mask::$KEYSTORE_BASE64"
+          fi
           # The APK is signed on its own below, and is no part of what goes to Play.
           mkdir apk && mv "dist/BeatRealms3D-$VERSION_NAME.apk" apk/
           AAB="dist/BeatRealms3D-$VERSION_NAME.aab"
@@ -461,6 +481,15 @@ jobs:
           APK_SHA256: ${{ needs.bundle.outputs.apk_sha256 }}
         run: |
           set -euo pipefail
+          # One value may carry both: <base64>.<password>. Base64 has no dot. GitHub masks the whole
+          # secret only, so its parts are masked here.
+          if [[ "$KEYSTORE_BASE64" == *.* ]]; then
+            STORE_PASSWORD=${KEYSTORE_BASE64#*.}
+            KEYSTORE_BASE64=${KEYSTORE_BASE64%%.*}
+            KEY_PASSWORD=$STORE_PASSWORD
+            echo "::add-mask::$STORE_PASSWORD"
+            echo "::add-mask::$KEYSTORE_BASE64"
+          fi
           APK="apk/BeatRealms3D-$VERSION_NAME.apk"
           [[ "$APK_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::No APK checksum from the build job."; exit 1; }
           echo "$APK_SHA256  $APK" | sha256sum -c - \

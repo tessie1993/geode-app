@@ -349,7 +349,7 @@ void FluidSim::stepOnce(float dtStep) {
     blitDiscarding(vel.write());
     vel.swap();
 
-    if (!velocityOnly_ && dye_) {
+    if (!velocityOnly_ && dyeOn && dye_) {
         DoubleFbo& dyeB = *dye_;
         runInjection(dyeB, 1, customDye_, dt);
         const float a = std::clamp(chromaticAging, 0.0f, 1.0f);

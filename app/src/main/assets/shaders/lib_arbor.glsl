@@ -407,9 +407,7 @@ vec2 arbView() {
     uv += uSceneViewMotion.xy;
     float z = uZoom;
     uv /= max(z, 0.05);
-    if (uTile > 1.01) {
-        uv = 1.0 - abs(mod(uv * uTile + 1.0, 4.0) - 2.0);  // mirrored: a hard wrap cracks
-    }
+    uv = tilePlane(uv, uTile);
     if (uRipple > 0.001) {
         float r = length(uv);
         uv *= 1.0 + uRipple * 0.15 * sin(r * 14.0 - uTime * 3.0 + sndShaped(SND_LOW) * 4.0);

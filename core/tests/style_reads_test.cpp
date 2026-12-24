@@ -344,26 +344,56 @@ void theSceneTermsMatchTheSharedHelpers() {
           "scene grade terms are resolved on the CPU");
 }
 
-// Kills Tile's snap: the shaders halved the plane before they repeated it, so the first step past 1 cut to a picture at
-// half its size, and every count showed half its tiles. At 1 the mirrored repeat is the untiled plane.
+// Kills Tile's snaps: the shaders halved the plane before they repeated it, so the first step past 1 cut to a picture at
+// half its size; then they mirrored all of the plane past -1..1 at once, so the long side of a wide screen flipped. It
+// now grows out of the untiled picture there too, and from Tile 2 on is the mirrored repeat it always was.
 void tileGrowsOutOfTheUntiledPicture(const std::string& assetsRoot) {
-    const std::string repeat = "uv = 1.0 - abs(mod(uv * uTile + 1.0, 4.0) - 2.0);";
-    int readers = 0;
+    const std::string shared = readFile(assetsRoot + "shaders/lib_scene_uniforms.glsl");
+    for (const char* line : {"vec2 tilePlane(vec2 uv, float tile) {", "if (tile <= 1.0) return uv;", "vec2 p = uv * tile;",
+                             "float longSide = uResolution.x / uResolution.y;",
+                             "float halfCopy = max(1.0, min(longSide, 1.0 / (tile - 1.0)));", "vec2 n = floor((p + halfCopy) / (2.0 * halfCopy));",
+                             "return (p - 2.0 * halfCopy * n) * (1.0 - 2.0 * mod(n, 2.0));"}) {
+        check(shared.find(line) != std::string::npos, std::string("tilePlane is the maths checked here: ") + line);
+    }
     for (const char* lib : {"lib_scene_uniforms.glsl", "lib_arbor.glsl", "lib_lucid.glsl"}) {
         const std::string text = readFile(assetsRoot + "shaders/" + lib);
-        if (text.find("if (uTile > 1.01)") == std::string::npos) continue;
-        ++readers;
-        check(text.find(repeat) != std::string::npos, std::string(lib) + " repeats the plane from the untiled picture");
+        check(text.find("uv = tilePlane(uv, uTile);") != std::string::npos, std::string(lib) + " tiles through tilePlane");
+        check(text.find("uv * uTile") == std::string::npos, std::string(lib) + " has no tiling of its own");
     }
-    check(readers == 3, "the three libraries that tile the plane");
-    const auto tiled = [](float uv, float tile) {
+    // One axis of tilePlane, line for line.
+    const auto tiledOn = [](float longSide, float uv, float tile) {
+        if (tile <= 1.0f) return uv;
+        const float p = uv * tile;
+        const float halfCopy = std::max(1.0f, std::min(longSide, 1.0f / (tile - 1.0f)));
+        const float n = std::floor((p + halfCopy) / (2.0f * halfCopy));
+        return (p - 2.0f * halfCopy * n) * (1.0f - 2.0f * (n - 2.0f * std::floor(n / 2.0f)));
+    };
+    const auto mirrored = [](float uv, float tile) {
         const float x = uv * tile + 1.0f;
         return 1.0f - std::fabs(x - 4.0f * std::floor(x / 4.0f) - 2.0f);
     };
-    for (float uv = -1.0f; uv <= 1.0f; uv += 0.125f) {
-        check(std::fabs(tiled(uv, 1.0f) - uv) < 1e-5f, "at Tile 1 the repeat is the plane itself");
-        check(std::fabs(tiled(uv, 1.02f) - uv) < 0.05f, "and just past it barely moved");
+    // The long side of a 20:9 screen reaches 2.22; the short side, and both sides of an upright one, stay within 1.
+    constexpr float kWide = 20.0f / 9.0f;
+    const auto tiled = [&](float uv, float tile) { return tiledOn(kWide, uv, tile); };
+    bool still = true, starts = true, smooth = true, seamless = true, kept = true, upright = true;
+    for (int i = -71; i <= 71; ++i) {
+        const float uv = static_cast<float>(i) / 32.0f;
+        still = still && tiled(uv, 1.0f) == uv;
+        starts = starts && std::fabs(tiled(uv, 1.0001f) - uv) < 0.001f && std::fabs(tiled(uv, 1.02f) - uv) < 0.05f;
+        for (int k = 0; k < 5000; ++k) {
+            const float tile = 1.0f + static_cast<float>(k) / 1000.0f;
+            smooth = smooth && std::fabs(tiled(uv, tile + 0.001f) - tiled(uv, tile)) < 0.05f;
+            seamless = seamless && std::fabs(tiled(uv + 0.001f, tile) - tiled(uv, tile)) < 0.001f * tile + 1e-4f;
+            upright = upright && std::fabs(tiledOn(1.0f / kWide, uv, tile) - (tile > 1.0f ? mirrored(uv, tile) : uv)) < 1e-4f;
+            if (tile >= 2.0f) kept = kept && std::fabs(tiled(uv, tile) - mirrored(uv, tile)) < 1e-4f;
+        }
     }
+    check(still, "at Tile 1 the picture is the untiled one, the long side too");
+    check(starts, "and just past it barely moved");
+    check(smooth, "a small step of Tile moves no point far, anywhere on its range");
+    check(seamless, "neighbouring copies meet edge to edge");
+    check(upright, "an upright screen looks as it always did, at every Tile");
+    check(kept, "from Tile 2 on every copy is the -1..1 square");
 }
 
 // The present shader of a dedicated renderer that presents its simulation in 3D (core/viz/styles/life/FieldPresent

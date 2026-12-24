@@ -164,6 +164,23 @@ uniform float uTouchSpin;
  */
 uniform float uSteps;
 
+/**
+ * Tile: the plane `tile` times over, every other copy mirrored so neighbours meet edge to edge (a hard wrap
+ * cracked the picture along every boundary). view(), arbView() and lucidView() all tile through this.
+ *
+ * `halfCopy` is half a copy's width in the plane's own units. A copy is the -1..1 square, but a wide screen runs
+ * past it, so squares from the start folded its long side over the moment Tile left 1. There the middle copy
+ * begins as wide as the screen and is the square from Tile 2 on. An upright screen fits the square throughout.
+ */
+vec2 tilePlane(vec2 uv, float tile) {
+    if (tile <= 1.0) return uv;
+    vec2 p = uv * tile;
+    float longSide = uResolution.x / uResolution.y;
+    float halfCopy = max(1.0, min(longSide, 1.0 / (tile - 1.0)));
+    vec2 n = floor((p + halfCopy) / (2.0 * halfCopy));      // which copy; 0 is the middle one, left as it is
+    return (p - 2.0 * halfCopy * n) * (1.0 - 2.0 * mod(n, 2.0));
+}
+
 vec2 view() {
     vec2 uv = vUv * 2.0 - 1.0;
     uv.x *= uSceneView.x;
@@ -230,14 +247,7 @@ vec2 view() {
         float tr = tl * uTwist * 2.0;
         uv = uTwistCentre + mat2(cos(tr), -sin(tr), sin(tr), cos(tr)) * tc;
     }
-    // Tiling: repeat the plane into a uTile x uTile grid, every other tile
-    // mirrored so neighbours meet edge to edge. A hard mod() wrap cracked the
-    // picture along every tile boundary, and the macros drive uTile live. At
-    // uTile 1 this is uv itself inside the -1..1 square, so there tiling grows
-    // out of the untiled picture; past it (the long side) the mirror begins.
-    if (uTile > 1.01) {
-        uv = 1.0 - abs(mod(uv * uTile + 1.0, 4.0) - 2.0);
-    }
+    uv = tilePlane(uv, uTile);
 #endif
 #ifndef VIEW_OWNS_SHAPE
     // Domain warp: swirl coordinates by a sin/cos field.

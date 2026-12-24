@@ -371,9 +371,7 @@ vec2 lucidView(bool fold) {
         float tr = length(uv) * tw;
         uv = mat2(cos(tr), -sin(tr), sin(tr), cos(tr)) * uv;
     }
-    if (uTile > 1.01) {
-        uv = 1.0 - abs(mod(uv * uTile + 1.0, 4.0) - 2.0);  // mirrored: a hard wrap cracks
-    }
+    uv = tilePlane(uv, uTile);
     if (uRipple > 0.001) {
         float r = length(uv);
         uv *= 1.0 + uRipple * 0.15 * sin(r * 14.0 - uTime * 3.0 + sndLevel(SND_BASS) * 4.0);

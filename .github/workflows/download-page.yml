@@ -1,0 +1,79 @@
+name: Download page
+
+# Publishes the newest test APK at https://tessie1993.github.io/geode-app/builds/ with a download
+# button and Google's Save to Drive button, after every successful Merge release run.
+#
+# A Pages deployment replaces the whole site, so the pages already served there (the earlier
+# website and the privacy policy) are published again, unchanged, from the commit they came from.
+
+on:
+  workflow_run:
+    workflows: ["Merge release"]
+    types: [completed]
+    branches: [main]
+  pull_request:
+    paths:
+      - "tools/download-page/**"
+      - ".github/workflows/download-page.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never cancel a deployment half-way. A pull request only builds the page, in a group of its own.
+concurrency:
+  group: download-page-${{ github.event_name == 'pull_request' && github.head_ref || 'deploy' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  SITE_COMMIT: 4fc9578ea58238c538658765077ac8f283a664d7
+
+jobs:
+  build:
+    name: Build the page
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Assemble the site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin "$SITE_COMMIT"
+          mkdir -p old-site _site
+          git archive "$SITE_COMMIT" docs/site docs/privacy-policy.html | tar -x -C old-site
+          cp -R old-site/docs/site/. _site/
+          cp old-site/docs/privacy-policy.html _site/
+          touch _site/.nojekyll
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" > releases.json
+          tools/download-page/build.sh releases.json _site/builds
+          test -s _site/index.html
+          test -s _site/privacy-policy.html
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
+
+  deploy:
+    name: Deploy to GitHub Pages
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}builds/
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

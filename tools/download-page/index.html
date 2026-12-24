@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BeatRealms 3D test builds</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#06050B">
+<link rel="icon" type="image/png" sizes="192x192" href="../assets/icon-192.png">
+<!-- Google's Save to Drive button. It can only read files from this same site. -->
+<script src="https://apis.google.com/js/platform.js" async defer></script>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 32px 20px; background: #06050B; color: #F2F0F7; font: 17px/1.5 system-ui, sans-serif; }
+  main { max-width: 460px; margin: 0 auto; }
+  img { display: block; border-radius: 16px; }
+  h1 { margin: 20px 0 4px; font-size: 28px; line-height: 1.2; }
+  h2 { margin: 40px 0 8px; font-size: 19px; }
+  p { margin: 0 0 16px; color: #B9B4C7; }
+  a { color: #F2F0F7; }
+  .download { display: block; margin: 24px 0 16px; padding: 16px; border-radius: 12px; background: #F2F0F7; color: #06050B; font-weight: 600; text-align: center; text-decoration: none; }
+  .drive { min-height: 40px; margin-bottom: 16px; }
+  ul { margin: 0; padding: 0; list-style: none; }
+  li { border-top: 1px solid #2A2735; }
+  li a { display: flex; justify-content: space-between; gap: 16px; padding: 14px 0; text-decoration: none; }
+  li span { color: #B9B4C7; }
+</style>
+</head>
+<body>
+<main>
+  <img src="../assets/icon-192.png" width="72" height="72" alt="">
+  <h1>Test build @VERSION@</h1>
+  <p>@DATE@, @SIZE@ MB</p>
+  <a class="download" href="@FILE@">Download APK</a>
+  <div class="drive"><div class="g-savetodrive" data-src="https://tessie1993.github.io/geode-app/builds/@FILE@" data-filename="@FILE@" data-sitename="BeatRealms 3D"></div></div>
+  <p>Save to Drive puts the APK in My Drive. Keep this page open until it says it is done.</p>
+  <h2>Old builds</h2>
+  <ul>
+@OLD@
+  </ul>
+</main>
+</body>
+</html>

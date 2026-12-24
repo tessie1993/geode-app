@@ -505,6 +505,25 @@ void categoriesAndSectionsFollowTheStyle() {
     for (const auto& section : customize::sections()) check(customize::shows(section, ""), std::string("any style shows ") + section.id);
 }
 
+// Travel zoom and Born inside work on a flat picture only, so they show on exactly the styles that do not fly the
+// camera themselves. A hidden control still writes its field, can still be kept, and goes with its category's Reset.
+void flatPictureControlsHideWhereTheStyleFlies() {
+    int flying = 0;
+    int flat = 0;
+    for (const auto& id : catalogue::allIds()) {
+        const bool flies = catalogue::fliesCamera(id);
+        ++(flies ? flying : flat);
+        for (const char* key : {"Travel zoom", "Born inside"}) {
+            check(customize::offered(key, id) == !flies, id + (flies ? ": flies the camera, no " : ": flat, shows ") + key);
+        }
+        check(shownSection(id, "DIVE/travel") && shownSection(id, "LIQUID/surface"), id + ": their groups keep their other controls");
+    }
+    check(flying > 0 && flat > 0, "styles of both kinds");
+    for (const char* key : {"Travel zoom", "Born inside"}) {
+        check(customize::fieldsOf(key).size() == 1 && customize::keepable(key), std::string("hidden, not gone: ") + key);
+    }
+}
+
 std::string readFile(const char* path) {
     std::ifstream in(path, std::ios::binary);
     std::stringstream buf;
@@ -551,6 +570,7 @@ int main(int argc, char** argv) {
     changedCountCountsLiveFieldsOffTheDefault();
     borrowTakesOnlyItsCategory();
     categoriesAndSectionsFollowTheStyle();
+    flatPictureControlsHideWhereTheStyleFlies();
     textEqualsTheFixture(argc > 1 ? argv[1] : "core/tests/customize.txt");
     if (failures == 0) std::printf("customize_test: all checks passed\n");
     return failures;

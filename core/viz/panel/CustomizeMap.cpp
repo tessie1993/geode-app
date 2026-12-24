@@ -424,6 +424,10 @@ bool reaches(std::string_view key, const std::string& styleId) {
         const Kind kind = catalogue::kindOf(styleId);
         if (kind == Kind::Fluid || kind == Kind::CurlFlow) return false;
     }
+    // Both work on a flat picture only: Travel zoom scales one as the camera flies (CameraRig::flatDive), and Born
+    // inside picks what forms at the centre of Liquid's zoom, which a style that flies the camera itself never draws.
+    // Hidden there; what the user set still holds for the next flat style.
+    if ((key == "Travel zoom" || key == "Born inside") && catalogue::fliesCamera(styleId)) return false;
     if (const auto* h = heldNamed(key); h && h->scope) return catalogue::shows(*h->scope, styleId);
     return catalogue::shows(catalogue::scopeOf(std::string(key)), styleId);
 }

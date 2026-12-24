@@ -28,7 +28,8 @@ internal class TrackColorController(
         val currentUri: Uri?
         val params: SceneParams
 
-        fun setSceneParams(params: SceneParams)
+        /** A discrete edit: one undo step of its own. */
+        fun commitSceneParams(params: SceneParams)
     }
 
     private val _artPaletteNote = MutableStateFlow<String?>(null)
@@ -51,7 +52,7 @@ internal class TrackColorController(
                         _artPaletteNote.value =
                             application.getString(R.string.palette_art_greyscale)
                     else -> {
-                        host.setSceneParams(
+                        host.commitSceneParams(
                             host.params.withGradient(extracted.baseHue, extracted.span),
                         )
                         _artPaletteNote.value =

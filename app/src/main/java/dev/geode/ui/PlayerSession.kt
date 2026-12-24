@@ -322,7 +322,7 @@ class PlayerSession internal constructor(
                 override val currentUri: Uri? get() = this@PlayerSession.currentUri
                 override val params: SceneParams get() = _vizState.value.params
 
-                override fun setSceneParams(params: SceneParams) = visual.setSceneParams(params)
+                override fun commitSceneParams(params: SceneParams) = modulation.commitSceneParams(params)
             },
         )
 

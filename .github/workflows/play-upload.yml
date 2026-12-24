@@ -59,8 +59,8 @@ jobs:
       id-token: write # GitHub's word for who this job is, which Google accepts as its login
     env:
       PACKAGE: com.beatrealms3d.app
-      SERVICE_ACCOUNT: play-release@synesthesia123.iam.gserviceaccount.com
-      PROVIDER: //iam.googleapis.com/projects/558431273221/locations/global/workloadIdentityPools/github/providers/geode-app
+      SERVICE_ACCOUNT: play-release@beatrealms-3d.iam.gserviceaccount.com
+      PROVIDER: //iam.googleapis.com/projects/32641680020/locations/global/workloadIdentityPools/github/providers/geode-app
     steps:
       - name: The run made a signed bundle from main
         if: inputs.action == 'upload' && !inputs.signed_artifact

@@ -111,6 +111,7 @@ float gPhase;
 float gGain;
 float gThick;
 float gLean;
+vec2 gBladeDir;   // the cosine and sine of gLean: which way every blade points
 float gWarp;
 float gTurb;
 float gCore;
@@ -147,10 +148,9 @@ float ringField(vec3 p) {
     float len = min(0.06 + band * gGain
                   + gTurb * 0.3 * (0.5 + 0.5 * sin(uTime * (2.0 + 1.5 * h) + h * RG_TAU)), RG_LMAX);
     float base = gWarp * 0.25 * sin(3.0 * secFrac * RG_TAU + uTime * 0.6);
-    vec2 dir = vec2(cos(gLean), sin(gLean));
     vec2 q = vec2(xr - RG_RIN, p.y - base);
-    float along = dot(q, dir);
-    float perp = dot(q, vec2(-dir.y, dir.x));
+    float along = dot(q, gBladeDir);
+    float perp = dot(q, vec2(-gBladeDir.y, gBladeDir.x));
     float hp = (0.05 + 0.05 * band) * gThick;
     float dOwn = sdBox(vec3(along - len * 0.5, perp, zt), vec3(len * 0.5, hp, gTh)) - RG_ROUND;
 
@@ -258,8 +258,9 @@ void main() {
     float orbit = uCamTravel * spin;
     gPhase = fract(uTime * 0.02 + orbit / RG_TAU);
     gLean = clamp(leanMorph + leanTone, -0.7, 1.2);
+    gBladeDir = vec2(cos(gLean), sin(gLean));
     gCore = coreR + 0.16 * kick * kickGain;
-    gBoundY = 0.25 * gWarp + RG_LMAX * abs(sin(gLean)) + 0.11 * gThick * abs(cos(gLean)) + RG_ROUND + 0.1;
+    gBoundY = 0.25 * gWarp + RG_LMAX * abs(gBladeDir.y) + 0.11 * gThick * abs(gBladeDir.x) + RG_ROUND + 0.1;
 
     vec3 ro;
     vec3 rd;

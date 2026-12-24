@@ -1110,7 +1110,7 @@ GEODE_API int         geode_gesture_second_move(geode_gesture*, int present, flo
  * panel offers on the style, as every category's roll does.
  * geode_customize_reset puts back every field the category's controls write. Wire as geode_params_randomize. */
 GEODE_API const char* geode_customize_text(void);
-/* 1 when the control named key (a Customize key) is one a roll can move, so the panel offers to keep it. */
+/* 1 when the control named key (a Customize key) can be kept: a param the panel shows, or the steady waves. */
 GEODE_API int         geode_customize_lockable(const char* key);
 /* Every such key, one per line, each once: the panel asks once for all its rows instead of once per row. Static. */
 GEODE_API const char* geode_customize_lockable_keys(void);

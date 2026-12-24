@@ -1039,7 +1039,7 @@
     <string name="behavior_motion_system_on">On: Android\'s Remove animations is on, so the visual, the interface and exports move gently. Tap to change it in Android\'s settings.</string>
     <string name="behavior_motion_system_off">Follows Android\'s Remove animations (Accessibility). Tap to change it there.</string>
     <!-- Customize: menus, dialogs and the editors' own words (CustomizePanel, CustomizeTabs, CustomizeAdvanced). -->
-    <string name="customize_keep_when_randomizing">Keep when randomizing</string>
+    <string name="customize_keep_when_randomizing">Keep: Shuffle and Auto leave it</string>
     <string name="song_events_header">What each sound does</string>
     <string name="song_events_hint">What the picture does on each sound. Every event starts off; adding a response switches its row on. Dimmed chips are the style\'s own reactions, each with its own switch.</string>
     <string name="song_events_add">+ Add response</string>
@@ -1095,7 +1095,7 @@
     <string name="customize_fluid_shaders_builtin">Back to built-in</string>
     <string name="customize_reset_named">Reset %1$s</string>
     <string name="customize_take_from_preset">Copy %1$s from a preset</string>
-    <string name="customize_keep_named">Keep %1$s when randomizing</string>
+    <string name="customize_keep_named">Keep %1$s: Shuffle and Auto leave it</string>
     <string name="customize_reset_everything">Reset everything</string>
     <string name="customize_reset_everything_changed">Reset everything (%1$d changed)</string>
     <string name="customize_save_as_preset">Save as preset</string>

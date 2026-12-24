@@ -342,14 +342,20 @@ void DirectorReach::step(const SceneParams& requested, const GeodeSoundFrame& so
 
     if (in.kept != kept_) {
         kept_ = in.kept;
-        keptSlots_.reset();
-        for (const Control& c : t.controls) {
-            if (!kept_ || !kept_->count(c.key)) continue;
-            for (int slot : c.slots) {
-                if (slot < 0) continue;
-                keptSlots_.set(static_cast<size_t>(slot));
-                letGo(slot);
-            }
+        // Every control of the map, not only the rolled ones: a modulator turns Roll, which no roll deals.
+        keptSlots_ = kept_ ? customize::slotsOf(*kept_) : Slots{};
+        for (int s = 0; s < kFields; ++s) {
+            if (keptSlots_[static_cast<size_t>(s)]) letGo(s);
+        }
+    }
+    {
+        // On the wall clock like the way home of a shuffled slider, and at once on the first frame: an export starts held.
+        const float by = (in.wallDt >= 0.0f ? in.wallDt : dt) / kLetGoSeconds;
+        const float ease = primed_ ? std::clamp(std::isfinite(by) ? by : 0.0f, 0.0f, 1.0f) : 1.0f;
+        anyHeld_ = false;
+        for (size_t i = 0; i < held_.size(); ++i) {
+            held_[i] = keptSlots_[i] ? std::min(1.0f, held_[i] + ease) : std::max(0.0f, held_[i] - ease);
+            anyHeld_ = anyHeld_ || held_[i] > 0.0f;
         }
     }
     // A control the user moved is theirs until the next moment. A new style is not an edit: Auto's own
@@ -444,6 +450,37 @@ SceneParams DirectorReach::applyShuffle(const SceneParams& p) const {
                                                           : std::clamp(moved, std::min(spec.min, base), std::max(spec.max, base)));
         }
     }
+    return o;
+}
+
+SceneParams DirectorReach::holdKept(const SceneParams& turned, const SceneParams& asked) const {
+    if (!anyHeld_) return turned;
+    SceneParams o = turned;
+    for (int s = 0; s < kFields; ++s) {
+        const float k = held_[static_cast<size_t>(s)];
+        if (k <= 0.0f) continue;
+        const float home = asked.getSlot(s);
+        const float at = turned.getSlot(s);
+        if (at == home) continue;
+        // Landed is the user's value itself, bit for bit.
+        o.setSlot(s, k >= 1.0f ? home : at + smooth(k) * (home - at));
+    }
+    return o;
+}
+
+CameraRig::Moves DirectorReach::holdKept(const CameraRig::Moves& moves) const {
+    const float k = smooth(held_[static_cast<size_t>(ParamSlot::motionAmount)]);
+    if (k <= 0.0f) return moves;
+    const CameraRig::Moves plain;
+    CameraRig::Moves o = moves;
+    const auto home = [k](float& at, float to) { at += k * (to - at); };
+    home(o.orbit, plain.orbit);
+    home(o.lean, plain.lean);
+    home(o.dolly, plain.dolly);
+    home(o.breath, plain.breath);
+    home(o.shake, plain.shake);
+    home(o.reframe, plain.reframe);
+    home(o.cut, plain.cut);
     return o;
 }
 

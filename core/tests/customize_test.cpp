@@ -52,18 +52,36 @@ void everyRolledControlIsPlacedOnce() {
     }
 }
 
-// The one batch the panel reads instead of a call per row: exactly the rolled keys, each once.
-void lockableKeysAreTheRolledKeys() {
-    std::set<std::string> rolled;
-    for (const auto& roll : randomizer::rolledKeys()) rolled.insert(roll.key);
-    std::set<std::string> listed;
-    std::istringstream lines(randomizer::lockableKeysText());
-    for (std::string key; std::getline(lines, key);) {
-        check(listed.insert(key).second, "lockable key listed once: " + key);
+// The one batch the panel reads instead of a call per row: every control that writes a param, and the waves, each
+// once. The auto-director turns controls no roll deals, so what can be kept is more than what a roll moves.
+void everyControlOfAParamCanBeKept() {
+    std::set<std::string> expected = {"@waves"};
+    for (const auto& section : customize::sections()) {
+        for (const char* control : section.controls) {
+            if (!customize::fieldsOf(control).empty()) expected.insert(control);
+        }
     }
-    check(!listed.empty(), "lockable keys are not empty");
-    check(listed == rolled, "lockable keys equal the rolled keys");
-    check(randomizer::lockableKeysText().back() == '\n', "lockable keys end with a newline");
+    std::set<std::string> listed;
+    std::istringstream lines(customize::keepableKeysText());
+    for (std::string key; std::getline(lines, key);) {
+        check(listed.insert(key).second, "keepable key listed once: " + key);
+        check(customize::keepable(key), "a listed key can be kept: " + key);
+    }
+    check(listed == expected, "every control of a param can be kept, and nothing else but the waves");
+    check(customize::keepableKeysText().back() == '\n', "keepable keys end with a newline");
+    for (const auto& roll : randomizer::rolledKeys()) check(listed.count(roll.key), std::string("a rolled control can be kept: ") + roll.key);
+    for (const char* key : {"Detail", "Fractal", "Formula", "Camera smoothing", "Roll", "Pulse", "Texture", "Flow", "Tone", "Build", "Space"}) {
+        check(listed.count(key), std::string("what Auto or a style knob turns can be kept: ") + key);
+    }
+    check(!customize::keepable("@macros") && !customize::keepable("@song_events"), "a page is not a control to keep");
+}
+
+// What a stage that keeps off the kept controls holds: every field they write, and a marker nothing.
+void keptControlsNameTheirSlots() {
+    const auto slots = customize::slotsOf({"Speed", "Build", "#LOOK", "no_such_control", "@waves"});
+    check(slots.count() == 2 && slots[static_cast<size_t>(ParamSlot::speed)] && slots[static_cast<size_t>(ParamSlot::knobBuild)],
+          "a kept control's own fields and no other");
+    check(customize::slotsOf({}).none(), "nothing kept, no slot");
 }
 
 // The saved keep document: only what a user can keep survives a read, once each, in a stable order.
@@ -515,7 +533,8 @@ int main(int argc, char** argv) {
         return 0;
     }
     everyRolledControlIsPlacedOnce();
-    lockableKeysAreTheRolledKeys();
+    everyControlOfAParamCanBeKept();
+    keptControlsNameTheirSlots();
     aKeepDocumentHoldsOnlyKeepableKeysOnceSorted();
     aKeepToggleAddsRemovesAndRefusesUnknownKeys();
     everyPlacedControlIsKnownAndPlacedOnce();

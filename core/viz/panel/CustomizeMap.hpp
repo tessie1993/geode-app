@@ -1,4 +1,5 @@
 #pragma once
+#include <bitset>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -94,14 +95,21 @@ std::set<std::string> expandLocks(const std::set<std::string>& locked);
 std::set<std::string> expandKeeps(const std::set<std::string>& locked);
 
 // Customize's keep set, process-wide (geode_director_keep_set): one control key or "#CATEGORY" a line, expanded
-// by expandLocks. The director's reach and the knob editor's Add random keep off it. Never null.
+// by expandLocks. The whole of the auto-director and the knob editor's Add random keep off it. Never null.
 void setKept(std::string_view lines);
 std::shared_ptr<const std::set<std::string>> kept();
 
+// The wire slots the controls in keys write (an expanded set: control keys, no markers): what a stage that keeps off
+// the kept controls holds (DirectorReach).
+std::bitset<SceneParams::kFieldCount> slotsOf(const std::set<std::string>& keys);
+
 // Customize's saved keep document (the shell stores it, one key a line): what the user keeps, before
-// expandLocks. A key it may hold is a control a roll can move (randomizer::lockableKeysText) or
-// "#CATEGORY" for a category this map names; "#PRO" is a roll's, never the user's, so it is not one.
+// expandLocks. A key it may hold is a control of the map that writes a param, rolled or not (the auto-director turns
+// some no roll deals: Detail, Fractal, Formula, Camera smoothing, Build), the steady waves ("@waves", which a roll of
+// everything deals), or "#CATEGORY" for a category this map names; "#PRO" is a roll's, never the user's, so it is not one.
 bool keepable(std::string_view key);
+// Every keepable control, one key a line, each once, in panel order: the panel asks once for all its rows. Static.
+const std::string& keepableKeysText();
 // The document with every key it may not hold dropped (unknown, retired, blank) and each kept key
 // once, sorted: one key a line, each line ending in a newline; "" keeps nothing.
 std::string keepNormalize(std::string_view document);

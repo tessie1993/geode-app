@@ -94,6 +94,16 @@ const Resolver::Frame& Resolver::step(const viz::SceneParams& asked, const Geode
     }
     const float fade = std::max(requested.paramFadeSec, morph);
     displayed_ = fade <= 0.01f ? requested : viz::lerpParams(displayed_, requested, viz::slew::alpha(glide, fade));
+    // What a style knob means is the style's own, so a new style starts on its own knobs, never on a glide from the last
+    // style's (reachStyle_ is still the last frame's here).
+    if (!reachKnown_ || styleId != reachStyle_) {
+        displayed_.knobPulse = requested.knobPulse;
+        displayed_.knobTexture = requested.knobTexture;
+        displayed_.knobFlow = requested.knobFlow;
+        displayed_.knobTone = requested.knobTone;
+        displayed_.knobBuild = requested.knobBuild;
+        displayed_.knobSpace = requested.knobSpace;
+    }
 
     // The auto-director hears the frame first: its look lies under the user's knobs, so the macro bank,
     // the LFOs, the reactions and the safety clamp all still act on top of it.

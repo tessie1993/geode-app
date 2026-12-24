@@ -1067,6 +1067,37 @@ void testParamFadeCutsLandsAndGlides() {
           "a 0.5 s fade is the same after 1 s at 30, 60 and 120 fps (got " + std::to_string(at30) + ")");
 }
 
+// The style knobs mean another thing on every style: a preset morph into a new style glides the rest of the look and
+// starts the six on the new style's own values; on the style itself they glide as everything does.
+// Kills: the knobs gliding from the last style's, any one of the six left out, the cut on every frame.
+void testANewStyleStartsOnItsOwnKnobs() {
+    const EngineSettings off;
+    const auto knobs = [](const SceneParams& p) {
+        return std::array<float, 6>{p.knobPulse, p.knobTexture, p.knobFlow, p.knobTone, p.knobBuild, p.knobSpace};
+    };
+    SceneParams from;
+    from.saturation = 0.0f;
+    from.knobPulse = from.knobTexture = from.knobFlow = from.knobTone = from.knobBuild = from.knobSpace = 1.0f;
+    SceneParams to;
+    to.saturation = 1.0f;
+    to.knobPulse = 0.1f;
+    to.knobTexture = 0.2f;
+    to.knobFlow = 0.3f;
+    to.knobTone = 0.4f;
+    to.knobBuild = 0.6f;
+    to.knobSpace = 0.7f;
+    const float dt = 0.1f;
+    Resolver r;
+    r.step(from, frame(0.0f), dt, off, style(kStyle, true));
+    r.beginMorph(1.0f);
+    const SceneParams first = r.step(to, frame(dt), dt, off, style(kOtherStyle, true)).params;
+    check(knobs(first) == knobs(to), "a new style's first frame has its own knobs");
+    check(first.saturation > 0.0f && first.saturation < 0.5f, "while the rest of the look glides");
+    const SceneParams next = r.step(from, frame(2.0f * dt), dt, off, style(kOtherStyle, false)).params;
+    check(next.knobPulse > 0.1f && next.knobPulse < 0.5f && next.knobSpace > 0.7f && next.knobSpace < 1.0f,
+          "on the style itself the knobs glide");
+}
+
 // In silence the renderer's step is 0 (no sound, no movement), but a slider moved then still arrives: the
 // glide runs on the wall step the renderer hands over beside it.
 void testAStoppedClockStillGlidesToTheRequest() {
@@ -1830,6 +1861,7 @@ int main() {
     testParityWithTheOldChain();
     testPresetMorphGlidesForThreeTimesItsLength();
     testParamFadeCutsLandsAndGlides();
+    testANewStyleStartsOnItsOwnKnobs();
     testAStoppedClockStillGlidesToTheRequest();
     testReducedMotionHasTheLastWordOnSpeed();
     testSpinIsASteadyTurn();

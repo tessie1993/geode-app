@@ -65,7 +65,19 @@ Renderer::~Renderer() = default;
 
 void Renderer::setParams(const SceneParams& params) {
     std::lock_guard<std::mutex> lock(stateLock_);
-    requestedParams_ = params;
+    waitingParams_.set(params, requestedParams_);
+}
+
+void Renderer::setParams(const SceneParams& params, const std::string& sceneId) {
+    const std::string& id = catalogue::resolveId(sceneId);
+    const bool waits = !offscreen_.load(std::memory_order_relaxed) && registry_.knows(id);
+    std::lock_guard<std::mutex> lock(stateLock_);
+    if (waits && id != requestedSceneId_) {
+        waitingParams_.wait(id, params);
+    } else {
+        waitingParams_.clear();
+        requestedParams_ = params;
+    }
 }
 
 void Renderer::pinLayer(bool on) {
@@ -627,6 +639,7 @@ bool Renderer::setScene(const std::string& sceneId) {
     if (!registry_.knows(id)) return false;
     std::lock_guard<std::mutex> lock(stateLock_);
     requestedSceneId_ = id;
+    waitingParams_.arrived(id, requestedParams_);
     sceneSpin_.store(SceneRegistry::spinRate(id), std::memory_order_relaxed);
     return true;
 }

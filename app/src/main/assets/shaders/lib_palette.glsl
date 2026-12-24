@@ -40,11 +40,16 @@ uniform float uPalLutRow;
 uniform vec3 uPalStops[8];
 uniform float uPalStopCount;
 
+// Fixed reads and weights, no computed index: pal() is copied in at every call, and an index there made first draws several times longer.
 vec3 palStops(float t) {
-    int n = int(uPalStopCount + 0.5);
-    float x = fract(t * uHueRange + uColorShift) * float(n);
-    int i = min(int(x), n - 1);
-    return mix(uPalStops[i], uPalStops[(i + 1) % n], x - float(i));
+    float n = floor(uPalStopCount + 0.5);
+    float x = fract(t * uHueRange + uColorShift) * n;
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x - k), 0.0) * step(k + 0.5, vec4(n));
+    vec4 b = max(1.0 - abs(x - 4.0 - k), 0.0) * step(k + 4.5, vec4(n));
+    a.x += max(x - n + 1.0, 0.0);
+    return mat4x3(uPalStops[0], uPalStops[1], uPalStops[2], uPalStops[3]) * a
+        + mat4x3(uPalStops[4], uPalStops[5], uPalStops[6], uPalStops[7]) * b;
 }
 
 // The look's own palette when no stack or colour map draws: your colours, else the cosine ramp. The old

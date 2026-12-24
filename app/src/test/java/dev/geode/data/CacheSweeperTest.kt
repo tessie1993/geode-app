@@ -53,6 +53,19 @@ class CacheSweeperTest {
     }
 
     @Test
+    fun songMapsPastTheLimitGoOldestFirstAndARecordingsTakeNever() {
+        val take = file("song-maps/0a-take.bin", 500)
+        val maps = (1..4).map { file("song-maps/$it.bin", it * 1_000L) }
+        file("song-maps/5.bin.tmp", 100)
+        val dir = File(tmp.root, "song-maps")
+
+        assertEquals(setOf(maps[0], maps[1]), CacheSweeper.songMapsBeyondNewest(dir, 2).toSet())
+        assertTrue(CacheSweeper.songMapsBeyondNewest(dir, 4).isEmpty())
+        assertTrue(take !in CacheSweeper.songMapsBeyondNewest(dir, 0))
+        assertTrue(CacheSweeper.songMapsBeyondNewest(File(tmp.root, "absent"), 0).isEmpty())
+    }
+
+    @Test
     fun aMissingFolderOrAZeroKeepIsHandled() {
         val none = File(tmp.root, "absent")
         assertTrue(CacheSweeper.olderThan(none, Long.MAX_VALUE).isEmpty())

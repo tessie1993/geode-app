@@ -159,6 +159,7 @@ class GeodeContainer(
         sweepOldShareCopies(context.applicationContext.cacheDir)
         sweepOrphanedPendingExports(context.applicationContext)
         sweepRetiredAnalysisCache(context.applicationContext.filesDir)
+        sweepOldSongMaps(context.applicationContext.filesDir)
         sweepRetiredWallpaperPrefs(context.applicationContext)
         discardStaleRestore(context.applicationContext)
         deleteUnfinishedOutputs(context.applicationContext)
@@ -219,6 +220,21 @@ class GeodeContainer(
     private fun sweepRetiredAnalysisCache(filesDir: File) {
         appScope.launch(Dispatchers.IO) {
             bestEffort(TAG, "sweep retired analysis cache") { File(filesDir, SongAnalyser.RETIRED_DIRECTORY).deleteRecursively() }
+        }
+    }
+
+    /**
+     * Keeps the [SONG_MAPS_KEPT] newest song maps. A map is named after its song's bytes, so a song that was
+     * deleted, replaced or tagged again leaves its old one, and nothing else would ever remove it. A song
+     * whose map went is analysed again when it next plays.
+     */
+    private fun sweepOldSongMaps(filesDir: File) {
+        appScope.launch(Dispatchers.IO) {
+            bestEffort(TAG, "sweep old song maps") {
+                CacheSweeper
+                    .songMapsBeyondNewest(File(filesDir, SongAnalyser.DIRECTORY), SONG_MAPS_KEPT)
+                    .forEach { file -> file.delete() }
+            }
         }
     }
 
@@ -398,6 +414,9 @@ class GeodeContainer(
 
         const val SHARE_COPY_MAX_AGE_MS = 24 * 60 * 60 * 1000L
         const val SHARE_COPIES_KEPT = 8
+
+        /** Far more than most libraries hold: about 40 MB of maps, at a disk block or so each. */
+        const val SONG_MAPS_KEPT = 10_000
     }
 }
 

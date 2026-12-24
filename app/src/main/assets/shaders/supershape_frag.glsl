@@ -52,9 +52,12 @@ vec3 gAxis;
 float gGen, gUp, gGrain, gWhich, gFar;
 
 vec3 ink(float t) {
-    float x = fract(t) * float(SU_INKS);
-    int i = int(x);
-    return mix(gInk[i], gInk[i + 1], x - float(i));
+    // Fixed reads and weights, no computed index: that is much quicker to compile.
+    float x = fract(t) * 12.0;
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x - k), 0.0), b = max(1.0 - abs(x - 4.0 - k), 0.0), c = max(1.0 - abs(x - 8.0 - k), 0.0);
+    a.x += max(x - 11.0, 0.0);
+    return mat4x3(gInk[0], gInk[1], gInk[2], gInk[3]) * a + mat4x3(gInk[4], gInk[5], gInk[6], gInk[7]) * b + mat4x3(gInk[8], gInk[9], gInk[10], gInk[11]) * c;
 }
 
 /** The superformula at angle a, 1 at the spines, less between them; and how steeply it goes there. */
@@ -81,7 +84,8 @@ float body(vec3 p) {
     // All of it keeps within this much of the heart.
     if (gRough > 0.5 && gFar > gReach + 0.12) return gFar - gReach;
     for (int i = 0; i < SU_LEVELS; i++) {
-        vec4 num = gNum[i];
+        vec4 num = i == 0 ? gNum[0] : (i == 1 ? gNum[1] : gNum[2]), spin = i == 0 ? gSpin[0] : gSpin[1];
+        float lean0 = i == 0 ? gLean[0] : (i == 1 ? gLean[1] : gLean[2]);
         float rho = length(p.xy) + 1.0e-5, th = angle(abs(p.y), p.x);
         vec2 one = outline(th, num.x, num.z, num.w);
         float flat_ = rho / one.x, ph = angle(abs(p.z), flat_), q = length(vec2(flat_, p.z));
@@ -89,7 +93,7 @@ float body(vec3 p) {
         if (gRough > 0.5 && off > 0.22) {
             e = off * size;                                       // clear of this body: its ball is all one need know
         } else {
-            vec2 two = outline(ph + gLean[i] * SU_TAU * 0.5 / num.y, num.y, num.z, num.w);
+            vec2 two = outline(ph + lean0 * SU_TAU * 0.5 / num.y, num.y, num.z, num.w);
             float co = flat_ / max(q, 1.0e-4), lean2 = two.y * two.x / max(q, 0.2);
             float steep = sqrt((co * co / (one.x * one.x)) * (1.0 + one.y * one.y) + 1.0 - co * co) * sqrt(1.0 + lean2 * lean2);
             up = one.x * two.x;
@@ -110,7 +114,7 @@ float body(vec3 p) {
         if (i >= gDeep - 1) break;
         // To the nearest spine: its angle round, its angle up, and we stand at its tip looking out along it.
         float k1 = floor(th * num.x / SU_TAU), th1 = (k1 + 0.5) * SU_TAU / num.x;
-        float lean = 0.5 - 0.5 * gLean[i];
+        float lean = 0.5 - 0.5 * lean0;
         float k2 = max(floor(ph * num.y / SU_TAU + 0.5 - lean), 0.0), ph1 = (k2 + lean) * SU_TAU / num.y;
         th1 *= p.y < 0.0 ? -1.0 : 1.0;
         ph1 = min(ph1, 1.5707963) * (p.z < 0.0 ? -1.0 : 1.0);
@@ -118,12 +122,12 @@ float body(vec3 p) {
         vec2 ct = vec2(cos(th1), sin(th1)), cp = vec2(cos(ph1), sin(ph1));
         vec3 a = vec3(p.x * ct.x + p.y * ct.y, p.y * ct.x - p.x * ct.y, p.z);
         a = vec3(a.x * cp.x + a.z * cp.y, a.y, a.z * cp.x - a.x * cp.y);
-        if (gRock > 0.0) a.yz += gRock * a.x * sin(gSpin[i].zw + vec2(2.0, 1.0) * which) * 0.12;
+        if (gRock > 0.0) a.yz += gRock * a.x * sin(spin.zw + vec2(2.0, 1.0) * which) * 0.12;
         // No larger than there is room for between its neighbours; at the pole itself there is one alone.
         float s = max(min(gSize * (0.55 + 0.45 * cp.x), 4.2 * cp.x / num.x), 0.5 * gSize * smoothstep(0.14, 0.0, cp.x));
         a.x -= 0.90 + 0.35 * s;
         p = vec3(a.y, a.z, a.x) / s;
-        p.xy = vec2(p.x * gSpin[i].x - p.y * gSpin[i].y, p.y * gSpin[i].x + p.x * gSpin[i].y);
+        p.xy = vec2(p.x * spin.x - p.y * spin.y, p.y * spin.x + p.x * spin.y);
         size *= s;
         // The whole small body keeps within so much of itself; farther off it cannot be the nearest.
         float clear_ = length(p) - (i + 2 >= gDeep ? 1.15 : gReach);

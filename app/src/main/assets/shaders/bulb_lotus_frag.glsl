@@ -74,13 +74,59 @@ float jolt(float r) {
     return gJolt.y * exp(-(x > 0.0 ? 40.0 : 8.0) * x * x);
 }
 
-/** The point in calyx k's own space: turned as it is turned, swept as it is swept. */
-vec3 inCup(vec3 p, int k) {
-    vec3 q = p - vec3(0.0, gSize[k].z, 0.0);
+/** The point in a calyx's own space: turned as it is turned, swept as it is swept. */
+vec3 inCup(vec3 p, vec4 size, vec2 turn) {
+    vec3 q = p - vec3(0.0, size.z, 0.0);
     float a = gSwirl * length(q.xz);
     q.xz = mat2(cos(a), -sin(a), sin(a), cos(a)) * q.xz;
-    q.xz = mat2(gTurn[k].x, -gTurn[k].y, gTurn[k].y, gTurn[k].x) * q.xz;
-    return q / gSize[k].y;
+    q.xz = mat2(turn.x, -turn.y, turn.y, turn.x) * q.xz;
+    return q / size.y;
+}
+
+/** One calyx, k: the nearest so far is best. */
+void cup(vec3 p, float k, vec4 wind, vec4 size, vec2 turn, inout BulbHit best) {
+    vec3 q = p - vec3(0.0, size.z, 0.0);
+    // Nowhere near this one: its ball will do.
+    float ball = length(q) - size.w;
+    if (ball > 0.25) {
+        if (ball < best.d) best.d = ball;
+        return;
+    }
+    q = inCup(p, size, turn);
+    vec3 c = q * wind.w + vec3(0.0, wind.z, 0.0);
+    vec3 z = q;
+    float dr = 1.0;
+    float r = max(length(z), 1.0e-5);
+    float left = float(gIters);
+    vec4 trap = vec4(9.0, 9.0, 0.0, 0.0);
+    for (int i = 0; i < 9; i++) {
+        if (i >= gIters) break;
+        if (r > 4.0) {
+            left = float(i);
+            break;
+        }
+        // The ball laid on the plane from its lower pole, wound round, and laid back.
+        vec3 u = z / r;
+        float w2 = max((1.0 - u.y) / max(1.0 + u.y, 1.0e-4), 1.0e-8), w = sqrt(w2);
+        float wm = wind.y * exp2(0.5 * wind.x * log2(w2));
+        float a = atan(abs(u.z), u.x + 1.0e-7) * wind.x;
+        float back = 1.0 / (1.0 + wm * wm);
+        float stretch = wind.x * wm / w * (1.0 + w2) * back;
+        float rn = pow(r, size.x - 1.0);
+        dr = rn * max(size.x, stretch) * dr + wind.w;
+        float wide = 2.0 * wm * back;
+        z = rn * r * vec3(wide * cos(a), 2.0 * back - 1.0, wide * sin(a)) + c;
+        r = max(length(z), 1.0e-5);
+        trap.x = min(trap.x, r);
+        trap.y = min(trap.y, abs(z.y));
+    }
+    float lr = log(max(r, 1.0001));
+    float d = 0.5 * lr * r / dr * size.y;
+    if (d < best.d) {
+        trap.z = dr;
+        trap.w = clamp((left + 1.0 - log(max(lr, 0.01)) / log(size.x)) / float(gIters + 1), 0.0, 1.0);
+        best = BulbHit(d, trap, k);
+    }
 }
 
 /** The flower: distance; trap x nearest to the middle, y to the equator, z how fine it is here, w the escape; mat which calyx. */
@@ -92,51 +138,9 @@ BulbHit bulbMap(vec3 p) {
     }
     lip *= 1.0 + 0.55 * abs(gSwirl);
     BulbHit best = BulbHit(1.0e3, vec4(1.0), 0.0);
-    for (int k = 0; k < BL_CUPS; k++) {
-        vec4 wind = gWind[k];
-        vec4 size = gSize[k];
-        vec3 q = p - vec3(0.0, size.z, 0.0);
-        // Nowhere near this one: its ball will do.
-        float ball = length(q) - size.w;
-        if (ball > 0.25) {
-            if (ball < best.d) best.d = ball;
-            continue;
-        }
-        q = inCup(p, k);
-        vec3 c = q * wind.w + vec3(0.0, wind.z, 0.0);
-        vec3 z = q;
-        float dr = 1.0;
-        float r = max(length(z), 1.0e-5);
-        float left = float(gIters);
-        vec4 trap = vec4(9.0, 9.0, 0.0, 0.0);
-        for (int i = 0; i < 9; i++) {
-            if (i >= gIters) break;
-            if (r > 4.0) {
-                left = float(i);
-                break;
-            }
-            // The ball laid on the plane from its lower pole, wound round, and laid back.
-            vec3 u = z / r;
-            float w = max(length(u.xz) / max(1.0 + u.y, 1.0e-4), 1.0e-4);
-            float wm = wind.y * pow(w, wind.x);
-            float a = atan(abs(u.z), u.x + 1.0e-7) * wind.x;
-            float back = 1.0 / (1.0 + wm * wm);
-            float stretch = wind.x * wm / w * (1.0 + w * w) * back;
-            float rn = pow(r, size.x - 1.0);
-            dr = rn * max(size.x, stretch) * dr + wind.w;
-            z = rn * r * vec3(2.0 * wm * back * cos(a), 2.0 * back - 1.0, 2.0 * wm * back * sin(a)) + c;
-            r = max(length(z), 1.0e-5);
-            trap.x = min(trap.x, r);
-            trap.y = min(trap.y, abs(z.y));
-        }
-        float lr = log(max(r, 1.0001));
-        float d = 0.5 * lr * r / dr * size.y;
-        if (d < best.d) {
-            trap.z = dr;
-            trap.w = clamp((left + 1.0 - log(max(lr, 0.01)) / log(size.x)) / float(gIters + 1), 0.0, 1.0);
-            best = BulbHit(d, trap, float(k));
-        }
-    }
+    cup(p, 0.0, gWind[0], gSize[0], gTurn[0], best);
+    cup(p, 1.0, gWind[1], gSize[1], gTurn[1], best);
+    cup(p, 2.0, gWind[2], gSize[2], gTurn[2], best);
     best.d /= lip;
     return best;
 }
@@ -288,7 +292,7 @@ void main() {
                 continue;
             }
             float s = max(0.85 * h.d, 0.6 * eps);
-            light += ink(gHue + 0.12 * h.mat + 0.05) * exp(-45.0 * h.d) * min(s, 0.03) * (1.0 + 2.0 * jolt(length(q)));
+            if (h.d < 0.20) light += ink(gHue + 0.12 * h.mat + 0.05) * exp(-45.0 * h.d) * min(s, 0.03) * (1.0 + 2.0 * jolt(length(q)));
             used += 1.0;
             t += s;
             if (t > far || used >= uSteps) mode = 9;
@@ -313,16 +317,17 @@ void main() {
     }
     look = growBackdrop(look, 0.2);
     float many = 20.0;
+    vec4 own = hit.mat < 0.5 ? gSize[0] : (hit.mat < 1.5 ? gSize[1] : gSize[2]);
     float skinHue = gHue + 0.42;
     float fine = gPixel;
     if (solid) {
         // The calyxes wear petals of the same drawing, rows that come out of the heart and go over the lip.
-        look = inCup(p, int(hit.mat));
+        look = inCup(p, own, hit.mat < 0.5 ? gTurn[0] : (hit.mat < 1.5 ? gTurn[1] : gTurn[2]));
         float size = length(look);
         look /= max(size, 1.0e-3);
         many = 14.0 - 2.0 * hit.mat;
         skinHue = gHue + 0.20 * hit.mat + 0.35 * hit.trap.x;
-        fine = gPixel * t / (gSize[int(hit.mat)].y * max(size, 0.1));
+        fine = gPixel * t / (own.y * max(size, 0.1));
     }
     float side1 = max(length(look.xz), 1.0e-3);
     float l = log(side1 / max(1.0 + look.y, 1.0e-3));
@@ -341,7 +346,7 @@ void main() {
         // Thin as petals: the light of the heart comes through them, most where they are far out and fine.
         vec3 toHeart = normalize(vec3(0.0, 0.35, 0.0) - p);
         float through = 0.5 - 0.5 * dot(nor, toHeart);
-        float tip = smoothstep(0.35, 1.25, r / gSize[int(hit.mat)].y);
+        float tip = smoothstep(0.35, 1.25, r / own.y);
         float hue = gHue + 0.16 * hit.mat + 0.26 * tip + 0.30 * tr.x + 0.5 * shadeEscape(tr.w) - 0.05;
         vec3 skin = mix(ink(hue), 2.0 * dome, 0.80 - 0.35 * drop);
         float a = atan(p.z, p.x);

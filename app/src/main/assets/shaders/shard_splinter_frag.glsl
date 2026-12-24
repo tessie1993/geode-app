@@ -42,11 +42,8 @@ out vec4 fragColor;
 #define SP_HITS 3
 
 vec3 gInk[SP_INKS];
-float gGap[SP_GENS];
-float gSlip[SP_GENS];
-float gWring[SP_GENS];
+vec4 gGo[SP_GENS];      // of each generation the gap, the gap of the pieces that are slow to go, the slip and the turn
 float gOut[SP_GENS];
-float gLate[SP_GENS];   // the gap of the pieces that are slow to go
 float gStraight;        // on the drop the two oldest cracks stand straight and cross on the axis: the way in
 float gRow;             // how far from block to block along that way
 float gIn;
@@ -54,10 +51,6 @@ float gTileTurn;
 float gOpen;
 vec4 gPlane[SP_GENS];   // the cracks round the piece we are at, each facing outward, in the place it had in the whole block
 vec4 gBack[SP_GENS];    // and how each generation turned it: axis and angle
-uint gPath;
-vec3 gBox;              // roughly how large the piece is
-vec3 gMid;
-float gSafe;
 float gCube, gOcta, gRhomb;
 float gTone, gWide, gBend, gFine, gDeep, gClear, gDark, gHats, gKick, gRing, gAwake;
 vec3 gTime;
@@ -66,10 +59,12 @@ float gBars;
 mat2 turn(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 
 vec3 ink(float t) {
-    float x = fract(t) * float(SP_INKS);
-    int i = int(x);
-    x = fract(x);
-    return mix(gInk[i % SP_INKS], gInk[(i + 1) % SP_INKS], x);
+    // Fixed reads and weights, no computed index: that is much quicker to compile.
+    float x = fract(t) * 12.0;
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x - k), 0.0), b = max(1.0 - abs(x - 4.0 - k), 0.0), c = max(1.0 - abs(x - 8.0 - k), 0.0);
+    a.x += max(x - 11.0, 0.0);
+    return mat4x3(gInk[0], gInk[1], gInk[2], gInk[3]) * a + mat4x3(gInk[4], gInk[5], gInk[6], gInk[7]) * b + mat4x3(gInk[8], gInk[9], gInk[10], gInk[11]) * c;
 }
 
 vec3 chance(uint n) {
@@ -107,39 +102,52 @@ float skin(vec3 q) {
 /** Turned about the way in: each block of the row a little farther round than the last. */
 vec3 spun(vec3 v, float a) { float c = cos(a), s = sin(a); return vec3(c * v.x - s * v.y, s * v.x + c * v.y, v.z); }
 
+// Where we have come to on the way down the tree: the place in the whole block, the piece so far, how near a crack has been.
+vec3 gAt;
+uint gPath;
+vec3 gBox;              // roughly how large the piece is
+vec3 gMid;
+float gSafe;
+
+/** One generation down: which side of its crack we are on. go is its gap, its gap for the slow, its slip and its turn. */
+void part(vec4 go, float out_, bool oldest, out vec4 plane, out vec4 back) {
+    vec3 along, h;
+    vec4 k = crack(gPath, gBox, gMid, along, h);
+    if (oldest && gStraight > 0.0) k = vec4(normalize(mix(k.xyz, along + (h - 0.5) * vec3(0.3, 0.3, 0.0), gStraight)), k.w * (1.0 - gStraight));
+    float wide = dot(gBox, along), w = 0.5 * wide;
+    // A generation that is not wanted has its cracks slid out to the side of the piece.
+    k.w += out_ * wide;
+    float x = dot(gAt, k.xyz) - k.w;
+    float s = x < 0.0 ? -1.0 : 1.0;
+    float g = mix(go.x, go.y, h.x) * (0.6 + 0.8 * h.z);
+    gSafe = min(gSafe, abs(x) + 0.45 * g + 0.004);
+    vec3 at = gMid + along * (s * w);
+    vec3 q = gAt - (s * g * k.xyz + go.z * s * cross(k.xyz, h - 0.5));
+    float a = 0.5 * go.w * s * (h.x - 0.2);
+    gAt = at + about(q - at, k.xyz, a);
+    plane = vec4(-s * k.xyz, s * k.w);
+    back = vec4(k.xyz, a);
+    gMid = at;
+    gBox -= along * w;
+    gPath = gPath * 2u + (s > 0.0 ? 1u : 0u);
+}
+
+// For every generation. Written out one by one: a loop that reads arrays by its count is dear.
+#define SP_EACH(DO) DO(0) DO(1) DO(2) DO(3) DO(4) DO(5) DO(6)
+
 /** Down the tree of cracks to the one piece at p: its distance; and its place in the whole block. */
 float pieces(vec3 p, out vec3 q) {
-    q = p;
-    vec3 box = vec3(1.0, 1.12, 0.94), mid = vec3(0.0);
-    uint path = 1u;
-    float safe = 1.0e3;
-    for (int i = 0; i < SP_GENS; i++) {
-        vec3 along, h;
-        vec4 k = crack(path, box, mid, along, h);
-        if (i < 2 && gStraight > 0.0) k = vec4(normalize(mix(k.xyz, along + (h - 0.5) * vec3(0.3, 0.3, 0.0), gStraight)), k.w * (1.0 - gStraight));
-        // A generation that is not wanted has its cracks slid out to the side of the piece.
-        k.w += gOut[i] * dot(box, along);
-        float x = dot(q, k.xyz) - k.w;
-        float s = x < 0.0 ? -1.0 : 1.0;
-        float g = mix(gGap[i], gLate[i], h.x) * (0.6 + 0.8 * h.z);
-        safe = min(safe, abs(x) + 0.45 * g + 0.004);
-        float w = dot(box, along) * 0.5;
-        vec3 at = mid + along * s * w;
-        q -= s * g * k.xyz + gSlip[i] * s * cross(k.xyz, h - 0.5);
-        float a = 0.5 * gWring[i] * s * (h.x - 0.2);
-        q = at + about(q - at, k.xyz, a);
-        gPlane[i] = vec4(-s * k.xyz, s * k.w);
-        gBack[i] = vec4(k.xyz, a);
-        mid = at;
-        box -= along * w;
-        path = path * 2u + (s > 0.0 ? 1u : 0u);
-    }
-    gPath = path;
-    gBox = box;
-    gMid = mid;
-    gSafe = safe;
+    gAt = p;
+    gBox = vec3(1.0, 1.12, 0.94);
+    gMid = vec3(0.0);
+    gPath = 1u;
+    gSafe = 1.0e3;
+#define SP_PART(i) part(gGo[i], gOut[i], i < 2, gPlane[i], gBack[i]);
+    SP_EACH(SP_PART)
+    q = gAt;
     float d = skin(q);
-    for (int i = 0; i < SP_GENS; i++) d = max(d, dot(q, gPlane[i].xyz) + gPlane[i].w);
+#define SP_SIDE(i) d = max(d, dot(q, gPlane[i].xyz) + gPlane[i].w);
+    SP_EACH(SP_SIDE)
     return d;
 }
 
@@ -335,18 +343,17 @@ void main() {
         float rest = 0.004 + 0.030 * phrase * wave + 0.026 * pulse * beat * (0.25 + 0.75 * max(phrase, gOpen));
         float wide = i == 0 ? 0.40 : (i == 1 ? 0.36 : 0.15);
         vec2 gap = size * open * (rest + 0.19 * gone) + drop * wide * size * (0.7 + 0.3 * open);
-        gGap[i] = gap.x;
-        gLate[i] = gap.y;
-        gSlip[i] = size * open * (0.10 * gone.y * sin(0.7 * gBars + 1.9 * g) + 0.05 * drop * sin(0.5 * gBars + 1.9 * g) + 0.10 * neonChaos() * sin(1.7 * gTime.y + g));
-        gWring[i] = open * (0.05 * phrase * sin(0.5 * gBars + g) + 0.10 * pulse * snare * (i < 3 ? 1.0 : 0.4) * (0.2 + 0.8 * max(phrase, gOpen)) + 0.75 * gone.y * sin(0.45 * gBars + 1.3 * g)
+        float slip = size * open * (0.10 * gone.y * sin(0.7 * gBars + 1.9 * g) + 0.05 * drop * sin(0.5 * gBars + 1.9 * g) + 0.10 * neonChaos() * sin(1.7 * gTime.y + g));
+        float wring = open * (0.05 * phrase * sin(0.5 * gBars + g) + 0.10 * pulse * snare * (i < 3 ? 1.0 : 0.4) * (0.2 + 0.8 * max(phrase, gOpen)) + 0.75 * gone.y * sin(0.45 * gBars + 1.3 * g)
             + (i < 2 ? 0.0 : 0.9) * drop * sin(0.6 * gBars + 0.8 * g))
             + 0.5 * clamp(uFormula, 0.0, 1.0);
         // A piece turns and slips no farther than its gap has room for, or it would cut into its neighbour.
         float room = min(gap.x, gap.y);
-        gWring[i] = clamp(gWring[i], -2.4 * room, 2.4 * room);
-        gSlip[i] = clamp(gSlip[i], -0.7 * room, 0.7 * room);
+        wring = clamp(wring, -2.4 * room, 2.4 * room);
+        slip = clamp(slip, -0.7 * room, 0.7 * room);
+        gGo[i] = vec4(gap, slip, wring);
         // Gaps that lie across each other add as squares do.
-        spread += 0.72 * max(gap.x, gap.y) + 0.45 * abs(gSlip[i]) + 0.08 * abs(gWring[i]) * size;
+        spread += 0.72 * max(gap.x, gap.y) + 0.45 * abs(slip) + 0.08 * abs(wring) * size;
         size *= 0.84;
         gOut[i] = 0.9 * (1.0 - smoothstep(0.0, 1.0, 10.0 * k1 + 1.5 - g));
     }

@@ -55,6 +55,7 @@ struct World {
     bool neverAnnounce = false;   // the encoder never reports its format
     bool neverEnd = false;        // the encoder never reaches its end of stream
     int errorAfterPresents = -1;  // the encoder fails once this many frames were presented
+    int reannounceAt = -1;        // the encoder reports its format again once this many frames were presented
     int failFileAt = -1;          // createFile fails for this stop
     std::vector<int> seamCaps;    // per stop, the most seam frames the stash holds (missing: all asked for)
     std::string seamError;        // the seam pass does not build
@@ -136,8 +137,11 @@ class FakeMuxer final : public sink::Muxer {
 public:
     FakeMuxer(World& world, int file) : w_(world), file_(file) {}
     ~FakeMuxer() override { w_.events.push_back("muxer-gone"); }
-    int addTrack(const sink::TrackFormat&) override { return 0; }
+    // As MediaMuxer: a muxer that started takes no more tracks.
+    int addTrack(const sink::TrackFormat&) override { return started_ ? -1 : 0; }
     bool start() override {
+        if (started_) return false;
+        started_ = true;
         ++w_.files[static_cast<size_t>(file_)].muxStarts;
         return true;
     }
@@ -153,6 +157,7 @@ public:
 private:
     World& w_;
     int file_;
+    bool started_ = false;
 };
 
 class FakeCodecs final : public sink::Codecs {
@@ -248,6 +253,7 @@ public:
             w_.ready.push_back({sink::Out::FormatChanged, {}});
             w_.ready.push_back({sink::Out::Sample, {5, 0, sink::kFlagCodecConfig}});
         }
+        if (static_cast<int>(w_.presented.size()) == w_.reannounceAt) w_.ready.push_back({sink::Out::FormatChanged, {}});
         if (static_cast<int>(w_.presented.size()) == w_.errorAfterPresents) {
             w_.ready.push_back({sink::Out::Error, {}});
             return nullptr;
@@ -316,6 +322,20 @@ void oneStop() {
     const std::vector<std::string> order = {"encoder-gone", "open-surface", "seam",         "scene",         "mark",
                                             "close-scene",  "muxer-gone",   "encoder-gone", "close-surface", "close-file"};
     check(w.events == order, "probe, surface, seam, scene, mark; then scene, muxer, encoder, surface, file");
+}
+
+// An encoder may report its format again mid-stream (new parameter sets, a colour change): the file keeps the track it
+// has and the render goes on, every frame written.
+void formatChangeMidStream() {
+    World w;
+    w.reannounceAt = 100;
+    FakeHost host(w);
+    lr::Job job(request(960, 540, 6'000'000, 60), host);
+    job.run();
+    check(job.state() == lr::State::Rendered, "a second format report does not end the render");
+    const FileRecord& file = w.files[0];
+    check(file.ptsUs.size() == 1800 && file.muxStarts == 1 && file.muxStops == 1, "every frame is written to the one track");
+    check(!file.removed, "the file is kept");
 }
 
 // The requested codec refuses, and H.264 lists 30 fps as its top rate: the ladder's 60 fps rung is skipped
@@ -541,6 +561,7 @@ void driftOnTheParamsFrame() {
 
 int main() {
     oneStop();
+    formatChangeMidStream();
     ladderAndFallback();
     nothingAccepts();
     seamBudget();

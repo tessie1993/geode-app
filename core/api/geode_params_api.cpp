@@ -205,17 +205,13 @@ const char* geode_customize_text(void) try {
 }
 
 int geode_customize_lockable(const char* key) try {
-    if (!key) return 0;
-    for (const auto& roll : randomizer::rolledKeys()) {
-        if (std::strcmp(roll.key, key) == 0) return 1;
-    }
-    return 0;
+    return key && key[0] != customize::kCategoryLockPrefix && customize::keepable(key) ? 1 : 0;
 } catch (...) {
     return 0;
 }
 
 const char* geode_customize_lockable_keys(void) try {
-    return randomizer::lockableKeysText().c_str();
+    return customize::keepableKeysText().c_str();
 } catch (...) {
     return nullptr;
 }

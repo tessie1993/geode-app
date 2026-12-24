@@ -1,6 +1,6 @@
 // Host test of the director's reach (viz/director/DirectorReach): the shuffle and the modulators it adds over the
 // user's params when Auto's reach asks. Behaviour, by the rules the owner set: the same play gives the
-// same picture; kept controls and categories, the style's scope and the schema ranges hold; nothing jumps,
+// same picture; kept controls and categories (against the look, its axes, the arc and the lean too), the style's scope and the schema ranges hold; nothing jumps,
 // at 30, 60 and 120 fps alike; a modulator is an offset (the base moved by d moves the result by d); Look
 // is today's picture bit for bit; an export keeps the reach it was pinned with; the hand mask's moments and
 // sources are the user's; safety::apply stays last; and no tempo field changes anything.
@@ -228,6 +228,54 @@ void testKept() {
     late.moment(Reason::Drop);
     late.run(3.0f);
     check(late.reach.offset(ParamSlot::zoom) == 0.0f, "and the next drop leaves it");
+}
+
+// Keep holds against the look too: whatever the director's look, axes, arc or lean turned (here a look turned by hand),
+// a kept control reads the user's value to the bit, at every reach; the rest is left as turned.
+void testKeptHoldsAgainstTheLook() {
+    const char* const fields[] = {"speed", "marchDetail", "fractal", "formula", "camSmooth", "knobBuild", "camRoll", "zoom"};
+    const auto turnedFrom = [&](const SceneParams& asked) {
+        SceneParams turned = asked;
+        for (const char* f : fields) turned.set(f, asked.get(f) + 0.25f);
+        return turned;
+    };
+    Rig r(Reach::Look);
+    r.in.kept = keptOf("Speed\nDetail\nFractal\nFormula\nCamera smoothing\nBuild\nRoll");
+    r.step();
+    const SceneParams turned = turnedFrom(r.base);
+    const SceneParams out = r.reach.holdKept(turned, r.base);
+    for (const char* f : fields) {
+        const bool kept = std::strcmp(f, "zoom") != 0;
+        check(out.get(f) == (kept ? r.base : turned).get(f), std::string(f) + (kept ? ": kept, at the user's value from the first frame" : ": not kept, as turned"));
+    }
+
+    // Kept while it is turned: it goes home over the let-go time, never in one frame, and comes back the same way.
+    Rig late(Reach::Look);
+    late.step();
+    check(sameBits(late.reach.holdKept(turned, late.base), turned), "nothing kept, nothing held");
+    late.in.kept = keptOf("Speed");
+    late.step();
+    const float first = late.reach.holdKept(turned, late.base).speed;
+    check(first > late.base.speed && first <= turned.speed, "the first frame of a Keep does not jump");
+    late.run(DirectorReach::kLetGoSeconds + 0.1f);
+    check(late.reach.holdKept(turned, late.base).speed == late.base.speed, "and it lands on the user's value");
+    late.in.kept = late.none;
+    late.run(DirectorReach::kLetGoSeconds + 0.1f);
+    check(sameBits(late.reach.holdKept(turned, late.base), turned), "let go, it is the director's again");
+
+    // Camera shake is also how far the music moves the camera: kept, the director does not turn those moves.
+    geode::viz::CameraRig::Moves wild;
+    wild.dolly = 2.0f;
+    wild.shake = 0.0f;
+    wild.cut = 2.0f;
+    Rig still(Reach::Look);
+    still.step();
+    check(still.reach.holdKept(wild).dolly == 2.0f, "the look's camera moves stand with nothing kept");
+    still.in.kept = keptOf("Camera shake");
+    still.run(DirectorReach::kLetGoSeconds + 0.1f);
+    const auto held = still.reach.holdKept(wild);
+    check(std::fabs(held.dolly - 1.0f) < 1e-5f && std::fabs(held.shake - 1.0f) < 1e-5f && std::fabs(held.cut - 1.0f) < 1e-5f,
+          "with Camera shake kept the camera moves as styled");
 }
 
 void testScopeAndRanges() {
@@ -543,7 +591,7 @@ void testResolver() {
     EngineSettings modulate = look;
     modulate.reach = Reach::Modulate;
     EngineSettings lookKept = look;
-    lookKept.kept = keptOf("#MOTION\nWarp");
+    lookKept.kept = keptOf("#MOTION\nDomain warp");
     EngineSettings autoOff = modulate;
     autoOff.director = {0.0f, 42};
     EngineSettings plainOff = autoOff;
@@ -561,7 +609,19 @@ void testResolver() {
     check(b.director().commits() >= 6, "the director decided at the drops and sections");
     check(b.directorReach().shuffles() >= 5 && b.directorReach().deals() >= 6, "and the reach followed it");
     check(a.directorReach().shuffles() == 0 && a.directorReach().deals() == 0, "Look shuffles and deals nothing");
-    check(sameBits(pa, pc), "Look is the same picture whatever the keep set");
+    // Keep holds against the look itself: a kept control reads as with Auto off, and every other as the look has it.
+    const auto held = customize::slotsOf(*lookKept.kept);
+    bool holds = true, rest = true;
+    for (int slot = 0; slot < kFields; ++slot) {
+        if (held[static_cast<size_t>(slot)]) {
+            holds = holds && pc.getSlot(slot) == pe.getSlot(slot);
+        } else {
+            rest = rest && pc.getSlot(slot) == pa.getSlot(slot);
+        }
+    }
+    check(pa.speed != pe.speed || pa.zoom != pe.zoom || pa.warp != pe.warp, "the look turns some of what this run keeps");
+    check(holds, "Keep holds a control against the look, its axes and the song's arc");
+    check(rest, "and the look is the same everywhere else");
     check(sameBits(pd, pe), "with Auto off the reach is the same picture as Look");
     check(!sameBits(pa, pb), "Modulate is another picture than Look");
     check(sameBits(pb, pg), "and the same one every time: an export equals the screen");
@@ -594,6 +654,7 @@ int main() {
     testDeterminism();
     testStrength();
     testKept();
+    testKeptHoldsAgainstTheLook();
     testScopeAndRanges();
     testNoJumps();
     testBasePlusModulation();

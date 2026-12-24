@@ -231,7 +231,7 @@ internal fun ControlHint(
 }
 
 /**
- * The controls a roll can move, as the engine lists them, asked once for the whole panel (it was one
+ * The controls that can be kept, as the engine lists them, asked once for the whole panel (it was one
  * JNI call and a linear scan per row). Kotlin only holds what native returned.
  */
 private val lockableKeys: Set<String> by lazy {
@@ -257,7 +257,7 @@ private fun RowMenu(
     onAddToKnob: (() -> Unit)? = null,
 ) {
     val (kept, toggle) = LocalParamLocks.current
-    // The engine says which controls a roll can move (core/viz/ParamRandomizer); only those can be kept.
+    // The engine says which controls can be kept (core/viz/panel/CustomizeMap); it holds them against every roll and Auto.
     val lockable = lockKey in lockableKeys
     val hasActions = lockable || onReset != null || onModulate != null || onAddToKnob != null
     if (!hasActions && about == null) return
@@ -331,7 +331,7 @@ internal fun AboutDialog(
     )
 }
 
-/** The small pin beside a name that Randomize leaves alone; the switch for it is in the row's ⋮. */
+/** The small pin beside a name that a shuffle and Auto leave alone; the switch for it is in the row's ⋮. */
 @Composable
 private fun KeptMark(lockKey: String) {
     if (lockKey !in LocalParamLocks.current.first) return

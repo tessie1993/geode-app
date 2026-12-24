@@ -299,6 +299,9 @@ bool rule(Show show, const std::string& styleId) {
     return true;
 }
 
+// The steady waves' piece: no field of its own, but a roll of everything deals it, so it can be kept (WaveRandomizer).
+constexpr std::string_view kWavesKey = "@waves";
+
 // A switch and the controls the picture reads only while it is on.
 struct Gate {
     const char* opener;
@@ -477,6 +480,16 @@ std::vector<const char*> fieldsOf(std::string_view key) {
     return out;
 }
 
+std::bitset<SceneParams::kFieldCount> slotsOf(const std::set<std::string>& keys) {
+    std::bitset<SceneParams::kFieldCount> out;
+    for (const auto& key : keys) {
+        for (const char* field : fieldsOf(key)) {
+            if (const int slot = SceneParams::slotOf(field); slot >= 0) out.set(static_cast<size_t>(slot));
+        }
+    }
+    return out;
+}
+
 SceneParams randomize(const SceneParams& current, uint64_t seed, Category category, const std::string& styleId,
                       const std::set<std::string>& locked) {
     // The roll table's own groups do not line up with the categories, so roll every group and hold
@@ -635,10 +648,21 @@ std::string keepText(const std::set<std::string>& keys) {
 bool keepable(std::string_view key) {
     if (key.empty()) return false;
     if (key[0] == kCategoryLockPrefix) return categoryNamed(key.substr(1)).has_value();
-    for (const auto& roll : randomizer::rolledKeys()) {
-        if (key == roll.key) return true;
-    }
-    return false;
+    if (key == kWavesKey) return true;
+    return categoryOf(key).has_value() && !fieldsOf(key).empty();
+}
+
+const std::string& keepableKeysText() {
+    static const std::string kText = [] {
+        std::string out;
+        for (const auto& section : table()) {
+            for (const char* control : section.controls) {
+                if (keepable(control)) out += std::string(control) + "\n";
+            }
+        }
+        return out;
+    }();
+    return kText;
 }
 
 std::string keepNormalize(std::string_view document) { return keepText(keepKeys(document)); }

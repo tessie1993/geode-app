@@ -13,7 +13,7 @@ object CustomizeNative {
      */
     external fun customizeText(): String
 
-    /** Every control a roll can move (control keys, one per line), so the panel offers to keep it; ask once. */
+    /** Every control that can be kept (control keys, one per line), so the panel offers it; ask once. */
     external fun customizeLockableKeys(): String
 
     /** What the panel offers on [styleId]: `CATEGORY` and `CATEGORY/section` lines, in panel order. */

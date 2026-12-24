@@ -184,10 +184,10 @@ vec3 fieldBend(vec3 p) {
     if (gFieldSurface == FIELD_TERRAIN) {
         vec2 c = p.xz - gFieldEye.xz;
         if (gFieldFolds >= 2.0) c = fieldFold(c, gFieldFolds);
-        c = fieldRot(gFieldTwist * length(c)) * c;
+        if (gFieldTwist != 0.0) c = fieldRot(gFieldTwist * length(c)) * c;
         p.xz = gFieldEye.xz + c;
     } else {
-        p.xz = fieldRot(gFieldTwist * p.y) * p.xz;
+        if (gFieldTwist != 0.0) p.xz = fieldRot(gFieldTwist * p.y) * p.xz;
         if (gFieldFolds >= 2.0) p.xz = fieldFold(p.xz, gFieldFolds);
     }
     return p;

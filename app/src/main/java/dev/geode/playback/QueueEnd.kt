@@ -54,6 +54,8 @@ internal class QueueEnd(
         scope.launch {
             val more = withContext(Dispatchers.IO) { tree.similarTo(last, queued) }
             if (more.isEmpty() || player.playbackState != Player.STATE_ENDED) return@launch
+            // Paused while the library was read, by the sleep timer or the user: it stays quiet.
+            if (!player.playWhenReady) return@launch
             val first = player.mediaItemCount
             player.addMediaItems(more)
             player.seekTo(first, 0L)

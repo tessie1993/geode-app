@@ -838,7 +838,7 @@
     <string name="customize_a11y_unlock_pro">Unlock with Pro</string>
     <string name="customize_a11y_part_of_pro">%1$s, part of Pro</string>
     <string name="customize_a11y_more_for">More for %1$s</string>
-    <string name="customize_a11y_kept">Kept when randomizing</string>
+    <string name="customize_a11y_kept">Kept: Shuffle and Auto leave it</string>
     <string name="customize_a11y_choose">Choose %1$s</string>
     <string name="customize_a11y_selected">Selected</string>
     <string name="customize_a11y_reset">Reset</string>

@@ -243,7 +243,7 @@ private val lockableKeys: Set<String> by lazy {
 }
 
 /**
- * A row's ⋮: reset, keep when randomizing, move automatically, add to a knob. One small button per row in
+ * A row's ⋮: reset, keep, move automatically, add to a knob. One small button per row in
  * place of the old Reset text button and lock toggle, so a glance down a page reads names and
  * values, not icons; the overflow is where Android users look for a row's actions.
  */
@@ -364,8 +364,8 @@ internal fun ControlLabelRow(
  *
  * A tap anywhere on the name or value opens the options as a menu with the current one checked, so
  * a page reads as names and values, and a long list (the camera paths, a fluid's patterns) costs
- * one line instead of a wall of chips. [lockKey] gives the row its kept mark and ⋮ (Keep when
- * randomizing); null for a pick that is not a rolled parameter (a reaction's mode, a layer's
+ * one line instead of a wall of chips. [lockKey] gives the row its kept mark and ⋮ (Keep);
+ * null for a pick that is not a rolled parameter (a reaction's mode, a layer's
  * blend). [placeholder] is shown when nothing in [options] is the current value.
  */
 @Composable

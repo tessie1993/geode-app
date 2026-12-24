@@ -523,15 +523,19 @@ void flatPictureControlsHideWhereTheStyleFlies() {
 
 // The two styles whose own shape leaves out one control of their family: it hides there and nowhere else in it.
 void aControlTheStyleLeavesOutHidesThereAlone() {
-    check(!customize::offered("Turbulence", "loom_rope") && customize::offered("Morph", "loom_rope"), "loom_rope: no Turbulence, its Morph stays");
+    check(!customize::offered("Turbulence", "loom_rope") && customize::offered("Morph", "loom_rope"),
+          "loom_rope: no Turbulence, its Morph stays");
     check(!customize::offered("Morph", "shard_spires") && customize::offered("Turbulence", "shard_spires"),
           "shard_spires: no Morph, its Turbulence stays");
-    check(customize::offered("Turbulence", "loom_braid") && customize::offered("Morph", "shard_splinter"), "the rest of each family shows both");
+    check(customize::offered("Turbulence", "loom_braid") && customize::offered("Morph", "shard_splinter"),
+          "the rest of each family shows both");
     check(shownSection("loom_rope", "SHAPE/form") && shownSection("shard_spires", "SHAPE/basics"), "their groups still show");
     const SceneParams start;
     for (uint64_t seed = 1; seed <= 60; ++seed) {
-        check(customize::randomize(start, seed, Category::Shape, "loom_rope", {}).turbulence == start.turbulence, "no roll moves a hidden Turbulence");
-        check(customize::randomize(start, seed, Category::Shape, "shard_spires", {}).morph == start.morph, "no roll moves a hidden Morph");
+        check(customize::randomize(start, seed, Category::Shape, "loom_rope", {}).turbulence == start.turbulence,
+              "no roll moves a hidden Turbulence");
+        check(customize::randomize(start, seed, Category::Shape, "shard_spires", {}).morph == start.morph,
+              "no roll moves a hidden Morph");
     }
 }
 

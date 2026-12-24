@@ -59,7 +59,7 @@ GEODE_API float       geode_director_live_amount(int on, int entitled, long long
  * with it by an export. level: 0 the look alone, 1 + it shuffles Customize categories at a new section or a
  * drop, 2 + its own slow modulators on sliders; anything else is 0. Nothing happens while the director is off. */
 GEODE_API void        geode_director_reach_set(int level);
-/* Customize's keep set, which the reach never moves: one control key or "#CATEGORY" per line (the lock set
+/* Customize's keep set, which nothing of the director moves: one control key or "#CATEGORY" per line (the lock set
  * geode_params_randomize takes). Null or "" keeps nothing. */
 GEODE_API void        geode_director_keep_set(const char* keys);
 /* The Auto Director's settings (core/viz/director/DirectorTuning): every number it tunes itself by, as a table native

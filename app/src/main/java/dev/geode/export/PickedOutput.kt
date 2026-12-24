@@ -47,16 +47,16 @@ internal class PickedOutput private constructor(
      * when the library will not take it either; the staged file is still there then, until [discard].
      */
     fun commit(fileName: String): Uri {
-        if (staged == null) return uri
+        val render = staged ?: return uri
         val saved =
             runCatching {
-                copy(staged, uri, "wt")
+                copy(render, uri, "wt")
                 uri
             }.getOrElse { e ->
                 RingLog.note(TAG, "the chosen file did not take the render, saving to Videos", e)
-                toLibrary(staged, fileName) ?: throw e
+                toLibrary(render, fileName) ?: throw e
             }
-        staged.delete()
+        render.delete()
         return saved
     }
 

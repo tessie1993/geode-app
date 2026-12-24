@@ -188,12 +188,17 @@ inline float smooth(float lo, float hi, float x) {
 inline float octaves(const Look& l, float phase, int k) { return (phase - static_cast<float>(k)) * l.step; }
 inline float scale(const Look& l, float phase, int k) { return std::exp2(octaves(l, phase, k)); }
 
+/** How far (x, y) is from the vanishing point along each axis: 0 there, 1 on a copy's edge. */
+inline float offsetX(const Look& l, float x) { return std::fabs((x - l.cx) / (x >= l.cx ? 1.0f - l.cx : 1.0f + l.cx)); }
+inline float offsetY(const Look& l, float y) { return std::fabs((y - l.cy) / (y >= l.cy ? 1.0f - l.cy : 1.0f + l.cy)); }
+
 /** The outline's norm at (x, y), -1..1 across the picture: 0 at the vanishing point, 1 on a copy's edge. */
 inline float rim(const Look& l, float x, float y) {
-    const float ex = (x - l.cx) / (x >= l.cx ? 1.0f - l.cx : 1.0f + l.cx);
-    const float ey = (y - l.cy) / (y >= l.cy ? 1.0f - l.cy : 1.0f + l.cy);
-    return std::pow(std::pow(std::fabs(ex) + 1e-6f, l.shape) + std::pow(std::fabs(ey) + 1e-6f, l.shape), 1.0f / l.shape);
+    return std::pow(std::pow(offsetX(l, x) + 1e-6f, l.shape) + std::pow(offsetY(l, y) + 1e-6f, l.shape), 1.0f / l.shape);
 }
+
+/** Whether (x, y) is past a copy's edge on one axis alone. The norm is never below either, so it needs no pow. */
+inline bool beyond(const Look& l, float x, float y) { return std::max(offsetX(l, x), offsetY(l, y)) >= 1.0f; }
 
 /** Where on copy k's picture the screen point (x, y) falls, -1..1. */
 inline void into(const Look& l, float phase, int k, float x, float y, float& qx, float& qy) {
@@ -213,6 +218,7 @@ inline float cover(const Look& l, float phase, int k, float x, float y) {
     float qx = 0.0f;
     float qy = 0.0f;
     into(l, phase, k, x, y, qx, qy);
+    if (beyond(l, qx, qy)) return 0.0f;
     const float fade = std::max(l.blend * (1.0f - std::exp2(-l.step)), kMinFade);
     float a = 1.0f - smooth(1.0f - fade, 1.0f, rim(l, qx, qy));
     if (k == l.inner) a *= smooth(0.0f, 1.0f, phase);

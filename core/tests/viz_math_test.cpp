@@ -1915,6 +1915,7 @@ void endlessZoomDrawsNoRidges() {
                         float qy = 0.0f;
                         t::into(l, ph, k, x, y, qx, qy);
                         if (k > -l.base && t::rim(l, qx, qy) >= 1.0f) check(part == 0.0f, "a copy draws nothing outside its own edge");
+                        if (t::beyond(l, qx, qy)) check(t::rim(l, qx, qy) > 1.0f - 1e-5f, "past the edge on one axis is outside the outline");
                     }
                     check(std::fabs(total - 1.0f) < 1e-4f, "a flat picture stays flat: no shadow, ring or gap");
                     check(t::light(l, x, y) == 1.0f, "nothing darkens the frame at Depth fade 0");

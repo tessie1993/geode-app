@@ -73,6 +73,13 @@ void UiBlurPass::copyFrame(GLuint srcFbo, GLuint dstFbo, int width, int height) 
     glDisable(GL_BLEND);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, srcFbo);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dstFbo);
+    // The copy covers the whole target: a tile GPU must not load what it held back first.
+    if (dstFbo == 0) {
+        static constexpr GLenum kSurfaceAttachments[] = {GL_COLOR, GL_DEPTH};
+        glInvalidateFramebuffer(GL_DRAW_FRAMEBUFFER, 2, kSurfaceAttachments);
+    } else {
+        Framebuffer::discardColorAttachments(GL_DRAW_FRAMEBUFFER, 1);
+    }
     glBlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
 }
 
@@ -120,14 +127,18 @@ bool UiBlurPass::drawBlur(const UiBlurRegion& region, GLuint srcFbo, GLuint targ
     const int y1 = std::min(ceil4(sy1 + kMarginPx), qh * 4);
     if (x1 <= x0 || y1 <= y0) return false;
 
+    // Each small target is discarded before it is written: only the source rect is drawn, and what lies outside it
+    // is at least kMarginPx from the sheet, past the kernel's reach, so a tile GPU has nothing to load back.
     // The scissor clips a blit too, so it is off for the two copies.
     glDisable(GL_SCISSOR_TEST);
     glDisable(GL_BLEND);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, srcFbo);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, half_.fbo());
+    half_.discardContents(GL_DRAW_FRAMEBUFFER);
     glBlitFramebuffer(x0, y0, x1, y1, x0 / 2, y0 / 2, x1 / 2, y1 / 2, GL_COLOR_BUFFER_BIT, GL_LINEAR);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, half_.fbo());
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, quarterA_.fbo());
+    quarterA_.discardContents(GL_DRAW_FRAMEBUFFER);
     glBlitFramebuffer(x0 / 2, y0 / 2, x1 / 2, y1 / 2, x0 / 4, y0 / 4, x1 / 4, y1 / 4, GL_COLOR_BUFFER_BIT, GL_LINEAR);
 
     // Separable Gaussian at quarter resolution, A -> B horizontally, B -> A vertically.
@@ -142,10 +153,12 @@ bool UiBlurPass::drawBlur(const UiBlurRegion& region, GLuint srcFbo, GLuint targ
     const float stepY = 1.0f / static_cast<float>(qh);
     for (int i = 0; i < kIterations; ++i) {
         glBindFramebuffer(GL_FRAMEBUFFER, quarterB_.fbo());
+        quarterB_.discardContents();
         glBindTexture(GL_TEXTURE_2D, quarterA_.tex());
         blurUniforms_.set2f(Uniform::uStep, stepX, 0.0f);
         glDrawArrays(GL_TRIANGLES, 0, 3);
         glBindFramebuffer(GL_FRAMEBUFFER, quarterA_.fbo());
+        quarterA_.discardContents();
         glBindTexture(GL_TEXTURE_2D, quarterB_.tex());
         blurUniforms_.set2f(Uniform::uStep, 0.0f, stepY);
         glDrawArrays(GL_TRIANGLES, 0, 3);

@@ -8,7 +8,7 @@ object CustomizeNative {
 
     /**
      * The Customize panel's map (core/viz/CustomizeMap) as its versioned line table: the ten
-     * categories, their Basics and Pro sections, and the controls in each. Static; parse once
+     * categories, their sections, the controls in each and the free ones. Static; parse once
      * (the app's CustomizeMapTable does).
      */
     external fun customizeText(): String

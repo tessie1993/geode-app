@@ -339,14 +339,31 @@ void aSwitchedCategoryRollsWhatShows() {
     check(on && off, "a roll of everything deals the dive on and off");
 }
 
-// Without Pro a roll moves the free Basics only (pro/FreeTier), in a category and across them.
-void theFreeRollMovesBasicsOnly() {
+// The owner's free tier: the quick knobs and one basic control of colour, music and motion. Each is a control the
+// panel draws open, at the top of its tab.
+void theFreeControlsAreTheOwners() {
+    std::set<std::string> free;
+    for (const char* control : customize::freeControls()) free.insert(control);
+    check(free == std::set<std::string>{"@macros", "Palette", "Audio drive", "Speed"}, "the free controls");
+    std::set<std::string> shownFirst;
+    for (const auto& section : customize::sections()) {
+        if (section.basics) shownFirst.insert(section.controls.begin(), section.controls.end());
+    }
+    for (const auto& control : free) {
+        check(shownFirst.count(control) == 1, "a free control is drawn open: " + control);
+        check(customize::isFree(control), "isFree says so: " + control);
+    }
+    check(!customize::isFree("Brightness") && !customize::isFree("@macro_editor") && !customize::isFree(""), "the rest is Pro");
+}
+
+// Without Pro a roll moves the free controls only (pro/FreeTier), in a category and across them.
+void theFreeRollMovesFreeControlsOnly() {
     const auto pro = customize::expandLocks({customize::kProLock});
-    std::set<std::string> basics;
+    std::set<std::string> free;
     for (const auto& section : customize::sections()) {
         for (const char* control : section.controls) {
-            check(pro.count(control) == (section.basics ? 0u : 1u), std::string("#PRO holds exactly what is below a Basics: ") + control);
-            if (section.basics) basics.insert(control);
+            check(pro.count(control) == (customize::isFree(control) ? 0u : 1u), std::string("#PRO holds exactly what is not free: ") + control);
+            if (customize::isFree(control)) free.insert(control);
         }
     }
     const SceneParams start;
@@ -354,14 +371,14 @@ void theFreeRollMovesBasicsOnly() {
         bool movedAny = false;
         for (uint64_t seed = 1; seed <= 40; ++seed) {
             for (const auto& control : movedControls(start, customize::randomizeAll(start, seed, style, pro))) {
-                check(basics.count(control), std::string("the free roll moved a Pro control: ") + control);
+                check(free.count(control), std::string("the free roll moved a Pro control: ") + control);
                 movedAny = true;
             }
             for (const auto& control : movedControls(start, customize::randomize(start, seed, Category::Look, style, pro))) {
-                check(basics.count(control), std::string("Look's free roll moved a Pro control: ") + control);
+                check(free.count(control), std::string("Look's free roll moved a Pro control: ") + control);
             }
         }
-        check(movedAny, std::string("the free roll moves the Basics on ") + style);
+        check(movedAny, std::string("the free roll moves something on ") + style);
     }
     // #PRO narrows a roll and keeps nothing: what Keep puts back (Randomize everything) is the rest.
     check(customize::expandKeeps({customize::kProLock}).empty(), "#PRO is no Keep");
@@ -579,7 +596,8 @@ int main(int argc, char** argv) {
     aKeptCategoryHoldsThroughARollOfEverything();
     everyRollMovesWhatThePanelShows();
     aSwitchedCategoryRollsWhatShows();
-    theFreeRollMovesBasicsOnly();
+    theFreeControlsAreTheOwners();
+    theFreeRollMovesFreeControlsOnly();
     resetAndBorrowCoverEveryControl();
     resetPutsBackOnlyItsCategory();
     changedCountCountsLiveFieldsOffTheDefault();

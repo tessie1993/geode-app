@@ -386,6 +386,16 @@ std::optional<Category> categoryOf(std::string_view key) {
     return std::nullopt;
 }
 
+const std::vector<const char*>& freeControls() {
+    static const std::vector<const char*> kFree = {"@macros", "Palette", "Audio drive", "Speed"};
+    return kFree;
+}
+
+bool isFree(std::string_view key) {
+    const auto& free = freeControls();
+    return std::any_of(free.begin(), free.end(), [key](const char* control) { return key == control; });
+}
+
 std::set<std::string> expandLocks(const std::set<std::string>& locked) {
     std::set<std::string> out;
     for (const auto& key : locked) {
@@ -395,7 +405,9 @@ std::set<std::string> expandLocks(const std::set<std::string>& locked) {
         }
         if (key == kProLock) {
             for (const auto& section : table()) {
-                if (!section.basics) out.insert(section.controls.begin(), section.controls.end());
+                for (const char* control : section.controls) {
+                    if (!isFree(control)) out.insert(control);
+                }
             }
             continue;
         }
@@ -549,11 +561,8 @@ SceneParams borrow(const SceneParams& current, const SceneParams& from, Category
 
 SceneParams keepBasics(const SceneParams& current, const SceneParams& look) {
     SceneParams out = current;
-    for (const auto& section : table()) {
-        if (!section.basics) continue;
-        for (const char* control : section.controls) {
-            for (const char* field : fieldsOf(control)) out.set(field, look.get(field));
-        }
+    for (const char* control : freeControls()) {
+        for (const char* field : fieldsOf(control)) out.set(field, look.get(field));
     }
     return out;
 }
@@ -583,7 +592,7 @@ const std::string& text() {
             out += std::string("category|") + name(category) + "|" + name(categoryRule(category)) + "|" + title(category) + "\n";
         }
         for (const auto& section : table()) {
-            out += std::string("section|") + name(section.category) + "|" + section.id + "|" + (section.basics ? "BASICS" : "PRO") +
+            out += std::string("section|") + name(section.category) + "|" + section.id + "|" + (section.basics ? "BASICS" : "FOLD") +
                    "|" + name(section.show) + "|";
             for (size_t i = 0; i < section.controls.size(); ++i) {
                 if (i > 0) out += ',';
@@ -591,6 +600,12 @@ const std::string& text() {
             }
             out += "|" + sectionTitle(section.id) + "|" + sectionWhat(section.id) + "\n";
         }
+        out += "free|";
+        for (size_t i = 0; i < freeControls().size(); ++i) {
+            if (i > 0) out += ',';
+            out += freeControls()[i];
+        }
+        out += "\n";
         return out;
     }();
     return kText;

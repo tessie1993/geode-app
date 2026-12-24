@@ -12,7 +12,8 @@
 #include "viz/params/Params.hpp"
 
 // The Customize panel's map: eleven categories grouped by what their controls do, each split into a
-// free Basics section and Pro sections below it, and which control lives where. Pure: no GL, no JNI.
+// Basics section, drawn open, and sections that fold below it, and which control lives where. Which controls
+// are free is a list of its own (freeControls): a Basics can hold Pro controls. Pure: no GL, no JNI.
 //
 // WHY native: the map decides what a category's Randomize rolls and what its Reset puts
 // back, which is parameter maths, so it sits beside the roll table (ParamRandomizer) it is checked
@@ -28,7 +29,7 @@
 namespace geode::viz::customize {
 
 // Bumped whenever a row type or field changes meaning; Kotlin refuses a table it cannot read.
-constexpr int kTextVersion = 3;
+constexpr int kTextVersion = 4;
 
 // In panel order: what a listener reaches for first, then what goes deeper. Names match Kotlin's CustomizeCategory
 // and are saved (keep sets, opened groups); the words on the tabs are title()'s.
@@ -84,12 +85,18 @@ const char* sectionWhat(std::string_view sectionId);
 // random load: "#MOTION" in a lock set holds every control Motion owns. Returns the set with each
 // such marker replaced by its category's controls; a marker naming no category is dropped.
 inline constexpr char kCategoryLockPrefix = '#';
-// "#PRO" holds every control below a Basics: what a roll leaves alone without Pro (pro/FreeTier).
+// "#PRO" holds every control that is not free: what a roll leaves alone without Pro (pro/FreeTier).
 inline constexpr const char* kProLock = "#PRO";
+
+// The controls a user without Pro may change, in panel order: the quick knobs and the most basic one of colour,
+// music and motion (the owner's rule). Every other control is Pro, shown and tried but not kept.
+const std::vector<const char*>& freeControls();
+bool isFree(std::string_view key);
+
 std::set<std::string> expandLocks(const std::set<std::string>& locked);
 
 // What Keep holds in a lock set: expandLocks without "#PRO". "#PRO" only narrows a roll to the free
-// Basics; it is not the user keeping those controls, so a step that puts kept controls back (Randomize
+// controls; it is not the user keeping those controls, so a step that puts kept controls back (Randomize
 // everything over a new preset) leaves the controls it names as the new look made them.
 std::set<std::string> expandKeeps(const std::set<std::string>& locked);
 
@@ -154,8 +161,8 @@ SceneParams randomizeAll(const SceneParams& current, uint64_t seed, const std::s
 // one bin loaded from another preset.
 SceneParams borrow(const SceneParams& current, const SceneParams& from, Category category);
 
-// current with every field a Basics control writes taken from look: the part of a look a user without
-// the sections below Basics may apply.
+// current with every field a free control writes taken from look: the part of a look a user without Pro may
+// apply. The rest stays as it is on screen.
 SceneParams keepBasics(const SceneParams& current, const SceneParams& look);
 
 // current with every field the category's controls write put back to its default.
@@ -168,7 +175,8 @@ int changedCount(const SceneParams& current);
 // The map as the shell reads it. Rows, '|'-separated, one per line, in this order:
 //   customize|<kTextVersion>
 //   category|<CATEGORY>|<SHOW>|<title>                        panel order
-//   section|<CATEGORY>|<id>|BASICS or PRO|<SHOW>|<key>,<key>,...|<title>|<what is inside>   sections() order
+//   section|<CATEGORY>|<id>|BASICS or FOLD|<SHOW>|<key>,<key>,...|<title>|<what is inside>   sections() order
+//   free|<key>,<key>,...                                      freeControls()
 // Built once; the reference lives for the process.
 const std::string& text();
 

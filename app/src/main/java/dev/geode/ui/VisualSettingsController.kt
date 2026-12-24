@@ -52,7 +52,7 @@ internal fun lookToApply(
 /**
  * [look]'s Basics over [current]: every field a Basics control writes is the look's, every control below
  * a Basics stays as it is. Which fields those are is native (core/viz/panel/CustomizeMap `keepBasics`).
- * The palette is a Basics control, so the saved palette named is the look's.
+ * The palette is a free control, so the saved palette named is the look's.
  */
 internal fun basicsOfLook(
     current: SceneParams,
@@ -61,7 +61,7 @@ internal fun basicsOfLook(
 
 /**
  * The Rise and Fall a preset load puts up: the preset's with Advanced Customization, else [current]'s,
- * as both sit below Music's Basics.
+ * as both are Pro controls.
  */
 internal fun reactivityToApply(
     preset: Preset,
@@ -106,7 +106,7 @@ internal class VisualSettingsController(
     private val vizStateStore: VizStateStore,
     private val host: Host,
     /**
-     * A look as a user without Advanced Customization may apply it over the live params: its Basics,
+     * A look as a user without Advanced Customization may apply it over the live params: its free controls,
      * with every Pro control left as it is ([basicsOfLook] in the app).
      */
     private val freeLook: (current: SceneParams, look: SceneParams) -> SceneParams,
@@ -121,7 +121,7 @@ internal class VisualSettingsController(
 
         /**
          * Whether a preset's custom shader may be drawn: the Pro gate of the shader code editor,
-         * `ADVANCED_CUSTOMIZATION`, which is also the gate of every control below a Basics.
+         * `ADVANCED_CUSTOMIZATION`, which is also the gate of every control that is not free.
          */
         val customShadersAllowed: Boolean
     }

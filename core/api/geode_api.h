@@ -1101,15 +1101,15 @@ GEODE_API int         geode_gesture_end(geode_gesture*, float split_y, int* out)
 GEODE_API int         geode_gesture_second_down(geode_gesture*, float x, float y, long long t_ms);
 GEODE_API int         geode_gesture_second_move(geode_gesture*, int present, float x, float y, int pressed);
 
-/* Customize panel map (core/viz/panel/CustomizeMap): eleven categories, each a free Basics section and Pro sections, and
- * which control lives in which. geode_customize_text is its versioned '|'-separated line table (rows in
+/* Customize panel map (core/viz/panel/CustomizeMap): eleven categories, each a Basics section and folding ones,
+ * which control lives in which, and which controls are free. geode_customize_text is its versioned '|'-separated line table (rows in
  * CustomizeMap.hpp). Static: the pointer stays valid for the process. geode_customize_shown lists what the panel
  * offers on style_id ("CATEGORY" and "CATEGORY/section" lines, plus "CATEGORY:roll" where the category's roll has
  * something to move); the pointer stays valid until this thread's next call.
  * geode_customize_randomize rolls one category's controls (named by its CustomizeMap name; an unknown one rolls
  * nothing), holding every other control and the newline-joined Customize keys in locked; 1 when it changed something.
  * In locked, here and in geode_params_randomize, a line "#CATEGORY" keeps every control of that category and
- * "#PRO" every control below a Basics (the roll without Pro). With tab NULL geode_params_randomize rolls what the
+ * "#PRO" every control that is not free (the roll without Pro). With tab NULL geode_params_randomize rolls what the
  * panel offers on the style, as every category's roll does.
  * geode_customize_reset puts back every field the category's controls write. Wire as geode_params_randomize. */
 GEODE_API const char* geode_customize_text(void);
@@ -1126,8 +1126,8 @@ GEODE_API int         geode_customize_changed_count(const float* in);
 /* in with every field the category's controls write taken from the look in from (same wire); an unknown category
  * copies in. */
 GEODE_API void        geode_customize_borrow(const char* category, const float* in, const float* from, float* out);
-/* current with every field a Basics control writes taken from look (same wire): what a preset load applies without
- * Advanced Customization. On failure out is current, so nothing below a Basics is ever taken. */
+/* current with every field a free control writes taken from look (same wire): what a preset load applies without
+ * Advanced Customization. On failure out is current, so nothing of a Pro control is ever taken. */
 GEODE_API void        geode_customize_keep_basics(const float* current, const float* look, float* out);
 /* Customize's rows (core/viz/panel/CustomizeRows): what each control in keys (one CustomizeMap key a line, a section's order)
  * draws as on the look params (the geode_viz_set_params wire) and style_id: the widget, field, words, value, range,
@@ -1178,8 +1178,8 @@ GEODE_API const char* geode_palette_stack_card(const char* stack, const float* p
  * Writes the style id into style_out (NUL-terminated, truncated to style_capacity); 1 when a style was picked.
  * geode_randomize_all_roll is base with every control locked keeps (keys and "#CATEGORY" lines) put back to its value in
  * before, then, when roll_categories is 1, every category's other controls that reach style_id rolled (0: the kept
- * controls alone). A "#PRO" line is the dice's free rule: the roll moves the free Basics only, and the controls below
- * them keep base's values (it is not Keep, so nothing it names is put back). Wire as geode_params_randomize; 1 when
+ * controls alone). A "#PRO" line is the dice's free rule: the roll moves the free controls only, and the Pro ones
+ * keep base's values (it is not Keep, so nothing it names is put back). Wire as geode_params_randomize; 1 when
  * out differs from base. */
 GEODE_API int         geode_randomize_all_pick(uint64_t seed, const char* current_style, const char* locked_styles,
                                                const char* look_styles, char* style_out, int style_capacity,

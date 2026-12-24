@@ -33,52 +33,52 @@ SceneParams everythingMoved() {
     return look;
 }
 
-std::set<std::string> basicsFields() {
+std::set<std::string> freeFields() {
     std::set<std::string> out;
-    for (const auto& section : customize::sections()) {
-        if (!section.basics) continue;
-        for (const char* control : section.controls) {
-            for (const char* field : customize::fieldsOf(control)) out.insert(field);
-        }
+    for (const char* control : customize::freeControls()) {
+        for (const char* field : customize::fieldsOf(control)) out.insert(field);
     }
     return out;
 }
 
-void takesBasicsAndNothingElse() {
+void takesTheFreeControlsAndNothingElse() {
     const SceneParams current;
     const SceneParams look = everythingMoved();
     const SceneParams out = customize::keepBasics(current, look);
-    const std::set<std::string> basics = basicsFields();
+    const std::set<std::string> free = freeFields();
     int taken = 0;
     int kept = 0;
     for (const char* field : SceneParams::fieldNames()) {
         if (!field || look.get(field) == current.get(field)) continue;
-        if (basics.count(field)) {
-            check(out.get(field) == look.get(field), std::string("a Basics field is the look's: ") + field);
+        if (free.count(field)) {
+            check(out.get(field) == look.get(field), std::string("a free field is the look's: ") + field);
             ++taken;
         } else {
-            check(out.get(field) == current.get(field), std::string("a field below Basics stays: ") + field);
+            check(out.get(field) == current.get(field), std::string("a Pro field stays: ") + field);
             ++kept;
         }
     }
-    check(taken >= 20, "the look moved the Basics fields");
-    check(kept > taken, "the look moved the fields below Basics too");
+    check(taken >= 3, "the look moved the free fields");
+    check(kept > taken, "the look moved the Pro fields too");
 }
 
 void namedControlsLandWhereThePanelPutsThem() {
     SceneParams current;
+    current.brightness = 0.8f;  // Look > Basics, Pro
     current.colorShift = 0.25f;  // Look > Colour detail
     current.grain = 0.1f;        // Effects > Film
     SceneParams look;
-    look.speed = 2.0f;           // Motion > Basics
-    look.brightness = 0.7f;      // Look > Basics
-    look.palette = 3;            // Look > Basics
+    look.speed = 2.0f;           // free
+    look.audioDrive = 0.3f;      // free
+    look.brightness = 0.7f;
+    look.palette = 3;            // free
     look.paletteStop0 = 0x112233;
     look.colorShift = 0.5f;
     look.grain = 0.4f;
     look.camFov = current.camFov + 10.0f;  // Camera > Framing
     const SceneParams out = customize::keepBasics(current, look);
-    check(out.speed == 2.0f && out.brightness == 0.7f, "Speed and Brightness are the look's");
+    check(out.speed == 2.0f && out.audioDrive == look.audioDrive, "Speed and Audio drive are the look's");
+    check(out.brightness == current.brightness, "Brightness, shown first but Pro, stays the user's");
     check(out.palette == 3 && out.paletteStop0 == 0x112233, "the palette, with its own colours, is the look's");
     check(out.colorShift == 0.25f && out.grain == 0.1f, "Hue shift and Film grain stay the user's, off the default");
     check(out.camFov == current.camFov, "Field of view stays");
@@ -96,7 +96,7 @@ void theSameLookTwiceChangesNothingMore() {
 }  // namespace
 
 int main() {
-    takesBasicsAndNothingElse();
+    takesTheFreeControlsAndNothingElse();
     namedControlsLandWhereThePanelPutsThem();
     theSameLookTwiceChangesNothingMore();
     if (failures == 0) std::printf("customize_keep_basics_test: all checks passed\n");

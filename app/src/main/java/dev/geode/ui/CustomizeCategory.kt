@@ -31,7 +31,7 @@ data class CustomizeCategory(
     }
 }
 
-/** One row of the native map: a category's Basics (free, drawn open at the top of its tab) or a Pro group that folds under it. */
+/** One row of the native map: a category's Basics (drawn open at the top of its tab) or a group that folds under it. */
 internal data class CustomizeSection(
     val category: CustomizeCategory,
     /** Unique inside its category; the open ones are saved by [path]. */
@@ -56,7 +56,7 @@ internal data class CustomizeSection(
  */
 internal object CustomizeMapTable {
     /** core/viz/CustomizeMap.hpp's `kTextVersion`. */
-    const val VERSION: Int = 3
+    const val VERSION: Int = 4
 
     const val TEXT_FILE_PROPERTY: String = "geode.customize"
 
@@ -78,8 +78,8 @@ internal object CustomizeMapTable {
 
     fun sectionsOf(category: CustomizeCategory): List<CustomizeSection> = sections.filter { it.category == category }
 
-    /** Every control in a Basics section, as the engine says. */
-    val basicControls: Set<String> by lazy { sections.filter { it.basics }.flatMapTo(mutableSetOf()) { it.controls } }
+    /** The controls a user without Pro may change, as the engine says. */
+    val freeControls: Set<String> by lazy { fields("free").flatMapTo(mutableSetOf()) { it[1].split(',') } }
 
     /** What the panel offers on [styleId] (`CATEGORY` and `CATEGORY/id` lines). Native. */
     fun shownOn(styleId: String): Set<String> =

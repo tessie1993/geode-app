@@ -61,7 +61,6 @@ import dev.geode.model.ControlRange
 import dev.geode.model.ParamScope
 import dev.geode.model.SceneParams
 import dev.geode.model.StyleCatalogue
-import dev.geode.pro.FreeTier
 import dev.geode.pro.PaywallTrigger
 import dev.geode.pro.ProFeature
 import dev.geode.ui.pro.PaywallViewModel
@@ -95,8 +94,8 @@ private const val LOCKED_ALPHA = 0.6f
 /**
  * Which Customize controls this user may change.
  *
- * WHY a composition local, like [LocalSceneId]: the free tier is "one headline control per simple
- * page" (dev.geode.pro.FreeTier), and every slider, switch and chip row already knows its own
+ * WHY a composition local, like [LocalSceneId]: the free tier is a few controls of the whole
+ * panel (core/viz/CustomizeMap's freeControls), and every slider, switch and chip row already knows its own
  * control key (its native label), so each control can ask for itself. A free user still SEES a locked control
  * and its value (the point is to show what Pro adds), and a tap anywhere on it opens the paywall.
  * The default is unlocked, so screen tests and previews need no provider.
@@ -125,7 +124,7 @@ internal fun rememberCustomizeLock(): ProLock {
     return remember(unlocked, paywall) {
         ProLock(
             unlocked = unlocked,
-            free = FreeTier.freeCustomizeControls(CustomizeMapTable.basicControls),
+            free = CustomizeMapTable.freeControls,
             onLocked = { paywall.open(PaywallTrigger.Feature(ProFeature.ADVANCED_CUSTOMIZATION)) },
         )
     }

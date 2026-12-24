@@ -17,7 +17,7 @@ inline constexpr int kChanged = 1;
 inline constexpr int kWaves = 2;
 
 // The user's kept controls (one key or "#CATEGORY" a line), plus "#PRO" for the roll without Pro: every control
-// below a Basics holds.
+// that is not free holds.
 inline std::string locks(std::string_view kept, bool basicsOnly) {
     std::string out(kept);
     if (basicsOnly) {

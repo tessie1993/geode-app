@@ -1,4 +1,4 @@
-customize|3
+customize|4
 category|QUICK_KNOBS|ALWAYS|Quick knobs
 category|LOOK|ALWAYS|Colour
 category|MUSIC|ALWAYS|Music
@@ -11,50 +11,51 @@ category|LIQUID|ALWAYS|Liquid
 category|ENGINE|ALWAYS|Style extras
 category|EXPERT|ALWAYS|Expert
 section|QUICK_KNOBS|basics|BASICS|ALWAYS|@macros|Basics|
-section|QUICK_KNOBS|knob_editor|PRO|ALWAYS|@macro_editor|Make your own knobs|Name them and choose what each one turns
+section|QUICK_KNOBS|knob_editor|FOLD|ALWAYS|@macro_editor|Make your own knobs|Name them and choose what each one turns
 section|LOOK|basics|BASICS|ALWAYS|Palette,Brightness,Saturation,Bloom|Basics|
-section|LOOK|palette_maker|PRO|ALWAYS|@palette_maker|Your colours|Up to eight you pick and can save
-section|LOOK|colour_detail|PRO|ALWAYS|Hue shift,Hue range,Temperature,Escape colour|Colour detail|Shift, range and warmth
-section|LOOK|light_detail|PRO|ALWAYS|Exposure,Filmic,Contrast,Gamma,Intensity,Soft shadows|Light detail|Exposure, contrast and midtones
+section|LOOK|palette_maker|FOLD|ALWAYS|@palette_maker|Your colours|Up to eight you pick and can save
+section|LOOK|colour_detail|FOLD|ALWAYS|Hue shift,Hue range,Temperature,Escape colour|Colour detail|Shift, range and warmth
+section|LOOK|light_detail|FOLD|ALWAYS|Exposure,Filmic,Contrast,Gamma,Intensity,Soft shadows|Light detail|Exposure, contrast and midtones
 section|MUSIC|basics|BASICS|ALWAYS|Audio drive,Reaction strength,Reaction DNA|Basics|
-section|MUSIC|song_events|PRO|ALWAYS|@song_events|What each sound does|Kick, snare, hats, drops
-section|MUSIC|listening|PRO|ALWAYS|Bass gain,Mid gain,Treble gain,@rise_fall|Bass, mids & highs|How hard each one pushes
-section|MUSIC|reactions|PRO|ALWAYS|@reactions|What follows the music|Every link from a sound to a control
+section|MUSIC|song_events|FOLD|ALWAYS|@song_events|What each sound does|Kick, snare, hats, drops
+section|MUSIC|listening|FOLD|ALWAYS|Bass gain,Mid gain,Treble gain,@rise_fall|Bass, mids & highs|How hard each one pushes
+section|MUSIC|reactions|FOLD|ALWAYS|@reactions|What follows the music|Every link from a sound to a control
 section|SHAPE|basics|BASICS|ALWAYS|Morph,Kaleidoscope,Detail|Basics|
-section|SHAPE|form|PRO|ALWAYS|Domain warp,Twist,Ripple,Turbulence,Life|Form|Warp, twist, ripple and turbulence
-section|SHAPE|symmetry|PRO|ALWAYS|Mirror,Tile|Symmetry|Mirror and tile
-section|SHAPE|grow|PRO|ALWAYS|Spawn,Fractal,Front layer,Back layer,Formula,Shapes|Copies & depth|More copies, fractals and layers in depth
-section|SHAPE|style_knobs|PRO|ALWAYS|Pulse,Texture,Flow,Tone,Build,Space|Made for this style|What this style reads its own way
-section|SHAPE|particles|PRO|PARTICLES|Particle shape,Particle size,Density,Particle life (s),Particle drag|Particles|Their shape, size and number
-section|SHAPE|journey|PRO|ALWAYS|Path,Spawn points,Progression,Catch points,Catch pull,Catch radius|Paths|Where the colour is born and where it is pulled
-section|SHAPE|emitters|PRO|ALWAYS|Hit pattern,Hit splats,Fluid splat radius,Radius on hit,Fluid splat force,Bass pump,Treble sparkle|Splashes on hits|What each beat throws in
-section|SHAPE|stirrers|PRO|ALWAYS|Stirrers,Stirrer speed|Stirring|What moves it between the beats
-section|SHAPE|fluid_quality|PRO|ALWAYS|Fluid quality|Quality|Finer fluid, or a cooler phone
+section|SHAPE|form|FOLD|ALWAYS|Domain warp,Twist,Ripple,Turbulence,Life|Form|Warp, twist, ripple and turbulence
+section|SHAPE|symmetry|FOLD|ALWAYS|Mirror,Tile|Symmetry|Mirror and tile
+section|SHAPE|grow|FOLD|ALWAYS|Spawn,Fractal,Front layer,Back layer,Formula,Shapes|Copies & depth|More copies, fractals and layers in depth
+section|SHAPE|style_knobs|FOLD|ALWAYS|Pulse,Texture,Flow,Tone,Build,Space|Made for this style|What this style reads its own way
+section|SHAPE|particles|FOLD|PARTICLES|Particle shape,Particle size,Density,Particle life (s),Particle drag|Particles|Their shape, size and number
+section|SHAPE|journey|FOLD|ALWAYS|Path,Spawn points,Progression,Catch points,Catch pull,Catch radius|Paths|Where the colour is born and where it is pulled
+section|SHAPE|emitters|FOLD|ALWAYS|Hit pattern,Hit splats,Fluid splat radius,Radius on hit,Fluid splat force,Bass pump,Treble sparkle|Splashes on hits|What each beat throws in
+section|SHAPE|stirrers|FOLD|ALWAYS|Stirrers,Stirrer speed|Stirring|What moves it between the beats
+section|SHAPE|fluid_quality|FOLD|ALWAYS|Fluid quality|Quality|Finer fluid, or a cooler phone
 section|MOTION|basics|BASICS|ALWAYS|Speed,Zoom,Rotation|Basics|
-section|MOTION|drift|PRO|ALWAYS|Sway,Drift X,Drift Y|Drift|Sway, sideways, up and down
-section|MOTION|inner_motion|PRO|ALWAYS|Camera shake,Spin|Shake & spin|How the music shakes it, and its spin
+section|MOTION|drift|FOLD|ALWAYS|Sway,Drift X,Drift Y|Drift|Sway, sideways, up and down
+section|MOTION|inner_motion|FOLD|ALWAYS|Camera shake,Spin|Shake & spin|How the music shakes it, and its spin
 section|EFFECTS|basics|BASICS|ALWAYS|Trails,Vignette,@transition_style|Basics|
-section|EFFECTS|trail_detail|PRO|ALWAYS|Trail length,Trail zoom (echo in/out),Trail warp (liquid echo)|Trail detail|Length, zoom and ripple
-section|EFFECTS|lens|PRO|ALWAYS|Sharpen,Chromatic aberration,Fisheye|Lens|Sharpen, colour fringe and bulge
-section|EFFECTS|film|PRO|ALWAYS|Film grain,Scanlines,Posterize,Duotone,Solarize,Invert|Film|Grain, scanlines and colour tricks
-section|EFFECTS|stylise|PRO|ALWAYS|Edge glow,Edge hue,Halftone,Dot size|Stylise|Glowing edges and print dots
-section|EFFECTS|transition_detail|PRO|ALWAYS|@transition_length,Glide time|Transition detail|How long a change of style takes
+section|EFFECTS|trail_detail|FOLD|ALWAYS|Trail length,Trail zoom (echo in/out),Trail warp (liquid echo)|Trail detail|Length, zoom and ripple
+section|EFFECTS|lens|FOLD|ALWAYS|Sharpen,Chromatic aberration,Fisheye|Lens|Sharpen, colour fringe and bulge
+section|EFFECTS|film|FOLD|ALWAYS|Film grain,Scanlines,Posterize,Duotone,Solarize,Invert|Film|Grain, scanlines and colour tricks
+section|EFFECTS|stylise|FOLD|ALWAYS|Edge glow,Edge hue,Halftone,Dot size|Stylise|Glowing edges and print dots
+section|EFFECTS|transition_detail|FOLD|ALWAYS|@transition_length,Glide time|Transition detail|How long a change of style takes
 section|CAMERA|basics|BASICS|ALWAYS|Camera path,Fly speed|Basics|
-section|CAMERA|framing|PRO|ALWAYS|Field of view,Swing,Push in,Look turn,Look tilt,Roll|Framing|Field of view, swing, turn and roll
-section|CAMERA|feel|PRO|ALWAYS|Handheld shake,Tilt phone to look,Drag to look,Camera smoothing|Feel|Wobble, tilt and drag to look
+section|CAMERA|framing|FOLD|ALWAYS|Field of view,Swing,Push in,Look turn,Look tilt,Roll|Framing|Field of view, swing, turn and roll
+section|CAMERA|feel|FOLD|ALWAYS|Handheld shake,Tilt phone to look,Drag to look,Camera smoothing|Feel|Wobble, tilt and drag to look
 section|DIVE|basics|BASICS|ALWAYS|Endless zoom,Dive speed|Basics|
-section|DIVE|tunnel|PRO|ALWAYS|Ring spacing,Tunnel shape,Dive blend,Depth fade|Tunnel|Rings, shape and depth
-section|DIVE|spiral_aim|PRO|ALWAYS|Dive twist,Dive aim X,Dive aim Y,Dive lens|Spiral & aim|Twist it, and where it heads
-section|DIVE|travel|PRO|ALWAYS|Music follow,Travel zoom|Travel|How the music and zoom carry you
+section|DIVE|tunnel|FOLD|ALWAYS|Ring spacing,Tunnel shape,Dive blend,Depth fade|Tunnel|Rings, shape and depth
+section|DIVE|spiral_aim|FOLD|ALWAYS|Dive twist,Dive aim X,Dive aim Y,Dive lens|Spiral & aim|Twist it, and where it heads
+section|DIVE|travel|FOLD|ALWAYS|Music follow,Travel zoom|Travel|How the music and zoom carry you
 section|LIQUID|basics|BASICS|ALWAYS|Flow field on,Flow strength|Basics|
-section|LIQUID|push_swirl|PRO|ALWAYS|Flow force,Flow curl|Push & swirl|How hard it pushes and curls
-section|LIQUID|surface|PRO|ALWAYS|Born inside,Colour age,Surface|Surface|Where it is born, and how its colour ages
-section|ENGINE|fluid_flow|PRO|ENGINE|Solver iterations,Fluid curl,Motion fade,Fluid fade,Chromatic aging,Pressure,Curl from mids,Fade when quiet|Fluid: flow|Swirl, fade and pressure
-section|ENGINE|fluid_look|PRO|ENGINE|Shading (embossed ink),Glow (fluid),Fluid glow,Glow threshold,Glow from loudness,Sunrays,Sunrays weight,Palette cycle|Fluid: glow|Its glow, sunrays and embossing
-section|ENGINE|fluid_layers|PRO|ENGINE|Particle brightness,Particle layer,Ink layer|Fluid: layers|The ink and the particles over it
-section|ENGINE|plate|PRO|ENGINE|Geometry,Fundamental (Hz),Standing waves,Tonal focus,Plate ring,Field scale,Wave flow,Field swirl|Plate|Its shape, base note and waves
-section|ENGINE|plate_look|PRO|ENGINE|Fill,Nodal lines,Nodal glow,Iridescence,Caustic sheen|Plate: look|Lines, glow and sheen
-section|EXPERT|waves|PRO|ALWAYS|@waves|Waves|
-section|EXPERT|envelopes|PRO|ALWAYS|@envelopes|Envelopes|
-section|EXPERT|layers|PRO|ALWAYS|@layers|Second style on top|Blend another style over this one
-section|EXPERT|shader_code|PRO|SHADER_CODE|@shader_code|Shader code|Edit the code this style runs
+section|LIQUID|push_swirl|FOLD|ALWAYS|Flow force,Flow curl|Push & swirl|How hard it pushes and curls
+section|LIQUID|surface|FOLD|ALWAYS|Born inside,Colour age,Surface|Surface|Where it is born, and how its colour ages
+section|ENGINE|fluid_flow|FOLD|ENGINE|Solver iterations,Fluid curl,Motion fade,Fluid fade,Chromatic aging,Pressure,Curl from mids,Fade when quiet|Fluid: flow|Swirl, fade and pressure
+section|ENGINE|fluid_look|FOLD|ENGINE|Shading (embossed ink),Glow (fluid),Fluid glow,Glow threshold,Glow from loudness,Sunrays,Sunrays weight,Palette cycle|Fluid: glow|Its glow, sunrays and embossing
+section|ENGINE|fluid_layers|FOLD|ENGINE|Particle brightness,Particle layer,Ink layer|Fluid: layers|The ink and the particles over it
+section|ENGINE|plate|FOLD|ENGINE|Geometry,Fundamental (Hz),Standing waves,Tonal focus,Plate ring,Field scale,Wave flow,Field swirl|Plate|Its shape, base note and waves
+section|ENGINE|plate_look|FOLD|ENGINE|Fill,Nodal lines,Nodal glow,Iridescence,Caustic sheen|Plate: look|Lines, glow and sheen
+section|EXPERT|waves|FOLD|ALWAYS|@waves|Waves|
+section|EXPERT|envelopes|FOLD|ALWAYS|@envelopes|Envelopes|
+section|EXPERT|layers|FOLD|ALWAYS|@layers|Second style on top|Blend another style over this one
+section|EXPERT|shader_code|FOLD|SHADER_CODE|@shader_code|Shader code|Edit the code this style runs
+free|@macros,Palette,Audio drive,Speed

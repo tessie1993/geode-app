@@ -50,7 +50,7 @@
     <!-- Spoken for each comparison row: "Export resolution. Free: Up to 1080p. Pro: Up to 4K." -->
     <string name="pro_row_export">Video export</string>
     <string name="pro_row_loop_batch">Loop and whole playlist renders</string>
-    <string name="pro_row_customization_free">Quick knobs and basics</string>
+    <string name="pro_row_customization_free">Quick knobs, palette, speed and audio drive</string>
     <string name="pro_row_customization_pro">Every control, your own knobs, randomize everything</string>
     <string name="pro_row_spoken">%1$s. Free: %2$s. Pro: %3$s.</string>
 

@@ -27,7 +27,7 @@ On a TV or a second screen (Pro)
 • Show the visuals on a connected display: HDMI, USB-C or a wireless display.
 
 What is included and what needs Pro
-Without Pro: the whole music player, 10 visual styles (share the app to keep one more of your choice), and the basic controls in Customize, quick knobs included. Auto Director directs the first minute of each song. Making videos needs Pro.
+Without Pro: the whole music player, 10 visual styles (share the app to keep one more of your choice), and Customize's quick knobs, palette, speed and audio drive. Auto Director directs the first minute of each song. Making videos needs Pro.
 Pro is a single in-app purchase, not a subscription: everything marked Pro above, all 333 styles and every control, video export in 4K and 60 frames per second, full length and without the watermark, and Auto Director for the whole song. You can try Pro for one hour before buying; videos rendered or recorded during the trial are one minute long and carry the watermark.
 
 Privacy

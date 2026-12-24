@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
@@ -35,6 +37,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -63,9 +67,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -80,7 +89,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -772,6 +781,24 @@ private fun PlaylistsTab(
     var creating by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<String?>(null) }
     var importResult by remember { mutableStateOf<PlaylistImportResult?>(null) }
+    val openPlaylist = library.playlists.firstOrNull { it.name == expanded }
+    val openKeys = remember(openPlaylist) { openPlaylist?.let { playlistRowKeys(it.name, it.trackUris) }.orEmpty() }
+    // One pass over the library instead of a linear search per row, and none while nothing is open.
+    val byUri: Map<String, LibraryTrack> =
+        remember(library.tracks, openPlaylist == null) {
+            if (openPlaylist == null) emptyMap() else library.tracks.associateBy { it.uri }
+        }
+    // Keyed by name, so another playlist never sees this one's drag.
+    val drag = remember(openPlaylist?.name) { PlaylistDrag() }
+    val openCount = openPlaylist?.trackUris?.size ?: 0
+    // The offset changes on every pointer event; read through derivedStateOf, the rows recompose
+    // only when the drop slot moves, while the lifted row follows the finger in graphicsLayer.
+    val dropIndex =
+        remember(drag, openCount) {
+            derivedStateOf { playlistDropIndex(drag.from, drag.offset, drag.rowHeight, openCount) }
+        }
+    val listState = rememberLazyListState()
+    KeepPlaceOnEdit(listState, openPlaylist)
     val importPicker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) {
@@ -790,10 +817,10 @@ private fun PlaylistsTab(
         // A wide pane puts the smart playlists beside the hand-made ones instead of on top of
         // them, so neither list is pushed below the fold of a short landscape screen.
         Row(Modifier.fillMaxSize()) {
-            // Three kinds of item share this list, so each declares its type and lazy layout reuses
+            // Several kinds of item share this list, so each declares its type and lazy layout reuses
             // a playlist row's slot only for another playlist row. Playlist keys carry a prefix so a
             // playlist named like the fixed items cannot collide with them.
-            LazyColumn(Modifier.weight(1f).fillMaxHeight()) {
+            LazyColumn(Modifier.weight(1f).fillMaxHeight(), state = listState) {
                 if (!wide) item(key = "smart", contentType = "smart") { SmartPlaylistsSection(viewModel) }
                 item(key = "favourites", contentType = "favourites") {
                     FavouritesRow(
@@ -826,8 +853,8 @@ private fun PlaylistsTab(
                         }
                     }
                 }
-                items(library.playlists, key = { "playlist:${it.name}" }, contentType = { "playlist" }) { pl ->
-                    Column(Modifier.fillMaxWidth()) {
+                library.playlists.forEach { pl ->
+                    item(key = "playlist:${pl.name}", contentType = "playlist") {
                         Row(
                             Modifier
                                 .fillMaxWidth()
@@ -852,10 +879,8 @@ private fun PlaylistsTab(
                                 StoneIconArt(StoneIcon.CLOSE, stringResource(R.string.playlist_delete_title))
                             }
                         }
-                        if (expanded == pl.name) {
-                            PlaylistTracks(pl, library.tracks, viewModel)
-                        }
                     }
+                    if (pl.name == openPlaylist?.name) playlistTracks(pl, openKeys, byUri, drag, dropIndex, viewModel)
                 }
                 if (library.playlists.isEmpty()) {
                     item(key = "empty", contentType = "empty") {
@@ -997,91 +1022,181 @@ internal fun playlistRowShift(
         else -> 0
     }
 
+/**
+ * A key for each row of an open playlist. The same track may be in a playlist twice, so its uri
+ * alone is not unique: the nth copy of it is, and stays the same row when others move around it.
+ */
+internal fun playlistRowKeys(
+    playlist: String,
+    trackUris: List<String>,
+): List<String> {
+    val seen = HashMap<String, Int>()
+    return trackUris.map { uri ->
+        val copy = seen[uri] ?: 0
+        seen[uri] = copy + 1
+        "playlist-track:$playlist:$copy:$uri"
+    }
+}
+
+/** The drag inside the open playlist, held above its rows, as each row is a lazy item of its own. */
+@Stable
+private class PlaylistDrag {
+    /** The lifted row, or -1. */
+    var from by mutableIntStateOf(-1)
+        private set
+    var offset by mutableFloatStateOf(0f)
+        private set
+    var rowHeight by mutableIntStateOf(0)
+        private set
+
+    fun start(
+        index: Int,
+        rowHeightPx: Int,
+    ) {
+        from = index
+        offset = 0f
+        rowHeight = rowHeightPx
+    }
+
+    fun moveBy(px: Float) {
+        offset += px
+    }
+
+    fun stop() {
+        from = -1
+        offset = 0f
+    }
+}
+
+/**
+ * Keeps the list where it is when the open playlist is edited. A keyed list follows its first
+ * visible row, so moving that row down the playlist would scroll the screen after it. Runs as the
+ * edit is applied, before the list measures it.
+ */
 @Composable
-private fun PlaylistTracks(
+private fun KeepPlaceOnEdit(
+    listState: LazyListState,
+    openPlaylist: MusicPlaylist?,
+) {
+    val shown = remember { arrayOfNulls<MusicPlaylist>(1) }
+    SideEffect {
+        val before = shown[0]
+        shown[0] = openPlaylist
+        if (before != null && openPlaylist != null && before.name == openPlaylist.name && before.trackUris != openPlaylist.trackUris) {
+            listState.requestScrollToItem(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+        }
+    }
+}
+
+/** The open playlist's tracks as items of the list itself, so only the rows on screen are composed. */
+private fun LazyListScope.playlistTracks(
     playlist: MusicPlaylist,
-    tracks: List<LibraryTrack>,
+    keys: List<String>,
+    byUri: Map<String, LibraryTrack>,
+    drag: PlaylistDrag,
+    dropIndex: State<Int>,
     viewModel: LibraryViewModel,
 ) {
-    val count = playlist.trackUris.size
-    var dragFrom by remember(playlist.name) { mutableIntStateOf(-1) }
-    var dragOffset by remember(playlist.name) { mutableFloatStateOf(0f) }
-    var rowHeight by remember(playlist.name) { mutableIntStateOf(0) }
-    // dragOffset changes on every pointer event; read through derivedStateOf, the rows recompose
-    // only when the drop slot moves, while the lifted row follows the finger in graphicsLayer.
-    // Keyed like the states it reads, so another playlist never sees this one's drag.
-    val dropIndex by remember(playlist.name, count) {
-        derivedStateOf { playlistDropIndex(dragFrom, dragOffset, rowHeight, count) }
+    itemsIndexed(
+        playlist.trackUris,
+        key = { i, _ -> keys[i] },
+        contentType = { _, _ -> "playlist-track" },
+    ) { i, uri ->
+        PlaylistTrackRow(
+            playlist = playlist.name,
+            i = i,
+            count = playlist.trackUris.size,
+            uri = uri,
+            title = byUri[uri]?.title ?: stringResource(R.string.playlist_untitled_track, i + 1),
+            drag = drag,
+            dropIndex = dropIndex,
+            viewModel = viewModel,
+        )
     }
-    // One pass over the library instead of a linear search per row.
-    val byUri = remember(tracks) { tracks.associateBy { it.uri } }
+}
+
+/** Keeps the lazy item it is in composed, even scrolled out of view: disposing it would end its drag. */
+@Composable
+private fun PinLazyItem() {
+    val container = LocalPinnableContainer.current
+    DisposableEffect(container) {
+        val pinned = container?.pin()
+        onDispose { pinned?.release() }
+    }
+}
+
+@Composable
+private fun PlaylistTrackRow(
+    playlist: String,
+    i: Int,
+    count: Int,
+    uri: String,
+    title: String,
+    drag: PlaylistDrag,
+    dropIndex: State<Int>,
+    viewModel: LibraryViewModel,
+) {
     val liftTint = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
     // The neighbours slide aside on the motion scheme's fast spatial spring, so with the
     // system's "Remove animations" on they snap into place instead of springing.
     val motion = LocalGeodeMotion.current
-    playlist.trackUris.forEachIndexed { i, uri ->
-        val title = byUri[uri]?.title ?: stringResource(R.string.playlist_untitled_track, i + 1)
-        val dragging = i == dragFrom
-        val shift by animateFloatAsState(
-            if (dragFrom < 0) 0f else (playlistRowShift(i, dragFrom, dropIndex) * rowHeight).toFloat(),
+    val dragging = i == drag.from
+    if (dragging) PinLazyItem()
+    // Keyed by slot: a row that a drop gave a new slot starts there at rest, and does not carry the
+    // shift that made room for the lifted row over to it.
+    val shift by key(i) {
+        animateFloatAsState(
+            if (drag.from < 0) 0f else (playlistRowShift(i, drag.from, dropIndex.value) * drag.rowHeight).toFloat(),
             motion.fastSpatialSpec(),
             label = "playlistRowShift",
         )
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .zIndex(if (dragging) 1f else 0f)
-                .graphicsLayer { translationY = if (dragging) dragOffset else shift }
-                .then(if (dragging) Modifier.background(liftTint) else Modifier)
-                .onSizeChanged { rowHeight = it.height }
-                .pointerInput(playlist.name, i, count) {
-                    detectDragGesturesAfterLongPress(
-                        onDragStart = {
-                            dragFrom = i
-                            dragOffset = 0f
-                        },
-                        onDragEnd = {
-                            val to = playlistDropIndex(i, dragOffset, rowHeight, count)
-                            if (to != i) viewModel.moveMusicPlaylistTrack(playlist.name, i, to)
-                            dragFrom = -1
-                            dragOffset = 0f
-                        },
-                        onDragCancel = {
-                            dragFrom = -1
-                            dragOffset = 0f
-                        },
-                    ) { change, drag ->
-                        change.consume()
-                        dragOffset += drag.y
-                    }
-                }.padding(start = 28.dp, end = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                Icons.Filled.DragHandle,
-                null,
-                Modifier.size(18.dp).padding(end = 2.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-            )
-            Text(
-                title,
-                Modifier.weight(1f).padding(start = 6.dp),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodySmall,
-            )
-            // Named per track: a run of bare "Up" buttons tells a screen reader nothing about what moves.
-            IconButton(
-                onClick = { viewModel.moveMusicPlaylistTrack(playlist.name, i, i - 1) },
-                enabled = i > 0,
-            ) { Icon(Icons.Filled.KeyboardArrowUp, stringResource(R.string.library_move_track_up, title)) }
-            IconButton(
-                onClick = { viewModel.moveMusicPlaylistTrack(playlist.name, i, i + 1) },
-                enabled = i < count - 1,
-            ) { Icon(Icons.Filled.KeyboardArrowDown, stringResource(R.string.library_move_track_down, title)) }
-            IconButton(onClick = { viewModel.removeTrackFromPlaylist(playlist.name, uri) }) {
-                StoneIconArt(StoneIcon.CLOSE, stringResource(R.string.action_remove_from_playlist), Modifier.size(18.dp))
-            }
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .zIndex(if (dragging) 1f else 0f)
+            .graphicsLayer { translationY = if (dragging) drag.offset else shift }
+            .then(if (dragging) Modifier.background(liftTint) else Modifier)
+            .pointerInput(drag, i, count) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { drag.start(i, size.height) },
+                    onDragEnd = {
+                        val to = playlistDropIndex(i, drag.offset, drag.rowHeight, count)
+                        if (to != i) viewModel.moveMusicPlaylistTrack(playlist, i, to)
+                        drag.stop()
+                    },
+                    onDragCancel = { drag.stop() },
+                ) { change, moved ->
+                    change.consume()
+                    drag.moveBy(moved.y)
+                }
+            }.padding(start = 28.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            Icons.Filled.DragHandle,
+            null,
+            Modifier.size(18.dp).padding(end = 2.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+        )
+        Text(
+            title,
+            Modifier.weight(1f).padding(start = 6.dp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodySmall,
+        )
+        // Named per track: a run of bare "Up" buttons tells a screen reader nothing about what moves.
+        IconButton(
+            onClick = { viewModel.moveMusicPlaylistTrack(playlist, i, i - 1) },
+            enabled = i > 0,
+        ) { Icon(Icons.Filled.KeyboardArrowUp, stringResource(R.string.library_move_track_up, title)) }
+        IconButton(
+            onClick = { viewModel.moveMusicPlaylistTrack(playlist, i, i + 1) },
+            enabled = i < count - 1,
+        ) { Icon(Icons.Filled.KeyboardArrowDown, stringResource(R.string.library_move_track_down, title)) }
+        IconButton(onClick = { viewModel.removeTrackFromPlaylist(playlist, uri) }) {
+            StoneIconArt(StoneIcon.CLOSE, stringResource(R.string.action_remove_from_playlist), Modifier.size(18.dp))
         }
     }
 }

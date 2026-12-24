@@ -104,6 +104,10 @@ vec3 beInk(float t, int ring) {
     return max(ring == 0 ? gInkA[0] + c * gInkA[1] + s * gInkA[2] : gInkB[0] + c * gInkB[1] + s * gInkB[2], 0.0);
 }
 
+// Where the guesses and the first looks along a seam lie, on a petal that points along x: worked out once for each bell.
+vec3 gGuess[18];
+vec3 gSeam[9];
+
 vec2 beSpin(vec2 a, vec2 b) { return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x); }
 
 /** One petal of the breather at (u, s): u runs along the bell, s from one side of the petal to the other. */
@@ -127,7 +131,7 @@ void beAt(vec2 w, out vec3 p, out vec3 pu, out vec3 ps) {
     ps = vec3(b * (qs - ds * q), -a * ds);
     // the flare, with the kick's ring running down the bell in it
     float x = (abs(w.x) - gRingAt) * 0.9;
-    float g = gRingK * exp(-x * x);
+    float g = gRingK > 0.0 ? gRingK * exp(-x * x) : 0.0;
     float f = gFlare + g;
     pu.xy = pu.xy * f - 1.8 * x * g * sign(w.x) * p.xy;
     ps.xy *= f;
@@ -140,6 +144,22 @@ void beAt(vec2 w, out vec3 p, out vec3 pu, out vec3 ps) {
     ps.xy += gTwist * ps.z * vec2(-p.y, p.x);
     p *= gSize; pu *= gSize; ps *= gSize;
     p.z += gHang;
+}
+
+/** Only the place of it, on a petal that points along x. */
+vec3 bePoint(vec2 w) {
+    float e = exp(gA * w.x);
+    float ch = 0.5 * (e + 1.0 / e), sh = 0.5 * (e - 1.0 / e);
+    float c = cos(w.y), s = sin(w.y);
+    float v = (w.y - 1.5707963) / gW + 1.5707963;
+    float cv = cos(v), sv = sin(v);
+    float d = 2.0 * gW * ch / (gA * (gW * gW * ch * ch + gA * gA * s * s));
+    vec2 q = vec2(-gW * c * cv - s * sv, -gW * c * sv + s * cv);
+    float z = gW * sh * d - w.x;
+    float x = (abs(w.x) - gRingAt) * 0.9;
+    q *= d * (gFlare + (gRingK > 0.0 ? gRingK * exp(-x * x) : 0.0));
+    float k = gTwist * z;
+    return vec3(beSpin(q, vec2(cos(k), sin(k))), z) * gSize + vec3(0.0, 0.0, gHang);
 }
 
 /** Bell l of those in sight, counted up the stem from where the eye is. Returns how much of it is there. */
@@ -165,17 +185,11 @@ float bePetal(int k) {
 }
 
 void beKeep(vec4 h, float cov) {
-    for (int j = 0; j < BE_KEEP; j++) {
-        vec4 g = gHit[j];
-        if (abs(g.x - h.x) < 0.02 && g.w == h.w && abs(g.y - h.y) < 0.05 && abs(g.z - h.z) < 0.05) return;
-    }
-    for (int j = 0; j < BE_KEEP; j++) {
-        if (h.x < gHit[j].x) {
-            vec4 g = gHit[j]; float c = gCov[j];
-            gHit[j] = h; gCov[j] = cov;
-            h = g; cov = c;
-        }
-    }
+    // Written out place by place: a place in an array that is worked out on the way is dear to read.
+#define SAME(J) (abs(gHit[J].x - h.x) < 0.02 && gHit[J].w == h.w && abs(gHit[J].y - h.y) < 0.05 && abs(gHit[J].z - h.z) < 0.05)
+    if (SAME(0) || SAME(1) || SAME(2) || SAME(3) || SAME(4) || SAME(5)) return;
+#define INTO(J) if (h.x < gHit[J].x) { vec4 g = gHit[J]; float c = gCov[J]; gHit[J] = h; gCov[J] = cov; h = g; cov = c; }
+    INTO(0) INTO(1) INTO(2) INTO(3) INTO(4) INTO(5)
 }
 
 /** The seam where two petals meet in a cusp. It lies in a plane and is the tractrix, whatever the number of petals. */
@@ -191,17 +205,17 @@ vec3 beSeam(float u, vec2 dir) {
 /** The seam as a lit thread: how near the ray passes it, found by halving. */
 void beThread(vec2 dir, vec3 ro, vec3 rd, float px, float seen, float who) {
     float best = 1e3, at = 0.0, far = 1.0, h = 0.5 / gA;
-    for (int i = 0; i < 21; i++) {
-        float u = i < 9 ? (float(i) - 4.0) * h : at;
-        if (i >= 9) {
-            if ((i & 1) == 1) h *= 0.5;
-            u += (i & 1) == 1 ? h : -h;
-        }
+#define LOOK(I) { vec3 o = vec3(beSpin(dir, gSeam[I].xy), gSeam[I].z) - ro; float t = dot(o, rd), d = dot(o, o) - t * t; if (d < best) { best = d; at = float(I - 4) * h; far = t; } }
+    LOOK(0) LOOK(1) LOOK(2) LOOK(3) LOOK(4) LOOK(5) LOOK(6) LOOK(7) LOOK(8)
+    best = sqrt(max(best, 0.0));
+    if (best > 0.35 * gSize) return;
+    for (int i = 9; i < 21; i++) {
+        if ((i & 1) == 1) h *= 0.5;
+        float u = at + ((i & 1) == 1 ? h : -h);
         vec3 o = beSeam(u, dir) - ro;
         float t = dot(o, rd);
         float d = length(o - rd * t);
         if (d < best) { best = d; at = u; far = t; }
-        if (i == 8 && best > 0.35 * gSize) return;
     }
     float wide = 0.016 * gSize * (1.0 - 0.7 * smoothstep(1.0, 2.0, abs(at) * gA));
     if (far < 0.4) return;
@@ -212,7 +226,7 @@ void beThread(vec2 dir, vec3 ro, vec3 rd, float px, float seen, float who) {
 void beMeet(vec2 w, vec3 ro, vec3 rd, vec3 p1, vec3 p2, float px, float seen, float who) {
     vec3 s, sr, sa;
     vec2 f = vec2(0.0);
-    float near = px * px * 0.02, scale = gSize * gFlare * (abs(w.x) > 2.0 ? 2.4 : 1.0);
+    float near = px * px * 0.10, scale = gSize * gFlare * (abs(w.x) > 2.0 ? 2.4 : 1.0);
     for (int i = 0; i < BE_ROUNDS; i++) {
         beAt(w, s, sr, sa);
         vec3 o = s - ro;
@@ -273,13 +287,19 @@ float beTree(vec3 q, float size, float seed) {
     for (int i = 0; i < 3; i++) {
         float rr = length(q.xy), a = rr > 1e-4 ? atan(q.y, q.x) : 0.0;
         float id = floor(a * 5.0 / PETAL_TAU + 0.5);
-        float c = 0.5 + 0.5 * cos(5.0 * a);
+        // cos(5 a), from cos(a)
+        float c1 = rr > 1e-4 ? q.x / rr : 1.0, c2 = c1 * c1;
+        float c = 0.5 + 0.5 * c1 * (5.0 + c2 * (16.0 * c2 - 20.0));
         float hem = 0.76 + 0.26 * c * (0.5 + 0.5 * c);
         float r2 = min(rr * rr, 1.2);
         float curl = r2 * r2 * r2 * (0.06 + 0.20 * c);
         float r = clamp(rr, 0.07, 1.0), h = sqrt(1.0 - r * r);
         float f = q.z - log((1.0 + h) / r) + h - curl;
-        float d = rr > hem ? length(vec2(rr - hem, q.z - curl - log((1.0 + sqrt(max(1.0 - hem * hem, 0.0))) / hem) + sqrt(max(1.0 - hem * hem, 0.0)))) : abs(f) * max(r, 0.16) * 0.9;
+        float d = abs(f) * max(r, 0.16) * 0.9;
+        if (rr > hem) {
+            float hh = sqrt(max(1.0 - hem * hem, 0.0));
+            d = length(vec2(rr - hem, q.z - curl - log((1.0 + hh) / hem) + hh));
+        }
         if (rr < 0.10 && q.z > 1.5) d = min(d, length(vec2(rr, max(q.z - 2.35, 0.0))) - 0.03);
         // never thinner than the eye can see from here, so that a far hem does not fall to crumbs
         d -= max(0.012, 0.6 * gLod / s);
@@ -461,6 +481,11 @@ void main() {
         float few = clamp((gN - 3.0) / 1.5, 0.0, 1.0);
         float off = mix(1.25, 2.0, few) * gSize * most, ball = mix(2.20, 1.78, few) * gSize * (0.4 + 0.6 * most) * 1.03;
         ball += 1.1 * abs(gTwist) * off;
+        for (int i = 0; i < 9; i++) gSeam[i] = beSeam((float(i) - 4.0) * 0.5 / gA, vec2(1.0, 0.0));
+        for (int j = 0; j < 18; j++) {
+            float a = float(j / 3) - 2.5;
+            gGuess[j] = bePoint(vec2(a * (0.8 + 0.08 * abs(a)), 0.45 + 1.12 * float(j % 3)));
+        }
         for (int k = 0; k < BE_LOBES; k++) {
             if (float(k) > gN - 0.4) break;
             float a = gBig[l].w + PETAL_TAU * float(k) / gN;
@@ -472,7 +497,17 @@ void main() {
             vec3 o = oc - vec3(gLobe * off, 0.0);
             float ol = dot(o, rd);
             if (!stem && dot(o, o) - ol * ol > ball * ball) continue;
-            for (int j = 0; j < 18; j++) {
+            // A guess is worth following only where the ray comes by its part of the petal: a bit for each that is.
+            int worth = 0;
+#define NEAR(J, R) { vec3 g = vec3(beSpin(gLobe, gGuess[J].xy), gGuess[J].z) - ro; float t = dot(g, rd); if (dot(g, g) - t * t < R) worth |= 1 << J; }
+            float tight = 0.81 * gSize * gSize * gFlare * gFlare, loose = 12.0 * tight;
+            NEAR(0, loose) NEAR(1, loose) NEAR(2, loose) NEAR(3, tight) NEAR(4, tight) NEAR(5, tight)
+            NEAR(6, tight) NEAR(7, tight) NEAR(8, tight) NEAR(9, tight) NEAR(10, tight) NEAR(11, tight)
+            NEAR(12, tight) NEAR(13, tight) NEAR(14, tight) NEAR(15, loose) NEAR(16, loose) NEAR(17, loose)
+            while (worth != 0) {
+                // The number of the lowest bit that is set, read off the exponent.
+                int j = (floatBitsToInt(float(worth & -worth)) >> 23) - 127;
+                worth &= worth - 1;
                 float a = float(j / 3) - 2.5;
                 beMeet(vec2(a * (0.8 + 0.08 * abs(a)), 0.45 + 1.12 * float(j % 3)), ro, rd, p1, p2, px, seen, float(l * 16 + k));
             }
@@ -576,7 +611,8 @@ void main() {
         float key = smoothstep(-0.15, 1.0, day);
         float glass = max(-day, 0.0);
         float shade = 1.0;
-        for (int m = 0; m < j; m++) shade *= 1.0 - 0.6 * gCov[m] * step(gHit[m].w, 255.0) * exp(-2.2 * (h.x - gHit[m].x));
+#define OVER(M) if (j > M && gHit[M].w <= 255.0) shade *= 1.0 - 0.6 * gCov[M] * exp(-2.2 * (h.x - gHit[M].x));
+        OVER(0) OVER(1) OVER(2) OVER(3) OVER(4)
         shade = mix(1.0, shade, clamp(1.6 * uShadow, 0.0, 1.0));
         vec3 lamp = vec3(0.0, 0.0, gHang) - s;
         float dl = length(lamp);

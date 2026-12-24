@@ -1,350 +1,560 @@
 #version 300 es
+#define VIEW_OWNS_SHAPE
 precision highp float;
 precision highp sampler2D;
 
 in vec2 vUv;
 out vec4 fragColor;
 
-// The shape controls are spent on the hive itself (lib_neon), not on the rays.
-#define VIEW_OWNS_SHAPE
 //#include lib_scene_uniforms
 //#include lib_scene_motion
 //#include lib_camera
 //#include lib_palette
 //#include lib_scene_grade
 //#include lib_neon
-//#include lib_shell
 
-// Hex Hive: a flight down a tunnel whose wall is a honeycomb of chrome hex
-// pillars with neon-wire top edges, the pillars rising with the spectrum,
-// neon coils spiralling down the bore, and a kaleidoscopic mandala portal at
-// the far end.
+// Hex Hive: a comb of hexaflexagons, six-sided cells that fold in through their own middle and open on a hidden face.
 //
-// ---- what moves it -----------------------------------------------------------
+// Fractal family: a flexagon hive that carries itself. On every face of every cell stands a whole small comb, in every cell of
+// that a smaller one, and in those a smaller one still.
 //
-// The style was drawn around six looks (wire glow, facets, rise, hue, portal,
-// bore); each is now driven by the shared controls (lib_neon) or the sound,
-// so Customize, the macros, the director and the DNA all reach it:
+// A flexagon is six stiff triangles hinged in a ring. Every second spoke sinks, the cell draws up into a standing star
+// of three leaves, and then it opens again from the middle, and what was hidden lies on top. This is done as paper
+// does it: the triangles keep their size and shape at every moment (flex()).
 //
-// - wire glow: SND_KICK_ENV flashes the hex rims; SND_SNARE_ENV the coils.
-// - facets (Morph, neonForm): crystal facet lines on the pillar tops and
-//   more coils down the bore. A hard cut (SND_CUT_COUNT) adds or drops a coil.
-// - rise (Warp, neonFlow): how far the spectrum lifts the pillars; the drop
-//   lifts them further.
-// - Turbulence (neonChaos) makes the pillars restless: each jitters on its
-//   own clock.
-// - hue: the key (neonKeyTurn) turns the ramp; SND_CHORD_HUE colours the
-//   portal.
-// - portal: SND_BUILD_UP opens the mandala at the end and lifts the fog; the
-//   drop (SND_HELD_SURGE) throws it wide. The mandala turns on time alone
-//   (owner 2026-11-12, no style spins to the music).
-// - bore: the bore widens in silence (neonQuiet) and narrows on the drop.
-// - SND_HAT_ENV sparkles the facets. Intensity (neonGlow) is the emission.
+// The hive is a vault, lit from within its cells, with a greater hive outside it. With each bar of a build it rolls further over us, until
+// it is a closed tube. The drop bursts the tube, and the cells become the walls of rooms: truncated octahedra, eight cells and
+// six windows to a room, that fill all of space. The rooms lock shut, and fold open into one another, and lock again, and we
+// swim through the windows (rooms()).
 //
-// Pillar heights read sndSpectrum by the cell's angle (mirrored so the lows sit
-// at the bottom of the bore and the highs on top): that is drawing the
-// spectrum itself, so it reads the signal directly.
-//
-// Provenance: written from scratch for BeatRealms from general techniques - a hex
-// lattice as the nearer of two offset rectangular grids; a hexagon SDF; the
-// lattice wrapped onto a cylinder (arc length by angle, depth by radius); a
-// helix tube distance in cylinder coordinates; sphere tracing with a
-// conservative step; 1/(1 + k d^2) glow accumulated along the ray for the
-// wires; tetrahedral normals; a cosine thin-film tint; and a kaleidoscopic
-// polar fold for the portal. No code was taken from any published shader.
-//
-// The lattice repeats every HH_CELL (0.5) along z and the coils every 8.0, both
-// dividing 8192, so the rig's travel wrap is invisible; the eye's z is rebased
-// into one 8-unit tile.
-//
-// ---- shape inputs (lib_shell) ------------------------------------------------
-//
-// The hive's own constants are normalized inputs, mapped to their range in one
-// place (the top of main) and read from globals. 0.5 is the look as tuned: the
-// knobs rest there exactly while Note & key is off, and Turbulence at its
-// default 0 maps to its rest through shellMapS. Music reaches these only
-// through the knobs and params (the reaction matrix); none reads the sound.
-//
-//   input       driver           lo .. rest .. hi
-//   sAround     k1 TEXTURE       hex cells round the bore 14 .. 18 .. 24 (whole, so the lattice closes)
-//   sFacet      k1 TEXTURE       facet lines across a pillar top 16 .. 26 .. 40
-//   sWedges     k3 TONE          the portal's mirrored wedges 8 .. 12 .. 16 (whole, even)
-//   sHexR       k4 BUILD         a pillar's radius, of the cell 0.3 .. 0.43 .. 0.48
-//   sCoilR      k5 SPACE         the innermost coil's radius 0.85 .. 1.05 .. 1.4
-//   sJit        Turbulence       each pillar's jitter 0 .. 0.18
-//
-// The cell (0.5) and the coils' pitch (8) stay: both tile the 8 the eye is
-// rebased by. The hive goes through its shell wrapper and the portal through
-// its shell wrapper, so the shell's spawn, fractal, front and back hooks reach both.
+// Music: the mids fold the cells; a kick runs outward through the hive and every cell it passes gapes and shines; the
+// snare turns all the small cells over; the bass swells the small combs; each cell is a note and burns when it sounds; the hats
+// glint on the hinges; the bars of a build close the vault.
+// Morph leaves the cells further open, Warp winds the tube, Turbulence sets them out of step, Spawn raises the small
+// combs, Fractal adds a generation, Front and Back layer swell the near and the far hive.
+// Knobs: 0 PULSE how far a kick makes cells gape, 1 TEXTURE small combs and print, 2 FLOW how fast they fold, 3 TONE hues,
+// 4 BUILD how far they stand open, 5 SPACE from a low open floor to a closed tube.
+// Cost: at most 90 steps; at each one triangle of one great cell and, close to it, one small cell.
 
-#define HH_MAX_STEPS 110
-#define HH_TAU 6.2831853
-#define HH_CELL 0.5
-/** Hex cells around the bore (pairs of offset rows). */
-#define HH_AROUND 18.0
-#define HH_FAR 40.0
-#define HH_PITCH 8.0
+#define HX_TAU 6.2831853
+#define HX_STEPS 90
+/** So many cells go round the tube, and its radius, which follows from that. */
+#define HX_ROUND 18.0
+#define HX_R 4.9618
+/** How many small cells lie along the edge of a triangle. */
+#define HX_FINE 4.0
+/** The rooms of the drop are so much smaller than the vault's cells would make them. */
+#define HX_SMALLER 1.45
 
-float gR;
-float gRise;
-float gTone;
+const vec2 HX_GRID = vec2(3.0, 1.7320508);
+
+vec3 gRamp[12];
+vec3 gGold;
 float gPulse;
-float gTex;
-float gChaos;
-/** Coil flash on the snare. */
-float gSnare;
-vec3 gGlow;
-/** The march distance of the current sample, for fading glow with depth. */
-float gT;
-/** Shape inputs (see the header). */
-float sAround;
-float sFacet;
-float sWedges;
-float sHexR;
-float sCoilR;
-float sJit;
-/** The material record of the last hhField() call. */
-vec4 gM;
+float gDrop;
+float gClimb;
+float gFold;
+float gFineFold;
+float gRest;
+/** How far the drop's cells have drawn open, together. */
+float gBreath;
+float gFront;
+float gFrontOn;
+float gHeave;
+float gLoose;
+float gFineHigh;
+float gSwell;
+float gWind;
+/** How far up its sides the vault reaches, as an angle. */
+float gReach;
+float gPixel;
+vec3 gEye;
+/** Our own angle in the tube. */
+float gEyeTurn;
 
-vec3 neon(float t) {
-    vec3 c = 0.5 + 0.5 * cos(HH_TAU * (t + gTone + vec3(0.60, 0.78, 0.98)));
-    c = c * c * c * vec3(1.1, 1.0, 1.35) + vec3(0.02, 0.0, 0.06);
-    return neonPal(c, t + gTone);
+// What the last map read met.
+/** 0 the great faces, 1 the rims of small cells, 2 hinges, 3 the caps of small cells. */
+float gPart;
+/** The number that names the face shown, the cell's own chance number, the small cell's. */
+vec3 gName;
+/** Place on what was met, how large that is, how far in from its edge. */
+vec4 gSpot;
+float gWave;
+/** Light that stands in the open cells here. */
+float gInner;
+/** How far the cell met has come into being; at the vault's brink they fade. */
+float gThere;
+
+mat2 hxRot(float a) {
+    float c = cos(a);
+    float s = sin(a);
+    return mat2(c, -s, s, c);
 }
 
-/** Hex distance (flat side across = 1 at r = 0.5) in the cell's local frame. */
-float sdHex(vec2 p, float r) {
+float chance(vec2 p) {
+    vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1130, 0.0973) + 0.137);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+}
+
+vec3 hue(float t) {
+    // Fixed reads and weights, no computed index: that is much quicker to compile.
+    vec3 x = vec3(0.0, 4.0, 8.0) - fract(t) * 12.0;
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x.x + k), 0.0), b = max(1.0 - abs(x.y + k), 0.0), c = max(1.0 - abs(x.z + k), 0.0);
+    a.x += max(-x.z - 3.0, 0.0);
+    return mat4x3(gRamp[0], gRamp[1], gRamp[2], gRamp[3]) * a + mat4x3(gRamp[4], gRamp[5], gRamp[6], gRamp[7]) * b + mat4x3(gRamp[8], gRamp[9], gRamp[10], gRamp[11]) * c;
+}
+
+/** The place in the nearest cell of a honeycomb whose cells reach 1 from middle to corner. id is that cell's middle. */
+vec2 comb(vec2 p, out vec2 id) {
+    vec2 a = floor(p / HX_GRID + 0.5) * HX_GRID;
+    vec2 b = (floor(p / HX_GRID) + 0.5) * HX_GRID;
+    vec2 u = p - a;
+    vec2 v = p - b;
+    bool first = dot(u, u) < dot(v, v);
+    id = first ? a : b;
+    return first ? u : v;
+}
+
+/** How far inside its cell a place is. */
+float inside(vec2 p) {
     p = abs(p);
-    return max(p.x * 0.8660254 + p.y * 0.5, p.y) - r;
+    return 0.8660254 - max(p.y, 0.8660254 * p.x + 0.5 * p.y);
+}
+
+/** Folds the cell onto one of its six triangles: three mirrors through the middle. */
+vec2 wedge(vec2 p) {
+    p.y = abs(p.y);
+    float d = min(0.8660254 * p.x - 0.5 * p.y, 0.0);
+    p -= 2.0 * d * vec2(0.8660254, -0.5);
+    return vec2(p.x, abs(p.y));
+}
+
+/** How far outside a triangle of side 1 with corners (0, 0), (1, 0) and (0.5, 0.866). */
+float three(vec2 p) {
+    return max(-p.y, max(0.5 * p.y - 0.8660254 * p.x, 0.8660254 * (p.x - 1.0) + 0.5 * p.y));
+}
+
+/** How far in from its outer side, the one that faces the next cell, a place in that triangle is. */
+float outer(vec2 p) {
+    float flat6 = 0.8660254 * (1.0 - p.x) - 0.5 * p.y;
+    float round6 = 0.94 - length(p);
+    float k = max(0.16 - abs(flat6 - round6), 0.0);
+    return min(flat6, round6) - k * k * 1.5625;
 }
 
 /**
- * The nearest hex centre on a lattice with spacing s: the nearer of two offset
- * rectangular grids. Returns (local offset xy, centre zw).
+ * One cell, folded F times over (its whole part counts the folds done). Returns the place in the triangle's own frame:
+ * along it, across it, out of it. The middle corner and the far corner change places half way through a fold;
+ * all three sides stay 1 long all the while.
  */
-vec4 hexCell(vec2 p, float s) {
-    vec2 g = vec2(s * 1.7320508, s);
-    vec2 a = mod(p, g) - 0.5 * g;
-    vec2 b = mod(p - 0.5 * g, g) - 0.5 * g;
-    return dot(a, a) < dot(b, b) ? vec4(a, p - a) : vec4(b, p - b);
+vec3 flex(vec3 p, float F, out float face, out float open, out float up) {
+    float n = floor(F);
+    float f = F - n;
+    if (mod(n, 2.0) > 0.5) p.xy = -p.xy;
+    p.xy = wedge(p.xy);
+    float s = 1.0 - abs(2.0 * f - 1.0);
+    float v = cos(1.5707963 * s);
+    float a = sin(1.5707963 * s);
+    float m = (v + 3.4641016 * a * a) / (4.0 - 3.0 * v * v);
+    float b = sqrt(max(1.0 - m * m, 0.0));
+    up = f < 0.5 ? 1.0 : -1.0;
+    vec3 mid = vec3(0.0, 0.0, up * b);
+    vec3 far = vec3(0.5 * v, 0.8660254 * v, up * (b - a));
+    vec3 x = vec3(m, 0.0, 0.0) - mid;
+    vec3 z = cross(x, far - mid) / 0.8660254;
+    vec3 q = p - mid;
+    vec3 o = vec3(dot(q, x), dot(q, cross(z, x)), dot(q, z));
+    // The side we see: this fold's face before the middle opens, the next one after; and the other beneath.
+    // Keeps the drawing on a face in place while its corners change their parts.
+    if (up < 0.0) o.xy = vec2(0.5 * o.x + 0.8660254 * o.y, 0.8660254 * o.x - 0.5 * o.y);
+    face = n + (up * o.z > 0.0 ? 0.0 : 1.0);
+    open = s;
+    return o;
 }
 
-/** Scene distance; m receives (hexDist, heightAboveTop, cellHeight, cellId). */
-float mapCore(vec3 p, out vec4 m) {
-    float r = length(p.xy);
-    float ang = (abs(p.y) + abs(p.x) > 0.0 ? atan(p.y, p.x) : 0.0);
-    float circ = sAround * HH_CELL * 1.7320508;
-    vec2 q = vec2(ang / HH_TAU * circ, p.z);
-    vec4 hc = hexCell(q, HH_CELL);
-    float hd = sdHex(hc.xy, HH_CELL * sHexR);
-    // The cell's place around the bore, mirrored: lows at the bottom.
-    float around = fract(hc.z / circ + 0.25);
-    float sx = abs(2.0 * around - 1.0);
-    float spec = sndSpectrum(0.04 + 0.85 * (1.0 - sx));
-    float h = 0.06 + gRise * (0.05 + 1.6 * spec * spec) * (0.75 + 0.25 * sin(hc.w * 1.7 + hc.z));
-    // Turbulence: every pillar jitters on its own clock.
-    h += sJit * (0.5 + 0.5 * sin(uTime * 7.0 + hc.z * 12.9 + hc.w * 7.3));
-    float depth = gR - r;
-    float pillar = max(hd, depth - h);
-    float floorD = depth + 0.05;
-    m = vec4(hd, depth - h, h, hc.z * 7.31 + hc.w * 3.17);
-
-    // Neon coils down the bore: glow only, never hit.
-    float coilD = 1e3;
-    for (int i = 0; i < 4; i++) {
-        float fi = float(i);
-        float vis = clamp(2.0 + gTex * 2.0 + mod(floor(SND_CUT_COUNT + 0.5), 2.0) - fi, 0.0, 1.0);
-        if (vis <= 0.0) break;
-        // Inside the pillar tips, so they are seen, not buried.
-        float rc = sCoilR + 0.18 * fi;
-        float ph = ang + fi * HH_TAU / 4.0;
-        float zz = p.z - ph / HH_TAU * HH_PITCH;
-        float dz = (fract(zz / HH_PITCH) - 0.5) * HH_PITCH;
-        // Perpendicular distance to the helix: the z gap times the sine of the
-        // helix's angle to the axis.
-        float circ = HH_TAU * rc;
-        float dd = max(length(vec2(r - rc, dz * circ * inversesqrt(circ * circ + HH_PITCH * HH_PITCH))) - 0.035, 0.0);
-        float g = 1.0 / (1.0 + dd * dd * mix(9000.0, 4000.0, gPulse));
-        gGlow += neon(0.3 * fi + 0.1 * p.z) * g * vis * (0.3 + 0.6 * gSnare) * exp(-gT * 0.08) * smoothstep(0.6, 2.5, gT);
-        coilD = min(coilD, dd);
+/** The small comb on a face: at is the place on it, h how high over it. Keeps what it met if it is the nearer. */
+float small(vec2 at, float h, float d, float seed, float tall, float apart, float px) {
+    const float size = 1.0 / (HX_FINE * 1.7320508);
+    float seen = smoothstep(0.17, 0.07, px / size) * gFineHigh * tall;
+    if (seen < 0.02) return d;
+    // No small cell stands higher than this.
+    float top = (0.17 + 0.36 * clamp(uKnob[1], 0.0, 1.0) + 1.5 * gSwell) * size * seen;
+    if (h > top + 0.03) return min(d, h - top);
+    vec2 id;
+    vec2 c = comb(at.yx / size, id);
+    float edge = inside(c);
+    // The next small cell may be another height: go no further than to it.
+    float next = max(max(edge, 0.0) * size, h - top) + 0.010 + 2.0 * px;
+    d = min(d, next);
+    // Only whole cells.
+    if (outer(id.yx * size) < 0.17) return d;
+    float own = chance(floor(id * vec2(2.0, 1.1547005) + 0.5) + 7.0 * seed);
+    float T = gFineFold + own + 0.21 * seed;
+    float over = smoothstep(0.5, 1.0, fract(T));
+    float high = (0.12 + 0.36 * clamp(uKnob[1], 0.0, 1.0) + gSwell * (0.5 + own)) * seen;
+    float lift = h / size;
+    float rim = length(max(vec2(abs(edge - 0.13) - 0.035, lift - high), 0.0)) - 0.045;
+    // The cap swells in the middle while it turns over.
+    float cap = (lift - seen * (0.10 + 0.55 * sin(3.1415927 * over)) * smoothstep(0.15, 0.80, edge)) * 0.6;
+    // In a fold two combs face each other: each ends just short of the middle, apart away from here.
+    float e = max(min(rim, cap) * size, max(three(at), 0.014 - apart));
+    if (e < d) {
+        gPart = rim < cap ? 1.0 : 3.0;
+        gName = vec3(floor(T) + step(0.8660254 - edge, over), gName.y, own);
+        gSpot = vec4(c, size, edge);
+        return e;
     }
-    // Neon wire along every pillar's top rim.
-    float rim = length(vec2(hd, depth - h));
-    gGlow += neon(0.08 + 0.8 * sx) * 0.00012 / (0.001 + rim * rim * (1.4 - 0.6 * gPulse));
-    // The coils slow the march near them (so their glow is sampled) but are
-    // never hit: the floor of 0.04 lets the ray pass straight through.
-    return min(min(pillar, floorD), max(coilD, 0.022));
-}
-
-/** The hive as a plain 3D field, for the shell; its material record lands in gM. */
-float hhField(vec3 p) {
-    return mapCore(p, gM);
-}
-
-/** hhField through lib_shell's hooks: exactly hhField(p) at rest, and hhField read once, in a loop the compiler cannot unroll. */
-float hhFieldGrown(vec3 p) {
-    shellStart3(p, SHELL_SPAWN, SHELL_FRACTAL, SHELL_FRONT, SHELL_BACK);
-    float r = 0.0;
-    for (int i = SHELL_FROM; i < SHELL_PASSES(7); i++) {
-        if (shellPass3(i)) r = shellKeep3(i, hhField(shellAt3(i)));
-    }
-    return r;
-}
-
-/** The hive as the shell sees it: spawn, fractal, front and back route through here (identity at rest). */
-float map(vec3 p, out vec4 m) {
-    float d = hhFieldGrown(p);
-    m = gM;
     return d;
 }
 
-vec3 calcNormal(vec3 p) {
-    vec4 m;
-    vec3 sg = gGlow;
-    vec2 e = vec2(0.002, -0.002);
-    vec3 n = normalize(e.xyy * map(p + e.xyy, m) + e.yyx * map(p + e.yyx, m) + e.yxy * map(p + e.yxy, m) + e.xxx * map(p + e.xxx, m));
-    gGlow = sg;
-    return n;
+/** One great cell with all it carries, folded F times. */
+float cell(vec3 p, float F, float seed, float px) {
+    float face;
+    float open;
+    float way;
+    vec3 o = flex(p, F, face, open, way);
+    float side = outer(o.xy);
+    // Lying flat it is a shallow bowl.
+    o.z += 0.17 * (1.0 - open * open) * smoothstep(0.0, 0.75, side);
+    face = floor(F) + (way * o.z > 0.0 ? 0.0 : 1.0);
+    float t = three(o.xy);
+    float d = length(max(vec2(max(t, -side) + 0.05, abs(o.z) - 0.025), 0.0)) - 0.012;
+    gPart = 0.0;
+    gName = vec3(face, seed, 0.0);
+    gSpot = vec4(o.xy, 1.0, side);
+    gInner = exp(-3.0 * dot(p, p)) * smoothstep(0.05, 0.5, open);
+    vec2 g = wedge(p.xy);
+    if (mod(floor(F), 2.0) > 0.5) g = wedge(-p.xy);
+    d = small(o.xy, abs(o.z) - 0.033, d, seed + face, 1.0 - 0.6 * open, min(g.y, 0.8660254 * g.x - 0.5 * g.y) + 0.02 * (1.0 - smoothstep(0.0, 0.25, open)), px);
+    // Hinges and rim; far off they stay as wide as they can be seen.
+    float hinge = max(length(vec2(side - 0.05, o.z)) - 0.040 - 0.5 * px, t);
+    hinge = min(hinge, max(length(vec2(t + 0.02, o.z)) - (0.014 + 0.3 * px) * smoothstep(0.03, 0.30, open), 0.02 - side));
+    if (hinge < d) {
+        d = hinge;
+        gPart = 2.0;
+        gSpot = vec4(o.xy, 1.0, side);
+    }
+    return d;
 }
 
-vec3 mandala(vec2 p) {
-    float r = length(p);
-    float a = (abs(p.y) + abs(p.x) > 0.0 ? atan(p.y, p.x) : 0.0);
-    float seg = HH_TAU / sWedges;
-    float fa = abs(mod(a + uTime * 0.08, seg) - 0.5 * seg);
-    float lr = log(max(r, 1e-4));
-    vec3 col = vec3(0.0);
-    col += neon(0.1 + lr * 0.3) * exp(-abs(fract(lr * 3.0 - uTime * 0.2) - 0.5) * 30.0) * 0.7;
-    for (int i = 0; i < 4; i++) {
-        float fi = float(i);
-        float R = 0.05 * pow(1.8, fi);
-        float petal = R * (1.0 + 0.55 * cos(fa * (4.0 + 2.0 * fi) + uTime * 0.1 * (fi - 1.5)));
-        col += neon(0.25 * fi + 0.4) * exp(-abs(r - petal) / R * 26.0) * 1.2;
-    }
-    col += neon(0.55) * exp(-r * 25.0) * 2.0;
-    return col * (1.0 - smoothstep(0.3, 0.6, r));
+/** The hive rolled up: q is along the tube, round it, and in from its wall. round_: how many cells go round it. */
+float sheet(vec3 q, float seed, float round_, float px) {
+    vec2 id;
+    vec2 c = comb(q.xy, id);
+    vec2 key = floor(id * vec2(0.6666667, 1.1547005) + 0.5);
+    key.y = mod(key.y, 2.0 * round_);
+    float own = chance(key + 31.0 * seed);
+    float turn = id.y * HX_TAU / (round_ * 1.7320508);
+    float along = id.x - gEye.x;
+    float r = length(vec2(along, 2.0 * HX_R * sin(0.5 * (turn - gEyeTurn)))) - gFront;
+    gWave = gFrontOn * exp(-0.7 * r * r) * (1.0 - seed);
+    float T = gFold + gLoose * own + 0.5 * sin(0.45 * id.x + turn) + 0.37 * seed;
+    float F = floor(T) + smoothstep(0.50, 1.0, fract(T)) + gRest * (0.4 + 1.2 * own) + 0.20 * gWave;
+    float edge = inside(c);
+    // Cells beyond the vault's brink have not come yet; those at it are just folding in. A drop throws them all off.
+    float there = 1.0;
+    if (seed < 0.5) {
+        there = 1.0 - smoothstep(gReach - 0.45, gReach, abs(turn));
+        there *= 1.0 - smoothstep(0.0, 0.5, 1.7 * gDrop - 0.05 * abs(along) - 0.15 * own);
+    } else there = 1.0 - smoothstep(0.5, 1.0, gDrop);
+    gInner = 0.0;
+    gThere = there;
+    float gap = max(edge, 0.0) + 0.035 + 2.5 * px;
+    if (there < 0.04) return gap;
+    float s = mix(0.15, 1.0, there);
+    float rise = 0.25 * (seed < 0.5 ? uFrontLayer : uBackLayer) * sin(2.0 * id.x + 6.0 * turn) + 0.14 * gWave - 0.75 * (1.0 - there);
+    float d = cell(vec3(c, q.z - rise) / s, F + 0.5 * (1.0 - there), own, px / s) * s;
+    return min(d, gap);
 }
 
-/** The pattern mandala through lib_shell's hooks: exactly mandala(uv) at rest, and mandala read once, in a loop the compiler cannot unroll. */
-vec3 mandalaGrown(vec2 uv) {
-    shellStart2(SHELL_SPAWN, SHELL_FRACTAL, SHELL_FRONT, SHELL_BACK);
-    vec3 r = vec3(0.0);
-    for (int i = SHELL_FROM; i < SHELL_PASSES(6); i++) {
-        if (!shellPass2(i)) continue;
-        vec3 v = mandala(shellAt2(uv, i, SHELL_ROUND2));
-        r = i == 0 ? v : shellBlend2(r, v, shellWeight2(i));
+/** The drop: rooms of eight cells and six windows that fill space. A cell is the wall between two rooms and one for both. */
+float rooms(vec3 p, float px) {
+    const float wide = 2.8284271;
+    vec3 a = p - wide * floor(p / wide + 0.5);
+    vec3 b = p - wide * (floor(p / wide) + 0.5);
+    bool first = dot(a, a) < dot(b, b);
+    vec3 v = first ? a : b;
+    vec3 q = abs(v);
+    vec3 w = first ? q - 0.70710678 : 0.70710678 - q;
+    vec3 f = p - v + 0.70710678 * vec3(v.x < 0.0 ? -1.0 : 1.0, v.y < 0.0 ? -1.0 : 1.0, v.z < 0.0 ? -1.0 : 1.0);
+    vec3 key = floor(f * 1.4142136 + 0.5);
+    float own = chance(key.xy + 5.0 * key.z);
+    vec3 l = vec3(0.70710678 * (w.z - w.x), 0.40824829 * (w.x - 2.0 * w.y + w.z), 0.57735027 * (w.x + w.y + w.z));
+    float r = length(f - gEye * HX_SMALLER);
+    gWave = gFrontOn * exp(-0.7 * (r - gFront) * (r - gFront));
+    // The room we are in is locked shut, so that nothing swings through us; a cell farther off has folded over once, the next
+    // twice .. so they fold as we come, and lock as we enter. Bar by bar the whole draws open a little and shuts.
+    float off = smoothstep(1.7, 3.4, r);
+    float T = 0.34 * max(r - 1.9, 0.0) + off * 0.45 * sin(2.0 * gFold + HX_TAU * own * min(gLoose, 1.0));
+    float F = floor(T) + smoothstep(0.25, 1.0, fract(T)) + gBreath * (0.4 + 0.6 * own) + 0.10 * gWave + 0.5 * off * gRest * own;
+    float d = cell(l, F, own, px);
+    // The rooms' own edges stand fast.
+    float edge = inside(l.xy);
+    float bar = length(vec2(edge, l.z)) - 0.030 - 0.5 * px;
+    if (bar < d) {
+        d = bar;
+        gPart = 2.0;
+        gName = vec3(3.0, own, 0.0);
+        gSpot = vec4(l.xy, 1.0, edge);
     }
-    return r;
+    return min(d, max(min(min(q.x, min(q.y, q.z)), 1.4142136 - max(q.x, max(q.y, q.z))), 0.0) + 0.04 + 2.0 * px);
+}
+
+float map(vec3 p, float px) {
+    float d = 1.0e3;
+    gThere = 1.0;
+    if (gDrop < 0.995) {
+        float rho = length(p.yz);
+        float phi = atan(p.y, -p.z);
+        vec3 q = vec3(p.x, phi * HX_R, HX_R - rho);
+        q.y += gWind * p.x;
+        q.y -= HX_TAU * HX_R * floor(q.y / (HX_TAU * HX_R) + 0.5);
+        q.z -= gHeave * sin(0.8 * p.x + 0.23 * uSoundTimeSped.x) * sin(3.0 * phi + 0.17 * uSoundTimeSped.x);
+        const float thick = 0.95;
+        if (q.z > thick + 0.25) d = q.z - thick;
+        else if (q.z > -1.30) d = min(sheet(q, 0.0, HX_ROUND, px), q.z + 1.36 + 2.5 * px);
+        else {
+            d = sheet(vec3(q.xy, q.z + 2.70) * 0.5, 1.0, 0.5 * HX_ROUND, 0.5 * px) * 2.0;
+            gName.x += 5.0;
+        }
+        // Round the bend things stand closer together than on the flat.
+        d *= 0.80 * clamp(rho / HX_R, 0.3, 1.0);
+    }
+    if (gDrop > 0.005) {
+        vec4 spot = gSpot;
+        vec3 name = gName;
+        vec3 more = vec3(gPart, gWave, gInner);
+        // They close in on us from afar, and always leave us room.
+        float yet = max(1.0 - 1.7 * gDrop, 0.0);
+        float room = 0.34 + 11.0 * yet * yet - length(p - gEye);
+        float e = rooms(p * HX_SMALLER, px * HX_SMALLER) / HX_SMALLER;
+        // Where they are still cut off the cut glows.
+        if (room > e - 0.012) {
+            gPart = 2.0;
+            gSpot = vec4(0.0);
+            gWave = max(gWave, yet);
+        }
+        e = max(e, room) * 0.86;
+        if (e < d) {
+            gThere = 1.0;
+            return e;
+        }
+        gSpot = spot;
+        gName = name;
+        gPart = more.x;
+        gWave = more.y;
+        gInner = more.z;
+    }
+    return d;
+}
+
+void setup() {
+    float k0 = clamp(uKnob[0], 0.0, 1.0);
+    float k1 = clamp(uKnob[1], 0.0, 1.0);
+    float k2 = clamp(uKnob[2], 0.0, 1.0);
+    float k4 = clamp(uKnob[4], 0.0, 1.0);
+    float k5 = clamp(uKnob[5], 0.0, 1.0);
+    float drive = clamp(SND_DRIVE * 1.7, 0.0, 1.2);
+    float bars = max(SND_BAR_COUNT - 1.0 + smoothstep(0.0, 0.9, SND_BAR_PHASE), 0.0);
+    float kick = sndShaped(clamp(SND_KICK_ENV, 0.0, 1.0));
+    gPulse = 2.0 * k0;
+    gDrop = SND_IN_DROP;
+    gClimb = SND_CLIMB;
+    gFront = 11.0 * (1.0 - sqrt(kick));
+    gFrontOn = smoothstep(0.0, 0.25, kick) * gPulse;
+    gFold = (0.03 + 0.22 * k2) * uSoundTimeSped.y + 0.2 * bars;
+    gFineFold = (0.04 + 0.24 * k2) * uSoundTimeSped.y + 0.1 * uSoundTimeSped.z + 0.35 * clamp(SND_SNARE_ENV, 0.0, 1.0) * drive * min(gPulse, 1.4);
+    gRest = 0.02 + 0.30 * k4 * k4 + 0.02 * min(gClimb, 5.0) + 0.15 * neonForm();
+    gBreath = 0.10 * (0.5 - 0.5 * cos(3.1415927 * bars)) + 0.12 * k4 * k4;
+    gHeave = 0.10 + 0.08 * SND_MID_ATT * drive * 0.6;
+    gLoose = 0.8 + 0.9 * neonChaos();
+    gFineHigh = clamp(2.2 * k1 + 0.4 * uSpawn, 0.0, 1.0);
+    gSwell = (0.10 + 0.45 * SND_BASS_ATT * drive * 0.6) * (1.0 - 0.6 * gDrop);
+    gWind = 0.10 * sin(0.35 * bars) + 0.6 * neonFlow();
+    gReach = 1.95 + 0.42 * min(gClimb, 5.0) + 2.6 * (k5 - 0.5);
+    float tone = 0.42 + 0.68 * neonKnob(3) - 0.10 * SND_SECTION_GLIDE - 0.006 * uSoundTimeSped.y - 0.050 * min(gClimb, 6.0) + 0.15 * gDrop;
+    gGold = mix(neonPal(vec3(1.0, 0.55, 0.12), tone), vec3(1.0, 0.62, 0.22), 0.55);
+    for (int i = 0; i < 12; i++) {
+        float t = float(i) / 12.0;
+        float h = tone + 0.20 * sin(HX_TAU * t) + 0.06 * sin(2.0 * HX_TAU * t);
+        vec3 own = 0.5 + 0.5 * cos(HX_TAU * (h + vec3(0.0, 0.33, 0.67)));
+        own = neonPal(own * own * (3.0 - 2.0 * own), h);
+        // Grass green turns to jade.
+        float grass = max(own.g - max(own.r, own.b), 0.0);
+        own += grass * vec3(0.10, -0.22, 0.52);
+        gRamp[i] = max(mix(vec3(dot(own, vec3(0.299, 0.587, 0.114))), own, 1.15), 0.0);
+    }
+}
+
+/** The comb as print: in every cell a whole smaller comb. x the rims, y the light in the cells, z which. */
+vec3 print(vec2 p, float w, float seed) {
+    vec3 sum = vec3(0.0);
+    float weight = 1.0;
+    for (int i = 0; i < 2 + int(uFractal * 1.5); i++) {
+        vec2 id;
+        vec2 c = comb(p, id);
+        float own = chance(floor(id * vec2(2.0, 1.1547005) + 0.5) + seed + 3.0 * float(i));
+        float over = smoothstep(0.4, 1.0, fract(gFineFold * 0.8 + own));
+        float e = inside(c);
+        float seen = smoothstep(0.35, 0.08, w);
+        sum.x += weight * seen * smoothstep(0.09 + 1.2 * w, 0.05, e);
+        sum.y += weight * seen * smoothstep(0.10, 0.75, e) * (0.35 + 0.65 * smoothstep(0.02 + w, -0.02 - w, abs(0.8660254 - e - 0.75 * over) - 0.08));
+        sum.z += weight * seen * (own - 0.5);
+        weight *= 0.6;
+        // Turned a twelfth and twice the square root of three finer, the smaller comb fits into every cell alike.
+        p = hxRot(0.5235988) * c * 3.4641016;
+        w *= 3.4641016;
+    }
+    return sum;
 }
 
 void main() {
-    // ---- shape inputs: each normalized input mapped to its range, here only (see the header).
-    sAround = floor(shellMap(shellKnob(1), 14.0, HH_AROUND, 24.0) + 0.5);
-    sFacet = shellMap(shellKnob(1), 16.0, 26.0, 40.0);
-    sWedges = 2.0 * floor(shellMap(shellKnob(3), 4.0, 6.0, 8.0) + 0.5);
-    sHexR = shellMap(shellKnob(4), 0.3, 0.43, 0.48);
-    sCoilR = shellMap(shellKnob(5), 0.85, 1.05, 1.4);
-    sJit = shellMapS(neonChaos(), -0.18, 0.0, 0.18);
+    vec2 uv = growBirths2(view());
+    setup();
+    float bars = max(SND_BAR_COUNT - 1.0 + smoothstep(0.0, 0.9, SND_BAR_PHASE), 0.0);
+    float lift = 1.0 - exp(-0.4 * gClimb);
+    float go = smoothstep(0.0, 1.0, gDrop);
+    // In the vault: now low by its floor, now up along one side; its far end always in sight. The tube's middle is y 0, z 0.
+    float sway = sin(1.25 * bars + 2.3);
+    gEyeTurn = 0.75 * sin(0.9 * bars + 0.7);
+    float off = mix(2.2 + 0.7 * sway, 0.9, lift);
+    float swim = 0.60 * uSoundTimeSped.x + 0.35 * bars;
+    vec3 eye = vec3(swim, off * sin(gEyeTurn), -off * cos(gEyeTurn));
+    float pitch = 0.24 - 0.16 * sway - 0.10 * lift;
+    float head = 0.42 * sin(0.7 * bars + 0.5) * (1.0 - 0.4 * lift);
+    // In the drop: from window to window along the rooms' middles.
+    vec3 eye2 = vec3(swim, 0.12 * sin(0.9 * bars), 0.12 * cos(0.7 * bars));
+    eye = mix(eye, eye2, go);
+    pitch = mix(pitch, 0.30 * sin(0.6 * bars + 1.0), go);
+    head = mix(head, 0.42 + 0.18 * sin(0.5 * bars), go);
+    gEye = eye;
+    vec3 fwd = vec3(cos(pitch) * cos(head), cos(pitch) * sin(head), -sin(pitch));
+    vec3 right = vec3(sin(head), -cos(head), 0.0);
+    vec3 upv = cross(right, fwd);
+    float roll = 0.30 * sin(0.55 * bars + 1.0) + go * 0.7 * sin(0.09 * uSoundTimeSped.x);
+    vec3 rd = normalize(mat3(right, upv, fwd) * camRayDir(hxRot(roll) * uv * mix(1.15, 1.35, go) / pow(clamp(uSceneView.x, 0.3, 1.0), 0.4)));
+    gPixel = 2.0 / (uCamFocal * uResolution.y);
 
-    vec2 uv = view();
-    vec3 ro;
-    vec3 rd;
-    camFly(uv, ro, rd);
-    ro.z = mod(ro.z, 8.0);
-
-    // The six looks the hive was drawn around, each 0..1 with 0.5 as tuned,
-    // now driven: see "what moves it" above.
-    float surge = neonSurge();
-    float quiet = neonQuiet();
-    float glow = neonGlow();
-    float kPulse = clamp(0.2 + 0.8 * neonKick() + 0.4 * surge, 0.0, 1.0) * (1.0 - 0.6 * quiet);
-    float kTex = mix(0.5, 1.0, neonForm());
-    float kFlow = clamp(0.5 + 0.5 * neonFlow() + 0.35 * surge, 0.0, 1.0);
-    float kBuild = clamp(0.4 + 0.6 * neonBuild() + 0.6 * surge, 0.0, 1.0);
-    float kSpace = clamp(0.5 + 0.4 * quiet - 0.3 * surge, 0.0, 1.0);
-    // Note & key reactions' style knobs ride on top (lib_neon).
-    kPulse = clamp(kPulse + neonKnob(0), 0.0, 1.0);
-    kTex = clamp(kTex + neonKnob(1), 0.0, 1.0);
-    kFlow = clamp(kFlow + neonKnob(2), 0.0, 1.0);
-    kBuild = clamp(kBuild + neonKnob(4), 0.0, 1.5);
-    kSpace = clamp(kSpace + neonKnob(5), 0.0, 1.0);
-    gR = mix(3.3, 4.6, kSpace);
-    gRise = mix(0.45, 1.25, kFlow);
-    gTone = 0.3 + neonKeyTurn() + 0.6 * neonKnob(3);
-    gPulse = kPulse;
-    gTex = kTex;
-    gChaos = neonChaos();
-    gSnare = sndShaped(clamp(SND_SNARE_ENV, 0.0, 1.0)) * (1.0 - quiet);
-    gGlow = vec3(0.0);
-    // Keep the eye well inside the pillars, whatever the rig's wander.
-    float er = length(ro.xy);
-    float maxR = gR - 1.9;
-    if (er > maxR) ro.xy *= maxR / er;
-    // The grow hooks (lib_shell) open round this eye, in the rebased frame the world is read in.
-    shellSetup3(ro, 3.0, 1.0, false);
-
-    float t = 0.05;
-    vec4 m = vec4(0.0);
-    bool hit = false;
-    for (int i = 0; i < HH_MAX_STEPS; i++) {
-        if (float(i) >= uSteps) break;
-        vec3 p = ro + rd * t;
-        gT = t;
-        float d = map(p, m);
-        if (d < 0.0015 * t) {
-            hit = true;
-            break;
+    int count = int(clamp(uSteps * 0.85, 30.0, float(HX_STEPS)));
+    float t = 0.03;
+    float hitAt = -1.0;
+    float used = 0.0;
+    float e = 0.0;
+    float near = 0.0;
+    int tap = 0;
+    vec3 nor = vec3(0.0);
+    vec3 spot = eye;
+    vec3 halo = vec3(0.0);
+    vec4 at = vec4(0.0);
+    vec3 name = vec3(0.0);
+    vec3 more = vec3(0.0);
+    const float reach = 24.0;
+    // One loop: the march, and once it has met something four readings round the place for the way it faces.
+    for (int i = 0; i < count + 4; i++) {
+        vec3 k = tap == 0 ? vec3(1.0, -1.0, -1.0) : tap == 1 ? vec3(-1.0, -1.0, 1.0) : tap == 2 ? vec3(-1.0, 1.0, -1.0) : vec3(1.0);
+        vec3 p = eye + rd * t;
+        if (hitAt > 0.0) {
+            if (tap > 3) break;
+            p = spot + e * k;
+        } else if (i >= count || t > reach) break;
+        float px = gPixel * t;
+        float d = map(p, px);
+        if (hitAt > 0.0) {
+            nor += k * d;
+            tap++;
+            continue;
         }
-        t += d * 0.7;
-        if (t > HH_FAR) break;
-    }
-
-    // Behind everything: violet depth with the mandala portal down the bore.
-    vec3 bg = vec3(0.03, 0.006, 0.07);
-    if (rd.z > 0.0) {
-        vec2 pp = rd.xy / rd.z / mix(0.18, 0.4, kBuild);
-        float keep = gTone;
-        gTone += 0.4 * SND_CHORD_HUE;
-        bg += mandalaGrown(pp) * (0.5 + 0.9 * kBuild) * glow;
-        gTone = keep;
-    }
-
-    vec3 fogCol = vec3(0.05, 0.01, 0.11);
-    vec3 col = bg;
-    if (hit) {
-        vec3 p = ro + rd * t;
-        vec3 n = calcNormal(p);
-        float cosV = max(dot(n, -rd), 0.0);
-        float fres = 0.04 + 0.96 * pow(max(1.0 - cosV, 0.0), 5.0);
-        // Chrome with a thin-film sheen: reflect the neon bore (the portal
-        // colour and the coils' hues), tinted by interference.
-        vec3 refl = reflect(rd, n);
-        float film = 1.3 + 0.8 * fract(m.w * 0.13) + 2.0 * m.z;
-        vec3 irid = 0.5 + 0.5 * cos(HH_TAU * (film * (0.5 + cosV) + gTone + vec3(0.0, 0.33, 0.67)));
-        vec3 env = neon(0.45 + 0.3 * refl.z + 0.2 * refl.y) * (0.25 + 0.75 * smoothstep(-0.2, 1.0, refl.z));
-        bool top = m.y > -0.01;
-        vec3 surf = env * irid * (0.25 + 0.9 * fres);
-        // Ambient occlusion from depth below the rims: the gaps go dark.
-        float occ = top ? 1.0 : clamp(0.25 + 0.75 * (1.0 + m.y / max(m.z, 0.05)), 0.15, 1.0);
-        surf *= occ;
-        if (top) {
-            // Crystal facets on the pillar tops: lines radiating from the centre.
-            float fa = atan(m.x, m.y);
-            float facet = exp(-abs(fract(m.x * sFacet) - 0.5) * 18.0) * smoothstep(0.0, 0.6, kTex);
-            float glint = step(0.8, fract(m.w * 0.71 + floor(uTime * 8.0) * 0.37)) * neonSparkle();
-            surf += neon(0.7 + m.z * 0.4) * facet * (0.25 + 1.2 * glint);
-            // The rim: bright neon wire.
-            float rim = exp(-abs(m.x) * mix(90.0, 45.0, kPulse));
-            // The wire takes the spectrum's own hue round the bore: the lows
-            // warm along the bottom, the highs cool across the top.
-            float sxs = abs(2.0 * fract(atan(p.y, p.x) / HH_TAU + 0.25) - 1.0);
-            surf += neon(0.08 + 0.8 * sxs + 0.3 * m.z) * rim * (1.2 + 2.5 * kPulse) * glow;
+        used += 1.0;
+        if (d < 0.7 * px) {
+            hitAt = t;
+            near = px;
+            spot = p;
+            e = max(0.6 * px, 5.0e-4);
+            at = gSpot;
+            name = gName;
+            // Close by a wave would only wash the drawing out.
+            more = vec3(gPart, gWave * smoothstep(0.3, 3.0, t), gThere);
+            continue;
         }
-        col = surf;
-        float fog = 1.0 - exp(-t * mix(0.11, 0.05, kBuild));
-        col = mix(col, fogCol, fog);
+        halo += hue(0.17 * gName.y + 0.30) * gInner * min(d, 0.12) * (1.0 + 2.5 * gWave) * exp(-0.12 * t);
+        t += d;
     }
-    col += gGlow * (0.5 + 0.9 * kPulse) * exp(-t * 0.02) * glow;
 
-    fragColor = vec4(neonFinish(col, 1.3), 1.0);
+    // What lies behind it all: light at the far end, and in it the comb once more, vast and dim, as print.
+    vec2 deep = rd.yz / max(abs(rd.x), 0.2) * 8.0 + 0.35 * uSoundTimeSped.yx;
+    vec3 pr = print(deep, 10.0 * gPixel / max(abs(rd.x), 0.2), 11.0);
+    float end = exp(-4.0 * dot(rd.yz, rd.yz));
+    vec3 back = hue(0.55 + 0.35 * pr.z) * (0.04 + (0.14 + 0.45 * end) * pr.y) + hue(0.30) * pr.x * (0.10 + 0.20 * end) + mix(gGold, hue(0.35), 0.4) * end * end * 0.35;
+    vec3 col = back;
+    if (hitAt > 0.0) {
+        nor = normalize(nor + 1.0e-9);
+        float ndv = clamp(dot(nor, -rd), 0.0, 1.0);
+        float rim = pow(1.0 - ndv, 3.0);
+        float occ = clamp(1.2 - used / float(count), 0.2, 1.0);
+        float lit = sndChroma(floor(name.y * 12.0)) * clamp(SND_DRIVE * 1.6, 0.0, 1.0) * min(0.3 + 0.7 * gPulse, 1.5);
+        // A lamp goes ahead of us along the middle.
+        vec3 lamp = normalize(vec3(eye.x + 2.2, 0.4, 0.6) - spot);
+        float light = clamp(dot(nor, lamp), 0.0, 1.0);
+        float shine = pow(max(dot(reflect(rd, nor), lamp), 0.0), 22.0);
+        float detail = 2.0 * clamp(uKnob[1], 0.0, 1.0);
+        float own = 0.13 * name.x + 0.20 * name.y;
+        vec3 em;
+        if (more.x > 1.5 && more.x < 2.5) {
+            // Far off a hinge is drawn wider than it is, and so much fainter.
+            float thin = 0.045 / (0.045 + 0.6 * near);
+            // Hinges are wound with thread.
+            float wound = 0.5 + 0.5 * sin(70.0 * (at.x + 0.6 * at.y) + 5.0 * dot(nor, vec3(1.0, 2.0, 0.5)));
+            wound = mix(wound, 0.5, smoothstep(0.006, 0.020, near));
+            em = mix(gGold, hue(own + 0.5), 0.35) * (0.08 + (0.25 + 0.6 * wound) * light * light + 1.0 * shine);
+            em += hue(own + 0.28 + 0.12 * nor.z + 0.10 * wound) * (0.12 + 0.36 * wound + 0.9 * lit + 1.2 * more.y + 0.5 * rim);
+            em += gGold * (SND_HAT_ENV + 0.25 * SND_TREBLE_ATT) * (0.15 + 1.5 * shine);
+            em *= thin;
+        } else if (more.x > 2.5) {
+            // A small cell's cap: skin over light, and the next comb drawn on it.
+            float px = 3.4641016 * near / (at.z * max(ndv, 0.3));
+            vec3 pt = print(hxRot(0.5235988) * at.xy * 3.4641016, px, name.z * 9.0);
+            float tint = own + 0.16 * name.z + 0.08 * pt.z;
+            float glow = smoothstep(0.10, 0.80, at.w);
+            // In the drop it is glass: dark at its edge, light welling up in the middle.
+            em = hue(tint) * (0.10 * (1.0 - 0.6 * go) + (0.30 + 0.35 * name.z) * mix(glow, 1.7 * glow * glow * ndv, go) + 0.25 * light * (1.0 - 0.7 * go)) * (1.0 - 0.55 * pt.x * min(detail, 1.0));
+            em += hue(tint + 0.30) * detail * pt.y * (0.10 + 0.20 * glow);
+            em += hue(tint + 0.12) * glow * (0.8 * lit + 0.9 * more.y);
+            em += mix(hue(tint + 0.3), vec3(1.0), 0.3) * shine * 0.6;
+        } else if (more.x > 0.5) {
+            // In the drop the small rims are gold: deep in the shade, and yellow only where the light falls.
+            vec3 metal = gGold * gGold * mix(vec3(0.9, 0.75, 0.6), vec3(1.4, 1.75, 1.3), light);
+            em = mix(hue(own + 0.36), metal, 0.9 * go) * (0.05 + 0.20 * go + 0.42 * light * light + 0.35 * lit + 0.6 * more.y) + hue(own + 0.6) * rim * 0.4;
+            em += mix(hue(own + 0.3), vec3(1.0), 0.3) * shine * 0.7;
+        } else {
+            // The bare face. Where its small comb is too far off to stand out, it is printed in the same places.
+            const float grain = 1.7320508 * HX_FINE;
+            vec3 pt = print(at.yx * grain, near * grain / max(ndv, 0.25), name.x + 5.0 * name.y);
+            float far = smoothstep(0.07, 0.17, near * grain);
+            float tint = own + 0.08 * pt.z + 0.10 * nor.x;
+            // Outside the small comb the plate goes over into its rim's colour.
+            float border = smoothstep(0.22, 0.10, at.w);
+            em = mix(hue(tint), hue(own + 0.36), border) * (0.05 + 0.30 * light * light + 0.26 * far);
+            // Seen from close by, the bare parts carry the next comb as an engraving.
+            vec3 fine = print(hxRot(0.5235988) * at.yx * grain * 3.4641016, 3.4641016 * near * grain / max(ndv, 0.25), name.x);
+            em += (1.0 - far) * detail * (hue(tint + 0.30) * fine.x * (0.10 + 0.22 * light) + hue(tint + 0.14) * fine.y * (0.10 + 0.30 * lit + 0.4 * more.y));
+            em += far * detail * (hue(tint + 0.12) * pt.y * (0.30 + 0.9 * lit + 1.0 * more.y) + hue(tint + 0.36) * pt.x * 0.30);
+            em += hue(tint + 0.3) * shine * 0.4 + hue(tint + 0.6) * rim * 0.45;
+        }
+        em *= 0.35 + 0.65 * occ;
+        float far = max(hitAt - mix(5.0, 2.5, go), 0.0);
+        float fog = 1.0 - exp(-mix(0.035, 0.060, go) * far * far / (1.0 + 0.25 * far));
+        // What stands outside the vault lies in the dark.
+        float out_ = (1.0 - go) * smoothstep(HX_R + 0.4, HX_R + 1.6, length(spot.yz));
+        em *= 1.0 - 0.45 * out_;
+        em = mix(back, em, smoothstep(0.05, 0.85, more.z));
+        col = mix(em, back + hue(0.6) * 0.03, fog);
+    }
+    col *= 1.0 + 0.3 * go;
+    col += halo * (0.7 + 0.4 * SND_VOL_ATT * 0.6);
+    col *= 1.75 * neonGlow();
+    float peak = max(col.r, max(col.g, col.b));
+    col *= (1.0 - exp(-1.35 * peak)) / max(peak, 1.0e-3);
+    fragColor = vec4(grade(col), 1.0);
 }

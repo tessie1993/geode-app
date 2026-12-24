@@ -71,9 +71,15 @@ mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 float hash1(vec3 p) { p = fract(p * vec3(0.1031, 0.1137, 0.1379)); p += dot(p, p.yzx + 19.19); return fract((p.x + p.y) * p.z); }
 
 vec3 ink(float t) {
-    t = fract(t) * float(RD_INKS);
-    int i = int(t);
-    return mix(gInk[i % RD_INKS], gInk[(i + 1) % RD_INKS], smoothstep(0.0, 1.0, t - float(i)));
+    // Fixed reads and weights, no computed index: that is much quicker to compile.
+    float x = fract(t) * 12.0;
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x - k), 0.0), b = max(1.0 - abs(x - 4.0 - k), 0.0), c = max(1.0 - abs(x - 8.0 - k), 0.0);
+    a.x += max(x - 11.0, 0.0);
+    a = a * a * (3.0 - 2.0 * a);
+    b = b * b * (3.0 - 2.0 * b);
+    c = c * c * (3.0 - 2.0 * c);
+    return mat4x3(gInk[0], gInk[1], gInk[2], gInk[3]) * a + mat4x3(gInk[4], gInk[5], gInk[6], gInk[7]) * b + mat4x3(gInk[8], gInk[9], gInk[10], gInk[11]) * c;
 }
 
 /** After a blow the frame is squeezed and rings, its heart first and its corners last. */

@@ -83,17 +83,21 @@ float gSector;
 float gInner;      // how near the middle of the last hole
 
 vec3 ink(float t) {
-    t = fract(t) * float(FF_INKS);
-    int i = int(t);
-    return mix(gInk[i % FF_INKS], gInk[(i + 1) % FF_INKS], smoothstep(0.0, 1.0, t - float(i)));
+    // Fixed reads and weights, no computed index: that is much quicker to compile.
+    t = fract(t) * 12.0;
+    vec3 x = vec3(0.0, 4.0, 8.0) - floor(t) - smoothstep(0.0, 1.0, fract(t));
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x.x + k), 0.0), b = max(1.0 - abs(x.y + k), 0.0), c = max(1.0 - abs(x.z + k), 0.0);
+    a.x += max(-x.z - 3.0, 0.0);
+    return mat4x3(gInk[0], gInk[1], gInk[2], gInk[3]) * a + mat4x3(gInk[4], gInk[5], gInk[6], gInk[7]) * b + mat4x3(gInk[8], gInk[9], gInk[10], gInk[11]) * c;
 }
 
 vec2 mul(vec2 a, vec2 b) { return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x); }
 
 /** The constant c for n holes: from the size where the set is only rings, to where it falls apart. */
 vec2 constant(float n, float which) {
-    float least = exp2(-2.0 * n / (n - 2.0));
-    float size = least * pow(0.24 / least, clamp(gOpen + 0.16 * sin(gClock * 0.9 + 2.1 * which), 0.0, 0.92));
+    float least = -2.0 * n / (n - 2.0);     // as a power of two; and 0.24 is 2 to the -2.0589
+    float size = exp2(least + (-2.0588937 - least) * clamp(gOpen + 0.16 * sin(gClock * 0.9 + 2.1 * which), 0.0, 0.92));
     // Its angle sways, but keeps clear of the place where two holes run into one: such a pair looks like a mask.
     float a = 1.4 / (n - 1.0) * sin(0.5 * gClock + 1.7 * which);
     return size * vec2(cos(a), sin(a));
@@ -148,24 +152,28 @@ void lace(vec2 z, float seed, int rounds, float px, bool drawn) {
                 h *= (1.0 - gDoor) * (depth - outside > 1.5 ? 0.35 : 1.0);
                 // It is an open crown: pleated walls lean out from the foot, lean in to a rim of points, and dip to the heart.
                 float heart = 0.75 * exp(-in_ * in_ * 9.0), wall = 1.0 - in_ * in_;
-                float ang = 2.0 * atan(z.y, z.x), ply = i == 0 ? 0.0 : 0.30 * in_ * wall * wall * (1.0 - heart);
+                vec2 two_ = vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) / (r * r);     // cosine and sine of twice the angle
+                float ply = i == 0 ? 0.0 : 0.30 * in_ * wall * wall * (1.0 - heart);
                 float low = 1.0 - heart;
                 h *= amp;
-                gHigh += h * (wall * low + ply * cos(ang));
+                gHigh += h * (wall * low + ply * two_.x);
                 float down = -2.0 * in_ * low + wall * 18.0 * in_ * heart;
                 gSlant += h * down * per / r * vec2(dot(z, D), dot(z, vec2(-D.y, D.x)));
-                gSlant -= h * ply * 2.0 * sin(ang) / (r * r) * vec2(z.x * D.y - z.y * D.x, dot(z, D));
+                gSlant -= h * ply * 2.0 * two_.y / (r * r) * vec2(z.x * D.y - z.y * D.x, dot(z, D));
             }
             // Laces too small to see count for nothing in the colours either.
             float shown = smoothstep(0.13, 0.045, px / wide);
             gDeep += shown; gHue = max(gHue, shown); gInner = mix(gInner, 1.0 - in_, shown);
             amp *= smoothstep(1.0, 0.86, in_);
+            // Asked for the height alone: no further lace adds to it.
+            if (!drawn && (depth > 1.5 + outside || amp < 0.002)) break;
             n = 3.0 + mod(seed + 2.0 * depth, 3.0) + gMore;
             c = constant(n, seed + depth);
             fresh = 1.0;
         }
-        float a = atan(z.y, z.x);
+        float a = 0.0;
         if (drawn) {
+            a = atan(z.y, z.x);
             float fine = px * max(stretch, (depth < 0.5 ? 0.0 : 1.2) / wide);
             float seen = smoothstep(0.32, 0.08, fine) * clamp(gRounds - depth, 0.0, 1.0);
             // The wire round the hole.
@@ -207,13 +215,15 @@ void lace(vec2 z, float seed, int rounds, float px, bool drawn) {
         if (gDoor > 0.5) break;
         // The map itself: z to the n and c over z to the n, and how far it stretches.
         r = max(r, 0.012);
-        float up = pow(r, n);
-        vec2 e = vec2(cos(n * a), sin(n * a));
+        // n is 3, 4, 5 or 6, so its powers are multiplied out.
+        vec2 d1 = z / max(length(z), 1e-6), d2 = mul(d1, d1), d3 = mul(d2, d1);
+        vec2 e = n < 3.5 ? d3 : n < 4.5 ? mul(d2, d2) : n < 5.5 ? mul(d2, d3) : mul(d3, d3);
+        float r2 = r * r, r3 = r2 * r, up = n < 3.5 ? r3 : n < 4.5 ? r2 * r2 : n < 5.5 ? r2 * r3 : r3 * r3;
         vec2 zn = up * e, zi = mul(c, vec2(e.x, -e.y)) / up;
         vec2 f = zn + zi;
         if (i == 0 && first < 0.6 && dot(f, f) > FF_R * FF_R) gDoor = 1.0;
         if (drawn && depth < 1.5) { gNote = mod(floor(a * n / FF_TAU * 2.0 + 24.0) + 5.0 * depth, 12.0); gSector = 0.5 - 0.5 * cos(a * n * 2.0); }
-        D = mul(D, n / r * mul(zn - zi, vec2(cos(a), -sin(a))));
+        D = mul(D, n / r * mul(zn - zi, vec2(d1.x, -d1.y)));
         z = f;
         stretch = length(D);
         if (px * stretch > 1.5 * max(1.0, dot(z, z) / (FF_R * FF_R))) break;
@@ -317,6 +327,8 @@ void main() {
             seed = plateNo + float(plate) + 1.0;
             t = (level + (above ? -lift : lift) - ro.y) / (abs(rd.y) < 1e-3 ? 1e-3 : rd.y);
             if (t < 0.02) { plate++; lift = 0.0; state = 2; continue; }
+            // Where the sheet above hides all but a trace, how high this one stands cannot be told: drawn flat, and coarser.
+            if (left < 0.2) state = 3;
         }
         vec3 p = ro + rd * t;
         bool drawn = state == 1 || state == 3;
@@ -325,7 +337,7 @@ void main() {
         // The rings can be wound to spirals.
         float wind = gWind * log(0.25 + dot(q, q));
         q = mat2(cos(wind), sin(wind), -sin(wind), cos(wind)) * q;
-        lace(q, seed, drawn ? 13 : (state == 0 ? 6 : 5), px * t / sqrt(max(abs(rd.y), 0.05)), drawn);
+        lace(q, seed, drawn ? (left < 0.2 ? 6 : 13) : (state == 0 ? 6 : 5), px * t / sqrt(max(abs(rd.y), 0.05)), drawn);
         if (state == 0) {
             float d = p.y - gHigh;
             if (d < 0.0 && over < 0.5) over = 1.0;

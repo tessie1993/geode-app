@@ -33,7 +33,7 @@ vec3 petalField(vec3 p) {
     // context on them).
     float reach = growFractalReach(0.2);
     vec3 m = vec3(0.0);
-    for (int i = min(int(uSteps), 0); i < 6; i++) {
+    for (int i = min(int(uSteps), 0), n = growPasses(); i < n; i++) {
         if ((i == 1 && !(uSpawn > 0.0)) || (i == 2 && !(reach > 0.0)) || (i > 2 && !growBorn(i - 3))) continue;
         vec3 c = petalMap(i == 0 ? q : (i == 1 ? q + growSpawnShift(vec3(0.0, 0.0, 1.0), 1.0) : (i == 2 ? growChildSpace(q, 3.0, 2.0) : growBirthAt(i - 3, p))));
         if (i == 0) {

@@ -1,379 +1,542 @@
 #version 300 es
+#define VIEW_OWNS_SHAPE
 precision highp float;
 precision highp sampler2D;
 
 in vec2 vUv;
 out vec4 fragColor;
 
-// Morph, Turbulence and Warp are spent on the columns (see "controls"), not on the rays.
-#define VIEW_OWNS_SHAPE
 //#include lib_scene_uniforms
+//#include lib_scene_motion
 //#include lib_camera
 //#include lib_palette
 //#include lib_scene_grade
-//#include lib_sdf3
-//#include lib_shell
+//#include lib_neon
 
-// Voronoi: the flat cell field, built as a causeway. The plane's Voronoi
-// cells are extruded into basalt columns: a floor of them below, a ceiling of
-// them hanging above, and both rising into walls on either side of the
-// flight. Each column is one cell and still lights up with its own frequency
-// band, exactly as the flat style did: its end face glows pal(cellId) by
-// sndEq(cellId), dark at the seed's ring and bright at the seed itself. Thin
-// cracks run between the columns down to a base slab that glows from below.
+// Voronoi: ball within ball within ball, each a thick shell of glass chambers. A chamber is a cell of the sphere; some have a
+// floor, and the floor is cut into cells again, and those again; some are open right through, and there you look into the
+// hall behind, with its own walls of chambers and the next ball hanging in it.
 //
-// The camera is the shared rig (camFly). The cells are 2 world units wide and
-// hash with a period of 512 cells along z, 1024 world units, which divides the
-// rig's 8192 wrap, so the eye is rebased by 1024 and the wrap is invisible.
-// The hue drift along z has period 64, which divides 1024 too.
+// Fractal family: Voronoi by generations, with weights (the Apollonius diagram). A point belongs to the seed that is nearest
+// once each seed's weight is taken off; where weights are equal the wall is straight, where they are not it bends into an
+// arc. The weights glide, so cells swell, lean on their neighbours, are swallowed whole and are born again.
 //
 // ---- audio ------------------------------------------------------------------
 //
-// sndEq(cellId)            per column: its height (floor columns rise, ceiling
-//                          columns drop) and the glow of its end face, the flat
-//                          style's mapping with depth added.
-// Kick (SND_KICK_ENV)      the cracks between the columns flare from the slab.
-// Hat (SND_HAT_ENV)        the seed cores on the end faces sparkle.
-// Pitch (SND_HELD_NOTE_CHANGE) slides the palette.
-// SND_ENERGY_TREND         overall level.
+//   spectrum   every chamber has a band of its own, which is its weight: a loud band swells it against its neighbours
+//   bass       the light in the heart of the balls
+//   kick       a ring of light runs from the open mouth round the ball, and on over the hall
+//   snare      the lids of the small cells flash
+//   hats       the corners where three walls meet
+//   notes      every chamber has a note and fills with light when it sounds
+//   mids       turn the balls inside one another
+//   pitch      how high the lamp stands
+//   build      each bar we sink toward the open mouth, and the floors are cut finer
+//   drop       through the mouth: the walls of the chamber fly past, and we are in the hall inside, among walls that are
+//              all arcs, round the next ball; other colours
 //
-// ---- controls ---------------------------------------------------------------
+// Morph sharpens the arcs, Warp winds the walls of the chambers, Turbulence makes the seeds stray, Spawn cuts more small
+// cells, Fractal cuts deeper, Front layer thickens the frames, Back layer lights the hall, Detail sets the steps.
+// Knobs: PULSE how the bands swell the cells; TEXTURE how many generations; FLOW how fast it turns and travels; TONE the
+// hues, and from clear glass to milky; BUILD thin wires to heavy frames; SPACE thin shells to deep chambers.
 //
-// Morph domes the end faces (flat prisms to glowing pebbles). Turbulence
-// roughens the column heights. Warp lets the seeds wander further, so the
-// cells breathe and reshape as the flat ones did. Intensity and the rest of
-// the grade are lib_scene_grade's. Knobs (each neutral at 0.5): PULSE how far
-// a band lifts its column, TEXTURE the crack width, FLOW the seeds' wander,
-// TONE which way the columns reach (a high melody lets the ceiling's columns
-// hang long and the floor's shrink, a low one grows the floor's up toward the
-// ceiling; and a small hue offset), BUILD the walls' rise, SPACE the width of
-// the open valley. The neighbour bound takes the longer side's factor, so it
-// holds either way.
-//
-// ---- shape inputs (lib_shell) ----------------------------------------------
-//
-// Every tunable of the causeway is a normalized input, mapped to its range in
-// one place (the top of main) and read from globals. 0.5 is the look as tuned:
-// the knobs rest there exactly while Note & key is off, and a param at its
-// default 0 maps to its rest through shellMapS. Music reaches these only
-// through the knobs and params (the reaction matrix); none reads the sound.
-//
-//   input       driver             lo .. rest .. hi
-//   gLift       k0 PULSE           how far a full band lifts 0.84 .. 1.4 .. 1.96
-//   gGap        k1 TEXTURE         crack half-width 0.042 .. 0.07 .. 0.098
-//   sCore       k1 TEXTURE         seed core sharpness 16 .. 10 .. 6
-//   gAmp        Warp x k2 FLOW     seed wander 0.26 .. 0.36, times 0.8 .. 1 .. 1.2 (<= 0.38)
-//   gLean       k3 TONE            ceiling against floor -0.6 .. 0 .. 0.6
-//   gRise       k4 BUILD           the walls' rise 2.1 .. 3.0 .. 3.9
-//   sBank       k4 BUILD           the run up to full wall 4.5 .. 3.4 .. 2.4
-//   sBaseLen    k4 BUILD           a column's base length 0.15 .. 0.35 .. 0.7
-//   gWidth      k5 SPACE           the open valley 3.52 .. 4.4 .. 5.28
-//   sSlab       k5 SPACE           floor and ceiling from the axis 3.4 .. 4.0 .. 5.0
-//   sFog        k5 SPACE           fog density 0.09 .. 0.06 .. 0.035
-//   gDome       Morph              end-face dome 0 .. 0.6
-//   gRough      Turbulence         height roughness 1 .. 2.5 (at Turbulence 1.5)
-//
-// The cell size (2) stays a constant: 512 cells of it are the 1024 the z hash
-// and the eye's rebase wrap on. The columns go through its shell wrapper, so the
-// shell's spawn, fractal, front and back hooks reach them.
-//
-// ---- why the estimate is safe ----------------------------------------------
-//
-// The cell boundary distance b is the exact distance to the nearest bisector
-// of the nearest seed (the seeds stay inside 0.12..0.88 of their cell, so a
-// 3 x 3 search finds both the seed and its neighbours), and it is 1-Lipschitz.
-// A column is max(gap - b, cap), the cap divided by its dome's slope bound.
-// Only the point's own column is measured; every other column is at least
-// b + gap away sideways, so that bound applies unless the point is below the
-// tallest neighbour floor top or above the lowest neighbour ceiling bottom
-// (hiN, loN, taken one wall-step further out). A sphere around the eye is
-// carved out of everything, so the eye is never inside a column.
+// Cost: no field to march. A shell's seeds are found once where the ray enters it; after that the ray only measures against
+// the few round its own chamber. Own code.
 
-#define VC_MAX_STEPS 96
-#define VC_FAR 44.0
-#define VC_TAU 6.2831853
-/** World units per cell. */
-#define VC_CELL 2.0
-/** Cells along z before the hash repeats: 512 * 2 = 1024 world units, which divides 8192. */
-#define VC_ZCELLS 512.0
-#define VC_ZWRAP 1024.0
-/** The largest band value a column answers, so the neighbour bound holds. */
-#define VC_EQ_MAX 1.2
-#define VC_BUBBLE 0.9
-/** The dome reads b only up to here, so its height is bounded. */
-#define VC_DOME_B 0.8
+#define VO_TAU 6.2831853
+#define VO_BALL 30          // chambers to a ball
+#define VO_MOUTH 12         // the one that is open on every ball
+#define VO_NEAR 14
+#define VO_SEEDS 16
+#define VO_GENS 3
+/** Each ball is this much smaller than the one round it. */
+#define VO_SHRINK 0.30
 
-// Per frame (main).
-float gAmp;
-float gLift;
-float gGap;
-float gRise;
-float gWidth;
-float gDome;
-float gRough;
-/** TONE: the ceiling columns' share against the floor's (0 at rest). */
-float gLean;
-vec3 gEye;
-/** Shape inputs (see the header): the wall's run, a column's base, the slabs, fog, the seed core. */
-float sBank;
-float sBaseLen;
-float sSlab;
-float sFog;
-float sCore;
+vec3 gInk[12];
+float gLoose;
+float gHeavy;
+float gBands;
+float gSway;
+float gSwell;
+float gT;
+vec3 gMouth;
 
-// Per map() call: the nearest cell.
-float gB;
-float gMd;
-float gH;
-float gE;
-float gMat;
-float gTop;
-
-/** The flat style's band read, at an explicit LOD: map() runs inside the march loop. */
-float vcEq(float x) {
-    return textureLod(uSoundTex, vec2(clamp(x, 0.0, 1.0), 2.5 / 4.0), 0.0).r * uSoundDrive;
+vec4 hash4(vec3 p) {
+    vec4 q = fract(vec4(p.xyzx) * vec4(0.1031, 0.1030, 0.0973, 0.1099));
+    q += dot(q, q.wzxy + 33.33);
+    return fract((q.xxyz + q.yzzw) * q.zywx);
 }
 
-uint vcHash(vec2 cell) {
-    return uhash3(uvec3(ivec3(int(cell.x), 0x5a, int(mod(cell.y, VC_ZCELLS)))));
+vec3 ink(float t) {
+    // Fixed reads and weights, no computed index: that is much quicker to compile.
+    vec3 x = vec3(0.0, 4.0, 8.0) - fract(t) * 12.0;
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x.x + k), 0.0), b = max(1.0 - abs(x.y + k), 0.0), c = max(1.0 - abs(x.z + k), 0.0);
+    a.x += max(-x.z - 3.0, 0.0);
+    return mat4x3(gInk[0], gInk[1], gInk[2], gInk[3]) * a + mat4x3(gInk[4], gInk[5], gInk[6], gInk[7]) * b + mat4x3(gInk[8], gInk[9], gInk[10], gInk[11]) * c;
 }
 
-/** The seed's place inside its cell, 0.12..0.88 on each axis, wandering slowly. */
-vec2 vcSeed(vec2 cell) {
-    uint u = vcHash(cell);
-    float h = uhashUnit(u);
-    float h2 = uhashUnit(uhash(u));
-    float h3 = uhashUnit(uhash(u ^ 0x27d4u));
-    return 0.5 + gAmp * sin(uTime * (0.3 + 0.25 * h2) + VC_TAU * vec2(h, h3));
+float weigh(vec4 h) {
+    return sin(VO_TAU * h.w + gSwell * (0.6 + 0.8 * h.z)) * gHeavy + gBands * (sndSpectrum(0.05 + 0.75 * h.z) - 0.35);
 }
 
-/**
- * x in cell units. Returns (b, md, cell.x, cell.y): the distance to the cell
- * boundary, the distance to the seed, and the nearest cell. `seedX` is the
- * nearest seed's x, in cell units.
- */
-vec4 voronoi(vec2 x, out float seedX) {
-    vec2 g = floor(x);
-    vec2 f = x - g;
-    float md = 8.0;
-    vec2 mr = vec2(0.0);
-    vec2 mg = vec2(0.0);
-    for (int j = -1; j <= 1; j++) {
-        for (int i = -1; i <= 1; i++) {
-            vec2 n = vec2(float(i), float(j));
-            vec2 r = n + vcSeed(g + n) - f;
-            float d = dot(r, r);
-            if (d < md) {
-                md = d;
-                mr = r;
-                mg = n;
-            }
-        }
+// ---- the chambers of a ball ----
+vec4 gRound[VO_NEAR];       // the seeds round this chamber: where on the ball, and their weight
+int gCount;
+vec3 gBall[VO_BALL];         // where the seeds stand before they stray
+vec4 gOwn;
+vec3 gNext;                 // the seed across the nearest wall
+vec4 gId;
+bool gOpen;
+
+vec3 onBall(int i) {
+    float z = 1.0 - (2.0 * float(i) + 1.0) / float(VO_BALL);
+    float a = 2.3999632 * float(i);
+    return vec3(sqrt(1.0 - z * z) * vec2(cos(a), sin(a)), z);
+}
+
+/** Which chamber the direction n lies in, and which stand round it. */
+void enter(vec3 n, float salt, float arcs) {
+    vec4 all[VO_BALL];
+    float near = 1.0e3;
+    int best = 0;
+    for (int i = 0; i < VO_BALL; i++) {
+        vec3 s = gBall[i];
+        // Those on the far side of the ball have no wall here.
+        if (dot(n, s) < -0.25) { all[i] = vec4(-9.0); continue; }
+        vec4 h = hash4(vec3(float(i) + 3.0, salt, 7.0));
+        float w = 0.55 * arcs * weigh(h);
+        if (i == VO_MOUTH) w = 0.10;
+        else s = normalize(s + 0.62 * gLoose * sin(VO_TAU * h.xyz + gSway * (0.4 + h.yzx)));
+        all[i] = vec4(s, w);
+        float d = length(n - s) - w;
+        if (d < near) { near = d; best = i; gId = h; }
     }
-    float b = 8.0;
-    for (int j = -1; j <= 1; j++) {
-        for (int i = -1; i <= 1; i++) {
-            vec2 n = mg + vec2(float(i), float(j));
-            vec2 r = n + vcSeed(g + n) - f;
-            vec2 dr = r - mr;
-            if (dot(dr, dr) > 1e-5) b = min(b, dot(0.5 * (mr + r), normalize(dr)));
-        }
+    gOwn = all[best];
+    gOpen = best == VO_MOUTH || gId.y > 0.66;
+    gCount = 0;
+    for (int i = 0; i < VO_BALL; i++) {
+        if (i == best || gCount >= VO_NEAR) continue;
+        vec3 e = all[i].xyz - gOwn.xyz;
+        if (dot(e, e) < 1.35) { gRound[gCount] = all[i]; gCount++; }
     }
-    seedX = x.x + mr.x;
-    return vec4(b, sqrt(md), g + mg);
 }
 
-float wallAt(float ax) {
-    return smoothstep(gWidth, gWidth + sBank, ax);
-}
-
-/** A column's length above the slab before the band and the dome: rough base plus the wall. */
-float columnLen(float h, float h2, float wall) {
-    return sBaseLen + 0.6 * h * gRough + gRise * wall * (0.55 + 0.45 * h2);
-}
-
-float mapField(vec3 p) {
-    float floorY = -sSlab;
-    float ceilY = sSlab;
-    float seedX;
-    vec4 v = voronoi(p.xz / VC_CELL, seedX);
-    float b = v.x * VC_CELL;
-    uint u = vcHash(v.zw);
-    float h = uhashUnit(u);
-    float h2 = uhashUnit(uhash(u));
-    float h3 = uhashUnit(uhash(u ^ 0x27d4u));
-    float h4 = uhashUnit(uhash(u ^ 0x9e37u));
-
-    float ax = abs(seedX * VC_CELL);
-    float wall = wallAt(ax);
-    float e = clamp(0.5 * vcEq(h), 0.0, VC_EQ_MAX);
-
-    float dome = gDome * min(b, VC_DOME_B);
-    float slope = sqrt(1.0 + gDome * gDome);
-    float top = floorY + columnLen(h3, h2, wall) * (1.0 - gLean) + gLift * e;
-    float bot = ceilY - columnLen(h4, h3, wall) * (1.0 + gLean) - 0.6 * gLift * e;
-    float side = gGap - b;
-    float colF = max(side, (p.y - top - dome) / slope);
-    float colC = max(side, (bot - dome - p.y) / slope);
-
-    // The tallest (lowest) a neighbour could reach: a full rough base, a full
-    // band, a full dome, one wall-step further out.
-    float reach = (sBaseLen + 0.6 * gRough + gRise * wallAt(ax + 2.0 * VC_CELL)) * (1.0 + abs(gLean))
-                + gLift * VC_EQ_MAX + gDome * VC_DOME_B;
-    float hiN = floorY + reach;
-    float loN = ceilY - reach;
-    float dN = max(b + gGap, min(p.y - hiN, loN - p.y));
-
-    float dSlab = min(p.y - floorY, ceilY - p.y);
-    float dCol = min(colF, colC);
-    float d = min(min(dCol, dN), dSlab);
-    d = max(d, VC_BUBBLE - length(p - gEye));
-
-    gB = b;
-    gMd = v.y;
-    gH = h;
-    gE = e;
-    gMat = dSlab < dCol ? 2.0 : (colF < colC ? 0.0 : 1.0);
-    gTop = gMat < 0.5 ? top : bot;
-    return d;
-}
-
-/** mapField through lib_shell's hooks: exactly mapField(p) at rest, and mapField read once, in a loop the compiler cannot unroll. */
-float mapFieldGrown(vec3 p) {
-    shellStart3(p, SHELL_SPAWN, SHELL_FRACTAL, SHELL_FRONT, SHELL_BACK);
-    float r = 0.0;
-    for (int i = SHELL_FROM; i < SHELL_PASSES(7); i++) {
-        if (shellPass3(i)) r = shellKeep3(i, mapField(shellAt3(i)));
+/** From the direction n to the walls of its chamber: the nearest and the next, as parts of the radius; and the way inward. */
+vec2 sides(vec3 n, out vec3 in_) {
+    vec3 e = n - gOwn.xyz;
+    float l = length(e) + 1.0e-5;
+    vec3 n0 = e / l;
+    l -= gOwn.w;
+    float a = 1.0e3, b = 1.0e3;
+    in_ = vec3(0.0);
+    for (int k = 0; k < VO_NEAR; k++) {
+        if (k >= gCount) break;
+        vec3 f = n - gRound[k].xyz;
+        float m = length(f) + 1.0e-5;
+        vec3 g = f / m - n0;
+        g -= n * dot(g, n);
+        float q = length(g) + 1.0e-4;
+        float d = (m - gRound[k].w - l) / max(q, 0.08);
+        if (d < a) { b = a; a = d; in_ = g / q; gNext = gRound[k].xyz; } else if (d < b) b = d;
     }
-    return r;
+    return vec2(a, b);
 }
 
-/** The causeway as the shell sees it: spawn, fractal, front and back route through here (identity at rest). */
-float map(vec3 p) {
-    return mapFieldGrown(p);
+// ---- the small cells of a floor ----
+vec3 gSeed[VO_SEEDS];
+vec4 gWho;
+int gBest;
+int gMany;
+
+void gather(vec2 p, float salt) {
+    vec2 from = floor(p - 0.5) - 1.0;
+    float near = 1.0e3;
+    for (int k = 0; k < VO_SEEDS; k++) {
+        vec2 cell = from + vec2(float(k & 3), float(k >> 2));
+        vec4 h = hash4(vec3(cell + 171.0, salt));
+        vec2 s = cell + 0.5 + gLoose * sin(VO_TAU * h.xy + gSway * (0.5 + h.zw));
+        float w = weigh(h);
+        gSeed[k] = vec3(s, w);
+        float d = length(p - s) - w;
+        if (d < near) { near = d; gBest = k; gWho = h; }
+    }
+    // Its own first, then only those near enough to share a wall with it.
+    vec3 own = gSeed[gBest];
+    gSeed[gBest] = gSeed[0];
+    gSeed[0] = own;
+    gMany = 1;
+    for (int k = 1; k < VO_SEEDS; k++) {
+        vec2 e = gSeed[k].xy - own.xy;
+        if (dot(e, e) < 5.0) { gSeed[gMany] = gSeed[k]; gMany++; }
+    }
+    gBest = 0;
 }
 
-vec3 normalAt(vec3 p, float eps) {
-    vec2 k = vec2(1.0, -1.0);
-    return normalize(k.xyy * map(p + k.xyy * eps) + k.yyx * map(p + k.yyx * eps)
-                   + k.yxy * map(p + k.yxy * eps) + k.xxx * map(p + k.xxx * eps));
+vec4 walls(vec2 p) {
+    vec3 own = gSeed[gBest];
+    vec2 e = p - own.xy;
+    float l = length(e) + 1.0e-5;
+    vec2 n0 = e / l;
+    l -= own.z;
+    float a = 1.0e3, b = 1.0e3;
+    vec2 in_ = vec2(0.0, 1.0);
+    for (int k = 1; k < VO_SEEDS; k++) {
+        if (k >= gMany) break;
+        vec2 f = p - gSeed[k].xy;
+        float m = length(f) + 1.0e-5;
+        vec2 g = f / m - n0;
+        float q = length(g) + 1.0e-4;
+        float d = (m - gSeed[k].z - l) / max(q, 0.06);
+        if (d < a) { b = a; a = d; in_ = g / q; } else if (d < b) b = d;
+    }
+    return vec4(a, b, in_);
+}
+
+/** The smallest cells, those a wall is built of: no weights, so nine seeds are enough. As walls(), and who it is in gWho.z, x. */
+vec4 brick(vec2 p, float salt) {
+    vec2 c = floor(p), m = p - c, own = vec2(0.0);
+    vec2 at_[9];
+    float near = 9.0;
+    for (int k = 0; k < 9; k++) {
+        vec2 o = vec2(float(k % 3), float(k / 3)) - 1.0;
+        vec4 h = hash4(vec3(c + o + 171.0, salt));
+        vec2 s = o + 0.5 + gLoose * sin(VO_TAU * h.xy + gSway * (0.5 + h.zw)) - m;
+        at_[k] = s;
+        float d = dot(s, s);
+        if (d < near) { near = d; own = s; gWho = h; }
+    }
+    float a = 9.0, b = 9.0;
+    vec2 in_ = vec2(0.0, 1.0);
+    for (int k = 0; k < 9; k++) {
+        vec2 e = own - at_[k];
+        float l = dot(e, e);
+        if (l < 1.0e-5) continue;
+        l = inversesqrt(l);
+        float d = 0.5 * dot(at_[k] + own, -e) * l;
+        if (d < a) { b = a; a = d; in_ = e * l; } else if (d < b) b = d;
+    }
+    return vec4(a, b, in_);
+}
+
+vec3 turnRound(vec3 p, vec3 axis, vec2 cs) {
+    return p * cs.x + cross(axis, p) * cs.y + axis * dot(axis, p) * (1.0 - cs.x);
+}
+
+/** How much light a round bar gives back. */
+vec3 bar(vec3 n, vec3 rd, vec3 lamp, vec3 dye) {
+    vec3 e = reflect(rd, n);
+    float shine = pow(max(dot(e, lamp), 0.0), 24.0);
+    float sheen = smoothstep(0.1, 0.9, 0.5 + 0.5 * sin(5.0 * e.y + 3.0 * e.x + 1.0));
+    return dye * (0.10 + 0.60 * max(dot(n, lamp), 0.0) + 0.55 * sheen * sheen) + (0.45 + 0.55 * dye) * shine * 0.9;
 }
 
 void main() {
-    // ---- shape inputs: each normalized input mapped to its range, here only (see the header).
-    gLift = shellMap(shellKnob(0), 0.84, 1.4, 1.96);
-    gGap = shellMap(shellKnob(1), 0.042, 0.07, 0.098);
-    sCore = shellMap(shellKnob(1), 16.0, 10.0, 6.0);
-    gAmp = min(shellMapS(clamp(uWarp, 0.0, 1.0), 0.16, 0.26, 0.36) * shellMap(shellKnob(2), 0.8, 1.0, 1.2), 0.38);
-    gLean = shellMap(shellKnob(3), -0.6, 0.0, 0.6);
-    gRise = shellMap(shellKnob(4), 2.1, 3.0, 3.9);
-    sBank = shellMap(shellKnob(4), 4.5, 3.4, 2.4);
-    sBaseLen = shellMap(shellKnob(4), 0.15, 0.35, 0.7);
-    gWidth = shellMap(shellKnob(5), 3.52, 4.4, 5.28);
-    sSlab = shellMap(shellKnob(5), 3.4, 4.0, 5.0);
-    sFog = shellMap(shellKnob(5), 0.09, 0.06, 0.035);
-    gDome = shellMapS(clamp(uMorph, 0.0, 1.0), -0.6, 0.0, 0.6);
-    gRough = shellMapS(clamp(uTurbulence / 1.5, 0.0, 1.0), -0.5, 1.0, 2.5);
+    vec2 uv = growBirths2(view());
+    float k0 = clamp(uKnob[0], 0.0, 1.0), k1 = clamp(uKnob[1], 0.0, 1.0), k2 = clamp(uKnob[2], 0.0, 1.0);
+    float k3 = clamp(uKnob[3], 0.0, 1.0), k4 = clamp(uKnob[4], 0.0, 1.0), k5 = clamp(uKnob[5], 0.0, 1.0);
+    float awake = 1.0 - neonQuiet();
+    float kick = min(neonKick(), 1.0) * awake;
+    float snare = min(sndShaped(clamp(SND_SNARE_ENV, 0.0, 1.0)), 1.0) * awake;
+    float hat = min(neonSparkle(), 1.0) * awake;
+    float bass = clamp(sndLevel(SND_BASS_ATT), 0.0, 1.2);
+    float mids = clamp(sndLevel(SND_MID_ATT), 0.0, 1.2);
+    float into = clamp(SND_BAR_PHASE, 0.0, 1.0);
+    into = mix(into, smoothstep(0.0, 1.0, into), 0.6);
+    float bars = SND_BAR_COUNT + into;
+    float climb = min(SND_CLIMB, 5.0);
+    float drop = SND_IN_DROP;
+    float sect = SND_SECTION_GLIDE;
+    float pace = 0.3 + 1.4 * k2;
 
-    vec2 uv = view();
-    float kTone = clamp(uKnob[3], 0.0, 1.0) - 0.5;
+    gT = 0.5 * (uSoundTimeSped.x + uSoundTimeSped.y);
+    for (int i = 0; i < 12; i++) {
+        float t = float(i) / 12.0;
+        vec3 c = 0.5 + 0.5 * cos(VO_TAU * (vec3(0.0, 0.36, 0.62) + t));
+        c = neonPal(mix(c, c * c * 1.4, 0.8), t);
+        gInk[i] = c * 0.54 / (0.17 + dot(c, vec3(0.3, 0.59, 0.11)));
+    }
+    // Two hues at a time, and an accent.
+    float tone = 0.40 * (k3 - 0.5) + 0.006 * bars + 0.03 * sect + 0.34;
+    gSway = 0.45 * gT * pace;
+    gSwell = 0.40 * gT * pace;
+    gLoose = 0.24 + 0.09 * neonChaos();
+    gHeavy = (0.22 + 0.12 * neonForm()) * (0.3 + 1.4 * k0);
+    gBands = 0.40 * k0 * (0.6 + 0.8 * k0);
+    for (int i = 0; i < VO_BALL; i++) gBall[i] = onBall(i);
+    gMouth = gBall[VO_MOUTH];
+    float frame = 0.030 * exp2(2.6 * (k4 - 0.5)) * (1.0 + 0.5 * uFrontLayer);
+    float milk = clamp(2.0 * k3 - 0.6, 0.0, 1.0);
+    float thick = 0.30 * exp2(1.6 * (k5 - 0.5));
 
-    vec3 ro;
-    vec3 rd;
-    camFly(uv, ro, rd);
-    // The cells repeat every 1024 along z (512 cells of 2), so this rebase is
-    // exact and invisible, and keeps z precise for the cells and the normals.
-    ro.z = mod(ro.z, VC_ZWRAP);
-    gEye = ro;
-    // The grow hooks (lib_shell) open round this eye, in the rebased frame the world is read in.
-    shellSetup3(ro, 3.0, 0.5 * VC_CELL, false);
+    // ---- where we stand: in the hall round a ball, then through its mouth into the next ----
+    float dive = drop * drop * (3.0 - 2.0 * drop);
+    float level_ = 1.92 + 0.24 * sin(0.85 * bars + 0.4);
+    level_ = mix(level_, 1.95 - 0.15 * climb, SND_IN_BUILD);
+    float r = exp(mix(log(level_), log(min(level_ * VO_SHRINK, 0.93 * (1.0 - thick))), dive));
+    // Which hall: the balls are counted inward.
+    vec3 east = normalize(cross(gMouth, vec3(0.3, 1.0, 0.2))), north = cross(east, gMouth);
+    float round_ = 0.42 * bars * pace;
+    // Away from the mouth when we are free of the shell, before it when we are not.
+    float free_ = smoothstep(0.10, 0.62, abs(log(r) + 0.18));
+    float wide = free_ * (0.75 + 0.45 * sin(0.45 * bars + 1.0)) * mix(1.0, 0.45, SND_IN_BUILD);
+    vec3 dir = normalize(cos(wide) * gMouth + sin(wide) * (cos(round_) * east + sin(round_) * north));
+    vec3 ro = dir * r;
+    vec3 aim = 0.62 * (r < 0.8 ? VO_SHRINK : 1.0) * free_ * (cos(0.9 * bars) * east + sin(0.7 * bars) * north);
+    vec3 fw = normalize(aim - ro);
+    float roll = 0.35 * bars * pace;
+    vec3 rt = normalize(cross(cos(roll) * north + sin(roll) * east, fw)), up = cross(fw, rt);
+    float focal = uCamFocal * mix(0.86, 0.80, dive) * (1.0 + 0.10 * uCamDolly);
+    vec3 look = uCamBasis * vec3(uv, focal);
+    vec3 rd = normalize(rt * look.x + up * look.y + fw * look.z);
+    float px = 2.0 / uResolution.y / focal;
 
-    float swell = clamp(SND_ENERGY_TREND, 0.0, 1.5);
-    float kick = clamp(SND_KICK_ENV, 0.0, 1.0);
-    float hat = clamp(SND_HAT_ENV, 0.0, 1.0);
-    float hueBase = 0.22 * clamp(SND_HELD_NOTE_CHANGE, 0.0, 1.0) + 0.15 * kTone;
+    float high = mix(0.5, clamp(SND_PITCH_HEIGHT, 0.0, 1.0), clamp(SND_PITCH_CONFIDENCE, 0.0, 1.0));
+    vec3 lamp = normalize(-fw + 0.8 * rt * sin(0.6 * bars) + up * (0.2 + 1.0 * high));
+    float front = 4.2 * (1.0 - sqrt(kick));
+    float ringOn = smoothstep(0.0, 0.25, kick) * (1.0 - 0.75 * smoothstep(0.55, 1.0, kick)) * (0.4 + 1.2 * k0);
+    int steps = int(clamp(uSteps / 10.0, 4.0, 10.0));
 
-    float t = 0.05;
-    float hitT = -1.0;
-    // What map() leaves at the hit, kept so the shading needs no extra map(p) after the normal taps.
-    float hitB = 0.0;
-    float hitMd = 0.0;
-    float hitH = 0.0;
-    float hitE = 0.0;
-    float hitMat = 0.0;
-    float hitTop = 0.0;
-    for (int i = 0; i < VC_MAX_STEPS; i++) {
-        // uSteps is the user's Detail; this loop's own bound is the constant.
-        if (float(i) >= uSteps) break;
-        float d = map(ro + rd * t);
-        if (d < 0.0015 + 0.0008 * t) {
-            hitT = t;
-            hitB = gB;
-            hitMd = gMd;
-            hitH = gH;
-            hitE = gE;
-            hitMat = gMat;
-            hitTop = gTop;
+    vec3 col = vec3(0.0), thr = vec3(1.0), p = ro;
+    float run = 0.0;
+    int ball = 1;
+    float R = 1.0;                      // the outer radius of the ball ahead of us
+    if (r < 1.0 - thick) { ball = 2; R = VO_SHRINK; }
+    bool inside = r <= 1.0 && r >= 1.0 - thick;
+    bool floor_ = false;
+    vec2 q = vec2(0.0), v = vec2(0.0);
+    // In the hall behind the mouth the glass has another hue.
+    float hueHere = tone + 0.09 * dive, other = 0.54 + 0.05 * dive + 0.40 * max(0.5 - k3, 0.0), accent = 0.80 - 0.45 * dive;
+    float unit = 1.0, salt = 0.0, hue = hueHere, axis = 0.0;
+    vec3 fromUp = vec3(0.0);
+
+    for (int e = 0; e < 4; e++) {
+        bool inward = true;
+        float outer = R, seen = 0.0;
+        bool started = e == 0 && inside;
+        if (!started) {
+            float b = dot(p, rd), pp = dot(p, p), d = b * b - pp + R * R;
+            if (b < 0.0 && d > 0.0) seen = -b - sqrt(d);
+            else {
+                // Past the ball: the wall of the hall, which is the inside of the ball round this one.
+                inward = false;
+                outer = R / VO_SHRINK;
+                float vault = outer * (1.0 - thick);
+                seen = -b + sqrt(max(b * b - pp + vault * vault, 0.0));
+            }
+            p += rd * max(seen, 0.0);
+            run += seen;
+        }
+        int which = inward ? ball : ball - 1;
+        float inner = outer * (1.0 - thick), middle = outer * (1.0 - 0.62 * thick);
+        // Each ball turns about the line of the mouths, against the one round it.
+        float a = (0.16 * gT * pace + 0.12 * bars) * (which % 2 == 0 ? 1.0 : -1.0) + 1.7 * float(which);
+        vec2 cs = vec2(cos(a), sin(a));
+        p = turnRound(p, gMouth, cs);
+        rd = turnRound(rd, gMouth, cs);
+        vec3 lampHere = turnRound(lamp, gMouth, cs);
+        vec3 n = normalize(p);
+        enter(n, 11.0 + float(which), which > 1 ? 3.0 : 1.0);
+        // One pair of hues for all, the deeper balls a shade on: the glass one, the frames the other.
+        float base = hueHere - 0.035 * (float(which) - 1.0 - dive);
+        float hueA = base + 0.07 * (gId.x - 0.5);
+        vec3 glass = ink(hueA), metal = ink(base + other), spark = ink(base + accent);
+        float loud = smoothstep(0.0, 0.70, sndSpectrum(0.05 + 0.75 * gId.z));
+        float note = sndChroma(floor(gId.x * 12.0)) * awake;
+        note *= note;
+        float away = acos(clamp(dot(n, gMouth), -1.0, 1.0)) + (inward ? 0.0 : 1.6);
+        float ring = exp(-6.0 * (away - front) * (away - front)) * ringOn;
+        float far = exp(-0.16 * run / max(R, 0.3)) * (inward ? 1.0 : 1.0 + 0.7 * uBackLayer) * (1.0 + 0.45 * dive);
+        float hp = px * run / outer;
+        vec3 in_;
+        vec2 w = sides(n, in_);
+        if (!started) {
+            float slant = max(abs(dot(rd, n)), 0.15);
+            float soft = hp / slant;
+            float edge = smoothstep(frame + soft, frame - soft, w.x);
+            float x = clamp(w.x / frame, 0.0, 1.0);
+            vec3 m = normalize((inward ? n : -n) * sqrt(max(1.0 - x * x, 0.02)) + in_ * x);
+            vec3 c = bar(m, rd, lampHere, metal);
+            c += metal * 2.2 * ring + (0.4 + spark) * exp(-(w.x + w.y) * 16.0) * hat;
+            col += thr * edge * c * far;
+            thr *= (1.0 - edge) * mix(0.35, 1.0, smoothstep(0.0, 0.10, w.x - frame));
+            if (edge > 0.99) break;
+        }
+        // Through the chamber.
+        int turns = 0;
+        bool out_ = false, goesIn = inward;
+        for (int bounce = 0; bounce < 3; bounce++) {
+            float b = dot(p, rd), pp = dot(p, p);
+            float stop = gOpen ? inner : middle, lid = gOpen ? outer : middle;
+            // A chamber with a floor ends there, from whichever side we come.
+            float tIn = 1.0e3, tOut = 1.0e3;
+            float lo = inward ? stop : inner, hi = inward ? outer : lid;
+            float d = b * b - pp + lo * lo;
+            if (b < 0.0 && d > 0.0) tIn = max(-b - sqrt(d), 0.0);
+            tOut = max(-b + sqrt(max(b * b - pp + hi * hi, 0.0)), 0.0);
+            float most = min(tIn, tOut), t = 0.0, last = 0.0;
+            bool hit = false;
+            float size = 1.0;
+            int most_ = max(thr.r, max(thr.g, thr.b)) > 0.35 ? steps : 4;
+            for (int i = 0; i < steps; i++) {
+                vec3 at = p + rd * t;
+                size = length(at);
+                n = at / size;
+                w = sides(n, in_);
+                float gap = (w.x - frame) * size, toward = -dot(rd, in_);
+                if (gap < 0.003 * outer && toward > 0.0 && t > 0.0) {
+                    t += clamp(gap / max(toward, 0.08), -last, 0.02 * outer);
+                    hit = true;
+                    break;
+                }
+                if (t >= most) break;
+                if (i == most_ - 1) { hit = true; break; }
+                last = max(gap, 0.012 * outer) / clamp(toward, 0.55, 1.0);
+                last = min(last, most - t);
+                t += last;
+            }
+            p += rd * t;
+            run += t;
+            if (!hit) {
+                goesIn = tIn < tOut;
+                floor_ = !gOpen && (inward ? goesIn : !goesIn);
+                break;
+            }
+            // The wall: clear glass, lit from the hall behind it, with the lines of its depth.
+            float x = (outer - length(p)) / (outer * thick);
+            float face = clamp(-dot(rd, in_), 0.0, 1.0);
+            // Terraces: the way down in steps, each a little fluted.
+            vec3 along = cross(n, in_);
+            float arch = 4.0 * x + 0.10 * sin(dot(n, along) * 34.0 + 6.0 * gId.w) + 0.6 * neonFlow() * sin(9.0 * dot(n, along) + gT);
+            float fine = 0.5 + 0.5 * sin(arch * 31.416);
+            float into_2 = fract(arch), soft2 = 4.0 * hp / thick;
+            float line = smoothstep(0.05 + soft2, 0.02, abs(into_2 - 0.5)) * (1.0 - smoothstep(0.10, 0.35, soft2));
+            float relief = mix(into_2 < 0.5 ? into_2 : into_2 - 1.0, 0.0, smoothstep(0.10, 0.35, soft2)) + 0.5;
+            float warm = exp(-3.2 * (1.0 - x)) * (0.65 + 0.7 * bass + 0.5 * dive) + exp(-9.0 * x) * 0.30;
+            float key = max(dot(in_, lampHere), 0.0);
+            vec3 c = glass * (0.03 + 0.14 * milk + (0.10 + 0.26 * key + warm) * (0.30 + 0.75 * relief + 0.30 * fine * (1.0 - smoothstep(0.05, 0.15, soft2))) + 1.2 * ring) + spark * 0.8 * note;
+            c *= mix(0.35, 1.0, smoothstep(0.0, 0.12, w.y - frame));
+            // Seen from near, the wall is itself built of small cells.
+            float cuts = 8.5, f2 = cuts * hp / max(face, 0.25);
+            float close_ = bounce == 0 ? (1.0 - smoothstep(0.04, 0.14, f2)) * smoothstep(0.0, 0.3, k1 + 0.05) : 0.0;
+            if (close_ > 0.0) {
+                vec3 way = normalize(cross(gOwn.xyz, gNext));
+                vec2 g = vec2(dot(n, way), x * thick) * cuts + vec2(20.0, 0.4);
+                vec4 s = brick(g, 300.0 + floor(gId.w * 90.0));
+                float rib = smoothstep(0.06 + f2, 0.06 - f2, s.x), h = s.x * 9.0;
+                float step_ = smoothstep(0.70, 0.95, fract(h)) * smoothstep(0.12, 0.05, f2);
+                float dome = smoothstep(0.0, 0.5, s.x), tilt = 0.5 + 0.5 * dot(s.zw, vec2(0.6, 0.8));
+                float mine = smoothstep(0.0, 0.7, sndSpectrum(0.05 + 0.75 * gWho.z));
+                vec3 cell = c * (0.40 + 0.55 * tilt + 0.50 * dome * (0.3 + mine) + 0.45 * step_) + ink(hueA + 0.10 * (gWho.x - 0.5)) * 0.10 * dome * mine;
+                float ridge = 1.0 - clamp(s.x / 0.06, 0.0, 1.0);
+                c = mix(c, mix(cell, metal * (0.12 + 0.55 * sqrt(ridge)) * (0.4 + warm + 0.4 * key), rib), close_);
+                line *= 1.0 - 0.75 * close_;
+            }
+            c += metal * line * (0.22 + 0.45 * warm + 0.2 * loud);
+            float grazing = 1.0 - face;
+            float keep = (0.16 + 0.64 * grazing * grazing) * (1.0 - 0.5 * milk);
+            col += thr * c * (1.0 - 0.6 * keep) * far * (0.90 + 0.70 * k0 * (2.0 * loud - 1.0));
+            thr *= keep * mix(vec3(1.0), glass * 1.2, 0.35);
+            rd = reflect(rd, in_);
+            turns++;
+            if (bounce == 2 || max(thr.r, max(thr.g, thr.b)) < 0.04) { out_ = true; break; }
+        }
+        if (out_) break;
+        if (floor_) {
+            // On to the floor, which is as good as flat: the small cells are measured in the plane that touches it.
+            vec3 s = gOwn.xyz;
+            vec3 a1 = normalize(cross(s, vec3(0.31, 0.2, 0.9))), a2 = cross(s, a1);
+            float many = 4.6 * (1.0 + 0.5 * uSpawn);
+            n = normalize(p);
+            q = vec2(dot(n, a1), dot(n, a2)) * many + 0.5;
+            float dn = max(abs(dot(rd, n)), 0.18);
+            v = vec2(dot(rd, a1), dot(rd, a2)) / dn;
+            unit = middle / many;
+            salt = 40.0 + floor(gId.w * 900.0);
+            hue = base;
+            axis = far;
+            fromUp = vec3(dot(lampHere, a1), dot(lampHere, a2), abs(dot(lampHere, n)));
             break;
         }
-        t += d * 0.9;
-        if (t > VC_FAR) break;
+        // Out into a hall: light hangs in it, more the nearer we pass its heart.
+        rd = turnRound(rd, gMouth, vec2(cs.x, -cs.y));
+        p = turnRound(p, gMouth, vec2(cs.x, -cs.y));
+        if (goesIn) { ball = which + 1; R = outer * VO_SHRINK; col += thr * ink(base) * (0.03 + 0.10 * bass) * (1.0 + uBackLayer); }
+        else { ball = which; R = outer; }
+        thr *= 0.86;
+        if (max(thr.r, max(thr.g, thr.b)) < 0.04) break;
+        if (e == 3) col += thr * ink(base) * 0.2;
     }
 
-    // The valley's far end glows faintly down the travel axis.
-    float ahead = pow(max(rd.z, 0.0), 8.0);
-    vec3 fogCol = pal(hueBase + 0.55) * (0.03 + 0.12 * ahead) + vec3(0.004, 0.003, 0.006);
-    vec3 col = fogCol;
-    if (hitT > 0.0) {
-        vec3 p = ro + rd * hitT;
-        vec3 n = normalAt(p, max(0.0015, 0.001 * hitT));
-        float occ = 0.0;
-        float sc = 1.0;
-        for (int k = 0; k < 3; k++) {
-            float hk = 0.1 + 0.16 * float(k);
-            occ += (hk - map(p + n * hk)) * sc;
-            sc *= 0.65;
+    // ---- the floor, cut and cut again ----
+    if (floor_) {
+        float cut = 1.35 + 0.35 * climb + 0.75 * drop + (k1 < 0.5 ? 2.6 : 2.4) * (k1 - 0.5) + uFractal;
+        for (int g = 0; g < VO_GENS; g++) {
+            float hp = px * run / unit;
+            gather(q, salt);
+            vec4 w = walls(q);
+            float on = clamp(cut - float(g) + 1.0, 0.0, 1.0) * (1.0 - smoothstep(0.10, 0.28, hp));
+            bool even = g % 2 == 0;
+            vec3 glass = ink(hue + (even ? other : 0.0) + 0.06 * (gWho.x - 0.5)), metal = ink(hue + (even ? 0.0 : other));
+            float loud = smoothstep(0.0, 0.70, sndSpectrum(0.05 + 0.75 * gWho.z));
+            float note = sndChroma(floor(gWho.x * 12.0)) * awake;
+            note *= note;
+            float fat = 1.5 * frame;
+            float edge = smoothstep(fat + hp, fat - hp, w.x) * on;
+            float x = clamp(w.x / fat, 0.0, 1.0);
+            vec3 n = vec3(w.zw * x, sqrt(max(1.0 - x * x, 0.02)));
+            vec3 eye = normalize(vec3(v, -1.0));
+            vec3 lamp2 = normalize(fromUp + vec3(0.0, 0.0, 0.2));
+            vec3 c = bar(n, eye, lamp2, metal) + (0.4 + ink(hue + accent)) * exp(-(w.x + w.y) * 14.0) * hat * 0.7;
+            col += thr * edge * c * axis;
+            thr *= (1.0 - edge) * mix(1.0, mix(0.35, 1.0, smoothstep(0.0, 0.14, w.x - fat)), on);
+            // Is this the last cut here? Some cells are left whole: a cut stone, its facets the steps of its own distance.
+            float last = max(1.0 - clamp(cut - float(g), 0.0, 1.0), step(0.62, gWho.w));
+            if (g == VO_GENS - 1) last = 1.0;
+            last = max(last, smoothstep(0.05, 0.16, hp));
+            if (last > 0.0) {
+                float h = w.x * 7.0;
+                float stair = floor(h) + smoothstep(0.75, 0.97, fract(h));
+                float riser = smoothstep(0.70, 0.80, fract(h)) * smoothstep(1.0, 0.95, fract(h)) * smoothstep(0.12, 0.04, hp);
+                vec3 m = normalize(vec3(-w.zw * (0.35 + 1.0 * riser), 1.0));
+                float lit = max(dot(m, lamp2), 0.0);
+                float shine = pow(max(dot(reflect(eye, m), lamp2), 0.0), 30.0);
+                float heart = smoothstep(0.0, 0.55, w.x);
+                vec3 st = glass * (0.10 + 0.10 * stair * (0.4 + 0.6 * loud) + 0.55 * lit * lit * (0.35 + 0.65 * heart) + 0.9 * note * heart + 0.35 * snare * snare);
+                st += metal * riser * 0.30 + (0.5 + glass) * shine * 0.6;
+                col += thr * last * st * axis;
+                thr *= 1.0 - last;
+            }
+            if (max(thr.r, max(thr.g, thr.b)) < 0.03) break;
+            // Down a shaft of its own to the next floor.
+            float deep = 0.55 * (0.7 + 0.6 * gWho.w), at = 0.0, last_ = 0.0;
+            for (int i = 0; i < 7; i++) {
+                if (i > 0) w = walls(q);
+                float gap = w.x - fat, toward = -dot(v, w.zw), s = length(v) + 1.0e-4;
+                if (gap < 0.004 && toward > 0.0 && i > 0) {
+                    q -= v * min(max(-gap, 0.0) / max(toward, 0.15 * s), last_);
+                    float x2 = at / deep;
+                    vec3 c2 = glass * (0.06 + 0.5 * max(dot(vec3(w.zw, 0.0), lamp2), 0.0) + 0.45 * exp(-5.0 * x2) + 0.6 * note);
+                    col += thr * c2 * axis;
+                    thr *= 0.0;
+                    break;
+                }
+                if (at >= deep) break;
+                last_ = min(max(gap, 0.02) / (s * clamp(toward / s, 0.6, 1.0)), deep - at);
+                q += v * last_;
+                at += last_;
+            }
+            if (thr.r + thr.g + thr.b <= 0.0) break;
+            run += deep * unit;
+            float grow = 2.6 * (0.8 + 0.6 * gWho.y) * (1.0 + 0.4 * uSpawn);
+            float a = VO_TAU * gWho.z;
+            mat2 m = mat2(cos(a), -sin(a), sin(a), cos(a));
+            q = m * (q - gSeed[gBest].xy) * grow + 0.5;
+            v = m * v;
+            fromUp.xy = m * fromUp.xy;
+            salt = floor(gWho.x * 811.0) + 97.0;
+            unit /= grow;
         }
-        float ao = clamp(1.0 - 1.6 * occ, 0.25, 1.0);
-        // Restore the hit cell's globals after the normal and AO taps.
-        gB = hitB;
-        gMd = hitMd;
-        gH = hitH;
-        gE = hitE;
-        gMat = hitMat;
-        gTop = hitTop;
-
-        vec3 L = normalize(vec3(-0.35, 0.85, 0.4));
-        float dif = 0.5 + 0.5 * dot(n, L);
-        float fres = pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 3.0);
-        float spec = pow(max(dot(reflect(rd, n), L), 0.0), 32.0);
-        float hue = hueBase + gH + 0.06 * sin(p.z * (VC_TAU / 64.0));
-        vec3 cell = pal(hue);
-
-        if (gMat > 1.5) {
-            // The slab at the bottom of the cracks: light from below, kicked.
-            col = pal(hueBase + 0.6) * (0.05 + 0.9 * kick) * ao;
-        } else {
-            // The flat style's cell, drawn on the column's end face: dim at the
-            // seed's ring, a bright core at the seed, both by the cell's band.
-            float face = smoothstep(0.6, 0.95, abs(n.y));
-            float core = exp(-gMd * sCore) * gE * (1.0 + 1.5 * hat);
-            vec3 lit = cell * (0.1 + gE * 1.6) * smoothstep(0.0, 0.35, gMd) + cell * core;
-            // The rim where the face meets the crack.
-            float rim = exp(-max(gB - gGap, 0.0) * 18.0) * 0.35 * gE;
-            // The shaft: dark basalt glass, lit softly, glowing up toward its end.
-            float endGlow = exp(-abs(p.y - gTop) * 1.4);
-            vec3 shaft = cell * (0.04 + 0.12 * dif) * ao + cell * endGlow * gE * 0.25;
-            col = mix(shaft, lit * (0.55 + 0.45 * ao), face) + cell * rim * face
-                + pal(hue + 0.1) * fres * 0.12 + vec3(0.6) * spec * 0.25 * ao;
-            // Kick light leaking up the shafts out of the cracks.
-            float fromSlab = gMat < 0.5 ? p.y + sSlab : sSlab - p.y;
-            col += pal(hueBase + 0.6) * kick * 0.35 * exp(-fromSlab * 1.2) * (1.0 - face);
-        }
-        col = mix(col, fogCol, 1.0 - exp(-hitT * sFog));
     }
-
-    col *= 0.78 + 0.30 * swell;
-    col *= 0.7 + 0.3 * (1.0 - smoothstep(0.5, 2.2, length(uv)));
-    fragColor = vec4(grade(col), 1.0);
+    fragColor = vec4(neonFinish(col, 1.35), 1.0);
 }

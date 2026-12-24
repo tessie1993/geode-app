@@ -74,6 +74,24 @@
     X("arbor_willow", 3, "Colours", "Turns the colours of tree, wall and water together") \
     X("arbor_willow", 4, "Winding", "From loose threads that fray to tight windings that fill the veil") \
     X("arbor_willow", 5, "Distance", "From in among the threads to the whole tree before its wall") \
+    X("bead_vortex", 0, "Swell", "How far bass fills the beads and each kick runs outward through them") \
+    X("bead_vortex", 1, "Winding", "From plain pearls to balls wound of ever finer strings of beads") \
+    X("bead_vortex", 2, "Angle", "Turns the winding angle: the strings part and thread themselves anew") \
+    X("bead_vortex", 3, "Bead colour", "Turns the colours of beads, strings and the light in the throat") \
+    X("bead_vortex", 4, "Bead size", "From small beads on bare strings to fat ones pressed together") \
+    X("bead_vortex", 5, "Opening", "From a wide trumpet seen close to a closing well seen whole") \
+    X("black_hole", 0, "Kick wave", "How hard kick, bass and notes strike the disc and light it.") \
+    X("black_hole", 1, "Eddies", "From broad calm streams to eddies inside eddies and fine threads.") \
+    X("black_hole", 2, "Heave and curl", "From a flat disc of level streams to one that heaves and rolls up.") \
+    X("black_hole", 3, "Star hues", "Turns the hues of disc, field lines and sky.") \
+    X("black_hole", 4, "Hole spin", "From a slow round hole to one spun so fast that it opens into a ring.") \
+    X("black_hole", 5, "Closeness", "From far off over the whole disc to close above the hole.") \
+    X("blacklight_bloom", 0, "Lamp flash", "How hard kick, bass and snare light, open and flutter the flowers.") \
+    X("blacklight_bloom", 1, "Ink rings", "From a few broad stripes to hair lines between hair lines.") \
+    X("blacklight_bloom", 2, "Growing", "How fast blossom after blossom grows out of the heart.") \
+    X("blacklight_bloom", 3, "Fluorescence", "Turns the glowing inks through all the hues.") \
+    X("blacklight_bloom", 4, "Which flower", "Moves the constant: from stars to feathered wings, fans and wheels.") \
+    X("blacklight_bloom", 5, "Cup", "From a flat print to deep cups standing in one another.") \
     X("bulb_cavern", 0, "Tide", "From still water to a sea that sinks and floods with the bass.") \
     X("bulb_cavern", 1, "Coastline", "From smooth islands to land broken into fine florets and dense shores.") \
     X("bulb_cavern", 2, "Swirl", "From lobes at rest to land wrung into whirls.") \
@@ -146,6 +164,18 @@
     X("bulb_slice", 3, "Stain", "Turns the stains of the agate and lifts the light.") \
     X("bulb_slice", 4, "Saw cuts", "From one great half to a stack of thin slabs.") \
     X("bulb_slice", 5, "Closeness", "From down among the crystals to the whole stone on its wall.") \
+    X("chroma_orb", 0, "Ripple", "How hard bass and kick ruffle the belts and send a ring over the ball") \
+    X("chroma_orb", 1, "Corrugation", "From plain smooth belts to waves on waves with a hair line in every fold") \
+    X("chroma_orb", 2, "Wind", "Twists the belts one way, straight, or the other way round the ball") \
+    X("chroma_orb", 3, "Two colours", "Turns the film colours of both sides and of the far wall together") \
+    X("chroma_orb", 4, "Belts open", "From a closed ball with calm belts to belts cut far apart in deep waves") \
+    X("chroma_orb", 5, "Nearness", "From the whole ball seen from far off to a wide look from close by") \
+    X("chrome_nebula", 0, "Swell", "How hard bass, mids and highs swell the tubes and the kick runs along") \
+    X("chrome_nebula", 1, "Coils", "From smooth bare chrome to wide coils that carry coils of their own") \
+    X("chrome_nebula", 2, "Winding", "From long slack strands to tightly wrung ropes") \
+    X("chrome_nebula", 3, "Gas", "Turns the colours of the gas and of all that the chrome mirrors") \
+    X("chrome_nebula", 4, "Thickness", "From thin wires with room between to fat, pouring metal") \
+    X("chrome_nebula", 5, "Distance", "From the whole tangle seen afar to right among the tubes") \
     X("chrys_bloom", 0, "Burst", "From a still flower to rings thrown open in waves by every beat") \
     X("chrys_bloom", 1, "Filigree", "From plain porcelain petals to petals drawn within petals to the edge") \
     X("chrys_bloom", 2, "Whirl", "From rings swept one way, past straight, to a spiral swept the other") \
@@ -218,6 +248,18 @@
     X("chrys_tunnel", 3, "Pollen", "Turns all the colours of petals, lips and ground.") \
     X("chrys_tunnel", 4, "Petals", "From thin slivers with ground between them to a wall grown full.") \
     X("chrys_tunnel", 5, "Funnel", "From a long narrow tunnel to a wide open flower.") \
+    X("crystal_canyon", 0, "Growth Pulse", "How far the bass drives the crystals out and how bright notes fill them.") \
+    X("crystal_canyon", 1, "Twin Growth", "From a few great bare prisms to a crowd of small ones on every wall.") \
+    X("crystal_canyon", 2, "Swing", "How widely the flight leans and looks about in the gorge.") \
+    X("crystal_canyon", 3, "Stone Hue", "Turns stone and river of light through the whole circle of hues.") \
+    X("crystal_canyon", 4, "Crystal Length", "From short stubs along the walls to long spears that nearly meet.") \
+    X("crystal_canyon", 5, "Gorge Width", "From a narrow cleft we squeeze through to a wide open valley.") \
+    X("curl_bloom", 0, "Bloom Pulse", "How far bass and mids swell loops and petals, and how notes light them.") \
+    X("curl_bloom", 1, "Petal Veins", "From smooth silk to veined petals with small blooms along every rim.") \
+    X("curl_bloom", 2, "Unfolding", "How far the whole flower turns through its own middle.") \
+    X("curl_bloom", 3, "Petal Hues", "Turns loops, petals and backdrop through the whole circle of hues.") \
+    X("curl_bloom", 4, "Fullness", "From slender ribbons and wires to full petals and thick loops.") \
+    X("curl_bloom", 5, "Nearness", "From the whole flower far away to deep among its loops.") \
     X("dive_accordion", 0, "Bellows", "How far bass pulls the canyon out and how high the kick lifts its folds.") \
     X("dive_accordion", 1, "Folds in folds", "From plain broad pleats to folds within folds within folds.") \
     X("dive_accordion", 2, "Wringing", "From a straight canyon wrung one way to a winding one wrung the other.") \
@@ -542,6 +584,24 @@
     X("fold_vault", 3, "Enamel", "From black glass with burning edges to bright enamel and gold.") \
     X("fold_vault", 4, "Tiers", "How deep and how stout the ceiling hangs down into the hall.") \
     X("fold_vault", 5, "Curve", "Bends the ceiling, from a globe that hangs in the sky to a close dome.") \
+    X("fractal_dive", 0, "Swell", "How strongly the kick, the bass and the snare lift the land") \
+    X("fractal_dive", 1, "Fine lines", "Smooth land, or bands on the mountains and hairs in the valleys") \
+    X("fractal_dive", 2, "Winding", "Arms wound one way, straight, or wound the other way") \
+    X("fractal_dive", 3, "Colours", "Turns the colours round") \
+    X("fractal_dive", 4, "Mountains", "A flat inlay, or towering tables and deep canyons") \
+    X("fractal_dive", 5, "Well", "The land as a hill, a plain, or a steep well that you fall down") \
+    X("fractal_temple", 0, "Belly and kick", "How the bass fills the towers and the kick runs over the pavement.") \
+    X("fractal_temple", 1, "Carving", "From smooth bare spires to deep mouldings and all the small towers.") \
+    X("fractal_temple", 2, "Winding", "From upright towers to towers wound like shells.") \
+    X("fractal_temple", 3, "Enamel hues", "Turns the hues of stone, pavement and sky; the gold stays.") \
+    X("fractal_temple", 4, "Tower on tower", "From one slender spire to a mountain of towers on towers.") \
+    X("fractal_temple", 5, "Closing globe", "From a flat endless court to a globe of spires round you.") \
+    X("fractal_tunnel", 0, "Swell", "How far the kick, bass and snare move the walls and light them") \
+    X("fractal_tunnel", 1, "Canyons", "Shallow cuts in the walls, or deep canyons with high cliffs") \
+    X("fractal_tunnel", 2, "Screw", "The walls wound one way, straight, or wound the other way") \
+    X("fractal_tunnel", 3, "Colours", "Turns the colours of rings, shores and canyons") \
+    X("fractal_tunnel", 4, "Ring width", "Shores that all but touch, or broad turning rings") \
+    X("fractal_tunnel", 5, "View width", "Close to the walls, or a wide view down the tunnel") \
     X("glass_bubbles", 0, "Breath", "How hard the kick rings the skins and the bass swells the ball") \
     X("glass_bubbles", 1, "Pearls", "A few great bubbles, or bubbles in every gap down to dust") \
     X("glass_bubbles", 2, "Stream", "Bubbles drift by slowly, or pour through from pole to pole") \
@@ -614,6 +674,30 @@
     X("glass_prism", 3, "Dispersion", "From clear pale glass to glass that burns in every colour of the fan.") \
     X("glass_prism", 4, "Fold", "From a flat open window to a crystal folded shut on both sides.") \
     X("glass_prism", 5, "Way In", "From a stone far away to close against it; in the drop, a wider shaft.") \
+    X("glow_vortex", 0, "Beat", "From a calm drift to light that runs down the tunnel on every beat.") \
+    X("glow_vortex", 1, "Windings", "From plain ropes of light to strands wound of strands, three deep.") \
+    X("glow_vortex", 2, "Drag", "From smoke lying still on the wall to smoke wound round every ring.") \
+    X("glow_vortex", 3, "Smoke", "Turns every hue and thickens the smoke from a veil to solid colour.") \
+    X("glow_vortex", 4, "Ring body", "From thin threads of light to ropes as fat as an arm.") \
+    X("glow_vortex", 5, "Spacing", "From rings crowding one another to rings far apart down the tunnel.") \
+    X("gyroid_cavern", 0, "Bend and tear", "How far bass, kick and snare bend space and tear the walls open.") \
+    X("gyroid_cavern", 1, "Lace", "From smooth closed walls to lace within lace within lace.") \
+    X("gyroid_cavern", 2, "Current", "How fast the rivers run and how fast you swim along with them.") \
+    X("gyroid_cavern", 3, "Two rivers", "Turns the hues of the warm river and the cold one, and their walls.") \
+    X("gyroid_cavern", 4, "Labyrinth", "Which of the endless labyrinths it is, and how thick its walls.") \
+    X("gyroid_cavern", 5, "Hall size", "From narrow passages close by to wide halls seen from afar.") \
+    X("hex_hive", 0, "Kick start", "How far a kick makes the cells gape as its ring runs through the hive.") \
+    X("hex_hive", 1, "Small combs", "From bare plates to plates that each carry a whole small comb.") \
+    X("hex_hive", 2, "Folding", "How fast the cells fold in and open on their hidden side.") \
+    X("hex_hive", 3, "Enamel", "The colours of the plates and of the light inside the cells.") \
+    X("hex_hive", 4, "Standing open", "From a closed wall to cells that all stand half folded.") \
+    X("hex_hive", 5, "Vault", "From a low open floor of cells to a tube closed all round you.") \
+    X("hexgrid", 0, "Rising keys", "How far bass, kick and spectrum lift the tiles, ring by ring.") \
+    X("hexgrid", 1, "Fine lattice", "From plain polished tops to a lattice within the lattice, engraved.") \
+    X("hexgrid", 2, "Splitting", "How fast the tiles come apart into seven, and how fast we circle.") \
+    X("hexgrid", 3, "Light colours", "Turns the hues of the tiles and of the light in the joints.") \
+    X("hexgrid", 4, "Tall tiles", "From a floor polished flat to high terraces and pillars.") \
+    X("hexgrid", 5, "Low or high", "From close over a few great tiles to high above the whole grid.") \
     X("hollow_bone", 0, "Ring of light", "How hard the music moves the rings of light, the windows and the petals.") \
     X("hollow_bone", 1, "Marbling", "From bare ivory to marble running over the whole vault.") \
     X("hollow_bone", 2, "Eclipse", "Moves sun and moon from far apart to a full black eclipse.") \
@@ -674,6 +758,36 @@
     X("hollow_throat", 3, "Skin light", "Turns the colours, and takes the surface from matt to a wet mirror.") \
     X("hollow_throat", 4, "Bloom", "From a small shut jewel to a wide star made of stars.") \
     X("hollow_throat", 5, "Inside out", "From a closed tunnel to a ring world hanging in the sky.") \
+    X("jelly_abyss", 0, "Breathing", "How deep the shells breathe with the bass and flash with the drums.") \
+    X("jelly_abyss", 1, "Nets in nets", "From open hexagons to a finer net in each pore, and one in that.") \
+    X("jelly_abyss", 2, "Drift", "How fast the lanterns turn, drift and tumble in the water.") \
+    X("jelly_abyss", 3, "Glow colour", "The hues of glass, water and heart, all turning together.") \
+    X("jelly_abyss", 4, "Glass weight", "From hair-fine threads to heavy, rounded tracery.") \
+    X("jelly_abyss", 5, "Depth", "From a lantern far out in the dark to one we stand inside.") \
+    X("julia", 0, "Heave", "From a calm column to drums that heave, twist and flash on every beat.") \
+    X("julia", 1, "Lace", "From smooth polished lobes to the finest lace and inlay within inlay.") \
+    X("julia", 2, "Shape walk", "From sets that hold their shape to sets that keep turning into others.") \
+    X("julia", 3, "Enamel", "Turns every hue and goes from dark stone to lit enamel.") \
+    X("julia", 4, "Sawing", "From a few tall plain blocks to thin stepped plates, far apart.") \
+    X("julia", 5, "Standing back", "From right up against the wall to the whole court of columns.") \
+    X("kaleido", 0, "Tumble", "How far the glass is thrown on the beat and how bright the kick runs") \
+    X("kaleido", 1, "Cane work", "From clear plain glass to chips and rods full of flowers and threads") \
+    X("kaleido", 2, "Turning", "How far the window swings round and how deep it wanders in the images") \
+    X("kaleido", 3, "Polariser", "Turns all the colours of the glass, the light and the rim") \
+    X("kaleido", 4, "Mirrors", "From two or three wide images to a ring of many narrow ones") \
+    X("kaleido", 5, "Window", "From the whole fractal rim seen at once to close among the glass") \
+    X("kifs", 0, "Kick wave", "How hard the music opens the figure and sends light outward.") \
+    X("kifs", 1, "Engraving", "From heavy beams and plain plates to fine wire and dense engraving.") \
+    X("kifs", 2, "Winding", "How far the triangles in the triangles wind, and space with them.") \
+    X("kifs", 3, "Enamel", "Turns the enamel, rims and rooms to other colours.") \
+    X("kifs", 4, "Young ones", "From one bare figure to a cluster of clusters at its corners.") \
+    X("kifs", 5, "Distance", "From close among the corners to far off in its great rooms.") \
+    X("lava", 0, "Heave", "How far bass lifts the crust and each kick runs hot along the seams") \
+    X("lava", 1, "Crust grain", "From smooth bare plates to ropes, wrinkles and glowing hairline cracks") \
+    X("lava", 2, "Tilt", "From a calm level crust to plates that tip, ride up and dive under") \
+    X("lava", 3, "Fire colour", "Turns the colours of fire, crust and sky together") \
+    X("lava", 4, "Open sea", "From a closed crust with thin seams to narrow rafts on an open sea") \
+    X("lava", 5, "Roundness", "From a flat plain seen close by to a small round world seen whole") \
     X("loom_basket", 0, "Squeeze", "How far bass, kick and snare squeeze, light and loosen the baskets.") \
     X("loom_basket", 1, "Canes", "From smooth broad canes laid close to ropes of three plies with gaps.") \
     X("loom_basket", 2, "Turning", "How far the baskets turn against each other.") \
@@ -806,6 +920,54 @@
     X("lucid_weave", 3, "Dye", "The colours of the strands") \
     X("lucid_weave", 4, "Lace", "Tight cord, or open lace") \
     X("lucid_weave", 5, "Mesh", "Thick close netting, or fine strands with wide air between") \
+    X("mandala_dome", 0, "Note Lift", "How high each of the nine triangles rises, and how bright, on its note.") \
+    X("mandala_dome", 1, "Domes in Domes", "From bare terraces to a small dome in every triangle, finely cut.") \
+    X("mandala_dome", 2, "Winding", "How the plan is wound round its middle, left or right, and we circle.") \
+    X("mandala_dome", 3, "Enamel Hues", "Turns enamel, rims and sky together through the circle of hues.") \
+    X("mandala_dome", 4, "Dome Height", "From a nearly flat drawing to a steep tower of terraces.") \
+    X("mandala_dome", 5, "Distance", "From close above the middle to far enough to see the petals whole.") \
+    X("mandel", 0, "Tick", "How hard the beat drives the wheels and the kick lights the works") \
+    X("mandel", 1, "Inner wheels", "From bare wheels to jewelled wheels within wheels within wheels") \
+    X("mandel", 2, "Travel", "From staying above the whole set to diving in and out of its edge") \
+    X("mandel", 3, "Metal", "Turns the colours of the metals, the jewels and the light below") \
+    X("mandel", 4, "Openwork", "From stout solid works to thin openwork on a perfectly round set") \
+    X("mandel", 5, "Closeness", "From the whole clock seen at once to deep inside its wheels") \
+    X("mandelbox_cathedral", 0, "Swell", "How far bass, kick and snare move the walls and light the windows") \
+    X("mandelbox_cathedral", 1, "Tracery", "From bare smooth masonry to gilded nets and the finest beading") \
+    X("mandelbox_cathedral", 2, "Lean", "Turns every fold from one side to the other, with a straight church between") \
+    X("mandelbox_cathedral", 3, "Glass and stone", "Turns the colours of stone, gilding and windows together") \
+    X("mandelbox_cathedral", 4, "Openness", "From closed round walls to walls parted into ribs with light between") \
+    X("mandelbox_cathedral", 5, "Width", "From a narrow nave seen close to a wide one seen all at once") \
+    X("menger_core", 0, "Travel", "How far the cut swings through its shapes, and how hard the kick swells it") \
+    X("menger_core", 1, "Stars in stars", "From great plain stars to five sizes of star with fine inlay") \
+    X("menger_core", 2, "Twist", "Turns the sizes of star against each other, one way or the other") \
+    X("menger_core", 3, "Colour", "Turns all the hues of lacquer, rims and marble") \
+    X("menger_core", 4, "Openness", "From solid lacquer with small stars to a thin scaffold of rims") \
+    X("menger_core", 5, "Depth", "From sheets close together and near to sheets far apart and wide") \
+    X("merkaba_grid", 0, "Swell", "How far the kick, the bass and the snare move the stars") \
+    X("merkaba_grid", 1, "Inlay", "Plain faces, triangles in triangles, or those ringed with fine lines") \
+    X("merkaba_grid", 2, "Wring", "Space wrung one way, straight, or wrung the other way") \
+    X("merkaba_grid", 3, "Colours", "Turns the colours of faces, edges and rods") \
+    X("merkaba_grid", 4, "Small stars", "Bare tetrahedra, or great stars on every point") \
+    X("merkaba_grid", 5, "Grid size", "A tight grid, or a wide open one") \
+    X("metaballs", 0, "Struck drop", "How strongly a kick makes the threads swell and ring") \
+    X("metaballs", 1, "Oil film", "From clear glass to a thick film of oil that swirls in colours") \
+    X("metaballs", 2, "Sway and roll", "How far the threads sway, the drops turn and the net bends") \
+    X("metaballs", 3, "Colours", "The colours of the liquid and of the light in it") \
+    X("metaballs", 4, "Budding", "From bare threads to drops on drops on drops") \
+    X("metaballs", 5, "Net", "From close beside one thread to a net of beads that fills all of space") \
+    X("morphogen", 0, "Swell", "From an even stair to flowers that cup, open and leap with the kick") \
+    X("morphogen", 1, "Generations", "From one calm wave to five generations of frill upon frill") \
+    X("morphogen", 2, "Lean", "The waves curl one way, run straight out, or curl the other way") \
+    X("morphogen", 3, "Colour", "Turns all the hues of sheet, veins and rims") \
+    X("morphogen", 4, "Growth", "From a nearly flat stair to a rim far too long for its place") \
+    X("morphogen", 5, "Storeys", "From turns packed close together to turns far apart") \
+    X("nebula", 0, "Shock front", "How far the beat swells the bubbles and drives its light into the gas.") \
+    X("nebula", 1, "Filaments", "From broad soft folds of gas to fine torn threads.") \
+    X("nebula", 2, "Eddies", "From gas at rest to gas wound up round its star.") \
+    X("nebula", 3, "Element", "Which gas is burning: turns the colours of front, hollow and dust.") \
+    X("nebula", 4, "Pillars", "From a smooth wall to long pillars that reach in for the star.") \
+    X("nebula", 5, "Hollow", "From a narrow cave to a hollow wide as a sky.") \
     X("nebula_cluster", 0, "Core beat", "How hard the burning core beats and lights the palace") \
     X("nebula_cluster", 1, "Filigree", "From smooth plain vaults to masonry folded ever finer") \
     X("nebula_cluster", 2, "Melting walls", "From still stone to a palace that keeps flowing into new shapes") \
@@ -878,6 +1040,12 @@
     X("nebula_web", 3, "Pearl to oil", "Changes the mirror from pearl to rainbow oil.") \
     X("nebula_web", 4, "Inner shells", "How many curtains of lace are folded inside one another.") \
     X("nebula_web", 5, "Lace size", "Shrinks the lace to a jewel or swells it to fill the cave.") \
+    X("nectar_flow", 0, "Pour", "How far bass fattens the thread and the kick pours down the streams.") \
+    X("nectar_flow", 1, "Curl", "From loops melted into one another to a thread that is itself a coil.") \
+    X("nectar_flow", 2, "Loops", "How wide the landing wanders: from small tight loops to broad petals.") \
+    X("nectar_flow", 3, "Nectar", "Turns the honeys, the pool and the light behind through every hue.") \
+    X("nectar_flow", 4, "Rosette", "From a small slender rosette to a broad one with more rings laid.") \
+    X("nectar_flow", 5, "Crowd", "From close up on one flower to far back among a crowd of them.") \
     X("neon_chrome_sea", 0, "Spikes", "How hard each kick tears spines up out of the mirror sea.") \
     X("neon_chrome_sea", 1, "Lace", "From a smooth drop and a sleek cord to buds growing on buds and engraved gold.") \
     X("neon_chrome_sea", 2, "Swell", "From still glass to a heaving sea, a wringing pearl and a knot that writhes.") \
@@ -890,6 +1058,18 @@
     X("neon_city", 3, "Inner fire", "From black glass with neon edges to glass filled with the sun, in other colours.") \
     X("neon_city", 4, "Growth", "From a low stub to a tower with great arms.") \
     X("neon_city", 5, "Altitude", "From a crystal rooted in the streets to one that floats high over them.") \
+    X("neon_tiles", 0, "Beat light", "From steady neon to rings of light that race out over every floor.") \
+    X("neon_tiles", 1, "Panes", "From bare glass to panes filled with frame inside frame of fine lines.") \
+    X("neon_tiles", 2, "Tile swapping", "How far the pattern slides sideways, so tiles keep changing places.") \
+    X("neon_tiles", 3, "Neon", "Turns every hue and swells the tubes from hairlines to fat light.") \
+    X("neon_tiles", 4, "Closing up", "From open lattices you look through to floors closed with glass.") \
+    X("neon_tiles", 5, "Height", "From down among a few giant tiles to high above a sea of small ones.") \
+    X("noneuclid", 0, "Wavefront", "How hard notes light the gems and the kick sends its odd-shaped wave.") \
+    X("noneuclid", 1, "Finer Lace", "From plain wires and bare gems to curled lace and gems on gems.") \
+    X("noneuclid", 2, "Swing", "How widely we lean and look about on the way through the rings.") \
+    X("noneuclid", 3, "Room Hues", "Turns the hues of wires, gems and haze through the whole circle.") \
+    X("noneuclid", 4, "Wire Weight", "From hair-thin wires and small gems to heavy ropes and big ones.") \
+    X("noneuclid", 5, "Bent Light", "From nearly flat space to one where light winds and rooms shear.") \
     X("opal_bubbles", 0, "Breath", "How far the bass blows the bubbles up and how hard the kick runs through") \
     X("opal_bubbles", 1, "Oil bands", "From clear skins and plain cords to crowded bands and wound rope") \
     X("opal_bubbles", 2, "Swirl", "From oil lying still to whirlpools on every skin") \
@@ -950,12 +1130,24 @@
     X("opal_rings", 3, "Stone", "From dark opal to pale milky opal, in other hues.") \
     X("opal_rings", 4, "Thickness", "From fine wires to fat rings that fill their own holes.") \
     X("opal_rings", 5, "Nearness", "From a small far ornament to right in among the bars.") \
+    X("orb_lattice", 0, "Breath", "How far kick, bass and snare move the balls and light them") \
+    X("orb_lattice", 1, "Skin", "Plain pearls and plain walls, or circles in circles in circles") \
+    X("orb_lattice", 2, "Wring", "Space wrung one way, straight, or wrung the other way") \
+    X("orb_lattice", 3, "Colours", "Turns the colours of balls, pattern and lace") \
+    X("orb_lattice", 4, "Ball size", "Small balls far apart, or full ones that nearly touch") \
+    X("orb_lattice", 5, "View width", "Close to the balls, or a wide view of the lattice") \
     X("outrun_drive", 0, "Page slap", "How hard the beat runs through the paper, from still sheets to leaping folds.") \
     X("outrun_drive", 1, "Fold in fold", "From big plain sheets to pleats in pleats and fine print.") \
     X("outrun_drive", 2, "Winding road", "From dead straight to a road that swings from side to side.") \
     X("outrun_drive", 3, "Paper stock", "From pale tissue in daylight to deep foil that shimmers.") \
     X("outrun_drive", 4, "Pop up", "From a flat map to towering mountains, scenes and folded strip.") \
     X("outrun_drive", 5, "World curl", "From a little round world that drops away to a road that curls overhead.") \
+    X("particle_tunnel", 0, "Drive", "From calm points to points that swell with the bass and hard light waves") \
+    X("particle_tunnel", 1, "Dust", "From few great points on few curves to fine dust on many") \
+    X("particle_tunnel", 2, "Swirl", "Winds the planes one way, leaves them plain, or winds them the other way") \
+    X("particle_tunnel", 3, "Colour", "Turns all the hues of points, filaments and light") \
+    X("particle_tunnel", 4, "Islands", "From unbroken rings to fat islands within islands") \
+    X("particle_tunnel", 5, "Distance", "From planes close behind each other to planes far apart") \
     X("petal_bells", 0, "Ringing", "How far bass, kick and snare flare the great bells and swing the small.") \
     X("petal_bells", 1, "Net", "From plain silk to petals with veins, freckles and nets within nets.") \
     X("petal_bells", 2, "Wring", "Twists the great bells about their stem, to the left or to the right.") \
@@ -1082,6 +1274,18 @@
     X("prism_rosette", 3, "Glass", "From pale glass in daylight to deep burning colour") \
     X("prism_rosette", 4, "Stone", "From thin wire round wide panes to heavy stone cut into stars") \
     X("prism_rosette", 5, "Depth", "From a flat window close by to roses far behind each other") \
+    X("ribbon_storm", 0, "Gusts", "How hard the bass pushes the storm and how bright the kick runs inward") \
+    X("ribbon_storm", 1, "Threads", "From broad plain ribbons to ribbons slit into the finest threads") \
+    X("ribbon_storm", 2, "Drift", "From a slow look at one side to a wide flight round the storm") \
+    X("ribbon_storm", 3, "Film", "Turns the colours of the ribbons, the threads and the clouds") \
+    X("ribbon_storm", 4, "Unrolling", "From a loose open stair to a tight roll of scroll within scroll") \
+    X("ribbon_storm", 5, "Nearness", "From the whole storm seen afar to right among the ribbons") \
+    X("rod_tunnel", 0, "Waist squeeze", "How hard the bass wrings the towers, and how bright the kick runs.") \
+    X("rod_tunnel", 1, "Threads", "From bare glass tubes to tubes with twisted threads of light in them.") \
+    X("rod_tunnel", 2, "Flight speed", "How fast we fly, roll and turn, from a drift to a rush.") \
+    X("rod_tunnel", 3, "Enamel", "The two colours of the two sets of rods, and the light between them.") \
+    X("rod_tunnel", 4, "Winding", "From a straight barrel to an hourglass wound almost shut.") \
+    X("rod_tunnel", 5, "Shaft width", "From a tight shaft of near rods to a wide and airy hall.") \
     X("shard_burst", 0, "Blast", "How hard the kick drives the blocks apart and the bass stretches them.") \
     X("shard_burst", 1, "Facets", "From plain blocks to gems with every corner cut and steps cut into the faces.") \
     X("shard_burst", 2, "Repacking", "How fast the crystal turns and its blocks change places.") \
@@ -1142,6 +1346,30 @@
     X("shard_wall", 3, "Glass hue", "From clear dark mirrors to deep coloured glass, turning all the hues.") \
     X("shard_wall", 4, "Tower height", "From shallow engraved frames to deep pits and tall stepped towers.") \
     X("shard_wall", 5, "Distance", "From close against the glass to high above it, and a taller canyon.") \
+    X("solar", 0, "Loop heave", "How hard the bass lifts the loops and the notes light their ropes.") \
+    X("solar", 1, "Grain in grain", "From a smooth sun with plain ropes to cells in cells and frayed threads.") \
+    X("solar", 2, "Solar weather", "How fast it boils, turns and runs along the field lines.") \
+    X("solar", 3, "Fire colour", "The hues of sun and corona, from ember red to violet plasma.") \
+    X("solar", 4, "Loop height", "From loops that hug the surface to arches that tower over it.") \
+    X("solar", 5, "Closeness", "From a small sun in a wide corona to one that fills the view.") \
+    X("spiral", 0, "Swell", "How far bass swells the cords and the kick runs down the rings.") \
+    X("spiral", 1, "Strands", "From smooth cords to cords laid of ever finer fibres.") \
+    X("spiral", 2, "Lean", "How far the strands lean over: the pull of the spiral that is not there.") \
+    X("spiral", 3, "Dye", "Turns the dyes of the thick and the thin cords through every hue.") \
+    X("spiral", 4, "Cord", "From slender cords with gaps between them to fat ones pressed together.") \
+    X("spiral", 5, "Hill", "From low and close over the rings to high above a steep hill.") \
+    X("spiral_eye", 0, "Push", "From steady bands to bands that swell with the bass and poles that swing") \
+    X("spiral_eye", 1, "Bands", "From two broad bands to seven narrow ones side by side") \
+    X("spiral_eye", 2, "Bearing", "Winds the spirals far to the left or far to the right") \
+    X("spiral_eye", 3, "Colour", "Turns all the hues of lacquer, rails and panes") \
+    X("spiral_eye", 4, "Lacquer", "From thin rails with open depth between to closed enamelled spheres") \
+    X("spiral_eye", 5, "Poles", "From poles close together to poles far apart") \
+    X("supershape", 0, "Beat in body", "How strongly bass, kick and snare swell, light and sharpen the bodies.") \
+    X("supershape", 1, "Shell pattern", "From smooth enamel to a deep net of cells within cells.") \
+    X("supershape", 2, "Change speed", "How fast star, shell, urchin and cube pass into one another.") \
+    X("supershape", 3, "Glaze", "Turns the colours of the bodies and of the hall.") \
+    X("supershape", 4, "Star to cube", "Picks the body: star, shell, urchin or cube, and all between.") \
+    X("supershape", 5, "Near or far", "From close before one great body to the whole of it in its hall.") \
     X("terra_canyon", 0, "Stair keys", "How far the stairs and rooftops jump to the music.") \
     X("terra_canyon", 1, "Carving", "From plain blocks to fractal turrets and deep gold inlay.") \
     X("terra_canyon", 2, "Melt", "From ruled stone to a city that runs like taffy.") \
@@ -1285,4 +1513,16 @@
     X("truchet_weave", 2, "Wringing", "Wrings the body round its axis, one way or the other") \
     X("truchet_weave", 3, "Dye", "Turns the hues of baskets, wall and light") \
     X("truchet_weave", 4, "Bands", "From a fine open net to broad bands that almost close") \
-    X("truchet_weave", 5, "Distance", "From close to the basket to far off in its hall")
+    X("truchet_weave", 5, "Distance", "From close to the basket to far off in its hall") \
+    X("vanishing", 0, "Beat", "From calm light to rings that run out of the vanishing point on each beat.") \
+    X("vanishing", 1, "Inlay", "From plain vaults and beams to lenses and inlay within inlay.") \
+    X("vanishing", 2, "Straying", "How far we drift from the one place from which the triangle joins.") \
+    X("vanishing", 3, "Edge light", "Turns every hue and lights the edges from dim lines to neon.") \
+    X("vanishing", 4, "Beams", "From slender rods to heavy beams that nearly close the way through.") \
+    X("vanishing", 5, "Lens", "From a long lens to a view so wide that the rooms bend right round us.") \
+    X("voronoi", 0, "Crowding", "How hard loud notes make chambers swell and push at their neighbours.") \
+    X("voronoi", 1, "Generations", "From floors of plain cut stones to cells within cells within cells.") \
+    X("voronoi", 2, "Wandering", "From a slow drift round the ball to one that turns, roams and reshapes.") \
+    X("voronoi", 3, "Glass colour", "From clear violet glass in gold to milky glass in cooler hues.") \
+    X("voronoi", 4, "Frames", "From hair wires round every chamber to heavy metal bars.") \
+    X("voronoi", 5, "Shell depth", "From thin shells with shallow cells to deep chambers you look down.")

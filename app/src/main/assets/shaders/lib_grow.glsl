@@ -130,6 +130,15 @@ bool growBorn(int b) {
     return uLife > 0.0 && uBirths[2 * b].w > 0.0;
 }
 
+/**
+ * How many passes a family's one-map-call loop needs: the world alone, Spawn's copy and Fractal's child
+ * after it while either is on, Life's three births after them. A loop that ran on to 6 on `continue`
+ * cost as much again as a light map, at every step of the march.
+ */
+int growPasses() {
+    return uLife > 0.0 ? 6 : (uSpawn > 0.0 || uFractal > 0.0 ? 3 : 1);
+}
+
 /** Keep a read's state: r (the birth's own space) folded back for a Fold back birth, `side` its unit side. */
 void growBirthKeep(vec3 r, vec3 side, vec4 how, float ball, float s) {
     if (how.x > 0.5 && how.x < 1.5) {

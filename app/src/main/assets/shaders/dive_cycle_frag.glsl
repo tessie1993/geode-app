@@ -53,9 +53,8 @@ out vec4 fragColor;
 #define CY_DEEP 6
 
 vec3 gInk[CY_INKS];
-vec3 gSeat[5];      // where on each world the next one sits
-mat3 gLean[5];      // and how it leans there
-float gFold[5];     // how many seats there are round it
+mat3 gOutTurn;      // out to the world two before the one the flight is at
+vec3 gOutMove;
 float gSmall;       // each world is this many times smaller than the last
 float gHere;        // the number of the world the flight is at
 float gSprout;      // how large the worlds on the other seats have grown
@@ -77,9 +76,14 @@ vec2 oAt;
 vec3 oIn;
 
 vec3 ink(float t) {
-    t = fract(t) * float(CY_INKS);
-    int i = int(t);
-    return mix(gInk[i % CY_INKS], gInk[(i + 1) % CY_INKS], t - float(i));
+    // Fixed reads and weights, no computed index: that is much quicker to compile and to draw.
+    float s = 16.0 * fract(t);
+    vec4 x = s - vec4(0.0, 4.0, 8.0, 12.0);
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x.x - k), 0.0), b = max(1.0 - abs(x.y - k), 0.0), c = max(1.0 - abs(x.z - k), 0.0), d = max(1.0 - abs(x.w - k), 0.0);
+    a.x += max(s - 15.0, 0.0);
+    return mat4x3(gInk[0], gInk[1], gInk[2], gInk[3]) * a + mat4x3(gInk[4], gInk[5], gInk[6], gInk[7]) * b
+        + mat4x3(gInk[8], gInk[9], gInk[10], gInk[11]) * c + mat4x3(gInk[12], gInk[13], gInk[14], gInk[15]) * d;
 }
 mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
 /** The turn by `a` about the unit axis u. */
@@ -89,14 +93,27 @@ mat3 about(vec3 u, float a) {
     return mat3(v.x * u + vec3(c, s * u.z, -s * u.y), v.y * u + vec3(-s * u.z, c, s * u.x), v.z * u + vec3(s * u.y, -s * u.x, c));
 }
 
-/** One of the five worlds, about one unit in radius, shut (0) far ahead and open (1) when the flight is there. foot: a pixel, in its own units. uv: along and across its parts. */
-float world(vec3 q, float kind, float open, float foot, out vec2 uv) {
+/**
+ * Where on world `kind` the next one sits (and the angle it stands at), how it leans there, and how many seats there are
+ * round it. Ring, star, lattice, flower, knot: each is a jewel set on the last. Written out rather than kept in a list:
+ * a list read by a number that is worked out costs more than the rest of the way down.
+ */
+float seatOn(float kind, out vec4 seat, out mat3 lean) {
+    if (kind < 0.5) { seat = vec4(0.0, 1.1, 0.2, 1.570787); lean = mat3(1.0, 0.0, 0.0, 0.0, 0.496988, -0.867757, 0.0, 0.867757, 0.496988); return 7.0; }
+    if (kind < 1.5) { seat = vec4(0.0, 0.56, 0.9, 1.570778); lean = mat3(1.0, 0.0, 0.0, 0.0, 0.944497, -0.328521, 0.0, 0.328521, 0.944497); return 2.0; }
+    if (kind < 2.5) { seat = vec4(0.92, 0.0, 0.36, 0.0); lean = mat3(0.680329, 0.000044, -0.732907, 0.000044, 1.0, 0.0001, 0.732907, -0.0001, 0.680329); return 4.0; }
+    if (kind < 3.5) { seat = vec4(0.0, 0.0, 0.34, 0.0); lean = mat3(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0); return 1.0; }
+    seat = vec4(-0.86, 0.72, 0.06, 2.444566); lean = mat3(0.45592, 0.455437, 0.764666, 0.455437, 0.618763, -0.640085, -0.764666, 0.640085, 0.074683); return 5.0;
+}
+
+/** One of the five worlds, about one unit in radius, shut (0) far ahead and open (1) when the flight is there. foot: a pixel, in its own units. round_: the angle q stands at. uv: along and across its parts. */
+float world(vec3 q, float round_, float kind, float open, float foot, out vec2 uv) {
     float d = 1e3;
     // Relief finer than a pixel or two melts into its mean.
     float plait = smoothstep(0.05, 0.015, foot);
     if (kind < 0.5) {
         // The ring: a torus wound of six ropes.
-        float rho = length(q.xy), a = atan(q.y, q.x);
+        float rho = length(q.xy), a = round_;
         vec2 m = vec2(rho - 0.78, q.z);
         float l = length(m), b = atan(m.y, m.x) + 3.0 * a + gCrawl + gNotch;
         float w = CY_TAU / 6.0, c = b - w * floor(b / w + 0.5);
@@ -144,26 +161,22 @@ float world(vec3 q, float kind, float open, float foot, out vec2 uv) {
         uv = vec2((r.x + r.y + r.z) * 30.0, knot < e ? 9.0 : 0.0);
         d = min(e, knot) * 0.90 * shut;
     } else if (kind < 3.5) {
-        // The flower: four whorls of petals, cupped.
-        float a0 = atan(q.y, q.x), rho = length(q.xy);
-        for (int i = 0; i < 4; i++) {
-            float f = float(i), n = 5.0 + f, w = CY_TAU / n;
-            float a = a0 + f * 0.61 + 0.15 * gNotch;
-            a -= w * floor(a / w + 0.5);
-            float up = mix(0.62, -0.10, f / 3.0) - 0.28 * gBloom + (0.85 - 0.12 * f) * (1.0 - open);
-            vec3 v = vec3(rho * cos(a), rho * sin(a), q.z + 0.16 + 0.05 * f);
-            v.xz = rot(-up) * v.xz;
-            float len = 0.30 + 0.13 * f;
-            v.x -= len;
-            v.z -= 0.55 * v.x * v.x + 0.9 * v.y * v.y * (1.0 - 0.4 * gBloom) - 0.04;
-            float wide = 0.62 * len * (1.0 + 0.35 * v.x / len);
-            float e = (length(vec2(v.x / len, v.y / wide)) - 1.0) * 0.55 * wide;
-            e = max(e, abs(v.z) - 0.016 * gThick) * 0.62;
-            if (e < d) { d = e; uv = vec2(v.x / len, v.y / wide * 3.0 + 10.0 * f); }
-        }
+        // The flower: four whorls of petals, cupped; all four at once.
+        const vec4 F = vec4(0.0, 1.0, 2.0, 3.0), LEN = 0.30 + 0.13 * F, W = CY_TAU / (5.0 + F);
+        float rho = length(q.xy);
+        vec4 a = round_ + F * 0.61 + 0.15 * gNotch;
+        a -= W * floor(a / W + 0.5);
+        vec4 up = 0.62 - 0.24 * F - 0.28 * gBloom + (0.85 - 0.12 * F) * (1.0 - open), cu = cos(up), su = sin(up);
+        vec4 x = rho * cos(a), y = rho * sin(a), z = q.z + 0.16 + 0.05 * F;
+        vec4 v = cu * x + su * z - LEN;
+        z = cu * z - su * x - 0.55 * v * v - 0.9 * y * y * (1.0 - 0.4 * gBloom) + 0.04;
+        vec4 l = v / LEN, wide = 0.62 * LEN * (1.0 + 0.35 * l), m = y / wide;
+        vec4 e = max((sqrt(l * l + m * m) - 1.0) * 0.55 * wide, abs(z) - 0.016 * gThick) * 0.62;
+        d = min(min(e.x, e.y), min(e.z, e.w));
+        uv = e.x <= d ? vec2(l.x, m.x * 3.0) : (e.y <= d ? vec2(l.y, m.y * 3.0 + 10.0) : (e.z <= d ? vec2(l.z, m.z * 3.0 + 20.0) : vec2(l.w, m.w * 3.0 + 30.0)));
     } else {
         // The knot: two strands that are one, five times round.
-        float rho = length(q.xy), a = atan(q.y, q.x) + 0.2 * gNotch;
+        float rho = length(q.xy), a = round_ + 0.2 * gNotch;
         for (int i = 0; i < 2; i++) {
             float b = (a + CY_TAU * float(i)) * 2.5 + gCrawl;
             vec2 c = vec2(rho - 0.68 - (0.06 + 0.21 * open) * cos(b), q.z - (0.06 + 0.21 * open) * sin(b));
@@ -180,20 +193,14 @@ float world(vec3 q, float kind, float open, float foot, out vec2 uv) {
 
 float map(vec3 p, float foot) {
     // Out to the world two before this one, then down again, seat by seat.
-    vec3 q = p;
-    float size = 1.0;
-    for (int i = 1; i <= 2; i++) {
-        int k = int(mod(gHere - float(i), 5.0));
-        q = gSeat[k] + gLean[k] * q / gSmall;
-        size *= gSmall;
-    }
+    vec3 q = gOutTurn * p + gOutMove;
+    float size = gSmall * gSmall;
     float best = 1e3;
     float far = log(length(p - gFocus) / gScale + 1e-3);
     float swell = 0.05 * gRingOn * exp(-5.0 * (far - gRing) * (far - gRing));
     for (int i = 0; i < CY_DEEP; i++) {
         float n = gHere + float(i - 2), kind = mod(n, 5.0);
-        int k = int(kind);
-        float r = length(q);
+        float r = length(q), round_ = atan(q.y, q.x);
         // Nothing of this world or of those on it is farther out than this.
         float hull = (r - 1.6) * size;
         if (hull > min(best, 0.0) && hull > 0.15 * size) { best = min(best, hull); break; }
@@ -201,23 +208,25 @@ float map(vec3 p, float foot) {
         if (r > 1.35) best = min(best, (r - 1.15) * size);
         else {
             vec2 uv = vec2(0.0);
-            float d = (world(q, kind, smoothstep(-1.15, 0.15, gAway - float(i - 2)) + (k == 3 ? 1.1 * smoothstep(0.1, 1.3, gAway - float(i - 2)) : 0.0), foot / size, uv) - swell) * size;
+            float d = (world(q, round_, kind, smoothstep(-1.15, 0.15, gAway - float(i - 2)) + (kind > 2.5 && kind < 3.5 ? 1.1 * smoothstep(0.1, 1.3, gAway - float(i - 2)) : 0.0), foot / size, uv) - swell) * size;
             if (d < best) { best = d; oKind = kind; oDeep = n; oSize = size; oAt = uv; oIn = q; }
         }
         // Down to the nearest seat.
-        vec3 c = gSeat[k];
-        float w = CY_TAU / gFold[k], a = atan(q.y, q.x) - atan(c.y, c.x + 1e-5);
+        vec4 c;
+        mat3 lean;
+        float seats = seatOn(kind, c, lean);
+        float w = CY_TAU / seats, a = round_ - c.w;
         float s = floor(a / w + 0.5);
         float grown = 1.0;
-        if (gFold[k] > 1.5 && abs(mod(s + 0.5, gFold[k]) - 0.5) > 0.25) {
+        if (seats > 1.5 && abs(mod(s + 0.5, seats) - 0.5) > 0.25) {
             grown = gSprout;
             if (grown < 0.03) {
-                best = min(best, max(length(q - c) - 1.6 / gSmall, 0.02) * size);
+                best = min(best, max(length(q - c.xyz) - 1.6 / gSmall, 0.02) * size);
                 break;
             }
             q.xy = rot(-s * w) * q.xy;
         }
-        q = (q - c) * gLean[k] * gSmall / grown;
+        q = (q - c.xyz) * lean * (gSmall / grown);
         size *= grown / gSmall;
         // Too small to be seen.
         if (size < 1.2 * foot) { best = min(best, max(length(q) - 1.0, 0.0) * size + foot); break; }
@@ -258,21 +267,6 @@ void main() {
     gRib = 2.0 * k1;
     gSprout = clamp(max(0.95 * open_, 0.24 * climb * held) + 0.8 * uFractal, 0.0, 1.0) * mix(0.75, 1.0, k4);
 
-    // Ring, star, lattice, flower, knot: each is a jewel set on the last.
-    gSeat[0] = vec3(0.0, 1.10, 0.20); gFold[0] = 7.0;
-    gSeat[1] = vec3(0.0, 0.56, 0.90); gFold[1] = 2.0;
-    gSeat[2] = vec3(0.92, 0.0, 0.36); gFold[2] = 4.0;
-    gSeat[3] = vec3(0.0, 0.0, 0.34); gFold[3] = 1.0;
-    gSeat[4] = vec3(-0.86, 0.72, 0.06); gFold[4] = 5.0;
-    vec3 axis[5];
-    float turn_[5];
-    for (int k = 0; k < 5; k++) {
-        vec3 o = normalize(gSeat[k] * vec3(1.0, 1.0, 1.4) + vec3(0.0, 0.0, k == 4 ? 0.0 : 0.35));
-        axis[k] = normalize(vec3(-o.y, o.x, 0.0) + vec3(1e-4, 0.0, 0.0));
-        turn_[k] = acos(clamp(o.z, -1.0, 1.0));
-        gLean[k] = about(axis[k], turn_[k]);
-    }
-
     // The dive: one likeness carries each world on to the next, turned, moved and made smaller; the flight is that
     // likeness done little by little, so it comes to every world on an arc and there is no first one or last.
     float Z = 0.50 * bars + 0.20 * bt + 0.15 * uCamDolly + 0.9 * open_;
@@ -280,12 +274,22 @@ void main() {
     float f = Z - gHere;
     f -= 0.55 * sin(CY_TAU * f) / CY_TAU;
     gHere = mod(gHere, 5.0) + 5.0;
-    int h = int(mod(gHere, 5.0));
+    // Out to the world two before this one; from there map() goes down again, seat by seat.
+    vec4 seat;
+    mat3 lean;
+    gOutTurn = mat3(1.0);
+    gOutMove = vec3(0.0);
+    for (int i = 1; i <= 2; i++) {
+        seatOn(mod(gHere - float(i), 5.0), seat, lean);
+        gOutTurn = lean * gOutTurn * (1.0 / gSmall);
+        gOutMove = seat.xyz + lean * gOutMove / gSmall;
+    }
+    seatOn(mod(gHere, 5.0), seat, lean);
     gAway = f;
     float sc = pow(gSmall, -f);
-    mat3 part = about(axis[h], turn_[h] * f);
-    mat3 rest = mat3(1.0) - gLean[h] * (1.0 / gSmall);
-    vec3 still = inverse(rest) * gSeat[h];
+    mat3 part = about(normalize(vec3(lean[1].z + 1e-6, -lean[0].z, 0.0)), acos(clamp(lean[2].z, -1.0, 1.0)) * f);
+    mat3 rest = mat3(1.0) - lean * (1.0 / gSmall);
+    vec3 still = inverse(rest) * seat.xyz;
 
     float sway = 0.6 * bars;
     float narrow = smoothstep(0.45, 1.0, uSceneView.x);
@@ -299,7 +303,7 @@ void main() {
     vec3 rd = part * normalize(mat3(rt, up, fw) * (uCamBasis * vec3(uv, focal)));
     vec3 ro = still + sc * (part * (eye - still));
     float px = 2.0 / (uResolution.y * max(focal, 0.2));
-    gFocus = mix(still - sc * (part * still), gSeat[h], f);
+    gFocus = mix(still - sc * (part * still), seat.xyz, f);
     gScale = sc;
 
     float most = clamp(uSteps * 0.7, 40.0, float(CY_STEPS));

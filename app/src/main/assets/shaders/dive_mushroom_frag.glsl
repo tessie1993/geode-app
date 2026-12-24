@@ -76,12 +76,16 @@ float gMag;        // how much this cap is magnified
 float gRib;        // how deep the gills are cut
 
 mat2 turn(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
-float hash(vec2 p) { return fract(sin(dot(mod(p, 64.0), vec2(12.9898, 78.233))) * 437.585); }
 
 vec3 ink(float t) {
-    t = fract(t) * float(DM_INKS);
-    int i = int(t);
-    return mix(gInk[i % DM_INKS], gInk[(i + 1) % DM_INKS], t - float(i));
+    // Fixed reads and weights, no computed index: that is much quicker to compile and to draw.
+    float s = 16.0 * fract(t);
+    vec4 x = s - vec4(0.0, 4.0, 8.0, 12.0);
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x.x - k), 0.0), b = max(1.0 - abs(x.y - k), 0.0), c = max(1.0 - abs(x.z - k), 0.0), d = max(1.0 - abs(x.w - k), 0.0);
+    a.x += max(s - 15.0, 0.0);
+    return mat4x3(gInk[0], gInk[1], gInk[2], gInk[3]) * a + mat4x3(gInk[4], gInk[5], gInk[6], gInk[7]) * b
+        + mat4x3(gInk[8], gInk[9], gInk[10], gInk[11]) * c + mat4x3(gInk[12], gInk[13], gInk[14], gInk[15]) * d;
 }
 
 float smax(float a, float b, float k) { float h = max(k - abs(a - b), 0.0); return max(a, b) + h * h * 0.25 / k; }
@@ -100,29 +104,26 @@ float field(vec3 w) {
     q.xz += gSway * vec2(sin(1.1 * q.y + 0.6 * w.z + gTime), cos(0.9 * q.y + 0.8 * gTime)) - gCalm;
     float best = q.y + 0.05 * sin(2.74889 * q.x + sin(1.9 * q.z)) * sin(2.3 * q.z);
     gPart = 0.0; gMag = 1.0; gLev = 0.0; gRho = 0.0; gAng = 0.0; gId = 0.0;
-    for (int kind = 0; kind < 3; kind++) {
-        vec2 c;
-        if (kind == 0) c = 2.0 * floor(0.5 * q.xz + 0.5);
-        else if (kind == 1) c = 2.0 * floor(0.5 * q.xz) + 1.0;
-        else {
-            vec2 uv = floor(0.5 * vec2(q.x + q.z - 1.0, q.x - q.z - 1.0) + 0.5);
-            c = vec2(uv.x + uv.y + 1.0, uv.x - uv.y);
-        }
-        // The well closes on itself after eight giants.
-        vec2 key = vec2(mod(c.x, 16.0), c.y);
-        float id = hash(key + 7.0 * float(kind) + 0.5);
-        float id2 = fract(id * 37.7);
-        float R, H;
-        if (kind == 0) { R = (0.80 + 0.18 * id) * gShut; H = 2.15 + 0.75 * id2; }
-        else if (kind == 1) { R = 0.42 + 0.17 * id; H = 0.70 + 0.55 * id2; }
-        else { R = 0.17 + 0.15 * id; H = 0.22 + 0.30 * id2; }
-        R *= gSwell;
-        vec3 l = vec3(q.x - c.x, q.y, q.z - c.y) / R;
-        H /= R;
-        float r = length(l.xz);
-        float top = H + 1.5;
-        float bound = max(r - 1.25, l.y - top) * R;
-        if (bound > 0.18) { best = min(best, bound); continue; }
+    // Giants, middling and small, each kind on its own squares: weighed all three at once, then met nearest first.
+    vec2 g0 = 2.0 * floor(0.5 * q.xz + 0.5), g1 = 2.0 * floor(0.5 * q.xz) + 1.0;
+    vec2 g2 = floor(0.5 * vec2(q.x + q.z - 1.0, q.x - q.z - 1.0) + 0.5);
+    vec3 cx = vec3(g0.x, g1.x, g2.x + g2.y + 1.0), cz = vec3(g0.y, g1.y, g2.x - g2.y);
+    // The well closes on itself after eight giants.
+    const vec3 KIND = vec3(0.5, 7.5, 14.5);
+    vec3 ids = fract(sin(mod(mod(cx, 16.0) + KIND, 64.0) * 12.9898 + mod(cz + KIND, 64.0) * 78.233) * 437.585), ids2 = fract(ids * 37.7);
+    vec3 Rs = (vec3(0.80 * gShut, 0.42, 0.17) + vec3(0.18 * gShut, 0.17, 0.15) * ids) * gSwell;
+    vec3 Hs = vec3(2.15, 0.70, 0.22) + vec3(0.75, 0.55, 0.30) * ids2;
+    vec3 dx = q.x - cx, dz = q.z - cz;
+    vec3 bounds = max(sqrt(dx * dx + dz * dz) - 1.25 * Rs, q.y - Hs - 1.5 * Rs);
+    for (int pick = 0; pick < 3; pick++) {
+        float bound = min(bounds.x, min(bounds.y, bounds.z));
+        if (bound > min(0.18, best)) { best = min(best, bound); break; }
+        int kind = bound == bounds.x ? 0 : (bound == bounds.y ? 1 : 2);
+        vec3 one = vec3(equal(ivec3(kind), ivec3(0, 1, 2)));
+        bounds += 1e3 * one;
+        float id = dot(ids, one), id2 = dot(ids2, one), R = dot(Rs, one), H = dot(Hs, one) / R, row = dot(cz, one);
+        vec3 l = vec3(dot(dx, one), q.y, dot(dz, one)) / R;
+        float r;
         float s = R;
         float key2 = id;
         for (int lev = 0; lev < 3; lev++) {
@@ -133,7 +134,7 @@ float field(vec3 w) {
             float a = atan(l.z, l.x);
             float n = lev == 0 ? (kind == 2 ? 6.0 : 5.0) : 5.0;
             float turned = 6.3 * key2 + 0.12 * gTime * (key2 - 0.5);
-            float bell = gBell * (0.75 + 0.5 * id2) + gWave * sin(1.1 * c.y + 0.9 * gTime) - (kind == 1 ? 0.25 * float(lev) : 0.0);
+            float bell = gBell * (0.75 + 0.5 * id2) + gWave * sin(1.1 * row + 0.9 * gTime) - (kind == 1 ? 0.25 * float(lev) : 0.0);
             float edge = 1.0 + 0.055 * cos(n * (a - turned) + DM_TAU * 0.5);
             float x = r / edge;
             float hat = 0.55 * bell * (1.0 - x * x);
@@ -175,6 +176,9 @@ float field(vec3 w) {
             s *= SMALL;
             H = kind == 0 ? 0.25 : 0.95;
             key2 = fract(key2 * 7.13 + 0.217 * mod(k, n));
+            // The child, or anything on it, is no nearer than what is found.
+            float room = max(length(l.xz) - 1.25, l.y - H - 1.5) * s;
+            if (room > min(0.12, best)) { best = min(best, room); break; }
         }
     }
     // Back from the forest laid flat to the world: how far the logarithm lets us go.
@@ -388,7 +392,7 @@ void main() {
         float fog = exp(-0.018 * t * t * (1.0 - 0.55 * open_));
         col = mix(air * (1.0 + 0.8 * ends), c, fog);
     }
-    col += glow * (0.35 + 0.6 * bass) * (1.0 - 0.85 * open_);
+    col += glow * (0.29 + 0.49 * bass) * (1.0 - 0.85 * open_);
     col *= 1.0 - 0.15 * smoothstep(0.8, 2.0, length(uv));
     col = max(col, 0.0);
     col /= 1.0 + 0.40 * max(col.r, max(col.g, col.b));

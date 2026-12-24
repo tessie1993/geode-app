@@ -46,7 +46,8 @@ out vec4 fragColor;
 // Morph grows more generations, Warp curls them, Turbulence gives each generation an angle of its own, Twist turns the
 // cubes on their slopes. Spawn, Fractal, the layers and Life are lib_arbor_field's. Detail is the length of the walk.
 //
-// Cost: at most 84 readings of the tree, one mirror, no noise. Written from scratch.
+// Cost: at most 84 readings of the tree, one mirror, no noise. A bough is climbed only while something on it could be
+// nearer than what is found; the mirror, the avenue and the copies stop at larger cubes. Written from scratch.
 
 #define GR_TAU 6.2831853
 #define GR_LEVELS 9
@@ -57,8 +58,12 @@ out vec4 fragColor;
 vec3 gInk[GR_INKS];
 /** For each generation: cosine and sine of the elbow; cosine and sine of the quarter turn. */
 vec4 gElbow[GR_LEVELS];
-/** For each generation: how much the wave swells its cubes, and its band of the spectrum. */
-vec2 gSwell[GR_LEVELS];
+
+/**
+ * For each generation: how much the wave swells its cubes, its band of the spectrum, and the ball round a cube and all
+ * that grows on it, how high its middle and how wide.
+ */
+vec4 gSwell[GR_LEVELS];
 vec2 gCurl;
 float gGrow;
 float gStar;      // 0 standing on the ground .. 1 a tree out of every face of the seed cube
@@ -73,28 +78,36 @@ float gWide;      // how much of the sky's spiral is seen
 vec2 gRing;       // the kick's ring: how far out, how strong
 float gAvenue;
 float gClock;
+int gAsked;       // how often the trees have been asked for at this point
+float gNearest;   // the nearest found there so far
+vec3 gPoint;
+float gTrust;     // a bough this near the nearest found, as a share, is not climbed: 0.9 on the way, 1 for the slope
+float gWithin = 1.0e3;   // nothing farther than this is asked for
 float gSpeck;     // a cube smaller than this is under a pixel
 
 vec3 ink(float t) {
-    t = fract(t) * float(GR_INKS);
-    int i = int(t);
-    return mix(gInk[i % GR_INKS], gInk[(i + 1) % GR_INKS], t - float(i));
+    // Fixed reads and weights, no computed index: that is much quicker to compile.
+    vec3 x = vec3(0.0, 4.0, 8.0) - fract(t) * 12.0;
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x.x + k), 0.0), b = max(1.0 - abs(x.y + k), 0.0), c = max(1.0 - abs(x.z + k), 0.0);
+    a.x += max(-x.z - 3.0, 0.0);
+    return mat4x3(gInk[0], gInk[1], gInk[2], gInk[3]) * a + mat4x3(gInk[4], gInk[5], gInk[6], gInk[7]) * b + mat4x3(gInk[8], gInk[9], gInk[10], gInk[11]) * c;
 }
 
 mat2 turn(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 
 /**
  * The tree, its seed cube of side 1 standing on the origin. x how far; and in the hit: generation, how far across a
- * frame bar, which panel.
+ * frame bar, which panel. Whatever is no nearer than `near` is left out.
  */
-ArborHit tree(vec3 p, float grow, float px) {
-    ArborHit hit = arbHit(1.0e3);
-    float s = 1.0;
+ArborHit tree(vec3 p, float grow, float px, float near) {
+    ArborHit hit = arbHit(near);
+    // A bough well clear of the point is not climbed: the ball round it says how far.
+    float clear_ = near;
     float path = 0.0;
     // The two brothers that stand on a roof; first of all the seed, alone.
     vec4 one = vec4(p, 1.0);
-    vec4 two = one;
-    bool pair = false;
+    vec4 two = vec4(0.0, 1.0e3, 0.0, 1.0);
     // The branch not taken that comes nearest: its place, size, generation, and how near it can be.
     vec4 other = vec4(0.0);
     vec2 otherAt = vec2(0.0);
@@ -104,9 +117,9 @@ ArborHit tree(vec3 p, float grow, float px) {
         float fill = i < GR_LEVELS ? 0.5 * min(grow - float(i), 1.0) : 0.0;
         bool over = fill <= 0.0 || max(one.w, two.w) < px;
         if (!over) {
-            fill *= 0.965 + gSwell[i].x;
+            vec4 sw = gSwell[i];
+            fill *= 0.965 + sw.x;
             for (int k = 0; k < 2; k++) {
-                if (k == 1 && !pair) break;
                 vec4 c = k == 0 ? one : two;
                 vec3 at = c.xyz - vec3(0.0, fill, 0.0);
                 vec3 b = abs(at);
@@ -116,7 +129,9 @@ ArborHit tree(vec3 p, float grow, float px) {
                 // A frame of bars, and in it a block set back by gCore.
                 float d = max(m, fill * (1.0 - gBar) - mid);
                 float in_ = m + fill * gCore;
-                float e = min(d, in_) * c.w;
+                float e = min(d, in_);
+                if (m > 0.0) e = max(e, length(max(b - fill, 0.0)));
+                e *= c.w;
                 if (e < hit.d) {
                     hit.d = e;
                     hit.level = float(i);
@@ -126,23 +141,30 @@ ArborHit tree(vec3 p, float grow, float px) {
                 }
             }
             // Go on up the nearer; the farther is kept in mind.
-            if (pair) {
-                float d1 = (length(one.xyz - vec3(0.0, 1.3, 0.0)) - 2.4) * one.w;
-                float d2 = (length(two.xyz - vec3(0.0, 1.3, 0.0)) - 2.4) * two.w;
+            {
+                float d1 = (length(one.xyz - vec3(0.0, sw.z, 0.0)) - sw.w) * one.w;
+                float d2 = (length(two.xyz - vec3(0.0, sw.z, 0.0)) - sw.w) * two.w;
                 bool first = d1 < d2;
                 float far_ = max(d1, d2);
-                if (far_ < otherIn && otherIn < 1.5e3) {
+                float loose = gTrust * hit.d;
+                if (far_ > loose) clear_ = min(clear_, far_);
+                else if (far_ < otherIn && otherIn < 1.5e3) {
                     otherIn = far_;
                     other = first ? two : one;
                     otherAt = vec2(float(i), path + (first ? 1.0 : 0.0));
                 }
                 if (!first) { one = two; path += 1.0; }
-                over = min(d1, d2) > hit.d;
+                float near_ = min(d1, d2);
+                over = near_ > loose;
+                if (over) clear_ = min(clear_, near_);
             }
         }
         if (over) {
             // The end of this walk. If the branch not taken could hold something nearer, down that one, once.
-            if (otherIn >= hit.d) break;
+            if (otherIn >= gTrust * hit.d) {
+                if (otherIn < 1.0e3) clear_ = min(clear_, otherIn);
+                break;
+            }
             otherIn = 2.0e3;
             one = other;
             i = int(otherAt.x);
@@ -157,18 +179,42 @@ ArborHit tree(vec3 p, float grow, float px) {
         rr = vec2(dot(rr, vec2(el.y, -el.x)), dot(rr, el.xy));
         vec3 pl = vec3(gCurl.x * rl.x + gCurl.y * rl.y, gCurl.x * rl.y - gCurl.y * rl.x, one.z) / el.x;
         vec3 pr = vec3(gCurl.x * rr.x - gCurl.y * rr.y, gCurl.x * rr.y + gCurl.y * rr.x, one.z) / el.y;
-        s = one.w;
+        float s = one.w;
         one = vec4(el.z * pl.x + el.w * pl.z, pl.y, el.z * pl.z - el.w * pl.x, s * el.x);
         two = vec4(el.z * pr.x + el.w * pr.z, pr.y, el.z * pr.z - el.w * pr.x, s * el.y);
         path *= 2.0;
-        pair = true;
         i++;
+    }
+    if (clear_ < hit.d) {
+        hit.d = clear_;
+        if (hit.mat.w == 0.0) hit.along = -1.0;
     }
     return hit;
 }
 
 ArborHit arborMap(vec3 p) {
-    ArborHit h = arbHit(1.0e3);
+    // The field asks again for Spawn's twin, for Fractal's children and for each of Life's births. What was found before
+    // says how near this one must come to be seen at all, and how small a cube of it is under a pixel.
+    float within = gWithin;
+    float speck = gSpeck;
+    bool twin = gAsked == 1 && uSpawn > 0.0;
+    bool child = gAsked > 0 && !twin && gGrowBirthR.x > 1.0e8;
+    if (gAsked > 0 && !twin) {
+        float small = 1.0 / 3.0;
+        if (!child) {
+            small = gGrowBirthS;
+            within = min(within, gNearest) / small;
+            float ball = length(gGrowBirthR) - gGrowBirthBall;
+            if (ball > min(within, 0.25)) { ArborHit far_ = arbHit(ball); far_.along = -1.0; return far_; }
+        } else {
+            // The children live only in a skin on the tree: well outside it that skin is all there is to know.
+            if (gNearest > growFractalReach(0.2) + 0.08) { ArborHit skin = arbHit(0.0); skin.along = -1.0; return skin; }
+            within = min(within, gNearest) / small;
+        }
+        // The copies are drawn coarser, and only the first stands in its avenue.
+        speck *= 2.5 / small;
+    } else if (twin) { within = min(within, gNearest); speck *= 1.6; }
+    ArborHit h = arbHit(within);
     float seam = 1.0e3;
     // The hero, then the nearest of the avenue.
     for (int i = min(int(uLife), 0); i < 3; i++) {
@@ -176,21 +222,24 @@ ArborHit arborMap(vec3 p) {
         float grow = gGrow;
         float big = 1.0;
         float reach = 3.3;
+        float edge = 1.0e3;
         if (i == 1) {
             // After the drop: out of the nearest of the seed cube's five other faces.
             if (gStar < 0.02) continue;
             grow = 1.0 + (grow - 1.0) * gStar;
             q.y -= 0.5;
             vec3 a = abs(q);
+            // Never past the plane where the next face takes over; above the seed only the four sides meet.
+            edge = a.x > a.z ? a.x - a.z : a.z - a.x;
+            if (q.y <= 0.0) edge = min(edge, abs(a.y - max(a.x, a.z)));
+            edge = max(0.7 * edge, child ? 0.12 : 0.03);
             if (a.x > a.z && (a.x > a.y || q.y > 0.0)) q = vec3(q.y * sign(q.x), a.x, q.z);
             else if (a.z > a.y || q.y > 0.0) q = vec3(q.x, a.z, q.y * sign(q.z));
             else q = vec3(q.x, a.y, q.z);
-            // Never past the plane where the next face takes over.
-            seam = max(0.7 * (q.y - max(abs(q.x), abs(q.z))), 0.03);
             q.y += 0.5;
         }
         if (i == 2) {
-            if (gAvenue < 0.02) break;
+            if (gAvenue < 0.02 || gAsked > 0) break;
             big = 1.25;
             float z = q.z - 2.6;
             float cell = clamp(floor(z / 5.0 + 0.5), 0.0, 3.0);
@@ -200,21 +249,27 @@ ArborHit arborMap(vec3 p) {
             grow = gAvenue * 6.5;
             reach = 3.0;
         }
-        float ball = (length(q - vec3(0.0, 1.4, 0.0)) - reach) * big;
+        float ball = max(length(q - vec3(0.0, 1.4, 0.0)) - reach, length(q - vec3(0.0, gSwell[0].z, 0.0)) - gSwell[0].w) * big;
         if (ball > 0.4) {
-            if (ball < h.d) h.d = ball;
+            if (ball < h.d) { h.d = ball; h.along = -1.0; }
             continue;
         }
-        ArborHit c = tree(q, grow, gSpeck / big);
+        ArborHit c = tree(q, grow, speck / big * (i == 2 ? 3.0 : 1.0), h.d / big);
+        seam = min(seam, edge);
         c.d *= big;
         c.mat.w *= big;
         c.tip = i == 2 ? 1.0 : 0.0;
-        if (c.d < h.d) h = c;
+        // A tree that found nothing hands back the limit it was given, rounded: that must not win.
+        if (c.d < h.d && (c.mat.w > 0.0 || c.along < 0.0)) h = c;
     }
     if (seam < h.d) {
         h.d = seam;
         h.along = -1.0;
     }
+    if (gAsked > 0 && h.mat.w == 0.0 && h.along == 0.0) h.d = 1.0e6;
+    if (gAsked == 0) gNearest = h.d;
+    else if (twin) gNearest = min(gNearest, gGrowSet ? growClearEye(h.d, gPoint, 0.6) : h.d);
+    gAsked++;
     return h;
 }
 
@@ -338,12 +393,28 @@ void main() {
         float q = quarter + 0.12 * sin(0.42 * bars - 0.5 * f);
         gElbow[i] = vec4(cos(e), sin(e), cos(q), sin(q));
         float away = f - front;
-        gSwell[i] = vec2(0.13 * exp(-0.7 * away * away) * hit_, min(sndSpectrum(0.05 + 0.10 * f), 1.0));
+        gSwell[i] = vec4(0.13 * exp(-0.7 * away * away) * hit_, min(sndSpectrum(0.05 + 0.10 * f), 1.0), 0.0, 0.0);
         // Every generation is a band: where its band is quiet its cubes draw in.
         gSwell[i].x -= 0.16 * pulse * (1.0 - smoothstep(0.05, 0.75, gSwell[i].y));
     }
     float detail = uSteps < 80.0 ? 2.0 : uSteps < 104.0 ? 1.0 : 0.0;
     gGrow = clamp(mix(4.0, 11.5, k4) + 2.0 * uMorph - 0.5 * detail, 3.0, float(GR_LEVELS));
+    // From the last twigs down: the ball round a cube holds the two balls on its roof.
+    vec2 up = vec2(0.5, 0.0);
+    for (int i = GR_LEVELS - 1; i >= 0; i--) {
+        float fill = 0.5 * clamp(gGrow - float(i), 0.0, 1.0);
+        float side = 2.0 * fill * (0.965 + max(gSwell[i].x, 0.0));
+        vec2 el = gElbow[i].xy;
+        // The middles of the two balls above, each up its own slope, tipped by the curl.
+        vec2 l = vec2(el.x * el.x - 0.5, 1.0 + el.x * el.y) - 0.5 * el.x * el + el.x * up.x * vec2(-gCurl.y * el.x - gCurl.x * el.y, gCurl.x * el.x - gCurl.y * el.y);
+        vec2 r = vec2(el.x * el.x - 0.5, 1.0 + el.x * el.y) + 0.5 * el.y * vec2(el.y, -el.x) + el.y * up.x * vec2(gCurl.x * el.x + gCurl.y * el.y, gCurl.x * el.y - gCurl.y * el.x);
+        float top = up.y > 0.0 ? max(side, max(l.y + el.x * up.y, r.y + el.y * up.y)) : side;
+        float mid = 0.5 * top;
+        float wide = length(vec3(0.5 * side, 0.5 * side, max(mid, side - mid)));
+        if (up.y > 0.0) wide = max(wide, max(length(l - vec2(0.0, mid)) + el.x * up.y, length(r - vec2(0.0, mid)) + el.y * up.y));
+        up = vec2(mid, wide);
+        gSwell[i].zw = up;
+    }
     gStar = max(smoothstep(0.05, 1.0, drop), smoothstep(0.55, 1.0, k4));
     gCore = mix(0.05, 0.42, smoothstep(0.0, 1.0, 0.25 + 0.2 * sin(0.8 * bars) + 0.75 * drop + 0.35 * wind_)) * min(2.0 * k1, 1.0) + 0.5 * max(k1 - 0.5, 0.0) + 0.015;
     gBar = k1 < 0.5 ? mix(0.46, 0.20, 2.0 * k1) : mix(0.20, 0.07, 2.0 * k1 - 1.0);
@@ -395,8 +466,12 @@ void main() {
     for (int i = 0; i < GR_STEPS + 4; i++) {
         vec3 kk = tap == 0 ? vec3(1.0, -1.0, -1.0) : tap == 1 ? vec3(-1.0, -1.0, 1.0) : tap == 2 ? vec3(-1.0, 1.0, -1.0) : vec3(1.0);
         float eps = max(0.6 * pixel * (t + far0), 0.0006);
-        gSpeck = 1.3 * pixel * (t + far0);
-        h = arborField(tap < 0 ? ro + rd * t : at + kk * eps);
+        gSpeck = (uSpawn > 0.0 || uFractal > 0.0 || uLife > 0.0 ? 2.0 : 1.0) * (wet ? 3.5 : 1.3) * pixel * (t + far0);
+        gPoint = tap < 0 ? ro + rd * t : at + kk * eps;
+        gAsked = 0;
+        gTrust = tap < 0 ? 0.9 : 1.0;
+        gGrowBirthR = vec3(1.0e9);
+        h = arborField(gPoint);
         if (tap >= 0) {
             nor += kk * h.d;
             tap++;
@@ -408,11 +483,12 @@ void main() {
             got = h;
             at = ro + rd * t;
             tap = 0;
+            gWithin = h.d + 6.0 * max(0.6 * pixel * (t + far0), 0.0006);
             continue;
         }
         used += 1.0;
         if (used > n) break;
-        float d = h.d * 0.86;
+        float d = h.d * 0.96;
         if (h.along >= 0.0) glow += exp(-16.0 * h.d) * min(d, 0.12) * (h.level > 5.5 ? 1.0 : 0.35);
         t += d;
         if (!wet && rd.y < 0.0) {
@@ -449,7 +525,7 @@ void main() {
         float band = gSwell[int(lv)].y;
         vec3 key = normalize(vec3(-0.5, 0.75, -0.55));
         float dif = clamp(dot(nor, key) * 0.6 + 0.4, 0.0, 1.0);
-        float occ = clamp(1.15 - used / n, 0.25, 1.0);
+        float occ = clamp(1.15 - 1.3 * used / n, 0.25, 1.0);
         vec3 base;
         if (got.along > 0.5) {
             // The bars: metal, bright along their middle.

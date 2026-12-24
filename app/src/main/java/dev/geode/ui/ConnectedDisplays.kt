@@ -176,7 +176,6 @@ fun SecondScreenCanvas(
         var ours = false
         var shown = false
         var stopping = false
-        var previousKeepScreenOn = view.keepScreenOn
         var retryAtStart: DefaultLifecycleObserver? = null
         val presentation = Presentation(context, display)
         presentation.setOnDismissListener {
@@ -215,8 +214,6 @@ fun SecondScreenCanvas(
             presentation.show()
             shown = true
             view.moveToPresentation(presentation)
-            previousKeepScreenOn = view.keepScreenOn
-            view.keepScreenOn = true
             ConnectedDisplays.presenting = true
         }.onFailure {
             ours = true
@@ -231,7 +228,6 @@ fun SecondScreenCanvas(
             lifecycle.removeObserver(stops)
             retryAtStart?.let(lifecycle::removeObserver)
             view.restoreToActivity()
-            view.keepScreenOn = previousKeepScreenOn
             ConnectedDisplays.presenting = false
             if (shown) runCatching { presentation.dismiss() }
         }

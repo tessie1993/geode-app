@@ -109,6 +109,11 @@ class CastService : Service() {
     private fun endIfTrialOver() {
         if (!stopAtSongEnd) return
         stopAtSongEnd = false
+        // Bought while that song played: nothing has ended, and the minute checks go on.
+        if (ProSnapshot.gate(this).allows(ProFeature.CAST)) {
+            handler.postDelayed(recheckPro, PRO_RECHECK_MS)
+            return
+        }
         if (forTv) {
             Toast.makeText(this, R.string.cast_trial_ended, Toast.LENGTH_LONG).show()
             CastController.get(this).onTrialEnded()

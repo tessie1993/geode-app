@@ -74,9 +74,9 @@ vec2 gW;                   // place on the wall: log radius and angle
 float gMapA;
 float gSide;               // +1 the basin of infinity, -1 that of zero, 0 the ring and all its copies
 float gFar;                // distance to the shore
-float gPot;                // the level: counted in rounds of the map
-float gArg;
-vec2 gRound;               // the potential within one round, and how far through the round
+vec2 gZ;                   // where the map had taken it when it was caught, and after how many rounds
+float gTurns;
+float gMid;                // 1 in mid canyon
 float gOnCore;
 float gWave;
 
@@ -100,35 +100,41 @@ vec2 ftStep(vec2 z, float a, vec2 turn) {
     return cmul(turn, cmul(cmul(z, z), cdiv(z - vec2(a, 0.0), vec2(1.0, 0.0) - a * z)));
 }
 
-/** Distance to the shore from w = log z, negative side left at 0. */
+/** Distance to the shore from w = log z. What else is to be told of the place, ftTell() finds from where the point got to. */
 float ftShore(vec2 w, float a, int most) {
-    float turn_;
+    float turn_, bb = 1.0 - a * a;
     vec2 turn = ftTurn(a, turn_);
     vec2 z = exp(w.x) * vec2(cos(w.y), sin(w.y));
-    float dz = exp(w.x);           // |dz/dw|
-    gSide = 0.0; gPot = 0.0; gArg = 0.0;
+    float m = dot(z, z), dz = sqrt(m);           // |dz/dw|
+    gSide = 0.0;
     for (int i = min(int(uLife), 0); i < most; i++) {
-        float m = dot(z, z);
+        // The step and its derivative, z / q^2 (2 s q + (1 - a^2) z), for one division.
+        vec2 q = vec2(1.0 - a * z.x, -a * z.y), s = vec2(z.x - a, z.y);
+        float over = 1.0 / max(dot(q, q), 1e-12);
+        vec2 l = 2.0 * cmul(s, q) + bb * z;
+        dz *= sqrt(m * dot(l, l)) * over;
+        z = cmul(turn, cmul(cmul(z, z), vec2(s.x * q.x + s.y * q.y, s.y * q.x - s.x * q.y))) * over;
+        m = dot(z, z);
         if (m > 4e4 || m < 1.0 / 4e4) {
             float r = sqrt(m);
             // Seen from zero, 1/z does what z does seen from infinity.
-            float g = log(m > 1.0 ? r / a : 1.0 / (r * a));
             gSide = m > 1.0 ? 1.0 : -1.0;
-            gPot = float(i) - log2(max(g, 1e-3));
-            float g0 = log(200.0 / a);
-            gRound = vec2(g / g0, clamp(2.0 - g / g0, 0.0, 1.0));
-            // The angle that exactly doubles with every round, so that the lines of one level run on into the next.
-            gArg = gSide * (atan(z.y, z.x) + FT_TAU * turn_) + 0.5 * FT_TAU;
-            return g * r / max(dz, 1e-9);
+            gZ = z; gTurns = float(i + 1);
+            return log(m > 1.0 ? r / a : 1.0 / (r * a)) * r / max(dz, 1e-9);
         }
-        vec2 q = vec2(1.0, 0.0) - a * z, s = z - vec2(a, 0.0);
-        vec2 l = 2.0 * vec2(z.x, -z.y) / m + vec2(s.x, -s.y) / max(dot(s, s), 1e-9) + a * vec2(q.x, -q.y) / max(dot(q, q), 1e-9);
-        z = cmul(turn, cmul(cmul(z, z), cdiv(s, q)));
-        dz *= length(z) * length(l);
         // So near a shore that no step can tell.
         if (m < 25.0 && m > 0.04 && dz * gPix > 40.0) return 0.0;
     }
     return 0.0;
+}
+/** The level, counted in rounds of the map; the angle; the potential within one round, and how far through the round. */
+void ftTell(vec2 z, float a, float side, float turns, out float pot, out float arg, out vec2 round_) {
+    float r = length(z), g = log(side > 0.0 ? r / a : 1.0 / (r * a)), g0 = log(200.0 / a), turn_;
+    ftTurn(a, turn_);
+    pot = turns - log2(max(g, 1e-3));
+    round_ = vec2(g / g0, clamp(2.0 - g / g0, 0.0, 1.0));
+    // The angle that exactly doubles with every round, so that the lines of one level run on into the next.
+    arg = side * (atan(z.y, z.x) + FT_TAU * turn_) + 0.5 * FT_TAU;
 }
 
 vec2 ftAxis(float s) { return gSway * vec2(sin(0.62 * s), cos(0.47 * s + 1.0)); }
@@ -150,13 +156,14 @@ float ftMap(vec3 p) {
     gWave = gWaveK * exp(-3.0 * ring * ring);
     float best = 0.0;
     vec4 k0 = vec4(0.0), k1 = vec4(0.0);
-    vec2 k4 = vec2(1.0);
+    vec3 k4 = vec3(0.0);
+    float lean = 0.56 / (1.0 + 0.5 * abs(gTwist)), soft = 0.073 * gBore;
     for (int i = 0; i < 3; i++) {
         if (i > 0) {
             float way = (i == 1 ? to : then) * FT_TAU / 6.0;
             vec2 next = apart * vec2(cos(way), sin(way));
             if (0.5 * apart - dot(c0, next) / apart > 0.32 * gBore) break;
-            k0 = vec4(gW, gMapA, gSide); k1 = vec4(gFar, gPot, gArg, gOnCore); k4 = gRound;
+            k0 = vec4(gW, gMapA, gSide); k1 = vec4(gFar, gZ, gOnCore); k4 = vec3(gTurns, gMid, 0.0);
             c = c0 - next; mid0 = m0 + next;
         }
         float own = fract(0.618034 * floor(mid0.x / (0.5 * apart) + 0.5) + 0.35 * floor(mid0.y / (0.5 * per.y) + 0.5));
@@ -175,25 +182,28 @@ float ftMap(vec3 p) {
         float th = an + gTwist * s + FT_TAU * (FT_GOLD * cell + own) + gShake * sin(3.0 * along + gClock.y);
         gMapA = clamp(gA + 0.7 * sin(2.4 * cell + 1.0) * clamp(gA - 3.1, 0.0, 1.0), 3.0, gWidest);
         gW = vec2(x * odd, th);
-        gSide = 0.0; gFar = 0.0;
+        gSide = 0.0; gFar = 0.0; gMid = 0.0;
         float d;
         // Far from the wall there is no need to know it.
         if (d0 > gDeep * 0.5 + 0.35) d = (d0 - 0.2) * 0.8;
+        // Nor that of a neighbour that does not come through to here even where it is deepest.
+        else if (i > 0 && (d0 + (gDeep + 0.13) * rad) * lean < best - soft) d = -1e3;
         else {
-            gFar = ftShore(gW, gMapA, 15);
+            // Above the land a rough shore will do: one that is not found makes the way shorter, never too long.
+            gFar = ftShore(gW, gMapA, d0 > 0.05 ? 6 : 14);
             // In mid canyon the walls of two neighbours meet: the floor is even there.
             float mid = smoothstep(1.75, 2.06, abs(x));
-            gRound.x *= 1.0 - mid;
+            gMid = mid;
             float h = gDeep * (1.0 - exp(-gFar / gCoast) * (1.0 - mid));
             // The land is a dish: highest along the shores, so that these are the rims of every mouth.
             float land = -0.13 * cos(min(abs(x), 1.2) * 1.3);
-            d = (d0 + h * rad - land * rad * exp(-6.0 * gFar) - 0.10 * gWave) * 0.46 / (1.0 + 0.5 * abs(gTwist));
+            d = (d0 + h * rad - land * rad * exp(-6.0 * gFar) - 0.10 * gWave) * lean;
         }
         if (i == 0) best = d;
         else {
             // Two tunnels run into one another with a rolled lip.
-            float soft = 0.06 * gBore, m = max(soft - abs(best - d), 0.0) / soft;
-            if (d < best) { gW = k0.xy; gMapA = k0.z; gSide = k0.w; gFar = k1.x; gPot = k1.y; gArg = k1.z; gOnCore = k1.w; gRound = k4; }
+            float m = max(soft - abs(best - d), 0.0) / soft;
+            if (d < best) { gW = k0.xy; gMapA = k0.z; gSide = k0.w; gFar = k1.x; gZ = k1.yz; gOnCore = k1.w; gTurns = k4.x; gMid = k4.y; }
             best = max(best, d) + 0.25 * soft * m * m;
         }
     }
@@ -288,28 +298,31 @@ void main() {
     float t = 0.05;
     bool hit = false;
     int tap = 0;
-    float used = 0.0;
+    float used = 0.0, was = 0.0, over = 0.0;
     vec3 n = vec3(0.0);
-    vec2 w = vec2(0.0), round_ = vec2(1.0);
-    float a = 4.0, side = 0.0, far_ = 0.0, pot = 0.0, arg = 0.0, core = 0.0, crest = 0.0;
+    vec2 w = vec2(0.0), at = vec2(1.0), round_ = vec2(1.0);
+    float a = 4.0, side = 0.0, far_ = 0.0, pot = 0.0, arg = 0.0, turns = 0.0, mid = 0.0, core = 0.0, crest = 0.0;
     int most = int(clamp(uSteps * 0.75, 36.0, float(FT_STEPS)));
     for (int i = min(int(uLife), 0); i < FT_STEPS + 4; i++) {
         vec3 o = vec3(0.0);
-        if (hit) o = 0.5773 * (2.0 * vec3(float(((tap + 3) >> 1) & 1), float((tap >> 1) & 1), float(tap & 1)) - 1.0);
+        if (hit) o = vec3(float(tap == 0), float(tap == 1), float(tap == 2));
         gPix = px * t;
         float d = ftMap(ro + rd * t + o * max(0.9 * px * t, 0.0004));
         if (hit) {
-            n += o * d;
-            if (++tap == 4) break;
+            n += o * (d - was);
+            if (++tap == 3) break;
             continue;
         }
-        used = float(i);
-        if (d < 0.6 * px * t || i == most) {
-            hit = true;
-            w = gW; round_ = gRound; a = gMapA; side = gSide; far_ = gFar; pot = gPot; arg = gArg; core = gOnCore; crest = gWave;
+        // A step is longer than the way that is known to be free, and taken back when the next one reaches less far back.
+        if (over > 0.0 && d + was < over) { t += was - over; over = 0.0; was = 0.0; continue; }
+        used += 1.0;
+        if (d < (0.7 + 0.025 * used) * px * t || i == most) {
+            hit = true; was = d;
+            w = gW; at = gZ; turns = gTurns; mid = gMid; a = gMapA; side = gSide; far_ = gFar; core = gOnCore; crest = gWave;
             continue;
         }
-        t += d;
+        over = 1.25 * d; was = d;
+        t += over;
         if (t > 24.0) break;
     }
     vec3 beyond = ftSky(rd) + mix(ink(0.03), vec3(1.0, 0.85, 0.7), 0.10 * (1.0 - open)) * mix(0.65, 0.25, open);
@@ -339,6 +352,8 @@ void main() {
             c = mix(c, ink(0.36 + 0.045 * id) * (0.05 + 0.45 * lit + 0.5 * run * run * run + 1.4 * note), bank_ * seen * 0.9);
             c += ink(0.55) * (1.0 - bank_) * seen * (0.08 + 0.7 * hat) * smoothstep(0.35, 0.1, fw_);
         } else {
+            ftTell(at, a, side, turns, pot, arg, round_);
+            round_.x *= 1.0 - mid;
             float hue = side > 0.0 ? 0.93 : 0.06;
             // The lines down which everything falls, each forking in two.
             float vis = smoothstep(0.14, 0.03, foot / max(far_, 1e-4)) * smoothstep(0.02, 0.2, round_.x);

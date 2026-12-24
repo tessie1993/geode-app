@@ -48,7 +48,7 @@ out vec4 fragColor;
 // Written from scratch from the published mathematics of sphere packings; no code was taken from any published shader.
 
 #define OL_TAU 6.2831853
-#define OL_STEPS 88
+#define OL_STEPS 64
 #define OL_INKS 12
 
 vec3 gInk[OL_INKS];
@@ -70,6 +70,7 @@ float gLevel;     // how many mirrors deep, smooth
 float gKind;      // which of the two stackings a ball belongs to; 2 a pearl of the strings
 float gLace;      // 0 a ball, 1 the wall of a room
 float gScale;
+float gSpare;     // how much further than told it is at least, where only the reach of a ball was looked at
 float gWave;
 vec3 gQ;
 float gNote;
@@ -111,11 +112,15 @@ float olBall(vec3 q, float r, float turn, float hue) {
     for (int i = 0; i < 4; i++) {
         q = olTurn(q, turn);
         float l = length(q), d = l - r;
-        if (d < best) { best = d; gQ = q / max(l, 1e-5); gScale = r; gKind = mod(hue + float(i), 2.0); gLevel = float(i); }
+        if (d < best) { best = d; gSpare = 0.0; gQ = q / max(l, 1e-5); gScale = r; gKind = mod(hue + float(i), 2.0); gLevel = float(i); }
+        // Far enough from all that grows on it, that need not be known.
+        float reach = l - 1.95 * r;
+        if (reach > best) break;
+        if (reach > max(0.3 * r, 3.0 * gPix)) { best = reach; gSpare = 0.95 * r; break; }
         // The next ones grow out of it, unless they would be too small to see.
         float g = clamp(gDeep - float(i), 0.0, 1.0);
-        float next = r * 0.36 * g * smoothstep(2.0, 4.5, r * 0.36 * g / gPix);
-        if (next <= 0.0) break;
+        float next = r * 0.36 * g * smoothstep(2.5, 5.0, r * 0.36 * g / gPix);
+        if (next < gPix) break;
         q = olWays(q) - 0.70710678 * vec3(1.0, 1.0, 0.0) * (r + 0.85 * next);
         r = next;
         turn = -1.4 * turn;
@@ -127,51 +132,67 @@ float olMap(vec3 p) {
     vec3 e = p - gEye;
     float r = length(e);
     float an = gTwist * e.x;
-    float cs = cos(an), sn = sin(an);
+    an *= 0.5;
+    float cs = (1.0 - an * an) / (1.0 + an * an), sn = 2.0 * an / (1.0 + an * an);
     float ring = r - gWaveAt;
     gWave = gWaveK * olBump(ring);
     p.yz = gEye.yz + mat2(cs, sn, -sn, cs) * e.yz;
-    p += gShake * sin(3.0 * p.yzx + gClock.yzx);
-    float soft = 0.95 / (1.0 + 0.6 * abs(gTwist) * min(r, 4.0) + 2.0 * gShake);
+    if (gShake > 0.0001) p += gShake * sin(3.0 * p.yzx + gClock.yzx);
+    float soft = 1.0 / (1.0 + 0.6 * abs(gTwist) * min(r, 4.0) + 2.0 * gShake);
     // The drop comes in from afar: beyond gFront the balls have gone and the rooms stand.
     float w = smoothstep(-0.7, 0.3, r - gFront);
 
     float best = 1e3;
-    gLace = 0.0; gLevel = 0.0; gKind = 0.0; gScale = 1.0; gQ = p; gNote = 0.0; gLamp = 0.0;
+    gLace = 0.0; gLevel = 0.0; gKind = 0.0; gScale = 1.0; gQ = p; gNote = 0.0; gLamp = 0.0; gSpare = 0.0;
     vec3 c = 2.0 * gH;
     if (w < 0.98) {
-        // The two stackings and the holes between them: a ball for each, the nearest by its reach.
-        // The nearest ball of each of six kinds, and of the two big kinds the next one too: what grows on those reaches
-        // over into its neighbour's cell. With all that grows on it a ball is 1.95 times as large.
-        // One is looked at closely only if it can be nearer than all before it.
+        // The two stackings and the holes between them: the nearest ball of each of six kinds, and of the two big kinds
+        // the next one too: what grows on those reaches over into its neighbour's cell. First only how near each could be:
+        // with all that grows on it a ball is 1.95 times as large. Then the nearest, and more only if they can be nearer still.
+        vec3 u0 = p - c * floor(p / c + 0.5), s0 = step(0.0, u0) * 2.0 - 1.0, u1 = u0 - gH * s0, f = abs(u0), g = gH - f;
+        float z4 = p.z - 0.5 * gH.z;
+        z4 -= gH.z * floor(z4 / gH.z + 0.5);
+        vec3 n1 = f.x * c.x <= min(f.y * c.y, f.z * c.z) ? vec3(1.0, 0.0, 0.0) : (f.y * c.y <= f.z * c.z ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0));
+        vec3 n0 = g.x * c.x <= min(g.y * c.y, g.z * c.z) ? vec3(1.0, 0.0, 0.0) : (g.y * c.y <= g.z * c.z ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0));
+        vec3 u6 = u0 - n0 * c * s0, u7 = u1 + n1 * c * s0;
+        vec3 u2 = vec3(u1.xy, u0.z), u3 = vec3(u0.xy, u1.z), u4 = vec3(u1.x, u0.y, z4), u5 = vec3(u0.x, u1.y, z4);
+        float grown = 1.95 * (1.0 + 0.16 * gWaveK);
+        vec4 big = sqrt(vec4(dot(u0, u0), dot(u1, u1), dot(u6, u6), dot(u7, u7))) - grown * gRho * vec4(gRa, gRb, gRa, gRb);
+        vec4 small = sqrt(vec4(dot(u2, u2), dot(u3, u3), dot(u4, u4), dot(u5, u5))) - grown * gFill.xxyy;
         float own = 0.0;
         for (int j = min(int(uLife), 0); j < 8; j++) {
-            int i = j < 6 ? j : j - 6;
-            vec3 o = i == 0 ? vec3(0.0) : (i == 1 ? gH : (i == 2 ? vec3(gH.xy, 0.0) : (i == 3 ? vec3(0.0, 0.0, gH.z) : (i == 4 ? vec3(gH.x, 0.0, 0.5 * gH.z) : vec3(0.0, gH.y, 0.5 * gH.z)))));
-            vec3 per = i < 4 ? c : vec3(c.xy, gH.z);
-            vec3 u = p - o;
-            u -= per * floor(u / per + 0.5);
-            if (j > 5) {
-                vec3 way = per * (per - 2.0 * abs(u));
-                vec3 one = way.x <= min(way.y, way.z) ? vec3(1.0, 0.0, 0.0) : (way.y <= way.z ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0));
-                u -= one * per * (step(0.0, u) * 2.0 - 1.0);
+            float mb = min(min(big.x, big.y), min(big.z, big.w)), ms = min(min(small.x, small.y), min(small.z, small.w)), m0 = min(mb, ms);
+            if (m0 >= best) break;
+            if (m0 > max(0.02, 3.0 * gPix)) { best = m0; gSpare = 0.2; break; }
+            vec3 u;
+            float full;
+            bool of = mb <= ms;
+            if (of) {
+                bvec4 is = lessThanEqual(big, vec4(mb));
+                u = is.x ? u0 : (is.y ? u1 : (is.z ? u6 : u7));
+                full = gRho * (is.x || (is.z && !is.y) ? gRa : gRb);
+                big = mix(big, vec4(1e3), is);
+            } else {
+                bvec4 is = lessThanEqual(small, vec4(ms));
+                u = is.x ? u2 : (is.y ? u3 : (is.z ? u4 : u5));
+                full = is.x || is.y ? gFill.x : gFill.y;
+                small = mix(small, vec4(1e3), is);
             }
-            float full = i == 0 ? gRa * gRho : (i == 1 ? gRb * gRho : (i < 4 ? gFill.x : gFill.y));
             // One that the eye comes too near to draws itself in.
             float off = length(p - u - gEye);
             full *= (1.0 + 0.16 * gWaveK * olBump(off - gWaveAt)) * (1.0 - smoothstep(-1.2, -0.2, off - gFront));
             full = min(full, 0.5 * max(off - 0.08, 0.0));
             float d = length(u) - 1.95 * full;
             if (d > best) continue;
-            if (d > 0.05) { best = d; continue; }
+            if (d > max(0.02, 3.0 * gPix)) { best = d; gSpare = 0.95 * full; continue; }
             if (full < 0.004) continue;
             vec3 m = p - u;
             m.x = mod(m.x + gAlong + 0.01, 8.0);
             float mine = sin(dot(m, vec3(2.3, 5.1, 7.7)));
-            vec3 q0 = gQ; vec4 k0 = vec4(gScale, gKind, gLevel, own);
-            d = olBall(u, full, gRoll + 3.0 * mine, i < 2 ? 0.0 : 1.0);
+            vec3 q0 = gQ; vec4 k0 = vec4(gScale, gKind, gLevel, own); float s0 = gSpare;
+            d = olBall(u, full, gRoll + 3.0 * mine, of ? 0.0 : 1.0);
             own = mine;
-            if (d < best) best = d; else { gQ = q0; gScale = k0.x; gKind = k0.y; gLevel = k0.z; own = k0.w; }
+            if (d < best) best = d; else { gQ = q0; gScale = k0.x; gKind = k0.y; gLevel = k0.z; own = k0.w; gSpare = s0; }
         }
         gNote = mod(floor(6.0 + 5.9 * own) * 7.0 + 5.0 * gLevel, 12.0);
     }
@@ -191,13 +212,14 @@ float olMap(vec3 p) {
         float room = min(dot(q, q), dot(q - gH, q - gH));
         gTint = dot(q, q) < dot(q - gH, q - gH) ? 0.0 : 1.0;
         gLamp = w * exp(-22.0 * room) * smoothstep(0.55, 0.95, r);
-        if (d < best) { best = d; gLace = 1.0; gLevel = a - gRa < b - gRb ? 0.0 : 1.0; gScale = gRa; gQ = a - gRa < b - gRb ? p / max(a, 1e-4) : (p - gH) / max(b, 1e-4); gNote = mod(5.0 * (cell.x + 3.0 * cell.y + 2.0 * cell.z) + 7.0 * gLevel, 12.0); }
+        if (d < best) { best = d; gSpare = 0.0; gLace = 1.0; gLevel = a - gRa < b - gRb ? 0.0 : 1.0; gScale = gRa; gQ = a - gRa < b - gRb ? p / max(a, 1e-4) : (p - gH) / max(b, 1e-4); gNote = mod(5.0 * (cell.x + 3.0 * cell.y + 2.0 * cell.z) + 7.0 * gLevel, 12.0); }
     }
     best *= soft;
     // Two strings of pearls wind round the way ahead; in the drop two wider ones the other way, and a fine one close by.
     float bead = 1e3, off = length(e.yz), x = e.x + gEye.x + gAlong, beadR = 0.0, beadN = 0.0;
     vec3 beadQ = vec3(0.0);
-    for (int i = 0; i < (gMore > 0.01 ? 6 : 2); i++) {
+    int beads = gMore > 0.01 ? 6 : ((abs(off - gString) - 0.075) * 0.8 > best ? 0 : 2);
+    for (int i = 0; i < beads; i++) {
         int row = i >> 1;
         vec3 how = row == 0 ? vec3(gString, 0.375, 1.0) : (row == 1 ? vec3(0.27, -0.25, 1.25 * gMore) : vec3(0.085, 0.5, 0.40 * gMore));
         // A string too far off to matter is passed over.
@@ -212,7 +234,7 @@ float olMap(vec3 p) {
         float d = length(v) - size;
         if (d < bead) { bead = d; beadR = size; beadQ = v / max(length(v), 1e-4); beadN = mod(k * 7.0 + 3.0 * side + 4.0 * float(row) + 12.0, 12.0); }
     }
-    if (bead * 0.8 < best) { best = bead * 0.8; gLace = 0.0; gKind = 2.0; gLevel = 0.0; gNote = beadN; gQ = beadQ; gScale = beadR; }
+    if (bead * 0.8 < best) { best = bead * 0.8; gSpare = 0.0; gLace = 0.0; gKind = 2.0; gLevel = 0.0; gNote = beadN; gQ = beadQ; gScale = beadR; }
     return best;
 }
 
@@ -240,8 +262,8 @@ vec2 olSkin(vec3 q, float fine, float many) {
         if (d < 0.0) break;
         // Seven in one: one in the middle, six round it.
         if (d < 0.6667) {
-            float a = floor(atan(v.y, v.x) / (OL_TAU / 6.0) + 0.5) * OL_TAU / 6.0;
-            v -= 0.6667 * vec2(cos(a), sin(a));
+            v = abs(v);
+            v -= 0.6667 * (v.y > 0.57735027 * v.x ? vec2(0.5, 0.8660254) : vec2(1.0, 0.0));
         }
         v *= 3.3; fine *= 3.3;
     }
@@ -329,30 +351,32 @@ void main() {
     vec3 key = normalize(0.7 * up - 0.5 * rt - 0.35 * fw);
 
     vec3 light = mix(ink(0.55), vec3(1.0, 0.92, 0.80), 0.6);     // the one accent beside the pair of colours
-    float t = 0.05, t2 = 0.02;
-    bool hit = false, seen = false;
+    float t = 0.05, t2 = 0.02, seen = 0.0;
+    bool hit = false;
     int tap = 0, echo = 0;
-    float used = 0.0;
+    float used = 0.0, was = 0.0, over = 0.0;
     vec3 n = vec3(0.0), q = vec3(0.0), at0 = vec3(0.0), look = rd;
     float level = 0.0, kind = 0.0, laced = 0.0, scale = 1.0, crest = 0.0;
     float kind2 = 0.0, tuned = 0.0;
-    vec3 glow = vec3(0.0);
-    int most = int(clamp(uSteps, 44.0, float(OL_STEPS)));
+    vec3 glow = vec3(0.0);     // x the swell, y and z the lamps of either stacking's rooms
+    int most = int(clamp(0.65 * uSteps, 40.0, float(OL_STEPS)));
     for (int i = min(int(uLife), 0); i < OL_STEPS + 24; i++) {
-        // One loop: first the ray, then four taps for the normal, then the reflection.
+        // One loop: first the ray, then three taps for the normal, then the reflection.
         vec3 o = vec3(0.0);
-        if (hit) o = 0.5773 * (2.0 * vec3(float(((tap + 3) >> 1) & 1), float((tap >> 1) & 1), float(tap & 1)) - 1.0);
-        gPix = tap == 4 ? px * (t + 3.0 * t2) : px * t;
-        float d = olMap(tap == 4 ? at0 + look * t2 : ro + rd * t + o * max(0.8 * px * t, 0.0002));
-        if (tap == 4) {
-            if (d < 0.004) { seen = true; kind2 = gKind; break; }
+        if (hit) o = vec3(float(tap == 0), float(tap == 1), float(tap == 2));
+        gPix = tap == 3 ? px * (t + 3.0 * t2) : px * t;
+        float d = olMap(tap == 3 ? at0 + look * t2 : ro + rd * t + o * max(0.8 * px * t, 0.0002));
+        if (tap == 3) {
+            // A few steps do: how far the last one still had to go says how surely something is met there.
+            kind2 = gKind;
+            seen = (1.0 - smoothstep(0.02, 0.5, (d + gSpare) / t2)) * (1.0 - smoothstep(0.4, 0.8, t2));
             t2 += d;
-            if (++echo > 8 || t2 > 0.8) break;
+            if (++echo > 3 || d < 0.004 || t2 > 0.8) break;
             continue;
         }
         if (hit) {
-            n += o * d;
-            if (++tap == 4) {
+            n += o * (d - was);
+            if (++tap == 3) {
                 if (laced > 0.5) break;
                 n = normalize(n + 1e-9);
                 look = reflect(rd, n);
@@ -360,20 +384,25 @@ void main() {
             }
             continue;
         }
-        used = float(i);
+        // A step is longer than the way that is known to be free, and taken back when the next ball reaches less far back.
+        if (over > 0.0 && d + was < over) { t += was - over; over = 0.0; was = 0.0; continue; }
+        used += 1.0;
         float far_ = exp(-0.5 * t);
-        glow += (ink(0.52) * gWave * 0.15 + mix(mix(ink(0.52), ink(0.02), gTint), light, 0.12) * gLamp * 7.0 * far_) * min(d, 0.1);
+        glow += vec3(gWave * 0.15, vec2(1.0 - gTint, gTint) * gLamp * 7.0 * far_) * min(d, 0.1);
         if (i == most && d > 6.0 * px * t) break;
-        if (d < 0.6 * px * t || i == most) {
-            hit = true;
+        if (d < (0.7 + 0.025 * used) * px * t || i == most) {
+            hit = true; was = d;
             level = gLevel; kind = gKind; laced = gLace; scale = gScale; crest = gWave; q = gQ; tuned = gNote;
             continue;
         }
-        t += d;
+        over = 1.35 * d; was = d;
+        t += over;
         if (t > 6.5) break;
     }
     // Through the last door there is light too, in the scene's own colours.
-    vec3 beyond = olSky(rd) + drop * mix(ink(0.52), ink(0.02), 0.5 + 0.5 * sin(5.0 * rd.y + 3.0 * rd.z)) * 0.55;
+    vec3 inkA = ink(0.02), inkB = ink(0.52);
+    glow = inkB * glow.x + mix(inkB, light, 0.12) * glow.y + mix(inkA, light, 0.12) * glow.z;
+    vec3 beyond = olSky(rd) + drop * mix(inkB, inkA, 0.5 + 0.5 * sin(5.0 * rd.y + 3.0 * rd.z)) * 0.55;
     vec3 col = beyond;
     if (hit) {
         n = normalize(n + 1e-9);
@@ -388,14 +417,14 @@ void main() {
         float shade = 0.02 * min(level, 4.0);
         vec3 one = ink(0.02 + shade), two = ink(0.52 + shade);
         vec3 c;
+        float fine = px * t / max(scale, 1e-4);
+        // The stacking stands an eighth of a turn round to the skin's own axes: turned so, a circle frames every door.
+        if (laced > 0.5) q.xy = 0.70710678 * vec2(q.x + q.y, q.y - q.x);
+        vec2 skinned = olSkin(q, fine, k1);
         if (laced > 0.5) {
             // Every dent of the wall is the inside of a ball, and wears its skin.
-            float fine = px * t / max(scale, 1e-4);
             float whole = smoothstep(0.30, 0.08, fine);
             float s1 = level;
-            // The stacking stands an eighth of a turn round to the skin's own axes: turned so, a circle frames every door.
-            q.xy = 0.70710678 * vec2(q.x + q.y, q.y - q.x);
-            vec2 skinned = olSkin(q, fine, k1);
             float pit = 1.0 - 0.6 * skinned.x;
             vec3 stone = mix(mix(one, two, s1), mix(two, one, s1), 0.85 * skinned.x);
             c = stone * (0.03 + 0.75 * lit + 0.22 * wrap * wrap) * (0.35 + 0.75 * pit);
@@ -408,20 +437,19 @@ void main() {
             c += light * fr * 0.10;
         } else {
             if (kind > 0.5 && !pearl) { vec3 h = one; one = two; two = h; }
-            if (pearl) { one = light * 0.8; two = ink(0.02); }
-            vec2 skinned = olSkin(q, px * t / max(scale, 1e-4), k1);
+            if (pearl) { one = light * 0.8; two = inkA; }
             float line = skinned.y;
             vec3 skin = mix(one, two, 0.7 * skinned.x);
             c = skin * (0.02 + 0.70 * lit + 0.22 * wrap * wrap);
             // Pearl: light from within, a rim, and the neighbours mirrored.
             c += mix(one, light, 0.15) * pow(c1, 3.0) * (0.10 + 0.9 * note * (pearl ? 1.6 : (level < 0.5 ? 0.25 : 1.0)) + (level > 1.5 && !pearl ? 0.6 * hat : 0.0));
             c += mix(two, light, 0.3) * line * (0.22 + 0.35 * mids + 1.4 * snare * k0) * (0.3 + 0.7 * c1);
-            vec3 other = kind2 > 1.5 ? light : (kind2 > 0.5 ? ink(0.52) : ink(0.02));
-            vec3 mirror = seen ? other * (0.25 + 0.45 * exp(-3.0 * t2)) : olSky(look) * 1.6;
+            vec3 other = kind2 > 1.5 ? light : (kind2 > 0.5 ? inkB : inkA);
+            vec3 mirror = mix(olSky(look) * 1.6, other * (0.25 + 0.45 * exp(-3.0 * t2)), seen);
             c = mix(c, mirror, 0.05 + 0.55 * fr);
             c += mix(two, light, 0.4) * fr * fr * 0.55;
             c += light * (pow(max(dot(look, key), 0.0), 60.0) * 0.9 + 0.06 * pow(max(dot(look, key), 0.0), 8.0));
-            c *= 1.0 - 0.45 * (seen ? exp(-14.0 * t2) : 0.0);
+            c *= 1.0 - 0.45 * seen * exp(-14.0 * t2);
         }
         c *= 1.0 + 0.6 * crest;
         c *= 1.0 - 0.75 * smoothstep(12.0, 70.0, used);

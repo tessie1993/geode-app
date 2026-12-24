@@ -87,6 +87,8 @@ float gHalf;
 float gWay;       // which of the six ways a rod runs
 float gGlow;
 float gWave;
+float gSoft;      // how much shorter the wringing makes every step
+float gR;         // how far from the middle
 float gThin;      // a rod thinner than a pixel is drawn a pixel wide and as much dimmer
 
 vec3 ink(float t) {
@@ -115,7 +117,7 @@ vec3 mgFold(vec3 p) {
 float mgStar(vec3 p, float px, float lag) {
     float all = length(p) - 1.75 * (gBody + gKid * (1.0 + gKid) + 0.6 * gApart);
     gAt = p; gScale = 1.0; gSize = 0.0; gHalf = 1.0;
-    if (all > 0.4) return all - 0.1;
+    if (all > max(0.15, 5.0 * px)) return all;
     float best = 1e3;
     // The stars further out turn a little later.
     vec3 turn = vec3(0.36, -0.47, 0.7) * (gSpin - lag);
@@ -206,12 +208,14 @@ float mgWalls(vec3 p) {
 
 float mgMap(vec3 p) {
     float r = length(p);
+    gR = r;
     float an = gWring * sin(0.35 * p.y);
     float cs = cos(an), sn = sin(an);
     p.xz = mat2(cs, sn, -sn, cs) * p.xz;
-    float soft = 1.0 / (1.0 + 0.2 * abs(gWring) * min(r, 6.0));
+    float soft = gSoft = 1.0 / (1.0 + 0.2 * abs(gWring) * min(r, 6.0));
     float ring = r - gWaveAt;
-    float wave = gWaveK * exp(-2.5 * ring * ring);
+    float bump = max(1.0 - 0.8 * ring * ring, 0.0);
+    float wave = gWaveK * bump * bump * bump;
     gWave = wave;
     vec3 k = mgNode(p / gFar);
     vec3 n = p - k * gFar;
@@ -229,7 +233,7 @@ float mgMap(vec3 p) {
 
     // The grid, wrung about the upright axis.
     vec3 g = p + gDrift;
-    g += gShake * sin(1.3 * g.yzx + gSpin * vec3(0.7, 0.5, 0.6));
+    if (gShake > 0.0001) g += gShake * sin(1.3 * g.yzx + gSpin * vec3(0.7, 0.5, 0.6));
     g /= gL;
     float there = smoothstep(gClear, gClear + 1.6, r) * smoothstep(1.2, 3.4, length(p - gEye));
     float way;
@@ -380,37 +384,50 @@ void main() {
     float t = 0.1;
     bool hit = false;
     int tap = 0;
-    float used = 0.0;
+    float used = 0.0, was = 0.0, over = 0.0;
+    vec3 still0 = vec3(0.0), still1 = vec3(0.0), run0 = vec3(0.0), run1 = vec3(0.0);
     vec3 n = vec3(0.0);
     vec3 glow = vec3(0.0);
     mat3 lay = mat3(0.0);   // which way the hit half's own axes run
     float crest = 0.0, part = 0.0, scale = 1.0, size = 0.0, half_ = 1.0, way = 0.0, thinner = 1.0;
     vec3 at = vec3(0.0);
+    float haze = mix(0.014, 0.020, drop) * (1.0 - 0.7 * uBackLayer), sight = min(sqrt(4.6 / haze), 26.0);
     int most = int(clamp(uSteps * 0.8, 36.0, float(MG_STEPS)));
     for (int i = min(int(uLife), 0); i < MG_STEPS + 4; i++) {
         vec3 o = vec3(0.0);
-        if (hit) o = 0.5773 * (2.0 * vec3(float(((tap + 3) >> 1) & 1), float((tap >> 1) & 1), float(tap & 1)) - 1.0);
+        if (hit) o = vec3(float(tap == 0), float(tap == 1), float(tap == 2));
         gPix = px * t;
         float d = mgMap(ro + rd * t + o * max(0.7 * px * t, 0.0004));
         if (hit) {
-            n += o * d;
-            lay += outerProduct(o, gAt);
-            if (++tap == 4) break;
+            n += o * (d - was);
+            lay += outerProduct(o, gAt - at);
+            if (++tap == 3) break;
             continue;
         }
-        used = float(i);
-        float note = sndChroma(mod(gWay * 5.0, 12.0));
-        float rr = length(ro + rd * t);
-        float run = 0.5 + 0.5 * sin(1.5 * rr - 2.4 * clock.z + gWay);
+        // A step is longer than the way that is known to be free, and taken back when the next one reaches less far back.
+        if (over > 0.0 && d + was < over) { t += was - over; over = 0.0; was = 0.0; continue; }
+        used += 1.0;
+        // The light of the rods on the way, summed for each of their six directions: first the steady part, then what runs along them.
+        float shed = gGlow * min(max(1.25 * d, 0.0), 0.4) * 1.0 / (1.0 + t * (0.13 + 0.012 * t));
+        float run = abs(fract((1.5 * gR - 2.4 * clock.z + gWay) / MG_TAU + 0.25) * 2.0 - 1.0);
+        run *= run * (3.0 - 2.0 * run);
+        vec3 wa = shed * vec3(equal(vec3(gWay), vec3(0.0, 1.0, 2.0))), wb = shed * vec3(equal(vec3(gWay), vec3(3.0, 4.0, 5.0)));
+        still0 += wa; still1 += wb;
         run *= run * run;
-        glow += ink(0.50 + 0.03 * gWay) * gGlow * min(max(d, 0.0), 0.4) * (0.10 + 1.2 * note * note * live + 0.7 * run) * exp(-0.13 * t);
-        if (d < 0.6 * px * t) {
-            hit = true;
+        run0 += wa * run; run1 += wb * run;
+        if (d < (0.7 + 0.035 * min(used, 24.0)) * px * t * gSoft) {
+            hit = true; was = d;
             crest = gWave; part = gPart; scale = gScale; size = gSize; half_ = gHalf; way = gWay; at = gAt; thinner = gThin;
             continue;
         }
-        if (i >= most || t > 26.0) break;
-        t += d;
+        if (i >= most || t > sight) break;
+        over = 1.25 * d; was = d;
+        t += over;
+    }
+    for (int i = min(int(uLife), 0); i < 6; i++) {
+        float note = sndChroma(mod(float(i) * 5.0, 12.0));
+        vec2 of = i < 3 ? vec2(still0[i], run0[i]) : vec2(still1[i - 3], run1[i - 3]);
+        glow += ink(0.50 + 0.03 * float(i)) * (of.x * (0.10 + 1.2 * note * note * live) + 0.7 * of.y);
     }
     vec3 beyond = mgSky(rd, 0.0);
     vec3 col = beyond;
@@ -468,7 +485,7 @@ void main() {
             c += mix(ink(0.4), vec3(1.0, 0.95, 0.88), 0.6) * pow(max(dot(look, key), 0.0), 40.0) * 0.6;
         }
         c *= 1.0 - 0.5 * smoothstep(18.0, 70.0, used);
-        col = mix(c, beyond * mix(1.0, 0.85, drop), 1.0 - exp(-mix(0.014, 0.020, drop) * (1.0 - 0.7 * uBackLayer) * t * t));
+        col = mix(c, beyond * mix(1.0, 0.85, drop), 1.0 - exp(-haze * t * t));
     }
     // Light at the heart of the great star.
     float tc = max(-dot(ro, rd), 0.0);

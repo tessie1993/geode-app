@@ -466,22 +466,19 @@ void categoriesAndSectionsFollowTheStyle() {
     check(customize::shows(Category::Camera, "crystal_canyon"), "Camera on a style on the rig");
     check(customize::shows(Category::Camera, "silk_web"), "Camera off the rig too: path and Fly speed pan it");
     check(shownSection("silk_web", "CAMERA/basics"), "Camera basics off the rig");
-    check(shownSection("crystal_canyon", "CAMERA/framing") && shownSection("crystal_canyon", "CAMERA/feel"),
-          "framing and feel on a style on the rig");
-    for (const char* id : {"outrun_drive", "ringed_planet", "ribbon_storm"}) {
-        check(shownSection(id, "CAMERA/framing") && shownSection(id, "CAMERA/feel"), std::string(id) + ": on the rig, remade as a march");
+    // The composite moves a flat picture by the camera's pose, so framing and feel act on every style.
+    for (const auto& id : catalogue::allIds()) {
+        check(shownSection(id, "CAMERA/framing") && shownSection(id, "CAMERA/feel"), id + ": framing and feel");
+        for (const char* key : {"Field of view", "Swing", "Push in", "Look turn", "Look tilt", "Roll", "Handheld shake", "Tilt phone to look",
+                                "Drag to look", "Camera smoothing"}) {
+            check(customize::offered(key, id), id + " shows " + key);
+        }
     }
-    check(shownSection("life_orbium", "CAMERA/framing") && shownSection("life_orbium", "CAMERA/feel") &&
-              shownSection("life_orbium", "SHAPE/basics"),
-          "life_orbium: presented in 3D on the rig, its Morph and Detail shown");
-    for (const char* id : {"vanishing", "morphogen", "noneuclid", "curl_bloom", "nectar_flow", "silk_web"}) {
-        check(!shownSection(id, "CAMERA/framing") && !shownSection(id, "CAMERA/feel"), std::string(id) + ": no rig, no framing or feel");
-    }
+    check(shownSection("life_orbium", "SHAPE/basics"), "life_orbium: presented in 3D on the rig, its Morph and Detail shown");
     // Pool spends Morph, Warp, Turbulence and Intensity on its water, so Shape and Look reach it.
     check(shownSection("pool", "SHAPE/basics") && shownSection("pool", "SHAPE/form") && shownSection("pool", "LOOK/light_detail"),
           "Pool's shape and light sections");
-    check(!shownSection("pool", "CAMERA/framing") && !shownSection("pool", "ENGINE/fluid_flow") && !shownSection("pool", "EXPERT/shader_code"),
-          "Pool is a shader style off the rig");
+    check(!shownSection("pool", "ENGINE/fluid_flow") && !shownSection("pool", "EXPERT/shader_code"), "Pool has no Fluid engine or shader code");
     check(shownSection("fluid", "SHAPE/particles"), "Particles on a fluid style");
     check(!shownSection("julia", "SHAPE/particles"), "no Particles on a shader style");
     check(shownSection("fluid", "ENGINE/fluid_flow") && shownSection("fluid", "ENGINE/fluid_look") &&

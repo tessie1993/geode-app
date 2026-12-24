@@ -40,8 +40,8 @@ section|EFFECTS|film|PRO|ALWAYS|Film grain,Scanlines,Posterize,Duotone,Solarize,
 section|EFFECTS|stylise|PRO|ALWAYS|Edge glow,Edge hue,Halftone,Dot size|Stylise|Glowing edges and print dots
 section|EFFECTS|transition_detail|PRO|ALWAYS|@transition_length,Glide time|Transition detail|How long a change of style takes
 section|CAMERA|basics|BASICS|ALWAYS|Camera path,Fly speed|Basics|
-section|CAMERA|framing|PRO|THREE_D|Field of view,Swing,Push in,Look turn,Look tilt,Roll|Framing|Field of view, swing, turn and roll
-section|CAMERA|feel|PRO|THREE_D|Handheld shake,Tilt phone to look,Drag to look,Camera smoothing|Feel|Wobble, tilt and drag to look
+section|CAMERA|framing|PRO|ALWAYS|Field of view,Swing,Push in,Look turn,Look tilt,Roll|Framing|Field of view, swing, turn and roll
+section|CAMERA|feel|PRO|ALWAYS|Handheld shake,Tilt phone to look,Drag to look,Camera smoothing|Feel|Wobble, tilt and drag to look
 section|DIVE|basics|BASICS|ALWAYS|Endless zoom,Dive speed|Basics|
 section|DIVE|tunnel|PRO|ALWAYS|Ring spacing,Tunnel shape,Dive blend,Depth fade|Tunnel|Rings, shape and depth
 section|DIVE|spiral_aim|PRO|ALWAYS|Dive twist,Dive aim X,Dive aim Y,Dive lens|Spiral & aim|Twist it, and where it heads

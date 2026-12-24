@@ -85,8 +85,8 @@ const std::vector<Section>& table() {
         {C::Effects, "transition_detail", false, S::Always, {"@transition_length", "Glide time"}},
 
         {C::Camera, "basics", true, S::Always, {"Camera path", "Fly speed"}},
-        {C::Camera, "framing", false, S::ThreeD, {"Field of view", "Swing", "Push in", "Look turn", "Look tilt", "Roll"}},
-        {C::Camera, "feel", false, S::ThreeD, {"Handheld shake", "Tilt phone to look", "Drag to look", "Camera smoothing"}},
+        {C::Camera, "framing", false, S::Always, {"Field of view", "Swing", "Push in", "Look turn", "Look tilt", "Roll"}},
+        {C::Camera, "feel", false, S::Always, {"Handheld shake", "Tilt phone to look", "Drag to look", "Camera smoothing"}},
 
         // The endless zoom (viz/passes/EndlessZoom.hpp): on, and how fast, then the tunnel it draws.
         {C::Dive, "basics", true, S::Always, {"Endless zoom", "Dive speed"}},
@@ -205,7 +205,7 @@ const std::vector<HeldControl>& held() {
 constexpr const char* kCategoryNames[] = {"QUICK_KNOBS", "LOOK",   "MUSIC", "SHAPE",  "MOTION", "EFFECTS",
                                           "CAMERA",      "DIVE",   "LIQUID", "ENGINE", "EXPERT"};
 static_assert(std::size(kCategoryNames) == kCategoryCount, "one name per category");
-constexpr const char* kShowNames[] = {"ALWAYS", "THREE_D", "PARTICLES", "ENGINE", "SHADER_CODE"};
+constexpr const char* kShowNames[] = {"ALWAYS", "PARTICLES", "ENGINE", "SHADER_CODE"};
 
 // The tab titles, in panel order. Look reads "Colour" and Engine "Style extras": their names above are in
 // saved keep sets, opened groups and presets' locks, so only the words changed.
@@ -289,7 +289,6 @@ bool rule(Show show, const std::string& styleId) {
     const Kind kind = catalogue::kindOf(styleId);
     switch (show) {
         case Show::Always: return true;
-        case Show::ThreeD: return catalogue::fliesCamera(styleId);
         case Show::Particles: return catalogue::reaches(Scope::ParticleSprite, styleId);
         case Show::Engine: return kind == Kind::Fluid || kind == Kind::Cymatics;
         // Fluid's force and dye editors only: the owner took the style's own shader box out of
@@ -339,8 +338,8 @@ std::vector<const char*> masters(Category category) {
     }
 }
 
-// Camera shows on every style now: Fly speed and the path pan and tilt a flat picture too. Only its
-// framing and feel sections stay with the styles on the camera rig.
+// Every category shows on every style with a control for it. Camera too, whole: the rig steps on every style, and the
+// composite pans, tilts, zooms, rolls and shakes a flat picture by its pose.
 Show categoryRule(Category) { return Show::Always; }
 
 }  // namespace

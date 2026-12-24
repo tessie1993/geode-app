@@ -39,7 +39,6 @@ constexpr int kCategoryCount = 11;
 // also hidden when no control in it reaches the style (a dive on a style that cannot dive).
 enum class Show {
     Always,
-    ThreeD,      // the styles on the camera rig (catalogue::fliesCamera)
     Particles,   // styles with a particle layer (Scope::ParticleSprite)
     Engine,      // a style with an engine of its own to tune: Fluid, Cymatics
     ShaderCode,  // a style with shader code the user can edit in Customize: Fluid's force and dye

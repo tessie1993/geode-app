@@ -1002,7 +1002,8 @@ class PlayerSession internal constructor(
         playerListener = listener
         player.addListener(listener)
         settings.refreshAudioFx()
-        if (alreadyLoaded) onTrackChanged()
+        // A restored song too: it was queued before the listener, so no transition will name it.
+        if (currentUri != null) onTrackChanged()
     }
 
     @Volatile

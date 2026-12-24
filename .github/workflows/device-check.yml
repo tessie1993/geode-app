@@ -34,15 +34,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: tour, arg: playerAndLibrary, api: "36" }
-          - { part: tour, arg: visuals, api: "36" }
-          - { part: tour, arg: customize, api: "36" }
-          - { part: tour, arg: gestures, api: "36" }
-          - { part: tour, arg: gesturesProAndPip, api: "36" }
-          - { part: tour, arg: studio, api: "36" }
-          - { part: tour, arg: settings, api: "36" }
-          - { part: tour, arg: pages, api: "36" }
-          - { part: tour, arg: themes, api: "36" }
+          - { part: journeys, arg: "0", api: "36" }
+          - { part: journeys, arg: "1", api: "36" }
+          - { part: journeys, arg: "2", api: "36" }
+          - { part: journeys, arg: "3", api: "36" }
+          - { part: tour, arg: portrait-0, api: "36" }
+          - { part: tour, arg: portrait-1, api: "36" }
+          - { part: tour, arg: portrait-2, api: "36" }
+          - { part: tour, arg: landscape-0, api: "36" }
+          - { part: tour, arg: landscape-1, api: "36" }
+          - { part: tour, arg: landscape-2, api: "36" }
+          - { part: tour, arg: font-0, api: "36" }
+          - { part: tour, arg: font-1, api: "36" }
+          - { part: tour, arg: font-2, api: "36" }
+          - { part: release, arg: android-13, api: "33" }
+          - { part: release, arg: android-16, api: "36" }
     env:
       PART: ${{ matrix.part }}
       ARG: ${{ matrix.arg }}
@@ -60,68 +66,6 @@ jobs:
           gradle-cache-read-only: true
           ccache: true
           ccache-key: ${{ matrix.part == 'release' && 'ccache-sideload' || 'ccache-debug' }}
-
-      - name: Songs and a sharp screen for the website's pictures
-        run: |
-          sudo apt-get install -y -q ffmpeg python3-pil >/dev/null
-          python3 - <<'PY'
-          import math, os, subprocess
-          from PIL import Image, ImageDraw
-          os.makedirs("site-songs", exist_ok=True)
-          songs = [
-              ("Paper Lanterns", "Velmora Quill", "Harbour Hours", 214, 0), ("Ferry Weather", "Velmora Quill", "Harbour Hours", 187, 0),
-              ("Lamp Oil", "Velmora Quill", "Harbour Hours", 241, 0), ("Tin Roof Rain", "Oskar Tindle", "Slow Orchard", 205, 1),
-              ("Pear Season", "Oskar Tindle", "Slow Orchard", 176, 1), ("Ladder Song", "Oskar Tindle", "Slow Orchard", 228, 1),
-              ("Copper Mile", "Kettle & Vane", "Night Freight", 263, 2), ("Signal Box", "Kettle & Vane", "Night Freight", 198, 2),
-              ("Last Platform", "Kettle & Vane", "Night Freight", 312, 2), ("Salt Flats", "Miravel Hode", "Wide Open", 234, 3),
-              ("Mirage Radio", "Miravel Hode", "Wide Open", 219, 3), ("Blue Hour Drive", "Miravel Hode", "Wide Open", 251, 3),
-              ("Snow Globe", "Tumbledrum Nine", "Small Machines", 167, 4), ("Clockwork Heart", "Tumbledrum Nine", "Small Machines", 202, 4),
-              ("Marble Run", "Tumbledrum Nine", "Small Machines", 189, 4),
-          ]
-          pal = [("#0f3d4c", "#ffc61a", "#ee5a33"), ("#2f5d3a", "#f2e6c9", "#e2703a"), ("#1b1d3a", "#9bcbe3", "#f3f5f5"), ("#e9a15b", "#7a2e3a", "#fbe3b0"), ("#d8d3c8", "#14181a", "#c4260f")]
-          for a, (bg, one, two) in enumerate(pal):
-              im = Image.new("RGB", (1200, 1200), bg); d = ImageDraw.Draw(im)
-              if a == 0:
-                  d.ellipse((360, 200, 840, 680), fill=one)
-                  for i in range(6): d.rectangle((0, 760 + i * 74, 1200, 790 + i * 74), fill=two if i % 2 else one)
-              elif a == 1:
-                  for x in range(3):
-                      for y in range(3): d.pieslice((120 + x * 330, 120 + y * 330, 420 + x * 330, 420 + y * 330), 90 * ((x + y) % 4), 90 * ((x + y) % 4) + 270, fill=(one, two)[(x * y) % 2])
-              elif a == 2:
-                  for i in range(9): d.polygon([(600, 260), (i * 150 - 20, 1200), (i * 150 + 45, 1200)], fill=(one, two)[i % 2])
-                  d.ellipse((500, 160, 700, 360), fill=two)
-              elif a == 3:
-                  d.ellipse((300, 320, 900, 920), fill=two); d.polygon([(0, 1200), (0, 820), (420, 560), (760, 860), (1200, 640), (1200, 1200)], fill=one)
-              else:
-                  for i in range(8):
-                      t = i * math.pi / 4; d.line((600, 600, 600 + 440 * math.cos(t), 600 + 440 * math.sin(t)), fill=one, width=70)
-                  d.ellipse((330, 330, 870, 870), fill=one); d.ellipse((470, 470, 730, 730), fill=two)
-              im.resize((600, 600), Image.LANCZOS).save(f"cover{a}.png")
-          for n, (t, ar, al, sec, c) in enumerate(songs):
-              subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"sine=frequency={220 + n * 20}:duration={sec}", "-i", f"cover{c}.png", "-map", "0:a", "-map", "1:v", "-c:a", "libmp3lame", "-b:a", "48k", "-c:v", "mjpeg", "-id3v2_version", "3", "-disposition:v", "attached_pic", "-metadata:s:v", "title=Album cover", "-metadata:s:v", "comment=Cover (front)",
-                              "-metadata", f"title={t}", "-metadata", f"artist={ar}", "-metadata", f"album={al}", "-metadata", f"track={n % 3 + 1}", f"site-songs/{ar.replace(' & ', ' and ')} - {t}.mp3"], check=True)
-          p = "app/src/androidTest/java/dev/geode/journey/TestTrack.kt"
-          s = open(p).read()
-          s = s.replace('.setTitle("Journey tone")', '.setTitle("Paper Lanterns").setArtist("Velmora Quill").setAlbumTitle("Harbour Hours").setArtworkData(cover(), MediaMetadata.PICTURE_TYPE_FRONT_COVER)')
-          s = s.replace("    fun addToLibrary(seconds: Double) {\n", "    fun addToLibrary(seconds: Double) {\n        if (seconds > 0) return\n")
-          s = s.replace("    private var inLibrary: Uri? = null\n", """    private var inLibrary: Uri? = null
-
-              private fun cover(): ByteArray {
-                  val bmp = android.graphics.Bitmap.createBitmap(600, 600, android.graphics.Bitmap.Config.ARGB_8888)
-                  val c = android.graphics.Canvas(bmp)
-                  val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-                  c.drawColor(0xff0f3d4c.toInt())
-                  p.color = 0xffffc61a.toInt()
-                  c.drawCircle(300f, 220f, 120f, p)
-                  for (i in 0 until 6) {
-                      p.color = if (i % 2 == 1) 0xffee5a33.toInt() else 0xffffc61a.toInt()
-                      c.drawRect(0f, 380f + i * 37f, 600f, 395f + i * 37f, p)
-                  }
-                  return java.io.ByteArrayOutputStream().also { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
-              }
-          """)
-          open(p, "w").write(s)
-          PY
 
       # Before the emulator exists: built inside its step, the native build shares its vCPUs.
       - name: Build the APKs
@@ -175,14 +119,11 @@ jobs:
             tour)
               slow_hardware || exit 1
               adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural || true
-              adb shell wm size 838x1840
-              adb shell wm density 320
-              sleep 10; adb shell wm size; adb shell wm density
-              adb push site-songs/. /sdcard/Music/
-              adb shell content call --uri content://media --method scan_volume --arg external_primary
+              sleep 10
               adb logcat -b main,system,crash,events -v threadtime > ci-artifacts/logcat.txt 2>&1 &
               timeout 4500 ./gradlew :app:connectedDebugAndroidTest --stacktrace --no-daemon \
-                "-P$args.class=dev.geode.journey.UiTourTest#$ARG" "-P$args.uitour=1" "-P$args.uitourConfig=portrait" \
+                "-P$args.class=dev.geode.journey.UiTourTest" "-P$args.uitour=1" "-P$args.uitourConfig=${ARG%-*}" \
+                "-P$args.numShards=3" "-P$args.shardIndex=${ARG#*-}" \
                 "-P$args.useTestStorageService=true"
               status=$?
               timeout 600 adb pull /sdcard/googletest/test_outputfiles/ui-tour ci-artifacts/ui-tour >/dev/null 2>&1 || true

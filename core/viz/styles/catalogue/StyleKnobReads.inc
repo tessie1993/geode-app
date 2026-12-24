@@ -5,5 +5,4 @@
 // Included by Catalogue.cpp with an X(id, mask) macro.
 #define GEODE_STYLE_KNOB_READS(X) \
     X("morph_world", 0b000000)  /* reads none */ \
-    X("pool", 0b001000)         /* Tone alone */ \
-    X("mandala_dome", 0b111011) /* no Flow */
+    X("pool", 0b001000)         /* Tone alone */

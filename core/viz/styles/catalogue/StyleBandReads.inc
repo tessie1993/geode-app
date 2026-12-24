@@ -5,41 +5,33 @@
 // band; a style that gains a read of one is deleted from its list, and a listed one is simply hidden.
 // Included by Catalogue.cpp with an X(id) macro per list.
 #define GEODE_NO_BASS_STYLES(X) \
-    X("bead_vortex") X("crystal_canyon") X("fractal_dive") X("fractal_tunnel") X("glow_vortex") X("grid") \
-    X("gyroid_cavern") X("hex_hive") X("hexgrid") X("mandel") X("metaballs") X("nebula_cluster") \
-    X("nebula_spiral") X("nebula_veil") X("particle_tunnel") X("ring") X("scope") X("terra_terraces") \
-    X("terra_wire") X("tunnel") X("voronoi") X("warp")
+    X("grid") X("nebula_cluster") X("nebula_spiral") X("nebula_veil") X("ring") X("scope") X("terra_terraces") \
+    X("terra_wire") X("tunnel") X("warp")
 #define GEODE_NO_TREBLE_STYLES(X) \
     X("aurora_ocean") X("bead_vortex") X("black_hole") X("bulb_cavern") X("bulb_classic") X("bulb_glow") \
-    X("bulb_ink") X("bulb_shell") X("bulb_slice") X("chrome_nebula") X("crystal_canyon") X("dive_mushroom") \
-    X("dive_neon") X("dive_orbit") X("dive_serpent") X("flame_aurora") X("flame_knot") X("flame_nova") \
-    X("flame_web") X("fold_lace") X("fold_nerve") X("fold_onion") X("fold_quartz") X("fold_scaffold") \
-    X("fold_spire") X("fold_strata") X("fractal_dive") X("fractal_tunnel") X("glass_lens") X("glass_orb") \
-    X("glass_pool") X("glass_prism") X("glow_vortex") X("grid") X("hex_hive") X("hollow_bone") X("hollow_cave") \
+    X("bulb_ink") X("bulb_shell") X("bulb_slice") X("dive_mushroom") X("dive_neon") X("dive_orbit") \
+    X("dive_serpent") X("flame_aurora") X("flame_knot") X("flame_nova") X("flame_web") X("fold_lace") \
+    X("fold_nerve") X("fold_onion") X("fold_quartz") X("fold_scaffold") X("fold_spire") X("fold_strata") \
+    X("glass_lens") X("glass_orb") X("glass_pool") X("glass_prism") X("grid") X("hollow_bone") X("hollow_cave") \
     X("hollow_coral") X("hollow_hive") X("hollow_neuron") X("hollow_ribs") X("hollow_roots") X("hollow_shell") \
-    X("hollow_sinew") X("hollow_throat") X("jelly_abyss") X("kaleido") X("life_bug") X("life_coral") \
-    X("life_gyre") X("life_helix") X("life_hydro") X("life_labyrinth") X("life_mitosis") X("life_orbium") \
-    X("life_pulsar") X("life_worms") X("liss") X("lucid_bulge") X("lucid_lattice") X("lucid_mandala") \
-    X("lucid_petal") X("mandel") X("mandelbox_cathedral") X("menger_core") X("metaballs") X("nebula_cluster") \
-    X("nebula_dust") X("nebula_flight") X("nebula_horizon") X("nebula_nova") X("nebula_pillars") \
-    X("nebula_pulsar") X("nebula_ring") X("nebula_spiral") X("nebula_storm") X("nebula_web") X("neon_chrome_sea") \
-    X("opal_bubbles") X("opal_cells") X("opal_domes") X("opal_drop") X("opal_lava") X("opal_melt") \
-    X("opal_nautilus") X("opal_pearls") X("opal_ribbon") X("opal_rings") X("outrun_drive") X("particle_tunnel") \
+    X("hollow_sinew") X("hollow_throat") X("life_bug") X("life_coral") X("life_gyre") X("life_helix") \
+    X("life_hydro") X("life_labyrinth") X("life_mitosis") X("life_orbium") X("life_pulsar") X("life_worms") \
+    X("liss") X("lucid_bulge") X("lucid_lattice") X("lucid_mandala") X("lucid_petal") X("mandelbox_cathedral") \
+    X("menger_core") X("nebula_cluster") X("nebula_dust") X("nebula_flight") X("nebula_horizon") X("nebula_nova") \
+    X("nebula_pillars") X("nebula_pulsar") X("nebula_ring") X("nebula_spiral") X("nebula_storm") X("nebula_web") \
+    X("neon_chrome_sea") X("opal_bubbles") X("opal_cells") X("opal_domes") X("opal_drop") X("opal_lava") \
+    X("opal_melt") X("opal_nautilus") X("opal_pearls") X("opal_ribbon") X("opal_rings") X("outrun_drive") \
     X("petal_bells") X("petal_drift") X("petal_fern") X("petal_gates") X("petal_rose") X("petal_seed") \
-    X("plasma") X("ribbon_storm") X("ring") X("ringed_planet") X("ripples") X("starfield") X("terra_canyon") \
-    X("terra_dunes") X("terra_glacier") X("terra_mesa") X("terra_moon") X("terra_ridge") X("terra_terraces") \
-    X("terra_topo") X("terra_volcano") X("terra_wire") X("truchet_maze") X("truchet_neon") X("truchet_quad") \
-    X("truchet_relief") X("truchet_tri") X("voronoi") X("warp")
+    X("plasma") X("ring") X("ringed_planet") X("ripples") X("starfield") X("terra_canyon") X("terra_dunes") \
+    X("terra_glacier") X("terra_mesa") X("terra_moon") X("terra_ridge") X("terra_terraces") X("terra_topo") \
+    X("terra_volcano") X("terra_wire") X("truchet_maze") X("truchet_neon") X("truchet_quad") X("truchet_relief") \
+    X("truchet_tri") X("voronoi") X("warp")
 // Styles that hear no mid band field (SND_MID*): Mid gain is hidden there. A reaction route that picks a mid source
 // is still scaled by a saved Mid gain.
 #define GEODE_NO_MID_STYLES(X) \
-    X("aurora_ocean") X("bead_vortex") X("black_hole") X("blacklight_bloom") X("crystal_canyon") X("curl_bloom") \
-    X("dive_cycle") X("fractal_dive") X("fractal_temple") X("fractal_tunnel") X("glow_vortex") X("grid") \
-    X("gyroid_cavern") X("hex_hive") X("hexgrid") X("hollow_bone") X("hollow_cave") X("kaleido") X("life_bug") \
-    X("life_coral") X("life_gyre") X("life_helix") X("life_hydro") X("life_labyrinth") X("life_mitosis") \
-    X("life_orbium") X("life_pulsar") X("life_worms") X("loom_basket") X("loom_sail") X("loom_spokes") \
-    X("loom_spool") X("lucid_disc") X("mandala_dome") X("mandel") X("mandelbox_cathedral") X("menger_core") \
-    X("merkaba_grid") X("metaballs") X("morph_world") X("neon_tiles") X("opal_nautilus") X("opal_pearls") \
-    X("orb_lattice") X("outrun_drive") X("particle_tunnel") X("plasma") X("pool") X("ribbon_storm") \
-    X("ringed_planet") X("scope") X("solar") X("spiral") X("starfield") X("supershape") X("tunnel") X("voronoi") \
-    X("warp") X("waves")
+    X("aurora_ocean") X("dive_cycle") X("grid") X("hollow_bone") X("hollow_cave") X("life_bug") X("life_coral") \
+    X("life_gyre") X("life_helix") X("life_hydro") X("life_labyrinth") X("life_mitosis") X("life_orbium") \
+    X("life_pulsar") X("life_worms") X("loom_basket") X("loom_sail") X("loom_spokes") X("loom_spool") \
+    X("lucid_disc") X("mandel") X("metaballs") X("morph_world") X("opal_nautilus") X("opal_pearls") \
+    X("outrun_drive") X("plasma") X("pool") X("ringed_planet") X("scope") X("starfield") X("tunnel") X("warp") \
+    X("waves")

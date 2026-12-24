@@ -136,13 +136,11 @@ void theStyleKnobsAreOneGroup() {
     }
     check(rowsOf(list, p, on("silk_web")).size() == 1 && rowsOf(list, p, on("morph_world")).size() == 1,
           "no knob where the style reads none");
-    // Only the knobs a style reads: Pool reads Tone alone, the Bulb family every knob, Mandala Dome all but Flow.
+    // Only the knobs a style reads: Pool reads Tone alone, the Bulb family every knob.
     const auto pool = rowsOf(list, p, on("pool"));
     check(pool.size() == 3 && rowFor(pool, "SLIDER", "Tone") && rowFor(pool, "HINT", "Tone"), "Pool shows Tone alone");
     const auto bulb = rowsOf(list, p, on("bulb_glow"));
     check(bulb.size() == 13, "a Bulb style shows every knob");
-    const auto dome = rowsOf(list, p, on("mandala_dome"));
-    check(dome.size() == 11 && !rowFor(dome, "SLIDER", "Flow") && rowFor(dome, "SLIDER", "Space"), "Mandala Dome shows no Flow");
 }
 
 // Effects › Stylise: the screen effects, each amount then its detail, sliders 0..1 at their defaults (both effects off,

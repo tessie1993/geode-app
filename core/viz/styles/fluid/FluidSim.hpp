@@ -44,6 +44,9 @@ public:
     float pressureDamp = 0.8f;
     int pressureIterations = 20;
     float curlStrength = 30.0f;
+    // False while nobody shows the dye: its splats and its advection, the dearest passes of a step, are not run and
+    // the field stays as it was. The velocity and the heat step on.
+    bool dyeOn = true;
     float dyeCeiling = 0.0f;
     float chromaticAging = 0.0f;
     float audioBass = 0.0f;

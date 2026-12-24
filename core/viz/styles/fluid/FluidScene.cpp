@@ -80,6 +80,7 @@ void FluidScene::simulate() {
     sim_.audioEnergy = energy;
     sim_.audioBeat = live::hit(f);
     sim_.timeSeconds = time_;
+    sim_.dyeOn = p.fluidDyeEnabled;
     // The couplings this engine added, each a blend of the sound frame (FluidMath Drives).
     const fluid::math::Drives drive = fluid::math::drives(f);
     // The whole frame's time (#383): the sim splits it into stable steps itself. Live, at most

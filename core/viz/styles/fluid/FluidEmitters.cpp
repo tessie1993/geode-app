@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "viz/styles/fluid/FluidMath.hpp"
 #include "viz/styles/shared/SceneCommon.hpp"
 
 namespace geode::viz::fluid {
@@ -47,8 +48,8 @@ void Emitters::tick(const GeodeSoundFrame& f, float dt, float aspect, float base
     if (beatEdge && beatSplats > 0) beatSplatsFor(out, f, aspect, baseHue, hueSpan, radius, speed);
     stirrerSplats(out, f, dt, aspect, baseHue, hueSpan, radius);
     suctionSplats(out, radius);
-    if (sparkle && live::treble(f) > trebleMean_ * 1.6f && live::treble(f) > 0.08f) sparkleSplats(out, aspect, baseHue, hueSpan, radius);
-    if (bassPump && bassEnv_ > 0.15f) pumpSplats(out, baseHue, hueSpan, radius);
+    if (sparkle && live::treble(f) > trebleMean_ * 1.6f && live::treble(f) > 0.08f) sparkleSplats(out, dt, aspect, baseHue, hueSpan, radius);
+    if (bassPump && bassEnv_ > 0.15f) pumpSplats(out, dt, baseHue, hueSpan, radius);
     // Last, so the cap on splats a frame drops a Field's before the user's own sparkle and bass pump.
     fieldSplats(out, dt, aspect, radius);
     if (out.size() > static_cast<size_t>(kMaxSplatsPerFrame)) out.resize(static_cast<size_t>(kMaxSplatsPerFrame));
@@ -91,7 +92,7 @@ void Emitters::stirrerSplats(std::vector<Splat>& out, const GeodeSoundFrame& f, 
             const float py = stirrerPrevY_[s];
             const float invDt = 1.0f / std::max(dt, 1e-3f);
             hue::hsv(std::fmod(baseHue + palettePhase_ + static_cast<float>(i) * hueSpan / 4.0f, 1.0f), 0.85f, 1.0f, rgb_.data());
-            const float amp = 0.1f + 0.55f * band;
+            const float amp = (0.1f + 0.55f * band) * math::sourceFrames(dt);
             out.push_back({px, py, x, y, radius, (x - px) * invDt * 0.22f * forceScale, (y - py) * invDt * 0.22f * forceScale,
                            rgb_[0] * amp, rgb_[1] * amp, rgb_[2] * amp});
         }
@@ -198,8 +199,9 @@ void Emitters::fieldSplats(std::vector<Splat>& out, float dt, float aspect, floa
     }
 }
 
-void Emitters::sparkleSplats(std::vector<Splat>& out, float aspect, float baseHue, float hueSpan, float radius) {
+void Emitters::sparkleSplats(std::vector<Splat>& out, float dt, float aspect, float baseHue, float hueSpan, float radius) {
     const int count = 1 + nextInt(2);
+    const float dyeGain = 0.9f * math::sourceFrames(dt);
     for (int k = 0; k < count; ++k) {
         anchor(nextInt(8), aspect);
         const float x = anchorX_ + (nextFloat() * 2.0f - 1.0f) * 0.3f;
@@ -207,12 +209,13 @@ void Emitters::sparkleSplats(std::vector<Splat>& out, float aspect, float baseHu
         const float a = nextFloat() * 2.0f * kPi;
         hue::hsv(std::fmod(baseHue + palettePhase_ + hueSpan * 0.5f, 1.0f), 0.35f, 1.0f, rgb_.data());
         out.push_back(capsule(x, y, x + std::cos(a) * 0.02f, y + std::sin(a) * 0.02f, radius * 0.35f, std::cos(a) * kBaseSpeed * 0.5f,
-                              std::sin(a) * kBaseSpeed * 0.5f, rgb_[0], rgb_[1], rgb_[2], 0.9f));
+                              std::sin(a) * kBaseSpeed * 0.5f, rgb_[0], rgb_[1], rgb_[2], dyeGain));
     }
 }
 
-void Emitters::pumpSplats(std::vector<Splat>& out, float baseHue, float hueSpan, float radius) {
+void Emitters::pumpSplats(std::vector<Splat>& out, float dt, float baseHue, float hueSpan, float radius) {
     const float v = kBaseSpeed * forceScale * bassEnv_;
+    const float dyeGain = (0.3f + 0.9f * bassEnv_) * math::sourceFrames(dt);
     anchor(0, 1.0f);
     const float ax = anchorX_;
     const float ay = anchorY_;
@@ -220,7 +223,7 @@ void Emitters::pumpSplats(std::vector<Splat>& out, float baseHue, float hueSpan,
         const float a = static_cast<float>(i) / 6.0f * 2.0f * kPi;
         hue::hsv(std::fmod(baseHue + palettePhase_ + static_cast<float>(i) * hueSpan / 6.0f, 1.0f), 0.95f, 1.0f, rgb_.data());
         out.push_back(capsule(ax + std::cos(a) * 0.06f, ay + std::sin(a) * 0.06f, ax + std::cos(a) * 0.14f, ay + std::sin(a) * 0.14f, radius,
-                              std::cos(a) * v, std::sin(a) * v, rgb_[0], rgb_[1], rgb_[2], 0.3f + 0.9f * bassEnv_));
+                              std::cos(a) * v, std::sin(a) * v, rgb_[0], rgb_[1], rgb_[2], dyeGain));
     }
 }
 

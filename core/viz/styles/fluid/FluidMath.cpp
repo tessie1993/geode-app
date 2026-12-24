@@ -128,6 +128,8 @@ Substeps substeps(float dt) {
     return {n, std::min(total / static_cast<float>(n), kMaxSimStep)};
 }
 
+float sourceFrames(float dt) { return dt > 0.0f ? dt * 60.0f : 0.0f; }
+
 float heatInjection(float heatDrive, float heatGain, float dt) {
     return std::max(heatGain, 0.0f) * std::clamp(heatDrive, 0.0f, 2.0f) * 6.0f * std::clamp(dt, 0.0f, 1.0f / 15.0f);
 }

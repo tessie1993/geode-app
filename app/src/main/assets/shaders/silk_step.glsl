@@ -37,6 +37,7 @@ uniform int uField;        // 0..9, see fieldAt()
 uniform float uB;          // damping/contraction parameter, breathes slowly
 uniform float uAdvect;     // dt * flow, in field units per frame
 uniform float uDecay;      // feedback survival per frame, < 1
+uniform float uFrames;     // 60 fps frames this step spans: the dye it piles on and the desaturation scale by it
 uniform float uFieldScale; // field domain zoom
 uniform float uSwirl;      // how much field z feeds screen rotation
 uniform float uSlabX;      // cos/sin pair of the slab orbit phase
@@ -275,7 +276,7 @@ vec4 simStep(ivec2 texel, ivec2 size, vec4 prev) {
     vec3 dye = simSample(back).rgb;
     // Sanitize the loop: a NaN or runaway would persist forever.
     dye = clamp(dye, vec3(0.0), vec3(8.0));
-    dye = mix(dye, vec3(dot(dye, vec3(0.3333))), 0.012); // slow desaturate
+    dye = mix(dye, vec3(dot(dye, vec3(0.3333))), 0.012 * uFrames); // slow desaturate
     dye *= uDecay;
 
     vec2 dir = normalize(v + vec2(1e-4));
@@ -299,6 +300,6 @@ vec4 simStep(ivec2 texel, ivec2 size, vec4 prev) {
     // the thing they are touching to answer.
     if (uTouchCount > 0) add += touchInk(q, aspect, 3.2 * uFieldScale);
 
-    vec3 color = max(dye, add) + add * 0.3;
+    vec3 color = max(dye, add) + add * (0.3 * uFrames);
     return vec4(min(color, vec3(8.0)), 1.0);
 }

@@ -4,7 +4,6 @@
 #include <array>
 
 #include "util/Log.hpp"
-#include "viz/gl/SceneTarget.hpp"
 
 namespace geode::viz::sim {
 
@@ -117,9 +116,6 @@ public:
     bool step(const SimUniformBinder& binder) override {
         if (!ensureStorage()) return false;
         if (vao_ == 0) glGenVertexArrays(1, &vao_);
-        GLint previousFramebuffer = 0;
-        GLint previousViewport[4] = {0, 0, 0, 0};
-        SceneTarget::read(previousFramebuffer, previousViewport);
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, state_->writeFramebuffer());
         glViewport(0, 0, state_->width(), state_->height());
         const GLenum attachments[1] = {GL_COLOR_ATTACHMENT0};
@@ -137,8 +133,6 @@ public:
         glBindVertexArray(0);
         unbindTextures();
         glUseProgram(0);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(previousFramebuffer));
-        glViewport(previousViewport[0], previousViewport[1], previousViewport[2], previousViewport[3]);
         state_->swap();
         return true;
     }

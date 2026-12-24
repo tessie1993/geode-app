@@ -36,6 +36,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlin.random.Random
 
 @OptIn(UnstableApi::class)
 class PlaybackSession internal constructor(
@@ -149,6 +150,16 @@ class PlaybackSession internal constructor(
     private val shuffleRepeat =
         ShuffleRepeatMemory(player, context.geodeContainer.behaviour, playerPrefs, context.geodeContainer.appScope)
 
+    /** Turning shuffle on mid-list starts the shuffle at the song playing, so none of the list is already behind it. */
+    private val shuffleFromCurrent =
+        object : Player.Listener {
+            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+                if (!shuffleModeEnabled) return
+                val count = player.mediaItemCount
+                player.setPlayOrder(QueueOps.shuffledFrom(count, player.currentMediaItemIndex, Random.Default))
+            }
+        }
+
     private val sessionStore = SessionStore(context)
 
     /** Saves the resumption queue and records plays whoever holds the player, UI or service alone (#371). */
@@ -181,6 +192,9 @@ class PlaybackSession internal constructor(
     init {
         // First, so the UI's own listener, added later, finds the failure already handled.
         player.addListener(errors)
+        // Before the first item, when the player's length and the order's are both zero.
+        player.setShuffleOrder(QueueShuffleOrder(IntArray(0)))
+        player.addListener(shuffleFromCurrent)
         player.addListener(replayGain)
         player.addListener(autoDirector)
         player.addListener(crossfade)
@@ -257,6 +271,7 @@ class PlaybackSession internal constructor(
         player.removeListener(listenTime)
         player.removeListener(bookmarks)
         player.removeListener(shuffleRepeat)
+        player.removeListener(shuffleFromCurrent)
         headphones.release()
         autoDirector.release()
         bitPerfect.setEnabled(false, player)

@@ -57,13 +57,15 @@ out vec4 fragColor;
 #define HV_L 2.45        // twice the greatest distance between neighbouring seeds
 
 vec3 gInk[24];
-vec4 gSeed[8];          // the eight seeds of a block, and how strongly each pulls
+vec4 gPull1;            // how strongly each of the eight seeds of a block pulls
+vec4 gPull2;
 mat3 gTurn[HV_LEVELS];
 float gSize[HV_LEVELS];
 float gOpen[HV_LEVELS]; // how far the faces have come open
 float gThere[HV_LEVELS]; // 1 it is there, 0 it has dissolved
 float gOwn[HV_LEVELS];  // its place among the colours
-float gPop[8];          // how large the hole in the films of each seed's cell
+vec4 gPop1;             // how large the hole in the films of each seed's cell
+vec4 gPop2;
 vec3 gTravel;
 float gSkin;
 float gWring;
@@ -72,18 +74,24 @@ float gRingK;
 float gTime;
 vec3 gEye;
 // what hvWorld() found
+float gBest;
+float gClear;           // 0 at the eye, 1 well away from it
+float gGlow;            // the kick's ring, as it passes here
 float gLevel;
 float gRim;             // how far from the nearest edge of the face
-vec3 gCellA;            // the cells on both sides
-vec3 gCellB;
-vec3 gAt;               // the place in the foam's own measure
-vec4 gFilm[HV_LEVELS];  // which cell we are in, how far its nearest wall is, how far the edge, how large the hole
-vec3 gFace[HV_LEVELS];  // and which way that wall looks
+mat4 gFilm;             // for each foam: which cell we are in, how far its nearest wall is, how far the edge, how large the hole
 
 vec3 hvInk(float t) {
-    t = fract(t) * 24.0;
-    int i = int(t);
-    return mix(gInk[i % 24], gInk[(i + 1) % 24], t - float(i));
+    // Fixed reads and weights, no computed index: that is much quicker to compile.
+    float s = 24.0 * fract(t);
+    vec3 x = s - vec3(0.0, 4.0, 8.0), y = s - vec3(12.0, 16.0, 20.0);
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x.x - k), 0.0), b = max(1.0 - abs(x.y - k), 0.0), c = max(1.0 - abs(x.z - k), 0.0);
+    vec4 d = max(1.0 - abs(y.x - k), 0.0), e = max(1.0 - abs(y.y - k), 0.0), g = max(1.0 - abs(y.z - k), 0.0);
+    a.x += max(s - 23.0, 0.0);
+    return mat4x3(gInk[0], gInk[1], gInk[2], gInk[3]) * a + mat4x3(gInk[4], gInk[5], gInk[6], gInk[7]) * b
+        + mat4x3(gInk[8], gInk[9], gInk[10], gInk[11]) * c + mat4x3(gInk[12], gInk[13], gInk[14], gInk[15]) * d
+        + mat4x3(gInk[16], gInk[17], gInk[18], gInk[19]) * e + mat4x3(gInk[20], gInk[21], gInk[22], gInk[23]) * g;
 }
 
 float hvHash(vec3 p) {
@@ -92,110 +100,143 @@ float hvHash(vec3 p) {
     return fract((p.x + p.y) * p.z);
 }
 
-/** Seed i of a block of 2 x 2 x 2, which repeats. */
-vec3 hvSeed(int i) {
-    if (i < 2) return vec3(float(i));
-    // Pairs along each axis, on the faces of the block.
-    float h = (i & 1) == 0 ? 0.5 : 1.5;
-    return i < 4 ? vec3(1.0, 0.0, h) : (i < 6 ? vec3(h, 1.0, 0.0) : vec3(0.0, h, 1.0));
+// The eight seeds of a block of 2 x 2 x 2, which repeats: one in the corner, one in the middle, and a pair along each
+// axis on the faces. Along any axis they stand at 0, 1, a half or one and a half, so four differences an axis serve all
+// eight, and they are asked all together, four and four, without a branch.
+//   x: 0 1 1 1  h H 0 0     y: 0 1 0 0  1 1 h H     z: 0 1 h H  0 0 1 1
+vec4 hvAxis(float q) { vec4 v = q - vec4(0.0, 1.0, 0.5, 1.5); return v - 2.0 * floor(0.5 * v + 0.5); }
+vec4 hvAll1(vec4 x, vec4 y, vec4 z) { return x.xyyy + y.xyxx + z; }
+vec4 hvAll2(vec4 x, vec4 y, vec4 z) { return x.zwxx + y.yyzw + z.xxyy; }
+float hvLeast(vec4 a, vec4 b) { a = min(a, b); return min(min(a.x, a.y), min(a.z, a.w)); }
+float hvPick(vec4 m1, vec4 a, vec4 m2, vec4 b) { return dot(m1, a) + dot(m2, b); }
+
+/** The two nearest seeds: from each to q, and how near by its own pull. */
+void hvFoam(vec3 q, out vec4 a, out vec4 b) {
+    vec4 x = hvAxis(q.x), y = hvAxis(q.y), z = hvAxis(q.z);
+    vec4 n1 = hvAll1(x * x, y * y, z * z) - gPull1, n2 = hvAll2(x * x, y * y, z * z) - gPull2;
+    a.w = hvLeast(n1, n2);
+    vec4 m1 = step(n1, vec4(a.w)), m2 = step(n2, vec4(a.w));
+    a.xyz = vec3(hvPick(m1, x.xyyy, m2, x.zwxx), hvPick(m1, y.xyxx, m2, y.yyzw), hvPick(m1, z, m2, z.xxyy));
+    n1 += 9.0 * m1;
+    n2 += 9.0 * m2;
+    b.w = hvLeast(n1, n2);
+    m1 = step(n1, vec4(b.w));
+    m2 = step(n2, vec4(b.w));
+    b.xyz = vec3(hvPick(m1, x.xyyy, m2, x.zwxx), hvPick(m1, y.xyxx, m2, y.yyzw), hvPick(m1, z, m2, z.xxyy));
 }
 
-/** The two nearest seeds: from each to q, and how near by its own pull; for the inlay. */
-void hvFoam(vec3 q, out vec4 a, out vec4 b) {
-    a = b = vec4(9.0);
-    for (int i = 0; i < 8; i++) {
-        vec3 v = q - gSeed[i].xyz;
-        v -= 2.0 * floor(0.5 * v + 0.5);
-        vec4 n = vec4(v, dot(v, v) - gSeed[i].w);
-        if (n.w < a.w) { b = a; a = n; } else if (n.w < b.w) b = n;
+/** p in the measure of foam j. */
+vec3 hvPlace(int j, vec3 p) {
+    vec3 q = gTurn[j] * p / gSize[j];
+    if (j > 2) return q + gTravel;
+    float w = gWring * q.y;
+    q.xz = mat2(cos(w), -sin(w), sin(w), cos(w)) * q.xz;
+    return q;
+}
+
+/**
+ * Foam number `number`, turned, of this size, so far open, and there or dissolved: takes its place in gBest if it is the
+ * nearest at p, and gives which cell we are in, how far its nearest wall is, how far the edge, how large the hole.
+ */
+vec4 hvLayer(vec3 p, float number, mat3 turn_, float size, float wide, float there) {
+    if (there < 0.01) return vec4(0.0);
+    bool endless = number > 2.5;
+    vec3 q = turn_ * p / size;
+    float away = length(q), slack = 1.0;
+    if (endless) q += gTravel;
+    else {
+        if (away > 2.3) { gBest = min(gBest, (away - 1.95) * size); return vec4(0.0); }
+        // Well inside the middle cell its walls need not be asked.
+        if (away < 0.34 && (0.42 - away) * size > gBest) return vec4(1.0, 0.5 - away, 0.2, 0.0);
+        float w = gWring * q.y;
+        q.xz = mat2(cos(w), -sin(w), sin(w), cos(w)) * q.xz;
+        w = abs(gWring) * length(q.xz);
+        slack = 2.0 / (w + sqrt(w * w + 4.0));
     }
+    vec4 x = hvAxis(q.x), y = hvAxis(q.y), z = hvAxis(q.z);
+    vec4 n1 = hvAll1(x * x, y * y, z * z) - gPull1, n2 = hvAll2(x * x, y * y, z * z) - gPull2;
+    vec4 e1 = exp(n1 * (-1.0 / (HV_L * HV_K))), e2 = exp(n2 * (-1.0 / (HV_L * HV_K)));
+    float sum = dot(e1 + e2, vec4(1.0)), sum2 = dot(e1, e1) + dot(e2, e2), in_ = sum;
+    vec4 own1 = vec4(1.0), own2 = own1;
+    // Where the seeds stand; only those that belong to the hive count, the middle one and the twelve round it.
+    x = q.x - x;
+    y = q.y - y;
+    z = q.z - z;
+    if (!endless) {
+        own1 = step(hvAll1(x * x, y * y, z * z), vec4(1.96));
+        own2 = step(hvAll2(x * x, y * y, z * z), vec4(1.96));
+        in_ = hvPick(e1, own1, e2, own2);
+    }
+    float shut = hvPick(e1, fract(0.618 * (vec4(0.0, 1.0, 2.0, 3.0) + 3.0 * number)), e2, fract(0.618 * (vec4(4.0, 5.0, 6.0, 7.0) + 3.0 * number)));
+    // How near the nearest is, the second and the third.
+    float a = hvLeast(n1, n2);
+    vec4 m1 = step(n1, vec4(a)), m2 = step(n2, vec4(a));
+    // The number of the cell we are in: from where its seed stands.
+    x *= 0.31;
+    y *= 0.47;
+    z *= 0.73;
+    float cell = hvPick(m1, own1 * (abs(hvAll1(x, y, z)) + 1.0), m2, own2 * (abs(hvAll2(x, y, z)) + 1.0));
+    // Only once the drop begins do bubbles pop.
+    bool pops = endless || there < 1.0;
+    float hole = pops ? hvPick(m1, gPop1, m2, gPop2) : 0.0;
+    n1 += 9.0 * m1;
+    n2 += 9.0 * m2;
+    float b = hvLeast(n1, n2);
+    m1 = step(n1, vec4(b));
+    m2 = step(n2, vec4(b));
+    if (pops) hole = max(hole, hvPick(m1, gPop1, m2, gPop2));
+    float cw = hvLeast(n1 + 9.0 * m1, n2 + 9.0 * m2);
+    in_ /= sum;
+    float open_ = clamp(1.4 * wide - 0.4 * shut / sum, 0.0, 1.0);
+    float wall = (b - a) / HV_L, rim = (cw - a) / HV_L;
+    float full = sum * exp(a / (HV_L * HV_K)) - 1.0;
+    // Where there is more liquid than one film brings it is solid: the bars, hollow-sided.
+    float gone = 2.0 * (1.0 - there);
+    float much = 1.0 + 0.52 * (1.0 + 0.8 * (1.0 - gClear)) * (1.0 - 0.35 * gGlow) * (1.0 - 4.0 * (gSkin - 0.03)) + gone;
+    // How many cells there are here, counted softly: one inside, two at a film, three at an edge, four at a corner.
+    float many = sum * sum / sum2 - 1.0;
+    float d = HV_K * log((much + 0.18) / max(many, 1e-3));
+    // Out in an open face the bars are farther than that.
+    d = max(d, rim - HV_K * log(6.0 / (much - 1.0)));
+    // The faces, a skin with a window in it.
+    float bar = 0.42 * (1.0 - open_) - 0.06;
+    if (bar > 0.0) {
+        float shell = HV_K * (log((1.0 + gone) / max(full, 1e-3))) - gSkin * (1.0 + 0.6 * gGlow);
+        float win = rim - bar;
+        float h = max(0.06 - abs(shell - win), 0.0);
+        shell = max(shell, win) + h * h * 4.17;
+        h = max(0.05 - abs(shell - d), 0.0);
+        d = min(shell, d) - h * h * 5.0;
+    }
+    // A hive ends a little outside its own cells.
+    if (!endless) d = max(d, max(away - 1.95, HV_K * log((1.0 - in_ + 1e-4) / (in_ + 1e-4)) - 0.045));
+    // What has all but gone is only looked through, a stride at a time.
+    if (there < 0.4) d = 0.30;
+    d *= size * slack;
+    if (d < gBest) {
+        gBest = d;
+        gLevel = number;
+        gRim = rim;
+    }
+    return vec4(cell, wall, rim, hole);
 }
 
 float hvWorld(vec3 p) {
-    float best = 1e3;
+    gBest = 1e3;
     float r = length(p);
     // Close to the eye bars grow thin, so that nothing stands in it.
-    float far_ = smoothstep(0.3, 2.0, length(p - gEye));
+    gClear = smoothstep(0.3, 2.0, length(p - gEye));
     float ring = r - gRing;
-    ring = gRingK * exp(-3.0 * ring * ring);
-    for (int j = 0; j < HV_LEVELS; j++) {
-        gFilm[j] = vec4(0.0);
-        if (gThere[j] < 0.01) continue;
-        bool endless = j > 2;
-        float size = gSize[j];
-        vec3 q = gTurn[j] * p / size;
-        float away = length(q), slack = 1.0;
-        if (endless) q += gTravel;
-        else {
-            if (away > 2.3) { best = min(best, (away - 1.95) * size); continue; }
-            // Well inside the middle cell its walls need not be asked.
-            if (away < 0.34 && (0.42 - away) * size > best) { gFilm[j] = vec4(1.0, 0.5 - away, 0.2, 0.0); continue; }
-            float w = gWring * q.y;
-            q.xz = mat2(cos(w), -sin(w), sin(w), cos(w)) * q.xz;
-            w = abs(gWring) * length(q.xz);
-            slack = 2.0 / (w + sqrt(w * w + 4.0));
-        }
-        vec4 a = vec4(9.0), b = a;
-        float cw = 9.0, sum = 0.0, sum2 = 0.0, in_ = 0.0, open_ = 0.0, hole = 0.0, holeB = 0.0;
-        for (int i = 0; i < 8; i++) {
-            vec3 v = q - gSeed[i].xyz;
-            v -= 2.0 * floor(0.5 * v + 0.5);
-            vec4 n = vec4(v, dot(v, v) - gSeed[i].w);
-            float e = exp(-n.w / (HV_L * HV_K));
-            sum2 += e * e;
-            vec3 s = q - v;
-            sum += e;
-            in_ += endless || dot(s, s) < 1.96 ? e : 0.0;
-            open_ += e * fract(0.618 * float(i + 3 * j));
-            if (n.w < a.w) { cw = b.w; b = a; a = n; holeB = hole; hole = gPop[i]; }
-            else if (n.w < b.w) { cw = b.w; b = n; holeB = gPop[i]; }
-            else cw = min(cw, n.w);
-        }
-        in_ /= sum;
-        open_ = clamp(1.4 * gOpen[j] - 0.4 * open_ / sum, 0.0, 1.0);
-        float wall = (b.w - a.w) / HV_L, rim = (cw - a.w) / HV_L;
-        float full = sum * exp(a.w / (HV_L * HV_K)) - 1.0;
-        // Where there is more liquid than one film brings it is solid: the bars, hollow-sided.
-        float gone = 2.0 * (1.0 - gThere[j]);
-        float much = 1.0 + 0.52 * (1.0 + 0.8 * (1.0 - far_)) * (1.0 - 0.35 * ring) * (1.0 - 4.0 * (gSkin - 0.03)) + gone;
-        // How many cells there are here, counted softly: one inside, two at a film, three at an edge, four at a corner.
-        float many = sum * sum / sum2 - 1.0;
-        float d = HV_K * log((much + 0.18) / max(many, 1e-3));
-        // Out in an open face the bars are farther than that.
-        d = max(d, rim - HV_K * log(6.0 / (much - 1.0)));
-        // The faces, a skin with a window in it.
-        float bar = 0.42 * (1.0 - open_) - 0.06;
-        if (bar > 0.0) {
-            float shell = HV_K * (log((1.0 + gone) / max(full, 1e-3))) - gSkin * (1.0 + 0.6 * ring);
-            float win = rim - bar;
-            float h = max(0.06 - abs(shell - win), 0.0);
-            shell = max(shell, win) + h * h * 4.17;
-            h = max(0.05 - abs(shell - d), 0.0);
-            d = min(shell, d) - h * h * 5.0;
-        }
-        // A hive ends a little outside its own cells.
-        if (!endless) d = max(d, max(away - 1.95, HV_K * log((1.0 - in_ + 1e-4) / (in_ + 1e-4)) - 0.045));
-        // What has all but gone is only looked through, a stride at a time.
-        if (gThere[j] < 0.4) d = 0.30;
-        d *= size * slack;
-        vec3 sa = q - a.xyz, sb = q - b.xyz;
-        bool ina = endless || dot(sa, sa) < 1.96;
-        gFilm[j] = vec4(ina ? abs(dot(sa, vec3(0.31, 0.47, 0.73))) + 1.0 : 0.0, wall, rim, max(hole, holeB));
-        gFace[j] = a.xyz - b.xyz;
-        if (d < best) {
-            best = d;
-            gLevel = float(j);
-            gRim = rim;
-            // The cell towards the middle first.
-            gCellA = ina ? sa : sb;
-            gCellB = ina ? sb : sa;
-            gAt = q;
-        }
-    }
+    gGlow = gRingK * exp(-3.0 * ring * ring);
+    // Each foam by name: a list read by a number that is worked out costs more than all the rest.
+    gFilm[0] = hvLayer(p, 0.0, gTurn[0], gSize[0], gOpen[0], gThere[0]);
+    gFilm[1] = hvLayer(p, 1.0, gTurn[1], gSize[1], gOpen[1], gThere[1]);
+    gFilm[2] = hvLayer(p, 2.0, gTurn[2], gSize[2], gOpen[2], gThere[2]);
+    gFilm[3] = hvLayer(p, 3.0, gTurn[3], gSize[3], gOpen[3], gThere[3]);
     // Room for the eye, with soft shoulders.
     float room = 0.35 - length(p - gEye);
-    float h = max(0.4 - abs(best - room), 0.0);
-    return (max(best, room) + h * h * 0.625) * 1.04;
+    float h = max(0.4 - abs(gBest - room), 0.0);
+    return (max(gBest, room) + h * h * 0.625) * 1.04;
 }
 
 mat3 hvSpin(vec3 u, float a) {
@@ -241,8 +282,8 @@ void main() {
         // In the drop each takes its turn, one to a beat: swell, pop, be small, heal.
         float age = mod(SND_BEAT_COUNT - 3.0 * fi, 8.0) + clamp(SND_BEAT_PHASE, 0.0, 1.0);
         pull += drop * (0.26 * (smoothstep(4.5, 8.0, age) + 1.0 - smoothstep(0.0, 0.9, age)) - 0.12);
-        gSeed[i] = vec4(hvSeed(i), pull);
-        gPop[i] = drop * smoothstep(0.0, 0.6, age) * smoothstep(6.0, 4.0, age);
+        float pop = drop * smoothstep(0.0, 0.6, age) * smoothstep(6.0, 4.0, age);
+        if (i < 4) { gPull1[i] = pull; gPop1[i] = pop; } else { gPull2[i - 4] = pull; gPop2[i - 4] = pop; }
     }
     // Inward: one hive is four of the next. The levels pass on their places where nobody can see it, at the far ends.
     float zoom = 0.028 * clock.x + 0.015 * clock.y + 0.08 * tight + 0.05 * uCamDolly + 0.70;
@@ -298,12 +339,12 @@ void main() {
     float used = 0.0, before = 0.0, gapWas = 9.0;
     int films = 0;
     float seam = 1.0;
-    vec4 filmAt[HV_FILMS], filmOn[HV_FILMS];     // where, how far from the edge, its colour, its hole; which way it looks, in which foam
+    vec4 filmAt[HV_FILMS];       // where, how far from the edge, its colour, its hole
+    vec2 filmOn[HV_FILMS];       // in which foam, and where the step ended that went through it
     vec3 n = vec3(0.0), col = vec3(0.0), pass = vec3(1.0);
     float level = 0.0, rim = 0.0;
-    vec3 ca = vec3(0.0), at = vec3(0.0);
-    vec4 was[HV_LEVELS];
-    for (int j = 0; j < HV_LEVELS; j++) was[j] = vec4(-1.0);
+    mat4 was = mat4(0.0);
+    vec4 cellWas = vec4(-1.0);
     float most = clamp(uSteps * 0.72, 40.0, float(HV_STEPS));
     for (int i = min(int(uLife), 0); i < HV_STEPS + 4; i++) {
         vec3 o = vec3(0.0);
@@ -315,18 +356,21 @@ void main() {
             continue;
         }
         // Through a face that stands open: a film of soap, seen by its colours and what it mirrors.
-        int film = -1;
-        for (int j = 0; j < HV_LEVELS; j++) if (was[j].x >= 0.0 && abs(gFilm[j].x - was[j].x) > 1e-4) film = j;
-        if (film >= 0 && films < HV_FILMS) {
-            vec4 from = was[film], to = gFilm[film];
+        vec4 cell = vec4(gFilm[0].x, gFilm[1].x, gFilm[2].x, gFilm[3].x);
+        vec4 through = step(0.0, cellWas) * step(1e-4, abs(cell - cellWas));
+        if (dot(through, through) > 0.0 && films < HV_FILMS) {
+            int film = through.w > 0.0 ? 3 : (through.z > 0.0 ? 2 : (through.y > 0.0 ? 1 : 0));
+            through = vec4(equal(ivec4(film), ivec4(0, 1, 2, 3)));
+            vec4 from = was * through, to = gFilm * through;
             // Just where: between the two steps, by how far the wall was on either side. It is painted afterward.
             float part = from.y / max(from.y + to.y, 1e-4);
             filmAt[films] = vec4(mix(before, t, part), mix(from.z, to.z, part), fract(to.x + from.x), max(from.w, to.w));
-            filmOn[films] = vec4(gFace[film] * gTurn[film], float(film));
+            filmOn[films] = vec2(float(film), t);
             films++;
         }
         was = gFilm;
-        if (d < px * t * 0.8) { hit = true; level = gLevel; rim = gRim; ca = gCellA; at = gAt; used = float(i); continue; }
+        cellWas = cell;
+        if (d < px * t * 0.8) { hit = true; level = gLevel; rim = gRim; used = float(i); continue; }
         if (t > 30.0 || float(i) >= most) break;
         // Past an outline by less than a pixel or two: a soft dark seam in place of steps.
         float gap = d / (px * t);
@@ -337,8 +381,15 @@ void main() {
     }
     for (int i = 0; i < films; i++) {
         vec4 m = filmAt[i];
-        int j = int(filmOn[i].w);
-        vec3 fn = normalize(filmOn[i].xyz);
+        int j = int(filmOn[i].x);
+        // First which way the film looks, across from cell to cell, asked behind it, where one is clearly nearer; then the same foam again, fine as a hair, drawn on it.
+        vec4 a, b;
+        float finer = mix(2.0, 5.0, k1);
+        vec3 there = ro + rd * m.x, fn = vec3(0.0);
+        for (int k = 0; k < 2; k++) {
+            hvFoam(k == 0 ? hvPlace(j, ro + rd * filmOn[i].y) : (gTurn[j] * there / gSize[j] + (j == 3 ? gTravel : vec3(0.0))) * finer + 0.13 * gTime, a, b);
+            if (k == 0) fn = normalize((a.xyz - b.xyz) * gTurn[j]);
+        }
         if (dot(fn, rd) > 0.0) fn = -fn;
         float fv = -dot(fn, rd);
         vec3 back = reflect(rd, fn);
@@ -347,10 +398,6 @@ void main() {
         float lip = (m.y - torn) * 28.0;
         lip = exp(-lip * lip) * smoothstep(0.1, 0.3, m.w) * (1.0 - smoothstep(0.8, 1.0, m.w));
         float thin = 2.2 * m.y + 0.7 * fv + 0.22 * gTime + 3.0 * m.z + 0.3 * sin(2.0 * back.y + 1.5 * back.x);
-        // The same foam again, fine as a hair, drawn on the skin.
-        vec4 a, b;
-        float finer = mix(2.0, 5.0, k1);
-        hvFoam((gTurn[j] * (ro + rd * m.x) / gSize[j] + (j == 3 ? gTravel : vec3(0.0))) * finer + 0.13 * gTime, a, b);
         float web = (b.w - a.w) / (2.0 * length(a.xyz - b.xyz));
         float fine = px * m.x / gSize[j] * finer;
         web = (1.0 - smoothstep(0.012, 0.030 + fine, web)) * (1.0 - smoothstep(0.015, 0.05, fine)) * smoothstep(0.0, 0.25, k1);
@@ -369,10 +416,18 @@ void main() {
         float fine_ = mix(1.5, 5.0, k1) * (1.0 + 0.5 * uFractal);
         vec3 groove = vec3(0.0);
         float line = 1.0, seed = 0.0, line2 = 1.0;
-        vec3 q = at * fine_ + 0.13 * gTime;
-                float grain = px * t / gSize[int(level)] * fine_;
-        for (int i = 0; i < 2; i++) {
+        int j = int(level);
+        vec3 at = hvPlace(j, ro + rd * t), q = at, ca = at;
+        float grain = px * t / gSize[j] * fine_;
+        for (int i = -1; i < 2; i++) {
             hvFoam(q, a, b);
+            if (i < 0) {
+                // The cell the wall belongs to: of the two on both sides the one that is in the hive.
+                vec3 seat = at - a.xyz;
+                ca = j > 2 || dot(seat, seat) < 1.96 ? seat : at - b.xyz;
+                q = at * fine_ + 0.13 * gTime;
+                continue;
+            }
             float e = (b.w - a.w) / (2.0 * length(a.xyz - b.xyz));
             // The lines are cut in, with round shoulders: the wall leans toward them.
             float g = i == 0 ? smoothstep(0.16, 0.03, e) * smoothstep(0.16, 0.05, grain) : 0.5 * smoothstep(0.16, 0.03, e) * smoothstep(0.055, 0.018, grain);

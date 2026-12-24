@@ -30,10 +30,12 @@ uniform float uBlend;   // the dissolve, as a share of the copy's band
 uniform float uFog;     // how far the far end falls into dark
 uniform float uLens;    // how much more (or less) of the picture a copy's band holds
 
-// 0 at the vanishing point, 1 on a copy's edge.
-float rim(vec2 q) {
-    vec2 e = (q - uCentre) / (1.0 - sign(q - uCentre) * uCentre);
-    vec2 a = pow(abs(e) + 1e-6, vec2(uShape));
+// How far q is from the vanishing point on each axis: 0 there, 1 on a copy's edge.
+vec2 offsets(vec2 q) { return abs((q - uCentre) / (1.0 - sign(q - uCentre) * uCentre)); }
+
+// The outline's norm of those offsets: 0 at the vanishing point, 1 on a copy's edge.
+float rim(vec2 e) {
+    vec2 a = pow(e + 1e-6, vec2(uShape));
     return pow(a.x + a.y, 1.0 / uShape);
 }
 
@@ -73,7 +75,10 @@ void main() {
         float cs = cos(turn);
         float sn = sin(turn);
         vec2 q = uCentre + vec2(cs * v.x + sn * v.y, cs * v.y - sn * v.x) / (asp * s);
-        float d = rim(q);
+        vec2 e = offsets(q);
+        // The norm is never below the larger offset, so this copy does not reach the pixel: skip its three pows.
+        if (k != -uBase && max(e.x, e.y) >= 1.0) continue;
+        float d = rim(e);
         float a = k == -uBase ? 1.0 : 1.0 - smoothstep(1.0 - fade, 1.0, d);
         // The newest copy opens over one step, so the wrap adds and drops nothing visible.
         if (k == uInner) a *= smoothstep(0.0, 1.0, uPhase);
@@ -83,7 +88,7 @@ void main() {
             if (left < 0.004) break;
         }
     }
-    if (uFog > 0.0) col *= pow(clamp(rim(c), 0.0, 1.0), uFog);
+    if (uFog > 0.0) col *= pow(clamp(rim(offsets(c)), 0.0, 1.0), uFog);
     if (uMix < 1.0) col = mix(texture(uScene, vUv).rgb, col, uMix);
     fragColor = vec4(col, 1.0);
 }

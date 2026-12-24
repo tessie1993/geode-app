@@ -377,7 +377,7 @@ void theStyleKnobsAreTargets() {
         applyLfoTargetInPlace(p, t, -5.0f);
         check(p.get(field) == 0.0f, field + ": held to 0..1");
         for (int picker = modtargets::kPickerReaction; picker < LfoEngine::kSlots; ++picker) {
-            for (const char* id : {"plasma", "neon_city", "arbor_willow", "flame_veil", "glass_gem", "life_bug"}) {
+            for (const char* id : {"plasma", "neon_city", "arbor_willow", "flame_veil", "glass_gem", "life_bug", "mandala_dome"}) {
                 check(modtargets::offeredTo(t, id, picker), field + " is offered on " + id);
             }
             for (const char* id : {"morph_world", "silk_web", "fluid_marble", "cymatics"}) {

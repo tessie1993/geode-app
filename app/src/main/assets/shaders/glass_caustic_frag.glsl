@@ -90,6 +90,7 @@ float gLenses;     // how many times through
 vec4 gTail[CS_TAILS];   // the swallowtails: where, one over how large
 vec4 gTurn[CS_TAILS];   // how they are turned: yaw, and roll
 float gMany;
+float gMeets;      // how many of them, from the last, this ray comes near
 
 // what the last map() found
 vec3 gN;
@@ -108,9 +109,12 @@ void inkSetup() {
 }
 
 vec3 ink(float t) {
-    float x = fract(t) * 12.0;
-    int i = min(int(x), 11);
-    return mix(gRamp[i], gRamp[i == 11 ? 0 : i + 1], x - float(i));
+    // Fixed reads and weights, no computed index: that is much quicker to compile.
+    vec3 x = vec3(0.0, 4.0, 8.0) - fract(t) * 12.0;
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x.x + k), 0.0), b = max(1.0 - abs(x.y + k), 0.0), c = max(1.0 - abs(x.z + k), 0.0);
+    a.x += max(-x.z - 3.0, 0.0);
+    return mat4x3(gRamp[0], gRamp[1], gRamp[2], gRamp[3]) * a + mat4x3(gRamp[4], gRamp[5], gRamp[6], gRamp[7]) * b + mat4x3(gRamp[8], gRamp[9], gRamp[10], gRamp[11]) * c;
 }
 
 vec2 mul(vec2 a, vec2 b) {
@@ -138,13 +142,15 @@ float map(vec3 p) {
     vec2 qh = -ah * s * q + gTwist * vec2(-q.y, q.x);
 
     // The star is the pavement's shadow: three waves at a third of a turn. Near a triangle's middle it is a plain copy.
-    vec2 z = vec2(0.0);
-    vec2 zx = z;
-    vec2 zh = z;
-    vec2 zz = z;
+    // While nothing has unfolded it is the copy alone, a quarter turn on, and the waves are left out.
+    vec2 z = vec2(-q.y, q.x);
+    vec2 zx = vec2(-qx.y, qx.x);
+    vec2 zh = vec2(-qh.y, qh.x);
+    vec2 zz = vec2(-qz.y, qz.x);
+    if (gOpen > 0.0) z = zx = zh = zz = vec2(0.0);
     for (int j = min(int(uLife), 0); j < 3; j++) {
-        float f = float(j) * 2.0943951;
-        vec2 k = vec2(cos(f), sin(f));
+        if (gOpen <= 0.0) break;
+        vec2 k = j == 0 ? vec2(1.0, 0.0) : vec2(-0.5, j == 1 ? 0.8660254 : -0.8660254);
         float u = dot(k, q) * 0.6666667;
         float cu = cos(u);
         float su = sin(u);
@@ -199,7 +205,7 @@ float map(vec3 p) {
     }
     // The swallowtails: where x^4 + a x^2 + b x + c has two roots in one. Two cusps, and the sheet passing through itself.
     for (int j = min(int(uLife), 0); j < CS_TAILS; j++) {
-        if (float(j) >= gMany) break;
+        if (float(j) >= gMeets) break;
         vec4 e = gTurn[j];
         vec3 l = p - gTail[j].xyz;
         float big = 1.0 / gTail[j].w;
@@ -358,6 +364,13 @@ void main() {
     float reach = min(end, mix(dist + 3.0, 15.0, gDrop));
 
     // ---- through the sheets
+    gMeets = 0.0;
+    for (int j = 0; j < CS_TAILS; j++) {
+        if (float(j) >= gMany) break;
+        vec3 q = gTail[j].xyz - ro;
+        q -= rd * max(dot(q, rd), 0.0);
+        if (length(q) < 1.0 / gTail[j].w + 0.22) gMeets = float(j + 1);
+    }
     vec3 col = vec3(0.0);
     float thru = 1.0;
     float t = max(dist - 2.9, 0.02) * (1.0 - gDrop) + 0.02 + 0.5 * gDrop;

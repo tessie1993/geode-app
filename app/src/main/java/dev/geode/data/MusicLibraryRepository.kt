@@ -483,16 +483,15 @@ internal class MusicLibraryRepository(
 
     override fun removeMediaRoot(uriStr: String) {
         _mediaRoots.update { it - uriStr }
-        // Gives back the grant importFolder kept; one never released is a permission leak.
-        runCatching {
-            application.contentResolver.releasePersistableUriPermission(
-                Uri.parse(uriStr),
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
-            )
-        }
         libraryPrefs.edit().putStringSet(KEY_ROOTS, _mediaRoots.value).apply()
-        // The folder's tracks are document uris built from its tree; without the grant they are dead rows.
-        scope.launch(Dispatchers.IO) { writeTracks { it.removeUnderTree(uriStr) } }
+        scope.launch(Dispatchers.IO) {
+            // The folder's tracks are document uris built from its tree; without the grant they are dead rows.
+            writeTracks { it.removeUnderTree(uriStr) }
+            // Gives back the grant importFolder took, unless the preset or Record folder is this one too.
+            if (uriStr !in keptFolders(application)) {
+                application.contentResolver.releaseGrant(Uri.parse(uriStr), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
     }
 
     override fun rescanMediaRoots() {

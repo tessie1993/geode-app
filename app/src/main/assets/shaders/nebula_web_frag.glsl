@@ -59,7 +59,10 @@ mat3 gTurnJ;
 mat3 gStand;
 mat3 gMixA;
 mat3 gMixB;
-float gNotes[12];
+/** How loud note i of the octave sounds, 0..1. */
+float wbNote(float i) {
+    return clamp(sndChroma(i) * uSoundDrive, 0.0, 1.0);
+}
 
 /** From the last read. 0 lace, 1 cave, 2 silk, 3 jewel. */
 float gMat;
@@ -119,10 +122,14 @@ float wbSilk(vec3 p) {
     float d = 1.0e3;
     for (int i = min(int(uSpawn), 0); i < 6; i++) {
         float fi = float(i);
-        vec3 v = gThread[i];
+        // Fixed reads and weights, no computed index: this runs at every step.
+        vec3 one = vec3(i == 0, i == 1, i == 2);
+        vec3 two = vec3(i == 3, i == 4, i == 5);
+        vec3 v = mat3(gThread[0], gThread[1], gThread[2]) * one + mat3(gThread[3], gThread[4], gThread[5]) * two;
+        vec3 hang = mat3(gHang[0], gHang[1], gHang[2]) * one + mat3(gHang[3], gHang[4], gHang[5]) * two;
         float u = clamp(dot(p, v), 0.6 * gR, 5.0);
         float w = sin(NEB_PI * clamp((u - gR * 0.6) / (4.4 - 0.6 * gR), 0.0, 1.0));
-        float r = length(p - v * u - w * gHang[i]);
+        float r = length(p - v * u - w * hang);
         if (r > 0.25) {
             d = min(d, r - 0.08);
             continue;
@@ -210,7 +217,7 @@ float wbField(vec3 p) {
     float first = 1.0e3;
     vec4 trap = vec4(0.0);
     float mat = 0.0;
-    for (int i = min(int(uSpawn), 0); i < 6; i++) {
+    for (int i = min(int(uSpawn), 0), n = growPasses(); i < n; i++) {
         if (i == 1 && !(uSpawn > 0.0)) continue;
         if (i == 2 && !(uFractal > 0.0)) continue;
         if (i > 2 && !growBorn(i - 3)) continue;
@@ -292,10 +299,14 @@ void wbWalk(vec3 ro, vec3 rd, float t, float far, float n, vec2 px) {
 /** The palette from gKey on, mixed once a pixel; read back and forth, so it never jumps at the end of its span. */
 vec3 gInk[14];
 
+// Fixed reads and weights, no computed index: this is copied in at every call, and an index makes the first draw slow.
 vec3 wbCol(float t) {
     float x = 12.0 * (1.0 - abs(mod(t, 2.0) - 1.0));
-    int i = int(x);
-    return mix(gInk[i], gInk[i + 1], x - float(i));
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    return mat4x3(gInk[0], gInk[1], gInk[2], gInk[3]) * max(1.0 - abs(x - k), 0.0)
+        + mat4x3(gInk[4], gInk[5], gInk[6], gInk[7]) * max(1.0 - abs(x - 4.0 - k), 0.0)
+        + mat4x3(gInk[8], gInk[9], gInk[10], gInk[11]) * max(1.0 - abs(x - 8.0 - k), 0.0)
+        + gInk[12] * max(x - 11.0, 0.0);
 }
 
 /** How far the forms are given over to the flow, and how far the flow is mirrored: both come and go with the song. */
@@ -368,8 +379,7 @@ void main() {
     gMelt = nebChaos();
     float walk = floor(m.bars / 8.0) + smoothstep(0.80, 1.0, fract(m.bars / 8.0));
     gKey = nebKeyShift(0.1) + 0.35 * nebKnob(3) + 0.08 * sin(2.3 * walk) + (0.05 + 0.13 * climb.x) * sin(1.6 * climb.y);
-    for (int i = 0; i < 14; i++) gInk[i] = nebRich(pal(gKey + float(i) / 12.0), 0.4);
-    for (int i = 0; i < 12; i++) gNotes[i] = clamp(sndChroma(float(i)) * uSoundDrive, 0.0, 1.0);
+    for (int i = min(int(uSpawn), 0); i < 14; i++) gInk[i] = nebRich(pal(gKey + float(i) / 12.0), 0.4);
 
     float drop = SND_IN_DROP;
     gMelt1 = clamp(0.30 + 0.24 * sin(1.45 * climb.y + 0.5) + 0.22 * climb.x + 0.12 * drop, 0.0, 0.75);
@@ -531,7 +541,7 @@ void main() {
             vec3 film = wbCol(1.15 * ndv + 0.35 * trap.w + 0.18 * trap.x + 0.04 * gT);
             film = mix(film, wbFlow(rd + 0.9 * nor * ndv) * 1.2, gMelt1);
             float depth = clamp(trap.w, 0.0, 1.0);
-            float note = gNotes[int(mod(floor(depth * 9.0) * 5.0, 12.0))];
+            float note = wbNote(floor(mod(floor(depth * 9.0) * 5.0, 12.0)));
             col += thr * edge * gilt * (0.20 + 0.75 * key);
             col += thr * film * (0.16 * key + 0.10 + 0.8 * note * note);
             col += thr * heart * core * (0.45 + 0.9 * beat);
@@ -560,7 +570,7 @@ void main() {
             base = mix(wbCol(0.12 + 0.16 * band), wbCol(0.55 + 0.10 * band) * 0.6, smoothstep(-0.3, 0.3, sin(band * 6.0)));
             base = mix(base, vec3(1.0, 0.92, 0.82), smoothstep(0.75, 0.95, sin(band * 19.0)) * 0.6 * fine);
             float druse = smoothstep(0.55, 1.0, trap.y);
-            lit = wbCol(0.7 + 0.2 * trap.y) * druse * (0.12 + 0.7 * gNotes[int(mod(floor(band * 2.0) + 24.0, 12.0))]);
+            lit = wbCol(0.7 + 0.2 * trap.y) * druse * (0.12 + 0.7 * wbNote(floor(mod(floor(band * 2.0) + 24.0, 12.0))));
             base = mix(base * 0.75, wbFlow(rd + 0.8 * nor * ndv) * 1.2, 0.25 + gMelt1);
             lit += base * 0.22;
         } else if (mat < 2.5) {
@@ -570,7 +580,7 @@ void main() {
         } else {
             if (trap.w > 0.5) {
                 base = mix(gilt, wbCol(0.10 + 0.22 * trap.y) * 1.1, 0.35 + 0.45 * smoothstep(-0.2, 0.2, sin(trap.x * 16.0)));
-                lit = base * (0.22 + 0.5 * gNotes[int(mod(trap.y * 4.0 + 1.0, 12.0))]);
+                lit = base * (0.22 + 0.5 * wbNote(floor(mod(trap.y * 4.0 + 1.0, 12.0))));
             } else {
                 // The stone is painted, both sides alike.
                 vec2 z = abs(trap.xy + vec2(0.0, 0.20)) * 9.0;

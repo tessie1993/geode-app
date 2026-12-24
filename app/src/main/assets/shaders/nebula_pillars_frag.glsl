@@ -53,7 +53,10 @@ float gTwist;
 float gSquare;
 float gTide;
 float gNeon;
-float gNotes[12];
+/** How loud note i of the octave sounds, 0..1. */
+float plNote(float i) {
+    return clamp(sndChroma(i) * uSoundDrive, 0.0, 1.0);
+}
 
 /** From the last read. x: groove of the thick strands 0..1, y: of the finer, z: the strand's number, w: other nature. */
 vec4 gTrap;
@@ -195,7 +198,7 @@ float plField(vec3 p) {
     float first = 1.0e3;
     vec4 trap = vec4(0.0);
     vec3 keep = vec3(0.0);
-    for (int i = min(int(uSpawn), 0); i < 6; i++) {
+    for (int i = min(int(uSpawn), 0), n = growPasses(); i < n; i++) {
         if (i == 1 && !(uSpawn > 0.0)) continue;
         if (i == 2 && !(uFractal > 0.0)) continue;
         if (i > 2 && !growBorn(i - 3)) continue;
@@ -284,10 +287,14 @@ void plWalk(vec3 ro, vec3 rd, float t, float far, float n, vec2 px, vec3 L) {
 /** The palette from gKey on, mixed once a pixel; read back and forth, so it never jumps at the end of its span. */
 vec3 gInk[14];
 
+// Fixed reads and weights, no computed index: this is copied in at every call, and an index makes the first draw slow.
 vec3 plCol(float t) {
     float x = 12.0 * (1.0 - abs(mod(t, 2.0) - 1.0));
-    int i = int(x);
-    return mix(gInk[i], gInk[i + 1], x - float(i));
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    return mat4x3(gInk[0], gInk[1], gInk[2], gInk[3]) * max(1.0 - abs(x - k), 0.0)
+        + mat4x3(gInk[4], gInk[5], gInk[6], gInk[7]) * max(1.0 - abs(x - 4.0 - k), 0.0)
+        + mat4x3(gInk[8], gInk[9], gInk[10], gInk[11]) * max(1.0 - abs(x - 8.0 - k), 0.0)
+        + gInk[12] * max(x - 11.0, 0.0);
 }
 
 /** How far the forms are given over to the flow, and how far the flow is mirrored: both come and go with the song. */
@@ -429,9 +436,8 @@ void main() {
     float e = nebEnergy();
     float walk = floor(m.bars / 8.0) + smoothstep(0.80, 1.0, fract(m.bars / 8.0));
     gKey = nebKeyShift(0.1) + 0.35 * nebKnob(3) + 0.06 * sin(2.1 * walk) + (0.05 + 0.13 * climb.x) * sin(1.6 * climb.y);
-    for (int i = 0; i < 14; i++) gInk[i] = nebRich(pal(gKey + float(i) / 12.0), 0.4);
+    for (int i = min(int(uSpawn), 0); i < 14; i++) gInk[i] = nebRich(pal(gKey + float(i) / 12.0), 0.4);
     gNeon = nebKnob(3) + 0.5;
-    for (int i = 0; i < 12; i++) gNotes[i] = clamp(sndChroma(float(i)) * uSoundDrive, 0.0, 1.0);
 
     float drop = SND_IN_DROP;
     // It is thrown a little past where it settles.
@@ -535,7 +541,7 @@ void main() {
             lit = plCol(0.02) * trap.x * (0.10 + 1.1 * sap * low) + plCol(0.52) * trap.y * (0.05 + 0.5 * (1.0 - sap) * low);
             lit *= 0.3 + 1.4 * gNeon;
             // Twigs light toward their ends.
-            float note = gNotes[int(mod(floor(trap.z * 97.0), 12.0))];
+            float note = plNote(floor(mod(floor(trap.z * 97.0), 12.0)));
             float tip = smoothstep(0.9, 2.4, p.y);
             lit += plCol(0.9 * trap.z) * tip * (0.06 + 0.9 * note);
             // A gilt seam where one nature meets the other.

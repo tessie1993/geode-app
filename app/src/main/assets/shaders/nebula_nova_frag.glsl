@@ -64,7 +64,10 @@ float gChaos;
 float gDeep;
 mat3 gHoopA;
 mat3 gHoopB;
-float gNotes[12];
+/** How loud note i of the octave sounds, 0..1. */
+float novaNote(float i) {
+    return clamp(sndChroma(i) * uSoundDrive, 0.0, 1.0);
+}
 
 /** From the last read. 0 star, 1 filigree, 2 comb hoop, 3 spectrum hoop, 4 moon, 5 bowls. */
 float gMat;
@@ -246,7 +249,7 @@ float novaField(vec3 p) {
     float first = 1.0e3;
     vec4 trap = vec4(0.0);
     float mat = 0.0;
-    for (int i = min(int(uSpawn), 0); i < 6; i++) {
+    for (int i = min(int(uSpawn), 0), n = growPasses(); i < n; i++) {
         if (i == 1 && !(uSpawn > 0.0)) continue;
         if (i == 2 && !(uFractal > 0.0)) continue;
         if (i > 2 && !growBorn(i - 3)) continue;
@@ -328,10 +331,14 @@ void novaWalk(vec3 ro, vec3 rd, float t, float far, float n, vec2 px) {
 /** The palette from gKey on, mixed once a pixel; read back and forth, so it never jumps at the end of its span. */
 vec3 gInk[14];
 
+// Fixed reads and weights, no computed index: this is copied in at every call, and an index makes the first draw slow.
 vec3 novaCol(float t) {
     float x = 12.0 * (1.0 - abs(mod(t, 2.0) - 1.0));
-    int i = int(x);
-    return mix(gInk[i], gInk[i + 1], x - float(i));
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    return mat4x3(gInk[0], gInk[1], gInk[2], gInk[3]) * max(1.0 - abs(x - k), 0.0)
+        + mat4x3(gInk[4], gInk[5], gInk[6], gInk[7]) * max(1.0 - abs(x - 4.0 - k), 0.0)
+        + mat4x3(gInk[8], gInk[9], gInk[10], gInk[11]) * max(1.0 - abs(x - 8.0 - k), 0.0)
+        + gInk[12] * max(x - 11.0, 0.0);
 }
 
 /** How far the forms are given over to the flow, and how far the flow is mirrored: both come and go with the song. */
@@ -453,7 +460,7 @@ vec3 novaShade(vec3 ro, vec3 rd, float t, float px, NebSong m, float build, vec3
         // Film: the hue walks as the look turns.
         base = mix(base, novaCol(1.2 * ndv + 0.5 * r), 0.25);
         base = mix(base, novaFlow(rd + 0.9 * nor * ndv) * 1.3, 0.45 * gMelt1);
-        float note = gNotes[int(mod(floor(trap.z * 3.0 + trap.w * 1.5), 12.0))];
+        float note = novaNote(floor(mod(floor(trap.z * 3.0 + trap.w * 1.5), 12.0)));
         lit = base * (0.05 + 0.85 * note) * (0.3 + 1.4 * glow);
         lit += novaCol(0.6 * r - 0.1 * gT) * smoothstep(0.10, 0.0, trap.y) * (0.15 + 0.5 * m.hat) * glow;
     } else if (mat < 2.5) {
@@ -509,8 +516,7 @@ void main() {
     float e = nebEnergy();
     float walk = floor(m.bars / 8.0) + smoothstep(0.80, 1.0, fract(m.bars / 8.0));
     gKey = 0.02 + nebKeyShift(0.1) + 0.35 * nebKnob(3) + 0.11 * walk + (0.04 + 0.12 * climb.x) * sin(1.6 * climb.y);
-    for (int i = 0; i < 14; i++) gInk[i] = nebRich(pal(gKey + float(i) / 12.0), 0.35);
-    for (int i = 0; i < 12; i++) gNotes[i] = clamp(sndChroma(float(i)) * uSoundDrive, 0.0, 1.0);
+    for (int i = min(int(uSpawn), 0); i < 14; i++) gInk[i] = nebRich(pal(gKey + float(i) / 12.0), 0.35);
 
     float drop = SND_IN_DROP;
     // It is thrown a little past where it settles.

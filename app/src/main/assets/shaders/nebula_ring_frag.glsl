@@ -272,7 +272,7 @@ float riMap(vec3 p) {
     }
     float d = 1e3;
     vec4 c = vec4(0.0);
-    for (int i = min(int(uSpawn), 0); i < 6; i++) {
+    for (int i = min(int(uSpawn), 0), n = growPasses(); i < n; i++) {
         if (i < 0 || i == 2 || (i == 1 && !(uSpawn > 0.0)) || (i > 2 && !growBorn(i - 3))) continue;
         float e = riWorld(i == 0 ? q : (i == 1 ? q - growSpawnShift(vec3(0.0, 0.0, 1.0), 1.0) : growBirthAt(i - 3, p)), i > 0);
         if (i == 0) {
@@ -294,11 +294,19 @@ vec3 riInk(float t) {
     return clamp(pal(t + gKey), 0.0, 1.0);
 }
 
+/** The inks at the hues asked for most, mixed once a pixel in one loop: every riInk() is a copy of the palette, and many of them make the first draw slow. */
+const float HUES[5] = float[5](0.05, 0.36, 0.40, 0.42, 0.47);
+vec3 gInks[5];
+
 /** The oil's inks: deep at dusk, deeper by night. */
-vec3 riPearl(float t, float k) {
-    vec3 c = riInk(t);
+vec3 riPearl(vec3 ink, float k) {
+    vec3 c = ink;
     c = mix(vec3(dot(c, vec3(0.3, 0.6, 0.1))), c, 1.15);
     return max(c, 0.0) * (0.22 + 0.62 * k) * (1.0 - 0.55 * gNight) + 0.010;
+}
+
+vec3 riPearl(float t, float k) {
+    return riPearl(riInk(t), k);
 }
 
 /** Oil at b: a flow bent by its own bending. x the hue it has there, y its bands, z the thin gold between them. */
@@ -379,15 +387,8 @@ vec3 riDepth(vec2 g, vec2 w, float px, float hats) {
 vec3 riSky(vec3 d, float px) {
     vec3 q = growBackdrop(d, 0.10);
     vec3 o = riOil(vec2(q.x / max(q.z + 1.2, 0.3), q.y) * 3.0, px * 40.0);
-    vec3 c = mix(riPearl(0.36, 0.14), riPearl(0.16 + 0.9 * (o.x - 0.5), 1.0), o.y * o.y);
-    c += mix(vec3(1.0, 0.78, 0.40), riInk(0.47), 0.4) * o.z * 0.55;
-    // In the tunnel the way out is a flower as well.
-    if (gStep > 0.0 && d.z > 0.15) {
-        vec2 w = d.xy / d.z;
-        float r = length(w);
-        vec3 f = riDepth(w * 1.5, w * 0.8, px * 2.0, 0.0);
-        c = mix(c, f, gHole * smoothstep(0.95, 0.55, r));
-    }
+    vec3 c = mix(riPearl(gInks[1], 0.14), riPearl(0.16 + 0.9 * (o.x - 0.5), 1.0), o.y * o.y);
+    c += mix(vec3(1.0, 0.78, 0.40), gInks[4], 0.4) * o.z * 0.55;
     return c;
 }
 
@@ -412,6 +413,7 @@ void main() {
     float bass = clamp(sndShaped(SND_LOW), 0.0, 1.3) * en;
     float mid = clamp(sndShaped(SND_MIDDLE), 0.0, 1.3) * en;
     gKey = nebKeyShift(0.08) + 0.25 * (m.sect - 0.5) + 0.13 * held * sin(S * 2.6) + 0.5 * (in0.tone - 0.5);
+    for (int i = min(int(uSpawn), 0); i < 5; i++) gInks[i] = riInk(HUES[i]);
     gNight = mix(0.30, 1.0, smoothstep(0.42, 0.95, in0.tone));
     // Dusk comes down with the build, and the drop gives the day back.
     gNight = mix(gNight, 1.0, 0.75 * build);
@@ -488,21 +490,10 @@ void main() {
     float gone = 0.0;
     vec3 L = normalize(vec3(0.45, 0.80, -0.55));
     // The first way out, then the sea's mirror of it.
-    for (int pass_ = 0; pass_ < 2; pass_++) {
+    for (int pass_ = min(int(uSpawn), 0); pass_ < 2; pass_++) {
         float tSea = pass_ == 0 && rd.y < -0.002 ? (RI_SEA - ro.y) / rd.y : 1e3;
         float last = min(RI_FAR, tSea);
         float t = pass_ == 0 ? 0.9 + 0.05 * nebDither() : 0.02;
-        float hit = 0.0;
-        for (int i = 0; i < RI_STEPS; i++) {
-            if (float(i) * (1.0 + float(pass_)) >= uSteps) break;
-            float d = riMap(ro + rd * t);
-            if (d < px * (t + gone) * (1.0 + float(pass_))) {
-                hit = 1.0;
-                break;
-            }
-            t += d;
-            if (t > last) break;
-        }
         vec3 c = vec3(0.0);
         // The blossoms' plane, in the wheel's own space.
         vec3 go = (ro - gMid) / gBig;
@@ -514,21 +505,59 @@ void main() {
         float through = abs(gd.z) > 1e-3 ? -go.z / gd.z * gBig : -1.0;
         vec2 g = go.xy + gd.xy * through / gBig;
         float gr = length(g) * (1.0 + 0.10 * cos(atan(g.y, g.x) * 5.0 + gT));
-        bool gate = through > 0.0 && through < min(hit > 0.5 ? t : 1e3, tSea) && length(g) < 1.42 && gr >= gHole * 1.65;
-        if (gate) {
-            c = riDepth(g, gd.xy / max(abs(gd.z), 0.25), px * (through + gone) / gBig, m.hat);
-        } else if (hit > 0.5) {
-            vec3 p = ro + rd * t;
-            float what = gWhat;
-            vec3 at = gAt;
-            vec3 nn = vec3(0.0);
-            float e = max(0.0014, px * (t + gone));
-            for (int i = min(int(uSpawn), 0); i < 4; i++) {
-                vec3 k = 0.5773 * (2.0 * vec3(float(((i + 3) >> 1) & 1), float((i >> 1) & 1), float(i & 1)) - 1.0);
-                nn += k * riMap(p + k * e);
+        bool gate = through > 0.0 && through < tSea && length(g) < 1.42 && gr >= gHole * 1.65;
+        // Along the ray to the first thing, and then, in the same loop, the reads about the hit: four for its slope,
+        // one along that for its shade. So the field stands once in the program and the first draw is quick.
+        float hit = 0.0;
+        float what = 0.0;
+        vec3 at = vec3(0.0);
+        vec3 p = ro;
+        vec3 nn = vec3(0.0);
+        float open_ = 1.0;
+        float e = 0.0;
+        int tap = -1;
+        for (int i = min(int(uSpawn), 0); i < RI_STEPS + 5; i++) {
+            if (tap < 0 && (i >= RI_STEPS || float(i) * (1.0 + float(pass_)) >= uSteps)) break;
+            vec3 k = 0.5773 * (2.0 * vec3(float(((tap + 3) >> 1) & 1), float((tap >> 1) & 1), float(tap & 1)) - 1.0);
+            float d = riMap(tap < 0 ? ro + rd * t : p + (tap < 4 ? k * e : nn * 0.10));
+            if (tap < 0) {
+                if (d < px * (t + gone) * (1.0 + float(pass_))) {
+                    hit = 1.0;
+                    // The flowers stand before it: nobody sees it.
+                    if (gate && through < t) break;
+                    gate = false;
+                    what = gWhat;
+                    at = gAt;
+                    p = ro + rd * t;
+                    e = max(0.0014, px * (t + gone));
+                    tap = 0;
+                    continue;
+                }
+                t += d;
+                if (t > last) break;
+            } else if (tap < 4) {
+                nn += k * d;
+                tap++;
+                if (tap == 4) {
+                    nn = normalize(nn);
+                    if (pass_ > 0) break;
+                }
+            } else {
+                open_ = d;
+                break;
             }
-            nn = normalize(nn);
-            float ao = pass_ > 0 ? 0.8 : 0.30 + 0.70 * clamp(riMap(p + nn * 0.10) / 0.062, 0.0, 1.0);
+        }
+        // The flowers, where they are seen: how much of them, where and which way, how wide a pixel is there.
+        float lay = 0.0;
+        vec4 seenAt = vec4(0.0);
+        float wide = 0.0;
+        vec3 spill = vec3(0.0);
+        if (gate) {
+            lay = 1.0;
+            seenAt = vec4(g, gd.xy / max(abs(gd.z), 0.25));
+            wide = px * (through + gone) / gBig;
+        } else if (hit > 0.5) {
+            float ao = pass_ > 0 ? 0.8 : 0.30 + 0.70 * clamp(open_ / 0.062, 0.0, 1.0);
             float dif = 0.5 + 0.5 * dot(nn, L);
             float seen = max(dot(nn, -rd), 0.0);
             float fre = pow(1.0 - seen, 4.0);
@@ -550,7 +579,7 @@ void main() {
                 // Inlay that follows the folds: lapis hairs, and gold in the deepest cuts.
                 float hair = abs(fract(fall * 7.0) - 0.5);
                 float hw = 0.03 + 14.0 * px * (t + gone);
-                base = mix(base, riInk(0.42) * 0.55, (1.0 - smoothstep(0.05, 0.05 + hw, hair)) * 0.75);
+                base = mix(base, gInks[3] * 0.55, (1.0 - smoothstep(0.05, 0.05 + hw, hair)) * 0.75);
                 base = mix(base, gold, smoothstep(0.20, 0.10, fall));
                 float run = 0.5 + 0.5 * cos(3.0 * at.y - gRun);
                 add = riInk(hue + 0.4) * smoothstep(0.45, 0.10, fall) * (0.15 + 0.6 * gKick * pow(run, 6.0) + 0.6 * gNight);
@@ -565,14 +594,14 @@ void main() {
                 float tick = 1.0 - smoothstep(0.08, 0.08 + w, abs(fract(deg) - 0.5));
                 float long_ = mod(floor(deg), 5.0) < 0.5 ? 0.9 : 0.1;
                 float level = sndSpectrum(abs(at.x) / NEB_PI * 0.9);
-                base = mix(riInk(0.36) * 0.55, vec3(0.97, 0.94, 0.88), tick * step(-long_, -abs(at.y - 1.0) + 0.1));
+                base = mix(gInks[1] * 0.55, vec3(0.97, 0.94, 0.88), tick * step(-long_, -abs(at.y - 1.0) + 0.1));
                 base = mix(base, riInk(0.02 + abs(at.x) * 0.12), step(at.y * 0.5 + 0.5, level) * 0.8);
                 shine = 0.9;
             } else if (what < 3.5) {
                 base = mix(gold, mix(riInk(0.48), vec3(1.0), 0.5 + 0.5 * sin(p.y * 60.0 + 3.0 * nebValue2(p.xy * 20.0))), at.y);
                 shine = 1.0;
             } else if (what < 5.5) {
-                base = mix(riInk(0.02 + 0.10 * at.x), riInk(0.40), 0.5 + 0.5 * sin(at.x * 7.0 - gT * 1.3));
+                base = mix(riInk(0.02 + 0.10 * at.x), gInks[2], 0.5 + 0.5 * sin(at.x * 7.0 - gT * 1.3));
                 base = mix(base, gold, smoothstep(0.35, 0.15, at.x));
                 add = riInk(0.06 + 0.2 * at.x) * (0.18 + 0.35 * gKick * exp(-at.x));
                 shine = 0.8;
@@ -580,22 +609,31 @@ void main() {
                 // An iris blade: lacquer, engraved in arcs struck from its own point.
                 float r1 = length(at.xy - vec2(0.35, 0.25));
                 float cut = abs(fract(r1 * 11.0 - gT * 0.15) - 0.5);
-                base = mix(riInk(0.36) * 0.55, riInk(0.16) * 0.75, smoothstep(0.3, 1.4, at.y));
+                base = mix(gInks[1] * 0.55, riInk(0.16) * 0.75, smoothstep(0.3, 1.4, at.y));
                 base = mix(base, gold, (1.0 - smoothstep(0.03, 0.09, cut)) * 0.9);
-                add = riInk(0.05) * exp(-abs(at.y) * 1.6) * 0.5;
+                add = gInks[0] * exp(-abs(at.y) * 1.6) * 0.5;
                 shine = 0.9;
             }
             float day = mix(1.0, 0.42, gNight);
             c = base * (0.26 + 0.95 * dif * dif) * ao * day;
             c += base * mix(vec3(1.0, 0.80, 0.66), riInk(0.08), 0.4) * inner * 1.5 * ao;
-            c += (riPearl(0.42, 0.4) * (0.06 + 0.7 * fre) + spec * vec3(1.0, 0.96, 0.9)) * shine * ao * day;
+            c += (riPearl(gInks[3], 0.4) * (0.06 + 0.7 * fre) + spec * vec3(1.0, 0.96, 0.9)) * shine * ao * day;
             c += add * ao;
         } else {
             c = riSky(rd, px);
+            // In the tunnel the way out is a flower as well.
+            if (gStep > 0.0 && rd.z > 0.15) {
+                vec2 w = rd.xy / rd.z;
+                lay = gHole * smoothstep(0.95, 0.55, length(w));
+                seenAt = vec4(w * 1.5, w * 0.8);
+                wide = px * 2.0;
+            }
             // Light spilling round the rim as the gate shuts or bursts.
             float r = length(g);
-            if (through > 0.0) c += mix(vec3(1.0, 0.86, 0.62), riInk(0.05), 0.4) * exp(-max(r - 1.4, 0.0) * 3.2) * (0.10 + 0.22 * gNight + 0.30 * drop + 0.25 * min(gKick, 1.0)) * smoothstep(0.0, 0.5, tSea - through);
+            if (through > 0.0) spill = mix(vec3(1.0, 0.86, 0.62), gInks[0], 0.4) * exp(-max(r - 1.4, 0.0) * 3.2) * (0.10 + 0.22 * gNight + 0.30 * drop + 0.25 * min(gKick, 1.0)) * smoothstep(0.0, 0.5, tSea - through);
         }
+        if (lay > 0.0) c = mix(c, riDepth(seenAt.xy, seenAt.zw, wide, gate ? m.hat : 0.0), lay);
+        c += spill;
         if (pass_ == 0 && tSea < 1e2 && !(hit > 0.5) && !gate) {
             // The sea: what it gives back, tinted, and its own thin rings of light.
             vec3 p = ro + rd * tSea;
@@ -612,9 +650,9 @@ void main() {
             float fre = 0.22 + 0.78 * pow(1.0 - max(dot(nn, -rd), 0.0), 3.0);
             vec3 o = riOil(q * 0.75, tSea * px * 14.0);
             float bands = mix(0.35, o.y * o.y, fine);
-            vec3 body = mix(riPearl(0.40, 0.16), riPearl(0.24 + 0.9 * (o.x - 0.5) * fine, 0.85), bands);
-            body += mix(vec3(1.0, 0.78, 0.40), riInk(0.47), 0.4) * o.z * 0.45 * fine;
-            col = body * (1.0 - fre) + wave * riInk(0.05) * 0.25;
+            vec3 body = mix(riPearl(gInks[2], 0.16), riPearl(0.24 + 0.9 * (o.x - 0.5) * fine, 0.85), bands);
+            body += mix(vec3(1.0, 0.78, 0.40), gInks[4], 0.4) * o.z * 0.45 * fine;
+            col = body * (1.0 - fre) + wave * gInks[0] * 0.25;
             weight = fre;
             ro = p;
             gone = tSea;

@@ -28,6 +28,7 @@
 #include "viz/CameraRig.hpp"
 #include "viz/clock/ClockResponse.hpp"
 #include "viz/passes/CompositePass.hpp"
+#include "viz/passes/CompositeTerms.hpp"
 #include "viz/director/AutoSwitch.hpp"
 #include "viz/director/DropWarm.hpp"
 #include "viz/director/Director.hpp"
@@ -74,6 +75,7 @@
 #include "viz/frame/Quality.hpp"
 #include "viz/frame/LiveFps.hpp"
 #include "viz/passes/UiBlurPass.hpp"
+#include "viz/modulation/SpeedClock.hpp"
 #include "viz/modulation/VisualSafety.hpp"
 #include "viz/liquid/LiquidMath.hpp"
 #include "viz/liquid/LiquidPass.hpp"
@@ -659,6 +661,7 @@ private:
     // rotation angle reads Rotation's, and Life's births (a clock Speed-integrated like a scene's uTime, wrapping
     // with it) read Speed's.
     RatePhases ratePhases_;
+    speedclock::DriftClock drift_{composite::kDriftPeriod};  // the composite's Drift, for a style that does not draw its own
     Scene* activeScene_ = nullptr;
     Scene* outgoingScene_ = nullptr;
     Scene* layerScene_ = nullptr;

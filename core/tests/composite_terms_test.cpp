@@ -168,8 +168,8 @@ void frame() {
     l.twistBend = 0.5f;
     l.warp = 0.5f;
     l.ripple = 0.5f;
-    l.driftX = 1.0f;
-    l.driftY = -1.0f;
+    l.driftX = 10.0f;
+    l.driftY = -10.0f;
     l.time = 10.0f;
     l.posterize = 1.0f;
     l.gamma = 2.0f;

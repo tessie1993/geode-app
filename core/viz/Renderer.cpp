@@ -548,6 +548,7 @@ void Renderer::onSurfaceCreated() {
     sceneClock_.reset();
     resolver_.reset();
     ratePhases_.reset();
+    drift_.reset();
     camera_.reset();
 }
 

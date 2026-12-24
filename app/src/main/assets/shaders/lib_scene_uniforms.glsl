@@ -232,9 +232,10 @@ vec2 view() {
     }
     // Tiling: repeat the plane into a uTile x uTile grid, every other tile
     // mirrored so neighbours meet edge to edge. A hard mod() wrap cracked the
-    // picture along every tile boundary, and the macros drive uTile live.
+    // picture along every tile boundary, and the macros drive uTile live. At
+    // uTile 1 this is uv itself, so tiling grows out of the untiled picture.
     if (uTile > 1.01) {
-        uv = 1.0 - abs(mod(uv * uTile * 0.5 + 1.0, 4.0) - 2.0);
+        uv = 1.0 - abs(mod(uv * uTile + 1.0, 4.0) - 2.0);
     }
 #endif
 #ifndef VIEW_OWNS_SHAPE

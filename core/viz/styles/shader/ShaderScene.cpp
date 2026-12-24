@@ -102,13 +102,15 @@ void ShaderScene::resize(int width, int height) {
 void ShaderScene::update(const GeodeSoundFrame& sound, float dt) {
     sound_.step(sound, dt);
     const SceneParams& p = params_;
-    timebase::step({p.speed * clockStep_, sound.hardCut > 0.0f || sound.sectionChange > 0.0f}, shaderTime_);
+    const bool seam = sound.hardCut > 0.0f || sound.sectionChange > 0.0f;
+    timebase::step({p.speed * clockStep_, seam}, shaderTime_);
+    drift_.step(p.driftX, p.driftY, p.speed * clockStep_);
     rotationAngle_ = std::fmod(rotationAngle_ + p.rotation * clockStep_, kTwoPi);
     flow_.step(p.speed, clockStep_);
     // With the weight the styles are shown (SoundBody): a hit speeds the flow up, and it coasts.
     const GeodeSoundFrame& shown = sound_.shown();
     const float soundTimes[3] = {shown.bassTime, shown.midTime, shown.trebleTime};
-    for (int b = 0; b < 3; ++b) soundTimeSped_[b].step(soundTimes[b], p.speed * std::max(clockRate_, 0.0f), kTimeWrapSeconds);
+    for (int b = 0; b < 3; ++b) soundTimeSped_[b].step(soundTimes[b], p.speed * std::max(clockRate_, 0.0f), seam);
     if (pool_) {
         std::array<float, pool::kMaxFingers * 2> fingers{};
         int down = 0;
@@ -189,7 +191,7 @@ void ShaderScene::uploadParams() {
     const TwistShape twist = twistShape(styleVariantSeed(id_), time);
     // The shared view()/grade() helpers read these packed terms. Legacy uniforms stay uploaded below for
     // style-specific reads and user shader overrides; UniformCache skips each name the program linked away.
-    const shader::SceneViewTerms view = shader::describeView(p, width_, height_, rotationAngle_, time, twist.bend);
+    const shader::SceneViewTerms view = shader::describeView(p, width_, height_, rotationAngle_, time, twist.bend, drift_);
     uniforms_.setFloats(Uniform::uSceneView, 4, 1, view.view.data());
     uniforms_.setFloats(Uniform::uSceneRotation, 4, 1, view.rotation.data());
     uniforms_.setFloats(Uniform::uSceneViewMotion, 4, 1, view.motion.data());

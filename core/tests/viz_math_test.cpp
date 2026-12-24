@@ -1653,11 +1653,11 @@ void speedClockAdvancesAtASlowRateLateInASession() {
     // A follower on a sound clock does the same.
     speedclock::Follower f;
     double src = 3000.0;
-    f.step(static_cast<float>(src), 0.02f, 7100.0f);
+    f.step(static_cast<float>(src), 0.02f, false);
     const double start = f.value;
     for (int k = 0; k < frames; ++k) {
         src += 0.016;
-        f.step(static_cast<float>(src), 0.02f, 7100.0f);
+        f.step(static_cast<float>(src), 0.02f, false);
     }
     check(std::fabs((f.value - start) - 0.02 * 0.016 * frames) < 0.5 * 0.02 * 0.016 * frames,
           "the follower keeps moving at a slow Speed late in a session");
@@ -1690,22 +1690,22 @@ void followerScalesASoundClockWithoutJumps() {
     Follower one;
     Follower two;
     float source = 12.5f;  // the engine's clock is already running when a style loads
-    check(one.step(source, 1.0f, 7100.0f) == source, "a follower starts on the source's own value");
-    two.step(source, 2.0f, 7100.0f);
+    check(one.step(source, 1.0f, false) == source, "a follower starts on the source's own value");
+    two.step(source, 2.0f, false);
     for (int k = 0; k < 100; ++k) {
         source += 0.02f;
-        one.step(source, 1.0f, 7100.0f);
-        two.step(source, 2.0f, 7100.0f);
+        one.step(source, 1.0f, false);
+        two.step(source, 2.0f, false);
     }
     check(std::fabs(one.value - source) < 1e-3f, "at Speed 1 the follower reads the source");
     check(std::fabs((two.value - 12.5f) - 2.0f * (source - 12.5f)) < 1e-3f, "at Speed 2 it advances twice as far");
     // The source wraps or restarts (a new track): the follower takes one small step, not a jump.
     const double held = two.value;
-    two.step(0.01f, 2.0f, 7100.0f);
+    two.step(0.01f, 2.0f, false);
     check(two.value > held && two.value - held < 0.05f, "a source that steps back never jumps the follower");
     // Changing Speed moves nothing by itself.
     const double at = one.value;
-    one.step(source, 1.5f, 7100.0f);
+    one.step(source, 1.5f, false);
     check(one.value == at, "a Speed change with no source advance leaves the clock where it is");
 }
 
@@ -1713,23 +1713,76 @@ void followerHoldsThroughASmallStepBack() {
     using speedclock::Follower;
     Follower f;
     float source = 3000.0f;
-    f.step(source, 1.5f, 7100.0f);
+    f.step(source, 1.5f, false);
     for (int k = 0; k < 60; ++k) {
         source += 0.02f;
-        f.step(source, 1.5f, 7100.0f);
+        f.step(source, 1.5f, false);
     }
     const double held = f.value;
     source -= 0.1f;
-    f.step(source, 1.5f, 7100.0f);
+    f.step(source, 1.5f, false);
     check(f.value == held, "a small step back of the source is not a wrap: the follower holds");
     source += 0.02f;
-    f.step(source, 1.5f, 7100.0f);
+    f.step(source, 1.5f, false);
     check(f.value > held && f.value - held < 0.05, "and carries on from there at the source's rate");
     Follower w;
-    w.step(3599.99f, 2.0f, 7100.0f);
+    w.step(3599.99f, 2.0f, false);
     const double before = w.value;
-    w.step(0.01f, 2.0f, 7100.0f);
+    w.step(0.01f, 2.0f, false);
     check(w.value > before && w.value - before < 0.05, "a genuine wrap of the source is one small step forward");
+}
+
+// Kills the band clocks' jump in the middle of a song: they wrapped the moment they passed the period, where uTime
+// waits for a cut or a new section to hide it (TimeBase).
+void followerWrapsWhereACutHidesIt() {
+    speedclock::Follower f;
+    const auto period = static_cast<float>(timebase::kPeriodSeconds);
+    f.step(period - 1.0f, 1.0f, false);
+    float source = period - 1.0f;
+    for (int k = 0; k < 120; ++k) {
+        source += 0.02f;
+        const double before = f.value;
+        f.step(source, 1.0f, false);
+        check(f.value > before && f.value - before < 0.05, "past the period the clock runs on, no jump");
+    }
+    source += 0.02f;
+    f.step(source, 1.0f, true);
+    check(f.value < 5.0, "and wraps on a cut");
+}
+
+// Kills Drift as the dial times the whole clock: an hour in, moving it by a tenth raced the picture across the screen.
+void driftMovesAtItsRateHoweverLongTheSessionIs() {
+    const float dt = 1.0f / 60.0f;
+    for (const int minutes : {1, 60}) {
+        speedclock::DriftClock d(40.0);
+        for (int k = 0; k < minutes * 3600; ++k) d.step(0.3f, 0.0f, dt);
+        double travelled = 0.0;
+        double most = 0.0;
+        for (int k = 1; k <= 60; ++k) {
+            const double before = d.x;
+            d.step(0.3f + 0.1f * static_cast<float>(k) / 60.0f, 0.0f, dt);
+            const double moved = std::fmod(d.x - before + 40.0, 40.0);
+            travelled += moved;
+            most = std::max(most, moved);
+        }
+        const std::string at = " after " + std::to_string(minutes) + " minutes";
+        check(std::fabs(travelled - 0.35) < 0.01, ("a second of Drift from 0.3 to 0.4 travels a second of drift" + at).c_str());
+        check(most <= 0.4 * dt + 1e-6, ("and no frame more than its share" + at).c_str());
+    }
+    // At 0 the picture is centred, as it was before Drift moved it, and gets there without a cut.
+    speedclock::DriftClock home(40.0);
+    for (int k = 0; k < 600; ++k) home.step(1.0f, -1.0f, dt);
+    double last = home.x;
+    double most = 0.0;
+    for (int k = 0; k < 600; ++k) {
+        home.step(0.0f, 0.0f, dt);
+        most = std::max(most, std::fabs(home.x - last));
+        last = home.x;
+    }
+    check(home.x == 0.0 && home.y == 0.0, "Drift at 0 comes home");
+    check(most < 0.5, "gliding, never in one frame");
+    home.step(0.0f, 0.0f, dt);
+    check(home.x == 0.0 && home.y == 0.0, "and stays");
 }
 
 void shakeIsContinuousAcrossItsClockWrap() {
@@ -2786,6 +2839,8 @@ int main() {
     flowClockAdvancesInSilenceAndScalesWithSpeed();
     followerScalesASoundClockWithoutJumps();
     followerHoldsThroughASmallStepBack();
+    followerWrapsWhereACutHidesIt();
+    driftMovesAtItsRateHoweverLongTheSessionIs();
     speedClockAdvancesAtASlowRateLateInASession();
     sourceCatalogueIsCompleteAndUnique();
     endlessZoomIsOneSeamlessTunnel();

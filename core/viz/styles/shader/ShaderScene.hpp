@@ -15,6 +15,7 @@
 #include "viz/glsl/SoundUniforms.hpp"
 #include "viz/gl/Texture.hpp"
 #include "viz/styles/shader/PoolMath.hpp"
+#include "viz/styles/shader/SceneTerms.hpp"
 #include "viz/styles/shader/MorphDriver.hpp"
 
 namespace geode::viz {
@@ -113,6 +114,7 @@ private:
     std::array<speedclock::Follower, 3> soundTimeSped_{};
     // uFlowPhase and uFlowTime: the steady travel clocks (viz/modulation/SpeedClock.hpp), reset with the scene.
     speedclock::FlowClock flow_;
+    speedclock::DriftClock drift_{shader::kDriftPeriod};
 
     GLuint paletteLutTex_ = 0;
     const TouchField* touchField_ = nullptr;

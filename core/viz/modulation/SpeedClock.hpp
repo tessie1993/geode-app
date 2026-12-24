@@ -1,5 +1,8 @@
 #pragma once
+#include <algorithm>
 #include <cmath>
+
+#include "viz/clock/TimeBase.hpp"
 
 namespace geode::viz {
 
@@ -58,22 +61,60 @@ struct FlowClock {
 // the source wrapping or restarting (a new track): the true increment is at
 // most one frame, so the follower takes the source's new value as the
 // increment. Any other step backwards (a resume) holds the follower still.
+// Its own wrap is the scene clock's (timebase::step): past the period it runs on until `seam`, a cut that hides it.
 struct Follower {
     double value = 0.0;
     float last = 0.0f;
     bool primed = false;
 
-    double step(float source, float speed, float wrap) {
+    double step(float source, float speed, bool seam) {
         if (!primed) {
             primed = true;
             value = source;
         } else {
             const float back = last - source;
             const float delta = back <= 0.0f ? -back : (source < back ? source : 0.0f);
-            value = std::fmod(value + static_cast<double>(delta * speed), static_cast<double>(wrap));
+            timebase::step({static_cast<double>(delta * speed), seam}, value);
         }
         last = source;
         return value;
+    }
+};
+
+// How far Drift has carried the picture, on each axis: the dial integrated, wrapped into [0, period), where the
+// picture is back where it started. A dial at 0 brings its axis home by the shorter way round, so a picture whose
+// Drift is off is centred again, and gets there without a cut.
+struct DriftClock {
+    static constexpr float kOff = 0.001f;
+    static constexpr double kHomePerSecond = 1.0;  // the share of the way left it covers in a second
+    static constexpr double kHomeFloor = 1.0;      // and never slower than this
+
+    explicit DriftClock(double p) : period(p) {}
+    double x = 0.0;
+    double y = 0.0;
+    double period;
+
+    void reset() { x = y = 0.0; }
+    void step(float rateX, float rateY, float dt) {
+        if (!std::isfinite(dt)) return;
+        axis(x, rateX, dt);
+        axis(y, rateY, dt);
+    }
+
+private:
+    void axis(double& at, float rate, double dt) const {
+        if (!std::isfinite(rate)) return;
+        if (std::fabs(rate) > kOff) {
+            at = std::fmod(at + static_cast<double>(rate) * dt, period);
+            if (at < 0.0) at += period;
+            if (at >= period) at = 0.0;
+            return;
+        }
+        if (at == 0.0) return;
+        const bool back = at <= period * 0.5;
+        const double left = back ? at : period - at;
+        const double move = std::max(left * kHomePerSecond, kHomeFloor) * std::fabs(dt);
+        at = move >= left ? 0.0 : (back ? at - move : at + move);
     }
 };
 

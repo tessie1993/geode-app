@@ -458,6 +458,7 @@ SceneParams Renderer::resolveParams(float dt, float wallDt) {
     stepShapeGraph(p, sceneClock_.sim(dt), wallDt);
     lastFinalParams_ = p;
     ratePhases_.step(p, sceneStep_);
+    drift_.step(p.driftX, p.driftY, sceneStep_);
     return p;
 }
 
@@ -762,6 +763,8 @@ void Renderer::composite(const SceneParams& p, float progress, GLuint targetFbo,
     src.rotation = static_cast<float>(ratePhases_.wrapped(ParamSlot::rotation, grade::kTau));
     src.flowStrength = smear ? smearWarp_ : 0.0f;
     src.time = in.timeSeconds;
+    src.driftX = static_cast<float>(drift_.x);
+    src.driftY = static_cast<float>(drift_.y);
     src.camFlat = cam.flat;
     src.camTilt = cam.tilt;
     src.twistSeed = styleVariantSeed(activeScene_->id());

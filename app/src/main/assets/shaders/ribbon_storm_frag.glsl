@@ -63,9 +63,12 @@ float gSteep;  // how fast sheet() may change here
 vec2 gMark;    // on the sheet: which path one is on, and how long it has yet to run
 
 vec3 ink(float x) {
-    x = fract(x) * float(RS_INKS);
-    int i = int(x);
-    return mix(gInk[i], gInk[(i + 1) % RS_INKS], fract(x));
+    // Fixed reads and weights, no computed index: that is much quicker to compile.
+    float u = fract(x) * 16.0;
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(u - k), 0.0), b = max(1.0 - abs(u - 4.0 - k), 0.0), c = max(1.0 - abs(u - 8.0 - k), 0.0), d = max(1.0 - abs(u - 12.0 - k), 0.0);
+    a.x += max(u - 15.0, 0.0);
+    return mat4x3(gInk[0], gInk[1], gInk[2], gInk[3]) * a + mat4x3(gInk[4], gInk[5], gInk[6], gInk[7]) * b + mat4x3(gInk[8], gInk[9], gInk[10], gInk[11]) * c + mat4x3(gInk[12], gInk[13], gInk[14], gInk[15]) * d;
 }
 
 mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }

@@ -105,9 +105,12 @@ void kaMix() {
 }
 
 vec3 kaInk(float t) {
-    t = fract(t) * float(KA_INKS);
-    int i = int(t);
-    return mix(gInks[i % KA_INKS], gInks[(i + 1) % KA_INKS], t - float(i));
+    // Fixed reads and weights, no computed index: that is much quicker to compile.
+    float x = fract(t) * 24.0;
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x - k), 0.0), b = max(1.0 - abs(x - 4.0 - k), 0.0), c = max(1.0 - abs(x - 8.0 - k), 0.0), d = max(1.0 - abs(x - 12.0 - k), 0.0), e = max(1.0 - abs(x - 16.0 - k), 0.0), f = max(1.0 - abs(x - 20.0 - k), 0.0);
+    a.x += max(x - 23.0, 0.0);
+    return mat4x3(gInks[0], gInks[1], gInks[2], gInks[3]) * a + mat4x3(gInks[4], gInks[5], gInks[6], gInks[7]) * b + mat4x3(gInks[8], gInks[9], gInks[10], gInks[11]) * c + mat4x3(gInks[12], gInks[13], gInks[14], gInks[15]) * d + mat4x3(gInks[16], gInks[17], gInks[18], gInks[19]) * e + mat4x3(gInks[20], gInks[21], gInks[22], gInks[23]) * f;
 }
 
 /** Fold p (and with it a direction and the landmark) into the triangle. */

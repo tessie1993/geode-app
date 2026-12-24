@@ -80,9 +80,12 @@ float gTip;       // 0 at the foot of the blade .. 1 at its end
 float gLevel;
 
 vec3 icInk(float t) {
-    t = fract(t) * float(IC_INKS);
-    int i = int(t);
-    return mix(gInk[i % IC_INKS], gInk[(i + 1) % IC_INKS], t - float(i));
+    // Fixed reads and weights, no computed index: that is much quicker to compile.
+    float x = fract(t) * 12.0;
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x - k), 0.0), b = max(1.0 - abs(x - 4.0 - k), 0.0), c = max(1.0 - abs(x - 8.0 - k), 0.0);
+    a.x += max(x - 11.0, 0.0);
+    return mat4x3(gInk[0], gInk[1], gInk[2], gInk[3]) * a + mat4x3(gInk[4], gInk[5], gInk[6], gInk[7]) * b + mat4x3(gInk[8], gInk[9], gInk[10], gInk[11]) * c;
 }
 
 float icHash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }

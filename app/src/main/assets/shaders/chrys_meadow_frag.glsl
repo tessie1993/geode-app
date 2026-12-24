@@ -87,9 +87,12 @@ void meMix() {
 }
 
 vec3 meInk(float t) {
-    t = fract(t) * float(ME_INKS);
-    int i = int(t);
-    return mix(gInks[i % ME_INKS], gInks[(i + 1) % ME_INKS], t - float(i));
+    // Fixed reads and weights, no computed index: that is much quicker to compile.
+    float x = fract(t) * 16.0;
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x - k), 0.0), b = max(1.0 - abs(x - 4.0 - k), 0.0), c = max(1.0 - abs(x - 8.0 - k), 0.0), d = max(1.0 - abs(x - 12.0 - k), 0.0);
+    a.x += max(x - 15.0, 0.0);
+    return mat4x3(gInks[0], gInks[1], gInks[2], gInks[3]) * a + mat4x3(gInks[4], gInks[5], gInks[6], gInks[7]) * b + mat4x3(gInks[8], gInks[9], gInks[10], gInks[11]) * c + mat4x3(gInks[12], gInks[13], gInks[14], gInks[15]) * d;
 }
 
 /** The map from its multiplier exp(lr + i th): everything the walk below needs. */

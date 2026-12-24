@@ -99,6 +99,9 @@ public:
 
     // Any thread.
     void setParams(const SceneParams& params);
+    // The params of a look on `sceneId`, a style asked for but not set yet: live, they are drawn from the frame that
+    // sets it (WaitingParams). An export sets its scene itself, so there they count at once.
+    void setParams(const SceneParams& params, const std::string& sceneId);
     void setReducedMotion(bool on) { reducedMotion_.store(on, std::memory_order_relaxed); }
     // Settings › Performance, live surfaces only: an offscreen (export) renderer never calls this,
     // so it keeps full quality. marchScale is a 0..1 multiplier; postFx = false drops the optional passes
@@ -537,6 +540,7 @@ private:
 
     mutable std::mutex stateLock_;
     SceneParams requestedParams_;
+    WaitingParams<SceneParams> waitingParams_;
     std::string requestedSceneId_ = kFirstSceneId;
     // The style this renderer draws as its layer, picked each frame (resolveLayerScene, viz/LayerPick) and
     // written on the GL thread under stateLock_, so trimScenes keeps it resident.

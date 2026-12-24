@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -94,6 +95,37 @@ public:
 private:
     LookSnapshot look_;
     bool any_ = false;
+};
+
+// The params of a look whose style has not reached the renderer yet: the style is asked for at the start of a frame
+// (frame::LiveFrame) and the params are read later in it, so set apart one frame could draw a style with another's.
+// They wait here for their style and come in with it. `asked` is the renderer's own params, under its lock.
+template <typename Params>
+class WaitingParams {
+public:
+    // The params of the look on `sceneId`, asked for but not set yet.
+    void wait(const std::string& sceneId, const Params& params) { waiting_.emplace(sceneId, params); }
+
+    // Params set alone (a slider): they are the look asked for last's, so they wait with it.
+    void set(const Params& params, Params& asked) {
+        if (waiting_) {
+            waiting_->second = params;
+        } else {
+            asked = params;
+        }
+    }
+
+    // `sceneId` was set: the params waiting for it are the ones asked for now.
+    void arrived(const std::string& sceneId, Params& asked) {
+        if (!waiting_ || waiting_->first != sceneId) return;
+        asked = std::move(waiting_->second);
+        waiting_.reset();
+    }
+
+    void clear() { waiting_.reset(); }
+
+private:
+    std::optional<std::pair<std::string, Params>> waiting_;
 };
 
 }  // namespace geode::viz

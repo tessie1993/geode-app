@@ -20,7 +20,7 @@ namespace geode::signal {
 // The scene params resolver (GLOSSARY): the engine's per-frame chain that turns the params the shell asked
 // for into the ones a scene is drawn with. One step a frame, in this order, and nowhere else:
 //
-//   param fade (the style's own paramFadeSec, or a preset morph)
+//   param fade (the style's own paramFadeSec, or a preset morph; a new style's knobs never glide)
 //   → the director's shuffle (rolled offsets over the user's params, when its reach asks)
 //   → auto-director (its look lies under everything after it)
 //   → the director's axes (its behaviour offsets; never a colour) → the director's own modulators (its reach)

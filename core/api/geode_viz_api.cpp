@@ -384,6 +384,21 @@ void addLine(std::string& out, std::string entry) {
     out += '\n';
 }
 
+// geode_viz_set_params, and the params of a look on a style just asked for (`sceneId`, null for none).
+void setParams(geode_viz& v, const float* values, int count, const std::string* sceneId) {
+    if (!values || count != SceneParams::kFieldCount) return;
+    const SceneParams p = SceneParams::fromWire(values);
+    {
+        std::lock_guard<std::mutex> lock(v.reactLock);
+        v.reactions.setSeed(p.reactSeed);
+    }
+    if (sceneId) {
+        v.renderer.setParams(p, *sceneId);
+    } else {
+        v.renderer.setParams(p);
+    }
+}
+
 }  // namespace
 
 extern "C" {
@@ -409,13 +424,7 @@ const char* geode_viz_param_name(int index) {
 }
 
 void geode_viz_set_params(geode_viz* v, const float* values, int count) {
-    if (!v || !values || count != SceneParams::kFieldCount) return;
-    SceneParams p = SceneParams::fromWire(values);
-    {
-        std::lock_guard<std::mutex> lock(v->reactLock);
-        v->reactions.setSeed(p.reactSeed);
-    }
-    v->renderer.setParams(p);
+    if (v) setParams(*v, values, count, nullptr);
 }
 
 void geode_viz_set_reduced_motion(geode_viz* v, int on) {
@@ -1194,8 +1203,13 @@ void geode_viz_set_look(geode_viz* v, const geode_viz_look* look) {
         const uint32_t parts = v->shellLook.take(std::move(next));
         const LookSnapshot& l = v->shellLook.look();
         if (parts != 0) v->lookVersion.fetch_add(1);
-        if ((parts & kLookScene) != 0) geode_viz_request_scene(v, l.sceneId.c_str());
-        if ((parts & kLookParams) != 0 && !l.params.empty()) geode_viz_set_params(v, l.params.data(), static_cast<int>(l.params.size()));
+        // A new style takes its look's params with it, equal to the last ones or not, and before it is asked for: the
+        // frame that sets the style finds them waiting, so none draws one look's style with another's params.
+        const bool restyled = (parts & kLookScene) != 0;
+        if (restyled || (parts & kLookParams) != 0) {
+            setParams(*v, l.params.data(), static_cast<int>(l.params.size()), restyled ? &l.sceneId : nullptr);
+        }
+        if (restyled) geode_viz_request_scene(v, l.sceneId.c_str());
         if ((parts & kLookLfos) != 0) geode_viz_set_lfos(v, l.lfos.c_str());
         if ((parts & kLookAdsrs) != 0) geode_viz_set_adsrs(v, l.adsrs.c_str());
         if ((parts & kLookTuning) != 0) {

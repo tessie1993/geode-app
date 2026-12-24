@@ -75,13 +75,16 @@ class LookStore(
 
         // The session's keys (VizStateStore writes them); one spelling, here below `ui`.
         const val KEY_LIVE_STATE = "live_state"
+
+        /** The six knobs of the styles not on screen ([dev.geode.model.StyleKnobs]); no key while all are at rest. */
+        const val KEY_STYLE_KNOBS = "style_knobs"
         const val KEY_TRANSITION_ID = "transition_id"
         const val KEY_TRANSITION_DURATION_SEC = "transition_duration_sec"
         private const val MS_PER_SECOND = 1000
 
         val PREF_KEYS =
             prefKeys(GeodePrefsFiles.VIZ) {
-                portable(PrefType.STRING, KEY_LIVE_STATE, KEY_TRANSITION_ID)
+                portable(PrefType.STRING, KEY_LIVE_STATE, KEY_STYLE_KNOBS, KEY_TRANSITION_ID)
                 portable(PrefType.FLOAT, KEY_TRANSITION_DURATION_SEC)
             } + prefKeys(GeodePrefsFiles.GENERAL) { portable(PrefType.STRING, KEY_LAYER) }
     }

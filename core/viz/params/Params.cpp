@@ -1,5 +1,6 @@
 #include "viz/params/Params.hpp"
 
+#include "util/Circular.hpp"
 #include "viz/colour/Colour.hpp"
 
 #include <algorithm>
@@ -87,12 +88,18 @@ const std::array<Access, SceneParams::kFieldCount> kAccess = {{
 #undef GEODE_PARAM
 }};
 
-// lerpParams' step for one field: a Fade field glides, a Hold field keeps `to`'s value (out starts as `to`).
-template <ParamFade F, typename T>
+// lerpParams' step for one field: a Fade field glides, a Hold field keeps `to`'s value (out starts as `to`). A Circular
+// field takes the shorter way round its circle, so 0.95 to 0.05 passes 0, not every colour between.
+template <ParamKind K, ParamFade F, typename T>
 void glide(T& out, const T& a, const T& b, float k) {
     if constexpr (F == ParamFade::Fade) {
         static_assert(std::is_same_v<T, float>, "only a Float or Circular row can Fade");
-        out = a + (b - a) * k;
+        if constexpr (K == ParamKind::Circular) {
+            // The ends stay as they were set: 1 is the same hue as 0, but not the same number to compare or save.
+            out = k <= 0.0f ? a : k >= 1.0f ? b : circular::mixHue(a, b, k);
+        } else {
+            out = a + (b - a) * k;
+        }
     } else {
         (void)out;
         (void)a;
@@ -165,7 +172,8 @@ void SceneParams::toWire(float* out) const {
 
 SceneParams lerpParams(const SceneParams& from, const SceneParams& to, float k) {
     SceneParams out = to;
-#define GEODE_PARAM(kind, name, def, lo, hi, fade) glide<ParamFade::fade>(out.name, from.name, to.name, k);
+#define GEODE_PARAM(kind, name, def, lo, hi, fade) \
+    glide<ParamKind::kind, ParamFade::fade>(out.name, from.name, to.name, k);
 #include "viz/params/ParamTable.inc"
 #undef GEODE_PARAM
     return out;

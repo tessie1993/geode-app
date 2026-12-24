@@ -1,4 +1,4 @@
-// Your colours (Customize › Look, viz/colour/Colour.hpp): the picker's HSV and hex, the eyedropper's average,
+// Your colours (Customize › Colour, viz/colour/Colour.hpp): the picker's HSV and hex, the eyedropper's average,
 // the stops' loop the shader and the swatches draw, and the stops as scene params (the wire, the base
 // hue the simulation styles read, the Palette roll that clears them).
 #include <cmath>

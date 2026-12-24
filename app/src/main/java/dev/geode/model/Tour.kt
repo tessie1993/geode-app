@@ -19,12 +19,10 @@ enum class TourSpot(
 ) {
     NAV_LIBRARY(TourChapter.START, TourStepKind.GO),
     PLAY_SONG(TourChapter.START, TourStepKind.WAIT),
-    NAV_VISUALS(TourChapter.START, TourStepKind.GO),
+    NAV_PLAYER(TourChapter.START, TourStepKind.GO),
+    PLAYER_VISUAL(TourChapter.START),
 
     VISUALS_TABS(TourChapter.VISUALS),
-    STAGE_ARROWS(TourChapter.VISUALS),
-    STAGE_TOOLS(TourChapter.VISUALS),
-    STAGE_RECORD(TourChapter.VISUALS),
 
     CUSTOMIZE_KNOBS(TourChapter.CUSTOMIZE),
     CUSTOMIZE_LIST(TourChapter.CUSTOMIZE),
@@ -39,7 +37,7 @@ val TourChapter.spots: List<TourSpot> get() = TourSpot.entries.filter { it.chapt
 /** A gesture worth one mention, the first time someone takes the long way round. */
 enum class GestureTip { SWIPE_STYLES, DOUBLE_TAP_SHEET, HOLD_TO_RECORD, SWIPE_UP_PLAYER, SWIPE_DOWN_KNOBS, SWIRL_RANDOMIZE }
 
-enum class TourPlace { LIBRARY, VISUALS, ELSEWHERE }
+enum class TourPlace { LIBRARY, VISUALS, PLAYER, ELSEWHERE }
 
 /** What the tour reads from the app: the marked controls laid out now, the screen, the player. */
 data class TourFacts(

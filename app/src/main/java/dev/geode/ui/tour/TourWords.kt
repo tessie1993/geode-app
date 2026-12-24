@@ -22,12 +22,10 @@ internal val TourSpot.words: TourWords
             TourSpot.NAV_LIBRARY ->
                 TourWords(R.string.tour_nav_library_title, R.string.tour_nav_library_body, R.string.tour_nav_library_action)
             TourSpot.PLAY_SONG -> TourWords(R.string.tour_play_song, R.string.tour_play_song)
-            TourSpot.NAV_VISUALS ->
-                TourWords(R.string.tour_nav_visuals_title, R.string.tour_nav_visuals_body, R.string.tour_nav_visuals_action)
+            TourSpot.NAV_PLAYER ->
+                TourWords(R.string.tour_nav_player_title, R.string.tour_nav_player_body, R.string.tour_nav_player_action)
+            TourSpot.PLAYER_VISUAL -> TourWords(R.string.tour_player_visual_title, R.string.tour_player_visual_body)
             TourSpot.VISUALS_TABS -> TourWords(R.string.tour_visuals_tabs_title, R.string.tour_visuals_tabs_body)
-            TourSpot.STAGE_ARROWS -> TourWords(R.string.tour_stage_arrows_title, R.string.tour_stage_arrows_body)
-            TourSpot.STAGE_TOOLS -> TourWords(R.string.tour_stage_tools_title, R.string.tour_stage_tools_body)
-            TourSpot.STAGE_RECORD -> TourWords(R.string.tour_stage_record_title, R.string.tour_stage_record_body)
             TourSpot.CUSTOMIZE_KNOBS -> TourWords(R.string.tour_customize_knobs_title, R.string.tour_customize_knobs_body)
             TourSpot.CUSTOMIZE_LIST -> TourWords(R.string.tour_customize_list_title, R.string.tour_customize_list_body)
             TourSpot.CUSTOMIZE_RANDOMIZE ->

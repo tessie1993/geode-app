@@ -108,7 +108,7 @@ void taleSetup() {
     float bars = SND_SECTION_BARS + clamp(SND_BAR_PHASE, 0.0, 1.0);
     float state = SND_SECTION_STATE;
     gWalk = gBars;
-    gClimb = state > 1.5 && state < 2.5 ? bars : state > 2.5 ? 5.0 * (1.0 - smoothstep(0.0, 0.35, bars)) : 0.0;
+    gClimb = SND_CLIMB;
     gClimb *= smoothstep(0.0, 0.3, gDrive);
     gBud = 1.0 - exp(-0.55 * gClimb);
 }
@@ -127,10 +127,7 @@ void shellSetup() {
     float walk = gWalk * 0.5 + 2.4 * neonKnob(2) + 5.0;
     float n = floor(walk);
     float go = smoothstep(0.25, 1.0, fract(walk));
-    gHeld = 0.0;
-    if (abs(SND_SECTION_STATE - 3.0) < 0.5) {
-        gHeld = smoothstep(0.0, 0.15, bars) * smoothstep(12.0, 5.0, bars);
-    }
+    gHeld = SND_IN_DROP;
     float bud = gBud;
     float flow = 1.0 + 2.0 * neonKnob(2);
     vec4 f = mix(shellForm(n), shellForm(n + 1.0), go);

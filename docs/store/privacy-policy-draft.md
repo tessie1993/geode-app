@@ -1,17 +1,17 @@
 # BeatRealms 3D — Privacy Policy
 
-Last updated: 15 December 2026
+Last updated: 23 December 2026
 
-BeatRealms 3D ("BeatRealms", "the app") is a music player, music visualizer and music video studio for Android, made by Bear2Bear Creations ("we", "the developer"). This policy describes what the app does with your information. The short version: **the app has no accounts, no ads and no analytics, and sells nothing. The only thing it sends to our server is a check of your BeatRealms Pro purchase, and only if you have bought Pro.** That check sends Google Play's purchase token for your purchase and a few technical details, described under *Buying BeatRealms Pro* below. Nothing else goes to us: not your music, your listening history, your microphone or your settings. Two other things involve Google: Google Play, which handles the payment, and Google's Cast component, which sends Google anonymous usage logs (see *Cast to TV* below). The optional *Cast to TV* and *Show on a computer* stream only on your own network.
+BeatRealms 3D ("BeatRealms", "the app") is a music player, music visualizer and music video studio for Android, made by Bear2Bear Creations ("we", "the developer"). This policy describes what the app does with your information. The short version: **the app works without an account, has no ads and no analytics of its own, and never sells your data. It sends something to our server in two cases only: to check a BeatRealms Pro purchase, if you have bought Pro, and to look after your account, if you choose to sign in with Google in a version that offers it.** The purchase check sends Google Play's purchase token for your purchase and a few technical details, described under *Buying BeatRealms Pro* below; signing in is described under *Signing in with Google*. Nothing else goes to us: not your music, your listening history, your microphone or your settings. Two other things involve Google: Google Play, which handles the payment, and Google's Cast component, which sends Google anonymous usage logs (see *Cast to TV* below). The optional *Cast to TV* and *Show on a computer* stream only on your own network.
 
 ## Information the app does not collect
 
-Apart from the Pro purchase check, BeatRealms does **not** collect, transmit, sell or share personal information. The app has:
+Apart from the Pro purchase check and the optional Google sign-in, BeatRealms does **not** collect, transmit, sell or share personal information. The app has:
 
-- no user accounts, sign-in or registration;
-- no analytics, telemetry, crash-reporting or advertising SDKs;
+- no account you need to make: everything works without signing in;
+- no analytics, crash-reporting or advertising SDKs of ours (Google's Cast component logs its own use, see *Cast to TV*);
 - no advertising identifier;
-- no internet use except *Cast to TV* and *Show on a computer*, which talk only to Google Cast, the TV and the computer on your own Wi-Fi, and the Pro purchase check, which talks to our server (see below).
+- no internet use except *Cast to TV* and *Show on a computer*, which talk only to Google Cast, the TV and the computer on your own Wi-Fi; the Pro purchase check, which talks to our server; and the optional sign-in, which talks to Google and our server (see below).
 
 ## Information the app uses on your device
 
@@ -20,7 +20,7 @@ To do its job BeatRealms reads data that never leaves your device:
 | What | Why | Where it goes |
 |---|---|---|
 | Audio files and their tags (title, artist, album, genre, year, duration, artwork) | To list, play and analyse your music | Read from device storage; stays on the device |
-| Audio waveform data | Levels, spectrum, drum hits, note onsets and melody that drive the visuals | Analysed in memory, frame by frame, while it plays; nothing is stored |
+| Audio waveform data | Levels, spectrum, drum hits, note onsets and melody that drive the visuals | Analysed in memory while it plays. For *Auto Director* the app also keeps a small map of each analysed song (such as its beats and sections, not the sound itself) in its private storage, left out of Android's cloud backup |
 | Microphone audio — only while the optional *Live input* feature is on | So the visuals can react to the room | Analysed in memory only; never transmitted, and not stored unless you record a video while it is on (see *Record and screenshots*) |
 | Audio other apps are playing — only while the optional *Visualize other apps* feature is on | So the visuals can react to music from another app | Analysed in memory only; never transmitted, and not stored unless you record a video while it is on (see *Record and screenshots*) |
 | The name of the app and track playing elsewhere — only with the optional notification access | To label what the visuals are reacting to | Shown on screen; not stored or transmitted |
@@ -47,7 +47,7 @@ Once Google Play has told the app that you own Pro, the app also asks our server
 - the Google Play purchase token of your purchase;
 - a public key that the app generated on your device the first time it needed one (the matching private key stays in the Android Keystore and cannot be exported), and a signature made with that private key over the package name, the purchase token and the current time. This lets the server count how many installs use one purchase. It is not tied to your name, account or hardware.
 
-The app sends no name, email address, Google account, advertising ID, device model or list of your music. Like any internet request, the request reaches the server together with your IP address.
+This check carries no name, email address, Google account, advertising ID, device model or list of your music. Like any internet request, the request reaches the server together with your IP address.
 
 **Where it goes.** The server is run by us on Google Cloud (Firebase: Cloud Functions and the Firestore database), in the `us-central1` region (Iowa, United States). Google Cloud is our hosting provider. Because your IP address and the purchase check pass through it, they are processed in the United States.
 
@@ -56,7 +56,8 @@ The app sends no name, email address, Google account, advertising ID, device mod
 **What the server keeps.**
 
 - *Per purchase:* one record, filed under a hash (SHA-256) of the purchase token, not under the token. It holds the Google Play order ID, the purchase state (purchased, pending or refunded), whether it was acknowledged, when the purchase was first seen and last checked, whether and when it was refunded, and hashes of the install keys that have used the purchase, with the time each last checked in (up to 50 are kept). It does not hold the purchase token, the public key itself, your IP address, your name or your email address. **These records have no automatic expiry.** We keep them for as long as we need them to confirm the purchase and to detect refunds and misuse, and we delete them when you ask (see *Deleting your data*).
-- *For rate limiting:* to stop someone from flooding the server, it counts requests per IP address and per purchase token. The counters are filed under a one-way hash (a shortened SHA-256) of the IP address (for IPv6, of its first 64 bits) or of the purchase token, together with a count. Each counter is valid for a 10-minute window (for the purchase token, one hour) and is then set to expire; Firestore deletes expired entries automatically, usually within about a day after they expire. A hash of an IP address can still, in principle, be matched back to it, so we treat it as personal data.
+- *If you are signed in:* the record also holds your account's ID and when the purchase was filed under it (see *Signing in with Google*).
+- *For rate limiting:* to stop someone from flooding the server, it counts requests per IP address, per purchase token and, for a signed-in user, per account. The counters are filed under a one-way hash (a shortened SHA-256) of the IP address (for IPv6, of its first 64 bits), of the purchase token or of the account ID, together with a count. Each counter is valid for a 10-minute window (for the purchase token and the account, one hour) and is then set to expire; Firestore deletes expired entries automatically, usually within about a day after they expire. A hash of an IP address can still, in principle, be matched back to it, so we treat it as personal data.
 - *Google Cloud's own logs:* Google Cloud may also write its standard request logs for the server, which can include the IP address, and keeps them under its default log retention. Our code adds no IP address or purchase token to its own log lines.
 
 **Why.** Only to confirm with Google Play that a Pro purchase is real, to detect refunds, and to detect misuse such as one purchase being shared across many installs. We do not use it for advertising or analytics, we do not sell it, and we share it with no one except Google Play, which receives the purchase token to validate the purchase, and Google Cloud, which hosts the server. The database is closed to the public; only the server's own code can read or write it.
@@ -64,6 +65,16 @@ The app sends no name, email address, Google account, advertising ID, device mod
 A build of the app that has no server address set sends nothing to any server of ours.
 
 The free one-hour trial of Pro runs entirely on your device: the app stores when it started, and nothing else.
+
+## Signing in with Google (optional)
+
+Some versions of the app show **Sign in with Google** at the top of Settings. If yours does not, this section does not apply to you. Signing in is never needed and unlocks nothing: Pro belongs to the Google Play account that bought it, signed in or not. Its one purpose is to keep your Pro purchase on record under your account.
+
+**What is collected when you sign in.** Google asks you which account to use and gives the sign-in to **Firebase Authentication**, a Google service that keeps our user accounts for us. It holds your name, your email address, the web address of your Google profile picture, your Google account ID, an ID it makes for your BeatRealms account, and when you signed up and last signed in. We never receive your Google password. For security and to prevent abuse, Firebase Authentication also logs the IP address and technical details of the app that signs in, and [Google says](https://firebase.google.com/support/privacy) it keeps those IP addresses for a few weeks. It runs in the United States.
+
+**What our server does with it.** If you are signed in and own Pro, the app sends our server the purchase token together with proof of who is signed in. The server checks the purchase as described above and adds your BeatRealms account ID, and the time, to the purchase record. The record does not hold your name or email address.
+
+**Signing out** keeps the account. **Deleting the account** is described under *Deleting your data*. We do not use your account for advertising, we send no newsletters to it, and we share it with no one except Google, which runs the service for us.
 
 ## Cast to TV (Google Cast, Pro)
 
@@ -84,10 +95,12 @@ The stream is plain HTTP on your local network, with a random secret in its addr
 - **`POST_NOTIFICATIONS`** (Android 13+): playback controls, and the ongoing notifications Android requires while *Visualize other apps* or a video render runs.
 - **`FOREGROUND_SERVICE`** with the media-playback, media-projection, media-processing and data-sync types: lets playback, casting, capture and video rendering continue while the app is not on screen, always with a visible notification. With the microphone type, only while you cast to a TV with *Live input* on: the microphone keeps driving the TV's visuals with the app in the background, analysed in memory as above.
 - **`com.android.vending.BILLING`**: lets the app talk to the Google Play Store app to sell and restore BeatRealms Pro.
-- **`INTERNET`** and **`ACCESS_NETWORK_STATE`**: for *Cast to TV* and *Show on a computer*: to find the TV, talk to Google Cast and stream to the TV or the computer on your Wi-Fi; and for the Pro purchase check with our server (see *Buying BeatRealms Pro*). The app uses the internet for nothing else.
+- **`INTERNET`** and **`ACCESS_NETWORK_STATE`**: for *Cast to TV* and *Show on a computer*: to find the TV, talk to Google Cast and stream to the TV or the computer on your Wi-Fi; for the Pro purchase check with our server (see *Buying BeatRealms Pro*); and for signing in, if you choose to. The app uses the internet for nothing else.
 - **`MODIFY_AUDIO_SETTINGS`**: for bit-perfect USB audio output to an external DAC.
 - **`VIBRATE`**: haptic feedback for the app's controls.
 - **`WAKE_LOCK`**: keeps the music playing while the screen is off.
+- **`RECEIVE_BOOT_COMPLETED`**: comes with the Android component that updates the home-screen widget, so pending updates continue after a restart. BeatRealms does not start by itself.
+- **`READ_GSERVICES`**: comes with Google's sign-in component, to read the settings of Google Play services on the phone. BeatRealms' own code does not use it.
 
 BeatRealms requests no camera, contacts or location permission.
 
@@ -123,17 +136,19 @@ Settings › Backup can also save one zip file, only when you ask it to, to a pl
 
 ## Children
 
-BeatRealms is not directed at children under 13. It contains no ads, no chat and no content from other users, and it asks for no personal information. The only thing it sends to our server is the Pro purchase check described above, and only after a purchase.
+BeatRealms is not directed at children under 13. It contains no ads, no chat and no content from other users, and it needs no personal information. It sends something to our server only for the Pro purchase check, after a purchase, and for the optional sign-in, both described above.
 
 ## Deleting your data
 
 **On your device.** Everything the app stores on your device lives in its private storage. Uninstalling the app, or *Settings → Apps → BeatRealms 3D → Storage → Clear data*, removes it, including the cached purchase record, the trial start time and the key used for the purchase check. Your Pro purchase itself stays with your Google account and is restored automatically after reinstalling. Exported videos, recordings and screenshots are ordinary files and are deleted like any other file.
 
-**On our server.** Deleting the app does not delete the purchase-check record about your purchase. To have it deleted, email [tt.i.bogers@gmail.com](mailto:tt.i.bogers@gmail.com) and include the Google Play order ID from your purchase receipt (it looks like `GPA.1234-5678-9012-34567`); we can find the record by the order ID. The record holds no name or email address, so the order ID is how we match it to you. After deletion, Pro keeps working on your device from Google Play's own record. The short-lived rate-limit counters need no request: they delete themselves (see above). Your payment and order are held by Google, not by us; to delete or ask about those, use your Google account.
+**Your account, if you signed in.** In the app, open Settings › Account › Delete account. This deletes your account, with its name and email address, and takes your account ID off your purchase record. If you no longer have the app, ask by email from the address you signed in with; the steps are at [beatrealms3d.pages.dev/delete-account](https://beatrealms3d.pages.dev/delete-account). Google says it removes a deleted Firebase account from its live and backup systems within 180 days. The purchase record itself stays, without your account on it, to recognise refunds, until you ask us to delete it too.
+
+**The purchase record on our server.** Deleting the app does not delete the purchase-check record about your purchase. To have it deleted, email [tt.i.bogers@gmail.com](mailto:tt.i.bogers@gmail.com) and include the Google Play order ID from your purchase receipt (it looks like `GPA.1234-5678-9012-34567`); we can find the record by the order ID. The record holds no name or email address, so the order ID is how we match it to you. After deletion, Pro keeps working on your device from Google Play's own record. The short-lived rate-limit counters need no request: they delete themselves (see above). Your payment and order are held by Google, not by us; to delete or ask about those, use your Google account.
 
 ## Third-party components
 
-BeatRealms bundles open-source libraries (including libprojectM, AndroidX/Jetpack and Media3), the Google Play Billing Library and the Google Cast SDK. None of them collect or transmit data in this app to anyone but Google, apart from the purchase exchange with Google Play and the Cast logging described above. The purchase check with our server is made by the app's own code, not by a library, and our server uses the Google Play Developer API to validate the purchase, under Google's terms. The open-source notices are in the app under Settings.
+BeatRealms bundles open-source libraries (including libprojectM, AndroidX/Jetpack and Media3), the Google Play Billing Library, the Google Cast SDK and, for the optional sign-in, Firebase Authentication and Android's Credential Manager. None of them collects or transmits data in this app to anyone but Google, and only for the purchase exchange with Google Play, the Cast logging and the sign-in described above. The purchase check with our server is made by the app's own code, not by a library, and our server uses the Google Play Developer API to validate the purchase, under Google's terms. The open-source notices are in the app under Settings.
 
 ## Changes to this policy
 
@@ -141,4 +156,4 @@ If this policy changes, the new version is published at the same address as befo
 
 ## Contact
 
-BeatRealms 3D is published by Bear2Bear Creations. Questions about this policy, or requests to delete purchase-check records: [tt.i.bogers@gmail.com](mailto:tt.i.bogers@gmail.com)
+BeatRealms 3D is published by Bear2Bear Creations. Questions about this policy, or requests to delete an account or a purchase-check record: [tt.i.bogers@gmail.com](mailto:tt.i.bogers@gmail.com)

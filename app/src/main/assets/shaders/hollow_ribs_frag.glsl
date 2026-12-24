@@ -90,7 +90,8 @@ float gReach;
 /** A ball that holds all of it. */
 float gWhole;
 /** The light that leaks from each rib, and from the star. */
-vec3 gTint[RIBS + 1];
+vec3 gTintA;
+vec3 gTintB;
 vec3 gMid;
 float gStarR;
 mat2 gStarA;
@@ -135,29 +136,24 @@ const vec4 FORM_C[6] = vec4[6](
 /** Form x of the six, each melting into the next. */
 void formAt(float x, out vec4 a, out vec4 b, out vec4 c) {
     x = mod(x, 6.0);
-    int i = int(x);
-    float f = smoothstep(0.15, 1.0, x - float(i));
-    int j = (i + 1) % 6;
-    a = mix(FORM_A[i], FORM_A[j], f);
-    b = mix(FORM_B[i], FORM_B[j], f);
-    c = mix(FORM_C[i], FORM_C[j], f);
+    // Fixed reads and weights, no computed index: that is much quicker to compile.
+    x = floor(x) + smoothstep(0.15, 1.0, fract(x));
+    vec4 u = max(1.0 - abs(x - vec4(0.0, 1.0, 2.0, 3.0)), 0.0);
+    vec2 v = max(1.0 - abs(x - vec2(4.0, 5.0)), 0.0);
+    u.x += max(x - 5.0, 0.0);
+    a = mat4(FORM_A[0], FORM_A[1], FORM_A[2], FORM_A[3]) * u + mat2x4(FORM_A[4], FORM_A[5]) * v;
+    b = mat4(FORM_B[0], FORM_B[1], FORM_B[2], FORM_B[3]) * u + mat2x4(FORM_B[4], FORM_B[5]) * v;
+    c = mat4(FORM_C[0], FORM_C[1], FORM_C[2], FORM_C[3]) * u + mat2x4(FORM_C[4], FORM_C[5]) * v;
 }
 
 void ribsSetup() {
     gPulse = 1.0 + (uKnob[0] < 0.5 ? 1.9 : 2.6) * neonKnob(0);
     float ease = smoothstep(0.0, 0.5, clamp(SND_BAR_PHASE, 0.0, 1.0));
     gStep = max(SND_BAR_COUNT + ease - 1.0, 0.0);
-    gClimb = abs(SND_SECTION_STATE - 2.0) < 0.5 ? (SND_SECTION_BARS + ease) * smoothstep(0.0, 0.5, gBuild) : 0.0;
-    // On the drop all of it unwinds at a rush, not at a cut.
-    if (abs(SND_SECTION_STATE - 3.0) < 0.5 && SND_SECTION_BARS < 0.5) gClimb = 5.0 * (1.0 - smoothstep(0.0, 0.45, clamp(SND_BAR_PHASE, 0.0, 1.0)));
+    gClimb = SND_CLIMB;
     float early = 0.25 * gBuild;
     gWound = early + (1.0 - early) * (1.0 - exp(-0.5 * gClimb));
-    gOpen = 0.0;
-    if (abs(SND_SECTION_STATE - 3.0) < 0.5) {
-        float bars = SND_SECTION_BARS + clamp(SND_BAR_PHASE, 0.0, 1.0);
-        gOpen = smoothstep(0.0, 0.35, bars) * (1.0 - smoothstep(6.0, 12.0, bars));
-        gWound = max(gWound, 1.0 - smoothstep(0.0, 0.35, bars));
-    }
+    gOpen = SND_IN_DROP;
     vec4 a;
     vec4 b;
     vec4 c;
@@ -238,9 +234,9 @@ void ribsSetup() {
         float leaf = gBand[i].x * (1.0 + gPlume[i].x * gReach);
         gThick[i] = abs(gPetal[i].y) + leaf * min(lean, 1.0) + loose;
         gInner[i] = abs(gPetal[i].x) + (lean > 1.2 ? leaf : gBand[i].x) + loose;
-        gTint[i] = mix(tint0, tint1, float(i) / float(RIBS));
     }
-    gTint[RIBS] = tint1;
+    gTintA = tint0;
+    gTintB = tint1;
     gStarR = (0.33 + 0.05 * gKickBounce * gPulse) * (1.0 - 0.30 * fold + 0.75 * flip + 0.55 * gOpen);
     gStarA = hollowRot(0.75 + 0.18 * sin(0.9 * gStep) + 0.3 * sin(HOLLOW_TAU * hollowPhase(160.0)) + 0.35 * clamp(SND_MID_ATT * 0.5, 0.0, 1.0) * gDrive);
     gStarC = hollowRot(0.35 * gStep + HOLLOW_TAU * hollowPhase(130.0) + 0.25 * gSnareBounce * gPulse);
@@ -605,17 +601,43 @@ void main() {
     float pixel = 1.0 / (uCamFocal * uResolution.y * 0.5);
     float steps = 0.0;
     vec3 aura = vec3(0.0);
-    for (int i = 0; i < HOLLOW_MAX_STEPS; i++) {
-        if (float(i) >= n || t > far) break;
-        gClose = 0.003 + 2.0 * pixel * t;
-        gAt = t;
-        float d = ribsField(ro + rd * t);
+    // The march and the slope of what it meets share one look at the field: every one written out is compiled anew.
+    int tap = 0;
+    float who = 0.0, round1 = 0.0, across = 0.0, trap = 0.0;
+    vec2 quill = vec2(0.0), e = vec2(0.0);
+    vec3 g = vec3(0.0);
+    for (int i = 0; i < HOLLOW_MAX_STEPS + 4; i++) {
+        if (!hit && (float(i) >= n || t > far)) break;
+        vec3 k = tap == 0 ? e.xyy : tap == 1 ? e.yyx : tap == 2 ? e.yxy : e.xxx;
+        if (!hit) {
+            gClose = 0.003 + 2.0 * pixel * t;
+            gAt = t;
+            k = vec3(0.0);
+        }
+        float d = ribsField(ro + rd * t + k);
+        if (hit) {
+            g += k * d;
+            if (++tap > 3) break;
+            continue;
+        }
         if (d < 1.8 * pixel * t + 0.0006) {
+            // Four more reads round the place for its slope: only the ring or the star that was met.
             hit = true;
-            break;
+            who = gWho;
+            round1 = gRound;
+            across = gAcross;
+            trap = gTrap;
+            quill = gQuill;
+            e = vec2(1.0, -1.0) * max(0.8 * pixel * t, 0.0008);
+            gFree = true;
+            gPlain = who < float(RIBS) - 0.5;
+            gCore = who > float(RIBS) - 0.5;
+            gFrom = gCore ? 0 : int(who);
+            gTo = gCore ? 0 : gFrom + 1;
+            continue;
         }
         float s = d * stride;
-        if (!gVoid) aura += gTint[int(gWho)] * exp(-40.0 * d) * min(s, 0.05);
+        if (!gVoid) aura += mix(gTintA, gTintB, gWho / float(RIBS)) * exp(-40.0 * d) * min(s, 0.05);
         t += s;
         steps += 1.0;
     }
@@ -640,22 +662,6 @@ void main() {
     } else col = back;
     if (hit) {
         vec3 p = ro + rd * t;
-        float who = gWho;
-        float round1 = gRound;
-        float across = gAcross;
-        float trap = gTrap;
-        vec2 quill = gQuill;
-        vec2 e = vec2(1.0, -1.0) * max(0.8 * pixel * t, 0.0008);
-        vec3 g = vec3(0.0);
-        gFree = true;
-        gPlain = who < float(RIBS) - 0.5;
-        gCore = who > float(RIBS) - 0.5;
-        gFrom = gCore ? 0 : int(who);
-        gTo = gCore ? 0 : gFrom + 1;
-        for (int i = min(int(uLife), 0); i < 4; i++) {
-            vec3 k = i == 0 ? e.xyy : i == 1 ? e.yyx : i == 2 ? e.yxy : e.xxx;
-            g += k * ribsField(p + k);
-        }
         vec3 nor = length(g) > 1.0e-9 ? normalize(g) : -rd;
         float ndv = clamp(dot(nor, -rd), 0.0, 1.0);
         float rim = pow(1.0 - ndv, 3.0);

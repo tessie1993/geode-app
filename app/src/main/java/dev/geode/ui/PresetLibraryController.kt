@@ -155,7 +155,8 @@ internal class PresetLibraryController(
             host.vizState.value.presets
                 .map { it.name }
                 .toTypedArray()
-        val name = LooksNative.presetImportName(incoming.name, application.getString(dev.geode.R.string.preset_shared_untitled), existing)
+        val shared = presetLineLabel(incoming.name, incoming.sceneId)
+        val name = LooksNative.presetImportName(shared, application.getString(dev.geode.R.string.preset_shared_untitled), existing)
         val preset = incoming.copy(name = name)
         host.updatePresets { it + preset }
         storeScope.launch {
@@ -202,12 +203,13 @@ internal class PresetLibraryController(
 
     /**
      * A copy of [name] under the first free "<name> copy" name, in the same folder. A built-in's
-     * copy becomes the user's own, which is how one gets renamed, moved or replaced at all.
+     * copy becomes the user's own, which is how one gets renamed, moved or replaced at all: it takes the name people
+     * read ("Chill (Julia) copy"), since the built-in's key in it would mark the copy a built-in too.
      */
     fun duplicatePreset(name: String): String? {
         val all = host.vizState.value.presets
         val source = all.firstOrNull { it.name == name } ?: return null
-        val copyName = LooksNative.presetCopyName(name, all.map { it.name }.toTypedArray())
+        val copyName = LooksNative.presetCopyName(presetLineLabel(name, source.sceneId), all.map { it.name }.toTypedArray())
         val copy = source.copy(name = copyName)
         val folder = if (BuiltInPresets.isBuiltIn(name)) "" else presets.folders.value.folderOf(name)
         host.updatePresets { it + copy }

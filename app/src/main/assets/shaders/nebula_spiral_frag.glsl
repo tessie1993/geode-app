@@ -289,7 +289,7 @@ float spMap(vec3 p) {
     float d = 1e3;
     float first = 1e3;
     vec4 c = vec4(0.0);
-    for (int i = min(int(uSpawn), 0); i < 6; i++) {
+    for (int i = min(int(uSpawn), 0), n = growPasses(); i < n; i++) {
         if (i < 0 || (i > 0 && i < 3 && (idle || (i == 1 && !(uSpawn > 0.0)) || (i == 2 && !(uFractal > 0.0)))) || (i > 2 && !growBorn(i - 3))) continue;
         float e = spWorld(i == 0 ? q : (i == 1 ? q - growSpawnShift(vec3(0.0, 0.0, 1.0), 1.0) : (i == 2 ? growChildSpace(q, 3.0, 2.0) : growBirthAt(i - 3, p))), i > 0);
         if (i == 0) {
@@ -313,8 +313,16 @@ vec3 spInk(float t) {
     return clamp(pal(t + gKey), 0.0, 1.0);
 }
 
+/** The inks at the hues asked for most, mixed once a pixel in one loop: every spInk() is a copy of the palette, and many of them make the first draw slow. */
+const float HUES[9] = float[9](0.05, 0.12, 0.36, 0.40, 0.42, 0.50, 0.88, 0.90, 0.95);
+vec3 gInks[9];
+
+vec3 spSoft(vec3 ink, float k) {
+    return mix(vec3(1.0, 0.95, 0.86), ink, k);
+}
+
 vec3 spSoft(float t, float k) {
-    return mix(vec3(1.0, 0.95, 0.86), spInk(t), k);
+    return spSoft(spInk(t), k);
 }
 
 /** The galaxy's plane at g, seen from distance t with a pixel `w` wide there. */
@@ -330,7 +338,7 @@ vec3 spSea(vec2 g, float t, float w, float hats) {
     float core = exp(-r * 0.42);
     float bands = 0.5 + 0.5 * cos(j.x * 0.95 - gT * 0.35);
     float hue = 0.045 * j.x - 0.02 * gT;
-    vec3 col = mix(spInk(0.40) * 0.12, spInk(hue + 0.10), 0.25 + 0.75 * bands * bands);
+    vec3 col = mix(gInks[3] * 0.12, spInk(hue + 0.10), 0.25 + 0.75 * bands * bands);
     col = mix(col, spSoft(hue + 0.45, 0.75), 0.75 * smoothstep(0.35, 0.02, j.z));
     // Lit as relief, the slope of the escape.
     col *= 0.45 + 0.85 * smoothstep(-0.9, 1.0, j.w);
@@ -338,18 +346,18 @@ vec3 spSea(vec2 g, float t, float w, float hats) {
     float held = step(j.y, 0.0);
     col = mix(col, mix(spInk(0.13 + 0.25 * log2(j.z + 0.02)), spSoft(0.86, 0.6), 0.5 + 0.5 * cos(24.0 * j.z - gT * 0.4)) * (0.65 + 0.35 * cos(60.0 * j.z)), held);
     float line = (1.0 - held) * (1.0 - smoothstep(0.3, 1.6, j.y / max(px, 0.0009)));
-    col = mix(col, spSoft(0.88, 0.40), line * 0.85);
+    col = mix(col, spSoft(gInks[6], 0.40), line * 0.85);
     col += spInk(hue + 0.25) * hats * 0.7 * exp(-j.y / max(px, 0.0009) * 0.5);
-    col = mix(col, spSoft(0.90, 0.45) * 1.1, core * core * 0.85);
+    col = mix(col, spSoft(gInks[7], 0.45) * 1.1, core * core * 0.85);
     // Beyond the pixel's grasp it settles to its own mean.
-    return mix(col, mix(spInk(0.36), spInk(0.12), 0.5 + 0.4 * sin(r * 0.6 - gT * 0.1)) * 0.42, smoothstep(9.0, 34.0, t));
+    return mix(col, mix(gInks[2], gInks[1], 0.5 + 0.4 * sin(r * 0.6 - gT * 0.1)) * 0.42, smoothstep(9.0, 34.0, t));
 }
 
 /** Banks of dust round an eclipse. */
 vec3 spSky(vec3 d, float drop) {
     vec3 q = growBackdrop(d, 0.12);
     float up = q.y;
-    vec3 c = mix(spInk(0.08) * 0.62, spInk(0.40) * 0.24 + 0.012, smoothstep(-0.05, 0.50, up));
+    vec3 c = mix(spInk(0.08) * 0.62, gInks[3] * 0.24 + 0.012, smoothstep(-0.05, 0.50, up));
     // On the drop it stands at the bottom of the well.
     vec3 at = normalize(mix(vec3(0.17, 0.43, 1.0), vec3(0.0, 0.02, 1.0), drop));
     at.xz = nebRot(gPan) * at.xz;
@@ -364,7 +372,7 @@ vec3 spSky(vec3 d, float drop) {
     float comb2 = 0.5 + 0.5 * sin(an * 10.0 - 2.0 * wind - gT * 0.13);
     float comb3 = 0.5 + 0.5 * sin(an * 30.0 + 4.0 * wind + gT * 0.2);
     float cor = exp(-(r - R) * (7.0 - 4.0 * comb)) * (0.35 + 0.40 * comb * comb2 + 0.35 * comb3 * comb2);
-    c += mix(spSoft(0.88, 0.45), spInk(0.05 + 0.6 * (r - R)), smoothstep(0.0, 0.35, r - R)) * cor * 1.15;
+    c += mix(spSoft(gInks[6], 0.45), spInk(0.05 + 0.6 * (r - R)), smoothstep(0.0, 0.35, r - R)) * cor * 1.15;
     vec2 b = vec2(q.x * 1.6, up * 3.2) + vec2(gT * 0.008, 0.0);
     b += 0.5 * (vec2(nebValue2(b * 1.7), nebValue2(b * 1.7 + 9.0)) - 0.5);
     float n1 = nebFbm2(b * 1.5 + 2.0, 4.0);
@@ -378,9 +386,9 @@ vec3 spSky(vec3 d, float drop) {
     c = mix(c, cloud, bank * 0.80 * smoothstep(R, R + 0.05, r));
     float px = 2.0 / uResolution.y;
     float moon = 1.0 - smoothstep(R - px, R + px, r);
-    vec3 face = spInk(0.36) * (0.05 + 0.12 * nebFbm2(s * 34.0, 3.0)) + 0.01;
+    vec3 face = gInks[2] * (0.05 + 0.12 * nebFbm2(s * 34.0, 3.0)) + 0.01;
     c = mix(c, face, moon);
-    c += spSoft(0.95, 0.4) * (1.0 - smoothstep(0.0, 0.006, abs(r - R))) * (0.7 + 0.5 * drop);
+    c += spSoft(gInks[8], 0.4) * (1.0 - smoothstep(0.0, 0.006, abs(r - R))) * (0.7 + 0.5 * drop);
     return c;
 }
 
@@ -402,22 +410,14 @@ void main() {
     float land = mix(smoothstep(0.0, 0.4, SND_BAR_PHASE), SND_BAR_PHASE, 0.35);
     float S = SND_BAR_COUNT + land;
     float climb = SND_SECTION_BARS + land;
-    float held = 0.9 * smoothstep(0.80, 1.0, m.build);
-    float build = held;
-    if (st == 2.0) {
-        held = smoothstep(0.0, 0.8, x);
-        build = min(1.15 * climb / sqrt(climb * climb + 14.0), 1.0);
-    }
-    float drop = 0.0;
-    if (st == 3.0) {
-        held = 1.0 - smoothstep(0.0, 0.5, x);
-        build = 0.94 * held;
-        drop = smoothstep(0.0, 0.7, x) * (1.0 - 0.5 * smoothstep(8.0, 16.0, x));
-    } else if (st > 3.5) {
-        drop = 0.5 * (1.0 - smoothstep(0.0, 1.0, x));
-    }
+    // What only loosens before a build is called; then the build itself, and it unwinds as the drop comes in.
+    float hint = 0.9 * smoothstep(0.80, 1.0, m.build) * (1.0 - SND_IN_DROP);
+    float held = max(hint, SND_IN_BUILD);
+    float build = max(hint, min(1.15 * SND_CLIMB / sqrt(SND_CLIMB * SND_CLIMB + 14.0), 1.0));
+    float drop = SND_IN_DROP;
     float mid = clamp(sndShaped(SND_MIDDLE), 0.0, 1.3) * en;
     gKey = nebKeyShift(0.07) + 0.22 * (m.sect - 0.13) + 0.16 * held * sin(S * 2.6) + 0.5 * (in0.tone - 0.5);
+    for (int i = min(int(uSpawn), 0); i < 9; i++) gInks[i] = spInk(HUES[i]);
     gInk = smoothstep(0.45, 1.0, in0.tone);
     float n = SND_NOTE_TIME * 0.33 + gT * 0.06;
 
@@ -481,16 +481,40 @@ void main() {
     float hit = 0.0;
     float glow = 0.0;
     float last = min(SP_FAR, tSea);
-    for (int i = 0; i < SP_STEPS; i++) {
-        if (float(i) >= uSteps) break;
-        float d = spMap(ro + rd * t);
-        if (gWhat == 2.0) glow += 0.0004 / (0.02 + d);
-        if (d < px * t) {
-            hit = 1.0;
+    // Along the ray to the first thing, and then, in the same loop, the reads about the hit: four for its slope, one
+    // along that for its shade. So the field stands once in the program and the first draw is quick.
+    float what = 0.0;
+    vec3 at = vec3(0.0);
+    vec3 p = ro;
+    vec3 nn = vec3(0.0);
+    float open1 = 1.0;
+    float e = 0.0;
+    int tap = -1;
+    for (int i = min(int(uSpawn), 0); i < SP_STEPS + 5; i++) {
+        if (tap < 0 && (i >= SP_STEPS || float(i) >= uSteps)) break;
+        vec3 k = 0.5773 * (2.0 * vec3(float(((tap + 3) >> 1) & 1), float((tap >> 1) & 1), float(tap & 1)) - 1.0);
+        float d = spMap(tap < 0 ? ro + rd * t : p + (tap < 4 ? k * e : nn * 0.14));
+        if (tap < 0) {
+            if (gWhat == 2.0) glow += 0.0004 / (0.02 + d);
+            if (d < px * t) {
+                hit = 1.0;
+                what = gWhat;
+                at = gAt;
+                p = ro + rd * t;
+                e = max(0.0014, px * t);
+                tap = 0;
+                continue;
+            }
+            t += d;
+            if (t > last) break;
+        } else if (tap < 4) {
+            nn += k * d;
+            tap++;
+            if (tap == 4) nn = normalize(nn);
+        } else {
+            open1 = d;
             break;
         }
-        t += d;
-        if (t > last) break;
     }
     // What lies behind, drawn only where it is seen: under the ladder itself nobody looks.
     vec3 back = vec3(0.0);
@@ -504,21 +528,11 @@ void main() {
         // The ladder's shade lies on the sea.
         vec2 sh = g - vec2(0.3, 0.5);
         sea *= 1.0 - 0.45 * exp(-dot(sh, sh) * 0.55);
-        back = mix(sea, sky + spSoft(0.95, 0.5) * 0.12, smoothstep(9.0, 52.0, tSea));
+        back = mix(sea, sky + spSoft(gInks[8], 0.5) * 0.12, smoothstep(9.0, 52.0, tSea));
     }
     vec3 col = back;
     if (hit > 0.5) {
-        vec3 p = ro + rd * t;
-        float what = gWhat;
-        vec3 at = gAt;
-        vec3 nn = vec3(0.0);
-        float e = max(0.0014, px * t);
-        for (int i = min(int(uSpawn), 0); i < 4; i++) {
-            vec3 k = 0.5773 * (2.0 * vec3(float(((i + 3) >> 1) & 1), float((i >> 1) & 1), float(i & 1)) - 1.0);
-            nn += k * spMap(p + k * e);
-        }
-        nn = normalize(nn);
-        float ao = 0.30 + 0.70 * clamp(spMap(p + nn * 0.14) / 0.09, 0.0, 1.0);
+        float ao = 0.30 + 0.70 * clamp(open1 / 0.09, 0.0, 1.0);
         vec3 L = normalize(vec3(0.42, 0.72, -0.40));
         vec3 rim = normalize(vec3(0.24, 0.45, 1.0));
         vec3 r = reflect(rd, nn);
@@ -545,7 +559,7 @@ void main() {
             base = mix(base, spSoft(0.88 + 0.08 * at.z, 0.45), 0.85 * max(fine, 0.0));
             float vein = smoothstep(0.10, 0.01, j.z);
             float lamp = sndSpectrum(clamp(0.45 - 0.22 * log(max(length(p), 0.05)), 0.04, 0.9));
-            glowC = spInk(hue + 0.15) * (0.10 + 0.50 * lamp + 0.35 * mid * vein) + spSoft(0.90, 0.5) * vein * 0.35;
+            glowC = spInk(hue + 0.15) * (0.10 + 0.50 * lamp + 0.35 * mid * vein) + spSoft(gInks[7], 0.5) * vein * 0.35;
             shine = 0.35 + 0.8 * gInk;
             if (what > 0.5) {
                 // Where the slab is cut: lines round the middle, no lace to smear.
@@ -556,11 +570,11 @@ void main() {
             }
         } else if (what < 2.5) {
             // A small eclipse: black, with its corona at the edge.
-            base = spInk(0.36) * 0.05;
-            glowC = spSoft(0.90, 0.55) * pow(1.0 - seen, 2.0) * 1.3;
+            base = gInks[2] * 0.05;
+            glowC = spSoft(gInks[7], 0.55) * pow(1.0 - seen, 2.0) * 1.3;
             shine = 0.3;
         } else if (what < 4.5) {
-            base = mix(vec3(0.95, 0.66, 0.22), spInk(0.42), 0.5 + 0.5 * sin(26.0 * atan(p.y, p.x) + 9.0 * log(length(p)) - 3.0 * gT));
+            base = mix(vec3(0.95, 0.66, 0.22), gInks[4], 0.5 + 0.5 * sin(26.0 * atan(p.y, p.x) + 9.0 * log(length(p)) - 3.0 * gT));
             shine = 1.2;
         } else if (what < 5.5) {
             float gr = nebFbm2(p.xy * 6.0 + p.z, 3.0);
@@ -569,27 +583,27 @@ void main() {
             base = mix(base, spInk(0.52) * 0.50, li * smoothstep(0.1, 0.6, nn.y));
             shine = 0.15;
         } else if (what < 6.5) {
-            base = mix(spInk(0.12) * 0.45, spInk(0.02), clamp(at.y * 0.75, 0.0, 1.0));
-            glowC = spInk(0.05) * (0.12 + 0.35 * back_);
+            base = mix(gInks[1] * 0.45, spInk(0.02), clamp(at.y * 0.75, 0.0, 1.0));
+            glowC = gInks[0] * (0.12 + 0.35 * back_);
         } else if (what < 7.5) {
-            base = mix(spInk(0.44) * 0.35, spSoft(0.50, 0.65), clamp(at.x, 0.0, 1.0));
+            base = mix(spInk(0.44) * 0.35, spSoft(gInks[5], 0.65), clamp(at.x, 0.0, 1.0));
             glowC = spInk(0.47) * (0.25 + 0.9 * m.snare) * smoothstep(0.1, 1.0, at.x) + fre * spSoft(0.4, 0.4) * 0.5;
             shine = 1.1;
         } else {
             float me = spMeander(at);
             base = mix(spInk(0.62) * 0.30, spSoft(0.72, 0.75) * 0.75, smoothstep(0.1, 0.6, me));
-            glowC = spInk(0.50) * (0.15 + 0.6 * m.hat) * (1.0 - smoothstep(0.0, 0.25, me));
+            glowC = gInks[5] * (0.15 + 0.6 * m.hat) * (1.0 - smoothstep(0.0, 0.25, me));
             shine = 0.2;
         }
-        vec3 env = mix(spSoft(0.05, 0.75) * 0.55, spInk(0.42) * 0.45, smoothstep(-0.4, 0.6, r.y));
+        vec3 env = mix(spSoft(gInks[0], 0.75) * 0.55, gInks[4] * 0.45, smoothstep(-0.4, 0.6, r.y));
         col = base * (0.24 + 0.95 * dif + 0.25 * wrap * wrap) * ao * vec3(1.0, 0.97, 0.92);
         col += base * spInk(0.10) * (0.5 - 0.5 * nn.y) * 0.55 * ao;
-        col += base * spSoft(0.90, 0.6) * back_ * 0.45;
+        col += base * spSoft(gInks[7], 0.6) * back_ * 0.45;
         col += (env * (0.10 + 0.7 * fre) + spec * vec3(1.0, 0.93, 0.8)) * shine * ao;
         col += glowC;
         col = mix(col, back, smoothstep(7.0, 16.0, t) * 0.4);
     }
-    col += spSoft(0.90, 0.55) * min(glow, 0.35);
+    col += spSoft(gInks[7], 0.55) * min(glow, 0.35);
     col *= 1.0 - 0.28 * smoothstep(0.7, 2.1, length(uv));
     fragColor = vec4(grade(col), 1.0);
 }

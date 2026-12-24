@@ -211,31 +211,20 @@ float duMap(vec3 p) {
     return d;
 }
 
-/**
- * The palette, drawn once a pixel and then looked up. pal() is a branch over three kinds of palette, and as the
- * compiler pastes in every call, two dozen of them were half of this shader and most of the wait for it. Every kind
- * is one turn long in t * gInkPace + uColorShift, so one turn in DU_INKS steps is all of it.
- */
-#define DU_INKS 32
-vec3 gInks[DU_INKS];
-float gInkPace;
-
-void duMixInks() {
-    gInkPace = uHueRange * (uPalLutMix > 0.001 || uPalStopCount > 0.5 ? 1.0 : uPalRange);
-    float slow = abs(gInkPace) < 1e-4 ? 1e-4 : gInkPace;
-    for (int i = 0; i < DU_INKS; i++) {
-        gInks[i] = clamp(pal((float(i) / float(DU_INKS) - uColorShift) / slow), 0.0, 1.0);
-    }
+vec3 duInk(float t) {
+    return clamp(pal(t + gKey), 0.0, 1.0);
 }
 
-vec3 duInk(float t) {
-    float u = fract((t + gKey) * gInkPace + uColorShift) * float(DU_INKS);
-    int i = int(u) & (DU_INKS - 1);
-    return mix(gInks[i], gInks[(i + 1) & (DU_INKS - 1)], fract(u));
+/** The inks at the hues that never change, mixed once a pixel in one loop: every duInk() is a copy of the palette, and many of them make the first draw slow. */
+const float HUES[7] = float[7](0.02, 0.03, 0.12, 0.20, 0.30, 0.40, 0.46);
+vec3 gInks[7];
+
+vec3 duPowder(vec3 ink, float k) {
+    return mix(vec3(1.0, 0.95, 0.88), ink, k);
 }
 
 vec3 duPowder(float t, float k) {
-    return mix(vec3(1.0, 0.95, 0.88), duInk(t), k);
+    return duPowder(duInk(t), k);
 }
 
 /** Cantor's staircase of gaps: how much ring there is at x, 0..1. px: a pixel in x. */
@@ -273,7 +262,7 @@ vec3 duSky(vec3 d) {
     vec3 c = duInk(marb + 0.50) * mix(0.42, 0.13, smoothstep(0.12, 0.42, vein));
     c += duInk(marb + 0.72) * 0.55 * (1.0 - smoothstep(0.025, 0.05 + wide, vein)) * smoothstep(0.4, 0.1, wide);
     // Light along the edge of the world; at dusk it burns.
-    c = mix(c, mix(duPowder(0.12, 0.80) * 0.75, vec3(1.0, 0.42, 0.18), min(1.1 * gDusk, 1.0)), 0.78 * exp(-15.0 * max(up, 0.0)));
+    c = mix(c, mix(duPowder(gInks[2], 0.80) * 0.75, vec3(1.0, 0.42, 0.18), min(1.1 * gDusk, 1.0)), 0.78 * exp(-15.0 * max(up, 0.0)));
     c *= 1.0 - 0.30 * gDusk;
     vec3 at = normalize(vec3(0.13, 0.40 - 0.10 * gDusk, -1.0));
     vec3 e1 = normalize(cross(at, vec3(0.25, 1.0, 0.0)));
@@ -287,7 +276,7 @@ vec3 duSky(vec3 d) {
         float z = sqrt(max(1.0 - r * r / (R * R), 0.0));
         float lat = g.y / R + 0.10 * sin(g.x / R * 2.0 + 1.0);
         float bands = 0.5 + 0.5 * sin(lat * 13.0 + 1.6 * sin(lat * 5.0 + gT * 0.05) + 1.4 * nebValue2(vec2(g.x * 11.0 + gT * 0.10, lat * 9.0)));
-        vec3 world = mix(duPowder(0.02, 0.75), duPowder(0.20, 0.60), bands);
+        vec3 world = mix(duPowder(gInks[0], 0.75), duPowder(gInks[3], 0.60), bands);
         float lit = smoothstep(-0.4, 0.9, dot(vec3(g / R, z), normalize(vec3(-0.6, 0.6, 0.5))));
         c = mix(c, mix(c, world, 0.30 + 0.65 * lit), 1.0 - smoothstep(R - px, R + px, r));
         vec2 e = nebRot(0.45) * g;
@@ -309,8 +298,7 @@ vec3 duSky(vec3 d) {
  * right in mid bar moves nothing.
  */
 float duClimb() {
-    if (abs(SND_SECTION_STATE - 2.0) > 0.5) return 0.0;
-    return SND_SECTION_BARS + smoothstep(0.0, 0.34, SND_BAR_PHASE);
+    return SND_CLIMB;
 }
 
 /** The eye, carried round the subject: turned by yaw, raised by pitch, drawn in by k, its gaze lifted to `at`. */
@@ -336,42 +324,34 @@ void main() {
     NebSong m = nebSong();
     float en = nebEnergy();
     gT = nebTime();
-    duMixInks();
     float x = SND_SECTION_BARS + SND_BAR_PHASE;
     float st = floor(SND_SECTION_STATE + 0.5);
     // Before the build is called it only loosens; then every bar takes it further apart.
     gClimb = duClimb();
-    float build = st == 2.0 ? 0.20 + 0.80 * (1.0 - exp(-0.40 * gClimb)) : 0.22 * m.build * m.build * (3.0 - 2.0 * m.build) * step(st, 1.5);
-    float held = 0.0;
-    float drop = 0.0;
-    float slam = 0.0;
-    if (st == 3.0) {
-        build = 0.9 * (1.0 - smoothstep(0.0, 0.20, x));
-        held = 1.0 - smoothstep(0.0, 0.5, x);
-        drop = smoothstep(0.0, 0.35, x) * (1.0 - 0.5 * smoothstep(8.0, 16.0, x));
-        slam = smoothstep(0.0, 0.2, x) * (1.0 - smoothstep(0.2, 2.5, x));
-    } else if (st > 3.5) {
-        drop = 0.5 * (1.0 - smoothstep(0.0, 1.0, x));
-    }
+    float called = 0.20 * SND_IN_BUILD + 0.80 * (1.0 - exp(-0.40 * gClimb));
+    float build = max(called, 0.22 * m.build * m.build * (3.0 - 2.0 * m.build) * step(st, 1.5));
+    float drop = SND_IN_DROP;
+    float slam = st == 3.0 ? smoothstep(0.0, 0.2, x) * (1.0 - smoothstep(0.2, 2.5, x)) : 0.0;
     gBass = clamp(sndShaped(SND_LOW), 0.0, 1.3) * en;
     float mid = clamp(sndShaped(SND_MIDDLE), 0.0, 1.3);
     gKick = m.kick * en * 2.0 * in0.pulse;
     gKey = nebKeyShift(0.05) + 0.20 * (m.sect - 0.13);
+    for (int i = min(int(uSpawn), 0); i < 7; i++) gInks[i] = duInk(HUES[i]);
     gChaos = nebChaos();
     gPour = m.beats * 0.5;
 
     // ---- the constant, and how far it is driven out ----
     gLoose = clamp(1.5 * max(in0.build - 0.5, 0.0) + build, 0.0, 1.0);
     float solid = clamp(1.0 - 2.0 * in0.build, 0.0, 1.0) * (1.0 - build);
-    float go = 0.17 * gT + 0.09 * SND_NOTE_TIME + 0.70 * gClimb + 3.4 * held;
-    gDusk = 0.85 * (1.0 - exp(-0.30 * gClimb)) + 0.66 * held;
+    float go = 0.17 * gT + 0.09 * SND_NOTE_TIME + 0.70 * gClimb;
+    gDusk = 0.85 * (1.0 - exp(-0.30 * gClimb));
     gC = 0.44 * cos(vec4(0.6, 3.6, 1.7, 1.2) + go * vec4(0.71, 1.13, 0.87, 1.57)) - vec4(0.20, 0.0, 0.0, 0.0);
     gC *= 1.0 - 0.35 * solid + 0.42 * gLoose + 0.05 * gKick;
     gIter = clamp(3.0 + 8.0 * in0.texture + 2.0 * in0.detail + 2.0 * uFractal, 3.0, 11.0);
     gStones = clamp(1.6 + 4.0 * in0.texture + uFractal, 1.0, 5.0);
     gSize = mix(0.66, 1.80, in0.space) * (1.0 + 0.22 * drop + 0.06 * gLoose + 0.05 * gKick);
     gCut = mix(0.42, -0.02, clamp(0.35 * mid + 0.55 * drop + 0.5 * in0.detail, 0.0, 1.0)) + 0.5 * gLoose;
-    gWhirl = 5.6 * (in0.flow - 0.5) + 2.4 * (1.0 - exp(-0.22 * gClimb)) + 1.6 * held + 0.45 * sin(0.31 * gT);
+    gWhirl = 5.6 * (in0.flow - 0.5) + 2.4 * (1.0 - exp(-0.22 * gClimb)) + 0.45 * sin(0.31 * gT);
     gStorey = nebRot(0.12 + 0.14 * sin(0.2 * gT) + 0.9 * (in0.flow - 0.5) + 0.22 * m.snare * en);
     float a1 = 0.23 * gT;
     float a2 = 0.5 * sin(0.17 * gT);
@@ -386,7 +366,7 @@ void main() {
     camAround(growBirths2(uv), 6.4, CAM_SPIN_UNIT, ro, rd);
     // The eye goes round it, now near the sand and now over the dunes. In a build it climbs a step
     // and a turn every bar till it looks down on the cloud; the drop sets it on the ground again, under the giant.
-    gSwing = 0.62 * sin(0.50 * gT + 2.6) + 0.30 * gClimb * exp(-0.05 * gClimb) + 1.2 * held;
+    gSwing = 0.62 * sin(0.50 * gT + 2.6) + 0.30 * gClimb * exp(-0.05 * gClimb);
     float pitch = 0.05 + 0.14 * sin(0.46 * gT + 1.0) + 0.42 * build * (1.0 - drop) - 0.05 * drop;
     float dolly = 1.0 + 0.24 * sin(0.62 * gT) * (1.0 - 0.7 * drop) + 0.04 * drop + build * (0.20 - 0.09 * sin(1.9 * gClimb));
     duCarry(ro, rd, gSwing, pitch, dolly, 0.04 * sin(0.3 * gT) + 0.07 * build * sin(1.6 * gClimb), vec3(0.0, -0.30 + 0.20 * drop, 0.0));
@@ -461,7 +441,7 @@ void main() {
     shade = shade * shade * (3.0 - 2.0 * shade);
 
     vec3 sky = duSky(rd);
-    vec3 haze = mix(duPowder(0.12, 0.80) * 0.62, vec3(0.50, 0.12, 0.34), min(1.1 * gDusk, 1.0));
+    vec3 haze = mix(duPowder(gInks[2], 0.80) * 0.62, vec3(0.50, 0.12, 0.34), min(1.1 * gDusk, 1.0));
     vec3 col = sky;
     if (hit > 0.0) {
         vec3 p = ro + rd * t;
@@ -527,7 +507,7 @@ void main() {
             base = mix(base, opal, smoothstep(0.45, 1.0, in0.tone));
             base = mix(base, mix(vec3(dot(base, vec3(0.33))), vec3(0.96, 0.90, 0.82), 0.6), 0.75 * smoothstep(0.5, 0.0, in0.tone));
             gloss = 0.12 + 0.9 * smoothstep(0.35, 1.0, in0.tone);
-            glow = duInk(0.03) * 0.25 * gKick * smoothstep(0.3, 0.0, trap.w);
+            glow = gInks[1] * 0.25 * gKick * smoothstep(0.3, 0.0, trap.w);
         } else if (what < 2.5) {
             // The cut: agate, ring in ring, each lit by its own band.
             float w = trap.w * 12.0 + 5.0 * trap.x + 3.5 * trap.y + 0.8 * sin(5.0 * trap.z + gT * 0.4);
@@ -559,14 +539,14 @@ void main() {
         }
         // Sun, sky, light thrown up from the sand, and light that has gone through.
         vec3 sun = mix(vec3(1.0, 0.94, 0.82) * 1.05, vec3(1.0, 0.62, 0.38), gDusk) * dif * shade;
-        vec3 fill = mix(duPowder(0.02, 0.60) * 0.34, duPowder(0.40, 0.50) * 0.40, up);
-        fill = mix(fill, fill * duInk(0.30) * 1.1, gDusk);
+        vec3 fill = mix(duPowder(gInks[0], 0.60) * 0.34, duPowder(gInks[5], 0.50) * 0.40, up);
+        fill = mix(fill, fill * gInks[4] * 1.1, gDusk);
         col = base * (sun + fill);
         col += base * base * 0.22 * (1.0 - shade * dif) * (what > 0.5 && what < 2.5 ? 1.0 : 0.3);
         // What comes apart glows against the dusk.
         if (what > 0.5 && what < 2.5) glow += base * (0.45 + 0.35 * mid) * gDusk;
         col += glow;
-        vec3 env = mix(haze, duPowder(0.46, 0.6), smoothstep(-0.1, 0.5, r.y));
+        vec3 env = mix(haze, duPowder(gInks[6], 0.6), smoothstep(-0.1, 0.5, r.y));
         col = mix(col, env, clamp(gloss * (0.08 + 0.75 * fre), 0.0, 0.9));
         col += gloss * shade * pow(max(dot(r, gSun), 0.0), 40.0) * vec3(1.0, 0.96, 0.9);
         col += 0.10 * fre * env;

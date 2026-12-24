@@ -308,7 +308,7 @@ float clMap(vec3 p) {
     float first = 1e3;
     vec3 cq = gQ;
     vec3 c = vec3(0.0);
-    for (int i = min(int(uSpawn), 0); i < 6; i++) {
+    for (int i = min(int(uSpawn), 0), n = growPasses(); i < n; i++) {
         if (i < 0 || (i > 0 && i < 3 && (idle || (i == 1 && !(uSpawn > 0.0)) || (i == 2 && !(uFractal > 0.0)))) || (i > 2 && !growBorn(i - 3))) continue;
         float e = clOrb(i == 0 ? q : (i == 1 ? q - growSpawnShift(vec3(0.0, 0.0, 1.0), 1.0) : (i == 2 ? growChildSpace(q, 3.0, 1.0) : growBirthAt(i - 3, p))));
         if (i == 0) {
@@ -352,30 +352,35 @@ vec4 clWhose(vec3 p) {
     if (l > 0.9995) p *= 0.9995 / l;
     float k;
     p = clMove(p, k);
-    vec3 before[CL_ITER];
-    float how[CL_ITER];
-    int n = 0;
+    // Each step in eight bits, 0 the last: the six swaps of its sort, then which ball it was turned inside out in.
+    // Numbers and shifts, no array: an array read by a computed index is slow to draw and to compile.
+    uvec3 way = uvec3(0u);
     float inner = 0.0;
-    for (int i = 0; i < CL_ITER; i++) {
+    for (int i = min(int(uSpawn), 0); i < CL_ITER; i++) {
         if (i >= gDepth) break;
-        before[i] = p;
-        p = clSort(p);
+        uint did = 0u;
+        if (p.x + p.y < 0.0) { p.xy = -p.yx; did |= 1u; }
+        if (p.x + p.z < 0.0) { p.xz = -p.zx; did |= 2u; }
+        if (p.y + p.z < 0.0) { p.yz = -p.zy; did |= 4u; }
+        if (p.x < p.y) { p.xy = p.yx; did |= 8u; }
+        if (p.x < p.z) { p.xz = p.zx; did |= 16u; }
+        if (p.y < p.z) { p.yz = p.zy; did |= 32u; }
         vec3 e = p - CL_E;
         float r2 = dot(p, p);
         float e2 = dot(e, e);
+        bool home = false;
         if (r2 < CL_IN) {
             p *= CL_IN / max(r2, 1e-6);
-            how[i] = 1.0;
+            did |= 64u;
             inner = 1.0;
         } else if (e2 < 8.0) {
             p = CL_E + e * (8.0 / e2);
-            how[i] = 2.0;
+            did |= 128u;
         } else {
-            how[i] = 0.0;
-            n = i + 1;
-            break;
+            home = true;
         }
-        n = i + 1;
+        way = uvec3((way.x << 8) | did, (way.y << 8) | (way.x >> 24), (way.z << 8) | (way.y >> 24));
+        if (home) break;
     }
     vec3 q = clSort(p);
     // The home ball, unsorted to the corner nearest p before its last sort.
@@ -385,31 +390,24 @@ vec4 clWhose(vec3 p) {
         c = vec3(0.0);
         r = 1.0;
     }
-    for (int j = CL_ITER - 1; j >= 0; j--) {
-        if (j >= n) continue;
-        if (how[j] > 0.5) {
-            vec3 o = how[j] < 1.5 ? vec3(0.0) : CL_E;
-            float pw = how[j] < 1.5 ? CL_IN : 8.0;
+    for (int j = min(int(uSpawn), 0); j < CL_ITER; j++) {
+        uint did = way.x & 255u;
+        way = uvec3((way.x >> 8) | (way.y << 24), (way.y >> 8) | (way.z << 24), way.z >> 8);
+        if (did >= 64u) {
+            bool own = did < 128u;
+            vec3 o = own ? vec3(0.0) : CL_E;
             vec3 v = c - o;
-            float g = pw / (dot(v, v) - r * r);
+            float g = (own ? CL_IN : 8.0) / (dot(v, v) - r * r);
             c = o + v * g;
             r = abs(g) * r;
         }
-        // Undo the sort: the same swaps on c, backwards, as before[j] called for them.
-        vec3 b = before[j];
-        float s0 = 0.0, s1 = 0.0, s2 = 0.0, s3 = 0.0, s4 = 0.0, s5 = 0.0;
-        if (b.x + b.y < 0.0) { b.xy = -b.yx; s0 = 1.0; }
-        if (b.x + b.z < 0.0) { b.xz = -b.zx; s1 = 1.0; }
-        if (b.y + b.z < 0.0) { b.yz = -b.zy; s2 = 1.0; }
-        if (b.x < b.y) { b.xy = b.yx; s3 = 1.0; }
-        if (b.x < b.z) { b.xz = b.zx; s4 = 1.0; }
-        if (b.y < b.z) { b.yz = b.zy; s5 = 1.0; }
-        if (s5 > 0.5) c.yz = c.zy;
-        if (s4 > 0.5) c.xz = c.zx;
-        if (s3 > 0.5) c.xy = c.yx;
-        if (s2 > 0.5) c.yz = -c.zy;
-        if (s1 > 0.5) c.xz = -c.zx;
-        if (s0 > 0.5) c.xy = -c.yx;
+        // Undo the sort: the same swaps, backwards.
+        if ((did & 32u) != 0u) c.yz = c.zy;
+        if ((did & 16u) != 0u) c.xz = c.zx;
+        if ((did & 8u) != 0u) c.xy = c.yx;
+        if ((did & 4u) != 0u) c.yz = -c.zy;
+        if ((did & 2u) != 0u) c.xz = -c.zx;
+        if ((did & 1u) != 0u) c.xy = -c.yx;
     }
     return vec4(c, r);
 }
@@ -452,20 +450,11 @@ void main() {
     float land = mix(smoothstep(0.0, 0.4, SND_BAR_PHASE), SND_BAR_PHASE, 0.35);
     float S = SND_BAR_COUNT + land;
     float climb = SND_SECTION_BARS + land;
-    float held = 0.9 * smoothstep(0.80, 1.0, m.build);
-    float build = held;
-    if (st == 2.0) {
-        held = smoothstep(0.0, 0.8, x);
-        build = min(1.15 * climb / sqrt(climb * climb + 14.0), 1.0);
-    }
-    float drop = 0.0;
-    if (st == 3.0) {
-        held = 1.0 - smoothstep(0.0, 0.5, x);
-        build = 0.94 * held;
-        drop = smoothstep(0.0, 0.7, x) * (1.0 - 0.5 * smoothstep(8.0, 16.0, x));
-    } else if (st > 3.5) {
-        drop = 0.5 * (1.0 - smoothstep(0.0, 1.0, x));
-    }
+    // What only loosens before a build is called; then the build itself, and it unwinds as the drop comes in.
+    float hint = 0.9 * smoothstep(0.80, 1.0, m.build) * (1.0 - SND_IN_DROP);
+    float held = max(hint, SND_IN_BUILD);
+    float build = max(hint, min(1.15 * SND_CLIMB / sqrt(SND_CLIMB * SND_CLIMB + 14.0), 1.0));
+    float drop = SND_IN_DROP;
     float mid = clamp(sndShaped(SND_MIDDLE), 0.0, 1.3);
     float bass = clamp(1.2 * sndSpectrum(0.2), 0.0, 1.3) * en;
     gKey = nebKeyShift(0.08) + 0.4 * (m.sect - 0.13) + 0.20 * held * sin(S * 2.6) + 0.5 * (in0.tone - 0.5);
@@ -532,34 +521,53 @@ void main() {
     float t = 0.15;
     float hit = 0.0;
     float glow = 0.0;
-    for (int i = 0; i < CL_STEPS; i++) {
-        if (float(i) >= uSteps) break;
-        vec3 p = ro + rd * t;
-        float d = clMap(p);
-        glow += 0.010 / (0.05 + dot(p, p)) * min(d, 0.2) * 5.0;
-        if (d < px * t * (0.90 + 0.24 * t)) {
+    // Along the ray to the first thing, and then, in the same loop, the reads about the hit: four for its slope, one
+    // along that for its shade. So the field stands once in the program and the first draw is quick.
+    vec3 p = ro;
+    vec3 q = vec3(0.0);
+    vec4 trap = vec4(0.0);
+    float scale = 1.0;
+    float what = 0.0;
+    vec3 n = vec3(0.0);
+    float open1 = 1.0;
+    float e = 0.0;
+    int tap = -1;
+    for (int i = min(int(uSpawn), 0); i < CL_STEPS + 6; i++) {
+        bool spent = tap < 0 && (i >= CL_STEPS || float(i) >= uSteps);
+        vec3 k = 0.5773 * (2.0 * vec3(float(((tap + 3) >> 1) & 1), float((tap >> 1) & 1), float(tap & 1)) - 1.0);
+        float d = 0.0;
+        if (tap < 0) p = ro + rd * t;
+        // Out of steps: what the last read found stands.
+        if (!spent) d = clMap(tap < 0 ? p : p + (tap < 4 ? k * e : n * 0.09));
+        if (tap < 0) {
+            if (!spent) {
+                glow += 0.010 / (0.05 + dot(p, p)) * min(d, 0.2) * 5.0;
+                if (d >= px * t * (0.90 + 0.24 * t)) {
+                    t += d;
+                    if (t > 7.5) break;
+                    continue;
+                }
+            } else if (t >= 6.5) {
+                break;
+            }
             hit = 1.0;
+            q = gQ;
+            trap = gTrap;
+            scale = gScale / CL_ORB;
+            what = gWhat;
+            e = max(0.0012, px * t);
+        } else if (tap < 4) {
+            n += k * d;
+            if (tap == 3) n = normalize(n);
+        } else {
+            open1 = d;
             break;
         }
-        t += d;
-        if (t > 7.5) break;
+        tap++;
     }
-    if (t < 6.5) hit = 1.0;
     if (hit < 0.5) col = clSky(rd);
     if (hit > 0.5) {
-        vec3 p = ro + rd * t;
-        vec3 q = gQ;
-        vec4 trap = gTrap;
-        float scale = gScale / CL_ORB;
-        float what = gWhat;
-        vec3 n = vec3(0.0);
-        float e = max(0.0012, px * t);
-        for (int i = min(int(uSpawn), 0); i < 4; i++) {
-            vec3 k = 0.5773 * (2.0 * vec3(float(((i + 3) >> 1) & 1), float((i >> 1) & 1), float(i & 1)) - 1.0);
-            n += k * clMap(p + k * e);
-        }
-        n = normalize(n);
-        float ao = 0.25 + 0.75 * clamp(clMap(p + n * 0.09) / 0.055, 0.0, 1.0);
+        float ao = 0.25 + 0.75 * clamp(open1 / 0.055, 0.0, 1.0);
         vec3 cream = vec3(1.0, 0.965, 0.90);
         vec3 L = normalize(vec3(-0.5, 0.75, -0.6));
         float dif = max(dot(n, L), 0.0);

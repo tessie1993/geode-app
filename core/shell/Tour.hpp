@@ -27,23 +27,21 @@ enum class TourStepKind : int { Point, Go, Wait };
 enum class TourSpot : int {
     NavLibrary,
     PlaySong,
-    NavVisuals,
+    NavPlayer,
+    PlayerVisual,
     VisualsTabs,
-    StageArrows,
-    StageTools,
-    StageRecord,
     CustomizeKnobs,
     CustomizeList,
     CustomizeRandomize,
     StudioRender,
     StudioMyVideos,
 };
-inline constexpr int kTourSpotCount = 12;
+inline constexpr int kTourSpotCount = 10;
 
 enum class GestureTip : int { SwipeStyles, DoubleTapSheet, HoldToRecord, SwipeUpPlayer, SwipeDownKnobs, SwirlRandomize };
 inline constexpr int kGestureTipCount = 6;
 
-enum class TourPlace : int { Library, Visuals, Elsewhere };
+enum class TourPlace : int { Library, Visuals, Player, Elsewhere };
 
 constexpr std::uint32_t tourSpotBit(TourSpot s) { return std::uint32_t{1} << static_cast<int>(s); }
 
@@ -107,7 +105,8 @@ bool tourReached(TourSpot spot, const TourFacts& facts);
 bool tourAvailable(TourSpot spot, const TourFacts& facts);
 
 // The step the run is on: the first one from run.at that can be shown (a missing control is passed over);
-// nullopt when the chapter has nothing left to show. (Tour.step)
+// nullopt when the chapter has nothing left to show. START moves the user from screen to screen, so it also counts
+// the steps ahead whose controls are on a screen not open yet: its count holds while it runs. (Tour.step)
 std::optional<TourStep> tourStep(const TourRun& run, const TourFacts& facts);
 // The run with the spot behind it. (Tour.pass)
 TourRun tourPass(const TourRun& run, TourSpot spot);

@@ -7,7 +7,7 @@
 #include <string_view>
 #include <vector>
 
-// Your colours (Customize › Look): the colour maths the picker, the eyedropper and the renderer share.
+// Your colours (Customize › Colour): the colour maths the picker, the eyedropper and the renderer share.
 // A colour is one packed 0xRRGGBB int, which a float carries exactly (24 bits), so it rides the params
 // wire, presets and the look snapshot as an Int row like reactSeed. Header-only, so every test that
 // links Params.cpp gets it without another source.

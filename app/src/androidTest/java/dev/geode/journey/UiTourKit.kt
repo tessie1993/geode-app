@@ -9,15 +9,19 @@ import android.graphics.PointF
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import android.view.SurfaceControl
+import android.view.inspector.WindowInspector
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
@@ -26,7 +30,10 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.AppNotIdleException
+import androidx.test.espresso.IdlingResourceTimeoutException
 import androidx.test.ext.junit.rules.ActivityScenarioRule
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import androidx.test.services.storage.TestStorage
@@ -34,10 +41,12 @@ import dev.geode.data.GeodePrefsFiles
 import dev.geode.ui.GeodeGameActivity
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicReference
 
 /** The compose rule every tour case runs under. */
 typealias TourRule = AndroidComposeTestRule<ActivityScenarioRule<GeodeGameActivity>, GeodeGameActivity>
@@ -167,13 +176,14 @@ class UiTour(
      * Compose is idled first, then a fixed beat follows. That beat is not waiting on Compose (the
      * compose-ui-testing guidance is right that a sleep is the wrong way to wait for it): it is
      * the GL thread's next frame and the compositor, which Compose's idling cannot see, and the
-     * screenshot is of what the compositor shows.
+     * screenshot is of what the compositor shows. The app's own windows are waited for ([awaitOnScreen]).
      */
     fun screenshot(
         area: String,
         name: String,
     ): String? {
-        bounded("waiting for Compose to idle") { runCatching { compose.waitForIdle() } }
+        bounded("waiting for Compose to idle") { idle() }
+        bounded("waiting for a drawn frame") { awaitOnScreen() }
         SystemClock.sleep(SHOT_SETTLE_MS)
         val n = case.index * CASE_STRIDE + shots++
         val base = "%03d_%s_%s_%s_%s".format(n, slug(area), slug(name), config.orientationTag, config.fontTag)
@@ -192,6 +202,27 @@ class UiTour(
     }
 
     /**
+     * Has every window of the app draw once more, and waits until the compositor has those frames. The software
+     * GPU can be seconds behind Compose, and a screenshot taken before it caught up shows the screen before.
+     */
+    private fun awaitOnScreen() {
+        val drawn = AtomicReference(CountDownLatch(0))
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val windows = WindowInspector.getGlobalWindowViews().filter { it.isShown && it.rootSurfaceControl != null }
+            val latch = CountDownLatch(windows.size)
+            for (window in windows) {
+                val frame = SurfaceControl.Transaction().addTransactionCommittedListener(Runnable::run, latch::countDown)
+                if (window.rootSurfaceControl?.applyTransactionOnDraw(frame) != true) latch.countDown()
+                window.invalidate()
+            }
+            drawn.set(latch)
+        }
+        if (!drawn.get().await(ON_SCREEN_LIMIT_MS, TimeUnit.MILLISECONDS)) {
+            Log.w(TAG, "${config.id} ${case.area}: no new frame on screen in $ON_SCREEN_LIMIT_MS ms, the next screenshot may be old")
+        }
+    }
+
+    /**
      * Polls [state] until it differs from [before] (then once more after [settleMs], so a change
      * still landing, such as the style saved through `VizStateStore`'s 400 ms window, is caught),
      * or until [timeoutMs]. A bounded wait on a real condition rather than a fixed sleep.
@@ -204,14 +235,43 @@ class UiTour(
         val deadline = SystemClock.uptimeMillis() + timeoutMs
         var now = state()
         while (now == before && SystemClock.uptimeMillis() < deadline) {
-            SystemClock.sleep(POLL_MS)
+            pass(POLL_MS)
             now = state()
         }
         if (now != before) {
-            SystemClock.sleep(settleMs)
+            pass(settleMs)
             now = state()
         }
         return now
+    }
+
+    /**
+     * Lets [ms] go by for the app too. In a Compose test every `delay` and timeout of the screens runs on the test's own
+     * clock, which stands still while the test sleeps: the wait for a second tap, the controls' fade and a tip's
+     * seven seconds would never end.
+     */
+    fun pass(ms: Long) {
+        SystemClock.sleep(ms)
+        bounded("letting $ms ms pass") { compose.mainClock.advanceTimeBy(ms) }
+    }
+
+    /**
+     * Waits for Compose, and ends the case ([AppCrashed]) when what comes back is the app's own exception. Compose hands
+     * it over once, to whoever idles next, and the screens never change again; swallowed here, the rest of the tour
+     * would tap at a dead picture, where on a phone the app has crashed. A wait that ran out, and a moment with no
+     * window of the app's, are the tour's to live with.
+     */
+    private fun idle() {
+        val thrown = runCatching { compose.waitForIdle() }.exceptionOrNull() ?: return
+        val waitedInVain =
+            thrown is ComposeTimeoutException ||
+                thrown is IdlingResourceTimeoutException ||
+                thrown is AppNotIdleException ||
+                thrown.message.orEmpty().startsWith("No compose hierarchies found")
+        if (waitedInVain) return
+        Log.e(TAG, "${config.id} ${case.area}: the app threw", thrown)
+        row(area = case.area, step = "crash", shots = emptyList(), expected = "no exception", observed = "", error = describe(thrown))
+        throw AppCrashed(thrown)
     }
 
     // -- finding and touching things ---------------------------------------------------------
@@ -221,6 +281,7 @@ class UiTour(
 
     fun nodes(matcher: SemanticsMatcher): List<SemanticsNode> =
         bounded("reading the semantics tree") {
+            idle()
             runCatching {
                 compose.onAllNodes(matcher).fetchSemanticsNodes(atLeastOneRootRequired = false)
             }.getOrElse { emptyList() }
@@ -247,15 +308,17 @@ class UiTour(
     fun tap(label: String) = tap(hasText(label) or hasContentDescription(label))
 
     fun tap(what: SemanticsMatcher) {
-        val matcher = what and hasClickAction()
+        val matcher = what and hasClickAction() and isLaidOut
         // Each of these idles Compose on the main thread first, several times over while it looks for the node.
         bounded("scrolling to ${what.description}", TAP_LIMIT_MS) { compose.scrollLazyListsTo(matcher) }
         check(waitFor(matcher)) { "no clickable node with ${what.description}" }
         bounded("tapping ${what.description}", TAP_LIMIT_MS) {
             val node = compose.onAllNodes(matcher).onFirst()
             runCatching { node.performScrollTo() }
+            // A strip still bringing its chosen chip into view can carry the wanted one off again.
+            compose.scrollLazyListsTo(matcher)
             node.performClick()
-            runCatching { compose.waitForIdle() }
+            idle()
         }
     }
 
@@ -273,7 +336,7 @@ class UiTour(
         val action = node.config.getOrNull(SemanticsActions.CustomActions)?.firstOrNull { it.label == label } ?: return false
         return bounded("running the action $label") {
             val done = compose.runOnUiThread { action.action() }
-            runCatching { compose.waitForIdle() }
+            idle()
             done
         }
     }
@@ -287,8 +350,21 @@ class UiTour(
         fy: Float,
     ) = PointF(window.width * fx, window.height * fy)
 
-    /** A swipe up the middle of the screen: scrolls the list under it down by about half a page. */
-    fun scrollDown() = UiTourTouch.swipe(at(0.5f, SCROLL_FROM), at(0.5f, SCROLL_TO))
+    /**
+     * A swipe up the page: scrolls the list under it down by about half a page. On its side the phone has the visual in
+     * the middle, where a swipe up opens full screen, and the page on the right.
+     */
+    fun scrollDown() {
+        val onItsSide = window.width > window.height
+        // On its side a page scrolls at the right. A sheet or dialog lies in the middle, its buttons at the foot:
+        // a swipe beside it closes it, and one on the buttons moves nothing.
+        if (onItsSide && compose.onAllNodes(isRoot()).fetchSemanticsNodes().size > 1) {
+            UiTourTouch.swipe(at(0.5f, SHEET_SCROLL_FROM), at(0.5f, SHEET_SCROLL_TO))
+        } else {
+            val x = if (onItsSide) 0.85f else 0.5f
+            UiTourTouch.swipe(at(x, SCROLL_FROM), at(x, SCROLL_TO))
+        }
+    }
 
     /**
      * Screenshots a scrolling screen a page at a time: [step] for its top, then up to [pages]
@@ -316,7 +392,7 @@ class UiTour(
     /** Back, then a moment for the screen it lands on. */
     fun back() {
         UiTourTouch.back()
-        bounded("waiting for Compose to idle") { runCatching { compose.waitForIdle() } }
+        bounded("waiting for Compose to idle") { idle() }
         SystemClock.sleep(SHORT_SETTLE_MS)
     }
 
@@ -538,8 +614,8 @@ class UiTour(
         const val FULL_SCREEN = "Full screen"
         const val LEAVE_FULL_SCREEN = "Leave full screen"
         const val TOGGLE_FULL_SCREEN = "Full screen on or off"
-        const val QUICK_SETTINGS_TITLE = "Visual settings"
-        const val MACROS_EDIT = "Edit and make macros"
+        const val QUICK_SETTINGS_TITLE = "Auto & screen settings"
+        const val MACROS_EDIT = "Edit and make knobs"
         const val PAYWALL_RESTORE = "Restore purchase"
         const val PAYWALL_CLOSE = "Close"
         const val MINI_PLAYER_OPEN = "Open Player"
@@ -551,6 +627,9 @@ class UiTour(
         const val FIND_TIMEOUT_MS = 6_000L
         private const val POLL_MS = 100L
         private const val SHOT_SETTLE_MS = 500L
+
+        /** How long a screenshot waits for the frame it is to show. */
+        private const val ON_SCREEN_LIMIT_MS = 30_000L
         const val SHORT_SETTLE_MS = 600L
         private const val FOREGROUND_SETTLE_MS = 3_000L
 
@@ -569,17 +648,19 @@ class UiTour(
         private const val FINGERPRINT_NODES = 40
         private const val SCROLL_FROM = 0.72f
         private const val SCROLL_TO = 0.40f
+        private const val SHEET_SCROLL_FROM = 0.62f
+        private const val SHEET_SCROLL_TO = 0.30f
     }
 }
 
 /**
  * Runs [block], keeping its failure as a value. The errors no code survives (out of memory, a
  * stack overflow, an interrupt from the case's time limit) are rethrown rather than written into a
- * report the process may not live to save, and so is [TourStuck], which ends the case.
+ * report the process may not live to save, and so are [TourStuck] and [AppCrashed], which end the case.
  */
 fun <T> attempt(block: () -> T): Result<T> =
     runCatching(block).onFailure {
-        if (it is VirtualMachineError || it is InterruptedException || it is TourStuck) throw it
+        if (it is VirtualMachineError || it is InterruptedException || it is TourStuck || it is AppCrashed) throw it
     }
 
 /**
@@ -600,6 +681,11 @@ class TourStuck(
         const val MAIN_FRAMES = 8
     }
 }
+
+/** An exception of the app's own code, met while waiting for its screens. On a phone it ends the app. */
+class AppCrashed(
+    cause: Throwable,
+) : AssertionError("the app threw ${describe(cause)}", cause)
 
 /** A failure as one report cell: its type and the first line of its message. */
 fun describe(error: Throwable): String {

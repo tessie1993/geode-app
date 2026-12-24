@@ -7,8 +7,10 @@ import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -90,6 +92,22 @@ class PlaybackCaptureServiceTest {
         shadowOf(Looper.getMainLooper()).idle()
         service.adopt(FakeProjection().projection)
         assertNull(MediaProjectionHolder.endedBy)
+    }
+
+    // Android kills the app when a service is stopped while it still owes startForeground.
+    @Test
+    fun aStopThatOvertakesTheStartWaitsForIt() {
+        val app = shadowOf(context as android.app.Application)
+        assertTrue(PlaybackCaptureService.start(context, android.app.Activity.RESULT_OK, Intent()))
+        PlaybackCaptureService.stop(context)
+        assertNull(app.nextStoppedService)
+        val service = Robolectric.buildService(PlaybackCaptureService::class.java, app.nextStartedService).create()
+        service.startCommand(0, 1)
+        assertNotNull(shadowOf(service.get()).lastForegroundNotification)
+        assertTrue(shadowOf(service.get()).isStoppedBySelf)
+        service.destroy()
+        PlaybackCaptureService.stop(context)
+        assertNotNull(app.nextStoppedService)
     }
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()

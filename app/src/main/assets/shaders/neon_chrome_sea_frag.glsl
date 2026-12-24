@@ -448,15 +448,13 @@ void main() {
     float state = floor(SND_SECTION_STATE + 0.5);
     float inBars = SND_SECTION_BARS + clamp(SND_BAR_PHASE, 0.0, 1.0);
     float build = neonBuild();
-    float sec = floor(SND_SECTION_ID + 0.5);
 
     // Gravity goes a stage to a bar, each done well inside its bar so that a corrected bar phase moves nothing:
     // c0 beads, c1 the pearl opens to lace, c2 the knot takes the air, c3 the hill of spines, c4 the eclipse.
     float bp = clamp(SND_BAR_PHASE, 0.0, 1.0);
     float into = smoothstep(0.0, 0.29, bp);
-    float climb = SND_SECTION_BARS + into;
-    float held = state == 2.0 ? 1.0 : (state == 3.0 && SND_SECTION_BARS < 0.5 ? 1.0 - smoothstep(0.0, 0.14, bp) : 0.0);
-    if (state != 2.0) climb = 5.0;
+    float climb = SND_CLIMB;
+    float held = SND_IN_BUILD;
     float c0 = held * clamp(climb, 0.0, 1.0);
     float c1 = held * clamp(climb - 1.0, 0.0, 1.0);
     float c2 = held * clamp(climb - 2.0, 0.0, 1.0);
@@ -465,11 +463,11 @@ void main() {
     float k0 = clamp(uKnob[0], 0.0, 1.0), k1 = clamp(uKnob[1], 0.0, 1.0), k2 = clamp(uKnob[2], 0.0, 1.0);
     float k3 = clamp(uKnob[3], 0.0, 1.0), k4 = clamp(uKnob[4], 0.0, 1.0), k5 = clamp(uKnob[5], 0.0, 1.0);
     gLift = 0.62 * c0 + 0.12 * (c1 + c2 + c3);
-    float drop = state == 3.0 ? smoothstep(0.0, 0.12, inBars) * (1.0 - 0.6 * smoothstep(10.0, 14.0, inBars)) : 0.0;
+    float drop = SND_IN_DROP;
     drop = max(drop, neonSurge());
     float bob = 0.62 + 0.75 * exp(-1.1 * inBars) + 0.55 * gKick;
     // The splash stands lower and higher by turns, a bar to each.
-    if (state == 3.0) bob *= 0.8 + 0.35 * cos(3.14159265 * (SND_SECTION_BARS + into));
+    bob *= mix(1.0, 0.8 + 0.35 * cos(3.14159265 * (SND_BAR_COUNT + into)), drop);
     gCrown = 1.05 * drop * bob * (0.25 + 1.5 * k4) + 1.6 * max(k4 - 0.5, 0.0) * (1.0 - held) * (0.7 + 0.5 * gKick);
     gBig = 0.4 + 1.2 * k4;
     gLace = k1;
@@ -510,10 +508,10 @@ void main() {
     gRipple = (0.010 + 0.05 * neonSparkle()) * (0.4 + 1.2 * k1);
     gSpin = MC_TAU * mod(gT * 355.0 / 7100.0 + uSoundTimeSped.y * 142.0 / 7100.0, 1.0);
 
-    float hour = 0.21 * sec + 0.9 * (k3 - 0.5) + 0.07 * (c1 + c3) + (state == 2.0 ? 0.10 * max(climb - 4.0, 0.0) : 0.10 * held);
+    float hour = 0.21 * SND_SECTION_GLIDE + 0.9 * (k3 - 0.5) + 0.07 * (c1 + c3) + (0.10 * max(SND_CLIMB - 4.0, 0.0));
     gTone = hour + neonKeyTurn();
     // Two evenings, turn about: cream and coral under blue, then mint and violet under wine.
-    float eve = 0.5 - 0.5 * cos(3.14159265 * sec);
+    float eve = 0.5 - 0.5 * cos(3.14159265 * SND_SECTION_GLIDE);
     gSkyA = mix(mix(vec3(1.25, 0.95, 0.55), vec3(0.80, 1.25, 0.95), eve), neon(0.10), 0.18);
     gSkyB = mix(mix(vec3(1.25, 0.33, 0.42), vec3(0.35, 0.45, 1.25), eve), neon(0.30), 0.22);
     gSkyC = mix(mix(vec3(0.16, 0.20, 1.0), vec3(0.75, 0.06, 0.50), eve), neon(0.62), 0.22);
@@ -536,7 +534,7 @@ void main() {
     gTide = gT * 710.0 / 7100.0 + uSoundTimeSped.x * 852.0 / 7100.0 + 1.6 * neonForm();
     gStir = 0.42 + 0.35 * k2 + 0.18 * bass + 0.14 * gKick + 0.25 * neonFlow();
     gWave = vec2(1.7 * (1.0 - min(gKick, 1.0)), 0.34 * k0 * smoothstep(0.02, 0.4, gKick));
-    gMirror = clamp(0.5 - 0.5 * cos(3.14159265 * sec) + c1, 0.0, 1.0);
+    gMirror = clamp(0.5 - 0.5 * cos(3.14159265 * SND_SECTION_GLIDE) + c1, 0.0, 1.0);
     vec3 ro = vec3(sin(yaw) * dist, high, -cos(yaw) * dist);
     vec3 look = vec3(0.0, 1.20 + 0.45 * c2 + 0.35 * drop, 0.0);
     vec3 fw = normalize(look - ro);
@@ -552,6 +550,9 @@ void main() {
     vec3 through = vec3(1.0);
     float gone = 0.0;
     int budget = int(min(uSteps, float(MC_STEPS)));
+    // What the ray sees at its very end: the sky, and for some the hoops in it. Looked up once, after the last leg.
+    vec3 lastRd = rd;
+    float lastSoft = 0.0, lastHoops = 0.0;
     for (int leg = 0; leg < 3; leg++) {
         // Up to the first thing that can be met: nothing stands above `lid`.
         float lid = 0.35 + 3.0 * gSwell + gSpine + max(max(gLift * 4.2, max(gRise + 1.35 * gBody, gKnotY + 1.1 * gCoil + 0.3 + 2.0 * gThick)), 2.4 * gCrown);
@@ -582,15 +583,19 @@ void main() {
             hit = true;
             gNear = false;
         }
+        col += through * hoops(ro, rd, hit ? t : 1e4, px * (1.0 + float(leg) * 4.0));
         if (!hit) {
-            col += through * (sky(rd, 0.25 * float(leg)) + hoops(ro, rd, 1e4, px * (1.0 + float(leg) * 4.0)));
+            lastRd = rd;
+            lastSoft = 0.25 * float(leg);
             break;
         }
-        col += through * hoops(ro, rd, t, px * (1.0 + float(leg) * 4.0));
         vec3 p = ro + rd * t;
         // Metal looking closely at itself: one soft tone, not a mirror in a mirror gone to dust.
         if (leg > 0 && t < 0.5 && p.y > 0.12) {
-            col += through * mix(gSkyB * 0.35, sky(vec3(rd.x, abs(rd.y), rd.z), 0.5), 0.25 + t);
+            col += through * gSkyB * 0.35 * (0.75 - t);
+            through *= 0.25 + t;
+            lastRd = vec3(rd.x, abs(rd.y), rd.z);
+            lastSoft = 0.5;
             break;
         }
         gone += t;
@@ -628,11 +633,15 @@ void main() {
         ro = p + n * (0.004 + 0.002 * gone);
         // Nor is a pearl of many buds: each shows the open sky, not its neighbours' specks.
         if (gone > 14.0 || leg == 2 || (what == 1 && (leg > 0 || gDeep > 1.6))) {
-            vec3 r = vec3(rd.x, abs(rd.y), rd.z);
+            lastRd = vec3(rd.x, abs(rd.y), rd.z);
             float near_ = what == 1 ? 0.45 + 0.55 * smoothstep(-0.5, 0.3, rd.y) : 1.0;
-            col += through * near_ * (sky(r, 0.4) + hoops(ro, r, 1e4, px * 6.0));
+            through *= near_;
+            lastSoft = 0.4;
+            lastHoops = 1.0;
             break;
         }
     }
+    col += through * sky(lastRd, lastSoft);
+    if (lastHoops > 0.0) col += through * hoops(ro, lastRd, 1e4, px * 6.0);
     fragColor = vec4(neonFinish(col, 0.70), 1.0);
 }

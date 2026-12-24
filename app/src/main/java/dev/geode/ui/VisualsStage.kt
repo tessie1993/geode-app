@@ -53,6 +53,7 @@ internal fun BoxScope.VisualsStage(
     behaviour: BehaviourPrefs,
     actions: VisualActions,
     recording: Boolean,
+    a11yTap: VisualTap,
     onTapDown: (Long) -> Unit,
     onPinch: ((zoomFactor: Float, degrees: Float) -> Unit)?,
     styleStepLabels: Pair<String, String>,
@@ -98,6 +99,7 @@ internal fun BoxScope.VisualsStage(
                 onTouchPoints = touch,
                 onPinch = onPinch,
                 a11yActions = rememberVisualA11yActions(behaviour::actionFor, actions, recording, styleStepLabels),
+                a11yTap = a11yTap,
                 onTapDown = onTapDown,
             ).then(if (remote != null) Modifier.stageRemote(remote, behaviour, actions) else Modifier),
     )

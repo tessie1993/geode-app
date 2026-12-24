@@ -314,7 +314,7 @@ float puMap(vec3 p) {
     vec4 c = vec4(0.0);
     float s = 0.0;
     vec4 trap = vec4(1.0);
-    for (int i = min(int(uSpawn), 0); i < 6; i++) {
+    for (int i = min(int(uSpawn), 0), n = growPasses(); i < n; i++) {
         if (i < 0 || i == 2 || (i == 1 && !(uSpawn > 0.0)) || (i > 2 && !growBorn(i - 3))) continue;
         float e = puWorld(i == 0 ? q : (i == 1 ? q - growSpawnShift(vec3(0.0, 0.0, 1.0), 2.0) : growBirthAt(i - 3, p)), i > 0);
         if (i == 0) {
@@ -343,6 +343,10 @@ vec3 puInk(float t) {
     return mix(c, vec3(1.0, 0.95, 0.88), 0.06 + 0.12 * (1.0 - dot(c, vec3(0.3, 0.6, 0.1))));
 }
 
+/** The inks at the hues asked for most, mixed once a pixel in one loop: every puInk() is a copy of the palette, and many of them make the first draw slow. */
+const float HUES[4] = float[4](0.34, 0.47, 0.86, 0.985);
+vec3 gInks[4];
+
 /** The sky: the far star's pulses as rings, the beams that turn each ring to its opposite. */
 vec3 puSky(vec3 d) {
     vec2 q = vec2(dot(d, gSide), dot(d, gUp)) / max(dot(d, gAim), 0.12);
@@ -351,9 +355,9 @@ vec3 puSky(vec3 d) {
     float r = length(q);
     float a = r > 1e-4 ? atan(q.y, q.x) : 0.0;
     vec3 cream = vec3(1.0, 0.94, 0.84);
-    vec3 hot = puInk(0.985);
-    vec3 blue = puInk(0.34) * vec3(0.55, 0.62, 0.85);
-    vec3 sea = puInk(0.47);
+    vec3 hot = gInks[3];
+    vec3 blue = gInks[0] * vec3(0.55, 0.62, 0.85);
+    vec3 sea = gInks[1];
     // Rings crowd outward from the star, the waveform riding on them.
     float lr = log(max(r, 1e-3));
     float phase = 3.1 * lr - gT * 0.35 - 0.30 * gKick + gRush + 0.05 * sndWave(abs(a) / NEB_PI) * smoothstep(0.1, 0.5, r);
@@ -364,7 +368,7 @@ vec3 puSky(vec3 d) {
     float b = abs(fract((a + turn) * beams / NEB_TAU) - 0.5) * 2.0;
     float wb = clamp(2.0 * beams * 1.5 / (uResolution.y * max(r, 0.02) * uCamFocal), 1e-4, 0.5);
     float beam = smoothstep(0.62 - wb, 0.62 + wb, b);
-    vec3 deep = puInk(0.34) * vec3(0.13, 0.10, 0.20) + 0.012;
+    vec3 deep = gInks[0] * vec3(0.13, 0.10, 0.20) + 0.012;
     vec3 outC = mix(deep, hot * 0.85, ring);
     vec3 inC = mix(sea * 0.75, blue * 0.35, ring);
     vec3 c = mix(outC, inC, beam);
@@ -387,23 +391,15 @@ void main() {
     float land = mix(smoothstep(0.0, 0.4, SND_BAR_PHASE), SND_BAR_PHASE, 0.35);
     float S = SND_BAR_COUNT + land;
     float climb = SND_SECTION_BARS + land;
-    float held = 0.9 * smoothstep(0.80, 1.0, m.build);
-    gBuild = held;
-    if (st == 2.0) {
-        held = smoothstep(0.0, 0.8, x);
-        gBuild = min(1.15 * climb / sqrt(climb * climb + 14.0), 1.0);
-    }
-    gDrop = 0.0;
-    if (st == 3.0) {
-        held = 1.0 - smoothstep(0.0, 0.5, x);
-        gBuild = 0.94 * held;
-        gDrop = smoothstep(0.0, 0.8, x) * (1.0 - smoothstep(12.0, 16.0, x));
-    } else if (st > 3.5) {
-        gDrop = 0.6 * (1.0 - smoothstep(0.0, 1.0, x));
-    }
+    // What only loosens before a build is called; then the build itself, and it unwinds as the drop comes in.
+    float hint = 0.9 * smoothstep(0.80, 1.0, m.build) * (1.0 - SND_IN_DROP);
+    float held = max(hint, SND_IN_BUILD);
+    gBuild = max(hint, min(1.15 * SND_CLIMB / sqrt(SND_CLIMB * SND_CLIMB + 14.0), 1.0));
+    gDrop = SND_IN_DROP;
     float bass = clamp(sndShaped(SND_LOW), 0.0, 1.3) * en;
     float mid = clamp(sndShaped(SND_MIDDLE), 0.0, 1.3) * en;
-    gKey = nebKeyShift(0.05) + 0.5 * floor(m.sect * 2.0) * 0.18 + 0.16 * held * sin(S * 2.6) + 0.5 * (in0.tone - 0.5);
+    gKey = nebKeyShift(0.05) + 0.09 * smoothstep(0.4, 0.6, m.sect) + 0.16 * held * sin(S * 2.6) + 0.5 * (in0.tone - 0.5);
+    for (int i = min(int(uSpawn), 0); i < 4; i++) gInks[i] = puInk(HUES[i]);
     gMirror = smoothstep(0.45, 1.0, in0.tone);
     gKick = (m.kick * en + 0.25) * 2.6 * in0.pulse * (0.5 + in0.pulse);
     gBeat = fract(m.beats);
@@ -464,41 +460,64 @@ void main() {
     float hit = 0.0;
     float halo = 0.0;
     float close = 1e3;
-    for (int i = 0; i < PU_STEPS; i++) {
-        if (float(i) >= uSteps) break;
-        float d = puMap(ro + rd * t);
-        if (gWhat == 2.0) halo += 0.02 / (1.0 + 60.0 * d * d);
-        if (gWhat == 3.0) close = min(close, d);
-        if (d < px * t * 1.2) {
+    // Along the ray to the first thing, and then, in the same loop, the reads about the hit: itself where the steps
+    // ran out over the ground, four for its slope, one along that for its shade. So the field stands once in the
+    // program and the first draw is quick.
+    float what = 0.0;
+    float id = 0.0;
+    float len = 0.0;
+    float phi = 0.0;
+    vec4 trap = vec4(0.0);
+    vec3 p = ro;
+    vec3 nn = vec3(0.0);
+    float open1 = 1.0;
+    float e = 0.0;
+    int tap = -1;
+    for (int i = min(int(uSpawn), 0); i < PU_STEPS + 6; i++) {
+        if (tap < 0 && (i >= PU_STEPS || float(i) >= uSteps)) {
+            if (t >= PU_FAR || rd.y >= 0.0) break;
+            tap = 0;
+        }
+        int j = tap - 1;
+        vec3 k = 0.5773 * (2.0 * vec3(float(((j + 3) >> 1) & 1), float((j >> 1) & 1), float(j & 1)) - 1.0);
+        float d = puMap(tap < 1 ? ro + rd * t : p + (tap < 5 ? k * e : nn * 0.16));
+        if (tap < 0) {
+            if (gWhat == 2.0) halo += 0.02 / (1.0 + 60.0 * d * d);
+            if (gWhat == 3.0) close = min(close, d);
+            if (d < px * t * 1.2) {
+                tap = 0;
+            } else {
+                t += d * 0.85;
+                if (t > PU_FAR) break;
+                continue;
+            }
+        }
+        if (tap == 0) {
             hit = 1.0;
+            what = gWhat;
+            id = gId;
+            len = gLen;
+            phi = gPhi;
+            trap = gTrap;
+            p = ro + rd * t;
+            e = max(0.002, px * t);
+        } else if (tap < 5) {
+            nn += k * d;
+            if (tap == 4) nn = normalize(nn);
+        } else {
+            open1 = d;
             break;
         }
-        t += d * 0.85;
-        if (t > PU_FAR) break;
+        tap++;
     }
     vec3 sky = puSky(rd);
     vec3 col = sky;
     vec3 cream = vec3(1.0, 0.94, 0.84);
-    vec3 dark = puInk(0.34) * vec3(0.40, 0.45, 0.65);
+    vec3 dark = gInks[0] * vec3(0.40, 0.45, 0.65);
     // Ink gathers close round the star, so it stands clear of its own rings.
     col = mix(col, dark * 0.6, 0.55 * exp(-close * 26.0));
-    if (t < PU_FAR && hit < 0.5 && rd.y < 0.0) hit = 1.0;
     if (hit > 0.5) {
-        vec3 p = ro + rd * t;
-        puMap(p);
-        float what = gWhat;
-        float id = gId;
-        float len = gLen;
-        float phi = gPhi;
-        vec4 trap = gTrap;
-        vec3 nn = vec3(0.0);
-        float e = max(0.002, px * t);
-        for (int i = min(int(uSpawn), 0); i < 4; i++) {
-            vec3 k = 0.5773 * (2.0 * vec3(float(((i + 3) >> 1) & 1), float((i >> 1) & 1), float(i & 1)) - 1.0);
-            nn += k * puMap(p + k * e);
-        }
-        nn = normalize(nn);
-        float ao = 0.40 + 0.60 * clamp(puMap(p + nn * 0.16) / 0.11, 0.0, 1.0);
+        float ao = 0.40 + 0.60 * clamp(open1 / 0.11, 0.0, 1.0);
         vec3 L = normalize(vec3(-0.45, 0.75, -0.55));
         float dif = 0.5 + 0.5 * dot(nn, L);
         float seen = max(dot(nn, -rd), 0.0);
@@ -506,8 +525,8 @@ void main() {
         vec3 r = reflect(rd, nn);
         float spec = pow(max(dot(r, L), 0.0), 40.0);
         float under = step(0.5, what) * (0.5 - 0.5 * nn.y);
-        vec3 plus = puInk(0.985);
-        vec3 minus = puInk(0.34) * vec3(0.55, 0.62, 0.85);
+        vec3 plus = gInks[3];
+        vec3 minus = gInks[0] * vec3(0.55, 0.62, 0.85);
         vec3 base;
         vec3 add = vec3(0.0);
         if (what < 0.5) {
@@ -518,7 +537,7 @@ void main() {
             float hair = smoothstep(-w * 3.0, w * 3.0, abs(fract(s * 3.0) - 0.5) - 0.36) * (1.0 - smoothstep(0.05, 0.16, w));
             float pole = smoothstep(-0.35, 0.35, phi);
             vec3 deep = mix(minus, plus, pole);
-            vec3 pale = mix(puInk(0.47) * 0.30, puInk(0.40) * 0.12, pole);
+            vec3 pale = mix(gInks[1] * 0.30, puInk(0.40) * 0.12, pole);
             base = mix(pale, deep, ink);
             base = mix(base, mix(deep, cream, ink), 0.8 * hair);
             float front = exp(-pow((abs(phi) - 1.5 * m.kick) * 6.0, 2.0)) * min(gKick, 1.0);
@@ -531,12 +550,12 @@ void main() {
         } else if (what < 1.5) {
             float band = sin(len * (id > 0.5 ? 26.0 : 15.0) + 10.0 * id - gT * 2.0);
             float w = clamp(px * t * 26.0, 0.05, 1.0);
-            vec3 one = id > 0.8 ? cream : (id > 0.5 ? puInk(0.49) : puInk(0.86) * 1.12);
-            vec3 two = id > 0.8 ? puInk(0.985) : (id > 0.5 ? puInk(0.12) : minus * 0.6);
+            vec3 one = id > 0.8 ? cream : (id > 0.5 ? puInk(0.49) : gInks[2] * 1.12);
+            vec3 two = id > 0.8 ? gInks[3] : (id > 0.5 ? puInk(0.12) : minus * 0.6);
             base = mix(one, two, smoothstep(-w, w, band - 0.25));
             add = vec3(0.25 * m.hat * fre);
         } else if (what < 2.5) {
-            base = mix(cream, puInk(0.86), 0.35) * 1.15;
+            base = mix(cream, gInks[2], 0.35) * 1.15;
             ao = 1.0;
             dif = 1.0;
         } else if (what < 3.5) {
@@ -562,17 +581,17 @@ void main() {
             base = mix(base, minus * 0.7, smoothstep(0.35, 0.55, nn.y));
         } else {
             float w = clamp(px * t * 40.0, 0.03, 1.0);
-            base = mix(puInk(0.86), puInk(0.12) * 0.6, smoothstep(-w, w, sin(len * 32.0 + gT)));
+            base = mix(gInks[2], puInk(0.12) * 0.6, smoothstep(-w, w, sin(len * 32.0 + gT)));
             base = mix(base, puInk(0.49), step(0.72, abs(nn.y * 0.3 + nn.x)) * 0.5);
         }
         col = base * (0.30 + 0.80 * dif * dif + 0.40 * under) * ao;
         col += base * plus * 0.25 * under;
         col += 0.45 * spec * step(0.5, what) * ao;
-        col += fre * 0.22 * puInk(0.47) + add;
+        col += fre * 0.22 * gInks[1] + add;
         vec3 mist = mix(plus, minus, 0.5) * 0.35;
         col = mix(col, mist, 1.0 - exp(-0.0030 * max(t - 4.0, 0.0) * max(t - 4.0, 0.0)));
     }
-    col += mix(cream, puInk(0.86), 0.5) * min(halo, 0.35) * min(gKick, 1.0);
+    col += mix(cream, gInks[2], 0.5) * min(halo, 0.35) * min(gKick, 1.0);
     col *= 1.0 - 0.22 * smoothstep(0.8, 2.1, length(uv));
     fragColor = vec4(grade(col), 1.0);
 }

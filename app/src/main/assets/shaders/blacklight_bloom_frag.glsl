@@ -1,5 +1,7 @@
 #version 300 es
+#define VIEW_OWNS_SHAPE
 precision highp float;
+precision highp int;
 precision highp sampler2D;
 
 in vec2 vUv;
@@ -10,496 +12,224 @@ out vec4 fragColor;
 //#include lib_camera
 //#include lib_palette
 //#include lib_scene_grade
-//#include lib_sdf3
-//#include lib_touch
-//#include lib_shell
+//#include lib_neon
 
-// Blacklight Bloom: a flight down a hall lined with the mirrored UV-ink
-// tapestry, now a real thing in space. The walls are a 3D fold-and-scale
-// fractal (the KIFS the flat style was the 2D cousin of), set in a ring around
-// the flight axis and mirrored round it like a kaleidoscope, dark violet
-// bodies whose fold lines glow as ink drawn three times a hair apart: green
-// under the core, cyan and magenta fringing it. Behind the ring an outer wall
-// carries the flat tapestry itself. Spiral discs and wire tetrahedra tumble in
-// the open air, and every 32 units a soap bubble hangs in the hall: the ray
-// that meets it is bent like a thin lens, so the tapestry refracts through it,
-// under an iridescent film and a rim.
+// Blacklight Bloom: blossom inside blossom, in fluorescent ink under a black lamp.
 //
-// The camera is the shared rig (camFly). The hall runs down +z; the tapestry
-// tiles every 8 world units, the floaters and bubbles every 256 and 32, so the
-// eye is rebased by 256 (a power of two dividing 8192) and the rig's travel
-// wrap is invisible.
+// Fractal family: the Gumowski-Mira map, the old sum by which a point that hops about a plane draws feathered wings, stars and
+// fans, and by one constant changes from one flower into another. Here nobody plots the point: every place of a petal asks
+// where it would go itself, and takes the mean of its way there. Places on one ring of the flower have one mean, so the mean is
+// a landscape with all the petals, and the islands round the petals, in it (blossom()). Five such flowers stand in one another,
+// each a little ahead of the next in its constant, and they grow outward without end.
 //
-// ---- audio ------------------------------------------------------------------
+// Music: the bass opens the cups; the kick is the flash of the lamp, a ring that runs outward and leaves the ink glowing behind
+// it; the snare flutters the feathers; the mids wind the flowers; hats prick the edges; each flower is a note; the build
+// moves the constant on a stage a bar. On the drop the flowers turn into windows: even petals, round and round, are cut out
+// of sheets that stand one behind another, each opening on the next blossom, and we fall through them.
 //
-// SND_ENERGY_TREND breathes the fold scale (how deep the repeat reads), as the
-// flat style did, and the violet wash under the ink. SND_BASS_PRESENCE is the
-// ink weight: the fractal's strokes thicken and its lines widen. sndShaped
-// (SND_HIGH) is the outline separation, the hair between the three inks.
-// SND_KICK_ENV makes the bubbles wobble (geometry, not light). SND_HAT_ENV
-// lights the tetrahedra's wire. SND_HELD_NOTE_CHANGE slides the ink hue on a
-// hump. A new section (SND_CUT_COUNT) picks a new kaleidoscope fold count,
-// held for the section, unless the user has set Kaleido's arms. Nothing keys
-// brightness off a raw envelope.
+// Morph moves the constant, Warp winds the petals, Turbulence crumples the sheets, Spawn makes the petals wider, Fractal draws
+// more rings on them, Front layer is the height of the cups, Back layer the light behind.
+// The knobs: 0 PULSE how strongly the lamp and the drums act; 1 TEXTURE the inked rings; 2 FLOW how fast they grow and turn;
+// 3 TONE the inks; 4 BUILD which flowers; 5 SPACE from a flat print to deep cups.
 //
-// Knobs: k0 PULSE the bubble wobble, k1 TEXTURE the ink line weight, k2 FLOW
-// how far the floaters bob (it used to set how fast they tumble, a clock times
-// a live dial that also turned them to the music; they tumble on uTime alone
-// now), k3 TONE the fold's own offsets and a small ink
-// hue offset (the melody's height re-cuts the tapestry: each fold steps its
-// copies apart differently, so a rising line grows a different lattice), k4 BUILD how many
-// floaters there are, k5 SPACE the hall's width. Morph turns the folds (a
-// different tapestry), Turbulence skews the second fold rotation.
-//
-// ---- why the estimate is safe ----------------------------------------------
-//
-// The kaleidoscope fold about the axis, the z triangle wave and every abs()
-// fold are continuous mirrorings, and rotations and offsets are isometries, so
-// none of them shortens a distance; the one scaling is tracked in `sc` and
-// divided out. The final primitive is a bounded jack of three boxes, exact.
-// The flight tube is a smax subtraction, so the march step is 0.8. Each
-// floater is measured in its own 4-unit cell only and clamped to the cell's
-// edge plus the gap to the nearest possible neighbour. The bubbles are
-// intersected analytically and carry no geometry inside. A sphere around the
-// eye is carved out of everything, so the eye is never inside a surface.
+// Cost: no march: five curved sheets met exactly, and three neighbouring ways of 36 hops on each. Own code.
 
 #define BB_TAU 6.2831853
-#define BB_MAX_STEPS 96
-#define BB_ITERS 5
-#define BB_FAR 40.0
-/** The eye is rebased by this; every z period below divides it. */
-#define BB_ZWRAP 256.0
-/** Tapestry tile along z. */
-#define BB_TILE 8.0
-/** Radius of the ring the fractal is centred on. */
-#define BB_RING 4.6
-/** The outer wall that carries the flat tapestry. */
-#define BB_OUTER 7.4
-/** Floater cell length along z: 64 cells per BB_ZWRAP. */
-#define BB_CELL 4.0
-/** Bubble spacing along z: 8 bubbles per BB_ZWRAP. */
-#define BB_BUBBLE_GAP 32.0
-#define BB_EYE 0.7
+#define BB_INKS 12
+#define BB_SHEETS 5
+#define BB_HOPS 40
 
-float gFolds;
-float gScale;
-vec3 gOff;
-mat2 gRotA;
-mat2 gRotB;
-float gBar;
-float gTube;
-float gSpin;
-float gDensity;
-/** How far a floater bobs, world units (0.12 at rest). */
-float gBob;
-vec3 gEye;
+vec3 gInk[BB_INKS + 1];
+int gHops;
 
-/** Set by map(): 0 fractal, 1 outer wall, 2 spiral disc, 3 wire tetrahedron. */
-float gMat;
-/** Set by map(): the floater's local point and its seed. */
-vec3 gLocal;
-float gSeed;
-
-/** The polar mirror fold about the z axis: `n` arms, continuous across every seam. */
-vec2 bbKaleido(vec2 p, float n) {
-    float r = length(p);
-    if (r < 1e-6) return vec2(0.0);
-    float w = BB_TAU / n;
-    float a = mod(atan(p.y, p.x), w);
-    a = abs(a - 0.5 * w);
-    return r * vec2(cos(a), sin(a));
+vec3 ink(float t) {
+    // Fixed reads and weights, no computed index: that is much quicker to compile.
+    float x = fract(t) * 12.0;
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x - k), 0.0), b = max(1.0 - abs(x - 4.0 - k), 0.0), c = max(1.0 - abs(x - 8.0 - k), 0.0);
+    a.x += max(x - 11.0, 0.0);
+    return mat4x3(gInk[0], gInk[1], gInk[2], gInk[3]) * a + mat4x3(gInk[4], gInk[5], gInk[6], gInk[7]) * b + mat4x3(gInk[8], gInk[9], gInk[10], gInk[11]) * c;
 }
 
-/** z as a triangle wave of period BB_TILE, centred on 0: a mirror, not a cut. */
-float bbTileZ(float z) {
-    return abs(mod(z, BB_TILE) - 0.5 * BB_TILE) - 0.25 * BB_TILE;
-}
-
-/**
- * The 3D tapestry. Returns the distance; `trap` is how close the point ever
- * came to a fold plane, in world units, which is what draws the ink lines.
- */
-float tapestry3(vec3 w, out float trap) {
-    vec3 p = vec3(bbKaleido(w.xy, gFolds), bbTileZ(w.z));
-    p.x -= BB_RING;
-    float sc = 1.0;
-    trap = 1e9;
-    for (int i = 0; i < BB_ITERS; i++) {
-        p = abs(p) - gOff;
-        p.xy = gRotA * p.xy;
-        p.yz = gRotB * p.yz;
-        p *= gScale;
-        sc *= gScale;
-        trap = min(trap, min(abs(p.x), abs(p.y)) / sc);
+/** The means along the ways of three neighbouring places: how far out they run, and a second one that marks the islands. */
+void blossom(vec3 x, vec3 y, float mu, out vec3 far, out vec3 isle) {
+    float k = 2.0 * (1.0 - mu), all = 0.0;
+    vec3 xx = x * x, f = mu * x + k * xx / (1.0 + xx);
+    far = vec3(0.0);
+    isle = vec3(0.0);
+    for (int i = 0; i < BB_HOPS; i++) {
+        if (i >= gHops) break;
+        float t = (float(i) + 0.5) / float(gHops), w = t * (1.0 - t);
+        w *= w;
+        far += w * log(1.0 + xx + y * y);
+        isle += w * cos(0.9 * x);
+        all += w;
+        vec3 x1 = y + f;
+        xx = x1 * x1;
+        f = mu * x1 + k * xx / (1.0 + xx);
+        y = f - x;
+        x = x1;
     }
-    float t = gBar;
-    float d = min(sdBox(p, vec3(1.3, t, t)), min(sdBox(p, vec3(t, 1.3, t)), sdBox(p, vec3(t, t, 1.3))));
-    return d / sc;
+    far /= all;
+    isle /= all;
 }
 
-/** The flat tapestry of the 2D style, for the outer wall: fold, turn, scale, trap. */
-float tapestry2(vec2 p, float turn) {
-    float trap = 1e9;
-    float w = 1.0;
-    for (int i = 0; i < 6; i++) {
-        p = abs(p) - 0.62;
-        p = rot2(turn) * p;
-        p *= 1.34;
-        w *= 1.34;
-        trap = min(trap, min(abs(p.x), abs(p.y)) / w);
-    }
-    return trap;
-}
-
-float bbSeg(vec3 p, vec3 a, vec3 b) {
-    vec3 pa = p - a;
-    vec3 ba = b - a;
-    float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
-    return length(pa - ba * h);
-}
-
-/** A wire tetrahedron of circumradius `s`: its six edges. */
-float wireTetra(vec3 p, float s, float r) {
-    float k = s * 0.5773503;
-    vec3 a = vec3(k, k, k);
-    vec3 b = vec3(k, -k, -k);
-    vec3 c = vec3(-k, k, -k);
-    vec3 e = vec3(-k, -k, k);
-    float d = min(min(bbSeg(p, a, b), bbSeg(p, a, c)), min(bbSeg(p, a, e), bbSeg(p, b, c)));
-    d = min(d, min(bbSeg(p, b, e), bbSeg(p, c, e)));
-    return d - r;
-}
-
-/** A flat disc in the local xz plane: radius `R`, half thickness `th`. Exact. */
-float sdDisc(vec3 p, float R, float th) {
-    vec2 q = vec2(length(p.xz) - R, abs(p.y) - th);
-    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
-}
-
-/** The floater of the cell `w` is in, clamped so a neighbour's can never be nearer. */
-float floaters(vec3 w, out float type) {
-    type = 0.0;
-    float cz = floor(w.z / BB_CELL);
-    float fz = w.z - (cz + 0.5) * BB_CELL;
-    // Bodies stay within 0.9 of the cell middle, so a neighbour's is at least
-    // (edge distance) + (half cell - 0.9) away.
-    float toEdge = 0.5 * BB_CELL - abs(fz);
-    float bound = toEdge + 0.5 * BB_CELL - 0.9;
-    float ci = mod(cz, BB_ZWRAP / BB_CELL);
-    // The two cells either side of each bubble stay empty.
-    float slot = mod(ci, BB_BUBBLE_GAP / BB_CELL);
-    if (slot == 3.0 || slot == 4.0) return bound;
-    uint h = uhash3(uvec3(uint(ci), 0x51u, 0x2bu));
-    float h1 = uhashUnit(h);
-    if (h1 > gDensity) return bound;
-    uint hb = uhash(h);
-    float h2 = uhashUnit(hb);
-    float h3 = uhashUnit(uhash(hb ^ 0x9e37u));
-    float h4 = uhashUnit(uhash(hb + 0x7f4au));
-    float ang = h2 * BB_TAU;
-    float rad = 0.9 + 0.7 * h3;
-    vec3 c = vec3(rad * cos(ang), rad * sin(ang), (cz + 0.5) * BB_CELL + (h4 - 0.5) * 0.7);
-    c.y += gBob * sin(uTime * (0.3 + 0.2 * h2) + h3 * 6.0);
-    vec3 q = w - c;
-    q.xz = rot2(gSpin * (0.5 + h3) + h2 * BB_TAU) * q.xz;
-    q.yz = rot2(gSpin * (0.3 + 0.6 * h4) + h3 * BB_TAU) * q.yz;
-    gLocal = q;
-    gSeed = h4;
-    float d;
-    if (h4 < 0.5) {
-        type = 2.0;
-        d = sdDisc(q, 0.42, 0.02);
-    } else {
-        type = 3.0;
-        d = wireTetra(q, 0.44, 0.022 + 0.012 * gBar);
-    }
-    return min(d, bound);
-}
-
-float bbField(vec3 w) {
-    float trap;
-    float d = tapestry3(w, trap);
-    float r = length(w.xy);
-    // The flight tube, blended so it reads as a hall rather than a cut.
-    d = smax(d, gTube - r, 0.6);
-    gMat = 0.0;
-    float dw = BB_OUTER - r;
-    if (dw < d) {
-        d = dw;
-        gMat = 1.0;
-    }
-    float type;
-    float df = floaters(w, type);
-    if (df < d) {
-        d = df;
-        gMat = type;
-    }
-    return max(d, BB_EYE - length(w - gEye));
-}
-
-/** bbField through lib_shell's hooks: exactly bbField(p) at rest, and bbField read once, in a loop the compiler cannot unroll. */
-float bbFieldGrown(vec3 p) {
-    shellStart3(p, SHELL_SPAWN, SHELL_FRACTAL, SHELL_FRONT, SHELL_BACK);
-    float r = 0.0;
-    for (int i = SHELL_FROM; i < SHELL_PASSES(7); i++) {
-        if (shellPass3(i)) r = shellKeep3(i, bbField(shellAt3(i)));
-    }
-    return r;
-}
-
-/**
- * The field every march, normal and occlusion tap reads: bbField, the style's
- * own, through lib_shell's hook (the identity until the shell drives it).
- */
-float map(vec3 p) {
-    return bbFieldGrown(p);
-}
-
-vec3 normalAt(vec3 p, float eps) {
-    vec2 k = vec2(1.0, -1.0);
-    return normalize(k.xyy * map(p + k.xyy * eps) + k.yyx * map(p + k.yyx * eps)
-                   + k.yxy * map(p + k.yxy * eps) + k.xxx * map(p + k.xxx * eps));
-}
-
-/** A spiral arm on a disc face: an Archimedean groove wound `turns` times. */
-float spiralArm(vec2 p, float radius, float turns) {
-    float rr = length(p);
-    float a = atan(p.y, p.x + 1e-6);
-    float arm = fract((rr / radius) * turns - a / BB_TAU);
-    float line = 1.0 - smoothstep(0.0, 0.18, min(arm, 1.0 - arm));
-    return line * (1.0 - smoothstep(radius * 0.75, radius, rr));
-}
-
-/** The ink line from a trap distance, never thinner than the pixel. */
-float inkLine(float trap, float width, float px) {
-    float w = max(width, px * 1.2);
-    return (1.0 - smoothstep(w * 0.25, w, trap)) * min(1.0, width / w + 0.35);
-}
+mat2 turn(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 
 void main() {
-    vec2 uv = view();
+    vec2 uv = growBirths2(view());
+    float awake = 1.0 - neonQuiet();
+    float k0 = clamp(uKnob[0], 0.0, 1.0), k1 = clamp(uKnob[1], 0.0, 1.0), k2 = clamp(uKnob[2], 0.0, 1.0);
+    float k3 = clamp(uKnob[3], 0.0, 1.0), k4 = clamp(uKnob[4], 0.0, 1.0), k5 = clamp(uKnob[5], 0.0, 1.0);
+    float pulse = 2.0 * k0;
+    float kick = clamp(neonKick(), 0.0, 1.0) * awake;
+    float snare = clamp(sndShaped(clamp(SND_SNARE_ENV, 0.0, 1.0)), 0.0, 1.0) * awake;
+    float bass = clamp(sndLevel(SND_BASS_ATT) - 0.4, -0.3, 0.9) * awake;
+    float mids = clamp(sndLevel(SND_MID_ATT), 0.0, 1.3) * awake;
+    float hats = clamp(neonSparkle() + 0.3 * sndLevel(SND_TREBLE_ATT) - 0.15, 0.0, 1.0) * awake;
 
-    float bass = clamp(SND_BASS_PRESENCE, 0.0, 1.5);
-    float treb = clamp(sndShaped(SND_HIGH), 0.0, 1.0);
-    float swell = clamp(SND_ENERGY_TREND, 0.0, 1.5);
-    float kick = clamp(SND_KICK_ENV, 0.0, 1.0);
-    float hat = clamp(SND_HAT_ENV, 0.0, 1.0);
-    float pitch = clamp(SND_HELD_NOTE_CHANGE, 0.0, 1.0);
-    float pitchBump = 4.0 * pitch * (1.0 - pitch);
+    float into = clamp(SND_BAR_PHASE, 0.0, 1.0);
+    into = mix(into, smoothstep(0.0, 1.0, into), 0.4);
+    float bars = SND_BAR_COUNT + into;
+    float climb = SND_CLIMB, sect = SND_SECTION_GLIDE;
+    float drop = smoothstep(0.0, 0.8, SND_IN_DROP);
+    vec3 clock = uSoundTimeSped * (0.4 + 1.2 * k2);
 
-    // Kaleidoscope arms: the user's when they have set some, otherwise a count
-    // the section picked, held until the next one.
-    float sectionPick = float(uhash(uint(mod(SND_CUT_COUNT, 4096.0)) + 0x5b1u) % 3u);
-    gFolds = (uKaleido > 0.5 && uSymmetry >= 2.0) ? floor(uSymmetry) : 6.0 + 2.0 * sectionPick;
-    // Kept inside 1.80..1.98: past it the strokes outrun the trap and the
-    // tapestry turns to grit.
-    // ---- the shell: this style's shape as normalized inputs ---------------
-    //
-    // Every tunable of the shape is a 0..1 input here, set from the params and
-    // the six knobs and 0.5 at their defaults, and mapped to its range in this
-    // one place: lib_shell's shellMap(n, lo, rest, hi) puts 0.5 exactly on the
-    // value the style was tuned at, so the default look is unchanged, and the
-    // shell's hooks can later fractal out, move and manipulate any of them.
-    float nWobble = clamp(uKnob[0], 0.0, 1.0);
-    float nInk = clamp(uKnob[1], 0.0, 1.0);
-    float nBob = clamp(uKnob[2], 0.0, 1.0);
-    float nCut = clamp(uKnob[3], 0.0, 1.0);
-    float nCount = clamp(uKnob[4], 0.0, 1.0);
-    float nHall = clamp(uKnob[5], 0.0, 1.0);
-    float nFold = 0.5 + 0.5 * clamp(uMorph, 0.0, 1.0);
-    // The fold's scale (Morph's share; the swell rides on top, all inside
-    // 1.80..1.98), its offsets (TONE re-cuts it; offsets are isometries, so
-    // the estimate holds), the jacks' bar, the hall, the floaters' bob and
-    // count, the bubbles' wobble, the ink's weight and hue.
-    gScale = shellMap(nFold, 1.82, 1.82, 1.88) + 0.10 * min(swell, 1.0);
-    gOff = vec3(shellMap(nCut, 1.15, 1.0, 0.85), shellMap(nCut, 0.62, 0.82, 1.02), shellMap(nCut, 1.0, 0.9, 0.8));
-    float barK = shellMap(nInk, 0.8, 1.0, 1.2);
-    float lineK = shellMap(nInk, 0.7, 1.0, 1.3);
-    float wobbleK = shellMap(nWobble, 0.5, 1.0, 1.5);
-    gBob = 0.12 * shellMap(nBob, 0.25, 1.0, 1.75);
-    float turn = 0.42 + 0.30 * uMorph + 0.06 * sin(uTime * 0.07);
-    gRotA = rot2(turn);
-    gRotB = rot2(0.27 + 0.25 * uTurbulence + 0.05 * sin(uTime * 0.05 + 1.0));
-    gBar = (0.34 + 0.16 * min(bass, 1.0)) * barK;
-    gTube = shellMap(nHall, 2.21, 2.6, 2.99);
-    // The floaters tumble on uTime alone, which follows Speed and never the music.
-    gSpin = uTime * 0.5;
-    gDensity = shellMap(nCount, 0.25, 0.5, 0.75);
-    float split = (0.012 + 0.016 * treb);
-    float hue = 0.12 * pitchBump + shellMap(nCut, -0.1, 0.0, 0.1);
-
-    vec3 ro;
-    vec3 rd;
-    camFly(uv, ro, rd);
-    // Every z term tiles with a period dividing 256, so this rebase is exact
-    // and invisible, and z keeps its precision far down the 8192 travel.
-    ro.z = mod(ro.z, BB_ZWRAP);
-    gEye = ro;
-    // The grow hooks (lib_shell) open round this eye, in the rebased frame the world is read in.
-    shellSetup3(ro, 3.0, 0.5 * BB_CELL, false);
-
-    // ---- the bubbles, analytically -------------------------------------------
-    float tb = 1e9;
-    vec3 bC = vec3(0.0);
-    float bR = 1.0;
-    float m0 = floor(ro.z / BB_BUBBLE_GAP);
-    for (int k = -1; k <= 1; k++) {
-        float m = m0 + float(k);
-        float hm = hash11(mod(m, BB_ZWRAP / BB_BUBBLE_GAP) + 3.0);
-        float R = 0.85 + 0.05 * min(swell, 1.0)
-                + 0.07 * kick * wobbleK * sin(uTime * 9.0 + hm * 20.0);
-        vec3 c = vec3(0.9 * cos(hm * BB_TAU), 0.7 * sin(hm * BB_TAU), m * BB_BUBBLE_GAP + 0.5 * BB_BUBBLE_GAP);
-        vec3 oc = ro - c;
-        float b = dot(oc, rd);
-        float cc = dot(oc, oc) - R * R;
-        float h = b * b - cc;
-        // The eye inside a bubble sees no film: it has flown through it.
-        if (cc > 0.0 && h > 0.0) {
-            float t = -b - sqrt(h);
-            if (t > 0.0 && t < tb) {
-                tb = t;
-                bC = c;
-                bR = R;
-            }
-        }
+    vec3 own[BB_INKS] = vec3[BB_INKS](
+        vec3(0.10, 1.00, 0.30), vec3(0.62, 1.00, 0.05), vec3(1.00, 0.86, 0.02), vec3(1.00, 0.42, 0.03),
+        vec3(1.00, 0.10, 0.22), vec3(1.00, 0.04, 0.58), vec3(0.88, 0.05, 0.98), vec3(0.46, 0.10, 1.00),
+        vec3(0.12, 0.22, 1.00), vec3(0.02, 0.56, 1.00), vec3(0.00, 0.88, 0.94), vec3(0.00, 1.00, 0.62));
+    float tone = 0.9 * (k3 - 0.5) + 0.075 * bars + 0.05 * climb + 0.12 * sect + 0.08 * SND_CHORD_HUE + 0.35 * drop;
+    for (int i = 0; i < BB_INKS; i++) {
+        float t = float(i) / float(BB_INKS) + tone, x = fract(t) * float(BB_INKS);
+        int j = int(x);
+        gInk[i] = neonPal(mix(own[j % BB_INKS], own[(j + 1) % BB_INKS], x - float(j)), t);
     }
-    bool hasBubble = tb < BB_FAR;
-    vec3 bN = vec3(0.0, 0.0, -1.0);
-    vec3 bentDir = rd;
-    if (hasBubble) {
-        bN = normalize(ro + rd * tb - bC);
-        // A thin lens, harder toward the limb, as the flat bubble bent.
-        bentDir = normalize(mix(rd, refract(rd, bN, 0.75), 0.55 + 0.2 * min(bass, 1.0)));
-    }
+    gInk[BB_INKS] = gInk[0];
+    vec3 dusk = vec3(0.10, 0.015, 0.26);               // what the black lamp leaves on plain paper
 
-    // ---- the march ------------------------------------------------------------
-    vec3 o = ro;
-    vec3 dir = rd;
-    float t = 0.04;
-    float done = 0.0;
-    float tLimit = hasBubble ? tb : 1e9;
-    bool bent = false;
-    float hitT = -1.0;
-    float used = 0.0;
-    // What map() leaves at the hit, kept so the shading needs no extra map() after the normal taps.
-    float hitMat = 0.0;
-    vec3 hitLocal = vec3(0.0);
-    float hitSeed = 0.0;
-    for (int i = 0; i < BB_MAX_STEPS; i++) {
-        // uSteps is the user's Detail; this loop's own bound is the constant.
-        if (float(i) >= uSteps) break;
-        if (done + t > BB_FAR) break;
-        used = float(i);
-        float d = map(o + dir * t);
-        float eps = 0.0007 * (done + t) + 0.0005;
-        if (d < eps) {
-            hitT = t;
-            hitMat = gMat;
-            hitLocal = gLocal;
-            hitSeed = gSeed;
-            break;
-        }
-        float adv = max(d * 0.8, eps);
-        if (!bent && t + adv >= tLimit) {
-            // Through the film: carry on from the bubble's face, bent.
-            o = o + dir * tLimit;
-            done += tLimit;
-            dir = bentDir;
-            t = 0.0;
-            bent = true;
-            continue;
-        }
-        t += adv;
-    }
-    if (hitT <= 0.0 && done + t <= BB_FAR) {
-        map(o + dir * t);
-        hitT = max(t, 1.0e-4);
-        hitMat = gMat;
-        hitLocal = gLocal;
-        hitSeed = gSeed;
-    }
-    float total = done + (hitT > 0.0 ? hitT : t);
-    if (!bent) hasBubble = false;
+    // The eye looks down into the flowers, from one side and another; on the drop straight in.
+    float narrow = clamp(uSceneView.x, 0.42, 1.0);
+    float focal = uCamFocal * mix(0.80, 1.0, smoothstep(0.42, 1.0, narrow)) * (1.0 + 0.12 * uCamDolly);
+    float az = 0.9 * bars * 0.5 + 0.6, lean = mix(0.66 + 0.36 * sin(1.15 * bars + 0.8), 0.20 + 0.10 * sin(1.1 * bars), drop);
+    vec3 from = vec3(sin(lean) * cos(az), sin(lean) * sin(az), cos(lean));
+    float dist = mix(2.55 - 0.09 * climb + 0.45 * sin(1.3 * bars + 1.0), 2.5, drop);
+    vec3 ro = from * dist;
+    // It does not always look at the middle.
+    vec3 fw = normalize(-ro + (1.0 - 0.7 * drop) * vec3(0.38 * sin(0.83 * bars + 2.0), 0.38 * cos(0.97 * bars), 0.0));
+    float roll = 0.35 * sin(0.31 * bars) + az;
+    vec3 rt = normalize(cross(fw, vec3(cos(roll), sin(roll), 0.0)));
+    vec3 rd = normalize(mat3(rt, cross(rt, fw), fw) * (uCamBasis * vec3(uv, focal)));
+    float px = 2.0 / (uResolution.y * focal);
 
-    vec3 fogCol = pal(0.70 + hue) * 0.05 * (0.5 + 0.5 * swell) + vec3(0.006, 0.002, 0.012);
-    vec3 col = fogCol;
-    if (hitT > 0.0) {
-        vec3 p = o + dir * hitT;
-        vec3 n = normalAt(p, max(0.0012, 0.0009 * total));
-        // Restore the hit's globals after the normal taps.
-        gMat = hitMat;
-        gLocal = hitLocal;
-        gSeed = hitSeed;
-        float mat = gMat;
-        float ndv = clamp(dot(n, -dir), 0.0, 1.0);
-        float fres = pow(1.0 - ndv, 3.0);
-        float ao = clamp(1.0 - used / 96.0 * 1.1, 0.3, 1.0);
-        float px = total * 2.0 / (max(uCamFocal, 0.1) * uResolution.y);
-        float sp = split * (bent ? 1.8 : 1.0);
-        float lineW = (0.012 + 0.010 * min(bass, 1.0)) * lineK;
+    float grow = 0.34 * bars * (0.4 + 1.2 * k2) + 0.05 * clock.x;
+    float part = fract(grow), whole = floor(grow);
+    float cup = (0.55 + 0.32 * bass * pulse + 0.05 * climb) * (0.15 + 1.7 * k5) * (1.0 + 0.6 * uFrontLayer);
+    cup = mix(cup, 0.10 + 0.25 * bass * pulse, drop);
+    float ringAt = 2.4 * (1.0 - sqrt(kick)), ringOn = smoothstep(0.0, 0.12, kick) * pulse;
+    const float STEP = 1.72;
 
-        if (mat < 0.5) {
-            // The ink, three times a hair apart: the trap read at the hit and
-            // at the hit scaled a hair either way about the axis.
-            float tg;
-            float tc;
-            float tm;
-            tapestry3(p, tg);
-            tapestry3(vec3(p.xy * (1.0 + sp), p.z), tc);
-            tapestry3(vec3(p.xy * (1.0 - sp), p.z), tm);
-            float g = inkLine(tg, lineW, px);
-            float c = inkLine(tc, lineW, px);
-            float m = inkLine(tm, lineW, px);
-            vec3 ink = pal(0.62 + hue) * g;
-            ink += pal(0.46 + hue) * c * (1.0 - 0.55 * g);
-            ink += pal(0.88 + hue) * m * (1.0 - 0.55 * g);
-            vec3 body = pal(0.72 + hue) * (0.03 + 0.07 * ndv) * ao;
-            col = body + ink * (0.8 + 0.4 * ao) + pal(0.46 + hue) * fres * 0.30 * ao;
-        } else if (mat < 1.5) {
-            // The outer wall: the flat tapestry, painted on the cylinder.
-            vec2 fold = bbKaleido(p.xy, gFolds);
-            vec2 q = vec2(fold.y, bbTileZ(p.z)) * 0.42;
-            float tw = 0.42 + 0.06 * sin(uTime * 0.07);
-            float lw = max(0.035, px * 0.6);
-            float g = 1.0 - smoothstep(0.0, lw, tapestry2(q, tw));
-            float c = 1.0 - smoothstep(0.0, lw, tapestry2(q * (1.0 + 2.0 * sp), tw));
-            float m = 1.0 - smoothstep(0.0, lw, tapestry2(q * (1.0 - 2.0 * sp), tw));
-            vec3 ink = pal(0.62 + hue) * g;
-            ink += pal(0.46 + hue) * c * (1.0 - 0.55 * g);
-            ink += pal(0.88 + hue) * m * (1.0 - 0.55 * g);
-            col = pal(0.70 + hue) * 0.03 + ink * 0.55;
-        } else {
-            vec3 tint = mix(pal(0.44 + hue), pal(0.92 + hue), gSeed);
-            float spec = pow(max(dot(reflect(dir, n), normalize(vec3(-0.4, 0.6, -0.7))), 0.0), 30.0);
-            if (mat < 2.5) {
-                // A spiral disc: dark face, the arm glowing on it.
-                float s = spiralArm(gLocal.xz, 0.42, 3.0 + floor(gSeed * 12.0));
-                col = tint * (0.05 + 0.08 * ndv) + mix(vec3(1.0), tint, 0.45) * s * 0.75
-                    + tint * fres * 0.25 + vec3(spec) * 0.2;
-            } else {
-                // Wire: the hats light it.
-                col = tint * (0.45 + 0.25 * ndv) * (0.8 + 0.8 * hat) + vec3(spec) * 0.3;
-            }
-        }
-        col = mix(col, fogCol, 1.0 - exp(-total * 0.05));
-    }
+    vec3 col = vec3(0.0);
+    float see = 1.0;
+    vec3 lamp = normalize(vec3(cos(0.9 * bars), sin(0.9 * bars), 0.62));
+    for (int n = 0; n <= BB_SHEETS; n++) {
+        if (see < 0.03) break;
+        // Front to back: in the flower the small ones stand foremost, in the well of windows the great ones.
+        bool back = n == BB_SHEETS;
+        int j = drop < 0.5 ? n : BB_SHEETS - 1 - n;
+        float v = back ? float(BB_SHEETS) + 0.6 : float(j) + part;
+        float id = back ? 40.0 : float(j) - whole;
+        float size = 0.15 * pow(STEP, v);
+        float there = back ? 1.0 : smoothstep(0.0, 0.5, v) * smoothstep(float(BB_SHEETS), float(BB_SHEETS) - 0.7, v);
+        // Heights in the flower; distances in the well.
+        float deep = mix(0.10 * (float(BB_SHEETS) - v) * (0.3 + 1.4 * k5) - 0.1, dist * (1.0 - pow(STEP, 0.55 * (3.6 - v))), drop);
+        if (back) deep = mix(-0.55, -5.0, drop);
+        float away = dist - deep;
+        size *= mix(1.0, pow(max(away / dist, 0.01), 1.7 - 1.4 * k5), drop);
+        if (back) size = mix(size, 1.7 + 0.5 * bass * pulse, drop);
+        float bow = back ? 0.05 : cup / size;
+        vec2 off = drop * 0.16 * (away - dist) * vec2(sin(0.8 * bars), cos(0.63 * bars));
+        vec3 o = ro - vec3(off, deep);
+        float A = bow * dot(rd.xy, rd.xy), B = 2.0 * bow * dot(o.xy, rd.xy) - rd.z, C = bow * dot(o.xy, o.xy) - o.z;
+        float D = B * B - 4.0 * A * C;
+        if (D < 0.0) continue;
+        float t = 2.0 * C / (-B - sqrt(D));
+        if (t < 0.05) continue;
+        vec2 q = o.xy + rd.xy * t;
+        float r = length(q);
+        vec3 nrm = normalize(vec3(-2.0 * bow * q, 1.0));
 
-    // ---- the film over whatever the bubble showed ------------------------------
-    if (hasBubble) {
-        float bdv = clamp(dot(bN, -rd), 0.0, 1.0);
-        // Thin-film colour: the interference band walks with the view angle.
-        vec3 film = pal(fract(0.2 + bdv * 0.8 + hue));
-        col = col * 1.12 + film * 0.12 * (1.0 - bdv);
-        float rim = 1.0 - smoothstep(0.05, 0.35, bdv);
-        col += pal(0.50 + hue) * rim * 0.30;
-        col += vec3(0.9, 0.95, 1.0) * pow(max(dot(reflect(rd, bN), normalize(vec3(-0.4, 0.6, -0.7))), 0.0), 40.0) * 0.35;
-        col = mix(col, fogCol, (1.0 - exp(-tb * 0.05)) * 0.5);
-    }
+        // The place on this flower, in the measure of the map; wound a little the farther out, and later there than within.
+        float spin = 2.4 * id + 0.22 * bars + 0.25 * sin(0.5 * clock.y - 0.4 * v) + (0.35 * neonFlow() + 0.07 * mids * pulse) * log(1.0 + r / size * 4.0);
+        // Fewer hops for the ground: its curves stay wide and round.
+        gHops = int(clamp(uSteps * (back ? 0.12 : 0.28), back ? 9.0 : 18.0, back ? 14.0 : float(BB_HOPS)));
+        vec2 w = turn(spin) * q * (13.0 / size);
+        // The windows of the drop have even petals: one petal of the flower, laid round and round.
+        float many_ = back ? 12.0 : 7.0 + mod(id + 60.0, 3.0) * 2.0, round_ = atan(q.y, q.x) + spin * 0.4;
+        float leaf = abs(fract(round_ * many_ / BB_TAU) - 0.5) * 2.0;                       // 0 along a petal's middle
+        float bent = 0.35 + leaf * 0.5 * BB_TAU / many_ * 1.6;
+        w = mix(w, r * (13.0 / size) * vec2(cos(bent), sin(bent)), drop);
+        w += neonChaos() * 1.2 * sin(0.45 * w.yx + 2.0 * id + 0.6 * clock.y);
+        float e = 13.0 / size * px * t * 1.1 / max(abs(dot(nrm, rd)), 0.25);
+        // Its constant: a slow swing through all the flowers, each a little ahead of the one round it.
+        float m = 0.31 * bars + 0.55 * id + 1.7 * sect + 3.0 * (k4 - 0.5);
+        float mu = -0.13 + 0.41 * sin(m) + 0.14 * sin(2.3 * m + 1.0) - 0.25 * neonForm() * (0.4 + 0.6 * cos(m)) + 0.006 * snare * pulse * sin(3.0 * id);
+        mu = mix(mu, back ? 0.36 + 0.10 * sin(0.7 * bars) : -0.26 + 0.30 * sin(m), drop);
+        vec3 far, isle;
+        blossom(w.x + vec3(0.0, e, 0.0), w.y + vec3(0.0, 0.0, e), mu, far, isle);
 
-    if (!touchIdle()) {
-        col += pal(0.5 + 0.15 * sin(uTime * 0.05)) * min(touchWake(uv), 3.0) * 0.05;
+        vec2 g = (far.yz - far.x) / e;
+        float rough = abs(far.y - far.x) + abs(far.z - far.x);       // where neighbours part ways there is no ring to draw
+        float calm = 1.0 / (1.0 + 90.0 * rough * rough);
+        float h = (far.x + far.y + far.z) / 3.0, s = (isle.x + isle.y + isle.z) / 3.0;
+        s = mix(0.0, s, calm);
+        float cutAt = 4.75 + 0.5 * uSpawn + 0.06 * climb;
+        float edge = cutAt - h, wide = 0.5 * rough + 0.03;
+        // On the drop a petal's own outline, feathered by the map.
+        float open_ = 1.02 + 0.04 * snare * pulse + 0.10 * bass * pulse - 0.42 * pow(leaf, 1.7) + 0.05 * uSpawn;
+        edge = mix(edge, 2.6 * (open_ - r / size) - 0.45 * (h - 3.6) * calm, drop);
+        float petal = smoothstep(-wide, wide, edge);
+        float solid = back ? 1.0 : mix(petal, 1.0 - petal, drop) * there;
+        if (solid < 0.004) continue;
+
+        h = mix(3.8, h, sqrt(calm));
+        // The relief of it, in the light of the lamp.
+        vec3 bump = normalize(nrm - vec3(g * turn(spin), 0.0) * 1.9 * calm);
+        float lit = mix(0.45, max(dot(bump, lamp), 0.0), 0.3 + 0.7 * calm), facing = abs(dot(bump, rd));
+        float glance = pow(max(dot(reflect(rd, bump), lamp), 0.0), 18.0);
+        // Inked rings: lines of equal mean, and finer ones between.
+        float lines = mix(3.5, 1.7, drop) * exp2(3.0 * (k1 - 0.5) + 0.8 * uFractal), many = mix(9.0, 6.0, drop) * exp2(2.4 * (k1 - 0.5)), x1 = h * lines, w1 = rough * lines;
+        float ring1 = smoothstep(0.16 + w1, 0.02, abs(fract(x1) - 0.5)) * smoothstep(0.55, 0.12, w1);
+        float x2 = s * many, w2 = (abs(isle.y - isle.x) + abs(isle.z - isle.x)) * many;
+        float ring2 = smoothstep(0.14 + w2, 0.02, abs(fract(x2) - 0.5)) * smoothstep(0.55, 0.12, w2);
+        // Hair lines between those, where we are near enough to see them.
+        float x3 = x1 * 4.0 + 0.6 * x2, w3 = 4.0 * w1 + 0.6 * w2;
+        float ring3 = smoothstep(0.20 + w3, 0.04, abs(fract(x3) - 0.5)) * smoothstep(0.45, 0.08, w3) * min(k1 * 2.0, 1.4);
+        float note = sndChroma(mod(5.0 * id + 60.0, 12.0));
+        note *= note * awake;
+        float hue = mix(0.09, 0.13, drop) * id + 0.14 * s + 0.04 * h;
+        // The flash runs outward over everything, and behind it the ink glows on.
+        float glow = ringOn * (exp(-16.0 * (r - ringAt) * (r - ringAt)) + 0.45 * smoothstep(0.1, -0.6, r - ringAt));
+        float rim = back ? drop * exp(-abs(edge) * 6.0) : exp(-abs(edge) * mix(16.0, 9.0, drop)) * smoothstep(-0.02, 0.06, mix(edge, -edge, drop));
+
+        vec3 paint = mix(ink(hue), ink(hue + 0.09), 0.5 + 0.5 * sin(5.0 * h));
+        vec3 c = dusk * (0.10 + 0.55 * lit) + paint * paint * (0.02 + 0.75 * lit * lit) * (0.35 + 0.65 * calm);
+        c += paint * ring1 * (0.22 + 0.45 * lit + 0.8 * glow + 0.7 * note);
+        c += ink(hue + 0.13) * ring3 * (0.07 + 0.22 * lit + 0.35 * glow + 0.25 * hats * pulse);
+        c += ink(hue + 0.42) * ring2 * (0.18 + 0.30 * lit + 0.6 * glow);
+        c += mix(ink(hue + 0.48), vec3(1.0), 0.15) * rim * (0.75 + 0.6 * note + 0.9 * glow + 0.7 * hats * pulse);
+        c += (0.5 * paint + 0.5 * vec3(0.55, 0.25, 1.0)) * glance * 0.8 * calm;
+        c += paint * 0.18 * pow(1.0 - facing, 3.0);
+        if (back) c *= (0.45 + 0.35 * uBackLayer) * (1.0 - 0.3 * drop);
+        if (back) c += (ink(0.60) * exp(-1.5 * r * r) + ink(0.72) * 0.4 * exp(-0.30 * r * r)) * drop * (0.12 + 1.2 * max(ring1, petal * 0.45) * (0.4 + lit)) * (0.85 + 0.8 * bass * pulse + 0.5 * mids);
+        // In the well the light comes up from the bottom: it lies along the cut edges, and the sheets near us are dim.
+        if (!back) c *= mix(1.0, (0.16 + 1.1 * exp(-0.85 * max(-edge, 0.0))) * (0.45 + 0.85 * smoothstep(0.2 * dist, 2.2 * dist, away)), drop);
+        col += see * solid * c;
+        see *= 1.0 - 0.97 * solid;
     }
-    col *= 0.85 + 0.2 * min(swell, 1.0);
-    col *= 0.72 + 0.28 * (1.0 - smoothstep(0.5, 2.2, length(uv)));
-    fragColor = vec4(grade(col), 1.0);
+    col *= mix(1.0, neonGlow(), 0.7);
+    float grey = dot(col, vec3(0.3, 0.5, 0.2));
+    col = max(mix(vec3(grey), col, 1.25), 0.0);
+    col = col / (1.0 + 0.30 * max(col.r, max(col.g, col.b)));
+    fragColor = vec4(neonFinish(col, 1.5), 1.0);
 }

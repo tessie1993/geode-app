@@ -11,370 +11,448 @@ out vec4 fragColor;
 //#include lib_camera
 //#include lib_palette
 //#include lib_scene_grade
-//#include lib_chrys
+//#include lib_neon
 
-// Chrysanthemum Lotus: a lotus standing on still water at dusk, now a real
-// flower you circle. The old style faked depth by layering fans of flat
-// petals; here every petal is a thin curved sheet in 3D: a chrysLeaf outline
-// (the family's petal, cream at the base flushing to the palette at the tip,
-// veined and creased) laid on a surface that cups across its width and curls
-// up along its length. Rings of them open around the flower's base: a wide
-// outer ring lying out over the water, a middle ring, an upright inner cup and
-// a bud ring hidden in the heart around a small gold seed pod. A few lily pads
-// float around it, and the water mirrors the flower and the dusk sky.
+// Chrysanthemum Lotus: cups in a ring in a cup, rolling round each other, over still black water.
 //
-// ---- camera ------------------------------------------------------------------
+// Fractal family: Steiner's porism. Between two circles, one in the other, stands a ring of circles, each touching both
+// and its two neighbours. Push the inner one off its middle and the ring still closes, wherever it is begun: so it can
+// roll round for ever, each circle swelling on the wide side and shrinking through the narrow. An inversion of space does
+// it (lotus()), so circles may as well be balls. Here each ball is a cup with a hem of pointed petals, a cup stands in the
+// middle too, and in every cup rolls a ring of its own, and in those cups again, down to buds.
 //
-// camAround: the flower is one subject, so the eye circles it on the rig's
-// orbit (one turn per 1024 world units of travel, CAM_SPIN_UNIT, which the
-// 8192 travel wrap divides, so the wrap never shows) and the dolly pulls it
-// in. Nothing is tiled along z, so there is no rebase to fit. The eye is held
-// above the water, and its closest approach (LO_ORBIT * 0.65, the full dolly)
-// is outside the bounding sphere, so it can never sit inside a petal.
+// The pads on the water are the same rings, one outside the other without end; and the sky is the same rings again, folded over.
 //
 // ---- audio ------------------------------------------------------------------
 //
-// The snare (SND_SNARE_ENV) LIFTS the flower: the outer ring, lying out over
-// the water, swings up toward upright and the bud ring stands up out of the
-// inner cup, so each snare reads as the flower drawing itself up. It goes
-// through chrysBumpLean, so the petals start from rest instead of snapping.
-// The bass band (sndLevel(SND_BASS_ATT)) sets how hard the water ripples:
-// rings spread from the stem and bend the reflection (a geometry, not a
-// light). Nothing turns the flower on the bar any more (owner 2026-11-12, no
-// style spins to the music). Brightness follows SND_LEVEL only.
+//   beat         the rings roll on, each generation against the last
+//   bass         the cups open and close
+//   kick         a ring runs out over the water, and lifts the cups as it leaves them
+//   snare        the middle cup is knocked off its place, and all the ring squeezes past it
+//   mids         push the rings off centre
+//   notes        each cup has a note of twelve; its petals and its buds light
+//   hats         glints on the petals' edges
+//   build        a stage a bar: the cups shut to buds, are drawn up to a tower, thrown off centre, laid open flat
+//   drop         seen from above: a wheel of open flowers, the water all rings of light, every innermost cup a bud
 //
-// ---- macros and knobs ---------------------------------------------------------
+// ---- controls ---------------------------------------------------------------
 //
-// Speed: uTime (already Speed-integrated) runs the ripples and the hue drift.
-// Complexity: uMorph adds a wide back ring of eleven petals lying on the water,
-// then a second bud ring. Chaos: uTurbulence + uWarp tilt each petal off its
-// slot (chrysWobble) and fray the edges (chrysFray); uTwist bends every petal
-// sideways along its length. Energy: uIntensity scales the snare lift and the
-// bass ripple. Colour: pal() for the petal flush, sky, water and pads; the
-// cream base is a fixed accent. Space: uZoom via view(), and the rig's orbit.
-// Knobs (offsets from 0.5, so off is the tuned look): k0 PULSE the snare lift,
-// k1 TEXTURE the veins and fray, k2 FLOW how stirred the water stays between
-// beats, k3 TONE the petal hue, k4 BUILD the sunset glow, k5 SPACE how far the
-// flower opens.
+//   PULSE    Ripples      how the kick stirs water and cups
+//   TEXTURE  Buds         two generations of cups to four
+//   FLOW     Off centre   rings that turn evenly to rings that squeeze through a gap
+//   TONE     Lamp light   dark lacquer to petals lit from within, through other colours
+//   BUILD    Petals       bare bowls to long pointed petals
+//   SPACE    Tower        a sunken dish, a flower, a tower of cups
 //
-// ---- why the distance estimate is safe ----------------------------------------
+// Speed runs the clocks. Complexity (Morph) twists the petals, Warp and Turbulence stir the sky and the water, Intensity the light.
+// Spawn floats a second lotus, Fractal adds the last generation, Front layer the lotus's size, Back layer the sky.
 //
-// A petal's distance is max(outline, sheet). The outline is chrysLeaf in the
-// petal's own rigid frame. The sheet is |h| - thickness, where h is the offset
-// along the petal's normal plus cup * across^2 + curl * along^2; with cup <= 0.9
-// over a half-width <= 0.45 and curl <= 0.4 over a length <= 1.35 its gradient
-// is at most sqrt(1 + 0.81^2 + 1.08^2) < 1.7. uTwist (clamped to 0.5) shears
-// `across` by twist * along^2, adding up to 1.35 per unit twist, and the fray's
-// noise adds a little per unit Chaos, so the field is divided by
-// gLip = 1.7 + 2.7 |twist| + 0.6 chaos. Each ring is a polar repetition that
-// measures the two nearest petals only; a petal is never wider than about two
-// sectors at the radius it covers, so a third neighbour is never closer. All
-// of it lies inside one sphere (LO_BOUND_R), whose distance is returned
-// outside it, and the march starts where the ray enters that sphere.
+// Written from scratch; no code was taken from any published shader.
 
-#define LO_MAX_STEPS 96
-#define LO_FAR 16.0
-/** Where the petals' bases meet, just above the water. */
-#define LO_BASE_Y -0.55
-#define LO_WATER -0.6
-/** The bounding sphere: centred over the base, holding every petal at full twist and lift. */
-#define LO_BOUND_UP 0.5
-#define LO_BOUND_R 1.95
-#define LO_THICK 0.012
-#define LO_ORBIT 4.6
+#define LO_TAU 6.2831853
+#define LO_STEPS 80
+#define LO_INKS 16
+#define LO_LEVELS 4
 
-float gHue;
-float gT;
-float gChaos;
-float gFray;
-float gTwist;
+vec3 gInk[LO_INKS];
+// For each generation: how many in the ring, the middle one's radius, a ring one's radius, the turn of the ring.
+vec4 gRingOf[LO_LEVELS];
+// The inversion that pushes it off centre: the point (x, z), its distance squared less one, how high the ring stands.
+vec4 gPush[LO_LEVELS];
+float gLip;        // where the cups end: -1 a dish, 1 shut
+float gPetal;
+float gFlare;
 float gLift;
-float gOpen;
-float gVein;
-float gLip;
-float gGlow;
+float gWry;
+float gDepth;      // generations, a part of one growing in
+float gPearl;
+float gSize;
+float gBob;
+float gWater;
+float gRing;
+float gHit;
+float gTide;
+float gStir;
+float gTwin;
+int gTwins;
 
-/** Morph: how far the back ring and the second bud ring have grown, 0..1. */
-float gMorph;
+// What map() was nearest to.
+float gLev;
+vec3 gOn;          // across the petal (0 its middle, 1 the gap), below the lip, inside or out
+float gId;
+float gBall;       // 1 a bud
 
-vec3 sunDir() {
-    return normalize(vec3(-0.62, 0.22, -0.75));
+mat2 turn(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
+
+vec3 ink(float t) {
+    // Fixed reads and weights, no computed index: that is much quicker to compile.
+    float x = fract(t) * 16.0;
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x - k), 0.0), b = max(1.0 - abs(x - 4.0 - k), 0.0), c = max(1.0 - abs(x - 8.0 - k), 0.0), d = max(1.0 - abs(x - 12.0 - k), 0.0);
+    a.x += max(x - 15.0, 0.0);
+    return mat4x3(gInk[0], gInk[1], gInk[2], gInk[3]) * a + mat4x3(gInk[4], gInk[5], gInk[6], gInk[7]) * b + mat4x3(gInk[8], gInk[9], gInk[10], gInk[11]) * c + mat4x3(gInk[12], gInk[13], gInk[14], gInk[15]) * d;
 }
 
-/**
- * One petal at azimuth `a` about +y, its axis `tilt` radians from upright.
- * q is relative to the flower's base.
- */
-void petal(vec3 q, float a, float tilt, float len, float width, float cup, float curl, float dim, float hueOff, inout ChrysHit found) {
-    float ca = cos(a);
-    float sa = sin(a);
-    // Turn about y so the petal points along +z.
-    vec3 r = vec3(ca * q.x - sa * q.z, q.y, sa * q.x + ca * q.z);
-    float ct = cos(tilt);
-    float st = sin(tilt);
-    float along = r.z * st + r.y * ct;
-    float outw = r.z * ct - r.y * st;
-    float across = r.x - gTwist * along * along;
-    // Positive h is outward and down; cupped edges and a curled tip move
-    // inward and up, toward the flower's heart.
-    float h = outw + cup * across * across + curl * along * along;
-    vec2 lq = vec2(across, along);
-    vec4 leaf = chrysLeaf(lq, len, width, 0.3, 0.95);
-    leaf.x += chrysFray(lq * 0.5, gFray);
-    float u = clamp(leaf.y, 0.0, 1.0);
-    float d = max(leaf.x, abs(h) - LO_THICK * (1.4 - 0.8 * u));
-    if (d < found.b.w) {
-        found.b.w = d;
-        found.a.x = u;
-        found.a.y = clamp(leaf.z, -1.0, 1.0);
-        found.a.z = dim;
-        found.a.w = hueOff;
-        found.mat = 0.0;
+float lotus(vec3 p) {
+    p.y -= gBob;
+    p /= gSize;
+    float scale = gSize;
+    float l0 = length(p);
+    if (l0 > 1.75) return (l0 - 1.55) * gSize;
+    float best = 1e3;
+    float id = 0.0;
+    for (int lev = min(int(uLife), 0); lev < LO_LEVELS; lev++) {
+        float grown = clamp(gDepth - float(lev), 0.0, 1.0);
+        if (grown <= 0.0) break;
+        vec4 R = gRingOf[lev];
+        float l = max(length(p), 1e-4);
+        bool last = float(lev) + 1.0 >= gDepth;
+        // The cup: a ball's shell cut off in petals.
+        float a = atan(p.z, p.x) + gWry * p.y;
+        float f = abs(fract(a * R.x / LO_TAU) - 0.5) * 2.0;     // 1 in the middle of a petal, 0 between two
+        float lip = gLip + gPetal * (pow(f, 0.8) - 0.5);
+        float up = max(p.y + 0.35, 0.0);
+        float wide = 0.95 + gFlare * up * up - 0.05 * (1.0 - f) * smoothstep(-1.0, 0.3, p.y);
+        float d = abs(l - wide) - 0.007 - 0.024 * smoothstep(0.0, 0.6, lip - p.y);
+        d = max(d, (p.y - lip) * 0.62);
+        float ball = 0.0;
+        if (last || gPearl > 0.0) {
+            // A bud: leaves folded over each other to a point.
+            float pearl = l - (0.60 + 0.16 * f + 0.20 * pow(clamp(p.y, 0.0, 1.0), 2.0)) * grown;
+            if (last) { d = mix(d, pearl, 1.0); ball = 1.0; }
+        }
+        d *= scale;
+        if (d < best) {
+            best = d;
+            gLev = float(lev);
+            gOn = vec3(1.0 - f, lip - p.y, l - wide);
+            gId = id;
+            gBall = ball;
+        }
+        if (last) break;
+        // Well outside it nothing within can be nearer than the ball that holds it.
+        if (l > 1.45) { best = min(best, (l - 1.25) * scale); break; }
+        // In to the ring that rolls in it, which stands a little higher, the middle one highest.
+        vec4 c = gPush[lev];
+        float r2 = dot(p.xz, p.xz);
+        p.y -= c.w + gLift * max(1.0 - r2, -0.3);
+        p.xz = turn(R.w) * p.xz;
+        vec3 e = p - vec3(c.x, 0.0, c.y);
+        float k = c.z / dot(e, e);
+        p = vec3(c.x, 0.0, c.y) + e * k;
+        scale /= k;
+        // Rolled: the ring turns in the even picture, where it is a plain wheel.
+        p.xz = turn(-2.0 * R.w) * p.xz;
+        float r = length(p.xz);
+        float sec = LO_TAU / R.x;
+        float w = atan(p.z, p.x);
+        float n = floor(w / sec + 0.5);
+        vec2 q = turn(n * sec) * p.xz;
+        float mid = 0.5 * (1.0 + R.y);
+        float dm = length(p) - R.y, dr = length(vec3(q.x - mid, p.y, q.y)) - R.z;
+        if (dm < dr) {
+            p /= R.y;
+            scale *= R.y;
+            id = id * 5.0 + 3.0;
+        } else {
+            p = vec3(q.x - mid, p.y, q.y) / R.z;
+            scale *= R.z;
+            id = id * 5.0 + mod(n + R.x, R.x) + 4.0;
+        }
     }
+    return best * 0.62;
 }
 
-/** A ring of `count` petals: the two nearest to q are measured, so neighbours overlap. */
-void ring(vec3 q, float count, float offset, float tilt, float len, float width, float cup, float curl, float dim, float hueOff, float seed, inout ChrysHit found) {
-    if (len < 0.01) return;
-    float stepA = CHRYS_TAU / count;
-    // +1e-6: atan(0, 0) is undefined in GLSL ES, and the axis is inside the pod.
-    float phi = atan(q.x, q.z + 1e-6);
-    float f = (phi - offset) / stepA;
-    float j = floor(f + 0.5);
-    float j2 = j + (f > j ? 1.0 : -1.0);
-    for (int s = 0; s < 2; s++) {
-        float jj = s == 0 ? j : j2;
-        float w = gChaos * chrysWobble(mod(jj, count) + seed, gT);
-        petal(q, offset + jj * stepA + 0.1 * w, tilt + 0.08 * w, len * (1.0 + 0.05 * w), width, cup, curl, dim, hueOff, found);
+float map(vec3 p) {
+    float d = lotus(p);
+    if (gTwins > 1) {
+        vec4 a = vec4(gOn, gLev);
+        vec2 b = vec2(gId, gBall);
+        float e = lotus((p - vec3(1.9, gWater * (1.0 - gTwin), 1.1)) / gTwin) * gTwin;
+        if (e < d) d = e;
+        else { gOn = a.xyz; gLev = a.w; gId = b.x; gBall = b.y; }
     }
+    return d;
 }
 
-/** The style's world at p: its distance, and in `found` what is there (mat 0 petal, 1 seed pod, -1 nothing (outside the bound); a.x u, a.y v, a.z the ring's dimming, a.w its hue offset, b.w the nearest surface's distance). */
-float mapAt(vec3 p, inout ChrysHit found) {
-    vec3 q = p - vec3(0.0, LO_BASE_Y, 0.0);
-    float db = length(q - vec3(0.0, LO_BOUND_UP, 0.0)) - LO_BOUND_R;
-    if (db > 0.3) {
-        found.mat = -1.0;
-        return db;
+/** The rings laid flat: x light on the circles' lines, y how deep in, z which. Outward ring after ring without end. */
+vec4 rings(vec2 z, float px) {
+    vec4 R = gRingOf[0];
+    float r = max(length(z), 1e-4);
+    float j = floor(-log(r) / log(R.y));
+    float s = pow(R.y, j + 1.0);
+    z *= s;
+    px *= s;
+    float way = mod(j, 2.0) < 0.5 ? 1.0 : -1.0;
+    float line = 0.0, deep = 0.0, id = j;
+    float held = 0.0;
+    for (int lev = 0; lev < 3; lev++) {
+        R = gRingOf[lev];
+        float sec = LO_TAU / R.x;
+        float w = atan(z.y, z.x) + way * R.w;
+        float n = floor(w / sec + 0.5);
+        float rr = length(z);
+        vec2 q = rr * vec2(cos(w - n * sec), sin(w - n * sec));
+        vec2 c = q - vec2(0.5 * (1.0 + R.y), 0.0);
+        if (lev > 0 && rr < R.y) {
+            z /= R.y;
+            px /= R.y;
+            id = id * 5.0 + 3.0;
+        } else {
+            z = c / R.z;
+            px /= R.z;
+            id = id * 5.0 + mod(n + 16.0 * R.x, R.x) + 4.0;
+        }
+        float l = length(z);
+        float see = 1.0 - smoothstep(0.06, 0.22, px);
+        line = max(line, smoothstep(0.045 + 1.2 * px, 0.0, abs(l - 0.93)) * see * (1.0 - 0.18 * float(lev)));
+        held = l;
+        if (l > 0.93) break;
+        deep += 1.0;
+        // Pushed off centre inside, as the cups are.
+        vec4 g = gPush[lev];
+        vec2 e = z - g.xy;
+        float k = g.z / dot(e, e);
+        z = g.xy + e * k;
+        px *= k;
+        way = -way;
     }
-
-    found.b.w = 1e9;
-    found.mat = -1.0;
-
-    float morph = gMorph;
-    // The back ring: only with Complexity, lying almost flat on the water.
-    if (morph > 0.01) {
-        ring(q, 11.0, 0.17, 1.46 + 0.5 * gOpen, 1.3 * smoothstep(0.0, 0.5, morph), 0.42, 0.5, 0.18, 0.42, 0.04, 31.0, found);
-    }
-    // The outer ring lies out over the water; the snare swings it up.
-    ring(q, 9.0, 0.0, mix(1.3, 0.78, gLift) + gOpen, 1.2, 0.48, 0.55, 0.22, 0.55, 0.02, 27.0, found);
-    ring(q, 8.0, 0.5, 0.92 + 0.7 * gOpen, 1.05, 0.5, 0.7, 0.28, 0.75, 0.0, 24.0, found);
-    ring(q, 6.0, 0.21, 0.46 + 0.4 * gOpen, 0.9, 0.52, 0.8, 0.34, 0.95, -0.03, 18.0, found);
-    // The bud ring: barely there at rest, standing up on a snare.
-    ring(q, 4.0, 0.9, 0.16, 0.72 * (0.25 + 0.75 * gLift), 0.55, 0.9, 0.4, 1.05, -0.06, 12.0, found);
-    if (morph > 0.5) {
-        ring(q, 5.0, 1.4, 0.3, 0.55 * smoothstep(0.5, 1.0, morph) * (0.3 + 0.7 * gLift), 0.6, 0.9, 0.4, 1.1, -0.09, 15.0, found);
-    }
-
-    // The seed pod: a short rounded drum in the heart.
-    vec2 dd = abs(vec2(length(q.xz), q.y - 0.13)) - vec2(0.15, 0.13);
-    float pod = min(max(dd.x, dd.y), 0.0) + length(max(dd, 0.0)) - 0.02;
-    if (pod < found.b.w) {
-        found.b.w = pod;
-        found.mat = 1.0;
-        found.a.x = q.y;
-        found.a.y = length(q.xz);
-    }
-    return found.b.w / gLip;
-}
-
-/** The style's world at p as a hit, for lib_chrys_field. */
-ChrysHit chrysMap(vec3 p) {
-    ChrysHit h = chrysHit(0.0);
-    float d = mapAt(p, h);
-    h.d = d;
-    return h;
-}
-
-//#include lib_chrys_field
-
-/** Where the ray enters and leaves the bounding sphere; x > y when it misses. */
-vec2 boundSpan(vec3 ro, vec3 rd) {
-    vec3 oc = ro - vec3(0.0, LO_BASE_Y + LO_BOUND_UP, 0.0);
-    float b = dot(oc, rd);
-    // The grown world (lib_grow: a twin aside, children, a layer opened) reaches past the bound by growSlack
-    // while a control is on; the bound itself at rest.
-    float boundR = LO_BOUND_R + growSlack(LO_BOUND_R, 1.0, 0.2);
-    float c = dot(oc, oc) - boundR * boundR;
-    float h = b * b - c;
-    if (h < 0.0) return vec2(1.0, -1.0);
-    float s = sqrt(h);
-    return vec2(max(-b - s, 0.0), -b + s);
-}
-
-/** March the flower from t0 to t1 with `budget` steps (the loop's own bound is the constant). */
-float marchFlower(vec3 ro, vec3 rd, float t0, float t1, float budget) {
-    float t = t0;
-    for (int i = 0; i < LO_MAX_STEPS; i++) {
-        if (float(i) >= budget) break;
-        float d = chrysField(ro + rd * t).d;
-        if (d < 0.0012 + 0.0006 * t) return t;
-        t += d * 0.85;
-        if (t > t1) break;
-    }
-    return -1.0;
-}
-
-vec3 skyColour(vec3 rd) {
-    float up = clamp(rd.y, -1.0, 1.0);
-    vec3 col = mix(pal(gHue + 0.08) * 0.2, pal(gHue + 0.55) * 0.05, smoothstep(-0.05, 0.7, up));
-    float sun = max(dot(rd, sunDir()), 0.0);
-    col += pal(gHue + 0.12) * (0.28 * pow(sun, 24.0) + 0.1 * sun * sun * sun) * gGlow;
-    return col;
-}
-
-/** The flower's colour at a hit, `hit` the field there. */
-vec3 shadeFlower(vec3 p, vec3 rd, vec3 n, float swell, ChrysHit hit) {
-    // Petals are thin: light the side facing the eye, and let the low sun
-    // shine through from behind.
-    if (dot(n, rd) > 0.0) n = -n;
-    vec3 L = sunDir();
-    float dif = max(dot(n, L), 0.0);
-    float through = max(dot(-n, L), 0.0);
-    float fres = pow(1.0 - clamp(-dot(n, rd), 0.0, 1.0), 3.0);
-    float sky = 0.5 + 0.5 * n.y;
-    if (hit.mat > 0.5) {
-        // The pod: gold-green, its flat top pricked with darker seeds.
-        vec3 pc = mix(vec3(0.72, 0.6, 0.24), pal(gHue + 0.15), 0.25);
-        vec2 top = (p.xz) / 0.15;
-        float ang = atan(top.y, top.x + 1e-6);
-        float seed = length(vec2(length(top) - 0.6, (fract(ang * 7.0 / CHRYS_TAU) - 0.5) * 2.4));
-        float isTop = smoothstep(0.5, 0.9, n.y);
-        pc *= 1.0 - 0.6 * isTop * (1.0 - smoothstep(0.14, 0.22, min(seed, length(top))));
-        return pc * (0.12 * sky + 0.7 * dif) + pal(gHue + 0.1) * 0.08 * (0.6 + 0.4 * swell);
-    }
-    float u = hit.a.x;
-    float v = hit.a.y;
-    // Cream at the base flushing to the palette at the tip, with fine
-    // lengthwise veins and a crease down the middle, as the flat lotus had.
-    vec3 cream = vec3(0.95, 0.9, 0.86);
-    vec3 pc = mix(cream, pal(gHue + hit.a.w), smoothstep(0.25, 1.0, u));
-    float veins = (1.0 - gVein) + gVein * cos(v * 14.0);
-    float crease = 1.0 - 0.25 * exp(-abs(v) * 10.0);
-    float tuck = mix(0.45, 1.0, smoothstep(0.0, 0.4, u));
-    pc *= veins * crease * tuck * mix(1.0, hit.a.z, 0.5);
-    vec3 col = pc * (0.1 * sky + 0.62 * dif);
-    // Backlit petals glow, more at their thin tips.
-    col += pc * pal(gHue + 0.08) * through * (0.35 + 0.45 * u) * gGlow;
-    col += pal(gHue + 0.1) * fres * 0.08;
-    return col;
-}
-
-/** Folds one lily pad (xy centre, z radius, w notch angle) into `res` if the water point w lies on it. */
-void lilyPad(vec2 w, vec4 pad, inout vec4 res) {
-    vec2 o = w - pad.xy;
-    float r = length(o);
-    if (r >= pad.z || res.a > 0.5) return;
-    float ang = atan(o.y, o.x + 1e-6);
-    // The notch every lily pad has, cut toward its own angle.
-    float notch = abs(mod(ang - pad.w + CHRYS_PI, CHRYS_TAU) - CHRYS_PI);
-    if (notch < 0.18 * (r / pad.z)) return;
-    vec3 pc = mix(vec3(0.05, 0.13, 0.07), pal(gHue + 0.35) * 0.2, 0.3);
-    pc *= 0.85 + 0.15 * cos(ang * 18.0);
-    pc *= 1.0 + 0.5 * smoothstep(pad.z * 0.85, pad.z, r);
-    res = vec4(pc * (0.5 + 0.9 * sunDir().y), 1.0);
-}
-
-/** The four pads floating around the flower, outside its bound and the eye's orbit. */
-vec4 lilyPads(vec2 w) {
-    vec4 res = vec4(0.0);
-    lilyPad(w, vec4(1.95, 0.7, 0.5, 0.4), res);
-    lilyPad(w, vec4(-1.65, 1.25, 0.42, 2.1), res);
-    lilyPad(w, vec4(-0.95, -1.9, 0.55, 4.0), res);
-    lilyPad(w, vec4(1.3, -1.65, 0.36, 5.3), res);
-    return res;
+    return vec4(line, deep, id, held);
 }
 
 void main() {
-    ChrysHit fld = chrysHit(0.0);
-    vec2 uv = view();
-    // The normalization shell (lib_chrys): every variable from its driver, mapped to its range here, once.
-    // This style's older knob roles: PULSE lifts the outer ring on the snare, SPACE opens the rings.
-    ChrysIn N = chrysIn();
-    float liftK = chrysSpan(N.emit, 1.0, 0.4, 1.6);
-    float rippleK = chrysSpan(N.sway, 1.0, 0.6, 1.4);
-    gMorph = chrysSpan(N.rings, 0.0, 0.0, 1.0);
+    vec2 uv = growBirths2(view());
+    float k0 = clamp(uKnob[0], 0.0, 1.0), k1 = clamp(uKnob[1], 0.0, 1.0), k2 = clamp(uKnob[2], 0.0, 1.0);
+    float k3 = clamp(uKnob[3], 0.0, 1.0), k4 = clamp(uKnob[4], 0.0, 1.0), k5 = clamp(uKnob[5], 0.0, 1.0);
+    float awake = 1.0 - neonQuiet();
+    float kick = min(neonKick(), 1.0) * awake;
+    float snare = sndShaped(clamp(SND_SNARE_ENV, 0.0, 1.0)) * awake;
+    float hat = neonSparkle();
+    float bass = clamp(sndLevel(SND_BASS_ATT), 0.0, 1.3);
+    float mids = clamp(sndLevel(SND_MID_ATT), 0.0, 1.3);
+    float treb = clamp(sndLevel(SND_TREBLE_ATT), 0.0, 1.3);
+    float phase = clamp(SND_BAR_PHASE, 0.0, 1.0);
+    float swing = SND_BAR_COUNT + phase;
+    float walk = SND_BAR_COUNT + smoothstep(0.0, 0.7, phase);
+    float climb = SND_CLIMB, held = SND_IN_BUILD, drop = SND_IN_DROP;
+    float c0 = held * smoothstep(0.0, 1.0, climb);
+    float c1 = held * smoothstep(1.0, 2.0, climb);
+    float c2 = held * smoothstep(2.0, 3.0, climb);
+    float c3 = held * smoothstep(3.0, 4.0, climb);
+    float past = held * max(climb - 4.0, 0.0);
+    float time = dot(uSoundTimeSped, vec3(0.28));   // the sound's own clocks: silence stands still
 
-    float swell = clamp(SND_LEVEL, 0.0, 1.5);
-    gLift = clamp(chrysBumpLean(SND_SNARE_ENV, 2.0) * uIntensity * liftK, 0.0, 1.2);
-    float bass = clamp(sndLevel(SND_BASS_ATT) * uIntensity, 0.0, 1.5);
-    gT = uTime;  // uTime already integrates Speed (ShaderScene::update)
-    gChaos = chrysSpan(N.chaos, 0.0, 0.0, 2.0);
-    gFray = gChaos + chrysSpan(N.fray, 0.0, 0.0, 0.4);
-    gVein = chrysSpan(N.width, 0.08, 0.016, 0.144);
-    gTwist = clamp(chrysSpan(N.curl, 0.0, -1.0, 1.0), -0.5, 0.5);
-    gOpen = chrysSpan(N.reach, 0.0, -0.125, 0.125);
-    gLip = 1.7 + 2.7 * abs(gTwist) + 0.6 * gFray;
-    gHue = 0.95 + 0.02 * sin(gT * 0.03) + chrysSpan(N.tone, 0.0, -0.04, 0.04);
-    gGlow = (0.8 + 0.2 * swell) * chrysSpan(N.glow, 1.0, 0.55, 1.45);
-
-
-    vec3 ro;
-    vec3 rd;
-    camAround(uv, LO_ORBIT, CAM_SPIN_UNIT, ro, rd);
-    // Never under the water: the rig's pitch can swing the orbit low.
-    ro.y = max(ro.y, LO_WATER + 0.25);
-
-    float tWater = rd.y < -1e-4 ? (LO_WATER - ro.y) / rd.y : LO_FAR;
-    vec2 span = boundSpan(ro, rd);
-    float hitT = -1.0;
-    if (span.x < span.y) hitT = marchFlower(ro, rd, span.x, min(min(span.y, tWater), LO_FAR), uSteps);
-
-    vec3 sky = skyColour(rd);
-    vec3 col = sky;
-    if (hitT > 0.0) {
-        vec3 p = ro + rd * hitT;
-        vec3 n = chrysNormal(p, 0.001 + 0.0006 * hitT);
-        fld = chrysField(p);
-        col = shadeFlower(p, rd, n, swell, fld);
-        col = mix(col, sky, 1.0 - exp(-hitT * 0.03));
-    } else if (tWater < LO_FAR) {
-        vec3 w = ro + rd * tWater;
-        vec4 pad = lilyPads(w.xz);
-        vec3 horizon = skyColour(normalize(vec3(rd.x, 0.0, rd.z)));
-        if (pad.a > 0.5) {
-            col = pad.rgb;
-        } else {
-            // Rings spreading from the stem tilt the water; the bass sets how hard.
-            float rr = max(length(w.xz), 1e-3);
-            float amp = (0.02 + 0.1 * bass) * rippleK;
-            float wave = rr * 14.0 - gT * 2.2;
-            float slope = amp * sin(wave) * exp(-0.25 * rr);
-            vec3 n = normalize(vec3(w.x / rr * slope, 1.0, w.z / rr * slope));
-            vec3 rf = reflect(rd, n);
-            rf.y = abs(rf.y);
-            vec3 wo = w + vec3(0.0, 0.01, 0.0);
-            vec3 refl = skyColour(rf);
-            vec2 rs = boundSpan(wo, rf);
-            if (rs.x < rs.y) {
-                float rt = marchFlower(wo, rf, rs.x, rs.y, uSteps * 0.5);
-                if (rt > 0.0) {
-                    vec3 rp = wo + rf * rt;
-                    vec3 rn = chrysNormal(rp, 0.0015 + 0.0006 * rt);
-                    fld = chrysField(rp);
-                    refl = shadeFlower(rp, rf, rn, swell, fld);
-                }
-            }
-            float fres = 0.35 + 0.65 * pow(1.0 - clamp(-dot(rd, n), 0.0, 1.0), 4.0);
-            col = mix(pal(gHue + 0.6) * 0.03, refl * vec3(0.45, 0.55, 0.65), fres);
-            // Glints on the ripple crests, facing the low sun.
-            float glint = pow(max(sin(wave), 0.0), 12.0) * pow(max(dot(rf, sunDir()), 0.0), 6.0);
-            col += pal(gHue + 0.1) * 0.25 * glint * gGlow;
-        }
-        col = mix(col, horizon, 1.0 - exp(-tWater * 0.06));
+    float tone = 0.8 * (k3 - 0.5) + 0.05 * walk + 0.17 * SND_SECTION_GLIDE + 0.12 * drop;
+    for (int i = min(int(uLife), 0); i < LO_INKS; i++) {
+        float t = float(i) / float(LO_INKS) + tone;
+        vec3 c = 0.5 + 0.5 * cos(LO_TAU * (vec3(0.02, 0.28, 0.40) + t));
+        gInk[i] = neonPal(mix(c, c * c * 1.35, 0.7), t);
     }
 
-    col *= 0.85 + 0.15 * swell;
-    col *= 0.7 + 0.3 * (1.0 - smoothstep(0.6, 2.2, length(uv)));
-    fragColor = vec4(grade(col), 1.0);
+    // ---- the rings ----
+    float beat = SND_BEAT_COUNT + mix(clamp(SND_BEAT_PHASE, 0.0, 1.0), smoothstep(0.0, 1.0, SND_BEAT_PHASE), 0.7);
+    float roll = 0.045 * beat + 0.10 * time;
+    float off = (0.30 + 0.16 * sin(0.9 * walk) + 0.16 * (mids - 0.5) * awake) * (0.1 + 1.8 * k2) + 0.14 * snare + 0.30 * c2 * (1.0 - c3);
+    off = clamp(off, 0.03, 0.66);
+    for (int i = min(int(uLife), 0); i < LO_LEVELS; i++) {
+        float n = i == 0 ? 8.0 : i == 1 ? 6.0 : i == 2 ? 5.0 : 6.0;
+        float s = sin(3.14159265 / n);
+        float rho = (1.0 - s) / (1.0 + s);
+        float way = (i & 1) == 0 ? 1.0 : -1.0;
+        gRingOf[i] = vec4(n, rho, 0.5 * (1.0 - rho), way * LO_TAU * roll * (1.0 + 0.4 * float(i)));
+        float e = off * (i == 0 ? 0.8 : 1.0);
+        float a = way * (0.5 * time + 0.35 * walk) + 2.1 * float(i);
+        gPush[i] = vec4(cos(a) / e, sin(a) / e, 1.0 / (e * e) - 1.0, 0.20);
+    }
+    float breath = (bass - 0.5) * awake * (0.3 + 1.4 * k0);
+    gLip = -0.02 + 0.22 * sin(0.8 * walk + 1.0) - 0.35 * breath;
+    float stirred = 0.5 * (k0 - 0.5);
+    gLip = mix(gLip, 0.55, c0 * (1.0 - c1));
+    gLip = mix(gLip, 0.10, c1 * (1.0 - c3));
+    gLip = mix(gLip, -0.25, c3);
+    gLip = mix(gLip, -0.12 - 0.12 * sin(1.5708 * swing), drop) - stirred;
+    gPetal = 1.5 * k4 + 0.15 * sin(0.7 * walk) + 0.2 * drop;
+    gFlare = 0.16 + 0.10 * sin(0.6 * walk + 0.5) - 0.25 * c0 * (1.0 - c1) + 0.16 * drop;
+    gLift = 0.18 + 0.14 * sin(0.7 * walk + 2.0) + 0.45 * c1 * (1.0 - c3) - 0.25 * c3 - 0.10 * drop + 0.10 * kick * k0 + 1.0 * (k5 - 0.5);
+    gLift = clamp(gLift, -0.45, 0.85);
+    gWry = 0.35 * sin(0.5 * walk) + 1.2 * neonForm() + 0.75 * drop;
+    gDepth = clamp(2.0 + 3.2 * k1 + clamp(uFractal, 0.0, 1.0), 2.0, 4.0);
+    gPearl = 0.0;
+    gSize = 1.30 * (1.0 + 0.30 * uFrontLayer);
+    gBob = 0.10 * k0 * sin(1.5708 * swing) + 0.10 * kick * k0;
+    gWater = -0.62;
+    gRing = mix(4.6, 0.4, sqrt(kick));
+    gHit = 1.6 * k0 * smoothstep(0.0, 0.5, kick);
+    gTwins = uSpawn > 0.0 ? 2 : 1;
+    gTwin = 0.12 + 0.45 * clamp(uSpawn, 0.0, 1.0);
+    gTide = 1.0 * time + 0.5 * uSoundTimeSped.y;
+    gStir = (0.5 + 0.4 * mids) * (0.4 + 0.8 * k2) + 0.6 * neonFlow() + 0.4 * neonChaos();
+
+    // ---- the eye ----
+    float narrow = clamp(uSceneView.x, 0.42, 1.0);
+    float up = 0.52 + 0.24 * sin(1.3 * walk + 0.4);
+    up = mix(up, 0.42, c0 * (1.0 - c1));
+    up = mix(up, 0.22, c1 * (1.0 - c2));
+    up = mix(up, 0.80, c2 * (1.0 - c3));
+    up = mix(up, 1.05, c3);
+    up = mix(up, 1.16 + 0.16 * sin(0.7854 * swing), drop);
+    float dist = (2.75 + 0.5 * sin(1.7 * walk + 2.0) - 0.2 * c2 - 0.65 * drop) * mix(1.25, 1.0, smoothstep(0.45, 1.0, narrow));
+    dist *= (1.0 - 0.22 * uCamDolly) * uCamFocal / 1.6;
+    float az = 0.30 * time + 0.35 * walk;
+    vec3 aim = vec3(0.0, 0.22 + 0.45 * max(gLift, 0.0), 0.0) + 0.28 * vec3(sin(1.1 * walk), 0.0, cos(1.3 * walk)) * (1.0 - 0.5 * held);
+    vec3 F = -vec3(cos(up) * cos(az), sin(up), cos(up) * sin(az));
+    vec3 X = normalize(cross(vec3(0.0, 1.0, 0.0), F));
+    mat3 B = mat3(X, cross(F, X), F);
+    // From above there is no upright: the eye rolls, so no pair of cups can sit level.
+    float roll_ = drop * (0.75 + 0.35 * sin(0.7854 * swing));
+    B = B * mat3(cos(roll_), sin(roll_), 0.0, -sin(roll_), cos(roll_), 0.0, 0.0, 0.0, 1.0);
+    vec3 ro = aim - F * dist + B * vec3(0.12 * clamp(uCamPos.xy, -1.5, 1.5), 0.0);
+    ro.y = max(ro.y, gWater + 0.35);
+    B = B * uCamBasis;
+    vec3 rd = normalize(B * vec3(uv, uCamFocal));
+    float px = 1.4 / (uResolution.y * max(uCamFocal, 0.2));
+
+    float t = 0.05;
+    float end = 9.0;
+    float far0 = 0.0;          // the way to the water, once the ray has been thrown back by it
+    float wet = 0.0;
+    vec3 sea = vec3(0.0);
+    vec3 ripple = vec3(0.0, 1.0, 0.0);
+    bool hit = false;
+    int most = int(clamp(uSteps * 1.25, 30.0, float(LO_STEPS)));
+    float near_ = 1e3;
+    vec3 n = vec3(0.0);
+    vec3 p = ro;
+    vec4 on = vec4(0.0);
+    vec2 more = vec2(0.0);
+    int tap = 0;
+    float used = 0.0;
+    // The march, thrown back once by the water, and after a hit the four taps of the normal: one call of the field.
+    for (int i = min(int(uLife), 0); i < LO_STEPS + 4; i++) {
+        vec3 o = vec3(0.0);
+        if (hit) o = 0.5773 * (2.0 * vec3(float(((tap + 3) >> 1) & 1), float((tap >> 1) & 1), float(tap & 1)) - 1.0);
+        vec3 at = hit ? p + o * (0.7 * px * (t + far0) + 0.0005) : ro + rd * t;
+        float d = map(at);
+        if (hit) {
+            n += o * d;
+            tap++;
+            if (tap == 4) break;
+            continue;
+        }
+        near_ = min(near_, d);
+        if (d < px * (t + far0) * (0.8 + 0.03 * float(i))) {
+            hit = true;
+            p = at;
+            on = vec4(gOn, gLev);
+            more = vec2(gId, gBall);
+            used = float(i);
+            continue;
+        }
+        float down = rd.y < -1e-4 && wet < 0.5 ? (gWater - ro.y) / rd.y : 1e3;
+        if (down > end) down = 1e3;
+        t += d;
+        if (t > down) {
+            // The water: a ring runs out over it, and a slow breath crosses it.
+            sea = ro + rd * down;
+            float r = length(sea.xz);
+            float k = (r - gRing) * 2.2;
+            float w = gHit * exp(-k * k);
+            vec2 out_ = sea.xz / max(r, 1e-3);
+            vec2 g = out_ * (-0.35 * k * w + 0.06 * uKnob[0] * sin(9.0 * r - 2.4 * gTide) * exp(-0.35 * r));
+            g += (0.036 * uKnob[0] * uKnob[0] + 0.004 + 0.03 * neonChaos()) * vec2(sin(3.1 * sea.z + 0.9 * gTide), sin(2.7 * sea.x - 0.7 * gTide));
+            g /= 1.0 + 0.10 * down * down;
+            ripple = normalize(vec3(-g.x, 1.0, -g.y));
+            wet = 1.0;
+            far0 = down;
+            ro = sea;
+            rd = reflect(rd, ripple);
+            rd.y = abs(rd.y) + 1e-3;
+            t = 0.01;
+        }
+        if (t > end || i >= most) break;
+    }
+    vec3 way = rd;
+    if (hit) { n = normalize(n); way = reflect(rd, n); }
+
+    // Water and sky are the same rings: the pads where the ray met the water, the sky where it went after.
+    vec3 flow = vec3(0.0), pads = vec3(0.0);
+    for (int i = min(int(uLife), 0); i < 2; i++) {
+        if (i == 0 && wet < 0.5) continue;
+        vec2 z = sea.xz / (1.36 * gSize);
+        float fine = px * far0 / (1.36 * gSize) / max(dot(ripple, normalize(ro - (ro - rd))), 0.2);
+        if (i == 1) {
+            // The sky's rings, seen from below and folded in by a stir.
+            z = way.xz / (0.35 + abs(way.y)) * 1.25 * (1.0 - 0.3 * uBackLayer);
+            fine = px * (hit ? 7.0 : 3.0);
+            for (int j = 0; j < 2; j++) {
+                float f = float(j);
+                z += gStir * vec2(sin(1.6 * z.y + 0.31 * gTide + f), sin(1.8 * z.x - 0.27 * gTide + 2.0 * f)) * 0.22;
+            }
+        }
+        vec4 g = rings(z, fine);
+        float note = sndChroma(g.z) * awake;
+        float r = length(z);
+        float swirl = 0.5 + 0.5 * sin(2.0 * z.x + 1.7 * sin(1.6 * z.y + 0.2 * gTide) + 0.3 * gTide);
+        vec3 c = ink((i == 0 ? 0.60 : 0.50) + 0.05 * g.y + 0.08 * swirl);
+        vec3 b = ink((i == 0 ? 0.72 : 0.62) + 0.06 * g.y);
+        float dome = max(1.0 - g.w * g.w, 0.0);
+        if (i == 0) {
+            float k = (r * 1.36 * gSize - gRing) * 1.6;
+            float ring = min(gHit, 1.0) * exp(-k * k);
+            pads = c * c * (0.03 + 0.10 * step(0.5, g.y) * (0.4 + dome)) + b * g.x * (0.34 + 0.9 * note + 0.5 * drop) + b * ring * (0.20 + 0.6 * g.x);
+            pads *= smoothstep(8.0, 2.0, far0 - 1.0);
+        } else {
+            flow = c * c * (0.10 + 0.34 * swirl + 0.40 * dome * step(0.5, g.y)) + b * g.x * (0.45 + 0.5 * note);
+        }
+    }
+    vec3 col = flow;
+    if (hit) {
+        float ndv = max(-dot(n, rd), 0.0);
+        float fr = pow(1.0 - ndv, 3.0);
+        vec3 key = normalize(B * vec3(-0.5, 0.75, -0.6));
+        float dif = max(dot(n, key), 0.0);
+        float back = max(-dot(n, key), 0.0);
+        float hot = pow(max(dot(way, key), 0.0), 40.0);
+        float note = sndChroma(more.x) * awake;
+        float lev = on.w;
+        float hue = 0.02 + 0.10 * lev + 0.05 * mod(more.x, 3.0);
+        vec3 a = ink(hue), b = ink(hue + 0.12), c = ink(hue + 0.42);
+        float ao = 1.0 - 0.5 * used / float(LO_STEPS);
+        if (more.y > 0.5) {
+            // A bud.
+            float seam = smoothstep(0.35, 1.0, on.x);
+            vec3 q = ink(hue + 0.20 + 0.16 * ndv - 0.14 * seam);
+            col = q * q * (0.16 + 0.80 * dif + 0.35 * k3) * ao + ink(hue + 0.62) * fr * 0.55 + flow * 0.25 * fr + hot * 0.6;
+            col += ink(hue + 0.42) * seam * (0.16 + 0.5 * hat) * ao;
+            col += ink(hue + 0.30) * ndv * ndv * (0.9 * note + 0.22 * drop);
+        } else {
+            float inner = step(on.z, 0.0);
+            float down = clamp(on.y, 0.0, 1.6);
+            float mid = 1.0 - on.x;          // 1 on the petal's middle line
+            vec3 base = mix(mix(b, a, smoothstep(0.0, 0.7, down)), c * 0.8, 0.55 * (1.0 - inner));
+            // Veins run up the petal and draw together at its point; bands cross them.
+            float fan = on.x / max(0.25 + 0.75 * smoothstep(0.0, 0.8, down), 0.1);
+            float vein = 0.5 + 0.5 * cos(fan * LO_TAU * 4.0);
+            float lg = log2(max(down, 0.02)) * 2.2 - 0.10 * gTide;
+            float line = smoothstep(0.12, 0.0, abs(fract(lg) - 0.5)) * smoothstep(0.0, 0.10, down);
+            base *= 0.70 + 0.30 * vein;
+            base = mix(base, ink(hue + 0.24), 0.45 * smoothstep(0.2, 0.0, abs(fract(lg * 0.5) - 0.5)));
+            float dark = mix(0.55, 1.0, smoothstep(1.3, 0.1, down)) * ao;
+            col = base * base * (0.12 + 0.95 * dif + 0.2 * ndv + 0.7 * back * (0.3 + 1.2 * k3)) * dark;
+            col += flow * (0.08 + 0.8 * fr) * dark + ink(hue + 0.5) * line * (0.16 + 0.4 * treb + 0.5 * note) * dark;
+            // Light stands in the cups.
+            col += ink(0.12 + 0.05 * lev) * inner * smoothstep(0.1, 1.2, down) * (0.06 + 0.42 * k3) * (0.5 + 0.8 * bass);
+            float rim = smoothstep(0.09, 0.0, abs(on.y));
+            col += ink(hue + 0.50) * rim * (0.24 + 0.7 * hat + 0.6 * note);
+            col += b * 0.55 * note + hot * vec3(1.0, 0.95, 0.88) * 0.7;
+        }
+        col *= mix(1.0, neonGlow(), 0.7);
+    }
+    col += ink(0.12) * 0.12 * exp(-near_ * 14.0) * (1.0 - wet);
+    if (wet > 0.5) {
+        float see = 0.20 + 0.80 * pow(1.0 - clamp(dot(ripple, normalize(vec3(-rd.x, rd.y, -rd.z))), 0.0, 1.0), 2.5);
+        col = col * (hit ? max(see, 0.42) : see * 0.8) + pads;
+        col = mix(col, flow, smoothstep(0.45 * end, 0.95 * end, far0) * (hit ? 0.0 : 1.0));
+    }
+    fragColor = vec4(neonFinish(col, 1.15), 1.0);
 }

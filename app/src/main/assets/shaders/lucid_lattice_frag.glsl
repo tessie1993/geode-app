@@ -11,309 +11,454 @@ out vec4 fragColor;
 //#include lib_camera
 //#include lib_palette
 //#include lib_scene_grade
-//#include lib_sdf3
-//#include lib_lucid
+//#include lib_neon
 
-// Lucid Lattice: a quasicrystal folded through itself, now a crystal you fly
-// through. The 2D style summed seven plane waves at equal angles into a
-// pattern with seven-fold symmetry that never repeats; here the same seven
-// waves are tilted out of the screen into space. Each keeps its direction in
-// the xy plane (k * pi / N, as before) and gains a small z wavenumber, a whole
-// multiple of 2 pi / 16, so every slice across the flight still shows the
-// Penrose-like rosettes while the crystal stacks and twists along the flight.
-// It never repeats sideways; along z it repeats every 16 world units, which is
-// what the rig's travel wrap needs.
+// Lucid Lattice: a grain of quasicrystal growing in the middle of a far larger one that streams past for ever.
 //
-// The sum is the nest's field, as in 2D: a coarser read of the same crystal
-// (its analytic gradient, so no extra taps) displaces where the surface reads,
-// and the rosettes buckle into one another and drift as the phases travel.
-// Two solids come out of one field: BEADS where the waves add up (the
-// crystal's bright nodes, F above an iso) and SHEETS around its nodal surface
-// (|F| below a half-width), thin cracked membranes between the beads.
+// Fractal family: an icosahedral quasicrystal, cut and projected out of a six-dimensional lattice of cubes.
 //
-// Coloured as holographic foil, as before: the direction the surface faces
-// (its normal, which is the field's gradient) picks the hue, so every facet
-// catches a different colour the way embossed foil does; the view angle adds a
-// thin-film shift, and a bright sheen rides the grazing edges and highlights.
-// A faint haze gathers where rays pass close to the crystal.
-//
-// ---- camera and the wrap ------------------------------------------------------
-//
-// camFly: the eye rides the rig's path down +z. A tube around the z axis is
-// smoothly carved out of the crystal as the flight channel, and a sphere
-// around the eye out of everything, so the eye is never inside a bead or a
-// sheet. Every z term is a wave whose z wavenumber is m * 2 pi / 16 with m an
-// integer (-2..2), and the phases depend on time only, so the field tiles with
-// period 16 along z; the eye is rebased by mod(z, 16), which is exact, keeps
-// z precise, and 16 divides the rig's 8192 wrap, so neither ever shows. x and
-// y are not wrapped: the crystal is aperiodic across the flight, as it should be.
+// Six axes run through the corners of an icosahedron. Round the six coordinates of a point along them and you hold one
+// corner of a cube in six dimensions; three of its six dimensions say where that corner lies in our space, the other
+// three how far it lies outside a window. Inside the window stands a star, the bigger the nearer the middle: that alone
+// gives stars of every size, never in the same pattern twice, and the same crystal again at 4.236 times the size (the
+// golden ratio cubed). Slide the window and stars shrink here while others swell there. Struts run where two families of
+// planes cross, and live only where the crystal is dense.
+// The great crystal is drawn at two of its sizes at once and always opens outward, the next size growing in the gaps.
 //
 // ---- audio ------------------------------------------------------------------
 //
-// HARMONICITY (uHarmony, smoothed over 1 s) chooses the crystal's grain, as in
-// 2D: tonal, sustained music grows the beads and dissolves the sheets (a field
-// of smooth glowing nodes); noisy, percussive passages crack the crystal open
-// into glassy nodal sheets as the beads shrink away, and the warp folds with
-// the same morph (ridged gradient). A tonal break visibly heals the lattice.
-// The beat (SND_KICK_ENV through lucidBump, so it eases in instead of stepping)
-// swells the crystal: its xy wavenumber drops a little, the rosettes open
-// around the flight axis. Brightness follows
-// (0.5 * (SND_BASS_PRESENCE + SND_MID_PRESENCE)) gently, as before.
+//   bass       the stars swell
+//   kick       a shell runs outward from the heart, through grain and great crystal, stars and struts swelling in it
+//   snare      the window slides aside and springs back: stars go out and others light
+//   notes      twelve pitch classes are the twelve five-fold directions: the struts that point there burn
+//   mids       open the great crystal outward and bend its beams
+//   hats       threads of light along the struts
+//   pitch      the height of the light
+//   build      with every bar the grain grows another layer and its stars draw out into spikes
+//   drop       the grain opens into a hollow cage, perfect symmetry falls into place and we hang inside the crystal
+//   section    another axis of symmetry to look along, another key of colour
 //
-// ---- macros and knobs ---------------------------------------------------------
+// ---- the six knobs ----------------------------------------------------------
 //
-// Speed: uTime and uFlowTime drive the wave phases (never times Speed).
-// Complexity: uMorph adds two waves (seven to nine) past 0.5, and a nest level
-// (lucidDetail). Chaos: uTurbulence/uWarp raise the warp strength
-// (lucidChaos, capped at 2.5 for the march). Kaleido: when uKaleido is on,
-// uSymmetry (3..11) sets the number of waves, the crystal's symmetry order.
-// Color: the foil is half pal(), half the lucidFilm interference ramp. Energy:
-// uIntensity scales the beat swell and how hard harmony re-grains the crystal.
-// Space: uZoom/uRotation/uTwist through lucidView (the screen, so the rays).
-// Knobs (offsets from 0.5, so off is the tuned look): k0 PULSE the beat swell,
-// k1 TEXTURE the crystal's scale, k2 FLOW the warp strength, k3 TONE the hue,
-// k4 BUILD the sheen and haze, k5 SPACE the flight channel's radius.
+//   PULSE    Swell        how far bass, kick and snare move the crystal
+//   TEXTURE  Inlay        plain polished faces .. faces cut with the pattern again and again
+//   FLOW     Slip         the window at rest, perfect symmetry .. sliding far, no two alike
+//   TONE     Minerals     turns the hues, from smoky to clear
+//   BUILD    Stars        round gems on thick beams .. long needles on wires
+//   SPACE    Distance     close among the stars .. far off, the whole grain in view
 //
-// ---- why the distance estimate is safe ------------------------------------------
+// Morph and Turbulence loosen the window, Warp bends the beams, Fractal and Front layer grow the grain, Spawn sets more
+// stars, Back layer opens the great crystal.
 //
-// F = (1/N) sum cos(d_k . p + phi_k), d_k = (s u_k, c_k). Its gradient is
-// (1/N) sum a_k d_k with |a_k| <= 1. The xy part is at most
-// s * max_e (1/N) sum |u_k . e|, and for N directions evenly spread over a
-// half turn that sum peaks at 1 / sin(pi / 2N) (0.64..0.67 of N, computed per
-// frame); the z part is at most (1/N) sum |c_k|. So |grad F| <= G0, their
-// root-sum-square. A nest level returns grad F_l / G_l, a unit-bounded vector
-// whose own Lipschitz bound is H_l / G_l, H_l = s_l^2 + (1/N) sum c_k^2 the
-// Hessian bound; the ridged fold (abs - 0.3) and the mix with the smooth one
-// keep it, and a rotation of xy is an isometry. Chaining the levels gives the
-// warp's bound Lw, and the surface field F(p + w(p)) is G0 * (1 + Lw)-
-// Lipschitz. Beads (iso - F) and sheets (|F| - hw) share that bound, and so
-// does their min; the distance is divided by it. The tube is smoothly
-// subtracted (smax, a slight overestimate in the blend) and the eye sphere
-// joins through max. The march over-relaxes (omega 1.4) and falls back to a
-// plain step whenever two consecutive spheres fail to overlap (Keinert et
-// al.'s check), so the extra speed never skips a surface the bound guards.
+// Written from scratch from the cut-and-project construction; no code was taken from any published shader.
 
-#define LAT_MAX_WAVES 11
-/** Nest levels the march can afford: one normally, two with Complexity. */
-#define LAT_LEVELS 2
-#define LAT_MAX_STEPS 96
-#define LAT_FAR 30.0
-#define LAT_ZWRAP 16.0
-/** 2 pi / 16: the z wavenumber unit. Every z rate is an integer multiple. */
-#define LAT_ZU 0.39269908
-/** xy wavenumber at rest: a rosette every ~4.5 world units. */
-#define LAT_S 1.4
-#define LAT_TUBE 1.9
-#define LAT_BUBBLE 0.75
+#define LA_TAU 6.2831853
+#define LA_PHI 1.6180340
+#define LA_STEPS 84
+/** One over the length of (1, golden ratio). */
+#define LA_N 0.5257311
 
-int gN;
-float gInvN;
-vec2 gU[LAT_MAX_WAVES];
-float gCz[LAT_MAX_WAVES];
-float gPh[LAT_MAX_WAVES];
-int gDepth;
-float gLvS[LAT_LEVELS];
-float gLvG[LAT_LEVELS];
-float gLvP[LAT_LEVELS];
-mat2 gLvR[LAT_LEVELS];
-float gS;
-float gLip;
-float gWarpA;
-float gSmooth;
-float gSheet;
-float gBead;
-float gTube;
+vec3 gInk[12];
 vec3 gEye;
+vec3 gSlip;       // where the window stands: 0 is perfect symmetry about the heart
+float gBig[2];    // the great crystal's two sizes
+float gHere[2];   // and how much of each is there
+float gGrain;     // the grain's radius
+float gHollow;    // and that of the hole in it
+float gRoom;      // the clearing in the great crystal that it hangs in
+float gFine;      // the grain's own size
+float gStar;
+float gSpike;
+float gBeam;
+float gKeep;      // how dense the crystal must be for a strut to live
+float gRing;
+float gRingK;
+float gWarp;
+vec3 gAxis;       // the five-fold line we look along when the cages open
+float gCages;     // how far the nest of cages has opened, out from the heart
+float gNest;      // where along it we are: one cage further out for every whole number
+float gTurn;      // how much each cage is turned against the one inside it
+float gNear;      // how far the point is from the eye
+vec3 gJoin;       // the thickness of the three kinds of bar: from star to corner, star to middle, corner to middle
+float gTime;
+// what laMap() met
+float gPart;      // 0 strut or vault, 1 star
+float gLevel;
+float gRank;
+vec3 gLocal;
+float gDense;     // the sum of the crystal's waves there
 
-/** The crystal at xy wavenumber `sxy`, phases scaled by `ps`. -1..1. */
-float quasi(vec3 q, float sxy, float ps) {
-    float s = 0.0;
-    for (int k = 0; k < LAT_MAX_WAVES; k++) {
-        if (k >= gN) break;
-        vec3 d = vec3(gU[k] * sxy, gCz[k]);
-        s += cos(dot(q, d) + gPh[k] * ps);
+vec3 laInk(float t) {
+    // Fixed reads and weights, no computed index: that is much quicker to compile.
+    vec3 x = vec3(0.0, 4.0, 8.0) - fract(t) * 12.0;
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x.x + k), 0.0), b = max(1.0 - abs(x.y + k), 0.0), c = max(1.0 - abs(x.z + k), 0.0);
+    a.x += max(-x.z - 3.0, 0.0);
+    return mat4x3(gInk[0], gInk[1], gInk[2], gInk[3]) * a + mat4x3(gInk[4], gInk[5], gInk[6], gInk[7]) * b + mat4x3(gInk[8], gInk[9], gInk[10], gInk[11]) * c;
+}
+
+/** A point's six coordinates along the icosahedron's axes. */
+void laSix(vec3 p, out vec3 a, out vec3 b) {
+    a = LA_N * (p + LA_PHI * p.yzx);
+    b = LA_N * (LA_PHI * p.yzx - p);
+}
+
+/** The same in the three dimensions we do not see. */
+void laSixHid(vec3 p, out vec3 a, out vec3 b) {
+    a = LA_N * (LA_PHI * p - p.yzx);
+    b = -LA_N * (LA_PHI * p + p.yzx);
+}
+
+float laMax(vec3 a) { return max(a.x, max(a.y, a.z)); }
+float laMin(vec3 a) { return min(a.x, min(a.y, a.z)); }
+
+/** Squared distance to the line where two families of planes cross: s the sign of their angle, three pairs at once. */
+vec3 laLine(vec3 x, vec3 y, float s) { return (x * x + y * y - s * 0.8944272 * x * y) * 1.25; }
+
+/** The crystal as light: its waves summed, drawn in contours. The far field, and the inlay of every face. */
+float laWaves(vec3 q) {
+    vec3 a, b;
+    laSix(q, a, b);
+    a = cos(LA_TAU * a);
+    b = cos(LA_TAU * b);
+    return a.x + a.y + a.z + b.x + b.y + b.z;
+}
+
+/** The crystal at p, in its own units: thick and there scale its struts and stars. x the struts' distance, y the stars'. */
+vec2 laCrystal(vec3 p, float there, float swell, float keep, out float rank, out vec3 at, out float dense6) {
+    vec3 u, v, gu, gv;
+    laSix(p, u, v);
+    laSixHid(gSlip, gu, gv);
+    u += gu;
+    v += gv;
+    vec3 dense = cos(LA_TAU * u) + cos(LA_TAU * v);
+    u -= floor(u + 0.5);
+    v -= floor(v + 0.5);
+    float wall = 0.5 - max(laMax(abs(u)), laMax(abs(v)));
+    vec3 m = u - v, s = u + v;
+    vec3 a = 0.5 * LA_N * (m + LA_PHI * s.zxy);
+    vec3 b = 0.5 * LA_N * (LA_PHI * m - s.zxy);
+    float off = length(b);
+    float in_ = smoothstep(0.30, 0.03, off);
+    laSixHid(b, gu, gv);
+    // Near a star the beams bend in to meet at its middle.
+    float far = length(a);
+    float pull = in_ * smoothstep(0.42, 0.10, far);
+    vec3 us = u - gu, vs = v - gv;
+    u -= pull * gu;
+    v -= pull * gv;
+    float l = laMin(laLine(u, u.yzx, 1.0));
+    l = min(l, laMin(laLine(v, v.yzx, -1.0)));
+    l = min(l, laMin(laLine(u, v, 1.0)));
+    l = min(l, laMin(laLine(u, v.yzx, -1.0)));
+    l = min(l, laMin(laLine(u, v.zxy, 1.0)));
+    float d6 = (dense.x + dense.y + dense.z) / 6.0;
+    float beam = sqrt(max(l, 0.0)) - gBeam * there * (0.8 + 0.5 * swell) * clamp(2.2 * (d6 - keep), -0.6, 1.8);
+    float die = max(laMax(abs(us)), laMax(abs(vs)));
+    float r = gStar * there * in_ * (1.0 + swell);
+    dense6 = 6.0 * d6;
+    float star = (mix(die, far, -gSpike) - 0.72 * r) / (1.0 + 1.6 * max(gSpike, 0.0));
+    if (r < 0.01) star = 1.0;
+    // Never further than the edge of this cell, beyond which another star may stand.
+    float reach = max(wall, 0.0) + 0.10;
+    rank = in_;
+    at = a;
+    return vec2(beam, min(star, reach));
+}
+
+float laRod(vec3 p, vec3 a, vec3 b) {
+    p -= a;
+    b -= a;
+    return length(p - b * clamp(dot(p, b) / dot(b, b), 0.0, 1.0));
+}
+
+/** Cage in cage for ever, each the golden ratio larger: the twelve stars, twenty corners and thirty edges of the crystal's own axes. */
+float laCages(vec3 p, float r, out float where_) {
+    r = max(r, 1e-3);
+    float x = log2(r) * 1.4404201 - gNest;
+    float k = floor(x);
+    // Each a little turned about the line we look along.
+    float a = gTurn * x;
+    float c = cos(a), s = sin(a);
+    p = p * c + cross(gAxis, p) * s + gAxis * dot(gAxis, p) * (1.0 - c);
+    // Into one of the hundred and twenty wedges the fifteen mirrors make.
+    const vec3 m = vec3(0.3090170, -0.8090170, -0.5);
+    for (int i = 0; i < 3; i++) {
+        p = abs(p);
+        p -= 2.0 * min(0.0, dot(p, m)) * m;
     }
-    return s * gInvN;
-}
-
-/** The crystal's analytic gradient at the same wavenumber and phases. */
-vec3 quasiGrad(vec3 q, float sxy, float ps) {
-    vec3 g = vec3(0.0);
-    for (int k = 0; k < LAT_MAX_WAVES; k++) {
-        if (k >= gN) break;
-        vec3 d = vec3(gU[k] * sxy, gCz[k]);
-        g -= sin(dot(q, d) + gPh[k] * ps) * d;
+    p = abs(p);
+    float near = smoothstep(0.35, 1.5, gNear);
+    float best = 1e3;
+    where_ = k;
+    for (int i = 0; i < 2; i++) {
+        float n = k + float(i);
+        float size = exp2((n + gNest) * 0.6942419);
+        vec3 q = p / size;
+        // The cage breathes between its three solids: which of the three points stands out.
+        float w = 0.5 + 0.5 * sin(0.9 * n + 0.35 * gTime);
+        vec3 A = vec3(0.8506508, 0.0, 0.5257311) * mix(1.12, 0.98, w);
+        vec3 B = vec3(0.9341724, 0.3568221, 0.0) * mix(0.96, 1.10, w);
+        vec3 C = vec3(1.0, 0.0, 0.0) * 0.98;
+        vec3 ab = 0.5 * (A + B), bc = 0.5 * (B + C), ca = 0.5 * (C + A);
+        vec3 bar = gJoin * near;
+        float d = min(laRod(q, A, B) - bar.x, min(laRod(q, A, C) - bar.y, laRod(q, B, C) - bar.z));
+        // The same triangle again inside every triangle, and once more.
+        float fine = min(laRod(q, ab, bc), min(laRod(q, bc, ca), laRod(q, ca, ab))) - 0.30 * bar.x;
+        d = min(d, fine);
+        vec3 o = q - A;
+        d = min(d, mix(length(o), max(abs(o.x) + 0.0, max(abs(o.y), abs(o.z))), 0.4) - 0.085 * near);
+        d *= size;
+        if (d < best) { best = d; where_ = n; }
     }
-    return g * gInvN;
+    return best * 0.9;
 }
 
-/** The style's world at p: its distance, and in `found` what is there (a.x the field at the warped point). */
-float mapAt(vec3 p, inout LucidHit found) {
-    vec3 w = vec3(0.0);
-    for (int i = 0; i < LAT_LEVELS; i++) {
-        if (i >= gDepth) break;
-        vec3 q = p + w;
-        q.xy = gLvR[i] * q.xy;
-        vec3 g = quasiGrad(q, gLvS[i], gLvP[i]) / gLvG[i];
-        // Ridged mode folds the warp too: the gradient's sign flips at the creases.
-        w = gWarpA * mix(abs(g) - 0.3, g, gSmooth);
+float laMap(vec3 p) {
+    gNear = length(p - gEye);
+    float r = length(p);
+    vec3 w = p + gWarp * sin(1.3 * p.yzx + vec3(0.0, 2.1, 4.2) + 0.25 * gTime);
+    float ring = gRingK * exp(-3.0 * (r - gRing) * (r - gRing));
+    float best = 1e3;
+    // The grain's skin follows the die's twelve faces a little, so it is a crystal and not a ball.
+    float die = max(laMax(abs(LA_N * (p + LA_PHI * p.yzx))), laMax(abs(LA_N * (LA_PHI * p.yzx - p))));
+    float skin = mix(r, die, 0.75);
+    float edge = max(skin - gGrain, gHollow - r);
+    for (int i = 0; i < 3; i++) {
+        float size = i == 2 ? gFine : gBig[i];
+        float there = i == 2 ? 1.0 : gHere[i];
+        float cut;
+        if (i == 2) cut = edge;
+        else cut = max(gRoom, gCages) - r;
+        // Outside its own part of the world a crystal thins away to nothing.
+        if (cut > 0.25 * size) { best = min(best, cut - 0.12 * size); continue; }
+        if (there < 0.02) continue;
+        there *= smoothstep(0.25 * size, -0.35 * size, cut);
+        float rank;
+        vec3 at;
+        float dense;
+        vec2 c = laCrystal((i == 2 ? p : w) / size, there, ring, i == 2 ? gKeep : gKeep + 0.10, rank, at, dense);
+        float d = min(c.x, c.y) * size;
+        if (d < best) {
+            best = d;
+            gPart = c.x < c.y ? 0.0 : 1.0;
+            gLevel = float(i);
+            gRank = rank;
+            gLocal = c.x < c.y ? at : at;
+            gDense = dense;
+        }
     }
-    float f = quasi(p + w, gS, 1.0);
-    found.a.x = f;
-    float d = min(gBead - f, abs(f) - gSheet) / gLip;
-    d = smax(d, gTube - length(p.xy), 0.8);
-    return max(d, LAT_BUBBLE - length(p - gEye));
+    if (gCages > 0.02) {
+        float where_;
+        float d = max(laCages(p, r, where_), r - gCages);
+        if (d < best) {
+            best = d;
+            gPart = 2.0;
+            gLevel = where_;
+            gRank = 0.0;
+            gLocal = p;
+        }
+    }
+    return max(best * 0.86, 0.55 - gNear);
 }
 
-/** The style's world at p as a hit, for lib_lucid_field. */
-LucidHit lucidMap(vec3 p) {
-    LucidHit h = lucidHit(0.0);
-    float d = mapAt(p, h);
-    h.d = d;
-    return h;
+vec3 laSky(vec3 d, float rough) {
+    vec3 q = d * 1.35 + 0.10 * sin(2.6 * d.yzx + vec3(0.0, 2.0, 4.0) + 0.22 * gTime);
+    float open = 1.0 + 0.25 * uBackLayer;
+    float v = laWaves(q * open + 0.4 * gSlip);
+    float w = laWaves(q * open * (rough > 0.5 ? 1.0 : LA_PHI * LA_PHI) + 0.07 * v + 0.05 * gTime * vec3(0.3, 0.2, 0.1));
+    float f = 0.42 * v + 0.30 * w - 0.10 * gTime;
+    float e = abs(fract(f) - 0.5) * 2.0;
+    float px = clamp(fwidth(f) * 2.0, 0.02, 1.0);
+    vec3 c = laInk(0.55 + 0.045 * v + 0.05 * floor(f)) * (0.02 + 0.22 * e * e);
+    if (rough > 0.5) return c * 1.2;
+    c += laInk(0.10 + 0.06 * w) * smoothstep(1.0 - 1.5 * px - 0.05, 1.0, e) * 0.45 * smoothstep(1.0, 0.3, px);
+    // The spots an X-ray leaves behind such a crystal.
+    float spot = smoothstep(3.4, 5.6, w);
+    c += laInk(0.35 + 0.05 * v) * spot * 0.8;
+    return c;
 }
-
-//#include lib_lucid_field
 
 void main() {
-    LucidHit fld = lucidHit(0.0);
-    vec2 uv = lucidView(false);
-    float t = uTime;  // uTime already integrates Speed (ShaderScene::update)
-    float flow = uFlowTime;
+    vec2 uv = growBirths2(view());
+    float k0 = clamp(uKnob[0], 0.0, 1.0), k1 = clamp(uKnob[1], 0.0, 1.0), k2 = clamp(uKnob[2], 0.0, 1.0);
+    float k3 = clamp(uKnob[3], 0.0, 1.0), k4 = clamp(uKnob[4], 0.0, 1.0), k5 = clamp(uKnob[5], 0.0, 1.0);
+    float live = 1.0 - neonQuiet();
+    float kick = min(neonKick(), 1.0) * live;
+    float snare = min(sndShaped(clamp(SND_SNARE_ENV, 0.0, 1.0)), 1.0) * live;
+    float hat = min(neonSparkle(), 1.0) * live;
+    float bass = clamp(sndLevel(SND_BASS_ATT), 0.0, 1.2);
+    float mids = clamp(sndLevel(SND_MID_ATT), 0.0, 1.2);
+    vec3 clock = uSoundTimeSped;
+    float into = smoothstep(0.0, 1.0, clamp(SND_BAR_PHASE, 0.0, 1.0));
+    float barsIn = mod(SND_BAR_COUNT, 600.0) + into;
+    float climb = SND_CLIMB;
+    float tight = 1.0 - exp(-0.35 * climb);
+    float drop = SND_IN_DROP;
+    float sect = SND_SECTION_GLIDE;
+    float pulse = 2.0 * k0;
+    gTime = clock.x + 0.5 * clock.y;
 
-    // The normalization shell (lib_lucid): every variable from its driver, mapped to its range at its one site.
-    LucidIn N = lucidIn();
-
-    float swell = clamp((0.5 * (SND_BASS_PRESENCE + SND_MID_PRESENCE)), 0.0, 1.5);
-    // 1 = smooth crystal (beads), 0 = fully ridged (sheets).
-    float smoothness = clamp(mix(1.0, clamp(uHarmony, 0.0, 1.0), clamp(uIntensity, 0.0, 1.5)), 0.0, 1.0);
-    gSmooth = smoothness;
-    float beat = lucidBump(SND_KICK_ENV) * clamp(uIntensity, 0.0, 1.5);
-
-    float waves = (uKaleido > 0.5 && uSymmetry >= 2.0) ? clamp(floor(uSymmetry + 0.5), 3.0, 11.0)
-                                                       : 7.0 + (N.depth >= 0.5 ? 2.0 : 0.0);
-    gN = int(waves);
-    gInvN = 1.0 / waves;
-    gDepth = min(lucidDetail(1, 0), LAT_LEVELS);
-
-    // The waves: xy directions k * pi / N as in 2D, z wavenumbers m * 2 pi / 16
-    // with m = (2k mod 5) - 2, and phases travelling in alternate directions.
-    float phase = t * 0.35 + flow * 0.4;
-    float czAbs = 0.0;
-    float czSq = 0.0;
-    for (int k = 0; k < LAT_MAX_WAVES; k++) {
-        if (k >= gN) break;
-        float fk = float(k);
-        float a = fk * LUCID_PI / waves;
-        gU[k] = vec2(cos(a), sin(a));
-        gCz[k] = (mod(2.0 * fk, 5.0) - 2.0) * LAT_ZU;
-        gPh[k] = phase * (mod(fk, 2.0) * 2.0 - 1.0) * (1.0 + 0.13 * fk);
-        czAbs += abs(gCz[k]);
-        czSq += gCz[k] * gCz[k];
+    float tone = 0.70 * (k3 - 0.5) + 0.02 + 0.17 * sect + 0.045 * climb + 0.30 * drop + 0.006 * clock.y;
+    for (int i = 0; i < 12; i++) {
+        float x = float(i) / 12.0;
+        float t = tone + 0.14 * sin(LA_TAU * x) + 0.46 * smoothstep(0.30, 0.45, x) * smoothstep(0.85, 0.68, x);
+        vec3 c = 0.5 + 0.5 * cos(LA_TAU * (vec3(0.0, 0.30, 0.62) + t));
+        gInk[i] = neonPal(mix(c, c * c * 1.35, 0.65), t);
     }
-    czAbs *= gInvN;
-    czSq *= gInvN;
-    float xyBound = gInvN / sin(LUCID_PI / (2.0 * waves));
 
-    // The beat swells the crystal: a lower xy wavenumber opens the rosettes.
-    gS = LAT_S * lucidSpan(N.scale, 1.0, 0.75, 1.25) * (1.0 - clamp(0.08 + lucidSpan(N.emit, 0.0, -0.06, 0.06), 0.0, 0.2) * beat);
-    gWarpA = 0.28 * min(lucidChaos(), 2.5) * lucidSpan(N.flow, 1.0, 0.5, 1.5);
+    float loose = (0.10 + 0.30 * abs(2.0 * k2 - 1.0) * step(0.5, k2) + 0.10 * neonForm() + 0.10 * neonChaos()) * min(2.0 * k2, 1.0);
+    loose *= 1.0 - 0.95 * smoothstep(0.1, 0.9, drop);
+    gSlip = loose * vec3(sin(0.31 * gTime), sin(0.23 * gTime + 2.0), sin(0.27 * gTime + 4.0));
+    gSlip += 0.10 * pulse * snare * vec3(0.6, -0.5, 0.62) * min(2.0 * k2, 1.0);
 
-    // Nest levels, coarsest first, and the warp's Lipschitz bound (header).
-    float lw = 0.0;
-    for (int i = 0; i < LAT_LEVELS; i++) {
-        if (i >= gDepth) break;
-        float lv = float(gDepth - i);
-        float sl = gS * exp2(-0.5 * lv);
-        float gl = sqrt(sl * sl * xyBound * xyBound + czAbs * czAbs);
-        float hl = sl * sl + czSq;
-        gLvS[i] = sl;
-        gLvG[i] = gl;
-        gLvP[i] = 1.0 - 0.2 * lv;
-        gLvR[i] = lucidRot(0.4 * lv);
-        lw = gWarpA * (hl / gl) * (1.0 + lw);
-    }
-    gLip = sqrt(gS * gS * xyBound * xyBound + czAbs * czAbs) * (1.0 + lw);
+    // The great crystal opens outward for ever: one turn of the golden ratio cubed, then the next size takes its place.
+    float zoom = 0.055 * clock.y + 0.035 * clock.x + 0.30 * drop + 0.05 * climb;
+    float f = fract(zoom);
+    float s0 = 2.1 * exp2(2.0826 * f);
+    gBig[0] = s0;
+    gBig[1] = s0 / 4.2360680;
+    gHere[0] = smoothstep(1.0, 0.62, f);
+    gHere[1] = smoothstep(0.10, 0.75, f);
 
-    // Beads vanish (iso above any F) as the music turns noisy, sheets vanish
-    // (negative half-width) as it turns tonal; in between both are there.
-    gBead = mix(1.6, 0.3, smoothstep(0.0, 0.65, smoothness));
-    gSheet = 0.11 - 0.6 * smoothstep(0.35, 1.0, smoothness);
-    gTube = LAT_TUBE * lucidSpan(N.reach, 1.0, 0.7, 1.3);
+    gFine = 1.20 * exp2(-0.13 * min(climb, 6.0));
+    gGrain = (1.40 + 0.07 * min(climb, 6.0) + 0.10 * sin(LA_TAU * 41.0 / 600.0 * barsIn)) * (1.0 + 0.25 * uFrontLayer + 0.20 * uFractal);
+    gGrain = mix(gGrain, 0.60, drop);
+    gHollow = 0.0;
+    gStar = (mix(0.54, 0.38, k4) + 0.06 * uSpawn) * (0.80 + 0.55 * pulse * bass);
+    gSpike = mix(-0.95, 0.95, k4) + 0.45 * sin(LA_TAU * 53.0 / 600.0 * barsIn + 2.5) * (1.0 - tight) + 0.55 * tight - 0.25 * drop;
+    gSpike = clamp(gSpike, -1.0, 1.15);
+    gCages = 12.0 * smoothstep(0.0, 0.8, drop) * smoothstep(0.0, 0.8, drop);
+    gNest = 0.13 * clock.y + 0.10 * clock.x;
+    gTurn = 2.2 * (k2 - 0.5) + 0.35 * sin(0.21 * gTime);
+    gJoin = mix(0.070, 0.011, k4) * (0.72 + 0.75 * pulse * bass) * (1.0 + 0.6 * sin(0.3 * gTime + vec3(0.0, 2.1, 4.2)));
+    gBeam = mix(0.105, 0.050, k4) * (0.78 + 0.60 * pulse * bass);
+    gKeep = 0.12 - 0.08 * uSpawn + (k4 < 0.5 ? 0.80 : 0.24) * (0.5 - k4);
+    gRing = 5.5 * (1.0 - kick);
+    gRingK = 0.9 * pulse * smoothstep(0.02, 0.35, kick);
+    gWarp = 0.05 + 0.10 * pulse * mids + 0.16 * neonFlow() + 0.06 * neonChaos();
 
-    vec3 ro;
-    vec3 rd;
-    camFly(uv, ro, rd);
-    // Every z term has a period dividing 16 (header), so this is exact.
-    ro.z = mod(ro.z, LAT_ZWRAP);
-    // Grow and layers (lib_grow) measure from the eye in the frame the world is read in.
-    growEye(ro);
+    // Where we look from: from one axis of symmetry to the next, never by the straight way.
+    vec3 axes[5];
+    axes[0] = normalize(vec3(0.35, 1.0, 0.9));
+    axes[1] = normalize(vec3(0.0, 1.0, LA_PHI));
+    axes[2] = normalize(vec3(1.0, 0.75, 0.25));
+    axes[3] = normalize(vec3(1.0, 1.0, 1.0));
+    axes[4] = normalize(vec3(-0.25, 0.30, 1.0));
+    float go = 0.40 * barsIn + 0.9 * sect;
+    float gi = floor(go), gf = smoothstep(0.0, 1.0, go - gi);
+    vec3 from = normalize(mix(axes[int(mod(gi, 5.0))], axes[int(mod(gi + 1.0, 5.0))], gf));
+    from += 0.12 * vec3(sin(0.21 * gTime), cos(0.17 * gTime), sin(0.13 * gTime + 1.0));
+    from = normalize(mix(from, axes[1] + 0.035 * vec3(sin(0.4 * gTime), 0.0, cos(0.33 * gTime)), smoothstep(0.0, 1.0, drop) * 0.92));
+    float dist = mix(2.4, 5.0, k5) + 0.55 * sin(0.24 * clock.x + 0.5) + 0.5 * tight;
+    dist = mix(dist, mix(1.9, 3.4, k5), drop) * (1.0 - 0.25 * uCamDolly);
+    gRoom = mix(0.98 * dist + 0.25 * sin(0.2 * clock.x), 0.70, drop) * (1.0 + 0.25 * uBackLayer);
+    vec3 ro = from * dist;
     gEye = ro;
+    gAxis = from;
+    vec3 aim = 0.35 * vec3(sin(0.3 * gTime + 1.0), sin(0.23 * gTime), cos(0.27 * gTime)) * (1.0 - 0.8 * drop);
+    vec3 fw = normalize(aim - ro);
+    float bank = 0.35 * sin(0.19 * gTime) + 0.22 * uCamPos.x + 0.6 * sect;
+    vec3 side = normalize(cross(vec3(0.0, 1.0, 0.02), fw));
+    vec3 over = cross(fw, side);
+    vec3 rt = cos(bank) * side + sin(bank) * over;
+    vec3 up = cross(fw, rt);
+    float narrow = clamp(uSceneView.x, 0.42, 1.0);
+    float focal = uCamFocal * mix(0.92, 0.66, drop) * mix(0.72, 1.0, narrow);
+    vec3 rd = normalize(mat3(rt, up, fw) * (uCamBasis * vec3(uv, focal)));
+    float px = 1.3 / (uResolution.y * max(focal, 0.2));
+    float high = mix(0.5, clamp(SND_PITCH_HEIGHT, 0.0, 1.0), clamp(SND_PITCH_CONFIDENCE, 0.0, 1.0));
+    vec3 key = normalize(0.7 * rt + (0.2 + 1.1 * high) * up - 0.6 * fw);
 
-    float hue0 = lucidSpan(N.tone, 0.0, -0.15, 0.15) + 0.03 * sin(t * 0.021);
-    float build = lucidSpan(N.glow, 1.0, 0.5, 1.5);
-
-    float tm = 0.03;
-    float hitT = -1.0;
-    float used = 0.0;
-    float haze = 0.0;
-    float omega = 1.4;
-    float prevR = 0.0;
-    float stepLen = 0.0;
-    for (int i = 0; i < LAT_MAX_STEPS; i++) {
-        // uSteps is the user's Detail; this loop's own bound is the constant.
-        if (float(i) >= uSteps) break;
-        if (tm > LAT_FAR) break;
-        used = float(i);
-        fld = lucidField(ro + rd * tm);
-        float d = fld.d;
-        float r = abs(d);
-        bool fail = omega > 1.0 && (r + prevR) < stepLen;
-        if (fail) {
-            // The spheres stopped overlapping: step back inside the last safe one.
-            stepLen -= omega * stepLen;
-            omega = 1.0;
-        } else {
-            float eps = 0.0008 * tm + 0.0006;
-            if (d < eps) {
-                hitT = tm;
-                break;
-            }
-            stepLen = max(d * omega * 0.9, eps);
-            haze += 1.0 / (1.0 + 300.0 * d * d);
+    float t = 0.05;
+    bool hit = false;
+    int tap = 0;
+    int used = 0;
+    vec3 n = vec3(0.0);
+    float part = 0.0, level = 0.0, rank = 0.0, dense = 0.0;
+    vec3 local = vec3(0.0);
+    float air = 1.0;
+    float glow = 0.0, haze = 0.0;
+    int most = int(clamp(uSteps * 0.78, 36.0, float(LA_STEPS)));
+    for (int i = min(int(uLife), 0); i < LA_STEPS + 5; i++) {
+        vec3 o = vec3(0.0);
+        if (hit && tap < 4) o = 0.5773 * (2.0 * vec3(float(((tap + 3) >> 1) & 1), float((tap >> 1) & 1), float(tap & 1)) - 1.0);
+        bool open = hit && tap == 4;
+        float d = laMap(ro + rd * t + (open ? n * 0.16 : o * max(0.7 * px * t, 0.0012)));
+        if (open) {
+            // How open the air is above this point: corners lie in their own shade.
+            air = clamp(d / 0.16, 0.0, 1.0);
+            break;
         }
-        prevR = r;
-        tm += stepLen;
+        if (hit) {
+            n += o * d;
+            if (++tap == 4) n = normalize(n + 1e-6);
+            continue;
+        }
+        used = i;
+        if (gLevel > 1.5) glow += 0.010 / (0.05 + d) * smoothstep(0.9, 0.2, length(ro + rd * t));
+        haze += 0.012 / (0.03 + d) * exp(-0.25 * t) * (gPart < 0.5 ? 1.0 : 0.3);
+        if (d < px * t) { hit = true; part = gPart; level = gLevel; rank = gRank; local = gLocal; dense = gDense; continue; }
+        if (i >= most || t > 11.0) break;
+        t += d;
     }
-
-    float ahead = pow(max(rd.z, 0.0), 8.0);
-    vec3 fogCol = mix(lucidFilm(hue0 + 0.6), pal(hue0 + 0.6), 0.6) * (0.03 + 0.13 * ahead) + vec3(0.004, 0.003, 0.008);
-    vec3 col = fogCol;
-    if (hitT > 0.0) {
-        vec3 p = ro + rd * hitT;
-        vec3 n = lucidNormal(p, max(0.0015, 0.0012 * hitT));
-        // The hit at p again for the shading, after the normal taps.
-        fld = lucidField(p);
-        float field = fld.a.x;
-        float ndv = clamp(dot(n, -rd), 0.0, 1.0);
-        float fres = pow(1.0 - ndv, 3.0);
-        float ao = clamp(1.0 - used / float(LAT_MAX_STEPS) * 1.1, 0.25, 1.0);
-        vec3 L = normalize(vec3(-0.4, 0.7, 0.55));
-        float dif = 0.5 + 0.5 * dot(n, L);
-        // Cracked sheets read as glass: a tighter, harder highlight.
-        float spec = pow(max(dot(reflect(rd, n), L), 0.0), mix(64.0, 24.0, smoothness));
-
-        // Foil: the facing direction picks the hue, the view angle shifts it.
-        float hue = hue0 + atan(n.y, n.x + 1e-5) / LUCID_TAU + 0.35 * field + 0.25 * (1.0 - ndv);
-        vec3 foil = mix(lucidFilm(hue), pal(hue), 0.5);
-        col = foil * (0.12 + 0.5 * dif) * ao;
-        col += mix(vec3(1.0), pal(hue + 0.5), 0.4) * (0.45 * spec + 0.3 * fres) * build * (0.4 + 0.6 * ao);
-        col = lucidCubic(col, 0.6);
-        col = mix(col, fogCol, 1.0 - exp(-hitT * 0.06));
+    vec3 look = rd;
+    if (hit) look = reflect(rd, n);
+    vec3 col = laSky(look, hit ? 1.0 : 0.0);
+    if (hit) {
+        vec3 p = ro + rd * t;
+        float c1 = max(-dot(n, rd), 0.0);
+        float fr = pow(1.0 - c1, 4.0);
+        float lit = max(dot(n, key), 0.0);
+        float ao = clamp(1.25 - float(used) / 70.0, 0.25, 1.0) * (0.22 + 0.78 * air);
+        float r = length(p);
+        float ring = gRingK * exp(-3.0 * (r - gRing) * (r - gRing));
+        // Which of the twelve five-fold directions this lies in, and whether its note sounds.
+        vec3 a, b;
+        laSix(p / max(r, 1e-3), a, b);
+        float to = 0.0, note = 0.0;
+        for (int i = 0; i < 6; i++) {
+            float x = i < 3 ? a[i] : b[i - 3];
+            float e = smoothstep(0.70, 0.97, abs(x));
+            note += e * sndChroma(float(i) + (x < 0.0 ? 6.0 : 0.0));
+            to += e * float(i);
+        }
+        note *= note * live;
+        float base = level < 1.5 ? 0.06 : 0.48;
+        if (part > 1.5) base = fract(0.17 * level);
+        vec3 own = laInk(base + 0.10 * rank + 0.05 * to + 0.05 * r);
+        vec3 c;
+        // The crystal's waves cut into its own faces.
+        float size = part > 1.5 ? exp2((level + gNest) * 0.6942419) : level < 0.5 ? gBig[0] : (level < 1.5 ? gBig[1] : gFine);
+        if (part < 0.5) local = p / size;
+        float grain = (part > 1.5 ? 1.2 : 1.6) * LA_PHI * LA_PHI;
+        float fine = px * t / size * grain;
+        float wave = laWaves(local * grain) + (0.10 + 0.7 * k1) * laWaves(local * grain * LA_PHI * LA_PHI) * smoothstep(0.045, 0.012, fine);
+        float cut = abs(fract(0.55 * wave) - 0.5) * 2.0;
+        float inlay = smoothstep(0.62 - 4.0 * fine, 0.72 + 4.0 * fine, cut) * smoothstep(0.13, 0.045, fine) * smoothstep(0.0, 0.5, k1);
+        // The grain's middle burns.
+        float heart = level > 1.5 || part > 1.5 ? smoothstep(0.75, 0.0, r) : 0.0;
+        own = mix(own, laInk(0.30 + 0.05 * wave), heart);
+        if (part > 1.5) local /= size;
+        if (part < 0.5) {
+            own = mix(own, laInk(base + 0.22), inlay * 0.75);
+            c = own * (0.14 + 1.05 * lit + 0.20 * (0.5 + 0.5 * n.y)) + col * (0.35 + 1.1 * fr);
+            c += laInk(base + 0.36 + 0.06 * to) * (0.12 + 1.5 * note + 0.5 * hat) * pow(c1, 3.0);
+            c += laInk(base + 0.34) * inlay * max(k1 - 0.4, 0.0) * 1.1;
+        } else {
+            vec3 deep = laInk(base + 0.20 + 0.08 * wave * 0.3);
+            c = mix(own, deep, inlay * 0.85) * (0.12 + 0.95 * lit) + col * (0.35 + 1.2 * fr);
+            c += laInk(base + 0.34) * inlay * (0.10 + 0.8 * k1 * (0.2 + note)) + own * (0.9 * note + 0.04);
+        }
+        c += mix(own, vec3(1.0, 0.95, 0.9), 0.55) * pow(max(dot(look, key), 0.0), 36.0) * (0.9 + 0.9 * hat);
+        c += own * ring * 0.45;
+        c *= ao;
+        float mist = 1.0 - exp(-0.030 * t * t);
+        col = mix(c, laSky(rd, 1.0) * 0.40, clamp(mist, 0.0, 0.95));
     }
-    col += pal(hue0 + 0.2) * clamp(haze * 0.004, 0.0, 0.3) * build;
-
-    col *= 0.85 + 0.12 * swell;
-    col *= 0.75 + 0.25 * (1.0 - smoothstep(0.5, 2.2, length(uv)));
-    fragColor = vec4(grade(col), 1.0);
+    col += laInk(0.34) * glow * (0.10 + 0.25 * bass * k0);
+    col += laInk(0.12 + 0.03 * t) * haze * 0.03;
+    col *= 1.0 - 0.20 * smoothstep(0.7, 2.0, length(uv));
+    col /= 1.0 + 0.40 * max(col.r, max(col.g, col.b));
+    fragColor = vec4(neonFinish(col, 1.8 * neonGlow()), 1.0);
 }

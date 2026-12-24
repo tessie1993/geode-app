@@ -346,13 +346,16 @@ void appendUtf8(std::string& out, char32_t c) {
     }
 }
 
-std::string replaceAll(std::string text, std::string_view from, std::string_view to) {
-    size_t at = 0;
-    while ((at = text.find(from, at)) != std::string::npos) {
-        text.replace(at, from.size(), to);
-        at += to.size();
+// In one pass over the text: replacing in place moves everything after each match, minutes for a title made of them.
+std::string replaceAll(const std::string& text, std::string_view from, std::string_view to) {
+    std::string out;
+    out.reserve(text.size());
+    size_t start = 0;
+    for (size_t at; (at = text.find(from, start)) != std::string::npos; start = at + from.size()) {
+        out.append(text, start, at - start);
+        out += to;
     }
-    return text;
+    return out.append(text, start);
 }
 
 // Numeric references first (1..65535, never a surrogate), then the five named ones, `&amp;` last.
@@ -373,11 +376,11 @@ std::string decodeEntities(std::string_view text) {
         }
         out += text[i++];
     }
-    out = replaceAll(std::move(out), "&lt;", "<");
-    out = replaceAll(std::move(out), "&gt;", ">");
-    out = replaceAll(std::move(out), "&quot;", "\"");
-    out = replaceAll(std::move(out), "&apos;", "'");
-    return replaceAll(std::move(out), "&amp;", "&");
+    out = replaceAll(out, "&lt;", "<");
+    out = replaceAll(out, "&gt;", ">");
+    out = replaceAll(out, "&quot;", "\"");
+    out = replaceAll(out, "&apos;", "'");
+    return replaceAll(out, "&amp;", "&");
 }
 
 std::string childText(std::string_view xml, std::string_view tag) {

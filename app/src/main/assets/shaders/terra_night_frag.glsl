@@ -415,11 +415,13 @@ vec3 ntSky(vec3 rd, bool full) {
     float ring = pow(0.5 + 0.5 * cos((off - 1.0) * 15.0 - 5.0 * gKick), 12.0);
     c += ntInk(0.08 + 0.12 * off) * ring * exp(-1.1 * max(off - 1.0, 0.0)) * 0.35 * min(gLift, 1.0) * (1.0 - m.a);
     // The vault: the fold again, seen from inside, coming out of the dark as the seed rises.
-    vec2 tr;
-    float vt = terraTime() * 0.017;
-    float vd = ntFold(rd * 1.35 + vec3(0.2, 0.5 + vt, 1.0 + 0.3 * sin(vt * 2.0)), 1.18 + 0.08 * sin(vt * 5.0), tr);
-    float web = exp(-vd * 95.0) + 0.35 * exp(-vd * 22.0);
-    c += ntInk(0.45 + 0.75 * tr.x + 0.1 * tr.y) * web * (0.10 + 0.42 * min(gLift, 1.0) * min(gLift, 1.0)) * gInk * (1.0 - m.a) * smoothstep(-0.05, 0.25, rd.y);
+    if (rd.y > -0.05) {
+        vec2 tr;
+        float vt = terraTime() * 0.017;
+        float vd = ntFold(rd * 1.35 + vec3(0.2, 0.5 + vt, 1.0 + 0.3 * sin(vt * 2.0)), 1.18 + 0.08 * sin(vt * 5.0), tr);
+        float web = exp(-vd * 95.0) + 0.35 * exp(-vd * 22.0);
+        c += ntInk(0.45 + 0.75 * tr.x + 0.1 * tr.y) * web * (0.10 + 0.42 * min(gLift, 1.0) * min(gLift, 1.0)) * gInk * (1.0 - m.a) * smoothstep(-0.05, 0.25, rd.y);
+    }
     if (full) c += terraStars(rd, 0.02) * (1.0 - m.a) * (0.5 + 0.5 * h);
     return mix(c, m.rgb, m.a);
 }
@@ -481,7 +483,7 @@ void main() {
     // and the eye do over the whole song turns on gSong.bars (along), which runs on through every change of section.
     float bars = SND_SECTION_BARS + SND_BAR_PHASE;
     float state = floor(SND_SECTION_STATE + 0.5);
-    float climb = state == 2.0 ? 1.0 - exp(-bars / 2.6) : 0.0;
+    float climb = 1.0 - exp(-SND_CLIMB / 2.6);
     // Half of it plain time: the bar clock hurries when the tempo tracker catches up, and the eye must not.
     float along = 0.45 * gSong.bars + 0.28 * terraTime();
     gAlong = along;
@@ -490,13 +492,8 @@ void main() {
     float breathe = 0.62 + 0.09 * sin(along * 0.6 - 0.9);
     float lift = mix(breathe, 0.875, smoothstep(0.0, 0.88, climb));
     float aloft = 0.0;
-    if (state == 3.0) {
-        lift = mix(0.875, 1.0, smoothstep(0.0, 0.9, bars));
-        aloft = smoothstep(0.7, 3.0, bars);
-    } else if (state == 4.0) {
-        aloft = 1.0 - smoothstep(0.0, 1.8, bars);
-        lift = mix(1.0, breathe, smoothstep(1.2, 3.2, bars));
-    }
+    lift = mix(lift, 1.0, SND_IN_DROP);
+    aloft = SND_IN_DROP * (state == 3.0 ? smoothstep(0.7, 3.0, bars) : 1.0);
     float breach = 2.0 * terraKnobN(4) - 1.0;
     lift = breach < 0.0 ? mix(lift, 0.34, -breach) : mix(lift, 1.0, min(breach * 1.6, 1.0));
     aloft = breach < 0.0 ? aloft * (1.0 + breach) : mix(aloft, 1.0, smoothstep(0.5, 1.0, breach));
@@ -504,8 +501,7 @@ void main() {
     gTall = 0.35 + 1.3 * terraKnobN(1);
     gInk = 1.5 * terraKnobN(3) * terraKnobN(3) + 1.25 * terraKnobN(3);
     gLift = lift + aloft;
-    // Let go over the drop's first bar, not on its first frame.
-    gGather = state == 3.0 ? 0.87 * (1.0 - smoothstep(0.0, 1.0, bars)) : climb;
+    gGather = climb;
     gGrown = !growIdle() || uLife > 0.0;
     gGlassy = smoothstep(0.88, 0.99, lift);
     float awake = smoothstep(0.58, 1.0, lift);
@@ -525,7 +521,7 @@ void main() {
     float knob = 2.0 * terraKnobN(2) - 1.0;
     gForm = vec2(smoothstep(-0.2, 0.7, sin(shape)), smoothstep(0.1, 0.8, sin(shape * 0.73 + 3.6)));
     gForm = mix(gForm, vec2(0.0), abs(knob));
-    float drop = state == 3.0 ? smoothstep(0.0, 0.9, bars) : aloft;
+    float drop = SND_IN_DROP;
     gSpike = clamp(0.95 * smoothstep(0.45, 0.85, gGather) + 0.5 * drop * (0.5 + 0.5 * sin(along * 1.3)) + 0.9 * max(knob, 0.0) - max(-knob, 0.0) + 0.10 * gKick, 0.0, 1.4);
     // It bursts into its eight corners, and they come back and part again.
     gSplit = drop * (0.13 + 0.12 * cos(along * 1.7)) + 0.05 * gSnare;
@@ -591,31 +587,49 @@ void main() {
         tt += max(d * (1.0 + 0.012 * tt), 0.006 + 0.0045 * tt);
     }
     if (hitT < 0.0 && tt < far) hitT = tt;
+    vec3 p = ro + rd * hitT;
+    vec3 q = gQ;
+    float heart = gHeart;
+    float skin = smoothstep(0.25, 0.75, gSkin);
+    float land = gLand;
+    float tree = gReef;
+    vec2 trap = gTrap;
+    float stand = gStand;
+    vec3 n = vec3(0.0);
+    if (hitT > 0.0) n = ntNormal(p, 0.0016 * hitT + 0.004);
+    float ndv = max(dot(n, -rd), 0.0);
+    vec2 xz = p.xz + uCamPos.xz;
 
-    // The night itself is liquid: the sky's bands run down into the land and over the seed.
-    vec4 back = ntLiquid(uv);
-    vec3 sky = ntSky(rd, hitT < 0.0);
+    // The sky is read once: behind, or where the ground is water, in its mirror. What stands before it hides it.
+    vec3 look = rd;
+    bool water = hitT > 0.0 && gGlassy > 0.01;
+    if (water) {
+        vec2 rp = terraWrap(xz) * 2.0;
+        vec2 chop = vec2(terraNoise(rp + t * 0.35), terraNoise(rp.yx - t * 0.3 + 7.0)) - 0.5;
+        look = reflect(rd, normalize(n + 0.20 / (1.0 + 0.10 * hitT) * vec3(chop.x, 0.0, chop.y)));
+        look.y = abs(look.y) + 0.02;
+    }
+    vec3 sky = vec3(0.0);
+    if (water || hitT <= 0.0) sky = ntSky(look, hitT < 0.0);
+    vec3 pool = sky;
+    // The night itself is liquid: the sky's bands run down into the land and over the seed. Read for what is behind,
+    // and once more for what is hit, bent by the form.
+    vec4 back = vec4(0.0);
+    vec4 wet = vec4(0.0);
+    for (int i = 0; i < (hitT > 0.0 ? 2 : 1); i++) {
+        vec4 w = ntLiquid(i < 1 ? uv : uv + (skin > 0.5 ? 0.5 : 0.28) * n.xy * ndv * ndv);
+        if (i < 1) back = w;
+        else wet = w;
+    }
     float clear = smoothstep(0.98, 1.10, acos(clamp(dot(rd, gMoonDir), -1.0, 1.0)) / gMoonR);
     sky += back.rgb * back.a * (0.16 + 0.22 * gInk) * clear;
     vec3 col = sky;
     if (hitT > 0.0) {
-        vec3 p = ro + rd * hitT;
-        vec3 q = gQ;
-        float heart = gHeart;
-        float skin = smoothstep(0.25, 0.75, gSkin);
-        float land = gLand;
-        float tree = gReef;
-        vec2 trap = gTrap;
-        float stand = gStand;
-        vec3 n = ntNormal(p, 0.0016 * hitT + 0.004);
-        float ndv = max(dot(n, -rd), 0.0);
         float fre = pow(1.0 - ndv, 3.0);
         float dif = clamp(0.35 + 0.65 * dot(n, normalize(gMoonDir + vec3(0.0, 0.3, -0.5))), 0.0, 1.0);
         float aa = hitT * 0.0022 / (ndv + 0.2);
 
-        vec4 wet = ntLiquid(uv + (skin > 0.5 ? 0.5 : 0.28) * n.xy * ndv * ndv);
         // Ground: ink hills combed with lines of light that follow the lie of the land, lamps in the folds.
-        vec2 xz = p.xz + uCamPos.xz;
         vec3 gb = mix(ntInk(0.24) * 0.20, ntInk(0.40) * 0.12, clamp(land * 0.6, 0.0, 1.0));
         // The ground is thin: stars show through the hillsides, sliding under the surface as the flight passes.
         vec3 ge = vec3(0.0);
@@ -630,13 +644,7 @@ void main() {
         ge += ntLamps(terraWrap(xz) * 3.0, 0.42 * (1.0 - gGlassy), 0.10 + aa * 2.5) * smoothstep(0.55, 0.30, land) * smoothstep(0.45, 0.7, ntNoise(terraWrap(xz) * 0.5 + 60.0));
         float ringAt = terraShock(length(p.xz - gHub.xz), gKick, 11.0, 0.9);
         ge += (ntInk(0.44) + 0.05) * max(ringAt - 0.15, 0.0) * 0.55;
-        if (gGlassy > 0.01) {
-            vec2 rp = terraWrap(xz) * 2.0;
-            vec2 chop = vec2(terraNoise(rp + t * 0.35), terraNoise(rp.yx - t * 0.3 + 7.0)) - 0.5;
-            vec3 rr = reflect(rd, normalize(n + 0.20 / (1.0 + 0.10 * hitT) * vec3(chop.x, 0.0, chop.y)));
-            rr.y = abs(rr.y) + 0.02;
-            ge += ntSky(rr, false) * gGlassy * (0.22 + 0.7 * fre);
-        }
+        if (water) ge += pool * gGlassy * (0.22 + 0.7 * fre);
 
         gb = mix(gb, wet.rgb * wet.a * 0.55, 0.7);
         ge += wet.rgb * wet.a * (0.06 + 0.16 * gInk) * (1.0 - 0.35 * gGlassy);
@@ -679,7 +687,7 @@ void main() {
         for (int i = 0; i < 6; i++) {
             float sg = i < 3 ? 1.0 : -1.0;
             int k = i < 3 ? i : i - 3;
-            vec3 ax = vec3(gTurn[0][k], gTurn[1][k], gTurn[2][k]) * sg;
+            vec3 ax = vec3(k == 0, k == 1, k == 2) * gTurn * sg;
             float out_ = gSize * (1.1 + 1.0 * gSpike + 2.2 * (1.0 - min(gSnare, 1.0)));
             vec3 A = gHub + ax * out_;
             if (A.y < gTop * 0.5) continue;

@@ -523,6 +523,15 @@ size_t linkPrefixAt(std::string_view text, size_t at) {
 
 bool isBuiltInPreset(std::string_view name) { return name.find(kBuiltInSeparator) != std::string_view::npos; }
 
+std::string presetDisplayName(std::string_view name, std::string_view style) {
+    const size_t at = name.find(kBuiltInSeparator);
+    if (at == std::string_view::npos) return std::string(name);
+    std::string look = trimmed(name.substr(at + kBuiltInSeparator.size()));
+    if (look.empty()) return std::string(name);
+    if (!style.empty()) look.append(" (").append(style).append(")");
+    return look;
+}
+
 bool sameNameCaseless(std::string_view a, std::string_view b) { return foldedKey(a) == foldedKey(b); }
 
 std::string cleanPresetName(std::string_view raw, std::string_view fallback) {

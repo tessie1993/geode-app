@@ -251,28 +251,13 @@ vec3 veLace(vec2 u, float px, float oct) {
     return vec3(cover, hue, 1.0 - smoothstep(-px, px, bead));
 }
 
-/**
- * The palette, drawn once a pixel and then looked up. pal() is a branch over three kinds of palette, and as the
- * compiler pastes in every call, two dozen of them were half of this shader and most of the wait for it. Every kind
- * is one turn long in t * gInkPace + uColorShift, so one turn in VE_INKS steps is all of it.
- */
-#define VE_INKS 32
-vec3 gInks[VE_INKS];
-float gInkPace;
-
-void veMixInks() {
-    gInkPace = uHueRange * (uPalLutMix > 0.001 || uPalStopCount > 0.5 ? 1.0 : uPalRange);
-    float slow = abs(gInkPace) < 1e-4 ? 1e-4 : gInkPace;
-    for (int i = 0; i < VE_INKS; i++) {
-        gInks[i] = clamp(pal((float(i) / float(VE_INKS) - uColorShift) / slow), 0.0, 1.0);
-    }
-}
-
 vec3 veInk(float t) {
-    float u = fract((t + gKey) * gInkPace + uColorShift) * float(VE_INKS);
-    int i = int(u) & (VE_INKS - 1);
-    return mix(gInks[i], gInks[(i + 1) & (VE_INKS - 1)], fract(u));
+    return clamp(pal(t + gKey), 0.0, 1.0);
 }
+
+/** The inks at the hues that never change, mixed once a pixel in one loop: every veInk() is a copy of the palette, and many of them make the first draw slow. */
+const float HUES[9] = float[9](0.02, 0.05, 0.10, 0.12, 0.24, 0.30, 0.40, 0.45, 0.46);
+vec3 gInks[9];
 
 /** What it is full of: the fold of the lace in space, a few steps behind the cloth. */
 vec3 veInside(vec3 ro, vec3 rd) {
@@ -296,7 +281,7 @@ vec3 veInside(vec3 ro, vec3 rd) {
         a = a * a * a * 0.0011;
         float fade = 1.0 - float(j) / 9.0;
         acc += (veInk(0.52 - 0.085 * float(j) + 0.10 * was) * a + 0.02 * a * a) * fade;
-        acc += mix(vec3(1.0, 0.72, 0.38), veInk(0.02), 0.3) * 0.034 * (1.0 + 1.8 * gKick) / (0.10 + lampD * lampD) * fade;
+        acc += mix(vec3(1.0, 0.72, 0.38), gInks[0], 0.3) * 0.034 * (1.0 + 1.8 * gKick) / (0.10 + lampD * lampD) * fade;
     }
     return acc * 0.70;
 }
@@ -331,9 +316,9 @@ vec3 veSky(vec2 q) {
     float thin = clamp(fwidth(marb) * 8.0, 0.002, 0.5);
     vec3 col = veInk(marb + 0.36) * (0.05 + 0.13 * smoothstep(0.10, 0.45, vein));
     col += veInk(marb + 0.60) * 0.50 * (1.0 - smoothstep(0.02, 0.04 + 1.2 * thin, vein)) * smoothstep(0.35, 0.10, thin);
-    col += veInk(0.45) * (0.10 + 0.9 * where) * pow(r1, 7.0) * 0.95;
-    col += veInk(0.05) * (0.10 + 0.9 * where) * pow(r2, 6.0) * 0.75;
-    col += veInk(0.24) * 0.20 * n1 * n1;
+    col += gInks[7] * (0.10 + 0.9 * where) * pow(r1, 7.0) * 0.95;
+    col += gInks[1] * (0.10 + 0.9 * where) * pow(r2, 6.0) * 0.75;
+    col += gInks[4] * 0.20 * n1 * n1;
     col += nebStars(q, 9.0, 2, vec2(0.0), 0.8, 0.30, 0.5, gT) * (1.0 - 0.6 * where);
     // The moon.
     float wax = 1.0 - exp(-0.28 * gClimb) + gOpen;
@@ -373,13 +358,13 @@ vec3 veSilk(vec3 n, vec3 v, float fold, float film, float back) {
     vec3 one = mix(mix(vec3(1.0, 0.93, 0.90), veInk(film - 0.06), 0.25 + 0.60 * gDye), veInk(0.20 + film) * 0.16, gNight);
     vec3 two = mix(mix(vec3(0.78, 0.76, 1.0), veInk(0.24 + film), 0.40 + 0.50 * gDye), veInk(0.40 + film) * 0.34, gNight);
     vec3 c = mix(two, one, smoothstep(0.25, 0.85, nv)) * (0.10 + 0.80 * dif);
-    c += two * veInk(0.40) * 0.40 * low;
+    c += two * gInks[6] * 0.40 * low;
     float sheen = pow(1.0 - nv, 3.0);
-    c += mix(veInk(0.46), veInk(0.10), 0.5 + 0.5 * n.x) * sheen * (0.55 + 0.55 * gNight);
+    c += mix(gInks[8], gInks[2], 0.5 + 0.5 * n.x) * sheen * (0.55 + 0.55 * gNight);
     vec3 hv = normalize(L + v);
     c += (0.12 + 0.30 * gNight) * pow(max(dot(n, hv), 0.0), 26.0);
     c *= 0.35 + 0.65 * smoothstep(0.05, 0.75, fold);
-    c += back * one * veInk(0.05) * 0.5;
+    c += back * one * gInks[1] * 0.5;
     return c;
 }
 
@@ -448,8 +433,7 @@ vec2 veCurtain(vec2 uv, float px, inout VeWork lace) {
  * right in mid bar moves nothing.
  */
 float veClimb() {
-    if (abs(SND_SECTION_STATE - 2.0) > 0.5) return 0.0;
-    return SND_SECTION_BARS + smoothstep(0.0, 0.34, SND_BAR_PHASE);
+    return SND_CLIMB;
 }
 
 /** The eye, carried round the subject: turned by yaw, raised by pitch, drawn in by k, its gaze lifted to `at`. */
@@ -475,31 +459,24 @@ void main() {
     NebSong m = nebSong();
     float en = nebEnergy();
     gT = nebTime();
-    veMixInks();
     float x = SND_SECTION_BARS + SND_BAR_PHASE;
     float st = floor(SND_SECTION_STATE + 0.5);
     gClimb = veClimb();
     // Before the build is called there is only a tightening; then every bar adds to it.
-    gTaut = gClimb > 0.0 || st == 2.0 ? 0.25 + 0.75 * (1.0 - exp(-0.42 * gClimb)) : 0.27 * m.build * m.build * (3.0 - 2.0 * m.build) * step(st, 1.5);
-    float held = 0.0;
-    gOpen = 0.0;
-    if (st == 3.0) {
-        gTaut = 0.9 * (1.0 - smoothstep(0.0, 0.25, x));
-        held = 1.0 - smoothstep(0.0, 0.6, x);
-        gOpen = smoothstep(0.0, 0.8, x) * (1.0 - 0.55 * smoothstep(6.0, 14.0, x));
-    } else if (st > 3.5) {
-        gOpen = 0.45 * (1.0 - smoothstep(0.0, 1.0, x));
-    }
+    float called = 0.25 * SND_IN_BUILD + 0.75 * (1.0 - exp(-0.42 * gClimb));
+    gTaut = max(called, 0.27 * m.build * m.build * (3.0 - 2.0 * m.build) * step(st, 1.5));
+    gOpen = SND_IN_DROP;
     gBass = clamp(1.3 * sndSpectrum(0.16), 0.0, 1.3) * en;
     float high = clamp(sndShaped(SND_HIGH), 0.0, 1.3);
     gMidAmt = clamp(sndShaped(SND_MIDDLE), 0.0, 1.3);
     gKick = m.kick * en * 2.0 * in0.pulse;
     gBeat = fract(m.beats) * 5.0 - 0.3;
     gKey = nebKeyShift(0.08) + 0.22 * (m.sect - 0.13);
+    for (int i = min(int(uSpawn), 0); i < 9; i++) gInks[i] = veInk(HUES[i]);
     gNight = smoothstep(0.0, 1.0, in0.tone * 1.0 - 0.08 + 0.10 * gOpen);
     float chaos = nebChaos();
-    gWring = 0.9 * (1.0 - exp(-0.16 * gClimb)) + 0.50 * held;
-    gFire = 0.95 * gClimb + 4.75 * held;
+    gWring = 0.9 * (1.0 - exp(-0.16 * gClimb));
+    gFire = 0.95 * gClimb;
     gFloor = -1.55 - 0.45 * gTaut - 0.45 * gOpen;
     gWind = 0.05 + 0.7 * in0.flow + 2.6 * in0.flow * in0.flow * in0.flow + 1.2 * chaos + 0.5 * gOpen;
     gBlow = (1.35 * in0.flow * in0.flow * in0.flow + 0.5 * chaos) * (1.0 - 0.6 * gTaut) + 0.10 * gOpen;
@@ -510,7 +487,7 @@ void main() {
     gLaceAmt = clamp(1.6 * in0.texture * (0.75 + 0.35 * gMidAmt) * (1.0 - 0.25 * gTaut) + 0.7 * gOpen * in0.texture, 0.0, 1.5);
 
     // ---- the shape ----
-    float go = 0.080 * gT + 0.035 * SND_NOTE_TIME + 0.29 * gClimb + 1.45 * held;
+    float go = 0.080 * gT + 0.035 * SND_NOTE_TIME + 0.29 * gClimb;
     gWho = 0.5 + 0.5 * cos(NEB_TAU * (go - vec3(0.0, 0.36, 0.68)));
     gWho = gWho * gWho * gWho * gWho * gWho + 1e-3;
     // Set free, it is the star, unfolded.
@@ -522,7 +499,7 @@ void main() {
     gGen = clamp(4.2 * in0.build * (0.88 + 0.12 * sin(0.31 * gT)) - 0.2 + 1.7 * gOpen * in0.build + 0.22 * gClimb * step(0.02, in0.build), 0.0, 3.4) + 0.8 * clamp(uFractal, 0.0, 1.0);
     // It is held with a point to the eye, so that it is a star of six and never stands upright, and it rolls
     // like a wheel, rocking; the snare knocks it on by a tooth, to one side and then the other.
-    float a1 = 0.27 * gT + 0.45 * gClimb + 2.25 * held + 0.25 * m.snare * en * (mod(floor(m.beats * 0.5), 2.0) < 0.5 ? 1.0 : -1.0);
+    float a1 = 0.27 * gT + 0.45 * gClimb + 0.25 * m.snare * en * (mod(floor(m.beats * 0.5), 2.0) < 0.5 ? 1.0 : -1.0);
     float a2 = 0.40 * sin(0.33 * gT);
     float a3 = 0.45 * sin(0.21 * gT + 1.0);
     gTurn = VE_POINT
@@ -540,10 +517,10 @@ void main() {
     // The eye walks to and fro before it, near and far, up and down. In a build it closes in, a step a bar,
     // from one side and then the other; the drop throws it back and low, to look up at the sails.
     float step_ = gTaut * (1.0 - gOpen);
-    gYaw = 0.70 * sin(0.55 * gT + 0.6) * (1.0 - 0.7 * gTaut) + 0.40 * gTaut * sin(1.55 * gClimb + 1.467 * held) + 0.10 * gOpen * sin(0.4 * gT);
+    gYaw = 0.70 * sin(0.55 * gT + 0.6) * (1.0 - 0.7 * gTaut) + 0.40 * gTaut * sin(1.55 * gClimb) + 0.10 * gOpen * sin(0.4 * gT);
     float pitch = 0.10 + 0.13 * sin(0.37 * gT) - 0.20 * step_ - 0.20 * gOpen;
     float dolly = 1.0 + 0.24 * sin(0.60 * gT + 2.2) * (1.0 - gTaut) - 0.27 * step_ + 0.06 * gOpen;
-    float roll = 0.05 * sin(0.29 * gT) + 0.10 * step_ * sin(1.55 * gClimb + 1.0 + 1.467 * held);
+    float roll = 0.05 * sin(0.29 * gT) + 0.10 * step_ * sin(1.55 * gClimb + 1.0);
     vec3 look = vec3(0.0, 0.10 + 0.50 * max(in0.space - 0.5, 0.0) + 0.38 * step_ + 0.50 * gOpen, 0.0);
     veCarry(ro, rd, gYaw, pitch, dolly, roll, look);
     ro.y = max(ro.y, gFloor + 0.9);
@@ -670,9 +647,9 @@ void main() {
             body = mix(body, thread, lace.x * smoothstep(0.02, 0.25, gLaceAmt * where) * (0.85 - 0.60 * lie));
             body += lace.z * open * (0.10 + 0.45 * high + 2.0 * m.hat * step(0.5, nebHash(floor(u * 2.0) + floor(m.beats * 4.0)))) * vec3(1.0, 0.95, 0.85);
             float wave = gKick * exp(-pow((along - gBeat) * 1.3, 2.0));
-            body += veInk(0.02) * 0.16 * wave * fold;
+            body += gInks[0] * 0.16 * wave * fold;
             float ember = exp(-burn * burn * 160.0) * step(0.001, gFire) * min(2.0 * gLaceAmt, 1.0);
-            body = mix(body, mix(vec3(1.0, 0.72, 0.30), veInk(0.05), smoothstep(0.04, -0.10, burn)) * 0.95, 0.9 * ember);
+            body = mix(body, mix(vec3(1.0, 0.72, 0.30), gInks[1], smoothstep(0.04, -0.10, burn)) * 0.95, 0.9 * ember);
             body += veInk(0.10 + 0.3 * n.y) * 0.9 * lie * pow(1.0 - max(dot(n, -rd), 0.0), 3.0);
             body = mix(body, mix(vec3(1.0, 0.82, 0.45), veInk(0.06 + 0.25 * p.y), 0.45), 0.9 * lie * smoothstep(0.12, 0.34, edge));
             // Three seams go round it, and each is the spectrum, low notes in front and high behind.
@@ -693,9 +670,9 @@ void main() {
         col = mix(col, body, hit * (1.0 - smoothstep(7.0, 15.0, t)));
     }
     float thread = max(work[2].is.x * step(0.001, drape.y), drape.x);
-    vec3 black = veInk(0.30) * 0.05;
+    vec3 black = gInks[5] * 0.05;
     col = mix(col, col * 0.30 + black, drape.y);
-    col = mix(col, black + veInk(0.12) * 0.22 * (0.4 + 0.6 * gKick), thread);
+    col = mix(col, black + gInks[3] * 0.22 * (0.4 + 0.6 * gKick), thread);
     col *= 1.0 - 0.22 * smoothstep(0.8, 2.1, length(uv));
     fragColor = vec4(grade(col), 1.0);
 }

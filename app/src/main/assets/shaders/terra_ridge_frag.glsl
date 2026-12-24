@@ -612,16 +612,15 @@ void main() {
     // Where the world is between hollow, flat and planet.
     float state = floor(SND_SECTION_STATE + 0.5);
     float bars = SND_SECTION_BARS + SND_BAR_PHASE;
-    float b = gSong.build;
+    float b = gSong.build * (1.0 - SND_IN_DROP);
     b = b * b * (3.0 - 2.0 * b);
     // The build climbs by its bars, SND_BUILD_UP being full within the first: the plain bends as it is
     // announced; bars 1 to 3 close it overhead; the growths branch once more in bar 2; the Seed swells from
     // bar 3; everything starts to run in bar 4; and after that the last three breathe, four bars to a breath.
-    float climb = state == 2.0 ? bars : 0.0;
+    float climb = SND_CLIMB;
     float breath = 0.5 - 0.5 * cos(TERRA_TAU * 0.25 * max(climb - 2.0, 0.0));
     float curl = 0.30 * b + (1.0 - 0.30 * b) * smoothstep(0.0, 3.2, climb);
     // On the drop's own frame the hollow is still there, and turns out over its first bar.
-    if (state == 3.0) curl = 1.0 - smoothstep(0.1, 0.7, bars);
     gCurl = clamp(curl + max(-kCurl, 0.0) - max(kCurl, 0.0) * curl, 0.0, 1.0);
     gWake = clamp(max(gSong.drop * (1.0 + min(kWake, 0.0)), max(1.3 * kWake - 0.1, 0.0)), 0.0, 1.0);
     gShut = gCurl * (1.0 - gWake);

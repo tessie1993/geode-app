@@ -12,11 +12,12 @@ import kotlinx.coroutines.launch
 /**
  * Where the user left Visuals › Customize: the tab on screen and the groups they opened.
  *
- * The owner's rule (2026-11-12): every group starts collapsed and one the user opens stays open,
- * across leaving the page and across restarts, so this is kept in prefs, not in saved instance
- * state. A group is named by its path, `CATEGORY/section` (the native map's ids, which outlive a
- * reordered panel); a path the map no longer has is simply never drawn. Nothing here decides what a
- * group holds: that is core/viz/CustomizeMap.
+ * The owner's rule (2026-11-12): a group starts folded and one the user opens stays open, across
+ * leaving the page and across restarts, so this is kept in prefs, not in saved instance state. A
+ * group is named by its path, `CATEGORY/section` (the native map's ids, which outlive a reordered
+ * panel); a path the map no longer has is simply never drawn, and a Basics path changes nothing:
+ * a tab's Basics are always open. Nothing here decides what a group holds: that is
+ * core/viz/panel/CustomizeMap.
  */
 data class CustomizeGroups(
     /** The open groups, as `CATEGORY/section` paths. */

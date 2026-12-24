@@ -1,6 +1,6 @@
 // The artwork palette (viz/colour/ArtPalette), pinned to the Kotlin `dev.geode.analysis.ArtPalette` it replaces: the
 // expected values below are that code's results worked by hand for each cover, so the port reads a cover as the
-// app did. Its two readers: Customize › Look's "Take the colours from the artwork" (base hue and span on the
+// app did. Its two readers: Customize › Colour's "Take the colours from the artwork" (base hue and span on the
 // palette slot, the confidence in its note) and the widget's glow (base hue and span).
 #include <cmath>
 #include <cstdint>

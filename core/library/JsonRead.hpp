@@ -1,5 +1,6 @@
 #pragma once
 // Private to core/library: org.json's opt* reads of a parsed object, as the stores' JSONObject code made them.
+#include <cstddef>
 #include <optional>
 #include <string>
 
@@ -7,16 +8,22 @@
 
 namespace geode::library::jsonread {
 
+// The most values one of the stores' files may hold. A restored backup puts any text there, and a value takes far more
+// memory than the two bytes that can spell it. A track is 11 values, so this is over 130,000 of them; past it the file
+// fails to parse, as damaged text does. The shell caps the text's size (StoreFile.kt).
+inline constexpr size_t kMaxStoreValues = 1'500'000;
+inline constexpr json::Limits kStoreLimits{.maxValues = kMaxStoreValues};
+
 // JSONObject(text): the first value, whatever follows ignored, and it must be an object.
 inline std::optional<json::Value> objectOf(const std::string& text) {
-    std::optional<json::Value> v = json::parseLeading(text);
+    std::optional<json::Value> v = json::parseLeading(text, kStoreLimits);
     if (!v || v->kind() != json::Value::Kind::Object) return std::nullopt;
     return v;
 }
 
 // JSONArray(text), likewise.
 inline std::optional<json::Value> arrayOf(const std::string& text) {
-    std::optional<json::Value> v = json::parseLeading(text);
+    std::optional<json::Value> v = json::parseLeading(text, kStoreLimits);
     if (!v || v->kind() != json::Value::Kind::Array) return std::nullopt;
     return v;
 }

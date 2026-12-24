@@ -173,7 +173,7 @@ LiveServer::LiveServer(std::string boundDotted, uint32_t bound, int prefix, Live
           char path[GEODE_LINK_TOKEN_CHARS + 3];
           return geode_link_pair_try(peer, std::string(typed).c_str(), now, http_.token().c_str(), path,
                                      static_cast<int>(sizeof path));
-      }),
+      }, randomToken()),
       link_(std::move(link)) {}
 
 LiveServer::~LiveServer() { stop(); }
@@ -181,7 +181,7 @@ LiveServer::~LiveServer() { stop(); }
 int LiveServer::start() {
     std::lock_guard<std::mutex> life(life_);
     if (started_) return port_.load();
-    if (stopping_.load() || bound_ == 0 || http_.token().empty()) return 0;
+    if (stopping_.load() || bound_ == 0 || http_.token().empty() || http_.tvToken().empty()) return 0;
     if (::pipe(wake_) != 0) {
         wake_[0] = wake_[1] = -1;
         return 0;
@@ -261,7 +261,7 @@ void LiveServer::admit(uint32_t tv, int wants) {
     // Before this only who may connect next changed: a browser already on the feed or on WebRTC played on after
     // "Show on a computer" was switched off.
     const bool link = (wants & share::kWantLink) != 0;
-    http_.setLink(link);
+    http_.setLink(link, link ? std::string() : randomToken());
     if (link_) link_(link);
     // A code to type exists only while a browser link is wanted; a stopped server opens none (lock_: not
     // while halt() closes it).
@@ -370,7 +370,7 @@ void LiveServer::serve(const Accepted& client) {
     // A browser let in while the link was shared and not yet served when it ended is closed unread.
     const bool revoked = client.peer == share::kBrowser && (wants_.load() & share::kWantLink) == 0;
     // Only a file the TV itself got counts: the shell asks by it whether the TV still plays.
-    const bool served = !revoked && http_.serve(connection, client.deadlineMs, client.address);
+    const bool served = !revoked && http_.serve(connection, client.deadlineMs, client.address, client.peer == share::kReceiver);
     if (served && client.peer == share::kReceiver) lastReceiverFetch_.store(nowMs());
     ::close(client.fd);
     perAddress_.release(client.address);
@@ -383,9 +383,9 @@ std::string LiveServer::pageUrl() const {
 }
 
 std::string LiveServer::playlistUrl() const {
-    std::string url = pageUrl();
-    if (!url.empty()) url.append(share::kPlaylistName);
-    return url;
+    const int port = port_.load();
+    if (port == 0) return {};
+    return "http://" + boundDotted_ + ":" + std::to_string(port) + "/" + http_.tvToken() + "/" + std::string(share::kPlaylistName);
 }
 
 std::string LiveServer::shareUrl() const {

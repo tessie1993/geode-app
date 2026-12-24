@@ -3,12 +3,13 @@ package dev.geode.store
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dev.geode.journey.awaitEmptyPlayer
+import dev.geode.journey.awaitNode
 import dev.geode.journey.tap
 import dev.geode.ui.GeodeGameActivity
 import org.junit.After
@@ -57,16 +58,16 @@ class StoreShotsTest {
 
     /** Styles: every family's pictures under the running visual. */
     @Test
-    @StoreShot(index = 2, name = "styles", styleId = NEBULA)
+    @StoreShot(index = 2, name = "styles")
     fun styles() = visualsPage(STYLES)
 
     @Test
-    @StoreShot(index = 3, name = "visual-nebula", styleId = NEBULA)
-    fun visualNebula() = visualAlone()
+    @StoreShot(index = 3, name = "visual-glass-orb", styleId = GLASS_ORB)
+    fun visualGlassOrb() = visualAlone()
 
     /** Customize: the categories a look is shaped with. */
     @Test
-    @StoreShot(index = 4, name = "customize", styleId = TERRAIN)
+    @StoreShot(index = 4, name = "customize", styleId = ARBOR)
     fun customize() = visualsPage(CUSTOMIZE)
 
     @Test
@@ -75,17 +76,19 @@ class StoreShotsTest {
 
     /** The music player, a track playing. */
     @Test
-    @StoreShot(index = 6, name = "player")
+    @StoreShot(index = 6, name = "player", director = true)
     fun player() {
         compose.awaitEmptyPlayer()
         stage.playGroove()
+        // The page follows the player a moment later, and on the 10-inch screen later than the warm-up.
+        compose.awaitNode(hasText(DemoGroove.TITLE), PAGE_FOLLOWS_MS)
         stage.warmUp()
         stage.shot()
     }
 
     /** Studio › Render: the song playing as the source of a video. */
     @Test
-    @StoreShot(index = 7, name = "studio-render")
+    @StoreShot(index = 7, name = "studio-render", styleId = CHRYSANTHEMUM)
     fun studioRender() {
         compose.awaitEmptyPlayer()
         stage.playGroove()
@@ -96,9 +99,9 @@ class StoreShotsTest {
         stage.shot()
     }
 
-    /** Presets: the saved and bundled looks. */
+    /** Presets: the saved and bundled looks. On the first style, the one free style that has bundled presets. */
     @Test
-    @StoreShot(index = 8, name = "presets", styleId = BULB)
+    @StoreShot(index = 8, name = "presets")
     fun presets() = visualsPage(PRESETS)
 
     private fun visualAlone() {
@@ -115,9 +118,21 @@ class StoreShotsTest {
         compose.awaitEmptyPlayer()
         stage.playGroove()
         stage.openVisuals()
-        compose.tap(tab)
+        // Looks opens on Styles; a tap there only adds waiting while the software renderer is busy.
+        if (tab != STYLES) openTab(tab)
         stage.warmUp()
         stage.shot()
+    }
+
+    /** A tap while the busy emulator still lays Looks out can miss, and the picture then shows Styles: tap until the tab is on. */
+    private fun openTab(tab: String) {
+        val on = hasText(tab) and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true)
+        repeat(TAB_TAPS - 1) {
+            compose.tap(tab)
+            if (runCatching { compose.awaitNode(on, TAB_OPENS_MS) }.isSuccess) return
+        }
+        compose.tap(tab)
+        compose.awaitNode(on)
     }
 
     private companion object {
@@ -128,10 +143,14 @@ class StoreShotsTest {
         const val RENDER = "Render"
 
         // Family openers, the free style of each family (core/viz/Catalogue, pro/FreeTier).
-        const val NEBULA = "nebula_dust"
         const val TERRAIN = "terra_ridge"
-        const val BULB = "bulb_classic"
+        const val GLASS_ORB = "glass_orb"
+        const val ARBOR = "arbor_grove"
+        const val CHRYSANTHEMUM = "chrys_bloom"
 
         const val PAGE_SETTLE_MS = 2_000L
+        const val PAGE_FOLLOWS_MS = 90_000L
+        const val TAB_OPENS_MS = 8_000L
+        const val TAB_TAPS = 3
     }
 }

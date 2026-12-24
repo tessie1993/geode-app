@@ -1,4 +1,5 @@
 #version 300 es
+#define VIEW_OWNS_SHAPE
 precision highp float;
 precision highp sampler2D;
 
@@ -13,313 +14,346 @@ out vec4 fragColor;
 //#include lib_sdf3
 //#include lib_arbor
 
-// Arbor Frost: one great snow crystal hanging in the air in front of you, a
-// real slab of ice now, growing its dendrites out of a hexagonal plate, while
-// smaller flakes fall through the dark behind it. Raymarched, seen with
-// camAround: the rig's look and dolly turn you about the crystal, which sways
-// gently on its own and turns slowly about its axis, so its faceted faces
-// catch the light.
+// Arbor Frost: a mountain of ice in endless terraces, the edge of each one line, folded and folded again.
 //
-// The crystal is still the 2D dendrite (arborDendrite2, the three-way fork of
-// straight on plus a mirrored pair of side arms, folded into the twelve mirror
-// wedges of a hexagon, D6), now EXTRUDED into a thin slab whose faces rise to
-// a ridge along every limb's spine, the way a real dendrite is thickest down
-// its middle. So each arm is a low prism with two sloped facets, and the
-// central plate a shallow hexagonal pyramid. Ice is shaded with a fresnel rim,
-// a fake refraction whose three channels read the palette at staggered
-// offsets (dispersion), a specular glint per facet and a bright spine.
+// Fractal family: the Cesaro curve, of which Koch's snowflake is one. Each terrace is a hexagon, and each of its sides a
+// line bent up in the middle by some angle, every part of it bent so again, six times over. The angle glides, a wave of
+// it running from the peak outward: from a plain hexagon through the snowflake to a shut crystal, and back through the
+// hexagon to a star cut inward. Each terrace is larger than the one above it by the same factor, so new ones can be born
+// at the peak and pushed outward for ever.
 //
-// The falling flakes behind are drawn, not marched: the ray meets three
-// cylinders about the crystal's vertical axis (radius 7, 10 and 15, the eye
-// always inside the first), and each cylinder is tiled with flake sprites
-// that fall down it and turn. The eye is inside every cylinder, so the ray
-// hits each exactly once, and they give real parallax when the rig turns.
-//
-// The crystal sits at the origin, so the rig's 8192 travel wrap never meets
-// it; camAround's spin is zero (the sway is the crystal's own), so nothing
-// depends on uCamTravel.
+// The same line runs along a net of triangles in the sky, and grows as frost over the window in front of it all.
 //
 // ---- audio ------------------------------------------------------------------
 //
-// Treble is GROWTH. SND_TREBLE_PRESENCE (slew-limited: the air end of the
-// spectrum, without a frame of jitter) sets how many levels of the dendrite
-// exist, fractionally, so a bright passage grows the crystal out to its fine
-// feathered tips and a dull one melts it back to a plate with stubs. Each
-// section (SND_CUT_COUNT) picks a new crystal HABIT, side-arm angle and the
-// two length ratios, hashed from the count and morphed in over the section
-// envelope so it never snaps. Kick (SND_KICK_ENV) pulses the central plate's
-// size, which pushes the arms out with it. Brightness follows SND_INTENSITY
-// only.
+//   bass         its clock is the birth of terraces; its swing opens the corners
+//   kick         a step runs outward from the peak and lifts the terraces as it passes, with a ring of light
+//   snare        bends every other terrace out and the rest in, and the lines of the sky
+//   chroma       each terrace is one of the twelve notes and lights when it sounds; the net's cells the same
+//   mids         turn the terraces against each other
+//   hats         light the edges; treble the haze over them
+//   build        the mountain draws itself up and winds, bar by bar, and frost closes in over the window
+//   drop         the mountain falls through itself: a pit of the same terraces, seen from its rim, the window clear
+//   section      colours
 //
-// ---- macros -----------------------------------------------------------------
+// ---- controls ---------------------------------------------------------------
 //
-// Speed: uTime turns and sways the crystal, drifts the flakes and the
-// sparkle. Complexity: uMorph adds a level of growth (arbLevels) and the
-// background flakes' detail. Chaos: uTurbulence and uWarp etch a fine
-// irregular warp into the crystal's edges. Twist (uTwist) winds the arms into
-// a pinwheel, more at the rim. Colour: ice, glow and sky from
-// pal(). Energy: uIntensity scales the treble growth and the kick pulse.
-// Space: camAround, the rig's look and dolly. Knobs (lib_arbor's roles, offsets
-// from 0.5 so off is the tuned look): k0 PULSE the emission, k1 TEXTURE the
-// dendrite's girth, k2 FLOW added to the Chaos bend, k3 TONE the palette
-// position, k4 BUILD the glow round the limbs, k5 SPACE the reach through the
-// sky's haze. The mids open the side arms' angle a little (arbMidBow), which
-// moves no tip past CF_BOUND.
+//   PULSE Shock wave, TEXTURE Folds, FLOW Wind-up, TONE Colours, BUILD Star to flake, SPACE Distance
 //
-// ---- why the estimate is safe ----------------------------------------------
+// Morph folds the line further, Warp opens its corners, Turbulence makes neighbours differ, Twist winds the terraces.
+// Spawn, Fractal, the layers and Life are lib_arbor_field's. Detail is the length of the walk.
 //
-// The 2D fold is reflections, rotations and uniform scales, so arborDendrite2
-// is a lower bound (lib_arbor's header), and the hex fold is a reflection.
-// Chaos's sine warp of the plane has a slope of at most 0.012 * 47 per unit
-// chaos, so the 2D distance is divided by 1 + 0.6 * chaos. The ridge plane
-// |z| - th - RIDGE * min(-d2, cap) has gradient length at most sqrt(1 +
-// RIDGE^2) and is divided by it; the max of two 1-Lipschitz fields is one.
-// The crystal's rotation is rigid. Past the bounding sphere (radius CF_BOUND,
-// above the largest habit plus the kick and chaos) the march never starts, and
-// the steps are 0.75 of the estimate to hide the fold's rare overshoot.
+// Cost: at most 72 steps, each at most four readings of six folds. No noise. Written from scratch.
 
-#define CF_MAX_STEPS 88
-#define CF_ARMS 6.0
-#define CF_LEN 0.12
-/** World units per crystal (2D) unit. */
-#define CF_SCALE 2.4
-/** Bounding sphere radius, world: the largest habit reaches 0.66 crystal units. */
-#define CF_BOUND 1.72
-/** Slab half-thickness at a limb's edge, world. */
-#define CF_TH 0.018
-/** Ridge slope: extra half-thickness per unit of depth inside the outline. */
-#define CF_RIDGE 0.38
-/** Depth past which the ridge stops rising (the plate's pyramid is capped). */
-#define CF_RIDGE_CAP 0.16
-#define CF_EYE 5.0
+#define FR_TAU 6.2831853
+#define FR_STEPS 72
+#define FR_FAR 30.0
+#define FR_INKS 12
+#define FR_FOLDS 6
+/** Terraces kept ready, and how much each is larger than the last. */
+#define FR_RINGS 22
+#define FR_GROW 1.42
 
-vec3 gHab;
-float gGrow;
-float gPlateR;
-float gChaos;
-/** k1 TEXTURE on the dendrite's girth. */
-float gGirth;
-float gT;
-mat2 gYaw;
-mat2 gPitch;
-mat2 gRoll;
-/** Twist's spiral of the arms, radians per crystal unit out (0 at rest). */
-float gTwistK;
+vec3 gInk[FR_INKS];
+/** Each terrace: how far out its sides stand, how high it is, its own turn, the logarithm of its size. */
+vec4 gRing[FR_RINGS];
+/** And its corner: the cosine and sine of half what it is bent, the size of one part of the line, in or out. */
+vec4 gBend[FR_RINGS];
+/** The same for the last, half grown fold. */
+vec4 gLast[FR_RINGS];
+/** The corner of the lines in the sky and on the window, which is never quite straight. */
+vec4 gFar;
+vec4 gFarLast;
+float gFirst;     // which terrace the first one kept is
+float gSpan;      // the logarithm of the growth
+float gShift;
+float gTall;
+float gPit;       // -1 a mountain .. 1 a pit
+float gFolds;
+float gHue;
+float gSwirl;     // how far every edge is swept round as it runs outward
+float gStretch;
+float gClock;
+vec2 gWave;
 
-vec3 habit(float s) {
-    float h = hash11(s * 3.7 + 1.0);
-    float h2 = hash11(s * 5.1 + 2.0);
-    return vec3(mix(0.85, 1.25, h), mix(0.72, 0.80, h2), mix(0.38, 0.60, fract(h * 7.0 + h2)));
+vec3 ink(float t) {
+    // Fixed reads and weights, no computed index: that is much quicker to compile.
+    float x = fract(t) * 12.0;
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x - k), 0.0), b = max(1.0 - abs(x - 4.0 - k), 0.0), c = max(1.0 - abs(x - 8.0 - k), 0.0);
+    a.x += max(x - 11.0, 0.0);
+    return mat4x3(gInk[0], gInk[1], gInk[2], gInk[3]) * a + mat4x3(gInk[4], gInk[5], gInk[6], gInk[7]) * b + mat4x3(gInk[8], gInk[9], gInk[10], gInk[11]) * c;
 }
 
-/** Fold the plane into one mirror wedge of the hexagon, arm along +x. */
-vec2 hexFold(vec2 p) {
-    float w = ARB_TAU / CF_ARMS;
-    float a = atan(p.y, p.x);
-    a = abs(mod(a + 0.5 * w, w) - 0.5 * w);
-    return length(p) * vec2(cos(a), sin(a));
-}
-
-/** The crystal's outline in its own plane, crystal units: the dendrite's hit, d the outline's distance, mat.x plate minus arm. */
-ArborHit crystal2(vec2 p) {
-    p += gChaos * 0.012 * vec2(sin(p.y * 47.0 + gT), cos(p.x * 43.0 - gT * 0.7));
-    float r = length(p);
-    p = rot2(gTwistK * r) * p;
-    vec2 q = hexFold(p);
-    float plate = q.x - gPlateR;
-    ArborHit arm = arborDendrite2(vec2(q.y, q.x - gPlateR * 0.6), gHab.x, gHab.y, gHab.z, CF_LEN, 0.10 * gGirth, gGrow);
-    arm.mat.x = plate - arm.d;
-    arm.d = min(plate, arm.d) / ((1.0 + 0.6 * gChaos) * (1.0 + abs(gTwistK) * r));
-    return arm;
-}
-
-/** World point into the crystal's frame: the sway, then the slow turn about its axis. */
-vec3 toCrystal(vec3 p) {
-    p.xz = gYaw * p.xz;
-    p.yz = gPitch * p.yz;
-    p.xy = gRoll * p.xy;
-    return p;
-}
+mat2 turn(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 
 /**
- * The world: the crystal, a ridged slab cut to its outline. mat.x is plate minus arm, mat.yz the
- * crystal-plane point and mat.w its 2D distance (crystal units).
+ * Cesaro's line from (-1/2, 0) to (1/2, 0): a straight line bent up in its middle by any angle, each of its four parts
+ * bent so again. x: how far from it, less than 0 below it; y: how far along one of its parts; z: how deep the corners go.
  */
+vec3 cesaro(vec2 p, vec4 bend, vec4 last) {
+    float s = 1.0;
+    p.y *= bend.w;
+    float deep = 0.0;
+    for (int i = 0; i < FR_FOLDS; i++) {
+        float on = min(gFolds - float(i), 1.0);
+        if (on <= 0.0) break;
+        vec3 b = on < 1.0 ? last.xyz : bend.xyz;
+        float r = b.z;
+        // Either half is the other's mirror image, and so are the two parts that meet in a corner.
+        p.x = 0.5 - abs(p.x);
+        vec2 q = p - vec2(r, 0.0);
+        float over = dot(q, b.xy);
+        if (over > 0.0) { q -= 2.0 * over * b.xy; deep += on; }
+        q = vec2(q.x + 0.5 * r, q.y) / r;
+        s *= r;
+        p = q;
+    }
+    float d = length(vec2(max(abs(p.x) - 0.5, 0.0), p.y));
+    return vec3((p.y * bend.w < 0.0 ? -d : d) * s, p.x, deep);
+}
+
+/** Terrace i's outline at p, whose distance from the axis has the logarithm far: how far outside it. */
+vec3 outline(vec2 p, int i, float far) {
+    vec4 g = gRing[i];
+    p = turn(g.z + gSwirl * clamp(far - g.w, -1.2, 1.2)) * p;
+    // Into one of its six sides, its middle straight up.
+    p = abs(p);
+    vec2 m = vec2(0.8660254, -0.5);
+    p -= 2.0 * max(dot(p, m), 0.0) * m;
+    p.x = abs(p.x);
+    float side = 1.1547005 * g.x;
+    vec3 c = cesaro(vec2(p.x, p.y - g.x) / side, gBend[i], gLast[i]);
+    c.x *= side / gStretch;
+    return c;
+}
+
 ArborHit arborMap(vec3 p) {
-    vec3 q = toCrystal(p);
-    vec2 c = q.xy / CF_SCALE;
-    ArborHit h = crystal2(c);
-    float d2 = h.d;
-    h.mat.yz = c;
-    h.mat.w = d2;
-    float dw = d2 * CF_SCALE;
-    float depth = min(max(-dw, 0.0), CF_RIDGE_CAP);
-    float slab = (abs(q.z) - CF_TH - CF_RIDGE * depth) / sqrt(1.0 + CF_RIDGE * CF_RIDGE);
-    h.d = max(dw, slab);
+    ArborHit h = arbHit(1.0e3);
+    float r = max(length(p.xz), 1.0e-3);
+    float far = log(r);
+    float k = floor(far / gSpan - gFirst - gShift);
+    for (int j = min(int(uLife), 0); j < 4; j++) {
+        int i = int(k) + j - 1;
+        if (i < 0 || i >= FR_RINGS) continue;
+        vec4 g = gRing[i];
+        // A mountain: each stands on the larger ones; a pit: each is cut into them.
+        float up = p.y - g.y;
+        if (up > h.d) continue;
+        vec3 c = outline(p.xz, i, far);
+        float d = gPit > 0.0 ? -c.x : c.x;
+        float e = min(max(d, up), 0.0) + length(max(vec2(d, up), 0.0));
+        if (e < h.d) {
+            h.d = e;
+            h.level = float(i);
+            h.along = c.y;
+            h.path = c.z;
+            h.tip = d;
+            h.mat = vec4(up, d, g.x, 0.0);
+        }
+    }
     return h;
 }
 
 //#include lib_arbor_field
 
-vec3 skyColour(vec3 rd, float hue) {
-    return mix(pal(hue) * 0.10 + vec3(0.01, 0.015, 0.04), pal(hue + 0.1) * 0.03, smoothstep(-1.0, 1.0, rd.y));
+/** The far sky: the same line along every edge of a net of triangles, over a slow oil. */
+vec3 sky(vec3 d, float px, float loud) {
+    vec2 z = d.xz / (0.35 + abs(d.y)) * 0.9;
+    vec2 w = z + 0.4 * sin(1.7 * z.yx + vec2(0.0, 1.7) + vec2(0.6, -0.5) * gClock);
+    w += 0.25 * sin(2.9 * w.yx + vec2(2.0, 0.3) - vec2(0.5, 0.7) * gClock);
+    float v = 0.5 + 0.5 * sin(1.7 * w.x + 2.1 * w.y);
+    vec3 c = ink(gHue + 0.50 + 0.12 * v) * (0.05 + 0.28 * v * v);
+    // To the nearest of the net's edges.
+    vec2 q = z * 1.6 + 0.10 * gClock;
+    q = vec2(q.x + 0.57735 * q.y, 1.1547 * q.y);
+    vec2 cell = floor(q), f = q - cell;
+    float upper = step(1.0, f.x + f.y);
+    if (upper > 0.5) f = 1.0 - f;
+    vec3 b = vec3(f, 1.0 - f.x - f.y);
+    float m = min(b.x, min(b.y, b.z));
+    vec2 e = m == b.x ? vec2(b.y - b.z, m) : m == b.y ? vec2(b.z - b.x, m) : vec2(b.x - b.y, m);
+    vec3 l = cesaro(vec2(0.5 * e.x, 0.8660254 * e.y), gFar, gFarLast);
+    float wide = px * 3.0 / (0.35 + abs(d.y));
+    float line = abs(l.x);
+    float note = sndChroma(mod(cell.x + 3.0 * cell.y + 6.0 * upper, 12.0));
+    // One side of the line is lit from it, the other is the night behind.
+    vec3 fill = ink(gHue + 0.45 + 0.05 * mod(cell.x + 2.0 * cell.y, 5.0) + 0.6 * line);
+    c += fill * smoothstep(-0.5 * wide, 0.5 * wide + 0.004, l.x) * (0.10 + 0.42 * exp(-9.0 * line) + 0.5 * note * note * loud);
+    c += ink(gHue + 0.62 + 0.10 * v) * smoothstep(0.012 + wide, 0.004, line) * 0.7;
+    c += ink(gHue + 0.40) * exp(-30.0 * line) * (0.10 + 0.5 * note * note * loud);
+    float rule = abs(fract(line * 22.0 - 0.5 * gClock) - 0.5) * 2.0;
+    c += ink(gHue + 0.55 + line) * smoothstep(0.75, 1.0, rule) * 0.16 * smoothstep(0.03, 0.008, wide);
+    return mix(c, ink(gHue + 0.55) * 0.16, exp(-7.0 * abs(d.y)));
 }
 
-/**
- * One layer of falling flakes on the cylinder of radius R about +y. The eye is
- * inside it, so the far root is the one hit. Returns the flakes' coverage.
- */
-float flakeLayer(vec3 ro, vec3 rd, float R, float cells, float seed, out float tHit) {
-    float a = max(dot(rd.xz, rd.xz), 1e-4);
-    float b = dot(ro.xz, rd.xz);
-    float c = dot(ro.xz, ro.xz) - R * R;
-    float tk = (-b + sqrt(max(b * b - a * c, 0.0))) / a;
-    tHit = tk;
-    vec3 h = ro + rd * tk;
-    // u runs once round the cylinder in a whole number of cells, so the
-    // atan seam at -pi is a cell wall; v falls with time.
-    float cellW = ARB_TAU * R / cells;
-    vec2 g = vec2((atan(h.z, h.x) / ARB_TAU + 0.5) * cells, h.y / cellW + gT * (0.19 + 0.05 * seed));
-    const float cellSize = 0.32;
-    float px = min(max(length(fwidth(g * cellSize)), 1e-4), 0.05);
-    vec2 cell = floor(g);
-    cell.x = mod(cell.x, cells);
-    float hc = hash13(vec3(cell, 4.0 + seed));
-    vec2 lp = (fract(g) - 0.5) * cellSize;
-    lp -= (vec2(hash13(vec3(cell, 5.0 + seed)), hash13(vec3(cell, 6.0 + seed))) - 0.5) * cellSize * 0.5;
-    lp = rot2(gT * (0.3 + hc) + hc * 6.0) * lp;
-    float sz = 0.12 + 0.12 * hc;
-    vec2 fq = hexFold(lp / sz);
-    float fd = arborDendrite2(vec2(fq.y, fq.x - 0.08), 1.05, 0.75, 0.5, 0.18, 0.12, arbLevels2(3.0, 1.0)).d * sz;
-    return arbInk(fd, px) * step(0.55, hc);
+/** Frost on the window in front of it all, grown in from the frame: how thick, how bright its lines are. */
+vec2 pane(vec2 uv, float grown, float px) {
+    vec2 room = uResolution.xy / uResolution.y - abs(uv);
+    // Thickest in the corners.
+    float in_ = min(room.x, room.y), run = max(room.x, room.y);
+    in_ = 0.93 * in_ + 0.37 * run;
+    float wide = 0.62;
+    float x = abs(mod(run - 0.10, wide) - 0.5 * wide);
+    vec3 l = cesaro(vec2(x, in_ - grown) / wide, gFar, gFarLast);
+    float d = l.x * wide;
+    float rule = abs(fract(-d * 16.0) - 0.5) * 2.0;
+    float on = smoothstep(px, -px, d);
+    return vec2(on, on * smoothstep(0.70, 1.0, rule) * exp(5.0 * d) * 0.6 + exp(-abs(d) / (1.5 * px + 0.003)));
 }
 
 void main() {
-    vec2 uv = arbView();
-    // The normalization shell (lib_arbor): every variable from its driver, mapped to its range here, once.
-    ArborIn N = arborIn();
-    gChaos = arbSpan(N.chaos, 0.0, 0.0, 2.0);
-    gGirth = arbSpan(N.girth, 1.0, 0.75, 1.25);
-    gTwistK = arbSpan(N.twist, 0.0, -3.0, 3.0);
-    float spread = arbSpan(N.spread, 1.0, 0.8, 1.25);
-    float plateR = arbSpan(N.density, 0.075, 0.06, 0.09);
-    float reach = arbSpan(N.reach, 1.0, 0.8, 1.2);
-    float glow = arbSpan(N.glow, 1.0, 0.5, 1.5);
-    float emit = arbSpan(N.emit, 1.0, 0.75, 1.25);
-    float hueShift = arbSpan(N.tone, 0.0, -0.3, 0.3);
-    float t = uTime;  // uTime already integrates Speed (ShaderScene::update)
-    gT = t;
-    float energy = uIntensity;
-    float swell = clamp(SND_INTENSITY * uSoundDrive, 0.0, 1.5);
-    float treb = clamp(SND_TREBLE_PRESENCE * uSoundDrive, 0.0, 1.5) * energy;
-    float kick = clamp(SND_KICK_ENV * uSoundDrive * energy, 0.0, 1.0);
+    vec2 uv = view();
+    vec2 uv0 = uv;
+    float k0 = clamp(uKnob[0], 0.0, 1.0), k1 = clamp(uKnob[1], 0.0, 1.0), k2 = clamp(uKnob[2], 0.0, 1.0);
+    float k3 = clamp(uKnob[3], 0.0, 1.0), k4 = clamp(uKnob[4], 0.0, 1.0), k5 = clamp(uKnob[5], 0.0, 1.0);
+    float pulse = 2.0 * k0 * clamp(SND_PRESENCE, 0.0, 1.0);
+    float kick = sndShaped(clamp(SND_KICK_ENV, 0.0, 1.0));
+    float snare = sndShaped(clamp(SND_SNARE_ENV, 0.0, 1.0));
+    float hat = sndShaped(clamp(SND_HAT_ENV, 0.0, 1.0));
+    float bass = clamp(SND_BASS_ATT - 1.0, -1.0, 1.0) * uSoundDrive;
+    float mids = clamp(SND_MID_ATT - 1.0, -1.0, 1.5) * uSoundDrive;
+    float treb = clamp(SND_TREBLE_ATT - 1.0, -1.0, 1.5) * uSoundDrive;
+    float bars = SND_BAR_COUNT + mix(clamp(SND_BAR_PHASE, 0.0, 1.0), smoothstep(0.0, 1.0, SND_BAR_PHASE), 0.35);
+    float drop = SND_IN_DROP;
+    float wind_ = SND_IN_BUILD * (1.0 - exp(-0.45 * SND_CLIMB));
+    float part = SND_SECTION_GLIDE;
+    gClock = 0.30 * uSoundTimeSped.y;
+    gHue = 0.04 * bars + 0.15 * part + 0.30 * drop + 0.5 * (k3 - 0.5);
+    for (int i = 0; i < FR_INKS; i++) gInk[i] = pal(float(i) / float(FR_INKS));
 
-    float morphIn = smoothstep(0.0, 1.0, 1.0 - clamp(SND_HELD_HARD_CUT, 0.0, 1.0));
-    gHab = mix(habit(SND_CUT_COUNT - 1.0), habit(SND_CUT_COUNT), morphIn);
-    gHab.x = gHab.x * spread + arbMidBow();
-    gPlateR = plateR + 0.025 * kick;
-    gGrow = arbLevels(2.5 + 4.5 * clamp(treb, 0.0, 1.2), 1.0);
-    gYaw = rot2(0.45 * sin(t * 0.11));
-    gPitch = rot2(0.28 * sin(t * 0.077 + 1.0));
-    gRoll = rot2(t * 0.03);
-
-    float hue = 0.58 + 0.04 * sin(t * 0.03) + hueShift;
-
-    vec3 ro;
-    vec3 rd;
-    camAround(uv, CF_EYE, 0.0, ro, rd);
-
-    // ---- sky and falling flakes (uniform control flow: fwidth inside) -----
-    vec3 sky = skyColour(rd, hue);
-    vec3 back = sky;
-    for (int k = 0; k < 3; k++) {
-        float fk = float(k);
-        float R = 7.0 + 3.0 * fk + fk * fk;
-        float tk;
-        float ink = flakeLayer(ro, rd, R, 40.0 + 16.0 * fk, fk * 11.0, tk);
-        back += pal(hue + 0.05) * 0.35 * ink * exp(-tk * 0.07);
-    }
-    // The crystal's own light, a soft halo about it.
-    vec3 toC = -ro;
-    float miss = length(cross(rd, toC));
-    back += pal(hue + 0.08) * 0.10 * exp(-max(miss - 0.5, 0.0) * 1.6) * (0.8 + 0.3 * swell);
-
-    // ---- the crystal --------------------------------------------------------
-    float bb = dot(toC, rd);
-    // The grown world (lib_grow: a twin aside, children, a layer opened) reaches past the bound by growSlack
-    // while a control is on; the bound itself at rest.
-    float boundR = CF_BOUND + growSlack(CF_BOUND, 1.0, 0.2);
-    float disc = bb * bb - dot(toC, toC) + boundR * boundR;
-    vec3 col = back;
-    if (disc > 0.0) {
-        float sq = sqrt(disc);
-        float tm = max(bb - sq, 0.05);
-        float tEnd = bb + sq;
-        float hitT = -1.0;
-        float used = 0.0;
-        float dMin = 1e9;
-        vec2 hc = vec2(0.0);
-        float hd2 = 0.0;
-        float hPlate = 0.0;
-        float tip = 1.0;
-        float lvl = 0.0;
-        float path = 0.0;
-        for (int i = 0; i < CF_MAX_STEPS; i++) {
-            if (float(i) >= uSteps) break;
-            if (tm > tEnd) break;
-            used = float(i);
-            ArborHit h = arborField(ro + rd * tm);
-            float d = h.d;
-            dMin = min(dMin, d);
-            if (d < 0.0006 + 0.0004 * tm) {
-                hitT = tm;
-                hc = h.mat.yz;
-                hd2 = h.mat.w;
-                hPlate = h.mat.x;
-                tip = h.tip;
-                lvl = h.level;
-                path = h.path;
-                break;
-            }
-            tm += d * 0.75;
-        }
-        // The glow close round every limb, the 2D style's exp(-d * 55) halo.
-        col += pal(hue + 0.08) * 0.16 * exp(-max(dMin, 0.0) * 22.0) * (0.8 + 0.3 * swell) * glow;
-
-        if (hitT > 0.0) {
-            vec3 p = ro + rd * hitT;
-            vec3 n = arborNormal(p, 0.0008 + 0.0003 * hitT);
-            vec3 L = normalize(vec3(-0.4, 0.75, -0.55));
-            vec3 lit = arbLight(n, rd, L, 0.3, 60.0);
-            float ao = arbStepAO(used, uSteps);
-
-            vec3 ice = mix(vec3(0.85, 0.95, 1.0), pal(hue + 0.02), 0.35);
-            // Spine: deep inside the outline, along every limb's centre.
-            float spine = 1.0 - smoothstep(-0.012, -0.002, hd2);
-            float rings = (0.5 + 0.5 * sin(length(hc) * 260.0)) * step(hPlate, 0.0);
-            // Fake refraction with dispersion: the bent ray reads the palette
-            // at three staggered offsets, and what is behind shows through.
-            vec3 rf = refract(rd, n, 0.76);
-            float kp = hue + 0.4 * (0.5 + 0.5 * dot(rf, vec3(0.42, 0.62, 0.66)));
-            vec3 prism = vec3(pal(kp).r, pal(kp + 0.07).g, pal(kp + 0.14).b);
-            vec3 through = skyColour(rf, hue) * 2.0 + pal(hue + 0.08) * 0.10;
-
-            vec3 body = ice * (0.10 + 0.40 * lit.x) * ao + through * 0.5
-                      + ice * (0.22 * spine + 0.07 * rings);
-            col = body + prism * (0.12 + 0.75 * lit.y) * (0.4 + 0.4 * ao)
-                + mix(vec3(1.0), prism, 0.3) * lit.z * 0.7;
-
-            // Sparkle on the outermost tips, each twinkling on its own clock.
-            float spark = (1.0 - smoothstep(0.0, 0.006, tip)) * step(gGrow - 2.0, lvl);
-            spark *= 0.5 + 0.5 * sin(t * 3.0 + hash11(path * 0.37) * 40.0);
-            col += vec3(1.0) * spark * 0.5;
-            col = mix(col, sky, 1.0 - exp(-max(hitT - 3.0, 0.0) * 0.04 / reach));
-        }
+    // ---- the ice ----
+    gSpan = log(FR_GROW);
+    float born = 0.22 * uSoundTimeSped.x + 0.15 * bars;
+    float turns = floor(born);
+    gShift = born - turns;
+    gFirst = -9.0;
+    gPit = drop > 0.5 ? 1.0 : -1.0;
+    float high = 1.0 - 2.0 * smoothstep(0.1, 0.9, drop);
+    gTall = (0.62 + 0.10 * sin(0.5 * bars) + 0.9 * wind_ + 0.75 * drop) * high;
+    gFolds = mix(1.0, 7.0, k1) + uMorph;
+    gSwirl = 0.18 * sin(0.37 * bars) + 0.45 * wind_ + 2.6 * (k2 - 0.5) + 0.8 * uTwist;
+    gStretch = 0.5 * (abs(gSwirl) + sqrt(4.0 + gSwirl * gSwirl));
+    gWave = vec2(9.0 * (1.0 - kick), smoothstep(0.0, 0.25, kick) * pulse);
+    for (int i = 0; i < FR_RINGS; i++) {
+        float n = float(i) - turns;                   // the terrace's own number, for as long as it lives
+        float size = exp((float(i) + gFirst + gShift) * gSpan);
+        float lag = 0.35 * (float(i) + gShift);
+        // The corner runs from a straight line to a shut crystal and through to the other side.
+        float a = 1.02 * sin(0.55 * bars - lag) + 0.28 * bass * pulse + 0.30 * snare * pulse * (mod(n, 2.0) - 0.5);
+        a += 1.6 * (k4 - 0.5) + 0.3 * uWarp + 0.4 * uTurbulence * sin(2.1 * n);
+        a = 1.42 * a / (1.0 + abs(a) * 0.55);
+        a = clamp(a, -1.45, 1.45);
+        float b = abs(a);
+        gBend[i] = vec4(cos(0.5 * b), sin(0.5 * b), 0.5 / (1.0 + cos(b)), a < 0.0 ? -1.0 : 1.0);
+        b *= fract(gFolds);
+        gLast[i] = vec4(cos(0.5 * b), sin(0.5 * b), 0.5 / (1.0 + cos(b)), 0.0);
+        float y = -gTall * size / (1.0 + mix(0.16, 0.05, drop) * size);
+        float away = size - gWave.x;
+        y += 0.26 * gWave.y * exp(-0.8 * away * away) * min(size, 1.0);
+        float w = 0.10 * mids * pulse * sin(0.6 * n) + (0.12 * sin(0.4 * bars) + 0.25 * wind_ + 0.25 * (k2 - 0.5)) * (float(i) + gShift);
+        gRing[i] = vec4(size, y, w, log(size));
     }
 
-    col *= 0.88 + 0.15 * swell;
-    col *= 0.8 + 0.2 * (1.0 - smoothstep(0.3, 2.0, length(uv)));
-    // k0 PULSE: the emission, as lib_flame's finish.
-    col *= emit;
+    float fa = 0.95 + 0.42 * sin(0.45 * bars) + 0.12 * snare * pulse;
+    gFar = vec4(cos(0.5 * fa), sin(0.5 * fa), 0.5 / (1.0 + cos(fa)), 1.0);
+    fa *= fract(gFolds);
+    gFarLast = vec4(cos(0.5 * fa), sin(0.5 * fa), 0.5 / (1.0 + cos(fa)), 1.0);
+
+    // ---- the eye ----
+    float yaw = 0.40 * bars + CAM_SPIN_UNIT * 8.0 * (uCamTravel - uTime);
+    float dist = mix(2.8, 7.6, k5) * (1.0 + 0.2 * sin(0.63 * bars + 1.0)) * (1.0 - 0.3 * uCamDolly);
+    dist /= pow(clamp(uSceneView.x, 0.3, 1.0), 0.45);
+    float tilt = mix(max(0.68 + 0.36 * sin(0.8 * bars - 1.2) - 0.22 * wind_, 0.2), 0.80 + 0.22 * sin(0.9 * bars), drop);
+    vec3 aim = vec3(0.0, mix(-0.9 - 0.3 * wind_, 1.3, drop), 0.0);
+    vec3 ro = aim + dist * vec3(sin(yaw) * cos(tilt), sin(tilt), -cos(yaw) * cos(tilt));
+    vec3 fw = normalize(aim - ro);
+    vec3 rt = normalize(cross(vec3(0.0, 1.0, 0.0), fw));
+    mat3 cam = mat3(rt, cross(fw, rt), fw);
+    uv = turn(0.12 * sin(0.41 * bars)) * uv;
+    vec3 rd = normalize(cam * (uCamBasis * vec3(uv, uCamFocal)));
+    growSetup(ro, 3.0, true);
+    gGrowBasis = cam;
+
+    float pixel = 1.0 / (uCamFocal * uResolution.y * 0.5);
+    float n = min(uSteps * 0.75, float(FR_STEPS));
+    float t = 0.05;
+    bool hit = false;
+    float used = 0.0;
+    float glow = 0.0;
+    ArborHit h = arbHit(1.0e3);
+    ArborHit got = h;
+    vec3 at = vec3(0.0), nor = vec3(0.0);
+    int tap = -1;
+    for (int i = 0; i < FR_STEPS + 4; i++) {
+        vec3 kk = tap == 0 ? vec3(1.0, -1.0, -1.0) : tap == 1 ? vec3(-1.0, -1.0, 1.0) : tap == 2 ? vec3(-1.0, 1.0, -1.0) : vec3(1.0);
+        float eps = max(0.6 * pixel * t, 0.0008);
+        h = arborField(tap < 0 ? ro + rd * t : at + kk * eps);
+        if (tap >= 0) {
+            nor += kk * h.d;
+            tap++;
+            if (tap > 3) break;
+            continue;
+        }
+        if (h.d < 0.8 * pixel * t + 0.0004) {
+            hit = true;
+            got = h;
+            at = ro + rd * t;
+            tap = 0;
+            continue;
+        }
+        used += 1.0;
+        if (used > n || t > FR_FAR) break;
+        float d = min(h.d * 0.85, 1.5);
+        glow += exp(-18.0 * h.d) * min(d, 0.06);
+        t += d;
+    }
+    float loud = 0.5 + 0.8 * pulse * min(SND_LEVEL, 1.0);
+    if (hit) nor = normalize(nor + 1.0e-9);
+    vec3 env = sky(hit ? reflect(rd, nor) : rd, hit ? 0.02 : pixel, loud);
+    vec3 col = env;
+    if (hit) {
+        float ndv = clamp(-dot(nor, rd), 0.0, 1.0);
+        float rim = pow(1.0 - ndv, 3.0);
+        float ring = got.level - turns;
+        float size = got.mat.z;
+        float note = sndChroma(mod(ring, 12.0));
+        note *= note;
+        float occ = clamp(1.2 - used / n, 0.25, 1.0);
+        float dif = clamp(dot(nor, normalize(vec3(-0.5, 0.7, -0.4))) * 0.55 + 0.45, 0.0, 1.0);
+        // How far in from the terrace's edge, its own size being 1.
+        float in_ = abs(got.mat.y) / size;
+        float e = pixel * t / size;
+        float hue = gHue + 0.09 * mod(ring, 2.0) + 0.04 * sin(1.3 * ring);
+        vec3 base = mix(ink(hue), ink(hue + 0.14) * 0.6, smoothstep(0.0, 0.30, in_));
+        float flat_ = smoothstep(0.6, 0.9, nor.y);
+        float rules = mix(16.0, 44.0, k1);
+        // Frost ferns: the edge repeated inward, line after line.
+        float rule = abs(fract(in_ * rules) - 0.5) * 2.0;
+        float fern = smoothstep(0.55, 0.95, rule) * smoothstep(0.035, 0.010, e) * exp(-3.0 * in_);
+        float fine = abs(fract(in_ * 5.0 * rules + 0.5 * sin(9.0 * in_ + bars)) - 0.5) * 2.0;
+        fern += smoothstep(0.55, 0.95, fine) * smoothstep(0.007, 0.002, e) * 0.5 * exp(-4.0 * in_);
+        float edge = smoothstep(0.018 + e, 0.004, in_) * flat_;
+        // The walls are clear ice in layers, brightest where they break off at the top.
+        float down = -got.mat.x / size;
+        float layer = abs(fract(down * 16.0 + 0.6 * sin(1.3 * ring + bars)) - 0.5) * 2.0;
+        layer = smoothstep(0.45, 0.95, layer) * smoothstep(0.06, 0.02, e) * (1.0 - flat_);
+        edge += (1.0 - flat_) * smoothstep(0.03 + e, 0.0, abs(down));
+        base = mix(ink(hue + 0.10 + 0.9 * min(abs(down), 0.4)) * (0.45 + 1.1 * exp(-5.0 * abs(down))), base, flat_);
+        col = base * (0.06 + 0.42 * dif * dif) * occ * mix(0.75, 1.0, flat_);
+        col += ink(hue + 0.45) * (fern * 0.45 * flat_ + layer * 0.28 + edge * (0.55 + 1.2 * hat));
+        col += base * note * loud * 0.9;
+        float away = (length(at.xz) - gWave.x) * 1.2;
+        col += ink(hue + 0.3) * exp(-away * away) * gWave.y * 0.6;
+        col += env * (0.22 + 0.8 * rim) * occ;
+        col = mix(col, ink(gHue + 0.55) * 0.16, 1.0 - exp(-0.004 * t * t));
+    }
+    col += ink(gHue + 0.45) * glow * (0.5 + 1.2 * treb * pulse);
+    vec2 ice = pane(uv0, -0.05 + 0.06 * sin(0.7 * bars) + 0.49 * wind_ + 0.02 * kick * pulse, 2.0 / uResolution.y);
+    col = mix(col, col.brg * 0.45 + ink(gHue + 0.60) * 0.10, ice.x * 0.8);
+    col += ink(gHue + 0.55) * ice.y * (0.5 + 0.8 * hat);
+    col *= 1.0 - 0.45 * dot(vUv - 0.5, vUv - 0.5);
+    col = max(mix(vec3(dot(col, vec3(0.3, 0.6, 0.1))), col, 1.15), 0.0) * 1.6;
+    col = col / (1.0 + 0.55 * col);
     fragColor = vec4(grade(col), 1.0);
 }

@@ -44,7 +44,7 @@ ChrysHit chrysGrow(vec3 p) {
     // lives. Inlined copies put a style past the GPU's compile budget, and WebGL refuses ?: on a struct,
     // so the nearer hit is chosen with an if.
     ChrysHit h;
-    for (int i = min(int(uSpawn), 0); i < 6; i++) {
+    for (int i = min(int(uSpawn), 0), n = growPasses(); i < n; i++) {
         if (i < 0 || (i > 0 && i < 3 && (idle || (i == 1 && !(uSpawn > 0.0)) || (i == 2 && !(reach > 0.0)))) || (i > 2 && !growBorn(i - 3))) continue;
         ChrysHit c = chrysMap(i == 0 ? q : (i == 1 ? q - growSpawnShift(vec3(0.0, 0.0, 1.0), 1.0) : (i == 2 ? growChildSpace(q, 3.0, 2.0) : growBirthAt(i - 3, p))));
         if (i == 0) {

@@ -78,7 +78,7 @@ class MusicPlaylistStore(
 
     private fun migrateLegacyFileNames() {
         val entries = dir.listFiles().orEmpty().toList()
-        val texts = entries.map { f -> if (f.extension == "json") runCatching { f.readText() }.getOrDefault("") else "" }
+        val texts = entries.map { f -> if (f.extension == "json") runCatching { StoreFile.PLAYLIST.text(f) }.getOrDefault("") else "" }
         rules.migration(entries.map { it.name }, texts).forEach { (from, to) ->
             val target = File(dir, to)
             // A rename replaces what it lands on: never over a file that is there.
@@ -147,7 +147,7 @@ class MusicPlaylistStore(
     private fun edit(edit: Edit): Outcome? {
         ensureMigrated()
         val f = fileOf(edit.name)
-        val named = if (f.exists()) runCatching { f.readText() }.getOrDefault("") else null
+        val named = if (f.exists()) runCatching { StoreFile.PLAYLIST.text(f) }.getOrDefault("") else null
         val out = rules.apply(edit, texts(), named) ?: return null
         if (!out.write) return out
         if (!AtomicWrite.text(fileOf(out.name), out.json)) return out.copy(ok = false)
@@ -158,7 +158,7 @@ class MusicPlaylistStore(
     private fun texts(): List<String> =
         dir
             .listFiles { f -> f.extension == "json" }
-            ?.mapNotNull { runCatching { it.readText() }.getOrNull() }
+            ?.mapNotNull { runCatching { StoreFile.PLAYLIST.text(it) }.getOrNull() }
             .orEmpty()
 
     private fun fileOf(name: String): File = File(dir, PresetStore.safeFileName(name) + ".json")

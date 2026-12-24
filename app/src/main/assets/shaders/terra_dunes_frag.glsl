@@ -257,9 +257,14 @@ void dyeSetup() {
     }
 }
 
-/** The stripes' loop: ink, coral, apricot, cream, teal, rose; leaning on the user's palette. */
+/**
+ * The stripes' loop: ink, coral, apricot, cream, teal, rose; leaning on the user's palette. Fixed reads, no
+ * computed index: this is copied in at every call, and an index makes the first draw slow.
+ */
 vec3 dye(float i) {
-    return gDye[int(mod(i, 6.0))];
+    float k = min(floor(mod(i, 6.0)), 5.0);
+    return mat3(gDye[0], gDye[1], gDye[2]) * vec3(equal(vec3(k), vec3(0.0, 1.0, 2.0)))
+        + mat3(gDye[3], gDye[4], gDye[5]) * vec3(equal(vec3(k), vec3(3.0, 4.0, 5.0)));
 }
 
 /** Bands of the loop at phase ph, each edge w wide, all melting to their mean as w nears a band's width. */
@@ -291,12 +296,13 @@ void main() {
     // The way the song has come, in bars, each eased: it never starts over, so what travels on it never jumps.
     float way = SND_BAR_COUNT + smoothstep(0.0, 0.42, SND_BAR_PHASE);
     // A build climbs bar by bar as long as it lasts; the first signs of one count for a third.
-    float climb = state == 2.0 ? SND_SECTION_BARS + smoothstep(0.0, 0.42, SND_BAR_PHASE) : 0.0;
+    float climb = SND_CLIMB;
 
     // By itself the body rises for a while in every 142 s; a drop raises it at once.
     float alone = smoothstep(0.90, 0.99, cos(TERRA_TAU * (uTime / 142.0 - 0.72)));
-    float woke = state == 3.0 ? smoothstep(0.0, 0.9, inBars) : (state == 4.0 ? 1.0 - smoothstep(0.0, 2.0, inBars) : 0.0);
-    float build = (state == 2.0 ? 0.3 + 0.7 * (1.0 - exp2(-0.6 * climb)) : (state == 3.0 ? 0.91 * (1.0 - woke) : 0.3 * smoothstep(0.0, 0.8, gSong.build)));
+    float woke = SND_IN_DROP;
+    float wound = 1.0 - exp2(-0.6 * SND_CLIMB);
+    float build = mix(0.3 * smoothstep(0.0, 0.8, gSong.build) * (1.0 - SND_IN_DROP), 0.3 + 0.7 * wound, max(SND_IN_BUILD, wound));
     gRisen = max(alone * (1.0 - build), woke);
     gPlate = clamp(smoothstep(0.12, 0.6, build) + smoothstep(0.55, 0.95, sin(t0 * 0.09)) + gTerraIn.detail, 0.0, 1.0);
 
@@ -385,7 +391,7 @@ void main() {
         float t = span.x;
         float tPrev = t;
         float dyPrev = 1.0;
-        for (int i = 0; i < DN_MAX_STEPS; i++) {
+        for (int i = min(int(uSpawn), 0); i < DN_MAX_STEPS; i++) {
             if (float(i) >= uSteps) break;
             if (t > span.y) break;
             vec3 p = ro + rd * t;
@@ -443,6 +449,20 @@ void main() {
             t += d;
         }
     }
+    // The land read about what was hit, in one loop so that the field stands here once and the first draw is
+    // quick: four for its slope, then its height; under the flower the height alone.
+    vec4 side4 = vec4(0.0);
+    float ground = 0.0;
+    float reach4 = 0.0022 * hitT + 0.008;
+    if (budT > 0.0 ? up > 0.0 : hitT > 0.0 && body < 0.5) {
+        vec2 at = (ro + rd * (budT > 0.0 ? budT : hitT)).xz;
+        for (int i = budT > 0.0 ? 4 : 0; i < 5; i++) {
+            vec4 k = vec4(equal(ivec4(i), ivec4(0, 1, 2, 3)));
+            float h = terraField(at + reach4 * vec2(k.y - k.x, k.w - k.z));
+            side4 += k * h;
+            ground = h;
+        }
+    }
     if (budT > 0.0) {
         vec3 p = ro + rd * budT;
         float e = max(px * budT, 0.002 * gBudR);
@@ -471,7 +491,7 @@ void main() {
             float ringed = max(smoothstep(0.42, 0.62, nest), smoothstep(0.55, 0.25, length(q.xz)));
             petal = mix(worn, bands(own + swap, 0.10), ringed);
             // It comes out of the sand: at the foot no edge, no light of its own.
-            foot = mix(1.0, smoothstep(0.0, 0.9, p.y - terraField(p.xz)), up);
+            foot = mix(1.0, smoothstep(0.0, 0.9, p.y - ground), up);
         }
         float band = sndSpectrum(clamp(nest, 0.0, 0.95)) * gDrum;
         float dif = max(dot(n, sun), 0.0);
@@ -487,20 +507,27 @@ void main() {
         float pixel = hitT * px;
         float sh = 1.0;
         if (body > 0.5) {
-            vec2 e = vec2(0.004 + 0.001 * hitT, 0.0);
-            vec2 s = coils(p);
-            n = normalize(vec3(coils(p + e.xyy).x, coils(p + e.yxy).x, coils(p + e.yyx).x) - s.x);
-            float ph = s.y * 24.0 / TERRA_TAU + 0.8 * t0;
+            // Itself and three steps aside, in one loop: the coils stand here once.
+            float e = 0.004 + 0.001 * hitT;
+            vec4 near = vec4(0.0);
+            float along = 0.0;
+            for (int i = min(int(uSpawn), 0); i < 4; i++) {
+                vec4 k = vec4(equal(ivec4(i), ivec4(0, 1, 2, 3)));
+                vec2 s = coils(p + e * k.xyz);
+                near += k * s.x;
+                along = s.y;
+            }
+            n = normalize(near.xyz - near.w);
+            float ph = along * 24.0 / TERRA_TAU + 0.8 * t0;
             alb = bands(ph, 24.0 / TERRA_TAU * pixel / 1.25 * 1.5);
             gloss = 0.9;
         } else {
-            float e = 0.0022 * hitT + 0.008;
-            n = terraNormal(p.xz, e);
+            n = normalize(vec3(side4.x - side4.y, 2.0 * reach4, side4.z - side4.w));
             float w = ring(p.xz);
             vec2 out2 = (p.xz - gKick.xy) / max(length(p.xz - gKick.xy), 0.1);
             n = normalize(n + vec3(out2.x, 0.0, out2.y) * w * 0.6);
             // The stripes: distance along the wind plus height, so each line rides over what lies under it.
-            float h = terraField(p.xz);
+            float h = ground;
             vec2 q = terraChaos(terraWrap(p.xz));
             float fine = mix(1.7, 2.7, gRisen) / gTerraWidth;
             float ph = fine * (0.75 * q.y + 0.22 * q.x) + 5.0 * fine * h * mix(1.0, 0.45, gRisen) + 3.0 * w;
@@ -534,7 +561,7 @@ void main() {
             alb = mix(alb, dye(floor(2.5 - 2.0 * log2(nest + 0.03)) + 1.0 + swap), clamp(1.3 * cut * cut, 0.0, 0.9) * (1.0 - round1));
             // The streams are too low to throw a long shadow.
             int far2 = gRisen > 0.999 ? 2 : 4;
-            for (int i = 1; i < far2; i++) {
+            for (int i = 1 + min(int(uSpawn), 0); i < far2; i++) {
                 float d = 0.30 * float(i) * float(i);
                 vec3 s = p + n * 0.03 + sun * d;
                 sh = min(sh, 1.0 + 5.0 * (s.y - terraField(s.xz)) / d);

@@ -2,6 +2,7 @@ package dev.geode.ui
 
 import dev.geode.data.Preset
 import dev.geode.data.VizStateStore
+import dev.geode.data.VizUiState
 import dev.geode.engine.bridge.DirectorNative
 import dev.geode.engine.bridge.ParamsNative
 import dev.geode.engine.bridge.TouchNative
@@ -191,6 +192,13 @@ internal class VisualSettingsController(
         if (next == p) return
         history.record(p, state.value.sceneId, discrete = false)
         setSceneParams(next)
+    }
+
+    /** Puts the look of [before] back: its style, every control and Rise and Fall ([PlayerSession.randomizeEverything]'s Undo). */
+    fun restoreLook(before: VizUiState) {
+        vizStateStore.committedSceneId = null
+        state.update { it.copy(sceneId = before.sceneId, params = before.params, attack = before.attack, decay = before.decay) }
+        vizStateStore.persist()
     }
 
     fun reportShaderError(error: String?) {

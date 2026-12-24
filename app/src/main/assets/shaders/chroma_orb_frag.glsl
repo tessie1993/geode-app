@@ -1,394 +1,407 @@
 #version 300 es
+#define VIEW_OWNS_SHAPE
 precision highp float;
 precision highp sampler2D;
 
 in vec2 vUv;
 out vec4 fragColor;
 
-// Morph, Warp and Turbulence are spent on the orbs themselves, not on the rays.
-#define VIEW_OWNS_SHAPE
 //#include lib_scene_uniforms
 //#include lib_scene_motion
 //#include lib_camera
 //#include lib_palette
 //#include lib_scene_grade
-//#include lib_sdf3
-//#include lib_touch
-//#include lib_shell
+//#include lib_neon
 
-// Chroma Orb: a flight through a string of glass orbs threaded on the travel
-// axis. Each orb is skinned with the old four-fold kaleidoscope of neon dot
-// lattices and has the old ringed tunnel bored straight through it, so the
-// camera flies into the dark diamond at its centre, down a bore lined with
-// rings of dots, out the far side, across a gap of soft green bokeh and into
-// the next orb. Every dot is still drawn three times at slightly different
-// scales, so it carries a green core with blue and orange fringes.
+// Chroma Orb: a two-coloured ball that turns itself inside out, without a tear and without a crease.
 //
-// The skin is the old picture put back on the sphere: the surface direction
-// is projected stereographically about the bore axis (conformal, so the dots
-// stay round), folded into the kaleidoscope's arms with their dark seams, and
-// read by the same three woven lattices. Looking down the axis at an orb you
-// see the 2D style; from any other angle you see that it was a sphere.
+// Fractal family: corrugations of corrugations. In 1957 Stephen Smale proved that a sphere may be turned inside out if it is
+// allowed to pass through itself; Bill Thurston showed how: cut it into belts, let every belt make waves, and the waves take up
+// all the turning. Here the belts wave, the strands of a belt wave again, the hair lines in a strand wave once more, and
+// along every belt the same waves go on, smaller and smaller, into the two poles.
 //
-// The camera is the shared rig (camFly). Orbs sit at z = 16 + 32k, so the
-// rig's orbit path, which circles the origin inside a radius of 5.4, circles
-// in the gap between two orbs instead of inside one. Every z term has a period
-// dividing 256 (orb spacing 32, eight orbs per hue cycle, bokeh slices every
-// 2), and 256 divides 8192, so rebasing the eye by 256 is exact and the rig's
-// travel wrap is invisible. The twist and the bore's ring drift are measured
-// from each orb's own centre, so they never see the wrap at all.
+// THE BALL is one equation of the fourth degree (coSheet) for the ruled surface that A. and W. Bednorz published in 2017
+// ("Analytic sphere eversion using ruled surfaces"), worked out from their parametric formula for this file: its sign tells on
+// which side of all the sheets a point lies. One number (gStage) runs from one closed shell through the half-way stage with
+// its four lobes, two of either colour, to the other shell, which shows the other colour. coOpen() carries our space, where
+// the ball is closed, to the space where that equation is simple. The skin is half glass, so that the inner folds show: one
+// family of film colours outside, the other inside. In the bays between the lobes stand four small balls that do the same
+// with the colours exchanged, and the ground is the folded wall of a far larger one that holds them all.
 //
 // ---- audio ------------------------------------------------------------------
 //
-// Bass (SND_BASS_ATT)        breathes the lattice: every dot swells a little.
-// Kick (SND_KICK_ENV)        the orb just ahead of the eye swells; geometry,
-//                            not brightness. PULSE scales it.
-// Snare (SND_SNARE_ENV)      widens the chromatic fringes, as touch does.
-// Pitch (SND_HELD_NOTE_CHANGE) slides the palette, as a hump, so it glides.
-// Band presences             light the bokeh between the orbs, as before.
-// SND_ENERGY_TREND           overall level.
-// uFlowPhase                 drifts the bore rings: loudness changes the RATE.
-//                            The kaleidoscope turns on time alone (owner
-//                            2026-11-12, no style spins to the music).
+//   bass       deepens the waves of the belts, and turns the ball inside out
+//   kick       a ring that runs from the waist of every ball out to its poles, and over the far wall
+//   snare      the cut edges burn
+//   mids       run the waves along the belts, and swell the small balls
+//   highs      deepen the small waves, and put a glint on the skin
+//   notes      twelve belts, twelve pitches: the ones that sound light up
+//   pitch      the height of the light
+//   build      the ball winds up toward one closed shell, bar by bar, and we rise above it
+//   drop       we go in through the skin and stand in a lobe, its walls folding round us
+//   section    another key of colour
 //
-// Morph turns each sphere into a cut gem (an octahedron, its vertices on the
-// bore axis so the diamond hole still lines up). Warp twists the bore and the
-// skin about the axis, more toward the ends. Turbulence ripples the glass.
-// Intensity drives the dots' emission. Knobs: PULSE kick swell, TEXTURE
-// lattice density, FLOW a ripple over the glass (it used to twist the bore,
-// which turned it to the music), TONE the orbs' figure and a small hue
-// offset (a high melody draws each orb out along the flight into a long egg,
-// a low one flattens it into a wide lens; the scale only ever shrinks a
-// coordinate, so the field stays a lower bound, and the longest orb still
-// ends before the gap), BUILD fringe width, SPACE fog. FLOW no longer twists
-// the bore (a knob is the notes', and no sound turns a style).
+// ---- the six knobs ----------------------------------------------------------
 //
-// ---- why the estimate is safe ----------------------------------------------
+//   PULSE    how hard bass and kick ruffle the belts
+//   TEXTURE  plain belts .. waves on waves with a hair line in every fold
+//   FLOW     the belts wound one way, straight, or the other way
+//   TONE     turns the colours
+//   BUILD    a closed ball with calm belts .. belts cut far apart, with deep waves
+//   SPACE    the ball seen whole from far off .. a wide look from close by
 //
-// The solid is max(orb, -bore). The orb is a mix of two exact distances
-// (sphere, octahedron), so it is 1-Lipschitz; the glass ripple adds at most
-// A * f * sqrt(3) to the gradient and the orb term is divided by 1 plus that.
-// The bore is a regular polygon read from the inside (apothem minus the
-// largest face projection: exact inside, a lower bound outside). Its twist
-// rotates by k * dz, which stretches the gradient by sqrt(1 + (k r)^2); the
-// bore term is divided by that at the largest radius an orb reaches. The orbs
-// are repeated every 32 with radius under 11, so the nearest cell is the only
-// one that matters and the field is continuous across cell walls (the orb
-// term dominates there). A sphere around the eye is carved out of everything,
-// so a rig path that brushes the bore wall never puts the eye inside glass.
+// Morph turns the ball further, Warp winds the belts, Turbulence deepens the waves, Fractal the small ones, Spawn the belts that
+// sound, Front layer broadens the belts, Back layer brings up the far wall.
+//
+// Written from scratch. No code was taken from any published shader.
 
-#define CO_MAX_STEPS 110
 #define CO_TAU 6.2831853
-#define CO_FAR 90.0
-/** Orb spacing along z, and the offset that keeps the origin in a gap. */
-#define CO_SPACING 32.0
-#define CO_OFFSET 16.0
-/** z period of everything: 8 orbs; divides 8192. */
-#define CO_ZWRAP 256.0
-#define CO_RADIUS 8.5
-/** Bore apothem: the rig's glide wanders up to ~3 off the axis. */
-#define CO_BORE 3.5
-#define CO_KICK 0.9
-#define CO_BUBBLE 0.8
-/** Largest radius the bore's twist acts on (gem vertex plus kick). */
-#define CO_RMAX 11.0
+#define CO_STEPS 150
+#define CO_SMALL 0.29
 
-float gFolds;
-float gSpin;
-float gTwist;
-float gTwistLip;
-float gRipple;
-float gRippleLip;
-float gGem;
-float gKick;
-vec3 gEye;
-/** Set by map(): the hit orb's centre z, its index (0..7), and which surface. */
-float gCz;
-float gIdx;
-float gMat;
+vec3 gInk[12];
+float gStage, gOpen, gRuf;     // t, p and q t of the turning
+vec4 gA, gB, gC, gE, gH;
+vec3 gRun;
+vec4 gBelt;           // twist, gap, depth of the waves, depth of the waves on the waves
+float gFine;
+float gFilm;          // the drift of the colours in the skin
+float gInlay;         // how much of the other side's colours runs in the hair lines
+float gRingAt, gRingK;
+float gPx;
+vec3 gPost;           // where the four small balls stand: x aside, y up; z how far they have grown
+// what coWorld() met
+vec3 gLoc;
+vec2 gTurn;           // the ball there: how much larger things are in its own frame, and whether it is one of the small ones
 
-float knob(int i) { return clamp(uKnob[i], 0.0, 1.0) - 0.5; }
-
-vec2 rot(vec2 p, float a) { return mat2(cos(a), -sin(a), sin(a), cos(a)) * p; }
-
-vec2 fold(vec2 p, float n) {
-    float w = CO_TAU / n;
-    float a = mod((abs(p.y) + abs(p.x) > 0.0 ? atan(p.y, p.x) : 0.0), w);
-    a = abs(a - 0.5 * w);
-    return length(p) * vec2(cos(a), sin(a));
+/** The colours of a film: they swing to and fro in the family of that side, never into the other. */
+vec3 coFilm(float side, float x) {
+    x = abs(fract(x) * 2.0 - 1.0) * 5.0;
+    int i = min(int(x), 4), o = side > 0.0 ? 0 : 6;
+    return mix(gInk[o + i], gInk[o + i + 1], smoothstep(0.0, 1.0, x - float(i)));
 }
 
-/** The user's fold count when the kaleidoscope is on; four arms otherwise, which is the diamond. */
-float foldCount() { return (uKaleido > 0.5 && uSymmetry >= 2.0) ? floor(uSymmetry) : 4.0; }
-
-/** The bore's cross-section in its own turned frame: the largest face projection of a regular n-gon. */
-float polyR(vec2 q, float n) {
-    // At least a triangle: two folds would make the bore a slot through the orb.
-    float w = CO_TAU / max(n, 3.0);
-    float a = mod((abs(q.y) + abs(q.x) > 0.0 ? atan(q.y, q.x) : 0.0), w) - 0.5 * w;
-    return length(q) * cos(a);
+/** The numbers of the surface for stage t: its equation, of the fourth degree in height, with the four sheets as its roots. */
+void coStage(float t, float q) {
+    float p = 1.0 - abs(q * t);
+    float w = 1.0 + 2.0 * p * q;
+    float t2 = t * t, t3 = t2 * t, t4 = t2 * t2, t5 = t4 * t, t6 = t4 * t2, p2 = p * p, p3 = p2 * p, p4 = p2 * p2, q2 = q * q, q3 = q2 * q;
+    float m = p * q;
+    gStage = t; gOpen = p; gRuf = q * t;
+    gA.x = 0.0625 * t4 * w * w * w * w * (p2 - t2) * (p2 - t2);
+    gA.y = -0.25 * t2 * p4 * w * w + t4 * p2 * (0.3125 + m * (0.875 - m * (0.5 + m * (2.5 + m)))) - t6 * (0.1875 + m * (0.875 + m * (1.5 + m * (1.5 + m))));
+    gA.z = t2 * p2 * (0.5625 + m * (1.75 + 1.25 * m)) + t4 * (0.140625 + m * (0.4375 + m * (0.0625 - 0.5 * m))) + 0.0625 * t6 * q2;
+    gA.w = -0.0625 * q2 * t2 * (4.0 * p2 + t2);
+    gB.x = -t3 * p3 * (0.125 + m * (0.75 + m * (1.5 + m))) + t5 * p * (0.25 + m * (1.875 + m * (5.0 + m * (5.5 + 2.0 * m)))) - t5 * t2 * q * (0.125 + 0.5 * m + 0.5 * m * m);
+    gB.y = t * p3 * (0.25 + 0.5 * m) - t3 * p * (0.5 + m * (1.625 + m * (0.25 - m))) + t5 * q * (0.25 + m * (0.375 + 0.5 * m));
+    gB.z = -0.5 * t * p2 * q + t3 * q * (0.25 * m - 0.125);
+    gB.w = 0.25 * t * p;
+    gC.x = 0.25 * p4 - t2 * p2 * (0.5 + 0.25 * m) + t4 * (0.046875 - m * (0.5625 + m * (1.25 + m)));
+    gC.y = -0.25 * p2 + t2 * (0.5 * m - 0.0625);
+    gC.z = -1.5 * t * p3 * w - 0.5 * t3 * p * (1.0 + m);
+    gC.w = -0.25 * t * p;
+    gE.x = -t * p4 * w + t3 * p2 * (1.875 + m * (5.5 + m * (4.5 + 2.0 * m))) + t5 * (0.5 * m * m - 0.125);
+    gE.y = t * p2 * (0.75 + 0.5 * m) + t3 * (0.1875 + m * (0.125 - 0.5 * m));
+    gE.z = -0.5 * p3 - t2 * p * (0.875 + 1.5 * m);
+    gE.w = 0.5 * t * p2;
+    gH.x = 0.5 * t2 * p2 * w * w * (t2 - p2);
+    gH.y = -p4 + t2 * p2 * (1.75 + m * (1.5 - m));
+    gH.z = 0.25 * p2 + 0.0625 * t2;
+    gH.w = p4;
 }
 
-/** k3 TONE: the orb's per-axis coordinate scale (1 at rest; never above 1). */
-vec3 gShape = vec3(1.0);
-
-float coField(vec3 p) {
-    float idx = floor((p.z - CO_OFFSET) / CO_SPACING + 0.5);
-    float cz = idx * CO_SPACING + CO_OFFSET;
-    vec3 l = vec3(p.xy, p.z - cz);
-
-    // Only the orb just ahead of the eye answers the kick.
-    float kick = gKick * exp(-abs(cz - gEye.z - 10.0) * 0.07);
-    float r = CO_RADIUS + kick;
-    vec3 ls = l * gShape;
-    float sph = length(ls) - r;
-    float gem = sdOctahedron(ls, r * 1.32);
-    float orb = mix(sph, gem, gGem);
-    vec3 rp = l * 1.2;
-    orb += gRipple * sin(rp.x + uTime * 0.4) * sin(rp.y - uTime * 0.3) * sin(rp.z + uTime * 0.2);
-    orb /= gRippleLip;
-
-    vec2 q = rot(l.xy, gSpin + gTwist * l.z);
-    float bore = (CO_BORE - polyR(q, gFolds)) / gTwistLip;
-
-    float d = max(orb, bore);
-    gMat = orb > bore ? 0.0 : 1.0;
-    gCz = cz;
-    gIdx = mod(idx, CO_ZWRAP / CO_SPACING);
-    return max(d, CO_BUBBLE - length(p - gEye));
+/** From our space, where the ball is closed, to the one where its equation is simple; w: how much is magnified there. */
+vec4 coOpen(vec3 v) {
+    v *= 2.0;
+    float l = max(length(v), 1e-5), rho = max(length(v.xy), 1e-5);
+    float a = rho / max(l + v.z, 1e-5);
+    float w = a * a;
+    float r2 = 0.5 * (w * w + w * sqrt(w * w + 4.0));
+    float r = sqrt(r2), sc = 1.0 + r2, z = 0.5 * log(l);
+    float grow = (1.0 + w) * pow(sc, 1.25) / (2.0 + r2);
+    vec3 g = vec3(grow, r * l / rho, 0.5 * sc + abs(z) * r * grow * 2.0);
+    return vec4(v.xy * (r / rho), z * sc, length(vec2(max(g.x, g.y), g.z)) * 2.0 / l);
 }
 
-/** coField through lib_shell's hooks: exactly coField(p) at rest, and coField read once, in a loop the compiler cannot unroll. */
-float coFieldGrown(vec3 p) {
-    shellStart3(p, SHELL_SPAWN, SHELL_FRACTAL, SHELL_FRONT, SHELL_BACK);
-    float r = 0.0;
-    for (int i = SHELL_FROM; i < SHELL_PASSES(7); i++) {
-        if (shellPass3(i)) r = shellKeep3(i, coField(shellAt3(i)));
+/** The surface: its value and slope. Zero on every sheet, and of the other sign on the other side of it. */
+vec4 coSheet(vec3 v) {
+    float c = v.x * v.x - v.y * v.y, d = 2.0 * v.x * v.y, s = v.x * v.x + v.y * v.y, z = v.z, z2 = z * z, zc = z * c;
+    float e = gE.x + s * gE.y + d * gE.z + z2 * gE.w;
+    float h = gH.x + s * (gH.y + s * gH.z) + d * (gC.z + s * gC.w);
+    float b = gB.x + s * (gB.y + s * gB.z);
+    float k = gC.x + s * gC.y + d * gB.w;
+    float f = gA.x + s * (gA.y + s * (gA.z + s * gA.w)) + d * (b + d * k) + zc * e + z2 * (h + z2 * gH.w);
+    float fs = gA.y + s * (2.0 * gA.z + 3.0 * s * gA.w) + d * (gB.y + 2.0 * s * gB.z + d * gC.y) + zc * gE.y + z2 * (gH.y + 2.0 * s * gH.z + d * gC.w);
+    float fd = b + d * (2.0 * k + d * gB.w) + zc * gE.z + z2 * (gC.z + s * gC.w);
+    float fz = c * (e + 2.0 * z2 * gE.w) + 2.0 * z * (h + 2.0 * z2 * gH.w);
+    return vec4(2.0 * (fs * v.x + fd * v.y + z * e * v.x), 2.0 * (fs * v.y + fd * v.x - z * e * v.y), fz, f);
+}
+
+/** Which line of the surface passes here (x: its angle), and how far along it we are (y). */
+vec2 coWhere(vec3 v) {
+    vec2 e = vec2(1.0, 0.0);
+    const vec2 turn = vec2(0.9659258, 0.2588190);
+    float best = 1e9;
+    vec2 at = e;
+    for (int i = 0; i < 24; i++) {
+        float s2 = 2.0 * e.x * e.y, c2 = e.x * e.x - e.y * e.y;
+        float along = v.x * e.x + v.y * e.y, h = v.y * e.x - v.x * e.y - gOpen * c2;
+        float g = along - gOpen * s2 - gStage, dg = h - gOpen * c2;
+        float z = v.z - h * (s2 - gRuf) + 0.5 * gStage * c2;
+        float dz = (along - 2.0 * gOpen * s2) * (s2 - gRuf) - 2.0 * h * c2 - gStage * s2;
+        float far = (g * g + z * z) / (dg * dg + dz * dz + 0.02);
+        if (far < best) { best = far; at = e; }
+        e = vec2(e.x * turn.x - e.y * turn.y, e.x * turn.y + e.y * turn.x);
     }
-    return r;
+    float h = 0.0;
+    for (int i = 0; i < 5; i++) {
+        float s2 = 2.0 * at.x * at.y, c2 = at.x * at.x - at.y * at.y;
+        float along = v.x * at.x + v.y * at.y;
+        h = v.y * at.x - v.x * at.y - gOpen * c2;
+        float g = along - gOpen * s2 - gStage, dg = h - gOpen * c2;
+        float z = v.z - h * (s2 - gRuf) + 0.5 * gStage * c2;
+        float dz = (along - 2.0 * gOpen * s2) * (s2 - gRuf) - 2.0 * h * c2 - gStage * s2;
+        float a = clamp(-(g * dg + z * dz) / (dg * dg + dz * dz + 1e-5), -0.14, 0.14);
+        at = normalize(at + a * vec2(-at.y, at.x));
+    }
+    return vec2(atan(at.y, at.x), h);
+}
+
+/** The ball, and the four small ones that stand in the bays between its lobes and show the other colour. Signed by sides. */
+float coWorld(vec3 p) {
+    float best = 1e3, sides = 1.0, scale = 1.0;
+    for (int k = 0; k < 2; k++) {
+        vec4 v = coOpen(p);
+        vec4 f = coSheet(v.xyz);
+        float d = abs(f.w) / max(length(f.xyz) * v.w, 1e-9) / scale;
+        sides *= f.w < 0.0 ? -1.0 : 1.0;
+        if (d < best) { best = d; gLoc = p; gTurn = vec2(scale, float(k)); }
+        if (k == 1 || gPost.z < 0.02) break;
+        float small = CO_SMALL * gPost.z;
+        vec3 q = (p - vec3(gPost.x * vec2(p.x < 0.0 ? -1.0 : 1.0, p.y < 0.0 ? -1.0 : 1.0), gPost.y)) / small;
+        scale /= small;
+        float off = length(q) - 2.7;
+        if (off > 0.0) { best = min(best, off / scale + 0.02); break; }
+        p = q.zxy;
+    }
+    return best * sides;
+}
+
+/** The belts: x across them in belts; both slopes, by angle and by height, go to d. */
+float coBelt(vec2 q, out vec2 d) {
+    float a1 = 5.0 * q.y + gRun.x, a2 = 19.0 * q.y - 2.0 * gRun.y;
+    d = vec2(12.0 / CO_TAU, gBelt.x + 5.0 * gBelt.z * cos(a1) + 19.0 * gBelt.w * cos(a2));
+    return q.x * 12.0 / CO_TAU + gBelt.x * q.y + gBelt.z * sin(a1) + gBelt.w * sin(a2);
 }
 
 /**
- * The field every march, normal and occlusion tap reads: coField, the style's
- * own, through lib_shell's hook (the identity until the shell drives it).
+ * The skin at one place: belts of five strands, each strand of five hairs, every one of them ruffled along its own waves.
+ * w: across the belts; h: along them; pw, ph: how much of either one pixel covers; g: the slope of the relief by w and by h.
  */
-float map(vec3 p) {
-    return coFieldGrown(p);
+vec3 coSkin(float w, float h, float side, float pw, float ph, float c1, float lit, out float line, out vec2 g) {
+    float belt = floor(w), f1 = fract(w) - 0.5;
+    float r1 = 10.0 * h + 2.0 * gRun.x + 1.57 * belt, r2 = 40.0 * h - 2.0 * gRun.y;
+    float g2 = 5.0 * f1 + 0.22 * sin(r2);
+    float see2 = smoothstep(0.5, 0.12, 5.0 * pw) * smoothstep(0.9, 0.3, 20.0 * ph) * min(gFine, 1.0);
+    float g3 = 5.0 * g2 + 0.25 * sin(3.0 * r2);
+    float see3 = smoothstep(0.5, 0.15, 25.0 * pw) * clamp(2.0 * gFine - 1.0, 0.0, 1.0);
+    float strand = floor(g2 + 0.5), body = 1.0 - 4.0 * f1 * f1;
+    g = vec2(-8.0 * f1 * (0.5 + 0.5 * sin(r1)), 10.0 * body * cos(r1) * smoothstep(1.2, 0.3, 10.0 * ph)) * 0.15 * (0.5 + 2.0 * gBelt.z);
+    g += see2 * 0.045 * vec2(5.0, 8.8 * cos(r2)) * sin(CO_TAU * g2);
+    line = smoothstep(0.10 + 10.0 * pw, 0.06, 0.5 - abs(fract(g2 + 0.5) - 0.5)) * see2;
+    float hair = smoothstep(0.08 + 50.0 * pw, 0.05, 0.5 - abs(fract(g3 + 0.5) - 0.5)) * see3;
+    // The film is thick in the folds and thin on the crests, and looks thinner from aside.
+    float film = gFilm + 0.55 * c1 + 0.10 * sin(r1) + 0.13 * strand * see2 + 0.06 * sin(CO_TAU * belt / 4.0);
+    vec3 c = coFilm(side, film) * (0.05 + 1.05 * lit * lit + 0.30 * lit) * (0.28 + 0.82 * (0.5 + 0.5 * sin(r1)));
+    c *= 1.0 - 0.75 * line;
+    return mix(c, mix(coFilm(side, film + 0.3), coFilm(-side, film), gInlay) * (0.15 + 1.0 * lit), hair * mix(0.55, 0.85, gInlay));
 }
 
-vec3 normalAt(vec3 p, float eps) {
-    vec2 k = vec2(1.0, -1.0);
-    return normalize(k.xyy * map(p + k.xyy * eps) + k.yyx * map(p + k.yyx * eps)
-                   + k.yxy * map(p + k.yxy * eps) + k.xxx * map(p + k.xxx * eps));
-}
-
-float disc(vec2 g, float radius, float aa) { return 1.0 - smoothstep(radius - 0.06 - aa, radius, length(g)); }
-
-// Three square lattices of discs, the second offset half a cell and the third
-// turned 45 degrees, so the rows read as woven rather than as one grid.
-float lattice(vec2 p, float pulse, float aa) {
-    float a = disc(fract(p * 3.4) - 0.5, 0.30 + 0.05 * pulse, aa);
-    float b = disc(fract(p * 6.2 + 0.5) - 0.5, 0.25 + 0.04 * pulse, aa * 1.8);
-    float c = disc(fract(rot(p, 0.7854) * 11.0) - 0.5, 0.17, aa * 3.2);
-    return a + 0.75 * b + 0.3 * c;
-}
-
-/** The outer skin at stereographic point `q`: folded lattice with the fold seams left dark. */
-float skin(vec2 q, float density, float pulse, float aa) {
-    vec2 s = fold(q, gFolds);
-    float wedge = 0.5 * CO_TAU / gFolds;
-    float a = atan(s.y, s.x);
-    float seam = smoothstep(0.0, 0.05, a) * smoothstep(0.0, 0.05, wedge - a);
-    return lattice(s * density, pulse, aa) * (0.3 + 0.7 * seam);
-}
-
-/** The bore wall: rings of dots in (angle, depth), alternate rings staggered half a dot like a honeycomb. */
-float boreRings(float ang, float dz, float pulse, float aa) {
-    float ring = dz * 1.05 - uFlowPhase * 1.5;
-    float stagger = 0.5 * mod(floor(ring), 2.0);
-    // 24 around: the angle's wrap lands on a whole cell.
-    vec2 cell = vec2(ang / CO_TAU * 24.0 + stagger, ring);
-    return disc(fract(cell) - 0.5, 0.33 + 0.05 * pulse, aa);
-}
-
-/** Lens fringe order: blue is the biggest copy, orange the smallest. */
-vec3 fringe(vec3 rgb, float hue) {
-    vec3 green = mix(pal(hue + 0.62), pal(hue + 0.55), 0.3);
-    vec3 blue = pal(hue + 0.33);
-    vec3 orange = pal(hue + 0.94);
-    // Green is the core of every dot; blue and orange are strongest where the
-    // green copy has ended, with some of each under the core so the overlaps
-    // go cyan and yellow as three offset copies really do.
-    float core = clamp(rgb.g, 0.0, 1.0);
-    float under = 1.0 - 0.6 * core;
-    return min(green * core + blue * rgb.b * under * 0.9 + orange * rgb.r * under * 0.85, vec3(1.15));
+/** The ground: we are inside a far larger ball of the same kind, its folds and belts dim about us. */
+vec3 coFar(vec3 d, float ring) {
+    // A great slow warp lays the belts of the far wall in folds; there is no pole in sight, only folds within folds.
+    vec3 w = d * 1.6;
+    for (int i = 0; i < 4; i++) w += 0.50 * sin(w.yzx * (1.3 + 0.55 * float(i)) + vec3(0.0, 1.9, 4.0) + (i == 1 ? -0.09 : 0.11) * gRun.z);
+    float fold = 0.5 + 0.5 * sin(2.4 * w.x + 1.1 * w.y), deep = 0.5 + 0.5 * sin(2.1 * w.z - 1.3 * w.x + 1.0);
+    vec2 at = vec2(1.25 * w.x + 0.8 * w.z, 0.85 * w.y - 0.5 * w.x), db, g;
+    float x = coBelt(at, db), line;
+    float px = clamp(max(fwidth(at.x), fwidth(at.y)), 0.0, 0.2);
+    // Between two folds we look at the outside of the next one, in the colours of the other side.
+    float lip = 1.9 * w.y + 0.8 * w.z, over = sin(lip), wide = clamp(fwidth(lip), 0.001, 0.5);
+    float side = over > 0.0 ? 1.0 : -1.0;
+    vec3 c = coSkin(x, at.y, side, min(length(db) * px, 1.0), px, 0.3 + 0.6 * deep, 0.20 + 0.70 * fold, line, g);
+    float cut = abs(fract(x) - 0.5), pw = length(db) * px;
+    c *= clamp(0.75 + 0.35 * g.x + 0.05 * g.y, 0.2, 1.6) * mix(1.0, smoothstep(0.5, 0.44 - pw, cut), 0.8 * smoothstep(0.4, 0.1, pw));
+    // The wall sinks away behind the lip of every fold, and the lip itself catches the light.
+    c *= 0.30 + 0.70 * smoothstep(0.0, 0.8, side > 0.0 ? over : -over * 0.6);
+    c += coFilm(side, gFilm + fold) * (0.10 + 0.55 * smoothstep(0.05 + 2.0 * wide, 0.0, abs(over)) * (0.5 + 1.5 * ring));
+    return c * (0.55 + 0.20 * uBackLayer) * (0.55 + 0.65 * fold) * (1.0 + 1.6 * ring);
 }
 
 void main() {
-    vec2 uv = view();
+    vec2 uv = growBirths2(view());
+    float k0 = clamp(uKnob[0], 0.0, 1.0), k1 = clamp(uKnob[1], 0.0, 1.0), k2 = clamp(uKnob[2], 0.0, 1.0);
+    float k3 = clamp(uKnob[3], 0.0, 1.0), k4 = clamp(uKnob[4], 0.0, 1.0), k5 = clamp(uKnob[5], 0.0, 1.0);
+    float live = 1.0 - neonQuiet();
+    float pulse = 2.0 * k0;
+    float kick = min(neonKick(), 1.0) * live;
+    float snare = min(sndShaped(clamp(SND_SNARE_ENV, 0.0, 1.0)), 1.0) * live;
+    float hat = min(neonSparkle(), 1.0) * live;
+    float bass = clamp(sndLevel(SND_BASS_ATT), 0.0, 1.2);
+    float highs = clamp(sndLevel(SND_TREBLE_ATT), 0.0, 1.2);
+    float mids = clamp(sndLevel(SND_MID_ATT), 0.0, 1.2);
+    vec3 clock = uSoundTimeSped;
+    float climb = min(SND_CLIMB, 8.0);
+    float drop = smoothstep(0.0, 1.0, SND_IN_DROP);
+    float shut = (1.0 - exp(-0.35 * climb)) * (1.0 - drop);
 
-    float swell = clamp(SND_ENERGY_TREND, 0.0, 1.5);
-    float bass = sndLevel(SND_BASS_ATT);
-    float snare = clamp(SND_SNARE_ENV, 0.0, 1.0);
-    float pitch = clamp(SND_HELD_NOTE_CHANGE, 0.0, 1.0);
-    float pitchBump = 4.0 * pitch * (1.0 - pitch);
-    float presence = (SND_BASS_PRESENCE + SND_MID_PRESENCE + SND_TREBLE_PRESENCE) / 3.0;
-    float finger = touchFalloff(uv, 0.45);
-    float glow = 0.5 + 0.5 * clamp(uIntensity, 0.0, 2.0);
-    // ---- the shell: this style's shape as normalized inputs ---------------
-    //
-    // Every tunable of the shape is a 0..1 input here, set from the params and
-    // the six knobs and 0.5 at their defaults, and mapped to its range in this
-    // one place: lib_shell's shellMap(n, lo, rest, hi) puts 0.5 exactly on the
-    // value the style was tuned at, so the default look is unchanged, and the
-    // shell's hooks can later fractal out, move and manipulate any of them.
-    float nSwell = clamp(uKnob[0], 0.0, 1.0);
-    float nDensity = clamp(uKnob[1], 0.0, 1.0);
-    float nRipple = clamp(uKnob[2], 0.0, 1.0);
-    float nFigure = clamp(uKnob[3], 0.0, 1.0);
-    float nFringe = clamp(uKnob[4], 0.0, 1.0);
-    float nFog = clamp(uKnob[5], 0.0, 1.0);
-    float nTwist = 0.5 + 0.5 * clamp(uWarp, 0.0, 1.0);
-    float nGlass = 0.5 + 0.5 * clamp(uTurbulence / 1.5, 0.0, 1.0);
-    float nGem = 0.5 + 0.5 * clamp(uMorph, 0.0, 1.0);
-    float hue = 0.2 * pitchBump + shellMap(nFigure, -0.125, 0.0, 0.125);
-
-    gFolds = foldCount();
-    // Time alone, at the rate the loudness clock (uFlowPhase) used to add at a typical level.
-    gSpin = uTime * 0.195;
-    // Warp's twist of the bore and the skin (none at rest).
-    gTwist = shellMap(nTwist, 0.0, 0.0, 0.06);
-    // The orb's figure: a lens below the rest, an egg above it.
-    gShape = vec3(vec2(shellMap(nFigure, 0.71, 1.0, 1.0)), shellMap(nFigure, 1.0, 1.0, 0.71));
-    // A lens (TONE low) reaches further out in xy, where the bore's twist moves faster.
-    float rMax = CO_RMAX / gShape.x;
-    gTwistLip = sqrt(1.0 + gTwist * gTwist * rMax * rMax);
-    // The glass ripple: Turbulence's, and FLOW's on top.
-    gRipple = shellMap(nGlass, 0.0, 0.0, 0.3) + shellMap(nRipple, 0.0, 0.0, 0.15);
-    gRippleLip = 1.0 + gRipple * 1.2 * 1.7320508;
-    gGem = shellMap(nGem, 0.0, 0.0, 1.0);
-    // The kick's swell, the skin lattice's density, the fringe split, the fog.
-    gKick = CO_KICK * clamp(SND_KICK_ENV, 0.0, 1.0) * shellMap(nSwell, 0.2, 1.0, 1.8);
-    float density = shellMap(nDensity, 2.8, 4.0, 5.2);
-    float split = shellMap(nFringe, 0.015, 0.035, 0.055) + 0.03 * finger + 0.03 * snare;
-    float fogK = shellMap(nFog, 0.051, 0.03, 0.009);
-
-    vec3 ro;
-    vec3 rd;
-    camFly(uv, ro, rd);
-    // Every z term tiles with a period dividing 256, so this rebase is exact
-    // and keeps highp z precise far down the 8192 travel.
-    ro.z = mod(ro.z, CO_ZWRAP);
-    gEye = ro;
-    // The grow hooks (lib_shell) open round this eye, in the rebased frame the world is read in.
-    shellSetup3(ro, 3.0, 0.5 * CO_SPACING, false);
-
-    float t = 0.03;
-    float hitT = -1.0;
-    float used = 0.0;
-    float nearest = 1e3;
-    // What map() leaves at the hit, kept so the shading needs no extra map() after the normal taps.
-    float hitMat = 0.0;
-    float hitCz = 0.0;
-    float hitIdx = 0.0;
-    for (int i = 0; i < CO_MAX_STEPS; i++) {
-        // uSteps is the user's Detail; this loop's own bound is the constant.
-        if (float(i) >= uSteps) break;
-        if (t > CO_FAR) break;
-        used = float(i);
-        float d = map(ro + rd * t);
-        nearest = min(nearest, d);
-        float eps = 0.0007 * t + 0.0005;
-        if (d < eps) {
-            hitT = t;
-            hitMat = gMat;
-            hitCz = gCz;
-            hitIdx = gIdx;
-            break;
-        }
-        t += max(d * 0.9, eps);
+    float tone = 0.8 * (k3 - 0.5) + 0.07 * sin(CO_TAU * 0.30 * SND_SECTION_GLIDE) - 0.06 * shut - 0.05 * drop + 0.05 * SND_CHORD_HUE;
+    for (int i = 0; i < 12; i++) {
+        float x = float(i % 6) / 5.0;
+        // Outside: gold, rose, violet. Inside: blue, aqua, sea green.
+        float t = tone + (i < 6 ? mix(-0.10, 0.22, x) : mix(0.30, 0.53, x));
+        vec3 c = 0.5 + 0.5 * cos(CO_TAU * (vec3(0.0, 0.32, 0.65) + t));
+        gInk[i] = neonPal(mix(c, c * c * 1.35, 0.65), t);
     }
 
-    vec3 fogCol = pal(hue + 0.66) * 0.09;
-    vec3 col = fogCol;
-    float sceneT = hitT > 0.0 ? hitT : CO_FAR;
-    // The halo each orb sits in, for rays that pass close to one.
-    if (hitT < 0.0) col += pal(hue + 0.62) * 0.12 * exp(-max(nearest, 0.0) * 0.9);
+    // The turning: to and fro through the half-way stage, wound up in the build, held about the half-way stage in the drop.
+    float swing = sin(0.24 * clock.x + 0.30 * clock.y + 0.5);
+    float stage = mix(0.62 * swing, 0.90, shut);
+    stage = mix(stage, 0.22 * sin(0.5 * clock.y + 0.3 * clock.x), clamp(SND_IN_DROP, 0.0, 1.0));
+    stage += 0.10 * neonForm() * sin(0.8 * clock.y);
+    coStage(clamp(stage, -1.3, 1.3), 0.6666667);
 
-    if (hitT > 0.0) {
-        vec3 p = ro + rd * hitT;
-        vec3 n = normalAt(p, max(0.0015, 0.001 * hitT));
-        // Restore the hit's globals after the normal taps.
-        gMat = hitMat;
-        gCz = hitCz;
-        gIdx = hitIdx;
-        vec3 l = vec3(p.xy, p.z - gCz);
-        float orbHue = hue + 0.04 * (gIdx - 3.5) / 3.5;
-        float ndv = clamp(dot(n, -rd), 0.0, 1.0);
-        float fres = pow(1.0 - ndv, 3.0);
-        float ao = clamp(1.0 - used / max(uSteps, 1.0) * 1.1, 0.3, 1.0);
-        vec3 L = normalize(vec3(-0.45, 0.6, -0.66));
-        float spec = pow(max(dot(reflect(rd, n), L), 0.0), 28.0);
-        // Dot edges widen with distance so far lattices fade instead of shimmering.
-        float aa = clamp(hitT * 0.006, 0.0, 0.25);
-        vec2 q = rot(l.xy, gSpin + gTwist * l.z);
+    gRun = vec3(0.5 * clock.y + 0.3 * clock.x, 0.4 * clock.y + 0.3 * clock.z, clock.x + 0.7 * clock.y);
+    gFilm = 0.05 * clock.x + 0.07 * clock.y;
+    float wave = mix(0.6, 1.5, k4) * (0.55 + 0.8 * pulse * bass) + 0.4 * neonChaos();
+    gBelt = vec4(mix(-3.5, 3.5, k2) + 0.4 * neonFlow(), clamp(mix(0.05, 0.50, k4) * mix(0.8, 1.7, drop) - 0.10 * uFrontLayer, 0.02, 0.7), 0.24 * wave, 0.07 * wave * (1.0 + 0.6 * highs) * mix(0.2, 1.8, k1) * (1.0 + 0.5 * uFractal));
+    gFine = smoothstep(0.0, 0.5, k1) * (1.0 + 0.4 * uFractal);
+    gInlay = mix(0.30, 0.90, drop);
+    gRingAt = 4.0 * (1.0 - sqrt(kick));
+    gRingK = pulse * smoothstep(0.02, 0.35, kick);
 
-        vec3 rgb;
-        if (gMat < 0.5) {
-            // Outer skin: the old 2D picture, stereographically wrapped about the axis.
-            vec3 dir = normalize(vec3(q, l.z));
-            vec2 st = dir.xy / (1.0 + abs(dir.z));
-            rgb = vec3(skin(st * (1.0 + split), density, bass, aa),
-                       skin(st, density, bass, aa),
-                       skin(st * (1.0 - split), density, bass, aa));
-            // A dark ring marks the bore's lip, as a bored hole would.
-            float lip = 1.0 - 0.6 * (1.0 - smoothstep(0.0, 0.6, polyR(q, gFolds) - CO_BORE));
-            vec3 dots = fringe(rgb, orbHue) * lip * glow;
-            float limb = 0.5 + 0.5 * ndv;
-            col = pal(orbHue + 0.62) * 0.04 + dots * limb * (0.55 + 0.45 * ao);
-            col += vec3(0.25, 0.45, 0.35) * spec * 0.3;
-            col += pal(orbHue + 0.55) * fres * 0.3;
-        } else {
-            // Bore wall: the ringed tunnel, dimmer toward the orb's middle as
-            // if lit from the open ends.
-            float ang = atan(q.y, q.x);
-            rgb = vec3(boreRings(ang * (1.0 + split), l.z * (1.0 + split), bass, aa),
-                       boreRings(ang, l.z, bass, aa),
-                       boreRings(ang * (1.0 - split), l.z * (1.0 - split), bass, aa));
-            float open = 0.35 + 0.65 * smoothstep(0.0, CO_RADIUS, abs(l.z));
-            col = pal(orbHue + 0.62) * 0.03 + fringe(rgb, orbHue) * open * glow * (0.5 + 0.5 * ao);
-            col += vec3(0.25, 0.45, 0.35) * spec * 0.15;
+    // The ball grows and sinks as it turns: the eye keeps its distance and its height.
+    float size = abs(gStage), middle = 0.02 + 0.33 * cos(2.9 * size - 1.2);
+    size = 0.95 + 0.42 * exp(-4.5 * (size - 0.65) * (size - 0.65));
+    gPost = vec3(0.92 * size, middle - 0.25, mix(0.80, 1.05, mids) * (0.85 + 0.35 * shut));
+    // It looks at the long side: the ball lies along one axis before it turns, and along the other after.
+    float round_ = 0.785 - 0.90 * stage / (0.30 + abs(stage)) + 0.45 * sin(0.14 * clock.x + 0.16 * clock.y + 0.6);
+    float tilt = mix(1.10 + 0.22 * sin(0.17 * clock.x + 0.21 * clock.y + 0.8), 1.32, shut);
+    float away = size * mix(1.25, 0.75, k5) * mix(3.0 - 0.2 * swing, 2.7, shut);
+    vec3 ro = away * vec3(cos(round_) * cos(tilt), sin(round_) * cos(tilt), sin(tilt)) + vec3(0.0, 0.0, middle);
+    vec3 to = vec3(0.0, 0.0, middle);
+    // In the drop we go in through the skin, and stand in one of the lobes.
+    float in_ = 0.45 * sin(0.22 * clock.y + 0.4);
+    ro = mix(ro, vec3(0.85 + 0.12 * cos(2.0 * in_), 0.30 + 0.35 * in_, 0.32 + 0.12 * sin(3.0 * in_)), drop);
+    to = mix(to, vec3(-0.5, 0.45 * sin(0.3 * clock.x), 0.05), drop);
+    vec3 fw = normalize(to - ro);
+    float bank = 0.25 * sin(0.17 * clock.x) - 0.5;
+    vec3 rt = normalize(cross(fw, vec3(sin(bank) * sin(round_), -sin(bank) * cos(round_), cos(bank))));
+    vec3 up = cross(rt, fw);
+    float narrow = clamp(uSceneView.x, 0.42, 1.0);
+    float focal = uCamFocal * mix(1.10, 0.70, drop) * mix(1.05, 0.95, k5) * mix(0.72, 1.0, narrow) * (1.0 + 0.15 * uCamDolly);
+    vec3 rd = normalize(mat3(rt, up, fw) * (uCamBasis * vec3(uv, focal)));
+    gPx = 1.5 / (uResolution.y * max(focal, 0.2));
+    float pitch = mix(0.4, clamp(SND_PITCH_HEIGHT, 0.0, 1.0), clamp(SND_PITCH_CONFIDENCE, 0.0, 1.0));
+    vec3 key = normalize(0.6 * rt + (0.4 + pitch) * up - 0.55 * fw);
+
+    // One walk along the ray. At every sheet: draw together on it, look about for its slope, lay its glass over what
+    // is behind, and go on through it.
+    float t = 0.04, was = 0.04, f0 = 0.0, hi = 0.0, fhi = 0.0;
+    int tight = 0, sheets = 0;
+    float through = 1.0;
+    vec3 col = vec3(0.0);
+    vec3 loc = vec3(0.0);
+    vec2 turn = vec2(1.0, 0.0);
+    mat3 jac = mat3(0.0);
+    vec3 here = vec3(0.0);
+    int most = int(clamp(uSteps * 1.3, 50.0, float(CO_STEPS)));
+    for (int i = min(int(uLife), 0); i < CO_STEPS; i++) {
+        float f = coWorld(ro + rd * t);
+        if (tight > 0) {
+            if (f * f0 < 0.0) { hi = t; fhi = f; loc = gLoc; turn = gTurn; } else { was = t; f0 = f; }
+            if (--tight > 0) { t = was + (hi - was) * clamp(f0 / (f0 - fhi), 0.03, 0.97); continue; }
+            t = hi;
+            // The small balls lie on their side, and everything is reckoned in the ball's own frame.
+            vec3 way = turn.y > 0.5 ? rd.zxy : rd, lamp = turn.y > 0.5 ? key.zxy : key;
+            float e = max(gPx * t * turn.x, 0.0008);
+            jac = mat3(0.0);
+            for (int k = 0; k < 4; k++) {
+                vec3 o = 0.5773 * (2.0 * vec3(float(((k + 3) >> 1) & 1), float((k >> 1) & 1), float(k & 1)) - 1.0);
+                vec3 x = coOpen(loc + o * e).xyz;
+                jac += mat3(x * o.x, x * o.y, x * o.z) * (0.75 / e);
+                here = k == 0 ? x : here + x;
+            }
+            here *= 0.25;
+            vec2 q = coWhere(here);
+            vec2 at = vec2(q.x, asinh(q.y)), db;
+            float w = coBelt(at, db);
+            float cut = 0.5 - abs(fract(w) - 0.5);
+            // Close to the eye the belts draw apart and let us through.
+            float gap = 0.5 * mix(1.0, gBelt.y * smoothstep(0.45, 1.15, length(loc)), smoothstep(0.03, 0.20, t));
+            if (cut > gap) {
+                vec2 ev = vec2(cos(q.x), sin(q.x));
+                float s2 = 2.0 * ev.x * ev.y, c2 = ev.x * ev.x - ev.y * ev.y, h = q.y;
+                vec3 sh = vec3(-ev.y, ev.x, s2 - gRuf);
+                vec2 a = vec2(gOpen * c2 - h, gStage - gOpen * s2);
+                vec3 sp = vec3(ev * a.x + vec2(-ev.y, ev.x) * a.y, 2.0 * h * c2 + gStage * s2);
+                vec3 nn = cross(sp, sh);
+                float big = max(dot(nn, nn), 1e-4);
+                vec3 n = normalize(nn * jac + 1e-6);
+                float face = dot(n, way) < 0.0 ? 1.0 : -1.0;
+                float side = turn.y == 1.0 ? -face : face;
+                vec3 slopeW = (cross(sh, nn) / big) * jac, slopeH = (cross(nn, sp) / (big * sqrt(1.0 + h * h))) * jac;
+                slopeW = slopeW * db.x + slopeH * db.y;
+                n *= face;
+                float c1 = max(-dot(n, way), 0.0);
+                float foot = gPx * t * turn.x / max(c1, 0.15);
+                float pw = clamp(length(slopeW) * foot, 0.0, 1.0), ph = clamp(length(slopeH) * foot, 0.0, 1.0);
+                float line;
+                vec2 g;
+                // The relief first tilts the skin, then the skin is lit: the light of the smooth ball stands in for the first.
+                float ring = gRingK * exp(-3.0 * (abs(at.y) - gRingAt) * (abs(at.y) - gRingAt));
+                vec3 c = coSkin(w, at.y, side, pw, ph, c1, 1.0, line, g);
+                vec3 dh = slopeW * g.x + slopeH * g.y;
+                n = normalize(n - (dh - n * dot(n, dh)) / (1.0 + 0.25 * length(dh)));
+                c1 = max(-dot(n, way), 0.0);
+                float lit = max(dot(n, lamp), 0.0), fr = pow(1.0 - c1, 3.0);
+                float note = sndChroma(mod(floor(w), 12.0)) * live;
+                vec3 sheen = coFilm(side, gFilm + 0.9 * c1 + 0.2);
+                c *= 0.10 + 0.75 * lit + 0.35 * lit * lit;
+                c += sheen * (0.10 + 0.75 * fr);
+                c += sheen * note * note * (0.5 + clamp(uSpawn, 0.0, 1.0));
+                c += mix(sheen, vec3(1.0, 0.97, 0.92), 0.5) * pow(max(dot(reflect(way, n), lamp), 0.0), 40.0) * (0.6 + 0.9 * hat);
+                float rim = smoothstep(0.05 + 1.2 * min(pw, 0.05), 0.0, (cut - gap) / (0.5 - gap + 1e-4)) * smoothstep(0.3, 0.05, pw);
+                c = mix(c, coFilm(-side, gFilm + c1) * (0.6 + 0.7 * snare + 1.5 * ring), rim * 0.85);
+                c *= (1.0 + 0.9 * ring) * (0.45 + 0.55 * smoothstep(0.1, 0.9, length(loc)));
+                // Half glass: clear where we look straight through, dense at the limb, along the lines and at the cut.
+                float dense = clamp(mix(mix(0.50, 0.88, drop), 0.96, fr) + 0.45 * line + 0.4 * rim + 0.25 * ring, 0.0, 1.0) * smoothstep(0.02, 0.10, t);
+                // Where all the belts run together into a pole there is little left to see: clear glass.
+                dense *= 1.0 - smoothstep(1.5, 2.6, abs(at.y));
+                col += through * dense * c;
+                through *= 1.0 - dense;
+            }
+            if (through < 0.05 || ++sheets >= 7) break;
+            t = hi + max(0.003, 1.5 * gPx * t); f0 = 0.0; was = t;
+            continue;
         }
-
-        col = mix(col, fogCol, 1.0 - exp(-hitT * fogK));
-    }
-
-    // Bokeh: soft discs on world z slices every 2 units, one hashed candidate
-    // per 2.5-unit cell, wide and out of focus. Slices sit at fixed world z
-    // (index wrapped by 256), so they hold still under the rebase and their
-    // parallax is true. Brightness follows the band presences, as before.
-    if (abs(rd.z) > 0.08) {
-        float dir = rd.z > 0.0 ? 1.0 : -1.0;
-        float base = rd.z > 0.0 ? floor(ro.z * 0.5) + 1.0 : ceil(ro.z * 0.5) - 1.0;
-        float lift = 0.6 + 0.4 * clamp(presence, 0.0, 1.5);
-        for (int i = 0; i < 7; i++) {
-            float zi = (base + dir * float(i)) * 2.0;
-            float ti = (zi - ro.z) / rd.z;
-            if (ti < 0.6 || ti > sceneT) continue;
-            vec2 xy = ro.xy + rd.xy * ti;
-            vec2 cell = floor(xy / 2.5);
-            int slice = int(mod(zi, CO_ZWRAP) * 0.5 + 0.5);
-            float h = hashCell(ivec3(int(cell.x), int(cell.y), slice));
-            if (h < 0.6) continue;
-            float h2 = hashCell(ivec3(int(cell.x), int(cell.y), slice + 131));
-            vec2 c = (cell + 0.5 + (vec2(h, h2) - 0.5) * 0.6) * 2.5
-                   + 0.2 * vec2(sin(uTime * 0.21 + h * 30.0), cos(uTime * 0.17 + h2 * 30.0));
-            float blob = (1.0 - smoothstep(0.06, 0.45, length(xy - c))) * (0.25 + 0.75 * h2);
-            col += pal(hue + 0.62) * blob * 0.12 * lift * exp(-ti * fogK);
+        if (abs(f) < 0.3 * gPx * t && f * f0 >= 0.0 && t > was) {
+            // Where two sheets cross, the sign may turn twice in one step: near enough is a hit.
+            hi = t; was = t; fhi = -f; f0 = f; loc = gLoc; turn = gTurn; tight = 1;
+            continue;
         }
+        if (f * f0 < 0.0) {
+            hi = t; fhi = f; loc = gLoc; turn = gTurn; tight = 3;
+            t = was + (hi - was) * clamp(f0 / (f0 - fhi), 0.03, 0.97);
+            continue;
+        }
+        f0 = f; was = t;
+        if (i >= most || t > 7.0) break;
+        t += clamp(0.85 * abs(f), 0.8 * gPx * t + 0.002, 0.5);
     }
-
-    col *= 0.85 + 0.2 * swell;
-    col *= 0.72 + 0.28 * (1.0 - smoothstep(0.5, 2.2, length(uv)));
-    fragColor = vec4(grade(col), 1.0);
+    float far_ = gRingK * exp(-9.0 * (rd.z - 1.0 + 0.5 * gRingAt) * (rd.z - 1.0 + 0.5 * gRingAt));
+    col += through * coFar(rd, far_);
+    col *= 1.0 - 0.18 * smoothstep(0.7, 2.0, length(uv));
+    col /= 1.0 + 0.40 * max(col.r, max(col.g, col.b));
+    fragColor = vec4(neonFinish(col, 1.7 * neonGlow()), 1.0);
 }

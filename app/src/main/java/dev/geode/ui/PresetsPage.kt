@@ -2,9 +2,6 @@ package dev.geode.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,52 +13,37 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -73,32 +55,30 @@ import dev.geode.model.PresetFilter
 import dev.geode.model.PresetFiltering
 import dev.geode.model.VizPlaylistEntry
 import dev.geode.stage.StageView
-import dev.geode.ui.theme.GeodeGlass
 import dev.geode.ui.theme.GeodeSpacing
-import dev.geode.ui.theme.StoneHapticCue
-import dev.geode.ui.theme.StoneIcon
-import dev.geode.ui.theme.StoneIconArt
-import dev.geode.ui.theme.performStoneHaptic
-import dev.geode.ui.theme.selectedGlow
+import dev.geode.ui.theme.LineIcon
+import dev.geode.ui.theme.LineIconArt
+import dev.geode.ui.theme.litBar
 
 /**
- * Visuals › Presets: the user's saved looks and the built-ins, as a text menu like Styles.
+ * Looks › Presets: the built-ins and the user's own presets.
  *
- * No pictures (owner): no style has a rendered still, so every card showed a generated gradient
- * that said nothing about the look. A row is the preset: its name, its style under it, whether it
- * is built-in or the user's own, and a lit row with a check for the one on the stage. A tap applies
- * it, and everything else sits behind a long press (or the TalkBack action "Preset actions") in
- * one sheet, never as icons on the row. One column on a phone, more where the options are wide.
- * Toolbar, chips and rows share one 16 dp text edge. Filtering is one scrolling row: the four
- * fixed shelves (All, For this style, Mine, Built-in) as chips, then one "Folders ▾" chip whose
- * menu lists every folder and "New folder", so the row stays one row however many folders exist.
+ * It opens on what can be used now ([PresetSectionsGrid]): the presets of the style on screen by name, then the user's
+ * own as pictures, then every other style as one picture with its count, the ones this user may keep first. It was a
+ * text list of 775 rows with no pictures (owner), because no style had one and a generated gradient said nothing about
+ * the look; every style has its own frame now ([StylePicture]), so a picture says which look a preset starts from, and
+ * nobody scrolls past seven hundred locked rows to reach their own.
  *
- * One way to save, at the top: "Save look" opens one dialog with the name and the
+ * A tap applies a preset; its button or a long press (or the TalkBack action "Preset actions") opens one sheet with
+ * everything else. The filters are one strip: the four fixed shelves (All, For this style, Mine, Built-in), then
+ * "Folders", whose menu lists every folder and "New folder", so the strip stays one row however many there are.
+ *
+ * One way to save, at the top: "Save as preset" opens one dialog with the name and the
  * folder, and calls the same [VisualsViewModel.savePreset] as Customize's "Save as preset", with
  * the stage's own shader text so a custom GLSL look is kept too.
  *
  * A preset of a Pro style shows the ♛; tapping it opens the paywall through the session's gate
- * rather than hiding the row: seeing what Pro holds is the case for it.
+ * rather than hiding it: seeing what Pro holds is the case for it.
  */
 @Composable
 internal fun PresetsTab(
@@ -116,7 +96,9 @@ internal fun PresetsTab(
     val context = LocalContext.current
     val resources = LocalResources.current
     var filterKey by rememberSaveable { mutableStateOf(FILTER_ALL) }
-    // The row the user tapped last, so it keeps the check over another preset with the same look.
+    // The other style whose presets are open in the page.
+    var openStyle by rememberSaveable { mutableStateOf<String?>(null) }
+    // The preset the user tapped last, so it stays lit over another with the same look.
     var lastTapped by rememberSaveable { mutableStateOf<String?>(null) }
     var dialog by remember { mutableStateOf<PresetDialog?>(null) }
     var menuFor by remember { mutableStateOf<String?>(null) }
@@ -146,7 +128,7 @@ internal fun PresetsTab(
         }
     }
     val entries =
-        remember(presets, builtIn, forStyle, onStage, presetFolders) {
+        remember(presets, builtIn, forStyle, onStage, presetFolders, gate) {
             presets.mapIndexed { i, p ->
                 PresetEntry(
                     name = p.name,
@@ -155,13 +137,15 @@ internal fun PresetsTab(
                     folder = presetFolders.folderOf(p.name),
                     forThisStyle = forStyle[i],
                     onStage = p.name in onStage,
+                    locked = !gate.allowsStyle(p.sceneId),
                 )
             }
         }
     val filters = remember(folders) { PresetFiltering.filters(folders) }
     val filter = filters.firstOrNull { filterKeyOf(it) == filterKey } ?: PresetFilter.All
-    val shown = remember(entries, filter) { PresetFiltering.apply(entries, filter) }
+    val sections = remember(entries, filter, openStyle) { PresetFiltering.sections(entries, filter, openStyle) }
     val applied = remember(entries, lastTapped) { PresetFiltering.applied(entries, lastTapped) }
+    val queued = remember(vizPlaylist) { vizPlaylist.mapNotNullTo(HashSet()) { it.presetName } }
     val openFolder = (filter as? PresetFilter.Folder)?.name
 
     Column(Modifier.fillMaxSize()) {
@@ -199,35 +183,36 @@ internal fun PresetsTab(
         PresetFilterRow(
             filters = filters,
             selected = filter,
-            onSelect = { filterKey = filterKeyOf(it) },
+            onSelect = {
+                filterKey = filterKeyOf(it)
+                openStyle = null
+            },
             onRenameFolder = { dialog = PresetDialog.RenameFolder(it) },
             onNewFolder = { dialog = PresetDialog.NewFolder() },
         )
-        if (shown.isEmpty()) {
+        if (sections.isEmpty) {
             EmptyPresets(filter)
         } else {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(PRESET_COLUMN_MIN),
-                // The bottom clears the docked mini player's progress line under the page.
-                contentPadding = PaddingValues(top = GeodeSpacing.XS, bottom = GeodeSpacing.L),
-                verticalArrangement = Arrangement.spacedBy(GeodeSpacing.XS),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                items(shown, key = { it.name }, contentType = { "preset" }) { entry ->
-                    PresetRow(
-                        entry = entry,
-                        applied = entry.name == applied,
-                        locked = !gate.allowsStyle(entry.sceneId),
-                        inPlaylist = vizPlaylistIndexOf(vizPlaylist, entry.name) >= 0,
-                        onTap = {
-                            byName[entry.name]?.let { p ->
-                                lastTapped = p.name
-                                viewModel.applyPreset(p)
-                            }
-                        },
-                        onMenu = { menuFor = entry.name },
-                    )
-                }
+            // Its own place per filter: another shelf starts at its top.
+            key(filterKeyOf(filter)) {
+                PresetSectionsGrid(
+                    sections = sections,
+                    texts = sectionTexts(filter, sceneId),
+                    openStyle = openStyle,
+                    onOpenStyle = { openStyle = it },
+                    picks =
+                        PresetPicks(
+                            applied = applied,
+                            queued = queued,
+                            onTap = { name ->
+                                byName[name]?.let { p ->
+                                    lastTapped = p.name
+                                    viewModel.applyPreset(p)
+                                }
+                            },
+                            onMenu = { menuFor = it },
+                        ),
+                )
             }
         }
     }
@@ -252,7 +237,7 @@ internal fun PresetsTab(
                                 VizPlaylistEntry(sceneId = preset.sceneId, presetName = name, label = name),
                             )
                         }
-                    PresetAction.SHARE -> sharePreset(context, visualsViewModel, name)
+                    PresetAction.SHARE -> sharePreset(context, visualsViewModel, name, presetLineLabel(name, preset.sceneId))
                     PresetAction.DUPLICATE ->
                         visualsViewModel.duplicatePreset(name)?.let { importNote = resources.getString(R.string.presets_copy_made, it) }
                     PresetAction.RENAME -> dialog = PresetDialog.Rename(name)
@@ -270,7 +255,7 @@ internal fun PresetsTab(
             visualizerView.stage.customShaderFor(viewModel.vizState.value.sceneId),
             folder,
         )
-        // What was just saved is what the stage shows, so its row gets the check.
+        // What was just saved is what the stage shows, so it is the one lit.
         lastTapped = LooksNative.presetCleanName(name, "")
     }
     val close = { dialog = null }
@@ -427,26 +412,30 @@ internal fun PresetsToolbar(
     var importOpen by remember { mutableStateOf(false) }
     var moreOpen by remember { mutableStateOf(false) }
     Row(
-        // The ⋮ is a 48 dp target whose glyph sits 12 dp in, so the row ends 4 dp from the edge.
-        Modifier.fillMaxWidth().padding(start = GeodeSpacing.L, end = GeodeSpacing.XS, top = GeodeSpacing.XS),
+        // The ⋮ is a 48 dp target whose glyph sits 12 dp in, so the row ends nearer the edge than it starts.
+        Modifier.fillMaxWidth().padding(start = ScreenMargin, end = 6.dp, top = GeodeSpacing.S),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(GeodeSpacing.S),
     ) {
         Button(
             onClick = onSave,
-            modifier = Modifier.weight(1f).heightIn(min = GeodeSpacing.TouchTarget),
-            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+            modifier = Modifier.weight(1f).heightIn(min = GeodeSpacing.TouchTarget).litBar(MaterialTheme.shapes.medium),
+            shape = MaterialTheme.shapes.medium,
+            // The bar is drawn under the button; the ground's own ink, which the accent is already kept readable on.
+            colors =
+                ButtonDefaults.buttonColors(
+                    containerColor = Color.Transparent,
+                    contentColor = MaterialTheme.colorScheme.background,
+                ),
+            contentPadding = PaddingValues(horizontal = GeodeSpacing.M, vertical = GeodeSpacing.S),
         ) {
-            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-            // Two words, so one line on a 360 dp phone; at a large font it wraps rather than cut (#866).
-            Text(stringResource(R.string.presets_save_look))
+            LineIconArt(LineIcon.BOOKMARK, null, Modifier.size(18.dp))
+            Spacer(Modifier.size(GeodeSpacing.S))
+            // One line on a 360 dp phone; at a large font it wraps rather than cut (#866).
+            Text(stringResource(R.string.presets_save_as))
         }
         Box {
-            FilledTonalButton(
-                onClick = { importOpen = true },
-                modifier = Modifier.heightIn(min = GeodeSpacing.TouchTarget),
-            ) { Text(stringResource(R.string.presets_import), maxLines = 1) }
+            PanelButton(stringResource(R.string.presets_import), { importOpen = true })
             DropdownMenu(expanded = importOpen, onDismissRequest = { importOpen = false }) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.presets_import_paste)) },
@@ -465,9 +454,7 @@ internal fun PresetsToolbar(
             }
         }
         Box {
-            IconButton(onClick = { moreOpen = true }) {
-                Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.presets_more_options))
-            }
+            LineIconButton(LineIcon.MORE, stringResource(R.string.presets_more_options), { moreOpen = true })
             DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
                 if (openFolder != null) {
                     DropdownMenuItem(
@@ -498,10 +485,8 @@ internal fun PresetsToolbar(
 }
 
 /**
- * The shelves as chips, then one "Folders ▾" chip: folders are the user's and unbounded, so they
- * live in its menu (a check on the open one, "New folder" last) instead of widening the row. The
- * chip names the open folder while one is shown. The chips keep Material's 32 dp look; the
- * 48 dp touch target around each is the chip's own (`minimumInteractiveComponentSize`).
+ * The shelves as one strip, then "Folders": folders are the user's and unbounded, so they live in its menu (a check on
+ * the open one, "New folder" last) instead of widening the strip. The last cell names the open folder while one shows.
  */
 @Composable
 private fun PresetFilterRow(
@@ -512,23 +497,20 @@ private fun PresetFilterRow(
     onNewFolder: () -> Unit,
 ) {
     val shelves = filters.filterNot { it is PresetFilter.Folder }
-    val folders = filters.filterIsInstance<PresetFilter.Folder>()
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = GeodeSpacing.L),
-        horizontalArrangement = Arrangement.spacedBy(GeodeSpacing.S),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        items(shelves, key = ::filterKeyOf) { f ->
-            FilterChip(
-                selected = f == selected,
-                onClick = { onSelect(f) },
-                label = { Text(filterLabel(f)) },
-            )
-        }
-        item(key = "folders") {
-            FolderFilterChip(
-                folders = folders,
-                open = (selected as? PresetFilter.Folder)?.name,
+    val open = (selected as? PresetFilter.Folder)?.name
+    var foldersOpen by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth().padding(top = GeodeSpacing.S)) {
+        ChoiceStrip(
+            labels = shelves.map { filterLabel(it) } + (open ?: stringResource(R.string.presets_folders)),
+            selected = if (open != null) shelves.size else shelves.indexOf(selected),
+            onSelect = { i -> if (i < shelves.size) onSelect(shelves[i]) else foldersOpen = true },
+        )
+        Box(Modifier.align(Alignment.BottomEnd).padding(end = ScreenMargin)) {
+            FolderMenu(
+                expanded = foldersOpen,
+                folders = filters.filterIsInstance<PresetFilter.Folder>(),
+                open = open,
+                onDismiss = { foldersOpen = false },
                 onSelect = onSelect,
                 onRenameFolder = onRenameFolder,
                 onNewFolder = onNewFolder,
@@ -538,150 +520,65 @@ private fun PresetFilterRow(
 }
 
 @Composable
-private fun FolderFilterChip(
+private fun FolderMenu(
+    expanded: Boolean,
     folders: List<PresetFilter.Folder>,
     open: String?,
+    onDismiss: () -> Unit,
     onSelect: (PresetFilter) -> Unit,
     onRenameFolder: (String) -> Unit,
     onNewFolder: () -> Unit,
 ) {
-    var menuOpen by remember { mutableStateOf(false) }
-    Box {
-        FilterChip(
-            selected = open != null,
-            onClick = { menuOpen = true },
-            label = { Text(open ?: stringResource(R.string.presets_folders), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null, modifier = Modifier.size(18.dp)) },
-            trailingIcon = { Icon(Icons.Filled.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp)) },
-        )
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-            folders.forEach { f ->
-                DropdownMenuItem(
-                    text = { Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    leadingIcon = {
-                        Icon(if (f.name == open) Icons.Filled.Check else Icons.Filled.Folder, contentDescription = null)
-                    },
-                    onClick = {
-                        menuOpen = false
-                        onSelect(f)
-                    },
-                    modifier =
-                        Modifier.semantics {
-                            selected = f.name == open
-                            customActions =
-                                listOf(
-                                    CustomAccessibilityAction("Rename folder") {
-                                        menuOpen = false
-                                        onRenameFolder(f.name)
-                                        true
-                                    },
-                                )
-                        },
-                )
-            }
+    val renameFolder = stringResource(R.string.presets_rename_folder)
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        folders.forEach { f ->
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.presets_new_folder)) },
-                leadingIcon = { Icon(Icons.Filled.CreateNewFolder, contentDescription = null) },
-                onClick = {
-                    menuOpen = false
-                    onNewFolder()
+                text = { Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                leadingIcon = {
+                    Icon(if (f.name == open) Icons.Filled.Check else Icons.Filled.Folder, contentDescription = null)
                 },
+                onClick = {
+                    onDismiss()
+                    onSelect(f)
+                },
+                modifier =
+                    Modifier.semantics {
+                        selected = f.name == open
+                        customActions =
+                            listOf(
+                                CustomAccessibilityAction(renameFolder) {
+                                    onDismiss()
+                                    onRenameFolder(f.name)
+                                    true
+                                },
+                            )
+                    },
             )
         }
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.presets_new_folder)) },
+            leadingIcon = { Icon(Icons.Filled.CreateNewFolder, contentDescription = null) },
+            onClick = {
+                onDismiss()
+                onNewFolder()
+            },
+        )
     }
 }
 
-/**
- * One preset: its name over its style, then what kind it is (built-in or the user's own), a ♛
- * when its style is Pro, a mark when it is in the visual playlist and a check when it is the look
- * on the stage. The applied row is lit as the chosen style is in Styles (raised glass, accent
- * name) with the look's one glow behind it. The text starts 16 dp in, with the toolbar and chips.
- *
- * A tap applies; a long press, or TalkBack's "Preset actions", opens the sheet. The marks are
- * decorative: the row's state description says applied and in the playlist.
- */
-@OptIn(ExperimentalFoundationApi::class)
+/** What [filter]'s page says round its presets. "Mine" and a folder are not about the style on screen, so say nothing of it. */
 @Composable
-internal fun PresetRow(
-    entry: PresetEntry,
-    applied: Boolean,
-    locked: Boolean,
-    inPlaylist: Boolean,
-    onTap: () -> Unit,
-    onMenu: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val view = LocalView.current
-    val cs = MaterialTheme.colorScheme
-    val shape = MaterialTheme.shapes.medium
-    val actionsLabel = stringResource(R.string.presets_actions)
-    val appliedText = stringResource(R.string.presets_state_applied)
-    val playlistText = stringResource(R.string.presets_state_in_playlist)
-    val state = listOfNotNull(appliedText.takeIf { applied }, playlistText.takeIf { inPlaylist })
-    Row(
-        modifier
-            .fillMaxWidth()
-            .padding(horizontal = GeodeSpacing.S)
-            .selectedGlow(applied, shape)
-            .clip(shape)
-            .then(if (applied) Modifier.background(Color.White.copy(alpha = GeodeGlass.FILL_RAISED)) else Modifier)
-            .combinedClickable(
-                role = Role.Button,
-                onClick = onTap,
-                onClickLabel = stringResource(R.string.presets_apply),
-                onLongClick = {
-                    view.performStoneHaptic(StoneHapticCue.CONFIRM)
-                    onMenu()
-                },
-                onLongClickLabel = actionsLabel,
-            ).semantics {
-                if (state.isNotEmpty()) stateDescription = state.joinToString()
-                customActions =
-                    listOf(
-                        CustomAccessibilityAction(actionsLabel) {
-                            onMenu()
-                            true
-                        },
-                    )
-            }.heightIn(min = PRESET_ROW_HEIGHT)
-            .padding(horizontal = GeodeSpacing.S, vertical = GeodeSpacing.XS),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(GeodeSpacing.S),
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                entry.name,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (applied) accentTextColor() else cs.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                sceneDisplayLabel(entry.sceneId),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Text(
-            stringResource(if (entry.builtIn) R.string.presets_kind_built_in else R.string.presets_kind_mine),
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.onSurfaceVariant,
-            maxLines = 1,
-        )
-        // The app's one ♛ (shared with Styles and Customize), so Pro reads the same on every page.
-        if (locked) ProCrown()
-        if (inPlaylist) {
-            Icon(
-                Icons.AutoMirrored.Filled.PlaylistPlay,
-                contentDescription = null,
-                tint = cs.onSurfaceVariant,
-                modifier = Modifier.size(ROW_MARK),
-            )
-        }
-        if (applied) StoneIconArt(StoneIcon.CHECK, contentDescription = null, modifier = Modifier.size(ROW_MARK), tint = accentTextColor())
-    }
+private fun sectionTexts(
+    filter: PresetFilter,
+    sceneId: String,
+): PresetSectionTexts {
+    val style = remember(sceneId) { sceneDisplayLabel(sceneId) }
+    val aboutStyle = filter == PresetFilter.All || filter == PresetFilter.ThisStyle || filter == PresetFilter.BuiltIn
+    return PresetSectionTexts(
+        forStyle = stringResource(R.string.presets_for_style, style),
+        noneForStyle = if (aboutStyle) stringResource(R.string.presets_none_for_style, style) else null,
+        mineHeading = aboutStyle,
+    )
 }
 
 @Composable
@@ -719,10 +616,3 @@ private fun filterLabel(filter: PresetFilter): String =
     }
 
 private const val FILTER_ALL = "all"
-
-/** One column in a phone's sheet (up to ~400 dp of room), two or more where the options are wide. */
-private val PRESET_COLUMN_MIN = 280.dp
-
-/** Two lines of text in more than a 48 dp target. */
-private val PRESET_ROW_HEIGHT = 56.dp
-private val ROW_MARK = 18.dp

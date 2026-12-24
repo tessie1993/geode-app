@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -54,7 +53,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -89,6 +87,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -332,9 +331,10 @@ private fun MusicAccess(access: PermissionRequestState) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         // request() opens the system dialog, or app Settings once Android stops asking.
-        Button(onClick = access::request) {
-            Text(stringResource(if (canAskAgain) R.string.library_permission_allow else R.string.library_permission_open_settings))
-        }
+        LitButton(
+            stringResource(if (canAskAgain) R.string.library_permission_allow else R.string.library_permission_open_settings),
+            onClick = access::request,
+        )
     }
 }
 
@@ -782,15 +782,10 @@ private fun PlaylistsTab(
         FlowRow(
             Modifier.padding(horizontal = ScreenMargin, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            FilledTonalButton(
-                onClick = { creating = true },
-                contentPadding = PaddingValues(horizontal = GeodeSpacing.M, vertical = GeodeSpacing.XS),
-            ) { Text(stringResource(R.string.playlist_new)) }
-            FilledTonalButton(
-                onClick = { importPicker.launch(arrayOf("*/*")) },
-                contentPadding = PaddingValues(horizontal = GeodeSpacing.M, vertical = GeodeSpacing.XS),
-            ) { Text(stringResource(R.string.playlist_import_action)) }
+            PanelButton(stringResource(R.string.playlist_new), onClick = { creating = true })
+            PanelButton(stringResource(R.string.playlist_import_action), onClick = { importPicker.launch(arrayOf("*/*")) })
         }
         // A wide pane puts the smart playlists beside the hand-made ones instead of on top of
         // them, so neither list is pushed below the fold of a short landscape screen.
@@ -913,8 +908,14 @@ private fun PlaylistsTab(
             onDismissRequest = { renaming = null },
             title = { Text(stringResource(R.string.playlist_rename_title)) },
             text = {
+                val fieldName = stringResource(R.string.playlist_rename_title)
                 Column {
-                    OutlinedTextField(value = renameText, onValueChange = { renameText = it }, singleLine = true)
+                    OutlinedTextField(
+                        value = renameText,
+                        onValueChange = { renameText = it },
+                        modifier = Modifier.semantics { contentDescription = fieldName },
+                        singleLine = true,
+                    )
                     if (!nameOk) {
                         Text(
                             if (proposed.isEmpty()) {
@@ -1218,18 +1219,14 @@ private fun LibraryFoldersCard(libraryViewModel: LibraryViewModel) {
                 FlowRow(
                     Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    FilledTonalButton(
-                        onClick = { folderPicker.launchPicker(context, null) },
-                        contentPadding = PaddingValues(horizontal = GeodeSpacing.M, vertical = GeodeSpacing.XS),
-                    ) { Text(stringResource(R.string.folders_add)) }
-                    FilledTonalButton(
+                    PanelButton(stringResource(R.string.folders_add), onClick = { folderPicker.launchPicker(context, null) })
+                    PanelButton(
+                        stringResource(if (scanning) R.string.folders_scanning else R.string.folders_rescan),
                         onClick = libraryViewModel::rescanMediaRoots,
                         enabled = roots.isNotEmpty() && !scanning,
-                        contentPadding = PaddingValues(horizontal = GeodeSpacing.M, vertical = GeodeSpacing.XS),
-                    ) {
-                        Text(stringResource(if (scanning) R.string.folders_scanning else R.string.folders_rescan))
-                    }
+                    )
                 }
             }
         }

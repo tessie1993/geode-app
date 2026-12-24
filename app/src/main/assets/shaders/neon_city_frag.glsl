@@ -109,9 +109,12 @@ float gId;
 mat2 turn(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 
 vec3 ink(float t) {
-    t = fract(t) * float(NC_INKS);
-    int i = int(t);
-    return mix(gInk[i % NC_INKS], gInk[(i + 1) % NC_INKS], t - float(i));
+    // Fixed reads and weights, no computed index: that is much quicker to compile.
+    float x = fract(t) * 24.0;
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x - k), 0.0), b = max(1.0 - abs(x - 4.0 - k), 0.0), c = max(1.0 - abs(x - 8.0 - k), 0.0), d = max(1.0 - abs(x - 12.0 - k), 0.0), e = max(1.0 - abs(x - 16.0 - k), 0.0), f = max(1.0 - abs(x - 20.0 - k), 0.0);
+    a.x += max(x - 23.0, 0.0);
+    return mat4x3(gInk[0], gInk[1], gInk[2], gInk[3]) * a + mat4x3(gInk[4], gInk[5], gInk[6], gInk[7]) * b + mat4x3(gInk[8], gInk[9], gInk[10], gInk[11]) * c + mat4x3(gInk[12], gInk[13], gInk[14], gInk[15]) * d + mat4x3(gInk[16], gInk[17], gInk[18], gInk[19]) * e + mat4x3(gInk[20], gInk[21], gInk[22], gInk[23]) * f;
 }
 
 /** The habits it grows by. */
@@ -311,26 +314,25 @@ void main() {
     float state = floor(SND_SECTION_STATE + 0.5);
     float phase = clamp(SND_BAR_PHASE, 0.0, 1.0);
     float bars = SND_SECTION_BARS + phase;
-    float sec = floor(SND_SECTION_ID + 0.5);
+    float swing = SND_BAR_COUNT + phase;  // the song's bars: what sways on them is not jerked by a new section
     // The build climbs by its bars, a stage to each, done well inside its bar so that a corrected bar phase moves
     // nothing: c0 rooted, c1 wrung, c2 drawn out, c3 the land curls, c4 a needle. Past the last the sun swells on.
     float into = smoothstep(0.0, 0.29, phase);
-    float climb = SND_SECTION_BARS + into;
-    float held = state == 2.0 ? 1.0 : (state == 3.0 && SND_SECTION_BARS < 0.5 ? 1.0 - smoothstep(0.0, 0.16, phase) : 0.0);
-    if (state != 2.0) climb = 5.0;
+    float climb = SND_CLIMB;
+    float held = SND_IN_BUILD;
     float c0 = held * clamp(climb, 0.0, 1.0);
     float c1 = held * clamp(climb - 1.0, 0.0, 1.0);
     float c2 = held * clamp(climb - 2.0, 0.0, 1.0);
     float c3 = held * clamp(climb - 3.0, 0.0, 1.0);
     float c4 = held * clamp(climb - 4.0, 0.0, 1.0);
     float more = held * max(climb - 5.0, 0.0);
-    float drop = state == 3.0 ? 1.0 - smoothstep(12.0, 18.0, bars) : 0.0;
+    float drop = SND_IN_DROP;
     float open_ = drop * smoothstep(0.02, 0.30, bars);
     drop = max(drop * (1.0 - exp(-5.0 * bars) * cos(7.0 * bars)), 0.5 * neonSurge());
     float stomp = 2.0 * k0;
 
     // The palette, once round.
-    float tone = 0.9 * (k3 - 0.5) + neonKeyTurn() + 0.08 * (c1 + c3) + 0.10 * more + 0.13 * sec;
+    float tone = 0.9 * (k3 - 0.5) + neonKeyTurn() + 0.08 * (c1 + c3) + 0.10 * more + 0.13 * SND_SECTION_GLIDE;
     for (int i = 0; i < NC_INKS; i++) {
         float t = float(i) / float(NC_INKS) + tone;
         vec3 c = 0.5 + 0.5 * cos(NC_TAU * (vec3(0.0, 0.33, 0.62) + t));
@@ -347,7 +349,7 @@ void main() {
     gStand = alt * (1.0 - c0) + 0.10 * sin(uTime * NC_RATE(700)) + (0.12 * step_ - 0.42 * kick) * stomp * (1.0 - 0.7 * c0) + leap + 0.5 * drop;
 
     // The habit: another to each section, half a one to each bar of a verse, more by Complexity.
-    float g = sec + 0.5 * (state == 2.0 || state == 3.0 ? 0.0 : climb == 5.0 ? SND_SECTION_BARS + into : 0.0) + 3.4 * neonForm() + 0.35 * sin(uTime * NC_RATE(210));
+    float g = SND_SECTION_GLIDE + 0.5 * (SND_BAR_COUNT + into) + 3.4 * neonForm() + 0.35 * sin(uTime * NC_RATE(210));
     g = max(g, 0.0);
     gHabit = mix(habit(floor(g)), habit(floor(g) + 1.0), smoothstep(0.0, 1.0, fract(g)));
     gHabit = mix(gHabit, vec4(0.9, 0.10, 0.30, 0.9), 0.85 * c0 * (1.0 - c2));              // rooted: a squat block
@@ -379,7 +381,7 @@ void main() {
     gTide = uTime * 710.0 / 7100.0 + uSoundTimeSped.x * 852.0 / 7100.0 + 1.6 * neonForm();
     gStir = 0.40 + 0.16 * bass + 0.50 * k2 + 0.25 * neonFlow() + 0.16 * kick;
     gWave = vec2(1.7 * (1.0 - kick), 0.40 * k0 * smoothstep(0.02, 0.4, kick));
-    gMirror = clamp(0.5 - 0.5 * cos(3.14159265 * sec) + c1 + 0.35 * neonForm(), 0.0, 1.0);
+    gMirror = clamp(0.5 - 0.5 * cos(3.14159265 * SND_SECTION_GLIDE) + c1 + 0.35 * neonForm(), 0.0, 1.0);
 
     // The eye goes round in half a minute, from the street to over the points and back; a drop throws it round.
     float yaw = 0.30 + uTime * NC_RATE(213) + 0.25 * clamp(uCamPos.x, -1.5, 1.5) + 0.6 * drop;
@@ -407,7 +409,7 @@ void main() {
     gSunX = normalize(cross(up, gSunDir));
     gSunY = cross(gSunDir, gSunX);
     gSunR = 0.34 * (1.0 + 0.30 * sin(uTime * NC_RATE(530))) + 0.16 * c0 + 0.22 * c1 + 0.34 * c2 + 0.50 * c3 + 0.70 * c4 + 0.30 * more / (1.0 + 0.2 * more);
-    gSunR = mix(gSunR, 0.50 + 0.10 * sin(1.5708 * bars), open_) * (1.0 + 0.10 * bass + 0.05 * kick) * (1.0 + 0.55 * uBackLayer);
+    gSunR = mix(gSunR, 0.50 + 0.10 * sin(1.5708 * swing), open_) * (1.0 + 0.10 * bass + 0.05 * kick) * (1.0 + 0.55 * uBackLayer);
     gInside = open_;
     gWild = clamp(0.5 * drop + 0.5 * neonChaos() + 0.2 * kick + 0.25 * c1 + 0.35 * c3 + 0.1 * more, 0.0, 1.3);
     float eaten = max(smoothstep(0.0, 1.0, 0.5 * (c2 + c3)), 0.0);   // the land goes into the sun as well

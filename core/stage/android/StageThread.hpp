@@ -92,6 +92,7 @@ private:
     void destroySurface() override;
     void destroyContext() override;
     Outcome swap() override;
+    void finishGpu() override;
     void wakeAtVsync() override;
     void releaseWindow(void* window) override;
     void setFrameRate(void* window, float fps) override;

@@ -189,7 +189,7 @@ void seamWeightsMirrorAndStepEvenly() {
 }
 
 
-// ---- The watermark preference (Settings › Preferences): placement, layout, the end card. ----
+// ---- The watermark preference (Settings › Watermark & buttons): placement, layout, the end card. ----
 
 void placementIsMarkedOnlyWhenRequiredOrAddedAndNeedsAnEndForTheCard() {
     for (int p = -1; p <= 4; p++) {

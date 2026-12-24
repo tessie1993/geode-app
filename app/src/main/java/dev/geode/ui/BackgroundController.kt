@@ -74,7 +74,8 @@ internal class BackgroundController(
 
     fun pick(uri: Uri) {
         storeScope.launch { mediaStore.keepReadAccess(listOf(uri)) }
-        releasePermission(_prefs.value.uri)
+        // Android keeps one grant per uri: giving back the old one when it is the same image drops the new one too.
+        if (_prefs.value.uri != uri.toString()) releasePermission(_prefs.value.uri)
         setPrefs(_prefs.value.copy(uri = uri.toString()))
         saver.flush()
     }

@@ -7,7 +7,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,7 +28,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -41,16 +45,17 @@ import dev.geode.R
 import dev.geode.model.TabLabels
 import dev.geode.model.TourSpot
 import dev.geode.ui.theme.GeodeSpacing
-import dev.geode.ui.theme.GroundTint
 import dev.geode.ui.theme.LineIcon
 import dev.geode.ui.theme.LineIconArt
+import dev.geode.ui.theme.LocalSkin
 import dev.geode.ui.theme.LocalTextScale
 import dev.geode.ui.theme.StoneHapticCue
+import dev.geode.ui.theme.litTab
 import dev.geode.ui.theme.performStoneHaptic
 import dev.geode.ui.tour.tourTarget
 
 /**
- * What is playing, on every screen but the Player: the song's own wave along the top as its progress, the art to the
+ * What is playing, on every screen but the Player: a thin line along the top as the song's progress, the art to the
  * edge, the title over the visual's name, play and next. A tap anywhere else, or a swipe up, opens the Player. The
  * buttons are the only way to skip, so a sideways brush never changes the song. [onPrevious] adds a previous button
  * (Settings › Preferences; off by default, so the title keeps its room).
@@ -63,7 +68,6 @@ internal fun MiniPlayer(
     isPlaying: Boolean,
     positionMs: () -> Long,
     durationMs: Long,
-    levels: SongLevels?,
     onOpenPlayer: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
@@ -74,13 +78,14 @@ internal fun MiniPlayer(
 ) {
     val cs = MaterialTheme.colorScheme
     val accent = cs.primary
-    val unplayed = remember(accent) { GroundTint.from(accent).unplayed }
+    val skin = LocalSkin.current
+    val unplayed = remember(accent, skin) { skin.grounds(accent).unplayed }
     val view = LocalView.current
     val open by rememberUpdatedState(onOpenPlayer)
     Column(
         modifier
             .fillMaxWidth()
-            .background(cs.surfaceContainer)
+            .background(Brush.verticalGradient(listOf(cs.surfaceContainerHighest, cs.surfaceContainerLow)))
             .pointerInput(Unit) {
                 var dy = 0f
                 detectVerticalDragGestures(
@@ -95,12 +100,15 @@ internal fun MiniPlayer(
             }.clickable(role = Role.Button, onClickLabel = stringResource(R.string.mini_player_open)) {
                 view.performStoneHaptic(StoneHapticCue.TAP)
                 onOpenPlayer()
-            }.drawBehind {
-                val played = if (durationMs > 0) (positionMs() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
-                val wave = WAVE.toPx()
-                drawWave(levels, played, accent, unplayed, wave - 2.dp.toPx(), WAVE_BAR.toPx(), middle = wave / 2f)
-            }.padding(top = WAVE),
+            },
     ) {
+        // A layer of its own: a tick redraws this line, not the whole window.
+        Spacer(
+            Modifier.fillMaxWidth().height(LINE).graphicsLayer().drawBehind {
+                drawRect(unplayed)
+                drawRect(accent, size = size.copy(width = size.width * playedShare(positionMs(), durationMs)))
+            },
+        )
         Row(Modifier.fillMaxWidth().heightIn(min = ROW), verticalAlignment = Alignment.CenterVertically) {
             TrackArtwork(artworkUri, Modifier.size(ROW), corner = 0.dp, image = artwork)
             Column(Modifier.weight(1f).padding(horizontal = GeodeSpacing.M)) {
@@ -201,6 +209,7 @@ internal fun ShellTabItem(
                 view.performStoneHaptic(StoneHapticCue.TAP)
                 onClick()
             }.semantics(mergeDescendants = true) { if (!showLabel) contentDescription = tab.label }
+            .litTab(selected)
             .heightIn(min = TAB_HEIGHT)
             .padding(vertical = 5.dp),
         verticalArrangement = Arrangement.Center,
@@ -243,8 +252,7 @@ private fun compactTabLabels(): Boolean {
 
 /** How far a swipe up travels to open the Player: a full touch target, so the brush of a tap never does. */
 private val SWIPE = 48.dp
-private val WAVE = 14.dp
-private val WAVE_BAR = 3.dp
+private val LINE = 3.dp
 private val ROW = 64.dp
 private val TAB_HEIGHT = 56.dp
 private const val COMPACT_TAB_FONT_SCALE = 1.6f

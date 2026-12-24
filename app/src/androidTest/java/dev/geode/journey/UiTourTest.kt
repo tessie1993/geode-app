@@ -5,21 +5,30 @@ import android.app.PictureInPictureParams
 import android.graphics.PointF
 import android.os.SystemClock
 import android.view.KeyEvent
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.media3.common.Player
 import androidx.media3.session.MediaBrowser
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
-import androidx.test.platform.app.InstrumentationRegistry
+import dagger.hilt.android.testing.HiltAndroidRule
+import dagger.hilt.android.testing.HiltAndroidTest
 import dev.geode.ui.GeodeGameActivity
 import org.junit.After
 import org.junit.Rule
@@ -50,6 +59,7 @@ import java.util.concurrent.TimeUnit
  * and its row says so: that is a TalkBack finding in its own right.
  */
 @LargeTest
+@HiltAndroidTest
 @RunWith(AndroidJUnit4::class)
 class UiTourTest {
     private val setup = TourSetup()
@@ -69,21 +79,24 @@ class UiTourTest {
             .build()
 
     @get:Rule
-    val rules: RuleChain = RuleChain.outerRule(setup).around(limit).around(compose)
+    val rules: RuleChain =
+        RuleChain
+            .outerRule(HiltAndroidRule(this))
+            .around(setup)
+            .around(limit)
+            .around(compose)
 
     private val tour by lazy { UiTour(compose, setup) }
     private var browser: MediaBrowser? = null
 
     /**
-     * Closes the activity and lets the main thread finish detaching its window before the
-     * compose rule cancels its Recomposer on this thread: an effect still alive then is
-     * cancelled off the main thread, which Media3's Cast route button throws on.
+     * Stops the player and closes the app before the compose rule ends ([closeApp]).
      */
     @After
     fun release() {
         browser?.let { b -> runCatching { b.stopAndRelease() } }
-        compose.activityRule.scenario.close()
-        InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+        TestTrack.removeFromLibrary()
+        compose.closeApp()
     }
 
     // -- cases -------------------------------------------------------------------------------
@@ -105,7 +118,7 @@ class UiTourTest {
 
     /**
      * A user past the safety notice who has not seen the tour: the first steps (a song, then
-     * Looks), Looks' pointers, the Customize and Studio pointers
+     * the Player and its visual), Looks' pointer, the Customize and Studio pointers
      * the first time each is on screen, then a replay from Settings › Tutorials.
      */
     @Test
@@ -113,15 +126,20 @@ class UiTourTest {
     fun tourPointers() {
         tour.requireShell("pointers", hasText(TOUR_SKIP_ALL))
         tour.shot("pointers", "start")
+        // Library's own ask for access would hold the tour back until it is answered.
+        grantMusic()
         tour.step("pointers", "start-open-library", "Library, and the tour waiting for a song") {
             tour.tapIfPresent(TOUR_OPEN_LIBRARY)
             null
         }
-        tour.step("pointers", "start-play", "a song playing; the tour points at the Looks tab") {
+        tour.step("pointers", "start-play", "a song playing; the tour points at the mini player") {
             val played = playTone()
-            "$played; pointer up: ${tour.waitFor(hasText(TOUR_OPEN_VISUALS))}"
+            "$played; pointer up: ${tour.waitFor(hasText(TOUR_OPEN_PLAYER))}"
         }
-        tour.step("pointers", "start-open-visuals", "Looks' pointers") { tour.tap(TOUR_OPEN_VISUALS) }
+        // By its text: the mini player behind the card has the same words as its spoken label.
+        tour.step("pointers", "start-open-player", "the Player, and a pointer at the visual") { tour.tap(hasText(TOUR_OPEN_PLAYER)) }
+        walkPointers("pointers", "player")
+        tour.step("pointers", "open-looks", "Looks' pointer, first time") { tour.tap(VISUALS) }
         walkPointers("pointers", "visuals")
         tour.step("pointers", "open-customize", "Customize's pointers, first time") { tour.tap(CUSTOMIZE) }
         walkPointers("pointers", "customize")
@@ -154,11 +172,12 @@ class UiTourTest {
         tour.requireShell("player", hasText(EMPTY_PLAYER))
         tour.pages("player", "empty", pages = 2)
         tour.step("player", "more-menu", "the ⋮ menu: search, sources, sleep, Settings") { tour.tap(MORE) }
-        tour.back()
+        closeSheet()
 
+        TestTrack.addToLibrary(TONE_SECONDS)
         tour.step("library", "open", "the music-access rationale (permission not granted yet)") { tour.tap(LIBRARY) }
         tour.step("library", "allow-music", "Android's permission dialog over the app") { tour.tap(ALLOW_MUSIC) }
-        tour.step("library", "granted", "the library, empty on the emulator") {
+        tour.step("library", "granted", "the library, with one song") {
             grantMusic()
             tour.back()
             tour.tap(VISUALS)
@@ -167,15 +186,16 @@ class UiTourTest {
         }
         for (tab in LIBRARY_TABS) {
             tour.step("library", "page-${slug(tab)}", "the $tab page") { tour.tap(tab) }
-            tour.tapIfPresent(ALL_CATEGORIES)
+            if (!tour.tapIfPresent(LIBRARY_BACK)) tour.tapIfPresent(ALL_CATEGORIES)
         }
         tour.step("library", "search", "the search field with a query typed") {
+            // Now and then the keyboard leaves as soon as the words are set, and Back does nothing after; the log says why.
+            tour.resumedActivity()?.let { onMain { logFocusMoves(it, "SearchKeyboard") } }
             tour.tapIfPresent(SEARCH)
             compose.onAllNodes(hasSetTextAction()).onFirst().setTextWithoutKeyboard("tone")
             null
         }
-        tour.back()
-        tour.back()
+        for (i in 1..MAX_SEARCH_BACKS) if (tour.waitFor(hasSetTextAction(), POINTER_WAIT_MS)) tour.back()
 
         tour.step("player", "playing", "the Player with the test tone playing") {
             val played = playTone()
@@ -183,14 +203,11 @@ class UiTourTest {
             played
         }
         tour.pages("player", "playing-scroll", pages = 3)
-        tour.step("player", "queue-sheet", "the queue sheet") {
-            if (!tour.tapIfPresent(OPEN_QUEUE)) tour.tap(UP_NEXT)
-            null
-        }
+        tour.step("player", "up-next", "the page of what plays next") { tour.tap(UP_NEXT) }
         tour.step("player", "queue-save-dialog", "the save-as-playlist dialog") { tour.tap(SAVE_AS_PLAYLIST) }
+        closeSheet()
         tour.back()
-        tour.back()
-        tour.shot("player", "queue-closed")
+        tour.shot("player", "up-next-left")
     }
 
     /** Looks as a free user: full screen and back, every page, the overlays and back's order. */
@@ -224,13 +241,15 @@ class UiTourTest {
             tour.state().summary()
         }
         for ((tab, groups) in CUSTOMIZE_TABS) {
-            tour.step("customize", "tab-${slug(tab)}", "the $tab tab, every group collapsed") { tour.tap(tab) }
+            tour.step("customize", "tab-${slug(tab)}", "the $tab tab, its Basics open and its groups folded") { tour.tap(tab) }
             for (group in groups) {
                 tour.step("customize", "${slug(tab)}-${slug(group)}", "$tab › $group opens and stays open") { tour.tap(group) }
                 tour.pages("customize", "${slug(tab)}-${slug(group)}-body", pages = 2)
             }
+            if (groups.isEmpty()) continue
             tour.step("customize", "${slug(tab)}-collapse-all", "Collapse all closes $tab's groups") {
-                tour.tap("Collapse all groups in $tab")
+                tour.tap(MORE)
+                tour.tap(COLLAPSE_ALL)
             }
         }
     }
@@ -244,9 +263,33 @@ class UiTourTest {
     fun gestures() {
         tour.requireShell("gestures", hasText(EMPTY_PLAYER))
         openStageWithTone("gestures")
-        for (g in tour.visualGestures()) tour.runGesture("gesture", g) { tour.stageBaseline() }
+        for (g in tour.visualGestures()) {
+            if (g.name == "swirl") undoingTheRandomLook("gesture", g) else tour.runGesture("gesture", g) { tour.stageBaseline() }
+        }
         miniPlayerGestures()
         for (g in tour.edgeGestures()) tour.runGesture("edge", g) { tour.stageBaseline() }
+    }
+
+    /**
+     * Two circles deal a style at random, and some take the software GPU ten seconds and more a frame: kept, the look
+     * decides by chance whether the steps after it can run. So its Undo is tapped, which wants a check of its own.
+     */
+    private fun undoingTheRandomLook(
+        area: String,
+        swirl: TourGesture,
+    ) {
+        tour.stageBaseline()
+        val before = tour.state().sceneId
+        tour.runGesture(area, swirl) {}
+        tour.step(area, "swirl-undo", "Undo brings the look before the circles back") {
+            val dealt = tour.state()
+            tour.tap("Undo")
+            val now = tour.awaitChange(dealt, UNDO_WAIT_MS, UNDO_SETTLE_MS)
+            check(now.sceneId != dealt.sceneId || now.paramsHash != dealt.paramsHash) { "the look stayed ${dealt.sceneId}" }
+            // No style is saved before the first change, so there may be none to compare with.
+            check(before == null || now.sceneId == before) { "back to ${now.sceneId}, not $before" }
+            "style ${dealt.sceneId}→${now.sceneId}"
+        }
     }
 
     /** The Pro side of the gestures (a hold records, two circles randomize), then PiP. */
@@ -257,8 +300,10 @@ class UiTourTest {
         openStageWithTone("gestures-pro")
         val wanted = setOf("hold", "swirl")
         for (g in tour.visualGestures().filter { it.name in wanted }) {
-            tour.runGesture("gesture-pro", g) { tour.stageBaseline() }
-            if (g.name == "hold") {
+            if (g.name == "swirl") {
+                undoingTheRandomLook("gesture-pro", g)
+            } else {
+                tour.runGesture("gesture-pro", g) { tour.stageBaseline() }
                 // The hold starts a recording; the first stop saves it and asks where recordings go.
                 tour.step("gesture-pro", "stop-recording", "the recording stops and is saved") {
                     tour.tapIfPresent(UiTour.STOP_RECORDING)
@@ -281,22 +326,34 @@ class UiTourTest {
             null
         }
         tour.pages("studio", "render", pages = 5)
+        // The options before the sources: a batch source hides the length and the place to save.
+        tour.step("studio", "more-options", "the folded options open") { tour.tap(MORE_OPTIONS) }
+        for (option in RENDER_OPTIONS) {
+            tour.step("studio", "option-${slug(option)}", "$option chosen or opened") { tour.tap(option) }
+            closeSheet()
+        }
+        tour.step("studio", "loop-start", "the loop's own start button, reached by scrolling") {
+            tour.tap(LOOP)
+            compose.onNodeWithText("Render loop").performScrollTo().assertIsDisplayed()
+            null
+        }
+        closeSheet()
         tour.step("studio", "source-menu", "the source sheet: which song, which look") { tour.tap(CHANGE_SOURCE) }
-        tour.back()
+        closeSheet()
         for (scope in RENDER_SCOPES) {
-            tour.step("studio", "source-${slug(scope)}", "the $scope source (a picker, or the paywall for a batch)") {
+            tour.step("studio", "source-${slug(scope)}", "$scope: its picker, or the source row naming it") {
                 tour.tap(CHANGE_SOURCE)
                 tour.tap(scope)
                 null
             }
-            tour.back()
-        }
-        tour.step("studio", "more-options", "the folded options open") { tour.tap(MORE_OPTIONS) }
-        for (option in RENDER_OPTIONS) {
-            tour.step("studio", "option-${slug(option)}", "$option chosen or opened") { tour.tap(option) }
-            if (option in RENDER_OPTIONS_THAT_OPEN) tour.back()
+            closeSheet()
         }
         tour.step("studio", "my-videos", "My videos, empty") { tour.tap(studioTab(MY_VIDEOS)) }
+    }
+
+    /** Back, only while a sheet or menu is over the page: with none open, back leaves the page, and then the app. */
+    private fun closeSheet() {
+        if (compose.onAllNodes(isRoot()).fetchSemanticsNodes().size > 1) tour.back()
     }
 
     /**
@@ -322,6 +379,124 @@ class UiTourTest {
         tour.step("settings", "paywall-close", "the paywall closes") { tour.tap(UiTour.PAYWALL_CLOSE) }
     }
 
+    /** The pages that slide sideways, by finger, and that a slider or a fader on one of them keeps its own drag. */
+    @Test
+    @TourCase(index = 10, area = "pages")
+    fun pages() {
+        tour.requireShell("pages", hasText(EMPTY_PLAYER))
+        tour.step("pages", "playing", "the Player on Now playing, the test tone in it") { holdTone() }
+        tour.pages("pages", "now-playing", pages = 2)
+        swipePage("player-to-up-next", "Up next, with the tone in it", from = NOW_PLAYING, to = UP_NEXT)
+        swipePage("player-to-sound", "Sound", from = UP_NEXT, to = SOUND)
+        // Off, the faders are dimmed and do not move.
+        tour.step("pages", "equalizer-on", "the equalizer is on") { tour.tap(hasContentDescription(EQUALIZER)) }
+        dragControl("fader", "the first band goes down and Sound stays", hasSpokenName(BAND)) { PointF(0f, FADER_DP * dp()) }
+        dragControl("fader-sideways", "a drag across the bands moves none of them", hasSpokenName(BAND)) { PointF(SWIPE_PX * dp(), 0f) }
+        tour.step("pages", "sound-again", "Sound, wherever that drag led") { openPage(SOUND) }
+        tour.pages("pages", "sound", pages = 2)
+        tour.step("pages", "back-to-the-song", "one back from Sound is Now playing, not Up next") {
+            tour.back()
+            openPages()
+        }
+        tour.step("pages", "looks", "Looks on Styles") {
+            tour.tap(VISUALS)
+            tour.tap(STYLES)
+            openPages()
+        }
+        swipePage("looks-to-customize", "Customize", from = STYLES, to = CUSTOMIZE, at = lowOnThePage())
+        tour.step("pages", "back-to-styles", "one back from Customize is Styles") {
+            tour.back()
+            check(isOpen(STYLES)) { "back went to ${openPages()}" }
+        }
+        tour.step("pages", "customize", "Customize by its name") { openPage(CUSTOMIZE) }
+        dragControl("slider", "the first slider turns up and Customize stays", IS_SLIDER) { box -> PointF(box.width / 4f, 0f) }
+        // By its name: Customize is sliders and strips from top to bottom, and each keeps its own drag.
+        tour.step("pages", "presets", "Presets") { openPage(PRESETS) }
+        tour.pages("pages", "presets", pages = 2)
+    }
+
+    /** Every theme on the real screens: its card in Settings chosen, then the Player and Customize in it. */
+    @Test
+    @TourCase(index = 11, area = "themes")
+    fun themes() {
+        tour.requireShell("themes", hasText(EMPTY_PLAYER))
+        holdTone()
+        for (theme in THEMES) {
+            tour.step("themes", "${slug(theme)}-chosen", "Settings › Appearance, $theme chosen") {
+                openSettings()
+                tour.tapIfPresent(settingsTab(APPEARANCE))
+                tour.tap(theme)
+                openPages()
+            }
+            tour.step("themes", "${slug(theme)}-player", "the Player in $theme") { tour.tap(barTab(PLAYER)) }
+            tour.step("themes", "${slug(theme)}-sound", "Sound in $theme") { openPage(SOUND) }
+            tour.step("themes", "${slug(theme)}-looks", "Customize in $theme") {
+                tour.tap(VISUALS)
+                openPage(CUSTOMIZE)
+            }
+            tour.step("themes", "${slug(theme)}-presets", "Presets in $theme") { openPage(PRESETS) }
+        }
+    }
+
+    /** Taps the page called [label] and waits until it has come to rest: its name is lit before the page is there. */
+    private fun openPage(label: String) {
+        tour.tap(studioTab(label))
+        tour.pass(PAGE_SETTLE_MS)
+        check(isOpen(label)) { "still on another page" }
+    }
+
+    private fun isOpen(label: String) = tour.waitFor(hasText(label) and isSelected())
+
+    /**
+     * A finger drawn to the left on the page called [from] brings [to]. It is drawn just under the pages' names, or [at] a
+     * share of the window's height where a strip lies under the names: a strip keeps its own drag.
+     */
+    private fun swipePage(
+        step: String,
+        expected: String,
+        from: String,
+        to: String,
+        at: Float? = null,
+    ) {
+        tour.step("pages", step, expected) {
+            val name = checkNotNull(tour.bounds(studioTab(from))) { "no page called $from" }
+            val y = at?.let { it * tour.window.height } ?: (name.bottom + UNDER_NAMES_DP * dp())
+            UiTourTouch.swipe(PointF(tour.window.width * 0.9f, y), PointF(tour.window.width * 0.6f, y))
+            tour.pass(PAGE_SETTLE_MS)
+            check(isOpen(to)) { "the swipe left it on ${openPages()}" }
+            openPages()
+        }
+    }
+
+    /** Drags the first control matching [what] by the distance [by] gives for its bounds: what it said before and after. */
+    private fun dragControl(
+        step: String,
+        expected: String,
+        what: SemanticsMatcher,
+        by: (Rect) -> PointF,
+    ) {
+        tour.step("pages", step, expected) {
+            check(tour.waitFor(what)) { "nothing to drag" }
+            val box = checkNotNull(tour.bounds(what))
+            val before = reading(what)
+            val move = by(box)
+            UiTourTouch.swipe(PointF(box.center.x, box.center.y), PointF(box.center.x + move.x, box.center.y + move.y))
+            tour.pass(UiTour.SHORT_SETTLE_MS)
+            "from $before to ${reading(what)}; ${openPages()}"
+        }
+    }
+
+    /** Where the first control matching [what] stands, as a share of its range. */
+    private fun reading(what: SemanticsMatcher): Float? =
+        tour
+            .nodes(what)
+            .firstOrNull()
+            ?.config
+            ?.getOrNull(SemanticsProperties.ProgressBarRangeInfo)
+            ?.let { (it.current - it.range.start) / (it.range.endInclusive - it.range.start) }
+
+    private fun openPages(): String = "open: ${tour.state().selected.joinToString()}"
+
     // -- Looks -------------------------------------------------------------------------------
 
     /** The visual alone and back, each way there is: the button, a double tap, back and TalkBack's action. */
@@ -338,7 +513,7 @@ class UiTourTest {
             tour.step("full-screen", name, "a double tap on the visual switches between the two") {
                 val visual = checkNotNull(tour.bounds(hasContentDescription(LIVE_VISUAL))) { "no visual" }
                 UiTourTouch.doubleTap(PointF(visual.center.x, visual.center.y))
-                SystemClock.sleep(UiTour.SHORT_SETTLE_MS)
+                tour.pass(UiTour.SHORT_SETTLE_MS)
                 tour.state().summary()
             }
         }
@@ -350,7 +525,17 @@ class UiTourTest {
         }
     }
 
+    /** Looks with its options, wherever the step before ended: a step that failed may have left it, or the app. */
+    private fun looks() {
+        tour.ensureForeground()
+        closeSheet()
+        // Full screen, its controls awake or asleep.
+        if (!tour.state().options && tour.has(hasContentDescription(LIVE_VISUAL))) tour.back()
+        if (!tour.state().options) tour.tapIfPresent(VISUALS)
+    }
+
     private fun styles() {
+        looks()
         tour.step("styles", "open", "the Styles list") {
             tour.tap(STYLES)
             null
@@ -367,20 +552,22 @@ class UiTourTest {
             tour.state().summary()
         }
         tour.step("styles", "shader-family", "a shader family's styles") {
-            tour.tap(ARBOR)
+            tour.tap(TREES)
         }
         tour.step("styles", "your-styles", "Your styles: on screen, favourites, recent") {
             tour.tap(YOUR_STYLES)
         }
         tour.step("styles", "row-menu", "a style's long-press menu") {
+            // Your styles is empty on a new install.
+            tour.tap(TREES)
             compose.onAllNodes(LONG_PRESSABLE).onFirst().performSemanticsAction(SemanticsActions.OnLongClick)
             null
         }
-        tour.back()
-        tour.back()
+        closeSheet()
     }
 
     private fun customizeFree() {
+        looks()
         tour.step("customize-free", "open", "Customize as a free user") {
             tour.tap(CUSTOMIZE)
             null
@@ -390,7 +577,7 @@ class UiTourTest {
             tour.step("customize-free", "tab-${slug(tab)}", "the $tab tab") { tour.tap(tab) }
         }
         tour.step("customize-free", "pro-group", "a Pro group opens, its ♛ control offers the paywall") {
-            tour.tap(LOOK)
+            tour.tap(COLOUR)
             tour.tap(YOUR_COLOURS)
             tour.tap(LOCKED_COLOURS)
             "paywall=${tour.waitFor(hasText(UiTour.PAYWALL_RESTORE))}"
@@ -398,22 +585,21 @@ class UiTourTest {
         tour.tapIfPresent(UiTour.PAYWALL_CLOSE)
         tour.step("customize-free", "free-group", "Quick knobs' Basics, free") {
             tour.tap(QUICK_KNOBS)
-            tour.tap(BASICS)
         }
-        tour.back()
     }
 
     private fun presets() {
+        looks()
         tour.step("presets", "open", "the Presets list") { tour.tap(PRESETS) }
-        tour.pages("presets", "list", pages = 3)
-        tour.step("presets", "row-sheet", "a row's long-press sheet") {
+        // Before the scroll: the presets themselves are at the top, under them only styles to open.
+        tour.step("presets", "row-sheet", "a preset's long-press sheet") {
             compose.onAllNodes(LONG_PRESSABLE).onFirst().performSemanticsAction(SemanticsActions.OnLongClick)
             null
         }
-        tour.back()
-        tour.step("presets", "save-dialog", "Save look's dialog") { tour.tap(SAVE_LOOK) }
-        tour.back()
-        tour.back()
+        closeSheet()
+        tour.pages("presets", "list", pages = 3)
+        tour.step("presets", "save-dialog", "Save as preset's dialog") { tour.tap(SAVE_AS_PRESET) }
+        closeSheet()
     }
 
     /**
@@ -439,9 +625,9 @@ class UiTourTest {
         tour.tapIfPresent(VISUALS)
     }
 
-    /** Visual settings (in the ⋮ menu, a page of the options) and the Macros drawer (a swipe down). */
+    /** Auto & screen settings (in the ⋮ menu, a page of the options) and the Macros drawer (a swipe down). */
     private fun overlays() {
-        tour.step("quick-settings", "open", "Visual settings, from the ⋮ menu") {
+        tour.step("quick-settings", "open", "Auto & screen settings, from the ⋮ menu") {
             tour.tap(MORE)
             tour.tap(UiTour.QUICK_SETTINGS_TITLE)
             "open=${tour.waitFor(hasText(UiTour.QUICK_SETTINGS_TITLE))}"
@@ -479,6 +665,8 @@ class UiTourTest {
                 Triple("swipe-down", "nothing changes") { c: PointF -> UiTourTouch.swipe(c, PointF(c.x, c.y + SWIPE_PX * dp())) },
                 Triple("swipe-up", "Player opens") { c: PointF -> UiTourTouch.swipe(c, PointF(c.x, c.y - SWIPE_PX * dp())) },
             )
+        // Full screen has no tab bar and no mini player.
+        if (tour.state().let { !it.options && !it.miniPlayer }) tour.back()
         for ((name, expected, drive) in cases) {
             tour.step("mini-player", name, expected) {
                 tour.tapIfPresent(LIBRARY)
@@ -486,7 +674,7 @@ class UiTourTest {
                 val box = checkNotNull(tour.bounds(mini))
                 val before = tour.state()
                 drive(PointF(box.center.x, box.center.y))
-                SystemClock.sleep(UiTour.SHORT_SETTLE_MS * 2)
+                tour.pass(UiTour.SHORT_SETTLE_MS * 2)
                 tour
                     .state()
                     .changesFrom(before)
@@ -613,6 +801,17 @@ class UiTourTest {
         return "tone playing"
     }
 
+    /**
+     * The tone loaded and paused. While it plays the clocks move twice a second, and on the emulator one frame can
+     * take longer than that, so Compose is never idle and every step waits its limit out.
+     */
+    private fun holdTone(): String {
+        playTone()
+        onMain { checkNotNull(browser).pause() }
+        awaitMain("the tone to pause") { browser?.isPlaying == false }
+        return "tone loaded"
+    }
+
     /** Music access, granted from the shell as a user who said yes would have. */
     private fun grantMusic() {
         TourDevice.shell("pm grant ${compose.activity.packageName} ${Manifest.permission.READ_MEDIA_AUDIO}")
@@ -620,10 +819,17 @@ class UiTourTest {
 
     private fun dp(): Float = tour.window.density
 
+    /** On the grid of styles, under its strip of filters. On its side the phone has the mini player higher up. */
+    private fun lowOnThePage() = if (tour.window.width > tour.window.height) 0.65f else 0.8f
+
     private fun navItem(label: String) = hasText(label) or hasContentDescription(label)
 
     /** A Studio tab, not the Render button below the stack that shares its name. */
     private fun studioTab(label: String) = hasText(label) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)
+
+    /** A name in the bar, not the choice of the same name in Settings (the screen the app opens on). */
+    private fun barTab(label: String) =
+        (hasText(label) or hasContentDescription(label)) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
 
     /** A tab in Settings' list, not a nav item of the same name (Library is both). */
     private fun settingsTab(label: String) = hasText(label) and !SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)
@@ -633,14 +839,19 @@ class UiTourTest {
 
     private companion object {
         /**
-         * The slowest passing cases took 13.5 min (`gestures`, 811 s, landscape) and 13.4 min
-         * (`visuals`, 802 s, font) in UI tour run 45957586631, and `gestures` ranged 681 to 811 s
-         * across runs: 20 min leaves about half again over the slowest. A config's cases add up to
-         * about 56 min, so one case run out still ends inside the emulator step's 110 min.
+         * The visual a new install opens on takes over a second a frame on the emulator's software GPU, so a
+         * gesture with its two screenshots takes over a minute: `gestures` was still in its last ones at 20 min
+         * (Device check run 51252059140, landscape).
          */
-        const val CASE_LIMIT_MINUTES = 20L
+        const val CASE_LIMIT_MINUTES = 40L
 
         // The app's English strings (res/values), as the user reads them.
+        const val PLAYER = "Player"
+        const val NOW_PLAYING = "Now playing"
+        const val SOUND = "Sound"
+        const val EQUALIZER = "Equalizer"
+        const val APPEARANCE = "Appearance"
+        val THEMES = listOf("Geode", "Hi-Fi", "Glass", "Vivid", "Luminous Black", "Calm")
         const val SAFETY_TITLE = "Before the visuals start"
         const val SAFETY_ACK = "I understand"
         const val EMPTY_PLAYER = "Pick something to play"
@@ -649,11 +860,10 @@ class UiTourTest {
         const val SETTINGS = "Settings"
         const val MORE = "More"
         const val ALL_CATEGORIES = "All categories"
-        const val CHANGE_SOURCE = "Choose the song and the look"
+        const val LIBRARY_BACK = "Back"
         const val MORE_OPTIONS = "More options"
         const val ALLOW_MUSIC = "Allow music access"
         const val SEARCH = "Search"
-        const val OPEN_QUEUE = "Open queue"
         const val UP_NEXT = "Up next"
         const val SAVE_AS_PLAYLIST = "Save as playlist"
         const val STYLES = "Styles"
@@ -661,12 +871,12 @@ class UiTourTest {
         const val PRESETS = "Presets"
         const val YOUR_STYLES = "Your styles"
         const val SILK = "Silk"
-        const val ARBOR = "Arbor"
+        const val TREES = "Trees"
         const val LOCKED_STYLE = "Halvorsen Web"
-        const val SAVE_LOOK = "Save look"
+        const val SAVE_AS_PRESET = "Save as preset"
         const val QUICK_KNOBS = "Quick knobs"
-        const val LOOK = "Look"
-        const val BASICS = "Basics"
+        const val COLOUR = "Colour"
+        const val COLLAPSE_ALL = "Collapse all"
         const val YOUR_COLOURS = "Your colours"
         const val LOCKED_COLOURS = "Your colours, part of Pro"
         const val TOUR_NEXT = "Next"
@@ -675,7 +885,7 @@ class UiTourTest {
         const val TOUR_SKIP_ALL = "Skip tour"
         const val TOUR_OK = "OK"
         const val TOUR_OPEN_LIBRARY = "Open Library"
-        const val TOUR_OPEN_VISUALS = "Open Looks"
+        const val TOUR_OPEN_PLAYER = "Open Player"
         const val TUTORIALS = "Tutorials"
         const val RENDER = "Render"
         const val MY_VIDEOS = "My videos"
@@ -701,48 +911,75 @@ class UiTourTest {
                 "Sound & equalizer",
                 "Output & devices",
                 "Library",
-                "Visual playback",
-                "Sound reaction",
+                "Auto Director & timer",
+                "Mic & other apps",
                 "Photosensitivity & motion",
                 "Displays & casting",
                 "Gestures & controls",
-                "Look",
+                "Appearance",
                 "Performance",
                 EXPORT,
-                "Preferences",
+                "Watermark & buttons",
                 HELP_ABOUT,
             )
-        val RENDER_SCOPES = listOf("Play queue", "Playlist", "Chosen tracks")
+
+        /** Studio's source row: it shows the song, so only what its tap does names it. */
+        val CHANGE_SOURCE =
+            SemanticsMatcher("a tap that says 'Choose the song and the look'") {
+                it.config.getOrNull(SemanticsActions.OnClick)?.label == "Choose the song and the look"
+            }
+
+        val RENDER_SCOPES = listOf("Play queue", "Choose a playlist…", "Choose tracks…")
+        const val LOOP = "Loop ♛"
         val RENDER_OPTIONS =
-            listOf("Made for", "Segment", "Whole track", "Loop", "Ask where each time", "Videos library (Movies/BeatRealms)")
-        val RENDER_OPTIONS_THAT_OPEN = setOf("Made for", "Loop")
+            listOf("YouTube", "Part of it", "Whole track", LOOP, "Ask each time", "Videos library")
 
         /**
-         * Customize's category tabs in order, each with the groups the walk opens: the native map's
-         * sections (core/viz/CustomizeMap) by their native titles (`sectionTitle`). Engine is
-         * left out: it shows only on a style with an engine of its own.
+         * Customize's category tabs in order, each with the folded groups the walk opens under its open Basics: the
+         * native map's sections (core/viz/panel/CustomizeMap) by their native titles. Style extras is left out: it
+         * shows only on a style with an engine of its own.
          */
         val CUSTOMIZE_TABS =
             linkedMapOf(
-                QUICK_KNOBS to listOf(BASICS, "Edit knobs"),
-                LOOK to listOf(BASICS, "Your colours"),
-                "Shape" to listOf(BASICS, "Form"),
-                "Motion" to listOf(BASICS),
-                "Dive" to listOf(BASICS),
-                "Camera" to listOf(BASICS),
-                "Music" to listOf(BASICS, "Listening", "Notes & key", "Reactions"),
-                "Effects" to listOf(BASICS, "Transition detail"),
-                "Liquid" to listOf(BASICS),
-                "Expert" to listOf("Layers"),
+                QUICK_KNOBS to listOf("Make your own knobs"),
+                COLOUR to listOf(YOUR_COLOURS),
+                "Music" to listOf("Bass, mids & highs", "What follows the music"),
+                "Shape" to listOf("Form"),
+                "Motion" to emptyList(),
+                "Effects" to listOf("Transition detail"),
+                "Camera" to emptyList(),
+                "Dive" to emptyList(),
+                "Liquid" to emptyList(),
+                "Expert" to listOf("Second style on top"),
             )
+
+        val IS_SLIDER =
+            SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress) and
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
+
+        /** A band of the equalizer, as the device names it: "60 Hz", "14 kHz". */
+        const val BAND = "Hz"
+
+        /** A slider whose spoken name has [part] in it. */
+        fun hasSpokenName(part: String) = IS_SLIDER and hasContentDescription(part, substring = true)
 
         val LONG_PRESSABLE = SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick)
 
         const val TONE_SECONDS = 60.0
         const val MAX_BACKS = 8
+
+        /** The keyboard, the words typed, the search. */
+        const val MAX_SEARCH_BACKS = 3
         const val MAX_POINTERS = 6
         const val POINTER_WAIT_MS = 3_000L
+        const val UNDO_WAIT_MS = 60_000L
+        const val UNDO_SETTLE_MS = 1_000L
         const val PIP_SETTLE_MS = 2_500L
         const val SWIPE_PX = 120f
+        const val FADER_DP = 40f
+        const val UNDER_NAMES_DP = 26f
+
+        /** A page slides in over several frames, each of them slow on the emulator. */
+        const val PAGE_SETTLE_MS = 3_000L
     }
 }

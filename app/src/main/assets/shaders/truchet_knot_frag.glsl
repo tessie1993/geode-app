@@ -13,341 +13,338 @@ out vec4 fragColor;
 //#include lib_scene_grade
 //#include lib_truchet
 
-// Truchet Knot: Celtic interlace grown from a Truchet tiling, now a vault of
-// real cords flown through. Two knotwork carpets, one below the eye and one
-// above it, run to the horizon; every strand is a doubled cord (two round
-// cords side by side, a dark groove between them) lying on a dark ground, and
-// at every crossing one strand truly arches OVER the other, which dips UNDER
-// it. A lantern drifts ahead of the eye between the two carpets, raking the
-// cords so their arches catch it and the dips fall into shadow; fog closes the
-// far end in the palette's glow.
+// Truchet Knot: a knot with soap films stretched across it, turning like the pages of a book whose spine is tied.
 //
-// THE TILING, AS BEFORE. The grid runs at 45 degrees to the flight, so its
-// straight runs are the diagonals knotwork is drawn on. Each cell holds a
-// CROSSING (two straight strands through the opposite edge midpoints) or one
-// of the two quarter-arc tiles. Every strand leaves every tile square to the
-// edge at its midpoint, at height zero and with zero slope, so the cords run
-// on smoothly whatever the neighbours hold.
+// Shape family: Lissajous braids closed into knots, as the zeros of a complex function on the 3-sphere. Three strands
+// move on a Lissajous figure while they go round; how often they change places on the way round is the knot: the figure
+// of eight, the Borromean rings, the Turk's heads. The function that vanishes on the knot has a phase everywhere else,
+// and all the places of one phase make a film that hangs on the whole knot and nowhere ends in the air: a Seifert
+// surface. There is one for every phase, so the films can turn about the knot through each other's places for ever.
 //
-// WHY THE OVER-UNDER ALWAYS ALTERNATES. At a crossing the cell's checkerboard
-// parity picks which strand arches up: in even cells the one running along the
-// first axis, in odd cells the other. Follow a strand from one crossing to the
-// next with m arc tiles between: the parity flips m + 1 times and the strand's
-// axis m times, 2m + 1 flips in all - always odd. So a strand that went over
-// goes under at its next crossing, with no planning across cells. The arch is
-// A * (1 + cos(2 pi s)) / 2 along the strand (s = -0.5..0.5 across the cell):
-// zero, flat, at both edges, highest at the crossing.
+// Everything lies on a sphere in four dimensions and is drawn from one pole. Turning that sphere carries the knot
+// through infinity: it opens, passes round us, and closes again behind.
 //
-// ---- camera ------------------------------------------------------------------
-//
-// camFly: the eye rides the rig's path in x and z, held at the vault's middle
-// height, and looks along the rig's view (look, roll, shake, FOV all apply).
-// The eye's z is rebased by KN_ZWRAP = 64, which divides the rig's 8192
-// travel wrap. The cell coordinates are c = E + s * R(w - eye), with E the
-// eye's cell position at the base scale (0.5 * (x + z, z - x)) and s the
-// Complexity scale about the eye; rebasing z by 64 shifts c by exactly (32, 32).
-// So everything in cell space keeps a period that divides 32 along both axes:
-// the tile key is (id.x - id.y, (id.x + id.y) mod 32) - invariant, and even, so
-// the checkerboard parity survives - and the Chaos bend and the hue field have
-// period 16. Neither the rebase nor the travel wrap ever shows.
+// The room is a cube, its walls inlaid with knots drawn on a square lattice, in relief: tiles that cross and tiles that
+// turn, and in the crossings of the great ones the small ones again.
 //
 // ---- audio ------------------------------------------------------------------
 //
-// Onsets (SND_ONSET_COUNT, SND_ONSET_ENV) re-roll a scattered third of the cells
-// between crossing and turning, cross-fading the two cords' fields, so the
-// knot re-ties itself on the hits. The snare (SND_SNARE_ENV) lifts the arches
-// and deepens the dips, opening the gaps at the crossings for a moment. The
-// bass (SND_BASS_PRESENCE, through truchetBreath) breathes the vault: the two
-// carpets close in toward the eye on a low end. The key leans the hue.
-// Brightness follows SND_ENERGY_TREND only. The kick reaches it through the
-// rig's dolly.
+//   bass       thickens the cord
+//   kick       a swelling runs along the cord both ways and a ring goes out over the walls
+//   mids       the Lissajous figure opens and flattens, and the knot with it
+//   snare      swings the films round the knot, and the next one swings them back
+//   notes      twelve stretches of cord, a note each
+//   spectrum   the bands in the films, lows at the cord, highs in the middle of the film
+//   hats       glint along the plies
+//   build      every bar one more crossing and one more film
+//   drop       the sphere turns over: we stand inside the knot, its films all round us
+//   section    the colours, the way the knot lies
 //
-// ---- macros -----------------------------------------------------------------
+// ---- controls ---------------------------------------------------------------
 //
-// Speed: uTime drives the hue drift, the lantern and the bend. Complexity:
-// uMorph shrinks the cells (scaled about the eye, so it never slides the
-// floor away). Chaos: uWarp/uTurbulence bend the knot before tiling (a
-// wrap-safe bend, see the camera); uTwist in view(). Energy: uIntensity scales
-// the snare arches and the bass breathing. Colour: cords and ground are pal().
-// Space: the camera rig. Knobs (offsets from 0.5, so off is the tuned look):
-// k0 PULSE the snare arch, k1 TEXTURE the split between the two cords, k2
-// FLOW the lantern's swing, k3 TONE the hue, k4 BUILD the far glow, k5 SPACE
-// the vault's height.
+//   PULSE Swelling, TEXTURE Film bands, FLOW Page turning, TONE Soap colours, BUILD Crossings, SPACE Inside out
 //
-// ---- why the distance estimate is safe ----------------------------------------
+// Morph flattens the knot, Warp bends space round it, Turbulence shakes the films, Twist wrings the view, Spawn adds
+// films, Fractal adds the third size of tile to the walls, Front layer the cord's thickness, Back layer the room.
 //
-// In cell units a cord is length(lateral - offset, height - arch) - radius,
-// exact for a straight cord on the flat; the arch only tilts it, with slope at
-// most pi * A along the strand, so dividing by sqrt(1 + (pi A)^2) bounds the
-// gradient. A cell sees only its own strands (straight lines extended, full
-// circles about its corners), which reach the neighbour's cords at the shared
-// midpoints, square and flat, so the miss across a border is small; the march
-// steps 0.8 of the bound. The Chaos bend stretches the plane by at most
-// 1 + 0.39 a + 0.79 b (each axis bent by a sine of the other), and the field is
-// divided by that too. A re-roll mixes two tile fields, a convex blend whose
-// gradient is no larger than theirs. The ground is an exact plane. Each half of
-// the vault sees only its own carpet, so its field is capped by the distance to
-// the nearest point the other carpet can reach. The eye sits between the
-// carpets, always clear of both; the march starts where a ray enters a carpet's
-// slab and lands on the ground plane if it gets through.
+// After M. R. Dennis and B. Bode's work on knotted fields (the mathematics only); the code was written from scratch.
 
-#define KN_MAX_STEPS 96
-/** Rebase period of the eye's z; divides 8192. */
-#define KN_ZWRAP 64.0
-/** The eye's height above each carpet's cord plane at rest, world units. */
-#define KN_H 1.3
-/** The highest the arches go, cell units (sets the ground). */
-#define KN_ARCH_MAX 0.27
-/** Half-width of a doubled cord, cell units. */
-#define KN_HALF 0.155
-/** Depth of the ground below the cord plane, cell units: under the deepest dip. */
-#define KN_GROUND 0.48
-#define KN_FAR 34.0
-/** Period of the bend and the hue field in cell units: divides the 32-cell rebase shift. */
-#define KN_P 16.0
+#define TK_TAU 6.2831853
+#define TK_STEPS 96
+#define TK_INKS 12
 
-vec3 gEye;
-vec2 gEyeCell;
-float gScl;
-float gCpw;
-float gH;
-float gArch;
-float gOff;
-float gR;
-float gLip;
-float gWarpA;
-float gWarpB;
+vec3 gInk[TK_INKS];
 float gT;
-float gHits;
-float gEnv;
+vec4 gFig;       // the Lissajous figure: wide, high, high at twice the rate, lean
+float gKnot;     // how many places the strands move on, a whole number or on its way to the next
+float gCord;
+vec4 gTurn4;     // cos, sin of the sphere's two turns
+mat3 gPose;
+float gBend;
+float gWaveAt, gWaveUp;
+float gEyeClear;
+vec3 gEye;
+// what field() met
+vec2 gF;
+float gPhi;
 
-/** Chaos: each axis bent by sines of the other, period KN_P, so the rebase lands on a whole bend. */
-vec2 knotWarp(vec2 c) {
-    if (gWarpA + gWarpB <= 1e-4) return c;
-    const float f1 = TRUCHET_TAU / KN_P;
-    const float f2 = TRUCHET_TAU / (KN_P * 0.5);
-    c += gWarpA * vec2(sin(c.y * f1 + gT * 0.21), sin(c.x * f1 - gT * 0.17 + 1.3));
-    c += gWarpB * vec2(sin(c.y * f2 - gT * 0.37 + 2.1), sin(c.x * f2 + gT * 0.33));
-    return c;
+vec3 ink(float t) {
+    // Fixed reads and weights, no computed index: that is much quicker to compile.
+    float x = fract(t) * 12.0;
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x - k), 0.0), b = max(1.0 - abs(x - 4.0 - k), 0.0), c = max(1.0 - abs(x - 8.0 - k), 0.0);
+    a.x += max(x - 11.0, 0.0);
+    return mat4x3(gInk[0], gInk[1], gInk[2], gInk[3]) * a + mat4x3(gInk[4], gInk[5], gInk[6], gInk[7]) * b + mat4x3(gInk[8], gInk[9], gInk[10], gInk[11]) * c;
 }
 
-/** A smooth hue field, about -1..1, period KN_P on both axes: never keyed to the cell. */
-float knotField(vec2 c) {
-    const float f = TRUCHET_TAU / KN_P;
-    float a = sin(c.x * f + 1.7 * sin(c.y * f + gT * 0.05) + gT * 0.03);
-    float b = sin(c.y * f - c.x * f - gT * 0.04 + 1.9);
-    return 0.5 * (a + b);
-}
+mat2 turn(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
+vec2 mul(vec2 a, vec2 b) { return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x); }
 
-/** A doubled cord about a strand: lateral distance lat, height above its centreline dy, cell units. */
-float cordSdf(float lat, float dy) {
-    return length(vec2(abs(lat) - gOff, dy)) - gR;
-}
-
-/** The arch along a strand, s = -0.5..0.5 across the cell: 1 at the crossing, 0 and flat at the edges. */
-float knotBump(float s) {
-    return 0.5 + 0.5 * cos(TRUCHET_TAU * s);
-}
-
-/** One tile's cords at cell position f and height yc (cell units); near = lateral distance to the nearest strand. */
-float knotTile(vec2 f, float yc, float parity, float kind, out float near) {
-    if (kind < 0.5) {
-        // Strand A runs along the cell's y (lateral f.x), strand B along x.
-        float sA = parity < 0.5 ? 1.0 : -1.0;
-        float hA = sA * gArch * knotBump(f.y);
-        float hB = -sA * gArch * knotBump(f.x);
-        near = min(abs(f.x), abs(f.y));
-        return min(cordSdf(f.x, yc - hA), cordSdf(f.y, yc - hB));
+/** The function that is 0 on the knot, left in gF; returns the distance to the knot, and in y the size of things here. */
+vec2 field(vec3 p) {
+    p = gPose * p;
+    p += gBend * sin(1.3 * p.yzx + vec3(0.4, -0.3, 0.35) * gT);
+    float r2 = dot(p, p), k = 1.0 / (1.0 + r2);
+    vec2 u = vec2(r2 - 1.0, 2.0 * p.z) * k, v = 2.0 * p.xy * k;
+    // The sphere's own turning.
+    vec2 q = vec2(gTurn4.x * u.x - gTurn4.y * v.x, gTurn4.y * u.x + gTurn4.x * v.x);
+    u.x = q.x; v.x = q.y;
+    q = vec2(gTurn4.z * u.y - gTurn4.w * v.y, gTurn4.w * u.y + gTurn4.z * v.y);
+    u.y = q.x; v.y = q.y;
+    float lv = length(v);
+    float phi = atan(v.y, v.x + 1.0e-9);
+    float reach = lv * lv;
+    vec2 f = vec2(0.0), df = vec2(0.0);
+    float whole = floor(gKnot), part = smoothstep(0.15, 0.85, fract(gKnot));
+    for (int m = 0; m < 2; m++) {
+        float share = m == 0 ? 1.0 - part : part;
+        if (share < 0.001) continue;
+        vec2 a = vec2(1.0, 0.0), b = vec2(0.0);
+        for (int j = 0; j < 3; j++) {
+            float al = ((whole + float(m)) * phi + TK_TAU * float(j)) / 3.0;
+            float c = cos(al), s = sin(al);
+            vec2 e = u - reach * vec2(gFig.x * c, gFig.y * s + gFig.z * 2.0 * s * c + gFig.w * c);
+            b = mul(b, e) + a;
+            a = mul(a, e);
+        }
+        f += share * a;
+        df += share * b;
     }
-    TruchetArc a = truchetQuarter(f, parity, kind - 1.0);
-    near = abs(a.d);
-    return cordSdf(a.d, yc);
+    gF = f;
+    gPhi = phi;
+    float l = length(f);
+    float d = min(l / max(length(df), 1.0e-3), 0.85 * pow(l, 0.3333));
+    return vec2(d, 0.5 * (1.0 + r2));
 }
 
-float knotKind(float h) {
-    return h < 0.5 ? 0.0 : (h < 0.75 ? 1.0 : 2.0);
-}
-
-/**
- * What the field holds at a point (lib_truchet_field): the distance, the cell coordinate, the height
- * above the cord plane (cells), the lateral distance to the nearest strand, and whether it is the ground.
- */
-struct TruchetHit {
-    float d;
-    vec2 c;
-    float yc;
-    float near;
-    float onGround;
-};
-
-TruchetHit truchetMap(vec3 w) {
-    TruchetHit res;
-    float up = step(0.0, w.y);
-    float ay = abs(w.y);
-    // Height above this half's cord plane, world units, then cells.
-    float yw = gH - ay;
-    vec2 d = w.xz - gEye.xz;
-    vec2 c = gEyeCell + gScl * 0.5 * vec2(d.x + d.y, d.y - d.x);
-    // The ceiling is another knot: offset half a cell, its own hash layer.
-    c += 0.5 * up;
-    c = knotWarp(c);
-    res.c = c;
-    vec2 id = floor(c);
-    vec2 f = c - id - 0.5;
-    float diag = id.x + id.y;
-    float parity = mod(diag, 2.0);
-    vec2 key = vec2(id.x - id.y, mod(diag, 32.0) + 64.0 * up);
-    float yc = yw * gCpw;
-    res.yc = yc;
-
-    vec3 roll = truchetRoll(key, gHits, gEnv, 3.0);
-    float kNew = knotKind(roll.y);
-    float kOld = knotKind(roll.x);
-    float near;
-    float dc = knotTile(f, yc, parity, kNew, near);
-    if (kOld != kNew && roll.z < 1.0) {
-        float nearOld;
-        float dOld = knotTile(f, yc, parity, kOld, nearOld);
-        dc = mix(dOld, dc, roll.z);
-        near = mix(nearOld, near, roll.z);
+/** The walls: a knot on squared paper. x: height of the cord there, 0 none; y: across it, -1..1; z: along it. */
+vec4 paper(vec2 q, float px) {
+    vec4 best = vec4(0.0);
+    float size = 1.0;
+    int most = uFractal > 0.01 ? 3 : 2;
+    for (int i = 0; i < most; i++) {
+        vec2 c = floor(q / size), v = q / size - c - 0.5;
+        float h = truchetHash3(vec3(c, 5.0 + float(i)));
+        float odd = mod(c.x + c.y, 2.0);
+        float w = 0.17, x, y, up = 0.0;
+        if (h < 0.42) {
+            // A crossing: over by the colour of the square.
+            if (odd > 0.5) v = v.yx;
+            bool on = abs(v.y) < w;
+            x = on ? v.y : v.x;
+            y = on ? v.x : v.y;
+            up = on ? 1.0 : (abs(v.y) < w + 0.08 ? -1.0 : 0.0);
+        } else {
+            if (h > 0.71) v.x = -v.x;
+            vec2 e = v.x + v.y > 0.0 ? 0.5 - v : 0.5 + v;
+            x = length(e) - 0.5;
+            y = atan(e.y, e.x) / 1.5707963;
+        }
+        float a = abs(x) / w;
+        float e = px / size / w;
+        float in_ = smoothstep(1.0 + e, 1.0 - e, a);
+        if (in_ > 0.01) {
+            float relief = sqrt(max(1.0 - a * a, 0.0));
+            if (best.x < in_ * (0.6 + 0.4 * relief)) best = vec4(in_ * (0.6 + 0.4 * relief) * (up < 0.0 ? 0.35 : 1.0), x / w, y, float(i) + 1.0);
+            if (i == 0) break;
+        }
+        size *= 0.3333333;
     }
-    res.near = near;
-    float dg = yc + KN_GROUND;
-    res.onGround = step(dg, dc);
-    float dd = min(dc, dg) / (gCpw * gLip);
-    // The other half's carpet reaches no nearer the middle than its arch tops.
-    float other = ay + gH - (gArch + KN_HALF) / gCpw;
-    res.d = min(dd, other);
-    return res;
+    return best;
 }
-
-//#include lib_truchet_field
 
 void main() {
-    vec2 uv = view();
-    truchetSetup();
+    vec2 uv = growBirths2(view());
+    float k0 = clamp(uKnob[0], 0.0, 1.0), k1 = clamp(uKnob[1], 0.0, 1.0), k2 = clamp(uKnob[2], 0.0, 1.0);
+    float k3 = clamp(uKnob[3], 0.0, 1.0), k4 = clamp(uKnob[4], 0.0, 1.0), k5 = clamp(uKnob[5], 0.0, 1.0);
+    float pulse = 2.0 * k0 * clamp(SND_PRESENCE, 0.0, 1.0);
+    float kick = sndShaped(clamp(SND_KICK_ENV, 0.0, 1.0));
+    float hat = sndShaped(clamp(SND_HAT_ENV, 0.0, 1.0));
+    float bass = clamp(SND_BASS_ATT - 1.0, -1.0, 1.0) * uSoundDrive;
+    float mids = clamp(SND_MID_ATT - 1.0, -1.0, 1.5) * uSoundDrive;
+    float treb = clamp(SND_TREBLE_ATT - 1.0, -1.0, 1.5) * uSoundDrive;
+    float bars = SND_BAR_COUNT + mix(clamp(SND_BAR_PHASE, 0.0, 1.0), smoothstep(0.0, 1.0, SND_BAR_PHASE), 0.4);
+    float drop = SND_IN_DROP;
+    float climb = SND_IN_BUILD * (1.0 - exp(-0.4 * SND_CLIMB));
+    float part = SND_SECTION_GLIDE;
+    float hue = 0.55 + 0.03 * bars + 0.21 * part + 0.30 * drop + 0.7 * (k3 - 0.5);
+    for (int i = 0; i < TK_INKS; i++) gInk[i] = pal(float(i) / float(TK_INKS));
 
-    float kPulse = gTruchetIn.pulse - 0.5;
-    float kTexture = gTruchetIn.texture - 0.5;
-    float kFlow = gTruchetIn.flow - 0.5;
-    float kTone = gTruchetIn.tone - 0.5;
-    float kBuild = gTruchetIn.build - 0.5;
-    float kSpace = gTruchetIn.space - 0.5;
+    gT = uSoundTimeSped.y;
+    gKnot = clamp(2.0 + 8.0 * max(k4 - 0.5, 0.0) - 5.0 * max(0.5 - k4, 0.0) + min(SND_CLIMB, 3.0) * SND_IN_BUILD + 3.0 * drop, 1.0, 8.0);
+    float flat_ = 0.05 * mids * pulse + 0.25 * uMorph;
+    gFig = vec4(0.52 + 0.06 * sin(0.7 * bars), 0.10 * sin(0.5 * bars + 1.0), 0.30 * (1.0 - flat_) + 0.05 * sin(0.9 * bars + 2.0), 0.10 * sin(0.63 * bars));
+    gCord = (0.086 + 0.009 * bass * pulse + 0.03 * uFrontLayer) * (1.0 - 0.10 * climb);
+    float over = 0.22 * sin(0.6 * bars + 0.5) + 1.05 * drop + 1.9 * (k5 - 0.5);
+    float roll = 0.16 * sin(0.47 * bars + 2.0) + 0.5 * drop * sin(0.35 * bars);
+    gTurn4 = vec4(cos(over), sin(over), cos(roll), sin(roll));
+    gBend = 0.03 + 0.12 * uWarp;
+    // The toggle glides on every kick: the ring waits until it settles, then swells at the middle and runs out.
+    float settled = smoothstep(0.55, 1.0, abs(2.0 * SND_KICK_TOGGLE - 1.0));
+    gWaveAt = max(0.62 - kick, 0.0) * 5.6;
+    gWaveUp = 0.34 * pulse * smoothstep(0.0, 0.3, kick) * settled * settled;
 
-    float t = truchetTime();
-    float e = truchetEnergy();
-    float swell = clamp(SND_ENERGY_TREND * uSoundDrive, 0.0, 1.5);
-    float snare = clamp(SND_SNARE_ENV * uSoundDrive, 0.0, 1.0) * e;
-
-    gT = t;
-    gHits = floor(SND_ONSET_COUNT);
-    gEnv = SND_ONSET_ENV;
-    gScl = 1.0 + 0.6 * gTruchetIn.detail;
-    gCpw = gScl * 0.70710678;
-    gH = KN_H * truchetBreath(SND_BASS_PRESENCE * uSoundDrive) * (1.0 + 0.3 * kSpace);
-    gArch = min(0.19 + 0.04 * snare * clamp(1.0 + 1.6 * kPulse, 0.2, 1.8), KN_ARCH_MAX);
-    gOff = 0.085 + 0.03 * kTexture;
-    gR = KN_HALF - gOff;
-    gWarpA = 0.8 * (2.0 * gTruchetIn.warp);
-    gWarpB = 0.18 * (2.0 * gTruchetIn.chaos);
-    float stretch = 1.0 + gWarpA * (TRUCHET_TAU / KN_P) + gWarpB * (TRUCHET_TAU / (KN_P * 0.5));
-    gLip = sqrt(1.0 + TRUCHET_PI * gArch * TRUCHET_PI * gArch) * stretch;
-
-    vec3 ro;
-    vec3 rd;
-    camFly(uv, ro, rd);
-    // The vault's middle; z rebased by a period every cell-space term divides.
-    ro = vec3(ro.x, 0.0, mod(ro.z, KN_ZWRAP));
-    // Grow and layers (lib_grow) measure from the eye in the frame the world is read in.
-    growEye(ro);
+    // ---- the eye ----
+    float a = 0.42 * bars + part, b = 0.62 * sin(0.8 * bars + 0.7);
+    gPose = mat3(cos(a), sin(a), 0.0, -sin(a), cos(a), 0.0, 0.0, 0.0, 1.0) * mat3(1.0, 0.0, 0.0, 0.0, cos(b), sin(b), 0.0, -sin(b), cos(b));
+    float dist = (4.1 + 0.7 * sin(0.9 * bars + 1.0) - 0.5 * climb) * (1.0 - 0.3 * uCamDolly) / pow(clamp(uSceneView.x, 0.3, 1.0), 0.6);
+    dist = mix(dist, 2.1, drop);
+    float yaw = 0.7 * sin(0.36 * bars);
+    vec3 ro = dist * vec3(sin(yaw), 0.25 * sin(0.5 * bars), -cos(yaw));
     gEye = ro;
-    gEyeCell = 0.5 * vec2(ro.x + ro.z, ro.z - ro.x);
+    vec3 fw = normalize(-ro);
+    vec3 rt = normalize(cross(vec3(0.0, 1.0, 0.0), fw));
+    mat3 cam = mat3(rt, cross(fw, rt), fw);
+    uv = turn(0.2 * sin(0.41 * bars)) * uv;
+    vec3 rd = normalize(cam * (uCamBasis * vec3(uv, uCamFocal)));
+    float pixel = 1.0 / (uCamFocal * uResolution.y * 0.5);
 
-    float hue = 0.04 * sin(t * 0.02) + 0.1 * uKeyStrength * sin(TRUCHET_TAU * uKeyHue) + 0.12 * kTone;
-    float ahead = pow(max(dot(rd, normalize(uCamBasis[2])), 0.0), 10.0);
-    float horizon = exp(-abs(rd.y) * 9.0);
-    vec3 fogCol = pal(hue + 0.62) * 0.03
-                + pal(hue + 0.3) * (0.05 + 0.1 * swell) * (1.0 + kBuild) * (0.4 * horizon + ahead)
-                + vec3(0.003, 0.002, 0.005);
-    vec3 col = fogCol;
+    // ---- the films: phases, how many, how bright ----
+    float page = 0.22 * gT + 0.5 * bars + 0.24 * SND_SNARE_TOGGLE * pulse + 5.0 * (k2 - 0.5) * sin(0.4 * bars) + 0.1 * uTurbulence * sin(5.0 * gT);
+    float films = clamp(1.0 + 2.2 * climb + 0.7 * drop + 3.0 * uSpawn + 0.4 + 0.4 * sin(0.7 * bars), 1.0, 4.0);
 
-    // Enter a carpet's slab at its arch tops; past its ground the ray is in it.
-    float ady = abs(rd.y);
-    float topW = gH - (gArch + KN_HALF + 0.01) / gCpw;
-    float botW = gH + KN_GROUND / gCpw;
-    float hitT = -1.0;
-    float used = 0.0;
-    if (ady > 1e-4) {
-        // The carpet's slab, widened by growSlack while a grow control is on (lib_grow: a twin, children, a layer opened); as was at rest.
-        float slack = growSlack(botW, 1.0, 0.2);
-        float tm = max((topW - slack) / ady, 0.03);
-        float t1 = min((botW + slack) / ady, KN_FAR);
-        for (int i = 0; i < KN_MAX_STEPS; i++) {
-            // uSteps is the user's Detail; this loop's own bound is the constant.
-            if (float(i) >= uSteps) break;
-            if (tm > t1) break;
-            used = float(i);
-            float d = truchetField(ro + rd * tm).d;
-            float eps = 0.0008 * tm + 0.0005;
-            if (d < eps) {
-                hitT = tm;
-                break;
+    float n = min(uSteps, float(TK_STEPS)), used = 0.0;
+    float t = 0.15;
+    bool hit = false;
+    vec3 at = vec3(0.0), nor = vec3(0.0);
+    vec3 film = vec3(0.0);
+    float through = 1.0;
+    float was = -1.0, wasPh = 0.0, wasT = 0.0;
+    vec2 wasAt = vec2(0.0);
+    float cordPh = 0.0, cordPhi = 0.0;
+    float glow = 0.0;
+    int tap = -1;
+    for (int i = 0; i < TK_STEPS + 4; i++) {
+        vec3 kk = tap == 0 ? vec3(1.0, -1.0, -1.0) : tap == 1 ? vec3(-1.0, -1.0, 1.0) : tap == 2 ? vec3(-1.0, 1.0, -1.0) : vec3(1.0);
+        float eps = max(0.8 * pixel * t, 0.0015);
+        if (tap < 0 && (t > 9.0 || used > n)) break;
+        vec3 p = tap < 0 ? ro + rd * t : at + kk * eps;
+        vec2 e = field(p);
+        float ph = atan(gF.y, gF.x);
+        float w = abs(gPhi) - gWaveAt;
+        float fat = gCord * (1.0 + gWaveUp * exp(-3.0 * w * w));
+        // Three plies: the phase runs once round the cord.
+        float near_ = smoothstep(2.0, 1.2, e.x / fat);
+        fat *= 1.0 - 0.16 * near_ * (0.5 - 0.5 * cos(3.0 * ph + 9.0 * gPhi));
+        float d = (e.x - fat) * e.y;
+        if (tap >= 0) {
+            nor += kk * d;
+            if (++tap > 3) break;
+            continue;
+        }
+        // Has the ray gone through a film since the last step?
+        float x = (ph - page) / (TK_TAU / 4.0);
+        float cell = floor(x);
+        if (was > -0.5 && through > 0.03) {
+            float dp = ph - wasPh;
+            dp -= TK_TAU * floor(dp / TK_TAU + 0.5);
+            float to = (wasPh + dp - page) / (TK_TAU / 4.0), from = (wasPh - page) / (TK_TAU / 4.0);
+            float edge = dp > 0.0 ? floor(to) : floor(from);
+            if (floor(to) != floor(from) && abs(dp) < 2.2) {
+                float which = mod(edge, 4.0);
+                // Films 0, 2, 1, 3 come in that order.
+                float order = which < 0.5 ? 0.0 : which < 1.5 ? 2.0 : which < 2.5 ? 1.0 : 3.0;
+                float on = clamp(films - order, 0.0, 1.0);
+                float s = clamp((edge - from) / (to - from), 0.0, 1.0);
+                float l = exp(mix(wasAt.x, log(length(gF) + 1.0e-5), s));
+                float dq = gPhi - wasAt.y;
+                dq = wasAt.y + s * (dq - TK_TAU * floor(dq / TK_TAU + 0.5));
+                // How square the ray meets it, from how fast the phase went by.
+                float face = clamp(abs(dp) / max(t - wasT, 1.0e-3) * e.x * e.y, 0.0, 1.0);
+                float thin = 1.0 - face;
+                float depth = log(l + 0.02);
+                float bands = 2.0 + 1.0 + 14.0 * k1 * k1;
+                float v = depth * bands * 0.35 + 0.8 * thin + 0.12 * sin(3.0 * dq + gT);
+                float lines = 0.5 + 0.5 * cos(TK_TAU * v);
+                float band = min(sndSpectrum(clamp(0.55 + 0.16 * depth, 0.04, 0.95)), 1.0);
+                float note = sndChroma(mod(order * 5.0 + 2.0, 12.0));
+                vec3 c = ink(hue + 0.18 * order + 0.24 * v / bands + 0.30 * thin * thin);
+                c = mix(c, ink(hue + 0.18 * order + 0.42), smoothstep(0.72, 0.97, lines) * 0.8);
+                float rim = smoothstep(0.75, 1.0, thin);
+                float thread = lines * lines * lines;
+                float light = 0.035 + 0.30 * thread + 0.5 * band * band * thread + 0.50 * rim * rim + 0.12 * note * note;
+                float fade = on * smoothstep(9.0, 3.0, wasT);
+                film += through * fade * c * light;
+                through *= 1.0 - fade * (0.10 + 0.12 * thread + 0.40 * rim);
             }
-            tm += max(d * 0.8, eps);
         }
-        if (hitT < 0.0 && tm >= t1 && t1 < KN_FAR) hitT = t1;
+        was = 1.0;
+        wasPh = ph;
+        wasT = t;
+        wasAt = vec2(log(length(gF) + 1.0e-5), gPhi);
+        if (d < 0.7 * pixel * t + 0.0005) {
+            hit = true;
+            at = p;
+            cordPh = ph;
+            cordPhi = gPhi;
+            tap = 0;
+            continue;
+        }
+        used += 1.0;
+        glow += exp(-9.0 * max(d, 0.0) / e.y) * 0.012;
+        t += min(d * 0.62, 0.17 * e.y);
     }
 
-    // The lantern: ahead of the eye in the vault's middle, drifting side to
-    // side and up and down so it rakes both carpets in turn.
-    vec3 fwd = normalize(vec3(uCamBasis[2].x, 0.0, uCamBasis[2].z) + vec3(0.0, 0.0, 1e-4));
-    vec3 side = vec3(fwd.z, 0.0, -fwd.x);
-    // FLOW scales the swing, never the clock: a knob times uTime would jump.
-    float drift = t * 0.37;
-    vec3 lightPos = ro + fwd * 3.0 + side * (1.6 * (1.0 + 0.8 * kFlow) * sin(drift)) + vec3(0.0, 0.45 * gH * sin(drift * 0.61 + 1.1), 0.0);
-    vec3 lightC = mix(vec3(1.0, 0.93, 0.82), pal(hue + 0.15), 0.35);
+    // ---- the room ----
+    float roomTurn = 0.13 * bars;
+    mat3 room = mat3(cos(roomTurn), 0.0, sin(roomTurn), 0.0, 1.0, 0.0, -sin(roomTurn), 0.0, cos(roomTurn));
+    float tilt = 0.6 + 0.3 * sin(0.21 * bars);
+    room = room * mat3(1.0, 0.0, 0.0, 0.0, cos(tilt), sin(tilt), 0.0, -sin(tilt), cos(tilt));
+    vec3 o = room * ro, dd = room * rd;
+    dd = normalize(dd + 0.10 * sin(3.0 * dd.yzx + vec3(0.3, -0.2, 0.25) * gT));
+    float half_ = 6.5 * (1.0 + 0.4 * uBackLayer);
+    vec3 far = (half_ * (step(0.0, dd) * 2.0 - 1.0) - o) / (dd + 1.0e-5 * (step(0.0, dd) * 2.0 - 1.0));
+    float tw = min(far.x, min(far.y, far.z));
+    vec3 wp = o + dd * tw;
+    vec2 wq = far.x == tw ? wp.yz : far.y == tw ? wp.zx : wp.xy;
+    float side = far.x == tw ? 0.0 : far.y == tw ? 0.09 : 0.18;
+    float px = pixel * tw * 0.6 / max(abs(far.x == tw ? dd.x : far.y == tw ? dd.y : dd.z), 0.15);
+    vec4 pat = paper(wq * 0.62 + 0.5, px * 0.62);
+    float wr = length(wp) - half_ * (1.0 + 0.75 * (1.0 - kick));
+    float ring = exp(-1.2 * wr * wr) * gWaveUp;
+    float stream = 0.5 + 0.5 * sin(0.9 * wp.x + 1.7 * sin(0.7 * wp.y + 0.3 * gT) + 1.1 * wp.z + 0.2 * gT);
+    vec3 wall = ink(hue + 0.5 + side + 0.15 * stream) * (0.04 + 0.10 * stream);
+    float roundness = clamp(0.55 - 0.55 * pat.y, 0.0, 1.0);
+    vec3 cordC = ink(hue + 0.38 + side + 0.12 * pat.w + 0.08 * stream) * (0.05 + 0.42 * roundness * roundness);
+    cordC += ink(hue + 0.75 + side) * smoothstep(0.30, 0.05, abs(pat.y + 0.35)) * 0.16;
+    cordC += ink(hue + 0.12) * (1.6 * ring + 0.10) * smoothstep(0.55, 0.95, abs(pat.y));
+    wall = mix(wall, cordC, smoothstep(0.0, 0.5, pat.x)) * (0.55 + 0.45 * pat.x);
+    vec3 cn = abs(wp) / half_;
+    float corner = max(min(cn.x, cn.y), max(min(cn.y, cn.z), min(cn.x, cn.z)));
+    wall *= 1.0 - 0.75 * smoothstep(0.70, 1.0, corner);
+    vec3 col = wall;
 
-    if (hitT > 0.0) {
-        vec3 p = ro + rd * hitT;
-        vec3 n = truchetNormal(p, max(0.0015, 0.0012 * hitT));
-        // What the field holds at the hit.
-        TruchetHit hit = truchetField(p);
-
-        vec3 toL = lightPos - p;
-        float dl = length(toL);
-        vec3 l = toL / dl;
-        float atten = 1.0 / (1.0 + 0.1 * dl * dl);
-        float dif = max(dot(n, l), 0.0);
-        float spec = pow(max(dot(reflect(rd, n), l), 0.0), 28.0);
-        float ndv = clamp(dot(n, -rd), 0.0, 1.0);
-        float fres = pow(1.0 - ndv, 3.0);
-        float ao = clamp(1.0 - used / max(uSteps, 1.0) * 0.8, 0.4, 1.0);
-
-        vec3 tint = pal(hue + 0.1 + 0.1 * knotField(hit.c));
-        vec3 base;
-        if (hit.onGround > 0.5) {
-            // The ground, in shadow under the cords as the old ground was.
-            base = pal(hue + 0.62) * 0.12;
-            ao *= 0.35 + 0.65 * smoothstep(KN_HALF, KN_HALF + 0.12, hit.near);
-            spec *= 0.2;
-        } else {
-            base = tint;
-            // The dips sit in shadow, the arches in the light.
-            ao *= 0.45 + 0.55 * smoothstep(-0.3, 0.12, hit.yc);
-        }
-        col = base * (0.05 + 1.5 * dif * atten) * ao * lightC;
-        col += lightC * spec * atten * 0.55 * ao;
-        col += tint * fres * 0.08 * ao;
-        col = mix(col, fogCol, 1.0 - exp(-hitT * 0.075));
+    if (hit) {
+        nor = normalize(nor + 1.0e-9);
+        float occ = clamp(1.2 - 0.9 * used / n, 0.15, 1.0);
+        vec3 key = normalize(-0.5 * rt + 0.75 * cam[1] - 0.45 * fw);
+        float dif = clamp(0.5 + 0.5 * dot(nor, key), 0.0, 1.0);
+        dif *= dif;
+        float lay = 3.0 * cordPh + 9.0 * cordPhi;
+        float ply = 0.5 + 0.5 * cos(lay);
+        float yarn = 0.5 + 0.5 * cos(5.0 * lay - 24.0 * cordPhi);
+        float seat = 12.0 * fract(cordPhi / TK_TAU), s0 = floor(seat);
+        float note = mix(sndChroma(mod(s0 * 7.0, 12.0)), sndChroma(mod((s0 + 1.0) * 7.0, 12.0)), smoothstep(0.0, 1.0, seat - s0));
+        float h = hue + 0.52 + 0.10 * sin(cordPhi) + 0.08 * ply;
+        vec3 base = ink(h);
+        base = mix(vec3(dot(base, vec3(0.33))), base, 1.5) * (0.35 + 0.5 * ply) * (0.65 + 0.35 * yarn);
+        base = max(base, 0.0);
+        vec3 ref = reflect(rd, nor);
+        float fres = pow(1.0 - clamp(-dot(nor, rd), 0.0, 1.0), 3.0);
+        col = base * (0.10 + 0.95 * dif) * occ;
+        col += base * note * note * 0.45;
+        col += mix(ink(h + 0.2), vec3(1.0, 0.97, 0.9), 0.6) * pow(clamp(dot(ref, key), 0.0, 1.0), 26.0) * (0.6 + 0.4 * hat) * occ;
+        col += ink(hue + 0.2) * fres * 0.4;
+        float w = abs(cordPhi) - gWaveAt;
+        col += ink(hue + 0.95) * 1.1 * gWaveUp * exp(-5.0 * w * w);
     }
+    film = film / (1.0 + 0.45 * film);
+    film = max(mix(vec3(dot(film, vec3(0.33))), film, 1.35), 0.0);
+    col = col * through + film;
+    col += ink(hue + 0.5) * glow * (0.5 + 0.5 * max(treb, 0.0) * pulse);
 
-    // The lantern itself, a soft glow hanging in the vault.
-    vec3 toLight = lightPos - ro;
-    float along = max(dot(toLight, rd), 0.0);
-    float miss = length(toLight - rd * along);
-    if (hitT < 0.0 || along < hitT) col += pal(hue + 0.15) * 0.05 / (1.0 + miss * miss * 60.0);
-
-    col *= 0.85 + 0.12 * swell;
-    col *= 0.78 + 0.22 * (1.0 - smoothstep(0.3, 2.2, length(uv)));
+    col *= 1.0 - 0.5 * dot(vUv - 0.5, vUv - 0.5);
+    col = max(mix(vec3(dot(col, vec3(0.3, 0.6, 0.1))), col, 1.18), 0.0) * 1.7;
+    col = col / (1.0 + 0.55 * col);
     fragColor = vec4(grade(col), 1.0);
 }

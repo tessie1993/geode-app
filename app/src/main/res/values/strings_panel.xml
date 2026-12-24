@@ -3,20 +3,20 @@
     <!-- The Customize panel's words that are not one control's label, by the id core names them with
          (core/viz/panel/PanelText; ui/PanelWords.kt maps each id to its string here). A row's numbers arrive
          as text, so every placeholder is %s. -->
-    <string name="macro_editor_title">Edit knobs</string>
+    <string name="macro_editor_title">Make your own knobs</string>
     <string name="customize_your_colours">Your colours</string>
     <string name="customize_palette_from_artwork">Take the colours from the artwork</string>
-    <string name="customize_personality">Personality</string>
-    <string name="customize_new_personality">New personality</string>
-    <string name="customize_song_events">Song events</string>
-    <string name="customize_reactions">Reactions</string>
+    <string name="customize_personality">Reactions</string>
+    <string name="customize_new_personality">Shuffle reactions</string>
+    <string name="customize_song_events">What each sound does</string>
+    <string name="customize_reactions">What follows the music</string>
     <string name="customize_envelopes">Envelopes</string>
     <string name="customize_waves">Waves</string>
     <string name="customize_randomize_waves">Randomize waves</string>
-    <string name="customize_layers">Layers</string>
+    <string name="customize_layers">Second style on top</string>
     <string name="customize_shader_code">Shader code</string>
-    <string name="customize_rise">Rise</string>
-    <string name="customize_fall">Fall</string>
+    <string name="customize_rise">Rise speed</string>
+    <string name="customize_fall">Fall speed</string>
     <string name="customize_transition_length">Transition length</string>
     <string name="customize_liquid_mode">Liquid mode</string>
     <string name="customize_shape_held">Shape set by this style: %1$s.</string>

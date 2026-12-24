@@ -5,6 +5,7 @@
 //
 //   g++ -std=c++20 -O1 -Wall -Wextra -Werror -Icore -Icore/tests/stub core/tests/shell_lists_test.cpp core/shell/*.cpp
 //     core/api/geode_shell_api.cpp core/util/Json.cpp -o shell_lists_test && ./shell_lists_test
+#include <algorithm>
 #include <cstdio>
 #include <optional>
 #include <string>
@@ -177,6 +178,67 @@ void filtersListShelvesThenFolders() {
     check(presetFilters({" \t", " x "}).size() == 5, "blank dropped, padded kept");
 }
 
+// The page's sections, spelled as "stage a,b | mine c | style: d,e | style!: f" (! a locked one).
+std::string page(const std::vector<PresetEntry>& e, const PresetFilter& f, const std::string& open = "") {
+    const PresetSections s = presetSections(e, f, open);
+    const auto rows = [&](const std::vector<int>& list) {
+        std::string out;
+        for (int i : list) out += (out.empty() ? "" : ",") + e[static_cast<size_t>(i)].name;
+        return out;
+    };
+    std::string out = "stage " + rows(s.forStyle) + " | mine " + rows(s.mine);
+    for (const PresetGroup& g : s.styles) out += " | " + g.sceneId + (g.locked ? "!" : "") + ": " + rows(g.rows);
+    return out;
+}
+
+std::vector<PresetEntry> shipped() {
+    std::vector<PresetEntry> e;
+    for (const char* style : {"julia", "lava", "neon", "warp"}) {
+        const std::string id = style;
+        const bool stage = id == "neon";
+        const bool locked = id == "julia" || id == "warp";
+        e.push_back({id + " chill", id, true, "", stage, false, locked});
+        e.push_back({id + " punchy", id, true, "", stage, false, locked});
+    }
+    e.push_back({"Mine A", "neon", false, "", true, false, false});
+    e.push_back({"Mine B", "julia", false, "Live", false, false, true});
+    return e;
+}
+
+void sectionsGroupTheOtherStyles() {
+    const auto e = shipped();
+    check(page(e, shelf(PresetFilter::Kind::All)) ==
+              "stage neon chill,neon punchy | mine Mine A,Mine B | lava: lava chill,lava punchy | julia!: julia "
+              "chill,julia punchy | warp!: warp chill,warp punchy",
+          "all: the stage's, mine, then a group a style, the ones to keep first");
+    check(page(e, shelf(PresetFilter::Kind::ThisStyle)) == "stage neon chill,neon punchy | mine Mine A", "this style");
+    check(page(e, shelf(PresetFilter::Kind::Mine)) == "stage  | mine Mine A,Mine B", "mine");
+    check(page(e, {PresetFilter::Kind::Folder, "Live"}) == "stage  | mine Mine B", "a folder");
+    const PresetSections builtIn = presetSections(e, shelf(PresetFilter::Kind::BuiltIn), "");
+    check(builtIn.mine.empty() && builtIn.forStyle.size() == 2 && builtIn.styles.size() == 3, "built-in");
+}
+
+void everyPresetIsOnTheAllPageOnce() {
+    const auto e = shipped();
+    const PresetSections s = presetSections(e, shelf(PresetFilter::Kind::All), "");
+    std::vector<int> seen(s.forStyle);
+    seen.insert(seen.end(), s.mine.begin(), s.mine.end());
+    for (const PresetGroup& g : s.styles) seen.insert(seen.end(), g.rows.begin(), g.rows.end());
+    std::sort(seen.begin(), seen.end());
+    check(seen.size() == e.size() && std::adjacent_find(seen.begin(), seen.end()) == seen.end(), "each row once");
+}
+
+// One of lava's presets was tapped, so lava is on stage: its open group stays where the finger is.
+void theOpenStyleStaysWhereItWasOpened() {
+    auto e = shipped();
+    for (PresetEntry& x : e) x.forThisStyle = x.sceneId == "lava";
+    check(page(e, shelf(PresetFilter::Kind::BuiltIn), "lava") ==
+              "stage lava chill,lava punchy | mine  | lava: lava chill,lava punchy | neon: neon chill,neon punchy | "
+              "julia!: julia chill,julia punchy | warp!: warp chill,warp punchy",
+          "held open");
+    check(page(e, shelf(PresetFilter::Kind::ThisStyle), "lava") == "stage lava chill,lava punchy | mine ", "no other styles here");
+}
+
 void appliedPrefersLastTapped() {
     std::vector<PresetEntry> staged(3);
     staged[0] = {"A", "s", true, "", false, true};
@@ -192,28 +254,37 @@ void appliedPrefersLastTapped() {
 void presetsThroughTheAbi() {
     const auto e = entries();
     std::vector<const char*> rowNames;
+    std::vector<const char*> rowStyles;
     std::vector<const char*> rowFolders;
     std::vector<int> flags;
     for (const PresetEntry& x : e) {
         rowNames.push_back(x.name.c_str());
+        rowStyles.push_back(x.sceneId.c_str());
         rowFolders.push_back(x.folder.c_str());
         flags.push_back((x.builtIn ? GEODE_PRESET_BUILT_IN : 0) | (x.forThisStyle ? GEODE_PRESET_FOR_THIS_STYLE : 0) |
-                        (x.onStage ? GEODE_PRESET_ON_STAGE : 0));
+                        (x.onStage ? GEODE_PRESET_ON_STAGE : 0) | (x.sceneId == "fluid" ? GEODE_PRESET_LOCKED : 0));
     }
     const int n = static_cast<int>(e.size());
-    auto shown = [&](int kind, const char* folder) {
-        std::vector<int> rows(e.size(), -1);
-        const int k = geode_preset_apply(rowNames.data(), rowFolders.data(), flags.data(), n, kind, folder, rows.data());
-        Ids out;
-        for (int i = 0; i < k; ++i) out.push_back(e[static_cast<size_t>(rows[static_cast<size_t>(i)])].name);
-        return out;
+    auto shown = [&](int kind, const char* folder, const char* open = nullptr) {
+        std::vector<int> wire(static_cast<size_t>(GEODE_PRESET_SECTIONS_HEAD + 3 * n), -1);
+        const int need = geode_preset_sections(rowNames.data(), rowStyles.data(), rowFolders.data(), flags.data(), n, kind,
+                                               folder, open, wire.data(), static_cast<int>(wire.size()));
+        wire.resize(static_cast<size_t>(need));
+        return wire;
     };
-    check(shown(GEODE_PRESET_FILTER_ALL, nullptr) == Ids({"Mine A", "Party", "Glow", "Ink"}), "abi: all");
-    check(shown(GEODE_PRESET_FILTER_MINE, nullptr) == Ids({"Mine A", "Party"}), "abi: mine");
-    check(shown(GEODE_PRESET_FILTER_BUILT_IN, nullptr) == Ids({"Glow", "Ink"}), "abi: built-in");
-    check(shown(GEODE_PRESET_FILTER_THIS_STYLE, nullptr) == Ids({"Mine A", "Glow"}), "abi: this style");
-    check(shown(GEODE_PRESET_FILTER_FOLDER, "Live") == Ids({"Party"}), "abi: a folder");
-    check(shown(GEODE_PRESET_FILTER_FOLDER, "Empty").empty(), "abi: an empty folder");
+    using Wire = std::vector<int>;
+    check(shown(GEODE_PRESET_FILTER_ALL, nullptr) == Wire({1, 2, 1, 0, 2, 3, 1, 1}), "abi: the stage's, mine, one other style");
+    check(shown(GEODE_PRESET_FILTER_MINE, nullptr) == Wire({0, 2, 0, 2, 3}), "abi: mine");
+    check(shown(GEODE_PRESET_FILTER_BUILT_IN, nullptr) == Wire({1, 0, 1, 0, 1, 1}), "abi: built-in");
+    check(shown(GEODE_PRESET_FILTER_BUILT_IN, nullptr, "cymatics") == Wire({1, 0, 2, 0, 1, 0, 1, 1}),
+          "abi: the open style held, the locked one after it");
+    check(shown(GEODE_PRESET_FILTER_THIS_STYLE, nullptr) == Wire({1, 1, 0, 0, 2}), "abi: this style");
+    check(shown(GEODE_PRESET_FILTER_FOLDER, "Live") == Wire({0, 1, 0, 3}), "abi: a folder");
+    check(shown(GEODE_PRESET_FILTER_FOLDER, "Empty") == Wire({0, 0, 0}), "abi: an empty folder");
+    int head[2] = {-1, -1};
+    check(geode_preset_sections(rowNames.data(), rowStyles.data(), rowFolders.data(), flags.data(), n,
+                                GEODE_PRESET_FILTER_MINE, nullptr, nullptr, head, 2) == 5 && head[0] == 0 && head[1] == 2,
+          "abi: a short buffer gets what fits, the return the whole length");
 
     const char* folders[] = {"Live", "", "Slow", "Live"};
     int chips[16];
@@ -246,6 +317,9 @@ int main() {
     shelvesSplit();
     folderHoldsOnlyUsersPresets();
     filtersListShelvesThenFolders();
+    sectionsGroupTheOtherStyles();
+    everyPresetIsOnTheAllPageOnce();
+    theOpenStyleStaysWhereItWasOpened();
     appliedPrefersLastTapped();
     presetsThroughTheAbi();
     if (failures == 0) std::printf("shell_lists_test: all passed\n");

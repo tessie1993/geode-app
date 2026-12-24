@@ -344,6 +344,8 @@ void Renderer::applyUnderlayUpload() {
             underlayHeight = underlayHeight_;
         }
     }
+    // The params do not carry the background, so a held picture has to be told to draw it.
+    if (underlayDirty || mixDirty) redrawFrames_ = std::max(redrawFrames_, 2);
     if (underlayDirty) {
         if (underlayRgba && underlayWidth > 0 && underlayHeight > 0) {
             compositePass_.uploadUnderlay(*underlayRgba, underlayWidth, underlayHeight, underlayBlend, underlayAmount);

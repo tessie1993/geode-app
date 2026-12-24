@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -35,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -121,17 +121,19 @@ internal fun ReactionsSection(
         sounds.play(UiSound.TAP)
         action()
     }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(GeodeSpacing.S)) {
-        FilledTonalButton(onClick = { tap(onReroll) }) { Text(stringResource(R.string.customize_reactions_shuffle)) }
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(GeodeSpacing.S),
+        verticalArrangement = Arrangement.spacedBy(GeodeSpacing.S),
+    ) {
+        PanelButton(stringResource(R.string.customize_reactions_shuffle), { tap(onReroll) })
         if (reactions != null) {
-            FilledTonalButton(onClick = { tap { onEdit(ModulationNative.MOD_EDIT_CLEAR, 0, 0, 0f) } }) {
-                Text(stringResource(R.string.customize_reactions_use_style))
-            }
+            PanelButton(
+                stringResource(R.string.customize_reactions_use_style),
+                { tap { onEdit(ModulationNative.MOD_EDIT_CLEAR, 0, 0, 0f) } },
+            )
         }
         if (count < ModCatalog.count("routes")) {
-            FilledTonalButton(onClick = { tap { onEdit(ModulationNative.MOD_EDIT_ROUTE_ADD, 0, 0, 0f) } }) {
-                Text(stringResource(R.string.action_add))
-            }
+            PanelButton(stringResource(R.string.action_add), { tap { onEdit(ModulationNative.MOD_EDIT_ROUTE_ADD, 0, 0, 0f) } })
         }
     }
     repeat(count) { i ->
@@ -189,16 +191,20 @@ private fun ReactionCard(
     val sourceLabel = ModCatalog.label("react", source)
     val targetLabel = ModCatalog.label("target", target)
     val modeLabel = ModCatalog.label("mode", route.intAt(ModulationNative.MOD_ROUTE_MODE))
+    // The amount keeps its % on its own line.
+    val summary = panelFormat("customize_reaction_summary", sourceLabel, targetLabel, modeLabel, amountText.replace(' ', '\u00A0'))
     Column(modifier = Modifier.padding(vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 48.dp)) {
             Text(
-                panelFormat("customize_reaction_summary", sourceLabel, targetLabel, modeLabel, amountText),
+                summary,
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f).clickable { expanded = !expanded },
             )
             Switch(
                 checked = route.flagAt(ModulationNative.MOD_ROUTE_ENABLED),
                 onCheckedChange = { onSet(ModulationNative.MOD_ROUTE_ENABLED, it.wire()) },
+                // The line beside it is a control of its own (it opens the reaction), so the switch says which it is.
+                modifier = Modifier.semantics { contentDescription = summary },
             )
         }
         if (target != 0 &&

@@ -62,7 +62,10 @@ vec3 gLead;
 float gDeep;
 /** 3 inside the Fractal control's smaller copy, 1 elsewhere: how much sooner the ledges get too small to draw. */
 float gSmall = 1.0;
-float gNotes[12];
+/** How loud note i of the octave sounds, 0..1. */
+float flNote(float i) {
+    return clamp(sndChroma(i) * uSoundDrive, 0.0, 1.0);
+}
 
 /** From the last read. 0 cliff, 1 blade, 2 core, 3 streamer. */
 float gMat;
@@ -219,14 +222,14 @@ float flMap(vec3 p, vec2 road) {
 }
 
 float flField(vec3 p) {
-    bool idle = growIdle();
+    bool idle = growIdle() && !(uLife > 0.0);
     float k = idle ? 1.0 : growOpen(p, 0.18);
     vec3 q = idle ? p : growOpened(p, k);
     float d = 1.0e3;
     float first = 1.0e3;
     vec4 trap = vec4(0.0);
     float mat = 0.0;
-    for (int i = min(int(uSpawn), 0); i < 6; i++) {
+    for (int i = min(int(uSpawn), 0), n = growPasses(); i < n; i++) {
         if (i == 1 && !(uSpawn > 0.0)) continue;
         if (i == 2 && !(uFractal > 0.0)) continue;
         if (i > 2 && !growBorn(i - 3)) continue;
@@ -309,10 +312,14 @@ void flWalk(vec3 ro, vec3 rd, float t, float far, float n, vec2 px) {
 /** The palette from gKey on, mixed once a pixel; read back and forth, so it never jumps at the end of its span. */
 vec3 gInk[14];
 
+// Fixed reads and weights, no computed index: this is copied in at every call, and an index makes the first draw slow.
 vec3 flCol(float t) {
     float x = 12.0 * (1.0 - abs(mod(t, 2.0) - 1.0));
-    int i = int(x);
-    return mix(gInk[i], gInk[i + 1], x - float(i));
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    return mat4x3(gInk[0], gInk[1], gInk[2], gInk[3]) * max(1.0 - abs(x - k), 0.0)
+        + mat4x3(gInk[4], gInk[5], gInk[6], gInk[7]) * max(1.0 - abs(x - 4.0 - k), 0.0)
+        + mat4x3(gInk[8], gInk[9], gInk[10], gInk[11]) * max(1.0 - abs(x - 8.0 - k), 0.0)
+        + gInk[12] * max(x - 11.0, 0.0);
 }
 
 /** How far the forms are given over to the flow, and how far the flow is mirrored: both come and go with the song. */
@@ -428,13 +435,7 @@ vec2 flClimb(NebSong m) {
     float ease = smoothstep(0.0, 0.55, ph);
     float swell = smoothstep(0.1, 0.95, m.build);
     float up = 0.2 * swell;
-    if (abs(SND_SECTION_STATE - 2.0) < 0.5) {
-        float x = SND_SECTION_BARS + mix(ph, ease, 0.6);
-        // A build that comes to nothing sinks with the engine's reading, which is 0.25 where it is given up.
-        up += 0.8 * (1.0 - exp(-0.42 * x)) * smoothstep(0.25, 0.45, m.build);
-    } else if (abs(SND_SECTION_STATE - 3.0) < 0.5) {
-        up = max(up, 0.86 * exp(-6.0 * (SND_SECTION_BARS + ph)));
-    }
+    up = up * (1.0 - SND_IN_DROP) + 0.8 * (1.0 - exp(-0.42 * SND_CLIMB));
     return vec2(up, floor(m.bars) + ease);
 }
 
@@ -448,13 +449,13 @@ void main() {
     float e = nebEnergy();
     float walk = floor(m.bars / 8.0) + smoothstep(0.80, 1.0, fract(m.bars / 8.0));
     gKey = nebKeyShift(0.1) + 0.35 * nebKnob(3) + 0.07 * sin(1.9 * walk) + (0.05 + 0.13 * climb.x) * sin(1.6 * climb.y);
-    for (int i = 0; i < 14; i++) gInk[i] = nebRich(pal(gKey + float(i) / 12.0), 0.4);
-    for (int i = 0; i < 12; i++) gNotes[i] = clamp(sndChroma(float(i)) * uSoundDrive, 0.0, 1.0);
+    for (int i = min(int(uSpawn), 0); i < 14; i++) gInk[i] = nebRich(pal(gKey + float(i) / 12.0), 0.4);
 
-    float drop = 0.0;
+    float drop = SND_IN_DROP;
+    // It is thrown a little past where it settles.
     if (abs(SND_SECTION_STATE - 3.0) < 0.5) {
         float bars = SND_SECTION_BARS + clamp(SND_BAR_PHASE, 0.0, 1.0);
-        drop = (1.0 - exp(-4.5 * bars) * cos(5.0 * bars)) * (1.0 - smoothstep(4.0, 8.0, bars));
+        drop += 0.3 * exp(-4.5 * 0.7 * bars) * sin(6.0 * bars);
     }
     gMelt1 = clamp(0.30 + 0.24 * sin(1.45 * climb.y + 0.5) + 0.22 * climb.x + 0.12 * drop, 0.0, 0.75);
     gMirror = clamp(0.5 + 0.9 * sin(0.8 * climb.y + 0.4) + drop, 0.0, 1.0);
@@ -535,7 +536,7 @@ void main() {
             // Film over the stone.
             base = mix(base, flCol(1.1 * ndv + 0.06 * p.z), 0.22 + 0.4 * max(nebKnob(3), -0.4));
             base = mix(base, flFlow(rd + 0.8 * nor * ndv) * 1.25, 0.15 + gMelt1);
-            float note = gNotes[int(mod(gen * 5.0 + floor(trap.y * 2.0), 12.0))];
+            float note = flNote(floor(mod(gen * 5.0 + floor(trap.y * 2.0), 12.0)));
             lit = base * 0.10 + flCol(0.50 + 0.10 * gen + 0.04 * p.z) * seam * (0.05 + 0.95 * note) * (1.0 + 1.6 * nebKnob(3));
         } else if (mat < 1.5) {
             float u = trap.x;

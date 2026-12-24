@@ -7,6 +7,9 @@ import androidx.media3.common.C
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import dev.geode.audio.AudioBus
 import dev.geode.audio.AudioFxController
@@ -26,6 +29,7 @@ import dev.geode.engine.bridge.GeodeNative
 import dev.geode.engine.bridge.IngestNative
 import dev.geode.engine.bridge.PlayoutNative
 import dev.geode.geodeContainer
+import dev.geode.util.LocalMedia
 import dev.geode.util.backgroundThreadFactory
 import dev.geode.util.bestEffort
 import kotlinx.coroutines.CoroutineScope
@@ -92,7 +96,7 @@ class PlaybackSession internal constructor(
                 },
             ).setMediaSourceFactory(
                 androidx.media3.exoplayer.source.DefaultMediaSourceFactory(
-                    context,
+                    localFilesOnly(context),
                     androidx.media3.extractor.ExtractorsFactory {
                         androidx.media3.extractor
                             .DefaultExtractorsFactory()
@@ -339,3 +343,11 @@ object PlaybackEngine {
         app = null
     }
 }
+
+/**
+ * The player's files, from this device alone. Media3's own source fetches an `http` address too, and a queue or a
+ * library can come out of a restored backup.
+ */
+@OptIn(UnstableApi::class)
+internal fun localFilesOnly(context: Context): DataSource.Factory =
+    ResolvingDataSource.Factory(DefaultDataSource.Factory(context)) { spec -> spec.also { LocalMedia.require(it.uri) } }

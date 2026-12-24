@@ -1,7 +1,8 @@
 name: Play release bundle
 
 # Builds the Android App Bundle (.aab) that goes to Play Console, signs it with the upload key, and
-# checks the things Play and the app's own promises depend on before anyone uploads it.
+# checks the things Play and the app's own promises depend on before anyone uploads it. The same run
+# signs an APK of the same version with the same key, for installing on a phone by hand.
 #
 # Runs on request (Actions > Play release bundle > Run workflow, on main or release) and on every
 # push to the release branch. By default it uploads nothing to Play: download the run's artifact and
@@ -29,7 +30,8 @@ name: Play release bundle
 # Repository variable (Settings > Secrets and variables > Actions > Variables):
 #   PLAY_LICENSE_KEY   Play Console > Monetize with Play > Monetization setup >
 #                      Licensing: the Base64 RSA public key. Public, not a secret;
-#                      the app checks purchase signatures with it.
+#                      the app checks purchase signatures with it. Not needed while the
+#                      key below is right: a variable, when set, wins over it.
 #
 # Version: every run reserves a new release number N (tag apk-v<base>.N, the sequence
 # merge-release.yml numbers its pre-releases from) and records the bundle's versionCode as a
@@ -57,6 +59,10 @@ concurrency:
   group: geode-play-release
   cancel-in-progress: false
 
+env:
+  # BeatRealms 3D's licence key from Play Console. Public: every copy of the app carries it.
+  PLAY_LICENSE_KEY: ${{ vars.PLAY_LICENSE_KEY || 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsRc6cH0P59Bhc3uR3YtM/R15wm6WJSBUCgk+aGwGjzLEStADEiVHpjGkzuDti1C3mmK1Km+AsnoFP48ZMz0ByZ2YFtFUpbIDOvezsOiwcMuZXL0wQOrHPCpxy7vswrav01CDcg5KiItH4ByF9zKwz2Hn097brj4bNwauSsrZsSozFTL97Xl5/elIIMqOotEagjEGA9tQAsbUPTWR1S5HPSSqlFvPMbMDoMYugXvuL7BKQKeVo6o+4oIA2/NzFqlTGm2hPFBh+RZIYSydLPodfGPq4M0HWp15wWEXp2+IqJlxQzCU1reY9/nos9ADlAoHYLSSEeN0h30HUNaVOOG2twIDAQAB' }}
+
 jobs:
   # Seconds, before the 45-minute gate: the wrong branch or a missing licence key stops here.
   source:
@@ -79,13 +85,13 @@ jobs:
       # Gradle's own checkPlayLicenseKey, which runs for signed builds only.
       - name: The licence key is set
         env:
-          LICENSE_KEY: ${{ vars.PLAY_LICENSE_KEY }}
+          LICENSE_KEY: ${{ env.PLAY_LICENSE_KEY }}
         run: |
           set -euo pipefail
           [ -n "${LICENSE_KEY:-}" ] \
-            || { echo "::error::Variable PLAY_LICENSE_KEY is not set in this repository. It is described at the top of release.yml."; exit 1; }
+            || { echo "::error::PLAY_LICENSE_KEY is empty. It is described at the top of release.yml."; exit 1; }
           if ! printf '%s' "$LICENSE_KEY" | base64 -d 2>/dev/null | openssl rsa -pubin -inform DER -noout 2>/dev/null; then
-            echo "::error::PLAY_LICENSE_KEY (repository variable) is not a Base64 X.509 RSA public key."
+            echo "::error::PLAY_LICENSE_KEY is not a Base64 X.509 RSA public key."
             exit 1
           fi
 
@@ -219,8 +225,10 @@ jobs:
     timeout-minutes: 60
     env:
       AAB: app/build/outputs/bundle/release/app-release.aab
+      APK: app/build/outputs/apk/release/app-release-unsigned.apk
     outputs:
       aab_sha256: ${{ steps.stage.outputs.aab_sha256 }}
+      apk_sha256: ${{ steps.stage.outputs.apk_sha256 }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -235,11 +243,10 @@ jobs:
         with:
           gradle-cache-read-only: true
 
-      # app/build.gradle.kts reads PLAY_LICENSE_KEY from the environment. With no GEODE_KEYSTORE*
+      # app/build.gradle.kts reads PLAY_LICENSE_KEY from the environment (set for the whole workflow). With no GEODE_KEYSTORE*
       # it gives the release build no signing config, and bundleRelease leaves the bundle unsigned.
-      - name: Build release AAB
+      - name: Build release AAB and APK
         env:
-          PLAY_LICENSE_KEY: ${{ vars.PLAY_LICENSE_KEY }}
           # Empty (variable unset) builds an app that makes no purchase check; see backend/README.md.
           VERIFY_URL: ${{ vars.VERIFY_URL }}
           # All unset builds an app without sign-in; some but not all of them fails the build. See backend/README.md.
@@ -254,7 +261,7 @@ jobs:
           set -euo pipefail
           [[ -n "$PRIVACY_POLICY_URL" ]] || { echo "::error::Set the PRIVACY_POLICY_URL repository variable: Play requires the policy linked in the app."; exit 1; }
           [[ "$N" =~ ^[0-9]+$ ]] || { echo "::error::No release number from the preflight job (got '$N')."; exit 1; }
-          ./gradlew :app:bundleRelease -PreleaseNumber="$N" --stacktrace --no-daemon
+          ./gradlew :app:bundleRelease :app:assembleRelease -PreleaseNumber="$N" --stacktrace --no-daemon
 
       # A committed keystore.properties would sign here with a key of the commit's choosing, and
       # jarsigner would then add the upload key's signature beside it.
@@ -313,6 +320,12 @@ jobs:
       - name: Native libraries link and import only what the manifest approves
         run: bash tools/native-network-gate.sh "$AAB"
 
+      # Gradle names it app-release-unsigned.apk only while the release build has no signing config.
+      - name: The APK packages the same native code, aligned for 16 KB pages
+        run: |
+          bash tools/native-packaging-gate.sh "$APK"
+          bash tools/native-network-gate.sh "$APK"
+
       - name: Stage the bundle, its mapping and native symbols
         id: stage
         env:
@@ -321,13 +334,15 @@ jobs:
           set -euo pipefail
           mkdir -p unsigned symbols
           cp "$AAB" "unsigned/BeatRealms3D-$VERSION_NAME.aab"
+          cp "$APK" "unsigned/BeatRealms3D-$VERSION_NAME.apk"
           cp app/build/outputs/mapping/release/mapping.txt "unsigned/mapping-$VERSION_NAME.txt"
           # The same symbols Play reads from the bundle, kept beside it for symbolicating by hand.
           unzip -q "$AAB" 'BUNDLE-METADATA/com.android.tools.build.debugsymbols/*' -d symbols
           (cd symbols/BUNDLE-METADATA/com.android.tools.build.debugsymbols && zip -q -r "$GITHUB_WORKSPACE/unsigned/native-debug-symbols-$VERSION_NAME.zip" .)
           echo "aab_sha256=$(sha256sum "unsigned/BeatRealms3D-$VERSION_NAME.aab" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "apk_sha256=$(sha256sum "unsigned/BeatRealms3D-$VERSION_NAME.apk" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
-      - name: Hand the unsigned bundle to the sign job
+      - name: Hand the unsigned bundle and APK to the sign job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: beatrealms-3d-unsigned-${{ needs.preflight.outputs.version_name }}
@@ -336,7 +351,7 @@ jobs:
           retention-days: 1
 
   # The only job that signs. No checkout, no Gradle, no script from the repository: the runner's
-  # jarsigner and keytool, on the bundle whose SHA-256 the build job reported.
+  # jarsigner, keytool and apksigner, on the files whose SHA-256 the build job reported.
   sign:
     name: Sign release AAB
     needs: [preflight, bundle]
@@ -364,6 +379,8 @@ jobs:
           AAB_SHA256: ${{ needs.bundle.outputs.aab_sha256 }}
         run: |
           set -euo pipefail
+          # The APK is signed on its own below, and is no part of what goes to Play.
+          mkdir apk && mv "dist/BeatRealms3D-$VERSION_NAME.apk" apk/
           AAB="dist/BeatRealms3D-$VERSION_NAME.aab"
           test -f "$AAB" || { echo "::error::The build job handed over no $AAB"; exit 1; }
           [[ "$AAB_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::No bundle checksum from the build job."; exit 1; }
@@ -419,6 +436,58 @@ jobs:
         with:
           name: beatrealms-3d-release-${{ needs.preflight.outputs.version_name }}
           path: dist/
+          if-no-files-found: error
+          retention-days: 90
+
+      # The bundle again, on its own and not zipped, so a phone can download it and hand it to Play.
+      - name: Upload the AAB unzipped
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist/BeatRealms3D-${{ needs.preflight.outputs.version_name }}.aab
+          archive: false
+          if-no-files-found: error
+          retention-days: 90
+
+      # Android installs an APK only with an APK signature (v2 or later), which jarsigner cannot make.
+      # Play signs what it delivers with another key, so this APK and the Play install replace each
+      # other only after an uninstall.
+      - name: Sign the APK with the upload key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.BEATREALMS_UPLOAD_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.BEATREALMS_UPLOAD_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.BEATREALMS_UPLOAD_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.BEATREALMS_UPLOAD_KEY_PASSWORD }}
+          VERSION_NAME: ${{ needs.preflight.outputs.version_name }}
+          APK_SHA256: ${{ needs.bundle.outputs.apk_sha256 }}
+        run: |
+          set -euo pipefail
+          APK="apk/BeatRealms3D-$VERSION_NAME.apk"
+          [[ "$APK_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::No APK checksum from the build job."; exit 1; }
+          echo "$APK_SHA256  $APK" | sha256sum -c - \
+            || { echo "::error::$APK is not the APK the build job checked."; exit 1; }
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          test -x "$apksigner" || { echo "::error::The runner has no apksigner"; exit 1; }
+
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/upload.jks"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          "$apksigner" sign --ks "$RUNNER_TEMP/upload.jks" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD "$APK"
+
+          signers=$("$apksigner" verify --print-certs "$APK" | sed -n 's/^.*certificate SHA-256 digest: //p' | sort -u)
+          upload_key=$(keytool -exportcert -keystore "$RUNNER_TEMP/upload.jks" -storepass:env STORE_PASSWORD -alias "$KEY_ALIAS" 2>/dev/null \
+            | sha256sum | cut -d' ' -f1)
+          [ -n "$signers" ] && [ "$signers" = "$upload_key" ] \
+            || { echo "::error::$APK is signed with '$signers', not the upload key's certificate alone."; exit 1; }
+          echo "Signed with the upload key, certificate SHA-256 $signers"
+          sha256sum "$APK"
+          echo "- APK for installing by hand, same version and key: \`BeatRealms3D-$VERSION_NAME.apk\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the signed APK unzipped
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: apk/BeatRealms3D-${{ needs.preflight.outputs.version_name }}.apk
+          archive: false
           if-no-files-found: error
           retention-days: 90
 

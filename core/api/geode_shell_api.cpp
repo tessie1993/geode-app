@@ -47,17 +47,19 @@ shell::StyleShelf shelfApply(std::vector<std::string> favourites, std::vector<st
     return shell::styleShelfApply({std::move(favourites), std::move(recents)}, {kind, id ? id : "", false});
 }
 
-std::vector<shell::PresetEntry> presetRows(const char* const* names, const char* const* folders, const int* flags,
-                                           int count) {
+std::vector<shell::PresetEntry> presetRows(const char* const* names, const char* const* sceneIds,
+                                           const char* const* folders, const int* flags, int count) {
     std::vector<shell::PresetEntry> rows;
     for (int i = 0; i < count; ++i) {
         shell::PresetEntry e;
         e.name = names && names[i] ? names[i] : "";
+        e.sceneId = sceneIds && sceneIds[i] ? sceneIds[i] : "";
         e.folder = folders && folders[i] ? folders[i] : "";
         const int f = flags ? flags[i] : 0;
         e.builtIn = (f & GEODE_PRESET_BUILT_IN) != 0;
         e.forThisStyle = (f & GEODE_PRESET_FOR_THIS_STYLE) != 0;
         e.onStage = (f & GEODE_PRESET_ON_STAGE) != 0;
+        e.locked = (f & GEODE_PRESET_LOCKED) != 0;
         rows.push_back(std::move(e));
     }
     return rows;
@@ -199,17 +201,26 @@ int geode_preset_filters(const char* const* folders, int count, int* out, int ca
     return static_cast<int>(chips.size());
 }
 
-int geode_preset_apply(const char* const* names, const char* const* folders, const int* flags, int count, int filter_kind,
-                       const char* filter_folder, int* out) {
+int geode_preset_sections(const char* const* names, const char* const* scene_ids, const char* const* folders,
+                          const int* flags, int count, int filter_kind, const char* filter_folder, const char* open_style,
+                          int* out, int capacity) {
     const shell::PresetFilter filter{static_cast<shell::PresetFilter::Kind>(filter_kind), filter_folder ? filter_folder : ""};
-    const auto rows = shell::presetApply(presetRows(names, folders, flags, count), filter);
-    if (out) std::copy(rows.begin(), rows.end(), out);
-    return static_cast<int>(rows.size());
+    const shell::PresetSections page =
+        shell::presetSections(presetRows(names, scene_ids, folders, flags, count), filter, open_style ? open_style : "");
+    std::vector<int> wire{static_cast<int>(page.forStyle.size()), static_cast<int>(page.mine.size()),
+                          static_cast<int>(page.styles.size())};
+    wire.insert(wire.end(), page.forStyle.begin(), page.forStyle.end());
+    wire.insert(wire.end(), page.mine.begin(), page.mine.end());
+    for (const shell::PresetGroup& style : page.styles) {
+        wire.push_back(static_cast<int>(style.rows.size()));
+        wire.insert(wire.end(), style.rows.begin(), style.rows.end());
+    }
+    return intsOut(wire, out, capacity);
 }
 
 int geode_preset_applied(const char* const* names, const int* flags, int count, const char* last_tapped) {
     const std::optional<std::string> tapped = last_tapped ? std::optional<std::string>(last_tapped) : std::nullopt;
-    return shell::presetApplied(presetRows(names, nullptr, flags, count), tapped);
+    return shell::presetApplied(presetRows(names, nullptr, nullptr, flags, count), tapped);
 }
 
 int geode_opened_audio_route(const char* action, const char* scheme, const char* type, int from_history) {

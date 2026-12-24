@@ -679,7 +679,6 @@ void Renderer::drawSceneTarget(Scene& scene, const SceneParams& p, float dt) {
         glBindFramebuffer(GL_FRAMEBUFFER, fboA_.fbo());
         glViewport(0, 0, renderWidth_, renderHeight_);
         glClear(GL_COLOR_BUFFER_BIT);
-        const SceneTarget target(fboA_.fbo(), renderWidth_, renderHeight_);
         scene.redrawHeld();
         return;
     }

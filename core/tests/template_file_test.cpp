@@ -446,7 +446,15 @@ void presetReadBoundary() {
           "the same text reads once it can");
 }
 
+// A template from outside is held to kLookLimits.
+void aFloodOfValuesIsRefused() {
+    std::string flood = std::string(R"({"format":")") + files::kTemplateFormat + R"(","x":[1)";
+    for (int i = 1; i < 200'000; ++i) flood += ",1";
+    check(files::readTemplate(flood + "]}").status != files::TemplateStatus::Parsed, "a template with a flood of values is refused");
+}
+
 int main() {
+    aFloodOfValuesIsRefused();
     presetReadBoundary();
     starters();
     defaults();

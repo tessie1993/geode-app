@@ -229,7 +229,7 @@ float finiteIn(double raw, float lo, float hi) { return std::clamp(finiteOr(raw,
 
 std::optional<Preset> readPreset(std::string_view text) {
     const std::string source(text);
-    const std::optional<json::Value> doc = json::parse(source);
+    const std::optional<json::Value> doc = json::parse(source, kLookLimits);
     if (!doc || doc->kind() != json::Value::Kind::Object) return std::nullopt;
     const auto textAt = [&doc](const char* key) {
         const json::Value* v = doc->get(key);

@@ -110,6 +110,8 @@ internal class VisualSettingsController(
      * with every Pro control left as it is ([basicsOfLook] in the app).
      */
     private val freeLook: (current: SceneParams, look: SceneParams) -> SceneParams,
+    /** A look with the live params' input preferences kept ([SceneParams.keepingInputsOf] in the app). */
+    private val keepInputs: (look: SceneParams, current: SceneParams) -> SceneParams = SceneParams::keepingInputsOf,
     private val shaders: PresetShaders = PresetShaders.process,
     private val history: PanelHistory = PanelHistory.process,
 ) {
@@ -131,7 +133,7 @@ internal class VisualSettingsController(
 
     fun selectScene(sceneId: String) {
         vizStateStore.committedSceneId = null
-        state.update { it.copy(sceneId = sceneId) }
+        state.update { it.onStyle(sceneId) }
         vizStateStore.persist()
     }
 
@@ -141,7 +143,7 @@ internal class VisualSettingsController(
      */
     fun previewScene(sceneId: String) {
         if (vizStateStore.committedSceneId == null) vizStateStore.committedSceneId = state.value.sceneId
-        state.update { it.copy(sceneId = sceneId) }
+        state.update { it.onStyle(sceneId) }
     }
 
     /**
@@ -162,7 +164,7 @@ internal class VisualSettingsController(
         val chosen = vizStateStore.committedSceneId ?: return
         vizStateStore.committedSceneId = null
         val next = sceneAfterPreview(state.value.sceneId, chosen, mayKeep)
-        state.update { it.copy(sceneId = next) }
+        state.update { it.onStyle(next) }
         vizStateStore.persist()
     }
 
@@ -198,10 +200,21 @@ internal class VisualSettingsController(
         setSceneParams(next)
     }
 
-    /** Puts the look of [before] back: its style, every control and Rise and Fall ([PlayerSession.randomizeEverything]'s Undo). */
+    /**
+     * Puts the look of [before] back: its style, every control, every style's knobs and Rise and Fall
+     * ([PlayerSession.randomizeEverything]'s Undo).
+     */
     fun restoreLook(before: VizUiState) {
         vizStateStore.committedSceneId = null
-        state.update { it.copy(sceneId = before.sceneId, params = before.params, attack = before.attack, decay = before.decay) }
+        state.update {
+            it.copy(
+                sceneId = before.sceneId,
+                params = before.params,
+                styleKnobs = before.styleKnobs,
+                attack = before.attack,
+                decay = before.decay,
+            )
+        }
         vizStateStore.persist()
     }
 
@@ -239,11 +252,11 @@ internal class VisualSettingsController(
         shaders.put(shaderApplyFor(preset, advanced))
         // The glide too, but right before: the engine starts it on the next frame, whether or not the look is there.
         emitPresetMorph()
-        state.update {
-            val (attack, decay) = reactivityToApply(preset, it.attack to it.decay, advanced)
-            it.copy(
-                sceneId = preset.sceneId,
-                params = lookToApply(preset.params, it.params, advanced, freeLook).keepingInputsOf(it.params),
+        state.update { shown ->
+            val now = shown.onStyle(preset.sceneId)
+            val (attack, decay) = reactivityToApply(preset, now.attack to now.decay, advanced)
+            now.copy(
+                params = keepInputs(lookToApply(preset.params, now.params, advanced, freeLook), now.params),
                 attack = attack,
                 decay = decay,
             )

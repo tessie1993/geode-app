@@ -713,7 +713,8 @@ class PlayerSession internal constructor(
         val preset = viz.presets.getOrNull(picks[0])
         // No paywall interrupts the gesture: a preset's shader a free user may not draw is just left out.
         if (preset != null) applyPreset(preset, shaderUpsell = false) else selectScene(style)
-        modulation.randomizeAllRoll(viz.params, seed, basicsOnly)
+        // A kept style knob stays at the new style's own value, not at the last style's.
+        modulation.randomizeAllRoll(viz.onStyle(_vizState.value.sceneId).params, seed, basicsOnly)
         application.geodeContainer.notes.show(
             AppNote(
                 application.getString(R.string.random_look_now, sceneDisplayLabel(_vizState.value.sceneId)),

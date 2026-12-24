@@ -210,7 +210,7 @@ float wbMap(vec3 p) {
 }
 
 float wbField(vec3 p) {
-    bool idle = growIdle();
+    bool idle = growIdle() && !(uLife > 0.0);
     float k = idle ? 1.0 : growOpen(p, 0.18);
     vec3 q = idle ? p : growOpened(p, k);
     float d = 1.0e3;
@@ -221,7 +221,7 @@ float wbField(vec3 p) {
         if (i == 1 && !(uSpawn > 0.0)) continue;
         if (i == 2 && !(uFractal > 0.0)) continue;
         if (i > 2 && !growBorn(i - 3)) continue;
-        vec3 at = i == 0 ? q : (i == 1 ? q - growSpawnShift(vec3(0.0, 0.0, 1.0), 1.0) : (i == 2 ? growChildSpace(q, 3.0, 2.0) : growBirthAt(i - 3, p)));
+        vec3 at = i == 0 ? q : (i == 1 ? q - growSpawnShift(vec3(0.0, 0.0, 1.0), 1.0) : (i == 2 ? growChildSpace(q, 3.0, 2.0) : growBirthIn(i - 3, p, vec3(0.0), 1.5 * length(gEye), true)));
         float e = wbMap(at);
         if (i == 0) first = e;
         // At rest the map alone, read once.
@@ -436,7 +436,8 @@ void main() {
     gEye = ro;
     gNear = 0.55;
     growSetup(ro, 3.0, false);
-    gGrowBasis = uCamBasis;
+    // Life's births are the lace again, set round it on the screen's own axes.
+    gGrowBasis = mat3(ry[0].x, 0.0, ry[0].y, 0.0, 1.0, 0.0, ry[1].x, 0.0, ry[1].y) * mat3(1.0, 0.0, 0.0, 0.0, rt[0].x, rt[0].y, 0.0, rt[1].x, rt[1].y) * uCamBasis;
 
     gAim = -normalize(ro);
     // The jewel goes slowly round the lace, on the side toward the eye, and stands off when the lace outgrows it.

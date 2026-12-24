@@ -242,7 +242,7 @@ float novaMap(vec3 p) {
 }
 
 float novaField(vec3 p) {
-    bool idle = growIdle();
+    bool idle = growIdle() && !(uLife > 0.0);
     float k = idle ? 1.0 : growOpen(p, 0.18);
     vec3 q = idle ? p : growOpened(p, k);
     float d = 1.0e3;

@@ -47,6 +47,7 @@ float gFine;            // how far the finest strands are opened
 float gCurl, gShake, gWall, gDrift;
 
 // What the last map() found.
+float gAng;             // the angle round the tunnel
 float gHue, gSide, gWho, gThick, gWarm, gBright, gFat;
 float gVeil, gLayer;    // distance to the nearest layer of smoke, and how many layers deep we are
 vec2 gFrom;             // where the smoke here came from
@@ -59,12 +60,20 @@ vec3 ink(float t) {
     return mix(gInk[i % GV_INKS], gInk[(i + 1) % GV_INKS], t - float(i));
 }
 
+/** The same between 0.42 and 0.75, the ropes' own hues, without a look-up at every step. */
+vec3 warm(float t) {
+    vec4 u = clamp(t * float(GV_INKS) - vec4(5.0, 6.0, 7.0, 8.0), 0.0, 1.0);
+    return mix(mix(mix(mix(gInk[5], gInk[6], u.x), gInk[7], u.y), gInk[8], u.z), gInk[9], u.w);
+}
+
 /** Distance to the finest strand of a rope with half thickness a; x is across it, s the angle along the ring. */
 float rope(vec2 x, float s, float a, float turns, float reach) {
     float size = 0.62 * a, n = 5.0, twist = turns;
     float whole = length(x) - a;
     float d = whole;
     gWho = 0.0;
+    // Out of reach of its strands a rope is one round cord.
+    if (whole > 0.5 * a) return whole + 0.12 * a;
     for (int i = 0; i < 3; i++) {
         float open_ = clamp(gFine * 3.0 - float(i), 0.0, 1.0) * smoothstep(0.45, 0.18, reach / size);
         if (open_ <= 0.0) break;
@@ -87,6 +96,7 @@ float rope(vec2 x, float s, float a, float turns, float reach) {
 vec2 whirl(vec2 q, vec2 c, float much, float size, inout float stretch) {
     vec2 o = q - c;
     float e = dot(o, o) / (size * size);
+    if (e > 6.0) return q;
     float a = much / (1.0 + 2.2 * e * e) * smoothstep(6.0, 1.5, e);
     stretch += 1.3 * abs(a) * e / (0.6 + e * e);
     return c + turn(a) * o;
@@ -121,13 +131,18 @@ float map(vec3 p, float reach) {
     float k = floor(cell + 0.5);
     float z = (cell - k) * gGap;
     float r = length(p.xy);
-    float s = atan(p.y, p.x);
+    // Sines of four and five times the angle round the tunnel, without the angle.
+    vec2 c1 = p.xy / max(r, 1.0e-4);
+    vec2 c2 = vec2(c1.x * c1.x - c1.y * c1.y, 2.0 * c1.x * c1.y);
+    vec2 c4 = vec2(c2.x * c2.x - c2.y * c2.y, 2.0 * c2.x * c2.y);
+    vec2 c5 = vec2(c4.x * c1.x - c4.y * c1.y, c4.y * c1.x + c4.x * c1.y);
     float own = 2.1 * k;
     vec2 q = vec2(r, z);
 
     // The pair, one always slipping through the other.
     vec2 A = gCoreA, B = gCoreB;
-    float w = gKink * sin(5.0 * s + gKinkAt + own), w2 = gKink * cos(5.0 * s + gKinkAt + own);
+    vec2 own2 = vec2(cos(gKinkAt + own), sin(gKinkAt + own));
+    float w = gKink * (c5.y * own2.x + c5.x * own2.y), w2 = gKink * (c5.x * own2.x - c5.y * own2.y);
     vec2 a = q - A - vec2(w, 0.7 * w2), b = q - B - vec2(w2, -0.7 * w);
     bool first = dot(a, a) < dot(b, b);
     vec2 x = first ? a : b;
@@ -135,15 +150,18 @@ float map(vec3 p, float reach) {
     float rad = length(x);
 
     // The burst runs round the rings both ways: ahead of it the rope closes up, behind it the crown opens.
-    float burst = clamp(3.4 * gBurst - 1.2 * (1.0 - cos(s + 0.9)), 0.0, 1.0);
+    float burst = clamp(3.4 * gBurst - 1.2 * (1.0 - (0.6216 * c1.x - 0.7833 * c1.y)), 0.0, 1.0);
     float pinch = max(abs(2.0 * burst - 1.0), 0.05);
     float d, thick = gBody / sqrt(max(R, 0.3));
     gBright = 0.55 + 0.45 * R;
     gWarm = first ? 0.49 : 0.60;
     float turns = 5.0;
-    float round_ = s;
     float near = 0.0;
-    if (burst > 0.5) {
+    bool crown = burst > 0.5;
+    thick *= crown ? 1.0 : pinch;
+    float s = crown || rad < 1.6 * thick || gBurst > 0.0 ? atan(p.y, p.x) : 0.0, round_ = s;
+    gAng = s;
+    if (crown) {
         // Rings stand on the crown, and rings on those; nearer crowns are wider.
         float grown = clamp(1.42 - 0.15 * (k - gEye) * gGap, 0.42, 1.7);
         float C = 1.30 * grown;
@@ -163,7 +181,16 @@ float map(vec3 p, float reach) {
         // Its rim is a chain of little ones, each through the next, lying flat and standing up by turns.
         float v = round_ * 32.0 / GV_TAU + 0.4 * gRoll;
         float R2 = 0.150 * R1;
-        for (int m = 0; m < 2; m++) {
+        // Away from the rim its chain is one round cord as well, and behind the ring it is not looked at.
+        float rim = length(vec2(around - 1.27 * R1, l.z)) - 1.24 * R2;
+        bool nearer = rim < length(x) - thick;
+        if (nearer && rim > 0.8 * R2) {
+            thick = 0.24 * R2;
+            x = vec2(rim + thick, 0.0);
+            gWarm += 0.10;
+            nearer = false;
+        }
+        for (int m = 0; m < 2 && nearer; m++) {
             float link = floor(v) + float(m);
             vec2 o = vec2(around - 1.27 * R1, (v - link) * GV_TAU * 1.27 * R1 / 32.0);
             bool flat_ = mod(link, 2.0) < 0.5;
@@ -176,8 +203,6 @@ float map(vec3 p, float reach) {
             }
         }
         gBright = 1.0;
-    } else {
-        thick *= pinch;
     }
     d = rope(x, round_, thick, turns * gTwist, reach);
     gHue = length(x) / max(thick, 1.0e-3);
@@ -195,9 +220,10 @@ float map(vec3 p, float reach) {
     vec2 f = q;
     f = whirl(f, A, gCurl * hold, 0.355 * gWall, stretch);
     f = whirl(f, B, (1.0 - 2.0 * gBurst) * gCurl * hold, 0.355 * gWall, stretch);
-    f.x += 0.10 * gShake * sin(4.0 * s + 2.0 * f.y + gDrift) + near * hold * exp(-2.0 * z * z) * 0.6;
-    stretch += 1.4 * gBurst * hold * exp(-2.0 * z * z);
+    // Counted right down the tunnel from here on, or the smoke would tear between one pair of rings and the next.
     f.y += k * gGap;
+    f.x += 0.10 * gShake * (c4.y * cos(2.0 * f.y + gDrift) + c4.x * sin(2.0 * f.y + gDrift)) + near * hold * exp(-2.0 * z * z) * 0.6;
+    stretch += 1.4 * gBurst * hold * exp(-2.0 * z * z);
     gFrom = f;
     gLayer = (f.x / gWall - 1.0) * 4.0;
     gVeil = abs(gLayer - max(floor(gLayer + 0.5), 0.0)) * gWall / 4.0 / stretch;
@@ -279,6 +305,8 @@ void main() {
     vec3 rd = normalize(mat3(side, up, fw) * (uCamBasis * vec3(uv, lens)));
     float px = 2.0 / (uResolution.y * lens);
 
+    vec3 glow = mix(gInk[6], gInk[7], 0.6);
+    vec3 pale = mix(gInk[9], gInk[10], 0.6);
     float most = clamp(uSteps * 0.9, 44.0, float(GV_STEPS));
     float front = 9.0 * (1.0 - sqrt(kick));
     float shine = smoothstep(0.0, 0.3, kick) * pulse;
@@ -292,31 +320,30 @@ void main() {
     float centre = rd.z > 0.0 ? length(rd.xy) : 2.0;
     float ang = atan(rd.y, rd.x);
     float rays = 0.55 + 0.45 * sin(7.0 * ang + 0.5 * clock.y + 3.0 * sin(3.0 * ang) + 20.0 * centre);
-    vec3 far_ = ink(0.06) * 0.10 + ink(0.55) * exp(-9.0 * centre) * rays * (0.12 + 0.68 * drop) + ink(0.80) * exp(-26.0 * centre) * (0.12 + 1.1 * drop);
+    vec3 far_ = mix(gInk[0], gInk[1], 0.72) * 0.10 + glow * exp(-9.0 * centre) * rays * (0.12 + 0.68 * drop) + pale * exp(-26.0 * centre) * (0.12 + 1.1 * drop);
 
     for (int i = 0; i < GV_STEPS; i++) {
-        if (float(i) > most || t > 13.0 || through < 0.03) break;
+        if (float(i) > most || t > 11.5 || through < 0.05) break;
         vec3 p = ro + rd * t;
         float reach = px * t;
         float d = map(p, reach);
         float far = exp(-0.15 * t);
-        float fog = smoothstep(5.0, 12.5, t);
+        float fog = smoothstep(4.8, 11.5, t);
         float run = t - front;
-        float hot = exp(-1.6 * run * run) * shine;
-        float dt = clamp(min(0.6 * d, 0.5 * gVeil + 0.018), 0.8 * reach + 0.008, 0.40);
+        float hot = shine > 0.0 ? exp(-1.6 * run * run) * shine : 0.0;
+        float dt = clamp(min(0.7 * d, 0.52 * gVeil + 0.018), 0.8 * reach + 0.008, 0.45);
         float r = length(p.xy);
-        float s = atan(p.y, p.x);
 
         // The smoke: where the ray goes through a layer of the wall it shows the layer's drawing, lit by the ropes.
-        float close_ = exp(-0.9 * max(gHue - 1.0, 0.0) * gBody * 2.2);
         float hit = floor(gLayer) - floor(layer);
         if (abs(hit) > 0.5 && i > 0 && max(gLayer, layer) >= 0.0) {
+            float close_ = exp(-0.9 * max(gHue - 1.0, 0.0) * gBody * 2.2);
             float edge = max(max(floor(gLayer), floor(layer)), 0.0);
             float at = clamp((edge - layer) / (gLayer - layer), 0.0, 1.0);
             vec2 f = mix(from, gFrom, at);
             vec2 there = p.xy - rd.xy * stepped * (1.0 - at);
             float slope = clamp(abs(gLayer - layer) * gWall / (4.0 * stepped * gThick), 0.0, 1.0);
-            float seen = smoothstep(0.10 + 0.10 * drop, 0.42 + 0.15 * drop, slope);
+            float seen = smoothstep(0.12 + 0.13 * drop, 0.62 + 0.18 * drop, slope);
             slope = max(slope, 0.12);
             vec3 l = scrolls(vec2(atan(there.y, there.x) * 8.0 / GV_TAU, 0.72 * f.y + 0.31 * edge), 0.72 * reach * gThick / slope);
             float body = 0.35 * l.x + 0.40 * l.y + 0.35 * l.z * (0.4 + l.y);
@@ -324,9 +351,9 @@ void main() {
             float hue = mix(0.02 + 0.06 * edge + 0.14 * l.x, gWarm, smoothstep(0.2, 0.9, close_));
             vec3 c = ink(hue) * (0.05 + 0.85 * body * body) + ink(hue + 0.10) * l.y * l.y * (0.25 + 0.4 * close_);
             c *= (0.65 + 0.35 * dot(p.xy / max(r, 1.0e-3), lampAt) + 0.9 * close_) * (1.0 + 1.4 * hot);
-            c += ink(gWarm) * limb * 0.10;
+            c += warm(gWarm) * limb * 0.10;
             // The light of the collision, far ahead, on the smoke.
-            c += drop * (ink(0.55) * exp(-2.2 * centre) + ink(0.80) * exp(-6.0 * centre)) * (0.10 + 0.9 * body * body);
+            c += drop * (glow * exp(-2.2 * centre) + pale * exp(-6.0 * centre)) * (0.10 + 0.9 * body * body);
             c *= 1.0 + 0.6 * drop;
             float sa = clamp((0.30 + 0.45 * body + 0.15 * edge) * haze, 0.0, 0.97) * smoothstep(0.1, 0.9, t) * seen;
             col += through * sa * mix(c * far * 1.5, far_, fog);
@@ -343,15 +370,15 @@ void main() {
             float ndv = clamp((last - d) / stepped, 0.0, 1.0);
             float note = sndChroma(mod(gWho * 5.0 + 12.0, 12.0));
             note *= note * live;
-            float lap = (1.0 - cos(s - 0.3 * bars)) * 0.5 - 1.2 * (1.0 - sqrt(snare));
+            float lap = (1.0 - cos(gAng - 0.3 * bars)) * 0.5 - 1.2 * (1.0 - sqrt(snare));
             float wave = exp(-40.0 * lap * lap) * smoothstep(0.0, 0.3, snare) * pulse;
-            vec3 c = ink(gWarm + 0.05 * gSide + 0.05 * sin(GV_TAU * (gWho + 0.3) / 5.0)) * (0.28 + 0.85 * ndv * ndv + 1.1 * note + 0.8 * hot) * gBright;
-            c += ink(0.80) * pow(ndv, 5.0) * (0.12 + 0.35 * hat + 0.2 * treb + 0.8 * wave) * gBright;
+            vec3 c = warm(gWarm + 0.05 * gSide + 0.05 * sin(GV_TAU * (gWho + 0.3) / 5.0)) * (0.28 + 0.85 * ndv * ndv + 1.1 * note + 0.8 * hot) * gBright;
+            c += pale * pow(ndv, 5.0) * (0.12 + 0.35 * hat + 0.2 * treb + 0.8 * wave) * gBright;
             float solid = 0.50;
             col += through * a * solid * mix(c * far * 1.25, far_, fog);
             through *= 1.0 - solid * a;
         }
-        col += through * dt * far * ink(gWarm) * (inside * (1.2 + 0.7 * bass) + 0.22 * exp(-0.35 * gHue)) * gBright * smoothstep(0.5, 1.7, t);
+        col += through * dt * far * warm(gWarm) * (inside * (1.2 + 0.7 * bass) + 0.22 * exp(-0.35 * gHue)) * gBright * smoothstep(0.5, 1.7, t);
         last = d;
         stepped = dt;
         t += dt;

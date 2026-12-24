@@ -15,8 +15,11 @@ uniform float uLayerMix;  // how much of uTexL shows, 0 with no layer
 uniform vec2 uTexel;      // one source texel
 
 vec3 pictureAt(vec2 p) {
-    vec3 c = mix(texture(uTexB, p).rgb, texture(uTexA, p).rgb, uProgress);
-    return max(c, texture(uTexL, p).rgb * uLayerMix);
+    // Outside a transition and with no layer, uTexA is the whole picture: four fetches a pixel, not twelve.
+    vec3 c = texture(uTexA, p).rgb;
+    if (uProgress < 1.0) c = mix(texture(uTexB, p).rgb, c, uProgress);
+    if (uLayerMix > 0.0) c = max(c, texture(uTexL, p).rgb * uLayerMix);
+    return c;
 }
 
 // Keeps what is bright, easing in from a third to nearly white, so a dim frame glows nowhere.

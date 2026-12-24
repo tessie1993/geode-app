@@ -10,6 +10,7 @@
 
 #include "sound/DriveGain.hpp"
 #include "sound/Form.hpp"
+#include "util/Log.hpp"
 #include "viz/BandTrim.hpp"
 #include "viz/colour/Colour.hpp"
 #include "viz/passes/Births.hpp"
@@ -841,6 +842,12 @@ void Renderer::stepCamera(const SceneParams& p, float dt) {
 
 void Renderer::render(double timeSeconds, GLuint targetFbo) {
     buildClock_.frameBegun(monotonicSeconds());
+    // The setting can change while the window stays as it is.
+    if (followPictureSize()) {
+        stillDrawn_ = false;
+        resizeTargets();
+        restartClock();
+    }
     renderFrame(timeSeconds, targetFbo);
     buildClock_.frameEnded(monotonicSeconds());
 }
@@ -927,6 +934,8 @@ void Renderer::renderFrame(double timeSeconds, GLuint targetFbo) {
         redrawFrames_ = std::max(redrawFrames_, 2);
     }
     if (scene->owesPicture() || (layerScene_ && layerScene_->owesPicture())) redrawFrames_ = std::max(redrawFrames_, 2);
+    // A held picture is drawn again once the upscaler's program is there.
+    if (upscalePass_.holdsTarget() && upscalePass_.sharp() != upscaleSharp_) redrawFrames_ = std::max(redrawFrames_, 2);
     if (redrawFrames_ > 0) redrawFrames_--;
     if (redrawSeconds_ > 0.0f) {
         redrawSeconds_ -= wallDt;
@@ -986,13 +995,37 @@ void Renderer::renderFrame(double timeSeconds, GLuint targetFbo) {
     // With a blur running the frame is drawn into the blur's own image, which draw() then copies to the
     // window: the window is written once and never read back.
     UiBlurRegion blurRegion;
-    GLuint frameFbo = targetFbo;
+    const bool upscaled = width_ != windowWidth_ || height_ != windowHeight_;
+    GLuint pictureFbo = targetFbo;
+    if (upscaled) {
+        pictureFbo = upscalePass_.beginFrame(assets_, stagedPrograms_, width_, height_);
+        if (pictureFbo == 0) {
+            // No memory for the picture's own target: this frame is skipped and the next draws at the window's size.
+            GEODE_LOGW("GeodeRenderer", "sharper upscaling off: no %dx%d target", width_, height_);
+            upscaleRefused_ = true;
+            stillDrawn_ = false;
+            repeated_ = true;  // nothing was drawn: the window keeps the frame it shows
+            return;
+        }
+    } else if (upscalePass_.holdsTarget()) {
+        upscalePass_.releaseTargets();
+    }
+    GLuint frameFbo = pictureFbo;
     if (uiBlurWanted(blurRegion)) {
-        if (const GLuint f = uiBlurPass_.beginFrame(blurRegion, width_, height_)) frameFbo = f;
+        // The shell gives the corner in window pixels; the sheet's edges are fractions.
+        blurRegion.cornerPx *= static_cast<float>(width_) / static_cast<float>(windowWidth_);
+        // An upscaled picture is already in a target of its own, which the blur may read.
+        if (!upscaled) {
+            if (const GLuint f = uiBlurPass_.beginFrame(blurRegion, width_, height_)) frameFbo = f;
+        }
     }
     composite(p, progress, frameFbo, shown);
     if (compositeHook_) compositeHook_(frameFbo, width_, height_);
-    if (frameFbo != targetFbo || blurRegion.active()) uiBlurPass_.draw(blurRegion, targetFbo, width_, height_, quadVao_.get());
+    if (frameFbo != pictureFbo || blurRegion.active()) uiBlurPass_.draw(blurRegion, pictureFbo, width_, height_, quadVao_.get());
+    if (upscaled) {
+        upscalePass_.draw(targetFbo, windowWidth_, windowHeight_, quadVao_.get());
+        upscaleSharp_ = upscalePass_.sharp();
+    }
     updatePcmWanted();
     noteStillDrawn(blurRegion.active());
 }

@@ -4,7 +4,7 @@
 #include "viz/frame/Quality.hpp"
 
 // The render resolution the app holds (core/api/geode_perf_api.cpp, geode_perf_*_set): the shell sends what Android
-// says (the display's panel and current mode, the stage view's size) and the user's four Performance settings as void
+// says (the display's panel and current mode, the stage view's size) and the user's Performance settings as void
 // events, and each one derives the Descriptor once. Everything the screen shows or sizes from it reads the Descriptor
 // as published: the window buffer, the steps the tab offers and the one selected, the pixels a pick draws on this
 // screen, the preset the values are. Host-tested in core/tests/quality_test.cpp.
@@ -49,8 +49,10 @@ struct Settings {
     int fpsCap = 0;
     float marchScale = 1.0f;
     bool postFx = true;
+    bool sharpUpscale = false;  // no part of a preset: picking one keeps it
     bool operator==(const Settings& o) const {
-        return resolution == o.resolution && fpsCap == o.fpsCap && marchScale == o.marchScale && postFx == o.postFx;
+        return resolution == o.resolution && fpsCap == o.fpsCap && marchScale == o.marchScale && postFx == o.postFx &&
+               sharpUpscale == o.sharpUpscale;
     }
 };
 
@@ -78,6 +80,8 @@ public:
 
     const Panel& panel() const { return panel_; }
     const Descriptor& descriptor() const { return descriptor_; }
+    // The picture's short side when the window is larger than it (Sharper upscaling), else 0.
+    int pictureShort() const { return pictureShort_; }
 
 private:
     void derive() {
@@ -97,8 +101,11 @@ private:
         d[kFieldSelected] = selected;
         const BufferSize buffer =
             bufferSize(settings_.resolution, panel_.modeWidth, panel_.modeHeight, view_.width, view_.height);
-        d[kFieldBufferWidth] = buffer.width;
-        d[kFieldBufferHeight] = buffer.height;
+        // Sharper upscaling fills the view itself, so the window is the view and the picture is drawn at `buffer`.
+        const bool upscaled = settings_.sharpUpscale && shortSide(buffer.width, buffer.height) < shortSide(view_.width, view_.height);
+        pictureShort_ = upscaled ? shortSide(buffer.width, buffer.height) : 0;
+        d[kFieldBufferWidth] = upscaled ? view_.width : buffer.width;
+        d[kFieldBufferHeight] = upscaled ? view_.height : buffer.height;
         const BufferSize full =
             bufferSize(settings_.resolution, panel_.modeWidth, panel_.modeHeight, panel_.modeWidth, panel_.modeHeight);
         d[kFieldDrawnWidth] = full.width;
@@ -112,6 +119,7 @@ private:
     View view_;
     Settings settings_;
     Descriptor descriptor_{};
+    int pictureShort_ = 0;
 };
 
 }  // namespace geode::viz::frame

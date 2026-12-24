@@ -149,6 +149,7 @@ internal val SettingNames: Map<SettingsRowKey, List<SettingName>> =
             listOf(
                 SettingName(R.string.perf_fps_cap, R.string.perf_fps_cap_hint),
                 SettingName(R.string.perf_render_scale),
+                SettingName(R.string.perf_sharp_upscale, R.string.perf_sharp_upscale_hint),
                 SettingName(R.string.perf_march),
                 SettingName(R.string.perf_post_fx, R.string.perf_post_fx_hint),
             ),

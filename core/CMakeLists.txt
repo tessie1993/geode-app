@@ -231,6 +231,7 @@ add_library(geode_core STATIC
     viz/LayerPick.cpp
     viz/LayerState.cpp
     viz/passes/UiBlurPass.cpp
+    viz/passes/UpscalePass.cpp
     viz/passes/DivePass.cpp
     viz/passes/BloomPass.cpp
     viz/passes/FrontPass.cpp

@@ -1,0 +1,166 @@
+name: Play upload
+
+# Sends a bundle that "Play release bundle" (release.yml) already signed to Play's INTERNAL testing
+# track, or only looks at what Play has. Run by hand on main. No other track is possible here.
+#
+# There is no Google key in GitHub. The job swaps its GitHub identity for a Google token that lasts
+# 15 minutes (Workload Identity Federation). Google accepts only this file on main, in the
+# play-release environment: tools/play-access.sh sets that up once, in the owner's Google account.
+# The Google account's rights in Play are what Play Console › Users and permissions gives it.
+#
+# Like release.yml's sign job, this checks out nothing and runs no script from the repository.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "check: list the tracks and version codes, change nothing. upload: send the bundle"
+        type: choice
+        options: [check, upload]
+        default: check
+      release_run:
+        description: "For upload: the run id of the green Play release bundle run"
+        type: string
+        default: ""
+      rollout:
+        description: "For upload: testers get it (completed), or it waits in Play Console (draft)"
+        type: choice
+        options: [draft, completed]
+        default: draft
+      google_project_number:
+        description: "The access number tools/play-access.sh printed"
+        type: string
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: play-upload
+  cancel-in-progress: false
+
+jobs:
+  play:
+    name: Play internal testing
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: play-release
+    permissions:
+      actions: read # the signed bundle is an artifact of another run
+      id-token: write # the GitHub identity that Google checks
+    env:
+      PACKAGE: com.beatrealms3d.app
+    steps:
+      - name: The run made a signed bundle from main
+        if: inputs.action == 'upload'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.release_run }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN" =~ ^[0-9]+$ ]] || { echo "::error::release_run must be a run id."; exit 1; }
+          found=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq '[.path, .head_branch, .conclusion, .head_repository.full_name] | join(" ")')
+          [ "$found" = ".github/workflows/release.yml main success $GITHUB_REPOSITORY" ] \
+            || { echo "::error::Run $RUN is not a green Play release bundle run on main: $found"; exit 1; }
+
+      - name: Fetch the signed bundle
+        if: inputs.action == 'upload'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: beatrealms-3d-release-*
+          merge-multiple: true
+          path: dist
+          run-id: ${{ inputs.release_run }}
+          github-token: ${{ github.token }}
+
+      - name: Talk to Play
+        env:
+          ACTION: ${{ inputs.action }}
+          ROLLOUT: ${{ inputs.rollout }}
+          PROJECT_NUMBER: ${{ inputs.google_project_number }}
+          ACCOUNT: play-upload@beatrealms3d-play-7k2q.iam.gserviceaccount.com
+        run: |
+          set -euo pipefail
+          [[ "$PROJECT_NUMBER" =~ ^[0-9]+$ ]] || { echo "::error::google_project_number must be digits."; exit 1; }
+          reply=$(mktemp)
+          # Prints the reply; on an HTTP error shows the service's message and fails.
+          call() {
+            local status
+            status=$(curl -sS --max-time 600 -o "$reply" -w '%{http_code}' "$@")
+            if [ "$status" -lt 200 ] || [ "$status" -ge 300 ]; then
+              echo "::error::HTTP $status: $(jq -r '.error.message? // .error_description? // .' "$reply" 2>/dev/null | tr '\n' ' ' | head -c 600)" >&2
+              return 1
+            fi
+            cat "$reply"
+          }
+
+          provider="iam.googleapis.com/projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/github/providers/geode-app"
+          identity=$(call -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://$provider" | jq -er .value)
+          echo "::add-mask::$identity"
+          federated=$(jq -n --arg audience "//$provider" --arg token "$identity" '{
+              audience: $audience, subjectToken: $token,
+              grantType: "urn:ietf:params:oauth:grant-type:token-exchange",
+              subjectTokenType: "urn:ietf:params:oauth:token-type:jwt",
+              requestedTokenType: "urn:ietf:params:oauth:token-type:access_token",
+              scope: "https://www.googleapis.com/auth/cloud-platform"}' \
+            | call -H 'Content-Type: application/json' --data @- https://sts.googleapis.com/v1/token | jq -er .access_token)
+          echo "::add-mask::$federated"
+          token=$(call -H "Authorization: Bearer $federated" -H 'Content-Type: application/json' \
+            --data '{"scope":["https://www.googleapis.com/auth/androidpublisher"],"lifetime":"900s"}' \
+            "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/$ACCOUNT:generateAccessToken" | jq -er .accessToken)
+          echo "::add-mask::$token"
+          echo "Google accepted this workflow."
+
+          api="https://androidpublisher.googleapis.com/androidpublisher/v3/applications/$PACKAGE"
+          upload="https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications/$PACKAGE"
+          play() { call -H "Authorization: Bearer $token" "$@"; }
+
+          edit=$(play -X POST -H 'Content-Type: application/json' --data '{}' "$api/edits" | jq -er .id)
+          {
+            echo "### What Play has now"
+            echo
+            play "$api/edits/$edit/tracks" | jq -r '.tracks[]? | .track as $t | (.releases // [{}])[]
+              | "- \($t): \(.name // "no release") \(.status // "") \((.versionCodes // []) | join(", "))"'
+            echo "- Bundles uploaded: $(play "$api/edits/$edit/bundles" | jq -r '[.bundles[]? | "\(.versionCode)"] | if . == [] then "none" else join(", ") end')"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+          if [ "$ACTION" = check ]; then
+            play -X DELETE "$api/edits/$edit" > /dev/null
+            exit 0
+          fi
+
+          shopt -s nullglob
+          bundles=(dist/BeatRealms3D-*.aab)
+          [ "${#bundles[@]}" = 1 ] || { echo "::error::Expected one bundle, found ${#bundles[@]}."; exit 1; }
+          AAB=${bundles[0]}
+          name=${AAB#dist/BeatRealms3D-}
+          name=${name%.aab}
+          MAPPING="dist/mapping-$name.txt"
+          test -f "$MAPPING" || { echo "::error::The run handed over no $MAPPING."; exit 1; }
+          (cd dist && sha256sum -c SHA256SUMS)
+
+          code=$(play -X POST -H 'Content-Type: application/octet-stream' --data-binary "@$AAB" \
+            "$upload/edits/$edit/bundles?uploadType=media" | jq -er .versionCode)
+          play -X POST -H 'Content-Type: application/octet-stream' --data-binary "@$MAPPING" \
+            "$upload/edits/$edit/apks/$code/deobfuscationFiles/proguard?uploadType=media" > /dev/null
+
+          # Nothing in Play changes before the commit.
+          release() {
+            jq -cn --arg name "$name" --arg code "$code" --arg status "$1" \
+              '{track:"internal",releases:[{name:$name,versionCodes:[$code],status:$status}]}' \
+              | play -X PUT -H 'Content-Type: application/json' --data @- "$api/edits/$edit/tracks/internal" > /dev/null \
+              && play -X POST "$api/edits/$edit:commit" > /dev/null
+          }
+          if ! release "$ROLLOUT"; then
+            # Until an app's first release is live, Play takes only drafts from this API.
+            [ "$ROLLOUT" = completed ] && grep -qi 'draft app' "$reply" || exit 1
+            echo "::warning::Play takes only a draft for this app so far. Sending a draft."
+            ROLLOUT=draft
+            release draft
+          fi
+          if [ "$ROLLOUT" = completed ]; then
+            say="Internal testers get $name (version code $code)."
+          else
+            say="$name (version code $code) waits as a draft in Play Console › Internal testing. Roll it out there."
+          fi
+          echo "- $say" | tee -a "$GITHUB_STEP_SUMMARY"

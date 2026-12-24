@@ -80,13 +80,15 @@ exist as repository secrets, delete them there once the environment has them.)
       The run's summary shows the upload certificate's SHA-256; it must be the one Play Console
       shows under Test and release › App integrity › Upload key certificate.
 
-- [ ] Optional, from the second bundle on: let the run send the bundle to Play itself. In Google
-      Cloud create a service account and a JSON key; in Play Console › Users and permissions
-      invite its email with **Release to testing tracks** on this app; then
-      `gh secret set PLAY_SERVICE_ACCOUNT_JSON --env play-release < key.json` and delete the
-      file. Run the workflow with **play_track = internal**: the signed bundle and its mapping
-      arrive as a **draft** release on the internal track, which you still roll out in Play
-      Console. Not yet run against Play; the first bundle of a new app goes in by hand (step 5).
+- [ ] Optional: let GitHub send the bundle to Play's internal testing, without any key. Once: open
+      [Cloud Shell](https://shell.cloud.google.com) and run
+      `curl -fsSL https://raw.githubusercontent.com/tessie1993/geode-app/main/tools/play-access.sh | bash`. Then in
+      Play Console › Users and permissions invite the address it prints, for this app only, with the app
+      permissions to view app information and to **release apps to testing tracks**. After that, Actions ›
+      **Play upload** with the number it printed: `check` lists what Play has, `upload` sends the bundle of a
+      green release run (`release_run` = its run id). If Play has never had a bundle for this app, the first
+      one goes in by hand (step 5). Not yet run against Play. (`release.yml`'s own `play_track` does the same
+      as a draft, but needs a `PLAY_SERVICE_ACCOUNT_JSON` key; prefer this.)
 
 ## 5. Internal testing (first upload)
 

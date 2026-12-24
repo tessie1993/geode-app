@@ -1,7 +1,9 @@
 package dev.geode.export
 
 import android.content.Context
+import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.provider.MediaStore
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -53,11 +55,53 @@ class PickedOutputTest {
 
         write(output.open(), "the render")
         assertEquals("the user's video, which is longer than the render", existing.readText())
-        output.commit()
+        assertEquals(RecordingProvider.uri("holiday.mp4"), output.commit("render.mp4"))
 
         assertEquals("the render", existing.readText())
         val left = context.cacheDir.listFiles().orEmpty()
         assertFalse("nothing staged is left", left.any { it.name.startsWith("studio-out-") })
+    }
+
+    @Test
+    fun `a render the chosen file did not take is saved to the Videos library`() {
+        document("holiday.mp4", "the user's video")
+        RecordingProvider.installLibrary()
+        RecordingProvider.full = RecordingProvider.uri("holiday.mp4")
+        val output = PickedOutput.of(context, RecordingProvider.uri("holiday.mp4"))
+
+        write(output.open(), "the render")
+        val saved = output.commit("render.mp4")
+
+        assertEquals(Uri.withAppendedPath(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "row.mp4"), saved)
+        assertEquals("the render", File(context.cacheDir, "doc-row.mp4").readText())
+        val left = context.cacheDir.listFiles().orEmpty()
+        assertFalse("nothing staged is left", left.any { it.name.startsWith("studio-out-") })
+    }
+
+    @Test
+    fun `a render nothing takes stays until it is discarded`() {
+        document("holiday.mp4", "the user's video")
+        RecordingProvider.full = RecordingProvider.uri("holiday.mp4")
+        val output = PickedOutput.of(context, RecordingProvider.uri("holiday.mp4"))
+
+        write(output.open(), "the render")
+        // No library is installed, so its row opens nowhere.
+        assertTrue(runCatching { output.commit("render.mp4") }.isFailure)
+        val read = requireNotNull(context.contentResolver.openInputStream(output.written))
+        assertEquals("the render", read.use { it.readBytes().decodeToString() })
+    }
+
+    @Test
+    fun `a render that is gone never empties the user's file`() {
+        val existing = document("holiday.mp4", "the user's video")
+        val output = PickedOutput.of(context, RecordingProvider.uri("holiday.mp4"))
+
+        write(output.open(), "the render")
+        // What the system does to the cache when storage runs low.
+        File(requireNotNull(output.written.path)).delete()
+        assertTrue(runCatching { output.commit("render.mp4") }.isFailure)
+
+        assertEquals("the user's video", existing.readText())
     }
 
     @Test

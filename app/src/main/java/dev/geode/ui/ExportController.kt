@@ -181,13 +181,16 @@ internal class ExportController(
         name: String,
     ): ExportUiState =
         when (result) {
-            is RenderResult.Saved ->
+            is RenderResult.Saved -> {
+                // A picked file that did not take the render left it in the Videos library (PickedOutput.commit).
+                val picked = result.uri == destination
                 ExportUiState(
-                    customDestination = destination != null,
+                    customDestination = picked,
                     phase = ExportPhase.Done(result.uri),
                     loudnessAdvice = result.loudnessAdvice,
-                    fileName = name.takeIf { destination == null },
+                    fileName = name.takeUnless { picked },
                 )
+            }
             is RenderResult.Failed -> ExportUiState(customDestination = destination != null, phase = ExportPhase.Failed(result.message))
             RenderResult.Cancelled -> ExportUiState(customDestination = destination != null, phase = stoppedPhase(application))
             // The style is checked where the render runs, not only when Render was pressed.

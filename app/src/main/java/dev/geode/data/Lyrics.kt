@@ -109,7 +109,7 @@ object LyricsLoader {
         val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME)
         val names =
             resolver.query(children, columns, null, null, null)?.use { c ->
-                buildMap { while (c.moveToNext()) put(c.getString(0), c.getString(1).orEmpty()) }
+                buildMap<String, String> { while (c.moveToNext()) put(c.getString(0), c.getString(1).orEmpty()) }
             } ?: return null
         val lrc = lrcSibling(names, DocumentsContract.getDocumentId(track)) ?: return null
         return DocumentsContract.buildDocumentUriUsingTree(track, lrc)

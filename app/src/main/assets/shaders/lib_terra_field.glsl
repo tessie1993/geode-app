@@ -43,7 +43,7 @@ float terraGrow(vec2 xz) {
         bc = gGrowAround ? vec2(0.0) : gGrowEye.xz + gGrowBasis[2].xz * (GROW_BIRTH_AHEAD * 0.3 * gGrowNear);
     }
     float h = 0.0;
-    for (int i = min(int(uSpawn), 0); i < 6; i++) {
+    for (int i = min(int(uSpawn), 0), n = growPasses(); i < n; i++) {
         if (i < 0 || (i > 0 && i < 3 && (idle || (i == 1 && !(uSpawn > 0.0)) || (i == 2 && !(reach > 0.0)))) || (i > 2 && !growBorn(i - 3))) continue;
         float c = terraMap(i == 0 ? q : (i == 1 ? q - growSpawnShift(vec3(0.0, 0.0, 1.0), 2.0).xz : (i == 2 ? 3.0 * q : growBirth2(i - 3, xz, bc, gGrowNear))));
         if (i == 0) {

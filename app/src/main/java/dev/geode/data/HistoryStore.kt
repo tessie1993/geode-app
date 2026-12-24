@@ -1,6 +1,7 @@
 package dev.geode.data
 
 import android.content.Context
+import androidx.annotation.VisibleForTesting
 import dev.geode.engine.bridge.LibraryNative
 import dev.geode.util.backgroundThreadFactory
 
@@ -16,7 +17,8 @@ class HistoryStore(
 
     private val lock = Any()
 
-    // history.json's own schema; "" is no history.
+    // history.json's own schema; "" is no history. Each play and listen reads and writes it whole, so what the file
+    // leaves out is dropped here too once the file is written ([writeNow]).
     @Volatile
     private var state = ""
 
@@ -31,6 +33,27 @@ class HistoryStore(
         val artist: String = "",
         val listenedMs: Long = 0L,
     )
+
+    /** The history rules, native's; a seam so a JVM test, which has no libgeode, can stand in for them. */
+    interface Rules {
+        fun corrupt(text: String): Boolean
+
+        fun recordPlay(
+            state: String,
+            uri: String,
+            title: String,
+            artist: String,
+            nowMs: Long,
+        ): String?
+
+        fun addListen(
+            state: String,
+            uri: String,
+            deltaMs: Long,
+        ): String?
+
+        fun fileText(state: String): String?
+    }
 
     @Volatile
     private var loaded = false
@@ -66,7 +89,7 @@ class HistoryStore(
             readable = false
             return
         }
-        if (!LibraryNative.historyCorrupt(text)) {
+        if (!rules.corrupt(text)) {
             state = text
             return
         }
@@ -80,7 +103,7 @@ class HistoryStore(
     ) {
         ensureLoaded()
         synchronized(lock) {
-            state = LibraryNative.historyRecordPlay(state, uri, title, artist, System.currentTimeMillis()) ?: return
+            state = rules.recordPlay(state, uri, title, artist, System.currentTimeMillis()) ?: return
         }
         persist()
     }
@@ -92,7 +115,7 @@ class HistoryStore(
         if (deltaMs <= 0) return
         ensureLoaded()
         synchronized(lock) {
-            LibraryNative.historyAddListen(state, uri, deltaMs)?.let { state = it }
+            rules.addListen(state, uri, deltaMs)?.let { state = it }
             dirty = true
         }
     }
@@ -133,12 +156,42 @@ class HistoryStore(
         runCatching {
             // Cleared before the state is read: a listen added after it sets the flag again and is not lost.
             dirty = false
-            val text = LibraryNative.historyFileText(state)
-            if (text == null || !AtomicWrite.text(file, text)) dirty = true
+            val held = state
+            val text = rules.fileText(held)
+            if (text == null || !AtomicWrite.text(file, text)) {
+                dirty = true
+                return@runCatching
+            }
+            // A play or listen added during the write is not in the text: the state is left for the next write to trim.
+            synchronized(lock) { if (state === held) state = text }
         }.onFailure { dirty = true }
     }
 
+    private object NativeRules : Rules {
+        override fun corrupt(text: String) = LibraryNative.historyCorrupt(text)
+
+        override fun recordPlay(
+            state: String,
+            uri: String,
+            title: String,
+            artist: String,
+            nowMs: Long,
+        ) = LibraryNative.historyRecordPlay(state, uri, title, artist, nowMs)
+
+        override fun addListen(
+            state: String,
+            uri: String,
+            deltaMs: Long,
+        ) = LibraryNative.historyAddListen(state, uri, deltaMs)
+
+        override fun fileText(state: String) = LibraryNative.historyFileText(state)
+    }
+
     companion object {
+        /** Native's rules; JVM tests, which cannot load libgeode, put their own in. */
+        @VisibleForTesting
+        internal var rules: Rules = NativeRules
+
         private const val AWAIT_WRITE_TIMEOUT_MS = 2_000L
 
         private const val FIELD = '\u001F'

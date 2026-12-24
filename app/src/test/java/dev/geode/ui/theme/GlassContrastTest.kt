@@ -60,7 +60,7 @@ class GlassContrastTest {
                 assertTrue("quiet text at hue $hue", contrastRatio(tint.quietText, ground) >= GeodeContrast.BODY_MIN)
             }
             assertTrue("raised at hue $hue", tint.raised.luminance() <= GeodeColors.LightestGround.luminance() + 0.001f)
-            assertTrue("unplayed wave at hue $hue", contrastRatio(tint.unplayed, tint.ground) >= GeodeContrast.LARGE_MIN)
+            assertTrue("unplayed line at hue $hue", contrastRatio(tint.unplayed, tint.ground) >= GeodeContrast.LARGE_MIN)
         }
     }
 

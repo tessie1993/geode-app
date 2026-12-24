@@ -11,7 +11,7 @@ import dev.geode.model.WatermarkChoice
 import dev.geode.ui.pro.PaywallViewModel
 
 /**
- * Settings › Preferences › Watermark: where the wordmark goes on a video (tiled across the frame,
+ * Settings › Watermark & buttons › Watermark: where the wordmark goes on a video (tiled across the frame,
  * a corner, or an end card), and for Pro whether it goes on at all. Free and trial videos always
  * carry it, so their switch is not shown. The page only stores the choice; every render pins it
  * when it starts, and where the mark lands and what an end card becomes on a loop or a recording is
@@ -69,7 +69,7 @@ private fun cornerLabel(corner: Int): Int =
     }
 
 /**
- * Settings › Preferences › Library: the page and the order Library opens on, and what a tap on a
+ * Settings › Watermark & buttons › Library: the page and the order Library opens on, and what a tap on a
  * track does.
  */
 @Composable
@@ -100,7 +100,7 @@ internal fun LibraryChoiceRows(settings: SettingsViewModel) {
     SettingsHint(stringResource(R.string.prefs_track_tap_hint))
 }
 
-/** Settings › Preferences › Player & mini player: the A–B loop button, and previous on the mini player. */
+/** Settings › Watermark & buttons › Player & mini player: the A–B loop button, and previous on the mini player. */
 @Composable
 internal fun PlayerButtonRows(settings: SettingsViewModel) {
     val general by settings.general.collectAsStateWithLifecycle()
@@ -119,7 +119,7 @@ internal fun PlayerButtonRows(settings: SettingsViewModel) {
 }
 
 /**
- * Settings › Preferences › Icons on the visual: ‹ › and Record, for someone who steps and records
+ * Settings › Watermark & buttons › Icons on the visual: ‹ › and Record, for someone who steps and records
  * by gesture and wants the picture clear. Only the icons go; the gestures stay the gesture map's.
  */
 @Composable

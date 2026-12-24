@@ -1,7 +1,7 @@
 package dev.geode.model
 
 /**
- * Which tab bar items draw their name under the icon (Settings › Look › Layout). [AUTO] is the
+ * Which tab bar items draw their name under the icon (Settings › Appearance › Layout). [AUTO] is the
  * bar as it was before the choice existed: every label while there is room, only the selected
  * one on a narrow window or at a large font (#558).
  */

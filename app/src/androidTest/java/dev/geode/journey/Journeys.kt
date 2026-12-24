@@ -202,9 +202,16 @@ private const val DUMP_TAG = "JourneyTree"
  */
 fun ComposeTestRule.tap(label: String) = tap(hasText(label) or hasContentDescription(label))
 
+/**
+ * Holds only for a node with a place on screen. A lazy list composes its next items ahead of a scroll; until they are
+ * placed they sit in the tree at the list's own start, and a tap on one lands on whatever is drawn there: "Effects",
+ * next in Customize's strip, opened Quick knobs, its first.
+ */
+val isLaidOut = SemanticsMatcher("is placed") { it.layoutInfo.isPlaced }
+
 /** [tap] for a label only a matcher can pin down, such as one with a price in it. */
 fun ComposeTestRule.tap(what: SemanticsMatcher) {
-    val matcher = what and hasClickAction()
+    val matcher = what and hasClickAction() and isLaidOut
     scrollLazyListsTo(matcher)
     awaitNode(matcher)
     val node = onAllNodes(matcher).onFirst()
@@ -227,9 +234,11 @@ fun ComposeTestRule.openSettings() {
  * It first gives the node a moment to appear on its own: right after a tap that changes page,
  * the old page's lists are still on screen and the wanted node is not yet composed, and
  * scrolling the wrong list there is wasted at best. Grids are skipped (a lazy grid reports
- * neither its rows nor its columns, -1 and -1, where a lazy list knows one of the two):
+ * neither its rows nor its columns, -1 and -1, where a lazy list knows both):
  * performScrollToNode on the Styles grid never returned, which hung the journeys for the
- * whole job. A journey that needs a card in the grid filters or searches to it instead.
+ * whole job. A journey that needs a card in the grid filters or searches to it instead. Pages side
+ * by side are skipped as well: searched, they turn to the last page and
+ * take the list that holds the node off the screen.
  *
  * Lists with no room on their scroll axis are skipped too: performScrollToNode pages by the
  * viewport's own size until the list is at its end, so a 0 px list (the Styles list under a
@@ -246,7 +255,9 @@ fun ComposeTestRule.scrollLazyListsTo(matcher: SemanticsMatcher) {
     lists.fetchSemanticsNodes().forEachIndexed { i, node ->
         val info = node.config.getOrNull(SemanticsProperties.CollectionInfo)
         val isGrid = info != null && info.rowCount < 0 && info.columnCount < 0
-        if (!isGrid && node.canPage()) {
+        // Only a pager offers these, and a list names its rows and columns just as a pager does its pages.
+        val isPager = SemanticsActions.PageLeft in node.config || SemanticsActions.PageUp in node.config
+        if (!isGrid && !isPager && node.canPage()) {
             runCatching { lists[i].performScrollToNode(matcher) }
         }
     }
@@ -254,7 +265,9 @@ fun ComposeTestRule.scrollLazyListsTo(matcher: SemanticsMatcher) {
 
 /** Whether one viewport's step along each scroll axis moves the list: the same size performScrollToNode pages by. */
 private fun SemanticsNode.canPage(): Boolean {
-    val viewport = layoutInfo.coordinates.boundsInParent().size
+    // A page that slid out of view keeps its nodes for a while, with no place on screen to measure.
+    val place = layoutInfo.coordinates.takeIf { it.isAttached } ?: return false
+    val viewport = place.boundsInParent().size
     val vertical = SemanticsProperties.VerticalScrollAxisRange in config
     val horizontal = SemanticsProperties.HorizontalScrollAxisRange in config
     return (!vertical || viewport.height >= 1f) && (!horizontal || viewport.width >= 1f)

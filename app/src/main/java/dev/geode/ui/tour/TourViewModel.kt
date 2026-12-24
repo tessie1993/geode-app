@@ -30,7 +30,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** A screen the tour asks the shell to open. */
-enum class TourNav { LIBRARY, VISUALS, CUSTOMIZE, STUDIO }
+enum class TourNav { LIBRARY, PLAYER, VISUALS, CUSTOMIZE, STUDIO }
 
 /**
  * What the tour draws. [navigate] and [replayNote] are events kept as state: the host
@@ -63,7 +63,7 @@ class TourViewModel
         private val facts = MutableStateFlow(TourFacts())
         private val cover = MutableStateFlow(TourCover(firstRun = true))
 
-        /** False while a replay waits for the screen it asked for. */
+        /** False while a replay, or the step that opens the Player, waits for the screen it asked for. */
         private val ready = MutableStateFlow(true)
 
         /**
@@ -155,7 +155,11 @@ class TourViewModel
             val current = run.value ?: return
             when (step.spot) {
                 TourSpot.NAV_LIBRARY -> _uiState.update { it.copy(navigate = TourNav.LIBRARY) }
-                TourSpot.NAV_VISUALS -> _uiState.update { it.copy(navigate = TourNav.VISUALS) }
+                // The step after it points at the Player, which is not up yet.
+                TourSpot.NAV_PLAYER -> {
+                    _uiState.update { it.copy(navigate = TourNav.PLAYER) }
+                    waitForScreen()
+                }
                 else -> Unit
             }
             run.value = Tour.pass(current, step.spot)
@@ -228,17 +232,21 @@ class TourViewModel
             settle?.cancel()
             val nav = next?.takeIf { it.replay }?.chapter?.screen
             ready.value = nav == null
-            // A screen not yet opened stays asked for: the first run's last step (Open Visuals) asks
-            // for Visuals and its chapter ends at once, before the host has read the request.
+            // A screen not yet opened stays asked for, should the run end before the host has read the request.
             _uiState.update { it.copy(step = null, tip = if (next == null) it.tip else null, navigate = nav ?: it.navigate) }
             run.value = next
-            if (nav != null) {
-                settle =
-                    viewModelScope.launch {
-                        delay(REPLAY_SETTLE_MS)
-                        ready.value = true
-                    }
-            }
+            if (nav != null) waitForScreen()
+        }
+
+        /** Holds the run back until a screen just asked for has laid its controls out. */
+        private fun waitForScreen() {
+            settle?.cancel()
+            ready.value = false
+            settle =
+                viewModelScope.launch {
+                    delay(REPLAY_SETTLE_MS)
+                    ready.value = true
+                }
         }
 
         private fun save(change: (TourProgress) -> TourProgress) {
@@ -253,10 +261,10 @@ class TourViewModel
 
         private val TourSpot.ordinalInChapter: Int get() = chapter.spots.indexOf(this)
 
-        private val TourChapter.screen: TourNav?
+        private val TourChapter.screen: TourNav
             get() =
                 when (this) {
-                    TourChapter.START -> null
+                    TourChapter.START -> TourNav.PLAYER
                     TourChapter.VISUALS -> TourNav.VISUALS
                     TourChapter.CUSTOMIZE -> TourNav.CUSTOMIZE
                     TourChapter.STUDIO -> TourNav.STUDIO

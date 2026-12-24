@@ -92,7 +92,7 @@ private val SPLASH_ICON_SIZE = 288.dp
 /**
  * The cold-start intro: the splash art dissolves into the splash video (silent, about 4.5 s: the
  * eye blooms, forms and lights its iris), the wordmark fades in under the finished eye, then the
- * whole layer fades away. A tap skips it, reduced motion skips it entirely, and Settings > Look
+ * whole layer fades away. A tap skips it, reduced motion skips it entirely, and Settings > Appearance
  * turns it off (BootAnimationStore).
  *
  * The clip plays through its own muted ExoPlayer, not the app's PlaybackEngine. It holds no audio

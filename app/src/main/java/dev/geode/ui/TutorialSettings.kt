@@ -88,9 +88,7 @@ internal fun TutorialSettingsTab(
                 settingsViewModel.updateAppState { s -> s.copy(tourProgress = s.tourProgress.copy(off = !on)) }
             },
         )
-        Button(onClick = { onPlay(chapters) }, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.tutorials_play_all))
-        }
+        LitButton(stringResource(R.string.tutorials_play_all), onClick = { onPlay(chapters) }, modifier = Modifier.fillMaxWidth())
         Column {
             chapters.forEach { chapter ->
                 ChapterRow(chapter, chapter in done, onClick = { onPlay(listOf(chapter)) })

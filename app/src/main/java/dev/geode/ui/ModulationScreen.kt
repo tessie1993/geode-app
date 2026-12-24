@@ -9,17 +9,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.filled.Waves
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,12 +38,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.R
 import dev.geode.engine.bridge.ModulationNative
 import dev.geode.ui.theme.GeodeSpacing
+import dev.geode.ui.theme.LineIcon
+import dev.geode.ui.theme.LineIconArt
 
-/** Customize's way into the modulation screens: how many assignments there are, and the ♛ without Pro. */
+/**
+ * Customize's way into the modulation screens, at the end of Music: what they do in plain words (how many movements
+ * are set up, once there are any), and the ♛ without Pro. Dressed as the groups above it, but it opens a page.
+ */
 @Composable
 internal fun ModulationEntry(
     screen: ModScreenState,
@@ -56,38 +61,28 @@ internal fun ModulationEntry(
     val allowed = proLock.allows(MOD_PRO_KEY)
     val unlockLabel = stringResource(R.string.customize_a11y_unlock_pro)
     val openLabel = stringResource(R.string.modulation_a11y_open)
+    HorizontalDivider()
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = GeodeSpacing.TouchTarget)
             .clickable(role = Role.Button, onClickLabel = if (allowed) openLabel else unlockLabel) {
                 if (allowed) screen.show() else proLock.onLocked()
-            }.semantics(mergeDescendants = true) {}
-            .padding(horizontal = GeodeSpacing.M),
+            }.heightIn(min = GeodeSpacing.TouchTarget)
+            .padding(vertical = GeodeSpacing.S)
+            .semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Filled.Waves, contentDescription = null, tint = accentTextColor())
-        Text(
-            stringResource(R.string.modulation_title),
-            modifier = Modifier.padding(start = GeodeSpacing.S),
-            style = MaterialTheme.typography.titleSmall,
-        )
-        if (!allowed) ProCrown()
-        Text(
-            if (count == 0) {
-                stringResource(R.string.modulation_entry_none)
-            } else {
-                pluralStringResource(R.plurals.modulation_entry_count, count, count)
-            },
-            modifier = Modifier.weight(1f).padding(start = GeodeSpacing.M),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-        )
-        Icon(
-            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        LineIconArt(LineIcon.RIGHT, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        GroupWords(
+            title = stringResource(R.string.modulation_entry_title),
+            what =
+                if (count == 0) {
+                    stringResource(R.string.modulation_entry_none)
+                } else {
+                    pluralStringResource(R.plurals.modulation_entry_count, count, count)
+                },
+            locked = !allowed,
+            modifier = Modifier.weight(1f).padding(start = GeodeSpacing.S),
         )
     }
 }
@@ -175,7 +170,7 @@ private fun ScreenHeader(
             style = MaterialTheme.typography.titleMedium,
         )
         IconButton(onClick = visuals::undoParams, enabled = history.canUndo) {
-            Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = stringResource(R.string.customize_a11y_undo))
+            Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = stringResource(R.string.action_undo))
         }
         TextButton(onClick = { clearing = true }) { Text(stringResource(R.string.modulation_clear)) }
     }
@@ -233,9 +228,11 @@ private fun AssignButton(
 ) {
     var picking by remember { mutableStateOf(false) }
     val count = remember(matrix) { ModulationNative.modMatrixRowCount(matrix) }
-    FilledTonalButton(onClick = { picking = true }, enabled = count < ModulationNative.MATRIX_ROWS) {
-        Text(stringResource(R.string.modulation_assign, modSourceName(source)))
-    }
+    PanelButton(
+        stringResource(R.string.modulation_assign, modSourceName(source)),
+        { picking = true },
+        enabled = count < ModulationNative.MATRIX_ROWS,
+    )
     if (picking) {
         TargetPickerDialog(
             selected = 0,

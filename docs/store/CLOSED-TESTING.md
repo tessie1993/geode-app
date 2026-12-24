@@ -21,11 +21,13 @@ account skips it. Check Play Console › Settings › Developer account. If it a
 - Google can ask for more testing if there are too few testers **or they hardly use the app**. Twelve
   names on a list are not enough.
 
-*Judgement:* recruit **20**, so that losing a few does not cost another two weeks.
+*Judgement:* recruit **20**, so that losing a few does not cost another two weeks. Where to find them, and the
+texts to send, are in [FINDING-TESTERS.md](FINDING-TESTERS.md).
 
 ## 1. Before the track opens
 
-- [ ] A signed bundle from [UPLOAD.md](UPLOAD.md) step 4 has run on the internal track, on a real phone.
+- [ ] A signed bundle from [UPLOAD.md](UPLOAD.md) step 4 has run on the internal track, on a real phone, and the
+      gates in [CLOSED-TEST-CASES.md](CLOSED-TEST-CASES.md) pass.
 - [ ] The Play dashboard's "Set up your app" tasks are done. Closed testing needs them; internal
       testing does not.
 - [ ] The product `beatrealms3d_pro` is active, or journeys 5 and 6 show no price.
@@ -36,7 +38,12 @@ account skips it. Check Play Console › Settings › Developer account. If it a
 - [ ] Settings › Licence testing: add the two or three people who do journey 6. Everyone else would
       be charged real money, so they get the free trial only.
 
+**Testers install from Google Play only.** Never send them an APK from this repository's Releases page: those are signed with
+`app/debug.keystore`, which is public, so anyone could make an "update" the phone would accept.
+
 ## 2. Open the track
+
+Every click is in [ADDING-TESTERS.md](ADDING-TESTERS.md).
 
 - [ ] Test and release › Testing › Closed testing › **Manage track** on the ready-made track.
 - [ ] Countries: include every country a tester's Play account is in.
@@ -87,14 +94,14 @@ unwell from the visuals.
 ## 5. Feedback form
 
 1. Phone model and Android version
-2. App version (Settings › Backup, help & about › About)
+2. App version (⋮ › Settings › Backup, help & about › About)
 3. On how many days did you use the app? (1 / 2 to 4 / 5 to 9 / 10 or more)
-4. Which parts did you use? (Player / Library / Visuals / Customize / Presets / Pro trial / Render /
+4. Which parts did you use? (Player / Library / Up next / Sound / Looks / Customize / Presets / Pro trial / Render /
    Record / Cast or computer / Widget or tile / Microphone or other apps)
 5. Could you get from the first start to a moving visual without help? (Yes / With some trouble / No)
 6. Did anything crash, freeze, stutter or make the phone hot? What were you doing?
 7. What was confusing?
-8. What did you like most?
+8. What did you like most? Which style and which theme did you keep?
 9. Would you use this instead of, or next to, your usual music app? Why?
 10. Would you pay once for Pro? For which part?
 

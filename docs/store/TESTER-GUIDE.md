@@ -36,45 +36,46 @@ parts you like.
 1. Open the app, read the notice **Before the visuals start** and tap **I understand**.
 2. Follow the short tour, or tap **Skip tour**.
 3. Open **Library** and tap **Allow music access**. Your songs should appear.
-4. Play a song, then open **Visuals**.
+4. Play a song. The visual moves at the top of the player. Then open **Looks**.
 
 *Tell us:* did you get from opening the app to a moving visual without help? Where did you hesitate?
 
 ### 2. Everyday music player (days 2 and 3)
 
 1. In **Library**, look through Tracks, Albums, Artists, Playlists and Folders, and search for a song.
-2. Play an album. Try shuffle, repeat and the queue. Tap the heart on a song, and save
-   the queue as a playlist.
+2. Play an album. Try shuffle and repeat. Tap the heart on a song, and in
+   **Up next** on the Player save the queue as a playlist.
 3. Turn the screen off and listen for ten minutes. Use the controls on the lock screen.
-4. Set a **Sleep timer** (Settings › Playback) and try the **Equalizer** (Settings › Sound &
-   equalizer).
+4. Set a **Sleep timer** (⋮ › Settings › Playback). On the **Player**, open **Up next** and **Sound**, and try the equalizer.
 5. Take a phone call or play a video in another app while music plays, then come back.
 
 *Tell us:* did the music ever stop, skip or start by itself? Was a song missing or named wrongly?
 
 ### 3. Visuals (days 3 to 5)
 
-1. In **Visuals**, swipe sideways to change style. Open **Styles** and pick a few without a PRO badge.
-2. Double tap the visual to hide and show the options. Turn the phone sideways and back.
+1. In **Looks**, swipe sideways on the visual to change style. Under **Styles**, pick a few without a **PRO** badge.
+2. Double tap the visual for full screen, and again to leave it. Turn the phone sideways and back.
 3. Try quiet music, loud music, and something with drums.
-4. Open the gear on the visual and make sure **Auto** is on, then play the same song twice. Auto directs the
-   camera and motion to the song, and each play should be a new take. Without Pro it directs the first minute of
-   each song.
+4. On the **Player**, make sure **Auto Director** is on, then play the same song twice. Once the song is analysed,
+   it changes the look with the song's sections and drops, and each play should be a new take. Without Pro it
+   directs the first minute of each song.
 5. Watch for ten minutes. Does the phone get hot, or the picture stutter? If so, choose **Balanced** or
-   **Saver** in Settings › Performance and compare.
+   **Saver** in ⋮ › Settings › Performance and compare.
 
 *Tell us:* which style is your favourite? Did drums, quiet parts and the big
-moments of the song show in the picture, or did it feel random? Did Auto suit the song? Name your phone and
+moments of the song show in the picture, or did it feel random? Did Auto Director suit the song? Name your phone and
 the Performance mode if it stuttered or got hot.
 
 ### 4. Make it yours (days 5 to 7)
 
-1. In Visuals, open **Customize** and move the **Quick knobs**.
-2. Open other tabs, change something under **Basics**, and roll the dice. Undo it.
-3. Open **Presets**, tap **Save look** and give it a name. Close the app, open it again and load your
+1. In Looks, open **Customize** and move the **Quick knobs**.
+2. Open other tabs, such as **Colour** and **Shape**, and change something. Tap **Shuffle** on a tab, then undo it.
+3. Open **Presets**, tap **Save as preset** and give it a name. Close the app, open it again and load your
    look from **Mine**.
+4. In ⋮ › Settings › **Appearance**, try the six themes and keep the one you like.
 
-*Tell us:* did you find what you wanted to change? Was a name or control unclear?
+*Tell us:* did you find what you wanted to change? Was a name or control unclear? Which theme did you keep, and was
+anything hard to read in it?
 
 ### 5. Pro for one hour (one evening in week 2)
 
@@ -82,11 +83,12 @@ The trial runs **once, for one hour**, so start it when you have time.
 
 1. Tap a style with a PRO badge. On the page that opens, tap **Try everything free for 1 hour**.
 2. Try some Pro styles and Pro controls in Customize.
-3. In **Studio › Render**, pick a song and tap **Render**. Leave the app while it works. The video
+3. In **Studio**, pick a song and tap **Render**. Leave the app while it works. The video
    should be in **My videos** afterwards. Trial videos are one minute long and carry a watermark.
-4. Hold a finger on the visual to **Record** a live video.
+   Render the same song again with **Visuals** set to **New each time** and compare the two.
+4. Hold a finger on the visual to record a live video.
 5. If you have a Chromecast or Google TV on your Wi-Fi, cast to it. If you have a computer, try
-   **Show on a computer**.
+   ⋮ › **Share to PC** on the Player.
 
 *Tell us:* did the video play and look right? Would you pay once for Pro, and what for? What would
 stop you?
@@ -104,8 +106,8 @@ We can only do this with testers on our licence list, who are not charged.
 ### 7. The rest of your phone (week 2, whichever you like)
 
 - Add the BeatRealms **widget** to your home screen, or the **tile** to Quick Settings.
-- While a song plays in Visuals, go to the home screen: the visual should shrink into a small window.
-- Turn on **Live input** or **Visualize other apps** (Settings › Sound reaction). Android asks for
+- While a song plays in **Looks**, go to the home screen: the visual should shrink into a small window.
+- Turn on **Live input** or **Visualize other apps** (⋮ › Settings › **Mic & other apps**). Android asks for
   permission first.
 - Use your usual headphones, Bluetooth speaker or car.
 - If you use large text or TalkBack, tell us how the app works with it.
@@ -121,7 +123,7 @@ Use the feedback form or address we sent you, or **Private feedback to developer
 page. Please include:
 
 - your phone model and Android version;
-- the app version (Settings › Backup, help & about › About);
+- the app version (⋮ › Settings › Backup, help & about › About);
 - what you did, what you expected and what happened;
 - a screenshot or screen recording if you can.
 

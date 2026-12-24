@@ -4,7 +4,7 @@ import androidx.annotation.StringRes
 import dev.geode.R
 
 /**
- * The accents Settings › Look offers while the accent does not follow the visual. Null is the
+ * The accents Settings › Appearance offers while the accent does not follow the visual. Null is the
  * theme's own light blue. Each reads on the glass's worst case as it is, so the accent on screen
  * is the colour of its swatch (`AccentChoiceTest`).
  */

@@ -13,7 +13,7 @@
 namespace geode::viz::modcatalog {
 
 // Bumped whenever a row type or field changes meaning.
-constexpr int kTextVersion = 1;
+constexpr int kTextVersion = 2;
 
 constexpr int kSourceCount = static_cast<int>(ModSource::StereoPan) + 1;
 constexpr int kPolarityCount = static_cast<int>(ModPolarity::Negative) + 1;
@@ -40,15 +40,20 @@ int curveNamed(std::string_view name);
 int waveNamed(std::string_view name);
 int bandNamed(std::string_view name);
 
-// The words a picker draws for a target; "" for a retired one, which nothing offers.
+// The words a picker draws for a target: what Customize calls the control that writes it, so the two never
+// disagree. "" for a retired one, which nothing offers.
 const char* targetLabel(LfoTarget target);
+
+// The key of the Customize control a target belongs to, which files it under that control's tab; "" for one with none.
+const char* targetControl(LfoTarget target);
 
 // One line per row, fields split by '|':
 //   catalog|<version>
 //   count|<waves|envelopes|routes>|<n>
 //   range|<name>|<default>|<min>|<max>
 //   beats|<index>|<beats>|<label>
-//   target|<ordinal>|<NAME>|<label>
+//   target|<ordinal>|<NAME>|<label>|<Customize control key, empty for none>
+//   control|<index>|<Customize control key>|<label>    every control's words, for a knob link no wave can move
 //   source|<ordinal>|<NAME>|<label>|<natural polarity ordinal>
 //   polarity|curve|wave|band|mode|<ordinal>|<NAME>|<label>
 //   group|<index>|<KEY>|<label>            reaction-source groups, in the picker's order

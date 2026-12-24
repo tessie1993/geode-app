@@ -376,7 +376,7 @@ void theCatalogueFollowsTheShaders(const std::string& assetsRoot) {
     check(shaders > 0, "no shader style read under " + assetsRoot);
 }
 
-// Customize › Look on a shader style is the style's own grade() and pal(): the composite leaves the shader
+// Customize › Colour on a shader style is the style's own grade() and pal(): the composite leaves the shader
 // family ungraded (grade::gateFor), so a style that stops reading one of these uniforms leaves its control dead.
 void everyShaderStyleReadsTheLookControls(const std::string& assetsRoot) {
     static const char* const kLook[] = {"uPalBase", "uPalRange",  "uPalLutMix", "uColorShift",  "uHueRange", "uSat", "uBright",

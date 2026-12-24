@@ -16,10 +16,10 @@ class StudioPrefsStoreTest {
             .getSharedPreferences("studio-prefs-test", Context.MODE_PRIVATE)
 
     @Test
-    fun aFreshInstallHasNoTabAndNoAnswer() {
+    fun aFreshInstallHasNoTabAndListsEveryRender() {
         val store = StudioPrefsStore(prefs)
         assertNull(store.lastTab())
-        assertNull(store.keepAsProject())
+        assertEquals(RenderListing.ALWAYS, store.renderListing())
     }
 
     @Test
@@ -30,21 +30,18 @@ class StudioPrefsStoreTest {
     }
 
     @Test
-    fun bothKeepAnswersAreKeptDistinctFromNotAskedYet() {
-        val store = StudioPrefsStore(prefs)
-        store.saveKeepAsProject(false)
-        assertEquals(false, store.keepAsProject())
-        store.saveKeepAsProject(true)
-        assertEquals(true, store.keepAsProject())
-        assertEquals(true, prefs.getBoolean("studio_keep_as_project", false))
+    fun everyChoiceRoundTripsAndReplacesTheOneBefore() {
+        for (choice in RenderListing.entries + RenderListing.entries.reversed()) {
+            StudioPrefsStore(prefs).saveRenderListing(choice)
+            assertEquals(choice, StudioPrefsStore(prefs).renderListing())
+        }
     }
 
     @Test
-    fun settingsCanAskAgainAfterAnAnswer() {
-        val store = StudioPrefsStore(prefs)
-        store.saveKeepAsProject(true)
-        store.saveKeepAsProject(null)
-        assertNull(store.keepAsProject())
-        assertEquals(false, prefs.contains("studio_keep_as_project"))
+    fun anAnswerFromWhenRenderAlwaysAskedStillStands() {
+        prefs.edit().putBoolean("studio_keep_as_project", false).commit()
+        assertEquals(RenderListing.NEVER, StudioPrefsStore(prefs).renderListing())
+        prefs.edit().putBoolean("studio_keep_as_project", true).commit()
+        assertEquals(RenderListing.ALWAYS, StudioPrefsStore(prefs).renderListing())
     }
 }

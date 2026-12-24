@@ -9,12 +9,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -102,7 +103,8 @@ fun LoopRenderSheet(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.export_loop_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Taller than a phone on its side: without the scroll, Render loop is out of reach there.
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 when (val phase = state.phase) {
                     is ExportPhase.Running -> LoopRenderRunning(phase.progress)
                     is ExportPhase.Done -> LoopRenderDone(phase.resultUri)
@@ -264,13 +266,11 @@ private fun LoopRenderControls(
             TextButton(onClick = { onRemoveClip(clip) }) { Text(stringResource(R.string.action_delete)) }
         }
     }
-    OutlinedButton(onClick = onAddClips, modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.export_loop_soundtrack_add))
-    }
-    Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.export_loop_start))
-    }
-    OutlinedButton(onClick = onStartToDestination, modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.export_render_to_folder))
-    }
+    PanelButton(stringResource(R.string.export_loop_soundtrack_add), onClick = onAddClips, modifier = Modifier.fillMaxWidth())
+    LitButton(stringResource(R.string.export_loop_start), onClick = onStart, modifier = Modifier.fillMaxWidth())
+    PanelButton(
+        stringResource(R.string.export_render_to_folder),
+        onClick = onStartToDestination,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }

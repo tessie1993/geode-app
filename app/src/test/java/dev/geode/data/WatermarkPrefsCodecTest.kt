@@ -5,7 +5,7 @@ import dev.geode.model.WatermarkChoice
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Settings › Preferences › Watermark: nothing stored is today's behaviour, and a choice comes back as made. */
+/** Settings › Watermark & buttons › Watermark: nothing stored is today's behaviour, and a choice comes back as made. */
 class WatermarkPrefsCodecTest {
     @Test
     fun `nothing stored reads as the tiled mark Pro does not add`() {

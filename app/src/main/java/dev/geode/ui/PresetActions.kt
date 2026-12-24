@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
@@ -49,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,8 +66,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Preset [name] as people read it where its style shows beside it: "Chill", never the key "julia · Chill". */
+internal fun presetLabel(name: String): String = LooksNative.presetDisplayName(name, null)
+
+/** Preset [name] where nothing beside it says the style: a built-in names its own, "Chill (Julia)". */
+internal fun presetLineLabel(
+    name: String,
+    sceneId: String,
+): String = LooksNative.presetDisplayName(name, sceneDisplayLabel(sceneId))
+
 /**
- * The long-press sheet of a preset row. It and the dialogs below hold no state beyond what is
+ * What a preset offers beyond a tap, from its menu button or a hold. It and the dialogs below hold no state beyond what is
  * typed, so `PresetsTab` stays the one place that decides what an action does.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -79,7 +91,7 @@ internal fun PresetActionsSheet(
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = GeodeSpacing.S)) {
             Text(
-                preset.name,
+                presetLabel(preset.name),
                 Modifier.padding(horizontal = GeodeSpacing.XL),
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 2,
@@ -162,9 +174,9 @@ internal fun SavePresetDialog(
     val builtInClash = LooksNative.presetBuiltInClash(name, names)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.presets_save_current_look)) },
+        title = { Text(stringResource(R.string.presets_save_as)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(GeodeSpacing.S)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(GeodeSpacing.S)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -258,7 +270,8 @@ internal fun NameDialog(
                 // An empty field says nothing yet: "give it a name" before typing is a scold.
                 isError = problem != null && text.isNotEmpty(),
                 supportingText = { if (problem != null && text.isNotEmpty()) Text(problem) },
-                modifier = Modifier.fillMaxWidth(),
+                // The title names the field on screen; TalkBack reads the field alone.
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = title },
             )
         },
         confirmButton = {
@@ -282,7 +295,7 @@ internal fun MovePresetDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.presets_move_title, name), maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
-            Column(Modifier.selectableGroup()) {
+            Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
                 (listOf("") + folders).forEach { f ->
                     Row(
                         Modifier
@@ -384,19 +397,21 @@ internal fun clipboardText(context: android.content.Context): String? =
 
 /**
  * Shares a preset as a `geode://preset` link when it fits in one, else as the preset's JSON file
- * through the presets FileProvider. A built-in has no file, so one too long for a link shares nothing.
+ * through the presets FileProvider. A built-in has no file, so one too long for a link shares nothing. [label] is
+ * what the message calls it.
  */
 internal fun sharePreset(
     context: android.content.Context,
     viewModel: VisualsViewModel,
     name: String,
+    label: String,
 ) {
     val link = viewModel.presetShareLink(name)
     if (link != null) {
         val send =
             android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                 type = "text/plain"
-                putExtra(android.content.Intent.EXTRA_SUBJECT, "BeatRealms preset: $name")
+                putExtra(android.content.Intent.EXTRA_SUBJECT, "BeatRealms preset: $label")
                 putExtra(android.content.Intent.EXTRA_TEXT, link)
             }
         runCatching { context.startActivity(android.content.Intent.createChooser(send, "Share preset")) }

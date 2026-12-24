@@ -4,7 +4,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -12,7 +11,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -38,7 +36,6 @@ import dev.geode.data.RuleField
 import dev.geode.data.RuleOp
 import dev.geode.data.SmartPlaylist
 import dev.geode.data.SmartRule
-import dev.geode.ui.theme.GeodeSpacing
 import dev.geode.ui.theme.StoneIcon
 import dev.geode.ui.theme.StoneIconArt
 
@@ -60,10 +57,7 @@ internal fun SmartPlaylistsSection(viewModel: LibraryViewModel) {
                 style = MaterialTheme.typography.titleSmall,
                 modifier = Modifier.weight(1f).semantics { heading() },
             )
-            FilledTonalButton(
-                onClick = { creating = true },
-                contentPadding = PaddingValues(horizontal = GeodeSpacing.M, vertical = GeodeSpacing.XS),
-            ) { Text(stringResource(R.string.smart_new)) }
+            PanelButton(stringResource(R.string.smart_new), onClick = { creating = true })
         }
         library.smartPlaylists.forEach { pl ->
             // Keyed by name, so a deleted playlist does not leave its count on the row below.

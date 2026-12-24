@@ -39,8 +39,11 @@ class ExportJourneyTest {
         compose.tap("Studio")
         compose.tap("Render")
 
-        // The bar's button names the size it renders in; the "Render" tab above the page has Role.Tab.
-        val button = hasText("Render in", substring = true) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
+        // The bar's button names the size it renders ("Render 1080p video"); the "Render" tab above the page has Role.Tab.
+        val button =
+            hasText("Render ", substring = true) and
+                hasText(" video", substring = true) and
+                SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
         compose.awaitNode(button)
         compose.onAllNodes(button).onFirst().assertIsDisplayed()
     }

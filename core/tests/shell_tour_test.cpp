@@ -73,13 +73,13 @@ void everyChapterHasSteps() {
 
 void missingControlIsPassedOver() {
     TourFacts facts = visualsShown();
-    facts.shown = tourSpotBit(TourSpot::VisualsTabs) | tourSpotBit(TourSpot::StageRecord);
-    const TourRun run = run1(TourChapter::Visuals);
+    facts.shown = tourSpotBit(TourSpot::CustomizeKnobs) | tourSpotBit(TourSpot::CustomizeRandomize);
+    const TourRun run = run1(TourChapter::Customize);
     const auto first = tourStep(run, facts);
-    check(first && first->spot == TourSpot::VisualsTabs && first->index == 1 && first->count == 2, "first of two pointers");
+    check(first && first->spot == TourSpot::CustomizeKnobs && first->index == 1 && first->count == 2, "first of two pointers");
     if (!first) return;
     const auto second = tourStep(tourPass(run, first->spot), facts);
-    check(second && second->spot == TourSpot::StageRecord && second->last(), "second is last");
+    check(second && second->spot == TourSpot::CustomizeRandomize && second->last(), "second is last");
 }
 
 void chapterWithNoControlHasNoStep() {
@@ -89,7 +89,7 @@ void chapterWithNoControlHasNoStep() {
 
 void firstRunSkipsOpenLibraryOnLibrary() {
     TourFacts onLibrary;
-    onLibrary.shown = tourSpotBit(TourSpot::NavLibrary) | tourSpotBit(TourSpot::NavVisuals);
+    onLibrary.shown = tourSpotBit(TourSpot::NavLibrary);
     onLibrary.place = TourPlace::Library;
     const auto step = tourStep(run1(TourChapter::Start), onLibrary);
     check(step && step->spot == TourSpot::PlaySong && tourSpotKind(step->spot) == TourStepKind::Wait, "play song waits");
@@ -97,20 +97,47 @@ void firstRunSkipsOpenLibraryOnLibrary() {
 
 void firstRunAsksForLibraryElsewhere() {
     TourFacts onPlayer;
-    onPlayer.shown = tourSpotBit(TourSpot::NavLibrary) | tourSpotBit(TourSpot::NavVisuals);
+    onPlayer.shown = tourSpotBit(TourSpot::NavLibrary) | tourSpotBit(TourSpot::PlayerVisual);
+    onPlayer.place = TourPlace::Player;
     const auto step = tourStep(run1(TourChapter::Start), onPlayer);
-    check(step && step->spot == TourSpot::NavLibrary && step->index == 1 && step->count == 2, "library first, 1 of 2");
+    check(step && step->spot == TourSpot::NavLibrary && step->index == 1 && step->count == 3, "library first, 1 of 3");
+}
+
+// The first run crosses three screens; its count holds although each screen shows only its own control.
+void firstRunEndsOnThePlayerWithItsCountKept() {
+    TourRun run = run1(TourChapter::Start);
+    TourFacts facts;
+    facts.shown = tourSpotBit(TourSpot::NavLibrary) | tourSpotBit(TourSpot::PlayerVisual);
+    facts.place = TourPlace::Player;
+    run = tourPass(run, TourSpot::NavLibrary);
+    facts.shown = tourSpotBit(TourSpot::NavLibrary);
+    facts.place = TourPlace::Library;
+    auto step = tourStep(run, facts);
+    check(step && step->spot == TourSpot::PlaySong, "a song next");
+    run = tourPass(run, TourSpot::PlaySong);
+    facts.playing = true;
+    facts.shown |= tourSpotBit(TourSpot::NavPlayer);
+    step = tourStep(run, facts);
+    check(step && step->spot == TourSpot::NavPlayer && step->index == 2 && step->count == 3, "the Player, 2 of 3");
+    facts.place = TourPlace::Player;
+    facts.shown = tourSpotBit(TourSpot::NavLibrary) | tourSpotBit(TourSpot::PlayerVisual);
+    check(tourReached(TourSpot::NavPlayer, facts), "opening the Player is the step done");
+    run = tourPass(run, TourSpot::NavPlayer);
+    step = tourStep(run, facts);
+    check(step && step->spot == TourSpot::PlayerVisual && step->index == 3 && step->last(), "its visual, 3 of 3");
+    run = tourPass(run, TourSpot::PlayerVisual);
+    check(!tourStep(run, facts), "then the first run is over");
 }
 
 void playingEndsTheWaitAndVisualsEndsTheRun() {
     const TourRun run = run1(TourChapter::Start);
     TourFacts playing;
-    playing.shown = tourSpotBit(TourSpot::NavLibrary) | tourSpotBit(TourSpot::NavVisuals);
+    playing.shown = tourSpotBit(TourSpot::NavLibrary) | tourSpotBit(TourSpot::NavPlayer);
     playing.place = TourPlace::Library;
     playing.playing = true;
     check(tourReached(TourSpot::PlaySong, playing), "playing reaches play song");
     const auto step = tourStep(run, playing);
-    check(step && step->spot == TourSpot::NavVisuals, "then Visuals");
+    check(step && step->spot == TourSpot::NavPlayer, "then the Player");
     playing.place = TourPlace::Visuals;
     check(!tourStep(run, playing), "visuals ends the first run");
 }
@@ -125,10 +152,11 @@ void aPointerIsNeverReachedByItself() {
 }
 
 void stepCountStaysPut() {
-    TourRun run = run1(TourChapter::Visuals);
-    const TourFacts f = visualsShown();
+    TourRun run = run1(TourChapter::Customize);
+    TourFacts f = visualsShown();
+    f.shown = chapterMask(TourChapter::Customize);
     std::vector<std::pair<int, int>> counts;
-    for (size_t i = 0; i < tourChapterSpots(TourChapter::Visuals).size(); ++i) {
+    for (size_t i = 0; i < tourChapterSpots(TourChapter::Customize).size(); ++i) {
         const auto step = tourStep(run, f);
         if (!step) {
             check(false, "step expected");
@@ -137,7 +165,7 @@ void stepCountStaysPut() {
         run = tourPass(run, step->spot);
         counts.emplace_back(step->index, step->count);
     }
-    check(counts == std::vector<std::pair<int, int>>{{1, 4}, {2, 4}, {3, 4}, {4, 4}}, "1/4 .. 4/4");
+    check(counts == std::vector<std::pair<int, int>>{{1, 3}, {2, 3}, {3, 3}}, "1/3 .. 3/3");
     check(!tourStep(run, f), "nothing left");
 }
 
@@ -152,15 +180,15 @@ void dueOrder() {
 
 void resumePicksUp() {
     TourProgress left = progressDone({TourChapter::Start});
-    left.resume = TourSpot::StageTools;
-    check(tourResume(TourChapter::Visuals, left).at == 2, "visuals resumes at 2");
+    left.resume = TourSpot::CustomizeRandomize;
+    check(tourResume(TourChapter::Customize, left).at == 2, "customize resumes at 2");
     check(tourResume(TourChapter::Studio, left).at == 0, "studio from the top");
 }
 
 void finishingAndSkipping() {
     const TourRun run = run1(TourChapter::Visuals);
     TourProgress before = progressDone({TourChapter::Start});
-    before.resume = TourSpot::StageTools;
+    before.resume = TourSpot::VisualsTabs;
     const TourProgress want = progressDone({TourChapter::Start, TourChapter::Visuals});
     check(tourEnded(before, run, false) == want, "finish ticks");
     check(tourEnded(before, run, true) == want, "skip of a later chapter ticks it");
@@ -217,6 +245,12 @@ void oldTourMapsOntoNewChapters() {
     check(tourDue(old, vs) == TourChapter::Visuals, "visuals is due");
     check(tourResume(TourChapter::Visuals, old).at == 0, "from the top");
     check(tourDue(tourDecode(std::string(""), std::string(""), std::string("")), vs) == TourChapter::Start, "reset leads with START");
+}
+
+// The steps the tour no longer has: someone stopped on one starts its chapter from the top.
+void droppedStepsAreForgotten() {
+    for (const char* gone : {"NAV_VISUALS", "STAGE_ARROWS", "STAGE_TOOLS", "STAGE_RECORD"})
+        check(!tourDecode(std::string("START"), std::string(gone), std::nullopt).resume, gone);
 }
 
 void migratedProgressSavesUnderNewNames() {
@@ -300,6 +334,7 @@ int main() {
     chapterWithNoControlHasNoStep();
     firstRunSkipsOpenLibraryOnLibrary();
     firstRunAsksForLibraryElsewhere();
+    firstRunEndsOnThePlayerWithItsCountKept();
     playingEndsTheWaitAndVisualsEndsTheRun();
     aPointerIsNeverReachedByItself();
     stepCountStaysPut();
@@ -310,6 +345,7 @@ int main() {
     proOffer();
     roundTripAndUnknownNames();
     oldTourMapsOntoNewChapters();
+    droppedStepsAreForgotten();
     migratedProgressSavesUnderNewNames();
     legacySeenFinishesEverything();
     coversHoldBack();

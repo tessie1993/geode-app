@@ -8,7 +8,7 @@ import dev.geode.data.prefs.prefKeys
 import dev.geode.model.WatermarkChoice
 
 /**
- * Settings › Preferences › Watermark: [SettingsRepository] over the general prefs (so the manual
+ * Settings › Watermark & buttons › Watermark: [SettingsRepository] over the general prefs (so the manual
  * backup carries it), with [WatermarkPrefsCodec]. Every render pins it once when it starts, through
  * `RenderLimits.withMark`, so a change never reaches a render in progress.
  */

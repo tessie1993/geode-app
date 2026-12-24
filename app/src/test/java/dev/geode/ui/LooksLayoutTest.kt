@@ -34,9 +34,17 @@ class LooksLayoutTest {
 
     @Test
     fun theBandGrowsWithTheWindowWithinItsLimits() {
-        assertEquals(120f, bandHeight(300.dp).value, 0.5f)
-        assertEquals(844f * 0.26f, bandHeight(844.dp).value, 0.5f)
-        assertEquals(280f, bandHeight(1600.dp).value, 0.5f)
+        assertEquals(170f, bandHeight(300.dp).value, 0.5f)
+        assertEquals(844f * 0.38f, bandHeight(844.dp).value, 0.5f)
+        assertEquals(420f, bandHeight(1600.dp).value, 0.5f)
+    }
+
+    @Test
+    fun aPaneShorterThanTheBandsLeastStillHasRoomForTheOptions() {
+        // Picture-in-picture's window, laid out before the options are gone: their height was negative, a crash.
+        for (height in listOf(0, 1, 90, 135, 169, 200, 274)) {
+            assertTrue("$height dp", bandHeight(height.dp) <= height.dp * 0.62f)
+        }
     }
 
     @Test

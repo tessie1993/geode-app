@@ -3,7 +3,6 @@ package dev.geode.ui
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
@@ -96,9 +95,6 @@ internal class VisualsNavState(
 ) {
     private val history = NavHistory(route)
 
-    /** The pages the NavDisplay draws, the route's pages in order; each is on it once. */
-    val backStack: List<VisualsPage> by derivedStateOf { route.map { it.page } }
-
     /** The page on screen. */
     val top: VisualsPage get() = history.top.page
 
@@ -113,6 +109,15 @@ internal class VisualsNavState(
     /** A page: forward to it, on top of the route so far (or back to it, if it is on it). */
     fun openTab(page: VisualsPage) {
         history.open(VisualsKey.Page(page))
+    }
+
+    /**
+     * A page a swipe brought in. Swiping looks along the pages, it does not go forward, so however many went by, back
+     * from the one it ends on is one step, to Styles.
+     */
+    fun swipeTo(page: VisualsPage) {
+        openTab(VisualsPage.STYLES)
+        openTab(page)
     }
 
     /** One step back along the route; false at Styles, where back leaves Looks. */

@@ -20,7 +20,6 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -149,7 +148,7 @@ fun CrystalSlider(
             steps
         }
     val slider: @Composable (Modifier) -> Unit = { sliderModifier ->
-        Slider(
+        LineSlider(
             value = value,
             onValueChange = onValueChange,
             // A thumb at 0 sits in the back-gesture strip; without this a drag from it leaves the screen.

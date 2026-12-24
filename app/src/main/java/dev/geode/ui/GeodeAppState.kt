@@ -19,8 +19,8 @@ import dev.geode.geodeContainer
 import dev.geode.ui.theme.LineIcon
 
 /**
- * The app's top-level screens. The four with a [tab] are the navigation bar's, in this order. The Player is home: the
- * mini player and Back open it. Settings opens from every screen's menu, and Back returns to that screen.
+ * The app's top-level screens. The four with a [tab] are the navigation bar's, in this order. The Player is home: its
+ * tab, the mini player and Back open it. Settings opens from every screen's menu, and Back returns to that screen.
  *
  * Each destination carries its own label and icon so the bar is built from this list rather
  * than from a parallel one, and a `when` over these has no `else`, so adding a screen is a
@@ -30,16 +30,24 @@ enum class GeodeDestination(
     @param:StringRes val labelRes: Int,
     internal val tab: LineIcon? = null,
 ) {
-    PLAYER(R.string.nav_player),
+    PLAYER(R.string.nav_player, LineIcon.PLAY),
     LIBRARY(R.string.nav_library, LineIcon.LIBRARY),
     VISUALS(R.string.nav_visuals, LineIcon.LOOKS),
-    SOUND(R.string.nav_sound, LineIcon.SOUND),
     STUDIO(R.string.nav_studio, LineIcon.STUDIO),
     SETTINGS(R.string.nav_settings),
 }
 
 /** The navigation bar's screens, in its order. */
 internal val GeodeTabs = GeodeDestination.entries.filter { it.tab != null }
+
+/** The pages of the Player side by side: the song, what comes after it, and how it sounds. */
+enum class PlayerPage(
+    @param:StringRes val labelRes: Int,
+) {
+    NOW(R.string.library_now_playing),
+    UP_NEXT(R.string.queue_up_next),
+    SOUND(R.string.nav_sound),
+}
 
 /**
  * The tabs of [GeodeDestination.STUDIO], in the order they show. Studio owns everything that makes
@@ -74,13 +82,25 @@ class GeodeAppState(
     bootDone: Boolean = false,
     studioSection: StudioSection = StudioSection.RENDER,
 ) {
-    var dest by mutableStateOf(dest)
+    /**
+     * The way back from the screen on show, home first: a Navigation 3 back stack. The Player is always at its foot, a
+     * tab or Settings lies on it, and Settings or full screen lies on the screen that opened it. One list replaced whole,
+     * so nothing ever sees it half changed.
+     */
+    var route by mutableStateOf(routeTo(dest))
+        private set
+
+    /** The screen on show. */
+    val dest: GeodeDestination get() = route.last()
 
     var searching by mutableStateOf(searching)
 
     var bootDone by mutableStateOf(bootDone)
 
     var studioSection by mutableStateOf(studioSection)
+
+    /** The Player's open page. Going to the Player always starts at the song. */
+    var playerPage by mutableStateOf(PlayerPage.NOW)
 
     /** Studio's Render page has a play button of its own on its preview. */
     val showsRender: Boolean get() = dest == GeodeDestination.STUDIO && studioSection == StudioSection.RENDER
@@ -94,38 +114,38 @@ class GeodeAppState(
     var fullScreen by mutableStateOf(false)
         private set
 
-    /** Where leaving full screen, or Settings, goes back to. */
-    private var cameFrom = GeodeDestination.PLAYER
+    /** Whether full screen lies on another screen, which leaving it uncovers, and not on Looks itself. */
+    private var openedOverAScreen = false
 
     /** The visual alone on the whole screen; [leaveFullScreen] returns to the screen it was opened from. */
     fun openFullScreen() {
         if (fullScreen) return
-        val from = dest
-        navigateTo(GeodeDestination.VISUALS)
-        cameFrom = from
+        searching = false
+        openedOverAScreen = dest != GeodeDestination.VISUALS
+        // Out of the route first: Navigation 3 tells screens apart by key, so each is on it once.
+        if (openedOverAScreen) route = route - GeodeDestination.VISUALS + GeodeDestination.VISUALS
         fullScreen = true
     }
 
     fun leaveFullScreen() {
         if (!fullScreen) return
         fullScreen = false
-        if (cameFrom != GeodeDestination.VISUALS) navigateTo(cameFrom)
+        if (openedOverAScreen) route = route.dropLast(1)
+        openedOverAScreen = false
     }
 
     /** From full screen to the options under the visual, whichever screen opened it. */
     fun showLooks() {
-        fullScreen = false
+        if (fullScreen) navigateTo(GeodeDestination.VISUALS)
     }
 
-    fun openSettings() {
-        val from = dest
-        navigateTo(GeodeDestination.SETTINGS)
-        if (from != GeodeDestination.SETTINGS) cameFrom = from
-    }
+    fun openSettings() = navigateTo(GeodeDestination.SETTINGS)
 
     /** Back from a whole screen: Settings to the one it was opened from, every other to the Player. */
     fun back() {
-        navigateTo(if (dest == GeodeDestination.SETTINGS) cameFrom else GeodeDestination.PLAYER)
+        if (fullScreen) return leaveFullScreen()
+        searching = false
+        if (route.size > 1) route = route.dropLast(1)
     }
 
     fun openSearch() {
@@ -139,8 +159,16 @@ class GeodeAppState(
     /** Every change of destination goes through here, and closes the search overlay over it. */
     fun navigateTo(destination: GeodeDestination) {
         searching = false
+        val from = if (fullScreen) GeodeDestination.VISUALS else dest
         fullScreen = false
-        dest = destination
+        openedOverAScreen = false
+        if (destination == GeodeDestination.PLAYER) playerPage = PlayerPage.NOW
+        route =
+            when {
+                destination != GeodeDestination.SETTINGS -> routeTo(destination)
+                from == GeodeDestination.SETTINGS -> route
+                else -> routeTo(from) + GeodeDestination.SETTINGS
+            }
     }
 
     /**
@@ -150,7 +178,7 @@ class GeodeAppState(
     var settingsGroupRequest by mutableStateOf<SettingsGroupKey?>(null)
 
     /**
-     * A page of the Visuals options another screen asked for (the tour's replay), opened once by
+     * A page of the Visuals options another screen asked for (the tour's replay, search), opened once by
      * `VisualsHub` and then cleared. Not saved, like [settingsGroupRequest].
      */
     internal var visualsPageRequest by mutableStateOf<VisualsPage?>(null)
@@ -159,6 +187,18 @@ class GeodeAppState(
     internal fun openVisualsPage(page: VisualsPage) {
         visualsPageRequest = page
         navigateTo(GeodeDestination.VISUALS)
+    }
+
+    /**
+     * A style search chose, put on once by `StylesTab`, where a locked one plays as a preview over its paywall, and
+     * then cleared. Not saved, like [settingsGroupRequest].
+     */
+    var styleRequest by mutableStateOf<String?>(null)
+
+    /** Puts style [id] on and shows it in Looks › Styles, out of search. */
+    fun openStyle(id: String) {
+        styleRequest = id
+        openVisualsPage(VisualsPage.STYLES)
     }
 
     /** Opens Settings › Library: where music folders and the short-track filter live. */
@@ -173,26 +213,52 @@ class GeodeAppState(
         navigateTo(GeodeDestination.STUDIO)
     }
 
+    /** Opens Studio › My videos, where a recording just saved is. */
+    fun openMyVideos() {
+        studioSection = StudioSection.MY_VIDEOS
+        navigateTo(GeodeDestination.STUDIO)
+    }
+
     fun resetToPlayer() = navigateTo(GeodeDestination.PLAYER)
 
     companion object {
         val Saver: Saver<GeodeAppState, List<Any>> =
             Saver(
-                // Saved as the enum name, not its ordinal: reordering the navigation bar then
+                // Saved as the enum names, not their ordinals: reordering the navigation bar then
                 // cannot silently restore a process-death survivor onto a different screen.
-                save = { listOf(it.dest.name, it.searching, it.bootDone, it.studioSection.name, it.cameFrom.name) },
+                save = { state ->
+                    // Full screen is not saved: a restore lands on Looks itself, where the options are.
+                    val screens = if (state.fullScreen) routeTo(GeodeDestination.VISUALS) else state.route
+                    listOf(
+                        screens.joinToString(ROUTE_STEP) { it.name },
+                        state.searching,
+                        state.bootDone,
+                        state.studioSection.name,
+                        state.playerPage.name,
+                    )
+                },
                 restore = {
                     GeodeAppState(
-                        dest = destination(it[0]),
                         searching = it[1] as Boolean,
                         bootDone = it[2] as Boolean,
                         studioSection = StudioSection.fromName(it.getOrNull(3) as? String) ?: StudioSection.RENDER,
-                    ).apply { cameFrom = destination(it.getOrNull(4)) }
+                    ).apply {
+                        route = savedRoute(it[0] as String)
+                        playerPage = PlayerPage.entries.firstOrNull { page -> page.name == it.getOrNull(4) } ?: PlayerPage.NOW
+                    }
                 },
             )
 
-        private fun destination(name: Any?): GeodeDestination =
-            GeodeDestination.entries.firstOrNull { it.name == name } ?: GeodeDestination.PLAYER
+        private const val ROUTE_STEP = "/"
+
+        /** The way back from a screen opened from the bar, or on a cold start: straight home. */
+        private fun routeTo(screen: GeodeDestination): List<GeodeDestination> = listOf(GeodeDestination.PLAYER, screen).distinct()
+
+        /** A saved route, without what this version does not know; home is always at its foot. */
+        private fun savedRoute(names: String): List<GeodeDestination> {
+            val known = names.split(ROUTE_STEP).mapNotNull { name -> GeodeDestination.entries.firstOrNull { it.name == name } }
+            return (listOf(GeodeDestination.PLAYER) + known).distinct()
+        }
     }
 }
 
@@ -203,7 +269,7 @@ fun rememberGeodeAppState(): GeodeAppState {
     val behaviour = remember(context) { context.geodeContainer.behaviour }
     val state =
         rememberSaveable(saver = GeodeAppState.Saver) {
-            // A cold start opens on Settings › Look's start screen, and Studio on the tab the
+            // A cold start opens on Settings › Appearance's start screen, and Studio on the tab the
             // user last left it on; a process-death restore keeps whatever the saver brought back
             // instead. Both read the general prefs file, already parsed by the Activity's ViewModels.
             val lastTab = StudioPrefsStore(general).lastTab()
@@ -213,7 +279,7 @@ fun rememberGeodeAppState(): GeodeAppState {
             )
         }
     // "Where you left off" reopens the last screen shown, recorded each time it changes (the
-    // repository writes on IO); Sound and Settings are never one, so leaving the app there reopens the screen before it.
+    // repository writes on IO); Settings is never one, so leaving the app there reopens the screen before it.
     LaunchedEffect(state.dest) {
         val screen = state.dest.startScreen ?: return@LaunchedEffect
         behaviour.update { it.copy(lastScreen = screen) }
@@ -222,7 +288,7 @@ fun rememberGeodeAppState(): GeodeAppState {
 }
 
 /**
- * The screen a cold start opens on: Settings › Look's "Open on" (#337), with "Where you left
+ * The screen a cold start opens on: Settings › Appearance's "Open on" (#337), with "Where you left
  * off" resolved to the last screen recorded. Pure, so the rule is tested without a device.
  */
 internal fun BehaviourPrefs.startDestination(): GeodeDestination =
@@ -234,7 +300,7 @@ internal fun BehaviourPrefs.startDestination(): GeodeDestination =
         StartScreen.STUDIO -> GeodeDestination.STUDIO
     }
 
-/** This destination as a start screen; null for Sound and Settings, which the app never opens on. */
+/** This destination as a start screen; null for Settings, which the app never opens on. */
 internal val GeodeDestination.startScreen: StartScreen?
     get() =
         when (this) {
@@ -242,5 +308,5 @@ internal val GeodeDestination.startScreen: StartScreen?
             GeodeDestination.LIBRARY -> StartScreen.LIBRARY
             GeodeDestination.VISUALS -> StartScreen.VISUALS
             GeodeDestination.STUDIO -> StartScreen.STUDIO
-            GeodeDestination.SOUND, GeodeDestination.SETTINGS -> null
+            GeodeDestination.SETTINGS -> null
         }

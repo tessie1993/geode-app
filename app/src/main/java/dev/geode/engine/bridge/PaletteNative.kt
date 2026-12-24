@@ -62,7 +62,7 @@ object PaletteNative {
         count: Int,
     ): IntArray
 
-    /** The stack as Customize › Look draws it: its layers by name and the library's palettes (`geode_palette_stack_editor`). Pure. */
+    /** The stack as Customize › Colour draws it: its layers by name and the library's palettes (`geode_palette_stack_editor`). Pure. */
     external fun paletteStackEditor(stack: String): String
 
     /** [stack] as native keeps it; unreadable text is the unset stack (`geode_palette_stack_normalize`). Pure. */

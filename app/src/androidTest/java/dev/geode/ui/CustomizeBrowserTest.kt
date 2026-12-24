@@ -9,14 +9,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -31,9 +30,9 @@ import org.junit.runner.RunWith
 
 /**
  * Customize's browser (owner, 2026-11-12) over the engine's own map (core/viz/CustomizeMap through
- * libgeode): the categories are tabs, a tab is a list of groups that all start collapsed, an opened
- * group stays open (several at once, and when its tab is left and come back to), and Collapse all
- * closes the tab's groups and nobody else's. Each control is drawn as its name, so the test reads
+ * libgeode): the categories are one strip, a tab opens on its Basics with no header and its other
+ * groups folded under them, an opened group stays open (several at once, and when its tab is left and
+ * come back to), and TalkBack's Collapse all closes the tab's groups and nobody else's. Each control is drawn as its name, so the test reads
  * what the map put where. The state is hoisted here as CustomizePanel hoists it into
  * CustomizeGroupsStore.
  */
@@ -56,7 +55,6 @@ class CustomizeBrowserTest {
                     openGroups = open,
                     onToggleGroup = { s -> open = if (s.path in open) open - s.path else open + s.path },
                     onCollapseAll = { c -> open = open.filterTo(mutableSetOf()) { !it.startsWith("${c.name}/") } },
-                    onExpandAll = { c -> open = open + CustomizeMapTable.sectionsOf(c).map { it.path } },
                     sectionLocked = { false },
                     // Short, so a tab of open groups scrolls on any emulator.
                     modifier = Modifier.fillMaxWidth().height(BROWSER_HEIGHT),
@@ -66,93 +64,89 @@ class CustomizeBrowserTest {
     }
 
     private fun openTab(category: CustomizeCategory) {
+        // The strip draws only the cells in view, so a far one is scrolled to first.
+        compose.onNode(isStrip).performScrollToNode(hasText(category.title))
         compose.onNode(isTab and hasText(category.title)).performClick()
         compose.waitForIdle()
     }
 
     private fun scrollTo(text: String) {
-        compose.onNode(hasScrollToNodeAction() and !isTabRow).performScrollToNode(hasText(text))
+        compose.onNode(hasScrollToNodeAction() and !isStrip).performScrollToNode(hasText(text))
     }
 
     @Test
-    fun aTabOpensWithEveryGroupCollapsedBasicsIncluded() {
+    fun aTabOpensOnItsBasicsWithTheOtherGroupsFolded() {
         setBrowser()
         openTab(CustomizeCategory.LOOK)
         assertEquals(CustomizeCategory.LOOK, tab)
-        compose.onNodeWithText("Basics").assertIsDisplayed()
+        compose.onNodeWithText("Palette").assertIsDisplayed()
+        compose.onNodeWithText("Basics").assertDoesNotExist()
+        scrollTo("Colour detail")
         compose.onNodeWithText("Colour detail").assertIsDisplayed()
-        compose.onNodeWithText("Palette").assertDoesNotExist()
         compose.onNodeWithText("Hue shift").assertDoesNotExist()
+        assertTrue(open.isEmpty())
+    }
+
+    @Test
+    fun aFoldedGroupSaysWhatIsInside() {
+        setBrowser()
+        openTab(CustomizeCategory.MUSIC)
+        val group = CustomizeMapTable.sectionsOf(CustomizeCategory.MUSIC).first { it.id == "song_events" }
+        scrollTo(group.title)
+        // Title and line are one header for TalkBack.
+        compose.onNode(hasText(group.title) and hasText(group.what)).assertIsDisplayed()
     }
 
     @Test
     fun groupsOpenTogetherAndStayOpenAcrossTabs() {
         setBrowser()
         openTab(CustomizeCategory.LOOK)
-        compose.onNodeWithText("Basics").performClick()
-        compose.onNodeWithText("Palette").assertIsDisplayed()
+        scrollTo("Light detail")
+        compose.onNodeWithText("Light detail").performClick()
         scrollTo("Colour detail")
         compose.onNodeWithText("Colour detail").performClick()
         scrollTo("Hue shift")
         compose.onNodeWithText("Hue shift").assertIsDisplayed()
         // Another tab and back: a tab is not a back step, and what was open is open again.
         openTab(CustomizeCategory.SHAPE)
-        compose.onNodeWithText("Morph").assertDoesNotExist()
+        compose.onNodeWithText("Hue shift").assertDoesNotExist()
         openTab(CustomizeCategory.LOOK)
-        scrollTo("Palette")
-        compose.onNodeWithText("Palette").assertIsDisplayed()
-        assertEquals(setOf("LOOK/basics", "LOOK/colour_detail"), open)
+        scrollTo("Gamma")
+        compose.onNodeWithText("Gamma").assertIsDisplayed()
+        assertEquals(setOf("LOOK/light_detail", "LOOK/colour_detail"), open)
     }
 
     @Test
     fun collapseAllClosesThisTabOnly() {
         setBrowser()
         openTab(CustomizeCategory.SHAPE)
-        compose.onNodeWithText("Basics").performClick()
+        scrollTo("Symmetry")
+        compose.onNodeWithText("Symmetry").performClick()
         openTab(CustomizeCategory.LOOK)
-        compose.onNodeWithText("Basics").performClick()
-        compose.onNodeWithText("Palette").assertIsDisplayed()
+        scrollTo("Colour detail")
+        compose.onNodeWithText("Colour detail").performClick()
         // The label is the app's own string, as TalkBack reads it, not a copy of its English.
-        val collapse = compose.activity.getString(R.string.customize_collapse_all_in, CustomizeCategory.LOOK.title)
-        compose.onNodeWithContentDescription(collapse).performClick()
-        compose.onNodeWithText("Palette").assertDoesNotExist()
-        compose.onNodeWithContentDescription(collapse).assertDoesNotExist()
-        assertEquals(setOf("SHAPE/basics"), open)
-        // With nothing open the same button expands the tab's groups.
-        val expand = compose.activity.getString(R.string.customize_expand_all_in, CustomizeCategory.LOOK.title)
-        compose.onNodeWithContentDescription(expand).performClick()
-        assertEquals(true, open.containsAll(CustomizeMapTable.sectionsOf(CustomizeCategory.LOOK).map { it.path }))
-    }
-
-    @Test
-    fun arrowsStepThroughTheTabsAndStopAtTheEnds() {
-        setBrowser()
-        val first = CustomizeCategory.entries.first()
-        tab = first
+        val collapse = compose.activity.getString(R.string.customize_collapse_all)
+        val actions = compose.onNodeWithText("Colour detail").fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        compose.runOnIdle { actions.first { it.label == collapse }.action() }
         compose.waitForIdle()
-        val previous = compose.activity.getString(R.string.customize_a11y_previous)
-        compose.onNodeWithContentDescription(previous).assertIsNotEnabled()
-        val second = CustomizeCategory.entries[1]
-        val next = compose.activity.getString(R.string.customize_a11y_next_named, second.title)
-        compose.onNodeWithContentDescription(next).performClick()
-        assertEquals(second, tab)
+        compose.onNodeWithText("Hue shift").assertDoesNotExist()
+        assertEquals(setOf("SHAPE/symmetry"), open)
     }
 
     @Test
-    fun engineHasNoBasicsAndOpensOnItsGroups() {
+    fun styleExtrasHasNoBasicsAndOpensOnItsGroups() {
         setBrowser()
-        compose.onNode(isTabRow).performScrollToNode(hasText(CustomizeCategory.ENGINE.title))
         openTab(CustomizeCategory.ENGINE)
         compose.onNodeWithText("Fluid: flow").assertIsDisplayed()
-        compose.onNodeWithText("Basics").assertDoesNotExist()
         assertTrue(open.isEmpty())
     }
 
     private companion object {
         val isTab = SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)
 
-        // The tab row is the horizontal scroller; the group list is the other one.
-        val isTabRow = SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange)
+        // The strip is the horizontal scroller; the controls are the other one.
+        val isStrip = SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange)
     }
 }
 

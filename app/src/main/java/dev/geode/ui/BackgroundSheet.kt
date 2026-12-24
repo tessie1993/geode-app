@@ -12,7 +12,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -26,7 +25,6 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -117,13 +115,9 @@ private fun BackgroundActions(
         )
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilledTonalButton(onClick = onPick, contentPadding = CompactButtonPadding) {
-            Text(stringResource(R.string.background_pick))
-        }
+        PanelButton(stringResource(R.string.background_pick), onClick = onPick)
         if (hasImage) {
-            FilledTonalButton(onClick = onClear, contentPadding = CompactButtonPadding) {
-                Text(stringResource(R.string.background_clear))
-            }
+            PanelButton(stringResource(R.string.background_clear), onClick = onClear)
         }
     }
 }
@@ -345,9 +339,6 @@ private val BLEND_LABELS =
     listOf(R.string.background_blend_screen, R.string.background_blend_multiply, R.string.background_blend_add)
 
 private fun blendLabel(blend: Int): Int = BLEND_LABELS.getOrElse(blend) { BLEND_LABELS.first() }
-
-/** The old compact button's padding: these sit in tight rows in a sheet. */
-private val CompactButtonPadding = PaddingValues(horizontal = GeodeSpacing.M, vertical = GeodeSpacing.XS)
 
 private const val CARD_AMOUNT = "amount"
 private const val CARD_BLUR = "blur"

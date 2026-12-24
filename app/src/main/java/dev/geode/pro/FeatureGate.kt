@@ -64,7 +64,7 @@ data class FeatureGate(
             else -> null
         }
 
-    /** Whether a finished export must carry the wordmark (where is the user's: Settings › Preferences). */
+    /** Whether a finished export must carry the wordmark (where is the user's: Settings › Watermark & buttons). */
     val watermarksExports: Boolean get() = !allows(ProFeature.NO_WATERMARK)
 
     /** The longest an export may run, or null for no limit. */

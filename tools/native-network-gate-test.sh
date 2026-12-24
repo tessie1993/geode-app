@@ -104,6 +104,16 @@ fails "$TMP/new.apk" "a library the manifest does not know" "libextra.so loads t
 archive "$TMP/hidden.apk" lib/ "arm64-v8a/$app" "arm64-v8a/$dep" "/assets/payload.bin:libc.so:socket"
 fails "$TMP/hidden.apk" "an ELF file outside lib/" "assets/payload.bin: ELF file outside lib/<abi>/"
 
+# The symbol tables a release bundle carries for Play, which no phone receives.
+symbols=BUNDLE-METADATA/com.android.tools.build.debugsymbols
+bundle=("base/lib/arm64-v8a/$app" "base/lib/arm64-v8a/$dep")
+archive "$TMP/symbols.aab" "" "${bundle[@]}" "$symbols/arm64-v8a/libapp.so.sym:libc.so:socket"
+passes "$TMP/symbols.aab" "a packaged library's symbol table in an AAB"
+archive "$TMP/orphan.aab" "" "${bundle[@]}" "$symbols/arm64-v8a/libother.so.sym:libc.so:socket"
+fails "$TMP/orphan.aab" "a symbol table of no packaged library" "libother.so.sym: ELF file outside lib/<abi>/"
+archive "$TMP/metadata.aab" "" "${bundle[@]}" "BUNDLE-METADATA/x/libapp.so.sym:libc.so:socket"
+fails "$TMP/metadata.aab" "an ELF file elsewhere in the metadata" "BUNDLE-METADATA/x/libapp.so.sym: ELF file outside lib/<abi>/"
+
 archive "$TMP/stale.apk" lib/ "arm64-v8a/libapp.so:libc.so,liblog.so:socket" "arm64-v8a/$dep"
 fails "$TMP/stale.apk" "an approval nothing uses" "manifest entry 'libapp.so import connect' matches nothing"
 

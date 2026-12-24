@@ -1,8 +1,6 @@
 package dev.geode.ui
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,21 +24,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -51,17 +45,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigationevent.NavigationEventInfo
-import androidx.navigationevent.NavigationEventTransitionState
-import androidx.navigationevent.compose.NavigationBackHandler
-import androidx.navigationevent.compose.NavigationEventState
-import androidx.navigationevent.compose.rememberNavigationEventState
 import dev.geode.R
 import dev.geode.data.BuiltInPresets
 import dev.geode.data.ExportDefaults
 import dev.geode.data.ExportDestination
 import dev.geode.data.ExportFps
 import dev.geode.data.ExportPrefsStore
+import dev.geode.data.RenderListing
 import dev.geode.data.RenderPlay
 import dev.geode.data.StudioPrefsStore
 import dev.geode.data.Take
@@ -85,9 +75,7 @@ import dev.geode.stage.StageView
 import dev.geode.ui.pro.PaywallViewModel
 import dev.geode.ui.theme.GeodeSpacing
 import dev.geode.ui.theme.LineIcon
-import dev.geode.ui.theme.LocalGeodeMotion
 import dev.geode.ui.tour.tourTarget
-import kotlinx.coroutines.launch
 
 /**
  * The Studio destination: two tabs, in the order a first visit meets them.
@@ -109,6 +97,7 @@ fun StudioHub(
     section: StudioSection,
     onSection: (StudioSection) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenLibrary: () -> Unit,
 ) {
     val context = LocalContext.current
     val prefs = remember { StudioPrefsStore(context.geodeContainer.prefsFiles.general) }
@@ -126,68 +115,10 @@ fun StudioHub(
     val history = remember(route) { NavHistory(route) }
     LaunchedEffect(section) { history.open(section) }
 
-    // The back gesture's own state: while the user swipes it is InProgress, carrying the latest
-    // event's progress (0 → 1 with the swipe); at rest, after a commit or a cancel, it is Idle.
-    val backState = rememberNavigationEventState(NavigationEventInfo.None)
-    // The fade after the finger lifts (the commit to 1, the settle back to 0), started from where
-    // the gesture let go; 0 at rest. The gesture state is already Idle when the handler's
-    // callbacks run, so this follows the swipe and keeps its last value as the starting point.
-    val settle = remember { Animatable(0f) }
-    val settleSpec = LocalGeodeMotion.current.defaultEffectsSpec<Float>()
-    val settleScope = rememberCoroutineScope()
-    // True while a commit or settle runs, so a second gesture cannot start on a half-faded tab.
-    var settling by remember { mutableStateOf(false) }
-    LaunchedEffect(backState) {
-        snapshotFlow { backState.gestureProgress() }.collect { progress ->
-            if (progress != null) settle.snapTo(progress)
-        }
+    CloseOnBack(enabled = history.canPop) {
+        history.pop()
+        select(history.top)
     }
-    // How far the tab under this one shows: the live swipe while it lasts, then the settle. Read
-    // only inside the layers' graphicsLayer, so the swipe redraws without recomposing.
-    val backProgress = { backState.gestureProgress() ?: settle.value }
-    // The tab back would land on, composed under this one only while a gesture previews it.
-    val previous = history.keys.getOrNull(history.keys.lastIndex - 1)
-    // The composition hears just "previewing or not".
-    val previewing by remember { derivedStateOf { backProgress() > 0f } }
-
-    /*
-     * Predictive back over the tab history: the gesture cross-fades from this tab to the one before
-     * it, so the user sees where back lands before letting go (#557). This is the NavigationEvent
-     * shape SDK 36+ asks for (legacy BackHandler migrated to NavigationBackHandler with predictive
-     * progress) in the guide, developer.android.com/guide/navigation/navigation-event/handle-back:
-     * a `NavigationEventState` from `rememberNavigationEventState` whose `transitionState` is
-     * `InProgress` with the latest event's `progress` during the swipe, and one
-     * `NavigationBackHandler` that hears the commit (`onBackCompleted`) or the cancel
-     * (`onBackCancelled`). The library ships with activity-compose and Navigation 3.
-     *
-     * On commit the fade is finished with the theme's effects spec before the route pops, so the
-     * swap lands on a frame that already shows the old tab fully; on cancel it settles back to the
-     * current tab. Only a fade is used, never a slide or a zoom: fades are what [LocalGeodeMotion]'s
-     * reduced scheme keeps (WCAG 2.3.3), so the preview reads the same with "Remove animations" on
-     * and nothing travels. A plain back press (three-button nav, no gesture) commits at once, so it
-     * gets the same short commit fade from 0 and lands where the old `BackHandler` did.
-     */
-    NavigationBackHandler(
-        state = backState,
-        isBackEnabled = history.canPop && !settling,
-        onBackCancelled = {
-            settling = true
-            settleScope.launch {
-                settle.animateTo(0f, settleSpec)
-                settling = false
-            }
-        },
-        onBackCompleted = {
-            settling = true
-            settleScope.launch {
-                settle.animateTo(1f, settleSpec)
-                history.pop()
-                select(history.top)
-                settle.snapTo(0f)
-                settling = false
-            }
-        },
-    )
     val renderTake = rememberTakeRender(viewModel, visualizerView, studioViewModel) { select(StudioSection.RENDER) }
     Column(Modifier.fillMaxSize()) {
         ScreenHeading(stringResource(R.string.nav_studio)) {
@@ -206,26 +137,15 @@ fun StudioHub(
             onSelect = { select(StudioSection.entries[it]) },
             modifier = Modifier.tourTarget(TourSpot.STUDIO_MY_VIDEOS),
         )
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            // The previous tab (only mid-gesture) under the current one. Each tab is keyed by
-            // itself, so on commit the previewed tab keeps the composition, scroll and state it
-            // was drawn with instead of being rebuilt in the current tab's slot.
-            val shown = if (previewing && previous != null) listOf(previous, section) else listOf(section)
-            shown.forEach { tab ->
-                key(tab) {
-                    val isPreview = tab != section
-                    Box(
-                        Modifier.fillMaxSize().graphicsLayer {
-                            val progress = backProgress()
-                            alpha = if (isPreview) progress else 1f - progress
-                        },
-                    ) {
-                        when (tab) {
-                            StudioSection.RENDER -> StudioRenderTab(viewModel, visualizerView, gate)
-                            StudioSection.MY_VIDEOS -> MyVideosTab(studioViewModel, renderTake)
-                        }
-                    }
-                }
+        SidewaysPages(
+            StudioSection.entries.size,
+            section.ordinal,
+            { select(StudioSection.entries[it]) },
+            Modifier.weight(1f).fillMaxWidth(),
+        ) {
+            when (StudioSection.entries[it]) {
+                StudioSection.RENDER -> StudioRenderTab(viewModel, visualizerView, gate, onOpenLibrary)
+                StudioSection.MY_VIDEOS -> MyVideosTab(studioViewModel, renderTake)
             }
         }
     }
@@ -268,10 +188,6 @@ private fun rememberTakeRender(
     }
 }
 
-/** The live back swipe's progress while one is in progress, else null. */
-private fun NavigationEventState<*>.gestureProgress(): Float? =
-    (transitionState as? NavigationEventTransitionState.InProgress)?.latestEvent?.progress
-
 /** Studio's route saved by tab name, so a rotation or process death keeps back's history. */
 private val studioRouteSaver =
     listSaver<SnapshotStateList<StudioSection>, String>(
@@ -296,16 +212,20 @@ private val studioRouteSaver =
  * - More options, folded: a destination (TikTok, Shorts, …) that fills in its own defaults from Settings › Export, the
  *   loudness, the length and where the file goes.
  *
+ * With nothing playing the source row offers the way to a song. In a window wider than tall the preview stands beside the
+ * choices ([RenderLayout]).
+ *
  * The Render button sits in [RenderBar] and names the size; ♛ on it says the choice is Pro. Pressing
  * it with a Pro choice by a free user offers the paywall or a free version of the
- * same video (the free limits, never a dead end); a single render then asks once whether to add it
- * to My videos, unless the user told it to stop asking.
+ * same video (the free limits, never a dead end). Every finished video is listed in My videos, unless Settings › Export
+ * says never or to ask first ([RenderListing]).
  */
 @Composable
 internal fun StudioRenderTab(
     viewModel: PlayerViewModel,
     visualizerView: StageView,
     gate: FeatureGate,
+    onOpenLibrary: () -> Unit,
 ) {
     val paywall: PaywallViewModel = geodeViewModel()
     val studioViewModel: StudioViewModel = geodeViewModel()
@@ -378,7 +298,7 @@ internal fun StudioRenderTab(
                 .distinctBy { it.name }
         }
 
-    // The single render itself, after the Pro question and the keep-as-project question.
+    // The single render itself, after the Pro question and, for those who chose it, My videos' own.
     val renderOne: (ExportDefaults, Boolean) -> Unit = { chosen, keep ->
         val track = studioViewModel.currentTrack(player.title)
         if (keep && track != null) {
@@ -398,20 +318,22 @@ internal fun StudioRenderTab(
             askWhere,
         )
     }
-    val askKeepThenRender: (ExportDefaults) -> Unit = { chosen ->
-        when (val remembered = studioPrefs.keepAsProject()) {
-            null -> keepAsk = chosen
-            else -> renderOne(chosen, remembered)
+    val renderListed: (ExportDefaults) -> Unit = { chosen ->
+        when (studioPrefs.renderListing()) {
+            RenderListing.ASK -> keepAsk = chosen
+            RenderListing.ALWAYS -> renderOne(chosen, true)
+            RenderListing.NEVER -> renderOne(chosen, false)
         }
     }
+    val askNotifications = rememberRenderNotificationAsk()
 
     val chosenAspect = ExportAspect.of(options.quality, options.ratio)
     val proChoice = gate.blockingExportFeature(minOf(chosenAspect.width, chosenAspect.height), options.fps) != null
     val lengthLabels = lengthLabels(loopLocked = !gate.allows(ProFeature.FULL_LENGTH_EXPORT))
     val saveLabels = listOf(stringResource(R.string.render_save_library), stringResource(R.string.render_save_ask))
-    Column(Modifier.fillMaxSize()) {
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-            RenderPreview(sceneOnStage, player.isPlaying, player.hasMedia, viewModel::togglePlayPause)
+    RenderLayout(
+        preview = { RenderPreview(sceneOnStage, player.isPlaying, player.hasMedia, viewModel::togglePlayPause, it) },
+        options = {
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -431,13 +353,16 @@ internal fun StudioRenderTab(
                         listOfNotNull(
                             pluralStringResource(R.plurals.render_tracks_count, batchTracks.size, batchTracks.size)
                                 .takeIf { selection.scope.isBatch },
-                            selection.lookName
+                            selection.lookName?.let { name ->
+                                presetLineLabel(name, lookPresets.firstOrNull { it.name == name }?.sceneId.orEmpty())
+                            }
                                 ?: stringResource(
                                     R.string.render_current_look_named,
                                     remember(sceneOnStage) { sceneDisplayLabel(sceneOnStage) },
                                 ),
                         ).joinToString(" · "),
                     onClick = { choosing = true },
+                    onChooseSong = onOpenLibrary.takeIf { selection.scope == RenderScope.CURRENT_TRACK && !player.hasMedia },
                 )
                 RenderVideoOptions(options, update, newSeed) { newSeed = it }
                 FoldRow(
@@ -467,38 +392,42 @@ internal fun StudioRenderTab(
                     }
                 }
             }
-        }
-        RenderBar(
-            exportState = export,
-            renderLabel =
-                stringResource(R.string.render_in, exportQualityLabel(options.quality)) +
-                    if (proChoice) stringResource(R.string.render_pro_mark) else "",
-            canRender = if (selection.scope.isBatch) batchTracks.isNotEmpty() else player.hasMedia,
-            onRender = render@{
-                if (selection.scope.isBatch) {
-                    val look = lookPresets.firstOrNull { it.name == selection.lookName }
-                    val renderer = visualizerView.stage
-                    val sceneId = look?.sceneId?.takeIf { it in renderer.availableSceneIds() } ?: vizState.value.sceneId
-                    viewModel.startBatch(
-                        tracks = batchTracks,
-                        aspect = ExportAspect.of(options.quality, options.ratio),
-                        fps = options.fps,
-                        sceneFactory = renderer.exportSceneFactory(sceneId, RenderPlay(newSeed = newSeed)),
-                        sceneParams = look?.params,
-                        codec = options.codec,
-                    )
-                    return@render
-                }
-                val aspect = ExportAspect.of(options.quality, options.ratio)
-                val blocking = gate.blockingExportFeature(minOf(aspect.width, aspect.height), options.fps)
-                // No free version to offer: without Pro or the trial nothing renders, and the trial
-                // renders at any size.
-                if (blocking != null) paywall.open(PaywallTrigger.Feature(blocking)) else askKeepThenRender(options)
-            },
-            onCancel = studioViewModel::cancelExport,
-            onClearResult = studioViewModel::resetExportState,
-        )
-    }
+        },
+        bar = {
+            RenderBar(
+                exportState = export,
+                renderLabel =
+                    stringResource(R.string.render_in, exportQualityLabel(options.quality)) +
+                        if (proChoice) stringResource(R.string.render_pro_mark) else "",
+                canRender = if (selection.scope.isBatch) batchTracks.isNotEmpty() else player.hasMedia,
+                onRender = render@{
+                    if (selection.scope.isBatch) {
+                        val look = lookPresets.firstOrNull { it.name == selection.lookName }
+                        val renderer = visualizerView.stage
+                        val sceneId = look?.sceneId?.takeIf { it in renderer.availableSceneIds() } ?: vizState.value.sceneId
+                        askNotifications()
+                        viewModel.startBatch(
+                            tracks = batchTracks,
+                            aspect = ExportAspect.of(options.quality, options.ratio),
+                            fps = options.fps,
+                            sceneFactory = renderer.exportSceneFactory(sceneId, RenderPlay(newSeed = newSeed)),
+                            sceneParams = look?.params,
+                            codec = options.codec,
+                        )
+                        studioViewModel.batchStartTried(sceneId, listed = studioPrefs.renderListing() != RenderListing.NEVER)
+                        return@render
+                    }
+                    val aspect = ExportAspect.of(options.quality, options.ratio)
+                    val blocking = gate.blockingExportFeature(minOf(aspect.width, aspect.height), options.fps)
+                    // No free version to offer: without Pro or the trial nothing renders, and the trial
+                    // renders at any size.
+                    if (blocking != null) paywall.open(PaywallTrigger.Feature(blocking)) else renderListed(options)
+                },
+                onCancel = studioViewModel::cancelExport,
+                onClearResult = studioViewModel::resetExportState,
+            )
+        },
+    )
     if (choosing) {
         RenderSourceSheet(
             scope = selection.scope,
@@ -527,7 +456,7 @@ internal fun StudioRenderTab(
         RenderKeepProjectDialog(
             onAnswer = { keep, dontAskAgain ->
                 keepAsk = null
-                if (dontAskAgain) studioPrefs.saveKeepAsProject(keep)
+                if (dontAskAgain) studioPrefs.saveRenderListing(if (keep) RenderListing.ALWAYS else RenderListing.NEVER)
                 renderOne(chosen, keep)
             },
             onDismiss = { keepAsk = null },
@@ -561,10 +490,10 @@ internal fun StudioRenderTab(
 }
 
 /**
- * "Add it to My videos?" before a single render starts. My videos lists renders by the project
- * that holds them, so a kept render becomes a project of the song and the look (never edited:
- * Studio has no editor); "don't ask again" stores the answer in [StudioPrefsStore]. Dismissing the
- * dialog renders nothing.
+ * "Add it to My videos?" before a single render starts, for whoever chose to be asked each time in Settings › Export.
+ * My videos lists renders by the project that holds them, so a kept render becomes a project of the
+ * song and the look (never edited: Studio has no editor); "don't ask again" stores the answer in
+ * [StudioPrefsStore]. Dismissing the dialog renders nothing.
  */
 @Composable
 private fun RenderKeepProjectDialog(
@@ -576,7 +505,7 @@ private fun RenderKeepProjectDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.render_keep_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.render_keep_body))
                 // The whole row toggles, so TalkBack reads the label with the box and the text is a target.
                 Row(

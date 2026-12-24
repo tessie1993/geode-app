@@ -21,6 +21,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
@@ -307,13 +308,15 @@ class UiTour(
     fun tap(label: String) = tap(hasText(label) or hasContentDescription(label))
 
     fun tap(what: SemanticsMatcher) {
-        val matcher = what and hasClickAction()
+        val matcher = what and hasClickAction() and isLaidOut
         // Each of these idles Compose on the main thread first, several times over while it looks for the node.
         bounded("scrolling to ${what.description}", TAP_LIMIT_MS) { compose.scrollLazyListsTo(matcher) }
         check(waitFor(matcher)) { "no clickable node with ${what.description}" }
         bounded("tapping ${what.description}", TAP_LIMIT_MS) {
             val node = compose.onAllNodes(matcher).onFirst()
             runCatching { node.performScrollTo() }
+            // A strip still bringing its chosen chip into view can carry the wanted one off again.
+            compose.scrollLazyListsTo(matcher)
             node.performClick()
             idle()
         }
@@ -352,8 +355,15 @@ class UiTour(
      * the middle, where a swipe up opens full screen, and the page on the right.
      */
     fun scrollDown() {
-        val x = if (window.width > window.height) 0.85f else 0.5f
-        UiTourTouch.swipe(at(x, SCROLL_FROM), at(x, SCROLL_TO))
+        val onItsSide = window.width > window.height
+        // On its side a page scrolls at the right. A sheet or dialog lies in the middle, its buttons at the foot:
+        // a swipe beside it closes it, and one on the buttons moves nothing.
+        if (onItsSide && compose.onAllNodes(isRoot()).fetchSemanticsNodes().size > 1) {
+            UiTourTouch.swipe(at(0.5f, SHEET_SCROLL_FROM), at(0.5f, SHEET_SCROLL_TO))
+        } else {
+            val x = if (onItsSide) 0.85f else 0.5f
+            UiTourTouch.swipe(at(x, SCROLL_FROM), at(x, SCROLL_TO))
+        }
     }
 
     /**
@@ -604,8 +614,8 @@ class UiTour(
         const val FULL_SCREEN = "Full screen"
         const val LEAVE_FULL_SCREEN = "Leave full screen"
         const val TOGGLE_FULL_SCREEN = "Full screen on or off"
-        const val QUICK_SETTINGS_TITLE = "Visual settings"
-        const val MACROS_EDIT = "Edit and make macros"
+        const val QUICK_SETTINGS_TITLE = "Auto & screen settings"
+        const val MACROS_EDIT = "Edit and make knobs"
         const val PAYWALL_RESTORE = "Restore purchase"
         const val PAYWALL_CLOSE = "Close"
         const val MINI_PLAYER_OPEN = "Open Player"
@@ -638,6 +648,8 @@ class UiTour(
         private const val FINGERPRINT_NODES = 40
         private const val SCROLL_FROM = 0.72f
         private const val SCROLL_TO = 0.40f
+        private const val SHEET_SCROLL_FROM = 0.62f
+        private const val SHEET_SCROLL_TO = 0.30f
     }
 }
 

@@ -7,7 +7,10 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <optional>
 #include <random>
+#include <set>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -329,10 +332,11 @@ Track readTrack(Reader& r, const Value& o) {
 std::vector<Track> oneTrackEach(std::vector<Track> read) {
     std::vector<Track> out;
     out.reserve(read.size());
-    for (Track& t : read) {
-        std::erase_if(out, [&t](const Track& kept) { return kept.paramId == t.paramId && kept.clipId == t.clipId; });
-        out.push_back(std::move(t));
+    std::set<std::pair<std::string, std::optional<std::string>>> seen;
+    for (std::size_t i = read.size(); i-- > 0;) {
+        if (seen.emplace(read[i].paramId, read[i].clipId).second) out.push_back(std::move(read[i]));
     }
+    std::reverse(out.begin(), out.end());
     return out;
 }
 

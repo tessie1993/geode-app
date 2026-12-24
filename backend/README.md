@@ -176,7 +176,7 @@ request. The free trial sends nothing. Timeouts: 10 s connect, 10 s read, 25 s i
 - A void notification (`voidedPurchaseNotification`) is final for that token: the record is marked
   `voided`, Play is not asked again, and every later check answers `refunded`. Subscription and
   partial-refund voids are ignored.
-- The functions run in `FUNCTION_REGION` (default `us-central1`), `maxInstances` 5 for
+- The functions run in `DEPLOY_REGION` (default `us-central1`), `maxInstances` 5 for
   `verifyPurchase` and 2 for `playRtdn`, no minimum instances. The endpoint is public (`invoker:
   "public"`), has no CORS, and answers `Cache-Control: no-store`.
 

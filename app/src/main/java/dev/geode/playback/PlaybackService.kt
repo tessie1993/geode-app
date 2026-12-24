@@ -14,7 +14,6 @@ import androidx.core.content.ContextCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
-import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.CacheBitmapLoader
 import androidx.media3.session.DefaultMediaNotificationProvider
@@ -23,6 +22,7 @@ import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionCommands
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
@@ -103,27 +103,15 @@ class PlaybackService : MediaLibraryService() {
         private val buttons: NotificationButtons,
     ) : MediaLibrarySession.Callback {
         /**
-         * Who may browse the library, and who may only press play: [LibraryAccess] decides,
-         * and an untrusted caller gets the transport (play, pause, skip, seek) and nothing to read
-         * ([TRANSPORT_ONLY]). Media3 then refuses the library commands to it before any callback
-         * runs; the checks in the browse callbacks below only back that up.
+         * Who may connect: [LibraryAccess] decides, and any other caller is refused ([connectionFor]).
+         * The checks in the browse callbacks below only back that up.
          */
         override fun onConnect(
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
         ): MediaSession.ConnectionResult =
-            if (mayBrowse(controller)) {
-                MediaSession.ConnectionResult
-                    .AcceptedResultBuilder()
-                    .setAvailableSessionCommands(buttons.commands(MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS))
-                    .setAvailablePlayerCommands(MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS)
-                    .build()
-            } else {
-                MediaSession.ConnectionResult
-                    .AcceptedResultBuilder()
-                    .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_UNTRUSTED_SESSION_COMMANDS)
-                    .setAvailablePlayerCommands(TRANSPORT_ONLY)
-                    .build()
+            connectionFor(mayBrowse(controller)) {
+                buttons.commands(MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS)
             }
 
         /**
@@ -450,37 +438,6 @@ class PlaybackService : MediaLibraryService() {
                         .build(),
                 ).build()
 
-        /**
-         * An untrusted controller's player commands: the transport a third-party remote needs, and
-         * of Media3's read-only set only what names no track (volume, audio attributes). Not the
-         * timeline, which is the whole queue, and not the current item or its metadata either:
-         * with skip (or a seek to a track's end) a caller that may read "now playing" reads the
-         * queue one title at a time. Media3 sends such a controller a placeholder item and empty
-         * metadata. Play state, position and duration are not commands and stay readable.
-         */
-        internal val TRANSPORT_ONLY: Player.Commands =
-            MediaSession.ConnectionResult.DEFAULT_UNTRUSTED_PLAYER_COMMANDS
-                .buildUpon()
-                .removeAll(
-                    Player.COMMAND_GET_TIMELINE,
-                    Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
-                    Player.COMMAND_GET_METADATA,
-                    Player.COMMAND_GET_TRACKS,
-                    Player.COMMAND_GET_TEXT,
-                ).addAll(
-                    Player.COMMAND_PLAY_PAUSE,
-                    Player.COMMAND_PREPARE,
-                    Player.COMMAND_STOP,
-                    Player.COMMAND_SEEK_TO_DEFAULT_POSITION,
-                    Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
-                    Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
-                    Player.COMMAND_SEEK_TO_PREVIOUS,
-                    Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
-                    Player.COMMAND_SEEK_TO_NEXT,
-                    Player.COMMAND_SEEK_BACK,
-                    Player.COMMAND_SEEK_FORWARD,
-                ).build()
-
         private val resumptionExecutor =
             java.util.concurrent.Executors
                 .newSingleThreadExecutor(backgroundThreadFactory("geode-resumption"))
@@ -595,6 +552,27 @@ internal data class CallerFacts(
 )
 
 /**
+ * The session's answer to a controller: everything when it is [allowed], with [commands] as its session
+ * commands, and no connection otherwise. There is nothing in between: Media3 hands every controller it
+ * accepts the platform session's token, and through that a caller reads the track and the whole queue
+ * whatever commands it was given.
+ */
+@OptIn(UnstableApi::class)
+internal fun connectionFor(
+    allowed: Boolean,
+    commands: () -> SessionCommands,
+): MediaSession.ConnectionResult =
+    if (allowed) {
+        MediaSession.ConnectionResult
+            .AcceptedResultBuilder()
+            .setAvailableSessionCommands(commands())
+            .setAvailablePlayerCommands(MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS)
+            .build()
+    } else {
+        MediaSession.ConnectionResult.reject()
+    }
+
+/**
  * The saved queue for a controller that may have it ([allowed]), from [load]; for any other a failed
  * future, which Media3 answers by pressing play on the player as it is, with nothing loaded.
  */
@@ -621,7 +599,7 @@ internal fun requestedItem(
     }
 
 /**
- * Who may browse the library, and who may only press play.
+ * Who may connect to the session and browse the library; anyone else is refused ([connectionFor]).
  *
  * [PlaybackService] is exported because System UI, Bluetooth, watches and Android Auto all
  * reach it from other processes, and nothing in the manifest can tell them apart from any other

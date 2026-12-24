@@ -1082,7 +1082,8 @@ private fun KeepPlaceOnEdit(
     SideEffect {
         val before = shown[0]
         shown[0] = openPlaylist
-        if (before != null && openPlaylist != null && before.name == openPlaylist.name && before.trackUris != openPlaylist.trackUris) {
+        // With no playlist open before or now, the names differ or the tracks do not.
+        if (before?.name == openPlaylist?.name && before?.trackUris != openPlaylist?.trackUris) {
             listState.requestScrollToItem(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
         }
     }

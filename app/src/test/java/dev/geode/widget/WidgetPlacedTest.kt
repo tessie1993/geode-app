@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,7 +33,9 @@ class WidgetPlacedTest {
 
     @Test
     fun placingAWidgetPublishesWhatIsPlayingUntilThePublisherGoes() {
-        val publisher = WidgetPublisher(ApplicationProvider.getApplicationContext<Context>(), player)
+        // The write clear() leaves for the app's scope is not this test's: a cancelled scope drops it.
+        val ended = CoroutineScope(Job().apply { cancel() })
+        val publisher = WidgetPublisher(ApplicationProvider.getApplicationContext<Context>(), player, ended)
 
         WidgetPublisher.widgetPlaced()
         assertEquals(1, reads)

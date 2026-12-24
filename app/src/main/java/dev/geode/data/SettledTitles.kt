@@ -15,8 +15,10 @@ internal class SettledTitles(
     constructor(context: Context) : this(File(context.noBackupFilesDir, FILE))
 
     private fun read(): Set<String> =
-        runCatching { if (file.exists()) StoreFile.TRACKS.text(file).lineSequence().filter { it.isNotEmpty() }.toSet() else emptySet() }
-            .getOrDefault(emptySet())
+        runCatching {
+            val text = if (file.exists()) StoreFile.TRACKS.text(file) else ""
+            text.lines().filterTo(HashSet()) { it.isNotEmpty() }
+        }.getOrDefault(HashSet())
 
     /** The tracks of [numeric] whose file is still to be read. */
     fun unsettled(numeric: List<LibraryTrack>): List<LibraryTrack> {

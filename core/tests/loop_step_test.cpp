@@ -1,6 +1,7 @@
 // Host-side checks for a feedback simulation's turn (core/viz/styles/shared/LoopStep.hpp): Silk's and Acid's loops.
 #include <cmath>
 #include <cstdio>
+#include <initializer_list>
 #include <limits>
 
 #include "viz/styles/shared/LoopStep.hpp"

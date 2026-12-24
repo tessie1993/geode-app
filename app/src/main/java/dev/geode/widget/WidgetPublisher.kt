@@ -42,6 +42,8 @@ import kotlinx.coroutines.launch
 class WidgetPublisher(
     context: Context,
     private val player: Player,
+    /** Outlives this publisher: [clear]'s last write runs in it. */
+    private val lastWrites: CoroutineScope = context.geodeContainer.appScope,
 ) : Player.Listener {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -157,7 +159,7 @@ class WidgetPublisher(
             )
         // The final write must follow every publish, tick and artwork decode already in flight. The
         // process scope survives the publisher's teardown; joining its cancelled jobs supplies the order.
-        appContext.geodeContainer.appScope.launch(Dispatchers.IO) {
+        lastWrites.launch(Dispatchers.IO) {
             afterCancelled(jobs) {
                 WidgetState.update(appContext) { it.copy(playing = false) }
                 NowPlayingWidget().updateAll(appContext)

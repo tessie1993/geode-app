@@ -81,11 +81,11 @@ class PickedOutputTest {
     @Test
     fun `a render nothing takes stays until it is discarded`() {
         document("holiday.mp4", "the user's video")
+        RecordingProvider.installLibrary(takes = false)
         RecordingProvider.full = RecordingProvider.uri("holiday.mp4")
         val output = PickedOutput.of(context, RecordingProvider.uri("holiday.mp4"))
 
         write(output.open(), "the render")
-        // No library is installed, so its row opens nowhere.
         assertTrue(runCatching { output.commit("render.mp4") }.isFailure)
         val read = requireNotNull(context.contentResolver.openInputStream(output.written))
         assertEquals("the render", read.use { it.readBytes().decodeToString() })

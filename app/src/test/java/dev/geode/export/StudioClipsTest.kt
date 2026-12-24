@@ -71,7 +71,7 @@ class RecordingProvider : ContentProvider() {
     override fun insert(
         uri: Uri,
         values: ContentValues?,
-    ): Uri? = Uri.withAppendedPath(uri, "row.mp4")
+    ): Uri? = if (libraryTakes) Uri.withAppendedPath(uri, "row.mp4") else null
 
     override fun update(
         uri: Uri,
@@ -89,6 +89,9 @@ class RecordingProvider : ContentProvider() {
         /** The document whose every write fails, as on a full or vanished drive. */
         var full: Uri? = null
 
+        /** Whether the Videos library makes a row for a new video. */
+        private var libraryTakes = true
+
         fun uri(name: String): Uri = Uri.parse("content://$AUTHORITY/$name")
 
         fun install(context: Context) {
@@ -96,13 +99,15 @@ class RecordingProvider : ContentProvider() {
             calls.clear()
             opened.clear()
             full = null
+            libraryTakes = true
             val left = context.cacheDir.listFiles().orEmpty()
             left.forEach { it.delete() }
             Robolectric.setupContentProvider(RecordingProvider::class.java, AUTHORITY)
         }
 
-        /** The Videos library, which takes a new video as `doc-row.mp4`; only for a test that means to write there. */
-        fun installLibrary() {
+        /** The Videos library, which takes a new video as `doc-row.mp4`, or none; only for a test that writes there. */
+        fun installLibrary(takes: Boolean = true) {
+            libraryTakes = takes
             Robolectric.setupContentProvider(RecordingProvider::class.java, MediaStore.AUTHORITY)
         }
     }

@@ -163,7 +163,8 @@ Job::End Job::copy() {
         if (!loop.reader->rewind()) return fail(Failure::Read, "the rendered loop could not be read");
         for (size_t i = 0; i < static_cast<size_t>(count); ++i) {
             const int size = loop.reader->next(buffer.data(), buffer.size());
-            if (size < 0) break;
+            // The scan counted this sample, so there is no end of file to meet here: a gap is not a finished copy.
+            if (size < 0) return fail(Failure::Read, "the rendered loop could not be read");
             if (!out.muxer->writeSample(out.videoTrack, buffer.data(), {size, pts[i], static_cast<uint32_t>(flags[i])})) {
                 return fail(Failure::Write, "the rendered loop could not be written");
             }

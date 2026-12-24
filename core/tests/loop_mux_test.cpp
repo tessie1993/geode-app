@@ -43,6 +43,7 @@ struct World {
     int noLoop = -1;           // this loop cannot be opened
     int mismatchLoop = -1;     // this loop carries another codec configuration
     bool failAudioRead = false;
+    int failVideoReadAt = -1;  // the loop's file gives nothing more from its Nth sample
     bool noMuxer = false;
     bool refuseStart = false;
     int failWriteAt = -1;      // the muxer refuses its Nth sample
@@ -124,7 +125,7 @@ public:
         return true;
     }
     int next(uint8_t* out, size_t capacity) override {
-        if (head_ >= kLoopSamples) return -1;
+        if (head_ >= kLoopSamples || head_ == w_.failVideoReadAt) return -1;
         const int size = 4 + head_;
         if (static_cast<size_t>(size) > capacity) return -1;
         out[0] = static_cast<uint8_t>(index_ * 16 + head_);
@@ -288,6 +289,15 @@ void testFailures() {
         run.world.failAudioRead = true;
         run.go();
         check(run.job.state() == lm::State::Failed && run.job.failure() == lm::Failure::Read, "an unreadable sample is a read failure");
+    }
+    {
+        // Every sample the copy asks for was counted by the scan, so one that is not there is a read failure: the file
+        // must not be told as done with frames missing from it.
+        Run run(request(1'500'000));
+        run.world.failVideoReadAt = 7;
+        run.go();
+        check(run.job.state() == lm::State::Failed && run.job.failure() == lm::Failure::Read,
+              "a loop sample that cannot be read is a read failure");
     }
     {
         Run run(request(1'500'000));

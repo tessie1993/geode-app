@@ -171,9 +171,3 @@ Kotlin frames) and the pre-launch report.
 
 If the damage is in data the bad release wrote (preferences, the library database), a revert of
 the code does not undo it: the new release has to read what the bad one left.
-
-Testers can fall back sooner than Play reviews a bundle: every merge to `main` publishes a
-minified, non-debuggable `sideload` APK (signed with the debug key) as a GitHub pre-release
-(`apk-v<base>.N`, `merge-release.yml`). It has the
-application id `com.beatrealms3d.app.debug`, installs beside the Play copy and shares no data
-with it, so it is a way to check a revert, not a replacement for the store release.

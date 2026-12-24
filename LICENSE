@@ -1,0 +1,46 @@
+PROPRIETARY LICENSE — ALL RIGHTS RESERVED
+
+Copyright (c) 2026 Bear2Bear Creations. All rights reserved.
+
+This repository and all source code, binaries, shaders, assets, documentation,
+and other materials contained herein (collectively, the "Software", including
+BeatRealms 3D) are the proprietary intellectual property of Bear2Bear Creations.
+
+NO LICENSE GRANTED
+
+Access to or viewing of this repository does not grant any license or right—
+express, implied, or otherwise—under any copyright, patent, trademark, or trade
+secret. Without the prior written permission of Bear2Bear Creations, you may not:
+
+  1. Use, execute, or deploy the Software, in whole or in part, for any
+     commercial or non-commercial purpose;
+  2. Copy, reproduce, distribute, publish, sublicense, sell, rent, lease, or
+     otherwise make the Software or any compiled build available to third
+     parties;
+  3. Modify, adapt, translate, reverse engineer, or create derivative works
+     based on the Software.
+
+THIRD-PARTY COMPONENTS
+
+This repository includes or references third-party open-source software
+components (including submodules under `third_party/` and ported or bundled
+materials documented in `THIRD_PARTY_NOTICES` and
+`app/src/main/assets/third_party_notices.txt`). Those third-party components
+remain governed solely by their respective licenses. Nothing in this license
+restricts rights granted to you under any applicable third-party open-source
+license with respect to those third-party components.
+
+NO WARRANTY AND LIMITATION OF LIABILITY
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL
+BEAR2BEAR CREATIONS OR ITS COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES,
+OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT, OR OTHERWISE,
+ARISING FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+LICENSING INQUIRIES
+
+For licensing inquiries or written permission, contact Bear2Bear Creations at
+tt.i.bogers@gmail.com.

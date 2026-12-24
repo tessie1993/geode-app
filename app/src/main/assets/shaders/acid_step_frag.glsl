@@ -34,6 +34,7 @@ uniform sampler2D uPrev;
 uniform vec2 uRes;
 uniform int uStyle;       // warp recipe, 0..9 (the style's own, or its hard-cut alternate)
 uniform int uSource;      // audio source layer recipe, 0..3
+uniform float uFrames;    // 60 fps frames this step spans: what the step adds or moves on its own scales by it
 uniform float uZoom;      // per-frame feedback zoom (1 = none), already pushed by a surge or a hard cut
 uniform float uRotate;    // per-frame feedback rotation, radians (the style's own rate at Speed)
 uniform float uHueShift;  // per-frame hue rotation, turns
@@ -222,28 +223,28 @@ vec2 warp(vec2 q) {
     } else if (uStyle == 3) {
         // log-polar scroll: endless spiral throat
         float lr = log(max(r, 1e-3));
-        lr -= 0.012 + 0.02 * uBass;
-        ang += 0.35 * lr * 0.15 + 0.006;
+        lr -= (0.012 + 0.02 * uBass) * uFrames;
+        ang += (0.35 * lr * 0.15 + 0.006) * uFrames;
         float er = exp(lr);
         q = er * vec2(cos(ang), sin(ang));
     } else if (uStyle == 6) {
         // slow vertical roll (its scanline shear fired on hits, a hidden reaction, and is gone)
-        q.y += 0.0035;
+        q.y += 0.0035 * uFrames;
     } else if (uStyle == 8) {
         // four-fold mirror room: fold both axes, then slide into the corner
         // so the reflections crawl instead of freezing
-        q = abs(q) - 0.02;
+        q = abs(q) - 0.02 * uFrames;
     } else if (uStyle == 9) {
         // directional smear along a slowly turning angle
         float a = uClock * 0.11;
-        q += vec2(cos(a), sin(a)) * (0.006 + 0.01 * uMid);
+        q += vec2(cos(a), sin(a)) * (0.006 + 0.01 * uMid) * uFrames;
     }
     // The classic liquid field: each axis's sample point sways on a sine of
     // the OTHER axis, drifting with the sound clock. The melody's glide and
     // vibrato bend its frequency, so a sliding note melts the picture in a
     // different grain than a held one.
     if (uLiquid > 0.0) {
-        float amp = uLiquid * (0.010 + 0.010 * uMid);
+        float amp = uLiquid * (0.010 + 0.010 * uMid) * uFrames;
         float k = 7.0 + 5.0 * uWobble;
         q += vec2(
             sin(q.y * k + uClock * 1.3),
@@ -268,9 +269,9 @@ vec3 samplePrev(vec2 backUv) {
         // fringes into a spectrum as it recedes
         vec2 c = backUv - 0.5;
         return vec3(
-            texture(uPrev, c * 0.9985 + 0.5).r,
+            texture(uPrev, c * (1.0 - 0.0015 * uFrames) + 0.5).r,
             texture(uPrev, c + 0.5).g,
-            texture(uPrev, c * 1.0015 + 0.5).b
+            texture(uPrev, c * (1.0 + 0.0015 * uFrames) + 0.5).b
         );
     }
     if (uStyle == 1) {
@@ -297,7 +298,7 @@ void main() {
 
     // hydra-style modulation: source brightness displaces the resample point.
     float srcLuma = dot(src, vec3(0.3333));
-    vec2 w = warp(q) + srcLuma * uModulate * normalize(q - uCentre + vec2(1e-4)) * -0.02;
+    vec2 w = warp(q) + srcLuma * uModulate * normalize(q - uCentre + vec2(1e-4)) * (-0.02 * uFrames);
 
     vec3 prev = samplePrev(w / vec2(aspect, 1.0) + 0.5);
     prev = clamp(prev, vec3(0.0), vec3(1.0));
@@ -312,6 +313,6 @@ void main() {
     // the classic solarized-video look.
     if (uStyle == 7) prev = abs(prev - 0.5) * 1.9;
 
-    vec3 color = prev * uFeedback + min(src, vec3(1.2));
+    vec3 color = prev * uFeedback + min(src, vec3(1.2)) * uFrames;
     fragColor = vec4(clamp(color, vec3(0.0), vec3(1.0)), 1.0);
 }

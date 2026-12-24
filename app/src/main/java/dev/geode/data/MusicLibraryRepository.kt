@@ -417,12 +417,15 @@ internal class MusicLibraryRepository(
 
     fun refreshNumericTitles() {
         scope.launch(Dispatchers.IO) {
-            val held = _library.value.tracks
+            // From the file, not [library]: at start-up nothing is published yet.
+            val held = trackLibrary.list()
             val flags = LibraryNative.trackTitleRefresh(held.flatMap { listOf(it.title, it.artist) }.toTypedArray())
             val files =
                 held
                     .filterIndexed { at, _ -> flags.getOrNull(at) == 1 }
                     .mapNotNull { runCatching { rawFor(Uri.parse(it.uri)) }.getOrNull() }
+                    // With neither, the "title" would be made up from the uri: no read at all.
+                    .filter { !it.tags[0].isNullOrBlank() || it.displayName.isNotBlank() }
             val fresh = libraryTracksFor(files).map { TrackLibrary.Fresh(it.uri, it.title, it.artist) }
             if (fresh.isNotEmpty()) writeTracks { it.applyFreshTitles(fresh) }
         }

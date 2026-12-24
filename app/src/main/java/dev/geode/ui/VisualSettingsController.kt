@@ -234,11 +234,11 @@ internal class VisualSettingsController(
         // A preset is a choice: it ends any style preview rather than being saved under it.
         vizStateStore.committedSceneId = null
         val before = state.value
-        // The glide and the shader go out before the look they belong to: the engine then glides from its first frame,
-        // and builds its style once, with the shader already in place.
-        emitPresetMorph()
+        // The shader goes out before the look it belongs to: the engine builds its style once, with it in place.
         if (!advanced) shaders.revoke()
         shaders.put(shaderApplyFor(preset, advanced))
+        // The glide too, but right before: the engine starts it on the next frame, whether or not the look is there.
+        emitPresetMorph()
         state.update {
             val (attack, decay) = reactivityToApply(preset, it.attack to it.decay, advanced)
             it.copy(

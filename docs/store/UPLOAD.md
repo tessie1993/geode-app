@@ -59,7 +59,7 @@ base64 -w0 beatrealms-upload.jks | gh secret set BEATREALMS_UPLOAD_KEYSTORE_BASE
 gh secret set BEATREALMS_UPLOAD_STORE_PASSWORD --env play-release    # prompts; paste the keystore password
 gh secret set BEATREALMS_UPLOAD_KEY_ALIAS --env play-release --body upload
 gh secret set BEATREALMS_UPLOAD_KEY_PASSWORD --env play-release      # prompts; paste the key password
-gh variable set PLAY_LICENSE_KEY --body '<the Base64 key from step 3>'
+gh secret set PLAY_LICENSE_KEY --body '<the Base64 key from step 3>'
 ```
 
 - [ ] Settings › Rules › Rulesets: protect `main` and `release`, requiring a pull request and the checks **Build and lint**
@@ -67,8 +67,9 @@ gh variable set PLAY_LICENSE_KEY --body '<the Base64 key from step 3>'
       unprotected, so anyone with write access could push a workflow there that reads the key.
 
 (Or in the browser: the four **Secrets** on the environment's page; `PLAY_LICENSE_KEY` is a
-repository **Variable** under Settings › Secrets and variables › Actions. If the four already
-exist as repository secrets, delete them there once the environment has them.)
+repository **Secret** — or repository **Variable** — under Settings › Secrets and variables ›
+Actions, stored as a secret so GitHub masks it in workflow logs. If the four upload-key secrets
+already exist as repository secrets, delete them there once the environment has them.)
 
 - [ ] Build: Actions › **Play release bundle** › Run workflow on `main` or `release`, or
       `gh workflow run release.yml --ref main`. A push to the `release` branch starts it too. The

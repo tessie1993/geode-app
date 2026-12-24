@@ -29,11 +29,11 @@ name: Play release bundle
 #   BEATREALMS_UPLOAD_KEY_ALIAS         the key alias inside it
 #   BEATREALMS_UPLOAD_KEY_PASSWORD      the key password
 #
-# Repository variable (Settings > Secrets and variables > Actions > Variables):
+# Repository secret (Settings > Secrets and variables > Actions > Secrets) or variable:
 #   PLAY_LICENSE_KEY   Play Console > Monetize with Play > Monetization setup >
-#                      Licensing: the Base64 RSA public key. Public, not a secret;
-#                      the app checks purchase signatures with it. Not needed while the
-#                      key below is right: a variable, when set, wins over it.
+#                      Licensing: the Base64 RSA public key. Public (ships in the app to
+#                      verify purchase signatures), stored as a secret so GitHub masks it
+#                      in workflow logs. A repository variable of the same name also works.
 #
 # Version: every run reserves a new release number N (tag apk-v<base>.N, the sequence
 # merge-release.yml numbers its pre-releases from) and records the bundle's versionCode as a
@@ -71,10 +71,6 @@ concurrency:
     && format('geode-play-skipped-{0}', github.run_id) || 'geode-play-release' }}
   cancel-in-progress: false
 
-env:
-  # BeatRealms 3D's licence key from Play Console. Public: every copy of the app carries it.
-  PLAY_LICENSE_KEY: ${{ vars.PLAY_LICENSE_KEY || 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsRc6cH0P59Bhc3uR3YtM/R15wm6WJSBUCgk+aGwGjzLEStADEiVHpjGkzuDti1C3mmK1Km+AsnoFP48ZMz0ByZ2YFtFUpbIDOvezsOiwcMuZXL0wQOrHPCpxy7vswrav01CDcg5KiItH4ByF9zKwz2Hn097brj4bNwauSsrZsSozFTL97Xl5/elIIMqOotEagjEGA9tQAsbUPTWR1S5HPSSqlFvPMbMDoMYugXvuL7BKQKeVo6o+4oIA2/NzFqlTGm2hPFBh+RZIYSydLPodfGPq4M0HWp15wWEXp2+IqJlxQzCU1reY9/nos9ADlAoHYLSSEeN0h30HUNaVOOG2twIDAQAB' }}
-
 jobs:
   # Seconds, before the 45-minute gate: the wrong branch or a missing licence key stops here.
   # After a merge, github.sha is main as it is now. If main has moved on, this run skips everything:
@@ -102,7 +98,7 @@ jobs:
       # Gradle's own checkPlayLicenseKey, which runs for signed builds only.
       - name: The licence key is set
         env:
-          LICENSE_KEY: ${{ env.PLAY_LICENSE_KEY }}
+          LICENSE_KEY: ${{ secrets.PLAY_LICENSE_KEY || vars.PLAY_LICENSE_KEY }}
         run: |
           set -euo pipefail
           [ -n "${LICENSE_KEY:-}" ] \
@@ -243,7 +239,9 @@ jobs:
             echo "version_code=$CODE"
           } >> "$GITHUB_OUTPUT"
 
-  # Repository code (Gradle, its plugins, CMake, the tools/ scripts) runs here, so no secret does.
+  # Repository code (Gradle, its plugins, CMake, the tools/ scripts) runs here, so no upload key secret
+  # does. PLAY_LICENSE_KEY is the public Play Licensing RSA key, stored as a secret only so GitHub masks
+  # it in workflow logs.
   bundle:
     name: Build unsigned release AAB
     needs: preflight
@@ -269,10 +267,11 @@ jobs:
         with:
           gradle-cache-read-only: true
 
-      # app/build.gradle.kts reads PLAY_LICENSE_KEY from the environment (set for the whole workflow). With no GEODE_KEYSTORE*
+      # app/build.gradle.kts reads PLAY_LICENSE_KEY from the environment. With no GEODE_KEYSTORE*
       # it gives the release build no signing config, and bundleRelease leaves the bundle unsigned.
       - name: Build release AAB and APK
         env:
+          PLAY_LICENSE_KEY: ${{ secrets.PLAY_LICENSE_KEY || vars.PLAY_LICENSE_KEY }}
           # Empty (variable unset) builds an app that makes no purchase check; see backend/README.md.
           VERIFY_URL: ${{ vars.VERIFY_URL }}
           # All unset builds an app without sign-in; some but not all of them fails the build. See backend/README.md.

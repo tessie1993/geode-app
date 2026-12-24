@@ -52,18 +52,36 @@ void everyRolledControlIsPlacedOnce() {
     }
 }
 
-// The one batch the panel reads instead of a call per row: exactly the rolled keys, each once.
-void lockableKeysAreTheRolledKeys() {
-    std::set<std::string> rolled;
-    for (const auto& roll : randomizer::rolledKeys()) rolled.insert(roll.key);
-    std::set<std::string> listed;
-    std::istringstream lines(randomizer::lockableKeysText());
-    for (std::string key; std::getline(lines, key);) {
-        check(listed.insert(key).second, "lockable key listed once: " + key);
+// The one batch the panel reads instead of a call per row: every control that writes a param, and the waves, each
+// once. The auto-director turns controls no roll deals, so what can be kept is more than what a roll moves.
+void everyControlOfAParamCanBeKept() {
+    std::set<std::string> expected = {"@waves"};
+    for (const auto& section : customize::sections()) {
+        for (const char* control : section.controls) {
+            if (!customize::fieldsOf(control).empty()) expected.insert(control);
+        }
     }
-    check(!listed.empty(), "lockable keys are not empty");
-    check(listed == rolled, "lockable keys equal the rolled keys");
-    check(randomizer::lockableKeysText().back() == '\n', "lockable keys end with a newline");
+    std::set<std::string> listed;
+    std::istringstream lines(customize::keepableKeysText());
+    for (std::string key; std::getline(lines, key);) {
+        check(listed.insert(key).second, "keepable key listed once: " + key);
+        check(customize::keepable(key), "a listed key can be kept: " + key);
+    }
+    check(listed == expected, "every control of a param can be kept, and nothing else but the waves");
+    check(customize::keepableKeysText().back() == '\n', "keepable keys end with a newline");
+    for (const auto& roll : randomizer::rolledKeys()) check(listed.count(roll.key), std::string("a rolled control can be kept: ") + roll.key);
+    for (const char* key : {"Detail", "Fractal", "Formula", "Camera smoothing", "Roll", "Pulse", "Texture", "Flow", "Tone", "Build", "Space"}) {
+        check(listed.count(key), std::string("what Auto or a style knob turns can be kept: ") + key);
+    }
+    check(!customize::keepable("@macros") && !customize::keepable("@song_events"), "a page is not a control to keep");
+}
+
+// What a stage that keeps off the kept controls holds: every field they write, and a marker nothing.
+void keptControlsNameTheirSlots() {
+    const auto slots = customize::slotsOf({"Speed", "Build", "#LOOK", "no_such_control", "@waves"});
+    check(slots.count() == 2 && slots[static_cast<size_t>(ParamSlot::speed)] && slots[static_cast<size_t>(ParamSlot::knobBuild)],
+          "a kept control's own fields and no other");
+    check(customize::slotsOf({}).none(), "nothing kept, no slot");
 }
 
 // The saved keep document: only what a user can keep survives a read, once each, in a stable order.
@@ -448,22 +466,19 @@ void categoriesAndSectionsFollowTheStyle() {
     check(customize::shows(Category::Camera, "crystal_canyon"), "Camera on a style on the rig");
     check(customize::shows(Category::Camera, "silk_web"), "Camera off the rig too: path and Fly speed pan it");
     check(shownSection("silk_web", "CAMERA/basics"), "Camera basics off the rig");
-    check(shownSection("crystal_canyon", "CAMERA/framing") && shownSection("crystal_canyon", "CAMERA/feel"),
-          "framing and feel on a style on the rig");
-    for (const char* id : {"outrun_drive", "ringed_planet", "ribbon_storm"}) {
-        check(shownSection(id, "CAMERA/framing") && shownSection(id, "CAMERA/feel"), std::string(id) + ": on the rig, remade as a march");
+    // The composite moves a flat picture by the camera's pose, so framing and feel act on every style.
+    for (const auto& id : catalogue::allIds()) {
+        check(shownSection(id, "CAMERA/framing") && shownSection(id, "CAMERA/feel"), id + ": framing and feel");
+        for (const char* key : {"Field of view", "Swing", "Push in", "Look turn", "Look tilt", "Roll", "Handheld shake", "Tilt phone to look",
+                                "Drag to look", "Camera smoothing"}) {
+            check(customize::offered(key, id), id + " shows " + key);
+        }
     }
-    check(shownSection("life_orbium", "CAMERA/framing") && shownSection("life_orbium", "CAMERA/feel") &&
-              shownSection("life_orbium", "SHAPE/basics"),
-          "life_orbium: presented in 3D on the rig, its Morph and Detail shown");
-    for (const char* id : {"vanishing", "morphogen", "noneuclid", "curl_bloom", "nectar_flow", "silk_web"}) {
-        check(!shownSection(id, "CAMERA/framing") && !shownSection(id, "CAMERA/feel"), std::string(id) + ": no rig, no framing or feel");
-    }
+    check(shownSection("life_orbium", "SHAPE/basics"), "life_orbium: presented in 3D on the rig, its Morph and Detail shown");
     // Pool spends Morph, Warp, Turbulence and Intensity on its water, so Shape and Look reach it.
     check(shownSection("pool", "SHAPE/basics") && shownSection("pool", "SHAPE/form") && shownSection("pool", "LOOK/light_detail"),
           "Pool's shape and light sections");
-    check(!shownSection("pool", "CAMERA/framing") && !shownSection("pool", "ENGINE/fluid_flow") && !shownSection("pool", "EXPERT/shader_code"),
-          "Pool is a shader style off the rig");
+    check(!shownSection("pool", "ENGINE/fluid_flow") && !shownSection("pool", "EXPERT/shader_code"), "Pool has no Fluid engine or shader code");
     check(shownSection("fluid", "SHAPE/particles"), "Particles on a fluid style");
     check(!shownSection("julia", "SHAPE/particles"), "no Particles on a shader style");
     check(shownSection("fluid", "ENGINE/fluid_flow") && shownSection("fluid", "ENGINE/fluid_look") &&
@@ -485,6 +500,43 @@ void categoriesAndSectionsFollowTheStyle() {
     check(customize::shows(Category::Expert, "julia"), "Expert always has Layers");
     // Any style (the empty id) shows everything: Kotlin's previews and tests.
     for (const auto& section : customize::sections()) check(customize::shows(section, ""), std::string("any style shows ") + section.id);
+}
+
+// Travel zoom and Born inside work on a flat picture only, so they show on exactly the styles that do not fly the
+// camera themselves. A hidden control still writes its field, can still be kept, and goes with its category's Reset.
+void flatPictureControlsHideWhereTheStyleFlies() {
+    int flying = 0;
+    int flat = 0;
+    for (const auto& id : catalogue::allIds()) {
+        const bool flies = catalogue::fliesCamera(id);
+        ++(flies ? flying : flat);
+        for (const char* key : {"Travel zoom", "Born inside"}) {
+            check(customize::offered(key, id) == !flies, id + (flies ? ": flies the camera, no " : ": flat, shows ") + key);
+        }
+        check(shownSection(id, "DIVE/travel") && shownSection(id, "LIQUID/surface"), id + ": their groups keep their other controls");
+    }
+    check(flying > 0 && flat > 0, "styles of both kinds");
+    for (const char* key : {"Travel zoom", "Born inside"}) {
+        check(customize::fieldsOf(key).size() == 1 && customize::keepable(key), std::string("hidden, not gone: ") + key);
+    }
+}
+
+// The two styles whose own shape leaves out one control of their family: it hides there and nowhere else in it.
+void aControlTheStyleLeavesOutHidesThereAlone() {
+    check(!customize::offered("Turbulence", "loom_rope") && customize::offered("Morph", "loom_rope"),
+          "loom_rope: no Turbulence, its Morph stays");
+    check(!customize::offered("Morph", "shard_spires") && customize::offered("Turbulence", "shard_spires"),
+          "shard_spires: no Morph, its Turbulence stays");
+    check(customize::offered("Turbulence", "loom_braid") && customize::offered("Morph", "shard_splinter"),
+          "the rest of each family shows both");
+    check(shownSection("loom_rope", "SHAPE/form") && shownSection("shard_spires", "SHAPE/basics"), "their groups still show");
+    const SceneParams start;
+    for (uint64_t seed = 1; seed <= 60; ++seed) {
+        check(customize::randomize(start, seed, Category::Shape, "loom_rope", {}).turbulence == start.turbulence,
+              "no roll moves a hidden Turbulence");
+        check(customize::randomize(start, seed, Category::Shape, "shard_spires", {}).morph == start.morph,
+              "no roll moves a hidden Morph");
+    }
 }
 
 std::string readFile(const char* path) {
@@ -515,7 +567,8 @@ int main(int argc, char** argv) {
         return 0;
     }
     everyRolledControlIsPlacedOnce();
-    lockableKeysAreTheRolledKeys();
+    everyControlOfAParamCanBeKept();
+    keptControlsNameTheirSlots();
     aKeepDocumentHoldsOnlyKeepableKeysOnceSorted();
     aKeepToggleAddsRemovesAndRefusesUnknownKeys();
     everyPlacedControlIsKnownAndPlacedOnce();
@@ -532,6 +585,8 @@ int main(int argc, char** argv) {
     changedCountCountsLiveFieldsOffTheDefault();
     borrowTakesOnlyItsCategory();
     categoriesAndSectionsFollowTheStyle();
+    flatPictureControlsHideWhereTheStyleFlies();
+    aControlTheStyleLeavesOutHidesThereAlone();
     textEqualsTheFixture(argc > 1 ? argv[1] : "core/tests/customize.txt");
     if (failures == 0) std::printf("customize_test: all checks passed\n");
     return failures;

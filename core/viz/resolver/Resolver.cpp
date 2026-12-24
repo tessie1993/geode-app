@@ -144,7 +144,9 @@ const Resolver::Frame& Resolver::step(const viz::SceneParams& asked, const Geode
         reachStyle_ = styleId;
         reachKnown_ = true;
     }
-    SceneParams p = director_.applyAxes(director_.apply(directorReach_.applyShuffle(displayed_)));
+    const SceneParams shuffled = directorReach_.applyShuffle(displayed_);
+    // A control the user keeps is not the director's to turn, by any of its hands.
+    SceneParams p = directorReach_.holdKept(director_.applyAxes(director_.apply(shuffled)), shuffled);
     p = directorReach_.applyModulation(p);
     if (settings.bank) p = viz::macrobank::apply(p, *settings.bank, reach_, &frame_.knobMods);
     matrix_.apply(p);
@@ -161,7 +163,7 @@ const Resolver::Frame& Resolver::step(const viz::SceneParams& asked, const Geode
     // The screen effects move at most their flash-safe depth from the look the user set (the glided request).
     p = viz::safety::limitSwing(p, displayed_);
     frame_.params = p;
-    frame_.cameraMoves = director_.moves();
+    frame_.cameraMoves = directorReach_.holdKept(director_.moves());
     return frame_;
 }
 

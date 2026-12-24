@@ -24,7 +24,8 @@ enum class Reach { Look, Shuffle, Modulate };
 // Process-wide like the director's switch. Anything outside the enum is Look.
 void setReach(int level);
 Reach reach();
-// Customize's keep set, which no shuffle and no modulator touches: one control key or "#CATEGORY" a
+// Customize's keep set, which nothing of the director touches: no shuffle, no modulator, and neither the look, its
+// axes, the song's arc nor the build's lean (DirectorReach::holdKept). One control key or "#CATEGORY" a
 // line, expanded here (customize::expandLocks). Process-wide; never null.
 using Kept = std::set<std::string>;
 void setKept(std::string_view lines);
@@ -84,6 +85,12 @@ public:
     void step(const SceneParams& requested, const GeodeSoundFrame& sound, float dt, const Inputs& in);
     // Before the director's look: the rolled offsets and held toggles over the user's params.
     SceneParams applyShuffle(const SceneParams& p) const;
+    // After the director's look, axes, arc and lean: `turned` with every kept control back at `asked`, the value it had
+    // before them. One place, so a field the director learns to turn is held too. A control kept while the director has
+    // it turned goes home over kLetGoSeconds, and one let go comes back the same way.
+    SceneParams holdKept(const SceneParams& turned, const SceneParams& asked) const;
+    // The rig's music moves with Camera shake kept: played as styled, not as the director turns them.
+    CameraRig::Moves holdKept(const CameraRig::Moves& moves) const;
     // After the director's axes, before the user's macro bank.
     SceneParams applyModulation(const SceneParams& p) const;
     void reset();
@@ -121,6 +128,9 @@ private:
     std::uint64_t seed_ = 0;
     std::shared_ptr<const director::Kept> kept_;
     Slots keptSlots_;
+    // How far each slot is held at the user's value: 0 the director's, 1 kept.
+    Wire held_{};
+    bool anyHeld_ = false;
     float weight_ = 0.0f;
 
     // The shuffle. Offsets glide from_ → to_; a toggle or a choice holds override_ while overridden_.

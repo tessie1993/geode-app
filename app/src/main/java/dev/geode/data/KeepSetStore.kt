@@ -8,8 +8,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Customize's keep set: the controls and `#CATEGORY` markers a roll leaves alone, which the director's
- * reach never moves either. Saved in `geode-mod` as a string set under [KEY], one kept key an entry.
+ * Customize's keep set: the controls and `#CATEGORY` markers a roll leaves alone, which no part of the
+ * auto-director moves either. Saved in `geode-mod` as a string set under [KEY], one kept key an entry.
  * Native holds the set while the app runs (core/viz/ModState): it normalises what was saved, applies each
  * Keep tap and hands the director every new set. This store reads the file once into native, and saves and
  * shows what native holds after each tap; it decides nothing.

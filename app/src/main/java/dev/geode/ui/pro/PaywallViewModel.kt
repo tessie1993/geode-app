@@ -49,6 +49,9 @@ data class PaywallUiState(
     /** The feature the user tapped, which the comparison table highlights. */
     val highlighted: ProFeature? get() = (trigger as? PaywallTrigger.Feature)?.feature
 
+    /** The full offer hides the visual; the one a locked style opens is a sheet with the visual playing above it. */
+    val coversVisual: Boolean get() = visible && highlighted != ProFeature.PREMIUM_STYLES
+
     val isBusy: Boolean get() = purchase == PurchaseStatus.InProgress || restore == RestoreUiState.Running
 
     val canPurchase: Boolean

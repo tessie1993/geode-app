@@ -25,14 +25,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -197,6 +200,7 @@ internal fun SearchScreen(
     onClose: () -> Unit,
     onStyle: (String) -> Unit,
     stylesFirst: Boolean,
+    onLifting: (Boolean) -> Unit,
 ) {
     val libraryViewModel: LibraryViewModel = geodeViewModel()
     var query by rememberSaveable { mutableStateOf("") }
@@ -212,6 +216,9 @@ internal fun SearchScreen(
         debounced = query
     }
     val dismiss = rememberPredictiveDismiss(onDismiss = onClose)
+    val tellLifting by rememberUpdatedState(onLifting)
+    LaunchedEffect(dismiss) { snapshotFlow { dismiss.fraction > 0f }.collect { tellLifting(it) } }
+    DisposableEffect(Unit) { onDispose { tellLifting(false) } }
     // Search opens ready to type: the field takes focus, which raises the keyboard.
     val searchFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { searchFocus.requestFocus() }

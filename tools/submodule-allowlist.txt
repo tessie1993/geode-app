@@ -6,7 +6,6 @@
 #   git config -f <parent>/.gitmodules --get-regexp 'url$'
 third_party/basis_universal https://github.com/BinomialLLC/basis_universal c9891ef68870d5e9e46b4ba73a9d7be960e2a019
 third_party/cgltf https://github.com/jkuhlmann/cgltf 85cd62382dfea638278962690cf515023f33ed00
-third_party/kissfft https://github.com/mborgerding/kissfft 7bce4153c6bc8aba2db0e889e576f9d00505cbe1
 third_party/libdatachannel https://github.com/paullouisageneau/libdatachannel af4d275e6a61ba3da7ed83dec8d2edb63f51a2bc
 third_party/libdatachannel/deps/json https://github.com/nlohmann/json.git 55f93686c01528224f448c19128836e7df245f72
 third_party/libdatachannel/deps/libjuice https://github.com/paullouisageneau/libjuice.git 9924b454794e00237192c799b7d07d9c7b00af2e

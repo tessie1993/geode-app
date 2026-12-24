@@ -142,6 +142,8 @@ scene_residency_test | core | core/tests/scene_residency_test.cpp |
 cache_sentinels_test | mt | core/tests/cache_sentinels_test.cpp |
 # A style armed alone when its process died in the GPU driver (or in an ANR on the stage), twice, is off for that driver.
 style_quarantine_test | mt | core/tests/style_quarantine_test.cpp core/util/Sha256.cpp |
+# The FFT (core/sound/Fft on PFFFT) at every size the engine can build, 256 to 32768: known signals, a plain DFT, there and back.
+fft_test | core | core/tests/fft_test.cpp core/sound/*.cpp |
 sound_test | core | core/tests/sound_test.cpp core/sound/*.cpp |
 # Absolute loudness and the drive: a quiet sparse pad is low, a loud dense loop high, no normalising.
 absolute_level_test | core | core/tests/absolute_level_test.cpp core/sound/*.cpp |
@@ -801,6 +803,7 @@ live_client_asan | asan | @live_client_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OP
 live_ring_teardown_asan | asan-stub | @live_ring_teardown_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 command_queue_asan | asan | @command_queue_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 live_frame_asan | asan-stub | @live_frame_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
+fft_asan | asan | @fft_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 analysis_thread_asan | asan | @analysis_thread_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 frame_blend_asan | asan | @frame_blend_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 heard_forget_asan | asan | @heard_forget_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS

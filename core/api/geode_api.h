@@ -485,6 +485,8 @@ typedef enum GeodeTagText {
 GEODE_API geode_tags* geode_tags_read(int fd);   /* NULL when TagLib cannot parse the file */
 GEODE_API void        geode_tags_destroy(geode_tags*);
 GEODE_API const char* geode_tags_text(const geode_tags*, GeodeTagText);   /* "" when absent */
+/* The lyrics in the tags, plain or .lrc text for geode_lyrics_parse; "" when absent or past GEODE_LYRICS_MAX_BYTES. */
+GEODE_API const char* geode_tags_lyrics(const geode_tags*);
 GEODE_API int         geode_tags_year(const geode_tags*);
 GEODE_API int         geode_tags_track(const geode_tags*);
 GEODE_API int         geode_tags_duration_ms(const geode_tags*);

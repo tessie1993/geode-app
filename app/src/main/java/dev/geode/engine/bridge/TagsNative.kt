@@ -19,6 +19,12 @@ object TagsNative {
     ): Int
 
     /**
+     * The lyrics in the tags of [fd], which native closes: UTF-8 text for [lyricsParse], plain or .lrc. Empty when
+     * there are none, when they are longer than any lyrics file, and when the file is unreadable.
+     */
+    external fun tagsLyrics(fd: Int): ByteArray
+
+    /**
      * Writes the six UTF-8 [texts] plus [year] and [track] to [fd], which native closes. A missing array
      * slot leaves that field unchanged.
      */

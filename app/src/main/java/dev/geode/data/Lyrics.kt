@@ -19,10 +19,11 @@ data class Lyrics(
 }
 
 object LyricsLoader {
+    /** The .lrc loaded by hand, else the one beside the track, else the lyrics in its own tags. Reads files: IO only. */
     fun load(
         context: Context,
         trackUri: Uri,
-    ): Lyrics? = attached(context, trackUri) ?: sidecar(context, trackUri)
+    ): Lyrics? = attached(context, trackUri) ?: sidecar(context, trackUri) ?: embedded(context, trackUri)
 
     /**
      * Where an .lrc the user loaded by hand (Settings › Lyrics) is kept for [trackUri]: in the
@@ -69,6 +70,14 @@ object LyricsLoader {
         runCatching {
             val file = attachedFile(context, trackUri)
             if (file.isFile) parse(file.readText(), context.getString(R.string.lyrics_source_attached)) else null
+        }.getOrNull()
+
+    private fun embedded(
+        context: Context,
+        trackUri: Uri,
+    ): Lyrics? =
+        runCatching {
+            parse(NativeTags.lyrics(context.contentResolver, trackUri), context.getString(R.string.lyrics_source_embedded))
         }.getOrNull()
 
     private const val ATTACHED_DIR = "lyrics"

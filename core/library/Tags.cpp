@@ -10,6 +10,7 @@
 #include <unistd.h>
 
 #include <cstdlib>
+#include <utility>
 
 namespace geode::library {
 
@@ -47,6 +48,23 @@ std::string firstOf(const TagLib::PropertyMap& map, const char* key) {
     if (!map.contains(key)) return {};
     const TagLib::StringList& values = map[key];
     return values.isEmpty() ? std::string() : utf8(values.front());
+}
+
+// The lyrics the file carries, by tagLyricsRank; "" with none. The length is checked before the text is converted
+// (UTF-8 takes at least a byte a character) and again as UTF-8.
+std::string lyricsOf(const TagLib::PropertyMap& map) {
+    std::string best;
+    int bestRank = kTagLyricsRanks;
+    for (const auto& [key, values] : map) {
+        const int rank = tagLyricsRank(key.to8Bit(true));
+        if (rank < 0 || rank >= bestRank || values.isEmpty()) continue;
+        if (!tagLyricsAllowed(values.front().size())) continue;
+        std::string text = values.front().to8Bit(true);
+        if (!tagLyricsAllowed(text.size())) continue;
+        best = std::move(text);
+        bestRank = rank;
+    }
+    return best;
 }
 
 // The pictures' bytes together; false when there are more of them, or more bytes, than a track's art may be.
@@ -107,6 +125,7 @@ bool readTags(int fd, TrackTags& out) {
     }
     const TagLib::PropertyMap map = ref.properties();
     out.albumArtist = firstOf(map, "ALBUMARTIST");
+    out.lyrics = lyricsOf(map);
     out.hasTrackGain = parseFloat(map, "REPLAYGAIN_TRACK_GAIN", out.trackGainDb);
     out.hasTrackPeak = parseFloat(map, "REPLAYGAIN_TRACK_PEAK", out.trackPeak);
     out.hasAlbumGain = parseFloat(map, "REPLAYGAIN_ALBUM_GAIN", out.albumGainDb);

@@ -54,6 +54,11 @@ const char* geode_tags_text(const geode_tags* h, GeodeTagText field) {
     return "";
 }
 
+const char* geode_tags_lyrics(const geode_tags* h) {
+    static_assert(GEODE_LYRICS_MAX_BYTES == geode::library::kMaxTagLyricsBytes);
+    return h ? h->tags.lyrics.c_str() : "";
+}
+
 int geode_tags_year(const geode_tags* h) { return h ? h->tags.year : 0; }
 
 int geode_tags_track(const geode_tags* h) { return h ? h->tags.track : 0; }

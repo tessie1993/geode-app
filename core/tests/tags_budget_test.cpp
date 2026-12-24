@@ -1,5 +1,6 @@
 // Host-side checks for the budget a tag read runs under (core/library/Tags.hpp, #1563): the bytes TagLib may take
-// from one file, the file's size, its pictures, and the length of a text field. TagLib itself is not built here.
+// from one file, the file's size, its pictures, the length of a text field, and which property
+// is its lyrics. TagLib itself is not built here.
 #include <cstdio>
 #include <string>
 
@@ -59,12 +60,24 @@ void text() {
     check(accented.size() == kMaxTagTextBytes - 1 && static_cast<unsigned char>(accented.back()) == 0xA9, "the cut falls between characters");
 }
 
+void lyrics() {
+    check(tagLyricsRank("LYRICS") == 0, "the plain lyrics property comes first");
+    check(tagLyricsRank("UNSYNCEDLYRICS") == 1, "then the Vorbis field's other name");
+    check(tagLyricsRank("LYRICS:ENGLISH") == 2, "then a described ID3v2 frame");
+    check(tagLyricsRank("LYRICSWRITER") == -1 && tagLyricsRank("LYRICIST") == -1 && tagLyricsRank("") == -1,
+          "who wrote the words is not the words");
+    check(tagLyricsRank("LYRICS:X") < kTagLyricsRanks, "every rank is below the count of them");
+    check(!tagLyricsAllowed(0) && tagLyricsAllowed(1) && tagLyricsAllowed(kMaxTagLyricsBytes), "lyrics up to the limit");
+    check(!tagLyricsAllowed(kMaxTagLyricsBytes + 1), "longer ones are none");
+}
+
 }  // namespace
 
 int main() {
     readBudget();
     sizes();
     text();
+    lyrics();
     if (failures == 0) std::printf("tags_budget_test: all passed\n");
     return failures == 0 ? 0 : 1;
 }

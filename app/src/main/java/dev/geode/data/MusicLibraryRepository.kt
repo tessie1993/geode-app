@@ -195,6 +195,7 @@ internal class MusicLibraryRepository(
     private val trackLibrary = TrackLibrary(application)
     private val musicPlaylists = MusicPlaylistStore(application)
     private val smartPlaylists = SmartPlaylistStore(application)
+    private val settledTitles by lazy { SettledTitles(application) }
 
     private val _library = MutableStateFlow(LibraryState())
     override val library: StateFlow<LibraryState> = _library
@@ -223,6 +224,8 @@ internal class MusicLibraryRepository(
         val displayName: String,
         val sizeBytes: Long,
         val lastPathSegment: String?,
+        /** False when the file did not open, so its missing tags say nothing. */
+        val opened: Boolean,
     )
 
     private val _deviceTracks = MutableStateFlow<List<DeviceTrack>>(emptyList())
@@ -297,17 +300,19 @@ internal class MusicLibraryRepository(
     private fun rawFor(uri: Uri): RawFile {
         // title, artist, album, genre, year, track number: as the reader gave them, null for none.
         val tags = arrayOfNulls<String>(RAW_TAGS.size)
+        var opened = false
         runCatching {
             val r = android.media.MediaMetadataRetriever()
             try {
                 r.setLocalSource(application, uri)
                 RAW_TAGS.forEachIndexed { at, key -> tags[at] = r.extractMetadata(key) }
+                opened = true
             } finally {
                 bestEffort(TAG, "r.release()") { r.release() }
             }
         }
         val openable = openableInfoFor(uri)
-        return RawFile(uri.toString(), tags, openable.first, openable.second, uri.lastPathSegment)
+        return RawFile(uri.toString(), tags, openable.first, openable.second, uri.lastPathSegment, opened)
     }
 
     private fun openableInfoFor(uri: Uri): Pair<String, Long> =
@@ -415,19 +420,24 @@ internal class MusicLibraryRepository(
             NativeTags.write(resolver, target, edit)
         }
 
+    /** Reads the files whose saved title looks like an id again, each until its file has no better one ([SettledTitles]). */
     fun refreshNumericTitles() {
         scope.launch(Dispatchers.IO) {
             // From the file, not [library]: at start-up nothing is published yet.
             val held = trackLibrary.list()
             val flags = LibraryNative.trackTitleRefresh(held.flatMap { listOf(it.title, it.artist) }.toTypedArray())
+            val numeric = held.filterIndexed { at, _ -> flags.getOrNull(at) == 1 }
             val files =
-                held
-                    .filterIndexed { at, _ -> flags.getOrNull(at) == 1 }
+                settledTitles
+                    .unsettled(numeric)
                     .mapNotNull { runCatching { rawFor(Uri.parse(it.uri)) }.getOrNull() }
                     // With neither, the "title" would be made up from the uri: no read at all.
                     .filter { !it.tags[0].isNullOrBlank() || it.displayName.isNotBlank() }
             val fresh = libraryTracksFor(files).map { TrackLibrary.Fresh(it.uri, it.title, it.artist) }
-            if (fresh.isNotEmpty()) writeTracks { it.applyFreshTitles(fresh) }
+            if (fresh.isEmpty()) return@launch
+            var after: List<LibraryTrack>? = null
+            writeTracks { library -> library.applyFreshTitles(fresh).also { after = it } }
+            after?.let { settledTitles.settle(numeric, files.filter { f -> f.opened }.map { f -> f.uri }, it) }
         }
     }
 

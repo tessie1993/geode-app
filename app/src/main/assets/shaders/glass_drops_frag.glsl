@@ -98,8 +98,10 @@ float gRounds;
 float gWave;       // where the kick's wave has got to
 vec2 gRoot[3];
 vec2 gLead[3];     // near a root the method squares: by this much
+vec3 gLead2;       // squared
 vec4 gLoose[DR_LOOSE];
 float gMany;
+float gMeets;      // how many of the loose drops, from the last, this leg of the ray comes near
 
 // what the last newton() and map() found
 float gOwner;      // whose drop
@@ -121,9 +123,12 @@ void inkSetup() {
 }
 
 vec3 ink(float t) {
-    float x = fract(t) * 12.0;
-    int i = min(int(x), 11);
-    return mix(gRamp[i], gRamp[i == 11 ? 0 : i + 1], x - float(i));
+    // Fixed reads and weights, no computed index: that is much quicker to compile.
+    vec3 x = vec3(0.0, 4.0, 8.0) - fract(t) * 12.0;
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x.x + k), 0.0), b = max(1.0 - abs(x.y + k), 0.0), c = max(1.0 - abs(x.z + k), 0.0);
+    a.x += max(-x.z - 3.0, 0.0);
+    return mat4x3(gRamp[0], gRamp[1], gRamp[2], gRamp[3]) * a + mat4x3(gRamp[4], gRamp[5], gRamp[6], gRamp[7]) * b + mat4x3(gRamp[8], gRamp[9], gRamp[10], gRamp[11]) * c;
 }
 
 vec2 mul(vec2 a, vec2 b) {
@@ -141,10 +146,10 @@ vec2 over(vec2 a, vec2 b) {
  * its neighbour on the way, and at the end the picture is the first one again.
  */
 float newton(vec2 z, float off) {
-    float slope = 1.0;
+    float slope2 = 1.0;     // squared, as all lengths are until the ring is found
     float near = 0.0;
     float big = DR_RING * exp2(gFlow);
-    float stop = exp(-big);
+    float stop = exp(-big), stop2 = stop * stop;
     float size = 0.25 * length(z);
     gLate = gRounds;
     gDeep = 0.0;
@@ -157,9 +162,10 @@ float newton(vec2 z, float off) {
         float bb = dot(b, b);
         float cc = dot(c, c);
         int k = aa < bb ? (aa < cc ? 0 : 2) : (bb < cc ? 1 : 2);
-        vec2 w = mul(gLead[k], k == 0 ? a : k == 1 ? b : c);
-        float r = max(length(w), 1e-6);
-        if (r < stop) {
+        float r2 = k == 0 ? aa * gLead2.x : k == 1 ? bb * gLead2.y : cc * gLead2.z;
+        if (r2 < stop2) {
+            vec2 w = mul(gLead[k], k == 0 ? a : k == 1 ? b : c);
+            float r = max(sqrt(r2), 1e-6), slope = sqrt(slope2);
             // On the ring: how far along, how far round, in units of its own drops.
             float lens = 1.0 / max(length(gLead[k]) * slope, 1e-9);
             float unit = r * lens;
@@ -198,15 +204,15 @@ float newton(vec2 z, float off) {
             return d * min(gBelly, 1.0);
         }
         if (float(i) >= gRounds) break;
-        near = r < 0.85 ? near + 1.0 : 0.0;
+        near = r2 < 0.7225 ? near + 1.0 : 0.0;
         // One round: z - p / p', and its slope p p'' / p'^2.
         vec2 ab = mul(a, b);
         vec2 p = mul(ab, c);
         vec2 p1 = ab + mul(c, a + b);
         vec2 p2 = 2.0 * (a + b + c);
-        vec2 q = over(p, p1);
-        slope = clamp(slope * length(over(mul(q, p2), p1)), 1e-9, 1e12);
-        z -= q;
+        float down = 1.0 / max(dot(p1, p1), 1e-12);
+        z -= vec2(dot(p, p1), p.y * p1.x - p.x * p1.y) * down;
+        slope2 = clamp(slope2 * dot(p, p) * dot(p2, p2) * down * down, 1e-18, 1e24);
     }
     gThick = 0.0;
     return size + abs(off);
@@ -223,9 +229,13 @@ float map(vec3 p) {
     float sh = 0.0;
     for (int i = min(int(uLife), 0); i < 4; i++) {
         // The foot of the way from p down to the film.
-        ch = cosh(v);
-        sh = sinh(v);
-        if (i < 3) v += ((rr / gWaist - ch) * sh + v0 - v) / (ch * ch);
+        float ex = 0.5 * exp(v), en = 0.25 / ex;
+        ch = ex + en;
+        sh = ex - en;
+        if (i == 3) break;
+        float move = ((rr / gWaist - ch) * sh + v0 - v) / (ch * ch);
+        if (abs(move) < 2e-4) break;
+        v += move;
     }
     float off = (rr - gWaist * ch) / ch - (p.y - gWaist * v) * sh / ch;
     float unit = gWaist * ch;
@@ -263,7 +273,7 @@ float map(vec3 p) {
     d = min(d, max(half_, 0.0) + 0.05);
     // Loose drops run into the net, and out of it.
     for (int j = min(int(uLife), 0); j < DR_LOOSE; j++) {
-        if (float(j) >= gMany) break;
+        if (float(j) >= gMeets) break;
         vec4 b = gLoose[j];
         float e = length(p - b.xyz) - b.w;
         float soft = clamp(0.7 * b.w, 0.001, 0.10);
@@ -349,6 +359,7 @@ void main() {
         vec2 b = gRoot[j == 2 ? 0 : j + 1];
         vec2 c = gRoot[j == 0 ? 2 : j - 1];
         gLead[j] = over(2.0 * a - b - c, mul(a - b, a - c));
+        gLead2[j] = dot(gLead[j], gLead[j]);
     }
 
     // ---- the net
@@ -421,8 +432,21 @@ void main() {
     vec3 at = ro;
     vec4 kept = vec4(0.0);
     float along = 0.0;
+    bool turned = true;
     for (int i = min(int(uLife), 0); i < DR_STEPS; i++) {
-        if (t + gone > end || hits > 4 || float(i) > uSteps) break;
+        if (turned) {
+            // Which loose drops can this leg of the ray come near at all?
+            turned = false;
+            gMeets = 0.0;
+            for (int j = 0; j < DR_LOOSE; j++) {
+                if (float(j) >= gMany) break;
+                vec3 q = gLoose[j].xyz - ro;
+                q -= rd * max(dot(q, rd), 0.0);
+                float room = gLoose[j].w + min(0.7 * gLoose[j].w, 0.10) + 0.02;
+                if (dot(q, q) < room * room) gMeets = float(j + 1);
+            }
+        }
+        if (t + gone > end || hits > 2 || float(i) > uSteps) break;
         vec3 e = tap < 0 ? vec3(0.0) : tap == 0 ? vec3(1.0, -1.0, -1.0) : tap == 1 ? vec3(-1.0, -1.0, 1.0) : tap == 2 ? vec3(-1.0, 1.0, -1.0) : vec3(1.0);
         gPx = px * (t + gone);
         float eps = 0.0010 + 0.7 * gPx;
@@ -501,13 +525,15 @@ void main() {
         vec3 stain = mix(vec3(1.0), clamp(dye * 1.6 + 0.04, 0.0, 1.0), clamp(k3 * (0.6 + 0.8 * k3) * (0.65 + 3.2 * deep), 0.0, 0.96) * (1.0 - 0.65 * looms));
         thru *= stain * (1.0 - fr) * 0.94;
         vec3 bent = normalize(rd - n * (0.18 + 0.55 * nd * edge * 2.0));
+        if (max(thru.r, max(thru.g, thru.b)) < 0.06) { thru = vec3(0.0); break; }
         gone += t;
         ro = at;
         rd = bent;
         t = max(1.4 * kept.z * nd, 2.5 * eps);
         inside = true;
+        turned = true;
     }
-    col += thru * neon(rd);
+    if (thru.r + thru.g + thru.b > 0.0) col += thru * neon(rd);
 
     col *= 0.86 + 0.14 * (1.0 - smoothstep(0.5, 2.1, length(uv)));
     col = col * (1.45 + 0.12 * col) / (1.0 + 0.46 * col);

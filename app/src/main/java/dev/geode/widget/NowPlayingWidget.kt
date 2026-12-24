@@ -1,5 +1,6 @@
 package dev.geode.widget
 
+import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -115,6 +116,15 @@ class NowPlayingWidget : GlanceAppWidget() {
 
 class NowPlayingWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = NowPlayingWidget()
+
+    override fun onUpdate(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetIds: IntArray,
+    ) {
+        super.onUpdate(context, appWidgetManager, appWidgetIds)
+        WidgetPublisher.widgetPlaced()
+    }
 }
 
 /** One frame of the widget: the state with its pictures decoded, and whether a session takes style steps. */

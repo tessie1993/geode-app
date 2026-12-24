@@ -111,13 +111,13 @@ bool readObject(const json::Value& doc, SceneParams& out, std::string& customPal
 }  // namespace
 
 bool readParamsJson(std::string_view text, SceneParams& out, std::string& customPaletteId, std::string& customPalette2Id) {
-    const std::optional<json::Value> doc = json::parse(std::string(text));
+    const std::optional<json::Value> doc = json::parse(std::string(text), kLookLimits);
     return doc && readObject(*doc, out, customPaletteId, customPalette2Id);
 }
 
 bool readParamsJson(std::string_view document, std::string_view path, std::string_view fallback, SceneParams& out,
                     std::string& customPaletteId, std::string& customPalette2Id) {
-    if (const std::optional<json::Value> doc = json::parseStandard(std::string(document))) {
+    if (const std::optional<json::Value> doc = json::parseStandard(std::string(document), kLookLimits)) {
         const json::Value* at = &*doc;
         for (size_t from = 0; at && !path.empty() && from <= path.size();) {
             const size_t end = std::min(path.find('\n', from), path.size());

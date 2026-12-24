@@ -23,6 +23,7 @@ struct LibraryTrack {
     std::string comment;
     std::string fileName;
     long long sizeBytes = 0;
+    bool userEdited = false;  // saved by hand: a re-read of the file never replaces it
 };
 
 // What a metadata reader answered for one file; nullopt is a tag the reader returned null for (or a reader that

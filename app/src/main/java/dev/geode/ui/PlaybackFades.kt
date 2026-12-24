@@ -51,8 +51,10 @@ internal class PlaybackFades(
         self =
             scope.launch {
                 delay(durationMs + PlaybackEngine.sinkLagMs())
+                // Not [then] alone: skips asked for during the fade were added to [pending].
+                val due = pending
                 pending = null
-                then()
+                due?.invoke()
                 // `then()` (skipFaded's fade-in) may have started a new fadeJob; only clear our own.
                 if (fadeJob === self) fadeJob = null
             }
@@ -85,6 +87,15 @@ internal class PlaybackFades(
     }
 
     fun skipFaded(action: () -> Unit) {
+        val earlier = pending
+        if (earlier != null) {
+            // The fade-out on its way takes this one too: starting another would drop the first.
+            pending = {
+                earlier()
+                action()
+            }
+            return
+        }
         if (host.fadeMs <= 0 || !host.player.isPlaying) {
             action()
             return

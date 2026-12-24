@@ -498,6 +498,20 @@ void freshTitles() {
     check(titleRefreshUris("bad").empty(), "no candidates in a corrupt file");
 }
 
+// A title saved by hand survives the re-read of the file's tags, and the mark survives the file.
+void userEditsKept() {
+    TrackInfo info;
+    info.title = "1999";
+    const LibraryEdit saved = saveTrackInfo(doc({track("a", "Old"), track("b", "2112")}), "a", info);
+    const std::vector<LibraryTrack> read = readLibrary(saved.json).tracks;
+    check(read.size() == 2 && read[0].uri == "a" && read[0].userEdited && !read[1].userEdited,
+          "only the edited track is marked, and the mark is read back");
+    eq(titleRefreshUris(saved.json), V({"b"}), "an edited title is not a candidate");
+    const LibraryEdit fresh = applyFreshTitles(saved.json, {{"a", "Tag title", "Tag artist"}});
+    check(!fresh.changed, "an edited track is never replaced");
+    eq(titles(fresh), V({"1999", "2112"}), "the edit stays");
+}
+
 }  // namespace
 
 void treeRemoval() {
@@ -559,6 +573,7 @@ int main() {
     merging();
     infoEdits();
     freshTitles();
+    userEditsKept();
     treeRemoval();
     if (failures == 0) std::printf("library_tracks_test: all passed\n");
     return failures == 0 ? 0 : 1;

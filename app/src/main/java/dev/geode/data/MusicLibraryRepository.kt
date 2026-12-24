@@ -417,12 +417,15 @@ internal class MusicLibraryRepository(
 
     fun refreshNumericTitles() {
         scope.launch(Dispatchers.IO) {
-            val held = _library.value.tracks
+            // From the file, not [library]: at start-up nothing is published yet.
+            val held = trackLibrary.list()
             val flags = LibraryNative.trackTitleRefresh(held.flatMap { listOf(it.title, it.artist) }.toTypedArray())
             val files =
                 held
                     .filterIndexed { at, _ -> flags.getOrNull(at) == 1 }
                     .mapNotNull { runCatching { rawFor(Uri.parse(it.uri)) }.getOrNull() }
+                    // With neither, the "title" would be made up from the uri: no read at all.
+                    .filter { !it.tags[0].isNullOrBlank() || it.displayName.isNotBlank() }
             val fresh = libraryTracksFor(files).map { TrackLibrary.Fresh(it.uri, it.title, it.artist) }
             if (fresh.isNotEmpty()) writeTracks { it.applyFreshTitles(fresh) }
         }
@@ -480,16 +483,15 @@ internal class MusicLibraryRepository(
 
     override fun removeMediaRoot(uriStr: String) {
         _mediaRoots.update { it - uriStr }
-        // Gives back the grant importFolder kept; one never released is a permission leak.
-        runCatching {
-            application.contentResolver.releasePersistableUriPermission(
-                Uri.parse(uriStr),
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
-            )
-        }
         libraryPrefs.edit().putStringSet(KEY_ROOTS, _mediaRoots.value).apply()
-        // The folder's tracks are document uris built from its tree; without the grant they are dead rows.
-        scope.launch(Dispatchers.IO) { writeTracks { it.removeUnderTree(uriStr) } }
+        scope.launch(Dispatchers.IO) {
+            // The folder's tracks are document uris built from its tree; without the grant they are dead rows.
+            writeTracks { it.removeUnderTree(uriStr) }
+            // Gives back the grant importFolder took, unless the preset or Record folder is this one too.
+            if (uriStr !in keptFolders(application)) {
+                application.contentResolver.releaseGrant(Uri.parse(uriStr), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
     }
 
     override fun rescanMediaRoots() {

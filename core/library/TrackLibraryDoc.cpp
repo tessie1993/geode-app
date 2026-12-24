@@ -47,6 +47,7 @@ std::optional<LibraryTrack> fromJson(const json::Value& o) {
     t.comment = str("comment", "");
     t.fileName = str("fileName", "");
     t.sizeBytes = wide("sizeBytes");
+    t.userEdited = jsonread::optBool(o, "userEdited", false);  // absent in older files
     return t;
 }
 
@@ -79,6 +80,8 @@ std::string toJson(const LibraryTrack& t) {
     field(out, "comment", t.comment);
     field(out, "fileName", t.fileName);
     field(out, "sizeBytes", t.sizeBytes, true);
+    // Only when set, so a library nobody edited is written as before.
+    if (t.userEdited) out += ",\"userEdited\":true";
     out += '}';
     return out;
 }
@@ -240,7 +243,11 @@ LibraryEdit addTracks(std::string_view libraryText, std::string_view addedText) 
 
 LibraryEdit saveTrackInfo(std::string_view libraryText, const std::string& uri, const TrackInfo& info) {
     LibraryRead cur = readLibrary(libraryText);
-    return finish(upsertInfo(cur.tracks, uri, info), true, cur.corrupt);
+    std::vector<LibraryTrack> tracks = upsertInfo(cur.tracks, uri, info);
+    for (auto& t : tracks) {
+        if (t.uri == uri) t.userEdited = true;
+    }
+    return finish(std::move(tracks), true, cur.corrupt);
 }
 
 LibraryEdit saveTitleArtist(std::string_view libraryText, const std::string& uri, const std::string& title,
@@ -253,7 +260,7 @@ LibraryEdit saveTitleArtist(std::string_view libraryText, const std::string& uri
 std::vector<std::string> titleRefreshUris(std::string_view libraryText) {
     std::vector<std::string> out;
     for (const auto& t : readLibrary(libraryText).tracks) {
-        if (needsTitleRefresh(t.title, t.artist)) out.push_back(t.uri);
+        if (!t.userEdited && needsTitleRefresh(t.title, t.artist)) out.push_back(t.uri);
     }
     return out;
 }
@@ -263,7 +270,7 @@ LibraryEdit applyFreshTitles(std::string_view libraryText, const std::vector<Fre
     bool changed = false;
     for (const auto& f : fresh) {
         const LibraryTrack* held = firstWithUri(cur.tracks, f.uri);
-        if (!held || (held->title == f.title && held->artist == f.artist)) continue;
+        if (!held || held->userEdited || (held->title == f.title && held->artist == f.artist)) continue;
         changed = titleArtist(cur.tracks, f.uri, f.title, f.artist) || changed;
     }
     return finish(std::move(cur.tracks), changed, cur.corrupt);

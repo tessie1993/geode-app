@@ -1,11 +1,13 @@
 package dev.geode.playback
 
+import androidx.media3.exoplayer.source.ShuffleOrder
 import dev.geode.model.DeviceTrack
 import dev.geode.model.LibraryTrack
 import dev.geode.model.QueueTrack
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
+import kotlin.random.Random
 
 /**
  * The queue a tap builds: which list the tapped track plays from, and which slice of a long list
@@ -126,5 +128,40 @@ class PlaybackQueueTest {
     fun resolvedTitlesPatchOneSpanCoveringEveryCopy() {
         assertEquals(1..4, QueueOps.patchSpan(listOf("x", "a", "y", "b", "a", "z"), setOf("a", "b")))
         assertEquals(null, QueueOps.patchSpan(listOf("x", "y"), setOf("a")))
+    }
+
+    private fun turns(shuffle: ShuffleOrder): List<Int> =
+        generateSequence(shuffle.firstIndex) { i -> shuffle.getNextIndex(i).takeIf { it >= 0 } }
+            .takeWhile { it >= 0 }
+            .toList()
+
+    @Test
+    fun aShuffledListStartsAtTheTappedSong() {
+        repeat(20) { seed ->
+            val set = QueueShuffleOrder(IntArray(0), Random(seed)).cloneAndSet(8, 5)
+            assertEquals(5, set.firstIndex)
+            assertEquals((0 until 8).toList(), turns(set).sorted())
+        }
+    }
+
+    @Test
+    fun aSongAddedToAShuffleFollowsItsNeighbourOrGoesLast() {
+        val order = QueueShuffleOrder(intArrayOf(2, 0, 1))
+        assertEquals(listOf(3, 0, 1, 2), turns(order.cloneAndInsert(1, 1)))
+        assertEquals(listOf(2, 0, 1, 3), turns(order.cloneAndInsert(3, 1)))
+    }
+
+    @Test
+    fun movingSongsInTheListKeepsEveryTurn() {
+        // a b c d played c a d b; a moved behind c makes the list b c a d.
+        val moved = QueueShuffleOrder(intArrayOf(2, 0, 3, 1)).cloneAndMove(0, 1, 2)
+        assertEquals(listOf(1, 2, 3, 0), turns(moved))
+        assertEquals(listOf(1, 0, 2), turns(QueueShuffleOrder(intArrayOf(2, 0, 3, 1)).cloneAndRemove(1, 2)))
+    }
+
+    @Test
+    fun playNextAndADraggedRowReorderOnlyTheTurns() {
+        assertEquals(listOf(2, 0, 3, 1), QueueOps.playedNext(listOf(2, 0, 1, 3), current = 0, added = 3).toList())
+        assertEquals(listOf(0, 1, 2), QueueOps.rowMoved(listOf(2, 0, 1), from = 0, to = 2).toList())
     }
 }

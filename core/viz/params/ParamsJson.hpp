@@ -2,6 +2,7 @@
 #include <string>
 #include <string_view>
 
+#include "util/Json.hpp"
 #include "viz/params/Params.hpp"
 
 namespace geode::viz {
@@ -13,6 +14,10 @@ namespace geode::viz {
 // order, compact. A non-finite float or int, which org.json refused to write, is written as its row's default.
 inline constexpr const char* kCustomPaletteIdKey = "customPaletteId";
 inline constexpr const char* kCustomPalette2IdKey = "customPalette2Id";
+
+// A preset, link or template comes from anyone, and a value takes far more memory than the text that spells it.
+// The app's own are a few hundred values.
+inline constexpr json::Limits kLookLimits{.maxValues = 100'000};
 
 // `wire` is the geode_viz_set_params frame (kFieldCount floats); a retired slot is not written.
 std::string writeParamsJson(const float* wire, std::string_view customPaletteId, std::string_view customPalette2Id);

@@ -50,6 +50,18 @@ class PlaybackFadesReleaseTest {
     }
 
     @Test
+    fun `a second skip during the fade-out does not replace the first`() {
+        val scope = CoroutineScope(Job() + StandardTestDispatcher())
+        val fades = PlaybackFades(scope, host)
+
+        fades.skipFaded { calls += "first" }
+        fades.skipFaded { calls += "second" }
+        fades.release()
+        scope.cancel()
+        assertEquals(listOf("ramp(false,200)", "first", "ramp(true,200)", "second"), calls)
+    }
+
+    @Test
     fun `release with nothing pending does nothing`() {
         val scope = CoroutineScope(Job() + StandardTestDispatcher())
         PlaybackFades(scope, host).release()

@@ -439,7 +439,7 @@ TemplateRead readTemplate(std::string_view text) {
         body.resize(lead);
         i = lead;
     }
-    const std::optional<Value> root = json::parseLeading(body);
+    const std::optional<Value> root = json::parseLeading(body, kLookLimits);
     if (!root || root->kind() != Value::Kind::Object) {
         out.why = "this is not JSON";
         return out;

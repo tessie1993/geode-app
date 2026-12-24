@@ -429,6 +429,8 @@ speaker_sync_test | stub | core/tests/speaker_sync_test.cpp core/audio/ingest/Pc
     core/sound/interp/PlayoutClock.cpp |
 # The encoder fallback ladder (#607): the rungs, the 30 fps floor, the 2/3 bit rate, an unknown ceiling.
 encoder_ladder_test | stub | core/tests/encoder_ladder_test.cpp core/api/geode_output_api.cpp |
+# The GPU priority a file render's context asks for, and when it asks for none (core/output/EncoderPriority).
+encoder_priority_test | core | core/tests/encoder_priority_test.cpp |
 # glTF import (#474): #455's limits on fixture .glb files built by the test, the 4x decimation
 # with before/after counts, refusals, and the low-detail copy; and the textures (PNG, JPEG,
 # KTX2 built in the test): role caps, mips, ASTC/ETC2 blocks decoded back, the memory budget

@@ -1,7 +1,8 @@
 name: Play upload
 
 # Sends a bundle that "Play release bundle" (release.yml) already signed to Play's INTERNAL testing
-# track, or only looks at what Play has. Run by hand on main. No other track is possible here.
+# track, or only looks at what Play has. No other track is possible here. release.yml calls it with the
+# bundle it just signed; by hand, on main, it takes the bundle of an earlier run.
 #
 # It signs in with PLAY_SERVICE_ACCOUNT_JSON, a secret in the play-release environment: the JSON key of a
 # Google service account invited in Play Console › Users and permissions, for this app only, to view
@@ -17,7 +18,7 @@ on:
         options: [check, upload]
         default: check
       release_run:
-        description: "For upload: the run id of the green Play release bundle run"
+        description: "For upload: the run id of the Play release bundle run that signed it"
         type: string
         default: ""
       rollout:
@@ -25,6 +26,26 @@ on:
         type: choice
         options: [draft, completed]
         default: draft
+
+  workflow_call:
+    inputs:
+      action:
+        type: string
+        required: true
+      signed_artifact:
+        description: "The artifact of the calling run that holds the signed bundle"
+        type: string
+        required: true
+      rollout:
+        type: string
+        required: true
+      skip_without_key:
+        description: "Without PLAY_SERVICE_ACCOUNT_JSON: end with a notice, not an error"
+        type: boolean
+        default: false
+    secrets:
+      PLAY_SERVICE_ACCOUNT_JSON:
+        required: false
 
 permissions: {}
 
@@ -35,7 +56,7 @@ concurrency:
 jobs:
   play:
     name: Play internal testing
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || (inputs.signed_artifact != '' && github.ref == 'refs/heads/release')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: play-release
@@ -45,25 +66,28 @@ jobs:
       PACKAGE: com.beatrealms3d.app
     steps:
       - name: The run made a signed bundle from main
-        if: inputs.action == 'upload'
+        if: inputs.action == 'upload' && !inputs.signed_artifact
         env:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ inputs.release_run }}
         run: |
           set -euo pipefail
           [[ "$RUN" =~ ^[0-9]+$ ]] || { echo "::error::release_run must be a run id."; exit 1; }
-          found=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq '[.path, .head_branch, .conclusion, .head_repository.full_name] | join(" ")')
-          [ "$found" = ".github/workflows/release.yml main success $GITHUB_REPOSITORY" ] \
-            || { echo "::error::Run $RUN is not a green Play release bundle run on main: $found"; exit 1; }
+          found=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq '[.path, .head_branch, .head_repository.full_name] | join(" ")')
+          [ "$found" = ".github/workflows/release.yml main $GITHUB_REPOSITORY" ] \
+            || { echo "::error::Run $RUN is not a Play release bundle run on main: $found"; exit 1; }
+          # The sign job, not the run: a run whose upload to Play failed still holds a good bundle.
+          signed=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/jobs?per_page=100" --jq '[.jobs[] | select(.name == "Sign release AAB") | .conclusion] | join(" ")')
+          [ "$signed" = success ] || { echo "::error::Run $RUN signed no bundle (sign job: ${signed:-none})."; exit 1; }
 
       - name: Fetch the signed bundle
         if: inputs.action == 'upload'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: beatrealms-3d-release-*
+          pattern: ${{ inputs.signed_artifact || 'beatrealms-3d-release-*' }}
           merge-multiple: true
           path: dist
-          run-id: ${{ inputs.release_run }}
+          run-id: ${{ inputs.release_run || github.run_id }}
           github-token: ${{ github.token }}
 
       - name: Talk to Play
@@ -71,8 +95,14 @@ jobs:
           ACTION: ${{ inputs.action }}
           ROLLOUT: ${{ inputs.rollout }}
           SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          SKIP_WITHOUT_KEY: ${{ inputs.skip_without_key }}
         run: |
           set -euo pipefail
+          if [ -z "$SERVICE_ACCOUNT_JSON" ] && [ "$SKIP_WITHOUT_KEY" = true ]; then
+            echo "::notice::Signed, but not sent to Play: PLAY_SERVICE_ACCOUNT_JSON is not set yet in the play-release environment."
+            echo "- Not sent to Play: PLAY_SERVICE_ACCOUNT_JSON is not set yet." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           [ -n "$SERVICE_ACCOUNT_JSON" ] || { echo "::error::PLAY_SERVICE_ACCOUNT_JSON is not set in the play-release environment."; exit 1; }
           # Never shows any of the value: it may be a key pasted with a mistake.
           jq -e '.type == "service_account" and (.client_email | type) == "string" and (.private_key | type) == "string"' \

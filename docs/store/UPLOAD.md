@@ -80,14 +80,20 @@ exist as repository secrets, delete them there once the environment has them.)
       The run's summary shows the upload certificate's SHA-256; it must be the one Play Console
       shows under Test and release › App integrity › Upload key certificate.
 
-- [ ] Optional: let GitHub send the bundle to Play's internal testing. Once: in Google Cloud turn on the
-      **Google Play Android Developer API** and create a service account without roles and a JSON key for it; in
-      Play Console › Users and permissions invite its email for this app only, with **View app
-      information** and **Release apps to testing tracks**; save the key file's text as the secret `PLAY_SERVICE_ACCOUNT_JSON` in the
-      `play-release` environment and delete the file. After that, Actions › **Play upload**: `check` lists what
-      Play has, `upload` sends the bundle of a green release run (`release_run` = its run id). The app's
-      very first bundle has to go in by hand (step 5; [Google's rule](https://developers.google.com/android-publisher/edits)).
-      Not yet run against Play.
+- [ ] Let GitHub send every merge to Play's internal testing. Once: in Google Cloud turn on the **Google Play
+      Android Developer API** and create a service account without roles and a JSON key for it; in Play Console ›
+      Users and permissions invite its email for this app only, with **View app information** and **Release apps
+      to testing tracks**; save the key file's text as the secret `PLAY_SERVICE_ACCOUNT_JSON` in the
+      `play-release` environment and delete the file. The app's very first bundle has to go in by hand (step 5;
+      [Google's rule](https://developers.google.com/android-publisher/edits)).
+
+      From then on, a merge to `main` whose checks pass is built, signed and rolled out to the internal testers,
+      about an hour and a quarter later. Merges close together end in one build of the newest `main`. Until the
+      app's first release is live, Play takes only a draft, which you roll out in Play Console. Closed testing
+      and production are never touched: promote a release there yourself.
+
+      Actions › **Play upload** does one step by hand: `check` lists what Play has, `upload` sends the bundle of
+      an earlier release run (`release_run` = its run id). Not yet run against Play.
 
 ## 5. Internal testing (first upload)
 

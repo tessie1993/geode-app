@@ -428,6 +428,8 @@ bool reaches(std::string_view key, const std::string& styleId) {
     // inside picks what forms at the centre of Liquid's zoom, which a style that flies the camera itself never draws.
     // Hidden there; what the user set still holds for the next flat style.
     if ((key == "Travel zoom" || key == "Born inside") && catalogue::fliesCamera(styleId)) return false;
+    // Two styles draw their own shape and leave out one control the rest of their family reads.
+    if ((key == "Turbulence" && styleId == "loom_rope") || (key == "Morph" && styleId == "shard_spires")) return false;
     if (const auto* h = heldNamed(key); h && h->scope) return catalogue::shows(*h->scope, styleId);
     return catalogue::shows(catalogue::scopeOf(std::string(key)), styleId);
 }

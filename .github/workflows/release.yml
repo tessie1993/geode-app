@@ -35,11 +35,10 @@ name: Play release bundle
 #                      the app checks purchase signatures with it. Not needed while the
 #                      key below is right: a variable, when set, wins over it.
 #
-# Version: every run reserves a new release number N (tag apk-v<base>.N, the sequence
-# merge-release.yml numbers its pre-releases from) and records the bundle's versionCode as a
-# play-vc-<code> tag. N is never the commit's pre-release number: those are handed out in the order
-# checks finish, not commit order, and restart at 1 with a new geode.versionBase, and Play refuses a
-# versionCode at or below one it has seen. A failed run's number is not handed back.
+# Version: every run reserves a new release number N (tag apk-v<base>.N, the monotonic sequence
+# shared with earlier pre-release tags) and records the bundle's versionCode as a play-vc-<code>
+# tag. A fresh N is always taken because Play refuses a versionCode at or below one it has seen,
+# and N restarts at 1 with a new geode.versionBase. A failed run's number is not handed back.
 
 on:
   workflow_dispatch:

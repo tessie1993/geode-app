@@ -337,6 +337,26 @@ void theShaderAgrees() {
               has("const int kGlowLift = " + std::to_string(composite::kGlowLift) + ";"),
           "the shader's finishing flags");
     check(has("uniform vec4 uPostScreen[" + std::to_string(composite::kScreenRows) + "];"), "the shader's uPostScreen rows");
+    // A frame with no stage takes one fetch and leaves; geometry left out returns the uv. Both hold only while the
+    // fold is the flag they ignore and the geometry mask names every stage geo() runs.
+    check(has("const int kCameraFold = " + std::to_string(composite::kCameraFold) + ";") &&
+              has("if ((fx & ~kCameraFold) == 0 && uFxFrame == 0) return texture(tex, uv).rgb;"),
+          "a frame with no stage leaves postFx at once");
+    const size_t g = glsl.find("vec2 geo(");
+    const std::string geo = g == std::string::npos ? "" : glsl.substr(g, glsl.find("\n}\n", g) - g);
+    const size_t m = glsl.find("const int kGeometry = ");
+    const std::string mask = m == std::string::npos ? "" : glsl.substr(m, glsl.find(';', m) - m) + " ";
+    check(geo.find("if ((fx & kGeometry) == 0) return uv;") != std::string::npos, "no geometry leaves geo at once");
+    int stages = 0;
+    for (size_t at = geo.find("on(fx, k"); at != std::string::npos; at = geo.find("on(fx, k", at + 1)) {
+        const size_t name = at + 7;
+        const std::string stage = geo.substr(name, geo.find(')', name) - name);
+        // The fold alone is the identity, and the twist's bend runs only inside the twist.
+        if (stage == "kCameraFold" || stage == "kTwistBend") continue;
+        ++stages;
+        check(mask.find(" " + stage + " ") != std::string::npos, "kGeometry names every stage geo() runs");
+    }
+    check(stages == 11, "geo()'s eleven stages were read");
     check(has("if (on(uFxFrame, kEdgeGlow))") && has("if (on(uFxFrame, kHalftone))"), "each stage behind its flag");
     // The dot grid is the screen's: built from gl_FragCoord, never from a texture's sample uv (which a Slide, a Zoom,
     // a Melt or a gl-transition moves per texture).

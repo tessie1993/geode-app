@@ -56,10 +56,13 @@ vec2 gJolt;
 vec3 gRamp[12];
 
 vec3 ink(float t) {
-    float x = fract(t) * 12.0;
-    int i = int(x);
-    float f = x - float(i);
-    return mix(gRamp[i % 12], gRamp[(i + 1) % 12], f * f * (3.0 - 2.0 * f));
+    // Fixed reads and weights, no computed index: that is much quicker to compile.
+    vec3 x = vec3(0.0, 4.0, 8.0) - fract(t) * 12.0;
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x.x + k), 0.0), b = max(1.0 - abs(x.y + k), 0.0), c = max(1.0 - abs(x.z + k), 0.0);
+    a.x += max(-x.z - 3.0, 0.0);
+    a *= a * (3.0 - 2.0 * a), b *= b * (3.0 - 2.0 * b), c *= c * (3.0 - 2.0 * c);
+    return mat4x3(gRamp[0], gRamp[1], gRamp[2], gRamp[3]) * a + mat4x3(gRamp[4], gRamp[5], gRamp[6], gRamp[7]) * b + mat4x3(gRamp[8], gRamp[9], gRamp[10], gRamp[11]) * c;
 }
 
 float swing(float band) {

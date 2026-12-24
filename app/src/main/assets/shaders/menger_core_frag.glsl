@@ -85,9 +85,12 @@ float gSheet;           // which sheet, and how deep in it
 float gDeep;
 
 vec3 mcInk(float t) {
-    t = fract(t) * 12.0;
-    int i = int(t);
-    return mix(gInk[i % 12], gInk[(i + 1) % 12], t - float(i));
+    // Fixed reads and weights, no computed index: that is much quicker to compile.
+    vec3 x = vec3(0.0, 4.0, 8.0) - fract(t) * 12.0;
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x.x + k), 0.0), b = max(1.0 - abs(x.y + k), 0.0), c = max(1.0 - abs(x.z + k), 0.0);
+    a.x += max(-x.z - 3.0, 0.0);
+    return mat4x3(gInk[0], gInk[1], gInk[2], gInk[3]) * a + mat4x3(gInk[4], gInk[5], gInk[6], gInk[7]) * b + mat4x3(gInk[8], gInk[9], gInk[10], gInk[11]) * c;
 }
 
 /** The sponge: how far to its stone (below 0 inside it). */

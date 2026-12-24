@@ -446,11 +446,14 @@ void ShaderScene::specializeWorld() {
     if (stockProgram_ != 0) dropWorldVariant();
     // An edit on its way replaces what a variant would be made of, and a frame compiles for one of them only.
     if (edit_) return;
+    // Only the world the seed opens with is cached: it comes back at every visit. The mixes after it rarely repeat,
+    // so each would store one more binary, and hours of them evict the other styles' programs from the cache.
+    ProgramBinaryCache* const cache = world_->retargets() == 0 ? cache_ : nullptr;
     std::string error;
     GLuint built = 0;
     if (host_.offscreen && host_.offscreen()) {
         // An export renders the same frames whatever the compile takes: built here, before the frame draws.
-        built = program::build(vertexSrc_, world::withParts(stockFragment_, want), cache_, &error);
+        built = program::build(vertexSrc_, world::withParts(stockFragment_, want), cache, &error);
     } else {
         // Live, the compile is the stager's: in the driver's background where it can (or a cached binary), polled
         // a frame at a time, never a link the frame waits for while another program can draw.
@@ -460,7 +463,7 @@ void ShaderScene::specializeWorld() {
             worldAsked_ = want;
         }
         const LiveBuild::Turn turn = worldBuild_.turn(
-            now, [&] { built = program::build(vertexSrc_, world::withParts(stockFragment_, want), cache_, &error); },
+            now, [&] { built = program::build(vertexSrc_, world::withParts(stockFragment_, want), cache, &error); },
             [&] {
                 glDeleteProgram(built);
                 built = 0;

@@ -79,6 +79,13 @@ internal class PresetShaders(
 ) {
     private val styles = mutableSetOf<String>()
 
+    /** Puts a preset load's shader in the table, or clears its style's: whatever draws the style next has it, screen or none. */
+    fun put(apply: VizApply) {
+        val sceneId = apply.sceneId ?: return
+        set(sceneId, apply.customShader.orEmpty())
+        note(apply)
+    }
+
     fun note(apply: VizApply) {
         val sceneId = apply.sceneId ?: return
         if (apply.customShader.isNullOrEmpty()) styles -= sceneId else styles += sceneId
@@ -118,9 +125,6 @@ internal class VisualSettingsController(
     }
 
     private val state get() = vizStateStore.state
-
-    private val _vizApply = MutableSharedFlow<VizApply>(extraBufferCapacity = 8)
-    val vizApply: SharedFlow<VizApply> = _vizApply
 
     private val _morphFade = MutableSharedFlow<Float>(extraBufferCapacity = 4)
     val morphFade: SharedFlow<Float> = _morphFade
@@ -230,6 +234,11 @@ internal class VisualSettingsController(
         // A preset is a choice: it ends any style preview rather than being saved under it.
         vizStateStore.committedSceneId = null
         val before = state.value
+        // The glide and the shader go out before the look they belong to: the engine then glides from its first frame,
+        // and builds its style once, with the shader already in place.
+        emitPresetMorph()
+        if (!advanced) shaders.revoke()
+        shaders.put(shaderApplyFor(preset, advanced))
         state.update {
             val (attack, decay) = reactivityToApply(preset, it.attack to it.decay, advanced)
             it.copy(
@@ -242,11 +251,6 @@ internal class VisualSettingsController(
         val changed = state.value.params != before.params
         if (changed) history.record(before.params, before.sceneId, discrete = true)
         vizStateStore.persist()
-        emitPresetMorph()
-        if (!advanced) shaders.revoke()
-        val apply = shaderApplyFor(preset, advanced)
-        shaders.note(apply)
-        _vizApply.tryEmit(apply)
         return changed
     }
 

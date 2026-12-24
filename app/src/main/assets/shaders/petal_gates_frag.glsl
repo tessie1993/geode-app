@@ -85,9 +85,12 @@ vec2 gCoil;
 vec4 gLeaf;       // the petal under the point: across, along, row, which one
 
 vec3 gaInk(float t, int ring) {
-    t = fract(t) * 6.0;
-    int i = int(t);
-    return mix(gInk[ring + i % 6], gInk[ring + (i + 1) % 6], t - float(i));
+    // Fixed reads and weights, no computed index: that is much quicker to compile.
+    float x = fract(t) * 6.0;
+    vec3 a = max(1.0 - abs(x - vec3(0.0, 1.0, 2.0)), 0.0), b = max(1.0 - abs(x - vec3(3.0, 4.0, 5.0)), 0.0);
+    a.x += max(x - 5.0, 0.0);
+    return ring == 0 ? mat3(gInk[0], gInk[1], gInk[2]) * a + mat3(gInk[3], gInk[4], gInk[5]) * b
+        : mat3(gInk[6], gInk[7], gInk[8]) * a + mat3(gInk[9], gInk[10], gInk[11]) * b;
 }
 
 vec2 gaMul(vec2 a, vec2 b) { return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x); }

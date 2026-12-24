@@ -80,10 +80,14 @@ void dye() {
 }
 
 vec3 ink(float t) {
+    // Fixed reads and weights, no computed index: that is much quicker to compile.
     float x = fract(t) * 8.0;
-    int i = int(x);
-    x = fract(x);
-    return mix(gInk[i & 7], gInk[(i + 1) & 7], x * x * (3.0 - 2.0 * x));
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x - k), 0.0), b = max(1.0 - abs(x - 4.0 - k), 0.0);
+    a.x += max(x - 7.0, 0.0);
+    a *= a * (3.0 - 2.0 * a);
+    b *= b * (3.0 - 2.0 * b);
+    return mat4x3(gInk[0], gInk[1], gInk[2], gInk[3]) * a + mat4x3(gInk[4], gInk[5], gInk[6], gInk[7]) * b;
 }
 
 /** The group's one number at x: just inside the edge of all the numbers that make lace, let out by `slack`. */

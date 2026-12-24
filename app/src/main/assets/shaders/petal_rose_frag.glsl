@@ -81,9 +81,12 @@ float gCov[RO_KEEP];
 
 /** Two rings of six inks: the petals' (0) and, from the other side of the wheel, the ground's (6). */
 vec3 roInk(float t, int ring) {
-    t = fract(t) * 6.0;
-    int i = int(t);
-    return mix(gInk[ring + i % 6], gInk[ring + (i + 1) % 6], t - float(i));
+    // Fixed reads and weights, no computed index: that is much quicker to compile.
+    float x = fract(t) * 6.0;
+    vec3 a = max(1.0 - abs(x - vec3(0.0, 1.0, 2.0)), 0.0), b = max(1.0 - abs(x - vec3(3.0, 4.0, 5.0)), 0.0);
+    a.x += max(x - 5.0, 0.0);
+    return ring == 0 ? mat3(gInk[0], gInk[1], gInk[2]) * a + mat3(gInk[3], gInk[4], gInk[5]) * b
+        : mat3(gInk[6], gInk[7], gInk[8]) * a + mat3(gInk[9], gInk[10], gInk[11]) * b;
 }
 
 mat2 roTurn(float a) {

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <utility>
 
 #include "util/Log.hpp"
 #include "viz/styles/fluid/FluidChoreography.hpp"
@@ -36,29 +37,30 @@ GLuint PhysicsLayers::run(const Plan& plan, const Frame& f) {
     drew_ = false;
     fluidShown_ = false;
     particlesShown_ = false;
-    // Each part outlives its layer going off by the idle window, then goes: nothing is held while both are off.
+    // Each part's memory outlives its layer going off by the idle window, then goes. Its programs stay, so a mix a
+    // macro or a wave takes to zero and back builds nothing.
     const bool keepFluid = fluidKeep_.step(plan.fluid, f.wallDt);
     const bool keepParticles = particleKeep_.step(plan.particles, f.wallDt);
-    if (!keepFluid && fluid_) fluid_.reset();
-    if (!keepParticles && particles_) {
-        particles_.reset();
+    if (!keepFluid && fluidBuilt_.ready) fluid_.releaseGrids();
+    if (!keepParticles && particleSide_ != 0) {
+        particles_.releaseState();
         particleSide_ = 0;
-        spawnAspect_ = 0.0f;
     }
     if (!keepFluid && !keepParticles) target_.release();
     // The second target lives only while a transition asks for it.
     if (!outgoingAsked_) outgoing_.release();
     outgoingAsked_ = false;
     if (!plan.any() || f.styleTex == 0) return f.styleTex;
-    if (seed_.program() == 0) {
-        if (!ensurePrograms()) return f.styleTex;
-        building_ = true;
-    }
+    // All asked for on the same frame, so none waits for another's turn to be asked.
+    const bool layerThere = askLayer();
+    const bool fluidThere = plan.fluid && askFluid();
+    const bool particlesThere = plan.particles && askParticles();
+    if (!layerThere) return f.styleTex;
     const int w = std::max(f.width, 1);
     const int h = std::max(f.height, 1);
     const float aspect = static_cast<float>(w) / static_cast<float>(h);
-    const bool fluidReady = plan.fluid && ensureFluid(plan, w, h, f.blocking);
-    const bool particlesReady = plan.particles && ensureParticles(plan, aspect, f.blocking);
+    const bool fluidReady = fluidThere && ensureFluid(plan, w, h, f.blocking);
+    const bool particlesReady = particlesThere && ensureParticles(plan, aspect, f.blocking);
     if (!fluidReady && !particlesReady) return f.styleTex;
     if (!target_.ensure(w, h)) return f.styleTex;
     clock_.step(f.dt);
@@ -81,8 +83,32 @@ GLuint PhysicsLayers::over(GLuint pictureTex) {
     return outgoing_.tex();
 }
 
-bool PhysicsLayers::ensurePrograms() {
-    if (programsRefused_) return false;
+bool PhysicsLayers::ask(Built& part, const char* what, std::function<void()> make, std::function<void()> drop,
+                        std::function<bool()> whole) {
+    if (!part.asked) {
+        part.asked = true;
+        part.ticket = programs_.requestSet(what, std::move(make), std::move(drop),
+                                           [&part, whole = std::move(whole)](bool built) { part.ready = built && whole(); });
+    }
+    return part.ready;
+}
+
+bool PhysicsLayers::askLayer() {
+    return ask(layerBuilt_, "the physics layers", [this] { makeLayerPrograms(); }, [this] { dropLayerPrograms(); },
+               [this] { return seed_.program() != 0; });
+}
+
+bool PhysicsLayers::askFluid() {
+    return ask(fluidBuilt_, "the physics fluid", [this] { fluid_.create(); }, [this] { fluid_.release(); },
+               [this] { return fluid_.available(); });
+}
+
+bool PhysicsLayers::askParticles() {
+    return ask(particlesBuilt_, "the physics particles", [this] { particles_.createPrograms(); }, [this] { particles_.release(); },
+               [this] { return particles_.hasPrograms(); });
+}
+
+void PhysicsLayers::makeLayerPrograms() {
     std::string error;
     const std::string fluidVert = loader_.source("fluid_base_vert.glsl", &error);
     const GLuint seed = loader_.buildSource(fluidVert, loader_.source("physics_seed_frag.glsl", &error), &error);
@@ -94,33 +120,32 @@ bool PhysicsLayers::ensurePrograms() {
         for (const GLuint program : {seed, layer, mote}) {
             if (program != 0) glDeleteProgram(program);
         }
-        programsRefused_ = true;
-        return false;
+        return;
     }
     seed_ = UniformCache(seed);
     layer_ = UniformCache(layer);
     mote_ = UniformCache(mote);
-    return true;
+}
+
+void PhysicsLayers::dropLayerPrograms() {
+    for (UniformCache* program : {&seed_, &layer_, &mote_}) {
+        if (program->program() != 0) glDeleteProgram(program->program());
+        *program = UniformCache(0);
+    }
 }
 
 bool PhysicsLayers::ensureFluid(const Plan& plan, int width, int height, bool blocking) {
     if (fluidRefused_) return false;
-    if (!fluid_) {
+    if (fluid_.dyeTex() == 0) {
         if (!mayBuild(blocking)) return false;
         building_ = true;
-        fluid_.emplace(loader_);
-        fluid_->simRes = plan.simRes;
-        fluid_->dyeRes = plan.dyeRes;
-        fluid_->create();
     }
     // A new tier's grids keep what the fluid holds (FluidSim::allocGrids preserves); a new size re-allocates too.
-    if (fluid_->available()) {
-        fluid_->applyResolution(plan.simRes, plan.dyeRes);
-        fluid_->resize(width, height);
-    }
-    if (!fluid_->available() || fluid_->dyeTex() == 0) {
+    fluid_.applyResolution(plan.simRes, plan.dyeRes);
+    fluid_.resize(width, height);
+    if (!fluid_.available() || fluid_.dyeTex() == 0) {
         GEODE_LOGW(kTag, "physics fluid layer off: no renderable half-float grids on this GPU");
-        fluid_.reset();
+        fluid_.release();
         fluidRefused_ = true;
         return false;
     }
@@ -129,29 +154,28 @@ bool PhysicsLayers::ensureFluid(const Plan& plan, int width, int height, bool bl
 
 bool PhysicsLayers::ensureParticles(const Plan& plan, float aspect, bool blocking) {
     if (particlesRefused_) return false;
-    if (!particles_ || particleSide_ != plan.particleSide) {
+    if (particleSide_ != plan.particleSide) {
         // A new population waits its turn; the one there keeps drawing meanwhile.
-        if (!mayBuild(blocking)) return particles_.has_value();
+        if (!mayBuild(blocking)) return particleSide_ != 0;
         building_ = true;
         if (!formatsProbed_) {
             formats_ = fluid::probeFormats();
             formatsProbed_ = true;
         }
-        if (!particles_) particles_.emplace(loader_);
-        if (formats_.ok) particles_->create(plan.particleSide * plan.particleSide, formats_);
-        if (!formats_.ok || !particles_->available()) {
+        if (formats_.ok) particles_.setCount(plan.particleSide * plan.particleSide, formats_);
+        if (!formats_.ok || !particles_.available()) {
             GEODE_LOGW(kTag, "physics particle layer off: no particle state on this GPU");
-            particles_.reset();
+            particles_.release();
+            particleSide_ = 0;
             particlesRefused_ = true;
             return false;
         }
         particleSide_ = plan.particleSide;
-        spawnAspect_ = 0.0f;
     }
     if (aspect != spawnAspect_) {
         const std::array<float, kSpawnPoints * 4> births = spawns(aspect);
         const std::array<float, fluid::Choreography::kMaxCatch * 4> noCatches{};
-        particles_->setChoreography(births.data(), kSpawnPoints, noCatches.data(), 0);
+        particles_.setChoreography(births.data(), kSpawnPoints, noCatches.data(), 0);
         spawnAspect_ = aspect;
     }
     return true;
@@ -162,7 +186,7 @@ void PhysicsLayers::stepFluid(const Plan& plan, const Frame& f) {
     // silence.
     const float simDt = f.live ? fluid::math::liveFrameSimDt(f.dt) : fluid::math::frameSimDt(f.dt);
     if (!(simDt > 0.0f)) return;
-    fluid::FluidSim& sim = *fluid_;
+    fluid::FluidSim& sim = fluid_;
     sim.densityDissipation = kDyeDissipation;
     sim.velocityDissipation = kVelocityDissipation;
     sim.curlStrength = curlStrength(plan.force);
@@ -191,7 +215,7 @@ void PhysicsLayers::stepParticles(const Plan& plan, const Frame& f, float aspect
     // On the fluid's clock, so the motes ride the field over the time it moved.
     const float dt = f.live ? fluid::math::liveFrameSimDt(f.dt) : fluid::math::frameSimDt(f.dt);
     if (!(dt > 0.0f)) return;
-    fluid::Particles& parts = *particles_;
+    fluid::Particles& parts = particles_;
     parts.drag = kDrag;
     parts.life = kLife;
     parts.maxStretch = 0.0f;
@@ -200,12 +224,12 @@ void PhysicsLayers::stepParticles(const Plan& plan, const Frame& f, float aspect
     parts.stir = driftSpeed(plan.force);
     parts.stirFreq = kStirFreq;
     parts.stirTime = clock_.stirTime;
-    parts.step(dt, withFluid ? fluid_->velocityTex() : f.zeroTex, aspect, withFluid ? fluid_->flowScale() : 0.0f, f.time);
+    parts.step(dt, withFluid ? fluid_.velocityTex() : f.zeroTex, aspect, withFluid ? fluid_.flowScale() : 0.0f, f.time);
 }
 
 void PhysicsLayers::draw(GLuint pictureTex, Framebuffer& target) {
     const Frame& f = frame_;
-    const GLuint ink = fluidShown_ ? fluid_->dyeTex() : f.zeroTex;
+    const GLuint ink = fluidShown_ ? fluid_.dyeTex() : f.zeroTex;
     glBindFramebuffer(GL_FRAMEBUFFER, target.fbo());
     target.discardContents();
     glViewport(0, 0, target.width(), target.height());
@@ -224,15 +248,15 @@ void PhysicsLayers::draw(GLuint pictureTex, Framebuffer& target) {
         glEnable(GL_BLEND);
         glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_COLOR, GL_ZERO, GL_ONE);
         glUseProgram(mote_.program());
-        bindTexture(mote_, "uState", particles_->stateTex(), 0);
-        bindTexture(mote_, "uMeta", particles_->metaTex(), 1);
+        bindTexture(mote_, "uState", particles_.stateTex(), 0);
+        bindTexture(mote_, "uMeta", particles_.metaTex(), 1);
         bindTexture(mote_, "uStyle", f.styleTex, 2);
         bindTexture(mote_, "uDye", ink, 3);
         glUniform1f(mote_.loc("uAspect"), static_cast<float>(target.width()) / static_cast<float>(std::max(target.height(), 1)));
         glUniform1f(mote_.loc("uPointScale"), pointScale(target.height()));
         glUniform1f(mote_.loc("uMix"), drawn_.particleMix);
-        glBindVertexArray(particles_->pointsVao());
-        glDrawArrays(GL_POINTS, 0, particles_->count());
+        glBindVertexArray(particles_.pointsVao());
+        glDrawArrays(GL_POINTS, 0, particles_.count());
         glDisable(GL_BLEND);
     }
     glBindVertexArray(0);
@@ -240,10 +264,9 @@ void PhysicsLayers::draw(GLuint pictureTex, Framebuffer& target) {
 }
 
 void PhysicsLayers::releaseTargets() {
-    fluid_.reset();
-    particles_.reset();
+    if (fluidBuilt_.ready) fluid_.releaseGrids();
+    particles_.releaseState();
     particleSide_ = 0;
-    spawnAspect_ = 0.0f;
     target_.release();
     outgoing_.release();
     drew_ = false;
@@ -252,13 +275,15 @@ void PhysicsLayers::releaseTargets() {
 }
 
 void PhysicsLayers::release() {
-    releaseTargets();
-    for (UniformCache* program : {&seed_, &layer_, &mote_}) {
-        if (program->program() != 0) glDeleteProgram(program->program());
-        *program = UniformCache(0);
+    for (Built* part : {&layerBuilt_, &fluidBuilt_, &particlesBuilt_}) {
+        programs_.cancel(part->ticket);
+        *part = Built{};
     }
+    releaseTargets();
+    dropLayerPrograms();
+    fluid_.release();
+    particles_.release();
     formatsProbed_ = false;
-    programsRefused_ = false;
     fluidRefused_ = false;
     particlesRefused_ = false;
 }

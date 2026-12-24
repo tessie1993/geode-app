@@ -92,6 +92,8 @@ public:
     void applyField(Field field, UniformCache& program, const std::function<void(UniformCache&)>& uniforms);
     void step(float dtRaw);
     void drawDisplay();
+    // Frees the fields and keeps the programs: the next resize() starts the fluid again without a build.
+    void releaseGrids();
     void release();
 
 private:

@@ -1120,7 +1120,7 @@ void Renderer::stepLiquid(Scene& scene, const SceneParams& p, float dt, float in
         bornRolled_ = false;
         bornSceneId_.clear();
     }
-    // The field is built on the first frame Liquid mode pours (Overlays::useFlow).
+    // The field is asked for on the first frame Liquid mode pours, and there a few frames later (Overlays::useFlow).
     fluid::FlowField* ff = plan.velocityGrid > 0 ? overlays_.useFlow() : nullptr;
     if (ff == nullptr || !ff->available()) return;
     ff->setGrid(plan.velocityGrid, plan.macCormack);

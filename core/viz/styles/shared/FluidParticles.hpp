@@ -37,8 +37,17 @@ public:
     float stirTime = 0.0f;
 
     bool available() const { return available_; }
+    // createPrograms() has them, whether or not there is a state to draw.
+    bool hasPrograms() const { return render_.program() != 0; }
 
+    // The programs, once for the life of this object, then the state (setCount).
     void create(int particleCount, const Formats& formats);
+    // The four programs alone; true when the particles can draw. Again after them: nothing.
+    bool createPrograms();
+    // The state for this many particles, unseeded, over the programs createPrograms() made: a new count links nothing.
+    void setCount(int particleCount, const Formats& formats);
+    // Frees the state and its vertices and keeps the programs, for the next setCount().
+    void releaseState();
     void setChoreography(const float* spawns, int spawnPoints, const float* catches, int catchPoints);
     void step(float dt, GLuint velocityTex, float aspect, float flowScale, float timeSeconds = 0.0f);
     void draw(float aspect, int viewportWidth, int viewportHeight, float pointScale, float hueBase, float hueSpan, float brightness, float shape = 0.0f, float glow = 0.85f,

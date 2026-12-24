@@ -1,7 +1,7 @@
 #pragma once
 #include <GLES3/gl3.h>
 
-#include <optional>
+#include <functional>
 #include <string>
 
 #include "viz/gl/Framebuffer.hpp"
@@ -11,6 +11,7 @@
 #include "viz/styles/fluid/FluidSim.hpp"
 #include "viz/physics/PhysicsPlan.hpp"
 #include "viz/gl/ProgramLoader.hpp"
+#include "viz/gl/StagedPrograms.hpp"
 
 namespace geode::viz::physics {
 
@@ -28,9 +29,10 @@ namespace geode::viz::physics {
 //
 // The composite then shows that target in place of the picture. A plan that asks for nothing (both mixes 0, every
 // look's default) draws nothing and returns the picture itself, so the frame is the one it was; the grids,
-// particles and target are made only once a layer is on and freed kIdleSeconds after both are off. Live, the
-// programs, the fluid and the particles are built one per frame, so turning a layer on never stalls a frame for
-// all of them; an export builds them whole. Everything steps on the frame's music clock, so silence holds it.
+// particles and target are made only once a layer is on and freed kIdleSeconds after both are off, the programs kept
+// for the next time. Live, the programs (21 of them) are only asked for (StagedPrograms) and the picture shows without
+// the layer until they are there, then its grids and its particles are made one per frame: turning a layer on never
+// holds a frame up. An export builds them whole. Everything steps on the frame's music clock, so silence holds it.
 class PhysicsLayers {
 public:
     struct Frame {
@@ -43,10 +45,10 @@ public:
         float time = 0.0f;    // the picture's clock (the particles' respawn hash)
         GLuint zeroTex = 0;   // samples as zero: no velocity and no ink with the fluid off
         GLuint quadVao = 0;   // the renderer's attribute-less VAO for fade_vert.glsl
-        bool blocking = false;  // an export: build everything on the first frame that asks
+        bool blocking = false;  // an export: make every part on the first frame that asks
     };
 
-    explicit PhysicsLayers(const ProgramLoader& loader) : loader_(loader) {}
+    PhysicsLayers(const ProgramLoader& loader, StagedPrograms& programs) : loader_(loader), programs_(programs) {}
     ~PhysicsLayers() { release(); }
     PhysicsLayers(const PhysicsLayers&) = delete;
     PhysicsLayers& operator=(const PhysicsLayers&) = delete;
@@ -57,7 +59,7 @@ public:
     // second target made for the transition: the fluid and the particles hold still across the crossfade instead
     // of fading out with the old style. `pictureTex` itself when run() drew nothing this frame.
     GLuint over(GLuint pictureTex);
-    // A part was built this frame (live only): the frame's time says nothing about the phone (the renderer's settling hold).
+    // A part's memory was made this frame (live only): the frame's time says nothing about the phone (the renderer's settling hold).
     bool building() const { return building_; }
     // Frees the grids, the particles and the targets and keeps the programs (a memory trim, a hidden surface).
     void releaseTargets();
@@ -65,10 +67,22 @@ public:
     void release();
 
 private:
-    bool ensurePrograms();
+    // What one of the three parts' programs are: asked for once, then there or refused until a new context or a release().
+    struct Built {
+        StagedPrograms::Ticket ticket = 0;
+        bool asked = false;
+        bool ready = false;
+    };
+    // True once `part`'s programs are there; asks for them the first time.
+    bool ask(Built& part, const char* what, std::function<void()> make, std::function<void()> drop, std::function<bool()> whole);
+    bool askLayer();
+    bool askFluid();
+    bool askParticles();
+    void makeLayerPrograms();
+    void dropLayerPrograms();
     bool ensureFluid(const Plan& plan, int width, int height, bool blocking);
     bool ensureParticles(const Plan& plan, float aspect, bool blocking);
-    // Live builds take one part a frame; an export builds every part at once.
+    // Live, one part's memory a frame; an export makes every part's at once.
     bool mayBuild(bool blocking) const { return blocking || !building_; }
     void stepFluid(const Plan& plan, const Frame& f);
     void stepParticles(const Plan& plan, const Frame& f, float aspect, bool withFluid);
@@ -76,12 +90,15 @@ private:
     void draw(GLuint pictureTex, Framebuffer& target);
 
     const ProgramLoader& loader_;
-    std::optional<fluid::FluidSim> fluid_;
-    std::optional<fluid::Particles> particles_;
+    StagedPrograms& programs_;
+    fluid::FluidSim fluid_{loader_};
+    fluid::Particles particles_{loader_};
+    Built layerBuilt_;
+    Built fluidBuilt_;
+    Built particlesBuilt_;
     fluid::Formats formats_{};
     bool formatsProbed_ = false;
-    // A part this GPU refused is not asked for again until a new context or a release.
-    bool programsRefused_ = false;
+    // Memory this GPU refused a part is not asked for again until a new context or a release().
     bool fluidRefused_ = false;
     bool particlesRefused_ = false;
     UniformCache seed_{0};

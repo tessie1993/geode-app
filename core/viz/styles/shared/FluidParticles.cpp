@@ -14,17 +14,12 @@ constexpr const char* kTag = "FluidSim";
 }
 
 void Particles::create(int particleCount, const Formats& formats) {
+    if (createPrograms()) setCount(particleCount, formats);
+}
+
+bool Particles::createPrograms() {
+    if (hasPrograms()) return true;
     release();
-    side_ = math::stateSide(particleCount);
-    count_ = side_ * side_;
-    const TexFormat stateFmt = formats.hasRgba32 ? formats.rgba32 : formats.rgba;
-    state_.emplace(side_, side_, stateFmt, stateFmt);
-    state_->create();
-    if (!state_->ok()) {
-        GEODE_LOGW(kTag, "particle MRT state FBO failed - particle layer disabled");
-        release();
-        return;
-    }
     std::string error;
     const std::string vert = loader_.source("fluid_base_vert.glsl", &error);
     const GLuint seed = loader_.buildSource(vert, loader_.source("fluid_particle_seed_frag.glsl", &error), &error);
@@ -35,8 +30,7 @@ void Particles::create(int particleCount, const Formats& formats) {
         if (seed != 0) glDeleteProgram(seed);
         if (update != 0) glDeleteProgram(update);
         if (render != 0) glDeleteProgram(render);
-        release();
-        return;
+        return false;
     }
     seed_ = UniformCache(seed);
     update_ = UniformCache(update);
@@ -46,7 +40,22 @@ void Particles::create(int particleCount, const Formats& formats) {
     if (streak == 0) GEODE_LOGW(kTag, "particle streak shader rejected - points only: %s", error.c_str());
     streak_ = UniformCache(streak);
     quad_.create();
+    return true;
+}
 
+void Particles::setCount(int particleCount, const Formats& formats) {
+    releaseState();
+    if (!hasPrograms()) return;
+    side_ = math::stateSide(particleCount);
+    count_ = side_ * side_;
+    const TexFormat stateFmt = formats.hasRgba32 ? formats.rgba32 : formats.rgba;
+    state_.emplace(side_, side_, stateFmt, stateFmt);
+    state_->create();
+    if (!state_->ok()) {
+        GEODE_LOGW(kTag, "particle MRT state FBO failed - particle layer disabled");
+        releaseState();
+        return;
+    }
     std::vector<float> texels(static_cast<size_t>(count_) * 2);
     size_t k = 0;
     for (int y = 0; y < side_; ++y) {
@@ -63,7 +72,7 @@ void Particles::create(int particleCount, const Formats& formats) {
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
     glBindVertexArray(0);
-    if (streak != 0) {
+    if (streak_.program() != 0) {
         // Same texel buffer, read once per INSTANCE, plus a four-corner strip per vertex.
         static constexpr float kCorners[8] = {-1.0f, -1.0f, 1.0f, -1.0f, -1.0f, 1.0f, 1.0f, 1.0f};
         glGenVertexArrays(1, &streakVao_);
@@ -170,13 +179,17 @@ void Particles::draw(float aspect, int viewportWidth, int viewportHeight, float 
 }
 
 void Particles::release() {
-    if (state_) state_->release();
-    state_.reset();
+    releaseState();
     for (UniformCache* cache : {&update_, &seed_, &render_, &streak_}) {
         if (cache->program() != 0) glDeleteProgram(cache->program());
         *cache = UniformCache(0);
     }
     quad_.release();
+}
+
+void Particles::releaseState() {
+    if (state_) state_->release();
+    state_.reset();
     if (pointsVbo_ != 0) glDeleteBuffers(1, &pointsVbo_);
     if (pointsVao_ != 0) glDeleteVertexArrays(1, &pointsVao_);
     if (cornerVbo_ != 0) glDeleteBuffers(1, &cornerVbo_);

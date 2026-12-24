@@ -938,6 +938,9 @@ std::unique_ptr<Scene> Renderer::buildScene(const std::string& id) {
     if (paletteLutTex_) scene->setPaletteLut(paletteLutTex_.get());
     scene->setTouchField(&touchField_);
     scene->setCamera(&camera_.pose());
+    // Before init, so it builds at the settings the first frame draws with (a fluid's quality tier) and that frame has
+    // nothing left to build again (Scene::prepare); after it, for the scenes it makes inside (FieldPresent).
+    scene->setParams(initialParams);
     scene->init();
     scene->setParams(initialParams);
     // A staged attempt that already holds a placeholder is dropped whole: its buffers are not sized for nothing.

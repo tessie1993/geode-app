@@ -539,7 +539,7 @@ void FluidSim::drawDisplay() {
     quad_.unbind();
 }
 
-void FluidSim::release() {
+void FluidSim::releaseGrids() {
     for (DoubleFbo& level : mgP_) level.release();
     for (Fbo& level : mgRhs_) level.release();
     mgP_.clear();
@@ -556,6 +556,14 @@ void FluidSim::release() {
         if (*fbo) (*fbo)->release();
         fbo->reset();
     }
+    pending_.clear();
+    // No size: the next resize() makes them again.
+    width_ = 1;
+    height_ = 1;
+}
+
+void FluidSim::release() {
+    releaseGrids();
     // Every non-zero program: a build that failed part-way leaves the earlier ones live.
     for (auto& cache : programs_) {
         if (cache.program() != 0) glDeleteProgram(cache.program());
@@ -567,7 +575,6 @@ void FluidSim::release() {
     quad_.release();
     if (linearSampler_ != 0) glDeleteSamplers(1, &linearSampler_);
     linearSampler_ = 0;
-    pending_.clear();
     available_ = false;
 }
 

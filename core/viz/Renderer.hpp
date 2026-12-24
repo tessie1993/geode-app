@@ -420,7 +420,7 @@ private:
     // The requested scene is still being staged this frame, so a layer scene not built yet waits its turn.
     bool requestedPending_ = false;
     SceneRegistry registry_;
-    Overlays overlays_{loader_};
+    Overlays overlays_{loader_, stagedPrograms_};
     std::vector<std::pair<std::string, std::unique_ptr<Scene>>> scenes_;
     // Which of scenes_ stay resident, and which were sized before the last tier or scale change
     // (viz/SceneResidency). sizeStamp_ moves on every resizeTargets.
@@ -642,7 +642,7 @@ private:
     unsigned thingsSeen_ = 0;
     unsigned fieldsSeen_ = 0;
     // The physics layers (viz/physics): nothing made until a layer's param turns it on.
-    physics::PhysicsLayers physicsLayers_{loader_};
+    physics::PhysicsLayers physicsLayers_{loader_, stagedPrograms_};
     // The outgoing style with this frame's physics layers over it; 0 when the composite reads fboB_ as it is.
     GLuint physicsOutgoingTex_ = 0;
     endless::Follow diveFollow_;

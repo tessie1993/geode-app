@@ -88,9 +88,16 @@ float gEdge;
 float gClear;    // how far, on the disc, one may go sideways and still meet nothing
 
 vec3 diInk(float t) {
-    t = fract(t) * 24.0;
-    int i = int(t);
-    return mix(gInk[i % 24], gInk[(i + 1) % 24], t - float(i));
+    // Fixed reads and weights, no computed index: that is much quicker to compile.
+    float s = 24.0 * fract(t);
+    vec3 x = s - vec3(0.0, 4.0, 8.0), y = s - vec3(12.0, 16.0, 20.0);
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x.x - k), 0.0), b = max(1.0 - abs(x.y - k), 0.0), c = max(1.0 - abs(x.z - k), 0.0);
+    vec4 d = max(1.0 - abs(y.x - k), 0.0), e = max(1.0 - abs(y.y - k), 0.0), g = max(1.0 - abs(y.z - k), 0.0);
+    a.x += max(s - 23.0, 0.0);
+    return mat4x3(gInk[0], gInk[1], gInk[2], gInk[3]) * a + mat4x3(gInk[4], gInk[5], gInk[6], gInk[7]) * b
+        + mat4x3(gInk[8], gInk[9], gInk[10], gInk[11]) * c + mat4x3(gInk[12], gInk[13], gInk[14], gInk[15]) * d
+        + mat4x3(gInk[16], gInk[17], gInk[18], gInk[19]) * e + mat4x3(gInk[20], gInk[21], gInk[22], gInk[23]) * g;
 }
 mat2 diRot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 float diHash(float n) { return fract(sin(n * 91.7 + 2.3) * 4375.5453); }

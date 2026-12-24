@@ -45,7 +45,7 @@ public:
 
     void idleWait() override { std::this_thread::sleep_for(std::chrono::microseconds(kIdleWaitUs)); }
 
-    const char* openSurface(void* window) override { return gl_.open(window); }
+    const char* openSurface(void* window) override { return gl_.open(window, /*lowPriority=*/true); }
 
     // The export's prepare order: the renderer, the job on the track, its begin, the look, then the warm-up.
     // Native merges the look's reactions under the hand mask the begin pins, so the look goes in between.

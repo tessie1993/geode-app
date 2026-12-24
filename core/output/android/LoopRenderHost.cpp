@@ -58,7 +58,7 @@ public:
     void idleWait() override { std::this_thread::sleep_for(std::chrono::microseconds(kIdleWaitUs)); }
 
     // An ES 3 context on a recordable RGBA8888 config, current on the encoder's window.
-    const char* openSurface(void* window) override { return gl_.open(window); }
+    const char* openSurface(void* window) override { return gl_.open(window, /*lowPriority=*/true); }
 
     int allocateSeam(int requested, std::string* error) override {
         seam_ = geode_export_seam_create(setup_.assets, setup_.width, setup_.height);

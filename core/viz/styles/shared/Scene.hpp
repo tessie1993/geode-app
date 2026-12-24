@@ -71,6 +71,9 @@ public:
     // draw what it holds again from the new pose without stepping it, so the eye never freezes with the field.
     virtual void redrawHeld() {}
     virtual void setFragmentSource(const std::string& source) { (void) source; }
+    // GL thread: a new picture is on its way that only drawing on brings in (a live edit still compiling), so the
+    // renderer does not leave the frame undrawn while the picture stands still.
+    virtual bool owesPicture() const { return false; }
     // > 0 keeps the previous frame in the scene target (Curl Flow); 0 clears it.
     virtual float trailRetention(const SceneParams& params) const { (void) params; return 0.0f; }
     virtual GLuint velocityTexture() const { return 0; }

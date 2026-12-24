@@ -440,6 +440,8 @@ void Renderer::syncShaderOverrides() {
         if (have == want) continue;
         have = want;
         scene->setFragmentSource(want);
+        // The params do not carry the source, so a still picture has to be told to draw it.
+        redrawFrames_ = std::max(redrawFrames_, 2);
     }
 }
 

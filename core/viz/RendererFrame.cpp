@@ -926,6 +926,7 @@ void Renderer::renderFrame(double timeSeconds, GLuint targetFbo) {
         fieldsSeen_ = fields_.revision();
         redrawFrames_ = std::max(redrawFrames_, 2);
     }
+    if (scene->owesPicture() || (layerScene_ && layerScene_->owesPicture())) redrawFrames_ = std::max(redrawFrames_, 2);
     if (redrawFrames_ > 0) redrawFrames_--;
     if (redrawSeconds_ > 0.0f) {
         redrawSeconds_ -= wallDt;

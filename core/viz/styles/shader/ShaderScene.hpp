@@ -47,6 +47,7 @@ public:
     void setCamera(const CameraPose* pose) override { camera_ = pose; }
     bool drawsCamera() const override { return drawsCamera_; }
     void setFragmentSource(const std::string& source) override;
+    bool owesPicture() const override { return edit_.has_value(); }
     // Morph World's baked assets (WorldAssets: world_shapes.bin, world_textures.bin), uploaded on the
     // GL thread at the first draw. The shapes also go to the CPU port, process-wide.
     void setWorldAssets(const std::string& shapes, const std::string& maps);

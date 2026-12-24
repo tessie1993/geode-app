@@ -18,6 +18,8 @@
 #include <vector>
 
 #include "viz/gl/GlProber.hpp"
+#include "viz/gl/LiveBuild.hpp"
+#include "viz/gl/Program.hpp"
 #include "viz/modulation/Lfo.hpp"
 #include "viz/styles/catalogue/Catalogue.hpp"
 #include "viz/styles/shader/ShaderScene.hpp"
@@ -356,9 +358,11 @@ void aNewerEditReplacesOneStillBuilding() {
     s.scene->setFragmentSource(kNewer);
     s.frame();
     check(!s.drew(kMine) && !s.drew(kNewer), "the built-in style draws while they compile");
+    check(s.scene->owesPicture(), "a still picture is drawn on until the edit is in");
     fake::finishCompiles();
     s.frame();
     check(s.drew(kNewer), "the newer edit is the one that lands");
+    check(!s.scene->owesPicture(), "and may stand still again");
     check(fake::gl.programs.size() == 1 && fake::gl.shaders.empty(), "the edit it replaced is deleted");
     check(fake::gl.waits == 0, "neither held a frame up");
 }
@@ -376,6 +380,31 @@ void aBrokenEditKeepsTheOldProgram() {
     check(fake::gl.links == links + 1 && fake::gl.programs.size() == 1, "a broken edit is built once and deleted");
     s.land(kNewer);
     check(s.drew(kNewer) && s.shaderError.empty(), "an edit that builds clears the error");
+}
+
+// Kills an edit given up as stalled because the picture was held, not because the driver was slow.
+void onlyTimeSpentDrawingCountsAsAStall() {
+    fake::gl = fake::Context{};
+    fake::gl.parallel = true;
+    LiveBuild build(nullptr);
+    build.onContext();
+    GLuint made = 0;
+    std::string error;
+    const auto turn = [&](double nowS) {
+        return build.turn(nowS, [&] { made = program::build(kVert, kMine, nullptr, &error); },
+                          [&] {
+                              glDeleteProgram(made);
+                              made = 0;
+                          });
+    };
+    build.ask(100.0);
+    check(turn(100.0) == LiveBuild::Turn::Waiting, "the driver is at work");
+    check(turn(400.0) == LiveBuild::Turn::Waiting, "five minutes without a frame are not a stall");
+    double nowS = 400.0;
+    LiveBuild::Turn last = LiveBuild::Turn::Waiting;
+    for (int i = 0; i < 80 && last == LiveBuild::Turn::Waiting; ++i) last = turn(nowS += 0.5);
+    check(last == LiveBuild::Turn::Stalled, "a driver that never finishes while frames are drawn is");
+    check(fake::gl.programs.empty() && fake::gl.shaders.empty(), "and nothing it was given is left");
 }
 
 void anExportTakesAnEditAtOnce() {
@@ -527,6 +556,7 @@ int main() {
     aLiveEditNeverWaitsForItsLink();
     aNewerEditReplacesOneStillBuilding();
     aBrokenEditKeepsTheOldProgram();
+    onlyTimeSpentDrawingCountsAsAStall();
     anExportTakesAnEditAtOnce();
     releaseWhileAnEditCompiles();
     anExportBuildsOnTheFrame();

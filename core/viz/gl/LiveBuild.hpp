@@ -31,6 +31,7 @@ public:
     void ask(double nowS) {
         stager_.clear();
         askedAtS_ = nowS;
+        turnAtS_ = nowS;
     }
 
     // GL thread with the context that made them: deletes everything held.
@@ -41,6 +42,9 @@ public:
     // the driver did not finish in ScenePrep::kStallSeconds, and make() holds nothing. Both leave the stager empty.
     template <class Make, class Drop>
     Turn turn(double nowS, const Make& make, const Drop& drop) {
+        // A scene that is held or off the screen takes no turns, and that time says nothing about the driver.
+        if (nowS - turnAtS_ > kPausedSeconds) askedAtS_ += nowS - turnAtS_;
+        turnAtS_ = nowS;
         if (!stager_.idle()) {
             stager_.step(nowS, BuildBudget::kMinSliceSeconds);
             if (!stager_.idle()) {
@@ -69,8 +73,12 @@ public:
     }
 
 private:
+    // A gap between turns longer than any slow frame.
+    static constexpr double kPausedSeconds = 1.0;
+
     ProgramStager stager_;
     double askedAtS_ = 0.0;
+    double turnAtS_ = 0.0;
 };
 
 }  // namespace geode::viz

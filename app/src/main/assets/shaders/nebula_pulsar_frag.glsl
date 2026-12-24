@@ -85,6 +85,12 @@ float gFine;     // inlay lines to the fold
 vec3 gStar;      // the star's middle
 mat2 gLook;
 mat2 gNod;
+// how the three ropes are turned: the first (A) and second (B) about y, then x; the third (C) about y alone
+mat2 gRopeAY;
+mat2 gRopeAX;
+mat2 gRopeBY;
+mat2 gRopeBX;
+mat2 gRopeCY;
 vec3 gAim;       // from the eye to the star, and across
 vec3 gSide;
 vec3 gUp;
@@ -251,23 +257,23 @@ float puWorld(vec3 p, bool alone) {
         if (i == 0) {
             // The cable: out of the crown, over to the left and in at the chin; torn off, a halo.
             q = p - gStar - vec3(-1.02, 0.05, 0.62) * gSwell * (1.0 - gDrop);
-            q.xz = nebRot(0.35 * sin(gT * 0.21) + 1.1 * gDrop * sin(gT * 0.5)) * q.xz;
-            q.yz = nebRot(gDrop * (1.1 + 0.4 * gT)) * q.yz;
+            q.xz = gRopeAY * q.xz;
+            q.yz = gRopeAX * q.yz;
             R = mix(1.05, 1.62, gDrop) * gSwell;
             thick = 0.62 + 0.45 * sndChroma(0.0);
             id = 0.2;
             strands = gStrands - 1.0;
         } else if (i == 1) {
             q = p - gStar - vec3(0.86, -0.12, 0.55) * gSwell * (1.0 - gDrop);
-            q.xz = nebRot(-0.5 + 0.3 * sin(gT * 0.17 + 2.0)) * q.xz;
-            q.yz = nebRot(0.3 - gDrop * (0.7 + 0.31 * gT)) * q.yz;
+            q.xz = gRopeBY * q.xz;
+            q.yz = gRopeBX * q.yz;
             R = mix(0.78, 2.05, gDrop) * gSwell;
             thick = 0.42 + 0.35 * sndChroma(7.0);
             id = 0.62;
             strands = gStrands + 2.0;
         } else {
             q = p - vec3(0.3, PU_SEA - 0.2 + 1.0 * gDrop, 2.6);
-            q.xz = nebRot(0.12 * sin(gT * 0.13)) * q.xz;
+            q.xz = gRopeCY * q.xz;
             R = 3.0;
             thick = 0.9 + 0.5 * sndChroma(4.0);
             id = 0.9;
@@ -428,6 +434,12 @@ void main() {
     gStar = vec3(0.0, 0.62 + 0.08 * sin(gT * 0.43) + 0.10 * gDrop, 0.0);
     gLook = nebRot(0.75 * sin(gT * 0.41) + 0.15 * gTwang + 0.55 * held * sin(S * 2.1));
     gNod = nebRot(0.60 * sin(gT * 0.53 + 0.5) + 0.30 * held * sin(S * 1.4));
+    // The ropes' turns are the frame's, so they are made here and not again at every step of the march.
+    gRopeAY = nebRot(0.35 * sin(gT * 0.21) + 1.1 * gDrop * sin(gT * 0.5));
+    gRopeAX = nebRot(gDrop * (1.1 + 0.4 * gT));
+    gRopeBY = nebRot(-0.5 + 0.3 * sin(gT * 0.17 + 2.0));
+    gRopeBX = nebRot(0.3 - gDrop * (0.7 + 0.31 * gT));
+    gRopeCY = nebRot(0.12 * sin(gT * 0.13));
 
     vec3 ro;
     vec3 rd;

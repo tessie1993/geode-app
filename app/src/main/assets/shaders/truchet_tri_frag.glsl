@@ -94,36 +94,30 @@ struct Tile {
     vec2 mid;     // from here to its middle
 };
 
+float gLeave;     // how far the ray runs in the hat last asked
+int gWall;        // and the side it leaves by
+
 /** Is p inside the hat, and where does the ray along d leave it. */
-bool inHat(vec2 p, vec2 d, inout Tile t) {
-    bool odd = false;
-    float best = 1e3;
-    vec2 wall = vec2(0.0);
-    vec2 a = gHat[13] - p;
-    float sa = d.x * a.y - d.y * a.x;
-    vec2 b, e;
-    float sb, q;
-    // One side after the other.
-#define TI_SIDE(i) b = gHat[i] - p; e = b - a; sb = d.x * b.y - d.y * b.x; q = (a.x * e.y - a.y * e.x) / (sb - sa); if ((sa > 0.0) != (sb > 0.0) && q > 0.0) { odd = !odd; if (q < best) { best = q; wall = e; } } sa = sb; a = b;
+bool inHat(vec2 p, vec2 d) {
+    float best = 1e3, cuts = 0.0;
+    int wall = 0;
+    float ax = gHat[13].x - p.x, ay = gHat[13].y - p.y, sa = d.x * ay - d.y * ax, bx, by, sb, q;
+    // One side after the other: whether the ray's line crosses it, whether ahead of us, and where.
+#define TI_SIDE(i) bx = gHat[i].x - p.x; by = gHat[i].y - p.y; sb = d.x * by - d.y * bx; q = (ax * by - ay * bx) / (sb - sa); q = sa * sb <= 0.0 && q > 0.0 ? q : 1e3; cuts += q < 1e3 ? 1.0 : 0.0; wall = q < best ? i : wall; best = min(best, q); sa = sb; ax = bx; ay = by;
     TI_SIDE(0) TI_SIDE(1) TI_SIDE(2) TI_SIDE(3) TI_SIDE(4) TI_SIDE(5) TI_SIDE(6)
     TI_SIDE(7) TI_SIDE(8) TI_SIDE(9) TI_SIDE(10) TI_SIDE(11) TI_SIDE(12) TI_SIDE(13)
-    if (!odd) return false;
-    t.leave = best;
-    t.wall = vec2(wall.y, -wall.x);
-    return true;
+    gLeave = best;
+    gWall = wall;
+    return fract(0.5 * cuts) > 0.25;
 }
 
 /** From p in the hat to the nearest of its sides. */
 vec2 sides(vec2 p) {
-    float near_ = 1e3;
-    vec2 lean = vec2(0.0), a = gHat[13] - p;
-    for (int i = 0; i < 14; i++) {
-        vec2 b = gHat[i] - p, e = b - a;
-        vec2 c = a + e * clamp(-dot(a, e) / max(dot(e, e), 1e-9), 0.0, 1.0);
-        float l = dot(c, c);
-        if (l < near_) { near_ = l; lean = c; }
-        a = b;
-    }
+    float near_ = 1e3, l;
+    vec2 lean = vec2(0.0), a = gHat[13] - p, b, e, c;
+#define TI_NEAR(i) b = gHat[i] - p; e = b - a; c = a - e * clamp(dot(a, e) / max(dot(e, e), 1e-9), -1.0, 0.0); l = dot(c, c); if (l < near_) { near_ = l; lean = c; } a = b;
+    TI_NEAR(0) TI_NEAR(1) TI_NEAR(2) TI_NEAR(3) TI_NEAR(4) TI_NEAR(5) TI_NEAR(6)
+    TI_NEAR(7) TI_NEAR(8) TI_NEAR(9) TI_NEAR(10) TI_NEAR(11) TI_NEAR(12) TI_NEAR(13)
     return lean;
 }
 
@@ -135,6 +129,21 @@ void backHome() {
     gFrom1 = child(gKid[7], gFrom2);
 }
 
+// How far each of a cluster's children lies from p, squared: those of eight hats, and the seven of a greater one from i on.
+#define TI_OFF(i) dot(p - gKidMid[i], p - gKidMid[i])
+#define TI_SEVEN(i, l0, l1) l0 = vec4(TI_OFF(i), TI_OFF(i + 1), TI_OFF(i + 2), TI_OFF(i + 3)); l1 = vec4(TI_OFF(i + 4), TI_OFF(i + 5), TI_OFF(i + 6), 1e4)
+
+/** The nearest of eight, taken off the list; its number comes back, and in `off` how far it is. */
+int nearest(inout vec4 l0, inout vec4 l1, out float off) {
+    vec4 l = min(l0, l1);
+    off = min(min(l.x, l.y), min(l.z, l.w));
+    int m = l.x == off ? 0 : (l.y == off ? 1 : (l.z == off ? 2 : 3));
+    bvec4 is0 = equal(l0, vec4(off));
+    if (any(is0)) l0 = mix(l0, vec4(1e4), is0);
+    else { l1 = mix(l1, vec4(1e4), equal(l1, vec4(off))); m += 4; }
+    return m;
+}
+
 /** The one tile that holds x: first among the eight hats where the last one was, then in the clusters round it, and so on up the tree. */
 Tile find(vec2 x, vec2 d) {
     Tile t;
@@ -143,74 +152,80 @@ Tile find(vec2 x, vec2 d) {
     t.wall = vec2(1.0, 0.0);
     t.turned = 0.0; t.way = vec2(1.0, 0.0); t.over = 0.0; t.kin = ivec3(1); t.at = x; t.edge = 1.0; t.lean = vec2(0.0); t.mid = vec2(0.0);
     ivec4 id = gWas;
-    int top = 1, step_ = 0;       // how far up we have had to go
+    int up = 0;                              // how far up we have had to go
+    int great = 0;                           // the next of the greatest to ask
+    vec4 a0, a1, b0 = vec4(1e4), b1 = b0;    // the clusters not yet asked, in the one round us and in the next
+    float off, s = 1.0;
+    int m = 0;
+    vec2 q = x, sum = vec2(1.0, 0.0);
+    bool got = false;
     for (int tries = 0; tries < 12; tries++) {
         vec4 f = gFrom1;
         vec2 p = back(x - f.xy, f.zw);
-        int many = id.y == 0 ? 7 : 8;
+        vec4 l0 = vec4(TI_OFF(14), TI_OFF(15), TI_OFF(16), TI_OFF(17)), l1 = vec4(TI_OFF(18), TI_OFF(19), TI_OFF(20), id.y == 0 ? 1e4 : TI_OFF(21));
         // The nearest of them first: mostly it is the one.
-        vec2 o0 = p - gKidMid[14], o1 = p - gKidMid[15], o2 = p - gKidMid[16], o3 = p - gKidMid[17];
-        vec2 o4 = p - gKidMid[18], o5 = p - gKidMid[19], o6 = p - gKidMid[20], o7 = p - gKidMid[21];
-        vec4 l0 = vec4(dot(o0, o0), dot(o1, o1), dot(o2, o2), dot(o3, o3)), l1 = vec4(dot(o4, o4), dot(o5, o5), dot(o6, o6), many < 8 ? 1e3 : dot(o7, o7));
-        float n0 = min(min(l0.x, l0.y), min(l0.z, l0.w)), n1 = min(min(l1.x, l1.y), min(l1.z, l1.w)), near_ = min(n0, n1);
-        vec4 lo = n0 < n1 ? l0 : l1;
-        int likely = (n0 < n1 ? 0 : 4) + (lo.x == near_ ? 0 : (lo.y == near_ ? 1 : (lo.z == near_ ? 2 : 3)));
-        for (int k = -1; k < many && near_ < 0.70; k++) {
-            if (k == likely) continue;
-            int m = k < 0 ? likely : k;
-            vec2 o = p - gKidMid[14 + m];
-            if (dot(o, o) > 0.70) continue;
+        for (int k = 0; k < 8; k++) {
+            m = nearest(l0, l1, off);
+            if (off > 0.70) break;
             vec4 kid = gKid[14 + m];
-            vec2 sum = turn(kid.zw, f.zw);
-            float s = m == 0 ? 1.0 : -1.0;
-            vec2 q = back(p - kid.xy, kid.zw);
+            sum = turn(kid.zw, f.zw);
+            q = back(p - kid.xy, kid.zw);
             vec2 d0 = back(d, sum);
+            s = m == 0 ? 1.0 : -1.0;
             q.y *= s;
             d0.y *= s;
-            if (!inHat(q, d0, t)) continue;
-            t.there = true;
-            gWas = id;
-            t.at = q;
-            t.over = m == 0 ? 1.0 : 0.0;
-            t.kin = ivec3(m, id.yz);
-            t.way = sum;
-            t.turned = abs(sum.y) < 0.1 ? (sum.x > 0.0 ? 0.0 : 3.0) : (sum.y > 0.0 ? 1.5 - sum.x : 4.5 + sum.x);
-            t.wall.y *= s;
-            t.wall = turn(t.wall, sum);
-            t.mid = turn((gMid0 - q) * vec2(1.0, s), sum);
-            return t;
+            got = inHat(q, d0);
+            if (got) break;
         }
-        // On to the next cluster that may hold it: child `now` of f, at this level of the tree.
-        int level = 1, now = tries == 0 ? 0 : id.y + 1;
-        f = gFrom2;
-        for (; step_ < 60; step_++) {
-            int all = level == 3 ? 15 : (level == 2 ? (((0x211 >> id.w) & 1) == 1 ? 6 : 7) : (id.z == 0 ? 6 : 7));
-            if (now >= all) {
-                if (level == 3) { step_ = 60; break; }
-                now = level == 1 ? id.z : id.w;
-                f = level == 1 ? gFrom3 : vec4(0.0, 0.0, 1.0, 0.0);
-                level++;
-                now = level > top ? 0 : now + 1;
-                top = max(top, level);
-                continue;
+        if (got) break;
+        // On to the next cluster that may hold it: the nearest one left in this round, or up a level and down again.
+        bool found = false, list = tries == 0, first = list;
+        for (int step_ = 0; step_ < 24; step_++) {
+            if (list) {
+                p = back(x - gFrom2.xy, gFrom2.zw);
+                TI_SEVEN(7, a0, a1);
+                if (id.z == 0) a1.z = 1e4;
+                // The one we came from has been asked.
+                if (first) { bvec4 was = equal(ivec4(0, 1, 2, 3), ivec4(id.y)); a0 = mix(a0, vec4(1e4), was); was = equal(ivec4(4, 5, 6, 7), ivec4(id.y)); a1 = mix(a1, vec4(1e4), was); }
+                list = first = false;
             }
-            int e = now + (level == 3 ? 22 : 14 - 7 * level);
-            vec2 o = back(x - f.xy, f.zw) - gKidMid[e];
-            // The one we came up from has been asked.
-            int old = level == 3 ? gWas.w : (level == 2 ? gWas.z : gWas.y);
-            if ((level == top && now == old) || dot(o, o) > (level == 3 ? 306.0 : (level == 2 ? 41.2 : 4.84))) {
-                now++;
-                continue;
+            m = nearest(a0, a1, off);
+            if (off <= 4.84) { id.y = m; gFrom1 = child(gKid[7 + m], gFrom2); found = true; break; }
+            a0 = a1 = vec4(1e4);
+            bool fresh = up == 0;
+            if (up > 0) {
+                m = nearest(b0, b1, off);
+                if (off <= 41.2) { id.z = m; gFrom2 = child(gKid[m], gFrom3); list = true; continue; }
+                // None left here either: the next of the greatest.
+                for (; great < 15; great++) {
+                    vec2 o = x - gKidMid[22 + great];
+                    if (great != gWas.w && dot(o, o) <= 306.0) break;
+                }
+                if (great >= 15) break;
+                id.w = great;
+                gFrom3 = gKid[22 + great];
+                great++;
             }
-            f = child(gKid[e], f);
-            if (level == 1) { id.y = now; gFrom1 = f; break; }
-            if (level == 2) { id.z = now; gFrom2 = f; } else { id.w = now; gFrom3 = f; }
-            now = 0;
-            level--;
+            p = back(x - gFrom3.xy, gFrom3.zw);
+            TI_SEVEN(0, b0, b1);
+            if (((0x211 >> id.w) & 1) == 1) b1.z = 1e4;
+            if (fresh) { bvec4 was = equal(ivec4(0, 1, 2, 3), ivec4(id.z)); b0 = mix(b0, vec4(1e4), was); was = equal(ivec4(4, 5, 6, 7), ivec4(id.z)); b1 = mix(b1, vec4(1e4), was); }
+            up = 1;
         }
-        if (step_ >= 60) break;
+        if (!found) break;
     }
-    backHome();
+    if (!got) { backHome(); return t; }
+    gWas = id;
+    vec2 side = gHat[gWall] - gHat[gWall == 0 ? 13 : gWall - 1];
+    t.there = true;
+    t.leave = gLeave;
+    t.wall = turn(vec2(side.y, -side.x * s), sum);
+    t.at = q;
+    t.over = m == 0 ? 1.0 : 0.0;
+    t.kin = ivec3(m, id.yz);
+    t.way = sum;
+    t.turned = abs(sum.y) < 0.1 ? (sum.x > 0.0 ? 0.0 : 3.0) : (sum.y > 0.0 ? 1.5 - sum.x : 4.5 + sum.x);
+    t.mid = turn((gMid0 - q) * vec2(1.0, s), sum);
     return t;
 }
 
@@ -390,6 +405,10 @@ void main() {
     vec2 ask, askD = d2;
     float small = mix(3.6, 11.0, smoothstep(0.35, 1.0, k1)) * (1.0 + 0.8 * uFractal);
     ask = x;
+    float sway = 0.35 * (neonFlow() + neonChaos()), bob = 0.30 * jump * k0 * (0.3 + bass);
+    // What a note, a ring and the swell can add to a tower at most.
+    float over = 0.25 * jump + 0.8 * gRingK + abs(bob) + 0.5 * max(uFrontLayer, 0.0) + 0.8 * max(uBackLayer, 0.0) + abs(sway) + 0.02;
+    bool plain = drop < 0.01 && uSpawn <= 0.0;
     for (int i = min(int(uLife), 0); i < TI_PASS; i++) {
         Tile t = find(ask, askD);
         if (mode == 2) { inlay = t; mode = 3; break; }
@@ -401,18 +420,33 @@ void main() {
         // How tall it is: its rank among its kin.
         float far_ = s;
         float first = t.kin.x == 0 ? 1.0 : 0.0, second = t.kin.y == 0 ? 1.0 : 0.0, third = t.kin.z == 0 ? 1.0 : 0.0;
+        float leave = max(t.leave, 0.0);
+        float h = 0.25 + rise1 * first + rise2 * second + rise3 * third * (0.5 + 0.5 * second + 0.4 * first)
+            + 0.22 * float(t.kin.x % 3) + 0.30 * float((t.kin.y * 2) % 5) * 0.5;
+        // High over a tower whose cap sits tight: on to the next.
+        if (plain && first < 0.5 && i < most && min(y, y + vy * leave - 0.5 * g * leave * leave) > h + over) {
+            wall = -t.wall;
+            s += leave + 2e-4;
+            x += d2 * (leave + 2e-4);
+            y += vy * leave - 0.5 * g * leave * leave;
+            vy -= g * leave;
+            ask = x;
+            continue;
+        }
         float note = sndChroma(2.0 * t.turned + first);
         note = note * note * gLive;
         vec2 mid = x + t.mid - origin;
         float away = length(mid);
-        float ring = 1.0 + 0.3 * (away - gRing) * (away - gRing);
-        ring = gRingK / (ring * ring) * clamp(0.5 * away - 0.25, 0.0, 1.0);
-        float h = 0.25 + rise1 * first + rise2 * second + rise3 * third * (0.5 + 0.5 * second + 0.4 * first)
-            + 0.22 * float(t.kin.x % 3) + 0.30 * float((t.kin.y * 2) % 5) * 0.5 + 0.5 * jump * 0.5 * note + 0.8 * ring;
-        h += 0.30 * jump * k0 * (0.3 + bass) * sin(0.9 * away - 1.6 * clock.x);
+        float ring = 0.0;
+        if (gRingK > 0.0) {
+            ring = 1.0 + 0.3 * (away - gRing) * (away - gRing);
+            ring = gRingK / (ring * ring) * clamp(0.5 * away - 0.25, 0.0, 1.0);
+        }
+        h += 0.25 * jump * note + 0.8 * ring;
+        h += bob * sin(0.9 * away - 1.6 * clock.x);
         h *= mix(1.0, 0.75, drop);
         h += 0.5 * uFrontLayer / (1.0 + 0.12 * far_) + 0.8 * uBackLayer * clamp(0.1 * far_ - 0.4, 0.0, 1.0);
-        h += 0.35 * (neonFlow() + neonChaos()) * sin(0.6 * mid.x + 0.8 * clock.y + 0.5 * mid.y);
+        if (sway != 0.0) h += sway * sin(0.6 * mid.x + 0.8 * clock.y + 0.5 * mid.y);
         // The cap: thick, and how far it has come loose.
         float loose = max(first, clamp(8.0 * uSpawn - float(t.kin.x), 0.0, 1.0));
         float gap = loose * (0.16 + 0.5 * jump * bass) + drop * (1.0 + 1.15 * float((3 * t.kin.y + 2 * t.kin.z) % 5) + 0.16 * float((3 * t.kin.x) % 8) + 0.35 * sin(0.9 * clock.x + 1.7 * float(t.kin.y))) + 0.5 * ring * drop;
@@ -425,7 +459,6 @@ void main() {
         float f1 = lift, f0 = lift - thick;
         float top = f0 - gap;
         // Which face of it the ray meets first.
-        float leave = max(t.leave, 0.0);
         float p0 = 0.0, best = leave;
         if (y < f1 && y > f0 && s > 0.0) { p0 = 3.0; best = 0.0; }
         else if (y <= top && s > 0.0) { p0 = 5.0; best = 0.0; }

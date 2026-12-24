@@ -45,9 +45,9 @@ out vec4 fragColor;
 #define CR_WALK 34
 #define CR_INKS 8
 
-vec3 gInk[CR_INKS];
+vec3 gInk[CR_INKS + 1];
 vec3 gN[CR_N];
-float gH[CR_N];
+vec4 gX[3], gY[3], gZ[3], gH4[3];   // the planes once more, four at a time
 float gSwim;
 float gStir;
 
@@ -64,7 +64,7 @@ vec3 ink(float t) {
     float x = fract(t) * float(CR_INKS);
     int i = int(x);
     x = fract(x);
-    return mix(gInk[i & 7], gInk[(i + 1) & 7], x * x * (3.0 - 2.0 * x));
+    return mix(gInk[i], gInk[i + 1], x * x * (3.0 - 2.0 * x));
 }
 
 /** The marbling, one liquid through all the glass there is: x its level, y a second, slower one. */
@@ -96,7 +96,7 @@ void main() {
     float sect = SND_SECTION_GLIDE;
 
     float tone = 0.9 * (k3 - 0.5) + 0.17 * sect + 0.014 * bars + 0.30 * drop + 0.05 * SND_CHORD_HUE;
-    for (int i = 0; i < CR_INKS; i++) {
+    for (int i = 0; i <= CR_INKS; i++) {
         float t = float(i) / float(CR_INKS);
         vec3 own = clamp(vec3(0.54, 0.33, 0.55) + vec3(0.52, 0.44, 0.52) * cos(CR_TAU * (t + vec3(0.0, 0.50, 0.27))), 0.0, 1.0);
         own = mix(own, own * own, 0.4);
@@ -118,7 +118,13 @@ void main() {
             v = c == 0 ? v : (c == 1 ? v.yzx : v.zxy);
         }
         gN[i] = normalize(v);
-        gH[i] = i < 4 ? 1.0 + off : 1.0 - 0.5 * off;
+    }
+    for (int i = 0; i < 3; i++) {
+        int j = 4 * i, l = min(j + 2, CR_N - 1), m = min(j + 3, CR_N - 1);
+        gX[i] = vec4(gN[j].x, gN[j + 1].x, gN[l].x, gN[m].x);
+        gY[i] = vec4(gN[j].y, gN[j + 1].y, gN[l].y, gN[m].y);
+        gZ[i] = vec4(gN[j].z, gN[j + 1].z, gN[l].z, gN[m].z);
+        gH4[i] = vec4(i == 0 ? 1.0 + off : 1.0 - 0.5 * off);
     }
 
     // Three figures, one in another: the great one, the crown, the heart.
@@ -171,20 +177,25 @@ void main() {
     vec3 lamp = normalize(rt * 0.55 + up * (0.4 + 0.6 * high) - fw * 0.5);
 
     // Every figure sees the ray in its own frame, so for all three the planes are met once here.
-    vec2 ab[CR_N * 3];
+    // m and h: where on the ray a plane pair's middle lies and how far before and behind it the two are.
+    vec4 A[9], M[9], H[9];
     vec2 room[3];
     for (int k = 0; k < 3; k++) {
         mat3 f = k == 0 ? f0 : (k == 1 ? f1 : f2);
         float s = k == 0 ? size.x : (k == 1 ? size.y : size.z);
         vec3 o = ro * f, d = rd * f;
         float tn = 0.0, tf = 1.0e4;
-        for (int i = 0; i < CR_N; i++) {
-            float a = dot(d, gN[i]), b = dot(o, gN[i]);
-            a = abs(a) < 1.0e-5 ? 1.0e-5 : a;
-            ab[k * CR_N + i] = vec2(a, b);
-            float h = gH[i] * s / abs(a), m = -b / a;
-            tn = max(tn, m - h);
-            tf = min(tf, m + h);
+        for (int i = 0; i < 3; i++) {
+            vec4 a = d.x * gX[i] + d.y * gY[i] + d.z * gZ[i], b = o.x * gX[i] + o.y * gY[i] + o.z * gZ[i];
+            a = mix(a, vec4(1.0e-5), lessThan(abs(a), vec4(1.0e-5)));
+            vec4 h = gH4[i] * s / abs(a), m = -b / a;
+            A[3 * k + i] = a;
+            M[3 * k + i] = m;
+            H[3 * k + i] = h;
+            vec4 n_ = m - h, f_ = m + h;
+            if (i == 2) { n_.zw = n_.xy; f_.zw = f_.xy; }
+            tn = max(tn, max(max(n_.x, n_.y), max(n_.z, n_.w)));
+            tf = min(tf, min(min(f_.x, f_.y), min(f_.z, f_.w)));
         }
         room[k] = vec2(tn, tf);
     }
@@ -194,6 +205,9 @@ void main() {
     vec3 col = vec3(0.0);
     vec3 thr = vec3(1.0);
     float t = 0.0;
+    int was = -1;
+    vec4 a0_, a1_, a2_, m0, m1, m2, h0, h1, h2;
+#define CR_NEXT(m, h) mix(mix(vec4(1.0e5), m + h, greaterThan(m + h, vec4(past))), m - h, greaterThan(m - h, vec4(past)))
     int leg = 0;        // before the crown's first room, in it, after it, and beyond the great one's
     int panes = int(clamp(uSteps * 0.27, 10.0, 26.0));
     float depth = mix(0.30, 0.72, k3);
@@ -202,35 +216,46 @@ void main() {
         int k = leg == 1 ? 2 : (leg == 3 ? 0 : 1);
         float end = leg == 0 ? in1.x : (leg == 1 ? in1.y : (leg == 2 ? end0 : 1.0e4));
         float s = k == 0 ? size.x : (k == 1 ? size.y : size.z);
-        int base = k * CR_N;
-        // The next plane on the way.
-        float tn = 1.0e5;
-        int hit = -1;
-        for (int i = 0; i < CR_N; i++) {
-            vec2 l = ab[base + i];
-            float h = gH[i] * s / abs(l.x), m = -l.y / l.x;
-            float e = m - h > t + 3.0e-5 * s ? m - h : m + h;
-            if (e > t + 3.0e-5 * s && e < tn) { tn = e; hit = i; }
+        if (k != was) {
+            was = k;
+            // Another figure: its planes come to hand. Of the last four only two are there.
+            if (k == 1) { a0_ = A[3]; a1_ = A[4]; a2_ = A[5]; m0 = M[3]; m1 = M[4]; m2 = M[5]; h0 = H[3]; h1 = H[4]; h2 = H[5]; }
+            else if (k == 2) { a0_ = A[6]; a1_ = A[7]; a2_ = A[8]; m0 = M[6]; m1 = M[7]; m2 = M[8]; h0 = H[6]; h1 = H[7]; h2 = H[8]; }
+            else { a0_ = A[0]; a1_ = A[1]; a2_ = A[2]; m0 = M[0]; m1 = M[1]; m2 = M[2]; h0 = H[0]; h1 = H[1]; h2 = H[2]; }
         }
-        if (hit < 0 || tn > end) {
+        // The next plane on the way: of every pair the first that is still ahead.
+        float past = t + 3.0e-5 * s;
+        vec4 e0 = CR_NEXT(m0, h0), e1 = CR_NEXT(m1, h1);
+        vec2 e2 = CR_NEXT(m2, h2).xy;
+        float n0 = min(min(e0.x, e0.y), min(e0.z, e0.w)), n1 = min(min(e1.x, e1.y), min(e1.z, e1.w)), n2 = min(e2.x, e2.y);
+        float tn = min(n0, min(n1, n2));
+        if (tn > min(end, 0.9e5)) {
             // The door into the first room is itself a pane, and it is drawn on the way in.
             t = max(t, end - 2.0e-4 * s);
             leg++;
             continue;
         }
         t = tn;
-        // How many planes this place is beyond, and how near the next lead is.
-        float beyond = 0.0;
-        float near1 = 1.0e3, near2 = 1.0e3;
-        for (int j = 0; j < CR_N; j++) {
-            if (j == hit) continue;
-            vec2 l = ab[base + j];
-            float v = abs(l.x * t + l.y) - gH[j] * s;
-            beyond += step(0.0, v);
-            float c = dot(gN[hit], gN[j]);
-            float e = abs(v) / sqrt(max(1.0 - c * c, 0.02));
-            if (e < near1) { near2 = near1; near1 = e; } else near2 = min(near2, e);
-        }
+        vec4 is0 = vec4(equal(e0, vec4(tn))), is1 = vec4(equal(e1, vec4(tn)));
+        vec2 is2 = vec2(equal(e2, vec2(tn)));
+        int hit = is0.x > 0.0 ? 0 : (is0.y > 0.0 ? 1 : (is0.z > 0.0 ? 2 : (is0.w > 0.0 ? 3 : (is1.x > 0.0 ? 4 : (is1.y > 0.0 ? 5 : (is1.z > 0.0 ? 6 : (is1.w > 0.0 ? 7 : (is2.x > 0.0 ? 8 : 9))))))));
+        vec3 nh = gN[hit];
+        // How many planes this place is beyond, and how near the next lead is. The plane itself does not count.
+        vec4 v0 = (abs(t - m0) - h0) * abs(a0_), v1 = (abs(t - m1) - h1) * abs(a1_);
+        vec2 v2 = (abs(t - m2.xy) - h2.xy) * abs(a2_.xy);
+        vec4 c0 = nh.x * gX[0] + nh.y * gY[0] + nh.z * gZ[0], c1 = nh.x * gX[1] + nh.y * gY[1] + nh.z * gZ[1];
+        vec2 c2 = nh.x * gX[2].xy + nh.y * gY[2].xy + nh.z * gZ[2].xy;
+        vec4 on0 = step(0.9999, c0), on1 = step(0.9999, c1);
+        vec2 on2 = step(0.9999, c2);
+        float beyond = dot(step(0.0, v0), 1.0 - on0) + dot(step(0.0, v1), 1.0 - on1) + dot(step(0.0, v2), 1.0 - on2);
+        v0 = abs(v0) * inversesqrt(max(1.0 - c0 * c0, 0.02)) + 1.0e3 * on0;
+        v1 = abs(v1) * inversesqrt(max(1.0 - c1 * c1, 0.02)) + 1.0e3 * on1;
+        v2 = abs(v2) * inversesqrt(max(1.0 - c2 * c2, 0.02)) + 1.0e3 * on2;
+        // The two smallest of the ten.
+        vec4 lo = min(v0, v1), hi = max(v0, v1);
+        vec2 lo2 = min(lo.xy, lo.zw), hi2 = min(max(lo.xy, lo.zw), min(hi.xy, hi.zw));
+        vec2 lo3 = min(lo2, v2), hi3 = min(max(lo2, v2), hi2);
+        float near1 = min(lo3.x, lo3.y), near2 = min(max(lo3.x, lo3.y), min(hi3.x, hi3.y));
         float far = t;
         // The shell is let out from its foot: a pane reaches as far as the light has got.
         float r = length(ro + rd * t) / s;
@@ -245,15 +270,15 @@ void main() {
         if (here <= 0.0 || grow < 0.0) continue;
         panes--;
         vec3 at = ro + rd * t;
-        vec2 l0 = ab[base + hit];
+        float la = hit < 4 ? dot(a0_, is0) : (hit < 8 ? dot(a1_, is1) : dot(a2_.xy, is2)), lm = hit < 4 ? dot(m0, is0) : (hit < 8 ? dot(m1, is1) : dot(m2.xy, is2));
         mat3 f = k == 0 ? f0 : (k == 1 ? f1 : f2);
-        vec3 n = f * gN[hit] * -sign(l0.x);
-        float ndv = max(abs(l0.x), 0.02);
+        vec3 n = f * nh * -sign(la);
+        float ndv = max(abs(la), 0.02);
         float wide = px * far / s;
         near1 /= s;
         near2 /= s;
         float fog = exp(-0.055 * far);
-        float side = sign(l0.x * t + l0.y);
+        float side = sign(la * (t - lm));
         float note = sndChroma(mod(float(hit) * 7.0 + (side > 0.0 ? 0.0 : 5.0), 12.0));
         note *= note * awake;
         float hue = tone + (0.05 + 0.12 * uEscapeColor) * beyond + 0.13 * float(hit % 3) + (k == 0 ? tint.x : (k == 1 ? tint.y : tint.z));

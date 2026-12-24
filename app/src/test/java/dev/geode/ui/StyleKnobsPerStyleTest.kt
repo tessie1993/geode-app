@@ -10,6 +10,7 @@ import dev.geode.model.SceneParams
 import dev.geode.model.StyleKnobs
 import dev.geode.model.TestCatalogue
 import dev.geode.model.VizPlaylistEntry
+import dev.geode.model.withStyleKnobsOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import org.junit.Assert.assertEquals
@@ -224,6 +225,13 @@ class StyleKnobsPerStyleTest {
             assertEquals(StyleKnobs.NONE, StyleKnobs.parse(bad, TestCatalogue.styleIds(0)))
         }
         assertEquals(StyleKnobs.NONE, StyleKnobs.parse(null, emptyList()))
+    }
+
+    @Test
+    fun `controls copied from another style's look leave its knobs behind`() {
+        val own = SceneParams.DEFAULT.with("knobPulse", 0.9f)
+        val other = SceneParams.DEFAULT.with("knobPulse", 0.1f).with("speed", 2f)
+        assertEquals(own.with("speed", 2f), other.withStyleKnobsOf(own))
     }
 
     @Test

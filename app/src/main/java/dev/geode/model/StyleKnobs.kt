@@ -3,6 +3,10 @@ package dev.geode.model
 /** The six style knobs' param names, in knob order (core/viz/params/ParamTable.inc knobPulse .. knobSpace). */
 val STYLE_KNOBS: List<String> = listOf("knobPulse", "knobTexture", "knobFlow", "knobTone", "knobBuild", "knobSpace")
 
+/** These with the style knobs of [own], for a look taken from another style, whose knobs mean another thing. */
+fun SceneParams.withStyleKnobsOf(own: SceneParams): SceneParams =
+    STYLE_KNOBS.fold(this) { p, name -> if (p[name] == own[name]) p else p.with(name, own[name]) }
+
 /**
  * The six style knobs every style but the one on screen was left with. A knob means another thing on each
  * style, so it never moves from one to the next; the style on screen has its own in its [SceneParams]. A style whose

@@ -136,7 +136,7 @@ class VisualsViewModel
 
         fun borrowCustomizeCategory(
             category: CustomizeCategory,
-            from: SceneParams,
+            from: Preset,
         ) = session.modulation.borrowCategory(category, from)
 
         fun randomizeParams(

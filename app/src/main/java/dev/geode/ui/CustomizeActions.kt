@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.R
+import dev.geode.data.Preset
 import dev.geode.engine.bridge.CustomizeNative
 import dev.geode.geodeContainer
 import dev.geode.model.GestureTip
@@ -229,7 +230,7 @@ private fun TabMenu(
 private fun BorrowCategoryDialog(
     category: CustomizeCategory,
     viewModel: PlayerViewModel,
-    onPick: (SceneParams) -> Unit,
+    onPick: (Preset) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val presets by remember(viewModel) {
@@ -244,7 +245,7 @@ private fun BorrowCategoryDialog(
             } else {
                 LazyColumn(Modifier.heightIn(max = BORROW_LIST_MAX_HEIGHT)) {
                     items(presets) { preset ->
-                        DropdownMenuItem(text = { Text(presetLineLabel(preset.name, preset.sceneId)) }, onClick = { onPick(preset.params) })
+                        DropdownMenuItem(text = { Text(presetLineLabel(preset.name, preset.sceneId)) }, onClick = { onPick(preset) })
                     }
                 }
             }

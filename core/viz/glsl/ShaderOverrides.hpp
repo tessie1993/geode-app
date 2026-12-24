@@ -22,6 +22,8 @@ std::string get(const std::string& styleId);
 uint64_t generation();
 // A copy of the whole table: later edits never change it.
 std::map<std::string, std::string> snapshot();
+// The same for a frame: false, `out` untouched, while an edit is being put in.
+bool trySnapshot(std::map<std::string, std::string>& out);
 // Tests only: forget every override (bumps the generation when anything was set).
 void clearAll();
 

@@ -80,6 +80,11 @@ int indexOf(std::string_view key) {
 std::mutex gLock;
 std::shared_ptr<const Tuning> gTuning;  // guarded by gLock; null is the defaults
 
+std::shared_ptr<const Tuning> orDefaults(const std::shared_ptr<const Tuning>& set) {
+    static const std::shared_ptr<const Tuning> kDefaults = std::make_shared<const Tuning>();
+    return set ? set : kDefaults;
+}
+
 }  // namespace
 
 std::span<const TuneSpec> tuneSpecs() { return kSpecs; }
@@ -151,9 +156,14 @@ void setTuning(std::string_view text) {
 
 std::shared_ptr<const Tuning> tuning() {
     std::lock_guard<std::mutex> guard(gLock);
-    if (gTuning) return gTuning;
-    static const std::shared_ptr<const Tuning> kDefaults = std::make_shared<const Tuning>();
-    return kDefaults;
+    return orDefaults(gTuning);
+}
+
+bool tryTuning(std::shared_ptr<const Tuning>& out) {
+    std::unique_lock<std::mutex> guard(gLock, std::try_to_lock);
+    if (!guard.owns_lock()) return false;
+    out = orDefaults(gTuning);
+    return true;
 }
 
 }  // namespace geode::viz::director

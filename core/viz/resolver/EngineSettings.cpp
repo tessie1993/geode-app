@@ -5,6 +5,7 @@
 
 #include "sound/PlayerSignals.hpp"
 #include "viz/modulation/Reactions.hpp"
+#include "viz/panel/CustomizeMap.hpp"
 
 namespace geode::signal {
 
@@ -12,9 +13,8 @@ namespace {
 
 // The song playing now, when it is the app's own player that is heard. Another app's audio, or the mic with the
 // player stopped, is no analysed song, whatever track the player still holds.
-void hearLiveSong(EngineSettings& s) {
+void hearLiveSong(EngineSettings& s, viz::songmap::Now now) {
     namespace player = sound::player;
-    viz::songmap::Now now = viz::songmap::live();
     const bool micAlone = !now.playing && player::micSource() != player::GainSource::kNone;
     if (!now.map || now.ms < 0.0 || !player::playerIsSource() || micAlone) return;
     s.songMap = std::move(now.map);
@@ -32,7 +32,7 @@ EngineSettings globalSettings() {
     s.kept = viz::director::kept();
     s.palettes = viz::palette::global();
     s.handMask = viz::hand::global();
-    hearLiveSong(s);
+    hearLiveSong(s, viz::songmap::live());
     return s;
 }
 
@@ -89,6 +89,28 @@ std::uint32_t SettingsLatch::handMask() const {
     return pin_ ? pin_->handMask : viz::hand::global();
 }
 
+// The globals as they are now, but for a store the shell is editing this very moment: that one keeps the value the last
+// frame had, and the next frame reads the edit. The first frame has none to keep, and reads them all.
+const EngineSettings& SettingsLatch::live() {
+    if (!live_) {
+        live_ = globalSettings();
+        song_.live();
+        return *live_;
+    }
+    EngineSettings& s = *live_;
+    viz::macrobank::tryGlobal(s.bank);
+    viz::director::tryTuning(s.directorTuning);
+    viz::customize::tryKept(s.kept);
+    viz::palette::tryGlobal(s.palettes);
+    s.director = viz::director::global();
+    s.reach = viz::director::reach();
+    s.handMask = viz::hand::global();
+    s.songMap = nullptr;
+    s.songMs = -1.0;
+    hearLiveSong(s, song_.live());
+    return s;
+}
+
 EngineSettings SettingsLatch::latch(bool reducedMotion, double exportSeconds) {
     std::optional<EngineSettings> pinned;
     {
@@ -100,7 +122,7 @@ EngineSettings SettingsLatch::latch(bool reducedMotion, double exportSeconds) {
         s = *pinned;
         if (s.songMap) s.songMs += 1000.0 * std::max(0.0, exportSeconds);
     } else {
-        s = globalSettings();
+        s = live();
     }
     // The Auto Director works from an analysed track only (viz/director/SongMap).
     if (!s.songMap || s.songMap->sections.empty()) s.director.amount = 0.0f;

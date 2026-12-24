@@ -769,13 +769,27 @@ void setGlobal(const Bank& bank) {
     gBank = std::move(next);
 }
 
-std::shared_ptr<const Bank> global() {
-    {
-        std::lock_guard<std::mutex> guard(gLock);
-        if (gBank) return gBank;
-    }
+namespace {
+std::shared_ptr<const Bank> orDefault(std::shared_ptr<const Bank> bank) {
     static const std::shared_ptr<const Bank> kDefault = std::make_shared<const Bank>(defaultBank());
-    return kDefault;
+    return bank ? std::move(bank) : kDefault;
+}
+}  // namespace
+
+std::shared_ptr<const Bank> global() {
+    std::lock_guard<std::mutex> guard(gLock);
+    return orDefault(gBank);
+}
+
+bool tryGlobal(std::shared_ptr<const Bank>& out) {
+    std::shared_ptr<const Bank> now;
+    {
+        std::unique_lock<std::mutex> guard(gLock, std::try_to_lock);
+        if (!guard.owns_lock()) return false;
+        now = gBank;
+    }
+    out = orDefault(std::move(now));
+    return true;
 }
 
 SceneParams apply(const SceneParams& p, const Bank& bank, const std::string& styleId, const KnobMods* mods) {
@@ -787,9 +801,10 @@ std::mutex gLiveLock;
 KnobMods gLive;  // guarded by gLiveLock
 }  // namespace
 
+// From a frame: while the page reads the last ones these are dropped, and the next frame's follow.
 void publishLive(const KnobMods& mods) {
-    std::lock_guard<std::mutex> guard(gLiveLock);
-    gLive = mods;
+    std::unique_lock<std::mutex> guard(gLiveLock, std::try_to_lock);
+    if (guard.owns_lock()) gLive = mods;
 }
 
 int liveModsPacked(float* out, int capacity) {

@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "api/geode_api.h"
+#include "util/Mailbox.hpp"
 #include "viz/modulation/ModMatrix.hpp"
 #include "viz/resolver/Resolver.hpp"
 #include "sound/PlayerSignals.hpp"
@@ -240,6 +241,9 @@ public:
                           const std::vector<std::string>& lockedIds);
     // Told, on the GL thread inside beginFrame, each scene the style schedule switches to, before this frame's
     // params resolve. geode_viz uses it to re-deal the reaction DNA to the style now playing (#352).
+    // GL thread: the Layers setting the frames draw, and how often it changed.
+    const layer_state::Layer& drawnLayer() const { return layerSetting_; }
+    uint64_t layerChanges() const { return layerChanges_; }
     void setScheduledSceneHook(std::function<void(const std::string&)> hook) { scheduledSceneHook_ = std::move(hook); }
     // Told, on the GL thread inside render, that targetFbo now holds the finished visual (composite and edge
     // glow) at width x height, before the UI blur frosts part of it. Record copies the frame from here.
@@ -450,13 +454,14 @@ private:
     signal::EngineSettings frameSettings_{};
     // The globals live, or an export's settings pinned at prepare (pinEngineSettings); latched once a frame.
     signal::SettingsLatch settingsLatch_;
+    songmap::Listener playerSong_;  // GL thread: where the player is, as the last telling a frame could read said
     std::atomic<int> directorStyleMoments_{0};
     // The style intent of the last moment counted; written on the stepping thread, read by a take.
     std::mutex directorIntentLock_;
     director::StyleIntent directorIntent_;  // guarded by directorIntentLock_
-    // Frosted glass under the app's sheet. The region is guarded by stateLock_; uiBlurOn_ lets a frame
-    // with no sheet skip the lock.
+    // Frosted glass under the app's sheet: the region as set last, and the one the frame draws (GL thread).
     UiBlurPass uiBlurPass_;
+    util::Mailbox<UiBlurRegion> uiBlurNext_;
     UiBlurRegion uiBlurRegion_;
     std::atomic<bool> uiBlurOn_{false};
     std::atomic<bool> offscreen_{false};
@@ -542,6 +547,7 @@ private:
     // Under stateLock_: the Customize › Layers setting (viz/LayerState) and this renderer's view of the store
     // (followed live, pinned in an export).
     layer_state::Layer layerSetting_;
+    uint64_t layerChanges_ = 0;  // GL thread: how often it changed
     float layerMix_ = 0.5f;
     int layerBlend_ = static_cast<int>(BlendMode::Screen);
     layer_state::Follower layerFollower_;
@@ -553,9 +559,8 @@ private:
     // SceneRegistry::spinRate of the requested scene, set by setScene so the
     // frame never compares ids.
     std::atomic<float> sceneSpin_{0.0f};
-    // beginParamMorph's latest request, handed to the resolver at the next frame latch (stateLock_).
-    bool morphRequested_ = false;
-    float morphRequestSec_ = 0.0f;
+    // beginParamMorph's latest request in seconds, handed to the resolver at the next frame latch; 0 none.
+    std::atomic<float> morphRequestSec_{0.0f};
     // The configs the shell last set, handed to the resolver at the next frame latch (stateLock_).
     modmatrix::Document modMatrix_{};
     std::array<ReactRoute, ReactionEngine::kRoutes> reactionRoutes_{};
@@ -563,8 +568,7 @@ private:
     bool reactionRoutesDirty_ = false;
     responder::Config responses_;
     bool responsesDirty_ = false;
-    responder::Response previewRequest_;
-    bool previewDirty_ = false;
+    util::Mailbox<responder::Response> previewRequest_;
     mutable std::mutex responderLock_;
     responder::Status responderStatus_;
     PcmHandoff pcm_;
@@ -582,21 +586,33 @@ private:
     // or failed build takes its entry (and its copy of the edited source) with it.
     std::map<std::string, std::string> appliedShaders_;
     uint64_t shaderGeneration_ = 0;
-    std::string fluidForceSrc_;
-    std::string fluidDyeSrc_;
+    // The user's fluid injection shaders: as set last, and the GL thread's copy.
+    struct FluidInjection {
+        std::string force;
+        std::string dye;
+        bool any() const { return !force.empty() || !dye.empty(); }
+    };
+    util::Mailbox<FluidInjection> fluidInjectionNext_;
+    FluidInjection fluidInjection_;
     bool fluidInjectionDirty_ = false;
     // W00: the underlay layer. Retained (not just "pending") so a surface recreation can
-    // re-arm the dirty flag and re-upload, the same way fluidForceSrc_/fluidDyeSrc_ do above;
+    // re-arm the dirty flag and re-upload, the same way fluidInjection_ does above;
     // see onSurfaceCreated() and applyUnderlayUpload(). Null = cleared. Kept as the RGBA8 bytes GL
     // takes and shared, never copied, with the upload (#999: a 1080p image was held once here and
     // copied twice more on every upload, as ints and again as bytes).
-    std::shared_ptr<const std::vector<uint8_t>> underlayRgba_;
-    int underlayWidth_ = 0;
-    int underlayHeight_ = 0;
-    int underlayBlend_ = 0;
-    float underlayAmount_ = 0.0f;
-    bool underlayDirty_ = false;
-    bool underlayMixDirty_ = false;  // the blend or amount alone changed (setUnderlayMix)
+    struct UnderlaySet {
+        std::shared_ptr<const std::vector<uint8_t>> rgba;
+        int width = 0;
+        int height = 0;
+        int blend = 0;
+        float amount = 0.0f;
+        uint64_t picture = 0;  // goes up with each new image, so a change of the blend or amount uploads none
+    };
+    std::mutex underlaySetters_;  // the setters' own: a frame takes a whole set from the mailbox
+    UnderlaySet underlaySet_;     // under underlaySetters_
+    util::Mailbox<UnderlaySet> underlayNext_;
+    UnderlaySet underlay_;        // GL thread
+    bool underlayDirty_ = false;  // GL thread: the image is owed an upload
     // setStyleSchedule's latest schedule, moved into styleSchedule_ by the GL thread (stateLock_).
     std::optional<StyleSchedule> styleScheduleRequest_;
     StyleSchedule styleSchedule_;

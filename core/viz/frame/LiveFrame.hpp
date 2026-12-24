@@ -5,6 +5,7 @@
 #include <string>
 #include <utility>
 
+#include "util/Mailbox.hpp"
 #include "viz/frame/Cadence.hpp"
 
 // One live frame, start to end, as one call (geode_viz_frame). Pure, with no GL and no Android: the stages
@@ -43,64 +44,75 @@ struct GyroReading {
 
 // The phone's tilt as the sensor last reported it. Any thread pushes; the GL thread takes once a frame. A
 // push after an off starts a new session, so the frame recaptures the baseline even when no frame saw the
-// gyro off between the two.
+// gyro off between the two. The lock is the pushers' own: the frame takes a whole state from the mailbox.
 class GyroLatch {
 public:
     static constexpr int64_t kOff = -1;
 
     void push(const GyroReading& r) {
-        std::lock_guard<std::mutex> lock(lock_);
+        std::lock_guard<std::mutex> lock(pushers_);
         if (!on_) {
             on_ = true;
             ++session_;
         }
-        reading_ = r;
+        box_.put(State{session_, r});
     }
 
     void off() {
-        std::lock_guard<std::mutex> lock(lock_);
+        std::lock_guard<std::mutex> lock(pushers_);
         on_ = false;
+        box_.put(State{kOff, {}});
     }
 
     // kOff while off; else the session the latest reading belongs to, with the reading in `out`.
-    int64_t take(GyroReading& out) const {
-        std::lock_guard<std::mutex> lock(lock_);
-        if (!on_) return kOff;
-        out = reading_;
-        return session_;
+    int64_t take(GyroReading& out) {
+        if (const auto next = box_.take()) held_ = *next;
+        if (held_.session != kOff) out = held_.reading;
+        return held_.session;
     }
 
 private:
-    mutable std::mutex lock_;
-    bool on_ = false;
-    int64_t session_ = 0;
-    GyroReading reading_{};
+    struct State {
+        int64_t session = kOff;
+        GyroReading reading{};
+    };
+    std::mutex pushers_;
+    bool on_ = false;       // under pushers_
+    int64_t session_ = 0;   // under pushers_
+    util::Mailbox<State> box_;
+    State held_;  // GL thread
 };
 
-// The latest of a value any thread sets and the GL thread reads, with a generation the frame compares
-// without the lock: a frame that finds nothing new costs one atomic load.
+// The latest of a value any thread sets and the GL thread reads, with a generation the frame compares: a frame that
+// finds nothing new costs one atomic load, and none waits for a setter (the lock is the setters' own).
 template <typename T>
 class Latch {
 public:
     void set(T value) {
-        std::lock_guard<std::mutex> lock(lock_);
-        value_ = std::move(value);
-        generation_.store(generation_.load(std::memory_order_relaxed) + 1, std::memory_order_release);
+        std::lock_guard<std::mutex> lock(setters_);
+        const uint64_t next = generation_.load(std::memory_order_relaxed) + 1;
+        box_.put(Set{std::move(value), next});
+        generation_.store(next, std::memory_order_release);
     }
 
     // 0 until the first set.
     uint64_t generation() const { return generation_.load(std::memory_order_acquire); }
 
-    // The value now, and the generation it is.
-    uint64_t copy(T& out) const {
-        std::lock_guard<std::mutex> lock(lock_);
-        out = value_;
-        return generation_.load(std::memory_order_relaxed);
+    // GL thread: the value now, and the generation it is.
+    uint64_t copy(T& out) {
+        if (auto next = box_.take()) held_ = std::move(*next);
+        out = held_.value;
+        return held_.generation;
     }
 
 private:
-    mutable std::mutex lock_;
-    T value_{};
+    struct Set {
+        T value{};
+        uint64_t generation = 0;
+    };
+    std::mutex setters_;
+    util::Mailbox<Set> box_;
+    Set held_;  // GL thread
     std::atomic<uint64_t> generation_{0};
 };
 

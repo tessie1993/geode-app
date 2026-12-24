@@ -327,13 +327,14 @@ int autoPick(std::string_view ids, int onScreen, bool directorMoment, uint64_t s
     return drawLeaning(shared.bag, ids, onScreen, publishedLean());
 }
 
-std::string foresee(const StyleIntent& intent) {
+std::string foresee(const StyleIntent& intent, const std::string& busy) {
     if (intent.kind == StyleIntent::Kind::None) return {};
     std::string ids;
     style_bag::Bag bag;
     {
         auto& shared = style_bag::detail::shared();
-        std::lock_guard<std::mutex> lock(shared.lock);
+        std::unique_lock<std::mutex> lock(shared.lock, std::try_to_lock);
+        if (!lock.owns_lock()) return busy;
         if (shared.momentPool.empty()) return {};
         ids = shared.momentPool;
         bag = shared.bag;

@@ -4,6 +4,7 @@
 #include <exception>
 #include <utility>
 
+#include "api/geode_viz_internal.hpp"
 #include "output/android/EncoderGl.hpp"
 #include "util/Log.hpp"
 #include "util/ThreadName.hpp"
@@ -94,6 +95,7 @@ geode_viz* CastRender::makeFallback(uint64_t& seenLook) {
     // A new renderer starts from the whole look.
     seenLook = 0;
     look_.take(seenLook, [viz](const geode_viz_look& look) { geode_viz_set_look(viz, &look); });
+    geode::api::vizApplyLook(viz);
     float tier[GEODE_PERF_TIER_FLOATS] = {};
     if (geode_perf_tier(kHighTier, tier, GEODE_PERF_TIER_FLOATS) == GEODE_PERF_TIER_FLOATS) {
         geode_viz_set_quality(viz, tier[2], tier[3] != 0.0f ? 1 : 0);

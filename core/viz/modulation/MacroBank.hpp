@@ -248,6 +248,8 @@ int liveModsPacked(float* out, int capacity);
 // prepare, so an edit never changes a bank a frame is already using. The default bank until set.
 void setGlobal(const Bank& bank);
 std::shared_ptr<const Bank> global();
+// The same for a frame: false, `out` untouched, while an edit is being put in. The frame then keeps the bank it has.
+bool tryGlobal(std::shared_ptr<const Bank>& out);
 
 // The bank as the shell stores it. Rows, '|'-separated, one per line:
 //   macrobank|<kTextVersion>|<next id>

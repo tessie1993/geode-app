@@ -7,18 +7,14 @@ namespace geode::viz {
 
 void TouchField::submit(const float* xy, int n) {
     const int clamped = std::clamp(n, 0, kMaxPoints);
-    std::lock_guard<std::mutex> guard(lock_);
-    for (int i = 0; i < clamped * 2; i++) inbox_[i] = xy[i];
-    inboxCount_ = clamped;
-    inboxDirty_ = true;
+    Fingers next;
+    for (int i = 0; i < clamped * 2; i++) next.xy[static_cast<size_t>(i)] = xy[i];
+    next.count = clamped;
+    inbox_.put(next);
 }
 
 void TouchField::reset() {
-    {
-        std::lock_guard<std::mutex> guard(lock_);
-        inboxCount_ = 0;
-        inboxDirty_ = true;
-    }
+    inbox_.put(Fingers{});
     liveCount_ = 0;
     anchorSeeded_ = false;
     anchorStrength_ = 0.0f;
@@ -36,13 +32,9 @@ void TouchField::reset() {
 void TouchField::step(float dt) {
     const float step = std::clamp(dt, 0.0f, 0.1f);
     int fresh = -1;
-    {
-        std::lock_guard<std::mutex> guard(lock_);
-        if (inboxDirty_) {
-            inboxDirty_ = false;
-            for (int i = 0; i < inboxCount_ * 2; i++) scratch_[i] = inbox_[i];
-            fresh = inboxCount_;
-        }
+    if (const auto next = inbox_.take()) {
+        scratch_ = next->xy;
+        fresh = next->count;
     }
     if (fresh >= 0) adoptLive(fresh, step);
     decay(step);

@@ -26,6 +26,7 @@
 #include "sound/Tuning.hpp"
 #include "sound/hop/SharedAnalysis.hpp"
 #include "util/WorkHint.hpp"
+#include "viz/looks/LookHandover.hpp"
 #include "viz/styles/catalogue/Catalogue.hpp"
 #include "audio/ingest/LayerMix.hpp"
 #include "viz/director/AutoPlan.hpp"
@@ -65,6 +66,21 @@
 #include "viz/frame/CastTee.hpp"
 #include "viz/glsl/ShaderOverrides.hpp"
 #include "viz/gl/StyleQuarantine.hpp"
+
+namespace {
+
+// What a look's texts say (viz/looks/LookHandover), read on the thread that publishes the look.
+struct LookReader {
+    using Matrix = geode::viz::modmatrix::Document;
+    struct Reactions {
+        geode::viz::HandRoutes hand;
+        geode::viz::responder::Config responses;
+    };
+    static Matrix matrix(const std::string& lfos, const std::string& adsrs) { return geode::viz::modmatrix::readDocument(lfos, adsrs); }
+    static Reactions reactions(const char* text);
+};
+
+}  // namespace
 
 struct geode_viz {
     // What a recording's take compares from one kept frame to the next. The shared parts are held, so a pointer that is
@@ -158,14 +174,14 @@ struct geode_viz {
         now.scene = renderer.drawnSceneId();
         now.settings = s;
         now.settings.songMap = nullptr;
-        now.look = lookVersion.load();
-        now.layer = geode::viz::layer_state::generation();
+        now.look = lookVersion;
+        now.layer = renderer.layerChanges();
         now.morphs = morphs.load();
         if (!now.same(takeSeen)) {
             takeSeen = now;
             ++takeVersion;
         }
-        const geode::viz::songmap::Now song = geode::viz::songmap::live();
+        const geode::viz::songmap::Now song = takeSong.live();
         const take::Place place{song.ms,
                                 song.playing && player::playerIsSource() && player::micSource() == player::GainSource::kNone,
                                 s.director.seed, song.track};
@@ -180,7 +196,6 @@ struct geode_viz {
         take::State out;
         out[take::kScene] = seen.scene;
         {
-            std::lock_guard<std::mutex> lock(lookLock);
             const geode::viz::LookSnapshot& l = shellLook.look();
             out[take::kParams] = take::floats(l.params);
             out[take::kLfos] = l.lfos;
@@ -201,7 +216,7 @@ struct geode_viz {
         if (s.kept) {
             for (const std::string& key : *s.kept) out[take::kKept] += key + '\n';
         }
-        out[take::kLayer] = geode::viz::layer_state::encode(geode::viz::layer_state::get());
+        out[take::kLayer] = geode::viz::layer_state::encode(renderer.drawnLayer());
         out[take::kHand] = std::to_string(s.handMask);
         out[take::kMorph] = std::to_string(seen.morphs) + ' ' + std::to_string(morphSeconds.load());
         return out;
@@ -237,8 +252,9 @@ struct geode_viz {
     // The time the last live frame was drawn at (seconds, CLOCK_MONOTONIC), so the next never runs back. GL thread only.
     double liveSeconds = 0.0;
     // The shell's whole look as set last (geode_viz_set_look), so only the parts that differ reach the renderer; a new
-    // handle starts with none, so it gets the whole look. lookLock: the compare and its sets never interleave.
-    std::mutex lookLock;
+    // handle starts with none, so it gets the whole look. The shell's thread only publishes into looks; the frame takes
+    // the newest and applies it, so shellLook and every setter it calls are the render thread's.
+    geode::viz::LookHandover<LookReader> looks;
     geode::viz::LookLatch shellLook;
     // What the reaction matrix plays (#750): scene, reactSeed, the user's routes and the hand mask in,
     // resolved on the render thread only when one changed. The mask is read before each render (the
@@ -274,8 +290,10 @@ struct geode_viz {
     std::shared_ptr<geode::output::take::Log> takeLog;
     TakeSeen takeSeen;
     uint64_t takeVersion = 0;
-    // How often the shell's look changed, and the preset glides asked for with the last one's length. Any thread.
-    std::atomic<uint64_t> lookVersion{0};
+    geode::viz::songmap::Listener takeSong;
+    // How often the look drawn changed. Render thread only.
+    uint64_t lookVersion = 0;
+    // The preset glides asked for with the last one's length. Any thread.
     std::atomic<uint32_t> morphs{0};
     std::atomic<float> morphSeconds{0.0f};
     // Cast's tee (geode_viz_set_cast_source): whether this renderer is the stage the cast carries, and the tee it
@@ -713,6 +731,20 @@ void syncReactions(geode_viz* v) {
     if (v->reactions.resolve(routes)) v->renderer.setReactionRoutes(routes);
 }
 
+LookReader::Reactions readReactions(const char* text) {
+    // Read as the user's list; the hand mask decides before each render whether it plays (syncReactions).
+    return {reactionsOf(text, GEODE_HAND_ALL).hand, responderConfigOf(text)};
+}
+
+void applyReactions(geode_viz* v, const LookReader::Reactions& read) {
+    {
+        std::lock_guard<std::mutex> lock(v->reactLock);
+        v->userHand = read.hand;
+    }
+    // The Event Responder's rows and responses ride in the same text; the renderer latches them for its next frame.
+    v->renderer.setResponses(read.responses);
+}
+
 // The live frame's stages, bound to one renderer and this frame's ring (frame::LiveFrame keeps the order).
 class VizStages final : public frame::LiveStages {
 public:
@@ -769,9 +801,37 @@ static_assert(hand::kAll == GEODE_HAND_ALL && hand::kUnclaimed == GEODE_HAND_UNC
 // geode_viz_frame for a frame the stage's pacer asked for (declared in api/geode_viz_internal.hpp): presentNs,
 // CLOCK_MONOTONIC, is when the display is expected to show it, the picture's clock for this frame and where the sound
 // is read; 0 draws at the clock now. Not part of the C ABI.
+LookReader::Reactions LookReader::reactions(const char* text) { return readReactions(text); }
+
+// Render thread, before a frame or the call that needs it: the newest look published since the last time, whole.
+void geode::api::vizApplyLook(geode_viz* v) {
+    if (!v) return;
+    auto read = v->looks.take();
+    if (!read) return;
+    const uint32_t parts = v->shellLook.take(std::move(read->look));
+    if (parts == 0) return;
+    const LookSnapshot& l = v->shellLook.look();
+    ++v->lookVersion;
+    if ((parts & kLookScene) != 0) geode_viz_request_scene(v, l.sceneId.c_str());
+    if ((parts & kLookParams) != 0 && !l.params.empty()) geode_viz_set_params(v, l.params.data(), static_cast<int>(l.params.size()));
+    if ((parts & (kLookLfos | kLookAdsrs)) != 0) {
+        std::lock_guard<std::mutex> lock(v->configLock);
+        v->lfoText = l.lfos;
+        v->adsrText = l.adsrs;
+        v->renderer.setModMatrix(*read->matrix);
+    }
+    if ((parts & kLookTuning) != 0) {
+        geode_viz_set_sound_tuning(v, l.tuning.empty() ? nullptr : l.tuning.data(), static_cast<int>(l.tuning.size()));
+    }
+    if ((parts & kLookReactions) != 0) applyReactions(v, *read->reactions);
+    if ((parts & kLookReducedMotion) != 0) geode_viz_set_reduced_motion(v, l.reducedMotion ? 1 : 0);
+    if ((parts & kLookTransition) != 0) geode_viz_set_transition(v, l.transitionId.c_str(), l.transitionMs);
+}
+
 int geode::api::vizFrameAt(geode_viz* v, const geode_pcm_ring* ring, float pacedFps, float capFps, int64_t presentNs, bool mayRepeat) {
     if (!v) return 0;
     try {
+        vizApplyLook(v);
         VizStages stages(*v, ring, presentNs, mayRepeat);
         return static_cast<int>(v->live.run(stages, pacedFps, capFps));
     } catch (...) {
@@ -859,6 +919,7 @@ void geode::api::vizPerform(geode_viz* v, const output::take::State& state, uint
     look.transition_id = transition.c_str();
     look.transition_ms = static_cast<int64_t>(number(state[take::kTransition]));
     geode_viz_set_look(v, &look);
+    vizApplyLook(v);
     if ((changed >> take::kScene) & 1u) geode_viz_set_scene(v, look.scene_id);
 }
 
@@ -883,15 +944,7 @@ void geode_viz_set_adsrs(geode_viz* v, const char* adsrs) {
 }
 
 void geode_viz_set_reactions(geode_viz* v, const char* reactions) {
-    if (!v) return;
-    // Read as the user's list; the hand mask decides before each render whether it plays (syncReactions).
-    const ModDocument doc = reactionsOf(reactions, GEODE_HAND_ALL);
-    {
-        std::lock_guard<std::mutex> lock(v->reactLock);
-        v->userHand = doc.hand;
-    }
-    // The Event Responder's rows and responses ride in the same text; the renderer latches them for its next frame.
-    v->renderer.setResponses(responderConfigOf(reactions));
+    if (v) applyReactions(v, readReactions(reactions));
 }
 
 void geode_hand_set(unsigned mask, int has_user) { hand::setGlobal(static_cast<std::uint32_t>(mask), has_user != 0); }
@@ -1190,20 +1243,7 @@ void geode_viz_set_look(geode_viz* v, const geode_viz_look* look) {
         next.reducedMotion = look->reduced_motion != 0;
         next.transitionId = text(look->transition_id);
         next.transitionMs = clampTransitionMs(look->transition_ms);
-        std::lock_guard<std::mutex> one(v->lookLock);
-        const uint32_t parts = v->shellLook.take(std::move(next));
-        const LookSnapshot& l = v->shellLook.look();
-        if (parts != 0) v->lookVersion.fetch_add(1);
-        if ((parts & kLookScene) != 0) geode_viz_request_scene(v, l.sceneId.c_str());
-        if ((parts & kLookParams) != 0 && !l.params.empty()) geode_viz_set_params(v, l.params.data(), static_cast<int>(l.params.size()));
-        if ((parts & kLookLfos) != 0) geode_viz_set_lfos(v, l.lfos.c_str());
-        if ((parts & kLookAdsrs) != 0) geode_viz_set_adsrs(v, l.adsrs.c_str());
-        if ((parts & kLookTuning) != 0) {
-            geode_viz_set_sound_tuning(v, l.tuning.empty() ? nullptr : l.tuning.data(), static_cast<int>(l.tuning.size()));
-        }
-        if ((parts & kLookReactions) != 0) geode_viz_set_reactions(v, l.hasReactions ? l.reactions.c_str() : nullptr);
-        if ((parts & kLookReducedMotion) != 0) geode_viz_set_reduced_motion(v, l.reducedMotion ? 1 : 0);
-        if ((parts & kLookTransition) != 0) geode_viz_set_transition(v, l.transitionId.c_str(), l.transitionMs);
+        v->looks.publish(std::move(next));
     } catch (...) {
         // No memory for the look: the renderer keeps the one it has.
     }
@@ -1301,6 +1341,7 @@ const char* geode_viz_last_error(geode_viz* v) {
 
 void geode_viz_surface_created(geode_viz* v) {
     if (!v) return;
+    geode::api::vizApplyLook(v);
     v->renderer.onSurfaceCreated();
     // The tee's writer names belong to the context that just went; a reused handle value must not revive them.
     if (v->castTee) v->castTee->forgetWriter();
@@ -1356,6 +1397,7 @@ void geode_viz_cut(geode_viz* v) {
 
 void geode_viz_render(geode_viz* v, double time_seconds, uint32_t target_fbo) {
     if (!v) return;
+    geode::api::vizApplyLook(v);
     syncReactions(v);
     v->recordPtsNs = v->recorder
         ? v->recorder->frame(geode_record_now_ns(), v->renderer.width(), v->renderer.height())
@@ -1365,7 +1407,9 @@ void geode_viz_render(geode_viz* v, double time_seconds, uint32_t target_fbo) {
                                  !v->stillWanted.load(std::memory_order_relaxed));
     v->renderer.render(time_seconds, target_fbo);
     const GeodeSoundFrame& heard = v->renderer.soundFrame();
-    std::lock_guard<std::mutex> lock(v->tapLock);
+    // A frame drawn while a tap is counted is not heard here: the next one is.
+    std::unique_lock<std::mutex> lock(v->tapLock, std::try_to_lock);
+    if (!lock.owns_lock()) return;
     // The beat phase is the sound the viewer hears when the frame is shown (read at the present time), so it holds at that
     // time, not at the draw's: a tap compares its own time with this one.
     v->tapAlong.frame(static_cast<double>(geode::viz::frame::listenAtNs(geode_record_now_ns(), v->presentNs)) * 1e-9, heard.beatPhase,

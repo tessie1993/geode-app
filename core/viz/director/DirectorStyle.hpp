@@ -70,6 +70,7 @@ int autoPick(std::string_view ids, int onScreen, bool directorMoment, uint64_t s
 // moment as the director foresees it, Director::foreseenDrop) from the pool Auto's last director moment drew from
 // (style_bag::detail::Shared::momentPool), on a copy of Auto's bag, so nothing is drawn. "" for none: no intent, no
 // pool yet, the style on screen kept, or a style off in this process (quarantined, auto_plan::refused).
-std::string foresee(const StyleIntent& intent);
+// `busy` answers while Auto is drawing on another thread: a frame never waits for the bag, and asks again later.
+std::string foresee(const StyleIntent& intent, const std::string& busy = {});
 
 }  // namespace geode::viz::director

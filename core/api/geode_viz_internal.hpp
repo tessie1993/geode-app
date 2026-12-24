@@ -12,6 +12,8 @@
 // geode_viz_still_request asked for, its buffer handed over instead of copied (false: none ready).
 namespace geode::api {
 int vizFrameAt(geode_viz* v, const geode_pcm_ring* ring, float pacedFps, float capFps, int64_t presentNs, bool mayRepeat = false);
+// The newest look geode_viz_set_look was given, taken and applied now instead of at the next frame. Render thread.
+void vizApplyLook(geode_viz* v);
 // A memory trim to every live stage, for the ones that draw no frame to read the process signal.
 void trimStages();
 // The next live frame steps by 0 (Renderer::restartClock). GL thread. Not part of the C ABI.

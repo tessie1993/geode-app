@@ -95,5 +95,7 @@ std::string valueText(const Tuning& t, int index);
 // director reads. Never null.
 void setTuning(std::string_view text);
 std::shared_ptr<const Tuning> tuning();
+// The same for a frame: false, `out` untouched, while a new one is being put in.
+bool tryTuning(std::shared_ptr<const Tuning>& out);
 
 }  // namespace geode::viz::director

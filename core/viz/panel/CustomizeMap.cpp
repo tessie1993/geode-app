@@ -651,13 +651,23 @@ std::string keepToggle(std::string_view document, std::string_view key) {
     return keepText(keys);
 }
 
-std::shared_ptr<const std::set<std::string>> kept() {
-    {
-        std::lock_guard<std::mutex> guard(gKeptLock);
-        if (gKept) return gKept;
-    }
+namespace {
+std::shared_ptr<const std::set<std::string>> orNone(const std::shared_ptr<const std::set<std::string>>& set) {
     static const std::shared_ptr<const std::set<std::string>> kNone = std::make_shared<const std::set<std::string>>();
-    return kNone;
+    return set ? set : kNone;
+}
+}  // namespace
+
+std::shared_ptr<const std::set<std::string>> kept() {
+    std::lock_guard<std::mutex> guard(gKeptLock);
+    return orNone(gKept);
+}
+
+bool tryKept(std::shared_ptr<const std::set<std::string>>& out) {
+    std::unique_lock<std::mutex> guard(gKeptLock, std::try_to_lock);
+    if (!guard.owns_lock()) return false;
+    out = orNone(gKept);
+    return true;
 }
 
 }  // namespace geode::viz::customize

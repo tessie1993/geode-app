@@ -144,6 +144,7 @@ private:
             look.transition_id = setup_.transitionId.c_str();
             look.transition_ms = setup_.transitionMs;
             geode_viz_set_look(viz_, &look);
+            geode::api::vizApplyLook(viz_);
         }
         if (setup_.underlay.empty()) {
             geode_viz_set_underlay_rgba(viz_, nullptr, 0, 0, setup_.underlayBlend, setup_.underlayAmount);

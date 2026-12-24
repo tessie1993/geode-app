@@ -97,6 +97,8 @@ std::set<std::string> expandKeeps(const std::set<std::string>& locked);
 // by expandLocks. The director's reach and the knob editor's Add random keep off it. Never null.
 void setKept(std::string_view lines);
 std::shared_ptr<const std::set<std::string>> kept();
+// The same for a frame: false, `out` untouched, while a new one is being put in.
+bool tryKept(std::shared_ptr<const std::set<std::string>>& out);
 
 // Customize's saved keep document (the shell stores it, one key a line): what the user keeps, before
 // expandLocks. A key it may hold is a control a roll can move (randomizer::lockableKeysText) or

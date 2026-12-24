@@ -120,7 +120,7 @@ float Renderer::beginFrame(double timeSeconds) {
             // The player's song position; the mic and another app's audio have none, and neither does an empty queue.
             const auto at = std::chrono::steady_clock::time_point(
                 std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(timeSeconds)));
-            const songmap::Now song = songmap::live(at);
+            const songmap::Now song = playerSong_.live(at);
             resolver_.setSongPosition(player && song.track && song.ms >= 0.0 ? song.ms / 1000.0 : -1.0);
         } else {
             resolver_.setSongPosition(songOrigin_.load(std::memory_order_relaxed) + timeSeconds);
@@ -372,9 +372,8 @@ SceneParams Renderer::resolveParams(float dt, float wallDt) {
         // The frame latch: the shell's latest params, morph and configs reach the resolver as copies.
         std::lock_guard<std::mutex> lock(stateLock_);
         requested = autoSwitch_.params(frameParams_);
-        if (morphRequested_ && !autoSwitch_.holdsMorph()) {
-            resolver_.beginMorph(morphRequestSec_);
-            morphRequested_ = false;
+        if (!autoSwitch_.holdsMorph()) {
+            if (const float glide = morphRequestSec_.exchange(0.0f, std::memory_order_acq_rel); glide > 0.0f) resolver_.beginMorph(glide);
         }
         if (modMatrixDirty_) {
             resolver_.setModMatrix(modMatrix_);
@@ -388,11 +387,8 @@ SceneParams Renderer::resolveParams(float dt, float wallDt) {
             resolver_.setResponses(responses_);
             responsesDirty_ = false;
         }
-        if (previewDirty_) {
-            resolver_.previewResponse(previewRequest_);
-            previewDirty_ = false;
-        }
     }
+    if (const auto preview = previewRequest_.take()) resolver_.previewResponse(*preview);
     signal::StyleContext style;
     style.id = activeScene_ ? &activeScene_->id() : nullptr;
     style.spin = sceneSpin_.load(std::memory_order_relaxed);
@@ -420,8 +416,9 @@ SceneParams Renderer::resolveParams(float dt, float wallDt) {
     const signal::Resolver::Frame& out =
         resolver_.step(requested, trimmedSound(requested), dt, frameSettings_, style, heard, wallDt);
     {
-        std::lock_guard<std::mutex> lock(responderLock_);
-        responderStatus_ = resolver_.responder().status();
+        // Not told on a frame the page reads it: the next one tells it.
+        std::unique_lock<std::mutex> lock(responderLock_, std::try_to_lock);
+        if (lock.owns_lock()) responderStatus_ = resolver_.responder().status();
     }
     autoSwitch_.drew(requested);
     if (out.styleMoments > 0) {
@@ -440,7 +437,7 @@ SceneParams Renderer::resolveParams(float dt, float wallDt) {
         const Director& director = resolver_.director();
         if (live) director::publishLean(director.energyLean());
         dropWarm_.step(live, director.building() || buildAhead_, wallDt,
-                       [&director] { return director::foresee(director.foreseenDrop()); });
+                       [&director, this] { return director::foresee(director.foreseenDrop(), dropWarm_.id()); });
     }
     // The knobs' live modulation for the shell's second arc: an on-screen surface's, never an export's.
     if (!offscreen_.load(std::memory_order_relaxed)) {
@@ -526,8 +523,7 @@ void Renderer::resolveLayerScene() {
         layerSceneId_ = layerId;
     }
     if (!offscreen_.load(std::memory_order_relaxed) && layerId != layerShown_) {
-        layerShown_ = layerId;
-        layer_state::publishShown(layerId);
+        if (layer_state::publishShown(layerId)) layerShown_ = layerId;
     }
     if (layerId.empty()) {
         layerScene_ = nullptr;
@@ -1067,10 +1063,8 @@ void Renderer::updatePcmWanted() {
 
 bool Renderer::uiBlurWanted(UiBlurRegion& region) {
     if (offscreen_.load(std::memory_order_relaxed) || !uiBlurOn_.load(std::memory_order_relaxed)) return false;
-    {
-        std::lock_guard<std::mutex> lock(stateLock_);
-        region = uiBlurRegion_;
-    }
+    if (const auto next = uiBlurNext_.take()) uiBlurRegion_ = *next;
+    region = uiBlurRegion_;
     return region.active();
 }
 

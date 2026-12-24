@@ -52,6 +52,8 @@ Layer normalized(const Layer& layer);
 // changes, so setting the same layer again is free.
 void set(const Layer& layer);
 Layer get();
+// The same for a frame: false, `out` untouched, while an edit is being put in.
+bool tryGet(Layer& out);
 // Moves on every change.
 uint64_t generation();
 // Tests only: back to the default layer, off (moves the generation when anything was set).
@@ -59,7 +61,8 @@ void reset();
 
 // The style the on-screen renderer drew as its layer last ("" for none), so Customize › Layers can say what
 // Auto Director or a knob picked. Any thread; a renderer publishes only when it changes.
-void publishShown(const std::string& sceneId);
+// From a frame: false, nothing told, while another thread has the store; the next frame tells it again.
+bool publishShown(const std::string& sceneId);
 std::string shown();
 
 // The layer as the shell saves it, one line native hands back after each edit:
@@ -85,7 +88,8 @@ bool change(Field field, float value, std::string_view id = {});
 class Follower {
 public:
     // True, with `out` filled, when the layer this renderer draws changed since the last poll (a new
-    // renderer sees whatever was set before it was made). One atomic load otherwise.
+    // renderer sees whatever was set before it was made). One atomic load otherwise. Never waits for an edit: one
+    // being put in is seen by a later poll.
     bool poll(Layer& out);
     // Latches the store's current layer; later sets never reach poll until unpin.
     void pin();

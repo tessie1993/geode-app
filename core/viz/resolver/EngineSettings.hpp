@@ -68,13 +68,18 @@ public:
     std::uint64_t directorSeed() const;
     // The hand mask the renderer's reaction matrix merges under now: the pinned one, else hand::global(). Any thread.
     std::uint32_t handMask() const;
-    // This frame's settings. Live: the globals now. Pinned: the pinned copy. `reducedMotion` is the renderer's own and is applied either way. The stepping thread only.
+    // This frame's settings. Live: the globals now, never waiting for one the shell is editing (it keeps the last
+    // frame's value of that one). Pinned: the pinned copy. `reducedMotion` is the renderer's own and is applied either way. The stepping thread only.
     // `exportSeconds`: how far into its range a pinned export's frame is; a live latch asks the player instead.
     EngineSettings latch(bool reducedMotion, double exportSeconds = 0.0);
 
 private:
-    mutable std::mutex lock_;
+    const EngineSettings& live();
+
+    mutable std::mutex lock_;            // an export's pins only: a live latch meets no other thread on it
     std::optional<EngineSettings> pin_;  // guarded by lock_; its songMs is where the export starts
+    std::optional<EngineSettings> live_;  // the stepping thread's: the globals as its last frame read them
+    viz::songmap::Listener song_;         // the stepping thread's
 };
 
 }  // namespace geode::signal

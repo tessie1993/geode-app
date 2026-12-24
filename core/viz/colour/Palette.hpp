@@ -200,6 +200,13 @@ inline std::shared_ptr<const Stack> global() {
     std::lock_guard<std::mutex> guard(detail::globalLock());
     return detail::globalStack();
 }
+// The same for a frame: false, `out` untouched, while an edit is being put in.
+inline bool tryGlobal(std::shared_ptr<const Stack>& out) {
+    std::unique_lock<std::mutex> guard(detail::globalLock(), std::try_to_lock);
+    if (!guard.owns_lock()) return false;
+    out = detail::globalStack();
+    return true;
+}
 
 // The stops a palette draws, sorted by position (a palette of one colour is the run its Single option names).
 struct Drawn {

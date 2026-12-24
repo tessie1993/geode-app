@@ -1,6 +1,7 @@
 #pragma once
 #include <array>
-#include <mutex>
+
+#include "util/Mailbox.hpp"
 
 namespace geode::viz {
 
@@ -55,10 +56,12 @@ private:
     float axisY_ = 0.0f;
     float spin_ = 0.0f;
 
-    std::mutex lock_;
-    std::array<float, kMaxPoints * 2> inbox_{};
-    int inboxCount_ = 0;
-    bool inboxDirty_ = false;
+    // The fingers as last submitted: the UI thread puts, the frame takes, neither waits.
+    struct Fingers {
+        std::array<float, kMaxPoints * 2> xy{};
+        int count = 0;
+    };
+    util::Mailbox<Fingers> inbox_;
 
     std::array<float, kMaxPoints> liveX_{};
     std::array<float, kMaxPoints> liveY_{};

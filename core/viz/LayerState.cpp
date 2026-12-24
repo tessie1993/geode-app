@@ -121,13 +121,22 @@ Layer get() {
     return stored();
 }
 
+bool tryGet(Layer& out) {
+    std::unique_lock<std::mutex> guard(tableLock(), std::try_to_lock);
+    if (!guard.owns_lock()) return false;
+    out = stored();
+    return true;
+}
+
 uint64_t generation() { return counter().load(std::memory_order_acquire); }
 
 void reset() { set(Layer{}); }
 
-void publishShown(const std::string& sceneId) {
-    std::lock_guard<std::mutex> guard(tableLock());
+bool publishShown(const std::string& sceneId) {
+    std::unique_lock<std::mutex> guard(tableLock(), std::try_to_lock);
+    if (!guard.owns_lock()) return false;
     shownId() = sceneId;
+    return true;
 }
 
 std::string shown() {
@@ -211,8 +220,8 @@ bool Follower::poll(Layer& out) {
     // The generation is read before the value: a set landing in between is simply seen again next poll.
     const uint64_t g = generation();
     if (seen_ && *seen_ == g) return false;
+    if (!tryGet(out)) return false;
     seen_ = g;
-    out = get();
     return true;
 }
 

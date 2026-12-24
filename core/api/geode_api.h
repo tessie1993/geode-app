@@ -188,7 +188,8 @@ typedef struct geode_viz_look {
     const char*  transition_id;
     long long    transition_ms;
 } geode_viz_look;
-/* Any thread. Only the parts that differ from the look set last on this renderer reach it (all of them on a new
+/* Any thread, never waiting for a frame nor holding one up: the next frame takes the newest look whole, so looks set
+   between two frames merge into the last. Only the parts that differ from the look drawn reach the renderer (all of them on a new
    renderer), so a transition or a scene set again restarts nothing. The scene is a request, as above. */
 GEODE_API void        geode_viz_set_look(geode_viz*, const geode_viz_look* look);
 /* The look a renderer starts on before one is set: "<scene id>\n<transition id>\n<transition ms>\n", then the

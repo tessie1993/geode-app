@@ -184,15 +184,19 @@ struct Now {
     std::shared_ptr<const std::string> track;  // its URI, null for none
 };
 
-namespace detail {
-struct Live {
-    std::mutex lock;
+// What the player told last, and when.
+struct Told {
     MapPtr map;
     std::shared_ptr<const std::string> track;
     double ms = -1.0;
     bool playing = false;
     float speed = 1.0f;
     std::chrono::steady_clock::time_point told{};
+};
+
+namespace detail {
+struct Live : Told {
+    std::mutex lock;
 };
 inline Live& live() {
     static Live l;
@@ -230,9 +234,7 @@ inline void tell(double ms, bool playing, float speed) {
     l.told = std::chrono::steady_clock::now();
 }
 
-inline Now live(std::chrono::steady_clock::time_point at = std::chrono::steady_clock::now()) {
-    detail::Live& l = detail::live();
-    std::lock_guard<std::mutex> guard(l.lock);
+inline Now nowOf(const Told& l, std::chrono::steady_clock::time_point at) {
     Now n{l.map, l.ms, l.playing, l.track};
     if (n.ms >= 0.0 && l.playing) {
         // A frame a little before the telling reads a little before it; a stale telling carries on no further than a few seconds.
@@ -241,6 +243,26 @@ inline Now live(std::chrono::steady_clock::time_point at = std::chrono::steady_c
     }
     return n;
 }
+
+inline Now live(std::chrono::steady_clock::time_point at = std::chrono::steady_clock::now()) {
+    detail::Live& l = detail::live();
+    std::lock_guard<std::mutex> guard(l.lock);
+    return nowOf(l, at);
+}
+
+// The same for one renderer's frames: while the player is telling something new, the last telling is carried on
+// instead of waiting for it. One thread's.
+class Listener {
+public:
+    Now live(std::chrono::steady_clock::time_point at = std::chrono::steady_clock::now()) {
+        detail::Live& l = detail::live();
+        if (std::unique_lock<std::mutex> guard(l.lock, std::try_to_lock); guard.owns_lock()) told_ = l;
+        return nowOf(told_, at);
+    }
+
+private:
+    Told told_;
+};
 
 // The song as the shell draws it: its length in ms; its levels, 0..255 with a space between; then a line a section, its
 // start in ms and what it is (GEODE_SECTION_*), the build that leads to a drop as a section of its own. "" for no map.

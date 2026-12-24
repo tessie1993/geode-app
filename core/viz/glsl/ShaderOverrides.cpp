@@ -53,6 +53,13 @@ std::string get(const std::string& styleId) {
 
 uint64_t generation() { return counter().load(std::memory_order_acquire); }
 
+bool trySnapshot(std::map<std::string, std::string>& out) {
+    std::unique_lock<std::mutex> guard(tableLock(), std::try_to_lock);
+    if (!guard.owns_lock()) return false;
+    out = table();
+    return true;
+}
+
 std::map<std::string, std::string> snapshot() {
     std::lock_guard<std::mutex> guard(tableLock());
     return table();

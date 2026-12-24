@@ -93,6 +93,7 @@ void Renderer::syncLayerLocked() {
     layerMix_ = layer.mix;
     layerBlend_ = layer.blend;
     layerSetting_ = std::move(layer);
+    ++layerChanges_;
 }
 
 void Renderer::setTransition(const std::string& id, int64_t durationMs) {
@@ -107,9 +108,7 @@ void Renderer::setTransition(const std::string& id, int64_t durationMs) {
 void Renderer::beginParamMorph(float seconds) {
     seconds = clampPresetMorphSec(seconds);
     if (seconds <= 0.0f) return;
-    std::lock_guard<std::mutex> lock(stateLock_);
-    morphRequested_ = true;
-    morphRequestSec_ = seconds;
+    morphRequestSec_.store(seconds, std::memory_order_release);
 }
 
 void Renderer::writeAudio(const float* interleaved, int frames, int channels, int sampleRateHz) {
@@ -239,10 +238,7 @@ double Renderer::monotonicSeconds() {
 }
 
 void Renderer::setFluidInjectionShaders(const std::string& forceSrc, const std::string& dyeSrc) {
-    std::lock_guard<std::mutex> lock(stateLock_);
-    fluidForceSrc_ = forceSrc;
-    fluidDyeSrc_ = dyeSrc;
-    fluidInjectionDirty_ = true;
+    fluidInjectionNext_.put(FluidInjection{forceSrc, dyeSrc});
 }
 
 int Renderer::takeDirectorStyleMoments() {
@@ -256,32 +252,24 @@ int Renderer::takeDirectorStyleMoments() {
 }
 
 void Renderer::applyPendingFluidInjection() {
-    std::string force;
-    std::string dye;
-    {
-        std::lock_guard<std::mutex> lock(stateLock_);
-        if (!fluidInjectionDirty_) return;
-        force = fluidForceSrc_;
-        dye = fluidDyeSrc_;
+    if (auto next = fluidInjectionNext_.take()) {
+        fluidInjection_ = std::move(*next);
+        fluidInjectionDirty_ = true;
     }
+    if (!fluidInjectionDirty_) return;
     // Every built scene on the fluid solver, not only the one named "fluid":
     // the fluid styles are profiles over the same engine and the user's
     // injection shaders belong to all of them.
     bool applied = false;
     for (auto& entry : scenes_) {
         if (!entry.second->isFluid()) continue;
-        entry.second->setInjectionShaders(force, dye);
+        entry.second->setInjectionShaders(fluidInjection_.force, fluidInjection_.dye);
         applied = true;
     }
-    if (!applied) return;
-    {
-        // A newer edit may have landed while the scenes were rebuilt; keep it dirty for next frame.
-        std::lock_guard<std::mutex> lock(stateLock_);
-        if (fluidForceSrc_ == force && fluidDyeSrc_ == dye) fluidInjectionDirty_ = false;
-    }
+    if (applied) fluidInjectionDirty_ = false;
 }
 
-// Any thread. Converts the ARGB ints to the RGBA8 bytes GL takes, outside stateLock_, into a new
+// Any thread. Converts the ARGB ints to the RGBA8 bytes GL takes, outside every lock, into a new
 // retained buffer; the GL upload happens on the GL thread in applyUnderlayUpload(), which shares the
 // buffer rather than copying it. blend/amount are only meaningful (and only stored) alongside a
 // non-empty pixel buffer; a null/zero-size buffer clears.
@@ -293,67 +281,50 @@ void Renderer::setUnderlayRgba(const uint32_t* pixels, int width, int height, in
         underlay::toRgbaBytes(pixels, count, bytes->data());
         rgba = std::move(bytes);
     }
-    std::lock_guard<std::mutex> lock(stateLock_);
-    // The old buffer is freed here unless an upload still holds it, in which case that upload frees it.
-    underlayRgba_ = std::move(rgba);
-    if (!underlayRgba_) {
-        underlayWidth_ = 0;
-        underlayHeight_ = 0;
-    } else {
-        underlayWidth_ = width;
-        underlayHeight_ = height;
-        underlayBlend_ = blend;
-        underlayAmount_ = amount;
+    std::lock_guard<std::mutex> lock(underlaySetters_);
+    UnderlaySet& u = underlaySet_;
+    u.rgba = std::move(rgba);
+    u.width = u.rgba ? width : 0;
+    u.height = u.rgba ? height : 0;
+    if (u.rgba) {
+        u.blend = blend;
+        u.amount = amount;
     }
-    underlayDirty_ = true;
+    ++u.picture;
+    underlayNext_.put(u);
 }
 
 // Any thread. The layer's blend and amount alone, so a drag of the amount neither converts nor uploads the image
 // again. Nothing without an image, whose own call brings its blend and amount.
 void Renderer::setUnderlayMix(int blend, float amount) {
-    std::lock_guard<std::mutex> lock(stateLock_);
-    if (!underlayRgba_) return;
-    underlayBlend_ = blend;
-    underlayAmount_ = amount;
-    underlayMixDirty_ = true;
+    std::lock_guard<std::mutex> lock(underlaySetters_);
+    if (!underlaySet_.rgba) return;
+    underlaySet_.blend = blend;
+    underlaySet_.amount = amount;
+    underlayNext_.put(underlaySet_);
 }
 
-// GL thread, called once per frame from beginFrame(). Shares (not swaps, unlike
-// applyPendingFluidInjection: the buffer is retained state that must survive a surface recreation,
-// not a one-shot request) the latched bytes out from under stateLock_, then does the
-// glTexImage2D/glTexSubImage2D upload unlocked. The buffer is immutable, so sharing it is safe.
+// GL thread, called once per frame from beginFrame(). Takes the newest set and does the
+// glTexImage2D/glTexSubImage2D upload when its image is another. The buffer is retained (it must survive a surface
+// recreation) and immutable, so sharing it with the setters is safe.
 void Renderer::applyUnderlayUpload() {
-    bool underlayDirty = false;
     bool mixDirty = false;
-    std::shared_ptr<const std::vector<uint8_t>> underlayRgba;
-    int underlayWidth = 0;
-    int underlayHeight = 0;
-    int underlayBlend = 0;
-    float underlayAmount = 0.0f;
-    {
-        std::lock_guard<std::mutex> lock(stateLock_);
-        underlayDirty = underlayDirty_;
-        underlayDirty_ = false;
-        mixDirty = underlayMixDirty_;
-        underlayMixDirty_ = false;
-        underlayBlend = underlayBlend_;
-        underlayAmount = underlayAmount_;
-        if (underlayDirty) {
-            underlayRgba = underlayRgba_;
-            underlayWidth = underlayWidth_;
-            underlayHeight = underlayHeight_;
-        }
+    if (auto next = underlayNext_.take()) {
+        mixDirty = true;
+        if (next->picture != underlay_.picture) underlayDirty_ = true;
+        underlay_ = std::move(*next);
     }
+    const bool underlayDirty = std::exchange(underlayDirty_, false);
     // The params do not carry the background, so a held picture has to be told to draw it.
     if (underlayDirty || mixDirty) redrawFrames_ = std::max(redrawFrames_, 2);
     if (underlayDirty) {
-        if (underlayRgba && underlayWidth > 0 && underlayHeight > 0) {
-            compositePass_.uploadUnderlay(*underlayRgba, underlayWidth, underlayHeight, underlayBlend, underlayAmount);
+        if (underlay_.rgba && underlay_.width > 0 && underlay_.height > 0) {
+            compositePass_.uploadUnderlay(*underlay_.rgba, underlay_.width, underlay_.height, underlay_.blend, underlay_.amount);
         } else {
             compositePass_.clearUnderlay();
         }
     } else if (mixDirty) {
-        compositePass_.setUnderlayMix(underlayBlend, underlayAmount);
+        compositePass_.setUnderlayMix(underlay_.blend, underlay_.amount);
     }
 }
 
@@ -376,9 +347,7 @@ void Renderer::setResponses(const responder::Config& config) {
 }
 
 void Renderer::previewResponse(const responder::Response& response) {
-    std::lock_guard<std::mutex> lock(stateLock_);
-    previewRequest_ = response;
-    previewDirty_ = true;
+    previewRequest_.put(response);
 }
 
 responder::Status Renderer::responderStatus() const {
@@ -417,10 +386,11 @@ std::string Renderer::lastError() const {
 void Renderer::syncShaderOverrides() {
     const uint64_t generation = shader_overrides::generation();
     if (generation == shaderGeneration_) return;
+    std::map<std::string, std::string> overrides;
+    if (!shader_overrides::trySnapshot(overrides)) return;  // an edit is being put in: the next frame reads it
     shaderGeneration_ = generation;
     // An edited source may build where the last one failed.
     prep_.forgive();
-    const auto overrides = shader_overrides::snapshot();
     std::vector<std::string> overridden;
     for (const auto& entry : overrides) {
         overridden.push_back(entry.first);
@@ -491,14 +461,11 @@ void Renderer::onSurfaceCreated() {
     outgoingScene_ = nullptr;
     outgoingParams_.reset();
     overlays_.recreate();
-    {
-        std::lock_guard<std::mutex> lock(stateLock_);
-        if (!fluidForceSrc_.empty() || !fluidDyeSrc_.empty()) fluidInjectionDirty_ = true;
-        // W00: the compositePass_.release() call above already dropped the underlay
-        // GL texture, so re-arm from the retained pixel buffer to reupload it once
-        // compositePass_.create() (below) has run on the new context.
-        if (underlayRgba_) underlayDirty_ = true;
-    }
+    if (fluidInjection_.any()) fluidInjectionDirty_ = true;
+    // W00: the compositePass_.release() call above already dropped the underlay
+    // GL texture, so re-arm from the retained pixel buffer to reupload it once
+    // compositePass_.create() (below) has run on the new context.
+    if (underlay_.rgba) underlayDirty_ = true;
 
     std::string error;
     const auto quadVert = assets_.load("quad_vert.glsl", &error);
@@ -582,8 +549,7 @@ void Renderer::setUiBlurRegion(const UiBlurRegion& region) {
         std::isfinite(region.bottom);
     r.strength = edgesFinite ? unit(region.strength) : 0.0f;
     r.cornerPx = std::isfinite(region.cornerPx) ? std::max(region.cornerPx, 0.0f) : 0.0f;
-    std::lock_guard<std::mutex> lock(stateLock_);
-    uiBlurRegion_ = r;
+    uiBlurNext_.put(r);
     uiBlurOn_.store(r.active(), std::memory_order_relaxed);
 }
 
@@ -927,13 +893,9 @@ std::unique_ptr<Scene> Renderer::buildScene(const std::string& id) {
     // do all the (non-locked) scene setup below so no scene call happens
     // while stateLock_ is held.
     SceneParams initialParams;
-    std::string force;
-    std::string dye;
     {
         std::lock_guard<std::mutex> lock(stateLock_);
         initialParams = requestedParams_;
-        force = fluidForceSrc_;
-        dye = fluidDyeSrc_;
     }
     if (paletteLutTex_) scene->setPaletteLut(paletteLutTex_.get());
     scene->setTouchField(&touchField_);
@@ -948,7 +910,7 @@ std::unique_ptr<Scene> Renderer::buildScene(const std::string& id) {
     const std::string custom = shader_overrides::get(id);
     appliedShaders_[id] = custom;
     if (!custom.empty()) scene->setFragmentSource(custom);
-    if (!force.empty() || !dye.empty()) scene->setInjectionShaders(force, dye);
+    if (fluidInjection_.any()) scene->setInjectionShaders(fluidInjection_.force, fluidInjection_.dye);
     return scene;
 }
 

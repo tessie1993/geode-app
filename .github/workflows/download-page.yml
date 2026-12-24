@@ -74,6 +74,13 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}builds/
     steps:
+      # release.yml sends nothing to Play while a check on the commit is red, and this page is no
+      # reason to hold a release back: a failed deployment is a warning, and the next one retries.
       - name: Deploy
         id: deployment
+        continue-on-error: true
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+      - name: Report a failed deployment
+        if: steps.deployment.outcome != 'success'
+        run: echo "::warning::The download page was not updated. See the Deploy step."

@@ -80,6 +80,7 @@ float weigh(vec4 h) {
 // ---- the chambers of a ball ----
 vec4 gRound[VO_NEAR];       // the seeds round this chamber: where on the ball, and their weight
 int gCount;
+vec3 gBall[VO_BALL];         // where the seeds stand before they stray
 vec4 gOwn;
 vec3 gNext;                 // the seed across the nearest wall
 vec4 gId;
@@ -97,8 +98,10 @@ void enter(vec3 n, float salt, float arcs) {
     float near = 1.0e3;
     int best = 0;
     for (int i = 0; i < VO_BALL; i++) {
+        vec3 s = gBall[i];
+        // Those on the far side of the ball have no wall here.
+        if (dot(n, s) < -0.25) { all[i] = vec4(-9.0); continue; }
         vec4 h = hash4(vec3(float(i) + 3.0, salt, 7.0));
-        vec3 s = onBall(i);
         float w = 0.55 * arcs * weigh(h);
         if (i == VO_MOUTH) w = 0.10;
         else s = normalize(s + 0.62 * gLoose * sin(VO_TAU * h.xyz + gSway * (0.4 + h.yzx)));
@@ -141,6 +144,7 @@ vec2 sides(vec3 n, out vec3 in_) {
 vec3 gSeed[VO_SEEDS];
 vec4 gWho;
 int gBest;
+int gMany;
 
 void gather(vec2 p, float salt) {
     vec2 from = floor(p - 0.5) - 1.0;
@@ -154,6 +158,16 @@ void gather(vec2 p, float salt) {
         float d = length(p - s) - w;
         if (d < near) { near = d; gBest = k; gWho = h; }
     }
+    // Its own first, then only those near enough to share a wall with it.
+    vec3 own = gSeed[gBest];
+    gSeed[gBest] = gSeed[0];
+    gSeed[0] = own;
+    gMany = 1;
+    for (int k = 1; k < VO_SEEDS; k++) {
+        vec2 e = gSeed[k].xy - own.xy;
+        if (dot(e, e) < 5.0) { gSeed[gMany] = gSeed[k]; gMany++; }
+    }
+    gBest = 0;
 }
 
 vec4 walls(vec2 p) {
@@ -164,14 +178,40 @@ vec4 walls(vec2 p) {
     l -= own.z;
     float a = 1.0e3, b = 1.0e3;
     vec2 in_ = vec2(0.0, 1.0);
-    for (int k = 0; k < VO_SEEDS; k++) {
-        if (k == gBest) continue;
+    for (int k = 1; k < VO_SEEDS; k++) {
+        if (k >= gMany) break;
         vec2 f = p - gSeed[k].xy;
         float m = length(f) + 1.0e-5;
         vec2 g = f / m - n0;
         float q = length(g) + 1.0e-4;
         float d = (m - gSeed[k].z - l) / max(q, 0.06);
         if (d < a) { b = a; a = d; in_ = g / q; } else if (d < b) b = d;
+    }
+    return vec4(a, b, in_);
+}
+
+/** The smallest cells, those a wall is built of: no weights, so nine seeds are enough. As walls(), and who it is in gWho.z, x. */
+vec4 brick(vec2 p, float salt) {
+    vec2 c = floor(p), m = p - c, own = vec2(0.0);
+    vec2 at_[9];
+    float near = 9.0;
+    for (int k = 0; k < 9; k++) {
+        vec2 o = vec2(float(k % 3), float(k / 3)) - 1.0;
+        vec4 h = hash4(vec3(c + o + 171.0, salt));
+        vec2 s = o + 0.5 + gLoose * sin(VO_TAU * h.xy + gSway * (0.5 + h.zw)) - m;
+        at_[k] = s;
+        float d = dot(s, s);
+        if (d < near) { near = d; own = s; gWho = h; }
+    }
+    float a = 9.0, b = 9.0;
+    vec2 in_ = vec2(0.0, 1.0);
+    for (int k = 0; k < 9; k++) {
+        vec2 e = own - at_[k];
+        float l = dot(e, e);
+        if (l < 1.0e-5) continue;
+        l = inversesqrt(l);
+        float d = 0.5 * dot(at_[k] + own, -e) * l;
+        if (d < a) { b = a; a = d; in_ = e * l; } else if (d < b) b = d;
     }
     return vec4(a, b, in_);
 }
@@ -220,7 +260,8 @@ void main() {
     gLoose = 0.24 + 0.09 * neonChaos();
     gHeavy = (0.22 + 0.12 * neonForm()) * (0.3 + 1.4 * k0);
     gBands = 0.40 * k0 * (0.6 + 0.8 * k0);
-    gMouth = onBall(VO_MOUTH);
+    for (int i = 0; i < VO_BALL; i++) gBall[i] = onBall(i);
+    gMouth = gBall[VO_MOUTH];
     float frame = 0.030 * exp2(2.6 * (k4 - 0.5)) * (1.0 + 0.5 * uFrontLayer);
     float milk = clamp(2.0 * k3 - 0.6, 0.0, 1.0);
     float thick = 0.30 * exp2(1.6 * (k5 - 0.5));
@@ -333,6 +374,7 @@ void main() {
             float most = min(tIn, tOut), t = 0.0, last = 0.0;
             bool hit = false;
             float size = 1.0;
+            int most_ = max(thr.r, max(thr.g, thr.b)) > 0.35 ? steps : 4;
             for (int i = 0; i < steps; i++) {
                 vec3 at = p + rd * t;
                 size = length(at);
@@ -345,7 +387,7 @@ void main() {
                     break;
                 }
                 if (t >= most) break;
-                if (i == steps - 1) hit = true;
+                if (i == most_ - 1) { hit = true; break; }
                 last = max(gap, 0.012 * outer) / clamp(toward, 0.55, 1.0);
                 last = min(last, most - t);
                 t += last;
@@ -377,8 +419,7 @@ void main() {
             if (close_ > 0.0) {
                 vec3 way = normalize(cross(gOwn.xyz, gNext));
                 vec2 g = vec2(dot(n, way), x * thick) * cuts + vec2(20.0, 0.4);
-                gather(g, 300.0 + floor(gId.w * 90.0));
-                vec4 s = walls(g);
+                vec4 s = brick(g, 300.0 + floor(gId.w * 90.0));
                 float rib = smoothstep(0.06 + f2, 0.06 - f2, s.x), h = s.x * 9.0;
                 float step_ = smoothstep(0.70, 0.95, fract(h)) * smoothstep(0.12, 0.05, f2);
                 float dome = smoothstep(0.0, 0.5, s.x), tilt = 0.5 + 0.5 * dot(s.zw, vec2(0.6, 0.8));

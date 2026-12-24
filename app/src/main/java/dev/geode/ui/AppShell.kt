@@ -902,7 +902,6 @@ private fun showTourScreen(
         TourNav.LIBRARY -> appState.navigateTo(GeodeDestination.LIBRARY)
         TourNav.PLAYER -> appState.navigateTo(GeodeDestination.PLAYER)
         TourNav.VISUALS -> appState.openVisualsPage(VisualsPage.STYLES)
-        TourNav.CUSTOMIZE -> appState.openVisualsPage(VisualsPage.CUSTOMIZE)
         TourNav.STUDIO -> appState.openStudioRender()
     }
 }

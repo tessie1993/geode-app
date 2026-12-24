@@ -33,7 +33,6 @@ import dev.geode.data.VizUiState
 import dev.geode.engine.bridge.SoundNative
 import dev.geode.model.StyleCatalogue
 import dev.geode.pro.FeatureGate
-import dev.geode.pro.ProFeature
 import dev.geode.stage.StageView
 
 /**
@@ -54,7 +53,6 @@ internal fun BoxScope.VisualsStage(
     actions: VisualActions,
     recording: Boolean,
     a11yTap: VisualTap,
-    onTapDown: (Long) -> Unit,
     onPinch: ((zoomFactor: Float, degrees: Float) -> Unit)?,
     styleStepLabels: Pair<String, String>,
     remote: StageRemote? = null,
@@ -100,7 +98,6 @@ internal fun BoxScope.VisualsStage(
                 onPinch = onPinch,
                 a11yActions = rememberVisualA11yActions(behaviour::actionFor, actions, recording, styleStepLabels),
                 a11yTap = a11yTap,
-                onTapDown = onTapDown,
             ).then(if (remote != null) Modifier.stageRemote(remote, behaviour, actions) else Modifier),
     )
     HoldRing(ring)
@@ -158,10 +155,8 @@ private val STAGE_FOCUS_RING = 2.dp
 
 /**
  * What the visual's gestures can do here, for the gesture map to choose from ([VisualActions]).
- * Randomize everything is a new style, a preset for it and every Customize category rolled
- * (`randomizeEverything`, native core/viz/RandomizeAll). Everyone gets the style and preset among
- * what they may keep; without Pro the roll follows Customize's dice (native's `#PRO` lock): the free
- * Basics roll, the rest stays as the preset made it, and no paywall interrupts the gesture.
+ * Random look is a new style and a preset for it, among what the user may keep (`randomizeEverything`,
+ * native core/viz/RandomizeAll), so no paywall interrupts the gesture.
  */
 @Composable
 internal fun rememberStageActions(
@@ -171,7 +166,6 @@ internal fun rememberStageActions(
     onShowControls: () -> Unit,
     onQuickSettings: () -> Unit,
     onToggleFullScreen: () -> Unit,
-    onMacros: () -> Unit,
     onRecord: () -> Unit,
 ): VisualActions {
     val visualsViewModel: VisualsViewModel = geodeViewModel()
@@ -182,7 +176,6 @@ internal fun rememberStageActions(
     val showControlsNow by rememberUpdatedState(onShowControls)
     val quickSettingsNow by rememberUpdatedState(onQuickSettings)
     val toggleFullScreenNow by rememberUpdatedState(onToggleFullScreen)
-    val macrosNow by rememberUpdatedState(onMacros)
     val recordNow by rememberUpdatedState(onRecord)
     val touchPulseNow by rememberUpdatedState(touchPulse)
     return remember(viewModel, visualsViewModel) {
@@ -194,9 +187,8 @@ internal fun rememberStageActions(
             stepPreset = { step -> stepPreset(viewModel, gate(), step) },
             // With fewer than two looks in the playlist, the styles step instead.
             stepPlaylist = { step -> if (!viewModel.stepVizPlaylist(step)) stepStyleNow(step) },
-            macros = { macrosNow() },
             record = { recordNow() },
-            randomizeAll = { visualsViewModel.randomizeEverything(basicsOnly = !gate().allows(ProFeature.ADVANCED_CUSTOMIZATION)) },
+            randomizeAll = visualsViewModel::randomizeEverything,
             touchPulse = { touchPulseNow() },
             playPause = viewModel::togglePlayPause,
         )
@@ -279,7 +271,6 @@ private val VisualsPage.stepPage: Int
     get() =
         when (this) {
             VisualsPage.STYLES -> SoundNative.STAGE_STEP_PAGE_STYLES
-            VisualsPage.CUSTOMIZE -> SoundNative.STAGE_STEP_PAGE_CUSTOMIZE
             VisualsPage.PRESETS -> SoundNative.STAGE_STEP_PAGE_PRESETS
             VisualsPage.SETTINGS -> SoundNative.STAGE_STEP_PAGE_SETTINGS
         }

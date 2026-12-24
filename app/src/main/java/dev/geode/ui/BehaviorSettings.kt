@@ -352,7 +352,6 @@ private fun gestureActionLabel(action: GestureAction): Int =
         GestureAction.STEP_STYLE -> R.string.settings_gesture_action_step_style
         GestureAction.STEP_PRESET -> R.string.settings_gesture_action_step_preset
         GestureAction.STEP_PLAYLIST -> R.string.settings_gesture_action_step_playlist
-        GestureAction.MACROS -> R.string.settings_gesture_action_macros
         GestureAction.RECORD -> R.string.settings_gesture_action_record
         GestureAction.RANDOMIZE_ALL -> R.string.settings_gesture_action_randomize
         GestureAction.TOUCH_PLAY -> R.string.settings_gesture_action_touch_play

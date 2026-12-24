@@ -20,8 +20,6 @@ import dev.geode.data.BehaviourCodec
 import dev.geode.data.BehaviourPrefs
 import dev.geode.data.BookmarkStore
 import dev.geode.data.BootAnimationStore
-import dev.geode.data.CustomizeGroups
-import dev.geode.data.CustomizeGroupsCodec
 import dev.geode.data.ExportDefaults
 import dev.geode.data.ExportDestination
 import dev.geode.data.ExportPrefsStore
@@ -29,23 +27,18 @@ import dev.geode.data.FavouritesStore
 import dev.geode.data.GeneralSettings
 import dev.geode.data.GeneralSettingsCodec
 import dev.geode.data.GeodePrefsFiles
-import dev.geode.data.KeepSetStore
-import dev.geode.data.LfoStore
 import dev.geode.data.LibraryPrefsStore
 import dev.geode.data.LibrarySettings
 import dev.geode.data.LibrarySettingsCodec
 import dev.geode.data.LookStore
 import dev.geode.data.MEDIA_ROOTS_PREF_KEYS
-import dev.geode.data.MacroBankCodec
-import dev.geode.data.MacroStore
-import dev.geode.data.PaletteStackCodec
-import dev.geode.data.PaletteStackStore
 import dev.geode.data.PerformanceStore
 import dev.geode.data.PlayerPrefs
 import dev.geode.data.PlayerPrefsStore
 import dev.geode.data.RecordPrefs
 import dev.geode.data.RecordPrefsStore
 import dev.geode.data.RecordSaveStore
+import dev.geode.data.SavedCustomization
 import dev.geode.data.RenderListing
 import dev.geode.data.SaveTarget
 import dev.geode.data.SoundInputSettings
@@ -126,22 +119,6 @@ class PrefsSchemaTest {
                 StudioPrefsStore(it[general]).saveRenderListing(RenderListing.ALWAYS)
             },
             Owner("$DATA/BootAnimationStore.kt", BootAnimationStore.PREF_KEYS) { BootAnimationStore(it[general]).save(false) },
-            Owner("$DATA/CustomizeGroupsStore.kt", CustomizeGroupsCodec.keys) {
-                CustomizeGroupsCodec.save(it[general], CustomizeGroups(open = setOf("LOOK/basics"), tab = "LOOK"))
-            },
-            Owner("$DATA/MacroStore.kt", MacroStore.PREF_KEYS) { MacroBankCodec { bank -> bank }.save(it[general], "macrobank|1|1\n") },
-            Owner("$DATA/PaletteStackStore.kt", PaletteStackStore.PREF_KEYS) {
-                PaletteStackCodec { stack -> stack }.save(it[general], "palettestack|1\n")
-            },
-            Owner("$DATA/LfoStore.kt", LfoStore.PREF_KEYS) {
-                val store = LfoStore(it[general], readReactions = { null }, handLoad = { _, _, _ -> 0 })
-                store.save(store.load())
-                // The envelopes key from before the matrix: nothing writes it now, older installs still hold it.
-                it[general].edit().putString(LfoStore.KEY_ADSR, "").apply()
-                store.saveReactions("reactions/2", 0)
-                // Routes this build cannot read are kept aside before they are dropped.
-                LfoStore(it[general], readReactions = { null }, handLoad = { _, _, _ -> -1 }).loadHandMask()
-            },
             Owner("$DATA/AutoDirectorStore.kt", AutoDirectorCodec.keys) {
                 AutoDirectorCodec.save(it[general], AutoDirectorSettings(enabled = false))
             },
@@ -170,10 +147,6 @@ class PrefsSchemaTest {
             },
             Owner("$DATA/BackgroundPrefsStore.kt", BackgroundPrefsStore.PREF_KEYS) {
                 BackgroundPrefsStore(it[GeodePrefsFiles.BACKGROUND]).save(BackgroundPrefs(uri = "content://image"))
-            },
-            Owner("$DATA/KeepSetStore.kt", KeepSetStore.PREF_KEYS) {
-                // The toggle that wrote this is native (core/viz/ModState); the store saves what native then holds.
-                KeepSetStore(it[GeodePrefsFiles.MODULATION], load = {}, toggle = {}, held = { "speed\n" }).tap("speed")
             },
             Owner("$DATA/RecordPrefs.kt", RecordPrefsStore.PREF_KEYS) {
                 val record = RecordPrefs(ExportQuality.entries.first(), fps = 30, maxLengthSec = 60)
@@ -208,6 +181,7 @@ class PrefsSchemaTest {
             Owner("$DATA/PerformanceStore.kt", PerformanceStore.PREF_KEYS),
             Owner("$DATA/LookStore.kt", LookStore.PREF_KEYS),
             Owner("$DATA/MusicLibraryRepository.kt", MEDIA_ROOTS_PREF_KEYS),
+            Owner("$DATA/SavedCustomization.kt", SavedCustomization.PREF_KEYS),
             Owner("$DATA/GeodePrefsFiles.kt", GeodePrefsFiles.RETIRED_WALLPAPER_KEYS),
         )
 
@@ -220,6 +194,7 @@ class PrefsSchemaTest {
             "$DATA/PerformanceStore.kt" to "its first load and its fallback read the native tier table",
             "$DATA/LookStore.kt" to "VizStateStore writes these, and builds on the native bundled presets",
             "$DATA/MusicLibraryRepository.kt" to "needs an Application, MediaStore and a folder scan",
+            "$DATA/SavedCustomization.kt" to "the retired Customize module's saves: nothing writes them any more",
             "$DATA/GeodePrefsFiles.kt" to "the live wallpaper's retired file: nothing writes it any more",
         )
 
@@ -324,11 +299,7 @@ class PrefsSchemaTest {
 
     @Test
     fun theOlderKeySetsStillMatchTheSchema() {
-        val (macroRetired, macroLive) = MacroStore.PREF_KEYS.partition { it.retired }
-        assertEquals(MacroStore.KEYS, macroLive.map { it.name }.toSet())
-        assertEquals(MacroStore.RETIRED_KEYS, macroRetired.map { it.name }.toSet())
         assertEquals(RecordPrefsStore.KEYS, RecordPrefsStore.PREF_KEYS.map { it.name }.toSet())
-        assertEquals(LfoStore.KEYS, LfoStore.PREF_KEYS.map { it.name }.toSet())
         assertEquals(PerformanceStore.KEYS, PerformanceStore.PREF_KEYS.map { it.name }.toSet())
     }
 
@@ -350,8 +321,8 @@ class PrefsSchemaTest {
                 .filter { touches.containsMatchIn(it.readText()) }
                 .map { it.relativeTo(root).invariantSeparatorsPath }
                 .toSet()
-        // LookStore reaches its file through GeodePrefsFiles, so it is an owner the scan does not see.
-        assertEquals(owners.map { it.source }.toSet() + passThrough - "$DATA/LookStore.kt", found)
+        // LookStore reaches its file through GeodePrefsFiles, so it is an owner the scan does not see. SavedCustomization only lists keys.
+        assertEquals(owners.map { it.source }.toSet() + passThrough - "$DATA/LookStore.kt" - "$DATA/SavedCustomization.kt", found)
     }
 
     /** Writes every field of [value], as a repository's first update or a whole write does. */

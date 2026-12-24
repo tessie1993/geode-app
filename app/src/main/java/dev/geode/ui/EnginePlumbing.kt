@@ -26,9 +26,6 @@ import kotlinx.coroutines.launch
  */
 internal fun liveLook(
     viz: VizUiState,
-    lfos: String,
-    adsrs: String,
-    reactions: String?,
     soundTuning: List<Float>?,
     // Android's "Remove animations" (data/SystemMotion, #336), the only reduced-motion flag.
     reducedMotion: Boolean,
@@ -37,9 +34,6 @@ internal fun liveLook(
     LookSnapshot(
         sceneId = viz.sceneId,
         params = viz.params,
-        lfos = lfos,
-        adsrs = adsrs,
-        reactions = reactions,
         soundTuning = soundTuning,
         reducedMotion = reducedMotion,
         transitionId = viz.transitionId,
@@ -56,7 +50,7 @@ fun VisualizerEngineBindings(
 ) {
     val settingsViewModel: SettingsViewModel = geodeViewModel()
     val visualsViewModel: VisualsViewModel = geodeViewModel()
-    // Only the two ids, derived: a Customize slider tick changes vizState but must not re-run this.
+    // Only the two ids, derived: a pinch changes vizState but must not re-run this.
     val vizState = viewModel.vizState.collectAsStateWithLifecycle()
     val activeSceneId by remember { derivedStateOf { vizState.value.sceneId } }
     val activeTransitionId by remember { derivedStateOf { vizState.value.transitionId } }
@@ -88,7 +82,7 @@ fun VisualizerEngineBindings(
         stage.onSurfaceSizeChanged = { w, h -> mainScope.launch { visualsViewModel.setBackgroundRenderSize(w, h) } }
         onDispose { stage.onSurfaceSizeChanged = { _, _ -> } }
     }
-    // The look is one value fed from one collector (#345): a slider drag or a pinch edits params at
+    // The look is one value fed from one collector (#345): a pinch edits params at
     // pointer rate, and an effect keyed on them relaunched a coroutine per edit, each a frame late. The
     // stage passes on only the parts that changed (`geode_stage_set_look`), so an unrelated vizState change costs nothing.
     // The underlay is mapped once per background push; the stage re-sends the image only when its pixels are a new array.
@@ -97,17 +91,10 @@ fun VisualizerEngineBindings(
             visualsViewModel.backgroundPush.map { b ->
                 b.pixels?.let { LookUnderlay(it.pixels, it.width, it.height, b.blend, b.amount) }
             }
-        val vm = visualsViewModel
-        val modulation = combine(vm.matrix, vm.reactions) { m, r -> m to r }
         val tuning = settingsViewModel.soundInput.map { it.soundTuning }
-        combine(viewModel.vizState, modulation, tuning, underlay) { v, m, t, u ->
-            liveLook(v, m.first, "", m.second, t, reducedMotion, u)
+        combine(viewModel.vizState, tuning, underlay) { v, t, u ->
+            liveLook(v, t, reducedMotion, u)
         }.collect { visualizerView.stage.look = it }
-    }
-    // The Song events page previews on this stage and reads its event lights.
-    DisposableEffect(visualizerView) {
-        visualsViewModel.attachResponderStage(visualizerView.stage)
-        onDispose { visualsViewModel.attachResponderStage(null) }
     }
     LaunchedEffect(Unit) {
         viewModel.vizState
@@ -131,9 +118,6 @@ fun VisualizerEngineBindings(
     }
     LaunchedEffect(performance) {
         visualizerView.applyPerformance(performance)
-    }
-    LaunchedEffect(Unit) {
-        visualizerView.stage.liquidMode.collect { viewModel.reportLiquidMode(it) }
     }
     LaunchedEffect(Unit) {
         viewModel.morphFade.collect { visualizerView.stage.beginParamMorph(it) }

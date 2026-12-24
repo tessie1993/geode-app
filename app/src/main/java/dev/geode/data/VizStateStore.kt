@@ -23,7 +23,7 @@ internal class VizStateStore(
      * The style the user last chose, held while the Styles grid previews another one.
      *
      * A preview puts its style in [state] so the stage shows it, but it is not a choice yet: a
-     * slider moved meanwhile still persists, and must not save the previewed style with it (a
+     * change made meanwhile still persists, and must not save the previewed style with it (a
      * locked Pro style would then come back after a restart, only to be swapped out again).
      */
     @Volatile
@@ -42,12 +42,9 @@ internal class VizStateStore(
         if (prefs.contains(KEY_TRANSITION_DURATION_SEC)) {
             base = base.copy(transitionDurationSec = prefs.getFloat(KEY_TRANSITION_DURATION_SEC, base.transitionDurationSec))
         }
-        val json = prefs.getString(KEY_LIVE_STATE, null) ?: return base
-        return runCatching {
-            val p = PresetStore.fromJson(json)
-            savedShader = p.customShader?.takeIf { it.isNotEmpty() && ImportLimits.acceptsShader(it) }?.let { p.sceneId to it }
-            base.copy(sceneId = p.sceneId, attack = p.attack, decay = p.decay, params = p.params)
-        }.getOrDefault(base)
+        val p = LookStore.savedLook(prefs) ?: return base
+        savedShader = p.customShader?.takeIf { it.isNotEmpty() && ImportLimits.acceptsShader(it) }?.let { p.sceneId to it }
+        return base.copy(sceneId = p.sceneId, attack = p.attack, decay = p.decay, params = p.params)
     }
 
     /** A look change: written once the changes pause, and at least every [PERSIST_MAX_WAIT_MS] through a long drag. */
@@ -66,7 +63,7 @@ internal class VizStateStore(
         written = now
         prefs
             .edit()
-            .putString(KEY_LIVE_STATE, json)
+            .putString(KEY_LIVE_LOOK, json)
             .putString(KEY_TRANSITION_ID, s.transitionId)
             .putFloat(KEY_TRANSITION_DURATION_SEC, s.transitionDurationSec)
             .commit()
@@ -74,7 +71,7 @@ internal class VizStateStore(
 
     private companion object {
         // The keys are LookStore's, which Cast reads the saved look through.
-        const val KEY_LIVE_STATE = LookStore.KEY_LIVE_STATE
+        const val KEY_LIVE_LOOK = LookStore.KEY_LIVE_LOOK
         const val KEY_TRANSITION_ID = LookStore.KEY_TRANSITION_ID
         const val KEY_TRANSITION_DURATION_SEC = LookStore.KEY_TRANSITION_DURATION_SEC
         const val PERSIST_QUIET_MS = 400L

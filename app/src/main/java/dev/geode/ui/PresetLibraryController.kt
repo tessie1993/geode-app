@@ -47,7 +47,6 @@ internal class PresetLibraryController(
         val presetMirrorUri: String?
 
         /** The modulation as it stands, which a saved preset keeps ("" for none). */
-        val modulationMatrix: String
     }
 
     val folders: StateFlow<PresetFolders> = presets.folders
@@ -97,9 +96,8 @@ internal class PresetLibraryController(
         @Suppress("NAME_SHADOWING")
         val name = LooksNative.presetCleanName(name, application.getString(dev.geode.R.string.preset_untitled))
         val s = host.vizState.value
-        val matrix = host.modulationMatrix
         storeScope.launch {
-            presets.save(Preset(name, s.sceneId, s.attack, s.decay, customShader, s.params, matrix), folder)
+            presets.save(Preset(name, s.sceneId, s.attack, s.decay, customShader, s.params), folder)
             mirrorPresetToChosenFolder(name)
             relistPresets()
         }

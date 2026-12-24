@@ -20,7 +20,7 @@ internal fun sceneAfterPreview(
 
 /**
  * The shader a preset load hands to the stage: the preset's own, where the user has shader code
- * (Customize › Expert, Pro). A look from a link or a file can carry one whoever imports it.
+ * (Pro). A look from a link or a file can carry one whoever imports it.
  */
 internal fun shaderToSubmit(
     preset: Preset,
@@ -104,7 +104,7 @@ internal class VisualSettingsController(
      */
     private val freeLook: (current: SceneParams, look: SceneParams) -> SceneParams,
     private val shaders: PresetShaders = PresetShaders.process,
-    private val history: PanelHistory = PanelHistory.process,
+    private val history: LookHistory = LookHistory.process,
 ) {
     interface Host {
         /** Settings › Visuals' blend between looks, in seconds. */
@@ -148,11 +148,9 @@ internal class VisualSettingsController(
     val chosenSceneId: String get() = vizStateStore.committedSceneId ?: state.value.sceneId
 
     /**
-     * The grid was left (Customize, Presets, another tab) with a preview up. A tapped card is what
+     * The grid was left (Presets, another tab) with a preview up. A tapped card is what
      * people mean as their pick, so the shown style becomes the chosen one if [mayKeep] allows it;
-     * only a locked Pro preview falls back. Reverting here used to throw the pick away the moment
-     * Customize opened, and the scene rebuild landed under the first macro turn, back on the old
-     * (on a fresh install, the default) style.
+     * only a locked Pro preview falls back.
      */
     fun leavePreview(mayKeep: (String) -> Boolean) {
         val chosen = vizStateStore.committedSceneId ?: return
@@ -192,6 +190,12 @@ internal class VisualSettingsController(
         if (next == p) return
         history.record(p, state.value.sceneId, discrete = false)
         setSceneParams(next)
+    }
+
+    /** Puts back the look before the last change Undo covers, if there is one. */
+    fun undoLook() {
+        val now = state.value
+        history.undo(now.params, now.sceneId)?.let(::setSceneParams)
     }
 
     /** Puts the look of [before] back: its style, every control and Rise and Fall ([PlayerSession.randomizeEverything]'s Undo). */

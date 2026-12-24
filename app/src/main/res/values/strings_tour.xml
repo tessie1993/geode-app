@@ -26,12 +26,6 @@
     <string name="tour_visuals_tabs_body">Pick a style, customize it, then save it as a preset.</string>
 
     <!-- Customize. -->
-    <string name="tour_customize_knobs_title">Quick knobs</string>
-    <string name="tour_customize_knobs_body">A few knobs that move the whole look at once.</string>
-    <string name="tour_customize_list_title">A tab for each part</string>
-    <string name="tour_customize_list_body">Colour, Music, Shape, Motion and more. The first controls are open; tap a group for the rest.</string>
-    <string name="tour_customize_randomize_title">Shuffle one tab</string>
-    <string name="tour_customize_randomize_body">Shuffle rolls new settings for the tab you are on. The arrow at the top takes it back.</string>
 
     <!-- Studio. -->
     <string name="tour_studio_render_title">Make a video</string>
@@ -44,7 +38,6 @@
     <string name="tour_tip_double_tap_sheet">Tip: double tap the visual for full screen, and again to come back.</string>
     <string name="tour_tip_hold_to_record">Tip: hold the visual to start recording.</string>
     <string name="tour_tip_swipe_up_player">Tip: swipe the mini player up to open Player.</string>
-    <string name="tour_tip_swipe_down_knobs">Tip: swipe down on the visual for the quick knobs.</string>
     <string name="tour_tip_swirl_randomize">Tip: draw two circles on the visual for a random style, preset and settings.</string>
     <string name="tour_tip_got_it">Got it</string>
     <string name="tour_tips_off">Don\'t show tips</string>
@@ -52,7 +45,6 @@
     <!-- Settings › Tutorials. -->
     <string name="tour_chapter_start">First steps</string>
     <string name="tour_chapter_visuals">Looks</string>
-    <string name="tour_chapter_customize">Customize</string>
     <string name="tour_chapter_studio">Studio</string>
     <string name="tutorials_group">Tour</string>
     <string name="tutorials_progress">%1$d of %2$d seen</string>

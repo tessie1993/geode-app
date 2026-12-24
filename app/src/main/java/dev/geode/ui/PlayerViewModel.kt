@@ -144,11 +144,6 @@ class PlayerViewModel
 
         fun onDirectorStyleMoment() = session.autoVisuals.onDirectorMoment()
 
-        /** Customize is open or closed; Auto holds its style changes while it is open. */
-        fun setCustomizing(open: Boolean) {
-            session.autoVisuals.editing = open
-        }
-
         fun stepVizPlaylist(step: Int = 1): Boolean = session.autoVisuals.stepVizPlaylist(step)
 
         fun recentlyPlayed() = session.listening.recentlyPlayed()
@@ -243,8 +238,6 @@ class PlayerViewModel
         ) = session.visual.nudgeTransform(zoomFactor, degrees)
 
         fun reportShaderError(error: String?) = session.visual.reportShaderError(error)
-
-        fun reportLiquidMode(mode: Int) = session.reportLiquidMode(mode)
 
         fun setTransitionId(id: String) = session.visual.setTransitionId(id)
 

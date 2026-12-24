@@ -4,17 +4,17 @@
 # change its line in the same pull request:
 #   git submodule status --recursive
 #   git config -f <parent>/.gitmodules --get-regexp 'url$'
-third_party/basis_universal https://github.com/BinomialLLC/basis_universal 073eb6a0a34a23d77e75e54f41dcd9653a52da83
+third_party/basis_universal https://github.com/BinomialLLC/basis_universal c9891ef68870d5e9e46b4ba73a9d7be960e2a019
 third_party/cgltf https://github.com/jkuhlmann/cgltf 85cd62382dfea638278962690cf515023f33ed00
 third_party/kissfft https://github.com/mborgerding/kissfft 7bce4153c6bc8aba2db0e889e576f9d00505cbe1
-third_party/libdatachannel https://github.com/paullouisageneau/libdatachannel 6c50b6d88fd691957f1d7df0d80875e9cd57606b
+third_party/libdatachannel https://github.com/paullouisageneau/libdatachannel af4d275e6a61ba3da7ed83dec8d2edb63f51a2bc
 third_party/libdatachannel/deps/json https://github.com/nlohmann/json.git 55f93686c01528224f448c19128836e7df245f72
-third_party/libdatachannel/deps/libjuice https://github.com/paullouisageneau/libjuice.git 4fa015bb029c254443e01f1ead24360df40ceb2e
-third_party/libdatachannel/deps/libsrtp https://github.com/cisco/libsrtp.git 24b3bf8f19b6f5ab4cd2bcceb4f4064efca86fd5
+third_party/libdatachannel/deps/libjuice https://github.com/paullouisageneau/libjuice.git 9924b454794e00237192c799b7d07d9c7b00af2e
+third_party/libdatachannel/deps/libsrtp https://github.com/cisco/libsrtp.git d33b8ffb1491a0b4b58a206889f09800cf7310ab
 third_party/libdatachannel/deps/plog https://github.com/SergiusTheBest/plog.git 94899e0b926ac1b0f4750bfbd495167b4a6ae9ef
 third_party/libdatachannel/deps/usrsctp https://github.com/paullouisageneau/usrsctp.git 6a768c4618ca2442cfda21064075f84ff94c1863
 third_party/mbedtls https://github.com/Mbed-TLS/mbedtls 82e69999f91126589a28b70dd75b69fbcabe2711
 third_party/mbedtls/framework https://github.com/Mbed-TLS/mbedtls-framework ced31491c5ec907a6be533512f19dc1779230ac1
-third_party/meshoptimizer https://github.com/zeux/meshoptimizer 2111560a8f647c51d0707b5e677019753e6ea080
+third_party/meshoptimizer https://github.com/zeux/meshoptimizer d1118a0a6d2713376923ec142158487102245a79
 third_party/taglib https://github.com/taglib/taglib.git deadc2990767dfbda0701e0ab35fdeea653db08f
 third_party/taglib/3rdparty/utfcpp https://github.com/nemtrif/utfcpp.git 2d8e20b22dcb3e9b3c4f52103182ebda949c6089

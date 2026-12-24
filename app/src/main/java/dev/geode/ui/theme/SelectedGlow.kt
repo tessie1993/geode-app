@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativePaint
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 
@@ -43,7 +44,7 @@ fun Modifier.selectedGlow(
             if (strength <= 0f) return@drawBehind
             val glow = accent.copy(alpha = GLOW_ALPHA * strength)
             paint.color = glow.copy(alpha = glow.alpha * FILL_SHARE)
-            paint.asFrameworkPaint().setShadowLayer(GLOW_RADIUS.toPx(), 0f, 0f, glow.toArgb())
+            paint.nativePaint.setShadowLayer(GLOW_RADIUS.toPx(), 0f, 0f, glow.toArgb())
             val outline = shape.createOutline(size, layoutDirection, this)
             drawIntoCanvas { it.drawOutline(outline, paint) }
         }

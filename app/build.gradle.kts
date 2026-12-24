@@ -86,9 +86,10 @@ if (privacyUrl.isNotEmpty() && !Regex("https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z
 
 android {
     namespace = "dev.geode"
-    // 37 is the floor the Compose 1.12 / lifecycle 2.11 / hilt-navigation 1.4
-    // AARs declare; targetSdk stays where it is.
-    compileSdk = 37
+    // 37.1 is the floor the Compose 1.13 AARs declare; targetSdk stays where it is.
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
     // r28 is the first NDK that aligns shared objects to 16 KB pages by default.
     ndkVersion = "28.0.13004108"
 
@@ -426,6 +427,7 @@ dependencies {
     implementation(libs.navigation3.runtime)
     implementation(libs.navigation3.ui)
     ksp(libs.hilt.compiler)
+    ksp(libs.kotlin.metadata.jvm)
     implementation(libs.compose.material.icons.extended)
     implementation(libs.activity.compose)
     implementation(libs.glance.appwidget)
@@ -457,6 +459,7 @@ dependencies {
     testImplementation(libs.compose.ui.test.junit4.accessibility)
     testImplementation(libs.hilt.android.testing)
     kspTest(libs.hilt.compiler)
+    kspTest(libs.kotlin.metadata.jvm)
 
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
@@ -473,6 +476,7 @@ dependencies {
     androidTestImplementation(libs.compose.ui.test.junit4.accessibility)
     androidTestImplementation(libs.hilt.android.testing)
     kspAndroidTest(libs.hilt.compiler)
+    kspAndroidTest(libs.kotlin.metadata.jvm)
     // The empty ComponentActivity createComposeRule() launches; debug only, never shipped.
     debugImplementation(libs.compose.ui.test.manifest)
 }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -54,25 +55,26 @@ internal fun LineSlider(
             pressed || dragged -> HELD
             else -> HANDLE
         }
+    val state = remember(steps, valueRange) { SliderState(value = value, steps = steps, trackRange = valueRange) }
+    state.value = value
     Slider(
-        value = value,
+        state = state,
         onValueChange = onValueChange,
         modifier = modifier.alpha(if (enabled) 1f else OFF_ALPHA),
         enabled = enabled,
         onValueChangeFinished = onValueChangeFinished,
         interactionSource = touch,
-        steps = steps,
         thumb = {
             Canvas(Modifier.size(HANDLE_BOX)) {
                 with(finish) { handle(palette, center, radius.toPx()) }
                 if (focused) drawCircle(palette.accent, FOCUS_RING.toPx(), center, style = Stroke(FOCUS.toPx()))
             }
         },
-        track = { state ->
+        track = {
             Canvas(Modifier.fillMaxWidth().height(LINE)) {
                 val round = CornerRadius(size.height / 2f)
-                val span = (state.valueRange.endInclusive - state.valueRange.start).takeIf { it > 0f } ?: 1f
-                val share = ((state.value - state.valueRange.start) / span).coerceIn(0f, 1f)
+                val span = (valueRange.endInclusive - valueRange.start).takeIf { it > 0f } ?: 1f
+                val share = ((state.value - valueRange.start) / span).coerceIn(0f, 1f)
                 drawRoundRect(unplayed, cornerRadius = round)
                 drawRoundRect(finish.played(palette), size = Size(size.width * share, size.height), cornerRadius = round)
                 if (steps in 1..MOST_TICKS) {
@@ -96,7 +98,6 @@ internal fun LineSlider(
                 }
             }
         },
-        valueRange = valueRange,
     )
 }
 

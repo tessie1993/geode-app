@@ -2,7 +2,7 @@
 # Installs the Android SDK pieces this repo's Gradle build needs, idempotently.
 #
 # Contributors and CI-like containers start here. The build wants:
-#   - platforms;android-37.0 (compileSdk 37, app/build.gradle.kts)
+#   - platforms;android-37.1 (compileSdk 37.1, app/build.gradle.kts)
 #   - build-tools;36.0.0
 #   - ndk;28.0.13004108      (ndkVersion; compiles app/src/main/cpp)
 #   - cmake;3.22.1           (externalNativeBuild.cmake.version)
@@ -28,11 +28,11 @@ GRADLE_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CMDLINE_TOOLS_ZIP="commandlinetools-linux-16111833_latest.zip"
 CMDLINE_TOOLS_URL="https://dl.google.com/android/repository/${CMDLINE_TOOLS_ZIP}"
 
-# sdkmanager has no "platforms;android-37": API 37 is published as the minor-versioned
-# "platforms;android-37.0", and only on the preview channel (--channel=3), which is why the
-# install below passes that flag. AGP resolves compileSdk = 37 against the android-37.0 directory.
-PLATFORM="platforms;android-37.0"
-PLATFORM_DIR="android-37.0"
+# sdkmanager has no "platforms;android-37": API 37 is published by minor version, "platforms;android-37.1".
+# 37.0 was only on the preview channel (--channel=3), so the install below passes that flag. AGP resolves
+# compileSdk 37 with minorApiLevel 1 against the android-37.1 directory.
+PLATFORM="platforms;android-37.1"
+PLATFORM_DIR="android-37.1"
 SDK_CHANNEL=3
 BUILD_TOOLS="build-tools;36.0.0"
 NDK="ndk;28.0.13004108"

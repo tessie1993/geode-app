@@ -73,6 +73,10 @@
          wake lock, which needs this normal (install-time) permission. Declared here
          rather than left to a library's manifest, so the player never depends on it. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- The libraries of December 2026 bring these two, most likely through the optional Google sign-in's
+         Credential Manager, whose fingerprint prompt is for password-manager apps. This app never asks for one. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" tools:node="remove" />
+    <uses-permission android:name="android.permission.USE_FINGERPRINT" tools:node="remove" />
     <!-- Picture-in-picture is optional: the visualizer works fullscreen on a device or launcher
          that offers no PiP window. -->
     <uses-feature

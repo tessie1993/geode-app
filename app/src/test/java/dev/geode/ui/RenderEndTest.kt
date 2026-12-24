@@ -32,6 +32,15 @@ class RenderEndTest {
     }
 
     @Test
+    fun aLoopSaysThePickedFileOnlyWhenItIsThere() {
+        val picked = "content://docs/loop".toUri()
+        assertEquals(true, LoopUiState.ended(ExportPhase.Done(picked), picked).customDestination)
+        assertEquals("fell back to Videos", false, LoopUiState.ended(ExportPhase.Done("content://media/1".toUri()), picked).customDestination)
+        assertEquals("nothing picked", false, LoopUiState.ended(ExportPhase.Done("content://media/1".toUri()), null).customDestination)
+        assertEquals(false, LoopUiState.ended(ExportPhase.Failed("no room"), picked).customDestination)
+    }
+
+    @Test
     fun aBatchSaysHowManyOfItsVideosAreReady() {
         val batch =
             RenderBatch(listOf(a, b, c))

@@ -62,7 +62,17 @@ data class ExportUiState(
 /** Progress and result of a loop render + long-form extend, mirroring [ExportUiState]. */
 data class LoopUiState(
     val phase: ExportPhase = ExportPhase.Idle,
-)
+    /** The video is in the file the user picked, not in the Videos library. */
+    val customDestination: Boolean = false,
+) {
+    companion object {
+        /** A picked file that did not take the render left it in the Videos library (PickedOutput.commit). */
+        fun ended(
+            phase: ExportPhase,
+            destination: Uri?,
+        ) = LoopUiState(phase, customDestination = phase is ExportPhase.Done && phase.resultUri == destination)
+    }
+}
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal class ExportController(
@@ -496,7 +506,7 @@ internal class ExportController(
                             isCancelled = { loopCancelled || ExportRun.cancelRequested },
                             watermark = watermark,
                         )
-                    _loopState.value = LoopUiState(phase = finishLoopRender(renderResult, uri, audioClips, destination))
+                    _loopState.value = LoopUiState.ended(finishLoopRender(renderResult, uri, audioClips, destination), destination)
                 } catch (t: Throwable) {
                     if (t is kotlinx.coroutines.CancellationException) {
                         _loopState.value = LoopUiState(phase = stoppedPhase(application))

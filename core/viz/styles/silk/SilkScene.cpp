@@ -7,6 +7,7 @@
 #include "viz/styles/shared/LiveSignal.hpp"
 #include "viz/styles/shared/LoopStep.hpp"
 #include "viz/gl/Quad.hpp"
+#include "viz/gl/SceneTarget.hpp"
 #include "viz/modulation/Reactions.hpp"
 #include "viz/gl/FluidBuffers.hpp"
 
@@ -220,19 +221,29 @@ void SilkScene::stepSound(const GeodeSoundFrame& f, float dt) {
     depth_ = v.depth * (0.85f + 0.3f * unit01(f.presence));
 }
 
+void SilkScene::simulate() {
+    if (!programOk_ || !sim_) return;
+    resetFrameState();
+    simulated_ = true;
+    const LoopStep turn = loopStep(lastDt_, !stepped_);
+    if (!turn.run) return;
+    stepFrames_ = turn.frames;
+    if (sim_->step([this](sim::SimUniforms& u) { bindStep(u); })) stepped_ = true;
+}
+
 void SilkScene::draw(float timeSeconds) {
     (void) timeSeconds;
     if (!programOk_ || !sim_) return;
-    resetFrameState();
+    GLint prevFbo = 0;
+    GLint prevViewport[4] = {0, 0, 0, 0};
+    SceneTarget::read(prevFbo, prevViewport);
+    if (!simulated_) simulate();
+    simulated_ = false;
+    glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(prevFbo));
+    glViewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
+    if (!stepped_) return;
     const SceneParams& p = params_;
     const Variety& v = varietyOf(style_.field);
-
-    const LoopStep turn = loopStep(lastDt_, !stepped_);
-    if (turn.run) {
-        stepFrames_ = turn.frames;
-        if (!sim_->step([this](sim::SimUniforms& u) { bindStep(u); })) return;
-        stepped_ = true;
-    }
 
     // kick16 steps through the style's own fold, the first extra, its own again, the second extra.
     const int fold = kick16Count_ == 1 ? v.foldA : (kick16Count_ == 3 ? v.foldB : style_.fold);

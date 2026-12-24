@@ -80,15 +80,14 @@ exist as repository secrets, delete them there once the environment has them.)
       The run's summary shows the upload certificate's SHA-256; it must be the one Play Console
       shows under Test and release › App integrity › Upload key certificate.
 
-- [ ] Optional: let GitHub send the bundle to Play's internal testing, without any key. Once: open
-      [Cloud Shell](https://shell.cloud.google.com) and run
-      `curl -fsSL https://raw.githubusercontent.com/tessie1993/geode-app/main/tools/play-access.sh | bash`. Then in
-      Play Console › Users and permissions invite the address it prints, for this app only, with the app
-      permissions to view app information and to **release apps to testing tracks**. After that, Actions ›
-      **Play upload** with the number it printed: `check` lists what Play has, `upload` sends the bundle of a
-      green release run (`release_run` = its run id). If Play has never had a bundle for this app, the first
-      one goes in by hand (step 5). Not yet run against Play. (`release.yml`'s own `play_track` does the same
-      as a draft, but needs a `PLAY_SERVICE_ACCOUNT_JSON` key; prefer this.)
+- [ ] Optional: let GitHub send the bundle to Play's internal testing. Once: in Google Cloud turn on the
+      **Google Play Android Developer API** and create a service account without roles and a JSON key for it; in
+      Play Console › Users and permissions invite its email for this app only, with **View app
+      information** and **Release apps to testing tracks**; save the key file's text as the secret `PLAY_SERVICE_ACCOUNT_JSON` in the
+      `play-release` environment and delete the file. After that, Actions › **Play upload**: `check` lists what
+      Play has, `upload` sends the bundle of a green release run (`release_run` = its run id). The app's
+      very first bundle has to go in by hand (step 5; [Google's rule](https://developers.google.com/android-publisher/edits)).
+      Not yet run against Play.
 
 ## 5. Internal testing (first upload)
 

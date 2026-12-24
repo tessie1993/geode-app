@@ -8,6 +8,7 @@ import android.database.MatrixCursor
 import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import androidx.test.core.app.ApplicationProvider
 import dev.geode.data.EditorProjectStore
@@ -40,7 +41,11 @@ class RecordingProvider : ContentProvider() {
         mode: String,
     ): ParcelFileDescriptor {
         opened += mode
-        return ParcelFileDescriptor.open(file(uri), ParcelFileDescriptor.parseMode(mode))
+        val document = ParcelFileDescriptor.open(file(uri), ParcelFileDescriptor.parseMode(mode))
+        if (uri != full) return document
+        document.close()
+        // Opened, so already emptied, and then it takes no byte.
+        return ParcelFileDescriptor.open(file(uri), ParcelFileDescriptor.MODE_READ_ONLY)
     }
 
     override fun delete(
@@ -66,14 +71,14 @@ class RecordingProvider : ContentProvider() {
     override fun insert(
         uri: Uri,
         values: ContentValues?,
-    ): Uri? = null
+    ): Uri? = if (libraryTakes) Uri.withAppendedPath(uri, "row.mp4") else null
 
     override fun update(
         uri: Uri,
         values: ContentValues?,
         selection: String?,
         selectionArgs: Array<String>?,
-    ): Int = 0
+    ): Int = 1
 
     companion object {
         const val AUTHORITY = "dev.geode.test.docs"
@@ -81,15 +86,29 @@ class RecordingProvider : ContentProvider() {
         val calls = mutableListOf<String>()
         val opened = mutableListOf<String>()
 
+        /** The document whose every write fails, as on a full or vanished drive. */
+        var full: Uri? = null
+
+        /** Whether the Videos library makes a row for a new video. */
+        private var libraryTakes = true
+
         fun uri(name: String): Uri = Uri.parse("content://$AUTHORITY/$name")
 
         fun install(context: Context) {
             deleted.clear()
             calls.clear()
             opened.clear()
+            full = null
+            libraryTakes = true
             val left = context.cacheDir.listFiles().orEmpty()
             left.forEach { it.delete() }
             Robolectric.setupContentProvider(RecordingProvider::class.java, AUTHORITY)
+        }
+
+        /** The Videos library, which takes a new video as `doc-row.mp4`, or none; only for a test that writes there. */
+        fun installLibrary(takes: Boolean = true) {
+            libraryTakes = takes
+            Robolectric.setupContentProvider(RecordingProvider::class.java, MediaStore.AUTHORITY)
         }
     }
 }

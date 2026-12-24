@@ -1,9 +1,11 @@
 // Host-side checks for Morph World's part variants (core/viz/styles/shader/ShaderScene.cpp, specializeWorld) over a
 // faked GL (core/tests/fakegl): a live scene never waits for a variant's link in draw() while the driver compiles
 // in the background, the every-part stock program draws until the variant is whole, an export and a driver without
-// parallel compile still draw the variant on the frame that asked, a variant that fails is asked for once, and
-// every program and shader is deleted. Then the silk's drift clock (SilkScene::stepDrift) late in a session, and the
-// wave engine (LfoEngine) given a step, a rate or a period that is not a number.
+// parallel compile still draw the variant on the frame that asked, a variant that fails is asked for once, only the
+// opening world's variant goes to the binary cache, and every program and shader is deleted. The same for a user's
+// edit of the style's shader (compilePendingIfAny): the program on screen draws until the edit is whole, and stays
+// when it is broken. Then the silk's drift clock (SilkScene::stepDrift) late in a session, and the wave engine
+// (LfoEngine) given a step, a rate or a period that is not a number.
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -16,6 +18,8 @@
 #include <vector>
 
 #include "viz/gl/GlProber.hpp"
+#include "viz/gl/LiveBuild.hpp"
+#include "viz/gl/Program.hpp"
 #include "viz/modulation/Lfo.hpp"
 #include "viz/styles/catalogue/Catalogue.hpp"
 #include "viz/styles/shader/ShaderScene.hpp"
@@ -26,8 +30,13 @@ using namespace geode::viz;
 extern "C" int __android_log_print(int, const char*, const char*, ...) { return 0; }
 
 void geode::viz::prober::drainErrors() {}
-std::optional<geode::viz::ProgramKey> geode::viz::ProgramBinaryCache::keyFor(const std::string&, const std::string&) {
-    std::abort();
+// The binary cache is a seam that holds nothing and notes the fragments it was asked for.
+std::set<std::string> cachedFragments;
+geode::viz::ProgramBinaryCache::ProgramBinaryCache() = default;
+geode::viz::ProgramBinaryCache::~ProgramBinaryCache() = default;
+std::optional<geode::viz::ProgramKey> geode::viz::ProgramBinaryCache::keyFor(const std::string&, const std::string& fragmentSrc) {
+    cachedFragments.insert(fragmentSrc);
+    return std::nullopt;
 }
 GLuint geode::viz::ProgramBinaryCache::load(const ProgramKey&) { std::abort(); }
 void geode::viz::ProgramBinaryCache::markRetrievable(GLuint) { std::abort(); }
@@ -42,11 +51,14 @@ constexpr const char* kPartsDefine = "#define WG_PARTS ";
 struct Context {
     bool parallel = true;
     bool variantsBreak = false;
+    std::string refused;  // a program with a shader holding this text does not link
     GLuint nextName = 1;
     std::set<GLuint> shaders, programs, textures, vaos;
     std::map<GLuint, std::string> shaderSource;
     std::map<GLuint, std::set<GLuint>> attached;
     std::map<GLuint, bool> variant;
+    // Every shader source a program was given, kept once its shaders are gone.
+    std::map<GLuint, std::string> text;
     // Linked and still compiling in the driver's background (the parallel extension): done when the test says.
     std::set<GLuint> compiling;
     std::map<GLuint, std::vector<std::string>> locations;
@@ -64,6 +76,10 @@ void finishCompiles() { gl.compiling.clear(); }
 
 bool brokenShader(GLuint shader) {
     return gl.variantsBreak && gl.shaderSource[shader].find(kPartsDefine) != std::string::npos;
+}
+
+bool refusedProgram(GLuint program) {
+    return !gl.refused.empty() && gl.text[program].find(gl.refused) != std::string::npos;
 }
 
 }  // namespace fake
@@ -99,6 +115,7 @@ void glGetShaderInfoLog(GLuint, GLsizei, GLsizei* length, GLchar*) {
 }
 void glAttachShader(GLuint program, GLuint shader) {
     fake::gl.attached[program].insert(shader);
+    fake::gl.text[program] += fake::gl.shaderSource[shader];
     if (fake::gl.shaderSource[shader].find(fake::kPartsDefine) != std::string::npos) fake::gl.variant[program] = true;
 }
 void glDetachShader(GLuint program, GLuint shader) { fake::gl.attached[program].erase(shader); }
@@ -113,7 +130,7 @@ void glGetProgramiv(GLuint program, GLenum pname, GLint* params) {
     }
     if (pname == GL_LINK_STATUS) {
         if (fake::gl.compiling.erase(program) != 0) ++fake::gl.waits;
-        *params = fake::gl.variantsBreak && fake::gl.variant[program] ? 0 : 1;
+        *params = (fake::gl.variantsBreak && fake::gl.variant[program]) || fake::refusedProgram(program) ? 0 : 1;
         return;
     }
     *params = 1;
@@ -192,19 +209,22 @@ void check(bool ok, const std::string& what) {
 constexpr float kDt = 1.0f / 60.0f;
 const char* const kVert = "#version 300 es\nvoid main() {}\n";
 const char* const kFrag = "#version 300 es\n// morph world\nvoid main() {}\n";
+const char* const kMine = "#version 300 es\n// mine\nvoid main() {}\n";
+const char* const kNewer = "#version 300 es\n// newer\nvoid main() {}\n";
+const char* const kBroken = "#version 300 es\n// broken\nvoid main() {}\n";
 
 struct Stage {
     bool offscreen = false;
     std::string shaderError;
     std::unique_ptr<ShaderScene> scene;
 
-    explicit Stage(bool parallel, bool export_ = false) : offscreen(export_) {
+    explicit Stage(bool parallel, bool export_ = false, ProgramBinaryCache* cache = nullptr) : offscreen(export_) {
         fake::gl = fake::Context{};
         fake::gl.parallel = parallel;
         SceneHost host;
         host.onShaderError = [this](const std::string& e) { shaderError = e; };
         host.offscreen = [this] { return offscreen; };
-        scene = std::make_unique<ShaderScene>(catalogue::kMorphWorld, kVert, kFrag, nullptr, host);
+        scene = std::make_unique<ShaderScene>(catalogue::kMorphWorld, kVert, kFrag, cache, host);
         scene->init();
         scene->resize(64, 64);
         // The style's own program is built before the first frame (Scene::prepare), as the renderer does.
@@ -224,6 +244,15 @@ struct Stage {
         scene->draw(0.0f);
     }
 
+    // An edit, its compile finished and the frame that takes it.
+    void land(const char* source) {
+        scene->setFragmentSource(source);
+        frame();
+        fake::finishCompiles();
+        frame();
+    }
+
+    bool drew(const char* source) const { return fake::gl.text[fake::gl.drawn].find(source) != std::string::npos; }
     bool drewVariant() const { return fake::gl.variant[fake::gl.drawn]; }
     bool drewWhole() const { return fake::gl.drawn != 0 && fake::gl.compiling.count(fake::gl.drawn) == 0; }
 };
@@ -291,13 +320,113 @@ void anOverrideDropsTheVariant() {
     fake::finishCompiles();
     s.frame();
     check(s.drewVariant(), "the variant draws");
-    s.scene->setFragmentSource("#version 300 es\n// mine\nvoid main() {}\n");
+    s.scene->setFragmentSource(kMine);
     const int links = fake::gl.links;
     for (int i = 0; i < 3; ++i) s.frame(i == 0);
+    fake::finishCompiles();
+    s.frame();
+    check(s.drew(kMine), "the override draws once it is whole");
     check(!s.drewVariant() && fake::gl.programs.size() == 1, "a shader override draws alone: the variant and the stock program are deleted");
     check(fake::gl.links == links + 1, "an override is never specialized");
     s.scene->release();
     check(fake::gl.programs.empty() && fake::gl.shaders.empty(), "release deletes it");
+}
+
+// Kills an edit compiled and linked inside the frame that takes it.
+void aLiveEditNeverWaitsForItsLink() {
+    Stage s(true);
+    s.land(kMine);
+    check(s.drew(kMine), "the first edit draws");
+    const GLuint old = fake::gl.drawn;
+    const int links = fake::gl.links;
+    s.scene->setFragmentSource(kNewer);
+    bool oldDrew = true;
+    for (int i = 0; i < 5; ++i) {
+        s.frame();
+        oldDrew = oldDrew && fake::gl.drawn == old && s.drewWhole();
+    }
+    check(oldDrew, "the old program draws while the edit compiles");
+    check(fake::gl.links == links + 1, "an edit still compiling is not asked for again (links " + std::to_string(fake::gl.links - links) + ")");
+    fake::finishCompiles();
+    s.frame();
+    check(s.drew(kNewer) && s.drewWhole(), "the edit draws on the first frame after the driver finished it");
+    check(fake::gl.waits == 0, "no frame waited for a link (waits " + std::to_string(fake::gl.waits) + ")");
+    check(fake::gl.programs.size() == 1 && fake::gl.shaders.empty(), "the old program is deleted");
+    s.scene->release();
+    check(fake::gl.programs.empty(), "release deletes the edit");
+}
+
+void aNewerEditReplacesOneStillBuilding() {
+    Stage s(true);
+    s.scene->setFragmentSource(kMine);
+    s.frame();
+    s.scene->setFragmentSource(kNewer);
+    s.frame();
+    check(!s.drew(kMine) && !s.drew(kNewer), "the built-in style draws while they compile");
+    check(s.scene->owesPicture(), "a still picture is drawn on until the edit is in");
+    fake::finishCompiles();
+    s.frame();
+    check(s.drew(kNewer), "the newer edit is the one that lands");
+    check(!s.scene->owesPicture(), "and may stand still again");
+    check(fake::gl.programs.size() == 1 && fake::gl.shaders.empty(), "the edit it replaced is deleted");
+    check(fake::gl.waits == 0, "neither held a frame up");
+}
+
+void aBrokenEditKeepsTheOldProgram() {
+    Stage s(true);
+    s.land(kMine);
+    const GLuint old = fake::gl.drawn;
+    fake::gl.refused = kBroken;
+    const int links = fake::gl.links;
+    s.land(kBroken);
+    check(s.shaderError.find("Link failed") == 0, "a broken edit is reported (" + s.shaderError + ")");
+    for (int i = 0; i < 5; ++i) s.frame();
+    check(fake::gl.drawn == old, "the old program keeps drawing");
+    check(fake::gl.links == links + 1 && fake::gl.programs.size() == 1, "a broken edit is built once and deleted");
+    s.land(kNewer);
+    check(s.drew(kNewer) && s.shaderError.empty(), "an edit that builds clears the error");
+}
+
+// Kills an edit given up as stalled because the picture was held, not because the driver was slow.
+void onlyTimeSpentDrawingCountsAsAStall() {
+    fake::gl = fake::Context{};
+    fake::gl.parallel = true;
+    LiveBuild build(nullptr);
+    build.onContext();
+    GLuint made = 0;
+    std::string error;
+    const auto turn = [&](double nowS) {
+        return build.turn(nowS, [&] { made = program::build(kVert, kMine, nullptr, &error); },
+                          [&] {
+                              glDeleteProgram(made);
+                              made = 0;
+                          });
+    };
+    build.ask(100.0);
+    check(turn(100.0) == LiveBuild::Turn::Waiting, "the driver is at work");
+    check(turn(400.0) == LiveBuild::Turn::Waiting, "five minutes without a frame are not a stall");
+    double nowS = 400.0;
+    LiveBuild::Turn last = LiveBuild::Turn::Waiting;
+    for (int i = 0; i < 80 && last == LiveBuild::Turn::Waiting; ++i) last = turn(nowS += 0.5);
+    check(last == LiveBuild::Turn::Stalled, "a driver that never finishes while frames are drawn is");
+    check(fake::gl.programs.empty() && fake::gl.shaders.empty(), "and nothing it was given is left");
+}
+
+void anExportTakesAnEditAtOnce() {
+    Stage s(true, true);
+    s.scene->setFragmentSource(kMine);
+    s.frame();
+    check(s.drew(kMine) && s.drewWhole(), "an export draws an edit on the frame that asked for it");
+}
+
+void releaseWhileAnEditCompiles() {
+    Stage s(true);
+    s.land(kMine);
+    s.scene->setFragmentSource(kNewer);
+    s.frame();
+    check(!fake::gl.compiling.empty(), "an edit is compiling");
+    s.scene->release();
+    check(fake::gl.programs.empty() && fake::gl.shaders.empty(), "release deletes the edit still compiling and its shaders");
 }
 
 void anExportBuildsOnTheFrame() {
@@ -328,6 +457,24 @@ void aVariantThatFailsIsAskedOnce() {
     check(fake::gl.programs.size() == 1, "the failed variant is deleted");
     s.scene->release();
     check(fake::gl.programs.empty() && fake::gl.shaders.empty(), "release deletes them");
+}
+
+// Kills every variant stored in the binary cache: hours of Morph World then evict the other styles' programs.
+void onlyTheOpeningWorldIsCached() {
+    for (const bool export_ : {false, true}) {
+        cachedFragments.clear();
+        ProgramBinaryCache cache;
+        Stage s(true, export_, &cache);
+        const int links = fake::gl.links;
+        for (int i = 0; i < 3000; ++i) {
+            s.frame(i > 0 && i % 50 == 0);
+            fake::finishCompiles();
+        }
+        check(fake::gl.links >= links + 3, "the drops built new variants (" + std::to_string(fake::gl.links - links) + ")");
+        check(cachedFragments.count(kFrag) == 1, "the style's own program is cached");
+        check(cachedFragments.size() == 2, "and one variant, the world the seed opens with (cached " + std::to_string(cachedFragments.size()) + ")");
+        s.scene->release();
+    }
 }
 
 // uDrift late in a session: the slowest step the scene takes (Speed at its floor, silence, 120 fps) still moves it,
@@ -429,9 +576,16 @@ int main() {
     liveNeverWaitsForAVariant();
     releaseWhileAVariantCompiles();
     anOverrideDropsTheVariant();
+    aLiveEditNeverWaitsForItsLink();
+    aNewerEditReplacesOneStillBuilding();
+    aBrokenEditKeepsTheOldProgram();
+    onlyTimeSpentDrawingCountsAsAStall();
+    anExportTakesAnEditAtOnce();
+    releaseWhileAnEditCompiles();
     anExportBuildsOnTheFrame();
     withoutParallelCompileTheVariantStillLands();
     aVariantThatFailsIsAskedOnce();
+    onlyTheOpeningWorldIsCached();
     theSilkDriftKeepsMovingLate();
     aBadStepDoesNotStayInAWave();
     if (failures) {

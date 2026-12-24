@@ -9,16 +9,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.geode.audio.AudioBus
 import dev.geode.data.LookSnapshot
 import dev.geode.data.LookUnderlay
 import dev.geode.data.VizUiState
 import dev.geode.geodeContainer
 import dev.geode.stage.StageView
 import dev.geode.ui.theme.rememberSystemReducedMotion
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The stage's look from the session's state (#345): the one builder live Visuals and every export
@@ -49,6 +53,12 @@ internal fun liveLook(
 
 private const val MS_PER_SECOND = 1000
 
+/**
+ * What the picture is drawn from (the sound it hears, its look, a preset's glide) goes to the stage here, so a main
+ * thread busy with the UI never holds it back. One lane, so all of it arrives in the order it was sent.
+ */
+private val stageFeed: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1)
+
 @Composable
 fun VisualizerEngineBindings(
     viewModel: PlayerViewModel,
@@ -56,9 +66,8 @@ fun VisualizerEngineBindings(
 ) {
     val settingsViewModel: SettingsViewModel = geodeViewModel()
     val visualsViewModel: VisualsViewModel = geodeViewModel()
-    // Only the two ids, derived: a Customize slider tick changes vizState but must not re-run this.
+    // Only the id, derived: a Customize slider tick changes vizState but must not re-run this.
     val vizState = viewModel.vizState.collectAsStateWithLifecycle()
-    val activeSceneId by remember { derivedStateOf { vizState.value.sceneId } }
     val activeTransitionId by remember { derivedStateOf { vizState.value.transitionId } }
     val playerPrefs by settingsViewModel.playerPrefs.collectAsStateWithLifecycle()
     val performanceStore = LocalContext.current.geodeContainer.performance
@@ -71,8 +80,8 @@ fun VisualizerEngineBindings(
         visualizerView.stage.onShaderError = viewModel::reportShaderError
     }
     LaunchedEffect(visualizerView) {
-        dev.geode.audio.AudioBus.heard
-            .collect { visualizerView.stage.hear(it) }
+        val stage = visualizerView.stage
+        withContext(stageFeed) { AudioBus.heard.collect { stage.hear(it) } }
     }
     DisposableEffect(visualizerView) {
         val stage = visualizerView.stage
@@ -93,6 +102,7 @@ fun VisualizerEngineBindings(
     // stage passes on only the parts that changed (`geode_stage_set_look`), so an unrelated vizState change costs nothing.
     // The underlay is mapped once per background push; the stage re-sends the image only when its pixels are a new array.
     LaunchedEffect(reducedMotion) {
+        val stage = visualizerView.stage
         val underlay =
             visualsViewModel.backgroundPush.map { b ->
                 b.pixels?.let { LookUnderlay(it.pixels, it.width, it.height, b.blend, b.amount) }
@@ -100,9 +110,11 @@ fun VisualizerEngineBindings(
         val vm = visualsViewModel
         val modulation = combine(vm.matrix, vm.reactions) { m, r -> m to r }
         val tuning = settingsViewModel.soundInput.map { it.soundTuning }
-        combine(viewModel.vizState, modulation, tuning, underlay) { v, m, t, u ->
-            liveLook(v, m.first, "", m.second, t, reducedMotion, u)
-        }.collect { visualizerView.stage.look = it }
+        val looks =
+            combine(viewModel.vizState, modulation, tuning, underlay) { v, m, t, u ->
+                liveLook(v, m.first, "", m.second, t, reducedMotion, u)
+            }
+        withContext(stageFeed) { looks.collect { stage.look = it } }
     }
     // The Song events page previews on this stage and reads its event lights.
     DisposableEffect(visualizerView) {
@@ -136,14 +148,10 @@ fun VisualizerEngineBindings(
         visualizerView.stage.liquidMode.collect { viewModel.reportLiquidMode(it) }
     }
     LaunchedEffect(Unit) {
-        viewModel.morphFade.collect { visualizerView.stage.beginParamMorph(it) }
+        val stage = visualizerView.stage
+        withContext(stageFeed) { viewModel.morphFade.collect { stage.beginParamMorph(it) } }
     }
     LaunchedEffect(Unit) {
         visualizerView.stage.onDirectorStyleMoment = viewModel::onDirectorStyleMoment
-        viewModel.vizApply.collect { apply ->
-            apply.customShader?.let {
-                visualizerView.stage.submitShader(apply.sceneId ?: activeSceneId, it)
-            }
-        }
     }
 }

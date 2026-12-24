@@ -115,7 +115,7 @@ class RecordFiles(
 
     private fun noteOf(file: File): File = File(file.path.removeSuffix(".mp4") + ".json")
 
-    /** Copies the scratch [file] to [target] and deletes it; the video's URI, or null when it could not be written. */
+    /** Copies the scratch [file] to [target]; the video's URI and [file] deleted, or null and [file] kept when it could not be written. */
     @WorkerThread
     fun place(
         file: File,
@@ -130,11 +130,15 @@ class RecordFiles(
                         ParcelFileDescriptor.AutoCloseOutputStream(ParcelFileDescriptor.dup(out.fd)).use { input.copyTo(it) }
                     }
                 }.onFailure { RingLog.note(TAG, "recording copy failed", it) }.isSuccess
-        file.delete()
-        noteOf(file).delete()
-        // A folder answered for this recording only took a grant nothing keeps.
+        val uri = out?.finish(copied)
+        // Only once the video is safe elsewhere: until then this is the one copy of the take.
+        if (uri != null) {
+            file.delete()
+            noteOf(file).delete()
+        }
+        // A folder answered for this recording only took a grant nothing keeps; a failed document needed it to be deleted.
         if (target is SaveTarget.Folder) saveTargets.releaseIfUnused(target.treeUri)
-        return out?.finish(copied)
+        return uri
     }
 
     private fun scratch(nowMs: Long): Output? {

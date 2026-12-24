@@ -16,6 +16,7 @@ import dev.geode.model.QueueUiState
 import dev.geode.playback.MediaArtwork
 import dev.geode.playback.PlaybackQueue
 import dev.geode.playback.QueueOps
+import dev.geode.playback.setPlayOrder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -183,7 +184,14 @@ internal class QueueController(
         host.onQueueStarted(uri)
     }
 
-    fun playNext(uri: String) = addQuick(QueueOps.insertNextIndex(player.currentMediaItemIndex, player.mediaItemCount), uri.toUri())
+    fun playNext(uri: String) {
+        val index = QueueOps.insertNextIndex(player.currentMediaItemIndex, player.mediaItemCount)
+        addQuick(index, uri.toUri())
+        // Behind the last song of the list this is an append, which a shuffle plays last.
+        if (player.shuffleModeEnabled) {
+            player.setPlayOrder(QueueOps.playedNext(playOrder(), player.currentMediaItemIndex, index))
+        }
+    }
 
     fun enqueue(uri: String) = addQuick(player.mediaItemCount, uri.toUri())
 
@@ -387,7 +395,12 @@ internal class QueueController(
         val timelineFrom = QueueOps.timelineIndexOf(order, from)
         val timelineTo = QueueOps.timelineIndexOf(order, to)
         if (timelineFrom < 0 || timelineTo < 0 || timelineFrom == timelineTo) return
-        player.moveMediaItem(timelineFrom, timelineTo)
+        // Shuffled, the rows are the play order: moving the song in the list would leave its row where it is.
+        if (player.shuffleModeEnabled) {
+            player.setPlayOrder(QueueOps.rowMoved(order, from, to))
+        } else {
+            player.moveMediaItem(timelineFrom, timelineTo)
+        }
         rebuildQueue()
     }
 

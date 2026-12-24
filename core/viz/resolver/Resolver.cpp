@@ -94,6 +94,16 @@ const Resolver::Frame& Resolver::step(const viz::SceneParams& asked, const Geode
     }
     const float fade = std::max(requested.paramFadeSec, morph);
     displayed_ = fade <= 0.01f ? requested : viz::lerpParams(displayed_, requested, viz::slew::alpha(glide, fade));
+    // What a style knob means is the style's own, so a new style starts on its own knobs, never on a glide from the last
+    // style's (reachStyle_ is still the last frame's here).
+    if (!reachKnown_ || styleId != reachStyle_) {
+        displayed_.knobPulse = requested.knobPulse;
+        displayed_.knobTexture = requested.knobTexture;
+        displayed_.knobFlow = requested.knobFlow;
+        displayed_.knobTone = requested.knobTone;
+        displayed_.knobBuild = requested.knobBuild;
+        displayed_.knobSpace = requested.knobSpace;
+    }
 
     // The auto-director hears the frame first: its look lies under the user's knobs, so the macro bank,
     // the LFOs, the reactions and the safety clamp all still act on top of it.
@@ -144,7 +154,9 @@ const Resolver::Frame& Resolver::step(const viz::SceneParams& asked, const Geode
         reachStyle_ = styleId;
         reachKnown_ = true;
     }
-    SceneParams p = director_.applyAxes(director_.apply(directorReach_.applyShuffle(displayed_)));
+    const SceneParams shuffled = directorReach_.applyShuffle(displayed_);
+    // A control the user keeps is not the director's to turn, by any of its hands.
+    SceneParams p = directorReach_.holdKept(director_.applyAxes(director_.apply(shuffled)), shuffled);
     p = directorReach_.applyModulation(p);
     if (settings.bank) p = viz::macrobank::apply(p, *settings.bank, reach_, &frame_.knobMods);
     matrix_.apply(p);
@@ -161,7 +173,7 @@ const Resolver::Frame& Resolver::step(const viz::SceneParams& asked, const Geode
     // The screen effects move at most their flash-safe depth from the look the user set (the glided request).
     p = viz::safety::limitSwing(p, displayed_);
     frame_.params = p;
-    frame_.cameraMoves = director_.moves();
+    frame_.cameraMoves = directorReach_.holdKept(director_.moves());
     return frame_;
 }
 

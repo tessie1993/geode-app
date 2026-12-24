@@ -250,6 +250,9 @@ void presets(const std::string& folder) {
     check(!files::readPreset(R"({"sceneId":"silk_web","attack":0.1,"decay":0.2})"), "no name, no preset");
     check(!files::readPreset(R"({"name":"x","sceneId":"silk_web","attack":0.1})"), "no decay, no preset");
     check(!files::readPreset("[1,2]"), "not an object, no preset");
+    std::string flood = R"({"name":"x","sceneId":"silk_web","attack":0.1,"decay":0.2,"x":[1)";
+    for (int i = 1; i < 200'000; ++i) flood += ",1";
+    check(!files::readPreset(flood + "]}"), "a preset with a flood of values is refused");
     const auto texts = files::readPreset(R"({"name":7,"sceneId":"silk_web","attack":"0.5","decay":0.2})");
     check(texts && texts->name == "7" && texts->attack == 0.5f, "a number as the name and a string as a number read as org.json did");
 

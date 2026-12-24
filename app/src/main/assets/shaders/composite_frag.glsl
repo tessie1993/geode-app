@@ -119,6 +119,8 @@ const int kTemperature = 1048576;
 const int kSolarize = 2097152;
 const int kBrightness = 4194304;
 const int kInvert = 8388608;
+// Every stage geo() runs but the fold, which alone changes nothing.
+const int kGeometry = kCamera | kRotate | kZoom | kMirror | kKaleido | kTwist | kWarp | kRipple | kBirths | kDrift | kTile;
 const int kFlow = 1;
 const int kFisheye = 2;
 const int kChroma = 4;
@@ -265,6 +267,8 @@ vec3 sharpenDetail(sampler2D tex, vec2 q) {
 // Applies geometric transforms to a [0,1] uv, operating in centered space. fx is this texture's flags,
 // rot the cos and sin of its rotation.
 vec2 geo(vec2 uv, int fx, vec2 rot) {
+    // No geometry asked for: uv is in 0..1 already, where every fold below is the identity.
+    if ((fx & kGeometry) == 0) return uv;
     vec2 c = uv - 0.5;
     if (on(fx, kCamera)) c = camFlat(c);
     // Rotation and sway share one angle, exactly like plasma_frag's view()
@@ -318,6 +322,9 @@ vec2 geo(vec2 uv, int fx, vec2 rot) {
 // (chromatic aberration) -> shading (bloom, posterize, edge glow, grade,
 // halftone, scanlines, grain, vignette, invert).
 vec3 postFx(sampler2D tex, vec2 uv, int fx, vec2 rot) {
+    // Nothing to apply, the usual frame of a style that shapes and grades itself: the picture as it is, one fetch,
+    // for two tests instead of one per stage.
+    if ((fx & ~kCameraFold) == 0 && uFxFrame == 0) return texture(tex, uv).rgb;
     vec2 p = geo(uv, fx, rot);
     if (on(uFxFrame, kFlow)) {
         // Soft-limit the field to the +-6 range the 0.015 scale was tuned

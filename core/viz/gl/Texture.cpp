@@ -1,5 +1,7 @@
 #include "viz/gl/Texture.hpp"
 
+#include <utility>
+
 namespace geode::viz {
 
 void Texture::allocate(int width, int height, GLint filter, GLint wrap) {
@@ -39,6 +41,12 @@ void Texture::forget() {
     id_.forget();
     width_ = 0;
     height_ = 0;
+}
+
+void Texture::swap(Texture& other) noexcept {
+    id_.swap(other.id_);
+    std::swap(width_, other.width_);
+    std::swap(height_, other.height_);
 }
 
 }  // namespace geode::viz

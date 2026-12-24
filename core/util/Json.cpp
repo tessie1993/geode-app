@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <initializer_list>
 #include <limits>
 
@@ -87,9 +88,9 @@ private:
 
     // The length of a standard JSON number at p, or of org.json's NaN, Infinity or -Infinity; 0 for none.
     static size_t standardLength(const char* p) {
-        const std::string_view rest(p);
+        // No string_view of the rest: its length is a walk to the end of the text, once per number.
         for (const std::string_view word : {"NaN", "Infinity", "-Infinity"}) {
-            if (rest.substr(0, word.size()) == word) return word.size();
+            if (std::strncmp(p, word.data(), word.size()) == 0) return word.size();
         }
         const auto digit = [](char c) { return c >= '0' && c <= '9'; };
         const char* q = p;
@@ -269,6 +270,10 @@ std::optional<Value> parse(const std::string& text) {
 
 std::optional<Value> parseStandard(const std::string& text) {
     return Parser(text, true).document();
+}
+
+std::optional<Value> parseStandard(const std::string& text, const Limits& limits) {
+    return Parser(text, true, limits).document();
 }
 
 std::optional<Value> parseLeading(const std::string& text) {

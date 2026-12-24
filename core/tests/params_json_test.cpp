@@ -384,6 +384,18 @@ void theStoredTextIsReadAsOrgJsonParsedIt() {
     check(!viz::readParamsJson("{", "", "", p, a, b), "neither text an object");
 }
 
+// A shared preset may be mostly numbers: each must cost its own length, not the rest of the text's.
+void manyNumbersReadAndAFloodIsRefused() {
+    std::string numbers = "[1";
+    for (int i = 1; i < 200'000; ++i) numbers += ",1";
+    numbers += "]";
+    check(json::parseStandard(numbers).has_value(), "a long run of numbers reads (and in time)");
+    check(!json::parseStandard(numbers, json::Limits{.maxValues = 1000}).has_value(), "past the limit it does not");
+    SceneParams p;
+    std::string a, b;
+    check(!viz::readParamsJson(R"({"x":)" + numbers + "}", "", "", p, a, b), "a params object with a flood of values is refused");
+}
+
 // optString of an object or array id is String.valueOf: org.json's compact print, keys in the order stored.
 void anObjectOrArrayIdReadsAsOrgJsonPrintsIt() {
     SceneParams p;
@@ -495,6 +507,7 @@ int main(int argc, char** argv) {
     theScreenEffectsLoadOffAndRoundTripByName();
     theCApiMatches();
     theStoredTextIsReadAsOrgJsonParsedIt();
+    manyNumbersReadAndAFloodIsRefused();
     anObjectOrArrayIdReadsAsOrgJsonPrintsIt();
     thePresetFixturesReadAsBefore(argc > 1 ? argv[1] : "app/src/test/resources/presets");
     if (failures) {

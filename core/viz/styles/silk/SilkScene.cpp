@@ -5,7 +5,9 @@
 
 #include "util/Log.hpp"
 #include "viz/styles/shared/LiveSignal.hpp"
+#include "viz/styles/shared/LoopStep.hpp"
 #include "viz/gl/Quad.hpp"
+#include "viz/gl/SceneTarget.hpp"
 #include "viz/modulation/Reactions.hpp"
 #include "viz/gl/FluidBuffers.hpp"
 
@@ -98,10 +100,12 @@ void SilkScene::resize(int width, int height) {
 void SilkScene::applySimSize() {
     const auto [w, h] = fluid::resolution(kSimRes, width_, height_);
     sim_->resize(w, h);
+    stepped_ = false;
 }
 
 void SilkScene::update(const GeodeSoundFrame& features, float dt) {
     dt = std::isfinite(dt) ? std::clamp(dt, 0.0f, 1.0f / 15.0f) : 0.0f;
+    lastDt_ = dt;
     pcmStrike_ = pcmPulse_.tick(dt);
     sound_.step(features, dt);
     stepSound(sound_.frame(), dt);
@@ -217,14 +221,29 @@ void SilkScene::stepSound(const GeodeSoundFrame& f, float dt) {
     depth_ = v.depth * (0.85f + 0.3f * unit01(f.presence));
 }
 
+void SilkScene::simulate() {
+    if (!programOk_ || !sim_) return;
+    resetFrameState();
+    simulated_ = true;
+    const LoopStep turn = loopStep(lastDt_, !stepped_);
+    if (!turn.run) return;
+    stepFrames_ = turn.frames;
+    if (sim_->step([this](sim::SimUniforms& u) { bindStep(u); })) stepped_ = true;
+}
+
 void SilkScene::draw(float timeSeconds) {
     (void) timeSeconds;
     if (!programOk_ || !sim_) return;
-    resetFrameState();
+    GLint prevFbo = 0;
+    GLint prevViewport[4] = {0, 0, 0, 0};
+    SceneTarget::read(prevFbo, prevViewport);
+    if (!simulated_) simulate();
+    simulated_ = false;
+    glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(prevFbo));
+    glViewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
+    if (!stepped_) return;
     const SceneParams& p = params_;
     const Variety& v = varietyOf(style_.field);
-
-    if (!sim_->step([this](sim::SimUniforms& u) { bindStep(u); })) return;
 
     // kick16 steps through the style's own fold, the first extra, its own again, the second extra.
     const int fold = kick16Count_ == 1 ? v.foldA : (kick16Count_ == 3 ? v.foldB : style_.fold);
@@ -259,6 +278,7 @@ void SilkScene::bindStep(sim::SimUniforms& u) {
     u.f1("uB", stepB_);
     u.f1("uAdvect", stepAdvect_);
     u.f1("uDecay", stepDecay_);
+    u.f1("uFrames", stepFrames_);
     u.f1("uFieldScale", style_.fieldScale * scale_);
     u.f1("uSwirl", style_.swirl);
     u.f1("uSlabX", std::cos(slabTurn_ * kTwoPi));

@@ -233,12 +233,12 @@
 
     <!-- Lyrics panel. -->
     <string name="lyrics_none">No lyrics</string>
-    <string name="lyrics_none_explainer">Drop an .lrc file next to the track — same name, .lrc extension — and it shows up here, timed and following the music. Words written into the file\'s own tags are read too. Nothing is fetched: lyrics never come from the internet.</string>
+    <string name="lyrics_none_explainer">Drop an .lrc file next to a track in a music folder you added — same name, .lrc extension — and it shows up here, timed and following the music. Lyrics saved in the track\'s own tags show too. Nothing is fetched: lyrics never come from the internet.</string>
     <string name="lyrics_source_timed">Timed lyrics from %1$s. Tap a line to jump there.</string>
     <string name="lyrics_source_untimed">Untimed lyrics from %1$s.</string>
     <!-- Where the lyrics came from; fills the %1$s of lyrics_source_timed / _untimed. -->
     <string name="lyrics_source_sidecar">an .lrc file next to the track</string>
-    <string name="lyrics_source_tags">the track\'s own tags</string>
+    <string name="lyrics_source_embedded">the track\'s own tags</string>
     <string name="lyrics_source_attached">an .lrc file you loaded</string>
     <string name="lyrics_search_web">Search the web</string>
     <string name="lyrics_load_lrc">Load .lrc</string>
@@ -839,7 +839,7 @@
     <string name="customize_a11y_unlock_pro">Unlock with Pro</string>
     <string name="customize_a11y_part_of_pro">%1$s, part of Pro</string>
     <string name="customize_a11y_more_for">More for %1$s</string>
-    <string name="customize_a11y_kept">Kept when randomizing</string>
+    <string name="customize_a11y_kept">Kept: Shuffle and Auto leave it</string>
     <string name="customize_a11y_choose">Choose %1$s</string>
     <string name="customize_a11y_selected">Selected</string>
     <string name="customize_a11y_reset">Reset</string>
@@ -1040,7 +1040,7 @@
     <string name="behavior_motion_system_on">On: Android\'s Remove animations is on, so the visual, the interface and exports move gently. Tap to change it in Android\'s settings.</string>
     <string name="behavior_motion_system_off">Follows Android\'s Remove animations (Accessibility). Tap to change it there.</string>
     <!-- Customize: menus, dialogs and the editors' own words (CustomizePanel, CustomizeTabs, CustomizeAdvanced). -->
-    <string name="customize_keep_when_randomizing">Keep when randomizing</string>
+    <string name="customize_keep_when_randomizing">Keep: Shuffle and Auto leave it</string>
     <string name="song_events_header">What each sound does</string>
     <string name="song_events_hint">What the picture does on each sound. Every event starts off; adding a response switches its row on. Dimmed chips are the style\'s own reactions, each with its own switch.</string>
     <string name="song_events_add">+ Add response</string>
@@ -1096,7 +1096,7 @@
     <string name="customize_fluid_shaders_builtin">Back to built-in</string>
     <string name="customize_reset_named">Reset %1$s</string>
     <string name="customize_take_from_preset">Copy %1$s from a preset</string>
-    <string name="customize_keep_named">Keep %1$s when randomizing</string>
+    <string name="customize_keep_named">Keep %1$s: Shuffle and Auto leave it</string>
     <string name="customize_reset_everything">Reset everything</string>
     <string name="customize_reset_everything_changed">Reset everything (%1$d changed)</string>
     <string name="customize_save_as_preset">Save as preset</string>

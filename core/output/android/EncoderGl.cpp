@@ -1,5 +1,7 @@
 #include "output/android/EncoderGl.hpp"
 
+#include "output/EncoderPriority.hpp"
+
 namespace geode::output {
 
 namespace {
@@ -12,7 +14,7 @@ using PresentationTimeFn = EGLBoolean (*)(EGLDisplay, EGLSurface, int64_t);
 
 }  // namespace
 
-const char* EncoderGl::open(void* window) {
+const char* EncoderGl::open(void* window, bool lowPriority) {
     display_ = eglGetDisplay(EGL_DEFAULT_DISPLAY);
     if (display_ == EGL_NO_DISPLAY) return "No EGL display";
     if (!eglInitialize(display_, nullptr, nullptr)) return "eglInitialize failed";
@@ -28,8 +30,12 @@ const char* EncoderGl::open(void* window) {
     EGLConfig config{};
     EGLint count = 0;
     if (!eglChooseConfig(display_, want, &config, 1, &count) || count < 1) return "No EGL config";
-    const EGLint version[] = {EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE};
-    context_ = eglCreateContext(display_, config, EGL_NO_CONTEXT, version);
+    const auto attribs = encoderContextAttribs(lowPriority, eglQueryString(display_, EGL_EXTENSIONS));
+    context_ = eglCreateContext(display_, config, EGL_NO_CONTEXT, attribs.data());
+    // A driver may list the priority and still refuse it: the render matters more than its rank.
+    if (context_ == EGL_NO_CONTEXT && lowPriority) {
+        context_ = eglCreateContext(display_, config, EGL_NO_CONTEXT, encoderContextAttribs(false, nullptr).data());
+    }
     if (context_ == EGL_NO_CONTEXT) return "eglCreateContext failed";
     const EGLint none[] = {EGL_NONE};
     surface_ = eglCreateWindowSurface(display_, config, reinterpret_cast<EGLNativeWindowType>(window), none);

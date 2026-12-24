@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 
+#include "viz/modulation/SpeedClock.hpp"
 #include "viz/params/Params.hpp"
 
 namespace geode::viz::shader {
@@ -35,12 +36,16 @@ inline float mix(float x, float y, float a) { return x * (1.0f - a) + y * a; }
 
 inline float fract(float x) { return x - std::floor(x); }
 
-inline float driftOffset(float drift, float time) {
-    const float phase = fract(drift * time * 0.025f + 0.25f);
+// `travelled` is Drift integrated (speedclock::DriftClock, period kDriftPeriod): there and back across the plane.
+inline constexpr double kDriftPeriod = 40.0;
+
+inline float driftOffset(double travelled) {
+    const float phase = fract(static_cast<float>(travelled / kDriftPeriod) + 0.25f);
     return 1.0f - 2.0f * std::abs(2.0f * phase - 1.0f);
 }
 
-inline SceneViewTerms describeView(const SceneParams& p, int width, int height, float rotation, float time, float twistBend) {
+inline SceneViewTerms describeView(const SceneParams& p, int width, int height, float rotation, float time, float twistBend,
+                                   const speedclock::DriftClock& drift) {
     SceneViewTerms terms;
     terms.view[0] = static_cast<float>(width) / static_cast<float>(std::max(height, 1));
 
@@ -53,8 +58,8 @@ inline SceneViewTerms describeView(const SceneParams& p, int width, int height, 
     const float s = std::sin(angle);
     terms.rotation = {c, -s, s, c};
 
-    terms.motion[0] = driftOffset(p.driftX, time);
-    terms.motion[1] = driftOffset(p.driftY, time);
+    terms.motion[0] = driftOffset(drift.x);
+    terms.motion[1] = driftOffset(drift.y);
     terms.motion[2] = 1.0f + twistBend;
     terms.motion[3] = p.warp * 0.5f;
     return terms;

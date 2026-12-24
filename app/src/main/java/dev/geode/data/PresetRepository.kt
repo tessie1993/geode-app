@@ -54,10 +54,12 @@ class PresetStore(
         }
     }
 
-    fun folderOf(name: String): String {
+    /** The folder of every listed preset, from one walk of the folders. */
+    @WorkerThread
+    fun folderByPreset(): Map<String, String> {
         ensureMigrated()
-        val folder = findFile(name)?.parentFile ?: return ""
-        return folder.relativeTo(dir).path
+        val files = jsonFiles()
+        return folderByName(dir, files, readAll(files).map { it.name })
     }
 
     @WorkerThread
@@ -104,14 +106,16 @@ class PresetStore(
     @WorkerThread
     fun list(): List<Preset> {
         ensureMigrated()
-        val read =
-            jsonFiles().mapNotNull { f ->
-                runCatching { readFile(f) }
-                    .onFailure { dev.geode.RingLog.note("PresetStore", "unreadable preset skipped: ${f.name}", it) }
-                    .getOrNull()
-            }
+        val read = readAll(jsonFiles())
         return LooksNative.looksOrder(read.map { it.name }.toTypedArray(), false).map { read[it] }
     }
+
+    private fun readAll(files: List<File>): List<Preset> =
+        files.mapNotNull { f ->
+            runCatching { readFile(f) }
+                .onFailure { dev.geode.RingLog.note("PresetStore", "unreadable preset skipped: ${f.name}", it) }
+                .getOrNull()
+        }
 
     @WorkerThread
     fun save(
@@ -190,6 +194,17 @@ class PresetStore(
         ): Preset {
             require(file.length() <= ReadCap.PRESET.bytes) { "larger than a preset file" }
             return parse(file.readText()).also { require(ImportLimits.acceptsShader(it.customShader)) { "its shader code is too long" } }
+        }
+
+        /** Each of [names] with its file's folder under [dir]; of two files with one name the first counts, as in [fileOf]. */
+        internal fun folderByName(
+            dir: File,
+            files: List<File>,
+            names: List<String>,
+        ): Map<String, String> {
+            val byStem = HashMap<String, String>(files.size)
+            files.forEach { f -> f.parentFile?.let { byStem.putIfAbsent(f.nameWithoutExtension, it.relativeTo(dir).path) } }
+            return names.associateWith { byStem[safeFileName(it)].orEmpty() }
         }
 
         fun safeFileName(name: String): String = fileStem(name)
@@ -286,7 +301,7 @@ class FilePresetRepository(
             withContext(Dispatchers.IO) {
                 PresetFolders(
                     folders = store.folders(),
-                    folderByPreset = store.list().associate { it.name to store.folderOf(it.name) },
+                    folderByPreset = store.folderByPreset(),
                 )
             }
     }

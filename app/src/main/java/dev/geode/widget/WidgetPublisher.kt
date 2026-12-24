@@ -1,11 +1,12 @@
 package dev.geode.widget
 
+import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.PowerManager
-import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.updateAll
 import androidx.media3.common.C
 import androidx.media3.common.MediaMetadata
@@ -41,6 +42,8 @@ import kotlinx.coroutines.launch
 class WidgetPublisher(
     context: Context,
     private val player: Player,
+    /** Outlives this publisher: [clear]'s last write runs in it. */
+    private val lastWrites: CoroutineScope = context.geodeContainer.appScope,
 ) : Player.Listener {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -66,6 +69,10 @@ class WidgetPublisher(
     private var tickJob: Job? = null
 
     @Volatile private var artUri: String? = null
+
+    init {
+        live = this
+    }
 
     override fun onEvents(
         player: Player,
@@ -142,6 +149,7 @@ class WidgetPublisher(
     }
 
     fun clear() {
+        if (live === this) live = null
         stopTick()
         val jobs =
             listOf(
@@ -151,7 +159,7 @@ class WidgetPublisher(
             )
         // The final write must follow every publish, tick and artwork decode already in flight. The
         // process scope survives the publisher's teardown; joining its cancelled jobs supplies the order.
-        appContext.geodeContainer.appScope.launch(Dispatchers.IO) {
+        lastWrites.launch(Dispatchers.IO) {
             afterCancelled(jobs) {
                 WidgetState.update(appContext) { it.copy(playing = false) }
                 NowPlayingWidget().updateAll(appContext)
@@ -203,9 +211,11 @@ class WidgetPublisher(
         }
     }
 
-    private suspend fun hasWidgets(): Boolean =
+    // Asked of the system: Glance lists a new widget only after its receiver's own background work.
+    private fun hasWidgets(): Boolean =
         runCatching {
-            GlanceAppWidgetManager(appContext).getGlanceIds(NowPlayingWidget::class.java).isNotEmpty()
+            val receiver = ComponentName(appContext, NowPlayingWidgetReceiver::class.java)
+            AppWidgetManager.getInstance(appContext).getAppWidgetIds(receiver).isNotEmpty()
         }.getOrDefault(false)
 
     private fun durationOf(player: Player): Long = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L
@@ -216,6 +226,14 @@ class WidgetPublisher(
     ): String = metadata.title?.toString()?.ifBlank { null } ?: uri?.substringAfterLast('/').orEmpty()
 
     internal companion object {
+        /** The service's publisher while it has one; main thread. */
+        private var live: WidgetPublisher? = null
+
+        /** A widget was just placed: publishes skipped what it shows while there was none. */
+        fun widgetPlaced() {
+            live?.publish()
+        }
+
         suspend fun afterCancelled(
             jobs: List<Job>,
             action: suspend () -> Unit,

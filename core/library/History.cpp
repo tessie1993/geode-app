@@ -114,8 +114,8 @@ HistoryDoc historyParse(const std::string& text) {
     return doc;
 }
 
-HistoryUpdate historyRecordPlay(const std::string& state, const std::string& uri, const std::string& title,
-                                const std::string& artist, long long nowMs) {
+std::string historyRecordPlay(const std::string& state, const std::string& uri, const std::string& title,
+                              const std::string& artist, long long nowMs) {
     std::vector<HistoryEntry> entries = historyParse(state).entries;
     HistoryEntry* e = find(entries, uri);
     if (!e) {
@@ -137,17 +137,17 @@ HistoryUpdate historyRecordPlay(const std::string& state, const std::string& uri
     e->playCount += 1;
     e->title = title;
     if (!jvm::isBlank(artist)) e->artist = artist;
-    return {textOf(entries), fileOf(entries)};
+    return textOf(entries);
 }
 
-HistoryUpdate historyAddListen(const std::string& state, const std::string& uri, long long deltaMs) {
+std::string historyAddListen(const std::string& state, const std::string& uri, long long deltaMs) {
     std::vector<HistoryEntry> entries = historyParse(state).entries;
     if (deltaMs > 0) {
         if (HistoryEntry* e = find(entries, uri)) {
             e->listenedMs = static_cast<long long>(static_cast<unsigned long long>(e->listenedMs) + static_cast<unsigned long long>(deltaMs));
         }
     }
-    return {textOf(entries), fileOf(entries)};
+    return textOf(entries);
 }
 
 std::string historyFileText(const std::string& state) { return fileOf(historyParse(state).entries); }

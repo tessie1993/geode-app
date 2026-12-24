@@ -55,19 +55,17 @@ object FreeTier {
     const val FALLBACK_STYLE_ID: String = FIRST_STYLE_ID
 
     /**
-     * Customize's free tier, the owner's rule (issue #333): every category's Basics are free, and
-     * everything below them is Pro. Basics are the two to four controls each category opens on
-     * (core/viz/CustomizeMap marks them; the panel hands them in as [basics]), so a free user can
-     * pick a palette, set the speed, turn the knobs and choose how strongly the music drives the
-     * picture, and meets Pro only where the controls go deeper. A Pro control can still be tried:
-     * it moves while held and springs back, then the paywall offers to keep it (ui/ProLock).
+     * Whether a Customize group is free: some control in it is. The owner's rule is the quick knobs and the most
+     * basic control of colour, music and motion (Palette, Audio drive, Speed); core/viz/CustomizeMap's freeControls
+     * names them and the panel hands them in as [free]. Everything else is Pro, still drawn, and a Pro control can be
+     * tried: it moves while held and springs back, then the paywall offers to keep it (ui/ProLock).
      */
-    fun freeCustomizeControls(basics: Set<String>): Set<String> = basics
+    fun customizeSectionFree(
+        controls: List<String>,
+        free: Set<String>,
+    ): Boolean = controls.any { it in free }
 
-    /** Whether a Customize section is free: its Basics are, every other section is Pro. */
-    fun customizeSectionFree(isBasics: Boolean): Boolean = isBasics
-
-    /** Pro features given away in full. Empty: the free tier is the styles above plus basics. */
+    /** Pro features given away in full. Empty: the free tier is the styles above plus a few controls. */
     val freeFeatures: Set<ProFeature> = emptySet()
 
     /** The largest short side (px) a free export may have: 1080p. */

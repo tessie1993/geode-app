@@ -458,6 +458,7 @@ SceneParams Renderer::resolveParams(float dt, float wallDt) {
     stepShapeGraph(p, sceneClock_.sim(dt), wallDt);
     lastFinalParams_ = p;
     ratePhases_.step(p, sceneStep_);
+    drift_.step(p.driftX, p.driftY, sceneStep_);
     return p;
 }
 
@@ -762,6 +763,8 @@ void Renderer::composite(const SceneParams& p, float progress, GLuint targetFbo,
     src.rotation = static_cast<float>(ratePhases_.wrapped(ParamSlot::rotation, grade::kTau));
     src.flowStrength = smear ? smearWarp_ : 0.0f;
     src.time = in.timeSeconds;
+    src.driftX = static_cast<float>(drift_.x);
+    src.driftY = static_cast<float>(drift_.y);
     src.camFlat = cam.flat;
     src.camTilt = cam.tilt;
     src.twistSeed = styleVariantSeed(activeScene_->id());
@@ -923,6 +926,7 @@ void Renderer::renderFrame(double timeSeconds, GLuint targetFbo) {
         fieldsSeen_ = fields_.revision();
         redrawFrames_ = std::max(redrawFrames_, 2);
     }
+    if (scene->owesPicture() || (layerScene_ && layerScene_->owesPicture())) redrawFrames_ = std::max(redrawFrames_, 2);
     if (redrawFrames_ > 0) redrawFrames_--;
     if (redrawSeconds_ > 0.0f) {
         redrawSeconds_ -= wallDt;
@@ -1120,7 +1124,7 @@ void Renderer::stepLiquid(Scene& scene, const SceneParams& p, float dt, float in
         bornRolled_ = false;
         bornSceneId_.clear();
     }
-    // The field is built on the first frame Liquid mode pours (Overlays::useFlow).
+    // The field is asked for on the first frame Liquid mode pours, and there a few frames later (Overlays::useFlow).
     fluid::FlowField* ff = plan.velocityGrid > 0 ? overlays_.useFlow() : nullptr;
     if (ff == nullptr || !ff->available()) return;
     ff->setGrid(plan.velocityGrid, plan.macCormack);

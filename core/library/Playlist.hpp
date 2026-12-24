@@ -40,6 +40,8 @@ struct Playlist {
 // from `fileName`'s extension. A playlist with a DOCTYPE is refused: it can name files the user did not pick.
 Playlist parsePlaylist(std::string_view fileName, std::string_view bytes);
 
+// `location` as a path: a URL's query and fragment cut, escapes decoded.
+std::string playlistPath(std::string_view location);
 std::string playlistBaseName(std::string_view location);
 
 // The wire the shell splits: record 0 is "O", name or "E", reason (fields split by U+001F); then one record per

@@ -61,6 +61,20 @@ class PresetShaderGateTest {
     }
 
     @Test
+    fun `a preset load puts its shader in the table itself, with no screen to carry it there`() {
+        val table = mutableListOf<String>()
+        val shaders = PresetShaders { sceneId, source -> table += "$sceneId=$source" }
+
+        shaders.put(shaderApplyFor(preset().copy(sceneId = "glass_orb"), shadersAllowed = true))
+        shaders.put(shaderApplyFor(preset(customShader = null).copy(sceneId = "arbor_grove"), shadersAllowed = true))
+        assertEquals("a look without one clears its style's", listOf("glass_orb=$shader", "arbor_grove="), table)
+
+        shaders.revoke()
+        assertEquals("and it is remembered, so a lapsed entitlement takes it back", "glass_orb=", table.last())
+        assertEquals(3, table.size)
+    }
+
+    @Test
     fun `losing the entitlement clears every shader a preset set, once`() {
         val cleared = mutableListOf<String>()
         val shaders = PresetShaders { sceneId, source -> cleared += "$sceneId=$source" }

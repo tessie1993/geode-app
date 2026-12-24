@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "viz/styles/shared/LiveSignal.hpp"
+#include "viz/styles/shared/LoopStep.hpp"
 #include "viz/gl/Quad.hpp"
 #include "viz/gl/SceneTarget.hpp"
 
@@ -93,6 +94,7 @@ fluid::DoubleFbo* AcidScene::ensureState() {
     const auto [w, h] = fluid::resolution(kSimRes, width_, height_);
     state_.emplace(w, h, fluid::kRgba8, true);
     state_->create();
+    stepped_ = false;
     if (state_->ok()) return &*state_;
     state_->release();
     state_.reset();
@@ -178,6 +180,9 @@ void AcidScene::simulate() {
     if (!loop) return;
     const SceneParams& p = params_;
     const float dt = std::clamp(lastDt_, 0.0f, 1.0f / 15.0f);
+    const LoopStep turn = loopStep(dt, !stepped_);
+    if (!turn.run) return;
+    stepped_ = true;
     const GeodeSoundFrame& f = last_;
     const ReactSignals& sig = sound_.signals();
 
@@ -194,7 +199,7 @@ void AcidScene::simulate() {
     // Per-frame moves, scaled by frames so they hold at any refresh rate. A surge pushes the tunnel in
     // and a hard cut throws it. (The kick's punch and the 4th kick's lunge, drum envelopes times the
     // retired beat-response slot, are gone.)
-    const float frames = dt * 60.0f;
+    const float frames = turn.frames;
     const float zoomStep = 1.0f + (style_.zoom - 1.0f) * motion + (0.02f * surge + 0.012f * cutHeld) * motion;
     const float zoom = std::pow(std::clamp(zoomStep, 0.97f, 1.08f), frames);
     // Spin and the local vortex: the style's own rate and direction at Speed, on time alone. No sound
@@ -226,6 +231,7 @@ void AcidScene::simulate() {
     glUniform2f(step_.loc("uRes"), static_cast<float>(loop->width()), static_cast<float>(loop->height()));
     glUniform1i(step_.loc("uStyle"), mode);
     glUniform1i(step_.loc("uSource"), source);
+    glUniform1f(step_.loc("uFrames"), frames);
     glUniform1f(step_.loc("uZoom"), zoom);
     glUniform1f(step_.loc("uRotate"), rotate);
     glUniform1f(step_.loc("uHueShift"), hueShift);
@@ -270,6 +276,9 @@ void AcidScene::draw(float timeSeconds) {
     const SceneParams& p = params_;
     const float drive = safeAudioDrive(p.audioDrive);
     const float baseHue = hue::base(p.paletteBase()) + style_.hueOffset + hue_;
+    glDisable(GL_BLEND);
+    glDisable(GL_DEPTH_TEST);
+    glBindVertexArray(vao_);
     glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(prevFbo));
     glViewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
     glUseProgram(show_.program());

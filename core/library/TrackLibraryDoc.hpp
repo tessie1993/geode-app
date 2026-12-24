@@ -48,7 +48,8 @@ struct TrackInfo {
     int trackNo = 0;
     std::string comment;
 };
-// Sets a track's info, adding the track (title only) when the uri is not held; sorted as addTracks. Always `changed`.
+// Sets a track's info, adding the track (title only) when the uri is not held; sorted as addTracks, and marks the
+// track as edited by the user. Always `changed`.
 LibraryEdit saveTrackInfo(std::string_view libraryText, const std::string& uri, const TrackInfo& info);
 
 // Re-reads a title and artist, keeping the track's other info. An unknown uri changes nothing.
@@ -64,7 +65,7 @@ struct FreshTitle {
     std::string artist;
 };
 // Applies re-read titles one after another: each whose title or artist differs from the held track's is saved
-// as saveTitleArtist; `changed` when any was.
+// as saveTitleArtist; `changed` when any was. A track the user edited is left alone.
 LibraryEdit applyFreshTitles(std::string_view libraryText, const std::vector<FreshTitle>& fresh);
 
 // Drops the tracks a picked folder's scan added: those whose uri is a document uri built from `treeUri`, i.e. starts

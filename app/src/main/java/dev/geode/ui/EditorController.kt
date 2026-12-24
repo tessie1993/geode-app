@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -61,14 +62,18 @@ internal class EditorController(
 
     /**
      * Deletes the projects that list no video at start: only the old replayed takes were saved without one,
-     * and the owner chose to delete those. Then reads the list, and again after each video kept, on
-     * [scope]: one the session before this started ends up in this one's My videos too.
+     * and the owner chose to delete those. The rest of that one read is the list. It is read again after each
+     * video kept, on [scope]: one the session before this started ends up in this one's My videos too.
      */
     fun start(scope: CoroutineScope) {
+        // Taken before the read is queued: a video kept from here on is read again, one before it is in the read.
+        val keptBefore = videosKept.value
         storeScope.launch {
-            store.list().filter { it.renders.isEmpty() }.forEach { store.delete(it.id) }
+            val (listed, empty) = store.list().partition { it.renders.isNotEmpty() }
+            empty.forEach { store.delete(it.id) }
+            _state.update { it.copy(loaded = true, projects = listed) }
         }
-        scope.launch { videosKept.collect { storeScope.launch { refreshLists() } } }
+        scope.launch { videosKept.filter { it != keptBefore }.collect { storeScope.launch { refreshLists() } } }
     }
 
     /** A saved recording in My videos: a project over [track] (none for the mic or another app) listing [render]. */

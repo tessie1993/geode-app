@@ -2,7 +2,11 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <iterator>
 #include <unordered_map>
+#include <utility>
+
+#include "library/Playlist.hpp"
 
 namespace geode::library {
 
@@ -397,23 +401,117 @@ std::string folderOf(std::string_view path) {
     return slash == std::string_view::npos ? std::string() : std::string(path.substr(0, slash));
 }
 
-PlaylistResolution resolvePlaylistEntries(const std::vector<std::string>& baseNames,
-                                          const std::vector<std::string>& libraryFileNames,
-                                          const std::vector<std::string>& libraryUris) {
-    std::unordered_map<std::string, std::vector<size_t>> byName;
-    const size_t n = std::min(libraryFileNames.size(), libraryUris.size());
-    for (size_t i = 0; i < n; ++i) {
-        if (!isBlank(libraryFileNames[i])) byName[lowerRoot(libraryFileNames[i])].push_back(i);
+namespace {
+
+// A path read from its end, each part ended by '/': "b.mp3/a/music/" for "/Music/A/b.mp3". Paths that agree from the
+// file upwards share a prefix here. Lower case; "." and ".." are walked; "" when the path names no file.
+std::string tailKey(std::string_view path) {
+    const std::string lower = lowerRoot(path);
+    const std::string_view text = lower;
+    std::vector<std::string_view> parts;
+    bool namesFile = false;
+    for (size_t start = 0; start <= text.size();) {
+        const size_t end = std::min(text.find_first_of("/\\", start), text.size());
+        const std::string_view part = text.substr(start, end - start);
+        start = end + 1;
+        namesFile = !part.empty() && part != "." && part != "..";
+        if (namesFile) {
+            parts.push_back(part);
+        } else if (part == ".." && !parts.empty()) {
+            parts.pop_back();
+        }
     }
+    std::string key;
+    if (!namesFile) return key;
+    key.reserve(text.size() + 1);
+    for (auto it = parts.rbegin(); it != parts.rend(); ++it) {
+        key += *it;
+        key += '/';
+    }
+    return key;
+}
+
+struct TailRow {
+    std::string key;
+    size_t track = 0;
+};
+
+// The whole parts `a` and `b` share from the start, in characters.
+size_t sharedParts(const std::string& a, const std::string& b) {
+    const size_t n = std::min(a.size(), b.size());
+    size_t same = 0;
+    for (size_t i = 0; i < n && a[i] == b[i]; ++i) {
+        if (a[i] == '/') same = i + 1;
+    }
+    return same;
+}
+
+// The longest start of `key`, in whole parts, that some row has too. In sorted rows it is a neighbour's.
+std::string_view longestTail(const std::vector<TailRow>& rows, const std::string& key) {
+    const auto at = std::lower_bound(rows.begin(), rows.end(), key,
+                                     [](const TailRow& row, const std::string& k) { return row.key < k; });
+    size_t best = 0;
+    if (at != rows.end()) best = sharedParts(at->key, key);
+    if (at != rows.begin()) best = std::max(best, sharedParts(std::prev(at)->key, key));
+    return std::string_view(key).substr(0, best);
+}
+
+struct TailHit {
+    size_t track = 0;
+    bool several = false;  // more than one file has this tail
+};
+
+// The first track in library order among the rows starting with `tail`, which at least one does.
+TailHit hitFor(const std::vector<TailRow>& rows, std::string_view tail, const std::vector<std::string>& folders,
+               const std::vector<std::string>& uris) {
+    auto it = std::lower_bound(rows.begin(), rows.end(), tail,
+                               [](const TailRow& row, std::string_view t) { return row.key < t; });
+    const TailRow& one = *it;
+    TailHit hit{one.track, false};
+    for (++it; it != rows.end() && it->key.compare(0, tail.size(), tail) == 0; ++it) {
+        const bool samePath = it->key == one.key && !folders[it->track].empty() && !folders[one.track].empty();
+        if (!samePath && uris[it->track] != uris[one.track]) hit.several = true;
+        hit.track = std::min(hit.track, it->track);
+    }
+    return hit;
+}
+
+}  // namespace
+
+PlaylistResolution resolvePlaylistEntries(const std::vector<std::string>& locations,
+                                          const std::vector<std::string>& libraryFileNames,
+                                          const std::vector<std::string>& libraryFolders,
+                                          const std::vector<std::string>& libraryUris) {
+    std::vector<TailRow> rows;
+    const size_t n = std::min({libraryFileNames.size(), libraryFolders.size(), libraryUris.size()});
+    for (size_t i = 0; i < n; ++i) {
+        if (isBlank(libraryFileNames[i])) continue;
+        std::string key = tailKey(libraryFolders[i] + "/" + libraryFileNames[i]);
+        if (!key.empty()) rows.push_back({std::move(key), i});
+    }
+    std::sort(rows.begin(), rows.end(), [](const TailRow& a, const TailRow& b) { return a.key < b.key; });
+
+    std::unordered_map<std::string, TailHit> hits;  // per tail met, so a name many entries share is read once
     PlaylistResolution r;
-    for (size_t e = 0; e < baseNames.size(); ++e) {
-        const auto it = byName.find(lowerRoot(baseNames[e]));
-        if (it == byName.end() || it->second.empty()) {
+    for (size_t e = 0; e < locations.size(); ++e) {
+        const std::string& location = locations[e];
+        // A plain path may hold a '%' of its own, so it is tried as it is written too.
+        const bool url = location.find("://") != std::string::npos;
+        const std::string written = url ? std::string() : tailKey(location);
+        const std::string decoded = tailKey(playlistPath(location));
+        std::string_view tail = longestTail(rows, written);
+        const std::string_view decodedTail = longestTail(rows, decoded);
+        if (std::count(decodedTail.begin(), decodedTail.end(), '/') > std::count(tail.begin(), tail.end(), '/')) {
+            tail = decodedTail;
+        }
+        if (tail.empty()) {
             r.missing.push_back(static_cast<int>(e));
             continue;
         }
-        r.uris.push_back(libraryUris[it->second.front()]);
-        if (it->second.size() > 1) r.ambiguous.push_back(static_cast<int>(e));
+        const auto [hit, isNew] = hits.try_emplace(std::string(tail));
+        if (isNew) hit->second = hitFor(rows, tail, libraryFolders, libraryUris);
+        r.uris.push_back(libraryUris[hit->second.track]);
+        if (hit->second.several) r.ambiguous.push_back(static_cast<int>(e));
     }
     return r;
 }

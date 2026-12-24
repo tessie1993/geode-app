@@ -270,7 +270,11 @@ internal class RecordController(
                 _state.update { it.copy(pendingSave = w.title, folderRefused = true) }
                 return@launch
             }
-            place(w, target)
+            // The place did not take it: the sheet asks again.
+            if (!place(w, target) && waiting == null) {
+                waiting = w
+                _state.update { it.copy(pendingSave = w.title) }
+            }
         }
     }
 
@@ -281,15 +285,20 @@ internal class RecordController(
         scope.launch { place(w, SaveTarget.VideosLibrary) }
     }
 
+    /** False when the recording could not be written; it stays parked. */
     private suspend fun place(
         w: RecordFiles.Waiting,
         target: SaveTarget,
-    ) {
+    ): Boolean {
         waiting = null
         val uri = withContext(Dispatchers.IO) { files.place(w.file, target) }
-        if (uri == null) return say(application.getString(R.string.record_failed))
+        if (uri == null) {
+            say(application.getString(R.string.record_failed))
+            return false
+        }
         host.keep(w.track, ProjectRender(uri.toString(), w.title, System.currentTimeMillis(), w.durationMs))
         say(waitingEnd, saved = true)
+        return true
     }
 
     private fun say(

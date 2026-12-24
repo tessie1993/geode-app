@@ -1,4 +1,5 @@
 #pragma once
+#include <bitset>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -11,7 +12,8 @@
 #include "viz/params/Params.hpp"
 
 // The Customize panel's map: eleven categories grouped by what their controls do, each split into a
-// free Basics section and Pro sections below it, and which control lives where. Pure: no GL, no JNI.
+// Basics section, drawn open, and sections that fold below it, and which control lives where. Which controls
+// are free is a list of its own (freeControls): a Basics can hold Pro controls. Pure: no GL, no JNI.
 //
 // WHY native: the map decides what a category's Randomize rolls and what its Reset puts
 // back, which is parameter maths, so it sits beside the roll table (ParamRandomizer) it is checked
@@ -27,7 +29,7 @@
 namespace geode::viz::customize {
 
 // Bumped whenever a row type or field changes meaning; Kotlin refuses a table it cannot read.
-constexpr int kTextVersion = 3;
+constexpr int kTextVersion = 4;
 
 // In panel order: what a listener reaches for first, then what goes deeper. Names match Kotlin's CustomizeCategory
 // and are saved (keep sets, opened groups); the words on the tabs are title()'s.
@@ -38,7 +40,6 @@ constexpr int kCategoryCount = 11;
 // also hidden when no control in it reaches the style (a dive on a style that cannot dive).
 enum class Show {
     Always,
-    ThreeD,      // the styles on the camera rig (catalogue::fliesCamera)
     Particles,   // styles with a particle layer (Scope::ParticleSprite)
     Engine,      // a style with an engine of its own to tune: Fluid, Cymatics
     ShaderCode,  // a style with shader code the user can edit in Customize: Fluid's force and dye
@@ -84,24 +85,37 @@ const char* sectionWhat(std::string_view sectionId);
 // random load: "#MOTION" in a lock set holds every control Motion owns. Returns the set with each
 // such marker replaced by its category's controls; a marker naming no category is dropped.
 inline constexpr char kCategoryLockPrefix = '#';
-// "#PRO" holds every control below a Basics: what a roll leaves alone without Pro (pro/FreeTier).
+// "#PRO" holds every control that is not free: what a roll leaves alone without Pro (pro/FreeTier).
 inline constexpr const char* kProLock = "#PRO";
+
+// The controls a user without Pro may change, in panel order: the quick knobs and the most basic one of colour,
+// music and motion (the owner's rule). Every other control is Pro, shown and tried but not kept.
+const std::vector<const char*>& freeControls();
+bool isFree(std::string_view key);
+
 std::set<std::string> expandLocks(const std::set<std::string>& locked);
 
 // What Keep holds in a lock set: expandLocks without "#PRO". "#PRO" only narrows a roll to the free
-// Basics; it is not the user keeping those controls, so a step that puts kept controls back (Randomize
+// controls; it is not the user keeping those controls, so a step that puts kept controls back (Randomize
 // everything over a new preset) leaves the controls it names as the new look made them.
 std::set<std::string> expandKeeps(const std::set<std::string>& locked);
 
 // Customize's keep set, process-wide (geode_director_keep_set): one control key or "#CATEGORY" a line, expanded
-// by expandLocks. The director's reach and the knob editor's Add random keep off it. Never null.
+// by expandLocks. The whole of the auto-director and the knob editor's Add random keep off it. Never null.
 void setKept(std::string_view lines);
 std::shared_ptr<const std::set<std::string>> kept();
 
+// The wire slots the controls in keys write (an expanded set: control keys, no markers): what a stage that keeps off
+// the kept controls holds (DirectorReach).
+std::bitset<SceneParams::kFieldCount> slotsOf(const std::set<std::string>& keys);
+
 // Customize's saved keep document (the shell stores it, one key a line): what the user keeps, before
-// expandLocks. A key it may hold is a control a roll can move (randomizer::lockableKeysText) or
-// "#CATEGORY" for a category this map names; "#PRO" is a roll's, never the user's, so it is not one.
+// expandLocks. A key it may hold is a control of the map that writes a param, rolled or not (the auto-director turns
+// some no roll deals: Detail, Fractal, Formula, Camera smoothing, Build), the steady waves ("@waves", which a roll of
+// everything deals), or "#CATEGORY" for a category this map names; "#PRO" is a roll's, never the user's, so it is not one.
 bool keepable(std::string_view key);
+// Every keepable control, one key a line, each once, in panel order: the panel asks once for all its rows. Static.
+const std::string& keepableKeysText();
 // The document with every key it may not hold dropped (unknown, retired, blank) and each kept key
 // once, sorted: one key a line, each line ending in a newline; "" keeps nothing.
 std::string keepNormalize(std::string_view document);
@@ -147,8 +161,8 @@ SceneParams randomizeAll(const SceneParams& current, uint64_t seed, const std::s
 // one bin loaded from another preset.
 SceneParams borrow(const SceneParams& current, const SceneParams& from, Category category);
 
-// current with every field a Basics control writes taken from look: the part of a look a user without
-// the sections below Basics may apply.
+// current with every field a free control writes taken from look: the part of a look a user without Pro may
+// apply. The rest stays as it is on screen.
 SceneParams keepBasics(const SceneParams& current, const SceneParams& look);
 
 // current with every field the category's controls write put back to its default.
@@ -161,7 +175,8 @@ int changedCount(const SceneParams& current);
 // The map as the shell reads it. Rows, '|'-separated, one per line, in this order:
 //   customize|<kTextVersion>
 //   category|<CATEGORY>|<SHOW>|<title>                        panel order
-//   section|<CATEGORY>|<id>|BASICS or PRO|<SHOW>|<key>,<key>,...|<title>|<what is inside>   sections() order
+//   section|<CATEGORY>|<id>|BASICS or FOLD|<SHOW>|<key>,<key>,...|<title>|<what is inside>   sections() order
+//   free|<key>,<key>,...                                      freeControls()
 // Built once; the reference lives for the process.
 const std::string& text();
 

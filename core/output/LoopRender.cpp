@@ -67,6 +67,8 @@ public:
             sink::BufferInfo info{};
             switch (encoder_->dequeueOutput(&index, &info)) {
                 case sink::Out::FormatChanged: {
+                    // A change after the muxer started keeps the track it has: MP4 names its tracks once.
+                    if (muxing_) break;
                     const std::unique_ptr<sink::TrackFormat> format = encoder_->outputFormat();
                     if (!format) return Failure::Stopped;
                     track_ = muxer_->addTrack(*format);

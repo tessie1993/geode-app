@@ -52,7 +52,7 @@ sealed class TagWriteOutcome {
     data object Unsupported : TagWriteOutcome()
 }
 
-/** TagLib behind [TagsNative.tagsRead] and [TagsNative.tagsWrite], fed by content URIs. */
+/** TagLib behind [TagsNative.tagsRead], [TagsNative.tagsLyrics] and [TagsNative.tagsWrite], fed by content URIs. */
 object NativeTags {
     private const val TAG = "NativeTags"
     private const val TEXT_FIELDS = 6
@@ -94,6 +94,15 @@ object NativeTags {
             albumGainDb = gain(ALBUM_GAIN, 2),
             albumPeak = gain(ALBUM_PEAK, 3),
         )
+    }
+
+    /** The lyrics text in the tags of [uri], plain or .lrc; "" when there is none or the file cannot be read. */
+    fun lyrics(
+        resolver: ContentResolver,
+        uri: Uri,
+    ): String {
+        val fd = detachedFd(resolver, uri, "r") ?: return ""
+        return TagsNative.tagsLyrics(fd).toString(Charsets.UTF_8)
     }
 
     fun write(

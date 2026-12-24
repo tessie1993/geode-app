@@ -67,14 +67,14 @@ int geode_history_corrupt(const char* text) try {
 const char* geode_history_record_play(const char* state, const char* uri, const char* title, const char* artist,
                                       long long now_ms) try {
     thread_local std::string out;
-    return hold(out, geode::library::historyRecordPlay(textOf(state), textOf(uri), textOf(title), textOf(artist), now_ms).state);
+    return hold(out, geode::library::historyRecordPlay(textOf(state), textOf(uri), textOf(title), textOf(artist), now_ms));
 } catch (...) {
     return nullptr;
 }
 
 const char* geode_history_add_listen(const char* state, const char* uri, long long delta_ms) try {
     thread_local std::string out;
-    return hold(out, geode::library::historyAddListen(textOf(state), textOf(uri), delta_ms).state);
+    return hold(out, geode::library::historyAddListen(textOf(state), textOf(uri), delta_ms));
 } catch (...) {
     return nullptr;
 }

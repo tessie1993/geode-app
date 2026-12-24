@@ -33,9 +33,9 @@ import dev.geode.ui.theme.GeodeSpacing
  * [CustomizeBrowser], with [CustomizeActions] under each tab's first controls.
  *
  * Everything about the controls is native (core/viz/CustomizeMap): which category and section
- * each sits in, which sections are Basics (always drawn, free) and which are Pro, which
- * categories and sections the style on screen has (Camera's framing only on 3D styles,
- * Style extras on Fluid and Cymatics), and what a category's shuffle and Reset do.
+ * each sits in, which sections are Basics (always drawn), which controls are free, which
+ * categories and sections the style on screen has (Style extras only on Fluid and Cymatics),
+ * and what a category's shuffle and Reset do.
  * This file wires that to the screen: the free tier through [ProLock] (a Pro control can be
  * tried, then springs back and the paywall offers it), and the tab on screen with the groups open in
  * each (`CustomizeGroupsStore`, kept across restarts: a tab is no back step, so back leaves
@@ -103,7 +103,7 @@ private fun CustomizeTabsPage(
         onToggleGroup = { groups.toggle(it.path) },
         // This tab only; groups.collapseAll(null) would close every tab's.
         onCollapseAll = { groups.collapseAll(it.name) },
-        sectionLocked = { !proLock.unlocked && !FreeTier.customizeSectionFree(it.basics) },
+        sectionLocked = { !proLock.unlocked && !FreeTier.customizeSectionFree(it.controls, proLock.free) },
         modifier = Modifier.fillMaxSize(),
         actions = { CustomizeActions(host.viewModel, host.visualizerView, it, offer.rolls(it), proLock) },
         footer = { CustomizeFooter(it, state, proLock) },

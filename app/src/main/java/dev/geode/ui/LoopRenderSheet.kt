@@ -107,7 +107,7 @@ fun LoopRenderSheet(
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 when (val phase = state.phase) {
                     is ExportPhase.Running -> LoopRenderRunning(phase.progress)
-                    is ExportPhase.Done -> LoopRenderDone(phase.resultUri)
+                    is ExportPhase.Done -> LoopRenderDone(phase.resultUri, state.customDestination)
                     is ExportPhase.Failed ->
                         Text(
                             stringResource(R.string.export_failed, phase.message),
@@ -162,11 +162,14 @@ private fun LoopRenderRunning(progress: Float) {
 }
 
 @Composable
-private fun LoopRenderDone(resultUri: Uri) {
+private fun LoopRenderDone(
+    resultUri: Uri,
+    customDestination: Boolean,
+) {
     val context = LocalContext.current
     val chooserTitle = stringResource(R.string.export_upload_share_to)
     Text(
-        stringResource(R.string.export_saved_library),
+        stringResource(if (customDestination) R.string.export_saved_folder else R.string.export_saved_library),
         style = MaterialTheme.typography.bodyMedium,
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

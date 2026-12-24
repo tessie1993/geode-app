@@ -12,6 +12,7 @@ namespace geode::viz {
 
 void FluidScene::init() {
     sim_.onShaderError = [this](const std::string& m) { host_.onShaderError(m); };
+    sim_.offscreen = host_.offscreen;
     sim_.setTemperature(style_.buoyancy > 0.0f);
     sim_.create();
     choreography_.reset();
@@ -79,6 +80,7 @@ void FluidScene::simulate() {
     sim_.audioEnergy = energy;
     sim_.audioBeat = live::hit(f);
     sim_.timeSeconds = time_;
+    sim_.dyeOn = p.fluidDyeEnabled;
     // The couplings this engine added, each a blend of the sound frame (FluidMath Drives).
     const fluid::math::Drives drive = fluid::math::drives(f);
     // The whole frame's time (#383): the sim splits it into stable steps itself. Live, at most

@@ -11,8 +11,10 @@ import dev.geode.engine.bridge.VizNative
 import dev.geode.viz.BackgroundImage
 import dev.geode.viz.BackgroundPixels
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +28,13 @@ data class BackgroundPushState(
     val blend: Int,
     val amount: Float,
 )
+
+/** A picture's decode and blur take long enough that saves queued behind them would miss the teardown flush. */
+@OptIn(ExperimentalCoroutinesApi::class)
+private val decodeLane: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1)
+
+/** A child of this scope, cancelled with it, that does not take the scope's own lane. */
+internal fun CoroutineScope.launchDecode(block: suspend CoroutineScope.() -> Unit): Job = launch(decodeLane, block = block)
 
 /**
  * Owns the background image: picking it, persisting the choice, and decoding it (blurred,
@@ -141,7 +150,7 @@ internal class BackgroundController(
             return
         }
         redecodeJob =
-            storeScope.launch {
+            storeScope.launchDecode {
                 // A slider still mid-drag cancels this delay (redecodeJob?.cancel() above) before
                 // it ever reaches the decode itself, so a fast drag never queues more than one.
                 if (debounceMs > 0) delay(debounceMs)

@@ -19,7 +19,7 @@ object PanelNative {
     /**
      * Customize's dice (core/viz/PanelRoll), seeded natively: [category] (a CustomizeMap name) or everything when null,
      * from [input] into [output], holding [kept] (the user's lock set, one a line) and with [basicsOnly] every control
-     * below a Basics. Returns [PANEL_ROLL_CHANGED] and [PANEL_ROLL_WAVES] bits.
+     * that is not free. Returns [PANEL_ROLL_CHANGED] and [PANEL_ROLL_WAVES] bits.
      */
     external fun panelRoll(
         styleId: String,

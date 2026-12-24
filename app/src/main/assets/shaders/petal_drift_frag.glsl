@@ -80,6 +80,15 @@ float gGust;
 float gSize;
 vec3 gPlace;
 mat3 gFrame;
+// the ring the petal stands in (drRing): its phase, its way round, the star's own turn, the ring's size and its petals',
+// which set of rows it is, the cosine and sine of how far its petals lie down (xy) and stand up (zw)
+float gRingPhase;
+float gRingRow;
+float gRingRoll;
+float gRingSize;
+float gRingFull;
+float gRingOdd;
+vec4 gRingSlant;
 // what is kept along the ray, nearest first: distance, along the line, t, which sheet
 vec4 gHit[DR_KEEP];
 float gCov[DR_KEEP];
@@ -115,15 +124,17 @@ void drLine(float t, out vec3 a, out vec3 b) {
 }
 
 /**
- * Petal k (of five) of ring l. The rings stand on one whirl, tiny in the depth, large near us, each turned a little on
- * from the last, so that the petals follow one another in rows along the flow. Returns how much of it is there.
+ * Ring l, all that its five petals share. The rings stand on one whirl, tiny in the depth, large near us, each turned a
+ * little on from the last, so that the petals follow one another in rows along the flow. Returns how much of it is there.
+ * Worked out once a ring; drPetal then sets each petal in it.
  */
-float drSheet(int l, float k, float wind, float drop) {
+float drRing(int l, float wind, float drop) {
     const float FIFTH = PETAL_TAU / 5.0;
     float x = (float(l) + fract(wind)) / float(DR_SHEETS);        // 0 far away .. 1 upon us
     float id = float(l) - floor(wind);
     float odd = mod(id, 2.0);
-    gPhase = 1.7 * mod(id, 40.0) + 2.4 * k;
+    gRingOdd = odd;
+    gRingPhase = 1.7 * mod(id, 40.0);
     gStar = drop;
     // the kick runs along the rows from the depth to us, and every petal it passes curls up and opens again
     float g = (x - gGustAt) * 4.5;
@@ -134,31 +145,41 @@ float drSheet(int l, float k, float wind, float drop) {
     gSwing = 0.20 * sin(0.27 * gTime + 0.8 * id) + 0.10 * gLean;
     // the way round: along the row while the whirl goes, by the star's own fifth at the drop
     float row = FIFTH * (fract(0.125 * id + 0.5 * odd + 0.5) - 0.5) + gWind * x;
-    float at = gTurn + FIFTH * k + row * (1.0 - drop);
-    float roll = at + 0.5 * FIFTH * (fract(0.25 * id + 0.5) - 0.5) * drop;
+    gRingRow = row * (1.0 - drop);
+    gRingRoll = 0.5 * FIFTH * (fract(0.25 * id + 0.5) - 0.5) * drop;
     gWring = 0.35 * sin(0.19 * gTime + 0.5 * id);
     float size = mix(0.115 * exp(2.75 * x), 0.13 * exp(3.4 * x), drop);
     size *= mix(mix(1.0, gRows, odd), 1.0, drop);
-    vec2 o = vec2(cos(at), sin(at)), e = vec2(cos(roll), sin(roll)), tang = vec2(-e.y, e.x);
+    gRingSize = size;
     float beta = gBeta + 0.10 * rock + 0.35 * g;
-    vec2 out_ = cos(gLean) * e + sin(gLean) * tang;
-    vec3 y = vec3(cos(beta) * out_, -sin(beta));
-    vec3 n = vec3(-sin(beta) * out_, -cos(beta));
+    gRingSlant = vec4(cos(gLean), sin(gLean), cos(beta), sin(beta));
+    gRingFull = size * mix(0.95, 1.0, drop) * (1.0 + 0.3 * clamp(uFrontLayer, -1.0, 1.0));
+    // at the drop the second set of rows goes to the five small star flowers that stand round the great one
+    if (odd > 0.5) gRingFull = mix(gRingFull, 0.028 * exp(2.0 * x), drop);
+    return smoothstep(0.0, 0.10, x) * smoothstep(1.0, 0.90, x);
+}
+
+/** Petal k (of five) of the ring drRing was last asked for: its phase, size, place and frame. */
+void drPetal(float k, float drop) {
+    gPhase = gRingPhase + 2.4 * k;
+    float at = gTurn + PETAL_TAU / 5.0 * k + gRingRow;
+    float roll = at + gRingRoll;
+    vec2 o = vec2(cos(at), sin(at)), e = vec2(cos(roll), sin(roll)), tang = vec2(-e.y, e.x);
+    vec2 out_ = gRingSlant.x * e + gRingSlant.y * tang;
+    vec3 y = vec3(gRingSlant.z * out_, -gRingSlant.w);
+    vec3 n = vec3(-gRingSlant.w * out_, -gRingSlant.z);
     vec3 ax = normalize(mix(cross(y, n), vec3(0.0, 0.0, 1.0), drop));
     y = mix(y, vec3(e, 0.0), drop);
     y = normalize(y - ax * dot(ax, y));
     gFrame = mat3(ax, y, cross(ax, y));
-    gPlace = mix(vec3(0.42 * size * o, 2.9 - 0.42 * size), vec3(0.0, 0.0, 2.7), drop);
-    gSize = size * mix(0.95, 1.0, drop) * (1.0 + 0.3 * clamp(uFrontLayer, -1.0, 1.0));
-    if (odd > 0.5) {
-        // at the drop the second set of rows goes to the five small star flowers that stand round the great one
+    gPlace = mix(vec3(0.42 * gRingSize * o, 2.9 - 0.42 * gRingSize), vec3(0.0, 0.0, 2.7), drop);
+    gSize = gRingFull;
+    if (gRingOdd > 0.5) {
         gPlace = mix(gPlace, vec3(0.88 * o, 1.55), drop);
-        gSize = mix(gSize, 0.028 * exp(2.0 * x), drop);
     } else if (k > 0.5) {
         // one petal of each ring of the first set opens into the great star; the other four fold away into its heart
         gSize *= 1.0 - smoothstep(0.0, 0.6, drop);
     }
-    return smoothstep(0.0, 0.10, x) * smoothstep(1.0, 0.90, x);
 }
 
 /** Where the petal ends: how far a point is from the nearest hem. */
@@ -314,7 +335,8 @@ void main() {
 
     for (int l = 0; l < DR_SHEETS; l++) {
         // the three petals of this ring that stand nearest to the ray
-        float seen = drSheet(l, 0.0, wind, drop);
+        float seen = drRing(l, wind, drop);
+        drPetal(0.0, drop);
         if (seen < 0.01 || gSize < 0.01) continue;
         float deep = mix(gPlace.z - 0.33 * gSize * (1.0 - drop), gPlace.z, drop);
         vec2 on = (ro + rd * (deep - ro.z) / max(rd.z, 0.05)).xy;
@@ -327,7 +349,7 @@ void main() {
             if (side > (drop > 0.999 ? 0 : drop > 0.0 ? 4 : 2)) break;
             float k = first + float((side + 1) / 2) * (side % 2 == 1 ? 1.0 : -1.0);
             k = drop > 0.999 && great ? 0.0 : mod(k, 5.0);
-            drSheet(l, k, wind, drop);
+            drPetal(k, drop);
             if (gSize < 0.01) continue;
             vec3 oc = gPlace - ro;
             {
@@ -372,7 +394,8 @@ void main() {
         vec4 h = gHit[j];
         if (h.x > 100.0 || through < 0.02) break;
         int l = int(h.w) % 32;
-        drSheet(l, floor(h.w / 32.0), wind, drop);
+        drRing(l, wind, drop);
+        drPetal(floor(h.w / 32.0), drop);
         float id = float(l) - floor(wind);
         vec3 a0, b0, a1, b1;
         drLine(h.z - 0.004, a0, b0);

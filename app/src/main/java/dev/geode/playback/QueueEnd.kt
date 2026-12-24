@@ -1,9 +1,7 @@
 package dev.geode.playback
 
-import android.content.Context
 import androidx.media3.common.Player
 import dev.geode.data.QueueEndAction
-import dev.geode.geodeContainer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -18,16 +16,15 @@ import kotlinx.coroutines.withContext
  * Android Auto or a headset button drives playback.
  */
 internal class QueueEnd(
-    context: Context,
     private val player: Player,
     private val tree: LibraryTree,
     private val scope: CoroutineScope,
+    /** The setting, asked at each queue end. */
+    private val action: () -> QueueEndAction,
 ) : Player.Listener {
-    private val behaviour = context.geodeContainer.behaviour
-
     override fun onPlaybackStateChanged(playbackState: Int) {
         if (playbackState != Player.STATE_ENDED || player.repeatMode != Player.REPEAT_MODE_OFF) return
-        when (behaviour.value.value.queueEnd) {
+        when (action()) {
             QueueEndAction.STOP -> Unit
             QueueEndAction.REPEAT -> {
                 player.seekTo(0, 0L)
@@ -54,6 +51,8 @@ internal class QueueEnd(
         scope.launch {
             val more = withContext(Dispatchers.IO) { tree.similarTo(last, queued) }
             if (more.isEmpty() || player.playbackState != Player.STATE_ENDED) return@launch
+            // Paused while the library was read, by the sleep timer or the user: it stays quiet.
+            if (!player.playWhenReady) return@launch
             val first = player.mediaItemCount
             player.addMediaItems(more)
             player.seekTo(first, 0L)

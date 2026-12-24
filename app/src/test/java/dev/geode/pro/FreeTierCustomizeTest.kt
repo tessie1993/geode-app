@@ -1,22 +1,21 @@
 package dev.geode.pro
 
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Customize's free tier: every category's Basics, nothing below them. */
+/** Customize's free tier: a group is free when a control in it is. */
 class FreeTierCustomizeTest {
+    private val free = setOf("@macros", "Palette", "Audio drive", "Speed")
+
     @Test
-    fun `the free controls are exactly the Basics handed in`() {
-        val basics = setOf("Palette", "Speed", "@macros")
-        assertEquals(basics, FreeTier.freeCustomizeControls(basics))
-        assertTrue(FreeTier.freeCustomizeControls(emptySet()).isEmpty())
+    fun `a group with a free control is free`() {
+        assertTrue(FreeTier.customizeSectionFree(listOf("Palette", "Brightness"), free))
     }
 
     @Test
-    fun `Basics sections are free and every other section is Pro`() {
-        assertTrue(FreeTier.customizeSectionFree(isBasics = true))
-        assertFalse(FreeTier.customizeSectionFree(isBasics = false))
+    fun `a group with none is Pro`() {
+        assertFalse(FreeTier.customizeSectionFree(listOf("Hue shift", "Contrast"), free))
+        assertFalse(FreeTier.customizeSectionFree(emptyList(), free))
     }
 }

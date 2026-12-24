@@ -8,4 +8,6 @@ data class DeviceTrack(
     val folder: String,
     val durationMs: Long,
     val addedSec: Long = 0L,
+    /** The file's name in [folder], extension and all; "" when MediaStore has none. */
+    val fileName: String = "",
 )

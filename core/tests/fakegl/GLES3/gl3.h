@@ -92,6 +92,18 @@ typedef unsigned char GLubyte;
 #define GL_TEXTURE5 0x84C5
 #define GL_TEXTURE_2D_ARRAY 0x8C1A
 
+/* The fluid solver, its particles and the physics layers (core/tests/live_builds_test.cpp). */
+#define GL_POINTS 0x0000
+#define GL_TRIANGLE_STRIP 0x0005
+#define GL_ONE_MINUS_SRC_COLOR 0x0301
+#define GL_VIEWPORT 0x0BA2
+#define GL_RG 0x8227
+#define GL_R16F 0x822D
+#define GL_RG16F 0x822F
+#define GL_RGBA32F 0x8814
+#define GL_FRAMEBUFFER_BINDING 0x8CA6
+#define GL_DRAW_FRAMEBUFFER_BINDING 0x8CA6
+
 #define GL_PROGRAM_BINARY_RETRIEVABLE_HINT 0x8257
 #define GL_PROGRAM_BINARY_LENGTH 0x8741
 #define GL_NUM_PROGRAM_BINARY_FORMATS 0x87FE
@@ -167,6 +179,10 @@ void glDepthMask(GLboolean flag);
 void glStencilMask(GLuint mask);
 void glPixelStorei(GLenum pname, GLint param);
 void glBindSampler(GLuint unit, GLuint sampler);
+void glSamplerParameteri(GLuint sampler, GLenum pname, GLint param);
+void glBlendFunc(GLenum sfactor, GLenum dfactor);
+void glVertexAttribDivisor(GLuint index, GLuint divisor);
+void glDrawArraysInstanced(GLenum mode, GLint first, GLsizei count, GLsizei instancecount);
 void glActiveTexture(GLenum texture);
 void glBindTexture(GLenum target, GLuint texture);
 void glTexParameteri(GLenum target, GLenum pname, GLint param);

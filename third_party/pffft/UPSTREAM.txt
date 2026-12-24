@@ -1,0 +1,12 @@
+PFFFT, a pretty fast FFT, by Julien Pommier.
+
+source   https://bitbucket.org/jpommier/pffft
+commit   67a4a6a113179ab4ac398298f46fce8dd60498dc (2026-10-16)
+files    pffft.c  git blob d8025a8530ee8f28c1cbdc8dbad659b7a8a9f893
+         pffft.h  git blob f38f04d659a7268f356cb859e7dd4b9f07d7cf36
+licence  FFTPACK (BSD-like), in full at the head of both files and in THIRD_PARTY_NOTICES
+
+The two files are copied unmodified; do not edit them. They are vendored, not a submodule like the rest of
+third_party/, because Bitbucket can answer an automated download with a CAPTCHA page. To check them against
+the blobs above: git hash-object third_party/pffft/pffft.c third_party/pffft/pffft.h
+core/sound/Pffft.cpp compiles them.

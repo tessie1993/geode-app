@@ -307,6 +307,7 @@ void fadeGlidesAndHoldSnaps() {
     for (int slot = 0; slot < SceneParams::kFieldCount; ++slot) {
         const ParamSpec& s = SceneParams::schema()[static_cast<size_t>(slot)];
         if (SceneParams::retired(static_cast<ParamSlot>(slot))) continue;
+        if (s.kind == ParamKind::Circular) continue;  // its min and max are one hue: see aCircularFieldGlidesTheShorterWayRound
         const float want = s.fade == ParamFade::Fade ? s.min + (s.max - s.min) * 0.5f : s.max;
         check(std::fabs(half.getSlot(slot) - want) <= 1e-6f * std::fmax(1.0f, std::fabs(want)),
               std::string(s.name) + (s.fade == ParamFade::Fade ? " glides halfway" : " snaps to the new value"));
@@ -314,6 +315,26 @@ void fadeGlidesAndHoldSnaps() {
     // The NOT_FADED sentinels: a glide through -1 would flash the palette's own colours.
     for (const char* held : {"paletteBaseOverride", "paletteRangeOverride", "palette2BaseOverride", "palette2RangeOverride", "paramFadeSec"}) {
         check(SceneParams::schema()[static_cast<size_t>(SceneParams::slotOf(held))].fade == ParamFade::Hold, std::string(held) + " is held");
+    }
+}
+
+// A hue glides over the seam where that is nearer, and lands on the very value it was sent to.
+void aCircularFieldGlidesTheShorterWayRound() {
+    for (int slot = 0; slot < SceneParams::kFieldCount; ++slot) {
+        const ParamSpec& s = SceneParams::schema()[static_cast<size_t>(slot)];
+        if (s.kind != ParamKind::Circular || s.fade != ParamFade::Fade || SceneParams::retired(static_cast<ParamSlot>(slot))) continue;
+        const auto at = [slot](float from, float to, float k) {
+            SceneParams a;
+            SceneParams b;
+            a.setSlot(slot, from);
+            b.setSlot(slot, to);
+            return lerpParams(a, b, k).getSlot(slot);
+        };
+        const std::string name = s.name;
+        check(std::fabs(at(0.95f, 0.05f, 0.25f) - 0.975f) <= 1e-5f, name + " goes up through the seam");
+        check(std::fabs(at(0.05f, 0.95f, 0.75f) - 0.975f) <= 1e-5f, name + " goes down through the seam");
+        check(std::fabs(at(0.2f, 0.4f, 0.5f) - 0.3f) <= 1e-5f, name + " glides straight where that is nearer");
+        check(at(0.3f, 1.0f, 1.0f) == 1.0f && at(1.0f, 0.3f, 0.0f) == 1.0f, name + " keeps both ends as set");
     }
 }
 
@@ -786,6 +807,7 @@ int main(int argc, char** argv) {
     theWireRoundTrips();
     aBrokenWireKeepsTheDefaults();
     fadeGlidesAndHoldSnaps();
+    aCircularFieldGlidesTheShorterWayRound();
     theLfoClampsAreTheTablesRanges();
     theCataloguesRangesAgree();
     everyPickerLabelsItsRange();

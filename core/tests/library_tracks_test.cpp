@@ -7,7 +7,7 @@
 // ("Native host tests"); no device.
 //
 //   g++ -std=c++20 -O1 -Wall -Wextra -Werror -Icore core/tests/library_tracks_test.cpp
-//     core/library/TrackRules.cpp core/library/TrackLibraryDoc.cpp core/util/Json.cpp -o library_tracks_test
+//     core/library/TrackRules.cpp core/library/Playlist.cpp core/library/TrackLibraryDoc.cpp core/util/Json.cpp -o library_tracks_test
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -235,14 +235,65 @@ void resolve() {
     const V names = {"Song.MP3", "other.flac", "", "SAME.ogg", "nothing.wav"};
     const V libFiles = {"song.mp3", "Other.FLAC", "", "same.ogg", "Same.OGG", ""};
     const V libUris = {"u1", "u2", "u3", "u4", "u5", "u6"};
-    const PlaylistResolution r = resolvePlaylistEntries(names, libFiles, libUris);
+    const V noFolders(libFiles.size());
+    const PlaylistResolution r = resolvePlaylistEntries(names, libFiles, noFolders, libUris);
     eq(r.uris, V({"u1", "u2", "u4"}), "matched uris, first of several, in entry order");
     eq(r.missing, std::vector<int>({2, 4}), "an empty name and an unknown name are missing");
     eq(r.ambiguous, std::vector<int>({3}), "two tracks with one name is ambiguous");
-    const PlaylistResolution none = resolvePlaylistEntries({}, libFiles, libUris);
+    const PlaylistResolution none = resolvePlaylistEntries({}, libFiles, noFolders, libUris);
     check(none.uris.empty() && none.missing.empty() && none.ambiguous.empty(), "no entries");
-    const PlaylistResolution ex = resolvePlaylistEntries({"\xC3\x89LAN.mp3"}, {"\xC3\xA9lan.mp3"}, {"x"});
+    const PlaylistResolution ex = resolvePlaylistEntries({"\xC3\x89LAN.mp3"}, {"\xC3\xA9lan.mp3"}, {""}, {"x"});
     eq(ex.uris, V({"x"}), "case folding reaches accented letters");
+}
+
+void resolveByFolder() {
+    const V files = {"01.mp3", "01.mp3", "01.mp3", "100%25.mp3", "a b.mp3"};
+    const V folders = {"/storage/emulated/0/Music/One", "/storage/emulated/0/Music/Two", "/storage/1234-ABCD/Music/Two",
+                       "/storage/emulated/0/Music", "/storage/emulated/0/Music"};
+    const V uris = {"one", "two", "card", "percent", "space"};
+    auto of = [&](const std::string& location) { return resolvePlaylistEntries({location}, files, folders, uris); };
+    auto only = [&](const std::string& location, const std::string& uri, const std::string& what) {
+        const PlaylistResolution r = of(location);
+        eq(r.uris, V({uri}), what);
+        check(r.missing.empty() && r.ambiguous.empty(), what + ": sure");
+    };
+    only("One/01.mp3", "one", "the folder picks among equal names");
+    only("D:\\music\\ONE\\01.MP3", "one", "a Windows path in another case");
+    only("../Mixes/../One/./01.mp3", "one", "dots are walked");
+    only("file:///storage/emulated/0/Music/Two/01.mp3", "two", "the longest tail wins over a shorter one");
+    only("file:///sdcard/Music/a%20b.mp3", "space", "a url's escapes are decoded");
+    only("Music/a%20b.mp3", "space", "so are a relative path's");
+    only("Music/100%25.mp3", "percent", "a name with its own percent sign is met as written");
+    const PlaylistResolution tie = of("Two/01.mp3");
+    eq(tie.uris, V({"two"}), "equal tails: the first in library order");
+    eq(tie.ambiguous, std::vector<int>({0}), "and it is said");
+    eq(of("Three/01.mp3").ambiguous, std::vector<int>({0}), "a folder nobody has decides nothing");
+    eq(of("One/1.mp3").missing, std::vector<int>({0}), "part of a name is no match");
+    eq(of("Music/One/").missing, std::vector<int>({0}), "a folder is no file");
+
+    const PlaylistResolution twice =
+        resolvePlaylistEntries({"a.mp3"}, {"a.mp3", "A.mp3"}, {"/storage/emulated/0/Music", "/storage/emulated/0/Music"},
+                               {"content://docs/a", "content://media/1"});
+    eq(twice.uris, V({"content://docs/a"}), "one file in both libraries is the first");
+    check(twice.ambiguous.empty(), "one file listed twice is not ambiguous");
+}
+
+void resolveManyOfOneName() {
+    // As many entries as tracks, all of one name: matched through the index, not each against each.
+    constexpr int kMany = 20000;
+    V locations;
+    V files;
+    V folders;
+    V uris;
+    for (int i = 0; i < kMany; ++i) {
+        const std::string album = "Album " + std::to_string(i);
+        locations.push_back("Music\\" + album + "\\01.mp3");
+        files.push_back("01.mp3");
+        folders.push_back("/storage/emulated/0/Music/" + album);
+        uris.push_back(std::to_string(i));
+    }
+    const PlaylistResolution r = resolvePlaylistEntries(locations, files, folders, uris);
+    check(r.uris == uris && r.missing.empty() && r.ambiguous.empty(), "every entry meets its own album's file");
 }
 
 // ── library.json: the schema ────────────────────────────────────────────────────────────────────────────────
@@ -498,6 +549,20 @@ void freshTitles() {
     check(titleRefreshUris("bad").empty(), "no candidates in a corrupt file");
 }
 
+// A title saved by hand survives the re-read of the file's tags, and the mark survives the file.
+void userEditsKept() {
+    TrackInfo info;
+    info.title = "1999";
+    const LibraryEdit saved = saveTrackInfo(doc({track("a", "Old"), track("b", "2112")}), "a", info);
+    const std::vector<LibraryTrack> read = readLibrary(saved.json).tracks;
+    check(read.size() == 2 && read[0].uri == "a" && read[0].userEdited && !read[1].userEdited,
+          "only the edited track is marked, and the mark is read back");
+    eq(titleRefreshUris(saved.json), V({"b"}), "an edited title is not a candidate");
+    const LibraryEdit fresh = applyFreshTitles(saved.json, {{"a", "Tag title", "Tag artist"}});
+    check(!fresh.changed, "an edited track is never replaced");
+    eq(titles(fresh), V({"1999", "2112"}), "the edit stays");
+}
+
 }  // namespace
 
 void treeRemoval() {
@@ -555,10 +620,13 @@ int main() {
     minLength();
     mediaStoreTags();
     resolve();
+    resolveByFolder();
+    resolveManyOfOneName();
     schema();
     merging();
     infoEdits();
     freshTitles();
+    userEditsKept();
     treeRemoval();
     if (failures == 0) std::printf("library_tracks_test: all passed\n");
     return failures == 0 ? 0 : 1;

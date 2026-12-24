@@ -278,7 +278,10 @@ private fun PanelPiece(
             val handMask by vm.handMask.collectAsStateWithLifecycle()
             ProGated(lockKey, label) { ReactionsSection(p, reactions, handMask, vm::editReactions, vm::rerollReactions) }
         }
-        "@transition_style" -> TransitionPicker(viz.transitionId, host.viewModel::setTransitionId)
+        "@transition_style" ->
+            if (viz.transitionId != null && sectionVisible()) {
+                ProGated(lockKey) { TransitionPicker(viz.transitionId, host.viewModel::setTransitionId) }
+            }
         "@layers" -> ProGated(lockKey, label) { LayersPage() }
         "@shader_code" -> ProGated(lockKey, label) { ShaderCodePage(host) }
         "@art_palette" -> {

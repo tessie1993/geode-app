@@ -44,6 +44,7 @@ object DeviceTrackQuery {
         val ids = ArrayList<Long>()
         val added = ArrayList<Long>()
         val durations = ArrayList<Long>()
+        val fileNames = ArrayList<String>()
         val cells = ArrayList<String?>()
         val proj =
             arrayOf(
@@ -54,6 +55,7 @@ object DeviceTrackQuery {
                 MediaStore.Audio.Media.DURATION,
                 MediaStore.Audio.Media.DATA,
                 MediaStore.Audio.Media.DATE_ADDED,
+                MediaStore.Audio.Media.DISPLAY_NAME,
             )
         runCatching {
             context.contentResolver
@@ -71,10 +73,12 @@ object DeviceTrackQuery {
                     val du = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
                     val da = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
                     val ad = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
+                    val dn = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
                     while (c.moveToNext()) {
                         ids += c.getLong(id)
                         added += c.getLong(ad)
                         durations += c.getLong(du)
+                        fileNames += c.getString(dn).orEmpty()
                         cells += c.getString(ti)
                         cells += c.getString(ar)
                         cells += c.getString(al)
@@ -108,6 +112,7 @@ object DeviceTrackQuery {
                     folder = r.getOrElse(4) { "" },
                     durationMs = durations[at],
                     addedSec = added[at],
+                    fileName = fileNames[at],
                 )
             }
         return DeviceTrackScan(out, records.lastOrNull()?.firstOrNull()?.toIntOrNull() ?: 0)

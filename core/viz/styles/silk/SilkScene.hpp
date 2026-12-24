@@ -36,6 +36,7 @@ public:
     void setParams(const SceneParams& params) override { params_ = params; }
     void resize(int width, int height) override;
     void update(const GeodeSoundFrame& features, float dt) override;
+    void simulate() override;
     void draw(float timeSeconds) override;
     void release() override;
     void acceptPcm(const float* samples, int count) override { pcmPulse_.accept(samples, count); }
@@ -80,6 +81,10 @@ private:
     GLuint showProgram_ = 0;
     UniformCache showLocs_{0};
     bool programOk_ = false;
+    bool simulated_ = false;
+    // sim_ has had a turn at its size: before that there is no picture for a stopped clock to hold.
+    bool stepped_ = false;
+    float lastDt_ = 0.0f;
     GLuint vao_ = 0;
     SoundUniforms sound_;
     PcmPulse pcmPulse_;
@@ -132,6 +137,7 @@ private:
     float stepB_ = 0.0f;
     float stepAdvect_ = 0.0f;
     float stepDecay_ = 0.0f;
+    float stepFrames_ = 1.0f;
     float stepDrive_ = 0.0f;
     float exposure_ = 1.0f;
     float depth_ = 0.05f;

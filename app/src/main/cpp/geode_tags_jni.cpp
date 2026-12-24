@@ -114,6 +114,14 @@ Java_dev_geode_engine_bridge_TagsNative_tagsRead(JNIEnv* env, jobject, jint fd, 
     });
 }
 
+JNIEXPORT jbyteArray JNICALL
+Java_dev_geode_engine_bridge_TagsNative_tagsLyrics(JNIEnv* env, jobject, jint fd) {
+    return guarded(env, jbyteArray{}, [&]() -> jbyteArray {
+        TagsHandle tags(geode_tags_read(fd), &geode_tags_destroy);
+        return utf8Bytes(env, geode_tags_lyrics(tags.get()));
+    });
+}
+
 JNIEXPORT jboolean JNICALL
 Java_dev_geode_engine_bridge_TagsNative_tagsWrite(JNIEnv* env, jobject, jint fd, jobjectArray texts, jint year,
                                                    jint track) {

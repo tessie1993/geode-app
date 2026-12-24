@@ -73,6 +73,7 @@ std::optional<Value> parseStandard(const std::string& text);
 // JSONObject(String) read: a template pasted with a sentence after it still reads.
 std::optional<Value> parseLeading(const std::string& text);
 std::optional<Value> parse(const std::string& text, const Limits& limits);
+std::optional<Value> parseStandard(const std::string& text, const Limits& limits);
 std::optional<Value> parseLeading(const std::string& text, const Limits& limits);
 
 // org.json's reading of a value as another type (Android's JSONObject opt*, through its JSON.to* coercions):

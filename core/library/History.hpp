@@ -30,25 +30,20 @@ struct HistoryDoc {
 // skipped; a repeated uri keeps its first place and its last values.
 HistoryDoc historyParse(const std::string& text);
 
-// A state, and the text of the file to write for it: the union of the most recent kRetainRecent entries and the
-// kRetainPlayed most played (play count above 0; ties by listened time), recent first, then the others.
-struct HistoryUpdate {
-    std::string state;  // every entry, same schema
-    std::string file;   // the retained entries
-};
-
+// What survives in the file: the union of the most recent kHistoryRetainRecent entries and the
+// kHistoryRetainPlayed most played (play count above 0; ties by listened time), recent first, then the others.
 inline constexpr int kHistoryRetainRecent = 200;
 inline constexpr int kHistoryRetainPlayed = 200;
 
 // A track starts playing at nowMs: its entry is made if new, its last-played time becomes the later of nowMs and
 // one past the newest stamp held (so two plays in one millisecond keep their order), its count goes up, its title
-// is set, and its artist unless blank.
-HistoryUpdate historyRecordPlay(const std::string& state, const std::string& uri, const std::string& title,
-                                const std::string& artist, long long nowMs);
+// is set, and its artist unless blank. Gives the new state, every entry kept.
+std::string historyRecordPlay(const std::string& state, const std::string& uri, const std::string& title,
+                              const std::string& artist, long long nowMs);
 
-// Adds deltaMs (ignored at 0 or less, and for a uri not held) to a track's listened time. `changed` is false
-// when nothing was added to a held entry (the shell sets its dirty flag for any delta above 0, as before).
-HistoryUpdate historyAddListen(const std::string& state, const std::string& uri, long long deltaMs);
+// Adds deltaMs (ignored at 0 or less, and for a uri not held) to a track's listened time.
+// Gives the new state, every entry kept.
+std::string historyAddListen(const std::string& state, const std::string& uri, long long deltaMs);
 
 // The file text for a state (retention applied).
 std::string historyFileText(const std::string& state);

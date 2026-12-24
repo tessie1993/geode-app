@@ -17,8 +17,9 @@ public:
     EncoderGl(const EncoderGl&) = delete;
     EncoderGl& operator=(const EncoderGl&) = delete;
 
-    // nullptr once current on `window`, else why not. close() undoes a half-made one.
-    const char* open(void* window);
+    // nullptr once current on `window`, else why not. close() undoes a half-made one. `lowPriority` is for a render
+    // nobody watches live, so the screen's own picture goes first on the GPU where the driver ranks contexts.
+    const char* open(void* window, bool lowPriority = false);
     // The frame's presentation time, then the swap; false when the swap failed.
     bool present(int64_t ptsNs);
     // Idempotent. The display stays initialized: the process's other surfaces share it.

@@ -132,7 +132,7 @@ fun PaywallHost(reducedMotion: Boolean) {
     if (!state.visible) return
     val context = LocalContext.current
     val shareForStyle: () -> Unit = { if (shareApp(context)) viewModel.keepStyleForShare() }
-    if (state.highlighted == ProFeature.PREMIUM_STYLES) {
+    if (!state.coversVisual) {
         StylePaywallSheet(state, viewModel, shareForStyle)
     } else {
         Dialog(

@@ -17,6 +17,9 @@ namespace geode::viz {
 // finishes them, never compiled by the frame that asks. An export builds inline (setStaged(false)): the sink
 // runs inside request(), so its frames are the same however long the driver takes.
 //
+// An owner that needs several programs at once and builds them in its own create() (a fluid solver's fourteen) asks for
+// the set (requestSet) and gets them whole, over as many frames as they take.
+//
 // GL thread only. A sink is called at most once, from request(), step() or setStaged(false). An owner that goes
 // away first cancels its ticket; release() and forget() drop every request unanswered.
 class StagedPrograms {
@@ -38,7 +41,13 @@ public:
     void onContext(bool parallelCompile) { stager_.onContext(parallelCompile); }
     // `what` names the program in the log when it does not build.
     Ticket request(std::string what, const std::string& vert, const std::string& frag, Sink sink);
-    // The request's sink is not called; a ticket already answered or dropped is ignored.
+    // Programs their owner builds together. `make` is the owner's own build, every program::build in it answered by the
+    // stager: it runs first to learn what the set needs, then again once all of it is compiled. `drop` undoes a make()
+    // that still held stand-ins. `done(true)` follows the make() that was whole (a program the driver refused is the
+    // owner's to notice in it); `done(false)` says the driver finished nothing for kStallSeconds. An export runs make()
+    // and done(true) inside this call. None of the three may ask for or cancel a request.
+    Ticket requestSet(std::string what, std::function<void()> make, std::function<void()> drop, std::function<void(bool)> done);
+    // The request's sink (or a set's done) is not called; a ticket already answered or dropped is ignored.
     void cancel(Ticket ticket);
     // Once per frame while pending(), within `sliceS` (what the frame's BuildClock has left; one blocking
     // compile at most, BuildBudget).
@@ -56,7 +65,18 @@ private:
         std::string vert;
         std::string frag;
         Sink sink;
+        // A set (requestSet): the three above are unused.
+        std::function<void()> make;
+        std::function<void()> drop;
+        std::function<void(bool)> done;
     };
+    // The request built at once, on this thread (an export).
+    void buildInline(const Request& request) const;
+    // One try through the stager; false when it handed out a stand-in and the request still waits.
+    bool attempt(const Request& request);
+    // What a driver that finishes nothing leaves the owner with.
+    void giveUp(const Request& request) const;
+    Ticket enlist(Request request);
     // Answers every request whose program the stager has finished; queues the others.
     void collect();
     void answer(const Request& request, GLuint program, const std::string& error) const;

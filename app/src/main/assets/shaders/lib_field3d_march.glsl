@@ -16,7 +16,9 @@ float fieldDist(vec3 p, float fp, out vec4 f) {
     vec3 q = fieldBend(p);
     vec4 at = fieldPlace(q);
     float h = fieldHeight(fieldWarp(at.xy), fp, f);
-    float lift = (gFieldRelief * h + gFieldRipple * sin(at.z - uTime * FIELD_RATE(2100))) * at.w;
+    float lift = gFieldRelief * h;
+    if (gFieldRipple > 0.0) lift += gFieldRipple * sin(at.z - uTime * FIELD_RATE(2100));
+    lift *= at.w;
     if (gFieldSurface == FIELD_TERRAIN) return q.y - lift;
     if (gFieldSurface == FIELD_TORUS) {
         vec2 m = vec2(length(q.xz) - uFieldGeom.z, q.y);

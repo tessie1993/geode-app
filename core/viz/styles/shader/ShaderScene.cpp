@@ -4,7 +4,6 @@
 #include <array>
 #include <chrono>
 #include <cmath>
-#include <cstring>
 
 #include "util/Log.hpp"
 #include "viz/passes/Births.hpp"
@@ -13,7 +12,7 @@
 #include "viz/passes/TwistShape.hpp"
 #include "viz/styles/shared/SceneCommon.hpp"
 #include "viz/clock/TimeBase.hpp"
-#include "viz/gl/ScenePrep.hpp"
+#include "viz/gl/ProgramStager.hpp"
 #include "viz/styles/shader/SceneTerms.hpp"
 #include "viz/styles/shader/StyleKnobs.hpp"
 #include "viz/styles/shader/WorldAssets.hpp"
@@ -23,6 +22,8 @@ namespace geode::viz {
 namespace {
 
 constexpr const char* kTag = "ShaderScene";
+// What a build the driver never finished is reported as (LiveBuild::Turn::Stalled).
+constexpr const char* kStalled = "the driver did not finish compiling it";
 constexpr int kPaletteRows = 5;
 constexpr int kMarchMaxSteps = 128;
 constexpr int kMarchFloorSteps = 64;
@@ -42,11 +43,6 @@ double nowSeconds() {
     return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
-bool hasExtension(const char* name) {
-    const char* extensions = reinterpret_cast<const char*>(glGetString(GL_EXTENSIONS));
-    return extensions != nullptr && std::strstr(extensions, name) != nullptr;
-}
-
 }  // namespace
 
 ShaderScene::ShaderScene(std::string id, std::string vertexSrc, std::string fragmentSrc, ProgramBinaryCache* cache, SceneHost host)
@@ -56,7 +52,8 @@ ShaderScene::ShaderScene(std::string id, std::string vertexSrc, std::string frag
       stockFragment_(currentFragment_),
       cache_(cache),
       host_(std::move(host)),
-      worldStager_(cache) {
+      editBuild_(cache),
+      worldBuild_(cache) {
     pendingFragment_ = currentFragment_;
     if (id_ == catalogue::kMorphWorld) world_ = std::make_unique<world::MorphDriver>();
     if (id_ == catalogue::kPool) pool_ = std::make_unique<pool::Pool>();
@@ -85,11 +82,14 @@ void ShaderScene::init() {
     stockProgram_ = 0;
     stockUniforms_ = UniformCache(0);
     worldAsked_ = 0;
-    if (world_) worldStager_.onContext(hasExtension("GL_KHR_parallel_shader_compile"));
+    editBuild_.onContext();
+    worldBuild_.onContext();
     {
         std::lock_guard<std::mutex> lock(pendingLock_);
-        pendingFragment_ = currentFragment_;
+        // The newest source asked for: one not taken yet, else an edit the old context never finished, else what drew.
+        if (!pendingFragment_) pendingFragment_ = edit_ ? *edit_ : currentFragment_;
     }
+    edit_.reset();
     glGenVertexArrays(1, &vao_);
     sound_.init();
 }
@@ -102,13 +102,15 @@ void ShaderScene::resize(int width, int height) {
 void ShaderScene::update(const GeodeSoundFrame& sound, float dt) {
     sound_.step(sound, dt);
     const SceneParams& p = params_;
-    timebase::step({p.speed * clockStep_, sound.hardCut > 0.0f || sound.sectionChange > 0.0f}, shaderTime_);
+    const bool seam = sound.hardCut > 0.0f || sound.sectionChange > 0.0f;
+    timebase::step({p.speed * clockStep_, seam}, shaderTime_);
+    drift_.step(p.driftX, p.driftY, p.speed * clockStep_);
     rotationAngle_ = std::fmod(rotationAngle_ + p.rotation * clockStep_, kTwoPi);
     flow_.step(p.speed, clockStep_);
     // With the weight the styles are shown (SoundBody): a hit speeds the flow up, and it coasts.
     const GeodeSoundFrame& shown = sound_.shown();
     const float soundTimes[3] = {shown.bassTime, shown.midTime, shown.trebleTime};
-    for (int b = 0; b < 3; ++b) soundTimeSped_[b].step(soundTimes[b], p.speed * std::max(clockRate_, 0.0f), kTimeWrapSeconds);
+    for (int b = 0; b < 3; ++b) soundTimeSped_[b].step(soundTimes[b], p.speed * std::max(clockRate_, 0.0f), seam);
     if (pool_) {
         std::array<float, pool::kMaxFingers * 2> fingers{};
         int down = 0;
@@ -189,7 +191,7 @@ void ShaderScene::uploadParams() {
     const TwistShape twist = twistShape(styleVariantSeed(id_), time);
     // The shared view()/grade() helpers read these packed terms. Legacy uniforms stay uploaded below for
     // style-specific reads and user shader overrides; UniformCache skips each name the program linked away.
-    const shader::SceneViewTerms view = shader::describeView(p, width_, height_, rotationAngle_, time, twist.bend);
+    const shader::SceneViewTerms view = shader::describeView(p, width_, height_, rotationAngle_, time, twist.bend, drift_);
     uniforms_.setFloats(Uniform::uSceneView, 4, 1, view.view.data());
     uniforms_.setFloats(Uniform::uSceneRotation, 4, 1, view.rotation.data());
     uniforms_.setFloats(Uniform::uSceneViewMotion, 4, 1, view.motion.data());
@@ -422,7 +424,7 @@ void ShaderScene::uploadShapes() {
 }
 
 void ShaderScene::dropWorldVariant() {
-    worldStager_.clear();
+    worldBuild_.clear();
     worldAsked_ = 0;
     worldParts_ = 0;
     if (stockProgram_ == 0) return;
@@ -442,47 +444,33 @@ void ShaderScene::specializeWorld() {
     // The variant on screen lacks a part: the stock program, which has every part, draws until the new one is
     // built, so a retarget's new parts are never missing from the frame that first needs them.
     if (stockProgram_ != 0) dropWorldVariant();
+    // An edit on its way replaces what a variant would be made of, and a frame compiles for one of them only.
+    if (edit_) return;
+    // Only the world the seed opens with is cached: it comes back at every visit. The mixes after it rarely repeat,
+    // so each would store one more binary, and hours of them evict the other styles' programs from the cache.
+    ProgramBinaryCache* const cache = world_->retargets() == 0 ? cache_ : nullptr;
     std::string error;
     GLuint built = 0;
     if (host_.offscreen && host_.offscreen()) {
         // An export renders the same frames whatever the compile takes: built here, before the frame draws.
-        built = program::build(vertexSrc_, world::withParts(stockFragment_, want), cache_, &error);
+        built = program::build(vertexSrc_, world::withParts(stockFragment_, want), cache, &error);
     } else {
         // Live, the compile is the stager's: in the driver's background where it can (or a cached binary), polled
         // a frame at a time, never a link the frame waits for while another program can draw.
         const double now = nowSeconds();
         if (worldAsked_ != want) {
-            worldStager_.clear();
+            worldBuild_.ask(now);
             worldAsked_ = want;
-            worldAskedAtS_ = now;
-        } else if (!worldStager_.idle()) {
-            worldStager_.step(now, BuildBudget::kMinSliceSeconds);
-            if (!worldStager_.idle()) {
-                if (now - worldAskedAtS_ <= ScenePrep::kStallSeconds) return;
-                GEODE_LOGW(kTag, "Morph World parts %u never finished building, drawing every part", want);
-                worldStager_.clear();
-                worldAsked_ = 0;
-                worldParts_ = want;
-                return;
-            }
         }
-        const std::string fragment = world::withParts(stockFragment_, want);
-        for (int pass = 0; pass < 2; ++pass) {
-            bool deferred = false;
-            {
-                const ProgramStager::Attempt attempt(worldStager_);
-                built = program::build(vertexSrc_, fragment, cache_, &error);
-                deferred = attempt.deferred();
-            }
-            if (!deferred) break;
-            glDeleteProgram(built);  // the stager's empty stand-in
-            built = 0;
-            if (pass == 1) return;
-            worldStager_.step(now, BuildBudget::kMinSliceSeconds);
-            if (!worldStager_.idle()) return;
-        }
-        worldStager_.clear();
+        const LiveBuild::Turn turn = worldBuild_.turn(
+            now, [&] { built = program::build(vertexSrc_, world::withParts(stockFragment_, want), cache, &error); },
+            [&] {
+                glDeleteProgram(built);
+                built = 0;
+            });
+        if (turn == LiveBuild::Turn::Waiting) return;
         worldAsked_ = 0;
+        if (turn == LiveBuild::Turn::Stalled) error = kStalled;
     }
     // On a failure the stock program keeps drawing; marking the parts done keeps a broken driver from being
     // asked again every frame.
@@ -510,17 +498,40 @@ float ShaderScene::marchSteps(float detail) {
 }
 
 void ShaderScene::compilePendingIfAny() {
-    std::optional<std::string> pending;
+    bool asked = false;
     {
         std::lock_guard<std::mutex> lock(pendingLock_);
-        pending.swap(pendingFragment_);
+        if (pendingFragment_) {
+            edit_ = std::move(pendingFragment_);
+            pendingFragment_.reset();
+            asked = true;
+        }
     }
-    if (!pending) return;
+    if (!edit_) return;
     std::string error;
+    GLuint built = 0;
     // A user's edit is not cached: each edit would store a binary and evict built-in styles from the
     // cache, so the next cold start compiled them again. The built-in source still is.
-    ProgramBinaryCache* const cache = *pending == stockFragment_ ? cache_ : nullptr;
-    const GLuint built = program::build(vertexSrc_, *pending, cache, &error);
+    ProgramBinaryCache* const cache = *edit_ == stockFragment_ ? cache_ : nullptr;
+    const auto make = [&] { built = program::build(vertexSrc_, *edit_, cache, &error); };
+    const bool exporting = host_.offscreen && host_.offscreen();
+    if (program_ == 0 || exporting || ProgramStager::current() != nullptr) {
+        // Nothing to draw meanwhile, an export's frame, or a scene build the renderer already stages.
+        editBuild_.clear();
+        make();
+    } else {
+        // Live, the program on screen draws until the edit is whole; a newer edit replaces one still building.
+        const double now = nowSeconds();
+        if (asked) editBuild_.ask(now);
+        const LiveBuild::Turn turn = editBuild_.turn(now, make, [&] {
+            glDeleteProgram(built);
+            built = 0;
+        });
+        if (turn == LiveBuild::Turn::Waiting) return;
+        if (turn == LiveBuild::Turn::Stalled) error = kStalled;
+    }
+    std::string source = std::move(*edit_);
+    edit_.reset();
     if (built == 0) {
         host_.onShaderError(error);
         return;
@@ -530,12 +541,13 @@ void ShaderScene::compilePendingIfAny() {
     program_ = built;
     uniforms_ = UniformCache(built);
     drawsCamera_ = uniforms_.loc(Uniform::uCamBasis) >= 0;
-    currentFragment_ = *pending;
+    currentFragment_ = std::move(source);
     host_.onShaderError("");
 }
 
 void ShaderScene::release() {
-    worldStager_.clear();
+    editBuild_.clear();
+    worldBuild_.clear();
     worldAsked_ = 0;
     if (stockProgram_ != 0) glDeleteProgram(stockProgram_);
     stockProgram_ = 0;

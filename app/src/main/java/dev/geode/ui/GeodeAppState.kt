@@ -95,6 +95,12 @@ class GeodeAppState(
 
     var searching by mutableStateOf(searching)
 
+    /** The back gesture has begun to lift Search, so what lies under it shows again. */
+    var searchLifting by mutableStateOf(false)
+
+    /** Search hides the whole screen, the visual included: nothing is worth drawing under it. */
+    val searchCovers: Boolean get() = searching && !searchLifting
+
     var bootDone by mutableStateOf(bootDone)
 
     var studioSection by mutableStateOf(studioSection)

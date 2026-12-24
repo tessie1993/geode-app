@@ -239,19 +239,21 @@ const char* geode_track_device_rows(const char* const* rows, const long long* du
     return nullptr;
 }
 
-const char* geode_track_resolve_entries(const char* const* base_names, int entry_count, const char* const* library,
+const char* geode_track_resolve_entries(const char* const* locations, int entry_count, const char* const* library,
                                         int track_count) try {
     thread_local std::string out;
     if (entry_count > GEODE_PLAYLIST_MAX_ENTRIES) return nullptr;
-    std::vector<std::string> names;
-    for (int i = 0; base_names && i < entry_count; ++i) names.push_back(textOf(base_names[i]));
+    std::vector<std::string> entries;
+    for (int i = 0; locations && i < entry_count; ++i) entries.push_back(textOf(locations[i]));
     std::vector<std::string> fileNames;
+    std::vector<std::string> folders;
     std::vector<std::string> uris;
     for (int i = 0; library && i < track_count; ++i) {
-        fileNames.push_back(textOf(library[static_cast<size_t>(i) * 2]));
-        uris.push_back(textOf(library[static_cast<size_t>(i) * 2 + 1]));
+        fileNames.push_back(textOf(library[static_cast<size_t>(i) * 3]));
+        folders.push_back(textOf(library[static_cast<size_t>(i) * 3 + 1]));
+        uris.push_back(textOf(library[static_cast<size_t>(i) * 3 + 2]));
     }
-    const PlaylistResolution r = resolvePlaylistEntries(names, fileNames, uris);
+    const PlaylistResolution r = resolvePlaylistEntries(entries, fileNames, folders, uris);
     std::string wire;
     for (const auto& uri : r.uris) field(wire, uri);
     endRecord(wire);

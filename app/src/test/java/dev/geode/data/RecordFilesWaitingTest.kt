@@ -1,6 +1,11 @@
 package dev.geode.data
 
+import android.content.ContentProvider
+import android.content.ContentValues
 import android.content.Context
+import android.database.Cursor
+import android.net.Uri
+import android.provider.MediaStore
 import androidx.test.core.app.ApplicationProvider
 import dev.geode.editor.TrackRef
 import org.junit.Assert.assertEquals
@@ -10,6 +15,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import java.io.File
 
@@ -47,6 +53,51 @@ class RecordFilesWaitingTest {
         assertEquals(parked.file, found?.file)
         assertEquals("Recording", found?.title)
         assertNull(found?.track)
+    }
+
+    @Test
+    fun aRecordingThatCannotBeSavedKeepsItsFileAndNote() {
+        Robolectric.buildContentProvider(RefusingProvider::class.java).create(MediaStore.AUTHORITY)
+        val files = RecordFiles(context)
+        val parked = files.park(scratch(3L), "Song", 5_000L, null)
+
+        assertNull(files.place(parked.file, SaveTarget.VideosLibrary))
+
+        assertTrue(parked.file.exists())
+        assertEquals("Song", RecordFiles(context).waiting()?.title)
+    }
+
+    /** A Videos library that takes no new row. */
+    class RefusingProvider : ContentProvider() {
+        override fun onCreate() = true
+
+        override fun insert(
+            uri: Uri,
+            values: ContentValues?,
+        ): Uri? = null
+
+        override fun query(
+            uri: Uri,
+            projection: Array<out String>?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+            sortOrder: String?,
+        ): Cursor? = null
+
+        override fun getType(uri: Uri): String? = null
+
+        override fun delete(
+            uri: Uri,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+        ) = 0
+
+        override fun update(
+            uri: Uri,
+            values: ContentValues?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+        ) = 0
     }
 
     @Test

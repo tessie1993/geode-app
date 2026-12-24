@@ -210,16 +210,16 @@ void keptControlsHoldThroughThePresetAndTheRoll() {
 }
 
 // Without Pro the gesture follows the dice's free rule (owner, 2026-11-12): the shell adds "#PRO" to the
-// lock set, as Customize's Randomize does, so the roll moves the free Basics only. #PRO is not Keep: the
-// controls below a Basics stay as the new preset made them, never put back to the look before.
+// lock set, as Customize's Randomize does, so the roll moves the free controls only. #PRO is not Keep: the
+// Pro controls stay as the new preset made them, never put back to the look before.
 void theFreeRollIsTheDicesFreeRule() {
-    std::set<std::string> basics;
+    std::set<std::string> free;
     std::set<std::string> below;
     for (const auto& section : customize::sections()) {
-        for (const char* control : section.controls) (section.basics ? basics : below).insert(control);
+        for (const char* control : section.controls) (customize::isFree(control) ? free : below).insert(control);
     }
     check(customize::expandKeeps({customize::kProLock}).empty(), "#PRO keeps nothing");
-    check(customize::expandLocks({customize::kProLock}) == below, "#PRO holds exactly what is below a Basics");
+    check(customize::expandLocks({customize::kProLock}) == below, "#PRO holds exactly what is not free");
     for (const auto& style : {std::string("neon_chrome_sea"), std::string("julia"), catalogue::allIds()[0]}) {
         const SceneParams before = randomizer::randomize(SceneParams{}, 99, std::nullopt, style, {});
         const SceneParams base = randomizer::randomize(SceneParams{}, 1234, std::nullopt, style, {});  // the preset
@@ -227,16 +227,16 @@ void theFreeRollIsTheDicesFreeRule() {
         for (uint64_t seed = 1; seed <= 24; ++seed) {
             const SceneParams out = randomize_all::roll(before, base, seed, style, {customize::kProLock});
             for (const auto& roll : randomizer::rolledKeys()) {
-                if (basics.count(roll.key)) continue;
+                if (free.count(roll.key)) continue;
                 for (const char* field : roll.fields) {
                     if (field) check(out.get(field) == base.get(field), std::string("the free roll leaves the preset's ") + roll.key);
                 }
             }
-            for (const auto& key : basics) {
+            for (const auto& key : free) {
                 for (const char* field : customize::fieldsOf(key)) movedAny = movedAny || out.get(field) != base.get(field);
             }
         }
-        check(movedAny, "the free roll moves the Basics on " + style);
+        check(movedAny, "the free roll moves something on " + style);
 
         // A kept category still goes back to its value from before; #PRO beside it changes nothing there.
         const std::set<std::string> lockedLook = {customize::kProLock, "#LOOK"};

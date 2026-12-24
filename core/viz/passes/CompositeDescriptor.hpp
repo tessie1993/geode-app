@@ -17,6 +17,8 @@ struct Source {
     float rotation = 0.0f;
     float flowStrength = 0.0f;
     float time = 0.0f;
+    float driftX = 0.0f;  // how far Drift has carried the picture (speedclock::DriftClock)
+    float driftY = 0.0f;
     std::array<float, 4> camFlat{0.0f, 0.0f, 1.0f, 0.0f};
     std::array<float, 2> camTilt{0.0f, 0.0f};
     std::uint32_t twistSeed = 0u;
@@ -72,8 +74,8 @@ inline Descriptor describe(const Source& s) {
     look.twistBend = twist.bend;
     look.bloom = fx.bloom;
     look.posterize = fx.posterize;
-    look.driftX = fx.driftX;
-    look.driftY = fx.driftY;
+    look.driftX = s.driftX;
+    look.driftY = s.driftY;
     look.sway = fx.sway;
     look.temperature = fx.temperature;
     look.solarize = fx.solarize;

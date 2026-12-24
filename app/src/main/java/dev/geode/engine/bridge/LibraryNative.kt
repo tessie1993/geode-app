@@ -231,11 +231,12 @@ object LibraryNative {
     ): String?
 
     /**
-     * A playlist file's entries matched to the library by file name (`geode_track_resolve_entries`); [library] holds a
-     * file name and a uri per track. Three records: the uris, the missing entries' indices, the ambiguous ones'.
+     * A playlist file's entries matched to the library by file name, then by the folders above it
+     * (`geode_track_resolve_entries`); [library] holds a file name, a folder ("" for none) and a uri per track. Three
+     * records: the uris, the missing entries' indices, the ambiguous ones'.
      */
     external fun trackResolveEntries(
-        baseNames: Array<String>,
+        locations: Array<String>,
         library: Array<String>,
     ): String?
 }

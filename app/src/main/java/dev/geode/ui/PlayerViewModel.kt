@@ -80,8 +80,6 @@ class PlayerViewModel
 
         val sleepTimerRemainingMs: StateFlow<Long?> get() = session.sleepTimerRemainingMs
 
-        val vizApply: SharedFlow<VizApply> get() = session.visual.vizApply
-
         val morphFade: SharedFlow<Float> get() = session.visual.morphFade
 
         /** [onOpened] runs once the mic is on: it opens off the main thread, and a failure shows in [micState]. */

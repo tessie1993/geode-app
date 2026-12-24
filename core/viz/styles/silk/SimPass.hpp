@@ -60,6 +60,7 @@ public:
     virtual const char* pathLabel() const = 0;
     virtual GLuint stateTexture() const = 0;
     virtual void resize(int width, int height) = 0;
+    // May leave its own framebuffer and viewport bound: the caller binds the target it draws to next.
     virtual bool step(const SimUniformBinder& binder) = 0;
     virtual void clear() = 0;
     virtual std::string displayShader(const std::string& body) const = 0;

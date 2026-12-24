@@ -59,7 +59,7 @@ GEODE_API float       geode_director_live_amount(int on, int entitled, long long
  * with it by an export. level: 0 the look alone, 1 + it shuffles Customize categories at a new section or a
  * drop, 2 + its own slow modulators on sliders; anything else is 0. Nothing happens while the director is off. */
 GEODE_API void        geode_director_reach_set(int level);
-/* Customize's keep set, which the reach never moves: one control key or "#CATEGORY" per line (the lock set
+/* Customize's keep set, which nothing of the director moves: one control key or "#CATEGORY" per line (the lock set
  * geode_params_randomize takes). Null or "" keeps nothing. */
 GEODE_API void        geode_director_keep_set(const char* keys);
 /* The Auto Director's settings (core/viz/director/DirectorTuning): every number it tunes itself by, as a table native
@@ -485,6 +485,8 @@ typedef enum GeodeTagText {
 GEODE_API geode_tags* geode_tags_read(int fd);   /* NULL when TagLib cannot parse the file */
 GEODE_API void        geode_tags_destroy(geode_tags*);
 GEODE_API const char* geode_tags_text(const geode_tags*, GeodeTagText);   /* "" when absent */
+/* The lyrics in the tags, plain or .lrc text for geode_lyrics_parse; "" when absent or past GEODE_LYRICS_MAX_BYTES. */
+GEODE_API const char* geode_tags_lyrics(const geode_tags*);
 GEODE_API int         geode_tags_year(const geode_tags*);
 GEODE_API int         geode_tags_track(const geode_tags*);
 GEODE_API int         geode_tags_duration_ms(const geode_tags*);
@@ -658,8 +660,9 @@ GEODE_API const char* geode_session_write(const char* const* tracks, int count, 
  * _device_rows: per row 4 strings (title, artist, album, path; NULL for none) and its duration; rows shorter than
  * min_seconds are left out; `fallbacks` are the 3 names for a missing title, artist, album. A record per kept row:
  * its index, title, artist, album, folder; and a last record holding the count left out.
- * _resolve_entries: playlist entries' base names matched to the library's file names and uris (`library` holds 2
- * strings per track: file name, uri); three records: the uris, the missing indices, the ambiguous indices. */
+ * _resolve_entries: playlist entries' locations matched to the library's files by name, then by the folders above it
+ * (`library` holds 3 strings per track: file name, folder path or "", uri); three records: the uris, the missing
+ * indices, the ambiguous indices. */
 #define GEODE_TRACK_FIELDS 11
 GEODE_API const char* geode_track_library_read(const char* text);
 GEODE_API const char* geode_track_library_add(const char* text, const char* const* tracks, int count);
@@ -676,7 +679,7 @@ GEODE_API int         geode_track_title_refresh(const char* const* title_artist,
 GEODE_API const char* geode_track_device_rows(const char* const* rows, const long long* durations_ms, int count,
                                               int min_seconds, const char* const* fallbacks);
 /* NULL for more than GEODE_PLAYLIST_MAX_ENTRIES entries: no playlist file read here holds as many. */
-GEODE_API const char* geode_track_resolve_entries(const char* const* base_names, int entry_count,
+GEODE_API const char* geode_track_resolve_entries(const char* const* locations, int entry_count,
                                                   const char* const* library, int track_count);
 /* The backup's rules (core/backup/Backup). The shell reads and writes the zip, files and SharedPreferences, and hashes
  * with the platform's SHA-256; each call is one plan or one answer, never one file. Lists cross as arrays of UTF-8
@@ -1098,19 +1101,19 @@ GEODE_API int         geode_gesture_end(geode_gesture*, float split_y, int* out)
 GEODE_API int         geode_gesture_second_down(geode_gesture*, float x, float y, long long t_ms);
 GEODE_API int         geode_gesture_second_move(geode_gesture*, int present, float x, float y, int pressed);
 
-/* Customize panel map (core/viz/panel/CustomizeMap): eleven categories, each a free Basics section and Pro sections, and
- * which control lives in which. geode_customize_text is its versioned '|'-separated line table (rows in
+/* Customize panel map (core/viz/panel/CustomizeMap): eleven categories, each a Basics section and folding ones,
+ * which control lives in which, and which controls are free. geode_customize_text is its versioned '|'-separated line table (rows in
  * CustomizeMap.hpp). Static: the pointer stays valid for the process. geode_customize_shown lists what the panel
  * offers on style_id ("CATEGORY" and "CATEGORY/section" lines, plus "CATEGORY:roll" where the category's roll has
  * something to move); the pointer stays valid until this thread's next call.
  * geode_customize_randomize rolls one category's controls (named by its CustomizeMap name; an unknown one rolls
  * nothing), holding every other control and the newline-joined Customize keys in locked; 1 when it changed something.
  * In locked, here and in geode_params_randomize, a line "#CATEGORY" keeps every control of that category and
- * "#PRO" every control below a Basics (the roll without Pro). With tab NULL geode_params_randomize rolls what the
+ * "#PRO" every control that is not free (the roll without Pro). With tab NULL geode_params_randomize rolls what the
  * panel offers on the style, as every category's roll does.
  * geode_customize_reset puts back every field the category's controls write. Wire as geode_params_randomize. */
 GEODE_API const char* geode_customize_text(void);
-/* 1 when the control named key (a Customize key) is one a roll can move, so the panel offers to keep it. */
+/* 1 when the control named key (a Customize key) can be kept: a param the panel shows, or the steady waves. */
 GEODE_API int         geode_customize_lockable(const char* key);
 /* Every such key, one per line, each once: the panel asks once for all its rows instead of once per row. Static. */
 GEODE_API const char* geode_customize_lockable_keys(void);
@@ -1123,8 +1126,8 @@ GEODE_API int         geode_customize_changed_count(const float* in);
 /* in with every field the category's controls write taken from the look in from (same wire); an unknown category
  * copies in. */
 GEODE_API void        geode_customize_borrow(const char* category, const float* in, const float* from, float* out);
-/* current with every field a Basics control writes taken from look (same wire): what a preset load applies without
- * Advanced Customization. On failure out is current, so nothing below a Basics is ever taken. */
+/* current with every field a free control writes taken from look (same wire): what a preset load applies without
+ * Advanced Customization. On failure out is current, so nothing of a Pro control is ever taken. */
 GEODE_API void        geode_customize_keep_basics(const float* current, const float* look, float* out);
 /* Customize's rows (core/viz/panel/CustomizeRows): what each control in keys (one CustomizeMap key a line, a section's order)
  * draws as on the look params (the geode_viz_set_params wire) and style_id: the widget, field, words, value, range,
@@ -1175,8 +1178,8 @@ GEODE_API const char* geode_palette_stack_card(const char* stack, const float* p
  * Writes the style id into style_out (NUL-terminated, truncated to style_capacity); 1 when a style was picked.
  * geode_randomize_all_roll is base with every control locked keeps (keys and "#CATEGORY" lines) put back to its value in
  * before, then, when roll_categories is 1, every category's other controls that reach style_id rolled (0: the kept
- * controls alone). A "#PRO" line is the dice's free rule: the roll moves the free Basics only, and the controls below
- * them keep base's values (it is not Keep, so nothing it names is put back). Wire as geode_params_randomize; 1 when
+ * controls alone). A "#PRO" line is the dice's free rule: the roll moves the free controls only, and the Pro ones
+ * keep base's values (it is not Keep, so nothing it names is put back). Wire as geode_params_randomize; 1 when
  * out differs from base. */
 GEODE_API int         geode_randomize_all_pick(uint64_t seed, const char* current_style, const char* locked_styles,
                                                const char* look_styles, char* style_out, int style_capacity,

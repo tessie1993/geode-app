@@ -28,6 +28,7 @@
 #include "viz/CameraRig.hpp"
 #include "viz/clock/ClockResponse.hpp"
 #include "viz/passes/CompositePass.hpp"
+#include "viz/passes/CompositeTerms.hpp"
 #include "viz/director/AutoSwitch.hpp"
 #include "viz/director/DropWarm.hpp"
 #include "viz/director/Director.hpp"
@@ -74,6 +75,7 @@
 #include "viz/frame/Quality.hpp"
 #include "viz/frame/LiveFps.hpp"
 #include "viz/passes/UiBlurPass.hpp"
+#include "viz/modulation/SpeedClock.hpp"
 #include "viz/modulation/VisualSafety.hpp"
 #include "viz/liquid/LiquidMath.hpp"
 #include "viz/liquid/LiquidPass.hpp"
@@ -97,6 +99,9 @@ public:
 
     // Any thread.
     void setParams(const SceneParams& params);
+    // The params of a look on `sceneId`, a style asked for but not set yet: live, they are drawn from the frame that
+    // sets it (WaitingParams). An export sets its scene itself, so there they count at once.
+    void setParams(const SceneParams& params, const std::string& sceneId);
     void setReducedMotion(bool on) { reducedMotion_.store(on, std::memory_order_relaxed); }
     // Settings › Performance, live surfaces only: an offscreen (export) renderer never calls this,
     // so it keeps full quality. marchScale is a 0..1 multiplier; postFx = false drops the optional passes
@@ -420,7 +425,7 @@ private:
     // The requested scene is still being staged this frame, so a layer scene not built yet waits its turn.
     bool requestedPending_ = false;
     SceneRegistry registry_;
-    Overlays overlays_{loader_};
+    Overlays overlays_{loader_, stagedPrograms_};
     std::vector<std::pair<std::string, std::unique_ptr<Scene>>> scenes_;
     // Which of scenes_ stay resident, and which were sized before the last tier or scale change
     // (viz/SceneResidency). sizeStamp_ moves on every resizeTargets.
@@ -535,6 +540,7 @@ private:
 
     mutable std::mutex stateLock_;
     SceneParams requestedParams_;
+    WaitingParams<SceneParams> waitingParams_;
     std::string requestedSceneId_ = kFirstSceneId;
     // The style this renderer draws as its layer, picked each frame (resolveLayerScene, viz/LayerPick) and
     // written on the GL thread under stateLock_, so trimScenes keeps it resident.
@@ -597,6 +603,7 @@ private:
     float underlayAmount_ = 0.0f;
     bool underlayDirty_ = false;
     bool underlayMixDirty_ = false;  // the blend or amount alone changed (setUnderlayMix)
+    bool underlayWhole_ = false;     // GL thread: a new surface's first frame uploads the picture whole
     // setStyleSchedule's latest schedule, moved into styleSchedule_ by the GL thread (stateLock_).
     std::optional<StyleSchedule> styleScheduleRequest_;
     StyleSchedule styleSchedule_;
@@ -642,7 +649,7 @@ private:
     unsigned thingsSeen_ = 0;
     unsigned fieldsSeen_ = 0;
     // The physics layers (viz/physics): nothing made until a layer's param turns it on.
-    physics::PhysicsLayers physicsLayers_{loader_};
+    physics::PhysicsLayers physicsLayers_{loader_, stagedPrograms_};
     // The outgoing style with this frame's physics layers over it; 0 when the composite reads fboB_ as it is.
     GLuint physicsOutgoingTex_ = 0;
     endless::Follow diveFollow_;
@@ -659,6 +666,7 @@ private:
     // rotation angle reads Rotation's, and Life's births (a clock Speed-integrated like a scene's uTime, wrapping
     // with it) read Speed's.
     RatePhases ratePhases_;
+    speedclock::DriftClock drift_{composite::kDriftPeriod};  // the composite's Drift, for a style that does not draw its own
     Scene* activeScene_ = nullptr;
     Scene* outgoingScene_ = nullptr;
     Scene* layerScene_ = nullptr;

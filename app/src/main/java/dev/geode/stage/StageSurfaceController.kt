@@ -94,12 +94,14 @@ class StageSurfaceController(
     val stage: Stage
         get() = checkNotNull(currentStage()) { "StageSurfaceController has no attached Stage" }
 
-    /** The host's keep-screen-on choice, applied to whichever window currently owns [surfaceView]. */
-    var keepScreenOn: Boolean
-        get() = surfaceView.keepScreenOn
+    /**
+     * The user's keep-screen-on choice. A [Presentation] keeps the screens on whatever it says, since a stopped
+     * Activity hides its presentation; back in the Activity the choice as it is by then holds again.
+     */
+    var keepScreenOn: Boolean = false
         set(on) {
-            surfaceView.keepScreenOn = on
-            syncPresentationKeepScreenOn()
+            field = on
+            syncKeepScreenOn()
         }
 
     /** The camera's "Tilt phone to look" setting; native says when the sensor runs. */
@@ -342,7 +344,7 @@ class StageSurfaceController(
         } finally {
             if (!moved) restoreToActivity()
         }
-        syncPresentationKeepScreenOn()
+        syncKeepScreenOn()
         if (!released) {
             syncDisplay()
             restate()
@@ -358,6 +360,7 @@ class StageSurfaceController(
             activityRoot.addView(surfaceView, 0, hostLayoutParams())
         }
         applyHostLayout()
+        syncKeepScreenOn()
         if (!released) {
             updateObservers()
             syncDisplay()
@@ -660,13 +663,11 @@ class StageSurfaceController(
         if (surfaceView.alpha != hostAlpha) surfaceView.alpha = hostAlpha
     }
 
-    private fun syncPresentationKeepScreenOn() {
-        val window = presentation?.window ?: return
-        if (surfaceView.keepScreenOn) {
-            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        } else {
-            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
+    /** The one writer of the flag: the user's choice, or a presentation that is up. */
+    private fun syncKeepScreenOn() {
+        val shown = presentation
+        surfaceView.keepScreenOn = keepScreenOn || shown != null
+        shown?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
     private fun syncTilt() {

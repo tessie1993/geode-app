@@ -2,11 +2,11 @@ package dev.geode.data
 
 import android.content.Context
 import android.net.Uri
-import androidx.documentfile.provider.DocumentFile
+import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
 import dev.geode.R
 import dev.geode.engine.bridge.TagsNative
 import dev.geode.model.LyricLine
-import dev.geode.util.setLocalSource
 
 data class Lyrics(
     val lines: List<LyricLine>,
@@ -19,6 +19,7 @@ data class Lyrics(
 }
 
 object LyricsLoader {
+    /** The .lrc loaded by hand, else the one beside the track, else the lyrics in its own tags. Reads files: IO only. */
     fun load(
         context: Context,
         trackUri: Uri,
@@ -27,7 +28,7 @@ object LyricsLoader {
     /**
      * Where an .lrc the user loaded by hand (Settings › Lyrics) is kept for [trackUri]: in the
      * app's own files, keyed by a hash of the URI, because a track behind a content URI has no
-     * folder the app may write a sidecar into. It wins over the sidecar and the tags, since the
+     * folder the app may write a sidecar into. It wins over the sidecar, since the
      * user chose it for this song.
      */
     fun attachedFile(
@@ -56,7 +57,7 @@ object LyricsLoader {
             true
         }.getOrDefault(false)
 
-    /** Removes the .lrc [attach] kept for [trackUri]; false when there was none. The sidecar and the tags show again. */
+    /** Removes the .lrc [attach] kept for [trackUri]; false when there was none. The sidecar shows again. */
     fun detach(
         context: Context,
         trackUri: Uri,
@@ -69,6 +70,14 @@ object LyricsLoader {
         runCatching {
             val file = attachedFile(context, trackUri)
             if (file.isFile) parse(file.readText(), context.getString(R.string.lyrics_source_attached)) else null
+        }.getOrNull()
+
+    private fun embedded(
+        context: Context,
+        trackUri: Uri,
+    ): Lyrics? =
+        runCatching {
+            parse(NativeTags.lyrics(context.contentResolver, trackUri), context.getString(R.string.lyrics_source_embedded))
         }.getOrNull()
 
     private const val ATTACHED_DIR = "lyrics"
@@ -86,14 +95,8 @@ object LyricsLoader {
                     parse(text, context.getString(R.string.lyrics_source_sidecar))
                 }
                 "content" -> {
-                    val doc = DocumentFile.fromSingleUri(context, trackUri) ?: return null
-                    val name = doc.name ?: return null
-                    val stem = name.substringBeforeLast('.', name)
-                    val sibling =
-                        doc.parentFile?.listFiles()?.firstOrNull {
-                            it.name.equals("$stem.lrc", ignoreCase = true)
-                        } ?: return null
-                    context.contentResolver.openInputStream(sibling.uri)?.use {
+                    val lrc = folderSibling(context, trackUri) ?: return null
+                    context.contentResolver.openInputStream(lrc)?.use {
                         parse(ReadCap.LYRICS.text(it), context.getString(R.string.lyrics_source_sidecar))
                     }
                 }
@@ -101,23 +104,35 @@ object LyricsLoader {
             }
         }.getOrNull()
 
-    private fun embedded(
+    /** The .lrc beside [track] in a music folder the user added; null for a uri that came from no folder. */
+    private fun folderSibling(
         context: Context,
-        trackUri: Uri,
-    ): Lyrics? =
-        runCatching {
-            val retriever = android.media.MediaMetadataRetriever()
-            val raw =
-                try {
-                    retriever.setLocalSource(context, trackUri)
-                    retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_WRITER)
-                } finally {
-                    retriever.release()
-                }
-            raw
-                ?.takeIf { it.isNotBlank() && it.length <= ReadCap.LYRICS.bytes }
-                ?.let { parse(it, context.getString(R.string.lyrics_source_tags)) }
-        }.getOrNull()
+        track: Uri,
+    ): Uri? {
+        if (!DocumentsContract.isTreeUri(track)) return null
+        val resolver = context.contentResolver
+        // A document has no parent of its own to ask: the provider gives the path down from the granted folder.
+        val path = DocumentsContract.findDocumentPath(resolver, track)?.path ?: return null
+        if (path.size < 2) return null
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(track, path[path.size - 2])
+        val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME)
+        val names =
+            resolver.query(children, columns, null, null, null)?.use { c ->
+                buildMap<String, String> { while (c.moveToNext()) put(c.getString(0), c.getString(1).orEmpty()) }
+            } ?: return null
+        val lrc = lrcSibling(names, DocumentsContract.getDocumentId(track)) ?: return null
+        return DocumentsContract.buildDocumentUriUsingTree(track, lrc)
+    }
+
+    /** The id of the .lrc named like [trackId]'s file among one folder's [names] by id, or null. */
+    internal fun lrcSibling(
+        names: Map<String, String>,
+        trackId: String,
+    ): String? {
+        val name = names[trackId] ?: return null
+        val wanted = name.substringBeforeLast('.', name) + ".lrc"
+        return names.entries.firstOrNull { it.value.equals(wanted, ignoreCase = true) }?.key
+    }
 
     /** The lines of [text] (an .lrc or plain lyrics), read by core/library/Lyrics; null when there is nothing to show. */
     fun parse(

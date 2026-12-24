@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace geode::library {
 
@@ -13,6 +14,7 @@ struct TrackTags {
     std::string albumArtist;
     std::string genre;
     std::string comment;
+    std::string lyrics;  // as the tag holds them: plain, or the text of an .lrc
     int year = 0;
     int track = 0;
     bool hasTrackGain = false;
@@ -68,6 +70,20 @@ inline void clipTagText(std::string& text) {
     size_t end = kMaxTagTextBytes;
     while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0) == 0x80) --end;
     text.resize(end);
+}
+
+// The longest lyrics handed on. Longer ones are none, as an .lrc file of that size is, and are never cut.
+constexpr size_t kMaxTagLyricsBytes = size_t{1} << 20;
+inline bool tagLyricsAllowed(size_t bytes) { return bytes > 0 && bytes <= kMaxTagLyricsBytes; }
+
+// Where a TagLib property (its keys are upper case) stands among those that hold lyrics: 0 first, -1 for any other.
+// LYRICS is an ID3v2 USLT frame, an MP4 lyrics atom, or the usual Vorbis field; UNSYNCEDLYRICS is that field's other
+// name; "LYRICS:..." is a USLT frame its tagger described.
+constexpr int kTagLyricsRanks = 3;
+inline int tagLyricsRank(std::string_view key) {
+    if (key == "LYRICS") return 0;
+    if (key == "UNSYNCEDLYRICS") return 1;
+    return key.substr(0, 7) == "LYRICS:" ? 2 : -1;
 }
 
 inline bool tagFileSizeAllowed(long long bytes) { return bytes >= 0 && bytes <= kMaxTagFileBytes; }

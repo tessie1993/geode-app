@@ -6,7 +6,7 @@ name: Play release bundle
 #
 # Runs by itself after every merge to main, once merge-release.yml is green on that commit, and sends
 # the signed bundle to Play's internal testing track, where the testers get it as an update. It never
-# reaches another track. While PLAY_SERVICE_ACCOUNT_JSON is not set it only builds and signs.
+# reaches another track. play-upload.yml says how it signs in to Play.
 #
 # Also runs on request (Actions > Play release bundle > Run workflow, on main or release) and on every
 # push to the release branch. Those runs send nothing to Play, unless started with play_track =
@@ -28,7 +28,6 @@ name: Play release bundle
 #   BEATREALMS_UPLOAD_STORE_PASSWORD    the keystore password
 #   BEATREALMS_UPLOAD_KEY_ALIAS         the key alias inside it
 #   BEATREALMS_UPLOAD_KEY_PASSWORD      the key password
-#   PLAY_SERVICE_ACCOUNT_JSON       only for sending to Play: see play-upload.yml
 #
 # Repository variable (Settings > Secrets and variables > Actions > Variables):
 #   PLAY_LICENSE_KEY   Play Console > Monetize with Play > Monetization setup >
@@ -544,11 +543,9 @@ jobs:
     needs: [preflight, sign]
     permissions:
       actions: read
+      id-token: write
     uses: ./.github/workflows/play-upload.yml
     with:
       action: upload
       signed_artifact: beatrealms-3d-release-${{ needs.preflight.outputs.version_name }}
       rollout: ${{ github.event_name == 'workflow_run' && 'completed' || 'draft' }}
-      skip_without_key: ${{ github.event_name == 'workflow_run' }}
-    secrets:
-      PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}

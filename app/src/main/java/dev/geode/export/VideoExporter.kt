@@ -184,7 +184,7 @@ class VideoExporter(
             val decoded = background?.let { BackgroundImage.decodeForExport(context, it, aspect.width, aspect.height) }
             val render = Render(audioUri, sceneFactory, aspect, look.copy(underlay = decoded), requestedFps, range, codec, watermark)
             if (destination != null) {
-                return@withContext exportToDestination(destination, render, loudnessTarget, onProgress, isCancelled)
+                return@withContext exportToDestination(destination, fileName, render, loudnessTarget, onProgress, isCancelled)
             }
             val resolver = context.contentResolver
             val values =
@@ -232,6 +232,7 @@ class VideoExporter(
 
     private suspend fun exportToDestination(
         destination: Uri,
+        fileName: String,
         render: Render,
         loudnessTarget: LoudnessTarget,
         onProgress: (Float, Boolean) -> Unit,
@@ -252,8 +253,7 @@ class VideoExporter(
             } else {
                 // Measured first: a cancel during it then drops the staged render, and the user's file is untouched.
                 val advice = measureLoudness(output.written, loudnessTarget)
-                output.commit()
-                Result.Saved(destination, advice)
+                Result.Saved(output.commit(fileName), advice)
             }
         } catch (e: Exception) {
             output.discard()

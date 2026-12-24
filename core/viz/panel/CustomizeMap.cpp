@@ -85,8 +85,8 @@ const std::vector<Section>& table() {
         {C::Effects, "transition_detail", false, S::Always, {"@transition_length", "Glide time"}},
 
         {C::Camera, "basics", true, S::Always, {"Camera path", "Fly speed"}},
-        {C::Camera, "framing", false, S::ThreeD, {"Field of view", "Swing", "Push in", "Look turn", "Look tilt", "Roll"}},
-        {C::Camera, "feel", false, S::ThreeD, {"Handheld shake", "Tilt phone to look", "Drag to look", "Camera smoothing"}},
+        {C::Camera, "framing", false, S::Always, {"Field of view", "Swing", "Push in", "Look turn", "Look tilt", "Roll"}},
+        {C::Camera, "feel", false, S::Always, {"Handheld shake", "Tilt phone to look", "Drag to look", "Camera smoothing"}},
 
         // The endless zoom (viz/passes/EndlessZoom.hpp): on, and how fast, then the tunnel it draws.
         {C::Dive, "basics", true, S::Always, {"Endless zoom", "Dive speed"}},
@@ -205,7 +205,7 @@ const std::vector<HeldControl>& held() {
 constexpr const char* kCategoryNames[] = {"QUICK_KNOBS", "LOOK",   "MUSIC", "SHAPE",  "MOTION", "EFFECTS",
                                           "CAMERA",      "DIVE",   "LIQUID", "ENGINE", "EXPERT"};
 static_assert(std::size(kCategoryNames) == kCategoryCount, "one name per category");
-constexpr const char* kShowNames[] = {"ALWAYS", "THREE_D", "PARTICLES", "ENGINE", "SHADER_CODE"};
+constexpr const char* kShowNames[] = {"ALWAYS", "PARTICLES", "ENGINE", "SHADER_CODE"};
 
 // The tab titles, in panel order. Look reads "Colour" and Engine "Style extras": their names above are in
 // saved keep sets, opened groups and presets' locks, so only the words changed.
@@ -289,7 +289,6 @@ bool rule(Show show, const std::string& styleId) {
     const Kind kind = catalogue::kindOf(styleId);
     switch (show) {
         case Show::Always: return true;
-        case Show::ThreeD: return catalogue::fliesCamera(styleId);
         case Show::Particles: return catalogue::reaches(Scope::ParticleSprite, styleId);
         case Show::Engine: return kind == Kind::Fluid || kind == Kind::Cymatics;
         // Fluid's force and dye editors only: the owner took the style's own shader box out of
@@ -298,6 +297,9 @@ bool rule(Show show, const std::string& styleId) {
     }
     return true;
 }
+
+// The steady waves' piece: no field of its own, but a roll of everything deals it, so it can be kept (WaveRandomizer).
+constexpr std::string_view kWavesKey = "@waves";
 
 // A switch and the controls the picture reads only while it is on.
 struct Gate {
@@ -336,8 +338,8 @@ std::vector<const char*> masters(Category category) {
     }
 }
 
-// Camera shows on every style now: Fly speed and the path pan and tilt a flat picture too. Only its
-// framing and feel sections stay with the styles on the camera rig.
+// Every category shows on every style with a control for it. Camera too, whole: the rig steps on every style, and the
+// composite pans, tilts, zooms, rolls and shakes a flat picture by its pose.
 Show categoryRule(Category) { return Show::Always; }
 
 }  // namespace
@@ -384,6 +386,16 @@ std::optional<Category> categoryOf(std::string_view key) {
     return std::nullopt;
 }
 
+const std::vector<const char*>& freeControls() {
+    static const std::vector<const char*> kFree = {"@macros", "Palette", "Audio drive", "Speed"};
+    return kFree;
+}
+
+bool isFree(std::string_view key) {
+    const auto& free = freeControls();
+    return std::any_of(free.begin(), free.end(), [key](const char* control) { return key == control; });
+}
+
 std::set<std::string> expandLocks(const std::set<std::string>& locked) {
     std::set<std::string> out;
     for (const auto& key : locked) {
@@ -393,7 +405,9 @@ std::set<std::string> expandLocks(const std::set<std::string>& locked) {
         }
         if (key == kProLock) {
             for (const auto& section : table()) {
-                if (!section.basics) out.insert(section.controls.begin(), section.controls.end());
+                for (const char* control : section.controls) {
+                    if (!isFree(control)) out.insert(control);
+                }
             }
             continue;
         }
@@ -421,6 +435,12 @@ bool reaches(std::string_view key, const std::string& styleId) {
         const Kind kind = catalogue::kindOf(styleId);
         if (kind == Kind::Fluid || kind == Kind::CurlFlow) return false;
     }
+    // Both work on a flat picture only: Travel zoom scales one as the camera flies (CameraRig::flatDive), and Born
+    // inside picks what forms at the centre of Liquid's zoom, which a style that flies the camera itself never draws.
+    // Hidden there; what the user set still holds for the next flat style.
+    if ((key == "Travel zoom" || key == "Born inside") && catalogue::fliesCamera(styleId)) return false;
+    // Two styles draw their own shape and leave out one control the rest of their family reads.
+    if ((key == "Turbulence" && styleId == "loom_rope") || (key == "Morph" && styleId == "shard_spires")) return false;
     if (const auto* h = heldNamed(key); h && h->scope) return catalogue::shows(*h->scope, styleId);
     return catalogue::shows(catalogue::scopeOf(std::string(key)), styleId);
 }
@@ -473,6 +493,16 @@ std::vector<const char*> fieldsOf(std::string_view key) {
         }
     } else if (const auto* h = heldNamed(key)) {
         out = h->fields;
+    }
+    return out;
+}
+
+std::bitset<SceneParams::kFieldCount> slotsOf(const std::set<std::string>& keys) {
+    std::bitset<SceneParams::kFieldCount> out;
+    for (const auto& key : keys) {
+        for (const char* field : fieldsOf(key)) {
+            if (const int slot = SceneParams::slotOf(field); slot >= 0) out.set(static_cast<size_t>(slot));
+        }
     }
     return out;
 }
@@ -531,11 +561,8 @@ SceneParams borrow(const SceneParams& current, const SceneParams& from, Category
 
 SceneParams keepBasics(const SceneParams& current, const SceneParams& look) {
     SceneParams out = current;
-    for (const auto& section : table()) {
-        if (!section.basics) continue;
-        for (const char* control : section.controls) {
-            for (const char* field : fieldsOf(control)) out.set(field, look.get(field));
-        }
+    for (const char* control : freeControls()) {
+        for (const char* field : fieldsOf(control)) out.set(field, look.get(field));
     }
     return out;
 }
@@ -565,7 +592,7 @@ const std::string& text() {
             out += std::string("category|") + name(category) + "|" + name(categoryRule(category)) + "|" + title(category) + "\n";
         }
         for (const auto& section : table()) {
-            out += std::string("section|") + name(section.category) + "|" + section.id + "|" + (section.basics ? "BASICS" : "PRO") +
+            out += std::string("section|") + name(section.category) + "|" + section.id + "|" + (section.basics ? "BASICS" : "FOLD") +
                    "|" + name(section.show) + "|";
             for (size_t i = 0; i < section.controls.size(); ++i) {
                 if (i > 0) out += ',';
@@ -573,6 +600,12 @@ const std::string& text() {
             }
             out += "|" + sectionTitle(section.id) + "|" + sectionWhat(section.id) + "\n";
         }
+        out += "free|";
+        for (size_t i = 0; i < freeControls().size(); ++i) {
+            if (i > 0) out += ',';
+            out += freeControls()[i];
+        }
+        out += "\n";
         return out;
     }();
     return kText;
@@ -635,10 +668,21 @@ std::string keepText(const std::set<std::string>& keys) {
 bool keepable(std::string_view key) {
     if (key.empty()) return false;
     if (key[0] == kCategoryLockPrefix) return categoryNamed(key.substr(1)).has_value();
-    for (const auto& roll : randomizer::rolledKeys()) {
-        if (key == roll.key) return true;
-    }
-    return false;
+    if (key == kWavesKey) return true;
+    return categoryOf(key).has_value() && !fieldsOf(key).empty();
+}
+
+const std::string& keepableKeysText() {
+    static const std::string kText = [] {
+        std::string out;
+        for (const auto& section : table()) {
+            for (const char* control : section.controls) {
+                if (keepable(control)) out += std::string(control) + "\n";
+            }
+        }
+        return out;
+    }();
+    return kText;
 }
 
 std::string keepNormalize(std::string_view document) { return keepText(keepKeys(document)); }

@@ -363,8 +363,7 @@ vec2 lucidView(bool fold) {
     float a = uRotation + uSway * 0.35 * sin(uTime * 0.7);
     uv = mat2(cos(a), -sin(a), sin(a), cos(a)) * uv;
     // Drift after the spin, so the rotation pivots on the screen centre.
-    vec2 driftPhase = fract(vec2(uDriftX, uDriftY) * uTime * 0.025 + 0.25);
-    uv += 1.0 - 2.0 * abs(2.0 * driftPhase - 1.0);
+    uv += uSceneViewMotion.xy;
     float z = uZoom;
     uv /= max(z, 0.05);
     float tw = lucidSpan(lucidIn().twist, 0.0, -2.0, 2.0);
@@ -372,9 +371,7 @@ vec2 lucidView(bool fold) {
         float tr = length(uv) * tw;
         uv = mat2(cos(tr), -sin(tr), sin(tr), cos(tr)) * uv;
     }
-    if (uTile > 1.01) {
-        uv = 1.0 - abs(mod(uv * uTile * 0.5 + 1.0, 4.0) - 2.0);  // mirrored: a hard wrap cracks
-    }
+    uv = tilePlane(uv, uTile);
     if (uRipple > 0.001) {
         float r = length(uv);
         uv *= 1.0 + uRipple * 0.15 * sin(r * 14.0 - uTime * 3.0 + sndLevel(SND_BASS) * 4.0);

@@ -20,6 +20,19 @@ class GeodeAppStateTest {
     }
 
     @Test
+    fun theVisualRestsUnderSearchUntilBackLiftsIt() {
+        val state = GeodeAppState(dest = GeodeDestination.VISUALS)
+        assertFalse(state.searchCovers)
+        state.openSearch()
+        assertTrue(state.searchCovers)
+        state.searchLifting = true
+        assertFalse("the gesture shows what lies under it", state.searchCovers)
+        state.searchLifting = false
+        state.closeSearch()
+        assertFalse(state.searchCovers)
+    }
+
+    @Test
     fun everyShortcutToAScreenClosesSearch() {
         val shortcuts: List<(GeodeAppState) -> Unit> =
             listOf(

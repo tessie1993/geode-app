@@ -61,7 +61,6 @@ import dev.geode.model.ControlRange
 import dev.geode.model.ParamScope
 import dev.geode.model.SceneParams
 import dev.geode.model.StyleCatalogue
-import dev.geode.pro.FreeTier
 import dev.geode.pro.PaywallTrigger
 import dev.geode.pro.ProFeature
 import dev.geode.ui.pro.PaywallViewModel
@@ -95,8 +94,8 @@ private const val LOCKED_ALPHA = 0.6f
 /**
  * Which Customize controls this user may change.
  *
- * WHY a composition local, like [LocalSceneId]: the free tier is "one headline control per simple
- * page" (dev.geode.pro.FreeTier), and every slider, switch and chip row already knows its own
+ * WHY a composition local, like [LocalSceneId]: the free tier is a few controls of the whole
+ * panel (core/viz/CustomizeMap's freeControls), and every slider, switch and chip row already knows its own
  * control key (its native label), so each control can ask for itself. A free user still SEES a locked control
  * and its value (the point is to show what Pro adds), and a tap anywhere on it opens the paywall.
  * The default is unlocked, so screen tests and previews need no provider.
@@ -125,7 +124,7 @@ internal fun rememberCustomizeLock(): ProLock {
     return remember(unlocked, paywall) {
         ProLock(
             unlocked = unlocked,
-            free = FreeTier.freeCustomizeControls(CustomizeMapTable.basicControls),
+            free = CustomizeMapTable.freeControls,
             onLocked = { paywall.open(PaywallTrigger.Feature(ProFeature.ADVANCED_CUSTOMIZATION)) },
         )
     }
@@ -231,7 +230,7 @@ internal fun ControlHint(
 }
 
 /**
- * The controls a roll can move, as the engine lists them, asked once for the whole panel (it was one
+ * The controls that can be kept, as the engine lists them, asked once for the whole panel (it was one
  * JNI call and a linear scan per row). Kotlin only holds what native returned.
  */
 private val lockableKeys: Set<String> by lazy {
@@ -243,7 +242,7 @@ private val lockableKeys: Set<String> by lazy {
 }
 
 /**
- * A row's ⋮: reset, keep when randomizing, move automatically, add to a knob. One small button per row in
+ * A row's ⋮: reset, keep, move automatically, add to a knob. One small button per row in
  * place of the old Reset text button and lock toggle, so a glance down a page reads names and
  * values, not icons; the overflow is where Android users look for a row's actions.
  */
@@ -257,7 +256,7 @@ private fun RowMenu(
     onAddToKnob: (() -> Unit)? = null,
 ) {
     val (kept, toggle) = LocalParamLocks.current
-    // The engine says which controls a roll can move (core/viz/ParamRandomizer); only those can be kept.
+    // The engine says which controls can be kept (core/viz/panel/CustomizeMap); it holds them against every roll and Auto.
     val lockable = lockKey in lockableKeys
     val hasActions = lockable || onReset != null || onModulate != null || onAddToKnob != null
     if (!hasActions && about == null) return
@@ -331,7 +330,7 @@ internal fun AboutDialog(
     )
 }
 
-/** The small pin beside a name that Randomize leaves alone; the switch for it is in the row's ⋮. */
+/** The small pin beside a name that a shuffle and Auto leave alone; the switch for it is in the row's ⋮. */
 @Composable
 private fun KeptMark(lockKey: String) {
     if (lockKey !in LocalParamLocks.current.first) return
@@ -364,8 +363,8 @@ internal fun ControlLabelRow(
  *
  * A tap anywhere on the name or value opens the options as a menu with the current one checked, so
  * a page reads as names and values, and a long list (the camera paths, a fluid's patterns) costs
- * one line instead of a wall of chips. [lockKey] gives the row its kept mark and ⋮ (Keep when
- * randomizing); null for a pick that is not a rolled parameter (a reaction's mode, a layer's
+ * one line instead of a wall of chips. [lockKey] gives the row its kept mark and ⋮ (Keep);
+ * null for a pick that is not a rolled parameter (a reaction's mode, a layer's
  * blend). [placeholder] is shown when nothing in [options] is the current value.
  */
 @Composable

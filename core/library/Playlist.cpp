@@ -414,13 +414,17 @@ void appendField(std::string& out, std::string_view field) {
 
 }  // namespace
 
-std::string playlistBaseName(std::string_view location) {
+std::string playlistPath(std::string_view location) {
     std::string_view path = location;
     if (location.find("://") != std::string_view::npos) {
         path = path.substr(0, path.find('?'));
         path = path.substr(0, path.find('#'));
     }
-    const std::string decoded = percentDecoded(path);
+    return percentDecoded(path);
+}
+
+std::string playlistBaseName(std::string_view location) {
+    const std::string decoded = playlistPath(location);
     const size_t slash = decoded.find_last_of("/\\");
     return slash == std::string::npos ? decoded : decoded.substr(slash + 1);
 }

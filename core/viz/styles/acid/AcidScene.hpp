@@ -74,6 +74,7 @@ private:
     UniformCache show_{0};
     bool programOk_ = false;
     bool simulated_ = false;
+    bool stepped_ = false;        // state_ has had a turn since it was made
     GLuint vao_ = 0;
     std::optional<fluid::DoubleFbo> state_;
     SoundUniforms sound_;

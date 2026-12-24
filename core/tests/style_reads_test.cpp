@@ -74,6 +74,13 @@ void check(bool ok, const std::string& what) {
 
 bool isWord(char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; }
 
+std::string readFile(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    std::ostringstream bytes;
+    bytes << in.rdbuf();
+    return bytes.str();
+}
+
 std::string stripComments(const std::string& s) {
     std::string out;
     out.reserve(s.size());
@@ -302,7 +309,7 @@ void theReaderFollowsCallsNotDeclarations() {
 // The CPU side of the shared view()/grade() boundary: the formulas the GLSL used to run per pixel.
 void theSceneTermsMatchTheSharedHelpers() {
     SceneParams p;
-    const shader::SceneViewTerms neutral = shader::describeView(p, 1600, 900, 0.0f, 0.0f, 0.0f);
+    const shader::SceneViewTerms neutral = shader::describeView(p, 1600, 900, 0.0f, 0.0f, 0.0f, speedclock::DriftClock(shader::kDriftPeriod));
     check(std::fabs(neutral.view[0] - 16.0f / 9.0f) < 1e-6f, "scene view carries aspect");
     check(neutral.view[1] == 0.0f && neutral.view[2] == 0.0f && neutral.view[3] == 0.0f, "neutral view features are off");
     check(neutral.rotation == std::array<float, 4>{1.0f, 0.0f, 0.0f, 1.0f}, "neutral scene rotation is identity");
@@ -311,10 +318,10 @@ void theSceneTermsMatchTheSharedHelpers() {
     p.kaleidoFolds = 6.0f;
     p.morph = 0.5f;
     p.sway = 0.0f;
-    p.driftX = 1.0f;
-    p.driftY = -1.0f;
     p.warp = 0.8f;
-    const shader::SceneViewTerms moved = shader::describeView(p, 1600, 900, 0.25f, 10.0f, 0.25f);
+    speedclock::DriftClock drift(shader::kDriftPeriod);
+    drift.step(1.0f, -1.0f, 10.0f);
+    const shader::SceneViewTerms moved = shader::describeView(p, 1600, 900, 0.25f, 10.0f, 0.25f, drift);
     check(moved.view[1] == 0.0f, "the retired Pixelate slot stays empty");
     check(std::fabs(moved.view[2] - 6.2831853f / 6.0f) < 1e-6f, "kaleidoscope segment is resolved on the CPU");
     const float morphFade = 0.5f * (0.6f + 0.15f * std::sin(10.0f * 0.31f));
@@ -335,6 +342,58 @@ void theSceneTermsMatchTheSharedHelpers() {
     check(std::fabs(grade.shade[0] - 13.5f) < 1e-6f && std::fabs(grade.shade[1] - 2.0f) < 1e-6f &&
               std::fabs(grade.shade[2] - 0.24f) < 1e-6f && std::fabs(grade.shade[3] - 1.0f) < 1e-6f,
           "scene grade terms are resolved on the CPU");
+}
+
+// Kills Tile's snaps: the shaders halved the plane before they repeated it, so the first step past 1 cut to a picture at
+// half its size; then they mirrored all of the plane past -1..1 at once, so the long side of a wide screen flipped. It
+// now grows out of the untiled picture there too, and from Tile 2 on is the mirrored repeat it always was.
+void tileGrowsOutOfTheUntiledPicture(const std::string& assetsRoot) {
+    const std::string shared = readFile(assetsRoot + "shaders/lib_scene_uniforms.glsl");
+    for (const char* line : {"vec2 tilePlane(vec2 uv, float tile) {", "if (tile <= 1.0) return uv;", "vec2 p = uv * tile;",
+                             "float longSide = uResolution.x / uResolution.y;",
+                             "float halfCopy = max(1.0, min(longSide, 1.0 / (tile - 1.0)));", "vec2 n = floor((p + halfCopy) / (2.0 * halfCopy));",
+                             "return (p - 2.0 * halfCopy * n) * (1.0 - 2.0 * mod(n, 2.0));"}) {
+        check(shared.find(line) != std::string::npos, std::string("tilePlane is the maths checked here: ") + line);
+    }
+    for (const char* lib : {"lib_scene_uniforms.glsl", "lib_arbor.glsl", "lib_lucid.glsl"}) {
+        const std::string text = readFile(assetsRoot + "shaders/" + lib);
+        check(text.find("uv = tilePlane(uv, uTile);") != std::string::npos, std::string(lib) + " tiles through tilePlane");
+        check(text.find("uv * uTile") == std::string::npos, std::string(lib) + " has no tiling of its own");
+    }
+    // One axis of tilePlane, line for line.
+    const auto tiledOn = [](float longSide, float uv, float tile) {
+        if (tile <= 1.0f) return uv;
+        const float p = uv * tile;
+        const float halfCopy = std::max(1.0f, std::min(longSide, 1.0f / (tile - 1.0f)));
+        const float n = std::floor((p + halfCopy) / (2.0f * halfCopy));
+        return (p - 2.0f * halfCopy * n) * (1.0f - 2.0f * (n - 2.0f * std::floor(n / 2.0f)));
+    };
+    const auto mirrored = [](float uv, float tile) {
+        const float x = uv * tile + 1.0f;
+        return 1.0f - std::fabs(x - 4.0f * std::floor(x / 4.0f) - 2.0f);
+    };
+    // The long side of a 20:9 screen reaches 2.22; the short side, and both sides of an upright one, stay within 1.
+    constexpr float kWide = 20.0f / 9.0f;
+    const auto tiled = [&](float uv, float tile) { return tiledOn(kWide, uv, tile); };
+    bool still = true, starts = true, smooth = true, seamless = true, kept = true, upright = true;
+    for (int i = -71; i <= 71; ++i) {
+        const float uv = static_cast<float>(i) / 32.0f;
+        still = still && tiled(uv, 1.0f) == uv;
+        starts = starts && std::fabs(tiled(uv, 1.0001f) - uv) < 0.001f && std::fabs(tiled(uv, 1.02f) - uv) < 0.05f;
+        for (int k = 0; k < 5000; ++k) {
+            const float tile = 1.0f + static_cast<float>(k) / 1000.0f;
+            smooth = smooth && std::fabs(tiled(uv, tile + 0.001f) - tiled(uv, tile)) < 0.05f;
+            seamless = seamless && std::fabs(tiled(uv + 0.001f, tile) - tiled(uv, tile)) < 0.001f * tile + 1e-4f;
+            upright = upright && std::fabs(tiledOn(1.0f / kWide, uv, tile) - (tile > 1.0f ? mirrored(uv, tile) : uv)) < 1e-4f;
+            if (tile >= 2.0f) kept = kept && std::fabs(tiled(uv, tile) - mirrored(uv, tile)) < 1e-4f;
+        }
+    }
+    check(still, "at Tile 1 the picture is the untiled one, the long side too");
+    check(starts, "and just past it barely moved");
+    check(smooth, "a small step of Tile moves no point far, anywhere on its range");
+    check(seamless, "neighbouring copies meet edge to edge");
+    check(upright, "an upright screen looks as it always did, at every Tile");
+    check(kept, "from Tile 2 on every copy is the -1..1 square");
 }
 
 // The present shader of a dedicated renderer that presents its simulation in 3D (core/viz/styles/life/FieldPresent
@@ -690,13 +749,6 @@ std::vector<std::string> kindSources(catalogue::Kind kind) {
     return {};
 }
 
-std::string readFile(const std::string& path) {
-    std::ifstream in(path, std::ios::binary);
-    std::ostringstream bytes;
-    bytes << in.rdbuf();
-    return bytes.str();
-}
-
 // What the composite applies to the finished picture of a scene outside the shader family (grade::gateFor):
 // the geometry and stylize group, mirror, invert and the colour grade
 // (zoom and rotation with it) to the fluid family.
@@ -849,6 +901,7 @@ int main(int argc, char** argv) {
     }
     theReaderFollowsCallsNotDeclarations();
     theSceneTermsMatchTheSharedHelpers();
+    tileGrowsOutOfTheUntiledPicture(root);
     theCatalogueFollowsTheShaders(root);
     everyShaderStyleReadsTheLookControls(root);
     thePrototypeReaderFindsOnlyPrototypes();

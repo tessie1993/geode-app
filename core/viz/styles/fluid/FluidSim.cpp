@@ -1,6 +1,7 @@
 #include "viz/styles/fluid/FluidSim.hpp"
 
 #include <algorithm>
+#include <chrono>
 
 #include "util/Log.hpp"
 
@@ -8,7 +9,11 @@ namespace geode::viz::fluid {
 
 namespace {
 constexpr const char* kTag = "FluidSim";
+
+double nowSeconds() {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
+}  // namespace
 
 const char* FluidSim::progAsset(int prog) {
     switch (prog) {
@@ -34,6 +39,7 @@ void FluidSim::create() {
     formats_ = probeFormats();
     available_ = formats_.ok;
     if (!available_) return;
+    injectionBuild_.onContext();
     quad_.create();
     glGenSamplers(1, &linearSampler_);
     glSamplerParameteri(linearSampler_, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
@@ -187,34 +193,59 @@ void FluidSim::setInjectionShaders(const std::string& forceSrc, const std::strin
 }
 
 void FluidSim::compileInjectionIfNeeded() {
-    std::string force;
-    std::string dyeSrc;
+    bool asked = false;
     {
         std::lock_guard<std::mutex> lock(injectionLock_);
-        if (!injectionDirty_) return;
-        injectionDirty_ = false;
-        force = pendingForceSrc_;
-        dyeSrc = pendingDyeSrc_;
+        if (injectionDirty_) {
+            injectionDirty_ = false;
+            injectionEdit_ = Injection{pendingForceSrc_, pendingDyeSrc_};
+            asked = true;
+        }
     }
+    if (!injectionEdit_) return;
+    GLuint force = 0;
+    GLuint dye = 0;
     std::string firstError;
-    customForce_ = compileCustom(force, std::move(customForce_), &firstError);
-    customDye_ = compileCustom(dyeSrc, std::move(customDye_), &firstError);
+    const auto make = [&] {
+        firstError.clear();
+        force = compileCustom(injectionEdit_->force, &firstError);
+        dye = compileCustom(injectionEdit_->dye, &firstError);
+    };
+    if ((offscreen && offscreen()) || ProgramStager::current() != nullptr) {
+        // An export's frame, or a scene build the renderer already stages.
+        injectionBuild_.clear();
+        make();
+    } else {
+        // Live, what injects now goes on until both are whole; a newer edit replaces one still building.
+        const double now = nowSeconds();
+        if (asked) injectionBuild_.ask(now);
+        const LiveBuild::Turn turn = injectionBuild_.turn(now, make, [&] {
+            if (force != 0) glDeleteProgram(force);
+            if (dye != 0) glDeleteProgram(dye);
+            force = 0;
+            dye = 0;
+        });
+        if (turn == LiveBuild::Turn::Waiting) return;
+        if (turn == LiveBuild::Turn::Stalled) firstError = "the driver did not finish compiling it";
+    }
+    takeCustom(customForce_, injectionEdit_->force, force);
+    takeCustom(customDye_, injectionEdit_->dye, dye);
+    injectionEdit_.reset();
     onShaderError(firstError);
 }
 
-std::optional<UniformCache> FluidSim::compileCustom(const std::string& src, std::optional<UniformCache> current, std::string* firstError) {
-    if (src.empty()) {
-        deleteCustom(current);
-        return std::nullopt;
-    }
+GLuint FluidSim::compileCustom(const std::string& src, std::string* firstError) const {
+    if (src.empty()) return 0;
     std::string error;
-    const GLuint p = loader_.buildSource(baseVertSrc_, src, &error);
-    if (p == 0) {
-        if (firstError->empty()) *firstError = error;
-        return current;
-    }
-    deleteCustom(current);
-    return UniformCache(p);
+    const GLuint program = loader_.buildSource(baseVertSrc_, src, &error);
+    if (program == 0 && firstError->empty()) *firstError = error;
+    return program;
+}
+
+void FluidSim::takeCustom(std::optional<UniformCache>& custom, const std::string& src, GLuint program) {
+    if (program == 0 && !src.empty()) return;
+    deleteCustom(custom);
+    if (program != 0) custom = UniformCache(program);
 }
 
 void FluidSim::deleteCustom(std::optional<UniformCache>& custom) {
@@ -246,6 +277,8 @@ void FluidSim::applyField(Field field, UniformCache& program, const std::functio
 }
 
 void FluidSim::step(float dtRaw) {
+    // Once a frame, not once a step: a build moves one compile a frame.
+    if (available_ && velocity_ && pressure_ && divergence_ && curl_) compileInjectionIfNeeded();
     // The whole frame is simulated, in equal steps the solver is stable under (#383): the splats queued
     // this frame go into the first step, which clears them.
     const math::Substeps plan = math::substeps(dtRaw);
@@ -263,7 +296,6 @@ void FluidSim::stepOnce(float dtStep) {
     const Fbo& div = *divergence_;
     const Fbo& crl = *curl_;
     const float dt = dtStep;
-    compileInjectionIfNeeded();
     glDisable(GL_BLEND);
     quad_.bind();
     const float velInvW = 1.0f / static_cast<float>(vel.width());
@@ -317,7 +349,7 @@ void FluidSim::stepOnce(float dtStep) {
     blitDiscarding(vel.write());
     vel.swap();
 
-    if (!velocityOnly_ && dye_) {
+    if (!velocityOnly_ && dyeOn && dye_) {
         DoubleFbo& dyeB = *dye_;
         runInjection(dyeB, 1, customDye_, dt);
         const float a = std::clamp(chromaticAging, 0.0f, 1.0f);
@@ -539,7 +571,7 @@ void FluidSim::drawDisplay() {
     quad_.unbind();
 }
 
-void FluidSim::release() {
+void FluidSim::releaseGrids() {
     for (DoubleFbo& level : mgP_) level.release();
     for (Fbo& level : mgRhs_) level.release();
     mgP_.clear();
@@ -556,18 +588,28 @@ void FluidSim::release() {
         if (*fbo) (*fbo)->release();
         fbo->reset();
     }
+    pending_.clear();
+    // No size: the next resize() makes them again.
+    width_ = 1;
+    height_ = 1;
+}
+
+void FluidSim::release() {
+    releaseGrids();
     // Every non-zero program: a build that failed part-way leaves the earlier ones live.
     for (auto& cache : programs_) {
         if (cache.program() != 0) glDeleteProgram(cache.program());
     }
     programs_.fill(UniformCache(0));
     samplerUnits_ = {};
+    // create() asks for the injection sources again.
+    injectionBuild_.clear();
+    injectionEdit_.reset();
     deleteCustom(customForce_);
     deleteCustom(customDye_);
     quad_.release();
     if (linearSampler_ != 0) glDeleteSamplers(1, &linearSampler_);
     linearSampler_ = 0;
-    pending_.clear();
     available_ = false;
 }
 

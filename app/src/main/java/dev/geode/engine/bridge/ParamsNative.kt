@@ -102,7 +102,7 @@ object ParamsNative {
     ): FloatArray
 
     /**
-     * [current] with every field a Customize Basics control writes taken from [look], as a new array
+     * [current] with every field a free Customize control writes taken from [look], as a new array
      * (core/viz/panel/CustomizeMap `keepBasics`); [current] when either frame is short.
      */
     external fun paramsKeepBasics(

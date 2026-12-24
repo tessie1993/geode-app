@@ -3,11 +3,13 @@ package dev.geode.ui
 import android.os.SystemClock
 import dev.geode.data.KeepSetStore
 import dev.geode.data.LfoStore
+import dev.geode.data.Preset
 import dev.geode.engine.bridge.CustomizeNative
 import dev.geode.engine.bridge.ModulationNative
 import dev.geode.engine.bridge.PanelNative
 import dev.geode.engine.bridge.ResponderNative
 import dev.geode.model.SceneParams
+import dev.geode.model.withStyleKnobsOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -238,14 +240,18 @@ internal class ModulationController(
         commitSceneParams(SceneParams.fromFrame(out, host.params))
     }
 
-    /** Takes one category's controls from another look ([from], a preset's params) and leaves the rest. Native. */
+    /**
+     * Takes one category's controls from another look ([from]) and leaves the rest. Native. The style knobs come only
+     * from a preset of the style on screen: on another style they mean another thing.
+     */
     fun borrowCategory(
         category: CustomizeCategory,
-        from: SceneParams,
+        from: Preset,
     ) {
         if (category == CustomizeCategory.QUICK_KNOBS) return
+        val source = if (from.sceneId == host.sceneId) from.params else from.params.withStyleKnobsOf(host.params)
         val out = FloatArray(SceneParams.FIELDS)
-        CustomizeNative.customizeBorrow(category.name, host.params.frame(), from.keepingInputsOf(host.params).frame(), out)
+        CustomizeNative.customizeBorrow(category.name, host.params.frame(), source.keepingInputsOf(host.params).frame(), out)
         commitSceneParams(SceneParams.fromFrame(out, host.params))
     }
 

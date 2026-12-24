@@ -189,12 +189,6 @@ class Stage(
 
     fun availableSceneIds(): List<String> = StageNative.stageSceneIds(handle).split('\n').filter { it.isNotEmpty() }
 
-    /** Process-wide: export draws it too (core/viz/ShaderOverrides). */
-    fun submitShader(
-        sceneId: String,
-        fragmentSrc: String,
-    ) = DirectorNative.shaderOverrideSet(sceneId, fragmentSrc)
-
     fun customShaderFor(sceneId: String): String? = DirectorNative.shaderOverride(sceneId)
 
     fun submitFluidInjectionShaders(

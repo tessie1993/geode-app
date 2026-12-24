@@ -31,6 +31,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import dev.geode.RingLog
 import dev.geode.appLaunchIntent
 import dev.geode.data.SessionStore
+import dev.geode.geodeContainer
 import dev.geode.util.backgroundThreadFactory
 import dev.geode.widget.WidgetPublisher
 import kotlinx.coroutines.CoroutineScope
@@ -65,7 +66,8 @@ class PlaybackService : MediaLibraryService() {
         val player = PlaybackEngine.acquireForService(this).player
         val tree = LibraryTree(this)
         val notificationButtons = NotificationButtons(this, player, scope).also { buttons = it }
-        queueEnd = QueueEnd(this, player, tree, scope).also { player.addListener(it) }
+        val behaviour = geodeContainer.behaviour
+        queueEnd = QueueEnd(player, tree, scope) { behaviour.value.value.queueEnd }.also { player.addListener(it) }
         // Media3's default status-bar icon is a generic note; ours is the mark's silhouette.
         setMediaNotificationProvider(
             DefaultMediaNotificationProvider.Builder(this).build().apply {

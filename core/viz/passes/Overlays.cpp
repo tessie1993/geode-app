@@ -10,8 +10,13 @@ void Overlays::recreate() {
 fluid::FlowField* Overlays::useFlow() {
     if (!flow_ && wanted_) {
         flow_.emplace(loader_);
-        flow_->create();
-        if (width_ > 0 && height_ > 0) flow_->resize(width_, height_);
+        building_ = true;
+        ticket_ = programs_.requestSet(
+            "the flow field", [this] { flow_->create(); }, [this] { flow_->release(); },
+            [this](bool built) {
+                building_ = false;
+                if (built && width_ > 0 && height_ > 0) flow_->resize(width_, height_);
+            });
     }
     return flow();
 }
@@ -19,17 +24,20 @@ fluid::FlowField* Overlays::useFlow() {
 void Overlays::resize(int width, int height) {
     width_ = width;
     height_ = height;
-    if (flow_) flow_->resize(width, height);
+    if (flow_ && !building_) flow_->resize(width, height);
 }
 
 void Overlays::release() {
+    programs_.cancel(ticket_);
+    ticket_ = 0;
+    building_ = false;
     if (flow_) flow_->release();
     flow_.reset();
     wanted_ = false;
 }
 
 void Overlays::stepFlow(const GeodeSoundFrame& features, float dt, const SceneParams& p, bool live) {
-    if (flow_) flow_->step(features, dt, p, live);
+    if (flow()) flow_->step(features, dt, p, live);
 }
 
 }  // namespace geode::viz

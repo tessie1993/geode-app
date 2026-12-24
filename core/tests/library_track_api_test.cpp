@@ -133,12 +133,12 @@ void refreshAndRows() {
 }
 
 void resolving() {
-    const char* names[] = {"A.mp3", "gone.mp3", "dup.mp3"};
-    const char* library[] = {"a.MP3", "ua", "dup.mp3", "u1", "DUP.mp3", "u2", "", "u3"};
-    const auto r = records(geode_track_resolve_entries(names, 3, library, 4));
+    const char* names[] = {"A.mp3", "gone.mp3", "dup.mp3", "Two\\dup.mp3"};
+    const char* library[] = {"a.MP3", "", "ua", "dup.mp3", "/m/One", "u1", "DUP.mp3", "/m/Two", "u2", "", "/m", "u3"};
+    const auto r = records(geode_track_resolve_entries(names, 4, library, 4));
     check(r.size() == 3, "three records");
     if (r.size() == 3) {
-        check(r[0] == std::vector<std::string>({"ua", "u1"}), "uris: the first in library order");
+        check(r[0] == std::vector<std::string>({"ua", "u1", "u2"}), "uris: the first in library order, or the folder's");
         check(r[1] == std::vector<std::string>({"1"}), "the missing entry's index");
         check(r[2] == std::vector<std::string>({"2"}), "the ambiguous entry's index");
     }

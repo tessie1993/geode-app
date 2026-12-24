@@ -15,6 +15,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
 import android.widget.Toast
+import androidx.annotation.VisibleForTesting
 import androidx.media3.common.Player
 import dev.geode.LONG_WORK_WAKE_MS
 import dev.geode.R
@@ -68,6 +69,10 @@ class CastService : Service() {
 
     /** Set when the trial ran out mid-cast: the cast ends when this song does. */
     private var stopAtSongEnd = false
+
+    /** Whether Pro or a running trial allows casting now; a seam, for a JVM test has no app container to read it from. */
+    @VisibleForTesting
+    internal var castAllowed: () -> Boolean = { ProSnapshot.gate(this).allows(ProFeature.CAST) }
     private var failed = false
 
     /** The newest start this service was given; [end] stops for that one only. */
@@ -109,6 +114,11 @@ class CastService : Service() {
     private fun endIfTrialOver() {
         if (!stopAtSongEnd) return
         stopAtSongEnd = false
+        // Bought while that song played: nothing has ended, and the minute checks go on.
+        if (castAllowed()) {
+            handler.postDelayed(recheckPro, PRO_RECHECK_MS)
+            return
+        }
         if (forTv) {
             Toast.makeText(this, R.string.cast_trial_ended, Toast.LENGTH_LONG).show()
             CastController.get(this).onTrialEnded()
@@ -232,7 +242,7 @@ class CastService : Service() {
     private val recheckPro: Runnable =
         object : Runnable {
             override fun run() {
-                if (!ProSnapshot.gate(this@CastService).allows(ProFeature.CAST)) {
+                if (!castAllowed()) {
                     // Let the song finish (owner); the player listener ends the cast then. With nothing playing
                     // there is no song to wait for, so it ends now.
                     stopAtSongEnd = true

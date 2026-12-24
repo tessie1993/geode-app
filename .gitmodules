@@ -10,9 +10,6 @@
 [submodule "third_party/basis_universal"]
 	path = third_party/basis_universal
 	url = https://github.com/BinomialLLC/basis_universal
-[submodule "third_party/kissfft"]
-	path = third_party/kissfft
-	url = https://github.com/mborgerding/kissfft
 [submodule "third_party/libdatachannel"]
 	path = third_party/libdatachannel
 	url = https://github.com/paullouisageneau/libdatachannel

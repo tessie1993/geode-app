@@ -453,6 +453,7 @@ private fun AppContent(
         }
         // Transparent where a screen leaves the visual open: GameActivity's native surface supplies the picture.
         Box(Modifier.fillMaxSize()) {
+            val paywall by paywallViewModel.uiState.collectAsStateWithLifecycle()
             // Onboarding and the safety notice draw in this window, over the shell. Hiding the shell
             // from accessibility keeps TalkBack from swiping into the app beneath. (The tour is a
             // Dialog, a window of its own, so it needs no such help.)
@@ -473,7 +474,8 @@ private fun AppContent(
                     val record by geodeViewModel<StudioViewModel>().recordState.collectAsStateWithLifecycle()
                     VisualizerCanvasHost(
                         visualizerView,
-                        shown = stageShown,
+                        // Not under a screen that hides all of it: the picture would cost the GPU a full frame, every frame.
+                        shown = stageShown && !appState.searchCovers && !paywall.coversVisual,
                         bounds = stageBounds,
                         keepDrawing = casting || record.recording,
                     )
@@ -501,6 +503,7 @@ private fun AppContent(
                         onClose = appState::closeSearch,
                         onStyle = appState::openStyle,
                         stylesFirst = appState.dest == GeodeDestination.VISUALS,
+                        onLifting = { appState.searchLifting = it },
                     )
                 }
             }
@@ -540,7 +543,6 @@ private fun AppContent(
             }
             // Held back while the boot intro, the notice, setup, the paywall or a PiP window is up;
             // TourHost adds a permission rationale or a system dialog over the app.
-            val paywall by paywallViewModel.uiState.collectAsStateWithLifecycle()
             TourHost(
                 viewModel = tourViewModel,
                 state = tour,

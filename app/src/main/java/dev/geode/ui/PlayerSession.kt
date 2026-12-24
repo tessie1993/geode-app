@@ -322,7 +322,7 @@ class PlayerSession internal constructor(
                 override val currentUri: Uri? get() = this@PlayerSession.currentUri
                 override val params: SceneParams get() = _vizState.value.params
 
-                override fun setSceneParams(params: SceneParams) = visual.setSceneParams(params)
+                override fun commitSceneParams(params: SceneParams) = modulation.commitSceneParams(params)
             },
         )
 
@@ -713,7 +713,8 @@ class PlayerSession internal constructor(
         val preset = viz.presets.getOrNull(picks[0])
         // No paywall interrupts the gesture: a preset's shader a free user may not draw is just left out.
         if (preset != null) applyPreset(preset, shaderUpsell = false) else selectScene(style)
-        modulation.randomizeAllRoll(viz.params, seed, basicsOnly)
+        // A kept style knob stays at the new style's own value, not at the last style's.
+        modulation.randomizeAllRoll(viz.onStyle(_vizState.value.sceneId).params, seed, basicsOnly)
         application.geodeContainer.notes.show(
             AppNote(
                 application.getString(R.string.random_look_now, sceneDisplayLabel(_vizState.value.sceneId)),
@@ -1002,7 +1003,8 @@ class PlayerSession internal constructor(
         playerListener = listener
         player.addListener(listener)
         settings.refreshAudioFx()
-        if (alreadyLoaded) onTrackChanged()
+        // A restored song too: it was queued before the listener, so no transition will name it.
+        if (currentUri != null) onTrackChanged()
     }
 
     @Volatile

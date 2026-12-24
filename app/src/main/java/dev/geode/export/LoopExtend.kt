@@ -205,7 +205,7 @@ class LoopExtend(
             reel.loops.forEach { LoopMuxNative.loopMuxAddLoop(mux, it.file.absolutePath) }
             val ended = target.descriptor.use { copy(it, mux, reel.loopDurationUs, onProgress, isCancelled) }
             if (ended == null) {
-                finish(target, plan)
+                finish(target, plan, fileName)
             } else {
                 discard(target)
                 ended
@@ -222,12 +222,11 @@ class LoopExtend(
     private fun finish(
         target: Target.Opened,
         plan: LoopExtendPlan,
-    ): Result =
-        if (publish(target)) {
-            Result.Saved(uri = target.uri, durationMs = plan.totalDurationUs / 1000, plan = plan)
-        } else {
-            Result.Failed(context.getString(R.string.export_error_library_publish))
-        }
+        fileName: String,
+    ): Result {
+        val saved = publish(target, fileName) ?: return Result.Failed(context.getString(R.string.export_error_library_publish))
+        return Result.Saved(uri = saved, durationMs = plan.totalDurationUs / 1000, plan = plan)
+    }
 
     /**
      * Runs the native copy on this thread while a poll passes a cancel on and reports its progress. Null when the
@@ -379,11 +378,13 @@ class LoopExtend(
         return Target.Opened(uri, descriptor, picked = null)
     }
 
-    /** A picked document takes the finished file (a failed copy throws); a library row is published. */
-    private fun publish(target: Target.Opened): Boolean {
-        val picked = target.picked ?: return publishPending(context.contentResolver.pendingRows(), target.uri)
-        picked.commit()
-        return true
+    /** Where the finished file is: a picked document takes it ([PickedOutput.commit]); a library row is published, or null comes back. */
+    private fun publish(
+        target: Target.Opened,
+        fileName: String,
+    ): Uri? {
+        val picked = target.picked ?: return target.uri.takeIf { publishPending(context.contentResolver.pendingRows(), it) }
+        return picked.commit(fileName)
     }
 
     /** Only what this export made goes: its library row, or what [PickedOutput.discard] says is the render's own. */

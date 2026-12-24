@@ -79,6 +79,11 @@ float gCrouch;       // gathering for the next
 float gStretch;      // -1..1, flat at the start of the flight .. drawn long at its end
 vec3 gGem;          // where the jewel's lowest point is
 mat2 gTumble;
+// the tree of light's turns, one for the frame: rooted and blown back, round its trunk; then what every fork turns by
+mat2 gTreeLean;
+mat2 gTreeRound;
+mat2 gForkRound;
+mat2 gForkLean;
 float gUnfold;       // 0..1 over a leap: every shell of the jewel on its way to the next size
 float gStar;         // its faces: raised to points, or dented
 float gSway;         // the tree lags behind
@@ -231,9 +236,9 @@ float lightTree(vec3 p, float px) {
         d = min(d, (length(p - vec3(0.0, h * len, 0.0)) - r) * s);
         if (s * 0.04 < px * 0.5) break;
         p.y -= len * 0.94;
-        p.xz = turn(1.15 + 0.25 * sin(gClock * 0.3)) * p.xz;
+        p.xz = gForkRound * p.xz;
         p.x = abs(p.x);
-        p.xy = turn(-0.50 - 0.10 * gSway) * p.xy;
+        p.xy = gForkLean * p.xy;
         p /= 0.74;
         s *= 0.74;
     }
@@ -325,13 +330,14 @@ float coral(vec3 p, float seed, float px) {
     float s = 1.0;
     gOwn = p;
     gTrap = vec3(1.0);
+    mat2 round_ = turn(0.9 + seed);
     for (int i = 0; i < 7; i++) {
         float h = clamp(p.y / 1.5, 0.0, 1.0);
         d = meld(d, (length(p - vec3(0.0, h * 1.5, 0.0)) - 0.34 + 0.12 * h) * s, 0.25 * s);
         gTrap = min(gTrap, vec3(abs(p.x), abs(p.z), length(p)));
         if (s * 0.3 < px) break;
         p.y -= 1.4;
-        p.xz = turn(0.9 + seed) * p.xz;
+        p.xz = round_ * p.xz;
         p.x = abs(p.x);
         p.xy = turn(-0.62 - 0.3 * seed + 0.06 * sin(gClock * 0.5 + float(i))) * p.xy;
         p /= 0.72;
@@ -409,9 +415,9 @@ float leapMap(vec3 p, float px) {
         best = min(best, d);
     } else {
         // Rooted under the shell, four limbs round, blown back along the leap.
-        a.yz = turn(0.30 + 0.45 * gSway) * a.yz;
+        a.yz = gTreeLean * a.yz;
         a.y -= 0.42;
-        a.xz = turn(0.35 * gClock) * a.xz;
+        a.xz = gTreeRound * a.xz;
         a.xz = abs(a.xz);
         if (a.x < a.z) a.xz = a.zx;
         a.xy = turn(-0.42) * a.xy;
@@ -569,6 +575,10 @@ void main() {
     gCurl = 0.004 + (space > 0.0 ? 0.030 : 0.013) * space + 0.012 * curl;
     gSea = LH_SEA + 1.7 * flood;
     gSway = 0.55 * cos(TERRA_TAU * gAir) * step(0.001, gAir) + 0.5 * gSquash + 0.35 * snare + 0.12 * sin(gClock * 1.3);
+    gTreeLean = turn(0.30 + 0.45 * gSway);
+    gTreeRound = turn(0.35 * gClock);
+    gForkRound = turn(1.15 + 0.25 * sin(gClock * 0.3));
+    gForkLean = turn(-0.50 - 0.10 * gSway);
     gOpen = clamp(0.35 * mid + 0.7 * approach + drop, 0.0, 1.0);
 
     for (int k = 0; k < 5; k++) {

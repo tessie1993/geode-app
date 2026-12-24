@@ -77,13 +77,16 @@ inline constexpr float kDotsFine = 140.0f;
 inline constexpr float kDotsCoarse = 30.0f;
 inline constexpr float kDotAngle = 0.78539816f;
 
+// Drift's travel that carries the picture once across the frame and back to where it was.
+inline constexpr float kDriftPeriod = 10.0f;
+
 // What the composite reads of the frame's params, the camera and the clock.
 struct Look {
     // SceneParams' post fields
     float chroma = 0.0f, vignette = 0.0f, scanlines = 0.0f, grain = 0.0f, fisheye = 0.0f;
     float warp = 0.0f, ripple = 0.0f, kaleidoFolds = 0.0f, kaleidoOn = 0.0f, tile = 1.0f;
     float twist = 0.0f, twistBend = 0.0f;
-    float bloom = 0.0f, posterize = 0.0f, driftX = 0.0f, driftY = 0.0f, sway = 0.0f, temperature = 0.0f;
+    float bloom = 0.0f, posterize = 0.0f, sway = 0.0f, temperature = 0.0f;
     bool solarize = false, mirror = false, invert = false;
     float zoom = 1.0f, life = 0.0f, saturation = 1.0f, brightness = 1.0f, contrast = 1.0f, gamma = 1.0f, hue = 0.0f;
     // The screen effects: Edge glow and its hue, Halftone and its dot size
@@ -99,6 +102,8 @@ struct Look {
     float rotation = 0.0f;
     float flowStrength = 0.0f;
     float time = 0.0f;
+    // How far Drift has carried the picture (speedclock::DriftClock, period kDriftPeriod), not the dial.
+    float driftX = 0.0f, driftY = 0.0f;
     // CameraRig's flat projection: pan x, pan y, zoom, roll; and the image plane's yaw, pitch
     std::array<float, 4> camFlat{0.0f, 0.0f, 1.0f, 0.0f};
     std::array<float, 2> camTilt{0.0f, 0.0f};
@@ -222,7 +227,7 @@ inline FrameTerms frameTerms(const Look& l) {
     t.camTiltCS = {std::cos(l.camTilt[0]), std::sin(l.camTilt[0]), std::cos(l.camTilt[1]), std::sin(l.camTilt[1])};
     t.camRoll = {std::cos(l.camFlat[3]), std::sin(l.camFlat[3]), 1.0f / std::max(l.camFlat[2], 0.05f), 0.0f};
     t.geo = {l.kaleidoFolds >= 2.0f ? 6.2831853f / l.kaleidoFolds : 0.0f, l.twist * 2.0f, l.warp * 0.5f, l.ripple * 0.15f};
-    t.geo2 = {l.driftX * l.time * 0.1f, l.driftY * l.time * 0.1f, 0.0f, 1.0f + l.twistBend};
+    t.geo2 = {l.driftX / kDriftPeriod, l.driftY / kDriftPeriod, 0.0f, 1.0f + l.twistBend};
     t.shade = {mix(24.0f, 3.0f, l.posterize), 1.0f / std::max(l.gamma, grade::kMinGamma), l.temperature * 0.12f,
                1.0f / std::max(l.zoom, grade::kMinZoom)};
     const float hueAngle = l.hue * 6.2831f;

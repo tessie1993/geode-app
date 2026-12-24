@@ -10,11 +10,12 @@
 #include "viz/modulation/SpeedClock.hpp"
 #include "viz/params/Params.hpp"
 #include "viz/gl/Program.hpp"
-#include "viz/gl/ProgramStager.hpp"
+#include "viz/gl/LiveBuild.hpp"
 #include "viz/styles/shared/Scene.hpp"
 #include "viz/glsl/SoundUniforms.hpp"
 #include "viz/gl/Texture.hpp"
 #include "viz/styles/shader/PoolMath.hpp"
+#include "viz/styles/shader/SceneTerms.hpp"
 #include "viz/styles/shader/MorphDriver.hpp"
 
 namespace geode::viz {
@@ -46,6 +47,7 @@ public:
     void setCamera(const CameraPose* pose) override { camera_ = pose; }
     bool drawsCamera() const override { return drawsCamera_; }
     void setFragmentSource(const std::string& source) override;
+    bool owesPicture() const override { return edit_.has_value(); }
     // Morph World's baked assets (WorldAssets: world_shapes.bin, world_textures.bin), uploaded on the
     // GL thread at the first draw. The shapes also go to the CPU port, process-wide.
     void setWorldAssets(const std::string& shapes, const std::string& maps);
@@ -65,7 +67,6 @@ public:
     void setField(const Field* field) { field_ = field; }
 
 private:
-    static constexpr float kTimeWrapSeconds = 7100.0f;
     static constexpr float kTwoPi = 6.2831853f;
 
     void compilePendingIfAny();
@@ -99,6 +100,10 @@ private:
 
     std::mutex pendingLock_;
     std::optional<std::string> pendingFragment_;
+    // GL thread: the source taken from pendingFragment_ and not built yet. Live, editBuild_ compiles it while the
+    // program on screen keeps drawing.
+    std::optional<std::string> edit_;
+    LiveBuild editBuild_;
 
     SceneParams params_;
     float rotationAngle_ = 0.0f;
@@ -113,6 +118,7 @@ private:
     std::array<speedclock::Follower, 3> soundTimeSped_{};
     // uFlowPhase and uFlowTime: the steady travel clocks (viz/modulation/SpeedClock.hpp), reset with the scene.
     speedclock::FlowClock flow_;
+    speedclock::DriftClock drift_{shader::kDriftPeriod};
 
     GLuint paletteLutTex_ = 0;
     const TouchField* touchField_ = nullptr;
@@ -139,13 +145,12 @@ private:
     // the stock source, which has every part.
     uint32_t worldParts_ = 0;
     // The every-part stock program, kept while a variant draws: a retarget that needs parts the variant lacks
-    // draws it again until the next variant is built, which a live scene never does on the frame (worldStager_).
+    // draws it again until the next variant is built, which a live scene never does on the frame (worldBuild_).
     GLuint stockProgram_ = 0;
     UniformCache stockUniforms_;
-    ProgramStager worldStager_;
-    // The parts the stager is building (0: none) and when they were asked for.
+    LiveBuild worldBuild_;
+    // The parts worldBuild_ is building (0: none).
     uint32_t worldAsked_ = 0;
-    double worldAskedAtS_ = 0.0;
 
     // Pool (shaders/pool_frag): the surface's waves, rings and wakes, built only for that style.
     std::unique_ptr<pool::Pool> pool_;

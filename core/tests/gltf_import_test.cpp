@@ -326,6 +326,42 @@ void malformedIsRefused() {
     check(r.refusedFor(Refusal::ExternalBuffer), "a buffer outside the file is refused");
 }
 
+// The numbers of an accessor or a view that would wrap round to something small when summed.
+void overflowingExtentsAreRefused() {
+    const auto withAccessor = [](const std::string& accessor) {
+        Glb glb = gridModel(2);
+        glb.accessors.push_back(accessor);
+        return run(glb);
+    };
+    ImportResult r = withAccessor("{\"bufferView\":0,\"componentType\":5126,\"count\":4611686018427387905,\"type\":\"SCALAR\"}");
+    check(r.refusedFor(Refusal::Malformed), "a count whose bytes wrap round is malformed", r);
+    r = withAccessor("{\"bufferView\":0,\"componentType\":5126,\"count\":1000000,\"type\":\"VEC3\"}");
+    check(r.refusedFor(Refusal::Malformed), "an accessor past its view is malformed", r);
+    r = withAccessor("{\"componentType\":5126,\"count\":4,\"type\":\"VEC3\",\"sparse\":{\"count\":4000,"
+                     "\"indices\":{\"bufferView\":0,\"componentType\":5125},\"values\":{\"bufferView\":0}}}");
+    check(r.refusedFor(Refusal::Malformed), "sparse indices past their view are malformed", r);
+
+    Glb view = gridModel(2);
+    view.views.push_back("{\"buffer\":0,\"byteOffset\":9223372036854775807,\"byteLength\":9223372036854775807}");
+    r = run(view);
+    check(r.refusedFor(Refusal::Malformed), "a view past its buffer is malformed", r);
+}
+
+// Sparse positions are not read (GltfImport's readable): a mesh with only those is left out.
+void sparsePositionsAreNotRead() {
+    Glb glb = gridModel(2);
+    const uint32_t index = 0;
+    const float value[3] = {1.0f, 2.0f, 3.0f};
+    const int indices = glb.addView(&index, sizeof(index));
+    const int values = glb.addView(value, sizeof(value));
+    std::string& positions = glb.accessors[0];
+    positions.pop_back();
+    positions += ",\"sparse\":{\"count\":1,\"indices\":{\"bufferView\":" + std::to_string(indices) +
+                 ",\"componentType\":5125},\"values\":{\"bufferView\":" + std::to_string(values) + "}}}";
+    const ImportResult r = run(glb);
+    check(r.meshes.empty(), "a mesh with sparse positions is not made", r);
+}
+
 void extensionRules() {
     Glb unknown = gridModel(4);
     unknown.used = unknown.required = {"EXT_not_a_real_extension"};
@@ -925,6 +961,18 @@ void jpegIsMade() {
     check(r.materials[0].emissiveTexture.texture == 0 && r.materials[0].emissive[0] == 1.0f, "the emissive slot reads it");
 }
 
+// 0xFF 0x00 is no marker, and the decoder skips it where the header walk would have skipped a segment: the two
+// could then read different frames, and the size that was judged would not be the size that is decoded.
+void jpegWithAFalseMarkerIsDropped() {
+    Glb glb;
+    std::vector<uint8_t> jpeg(kJpeg, kJpeg + sizeof(kJpeg));
+    const uint8_t segment[] = {0xFF, 0x00, 0x00, 0x04, 0x00, 0x00};
+    jpeg.insert(jpeg.begin() + 2, std::begin(segment), std::end(segment));
+    glb.addGridWith(glb.addMaterial(baseColourMaterial(glb.addTexture(glb.addImage(jpeg, "image/jpeg")))));
+    const ImportResult r = run(glb);
+    check(r.ok && r.textures.empty() && r.counts.texturesDropped == 1, "a JPEG with a false marker is dropped", r);
+}
+
 void ktx2BasisuIsMade() {
     const Texel colour{30, 90, 220, 255};
     auto model = [&colour](uint32_t levels) {
@@ -1046,6 +1094,8 @@ int main() {
     notAGlbIsRefused();
     fileSizeLimits();
     malformedIsRefused();
+    overflowingExtentsAreRefused();
+    sparsePositionsAreNotRead();
     extensionRules();
     decimatesJustOverTheCap();
     decimatesUpToFourTimesOver();
@@ -1068,6 +1118,7 @@ int main() {
     downscalesToTheRoleCaps();
     alphaKeepsItsChannel();
     jpegIsMade();
+    jpegWithAFalseMarkerIsDropped();
     ktx2BasisuIsMade();
     textureMemoryIsFitted();
     textureMemoryRefusal();

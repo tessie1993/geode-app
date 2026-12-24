@@ -190,8 +190,10 @@ bool decodeMeshopt(cgltf_data* data, Ledger& ledger) {
 }
 
 bool readable(const cgltf_accessor* a) {
-    if (a == nullptr) return false;
-    if (a->buffer_view == nullptr) return !a->is_sparse;  // all zeros by the spec
+    // Sparse is not read: cgltf checks its indices against the stored bytes, not the ones meshopt unpacks,
+    // and steps through its values by the base's stride, so either can lead outside the memory it was given.
+    if (a == nullptr || a->is_sparse) return false;
+    if (a->buffer_view == nullptr) return true;  // all zeros by the spec
     return a->buffer_view->data != nullptr || (a->buffer_view->buffer != nullptr && a->buffer_view->buffer->data != nullptr);
 }
 
@@ -212,6 +214,37 @@ uint64_t primitiveTriangles(const cgltf_primitive& p) {
     const uint64_t n = p.indices != nullptr ? p.indices->count : (pos != nullptr ? pos->count : 0);
     if (p.type == cgltf_primitive_type_triangles) return n / 3;
     return n >= 3 ? n - 2 : 0;
+}
+
+// `count` elements of `element` bytes, `stride` apart from `offset`, inside `size` bytes; nothing here overflows.
+bool spans(cgltf_size size, cgltf_size offset, cgltf_size count, cgltf_size stride, cgltf_size element) {
+    if (offset > size) return false;
+    if (count == 0) return true;
+    if (element > size - offset) return false;
+    return stride == 0 || count - 1 <= (size - offset - element) / stride;
+}
+
+// Every view inside its buffer and every accessor inside its views. cgltf_validate sums the same numbers, which
+// come from the file, without looking for overflow, and reads sparse indices before it has checked their view.
+bool checkExtents(const cgltf_data* data) {
+    for (cgltf_size i = 0; i < data->buffer_views_count; ++i) {
+        const cgltf_buffer_view& v = data->buffer_views[i];
+        if (v.buffer != nullptr && !spans(v.buffer->size, v.offset, v.size, 1, 1)) return false;
+    }
+    for (cgltf_size i = 0; i < data->accessors_count; ++i) {
+        const cgltf_accessor& a = data->accessors[i];
+        const cgltf_size element = cgltf_calc_size(a.type, a.component_type);
+        if (a.buffer_view != nullptr && !spans(a.buffer_view->size, a.offset, a.count, a.stride, element)) return false;
+        if (!a.is_sparse) continue;
+        const cgltf_accessor_sparse& s = a.sparse;
+        const cgltf_size index = cgltf_component_size(s.indices_component_type);
+        if (s.indices_buffer_view == nullptr || s.values_buffer_view == nullptr ||
+            !spans(s.indices_buffer_view->size, s.indices_byte_offset, s.count, index, index) ||
+            !spans(s.values_buffer_view->size, s.values_byte_offset, s.count, element, element)) {
+            return false;
+        }
+    }
+    return true;
 }
 
 // Node counts, mesh and primitive counts and the depth of every parent chain, before anything walks them:
@@ -396,7 +429,7 @@ bool readMesh(const cgltf_data* data, const cgltf_primitive& p, ModelMesh& m, Le
 
     std::vector<uint32_t> raw;
     if (p.indices != nullptr) {
-        if (!readable(p.indices) || p.indices->is_sparse || p.indices->type != cgltf_type_scalar) return false;
+        if (!readable(p.indices) || p.indices->type != cgltf_type_scalar) return false;
         raw.resize(p.indices->count);
         if (cgltf_accessor_unpack_indices(p.indices, raw.data(), sizeof(uint32_t), raw.size()) != raw.size()) return false;
     } else {
@@ -705,6 +738,10 @@ void importInto(ImportResult& r, Ledger& ledger, const uint8_t* bytes, std::size
         }
     }
     if (!checkStructure(data.get(), limits, r)) return;
+    if (!checkExtents(data.get())) {
+        refuse(r, Refusal::Malformed, "accessors");
+        return;
+    }
     if (cgltf_load_buffers(&options, data.get(), nullptr) != cgltf_result_success ||
         cgltf_validate(data.get()) != cgltf_result_success) {
         refuseFailed("buffers");

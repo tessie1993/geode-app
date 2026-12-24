@@ -43,19 +43,18 @@ out vec4 fragColor;
 #define TU_TURN 2.3038346        // 132 degrees: the turn that closes after 30
 
 vec3 gInk[TU_INKS];
-// The two masts: [0] the great one, [1] all the smaller.
-mat3 gInv[2];                    // to a stone's own coordinates
-vec3 gHigh[2];                   // and how high it stands over three of its faces
-float gHigh0[2];
-vec3 gA0[2];
-vec3 gDir[6];                    // the three ties of a corner, and across them
-vec3 gU[6];
-vec3 gV[6];
-float gLen[6];
-vec2 gStep[2];                   // cosine and sine of the turn
-vec2 gBack[2];
-float gRise[2];
-float gTurnOf[2];
+// The two masts: 0 the great one, 1 all the smaller. No arrays: the map reads them at every step, and a place in an array
+// that is worked out on the way is dear to read.
+mat3 gInv0, gInv1;               // to a stone's own coordinates
+vec4 gHigh0, gHigh1;             // and how high it stands over its faces
+vec3 gA00, gA01;
+mat3 gDir0, gDir1;               // the three ties of a corner, and across them
+mat3 gU0, gU1;
+mat3 gV0, gV1;
+vec3 gLen0, gLen1;
+vec2 gStep0, gStep1;             // cosine and sine of the turn
+float gRise0, gRise1;
+float gTurnOf0, gTurnOf1;
 float gPh0;                      // where the great mast is in its turn, and along
 float gIdx0;
 float gAlong;
@@ -80,9 +79,14 @@ vec3 gAt;
 mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 
 vec3 ink(float t) {
-    t = fract(t) * float(TU_INKS);
-    int i = int(t);
-    return mix(gInk[i % TU_INKS], gInk[(i + 1) % TU_INKS], smoothstep(0.0, 1.0, t - float(i)));
+    // Fixed reads and weights, no computed index: that is much quicker to compile, and to draw.
+    float x = fract(t) * 12.0;
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x - k), 0.0), b = max(1.0 - abs(x - 4.0 - k), 0.0), c = max(1.0 - abs(x - 8.0 - k), 0.0);
+    // Past the last comes the first again.
+    a.x += max(x - 11.0, 0.0);
+    a = a * a * (3.0 - 2.0 * a); b = b * b * (3.0 - 2.0 * b); c = c * c * (3.0 - 2.0 * c);
+    return mat4x3(gInk[0], gInk[1], gInk[2], gInk[3]) * a + mat4x3(gInk[4], gInk[5], gInk[6], gInk[7]) * b + mat4x3(gInk[8], gInk[9], gInk[10], gInk[11]) * c;
 }
 
 /** A mast's one stone, and its three ties, for a corner every `h` turned by `th`, at radius r. */
@@ -90,24 +94,27 @@ void cutMast(int m, float th, float r, float h) {
     vec3 a[4];
     for (int k = 0; k < 4; k++) a[k] = vec3(r * cos(th * float(k)), r * sin(th * float(k)), h * float(k));
     mat3 inv = inverse(mat3(a[1] - a[0], a[2] - a[0], a[3] - a[0]));
-    gInv[m] = inv;
     mat3 t = transpose(inv);
-    gHigh[m] = 1.0 / vec3(length(t[0]), length(t[1]), length(t[2]));
-    gHigh0[m] = 1.0 / length(t[0] + t[1] + t[2]);
-    gA0[m] = a[0];
-    gStep[m] = vec2(cos(th), sin(th));
-    gRise[m] = h;
-    gTurnOf[m] = th;
+    vec4 high = 1.0 / vec4(length(t[0] + t[1] + t[2]), length(t[0]), length(t[1]), length(t[2]));
+    mat3 dir, us, vs;
+    vec3 len;
     for (int k = 0; k < 3; k++) {
         vec3 d = a[k + 1] - a[0];
         float l = length(d);
         d /= l;
         vec3 mid = 0.5 * (a[k + 1] + a[0]);
         vec3 u = normalize(vec3(mid.xy, 0.0) - d * dot(d, vec3(mid.xy, 0.0)) + vec3(1e-4, 0.0, 0.0));
-        gDir[3 * m + k] = d;
-        gU[3 * m + k] = u;
-        gV[3 * m + k] = cross(d, u);
-        gLen[3 * m + k] = l;
+        dir[k] = d;
+        us[k] = u;
+        vs[k] = cross(d, u);
+        len[k] = l;
+    }
+    if (m == 0) {
+        gInv0 = inv; gHigh0 = high; gA00 = a[0]; gStep0 = vec2(cos(th), sin(th)); gRise0 = h; gTurnOf0 = th;
+        gDir0 = dir; gU0 = us; gV0 = vs; gLen0 = len;
+    } else {
+        gInv1 = inv; gHigh1 = high; gA01 = a[0]; gStep1 = vec2(cos(th), sin(th)); gRise1 = h; gTurnOf1 = th;
+        gDir1 = dir; gU1 = us; gV1 = vs; gLen1 = len;
     }
 }
 
@@ -126,19 +133,23 @@ float tuMap(vec3 p) {
     gStone = 0.0;
     gTie = 0.0;
     for (int l = 0; l < 3; l++) {
-        int m = min(l, 1);
-        float h = gRise[m], th = gTurnOf[m];
+        bool great = l == 0;
+        float h = great ? gRise0 : gRise1, th = great ? gTurnOf0 : gTurnOf1;
+        vec3 corner = great ? gA00 : gA01, lens = great ? gLen0 : gLen1, girths = great ? gGirth : vec3(gFine);
+        vec2 step_ = great ? gStep0 : gStep1;
+        mat3 dirs = great ? gDir0 : gDir1;
         float n = floor(q.z / h) - 2.0;
         float a0 = phase + th * n;
         vec2 cs = vec2(cos(a0), sin(a0));
         vec3 c = vec3(q.x * cs.x + q.y * cs.y, q.y * cs.x - q.x * cs.y, q.z - n * h);
         float body = 1e3, tie = 1e3;
-        vec3 next = vec3(0.0);
+        vec3 next = vec3(0.0), near3 = vec3(0.0);
+        int nearE = 2;
         float which = 0.0, len = 1.0, wide = 1.0;
         vec4 bary = vec4(0.0);
         float stone = 0.0;
         for (int i = 0; i < 4; i++) {
-            vec3 v = c - gA0[m];
+            vec3 v = c - corner;
             if (l == 0) {
                 // A cut stone on every corner of the great mast.
                 vec3 k = abs(v);
@@ -147,27 +158,24 @@ float tuMap(vec3 p) {
                 if (d < best) { best = d; gStone = n + float(i); gBary = s4 / gKnot; }
             } else {
                 // The stone from this corner to the next three.
-                vec3 b = gInv[m] * v;
+                vec3 b = gInv1 * v;
                 vec4 w = vec4(1.0 - b.x - b.y - b.z, b);
-                vec4 d4 = -w * vec4(gHigh0[m], gHigh[m]);
+                vec4 d4 = -w * gHigh1;
                 float d = max(max(d4.x, d4.y), max(d4.z, d4.w));
                 if (d < body) { body = d; bary = w; stone = n + float(i); }
             }
             if (l < 2) {
-                // Only the ties that pass where we are.
-                for (int e = max(0, 2 - i); e < 3; e++) {
-                    int k = 3 * m + e;
-                    float g = l == 0 ? gGirth[e] : gFine;
-                    float s = dot(v, gDir[k]);
-                    float over = s - clamp(s, 0.0, gLen[k]);
-                    vec2 x = vec2(dot(v, gU[k]), dot(v, gV[k]));
-                    float d = sqrt(dot(x, x) + over * over) - 0.60 * g;
-                    if (d < tie) { tie = d; next = vec3(x, s); which = float(e) + 3.0 * mod(n + float(i) + 60.0, 30.0); len = gLen[k]; wide = g; }
-                }
+                // The ties of this corner, all three at once: how far along each, and how far off. Only those that pass where we are.
+                vec3 s = v * dirs, over = s - clamp(s, vec3(0.0), lens);
+                vec3 d3 = sqrt(max(dot(v, v) - s * s + over * over, 0.0)) - 0.60 * girths;
+                if (i < 2) d3.x = 1e3;
+                if (i < 1) d3.y = 1e3;
+                float d = min(d3.x, min(d3.y, d3.z));
+                if (d < tie) { tie = d; near3 = v; nearE = d == d3.x ? 0 : (d == d3.y ? 1 : 2); which = float(nearE) + 3.0 * mod(n + float(i) + 60.0, 30.0); }
             }
             if (l == 2 && i == 2) break;
             // On to the next corner.
-            c = vec3(c.x * gStep[m].x + c.y * gStep[m].y, c.y * gStep[m].x - c.x * gStep[m].y, c.z - h);
+            c = vec3(c.x * step_.x + c.y * step_.y, c.y * step_.x - c.x * step_.y, c.z - h);
         }
         if (l > 0) {
             float d = max((body + (l == 1 ? gGap - 0.02 * swell : 0.02)) * scale, cap);
@@ -177,6 +185,17 @@ float tuMap(vec3 p) {
         }
         if (l == 2) break;
         if (l == 0) gTie = which;
+        {
+            // The nearest tie once more, exactly.
+            mat3 us = great ? gU0 : gU1, vs = great ? gV0 : gV1;
+            vec3 pick = vec3(nearE == 0, nearE == 1, nearE == 2);
+            float s = dot(near3, dirs * pick);
+            len = dot(lens, pick);
+            wide = dot(girths, pick);
+            next = vec3(dot(near3, us * pick), dot(near3, vs * pick), s);
+            float over = s - clamp(s, 0.0, len);
+            tie = sqrt(dot(next.xy, next.xy) + over * over) - 0.60 * wide;
+        }
         // A tie is the axis of the next mast.
         float room = tie * scale;
         cap = max(cap, (abs(next.z - 0.5 * len) - 0.5 * len) * scale);
@@ -258,26 +277,26 @@ vec2 engrave(vec3 g, float w, float many, float wide) {
 
 /** The gates: across the way at every great corner stands a pane, turned on from the last as the mast is, open in its middle. */
 vec3 gates(vec3 col, vec3 ro, vec3 rd, float far, float on, float hat, float here) {
-    float n0 = floor(gAlong / gRise[0]);
+    float n0 = floor(gAlong / gRise0);
     for (int i = 7; i >= 0; i--) {
         float n = n0 + float(i);
-        float z = n * gRise[0] - gAlong;
+        float z = n * gRise0 - gAlong;
         float t = (z - ro.z) / max(rd.z, 0.05);
         if (t < 0.3 || t > far) continue;
         vec3 p = ro + rd * t;
         p.xy += sway(p.z);
-        float a = gPh0 + gTurnOf[0] * n;
-        vec2 q = vec2(p.x * cos(a) + p.y * sin(a), p.y * cos(a) - p.x * sin(a)) / (1.04 * length(gA0[0].xy));
+        float a = gPh0 + gTurnOf0 * n;
+        vec2 q = vec2(p.x * cos(a) + p.y * sin(a), p.y * cos(a) - p.x * sin(a)) / (1.04 * length(gA00.xy));
         vec3 f = (1.0 + 2.0 * vec3(q.x, dot(q, vec2(-0.5, 0.8660254)), dot(q, vec2(-0.5, -0.8660254)))) / 3.0;
         float lo = min(f.x, min(f.y, f.z));
         if (lo < 0.0) continue;
         float hi = max(f.x, max(f.y, f.z));
-        float w = gPx * t / gRise[0] * 0.6;
+        float w = gPx * t / gRise0 * 0.6;
         if (hi < 0.40 - 2.0 * w) continue;
         float ring = gRingOn * exp(-0.10 * (z - gRingAt) * (z - gRingAt));
         float id = mod(n + floor(gIdx0), 30.0);
         float note = sndChroma(mod(id * 7.0, 12.0));
-        float near_ = smoothstep(0.5, 3.0, t) * smoothstep(gRise[0] * 7.5, gRise[0] * 4.0, z) * on;
+        float near_ = smoothstep(0.5, 3.0, t) * smoothstep(gRise0 * 7.5, gRise0 * 4.0, z) * on;
         // The middle is open; the three corners are glass, cut and cut again.
         float open_ = 0.44 + 0.05 * ring;
         float pane = smoothstep(open_, open_ + 0.01 + w, hi);
@@ -326,7 +345,7 @@ void main() {
     way /= 3.4;
     float whole = floor(way);
     gIdx0 = way;
-    gAlong = (way - whole) * gRise[0];
+    gAlong = (way - whole) * gRise0;
     gPh0 = TU_TURN * mod(whole, 30.0) - (way - whole) * (turn0 - TU_TURN) + 0.15 * clock.y * (0.2 + 0.8 * k2);
     float truss = 2.0 * k4 - 1.0;
     float girth = 1.45 * (1.0 + 0.35 * uFrontLayer) * sqrt(wide / 9.0) * (1.0 + 0.1 * drop);

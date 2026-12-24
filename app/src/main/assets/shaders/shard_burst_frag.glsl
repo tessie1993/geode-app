@@ -42,20 +42,19 @@ out vec4 fragColor;
 #define BU_CELLS 32
 #define BU_DEEP 4
 
-vec3 gInk[BU_INKS + 1];
+vec3 gInk[BU_INKS];
 vec3 gDir[6];
 float gLen[6];
+mat3 gDirA, gDirB;       // the same six, three and three
 vec3 gN[BU_PAIRS];       // the faces' ways, one for each two directions
-vec3 gA[BU_PAIRS];       // how far each direction reaches along them
-vec3 gB[BU_PAIRS];
-vec3 gAt[BU_CELLS];
+vec4 gAt[BU_CELLS];      // where each block stands, and how far it reaches
 vec3 gWa[BU_CELLS];      // how long each block is along each direction
 vec3 gWb[BU_CELLS];
-float gBall[BU_CELLS];
 vec4 gSlab[BU_PAIRS];     // each pair of planes against the ray: how far to its middle, and through half of it
-vec3 gSa[BU_PAIRS];
+vec3 gSa[BU_PAIRS];       // and how far each direction reaches along it
 vec3 gSb[BU_PAIRS];
 float gZone[6];
+mat2 gTurns[2];
 float gTone, gWide, gFine, gTurnIn, gBend, gDark, gClear, gHats, gRing, gKick, gAwake;
 vec3 gTime;
 float gBars;
@@ -63,10 +62,13 @@ float gBars;
 mat2 turn(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 
 vec3 ink(float t) {
-    float x = fract(t) * float(BU_INKS);
-    int i = int(x);
-    x = fract(x);
-    return mix(gInk[i], gInk[i + 1], x);
+    // Fixed reads and weights, no computed index: that is much quicker to compile, and to draw.
+    float x = fract(t) * 12.0;
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x - k), 0.0), b = max(1.0 - abs(x - 4.0 - k), 0.0), c = max(1.0 - abs(x - 8.0 - k), 0.0);
+    // Past the last comes the first again.
+    a.x += max(x - 11.0, 0.0);
+    return mat4x3(gInk[0], gInk[1], gInk[2], gInk[3]) * a + mat4x3(gInk[4], gInk[5], gInk[6], gInk[7]) * b + mat4x3(gInk[8], gInk[9], gInk[10], gInk[11]) * c;
 }
 
 /** The two directions of face k. */
@@ -79,13 +81,10 @@ ivec2 pairOf(int k) {
 /** Six waves, one along each direction, added up: a pattern with five-fold stars in it that never repeats. */
 vec2 quasi(vec3 p) {
     p += gBend * sin(p.yzx * 1.7 + 0.15 * gTime.y);
-    float v = 0.0, w = 0.0;
-    for (int i = 0; i < 6; i++) {
-        float x = dot(gDir[i], p);
-        float when = (i < 2 ? gTime.x : (i < 4 ? gTime.y : gTime.z)) * (0.16 + 0.03 * float(i));
-        v += cos(5.2 * x + when);
-        w += cos(8.41 * x - 0.8 * when);
-    }
+    vec3 xa = p * gDirA, xb = p * gDirB;
+    vec3 wa = gTime.xxy * vec3(0.16, 0.19, 0.22), wb = gTime.yzz * vec3(0.25, 0.28, 0.31);
+    float v = dot(cos(5.2 * xa + wa) + cos(5.2 * xb + wb), vec3(1.0));
+    float w = dot(cos(8.41 * xa - 0.8 * wa) + cos(8.41 * xb - 0.8 * wb), vec3(1.0));
     return vec2(v, w) / 6.0;
 }
 
@@ -100,10 +99,38 @@ vec3 inlay(vec2 z) {
         float d = abs(m - 0.62) * size + 0.05 * (1.0 - on);
         if (d < line) { line = d; depth = float(i); }
         piece += on * (m > 0.62 ? 1.0 : 0.0) * exp2(-float(i) - 1.0);
-        z = turn(gTurnIn + 0.785398 * float(i & 1)) * (z - 0.42) * 1.95;
+        z = gTurns[i & 1] * (z - 0.42) * 1.95;
         size /= 1.95;
     }
     return vec3(line, piece, depth);
+}
+
+/** The three directions of block c. */
+ivec3 threeOf(int c) {
+    int i = c < 10 ? 0 : (c < 16 ? 1 : (c < 19 ? 2 : 3));
+    int n = c - (i == 0 ? 0 : (i == 1 ? 10 : (i == 2 ? 16 : 19)));
+    int m = 4 - i, j = i + 1;
+    if (n >= m) { n -= m; m--; j++; }
+    if (n >= m) { n -= m; m--; j++; }
+    if (n >= m) { n -= m; m--; j++; }
+    return ivec3(i, j, j + 1 + n);
+}
+
+/** How far a block reaches from its middle, from the lengths of its own three; and how much of it there is. */
+vec2 heapBall(vec3 own, float slim, float more) {
+    float least = smoothstep(0.02, 0.10, min(own.x, min(own.y, own.z)));
+    own = own * slim + more;
+    float sum = own.x + own.y + own.z + 3.0 * more;
+    return vec2(sqrt(0.7 * sum * sum + 0.3 * (dot(own, own) + 3.0 * more * more)) * least, least);
+}
+
+/** Where a block of the heap stands: v is what the roof over its own three directions and two of the heights give; along each
+ * of the other three, p, q and r, with their heights and lengths, it stands on one side or the other. */
+vec3 heap(vec3 way, vec3 lean, vec3 e, float he, float keen, mat3 other, vec3 hi, vec3 len) {
+    float det = dot(way, e);
+    vec3 u = (cross(lean, e) + he * way) / (abs(det) < 1.0e-3 ? 1.0e-3 : det);
+    vec3 s = clamp(keen * (u * other - hi), -1.0, 1.0);
+    return other * (s * len * (1.5 - 0.5 * s * s));
 }
 
 float ringAt(float r) { float x = r - gRing; return exp(-5.0 * x * x); }
@@ -132,7 +159,6 @@ void main() {
         vec3(0.06, 0.78, 0.32), vec3(0.00, 0.70, 0.62), vec3(0.00, 0.50, 0.90), vec3(0.04, 0.20, 0.92),
         vec3(0.22, 0.06, 0.86), vec3(0.50, 0.04, 0.84), vec3(0.82, 0.03, 0.66), vec3(0.98, 0.04, 0.42));
     for (int i = 0; i < BU_INKS; i++) gInk[i] = neonPal(jewel[i], float(i) / float(BU_INKS));
-    gInk[BU_INKS] = gInk[0];
     gTone = 0.02 + 0.66 * (k3 - 0.5) + 0.03 * gBars + 0.05 * sect + 0.06 * SND_CHORD_HUE + 0.30 * drop;
     gWide = 0.080 + 0.060 * uEscapeColor + 0.02 * drop;
     gBend = 0.10 + 0.5 * neonFlow() + 0.10 * mids;
@@ -143,6 +169,8 @@ void main() {
     gFine = (0.8 + 4.4 * k1 + uSpawn + uFractal) * mix(0.4, 1.0, detail);
     int through = int(clamp(3.0 * detail + 0.5, 2.0, float(BU_DEEP)));
     gTurnIn = 0.5 + 0.35 * sin(0.4 * gBars) + 0.06 * gTime.y;
+
+    gTurns = mat2[2](turn(gTurnIn), turn(gTurnIn + 0.785398));
 
     // The six directions: those of the icosahedron, or a wheel of six leaning round one axis.
     float wheel = clamp(drop + 0.6 * neonForm() + 0.10 * sin(0.5 * gBars) * (1.0 - drop), -0.1, 1.0);
@@ -175,14 +203,51 @@ void main() {
     vec3 La = vec3(gLen[0], gLen[1], gLen[2]), Lb = vec3(gLen[3], gLen[4], gLen[5]);
     float even = total * size / 6.0;
 
-    for (int k = 0; k < BU_PAIRS; k++) {
-        ivec2 ij = pairOf(k);
-        vec3 n = cross(gDir[ij.x], gDir[ij.y]);
-        n *= inversesqrt(max(dot(n, n), 1.0e-6));
-        gN[k] = n;
-        gA[k] = abs(vec3(dot(gDir[0], n), dot(gDir[1], n), dot(gDir[2], n)));
-        gB[k] = abs(vec3(dot(gDir[3], n), dot(gDir[4], n), dot(gDir[5], n)));
-    }
+    // Where we stand; on the drop, before the wheel, near its axis.
+    float yaw = 0.42 * gBars * (0.6 + 0.8 * k2) + 0.06 * gTime.y, lift = 0.5 * sin(0.61 * gBars + 0.8);
+    float narrow = clamp(uSceneView.x, 0.42, 1.0);
+    vec3 eyeAt = vec3(sin(yaw) * cos(lift), sin(lift), cos(yaw) * cos(lift));
+    eyeAt = normalize(mix(eyeAt, vec3(0.16 * sin(0.7 * gBars), 0.14 * cos(0.55 * gBars), 1.0), smoothstep(0.0, 1.0, drop)));
+    float dist = mix(2.35 + 0.30 * sin(1.13 * gBars + 1.0) + 0.05 * climb, 2.50 + 0.40 * sin(0.8 * gBars), drop) * exp2(-0.9 * neonKnob(5)) * mix(1.45, 1.0, smoothstep(0.42, 1.0, narrow)) * (1.0 - 0.2 * uCamDolly);
+    vec3 ro = eyeAt * dist;
+    vec3 fw = -eyeAt;
+    float roll = 0.30 * sin(0.43 * gBars);
+    vec3 rt = normalize(cross(fw, vec3(sin(roll), cos(roll), 0.0)));
+    mat3 eye = mat3(rt, cross(rt, fw), fw);
+    vec3 rd = normalize(eye * (uCamBasis * vec3(uv, uCamFocal)));
+    float px = 2.0 / (uResolution.y * uCamFocal);
+
+    // The faces of all blocks, and each pair of planes against the ray.
+    float hall = 1.02 + 0.10 * drop, tHall = 1.0e3;
+    int kHall = 0;
+    mat3 dirA = mat3(gDir[0], gDir[1], gDir[2]), dirB = mat3(gDir[3], gDir[4], gDir[5]);
+    gDirA = dirA; gDirB = dirB;
+    // Written out one by one: a place in an array that is worked out on the way is dear to read.
+#define PAIR(K, I, J) { \
+        vec3 n = cross(gDir[I], gDir[J]); \
+        n *= inversesqrt(max(dot(n, n), 1.0e-6)); \
+        float d = dot(n, rd), inv = 1.0 / (abs(d) < 1.0e-5 ? 1.0e-5 : d); \
+        vec4 slab = vec4(n, -dot(n, ro)) * inv; \
+        vec3 sa = abs(n * dirA * inv), sb = abs(n * dirB * inv); \
+        gN[K] = n; gSlab[K] = slab; gSa[K] = sa; gSb[K] = sb; \
+        float t = hall * (dot(sa, vec3(1.0)) + dot(sb, vec3(1.0))) + slab.w; \
+        if (t < tHall) { tHall = t; kHall = K; } }
+    // The hall is the same crystal, all six directions at their full length, from within.
+    PAIR(0, 0, 1)
+    PAIR(1, 0, 2)
+    PAIR(2, 0, 3)
+    PAIR(3, 0, 4)
+    PAIR(4, 0, 5)
+    PAIR(5, 1, 2)
+    PAIR(6, 1, 3)
+    PAIR(7, 1, 4)
+    PAIR(8, 1, 5)
+    PAIR(9, 2, 3)
+    PAIR(10, 2, 4)
+    PAIR(11, 2, 5)
+    PAIR(12, 3, 4)
+    PAIR(13, 3, 5)
+    PAIR(14, 4, 5)
 
     // The heap: a block for each three directions. Where it stands follows from a height given to each direction, as a roof
     // over the heap would lie; as the heights drift, blocks change places.
@@ -191,99 +256,108 @@ void main() {
     // On the wheel the heights go up and down by turns, which packs the heap as a flower of three times two.
     float high_[6];
     for (int l = 0; l < 6; l++) high_[l] = mix(cos(drift + 2.4 * float(l)), (l & 1) == 0 ? 0.8 : -0.8, drop) + 0.30 * drop * sin(1.3 * drift + 1.9 * float(l));
-    vec3 hiA = vec3(high_[0], high_[1], high_[2]), hiB = vec3(high_[3], high_[4], high_[5]);
-    mat3 dirA = mat3(gDir[0], gDir[1], gDir[2]), dirB = mat3(gDir[3], gDir[4], gDir[5]);
-    int c = 0;
-    for (int i = 0; i < 4; i++) for (int j = i + 1; j < 5; j++) for (int k = j + 1; k < 6; k++) {
-        vec3 a = gDir[i], b = gDir[j], e = gDir[k];
-        vec3 hi = vec3(high_[i], high_[j], high_[k]);
-        float det = dot(a, cross(b, e));
-        vec3 u = (hi.x * cross(b, e) + hi.y * cross(e, a) + hi.z * cross(a, b)) / (abs(det) < 1.0e-3 ? 1.0e-3 : det);
-        vec3 wa = vec3(i == 0 ? 1.0 : 0.0, i == 1 || j == 1 ? 1.0 : 0.0, i == 2 || j == 2 || k == 2 ? 1.0 : 0.0);
-        vec3 wb = vec3(i == 3 || j == 3 || k == 3 ? 1.0 : 0.0, j == 4 || k == 4 ? 1.0 : 0.0, k == 5 ? 1.0 : 0.0);
-        // Along its own three it is as long as they are; along each of the others it stands on one side or the other.
-        vec3 sa = clamp((2.6 + 2.0 * drop) * (u * dirA - hiA), -1.0, 1.0), sb = clamp((2.6 + 2.0 * drop) * (u * dirB - hiB), -1.0, 1.0);
-        vec3 at = dirA * (La * (1.0 - wa) * sa * (1.5 - 0.5 * sa * sa)) + dirB * (Lb * (1.0 - wb) * sb * (1.5 - 0.5 * sb * sb));
-        float r = length(at);
-        float hit = gKick * exp(-1.3 * r);
-        float least = min(gLen[i], min(gLen[j], gLen[k]));
-        // Set free, each block has all six directions, as the whole has.
-        gWa[c] = (wa * La * (1.0 - 0.62 * cut) + 0.26 * cut * even) * smoothstep(0.02, 0.10, least);
-        gWb[c] = (wb * Lb * (1.0 - 0.62 * cut) + 0.26 * cut * even) * smoothstep(0.02, 0.10, least);
-        gAt[c] = at * (1.0 + apart + (0.06 + 0.44 * k0) * hit);
-        // On the drop they leave the axis free: those that stand on it go to the far end, behind the light.
-        float on = exp(-10.0 * dot(at.xy, at.xy)) * drop;
-        gAt[c].z = mix(gAt[c].z, -0.9 - abs(gAt[c].z), on);
-        gAt[c].xy += drop * 0.30 * at.xy / (0.15 + length(at.xy));
-        c++;
-    }
-    // Twelve small ones out along the directions, that go out and in, each the whole crystal in little.
-    float little = 0.17 + 0.05 * sin(0.7 * gBars) + 0.11 * drop;
-    for (int i = 0; i < 12; i++) {
-        int l = i % 6;
-        float side = i < 6 ? 1.0 : -1.0;
-        float out_ = 1.62 + 0.20 * sin(0.8 * gBars + 1.1 * float(l)) + 0.10 * climb + 0.9 * drop + 0.12 * gKick;
-        gAt[c] = gDir[l] * side * out_ * (1.0 + 0.3 * uFrontLayer);
-        gWa[c] = La * little;
-        gWb[c] = Lb * little;
-        c++;
-    }
-    // Where we stand; on the drop, before the wheel, near its axis.
-    float yaw = 0.42 * gBars * (0.6 + 0.8 * k2) + 0.06 * gTime.y, lift = 0.5 * sin(0.61 * gBars + 0.8);
-    float narrow = clamp(uSceneView.x, 0.42, 1.0);
-    vec3 eyeAt = vec3(sin(yaw) * cos(lift), sin(lift), cos(yaw) * cos(lift));
-    eyeAt = normalize(mix(eyeAt, vec3(0.16 * sin(0.7 * gBars), 0.14 * cos(0.55 * gBars), 1.0), smoothstep(0.0, 1.0, drop)));
-    float dist = mix(2.35 + 0.30 * sin(1.13 * gBars + 1.0) + 0.05 * climb, 2.50 + 0.40 * sin(0.8 * gBars), drop) * exp2(-0.9 * neonKnob(5)) * mix(1.45, 1.0, smoothstep(0.42, 1.0, narrow)) * (1.0 - 0.2 * uCamDolly);
-    vec3 ro = eyeAt * dist;
-    for (int i = 0; i < BU_CELLS; i++) {
-        // A block that comes up to us draws in and lets us by.
-        float ball = dot(gWa[i], vec3(1.0)) + dot(gWb[i], vec3(1.0));
-        ball = sqrt(0.7 * ball * ball + 0.3 * (dot(gWa[i], gWa[i]) + dot(gWb[i], gWb[i])));
-        float by = smoothstep(0.55 * ball + 0.10, 1.25 * ball + 0.35, length(gAt[i] - ro));
-        gWa[i] *= by;
-        gWb[i] *= by;
-        gBall[i] = ball * by;
-    }
-    vec3 fw = -eyeAt;
-    float roll = 0.30 * sin(0.43 * gBars);
-    vec3 rt = normalize(cross(fw, vec3(sin(roll), cos(roll), 0.0)));
-    mat3 eye = mat3(rt, cross(rt, fw), fw);
-    vec3 rd = normalize(eye * (uCamBasis * vec3(uv, uCamFocal)));
-    float px = 2.0 / (uResolution.y * uCamFocal);
-
-    float hall = 1.02 + 0.10 * drop, tHall = 1.0e3;
-    int kHall = 0;
-    for (int k = 0; k < BU_PAIRS; k++) {
-        float d = dot(gN[k], rd), inv = 1.0 / (abs(d) < 1.0e-5 ? 1.0e-5 : d);
-        gSlab[k] = vec4(gN[k], -dot(gN[k], ro)) * inv;
-        gSa[k] = gA[k] * abs(inv);
-        gSb[k] = gB[k] * abs(inv);
-        // The hall: the same crystal, all six directions at their full length, from within.
-        float t = hall * (dot(gSa[k], vec3(1.0)) + dot(gSb[k], vec3(1.0))) + gSlab[k].w;
-        if (t < tHall) { tHall = t; kHall = k; }
-    }
-
     // Every block the ray goes through, the nearest four in order: in, out, which block, faces in and out.
     vec4 hitT[BU_DEEP];
     for (int i = 0; i < BU_DEEP; i++) hitT[i] = vec4(1.0e3);
     float mid = -dot(ro, rd);
-    for (int i = 0; i < BU_CELLS; i++) {
-        vec3 o = ro - gAt[i];
-        float b = dot(o, rd), r = gBall[i];
-        if (r < 0.01 || dot(o, o) - b * b > r * r || b > r) continue;
-        float near = 0.02, far = 1.0e3;
-        vec3 at = gAt[i], wa = gWa[i], wb = gWb[i];
-        int kn = 0, kf = 0;
-        for (int k = 0; k < BU_PAIRS; k++) {
-            vec4 slab = gSlab[k];
-            float m = dot(slab.xyz, at) + slab.w, w = dot(gSa[k], wa) + dot(gSb[k], wb);
-            if (m - w > near) { near = m - w; kn = k; }
-            if (m + w < far) { far = m + w; kf = k; }
-            if (near >= far) break;
+    float slim = 1.0 - 0.62 * cut, more = 0.26 * cut * even, keen = 2.6 + 2.0 * drop;
+    // Twelve small ones out along the directions, that go out and in, each the whole crystal in little.
+    float little = 0.17 + 0.05 * sin(0.7 * gBars) + 0.11 * drop;
+    float ballOf = sqrt(0.7 * total * total * size * size + 0.3 * (dot(La, La) + dot(Lb, Lb))) * little;
+    vec3 way2, lean2;
+#define BLOCK(C, I, J, K, P, Q, R) gAt[C] = vec4(heap(way2, lean2, gDir[K], high_[K], keen, mat3(gDir[P], gDir[Q], gDir[R]), vec3(high_[P], high_[Q], high_[R]), vec3(gLen[P], gLen[Q], gLen[R])), heapBall(vec3(gLen[I], gLen[J], gLen[K]), slim, more).x);
+#define LITTLE(C, D, L) { \
+        float out_ = 1.62 + 0.20 * sin(0.8 * gBars + 1.1 * float(L)) + 0.10 * climb + 0.9 * drop + 0.12 * gKick; \
+        vec3 at = gDir[L] * out_ * (1.0 + 0.3 * uFrontLayer); \
+        gAt[C] = vec4(at, ballOf); gAt[D] = vec4(-at, ballOf); }
+    way2 = cross(gDir[0], gDir[1]); lean2 = high_[0] * gDir[1] - high_[1] * gDir[0];
+    BLOCK(0, 0, 1, 2, 3, 4, 5)
+    BLOCK(1, 0, 1, 3, 2, 4, 5)
+    BLOCK(2, 0, 1, 4, 2, 3, 5)
+    BLOCK(3, 0, 1, 5, 2, 3, 4)
+    way2 = cross(gDir[0], gDir[2]); lean2 = high_[0] * gDir[2] - high_[2] * gDir[0];
+    BLOCK(4, 0, 2, 3, 1, 4, 5)
+    BLOCK(5, 0, 2, 4, 1, 3, 5)
+    BLOCK(6, 0, 2, 5, 1, 3, 4)
+    way2 = cross(gDir[0], gDir[3]); lean2 = high_[0] * gDir[3] - high_[3] * gDir[0];
+    BLOCK(7, 0, 3, 4, 1, 2, 5)
+    BLOCK(8, 0, 3, 5, 1, 2, 4)
+    way2 = cross(gDir[0], gDir[4]); lean2 = high_[0] * gDir[4] - high_[4] * gDir[0];
+    BLOCK(9, 0, 4, 5, 1, 2, 3)
+    way2 = cross(gDir[1], gDir[2]); lean2 = high_[1] * gDir[2] - high_[2] * gDir[1];
+    BLOCK(10, 1, 2, 3, 0, 4, 5)
+    BLOCK(11, 1, 2, 4, 0, 3, 5)
+    BLOCK(12, 1, 2, 5, 0, 3, 4)
+    way2 = cross(gDir[1], gDir[3]); lean2 = high_[1] * gDir[3] - high_[3] * gDir[1];
+    BLOCK(13, 1, 3, 4, 0, 2, 5)
+    BLOCK(14, 1, 3, 5, 0, 2, 4)
+    way2 = cross(gDir[1], gDir[4]); lean2 = high_[1] * gDir[4] - high_[4] * gDir[1];
+    BLOCK(15, 1, 4, 5, 0, 2, 3)
+    way2 = cross(gDir[2], gDir[3]); lean2 = high_[2] * gDir[3] - high_[3] * gDir[2];
+    BLOCK(16, 2, 3, 4, 0, 1, 5)
+    BLOCK(17, 2, 3, 5, 0, 1, 4)
+    way2 = cross(gDir[2], gDir[4]); lean2 = high_[2] * gDir[4] - high_[4] * gDir[2];
+    BLOCK(18, 2, 4, 5, 0, 1, 3)
+    way2 = cross(gDir[3], gDir[4]); lean2 = high_[3] * gDir[4] - high_[4] * gDir[3];
+    BLOCK(19, 3, 4, 5, 0, 1, 2)
+    LITTLE(20, 26, 0)
+    LITTLE(21, 27, 1)
+    LITTLE(22, 28, 2)
+    LITTLE(23, 29, 3)
+    LITTLE(24, 30, 4)
+    LITTLE(25, 31, 5)
+    for (int c = 0; c < BU_CELLS; c++) {
+        vec4 stand = gAt[c];
+        vec3 at = stand.xyz;
+        float ball = stand.w;
+        if (c < 20) {
+            float r2 = dot(at.xy, at.xy);
+            vec2 out_ = at.xy;
+            at *= 1.0 + apart + (gKick > 0.0 ? (0.06 + 0.44 * k0) * gKick * exp(-1.3 * sqrt(r2 + at.z * at.z)) : 0.0);
+            if (drop > 0.0) {
+                // On the drop they leave the axis free: those that stand on it go to the far end, behind the light.
+                at.z = mix(at.z, -0.9 - abs(at.z), exp(-10.0 * r2) * drop);
+                at.xy += drop * 0.30 * out_ / (0.15 + sqrt(r2));
+            }
         }
+        // Most blocks lie off the ray.
+        vec3 o = ro - at;
+        float b = dot(o, rd), oo = dot(o, o), off = oo - b * b;
+        if (ball < 0.01 || off > ball * ball || b > ball) continue;
+        if (-b - ball > hitT[through - 1].x) continue;
+        ivec3 ijk = c < 20 ? threeOf(c) : ivec3(0);
+        int i = ijk.x, j = ijk.y, k = ijk.z;
+        float least = c < 20 ? heapBall(vec3(gLen[i], gLen[j], gLen[k]), slim, more).y : 1.0;
+        // A block that comes up to us draws in and lets us by.
+        float by = smoothstep(0.55 * ball + 0.10, 1.25 * ball + 0.35, sqrt(oo));
+        ball *= by;
+        if (ball < 0.01 || off > ball * ball || b > ball) continue;
+        vec3 wa = La * little * by, wb = Lb * little * by;
+        if (c < 20) {
+            // Set free, each block has all six directions, as the whole has.
+            wa = vec3(i == 0 ? 1.0 : 0.0, i == 1 || j == 1 ? 1.0 : 0.0, i == 2 || j == 2 || k == 2 ? 1.0 : 0.0);
+            wb = vec3(i == 3 || j == 3 || k == 3 ? 1.0 : 0.0, j == 4 || k == 4 ? 1.0 : 0.0, k == 5 ? 1.0 : 0.0);
+            wa = (wa * La * slim + more) * least * by;
+            wb = (wb * Lb * slim + more) * least * by;
+        }
+        float near = 0.02, far = 1.0e3;
+        int kn = 0, kf = 0;
+#define SLAB(P) { \
+            float m = dot(gSlab[P].xyz, at) + gSlab[P].w, w = dot(gSa[P], wa) + dot(gSb[P], wb); \
+            if (m - w > near) { near = m - w; kn = P; } \
+            if (m + w < far) { far = m + w; kf = P; } }
+        SLAB(0) SLAB(1) SLAB(2) SLAB(3) SLAB(4)
         if (near >= far) continue;
-        vec4 me = vec4(near, far, float(i), float(kn) + 0.01 * float(kf));
-        for (int j = 0; j < BU_DEEP; j++) if (me.x < hitT[j].x) { vec4 was = hitT[j]; hitT[j] = me; me = was; }
+        SLAB(5) SLAB(6) SLAB(7) SLAB(8) SLAB(9)
+        if (near >= far) continue;
+        SLAB(10) SLAB(11) SLAB(12) SLAB(13) SLAB(14)
+        if (near >= far) continue;
+        gAt[c].xyz = at; gWa[c] = wa; gWb[c] = wb;
+        vec4 me = vec4(near, far, float(c), float(kn) + 0.01 * float(kf));
+        if (me.x < hitT[0].x) { vec4 was = hitT[0]; hitT[0] = me; me = was; }
+        if (me.x < hitT[1].x) { vec4 was = hitT[1]; hitT[1] = me; me = was; }
+        if (me.x < hitT[2].x) { vec4 was = hitT[2]; hitT[2] = me; me = was; }
+        if (me.x < hitT[3].x) hitT[3] = me;
     }
 
     vec3 col = vec3(0.0), thr = vec3(1.0);
@@ -305,16 +379,14 @@ void main() {
         float t = wall ? tHall : (back ? h.y : h.x);
         int k = wall ? kHall : (back ? int(fract(h.w) * 100.0 + 0.5) : int(h.w));
         vec3 Wa = wall ? vec3(hall) : gWa[id], Wb = wall ? vec3(hall) : gWb[id];
-        vec3 at = wall ? vec3(0.0) : gAt[id];
+        vec3 at = wall ? vec3(0.0) : gAt[id].xyz;
         vec3 p = ro + rd * t, q = p - at;
         vec3 n = gN[k] * (dot(gN[k], q) < 0.0 ? -1.0 : 1.0);
         ivec2 ij = pairOf(k);
         // The place in the rhomb: how far along either of its two directions.
-        vec3 mid_ = vec3(0.0);
-        for (int l = 0; l < 6; l++) {
-            if (l == ij.x || l == ij.y) continue;
-            mid_ += gDir[l] * (l < 3 ? Wa[l] : Wb[l - 3]) * (dot(gDir[l], n) < 0.0 ? -1.0 : 1.0);
-        }
+        vec3 offA = Wa * (1.0 - vec3(ij.x == 0, ij.x == 1 || ij.y == 1, ij.x == 2 || ij.y == 2));
+        vec3 offB = Wb * (1.0 - vec3(ij.x == 3 || ij.y == 3, ij.x == 4 || ij.y == 4, ij.y == 5));
+        vec3 mid_ = dirA * (offA * (step(vec3(0.0), n * dirA) * 2.0 - 1.0)) + dirB * (offB * (step(vec3(0.0), n * dirB) * 2.0 - 1.0));
         vec3 g1 = gDir[ij.x], g2 = gDir[ij.y];
         float l1 = ij.x < 3 ? Wa[ij.x] : Wb[ij.x - 3], l2 = ij.y < 3 ? Wa[ij.y] : Wb[ij.y - 3];
         vec3 z = q - mid_;

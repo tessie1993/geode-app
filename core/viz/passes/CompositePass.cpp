@@ -1,6 +1,7 @@
 #include "viz/passes/CompositePass.hpp"
 
 #include <algorithm>
+#include <utility>
 
 #include "util/Log.hpp"
 #include "viz/gl/BlueNoise.hpp"
@@ -27,7 +28,7 @@ void CompositePass::forget() {
     transitions_.forget();
     noiseTex_.forget();
     zeroTex_.forget();
-    underlayTex_.forget();
+    underlay_.forget();
     underlayBlendMode_ = 0;
     underlayAmount_ = 0.0f;
 }
@@ -43,32 +44,26 @@ void CompositePass::releaseStaleTextures() {
     // Renderer::onSurfaceCreated), so it is safe (and required, to avoid
     // leaking the old context's texture name) to drop it here rather than
     // carry it across a surface loss.
-    underlayTex_.release();
+    underlay_.release();
     underlayBlendMode_ = 0;
     underlayAmount_ = 0.0f;
 }
 
-void CompositePass::uploadUnderlay(const std::vector<uint8_t>& rgba, int width, int height, int blend, float amount) {
-    if (width <= 0 || height <= 0 || rgba.size() < static_cast<size_t>(width) * static_cast<size_t>(height) * 4) {
-        GEODE_LOGW(kTag, "uploadUnderlay: invalid %dx%d for %zu bytes", width, height, rgba.size());
-        clearUnderlay();
-        return;
-    }
-    if (!underlayTex_.ok() || underlayTex_.width() != width || underlayTex_.height() != height) {
-        underlayTex_.createImage(GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, width, height, GL_LINEAR, GL_CLAMP_TO_EDGE);
-    }
-    underlayTex_.upload(GL_RGBA, GL_UNSIGNED_BYTE, rgba.data(), width, height);
-    setUnderlayMix(blend, amount);
+void CompositePass::setUnderlay(UnderlayLayer::Pixels rgba, int width, int height) {
+    const size_t bytes = rgba ? rgba->size() : 0;
+    if (underlay_.set(std::move(rgba), width, height)) return;
+    GEODE_LOGW(kTag, "setUnderlay: invalid %dx%d for %zu bytes", width, height, bytes);
+    clearUnderlay();
 }
 
 void CompositePass::setUnderlayMix(int blend, float amount) {
-    if (!underlayTex_.ok()) return;
+    if (!underlay_.ok()) return;
     underlayBlendMode_ = std::clamp(blend, 0, 2);
     underlayAmount_ = std::clamp(amount, 0.0f, 1.0f);
 }
 
 void CompositePass::clearUnderlay() {
-    underlayTex_.release();
+    underlay_.release();
     underlayBlendMode_ = 0;
     underlayAmount_ = 0.0f;
 }

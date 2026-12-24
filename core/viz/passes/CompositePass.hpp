@@ -9,16 +9,16 @@
 #include "viz/passes/Births.hpp"
 #include "viz/passes/CompositeDescriptor.hpp"
 #include "viz/params/Params.hpp"
-#include "viz/gl/Texture.hpp"
 #include "viz/passes/Transition.hpp"
+#include "viz/passes/UnderlayLayer.hpp"
 
 namespace geode::viz {
 
 // The frame's one opaque fullscreen pass over composite_frag.glsl.
 //
 // W00: underlay texture pass. A full-frame RGBA8 layer latched from any thread (Renderer::
-// setUnderlayRgba) and uploaded here on the GL thread at the start of the next frame
-// (Renderer::applyUnderlayUpload), as the RGBA8 bytes Renderer::setUnderlayRgba converted Android's
+// setUnderlayRgba) and uploaded here on the GL thread, a slice at the start of each frame
+// (Renderer::applyUnderlayUpload, UnderlayLayer), as the RGBA8 bytes Renderer::setUnderlayRgba converted Android's
 // ARGB ints to once, when the image was set (#999). The underlay sits UNDER/INTO the scene: draw() blends it into
 // the finished composite colour (screen/multiply/add, by uUnderlayAmount) inside
 // composite_frag.glsl, right before the dither - so it reads identically on the live view and the
@@ -80,14 +80,16 @@ public:
     TransitionCatalog& catalog() { return transitions_.catalog(); }
     void draw(const Inputs& inputs);
 
-    // W00: underlay upload, called on the GL thread only (Renderer::applyUnderlayUpload). `rgba` is
-    // width * height RGBA8 pixels, uploaded straight from the renderer's retained buffer, no copy.
-    // width/height <= 0 or a short buffer is treated as a clear.
-    void uploadUnderlay(const std::vector<uint8_t>& rgba, int width, int height, int blend, float amount);
+    // W00: the underlay, on the GL thread only (Renderer::applyUnderlayUpload). `rgba` is width * height RGBA8 pixels,
+    // the renderer's retained buffer, shared and uploaded with no copy. A size that is not positive or a short buffer
+    // clears. stepUnderlay() uploads it, a slice a frame (UnderlayLayer), and says when it came up.
+    void setUnderlay(UnderlayLayer::Pixels rgba, int width, int height);
+    bool stepUnderlay(bool whole) { return underlay_.step(whole); }
+    bool underlayLoading() const { return underlay_.loading(); }
     // GL thread only: how the uploaded underlay blends, the texture left as it is; nothing without one.
     void setUnderlayMix(int blend, float amount);
     void clearUnderlay();
-    GLuint underlayTexOrZero() const { return underlayTex_.ok() ? underlayTex_.id() : zeroTex_.get(); }
+    GLuint underlayTexOrZero() const { return underlay_.ok() ? underlay_.texture() : zeroTex_.get(); }
     int underlayBlendMode() const { return underlayBlendMode_; }
     float underlayAmount() const { return underlayAmount_; }
 
@@ -103,7 +105,7 @@ private:
     GlTexture noiseTex_;
     GlTexture zeroTex_;
     // W00 state, see the class comment above.
-    Texture underlayTex_;
+    UnderlayLayer underlay_;
     int underlayBlendMode_ = 0;
     float underlayAmount_ = 0.0f;
 };

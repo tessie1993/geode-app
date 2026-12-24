@@ -23,6 +23,8 @@ public:
     void upload(GLenum format, GLenum type, const void* pixels, int width, int height, int x = 0, int y = 0) const;
     void release();
     void forget();
+    // Trades the textures; nothing is copied or deleted.
+    void swap(Texture& other) noexcept;
 
 private:
     void allocate(int width, int height, GLint filter, GLint wrap);

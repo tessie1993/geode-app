@@ -66,7 +66,6 @@ public:
     void setField(const Field* field) { field_ = field; }
 
 private:
-    static constexpr float kTimeWrapSeconds = 7100.0f;
     static constexpr float kTwoPi = 6.2831853f;
 
     void compilePendingIfAny();

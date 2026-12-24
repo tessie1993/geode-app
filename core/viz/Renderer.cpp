@@ -294,8 +294,9 @@ void Renderer::setUnderlayRgba(const uint32_t* pixels, int width, int height, in
         rgba = std::move(bytes);
     }
     std::lock_guard<std::mutex> lock(stateLock_);
-    // The old buffer is freed here unless an upload still holds it, in which case that upload frees it.
-    underlayRgba_ = std::move(rgba);
+    // Traded, so the old buffer goes with `rgba` after the lock: a frame waiting for the lock never waits for megabytes
+    // to be freed.
+    underlayRgba_.swap(rgba);
     if (!underlayRgba_) {
         underlayWidth_ = 0;
         underlayHeight_ = 0;
@@ -320,8 +321,8 @@ void Renderer::setUnderlayMix(int blend, float amount) {
 
 // GL thread, called once per frame from beginFrame(). Shares (not swaps, unlike
 // applyPendingFluidInjection: the buffer is retained state that must survive a surface recreation,
-// not a one-shot request) the latched bytes out from under stateLock_, then does the
-// glTexImage2D/glTexSubImage2D upload unlocked. The buffer is immutable, so sharing it is safe.
+// not a one-shot request) the latched bytes out from under stateLock_, then uploads them unlocked, a
+// slice a live frame (UnderlayLayer). The buffer is immutable, so sharing it is safe.
 void Renderer::applyUnderlayUpload() {
     bool underlayDirty = false;
     bool mixDirty = false;
@@ -344,17 +345,21 @@ void Renderer::applyUnderlayUpload() {
             underlayHeight = underlayHeight_;
         }
     }
-    // The params do not carry the background, so a held picture has to be told to draw it.
-    if (underlayDirty || mixDirty) redrawFrames_ = std::max(redrawFrames_, 2);
     if (underlayDirty) {
         if (underlayRgba && underlayWidth > 0 && underlayHeight > 0) {
-            compositePass_.uploadUnderlay(*underlayRgba, underlayWidth, underlayHeight, underlayBlend, underlayAmount);
+            compositePass_.setUnderlay(std::move(underlayRgba), underlayWidth, underlayHeight);
         } else {
             compositePass_.clearUnderlay();
         }
-    } else if (mixDirty) {
-        compositePass_.setUnderlayMix(underlayBlend, underlayAmount);
     }
+    // An export has the picture on its first frame, and so has a new surface: the picture was up before the old one went.
+    const bool whole = underlayWhole_ || blockingBuilds_.load(std::memory_order_relaxed);
+    underlayWhole_ = false;
+    const bool cameUp = compositePass_.stepUnderlay(whole);
+    // The blend and amount come with their picture; until then the one on screen keeps its own.
+    if (cameUp || mixDirty) compositePass_.setUnderlayMix(underlayBlend, underlayAmount);
+    // The params do not carry the background, so a held picture has to be told to draw it, and to go on loading it.
+    if (underlayDirty || mixDirty || cameUp || compositePass_.underlayLoading()) redrawFrames_ = std::max(redrawFrames_, 2);
 }
 
 void Renderer::setModMatrix(const modmatrix::Document& matrix) {
@@ -498,6 +503,7 @@ void Renderer::onSurfaceCreated() {
         // GL texture, so re-arm from the retained pixel buffer to reupload it once
         // compositePass_.create() (below) has run on the new context.
         if (underlayRgba_) underlayDirty_ = true;
+        underlayWhole_ = true;
     }
 
     std::string error;

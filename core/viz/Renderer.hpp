@@ -599,6 +599,7 @@ private:
     float underlayAmount_ = 0.0f;
     bool underlayDirty_ = false;
     bool underlayMixDirty_ = false;  // the blend or amount alone changed (setUnderlayMix)
+    bool underlayWhole_ = false;     // GL thread: a new surface's first frame uploads the picture whole
     // setStyleSchedule's latest schedule, moved into styleSchedule_ by the GL thread (stateLock_).
     std::optional<StyleSchedule> styleScheduleRequest_;
     StyleSchedule styleSchedule_;

@@ -326,7 +326,7 @@ transition_programs_test | fakegl | core/tests/transition_programs_test.cpp core
     core/viz/director/StyleEnergy.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp |
 # Morph World's part variants over a faked GL (ShaderScene::specializeWorld): a live frame never waits for a variant's
 # link, the every-part program draws until it is whole, an export builds on the frame, a failed variant is asked once,
-# every name is deleted; the same for a user's edit of the style's shader (compilePendingIfAny); and the
+# only the opening world's variant is cached, every name is deleted; the same for a user's edit of the style's shader (compilePendingIfAny); and the
 # silk's drift clock late in a session (SilkScene::stepDrift).
 long_session_test | fakegl | core/tests/long_session_test.cpp core/viz/styles/shader/ShaderScene.cpp \
     core/viz/gl/Program.cpp core/viz/gl/ProgramStager.cpp core/util/Sha256.cpp core/viz/styles/shader/MorphDriver.cpp \

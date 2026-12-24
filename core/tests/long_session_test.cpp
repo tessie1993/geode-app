@@ -1,11 +1,11 @@
 // Host-side checks for Morph World's part variants (core/viz/styles/shader/ShaderScene.cpp, specializeWorld) over a
 // faked GL (core/tests/fakegl): a live scene never waits for a variant's link in draw() while the driver compiles
 // in the background, the every-part stock program draws until the variant is whole, an export and a driver without
-// parallel compile still draw the variant on the frame that asked, a variant that fails is asked for once, and
-// every program and shader is deleted. The same for a user's edit of the style's shader (compilePendingIfAny): the
-// program on screen draws until the edit is whole, and stays when it is broken. Then the silk's drift clock
-// (SilkScene::stepDrift) late in a session, and the wave engine (LfoEngine) given a step, a rate or a period that is
-// not a number.
+// parallel compile still draw the variant on the frame that asked, a variant that fails is asked for once, only the
+// opening world's variant goes to the binary cache, and every program and shader is deleted. The same for a user's
+// edit of the style's shader (compilePendingIfAny): the program on screen draws until the edit is whole, and stays
+// when it is broken. Then the silk's drift clock (SilkScene::stepDrift) late in a session, and the wave engine
+// (LfoEngine) given a step, a rate or a period that is not a number.
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -30,8 +30,13 @@ using namespace geode::viz;
 extern "C" int __android_log_print(int, const char*, const char*, ...) { return 0; }
 
 void geode::viz::prober::drainErrors() {}
-std::optional<geode::viz::ProgramKey> geode::viz::ProgramBinaryCache::keyFor(const std::string&, const std::string&) {
-    std::abort();
+// The binary cache is a seam that holds nothing and notes the fragments it was asked for.
+std::set<std::string> cachedFragments;
+geode::viz::ProgramBinaryCache::ProgramBinaryCache() = default;
+geode::viz::ProgramBinaryCache::~ProgramBinaryCache() = default;
+std::optional<geode::viz::ProgramKey> geode::viz::ProgramBinaryCache::keyFor(const std::string&, const std::string& fragmentSrc) {
+    cachedFragments.insert(fragmentSrc);
+    return std::nullopt;
 }
 GLuint geode::viz::ProgramBinaryCache::load(const ProgramKey&) { std::abort(); }
 void geode::viz::ProgramBinaryCache::markRetrievable(GLuint) { std::abort(); }
@@ -213,13 +218,13 @@ struct Stage {
     std::string shaderError;
     std::unique_ptr<ShaderScene> scene;
 
-    explicit Stage(bool parallel, bool export_ = false) : offscreen(export_) {
+    explicit Stage(bool parallel, bool export_ = false, ProgramBinaryCache* cache = nullptr) : offscreen(export_) {
         fake::gl = fake::Context{};
         fake::gl.parallel = parallel;
         SceneHost host;
         host.onShaderError = [this](const std::string& e) { shaderError = e; };
         host.offscreen = [this] { return offscreen; };
-        scene = std::make_unique<ShaderScene>(catalogue::kMorphWorld, kVert, kFrag, nullptr, host);
+        scene = std::make_unique<ShaderScene>(catalogue::kMorphWorld, kVert, kFrag, cache, host);
         scene->init();
         scene->resize(64, 64);
         // The style's own program is built before the first frame (Scene::prepare), as the renderer does.
@@ -454,6 +459,24 @@ void aVariantThatFailsIsAskedOnce() {
     check(fake::gl.programs.empty() && fake::gl.shaders.empty(), "release deletes them");
 }
 
+// Kills every variant stored in the binary cache: hours of Morph World then evict the other styles' programs.
+void onlyTheOpeningWorldIsCached() {
+    for (const bool export_ : {false, true}) {
+        cachedFragments.clear();
+        ProgramBinaryCache cache;
+        Stage s(true, export_, &cache);
+        const int links = fake::gl.links;
+        for (int i = 0; i < 3000; ++i) {
+            s.frame(i > 0 && i % 50 == 0);
+            fake::finishCompiles();
+        }
+        check(fake::gl.links >= links + 3, "the drops built new variants (" + std::to_string(fake::gl.links - links) + ")");
+        check(cachedFragments.count(kFrag) == 1, "the style's own program is cached");
+        check(cachedFragments.size() == 2, "and one variant, the world the seed opens with (cached " + std::to_string(cachedFragments.size()) + ")");
+        s.scene->release();
+    }
+}
+
 // uDrift late in a session: the slowest step the scene takes (Speed at its floor, silence, 120 fps) still moves it,
 // and the wrap is a whole number of the writhe's turns (silk_step: sin(uDrift * 5.0)).
 void theSilkDriftKeepsMovingLate() {
@@ -562,6 +585,7 @@ int main() {
     anExportBuildsOnTheFrame();
     withoutParallelCompileTheVariantStillLands();
     aVariantThatFailsIsAskedOnce();
+    onlyTheOpeningWorldIsCached();
     theSilkDriftKeepsMovingLate();
     aBadStepDoesNotStayInAWave();
     if (failures) {

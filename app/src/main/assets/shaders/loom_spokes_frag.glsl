@@ -71,6 +71,12 @@ mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
 /** Up and down between 0 and n. */
 float pingpong(float x, float n) { return n - abs(mod(x, 2.0 * n) - n); }
 
+/** How far the ray at t is from a wheel's rim: run and pass say how it goes by that wheel. */
+float rimOff(vec4 run, vec2 pass, float R, float t) {
+    float s = t - pass.x;
+    return sqrt(max(s * s + pass.y + R * (R - 2.0 * length(run.xy + s * run.zw)), 0.0));
+}
+
 void main() {
     vec2 uv = growBirths2(view());
     float awake = 1.0 - neonQuiet();
@@ -163,11 +169,7 @@ void main() {
             float d = 1.0e3; int who = 0;
             float girth_ = 0.020 * smoothstep(0.3, 1.6, t);
             // Wheel by wheel with fixed places: at every step a place worked out on the way is dear to read.
-#define RIM(I, SLIM) { \
-                float R = gR[I], s = t - pass[I].x; \
-                vec2 a = run[I].xy + s * run[I].zw; \
-                float dd = sqrt(max(s * s + pass[I].y + R * (R - 2.0 * length(a)), 0.0)) - girth_ * R * SLIM; \
-                if (dd < d) { d = dd; who = I; near = R; } }
+#define RIM(I, SLIM) { float dd = rimOff(run[I], pass[I], gR[I], t) - girth_ * gR[I] * SLIM; if (dd < d) { d = dd; who = I; near = gR[I]; } }
             float near = 1.0;
             RIM(0, slim) RIM(1, 1.0) RIM(2, 1.0) RIM(3, 1.0) RIM(4, 1.0) RIM(5, 1.0)
             rimHalo += exp(-18.0 * d / near) * 0.05;

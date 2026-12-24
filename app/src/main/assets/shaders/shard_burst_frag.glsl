@@ -133,6 +133,18 @@ vec3 heap(vec3 way, vec3 lean, vec3 e, float he, float keen, mat3 other, vec3 hi
     return other * (s * len * (1.5 - 0.5 * s * s));
 }
 
+/** The way a face looks that lies between two directions. */
+vec3 faceWay(vec3 a, vec3 b) {
+    vec3 n = cross(a, b);
+    return n * inversesqrt(max(dot(n, n), 1.0e-6));
+}
+
+/** A pair of planes against the ray: dotted with a place and w added, how far along the ray that place is passed. */
+vec4 slabOf(vec3 n, vec3 ro, vec3 rd) {
+    float d = dot(n, rd);
+    return vec4(n, -dot(n, ro)) / (abs(d) < 1.0e-5 ? 1.0e-5 : d);
+}
+
 float ringAt(float r) { float x = r - gRing; return exp(-5.0 * x * x); }
 
 void main() {
@@ -223,15 +235,7 @@ void main() {
     mat3 dirA = mat3(gDir[0], gDir[1], gDir[2]), dirB = mat3(gDir[3], gDir[4], gDir[5]);
     gDirA = dirA; gDirB = dirB;
     // Written out one by one: a place in an array that is worked out on the way is dear to read.
-#define PAIR(K, I, J) { \
-        vec3 n = cross(gDir[I], gDir[J]); \
-        n *= inversesqrt(max(dot(n, n), 1.0e-6)); \
-        float d = dot(n, rd), inv = 1.0 / (abs(d) < 1.0e-5 ? 1.0e-5 : d); \
-        vec4 slab = vec4(n, -dot(n, ro)) * inv; \
-        vec3 sa = abs(n * dirA * inv), sb = abs(n * dirB * inv); \
-        gN[K] = n; gSlab[K] = slab; gSa[K] = sa; gSb[K] = sb; \
-        float t = hall * (dot(sa, vec3(1.0)) + dot(sb, vec3(1.0))) + slab.w; \
-        if (t < tHall) { tHall = t; kHall = K; } }
+#define PAIR(K, I, J) { vec3 n = faceWay(gDir[I], gDir[J]); vec4 slab = slabOf(n, ro, rd); vec3 sa = abs(slab.xyz * dirA), sb = abs(slab.xyz * dirB); gN[K] = n; gSlab[K] = slab; gSa[K] = sa; gSb[K] = sb; float t = hall * (dot(sa, vec3(1.0)) + dot(sb, vec3(1.0))) + slab.w; if (t < tHall) { tHall = t; kHall = K; } }
     // The hall is the same crystal, all six directions at their full length, from within.
     PAIR(0, 0, 1)
     PAIR(1, 0, 2)
@@ -266,10 +270,8 @@ void main() {
     float ballOf = sqrt(0.7 * total * total * size * size + 0.3 * (dot(La, La) + dot(Lb, Lb))) * little;
     vec3 way2, lean2;
 #define BLOCK(C, I, J, K, P, Q, R) gAt[C] = vec4(heap(way2, lean2, gDir[K], high_[K], keen, mat3(gDir[P], gDir[Q], gDir[R]), vec3(high_[P], high_[Q], high_[R]), vec3(gLen[P], gLen[Q], gLen[R])), heapBall(vec3(gLen[I], gLen[J], gLen[K]), slim, more).x);
-#define LITTLE(C, D, L) { \
-        float out_ = 1.62 + 0.20 * sin(0.8 * gBars + 1.1 * float(L)) + 0.10 * climb + 0.9 * drop + 0.12 * gKick; \
-        vec3 at = gDir[L] * out_ * (1.0 + 0.3 * uFrontLayer); \
-        gAt[C] = vec4(at, ballOf); gAt[D] = vec4(-at, ballOf); }
+    float front = (1.0 + 0.3 * uFrontLayer), reach = 1.62 + 0.10 * climb + 0.9 * drop + 0.12 * gKick;
+#define LITTLE(C, D, L) { vec3 at = gDir[L] * (reach + 0.20 * sin(0.8 * gBars + 1.1 * float(L))) * front; gAt[C] = vec4(at, ballOf); gAt[D] = vec4(-at, ballOf); }
     way2 = cross(gDir[0], gDir[1]); lean2 = high_[0] * gDir[1] - high_[1] * gDir[0];
     BLOCK(0, 0, 1, 2, 3, 4, 5)
     BLOCK(1, 0, 1, 3, 2, 4, 5)
@@ -342,10 +344,7 @@ void main() {
         }
         float near = 0.02, far = 1.0e3;
         int kn = 0, kf = 0;
-#define SLAB(P) { \
-            float m = dot(gSlab[P].xyz, at) + gSlab[P].w, w = dot(gSa[P], wa) + dot(gSb[P], wb); \
-            if (m - w > near) { near = m - w; kn = P; } \
-            if (m + w < far) { far = m + w; kf = P; } }
+#define SLAB(P) { float m = dot(gSlab[P].xyz, at) + gSlab[P].w, w = dot(gSa[P], wa) + dot(gSb[P], wb); if (m - w > near) { near = m - w; kn = P; } if (m + w < far) { far = m + w; kf = P; } }
         SLAB(0) SLAB(1) SLAB(2) SLAB(3) SLAB(4)
         if (near >= far) continue;
         SLAB(5) SLAB(6) SLAB(7) SLAB(8) SLAB(9)

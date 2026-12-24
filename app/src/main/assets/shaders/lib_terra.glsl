@@ -235,6 +235,8 @@ float gTerraSteep = 1.0;
 float gTerraGrain = 0.0;
 float gTerraWarp = 0.0;
 float gTerraTwist = 0.0;
+/** The turn Twist gives terraChaos's push, a quarter turn at 1: made once, the height is read at every step. */
+mat2 gTerraTurn = mat2(1.0);
 float gTerraWidth = 1.0;
 float gTerraReach = 1.0;
 float gTerraGlow = 1.0;
@@ -291,6 +293,8 @@ void terraSetup() {
     gTerraGrain = n.detail + terraShift(n.grain, 0.6);
     gTerraWarp = 2.425 * n.warp;
     gTerraTwist = n.twist;
+    float a = gTerraTwist * 1.5707963;
+    gTerraTurn = mat2(cos(a), sin(a), -sin(a), cos(a));
     gTerraWidth = terraAt(n.width, 1.0, 0.4);
     gTerraReach = terraAt(n.reach, 1.0, 0.2);
     gTerraGlow = terraAt(n.glow, 1.0, 0.5);
@@ -426,9 +430,7 @@ vec2 terraChaos(vec2 xz) {
     vec2 q = xz * (TERRA_FREQ * 2.0);
     float t = terraTime() * 0.06;
     vec2 w = vec2(terraNoise(q + vec2(t, 0.0)), terraNoise(q + vec2(5.0 - t, 9.0))) - 0.5;
-    float a = gTerraTwist * 1.5707963;
-    w = mat2(cos(a), sin(a), -sin(a), cos(a)) * w;
-    return xz + 2.0 * amp * w;
+    return xz + 2.0 * amp * (gTerraTurn * w);
 }
 
 /** How much terraChaos steepens the field: the march divides its step by this. */

@@ -143,6 +143,13 @@ struct Substeps {
 };
 Substeps substeps(float dt);
 
+/**
+ * The 60 fps frames in `dt`, 0 for no time: what a source that runs every frame (a stirrer, the bass pump, the sparkle)
+ * scales its dye by, so it is a rate like the fade that takes the dye away. Added whole, the dye settled over three
+ * times as dense at a pause's idle pace and twice as dense at 120 fps.
+ */
+float sourceFrames(float dt);
+
 // ---- Temperature ---------------------------------------------------------------------------------
 
 /** Heat a texel can hold: injection fades into what is left, like the dye's headroom. */

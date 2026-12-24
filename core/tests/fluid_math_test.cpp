@@ -334,6 +334,21 @@ void heatIsBoundedAndARate() {
     check(math::buoyancyAccel(2.0f, 10.0f) == 2.0f * math::kMaxTemperature, "lift is bounded by the ceiling");
 }
 
+// The dye a stirrer lays a frame against the fade of the same frame (fluid_advect_frag's divisor).
+void steadyDyeIsARate() {
+    check(std::fabs(math::sourceFrames(1.0f / 60.0f) - 1.0f) < 1e-5f, "a 60 fps frame lays what it always did");
+    check(math::sourceFrames(0.0f) == 0.0f && math::sourceFrames(-1.0f) == 0.0f && math::sourceFrames(NAN) == 0.0f, "no time, no dye");
+    const auto settled = [](float dt) {
+        float dye = 0.0f;
+        for (int i = 0; i < 20000; ++i) dye = (dye + 0.1f * math::sourceFrames(dt)) / (1.0f + dt);
+        return dye;
+    };
+    const float at60 = settled(1.0f / 60.0f);
+    for (const float dt : {1.0f / 30.0f, 1.0f / 120.0f, 0.3f / 60.0f}) {
+        check(std::fabs(settled(dt) / at60 - 1.0f) < 0.02f, "the dye settles as dense at 30 and 120 fps and in a pause as at 60");
+    }
+}
+
 void curlHearsTheMidsInEveryStyle() {
     const geode::viz::SceneParams p{};
     for (const std::string& id : geode::viz::styles::fluidIds()) {
@@ -530,6 +545,7 @@ int main() {
     macCormackKeepsAPulseSharpWithoutOvershoot();
     splatFalloffAndCutoff();
     heatIsBoundedAndARate();
+    steadyDyeIsARate();
     curlHearsTheMidsInEveryStyle();
     drivesBlendSeveralSounds();
     particleExposureKeepsLightSane();

@@ -73,23 +73,23 @@ void reading() {
 void playing() {
     check(historyRecent("", 10).empty(), "nothing played yet: the recent list is empty");
     auto u = historyRecordPlay("", "a", "Song A", "Artist", 1000);
-    auto e = historyEntry(u.state, "a");
+    auto e = historyEntry(u, "a");
     check(e && e->lastPlayedMs == 1000 && e->playCount == 1 && e->title == "Song A" && e->artist == "Artist" && e->listenedMs == 0,
           "a first play");
-    u = historyRecordPlay(u.state, "b", "Song B", "", 1000);
-    check(historyEntry(u.state, "b")->lastPlayedMs == 1001, "a second play in the same millisecond is stamped after the first");
-    u = historyRecordPlay(u.state, "a", "Renamed", "", 500);
-    e = historyEntry(u.state, "a");
+    u = historyRecordPlay(u, "b", "Song B", "", 1000);
+    check(historyEntry(u, "b")->lastPlayedMs == 1001, "a second play in the same millisecond is stamped after the first");
+    u = historyRecordPlay(u, "a", "Renamed", "", 500);
+    e = historyEntry(u, "a");
     check(e->lastPlayedMs == 1002 && e->playCount == 2, "a clock that went backwards still stamps after the newest");
     check(e->title == "Renamed" && e->artist == "Artist", "the title is set, a blank artist keeps the old one");
-    u = historyRecordPlay(u.state, "a", "Renamed", "  ", 5000);
-    check(historyEntry(u.state, "a")->artist == "Artist" && historyEntry(u.state, "a")->lastPlayedMs == 5000, "a blank artist is not stored; a later clock wins");
-    u = historyRecordPlay(u.state, "a", "Renamed", "New", 6000);
-    check(historyEntry(u.state, "a")->artist == "New", "a given artist replaces");
-    check(!historyEntry(u.state, "zzz"), "an unknown track has no entry");
+    u = historyRecordPlay(u, "a", "Renamed", "  ", 5000);
+    check(historyEntry(u, "a")->artist == "Artist" && historyEntry(u, "a")->lastPlayedMs == 5000, "a blank artist is not stored; a later clock wins");
+    u = historyRecordPlay(u, "a", "Renamed", "New", 6000);
+    check(historyEntry(u, "a")->artist == "New", "a given artist replaces");
+    check(!historyEntry(u, "zzz"), "an unknown track has no entry");
     // The Kotlin PlayRecorderTest: six tracks played in turn are listed newest first.
     std::string s;
-    for (int i = 1; i <= 6; ++i) s = historyRecordPlay(s, "content://media/" + std::to_string(i), "Track", "Artist", 1000).state;
+    for (int i = 1; i <= 6; ++i) s = historyRecordPlay(s, "content://media/" + std::to_string(i), "Track", "Artist", 1000);
     const auto recent = uris(historyRecent(s, 10));
     check(recent.size() == 6 && recent[0] == "content://media/6" && recent[5] == "content://media/1", "newest first");
     check(historyRecent(s, 2).size() == 2 && historyRecent(s, 2)[1].uri == "content://media/5", "limited");
@@ -101,23 +101,23 @@ void playing() {
 void ordering() {
     const auto tied = docOf({entryJson("x", 5, 1), entryJson("y", 9, 1), entryJson("z", 5, 1), entryJson("w", 9, 1)});
     check(uris(historyRecent(tied, 10)) == std::vector<std::string>({"y", "w", "x", "z"}), "equal stamps keep their held order");
-    const auto played = historyRecordPlay(tied, "x", "T", "", 2).state;
+    const auto played = historyRecordPlay(tied, "x", "T", "", 2);
     check(uris(historyRecent(played, 1)) == std::vector<std::string>({"x"}), "a played track goes to the front");
 }
 
 void listening() {
     auto u = historyRecordPlay("", "a", "A", "", 1);
-    u = historyAddListen(u.state, "a", 4000);
-    check(historyEntry(u.state, "a")->listenedMs == 4000, "listened time adds");
-    u = historyAddListen(u.state, "a", 500);
-    check(historyEntry(u.state, "a")->listenedMs == 4500, "and adds again");
-    u = historyAddListen(u.state, "a", 0);
-    u = historyAddListen(u.state, "a", -9);
-    check(historyEntry(u.state, "a")->listenedMs == 4500, "0 or less is ignored");
-    const auto before = u.state;
-    u = historyAddListen(u.state, "unknown", 100);
-    check(u.state == before, "an unknown track gains nothing");
-    check(historyEntry(u.state, "a")->playCount == 1 && historyEntry(u.state, "a")->lastPlayedMs == 1, "play count and stamp untouched");
+    u = historyAddListen(u, "a", 4000);
+    check(historyEntry(u, "a")->listenedMs == 4000, "listened time adds");
+    u = historyAddListen(u, "a", 500);
+    check(historyEntry(u, "a")->listenedMs == 4500, "and adds again");
+    u = historyAddListen(u, "a", 0);
+    u = historyAddListen(u, "a", -9);
+    check(historyEntry(u, "a")->listenedMs == 4500, "0 or less is ignored");
+    const auto before = u;
+    u = historyAddListen(u, "unknown", 100);
+    check(u == before, "an unknown track gains nothing");
+    check(historyEntry(u, "a")->playCount == 1 && historyEntry(u, "a")->lastPlayedMs == 1, "play count and stamp untouched");
 }
 
 void retention() {
@@ -125,8 +125,7 @@ void retention() {
     check(historyFileText(docOf({entryJson("u", 5, 1, 7)})) == R"({"tracks":[{"uri":"u","last":5,"count":1,"title":"T","artist":"A","ms":7}]})",
           "an entry is written in the file's field order");
     const auto played = historyRecordPlay("", "a/b", "Ti\"tle", "Ar", 12);
-    check(played.file == R"({"tracks":[{"uri":"a\/b","last":12,"count":1,"title":"Ti\"tle","artist":"Ar","ms":0}]})", "escaped as org.json writes");
-    check(played.file == historyFileText(played.state), "the update's file is the state's file text");
+    check(historyFileText(played) == R"({"tracks":[{"uri":"a\/b","last":12,"count":1,"title":"Ti\"tle","artist":"Ar","ms":0}]})", "escaped as org.json writes");
 
     // 300 tracks, stamps 1..300, only the first never played beyond the recent window: the recent 200 survive,
     // and so does the one played track that the recency cut alone would have dropped.
@@ -167,7 +166,7 @@ void retention() {
     check(kHistoryRetainRecent == 200 && kHistoryRetainPlayed == 200, "the cuts are 200 and 200");
     // A play keeps the state whole even when the file drops entries.
     std::string big = docOf(many);
-    big = historyRecordPlay(big, "e0", "T", "", 100000).state;
+    big = historyRecordPlay(big, "e0", "T", "", 100000);
     check(historyParse(big).entries.size() == 300 && historyEntry(big, "e0")->playCount == 2, "the state keeps what the file may drop");
 }
 
@@ -178,7 +177,7 @@ void wire() {
     check(historyWire({a, b}) == "content://a\x1f" "12\x1f" "3\x1fTitle\x1f" "Artist\x1f" "4500\x1e"
                                  "b\x1f-1\x1f" "0\x1f\x1f\x1f" "0\x1e",
           "fields split by U+001F, entries ended by U+001E, the two dropped from text");
-    const auto played = historyRecordPlay("", "u", "T\xC3\xA9", "A", 7).state;
+    const auto played = historyRecordPlay("", "u", "T\xC3\xA9", "A", 7);
     check(historyWire(historyRecent(played, 5)) == "u\x1f" "7\x1f" "1\x1fT\xC3\xA9\x1f" "A\x1f" "0\x1e", "UTF-8 kept as it is");
 }
 }  // namespace

@@ -195,7 +195,7 @@ void tokensAndWire() {
 }
 
 void fromText() {
-    const std::string history = historyRecordPlay(historyRecordPlay("", "u/a", "A", "", 10).state, "u/a", "A", "", 20).state;
+    const std::string history = historyRecordPlay(historyRecordPlay("", "u/a", "A", "", 10), "u/a", "A", "", 20);
     SmartPlaylist p = list({rule(RuleField::PlayCount, RuleOp::AtLeast, "2")});
     const auto out = smartResolveText(smartToJson(p), library(), history, {}, kNowMs);
     check(out && *out == Rows({0}), "play counts come from the history document");

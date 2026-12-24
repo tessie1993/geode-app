@@ -92,11 +92,22 @@ float gColAt;
 float gTop;
 float gFloor;
 float gWhat;      // map(): 0 water, 1 column
+float gPast;      // map(): how high over the water, or under it
+float gDown = 1.0; // how much longer the ray's way down to the highest crest is than the drop
+float gOver = 1.0; // how far beyond the safe step the march dares to go over the water
 
 vec3 ink(float t) {
-    t = fract(t) * float(GP_INKS);
-    int i = int(t);
-    return mix(gInk[i % GP_INKS], gInk[(i + 1) % GP_INKS], t - float(i));
+    // Fixed reads and weights, no computed index: that is much quicker to compile.
+    float x = fract(t) * 24.0;
+    const vec4 k = vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 a = max(1.0 - abs(x - k), 0.0);
+    a.x += max(x - 23.0, 0.0);
+    return mat4x3(gInk[0], gInk[1], gInk[2], gInk[3]) * a
+        + mat4x3(gInk[4], gInk[5], gInk[6], gInk[7]) * max(1.0 - abs(x - 4.0 - k), 0.0)
+        + mat4x3(gInk[8], gInk[9], gInk[10], gInk[11]) * max(1.0 - abs(x - 8.0 - k), 0.0)
+        + mat4x3(gInk[12], gInk[13], gInk[14], gInk[15]) * max(1.0 - abs(x - 12.0 - k), 0.0)
+        + mat4x3(gInk[16], gInk[17], gInk[18], gInk[19]) * max(1.0 - abs(x - 16.0 - k), 0.0)
+        + mat4x3(gInk[20], gInk[21], gInk[22], gInk[23]) * max(1.0 - abs(x - 20.0 - k), 0.0);
 }
 
 mat2 turn(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
@@ -133,24 +144,27 @@ float water(vec2 p) {
 float map(vec3 p) {
     // A sheet's distance: height over slope, taken as a bound.
     // Over every crest there is only the way down to the crests.
-    float d = p.y > gHigh ? p.y - gHigh + 0.04 : abs(p.y - water(p.xz)) / (1.0 + 1.15 * gLift * gK * mix(exp(-0.16 * dot(p.xz, p.xz)), 0.70, gSnap));
+    gPast = p.y > gHigh ? 1.0 : p.y - water(p.xz);
+    float d = p.y > gHigh ? (p.y - gHigh) * gDown + 0.04 : gOver * abs(gPast) / (1.0 + 1.15 * gLift * gK * mix(exp(-0.16 * dot(p.xz, p.xz)), 0.70, gSnap));
     gWhat = 0.0;
     // The columns: jets that pinch into beads as they fall.
-    float w = GP_TAU / gCols;
-    float a = atan(p.z, p.x) + 0.12 * gRun;
-    float id = floor(a / w);
-    a = (fract(a / w) - 0.5) * w;
     float l = length(p.xz);
-    vec2 c = vec2(l * cos(a) - GP_RIM, l * sin(a));
-    float y = p.y * 2.6 + gColAt + id * 1.7;
-    // None stands in the eye's way.
-    float out_ = length(gEye.xz);
-    float near = smoothstep(1.0, 2.4, length(p - gEye));
-    near *= 1.0 - smoothstep(1.0, 2.4, out_) * smoothstep(0.35, 0.80, dot(p.xz, gEye.xz) / max(l * out_, 0.01));
-    c += 0.10 * vec2(sin(0.7 * y), cos(0.6 * y));
-    float e = (length(c) - gColR * (1.0 + 0.42 * sin(y) + 0.16 * sin(2.618 * y + 1.0) + 1.6 * exp(-2.5 * abs(p.y))) * near) * 0.62 + 0.25 * (1.0 - near);
-    if (e < d) { d = e; gWhat = 1.0; }
-    e = (length(vec2(l - GP_RIM, p.y - 0.04)) - 0.13) * 0.9;
+    if ((abs(l - GP_RIM) - 0.145 - 3.2 * gColR) * 0.62 < d) {
+        float w = GP_TAU / gCols;
+        float a = atan(p.z, p.x) + 0.12 * gRun;
+        float id = floor(a / w);
+        a = (fract(a / w) - 0.5) * w;
+        vec2 c = vec2(l * cos(a) - GP_RIM, l * sin(a));
+        float y = p.y * 2.6 + gColAt + id * 1.7;
+        // None stands in the eye's way.
+        float out_ = length(gEye.xz);
+        float near = smoothstep(1.0, 2.4, length(p - gEye));
+        near *= 1.0 - smoothstep(1.0, 2.4, out_) * smoothstep(0.35, 0.80, dot(p.xz, gEye.xz) / max(l * out_, 0.01));
+        c += 0.10 * vec2(sin(0.7 * y), cos(0.6 * y));
+        float e = (length(c) - gColR * (1.0 + 0.42 * sin(y) + 0.16 * sin(2.618 * y + 1.0) + 1.6 * exp(-2.5 * abs(p.y))) * near) * 0.62 + 0.25 * (1.0 - near);
+        if (e < d) { d = e; gWhat = 1.0; }
+    }
+    float e = (length(vec2(l - GP_RIM, p.y - 0.04)) - 0.13) * 0.9;
     if (e < d) { d = e; gWhat = 3.0; }
     return d;
 }
@@ -287,12 +301,23 @@ void main() {
         end = (-b + sqrt(max(b * b - dd * (dot(ro.xz, ro.xz) - 0.96 * GP_RIM * GP_RIM), 0.0))) / dd;
     }
     float what = -1.0;
+    gDown = rd.y < 0.0 ? 1.25 / max(-rd.y, 1.0e-3) : 1.0e3;
+    gOver = 1.6;
+    float back = t, high0 = side;
     int most = int(clamp(uSteps * 0.9, 26.0, float(GP_STEPS)));
     for (int i = 0; i < GP_STEPS; i++) {
         if (i >= most || t > end) break;
         vec3 q = ro + rd * t;
         if (rd.y > 0.0 ? q.y > max(high, gTop) : q.y < gFloor) break;
         float d = map(q);
+        if (gPast * side < 0.0 && i > 0) {
+            // It went through: back to where the two last heights say the water is, or just before.
+            float way = t - back;
+            t = back + 0.97 * way * high0 / (high0 - gPast);
+            continue;
+        }
+        back = t;
+        high0 = gPast;
         if (d < px * t * 0.8 + 0.0006) { what = gWhat; break; }
         t += d * 0.80;
     }
@@ -300,6 +325,8 @@ void main() {
     if (what == 0.0 && dot((ro + rd * t).xz, (ro + rd * t).xz) > 19.0) what = 2.0;
 
     // ---- the leaping drops ----
+    gDown = 1.0;
+    gOver = 1.0;
     float dT = what >= 0.0 ? t : 1e3;
     vec3 dN = vec3(0.0);
     float dId = 0.0;
@@ -335,7 +362,8 @@ void main() {
                 vec3 o = 0.5773 * (2.0 * vec3(float(((i + 3) >> 1) & 1), float((i >> 1) & 1), float(i & 1)) - 1.0);
                 vec3 q = p + o * (0.8 * px * t + 0.003);
                 // The sheet's own signed height, not its bound: the way up is always up.
-                n += o * (what < 0.5 ? q.y - water(q.xz) : map(q));
+                float d = map(q);
+                n += o * (what < 0.5 ? gPast : d);
             }
             n = normalize(n);
         }

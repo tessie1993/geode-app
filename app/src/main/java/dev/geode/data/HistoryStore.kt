@@ -7,21 +7,19 @@ import dev.geode.util.backgroundThreadFactory
 /**
  * The play history's file (history.json). Every rule (which plays count, the stamps, listened time, what is kept
  * on disk, the newest-first order) is native's (core/library/History); this holds the file's text as the state,
- * hands it to native and keeps what comes back, and does the lock, the quarantine and the write queue.
+ * hands it to native and keeps what comes back, and does the quarantine and the write queue. An edit rewrites the
+ * whole text, so it runs on the writer's thread, never on the main thread that reports plays and listened time.
  */
 class HistoryStore(
     context: Context,
 ) {
     private val file = java.io.File(context.filesDir, "history.json")
 
-    private val lock = Any()
-
-    // history.json's own schema; "" is no history.
-    @Volatile
-    private var state = ""
-
     @Volatile
     private var readable = true
+
+    // history.json's own schema; "" is no history.
+    private val history = QueuedEdits(writer, ::readFile)
 
     data class Entry(
         val uri: String,
@@ -32,45 +30,26 @@ class HistoryStore(
         val listenedMs: Long = 0L,
     )
 
-    @Volatile
-    private var loaded = false
-
     // The file is read by the first use, or ahead of it on the writer's thread: never in the constructor, which the
     // playback session runs on the main thread.
     init {
-        runCatching { writer.execute { ensureLoaded() } }
+        runCatching { writer.execute { history.settled() } }
     }
 
-    private fun ensureLoaded() {
-        if (loaded) return
-        synchronized(lock) {
-            if (loaded) return
-            readLocked()
-            loaded = true
-        }
-    }
-
-    private fun current(): String {
-        ensureLoaded()
-        return state
-    }
-
-    private fun readLocked() {
-        if (!file.exists()) return
+    private fun readFile(): String {
+        if (!file.exists()) return ""
         if (StoreFile.TRACKS.tooLarge(file)) {
             readable = AtomicWrite.quarantine(file)
-            return
+            return ""
         }
         val text = runCatching { StoreFile.TRACKS.text(file) }.getOrNull()
         if (text == null) {
             readable = false
-            return
+            return ""
         }
-        if (!LibraryNative.historyCorrupt(text)) {
-            state = text
-            return
-        }
+        if (!LibraryNative.historyCorrupt(text)) return text
         AtomicWrite.quarantine(file)
+        return ""
     }
 
     fun recordPlay(
@@ -78,10 +57,8 @@ class HistoryStore(
         title: String,
         artist: String = "",
     ) {
-        ensureLoaded()
-        synchronized(lock) {
-            state = LibraryNative.historyRecordPlay(state, uri, title, artist, System.currentTimeMillis()) ?: return
-        }
+        val nowMs = System.currentTimeMillis()
+        history.edit { LibraryNative.historyRecordPlay(it, uri, title, artist, nowMs) }
         persist()
     }
 
@@ -90,11 +67,8 @@ class HistoryStore(
         deltaMs: Long,
     ) {
         if (deltaMs <= 0) return
-        ensureLoaded()
-        synchronized(lock) {
-            LibraryNative.historyAddListen(state, uri, deltaMs)?.let { state = it }
-            dirty = true
-        }
+        history.edit { LibraryNative.historyAddListen(it, uri, deltaMs) }
+        dirty = true
     }
 
     fun flush() {
@@ -112,10 +86,10 @@ class HistoryStore(
         java.util.concurrent.atomic
             .AtomicBoolean(false)
 
-    fun recentlyPlayed(limit: Int = 20): List<Entry> = entriesOf(LibraryNative.historyRecent(current(), limit))
+    fun recentlyPlayed(limit: Int = 20): List<Entry> = entriesOf(LibraryNative.historyRecent(history.settled(), limit))
 
     /** The history as native holds it (history.json's schema): what a smart playlist reads its play counts from. */
-    fun text(): String = current()
+    fun text(): String = history.settled()
 
     private fun persist() {
         if (!writeQueued.compareAndSet(false, true)) return
@@ -128,11 +102,11 @@ class HistoryStore(
     }
 
     private fun writeNow() {
-        ensureLoaded()
-        if (!readable) return
         runCatching {
             // Cleared before the state is read: a listen added after it sets the flag again and is not lost.
             dirty = false
+            val state = history.settled()
+            if (!readable) return
             val text = LibraryNative.historyFileText(state)
             if (text == null || !AtomicWrite.text(file, text)) dirty = true
         }.onFailure { dirty = true }

@@ -75,17 +75,20 @@ std::string tagOr(std::optional<std::string_view> value, std::string_view fallba
 // A file path's folder: everything before the last '/', "" when it has none.
 std::string folderOf(std::string_view path);
 
-// A playlist file's entries matched to the library by file name (case-insensitively). `baseNames` are the
-// entries' names in order; `libraryFileNames[i]` is track i's file name ("" for none; those never match) and
-// `libraryUris[i]` its uri. An entry with no track is missing; with several, the first track in library order
-// is used and the entry is also ambiguous. Entries are reported by their index in `baseNames`.
+// A playlist file's entries matched to the library by file name (case-insensitively). `locations` are the
+// entries' paths or URLs in order, with either slash; `libraryFileNames[i]` is track i's file name ("" for none;
+// those never match), `libraryFolders[i]` its folder's path ("" when unknown) and `libraryUris[i]` its uri. Of
+// several tracks with an entry's name, the one whose folders agree the furthest up from the file is meant. An entry
+// with no track is missing; when several files agree equally, the first track in library order is used and the entry
+// is also ambiguous (one file listed twice is not). Entries are reported by their index in `locations`.
 struct PlaylistResolution {
     std::vector<std::string> uris;
     std::vector<int> missing;
     std::vector<int> ambiguous;
 };
-PlaylistResolution resolvePlaylistEntries(const std::vector<std::string>& baseNames,
+PlaylistResolution resolvePlaylistEntries(const std::vector<std::string>& locations,
                                           const std::vector<std::string>& libraryFileNames,
+                                          const std::vector<std::string>& libraryFolders,
                                           const std::vector<std::string>& libraryUris);
 
 // Shared by TrackLibraryDoc.cpp: Kotlin's String.lowercase() (ROOT), isBlank(), and its UTF-16 code units.

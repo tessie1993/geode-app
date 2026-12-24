@@ -660,8 +660,9 @@ GEODE_API const char* geode_session_write(const char* const* tracks, int count, 
  * _device_rows: per row 4 strings (title, artist, album, path; NULL for none) and its duration; rows shorter than
  * min_seconds are left out; `fallbacks` are the 3 names for a missing title, artist, album. A record per kept row:
  * its index, title, artist, album, folder; and a last record holding the count left out.
- * _resolve_entries: playlist entries' base names matched to the library's file names and uris (`library` holds 2
- * strings per track: file name, uri); three records: the uris, the missing indices, the ambiguous indices. */
+ * _resolve_entries: playlist entries' locations matched to the library's files by name, then by the folders above it
+ * (`library` holds 3 strings per track: file name, folder path or "", uri); three records: the uris, the missing
+ * indices, the ambiguous indices. */
 #define GEODE_TRACK_FIELDS 11
 GEODE_API const char* geode_track_library_read(const char* text);
 GEODE_API const char* geode_track_library_add(const char* text, const char* const* tracks, int count);
@@ -678,7 +679,7 @@ GEODE_API int         geode_track_title_refresh(const char* const* title_artist,
 GEODE_API const char* geode_track_device_rows(const char* const* rows, const long long* durations_ms, int count,
                                               int min_seconds, const char* const* fallbacks);
 /* NULL for more than GEODE_PLAYLIST_MAX_ENTRIES entries: no playlist file read here holds as many. */
-GEODE_API const char* geode_track_resolve_entries(const char* const* base_names, int entry_count,
+GEODE_API const char* geode_track_resolve_entries(const char* const* locations, int entry_count,
                                                   const char* const* library, int track_count);
 /* The backup's rules (core/backup/Backup). The shell reads and writes the zip, files and SharedPreferences, and hashes
  * with the platform's SHA-256; each call is one plan or one answer, never one file. Lists cross as arrays of UTF-8

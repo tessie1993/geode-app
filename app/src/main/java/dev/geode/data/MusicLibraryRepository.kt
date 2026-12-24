@@ -665,7 +665,7 @@ internal class MusicLibraryRepository(
 
     /**
      * Reads an M3U/PLS/XSPF file the user picked, resolves its entries against the imported
-     * library by file name, and creates a new playlist from whatever matched. Entries that name a
+     * library and the device's tracks by file name, and creates a new playlist from whatever matched. Entries that name a
      * file nothing in the library has stay unresolved and are only reported, never guessed at.
      */
     override suspend fun importPlaylistFile(uri: Uri): PlaylistImportResult =
@@ -681,8 +681,14 @@ internal class MusicLibraryRepository(
             when (val parsed = PlaylistFormats.parse(fileName, bytes)) {
                 is PlaylistParse.Unreadable -> PlaylistImportResult.Failed(parsed.why)
                 is PlaylistParse.Parsed -> {
+                    val device =
+                        if (_deviceTracksLoaded.value) {
+                            _deviceTracks.value
+                        } else {
+                            DeviceTrackQuery.scan(application, _minTrackSeconds.value).tracks
+                        }
                     val resolution =
-                        PlaylistFormats.resolve(parsed.entries, _library.value.tracks)
+                        PlaylistFormats.resolve(parsed.entries, PlaylistFormats.candidates(_library.value.tracks, device))
                             ?: return@withContext PlaylistImportResult.Failed("could not match the entries")
                     val untitled = application.getString(dev.geode.R.string.playlist_untitled)
                     // In the edits' lane, so the free name it picks is still free when it is written.

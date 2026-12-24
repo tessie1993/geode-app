@@ -289,12 +289,12 @@ JNIEXPORT jstring JNICALL Java_dev_geode_engine_bridge_LibraryNative_trackDevice
 }
 
 JNIEXPORT jstring JNICALL Java_dev_geode_engine_bridge_LibraryNative_trackResolveEntries(JNIEnv* env, jobject,
-                                                                                        jobjectArray baseNames,
+                                                                                        jobjectArray locations,
                                                                                         jobjectArray library) {
-    const Texts entries = textsOf(env, baseNames);
+    const Texts entries = textsOf(env, locations);
     const Texts tracks = textsOf(env, library);
     return utf8String(env, geode_track_resolve_entries(entries.pointers.data(), entries.count(), tracks.pointers.data(),
-                                                       tracks.count() / 2));
+                                                       tracks.count() / 3));
 }
 
 }  // extern "C"

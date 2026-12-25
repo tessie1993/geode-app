@@ -264,9 +264,9 @@ void testASeekFiresNoUnplayedHit() {
     const int64_t start = ring.headFrames();
     write(0, kBlock * 8, true);
     fires.read(at, start + kBlock, out, feel, hits);
-    check(out.kick > 0.0f, "seek: without the pass the unplayed beat would fire");
+    check(out.rise[0] > 0.0f, "seek: without the pass the unplayed beat would fire");
     passes.heardThrough(at, start - 1);
-    check(passes.read(at, start + kBlock, out, feel, hits) && out.kick == 0.0f, "seek: the unplayed beat does not fire");
+    check(passes.read(at, start + kBlock, out, feel, hits) && out.rise[0] == 0.0f, "seek: the unplayed beat does not fire");
 }
 
 }  // namespace

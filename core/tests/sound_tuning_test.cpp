@@ -52,10 +52,15 @@ int main() {
     check(out[GEODE_SOUND_TUNING_ATTACK + 1] == 0.03f, "a NaN is the slot's default");
     check(out[GEODE_SOUND_TUNING_INPUT_TRIM_DB] == -6.0f, "the trim is read");
 
-    float older[n - 1];
-    for (int i = 0; i < n - 1; ++i) older[i] = whole[i];
-    older[GEODE_SOUND_TUNING_SILENCE_DB] = -45.0f;
-    check(geode_sound_tuning_resolve(older, n - 1, out) == 1, "a save from before the trim is used");
+    // Older saves: six slots more after the release times, and older still no trim at the end.
+    constexpr int gone = 6;
+    float older[n + gone];
+    for (int i = 0; i < n + gone; ++i) older[i] = i < GEODE_SOUND_TUNING_REACTIVITY ? whole[i] : i < GEODE_SOUND_TUNING_REACTIVITY + gone ? 0.7f : whole[i - gone];
+    older[GEODE_SOUND_TUNING_SILENCE_DB + gone] = -45.0f;
+    check(geode_sound_tuning_resolve(older, n + gone, out) == 1, "a save with the six gone slots is used");
+    check(out[GEODE_SOUND_TUNING_REACTIVITY] == 2.0f && out[GEODE_SOUND_TUNING_SILENCE_DB] == -45.0f, "what follows them keeps its meaning");
+    check(out[GEODE_SOUND_TUNING_RELEASE + 2] == 0.15f && out[GEODE_SOUND_TUNING_INPUT_TRIM_DB] == -6.0f, "and so do its first and last");
+    check(geode_sound_tuning_resolve(older, n + gone - 1, out) == 1, "a save from before the trim is used");
     check(out[GEODE_SOUND_TUNING_SILENCE_DB] == -45.0f, "its last slot is still the silence level");
     check(out[GEODE_SOUND_TUNING_INPUT_TRIM_DB] == 0.0f, "the missing trim reads 0 dB");
 
@@ -71,8 +76,6 @@ int main() {
     std::memcpy(&t, out, sizeof t);
     check(t.reactivity == 2.0f && t.speed == 4.0f && t.inputTrimDb == -6.0f && t.attack[1] == 0.03f,
           "the slot numbers are the struct's fields");
-    check(t.drum[0] == out[GEODE_SOUND_TUNING_DRUM] && t.drumDecay[2] == out[GEODE_SOUND_TUNING_DRUM_DECAY + 2],
-          "a drum's slots are kick, snare, hat in a row");
 
     if (failures == 0) std::printf("sound_tuning_test: all checks passed\n");
     return failures == 0 ? 0 : 1;

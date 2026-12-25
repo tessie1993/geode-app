@@ -109,6 +109,25 @@ private:
     float since_ = 1e9f;
 };
 
+// Something starts in a range: its sudden part jumps past half of what its strongest starts of the last seconds
+// reached, and past a floor that keeps a hush from firing on its own breath.
+class Rise {
+public:
+    // Returns the strength, 0..1: 1 a start as strong as the strongest of late.
+    float step(float sudden, float dt) {
+        usual_ = std::max(sudden, usual_ * std::exp(-dt / kMemorySeconds));
+        return trigger_.step(sudden, std::max(kLeast, 0.5f * usual_), kApartSeconds, dt);
+    }
+    void reset() { *this = Rise(); }
+
+private:
+    static constexpr float kMemorySeconds = 6.0f;
+    static constexpr float kLeast = 0.1f;
+    static constexpr float kApartSeconds = 0.07f;
+    Trigger trigger_;
+    float usual_ = 0.0f;
+};
+
 // The envelope a trigger drives: rises to the hit's strength over `attack`, then decays with `decay`
 // (sustain 0, release = decay). A new hit while still ringing rises from where it is.
 class Envelope {

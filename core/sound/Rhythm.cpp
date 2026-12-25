@@ -21,8 +21,8 @@ constexpr float kPhaseWindow = 4.0f;       // the phase reads at most the last 4
 constexpr float kChangeSeconds = 0.02f;
 // The onset envelope: each band's power against one reference shared by every band (the loudest band's
 // recent peak, so a quiet master and a loud one give the same envelope), compressed, its positive change,
-// and the mean over the bands. The compression is light, so a hat 20 dB under the kick adds little to
-// the pulse and one nearly as loud as the kick counts nearly as much.
+// and the mean over the bands. The compression is light, so a start 20 dB under the strongest adds little to
+// the pulse and one nearly as loud as it counts nearly as much.
 constexpr float kRefFloor = 1e-10f;
 constexpr float kCompress = 3.0f;
 constexpr float kFlatEnvelope = 1e-6f;  // mean square per hop under which there are no onsets
@@ -45,7 +45,7 @@ constexpr float kLatencySeconds = 0.0175f;
 constexpr float kCountWrap = 4096.0f;
 constexpr float kHarmonyLatency = 0.35f;   // a harmonic change is heard this long after the chord moved
 // The bands a beat's accent is read from, in Rhythm::hopLog_ order.
-constexpr std::array<int, 4> kAccentBands = {Rhythm::kKick, Rhythm::kLow, Rhythm::kSnareBody, Rhythm::kSnareNoise};
+constexpr std::array<int, 4> kAccentBands = {Rhythm::kDeep, Rhythm::kLow, Rhythm::kUpperBass, Rhythm::kPresence};
 // Accents that differ by less than this (log level, about 0.4 dB of power, RMS over the beats) make no
 // pattern: the meter is not read from them.
 constexpr float kMeterFloor = 0.1f;
@@ -129,8 +129,8 @@ void Rhythm::hop(const std::array<float, kBands>& power) {
         change[b] = std::max(0.0f, x - bandLog_[slot]);
         bandLog_[slot] = x;
         // The beat's evidence is the same change against the shared reference: each band over its own
-        // mean (above, what the drum accents and band flux read) makes a hat 20 dB down rise as far as
-        // the kick.
+        // mean (above, what the beat accents and band flux read) makes a range 20 dB down rise as far as
+        // the loudest one.
         const float level = std::log1p(kCompress * p / ref);
         odf += std::max(0.0f, level - bandLevel_[slot]);
         bandLevel_[slot] = level;
@@ -290,7 +290,7 @@ void Rhythm::measurePhase() {
     // The window is rectangular and holds whole bars (4P), or whole half bars when a bar does not fit:
     // then every note of a pattern that repeats each bar is in it equally often, and the coefficient does
     // not depend on which note came last. A window that fades with age weighs the newest notes most, so
-    // with a kick on the beat and another sound on the "and" the angle swung with the bar position.
+    // with a low hit on the beat and another sound on the "and" the angle swung with the bar position.
     const float p = period_;
     const int avail = static_cast<int>(std::min<int64_t>(hops_, cfg_.phaseWindow));
     const int bars = static_cast<int>(static_cast<float>(avail) / (static_cast<float>(meter_) * p));
@@ -387,8 +387,8 @@ void Rhythm::advance() {
     if (nearest != accentBeat_) {
         finishBeatAccent(accentBeat_);
         accentBeat_ = nearest;
-        kickAccent_ = 0.0f;
-        snareAccent_ = 0.0f;
+        lowAccent_ = 0.0f;
+        pairAccent_ = 0.0f;
         accentLow_.fill(kNoLevel);
         accentRise_ = {};
     }
@@ -400,8 +400,8 @@ void Rhythm::advance() {
             accentLow_[i] = std::min(accentLow_[i], hopLog_[i]);
             accentRise_[i] = std::max(accentRise_[i], hopLog_[i] - accentLow_[i]);
         }
-        kickAccent_ = accentRise_[0] + 0.5f * accentRise_[1];
-        snareAccent_ = std::min(accentRise_[2], accentRise_[3]);
+        lowAccent_ = accentRise_[0] + 0.5f * accentRise_[1];
+        pairAccent_ = std::min(accentRise_[2], accentRise_[3]);
     }
 
     const int64_t beat = static_cast<int64_t>(std::floor(theta_));
@@ -427,23 +427,24 @@ void Rhythm::advance() {
 }
 
 void Rhythm::finishBeatAccent(int64_t beat) {
-    // Kicks favour the downbeat, snares the backbeat; leaky over ~6 bars (0.85 per bar). Each beat counts
-    // against the typical beat (its running mean over ~8 beats): on a log scale a kick on every beat
-    // differs by little in absolute terms, and only what sets one beat apart says where the bar starts.
+    // Low starts favour the downbeat, starts in the upper bass and presence together the backbeat; leaky over ~6 bars
+    // (0.85 per bar). Each beat counts against the typical beat (its running mean over ~8 beats): on a log scale a low
+    // hit on every beat differs by little in absolute terms, and only what sets one beat apart says where the bar
+    // starts.
     const int slot = slotOf(beat);
     if (!accentSeeded_) {
         // The first beat is the typical beat so far: scored against nothing it would lead the bar
         // whichever beat the lock happened to fall on.
         accentSeeded_ = true;
-        kickMean_ = kickAccent_;
-        snareMean_ = snareAccent_;
+        lowMean_ = lowAccent_;
+        pairMean_ = pairAccent_;
     }
-    const float kick = kickAccent_ - kickMean_;
-    const float snare = snareAccent_ - snareMean_;
-    kickMean_ += 0.125f * (kickAccent_ - kickMean_);
-    snareMean_ += 0.125f * (snareAccent_ - snareMean_);
-    slotScore_[slot] = 0.85f * slotScore_[slot] + kick - 0.5f * snare;
-    beatAccent_[static_cast<size_t>(((beat % kMeterBeats) + kMeterBeats) % kMeterBeats)] = kick - 0.5f * snare;
+    const float low = lowAccent_ - lowMean_;
+    const float pair = pairAccent_ - pairMean_;
+    lowMean_ += 0.125f * (lowAccent_ - lowMean_);
+    pairMean_ += 0.125f * (pairAccent_ - pairMean_);
+    slotScore_[slot] = 0.85f * slotScore_[slot] + low - 0.5f * pair;
+    beatAccent_[static_cast<size_t>(((beat % kMeterBeats) + kMeterBeats) % kMeterBeats)] = low - 0.5f * pair;
     accentBeats_ = std::min(accentBeats_ + 1, kMeterBeats);
     measureMeter(beat);
     int best = 0;
@@ -480,7 +481,7 @@ void Rhythm::measureMeter(int64_t beat) {
     auto accent = [&](int64_t b) { return beatAccent_[static_cast<size_t>(((b % kMeterBeats) + kMeterBeats) % kMeterBeats)]; };
     // The share of the accents' spread that a pattern repeating every m beats explains: 1 when each slot
     // of the bar always plays alike, about (m - 1) / (n - 1) for accents in no order. A pattern repeating
-    // every 2 beats repeats every 4 too, so kick-snare-kick-snare says 4, and an even pulse says nothing.
+    // every 2 beats repeats every 4 too, so low-high-low-high says 4, and an even pulse says nothing.
     float mean = 0.0f;
     for (int i = 0; i < n; i++) mean += accent(beat - i);
     mean /= static_cast<float>(n);

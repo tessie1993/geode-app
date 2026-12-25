@@ -35,7 +35,7 @@ struct Params {
     Smoothing smoothing = Smoothing::Internal;
     float attack = 0.0f;
     float release = 0.0f;
-    float decay = 0.0f;       // 0 when it has none of its own (the drum envelopes take the user's drumDecay)
+    float decay = 0.0f;       // 0 when it has none of its own
     float meanWarm = 0.0f;    // RelativeToMean: the running mean's pole while the engine settles
     float meanSteady = 0.0f;  // and once it has (~4.15 s)
 };
@@ -44,11 +44,9 @@ struct Params {
 inline constexpr Params kBandLevel{Norm::RelativeToMean, Smoothing::Pole, 0.2f, 0.5f, 0.0f, 0.9f, 0.992f};
 // low / middle / high: the relative bands through the user's attack, release, threshold, gain and offset.
 inline constexpr Params kShaped{Norm::RelativeToMean, Smoothing::Tuned, 0.03f, 0.15f, 0.0f, 0.0f, 0.0f};
-// kick / snare / hat envelopes: 5 ms up, then the user's drum decay.
-inline constexpr Params kDrumEnvelope{Norm::Fixed, Smoothing::Envelope, 0.005f, 0.0f, 0.0f, 0.0f, 0.0f};
 // onsetEnv and transientEnv: 5 ms up, 0.2 s down.
 inline constexpr Params kOnsetEnvelope{Norm::Fixed, Smoothing::Envelope, 0.005f, 0.0f, 0.2f, 0.0f, 0.0f};
-// Toggles and randoms eased between their steps.
+// A random eased between its steps.
 inline constexpr Params kEased{Norm::Fixed, Smoothing::Ease, 0.06f, 0.06f, 0.0f, 0.0f, 0.0f};
 // drive: 0.5 s up, 1.5 s down.
 inline constexpr Params kDrive{Norm::Fixed, Smoothing::Lag, 0.5f, 1.5f, 0.0f, 0.0f, 0.0f};
@@ -88,13 +86,8 @@ inline constexpr Row kOutputs[] = {
     GEODE_OUTPUT(densitySlow, kInternal), GEODE_OUTPUT(densityFast, kInternal), GEODE_OUTPUT(flux, kBandLevel),
     GEODE_OUTPUT(energyTrend, kInternal), GEODE_OUTPUT(peakFreq, kInternal), GEODE_OUTPUT(peakMag, kInternal),
     GEODE_OUTPUT(stereoWidth, kInternal), GEODE_OUTPUT(stereoPan, kInternal),
-    GEODE_OUTPUT(kickEnv, kDrumEnvelope), GEODE_OUTPUT(snareEnv, kDrumEnvelope),
-    GEODE_OUTPUT(hatEnv, kDrumEnvelope), GEODE_OUTPUT(onsetEnv, kOnsetEnvelope),
-    GEODE_OUTPUT(kickToggle, kEased), GEODE_OUTPUT(snareToggle, kEased), GEODE_OUTPUT(kickRandom, kEased),
-    GEODE_OUTPUT(noteRandom, kEased), GEODE_OUTPUT(kick, kTrigger), GEODE_OUTPUT(snare, kTrigger),
-    GEODE_OUTPUT(hat, kTrigger), GEODE_OUTPUT(kick2, kTrigger), GEODE_OUTPUT(kick4, kTrigger),
-    GEODE_OUTPUT(kick8, kTrigger), GEODE_OUTPUT(kick16, kTrigger), GEODE_OUTPUT(snare2, kTrigger),
-    GEODE_OUTPUT(snare4, kTrigger), GEODE_OUTPUT(hardCut, kTrigger), GEODE_OUTPUT(onset, kTrigger),
+    GEODE_OUTPUT(onsetEnv, kOnsetEnvelope), GEODE_OUTPUT(noteRandom, kEased), GEODE_OUTPUT(hardCut, kTrigger),
+    GEODE_OUTPUT(onset, kTrigger),
     GEODE_OUTPUT(silence, kTrigger), GEODE_OUTPUT(returned, kTrigger), GEODE_OUTPUT(surge, kTrigger),
     GEODE_OUTPUT(noteChange, kTrigger), GEODE_OUTPUT(legato, kTrigger), GEODE_OUTPUT(reattack, kTrigger),
     GEODE_OUTPUT(pitch, kInternal), GEODE_OUTPUT(pitchClass, kInternal), GEODE_OUTPUT(pitchHeight, kInternal),
@@ -115,7 +108,8 @@ inline constexpr Row kOutputs[] = {
     GEODE_OUTPUT(buildUp, kInternal), GEODE_OUTPUT(drop, kTrigger), GEODE_OUTPUT(fadeGain, kTold),
     GEODE_OUTPUT(loudnessM, kInternal), GEODE_OUTPUT(loudnessS, kInternal), GEODE_OUTPUT(busy, kBusyRate),
     GEODE_OUTPUT(drive, kDrive), GEODE_OUTPUT(transient, kTrigger), GEODE_OUTPUT(transientEnv, kOnsetEnvelope),
-    GEODE_OUTPUT(transientSharpness, kInternal), GEODE_OUTPUT(eq, kBandLevel), GEODE_OUTPUT(spectrum, kInternal),
+    GEODE_OUTPUT(transientSharpness, kInternal), GEODE_OUTPUT(held, kInternal), GEODE_OUTPUT(sudden, kInternal),
+    GEODE_OUTPUT(rise, kTrigger), GEODE_OUTPUT(eq, kBandLevel), GEODE_OUTPUT(spectrum, kInternal),
     GEODE_OUTPUT(waveform, kDrawn), GEODE_OUTPUT(chroma, kInternal), GEODE_OUTPUT(chromaFast, kInternal),
     GEODE_OUTPUT(chromaSlow, kInternal),
 };

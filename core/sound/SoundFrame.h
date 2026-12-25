@@ -23,7 +23,7 @@
 #define GEODE_SOUND_WAVEFORM_POINTS 128
 #define GEODE_SOUND_CHROMA 12
 #define GEODE_SOUND_RANGES 8
-#define GEODE_SOUND_SCALARS 100
+#define GEODE_SOUND_SCALARS 101
 #define GEODE_SOUND_FRAME_FLOATS                                                                       \
     (GEODE_SOUND_SCALARS + 3 * GEODE_SOUND_RANGES + GEODE_SOUND_EQ_BANDS + GEODE_SOUND_SPECTRUM_POINTS +     \
      GEODE_SOUND_WAVEFORM_POINTS + 3 * GEODE_SOUND_CHROMA)
@@ -181,7 +181,7 @@ typedef struct GeodeSoundFrame {
      * momentary (400 ms) and short-term (3 s) loudness, -60 LUFS = 0 … 0 LUFS = 1. busy is the texture, 0..1 on fixed scales: onsets per second (8 a second = 1),
      * the share of sudden starts and the tracker's beat confidence. drive is THE magnitude of the music, 0..1: short-term
      * loudness × (0.35 + 0.65 · busy), eased (0.5 s up, 1.5 s down). An ambient pad at -25 LUFS reads ~0.2,
-     * a loud dense kick and bass at -9 LUFS ~0.75; at equal loudness a sparse passage reads under a dense one.
+     * a loud dense dance track at -9 LUFS ~0.75; at equal loudness a sparse passage reads under a dense one.
      * Everything that scales how MUCH the picture moves reads drive; the relative fields above only shape
      * the pulse inside it. */
     float loudnessM;

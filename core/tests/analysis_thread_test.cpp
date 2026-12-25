@@ -189,7 +189,7 @@ void inlineMatchesBare(int rate, bool controls) {
             if (block == 40) {
                 GeodeSoundTuning t = SoundEngine::defaultTuning();
                 t.gain[0] = 2.0f;
-                t.drum[0] = 0.4f;
+                t.release[0] = 0.4f;
                 check(at.setTuning(t), "a tuning is queued");
                 bare.setTuning(t);
             } else if (block == 70) {

@@ -131,14 +131,14 @@ void testFrameRateIndependent() {
     CHECK(std::fabs(att[0] - att[1]) < 0.15, "30 fps %f vs 120 fps %f", att[0], att[1]);
 }
 
-// Kicks over quiet noise: one trigger per kick, and kick4 on every fourth.
-void testKicks() {
+// Thumps over quiet noise: the lowest range rises once per thump, the ranges far above it stay out of it, and the hit
+// clock counts each thump once however many ranges it sounds in.
+void testRisesFollowTheirRange() {
     const int rate = 48000;
     SoundEngine e(rate);
     auto bed = std::make_shared<Noise>();
-    int kicks = 0, kick4 = 0, snares = 0;
-    float lastToggle = 0.0f;
-    float maxEnv = 0;
+    int low = 0, high = 0;
+    float held = 0.0f, sudden = 0.0f;
     float hitTime = 0;
     run(
         e,
@@ -149,29 +149,28 @@ void testKicks() {
             l = r = static_cast<float>(0.8 * k) + 0.01f * bed->next();
         },
         8.0, 60.0,
-        [&](double, const GeodeSoundFrame& f) {
-            if (f.kick > 0) kicks++;
-            if (f.kick4 > 0) kick4++;
-            if (f.snare > 0) snares++;
-            lastToggle = f.kickToggle;
-            maxEnv = std::max(maxEnv, f.kickEnv);
+        [&](double t, const GeodeSoundFrame& f) {
+            if (f.rise[0] > 0) low++;
+            if (f.rise[6] > 0) high++;
+            if (t > 2.0) {
+                sudden = std::max(sudden, f.sudden[0]);
+                held = std::max(held, f.held[0]);
+            }
             hitTime = f.hitTime;
         });
-    CHECK(kicks >= 14 && kicks <= 16, "kicks %d of 16", kicks);
-    CHECK(kick4 == kicks / 4, "kick4 %d for %d kicks", kick4, kicks);
-    CHECK(maxEnv > 0.3f, "kickEnv peak %f", maxEnv);
-    CHECK(std::fabs(hitTime - (kicks + snares)) < 0.5f, "hitTime %f for %d kicks + %d snares", hitTime, kicks, snares);
-    // The toggle flips on every kick, so after an even count it rests at 0, after an odd one at 1.
-    CHECK(std::fabs(lastToggle - static_cast<float>(kicks % 2)) < 0.05f, "toggle %f after %d kicks", lastToggle, kicks);
+    CHECK(low >= 15 && low <= 17, "%d rises in the lowest range for 16 thumps", low);
+    CHECK(high <= 2, "%d rises around 6 kHz, where nothing starts", high);
+    CHECK(sudden > 0.4f && sudden > held, "the thump is sudden (%f), not held (%f)", sudden, held);
+    CHECK(std::fabs(hitTime - 16.0f) <= 1.5f, "hitTime %f after 16 thumps", hitTime);
 }
 
 // One poisoned buffer (NaN, Inf, a sample whose square overflows) must not kill the engine for the
-// session (#365): after it the kicks fire again and every level reads a finite number.
+// session (#365): after it the thumps are heard again and every level reads a finite number.
 void testNonFiniteInput() {
     const int rate = 48000;
     SoundEngine e(rate);
     auto bed = std::make_shared<Noise>();
-    int kicksAfter = 0;
+    int after = 0;
     bool finite = true;
     run(
         e,
@@ -188,12 +187,12 @@ void testNonFiniteInput() {
         8.0, 60.0,
         [&](double t, const GeodeSoundFrame& f) {
             if (t < 4.0) return;
-            if (f.kick > 0) kicksAfter++;
-            for (const float v : {f.bass, f.mid, f.treble, f.low, f.middle, f.high, f.kickEnv}) {
+            if (f.rise[0] > 0) after++;
+            for (const float v : {f.bass, f.mid, f.treble, f.low, f.middle, f.high, f.held[0], f.sudden[0]}) {
                 if (!std::isfinite(v)) finite = false;
             }
         });
-    CHECK(kicksAfter >= 6, "kicks after the poisoned buffer %d of 8", kicksAfter);
+    CHECK(after >= 6, "thumps after the poisoned buffer %d of 8", after);
     CHECK(finite, "a level stayed non-finite after the poisoned buffer");
 }
 
@@ -657,7 +656,7 @@ float slotOf(const GeodeSoundTuning& t, int i) {
 
 void testTuningSchema() {
     namespace tuning = geode::sound::tuning;
-    CHECK(tuning::kSlots == 30 && GEODE_SOUND_TUNING_FLOATS == 30, "30 slots, %d", tuning::kSlots);
+    CHECK(tuning::kSlots == 24 && GEODE_SOUND_TUNING_FLOATS == 24, "24 slots, %d", tuning::kSlots);
     struct Old {
         int slot;
         float def, lo, hi;
@@ -669,12 +668,10 @@ void testTuningSchema() {
         {6, 0.0f, -1.0f, 1.0f},    {7, 0.0f, -1.0f, 1.0f},    {8, 0.0f, -1.0f, 1.0f},      // offset
         {9, 0.03f, 0.0f, 1.0f},    {10, 0.03f, 0.0f, 1.0f},   {11, 0.03f, 0.0f, 1.0f},     // attack
         {12, 0.15f, 0.0f, 2.0f},   {13, 0.15f, 0.0f, 2.0f},   {14, 0.15f, 0.0f, 2.0f},     // release
-        {15, 0.6f, 0.1f, 3.0f},    {16, 0.5f, 0.1f, 3.0f},    {17, 0.5f, 0.1f, 3.0f},      // drum
-        {18, 0.18f, 0.02f, 1.0f},  {19, 0.15f, 0.02f, 1.0f},  {20, 0.08f, 0.02f, 1.0f},    // drumDecay
-        {21, 1.0f, 0.0f, 3.0f},    {22, 1.0f, 0.0f, 4.0f},                                // reactivity, speed
-        {23, 2.0f, 1.0f, 4.0f},    {24, 2.5f, 1.5f, 4.0f},    {25, 60.0f, 5.0f, 180.0f},   // onset, cut, half-life
-        {26, 0.35f, 0.1f, 0.9f},   {27, 0.08f, 0.02f, 0.5f},  {28, -60.0f, -90.0f, -30.0f},  // pitch, hold, silence
-        {29, 0.0f, -24.0f, 24.0f},                                                       // input trim
+        {15, 1.0f, 0.0f, 3.0f},    {16, 1.0f, 0.0f, 4.0f},                                // reactivity, speed
+        {17, 2.0f, 1.0f, 4.0f},    {18, 2.5f, 1.5f, 4.0f},    {19, 60.0f, 5.0f, 180.0f},   // onset, cut, half-life
+        {20, 0.35f, 0.1f, 0.9f},   {21, 0.08f, 0.02f, 0.5f},  {22, -60.0f, -90.0f, -30.0f},  // pitch, hold, silence
+        {23, 0.0f, -24.0f, 24.0f},                                                       // input trim
     };
     CHECK(std::size(old) == static_cast<size_t>(tuning::kSlots), "every slot pinned");
     const GeodeSoundTuning d = tuning::defaults();
@@ -683,7 +680,7 @@ void testTuningSchema() {
         CHECK(s.def == o.def && s.lo == o.lo && s.hi == o.hi, "slot %d schema", o.slot);
         CHECK(slotOf(d, o.slot) == o.def, "slot %d default %f", o.slot, static_cast<double>(slotOf(d, o.slot)));
     }
-    CHECK(SoundEngine::defaultTuning().drum[0] == 0.6f && d.reactivity == 1.0f && d.silenceDb == -60.0f,
+    CHECK(SoundEngine::defaultTuning().release[0] == 0.15f && d.reactivity == 1.0f && d.silenceDb == -60.0f,
           "the struct's fields are the slots");
 
     // Every range clamps at both ends and leaves the inside alone; NaN and both infinities are the default.
@@ -738,7 +735,7 @@ void testEngineClampsTuning() {
           "out-of-range slots clamp in the engine");
 }
 
-// SND_BASS for bass, SND_MID_HIGH_ATT for midHighAtt, SND_KICK2 for kick2.
+// SND_BASS for bass, SND_MID_HIGH_ATT for midHighAtt, SND_LOUDNESS_M for loudnessM.
 std::string shaderName(const char* field) {
     std::string out = "SND_";
     for (const char* c = field; *c; ++c) {
@@ -787,7 +784,7 @@ int main() {
     testFftSizes();
     testSteadyReadsOne();
     testFrameRateIndependent();
-    testKicks();
+    testRisesFollowTheirRange();
     testNonFiniteInput();
     testChunkingIsBitExact();
     testMelody();

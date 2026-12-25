@@ -133,6 +133,8 @@ cache_sentinels_test | mt | core/tests/cache_sentinels_test.cpp |
 style_quarantine_test | mt | core/tests/style_quarantine_test.cpp core/util/Sha256.cpp |
 # The FFT (core/sound/Fft on PFFFT) at every size the engine can build, 256 to 32768: known signals, a plain DFT, there and back.
 fft_test | core | core/tests/fft_test.cpp core/sound/*.cpp |
+# The 32 sub-bands (core/sound/BandBank): a tone's own sub-band, held against sudden, the five stereo rows, silence, the ranges' overlap.
+band_bank_test | core | core/tests/band_bank_test.cpp core/sound/BandBank.cpp |
 sound_test | core | core/tests/sound_test.cpp core/sound/*.cpp |
 # Absolute loudness and the drive: a quiet sparse pad is low, a loud dense loop high, no normalising.
 absolute_level_test | core | core/tests/absolute_level_test.cpp core/sound/*.cpp |

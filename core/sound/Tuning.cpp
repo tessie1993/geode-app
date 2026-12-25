@@ -10,17 +10,15 @@ namespace geode::sound::tuning {
 
 namespace {
 
-// The ranges are where the engine stays sensible, not what sounds best; the defaults are the tuned
-// values (the drums' differ per drum because a hat's punch is smaller and dies faster than a kick's).
+// The ranges are where the engine stays sensible, not what sounds best; the defaults are the tuned values.
 constexpr Slot kGain{1.0f, 0.0f, 4.0f};
 constexpr Slot kThreshold{0.0f, 0.0f, 1.0f};
 constexpr Slot kOffset{0.0f, -1.0f, 1.0f};
 constexpr Slot kAttack{policy::kShaped.attack, 0.0f, 1.0f};
 constexpr Slot kRelease{policy::kShaped.release, 0.0f, 2.0f};
-constexpr float kDrumLo = 0.1f;
-constexpr float kDrumHi = 3.0f;
-constexpr float kDecayLo = 0.02f;
-constexpr float kDecayHi = 1.0f;
+// The slots an older save holds that nothing reads any more: this many, from this one on.
+constexpr int kGoneSlots = 6;
+constexpr int kGoneFrom = GEODE_SOUND_TUNING_REACTIVITY;
 
 constexpr std::array<Slot, kSlots> kTable{{
     kGain, kGain, kGain,
@@ -28,8 +26,6 @@ constexpr std::array<Slot, kSlots> kTable{{
     kOffset, kOffset, kOffset,
     kAttack, kAttack, kAttack,
     kRelease, kRelease, kRelease,
-    {0.6f, kDrumLo, kDrumHi}, {0.5f, kDrumLo, kDrumHi}, {0.5f, kDrumLo, kDrumHi},
-    {0.18f, kDecayLo, kDecayHi}, {0.15f, kDecayLo, kDecayHi}, {0.08f, kDecayLo, kDecayHi},
     {1.0f, 0.0f, 3.0f},        // reactivity
     {1.0f, 0.0f, 4.0f},        // speed
     {2.0f, 1.0f, 4.0f},        // onsetThreshold
@@ -56,10 +52,12 @@ void clamp(float* values, int count) {
 
 bool resolve(const float* saved, int count, float* out) {
     if (!out) return false;
-    const bool usable = saved && (count == kSlots || count == kSlots - 1);
+    const bool older = count == kSlots + kGoneSlots || count == kSlots + kGoneSlots - 1;
+    const bool usable = saved && (count == kSlots || older);
     for (int i = 0; i < kSlots; ++i) {
         const auto slot = static_cast<size_t>(i);
-        out[i] = !usable ? kTable[slot].def : i < count ? saved[i] : 0.0f;
+        const int from = older && i >= kGoneFrom ? i + kGoneSlots : i;
+        out[i] = !usable ? kTable[slot].def : from < count ? saved[from] : 0.0f;
     }
     if (usable) clamp(out, kSlots);
     return usable;

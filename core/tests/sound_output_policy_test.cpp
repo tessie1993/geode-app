@@ -83,13 +83,13 @@ int main() {
           "bands and the EQ are relative to their running mean");
     check(row("bassAtt").params.attack == 0.2f && row("bassAtt").params.release == 0.5f, "the band envelope's poles");
     check(row("bassAtt").params.meanWarm == 0.9f && row("bassAtt").params.meanSteady == 0.992f, "and its mean's");
-    check(row("kickEnv").params.attack == 0.005f, "a drum envelope rises in 5 ms");
+    check(row("onsetEnv").params.attack == 0.005f, "an onset envelope rises in 5 ms");
     check(row("onsetEnv").params.decay == 0.2f && row("transientEnv").params.decay == 0.2f, "onset envelopes fall in 0.2 s");
     check(row("drive").params.attack == 0.5f && row("drive").params.release == 1.5f, "drive: 0.5 s up, 1.5 s down");
-    check(row("kickToggle").params.attack == 0.06f && row("noteRandom").params.release == 0.06f, "toggles ease over 60 ms");
+    check(row("noteRandom").params.attack == 0.06f && row("noteRandom").params.release == 0.06f, "a random eases over 60 ms");
     check(row("runDensity").params.decay == 1.0f && row("busy").params.decay == 2.0f, "the rate counters' time constants");
     check(row("low").params.attack == 0.03f && row("high").params.release == 0.15f, "the shaped bands' default attack and release");
-    check(row("kick").params.smoothing == Smoothing::Internal, "a trigger's smoothing is its detector's own");
+    check(row("rise").params.smoothing == Smoothing::Internal, "a trigger's smoothing is its detector's own");
 
     if (failures == 0) std::printf("sound_output_policy_test: all checks passed\n");
     return failures == 0 ? 0 : 1;

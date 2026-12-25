@@ -34,7 +34,7 @@ public:
     void step(const float* mag, float dt, bool silent, GeodeSoundFrame& out);
     void reset();
     // 0..1: how much of the chroma band's power sits on spectral peaks (notes) rather than a smooth
-    // spread (a drum's spill). A harmonic change counts toward the bar only as far as it is tonal.
+    // spread (a noise's spill). A harmonic change counts toward the bar only as far as it is tonal.
     float tonality() const { return tonality_; }
 
 private:

@@ -113,22 +113,18 @@ size_t whitespaceAt(std::string_view text, size_t i) {
     return whitespace(cp.value) ? cp.length : 0;
 }
 
-std::string safeChars(std::string_view name) {
-    std::string out;
+std::string safeFileName(std::string_view name) {
+    std::string stem;
     for (size_t i = 0; i < name.size();) {
         const CodePoint cp = codePointAt(name, i);
-        out += safeChar(cp.value) ? static_cast<char>(cp.value) : '_';
+        stem += safeChar(cp.value) ? static_cast<char>(cp.value) : '_';
         i += cp.length;
     }
-    return out;
-}
-
-std::string safeFileName(std::string_view name) {
-    const std::string stem = safeChars(name);
-    if (stem == name && !blank(name)) return stem;
+    if (stem == name && !blank(name) && stem.size() <= kMaxStemBytes) return stem;
     Sha256 sha;
     sha.update(name.data(), name.size());
-    return stem + "-" + Sha256::hex(sha.digest(), 4);
+    const std::string tag = "-" + Sha256::hex(sha.digest(), 4);
+    return stem.substr(0, kMaxStemBytes - tag.size()) + tag;
 }
 
 std::vector<int> order(const std::vector<std::string>& names, bool caseless) {
@@ -534,6 +530,24 @@ std::string presetDisplayName(std::string_view name, std::string_view style) {
 
 bool sameNameCaseless(std::string_view a, std::string_view b) { return foldedKey(a) == foldedKey(b); }
 
+namespace {
+
+// `text` trimmed and held to `most` bytes at a whole code point: it becomes a file name, so no rename or save asks
+// the file system for a name it refuses (and the write that failed used to take the old file with it).
+std::string heldName(std::string_view text, size_t most) {
+    const std::string name = trimmed(text);
+    if (name.size() <= most) return name;
+    size_t cut = 0;
+    while (cut < name.size()) {
+        const size_t next = cut + codePointAt(name, cut).length;
+        if (next > most) break;
+        cut = next;
+    }
+    return trimmed(std::string_view(name).substr(0, cut));
+}
+
+}  // namespace
+
 std::string cleanPresetName(std::string_view raw, std::string_view fallback) {
     std::string replaced;
     size_t from = 0;
@@ -543,22 +557,20 @@ std::string cleanPresetName(std::string_view raw, std::string_view fallback) {
         from = at + kBuiltInSeparator.size();
     }
     replaced.append(raw.substr(from));
-    std::string name = trimmed(replaced);
-    // A name is a file name: held to kMaxPresetNameBytes at a whole code point, so no rename or save asks the
-    // file system for a name it refuses (and the write that failed used to take the old file with it).
-    if (name.size() > kMaxPresetNameBytes) {
-        size_t cut = 0;
-        while (cut < name.size()) {
-            const size_t next = cut + codePointAt(name, cut).length;
-            if (next > kMaxPresetNameBytes) break;
-            cut = next;
-        }
-        name = trimmed(std::string_view(name).substr(0, cut));
-    }
+    std::string name = heldName(replaced, kMaxPresetNameBytes);
     return name.empty() ? std::string(fallback) : name;
 }
 
-std::string cleanFolderName(std::string_view raw) { return trimmed(raw); }
+std::string cleanFolderName(std::string_view raw) {
+    constexpr std::string_view kRefused = "/\\:*?\"<>|";
+    std::string name = heldName(raw, kMaxStemBytes);
+    for (char& c : name) {
+        const auto b = static_cast<unsigned char>(c);
+        if (b < 0x20 || b == 0x7F || kRefused.find(c) != std::string_view::npos) c = '_';
+    }
+    if (name == "." || name == "..") return std::string(name.size(), '_');
+    return name;
+}
 
 NameProblem presetRenameProblem(std::string_view raw, std::string_view current, const std::vector<std::string>& taken) {
     const std::string name = cleanPresetName(raw);

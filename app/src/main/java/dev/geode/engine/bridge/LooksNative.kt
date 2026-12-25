@@ -9,9 +9,6 @@ object LooksNative {
     /** A name as a file stem (core/viz/LookFiles, `geode_file_safe_name`). Pure. */
     external fun fileSafeName(name: String): String
 
-    /** [fileSafeName] without the hash: a preset folder's name (`geode_file_safe_chars`). Pure. */
-    external fun fileSafeChars(name: String): String
-
     /** The indices of [names] in list order, [caseless] or by code point, ties kept (`geode_looks_order`). Pure. */
     external fun looksOrder(
         names: Array<String>,
@@ -123,7 +120,7 @@ object LooksNative {
         fallback: String,
     ): String
 
-    /** A preset folder's name as the store keeps it (`geode_preset_folder_name`). */
+    /** A preset folder's name as the store keeps it, a valid folder name on disk too (`geode_preset_folder_name`). */
     external fun presetFolderName(raw: String): String
 
     /** 0, [NAME_BLANK] or [NAME_TAKEN] for [raw] as preset [current]'s new name (`geode_preset_rename_problem`). */

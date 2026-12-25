@@ -71,7 +71,9 @@ internal fun DuplicatesTab(
                     TrackArtwork(track.uri, Modifier.size(LIBRARY_ROW), corner = 0.dp, decodeSize = LIBRARY_ROW)
                     RowNames(
                         track.folder.ifBlank { track.uri },
-                        listOf(track.album, LibraryBrowse.formatDuration(track.durationMs)).filter { it.isNotBlank() }.joinToString(" · "),
+                        listOf(track.fileName.ifBlank { track.title }, track.album, LibraryBrowse.formatDuration(track.durationMs))
+                            .filter { it.isNotBlank() }
+                            .joinToString(" · "),
                     )
                     TextButton(onClick = {
                         scope.launch {

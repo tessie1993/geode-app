@@ -108,6 +108,25 @@ void sortByTitle(std::vector<LibraryTrack>& tracks) {
     tracks = std::move(sorted);
 }
 
+// One row per uri: libraries written before a rescan matched by uri hold a song once for each size its file has had.
+// The row the user edited stands, else the last one, which is the one the app shows.
+std::vector<LibraryTrack> oneRowPerUri(const std::vector<LibraryTrack>& tracks) {
+    std::vector<LibraryTrack> out;
+    out.reserve(tracks.size());
+    std::unordered_map<std::string, size_t> at;
+    for (const auto& t : tracks) {
+        const auto [place, fresh] = at.emplace(t.uri, out.size());
+        if (fresh) {
+            out.push_back(t);
+        } else if (t.userEdited || !out[place->second].userEdited) {
+            out[place->second] = t;
+        }
+    }
+    return out;
+}
+
+// A held track keeps its tags and takes the file name and size a rescan found at its uri: a retagged file is still
+// that song. A file under another uri is a copy when its name and size are a held track's.
 std::vector<LibraryTrack> mergeAdds(const std::vector<LibraryTrack>& existing, const std::vector<LibraryTrack>& incoming) {
     std::unordered_map<std::string, const LibraryTrack*> identityByUri;  // associateBy: the last one wins
     for (const auto& t : incoming) {
@@ -115,17 +134,15 @@ std::vector<LibraryTrack> mergeAdds(const std::vector<LibraryTrack>& existing, c
     }
     std::vector<LibraryTrack> merged;
     std::unordered_set<std::string> seen;
+    std::unordered_set<std::string> uris;
     auto keep = [&](LibraryTrack t) {
-        if (seen.insert(identityKey(t)).second) merged.push_back(std::move(t));
+        if (uris.insert(t.uri).second && seen.insert(identityKey(t)).second) merged.push_back(std::move(t));
     };
-    for (const auto& t : existing) {
-        LibraryTrack held = t;
-        if (isBlank(t.fileName)) {
-            const auto id = identityByUri.find(t.uri);
-            if (id != identityByUri.end()) {
-                held.fileName = id->second->fileName;
-                held.sizeBytes = id->second->sizeBytes;
-            }
+    for (LibraryTrack& held : oneRowPerUri(existing)) {
+        const auto id = identityByUri.find(held.uri);
+        if (id != identityByUri.end()) {
+            held.fileName = id->second->fileName;
+            held.sizeBytes = id->second->sizeBytes;
         }
         keep(std::move(held));
     }

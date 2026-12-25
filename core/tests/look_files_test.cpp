@@ -82,6 +82,11 @@ void fileNames() {
     check(files::safeFileName("a/b") == "a_b-c14cddc0", "an unsafe name gets its hash");
     check(files::safeFileName("") == "-e3b0c442", "a blank name never names the folder");
     check(files::safeFileName("   ") == "   -0aad7da7", "spaces alone are blank");
+    const std::string longest(files::kMaxStemBytes, 'a');
+    check(files::safeFileName(longest) == longest, "the longest name a file takes stays itself");
+    const std::string cutOne = files::safeFileName(longest + "a");
+    check(cutOne.size() == files::kMaxStemBytes && cutOne != files::safeFileName(longest + "b"),
+          "a longer one is cut, and two that cut alike stay two files");
     check(files::safeFileName("\xc3\x89t\xc3\xa9") == "_t_-adca3dd5", "one '_' per code point, the hash of the UTF-8");
     // A stem names one entry right under its folder, whatever the name says (EditorProjectStore's project ids too).
     for (const char* hostile : {"", ".", "..", "../x", "a/b", "a.b", "\xd0\xbf\xd1\x80\xd0\xbe", " "}) {
@@ -255,8 +260,6 @@ void presets(const std::string& folder) {
     check(!files::readPreset(flood + "]}"), "a preset with a flood of values is refused");
     const auto texts = files::readPreset(R"({"name":7,"sceneId":"silk_web","attack":"0.5","decay":0.2})");
     check(texts && texts->name == "7" && texts->attack == 0.5f, "a number as the name and a string as a number read as org.json did");
-
-    check(files::safeChars("a/b c") == "a_b c", "a folder name keeps no slash");
 }
 
 // The template library (TemplateRepository's TemplateStore, FileTemplateRepository and BundledTemplates before):
@@ -321,6 +324,11 @@ void presetNames() {
     for (int i = 0; i < 60; ++i) wide += "\xc3\xa9";
     check(files::cleanPresetName(wide).size() == files::kMaxPresetNameBytes, "a cap lands between code points");
     check(files::cleanFolderName(" Live\xe2\x80\x83") == "Live", "a folder name is trimmed");
+    check(files::cleanFolderName("a/b c") == "a_b c", "a folder name keeps no slash");
+    check(files::cleanFolderName("R&B \xe5\xa4\x8f") == "R&B \xe5\xa4\x8f", "and keeps every other sign and script");
+    check(files::cleanFolderName("..") == "__" && files::cleanFolderName(".") == "_", "a folder name never climbs");
+    check(files::cleanFolderName("a\tb") == "a_b", "nor holds a control");
+    check(files::folderNameProblem("a/b", std::nullopt, {"a_b"}) == NameProblem::Taken, "two names of one folder clash");
 
     check(files::folderNameProblem(" ", std::nullopt, {"Live"}) == NameProblem::Blank, "a blank folder is refused");
     check(files::folderNameProblem(" live ", std::nullopt, {"Live"}) == NameProblem::Taken, "a new folder may not take one, any case");

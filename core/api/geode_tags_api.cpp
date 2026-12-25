@@ -98,8 +98,8 @@ int geode_tags_write(int fd, const char* const* texts, int year, int track) {
         ::close(fd);
         return 0;
     }
-    edit.year = year;
-    edit.track = track;
+    if (year >= 0) edit.year = year;
+    if (track >= 0) edit.track = track;
     try {
         return geode::library::writeTags(fd, edit) ? 1 : 0;
     } catch (...) {

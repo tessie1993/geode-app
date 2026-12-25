@@ -39,6 +39,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -391,7 +393,14 @@ internal class MusicLibraryRepository(
         }
     }
 
-    /** Writes the edit into the audio file itself, keeping its album artist; see [TagWriteOutcome] for the result. */
+    // One tag write at a time: TagLib moves the audio in place, and two of them in one file would tear it.
+    private val tagWrites = Mutex()
+
+    /**
+     * Writes the edit into the audio file itself; see [TagWriteOutcome] for the result. Native leaves what the file
+     * already holds. A field blank both here and in the library is one the library never had, not one the user
+     * cleared, so the file keeps its own.
+     */
     override suspend fun writeTrackInfo(
         uri: String,
         title: String,
@@ -405,19 +414,18 @@ internal class MusicLibraryRepository(
         withContext(Dispatchers.IO) {
             val target = Uri.parse(uri)
             val resolver = application.contentResolver
-            val existing = NativeTags.read(resolver, target)
+            val held = trackInfoFor(uri)
             val edit =
                 TrackTagEdit(
-                    title = title,
-                    artist = artist,
-                    album = album,
-                    albumArtist = existing?.albumArtist.orEmpty(),
-                    genre = genre,
-                    comment = comment,
-                    year = year,
-                    track = trackNo,
+                    title = title.ifBlank { null },
+                    artist = artist.takeUnless { it.isBlank() && held.artist.isBlank() },
+                    album = album.takeUnless { it.isBlank() && held.album.isBlank() },
+                    genre = genre.takeUnless { it.isBlank() && held.genre.isBlank() },
+                    comment = comment.takeUnless { it.isBlank() && held.comment.isBlank() },
+                    year = year.takeUnless { it <= 0 && held.year <= 0 },
+                    track = trackNo.takeUnless { it <= 0 && held.trackNo <= 0 },
                 )
-            NativeTags.write(resolver, target, edit)
+            tagWrites.withLock { NativeTags.write(resolver, target, edit) }
         }
 
     /** Reads the files whose saved title looks like an id again, each until its file has no better one ([SettledTitles]). */
@@ -681,14 +689,14 @@ internal class MusicLibraryRepository(
     override suspend fun importPlaylistFile(uri: Uri): PlaylistImportResult =
         withContext(Dispatchers.IO) {
             val fileName = openableInfoFor(uri).first.ifBlank { uri.lastPathSegment.orEmpty() }
-            val bytes =
+            val text =
                 runCatching {
-                    application.contentResolver.openInputStream(uri)?.use(ReadCap.PLAYLIST::read)
+                    application.contentResolver.openInputStream(uri)?.use(ReadCap.PLAYLIST::text)
                 }.getOrNull()
-            if (bytes == null) {
+            if (text == null) {
                 return@withContext PlaylistImportResult.Failed("could not open the picked file")
             }
-            when (val parsed = PlaylistFormats.parse(fileName, bytes)) {
+            when (val parsed = PlaylistFormats.parse(fileName, text)) {
                 is PlaylistParse.Unreadable -> PlaylistImportResult.Failed(parsed.why)
                 is PlaylistParse.Parsed -> {
                     val device =
@@ -708,7 +716,7 @@ internal class MusicLibraryRepository(
                             val playlists = musicPlaylists.list()
                             _library.update { it.copy(playlists = playlists) }
                             free
-                        }
+                        } ?: return@withContext PlaylistImportResult.Failed("could not write the playlist")
                     PlaylistImportResult.Imported(
                         name = name,
                         addedCount = resolution.uris.size,

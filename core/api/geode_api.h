@@ -495,7 +495,8 @@ GEODE_API size_t      geode_tags_art_bytes(const geode_tags*);   /* every embedd
 GEODE_API int         geode_tags_replaygain(const geode_tags*, float* track_gain_db, float* track_peak,
                                             float* album_gain_db, float* album_peak);
 /* texts holds GEODE_TAG_TEXT_COUNT UTF-8 strings in GeodeTagText order (NULL, or a short array's missing
- * slot, leaves that field unchanged; "" clears it). 1 = saved, 0 = failed. */
+ * slot, leaves that field unchanged; "" clears it). A negative year or track leaves it unchanged, 0 clears it.
+ * A field that already reads as asked is not rewritten. 1 = saved, 0 = failed. */
 GEODE_API int         geode_tags_write(int fd, const char* const* texts, int year, int track);
 
 /* Voice "play X" and Android Auto's search over the library (core/library/Search), best match first. `rows`
@@ -824,8 +825,7 @@ GEODE_API void        geode_params_apply_gradient(const float* in, float base, f
 /* The look files (viz/looks/LookFiles): the shell reads and writes the bytes, every rule is here. Text out is valid until
  * the calling thread's next call of the same function. Pure, any thread.
  * file_safe_name: a name as a file stem (A-Z a-z 0-9 - _ space kept, anything else '_', and a changed or blank name
- * gets '-' and four SHA-256 bytes in hex); file_safe_chars the same without the hash (a preset folder). looks_order: the indices of `names` in list order into out (count ints),
- * caseless or by code point, ties kept; returns count.
+ * gets '-' and four SHA-256 bytes in hex). looks_order: the indices of `names` in list order into out (count ints), caseless or by code point, ties kept; returns count.
  * Saved palettes (files/palettes/<id>.json): read gives the file's text as this build writes it, or NULL when it is
  * no palette; sanitize the same, the id, name, hues and colours made safe; create a new palette's text (a hue
  * gradient, or your colours when count > 0); migrate the text the file should hold under its current id; id_for a
@@ -833,7 +833,6 @@ GEODE_API void        geode_params_apply_gradient(const float* in, float base, f
  * to out (at most max_stops) and returns how many; apply makes it the params frame's own palette (1, or 0 and a copy
  * when the text is no palette); kept_id the saved palette id a look keeps once deleted_id is deleted. */
 GEODE_API const char* geode_file_safe_name(const char* name);
-GEODE_API const char* geode_file_safe_chars(const char* name);
 GEODE_API int         geode_looks_order(const char* const* names, int count, int caseless, int* out);
 GEODE_API const char* geode_saved_palette_read(const char* text);
 GEODE_API const char* geode_saved_palette_sanitize(const char* text);

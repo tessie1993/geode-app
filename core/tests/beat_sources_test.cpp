@@ -1,6 +1,6 @@
-// Host test: the beat-grid waves and band spikes appended to the reaction sources, and the sources before them
-// held to what main shipped. core/tests/react_sources_main.txt is every earlier source's catalogue row and its
-// values over a fixed run of wild frames, written by this test's --write on main before the new sources existed.
+// Host test: the beat-grid waves and band spikes among the reaction sources, and every source that main also has held
+// to what it shipped. core/tests/react_sources_main.txt is each such source's catalogue row and its values over a
+// fixed run of wild frames, by name, written by this test's --write on the code before the frequency ranges came in.
 // Built with the runner's own compiler in CI (core/tests/host-tests.txt: beat_sources_test).
 #include <algorithm>
 #include <array>
@@ -10,11 +10,15 @@
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
+#include <map>
+#include <set>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "sound/Emotion.hpp"
+#include "sound/OutputPolicy.hpp"
 #include "sound/SoundFrame.h"
 #include "viz/modulation/Reactions.hpp"
 
@@ -31,7 +35,6 @@ void check(bool ok, const std::string& what) {
     }
 }
 
-constexpr int kMainSources = 159;
 constexpr int kWildFrames = 400;
 constexpr int kSnapshotEvery = 40;
 
@@ -43,22 +46,33 @@ struct Lcg {
     }
 };
 
+std::string nameOf(int i) { return reactSourceInfo(static_cast<ReactSource>(i)).name; }
+
 std::string row(int i) {
     const ReactSourceInfo& s = reactSourceInfo(static_cast<ReactSource>(i));
-    return "row|" + std::to_string(i) + "|" + s.name + "|" + s.label + "|" + s.group + "|" + (s.event ? "1" : "0") + "|" +
-           std::to_string(static_cast<int>(s.circle)) + "|" + std::to_string(reactSourceField(static_cast<ReactSource>(i)));
+    return "row|" + nameOf(i) + "|" + s.label + "|" + s.group + "|" + (s.event ? "1" : "0") + "|" + std::to_string(static_cast<int>(s.circle));
 }
 
-// Every earlier source's value at each snapshot of a seeded run of frames, some with a feeling, at mixed frame rates.
+// Every source's value at each snapshot of a seeded run of frames, some with a feeling, at mixed frame rates. Each
+// field of the frame has its own run of numbers, drawn from its name, so a field that comes or goes changes no other.
 std::vector<std::string> wildValues() {
     std::vector<std::string> out;
     ReactSignals s;
     Lcg g{12345u};
     const float dts[] = {1.0f / 60.0f, 1.0f / 30.0f, 1.0f / 144.0f};
+    std::vector<Lcg> own;
+    for (const geode::sound::policy::Row& r : geode::sound::policy::kOutputs) {
+        std::uint32_t h = 2166136261u;
+        for (const char* c = r.name; *c != 0; ++c) h = (h ^ static_cast<unsigned char>(*c)) * 16777619u;
+        own.push_back({h});
+    }
     for (int n = 0; n < kWildFrames; ++n) {
         GeodeSoundFrame f{};
-        float* x = reinterpret_cast<float*>(&f);
-        for (int k = 0; k < GEODE_SOUND_SCALARS + GEODE_SOUND_EQ_BANDS; ++k) x[k] = g.next() < 0.3f ? 0.0f : 4.0f * g.next() - 0.5f;
+        for (std::size_t k = 0; k < own.size(); ++k) {
+            const geode::sound::policy::Row& r = geode::sound::policy::kOutputs[k];
+            float* x = reinterpret_cast<float*>(reinterpret_cast<char*>(&f) + r.offset);
+            for (int i = 0; i < r.count && i < GEODE_SOUND_EQ_BANDS; ++i) x[i] = own[k].next() < 0.3f ? 0.0f : 4.0f * own[k].next() - 0.5f;
+        }
         geode::sound::Emotion::State feel;
         feel.valence = 2.0f * g.next() - 1.0f;
         feel.energy = g.next();
@@ -68,9 +82,9 @@ std::vector<std::string> wildValues() {
         feel.degreeAccent = g.next() < 0.2f ? g.next() : 0.0f;
         s.step(f, dts[n % 3], n % 2 == 0 ? &feel : nullptr);
         if ((n + 1) % kSnapshotEvery != 0) continue;
-        for (int i = 0; i < kMainSources; ++i) {
+        for (int i = 0; i < kReactSourceCount; ++i) {
             char line[96];
-            std::snprintf(line, sizeof line, "value|%d|%d|%.9g", n, i, static_cast<double>(s.value(static_cast<ReactSource>(i))));
+            std::snprintf(line, sizeof line, "value|%d|%s|%.9g", n, nameOf(i).c_str(), static_cast<double>(s.value(static_cast<ReactSource>(i))));
             out.emplace_back(line);
         }
     }
@@ -79,33 +93,36 @@ std::vector<std::string> wildValues() {
 
 int write(const char* path) {
     std::ofstream out(path, std::ios::binary);
-    for (int i = 0; i < kMainSources; ++i) out << row(i) << "\n";
+    for (int i = 0; i < kReactSourceCount; ++i) out << row(i) << "\n";
     for (const std::string& v : wildValues()) out << v << "\n";
     return out.good() ? 0 : 1;
+}
+
+// A line up to its last '|', and the number after it.
+std::pair<std::string, double> split(const std::string& line) {
+    const std::size_t at = line.rfind('|');
+    return {line.substr(0, at), std::strtod(line.c_str() + at + 1, nullptr)};
 }
 
 void earlierSourcesAsMainShippedThem(const char* path) {
     std::ifstream in(path, std::ios::binary);
     check(in.good(), std::string("the fixture reads: ") + path);
-    std::vector<std::string> rows;
-    std::vector<std::string> values;
-    for (std::string line; std::getline(in, line);) (line.rfind("row|", 0) == 0 ? rows : values).push_back(line);
-    check(static_cast<int>(rows.size()) == kMainSources, "the fixture lists main's sources");
-    check(kReactSourceCount >= kMainSources, "sources are only ever appended");
-    for (int i = 0; i < kMainSources && i < static_cast<int>(rows.size()); ++i) {
-        check(row(i) == rows[static_cast<size_t>(i)], "source " + std::to_string(i) + " is as main had it: " + row(i) + " vs " + rows[static_cast<size_t>(i)]);
-    }
-    const std::vector<std::string> now = wildValues();
-    check(now.size() == values.size(), "the wild run has main's snapshots");
-    for (size_t k = 0; k < now.size() && k < values.size(); ++k) {
-        int n0 = 0, i0 = 0, n1 = 0, i1 = 0;
-        double v0 = 0.0, v1 = 0.0;
-        std::sscanf(values[k].c_str(), "value|%d|%d|%lf", &n0, &i0, &v0);
-        std::sscanf(now[k].c_str(), "value|%d|%d|%lf", &n1, &i1, &v1);
-        if (n0 != n1 || i0 != i1 || std::fabs(v0 - v1) > 1e-5) {
-            check(false, "source " + std::to_string(i0) + " reads as main did at frame " + std::to_string(n0) + ": " + now[k] + " vs " + values[k]);
+    std::set<std::string> rows;
+    for (int i = 0; i < kReactSourceCount; ++i) rows.insert(row(i));
+    std::map<std::string, double> now;
+    for (const std::string& v : wildValues()) now.insert(split(v));
+    int held = 0;
+    for (std::string line; std::getline(in, line);) {
+        ++held;
+        if (line.rfind("row|", 0) == 0) {
+            check(rows.count(line) == 1, "a source is as main had it: " + line);
+            continue;
         }
+        const auto [key, value] = split(line);
+        const auto here = now.find(key);
+        check(here != now.end() && std::fabs(here->second - value) <= 1e-5, "a source reads as main did: " + line);
     }
+    check(held > 1000, "the fixture holds main's sources");
 }
 
 double frac(double x) { return x - std::floor(x); }
@@ -412,7 +429,6 @@ void newSourcesAreLabelledAndGrouped() {
         check(std::string(reactSourceInfo(spike).group) == "LEVELS" && !reactSourceInfo(spike).event, nameOf(spike) + " is a level in Levels");
     }
     check(nameOf(ReactSource::BeatSin4) == "BEAT_SIN_4" && nameOf(ReactSource::BassSpike) == "BASS_SPIKE", "the new sources' saved names");
-    check(kReactSourceCount == kMainSources + 13, "thirteen sources appended");
 }
 
 }  // namespace

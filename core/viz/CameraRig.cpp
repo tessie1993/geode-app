@@ -228,10 +228,11 @@ void CameraRig::step(const SceneParams& p, const LookInput& look, float dt, bool
         // The bass breathes the lens: up to 6% narrower on a strong bass, which reads as a punch in.
         fovTarget *= 1.0f - 0.06f * amp * m.breath * std::clamp(val(s.bassAtt) - 1.0f, 0.0f, 1.0f);
 
-        // Trauma: hits pile it up, it bleeds off over a second, and the shake grows with its square,
-        // so single hits stay subtle and a run of them builds. Busy highs quicken the noise, never
+        // Trauma: starts at the bottom of the spectrum pile it up, those in the middle a little, it bleeds off
+        // over a second, and the shake grows with its square, so a single one stays subtle and a run of them builds. Busy highs quicken the noise, never
         // its size.
-        trauma_ = std::min(1.0f, trauma_ + m.shake * amp * (0.3f * std::clamp(val(s.kick), 0.0f, 1.0f) + 0.2f * std::clamp(val(s.snare), 0.0f, 1.0f)));
+        const float middle = std::max(val(s.rise[4]), val(s.rise[5]));
+        trauma_ = std::min(1.0f, trauma_ + m.shake * amp * (0.3f * std::clamp(val(s.rise[0]), 0.0f, 1.0f) + 0.1f * std::clamp(middle, 0.0f, 1.0f)));
         trauma_ = std::max(0.0f, trauma_ - 1.2f * dt);
         traumaClock_ = std::fmod(traumaClock_ + dt * (8.0f + 5.0f * std::clamp(val(s.flux), 0.0f, 2.0f)), kPathPeriod);
     }

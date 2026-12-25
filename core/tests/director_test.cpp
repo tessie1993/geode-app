@@ -387,7 +387,7 @@ void testNeverTouchesColour() {
 }
 
 // "No hardcoded reactions": a look is decided, glided in and then held. Between decisions nothing the
-// director hands on (params, axes, camera moves) follows the frame, however hard the drums, the melody
+// director hands on (params, axes, camera moves) follows the frame, however hard the ranges, the melody
 // or a build push: what moves then is the reaction matrix alone.
 void testHeldBetweenDecisions() {
     Directed d;
@@ -403,8 +403,8 @@ void testHeldBetweenDecisions() {
     float maxAxis = 0.0f;
     for (int i = 0; i < 1200; ++i, t += kDt) {
         GeodeSoundFrame f = frame(kHappy, t, kDt);
-        f.kick = f.kickEnv = i % 30 == 0 ? 1.0f : 0.0f;
-        f.snare = f.snareEnv = i % 60 == 30 ? 1.0f : 0.0f;
+        f.rise[0] = f.sudden[0] = i % 30 == 0 ? 1.0f : 0.0f;
+        f.rise[4] = f.sudden[4] = i % 60 == 30 ? 1.0f : 0.0f;
         f.bassAtt = 1.0f + 1.5f * std::fabs(std::sin(0.3f * i));
         f.buildUp = (i % 600) / 600.0f;
         f.energyTrend = 0.5f + 0.5f * std::sin(0.01f * i);
@@ -420,7 +420,7 @@ void testHeldBetweenDecisions() {
                 std::fabs(m.shake - heldMoves.shake) < 1e-3f && std::fabs(m.orbit - heldMoves.orbit) < 1e-3f;
     }
     check(d.commits() == 1, "no decision in those twenty seconds");
-    check(still && maxAxis < 1e-3f, "between decisions the look holds still under drums, melody and a build (axis drift " + std::to_string(maxAxis) + ")");
+    check(still && maxAxis < 1e-3f, "between decisions the look holds still under hits, melody and a build (axis drift " + std::to_string(maxAxis) + ")");
 }
 
 // A look glides in over bars of the tempo the tracker hears (how many is the feeling's, changeBars). With
@@ -1114,7 +1114,7 @@ void testFeelingPicksTheGlide() {
 
 // The build leans toward its drop: while Form's state is a build the axes go faster, closer and rougher
 // over four bars, with no decision (no style step, no new look). The drop takes the lean away at once; a
-// build that fades lets go over a bar. It follows Form's state alone: how loud the build is, or the drums,
+// build that fades lets go over a bar. It follows Form's state alone: how loud the build is, or the hits,
 // move nothing.
 void testBuildLeansIn() {
     const Song song{"ionian", 0, 0.85f, 174.0f, 0.6f, 0.2f};
@@ -1126,13 +1126,13 @@ void testBuildLeansIn() {
     twin.configure({1.0f, 9});
     Player p{d, song};
     Player q{twin, song};
-    const auto both = [&](float seconds, bool drums) {
+    const auto both = [&](float seconds, bool hits) {
         for (const float end = p.t + seconds; p.t < end;) {
             GeodeSoundFrame f = p.next();
             p.step(f);
-            if (drums) {
+            if (hits) {
                 const int i = static_cast<int>(q.t / kDt);
-                f.kick = f.kickEnv = i % 20 == 0 ? 1.0f : 0.0f;
+                f.rise[0] = f.sudden[0] = i % 20 == 0 ? 1.0f : 0.0f;
                 f.buildUp = static_cast<float>(i % 300) / 300.0f;
                 f.bassAtt = 1.0f + std::fabs(std::sin(0.2f * static_cast<float>(i)));
             }
@@ -1156,7 +1156,7 @@ void testBuildLeansIn() {
     check(moved > 0.1f, "and visibly so (" + std::to_string(moved) + ")");
     check(d.commits() == commits, "a build is no decision: no style step, no new look");
     const Director::Axes twinAxes = twin.axes();
-    check(std::memcmp(&leant, &twinAxes, sizeof(Director::Axes)) == 0, "the lean hears Form's state, not the build's level or the drums");
+    check(std::memcmp(&leant, &twinAxes, sizeof(Director::Axes)) == 0, "the lean hears Form's state, not the build's level or the hits");
     GeodeSoundFrame f = p.next();
     f.drop = 1.0f;
     p.state = GEODE_SECTION_DROP;

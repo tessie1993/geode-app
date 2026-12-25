@@ -458,10 +458,6 @@
     <string name="audio_band_threshold">"Ignore below  %1$s"</string>
     <string name="audio_band_attack">"Rises in  %1$d ms"</string>
     <string name="audio_band_release">"Fades in  %1$d ms"</string>
-    <string name="audio_drums">Drums</string>
-    <string name="audio_drum_kick">"Kick: needs a hit of %1$s, fades in %2$d ms"</string>
-    <string name="audio_drum_snare">"Snare: needs a hit of %1$s, fades in %2$d ms"</string>
-    <string name="audio_drum_hat">"Hi-hat: needs a hit of %1$s, fades in %2$d ms"</string>
     <string name="audio_events">Events</string>
     <string name="audio_onset_threshold">"Note start needs  %1$s× the usual change"</string>
     <string name="audio_hard_cut_level">"Big moment needs  %1$s× the usual level"</string>

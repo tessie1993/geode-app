@@ -82,8 +82,8 @@ public:
         float lean = 1.0f;     // was the stereo pan, melody height and note look
         float dolly = 1.0f;    // surge push, return pull, the rise creep
         float breath = 1.0f;   // the bass FOV breath
-        float shake = 1.0f;    // kick/snare trauma
-        float reframe = 1.0f;  // was the new framing every 16th kick
+        float shake = 1.0f;    // what starts at the bottom and in the middle: trauma
+        float reframe = 1.0f;  // was a new framing, counted
         float cut = 1.0f;      // hard cuts: 0 never, 2 twice as often
     };
     void setMoves(const Moves& m) { moves_ = m; }

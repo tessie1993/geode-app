@@ -129,7 +129,7 @@ private fun MicStatusNotice(
 
 /**
  * The sound engine's tuning (core/sound GeodeSoundTuning): Reactivity and Speed up front, the
- * TouchDesigner-style per-band shaping, the drums and the event thresholds under Advanced. Global,
+ * TouchDesigner-style per-band shaping and the event thresholds under Advanced. Global,
  * so the screen and every export hear the music the same way.
  */
 @Composable
@@ -173,7 +173,7 @@ private class TuningSlots(
     ): List<Float> = checkNotNull(SoundNative.soundTuningResolve(values.copyOf().also { it[slot] = value })).toList()
 }
 
-/** Seconds as whole milliseconds, for the attack, release, decay and hold labels. */
+/** Seconds as whole milliseconds, for the attack, release and hold labels. */
 private fun ms(seconds: Float) = (seconds * 1000).roundToInt()
 
 @Composable
@@ -192,19 +192,6 @@ private fun AdvancedTuning(
         TuningSlot(stringResource(R.string.audio_band_threshold, "%.2f".format(tuning[threshold])), tuning, threshold, onChange)
         TuningSlot(stringResource(R.string.audio_band_attack, ms(tuning[attack])), tuning, attack, onChange)
         TuningSlot(stringResource(R.string.audio_band_release, ms(tuning[release])), tuning, release, onChange)
-    }
-    Text(stringResource(R.string.audio_drums), style = MaterialTheme.typography.titleSmall)
-    listOf(R.string.audio_drum_kick, R.string.audio_drum_snare, R.string.audio_drum_hat).forEachIndexed { i, label ->
-        val drum = SoundNative.SOUND_TUNING_DRUM + i
-        val decay = SoundNative.SOUND_TUNING_DRUM_DECAY + i
-        val drumLine = stringResource(label, "%.2f".format(tuning[drum]), ms(tuning[decay]))
-        TuningSlot(drumLine, tuning, drum, onChange)
-        CrystalSlider(
-            valueDescription = drumLine,
-            value = tuning[decay],
-            onValueChange = { onChange(tuning.with(decay, it)) },
-            valueRange = tuning.range(decay),
-        )
     }
     Text(stringResource(R.string.audio_events), style = MaterialTheme.typography.titleSmall)
     val onset = SoundNative.SOUND_TUNING_ONSET_THRESHOLD

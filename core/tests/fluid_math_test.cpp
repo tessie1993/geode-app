@@ -357,14 +357,14 @@ void curlHearsTheMidsInEveryStyle() {
         const float full = math::curlStrength(p.fluidCurl, style->curl, p.fluidCurlAudio, 1.0f, 0.0f);
         if (!(full > half)) std::printf("  %s: mid 0.5 -> %.1f, mid 1.0 -> %.1f\n", id.c_str(), half, full);
         check(full > half, "at the defaults every fluid style curls more at mid 1.0 than at mid 0.5");
-        const float kicked = math::curlStrength(p.fluidCurl, style->curl, p.fluidCurlAudio, 0.5f, 1.0f);
-        check(kicked > half, "at the defaults a kick at a typical mid still adds curl");
+        const float struck = math::curlStrength(p.fluidCurl, style->curl, p.fluidCurlAudio, 0.5f, 1.0f);
+        check(struck > half, "at the defaults a strike at a typical mid still adds curl");
     }
     for (float user : {0.0f, 5.0f, 30.0f, 45.0f, 80.0f}) {
         for (float mid : {0.0f, 0.5f, 1.5f}) {
-            for (float kick : {0.0f, 1.0f}) {
-                const float before = std::clamp(user * 1.5f, 0.0f, 50.0f) * (1.0f + 0.5f * mid + kick * 0.5f);
-                check(math::curlStrength(user, 1.5f, 0.5f, mid, kick) == before, "the curl is the one FluidScene always ran");
+            for (float strike : {0.0f, 1.0f}) {
+                const float before = std::clamp(user * 1.5f, 0.0f, 50.0f) * (1.0f + 0.5f * mid + strike * 0.5f);
+                check(math::curlStrength(user, 1.5f, 0.5f, mid, strike) == before, "the curl is the one FluidScene always ran");
             }
         }
     }
@@ -376,16 +376,16 @@ void drivesBlendSeveralSounds() {
     check(q.heat > 0.0f && q.particleStir > 0.0f && q.stirRate > 0.0f && q.buoyancy > 0.0f && q.streak > 0.0f,
           "silence still moves every drive (a floor, not a gate)");
     // No drive belongs to one event: each must answer to at least two different readings.
-    GeodeSoundFrame kick{};
-    kick.kickEnv = 1.0f;
+    GeodeSoundFrame low{};
+    low.sudden[0] = 1.0f;
     GeodeSoundFrame bass{};
     bass.bassAtt = 2.0f;
-    check(math::drives(kick).heat > q.heat && math::drives(bass).heat > q.heat, "heat hears the kick and the bass");
-    GeodeSoundFrame hats{};
-    hats.hatEnv = 1.0f;
+    check(math::drives(low).heat > q.heat && math::drives(bass).heat > q.heat, "heat hears what starts at the bottom and the bass");
+    GeodeSoundFrame air{};
+    air.sudden[7] = 1.0f;
     GeodeSoundFrame noise{};
     noise.flatness = 1.0f;
-    check(math::drives(hats).particleStir > q.particleStir && math::drives(noise).particleStir > q.particleStir, "stir hears hats and noise");
+    check(math::drives(air).particleStir > q.particleStir && math::drives(noise).particleStir > q.particleStir, "stir hears the air and noise");
     GeodeSoundFrame mids{};
     mids.midAtt = 2.0f;
     GeodeSoundFrame flux{};
@@ -397,7 +397,7 @@ void drivesBlendSeveralSounds() {
     loud.rms = 1.0f;
     check(math::drives(onset).streak > q.streak && math::drives(loud).streak > q.streak, "streaks hear onsets and level");
     GeodeSoundFrame all{};
-    all.kickEnv = all.hatEnv = all.flatness = all.onsetEnv = all.snareEnv = all.rms = all.densitySlow = all.runDensity = 1.0f;
+    all.sudden[0] = all.sudden[7] = all.flatness = all.onsetEnv = all.sudden[4] = all.rms = all.densitySlow = all.runDensity = 1.0f;
     all.bassAtt = all.midAtt = all.trebleAtt = all.subAtt = 3.0f;
     all.flux = 4.0f;
     all.energyTrend = 1.0f;
@@ -405,7 +405,7 @@ void drivesBlendSeveralSounds() {
     check(a.heat < 1.6f && a.particleStir < 1.6f && a.stirRate < 1.6f && a.buoyancy < 1.6f && a.streak < 1.6f, "every drive is bounded");
     GeodeSoundFrame broken{};
     broken.bassAtt = NAN;
-    broken.kickEnv = INFINITY;
+    broken.sudden[0] = INFINITY;
     check(std::isfinite(math::drives(broken).heat), "a non-finite reading cannot poison a drive");
 }
 

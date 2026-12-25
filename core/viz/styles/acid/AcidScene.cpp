@@ -133,18 +133,16 @@ void AcidScene::conduct(const GeodeSoundFrame& f, float dt) {
     calm_ = ease(calm_, calmTarget, 1.5f, dt);
     const float motion = 1.0f - 0.75f * calm_;
 
-
-    // Counted kicks: every 16th swaps the source recipe and nudges the palette. (The 4th's zoom lunge and
-    // the 8th's spin surge were hidden hit reactions scaled by the retired beat-response slot, and are gone.)
-    if (f.kick16 > 0.0f) {
-        kick16Count_ = (kick16Count_ + 1) % 2;
+    // Every four bars swap the source recipe and nudge the palette.
+    if (sound_.signals().hit(ReactSource::Bar4Pulse)) {
+        recipe_ = (recipe_ + 1) % 2;
         hueTarget_ += 0.12f;
     }
 
-    // The vanishing point: each kick's random re-aims it sideways, the melody's height lifts it
+    // The vanishing point: each new note re-aims it sideways, the melody's height lifts it
     // (weighted by how sure the pitch is), and calm draws it home to the centre.
     const float conf = std::clamp(f.pitchConfidence, 0.0f, 1.0f);
-    const float targetX = (std::clamp(f.kickRandom, 0.0f, 1.0f) - 0.5f) * 0.36f * motion;
+    const float targetX = (std::clamp(f.noteRandom, 0.0f, 1.0f) - 0.5f) * 0.36f * motion;
     const float targetY = (std::clamp(f.pitchHeight, 0.0f, 1.0f) - 0.5f) * 0.45f * conf * motion;
     centreX_ = ease(centreX_, targetX, 2.5f, dt);
     centreY_ = ease(centreY_, targetY, 1.8f, dt);
@@ -194,17 +192,16 @@ void AcidScene::simulate() {
     // Odd sections run the recipe's alternate; the show pass's reliefLook reads the same parity.
     const bool altSection = (static_cast<int>(sig.cutCount()) % 2) == 1;
     const int mode = altSection ? altMode(style_.mode) : style_.mode;
-    const int source = (style_.source + (kick16Count_ != 0 ? 2 : 0)) % 4;
+    const int source = (style_.source + (recipe_ != 0 ? 2 : 0)) % 4;
 
     // Per-frame moves, scaled by frames so they hold at any refresh rate. A surge pushes the tunnel in
-    // and a hard cut throws it. (The kick's punch and the 4th kick's lunge, drum envelopes times the
-    // retired beat-response slot, are gone.)
+    // and a hard cut throws it.
     const float frames = turn.frames;
     const float zoomStep = 1.0f + (style_.zoom - 1.0f) * motion + (0.02f * surge + 0.012f * cutHeld) * motion;
     const float zoom = std::pow(std::clamp(zoomStep, 0.97f, 1.08f), frames);
     // Spin and the local vortex: the style's own rate and direction at Speed, on time alone. No sound
     // turns them (owner 2026-11-12, no style spins to the music): the curved clock's rate and the
-    // silence calm used to set the spin, and the kick toggle reversed the vortex; this is the rate
+    // silence calm used to set the spin; this is the rate
     // the clock gave at a typical level and the vortex's resting direction.
     const float rotate = style_.rotate * speed * frames;
     const float twist = -0.004f * frames;

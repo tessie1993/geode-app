@@ -24,7 +24,7 @@
 //
 // THE VIEW. Each world rolls the view at its own rate (Roll) and looks through its own lens (Lens);
 // on top, a slow sway that the energy deepens, a lean into the camera's sideways motion, and a
-// small punch-in of the lens on the kick. Only the ray turns (lib_world's worldCamera), never the
+// small punch-in of the lens on what starts at the bottom of the spectrum. Only the ray turns (lib_world's worldCamera), never the
 // eye, so the corridor still holds.
 //
 // THE GAZE. The view also looks around: up at towers, down into canyons, to the sides. GazeX (yaw)
@@ -36,7 +36,7 @@
 // eased and then rate-limited (kGazeRatePerSecond), so the gaze never snaps.
 //
 // ON TOP. Small live wobble from the sound and the controls: the bass breathes the inversion and
-// the IFS scale, the chord turns the palette, the kick lifts the emission, Warp adds twist,
+// the IFS scale, the chord turns the palette, what starts at the bottom lifts the emission, Warp adds twist,
 // Turbulence the IFS strength, the knobs their shares. All summed once and clamped once into the
 // field bounds, then uploaded with the runtime values (uniforms()).
 //
@@ -53,7 +53,7 @@ struct DriverInput {
     float mood = 0.5f;       // dark .. bright (the scale's brightness, the key's major-ness)
     float density = 0.5f;    // how busy: partials, note runs
     float bass = 0.0f;       // bassAtt, 0..~2
-    float kick = 0.0f;       // the kick envelope
+    float punch = 0.0f;      // what starts in the lowest two ranges
     float chordHue = 0.0f;   // 0..1 around the circle of fifths
     float buildUp = 0.0f;
     float presence = 0.0f;   // is there music at all
@@ -68,7 +68,7 @@ struct DriverInput {
     std::array<float, 6> knobs{0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f};
 
     // The music fields from a sound frame; the params are left for the caller. Audio drive scales the
-    // levels the world hears (energy, bass, kick), as lib_sound's helpers do for every other style.
+    // levels the world hears (energy, bass, punch), as lib_sound's helpers do for every other style.
     static DriverInput fromSound(const GeodeSoundFrame& f, float audioDrive = 1.0f);
 };
 
@@ -151,7 +151,7 @@ private:
     float warp_ = 0.0f;
     float turb_ = 0.0f;
     float bass_ = 0.0f;
-    float kick_ = 0.0f;
+    float punch_ = 0.0f;
     float hueX_ = 1.0f;  // the chord hue as a point on the circle, smoothed there (no wrap jumps)
     float hueY_ = 0.0f;
     float buildUp_ = 0.0f;

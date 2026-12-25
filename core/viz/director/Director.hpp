@@ -24,7 +24,7 @@ namespace geode::viz {
 //
 // Two things it never does (owner's rule). It never touches colour: the palette, saturation,
 // brightness, temperature and contrast are the style's and the look's. And it plays no reaction of its
-// own: what moves on a kick, a note or a drop is the reaction matrix alone (the style's DNA,
+// own: what moves on a hit, a note or a drop is the reaction matrix alone (the style's DNA,
 // viz/modulation/ReactionDna). It hears nothing of the sound but
 // Form's states and events and the feeling: a look is decided, glided in and then held.
 //

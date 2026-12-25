@@ -166,11 +166,10 @@ void LifeScene::steer(const GeodeSoundFrame& f, float dt) {
     const float rateTarget = kStillRate + (1.0f - kStillRate) * clamp01(f.presence) * clamp01(0.3f + 0.7f * busy + 0.3f * surge);
     rate_ = ease(rate_, rateTarget, dt, kRateSeconds);
 
-    // No lump on every kick: that birth (the kick times the retired beat-response slot) was a hidden hit
-    // reaction and is gone; matter is born from the seeds, the melody's buds, the hats' spores and touch.
-    // Every 8th kick the drift turns a quarter; every 16th the rule steps to the next preset.
-    if (f.kick8 > 0.0f) headingTarget_ += 0.25f * kTwoPi;
-    if (f.kick16 > 0.0f) preset_ = (preset_ + 1) % kPresets;
+    // Matter is born from the seeds, the melody's buds, the spores of the air and touch.
+    // Every second bar the drift turns a quarter; every fourth the rule steps to the next preset.
+    if (sound_.signals().hit(ReactSource::Bar2Pulse)) headingTarget_ += 0.25f * kTwoPi;
+    if (sound_.signals().hit(ReactSource::Bar4Pulse)) preset_ = (preset_ + 1) % kPresets;
     // A hard cut (new section): another preset (never the current one), a fresh culture scattered over
     // the old one, and the drift swings. The present pass swaps its materials on the same count.
     if (f.hardCut > 0.0f) {
@@ -180,8 +179,8 @@ void LifeScene::steer(const GeodeSoundFrame& f, float dt) {
         seedSalt_ = std::fmod(seedSalt_ + 17.31f, 100.0f);
         headingTarget_ += kGoldenAngle;
     }
-    // Hats are spores: fine noise, sparse, on the hat envelope plus a little standing treble.
-    sprinkle_ = std::max(sprinkle_, (clamp01(f.hatEnv) + 0.25f * clamp01(f.treblePresence) * clamp01(f.high) + 0.4f * pcmStrike_) * drive);
+    // The air is spores: fine noise, sparse, on what starts in the top two ranges plus a little standing treble.
+    sprinkle_ = std::max(sprinkle_, (clamp01(std::max(f.sudden[6], f.sudden[7])) + 0.25f * clamp01(f.treblePresence) * clamp01(f.high) + 0.4f * pcmStrike_) * drive);
 
     // Melody. The bud site follows the lead: pitch class across, pitch height up. A struck note jumps
     // there and buds; a legato change or a glide slides it, dragging a trail of matter. New matter is
@@ -199,19 +198,19 @@ void LifeScene::steer(const GeodeSoundFrame& f, float dt) {
         ink_ = ease(ink_, 0.7f * clamp01(f.pitchHeight) + 0.3f * clamp01(f.pitchClass), dt, 0.4f);
     }
 
-    // The rule breathes: the preset morphs in, the snare opens the birth window for a moment (a bloom
-    // per backbeat), a surge widens it for its two seconds.
+    // The rule breathes: the preset morphs in, what starts in the middle opens the birth window for a
+    // moment, a surge widens it for its two seconds.
     const Rule target = preset(preset_);
     rule_.mu = ease(rule_.mu, target.mu, dt, kMorphSeconds);
     rule_.sigma = ease(rule_.sigma, target.sigma, dt, kMorphSeconds);
     rule_.feed = ease(rule_.feed, target.feed, dt, kMorphSeconds);
     rule_.kill = ease(rule_.kill, target.kill, dt, kMorphSeconds);
-    const float snare = clamp01(f.snareEnv) * std::min(drive, 1.5f);
+    const float middle = clamp01(std::max(f.sudden[3], f.sudden[4])) * std::min(drive, 1.5f);
     live_ = rule_;
-    live_.mu *= 1.0f - 0.05f * snare;
-    live_.sigma *= 1.0f + 0.3f * snare + 0.2f * surge;
-    live_.feed += 0.003f * snare + 0.003f * surge;
-    live_.kill -= 0.002f * snare;
+    live_.mu *= 1.0f - 0.05f * middle;
+    live_.sigma *= 1.0f + 0.3f * middle + 0.2f * surge;
+    live_.feed += 0.003f * middle + 0.003f * surge;
+    live_.kill -= 0.002f * middle;
 
     // Drift on the curved clock (barely moves in quiet passages, races in loud ones). Only its forward
     // steps count, so the field never runs backwards, and the wrap at an hour is one skipped frame.

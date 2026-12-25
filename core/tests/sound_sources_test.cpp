@@ -103,6 +103,11 @@ int main() {
         if (geode::sound::test::fieldIndex(u.field) < 0) fail(std::string(u.field) + " in kUnrouted is not a frame field");
     }
 
+    // The eight ranges sit between the scalars and the EQ, each of them a source three ways.
+    const int rangesFirst = static_cast<int>(offsetof(GeodeSoundFrame, held) / sizeof(float));
+    for (int k = 0; k < 3 * GEODE_SOUND_RANGES; ++k) {
+        if (sources[static_cast<size_t>(rangesFirst + k)] == 0) fail("range float " + std::to_string(k) + " has no reaction source");
+    }
     const int eqFirst = static_cast<int>(offsetof(GeodeSoundFrame, eq) / sizeof(float));
     for (int band = 0; band < GEODE_SOUND_EQ_BANDS; ++band) {
         if (sources[static_cast<size_t>(eqFirst + band)] == 0) fail("EQ band " + std::to_string(band) + " has no reaction source");
@@ -124,9 +129,9 @@ int main() {
 
     const int unrouted = static_cast<int>(sizeof(kUnrouted) / sizeof(kUnrouted[0]));
     if (routed + unrouted != GEODE_SOUND_SCALARS) fail("routed and unrouted scalars do not add up to the frame's");
-    std::printf("analysis outputs: %d scalars, %d with a reaction source, %d without (each with a reason); %d EQ bands, all sources; "
+    std::printf("analysis outputs: %d scalars, %d with a reaction source, %d without (each with a reason); %d EQ bands and %d range values, all sources; "
                 "%d sources worked out from others; %d sources in all\n",
-                GEODE_SOUND_SCALARS, routed, unrouted, GEODE_SOUND_EQ_BANDS, derived, kReactSourceCount);
+                GEODE_SOUND_SCALARS, routed, unrouted, GEODE_SOUND_EQ_BANDS, 3 * GEODE_SOUND_RANGES, derived, kReactSourceCount);
     if (failures != 0) {
         std::printf("%d FAILED\n", failures);
         return 1;

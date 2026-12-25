@@ -10,12 +10,12 @@ namespace geode::viz {
 
 // Style DNA: the reaction routes a style plays, built from the style id and a seed.
 //
-// Each style draws a personality: what its picture does on the pulse. A Chroma
+// Each style draws a personality: what its picture does when something starts. A Chroma
 // style changes hue, a Flash style blooms, a Swing style looks somewhere new, a
-// Warp style bends. It draws a second one from another group for the snare
-// side of the groove. The kick side always hears the kick and the snare side
-// the snare or the hats, so every style answers the drums whatever else it
-// hears; then layers for the big moments, the sustained levels,
+// Warp style bends. It draws a second one from another group. One of the two hears a
+// range in the lower half of the spectrum, the other one in the upper half, which
+// way round is the style's own; a range moves shape, camera and light, never a
+// colour, so a Chroma style changes hue with the chords. Then layers for the big moments, the sustained levels,
 // the top end, colour over the song, rises and the melody, then the
 // transients, which every style hears, and last the song's long time (every
 // 4 bars or every phrase, counted on the music's own bars) and its tune (the
@@ -26,7 +26,7 @@ namespace geode::viz {
 // played), which every style hears too. No continuous layer follows the absolute loudness: volume is not
 // what the picture hears. No layer has a
 // fixed source: each draws its own from a pool of GeodeSoundFrame sources
-// (which kick, which level, what drives hue), so styles that share a
+// (which range, which level, what drives hue), so styles that share a
 // personality still listen to different parts of the music.
 //
 // Pure and deterministic: the same id, seed and traits always give the same
@@ -34,17 +34,17 @@ namespace geode::viz {
 // export both react alike.
 
 enum class Personality {
-    Pulse,   // the camera pushes in on the beat (the old behaviour, now one of many)
-    Chroma,  // the hue lands somewhere new on each beat
-    Flash,   // brightness and bloom swell on the beat (soft: luminance floors and safety apply)
-    Twist,   // a radial twist, a new direction per beat
-    Warp,    // the domain bends on the beat
-    Ripple,  // rings run out on the beat
-    Split,   // the colour channels split apart on the beat
-    Swing,   // the camera looks somewhere new per beat
-    Lens,    // a fisheye bulge on the beat
-    // No personality turns the picture on the beat: the owner took every sound-driven spin out.
-    Morph,   // the shape morphs on the beat (only shader styles)
+    Pulse,   // the camera pushes in on what starts (the old behaviour, now one of many)
+    Chroma,  // the hue lands somewhere new on each chord
+    Flash,   // brightness and bloom swell on what starts (soft: luminance floors and safety apply)
+    Twist,   // a radial twist, a new direction per start
+    Warp,    // the domain bends on what starts
+    Ripple,  // rings run out on what starts
+    Split,   // the colour channels split apart on what starts
+    Swing,   // the camera looks somewhere new per start
+    Lens,    // a fisheye bulge on what starts
+    // No personality turns the picture: the owner took every sound-driven spin out.
+    Morph,   // the shape morphs on what starts (only shader styles)
 };
 constexpr int kPersonalityCount = static_cast<int>(Personality::Morph) + 1;
 
@@ -76,8 +76,8 @@ struct StyleDna {
 
     RouteArray routes{};
     int count = 0;
-    Personality lead = Personality::Pulse;    // on the kick side
-    Personality second = Personality::Chroma; // on the snare side
+    Personality lead = Personality::Pulse;
+    Personality second = Personality::Chroma;
 };
 
 StyleDna buildStyleDna(std::string_view styleId, int seed, const StyleTraits& traits);

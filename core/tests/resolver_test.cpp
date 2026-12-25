@@ -63,7 +63,7 @@ int scaleIndex(const char* id) {
     std::exit(1);
 }
 
-// A steady, loud, major song at 132 bpm (director_test's happy song), with a kick on every onset so the
+// A steady, loud, major song at 132 bpm (director_test's happy song), with a low hit on every onset so the
 // envelopes and the reactions all have something to hear.
 GeodeSoundFrame frame(float t) {
     GeodeSoundFrame f{};
@@ -169,11 +169,11 @@ void testOrder() {
 // The owner's two rules, held on the whole chain with Auto on.
 //
 // "No colour narrowing": every colour param the scene is drawn with is the one asked for, through a
-// song with kicks, a melody, a drop and a new section.
+// song with hits, a melody, a drop and a new section.
 //
 // "No hardcoded reactions": with no route set and the Motion dials at 0, the params do not hear the
 // frame at all. Two resolvers get the same feeling and the same decisions (key, sections, a drop) but
-// one hears drums, a melody, a build and chord changes and the other a flat tone: their params are equal
+// one hears hits, a melody, a build and chord changes and the other a flat tone: their params are equal
 // bit for bit. One reaction route of the style's DNA is what makes the picture move.
 GeodeSoundFrame flat(float t) {
     GeodeSoundFrame f = frame(t);
@@ -189,12 +189,12 @@ GeodeSoundFrame flat(float t) {
 
 GeodeSoundFrame busy(float t, int i) {
     GeodeSoundFrame f = frame(t);
-    f.kick = f.onset;
-    f.kickEnv = f.onsetEnv;
-    f.snare = i % 24 == 12 ? 1.0f : 0.0f;
-    f.snareEnv = f.snare;
-    f.hat = i % 6 == 0 ? 0.7f : 0.0f;
-    f.kickRandom = 0.37f * static_cast<float>(i % 7);
+    f.rise[0] = f.onset;
+    f.sudden[0] = f.onsetEnv;
+    f.rise[4] = i % 24 == 12 ? 1.0f : 0.0f;
+    f.sudden[4] = f.rise[4];
+    f.rise[7] = i % 6 == 0 ? 0.7f : 0.0f;
+    f.noteRandom = 0.37f * static_cast<float>(i % 7);
     f.interval = i % 2 == 0 ? 0.6f : -0.2f;
     f.harmonicChange = i % 150 == 75 ? 0.8f : 0.0f;
     f.buildUp = static_cast<float>(i % 600) / 600.0f;
@@ -290,7 +290,7 @@ void testNoColourNarrowingNoFixedReactions() {
             check(!same && moved == "zoom ", "a reaction route is what moves the picture, and only its target (moved: " + moved + ")");
         } else {
             check(heard->director().commits() >= 3, "the director decided through it");
-            check(same, "with no route and the Motion dials at 0 no param hears the drums, the melody or a build (moved: " + moved + ")");
+            check(same, "with no route and the Motion dials at 0 no param hears the hits, the melody or a build (moved: " + moved + ")");
         }
     }
 }
@@ -1188,7 +1188,7 @@ void testScreenEffectsSwingAtMostTheirCap() {
         float t = 0.0f;
         for (int i = 0; i < 600; ++i, t += kDt) {
             GeodeSoundFrame f = frame(t);
-            f.kick = (i % 20) == 0 ? 1.0f : 0.0f;
+            f.rise[0] = (i % 20) == 0 ? 1.0f : 0.0f;
             const SceneParams& p = r->step(requested, f, kDt, s, style(kStyle, i == 0)).params;
             edgeMove = std::max(edgeMove, std::fabs(p.edgeGlow - user));
             dotMove = std::max(dotMove, std::fabs(p.halftone - user));

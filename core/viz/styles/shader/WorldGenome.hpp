@@ -147,7 +147,7 @@ enum Runtime : int {
     WakeZ,
     Assets,                // 1 when the baked shapes and maps are bound, else 0 (mesh = sphere, no detail)
     RollAngle,             // the view's bank, radians: Roll integrated, a slow sway, a lean into sideways motion
-    LensNow,               // Lens with the kick's punch on top: the factor lib_world's ray takes on uCamFocal
+    LensNow,               // Lens with the punch on top: the factor lib_world's ray takes on uCamFocal
     GazeX,                  // the view's look to the side now, radians (the driver's, within GazeYaw)
     GazeY,                  // the view's look up or down now, radians (within GazePitch)
     kUniformCount,

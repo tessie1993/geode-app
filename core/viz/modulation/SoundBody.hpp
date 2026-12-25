@@ -9,7 +9,7 @@ namespace geode::viz {
 
 // The weight of the picture: what the styles are shown of the sound frame has mass, a spring and a damper.
 //
-// The engine's envelopes land in one frame (a kick is 0, then 0.7), which is right for a trigger and wrong for a
+// The engine's levels land in one frame (a band is 1, then 3), which is right for a trigger and wrong for a
 // body: a shape that reads one directly teleports on every hit. Here each value a style moves shapes with is the
 // position of a damped spring that the engine's value pulls on, so a hit pushes the shape, it swings a little past
 // and settles, and a flow gathers speed and coasts instead of changing speed in one frame.
@@ -22,7 +22,7 @@ namespace geode::viz {
 //
 // Only the copy a shader is given (SoundUniforms) goes through this: triggers, the held events and everything the
 // reaction routes, the director and the export read stay the engine's own. The onset envelope, the hit and note clocks
-// and the toggles are left alone too: styles pair them with a count that steps on the same frame.
+// are left alone too: styles pair them with a count that steps on the same frame.
 //
 // Pure and stepped once a frame from the frame alone, so live and export show the same motion. No allocation.
 namespace body {
@@ -81,9 +81,6 @@ struct Feel {
     float z;
 };
 
-inline constexpr Feel kKick{70.0f, 0.5f};    // heavy: there in ~50 ms, a clear swing past
-inline constexpr Feel kSnare{80.0f, 0.55f};  // a little lighter
-inline constexpr Feel kHat{110.0f, 0.7f};    // light and quick
 inline constexpr Feel kBand{42.0f, 0.8f};    // bass, mid and treble levels: soft, hardly any swing
 inline constexpr Feel kBins{36.0f, 1.0f};    // spectrum and EQ bars: they glide, never swing
 inline constexpr Feel kSection{4.0f, 1.0f};  // the section number: a new part of the song blends in over about a second
@@ -117,9 +114,6 @@ public:
             else s.step(target, feel.w, feel.z, h);
             out.*field = std::max(s.x, 0.0f);
         };
-        move(&GeodeSoundFrame::kickEnv, body::kKick);
-        move(&GeodeSoundFrame::snareEnv, body::kSnare);
-        move(&GeodeSoundFrame::hatEnv, body::kHat);
         for (auto field : {&GeodeSoundFrame::bass, &GeodeSoundFrame::mid, &GeodeSoundFrame::treble, &GeodeSoundFrame::vol,
                            &GeodeSoundFrame::bassAtt, &GeodeSoundFrame::midAtt, &GeodeSoundFrame::trebleAtt, &GeodeSoundFrame::volAtt,
                            &GeodeSoundFrame::sub, &GeodeSoundFrame::subAtt, &GeodeSoundFrame::midHigh, &GeodeSoundFrame::midHighAtt,
@@ -202,7 +196,7 @@ private:
     }
 
     bool primed_ = false;
-    body::Spring levels_[26];
+    body::Spring levels_[23];
     body::Spring events_[4];
     body::Clock beat_{}, bar_{}, phrase_{};
     body::Spring section_{}, build_{}, drop_{}, climb_{};

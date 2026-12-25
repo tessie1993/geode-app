@@ -101,16 +101,16 @@ float unit(float v) { return std::isfinite(v) ? std::clamp(v, 0.0f, 1.0f) : 0.0f
 Drives drives(const GeodeSoundFrame& f) {
     Drives d;
     const float trend = unit(2.0f * f.energyTrend - 1.0f);  // 0 steady or falling, 1 at twice as loud
-    d.heat = 0.15f + 0.50f * live::bass(f) + 0.20f * live::band(f.subAtt) + 0.25f * unit(f.kickEnv) + 0.10f * trend;
+    d.heat = 0.15f + 0.50f * live::bass(f) + 0.20f * live::band(f.subAtt) + 0.25f * unit(f.sudden[0]) + 0.10f * trend;
     d.buoyancy = 0.75f + 0.30f * trend + 0.20f * unit(f.densitySlow);
-    d.particleStir = 0.25f + 0.35f * live::treble(f) + 0.25f * unit(f.hatEnv) + 0.20f * unit(f.flatness);
+    d.particleStir = 0.25f + 0.35f * live::treble(f) + 0.25f * unit(f.sudden[7]) + 0.20f * unit(f.flatness);
     d.stirRate = 0.20f + 0.45f * live::mid(f) + 0.20f * unit(0.5f * f.flux) + 0.15f * unit(f.runDensity);
-    d.streak = 0.70f + 0.30f * unit(f.onsetEnv) + 0.20f * unit(f.snareEnv) + 0.30f * live::level(f);
+    d.streak = 0.70f + 0.30f * unit(f.onsetEnv) + 0.20f * unit(f.sudden[4]) + 0.30f * live::level(f);
     return d;
 }
 
-float curlStrength(float userCurl, float styleCurl, float curlAudio, float mid, float kick) {
-    return std::clamp(userCurl * styleCurl, 0.0f, 50.0f) * (1.0f + curlAudio * mid + kick * 0.5f);
+float curlStrength(float userCurl, float styleCurl, float curlAudio, float mid, float strike) {
+    return std::clamp(userCurl * styleCurl, 0.0f, 50.0f) * (1.0f + curlAudio * mid + strike * 0.5f);
 }
 
 float frameSimDt(float dt) {

@@ -18,7 +18,7 @@ namespace geode::viz {
 // It lived inside ShaderScene until the simulation scenes (Silk, Fluid, Life, Acid, Cymatics) wanted
 // the same frame in their own passes, for lib_relief's tilt and light. One owner of the upload keeps
 // every scene reading the frame the same way, so a style and a simulation pass that both say
-// SND_KICK_ENV see the same number on the same frame.
+// SND_BASS_ATT see the same number on the same frame.
 //
 // Each scene owns its own instance: the ReactSignals stepped here are a pure
 // function of the frames step() receives, so live and export (which steps the same frame sequence
@@ -35,7 +35,7 @@ public:
     // GL thread: creates uSoundTex (R32F, kTexWidth x kTexRows), linear where the driver can filter floats.
     void init();
     void release();
-    // Keeps the frame, steps the held events from it, and moves what a shader is shown (SoundBody: the envelopes, bands
+    // Keeps the frame, steps the held events from it, and moves what a shader is shown (SoundBody: the bands
     // and band clocks with weight). Call once per update, not per draw.
     void step(const GeodeSoundFrame& frame, float dt);
     // Uploads the kept frame to the program `locs` belongs to, which must be bound (glUseProgram).

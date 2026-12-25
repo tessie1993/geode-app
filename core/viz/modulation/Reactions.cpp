@@ -32,6 +32,8 @@ struct SourceSpec {
 
 #define GEODE_SRC(src, field, kind, scale) SourceSpec{ReactSource::src, offsetof(GeodeSoundFrame, field), Kind::kind, scale}
 #define GEODE_DER(src, scale) SourceSpec{ReactSource::src, 0, Kind::Derived, scale}
+#define GEODE_RANGE(src, field, range, kind, scale) \
+    SourceSpec{ReactSource::src, offsetof(GeodeSoundFrame, field) + (range) * sizeof(float), Kind::kind, scale}
 #define GEODE_EQ(src, band) SourceSpec{ReactSource::src, offsetof(GeodeSoundFrame, eq) + (band) * sizeof(float), Kind::Relative, 0}
 
 // Clock scales: bandTime runs at its band's att (~1/s typical), curvedTime at vol_att^2.5, hitTime at
@@ -50,12 +52,16 @@ constexpr std::array<SourceSpec, kReactSourceCount> kSourceTable = {{
     GEODE_SRC(Flatness, flatness, Unit, 0), GEODE_SRC(DensitySlow, densitySlow, Unit, 0), GEODE_SRC(DensityFast, densityFast, Unit, 0),
     GEODE_SRC(Flux, flux, Relative, 0), GEODE_SRC(EnergyTrend, energyTrend, Unit, 0), GEODE_SRC(PeakFreq, peakFreq, Unit, 0),
     GEODE_SRC(PeakMag, peakMag, Unit, 0), GEODE_SRC(StereoWidth, stereoWidth, Unit, 0), GEODE_SRC(StereoPan, stereoPan, Signed, 0),
-    GEODE_SRC(KickEnv, kickEnv, Unit, 0), GEODE_SRC(SnareEnv, snareEnv, Unit, 0), GEODE_SRC(HatEnv, hatEnv, Unit, 0),
-    GEODE_SRC(OnsetEnv, onsetEnv, Unit, 0), GEODE_SRC(KickToggle, kickToggle, Unit, 0), GEODE_SRC(SnareToggle, snareToggle, Unit, 0),
-    GEODE_SRC(KickRandom, kickRandom, Unit, 0),
-    GEODE_SRC(Kick, kick, Trigger, 0.25f), GEODE_SRC(Snare, snare, Trigger, 0.25f), GEODE_SRC(Hat, hat, Trigger, 0.15f),
-    GEODE_SRC(Kick2, kick2, Trigger, 0.35f), GEODE_SRC(Kick4, kick4, Trigger, 0.5f), GEODE_SRC(Kick8, kick8, Trigger, 0.8f),
-    GEODE_SRC(Kick16, kick16, Trigger, 1.2f), GEODE_SRC(Snare2, snare2, Trigger, 0.35f), GEODE_SRC(Snare4, snare4, Trigger, 0.5f),
+    GEODE_RANGE(HeldSub, held, 0, Unit, 0), GEODE_RANGE(HeldLow, held, 1, Unit, 0), GEODE_RANGE(HeldWarm, held, 2, Unit, 0),
+    GEODE_RANGE(HeldBody, held, 3, Unit, 0), GEODE_RANGE(HeldMid, held, 4, Unit, 0), GEODE_RANGE(HeldEdge, held, 5, Unit, 0),
+    GEODE_RANGE(HeldBright, held, 6, Unit, 0), GEODE_RANGE(HeldAir, held, 7, Unit, 0),
+    GEODE_RANGE(SuddenSub, sudden, 0, Unit, 0), GEODE_RANGE(SuddenLow, sudden, 1, Unit, 0), GEODE_RANGE(SuddenWarm, sudden, 2, Unit, 0),
+    GEODE_RANGE(SuddenBody, sudden, 3, Unit, 0), GEODE_RANGE(SuddenMid, sudden, 4, Unit, 0), GEODE_RANGE(SuddenEdge, sudden, 5, Unit, 0),
+    GEODE_RANGE(SuddenBright, sudden, 6, Unit, 0), GEODE_RANGE(SuddenAir, sudden, 7, Unit, 0),
+    GEODE_RANGE(RiseSub, rise, 0, Trigger, 0.2f), GEODE_RANGE(RiseLow, rise, 1, Trigger, 0.2f), GEODE_RANGE(RiseWarm, rise, 2, Trigger, 0.2f),
+    GEODE_RANGE(RiseBody, rise, 3, Trigger, 0.2f), GEODE_RANGE(RiseMid, rise, 4, Trigger, 0.2f), GEODE_RANGE(RiseEdge, rise, 5, Trigger, 0.2f),
+    GEODE_RANGE(RiseBright, rise, 6, Trigger, 0.2f), GEODE_RANGE(RiseAir, rise, 7, Trigger, 0.2f),
+    GEODE_SRC(OnsetEnv, onsetEnv, Unit, 0),
     GEODE_SRC(HardCut, hardCut, Trigger, 2.5f), GEODE_SRC(Onset, onset, Trigger, 0.22f), GEODE_SRC(Silence, silence, Trigger, 1.5f),
     GEODE_SRC(Returned, returned, Trigger, 2.5f), GEODE_SRC(Surge, surge, Trigger, 2.0f),
     GEODE_SRC(NoteChange, noteChange, Trigger, 0.5f), GEODE_SRC(Legato, legato, Trigger, 0.5f), GEODE_SRC(Reattack, reattack, Trigger, 0.3f),
@@ -121,6 +127,7 @@ constexpr std::array<SourceSpec, kReactSourceCount> kSourceTable = {{
 
 #undef GEODE_SRC
 #undef GEODE_DER
+#undef GEODE_RANGE
 #undef GEODE_EQ
 
 constexpr bool tableInOrder() {
@@ -171,22 +178,31 @@ constexpr std::array<ReactSourceInfo, kReactSourceCount> kSourceInfo = {{
     {"PEAK_MAG", "Peak level", "TEXTURE", false},
     {"STEREO_WIDTH", "Stereo width", "TEXTURE", false},
     {"STEREO_PAN", "L/R pan", "TEXTURE", false},
-    {"KICK_ENV", "Kick", "DRUMS", false},
-    {"SNARE_ENV", "Snare", "DRUMS", false},
-    {"HAT_ENV", "Hi-hat", "DRUMS", false},
-    {"ONSET_ENV", "Note start", "DRUMS", false},
-    {"KICK_TOGGLE", "Kick toggle", "DRUMS", false},
-    {"SNARE_TOGGLE", "Snare toggle", "DRUMS", false},
-    {"KICK_RANDOM", "Kick random", "DRUMS", false},
-    {"KICK", "Kick hit", "DRUMS", true},
-    {"SNARE", "Snare hit", "DRUMS", true},
-    {"HAT", "Hi-hat hit", "DRUMS", true},
-    {"KICK_2", "Every 2nd kick", "DRUMS", true},
-    {"KICK_4", "Every 4th kick", "DRUMS", true},
-    {"KICK_8", "Every 8th kick", "DRUMS", true},
-    {"KICK_16", "Every 16th kick", "DRUMS", true},
-    {"SNARE_2", "Every 2nd snare", "DRUMS", true},
-    {"SNARE_4", "Every 4th snare", "DRUMS", true},
+    {"HELD_SUB", "Below 200 Hz, held", "RANGES", false},
+    {"HELD_LOW", "200 to 500 Hz, held", "RANGES", false},
+    {"HELD_WARM", "500 Hz to 1 kHz, held", "RANGES", false},
+    {"HELD_BODY", "1 to 1.9 kHz, held", "RANGES", false},
+    {"HELD_MID", "1.9 to 3.3 kHz, held", "RANGES", false},
+    {"HELD_EDGE", "3.3 to 5.8 kHz, held", "RANGES", false},
+    {"HELD_BRIGHT", "5.8 to 10 kHz, held", "RANGES", false},
+    {"HELD_AIR", "Above 10 kHz, held", "RANGES", false},
+    {"SUDDEN_SUB", "Below 200 Hz, sudden", "RANGES", false},
+    {"SUDDEN_LOW", "200 to 500 Hz, sudden", "RANGES", false},
+    {"SUDDEN_WARM", "500 Hz to 1 kHz, sudden", "RANGES", false},
+    {"SUDDEN_BODY", "1 to 1.9 kHz, sudden", "RANGES", false},
+    {"SUDDEN_MID", "1.9 to 3.3 kHz, sudden", "RANGES", false},
+    {"SUDDEN_EDGE", "3.3 to 5.8 kHz, sudden", "RANGES", false},
+    {"SUDDEN_BRIGHT", "5.8 to 10 kHz, sudden", "RANGES", false},
+    {"SUDDEN_AIR", "Above 10 kHz, sudden", "RANGES", false},
+    {"RISE_SUB", "Below 200 Hz, something starts", "RANGES", true},
+    {"RISE_LOW", "200 to 500 Hz, something starts", "RANGES", true},
+    {"RISE_WARM", "500 Hz to 1 kHz, something starts", "RANGES", true},
+    {"RISE_BODY", "1 to 1.9 kHz, something starts", "RANGES", true},
+    {"RISE_MID", "1.9 to 3.3 kHz, something starts", "RANGES", true},
+    {"RISE_EDGE", "3.3 to 5.8 kHz, something starts", "RANGES", true},
+    {"RISE_BRIGHT", "5.8 to 10 kHz, something starts", "RANGES", true},
+    {"RISE_AIR", "Above 10 kHz, something starts", "RANGES", true},
+    {"ONSET_ENV", "Any start", "EVENTS", false},
     {"HARD_CUT", "Big moment", "EVENTS", true},
     {"ONSET", "Onset", "EVENTS", true},
     {"SILENCE", "Silence", "EVENTS", true},
@@ -251,7 +267,7 @@ constexpr std::array<ReactSourceInfo, kReactSourceCount> kSourceInfo = {{
     {"DROP", "Drop", "FORM", true},
     {"FADE_GAIN", "Player fade", "LEVELS", false},
     {"TRANSIENT", "Transient hit", "EVENTS", true},
-    {"TRANSIENT_ENV", "Transient", "DRUMS", false},
+    {"TRANSIENT_ENV", "Transient", "EVENTS", false},
     {"TRANSIENT_SHARPNESS", "Attack sharpness", "TEXTURE", false},
     {"BAR_HOLD", "Every bar: new value", "RHYTHM", false},
     {"BAR_FLIP", "Every bar: flip", "RHYTHM", false},

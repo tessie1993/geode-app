@@ -9,21 +9,21 @@
 //   ./hidden_hits_test core/
 //
 // A hit read is live::hit() or live::Edge (the onset envelope and the onset trigger the scenes were
-// tuned on), or a member read of the frame's onset, transient and drum fields (onsetEnv, transient,
-// transientEnv, kick, kickEnv, kick16, kickToggle, ...). Comments do not count. Three rules:
+// tuned on), or a member read of the frame's onset, transient and range fields (onsetEnv, transient,
+// transientEnv, held, sudden, rise). Comments do not count. Three rules:
 //
 // 1. Nothing in core/ reads the retired beatResponse field (SceneParams::retired). It only ever scaled
-//    the hidden hit reactions: the simulations' beat pulses, glitches, drum
+//    the hidden hit reactions: the simulations' beat pulses, glitches,
 //    forces and droplets, all removed with it.
 // 2. Under core/viz, a hit is read only where a route or a param says it moves something: kAllowed, each
 //    with what says so.
-// 3. kGaps are the scenes that still read the drums on their own: counted kicks, kick toggles and
-//    randoms, drum envelopes blended into a level. They are known, listed in the change that retired
+// 3. kGaps are the scenes that still read hits on their own: what starts in a range or the onset envelope,
+//    blended into a level. They are known, listed in the change that retired
 //    beatResponse, and wait for the owner's decision. The list may only shrink: a file that no longer
 //    reads a hit fails here until it leaves the list, and a new file fails at once.
 //
-// What this does not see: the shader styles read the raw frame through lib_sound (SND_KICK_ENV,
-// SND_ONSET_ENV, ...) and are outside these rules for now.
+// What this does not see: the shader styles read the raw frame through lib_sound (SND_ONSET_ENV,
+// SND_HIT_TIME, ...) and are outside these rules for now.
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -56,13 +56,12 @@ const std::map<std::string, const char*> kAllowed = {
     {"styles/fluid/FluidEmitters.hpp", "Hit splats: its hit edge"},
 };
 
-// Scenes that still read the drums on their own. May only shrink.
+// Scenes that still read hits on their own. May only shrink.
 const std::map<std::string, const char*> kGaps = {
-    {"styles/acid/AcidScene.cpp", "the kick random re-aims the centre, kick16 swaps the source and nudges the hue"},
-    {"styles/silk/SilkScene.cpp", "kick4 re-seeds the strokes, kick8 jumps the damping, kick16 steps the folds, an onset ends the hush"},
-    {"styles/life/LifeScene.cpp", "the onset envelope in the solver's rate, kick8 turns the drift, kick16 steps the rule, snare and hat feed it"},
-    {"styles/fluid/FluidMath.cpp", "drives(): kick, hat, snare and onset envelopes blended into heat, stir and streak"},
-    {"styles/shader/MorphDriver.cpp", "the kick envelope as the morph's kick input"},
+    {"styles/silk/SilkScene.cpp", "an onset ends the hush"},
+    {"styles/life/LifeScene.cpp", "the onset envelope in the solver's rate, what starts in the middle and the air feeds it"},
+    {"styles/fluid/FluidMath.cpp", "drives(): what starts in three ranges and the onset envelope blended into heat, stir and streak"},
+    {"styles/shader/MorphDriver.cpp", "what starts in the lowest two ranges as the morph's punch"},
 };
 
 std::string read(const fs::path& p) {
@@ -129,7 +128,7 @@ int main(int argc, char** argv) {
     }
     const std::regex retiredRead(R"((\.|->)beatResponse\b)");
     const std::regex hitRead(
-        R"(live::hit\s*\(|live::Edge|(\.|->)(onsetEnv|onset|transient|transientEnv|transientSharpness|kickEnv|snareEnv|hatEnv|kick|snare|hat|kick4|kick8|kick16|kickToggle|snareToggle|kickRandom)\b)");
+        R"(live::hit\s*\(|live::Edge|(\.|->)(onsetEnv|onset|transient|transientEnv|transientSharpness)\b|(\.|->)(held|sudden|rise)\s*\[)");
 
     int scanned = 0;
     std::set<std::string> gapsSeen;

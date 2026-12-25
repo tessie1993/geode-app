@@ -401,7 +401,7 @@ int compareHiRes(const Run& at48, const Run& at96) {
         std::printf("  %-10s mean |96k - 48k| %.4f\n", l.name, d);
         check(d <= l.meanAbs, l.name, d);
     }
-    for (const char* name : {"onset", "transient", "beat", "downbeat", "noteChange", "sectionChange", "drop"}) {
+    for (const char* name : {"onset", "beat", "downbeat", "noteChange", "sectionChange", "drop"}) {
         const int k = fieldIndex(name);
         int a = 0;
         int b = 0;

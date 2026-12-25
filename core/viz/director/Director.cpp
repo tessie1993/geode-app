@@ -84,7 +84,7 @@ constexpr std::array<AxisField, 19> kAxisFields = {{
 
 // No axis routes a sound to a param, on purpose (owner's rule: no hardcoded reactions). Each axis used
 // to play fixed routes on every style while it was up (bass to Bloom, curved time to Speed, density to
-// Morph, stereo pan to Drift, the kick's random to Twist, the snare toggle to Chroma). What reacts to what
+// Morph, stereo pan to Drift). What reacts to what
 // is the reaction matrix alone: the style's DNA.
 
 float axisOf(const Director::Axes& x, Axis a) { return x[static_cast<size_t>(a)]; }
@@ -94,7 +94,7 @@ using director::Tune;
 
 // The build's lean at full, from the tuning: faster, closer and rougher, the anticipation before a drop
 // (Huron's ITPRA: tension rises and attention narrows). It is the director's own behaviour over its axes,
-// decided at Form's state changes, never a reaction to a frame: the drums and the build's level move
+// decided at Form's state changes, never a reaction to a frame: the hits and the build's level move
 // nothing here.
 Director::Axes buildLean(const director::Tuning& t) {
     return {t[Tune::LeanEnergy], t[Tune::LeanSpeed], 0.0f, -t[Tune::LeanCloser], t[Tune::LeanRough]};

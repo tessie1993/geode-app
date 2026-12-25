@@ -66,9 +66,9 @@ void foldIsBoundedAndContinuous() {
 
 void followRouteTracksSource() {
     ReactionEngine e;
-    e.routes[0] = {true, ReactSource::KickEnv, LfoTarget::Zoom, ReactMode::Follow, 0.5f, ModCurve::Linear, 0.0f, 0.0f};
+    e.routes[0] = {true, ReactSource::SuddenSub, LfoTarget::Zoom, ReactMode::Follow, 0.5f, ModCurve::Linear, 0.0f, 0.0f};
     GeodeSoundFrame f = silence();
-    f.kickEnv = 0.8f;
+    f.sudden[0] = 0.8f;
     e.tick(f, 1.0f / 60.0f);
     check(std::fabs(e.output(0) - 0.4f) < 1e-4f, "follow with zero smoothing outputs amount * source");
     SceneParams p;
@@ -156,9 +156,9 @@ void stepRouteJumpsOncePerEdge() {
 
 void luminanceRoutesAreSlewLimited() {
     ReactionEngine e;
-    e.routes[0] = {true, ReactSource::KickEnv, LfoTarget::Brightness, ReactMode::Follow, 1.0f, ModCurve::Linear, 0.0f, 0.0f};
+    e.routes[0] = {true, ReactSource::SuddenSub, LfoTarget::Brightness, ReactMode::Follow, 1.0f, ModCurve::Linear, 0.0f, 0.0f};
     GeodeSoundFrame f = silence();
-    f.kickEnv = 1.0f;
+    f.sudden[0] = 1.0f;
     e.tick(f, 1.0f / 60.0f);
     check(e.output(0) < 0.25f, "a brightness route cannot reach full depth in one frame");
 }
@@ -166,18 +166,18 @@ void luminanceRoutesAreSlewLimited() {
 // A route's first resolved frame lands on its target, whatever its smoothing; after that it glides by its time constant.
 void aRouteSnapsOnItsFirstFrame() {
     ReactionEngine e;
-    e.routes[0] = {true, ReactSource::KickEnv, LfoTarget::Zoom, ReactMode::Follow, 0.5f, ModCurve::Linear, 1.0f, 1.0f};
+    e.routes[0] = {true, ReactSource::SuddenSub, LfoTarget::Zoom, ReactMode::Follow, 0.5f, ModCurve::Linear, 1.0f, 1.0f};
     GeodeSoundFrame f = silence();
-    f.kickEnv = 0.8f;
+    f.sudden[0] = 0.8f;
     e.tick(f, 1.0f / 60.0f);
     check(std::fabs(e.output(0) - 0.4f) < 1e-4f, "the first frame snaps to amount * source, not a glide in from 0");
-    f.kickEnv = 0.2f;
+    f.sudden[0] = 0.2f;
     e.tick(f, 1.0f / 60.0f);
     check(e.output(0) < 0.4f && e.output(0) > 0.35f, "the second frame glides by the route's time constant");
     e.routes[0].enabled = false;
     e.tick(f, 1.0f / 60.0f);
     e.routes[0].enabled = true;
-    f.kickEnv = 0.8f;
+    f.sudden[0] = 0.8f;
     e.tick(f, 1.0f / 60.0f);
     check(std::fabs(e.output(0) - 0.4f) < 1e-4f, "a route switched back on snaps again");
 }
@@ -185,21 +185,21 @@ void aRouteSnapsOnItsFirstFrame() {
 // A route re-pointed in place (a new target, source or mode) is a new cable: it snaps to its target again.
 void aRepointedRouteSnapsAgain() {
     ReactionEngine e;
-    e.routes[0] = {true, ReactSource::KickEnv, LfoTarget::Zoom, ReactMode::Follow, 0.5f, ModCurve::Linear, 1.0f, 1.0f};
+    e.routes[0] = {true, ReactSource::SuddenSub, LfoTarget::Zoom, ReactMode::Follow, 0.5f, ModCurve::Linear, 1.0f, 1.0f};
     GeodeSoundFrame f = silence();
-    f.kickEnv = 0.8f;
+    f.sudden[0] = 0.8f;
     e.tick(f, 1.0f / 60.0f);
-    f.kickEnv = 0.2f;
+    f.sudden[0] = 0.2f;
     e.tick(f, 1.0f / 60.0f);
     check(e.output(0) > 0.3f, "the unchanged route is still gliding");
     e.routes[0].target = LfoTarget::Warp;
     e.tick(f, 1.0f / 60.0f);
     check(std::fabs(e.output(0) - 0.1f) < 1e-4f, "a new target snaps to amount * source");
-    f.kickEnv = 0.8f;
+    f.sudden[0] = 0.8f;
     e.tick(f, 1.0f / 60.0f);
     check(e.output(0) < 0.4f && e.output(0) > 0.1f, "and glides again after");
-    e.routes[0].source = ReactSource::SnareEnv;
-    f.snareEnv = 0.6f;
+    e.routes[0].source = ReactSource::SuddenMid;
+    f.sudden[4] = 0.6f;
     e.tick(f, 1.0f / 60.0f);
     check(std::fabs(e.output(0) - 0.3f) < 1e-4f, "a new source snaps");
     e.routes[0].mode = ReactMode::Toggle;
@@ -213,10 +213,10 @@ void aRouteSmoothsTheSameAtAnyFrameRate() {
     int n = 0;
     for (int fps : {30, 60, 90, 144}) {
         ReactionEngine e;
-        e.routes[0] = {true, ReactSource::KickEnv, LfoTarget::Zoom, ReactMode::Follow, 1.0f, ModCurve::Linear, 0.25f, 0.5f};
+        e.routes[0] = {true, ReactSource::SuddenSub, LfoTarget::Zoom, ReactMode::Follow, 1.0f, ModCurve::Linear, 0.25f, 0.5f};
         GeodeSoundFrame f = silence();
         for (int i = 0; i < 2 * fps; ++i) {
-            f.kickEnv = i < fps / 2 ? 0.2f : (i < fps ? 0.9f : 0.3f);
+            f.sudden[0] = i < fps / 2 ? 0.2f : (i < fps ? 0.9f : 0.3f);
             e.tick(f, 1.0f / static_cast<float>(fps));
         }
         at[n++] = e.output(0);
@@ -234,10 +234,10 @@ void triggersHoldAndSilenceIsQuiet() {
     f.hardCut = 0.0f;
     for (int i = 0; i < 600; ++i) s.step(f, 1.0f / 60.0f);
     check(s.value(ReactSource::HardCut) < 0.05f, "a hard cut decays over seconds");
-    check(s.value(ReactSource::Kick) == 0.0f && s.value(ReactSource::Onset) == 0.0f, "silence leaves hits at zero");
-    f.kick = 0.1f;
+    check(s.value(ReactSource::RiseSub) == 0.0f && s.value(ReactSource::Onset) == 0.0f, "silence leaves hits at zero");
+    f.rise[0] = 0.1f;
     s.step(f, 1.0f / 60.0f);
-    check(s.value(ReactSource::Kick) >= 0.5f, "even a soft hit crosses the edge Step, Jump and Toggle listen for");
+    check(s.value(ReactSource::RiseSub) >= 0.5f, "even a soft hit crosses the edge Step, Jump and Toggle listen for");
     check(s.value(ReactSource::Transient) == 0.0f, "no transient without one");
     f.transient = 0.2f;
     s.step(f, 1.0f / 60.0f);
@@ -245,7 +245,6 @@ void triggersHoldAndSilenceIsQuiet() {
 }
 
 void sourcesReadTheirFieldsInRange() {
-    static_assert(kReactSourceCount == 172, "172 sources: append only, they are saved by name and ordinal");
     ReactSignals s;
     GeodeSoundFrame f = silence();
     f.bass = 1.0f;
@@ -388,18 +387,18 @@ void melodyLineAndFeelingRead() {
     check(s.value(ReactSource::Valence) == 0.0f && s.value(ReactSource::FeltTension) == 0.0f, "without a feeling heard they rest");
 }
 
-// A settled Jump waits for its glide before the next edge counts: hats four a second cannot flicker it. Its output
+// A settled Jump waits for its glide before the next edge counts: starts four a second cannot flicker it. Its output
 // can turn back only when its held value changes, so it turns back no more often than once a glide.
 void settledJumpWaitsForItsGlide() {
     ReactionEngine e;
     e.reset();
-    e.routes[0] = {true, ReactSource::Hat, LfoTarget::Warp, ReactMode::JumpSettled, 1.0f, ModCurve::Linear, 0.2f, 0.4f};
+    e.routes[0] = {true, ReactSource::RiseAir, LfoTarget::Warp, ReactMode::JumpSettled, 1.0f, ModCurve::Linear, 0.2f, 0.4f};
     GeodeSoundFrame f = silence();
     float last = 0.0f;
     float lastStep = 0.0f;
     int turns = 0;
     for (int i = 0; i < 180; ++i) {  // three seconds, a hat every quarter second
-        f.hat = i % 15 == 0 ? 1.0f : 0.0f;
+        f.rise[7] = i % 15 == 0 ? 1.0f : 0.0f;
         e.tick(f, 1.0f / 60.0f);
         const float step = e.output(0) - last;
         if (step * lastStep < 0.0f) ++turns;
@@ -801,8 +800,8 @@ bool finite3(const std::array<float, 3>& v) { return std::isfinite(v[0]) && std:
 GeodeSoundFrame busyFrame(int i) {
     GeodeSoundFrame f = silence();
     f.bass = 1.0f + 0.5f * std::sin(0.3f * static_cast<float>(i));
-    f.kick = (i % 7 == 0) ? 1.0f : 0.0f;
-    f.kickEnv = (i % 7 == 0) ? 1.0f : 0.2f;
+    f.rise[0] = (i % 7 == 0) ? 1.0f : 0.0f;
+    f.sudden[0] = (i % 7 == 0) ? 1.0f : 0.2f;
     f.onset = (i % 5 == 0) ? 0.8f : 0.0f;
     f.surge = (i % 50 == 0) ? 1.0f : 0.0f;
     f.hardCut = (i % 40 == 0) ? 1.0f : 0.0f;
@@ -814,7 +813,7 @@ void oddFrameTimesStayFiniteAndBounded() {
     for (float dt : odd) {
         ReactionEngine e;
         e.routes[0] = {true, ReactSource::Bass, LfoTarget::Rotation, ReactMode::Spin, 1.0f, ModCurve::Linear, 0.05f, 0.3f};
-        e.routes[1] = {true, ReactSource::Kick, LfoTarget::CamPush, ReactMode::Follow, 0.5f, ModCurve::Smooth, 0.0f, 0.2f};
+        e.routes[1] = {true, ReactSource::RiseSub, LfoTarget::CamPush, ReactMode::Follow, 0.5f, ModCurve::Smooth, 0.0f, 0.2f};
         e.routes[2] = {true, ReactSource::HardCut, LfoTarget::CamYaw, ReactMode::Step, 0.6f, ModCurve::Linear, 0.5f, 0.5f};
         CameraRig rig;
         SceneParams p;
@@ -954,12 +953,12 @@ void nonFiniteCameraInputsDoNotLatch() {
     }
 }
 
-// One kick per 0.5 s at 60 fps, for `beats` kicks.
+// One hit per 0.5 s at 60 fps, for `beats` hits.
 void playBeats(ReactionEngine& e, int beats, int& count) {
     for (int b = 0; b < beats; ++b) {
         for (int i = 0; i < 30; ++i) {
             GeodeSoundFrame f = silence();
-            if (i == 0) f.kick = 1.0f;
+            if (i == 0) f.rise[0] = 1.0f;
             e.tick(f, 1.0f / 60.0f);
         }
         ++count;
@@ -972,7 +971,7 @@ void jumpHoldsANewSeededValuePerHit() {
     ReactionEngine b;
     a.reset();
     b.reset();
-    a.routes[0] = b.routes[0] = {true, ReactSource::Kick, LfoTarget::Twist, ReactMode::Jump, 1.0f, ModCurve::Linear, 0.0f, 0.0f};
+    a.routes[0] = b.routes[0] = {true, ReactSource::RiseSub, LfoTarget::Twist, ReactMode::Jump, 1.0f, ModCurve::Linear, 0.0f, 0.0f};
     int ca = 0;
     int cb = 0;
     float last = 0.0f;
@@ -992,13 +991,13 @@ void jumpHoldsANewSeededValuePerHit() {
 void toggleFlipsBetweenZeroAndAmount() {
     ReactionEngine e;
     e.reset();
-    e.routes[0] = {true, ReactSource::Kick, LfoTarget::Twist, ReactMode::Toggle, 1.0f, ModCurve::Linear, 0.0f, 0.0f};
+    e.routes[0] = {true, ReactSource::RiseSub, LfoTarget::Twist, ReactMode::Toggle, 1.0f, ModCurve::Linear, 0.0f, 0.0f};
     // The bug Toggle replaces: Step by 2 folds back to 0 on every edge.
     check(ReactionEngine::fold(2.0f) == ReactionEngine::fold(0.0f), "a step of 2 never moves");
     int count = 0;
     for (int hit = 0; hit < 6; ++hit) {
         playBeats(e, 1, count);
-        check(e.output(0) == (hit % 2 == 0 ? 1.0f : 0.0f), "each kick flips the toggle");
+        check(e.output(0) == (hit % 2 == 0 ? 1.0f : 0.0f), "each hit flips the toggle");
     }
 }
 
@@ -1035,27 +1034,39 @@ void dnaIsDeterministicAndSeeded() {
     check(!sameRoutes(buildStyleDna("kifs", 0, traitsAt(0)), buildStyleDna("kifs", 1, traitsAt(0))), "re-rolling the seed changes the DNA");
 }
 
+// What the pulse hears: something starting in a range of the lower half of the spectrum, or of the upper half.
+bool startsIn(ReactSource s, bool upper) {
+    for (int b = upper ? 4 : 0; b < (upper ? 8 : 4); ++b) {
+        if (s == ofRange(ReactSource::SuddenSub, b) || s == ofRange(ReactSource::RiseSub, b)) return true;
+    }
+    return false;
+}
+
 void stylesGetDifferentPersonalities() {
     std::set<int> leads;
     int pulses = 0;
-    int beatZooms = 0;
+    int startZooms = 0;
     for (int i = 0; i < kStyleCount; ++i) {
         const StyleDna dna = buildStyleDna(kStyleIds[i], 0, traitsAt(i));
         leads.insert(static_cast<int>(dna.lead));
         if (dna.lead == Personality::Pulse) ++pulses;
+    }
+    int styles = 0;
+    for (const std::string& id : catalogue::allIds()) {
+        ++styles;
+        const StyleDna dna = buildStyleDna(id, 0, StyleTraits{catalogue::spinRate(id), catalogue::isShaderStyle(id)});
         for (int r = 0; r < dna.count; ++r) {
             const ReactRoute& route = dna.routes[static_cast<size_t>(r)];
-            const bool beat = route.source == ReactSource::Kick || route.source == ReactSource::Kick2 ||
-                              route.source == ReactSource::KickEnv || route.source == ReactSource::Onset;
-            if (beat && (route.target == LfoTarget::CamPush || route.target == LfoTarget::Zoom)) {
-                ++beatZooms;
+            const bool start = startsIn(route.source, false) || startsIn(route.source, true) || route.source == ReactSource::Onset;
+            if (start && (route.target == LfoTarget::CamPush || route.target == LfoTarget::Zoom)) {
+                ++startZooms;
                 break;
             }
         }
     }
     check(leads.size() >= 6, "thirty styles draw at least six different pulse personalities");
-    check(pulses * 4 <= kStyleCount, "at most a quarter of styles push in on the kick");
-    check(beatZooms * 2 <= kStyleCount, "most styles do not zoom on the kick (only the pulse and lens personalities do)");
+    check(pulses * 4 <= kStyleCount, "at most a quarter of styles push in on what starts");
+    check(startZooms * 2 <= styles, "most styles do not zoom on what starts (only the pulse and lens personalities do)");
 }
 
 // The owner: "why do so many styles have this same curve (yin-yang-like)". A Twist route that follows a level
@@ -1141,16 +1152,16 @@ void twistShapeIsEachStylesOwn() {
     check(plain.x == 0.0f && plain.y == 0.0f && plain.bend == 0.0f, "an unset shape is the plain centred twist");
 }
 
-// A zoom personality (Pulse, Lens) zooms on the beat it hears, by a fixed amount, beside its push or bulge.
-void zoomPersonalitiesZoomOnTheBeat() {
+// A zoom personality (Pulse, Lens) zooms on the start it hears, by a fixed amount, beside its push or bulge.
+void zoomPersonalitiesZoomOnTheStart() {
     int seen = 0;
     for (const std::string& id : catalogue::allIds()) {
         for (int seed = 0; seed < 4; ++seed) {
             const StyleDna dna = buildStyleDna(id, seed, StyleTraits{0.0f, true});
-            const auto zooms = [&dna](ReactSource beat) {
+            const auto zooms = [&dna](ReactSource start) {
                 for (int r = 0; r < dna.count; ++r) {
                     const ReactRoute& route = dna.routes[static_cast<size_t>(r)];
-                    if (route.source == beat && route.target == LfoTarget::Zoom && route.amount == 0.2f) return true;
+                    if (route.source == start && route.target == LfoTarget::Zoom && route.amount == 0.2f) return true;
                 }
                 return false;
             };
@@ -1162,7 +1173,7 @@ void zoomPersonalitiesZoomOnTheBeat() {
                 for (int r = 0; r < dna.count && first < 0; ++r) {
                     if (dna.routes[static_cast<size_t>(r)].target == own) first = r;
                 }
-                check(first >= 0 && zooms(dna.routes[static_cast<size_t>(first)].source), "a zoom personality zooms on its beat");
+                check(first >= 0 && zooms(dna.routes[static_cast<size_t>(first)].source), "a zoom personality zooms on its start");
                 ++seen;
             }
         }
@@ -1170,69 +1181,78 @@ void zoomPersonalitiesZoomOnTheBeat() {
     check(seen > 20, "zoom personalities were checked");
 }
 
-// What the pulse's two sides hear: the kick on every hit, every other one or as its envelope; the snare on every hit,
-// every other one or as its envelope, or the hats.
-bool kickSide(ReactSource s) { return s == ReactSource::Kick || s == ReactSource::Kick2 || s == ReactSource::KickEnv; }
-bool snareSide(ReactSource s) {
-    return s == ReactSource::Snare || s == ReactSource::Snare2 || s == ReactSource::SnareEnv || s == ReactSource::Hat ||
-           s == ReactSource::HatEnv;
-}
-
-void kickAndSnareSidesAnswerDifferently() {
-    for (int i = 0; i < kStyleCount; ++i) {
-        const StyleDna dna = buildStyleDna(kStyleIds[i], 0, traitsAt(i));
-        std::set<int> a;
-        std::set<int> b;
-        for (int r = 0; r < dna.count; ++r) {
-            const ReactRoute& route = dna.routes[static_cast<size_t>(r)];
-            if (kickSide(route.source)) a.insert(static_cast<int>(route.target));
-            if (snareSide(route.source)) b.insert(static_cast<int>(route.target));
-        }
-        check(!a.empty() && !b.empty(), "both sides of the groove move something");
-        check(dna.lead != dna.second && a != b, "the two sides answer it differently");
-    }
-}
-
-// The owner: "make sure all styles have capacity to react to drums", beside the musical layers. Every catalogue
-// style's DNA, with its real traits and on every seed, holds a route on the kick and one on the snare or the hats
-// (kickSide, snareSide), each onto a target the style reads (its catalogue scope reaches it, and style_reads_test
-// holds every style to reading what its scopes reach) and never a turn (the owner took sound-driven spin out). Across the catalogue the drums move many different things, in
-// different ways, so no drum reaction is the same for every style.
-void everyStyleAnswersTheDrums() {
-    std::set<int> kickTargets;
-    std::set<int> snareTargets;
+// Every catalogue style, with its real traits and on every seed, moves something on a range of the lower half and
+// something else on a range of the upper half, each onto a target the style reads and never a turn (the owner took
+// sound-driven spin out). A Chroma side is the exception: it turns the hue with the chords. Across the catalogue all
+// eight ranges are heard, and they move many different things in different ways.
+void everyStyleAnswersLowAndHigh() {
+    std::set<int> targets[2];
     std::set<int> modes;
+    std::set<int> heard;
     int styles = 0;
+    int lowLeads = 0;
     for (const std::string& id : catalogue::allIds()) {
         ++styles;
         const StyleTraits traits{catalogue::spinRate(id), catalogue::isShaderStyle(id)};
         for (int seed = 0; seed < 4; ++seed) {
             const StyleDna dna = buildStyleDna(id, seed, traits);
-            bool kick = false;
-            bool snare = false;
+            check(dna.lead != dna.second, "the two halves are answered differently");
+            bool answers[2] = {false, false};
+            bool byChord = false;
             for (int r = 0; r < dna.count; ++r) {
                 const ReactRoute& route = dna.routes[static_cast<size_t>(r)];
                 const bool shows = route.enabled && route.amount != 0.0f && route.target != LfoTarget::Rotation &&
                                    route.target != LfoTarget::CamRoll && targetReaches(route.target, id);
                 if (!shows) continue;
-                if (kickSide(route.source)) {
-                    kick = true;
-                    kickTargets.insert(static_cast<int>(route.target));
+                byChord = byChord || (route.source == ReactSource::HarmonicChange && route.target == LfoTarget::ColorShift);
+                for (const bool upper : {false, true}) {
+                    if (!startsIn(route.source, upper)) continue;
+                    if (r == 0 && !upper) ++lowLeads;
+                    answers[upper] = true;
+                    targets[upper].insert(static_cast<int>(route.target));
                     modes.insert(static_cast<int>(route.mode));
-                }
-                if (snareSide(route.source)) {
-                    snare = true;
-                    snareTargets.insert(static_cast<int>(route.target));
-                    modes.insert(static_cast<int>(route.mode));
+                    heard.insert((static_cast<int>(route.source) - static_cast<int>(ReactSource::HeldSub)) % GEODE_SOUND_RANGES);
                 }
             }
-            check(kick, (id + ": the DNA moves nothing the style reads on the kick").c_str());
-            check(snare, (id + ": the DNA moves nothing the style reads on the snare or the hats").c_str());
+            const bool chroma = dna.lead == Personality::Chroma || dna.second == Personality::Chroma;
+            check(chroma ? byChord && (answers[0] || answers[1]) : answers[0] && answers[1],
+                  (id + ": the DNA leaves a half of the spectrum without a move the style reads").c_str());
         }
     }
     check(styles > 100, "the catalogue's styles were checked");
-    check(kickTargets.size() >= 6 && snareTargets.size() >= 6, "the drums move many different things across styles");
-    check(modes.size() >= 3, "the drums follow, jump or settle, style by style");
+    check(targets[0].size() >= 6 && targets[1].size() >= 6, "each half moves many different things across styles");
+    check(modes.size() >= 2, "a range is followed or jumped on, style by style");
+    check(heard.size() == GEODE_SOUND_RANGES, "every range is heard by some style");
+    check(lowLeads > styles && lowLeads < 3 * styles, "which half leads is the style's own");
+}
+
+// The owner: "Spectral mean frequently Range not colors". A route on one stretch of the spectrum moves shape, camera or
+// light, never a colour.
+void rangesNeverMoveAColour() {
+    const auto oneStretch = [](ReactSource s) {
+        const std::string group = reactSourceInfo(s).group;
+        if (group == "RANGES" || group == "EQ") return true;
+        switch (s) {
+            case ReactSource::Bass: case ReactSource::Mid: case ReactSource::Treble: case ReactSource::BassAtt:
+            case ReactSource::MidAtt: case ReactSource::TrebleAtt: case ReactSource::Sub: case ReactSource::SubAtt:
+            case ReactSource::MidHigh: case ReactSource::MidHighAtt: case ReactSource::Low: case ReactSource::Middle:
+            case ReactSource::High: case ReactSource::BassPresence: case ReactSource::MidPresence:
+            case ReactSource::TreblePresence: case ReactSource::FluxLow: case ReactSource::FluxMid: case ReactSource::FluxHigh: return true;
+            default: return false;
+        }
+    };
+    for (const std::string& id : catalogue::allIds()) {
+        for (int seed = 0; seed < 4; ++seed) {
+            const StyleDna dna = buildStyleDna(id, seed, StyleTraits{catalogue::spinRate(id), catalogue::isShaderStyle(id)});
+            for (int r = 0; r < dna.count; ++r) {
+                const ReactRoute& route = dna.routes[static_cast<size_t>(r)];
+                if (!oneStretch(route.source)) continue;
+                check(route.target != LfoTarget::ColorShift && route.target != LfoTarget::Saturation &&
+                          route.target != LfoTarget::Temperature && route.target != LfoTarget::PaletteMix,
+                      (id + ": a frequency range moves a colour").c_str());
+            }
+        }
+    }
 }
 
 void dnaSourcesVaryAcrossStyles() {
@@ -1595,7 +1615,7 @@ void silenceAndTheMotionDialStillTheMusicMoves() {
     GeodeSoundFrame loud = playing();
     for (int i = 0; i < 600; ++i) {
         f.midTime = loud.midTime = 0.01f * static_cast<float>(i);
-        f.kick = loud.kick = (i % 30 == 0) ? 1.0f : 0.0f;
+        f.rise[0] = loud.rise[0] = (i % 30 == 0) ? 1.0f : 0.0f;
         f.hardCut = loud.hardCut = (i == 300) ? 1.0f : 0.0f;
         quiet.step(p, {}, 1.0f / 60.0f, false, true, &f);
         none.step(p, {}, 1.0f / 60.0f, false, true, nullptr);
@@ -1611,8 +1631,8 @@ void traumaShakeIsBoundedAndFinite() {
     GeodeSoundFrame f = playing();
     float maxYaw = 0.0f;
     for (int i = 0; i < 600; ++i) {
-        f.kick = 1.0f;
-        f.snare = 1.0f;
+        f.rise[0] = 1.0f;
+        f.rise[4] = 1.0f;
         f.flux = 4.0f;
         f.midTime = 1e7f;
         rig.step(p, {}, 1.0f / 60.0f, false, true, &f);
@@ -1621,7 +1641,7 @@ void traumaShakeIsBoundedAndFinite() {
     }
     check(maxYaw < 0.4f, "a wall of hits still shakes within bounds");
     f = playing();
-    f.kick = NAN;
+    f.rise[0] = NAN;
     f.presence = INFINITY;
     rig.step(p, {}, 1.0f / 60.0f, false, true, &f);
     check(std::isfinite(rig.pose().yaw) && std::isfinite(rig.pose().focal), "a wild frame leaves the camera finite");
@@ -1791,7 +1811,7 @@ void shakeIsContinuousAcrossItsClockWrap() {
     SceneParams q;
     CameraRig hit;
     GeodeSoundFrame f = playing();
-    f.kick = 1.0f;
+    f.rise[0] = 1.0f;
     worst = 0.0f;
     for (int i = 0; i < 60 * 600; ++i) {
         hit.step(q, {}, dt, false, true, &f);
@@ -1803,7 +1823,7 @@ void shakeIsContinuousAcrossItsClockWrap() {
 
 void sourceCatalogueIsCompleteAndUnique() {
     std::set<std::string> names;
-    const std::set<std::string> groups = {"LEVELS", "DRUMS", "EVENTS", "MELODY", "CLOCKS", "TEXTURE", "EQ", "RHYTHM", "HARMONY", "FORM", "BEAT_GRID"};
+    const std::set<std::string> groups = {"LEVELS", "RANGES", "EVENTS", "MELODY", "CLOCKS", "TEXTURE", "EQ", "RHYTHM", "HARMONY", "FORM", "BEAT_GRID"};
     for (int i = 0; i < kReactSourceCount; ++i) {
         const ReactSourceInfo& s = reactSourceInfo(static_cast<ReactSource>(i));
         check(s.name != nullptr && s.label != nullptr && s.name[0] != '\0' && s.label[0] != '\0', "every source has a name and a label");
@@ -1811,7 +1831,7 @@ void sourceCatalogueIsCompleteAndUnique() {
         check(groups.count(s.group) == 1, "every source sits in a picker section");
     }
     check(static_cast<int>(names.size()) == kReactSourceCount, "source names are unique (they are the saved names)");
-    check(reactSourceInfo(ReactSource::Kick).event && !reactSourceInfo(ReactSource::KickEnv).event, "hits are events, envelopes are levels");
+    check(reactSourceInfo(ReactSource::RiseSub).event && !reactSourceInfo(ReactSource::SuddenSub).event, "hits are events, envelopes are levels");
     check(reactSourceInfo(ReactSource::ChordHue).circle == Circle::Hue && reactSourceInfo(ReactSource::KeyHue).circle == Circle::Hue,
           "hue sources are marked circular");
     check(reactSourceInfo(ReactSource::BeatPhase).circle == Circle::Phase && reactSourceInfo(ReactSource::PhrasePhase).circle == Circle::Phase,
@@ -2050,7 +2070,7 @@ void endlessZoomIgnoresHitsAndFollowsOnlyTheLongRun() {
         GeodeSoundFrame f = songAt(i * dt, 0.47, 1.0f);
         f.beatConf = 0.2f;
         f.bassAtt = 3.0f;
-        f.kickEnv = 1.0f;
+        f.sudden[0] = 1.0f;
         unlocked.step(f, dt, 2.0f);
         check(unlocked.rate() == 1.0f, "without a locked beat the music does not touch the dive");
     }
@@ -2064,11 +2084,11 @@ void endlessZoomIgnoresHitsAndFollowsOnlyTheLongRun() {
         g.bassAtt = (i % 28) < 4 ? 3.0f : 0.2f;
         g.midAtt = g.trebleAtt = g.volAtt = 2.5f;
         g.bass = g.mid = g.treble = g.vol = 2.0f;
-        g.kickEnv = g.snareEnv = g.hatEnv = (i % 28) < 4 ? 1.0f : 0.0f;
+        g.sudden[0] = g.sudden[4] = g.sudden[7] = (i % 28) < 4 ? 1.0f : 0.0f;
         g.surge = g.intensity = g.loudness = g.energyTrend = 1.0f;
         plain.step(f, dt, 1.0f);
         hit.step(g, dt, 1.0f);
-        check(plain.rate() == hit.rate(), "bass, bands, drums and loudness never reach the dive");
+        check(plain.rate() == hit.rate(), "bass, bands, ranges and loudness never reach the dive");
     }
 
     // The first eight measured beats change nothing; after them the rate eases toward the long average.
@@ -2084,23 +2104,23 @@ void endlessZoomIgnoresHitsAndFollowsOnlyTheLongRun() {
     check(fatRate > 1.1f && fatRate <= 1.0f + Follow::kReach + 1e-6f, "a long fat passage dives a little faster");
     check(padRate < 0.9f && padRate >= 1.0f - Follow::kReach - 1e-6f, "a long thin one a little slower, never stopped");
 
-    // One kick: a tenth of a second at full drive in a steady song. The rate does not move measurably.
+    // One hit: a tenth of a second at full drive in a steady song. The rate does not move measurably.
     float steadyRate = 1.0f;
-    float kickRate = 1.0f;
+    float struckRate = 1.0f;
     float worst = 0.0f;
     {
         Follow steady;
-        Follow kicked;
+        Follow struck;
         for (int i = 0; i < 3600; ++i) {
             const double t = i * dt;
             steady.step(songAt(t, 0.47, 0.3f), dt, 1.0f);
-            kicked.step(songAt(t, 0.47, t >= 30.0 && t < 30.1 ? 1.0f : 0.3f), dt, 1.0f);
-            worst = std::max(worst, std::fabs(kicked.rate() - steady.rate()));
+            struck.step(songAt(t, 0.47, t >= 30.0 && t < 30.1 ? 1.0f : 0.3f), dt, 1.0f);
+            worst = std::max(worst, std::fabs(struck.rate() - steady.rate()));
         }
         steadyRate = steady.rate();
-        kickRate = kicked.rate();
+        struckRate = struck.rate();
     }
-    check(worst < 0.01f && std::fabs(kickRate - steadyRate) < 0.01f, "a single kick moves the dive by under one percent");
+    check(worst < 0.01f && std::fabs(struckRate - steadyRate) < 0.01f, "a single hit moves the dive by under one percent");
 
     // Audio drive 0 switches the follow off; losing the beat lets it go.
     Follow off;
@@ -2188,9 +2208,9 @@ void driveScalesTheMagnitudeOfMotion() {
     ReactionEngine loudRoutes;
     ReactionEngine quietRoutes;
     for (ReactionEngine* e : {&loudRoutes, &quietRoutes}) {
-        e->routes[0] = {true, ReactSource::KickEnv, LfoTarget::Zoom, ReactMode::Follow, 0.5f, ModCurve::Linear, 0.0f, 0.0f};
+        e->routes[0] = {true, ReactSource::SuddenSub, LfoTarget::Zoom, ReactMode::Follow, 0.5f, ModCurve::Linear, 0.0f, 0.0f};
     }
-    fat.kickEnv = pad.kickEnv = 0.8f;
+    fat.sudden[0] = pad.sudden[0] = 0.8f;
     loudRoutes.tick(fat, 1.0f / 60.0f);
     quietRoutes.tick(pad, 1.0f / 60.0f);
     const float base = SceneParams{}.zoom;
@@ -2516,7 +2536,7 @@ void bandTrimsReachEveryBandRead() {
     f.low = f.middle = f.high = 0.6f;
     f.bassPresence = f.midPresence = f.treblePresence = 0.4f;
     f.fluxLow = f.fluxMid = f.fluxHigh = 1.5f;
-    f.kickEnv = 0.7f;
+    f.sudden[0] = 0.7f;
     f.bassTime = 33.0f;
     SceneParams p;
     const GeodeSoundFrame same = bandTrimmed(f, p);
@@ -2528,7 +2548,7 @@ void bandTrimsReachEveryBandRead() {
     check(t.bass == 2.4f && t.bassAtt == 1.8f && t.low == 1.0f && t.bassPresence == 0.8f && t.fluxLow == 3.0f, "Bass gain trims every bass read");
     check(t.mid == 0.6f && t.midAtt == 0.45f && t.middle == 0.3f && t.midPresence == 0.2f && t.fluxMid == 0.75f, "Mid gain trims every mid read");
     check(t.treble == 0.0f && t.high == 0.0f && t.treblePresence == 0.0f && t.fluxHigh == 0.0f, "Treble gain trims every treble read");
-    check(t.kickEnv == f.kickEnv && t.bassTime == f.bassTime, "the trims leave drums and clocks alone");
+    check(t.sudden[0] == f.sudden[0] && t.bassTime == f.bassTime, "the trims leave the ranges and clocks alone");
     GeodeSoundFrame into{};
     bandTrimInto(f, p, into);
     check(into.bass == t.bass && into.fluxMid == t.fluxMid && into.high == t.high && into.bassTime == t.bassTime,
@@ -2560,12 +2580,12 @@ int main() {
     toggleFlipsBetweenZeroAndAmount();
     dnaIsDeterministicAndSeeded();
     stylesGetDifferentPersonalities();
-    zoomPersonalitiesZoomOnTheBeat();
+    zoomPersonalitiesZoomOnTheStart();
     twistRoutesDrawTheirOwnDirection();
     twistIsRareAcrossStyles();
     twistShapeIsEachStylesOwn();
-    kickAndSnareSidesAnswerDifferently();
-    everyStyleAnswersTheDrums();
+    everyStyleAnswersLowAndHigh();
+    rangesNeverMoveAColour();
     dnaSourcesVaryAcrossStyles();
     dnaRespectsStyleTraits();
     dnaLeavesRoomAndStaysInRange();

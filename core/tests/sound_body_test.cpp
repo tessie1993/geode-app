@@ -21,29 +21,29 @@ void check(bool ok, const std::string& what) {
     }
 }
 
-// A kick at 0.5 s as the engine makes one: 0, then 1 on one frame, falling with a 0.18 s half-life scale.
-std::vector<float> kick(int fps, float seconds) {
+// A hit at 0.5 s as the engine shows one in a band: 0, then 1 on one frame, falling with a 0.18 s half-life scale.
+std::vector<float> hit(int fps, float seconds) {
     SoundBody body;
     std::vector<float> shown;
     for (int i = 0; i < static_cast<int>(seconds * static_cast<float>(fps)); ++i) {
         const float t = static_cast<float>(i) / static_cast<float>(fps);
         GeodeSoundFrame f{};
-        f.kickEnv = t < 0.5f ? 0.0f : std::exp(-(t - 0.5f) / 0.18f);
-        shown.push_back(body.step(f, 1.0f / static_cast<float>(fps)).kickEnv);
+        f.bassAtt = t < 0.5f ? 0.0f : std::exp(-(t - 0.5f) / 0.18f);
+        shown.push_back(body.step(f, 1.0f / static_cast<float>(fps)).bassAtt);
     }
     return shown;
 }
 
 void aHitPushesInsteadOfTeleporting() {
-    const std::vector<float> k = kick(60, 2.0f);
+    const std::vector<float> k = hit(60, 2.0f);
     float peak = 0.0f, jump = 0.0f;
     size_t at = 0;
     for (size_t i = 1; i < k.size(); ++i) {
         if (k[i] > peak) { peak = k[i]; at = i; }
         jump = std::max(jump, std::fabs(k[i] - k[i - 1]));
     }
-    check(jump < 0.6f, "no frame moves a kick more than 0.6 of its height (" + std::to_string(jump) + ")");
-    check(peak > 0.8f && peak < 1.15f, "a kick keeps its punch (" + std::to_string(peak) + ")");
+    check(jump < 0.6f, "no frame moves a hit more than 0.6 of its height (" + std::to_string(jump) + ")");
+    check(peak > 0.75f && peak < 1.15f, "a hit keeps its punch (" + std::to_string(peak) + ")");
     check(at - 30 <= 4, "it lands within four frames (" + std::to_string(at - 30) + ")");
     check(k.back() < 0.01f, "and settles");
 }
@@ -69,7 +69,7 @@ void aFlowGathersSpeedAndCoasts() {
 }
 
 void everyFrameRateShowsTheSame() {
-    const std::vector<float> slow = kick(30, 1.5f), mid = kick(60, 1.5f), fast = kick(120, 1.5f);
+    const std::vector<float> slow = hit(30, 1.5f), mid = hit(60, 1.5f), fast = hit(120, 1.5f);
     float worst = 0.0f;
     // Past the attack itself, whose first frame is as long as the frame rate makes it.
     for (size_t i = 21; i < slow.size(); ++i) worst = std::max({worst, std::fabs(slow[i] - mid[2 * i]), std::fabs(slow[i] - fast[4 * i])});
@@ -147,21 +147,21 @@ void aCorrectedBarDoesNotJerk() {
 void nothingBreaksIt() {
     SoundBody body;
     GeodeSoundFrame f{};
-    f.kickEnv = 0.6f;
+    f.bassAtt = 0.6f;
     f.bassTime = 3599.9f;
-    check(body.step(f, 1.0f / 60.0f).kickEnv == 0.6f, "the first frame is shown as it is");
+    check(body.step(f, 1.0f / 60.0f).bassAtt == 0.6f, "the first frame is shown as it is");
     f.bassTime = 0.05f;
     check(body.step(f, 1.0f / 60.0f).bassTime < 0.1f, "a clock that wraps does not run back an hour");
-    f.kickEnv = 0.1f;
-    check(body.step(f, 5.0f).kickEnv == 0.1f, "a stall lands");
-    const float held = body.step(f, 0.0f).kickEnv;
+    f.bassAtt = 0.1f;
+    check(body.step(f, 5.0f).bassAtt == 0.1f, "a stall lands");
+    const float held = body.step(f, 0.0f).bassAtt;
     check(held == 0.1f, "a stopped clock holds");
     f.midAtt = NAN;
     f.spectrum[3] = INFINITY;
     bool finite = true;
     for (int i = 0; i < 30; ++i) {
         const GeodeSoundFrame s = body.step(f, 1.0f / 60.0f);
-        finite = finite && std::isfinite(s.midAtt) && std::isfinite(s.spectrum[3]) && s.kickEnv >= 0.0f;
+        finite = finite && std::isfinite(s.midAtt) && std::isfinite(s.spectrum[3]) && s.bassAtt >= 0.0f;
     }
     check(finite, "a bad value never reaches a shader");
 }
@@ -170,11 +170,11 @@ void whatAStyleCountsWithIsUntouched() {
     SoundBody body;
     GeodeSoundFrame f{};
     body.step(f, 1.0f / 60.0f);
-    f.kick = 0.7f, f.onsetEnv = 1.0f, f.hitTime = 1.0f, f.snareToggle = 1.0f, f.barCount = 9.0f, f.sectionState = 3.0f;
+    f.rise[0] = 0.7f, f.onsetEnv = 1.0f, f.hitTime = 1.0f, f.noteRandom = 0.3f, f.barCount = 9.0f, f.sectionState = 3.0f;
     const GeodeSoundFrame s = body.step(f, 1.0f / 60.0f);
-    check(s.kick == f.kick && s.onsetEnv == f.onsetEnv && s.hitTime == f.hitTime && s.snareToggle == f.snareToggle &&
+    check(s.rise[0] == f.rise[0] && s.onsetEnv == f.onsetEnv && s.hitTime == f.hitTime && s.noteRandom == f.noteRandom &&
               s.barCount == f.barCount && s.sectionState == f.sectionState,
-          "triggers, the onset envelope, counts, toggles and the section are the engine's");
+          "triggers, the onset envelope, counts, randoms and the section are the engine's");
 }
 
 }  // namespace

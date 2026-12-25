@@ -30,7 +30,7 @@ DriverInput DriverInput::fromSound(const GeodeSoundFrame& f, float audioDrive) {
     in.mood = clamp01(0.5f * f.scaleBrightness + 0.5f * f.keyMajor);
     in.density = clamp01(0.6f * f.densitySlow + 0.4f * f.runDensity);
     in.bass = std::clamp(drive * (std::isfinite(f.bassAtt) ? f.bassAtt : 0.0f), 0.0f, 2.0f);
-    in.kick = clamp01(drive * f.kickEnv);
+    in.punch = clamp01(drive * std::max(f.sudden[0], f.sudden[1]));
     in.chordHue = wrap01(std::isfinite(f.chordHue) ? f.chordHue : 0.0f);
     in.buildUp = clamp01(f.buildUp);
     in.section = f.sectionChange > 0.5f;
@@ -104,7 +104,7 @@ void MorphDriver::step(const DriverInput& in, float dt) {
     warp_ = ease(warp_, clamp01(in.warp), 1.2f, dt);
     turb_ = ease(turb_, std::clamp(in.turbulence, 0.0f, 1.5f) / 1.5f, 1.2f, dt);
     bass_ = ease(bass_, std::clamp(in.bass, 0.0f, 1.5f), 0.25f, dt);
-    kick_ = ease(kick_, clamp01(in.kick), 0.08f, dt);
+    punch_ = ease(punch_, clamp01(in.punch), 0.08f, dt);
     buildUp_ = ease(buildUp_, clamp01(in.buildUp), 1.0f, dt);
     hueX_ = ease(hueX_, std::cos(kTau * in.chordHue), 1.5f, dt);
     hueY_ = ease(hueY_, std::sin(kTau * in.chordHue), 1.5f, dt);
@@ -147,7 +147,7 @@ void MorphDriver::step(const DriverInput& in, float dt) {
     g[IfsAngA] += 0.25f * (k[1] - 0.5f);
     g[Twist] += 0.8f * warp_;
     g[PalOffset] += 0.3f * (k[3] - 0.5f);
-    g[Emission] += 0.22f * kick_ * (0.5f + k[0]) + 0.3f * (k[4] - 0.5f) + 0.25f * buildUp_ + 0.2f * (in.intensity - 1.0f);
+    g[Emission] += 0.22f * punch_ * (0.5f + k[0]) + 0.3f * (k[4] - 0.5f) + 0.25f * buildUp_ + 0.2f * (in.intensity - 1.0f);
     g[Corridor] += 0.6f * (k[5] - 0.5f);
     live_ = clampFields(g);
 
@@ -265,8 +265,8 @@ void MorphDriver::publish() {
     const float sway = (0.05f + 0.1f * energy_) * std::sin(kTau * swayPhase_);
     const float lean = std::clamp(-0.03f * vel_[0], -0.2f, 0.2f);
     uniforms_[RollAngle] = roll_ + sway + lean;
-    // The lens: the world's, punched in a touch on the kick.
-    uniforms_[LensNow] = std::clamp(live_[Lens] * (1.0f + 0.05f * kick_), 0.7f, 1.45f);
+    // The lens: the world's, punched in a touch on what starts at the bottom.
+    uniforms_[LensNow] = std::clamp(live_[Lens] * (1.0f + 0.05f * punch_), 0.7f, 1.45f);
     // The gaze: yaw about the view's up, pitch about its right (lib_world's worldCamera).
     uniforms_[GazeX] = gazeX_;
     uniforms_[GazeY] = gazeY_;

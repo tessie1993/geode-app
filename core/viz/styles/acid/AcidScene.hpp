@@ -18,7 +18,7 @@ namespace geode::viz {
 
 // A video-feedback loop on an RGBA8 ping-pong.
 //
-// The scene is a conductor: update() reads the sound engine's whole frame (drums, sections, melody,
+// The scene is a conductor: update() reads the sound engine's whole frame (ranges, sections, melody,
 // energy, stereo, clocks) and turns it into per-frame moves of the loop (zoom punch, spin, vortex,
 // vanishing point, mirror, hue steps, recipe switches), which the step pass then only applies. The
 // show pass reads the loop as a lit relief (lib_relief) through SoundUniforms.
@@ -91,7 +91,7 @@ private:
     float spinRate_ = 0.0f;       // eased rate of the curved clock, 0..3 (1 = typical loudness)
     float lastCurved_ = -1.0f;    // last frame's curvedTime, for its rate (-1 = not primed)
 
-    int kick16Count_ = 0;         // every 16th kick: the source recipe swaps
+    int recipe_ = 0;              // every four bars: the source recipe swaps
     float centreX_ = 0.0f;        // eased vanishing point, q units
     float centreY_ = 0.0f;
     float hue_ = 0.0f;            // eased hue offset (note steps, section jumps), turns

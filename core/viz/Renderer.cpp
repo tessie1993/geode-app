@@ -167,7 +167,7 @@ void Renderer::resetAudio(int64_t from) {
         soundWave_.reset();
         // A seek drops what the sink still held, which the shared analysis, ahead of the speaker, already heard: its
         // hits are never played, so the next read must not fire them.
-        if (sharedSound_ && heardTo_ >= 0 && from > heardTo_) soundReader_.heardThrough(sharedSound_->thread(), from - 1);
+        if (sharedSound_ && heardTo_ >= 0 && from > heardTo_) soundReader_.heardThrough(sharedSound_->thread(), from);
         // The shared analysis restarts at the epoch on its own; the own ring starts one.
         if (!sharedSound_ && ownRing_) ownRing_->beginEpoch();
     }

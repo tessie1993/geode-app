@@ -657,7 +657,7 @@ GEODE_PARAM_MOD(fractal, 1.0f, 0)
 // up opens that layer, down draws it in. The layers are depth (lib_grow): flown through, what is round
 // the eye and what lies down the way; turned about, the subject and what lies beyond it; a family with a
 // backdrop of its own (Prism's sky, Loom's skins) moves it with the back layer. Two rows, so a route can
-// move one layer alone: the subject pulses with the kick while only the backdrop breathes with the chord.
+// move one layer alone: the subject pulses with the lows while only the backdrop breathes with the chord.
 GEODE_PARAM(Float, frontLayer, 0.0f, -1.0f, 1.0f, Fade)
 GEODE_PARAM_META(frontLayer, "Front layer", FamilyForm, kMod, 0, 0)
 GEODE_PARAM_MOD(frontLayer, 1.0f, 0)

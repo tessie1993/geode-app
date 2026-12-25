@@ -17,7 +17,8 @@ constexpr std::array<int, SoundEngine::kTriggers> triggerIndices() {
     std::array<int, SoundEngine::kTriggers> out{};
     size_t n = 0;
     for (const FieldSpan& f : kFieldKinds) {
-        if (f.kind == FieldKind::Trigger) out[n++] = static_cast<int>(f.offset / sizeof(float));
+        if (f.kind != FieldKind::Trigger) continue;
+        for (int i = 0; i < f.count; ++i) out[n++] = static_cast<int>(f.offset / sizeof(float)) + i;
     }
     return out;
 }

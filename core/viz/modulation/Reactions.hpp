@@ -21,7 +21,7 @@ namespace geode::viz {
 // gives the same output, which is what keeps an exported frame equal to the
 // one on screen.
 
-// Wire ordinals; mirrored by dev.geode.render.ReactSource. Append only.
+// Nothing saves these: a style's routes are built from its id (ReactionDna) each time it loads.
 //
 // One source per GeodeSoundFrame value (core/sound/SoundFrame.h), by group.
 // What a route reads for each source is a 0..1 (StereoPan and Interval -1..1) view of the field; see
@@ -35,9 +35,11 @@ enum class ReactSource {
     // Texture.
     Loudness, Centroid, Rolloff, Flatness, DensitySlow, DensityFast, Flux, EnergyTrend, PeakFreq, PeakMag,
     StereoWidth, StereoPan /* -1..1 */,
-    // Drums: envelopes, toggles and the per-hit random, then the triggers (every hit, every Nth).
-    KickEnv, SnareEnv, HatEnv, OnsetEnv, KickToggle, SnareToggle, KickRandom,
-    Kick, Snare, Hat, Kick2, Kick4, Kick8, Kick16, Snare2, Snare4,
+    // The eight ranges over 40 Hz–16 kHz (GeodeSoundFrame's held, sudden, rise): what rings on in each, what just
+    // started there, and the trigger where a start stands out. Every start at once is OnsetEnv.
+    HeldSub, HeldLow, HeldWarm, HeldBody, HeldMid, HeldEdge, HeldBright, HeldAir,
+    SuddenSub, SuddenLow, SuddenWarm, SuddenBody, SuddenMid, SuddenEdge, SuddenBright, SuddenAir,
+    RiseSub, RiseLow, RiseWarm, RiseBody, RiseMid, RiseEdge, RiseBright, RiseAir, OnsetEnv,
     // Events.
     HardCut, Onset, Silence, Returned, Surge,
     // Melody.
@@ -98,7 +100,10 @@ enum class ReactSource {
 };
 constexpr int kReactSourceCount = static_cast<int>(ReactSource::TrebleSpike) + 1;
 
-// The source catalogue. `name` is the stable name, `group` the source's family (LEVELS, DRUMS, EVENTS, MELODY, CLOCKS,
+// Range `range` (0 lowest .. 7 highest) of a group of eight, given its first source.
+constexpr ReactSource ofRange(ReactSource first, int range) { return static_cast<ReactSource>(static_cast<int>(first) + range); }
+
+// The source catalogue. `name` is the stable name, `group` the source's family (LEVELS, RANGES, EVENTS, MELODY, CLOCKS,
 // TEXTURE, EQ, RHYTHM, HARMONY, FORM, BEAT_GRID), `event` a trigger held as an envelope rather than a level, `circle` a
 // value on a circle (a hue, a pitch class, a phase): the route smoothing follows it round the seam
 // (util/Circular.hpp) instead of sweeping back across the whole circle, so the rule is data, not a list in the
@@ -128,7 +133,7 @@ int reactSourceField(ReactSource s);
 //   swap, a mirror on or off), glided by the route smoothing. Step cannot do
 //   this: an amount of 2 folds back to 0 on every edge.
 // JumpSettled: a Jump that takes a rising edge only once its last value has
-//   had its glide (attack + release) to land, so a busy trigger (a hat, a
+//   had its glide (attack + release) to land, so a busy trigger (a high range, a
 //   chord change after chord change) cannot flicker it: the threshold's
 //   re-arm level is the hysteresis, the glide the minimum gap.
 // Step and Spin accumulators are folded through a triangle wave into -1..1, so
@@ -236,7 +241,7 @@ public:
     float output(int route) const { return out_[static_cast<size_t>(route)]; }
 
     // Luminance targets get a floor on their smoothing so no route can turn a
-    // drum into a strobe; the magnitude is still clamped by safety::apply.
+    // hit into a strobe; the magnitude is still clamped by safety::apply.
     static constexpr float kLuminanceMinAttack = 0.08f;
     static constexpr float kLuminanceMinRelease = 0.35f;
 

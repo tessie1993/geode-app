@@ -8,13 +8,6 @@
 
 namespace geode::viz {
 
-bool chainOf(LfoTarget target, ModChain& out) {
-    const int k = static_cast<int>(target) - static_cast<int>(LfoTarget::Lfo1Rate);
-    if (k < 0 || k >= 2 * LfoEngine::kSlots) return false;
-    out = {k / 2, k % 2 == 0 ? ModChainField::Rate : ModChainField::Depth};
-    return true;
-}
-
 bool isLuminanceTarget(LfoTarget target) {
     // The DNA still deals the retired Palette blend. It moves nothing, but the next style's route in its place goes
     // on from its value, so it is smoothed as it always was.

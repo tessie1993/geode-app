@@ -13,8 +13,8 @@ namespace geode::viz {
 
 // The reaction matrix: many audio features routed to many targets, each route
 // with its own amount, curve, mode and smoothing. The matrix is
-// the one place music moves a picture, the user's to see and edit; viz/modulation/ReactionDna seeds it per style, so two
-// styles hear the same bar of music differently.
+// the one place music moves a picture; viz/modulation/ReactionDna seeds it per style, so two styles hear the same bar
+// of music differently.
 //
 // Pure: no GL, no allocation, no locks. tick() runs on the render thread once
 // per frame with the frame's sound (core/sound); the same frame/dt sequence always
@@ -23,9 +23,7 @@ namespace geode::viz {
 
 // Wire ordinals; mirrored by dev.geode.render.ReactSource. Append only.
 //
-// One source per GeodeSoundFrame value (core/sound/SoundFrame.h), grouped as the Customize picker shows
-// them. This is the second numbering: the old analyser's 34 sources were replaced wholesale, and saved
-// routes from before it are dropped (ReactionText's "reactions/2"), so each style restarts on its DNA.
+// One source per GeodeSoundFrame value (core/sound/SoundFrame.h), by group.
 // What a route reads for each source is a 0..1 (StereoPan and Interval -1..1) view of the field; see
 // kSourceTable in Reactions.cpp for how each kind is shaped.
 enum class ReactSource {
@@ -100,13 +98,11 @@ enum class ReactSource {
 };
 constexpr int kReactSourceCount = static_cast<int>(ReactSource::TrebleSpike) + 1;
 
-// The source catalogue: what the Customize picker, Song events and the saved formats call each
-// source. C++ owns it (the user's rule: the reaction feature lives in C++); the shell reads it in
-// viz/modulation/ModCatalog's table and does not keep its own list. `name` is the stable saved name,
-// `group` the picker section (LEVELS, DRUMS, EVENTS, MELODY, CLOCKS, TEXTURE, EQ, RHYTHM, HARMONY, FORM, BEAT_GRID), `event` a trigger
-// held as an envelope rather than a level, `circle` a value on a circle (a hue, a pitch class, a phase):
-// the route smoothing follows it round the seam (util/Circular.hpp) instead of sweeping back across the
-// whole circle, so the rule is data, not a list in the smoother.
+// The source catalogue. `name` is the stable name, `group` the source's family (LEVELS, DRUMS, EVENTS, MELODY, CLOCKS,
+// TEXTURE, EQ, RHYTHM, HARMONY, FORM, BEAT_GRID), `event` a trigger held as an envelope rather than a level, `circle` a
+// value on a circle (a hue, a pitch class, a phase): the route smoothing follows it round the seam
+// (util/Circular.hpp) instead of sweeping back across the whole circle, so the rule is data, not a list in the
+// smoother.
 struct ReactSourceInfo {
     const char* name;
     const char* label;
@@ -150,12 +146,6 @@ struct ReactRoute {
     ModCurve curve = ModCurve::Linear;
     float attackSeconds = 0.05f;
     float releaseSeconds = 0.3f;
-    // True for a route an Event Responder response compiled (viz/modulation/Responder): it reads the level the
-    // responder gives it (ReactionEngine::setExternal) instead of `source`. Never saved: the responses are.
-    bool external = false;
-    // True for a route the style's own DNA dealt (mergeHand), as against one the user added. Never saved. Only a
-    // style route can be switched off on its own by the Event Responder; the user's are never held back.
-    bool styleDefault = false;
 };
 
 // Every source value for one frame, computed once and shared by all routes.
@@ -173,29 +163,18 @@ public:
     float value(ReactSource s) const { return values_[static_cast<size_t>(s)]; }
     // Whether the frame this step read carried a raw trigger for the source: the once-only hit itself, not its decayed envelope.
     bool hit(ReactSource s) const { return hit_[static_cast<size_t>(s)]; }
-    bool keyChangeHit() const { return keyChangeHit_; }
     static bool isTrigger(ReactSource s);
     // Onsets seen so far, wrapping at kCountWrap: a per-hit seed for shaders.
     float onsetCount() const { return onsetCount_; }
     // Hard cuts seen so far, same wrap: lets a shader hold a variation per big moment.
     float cutCount() const { return cutCount_; }
     static constexpr float kCountWrap = 4096.0f;
-    // A key change: 1 when the key the music is in (KeyHue) has held a new one for kKeyHoldSeconds, then fading
-    // over kKeyChangeSeconds. Not a source of the matrix (the sources are append only); the Key change moment reads it.
-    float keyChange() const { return keyChange_; }
-    static constexpr float kKeyHoldSeconds = 1.0f;
-    static constexpr float kKeyChangeSeconds = 1.5f;
-    // Half a step of the circle of fifths: how far KeyHue must sit from the settled key to count as another.
-    static constexpr float kKeyStep = 1.0f / 24.0f;
-    // How clear the key must read to be believed, so a flicker between neighbours cannot fire it (as kTrustedBeat).
-    static constexpr float kKeyTrusted = 0.3f;
 
 private:
     void stepDerived(const GeodeSoundFrame& f, float dt, const sound::Emotion::State* feeling);
 
     std::array<float, kReactSourceCount> values_{};
     std::array<bool, kReactSourceCount> hit_{};
-    bool keyChangeHit_ = false;
     // The clocks' values last frame, for their rates.
     std::array<float, kReactSourceCount> lastClock_{};
     bool clocksPrimed_ = false;
@@ -229,12 +208,6 @@ private:
     bool chordPrimed_ = false;
     float onsetCount_ = 0.0f;
     float cutCount_ = 0.0f;
-    // The key the music has settled in (KeyHue), the candidate it may be moving to and for how long that has held.
-    float settledKey_ = 0.0f;
-    float candidateKey_ = 0.0f;
-    float candidateSeconds_ = 0.0f;
-    bool keyKnown_ = false;
-    float keyChange_ = 0.0f;
     // The beat grid: its own position in the phrase (beats), pulled onto Rhythm's; the metre it reads (3 or 4 beats a
     // bar); whether the beat counts as locked and how long the certainty has held over the lock line; the waves'
     // swing, 0 (resting at 0.5) … 1; and the dip over a jump of Rhythm's grid, 1 … 0 while it moves there.
@@ -247,86 +220,15 @@ private:
     bool gridDipping_ = false;
 };
 
-// ── Moments: the music's events ─────────────────────────────────────────────────────────────────────
-//
-// The rows of Song events (viz/modulation/Responder) and the "On a moment" trigger of a wave or an envelope.
-//
-// WHY a moment is a set of sources, not one: the DNA and the director deal routes from every drum signal
-// (the kick's envelope, its hit, every 4th kick, its toggle), and a listener hears all of them as "the
-// kick", so Song events lists each of them under its row. The sets never overlap, so a route belongs to at
-// most one moment.
-
-// Wire ordinals; append only.
-//
-// The first ten (kSourceMoments) claim sources; a wave or an envelope can be set to fire on them. The five after
-// them are events with no sources of their own to claim. Beat and Bar come only when a beat is heard. Collide is
-// the picture's own event, not the music's: two Things touched (Responder Bank::hear, fed from
-// ThingPool::drainEvents). It has no source and no trigger, so MomentWatch never raises it.
-enum class Moment {
-    Kick, Snare, Hat, Bass, Drop, BuildUp, ChordChange, NewSection, Note, Loudness,
-    Beat, Bar, Onset, LoudnessPeak, KeyChange, Collide,
-};
-constexpr int kSourceMoments = static_cast<int>(Moment::Loudness) + 1;
-constexpr int kMomentCount = static_cast<int>(Moment::Collide) + 1;
-
-// The moment `s` belongs to, or -1 when no moment claims it. Only the first kSourceMoments claim sources.
-int momentOfSource(ReactSource s);
-// The source a moment is heard on as a trigger: the first event in its set (the kick's hit, a drop, a new section),
-// else its first source (bass, build-up, loudness have no event). Beat, Downbeat, Onset, Surge, and KeyHue for a
-// key change (whose pulse is ReactSignals::keyChange, which MomentWatch reads in its place).
-ReactSource momentTrigger(Moment m);
-
-// The hand mask, saved beside the user's routes (GEODE_HAND_*): kAll while the user's own list (Customize › Music ›
-// Reactions) plays in place of the style's DNA, 0 while the DNA plays. The retired Moments page saved a bit per
-// moment it owned and left kUnclaimed off; such a mask does not own the matrix, so its list loads as the DNA.
-namespace hand {
-constexpr std::uint32_t kUnclaimed = 1u << 30;
-constexpr std::uint32_t kAll = 0x3FFu | kUnclaimed;
-constexpr bool owns(std::uint32_t mask) { return (mask & kUnclaimed) != 0u; }
-// Process-wide like the macro bank and the director, so every renderer (screen, export) plays the
-// same list and every director keeps off it. 0 until the shell pushes the saved mask. A mask counts only while the
-// user has a list of their own (`hasUser`), so one left over from a stale or unreadable saved list (#355) cannot
-// switch off the director's routes: global() is then 0. Otherwise it is kAll for a mask that owns, else 0.
-void setGlobal(std::uint32_t mask, bool hasUser);
-std::uint32_t global();
-}  // namespace hand
-
-// The moments as triggers, for a wave or an envelope the user set "On a moment" (viz/modulation/Lfo, viz/modulation/Adsr),
-// and for the Song events rows. A moment comes when its trigger (momentTrigger) rises through 0.5, and comes again
-// only after it fell below 0.3: the reaction matrix's Step rule, so a held level is one moment, not one a frame.
-// Silence brings none.
-class MomentWatch {
-public:
-    static constexpr float kRise = edge::kRise;
-    static constexpr float kRearm = edge::kRearm;
-    // The bit per Moment that came this frame: a trigger moment on its raw hit, a level moment on the rise through kRise.
-    std::uint32_t step(const ReactSignals& signals);
-    std::uint32_t step(const std::array<float, kMomentCount>& triggers);
-    void reset() { high_.fill(edge::State{}); }
-
-private:
-    std::uint32_t stepEdges(const std::array<edge::In, kMomentCount>& in);
-    std::array<edge::State, kMomentCount> high_{};
-};
-
 class ReactionEngine {
 public:
-    // Room for the style's DNA (its groove, its transient, its bar-count and its melody routes), the user's routes,
-    // and the routes the Event Responder compiles its parameter responses into. The DNA still
-    // deals at most StyleDna::kMaxRoutes.
+    // Room for the style's DNA (at most StyleDna::kMaxRoutes) and the routes the director deals.
     static constexpr int kRoutes = 256;
-    static constexpr int kConfigFloats = 8; // enabled, source, target, mode, amount, curve, attack, release
 
     std::array<ReactRoute, kRoutes> routes{};
 
     void reset();
     void tick(const GeodeSoundFrame& f, float dt, const sound::Emotion::State* feeling = nullptr);
-    // tick() in its two halves, for a caller that gives the external routes their levels in between: the signals
-    // first, then the routes. Call both, in this order, once a frame.
-    void stepSignals(const GeodeSoundFrame& f, float dt, const sound::Emotion::State* feeling = nullptr);
-    void tickRoutes();
-    // The level an external route reads this frame (0..1); cleared by reset().
-    void setExternal(int route, float level);
     // Adds every enabled route's output to its target's field in `p`, in place, scaled by its reactAmount and the drive.
     void apply(SceneParams& p) const;
 
@@ -344,8 +246,6 @@ private:
     ReactSignals signals_;
     std::array<float, kRoutes> acc_{};
     std::array<float, kRoutes> out_{};
-    std::array<float, kRoutes> external_{};
-    float dt_ = 0.0f;
     const edge::State& edgeOf(size_t k, const ReactRoute& r, float level);
     // Whether the route has resolved a frame since it was enabled (or since reset): the first one snaps out_ to its target.
     std::array<bool, kRoutes> primed_{};

@@ -1199,14 +1199,6 @@ void kickAndSnareSidesAnswerDifferently() {
 // holds every style to reading what its scopes reach) and never a turn (the owner took sound-driven spin out). Across the catalogue the drums move many different things, in
 // different ways, so no drum reaction is the same for every style.
 void everyStyleAnswersTheDrums() {
-    using S = ReactSource;
-    for (const S s : {S::Kick, S::Kick2, S::KickEnv}) {
-        check(momentOfSource(s) == static_cast<int>(Moment::Kick), "the kick side is the Kick row");
-    }
-    for (const S s : {S::Snare, S::Snare2, S::SnareEnv, S::Hat, S::HatEnv}) {
-        check(momentOfSource(s) == static_cast<int>(Moment::Snare) || momentOfSource(s) == static_cast<int>(Moment::Hat),
-              "the snare side is the Snare or the Hat row");
-    }
     std::set<int> kickTargets;
     std::set<int> snareTargets;
     std::set<int> modes;
@@ -2514,23 +2506,6 @@ void targetsReachTheirScopes() {
           "trail and turbulence scopes");
 }
 
-// #355: a hand mask only counts while the user has a list of their own. A stale or unreadable saved list
-// used to push HAND_ALL with the DNA playing, so the director claimed no source and played no route. A mask
-// the retired Moments page saved (moment bits, no kUnclaimed) does not own the matrix either.
-void handMaskCountsOnlyWithAUserList() {
-    check(hand::global() == 0u, "the process starts with nothing the hand's");
-    hand::setGlobal(hand::kAll, false);
-    check(hand::global() == 0u, "HAND_ALL with no user list is no mask");
-    hand::setGlobal(hand::kAll, true);
-    check(hand::global() == hand::kAll, "with a user list the mask stands");
-    hand::setGlobal(1u | (1u << 4), true);
-    check(hand::global() == 0u, "a Moments mask is no mask");
-    hand::setGlobal(hand::kUnclaimed | (1u << 20), true);
-    check(hand::global() == hand::kAll, "a route editor mask is the whole list, stray bits dropped");
-    hand::setGlobal(hand::kAll, false);
-    check(hand::global() == 0u, "and dropping the list clears it again");
-}
-
 }  // namespace
 
 // Bass, Mid and Treble gain reach every band read a style makes: level, att, shaped, presence and flux.
@@ -2644,7 +2619,6 @@ int main() {
     buildReportNamesStyleStageAndLog();
     stagedBuildFinishesInBoundedFrames();
     targetsReachTheirScopes();
-    handMaskCountsOnlyWithAUserList();
     if (failures == 0) std::printf("viz_math_test: all passed\n");
     return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

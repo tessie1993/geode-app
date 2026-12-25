@@ -10,7 +10,6 @@ namespace geode::viz {
 
 enum class LfoWave { Sine, Triangle, /* Every cycle picks a new random value and glides to it. */ RandomGlide };
 enum class ModCurve { Linear, Exponential, Logarithmic, Smooth };
-enum class ModChainField { Rate, Depth };
 
 enum class LfoTarget {
     None, Speed, Zoom, Rotation, Sway, Retired5 /* was Pulse */, DriftX, DriftY, Warp, Ripple, Morph, Twist, Tile, Retired13 /* was Pixelate */, Posterize,
@@ -54,13 +53,6 @@ static_assert(static_cast<int>(LfoTarget::Life) == modtable::kLegacyCount - 1, "
 // The last ordinal.
 inline constexpr LfoTarget kLastLfoTarget = static_cast<LfoTarget>(modtable::kCount - 1);
 
-struct ModChain {
-    int slot;
-    ModChainField field;
-};
-
-// The targets that steered a wave's speed or depth (Lfo1Rate .. Lfo3Depth); a route on one moves nothing.
-bool chainOf(LfoTarget target, ModChain& out);
 // A target whose field's mod row has kModLight, and the retired Palette blend.
 bool isLuminanceTarget(LfoTarget target);
 

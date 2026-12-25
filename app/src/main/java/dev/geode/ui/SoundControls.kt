@@ -289,7 +289,8 @@ private fun Modifier.knobKeys(
 
 /**
  * A remote's or a keyboard's keys on a fader. OK takes hold of it ([turning]): up and down then move it a twentieth,
- * and OK or Back lets go. Not held, every arrow moves the focus, so the faders can be left the way they were reached.
+ * and OK, Back or a step sideways to the next fader lets go. Not held, every arrow moves the focus, so the faders can
+ * be left the way they were reached.
  */
 private fun Modifier.faderKeys(
     enabled: Boolean,

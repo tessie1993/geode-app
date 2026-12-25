@@ -104,12 +104,16 @@ internal class EditorController(
         }
     }
 
-    /** A video rendered over an older one is listed once: the older project held the file that is gone. */
+    /**
+     * A video rendered over an older one is listed once: the older project held the file that is gone. That one gives
+     * it up last, so a write that fails here does not take the video out of My videos.
+     */
     private fun saveNew(project: StudioProject) {
         val uris = project.renders.mapTo(HashSet()) { it.uri }
-        store.list().withoutVideos(uris).forEach { if (it.renders.isEmpty()) store.delete(it.id) else store.save(it) }
+        val older = store.list().withoutVideos(uris)
         uris.forEach(onRenderListed)
-        store.save(project)
+        if (!store.save(project)) return
+        older.forEach { if (it.renders.isEmpty()) store.delete(it.id) else store.save(it) }
     }
 
     /** A new project listing [render], its edit made by native; null only when native could not make one. */

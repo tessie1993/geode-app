@@ -290,7 +290,7 @@ JNIEXPORT jstring JNICALL
 Java_dev_geode_engine_bridge_TagsNative_textCodePage(JNIEnv* env, jobject, jbyteArray text) {
     return guarded(env, jstring{}, [&]() -> jstring {
         const std::string source = textOf(env, text);
-        return env->NewStringUTF(geode_text_code_page(source.data(), static_cast<int>(source.size())));
+        return utf8String(env, geode_text_code_page(source.data(), static_cast<int>(source.size())));
     });
 }
 

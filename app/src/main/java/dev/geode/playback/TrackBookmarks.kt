@@ -36,7 +36,7 @@ internal class TrackBookmarks(
 
     private var resumedUri: String? = null
 
-    /** The length of the track last seen playing: once the player has moved on it answers for the next one only. */
+    /** The length of the track last seen playing or moved in: once the player has moved on it answers for the next one only. */
     private var known: Pair<String, Long>? = null
     private var ticker: Job? = null
 
@@ -61,9 +61,12 @@ internal class TrackBookmarks(
         if (!enabled()) return
         if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) {
             store.clear(left)
-        } else if (oldPosition.mediaItemIndex != newPosition.mediaItemIndex) {
+        } else if (oldPosition.mediaItemIndex != newPosition.mediaItemIndex || left != uriOf(newPosition.mediaItem)) {
             val (uri, durationMs) = known ?: return
             if (uri == left) keep(left, oldPosition.positionMs, durationMs)
+        } else {
+            // Moved while paused, maybe in a track that never played.
+            noteLength()
         }
     }
 

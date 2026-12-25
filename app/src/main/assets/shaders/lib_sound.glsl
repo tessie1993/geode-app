@@ -12,7 +12,7 @@
 // gathers speed and coasts. The beat, bar and phrase clocks are the engine's too, but where the tracker corrects one by a
 // leap the leap comes in over about half a second. Everything else is the engine's own value.
 //
-// uSoundTex (R32F, 128 x 4): row 0 the 64-point log spectrum 0..1, row 1 the stabilised waveform -1..1,
+// uSoundTex (R16F, 128 x 4): row 0 the 64-point log spectrum 0..1, row 1 the stabilised waveform -1..1,
 // row 2 the 16 EQ bands (relative), row 3 the medium chroma (12 pitch classes, loudest 1). sndSpectrum /
 // sndWave / sndEq read them with x in 0..1, sndChroma with a pitch class 0..11.
 

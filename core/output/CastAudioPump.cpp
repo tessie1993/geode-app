@@ -23,25 +23,37 @@ CastAudioPump::CastAudioPump(std::shared_ptr<const PcmRing> music, int rateHz, i
     if (cursor_) taken_.assign(samples(cursor_->maxFrames()), 0);
 }
 
+CastAudioPump::~CastAudioPump() {
+    if (cursor_) sound::player::setCastHeard(Cursor::kNewest);
+}
+
 int64_t CastAudioPump::gain() {
     if (!cursor_) return 0;
-    const Cursor::Take take = cursor_->take();
-    if (take.frames <= 0 || cursor_->channels() != channels_ || take.sampleRateHz < audio::output::OutputFifo::kMinRateHz ||
-        take.sampleRateHz > audio::output::OutputFifo::kMaxRateHz) {
-        return 0;  // a rate no output runs at would size the resampler's block from nonsense
+    int64_t gained = 0;
+    for (bool more = true; more && gained <= counts_.capacity();) {
+        // One write of a 176.4 or 192 kHz file is longer than a take, which would keep only its newest. A backlog past
+        // what the hold keeps is a stall: there the newest is what is wanted.
+        const int64_t behind = music_->headFrames() - cursor_->position();
+        more = resampler_ && behind > cursor_->maxFrames() && behind <= resampler_->inRateHz() / 2;
+        const Cursor::Take take = cursor_->take(more ? cursor_->position() + cursor_->maxFrames() : Cursor::kNewest);
+        if (take.frames <= 0 || cursor_->channels() != channels_ || take.sampleRateHz < audio::output::OutputFifo::kMinRateHz ||
+            take.sampleRateHz > audio::output::OutputFifo::kMaxRateHz) {
+            break;  // a rate no output runs at would size the resampler's block from nonsense
+        }
+        const size_t n = samples(take.frames);
+        const float* in = cursor_->interleaved();
+        for (size_t i = 0; i < n; ++i) taken_[i] = audio::roundToS16(in[i]);
+        if (!resampler_ || resampler_->inRateHz() != take.sampleRateHz) {
+            resampler_ = std::make_unique<audio::PcmResampler>(take.sampleRateHz, counts_.rateHz, channels_);
+            const size_t most = static_cast<size_t>(cursor_->maxFrames());
+            resampler_->reserve(most);
+            const size_t room = samples(counts_.capacity() + static_cast<int64_t>(resampler_->maxOutFrames(most)));
+            if (resampled_.size() < room) resampled_.resize(room);
+        }
+        gained += static_cast<int64_t>(
+            resampler_->process(taken_.data(), static_cast<size_t>(take.frames), resampled_.data() + samples(gained)));
     }
-    const size_t n = samples(take.frames);
-    const float* in = cursor_->interleaved();
-    for (size_t i = 0; i < n; ++i) taken_[i] = audio::roundToS16(in[i]);
-    if (!resampler_ || resampler_->inRateHz() != take.sampleRateHz) {
-        resampler_ = std::make_unique<audio::PcmResampler>(take.sampleRateHz, counts_.rateHz, channels_);
-        const size_t most = static_cast<size_t>(cursor_->maxFrames());
-        resampler_->reserve(most);
-        const size_t room = samples(static_cast<int64_t>(resampler_->maxOutFrames(most)));
-        if (resampled_.size() < room) resampled_.resize(room);
-    }
-    const size_t out = resampler_->process(taken_.data(), static_cast<size_t>(take.frames), resampled_.data());
-    return static_cast<int64_t>(out);
+    return gained;
 }
 
 int CastAudioPump::pump(bool fromMusic, int64_t untilUs) {
@@ -60,6 +72,9 @@ int CastAudioPump::pump(bool fromMusic, int64_t untilUs) {
     if (s.keep > 0) {
         const int16_t* from = resampled_.data() + samples(s.skip);
         std::copy(from, from + samples(s.keep), hold + samples(heldBefore - s.evict));
+    }
+    if (cursor_ && resampler_) {
+        sound::player::setCastHeard(cursor_->position() - counts_.held * resampler_->inRateHz() / counts_.rateHz);
     }
     const int64_t need = s.take + s.pad;
     if (need <= 0) return 0;

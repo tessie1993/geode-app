@@ -35,12 +35,13 @@ static_assert(kPlayerRingFrames == 1 << 19, "the player's ring changed size: 4 M
 /**
  * The exclusive end (a ring head position) of what a live renderer may hear at monotonic [nowNs].
  * kNewest with no [clock] (a ring no sink plays: the output-mix capture), while the mic or
- * another app's audio writes the ring instead of the player ([playerIsSource] false), and under
- * [bypass] (Cast: the TV plays the ring as written). Else the clock's speaker sample, which is
- * PlayoutClock::kUnknown (negative: hear nothing yet) until the sink has taken a buffer.
+ * another app's audio writes the ring instead of the player ([playerIsSource] false). Under [bypass] (Cast: the
+ * TV is the speaker) what the TV has been given ([castHeard], player::castHeard). Else the clock's speaker sample,
+ * which is PlayoutClock::kUnknown (negative: hear nothing yet) until the sink has taken a buffer.
  */
-inline int64_t listenLimit(const PlayoutClock* clock, bool playerIsSource, bool bypass, int64_t nowNs) {
-    if (!clock || !playerIsSource || bypass) return kNewest;
+inline int64_t listenLimit(const PlayoutClock* clock, bool playerIsSource, bool bypass, int64_t castHeard, int64_t nowNs) {
+    if (!clock || !playerIsSource) return kNewest;
+    if (bypass) return castHeard;
     return clock->speakerFrame(nowNs);
 }
 

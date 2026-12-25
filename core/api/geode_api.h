@@ -1880,11 +1880,11 @@ GEODE_API int            geode_playout_max_offset_ms(void);
 /* The newest ring sample heard at now_ns, offset applied: never past the newest sample written. -1 when
  * nothing was handled since create or flush (and for NULL); the first handled sample until a position. */
 GEODE_API int64_t        geode_playout_speaker_frame(const geode_playout*, int64_t now_ns);
-/* Cast: 1 while the TV plays the ring as written, so every reader takes the newest sample again. */
+/* Cast: 1 while the TV is the speaker, so every reader follows what the TV has been given. */
 GEODE_API void           geode_playout_set_bypass(geode_playout*, int on);
 /* How far a live reader of the player's ring may read at now_ns (sound/interp/SpeakerSync): speaker_frame,
- * or INT64_MAX (the newest) for NULL, under bypass and while the mic or a capture is the ring's source
- * (geode_sound_set_player_source). What geode_viz_feed_ring passes its cursor. */
+ * the frame the cast's sound has reached under bypass, or INT64_MAX (the newest) for NULL, before a cast has sent any
+ * and while the mic or a capture is the ring's source (geode_sound_set_player_source). What geode_viz_feed_ring passes its cursor. */
 GEODE_API int64_t        geode_playout_listen_limit(const geode_playout*, int64_t now_ns);
 /* Wall ms from now_ns until the newest sample the sink took is heard (its buffer, the HAL, the link), at
  * most 2000; 0 with no map. A gain ramp that ended on the samples is heard after this long. */
@@ -2043,7 +2043,7 @@ GEODE_API int64_t           geode_aiff_seek_offset(int64_t time_us, int bytes_pe
 /* The extractor's reads over the samples (data_start, data_bytes long): the bytes to pass over at `position`
  * to reach them, the most to read there (at most GEODE_AIFF_MAX_SAMPLE_BYTES; 0 once they are done), the whole
  * frames among `pending` bytes held, and the start time of those bytes, which end at `position`. */
-#define GEODE_AIFF_MAX_SAMPLE_BYTES 32768
+#define GEODE_AIFF_MAX_SAMPLE_BYTES 8192
 GEODE_API int64_t           geode_aiff_gap_bytes(int64_t position, int64_t data_start);
 GEODE_API int               geode_aiff_read_bytes(int64_t position, int64_t data_start, int64_t data_bytes);
 GEODE_API int               geode_aiff_whole_bytes(int pending, int bytes_per_frame);

@@ -26,6 +26,7 @@ public:
     ~FluidScene() override { release(); }
 
     void init() override;
+    bool buildFailed() const override { return !sim_.available(); }
     void resize(int width, int height) override;
     void simulate() override;
     void draw(float timeSeconds) override;

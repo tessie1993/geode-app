@@ -135,7 +135,7 @@ struct Reader {
     explicit Reader(const PcmRing& ring) : cursor(ring) {}
 
     void frame(const Sink& sink, bool playerIsSource = true, bool bypass = false) {
-        const int64_t limit = listenLimit(&sink.clock, playerIsSource, bypass, sink.nowNs);
+        const int64_t limit = listenLimit(&sink.clock, playerIsSource, bypass, kNewest, sink.nowNs);
         for (int run = 0; run < 4; ++run) {
             const Cursor::Take take = cursor.take(limit);
             if (take.restarted) {
@@ -326,12 +326,12 @@ void aLimitNeverRewindsOrPassesTheHead() {
 void onlyThePlayersSinkDelays() {
     Sink sink(48'000, 500, 0);
     sink.play();
-    check(listenLimit(&sink.clock, true, false, sink.nowNs) == sink.base, "source: the player waits for its sink");
-    check(listenLimit(&sink.clock, false, false, sink.nowNs) == kNewest, "source: the mic and capture have no sink");
-    check(listenLimit(&sink.clock, true, true, sink.nowNs) == kNewest, "source: Cast plays the ring as written");
-    check(listenLimit(nullptr, true, false, sink.nowNs) == kNewest, "source: a ring with no clock reads the newest");
+    check(listenLimit(&sink.clock, true, false, kNewest, sink.nowNs) == sink.base, "source: the player waits for its sink");
+    check(listenLimit(&sink.clock, false, false, 7, sink.nowNs) == kNewest, "source: the mic and capture have no sink");
+    check(listenLimit(&sink.clock, true, true, 7, sink.nowNs) == 7, "source: under Cast the TV is the speaker");
+    check(listenLimit(nullptr, true, false, 7, sink.nowNs) == kNewest, "source: a ring with no clock reads the newest");
     PlayoutClock idle;
-    check(listenLimit(&idle, true, false, 0) == PlayoutClock::kUnknown, "source: a sink that took nothing is silent");
+    check(listenLimit(&idle, true, false, 7, 0) == PlayoutClock::kUnknown, "source: a sink that took nothing is silent");
     Reader mic(sink.ring);
     mic.frame(sink, false);
     check(mic.read == kPlayerRingRunway, "source: so the mic's reader takes the newest at once");
@@ -359,7 +359,7 @@ void aCaptureIsHeardWhileThePlayerIsPaused() {
             sink.ring.writeFloat(block.data(), 1024, 2, 48'000);
         }
         sink.advanceTo(sink.nowNs + 16'666'667);
-        check(listenLimit(&sink.clock, true, false, sink.nowNs) < first, "capture: the paused sink names no captured frame");
+        check(listenLimit(&sink.clock, true, false, kNewest, sink.nowNs) < first, "capture: the paused sink names no captured frame");
         reader.frame(sink, false);
     }
     check(reader.firstRead == first, "capture: the reader starts at the capture's first frame");

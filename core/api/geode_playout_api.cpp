@@ -63,7 +63,8 @@ void geode_playout_set_bypass(geode_playout* p, int on) {
 
 int64_t geode_playout_listen_limit(const geode_playout* p, int64_t now_ns) {
     return geode::sound::interp::listenLimit(p ? &p->clock : nullptr, geode::sound::player::playerIsSource(),
-                                             p && p->bypass.load(std::memory_order_relaxed), now_ns);
+                                             p && p->bypass.load(std::memory_order_relaxed),
+                                             geode::sound::player::castHeard(), now_ns);
 }
 
 int geode_playout_lag_ms(const geode_playout* p, int64_t now_ns) {

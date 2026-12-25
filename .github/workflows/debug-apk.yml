@@ -1,0 +1,68 @@
+name: Debug APK
+
+# On request only (Actions > Debug APK > Run workflow, on any branch): builds the debuggable debug APK
+# of that branch and keeps it for 14 days, downloadable from the run's Summary page as a plain .apk.
+# No gate, test or linter runs here, so a branch that build-lint.yml would stop still gives an APK to
+# try. Signed with the committed debug key (app/debug.keystore); its application id ends in .debug, so
+# it installs beside the store app. It is never published as a release (#1573).
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer request for the same branch replaces the older one.
+concurrency:
+  group: debug-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  debug-apk:
+    name: Debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # third_party/* are submodules; the root CMakeLists.txt builds them.
+          submodules: recursive
+          persist-credentials: false
+
+      # Reads the shared Gradle cache and ccache, and saves neither.
+      - name: Set up the Android build
+        uses: ./.github/actions/android-build-setup
+        with:
+          gradle-cache-read-only: true
+          ccache: true
+
+      - name: Assemble debug APK
+        run: ./gradlew :app:assembleDebug --stacktrace --no-daemon
+
+      - name: Name the APK after the branch and the run
+        id: apk
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          safe=$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9._-' '-')
+          out="dist/BeatRealms3D-debug-$safe-$GITHUB_RUN_NUMBER.apk"
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk "$out"
+          sha256sum "$out"
+          echo "path=$out" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Debug APK"
+            echo "- Branch: \`$BRANCH\`, commit: \`$GITHUB_SHA\`"
+            echo "- Debuggable, signed with the committed debug key. Installs beside the store app."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Not zipped, so a phone can download it and install it directly.
+      - name: Upload the debug APK unzipped
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ steps.apk.outputs.path }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 14

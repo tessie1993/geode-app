@@ -58,7 +58,7 @@ out vec4 fragColor;
 //   4 Temple      a few open arches .. a dense, grown-over shrine
 //   5 Nave        a low crypt .. a vast hall, the crystal far off
 //
-// Speed is the clock. Complexity (uMorph) turns the folds to another member of the family. Chaos (uWarp, uTurbulence,
+// Speed is the clock. Morph turns the folds to another member of the family. Chaos (uWarp, uTurbulence,
 // uTwist) wrings the nave. Energy scales the reactions. Fractal deepens the lace, Spawn grows gems that circle the
 // crystal, Front layer brings it nearer, Back layer opens the far end, Life hangs new gems of ice in the air.
 
@@ -123,7 +123,7 @@ void tintSetup() {
     }
 }
 
-/** Northern lights in a loop: green, cyan, violet, rose, gold; leaning on the user's palette, paler with Aurora down. */
+/** Northern lights in a loop: green, cyan, violet, rose, gold; leaning on the look's palette, paler with Aurora down. */
 vec3 tint(float h) {
     float x = fract(h) * 5.0;
     int i = int(x);

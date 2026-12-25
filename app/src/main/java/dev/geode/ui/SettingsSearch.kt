@@ -136,7 +136,6 @@ internal val SettingNames: Map<SettingsRowKey, List<SettingName>> =
                 SettingName(R.string.look_tab_labels),
                 SettingName(R.string.look_show_time_left, R.string.look_show_time_left_hint),
                 SettingName(R.string.look_screen_rotation, R.string.look_screen_rotation_hint),
-                SettingName(R.string.look_knob_size),
                 SettingName(R.string.look_boot_animation),
             ),
         SettingsRowKey.PERFORMANCE_MODE to

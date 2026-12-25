@@ -23,7 +23,6 @@ echo "style families              $families ($family_styles styles: $family_size
 echo "free styles                 $free (FreeTier.freeStyleIds, plus one a share earns)"
 echo "Pro-only styles             $((styles - free))"
 echo "bundled looks (presets)     $((loose * generic + variants)) ($generic generic x $loose loose shader styles + $variants hand-tuned)"
-echo "Customize categories        $(grep -oE 'kCategoryCount = [0-9]+' core/viz/panel/CustomizeMap.hpp | grep -oE '[0-9]+$')"
 echo "export resolutions          $(awk '/^enum class ExportQuality/,/^}/' app/src/main/java/dev/geode/export/VideoExporter.kt | grep -oE '^\s+[A-Z0-9]+\(' | tr -d ' (' | paste -sd' ')"
 echo "export codecs               $(awk '/^enum class ExportCodec/,/;/' app/src/main/java/dev/geode/export/VideoExporter.kt | grep -oE '^\s+[A-Z0-9]+\(' | tr -d ' (' | paste -sd' ')"
 echo "export frame rates          ($(grep -oE 'kOptions\[[0-9]\] == [0-9]+' core/shell/ExportFps.cpp | grep -oE '[0-9]+$' | paste -sd, | sed 's/,/, /g'))"

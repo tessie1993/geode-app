@@ -16,7 +16,7 @@ Owns:
 
 - Compose layout and sheet geometry.
 - Insets, safe areas, blur rectangles, corner radius.
-- User look, palette stack, quality, post-FX choices.
+- User look, quality, post-FX choices.
 - Display/window size and orientation policy.
 
 Output:

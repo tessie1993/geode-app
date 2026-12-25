@@ -1,8 +1,7 @@
-// Host checks for the look files (core/viz/looks/LookFiles: file names, saved palettes, presets, the template library) and
+// Host checks for the look files (core/viz/looks/LookFiles: file names, presets, the template library) and
 // the look's own palette in its params (core/viz/params/ParamsPalette). Each section is what a Kotlin store or helper decided
-// before it moved here (PresetStore, PaletteStore, TemplateRepository, the SceneParams palette helpers).
+// before it moved here (PresetStore, TemplateRepository, the SceneParams palette helpers).
 // Built and run by CI (.github/workflows/native-host-tests.yml).
-#include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <initializer_list>
@@ -51,28 +50,16 @@ void paletteParams() {
     p.paletteStop1 = 0xFF0000;
     check(!pp::usesCustomPalette(p), "a stop after an unset first does not count");
 
-    const int six[] = {0x111111, 0x222222, 0x333333, 0x444444, 0x555555, 0x666666, 0x777777, 0x888888, 0x999999};
-    SceneParams base = plain;
-    base.palette = 4;
-    base.paletteBaseOverride = 0.5f;
-    const SceneParams stops = pp::withStops(base, six, 9);
+    // Eight stops, read in order from the first up to the first one unset.
+    p = plain;
+    const char* const stops[] = {"paletteStop0", "paletteStop1", "paletteStop2", "paletteStop3",
+                                 "paletteStop4", "paletteStop5", "paletteStop6", "paletteStop7"};
+    for (int i = 0; i < 8; ++i) p.set(stops[i], static_cast<float>(0x111111 * (i + 1)));
     int out[8] = {};
-    check(pp::stopsOf(stops, out) == 8, "a look takes eight stops");
-    check(out[0] == 0x111111 && out[7] == 0x888888, "in order from the first");
-    check(stops.paletteBaseOverride == SceneParams::kUnsetOverride, "your colours clear the hue override");
-    check(stops.palette == 4, "the built-in index is left alone");
-    const SceneParams two = pp::withStops(stops, six, 2);
-    check(pp::stopsOf(two, nullptr) == 2 && two.paletteStop2 == SceneParams::kNoStop, "fewer stops unset the rest");
-
-    const SceneParams gradient = pp::withGradient(stops, 1.5f, -0.25f);
-    check(gradient.paletteBaseOverride == 1.0f && gradient.paletteRangeOverride == 0.0f, "the gradient is held to 0..1");
-    check(pp::stopsOf(gradient, nullptr) == 0, "a gradient drops your colours");
-    const SceneParams nan = pp::withGradient(plain, std::numeric_limits<float>::quiet_NaN(), 0.3f);
-    check(nan.paletteBaseOverride == 0.0f && std::fabs(nan.paletteRangeOverride - 0.3f) < 1e-6f, "NaN reads as 0");
-
-    const SceneParams cleared = pp::withoutCustomPalette(gradient);
-    check(!pp::usesCustomPalette(cleared), "clearing gives the built-in palette back");
-    check(cleared.paletteRangeOverride == SceneParams::kUnsetOverride, "both overrides unset");
+    check(pp::stopsOf(p, out) == 8 && out[0] == 0x111111 && out[7] == 0x888888, "a look takes eight stops, in order from the first");
+    p.paletteStop2 = SceneParams::kNoStop;
+    check(pp::stopsOf(p, nullptr) == 2, "a stop after an unset one does not count");
+    check(pp::stopsOf(plain, nullptr) == 0, "the defaults have none");
 }
 
 // A name as a file stem (PresetStore.safeFileName before): kept when every code point is safe and it is not blank,
@@ -93,73 +80,6 @@ void fileNames() {
     const std::vector<int> caseless = files::order({"beta", "Alpha", "alpha", "Gamma"}, true);
     check(caseless == std::vector<int>({1, 2, 0, 3}), "caseless order keeps ties in place");
     check(files::order({"beta", "Alpha", "alpha"}, false) == std::vector<int>({1, 2, 0}), "by code point, capitals first");
-}
-
-// Saved palettes (PaletteStore before): the file text org.json wrote, its defaults and clamps, the id rule and
-// what a look keeps when its palette is deleted.
-void savedPalettes() {
-    check(files::paletteIdFor("Dusk") == "Dusk", "a safe name is its id");
-    check(files::paletteIdFor(" Dusk ") == "Dusk", "the id is trimmed");
-    check(files::paletteIdFor("a/b") == "a_b-c14cddc0", "an unsafe name is hashed");
-
-    files::SavedPalette dusk;
-    dusk.id = "Dusk";
-    dusk.name = "Dusk";
-    dusk.baseHue = 0.2f;
-    dusk.hueSpan = 0.4f;
-    const std::string text = files::writePalette(dusk);
-    check(text == "{\n  \"id\": \"Dusk\",\n  \"name\": \"Dusk\",\n  \"baseHue\": 0.20000000298023224,\n"
-                  "  \"hueSpan\": 0.4000000059604645,\n  \"stops\": []\n}",
-          "the file is org.json's toString(2): " + text);
-    files::SavedPalette two = dusk;
-    two.stops = {0xFF8800, 0x000000};
-    check(files::writePalette(two).find("\"stops\": [\n    16746496,\n    0\n  ]\n}") != std::string::npos, "stops one per line");
-
-    const auto back = files::readPalette(files::writePalette(two));
-    check(back && back->id == "Dusk" && back->name == "Dusk" && back->baseHue == 0.2f && back->stops == two.stops, "it reads back");
-
-    const auto old = files::readPalette(R"({"name":"Sea","baseHue":1.7,"stops":[16777216,-1,"255",255,1,2,3,4,5,6,7,8]})");
-    check(old && old->id == "Sea", "a file without an id takes its name's");
-    check(old && old->baseHue == 1.0f && old->hueSpan == 1.0f, "hues held to 0..1, span 1 when missing");
-    check(old && old->stops == std::vector<int>({255, 255, 1, 2, 3, 4, 5, 6}), "only real colours, eight at most");
-    check(!files::readPalette(R"({"id":"x"})"), "no name, no palette");
-    check(!files::readPalette("not json"), "not JSON, no palette");
-    const auto nan = files::readPalette(R"({"name":"n","baseHue":"NaN","hueSpan":"oops"})");
-    check(nan && nan->baseHue == 0.0f && nan->hueSpan == 1.0f, "NaN and unreadable hues take their defaults");
-    const auto number = files::readPalette(R"({"name":5,"id":"  "})");
-    check(number && number->name == "5" && number->id == "5", "any value reads as its text; a blank id is the name's");
-
-    files::SavedPalette messy;
-    messy.id = "";
-    messy.name = "   ";
-    messy.baseHue = -2.0f;
-    messy.hueSpan = std::numeric_limits<float>::quiet_NaN();
-    messy.stops = {0x1000000, 7};
-    const files::SavedPalette clean = files::sanitized(messy);
-    check(clean.name == "Palette" && clean.id == "-0aad7da7", "a blank name is Palette; the id is the name's");
-    check(clean.baseHue == 0.0f && clean.hueSpan == 0.0f && clean.stops == std::vector<int>({7}), "sanitized hues and colours");
-
-    const auto migrated = files::migratedPalette(R"({"id":"old id","name":"New/Name"})");
-    check(migrated && migrated->find("\"id\": \"New_Name-") != std::string::npos, "migration renames to the name's id");
-
-    SceneParams look{};
-    look.paletteBaseOverride = 0.9f;
-    const SceneParams coloured = files::applyPalette(look, two);
-    check(coloured.paletteStop0 == 0xFF8800 && coloured.paletteStop1 == 0 && coloured.paletteStop2 == SceneParams::kNoStop,
-          "a palette with colours applies them");
-    check(coloured.paletteBaseOverride == SceneParams::kUnsetOverride, "and clears the gradient");
-    SceneParams stopped{};
-    stopped.paletteStop0 = 0x123456;
-    const SceneParams graded = files::applyPalette(stopped, dusk);
-    check(graded.paletteStop0 == SceneParams::kNoStop && graded.paletteBaseOverride == 0.2f, "one without applies its gradient");
-
-    check(files::keptPaletteId("Dusk", "Dusk").empty(), "a look forgets the palette deleted");
-    check(files::keptPaletteId("Dusk", "Dawn") == "Dusk", "and keeps another");
-    check(files::keptPaletteId("", "").empty(), "nothing deleted, nothing named");
-
-    check(files::framePaletteId("Dusk", stopped) == "Dusk", "a frame that draws its own palette keeps the id");
-    check(files::framePaletteId("Dusk", SceneParams{}).empty(), "a frame on the built-in palette drops it");
-    check(files::framePaletteId("", stopped).empty(), "no id, none kept");
 }
 
 std::string fixture(const std::string& folder, const char* name) {
@@ -187,7 +107,7 @@ void presets(const std::string& folder) {
     check(files::finiteOr(1e39, 0.5f) == 0.5f && files::finiteOr(-1e39, 0.5f) == 0.5f, "a float overflow falls back");
     check(files::finiteOr(2.25, 0.5f) == 2.25f, "a finite number stays");
     check(files::finiteIn(nan, files::kAttackMin, files::kAttackMax) == files::kAttackMin, "NaN is the range's low end");
-    check(files::finiteIn(40.0, files::kDecayMin, files::kDecayMax) == files::kDecayMax, "held to the slider's range");
+    check(files::finiteIn(40.0, files::kDecayMin, files::kDecayMax) == files::kDecayMax, "held to its range");
     check(files::finiteIn(0.3, files::kAttackMin, files::kAttackMax) == 0.3f, "inside the range it stays");
 
     const auto golden = files::readPreset(fixture(folder, "current.json"));
@@ -195,8 +115,6 @@ void presets(const std::string& folder) {
     if (golden) {
         check(golden->name == "Golden" && golden->sceneId == "silk_web", "its name and style");
         check(golden->attack == 0.25f && golden->decay == 0.5f, "its envelope");
-        check(golden->customShader == std::optional<std::string>("void main() {}"), "its shader");
-        check(golden->customPaletteId == "palette-a", "its saved palette");
         check(golden->params.speed == 2.03125f && golden->params.paletteStop0 == 0xFF8800, "its params");
         check(golden->params.edgeGlow == 0.25f && golden->params.edgeHue == 0.625f && golden->params.halftone == 0.75f &&
                   golden->params.halftoneSize == 0.125f,
@@ -204,19 +122,15 @@ void presets(const std::string& folder) {
         const std::string written = files::writePreset(*golden);
         const auto again = files::readPreset(written);
         check(again && again->name == golden->name && again->sceneId == golden->sceneId && again->attack == golden->attack &&
-                  again->decay == golden->decay && again->customShader == golden->customShader &&
-                  again->customPaletteId == golden->customPaletteId &&
-                  wire(again->params) == wire(golden->params),
+                  again->decay == golden->decay && wire(again->params) == wire(golden->params),
               "it round-trips");
         check(written.rfind("{\n  \"name\": \"Golden\",\n  \"sceneId\": \"silk_web\",\n  \"attack\": 0.25,\n  \"decay\": 0.5,\n  \"speed\": 2.03125,", 0) == 0,
               "the envelope first, then the params object's keys, as org.json's toString(2)");
-        check(written.find("\"customPaletteId\": \"palette-a\",\n  \"customPalette2Id\": \"\",\n  \"customShader\": \"void main() {}\"\n}") != std::string::npos,
-              "the palette ids, then the shader last");
     }
 
     const auto legacy = files::readPreset(fixture(folder, "legacy.json"));
     check(legacy && legacy->name == "Old Kyanite" && legacy->params.speed == 1.5f, "an old preset reads its params");
-    check(legacy && legacy->sceneId == "tunnel" && !legacy->customShader, "and has no shader");
+    check(legacy && legacy->sceneId == "tunnel", "and its style");
     check(legacy && legacy->params.pixelate == 0.0f && files::writePreset(*legacy).find("pixelate") == std::string::npos,
           "its retired Pixelate is dropped");
     check(legacy && legacy->params.edgeGlow == 0.0f && legacy->params.halftone == 0.0f && legacy->params.halftoneSize == 0.5f,
@@ -235,17 +149,19 @@ void presets(const std::string& folder) {
     if (overflow) {
         const auto again = files::readPreset(files::writePreset(*overflow));
         check(again && again->attack == overflow->attack, "and it saves again");
-        check(files::writePreset(*overflow).find("\"customPalette2Id\": \"\"\n}") != std::string::npos, "no shader key");
     }
 
-    const char* bare = R"({"name":"m","sceneId":"silk_web","attack":0.1,"decay":0.2})";
-    check(files::readPreset(bare) && !files::readPreset(bare)->modulation, "a preset saved without modulation carries none");
-    check(files::writePreset(*files::readPreset(bare)).find("modulation") == std::string::npos, "and writes none");
-    for (const char* matrix : {"", "modmatrix/1\nlfo|0|1"}) {
-        auto modulated = *files::readPreset(bare);
-        modulated.modulation = matrix;
-        const auto back = files::readPreset(files::writePreset(modulated));
-        check(back && back->modulation == std::string(matrix), "the modulation text travels whole, an empty one too");
+    // What an older build saved beside the look and this one has no use for: the preset reads as one without them, and
+    // a save leaves them out.
+    const auto bare = files::readPreset(R"({"name":"m","sceneId":"silk_web","attack":0.1,"decay":0.2,"speed":1.5,"paletteBaseOverride":0.25})");
+    const auto old = files::readPreset(R"({"name":"m","sceneId":"silk_web","attack":0.1,"decay":0.2,"speed":1.5,"paletteBaseOverride":0.25,)"
+                                       R"("paletteAmount1":0.9,"layerMix":0.4,"customPaletteId":"palette-a","customPalette2Id":"b",)"
+                                       R"("customShader":"void main() {}","modulation":"modmatrix/1\nlfo|0|1"})");
+    check(bare && old && wire(old->params) == wire(bare->params) && old->params.speed == 1.5f && old->params.paletteBaseOverride == 0.25f,
+          "an old preset's shader, modulation, saved palettes and layers are left out, its own colours stay");
+    check(bare && old && files::writePreset(*old) == files::writePreset(*bare), "and it is written without them");
+    for (const char* gone : {"customShader", "customPaletteId", "customPalette2Id", "modulation", "paletteAmount", "layerMix"}) {
+        check(old && files::writePreset(*old).find(gone) == std::string::npos, std::string(gone) + " is never written back");
     }
     check(!files::readPreset(R"({"sceneId":"silk_web","attack":0.1,"decay":0.2})"), "no name, no preset");
     check(!files::readPreset(R"({"name":"x","sceneId":"silk_web","attack":0.1})"), "no decay, no preset");
@@ -286,14 +202,12 @@ void templates() {
         const json::Value* look = doc->get("look");
         const json::Value* params = look ? look->get("params") : nullptr;
         SceneParams read;
-        std::string a, b;
-        check(params && viz::readParamsJson(json::orgJsonText(*params).value_or(""), read, a, b), id + "'s params read");
+        check(params && viz::readParamsJson(json::orgJsonText(*params).value_or(""), read), id + "'s params read");
     }
     const auto reel = json::parse(std::string(files::starter(0)));
     const json::Value* reelParams = reel && reel->get("look") ? reel->get("look")->get("params") : nullptr;
     SceneParams neon;
-    std::string a, b;
-    check(reelParams && viz::readParamsJson(json::orgJsonText(*reelParams).value_or(""), neon, a, b) && neon.speed == 1.3f &&
+    check(reelParams && viz::readParamsJson(json::orgJsonText(*reelParams).value_or(""), neon) && neon.speed == 1.3f &&
               neon.palette == 1 && neon.bassGain == 1.4f,
           "Reel Neon's look as it always was");
     check(!files::isStarter("geode.starter.") && !files::isStarter("my-template"), "other ids are not starters");
@@ -396,7 +310,6 @@ void shareLinks() {
 int main(int argc, char** argv) {
     paletteParams();
     fileNames();
-    savedPalettes();
     presets(argc > 1 ? argv[1] : "app/src/test/resources/presets");
     templates();
     presetNames();

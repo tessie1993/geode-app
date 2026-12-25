@@ -41,7 +41,7 @@ out vec4 fragColor;
 //   BUILD    Cup flowers  how large the flowers in the cups grow
 //   SPACE    Opening      from a tall shut bud to a flower bent back over itself
 //
-// Speed runs the clocks. Complexity (Morph) frills the petals, Warp and Turbulence stir the veil and ruffle the edges,
+// Speed runs the clocks. Morph frills the petals, Warp and Turbulence stir the veil and ruffle the edges,
 // Intensity the light. Spawn grows a second flower, Fractal draws the filigree finer, Front layer the cup flowers, Back
 // layer the veil.
 //

@@ -104,7 +104,7 @@ internal fun RecordSection() {
 private fun proMarked(
     label: String,
     locked: Boolean,
-): String = if (locked) stringResource(R.string.customize_a11y_part_of_pro, label) else label
+): String = if (locked) stringResource(R.string.a11y_part_of_pro, label) else label
 
 /**
  * The file size the chosen resolution and length mean: the most a recording can weigh at a maximum

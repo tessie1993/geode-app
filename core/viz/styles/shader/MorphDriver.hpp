@@ -59,7 +59,7 @@ struct DriverInput {
     float presence = 0.0f;   // is there music at all
     bool section = false;    // the sectionChange trigger this frame
     bool drop = false;       // the drop trigger this frame
-    // The user's controls.
+    // The look's params.
     float morph = 0.0f;      // how far targets mutate
     float warp = 0.0f;       // twist
     float turbulence = 0.0f; // IFS strength, 0..1.5
@@ -67,7 +67,7 @@ struct DriverInput {
     float intensity = 1.0f;  // emission
     std::array<float, 6> knobs{0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f};
 
-    // The music fields from a sound frame; the controls are left for the caller. Audio drive scales the
+    // The music fields from a sound frame; the params are left for the caller. Audio drive scales the
     // levels the world hears (energy, bass, kick), as lib_sound's helpers do for every other style.
     static DriverInput fromSound(const GeodeSoundFrame& f, float audioDrive = 1.0f);
 };

@@ -105,8 +105,7 @@ void defaults() {
     check(t.name == "Untitled template", "a missing name");
     check(t.look.sceneId == viz::catalogue::allIds().front(), "the default style");
     check(t.look.attack == 0.6f && t.look.decay == 0.12f, "the default envelope");
-    check(t.look.params.speed == SceneParams{}.speed && t.look.customPaletteId.empty(), "default params");
-    check(!t.look.customShader, "no shader");
+    check(t.look.params.speed == SceneParams{}.speed, "default params");
     check(t.layout.artworkScale == 0.62f && t.layout.safeArea == 0.06f, "layout numbers");
     check(t.layout.accent == -1 && t.layout.backdrop == static_cast<int>(0xFF000000u), "white accent on black");
     check(t.slots.size() == 2 && t.slots[0].offsetY == -0.06f && t.slots[0].sizeSp == 34.0f && t.slots[1].sizeSp == 22.0f,
@@ -196,8 +195,7 @@ void writtenText() {
     check(root.has_value(), "the text is JSON");
     if (root) {
         const json::Value* params = section(*section(*root, "look"), "params");
-        check(hasKey(params, "speed") && hasKey(params, "customPaletteId") && hasKey(params, "customPalette2Id"),
-              "the params object is the native schema's");
+        check(hasKey(params, "speed"), "the params object is the native schema's");
     }
 }
 
@@ -213,8 +211,6 @@ void roundTrip() {
     t.look.decay = 0.9f;
     t.look.params.speed = 1.7f;
     t.look.params.trails = false;
-    t.look.customPaletteId = "dusk";
-    t.look.customShader = "void main(){}";
     t.layout.ratio = "R1_1";
     t.layout.accent = static_cast<int>(0x80FF0000u);
     t.slots = {files::TemplateSlot{}};
@@ -231,8 +227,6 @@ void roundTrip() {
     check(back.createdAtMs == 42, "created at");
     check(back.look.sceneId == "fluid" && back.look.attack == 0.3f && back.look.decay == 0.9f, "the look's envelope");
     check(back.look.params.speed == 1.7f && !back.look.params.trails, "the look's params");
-    check(back.look.customPaletteId == "dusk", "the saved palette id");
-    check(back.look.customShader == t.look.customShader, "the shader");
     check(back.layout.ratio == "R1_1" && back.layout.accent == static_cast<int>(0x80FF0000u), "layout");
     check(text.find("\"accent\": \"#80FF0000\"") != std::string::npos, "colours as #AARRGGBB");
     check(back.slots.size() == 1 && back.slots[0].pattern == "{title}" && back.slots[0].color == 0x0000FF00, "the slot");
@@ -292,6 +286,20 @@ void carriesTheFuture() {
     check(none.formatVersion == 1, "a missing version is this build's");
 }
 
+// What an older build saved for what is gone: not read, and not carried as a newer build's either.
+void dropsTheRetired() {
+    const files::VideoTemplate t = parsed(R"({"format":"geode.template","name":"Old",
+         "look":{"sceneId":"fluid","customShader":"void main(){}","modulation":{"lfos":[]},"lookExtra":3,
+                 "params":{"speed":2,"customPaletteId":"dusk","customPalette2Id":"","paletteAmount0":0.4,"paramFromTheFuture":0.25}}})",
+                                          "an old template");
+    check(t.look.params.speed == 2.0f, "its live params read");
+    check(t.look.foreign.size() == 1 && carries(t.look.foreign, "lookExtra"), "only an unknown look key is carried");
+    check(t.look.paramsForeign.size() == 1 && carries(t.look.paramsForeign, "paramFromTheFuture"), "and only an unknown param");
+    const std::string text = files::writeTemplate(t);
+    for (const char* key : {"customShader", "modulation", "customPaletteId", "customPalette2Id", "paletteAmount0"})
+        check(text.find(std::string("\"") + key + "\"") == std::string::npos, std::string(key) + " is not written back");
+}
+
 // SharedLinkNumbersTest: a link is a document anyone can write; numbers no float holds take the defaults.
 void numbers() {
     const files::VideoTemplate t = parsed(R"({"format":"geode.template","name":"t",
@@ -306,7 +314,7 @@ void numbers() {
     check(files::readTemplate(files::writeTemplate(t)).status == files::TemplateStatus::Parsed, "and it writes again");
 
     const files::VideoTemplate held = parsed(R"({"format":"geode.template","look":{"attack":7,"decay":-1}})", "out of range");
-    check(held.look.attack == 1.0f && held.look.decay == 0.01f, "the envelope held to the sliders' ranges");
+    check(held.look.attack == 1.0f && held.look.decay == 0.01f, "the envelope held to its ranges");
     const files::VideoTemplate nan = parsed(R"({"format":"geode.template","look":{"attack":NaN,"x":NaN},"export":{"fps":"24"}})", "NaN");
     check(nan.look.attack == 0.6f && nan.look.foreign.empty(), "NaN is the default, and is not carried");
     check(nan.exportSettings.fps == 24, "a number as a string reads as org.json read it");
@@ -376,13 +384,13 @@ void shareNames() {
 
 void api() {
     std::vector<float> frame(static_cast<size_t>(SceneParams::kFieldCount));
-    const char* out[6] = {};
+    const char* out[4] = {};
     float envelope[2] = {};
     const std::string starter(files::starter(1));
     check(geode_template_read(starter.c_str(), frame.data(), SceneParams::kFieldCount, out, envelope) == 1, "read a starter");
     const std::string document = orEmpty(out[0]);
     check(orEmpty(out[1]) == "geode.starter.lo-fi-loop" && orEmpty(out[2]) == "Lo-Fi Loop", "id and name");
-    check(orEmpty(out[3]) == "aurora" && out[4] == nullptr && orEmpty(out[5]).empty(), "the look's strings");
+    check(orEmpty(out[3]) == "aurora", "the look's style");
     check(envelope[0] == 0.4f && envelope[1] == 0.06f, "the envelope");
     check(std::fabs(SceneParams::fromWire(frame.data()).speed - 0.5f) < 1e-6f, "the params frame");
     check(document == files::writeTemplate(files::readTemplate(starter).value), "the document is the written text");
@@ -408,14 +416,13 @@ void api() {
     params.speed = 0.5f;
     std::vector<float> wire(static_cast<size_t>(SceneParams::kFieldCount));
     params.toWire(wire.data());
-    const char* made = geode_template_create("Made", 7, "fluid", 0.2f, 0.3f, nullptr, wire.data(), SceneParams::kFieldCount, "p1");
+    const char* made = geode_template_create("Made", 7, "fluid", 0.2f, 0.3f, wire.data(), SceneParams::kFieldCount);
     check(made != nullptr, "create");
     const files::VideoTemplate m = files::readTemplate(made ? made : "").value;
     check(m.name == "Made" && m.createdAtMs == 7 && m.id.size() == 36, "a new template's identity");
     check(m.look.sceneId == "fluid" && m.look.attack == 0.2f && m.look.decay == 0.3f && m.look.params.speed == 0.5f, "its look");
-    check(!m.look.customShader && m.look.customPaletteId == "p1", "its strings");
     check(m.slots.size() == 2 && m.exportSettings.segment.kind == "WHOLE_TRACK", "every other section at its default");
-    check(geode_template_create("x", 0, "fluid", 0, 0, nullptr, wire.data(), 1, "") == nullptr, "a short frame");
+    check(geode_template_create("x", 0, "fluid", 0, 0, wire.data(), 1) == nullptr, "a short frame");
 
     check(orEmpty(geode_template_share_name("a:b")) == "a_b.geode.json", "share name");
     check(geode_template_link_in("nothing") == nullptr, "no link");
@@ -426,7 +433,7 @@ void api() {
 
 void presetReadBoundary() {
     std::vector<float> frame(static_cast<size_t>(SceneParams::kFieldCount), -7.0f);
-    const char* text[5] = {};
+    const char* text[2] = {};
     float envelope[2] = {-7.0f, -7.0f};
     files::Preset p;
     p.name = "A look";
@@ -442,7 +449,7 @@ void presetReadBoundary() {
     check(thrown == 0, "a read that throws ends at the C ABI as no preset");
     check(frame[0] == -7.0f && text[0] == nullptr && envelope[0] == -7.0f, "and nothing is written");
     check(geode_preset_read(written.c_str(), frame.data(), SceneParams::kFieldCount, text, envelope) == 1 && orEmpty(text[0]) == "A look" &&
-              orEmpty(text[1]) == "aurora" && text[2] == nullptr && envelope[0] == 0.4f,
+              orEmpty(text[1]) == "aurora" && envelope[0] == 0.4f,
           "the same text reads once it can");
 }
 
@@ -461,6 +468,7 @@ int main() {
     writtenText();
     roundTrip();
     carriesTheFuture();
+    dropsTheRetired();
     numbers();
     colours();
     refusals();

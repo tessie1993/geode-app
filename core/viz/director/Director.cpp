@@ -42,7 +42,7 @@ struct Rng {
 
 using Axis = Director::Axis;
 
-// One field an axis turns, over the range its Customize slider covers. Each field has one axis.
+// One field an axis turns, over the range it covers. Each field has one axis.
 struct AxisField {
     Axis axis;
     float SceneParams::*field;
@@ -55,11 +55,11 @@ struct AxisField {
 // and in the composite, so it draws the same S-curve on every style, and it rests at 0 in the
 // middle of its range: an axis turned up pulled it toward +1 and one turned down toward -1, so
 // Complexity twisted the picture whichever way it went, on every look ("almost all visuals have a
-// yin-yang curve"). Twist stays the user's slider and the style's own reactions.
-// Spin (motionDrift) is not here either: it is the user's turn of a turning style and the director never
+// yin-yang curve"). Twist stays the look's and the style's own reactions.
+// Spin (motionDrift) is not here either: it is the look's turn of a turning style and the director never
 // reaches it (#1181); a Speed axis scaling it set every turning style spinning faster under Auto.
 // Nor is the reaction matrix's amount (reactAmount): a calm look turned it toward 0, so Auto muted every
-// route the user sees, and its Energy reading once leaned on the tempo. The matrix is the user's to turn.
+// route, and its Energy reading once leaned on the tempo.
 constexpr std::array<AxisField, 19> kAxisFields = {{
     {Axis::Energy, &SceneParams::audioDrive, 0.2f, 2.5f, false},
     {Axis::Energy, &SceneParams::motionAmount, 0.0f, 1.0f, false},
@@ -84,8 +84,8 @@ constexpr std::array<AxisField, 19> kAxisFields = {{
 
 // No axis routes a sound to a param, on purpose (owner's rule: no hardcoded reactions). Each axis used
 // to play fixed routes on every style while it was up (bass to Bloom, curved time to Speed, density to
-// Morph, stereo pan to Drift, the kick's random to Twist, the snare toggle to Chroma), which no one could
-// see or edit. What reacts to what is the reaction matrix alone: the user's routes, else the style's DNA.
+// Morph, stereo pan to Drift, the kick's random to Twist, the snare toggle to Chroma). What reacts to what
+// is the reaction matrix alone: the style's DNA.
 
 float axisOf(const Director::Axes& x, Axis a) { return x[static_cast<size_t>(a)]; }
 float& axisOf(Director::Axes& x, Axis a) { return x[static_cast<size_t>(a)]; }
@@ -213,7 +213,7 @@ void Director::configure(const DirectorConfig& config, std::shared_ptr<const dir
 void Director::configure(const DirectorConfig& config) {
     // A new seed is a new play: forget the song so far and start deciding afresh. The look on screen
     // stays until the new play's first decision, which glides from it. Dropping it here snapped the
-    // dials back to the user's own for the four to twelve seconds the first decision waits, at every
+    // dials back to the look's own for the four to twelve seconds the first decision waits, at every
     // track change.
     if (configured_ && config.seed != config_.seed) {
         const float amount = amount_;
@@ -258,7 +258,7 @@ Director::Look Director::make(const Emotion::State& s, uint64_t seed, int index,
         knob(1.4f * t - 0.7f + 0.4f * g[Emotion::kPower] - 0.5f * (g[Emotion::kTenderness] + g[Emotion::kPeace]));
     L.camSmooth = std::clamp(0.5f + 0.5f * calm - 0.6f * hard + 0.1f * rng.signedUnit(), 0.1f, 0.9f);
     // No Spin (motionDrift): the look turned it up for nostalgia, peace and transcendence, which set every
-    // turning style spinning faster under Auto after #1181 made Spin the user's alone.
+    // turning style spinning faster under Auto after #1181 made Spin the look's alone.
     auto move = [](float x) { return std::clamp(x, 0.0f, 2.5f); };
     L.moves.orbit = move(0.6f + 1.2f * (g[Emotion::kTranscendence] + g[Emotion::kWonder] + g[Emotion::kPeace]) - 0.4f * g[Emotion::kPower]);
     L.moves.lean = move(0.7f + 1.0f * (g[Emotion::kWonder] + g[Emotion::kTenderness]));
@@ -677,15 +677,15 @@ SceneParams Director::apply(const SceneParams& p) const {
     const Look& L = now_;
     SceneParams o = p;
     // Colour is not here, on purpose: the palette, saturation, brightness, temperature and contrast
-    // are the style's and the user's. The looks drew them all from nine hue anchors and one
+    // are the style's and the look's. The looks drew them all from nine hue anchors and one
     // saturation curve, so under Auto every style wore the same few colours.
     static const SceneParams kDefaults{};
     // The camera's spring softness is base plus modulation: the look is what the director would make
-    // of an untouched style, added as its distance from the default, so a slider the user moved keeps
+    // of an untouched style, added as its distance from the default, so a value a preset moved keeps
     // its whole offset.
     o.camSmooth = std::clamp(p.camSmooth + a * (L.camSmooth - kDefaults.camSmooth), std::min(0.0f, p.camSmooth), std::max(1.0f, p.camSmooth));
     // Spin (motionDrift) is not here, on purpose: whether a turning style spins, and how fast, is the
-    // user's (#1181).
+    // look's (#1181).
     // The song's arc on Detail, Fractal and Formula (applyArc, the one seam that names them).
     return director::applyArc(o, a * arcTurn(), tune());
 }
@@ -700,7 +700,7 @@ Director::Axes Director::axes() const {
     const float a = weight();
     if (a <= 0.0f) return {};
     // The look as decided, held until the next decision: nothing here follows the frame, so between
-    // decisions the picture moves only by the reaction matrix and the user's motion dials. The build's
+    // decisions the picture moves only by the reaction matrix and the look's motion dials. The build's
     // lean and the song's arc are the exceptions, and they follow Form's section state and the phrases
     // heard, never a level or a hit.
     const director::Tuning& T = tune();
@@ -715,10 +715,10 @@ Director::Axes Director::axes() const {
 SceneParams Director::applyAxes(const SceneParams& p) const {
     SceneParams o = director::applyAxes(p, axes());
     // Energy turns Camera shake too, but a dial held at 0 is the shake switched off, and stays off: the
-    // director never switches on a motion the user switched off.
+    // director never switches on a motion the look has off.
     if (p.motionAmount <= 0.0f) o.motionAmount = 0.0f;
     // The build's lean turns the style's Build knob up too: that share of the room left (base plus modulation, so a
-    // knob the user turned keeps its whole turn and none goes past the top).
+    // knob a preset turned keeps its whole turn and none goes past the top).
     const float build = weight() * smooth(buildKnob_) * tune()[Tune::LeanBuild];
     if (build > 0.0f && std::isfinite(o.knobBuild) && o.knobBuild < 1.0f) o.knobBuild += std::min(build, 1.0f) * (1.0f - o.knobBuild);
     return o;
@@ -742,11 +742,11 @@ CameraRig::Moves Director::moves() const {
 namespace director {
 
 // Base plus modulation: the value it is given is the base and an axis adds to it. The
-// offset is what takes the style's default to the end at a full turn, so an untouched look moves as the
-// old knobs moved it, and a slider the user moved carries its whole offset through. A slider already
+// offset is what takes the style's default to the end at a full turn, so an untouched look moves the
+// whole way, and a value a preset moved carries its whole offset through. A value already
 // between the default and the end has less room than that offset, so there the offset shrinks with the
 // room left (the same share of the way to the end the default would go): added whole and clipped at the
-// end, as it was, Auto pinned the param there and the top of the slider changed nothing (at half a turn,
+// end, as it was, Auto pinned the param there and every value near the top looked alike (at half a turn,
 // half of Intensity's travel above its default). An axis never carries a field past the end it turns
 // toward, and never drags back a value already beyond it.
 SceneParams applyAxes(const SceneParams& p, const Director::Axes& x) {
@@ -761,7 +761,7 @@ SceneParams applyAxes(const SceneParams& p, const Director::Axes& x) {
         const float room = end - std::clamp(kDefaults.*d.field, d.lo, d.hi);
         float& f = out.*d.field;
         if (room == 0.0f || !std::isfinite(f)) continue;
-        // The share of the default's room this slider still has: 0 or less at or past the end.
+        // The share of the default's room this value still has: 0 or less at or past the end.
         const float share = (end - f) / room;
         if (share > 0.0f) f += std::fabs(v) * room * std::min(1.0f, share);
     }
@@ -803,7 +803,7 @@ SceneParams applyArc(const SceneParams& p, float turn, const Tuning& tuning) {
         const float f = o.getSlot(slot);
         if (v == 0.0f || !std::isfinite(f)) continue;
         // Base plus modulation: that share of the room left toward the end it turns to, so it never
-        // carries a value past its range and a slider the user moved keeps its whole step.
+        // carries a value past its range and a value a preset moved keeps its whole step.
         const float end = v > 0.0f ? spec.max : spec.min;
         if ((v > 0.0f && f >= end) || (v < 0.0f && f <= end)) continue;
         o.setSlot(slot, f + std::fabs(v) * (end - f));

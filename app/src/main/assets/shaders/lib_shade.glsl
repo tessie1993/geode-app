@@ -22,15 +22,15 @@
 // STEP GLOW. A ray that skims a surface creeps along it and spends many steps; one that meets a face square
 // on, or crosses open air, spends few. shadeStepGlow() turns the share of its budget a ray spent before it
 // met something into light, added in the family's own palette, so every silhouette and fold gathers a halo.
-// It follows Bloom (uBloom): the same Customize › Look slider, the Glow macro, the auto-director's Energy and
-// any route or wave on Bloom drive it, and at Bloom 0 (its default) it adds nothing. It reads no sound: the
+// It follows Bloom (uBloom): the auto-director's Energy and
+// any route on Bloom drive it, and at Bloom 0 (its default) it adds nothing. It reads no sound: the
 // music reaches it only through Bloom.
 //
 // ESCAPE COLOUR. A fractal fold's escape (which iteration the orbit left at, smoothed) or an orbit trap (how
 // near it came to a point, a plane or a line) is a number per point; shadeEscape() makes it a move along the
 // family's own palette, as far as Escape colour (uEscapeColor, ParamTable.inc escapeColor) says: 0 none, 1 a
 // whole sweep of the palette from the lowest value to the highest. The colour is always the palette's: no hue
-// of its own, no narrowing, and the user's Hue range, stops and colour maps shape it as they shape the rest.
+// of its own, no narrowing, and the look's Hue range and stops shape it as they shape the rest.
 // It reads no sound either.
 //
 // INCLUDE ORDER: after lib_scene_uniforms (uSteps, uBloom, uShadow, uEscapeColor). lib_strata, lib_loom,

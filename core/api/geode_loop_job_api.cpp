@@ -14,7 +14,6 @@
 
 #include "output/LoopRender.hpp"
 #include "output/android/LoopRenderHost.hpp"
-#include "viz/looks/LookSnapshot.hpp"
 #include "util/ThreadName.hpp"
 
 namespace lr = geode::output::looprender;
@@ -146,22 +145,6 @@ void geode_loop_job_set_params(geode_loop_job* h, const float* values, int count
     }
 }
 
-void geode_loop_job_set_lfos(geode_loop_job* h, const char* lfos) {
-    if (!h) return;
-    try {
-        h->setup.lfos = lfos ? lfos : "";
-    } catch (...) {
-    }
-}
-
-void geode_loop_job_set_adsrs(geode_loop_job* h, const char* adsrs) {
-    if (!h) return;
-    try {
-        h->setup.adsrs = adsrs ? adsrs : "";
-    } catch (...) {
-    }
-}
-
 void geode_loop_job_set_sound_tuning(geode_loop_job* h, const float* saved, int count) {
     if (!h) return;
     try {
@@ -170,24 +153,8 @@ void geode_loop_job_set_sound_tuning(geode_loop_job* h, const float* saved, int 
     }
 }
 
-void geode_loop_job_set_reactions(geode_loop_job* h, const char* reactions) {
-    if (!h) return;
-    try {
-        h->setup.reactions = reactions ? reactions : "";
-        h->setup.hasReactions = reactions != nullptr;
-    } catch (...) {
-    }
-}
-
-void geode_loop_job_set_motion(geode_loop_job* h, int reduced_motion, const char* transition_id,
-                               int64_t transition_ms) {
-    if (!h) return;
-    try {
-        h->setup.reducedMotion = reduced_motion != 0;
-        h->setup.transitionId = transition_id ? transition_id : "";
-        h->setup.transitionMs = geode::viz::clampTransitionMs(transition_ms);
-    } catch (...) {
-    }
+void geode_loop_job_set_motion(geode_loop_job* h, int reduced_motion) {
+    if (h) h->setup.reducedMotion = reduced_motion != 0;
 }
 
 void geode_loop_job_set_underlay(geode_loop_job* h, const uint32_t* pixels, int count, int width, int height, int blend,

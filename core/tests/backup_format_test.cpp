@@ -71,13 +71,11 @@ void paths() {
 
 void sections() {
     check(sectionOfPath("presets/a.json") == "creative", "presets creative");
-    check(sectionOfPath("prefs/geode-mod.json") == "creative", "mod prefs creative");
     check(sectionOfPath("history.json") == "music", "history music");
     check(sectionOfPath("library.json") == "music", "library music");
     check(sectionOfPath("prefs/geode-favourites.json") == "music", "favourites music");
     check(sectionOfPath("prefs/geode-prefs.json") == "settings", "prefs settings");
     check(sectionOfPath("prefs/geode-wallpaper.json").empty(), "the retired wallpaper file is out");
-    check(sectionOfPath("prefs/creative/geode-prefs.json") == "creative", "creative slice");
     check(sectionOfPath("presets/a.json.tmp").empty() && sectionOfPath("presets/a.corrupt").empty(), "tmp and corrupt out");
     check(sectionOfPath("prefs/geode-widget.json").empty(), "unknown prefs file out");
     check(sectionOfPath("session.json").empty(), "session out");
@@ -91,8 +89,12 @@ void sections() {
         check(sectionOfPath(p).empty(), std::string("unsafe never maps: ") + p);
     }
     // Every old directory still restores.
-    for (const char* d : {"templates", "editor", "projects", "project-takes", "project-templates", "palettes"}) {
+    for (const char* d : {"templates", "editor", "projects", "project-takes", "project-templates"}) {
         check(sectionOfPath(std::string(d) + "/x.json") == "creative", std::string("old dir ") + d);
+    }
+    // What an older backup's Creative also held: still allowed in, so that backup opens.
+    for (const char* p : {"prefs/geode-mod.json", "prefs/creative/geode-prefs.json", "palettes/x.json"}) {
+        check(sectionOfPath(p) == "creative", std::string("retired path ") + p);
     }
     check(isPrefsPath("prefs/a.json") && !isPrefsPath("prefs/a.txt") && !isPrefsPath("xprefs/a.json"), "isPrefsPath");
 }
@@ -101,15 +103,16 @@ void keys() {
     check(!isPortableKey("geode-prefs", "gui_tutorial_seen"), "tutorial seen is device-local");
     check(!isPortableKey("geode-library", "roots"), "roots are device-local");
     check(isPortableKey("geode-prefs", "gui_reduced_motion"), "ordinary key portable");
-    check(sectionOfKey("geode-prefs", "macro_bank") == "creative", "macro bank creative");
-    for (const char* k : {"macro_knobs", "macro_locks", "macro_presets"}) {
-        check(sectionOfKey("geode-prefs", k).empty(), std::string(k) + " is neither backed up nor restored");
+    for (const char* k : {"macro_bank", "macro_knobs", "macro_locks", "macro_presets", "lfos", "adsrs", "reactions", "reactions_hand",
+                          "reactions_unread", "palette_stack", "customize_layer", "customize_open_groups", "customize_tab", "gui_knob_size"}) {
+        check(sectionOfKey("geode-prefs", k).empty(), std::string("retired key is neither backed up nor restored: ") + k);
     }
-    for (const char* k : {"lfos", "adsrs", "reactions", "reactions_hand", "reactions_unread", "palette_stack", "customize_layer"}) {
-        check(sectionOfKey("geode-prefs", k) == "creative", std::string("borrowed ") + k);
+    for (const char* k : {"style_knobs", "transition_id", "transition_duration_sec"}) {
+        check(sectionOfKey("geode-viz", k).empty(), std::string("retired key is neither backed up nor restored: ") + k);
     }
+    check(sectionOfKey("geode-viz", "look") == "settings", "the look on screen is portable");
     for (const char* k : {"perf_resolution", "perf_render_scale", "perf_fps_cap", "perf_march_scale", "perf_post_fx", "perf_adapt_frame_time", "perf_adaptive",
-                          "perf_liquid_hot", "customize_open_groups", "customize_tab", "gui_setup_done",
+                          "perf_liquid_hot", "gui_setup_done",
                           "gui_tutorial_resume", "gui_tutorial_tips", "gui_tutorial_off", "gui_tutorial_done",
                           "gui_controls_hints", "gui_safety_acknowledged", "preset_mirror_uri"}) {
         check(sectionOfKey("geode-prefs", k).empty(), std::string("device-local ") + k);
@@ -117,7 +120,7 @@ void keys() {
     check(sectionOfKey("geode-player", "picture_delay_ms").empty(), "picture delay");
     check(sectionOfKey("geode-background", "background_uri").empty(), "background uri");
     check(sectionOfKey("geode-player", "shuffle") == "settings", "player settings");
-    check(sectionOfKey("geode-mod", "slot") == "creative", "mod file creative");
+    check(sectionOfKey("geode-mod", "slot").empty(), "a retired file has no section");
     check(sectionOfKey("geode-favourites", "x") == "music", "favourites music");
     check(sectionOfKey("geode-nothing", "x").empty(), "unknown file");
     check(sectionOfKey("geode-viz", "gui_tutorial_seen") == "settings", "same name in another file is portable");
@@ -129,9 +132,9 @@ void names() {
     const auto l = layout();
     check(l.size() == 3 && l[0].id == "settings" && l[1].id == "creative" && l[2].id == "music",
           "layout order");
-    check(l[1].prefsEntries.size() == 2 && l[1].prefsEntries[0].path == "prefs/geode-mod.json" &&
-              l[1].prefsEntries[1].path == "prefs/creative/geode-prefs.json" && l[1].prefsEntries[1].file == "geode-prefs",
-          "creative prefs entries: own file then slice");
+    check(l[1].prefsEntries.empty() &&
+              l[1].roots == std::vector<std::string>({"presets", "templates", "editor", "projects", "project-takes", "project-templates"}),
+          "creative is its directories alone");
     check(l[0].prefsEntries.size() == 6, "settings has six files");
     check(l[2].roots == std::vector<std::string>({"music-playlists", "smart-playlists", "library.json", "history.json"}),
           "roots");

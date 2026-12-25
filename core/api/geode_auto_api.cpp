@@ -22,11 +22,10 @@ static_assert(plan::kKindStyle == GEODE_AUTO_KIND_STYLE && plan::kKindPreset == 
 
 namespace {
 
-plan::Look lookOf(const char* style, const float* frame, int count, const char* palette_id) {
+plan::Look lookOf(const char* style, const float* frame, int count) {
     plan::Look look;
     look.style = style ? style : "";
     if (frame && count > 0) look.frame.assign(frame, frame + count);
-    look.paletteId = palette_id ? palette_id : "";
     return look;
 }
 
@@ -64,10 +63,6 @@ int geode_auto_pick(int count, int on_screen) { return geode::viz::auto_draw::pi
 static_assert(plan::kIntervalMinS == GEODE_AUTO_INTERVAL_MIN_S && plan::kIntervalMaxS == GEODE_AUTO_INTERVAL_MAX_S);
 int geode_auto_interval_s(int requested_s) { return plan::clampInterval(requested_s); }
 
-void geode_auto_editing_set(int on, long long now_ms) {
-    withPlan([&](plan::Plan& p) { p.setEditing(on != 0, now_ms); });
-}
-
 void geode_auto_hand_pick(long long now_ms, const char* scene_id) {
     withPlan([&](plan::Plan& p) { p.handPick(now_ms); });
     geode::viz::transition_choice::handPicked(scene_id ? scene_id : "");
@@ -85,14 +80,13 @@ int geode_auto_random_tick(int enabled, int playing, int interval_s, long long n
     return withPlan([&](plan::Plan& p) { return p.randomTick(enabled != 0, playing != 0, interval_s, now_ms) ? 1 : 0; });
 }
 
-int geode_auto_moment(const char* style, const float* frame, int count, const char* palette_id, int playing,
-                      int playlist_enabled) {
-    plan::Look look = lookOf(style, frame, count, palette_id);
+int geode_auto_moment(const char* style, const float* frame, int count, int playing, int playlist_enabled) {
+    plan::Look look = lookOf(style, frame, count);
     return withPlan([&](plan::Plan& p) { return p.moment(std::move(look), playing != 0, playlist_enabled != 0); });
 }
 
-void geode_auto_left_as(const char* style, const float* frame, int count, const char* palette_id) {
-    plan::Look look = lookOf(style, frame, count, palette_id);
+void geode_auto_left_as(const char* style, const float* frame, int count) {
+    plan::Look look = lookOf(style, frame, count);
     withPlan([&](plan::Plan& p) { p.leftAs(std::move(look)); });
 }
 

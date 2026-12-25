@@ -51,7 +51,6 @@ public:
     void setTouchField(const TouchField* field) override { touch_ = field; }
     void prepare() override { present_.prepare(); }
     bool buildFailed() const override { return !programOk_ || present_.buildFailed(); }
-    void setPaletteLut(GLuint texture) override { present_.setPaletteLut(texture); }
     void setCamera(const CameraPose* pose) override { present_.setCamera(pose); }
     bool drawsCamera() const override { return present_.drawsCamera(); }
     void redrawHeld() override { present_.redraw(); }

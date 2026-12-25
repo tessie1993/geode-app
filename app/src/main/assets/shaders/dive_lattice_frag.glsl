@@ -326,7 +326,7 @@ void main() {
         float t = tone + 0.12 * sin(LT_TAU * x) + 0.44 * smoothstep(0.35, 0.50, x) * smoothstep(0.85, 0.72, x);
         vec3 c = 0.5 + 0.5 * cos(LT_TAU * (vec3(0.0, 0.35, 0.65) + t));
         c = mix(c, c * c * 1.35, 0.8);
-        gInk[i] = mix(c, pal(t), mix(0.25, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+        gInk[i] = mix(c, pal(t), 0.25);
     }
 
     // The city.

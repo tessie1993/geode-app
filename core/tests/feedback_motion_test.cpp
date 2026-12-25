@@ -399,7 +399,7 @@ void worldEchoesFollowTheMusic() {
     ask.trailWarp = 0.5f;
     const echo::WorldEcho& e = echo::kWorldEchoes[0];
     check(echo::motionFor(e, ask, playing(1.0f), 0.0f, false).warp > echo::motionFor(e, {}, playing(1.0f), 0.0f, false).warp,
-          "the user's Trail warp adds to the world's own");
+          "the look's Trail warp adds to the world's own");
 }
 
 // The old liquid_frag back-trace (before lib_feedback): rotate by -twist about the vanishing point in

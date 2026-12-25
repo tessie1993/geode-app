@@ -49,7 +49,7 @@ out vec4 fragColor;
 //   4 BUILD    Lacquer       thin rails with open depth between .. closed enamelled spheres
 //   5 SPACE    Poles         the poles close together .. far apart
 //
-// Complexity (Morph) moves the poles within the panes, Warp and Turbulence bend the shells, Fractal adds a depth, Spawn
+// Morph moves the poles within the panes, Warp and Turbulence bend the shells, Fractal adds a depth, Spawn
 // adds light, Front layer widens the bands, Back layer sets the shells farther apart.
 //
 // Written from scratch from the textbook maps; no code was taken from any published shader.

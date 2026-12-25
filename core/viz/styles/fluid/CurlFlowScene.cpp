@@ -105,7 +105,7 @@ void CurlFlowScene::simulate() {
         glDrawArrays(GL_TRIANGLES, 0, 3);
         quad_.unbind();
 
-        applyChoreographyTo(particles_, aspect_);
+        applyChoreographyTo(particles_);
         particles_.step(lastDt_, fld.tex(), aspect_, 1.0f, wallTime_);
         hasPending_ = false;
     }

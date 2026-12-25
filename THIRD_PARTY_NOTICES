@@ -422,68 +422,6 @@ Robolectric, JUnit (test-only; not shipped in the APK)
 ------------------------------------------------------
 Robolectric: MIT License. JUnit: Eclipse Public License 1.0/2.0.
 
-gl-transitions
---------------
-The scene-transition corpus in app/src/main/assets/gl_transitions.json is
-vendored from the published npm package `gl-transitions@1.71.0`:
-
-  https://github.com/gl-transitions/gl-transitions
-
-Vendored by tools/vendor_gl_transitions.py, which audits every entry's licence
-header and applies two mechanical GLSL ES 3.00 fixes (texture2D -> texture, and
-file-scope initialisers that read a uniform hoisted to #define, which ES 3.00
-requires). Of the 125 published transitions, 122 are shipped: `displacement`
-and `luma` are excluded because they need a sampler2D image the engine does not
-supply, and `fade` is excluded because its id collides with the built-in
-crossfade the composite shader already implements.
-
-Licence breakdown of the 122 shipped, taken from each file's own header:
-
-  120 x MIT               - the gl-transitions contributors
-    1 x BSD 3-Clause      - InvertedPageCurl.glsl
-    1 x BSD 2-Clause      - StereoViewer.glsl
-
-MIT License
-
-Copyright (c) 2017-present gl-transitions contributors
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-InvertedPageCurl.glsl - BSD 3-Clause
-Copyright (c) 2010 Hewlett-Packard development company. Adapted by Sergey
-Kosarevsky. Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are met:
-redistributions of source code must retain the above copyright notice, this
-list of conditions and the following disclaimer; redistributions in binary form
-must reproduce them in the documentation and/or other materials provided with
-the distribution; and neither the name of Hewlett-Packard nor the names of its
-contributors may be used to endorse or promote products derived from this
-software without specific prior written permission. THIS SOFTWARE IS PROVIDED
-BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED
-WARRANTIES ARE DISCLAIMED.
-
-StereoViewer.glsl - BSD 2-Clause
-Copyright (c) Ted Schundler. Redistribution and use in source and binary forms,
-with or without modification, are permitted provided that the above copyright
-notice and this list of conditions are retained. THIS SOFTWARE IS PROVIDED "AS
-IS" AND ANY EXPRESS OR IMPLIED WARRANTIES ARE DISCLAIMED.
-
 Free blue noise textures
 ------------------------
 The dither mask in app/src/main/assets/shaders/blue_noise_64.bin is the red channel of
@@ -518,32 +456,6 @@ field previously took central differences, and the error in a finite difference
 IS the divergence that makes particles pile up. It also cut the field from
 twelve noise evaluations per pixel to three, and its periodic mode is what a
 seamless loop would be built on.
-
-Scientific colour maps (cyclic)
--------------------------------
-app/src/main/assets/shaders/cyclic_palettes.bin packs the five CYCLIC scientific
-colour maps - bamO, brocO, corkO, romaO, vikO - at 256 entries each, RGB8,
-3840 bytes for the set. Source distribution:
-
-  https://github.com/callumrollo/cmcrameri  (cmcrameri/cmaps/*.txt)
-
-whose LICENSE.txt states, in full attribution of the data as distinct from the
-packaging:
-
-  MIT License
-  Colormaps in cmcrameri/cm/cmaps: Copyright (c) 2020 Fabio Crameri
-  Python scripts and packaging: Copyright (c) 2020 Callum Rollo
-
-Only the colour-map data is used; none of the Python is. The originals are
-Fabio Crameri's Scientific colour maps (https://www.fabiocrameri.ch/colourmaps/),
-whose citation is requested as a courtesy: Crameri, F. (2018), Scientific
-colour maps, Zenodo, doi:10.5281/zenodo.1243862.
-
-These are the CYCLIC members of the family specifically: their two ends join.
-Measured on the packed atlas, the wrap gap is 0-2/255 against a largest
-ordinary step of 3/255 - the seam is smaller than the distance between
-neighbouring entries, which is what makes them safe for a circular quantity
-where a hue ramp would band on lightness instead.
 
 Mozilla Public License 1.1 (full text)
 --------------------------------------

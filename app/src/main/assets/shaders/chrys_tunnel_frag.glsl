@@ -159,7 +159,7 @@ void main() {
         float t = float(i) / float(CT_INKS);
         vec3 c = 0.5 + 0.5 * cos(CT_TAU * (vec3(0.0, 0.36, 0.68) + t + tone));
         c = mix(c, c * c * (3.0 - 2.0 * c), 0.7);
-        gInk[i] = mix(c, pal(t + tone), mix(0.25, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+        gInk[i] = mix(c, pal(t + tone), 0.25);
     }
 
     // c goes round inside the cardioid where there is still a point to fall to.
@@ -174,7 +174,7 @@ void main() {
     }
     gLogFix = clog(gFix);
     gArms = 5.0;
-    float beat = 2.0 * k0 + 4.0 * max(k0 - 0.5, 0.0);    // 1 as designed, 4 at the end of the slider
+    float beat = 2.0 * k0 + 4.0 * max(k0 - 0.5, 0.0);    // 1 as designed, 4 at the end of the knob
     gFine = 2.0 * k1;
     gLast = 0.25 + 1.6 * k1 + 1.5 * uFractal;
     gRing = 1.0 - 4.0 * (1.0 - kick);

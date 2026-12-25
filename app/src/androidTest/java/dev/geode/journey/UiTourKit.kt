@@ -38,6 +38,7 @@ import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import androidx.test.services.storage.TestStorage
 import dev.geode.data.GeodePrefsFiles
+import dev.geode.data.LookStore
 import dev.geode.ui.GeodeGameActivity
 import org.json.JSONArray
 import org.json.JSONObject
@@ -522,19 +523,18 @@ class UiTour(
                 val said = node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ")
                 text?.takeIf { it.isNotBlank() } ?: said
             }
-        val live = vizPrefs().getString(LIVE_STATE_KEY, null)
+        val look = vizPrefs().getString(LookStore.KEY_LOOK, null)
         return TourState(
             options = has(hasContentDescription(FULL_SCREEN) and hasClickAction()),
             quickSettings = has(hasText(QUICK_SETTINGS_TITLE)),
-            macros = has(hasContentDescription(MACROS_EDIT)),
             paywall = has(hasText(PAYWALL_RESTORE)),
             chromeAwake = has(hasContentDescription(LEAVE_FULL_SCREEN) and hasClickAction()),
             miniPlayer = has(hasClickLabel(MINI_PLAYER_OPEN)),
             recording = has(hasContentDescription(STOP_RECORDING)),
             recordSaveAsked = has(hasText(RECORD_SAVE_TITLE)),
             selected = selected.sorted(),
-            sceneId = live?.let { SCENE_ID.find(it)?.groupValues?.get(1) },
-            paramsHash = live?.replace(SCENE_ID, "")?.hashCode() ?: 0,
+            sceneId = look?.let { SCENE_ID.find(it)?.groupValues?.get(1) },
+            paramsHash = look?.replace(SCENE_ID, "")?.hashCode() ?: 0,
             resumed = resumedActivity() != null,
         )
     }
@@ -615,13 +615,11 @@ class UiTour(
         const val LEAVE_FULL_SCREEN = "Leave full screen"
         const val TOGGLE_FULL_SCREEN = "Full screen on or off"
         const val QUICK_SETTINGS_TITLE = "Auto & screen settings"
-        const val MACROS_EDIT = "Edit and make knobs"
         const val PAYWALL_RESTORE = "Restore purchase"
         const val PAYWALL_CLOSE = "Close"
         const val MINI_PLAYER_OPEN = "Open Player"
         const val STOP_RECORDING = "Stop"
         const val RECORD_SAVE_TITLE = "Where should recordings be saved?"
-        const val LIVE_STATE_KEY = "live_state"
         private val SCENE_ID = Regex("\"sceneId\"\\s*:\\s*\"([^\"]*)\"")
 
         const val FIND_TIMEOUT_MS = 6_000L
@@ -796,14 +794,13 @@ data class TourWindow(
 
 /**
  * The app's state as the tour can read it from outside: the semantics tree (which overlay is up,
- * whether the options are up, which tab is selected) and the style on screen from the live state the
- * app saves (`geode-viz`, `live_state`), since the visual itself says nothing to semantics.
+ * whether the options are up, which tab is selected) and the style on screen from the look the
+ * app saves (`geode-viz`, `look`), since the visual itself says nothing to semantics.
  */
 data class TourState(
     /** The visual with its options around it, not alone on the screen. */
     val options: Boolean,
     val quickSettings: Boolean,
-    val macros: Boolean,
     val paywall: Boolean,
     val chromeAwake: Boolean,
     val miniPlayer: Boolean,
@@ -819,7 +816,6 @@ data class TourState(
         buildList {
             if (options != before.options) add(if (options) "options shown" else "options hidden")
             if (quickSettings != before.quickSettings) add(if (quickSettings) "quick settings opened" else "quick settings closed")
-            if (macros != before.macros) add(if (macros) "macros drawer opened" else "macros drawer closed")
             if (paywall != before.paywall) add(if (paywall) "paywall opened" else "paywall closed")
             if (chromeAwake != before.chromeAwake) add(if (chromeAwake) "chrome woke" else "chrome slept")
             if (miniPlayer != before.miniPlayer) add(if (miniPlayer) "mini player shown" else "mini player hidden")
@@ -835,7 +831,6 @@ data class TourState(
         listOfNotNull(
             "options".takeIf { options },
             "quick settings".takeIf { quickSettings },
-            "macros".takeIf { macros },
             "paywall".takeIf { paywall },
             "chrome awake".takeIf { chromeAwake },
             "mini player".takeIf { miniPlayer },

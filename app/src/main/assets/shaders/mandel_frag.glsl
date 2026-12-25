@@ -302,7 +302,7 @@ void main() {
         float t = tone + 0.12 * sin(MB_TAU * x) + 0.45 * smoothstep(0.30, 0.44, x) * smoothstep(0.88, 0.72, x);
         vec3 c = 0.5 + 0.5 * cos(MB_TAU * (vec3(0.0, 0.31, 0.64) + t));
         c = mix(c, c * c * (3.0 - 2.0 * c), 0.9);
-        gInk[i] = mix(c, pal(t), mix(0.2, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+        gInk[i] = mix(c, pal(t), 0.2);
     }
     gHeavy = mix(1.9, 0.5, k4) * (1.0 - 0.25 * uFrontLayer);
     gInlay = clamp(2.0 * k1, 0.0, 1.0) * (0.75 + 0.5 * k1);

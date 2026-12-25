@@ -122,7 +122,7 @@ void resizeIsLazy() {
     check(!r.needsResize("unknown", 2), "an unbuilt scene needs no resize");
 }
 
-// #854: the system's trim levels. Only UI_HIDDEN (20) and BACKGROUND (40) act; the spares go, and the pinned scenes (the one drawn, fading out, the layer) are never dropped.
+// #854: the system's trim levels. Only UI_HIDDEN (20) and BACKGROUND (40) act; the spares go, and the pinned scenes (the one drawn, fading out, a drop's warm) are never dropped.
 void memoryTrimShedsSparesNotPinned() {
     check(SceneResidency::trimForAndroidLevel(20) == MemoryTrim::UiHidden, "UI_HIDDEN maps");
     check(SceneResidency::trimForAndroidLevel(40) == MemoryTrim::Background, "BACKGROUND maps");
@@ -137,19 +137,19 @@ void memoryTrimShedsSparesNotPinned() {
         r.insert("old", false, 1);
         r.insert("fluid", true, 1);
         r.insert("fading", false, 1);
-        r.insert("layer", false, 1);
+        r.insert("warm", false, 1);
         r.insert("drawn", false, 1);
-        const auto pinned = [](const std::string& id) { return id == "drawn" || id == "fading" || id == "layer"; };
+        const auto pinned = [](const std::string& id) { return id == "drawn" || id == "fading" || id == "warm"; };
         const auto victims = r.evict(pinned, SceneResidency::spareBudget(trim));
         check(victims.size() == 2, "both spares go");
-        check(has(r, "drawn") && has(r, "fading") && has(r, "layer"), "the pinned scenes stay");
+        check(has(r, "drawn") && has(r, "fading") && has(r, "warm"), "the pinned scenes stay");
         check(!has(r, "old") && !has(r, "fluid"), "the spares are gone");
     }
 }
 
 // The pause path (Renderer::trimSpares, geode_viz_trim_spares): a surface that stops drawing sheds as a
 // UiHidden trim does, at once. What it keeps is what it shows when it comes back: the
-// scene drawn, the one fading out, the layer, the born style and the one requested (built or not). The
+// scene drawn, the one fading out, a drop's warm, the born style and the one requested (built or not). The
 // signal that arrives later, read by the first frame after the return, then finds nothing left to drop,
 // and a spare built after the return is under the budget again.
 void pauseTrimKeepsWhatIsShownAndIsNotRepeated() {
@@ -158,29 +158,29 @@ void pauseTrimKeepsWhatIsShownAndIsNotRepeated() {
         r.insert("old", false, 1);
         r.insert("fluid_spare", true, 1);
         r.insert("born", false, 1);
-        r.insert("layer", false, 1);
+        r.insert("warm", false, 1);
         r.insert("fading", false, 1);
         r.insert("recent", false, 1);
         r.insert("drawn", true, 1);
         const auto pinned = [](const std::string& id) {
-            return id == "drawn" || id == "fading" || id == "layer" || id == "born" || id == "requested";
+            return id == "drawn" || id == "fading" || id == "warm" || id == "born" || id == "requested";
         };
         const int budget = SceneResidency::spareBudget(MemoryTrim::UiHidden);
         const auto victims = r.evict(pinned, budget);
         check(victims.size() == 3, "a pause sheds every spare");
         check(!has(r, "old") && !has(r, "fluid_spare") && !has(r, "recent"), "the light, the heavy and the newest spare go");
-        check(has(r, "drawn") && has(r, "fading") && has(r, "layer") && has(r, "born"), "what is shown stays");
+        check(has(r, "drawn") && has(r, "fading") && has(r, "warm") && has(r, "born"), "what is shown stays");
         check(r.size() == 4, "nothing else is resident through the background");
         check(r.evict(pinned, budget).empty(), "the trim signal read after the return drops nothing more");
         // Back on screen: a new style is admitted under the budget, as before the pause, less the
-        // pins past the heaviest (#999): the fading scene, the layer and the born style weigh 1 each.
+        // pins past the heaviest (#999): the fading scene, the warm and the born style weigh 1 each.
         r.insert("next", false, 1);
         const auto later = r.evict(pinned, SceneResidency::kSpareBudget);
         const bool room = SceneResidency::kSpareBudget - 3 >= 1;
         check(has(r, "next") == room, "after the return the budget decides again");
         check(later.size() == (room ? 0u : 1u), "and only what is over it goes");
         r.remove("fading");
-        r.remove("layer");
+        r.remove("warm");
         r.remove("born");
         r.insert("next", false, 1);
         const auto alone = r.evict(pinned, SceneResidency::kSpareBudget);

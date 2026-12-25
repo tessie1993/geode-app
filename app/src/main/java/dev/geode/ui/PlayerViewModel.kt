@@ -72,8 +72,6 @@ class PlayerViewModel
 
         val favourites: StateFlow<Set<String>> get() = session.favourites
 
-        val artPaletteNote: StateFlow<String?> get() = session.trackColor.artPaletteNote
-
         val lyrics: StateFlow<Lyrics?> get() = session.lyrics
 
         fun attachLyrics(source: android.net.Uri) = session.attachLyrics(source)
@@ -118,8 +116,6 @@ class PlayerViewModel
 
         fun cycleRepeatMode() = session.settings.cycleRepeatMode()
 
-        fun applyArtworkPalette() = session.trackColor.applyArtworkPalette()
-
         fun startSleepTimer(minutes: Int) = session.startSleepTimer(minutes)
 
         fun cancelSleepTimer() = session.cancelSleepTimer()
@@ -141,11 +137,6 @@ class PlayerViewModel
         fun setRandomIncludePresets(enabled: Boolean) = session.autoVisuals.setRandomIncludePresets(enabled)
 
         fun onDirectorStyleMoment() = session.autoVisuals.onDirectorMoment()
-
-        /** Customize is open or closed; Auto holds its style changes while it is open. */
-        fun setCustomizing(open: Boolean) {
-            session.autoVisuals.editing = open
-        }
 
         fun stepVizPlaylist(step: Int = 1): Boolean = session.autoVisuals.stepVizPlaylist(step)
 
@@ -229,11 +220,6 @@ class PlayerViewModel
 
         fun leaveScenePreview() = session.leaveScenePreview()
 
-        fun setReactivity(
-            attack: Float,
-            decay: Float,
-        ) = session.visual.setReactivity(attack, decay)
-
         /** Settings › Gestures & controls › Touch › Pinch and twist: a pinch's factor on Zoom, a twist's degrees on Rotation. */
         fun nudgeTransform(
             zoomFactor: Float,
@@ -241,12 +227,6 @@ class PlayerViewModel
         ) = session.visual.nudgeTransform(zoomFactor, degrees)
 
         fun reportShaderError(error: String?) = session.visual.reportShaderError(error)
-
-        fun reportLiquidMode(mode: Int) = session.reportLiquidMode(mode)
-
-        fun setTransitionId(id: String) = session.visual.setTransitionId(id)
-
-        fun setTransitionDuration(seconds: Float) = session.visual.setTransitionDuration(seconds)
 
         fun applyPreset(preset: Preset) = session.applyPreset(preset)
 

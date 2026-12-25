@@ -3,9 +3,7 @@ package dev.geode.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -30,9 +28,6 @@ import kotlinx.coroutines.withContext
  */
 internal fun liveLook(
     viz: VizUiState,
-    lfos: String,
-    adsrs: String,
-    reactions: String?,
     soundTuning: List<Float>?,
     // Android's "Remove animations" (data/SystemMotion, #336), the only reduced-motion flag.
     reducedMotion: Boolean,
@@ -41,17 +36,10 @@ internal fun liveLook(
     LookSnapshot(
         sceneId = viz.sceneId,
         params = viz.params,
-        lfos = lfos,
-        adsrs = adsrs,
-        reactions = reactions,
         soundTuning = soundTuning,
         reducedMotion = reducedMotion,
-        transitionId = viz.transitionId,
-        transitionMs = (viz.transitionDurationSec * MS_PER_SECOND).toLong(),
         underlay = underlay,
     )
-
-private const val MS_PER_SECOND = 1000
 
 /**
  * What the picture is drawn from (the sound it hears, its look, a preset's glide) goes to the stage here, so a main
@@ -66,9 +54,6 @@ fun VisualizerEngineBindings(
 ) {
     val settingsViewModel: SettingsViewModel = geodeViewModel()
     val visualsViewModel: VisualsViewModel = geodeViewModel()
-    // Only the id, derived: a Customize slider tick changes vizState but must not re-run this.
-    val vizState = viewModel.vizState.collectAsStateWithLifecycle()
-    val activeTransitionId by remember { derivedStateOf { vizState.value.transitionId } }
     val playerPrefs by settingsViewModel.playerPrefs.collectAsStateWithLifecycle()
     val performanceStore = LocalContext.current.geodeContainer.performance
     val performance by performanceStore.settings.collectAsStateWithLifecycle()
@@ -97,7 +82,7 @@ fun VisualizerEngineBindings(
         stage.onSurfaceSizeChanged = { w, h -> mainScope.launch { visualsViewModel.setBackgroundRenderSize(w, h) } }
         onDispose { stage.onSurfaceSizeChanged = { _, _ -> } }
     }
-    // The look is one value fed from one collector (#345): a slider drag or a pinch edits params at
+    // The look is one value fed from one collector (#345): a pinch edits params at
     // pointer rate, and an effect keyed on them relaunched a coroutine per edit, each a frame late. The
     // stage passes on only the parts that changed (`geode_stage_set_look`), so an unrelated vizState change costs nothing.
     // The underlay is mapped once per background push; the stage re-sends the image only when its pixels are a new array.
@@ -107,25 +92,12 @@ fun VisualizerEngineBindings(
             visualsViewModel.backgroundPush.map { b ->
                 b.pixels?.let { LookUnderlay(it.pixels, it.width, it.height, b.blend, b.amount) }
             }
-        val vm = visualsViewModel
-        val modulation = combine(vm.matrix, vm.reactions) { m, r -> m to r }
         val tuning = settingsViewModel.soundInput.map { it.soundTuning }
         val looks =
-            combine(viewModel.vizState, modulation, tuning, underlay) { v, m, t, u ->
-                liveLook(v, m.first, "", m.second, t, reducedMotion, u)
+            combine(viewModel.vizState, tuning, underlay) { v, t, u ->
+                liveLook(v, t, reducedMotion, u)
             }
         withContext(stageFeed) { looks.collect { stage.look = it } }
-    }
-    // The Song events page previews on this stage and reads its event lights.
-    DisposableEffect(visualizerView) {
-        visualsViewModel.attachResponderStage(visualizerView.stage)
-        onDispose { visualsViewModel.attachResponderStage(null) }
-    }
-    LaunchedEffect(Unit) {
-        viewModel.vizState
-            .map { it.params.flag("camGyro") }
-            .distinctUntilChanged()
-            .collect { visualizerView.gyroWanted = it }
     }
     LaunchedEffect(Unit) {
         // Settings › Gestures & controls › Touch › Smear: handed over as set; native bends the picture (core/viz/TouchSmear).
@@ -137,15 +109,8 @@ fun VisualizerEngineBindings(
     LaunchedEffect(playerPrefs.keepScreenOn) {
         visualizerView.keepScreenOn = playerPrefs.keepScreenOn
     }
-    LaunchedEffect(activeTransitionId) {
-        // The look carries the transition; this only compiles it ahead of the next style change.
-        visualizerView.stage.warmTransition(activeTransitionId)
-    }
     LaunchedEffect(performance) {
         visualizerView.applyPerformance(performance)
-    }
-    LaunchedEffect(Unit) {
-        visualizerView.stage.liquidMode.collect { viewModel.reportLiquidMode(it) }
     }
     LaunchedEffect(Unit) {
         val stage = visualizerView.stage

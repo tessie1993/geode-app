@@ -21,7 +21,6 @@
     <string name="pro_title_studio">Unlock Record</string>
     <string name="pro_title_cast">Your visuals, on the TV</string>
     <string name="pro_title_styles">Every visual style, unlocked</string>
-    <string name="pro_title_customization">Shape every detail</string>
     <string name="pro_title_auto_director">Let the music direct the whole song</string>
     <string name="pro_subtitle">One payment. Every style, every tool, yours to keep. No subscription.</string>
     <string name="pro_subtitle_trial_ended">Liked what you saw? Keep it all with a single payment. No subscription.</string>
@@ -41,7 +40,6 @@
     <string name="pro_row_length_pro">Full track</string>
     <string name="pro_row_studio">Record live videos</string>
     <string name="pro_row_cast">Cast to TV, second screen, show on a computer</string>
-    <string name="pro_row_customization">Customize</string>
     <string name="pro_row_auto_director">Auto Director</string>
     <string name="pro_row_auto_director_free">First minute</string>
     <string name="pro_row_auto_director_pro">Whole song</string>
@@ -50,8 +48,6 @@
     <!-- Spoken for each comparison row: "Export resolution. Free: Up to 1080p. Pro: Up to 4K." -->
     <string name="pro_row_export">Video export</string>
     <string name="pro_row_loop_batch">Loop and whole playlist renders</string>
-    <string name="pro_row_customization_free">Quick knobs, palette, speed and audio drive</string>
-    <string name="pro_row_customization_pro">Every control, your own knobs, randomize everything</string>
     <string name="pro_row_spoken">%1$s. Free: %2$s. Pro: %3$s.</string>
 
     <!-- Purchase. -->

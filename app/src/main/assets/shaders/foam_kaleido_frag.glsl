@@ -41,7 +41,7 @@ out vec4 fragColor;
 //
 //   PULSE Room lights, TEXTURE Tracery, FLOW Wringing, TONE Glass, BUILD Arches, SPACE Hall height
 //
-// Speed runs the clocks. Complexity (Morph) carries the rose on through its models and folds the lantern, Warp and
+// Speed runs the clocks. Morph carries the rose on through its models and folds the lantern, Warp and
 // Turbulence make the inlay flow, Intensity the light. Spawn sets a second column in every arch, Fractal more rounds
 // of the lantern and the inlay, Front layer the columns, Back layer the rose, Detail the steps.
 //
@@ -100,7 +100,7 @@ void kaMix() {
         t = gHue + 0.13 * sin(KA_TAU * 2.0 * t) + 0.37 * smoothstep(0.30, 0.42, t) * smoothstep(0.92, 0.80, t);
         vec3 c = 0.5 + 0.5 * cos(KA_TAU * (vec3(0.0, 0.36, 0.68) + t));
         c = mix(c, c * c * (3.0 - 2.0 * c), 0.7);
-        gInks[i] = mix(c, pal(t), mix(0.3, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+        gInks[i] = mix(c, pal(t), 0.3);
     }
 }
 

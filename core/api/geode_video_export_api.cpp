@@ -156,14 +156,8 @@ void geode_video_export_set_look(geode_video_export* h, const geode_viz_look* lo
     try {
         ve::Setup& s = h->setup;
         assign(s.params, look->params, look->param_count);
-        s.lfos = look->lfos ? look->lfos : "";
-        s.adsrs = look->adsrs ? look->adsrs : "";
         assign(s.soundTuning, look->tuning, look->tuning_count);
-        s.hasReactions = look->reactions != nullptr;
-        s.reactions = look->reactions ? look->reactions : "";
         s.reducedMotion = look->reduced_motion != 0;
-        s.transitionId = look->transition_id ? look->transition_id : "";
-        s.transitionMs = look->transition_ms;
         s.lookSet = true;
     } catch (...) {
     }

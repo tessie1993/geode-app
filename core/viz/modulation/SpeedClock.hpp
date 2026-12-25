@@ -10,7 +10,7 @@ namespace geode::viz {
 //
 // Speed is a rate, so it is integrated, never multiplied onto an accumulated
 // clock. `clock * speed` is elapsed time times the live dial: every Speed
-// change (the slider, an LFO, a macro knob, a reaction route) moves it by
+// change (a new look, an LFO, a reaction route) moves it by
 // clock * delta-speed in one frame, which an hour into a set is a different
 // picture. ShaderScene already does this for uTime (shaderTime_ += speed * dt);
 // these do it for the other clocks a style may want Speed on: the flow clocks
@@ -40,17 +40,13 @@ struct FlowClock {
     double time = 0.0;
 
     void reset() { phase = time = 0.0; }
-    // The most one step moves forward: a stall must not fling the clock, but a stutter's exit jump (up to its longest
-    // loop, SceneClock::kMaxLoopSeconds) is the scene clock's own and must reach it whole.
+    // The most one step moves forward: a stall must not fling the clock.
     static constexpr float kMaxStepSeconds = 4.0f;
-    // `dt` is the scene clock's signed step (Clock control): 0 on a freeze, negative on a reverse or a stutter's loop
-    // back, a jump when a stutter ends. Both clocks follow it, wrapping into 0..kWrapSeconds either way.
+    // `dt` is the frame's step (frameStepSeconds), never negative.
     void step(float speed, float dt) {
         const float d = std::isfinite(dt) ? (dt > kMaxStepSeconds ? kMaxStepSeconds : dt) : 0.0f;
         phase = std::fmod(phase + d * kBaseHz, static_cast<double>(kWrapSeconds));
         time = advance(time, speed, kBaseHz, d, kWrapSeconds);
-        if (phase < 0.0) phase += static_cast<double>(kWrapSeconds);
-        if (time < 0.0) time += static_cast<double>(kWrapSeconds);
     }
 };
 

@@ -51,7 +51,7 @@ out vec4 fragColor;
 //   4 BUILD    Belly          flat lenses, wide apart .. round and running into each other
 //   5 SPACE    Nearness       the whole splash .. right up against the net
 //
-// Complexity (uMorph) and Fractal add spray; Chaos (uWarp, uTurbulence) billows the net; Energy (uIntensity) scales the
+// Morph and Fractal add spray; Chaos (uWarp, uTurbulence) billows the net; Energy (uIntensity) scales the
 // reactions; Spawn throws up more loose drops, Front layer swells them, Back layer deepens the neon, Life sets small
 // worlds of the same in the air. No clock runs without sound.
 //

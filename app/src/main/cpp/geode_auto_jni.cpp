@@ -29,11 +29,6 @@ Java_dev_geode_engine_bridge_AutoNative_autoIntervalSeconds(JNIEnv*, jobject, ji
 }
 
 JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_AutoNative_autoEditingSet(JNIEnv*, jobject, jboolean on, jlong nowMs) {
-    geode_auto_editing_set(on ? 1 : 0, nowMs);
-}
-
-JNIEXPORT void JNICALL
 Java_dev_geode_engine_bridge_AutoNative_autoHandPick(JNIEnv* env, jobject, jlong nowMs, jstring sceneId) {
     const geode::jni::Utf8Chars chars(env, sceneId);
     geode_auto_hand_pick(nowMs, chars.get() ? chars.get() : "");
@@ -57,21 +52,18 @@ Java_dev_geode_engine_bridge_AutoNative_autoRandomTick(JNIEnv*, jobject, jboolea
 }
 
 JNIEXPORT jint JNICALL
-Java_dev_geode_engine_bridge_AutoNative_autoMoment(JNIEnv* env, jobject, jstring style, jfloatArray params, jstring paletteId,
-                                                    jboolean playing, jboolean playlistEnabled) {
+Java_dev_geode_engine_bridge_AutoNative_autoMoment(JNIEnv* env, jobject, jstring style, jfloatArray params, jboolean playing,
+                                                    jboolean playlistEnabled) {
     Utf8Chars id(env, style);
-    Utf8Chars palette(env, paletteId);
     const std::vector<float> frame = floatsOf(env, params);
-    return geode_auto_moment(id.get(), frame.data(), static_cast<int>(frame.size()), palette.get(), playing ? 1 : 0,
-                             playlistEnabled ? 1 : 0);
+    return geode_auto_moment(id.get(), frame.data(), static_cast<int>(frame.size()), playing ? 1 : 0, playlistEnabled ? 1 : 0);
 }
 
 JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_AutoNative_autoLeftAs(JNIEnv* env, jobject, jstring style, jfloatArray params, jstring paletteId) {
+Java_dev_geode_engine_bridge_AutoNative_autoLeftAs(JNIEnv* env, jobject, jstring style, jfloatArray params) {
     Utf8Chars id(env, style);
-    Utf8Chars palette(env, paletteId);
     const std::vector<float> frame = floatsOf(env, params);
-    geode_auto_left_as(id.get(), frame.data(), static_cast<int>(frame.size()), palette.get());
+    geode_auto_left_as(id.get(), frame.data(), static_cast<int>(frame.size()));
 }
 
 // out[0] the entry's kind, out[1] its index in that list; null for none.

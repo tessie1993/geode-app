@@ -199,7 +199,7 @@ void main() {
         c = mix(c, c * c * (3.0 - 2.0 * c), 0.7);
         // One stretch of the wheel is undyed silk.
         c = mix(c, vec3(1.0, 0.90, 0.74), 0.8 * smoothstep(0.14, 0.02, abs(t - 0.30)));
-        gInk[i] = mix(c, pal(t + tone), mix(0.25, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+        gInk[i] = mix(c, pal(t + tone), 0.25);
     }
 
     // The crystal.

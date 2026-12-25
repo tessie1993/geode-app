@@ -3,13 +3,6 @@ package dev.geode.ui.theme
 
 /** Path data of each [StoneIcon], outlined (FILL 0) and filled (FILL 1), on the 0 -960 960 960 grid. */
 internal object MaterialSymbols {
-    // add
-    const val ADD_OUTLINED =
-        "M440-440H240q-17 0-28.5-11.5T200-480q0-17 11.5-28.5T240-520h200v-200q0-17 11.5-28.5T480-760q17 0" +
-            " 28.5 11.5T520-720v200h200q17 0 28.5 11.5T760-480q0 17-11.5 28.5T720-440H520v200q0 17-11.5 28.5T" +
-            "480-200q-17 0-28.5-11.5T440-240v-200Z"
-    const val ADD_FILLED = ADD_OUTLINED
-
     // cast
     const val CAST_OUTLINED =
         "M480-480Zm400-240v480q0 33-23.5 56.5T800-160H638q-17 0-28.5-11.5T598-200q0-17 11.5-28.5T638-240h" +

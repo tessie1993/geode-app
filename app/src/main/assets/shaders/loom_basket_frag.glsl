@@ -219,7 +219,7 @@ void main() {
         float t = tone + 0.13 * sin(BK_TAU * x) + 0.45 * smoothstep(0.30, 0.45, x) * smoothstep(0.86, 0.72, x);
         vec3 c = 0.5 + 0.5 * cos(BK_TAU * (vec3(0.0, 0.30, 0.62) + t));
         c = mix(c, c * c * (3.0 - 2.0 * c), 0.8);
-        gInk[i] = mix(c, pal(t), mix(0.2, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+        gInk[i] = mix(c, pal(t), 0.2);
     }
 
     gCanes = 5.0;

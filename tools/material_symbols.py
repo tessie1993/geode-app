@@ -18,7 +18,6 @@ import urllib.request
 
 # (StoneIcon name, Material Symbols name); right-to-left mirroring is set on the StoneIcon entry.
 SYMBOLS = [
-    ("ADD", "add"),
     ("CAST", "cast"),
     ("CHECK", "check"),
     ("CHEVRON_LEFT", "chevron_left"),

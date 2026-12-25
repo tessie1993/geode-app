@@ -63,12 +63,10 @@ JNIEXPORT void JNICALL Java_dev_geode_engine_bridge_VideoExportNative_videoExpor
                                  scene.get(), entitled == JNI_TRUE ? 1 : 0);
 }
 
-// As vizSetLook: a look whose routes' text could not be read is not handed over.
+// As vizSetLook: a look that could not be read is not handed over.
 JNIEXPORT void JNICALL Java_dev_geode_engine_bridge_VideoExportNative_videoExportSetLook(
-    JNIEnv* env, jobject, jlong job, jfloatArray params, jstring lfos, jstring adsrs, jfloatArray tuning,
-    jstring reactions, jboolean reducedMotion, jstring transitionId, jlong transitionMs) {
-    geode::jni::LookArgs look(env, nullptr, params, lfos, adsrs, tuning, reactions, reducedMotion, transitionId,
-                              transitionMs);
+    JNIEnv* env, jobject, jlong job, jfloatArray params, jfloatArray tuning, jboolean reducedMotion) {
+    geode::jni::LookArgs look(env, nullptr, params, tuning, reducedMotion);
     if (look.ok()) geode_video_export_set_look(jobOf(job), look.get());
 }
 

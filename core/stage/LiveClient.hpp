@@ -11,14 +11,13 @@
 #include "stage/StageClient.hpp"
 
 // A live stage's client: the renderer behind the app's view.
-// It runs on the stage thread what must run there (frames, a transition's warm-up, Record's tee), keeps
+// It runs on the stage thread what must run there (frames, Record's tee), keeps
 // what a frame reported until the shell polls it, and holds the renderer alive for calls from other threads.
 // Pure: the renderer is a LiveViz, which core/api/geode_stage_api.cpp binds to a geode_viz and the host test
 // (core/tests/live_client_test.cpp) to a model.
 namespace geode::stage {
 
 // The frame's event bits. Values are the ABI (GEODE_FRAME_* in geode_api.h).
-inline constexpr uint32_t kFrameLiquidChanged = 0x4;
 inline constexpr uint32_t kFrameErrorChanged = 0x8;
 inline constexpr uint32_t kFrameDirectorMoment = 0x20;
 inline constexpr uint32_t kFrameStillReady = 0x40;
@@ -56,7 +55,6 @@ public:
     // surface still draws from it. The next frame listens again.
     virtual void letSoundGo() = 0;
     virtual void releaseScenes() = 0;
-    virtual void warmTransition(const std::string& id) = 0;
     // Context current: builds the mark and opens the tee. False when either would not.
     virtual bool recordStart(const RecordAsk& ask) = 0;
     // The recording ends as failed.
@@ -65,7 +63,6 @@ public:
     virtual void recordStop(const RecordAsk& ask) = 0;
     virtual std::string error() = 0;
     virtual int takeDirectorMoments() = 0;
-    virtual int liquidMode() = 0;
     virtual bool readStill(Still& out) = 0;
     virtual void requestStill() = 0;
 };
@@ -93,7 +90,6 @@ public:
     void setSound(std::shared_ptr<const void> ring);
     // Each queues work for the stage thread; the caller then asks the stage for a service turn. False once the
     // stage released its renderer: nothing was queued, and for a recording no tee will ever open or close.
-    bool warm(std::string id);
     bool recordStart(RecordAsk ask);
     bool recordStop();
     // No tee is open or waiting to open: the recorder and its session may be freed.
@@ -101,7 +97,6 @@ public:
 
     std::string error() const;
     int takeDirectorMoments() { return moments_.exchange(0); }
-    int liquidMode() const { return liquid_.load(); }
     bool takeStill(Still& out);
 
     // Holds the renderer for one call from another thread; false (and nothing held) once it is released or while it
@@ -110,10 +105,9 @@ public:
     void unlockViz();
 
 private:
-    enum class JobKind : uint8_t { Warm, RecordStart, RecordStop };
+    enum class JobKind : uint8_t { RecordStart, RecordStop };
     struct Job {
         JobKind kind;
-        std::string id;
         RecordAsk ask;
     };
 
@@ -140,7 +134,6 @@ private:
     std::string error_;
     std::optional<Still> still_;
     std::atomic<int> moments_{0};
-    std::atomic<int> liquid_{0};
 };
 
 // The clients of stages whose handle is gone. Destroy's wait is bounded, so a stage still inside a frame then releases

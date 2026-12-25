@@ -37,8 +37,7 @@ import dev.geode.ui.theme.tray
 /**
  * Where the parts of Looks go. Upright: the visual at the top, and [header] and [page] on a tray under it. Wider than
  * tall with room for both ([sideBySide]): the visual at the start, header and page beside it. With the options hidden
- * the visual has the whole screen. Upright without [band], header and page have it all and the visual waits: a search's
- * results need the height the keyboard leaves.
+ * the visual has the whole screen.
  *
  * One layout and not three, so [stage] stays the same composable through all of them: a gesture, the TV remote's
  * focus and a running recording go on as full screen opens or the phone turns.
@@ -50,7 +49,6 @@ internal fun LooksLayout(
     header: @Composable () -> Unit,
     page: @Composable () -> Unit,
     modifier: Modifier = Modifier,
-    band: Boolean = true,
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val side = optionsShown && sideBySide(maxWidth, maxHeight)
@@ -59,10 +57,10 @@ internal fun LooksLayout(
                 Box { stage(side) }
                 if (optionsShown) {
                     val sides = if (side) WindowInsetsSides.End else WindowInsetsSides.Horizontal
-                    val open = if (side || !band) sides + WindowInsetsSides.Top else sides
+                    val open = if (side) sides + WindowInsetsSides.Top else sides
                     Column(
                         Modifier
-                            .then(if (side || !band) Modifier else Modifier.tray())
+                            .then(if (side) Modifier else Modifier.tray())
                             .windowInsetsPadding(WindowInsets.safeDrawing.only(open + WindowInsetsSides.Bottom)),
                     ) {
                         header()
@@ -78,12 +76,7 @@ internal fun LooksLayout(
                 return@Layout layout(w, h) { alone.place(0, 0) }
             }
             val panel = if (side) panelWidth(w.toDp()).roundToPx() else w
-            val open =
-                when {
-                    side -> h
-                    band -> bandHeight(h.toDp()).roundToPx()
-                    else -> 0
-                }
+            val open = if (side) h else bandHeight(h.toDp()).roundToPx()
             val live = parts[0].measure(Constraints.fixed(if (side) w - panel else w, open))
             val top = if (side) 0 else open
             val options = parts[1].measure(Constraints.fixed(panel, h - top))

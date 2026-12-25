@@ -13,12 +13,8 @@ import dev.geode.data.LookSnapshot
 import dev.geode.data.LookUnderlay
 import dev.geode.data.PerformanceSettings
 import dev.geode.data.RenderPlay
-import dev.geode.engine.bridge.DirectorNative
 import dev.geode.engine.bridge.StageNative
 import dev.geode.export.SceneFactory
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import java.lang.ref.Cleaner
 import java.lang.ref.WeakReference
 import java.nio.ByteBuffer
@@ -141,11 +137,6 @@ class Stage(
     var surfaceHeight = 0
         private set
 
-    private val liquid = MutableStateFlow(0)
-
-    /** What Liquid mode ran last (`liquid::Mode`: 0 off, 1 full); changes only. */
-    val liquidMode: StateFlow<Int> = liquid.asStateFlow()
-
     // The ring handed to native last.
     private var heard = 0L
     private val redraws = RedrawAnswers()
@@ -189,21 +180,6 @@ class Stage(
 
     fun availableSceneIds(): List<String> = StageNative.stageSceneIds(handle).split('\n').filter { it.isNotEmpty() }
 
-    fun customShaderFor(sceneId: String): String? = DirectorNative.shaderOverride(sceneId)
-
-    fun submitFluidInjectionShaders(
-        force: String?,
-        dye: String?,
-    ) = StageNative.stageSetFluidInjection(handle, force, dye)
-
-    fun warmTransition(id: String) = StageNative.stageWarmTransition(handle, id)
-
-    /** Plays a response once on this stage's picture (the Song events picker's preview). */
-    fun previewResponse(values: FloatArray) = StageNative.stageResponsePreview(handle, values)
-
-    /** The Song event rows' lights and the cost budget as the last frame left them. */
-    fun responderStatus(): FloatArray = StageNative.stageResponderStatus(handle)
-
     /** The pointers that are down right now, in y-up NDC; `n = 0` says every finger has lifted. */
     fun submitTouchPoints(
         xy: FloatArray,
@@ -226,9 +202,6 @@ class Stage(
         strength: Float,
         cornerPx: Float,
     ) = StageNative.stageSetUiBlurRegion(handle, left, top, right, bottom, strength, cornerPx)
-
-    /** Tap along: true on the tap that completes a streak on the beat this stage heard. */
-    fun tapAlong(uptimeNs: Long): Boolean = StageNative.stageTapAlong(handle, uptimeNs)
 
     /** The next finished visual (no app UI), handed to [then] on the main thread. */
     fun requestStill(then: (Bitmap) -> Unit) {
@@ -304,16 +277,6 @@ class Stage(
         poll()
     }
 
-    fun gyroListens(wanted: Boolean): Boolean = StageNative.stageGyroListens(handle, wanted)
-
-    fun gyroPush(
-        x: Float,
-        y: Float,
-        z: Float,
-        w: Float,
-        displayRotation: Int,
-    ) = StageNative.stageGyroPush(handle, x, y, z, w, displayRotation)
-
     /** Opens Record's tee; when it cannot open, native stops [recorder] as failed. False when this stage is gone. */
     fun recordStart(
         recorder: Long,
@@ -349,18 +312,7 @@ class Stage(
 
     @Synchronized
     private fun pushLook(l: LookSnapshot) {
-        StageNative.stageSetLook(
-            handle,
-            l.sceneId,
-            l.params.frame(),
-            l.lfos,
-            l.adsrs,
-            l.soundTuning?.toFloatArray(),
-            l.reactions,
-            l.reducedMotion,
-            l.transitionId,
-            l.transitionMs,
-        )
+        StageNative.stageSetLook(handle, l.sceneId, l.params.frame(), l.soundTuning?.toFloatArray(), l.reducedMotion)
         // The picture is megabytes, so it crosses only when its pixels are a new array; a drag of its blend or amount
         // is a new object over the same pixels and sends those two values alone.
         val u = l.underlay
@@ -421,7 +373,6 @@ class Stage(
         if (h == 0L) return
         val events = StageNative.stageTakeEvents(h)
         if (events and StageNative.FRAME_REDRAWN != 0) redraws.answerThrough(StageNative.stageRedrawnSequence(h))
-        if (events and StageNative.FRAME_LIQUID_CHANGED != 0) liquid.value = StageNative.stageLiquidMode(h)
         if (events and StageNative.FRAME_ERROR_CHANGED != 0) onShaderError(StageNative.stageError(h)?.ifEmpty { null })
         if (events and StageNative.FRAME_DIRECTOR_MOMENT != 0 && StageNative.stageTakeDirectorMoments(h) > 0) onDirectorStyleMoment()
         if (events and StageNative.FRAME_STILL_READY != 0) deliverStill(h)

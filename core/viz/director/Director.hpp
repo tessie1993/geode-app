@@ -19,14 +19,13 @@ namespace geode::viz {
 //
 //   behaviour ─► five axes of its own (Energy, Speed, Complexity, Space, Chaos), each an offset on a
 //              set of scene params and a scale on the camera rig's music moves; the camera's spring
-//              softness. The user's macro bank (viz/modulation/MacroBank) is never
-//              touched: it adds on top of whatever the director left. Spin (motionDrift) is never the
-//              director's either (#1181): whether a turning style spins is the user's choice
+//              softness. Spin (motionDrift) is never the director's (#1181): whether a turning style
+//              spins is the look's
 //
 // Two things it never does (owner's rule). It never touches colour: the palette, saturation,
-// brightness, temperature and contrast are the style's and the user's. And it plays no reaction of its
-// own: what moves on a kick, a note or a drop is the reaction matrix alone (the user's routes, else the
-// style's DNA, viz/modulation/ReactionDna), which the user can see and edit. It hears nothing of the sound but
+// brightness, temperature and contrast are the style's and the look's. And it plays no reaction of its
+// own: what moves on a kick, a note or a drop is the reaction matrix alone (the style's DNA,
+// viz/modulation/ReactionDna). It hears nothing of the sound but
 // Form's states and events and the feeling: a look is decided, glided in and then held.
 //
 // It decides at musical moments only: the first confident key, a new section, a drop, a modulation that
@@ -66,7 +65,7 @@ namespace geode::viz {
 // the same film.
 //
 // A pure function of (seed, tuning, sound frames, dt): no clock, no randomness of its own, state reset with
-// the renderer. Process-wide configuration, like the macro bank, so the screen, an export and
+// the renderer. Process-wide configuration, so the screen, an export and
 // Cast all follow the same switch.
 struct DirectorConfig {
     float amount = 0.0f;  // 0 off .. 1 full
@@ -158,15 +157,15 @@ public:
     // real peak; a drop is foreseen from the start of its build; and no long stretch's look lands just before a section.
     void step(const GeodeSoundFrame& f, const sound::Emotion::State& heard, float dt, const songmap::Cue* cue = nullptr);
 
-    // Before the macros: the camera's softness added by the amount, the breath dial turned by a factor
+    // Before the axes: the camera's softness added by the amount, the breath dial turned by a factor
     // (a dial at 0 stays off), and the song's arc on its params (director::applyArc). Never a colour
     // param, never Spin.
     SceneParams apply(const SceneParams& p) const;
     // The look's axes, with the build's lean and the song's arc, times the weight, each -1..1; all 0 while
     // off. Held between decisions, but for the lean and the arc, which move only with Form's states.
     Axes axes() const;
-    // Before the user's macro bank: each axis moves its fields toward an end of their range, added to
-    // the value it is given (base plus modulation). A Motion dial given at 0 stays 0.
+    // Each axis moves its fields toward an end of their range, added to the value it is given (base plus
+    // modulation). A Motion dial given at 0 stays 0.
     SceneParams applyAxes(const SceneParams& p) const;
     // The camera rig's music moves: Space and Chaos, times the look's own.
     CameraRig::Moves moves() const;
@@ -337,8 +336,8 @@ private:
 
 namespace director {
 // The axes' maths, pure, so a test can turn one axis alone; Director feeds them its axes().
-// p with each axis's fields moved toward an end of their slider range: at a full turn the style's
-// default reaches the end, and a value the user moved keeps its whole offset (base plus modulation).
+// p with each axis's fields moved toward an end of their range: at a full turn the style's
+// default reaches the end, and a value a preset moved keeps its whole offset (base plus modulation).
 SceneParams applyAxes(const SceneParams& p, const Director::Axes& axes);
 // Space widens or narrows every music move; Chaos scales the shake, the reframes and the hard cuts
 // (-1 stops cuts). All 1 at rest.

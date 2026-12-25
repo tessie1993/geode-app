@@ -2,8 +2,8 @@
 // run by CI ("Native host tests" in .github/workflows/android.yml) with the system compiler; no GL.
 //
 // What is pinned: a repeated Settings › Performance push is applied once, a change again, a NaN once, and a new surface
-// applies it again; the Liquid field carries the mode only when it changed; the error text is told once per
-// change and once per handle; and the bits the shell sees match the ABI.
+// applies it again; the error text is told once per change and once per handle; and the bit the shell sees
+// matches the ABI.
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -26,20 +26,7 @@ void check(bool ok, const char* what) {
     }
 }
 
-static_assert(kFrameLiquidChanged == GEODE_FRAME_LIQUID_CHANGED);
 static_assert(kFrameErrorChanged == GEODE_FRAME_ERROR_CHANGED);
-
-struct Asked {
-    int liquid = 0;
-};
-
-// One frame with a Liquid answer, counting what the cadence asked.
-uint32_t frame(FrameCadence& c, Asked& asked, int liquid) {
-    return c.step([&] {
-        asked.liquid++;
-        return liquid;
-    });
-}
 
 void qualityDedupes() {
     FrameCadence c;
@@ -62,18 +49,6 @@ void qualityDedupes() {
     check(c.offerQuality(corrupt), "a new surface applies the quality again");
 }
 
-void liquidField() {
-    FrameCadence c;
-    Asked asked;
-    for (int mode = 0; mode <= 4; ++mode) {
-        const uint32_t due = frame(c, asked, mode);
-        check((due & kFrameLiquidChanged) != 0, "a changed mode sets the bit");
-        check(FrameCadence::liquidModeOf(due) == mode, "and carries the mode");
-    }
-    check(frame(c, asked, -1) == 0, "an unchanged mode sets nothing");
-    check((frame(c, asked, 0) & kFrameLiquidChanged) != 0, "mode 0 (off) is still a change");
-}
-
 // Kills: an offer that is always true (the shell reads the text every frame again), one that is never true
 // for an empty text (a new handle leaves the shell showing the last handle's error), and one that does not
 // keep what it reported.
@@ -87,15 +62,12 @@ void errorIsToldOncePerChange() {
     check(c.offerError(""), "and so is its clearing");
     c.surfaceCreated();
     check(!c.offerError(""), "a new surface on the same handle has nothing new to say");
-    const uint32_t others = kFrameLiquidChanged | (kFrameLiquidMask << kFrameLiquidShift);
-    check((kFrameErrorChanged & others) == 0 && (kFrameErrorChanged & 0xF0u) == 0, "the bit is its own");
 }
 
 }  // namespace
 
 int main() {
     qualityDedupes();
-    liquidField();
     errorIsToldOncePerChange();
     if (failures) {
         std::fprintf(stderr, "renderer_cadence_test: %d failure(s)\n", failures);

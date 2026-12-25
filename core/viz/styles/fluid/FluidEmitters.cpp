@@ -32,7 +32,7 @@ void Emitters::applyParams(const SceneParams& p) {
 
 void Emitters::tick(const GeodeSoundFrame& f, float dt, float aspect, float baseHue, float hueSpan, std::vector<Splat>& out) {
     out.clear();
-    // The hit reaches the fluid only through the user's own Customize controls: Hit splats (beatSplats,
+    // The hit reaches the fluid only through the look's own params: Hit splats (beatSplats,
     // off at 0) and Radius on hit (radiusPulse, off at 0). The hidden beat-response scale is gone.
     beatEnv_ = std::max(live::hit(f), beatEnv_ * std::exp(-dt / 0.3f));
     const float bassTarget = std::clamp(live::bass(f) * 1.2f, 0.0f, 1.0f);
@@ -50,8 +50,6 @@ void Emitters::tick(const GeodeSoundFrame& f, float dt, float aspect, float base
     suctionSplats(out, radius);
     if (sparkle && live::treble(f) > trebleMean_ * 1.6f && live::treble(f) > 0.08f) sparkleSplats(out, dt, aspect, baseHue, hueSpan, radius);
     if (bassPump && bassEnv_ > 0.15f) pumpSplats(out, dt, baseHue, hueSpan, radius);
-    // Last, so the cap on splats a frame drops a Field's before the user's own sparkle and bass pump.
-    fieldSplats(out, dt, aspect, radius);
     if (out.size() > static_cast<size_t>(kMaxSplatsPerFrame)) out.resize(static_cast<size_t>(kMaxSplatsPerFrame));
 }
 
@@ -166,37 +164,6 @@ void Emitters::suctionSplats(std::vector<Splat>& out, float radius) {
     const float oy = std::sin(ang) * 0.18f;
     const float len = std::max(std::sqrt(ox * ox + oy * oy), 1e-4f);
     out.push_back({a.x + ox, a.y + oy, a.x, a.y, radius * 0.8f, -ox / len * strength, -oy / len * strength, 0.0f, 0.0f, 0.0f});
-}
-
-// Each live Field puts one splat of velocity a step, on a ring round its place, that goes the way the Field pushes:
-// in for Attract, out for Repel, round for Swirl (its sign the turning). It is the same path as the suction splat
-// above (the splats the sim takes), with no dye; the push is the Field's strength times its envelope, times
-// dt * 60 (a 60 fps frame is one), so it is the same at any frame rate and nothing while the clock is stopped.
-void Emitters::fieldSplats(std::vector<Splat>& out, float dt, float aspect, float radius) {
-    const float scale = dt * 60.0f;
-    if (fieldSet == nullptr || !(scale > 0.0f)) return;
-    for (int i = 0; i < fields::kMaxFields; ++i) {
-        const fields::View v = fieldSet->view(i);
-        if (!v.alive || v.strength == 0.0f) continue;
-        // Sim space: x runs -aspect..aspect, y -1..1.
-        const float cx = (v.x * 2.0f - 1.0f) * aspect;
-        const float cy = v.y * 2.0f - 1.0f;
-        const float ang = suctionPhase_ * 2.7f + static_cast<float>(i) * 2.1f;
-        const float ox = std::cos(ang) * 0.18f;
-        const float oy = std::sin(ang) * 0.18f;
-        const float len = std::max(std::sqrt(ox * ox + oy * oy), 1e-4f);
-        const float speed = kBaseSpeed * 0.7f * v.strength * scale;
-        float dx = -ox / len;
-        float dy = -oy / len;
-        if (v.kind == fields::Kind::Repel) {
-            dx = -dx;
-            dy = -dy;
-        } else if (v.kind == fields::Kind::Swirl) {
-            dx = -oy / len;
-            dy = ox / len;
-        }
-        out.push_back({cx + ox, cy + oy, cx, cy, radius * 0.8f, dx * speed, dy * speed, 0.0f, 0.0f, 0.0f});
-    }
 }
 
 void Emitters::sparkleSplats(std::vector<Splat>& out, float dt, float aspect, float baseHue, float hueSpan, float radius) {

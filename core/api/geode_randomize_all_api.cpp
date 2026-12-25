@@ -1,4 +1,4 @@
-// Randomize everything (core/viz/panel/RandomizeAll) behind the C ABI: the two-circle gesture's style, look and roll.
+// Randomize everything (core/viz/panel/RandomizeAll) behind the C ABI: the two-circle gesture's style and look.
 #include <algorithm>
 #include <cstring>
 #include <set>
@@ -7,10 +7,8 @@
 #include <vector>
 
 #include "api/geode_api.h"
-#include "viz/params/Params.hpp"
 #include "viz/panel/RandomizeAll.hpp"
 
-using geode::viz::SceneParams;
 namespace randomize_all = geode::viz::randomize_all;
 
 namespace {
@@ -46,23 +44,6 @@ int geode_randomize_all_pick(uint64_t seed, const char* current_style, const cha
     if (look_out) *look_out = picked.look;
     return picked.style.empty() ? 0 : 1;
 } catch (...) {
-    return 0;
-}
-
-int geode_randomize_all_roll(const char* style_id, const char* locked, uint64_t seed, int roll_categories, const float* before,
-                             const float* base, float* out) try {
-    const SceneParams start = SceneParams::fromWire(base);
-    const SceneParams rolled =
-        randomize_all::roll(SceneParams::fromWire(before), start, seed, style_id ? style_id : "", lineSet(locked), roll_categories != 0);
-    rolled.toWire(out);
-    float was[SceneParams::kFieldCount];
-    start.toWire(was);
-    for (int i = 0; i < SceneParams::kFieldCount; ++i) {
-        if (was[i] != out[i]) return 1;
-    }
-    return 0;
-} catch (...) {
-    if (base && out) std::copy_n(base, SceneParams::kFieldCount, out);
     return 0;
 }
 

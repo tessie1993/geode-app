@@ -45,7 +45,7 @@ out vec4 fragColor;
 //   4 BUILD    Openness      solid lacquer with small stars .. a thin scaffold
 //   5 SPACE    Depth         sheets close together and near .. far apart and wide
 //
-// Complexity (Morph) rounds the stars into petals, Warp and Turbulence buckle the sheets, Fractal adds a size of star,
+// Morph rounds the stars into petals, Warp and Turbulence buckle the sheets, Fractal adds a size of star,
 // Spawn opens the front sheet wider, Front layer thickens the sheets, Back layer sets the marble farther off.
 //
 // Written from scratch from the well-known section of the sponge; no code was taken from any published shader.

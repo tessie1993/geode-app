@@ -6,11 +6,11 @@
 
 #include "viz/params/Params.hpp"
 
-// The files the shell keeps a user's looks in: saved palettes (files/palettes/<id>.json), presets
-// (files/presets/**/<name>.json, also a geode://preset link's body and the saved live look) and the template
-// library's names. The shell keeps only bytes and folders: it reads a file, hands the text here and writes back
-// what comes out. Every rule a file's name, its JSON, its defaults and its migration follow is here, in the text
-// org.json wrote before (old files read as they always did). Pure; host-tested in core/tests/look_files_test.cpp.
+// The files the shell keeps a user's looks in: presets (files/presets/**/<name>.json, also a geode://preset link's
+// body and the saved live look) and the template library's names. The shell keeps only bytes and folders: it reads a
+// file, hands the text here and writes back what comes out. Every rule a file's name, its JSON, its defaults and its
+// migration follow is here, in the text org.json wrote before (old files read as they always did). Pure; host-tested in
+// core/tests/look_files_test.cpp.
 namespace geode::viz::files {
 
 // ---- Names ---------------------------------------------------------------------------------------------------
@@ -34,47 +34,9 @@ std::string safeFileName(std::string_view name);
 // given order.
 std::vector<int> order(const std::vector<std::string>& names, bool caseless);
 
-// ---- Saved palettes ------------------------------------------------------------------------------------------
-
-// Your colours (packed 0xRRGGBB, at most five) or, for one saved before the colour picker, a hue gradient.
-struct SavedPalette {
-    std::string id;
-    std::string name;
-    float baseHue = 0.0f;
-    float hueSpan = 1.0f;
-    std::vector<int> stops;
-};
-
-// A palette's id, and its file's stem: safeFileName(name), trimmed, "palette" when nothing is left.
-std::string paletteIdFor(std::string_view name);
-
-// The id from the id (or the name when the id is blank), the name trimmed ("Palette" when empty), the hues held
-// to 0..1 (NaN as 0) and only real colours kept, five at most.
-SavedPalette sanitized(SavedPalette p);
-
-// A palette file as org.json read it: "name" required (any JSON value as its text), "id" optional (blank: the
-// name's id), baseHue 0 and hueSpan 1 when missing or unreadable (NaN too), held to 0..1, "stops" an array of
-// ints whose real colours are kept, five at most. nullopt when the text is no object or has no name.
-std::optional<SavedPalette> readPalette(std::string_view text);
-
-// The file text, as org.json's toString(2) wrote it: id, name, baseHue, hueSpan, stops.
-std::string writePalette(const SavedPalette& p);
-
-// The palette made the look's own: its colours when it has any, else its gradient (viz/params/ParamsPalette).
-SceneParams applyPalette(const SceneParams& params, const SavedPalette& p);
-
-// The saved palette id a look keeps once palette `deletedId` is deleted: "" if it was that one.
-std::string keptPaletteId(std::string_view lookId, std::string_view deletedId);
-// The saved palette id a look keeps on a frame native wrote (a roll, a reset): `lookId` while the frame still
-// draws its own palette, "" once it does not, because a saved palette is its overrides.
-std::string framePaletteId(std::string_view lookId, const SceneParams& frame);
-
-// A palette file migrated to its current id rule: the text it should hold, under the stem paletteIdFor(name).
-std::optional<std::string> migratedPalette(std::string_view text);
-
 // ---- Presets -------------------------------------------------------------------------------------------------
 
-// The envelope ranges the Customize sliders offer (attack 5 ms to 1 s, decay 10 ms to 1.5 s). Every preset the app
+// The envelope ranges (attack 5 ms to 1 s, decay 10 ms to 1.5 s). Every preset the app
 // saves sits inside them; a shared link can say anything.
 inline constexpr float kAttackMin = 0.005f;
 inline constexpr float kAttackMax = 1.0f;
@@ -93,22 +55,16 @@ struct Preset {
     std::string sceneId;
     float attack = 0.0f;
     float decay = 0.0f;
-    std::optional<std::string> customShader;
     SceneParams params;
-    std::string customPaletteId;
-    // The modulation matrix as text (viz/modulation/ModMatrixDocument), "" for none; nullopt for a preset saved
-    // without it (a built-in, an older one), which leaves the modulation as it is.
-    std::optional<std::string> modulation;
 };
 
 // As org.json read it: "name", "sceneId", "attack" and "decay" required (any value as its text or number; a retired
-// style id opens on the style that replaced it), the envelope through finiteIn, "customShader" when
-// present, "modulation" likewise, and the params object's keys beside them (viz/params/ParamsJson, which reads old looks as they were). nullopt
+// style id opens on the style that replaced it), the envelope through finiteIn, and the params object's keys beside
+// them (viz/params/ParamsJson, which reads old looks as they were). Any other key is ignored. nullopt
 // when the text is no object or misses a required key.
 std::optional<Preset> readPreset(std::string_view text);
 
-// The file text, as org.json's toString(2) wrote it: name, sceneId, attack, decay, the params object's keys, then
-// customShader and modulation when set.
+// The file text, as org.json's toString(2) wrote it: name, sceneId, attack, decay, then the params object's keys.
 std::string writePreset(const Preset& p);
 
 // ---- Preset names ----------------------------------------------------------------------------------------------

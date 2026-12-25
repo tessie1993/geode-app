@@ -5,7 +5,6 @@
 #include <algorithm>
 #include <vector>
 
-#include "api/geode_responder_api.h"
 #include "api/geode_stage_api.h"
 #include "geode_game_activity_host.h"
 #include "jni_util.hpp"
@@ -139,9 +138,8 @@ Java_dev_geode_engine_bridge_StageNative_stageSetSound(JNIEnv*, jobject, jlong s
 
 JNIEXPORT void JNICALL
 Java_dev_geode_engine_bridge_StageNative_stageSetLook(JNIEnv* env, jobject, jlong stage, jstring sceneId, jfloatArray params,
-                                                      jstring lfos, jstring adsrs, jfloatArray tuning, jstring reactions,
-                                                      jboolean reducedMotion, jstring transitionId, jlong transitionMs) {
-    geode::jni::LookArgs look(env, sceneId, params, lfos, adsrs, tuning, reactions, reducedMotion, transitionId, transitionMs);
+                                                      jfloatArray tuning, jboolean reducedMotion) {
+    geode::jni::LookArgs look(env, sceneId, params, tuning, reducedMotion);
     if (look.ok()) geode_stage_set_look(stageOf(stage), look.get());
 }
 
@@ -187,21 +185,9 @@ Java_dev_geode_engine_bridge_StageNative_stageSetTouchSmear(JNIEnv*, jobject, jl
     geode_viz_set_touch_smear(StageViz(stage), on == JNI_TRUE ? 1 : 0, strength);
 }
 
-JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_StageNative_stageSetFluidInjection(JNIEnv* env, jobject, jlong stage, jstring force, jstring dye) {
-    Utf8Chars forceSrc(env, force);
-    Utf8Chars dyeSrc(env, dye);
-    geode_viz_set_fluid_injection(StageViz(stage), forceSrc.get(), dyeSrc.get());
-}
-
 JNIEXPORT jint JNICALL
 Java_dev_geode_engine_bridge_StageNative_stageTakeDirectorMoments(JNIEnv*, jobject, jlong stage) {
     return geode_stage_take_director_moments(stageOf(stage));
-}
-
-JNIEXPORT jint JNICALL
-Java_dev_geode_engine_bridge_StageNative_stageLiquidMode(JNIEnv*, jobject, jlong stage) {
-    return geode_stage_liquid_mode(stageOf(stage));
 }
 
 JNIEXPORT jstring JNICALL
@@ -209,17 +195,6 @@ Java_dev_geode_engine_bridge_StageNative_stageError(JNIEnv* env, jobject, jlong 
     std::vector<char> text(geode_stage_error(stageOf(stage), nullptr, 0) + 1, '\0');
     geode_stage_error(stageOf(stage), text.data(), text.size());
     return geode::jni::utf8String(env, text.data());
-}
-
-JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_StageNative_stageGyroPush(JNIEnv*, jobject, jlong stage, jfloat x, jfloat y, jfloat z, jfloat w,
-                                                       jint displayRotation) {
-    geode_viz_gyro_push(StageViz(stage), x, y, z, w, displayRotation);
-}
-
-JNIEXPORT jboolean JNICALL
-Java_dev_geode_engine_bridge_StageNative_stageGyroListens(JNIEnv*, jobject, jlong stage, jboolean wanted) {
-    return geode_stage_gyro_listens(stageOf(stage), wanted == JNI_TRUE ? 1 : 0) ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT void JNICALL
@@ -245,29 +220,6 @@ Java_dev_geode_engine_bridge_StageNative_stageSceneIds(JNIEnv* env, jobject, jlo
     std::vector<char> ids(geode_viz_scene_ids(viz, nullptr, 0) + 1, '\0');
     geode_viz_scene_ids(viz, ids.data(), ids.size());
     return geode::jni::utf8String(env, ids.data());
-}
-
-// The Song events page's picker plays a response on the stage's renderer, and reads its event lights and cost.
-JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_StageNative_stageResponsePreview(JNIEnv* env, jobject, jlong stage, jfloatArray values) {
-    FloatElements data(env, values);
-    if (data.get()) geode_viz_response_preview(StageViz(stage), data.get(), data.length());
-}
-
-JNIEXPORT jfloatArray JNICALL
-Java_dev_geode_engine_bridge_StageNative_stageResponderStatus(JNIEnv* env, jobject, jlong stage) {
-    float out[GEODE_RESP_STATUS_VALUES] = {};
-    const int raw = geode_viz_responder_status(StageViz(stage), out, GEODE_RESP_STATUS_VALUES);
-    const int n = std::clamp(raw, 0, GEODE_RESP_STATUS_VALUES);
-    jfloatArray result = env->NewFloatArray(n);
-    if (result && n > 0) env->SetFloatArrayRegion(result, 0, n, out);
-    return result;
-}
-
-JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_StageNative_stageWarmTransition(JNIEnv* env, jobject, jlong stage, jstring id) {
-    Utf8Chars name(env, id);
-    geode_stage_warm_transition(stageOf(stage), name.get());
 }
 
 // The tile is copied by the call, so the buffer is the caller's again when it returns. A heap buffer has no
@@ -317,11 +269,6 @@ Java_dev_geode_engine_bridge_StageNative_stageStillRead(JNIEnv* env, jobject, jl
     void* bytes = out ? env->GetDirectBufferAddress(out) : nullptr;
     const jlong capacity = bytes ? env->GetDirectBufferCapacity(out) : 0;
     return bytes && capacity > 0 && geode_stage_still_read(stageOf(stage), bytes, static_cast<size_t>(capacity)) ? JNI_TRUE : JNI_FALSE;
-}
-
-JNIEXPORT jboolean JNICALL
-Java_dev_geode_engine_bridge_StageNative_stageTapAlong(JNIEnv*, jobject, jlong stage, jlong uptimeNs) {
-    return geode_viz_tap_along(StageViz(stage), uptimeNs) ? JNI_TRUE : JNI_FALSE;
 }
 
 }  // extern "C"

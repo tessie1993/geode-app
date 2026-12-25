@@ -69,36 +69,15 @@ JNIEXPORT void JNICALL Java_dev_geode_engine_bridge_LoopJobNative_loopJobSetPara
     geode_loop_job_set_params(jobOf(job), data.get(), data.length());
 }
 
-JNIEXPORT void JNICALL Java_dev_geode_engine_bridge_LoopJobNative_loopJobSetLfos(JNIEnv* env, jobject, jlong job,
-                                                                               jstring lfos) {
-    Utf8Chars text(env, lfos);
-    geode_loop_job_set_lfos(jobOf(job), text.get());
-}
-
-JNIEXPORT void JNICALL Java_dev_geode_engine_bridge_LoopJobNative_loopJobSetAdsrs(JNIEnv* env, jobject, jlong job,
-                                                                                jstring adsrs) {
-    Utf8Chars text(env, adsrs);
-    geode_loop_job_set_adsrs(jobOf(job), text.get());
-}
-
 JNIEXPORT void JNICALL Java_dev_geode_engine_bridge_LoopJobNative_loopJobSetSoundTuning(JNIEnv* env, jobject, jlong job,
                                                                                       jfloatArray saved) {
     FloatElements data(env, saved);
     geode_loop_job_set_sound_tuning(jobOf(job), data.get(), data.length());
 }
 
-JNIEXPORT void JNICALL Java_dev_geode_engine_bridge_LoopJobNative_loopJobSetReactions(JNIEnv* env, jobject, jlong job,
-                                                                                    jstring reactions) {
-    Utf8Chars text(env, reactions);
-    geode_loop_job_set_reactions(jobOf(job), text.get());
-}
-
-JNIEXPORT void JNICALL Java_dev_geode_engine_bridge_LoopJobNative_loopJobSetMotion(JNIEnv* env, jobject, jlong job,
-                                                                                 jboolean reducedMotion,
-                                                                                 jstring transitionId,
-                                                                                 jlong transitionMs) {
-    Utf8Chars id(env, transitionId);
-    geode_loop_job_set_motion(jobOf(job), reducedMotion == JNI_TRUE ? 1 : 0, id.get(), transitionMs);
+JNIEXPORT void JNICALL Java_dev_geode_engine_bridge_LoopJobNative_loopJobSetMotion(JNIEnv*, jobject, jlong job,
+                                                                                 jboolean reducedMotion) {
+    geode_loop_job_set_motion(jobOf(job), reducedMotion == JNI_TRUE ? 1 : 0);
 }
 
 JNIEXPORT void JNICALL Java_dev_geode_engine_bridge_LoopJobNative_loopJobSetUnderlay(JNIEnv* env, jobject, jlong job,

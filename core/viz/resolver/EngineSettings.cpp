@@ -4,7 +4,6 @@
 #include <utility>
 
 #include "sound/PlayerSignals.hpp"
-#include "viz/modulation/Reactions.hpp"
 
 namespace geode::signal {
 
@@ -25,13 +24,9 @@ void hearLiveSong(EngineSettings& s) {
 
 EngineSettings globalSettings() {
     EngineSettings s;
-    s.bank = viz::macrobank::global();
     s.director = viz::director::global();
     s.directorTuning = viz::director::tuning();
     s.reach = viz::director::reach();
-    s.kept = viz::director::kept();
-    s.palettes = viz::palette::global();
-    s.handMask = viz::hand::global();
     hearLiveSong(s);
     return s;
 }
@@ -45,11 +40,10 @@ EngineSettings exportSettings(bool entitled, long long durationMs) {
     return s;
 }
 
-std::uint32_t SettingsLatch::pinForExport(bool entitled, long long durationMs) {
+void SettingsLatch::pinForExport(bool entitled, long long durationMs) {
     const EngineSettings s = exportSettings(entitled, durationMs);
     std::lock_guard<std::mutex> guard(lock_);
     pin_ = s;
-    return s.handMask;
 }
 
 bool SettingsLatch::pinned() const {
@@ -82,11 +76,6 @@ bool SettingsLatch::pinnedDirector() const {
 std::uint64_t SettingsLatch::directorSeed() const {
     std::lock_guard<std::mutex> guard(lock_);
     return pin_ ? pin_->director.seed : viz::director::global().seed;
-}
-
-std::uint32_t SettingsLatch::handMask() const {
-    std::lock_guard<std::mutex> guard(lock_);
-    return pin_ ? pin_->handMask : viz::hand::global();
 }
 
 EngineSettings SettingsLatch::latch(bool reducedMotion, double exportSeconds) {

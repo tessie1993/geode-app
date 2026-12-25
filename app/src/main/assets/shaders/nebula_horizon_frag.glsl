@@ -33,7 +33,7 @@ out vec4 fragColor;
 // swallows the eye, and you stand in the other universe at the middle of its disc until it lets you go.
 // Knobs: 0 PULSE "Record ripple", 1 TEXTURE "Groove depth", 2 FLOW "Gear twist", 3 TONE "Ink colours",
 // 4 BUILD "Warp the disc", 5 SPACE "Lean over it".
-// Complexity winds the warp, Chaos and Warp ruffle the disc, Energy the height of the ripple.
+// Morph winds the warp, Chaos and Warp ruffle the disc, Energy the height of the ripple.
 // Cost: at most 72 steps of a few dozen operations; the disc's pattern is read only where a ray crosses it.
 
 #define HZ_STEPS 72

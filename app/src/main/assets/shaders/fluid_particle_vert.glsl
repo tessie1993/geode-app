@@ -38,7 +38,7 @@ void main() {
     vSeed = m.w;
     gl_Position = vec4(s.x / uAspect, s.y, 0.0, 1.0);
     // Cap raised from the old 8 px so Particle size can actually resolve a
-    // shape here; spending it is the user's call and the default scale still
+    // shape here; spending it is the look's call and the default scale still
     // lands around 5 px.
     float widthPx = clamp(uPointScale * (0.8 + vSpeed * 1.6), 1.0, 12.0);
     vec2 held = ptRadiusFade(widthPx * 0.5);

@@ -59,7 +59,6 @@ class PlayerSessionProvider
                     gateKnown = true
                     instance?.let(::leaveLockedStyle)
                     instance?.let(::chooseUnlockedStyle)
-                    instance?.visual?.onCustomShaderAccess(it.allows(ProFeature.ADVANCED_CUSTOMIZATION))
                 }
             }
         }
@@ -95,14 +94,11 @@ class PlayerSessionProvider
                 session.onStyleLocked = {
                     paywall.open(PaywallTrigger.Feature(ProFeature.PREMIUM_STYLES, styleId = session.pendingUnlockSceneId))
                 }
-                session.allowsCustomShaders = { gate.allows(ProFeature.ADVANCED_CUSTOMIZATION) }
-                session.onCustomShaderLocked = { paywall.open(PaywallTrigger.Feature(ProFeature.ADVANCED_CUSTOMIZATION)) }
                 session.allowsRecording = { gate.allows(ProFeature.STUDIO) }
                 session.renderLimits = { gate.renderLimits.withMark(session.watermarkPrefs.value.value) }
                 session.onRecordingLocked = { paywall.open(PaywallTrigger.Feature(ProFeature.STUDIO)) }
                 instance = session
                 leaveLockedStyle(session)
-                if (gateKnown) session.visual.onCustomShaderAccess(gate.allows(ProFeature.ADVANCED_CUSTOMIZATION))
             }
 
         private var owners = 0

@@ -1,7 +1,6 @@
 package dev.geode.data
 
 import dev.geode.model.SceneParams
-import dev.geode.model.StyleKnobs
 import dev.geode.model.VizPlaylistEntry
 import dev.geode.pro.FreeTier
 
@@ -13,28 +12,35 @@ data class VizUiState(
     val shaderError: String? = null,
     val presets: List<Preset> = emptyList(),
     val params: SceneParams = SceneParams.DEFAULT,
-    /** The style knobs of the styles not on screen; [sceneId]'s own are in [params]. */
-    val styleKnobs: StyleKnobs = StyleKnobs.NONE,
     val vizPlaylist: List<VizPlaylistEntry> = emptyList(),
     val vizPlaylistEnabled: Boolean = false,
     val vizPlaylistIntervalSec: Int = NativeLookDefaults.playlistTimerSec,
-    /** Native's transition id (a built-in such as "fade", "random", or a gl-transitions name). */
-    val transitionId: String = NativeLookDefaults.transitionId,
-    val transitionDurationSec: Float = NativeLookDefaults.transitionMs / MS_PER_SECOND,
     val randomEnabled: Boolean = false,
     val randomIntervalSec: Int = NativeLookDefaults.styleTimerSec,
     val randomIncludeStyles: Boolean = true,
     val randomIncludePresets: Boolean = true,
 ) {
     /**
-     * This state with style [id] up: every change of style is this one step. The six style knobs stay with the style
-     * they were turned on and [id] comes with its own, in the same value, so no frame pairs one's style with the other's.
+     * This state with style [id] up as it is built: every change of style is this one step. What a preset or a pinch
+     * set belongs to the look it was set on, so it does not follow to the next style.
      */
-    fun onStyle(id: String): VizUiState {
-        if (id == sceneId) return this
-        val left = styleKnobs.leaving(sceneId, params)
-        return copy(sceneId = id, params = left.onto(params, id), styleKnobs = left.without(id))
-    }
-}
+    fun onStyle(id: String): VizUiState =
+        copy(
+            sceneId = id,
+            params = SceneParams.DEFAULT,
+            attack = NativeLookDefaults.attack,
+            decay = NativeLookDefaults.decay,
+        )
 
-private const val MS_PER_SECOND = 1000f
+    /** This state with the look of [other] up: its style and everything set on it. */
+    fun withLookOf(other: VizUiState): VizUiState =
+        copy(
+            sceneId = other.sceneId,
+            params = other.params,
+            attack = other.attack,
+            decay = other.decay,
+        )
+
+    /** Whether the picture is the one [other] draws. */
+    fun showsLookOf(other: VizUiState): Boolean = sceneId == other.sceneId && params == other.params
+}

@@ -257,7 +257,7 @@ inline constexpr float kTrebleWarp = 1.0f;
 inline constexpr float kMaxSwing = 2.0f;
 
 /**
- * `base` (the user's and the style's motion) pushed by the sound frame. The push is scaled by the
+ * `base` (the look's and the style's motion) pushed by the sound frame. The push is scaled by the
  * absolute drive (sound::driveGain); everything that moves, base included, by sound::motionRate, so
  * silence is the identity (owner's rule: no sound, no movement). Under reduced motion the push takes
  * VisualSafety's scale; the base arrives already scaled by safety::apply. Shape (zoomExp, centre,
@@ -299,7 +299,7 @@ inline Motion trailBase(const TrailAsk& a) {
     return sanitize(m);
 }
 
-/** This frame's motion for the ask: the user's own zoom and warp, held to the silence rule; no band pushes it. */
+/** This frame's motion for the ask: the look's own zoom and warp, held to the silence rule; no band pushes it. */
 inline Motion trailMotion(const TrailAsk& a, const GeodeSoundFrame& s, bool reducedMotion) {
     GeodeSoundFrame heard = s;
     heard.bassAtt = heard.midAtt = heard.trebleAtt = 1.0f;

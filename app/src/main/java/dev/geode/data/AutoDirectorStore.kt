@@ -24,9 +24,9 @@ import kotlin.random.Random
  * The auto-director's switch (Settings › Auto Director & timer) and the play it is directing.
  *
  * The work is native (core/viz/Director): the music's feeling decides behaviour (axes, camera, motion)
- * over every style, never colour or a reaction route. This store only tells the engine how much to
+ * over every style, never colour or how a style answers the music. This store only tells the engine how much to
  * drive (the switch, cut to the free taste by native director::liveAmount) and which play it is: each new track gets a new seed, so a replay is a new film
- * of the same feeling, and an export started now reads the same seed. Like the macros the configuration
+ * of the same feeling, and an export started now reads the same seed. The configuration
  * is process-wide, so the screen and Cast both follow it. The switch itself goes
  * native too: an export's renderer pins its director from it once at prepare (geode_viz_pin_engine_settings,
  * director::forExport), so the player moving on (a new seed, or past the free taste) never reaches a render
@@ -40,8 +40,7 @@ import kotlin.random.Random
  * starts with the director part on. A free user gets the first minute of each song (native director::liveAmount).
  *
  * How far it reaches past its look is [reach] (Visuals › Settings, under Auto Director): the levels and what each
- * does are native (core/viz/DirectorReach); this store keeps the choice and hands it over, with Customize's
- * keep set, which the reach never moves.
+ * does are native (core/viz/DirectorReach); this store keeps the choice and hands it over.
  *
  * Its settings ([tuning], Visuals › Settings under Auto Director) are a native table (core/viz/DirectorTuning):
  * the rows, their labels, ranges and values come from native, and this store keeps the text native hands
@@ -55,8 +54,6 @@ import kotlin.random.Random
 class AutoDirectorStore internal constructor(
     private val repository: SettingsRepository<AutoDirectorSettings>,
     private val scope: CoroutineScope,
-    /** Reads Customize's saved keep set into native ([KeepSetStore.start]) once, on IO; native hands it to the director. */
-    keepAtStart: suspend () -> Unit,
 ) {
     val enabled: StateFlow<Boolean> =
         repository.value
@@ -99,7 +96,6 @@ class AutoDirectorStore internal constructor(
 
     init {
         scope.launch {
-            keepAtStart()
             repository.loaded()
             loaded = true
             repository.value.collect {

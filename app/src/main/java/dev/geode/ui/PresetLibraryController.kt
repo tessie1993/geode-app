@@ -20,14 +20,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/**
- * A preset from outside (a link, a picked file) as the app takes it: null when its shader is longer than
- * [ImportLimits] allows, else with its name held to what the store keeps.
- */
-internal fun importablePreset(preset: Preset): Preset? =
-    preset.takeIf { ImportLimits.acceptsShader(it.customShader) }?.copy(name = ImportLimits.boundedName(preset.name))
+/** A preset from outside (a link, a picked file) as the app takes it: its name held to what the store keeps. */
+internal fun importablePreset(preset: Preset): Preset = preset.copy(name = ImportLimits.boundedName(preset.name))
 
-/** [json] read as a preset to import, off the main thread; null when it is none or past [ImportLimits]. */
+/** [json] read as a preset to import, off the main thread; null when it is none. */
 @WorkerThread
 internal fun readImported(json: String): Preset? = runCatching { PresetStore.fromJson(json) }.getOrNull()?.let(::importablePreset)
 
@@ -45,9 +41,6 @@ internal class PresetLibraryController(
         fun updatePresets(transform: (List<Preset>) -> List<Preset>)
 
         val presetMirrorUri: String?
-
-        /** The modulation as it stands, which a saved preset keeps ("" for none). */
-        val modulationMatrix: String
     }
 
     val folders: StateFlow<PresetFolders> = presets.folders
@@ -91,15 +84,13 @@ internal class PresetLibraryController(
 
     fun savePreset(
         name: String,
-        customShader: String?,
         folder: String = "",
     ) {
         @Suppress("NAME_SHADOWING")
         val name = LooksNative.presetCleanName(name, application.getString(dev.geode.R.string.preset_untitled))
         val s = host.vizState.value
-        val matrix = host.modulationMatrix
         storeScope.launch {
-            presets.save(Preset(name, s.sceneId, s.attack, s.decay, customShader, s.params, matrix), folder)
+            presets.save(Preset(name, s.sceneId, s.attack, s.decay, s.params), folder)
             mirrorPresetToChosenFolder(name)
             relistPresets()
         }

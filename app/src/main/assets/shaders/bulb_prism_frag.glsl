@@ -46,7 +46,7 @@ out vec4 fragColor;
 //   BUILD    Cut        stars and fine lace .. great hexagons
 //   SPACE    Closeness  a small jewel in a wide sky .. eye against the glass
 //
-// Complexity (Morph) walks the map on, Warp and Turbulence dent the ball, Twist turns the jewel, Fractal adds a level,
+// Morph walks the map on, Warp and Turbulence dent the ball, Twist turns the jewel, Fractal adds a level,
 // Spawn adds twenty beads over the faces, Front layer swells jewel and beads, Back layer turns the sky to a finer cut.
 //
 // The forms of degree 12, 20 and 30 are Klein's; the maps are written out from the formulas in Doyle and McMullen,
@@ -229,7 +229,7 @@ void main() {
         vec3 c = 0.5 + 0.5 * cos(BP_TAU * (vec3(0.0, 0.24, 0.46) + x));
         c = c * cos(hue) + cross(axis, c) * sin(hue) + axis * dot(axis, c) * (1.0 - cos(hue));
         c = max(mix(vec3(dot(c, vec3(0.33))), c, 1.4), 0.0);
-        gInk[i] = mix(c, pal(x + 0.1 * sec), mix(0.12, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+        gInk[i] = mix(c, pal(x + 0.1 * sec), 0.12);
     }
     g5[0] = vec3(0.0, 0.0, 1.0);
     for (int k = 0; k < 5; k++) { float t = BP_TAU * float(k) / 5.0; g5[k + 1] = vec3(0.8944272 * cos(t), 0.8944272 * sin(t), 0.4472136); }

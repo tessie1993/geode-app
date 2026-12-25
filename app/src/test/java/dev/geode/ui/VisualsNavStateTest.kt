@@ -12,10 +12,10 @@ class VisualsNavStateTest {
 
     @Test
     fun howeverManyPagesWereSwipedByBackIsOneStepToStyles() {
-        pages.swipeTo(VisualsPage.CUSTOMIZE)
         pages.swipeTo(VisualsPage.PRESETS)
-        pages.swipeTo(VisualsPage.CUSTOMIZE)
-        assertEquals(VisualsTabs.indexOf(VisualsPage.CUSTOMIZE), pages.selectedTab)
+        pages.swipeTo(VisualsPage.STYLES)
+        pages.swipeTo(VisualsPage.PRESETS)
+        assertEquals(VisualsTabs.indexOf(VisualsPage.PRESETS), pages.selectedTab)
         assertTrue(pages.pop())
         assertEquals(VisualsPage.STYLES, pages.top)
         assertFalse("from Styles back leaves Looks", pages.pop())

@@ -56,13 +56,11 @@ public:
     void trimSpares() override {}
     void letSoundGo() override {}
     void releaseScenes() override {}
-    void warmTransition(const std::string&) override {}
     bool recordStart(const RecordAsk&) override { return false; }
     void recordFailed(const RecordAsk&) override {}
     void recordStop(const RecordAsk&) override {}
     std::string error() override { return {}; }
     int takeDirectorMoments() override { return 0; }
-    int liquidMode() override { return 0; }
     bool readStill(Still&) override { return false; }
     void requestStill() override {}
 

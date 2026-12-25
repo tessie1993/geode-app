@@ -28,37 +28,26 @@ constexpr const char* kViz = "geode-viz";
 constexpr const char* kPlayer = "geode-player";
 constexpr const char* kFavourites = "geode-favourites";
 constexpr const char* kAudioFx = "geode-audiofx";
-constexpr const char* kModulation = "geode-mod";
 constexpr const char* kLibrary = "geode-library";
 constexpr const char* kBackground = "geode-background";
 
 constexpr const char* kPrefsDir = "prefs/";
 constexpr const char* kPrefsSuffix = ".json";
 
+constexpr const char* kCreative = "creative";
+
 struct Section {
     std::string id;
     std::vector<std::string> prefsFiles;
     std::vector<std::string> dirs;
     std::vector<std::string> files;
-    // Keys this section owns inside a prefs file another section owns, by prefs file name.
-    std::vector<std::pair<std::string, std::set<std::string>>> borrowed;
 };
 
 const std::vector<Section>& sectionTable() {
     static const std::vector<Section> table = {
-        {"settings",
-         {kGeneral, kViz, kPlayer, kAudioFx, kLibrary, kBackground},
-         {},
-         {},
-         {}},
-        {"creative",
-         {kModulation},
-         {"presets", "palettes", "templates", "editor", "projects", "project-takes", "project-templates"},
-         {},
-         // MacroStore.KEYS + LfoStore.KEYS + PaletteStackStore.KEYS + LookStore.LAYER_KEYS
-         {{kGeneral,
-           {"macro_bank", "lfos", "adsrs", "reactions", "reactions_hand", "reactions_unread", "palette_stack", "customize_layer"}}}},
-        {"music", {kFavourites}, {"music-playlists", "smart-playlists"}, {"library.json", "history.json"}, {}},
+        {"settings", {kGeneral, kViz, kPlayer, kAudioFx, kLibrary, kBackground}, {}, {}},
+        {kCreative, {}, {"presets", "templates", "editor", "projects", "project-takes", "project-templates"}, {}},
+        {"music", {kFavourites}, {"music-playlists", "smart-playlists"}, {"library.json", "history.json"}},
     };
     return table;
 }
@@ -71,13 +60,16 @@ const Section* sectionById(const std::string& id) {
 }
 
 const std::set<std::string>* deviceLocal(const std::string& file) {
-    // PerformanceStore.KEYS, MacroStore.RETIRED_KEYS and CustomizeGroupsCodec.KEYS are folded into geode-prefs.
+    // PerformanceStore.KEYS are folded into geode-prefs. The keys RetiredPrefs.kt lists count as the phone's own too: no
+    // build reads them, so a backup leaves them out and a restore ignores them.
     static const std::map<std::string, std::set<std::string>> table = {
         {kGeneral,
          {"gui_safety_acknowledged", "gui_setup_done", "gui_tutorial_seen", "gui_tutorial_done", "gui_tutorial_resume",
           "gui_tutorial_tips", "gui_tutorial_off", "gui_controls_hints", "preset_mirror_uri", "perf_resolution", "perf_render_scale",
-          "perf_fps_cap", "perf_march_scale", "perf_post_fx", "perf_adapt_frame_time", "perf_adaptive", "perf_liquid_hot", "macro_knobs", "macro_locks",
-          "macro_presets", "customize_open_groups", "customize_tab"}},
+          "perf_fps_cap", "perf_march_scale", "perf_post_fx", "perf_adapt_frame_time", "perf_adaptive", "perf_liquid_hot",
+          "macro_bank", "macro_knobs", "macro_locks", "macro_presets", "lfos", "adsrs", "reactions", "reactions_hand",
+          "reactions_unread", "palette_stack", "customize_layer", "customize_open_groups", "customize_tab", "gui_knob_size"}},
+        {kViz, {"style_knobs", "transition_id", "transition_duration_sec"}},
         {kLibrary, {"roots"}},
         {kPlayer, {"picture_delay_ms"}},
         {kBackground, {"background_uri"}},
@@ -90,6 +82,11 @@ const std::set<std::string>* deviceLocal(const std::string& file) {
 const std::vector<std::string>& excludedSubtrees() {
     static const std::vector<std::string> v = {};
     return v;
+}
+
+// What Creative held in an older backup and no build restores: accepted, then left out.
+bool retiredPath(const std::string& path) {
+    return path == "prefs/geode-mod.json" || path == "prefs/creative/geode-prefs.json" || path.rfind("palettes/", 0) == 0;
 }
 
 // AtomicWrite's in-flight and quarantined files.
@@ -109,14 +106,10 @@ bool contains(const std::vector<std::string>& v, const std::string& s) {
 }
 
 std::string prefsPath(const std::string& file) { return std::string(kPrefsDir) + file + kPrefsSuffix; }
-std::string slicePath(const Section& s, const std::string& file) {
-    return std::string(kPrefsDir) + s.id + "/" + file + kPrefsSuffix;
-}
 
 std::vector<PrefsEntryInfo> prefsEntriesOf(const Section& s) {
     std::vector<PrefsEntryInfo> out;
     for (const auto& f : s.prefsFiles) out.push_back({f, prefsPath(f)});
-    for (const auto& b : s.borrowed) out.push_back({b.first, slicePath(s, b.first)});
     return out;
 }
 
@@ -273,31 +266,14 @@ std::string sectionOfPath(const std::string& path) {
     for (const auto& sub : excludedSubtrees()) {
         if (path == sub || startsWith(path, sub + "/")) return "";
     }
+    if (retiredPath(path)) return kCreative;
     if (startsWith(path, kPrefsDir)) {
         if (!endsWith(path, kPrefsSuffix)) return "";
         const std::string tail = path.substr(std::string(kPrefsDir).size());
         if (tail.size() < std::string(kPrefsSuffix).size()) return "";
         const std::string name = tail.substr(0, tail.size() - std::string(kPrefsSuffix).size());
-        std::vector<std::string> parts;
-        size_t start = 0;
-        while (true) {
-            const size_t slash = name.find('/', start);
-            parts.push_back(name.substr(start, slash == std::string::npos ? std::string::npos : slash - start));
-            if (slash == std::string::npos) break;
-            start = slash + 1;
-        }
-        if (parts.size() == 1) {
-            for (const auto& s : sectionTable()) {
-                if (contains(s.prefsFiles, name)) return s.id;
-            }
-            return "";
-        }
-        if (parts.size() == 2) {
-            const Section* s = sectionById(parts[0]);
-            if (!s) return "";
-            for (const auto& b : s->borrowed) {
-                if (b.first == parts[1]) return s->id;
-            }
+        for (const auto& s : sectionTable()) {
+            if (contains(s.prefsFiles, name)) return s.id;
         }
         return "";
     }
@@ -313,11 +289,6 @@ std::string sectionOfPath(const std::string& path) {
 std::string sectionOfKey(const std::string& prefsFile, const std::string& key) {
     if (const auto* local = deviceLocal(prefsFile)) {
         if (local->count(key)) return "";
-    }
-    for (const auto& s : sectionTable()) {
-        for (const auto& b : s.borrowed) {
-            if (b.first == prefsFile && b.second.count(key)) return s.id;
-        }
     }
     for (const auto& s : sectionTable()) {
         if (contains(s.prefsFiles, prefsFile)) return s.id;
@@ -514,50 +485,6 @@ Failure migrationPath(int version, int target, const std::vector<int>& stepFroms
     return {};
 }
 
-namespace {
-
-// Version 1 -> 2 (BackupMigrations.splitBorrowedKeys): the macros, LFOs, envelopes and reactions that lived inside
-// Settings' prefs file move into Creative's slice, only when the backup holds Creative already.
-Failure splitBorrowedKeys(Manifest& m, std::map<std::string, std::string>& texts, std::vector<FileWrite>& writes) {
-    for (const auto& section : sectionTable()) {
-        if (!contains(m.sections, section.id)) continue;
-        for (const auto& borrowed : section.borrowed) {
-            const std::string& name = borrowed.first;
-            const std::string ownerPath = prefsPath(name);
-            const bool listed = std::any_of(m.entries.begin(), m.entries.end(),
-                                            [&](const EntryRecord& e) { return e.path == ownerPath; });
-            const auto text = texts.find(ownerPath);
-            if (!listed || text == texts.end()) continue;  // no owner file: nothing to move
-            std::vector<PrefEntry> all;
-            if (Failure f = decodePrefs(text->second, all); !f.ok()) return f;
-            std::vector<PrefEntry> moved;
-            std::vector<PrefEntry> kept;
-            for (auto& e : all) (borrowed.second.count(e.key) ? moved : kept).push_back(std::move(e));
-            if (moved.empty()) continue;
-            const std::string slice = slicePath(section, name);
-            std::vector<EntryRecord> entries;
-            for (const auto& e : m.entries) {
-                if (e.path != ownerPath && e.path != slice) entries.push_back(e);
-            }
-            for (const auto& [path, values] : {std::pair<std::string, const std::vector<PrefEntry>*>{ownerPath, &kept},
-                                                std::pair<std::string, const std::vector<PrefEntry>*>{slice, &moved}}) {
-                std::string bytes;
-                if (Failure f = encodePrefs(*values, bytes); !f.ok()) return f;
-                // The rewritten file's SHA-256 is the platform's to compute; nothing reads it after unpack.
-                entries.push_back({path, static_cast<int64_t>(bytes.size()), ""});
-                texts[path] = bytes;
-                const auto at = std::find_if(writes.begin(), writes.end(), [&](const FileWrite& w) { return w.path == path; });
-                if (at != writes.end()) at->bytes = bytes;
-                else writes.push_back({path, bytes});
-            }
-            m.entries = std::move(entries);
-        }
-    }
-    return {};
-}
-
-}  // namespace
-
 // ---- export -----------------------------------------------------------------------------------------------------
 
 ExportPlan planExport(const ExportRequest& request, const Limits& limits) {
@@ -582,7 +509,7 @@ ExportPlan planExport(const ExportRequest& request, const Limits& limits) {
             plan.sources.push_back(std::move(src));
         }
         for (const auto& found : request.files) {
-            if (found.section != section.id || sectionOfPath(found.path) != section.id) continue;
+            if (found.section != section.id || sectionOfPath(found.path) != section.id || retiredPath(found.path)) continue;
             ExportSource src;
             src.path = found.path;
             plan.sources.push_back(std::move(src));
@@ -682,7 +609,7 @@ UnpackPlan planUnpack(const UnpackRequest& request, const Limits& limits) {
     }
     std::set<std::string> read;
     for (const auto& e : manifest.entries) {
-        if (isPrefsPath(e.path) && !sectionOfPath(e.path).empty() && read.insert(e.path).second) {
+        if (isPrefsPath(e.path) && !sectionOfPath(e.path).empty() && !retiredPath(e.path) && read.insert(e.path).second) {
             plan.readForFinish.push_back(e.path);
         }
     }
@@ -697,36 +624,26 @@ Failure checkExtracted(const ExtractItem& item, int64_t size, const std::string&
     return {};
 }
 
-FinishResult finishUnpack(const std::string& manifestText, const std::map<std::string, std::string>& staged) {
+FinishResult finishUnpack(const std::string& manifestText, const std::map<std::string, std::string>& texts) {
     FinishResult r;
     Manifest m;
     if (Failure f = decodeManifest(manifestText, m); !f.ok()) {
         r.failure = f;
         return r;
     }
-    std::map<std::string, std::string> texts = staged;
-    // The migration chain; each step turns its version into the next.
+    // The migration chain; each step turns its version into the next. Version 2 only moved keys that are dropped now, so
+    // its step rewrites nothing.
     std::vector<int> path;
     if (Failure f = migrationPath(m.version, kCurrentVersion, {1}, path); !f.ok()) {
         r.failure = f;
         return r;
     }
-    for (const int from : path) {
-        if (from == 1) {
-            if (Failure f = splitBorrowedKeys(m, texts, r.writes); !f.ok()) {
-                r.failure = f;
-                r.writes.clear();
-                return r;
-            }
-        }
-        m.version = from + 1;
-    }
+    if (!path.empty()) m.version = path.back() + 1;
     // The allowlist runs after migration: it is the current version's.
     std::set<std::string> known;
     for (const auto& id : m.sections) {
         if (!sectionById(id)) {
             r.failure = fail(Problem::Damaged, "unknown sections [" + id + "]");
-            r.writes.clear();
             return r;
         }
         known.insert(id);
@@ -735,22 +652,19 @@ FinishResult finishUnpack(const std::string& manifestText, const std::map<std::s
         const std::string section = sectionOfPath(e.path);
         if (section.empty()) {
             r.failure = fail(Problem::UnsafePath, "'" + e.path + "' is outside what a backup may restore");
-            r.writes.clear();
             return r;
         }
         if (!known.count(section)) {
             r.failure = fail(Problem::Damaged, "'" + e.path + "' belongs to a section not listed");
-            r.writes.clear();
             return r;
         }
-        if (isPrefsPath(e.path)) {
+        if (isPrefsPath(e.path) && !retiredPath(e.path)) {
             const auto text = texts.find(e.path);
             std::vector<PrefEntry> ignored;
             Failure f = text == texts.end() ? fail(Problem::IoFailed, "no staged text for " + e.path)
                                             : decodePrefs(text->second, ignored);
             if (!f.ok()) {
                 r.failure = f;
-                r.writes.clear();
                 return r;
             }
         }

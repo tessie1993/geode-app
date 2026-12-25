@@ -28,25 +28,24 @@ enum class Action : int {
     StepStyle,
     StepPreset,
     StepPlaylist,
-    Macros,
     Record,
     RandomizeAll,
     TouchPlay,
     PlayPause,
 };
-inline constexpr int kActionCount = 12;
+inline constexpr int kActionCount = 11;
 
 inline bool validGesture(int g) { return g >= 0 && g < kGestureCount; }
 inline bool validAction(int a) { return a >= 0 && a < kActionCount; }
 
-// The owner's gesture set (ui-flow decisions › Gestures), by gesture; pinch and twist do nothing.
+// The owner's gesture set (ui-flow decisions › Gestures), by gesture; a swipe down, pinch and twist do nothing.
 inline constexpr std::array<Action, kGestureCount> kDefaultActions = {
     Action::ShowMiniPlayer,  // tap bottom
     Action::ShowMiniPlayer,  // tap top
     Action::ToggleSheet,     // double tap
     Action::StepStyle,       // swipe sideways
     Action::ShowMiniPlayer,  // swipe up
-    Action::Macros,          // swipe down
+    Action::Off,             // swipe down
     Action::Record,          // long press
     Action::RandomizeAll,    // swirl
     Action::TouchPlay,       // two-finger drag
@@ -59,13 +58,13 @@ inline Action defaultAction(Gesture g) { return kDefaultActions[static_cast<size
 // two-finger drag and a pinch move over the visual (touch play), every other gesture opens or does one thing. Off
 // is always last, and the current action stays on the list, first, when it is not suited, so a choice made
 // elsewhere is never hidden. Writes up to capacity; returns how many there are (at most kMaxChoices).
-inline constexpr int kMaxChoices = 8;
+inline constexpr int kMaxChoices = 7;
 
 inline int choices(Gesture g, Action current, Action* out, int capacity) {
     static constexpr Action kSteps[] = {Action::StepStyle, Action::StepPreset, Action::StepPlaylist};
     static constexpr Action kMove[] = {Action::TouchPlay};
-    static constexpr Action kOneShot[] = {Action::ShowMiniPlayer, Action::ToggleSheet, Action::Macros,
-                                          Action::Record, Action::RandomizeAll, Action::PlayPause};
+    static constexpr Action kOneShot[] = {Action::ShowMiniPlayer, Action::ToggleSheet, Action::Record, Action::RandomizeAll,
+                                          Action::PlayPause};
     const Action* suited = kOneShot;
     int suitedCount = static_cast<int>(std::size(kOneShot));
     if (g == Gesture::SwipeSideways) {

@@ -38,7 +38,7 @@ out vec4 fragColor;
 //
 //   PULSE Ground swell, TEXTURE Petals, FLOW Winding, TONE Season, BUILD Arms, SPACE Valley
 //
-// Speed runs the clocks. Complexity (Morph) adds arms, Warp bends the ground, Turbulence frays the petals, Intensity the
+// Speed runs the clocks. Morph adds arms, Warp bends the ground, Turbulence frays the petals, Intensity the
 // light. Spawn adds blossoms, Fractal more rings of petals, Front layer lifts the near ground, Back layer the sky's
 // flower, Detail (steps) the march.
 //
@@ -82,7 +82,7 @@ void meMix() {
         float h = gHue + 0.13 * sin(ME_TAU * 2.0 * t) + 0.40 * smoothstep(0.55, 0.68, t) * smoothstep(1.0, 0.90, t);
         vec3 c = 0.5 + 0.5 * cos(ME_TAU * (vec3(0.0, 0.34, 0.67) + h));
         c = mix(c, c * c * (3.0 - 2.0 * c), 0.8);
-        gInks[i] = mix(c, pal(h), mix(0.28, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+        gInks[i] = mix(c, pal(h), 0.28);
     }
 }
 

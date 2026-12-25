@@ -141,7 +141,7 @@ void main() {
         vec3 c = 0.5 + 0.5 * cos(CL_TAU * (vec3(0.0, 0.33, 0.67) + t + tone));
         c = mix(c, c * c * (3.0 - 2.0 * c), 0.8);
         c = mix(c, vec3(c.r * 0.9, c.g * 0.75, c.b + 0.25 * c.g), smoothstep(0.0, 0.7, c.g - max(c.r, c.b)));
-        gInk[i] = mix(c, pal(t + tone), mix(0.25, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+        gInk[i] = mix(c, pal(t + tone), 0.25);
     }
 
     float wavy = smoothstep(0.0, 1.2, climb), forked = smoothstep(0.7, 2.4, climb), eddies = smoothstep(1.7, 3.4, climb);

@@ -164,7 +164,7 @@ float tubes(vec3 p) {
         float w;
         vec2 q = share(rot(-way * gTwist * along - 0.35 * gFlow) * at, 3.0 - fam, w);
         q.x -= orbit * (1.0 + 0.12 * sin(along + gFlow * 0.6) + 0.18 * bulge);
-        float lay = sqrt(1.0 + pow(orbit * gTwist + (gFine > 0.01 ? 4.2 * thin * gTwist : 0.0), 2.0));
+        float lay = sqrt(1.0 + sqr(orbit * gTwist + (gFine > 0.01 ? 4.2 * thin * gTwist : 0.0)));
         float e = length(q) - thin * (1.0 + gPearl * sin(6.0 * along + 2.1 * w - 1.7 * gFlow) + 0.35 * bulge) + 0.010 * (1.0 - smoothstep(0.008, 0.03, thin));
         float m = soft(d, e / lay, gMelt);
         if (e < d) {
@@ -352,7 +352,7 @@ void main() {
         n = normalize(n);
         sofar += t;
         vec3 p = ro + rd * t;
-        float seen = max(-dot(n, rd), 0.0), fre = pow(1.0 - seen, 4.0);
+        float seen = clamp(-dot(n, rd), 0.0, 1.0), fre = pow(1.0 - seen, 4.0);
         // A mirrored ray that sets out inside the metal goes straight on.
         float turned = dot(n, rd);
         if (b == 1 && turned > 0.0) break;

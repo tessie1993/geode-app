@@ -279,7 +279,7 @@ void main() {
                 float at = mix(tWas, t, back_);
                 float close_ = max(length(gUp), 1e-3);
                 vec3 n = gUp / close_;
-                float nv = abs(dot(n, rd));
+                float nv = min(abs(dot(n, rd)), 1.0);
                 if (dot(n, rd) > 0.0) n = -n;
                 float id = level;
                 float pick = fract(id * 0.618 + 0.3);
@@ -289,7 +289,7 @@ void main() {
                 vec3 T = normalize(vec3(0.0, 0.0, 1.0) - n * n.z + 1e-4);
                 vec3 H = normalize(L - rd);
                 float th = dot(T, H);
-                float satin = pow(max(1.0 - th * th, 0.0), 24.0) * pow(max(dot(n, H), 0.0), 2.0);
+                float satin = pow(max(1.0 - th * th, 0.0), 24.0) * sqr(max(dot(n, H), 0.0));
                 float lit = 0.5 + 0.5 * dot(n, L);
                 lit *= lit;
                 // Sheets closer than a stride run together to one velvet.
@@ -327,7 +327,7 @@ void main() {
                     c = mix(c, gold * (0.16 + 0.5 * lit + 0.6 * satin + 1.3 * note + 0.8 * hat * step(0.5, fract(7.3 * g.x + 3.1 * g.y + 0.3 * time))), th2);
                     alpha = mix(alpha, 0.9, th2);
                 }
-                float ring = gRing.y * exp(-0.8 * pow(id / gLay - gRing.x, 2.0));
+                float ring = gRing.y * exp(-0.8 * sqr(id / gLay - gRing.x));
                 c += b * ring * 0.35;
                 // More than one sheet at once is simply thicker.
                 alpha = 1.0 - pow(1.0 - alpha, min(over, 3.0));

@@ -438,7 +438,7 @@ void main() {
         float edge = level > 2.5 ? 1.0 : 1.0 - smoothstep(0.052, 0.078, rim);
         groove = groove * gTurn[int(level)];
         n = normalize(n - 0.75 * (1.0 - edge) * min(4.0 * k1, 1.0) * (groove - n * dot(groove, n)));
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float turned = smoothstep(0.0, 0.30, ndv);     // at the very outline a normal says nothing
         float lit = max(dot(n, key), 0.0);
         vec3 look = reflect(rd, n);

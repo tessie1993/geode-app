@@ -352,7 +352,8 @@ void main() {
         float pool = h * h;
         pool = pool / (pool + 0.22);
         hexCell = hexLattice(p * 5.2);
-        h = pool * (0.25 + 1.15 * pow(max(hexCell, 0.0), 2.0)) - 0.12;
+        float spike = max(hexCell, 0.0);
+        h = pool * (0.25 + 1.15 * spike * spike) - 0.12;
     } else if (uStyle == 10) {
         // Kundt tube: the same resonance squeezed into a long bore - a 10:1
         // anisotropic resample makes the nodal geometry near-one-dimensional,

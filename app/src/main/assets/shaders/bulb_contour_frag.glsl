@@ -237,7 +237,7 @@ void main() {
             vec3 gv = sV.xyz * 0.75 / eps, gf = sF.xyz * 0.75 / eps, gh = sH.xyz * 0.75 / eps;
             vec3 n3 = normalize(gv);
             n3 *= -sign(dot(n3, rd));
-            float c = max(-dot(n3, rd), 0.0);
+            float c = clamp(-dot(n3, rd), 0.0, 1.0);
             float foot = px * (at + 0.05) / max(c, 0.2);
             gf -= n3 * dot(gf, n3);
             gh -= n3 * dot(gh, n3);

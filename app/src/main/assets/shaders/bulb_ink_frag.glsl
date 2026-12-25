@@ -283,7 +283,7 @@ void main() {
     float gap = min(uResolution.x, uResolution.y) / mix(44.0, 146.0, k1);
     float load = 0.75 + 0.55 * bass * (0.2 + 1.6 * k0) + 0.5 * (k0 - 0.5);
     float far = length(p);
-    float ring = kick > 0.02 ? exp(-9.0 * pow(far - mix(4.5, 0.4, kick), 2.0)) * 2.0 * k0 : 0.0;
+    float ring = kick > 0.02 ? exp(-9.0 * sqr(far - mix(4.5, 0.4, kick))) * 2.0 * k0 : 0.0;
     vec3 w = biFlow(rd * 2.0 + vec3(0.0, 0.0, 0.1 * gT));
     vec3 paper = vec3(0.93, 0.88, 0.78);
     vec3 wash = paper;

@@ -181,7 +181,7 @@ vec3 fcSky(vec3 d, vec2 uv, float px) {
     float g = fcNet(w.zxy * 4.6 - vec3(0.17 * gT, 0.0, 0.1 * gT));
     f += 0.16 * g;
     float r = length(uv);
-    f += 0.7 * gRingK * exp(-9.0 * pow(r - 1.6 * (gRing + 2.5) / 3.7, 2.0));
+    f += 0.7 * gRingK * exp(-9.0 * sqr(r - 1.6 * (gRing + 2.5) / 3.7));
     float s = f * 2.6;
     float n = floor(s);
     float e = fract(s);
@@ -217,7 +217,7 @@ void main() {
     gFall = 0.55 * gT + (state == 3.0 ? 2.4 * (SND_SECTION_BARS + into) : 0.0);
     // P, gyroid, Diamond in turn.
     float m = 0.21 * gT + 2.1 * SND_SECTION_GLIDE + climb * 1.05 + 3.0 * neonForm();
-    vec3 mix_ = pow(0.5 + 0.5 * cos(m - vec3(0.0, 2.094, 4.189)), vec3(2.0));
+    vec3 mix_ = sqr(0.5 + 0.5 * cos(m - vec3(0.0, 2.094, 4.189)));
     mix_ /= dot(mix_, vec3(1.0));
     gP = mix_.x; gG = mix_.y; gD = mix_.z;
     gShear = 3.0 * sin(0.16 * gT + SND_SECTION_GLIDE) + 6.5 * sin(1.1 * climb) + 5.0 * (k2 - 0.5) + 2.0 * neonChaos() * sin(0.5 * gT);
@@ -299,7 +299,7 @@ void main() {
         }
         n = normalize(n);
         vec3 dir = reflect(rd, n);
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float fr = pow(1.0 - ndv, 4.0);
         float far = clamp(px * t / cell * 9.0, 0.0, 1.0);
         vec3 metal = side > 0.0 ? mix(vec3(0.93, 0.96, 1.0), fcInk(0.55), 0.2 + 0.7 * max(k3 - 0.35, 0.0)) : mix(vec3(1.0, 0.70, 0.34), fcInk(0.10), 0.35);

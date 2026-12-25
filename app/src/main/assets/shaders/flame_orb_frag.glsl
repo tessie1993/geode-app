@@ -408,7 +408,7 @@ void main() {
     float other = hit && what < 1.5 ? wave(normalize(vec3(0.8 * on.x - 0.6 * on.z, on.y, 0.6 * on.x + 0.8 * on.z).zxy + 0.35 * sin(on.yzx * 4.0 + 0.3 * gTime))) : 0.0;
     vec3 seen = sky(dir, px * (hit ? 4.0 : 1.0));
     if (hit) {
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float fr = pow(1.0 - ndv, 4.0);
         float dif = max(dot(n, L), 0.0);
         float hot = pow(max(dot(dir, L), 0.0), 40.0);

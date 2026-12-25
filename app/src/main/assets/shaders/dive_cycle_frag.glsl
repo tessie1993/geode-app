@@ -359,7 +359,7 @@ void main() {
     vec3 col = sky;
     if (hitT > 0.0) {
         vec3 key = part * normalize(vec3(0.5, 0.8, 0.6));
-        float ndl = max(dot(nrm, key), 0.0), ndv = max(dot(nrm, -rd), 0.0);
+        float ndl = max(dot(nrm, key), 0.0), ndv = clamp(dot(nrm, -rd), 0.0, 1.0);
         float who = sndChroma(mod(deep * 5.0, 12.0)); who = who * who * live;
         float far = log(length(base - gFocus) / gScale + 1e-3);
         float ring = gRingOn * exp(-5.0 * (far - gRing) * (far - gRing));

@@ -340,7 +340,7 @@ void main() {
         vec3 c;
         if (side == 0.0) {
             vec2 h = ftStream(w, a);
-            float r = length(h), an = atan(h.y, h.x);
+            float r = length(h), an = angleOf(h);
             // Six streams wind round the ring together, and so round every one of its copies in the bays.
             float lane = log(max(r, 1e-3)) * (2.2 + 6.0 * clamp(uFractal, 0.0, 1.0)) + 6.0 / FT_TAU * an - 0.7 * clock.y;
             float id = floor(lane), f = lane - id;

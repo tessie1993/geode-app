@@ -905,7 +905,7 @@ void main() {
             float s = terraSphere(ro, rd, at, 0.42 * growBirthScale(uBirths[2 * k], uBirths[2 * k + 1]));
             if (s > 0.0) {
                 vec3 m = normalize(ro + rd * s - at);
-                float f = pow(1.0 - abs(dot(m, rd)), 2.0);
+                float f = sqr(1.0 - abs(dot(m, rd)));
                 col = mix(col, mnFilm(1.4 * f + 0.3 * m.y), 0.10 + 0.55 * f);
             }
         }

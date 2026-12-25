@@ -340,7 +340,7 @@ void main() {
     if (solid) {
         vec4 tr = hit.trap;
         float r = length(p - vec3(0.0, 0.15, 0.0));
-        float ndv = max(dot(nor, -rd), 0.0);
+        float ndv = clamp(dot(nor, -rd), 0.0, 1.0);
         float ao = clamp(1.15 - used / max(uSteps, 1.0), 0.15, 1.0) * mix(0.15, 1.0, smoothstep(0.02, 0.7, tr.x));
         float dif = max(dot(nor, key), 0.0);
         // Thin as petals: the light of the heart comes through them, most where they are far out and fine.
@@ -377,7 +377,7 @@ void main() {
         float rib = 0.5 + 0.5 * cos(11.0 * cut);
         vec3 leaf = ink(gHue + 0.50 + 0.07 * mod(id.y, 3.0) + 0.2 * d) * (0.12 + 0.55 * d + 0.55 * rib * rib * rib * d);
         leaf += ink(gHue + 0.05) * smoothstep(0.028 + px, 0.0, abs(d - 0.39)) * (0.4 + 1.3 * sndSpectrum(0.05 + 0.08 * mod(id.x, 10.0)) * gDrive);
-        float fres = 0.35 + 0.65 * pow(1.0 - max(-rd.y, 0.0), 3.0);
+        float fres = 0.35 + 0.65 * pow(1.0 - clamp(-rd.y, 0.0, 1.0), 3.0);
         vec3 deep = dome.brg * 0.65 + ink(gHue + 0.62) * 0.05;
         col = deep * (0.5 + 0.5 * fres);
         col = mix(col, leaf, pad / (1.0 + 30.0 * px * px));

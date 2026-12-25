@@ -289,7 +289,7 @@ void main() {
     vec3 col = vec3(0.0);
     if (hit) {
         n = normalize(n);
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float key = max(dot(n, normalize(up + 0.6 * rt - 0.6 * fw)), 0.0);
         float tone = gTone + 0.11 * seen.x + 0.056 * uEscapeColor * seen.y + 0.08 * sin(phase + 2.0 * seen.x);
         vec3 a = ink(tone);

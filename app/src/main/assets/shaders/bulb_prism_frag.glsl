@@ -301,12 +301,12 @@ void main() {
         float ta_ = clamp((oa - od * nd) / den, 0.9 * gSize, reach);
         float tr = max(ta_ * nd - od, 0.0);
         float q = length(o + d * tr - a * ta_);
-        float pulse = exp(-14.0 * pow(ta_ / gSize - 0.8 - 0.55 * gRing, 2.0)) * gRingK;
+        float pulse = exp(-14.0 * sqr(ta_ / gSize - 0.8 - 0.55 * gRing)) * gRingK;
         beams += bpInk(0.30 + 0.02 * float(i)) * (0.10 + 0.6 * note + 1.4 * pulse) * 0.012 / (0.012 + q * q * 14.0) * smoothstep(0.35, 0.0, q);
     }
 
     // The way of the light: into the jewel, through its heart, out at the back, and off to the sky.
-    float inside = dot(o, o) < pow(bpRadius(normalize(o)), 2.0) ? 1.0 : 0.0;
+    float inside = dot(o, o) < sqr(bpRadius(normalize(o))) ? 1.0 : 0.0;
     float t = 1e4;
     if (inside < 0.5) {
         vec2 h = bpBall(o, d, gSize * 1.45);
@@ -328,7 +328,7 @@ void main() {
         vec3 a = bpAxis(who);
         float note = sndChroma(mod(float(who) * 7.0, 12.0));
         vec3 n = normalize(o + d * tb - a * reach);
-        float c = max(-dot(n, d), 0.0);
+        float c = clamp(-dot(n, d), 0.0, 1.0);
         col += bpInk(0.30 + 0.02 * float(who)) * (0.08 + 1.2 * note * note * c) + bpLight(reflect(d, n), key) * (0.15 + 0.85 * pow(1.0 - c, 4.0));
         thr *= 0.55;
         d = normalize(d - 1.1 * n * c);
@@ -381,7 +381,7 @@ void main() {
         if (stage == 2) tilt = tilt * spin;
         if (stage == 3) { col += thr * cut * mix(0.42, 0.65, drop); break; }
         vec3 m = normalize(n + gCut * tilt * (stage == 1 ? -1.0 : 1.0));
-        c = max(-dot(m, d), 0.0);
+        c = clamp(-dot(m, d), 0.0, 1.0);
         float fr = 0.05 + 0.95 * pow(1.0 - c, 5.0);
         col += thr * bpLight(reflect(d, m), key) * fr * (stage == 1 ? 0.3 : 1.0);
         if (stage == 0) {

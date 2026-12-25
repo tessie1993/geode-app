@@ -312,7 +312,7 @@ void main() {
     vec3 back = behind(look, hit ? 0.35 : 0.0);
     vec3 col = back;
     if (hit) {
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float ring = ringOf(t);
         float h = hash1(who);
         float sounds = sndChroma(mod(note * 7.0 + (kind > 2.5 ? 5.0 : 0.0), 12.0));

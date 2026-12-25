@@ -294,7 +294,7 @@ void main() {
             n += e * d;
             if (++tap < 4) continue;
             n = normalize(n);
-            float ndv = max(-dot(n, rd), 0.0);
+            float ndv = clamp(-dot(n, rd), 0.0, 1.0);
             float fog = exp(-0.105 * gone);
             float run = gKickAt - seen.x;
             float band = exp(-46.0 * run * run) * gKickLit * gPulse;
@@ -358,7 +358,7 @@ void main() {
         c += own * own * 0.10;
         col += thr * c * fog;
         // And it is a mirror.
-        float f = 0.22 + 0.7 * pow(1.0 - max(-dot(n, rd), 0.0), 4.0);
+        float f = 0.22 + 0.7 * pow(1.0 - clamp(-dot(n, rd), 0.0, 1.0), 4.0);
         thr *= f * mix(vec3(0.9), own, 0.4);
         n = normalize(n + 0.05 * neonChaos() * vec3(sin(9.0 * a.z), 0.0, sin(9.0 * a.x)) + 0.03 * wave * vec3(1.0, 0.0, 1.0));
         ro = a + n * 0.012;

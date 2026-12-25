@@ -408,7 +408,7 @@ void main() {
         if (gKind == 0) lean -= turn_ * (below ? 0.12 : min(steep, 1.0) * 0.55);
         vec3 n = normalize(vec3(-lean.x, 1.0, -lean.y));
 
-        float seen = max(dot(n, -rd), 0.0), fre = pow(1.0 - seen, 4.0);
+        float seen = clamp(dot(n, -rd), 0.0, 1.0), fre = pow(1.0 - seen, 4.0);
         vec3 r = reflect(rd, n);
         float dif = max(dot(n, L), 0.0), spec = pow(max(dot(r, L), 0.0), 60.0);
         float lift = below ? 0.45 : 0.0;

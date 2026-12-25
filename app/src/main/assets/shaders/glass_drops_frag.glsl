@@ -487,7 +487,7 @@ void main() {
         float low = pow(max(dot(rf, -up), 0.0), 3.0);
         vec3 c = win * vec3(1.3, 1.27, 1.2) * (0.55 + 0.9 * gHat) + ink(hue + 0.45) * low * 0.35;
         // Light gathers on the side away from the lamp.
-        float focus = pow(max(dot(n, -key), 0.0), 2.0) + 0.6 * pow(max(dot(refract(rd, n, 0.75), -key), 0.0), 6.0);
+        float focus = sqr(max(dot(n, -key), 0.0)) + 0.6 * pow(max(dot(refract(rd, n, 0.75), -key), 0.0), 6.0);
         float ringNote = sndChroma(mod(floor(3.0 * along + 24.0), 12.0));
         c += mix(vec3(dot(dye, vec3(0.33))), dye, min(2.0 * k3, 1.0)) * (0.4 + 1.2 * k3) * (0.03 + 0.45 * focus + 0.8 * ringNote * ringNote * (0.3 + 0.7 * nd));
         c += ink(hue + 0.18) * edge * edge * edge * (0.45 + 0.4 * gBass);

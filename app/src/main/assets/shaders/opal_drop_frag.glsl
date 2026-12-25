@@ -245,7 +245,7 @@ void main() {
             if (++tap < 4) continue;
             n = normalize(n);
             tap = -1;
-            float fr = pow(1.0 - max(-dot(n, rd), 0.0), 4.0);
+            float fr = pow(1.0 - clamp(-dot(n, rd), 0.0, 1.0), 4.0);
             way += t;
             vec3 r = reflect(rd, n);
             float sun = pow(max(dot(r, normalize(vec3(0.5, 0.7, 0.4))), 0.0), 60.0);
@@ -269,7 +269,7 @@ void main() {
     // and turn against one another. A look goes in through one after another, and out again behind.
     float ph = 0.13 * gT + 0.5 * climb + 1.3 * drop;
     float grown = fract(ph), born = floor(ph);
-    float cloud = pow(max(k3 - 0.35, 0.0) / 0.65, 2.0);
+    float cloud = sqr(max(k3 - 0.35, 0.0) / 0.65);
     float heave = 0.3 + pulse * (0.4 + 0.6 * bass);    // the bass drives the relief up out of the shells
     float stir = 0.015 + 0.26 * k2 * k2 * k2;
     float share = mix(0.14, -0.13, k4) - 0.04 * drop;
@@ -347,7 +347,7 @@ void main() {
         f = max(mix(vec3(dot(f, vec3(0.3, 0.55, 0.15))), f, 1.25), 0.0);
         f += pow(max(dot(reflect(rd, n2), sun), 0.0), 30.0) * 0.45 * fine;
         // Where the numbers run wild the sheet is only a dark, smooth film.
-        vec3 film = drInk(own + 0.5 + 0.25 * graze) * (0.02 + 0.16 * pow(1.0 - graze, 2.0)) * there + drInk(own + 0.12) * 0.012 * there;
+        vec3 film = drInk(own + 0.5 + 0.25 * graze) * (0.02 + 0.16 * sqr(1.0 - graze)) * there + drInk(own + 0.12) * 0.012 * there;
         vec3 mist = mix(vec3(0.9, 0.92, 1.0), drInk(own + 0.2), 0.5) * cloud * 0.22 * there;
         float dim = exp(-0.55 * float(met - 1));
         col += through * (f * stone * mix(1.0, dim, mix(0.3, 0.8, drop)) + (film + mist) * (1.0 - stone));

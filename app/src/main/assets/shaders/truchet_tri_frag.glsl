@@ -542,7 +542,7 @@ void main() {
     vec3 col = env;
     if (met) {
         float lit = max(dot(n, key), 0.0);
-        float ndv = max(-dot(n, ray), 0.0);
+        float ndv = clamp(-dot(n, ray), 0.0, 1.0);
         float fr = 0.06 + 0.8 * pow(1.0 - ndv, 4.0);
         vec3 own = dye[0];
         vec3 c;

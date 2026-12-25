@@ -490,7 +490,7 @@ void main() {
             c3_ = mix(c3_, mist * 1.4, smoothstep(0.16, -0.02, seen.y * (leg == 0 ? 1.0 : 1.2)) * 0.8);
         } else {
             vec3 dir = vec3(kaDot(v, e1) * c, kaDot(v, e2) * c, s);
-            float ndv = max(-dot(dir, n), 0.0);
+            float ndv = clamp(-dot(dir, n), 0.0, 1.0);
             float fr = pow(1.0 - ndv, 3.0);
             // Light from the lantern of the room, from the open vault, and from the eye.
             vec3 L = vec3(-p.xy, 0.0);

@@ -372,7 +372,7 @@ void main() {
     vec3 col = flow * (1.0 + 1.2 * swirl);
     if (hit) {
         float r = length(p.xz);
-        float ndv = max(-dot(n, rd), 0.0), fr = pow(1.0 - ndv, 3.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0), fr = pow(1.0 - ndv, 3.0);
         float dif = max(dot(n, key), 0.0), back = max(-dot(n, key), 0.0);
         float hot = pow(max(dot(way, key), 0.0), 36.0);
         float ao = mix(1.0, 0.35, clamp(used / float(SD_STEPS), 0.0, 1.0));

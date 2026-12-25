@@ -296,7 +296,7 @@ void main() {
             slope += normalize(g.xz + 1e-4) * (0.35 * gRingK * k * exp(-9.0 * k * k) + 0.03 * sin(9.0 * r - 1.6 * gMt) / (1.0 + r));
             slope /= 1.0 + 0.3 * water;
             vec3 m = normalize(vec3(-slope.x, 1.0, -slope.y));
-            wet = 0.6 + 0.4 * pow(1.0 - max(-dot(rd, m), 0.0), 3.0);
+            wet = 0.6 + 0.4 * pow(1.0 - clamp(-dot(rd, m), 0.0, 1.0), 3.0);
             float v = sakWaves(g.xz * 3.2, 0.3 * gMt) + 0.45 * sakWaves(g.xz * 3.2 * SA_PHI * SA_PHI, -0.4 * gMt);
             float s = v * 4.0 + 1.2 * log(r + 0.2) - 0.35 * gMt;
             float w = 0.05 + px * water * 24.0 * (1.0 + 0.3 * water);
@@ -319,7 +319,7 @@ void main() {
         n = normalize(n + 1e-6);
         float dist = gone + t;
         if (first > 1e3) first = dist;
-        float ndv = abs(dot(n, rd));
+        float ndv = min(abs(dot(n, rd)), 1.0);
         if (dot(n, rd) > 0.0) n = -n;
         float key = max(dot(n, sun), 0.0);
         float back = max(-dot(n, sun), 0.0);

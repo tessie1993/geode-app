@@ -350,7 +350,7 @@ void main() {
     }
     if (hit) {
         n = normalize(n);
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float key = max(dot(n, normalize(up + 0.6 * rt - 0.5 * fw)), 0.0);
         vec3 a = ink(gTone - 0.04 + 0.18 * uEscapeColor * lv);
         float D = 2.0 * atanh(min(sqrt(deep), 0.9999));

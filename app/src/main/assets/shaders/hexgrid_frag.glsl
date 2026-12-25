@@ -301,7 +301,7 @@ void main() {
             float knot = smoothstep(3.6 * thin + w, 2.2 * thin, corner) * max(seam1, seam2) * greatKnot * min(1.0, 3.0 * thin / max(w, 1.0e-4));
             now += mix(lines, vec3(1.0), 0.3) * knot * (0.9 + 1.4 * hats * pulse);
             now += lines * exp(-corner * 0.35 / thin) * greatKnot * (0.25 + 0.6 * hats * pulse);
-            glint = 0.42 + 0.55 * pow(1.0 - max(dot(n, -d), 0.0), 4.0);
+            glint = 0.42 + 0.55 * pow(1.0 - clamp(dot(n, -d), 0.0, 1.0), 4.0);
             glint *= 1.0 - line;
             // Then on, mirrored.
             vec3 r = reflect(d, n);

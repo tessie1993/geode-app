@@ -242,7 +242,7 @@ vec3 beyond(vec3 d, float px) {
     float az = atan(d.x, d.z);
     // The smoke always runs on round the sky, so it never closes into an oval.
     float v = 3.0 * az / DO_TAU + 1.5 * d.y + 0.14 * sin(1.7 * w.x) + 0.10 * sin(2.3 * w.y);
-    vec3 c = ink(0.55 + 0.06 * sin(DO_TAU * v)) * (0.050 + 0.08 * pow(0.5 + 0.5 * sin(DO_TAU * v), 2.0));
+    vec3 c = ink(0.55 + 0.06 * sin(DO_TAU * v)) * (0.050 + 0.08 * sqr(0.5 + 0.5 * sin(DO_TAU * v)));
     // Great woven bands from horizon to horizon.
     float l = 0.0, h = 0.0;
     for (int j = 0; j < 5; j++) {
@@ -372,7 +372,7 @@ void main() {
     if (hit) {
         n = normalize(n + 1e-6);
         vec3 p = ro + rd * t;
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float from = length(p);
         float ring = ringOn * exp(-1.4 * (from - ringAt) * (from - ringAt));
         float ao = clamp(1.3 - float(used) / 75.0, 0.25, 1.0);

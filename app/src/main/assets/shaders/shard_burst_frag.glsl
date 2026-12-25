@@ -436,7 +436,7 @@ void main() {
             col += thr * c;
             continue;
         }
-        float facing = abs(dot(rd, n));
+        float facing = min(abs(dot(rd, n)), 1.0);
         float f = 0.04 + 0.96 * pow(1.0 - facing, 4.0);
         // A face is stained by its two directions, each strongest by its own edge.
         float share = smoothstep(-0.6, 0.6, st.x * st.x - st.y * st.y + 0.5 * wave.y);

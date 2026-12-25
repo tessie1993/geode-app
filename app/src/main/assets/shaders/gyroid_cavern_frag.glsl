@@ -257,7 +257,7 @@ void main() {
         in_ = normalize(in_ + 1.0e-5);
         bool ours = f1 > 0.0;
         in_ = ours ? in_ : -in_;                                      // toward the river of this half
-        float facing = abs(dot(n, rd)), lod = gPx * t / k;
+        float facing = min(abs(dot(n, rd)), 1.0), lod = gPx * t / k;
         // Two families of hue, and nothing else: warm stone round the one river, cold round the other.
         float shift = 0.045 * sin(dot(hitX, vec3(0.5, 0.3, 0.4))) + 0.035 * f2;
         vec3 stone = ink((ours ? 0.985 : 0.565) + shift);
@@ -298,7 +298,7 @@ void main() {
         // Agate in the cut: thin bands from one half's colour over to the other's.
         float rings = depth * 7.0 + 0.5 * f3 + 0.4 * sin(3.0 * hitX.x), wideRing = 7.0 * lod / max(gWall, 0.05);
         float band = mix(0.4, smoothstep(0.0, 0.16 + wideRing, fract(rings)) * smoothstep(1.0, 0.45, fract(rings)), smoothstep(0.7, 0.2, wideRing));
-        vec3 agate = mix(ink(0.72), mix(light, bright, bed), band) * (0.10 + 0.55 * band) * (0.30 + 0.9 * shine + 0.5 * pow(1.0 - facing, 2.0));
+        vec3 agate = mix(ink(0.72), mix(light, bright, bed), band) * (0.10 + 0.55 * band) * (0.30 + 0.9 * shine + 0.5 * sqr(1.0 - facing));
         col = mix(col, agate * (0.42 + 0.5 * layer), sawn);
         col += bright * vein * hollow * (0.05 + 0.35 * shine + 0.4 * hats * pulse);
         vec3 h = normalize(in_ - rd);

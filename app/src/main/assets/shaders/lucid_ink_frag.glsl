@@ -300,7 +300,7 @@ void main() {
     if (dot(n, rd) > 0.0) n = -n;
     n = normalize(n - 0.55 * (g.x * ta + g.y * tz));
     vec3 key = normalize(-0.4 * rt + (0.4 + 0.8 * pitch) * up - 0.7 * fw);
-    float ndv = max(-dot(n, rd), 0.0);
+    float ndv = clamp(-dot(n, rd), 0.0, 1.0);
     float turned = smoothstep(0.0, 0.25, ndv);        // at the very outline a normal says nothing
     float lit = max(dot(n, key), 0.0) * (0.3 + 0.7 * turned);
     vec3 look = reflect(rd, n);

@@ -262,7 +262,7 @@ void main() {
 
     float hue = 0.22 * clamp(SND_HELD_NOTE_CHANGE, 0.0, 1.0) + hueTone;
     gPinch = 0.8 * kick * pinchK;
-    gLip = sqrt(1.0 + pow(gBulge * SC_BULGE_K + gPinch * SC_PINCH_FALL, 2.0));
+    gLip = sqrt(1.0 + sqr(gBulge * SC_BULGE_K + gPinch * SC_PINCH_FALL));
 
     vec3 ro;
     vec3 rd;

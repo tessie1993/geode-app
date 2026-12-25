@@ -492,7 +492,7 @@ void main() {
     vec3 glow = mix(ink(0.50), vec3(1.0, 0.90, 0.75), 0.5) * sun;
     vec3 col = vec3(0.0);
     if (met) {
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float fr = 0.06 + 0.94 * pow(1.0 - ndv, 4.0);
         vec3 lamp = normalize(vec3(0.7 * sin(0.4 * bars), 0.5 + high, 0.6));
         float key = max(dot(n, lamp), 0.0);

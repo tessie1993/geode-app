@@ -274,7 +274,7 @@ float map(vec3 p, float foot) {
     float pl = (0.11 * tri(zig) + 0.045 * tri(zig * 3.0 + 0.3 * tri(th * 24.0 / SH_TAU)) * smoothstep(0.10, 0.03, foot / R)) * gPleat * (0.12 + 0.88 * folded);
     float wallAt = mix(1.0, 4.3, gOpen);
     float far = log(length(q.xy) + 0.3 + abs(p.z - gEye.z) * 0.5);
-    float ringAt = gRingOn * exp(-6.0 * pow(far - gRing, 2.0));
+    float ringAt = gRingOn * exp(-6.0 * sqr(far - gRing));
     float best = (wallAt - rho - pl * mix(1.0, 2.5, gOpen)) * R;
     // Its carving, looked at only from near by.
     float deep = 0.10 * mix(1.0, 3.0, gOpen);
@@ -499,14 +499,14 @@ void main() {
     // A look that never came to an end sees the wall's mean through the haze.
     vec3 col = mix((ink(0.44) + ink(0.58)) * 0.16, fogc, 1.0 - exp(-0.0085 * seen * seen - 0.03 * seen));
     if (hitT > 0.0) {
-        float ndv = max(dot(nrm, -rd), 0.0);
+        float ndv = clamp(dot(nrm, -rd), 0.0, 1.0);
         vec3 toGreat = vec3(axis(floor(s) + 0.5), (floor(s) + 0.5) * gLen) - base;
         float gd = length(toGreat);
         float key = max(dot(nrm, normalize(-rd + 0.6 * up - 0.3 * rt)), 0.0);
         float lamp = part < 0.5 ? max(dot(nrm, toGreat / gd), 0.0) / (0.6 + 0.30 * gd * gd) : 0.4 * max(dot(nrm, up), 0.0);
         float foot = px * hitT / max(ndv, 0.25);
         float far = log(length(base.xy - axis(s)) + 0.3 + abs(base.z - ro.z) * 0.5);
-        float ringAt = gRingOn * exp(-6.0 * pow(far - gRing, 2.0));
+        float ringAt = gRingOn * exp(-6.0 * sqr(far - gRing));
         float who = sndChroma(mod(floor(id * 12.0) + 5.0 * kind, 12.0)); who = who * who * live;
         float ao = 0.18 + 0.82 * air;
         float crisp = smoothstep(0.05, 0.01, foot / size);
@@ -558,7 +558,7 @@ void main() {
         float haze = 1.0 - exp(-(0.0085 * hitT * hitT + 0.03 * hitT) * mix(1.0, 0.6, open_)) * (1.0 - 0.92 * smoothstep(mix(6.5, 5.0, open_), mix(12.5, 11.0, open_), hitT));
         col = mix(col, fogc * (1.0 + 0.6 * uBackLayer), haze);
         // The outer cages stand in the dusk.
-        col *= 1.0 - 0.6 * open_ * smoothstep(1.3, 2.6, length(base.xy - axis(s)) * (1.0 - gWide * pow(sin(0.5 * SH_TAU * s), 2.0)));
+        col *= 1.0 - 0.6 * open_ * smoothstep(1.3, 2.6, length(base.xy - axis(s)) * (1.0 - gWide * sqr(sin(0.5 * SH_TAU * s))));
     }
     col += ink(0.05) * min(halo, 1.0) * (0.14 + 0.22 * hat) * (1.0 + 0.8 * uFrontLayer);
 

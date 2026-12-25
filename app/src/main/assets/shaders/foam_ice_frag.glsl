@@ -374,7 +374,7 @@ void main() {
     float scale = 1.0, span = 0.0;
     if (on) {
         n = normalize(n + 1e-6);
-        ndv = max(dot(n, -rd), 0.0);
+        ndv = clamp(dot(n, -rd), 0.0, 1.0);
         fr = pow(1.0 - ndv, 4.0);
         look = refract(rd, n, 0.75);
         from = hit;

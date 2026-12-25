@@ -146,7 +146,7 @@ vec3 fsSky(vec3 d, vec2 uv) {
 
 /** Light on a film of thickness th: rgb its colour, a how much it hides. */
 vec4 fsLit(vec3 n, vec3 d, float th, float hat) {
-    float ndv = abs(dot(n, d));
+    float ndv = min(abs(dot(n, d)), 1.0);
     float fr = pow(1.0 - ndv, 3.0);
     vec3 r = reflect(d, n);
     float sp = pow(max(dot(r, normalize(vec3(-0.5, 0.8, -0.6))), 0.0), 60.0) + 0.6 * pow(max(dot(r, normalize(vec3(0.7, 0.2, -0.5))), 0.0), 90.0);

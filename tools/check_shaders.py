@@ -6,7 +6,7 @@ missing include fails here as it fails on the phone), then compiles for an
 OpenGL target. The Silk simulation bodies (silk_step, silk_show) are not whole
 shaders; they are compiled inside the preamble core/viz/styles/silk/SimGlsl.cpp
 wraps them in. Before compiling it lints every shader and lib for the time
-rule (see speed_twice) and every resolved fragment shader for an int precision
+rule (see speed_twice) and for squares taken with pow (see pow_square), and every resolved fragment shader for an int precision
 before its first 32-bit uint hash (see int_precision_late). glslc will not take `#version 300 es`
 for SPIR-V, so the check bumps it to 310 es: it catches syntax, type and
 undeclared-name errors, not ES 3.00-only restrictions. With no shader named it
@@ -144,6 +144,37 @@ def check_speed_rule():
     return bad
 
 
+def pow_square(text):
+    """Line numbers of `pow(x, 2.0)`: undefined where x is negative, and a phone may draw the pixel black.
+
+    SwiftShader, which tools/glslcheck renders with, answers as if x were positive, so no picture shows it here.
+    """
+    code = COMMENTS.sub(lambda m: "\n" * m.group(0).count("\n"), text)
+    hits = []
+    for call in re.finditer(r"\bpow\s*\(", code):
+        depth, at = 1, call.end()
+        comma = at
+        while depth and at < len(code):
+            depth += {"(": 1, ")": -1}.get(code[at], 0)
+            if code[at] == "," and depth == 1:
+                comma = at
+            at += 1
+        if re.fullmatch(r"(vec[234]\()?2\.0*\)?", code[comma + 1:at - 1].strip()):
+            hits.append(code.count("\n", 0, call.start()) + 1)
+    return hits
+
+
+def check_pow_square():
+    expect(pow_square, "float a = pow(b - c, 2.0);", [1])
+    expect(pow_square, "// pow(b, 2.0)\nvec3 a =\n  pow(f(b, c), vec3(2.0));", [3])
+    expect(pow_square, "float a = pow(b, 2.05) + pow(2.0, b) + pow(max(b, 2.0), 3.0);", [])
+    bad = [f"{p.name}:{line}" for p in sorted(SHADERS.glob("*.glsl"))
+           for line in pow_square(p.read_text(encoding="utf-8"))]
+    for b in bad:
+        print(f"FAIL {b}: pow(x, 2.0) is undefined where x is negative; write sqr(x) (lib_scene_uniforms) or x * x")
+    return bad
+
+
 # 32-bit uint work: a hex or long decimal uint literal, or a float bit cast.
 UINT32 = re.compile(r"\b(0x[0-9a-fA-F]+u|\d{6,}u|floatBitsToUint|uintBitsToFloat)\b")
 HIGHP_INT = re.compile(r"precision\s+highp\s+int\s*;")
@@ -225,6 +256,7 @@ def compiles(glslc, stage, path):
 
 def main():
     speed_failed = check_speed_rule()
+    square_failed = check_pow_square()
     precision_failed = check_int_precision()
     glslc = sys.argv[1]
     names = sys.argv[2:] or sorted(
@@ -263,9 +295,11 @@ def main():
     print(f"{total - len(failed)}/{total} shaders compiled")
     if speed_failed:
         print(f"{len(speed_failed)} statement(s) multiply an accumulated clock by uSpeed")
+    if square_failed:
+        print(f"{len(square_failed)} square(s) taken with pow")
     if precision_failed:
         print(f"{len(precision_failed)} fragment shader(s) hash in uint before `precision highp int;`")
-    sys.exit(1 if failed or speed_failed or precision_failed else 0)
+    sys.exit(1 if failed or speed_failed or square_failed or precision_failed else 0)
 
 
 if __name__ == "__main__":

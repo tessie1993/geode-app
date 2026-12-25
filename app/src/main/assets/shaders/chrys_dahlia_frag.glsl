@@ -375,7 +375,7 @@ void main() {
     vec3 flow = wall(uv - heart + bend, 2.0 / uResolution.y * (hit && !(more.x == 1.0 && far_ > 0.98) ? 4.0 : 1.0));
     vec3 col = flow;
     if (hit) {
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float fr = pow(1.0 - ndv, 3.0);
         vec3 key = normalize(B * vec3(-0.5, 0.75, -0.6));
         float dif = max(dot(n, key), 0.0);

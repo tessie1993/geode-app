@@ -335,7 +335,7 @@ vec4 small(vec3 rd, vec3 n, float r, float id) {
         thru *= 1.0 - op;
         prev = g;
     }
-    float nd = max(-dot(n, rd), 0.0);
+    float nd = clamp(-dot(n, rd), 0.0, 1.0);
     float fr = glassFresnel(nd, 1.45);
     vec3 out_ = glassRefract(d1, -(n + d1 * chord), 1.45);
     float aa = smoothstep(0.0, 0.10, nd);
@@ -454,7 +454,7 @@ void main() {
         if (outside) {
             p = ro + rd * h.x;
             vec3 n = p / gR;
-            nd = max(-dot(n, rd), 0.0);
+            nd = clamp(-dot(n, rd), 0.0, 1.0);
             float fr = glassFresnel(nd, ior);
             vec3 rf = reflect(rd, n);
             vec3 rv = reflect(rdV, (roV + rdV * h.x) / gR);
@@ -524,7 +524,7 @@ void main() {
         float wave = exp(-26.0 * shell * shell / (gR * gR)) * smoothstep(0.02, 0.35, gKick) * min(gPulse, 1.6);
         if (hit) {
             n = normalize(n);
-            float ndv = max(-dot(n, dir), 0.0);
+            float ndv = clamp(-dot(n, dir), 0.0, 1.0);
             vec3 key = normalize(vec3(-0.5, 0.75, -0.45));
             key.xy = mr * key.xy; key.yz = mt * key.yz; key.xz = my * key.xz;
             float dif = 0.5 + 0.5 * dot(n, key);

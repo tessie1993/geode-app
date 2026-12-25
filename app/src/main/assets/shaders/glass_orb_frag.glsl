@@ -199,7 +199,7 @@ vec3 liquid(vec3 d, float dark) {
     vec3 c = mix(ink(0.40 + 0.05 * v), ink(0.60 + 0.04 * v), w) * (0.10 + 0.46 * smoothstep(1.0, 0.0, e) * (0.35 + 0.65 * w));
     // Fine grain runs along the bands, and a bright thread where two meet.
     c *= 0.72 + 0.28 * smoothstep(-0.2, 0.5, sin(26.0 * v + 3.0 * q.y));
-    c += ink(0.96 + 0.06 * v) * 0.75 * smoothstep(0.86, 0.99, e) * (0.25 + 0.75 * pow(0.5 + 0.5 * sin(2.0 * q.y + 1.0), 2.0));
+    c += ink(0.96 + 0.06 * v) * 0.75 * smoothstep(0.86, 0.99, e) * (0.25 + 0.75 * sqr(0.5 + 0.5 * sin(2.0 * q.y + 1.0)));
     return c * dark;
 }
 
@@ -410,7 +410,7 @@ void main() {
             c *= i == 0 ? 0.42 : 1.05;
             inner = i == 0 ? c : mix(inner, c, 0.86);
         } else if (hit) {
-            float ndv = max(-dot(n, rd), 0.0);
+            float ndv = clamp(-dot(n, rd), 0.0, 1.0);
             float fr = glassFresnel(ndv, 1.5);
             float dif = 0.5 + 0.5 * dot(n, lamp);
             float solid = clamp(0.30 * lv, 0.0, 0.85) * mix(1.0, 0.55, ink_);
@@ -459,7 +459,7 @@ void main() {
         float core = smoothstep(0.80, 0.97, ndv);
         col += mix(c, vec3(1.0, 0.95, 0.88), 0.5) * core * (0.25 + 1.2 * note);
         col += vec3(1.0, 0.95, 0.9) * pow(max(dot(bN, normalize(lamp - rd)), 0.0), 120.0) * 1.4;
-        col += c * pow(1.0 - ndv, 2.0) * 1.5;
+        col += c * sqr(1.0 - ndv) * 1.5;
     }
     col *= 1.0 - 0.22 * dot(uv, uv) * 0.35;
     // A soft shoulder: bright stays coloured.

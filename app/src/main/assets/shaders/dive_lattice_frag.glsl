@@ -443,7 +443,7 @@ void main() {
         float h = ltHash(mod(seed, 8.0));
         float shell = length(p) - gRingAt;
         float ring = gRingOn * exp(-0.35 * shell * shell);
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float note = sndChroma(floor(h * 11.99));
         note = note * note * here;
         vec3 neon = ink(0.55 + 0.60 * h);

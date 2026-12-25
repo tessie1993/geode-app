@@ -334,11 +334,11 @@ void main() {
         vec3 g = skin.yzw - dot(skin.yzw, n) * n;
         float bump = (0.016 + 0.030 * k1) * exp(-1.5 * skin.x * skin.x);
         vec3 nb = normalize(n - g * bump * 2.2);
-        float ndv = max(-dot(nb, rd), 0.0);
+        float ndv = clamp(-dot(nb, rd), 0.0, 1.0);
         float fr = pow(1.0 - ndv, 3.0);
         float key = max(dot(nb, sun), 0.0);
         float wrap = 0.5 + 0.5 * dot(nb, sun);
-        float thin = pow(max(dot(rd, sun), 0.0), 2.0);
+        float thin = sqr(max(dot(rd, sun), 0.0));
         vec3 h = normalize(sun - rd);
         float spec = pow(max(dot(nb, h), 0.0), 48.0);
         if (bed) {

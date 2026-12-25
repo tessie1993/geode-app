@@ -370,7 +370,7 @@ void main() {
         vec3 L = normalize(vec3(-0.4, 0.8, 0.45));
         float spec = pow(max(dot(reflect(rd, n), L), 0.0), 40.0);
         // A hot core facing the eye, coloured at the rim: an emissive tube.
-        vec3 tube = mix(pal(hue), vec3(1.0), 0.55 * pow(facing, 4.0)) * (0.35 + 0.75 * pow(facing, 2.0))
+        vec3 tube = mix(pal(hue), vec3(1.0), 0.55 * pow(facing, 4.0)) * (0.35 + 0.75 * sqr(facing))
                   + pal(hue + 0.1) * fres * 0.6 + vec3(spec) * 0.4;
         col = tube * pers + col * 0.2;
         col = mix(col, pal(hueBase + 0.6) * 0.03, 1.0 - exp(-hitT * 0.03));

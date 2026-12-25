@@ -357,7 +357,7 @@ void main() {
         vec3 L = normalize(vec3(0.45, 0.85, 0.30));
         float key = max(dot(n, L), 0.0);
         float fill = 0.5 + 0.5 * n.y;
-        float fres = pow(1.0 - max(dot(n, -rd), 0.0), 3.0);
+        float fres = pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 3.0);
         float depth = 1.0 / hz.y;
         // Deep in the throat it is dark but for its own lamp.
         float shade = mix(1.0, mix(0.25, 1.0, smoothstep(0.05, 0.85, depth)), inside);

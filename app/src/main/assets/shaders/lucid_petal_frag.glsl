@@ -408,7 +408,7 @@ void main() {
         vec3 sv = (peSkin(at.x, at.y + 0.002, al) - peSkin(at.x, at.y - 0.002, al)) / 0.004;
         vec3 n = normalize(turn[w] * cross(su, sv) + 1e-9);
         if (dot(n, rd) > 0.0) n = -n;
-        float c1 = max(-dot(n, rd), 0.0);
+        float c1 = clamp(-dot(n, rd), 0.0, 1.0);
         float foot = px * t / size[w] / max(c1, 0.12);
         // Around the pole the ellipses fan out; V and W count rings there as evenly as u counts rulings.
         float cv = max(abs(cos(at.y)), 1e-3);

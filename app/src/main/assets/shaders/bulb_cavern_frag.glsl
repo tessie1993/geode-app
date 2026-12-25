@@ -338,7 +338,7 @@ void main() {
     } else if (met) {
         n = normalize(n);
         float dif = max(dot(n, L), 0.0);
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float rim = pow(1.0 - ndv, 3.0);
         float ao = clamp(1.1 - used / 62.0, 0.12, 1.0) * smoothstep(0.02, 0.42, sqrt(land.trap.x) );
         float rr = length(q);

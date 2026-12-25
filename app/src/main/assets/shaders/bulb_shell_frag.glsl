@@ -314,7 +314,7 @@ void main() {
         col += vec3(1.0, 0.95, 0.9) * pow(max(dot(reflect(rd, n), key), 0.0), 40.0) * (0.25 + 0.35 * hat);
         float rim = exp(-abs(got.trap.x) * 60.0);
         col += mix(bhInk(hue + 0.4), warm, 0.2) * rim * (0.40 + 0.4 * hat) * (0.5 + glow);
-        col += bhInk(hue + 0.55) * pow(1.0 - abs(face), 3.0) * 0.5;
+        col += bhInk(hue + 0.55) * pow(max(1.0 - abs(face), 0.0), 3.0) * 0.5;
     } else {
         // The room: what comes through every window falls on floor and dome.
         float r = length(end_);

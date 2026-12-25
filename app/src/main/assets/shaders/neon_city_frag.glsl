@@ -455,7 +455,7 @@ void main() {
     vec3 col = seen;
     if (hit) {
         float y = ro.y + rd.y * t - gStand;
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float fr = pow(1.0 - ndv, 3.0);
         float key = max(dot(n, normalize(vec3(0.0, 0.7, 0.0) - 0.6 * fw + 0.6 * rt)), 0.0);
         bool loose = gLvl < 0.0;

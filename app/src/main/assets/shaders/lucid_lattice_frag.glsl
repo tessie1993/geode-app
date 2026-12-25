@@ -407,7 +407,7 @@ void main() {
     vec3 col = laSky(look, hit ? 1.0 : 0.0);
     if (hit) {
         vec3 p = ro + rd * t;
-        float c1 = max(-dot(n, rd), 0.0);
+        float c1 = clamp(-dot(n, rd), 0.0, 1.0);
         float fr = pow(1.0 - c1, 4.0);
         float lit = max(dot(n, key), 0.0);
         float ao = clamp(1.25 - float(used) / 70.0, 0.25, 1.0) * (0.22 + 0.78 * air);

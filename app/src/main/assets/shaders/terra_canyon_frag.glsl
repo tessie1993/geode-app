@@ -463,7 +463,7 @@ vec3 paint(vec3 p, inout vec3 n, vec3 rd, float tier, out vec3 glow) {
     col = mix(col, metal * (1.0 - 0.25 * min(deepCut, 1.0)), min(gold, 0.85));
     glow += metal * gold * gGold * (0.3 + fil.y) / (1.0 + deepCut);
     // Glass: the angle walks the hue, more the nearer TONE stands to jewel.
-    float fres = 1.0 - abs(dot(n, rd));
+    float fres = max(1.0 - abs(dot(n, rd)), 0.0);
     col = mix(col, tint(hue + 1.3 * fres + 0.5 * fil.y), max(2.0 * gJewel - 1.0, 0.0) * 0.8 * fres);
     glow += tint(hue + 0.4 + 2.0 * fres) * gJewel * gJewel * 0.35 * pow(fres, 3.0);
     return col;
@@ -587,7 +587,7 @@ void main() {
             // The mirrored ball: the whole world again, bent round its skin, with oil colours sliding over it.
             ro += rd * orbT;
             vec3 bn = normalize(ro - orb);
-            float rim = pow(1.0 - max(dot(bn, -rd), 0.0), 3.0);
+            float rim = pow(1.0 - clamp(dot(bn, -rd), 0.0, 1.0), 3.0);
             rd = reflect(rd, bn);
             col = rim * 0.5 * horizon + 0.22 * tint(gHue + 1.4 * bn.y + 0.6 * bn.x + 0.05 * t0);
             tintBy = vec3(0.9, 0.95, 1.0) * (1.0 - 0.6 * rim);

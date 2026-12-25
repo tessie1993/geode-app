@@ -241,7 +241,7 @@ float rootsTree(vec3 p) {
     fat -= 1.2 * smoothstep(12.0, 4.0, size * wide.x / gLod);
     float a = log(l);
     float lead = a - mix(gLevel.x, gLevel.y, fat);
-    float ang = atan(w.y, w.x);
+    float ang = angleOf(w);
     gAt = vec4(id, depth, ang, size * wide.x / gLod);
     float bark = cos(HOLLOW_TAU * rootsGrain(p.y, ang)) * smoothstep(6.0, 30.0, gAt.w);
     float d = l / max(dz, 1.0e-30) * clamp(lead, -1.0, 0.9) * wide.x;

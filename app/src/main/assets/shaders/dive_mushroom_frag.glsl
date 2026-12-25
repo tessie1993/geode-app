@@ -335,7 +335,7 @@ void main() {
         float ring = ringOn * exp(-1.6 * (away - ringAt) * (away - ringAt));
         float note = sndChroma(floor(id * 12.0));
         note = note * note * live;
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         vec3 key = normalize(vec3(0.35, 0.7, -0.35));
         if (gK > 0.004) key = normalize(vec3(gAxis - p.xy, -0.6));
         float lit = 0.5 + 0.5 * dot(n, key);

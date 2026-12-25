@@ -326,7 +326,7 @@ void main() {
         float fre = 0.06 + 0.94 * pow(1.0 - clamp(-dot(n0, d), 0.0, 1.0), 4.0);
         vec3 mir = reflect(dir, back0);
         float win = smoothstep(0.55, 0.98, dot(mir, normalize(vec3(-0.5, 0.75, -0.55)))) + 0.7 * smoothstep(0.7, 1.0, dot(mir, normalize(vec3(0.8, -0.3, -0.5))));
-        float seam = exp(-pow((t0 - near0) / (0.020 + 1.6 * f), 2.0)) + 0.5 * exp(-pow((near1 - t1) / (0.020 + 1.6 * f), 2.0));
+        float seam = exp(-sqr((t0 - near0) / (0.020 + 1.6 * f))) + 0.5 * exp(-sqr((near1 - t1) / (0.020 + 1.6 * f)));
         float lip = smoothstep(0.16 + 3.0 * f, 0.0, way);
         vec3 own = stain * (0.10 + 0.55 * note + 0.8 * wave) + ink(grey + 0.4) * fre * 0.5;
         own += (0.35 * win + seam * (0.22 + 0.55 * hat)) * mix(vec3(1.0), ink(grey + 0.15), 0.55);

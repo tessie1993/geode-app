@@ -314,7 +314,7 @@ void main() {
         } else if (sKind < 2.5) {
             vec3 body = ink(0.28 + hue);
             float edge = smoothstep(0.9, 0.2, ndv);
-            float thread = exp(-pow((sLine + 0.0085) / (0.0040 + 0.6 * fine), 2.0)) * smoothstep(0.03, 0.006, fine);
+            float thread = exp(-sqr((sLine + 0.0085) / (0.0040 + 0.6 * fine))) * smoothstep(0.03, 0.006, fine);
             col = body * body * (0.05 + 0.30 * lit + 0.30 * edge) + ink(0.40 + hue) * thread * (0.75 + 0.6 * uFrontLayer) + mix(body, ink(0.40 + hue), 0.5) * note * (0.20 + 0.8 * edge + 2.0 * thread);
         } else if (sKind < 3.5) {
             // The bars of the cages: dark in the middle, lit along both their edges.

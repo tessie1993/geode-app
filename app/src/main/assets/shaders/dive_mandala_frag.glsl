@@ -331,7 +331,7 @@ void main() {
 
         n = normalize(n);
         if (dot(n, rd) > 0.0) n = -n;
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float r = length(p.xy);
         float wave = gWaveOn * exp(-3.0 * (r - gWaveAt) * (r - gWaveAt));
         float note = sndChroma(mod(cell * 5.0, 12.0));
@@ -397,7 +397,7 @@ void main() {
             c += body * (wave * 0.8 + note * 0.25 * lightUp);
             c += vec3(1.0, 0.95, 0.88) * 0.25 * pow(max(dot(reflect(rd, n), L), 0.0), 30.0);
             c += body * 0.35 * pow(1.0 - ndv, 3.0);
-            a *= clamp(mix(0.40, 1.10, k3) * (1.0 - 0.20 * drop) + 0.35 * pow(1.0 - ndv, 2.0) + 0.3 * max(web, thread) + 0.3 * edge, 0.0, 1.0);
+            a *= clamp(mix(0.40, 1.10, k3) * (1.0 - 0.20 * drop) + 0.35 * sqr(1.0 - ndv) + 0.3 * max(web, thread) + 0.3 * edge, 0.0, 1.0);
             // The one behind stands in the shade of the one before.
             c *= exp(-0.055 * t);
         }

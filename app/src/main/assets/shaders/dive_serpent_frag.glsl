@@ -369,7 +369,7 @@ void main() {
         vec3 n = dot(z.n, rd) > 0.0 ? -z.n : z.n;
         // Every lane is a little rounded, like a strap.
         n = normalize(n + 0.75 * L.y * L.y * L.y * normalize(z.side));
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float foot = px * z.t / gWide / max(ndv, 0.12);
         float ahead = mod(z.along - s + 0.5 * DS_LEN, DS_LEN) - 0.5 * DS_LEN;
         float run = z.copy < 0.5 ? pulseOn * exp(-0.10 * (ahead - pulse) * (ahead - pulse)) : pulseOn * 0.4 * exp(-0.4 * (z.t - 0.2 * pulse) * (z.t - 0.2 * pulse));
@@ -392,7 +392,7 @@ void main() {
         float tile = loz < 1.0 ? 1.0 : 0.35;
         vec3 e = ink(hue + (loz < 1.0 ? 0.0 : 0.06)) * (0.10 + 0.34 * lit * mix(0.6, tile, seen) + 0.9 * note + 0.8 * run);
         e += ink(hue + 0.46) * (edge * (0.40 + 0.6 * k1) + nest * (0.10 + 0.95 * k1)) * want * (0.6 + 0.6 * note);
-        e += ink(hue + 0.28 + 0.2 * look.y) * pow(0.5 + 0.5 * dot(look, key), 6.0) * 0.45;
+        e += ink(hue + 0.28 + 0.2 * look.y) * pow(max(0.5 + 0.5 * dot(look, key), 0.0), 6.0) * 0.45;
         e += ink(hue + 0.2) * pow(1.0 - ndv, 4.0) * 0.35;
         float kerb = smoothstep(0.030 + 1.2 * foot, 0.022 - 0.01 * min(foot * 50.0, 1.0), L.x) * smoothstep(1.0, 0.2, foot * 4.0);
         e = mix(e, mix(ink(hue + 0.10), vec3(1.0, 0.94, 0.82), 0.25) * (0.66 + 0.8 * hat + 1.2 * run), kerb);

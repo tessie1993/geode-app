@@ -112,7 +112,7 @@ float land(vec2 q) {
         if (!gPaint && max(abs(d.x), abs(d.y)) - a > 2.9) continue;
         vec2 e = d - h.zw * clamp(dot(d, h.zw), -a, a);
         float l = sqrt(dot(e, e) + 0.004);
-        if (gFacet > 0.0) l = mix(l, sqrt(pow(max(abs(e.x), 0.5 * abs(e.x) + 0.866 * abs(e.y)), 2.0) + 0.004), gFacet);
+        if (gFacet > 0.0) l = mix(l, sqrt(sqr(max(abs(e.x), 0.5 * abs(e.x) + 0.866 * abs(e.y))) + 0.004), gFacet);
         float w = exp(-5.0 * l);
         s += w; g += w / l * e; amp += w * kd.y;
         if (gPaint) hues += exp(-2.2 * l) * max(1.0 - abs(q.y / WH_DEEP - row - float(i / 3)), 0.0) * vec3(1.0, kd.zw);
@@ -284,7 +284,7 @@ void main() {
     if (hitT > 0.0) {
         float note = sNote;
         float hue = sHue + uEscapeColor * 0.16 * (sLevel - 2.0);
-        float ndv = max(dot(nrm, -rd), 0.0);
+        float ndv = clamp(dot(nrm, -rd), 0.0, 1.0);
         float seen = smoothstep(0.02, 0.25, ndv);
         // Light that runs along the ridges, each its own way.
         float a = atan(sFrom.y, sFrom.x), lane = floor(sPhase / WH_TAU + 0.5);

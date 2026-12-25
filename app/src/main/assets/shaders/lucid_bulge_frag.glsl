@@ -291,7 +291,7 @@ void main() {
     float lamp = sndChroma(mod(floor(gCell.x * 5.0 + gCell.y * 7.0 + 0.5), 12.0));
     lamp = lamp * lamp * live;
     float id = buHash(gCell);
-    float ndv = max(-dot(n, rd), 0.0);
+    float ndv = clamp(-dot(n, rd), 0.0, 1.0);
     vec3 key = normalize(rt * 0.7 + up * (0.3 + 1.1 * pitch) - fw * 0.45);
     float lit = max(dot(n, key), 0.0);
     float back = max(dot(n, normalize(-rt + 0.2 * up - 0.1 * fw)), 0.0);

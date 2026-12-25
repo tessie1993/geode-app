@@ -194,7 +194,7 @@ void main() {
                 n = max(n, l);
                 m = min(m, dot(z, z));
             }
-            float ndv = max(-dot(trunkN, rd), 0.0);
+            float ndv = clamp(-dot(trunkN, rd), 0.0, 1.0);
             float ring = exp(-0.6 * (trunkT - front) * (trunkT - front)) * kick * pulse;
             vec3 cc = caInk(0.62 + 0.25 * sqrt(m)) * (0.12 + 0.65 * ndv * exp(-7.0 * e));
             cc += caInk(0.15 + 0.2 * trunkQ.y) * n * (0.6 + 0.6 * mids + 1.2 * ring);

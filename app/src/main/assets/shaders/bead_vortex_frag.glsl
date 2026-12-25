@@ -394,7 +394,7 @@ void main() {
     vec3 col = back;
     if (hit) {
         vec3 p = ro + rd * t;
-        float c1 = max(-dot(n, rd), 0.0);
+        float c1 = clamp(-dot(n, rd), 0.0, 1.0);
         float fr = pow(1.0 - c1, 3.0);
         float lit = max(dot(n, key), 0.0);
         float ao = clamp(1.2 - float(used) / 90.0, 0.2, 1.0) * mix(1.0, 0.35 + 0.65 * smoothstep(-0.6, 0.9, dent), deep);

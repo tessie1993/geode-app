@@ -307,7 +307,7 @@ void main() {
         float fine = px * t;
         float note = sndChroma(mod((id.x * 4.0 + id.y) * 7.0, 12.0));
         note = note * note * here;
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float ring = gRingOn * exp(-0.8 * (p.z - gRingAt) * (p.z - gRingAt));
         vec3 glow = ink(0.05 + 0.07 * id.y + 0.33 * id.x);
         float hue = 0.13 * id.x + 0.25 * id.y + 0.03 * c1.z;

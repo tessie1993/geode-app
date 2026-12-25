@@ -491,7 +491,7 @@ void main() {
             float open = clamp(world(p + n * 0.16) / 0.115, 0.0, 1.0);
             float open2 = clamp(world(p + n * 0.55) / 0.40, 0.0, 1.0);
             float ao = (0.30 + 0.70 * open) * (0.40 + 0.60 * open2);
-            float rim = pow(1.0 - max(dot(n, -rd), 0.0), 3.0);
+            float rim = pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 3.0);
             vec3 key = normalize(vec3(0.25, 0.9, -0.55));
             float dif = max(dot(n, key), 0.0);
             float back = max(dot(n, normalize(vec3(0.0, 0.35, 1.0))), 0.0);
@@ -540,7 +540,7 @@ void main() {
         vec3 n = vec3(0.0, 1.0, 0.0);
         n.xz += 0.030 * (vec2(terraNoise(p.xz * 5.0 + 20.0), terraNoise(p.zx * 5.0 + 60.0)) - 0.5);
         n = normalize(n);
-        left *= (0.30 + 0.68 * pow(1.0 - max(dot(n, -rd), 0.0), 3.0)) * vec3(0.85, 0.95, 1.0);
+        left *= (0.30 + 0.68 * pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 3.0)) * vec3(0.85, 0.95, 1.0);
         rd = reflect(rd, n);
         ro = p + n * 0.01;
     }
@@ -555,7 +555,7 @@ void main() {
             if (s <= 0.0 || s > firstT) continue;
             vec3 n = normalize(eye + look * s - c);
             vec3 facet = normalize(floor(n * 2.5) + 0.5);
-            float rim = pow(1.0 - max(dot(n, -look), 0.0), 2.0);
+            float rim = sqr(1.0 - max(dot(n, -look), 0.0));
             col = mix(col, tint(gHue + dot(facet, vec3(0.3, 0.5, 0.2))) * (0.4 + 0.5 * abs(facet.y)) + 0.6 * rim, 0.35 + 0.5 * rim);
         }
     }

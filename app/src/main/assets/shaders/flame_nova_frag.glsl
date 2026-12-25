@@ -191,7 +191,7 @@ float nvMap(vec3 p) {
     s = mix(s * s, s, 0.25);
     // The two poles stay low, open down to the core.
     s *= 1.0 - gPole * smoothstep(0.72, 1.0, abs(p.z) / r);
-    float ring = gKick * 0.22 * exp(-pow((r - gFront) * 1.6, 2.0));
+    float ring = gKick * 0.22 * exp(-sqr((r - gFront) * 1.6));
     float star = r - gBody * (0.34 + gReach * s + ring);
     float wall = gWall * (1.12 - gCarve * (0.45 * s + 0.5 * ring)) - r;
     gSide = step(wall, star);

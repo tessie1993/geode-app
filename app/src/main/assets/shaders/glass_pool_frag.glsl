@@ -455,12 +455,12 @@ void main() {
         float note = sndChroma(mod(dId * 7.0, 12.0));
         float ndv = max(-dot(n, rd), 0.0);
         vec3 c = ink(0.04 + 0.08 * mod(dId, 4.0));
-        col = seen[0] * (0.7 + 0.5 * ndv) + seen[1] * fr * 2.0 + c * (pow(1.0 - ndv, 2.0) * 1.1 + 0.9 * note * note);
+        col = seen[0] * (0.7 + 0.5 * ndv) + seen[1] * fr * 2.0 + c * (sqr(1.0 - ndv) * 1.1 + 0.9 * note * note);
         col += pow(max(dot(n, normalize(lamp - rd)), 0.0), 100.0) * 1.5;
     } else if (what < 0.0 || what == 2.0) {
         col = seen[0];
     } else {
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         vec3 film = ink(0.98 + 0.20 * (1.0 - ndv) + 0.22 * crest);
         // Storey by storey the towers change dress, like enamel laid in bands.
         float storey = floor(p.y * 6.0 + 0.5);

@@ -184,7 +184,7 @@ float veDrape(vec3 p) {
     if (d < 0.6) f = veFold(a, s);
     gFoldAt = f;
     float amp = gFoldAmp * (1.0 - 0.90 * gOn) * min(0.05 + 0.10 * s, 0.32) * (1.0 - 0.75 * gTaut);
-    float wave = gKick * exp(-pow((s - gBeat) * 1.3, 2.0));
+    float wave = gKick * exp(-sqr((s - gBeat) * 1.3));
     d -= amp * (f - 0.5) + 0.16 * wave * smoothstep(0.0, 0.5, s);
     // The train goes on rolling out to where the eye loses it.
     d -= 0.10 * gWind * sin(1.6 * r - 1.2 * gT + 2.0 * sin(2.0 * a)) * smoothstep(1.3, 3.0, r);
@@ -617,7 +617,7 @@ void main() {
             float back = 0.16 * (1.0 + 2.2 * gKick) * exp(-1.2 * abs(p.y - gRise));
             body = veSilk(n, -rd, mix(fold, 0.75, on), 1.3 * marb, back);
             // On the shape the dye takes the light like enamel, a colour to a face.
-            float day = pow(max(0.5 + 0.5 * dot(n, normalize(vec3(0.55, 0.65, 0.5))), 0.0), 2.0);
+            float day = sqr(max(0.5 + 0.5 * dot(n, normalize(vec3(0.55, 0.65, 0.5))), 0.0));
             lie = on * (0.50 + 0.50 * gOpen);
             body = mix(body, veInk(marb + 0.22 * n.x + 0.17 * n.y + 0.10) * (0.18 + 1.55 * day * day), 0.92 * lie * (1.0 - 0.6 * gNight) * gDye);
             // The dye has run in contours.
@@ -646,11 +646,11 @@ void main() {
             thread *= (0.40 + 0.6 * max(dot(n, normalize(vec3(0.4, 0.8, 0.5))), 0.0)) * (0.8 + 0.8 * gNight);
             body = mix(body, thread, lace.x * smoothstep(0.02, 0.25, gLaceAmt * where) * (0.85 - 0.60 * lie));
             body += lace.z * open * (0.10 + 0.45 * high + 2.0 * m.hat * step(0.5, nebHash(floor(u * 2.0) + floor(m.beats * 4.0)))) * vec3(1.0, 0.95, 0.85);
-            float wave = gKick * exp(-pow((along - gBeat) * 1.3, 2.0));
+            float wave = gKick * exp(-sqr((along - gBeat) * 1.3));
             body += gInks[0] * 0.16 * wave * fold;
             float ember = exp(-burn * burn * 160.0) * step(0.001, gFire) * min(2.0 * gLaceAmt, 1.0);
             body = mix(body, mix(vec3(1.0, 0.72, 0.30), gInks[1], smoothstep(0.04, -0.10, burn)) * 0.95, 0.9 * ember);
-            body += veInk(0.10 + 0.3 * n.y) * 0.9 * lie * pow(1.0 - max(dot(n, -rd), 0.0), 3.0);
+            body += veInk(0.10 + 0.3 * n.y) * 0.9 * lie * pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 3.0);
             body = mix(body, mix(vec3(1.0, 0.82, 0.45), veInk(0.06 + 0.25 * p.y), 0.45), 0.9 * lie * smoothstep(0.12, 0.34, edge));
             // Three seams go round it, and each is the spectrum, low notes in front and high behind.
             float line = 0.0;

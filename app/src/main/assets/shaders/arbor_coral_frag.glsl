@@ -366,7 +366,7 @@ void main() {
         Kind k = gKind[2];
         vec3 b = got.mat.xyz;
         float l = max(length(b), 1.0e-3);
-        vec2 q = vec2(log(l), atan(b.z, b.x) * k.s);
+        vec2 q = vec2(log(l), angleOf(b.xz) * k.s);
         vec3 o = nearest(k, q);
         float cell = length(o.xy - q) / sqrt(k.step_ * CO_TAU * k.s);
         float fade = 1.0 - smoothstep(0.10, 0.45, pixel * t / (l * abs(got.tip)));

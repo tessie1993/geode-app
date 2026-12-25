@@ -474,7 +474,7 @@ void main() {
             trap += 0.25 * gTrap;
         }
         n = normalize(n + 1e-5);
-        float rim = pow(1.0 - max(dot(n, -rd), 0.0), 2.5);
+        float rim = pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 2.5);
         float nest = clamp(1.25 - trap, 0.0, 1.0);
         float own = 11.0 * nest + 3.0 * length(p - gBud) / gBudR - 0.4 * t0;
         vec3 petal;
@@ -585,7 +585,7 @@ void main() {
         float dif = max(dot(n, sun), 0.0) * sh;
         vec3 hv = normalize(sun - rd);
         float sheen = pow(max(dot(n, hv), 0.0), 26.0) * sh;
-        float rim = pow(1.0 - max(dot(n, -rd), 0.0), 4.0);
+        float rim = pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 4.0);
         col = alb * (sunCol * dif * 1.25 + mix(vec3(0.55, 0.25, 0.45), vec3(0.35, 0.62, 0.80), 0.5 + 0.5 * n.y) * 0.55);
         col += sunCol * sheen * gloss * 0.55 + horizon * rim * 0.25;
         col = terraFog(col, rd, hitT, mix(0.028 * exp2(-1.6 * space), 0.004, up), horizon, sunAt, sunCol);

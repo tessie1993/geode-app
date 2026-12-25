@@ -140,7 +140,7 @@ vec4 cloth(vec3 rd, vec3 n, vec3 tu, vec3 tv, vec2 uv, float h, float in_, float
     col += (mix(dye, vec3(1.0, 0.94, 0.85), 0.55) * 0.75 * pow(gl, 34.0) + other * 0.45 * pow(wide, 6.0) * (0.6 + 0.4 * rib.x)) * shade;
     // Along the crest of a rib runs a line of its own light, where the thread lies across the way to the sun.
     vec2 crest = smoothstep(vec2(0.30), vec2(0.0), abs(fract(x + 0.25) - 0.5)) * fine;
-    float su = 1.0 - pow(dot(tv, hv), 2.0), sv = 1.0 - pow(dot(tu, hv), 2.0);
+    float su = max(1.0 - sqr(dot(tv, hv)), 0.0), sv = max(1.0 - sqr(dot(tu, hv)), 0.0);
     col += other * (0.05 + 0.9 * pow(su, 14.0) * (0.35 + 0.5 * gHat) + 0.5 * who) * crest.x * shade;
     col += ink(hue + 0.18) * (0.03 + 0.8 * pow(sv, 14.0) * (0.35 + 0.5 * gHat)) * crest.y * shade;
     float a = clamp(gCloth * (0.80 + 0.17 * (1.0 - ndv)), 0.0, 0.98);
@@ -333,7 +333,7 @@ void main() {
             w = rot(0.9) * w + 1.3; fr *= 1.9; amp *= 0.5;
         }
         float rq = length(q);
-        float ring = gGustOn * exp(-3.0 * pow(rq - 1.0 - 4.0 * (1.0 - sqrt(kick)), 2.0));
+        float ring = gGustOn * exp(-3.0 * sqr(rq - 1.0 - 4.0 * (1.0 - sqrt(kick))));
         gr += 0.16 * ring * q / max(rq, 0.1);
         look = reflect(rd, normalize(vec3(-gr.x, 1.6, -gr.y)));
         look.y = abs(look.y);

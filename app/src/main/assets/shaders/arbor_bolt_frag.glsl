@@ -250,7 +250,7 @@ void main() {
     float foot = -0.92 * gSize * (1.0 - open_);
     if (meets && !inside) {
         vec3 P = ro + rd * hit.x;
-        float ndv = max(-dot(rd, nI), 0.0);
+        float ndv = clamp(-dot(rd, nI), 0.0, 1.0);
         float fr = (0.05 + 0.95 * pow(1.0 - ndv, 5.0)) * thin;
         float note = sndChroma(mod(floor(dot(nI, vec3(3.0, 5.0, 7.0)) * 2.0 + 24.0), 12.0));
         note *= note * live;

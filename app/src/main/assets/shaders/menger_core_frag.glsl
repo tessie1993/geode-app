@@ -288,7 +288,7 @@ void main() {
     vec3 col = flow;
     float lamp = sndSpectrum(clamp(0.08 + 0.16 * lvl, 0.02, 0.9)) * live;
     if (part < 0.5) {
-        float ndv = max(-dot(nor, rd), 0.0);
+        float ndv = clamp(-dot(nor, rd), 0.0, 1.0);
         float fr_ = pow(1.0 - ndv, 4.0);
         float lit = max(dot(nor, toLamp / dc), 0.0) / (0.5 + 0.12 * dc * dc);
         float key = max(dot(nor, normalize(0.6 * rt + 0.7 * up - 0.5 * fw)), 0.0);

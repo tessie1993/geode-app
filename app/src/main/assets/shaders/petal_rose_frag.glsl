@@ -338,7 +338,7 @@ void main() {
         vec3 n = normalize(cross(sr, sa));
         float side = dot(n, rd) > 0.0 ? -1.0 : 1.0;
         n *= side;
-        float ndv = max(-dot(n, rd), 0.02);
+        float ndv = clamp(-dot(n, rd), 0.02, 1.0);
         float fine = px * h.x / (length(sr) + 1e-4);
         float many = (order + 1.0) * 4.0 / PETAL_TAU;
         vec3 lace = roInlay(vec2(h.y - 0.05 * gTime, h.z) * many, fine * many / max(ndv, 0.2));

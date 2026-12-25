@@ -426,7 +426,7 @@ void main() {
             float step_ = exp2(lvl) / (gInside > 0.5 ? GR_WIDE : gBody);
             // Deep glass: dark in the heart, lit where the face catches, the wall bent through it.
             col = seen[0] * mix(1.6, 0.9, k3) * (0.25 + 0.75 * ndv);
-            col = mix(col, fire * (0.05 + 1.05 * dif * dif + 0.30 * pow(1.0 - ndv, 2.0)), 0.40 + 0.30 * k3);
+            col = mix(col, fire * (0.05 + 1.05 * dif * dif + 0.30 * sqr(1.0 - ndv)), 0.40 + 0.30 * k3);
             col += seen[1] * (0.15 + 1.6 * fr);
             // Triangles in triangles, cut into every face.
             float c = abs(fract(ridge * step_ * 9.0 - 0.6 * gRun) - 0.5) * 2.0;

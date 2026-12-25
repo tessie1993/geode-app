@@ -278,7 +278,7 @@ void main() {
         n = normalize(n + 1.0e-9);
         float own = chance(vec3(at.node, storey)), note = sndChroma(floor(own * 11.99));
         note *= note * gAwake * min(pulse, 1.5);
-        float facing = max(-dot(n, u), 0.0), rim = pow(1.0 - facing, 3.0);
+        float facing = clamp(-dot(n, u), 0.0, 1.0), rim = pow(1.0 - facing, 3.0);
         vec3 lamp = normalize(vec3(0.5, 0.7, -0.4));
         float lit = max(dot(n, lamp), 0.0);
         float hue = gTone + 0.055 * storey + (at.kind < 0.5 ? 0.12 * (own - 0.5) : 0.0);

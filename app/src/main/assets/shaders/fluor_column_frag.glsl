@@ -228,7 +228,7 @@ void main() {
 
     vec3 col = far_;
     if (hitT > 0.0) {
-        float ndv = max(dot(nrm, -rd), 0.0), wide = px * hitT;
+        float ndv = clamp(dot(nrm, -rd), 0.0, 1.0), wide = px * hitT;
         vec3 key = normalize(rt * 0.55 + up * 0.75 - fw * 0.45);
         float lit = max(dot(nrm, key), 0.0), back = max(dot(nrm, -key), 0.0);
         float hue = 0.05 + 0.10 * (0.5 - 0.5 * sSpin) + 0.045 * sHeight + 0.07 * sStrand + 0.25 * uEscapeColor * sin(0.5 * CL_TAU * sAlong / 12.0);

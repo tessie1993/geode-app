@@ -342,7 +342,7 @@ void main() {
         vec4 tr = hit.trap;
         vec4 at = place(p);
         float r = length(at.xyz);
-        float ndv = max(dot(nor, -rd), 0.0);
+        float ndv = clamp(dot(nor, -rd), 0.0, 1.0);
         float ao = clamp(1.15 - used / max(uSteps, 1.0), 0.15, 1.0) * mix(0.45, 1.0, smoothstep(0.1, 0.7, tr.x));
         vec3 key = normalize(-rd + 0.9 * frame[0] + 0.8 * frame[1]);
         float dif = 0.5 + 0.5 * dot(nor, key);

@@ -340,7 +340,7 @@ void main() {
         note *= note * gAwake;
         vec3 lamp = normalize(mix(vec3(0.5, 0.65, -0.45), gHub - p, gDrop));
         float lit = max(dot(n, lamp), 0.0), back = 0.5 - 0.5 * dot(n, lamp);
-        float facing = abs(dot(n, rd)), f = 0.05 + 0.95 * pow(1.0 - facing, 4.0);
+        float facing = min(abs(dot(n, rd)), 1.0), f = 0.05 + 0.95 * pow(1.0 - facing, 4.0);
         // Ridges and valleys of each generation, the great ones bright and the small ones fine.
         float lines = 0.0, valley = 0.0, w = px * t / gSize * mix(1.0, 1.2, gDrop) / max(facing, 0.25);
         vec3 b = at.b;

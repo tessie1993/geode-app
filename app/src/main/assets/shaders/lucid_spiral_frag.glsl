@@ -418,7 +418,7 @@ void main() {
     if (hit) {
         float fine = px * t * scale;                       // a pixel, in the court's own measure
         float seen = smoothstep(0.30, 0.04, fine);
-        float c1 = max(-dot(n, rd), 0.0);
+        float c1 = clamp(-dot(n, rd), 0.0, 1.0);
         float fr = pow(1.0 - c1, 4.0);
         float lit = max(dot(n, key), 0.0);
         float ao = 1.0 - 0.65 * smoothstep(18.0, 75.0, float(used));

@@ -154,8 +154,8 @@ vec3 pmSlope(vec3 p, float foot, float flutes, out float s, out float all_, out 
     s = 0.0;
     float s2 = 0.0;
     float k1 = length(gK[0]);
-    float see2 = gScale2 * (1.0 - 0.6 * exp(-0.8 * dot(p.xz, p.xz)) * step(0.001, gPetal.x)) * exp(-0.30 * pow(k1 * 1.618 * foot, 2.0));
-    float see3 = gScale3 * exp(-0.30 * pow(k1 * 4.236 * foot, 2.0));
+    float see2 = gScale2 * (1.0 - 0.6 * exp(-0.8 * dot(p.xz, p.xz)) * step(0.001, gPetal.x)) * exp(-0.30 * sqr(k1 * 1.618 * foot));
+    float see3 = gScale3 * exp(-0.30 * sqr(k1 * 4.236 * foot));
     for (int j = 0; j < PM_WAVES; j++) {
         if (gW[j] <= 0.0) break;
         float x = dot(q, gK[j]);
@@ -218,7 +218,7 @@ vec3 pmSky(vec3 d, float soft, float hat, float tone) {
     vec3 c = pmInk(0.10) * 0.05 + mix(hue, mix(silver, dye, 0.55) * 0.8, 0.85 * white) * ramp * 1.7;
     // Measured across the seam between two bands, so that however wide it grows it has no torn side.
     float off = abs(fract(f - 0.40) - 0.5);
-    float line = exp(-pow(off / (0.035 + 0.6 * s), 2.0)) * 0.035 / (0.035 + 0.35 * s);
+    float line = exp(-sqr(off / (0.035 + 0.6 * s))) * 0.035 / (0.035 + 0.35 * s);
     c += silver * line * (1.0 + 0.7 * hat);
     // Finer bands, streaming within the great ones.
     float u = 3.0 * v + 1.3 * w.z + 2.4 * sin(2.3 * w.x - 1.1 * w.z + 0.17 * gT);
@@ -350,7 +350,7 @@ void main() {
     if (hit) {
         int steps = int(min(uSteps * 0.8, float(PM_STEPS)));
         // The steeper the walls, the shorter the steps.
-        float ease = 0.75 / sqrt(1.0 + pow(0.45 * gAmp * (1.0 + 2.2 * gRidge) * gPetal.w, 2.0));
+        float ease = 0.75 / sqrt(1.0 + sqr(0.45 * gAmp * (1.0 + 2.2 * gRidge) * gPetal.w));
         float before = tt;
         float above = most_;
         float below = 0.0;
@@ -457,8 +457,8 @@ void main() {
             vec3 two = mix(pmInk(0.16), pmInk(0.68), side);
             vec3 inShell = col * (0.35 + 0.9 * band) + two * (0.05 + 0.42 * band * band) * cut;
             float w = 0.010 + 1.1 * foot;
-            float ridge = 0.010 / w * exp(-pow(crest / crestBy / w, 2.0));
-            float rims = 0.010 / w * exp(-pow((abs(crest) - 1.05) / crestBy / w, 2.0));
+            float ridge = 0.010 / w * exp(-sqr(crest / crestBy / w));
+            float rims = 0.010 / w * exp(-sqr((abs(crest) - 1.05) / crestBy / w));
             float hair = smoothstep(0.05 + 3.0 * foot, 0.0, abs(ripple - 0.10)) * band * band / (1.0 + 25.0 * foot);
             inShell += vec3(0.92, 0.97, 1.0) * ridge * (0.9 + 0.6 * hat) + mix(pmInk(0.68), pmInk(0.16), side) * (rims * 0.8 + hair * 0.35);
             col = mix(col, inShell, drop);

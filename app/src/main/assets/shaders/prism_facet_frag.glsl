@@ -278,7 +278,7 @@ vec3 outside(vec3 ro, vec3 rd, vec2 flat_, float px, float kick, float awake, fl
         vec3 v = cross(n, u);
         vec4 cut = recut(vec2(dot(p, u), dot(p, v)), id);
         vec3 m = normalize(n + (in_ ? 0.35 : 1.0) * (u * cut.x + v * cut.y));
-        float cosine = max(in_ ? -dot(n, d) : dot(d, m), 0.0);
+        float cosine = clamp(in_ ? -dot(n, d) : dot(d, m), 0.0, 1.0);
         vec3 back = reflect(d, in_ ? n : m), share;
         if (in_) {
             first = n;

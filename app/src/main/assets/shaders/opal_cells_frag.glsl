@@ -188,7 +188,7 @@ void main() {
     vec4 kept = vec4(0.0);
     vec3 z = vec3(0.0);
     int tap = -1, hits = 0;
-    float milk = pow(max(k3 - 0.35, 0.0) / 0.65, 2.0);
+    float milk = sqr(max(k3 - 0.35, 0.0) / 0.65);
     float lacy = mix(3.0, 11.0, k1);
     float solid = -5.0 * CE_DENSE + gFlow;
     for (int i = 0; i < CE_STEPS + 4 * CE_HITS; i++) {

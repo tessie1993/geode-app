@@ -472,7 +472,7 @@ void main() {
                 vec3 lamp = mix(vec3(1.0, 0.85, 0.6), hzCol(0.12, s), 0.4);
                 vec3 lc = ink * (0.5 + 0.7 * lit + lamp * core * (1.0 + 0.6 * m.kick));
                 lc += lamp * pow(clamp(dot(shine, L), 0.0, 1.0), 26.0) * 0.6;
-                lc += lamp * exp(-pow((rc - gFront) / 0.35, 2.0)) * m.kick * 0.35;
+                lc += lamp * exp(-sqr((rc - gFront) / 0.35)) * m.kick * 0.35;
                 float haze = 1.0 - exp(-max(gone - 14.0, 0.0) * 0.05 * s);
                 lc = mix(lc, mix(hzCol(0.02, s), vec3(1.0, 0.88, 0.75), 0.4), haze);
                 float cover = smoothstep(inner, inner + 0.03 + foot, rc) * (1.0 - smoothstep(outer - 0.03 - foot, outer, rc));

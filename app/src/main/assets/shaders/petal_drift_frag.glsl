@@ -410,7 +410,7 @@ void main() {
         float side = dot(n, rd) > 0.0 ? -1.0 : 1.0;
         int ring = side > 0.0 ? 0 : 6;
         n *= side;
-        float ndv = max(-dot(n, rd), 0.02);
+        float ndv = clamp(-dot(n, rd), 0.02, 1.0);
         float foot = px * h.x / gSize / max(ndv, 0.2);
         float room = drRoom(h.y, h.z);
         float in_ = 1.0 - gStar;

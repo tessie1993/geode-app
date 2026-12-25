@@ -777,7 +777,7 @@ void main() {
 
     vec3 col = sky;
     vec3 gold = vec3(1.0, 0.70, 0.30);
-    float rim = pow(1.0 - max(dot(n, -rd), 0.0), 4.0);
+    float rim = pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 4.0);
     if (what > 8.0) {
         float far = exp(-max(seaT - 14.0, 0.0) * 0.035 / gTerraReach);
         col = mix(vec3(0.01, 0.13, 0.17), vec3(0.03, 0.05, 0.20), cut.y) + dye[0] * cut.x * (0.30 + 0.6 * mid);
@@ -791,7 +791,7 @@ void main() {
         vec3 shine = mix(vec3(0.75, 0.2, 0.3), vec3(0.1, 0.35, 0.5), 0.5 + 0.5 * ref.y) + vec3(1.0, 0.8, 0.6) * smoothstep(0.3, 0.9, sin(ref.y * 9.0 + 2.0 * ref.x)) * 0.3;
         vec3 nested = mix(dye[0], dye[1], smoothstep(0.08, 0.40, trap.y));
         if (what < 1.5) {
-            float ring = exp(-pow((length(own.xz) - 3.2 * gF) * 4.0, 2.0)) * (which == 2.0 ? 1.0 : 0.25) * pulse;
+            float ring = exp(-sqr((length(own.xz) - 3.2 * gF) * 4.0)) * (which == 2.0 ? 1.0 : 0.25) * pulse;
             if (trap.x < -0.5) {
                 // The stand: dark lacquer ringed with gold.
                 float leaf = 0.5 + 0.5 * cos((6.0 + floor(h * 9.0)) * atan(own.z, own.x + 1e-5) + 14.0 * (h - 0.5) * trap.y);
@@ -850,7 +850,7 @@ void main() {
             float along = dot(c, rd);
             if (along < 0.5 || along > at) continue;
             float away = length(c - rd * along) / max(0.55 * size, 0.02);
-            col += dye[3] * (exp(-away * away * 14.0) * 1.2 + 0.5 * exp(-pow((away - 0.75) * 9.0, 2.0)) + 0.25 * exp(-away * away * 1.5));
+            col += dye[3] * (exp(-away * away * 14.0) * 1.2 + 0.5 * exp(-sqr((away - 0.75) * 9.0)) + 0.25 * exp(-away * away * 1.5));
         }
     }
 

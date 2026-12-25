@@ -93,7 +93,7 @@ vec4 cut(vec2 p, float phi, float f, float hue0, float note) {
         float grow = max(0.5 * m / max(rho, 0.05) * abs(cs), 1.0 / K);
         float fe = f * grow, edge = i == 0 ? smoothstep(1.0, 1.0 - 2.0 * f, rho) : 1.0;
         if (i == 0) {
-            float rim = exp(-pow((1.0 - rho) / (f + 0.012), 2.0));
+            float rim = exp(-sqr((1.0 - rho) / (f + 0.012)));
             col += ink(hue0 + 0.42) * rim * (0.7 + 1.2 * note);
             hide = max(hide, rim * 0.9);
         }
@@ -208,7 +208,7 @@ void main() {
         float which = mod(first + turn * float(i), float(cuts));
         float note = sndChroma(mod(which * 5.0, 12.0)); note *= note * live * pump;
         float far = abs(fract((ph - mix(a, lon, push)) / CO_TAU + 0.5) - 0.5) * 2.0;
-        float ring = runOn * exp(-40.0 * pow(far - 1.1 * run, 2.0));
+        float ring = runOn * exp(-40.0 * sqr(far - 1.1 * run));
         vec4 c = cut(q, ph, f, 0.03 + 0.10 * sin(ph) + 0.05 * sin(3.0 * ph), note);
         // A slice seen along its edge thins out to nothing.
         float thin = smoothstep(0.05, 0.24, abs(dn));

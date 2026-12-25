@@ -573,7 +573,7 @@ void main() {
         vec3 n = normalize(cross(sr, sa));
         float side = dot(n, rd) > 0.0 ? -1.0 : 1.0;
         n *= side;
-        float ndv = max(-dot(n, rd), 0.02);
+        float ndv = clamp(-dot(n, rd), 0.02, 1.0);
         float v = (h.z + 3.14159265 * float(k)) / gW;
         // the film's own net: the lines u + v and u - v, along which it does not bend. Nets in its meshes, and in theirs.
         vec2 net = vec2(h.y + v, h.y - v) * (2.0 / 3.14159265);
@@ -674,7 +674,7 @@ void main() {
     if (through > 0.02) g = beGround(z);
     if (met && through > 0.02) {
         vec3 n = normalize(nCup + 1e-9);
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         vec3 c;
         if (wall) {
             // the wall, a pseudosphere too, tiled as its geometry tiles

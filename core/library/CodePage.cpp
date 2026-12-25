@@ -23,6 +23,10 @@ size_t utf8Length(const Bytes& b, size_t i) {
         return true;
     };
     if (within(b[i], 0xC2, 0xDF) && follows(1)) return 2;
+    // Those that could be shorter, the surrogates and what lies past the last letter are not UTF-8.
+    const unsigned low = b[i] == 0xE0 ? 0xA0 : b[i] == 0xF0 ? 0x90 : 0x80;
+    const unsigned high = b[i] == 0xED ? 0x9F : b[i] == 0xF4 ? 0x8F : 0xBF;
+    if (!within(b[i + 1], low, high)) return 0;
     if (within(b[i], 0xE0, 0xEF) && follows(2)) return 3;
     if (within(b[i], 0xF0, 0xF4) && follows(3)) return 4;
     return 0;

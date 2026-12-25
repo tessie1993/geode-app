@@ -80,6 +80,8 @@ void unicode() {
     reads("UTF-8", "UTF-8", line);
     reads("UTF-8", "UTF-8 with a byte order mark", "\xef\xbb\xbf" + line);
     reads("UTF-8", "UTF-8 cut off inside a letter", line + line.substr(0, 11));
+    reads("GB18030", "Chinese in the shape of UTF-8's three bytes, two of them too long",
+          "\xe0\x9f\xbf\xe0\x9f\xbf \xc4\xe3\xba\xc3\xca\xc0\xbd\xe7");
     reads("UTF-16LE", "UTF-16, low byte first", std::string("\xff\xfeL\0\xe0\0", 6));
     reads("UTF-16BE", "UTF-16, high byte first", std::string("\xfe\xff\0L\0\xe0", 6));
 }

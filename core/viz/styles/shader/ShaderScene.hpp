@@ -43,6 +43,8 @@ public:
     // Morph World's baked assets (WorldAssets: world_shapes.bin, world_textures.bin), uploaded on the
     // GL thread at the first draw. The shapes also go to the CPU port, process-wide.
     void setWorldAssets(const std::string& shapes, const std::string& maps);
+    // What moves this style (sound/Sheet): its own sheet, and the dictionaries it is written in.
+    void setSheet(const std::string& dictionaries, const std::string& sheet);
 
     // A simulation's field, for a ShaderScene that draws a simulation's present (core/viz/styles/life/FieldPresent)
     // rather than a style: the field texture as uField on unit 4 (units 1 and 3 are the flow and

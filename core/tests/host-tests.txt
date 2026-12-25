@@ -135,6 +135,7 @@ style_quarantine_test | mt | core/tests/style_quarantine_test.cpp core/util/Sha2
 fft_test | core | core/tests/fft_test.cpp core/sound/*.cpp |
 # The 32 sub-bands (core/sound/BandBank): a tone's own sub-band, held against sudden, the five stereo rows, silence, the ranges' overlap.
 band_bank_test | core | core/tests/band_bank_test.cpp core/sound/BandBank.cpp |
+sound_sheet_test | o2 | core/tests/sound_sheet_test.cpp core/sound/Sheet.cpp core/sound/Dictionary.cpp | app/src/main/assets
 sound_test | core | core/tests/sound_test.cpp core/sound/*.cpp |
 # Absolute loudness and the drive: a quiet sparse pad is low, a loud dense loop high, no normalising.
 absolute_level_test | core | core/tests/absolute_level_test.cpp core/sound/*.cpp |

@@ -101,6 +101,7 @@ float Renderer::beginFrame(double timeSeconds) {
             // The source is gone and nothing replaced it: the last frame is not what is playing, so it must not
             // keep the picture moving (the clock runs on its presence) or its reactions fed.
             soundReader_.forget(soundFrame_, soundEmotion_, soundHits_);
+            sheetHops_.clear();
             soundHeard_ = false;
             frameInputGain_ = 1.0f;
             trimmedValid_ = false;
@@ -150,8 +151,8 @@ void Renderer::readSound(const sound::SharedAnalysis& heard, float dt, float fad
     const bool paused = listenStillSeconds_ > kListenStillSeconds && sound::interp::FrameReader::starved(analysis);
     if (paused) position = std::max(position, analysis.newestPosition());
     trimmedValid_ = false;
-    const bool heardNow = paused ? soundReader_.readStill(analysis, soundFrame_, soundEmotion_, soundHits_)
-                                 : soundReader_.read(analysis, position, soundFrame_, soundEmotion_, soundHits_);
+    const bool heardNow = paused ? soundReader_.readStill(analysis, soundFrame_, soundEmotion_, soundHits_, &sheetHops_)
+                                 : soundReader_.read(analysis, position, soundFrame_, soundEmotion_, soundHits_, &sheetHops_);
     if (heardNow) soundHeard_ = true;
     // The analysis runs ahead of the speaker by the sink's buffer (~0.5-1 s, sound/interp/PlayoutClock). While a build
     // may be under way, its newest hop says whether it already hears the build or the drop, so the drop's style warms

@@ -32,6 +32,19 @@ float wrap01(float x) {
     return w < 1.0f ? w : 0.0f;
 }
 
+SheetInput sheetInput(const Heard& h) {
+    const GeodeSoundFrame& f = h.frame;
+    SheetInput in;
+    in.rows = h.bands;
+    std::copy(std::begin(f.chroma), std::end(f.chroma), in.chroma.begin());
+    in.melodyPlace = BandRows::placeOfNote(36.0f + 48.0f * f.pitchHeight);
+    in.melodySure = f.pitchConfidence;
+    in.note = std::max(f.noteChange, f.reattack);
+    in.notePlace = in.note > 0.0f ? BandRows::placeOfNote(f.pitch) : 0.0f;
+    in.chord = f.harmonicChange;
+    return in;
+}
+
 void clearTriggers(GeodeSoundFrame& out) {
     float* o = floats(out);
     for (const int i : kTriggerIndex) o[i] = 0.0f;
@@ -82,8 +95,9 @@ void blendSteps(const Heard& a, const Heard* b, int64_t position, GeodeSoundFram
 }
 
 bool FrameReader::read(const AnalysisThread& analysis, int64_t position, GeodeSoundFrame& out, Emotion::State& emotion,
-                       Hits& hits) {
+                       Hits& hits, SheetHops* hops) {
     hits.clear();
+    if (hops) hops->clear();
     Heard a;
     if (position < 0 || !analysis.hopAt(position, a)) {
         clearTriggers(out);
@@ -97,7 +111,15 @@ bool FrameReader::read(const AnalysisThread& analysis, int64_t position, GeodeSo
     blendSteps(a, after ? &b : nullptr, position, out);
     emotion = a.emotion;
     emotion.degreeAccent = 0.0f;
+    const uint32_t epochBefore = epoch_;
     emotion.epoch = played(a.emotion.epoch);
+    if (hops) {
+        hops->restart = epoch_ != epochBefore;
+        hops->hopSeconds = a.hopSeconds;
+        if (after && b.position > a.position && position > a.position) {
+            hops->past = std::min(1.0f, static_cast<float>(position - a.position) / static_cast<float>(b.position - a.position));
+        }
+    }
     if (!primed_) {
         // A first read hears from here on: nothing fired before it. Older than every kept hop, `a` is still to come.
         const bool ahead = a.position > position;
@@ -115,12 +137,13 @@ bool FrameReader::read(const AnalysisThread& analysis, int64_t position, GeodeSo
         lastHopPosition_ = h.position;
         // Heard while the speaker stood (readStill): not again.
         if (h.position == stillAt_ && index > stillFirst_ && index <= stillTo_) return;
-        fire(h, out, emotion, hits);
+        fire(h, out, emotion, hits, hops);
     });
     return true;
 }
 
-void FrameReader::fire(const Heard& hop, GeodeSoundFrame& out, Emotion::State& emotion, Hits& hits) const {
+void FrameReader::fire(const Heard& hop, GeodeSoundFrame& out, Emotion::State& emotion, Hits& hits, SheetHops* hops) const {
+    if (hops) hops->add(sheetInput(hop));
     float* o = floats(out);
     const float* fired = floats(hop.frame);
     for (const int i : kTriggerIndex) {
@@ -133,8 +156,10 @@ void FrameReader::fire(const Heard& hop, GeodeSoundFrame& out, Emotion::State& e
     emotion.degreeAccent = std::max(emotion.degreeAccent, hop.emotion.degreeAccent);
 }
 
-bool FrameReader::readStill(const AnalysisThread& analysis, GeodeSoundFrame& out, Emotion::State& emotion, Hits& hits) {
+bool FrameReader::readStill(const AnalysisThread& analysis, GeodeSoundFrame& out, Emotion::State& emotion, Hits& hits,
+                            SheetHops* hops) {
     hits.clear();
+    if (hops) hops->clear(), hops->past = 1.0f;
     const int64_t newest = analysis.newestPosition();
     Heard a;
     if (newest < 0 || !analysis.hopAt(newest, a)) {
@@ -144,6 +169,7 @@ bool FrameReader::readStill(const AnalysisThread& analysis, GeodeSoundFrame& out
         return false;
     }
     autoGainDb_ = a.autoGainDb;
+    if (hops) hops->hopSeconds = a.hopSeconds;
     blendSteps(a, nullptr, newest, out);
     emotion = a.emotion;
     emotion.degreeAccent = 0.0f;
@@ -164,7 +190,7 @@ bool FrameReader::readStill(const AnalysisThread& analysis, GeodeSoundFrame& out
         const int64_t index = static_cast<int64_t>(h.index);
         if (index <= stillTo_) return;
         stillTo_ = index;
-        fire(h, out, emotion, hits);
+        fire(h, out, emotion, hits, hops);
     });
     return true;
 }

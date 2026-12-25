@@ -59,6 +59,12 @@ void ShaderScene::setWorldAssets(const std::string& shapes, const std::string& m
     worldMaps_ = maps;
 }
 
+void ShaderScene::setSheet(const std::string& dictionaries, const std::string& sheet) {
+    if (const std::string why = sound_.setSheet(dictionaries, sheet); !why.empty()) {
+        GEODE_LOGE(kTag, "%s: its sheet does not load, %s", id_.c_str(), why.c_str());
+    }
+}
+
 void ShaderScene::init() {
     flow_.reset();
     program_ = 0;
@@ -79,7 +85,7 @@ void ShaderScene::resize(int width, int height) {
 }
 
 void ShaderScene::update(const GeodeSoundFrame& sound, float dt) {
-    sound_.step(sound, dt);
+    sound_.step(sound, dt, host_.sheetHops ? host_.sheetHops() : nullptr);
     const SceneParams& p = params_;
     const bool seam = sound.hardCut > 0.0f || sound.sectionChange > 0.0f;
     timebase::step({p.speed * clockStep_, seam}, shaderTime_);

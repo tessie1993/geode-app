@@ -135,13 +135,15 @@ void blendSteps(const AnalysisThread::Heard& a, const AnalysisThread::Heard* b, 
 class FrameReader {
 public:
     // False when no hop is readable yet or `position` is below 0: then only the triggers (and the accent) clear.
+    // Every hop delivered comes out in `hops` too (null: nobody asks), for the styles' sheets.
     bool read(const AnalysisThread& analysis, int64_t position, GeodeSoundFrame& out, Emotion::State& emotion,
-              Hits& hits);
+              Hits& hits, SheetHops* hops = nullptr);
     // A paused speaker's frame: where the analysis stands now (its newest hop), firing only the hops a starved engine
     // ran on silence. Those repeat the position the writer stopped at and no speaker ever plays them, so each fires
     // here once and read() never fires it again. The hops the speaker has not played yet are left for read(): they
     // fire when it plays them, and so does their epoch. False as read().
-    bool readStill(const AnalysisThread& analysis, GeodeSoundFrame& out, Emotion::State& emotion, Hits& hits);
+    bool readStill(const AnalysisThread& analysis, GeodeSoundFrame& out, Emotion::State& emotion, Hits& hits,
+                   SheetHops* hops = nullptr);
     // The next read delivers no trigger of a hop at or before `position` (an export's pre-roll).
     void heardThrough(const AnalysisThread& analysis, int64_t position);
     // The next read delivers triggers from its own position on, not from history (a new ring, a new surface), and
@@ -168,7 +170,7 @@ public:
     float autoGainDb() const { return autoGainDb_; }
 
 private:
-    void fire(const AnalysisThread::Heard& hop, GeodeSoundFrame& out, Emotion::State& emotion, Hits& hits) const;
+    void fire(const AnalysisThread::Heard& hop, GeodeSoundFrame& out, Emotion::State& emotion, Hits& hits, SheetHops* hops) const;
     // The reader's epoch for a hop of the analysis's epoch `heard`, as played.
     uint32_t played(uint32_t heard);
 

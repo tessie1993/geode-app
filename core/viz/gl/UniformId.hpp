@@ -90,6 +90,7 @@ namespace geode::viz {
     X(uShapeMelt) \
     X(uShapeMix) \
     X(uShapes) \
+    X(uSheet) \
     X(uSolarize) \
     X(uSound) \
     X(uSoundCounts) \

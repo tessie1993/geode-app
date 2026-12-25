@@ -2,8 +2,11 @@
 #include <GLES3/gl3.h>
 
 #include <array>
+#include <string>
+#include <string_view>
 
 #include "api/geode_api.h"
+#include "sound/Sheet.hpp"
 #include "viz/gl/Program.hpp"
 #include "viz/modulation/Reactions.hpp"
 #include "viz/modulation/SoundBody.hpp"
@@ -12,8 +15,8 @@
 namespace geode::viz {
 
 // The sound engine's frame as the uniforms lib_sound.glsl declares: uSound (every scalar), uSoundTex
-// (spectrum, waveform and EQ rows), uSoundDrive, and the held events and counts (uSoundEvents,
-// uSoundCounts).
+// (spectrum, waveform and EQ rows), uSoundDrive, the held events and counts (uSoundEvents,
+// uSoundCounts), and what the style's own sheet gives it (uSheet).
 //
 // It lived inside ShaderScene until the simulation scenes (Silk, Fluid, Life, Acid, Cymatics) wanted
 // the same frame in their own passes, for lib_relief's tilt and light. One owner of the upload keeps
@@ -35,9 +38,11 @@ public:
     // GL thread: creates uSoundTex (R32F, kTexWidth x kTexRows), linear where the driver can filter floats.
     void init();
     void release();
+    // The style's sheet and the dictionaries it is written in (sound/Sheet): "", or what is wrong with it.
+    std::string setSheet(std::string_view dictionaries, std::string_view sheet) { return sheet_.load(dictionaries, sheet); }
     // Keeps the frame, steps the held events from it, and moves what a shader is shown (SoundBody: the bands
-    // and band clocks with weight). Call once per update, not per draw.
-    void step(const GeodeSoundFrame& frame, float dt);
+    // and band clocks with weight). `hops`: what the sheet steps on, null for none. Call once per update, not per draw.
+    void step(const GeodeSoundFrame& frame, float dt, const sound::SheetHops* hops = nullptr);
     // Uploads the kept frame to the program `locs` belongs to, which must be bound (glUseProgram).
     // `drive` is the style's Audio drive slider (SceneParams.audioDrive). The texture goes on `unit`;
     // the active texture unit is left at 0. Names the program never reads cost one dropped call each.
@@ -53,6 +58,7 @@ private:
     GeodeSoundFrame shown_{};
     SoundBody body_;
     ReactSignals signals_;
+    sound::Sheet sheet_;
     float events_[4]{};
     Texture tex_;
     std::array<float, kVec4s * 4> scalars_{};

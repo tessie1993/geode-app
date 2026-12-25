@@ -11,6 +11,8 @@ target_compile_options(geode_pcm PRIVATE ${GEODE_COMPILE_OPTIONS})
 # links nothing but the ring, so it builds and tests with no renderer, no player and no Android.
 add_library(geode_sound STATIC
     sound/BandBank.cpp
+    sound/Dictionary.cpp
+    sound/Sheet.cpp
     sound/Fft.cpp
     sound/Pffft.cpp
     sound/Emotion.cpp

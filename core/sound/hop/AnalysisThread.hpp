@@ -49,7 +49,8 @@ public:
         int halvings = 0;      // a position difference >> halvings is analysis samples
         float autoGainDb = 0.0f;  // the automatic input gain the hop ended on (SoundEngine::Hop), dB
         GeodeSoundFrame frame{};  // the hop's own: phases at its sample, its own triggers, no waveform
-        BandRows bands{};  // the 32 sub-bands at that hop, what the dictionary computes on
+        BandRows bands{};  // the 32 sub-bands at that hop, what a style's sheet computes on (sound/Sheet)
+        float hopSeconds = 0.0f;  // how long the hop lasts
         Emotion::State emotion{};
     };
     static_assert(std::is_trivially_copyable_v<Heard>);

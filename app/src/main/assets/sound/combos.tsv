@@ -1,0 +1,60 @@
+two_semitone	tones	0 1					two notes semitone apart (16:15); people rate it 1.3 of 4 for pleasant
+two_whole_tone	tones	0 2					two notes whole tone apart (9:8); people rate it 1.8 of 4 for pleasant
+two_minor_third	tones	0 3					two notes minor third apart (6:5); people rate it 2.7 of 4 for pleasant
+two_major_third	tones	0 4					two notes major third apart (5:4); people rate it 3.2 of 4 for pleasant
+two_fourth	tones	0 5					two notes fourth apart (4:3); people rate it 3.0 of 4 for pleasant
+two_tritone	tones	0 6					two notes tritone apart (45:32); people rate it 2.0 of 4 for pleasant
+two_fifth	tones	0 7					two notes fifth apart (3:2); people rate it 3.4 of 4 for pleasant
+two_minor_sixth	tones	0 8					two notes minor sixth apart (8:5); people rate it 2.5 of 4 for pleasant
+two_major_sixth	tones	0 9					two notes major sixth apart (5:3); people rate it 2.7 of 4 for pleasant
+two_minor_seventh	tones	0 10					two notes minor seventh apart (9:5); people rate it 1.8 of 4 for pleasant
+two_major_seventh	tones	0 11					two notes major seventh apart (15:8); people rate it 1.8 of 4 for pleasant
+ch_power	tones	0 7					root and fifth, open
+ch_major	tones	0 4 7					major chord
+ch_minor	tones	0 3 7					minor chord
+ch_dim	tones	0 3 6					diminished chord
+ch_aug	tones	0 4 8					augmented chord, points nowhere
+ch_sus2	tones	0 2 7					suspended second, floats
+ch_sus4	tones	0 5 7					suspended fourth, wants to fall
+ch_six	tones	0 4 7 9					major with a sixth
+ch_seven	tones	0 4 7 10					dominant seventh, pulls to the next chord
+ch_major7	tones	0 4 7 11					major seventh, soft and wide
+ch_minor7	tones	0 3 7 10					minor seventh
+ch_minmaj7	tones	0 3 7 11					minor with a major seventh, uneasy
+ch_halfdim	tones	0 3 6 10					half diminished
+ch_dim7	tones	0 3 6 9					diminished seventh, even steps of three
+ch_add9	tones	0 2 4 7					major with an added ninth
+ch_minor9	tones	0 2 3 7 10					minor ninth
+ch_nine	tones	0 2 4 7 10					dominant ninth
+ch_quartal	tones	0 5 10					stacked fourths
+ch_cluster	tones	0 1 2					three neighbours, a cluster
+sc_major	tones	0:2 2 4 5 7:1.5 9 11					major scale, its home note and fifth weighing more
+sc_dorian	tones	0:2 2 3 5 7:1.5 9 10					dorian, its home note and fifth weighing more
+sc_phrygian	tones	0:2 1 3 5 7:1.5 8 10					phrygian, dark second step, its home note and fifth weighing more
+sc_lydian	tones	0:2 2 4 6 7:1.5 9 11					lydian, raised fourth, its home note and fifth weighing more
+sc_mixolydian	tones	0:2 2 4 5 7:1.5 9 10					mixolydian, its home note and fifth weighing more
+sc_minor	tones	0:2 2 3 5 7:1.5 8 10					natural minor, its home note and fifth weighing more
+sc_locrian	tones	0:2 1 3 5 6 8 10					locrian, its home note and fifth weighing more
+sc_harmonic	tones	0:2 2 3 5 7:1.5 8 11					harmonic minor, its home note and fifth weighing more
+sc_melodic	tones	0:2 2 3 5 7:1.5 9 11					melodic minor, its home note and fifth weighing more
+sc_five_major	tones	0:2 2 4 7:1.5 9					major pentatonic, its home note and fifth weighing more
+sc_five_minor	tones	0:2 3 5 7:1.5 10					minor pentatonic, its home note and fifth weighing more
+sc_blues	tones	0:2 3 5 6 7:1.5 10					blues, its home note and fifth weighing more
+sc_whole	tones	0:2 2 4 6 8 10					whole tone, no home, its home note and fifth weighing more
+sc_eight	tones	0:2 2 3 5 6 8 9 11					diminished, eight steps, its home note and fifth weighing more
+tension	tones	1 2:0.53 3:0.39 4:0.35 5:0.08 6:0.56					how tense two notes sound together, fitted on what people say about chords
+beating_close	tones	0.33:0.45 0.67:0.9 1 1.33:0.85 1.67:0.65 2:0.45 2.33:0.3 2.67:0.2 3:0.1					partials so close that they beat: strongest near a quarter of the ear's band
+ot_natural	tones	0 12:0.5 19.0196:0.333 24:0.25 27.8631:0.2 31.0196:0.167 33.6883:0.143 36:0.125 38.0391:0.111 39.8631:0.1 41.5132:0.0909 43.0196:0.0833					every overtone, falling evenly
+ot_odd	tones	0 19.0196:0.333 27.8631:0.2 33.6883:0.143 38.0391:0.111 41.5132:0.0909 44.4053:0.0769 46.8827:0.0667					only the odd overtones: hollow
+ot_even	tones	0 12:0.5 24:0.25 31.0196:0.167 36:0.125 39.8631:0.1 43.0196:0.0833 45.6883:0.0714 48:0.0625					the root with only even overtones: octave-like
+ot_octaves	tones	0 12:0.5 24:0.25 36:0.125 48:0.0625					only octaves
+ot_no_root	tones	12:0.5 19.0196:0.333 24:0.25 27.8631:0.2 31.0196:0.167 33.6883:0.143 36:0.125 38.0391:0.111 39.8631:0.1 41.5132:0.0909 43.0196:0.0833					overtones 2 to 12, the root itself left out
+ot_stretched	tones	0 12.1028:0.5 19.2911:0.333 24.5024:0.25 28.6536:0.2 32.1495:0.167 35.203:0.143 37.9385:0.125 40.434:0.111 42.7411:0.1					overtones that lie further apart than they should: metal and stiff things
+ot_a	tones	0 12:0.0228 19.0196:0.0215 24:0.0169					overtone pattern A, found in 21% of 8,212 measured notes: strongest partials 1, 2, 3, 37% of the overtones odd
+ot_b	tones	0 12:0.524 19.0196:0.146 24:0.0642 27.8631:0.0254 31.0196:0.0165 33.6883:0.00684 36:0.00649					overtone pattern B, found in 19% of 8,212 measured notes: strongest partials 1, 2, 3, 23% of the overtones odd
+ot_c	tones	0:0.738 12:0.97 19.0196 24:0.332 27.8631:0.13 31.0196:0.0877 33.6883:0.0373 36:0.0321 38.0391:0.0173 39.8631:0.0132 41.5132:0.00787 43.0196:0.0064 44.4053:0.00421					overtone pattern C, found in 14% of 8,212 measured notes: strongest partials 3, 2, 1, 45% of the overtones odd
+ot_d	tones	0:0.264 12 19.0196:0.0934 24:0.429 27.8631:0.0511 31.0196:0.101 33.6883:0.0227 36:0.0814 38.0391:0.0136 39.8631:0.0288 41.5132:0.0106 43.0196:0.0288 44.4053:0.00566 45.6883:0.0101 46.8827:0.00449 48:0.0173					overtone pattern D, found in 8% of 8,212 measured notes: strongest partials 2, 4, 1, 11% of the overtones odd
+ot_e	tones	0 12:0.517 19.0196:0.294 24:0.256 27.8631:0.179 31.0196:0.17 33.6883:0.121 36:0.106 38.0391:0.0853 39.8631:0.084 41.5132:0.0619 43.0196:0.0544 44.4053:0.0427 45.6883:0.0417 46.8827:0.0305 48:0.0271					overtone pattern E, found in 15% of 8,212 measured notes: strongest partials 1, 2, 3, 39% of the overtones odd
+ot_f	tones	0 12:0.0317 19.0196:0.426 24:0.0366 27.8631:0.405 31.0196:0.0423 33.6883:0.268 36:0.026 38.0391:0.0968 39.8631:0.0218 41.5132:0.0972 43.0196:0.016 44.4053:0.0628 45.6883:0.0125 46.8827:0.0225 48:0.00849					overtone pattern F, found in 5% of 8,212 measured notes: strongest partials 1, 3, 5, 88% of the overtones odd
+ot_g	tones	0:0.465 12:0.834 19.0196 24:0.843 27.8631:0.681 31.0196:0.546 33.6883:0.341 36:0.276 38.0391:0.186 39.8631:0.157 41.5132:0.126 43.0196:0.107 44.4053:0.0774 45.6883:0.0608 46.8827:0.0492 48:0.037					overtone pattern G, found in 11% of 8,212 measured notes: strongest partials 3, 4, 2, 46% of the overtones odd
+ot_h	tones	0:0.493 12:0.771 19.0196:0.721 24:0.906 27.8631:0.881 31.0196 33.6883:0.953 36:0.997 38.0391:0.864 39.8631:0.861 41.5132:0.742 43.0196:0.678 44.4053:0.585 45.6883:0.535 46.8827:0.466 48:0.387					overtone pattern H, found in 7% of 8,212 measured notes: strongest partials 6, 8, 7, 46% of the overtones odd

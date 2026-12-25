@@ -36,6 +36,12 @@ uniform vec2 uSoundCounts;
  * a second; and the bars of the build so far, which unwind to 0 when it ends.
  */
 uniform vec4 uSoundForm;
+/**
+ * What moves this style: snd(0) to snd(31) are the numbers its own sheet gives it (assets/sound/sheets/<style>.tsv,
+ * core/sound/Sheet.hpp), each one entry of the dictionaries, a formula over amplitude, frequency and time.
+ */
+uniform vec4 uSheet[8];
+#define snd(i) uSheet[(i) >> 2][(i) & 3]
 
 #define SND_BASS                   uSound[0].x
 #define SND_MID                    uSound[0].y

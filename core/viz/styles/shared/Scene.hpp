@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "api/geode_api.h"
+#include "sound/BandRows.hpp"
 #include "viz/CameraRig.hpp"
 #include "viz/params/Params.hpp"
 #include "viz/styles/shared/ShapeGraph.hpp"
@@ -87,6 +88,8 @@ struct SceneHost {
     // its params resolve, so every scene it draws (the style and the one leaving) melts in the same shapes,
     // and live and an export each draw their own renderer's. Unset reads as an empty graph.
     std::function<const shapes::Packed*()> shapeGraph;
+    // What the styles' sheets compute on (sound/Sheet): the hops this frame heard. Unset, or null, reads as none.
+    std::function<const sound::SheetHops*()> sheetHops;
 };
 
 }  // namespace geode::viz

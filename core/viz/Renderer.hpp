@@ -428,6 +428,8 @@ private:
     GeodeSoundTuning tuningNext_{};
     std::atomic<bool> tuningNew_{false};
     GeodeSoundFrame soundFrame_{};
+    // The hops this frame heard, for the styles' sheets (SceneHost::sheetHops).
+    sound::SheetHops sheetHops_;
     // The frame the scenes and the resolver hear: soundFrame_ with the band trims of the params asked about
     // (viz/BandTrim.hpp), made once per distinct trim per frame. A frame with no trim is soundFrame_ itself.
     GeodeSoundFrame trimmedSound_{};

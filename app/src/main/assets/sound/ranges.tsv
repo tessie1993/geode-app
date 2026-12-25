@@ -1,0 +1,34 @@
+sub	range	30..198					the floor: felt as much as heard
+low	range	198..496					the weight above the floor
+warm	range	496..1002					the warm lower middle
+body	range	1002..1860					the body of most notes
+mid	range	1860..3317					the open middle
+edge	range	3317..5789					the edge, where the ear is sharpest
+bright	range	5789..9986					the bright top of sounds
+air	range	9986..17000					air and hiss
+lows	range	30..496					everything low
+lowmids	range	496..1860					low middle
+highmids	range	1860..5789					high middle
+highs	range	5789..17000					everything high
+lower	range	30..1860					the lower half of what we hear
+upper	range	1860..17000					the upper half of what we hear
+full	range	30..17000					everything
+middle	range	496..5789					all but the lowest and highest quarter
+octave1	range	31..62					octave 1 of nine
+octave2	range	62..125					octave 2 of nine
+octave3	range	125..250					octave 3 of nine
+octave4	range	250..500					octave 4 of nine
+octave5	range	500..1000					octave 5 of nine
+octave6	range	1000..2000					octave 6 of nine
+octave7	range	2000..4000					octave 7 of nine
+octave8	range	4000..8000					octave 8 of nine
+octave9	range	8000..16000					octave 9 of nine
+floor_edge	range	35..60					only the very lowest sub-bands
+ear	range	2000..5000					where the ear needs the least level to hear (ISO 226)
+sway	range	4000..8000					sharp consonants and splashes
+top_edge	range	12000..17000					only the very highest sub-bands
+roots	range	41..330					where the lowest note of a chord usually lies
+tunes	range	200..2100					where most tunes move
+harmony	range	250..2000					where chords are read
+overtones	range	2000..9000					above most notes: only their overtones
+beating	range	40..250					where two close notes beat slowly

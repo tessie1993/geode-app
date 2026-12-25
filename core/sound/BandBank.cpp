@@ -24,7 +24,6 @@ constexpr float kNoPlace = 0.02f;
 // Keeps the resonators' tails out of the denormal range; 360 dB under full scale.
 constexpr float kKeepAlive = 1e-18f;
 
-float erb(float hz) { return 21.4f * std::log10(1.0f + 0.00437f * hz); }
 float hzOf(float e) { return (std::pow(10.0f, e / 21.4f) - 1.0f) / 0.00437f; }
 
 using Weights = std::array<BandRows::Row, BandBank::kRanges>;
@@ -50,8 +49,8 @@ Weights rangeWeights() {
 }  // namespace
 
 float BandBank::centreHz(int sub) {
-    const float lo = erb(BandRows::kLoHz);
-    const float hi = erb(BandRows::kHiHz);
+    const float lo = BandRows::erb(BandRows::kLoHz);
+    const float hi = BandRows::erb(BandRows::kHiHz);
     return hzOf(lo + (hi - lo) * static_cast<float>(sub) / static_cast<float>(kSubs - 1));
 }
 

@@ -417,6 +417,7 @@ void AnalysisThread::publish(const SoundEngine::Hop& hop) {
     h.autoGainDb = hop.autoGainDb;
     h.frame = hop.frame;
     h.bands = hop.bands;
+    h.hopSeconds = engine_->hopSeconds();
     h.frame.fadeGain = playerApplied_ ? clampFade(fadeApplied_) : 1.0f;
     h.emotion = hop.emotion;
     std::memcpy(staging_.data(), &h, sizeof h);

@@ -2,7 +2,6 @@ package dev.geode.ui
 
 import dev.geode.data.EditorProjectStore
 import dev.geode.data.ExportDestination
-import dev.geode.editor.ProjectId
 import dev.geode.editor.ProjectRender
 import dev.geode.editor.StudioProject
 import dev.geode.editor.TrackRef
@@ -135,18 +134,13 @@ internal class EditorController(
         ).withRender(render)
     }
 
-    /** Takes a video off project [id]'s list (My videos' delete); the file itself is the caller's. */
-    fun removeRender(
-        id: ProjectId,
-        uri: String,
-    ) = changeProject(id) { it.withoutRender(uri) }
-
-    private fun changeProject(
-        id: ProjectId,
-        change: (StudioProject) -> StudioProject,
-    ) {
+    /**
+     * Takes a video off every project that lists it (My videos' delete); the file itself is the caller's. Two can: a
+     * render over an older file used to leave that file's project as it was.
+     */
+    fun removeRender(uri: String) {
         storeScope.launch {
-            store.load(id)?.let { store.save(store.touch(change(it))) }
+            store.list().withoutVideos(setOf(uri)).forEach { store.save(store.touch(it)) }
             refreshLists()
         }
     }

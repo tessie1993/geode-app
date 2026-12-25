@@ -46,7 +46,6 @@ import dev.geode.data.VizUiState
 import dev.geode.data.persistGrant
 import dev.geode.data.prefs.PrefsSettingsRepository
 import dev.geode.data.releaseGrant
-import dev.geode.editor.ProjectId
 import dev.geode.engine.bridge.DirectorNative
 import dev.geode.engine.bridge.IngestNative
 import dev.geode.engine.bridge.ParamsNative
@@ -846,12 +845,9 @@ class PlayerSession internal constructor(
         onResult: (Boolean) -> Unit,
     ) = exportController.deleteStudioClip(uri, onResult)
 
-    /** Takes the video off its project's list and deletes the file itself. */
-    private fun deleteRender(
-        projectId: ProjectId,
-        uri: String,
-    ) {
-        editor.removeRender(projectId, uri)
+    /** Takes the video off the lists and deletes the file itself. */
+    private fun deleteRender(uri: String) {
+        editor.removeRender(uri)
         deleteStudioClip(uri) {}
     }
 
@@ -861,7 +857,7 @@ class PlayerSession internal constructor(
      * the app mid-snackbar still deletes the item (#322) instead of bringing it back.
      */
     internal val videoDeletes =
-        PendingDeletes<VideoDelete>(scope, keyOf = VideoDelete::key) { deleteRender(it.projectId, it.uri) }
+        PendingDeletes<VideoDelete>(scope, keyOf = VideoDelete::key) { deleteRender(it.uri) }
 
     /**
      * Tears the session down. Called only by [dev.geode.di.PlayerSessionProvider], on behalf of the

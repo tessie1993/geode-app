@@ -6,7 +6,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.geode.data.EditorProjectStore
 import dev.geode.data.SaveTarget
 import dev.geode.di.PlayerSessionProvider
-import dev.geode.editor.ProjectId
 import dev.geode.editor.TrackRef
 import dev.geode.export.StudioClips
 import dev.geode.geodeContainer
@@ -154,9 +153,8 @@ class StudioViewModel
         }
     }
 
-/** A My videos item to delete: a video's file and the project that lists it. [key] matches the grid's item key. */
+/** A My videos item to delete: a video's file. [key] matches the grid's item key. */
 data class VideoDelete(
-    val projectId: ProjectId,
     val uri: String,
 ) {
     val key: String get() = keyOf(uri)

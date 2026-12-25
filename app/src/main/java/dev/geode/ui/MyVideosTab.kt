@@ -53,7 +53,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.R
 import dev.geode.data.Take
-import dev.geode.editor.ProjectId
 import dev.geode.export.StudioClips
 import dev.geode.geodeContainer
 import kotlinx.coroutines.Dispatchers
@@ -88,7 +87,7 @@ internal fun MyVideosTab(
     val shown =
         editor.projects
             .flatMap { project ->
-                project.renders.map { MyVideo(project.id, it.uri, it.label.ifBlank { project.name }, it.createdAtMs, it.durationMs) }
+                project.renders.map { MyVideo(it.uri, it.label.ifBlank { project.name }, it.createdAtMs, it.durationMs) }
             }.filterNot { it.key in pendingDelete }
             .sortedByDescending { it.createdAtMs }
             // Projects saved before a render took its file off older ones can list one file twice.
@@ -97,7 +96,7 @@ internal fun MyVideosTab(
     val delete: (MyVideo) -> Unit = { item ->
         // As long as the snackbar stays, which Android's "Time to take action" can stretch, and a moment more.
         val shownMs = accessibility?.calculateRecommendedTimeoutMillis(PendingDeletes.UNDO_WINDOW_MS, true, true, true)
-        viewModel.deleteVideoLater(VideoDelete(item.projectId, item.uri), (shownMs ?: PendingDeletes.UNDO_WINDOW_MS) + UNDO_GRACE_MS)
+        viewModel.deleteVideoLater(VideoDelete(item.uri), (shownMs ?: PendingDeletes.UNDO_WINDOW_MS) + UNDO_GRACE_MS)
         val deletedText = resources.getString(R.string.my_videos_deleted, item.title)
         // Snackbars queue: one waiting behind another would come up when its own delete is already done.
         snackbar.currentSnackbarData?.dismiss()
@@ -151,9 +150,8 @@ internal fun MyVideosTab(
     }
 }
 
-/** One grid item: a finished file and the project that lists it. */
+/** One grid item: a finished file. */
 private data class MyVideo(
-    val projectId: ProjectId,
     val uri: String,
     val title: String,
     val createdAtMs: Long,

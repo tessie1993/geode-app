@@ -66,6 +66,7 @@ private:
     int snapshotHead_ = 0;
     float sinceSnapshot_ = 0.0f;
     float change_ = 0.0f;
+    float usualChange_ = 0.3f;  // a clear change of chord, until the song shows its own
     Trigger trigger_;
     // Scale detection, four times a second on the slow chroma.
     float sinceScale_ = 0.0f;

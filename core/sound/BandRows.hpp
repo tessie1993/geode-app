@@ -36,7 +36,7 @@ struct BandRows {
 // melody. Its place is on the rows' own scale, 0 at 40 Hz and 1 at 16 kHz.
 struct SheetInput {
     BandRows rows;
-    std::array<float, 12> chroma{};  // the medium chroma, loudest 1
+    std::array<float, 12> chroma{};  // the fast chroma, loudest 1: the entries smooth it themselves
     float melodyPlace = 0.0f;        // held while there is no pitch
     float melodySure = 0.0f;
     float note = 0.0f;       // this hop starts a note of the melody, new or struck again: how sure, else 0

@@ -36,7 +36,7 @@ SheetInput sheetInput(const Heard& h) {
     const GeodeSoundFrame& f = h.frame;
     SheetInput in;
     in.rows = h.bands;
-    std::copy(std::begin(f.chroma), std::end(f.chroma), in.chroma.begin());
+    std::copy(std::begin(f.chromaFast), std::end(f.chromaFast), in.chroma.begin());
     in.melodyPlace = BandRows::placeOfNote(36.0f + 48.0f * f.pitchHeight);
     in.melodySure = f.pitchConfidence;
     in.note = std::max(f.noteChange, f.reattack);

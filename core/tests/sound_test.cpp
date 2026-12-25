@@ -261,6 +261,33 @@ void testMelody() {
     CHECK(std::fabs(interval - 7.0f / 12.0f) < 0.01f, "A3 to E4 interval %f", interval);
 }
 
+// A tune over a bass three times as loud, both rich in overtones: the note followed is the tune's, not the bass's.
+void testTuneOverBass() {
+    const int rate = 48000;
+    SoundEngine e(rate);
+    const auto rich = [](double hz, double t) {
+        double v = 0.0;
+        for (int h = 1; h <= 10; h++) v += std::sin(kTau * hz * h * t) / h;
+        return static_cast<float>(v);
+    };
+    int onTune = 0, frames = 0, changes = 0;
+    run(
+        e,
+        [&](int64_t s, float& l, float& r) {
+            const double t = static_cast<double>(s) / rate;
+            l = r = 0.24f * rich(55.0, t) + 0.08f * rich(t < 2.0 ? 440.0 : 523.25, t);  // A1 under A4, then C5
+        },
+        4.0, 60.0,
+        [&](double t, const GeodeSoundFrame& f) {
+            if (t > 2.0 && f.noteChange > 0) changes++;
+            if (t < 0.5 || (t > 2.0 && t < 2.3)) return;
+            frames++;
+            onTune += std::fabs(f.pitch - (t < 2.0 ? 69.0f : 72.0f)) < 0.5f;
+        });
+    CHECK(onTune > 95 * frames / 100, "on the tune in %d of %d frames", onTune, frames);
+    CHECK(changes == 1, "note changes when the tune moves %d", changes);
+}
+
 // A tracker slipping an octave for a moment (here the tone itself does, every 0.1 s) is the same note:
 // one note change, not one per slip, and pitch stays in the held octave.
 void testOctaveSlip() {
@@ -788,6 +815,7 @@ int main() {
     testNonFiniteInput();
     testChunkingIsBitExact();
     testMelody();
+    testTuneOverBass();
     testReattack();
     testOctaveSlip();
     testSilenceAndReturn();

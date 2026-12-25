@@ -371,7 +371,10 @@ void Harmony::step(const float* mag, float dt, bool silent, GeodeSoundFrame& out
                 change_ = distance(recent, before);
             }
         }
-        out.harmonicChange = trigger_.step(change_, 0.15f, 0.5f, dt);
+        // A change counts from half of what the largest of the last twenty seconds reached: chords under a dense mix move
+        // the chroma a third as far as bare ones. Never under 0.07, which noise hardly reaches.
+        usualChange_ = std::max(change_, usualChange_ * std::exp(-dt / 20.0f));
+        out.harmonicChange = trigger_.step(change_, std::clamp(0.5f * usualChange_, 0.07f, 0.15f), 0.5f, dt);
 
         if (due(sinceScale_, 0.25f, dt)) detectScale();
         if (scale_ >= 0) {

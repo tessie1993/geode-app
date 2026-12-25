@@ -416,6 +416,8 @@ private:
     int fluxCount_ = 0;
     std::vector<float> pitchMono_;
     std::vector<float> pitchMag_;
+    std::vector<float> heardMag_;  // pitchMag_ as the ear hears it, for the tune
+    std::vector<float> hearing_;   // the ear's weight per bin of it
     std::vector<float> waveSrc_;  // the newest (points + slack) × block samples, read per step
     std::vector<float> waveRaw_;
     std::vector<float> wavePrev_;

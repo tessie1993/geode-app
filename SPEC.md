@@ -6,21 +6,23 @@ Rebuild BeatRealms 3D’s first screen around GameActivity’s real native `Surf
 
 This is an intentional architectural rebuild, not a compatibility shell. GameActivity must own the main visual surface; Compose must be a sibling UI overlay; there must never be two live renderer surfaces or two frame-pacing authorities.
 
+Status: the GameActivity host is built and `GeodeGameActivity` is the app's launcher Activity. What is still open is marked in the Acceptance Criteria.
+
 ## Product functionality baseline
 
 BeatRealms 3D is an offline, no-account music player, real-time GPU music visualizer, and video studio. The migration must preserve the product, not merely the current Activity implementation:
 
 - Local music playback: tracks, albums, artists, folders, playlists, search, queue, shuffle, repeat, sleep timer, ReplayGain, EQ, fades, lyrics, history, and favourites.
-- Audio-reactive visuals: 333 advertised styles, 700+ bundled looks, audio feature extraction, Auto Director, customization, presets, textures, gestures, tilt, touch smear, liquid mode, still capture, and live recording.
+- Audio-reactive visuals: 333 advertised styles, 700+ bundled looks, audio feature extraction from the player, the microphone, or another app's audio, Auto Director, customization, presets, textures, gestures, tilt, touch smear, liquid mode, still capture, and live recording.
 - Video studio: loop renders, single/batch queue/playlist renders, 720p/1080p/4K, 24–60 FPS, H.264/HEVC, aspect-ratio templates, watermarking, cancellation, background execution, and saved output.
 - Beyond the Activity: Google Cast, browser/WebRTC link, connected-display `Presentation`, PiP, home-screen widget, Quick Settings tile, playback service/MediaSession, Android Auto/TV entry points, deep links, audio-file intents, and voice search.
-- Product shell: safety/photosensitivity notice, setup, tutorial, free/Pro entitlement, trial, paywall, themes, reduced motion, accessibility, and multi-pane/adaptive layouts.
+- Product shell: safety/photosensitivity notice, setup, tutorial, free/Pro entitlement, trial, paywall, optional Google sign-in (only in builds given the Firebase settings; nothing needs an account), backup and restore, themes, reduced motion, accessibility, and multi-pane/adaptive layouts.
 
 The store listing does not advertise live wallpaper or screensaver output, and the app has no `WallpaperService`, `DreamService`, or manifest component for either. This rebuild preserves implemented behavior only; restoring wallpaper/dream requires a separate feature and surface-lifecycle design.
 
 ## Commands
 
-Local Gradle and full suites are prohibited in this workspace. CI remains the build/test gate.
+CI is the build/test gate for a merge. The same commands run locally.
 
 - `./gradlew :app:assembleDebug --stacktrace --no-daemon` — CI debug build.
 - `./gradlew :app:testDebugUnitTest --continue --stacktrace --no-daemon` — CI JVM tests.
@@ -28,20 +30,21 @@ Local Gradle and full suites are prohibited in this workspace. CI remains the bu
 - `./gradlew ktlintCheck --continue --stacktrace --no-daemon` — CI formatting.
 - `./gradlew :app:detekt --continue --stacktrace --no-daemon` — CI static analysis.
 - `bash tools/jni-parity-gate.sh` — local/CI JNI name parity check.
+- `bash tools/host-tests.sh main` and `bash tools/host-tests.sh tsan golden` — CI native host tests (`core/tests`).
 - `python3 tools/check_shaders.py <glslc>` — CI shader compilation check.
-- Instrumented journey/E2E tests — intended CI emulator/device gate; no workflow runs them today.
+- Instrumented journey/E2E tests — `build-lint.yml` only compiles them; `device-check.yml` runs them on an emulator (`tools/connected-tests.sh`), by hand or when the check itself changes, not on every pull request.
 
 ## Project Structure
 
-- `app/src/main/java/dev/geode/ui/GeodeGameActivity.kt` — target GameActivity subclass host, Compose overlay, PiP/intent/lifecycle integration; replaces the `MainActivity` name.
-- `app/src/main/java/dev/geode/stage/StageSurfaceController.kt` — non-View layout/display/sensor/performance controller; `StageView.kt` may retain a compatibility alias.
+- `app/src/main/java/dev/geode/ui/GeodeGameActivity.kt` — the GameActivity subclass host, Compose overlay, PiP/intent/lifecycle integration; it replaced the `MainActivity` name.
+- `app/src/main/java/dev/geode/stage/StageSurfaceController.kt` — non-View layout/display/sensor/performance controller; `StageView.kt` keeps `StageView` as a typealias of it.
 - `app/src/main/java/dev/geode/stage/Stage.kt` — retained native stage handle and main-thread event bridge.
 - `app/src/main/java/dev/geode/ui/AppShell.kt`, `Crystal.kt`, `ConnectedDisplays.kt`, `StageRun.kt`, `EnginePlumbing.kt` — Compose UI and surface placement/policy.
 - `app/src/main/cpp/geode_game_activity.cpp` — direct `GameActivity_onCreate` plus `GameActivityCallbacks` host; owns native window lifecycle, with no `native_app_glue` or `android_main`.
 - `core/stage/android/StageThread.cpp`, `SwappyHost.cpp`, `EglWindow.cpp` — the one native game/render loop and ownership of GL thread, EGL, Swappy, Choreographer, and ADPF.
 - `core/viz/gl/Program.*`, `core/viz/gl/UniformMemo.hpp`, `core/viz/Renderer*`, `core/viz/passes/UiBlurPass.*`, `core/viz/passes/CompositePass.*` — typed uniform upload and pass selection.
 - `app/src/main/assets/shaders/**` — clean GLSL includes and shaders; UI policy and redundant per-pixel work removed.
-- `app/src/androidTest/**` — redesigned whole-app journey/E2E suite for the GameActivity host.
+- `app/src/androidTest/**` — whole-app journey/E2E suite for the GameActivity host (`host/GeodeGameActivityHostTest.kt` holds the host contract).
 
 ## Code Style
 
@@ -103,7 +106,7 @@ Must not:
 - A `ComposeView` can be added as a sibling View above the native surface. `ComponentActivity.setContent` replaces the content View and is therefore not the hosting mechanism for this rebuild (`kb://android/develop/ui/compose/migrate/interoperability-apis/compose-in-views`).
 - Direct native window callbacks own `ANativeWindow` lifecycle. `onNativeWindowDestroyed` must synchronously stop StageThread/EGL use before returning; a redraw never waits on the main thread: `StageSurfaceController` answers `SurfaceHolder.Callback2.surfaceRedrawNeededAsync` once StageThread has drawn, and `onNativeWindowRedrawNeeded` returns at once. The Kotlin controller must not duplicate the window create/resize/destroy callbacks.
 - Direct touch/key/text event objects are callback-scoped. `android_input_buffer` belongs to the optional glue path and is not used by this direct-callback design.
-- Audio remains media/music-focused. Existing Oboe exact-format and Medium sample-rate conversion behavior is preserved; AGDK game low-latency defaults are not applied without a separate audio-product decision.
+- Audio remains media/music-focused. The existing Oboe output (off by default; Settings › Output & devices) keeps its behavior: a float stream at the source's rate and channel count, format and channel conversion allowed, Medium sample-rate conversion; AGDK game low-latency defaults are not applied without a separate audio-product decision.
 - PiP pauses the Activity while content remains visible; rendering must not stop on raw `onPause`. Existing `StageRunEffect` semantics remain authoritative (`kb://android/develop/ui/views/picture-in-picture`).
 - Multi-window can leave a visible Activity paused and delivers configuration changes for resize/orientation. The current manifest already handles the required size/orientation changes; native surface sizing must follow them (`kb://android/develop/adaptive-apps/guides/support-multi-window-mode`, `kb://android/guide/topics/resources/runtime-changes`).
 - Android 16 ignores orientation/aspect/resizability restrictions on large screens; the rebuild must not rely on a fixed full-screen window (`kb://android/develop/adaptive-apps/guides/support-multi-window-mode`).
@@ -147,11 +150,11 @@ Must not:
 
 - The instrumented suite lives under `app/src/androidTest`.
 - Its Activity-launching test classes use `createAndroidComposeRule<GeodeGameActivity>()`; tour/store rules use concrete `ActivityScenarioRule<GeodeGameActivity>` aliases. No test references `MainActivity`.
-- Current coverage is strong for Compose semantics, navigation, dialogs, controls, playback service behavior, and offscreen EGL smoke tests.
+- Current coverage is strong for Compose semantics, navigation, dialogs, controls, playback service behavior, and offscreen EGL smoke tests. `GeodeGameActivityHostTest` asserts one `InputEnabledSurfaceView` with one `ComposeView` sibling above it, at start and after `recreate()`.
 - Current coverage does not prove native surface creation, first-frame presentation, surface destruction, GameActivity input delivery, real Activity recreation with surface reattachment, runtime rotation, multi-window, second-display reparenting, full export output, or Cast lifecycle.
 - PiP coverage is observational rather than assertive.
 - `UiTour`, store-shot, reel, and thumbnail suites include artifact-generation/permissive-audit modes; these must not be treated as hard regression gates without assertions.
-- The current PR workflow runs JVM tests but no connected instrumented suite, so a dedicated emulator/device CI lane is required.
+- The PR workflow (`build-lint.yml`) runs JVM tests and compiles the instrumented suite but runs none of it. The emulator lane is `device-check.yml` (journeys in four shards, the UI tour, and the R8 build's speed check); it runs by hand and on pull requests that change the check itself.
 - Wallpaper/dream has no runtime implementation or test surface at `origin/main` and remains out of scope.
 
 ### Host and surface
@@ -173,14 +176,14 @@ Must not:
 
 ### Whole-app E2E
 
-- Migrate all `MainActivity`/Compose rule assumptions to `GeodeGameActivity` and its direct native callback host.
+- All `MainActivity`/Compose rule assumptions are migrated to `GeodeGameActivity` and its direct native callback host (done).
 - Cover first run, player/library, visuals/gestures, customize/presets, studio/export, settings, deep links, audio intents, voice search, PiP, rotation/multi-window, second display, Cast, recording, playback backgrounding, widgets/tiles, and process recreation where feasible.
 - Prefer semantic/user-visible assertions; avoid Activity implementation details except in host-contract tests.
-- CI is to run the migrated instrumented suite on an emulator; no workflow does today (`.github/workflows` holds only `build-lint.yml`, `merge-release.yml`, and `release.yml`). Physical-device validation remains user-controlled.
+- CI is to run the migrated instrumented suite on an emulator. `device-check.yml` does, but only by hand or when the check itself changes; it does not gate pull requests (`.github/workflows` holds `build-lint.yml`, `debug-apk.yml`, `device-check.yml`, `download-page.yml`, `merge-release.yml`, `play-upload.yml`, `release.yml`, and `store-assets.yml`). Physical-device validation remains user-controlled.
 
 ### Release
 
-- JNI parity gate and packaged-symbol checks for `GameActivity_onCreate`, `Java_com_google_androidgamesdk_GameActivity_initializeNativeCode`, and one `JNI_OnLoad` per ABI.
+- JNI parity gate and packaged-symbol checks (`tools/native-packaging-gate.sh`) for `GameActivity_onCreate`, `Java_com_google_androidgamesdk_GameActivity_initializeNativeCode`, and one `JNI_OnLoad` per ABI.
 - Minified sideload/release smoke coverage for GameActivity lifecycle, surface, input, and every native callback.
 - R8 Configuration Analyzer report and narrow keep rules only.
 - 16 KB native page alignment and no unintended extra shared library.
@@ -200,7 +203,6 @@ Must not:
 ### Out of scope
 
 - Merging the PR without explicit user request.
-- Local Gradle builds or full local test suites.
 - Physical-device actions unless the user connects/authorizes the device.
 - Automatic quality/FPS adaptation or thermal-driven scaling.
 - A second native game loop, second renderer surface, or competing pacing authority.
@@ -213,7 +215,7 @@ Must not:
 2. Existing `StageThread`, EGL, GLES, Swappy, recording, Cast, export, PiP, multi-window, and second-display behavior is preserved.
 3. Live rendering runs at the user's rate with one pacing authority and one frame budget.
 4. UI-derived values are resolved outside GLSL; shaders read typed precomputed uniforms.
-5. Redundant per-pixel LUT/palette/invariant computations and inactive-feature work are removed.
-6. The entire journey/E2E suite is migrated and CI-gated. (Not met: no CI workflow runs the instrumented suite.)
+5. Redundant per-pixel LUT/palette/invariant computations and inactive-feature work are removed. (Partly met: view, grade, and UI-blur terms are resolved on the CPU as `SceneViewTerms`, `SceneGradeTerms`, and `UiBlurMaskTerms`; `lib_field3d.glsl::fieldSetup()` still derives uniform-only values per fragment.)
+6. The entire journey/E2E suite is migrated and CI-gated. (Migrated; not CI-gated: `device-check.yml` runs the suite only by hand or when the check itself changes.)
 7. JNI/R8/16 KB/release checks pass in CI.
 8. No PR is merged without explicit user approval.

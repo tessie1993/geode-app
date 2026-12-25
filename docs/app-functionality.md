@@ -4,17 +4,18 @@
 
 BeatRealms 3D is an offline, no-account music player, real-time GPU music visualizer, and video studio. It uses a single Activity/Compose shell over one retained native `Stage`, with process-wide playback, export, and Cast services.
 
-The GameActivity rebuild must preserve product behavior and process-wide ownership, not merely replace the Activity superclass.
+The GameActivity rebuild, now the host in the code (`ui/GeodeGameActivity`), must preserve product behavior and process-wide ownership, not merely replace the Activity superclass.
 
 ## Capability map
 
 | Capability | Current implementation | Host/surface/lifecycle dependency |
 |---|---|---|
 | First run, safety, setup, tutorial | Splash waits for settings; safety acknowledgement and setup gate the shell; tutorial progress persists and can replay. | Compose root, persisted preferences, saved navigation, lifecycle-aware overlays. |
-| Player, library, search, queue | ExoPlayer/`PlaybackSession`, PCM tap/rings, DSP, history, resumption, sleep timer, crossfade, ReplayGain, native search, playlists/favourites/recent. | Process-wide player; MediaStore; audio focus/wake lock; service hold counts. |
+| Player, library, search, queue | ExoPlayer/`PlaybackSession`, PCM tap/rings, DSP, history, resumption, sleep timer, crossfade, ReplayGain, speed/pitch, A-B loop, lyrics (`.lrc` file or tags), native search, playlists/smart playlists/favourites/recent. | Process-wide player; MediaStore; audio focus/wake lock; service hold counts. |
 | Microphone and other-app audio | `CaptureController`, microphone/Oboe and playback-capture paths, consent and permission handling. | Runtime permissions, foreground capture service, shared analysis ring. |
+| Sound analysis | Native `core/sound`: `SoundEngine` on its own `AnalysisThread` (spectrum, onsets, rhythm, harmony, form, emotion) reads the shared PCM ring and drives the visuals. The tempo comes from the music alone: no tempo prior, preferred tempo, or default BPM, and a tempo not yet heard stays unknown (`tools/no-bpm-bias-gate.sh`). | PCM ring only; no renderer, player, or Android dependency. |
 | Live visual host | `rememberLiveStage` retains one application-context `Stage`; one surface is hosted below all screens; `StageRunEffect` controls drawing. | Surface create/change/destroy, EGL/Swappy, buffer sizing, refresh/display changes, lifecycle. |
-| Styles, customize, presets, shaders | Style catalogue, categorized controls, presets/folders/import/templates, custom shader overrides, Auto Director (analysed tracks only; each track's song map is a `.bin` in `files/song-maps`). | Native look snapshots, live Stage, shader compile/cache, entitlement. |
+| Styles, customize, presets, shaders | Style catalogue (333 styles), categorized controls, presets/folders/import/templates, custom shader overrides, Auto Director (analysed tracks only; each track's song map is a `.bin` in `files/song-maps`). | Native look snapshots, live Stage, shader compile/cache, entitlement. |
 | Background underlays | Persistable URI grant, debounced decode/blur/dim, re-decode on surface-size change, RGBA push to live/export. | SAF/MediaStore grants, actual render pixels, GL upload. |
 | Gestures, tilt, remote | Compose gesture map plus native touch field; game-rotation sensor on a dedicated thread; TalkBack actions; TV D-pad focus. | Compose input overlay, native recognizer, sensor lifecycle, display rotation, focus. |
 | Record and stills | Stage frame tee + audio, entitlement/watermark, save flow; shake-to-screenshot and native still readback. | Valid live surface/size, MediaCodec, storage, sensors, Pro gate. |
@@ -27,7 +28,9 @@ The GameActivity rebuild must preserve product behavior and process-wide ownersh
 | Playback service, notification, Android Auto, TV | MediaLibraryService/MediaLibrarySession, trusted controller checks, media-button receiver, Leanback launcher, TV focus/overscan. | Exported service/manifest, Media3 notification, TV input focus. |
 | Widget and Quick Settings tile | Glance widget metadata/artwork/progress/actions; tile controls playback or launches app. | SessionToken/MediaController, service pending intents, lock-screen state. |
 | Deep links, opened audio, voice search | Preset/template confirmation, content URI validation/grant checks, one-shot intent consumption. Voice search is not an Activity intent (the manifest has no `MEDIA_PLAY_FROM_SEARCH` filter): “play X” reaches `PlaybackService`'s media session (`VoiceSearch`). | `onCreate` vs `onNewIntent`, singleTask, URI grants, navigation. |
-| Pro, billing, paywall | Free/Trial/Pro entitlement, signed purchase cache, one-hour trial, feature gates, purchase/restore/pending flows. | Foreground Activity for billing UI, persistent entitlement/paywall state. |
+| Pro, billing, paywall | Free/Trial/Pro entitlement, signed purchase cache, one-hour trial, feature gates, purchase/restore/pending flows; a server check of the purchase (`HttpServerVerifier`) only in a build given a `VERIFY_URL`. | Foreground Activity for billing UI, persistent entitlement/paywall state. |
+| Account (optional) | Google sign-in through Credential Manager and Firebase Auth (`dev.geode.account`), sign-out, and account deletion; it only files the Pro purchase under the user on the backend (`backend/`, Cloud Functions). Present only in a build given the Firebase settings; nothing in the app needs an account. | Resumed Activity for the account picker, network, Settings row. |
+| Backup and restore | Settings › Backup, help & about: a backup file of settings, creative work, and music data (`data/backup`, native `core/backup`), restored by section. | SAF document pick/create, process restart after restore. |
 | Themes, motion, accessibility | Six always-dark themes (Settings › Appearance; Geode is the default), visual accent in the two that take it, reduced motion, font scale, TalkBack semantics, contrast, TV focus. | Compose CompositionLocals, system settings, edge-to-edge, semantics. |
 | Wallpaper/dream | No current `WallpaperService` or `DreamService`; only retired preference cleanup. The store listing does not mention either. | Not implemented; requires separate feature/surface design. |
 
@@ -51,7 +54,7 @@ The GameActivity rebuild must preserve product behavior and process-wide ownersh
 - StageThread remains the one native game/render loop, with Swappy as its only pacer. `native_app_glue`/`android_main` are optional and are not part of this design.
 - `StageSurfaceController` owns View layout, alpha, display, buffer sizing, sensors, blur, and performance; it does not duplicate native window callbacks.
 - Compose owns shell UI, navigation, dialogs, semantics, focus, IME, and shell input.
-- Audio remains a media/music output path. The existing Oboe stream uses Media/Music usage, Shared/None mode, exact-format matching, and Medium sample-rate conversion; AGDK's game-oriented LowLatency/Exclusive/Game defaults are not applied blindly to this music product.
+- Audio remains a media/music output path. The existing Oboe output (off by default; Settings › Output & devices) uses Media/Music usage, Shared/None mode, a float stream at the source's rate and channel count with format and channel conversion allowed, and Medium sample-rate conversion; AGDK's game-oriented LowLatency/Exclusive/Game defaults are not applied blindly to this music product.
 - The same native surface moves into `Presentation`; no second live renderer is created.
 - Surface-dependent work waits for actual surface readiness and nonzero dimensions.
 - One-shot intents are consumed exactly once.
